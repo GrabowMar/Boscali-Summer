@@ -49,6 +49,7 @@ internal readonly struct OpsModuleDef
     public readonly byte Level;
     public readonly string Name;
     public readonly string Role;
+    /// <summary>Build cost in millions of dollars ($M), paid from player Allocation or AI faction funds (not scaled by Theater ops_cost).</summary>
     public readonly float Cost;
     public readonly OpsSubpath Subpath;
     /// <summary>Stock vehicles (encyclopedia keys) that bring the module, in order of preference.</summary>
@@ -143,38 +144,39 @@ internal static class OpsDoctrine
     public const int ModuleCount = 24;
     /// <summary>0-3 OPS families, 4 Skill, 5 Fortification, 6 Security; first 5 lines share branch slots.</summary>
     public const byte FamilyCount = 4, SkillBranch = 4, SlotBranchCount = 5, FortifyBranch = 5, SecurityBranch = 6, BranchCount = 7, CoreBranch = 255;
-    public const float FoundCost = 30f, RelocateCost = 10f, ReinforceCost = 10f, RebuildFactor = 0.5f;
-    public const float SpecialistCostFactor = 0.75f, CombinedArmsCooldown3 = 0.9f, CombinedArmsCooldown4 = 0.8f;
+    public const float FoundCost = OpsEconomy.FoundCost, RelocateCost = OpsEconomy.RelocateCost,
+        ReinforceCost = OpsEconomy.ReinforceCost, RebuildFactor = OpsEconomy.RebuildFactor;
+    public const float CombinedArmsCooldown3 = 0.9f, CombinedArmsCooldown4 = 0.8f;
 
     private const byte FiresLine = (byte)WarOpsFamily.Fires, SpaceLine = (byte)WarOpsFamily.Space,
         CyberLine = (byte)WarOpsFamily.Cyber, SofLine = (byte)WarOpsFamily.Sof;
 
     private static readonly OpsModuleDef[] Defs =
     {
-        new OpsModuleDef(OpsModule.CommandPost, CoreBranch, 1, "COMMAND POST", "Central hub · 3 branch slots", FoundCost, OpsSubpath.Strategic, "HLT-L", "Truck2-L"),
-        new OpsModuleDef(OpsModule.LogisticsHub, CoreBranch, 2, "LOGISTICS HUB", "5 slots · opens L3 branches & L2 defense", 30f, OpsSubpath.Strategic, "HLT-FT", "Truck2-FT"),
-        new OpsModuleDef(OpsModule.FortifiedFob, CoreBranch, 3, "FORTIFIED FOB", "7 slots · hardened local HQ kit, no enclosing wall", 40f, OpsSubpath.Strategic, "LightTruck1_AA", "Truck2-MRAP"),
-        new OpsModuleDef(OpsModule.Battery, FiresLine, 1, "BATTERY", "Gun truck, drives out to fire", 15f, OpsSubpath.Artillery, "HLT-MART", "Truck2-MLRS"),
-        new OpsModuleDef(OpsModule.FireDirection, FiresLine, 2, "FIRE DIRECTION", "Smoke and EMP rounds", 25f, OpsSubpath.Artillery, "HLT-M", "Truck2-M"),
-        new OpsModuleDef(OpsModule.PrecisionCell, FiresLine, 3, "PRECISION CELL", "Guided rounds", 35f, OpsSubpath.Artillery, "HLT-R", "Truck2-R"),
-        new OpsModuleDef(OpsModule.GroundStation, SpaceLine, 1, "GROUND STATION", "Satellite uplink", 15f, OpsSubpath.Space, "HLT-L", "Truck2-L"),
-        new OpsModuleDef(OpsModule.TrackingArray, SpaceLine, 2, "TRACKING ARRAY", "Moving-target tracking", 25f, OpsSubpath.Space, "HLT-R", "Truck2-R"),
-        new OpsModuleDef(OpsModule.LaunchComplex, SpaceLine, 3, "LAUNCH COMPLEX", "ASAT erector", 35f, OpsSubpath.Space, "HLT-L", "Truck2-L"),
-        new OpsModuleDef(OpsModule.EwDetachment, CyberLine, 1, "EW DETACHMENT", "Jammer truck, drives out to jam", 15f, OpsSubpath.EwCyber, "HLT-R", "Truck2-R"),
-        new OpsModuleDef(OpsModule.NetworkCell, CyberLine, 2, "NETWORK CELL", "Comms intrusion", 25f, OpsSubpath.EwCyber, "HLT-L", "Truck2-L"),
-        new OpsModuleDef(OpsModule.DataCenter, CyberLine, 3, "DATA CENTER", "Air-defense net attack", 35f, OpsSubpath.EwCyber, "HLT-FT", "Truck2-FT"),
-        new OpsModuleDef(OpsModule.TeamHide, SofLine, 1, "TEAM HIDE", "Recon team", 15f, OpsSubpath.SpecOps, "Truck2-MRAP", "HLT-L"),
-        new OpsModuleDef(OpsModule.AirCell, SofLine, 2, "AIR CELL", "Helicopter LZ", 25f, OpsSubpath.SpecOps, "HLT-L", "Truck2-L"),
-        new OpsModuleDef(OpsModule.StrikeCell, SofLine, 3, "STRIKE CELL", "Demolition team", 35f, OpsSubpath.SpecOps, "Truck2-MRAP", "HLT-L"),
-        new OpsModuleDef(OpsModule.AidStation, SkillBranch, 1, "AID STATION", "Medics and a chute loft: survival perks", 15f, OpsSubpath.Pilot, "HLT-L", "Truck2-L"),
-        new OpsModuleDef(OpsModule.FlightSchool, SkillBranch, 2, "FLIGHT SCHOOL", "Classroom and trainers: wing training perks", 25f, OpsSubpath.Wing, "HLT-FT", "Truck2-FT"),
-        new OpsModuleDef(OpsModule.TacticsCell, SkillBranch, 3, "TACTICS CELL", "EW lessons: missile-defense perks", 35f, OpsSubpath.Pilot, "HLT-R", "Truck2-R"),
-        new OpsModuleDef(OpsModule.PerimeterWire, FortifyBranch, 1, "PERIMETER WIRE", "Localized berms, wire hides, 2× MG emplacements", 15f, OpsSubpath.Fortification, "Truck2-L", "HLT-L"),
-        new OpsModuleDef(OpsModule.HescoWalls, FortifyBranch, 2, "HESCO BASTIONS", "Localized HESCO revetments, 2× 23mm + ATGM", 25f, OpsSubpath.Fortification, "Truck2-MRAP", "HLT-FT"),
-        new OpsModuleDef(OpsModule.HardenedBastion, FortifyBranch, 3, "HARDENED BASTION", "Local T-wall redoubt, field repair, 2× MANPADS + ATGM", 35f, OpsSubpath.Fortification, "AFV8_IFV", "AFV8_APC", "Truck2-MRAP"),
-        new OpsModuleDef(OpsModule.ShoradPost, SecurityBranch, 1, "SHORAD BATTERY", "Live SPAAG + AA truck picket defending base", 20f, OpsSubpath.Security, "SPAAG1", "LightTruck1_AA"),
-        new OpsModuleDef(OpsModule.SamRadarScreen, SecurityBranch, 2, "SAM & RADAR NET", "Live mobile SAM launcher + early-warning radar", 30f, OpsSubpath.Security, "AFV8_SAM", "Truck2-RSAM", "SPAAG2"),
-        new OpsModuleDef(OpsModule.CramAirShield, SecurityBranch, 3, "C-RAM / IADS SHIELD", "Live C-RAM point defense + SPAAG2 interceptor", 45f, OpsSubpath.Security, "Truck2-CRAM", "Truck2-LADS", "SPAAG2"),
+        new OpsModuleDef(OpsModule.CommandPost, CoreBranch, 1, "COMMAND POST", "Central hub · 3 slots · +4 OP/m · 140 OP cap", OpsEconomy.CoreCostL1, OpsSubpath.Strategic, "HLT-L", "Truck2-L"),
+        new OpsModuleDef(OpsModule.LogisticsHub, CoreBranch, 2, "LOGISTICS HUB", "5 slots · +6 OP/m · 180 OP cap · L3 branches & L2 defense", OpsEconomy.CoreCostL2, OpsSubpath.Strategic, "HLT-FT", "Truck2-FT"),
+        new OpsModuleDef(OpsModule.FortifiedFob, CoreBranch, 3, "FORTIFIED FOB", "7 slots · +10 OP/m · 240 OP cap · L3 defense", OpsEconomy.CoreCostL3, OpsSubpath.Strategic, "LightTruck1_AA", "Truck2-MRAP"),
+        new OpsModuleDef(OpsModule.Battery, FiresLine, 1, "BATTERY", "Gun truck, drives out to fire · +1 OP/m", OpsEconomy.BranchCostL1, OpsSubpath.Artillery, "HLT-MART", "Truck2-MLRS"),
+        new OpsModuleDef(OpsModule.FireDirection, FiresLine, 2, "FIRE DIRECTION", "Smoke and EMP rounds · +2 OP/m", OpsEconomy.BranchCostL2, OpsSubpath.Artillery, "HLT-M", "Truck2-M"),
+        new OpsModuleDef(OpsModule.PrecisionCell, FiresLine, 3, "PRECISION CELL", "Guided rounds · +4.5 OP/m", OpsEconomy.BranchCostL3, OpsSubpath.Artillery, "HLT-R", "Truck2-R"),
+        new OpsModuleDef(OpsModule.GroundStation, SpaceLine, 1, "GROUND STATION", "Satellite uplink · +1 OP/m", OpsEconomy.BranchCostL1, OpsSubpath.Space, "HLT-L", "Truck2-L"),
+        new OpsModuleDef(OpsModule.TrackingArray, SpaceLine, 2, "TRACKING ARRAY", "Moving-target tracking · +2 OP/m", OpsEconomy.BranchCostL2, OpsSubpath.Space, "HLT-R", "Truck2-R"),
+        new OpsModuleDef(OpsModule.LaunchComplex, SpaceLine, 3, "LAUNCH COMPLEX", "ASAT erector & orbital strike · +4.5 OP/m", OpsEconomy.BranchCostL3, OpsSubpath.Space, "HLT-L", "Truck2-L"),
+        new OpsModuleDef(OpsModule.EwDetachment, CyberLine, 1, "EW DETACHMENT", "Jammer truck, drives out to jam · +1 OP/m", OpsEconomy.BranchCostL1, OpsSubpath.EwCyber, "HLT-R", "Truck2-R"),
+        new OpsModuleDef(OpsModule.NetworkCell, CyberLine, 2, "NETWORK CELL", "Comms intrusion · +2 OP/m", OpsEconomy.BranchCostL2, OpsSubpath.EwCyber, "HLT-L", "Truck2-L"),
+        new OpsModuleDef(OpsModule.DataCenter, CyberLine, 3, "DATA CENTER", "Air-defense net attack · +4.5 OP/m", OpsEconomy.BranchCostL3, OpsSubpath.EwCyber, "HLT-FT", "Truck2-FT"),
+        new OpsModuleDef(OpsModule.TeamHide, SofLine, 1, "TEAM HIDE", "Recon team · +1 OP/m", OpsEconomy.BranchCostL1, OpsSubpath.SpecOps, "Truck2-MRAP", "HLT-L"),
+        new OpsModuleDef(OpsModule.AirCell, SofLine, 2, "AIR CELL", "Helicopter LZ · +2 OP/m", OpsEconomy.BranchCostL2, OpsSubpath.SpecOps, "HLT-L", "Truck2-L"),
+        new OpsModuleDef(OpsModule.StrikeCell, SofLine, 3, "STRIKE CELL", "Demolition team · +4.5 OP/m", OpsEconomy.BranchCostL3, OpsSubpath.SpecOps, "Truck2-MRAP", "HLT-L"),
+        new OpsModuleDef(OpsModule.AidStation, SkillBranch, 1, "AID STATION", "Medics and a chute loft: survival perks · +1 OP/m", OpsEconomy.BranchCostL1, OpsSubpath.Pilot, "HLT-L", "Truck2-L"),
+        new OpsModuleDef(OpsModule.FlightSchool, SkillBranch, 2, "FLIGHT SCHOOL", "Classroom and trainers: wing training perks · +2 OP/m", OpsEconomy.BranchCostL2, OpsSubpath.Wing, "HLT-FT", "Truck2-FT"),
+        new OpsModuleDef(OpsModule.TacticsCell, SkillBranch, 3, "TACTICS CELL", "EW lessons: missile-defense perks · +4.5 OP/m", OpsEconomy.BranchCostL3, OpsSubpath.Pilot, "HLT-R", "Truck2-R"),
+        new OpsModuleDef(OpsModule.PerimeterWire, FortifyBranch, 1, "PERIMETER WIRE", "Localized berms, wire hides, 2× MG emplacements · +1 OP/m", OpsEconomy.FortifyCostL1, OpsSubpath.Fortification, "Truck2-L", "HLT-L"),
+        new OpsModuleDef(OpsModule.HescoWalls, FortifyBranch, 2, "HESCO BASTIONS", "Localized HESCO revetments, 2× 23mm + ATGM · +2 OP/m", OpsEconomy.FortifyCostL2, OpsSubpath.Fortification, "Truck2-MRAP", "HLT-FT"),
+        new OpsModuleDef(OpsModule.HardenedBastion, FortifyBranch, 3, "HARDENED BASTION", "Local T-wall redoubt, field repair, 2× MANPADS + ATGM · +4.5 OP/m", OpsEconomy.FortifyCostL3, OpsSubpath.Fortification, "AFV8_IFV", "AFV8_APC", "Truck2-MRAP"),
+        new OpsModuleDef(OpsModule.ShoradPost, SecurityBranch, 1, "SHORAD BATTERY", "Live SPAAG + AA truck picket defending base · +1 OP/m", OpsEconomy.SecurityCostL1, OpsSubpath.Security, "SPAAG1", "LightTruck1_AA"),
+        new OpsModuleDef(OpsModule.SamRadarScreen, SecurityBranch, 2, "SAM & RADAR NET", "Live mobile SAM launcher + early-warning radar · +2 OP/m", OpsEconomy.SecurityCostL2, OpsSubpath.Security, "AFV8_SAM", "Truck2-RSAM", "SPAAG2"),
+        new OpsModuleDef(OpsModule.CramAirShield, SecurityBranch, 3, "C-RAM / IADS SHIELD", "Live C-RAM point defense + SPAAG2 interceptor · +4.5 OP/m", OpsEconomy.SecurityCostL3, OpsSubpath.Security, "Truck2-CRAM", "Truck2-LADS", "SPAAG2"),
     };
 
     // AI commanders grow their bases along a fixed doctrine (including security & fortifications): one deep, one wide.
@@ -219,8 +221,11 @@ internal static class OpsDoctrine
     /// <summary>The module that unlocks an action: its family's branch at the action's level.</summary>
     public static OpsModule UnlockOf(in OpsActionDef def) => Branch(def.Family, Math.Max(1, (int)def.MinTier));
 
-    /// <summary>Specialist: a branch built to level 3 pays a quarter less for its missions.</summary>
-    public static float CostFactor(in OpsDoctrineState s, WarOpsFamily family) => s.Level(family) >= MaxLevel ? SpecialistCostFactor : 1f;
+    /// <summary>
+    /// Per-family FOB cost multiplier (always 1.0): Tier-3 buildings now reward specialization through
+    /// <see cref="OpsEconomy.ModuleOpPerMin(byte, byte)"/> (+4.5 OP/m passive income) instead of hidden cost stacking.
+    /// </summary>
+    public static float CostFactor(in OpsDoctrineState s, WarOpsFamily family) => 1f;
 
     /// <summary>Combined arms: three branches standing turn missions round 10% faster, all four 20%.</summary>
     public static float CooldownFactor(in OpsDoctrineState s) =>

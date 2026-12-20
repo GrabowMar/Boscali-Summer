@@ -687,11 +687,22 @@ internal static class Sv78Template
             if (colHost.transform.parent != visualRoot)
                 colHost.transform.SetParent(visualRoot, false);
             colHost.layer = part.gameObject.layer;
-            MeshCollider mc = colHost.GetComponent<MeshCollider>();
-            if (mc == null) mc = colHost.AddComponent<MeshCollider>();
-            mc.sharedMesh = colMesh;
-            mc.convex = true;
-            mc.enabled = true;
+            if (colMesh.isReadable)
+            {
+                MeshCollider mc = colHost.GetComponent<MeshCollider>();
+                if (mc == null) mc = colHost.AddComponent<MeshCollider>();
+                mc.convex = true;
+                mc.sharedMesh = colMesh;
+                mc.enabled = true;
+            }
+            else
+            {
+                BoxCollider bc = colHost.GetComponent<BoxCollider>();
+                if (bc == null) bc = colHost.AddComponent<BoxCollider>();
+                bc.center = colMesh.bounds.center;
+                bc.size = Vector3.Max(colMesh.bounds.size, new Vector3(0.05f, 0.05f, 0.05f));
+                bc.enabled = true;
+            }
         }
 
         if (nodes.TryGetValue(visualRoot.name + "_LOD", out Transform lodTf) && lodTf != null &&

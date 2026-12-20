@@ -7,6 +7,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Theater.Visuals.UrbanCombat;
 
@@ -48,7 +49,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     private static readonly RaycastHit[] DeckHitScratch = new RaycastHit[16];
     private static readonly List<MountedTroops> BenchTroopsScratch = new List<MountedTroops>(8);
 
-    private const int MaxActiveWarAssaults = 6;
+    private const int MaxActiveWarAssaults = 12;
     private const float WarAssaultCruiseMps = 55f;
     private const float WarAssaultLaunchAltM = 120f;
     private const float WarAssaultDropRadiusM = 170f;
@@ -61,6 +62,10 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     {
         "UtilityHelo1", "UtilityHelo", "UH-90", "Ibis",
         "VL-49", "Tarantula", "QuadVTOL", "SV-78", "Shearwater"
+    };
+    private static readonly string[] WarGunshipKeys =
+    {
+        "AttackHelo1", "AttackHelo", "Chicane", "SAH-46", "AH-"
     };
 
     private enum WarAssaultStage : byte { Inserting = 0, Returning = 1 }
@@ -78,9 +83,32 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         public float NearLzSince;
     }
 
+    private struct PendingWarAssaultSpawn
+    {
+        public int TargetZoneId;
+        public FactionHQ OwnerHq;
+        public Aircraft LeadTransport;
+        public AircraftDefinition Definition;
+        public Loadout Loadout;
+        public float FuelLevel;
+        public LiveryKey Livery;
+        public Vector3 HomeGround;
+        public Vector3 LzLocal;
+        public Vector3 Fwd;
+        public Vector3 Right;
+        public Quaternion Rotation;
+        public GlobalPosition HomeGlobal;
+        public float Deadline;
+        public bool IsEscort;
+        public int SlotIndex;
+        public Action<Aircraft, bool> OnSpawned;
+    }
+
     private readonly List<WarAssaultMission> warAssaults = new List<WarAssaultMission>(MaxActiveWarAssaults);
+    private readonly Queue<PendingWarAssaultSpawn> pendingWarAssaultSpawns = new Queue<PendingWarAssaultSpawn>(12);
     private Encyclopedia cachedWarEncyclopedia;
     private AircraftDefinition cachedWarHeliDef;
+    private AircraftDefinition cachedWarGunshipDef;
     private int warAssaultSerial;
 
     private UrbanCombatSettings urban;
@@ -90,6 +118,21 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         for (int i = 0; i < warAssaults.Count; i++)
             if (warAssaults[i].TargetZoneId == targetZoneId && warAssaults[i].Stage == WarAssaultStage.Inserting)
                 return true;
+        foreach (PendingWarAssaultSpawn p in pendingWarAssaultSpawns)
+            if (!p.IsEscort && p.TargetZoneId == targetZoneId)
+                return true;
+        return false;
+    }
+
+    internal bool IsWarAssaultTransportInserting(Aircraft heli)
+    {
+        if (heli == null || heli.disabled) return false;
+        for (int i = 0; i < warAssaults.Count; i++)
+        {
+            WarAssaultMission m = warAssaults[i];
+            if (m.Heli == heli && m.Stage == WarAssaultStage.Inserting)
+                return true;
+        }
         return false;
     }
 
@@ -121,8 +164,10 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                 DespawnWarAssaultHeli(warAssaults[i].Heli);
         }
         warAssaults.Clear();
+        pendingWarAssaultSpawns.Clear();
         cachedWarEncyclopedia = null;
         cachedWarHeliDef = null;
+        cachedWarGunshipDef = null;
         warAssaultSerial = 0;
         pendingDrops = 0;
         rappelWaves = 0;
@@ -133,22 +178,62 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     }
 
     /// <summary>
-    /// Server-side War Spine air assault: spawns a real UH-90 Ibis (UtilityHelo1, with VTOL fallback)
-    /// that physically flies from launchPos to lzPos, deploys troops/encampment on arrival, and RTBs.
-    /// Fails cleanly without teleporting troops if shot down or timed out en route.
+    /// Server-side War Spine air assault: launches a cohesive multi-ship transport + gunship escort wave
+    /// instead of a lone unescorted helicopter.
     /// </summary>
-    internal bool TryLaunchWarAirAssault(FactionHQ hq, Vector3 launchPos, Vector3 lzPos, int targetZoneId)
+    internal bool TryLaunchWarAirAssault(FactionHQ hq, Vector3 launchPos, Vector3 lzPos, int targetZoneId) =>
+        TryLaunchEscortedWarAirAssault(hq, launchPos, lzPos, targetZoneId, 2, 2, null, null);
+
+    internal bool TryLaunchEscortedWarAirAssault(
+        FactionHQ hq,
+        Vector3 launchPos,
+        Vector3 lzPos,
+        int targetZoneId,
+        int transportCount,
+        int escortCount,
+        List<Aircraft> spawnedTransportsOut,
+        List<Aircraft> spawnedEscortsOut) =>
+        TryLaunchEscortedWarAirAssault(
+            hq, launchPos, lzPos, targetZoneId, transportCount, escortCount,
+            spawnedTransportsOut, spawnedEscortsOut, out _, null);
+
+    /// <summary>
+    /// Spawns transport #0 synchronously and queues remaining transports + flanking close-escort
+    /// attack gunships to drain 1 ship per Update() frame so 4-6 ship waves never hitch a frame.
+    /// Transports physically fly to the LZ, insert troops/encampment, and RTB; spawned aircraft are
+    /// reported to TheaterAirDirector so they are tracked and flown as one WarAirPackage.
+    /// </summary>
+    internal bool TryLaunchEscortedWarAirAssault(
+        FactionHQ hq,
+        Vector3 launchPos,
+        Vector3 lzPos,
+        int targetZoneId,
+        int transportCount,
+        int escortCount,
+        List<Aircraft> spawnedTransportsOut,
+        List<Aircraft> spawnedEscortsOut,
+        out int queuedCount,
+        Action<Aircraft, bool> onDelayedSpawn)
     {
+        queuedCount = 0;
         if (!GameAccess.IsServer() || !Available || hq == null ||
             NetworkSceneSingleton<Spawner>.i == null || Datum.origin == null)
             return false;
 
-        if (warAssaults.Count >= MaxActiveWarAssaults)
+        int pendingTransports = 0;
+        foreach (PendingWarAssaultSpawn p in pendingWarAssaultSpawns)
+            if (!p.IsEscort) pendingTransports++;
+
+        int room = MaxActiveWarAssaults - (warAssaults.Count + pendingTransports);
+        if (room <= 0)
             return false;
 
-        AircraftDefinition def = ResolveWarHeliDefinition();
-        if (def == null || def.unitPrefab == null)
+        AircraftDefinition transportDef = ResolveWarHeliDefinition();
+        if (transportDef == null || transportDef.unitPrefab == null)
             return false;
+
+        int transportsWanted = Mathf.Clamp(transportCount, 1, Mathf.Min(4, room));
+        int escortsWanted = Mathf.Clamp(escortCount, 0, 2);
 
         Vector3 lzLocal = SnapToGround(lzPos);
         Vector3 launchLocal = launchPos;
@@ -168,24 +253,131 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         }
 
         Vector3 homeGround = SnapToGround(launchLocal);
-        Vector3 spawnLocal = new Vector3(homeGround.x, Mathf.Max(homeGround.y, Datum.LocalSeaY) + WarAssaultLaunchAltM, homeGround.z);
-        Quaternion rot = flatToLz.sqrMagnitude > 1f
-            ? Quaternion.LookRotation(flatToLz.normalized, Vector3.up)
-            : Quaternion.identity;
-
-        GlobalPosition spawnGlobal = spawnLocal.ToGlobalPosition();
+        Vector3 fwd = flatToLz.sqrMagnitude > 1f ? flatToLz.normalized : Vector3.forward;
+        Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+        Quaternion rot = Quaternion.LookRotation(fwd, Vector3.up);
         GlobalPosition homeGlobal = homeGround.ToGlobalPosition();
-        GlobalPosition lzGlobal = lzLocal.ToGlobalPosition();
+        LiveryKey transportLivery = PickWarLivery(transportDef, hq);
+        Loadout transportLoadout = PickWarAssaultLoadout(transportDef);
+        float routeM = Vector3.Distance(homeGround, lzLocal);
+        float deadline = Time.time + Mathf.Max(90f, routeM / WarAssaultCruiseMps * 2.0f + 90f);
+
+        // Spawn transport #0 synchronously on frame 0; queue ships 1..N-1 (1 ship/frame) to prevent hitching.
+        Aircraft leadTransport = SpawnSingleWarAssaultTransport(
+            hq, transportDef, transportLoadout, transportLivery,
+            homeGround, lzLocal, fwd, right, rot, homeGlobal, targetZoneId, deadline, slotIndex: 0);
+
+        if (leadTransport == null)
+            return false;
+
+        if (spawnedTransportsOut != null) spawnedTransportsOut.Add(leadTransport);
+
+        for (int t = 1; t < transportsWanted; t++)
+        {
+            pendingWarAssaultSpawns.Enqueue(new PendingWarAssaultSpawn
+            {
+                TargetZoneId = targetZoneId,
+                OwnerHq = hq,
+                LeadTransport = leadTransport,
+                Definition = transportDef,
+                Loadout = transportLoadout,
+                FuelLevel = 1f,
+                Livery = transportLivery,
+                HomeGround = homeGround,
+                LzLocal = lzLocal,
+                Fwd = fwd,
+                Right = right,
+                Rotation = rot,
+                HomeGlobal = homeGlobal,
+                Deadline = deadline,
+                IsEscort = false,
+                SlotIndex = t,
+                OnSpawned = onDelayedSpawn,
+            });
+            queuedCount++;
+        }
+
+        int queuedEscorts = 0;
+        if (escortsWanted > 0)
+        {
+            AircraftDefinition gunshipDef = ResolveWarGunshipDefinition();
+            if (gunshipDef != null && gunshipDef.unitPrefab != null)
+            {
+                LiveryKey gunshipLivery = PickWarLivery(gunshipDef, hq);
+                Loadout gunshipLoadout = PickWarGunshipLoadout(gunshipDef, hq);
+                float gunshipFuel = gunshipDef.aircraftParameters != null ? gunshipDef.aircraftParameters.DefaultFuelLevel : 1f;
+
+                for (int e = 0; e < escortsWanted; e++)
+                {
+                    pendingWarAssaultSpawns.Enqueue(new PendingWarAssaultSpawn
+                    {
+                        TargetZoneId = targetZoneId,
+                        OwnerHq = hq,
+                        LeadTransport = leadTransport,
+                        Definition = gunshipDef,
+                        Loadout = gunshipLoadout,
+                        FuelLevel = gunshipFuel,
+                        Livery = gunshipLivery,
+                        HomeGround = homeGround,
+                        LzLocal = lzLocal,
+                        Fwd = fwd,
+                        Right = right,
+                        Rotation = rot,
+                        HomeGlobal = homeGlobal,
+                        Deadline = deadline,
+                        IsEscort = true,
+                        SlotIndex = e,
+                        OnSpawned = onDelayedSpawn,
+                    });
+                    queuedCount++;
+                    queuedEscorts++;
+                }
+            }
+        }
+
+        Plugin.Logger?.LogInfo(
+            $"[AIR ASSAULT] Launching {transportsWanted}x {transportDef.jsonKey} + {queuedEscorts}x escort gunships (1/frame staggered) for zone {targetZoneId} ({routeM:0} m to LZ).");
+        return true;
+    }
+
+    private Aircraft SpawnSingleWarAssaultTransport(
+        FactionHQ hq,
+        AircraftDefinition transportDef,
+        Loadout transportLoadout,
+        LiveryKey transportLivery,
+        Vector3 anchorGround,
+        Vector3 lzLocal,
+        Vector3 fwd,
+        Vector3 right,
+        Quaternion rot,
+        GlobalPosition homeGlobal,
+        int targetZoneId,
+        float deadline,
+        int slotIndex)
+    {
+        if (NetworkSceneSingleton<Spawner>.i == null || hq == null || transportDef == null || transportDef.unitPrefab == null)
+            return null;
+
+        // Heavy-stream trail spacing (120 m aft, 10 m vertical stack) to prevent rotor collisions.
+        Vector3 trailOffset = -fwd * (120f * slotIndex) + right * ((slotIndex & 1) == 0 ? 0f : 35f);
+        Vector3 slotGround = SnapToGround(anchorGround + trailOffset);
+        float spawnY = Mathf.Max(slotGround.y, Datum.LocalSeaY) + WarAssaultLaunchAltM + 10f * slotIndex;
+        GlobalPosition spawnGlobal = new Vector3(slotGround.x, spawnY, slotGround.z).ToGlobalPosition();
+
+        Vector3 lzSpread = slotIndex == 0
+            ? lzLocal
+            : SnapToGround(lzLocal + right * (((slotIndex & 1) == 1 ? 1f : -1f) * 55f) - fwd * (30f * slotIndex));
+        GlobalPosition lzGlobal = lzSpread.ToGlobalPosition();
 
         Aircraft heli = NetworkSceneSingleton<Spawner>.i.SpawnAircraft(
             null,
-            def.unitPrefab,
-            PickWarAssaultLoadout(def),
+            transportDef.unitPrefab,
+            transportLoadout,
             1f,
-            default,
+            transportLivery,
             spawnGlobal,
             rot,
-            rot * Vector3.forward * 28f,
+            fwd * 28f,
             null,
             hq,
             "BS_WAR_AIRASSAULT_" + targetZoneId + "_" + (++warAssaultSerial),
@@ -195,15 +387,15 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (heli == null || heli.pilots == null || heli.pilots.Length == 0 || heli.pilots[0] == null)
         {
             DespawnWarAssaultHeli(heli);
-            return false;
+            return null;
         }
+
+        if (hq.GetUnitSupply(transportDef) > 0)
+            hq.ModifyUnitSupply(transportDef, -1);
 
         var flight = new WarAssaultPilotState(heli.pilots[0]);
         flight.SetGoal(lzGlobal, "War Air Assault");
         flight.Keep(heli);
-
-        float routeM = FastMath.Distance(spawnGlobal, lzGlobal);
-        float deadline = Time.time + Mathf.Max(90f, routeM / WarAssaultCruiseMps * 2.0f + 90f);
 
         warAssaults.Add(new WarAssaultMission
         {
@@ -218,13 +410,81 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             NearLzSince = 0f,
         });
 
-        Plugin.Logger?.LogInfo($"[AIR ASSAULT] Launched {def.jsonKey} for zone {targetZoneId} ({routeM:0} m to LZ).");
-        return true;
+        return heli;
+    }
+
+    private void StepOnePendingWarAssaultSpawn()
+    {
+        if (pendingWarAssaultSpawns.Count == 0)
+            return;
+
+        PendingWarAssaultSpawn item = pendingWarAssaultSpawns.Dequeue();
+        Aircraft spawned = null;
+
+        if (Available && item.OwnerHq != null && NetworkSceneSingleton<Spawner>.i != null &&
+            Datum.origin != null && item.Definition != null && item.Definition.unitPrefab != null)
+        {
+            Vector3 anchorGround = item.HomeGround;
+            if (item.LeadTransport != null && !item.LeadTransport.disabled)
+                anchorGround = SnapToGround(item.LeadTransport.GlobalPosition().ToLocalPosition());
+
+            if (!item.IsEscort)
+            {
+                if (warAssaults.Count < MaxActiveWarAssaults)
+                {
+                    spawned = SpawnSingleWarAssaultTransport(
+                        item.OwnerHq, item.Definition, item.Loadout, item.Livery,
+                        anchorGround, item.LzLocal, item.Fwd, item.Right, item.Rotation,
+                        item.HomeGlobal, item.TargetZoneId, item.Deadline, item.SlotIndex);
+                }
+            }
+            else
+            {
+                float flankSign = item.SlotIndex % 2 == 0 ? -1f : 1f;
+                Vector3 escortOffset = item.Right * (flankSign * 110f) - item.Fwd * (65f + 45f * (item.SlotIndex / 2));
+                Vector3 escortGround = SnapToGround(anchorGround + escortOffset);
+                float escortY = Mathf.Max(escortGround.y, Datum.LocalSeaY) + WarAssaultLaunchAltM + 25f;
+                GlobalPosition escortGlobal = new Vector3(escortGround.x, escortY, escortGround.z).ToGlobalPosition();
+
+                Aircraft gunship = NetworkSceneSingleton<Spawner>.i.SpawnAircraft(
+                    null,
+                    item.Definition.unitPrefab,
+                    item.Loadout,
+                    item.FuelLevel,
+                    item.Livery,
+                    escortGlobal,
+                    item.Rotation,
+                    item.Fwd * 32f,
+                    null,
+                    item.OwnerHq,
+                    "BS_WAR_ASSAULTESCORT_" + item.TargetZoneId + "_" + (++warAssaultSerial),
+                    1f,
+                    0.75f);
+
+                if (gunship == null || gunship.pilots == null || gunship.pilots.Length == 0 || gunship.pilots[0] == null)
+                {
+                    DespawnWarAssaultHeli(gunship);
+                }
+                else
+                {
+                    if (item.OwnerHq.GetUnitSupply(item.Definition) > 0)
+                        item.OwnerHq.ModifyUnitSupply(item.Definition, -1);
+                    spawned = gunship;
+                }
+            }
+        }
+
+        item.OnSpawned?.Invoke(spawned, item.IsEscort);
     }
 
     private void Update()
     {
-        if (warAssaults.Count == 0 || !GameAccess.IsServer()) return;
+        if (!GameAccess.IsServer()) return;
+
+        if (pendingWarAssaultSpawns.Count > 0)
+            StepOnePendingWarAssaultSpawn();
+
+        if (warAssaults.Count == 0) return;
 
         float now = Time.time;
         for (int i = warAssaults.Count - 1; i >= 0; i--)
@@ -243,10 +503,14 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                     Plugin.Logger?.LogInfo($"[AIR ASSAULT] Insertion helo for zone {m.TargetZoneId} timed out — aborting to RTB.");
                     m.Stage = WarAssaultStage.Returning;
                     m.Flight.SetGoal(m.HomeGlobal, "Air Assault RTB");
-                    m.Flight.Keep(m.Heli);
+                    if (!UnitControlState.IsUnitPossessed(m.Heli.persistentID))
+                        m.Flight.Keep(m.Heli);
                     m.Deadline = now + WarAssaultRtbTimeoutS;
                     continue;
                 }
+
+                if (UnitControlState.IsUnitPossessed(m.Heli.persistentID))
+                    continue;
 
                 m.Flight.Keep(m.Heli);
                 GlobalPosition pos = m.Heli.GlobalPosition();
@@ -264,7 +528,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                         CompleteWarAirAssaultDrop(m);
                         m.Stage = WarAssaultStage.Returning;
                         m.Flight.SetGoal(m.HomeGlobal, "Air Assault RTB");
-                        m.Flight.Keep(m.Heli);
+                        if (!UnitControlState.IsUnitPossessed(m.Heli.persistentID))
+                            m.Flight.Keep(m.Heli);
                         m.Deadline = now + WarAssaultRtbTimeoutS;
                     }
                 }
@@ -280,6 +545,9 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                 warAssaults.RemoveAt(i);
                 continue;
             }
+
+            if (UnitControlState.IsUnitPossessed(m.Heli.persistentID))
+                continue;
 
             m.Flight.Keep(m.Heli);
             GlobalPosition cur = m.Heli.GlobalPosition();
@@ -377,6 +645,94 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             }
         }
         return null;
+    }
+
+    private AircraftDefinition ResolveWarGunshipDefinition()
+    {
+        Encyclopedia enc = Encyclopedia.i;
+        if (enc == null || enc.aircraft == null) return null;
+        if (ReferenceEquals(enc, cachedWarEncyclopedia) && cachedWarGunshipDef != null)
+            return cachedWarGunshipDef;
+
+        cachedWarEncyclopedia = enc;
+        cachedWarGunshipDef = null;
+
+        for (int k = 0; k < WarGunshipKeys.Length; k++)
+        {
+            string wanted = WarGunshipKeys[k];
+            for (int i = 0; i < enc.aircraft.Count; i++)
+            {
+                AircraftDefinition a = enc.aircraft[i];
+                if (a == null || a.unitPrefab == null || a.disabled) continue;
+                string key = a.jsonKey ?? string.Empty;
+                string name = a.unitName ?? string.Empty;
+                if (k == 0 && string.Equals(key, wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    cachedWarGunshipDef = a;
+                    return a;
+                }
+                if (key.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    cachedWarGunshipDef = a;
+                    return a;
+                }
+            }
+        }
+
+        // Generic rotary attack fallback: vertical takeoff, not a sling transport, strong anti-surface role.
+        AircraftDefinition best = null;
+        float bestAntiSurface = 0.25f;
+        for (int i = 0; i < enc.aircraft.Count; i++)
+        {
+            AircraftDefinition a = enc.aircraft[i];
+            if (a == null || a.unitPrefab == null || a.disabled || a.CanSlingLoad) continue;
+            if (a.aircraftParameters == null || a.aircraftParameters.takeoffSpeed >= 5f) continue;
+            if (a == cachedWarHeliDef) continue;
+            if (a.roleIdentity.antiSurface > bestAntiSurface)
+            {
+                bestAntiSurface = a.roleIdentity.antiSurface;
+                best = a;
+            }
+        }
+        cachedWarGunshipDef = best;
+        return best;
+    }
+
+    private static LiveryKey PickWarLivery(AircraftDefinition def, FactionHQ hq)
+    {
+        if (def == null || def.aircraftParameters == null || def.aircraftParameters.liveries == null ||
+            def.aircraftParameters.liveries.Count == 0 || hq == null || hq.faction == null)
+            return default;
+        int idx = def.aircraftParameters.GetRandomLiveryForFaction(hq.faction);
+        return new LiveryKey(idx);
+    }
+
+    private static Loadout PickWarGunshipLoadout(AircraftDefinition def, FactionHQ hq)
+    {
+        if (def == null || def.aircraftParameters == null || def.aircraftParameters.StandardLoadouts == null)
+            return null;
+
+        Aircraft template = def.unitPrefab != null ? def.unitPrefab.GetComponent<Aircraft>() : null;
+        WeaponManager wm = template != null ? template.weaponManager : null;
+        StandardLoadout[] std = def.aircraftParameters.StandardLoadouts;
+
+        Loadout firstAllowed = null;
+        for (int i = 0; i < std.Length; i++)
+        {
+            StandardLoadout s = std[i];
+            if (s == null || s.disabled || s.loadout == null) continue;
+            if (wm != null && hq != null && !s.AllowedByHQ(wm, hq)) continue;
+            if (firstAllowed == null) firstAllowed = s.loadout;
+            string n = s.Name ?? string.Empty;
+            if (n.IndexOf("cas", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("armor", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("strike", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("escort", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("multi", StringComparison.OrdinalIgnoreCase) >= 0)
+                return s.loadout;
+        }
+        return firstAllowed;
     }
 
     private static Loadout PickWarAssaultLoadout(AircraftDefinition def)

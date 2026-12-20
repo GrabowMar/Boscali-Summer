@@ -881,7 +881,7 @@ internal sealed class ArLayer
         if (hud == null || !hud.TryGetMarker(u, out HUDUnitMarker m) || m == null || m.image == null) return Project(world, out x, out y);
         FactionHQ hq = aircraft.NetworkHQ;
         if (m.outdated && hq != null && hq.TryGetKnownPosition(u, out GlobalPosition known)) world = known.ToLocalPosition();
-        if (!m.image.isActiveAndEnabled) return Project(world, out x, out y);
+        if (!hud.drawUnitMarkers || !m.image.isActiveAndEnabled) return Project(world, out x, out y);
         RectTransform box = m.image.rectTransform;
         Vector2 c = view.FromScreen(box.position);
         x = c.x / k;

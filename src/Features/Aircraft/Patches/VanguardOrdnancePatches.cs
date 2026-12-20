@@ -241,7 +241,7 @@ internal static class VeilIrLockCheckPatch
         {
             if (__instance == null) return true;
             object rawTarget = GameRefs.NativeCore.IrSeekerIRTarget.GetValue(__instance);
-            if (!(rawTarget is IRSource irSource) || irSource == null || irSource.transform == null) return true;
+            if (!(rawTarget is IRSource irSource) || irSource == null || irSource.transform == null || irSource.flare) return true;
             if (VeilCloudRegistry.IsObscured(__instance.transform.position, irSource.transform.position))
             {
                 GameRefs.NativeCore.IrSeekerLoseLock?.Invoke(__instance, null);
@@ -255,6 +255,31 @@ internal static class VeilIrLockCheckPatch
         {
             PatchGuard.Report(nameof(VeilIrLockCheckPatch), ex);
             return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class VeilHangarInfoPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSelectionMenuDisplayInfo;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(AircraftSelectionMenu __instance, WeaponMount mount)
+    {
+        if (__instance == null || mount == null || mount.jsonKey != VanguardKeys.VeilMount) return;
+        try
+        {
+            if (__instance.weaponSeeker != null) __instance.weaponSeeker.text = "CM / IR Smoke";
+            if (__instance.weaponRange != null) __instance.weaponRange.text = VeilProfile.TubeCount + "x Smoke";
+            if (__instance.weaponAP != null) __instance.weaponAP.text = "IR / Opt.";
+            if (__instance.weaponHE != null) __instance.weaponHE.text = "Laser";
+            if (__instance.weaponRCS != null) __instance.weaponRCS.text = "RCS: " + mount.emptyRCS.ToString("0.##");
+            if (__instance.weaponCost != null) __instance.weaponCost.text = "C: " + UnitConverter.ValueReading(mount.emptyCost);
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(VeilHangarInfoPatch), ex);
         }
     }
 }

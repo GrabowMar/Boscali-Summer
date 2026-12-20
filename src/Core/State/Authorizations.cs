@@ -10,7 +10,7 @@ internal enum AuthEffectKind : byte
 {
     /// <summary>Clears one tier of the lane's OPS branch to build and use: <see cref="AuthEffect.Amount"/> is the tier.</summary>
     Clearance,
-    /// <summary>The lane's missions cost this fraction less Pool.</summary>
+    /// <summary>The lane's missions cost this fraction less OP.</summary>
     Cost,
     /// <summary>The lane's missions cool down this fraction faster.</summary>
     Cooldown,
@@ -149,7 +149,7 @@ internal static class AuthorizationCatalog
         string pct = ((int)MathF.Round(effect.Amount * 100f)).ToString(CultureInfo.InvariantCulture);
         switch (effect.Kind)
         {
-            case AuthEffectKind.Cost: return word + " missions cost " + pct + "% less Pool.";
+            case AuthEffectKind.Cost: return word + " missions cost " + pct + "% less OP.";
             case AuthEffectKind.Cooldown: return word + " missions cool down " + pct + "% faster.";
             case AuthEffectKind.Range: return word + " missions reach " + pct + "% farther.";
             case AuthEffectKind.Duration: return word + " effects last " + pct + "% longer.";

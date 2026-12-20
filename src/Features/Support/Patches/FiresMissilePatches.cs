@@ -126,7 +126,7 @@ internal static class FiresBlast
     private static readonly HashSet<IDamageable> damaged = new HashSet<IDamageable>();
     private static readonly HashSet<Rigidbody> pushed = new HashSet<Rigidbody>();
 
-    public static void Apply(Vector3 point, PersistentID owner, float peakDamage, float coreRadius, float maxRadius)
+    public static void Apply(Vector3 point, PersistentID owner, float peakDamage, float coreRadius, float maxRadius, Func<Unit, float> damageScale = null)
     {
         if (!GameAccess.IsServer()) return;
         int count = Physics.OverlapSphereNonAlloc(point, maxRadius, hits);
@@ -147,13 +147,14 @@ internal static class FiresBlast
                 float dist = Vector3.Distance(closest, point);
                 if (float.IsNaN(dist) || dist >= maxRadius) continue;
 
-                float dmg = dist <= coreRadius ? peakDamage : peakDamage * Mathf.Pow((maxRadius - dist) / Mathf.Max(1f, maxRadius - coreRadius), 3f);
+                float scale = damageScale != null && unit != null ? damageScale(unit) : 1f;
+                float dmg = (dist <= coreRadius ? peakDamage : peakDamage * Mathf.Pow((maxRadius - dist) / Mathf.Max(1f, maxRadius - coreRadius), 3f)) * scale;
                 if (dmg <= 0f) continue;
 
                 if (damageable != null && damaged.Add(damageable))
                 {
                     if (unit is Building building) building.RegisterRecentExplosion(point.ToGlobalPosition(), dmg / 12000f * 25000f);
-                    damageable.TakeDamage(dmg, dmg * 0.2f, 0.9f, 1000f, dmg, owner);
+                    damageable.TakeDamage(dmg, dmg * 0.2f, 0.9f, 1000f * scale, dmg, owner);
                 }
                 if (body != null && !body.isKinematic && pushed.Add(body))
                     body.AddExplosionForce(Mathf.Min(120000f, dmg * 10f), point, maxRadius, 6f, ForceMode.Impulse);

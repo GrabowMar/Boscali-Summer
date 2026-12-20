@@ -151,6 +151,35 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         return IsUnitInActiveOp(activeBlackouts, victimSide, pos.x, pos.z, WarState.GameTime);
     }
 
+    internal static bool IsPointUnderHostileCyberOp(byte victimSide, float x, float z, float extraMarginM, float gameTime)
+    {
+        float until = GetHostileCyberOpUntil(victimSide, x, z, extraMarginM, gameTime);
+        return until > 0f && until > gameTime;
+    }
+
+    internal static float GetHostileCyberOpUntil(byte victimSide, float x, float z, float extraMarginM, float gameTime)
+    {
+        if (victimSide == 0) return 0f;
+        float best = MaxCyberOpUntil(activeBlackouts, victimSide, x, z, extraMarginM, gameTime);
+        float ad = MaxCyberOpUntil(activeAdNetDown, victimSide, x, z, extraMarginM, gameTime);
+        return ad > best ? ad : best;
+    }
+
+    private static float MaxCyberOpUntil(List<ActiveZoneOp> opsList, byte victimSide, float x, float z, float extraMarginM, float gameTime)
+    {
+        float best = 0f;
+        for (int i = 0; i < opsList.Count; i++)
+        {
+            ActiveZoneOp op = opsList[i];
+            if (op.AttackerSide == victimSide || gameTime >= op.UntilGameTime) continue;
+            float r = MathF.Sqrt(MathF.Max(0f, op.RadiusSq)) + extraMarginM;
+            float dx = x - op.X, dz = z - op.Z;
+            if (dx * dx + dz * dz <= r * r && op.UntilGameTime > best)
+                best = op.UntilGameTime;
+        }
+        return best;
+    }
+
     internal void UpdateLocalPlayerHud(float now)
     {
         if (Application.isBatchMode || !HudBus.Bound) return;
@@ -208,8 +237,8 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     private static void Blackout(in OpsActionContext ctx, int zoneId, float x, float z, float radius)
     {
         WarSnapshotView snap = WarState.Snapshot;
-        IReadOnlyList<WarRegimentView> regs = snap.Regiments;
         float until = ctx.GameTime + ctx.Def.DurationS;
+        float rSq = radius * radius;
         WarState.AddOrUpdateEffect(new WarEffectSpec
         {
             SourceId = ctx.SourceId, TargetKind = WarEffectTargetKind.Zone, TargetId = zoneId,
@@ -219,17 +248,23 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         UpsertZoneOp(activeBlackouts, new ActiveZoneOp
         {
             SiteId = ctx.Site.Id, ZoneId = zoneId, AttackerSide = ctx.Side, ActionId = WarOpsActionId.CommsBlackout,
-            X = x, Z = z, RadiusSq = radius * radius, UntilGameTime = until,
+            X = x, Z = z, RadiusSq = rSq, UntilGameTime = until,
         });
-        for (int i = 0; i < regs.Count; i++)
+
+        WarGroupView[] groups = snap.Groups;
+        if (groups == null || groups.Length == 0) return;
+        for (int i = 0; i < groups.Length; i++)
         {
-            WarRegimentView r = regs[i];
-            if (r.Side == 0 || r.Side == ctx.Side || r.ZoneId != zoneId) continue;
+            WarGroupView g = groups[i];
+            if (g.Side == 0 || g.Side == ctx.Side) continue;
+            float dx = g.X - x;
+            float dz = g.Z - z;
+            if (g.TargetZoneId != zoneId && dx * dx + dz * dz > rSq) continue;
             WarState.AddOrUpdateEffect(new WarEffectSpec
             {
                 SourceId = ctx.SourceId,
-                TargetKind = WarEffectTargetKind.Regiment,
-                TargetId = r.Id,
+                TargetKind = WarEffectTargetKind.Group,
+                TargetId = g.Id,
                 Stat = "readiness",
                 Op = WarEffectOp.Multiply,
                 Factor = 0.25f,

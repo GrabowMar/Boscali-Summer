@@ -170,6 +170,7 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
     public void Pilot(int index)
     {
         if (net == null || !CanPilot(index)) return;
+        UnitControlState.NotifyExternalControlEntered("drone");
         Link(index);
         net.SendDroneAction(entries[index].Missile, DroneAction.Pilot);
     }

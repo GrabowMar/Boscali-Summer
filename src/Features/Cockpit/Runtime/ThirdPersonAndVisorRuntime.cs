@@ -7,6 +7,8 @@ using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Presentation.Scope;
 using BoscaliSummer.Features.Cockpit.Presentation;
+using NuclearOption.PhysicalHUD;
+using NuclearOption.UIStyleSystem;
 using TMPro;
 using UnityEngine.UI;
 using UnityEngine;
@@ -67,9 +69,16 @@ internal static class ThirdPersonHudCenter
     private static Func<bool> external;
     private static bool installed;
     private static int markersFrame = -1;
+    private static int visibilityCursor;
     private static Canvas lastCanvas;
     private static AllyInfo allyInfo;
     private static AirbaseOverlay airbaseOverlay;
+    private static bool activeExternal;
+    private static CombatHUD droveCombatHud;
+    private static FlightHud droveFlightHud;
+    private static bool droveDesignator;
+    private static Color savedDesignatorColor;
+    private static Vector3 savedDesignatorScale;
 
     public static bool OwnsMarkers
     {
@@ -79,6 +88,18 @@ internal static class ThirdPersonHudCenter
             int last = Time.frameCount - 1;
             return markersFrame == last && HudLayer.RepairOkFrame == last;
         }
+    }
+
+    public static bool ShouldBridgeTargetSelect(CombatHUD combat)
+    {
+        if (combat == null) return false;
+        bool ownThirdPerson = ExternalHudEnabler.IsOwnAircraftExternalView(out Aircraft thirdPersonAc) &&
+            thirdPersonAc == combat.aircraft;
+        return ExternalHudBridgeRules.ShouldBridgeTargetSelect(
+            activeExternal,
+            droveCombatHud == combat,
+            ownThirdPerson,
+            combat.drawUnitMarkers);
     }
 
     public static void Install(Func<Aircraft> ownAircraft, Func<bool> externalView)
@@ -92,32 +113,157 @@ internal static class ThirdPersonHudCenter
 
     public static void Uninstall()
     {
+        RestoreExternalLegacy();
         if (!installed) return;
         HudLayer.Repair -= RefreshProjection;
         installed = false;
         own = null;
         external = null;
         markersFrame = -1;
+        visibilityCursor = 0;
         lastCanvas = null;
         allyInfo = null;
         airbaseOverlay = null;
         MarkerInk.Watch(null);
     }
 
+    public static void RestoreExternalLegacy()
+    {
+        markersFrame = -1;
+        visibilityCursor = 0;
+        if (!activeExternal) return;
+        activeExternal = false;
+
+        bool physical3D = IsPhysical3D();
+        CombatHUD combat = droveCombatHud != null ? droveCombatHud : SceneSingleton<CombatHUD>.i;
+        FlightHud flight = droveFlightHud != null ? droveFlightHud : SceneSingleton<FlightHud>.i;
+        ExternalHudRestorePlan plan = ExternalHudBridgeRules.EvaluateRestore(
+            physical3D,
+            combat != null && combat.drawUnitMarkers,
+            flight != null && flight.LegacyHUDVisible,
+            droveDesignator);
+
+        if (combat != null)
+        {
+            if (plan.HideLegacyMarkers)
+                combat.SetLegacyMarkersVisible(false);
+
+            if (plan.HideTargetCaptions)
+            {
+                if ((combat.targetArrow != null && combat.targetArrow.enabled) ||
+                    (combat.targetText != null && combat.targetText.enabled))
+                    combat.SetTargetArrow(false, Vector3.zero, Vector3.zero);
+                if (combat.targetInfo != null && combat.targetInfo.enabled)
+                    combat.targetInfo.enabled = false;
+            }
+
+            if (plan.HideDesignator)
+                RestoreDesignator(combat, hide: true);
+        }
+
+        if (flight != null && plan.HideVelocityVector &&
+            flight.velocityVector != null && flight.velocityVector.gameObject.activeSelf)
+        {
+            flight.velocityVector.gameObject.SetActive(false);
+        }
+
+        droveDesignator = false;
+        droveCombatHud = null;
+        droveFlightHud = null;
+    }
+
+    private static bool IsPhysical3D()
+    {
+        HUDModeManager modes = SceneSingleton<HUDModeManager>.i;
+        return modes != null && modes.IsPhysical3D;
+    }
+
+    private static void RestoreDesignator(CombatHUD combat, bool hide)
+    {
+        if (!droveDesignator) return;
+        droveDesignator = false;
+        if (combat == null || combat.targetDesignator == null) return;
+        Image designator = combat.targetDesignator;
+        if (hide && designator.enabled) designator.enabled = false;
+        designator.color = savedDesignatorColor;
+        designator.transform.localScale = savedDesignatorScale;
+    }
+
+    private static void SyncExternalDesignator(CombatHUD combatHud, in ExternalHudBridgePlan plan, bool physical3D)
+    {
+        if (!physical3D)
+        {
+            droveDesignator = false;
+            return;
+        }
+        if (plan.DriveDesignator)
+        {
+            Image designator = combatHud.targetDesignator;
+            if (designator == null) return;
+            if (!droveDesignator)
+            {
+                savedDesignatorColor = designator.color;
+                savedDesignatorScale = designator.transform.localScale;
+                droveDesignator = true;
+            }
+            if (designator.transform.localScale != Vector3.one)
+                designator.transform.localScale = Vector3.one;
+            if (ThemeManager.Active != null)
+            {
+                Color ink = ThemeManager.Active.ColorTheme.AllClear;
+                if (designator.color != ink) designator.color = ink;
+            }
+            if (!designator.enabled) designator.enabled = true;
+            return;
+        }
+        if (plan.RestoreDesignator)
+            RestoreDesignator(combatHud, hide: true);
+    }
+
     private static void RefreshProjection(HudView view)
     {
         Aircraft aircraft = own?.Invoke();
-        if (aircraft == null || aircraft.cockpit == null) return;
+        if (aircraft == null || aircraft.cockpit == null)
+        {
+            RestoreExternalLegacy();
+            return;
+        }
         FlightHud hud = SceneSingleton<FlightHud>.i;
         CombatHUD combatHud = SceneSingleton<CombatHUD>.i;
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
         Camera camera = view.Cam;
-        if (hud == null || cam == null || camera == null) return;
+        if (hud == null || cam == null || camera == null)
+        {
+            RestoreExternalLegacy();
+            return;
+        }
+
+        if (droveCombatHud != null && droveCombatHud != combatHud)
+            RestoreExternalLegacy();
+
+        activeExternal = true;
+        droveFlightHud = hud;
 
         if (external != null && external()) LevelCentre(hud, aircraft, cam, camera);
         else if (hud.isActiveAndEnabled) hud.Update();
 
-        if (combatHud == null || combatHud.aircraft != aircraft) return;
+        if (combatHud == null || combatHud.aircraft != aircraft)
+        {
+            RestoreExternalLegacy();
+            return;
+        }
+        droveCombatHud = combatHud;
+
+        bool physical3D = IsPhysical3D();
+        bool ownThirdPerson = ExternalHudEnabler.IsOwnAircraftExternalView(out Aircraft thirdPersonAc) &&
+            thirdPersonAc == aircraft;
+        ExternalHudBridgePlan plan = ExternalHudBridgeRules.EvaluateActive(
+            physical3D,
+            combatHud.drawUnitMarkers,
+            ownThirdPerson,
+            combatHud.landingMode,
+            droveDesignator);
+
         Canvas canvas = hud.canvas;
         if (lastCanvas != canvas)
         {
@@ -133,6 +279,14 @@ internal static class ThirdPersonHudCenter
         FactionHQ hq = aircraft.NetworkHQ;
         MarkerInk.Watch(aircraft);
         if (markers != null)
+        {
+            if (plan.StepMarkerVisibility && markers.Count > 0 && hq != null)
+            {
+                if (visibilityCursor >= markers.Count) visibilityCursor = 0;
+                HUDUnitMarker vis = markers[visibilityCursor++];
+                if (vis != null && vis.unit != null) vis.UpdateVisibility(hq, viewPosition);
+            }
+
             for (int i = 0; i < markers.Count; i++)
             {
                 HUDUnitMarker marker = markers[i];
@@ -141,14 +295,20 @@ internal static class ThirdPersonHudCenter
                 MarkerInk.Apply(marker, hq, viewPosition, jam);
                 if (jam > 0f) marker.JammingDistortion(jam);
             }
+        }
         markersFrame = view.Frame;
+
+        SyncExternalDesignator(combatHud, plan, physical3D);
 
         combatHud.UpdateHitMarkers();
         RefreshTargetCaptions(combatHud);
-        RefreshAllyCaption();
         ThirdPersonWeaponProjection.Refresh(combatHud, aircraft, camera);
-        ThirdPersonAirbaseProjection.Refresh(airbaseOverlay, aircraft, camera);
-        RefreshObjectives(combatHud, aircraft);
+        if (plan.RefreshLegacyOverlays)
+        {
+            RefreshAllyCaption();
+            ThirdPersonAirbaseProjection.Refresh(airbaseOverlay, aircraft, camera);
+            RefreshObjectives(combatHud, aircraft);
+        }
     }
 
     private static void LevelCentre(FlightHud hud, Aircraft aircraft, CameraStateManager cam, Camera camera)
@@ -166,6 +326,11 @@ internal static class ThirdPersonHudCenter
         bool show = rb.linearVelocity.magnitude > 10f;
         if (velocityVector.gameObject.activeSelf != show) velocityVector.gameObject.SetActive(show);
         if (!show) return;
+        if (!hud.LegacyHUDVisible && ThemeManager.Active != null)
+        {
+            Color ink = ThemeManager.Active.ColorTheme.AllClear;
+            if (velocityVector.color != ink) velocityVector.color = ink;
+        }
         Vector3 velocityScreen = camera.WorldToScreenPoint(cockpit.position + rb.linearVelocity * 1000f);
         if (Vector3.Dot(cam.transform.forward, rb.linearVelocity) > 0f) velocityScreen.z = 0f;
         velocityVector.transform.position = velocityScreen;
@@ -365,6 +530,8 @@ internal sealed class WingviewCameraState
     private bool hasPrevYaw;
     private float prevYawDeg;
     private float smoothedYawRate;
+    private bool hasTerrainFraction;
+    private float smoothedTerrainFraction = 1f;
 
     private const float DistanceScale = 1.7f;
     private const float VanillaRestTilt = 20f;
@@ -380,6 +547,8 @@ internal sealed class WingviewCameraState
         hasRotation = false;
         hasPrevYaw = false;
         smoothedYawRate = 0f;
+        hasTerrainFraction = false;
+        smoothedTerrainFraction = 1f;
         idleTimer = 0f;
         hasLastView = false;
         hasRelative = false;
@@ -398,7 +567,8 @@ internal sealed class WingviewCameraState
 
     private static bool GlobalGateOpen() =>
         !Application.isBatchMode && !DynamicMap.mapMaximized &&
-        !GameplayUI.GameIsPaused && !PlayerSettings.cinematicMode;
+        !GameplayUI.GameIsPaused && !PlayerSettings.cinematicMode &&
+        !UnitControlState.ShouldSuppressWingviewAndRadial;
 
     public void Tick(CameraStateManager cam, ref float panView, ref float tiltView, float viewDistAdjust, float lookAtTargetLerp)
     {
@@ -433,7 +603,7 @@ internal sealed class WingviewCameraState
 
         Vector3 vanillaPosition = cam.transform.position;
         Quaternion vanillaRotation = cam.transform.rotation;
-        ApplyPose(cam, aircraft, viewDistAdjust, dt,
+        float followDistance = ApplyPose(cam, aircraft, viewDistAdjust, dt,
             Mathf.DeltaAngle(0f, panView), tiltView - VanillaRestTilt);
 
         if (lookAtTargetLerp > 0f)
@@ -444,26 +614,28 @@ internal sealed class WingviewCameraState
                 Quaternion.Slerp(cam.transform.rotation, vanillaRotation, t));
         }
 
-        WatchForJump(cam, aircraft);
+        WatchForJump(cam, aircraft, followDistance);
     }
 
     private Vector3 lastRelative;
     private bool hasRelative;
     private float nextJumpLog;
 
-    private void WatchForJump(CameraStateManager cam, Aircraft aircraft)
+    private void WatchForJump(CameraStateManager cam, Aircraft aircraft, float followDistance)
     {
         Vector3 relative = cam.transform.position - aircraft.transform.position;
-        if (hasRelative && (relative - lastRelative).magnitude > 6f && Time.unscaledTime >= nextJumpLog)
+        float delta = (relative - lastRelative).magnitude;
+        float threshold = WingviewMath.JumpWarningThreshold(followDistance);
+        if (hasRelative && delta > threshold && Time.unscaledTime >= nextJumpLog)
         {
             nextJumpLog = Time.unscaledTime + 1f;
-            Plugin.Logger?.LogWarning("[Wingview] camera jumped " + (relative - lastRelative).magnitude.ToString("0.0") + " m relative to the aircraft in one frame");
+            Plugin.Logger?.LogWarning("[Wingview] camera jumped " + delta.ToString("0.0") + " m relative to the aircraft in one frame");
         }
         lastRelative = relative;
         hasRelative = true;
     }
 
-    private void ApplyPose(CameraStateManager cam, Aircraft aircraft, float viewDistAdjust,
+    private float ApplyPose(CameraStateManager cam, Aircraft aircraft, float viewDistAdjust,
         float dt, float panOffsetDeg, float tiltOffsetDeg)
     {
         Transform nose = aircraft.transform;
@@ -498,18 +670,25 @@ internal sealed class WingviewCameraState
         Vector3 look = ToUnity(pose.LookTarget);
 
         Vector3 origin = nose.position;
-        if (Physics.Linecast(origin, eye, out RaycastHit hit, PhysicsLayers.StaticsMask))
+        Vector3 ray = eye - origin;
+        float rayLen = ray.magnitude;
+        float desiredFraction = 1f;
+        if (rayLen > 1e-3f && Physics.Linecast(origin, eye, out RaycastHit hit, PhysicsLayers.StaticsMask))
         {
-            Vector3 back = origin - eye;
-            if (back.sqrMagnitude > 1e-6f)
-            {
-                float clip = cam.mainCamera != null ? cam.mainCamera.nearClipPlane + 0.1f : 1.1f;
-                eye = hit.point + back.normalized * Mathf.Max(1.1f, clip);
-            }
+            float clip = cam.mainCamera != null ? cam.mainCamera.nearClipPlane + 0.1f : 1.1f;
+            float clearance = Mathf.Max(1.1f, clip);
+            float safeDist = Mathf.Max(0f, hit.distance - clearance);
+            desiredFraction = Mathf.Clamp01(safeDist / rayLen);
         }
+        smoothedTerrainFraction = hasTerrainFraction
+            ? WingviewMath.SmoothTerrainFraction(smoothedTerrainFraction, desiredFraction, dt)
+            : desiredFraction;
+        hasTerrainFraction = true;
+        if (smoothedTerrainFraction < 0.999f)
+            eye = origin + ray * smoothedTerrainFraction;
 
         Vector3 aim = look - eye;
-        if (aim.sqrMagnitude < 1e-6f) return;
+        if (aim.sqrMagnitude < 1e-6f) return distance;
         Quaternion targetRotation = Quaternion.LookRotation(aim, Vector3.up);
         smoothedRotation = hasRotation
             ? Quaternion.Slerp(smoothedRotation, targetRotation, WingviewMath.SmoothingAlpha(WingviewMath.RotationSmoothingRate, dt))
@@ -517,6 +696,7 @@ internal sealed class WingviewCameraState
         hasRotation = true;
 
         cam.transform.SetPositionAndRotation(eye, smoothedRotation);
+        return distance;
     }
 
     private void RememberView(float pan, float tilt) { lastPan = pan; lastTilt = tilt; hasLastView = true; }

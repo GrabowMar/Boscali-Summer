@@ -52,7 +52,8 @@ internal static class MapBoxIconClickGuardPatch
         try
         {
             if (__instance == null) return true;
-            if (MfdMapInteractions.BlockIconClick() || ReliefNavigator.BlockIconClick()) return false;
+            if (!UnitControlState.IsFireControlMapActive && MfdMapInteractions.BlockIconClick()) return false;
+            if (ReliefNavigator.BlockIconClick()) return false;
             bool pointer = clickSource == MapIcon.ClickSource.Mouse;
             if (!pointer && DynamicMap.mapMaximized &&
                 (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0))) return false;
@@ -98,7 +99,7 @@ internal static class AirbaseIconClickGuardPatch
     {
         try
         {
-            return !StrCommanderController.ShouldBlockAirbaseClick();
+            return !StrCommanderController.ShouldBlockAirbaseClick() && !UnitControlState.IsFireControlMapActive;
         }
         catch (Exception e)
         {
@@ -118,7 +119,7 @@ internal static class DynamicMapJumpCameraGuardPatch
     {
         try
         {
-            return !StrCommanderController.ShouldBlockJumpCamera();
+            return !StrCommanderController.ShouldBlockJumpCamera() && !UnitControlState.IsFireControlMapActive;
         }
         catch (Exception e)
         {

@@ -6,9 +6,7 @@ internal sealed class CommandNet
 {
     private const float InsertionRange = 20000f;
 
-    private int operationId;
-    private TheaterPhase operationPhase;
-    private bool operationBaseline, insertion;
+    private bool insertion;
     private TheaterState.IAirAssaultHandler assault;
     private TheaterState.IUrbanSiegeHandler urbanSiege;
     private TheaterState.IActiveEventsHandler eventSource;
@@ -28,9 +26,7 @@ internal sealed class CommandNet
         assault = null;
         urbanSiege = null;
         player = null;
-        operationId = 0;
-        operationPhase = TheaterPhase.Awaiting;
-        operationBaseline = insertion = false;
+        insertion = false;
         System.Array.Clear(siegeCooldowns, 0, siegeCooldowns.Length);
     }
 
@@ -70,17 +66,6 @@ internal sealed class CommandNet
             ChatterSpeaker drop = chatter.Station(ChatterNet.Command, "DROP LEAD");
             drop.Character = "paratrooper";
             chatter.Raise("command.insertion", drop);
-        }
-        TheaterState.IWarView theater = TheaterState.War;
-        if (theater != null && theater.Available && theater.IsFresh)
-        {
-            TheaterOperationView operation = theater.ActiveOperation;
-            if (operationBaseline && operation != null && (operation.Id != operationId || operation.Phase != operationPhase))
-                chatter.Raise("command.operation", chatter.Station(ChatterNet.Command, "COMMAND"), "operation:" + operation.Id + ":" + operation.Phase,
-                    ("name", operation.Name), ("phase", TheaterWords.Phase(operation.Phase, operation.PhaseNote)));
-            operationId = operation?.Id ?? 0;
-            operationPhase = operation?.Phase ?? TheaterPhase.Awaiting;
-            operationBaseline = true;
         }
     }
 

@@ -82,6 +82,8 @@ internal static class SmokeVolume
 
     private static readonly Dictionary<string, MaterialBaseline> baselines =
         new Dictionary<string, MaterialBaseline>(16, StringComparer.Ordinal);
+    private static readonly Dictionary<string, Material> nuclearRestoredMaterials =
+        new Dictionary<string, Material>(8, StringComparer.Ordinal);
     private static readonly Dictionary<int, TrackedMaterial> trackedById =
         new Dictionary<int, TrackedMaterial>(32);
     private static readonly List<TrackedMaterial> tracked = new List<TrackedMaterial>(32);
@@ -102,6 +104,120 @@ internal static class SmokeVolume
     private static int ringCursor;
     private static long lastDriveUs;
     private static bool globalsSeeded;
+
+    public static bool IsActive => active && SmokeVolumeShader.IsLoaded;
+
+    public static void RestoreNuclearParticles(GameObject blastRoot)
+    {
+        if (blastRoot == null || baselines.Count == 0) return;
+        ParticleSystemRenderer[] renderers = blastRoot.GetComponentsInChildren<ParticleSystemRenderer>(true);
+        if (renderers == null || renderers.Length == 0) return;
+        Shader volumeShader = SmokeVolumeShader.Load();
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            ParticleSystemRenderer psr = renderers[i];
+            if (psr == null) continue;
+            Material mat = psr.sharedMaterial;
+            if (mat == null) continue;
+            string norm = SmokeVolumeRules.NormalizeMaterialName(mat.name);
+            if (!baselines.TryGetValue(norm, out MaterialBaseline baseline) || baseline.OriginalShader == null) continue;
+            if (volumeShader != null && mat.shader != volumeShader && !trackedById.ContainsKey(mat.GetInstanceID())) continue;
+
+            Material restored = GetOrCreateNuclearMaterial(norm, mat, baseline);
+            if (restored != null) psr.sharedMaterial = restored;
+        }
+    }
+
+    private static Material GetOrCreateNuclearMaterial(string norm, Material source, MaterialBaseline baseline)
+    {
+        if (nuclearRestoredMaterials.TryGetValue(norm, out Material cached) && cached != null)
+            return cached;
+
+        try
+        {
+            var restored = new Material(source)
+            {
+                name = norm + "_nuclear_lit",
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            restored.shader = baseline.OriginalShader;
+            restored.shaderKeywords = baseline.Keywords ?? Array.Empty<string>();
+            restored.renderQueue = baseline.RenderQueue;
+            if (baseline.HasTex && baseline.OriginalTex != null)
+            {
+                if (restored.HasProperty(BaseMapId))
+                {
+                    restored.SetTexture(BaseMapId, baseline.OriginalTex);
+                    restored.SetTextureScale(BaseMapId, baseline.TexScale);
+                    restored.SetTextureOffset(BaseMapId, baseline.TexOffset);
+                }
+                else if (restored.HasProperty(MainTexId))
+                {
+                    restored.SetTexture(MainTexId, baseline.OriginalTex);
+                    restored.SetTextureScale(MainTexId, baseline.TexScale);
+                    restored.SetTextureOffset(MainTexId, baseline.TexOffset);
+                }
+            }
+            if (baseline.HasTint)
+            {
+                if (restored.HasProperty(BaseColorId)) restored.SetColor(BaseColorId, baseline.OriginalTint);
+                else if (restored.HasProperty(TintColorId)) restored.SetColor(TintColorId, baseline.OriginalTint);
+                else if (restored.HasProperty(ColorId)) restored.SetColor(ColorId, baseline.OriginalTint);
+            }
+            nuclearRestoredMaterials[norm] = restored;
+            return restored;
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("SmokeVolume.RestoreNuclear", ex);
+            return null;
+        }
+    }
+
+    public static bool TryGetVanillaTexture(string normalizedName, out Texture texture, out Vector2 scale, out Vector2 offset)
+    {
+        if (!string.IsNullOrEmpty(normalizedName) && baselines.TryGetValue(normalizedName, out MaterialBaseline b) && b.HasTex && b.OriginalTex != null)
+        {
+            texture = b.OriginalTex;
+            scale = b.TexScale;
+            offset = b.TexOffset;
+            return true;
+        }
+        texture = null;
+        scale = Vector2.one;
+        offset = Vector2.zero;
+        return false;
+    }
+
+    public static bool ConfigureVolumeMaterial(Material mat, Texture tex, Vector2 scale, Vector2 offset, SmokeMaterialProfile profile, Color tint)
+    {
+        if (mat == null || !IsActive) return false;
+        Shader shader = SmokeVolumeShader.Load();
+        if (shader == null) return false;
+        mat.shader = shader;
+        mat.shaderKeywords = Array.Empty<string>();
+        mat.renderQueue = (int)RenderQueue.Transparent;
+        if (tex != null)
+        {
+            mat.SetTexture(MainTexId, tex);
+            mat.SetTextureScale(MainTexId, scale);
+            mat.SetTextureOffset(MainTexId, offset);
+        }
+        mat.SetColor(TintColorId, tint);
+        mat.SetFloat(DensityId, profile.Density);
+        mat.SetFloat(BrightnessId, profile.Brightness);
+        mat.SetFloat(ErosionId, profile.Erosion);
+        mat.SetFloat(ScatterId, profile.Scatter);
+        mat.SetFloat(SoftnessId, profile.Softness);
+        mat.SetFloat(NoiseScaleId, profile.NoiseScale);
+        mat.SetFloat(WrapId, profile.Wrap);
+        mat.SetFloat(AmbientScaleId, profile.AmbientScale);
+        mat.SetFloat(FlowId, profile.Flow);
+        mat.SetFloat(NearFadeEndId, profile.NearFadeEnd);
+        mat.SetFloat(FarFadeId, profile.FarFade);
+        return true;
+    }
 
     public static void Pulse(Vector3 worldPos, float radius)
     {
@@ -205,6 +321,9 @@ internal static class SmokeVolume
             UploadZeroImpulses();
             globalsSeeded = false;
         }
+        foreach (Material mat in nuclearRestoredMaterials.Values)
+            if (mat != null) UnityEngine.Object.Destroy(mat);
+        nuclearRestoredMaterials.Clear();
         tracked.Clear();
         trackedById.Clear();
         baselines.Clear();

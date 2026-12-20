@@ -35,10 +35,11 @@ internal static class UtilitiesWildcardsStore
 
     private static readonly string[] VeilCarriers =
     {
-        "RocketPod1_single",
-        "AGM1_single",
         "SpecialFlarePod",
         "ECMPod1",
+        "JammingPod1",
+        "RocketPod1_single",
+        "AGM1_single",
         "gun_20mm_pod",
     };
 
@@ -75,11 +76,7 @@ internal static class UtilitiesWildcardsStore
     private static bool dropTankFailed;
     private static ClientObjectManager dropTankRegisteredWith;
 
-    private static MissileDefinition veilDef;
     private static WeaponInfo veilInfo;
-    private static GameObject veilPrefab;
-    private static bool veilFailed;
-    private static ClientObjectManager veilRegisteredWith;
 
     private static MissileDefinition tempestDef;
     private static WeaponInfo tempestInfo;
@@ -98,10 +95,12 @@ internal static class UtilitiesWildcardsStore
 
     internal static void Reset()
     {
-        dropTankRegisteredWith = veilRegisteredWith = tempestRegisteredWith = skywebRegisteredWith = null;
+        dropTankRegisteredWith = tempestRegisteredWith = skywebRegisteredWith = null;
         albatrossIcon = veilIcon = tempestIcon = viperIcon = skywebIcon = null;
         albatrossIconLoaded = veilIconLoaded = tempestIconLoaded = viperIconLoaded = skywebIconLoaded = false;
     }
+
+    internal static Sprite VeilIcon => GetIcon(ref veilIcon, ref veilIconLoaded, "Veil");
 
     internal static MissileDefinition DropTankCasing => dropTankDef;
 
@@ -129,9 +128,8 @@ internal static class UtilitiesWildcardsStore
         RuntimeStores.Add(new StoreRecipe
         {
             Key = VanguardKeys.VeilMount,
-            Donor = "RocketPod1_single",
+            Donor = "ECMPod1",
             Carriers = VeilCarriers,
-            Ready = BuildVeilMissile,
             Build = BuildVeilPod,
             AiPicks = false,
         });
@@ -169,7 +167,6 @@ internal static class UtilitiesWildcardsStore
     internal static void EnsureRegistered(bool byGame)
     {
         WaspHornetStore.RegisterNetworkPrefab(dropTankDef, dropTankPrefab, byGame, ref dropTankRegisteredWith);
-        WaspHornetStore.RegisterNetworkPrefab(veilDef, veilPrefab, byGame, ref veilRegisteredWith);
         WaspHornetStore.RegisterNetworkPrefab(tempestDef, tempestPrefab, byGame, ref tempestRegisteredWith);
         WaspHornetStore.RegisterNetworkPrefab(skywebDef, skywebPrefab, byGame, ref skywebRegisteredWith);
     }
@@ -182,13 +179,7 @@ internal static class UtilitiesWildcardsStore
             {
                 MissileDefinition def = encyclopedia.missiles[i];
                 if (def == null) continue;
-                if (def.jsonKey == VanguardKeys.Veil)
-                {
-                    def.unitName = VeilProfile.Name;
-                    def.description = VeilProfile.Description;
-                    def.value = VanguardPrices.Munition(VanguardKeys.Veil);
-                }
-                else if (def.jsonKey == VanguardKeys.Tempest)
+                if (def.jsonKey == VanguardKeys.Tempest)
                 {
                     def.unitName = TempestProfile.Name;
                     def.description = TempestProfile.Description;
@@ -229,7 +220,8 @@ internal static class UtilitiesWildcardsStore
                 wi.weaponName = VeilProfile.Name;
                 wi.shortName = VeilProfile.ShortName;
                 wi.description = VeilProfile.Description;
-                wi.costPerRound = VanguardPrices.Munition(VanguardKeys.Veil);
+                wi.costPerRound = 0f;
+                wi.massPerRound = 0f;
                 Sprite icon = GetIcon(ref veilIcon, ref veilIconLoaded, "Veil");
                 if (icon != null) wi.weaponIcon = icon;
             }
@@ -376,90 +368,56 @@ internal static class UtilitiesWildcardsStore
         mount.countermeasure = mount.radar = mount.turret = false;
     }
 
-    private static bool BuildVeilMissile()
-    {
-        if (veilDef != null) return true;
-        if (veilFailed || Encyclopedia.Lookup == null) return false;
-        if (!WaspHornetStore.TryFindMissileDonor("bomb_125_1", "Rocket1", out MissileDefinition donor)) return false;
-
-        try
-        {
-            veilPrefab = RuntimeStores.Template(donor.unitPrefab, VanguardKeys.Veil);
-            Missile m = veilPrefab.GetComponent<Missile>();
-
-            if (StoreArt.Prefab(StoreArt.Veil) != null)
-                StoreArt.Replace(veilPrefab.transform, StoreArt.Veil, f => f.GetComponent<ParticleSystemRenderer>() != null);
-            else
-                WaspHornetStore.ScaleVisualChildren(veilPrefab.transform, 0.45f);
-
-            foreach (MissileSeeker old in veilPrefab.GetComponents<MissileSeeker>())
-                UnityEngine.Object.DestroyImmediate(old);
-            OpticalSeekerCruiseMissile seeker = veilPrefab.AddComponent<OpticalSeekerCruiseMissile>();
-            seeker.missile = m;
-            seeker.triggerMissileWarning = false;
-            m.seeker = seeker;
-
-            veilInfo = UnityEngine.Object.Instantiate(m.GetWeaponInfo());
-            veilInfo.name = VanguardKeys.VeilInfo;
-            veilInfo.weaponName = VeilProfile.Name;
-            veilInfo.shortName = VeilProfile.ShortName;
-            veilInfo.description = VeilProfile.Description;
-            veilInfo.massPerRound = VeilProfile.RoundMassKg;
-            veilInfo.costPerRound = VanguardPrices.Munition(VanguardKeys.Veil);
-            veilInfo.blastDamage = 0f;
-            veilInfo.pierceDamage = 0f;
-            veilInfo.fireInterval = VeilProfile.RippleIntervalS;
-            veilInfo.missile = true;
-            veilInfo.bomb = veilInfo.glideBomb = veilInfo.nuclear = veilInfo.strategic = false;
-            veilInfo.boresight = true;
-            veilInfo.effectiveness = default;
-            veilInfo.targetRequirements = new TargetRequirements { minRange = 100f, maxRange = 5000f };
-            veilInfo.weaponPrefab = veilPrefab;
-            Sprite icon = GetIcon(ref veilIcon, ref veilIconLoaded, "Veil");
-            if (icon != null) veilInfo.weaponIcon = icon;
-
-            veilDef = UnityEngine.Object.Instantiate(donor);
-            veilDef.name = veilDef.jsonKey = VanguardKeys.Veil;
-            veilDef.unitName = VeilProfile.Name;
-            veilDef.description = VeilProfile.Description;
-            veilDef.value = VanguardPrices.Munition(VanguardKeys.Veil);
-            veilDef.mass = VeilProfile.RoundMassKg;
-            veilDef.length = 0.90f;
-            veilDef.width = 0.14f;
-            veilDef.height = 0.14f;
-            veilDef.unitPrefab = veilPrefab;
-
-            m.definition = veilDef;
-            m.info = veilInfo;
-            m.mass = VeilProfile.RoundMassKg;
-            m.blastYield = 0f;
-            m.pierceDamage = 0f;
-            m.impactFuse = true;
-
-            veilPrefab.GetComponent<NetworkIdentity>().PrefabHash = VanguardPrefabHashes.Veil;
-            RuntimeStores.AppendMissile(veilDef);
-            EnsureRegistered(false);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            veilFailed = true;
-            PatchGuard.Report("Vanguard.VeilStore.Missile", ex);
-            return false;
-        }
-    }
-
     private static void BuildVeilPod(WeaponMount mount)
     {
-        WaspHornetStore.BuildMultiTubePod(
-            mount,
-            veilInfo,
-            VeilProfile.PodName,
-            VeilProfile.TubeCount,
-            VeilProfile.EmptyPodMassKg,
-            VeilProfile.LoadedPodMassKg,
-            StoreArt.Veil,
-            i => RingTubeOffset(i, VeilProfile.TubeCount, 0.125f));
+        GameObject root = mount.prefab;
+        RuntimeStores.DestroyComponents<Weapon>(root);
+        RuntimeStores.DestroyComponents<Countermeasure>(root);
+        RuntimeStores.DestroyComponents<PowerSupply>(root);
+        RuntimeStores.DestroyComponents<Radar>(root);
+        RuntimeStores.DestroyComponents<Turret>(root);
+
+        StoreArt.Replace(root.transform, StoreArt.Veil);
+
+        Sprite icon = GetIcon(ref veilIcon, ref veilIconLoaded, "Veil");
+
+        veilInfo = mount.info != null ? UnityEngine.Object.Instantiate(mount.info) : ScriptableObject.CreateInstance<WeaponInfo>();
+        veilInfo.name = VanguardKeys.VeilInfo;
+        veilInfo.weaponPrefab = null;
+        veilInfo.weaponName = VeilProfile.Name;
+        veilInfo.shortName = VeilProfile.ShortName;
+        veilInfo.description = VeilProfile.Description;
+        veilInfo.massPerRound = 0f;
+        veilInfo.costPerRound = 0f;
+        veilInfo.blastDamage = 0f;
+        veilInfo.pierceDamage = 0f;
+        veilInfo.pK = 0f;
+        veilInfo.fireInterval = VeilProfile.DispenseIntervalS;
+        veilInfo.muzzleVelocity = 0f;
+        veilInfo.maxSpeed = 0f;
+        veilInfo.visibilityWhenFired = 0f;
+        veilInfo.effectiveness = default;
+        veilInfo.targetRequirements = default;
+        veilInfo.missile = veilInfo.bomb = veilInfo.glideBomb = veilInfo.boresight = veilInfo.laserGuided = false;
+        veilInfo.overHorizon = veilInfo.nuclear = veilInfo.strategic = veilInfo.gun = veilInfo.energy = false;
+        veilInfo.cargo = veilInfo.troops = veilInfo.sling = veilInfo.useWeaponDoors = false;
+        if (icon != null) veilInfo.weaponIcon = icon;
+
+        VeilCountermeasure cm = root.AddComponent<VeilCountermeasure>();
+        cm.displayName = VeilProfile.DisplayName;
+        cm.displayImage = icon;
+        cm.chargeable = false;
+        cm.ammo = VeilProfile.TubeCount;
+
+        mount.info = veilInfo;
+        mount.mountName = VeilProfile.PodName;
+        mount.description = VeilProfile.Description;
+        mount.ammo = VeilProfile.TubeCount;
+        mount.emptyMass = VeilProfile.LoadedPodMassKg;
+        mount.mass = VeilProfile.LoadedPodMassKg;
+        mount.emptyCost = VanguardPrices.Mount(VanguardKeys.VeilMount);
+        mount.countermeasure = true;
+        mount.radar = mount.turret = false;
     }
 
     private static bool BuildTempestMissile()
@@ -894,13 +852,340 @@ internal sealed class AlbatrossTankUnit : DetachedPartPod
     }
 }
 
+internal sealed class VeilCountermeasure : Countermeasure, ICountermeasureCapacity
+{
+    private UnitPart mountPart;
+    private AudioSource mortarAudio;
+    private AudioClip popClip;
+    private bool clipChecked;
+    private int nextTube;
+    private bool registered;
+
+    public int MaxAmmo => VeilProfile.TubeCount;
+    public int PodIndex { get; internal set; }
+
+    public override List<string> GetThreatTypes() =>
+        threatTypes ??= new List<string> { "IR", "Optical", "Laser" };
+
+    public override void AttachToUnit(Aircraft unit)
+    {
+        if (unit == null || aircraft != null) return;
+        displayName = VeilProfile.DisplayName;
+        if (displayImage == null) displayImage = UtilitiesWildcardsStore.VeilIcon;
+        chargeable = false;
+        ammo = MaxAmmo;
+        nextTube = 0;
+        mountPart = GetComponentInParent<UnitPart>();
+        if (mountPart != null) mountPart.OnDetach += OnPartDetached;
+        VeilPodService.Add(unit, this);
+        registered = true;
+        base.AttachToUnit(unit);
+    }
+
+    public override void Fire() => VeilPodService.Fire(aircraft);
+
+    public override void UpdateHUD()
+    {
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        if (hud != null && aircraft != null && hud.aircraft == aircraft &&
+            AircraftReadout.ActiveCountermeasure(aircraft) is VeilCountermeasure)
+            hud.DisplayCountermeasures(displayName, displayImage, VeilPodService.TotalAmmo(aircraft));
+    }
+
+    public override void Rearm(Aircraft carrier, Unit rearmer)
+    {
+        bool changed = ammo < MaxAmmo;
+        ammo = MaxAmmo;
+        nextTube = 0;
+        RefreshSelectedHud();
+        if (changed && rearmer != null && carrier != null && GameManager.IsLocalAircraft(carrier) &&
+            SceneSingleton<AircraftActionsReport>.i != null)
+            SceneSingleton<AircraftActionsReport>.i.ReportText("Veil smoke rearmed by " + rearmer.unitName, 5f);
+    }
+
+    internal int ConsumeRound()
+    {
+        if (ammo <= 0) return -1;
+        int tube = nextTube % VeilProfile.TubeCount;
+        nextTube = (nextTube + 1) % VeilProfile.TubeCount;
+        ammo--;
+        return tube;
+    }
+
+    internal void MirrorConsume(int tubeIndex, int remainingAmmo, Vector3 carrierVel)
+    {
+        ammo = Mathf.Clamp(remainingAmmo, 0, MaxAmmo);
+        PlayMortarDischarge(tubeIndex, carrierVel);
+        RefreshSelectedHud();
+    }
+
+    internal void PlayMortarDischarge(int tubeIndex, Vector3 carrierVel)
+    {
+        if (Application.isBatchMode) return;
+        Vector3 worldPos = transform.TransformPoint(VeilProfile.TubeLocalPosition(tubeIndex));
+        Vector3 worldDir = transform.TransformDirection(VeilProfile.TubeLocalDirection(tubeIndex));
+        VeilCloudFx.PlayMortarPop(worldPos, worldDir, carrierVel);
+        PlayMortarAudio();
+    }
+
+    internal void RefreshSelectedHud()
+    {
+        if (aircraft != null && GameManager.IsLocalAircraft(aircraft) &&
+            AircraftReadout.ActiveCountermeasure(aircraft) is VeilCountermeasure)
+            aircraft.countermeasureManager.UpdateHUD();
+    }
+
+    private void PlayMortarAudio()
+    {
+        if (!clipChecked)
+        {
+            clipChecked = true;
+            if (aircraft != null && aircraft.countermeasureManager != null &&
+                aircraft.countermeasureManager.TryGetFlareEjector(out FlareEjector ejector) && ejector != null)
+                popClip = ejector.ejectionSound;
+        }
+        if (popClip == null) return;
+        if (mortarAudio == null)
+        {
+            mortarAudio = gameObject.AddComponent<AudioSource>();
+            if (SoundManager.i != null) mortarAudio.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+            mortarAudio.clip = popClip;
+            mortarAudio.spatialBlend = 1f;
+            mortarAudio.dopplerLevel = 0f;
+            mortarAudio.spread = 15f;
+            mortarAudio.minDistance = 8f;
+            mortarAudio.maxDistance = 120f;
+            mortarAudio.volume = 0.85f;
+        }
+        mortarAudio.pitch = UnityEngine.Random.Range(0.54f, 0.68f);
+        mortarAudio.PlayOneShot(popClip, 0.85f);
+    }
+
+    private void OnPartDetached(UnitPart part)
+    {
+        if (part != null && part.attachInfo.Broken) Destroy(this);
+    }
+
+    public override void OnDestroy()
+    {
+        if (mountPart != null) mountPart.OnDetach -= OnPartDetached;
+        mountPart = null;
+        if (registered && aircraft != null) VeilPodService.Remove(aircraft, this);
+        registered = false;
+        base.OnDestroy();
+    }
+}
+
+internal sealed class VeilHotDecoy : MonoBehaviour
+{
+    private Aircraft carrier;
+    private IRSource source;
+    private Vector3 wakeVelocity;
+    private float expiresAt;
+
+    internal static IRSource Spawn(Aircraft aircraft, GlobalPosition position, Vector3 carrierVelocity)
+    {
+        if (aircraft == null || Datum.origin == null) return null;
+        var go = new GameObject("VeilHotDecoy");
+        go.transform.SetParent(Datum.origin, false);
+        go.transform.position = position.ToLocalPosition();
+        var decoy = go.AddComponent<VeilHotDecoy>();
+        decoy.carrier = aircraft;
+        decoy.wakeVelocity = carrierVelocity * VeilProfile.WakeCarryFactor;
+        decoy.expiresAt = Time.time + VeilProfile.HotDecoyDurationS;
+        decoy.source = new IRSource(go.transform, VeilProfile.HotDecoyIntensity, flare: true);
+        aircraft.AddIRSource(decoy.source);
+        return decoy.source;
+    }
+
+    private void Update()
+    {
+        if (Time.time >= expiresAt)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        float dt = Time.deltaTime;
+        if (dt <= 0f) return;
+        wakeVelocity *= Mathf.Exp(-VeilProfile.WakeDragRate * dt);
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        Vector3 wind = level != null ? level.GetWind() * VeilProfile.WindDriftFactor : Vector3.zero;
+        transform.position += (wakeVelocity + wind) * dt;
+    }
+
+    private void OnDestroy()
+    {
+        if (carrier != null && source != null)
+            carrier.RemoveIRSource(source);
+        carrier = null;
+        source = null;
+    }
+}
+
+internal static class VeilPodService
+{
+    private sealed class Rack
+    {
+        public readonly List<VeilCountermeasure> Pods = new List<VeilCountermeasure>(2);
+        public int NextPodIndex;
+        public int LastFrame = -1;
+        public float NextFireAt;
+    }
+
+    private static readonly Dictionary<Aircraft, Rack> Racks = new Dictionary<Aircraft, Rack>();
+    private static readonly List<Missile> InboundScratch = new List<Missile>(16);
+
+    internal static void Clear()
+    {
+        Racks.Clear();
+        InboundScratch.Clear();
+    }
+
+    internal static void Add(Aircraft aircraft, VeilCountermeasure pod)
+    {
+        if (aircraft == null || pod == null) return;
+        if (!Racks.TryGetValue(aircraft, out Rack rack))
+            Racks[aircraft] = rack = new Rack();
+        if (!rack.Pods.Contains(pod))
+            rack.Pods.Add(pod);
+        Reindex(rack);
+    }
+
+    internal static void Remove(Aircraft aircraft, VeilCountermeasure pod)
+    {
+        if (aircraft == null || !Racks.TryGetValue(aircraft, out Rack rack)) return;
+        rack.Pods.Remove(pod);
+        if (rack.Pods.Count == 0) Racks.Remove(aircraft);
+        else Reindex(rack);
+    }
+
+    internal static bool HasPods(Aircraft aircraft) =>
+        aircraft != null && Racks.TryGetValue(aircraft, out Rack rack) && rack.Pods.Count > 0;
+
+    internal static int TotalAmmo(Aircraft aircraft)
+    {
+        if (aircraft == null || !Racks.TryGetValue(aircraft, out Rack rack)) return 0;
+        int total = 0;
+        for (int i = 0; i < rack.Pods.Count; i++)
+            if (rack.Pods[i] != null) total += rack.Pods[i].ammo;
+        return total;
+    }
+
+    internal static void Fire(Aircraft aircraft)
+    {
+        if (aircraft == null || aircraft.disabled || !aircraft.IsServer) return;
+        if (!Racks.TryGetValue(aircraft, out Rack rack) || rack.Pods.Count == 0) return;
+        int frame = Time.frameCount;
+        if (frame == rack.LastFrame) return;
+        float now = Time.timeSinceLevelLoad;
+        if (now < rack.NextFireAt) return;
+
+        VeilCountermeasure chosen = null;
+        int chosenIdx = -1;
+        int count = rack.Pods.Count;
+        for (int i = 0; i < count; i++)
+        {
+            int idx = (rack.NextPodIndex + i) % count;
+            VeilCountermeasure candidate = rack.Pods[idx];
+            if (candidate != null && candidate.ammo > 0)
+            {
+                chosen = candidate;
+                chosenIdx = idx;
+                break;
+            }
+        }
+        if (chosen == null) return;
+
+        int tube = chosen.ConsumeRound();
+        if (tube < 0) return;
+
+        rack.LastFrame = frame;
+        rack.NextFireAt = now + VeilProfile.DispenseIntervalS;
+        rack.NextPodIndex = (chosenIdx + 1) % count;
+
+        Vector3 carrierVel = aircraft.rb != null ? aircraft.rb.linearVelocity : aircraft.transform.forward * aircraft.speed;
+        Vector3 burstLocal = aircraft.transform.position + VeilProfile.ComputeBurstOffset(aircraft.transform.forward, carrierVel);
+        GlobalPosition burstGlobal = burstLocal.ToGlobalPosition();
+        float groundY = 0f;
+        if (Physics.Raycast(burstLocal + Vector3.up * 250f, Vector3.down, out RaycastHit hit, 500f, PhysicsLayers.StaticsMask))
+            groundY = Mathf.Max(0f, hit.point.GlobalY());
+        if (burstGlobal.y < groundY + VeilProfile.MinGroundClearanceM)
+            burstGlobal.y = groundY + VeilProfile.MinGroundClearanceM;
+
+        chosen.PlayMortarDischarge(tube, carrierVel);
+        chosen.RefreshSelectedHud();
+
+        VeilCloudRegistry.SpawnServer(
+            burstGlobal,
+            carrierVel,
+            VeilProfile.CloudRadiusM,
+            VeilProfile.CloudDurationS,
+            aircraft.persistentID.Id,
+            (byte)Mathf.Clamp(chosen.PodIndex, 0, byte.MaxValue),
+            (byte)tube,
+            (byte)Mathf.Clamp(chosen.ammo, 0, byte.MaxValue));
+
+        IRSource hotDecoy = VeilHotDecoy.Spawn(aircraft, burstGlobal, carrierVel);
+        BreakInboundLocks(aircraft, burstGlobal.ToLocalPosition(), VeilProfile.CloudRadiusM, hotDecoy);
+    }
+
+    internal static void MirrorFire(Aircraft aircraft, int podIndex, int tubeIndex, int remainingAmmo, Vector3 carrierVel)
+    {
+        if (aircraft == null || aircraft.IsServer || !Racks.TryGetValue(aircraft, out Rack rack)) return;
+        if (podIndex < 0 || podIndex >= rack.Pods.Count) return;
+        VeilCountermeasure pod = rack.Pods[podIndex];
+        if (pod != null) pod.MirrorConsume(tubeIndex, remainingAmmo, carrierVel);
+    }
+
+    private static void BreakInboundLocks(Aircraft aircraft, Vector3 cloudLocal, float radiusM, IRSource hotDecoy)
+    {
+        InboundScratch.Clear();
+        ThreatScan.Inbound(aircraft, InboundScratch);
+        Vector3 acPos = aircraft.transform.position;
+        float immediateRadius = Mathf.Max(radiusM * 0.72f, 60f);
+        for (int i = 0; i < InboundScratch.Count; i++)
+        {
+            Missile threat = InboundScratch[i];
+            if (threat == null || threat.disabled || threat.seeker == null) continue;
+            if (threat.NetworkHQ != null && threat.NetworkHQ == aircraft.NetworkHQ) continue;
+            if (!VeilProfile.SegmentIntersectsSphere(threat.transform.position, acPos, cloudLocal, immediateRadius)) continue;
+
+            if (threat.seeker is IRSeeker ir)
+            {
+                if (ir.IRTarget != null && ir.IRTarget.flare) continue;
+                ir.LoseLock();
+                ir.targetUnit = null;
+                ir.IRTarget = hotDecoy;
+            }
+            else if (threat.seeker is OpticalSeeker opt)
+            {
+                opt.hasVisual = false;
+                opt.targetObstructed = true;
+            }
+            else if (threat.seeker is LaserSeeker las)
+            {
+                las.hasLock = false;
+            }
+        }
+    }
+
+    private static void Reindex(Rack rack)
+    {
+        for (int i = 0; i < rack.Pods.Count; i++)
+            if (rack.Pods[i] != null) rack.Pods[i].PodIndex = i;
+    }
+}
+
 internal static class VeilCloudRegistry
 {
     private struct Cloud
     {
         public uint Id;
         public GlobalPosition Position;
-        public float Radius;
+        public Vector3 WakeVelocity;
+        public float MaxRadius;
+        public float SpawnedAt;
+        public float DurationS;
         public float ExpiresAt;
     }
 
@@ -913,33 +1198,47 @@ internal static class VeilCloudRegistry
     public static bool IsObscured(Vector3 localA, Vector3 localB)
     {
         if (!HasActive) return false;
+        float now = Time.time;
         for (int i = 0; i < Clouds.Count; i++)
         {
             Cloud c = Clouds[i];
-            if (VeilProfile.SegmentIntersectsSphere(localA, localB, c.Position.ToLocalPosition(), c.Radius))
+            float r = VeilProfile.EffectiveRadius(now - c.SpawnedAt, c.MaxRadius, c.DurationS);
+            if (r > 0f && VeilProfile.SegmentIntersectsSphere(localA, localB, c.Position.ToLocalPosition(), r))
                 return true;
         }
         return false;
     }
 
-    internal static uint SpawnServer(GlobalPosition position, float radius = VeilProfile.CloudRadiusM, float durationS = VeilProfile.CloudDurationS)
+    internal static uint SpawnServer(
+        GlobalPosition position,
+        Vector3 carrierVelocity = default,
+        float radius = VeilProfile.CloudRadiusM,
+        float durationS = VeilProfile.CloudDurationS,
+        uint aircraftId = 0u,
+        byte podIndex = 0,
+        byte tubeIndex = 0,
+        byte podAmmo = 0)
     {
         uint id = ++nextCloudId;
         if (id == 0u) id = ++nextCloudId;
+        float now = Time.time;
         Clouds.Add(new Cloud
         {
             Id = id,
             Position = position,
-            Radius = radius,
-            ExpiresAt = Time.time + durationS,
+            WakeVelocity = carrierVelocity * VeilProfile.WakeCarryFactor,
+            MaxRadius = radius,
+            SpawnedAt = now,
+            DurationS = durationS,
+            ExpiresAt = now + durationS,
         });
         HasActive = Clouds.Count > 0;
-        VeilCloudFx.Sync(id, position, radius, durationS, true);
-        VeilNet.BroadcastCloud(id, position, radius, durationS, true);
+        VeilCloudFx.Sync(id, position, carrierVelocity, radius, durationS, active: true, isSnapshot: false);
+        VeilNet.BroadcastCloud(id, position, carrierVelocity, radius, durationS, active: true, isSnapshot: false, aircraftId, podIndex, tubeIndex, podAmmo);
         return id;
     }
 
-    internal static void SyncFromServer(uint cloudId, GlobalPosition position, float radius, float remainingS, bool active)
+    internal static void SyncFromServer(uint cloudId, GlobalPosition position, Vector3 carrierVelocity, float radius, float remainingS, bool active, bool isSnapshot)
     {
         int idx = FindIndex(cloudId);
         if (!active)
@@ -948,16 +1247,38 @@ internal static class VeilCloudRegistry
             HasActive = Clouds.Count > 0;
             return;
         }
+        float now = Time.time;
+        float fullDuration = Mathf.Max(remainingS, VeilProfile.CloudDurationS);
         var entry = new Cloud
         {
             Id = cloudId,
             Position = position,
-            Radius = radius,
-            ExpiresAt = Time.time + remainingS,
+            WakeVelocity = isSnapshot ? Vector3.zero : carrierVelocity * VeilProfile.WakeCarryFactor,
+            MaxRadius = radius,
+            SpawnedAt = isSnapshot ? now - Mathf.Max(0f, fullDuration - remainingS) : now,
+            DurationS = fullDuration,
+            ExpiresAt = now + remainingS,
         };
         if (idx >= 0) Clouds[idx] = entry;
         else Clouds.Add(entry);
         HasActive = Clouds.Count > 0;
+    }
+
+    internal static void StepDrift(float dt)
+    {
+        if (!HasActive || dt <= 0f) return;
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        Vector3 wind = level != null ? level.GetWind() * VeilProfile.WindDriftFactor : Vector3.zero;
+        float decay = Mathf.Exp(-VeilProfile.WakeDragRate * dt);
+        for (int i = 0; i < Clouds.Count; i++)
+        {
+            Cloud c = Clouds[i];
+            c.WakeVelocity *= decay;
+            Vector3 move = (c.WakeVelocity + wind) * dt;
+            c.Position = new GlobalPosition(c.Position.x + move.x, c.Position.y + move.y, c.Position.z + move.z);
+            Clouds[i] = c;
+            VeilCloudFx.UpdateAnchor(c.Id, c.Position);
+        }
     }
 
     internal static void SendSnapshots(INetworkPlayer peer)
@@ -974,9 +1295,11 @@ internal static class VeilCloudRegistry
                 Protocol = VeilNet.ProtocolVersion,
                 CloudId = c.Id,
                 Position = c.Position.AsVector3(),
-                Radius = c.Radius,
+                Velocity = Vector3.zero,
+                Radius = c.MaxRadius,
                 RemainingS = remaining,
                 Active = true,
+                IsSnapshot = true,
             });
         }
     }
@@ -991,8 +1314,8 @@ internal static class VeilCloudRegistry
             Cloud c = Clouds[i];
             if (now < c.ExpiresAt) continue;
             Clouds.RemoveAt(i);
-            VeilCloudFx.Sync(c.Id, c.Position, c.Radius, 0f, false);
-            if (isServer) VeilNet.BroadcastCloud(c.Id, c.Position, c.Radius, 0f, false);
+            VeilCloudFx.Sync(c.Id, c.Position, Vector3.zero, c.MaxRadius, 0f, active: false, isSnapshot: false);
+            if (isServer) VeilNet.BroadcastCloud(c.Id, c.Position, Vector3.zero, c.MaxRadius, 0f, active: false, isSnapshot: false);
         }
         HasActive = Clouds.Count > 0;
     }
@@ -1019,8 +1342,8 @@ internal sealed class VeilService : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        VeilPodService.Clear();
         VeilCloudRegistry.Clear();
-        VeilRuntime.Clear();
         TempestRuntime.Clear();
         SkywebRuntime.Clear();
         nextPrune = 0f;
@@ -1030,70 +1353,11 @@ internal sealed class VeilService : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        if (!VeilCloudRegistry.HasActive || Time.time < nextPrune) return;
+        if (!VeilCloudRegistry.HasActive) return;
+        VeilCloudRegistry.StepDrift(Time.deltaTime);
+        if (Time.time < nextPrune) return;
         nextPrune = Time.time + 0.5f;
         VeilCloudRegistry.PruneExpired();
-    }
-}
-
-internal static class VeilRuntime
-{
-    private sealed class State
-    {
-        public GlobalPosition Aimpoint;
-        public bool Deployed;
-    }
-
-    private static readonly Dictionary<Missile, State> Active = new Dictionary<Missile, State>();
-
-    internal static void Clear() => Active.Clear();
-
-    internal static void Init(Missile missile, Unit target, GlobalPosition aimpoint)
-    {
-        if (missile == null) return;
-        Active[missile] = new State
-        {
-            Aimpoint = target != null && !target.disabled ? target.GlobalPosition() : aimpoint,
-        };
-        missile.Arm();
-        missile.onDisableUnit += OnDisabled;
-    }
-
-    internal static void Tick(Missile missile)
-    {
-        if (missile == null || missile.disabled || !Active.TryGetValue(missile, out State s) || s.Deployed) return;
-        missile.UpdateRadarAlt();
-        float vy = missile.rb != null ? missile.rb.linearVelocity.y : 0f;
-        float dist = FastMath.Distance(missile.GlobalPosition(), s.Aimpoint);
-        if (VeilProfile.ShouldDeploy(missile.timeSinceSpawn, missile.radarAlt, vy, dist))
-            Deploy(missile, s);
-    }
-
-    internal static void SlowCheck(Missile missile)
-    {
-        if (missile == null || missile.disabled || !Active.TryGetValue(missile, out State s)) return;
-        if (!missile.IsTangible() && missile.timeSinceSpawn > 0.6f) missile.SetTangible(true);
-        if (!s.Deployed && missile.timeSinceSpawn >= VeilProfile.LifetimeS)
-            Deploy(missile, s);
-    }
-
-    private static void Deploy(Missile missile, State s)
-    {
-        s.Deployed = true;
-        if (GameAccess.IsServer())
-            VeilCloudRegistry.SpawnServer(missile.GlobalPosition());
-        missile.Detonate(Vector3.up, hitArmor: false, hitTerrain: false);
-    }
-
-    private static void OnDisabled(Unit unit)
-    {
-        unit.onDisableUnit -= OnDisabled;
-        if (unit is Missile m && Active.TryGetValue(m, out State s))
-        {
-            if (!s.Deployed && GameAccess.IsServer())
-                VeilCloudRegistry.SpawnServer(m.GlobalPosition());
-            Active.Remove(m);
-        }
     }
 }
 

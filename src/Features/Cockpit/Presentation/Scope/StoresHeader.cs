@@ -24,7 +24,7 @@ internal sealed partial class StoresHeader
 
     // Onset of the IN RNG box and each tile's call box, NaN while not showing: their frames flash only for HudFlash.OnsetS.
     private float rangeAt = float.NaN;
-    private readonly float[] callAt = { float.NaN, float.NaN, float.NaN, float.NaN };
+    private readonly float[] callAt = { float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN };
 
     public bool WeaponDrawn, CmDrawn, CapDrawn;
 
@@ -342,7 +342,7 @@ internal sealed partial class StoresHeader
             g.FitText(ScopeStr.Int(c.Ammo), mid, ny, nw, tone, HudType.Emphasis, AvTypeScale.Floor, ScopeAlign.Center, true);
         }
 
-        string name = powered ? (c.Active ? "ON" : c.Tag) : c.Tag == "AEG" ? "AEGIS" : HudCm.Word(c);
+        string name = powered ? (c.Active ? "ON" : c.Tag) : c.Tag == "AEG" ? "AEGIS" : c.Tag == "SMK" ? "VEIL" : HudCm.Word(c);
         if (firing) g.Text(ScopeStr.Cat("-", cmFired[i]), mid, y + ScopeLayout.R3, Hi, HudType.Label, ScopeAlign.Center, true);
         else g.Text(name, mid, y + ScopeLayout.R3, selected || breathing ? Hi : Dim, HudType.Label, ScopeAlign.Center, selected || breathing);
         return (call && since < HudFlash.OnsetS) || firing;

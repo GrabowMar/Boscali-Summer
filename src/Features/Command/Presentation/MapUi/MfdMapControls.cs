@@ -1,26 +1,22 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Patches;
-using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
-// Top-left LAYERS pill, bottom-left SELECT pill (with dropdown menus and contextual selection actions),
+// Bottom-left SELECT pill (with dropdown menus and contextual selection/TAKE CONTROL actions)
 // and compact top-center armed-picker prompt pill inside columns.Map.
 internal static class MfdMapControls
 {
     internal const string Name = "NOAvionics.MapControls";
-    private const string LayersName = "NOAvionics.MapLayers";
     private const string SelectName = "NOAvionics.MapSelect";
     private const string SelectMenuName = "NOAvionics.MapSelectMenu";
     private const string PromptName = "NOAvionics.MapPickerPill";
@@ -38,37 +34,26 @@ internal static class MfdMapControls
     private const float MenuPad = 6f;
     private const float MenuGap = 2f;
 
-    private static RectTransform root, layers, selectRoot, selectMenu, promptRoot;
+    private static RectTransform root, selectRoot, selectMenu, promptRoot;
     private static AvTicker ticker;
-    private static AvFrame layersPlate, selectPlate, selectMenuPlate, promptPlate;
-    private static Image selectSep1, selectSep2;
-    private static TMP_Text theaterLine;
+    private static AvFrame selectPlate, selectMenuPlate, promptPlate;
+    private static Image selectSep1, selectSep2, selectSep3;
     private static TMP_Text selectIcon, boxSideIcon, trackCountIcon, trackCountText, promptIcon, promptText;
-    private static bool layersOpen;
-    private static AvControl layersButton;
-    private static readonly AvControl[] layerButtons = new AvControl[8];
-    private static readonly TMP_Text[] layerHeadings = new TMP_Text[2];
-    private static AvControl strToggle, frontsToggle, operationToggle, sortiesToggle;
-    private static AvControl controlToggle, supplyToggle, industryToggle, threatToggle;
-    private static AvControl clickToggle, dragToggle, boxDrop, frameBtn, typeBtn, clearBtn;
+    private static AvControl clickToggle, dragToggle, boxDrop, frameBtn, typeBtn, clearBtn, controlBtn;
     private static readonly List<MenuOption> menuOptions = new List<MenuOption>(3);
 
     private static float nextRead;
-    private static string lastTheaterLine;
     private static bool selectMenuOpen;
     private static int lastStyleGen = -1;
     private static int lastTrackCount = -1;
     private static bool lastAdds = true, lastBoxes;
     private static MapBoxSide lastBoxSide = MapBoxSide.All;
+    private static bool lastControlAvail, lastControlRelease;
+    private static UnitControlKind lastControlKind;
+    private static PersistentID lastControlUnitId = PersistentID.None;
+    private static string lastControlLabel = "";
+    private static Unit controlTargetUnit;
     private static string lastPrompt;
-    private static FactionHQ cachedFactionHq;
-    private static Faction cachedFaction;
-    private static string cachedFactionTag = "";
-    private static bool cachedTheaterValid;
-    private static bool cachedWarAvail, cachedWarEnabled, cachedHasSeat;
-    private static byte cachedLocalSide;
-    private static int cachedFrontCount;
-    private static string cachedVmFaction;
 
     private sealed class MenuOption
     {
@@ -110,19 +95,20 @@ internal static class MfdMapControls
         if (satellite)
         {
             CloseSelectMenu();
-            SetLayersOpen(false);
-            AvBind.Active(layers, false); AvBind.Active(selectRoot, false); AvBind.Active(promptRoot, false);
+            AvBind.Active(selectRoot, false);
+            CommandOverlayState.AvionicsTakeControlVisible = false;
             ReliefMapHud.Hide();
             SatelliteConsole.Layout(mapCanvas, layout.Controls);
             TopMapLegend.Sync(mapCanvas, layout.Map, true);
+            PlacePrompt(layout.Map);
             return;
         }
         SatelliteConsole.Hide();
-        PlaceLayers(layout.Map);
         PlaceSelect(layout.Map);
         PlacePrompt(layout.Map);
         ReliefMapHud.SyncLayout(mapCanvas, layout.Map);
         TopMapLegend.Sync(mapCanvas, layout.Map, false);
+        SyncTakeControlFlag();
     }
 
     internal static void Ensure(Canvas canvas, MfdLayout.Columns columns)
@@ -159,7 +145,6 @@ internal static class MfdMapControls
         ViewSlot = AvLay.Child(root, "ViewSlot");
         ViewSlot.gameObject.SetActive(false);
 
-        BuildLayersPill(layer);
         BuildSelectPill(layer);
         BuildSelectMenu(layer);
         BuildPromptPill(layer);
@@ -170,42 +155,6 @@ internal static class MfdMapControls
         MapUiPointer.Register(selectRoot);
         lastStyleGen = -1;
         Restyle();
-    }
-
-    private static void BuildLayersPill(RectTransform layer)
-    {
-        layers = AvLay.Child(layer, LayersName);
-        AvLay.Nest(layers, true);
-        layers.anchorMin = layers.anchorMax = new Vector2(0.5f, 0.5f);
-        layers.pivot = new Vector2(0f, 1f);
-
-        layersPlate = MfdChromeLay.SmokedGlass(layers, "Plate");
-        AvLay.Fill(layersPlate.rectTransform);
-        layersPlate.raycastTarget = true;
-
-        layersButton = MakeIconTool(layers, AvIcon.LayersSubtract, ToggleLayers, MfdStrings.Map.Layers);
-        AvTip.Set(layersButton.Rect, "Show or hide the map overlay controls.");
-        string[] groups = { MfdStrings.Map.Theater, MfdStrings.Map.Overlays };
-        for (int i = 0; i < groups.Length; i++)
-        {
-            layerHeadings[i] = AvText.Make(layers, "LayerGroup " + i, AvTextRole.Head, groups[i]);
-            layerHeadings[i].raycastTarget = false;
-        }
-        layerButtons[0] = strToggle = MakeIconTool(layers, AvIcon.World, ToggleStrMaster, MfdStrings.Map.Strategic);
-        layerButtons[1] = frontsToggle = MakeIconTool(layers, AvIcon.Flag, ToggleFrontsLayer, MfdStrings.Map.Fronts);
-        layerButtons[2] = operationToggle = MakeIconTool(layers, AvIcon.Swords, ToggleOperationLayer, MfdStrings.Map.Operations);
-        layerButtons[3] = sortiesToggle = MakeIconTool(layers, AvIcon.CallDown, ToggleSortiesLayer, MfdStrings.Map.Sorties);
-        layerButtons[4] = controlToggle = MakeIconTool(layers, AvIcon.Territory, ToggleControlLayer, MfdStrings.Map.Territory);
-        layerButtons[5] = threatToggle = MakeIconTool(layers, AvIcon.Sam, ToggleThreatLayer, MfdStrings.Map.Threats);
-        layerButtons[6] = supplyToggle = MakeIconTool(layers, AvIcon.Truck, ToggleSupplyLayer, MfdStrings.Map.Supply);
-        layerButtons[7] = industryToggle = MakeIconTool(layers, AvIcon.BuildingFactory, ToggleIndustryLayer, MfdStrings.Map.Industry);
-
-        // Hidden SimHook readout preserved for compatibility.
-        theaterLine = AvText.Make(layers, "Line", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
-        MfdChromeLay.Place(theaterLine.rectTransform, new Rect(0f, 0f, 1f, 1f));
-        theaterLine.enabled = false;
-        theaterLine.raycastTarget = false;
-        lastTheaterLine = null;
     }
 
     private static AvControl MakeIconTool(RectTransform parent, AvIcon icon, Action onClick, string label = "")
@@ -283,12 +232,26 @@ internal static class MfdMapControls
         frameBtn = MakeIconTool(selectRoot, AvIcon.Focus2, MfdMapInteractions.FrameSelection);
         typeBtn = MakeIconTool(selectRoot, AvIcon.Stack2, MfdMapInteractions.SelectSameType);
         clearBtn = MakeIconTool(selectRoot, AvIcon.X, MfdMapInteractions.ClearSelectionTool);
+
+        selectSep3 = AvLay.Solid(selectRoot, "Sep3", Color.clear);
+        selectSep3.raycastTarget = false;
+        selectSep3.gameObject.SetActive(false);
+
+        controlBtn = AvControl.Make(selectRoot, new AvControl.Spec("TAKE CONTROL", InvokeSelectedUnitControl, AvButtonStyle.Primary, AvIcon.Pilot));
+        controlBtn.SingleLine();
+        controlBtn.SetLabelRole(AvTextRole.DataStrong);
+        controlBtn.SetRadius(2f);
+        controlBtn.Bracket = 0f;
+        controlBtn.SetGlyphSize(14f);
+        controlBtn.gameObject.SetActive(false);
+
         AvTip.Set(clickToggle.Rect, "Toggle whether a click adds to the current selection.");
         AvTip.Set(dragToggle.Rect, "Use left drag to draw a selection box.");
         AvTip.Set(boxDrop.Rect, "Choose which side a selection box includes.");
         AvTip.Set(frameBtn.Rect, "Fit the selected icons in the map view.");
         AvTip.Set(typeBtn.Rect, "Select icons of the same type.");
         AvTip.Set(clearBtn.Rect, "Clear the current selection.");
+        AvTip.Set(controlBtn.Rect, "Take direct control of the selected unit, or release active control.");
     }
 
     private static void BuildSelectMenu(RectTransform layer)
@@ -353,24 +316,6 @@ internal static class MfdMapControls
         promptRoot.gameObject.SetActive(false);
     }
 
-    private static void PlaceLayers(Rect map)
-    {
-        if (layers == null) return;
-        // Keep the top-left NOAvionics.MapLayers pill hidden while preserving the inactive theaterLine anchor for SimHooks.
-        if (layers.gameObject.activeSelf) layers.gameObject.SetActive(false);
-    }
-
-    private static void ToggleLayers() => SetLayersOpen(!layersOpen);
-
-    private static void SetLayersOpen(bool open)
-    {
-        if (layersOpen == open) return;
-        layersOpen = open;
-        if (layers == null || layersButton == null) return;
-        layersButton.Latched = open;
-        PlaceLayers(MapArea);
-    }
-
     private static float PlaceIconBtn(AvControl ctrl, float x, float y, float w)
     {
         MfdChromeLay.Place(ctrl.Rect, new Rect(x, y, w, IconBtnH));
@@ -424,7 +369,29 @@ internal static class MfdMapControls
             x = PlaceIconBtn(clearBtn, x, cy, IconBtnW);
         }
 
+        bool showControl = lastControlAvail && controlBtn != null && selectSep3 != null;
+        if (selectSep3 != null) selectSep3.gameObject.SetActive(showControl);
+        if (controlBtn != null) controlBtn.gameObject.SetActive(showControl);
+        if (showControl)
+        {
+            MfdChromeLay.Place(selectSep3.rectTransform, new Rect(x + 2f, -(SelectHeight - 18f) * 0.5f, 1f, 18f));
+            x += 8f;
+            float btnW = Mathf.Clamp(Mathf.Ceil(controlBtn.PreferredWidth) + 8f, 82f, 168f);
+            MfdChromeLay.Place(controlBtn.Rect, new Rect(x, cy, btnW, IconBtnH));
+            x += btnW + IconGap;
+        }
+
         selectRoot.sizeDelta = new Vector2(x + 5f, SelectHeight);
+        SyncTakeControlFlag();
+    }
+
+    private static void SyncTakeControlFlag()
+    {
+        CommandOverlayState.AvionicsTakeControlVisible =
+            !satelliteChrome &&
+            selectRoot != null &&
+            selectRoot.gameObject.activeInHierarchy &&
+            lastControlAvail;
     }
 
     private static void PlacePrompt(Rect map)
@@ -446,9 +413,11 @@ internal static class MfdMapControls
         float available = Mathf.Max(40f, map.width - 2f * Inset);
         float w = Mathf.Clamp(AvText.Width(promptText) + 44f, Mathf.Min(200f, available), available);
         float top = TopMapLegend.Shown ? Inset + TopMapLegend.ReservedHeight : Inset;
+        if (StrMapToolbar.Visible)
+            top = Mathf.Max(top, StrMapToolbar.BottomOffsetFromTop + 8f);
         float x = map.x + map.width * .5f;
-        float rightRoom = ReliefMapHud.ViewWidth + Inset + 8f;
-        if (x + w * .5f > map.x + map.width - rightRoom)
+        float rightRoom = !satelliteChrome ? ReliefMapHud.ViewWidth + Inset + 8f : Inset;
+        if (!satelliteChrome && x + w * .5f > map.x + map.width - rightRoom)
             top = Mathf.Max(top, Inset + HeaderHeight + 6f);
         float h = Mathf.Max(30f, AvText.Height(promptText, w - 40f) + 10f);
         promptRoot.sizeDelta = new Vector2(w, h);
@@ -532,16 +501,14 @@ internal static class MfdMapControls
 
     private static void WatchMenu()
     {
-        if (!selectMenuOpen && !layersOpen) return;
+        if (!selectMenuOpen) return;
         if (Input.GetKeyDown(KeyCode.Escape))
         {
-            SetLayersOpen(false);
             CloseSelectMenu();
             return;
         }
         if (!Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1)) return;
         Vector2 mouse = Input.mousePosition;
-        if (layersOpen && !MapUiPointer.Contains(layers, mouse)) SetLayersOpen(false);
         if (selectMenuOpen && !MapUiPointer.Contains(selectMenu, mouse) && !MapUiPointer.Contains(selectRoot, mouse))
             CloseSelectMenu();
     }
@@ -553,8 +520,8 @@ internal static class MfdMapControls
         if (Time.unscaledTime < nextRead) return;
         nextRead = Time.unscaledTime + 0.12f;
 
-        RefreshTheaterStrip();
-        RefreshSelectPill();
+        if (!satelliteChrome) RefreshSelectPill();
+        else CommandOverlayState.AvionicsTakeControlVisible = false;
         PlacePrompt(MapArea);
     }
 
@@ -570,13 +537,43 @@ internal static class MfdMapControls
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         int total = map != null && map.selectedIcons != null ? map.selectedIcons.Count : 0;
 
-        bool changed = total != lastTrackCount || adds != lastAdds || boxes != lastBoxes || side != lastBoxSide;
+        Unit singleUnit = null;
+        if (total == 1 && map != null && map.selectedIcons != null &&
+            map.selectedIcons[0] is UnitMapIcon singleIcon &&
+            singleIcon.unit != null && !singleIcon.unit.disabled)
+        {
+            singleUnit = singleIcon.unit;
+        }
+
+        UnitControlAction controlAction = default;
+        bool controlAvail = singleUnit != null &&
+            UnitControlState.TryGetMapAction(singleUnit, out controlAction) &&
+            controlAction.Available;
+        PersistentID controlUnitId = controlAvail ? singleUnit.persistentID : PersistentID.None;
+        bool controlRelease = controlAvail && controlAction.IsRelease;
+        UnitControlKind controlKind = controlAvail ? controlAction.Kind : UnitControlKind.None;
+        string controlLabel = controlAvail
+            ? (string.IsNullOrEmpty(controlAction.Label)
+                ? (controlRelease ? "RELEASE" : "TAKE CONTROL")
+                : controlAction.Label)
+            : "";
+
+        bool changed = total != lastTrackCount || adds != lastAdds || boxes != lastBoxes || side != lastBoxSide ||
+            controlAvail != lastControlAvail || controlRelease != lastControlRelease ||
+            controlKind != lastControlKind || controlUnitId != lastControlUnitId ||
+            !string.Equals(controlLabel, lastControlLabel, StringComparison.Ordinal);
         if (!changed) return;
 
         lastTrackCount = total;
         lastAdds = adds;
         lastBoxes = boxes;
         lastBoxSide = side;
+        lastControlAvail = controlAvail;
+        lastControlRelease = controlRelease;
+        lastControlKind = controlKind;
+        lastControlUnitId = controlUnitId;
+        lastControlLabel = controlLabel;
+        controlTargetUnit = controlAvail ? singleUnit : null;
 
         clickToggle.SetIcon(adds ? AvIcon.Plus : AvIcon.Target);
         clickToggle.Latched = adds;
@@ -595,7 +592,24 @@ internal static class MfdMapControls
         trackCountText.color = countColor;
         if (trackCountIcon != null) trackCountIcon.color = countColor;
 
+        if (controlAvail && controlBtn != null)
+        {
+            controlBtn.Label = controlLabel;
+            controlBtn.SetIcon(MfdMapInteractions.IconForControl(controlAction));
+            controlBtn.SetStyle(controlRelease ? AvButtonStyle.Danger : AvButtonStyle.Primary);
+        }
+
         LayoutSelectPill();
+    }
+
+    private static void InvokeSelectedUnitControl()
+    {
+        if (lastControlRelease)
+            MfdMapInteractions.InvokeUnitControl(controlTargetUnit, true, "map-pill");
+        else if (controlTargetUnit != null && !controlTargetUnit.disabled)
+            MfdMapInteractions.InvokeUnitControl(controlTargetUnit, false, "map-pill");
+        RequestRefresh();
+        RefreshSelectPill();
     }
 
     private static void UpdateBoxIconColor(MapBoxSide side)
@@ -608,144 +622,6 @@ internal static class MfdMapControls
                 : AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
     }
 
-    private static void ToggleStrMaster()
-    {
-        CommandOverlayState.SetWarLayerEnabled(!CommandOverlayState.WarLayerEnabled);
-        RefreshTheaterStrip();
-    }
-
-    private static void ToggleControlLayer()
-    {
-        ComMapOverlay com = ComMapOverlay.Active;
-        if (com != null) com.SetControlFieldVisible(!com.ControlFieldVisible);
-        RefreshTheaterStrip();
-    }
-
-    private static void ToggleSupplyLayer()
-    {
-        LogisticsMapOverlay log = LogisticsMapOverlay.Active;
-        if (log != null) log.SetSupplyVisible(!log.SupplyVisible);
-        RefreshTheaterStrip();
-    }
-
-    private static void ToggleIndustryLayer()
-    {
-        LogisticsMapOverlay log = LogisticsMapOverlay.Active;
-        if (log != null) log.SetIndustryVisible(!log.IndustryVisible);
-        RefreshTheaterStrip();
-    }
-
-    private static void ToggleThreatLayer()
-    {
-        CommandSettings s = CommandSettings.Current;
-        if (s != null && s.ThreatHeat != null) s.ThreatHeat.Value = !s.ThreatHeat.Value;
-        RefreshTheaterStrip();
-    }
-
-    private static void ToggleFrontsLayer() => ToggleLayer(StrLayers.Fronts);
-    private static void ToggleOperationLayer() => ToggleLayer(StrLayers.Operation);
-    private static void ToggleSortiesLayer() => ToggleLayer(StrLayers.Sorties);
-
-    private static void ToggleLayer(StrLayers layer)
-    {
-        bool next = layer == StrLayers.Fronts ? !CommandOverlayState.WarLayerFronts
-            : layer == StrLayers.Operation ? !CommandOverlayState.WarLayerOperation
-            : !CommandOverlayState.WarLayerSorties;
-        if (next && !CommandOverlayState.WarLayerEnabled)
-            CommandOverlayState.SetWarLayerEnabled(true);
-        if (layer == StrLayers.Fronts) CommandOverlayState.SetWarLayerFronts(next);
-        else if (layer == StrLayers.Operation) CommandOverlayState.SetWarLayerOperation(next);
-        else CommandOverlayState.SetWarLayerSorties(next);
-        RefreshTheaterStrip();
-    }
-
-    private static void RefreshTheaterStrip()
-    {
-        if (strToggle == null || theaterLine == null) return;
-        bool masterOn = CommandOverlayState.WarLayerEnabled;
-        bool frontsOn = masterOn && CommandOverlayState.WarLayerFronts;
-        bool opOn = masterOn && CommandOverlayState.WarLayerOperation;
-        bool sortiesOn = masterOn && CommandOverlayState.WarLayerSorties;
-
-        strToggle.Latched = masterOn;
-        frontsToggle.Latched = frontsOn;
-        operationToggle.Latched = opOn;
-        sortiesToggle.Latched = sortiesOn;
-
-        ComMapOverlay com = ComMapOverlay.Active;
-        LogisticsMapOverlay log = LogisticsMapOverlay.Active;
-        CommandSettings settings = CommandSettings.Current;
-        if (controlToggle != null) controlToggle.Latched = com != null && com.ControlFieldVisible;
-        if (supplyToggle != null) supplyToggle.Latched = log != null && log.SupplyVisible;
-        if (industryToggle != null) industryToggle.Latched = log != null && log.IndustryVisible;
-        if (threatToggle != null) threatToggle.Latched = settings != null && settings.ThreatHeat != null && settings.ThreatHeat.Value;
-
-        string text = BuildTheaterLine();
-        if (text != lastTheaterLine)
-        {
-            lastTheaterLine = text;
-            AvText.Set(theaterLine, text);
-        }
-    }
-
-    private static string BuildTheaterLine()
-    {
-        string faction = ResolveLocalFactionTag();
-        if (WarState.Available)
-        {
-            byte side = WarState.LocalSide;
-            WarSeatView seat = side != 0 ? WarState.GetSeat(side) : default;
-            IReadOnlyList<WarFrontView> list = WarState.Snapshot.Fronts;
-            int frontCount = 0;
-            for (int i = 0; i < list.Count; i++)
-                if (side == 0 || list[i].Side == side) frontCount++;
-            bool enabled = CommandOverlayState.WarLayerEnabled;
-            if (cachedTheaterValid && cachedWarAvail && cachedWarEnabled == enabled &&
-                cachedLocalSide == side && cachedHasSeat == seat.HasPlayerSeat &&
-                cachedFrontCount == frontCount && cachedVmFaction == faction)
-                return lastTheaterLine;
-            cachedTheaterValid = true;
-            cachedWarAvail = true;
-            cachedWarEnabled = enabled;
-            cachedLocalSide = side;
-            cachedHasSeat = seat.HasPlayerSeat;
-            cachedFrontCount = frontCount;
-            cachedVmFaction = faction;
-            string modeText = !enabled ? MfdStrings.Map.StrHidden
-                : seat.HasPlayerSeat ? MfdStrings.Map.CmdSeated : MfdStrings.Map.AiCommand;
-            string facPart = string.IsNullOrEmpty(faction) ? "" : " · " + faction;
-            return modeText + facPart + " · " + frontCount.ToString(CultureInfo.InvariantCulture) + (frontCount == 1 ? " FRONT" : " FRONTS");
-        }
-        if (cachedTheaterValid && !cachedWarAvail && cachedVmFaction == faction)
-            return lastTheaterLine;
-        cachedTheaterValid = true;
-        cachedWarAvail = false;
-        cachedVmFaction = faction;
-        return string.IsNullOrEmpty(faction) ? "THEATER STANDBY" : "THEATER STANDBY · " + faction;
-    }
-
-    private static string ResolveLocalFactionTag()
-    {
-        if (!GameAccess.TryGetLocalFaction(out FactionHQ hq) || hq == null || hq.faction == null)
-        {
-            cachedFactionHq = null;
-            cachedFaction = null;
-            cachedFactionTag = "";
-            return "";
-        }
-        if (hq == cachedFactionHq && hq.faction == cachedFaction) return cachedFactionTag;
-        cachedFactionHq = hq;
-        cachedFaction = hq.faction;
-        string tag = hq.faction.factionTag;
-        if (!string.IsNullOrWhiteSpace(tag)) cachedFactionTag = tag.Trim().ToUpperInvariant();
-        else
-        {
-            string name = hq.faction.factionName;
-            cachedFactionTag = string.IsNullOrWhiteSpace(name) ? "" : name.Trim().ToUpperInvariant();
-        }
-        return cachedFactionTag;
-    }
-
     internal static void RequestRefresh()
     {
         nextRead = 0f;
@@ -755,7 +631,6 @@ internal static class MfdMapControls
     private static void Restyle()
     {
         lastStyleGen = AvStyleHost.FuiGeneration;
-        MfdChromeLay.PaintSmoked(layersPlate);
         MfdChromeLay.PaintSmoked(selectPlate);
         MfdChromeLay.PaintSmoked(selectMenuPlate, solid: true);
         if (promptPlate != null)
@@ -773,6 +648,7 @@ internal static class MfdMapControls
         if (selectIcon != null) selectIcon.color = muted;
         if (selectSep1 != null) selectSep1.color = hairline;
         if (selectSep2 != null) selectSep2.color = hairline;
+        if (selectSep3 != null) selectSep3.color = hairline;
         Color countColor = lastTrackCount > 0
             ? AvStyleHost.FuiColor("picked", AvTheme.Picked)
             : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
@@ -780,23 +656,13 @@ internal static class MfdMapControls
         if (trackCountIcon != null) trackCountIcon.color = countColor;
         UpdateBoxIconColor(lastBoxSide);
 
-        RestyleControl(layersButton);
-        for (int i = 0; i < layerHeadings.Length; i++)
-            if (layerHeadings[i] != null) layerHeadings[i].color = AvInk.Dim;
-        RestyleControl(strToggle);
-        RestyleControl(frontsToggle);
-        RestyleControl(operationToggle);
-        RestyleControl(sortiesToggle);
-        RestyleControl(controlToggle);
-        RestyleControl(supplyToggle);
-        RestyleControl(industryToggle);
-        RestyleControl(threatToggle);
         RestyleControl(clickToggle);
         RestyleControl(dragToggle);
         RestyleControl(boxDrop);
         RestyleControl(frameBtn);
         RestyleControl(typeBtn);
         RestyleControl(clearBtn);
+        RestyleControl(controlBtn);
         for (int i = 0; i < menuOptions.Count; i++) PaintMenuOption(menuOptions[i]);
     }
 
@@ -824,12 +690,11 @@ internal static class MfdMapControls
     internal static void Hide()
     {
         satelliteChrome = false;
+        CommandOverlayState.AvionicsTakeControlVisible = false;
         SatelliteConsole.Hide();
         TopMapLegend.Hide();
         CloseSelectMenu();
-        SetLayersOpen(false);
         if (root != null) root.gameObject.SetActive(false);
-        if (layers != null) layers.gameObject.SetActive(false);
         if (selectRoot != null) selectRoot.gameObject.SetActive(false);
         if (promptRoot != null) promptRoot.gameObject.SetActive(false);
         ReliefMapHud.Hide();
@@ -838,11 +703,11 @@ internal static class MfdMapControls
     internal static void Reset()
     {
         satelliteChrome = false;
+        CommandOverlayState.AvionicsTakeControlVisible = false;
         mapCanvas = null;
         SatelliteConsole.Reset();
         TopMapLegend.Reset();
         CloseSelectMenu();
-        if (layers != null) { MapUiPointer.Unregister(layers); UnityEngine.Object.Destroy(layers.gameObject); }
         if (selectRoot != null) { MapUiPointer.Unregister(selectRoot); UnityEngine.Object.Destroy(selectRoot.gameObject); }
         if (selectMenu != null) { MapUiPointer.Unregister(selectMenu); UnityEngine.Object.Destroy(selectMenu.gameObject); }
         if (promptRoot != null) UnityEngine.Object.Destroy(promptRoot.gameObject);
@@ -852,26 +717,20 @@ internal static class MfdMapControls
             root.name = Name + ".Retired";
             UnityEngine.Object.Destroy(root.gameObject);
         }
-        root = layers = selectRoot = selectMenu = promptRoot = null;
+        root = selectRoot = selectMenu = promptRoot = null;
         SelectionSlot = ViewSlot = null;
         ticker = null;
-        layersPlate = selectPlate = selectMenuPlate = promptPlate = null;
-        selectSep1 = selectSep2 = null;
-        theaterLine = selectIcon = boxSideIcon = trackCountIcon = trackCountText = promptIcon = promptText = null;
-        strToggle = frontsToggle = operationToggle = sortiesToggle = null;
-        controlToggle = supplyToggle = industryToggle = threatToggle = null;
-        clickToggle = dragToggle = boxDrop = frameBtn = typeBtn = clearBtn = null;
-        layersOpen = false;
-        layersButton = null;
-        Array.Clear(layerButtons, 0, layerButtons.Length);
-        Array.Clear(layerHeadings, 0, layerHeadings.Length);
+        selectPlate = selectMenuPlate = promptPlate = null;
+        selectSep1 = selectSep2 = selectSep3 = null;
+        selectIcon = boxSideIcon = trackCountIcon = trackCountText = promptIcon = promptText = null;
+        clickToggle = dragToggle = boxDrop = frameBtn = typeBtn = clearBtn = controlBtn = null;
+        controlTargetUnit = null;
+        lastControlAvail = lastControlRelease = false;
+        lastControlKind = UnitControlKind.None;
+        lastControlUnitId = PersistentID.None;
+        lastControlLabel = "";
         menuOptions.Clear();
-        lastTheaterLine = lastPrompt = null;
-        cachedFactionHq = null;
-        cachedFaction = null;
-        cachedFactionTag = "";
-        cachedTheaterValid = false;
-        cachedVmFaction = null;
+        lastPrompt = null;
         selectMenuOpen = false;
         lastStyleGen = -1;
         lastTrackCount = -1;

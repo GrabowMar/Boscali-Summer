@@ -284,7 +284,6 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 
         blast.AddComponent<Sa74BlastTag>();
         Shockwave shockwave = blast.GetComponentInChildren<Shockwave>(true);
-        blast.AddComponent<Sa74NativeGroundLifetime>().Initialize(shockwave, site.Id);
         if (shockwave == null) shockwave = blast.AddComponent<Shockwave>();
         shockwave.SetOwner(new PersistentID { Id = site.Owner }, site.YieldKilotons);
         blasts.Add(blast);
@@ -365,7 +364,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         volume.priority = .9f;
         volume.sharedProfile = profile;
         bloom = profile.Add<Bloom>();
-        bloom.threshold.Override(1.15f); bloom.scatter.Override(.72f);
+        bloom.threshold.Override(0.95f); bloom.scatter.Override(.76f);
         if (RenderSettings.skybox != null)
         {
             beforeSkybox = RenderSettings.skybox;
@@ -543,6 +542,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         Site bestFlashSite = null;
         float bestFlashPulse = 0f;
         float bestFlashAge = 0f;
+        float bestThermalStop = 0f;
         Site bestBounceSite = null;
         float bestBounceScore = 0f, bestBounceAge = 0f, bestBouncePulse = 0f, bestBounceIon = 0f, bestBounceEmber = 0f;
         float shockRadius = ShockRadius;
@@ -595,8 +595,15 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             // The burning ground lights the underside of the ash from the site's direction.
             float glow = fire * Sa74Flash.Range(distance * .4f) * .35f;
             if (glow > ember) { ember = glow; emberSource = from; }
-            flashExposure = Mathf.Max(flashExposure, Sa74Flash.ExposureStops(age, site.YieldKilotons, distance,
-                Vector3.Dot(camera.transform.forward, toward / Mathf.Max(distance, 1f))));
+            float viewDot = Vector3.Dot(camera.transform.forward, toward / Mathf.Max(distance, 1f));
+            flashExposure = Mathf.Max(flashExposure, Sa74Flash.ExposureStops(age, site.YieldKilotons, distance, viewDot));
+            float thermalStopPulse = Mathf.Clamp01(Sa74Flash.ThermalPulse(age, site.YieldKilotons) / 0.88f);
+            if (thermalStopPulse > 0.01f)
+            {
+                float facingWeight = Mathf.SmoothStep(-0.15f, 0.65f, viewDot);
+                float rangeWeight = 1f / (1f + (distance / 75000f) * (distance / 75000f));
+                bestThermalStop = Mathf.Max(bestThermalStop, Mathf.Pow(thermalStopPulse, 0.52f) * facingWeight * rangeWeight);
+            }
 
             float dx = observerGlobal.x - site.Position.x, dz = observerGlobal.z - site.Position.z;
             float plume = Sa74Plume.Exposure01(dx, dz, site.WindDirX, site.WindDirZ, site.YieldKilotons, age);
@@ -638,9 +645,12 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 
         if (grade != null)
         {
-            // Keep the prompt dazzle beat briefly, then yield thermal exposure control to ExposureController stop-down.
+            // Prompt white-out on peak 1, then cinematic iris stop-down during the blinding thermal pulse so the sky
+            // darkens like real high-speed nuclear footage while the fiery fireball and Wilson condensation dome blaze.
             float promptDazzle = bestFlashSite != null ? Sa74Flash.Dazzle(bestFlashAge) : 0f;
-            float displayFlash = Mathf.Min(flashExposure, Mathf.Lerp(0.45f, 6.0f, promptDazzle));
+            float promptBoost = Mathf.Min(flashExposure, reducedFlashes ? 0.5f : 6.2f) * promptDazzle;
+            float irisStop = -3.35f * bestThermalStop * (1f - 0.75f * nightBlend) * (reducedFlashes ? 0.35f : 1f);
+            float displayFlash = promptBoost + irisStop * (1f - promptDazzle);
             float totalExposure = displayFlash + AtmosphereExposure;
             if (Mathf.Abs(totalExposure) > 0.005f) grade.postExposure.Override(totalExposure);
             else grade.postExposure.overrideState = false;
@@ -650,7 +660,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             // (2026-12-09); the plume's glow and the flash/ember lights carry the fire's warmth.
             Color filter = Color.Lerp(Color.white, new Color(.85f, .82f, .78f), darkBlend);
             grade.colorFilter.Override(Color.Lerp(filter, new Color(1f, .76f, .55f), fireBlend * .18f));
-            grade.contrast.Override(look.Contrast);
+            grade.contrast.Override(look.Contrast + 14f * bestThermalStop * (1f - 0.6f * nightBlend));
             grade.saturation.Override(look.Saturation);
             balance.temperature.Override(look.Temperature); balance.tint.Override(-6f * darkBlend);
             // A split tone for the cinema of it: shadows go cold and blue-grey, highlights amber. Held light on the highlights: the
@@ -662,11 +672,11 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             radiationGrainBase = .05f * combinedRadiation;
             radiationGrain.intensity.Override(radiationGrainBase + .03f * darkBlend);
             radiationVignette.intensity.Override((.14f * darkBlend + .06f * fireBlend) * (1f - .5f * nightBlend) + .08f * combinedRadiation);
-            bloom.active = illumination > .008f || veil > .01f;
-            float bloomAmount = Mathf.Min(illumination * 0.85f + veil * 2.2f, 3.2f);
+            bloom.active = illumination > .008f || veil > .01f || bestThermalStop > 0.02f;
+            float bloomAmount = Mathf.Min(illumination * 1.40f + veil * 2.8f + bestThermalStop * 0.95f, 4.2f);
             if (reducedFlashes) bloomAmount = Mathf.Min(bloomAmount, 0.70f);
             bloom.intensity.Override(bloomAmount);
-            bloom.scatter.Override(Mathf.Lerp(.62f, .86f, veil)); // controlled glare without full-screen milky whiteout
+            bloom.scatter.Override(Mathf.Lerp(.68f, .88f, Mathf.Max(veil, bestThermalStop * 0.65f)));
         }
 
         if (flashLight != null)
@@ -702,7 +712,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
                 float bounceAlt = Mathf.Max(800f * bScale, Mathf.Max(bestBounceSite.BurstHeightM, bKin.CapAltitude * 0.50f));
                 capBounceLight.transform.position = new Vector3(gzLocal.x, groundY + bounceAlt, gzLocal.z);
                 capBounceLight.range = Mathf.Clamp(80000f * bScale, 80000f, 160000f);
-                float peakIntensity = Mathf.Clamp(2.5e9f * bScale * bScale, 5e7f, 4.5e9f);
+                float peakIntensity = Mathf.Clamp(3.5e9f * bScale * bScale, 6e7f, 6.0e9f);
                 capBounceLight.intensity = peakIntensity * Mathf.Clamp01(bestBounceScore);
                 Color bActinic = new Color(0.76f, 0.90f, 1.0f);
                 Color bGold = new Color(1.0f, 0.90f, 0.68f);
@@ -790,7 +800,7 @@ internal sealed class Sa74BlastTag : MonoBehaviour { }
 
 internal sealed class Sa74NativeFlare : MonoBehaviour
 {
-    private const float Gain = 0.9f;
+    private const float Gain = 2.6f;
     private LensFlareComponentSRP flare;
     private uint siteId;
     private float yieldKt;
@@ -888,11 +898,22 @@ internal sealed class Sa74FalloutTerrain
         int count = Physics.RaycastNonAlloc(origin, Vector3.down, sampleHits, 24000f,
             PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
         float bestLand = float.NegativeInfinity;
+        float bestStatic = float.NegativeInfinity;
         for (int i = 0; i < count; i++)
         {
             RaycastHit hit = sampleHits[i];
-            if (hit.collider == null || !IsGround(hit.collider, heightMap)) continue;
-            if (hit.point.y > bestLand) bestLand = hit.point.y;
+            if (hit.collider == null) continue;
+            if (IsGround(hit.collider, heightMap))
+            {
+                if (hit.point.y > bestLand) bestLand = hit.point.y;
+                continue;
+            }
+            if (hit.point.y > bestStatic &&
+                hit.collider.GetComponentInParent<Unit>() == null &&
+                hit.collider.GetComponentInParent<MapBuilding>() == null)
+            {
+                bestStatic = hit.point.y;
+            }
         }
 
         if (float.IsNegativeInfinity(bestLand))
@@ -907,6 +928,9 @@ internal sealed class Sa74FalloutTerrain
                 if (h > bestLand) bestLand = h;
             }
         }
+
+        if (float.IsNegativeInfinity(bestLand))
+            bestLand = bestStatic;
 
         if (!float.IsNegativeInfinity(bestLand) && bestLand > sea + 0.15f)
         {
@@ -1085,10 +1109,10 @@ internal sealed class Sa74FalloutTerrain
         bool isWater = site.IsWaterBurst || isWaterSurface;
         bool isAirburst = !isWater && (zones.Crater <= 1f || site.BurstHeightM > zones.FireballMax * 1.2f);
         float scarRadius = isWater
-            ? Mathf.Clamp(zones.FireballMax * 2.4f, 3000f, 14000f)
+            ? Mathf.Clamp(zones.FireballMax * 2.4f, 3000f, 16000f)
             : isAirburst
-                ? Mathf.Clamp(Mathf.Max(zones.FireballMax * 2.6f, zones.Thermal3rdDeg * 0.62f), 3600f, 24000f)
-                : Mathf.Clamp(Mathf.Max(zones.Crater * 3.0f, zones.Thermal3rdDeg * 0.50f), 2800f, 20000f);
+                ? Mathf.Clamp(Mathf.Max(zones.FireballMax * 2.6f, zones.Thermal3rdDeg * 0.62f), 3600f, 38000f)
+                : Mathf.Clamp(Mathf.Max(zones.Crater * 3.0f, zones.Thermal3rdDeg * 0.50f), 2800f, 32000f);
 
         int cols = ScarAngularSegs + 1;
         int rows = ScarRadialRings + 1;

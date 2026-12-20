@@ -8,14 +8,19 @@ using BoscaliSummer.Features.Support.Domain;
 namespace BoscaliSummer.Features.Support.Visuals;
 
 /// <summary>
-/// Merges all settled FOB field-kit props into at most TWO static multi-submesh objects per FOB (one shadow-casting
-/// hero mesh for walls, bunkers, tents, masts &amp; structures, and one shadow-free detail mesh for low ground curbs,
-/// wire, sandbags &amp; small clutter). Collapses ~320 GameObjects / ~1,200 draw calls down to 2 renderers / ~20 draw calls.
+/// Merges all settled FOB field-kit props into at most TWO static combined meshes per FOB:
+/// - <c>FOB_StaticHero</c> with zero-VRAM two-tier LOD shadow culling: LOD0 (1.0 -&gt; 0.045) casts shadows into the
+///   sun shadow map; LOD1 (<c>FOB_StaticHero_Far</c>, 0.045 -&gt; 0.005) shares the exact same <see cref="Mesh"/> and
+///   material array with <see cref="ShadowCastingMode.Off"/> so distant FOBs never pollute the shadow pass.
+/// - <c>FOB_StaticDetail</c> (<see cref="ShadowCastingMode.Off"/>, culls at 0.028) for low ground clutter, wire,
+///   sandbags, crates, tables, water points and rubble edges.
+/// Collapses ~120+ GameObjects down to 3 active LOD-managed renderers (4 MeshRenderer components total with ground).
 /// </summary>
 internal static class OpsBaseBatcher
 {
-    private const float HeroCullHeight = 0.005f;
-    private const float DetailCullHeight = 0.022f;
+    internal const float HeroShadowCullHeight = OpsBaseLayout.HeroShadowCullHeight;
+    internal const float HeroCullHeight = OpsBaseLayout.HeroCullHeight;
+    internal const float DetailCullHeight = OpsBaseLayout.DetailCullHeight;
 
     internal readonly struct SettledSpec
     {
@@ -36,12 +41,14 @@ internal static class OpsBaseBatcher
     internal sealed class Baked
     {
         public GameObject HeroGo;
+        public GameObject HeroFarGo;
         public GameObject DetailGo;
         public Mesh HeroMesh;
         public Mesh DetailMesh;
 
         public void Dispose()
         {
+            if (HeroFarGo != null) { UnityEngine.Object.Destroy(HeroFarGo); HeroFarGo = null; }
             if (HeroGo != null) { UnityEngine.Object.Destroy(HeroGo); HeroGo = null; }
             if (DetailGo != null) { UnityEngine.Object.Destroy(DetailGo); DetailGo = null; }
             if (HeroMesh != null) { UnityEngine.Object.Destroy(HeroMesh); HeroMesh = null; }
@@ -49,20 +56,15 @@ internal static class OpsBaseBatcher
         }
     }
 
-    /// <summary>Low ground-hugging clutter &amp; field-hide edges that skip distant shadow passes and LOD-cull earlier.</summary>
-    internal static bool IsDetailProp(OpsProp prop) => prop switch
-    {
-        OpsProp.PlotApron or OpsProp.HubPad or OpsProp.HelipadMat or OpsProp.LzPanels or
-            OpsProp.Sandbag2 or OpsProp.Sandbag4 or OpsProp.SandbagCorner or OpsProp.SandbagArc or
-            OpsProp.Wire6 or OpsProp.JerseyBarrier6 or OpsProp.ScrapBarricade or
-            OpsProp.CratesS or OpsProp.Pallets or OpsProp.Drums or OpsProp.GearPile or
-            OpsProp.Jerrycans or OpsProp.CableDrums or OpsProp.TableRadio or OpsProp.FieldTable or
-            OpsProp.WaterPoint or OpsProp.AimingCircle or OpsProp.WreckedWall => true,
-        _ => false,
-    };
+    /// <summary>Low ground-hugging clutter &amp; field-hide edges that skip shadow passes and LOD-cull earlier.</summary>
+    internal static bool IsDetailProp(OpsProp prop) => OpsBaseLayout.IsDetailProp(prop);
 
     private static readonly Dictionary<Material, List<CombineInstance>> heroBuckets = new Dictionary<Material, List<CombineInstance>>(16);
     private static readonly Dictionary<Material, List<CombineInstance>> detailBuckets = new Dictionary<Material, List<CombineInstance>>(16);
+    private static readonly List<List<CombineInstance>> bucketListPool = new List<List<CombineInstance>>(32);
+    private static readonly List<Material> matScratch = new List<Material>(16);
+    private static readonly List<Mesh> tempMeshScratch = new List<Mesh>(16);
+    private static readonly List<CombineInstance> finalCombineScratch = new List<CombineInstance>(16);
 
     /// <summary>
     /// Merges <paramref name="specs"/> into up to two static batched meshes parented under <paramref name="root"/>.
@@ -103,7 +105,7 @@ internal static class OpsBaseBatcher
                 Material mat = mats[s];
                 if (mat == null) continue;
                 if (!target.TryGetValue(mat, out List<CombineInstance> list))
-                    target[mat] = list = new List<CombineInstance>(32);
+                    target[mat] = list = RentList();
                 list.Add(new CombineInstance { mesh = mesh, subMeshIndex = s, transform = xf });
             }
         }
@@ -114,13 +116,13 @@ internal static class OpsBaseBatcher
         {
             baked.HeroMesh = BuildCombinedMesh("FOB_Hero_" + baseId, heroBuckets, out Material[] heroMats);
             if (baked.HeroMesh != null)
-                baked.HeroGo = CreateObject("FOB_StaticHero", root, originLocal, baked.HeroMesh, heroMats, ShadowCastingMode.On, HeroCullHeight);
+                CreateHeroWithShadowLod(root, originLocal, baked.HeroMesh, heroMats, out baked.HeroGo, out baked.HeroFarGo);
         }
         if (detailBuckets.Count > 0)
         {
             baked.DetailMesh = BuildCombinedMesh("FOB_Detail_" + baseId, detailBuckets, out Material[] detailMats);
             if (baked.DetailMesh != null)
-                baked.DetailGo = CreateObject("FOB_StaticDetail", root, originLocal, baked.DetailMesh, detailMats, ShadowCastingMode.Off, DetailCullHeight);
+                baked.DetailGo = CreateDetailObject("FOB_StaticDetail", root, originLocal, baked.DetailMesh, detailMats, DetailCullHeight);
         }
 
         ClearBuckets(heroBuckets);
@@ -133,9 +135,9 @@ internal static class OpsBaseBatcher
         Dictionary<Material, List<CombineInstance>> buckets,
         out Material[] materials)
     {
-        var matList = new List<Material>(buckets.Count);
-        var tempMeshes = new List<Mesh>(buckets.Count);
-        var finalCombines = new List<CombineInstance>(buckets.Count);
+        matScratch.Clear();
+        tempMeshScratch.Clear();
+        finalCombineScratch.Clear();
         int totalVerts = 0;
 
         try
@@ -158,12 +160,12 @@ internal static class OpsBaseBatcher
                     continue;
                 }
                 totalVerts += part.vertexCount;
-                tempMeshes.Add(part);
-                matList.Add(kv.Key);
-                finalCombines.Add(new CombineInstance { mesh = part, subMeshIndex = 0, transform = Matrix4x4.identity });
+                tempMeshScratch.Add(part);
+                matScratch.Add(kv.Key);
+                finalCombineScratch.Add(new CombineInstance { mesh = part, subMeshIndex = 0, transform = Matrix4x4.identity });
             }
 
-            if (finalCombines.Count == 0)
+            if (finalCombineScratch.Count == 0)
             {
                 materials = Array.Empty<Material>();
                 return null;
@@ -174,13 +176,13 @@ internal static class OpsBaseBatcher
                 name = name,
                 indexFormat = totalVerts <= ushort.MaxValue ? IndexFormat.UInt16 : IndexFormat.UInt32,
             };
-            var finalArr = new CombineInstance[finalCombines.Count];
-            finalCombines.CopyTo(finalArr);
+            var finalArr = new CombineInstance[finalCombineScratch.Count];
+            finalCombineScratch.CopyTo(finalArr);
             merged.CombineMeshes(finalArr, mergeSubMeshes: false, useMatrices: false, hasLightmapData: false);
             merged.RecalculateBounds();
             merged.UploadMeshData(markNoLongerReadable: true);
-            materials = new Material[matList.Count];
-            matList.CopyTo(materials);
+            materials = new Material[matScratch.Count];
+            matScratch.CopyTo(materials);
             return merged;
         }
         catch (Exception ex)
@@ -191,18 +193,56 @@ internal static class OpsBaseBatcher
         }
         finally
         {
-            for (int i = 0; i < tempMeshes.Count; i++)
-                if (tempMeshes[i] != null) UnityEngine.Object.Destroy(tempMeshes[i]);
+            for (int i = 0; i < tempMeshScratch.Count; i++)
+                if (tempMeshScratch[i] != null) UnityEngine.Object.Destroy(tempMeshScratch[i]);
+            tempMeshScratch.Clear();
+            matScratch.Clear();
+            finalCombineScratch.Clear();
         }
     }
 
-    private static GameObject CreateObject(
+    private static void CreateHeroWithShadowLod(
+        Transform root,
+        Vector3 originLocal,
+        Mesh mesh,
+        Material[] materials,
+        out GameObject nearGo,
+        out GameObject farGo)
+    {
+        nearGo = new GameObject("FOB_StaticHero");
+        nearGo.transform.SetParent(root, false);
+        nearGo.transform.SetPositionAndRotation(originLocal, Quaternion.identity);
+        nearGo.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer mrNear = nearGo.AddComponent<MeshRenderer>();
+        mrNear.sharedMaterials = materials;
+        mrNear.shadowCastingMode = ShadowCastingMode.On;
+        mrNear.receiveShadows = true;
+
+        // Zero-VRAM shadow-free LOD1 sibling sharing the exact same HeroMesh and material array.
+        farGo = new GameObject("FOB_StaticHero_Far");
+        farGo.transform.SetParent(nearGo.transform, false);
+        farGo.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        farGo.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer mrFar = farGo.AddComponent<MeshRenderer>();
+        mrFar.sharedMaterials = materials;
+        mrFar.shadowCastingMode = ShadowCastingMode.Off;
+        mrFar.receiveShadows = true;
+
+        LODGroup lod = nearGo.AddComponent<LODGroup>();
+        lod.SetLODs(new[]
+        {
+            new LOD(HeroShadowCullHeight, new Renderer[] { mrNear }),
+            new LOD(HeroCullHeight, new Renderer[] { mrFar }),
+        });
+        lod.RecalculateBounds();
+    }
+
+    private static GameObject CreateDetailObject(
         string name,
         Transform root,
         Vector3 originLocal,
         Mesh mesh,
         Material[] materials,
-        ShadowCastingMode shadows,
         float cullHeight)
     {
         var go = new GameObject(name);
@@ -211,7 +251,7 @@ internal static class OpsBaseBatcher
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         MeshRenderer mr = go.AddComponent<MeshRenderer>();
         mr.sharedMaterials = materials;
-        mr.shadowCastingMode = shadows;
+        mr.shadowCastingMode = ShadowCastingMode.Off;
         mr.receiveShadows = true;
         LODGroup lod = go.AddComponent<LODGroup>();
         lod.SetLODs(new[] { new LOD(cullHeight, new Renderer[] { mr }) });
@@ -219,9 +259,25 @@ internal static class OpsBaseBatcher
         return go;
     }
 
+    private static List<CombineInstance> RentList()
+    {
+        int last = bucketListPool.Count - 1;
+        if (last >= 0)
+        {
+            List<CombineInstance> list = bucketListPool[last];
+            bucketListPool.RemoveAt(last);
+            return list;
+        }
+        return new List<CombineInstance>(32);
+    }
+
     private static void ClearBuckets(Dictionary<Material, List<CombineInstance>> buckets)
     {
-        foreach (List<CombineInstance> list in buckets.Values) list.Clear();
+        foreach (List<CombineInstance> list in buckets.Values)
+        {
+            list.Clear();
+            if (bucketListPool.Count < 64) bucketListPool.Add(list);
+        }
         buckets.Clear();
     }
 }

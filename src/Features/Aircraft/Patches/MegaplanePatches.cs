@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cysharp.Threading.Tasks;
 using HarmonyLib;
+using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using TMPro;
 using UnityEngine;
@@ -39,6 +40,152 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             rb.ResetCenterOfMass();
             rb.ResetInertiaTensor();
             return false;
+        }
+    }
+
+    // Game 0.35 UnitPart.TakeDamage auto-breaks simplePhysics AeroParts with a double-subtracted threshold check
+    // and parent-relative position, bypassing MegaplaneDamage.AfterHit / DisableUnit / LoseMounts.
+    [HarmonyPatch]
+    internal static class MegaplaneSimplePhysicsBreakGuardPatch
+    {
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.AeroPartHasSimplePhysics;
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static bool Prefix(AeroPart __instance, ref bool __result)
+        {
+            try
+            {
+                if (__instance == null || !MegaplaneTemplate.Is(__instance.parentUnit)) return true;
+                __result = false;
+                return false;
+            }
+            catch (Exception e)
+            {
+                PatchGuard.Report("Megaplane.SimplePhysicsBreakGuard", e);
+                return true;
+            }
+        }
+    }
+
+    // Game 0.35 AeroPart.UnitPart_OnParentDetach recursively calls Break() on every simplePhysics child,
+    // shattering a severed wing into dozens of rigidbodies instead of keeping the subtree intact like Mercator.
+    [HarmonyPatch]
+    internal static class MegaplaneParentDetachPatch
+    {
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.AeroPartOnParentDetach;
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(AeroPart __instance, ref bool ___simplePhysics, out bool __state)
+        {
+            __state = false;
+            try
+            {
+                if (!___simplePhysics || __instance == null || !MegaplaneTemplate.Is(__instance.parentUnit)) return;
+                ___simplePhysics = false;
+                __state = true;
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.ParentDetach", e); }
+        }
+
+        private static void Finalizer(ref bool ___simplePhysics, bool __state)
+        {
+            if (__state) ___simplePhysics = true;
+        }
+    }
+
+    // Game 0.35 AeroPart.TakeShockwave auto-breaks simplePhysics parts when impulse exceeds attachInfo.Strength * 2;
+    // Groza island parts have zero joint strength and ApplyDamage zeroes simplePhysics strength on the first graze.
+    // Suppressing only the simplePhysics auto-break keeps physical shockwave impulse while letting damage govern breakup.
+    [HarmonyPatch]
+    internal static class MegaplaneShockwaveBreakGuardPatch
+    {
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.AeroPartTakeShockwave;
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Prefix(AeroPart __instance, ref bool ___simplePhysics, out bool __state)
+        {
+            __state = false;
+            try
+            {
+                if (!___simplePhysics || __instance == null || !MegaplaneTemplate.Is(__instance.parentUnit)) return;
+                ___simplePhysics = false;
+                __state = true;
+            }
+            catch (Exception e) { PatchGuard.Report("Megaplane.ShockwaveBreakGuard", e); }
+        }
+
+        private static void Finalizer(ref bool ___simplePhysics, bool __state)
+        {
+            if (__state) ___simplePhysics = true;
+        }
+    }
+
+    // DamageEffects.BlastFrag traces rays toward collider.transform.position; Groza wing/hull meshes have corner pivots
+    // up to 47 m from their centre, so close missile blasts missed the struck panel. Aim at the struck surface and pass
+    // blast context so MegaplaneHitbox normalizes area damage to the owning AeroPart once per explosion.
+    [HarmonyPatch]
+    internal static class MegaplaneFragTracePatch
+    {
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.DamageEffectsFragTrace;
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static bool Prefix(
+            Vector3 __0,
+            ref Vector3 __1,
+            float __3,
+            Collider __4,
+            PersistentID __5,
+            out (bool Pushed, MegaplaneHitbox.FragContext Previous) __state)
+        {
+            __state = default;
+            try
+            {
+                if (__4 == null || !__4.TryGetComponent(out MegaplaneHitbox hitbox) || hitbox.Owner == null) return true;
+                Vector3 center = __4 is MeshCollider mc && mc.sharedMesh != null
+                    ? __4.transform.TransformPoint(mc.sharedMesh.bounds.center)
+                    : __4.bounds.center;
+                bool nonConvexMesh = __4 is MeshCollider meshCol && !meshCol.convex;
+                Vector3 closest = nonConvexMesh ? center : __4.ClosestPoint(__0);
+                if (!nonConvexMesh && (__0 - closest).sqrMagnitude < 1e-4f)
+                {
+                    // Blast originated inside this large convex Groza collider (e.g., delayed-fuse AP bomb/ASM):
+                    // PhysX Linecast starting inside ignores backfaces, so deliver the zero-range hit directly.
+                    ArmorProperties armor = hitbox.GetArmorProperties();
+                    if (armor != null)
+                    {
+                        const float overpressure = 25000f;
+                        if (__3 >= 0.5f) hitbox.TakeShockwave(__0, overpressure, __3);
+                        float armorScale = armor.blastArmor > 0f
+                            ? Mathf.Clamp01((__3 * 500f - armor.blastArmor) / (armor.blastArmor * 2f))
+                            : 1f;
+                        float blastDamage = overpressure * armorScale - armor.blastArmor;
+                        if (blastDamage > 0f && NetworkManagerNuclearOption.i != null && NetworkManagerNuclearOption.i.Server.Active)
+                        {
+                            MegaplaneHitbox.FragContext prev = MegaplaneHitbox.PushFragContext(__0, __3, 0f);
+                            try { hitbox.TakeDamage(0f, blastDamage, 1f, 0f, 0f, __5); }
+                            finally { MegaplaneHitbox.PopFragContext(prev); }
+                        }
+                    }
+                    return false;
+                }
+                Vector3 aim = Vector3.Lerp(closest, center, 0.25f);
+                Vector3 toAim = aim - __0;
+                if (toAim.sqrMagnitude > 1e-4f)
+                    __1 = toAim.normalized * __1.magnitude;
+                float dist = Vector3.Distance(__0, closest);
+                __state = (true, MegaplaneHitbox.PushFragContext(__0, __3, dist));
+                return true;
+            }
+            catch (Exception e)
+            {
+                PatchGuard.Report("Megaplane.FragTrace", e);
+                return true;
+            }
+        }
+
+        private static void Finalizer((bool Pushed, MegaplaneHitbox.FragContext Previous) __state)
+        {
+            if (__state.Pushed) MegaplaneHitbox.PopFragContext(__state.Previous);
         }
     }
 

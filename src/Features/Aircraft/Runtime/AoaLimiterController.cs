@@ -196,6 +196,8 @@ internal sealed class AoaLimiterController : MonoBehaviour, ISceneService
         state = default;
         if (!fitted || aircraft == null || aircraft != tracked || fbw == null || fbw != trackedFbw || !fbw.Enabled)
             return;
+        if (Hx42Template.Is(aircraft))
+            return;
         if (aircraft.disabled || !aircraft.LocalSim || aircraft.rb == null || inputs == null)
             return;
 
@@ -580,11 +582,12 @@ internal sealed class AoaLimiterController : MonoBehaviour, ISceneService
         return aircraft.airborne || (aircraft.radarAlt > 2.5f && !aircraft.gearDeployed) || aircraft.radarAlt > 6f;
     }
 
-    private static bool CanReadPilotInput(Aircraft aircraft)
+    internal static bool CanReadPilotInput(Aircraft aircraft)
     {
         if (aircraft == null || aircraft.disabled || !aircraft.LocalSim) return false;
         if (!GameManager.flightControlsEnabled || GameplayUI.GameIsPaused || Time.timeScale <= 0f) return false;
         if (DynamicMap.mapMaximized || InputFieldChecker.InsideInputField) return false;
+        if ((SceneSingleton<RadialMenuMain>.i != null && RadialMenuMain.IsInUse()) || AvInput.KeyboardGuard.Active) return false;
         if (CursorManager.GetFlag(CursorFlags.Chat | CursorFlags.Dialogue | CursorFlags.GameMenu | CursorFlags.SelectionMenu)) return false;
         if (AircraftCapabilityState.Drones.Piloting) return false;
 

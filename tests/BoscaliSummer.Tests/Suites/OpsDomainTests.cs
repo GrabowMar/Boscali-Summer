@@ -65,8 +65,11 @@ internal static class OpsDomainTests
             {
                 families.Add(choices[i].Family);
                 TestRunner.Assert(choices[i].Available, $"{choices[i].ActionId} available");
-                TestRunner.Assert(choices[i].PreviewLine.Contains("POOL", StringComparison.Ordinal),
-                    $"{choices[i].ActionId} PreviewLine includes cost");
+                string expectedCost = "-" + OpsEconomy.FormatOp(choices[i].Cost);
+                TestRunner.Assert(choices[i].PreviewLine.Contains(expectedCost, StringComparison.Ordinal),
+                    $"{choices[i].ActionId} PreviewLine includes OP cost ({expectedCost}): {choices[i].PreviewLine}");
+                TestRunner.Assert(!choices[i].PreviewLine.Contains("POOL", StringComparison.Ordinal),
+                    $"{choices[i].ActionId} PreviewLine does not mention POOL: {choices[i].PreviewLine}");
             }
             TestRunner.AssertEqual(4, families.Count, "contextual picker surfaces 1 choice per family when all 4 available");
 
@@ -81,7 +84,7 @@ internal static class OpsDomainTests
                     $"friendly zone omits offensive action {choices[i].ActionId}");
             }
 
-            // Range filter: at 60km, only DataCenter (80km) and Space (200km) remain in range
+            // Range filter: at 60km, only DataCenter (80km) and LaunchPad ASAT (200km) remain in range
             OpsPlanner.ComputeActionsAt(sites, 1, 2, 60000f, 0f, 100f, 10f, "Deep Airbase", true, choices);
             TestRunner.Assert(choices.Count > 0 && choices.Count <= OpsPlanner.MaxContextualChoices, "long-range cyber/space choices present");
             for (int i = 0; i < choices.Count; i++)
@@ -90,18 +93,29 @@ internal static class OpsDomainTests
                     $"60km target only includes Cyber or Space (got {choices[i].ActionId})");
             }
 
-            // Beyond every ground asset's reach (250km) only satellite tasking remains: it waits for the next pass
+            // Beyond every ground asset's reach (250km) and outside the satellite's 30km footprint, no actions apply
             OpsPlanner.ComputeActionsAt(sites, 1, 2, 250000f, 0f, 100f, 10f, "Far Zone", true, choices);
-            TestRunner.Assert(choices.Count > 0, "satellite tasking stays available beyond ground reach");
+            TestRunner.AssertEqual(0, choices.Count, "250km target outside satellite 30km footprint offers 0 choices until repositioned");
+
+            // Repositioning the satellite over the 250km target immediately brings Orbital Scan and GMTI into footprint
+            sites[2].X = 250000f;
+            OpsPlanner.ComputeActionsAt(sites, 1, 2, 250000f, 0f, 100f, 10f, "Far Zone", true, choices);
+            TestRunner.Assert(choices.Count > 0, "repositioned satellite brings far target into footprint");
             for (int i = 0; i < choices.Count; i++)
                 TestRunner.Assert(choices[i].ActionId == WarOpsActionId.ReconPass || choices[i].ActionId == WarOpsActionId.MoverTracking,
-                    $"250km target only offers satellite tasking (got {choices[i].ActionId})");
+                    $"repositioned satellite offers Orbital Scan / GMTI (got {choices[i].ActionId})");
+            sites[2].X = 0f;
 
-            // Insufficient Pool keeps choices visible as unavailable with reason
+            // Insufficient OP keeps choices visible as unavailable with reason
             OpsPlanner.ComputeActionsAt(sites, 1, 2, 5000f, 0f, 5f, 10f, "Primeva Radar", true, choices);
-            TestRunner.Assert(choices.Count > 0, "low pool still shows in-range choices");
+            TestRunner.Assert(choices.Count > 0, "low OP still shows in-range choices");
             for (int i = 0; i < choices.Count; i++)
-                TestRunner.Assert(!choices[i].Available, $"{choices[i].ActionId} marked unavailable when Pool < Cost");
+            {
+                TestRunner.Assert(!choices[i].Available, $"{choices[i].ActionId} marked unavailable when OP < Cost");
+                TestRunner.Assert(choices[i].PreviewLine.Contains("Need ", StringComparison.Ordinal) &&
+                    choices[i].PreviewLine.Contains(" OP", StringComparison.Ordinal),
+                    $"{choices[i].ActionId} low-OP preview states OP requirement: {choices[i].PreviewLine}");
+            }
 
             // Destroyed site omits its actions
             for (int i = 0; i < sites.Count; i++) sites[i].Alive = false;
@@ -189,10 +203,12 @@ internal static class OpsDomainTests
             TestRunner.AssertEqual(4, pickedFamilies.Count, "AI general utilizes all 4 OPS families (Fires, Space, Cyber, SOF)");
         });
 
-        TestRunner.Run("OpsDefinitions.EffectiveCost & OpsPlanner honor Shadow War (0.70x) and Monsoon (1.15x) ops_cost factors", () =>
+        TestRunner.Run("OpsDefinitions.EffectiveCost & OpsPlanner honor Shadow War (0.70x), Monsoon (1.15x), integer OP rounding & 0.50x floor", () =>
         {
-            TestRunner.AssertNear(14f, OpsDefinitions.EffectiveCost(20f, 0.70f), 1e-4f, "Shadow War discounts 20P Barrage to 14P");
-            TestRunner.AssertNear(11.5f, OpsDefinitions.EffectiveCost(10f, 1.15f), 1e-4f, "Monsoon raises 10P WatchPost to 11.5P");
+            TestRunner.AssertNear(14f, OpsDefinitions.EffectiveCost(20f, 0.70f), 1e-4f, "Shadow War discounts 20 OP Barrage to 14 OP");
+            TestRunner.AssertNear(14f, OpsDefinitions.EffectiveCost(12f, 1.15f), 1e-4f, "Monsoon raises 12 OP WatchPost (13.8) to integer 14 OP");
+            TestRunner.AssertNear(12f, OpsDefinitions.EffectiveCost(10f, 1.15f), 1e-4f, "10 OP x 1.15 rounds to integer 12 OP");
+            TestRunner.AssertNear(10f, OpsDefinitions.EffectiveCost(20f, 0.25f), 1e-4f, "EffectiveCost clamps discounts at 0.50x floor");
 
             var sites = new List<OpsSiteRecord>
             {
@@ -202,12 +218,24 @@ internal static class OpsDomainTests
             var normal = new List<WarOpsActionChoice>(4);
             OpsPlanner.ComputeActionsAt(sites, 1, 2, 6000f, 0f, poolBalance: 15f, gameTime: 10f, "Bravo", true, normal, m5Only: false, costFactor: 1f);
             WarOpsActionChoice barrageNorm = normal.Find(c => c.ActionId == WarOpsActionId.Barrage);
-            TestRunner.Assert(!barrageNorm.Available && MathF.Abs(barrageNorm.Cost - 20f) < 1e-4f, "at 15P normal cost, 20P Barrage is unavailable");
+            TestRunner.Assert(!barrageNorm.Available && MathF.Abs(barrageNorm.Cost - 20f) < 1e-4f, "at 15 OP normal cost, 20 OP Barrage is unavailable");
+            TestRunner.Assert(barrageNorm.PreviewLine.Contains("-20 OP", StringComparison.Ordinal), "normal preview reports -20 OP");
 
             var shadow = new List<WarOpsActionChoice>(4);
             OpsPlanner.ComputeActionsAt(sites, 1, 2, 6000f, 0f, poolBalance: 15f, gameTime: 10f, "Bravo", true, shadow, m5Only: false, costFactor: 0.70f);
             WarOpsActionChoice barrageShadow = shadow.Find(c => c.ActionId == WarOpsActionId.Barrage);
-            TestRunner.Assert(barrageShadow.Available && MathF.Abs(barrageShadow.Cost - 14f) < 1e-4f, "at 15P with Shadow War (0.70x), 14P Barrage is available");
+            TestRunner.Assert(barrageShadow.Available && MathF.Abs(barrageShadow.Cost - 14f) < 1e-4f, "at 15 OP with Shadow War (0.70x), 14 OP Barrage is available");
+            TestRunner.Assert(barrageShadow.PreviewLine.Contains("-14 OP", StringComparison.Ordinal), "discounted preview reports -14 OP");
+
+            // Combined mastery + theater factor clamps at the 0.50x floor inside ComputeActionsAt.
+            var cyber = new List<OpsSiteRecord>
+            {
+                new OpsSiteRecord { Id = 5, Side = 1, Kind = WarOpsSiteKind.DataCenter, Family = WarOpsFamily.Cyber, ZoneId = 1, X = 0f, Z = 0f, Alive = true, Health01 = 1f, Tier = 3 },
+            };
+            var floored = new List<WarOpsActionChoice>(4);
+            OpsPlanner.ComputeActionsAt(cyber, 1, 2, 6000f, 0f, poolBalance: 100f, gameTime: 10f, "Bravo", true, floored, m5Only: false, costFactor: 0.50f, authority: OpsAuthority.Maximum);
+            WarOpsActionChoice adNet = floored.Find(c => c.ActionId == WarOpsActionId.AdNetDown);
+            TestRunner.AssertNear(19f, adNet.Cost, 1e-4f, "SIPHON (0.80x) * 0.50x floors at 0.50x: 38 OP -> 19 OP");
 
             var zones = new[]
             {
@@ -219,40 +247,72 @@ internal static class OpsDomainTests
 
             bool aiNormal = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 1, 2, 12f, 10f, out _, out _, out _, out _, costFactor: 1f);
             bool aiShadow = OpsPlanner.TryPlanForOffensive(sites, snap, 1, 1, 2, 12f, 10f, out WarOpsActionId planned, out _, out _, out _, costFactor: 0.70f);
-            TestRunner.Assert(!aiNormal, "AI cannot plan 15P+ Fires op with 12P at 1.0x");
-            TestRunner.Assert(aiShadow && planned == WarOpsActionId.SmokeEmp, "AI plans SmokeEmp (10.5P) with 12P under Shadow War");
+            TestRunner.Assert(!aiNormal, "AI cannot plan 16+ OP Fires op with 12 OP at 1.0x");
+            TestRunner.Assert(aiShadow && planned == WarOpsActionId.SmokeEmp, "AI plans SmokeEmp (11 OP) with 12 OP under Shadow War");
         });
 
-        TestRunner.Run("OpsOrbit gives every theater point a pass within the tasking horizon, for both sides", () =>
+        TestRunner.Run("OpsOrbit holds stationary station, smoothly interpolates Delta-V burns, and clamps to theater", () =>
         {
-            var spans = new[] { (163840f, 81920f), (81920f, 163840f), (100000f, 100000f), (61440f, 61440f), (204800f, 102400f) };
-            foreach ((float sx, float sz) in spans)
-                for (byte side = 1; side <= 2; side++)
-                    for (int gx = 0; gx <= 8; gx++)
-                        for (int gz = 0; gz <= 8; gz++)
-                        {
-                            float tx = (gx / 8f - 0.5f) * sx, tz = (gz / 8f - 0.5f) * sz;
-                            float wait = OpsOrbit.SecondsUntilOverhead(side, 37f, sx, sz, tx, tz, OpsOrbit.TaskHorizonS);
-                            if (wait < 0f) TestRunner.Assert(false, $"side {side} theater {sx}x{sz}: no pass over ({tx:0},{tz:0})");
-                            else if (!OpsOrbit.Covers(side, 37f + wait, sx, sz, tx, tz)) TestRunner.Assert(false, "reported pass covers the point");
-                        }
-            TestRunner.AssertEqual(OpsOrbit.TaskRangeM, Range(WarOpsActionId.ReconPass), "recon is tasked for the next pass, not range-limited");
-            TestRunner.AssertEqual(OpsOrbit.TaskRangeM, Range(WarOpsActionId.MoverTracking), "GMTI is tasked for the next pass, not range-limited");
-        });
-
-        TestRunner.Run("OpsOrbit pass window and PassIndex agree; the two sides fly half a period apart", () =>
-        {
-            const float sx = 163840f, sz = 81920f;
-            for (int k = 0; k < 4; k++)
+            var st = new OpsSatOrbitState
             {
-                float t0 = k * OpsOrbit.PeriodS;
-                TestRunner.AssertEqual(k, OpsOrbit.PassIndex(1, t0 + 1f), $"pass {k} index for side 1");
-                TestRunner.AssertEqual(k, OpsOrbit.PassIndex(2, t0 - OpsOrbit.PeriodS * 0.5f + 1f), $"side 2 starts pass {k} half a period earlier");
-                TestRunner.Assert(OpsOrbit.GroundPoint(1, t0 + 1f, sx, sz, out _, out _), $"pass {k} is over the theater early on");
-                TestRunner.Assert(!OpsOrbit.GroundPoint(1, t0 + OpsOrbit.PeriodS * 0.9f, sx, sz, out _, out _), $"pass {k} is off the theater late in the orbit");
-            }
-            float left = OpsOrbit.SecondsOverheadLeft(1, 1f, sx, sz, 0f, 0f);
-            TestRunner.Assert(left >= 0f && left < OpsOrbit.PeriodS, "time left overhead is bounded by one orbit");
+                BurnFromX = -10000f, BurnFromZ = 0f,
+                StationX = 20000f, StationZ = 15000f,
+                BurnStart = 100f, BurnEnd = 110f,
+                DazzledUntil = 120f,
+            };
+
+            OpsOrbit.Evaluate(in st, 100f, out float x0, out float z0, out bool b0, out float p0);
+            TestRunner.Assert(b0 && MathF.Abs(x0 + 10000f) < 1e-3f && MathF.Abs(z0) < 1e-3f && MathF.Abs(p0) < 1e-3f,
+                "burn starts at BurnFrom");
+
+            OpsOrbit.Evaluate(in st, 105f, out float xm, out float zm, out bool bm, out float pm);
+            TestRunner.Assert(bm && MathF.Abs(xm - 5000f) < 1e-2f && MathF.Abs(zm - 7500f) < 1e-2f && MathF.Abs(pm - 0.5f) < 1e-3f,
+                "burn midpoint is symmetric midpoint");
+
+            OpsOrbit.Evaluate(in st, 110f, out float x1, out float z1, out bool b1, out float p1);
+            TestRunner.Assert(!b1 && MathF.Abs(x1 - 20000f) < 1e-3f && MathF.Abs(z1 - 15000f) < 1e-3f && MathF.Abs(p1 - 1f) < 1e-3f,
+                "burn arrives and holds at Station");
+
+            TestRunner.AssertEqual(OpsOrbit.DazzledFootprintM, OpsOrbit.ActivePassiveRadius(in st, 115f), "dazzled halves passive footprint");
+            TestRunner.AssertEqual(OpsOrbit.FootprintM, OpsOrbit.ActivePassiveRadius(in st, 125f), "undazzled restores full passive footprint");
+
+            TestRunner.Assert(OpsOrbit.Covers(20000f, 15000f, 20000f + 29000f, 15000f), "point inside 30km footprint is covered");
+            TestRunner.Assert(!OpsOrbit.Covers(20000f, 15000f, 20000f + 31000f, 15000f), "point outside 30km footprint is not covered");
+
+            OpsOrbit.ClampToTheater(999999f, -999999f, 100000f, 80000f, out float cx, out float cz);
+            TestRunner.AssertNear(44000f, cx, 1e-2f, "clamps X inside theater margin");
+            TestRunner.AssertNear(-34000f, cz, 1e-2f, "clamps Z inside theater margin");
+
+            TestRunner.AssertNear(OpsOrbit.MinTransitS, OpsOrbit.ComputeTransitSeconds(0f, 0f, 5000f, 0f), 1e-3f, "short burn clamps to MinTransitS");
+            TestRunner.AssertNear(OpsOrbit.MaxTransitS, OpsOrbit.ComputeTransitSeconds(0f, 0f, 250000f, 0f), 1e-3f, "long burn clamps to MaxTransitS");
+            TestRunner.AssertNear(OpsOrbit.NoFobTransitS, OpsOrbit.ComputeTransitSeconds(0f, 0f, 250000f, 0f, noFob: true), 1e-3f, "NO-FOB uses fast 5s transit");
+
+            TestRunner.AssertEqual(OpsOrbit.FootprintM, Range(WarOpsActionId.ReconPass), "Orbital Scan range equals satellite footprint");
+            TestRunner.AssertEqual(OpsOrbit.FootprintM, Range(WarOpsActionId.MoverTracking), "GMTI range equals satellite footprint");
+            TestRunner.AssertEqual(1000000f, Range(WarOpsActionId.TungstenRod), "Tungsten Rod uplink from pad is global (footprint checked against satellite)");
+        });
+
+        TestRunner.Run("OpsOrbit.InitialStation picks contested zones, StarfallOffset is deterministic, FormatMgrs formats grid", () =>
+        {
+            var zones = new[]
+            {
+                new WarZoneView(1, "Boscali Main", WarZoneKind.Airbase, -30000f, 0f, 2000f, 1, 0, 1f, 1f, 0f),
+                new WarZoneView(2, "Contested Bridge", WarZoneKind.Town, 10000f, 5000f, 2000f, 2, 1, 0.5f, 0.8f, 0f),
+                new WarZoneView(3, "Primeva Rear", WarZoneKind.Airbase, 35000f, 0f, 2000f, 2, 0, 1f, 1f, 0f),
+            };
+            OpsOrbit.InitialStation(1, zones, 120000f, 120000f, out float sx, out float sz);
+            TestRunner.AssertNear(10000f, sx, 1e-2f, "initial station parks over contested zone X");
+            TestRunner.AssertNear(5000f, sz, 1e-2f, "initial station parks over contested zone Z");
+
+            OpsOrbit.StarfallOffset(0, 42.5f, out float o0x, out float o0z);
+            OpsOrbit.StarfallOffset(1, 42.5f, out float o1x, out float o1z);
+            OpsOrbit.StarfallOffset(2, 42.5f, out float o2x, out float o2z);
+            TestRunner.AssertNear(0f, o0x, 1e-3f, "Starfall rod 0 is at aimpoint");
+            TestRunner.AssertNear(OpsOrbit.StarfallSpreadM, MathF.Sqrt(o1x * o1x + o1z * o1z), 1e-2f, "Starfall rod 1 at spread radius");
+            TestRunner.AssertNear(OpsOrbit.StarfallSpreadM, MathF.Sqrt(o2x * o2x + o2z * o2z), 1e-2f, "Starfall rod 2 at spread radius");
+
+            string mgrs = OpsOrbit.FormatMgrs(12345f, -6789f);
+            TestRunner.Assert(mgrs.StartsWith("38T ", StringComparison.Ordinal) && mgrs.Length == 14, $"valid MGRS format: {mgrs}");
         });
 
         TestRunner.Run("OpsRoute flies direct when clear, dog-legs around a circle on the leg, not around one over either end, none through a wall", () =>

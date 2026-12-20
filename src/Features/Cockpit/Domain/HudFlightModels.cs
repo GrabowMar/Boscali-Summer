@@ -268,7 +268,7 @@ internal enum CmLevel : byte { Ok, Low, Empty }
 
 internal static class HudCm
 {
-    public const int MaxStations = 4;
+    public const int MaxStations = 6;
 
     public const float LowShare = 0.25f;
     public const byte IrMask = 1, RadarMask = 2;
@@ -280,6 +280,7 @@ internal static class HudCm
 
     public static string TagOf(byte mask, bool chargeable, string name)
     {
+        if (!string.IsNullOrEmpty(name) && name.IndexOf("VEIL", StringComparison.OrdinalIgnoreCase) >= 0) return "SMK";
         if ((mask & IrMask) != 0) return "IR";
         if ((mask & RadarMask) != 0) return chargeable ? "JAM" : "RDR";
         if (string.IsNullOrEmpty(name)) return "CM";

@@ -54,6 +54,7 @@ internal static class AegisCountermeasureOrderPatch
             if (!(AircraftReadout.Stations(__instance) is IList stations) || stations.Count <= 1) return;
             MoveAfterStock(stations, AegisIntercept.DisplayName);
             MoveAfterStock(stations, AlexScreenProfile.DisplayName);
+            MoveAfterStock(stations, VeilProfile.DisplayName);
         }
         catch (Exception error)
         {
@@ -82,7 +83,7 @@ internal static class AegisCountermeasureRemovalPatch
 
     private static void Postfix(CountermeasureManager __instance, Countermeasure countermeasure)
     {
-        if (!(countermeasure is AegisCountermeasure) && !(countermeasure is AlexCountermeasure)) return;
+        if (!(countermeasure is AegisCountermeasure) && !(countermeasure is AlexCountermeasure) && !(countermeasure is VeilCountermeasure)) return;
         try
         {
             if (!(AircraftReadout.Stations(__instance) is IList stations) || !(__instance.activeIndex is byte active)) return;
@@ -90,7 +91,8 @@ internal static class AegisCountermeasureRemovalPatch
             if (selectionRemoved)
                 __instance.activeIndex = stations.Count > 0 ? (byte)0 : null;
             if (selectionRemoved || AircraftReadout.StationName(stations[active]) == AegisIntercept.DisplayName ||
-                AircraftReadout.StationName(stations[active]) == AlexScreenProfile.DisplayName)
+                AircraftReadout.StationName(stations[active]) == AlexScreenProfile.DisplayName ||
+                AircraftReadout.StationName(stations[active]) == VeilProfile.DisplayName)
                 AegisCombatHudPatch.RefreshSelection(__instance, requirePod: false);
         }
         catch (Exception error)
@@ -130,10 +132,11 @@ internal static class AegisIndicatorPatch
             if (__instance == null || PlayerSettings.hudWeapons != 1 || ___counterImage == null || ___counterName == null || ___counterAmmo == null) return true;
             Countermeasure active = AircraftReadout.ActiveCountermeasure(___aircraft);
             bool powered = active is ICountermeasureActivity;
-            if (!powered && !(active is AegisCountermeasure) && !(active is AlexCountermeasure))
+            if (!powered && !(active is AegisCountermeasure) && !(active is AlexCountermeasure) && !(active is VeilCountermeasure))
             {
                 if (active != null && (___counterName.text == AegisIntercept.DisplayName ||
-                    ___counterName.text == AlexScreenProfile.DisplayName)) ___counterImage.enabled = true;
+                    ___counterName.text == AlexScreenProfile.DisplayName ||
+                    ___counterName.text == VeilProfile.DisplayName)) ___counterImage.enabled = true;
                 return true;
             }
 
@@ -149,7 +152,9 @@ internal static class AegisIndicatorPatch
             }
             else
             {
-                int ammo = active is AlexCountermeasure ? AlexService.TotalAmmo(___aircraft) : AegisTrigger.TotalAmmo(___aircraft);
+                int ammo = active is AlexCountermeasure ? AlexService.TotalAmmo(___aircraft)
+                    : active is VeilCountermeasure ? VeilPodService.TotalAmmo(___aircraft)
+                    : AegisTrigger.TotalAmmo(___aircraft);
                 amount = ammo.ToString();
                 color = ammo > 0 ? Color.green : Color.grey;
             }
@@ -179,7 +184,7 @@ internal static class AegisCombatHudPatch
         CombatHUD hud = SceneSingleton<CombatHUD>.i;
         Aircraft aircraft = hud != null ? hud.aircraft : null;
         if (aircraft == null || aircraft.disabled || aircraft.countermeasureManager != manager ||
-            !GameManager.IsLocalAircraft(aircraft) || (requirePod && !AegisTrigger.HasPods(aircraft))) return;
+            !GameManager.IsLocalAircraft(aircraft) || (requirePod && !AegisTrigger.HasPods(aircraft) && !VeilPodService.HasPods(aircraft))) return;
 
         Countermeasure active = AircraftReadout.ActiveCountermeasure(aircraft);
         if (active == null) return;
@@ -199,7 +204,9 @@ internal static class AegisCombatHudPatch
         try
         {
             if (___countermeasureName != null && ___countermeasureAmmo != null &&
-                (___countermeasureName.text == AegisIntercept.DisplayName || ___countermeasureName.text == AlexScreenProfile.DisplayName))
+                (___countermeasureName.text == AegisIntercept.DisplayName ||
+                 ___countermeasureName.text == AlexScreenProfile.DisplayName ||
+                 ___countermeasureName.text == VeilProfile.DisplayName))
                 ___countermeasureAmmo.enabled = true;
         }
         catch (Exception error)

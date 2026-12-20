@@ -27,10 +27,15 @@ internal static class OpsBaseTests
         TestRunner.Run("OpsDoctrine: 3 core steps, 4 OPS branches, skill, fortification and security tracks", () =>
         {
             TestRunner.AssertEqual(24, OpsDoctrine.ModuleCount, "24 modules total");
+            TestRunner.AssertNear(15f, OpsDoctrine.FoundCost, 1e-5f, "FoundCost is $15M");
+            TestRunner.AssertNear(5f, OpsDoctrine.RelocateCost, 1e-5f, "RelocateCost is $5M");
+            TestRunner.AssertNear(5f, OpsDoctrine.ReinforceCost, 1e-5f, "ReinforceCost is $5M");
+            TestRunner.AssertNear(0.5f, OpsDoctrine.RebuildFactor, 1e-5f, "RebuildFactor is 0.5x");
             for (int i = 0; i < OpsDoctrine.ModuleCount; i++)
             {
                 OpsModuleDef d = OpsDoctrine.Def((OpsModule)i);
                 TestRunner.AssertEqual((OpsModule)i, d.Module, "table is in enum order");
+                TestRunner.AssertNear(OpsEconomy.ModuleCostM(d.Branch, d.Level), d.Cost, 1e-5f, $"{d.Module} cost matches OpsEconomy $M");
                 TestRunner.Assert(d.Cost > 0f && d.TruckKeys.Length > 0 && !string.IsNullOrEmpty(d.Name), $"{d.Module} has a cost, a truck and a name");
             }
             for (int level = 1; level <= OpsDoctrine.MaxLevel; level++)
@@ -107,11 +112,12 @@ internal static class OpsBaseTests
             Expect(3, Lv(3, 2, 1, 0), OpsModule.TeamHide, true, "");
         });
 
-        TestRunner.Run("OpsDoctrine bonuses: a level-3 branch pays 25% less, three branches turn 10% faster, four 20%", () =>
+        TestRunner.Run("OpsDoctrine bonuses: CostFactor is 1.0 (Tier-3 gives +4.5 OP/m instead), three branches turn 10% faster, four 20%", () =>
         {
             var deep = new OpsDoctrineState(3, 3, 1, 0, 0, 4);
-            TestRunner.AssertNear(0.75f, OpsDoctrine.CostFactor(deep, WarOpsFamily.Fires), 1e-5f, "fires specialist");
+            TestRunner.AssertNear(1f, OpsDoctrine.CostFactor(deep, WarOpsFamily.Fires), 1e-5f, "retired specialist discount returns 1.0");
             TestRunner.AssertNear(1f, OpsDoctrine.CostFactor(deep, WarOpsFamily.Space), 1e-5f, "space level 1 pays full");
+            TestRunner.AssertNear(4.5f, OpsEconomy.ModuleOpPerMin(OpsModule.PrecisionCell), 1e-5f, "tier-3 fires pays +4.5 OP/m passive instead");
             TestRunner.AssertNear(1f, OpsDoctrine.CooldownFactor(deep), 1e-5f, "two branches: no combined-arms bonus");
             TestRunner.AssertNear(0.9f, OpsDoctrine.CooldownFactor(new OpsDoctrineState(2, 1, 1, 1, 0, 3)), 1e-5f, "three branches");
             TestRunner.AssertNear(0.8f, OpsDoctrine.CooldownFactor(new OpsDoctrineState(3, 1, 1, 1, 1, 4)), 1e-5f, "four branches");
@@ -173,6 +179,72 @@ internal static class OpsBaseTests
             }
             TestRunner.AssertEqual(OpsDoctrine.ModuleCount, altCount, "all 24 modules author an alt camp recipe");
             TestRunner.Assert(bad.Count == 0, string.Join("; ", bad));
+        });
+
+        TestRunner.Run("OpsBaseLayout batcher LOD/detail rules, footprint sanity, and iconic CommandPost kit", () =>
+        {
+            // Two-tier zero-VRAM hero shadow LOD thresholds stay strictly ordered.
+            TestRunner.Assert(OpsBaseLayout.HeroShadowCullHeight < 1f &&
+                              OpsBaseLayout.HeroShadowCullHeight > OpsBaseLayout.DetailCullHeight &&
+                              OpsBaseLayout.DetailCullHeight > OpsBaseLayout.HeroCullHeight &&
+                              OpsBaseLayout.HeroCullHeight > 0f,
+                "LOD thresholds satisfy 1 > HeroShadowCull > DetailCull > HeroCull > 0");
+
+            // Every enum prop has a valid prefab name and positive finite footprint.
+            TestRunner.AssertEqual(72, OpsBaseLayout.PropCount, "all 72 append-only prop definitions intact");
+            for (int i = 0; i < OpsBaseLayout.PropCount; i++)
+            {
+                var prop = (OpsProp)i;
+                string prefab = OpsBaseLayout.PrefabName(prop);
+                (float w, float d) = OpsBaseLayout.Foot(prop);
+                TestRunner.Assert(prefab.StartsWith("OpsProp_", StringComparison.Ordinal) && prefab.Length > 8, $"{prop} prefab name valid");
+                TestRunner.Assert(w > 0.2f && d > 0.2f && float.IsFinite(w) && float.IsFinite(d), $"{prop} footprint positive finite ({w:0.00}x{d:0.00})");
+            }
+
+            // Small camp clutter and ground pads MUST stay in the shadow-free Detail bucket.
+            OpsProp[] mustBeDetail =
+            {
+                OpsProp.CratesS, OpsProp.Jerrycans, OpsProp.Drums, OpsProp.Pallets, OpsProp.GearPile,
+                OpsProp.SandbagArc, OpsProp.Sandbag2, OpsProp.Sandbag4, OpsProp.SandbagCorner,
+                OpsProp.FieldTable, OpsProp.WaterPoint, OpsProp.Wire6, OpsProp.CableDrums,
+                OpsProp.AimingCircle, OpsProp.TableRadio, OpsProp.LzPanels, OpsProp.WreckedWall,
+                OpsProp.ScrapBarricade, OpsProp.Berm6, OpsProp.HelipadMat,
+            };
+            for (int i = 0; i < mustBeDetail.Length; i++)
+                TestRunner.Assert(OpsBaseLayout.IsDetailProp(mustBeDetail[i]), $"{mustBeDetail[i]} routes to shadow-free Detail batch");
+
+            // Tall hero structures, tents, masts, revetments and craters stay in the Hero LOD bucket.
+            OpsProp[] mustBeHero =
+            {
+                OpsProp.TentS, OpsProp.TentM, OpsProp.TentL, OpsProp.TentMNet, OpsProp.TentLNet, OpsProp.NetVehicle,
+                OpsProp.BunkerCmd, OpsProp.BunkerGuard, OpsProp.CommsShelter, OpsProp.FuelFarm, OpsProp.MotorPool,
+                OpsProp.Flagpole, OpsProp.MastWhips, OpsProp.MastLpda, OpsProp.MastLattice, OpsProp.RadarMastAd,
+                OpsProp.Hesco3, OpsProp.Twall4, OpsProp.RevetmentU, OpsProp.RevetmentHeavy, OpsProp.AsatErector,
+                OpsProp.Genset, OpsProp.CamoScreen, OpsProp.RubbleCrater,
+            };
+            for (int i = 0; i < mustBeHero.Length; i++)
+                TestRunner.Assert(!OpsBaseLayout.IsDetailProp(mustBeHero[i]), $"{mustBeHero[i]} stays in Hero LOD batch");
+
+            // Both primary and alternate CommandPost recipes present iconic aerial & close-up HQ kit.
+            var cpPrimary = new List<(OpsProp Prop, float U, float V, float Yaw, bool Nested)>();
+            var cpAlt = new List<(OpsProp Prop, float U, float V, float Yaw, bool Nested)>();
+            OpsBaseLayout.RecipeItems(OpsModule.CommandPost, cpPrimary);
+            TestRunner.Assert(OpsBaseLayout.AltRecipeItems(OpsModule.CommandPost, cpAlt), "CommandPost has alt recipe");
+            bool Has(List<(OpsProp Prop, float U, float V, float Yaw, bool Nested)> list, OpsProp p)
+            {
+                for (int i = 0; i < list.Count; i++) if (list[i].Prop == p) return true;
+                return false;
+            }
+            foreach (var variant in new[] { cpPrimary, cpAlt })
+            {
+                TestRunner.Assert(Has(variant, OpsProp.TentLNet) || Has(variant, OpsProp.NetVehicle), "CommandPost has netted hero command hide");
+                TestRunner.Assert(Has(variant, OpsProp.Flagpole), "CommandPost has flagpole");
+                TestRunner.Assert(Has(variant, OpsProp.MastWhips), "CommandPost has whip comms mast");
+                TestRunner.Assert(Has(variant, OpsProp.FieldTable), "CommandPost has field briefing table");
+                TestRunner.Assert(Has(variant, OpsProp.Genset), "CommandPost has field generator");
+                TestRunner.Assert(Has(variant, OpsProp.CamoScreen), "CommandPost has flank camo screen");
+                TestRunner.Assert(Has(variant, OpsProp.WaterPoint) && Has(variant, OpsProp.GearPile), "CommandPost has water point and gear");
+            }
         });
 
         TestRunner.Run("OpsBaseLayout grows into dispersed cluster bands on flat ground, seeded, non-overlapping, zero slabs", () =>
@@ -268,15 +340,31 @@ internal static class OpsBaseTests
             TestRunner.Assert(OpsBaseLayout.FoundingFits(new Ground { Height = (_, z) => 0.05f * z }, 7, out _), "a base on a gentle slope");
         });
 
-        TestRunner.Run("OpsBaseLayout.PlanAll: fits full 16-module MaxBase across seeds and rejects cramped ground", () =>
+        TestRunner.Run("OpsBaseLayout.PlanAll: fits full 16-module MaxBase across seeds 1..24 with zero defense-seat overlap and rejects cramped ground", () =>
         {
             var plots = new List<OpsPlot>();
-            for (int seed = 1; seed <= 12; seed++)
+            var seats = new List<OpsDefenseSlot>();
+            OpsBaseLayout.DefenseSlots(plots, 3, 3, seats);
+            TestRunner.AssertEqual(13, seats.Count, "all 13 fixed defense seats queried");
+
+            for (int seed = 1; seed <= 24; seed++)
             {
                 TestRunner.Assert(OpsBaseLayout.PlanAll(new Ground(), OpsBaseLayout.MaxBase, seed, plots), $"seed {seed}: 16-module MaxBase fits open ground");
                 TestRunner.AssertEqual(OpsBaseLayout.MaxBase.Length, plots.Count, "one plot per module");
                 for (int i = 0; i < plots.Count; i++)
+                {
                     TestRunner.AssertEqual(OpsBaseLayout.MaxBase[i], plots[i].Module, $"plot {i} is the {OpsBaseLayout.MaxBase[i]}'s");
+                    OpsBaseLayout.CargoSpot(plots[i], out float kx, out float kz);
+                    for (int s = 0; s < seats.Count; s++)
+                    {
+                        float pd = MathF.Sqrt((plots[i].X - seats[s].X) * (plots[i].X - seats[s].X) + (plots[i].Z - seats[s].Z) * (plots[i].Z - seats[s].Z));
+                        float kd = MathF.Sqrt((kx - seats[s].X) * (kx - seats[s].X) + (kz - seats[s].Z) * (kz - seats[s].Z));
+                        TestRunner.Assert(pd >= OpsBaseLayout.DefensePadSepM - 1e-3f,
+                            $"seed {seed}: {plots[i].Module} truck pad clears defense seat {seats[s].SlotId} ({pd:0.0} m >= {OpsBaseLayout.DefensePadSepM:0.0} m)");
+                        TestRunner.Assert(kd >= OpsBaseLayout.DefenseKitSepM - 1e-3f,
+                            $"seed {seed}: {plots[i].Module} kit cluster clears defense seat {seats[s].SlotId} ({kd:0.0} m >= {OpsBaseLayout.DefenseKitSepM:0.0} m)");
+                    }
+                }
             }
 
             // Blocking outer dispersal (r > 38 m) lets a CommandPost found, but rejects a full 10-module base.
@@ -537,9 +625,12 @@ internal static class OpsBaseTests
             TestRunner.AssertEqual("Setting up" + dot + "1 truck inbound", MfdStrings.Operations.SettingUpTrucks("1 truck inbound", null), "without one");
             TestRunner.AssertEqual("ETA 2:52", MfdStrings.Operations.EtaFormat("2:52"), "panel ETA");
             TestRunner.AssertEqual("ETA 2:05", MfdStrings.ChartReadout.Eta(125), "chart ETA pads the seconds");
-            TestRunner.AssertEqual("PLACE FOB 30P", MfdStrings.Operations.PlaceFobFormat("30P"), "place button");
-            TestRunner.AssertEqual("MOVE FOB 10P", MfdStrings.Operations.Move("10P"), "move button");
-            TestRunner.AssertEqual("Need 30P to found a FOB" + dot + "you have 12P", MfdStrings.Operations.NeedPoolToFound("30P", "12P"), "short of Pool");
+            TestRunner.AssertEqual("PLACE FOB $15M", MfdStrings.Operations.PlaceFobFormat(OpsEconomy.FormatMoney(OpsDoctrine.FoundCost)), "place button ($15M)");
+            TestRunner.AssertEqual("MOVE FOB $5M", MfdStrings.Operations.Move(OpsEconomy.FormatMoney(OpsDoctrine.RelocateCost)), "move button ($5M)");
+            TestRunner.AssertEqual("REINFORCE $5M", MfdStrings.Operations.Reinforce(OpsEconomy.FormatMoney(OpsDoctrine.ReinforceCost)), "reinforce button ($5M)");
+            TestRunner.AssertEqual("Need $15M to found a FOB" + dot + "you have $8M", MfdStrings.Operations.NeedFundsToFound("$15M", "$8M"), "short of Funds to found");
+            TestRunner.AssertEqual("Need $10M" + dot + "you have $4M", MfdStrings.Operations.NeedFunds("$10M", "$4M"), "short of Funds for module");
+            TestRunner.AssertEqual("Need 20 OP" + dot + "you have 12 OP", MfdStrings.Operations.NeedOp("20 OP", "12 OP"), "short of OP for ability");
 
             TestRunner.AssertEqual("Your FOB" + dot + "Maris Airport" + dot + "Online",
                 MfdStrings.ChartReadout.Fob(MfdStrings.ChartReadout.YourFob, "Maris Airport", MfdStrings.ChartReadout.FobOnline, null), "no progress");

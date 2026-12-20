@@ -37,7 +37,11 @@ internal struct WarFrontSnapshot
     public byte Side;
     public int ComponentId;
     public int[] LinkIds;
-    public int[] RegimentIds;
+    public int[] RegimentIds; // PHASE-2C-REMOVE
+    public int[] GroupIds;
+    public int UnitCount;
+    public float FacingX;
+    public float FacingZ;
     public WarPosture Posture;
     public int CommanderId;
     public int HqZoneId;
@@ -79,6 +83,94 @@ internal struct WarBrigadeSnapshot
     public float EtaSeconds;
     public bool IsAutoAdopted;
     public int[] UnitIds;
+}
+
+internal struct WarGroupSnapshot
+{
+    public int Id;
+    public byte Side;
+    public string Name;
+    public WarGroupTemplate Template;
+    public int FrontId;
+    public int FrontSlotIndex;
+    public int TargetZoneId;
+    public WarGroupMission Mission;
+    public WarGroupStance Stance;
+    public float Readiness;
+    public int AliveCount;
+    public int MaxCount;
+    public float X;
+    public float Z;
+    public float HeadingDeg;
+    public int LeaderUnitId;
+    public bool IsAutoAdopted;
+    public bool IsSettledHold;
+    public byte SpottedByMask;
+    public int[] UnitIds;
+}
+
+internal struct WarAirPackageSnapshot
+{
+    public int Id;
+    public byte Side;
+    public string Callsign;
+    public WarAirPackageKind Kind;
+    public WarAirPhase Phase;
+    public string FormationId;
+    public bool IsRotary;
+    public int TargetFrontId;
+    public int TargetZoneId;
+    public int BaseZoneId;
+    public int AliveCount;
+    public int PlannedCount;
+    public float X;
+    public float Z;
+    public float HeadingDeg;
+    public float TargetX;
+    public float TargetZ;
+    public int LeaderUnitId;
+    public bool PlayerOrdered;
+    public byte SpottedByMask;
+}
+
+internal struct WarAirDoctrineSnapshot
+{
+    public byte Side;
+    public WarAirPriority Priority;
+    public WarFormationSize FormationSize;
+    public int ActivePackages;
+    public int ActiveAircraft;
+    public int MaxAircraft;
+    public int ReadyAirframesFixed;
+    public int ReadyAirframesRotary;
+}
+
+internal struct WarZoneStaticSnapshot
+{
+    public int Id;
+    public string Name;
+    public WarZoneKind Kind;
+    public float X;
+    public float Z;
+    public float RadiusM;
+    public int[] LinkIds;
+}
+
+internal struct WarLinkStaticSnapshot
+{
+    public int Id;
+    public int ZoneA;
+    public int ZoneB;
+    public float LengthM;
+    public bool IsSeaOrAirFallback;
+    public WarPoint[] RoadPath;
+}
+
+internal sealed class WarGraphSnapshot
+{
+    public int GraphId;
+    public WarZoneStaticSnapshot[] Zones = Array.Empty<WarZoneStaticSnapshot>();
+    public WarLinkStaticSnapshot[] Links = Array.Empty<WarLinkStaticSnapshot>();
 }
 
 internal struct WarGeneralSnapshot
@@ -175,13 +267,19 @@ internal struct WarEffectSnapshot
 
 internal sealed class WarModelSnapshot
 {
+    public int GraphId;
     public int Revision;
+    public int TopologyRevision;
+    public int CountersRevision;
     public float GameTime;
     public WarZoneSnapshot[] Zones = Array.Empty<WarZoneSnapshot>();
     public WarLinkSnapshot[] Links = Array.Empty<WarLinkSnapshot>();
     public WarFrontSnapshot[] Fronts = Array.Empty<WarFrontSnapshot>();
-    public WarRegimentSnapshot[] Regiments = Array.Empty<WarRegimentSnapshot>();
-    public WarBrigadeSnapshot[] Brigades = Array.Empty<WarBrigadeSnapshot>();
+    public WarRegimentSnapshot[] Regiments = Array.Empty<WarRegimentSnapshot>(); // PHASE-2C-REMOVE
+    public WarBrigadeSnapshot[] Brigades = Array.Empty<WarBrigadeSnapshot>(); // PHASE-2C-REMOVE
+    public WarGroupSnapshot[] Groups = Array.Empty<WarGroupSnapshot>();
+    public WarAirPackageSnapshot[] AirPackages = Array.Empty<WarAirPackageSnapshot>();
+    public WarAirDoctrineSnapshot[] AirDoctrines = Array.Empty<WarAirDoctrineSnapshot>();
     public WarGeneralSnapshot[] Generals = Array.Empty<WarGeneralSnapshot>();
     public WarReconZoneSnapshot[] ReconZones = Array.Empty<WarReconZoneSnapshot>();
     public WarAssetsIntelSnapshot AssetsIntel;
@@ -261,6 +359,22 @@ internal struct WarBrigadeDelta
     public float X, Z, Readiness, EtaSeconds;
     public int AliveCount;
 }
+internal struct WarGroupDelta
+{
+    public int GroupId;
+    public float X, Z, Readiness, HeadingDeg;
+    public int AliveCount;
+    public bool IsSettledHold;
+    public byte SpottedByMask;
+}
+internal struct WarAirPackageDelta
+{
+    public int PackageId;
+    public WarAirPhase Phase;
+    public float X, Z, HeadingDeg;
+    public int AliveCount;
+    public byte SpottedByMask;
+}
 internal struct WarGeneralDelta
 {
     public int GeneralId;
@@ -272,24 +386,31 @@ internal struct WarOffensiveDelta { public int OffensiveId; public WarOffensiveP
 
 internal sealed class WarModelDelta
 {
-    public int BaseRevision, NewRevision;
+    public int GraphId;
+    public int BaseRevision, NewRevision, TopologyRevision, CountersRevision;
     public float GameTime;
     public WarZoneDelta[] ZoneDeltas = Array.Empty<WarZoneDelta>();
     public WarLinkDelta[] LinkDeltas = Array.Empty<WarLinkDelta>();
     public WarPoolSnapshot[] Pools = Array.Empty<WarPoolSnapshot>();
-    public WarRegimentDelta[] RegimentDeltas = Array.Empty<WarRegimentDelta>();
-    public WarBrigadeDelta[] BrigadeDeltas = Array.Empty<WarBrigadeDelta>();
+    public WarRegimentDelta[] RegimentDeltas = Array.Empty<WarRegimentDelta>(); // PHASE-2C-REMOVE
+    public WarBrigadeDelta[] BrigadeDeltas = Array.Empty<WarBrigadeDelta>(); // PHASE-2C-REMOVE
+    public WarGroupDelta[] GroupDeltas = Array.Empty<WarGroupDelta>();
+    public WarAirPackageDelta[] AirPackageDeltas = Array.Empty<WarAirPackageDelta>();
     public WarGeneralDelta[] GeneralDeltas = Array.Empty<WarGeneralDelta>();
     public WarOffensiveDelta[] OffensiveDeltas = Array.Empty<WarOffensiveDelta>();
     public bool EffectsChanged, FrontsChanged, SidesChanged, ContractsChanged, WorldEventChanged, FlaresChanged;
-    public bool BrigadesChanged, GeneralsChanged, ReconChanged, AssetsIntelChanged;
+    public bool BrigadesChanged, GroupsChanged, AirPackagesChanged, AirDoctrinesChanged, GeneralsChanged, ReconChanged, AssetsIntelChanged;
     public bool IsEmpty => ZoneDeltas.Length == 0 && LinkDeltas.Length == 0 && Pools.Length == 0 && RegimentDeltas.Length == 0 &&
-        BrigadeDeltas.Length == 0 && GeneralDeltas.Length == 0 && OffensiveDeltas.Length == 0 && !EffectsChanged && !FrontsChanged &&
-        !SidesChanged && !ContractsChanged && !WorldEventChanged && !FlaresChanged && !BrigadesChanged && !GeneralsChanged &&
-        !ReconChanged && !AssetsIntelChanged;
+        BrigadeDeltas.Length == 0 && GroupDeltas.Length == 0 && AirPackageDeltas.Length == 0 && GeneralDeltas.Length == 0 &&
+        OffensiveDeltas.Length == 0 && !EffectsChanged && !FrontsChanged && !SidesChanged && !ContractsChanged &&
+        !WorldEventChanged && !FlaresChanged && !BrigadesChanged && !GroupsChanged && !AirPackagesChanged &&
+        !AirDoctrinesChanged && !GeneralsChanged && !ReconChanged && !AssetsIntelChanged;
     public WarEffectSnapshot[] Effects = Array.Empty<WarEffectSnapshot>();
     public WarFrontSnapshot[] Fronts = Array.Empty<WarFrontSnapshot>();
-    public WarBrigadeSnapshot[] Brigades = Array.Empty<WarBrigadeSnapshot>();
+    public WarBrigadeSnapshot[] Brigades = Array.Empty<WarBrigadeSnapshot>(); // PHASE-2C-REMOVE
+    public WarGroupSnapshot[] Groups = Array.Empty<WarGroupSnapshot>();
+    public WarAirPackageSnapshot[] AirPackages = Array.Empty<WarAirPackageSnapshot>();
+    public WarAirDoctrineSnapshot[] AirDoctrines = Array.Empty<WarAirDoctrineSnapshot>();
     public WarGeneralSnapshot[] Generals = Array.Empty<WarGeneralSnapshot>();
     public WarReconZoneSnapshot[] ReconZones = Array.Empty<WarReconZoneSnapshot>();
     public WarAssetsIntelSnapshot AssetsIntel;

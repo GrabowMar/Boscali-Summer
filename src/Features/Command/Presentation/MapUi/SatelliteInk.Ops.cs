@@ -111,7 +111,7 @@ internal sealed partial class SatelliteInk
             AvBind.Active(b.Root, true);
         }
         AvText.Set(b.Label, text);
-        float w = Mathf.Clamp(AvText.Width(b.Label) + 14f, 48f, 220f);
+        float w = Mathf.Clamp(AvText.Width(b.Label) + 14f, 48f, 300f);
         b.Root.localScale = new Vector3(pixel, pixel, 1f);
         b.Root.localPosition = new Vector3(localPt.x, localPt.y, 0f);
         b.Root.sizeDelta = new Vector2(w, 18f);
@@ -279,45 +279,48 @@ internal sealed partial class SatelliteInk
                 if (before != strokes.Count) { OpsMissionCount++; OpsEffectCount++; DrawnOpsMask |= 1 << (int)WarOpsFamily.Space; }
             }
         }
-        var orbit = SupportMapMode.ReadOrbit;
-        if (orbit == null) return;
+        var satReader = SupportMapMode.ReadSatellite;
+        if (satReader == null) return;
+        AwaitingPass = false;
         for (int i = 0; i < sites.Count && i < 256; i++)
         {
             WarOpsSiteView s = sites[i];
             if (!s.Alive || s.Kind != WarOpsSiteKind.Satellite || s.Side == 0) continue;
             bool friendly = s.Side == side;
             Color32 ink = friendly ? FamilyInk(WarOpsFamily.Space) : SatelliteOverlay.Hostile;
-            bool overhead = orbit(s.Side, clock, out WarPoint start, out WarPoint end, out WarPoint fix, out float footprint);
-            if (friendly) AwaitingPass = !overhead;
+            if (!satReader(s.Side, clock, out SupportSatSnapshot sat) || !sat.Alive) continue;
             int beforeStrokes = strokes.Count, beforeFills = fills.Count;
-            DrawOrbitCorridor(start, end, footprint * 0.45f, overhead, ink);
+
+            if (sat.Burning &&
+                Project(sat.BurnFromX, sat.BurnFromZ, out Vector2 bStart) &&
+                Project(sat.StationX, sat.StationZ, out Vector2 bEnd))
+            {
+                Dash(bStart, bEnd, SatelliteOverlay.Gold);
+                Arrow(Vector2.Lerp(bStart, bEnd, 0.5f), bEnd - bStart, SatelliteOverlay.Gold);
+                Box(bEnd, 5.5f, SatelliteOverlay.Gold);
+                Range(new Vector3(sat.StationX, 0f, sat.StationZ), sat.FootprintM, Fade(SatelliteOverlay.Gold, 95), true);
+            }
 
             bool inPass = false;
             Vector2 raised = default;
-            if (overhead && Project(fix.X, fix.Z, out Vector2 ground))
+            if (Project(sat.X, sat.Z, out Vector2 ground))
             {
                 raised = ground + Vector2.up * 54f * pixel;
                 inPass = true;
 
-                // Sensor ground footprint (both friendly and hostile, subtler for hostile)
                 float footPx = 18f * pixel;
-                if (Project(fix.X + footprint, fix.Z, out Vector2 eastFoot))
+                if (Project(sat.X + sat.FootprintM, sat.Z, out Vector2 eastFoot))
                     footPx = (eastFoot - ground).magnitude;
                 if (footPx > 3f * pixel)
-                    FillDisc(ground, footPx, Fade(ink, (byte)(friendly ? 16 : 12)));
-                Range(new Vector3(fix.X, 0f, fix.Z), footprint, Fade(ink, (byte)(friendly ? 155 : 120)), true);
+                    FillDisc(ground, footPx, Fade(ink, (byte)(friendly ? 22 : 18)));
+                Range(new Vector3(sat.X, 0f, sat.Z), sat.FootprintM, Fade(ink, (byte)(friendly ? 185 : 155)), false);
+                if (sat.Dazzled)
+                    Range(new Vector3(sat.X, 0f, sat.Z), sat.PassiveFootprintM, SatelliteOverlay.Gold, true);
                 if (friendly) Downlinks(sites, side, raised, clock);
 
-                // Oriented translucent nadir scan cone aligned perpendicular to ground track
-                Vector2 trackPerp = Vector2.right;
-                if (Project(start.X, start.Z, out Vector2 trA) && Project(end.X, end.Z, out Vector2 trB) && (trB - trA).sqrMagnitude > 1f)
-                {
-                    Vector2 trDir = (trB - trA).normalized;
-                    trackPerp = new Vector2(-trDir.y, trDir.x);
-                }
-                float coneHalf = Mathf.Clamp(footPx * 0.48f, 12f * pixel, 44f * pixel);
-                Vector2 edgeL = ground - trackPerp * coneHalf;
-                Vector2 edgeR = ground + trackPerp * coneHalf;
+                float coneHalf = Mathf.Clamp(footPx * 0.42f, 12f * pixel, 44f * pixel);
+                Vector2 edgeL = ground - Vector2.right * coneHalf;
+                Vector2 edgeR = ground + Vector2.right * coneHalf;
                 AddTri(raised, edgeL, edgeR, Fade(ink, 48), Fade(ink, 6), Fade(ink, 6));
                 Add(raised, edgeL, 1.0f, Fade(ink, 115));
                 Add(raised, edgeR, 1.0f, Fade(ink, 115));
@@ -328,68 +331,14 @@ internal sealed partial class SatelliteInk
                 {
                     if (friendly && OpsSiteCount < opsMarks.Length) opsMarks[OpsSiteCount++] = (raised, raised, s);
                     else Orbiter(raised, ink);
-                    AddOpsCallout(raised + new Vector2(18f, 8f) * pixel, friendly ? "RECON SAT" : "ENEMY SAT", ink);
+                    string satTag = friendly
+                        ? (sat.Burning ? "SAT BURN · " + OpsClock(sat.BurnRemainingS) : sat.Dazzled ? "SAT · DAZZLED" : "ORBITAL SAT")
+                        : (sat.Burning ? "ENEMY SAT · BURN" : sat.Dazzled ? "ENEMY SAT · DAZZLED" : "ENEMY SAT · OVERWATCH");
+                    AddOpsCallout(raised + new Vector2(18f, 8f) * pixel, satTag, sat.Burning || sat.Dazzled ? SatelliteOverlay.Gold : ink);
                 }
             }
             if (strokes.Count != beforeStrokes || fills.Count != beforeFills) { OpsEffectCount++; DrawnOpsMask |= 1 << (int)s.Family; }
             if (friendly && s.ActiveUntil > now) Mission(in s, raised, inPass, clock);
-        }
-    }
-
-    private void DrawOrbitCorridor(WarPoint start, WarPoint end, float swathHalfM, bool overhead, Color32 ink)
-    {
-        float dx = end.X - start.X, dz = end.Z - start.Z;
-        float len = Mathf.Sqrt(dx * dx + dz * dz);
-        if (len > 1f)
-        {
-            float nx = -dz / len * swathHalfM, nz = dx / len * swathHalfM;
-            const int segs = 10;
-            float centerMaxA = overhead ? 24f : 11f;
-            float edgeMaxA = overhead ? 6f : 3f;
-            float borderMaxA = overhead ? 76f : 42f;
-            for (int i = 0; i < segs; i++)
-            {
-                float t0 = i / (float)segs, t1 = (i + 1) / (float)segs;
-                float f0 = Mathf.Clamp01(Mathf.Min(t0, 1f - t0) / 0.16f);
-                float f1 = Mathf.Clamp01(Mathf.Min(t1, 1f - t1) / 0.16f);
-                float x0 = Mathf.Lerp(start.X, end.X, t0), z0 = Mathf.Lerp(start.Z, end.Z, t0);
-                float x1 = Mathf.Lerp(start.X, end.X, t1), z1 = Mathf.Lerp(start.Z, end.Z, t1);
-                if (Project(x0, z0, out Vector2 c0) && Project(x1, z1, out Vector2 c1) &&
-                    Project(x0 + nx, z0 + nz, out Vector2 l0) && Project(x1 + nx, z1 + nz, out Vector2 l1) &&
-                    Project(x0 - nx, z0 - nz, out Vector2 r0) && Project(x1 - nx, z1 - nz, out Vector2 r1))
-                {
-                    Color32 cc0 = Fade(ink, (byte)(centerMaxA * f0));
-                    Color32 cc1 = Fade(ink, (byte)(centerMaxA * f1));
-                    Color32 ec0 = Fade(ink, (byte)(edgeMaxA * f0));
-                    Color32 ec1 = Fade(ink, (byte)(edgeMaxA * f1));
-                    AddQuad(l0, l1, c1, c0, ec0, ec1, cc1, cc0);
-                    AddQuad(c0, c1, r1, r0, cc0, cc1, ec1, ec0);
-
-                    byte borderA = (byte)(borderMaxA * Mathf.Max(f0, f1));
-                    if (borderA >= 12)
-                    {
-                        Dash(l0, l1, Fade(ink, borderA));
-                        Dash(r0, r1, Fade(ink, borderA));
-                    }
-                }
-            }
-        }
-        if (Project(start.X, start.Z, out Vector2 a) && Project(end.X, end.Z, out Vector2 b))
-        {
-            if (overhead) Dash(a, b, Fade(ink, 155));
-            else Dash(a, b, Fade(ink, 95));
-            for (int k = 1; k <= 3; k++)
-                Arrow(Vector2.Lerp(a, b, k * 0.25f), b - a, Fade(ink, (byte)(overhead ? 200 : 130)));
-            // 30s pass-time tick marks along track
-            Vector2 dir = (b - a).normalized;
-            Vector2 norm = new Vector2(-dir.y, dir.x);
-            float[] stations = { 10f / 39.6f, 20f / 39.6f, 30f / 39.6f };
-            for (int i = 0; i < stations.Length; i++)
-            {
-                Vector2 pt = Vector2.Lerp(a, b, stations[i]);
-                float tickLen = (i == 2 ? 6.5f : 4.0f) * pixel;
-                Add(pt - norm * tickLen, pt + norm * tickLen, i == 2 ? 1.8f : 1.15f, Fade(ink, (byte)(i == 2 ? 210 : 140)));
-            }
         }
     }
 
@@ -685,28 +634,70 @@ internal sealed partial class SatelliteInk
             if (p.MaxRangeM > 0f && distM > p.MaxRangeM) inRange = false;
         }
         bool blocked = !inRange;
-        bool passWait = false;
         string note = string.Empty;
 
         if ((WarOpsFamily)p.Family == WarOpsFamily.Space)
         {
-            var orbit = SupportMapMode.ReadOrbit;
-            bool overheadNow = false;
-            if (orbit != null && orbit(side, clock, out _, out _, out WarPoint satPt, out float footprint))
+            var satReader = SupportMapMode.ReadSatellite;
+            SupportSatSnapshot sat = default;
+            bool hasSat = satReader != null && satReader(side, clock, out sat) && sat.Alive;
+            if (p.ActionId == byte.MaxValue)
             {
-                float sdx = cursorPos.x - satPt.X, sdz = cursorPos.z - satPt.Z;
-                overheadNow = sdx * sdx + sdz * sdz <= footprint * footprint;
+                if (!hasSat) { blocked = true; note = "NO SATELLITE"; }
+                else if (sat.Burning) { blocked = true; note = "BURNING · " + OpsClock(sat.BurnRemainingS); }
+                else if (sat.BurnCooldownRemainingS > 0f && !SupportFrontState.OpsWithoutFob) { blocked = true; note = "THRUSTERS CD · " + OpsClock(sat.BurnCooldownRemainingS); }
+                else
+                {
+                    float dx = cursorPos.x - sat.X, dz = cursorPos.z - sat.Z;
+                    float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                    float transit = SupportFrontState.OpsWithoutFob ? 5f : Mathf.Clamp(dist / 4500f, 8f, 24f);
+                    string burn = "BURN " + Mathf.CeilToInt(transit).ToString(CultureInfo.InvariantCulture) + "s";
+                    if (!string.IsNullOrEmpty(p.Title) && p.Title.EndsWith(" OP", StringComparison.Ordinal))
+                    {
+                        note = burn;
+                    }
+                    else if (SupportFrontState.OpsWithoutFob)
+                    {
+                        note = burn + " · 0 OP";
+                    }
+                    else
+                    {
+                        float factor = side != 0 ? WarState.GetOpsCostFactor(side) : 1f;
+                        float clamped = float.IsFinite(factor) && factor > 0f ? Mathf.Clamp(factor, 0.50f, 3.0f) : 1f;
+                        int burnOp = Mathf.Max(1, Mathf.RoundToInt(8f * clamped));
+                        note = burn + " · " + burnOp.ToString(CultureInfo.InvariantCulture) + " OP";
+                    }
+                }
             }
-            if ((WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod)
+            else if (!hasSat)
             {
-                if (!IsNearestZoneHostile(side, cursorPos.x, cursorPos.z)) { blocked = true; note = "HOSTILE SECTOR ONLY"; }
-                else if (!overheadNow) { blocked = true; note = "OUTSIDE ORBITAL WINDOW"; }
-                else note = "RELEASE READY";
+                blocked = true;
+                note = "SATELLITE OFFLINE";
+            }
+            else if (sat.Burning)
+            {
+                blocked = true;
+                note = "MANEUVERING · " + OpsClock(sat.BurnRemainingS);
             }
             else
             {
-                passWait = !overheadNow;
-                note = overheadNow ? "OVERHEAD NOW" : "TASKS NEXT PASS";
+                float sdx = cursorPos.x - sat.X, sdz = cursorPos.z - sat.Z;
+                bool inFoot = sdx * sdx + sdz * sdz <= sat.FootprintM * sat.FootprintM;
+                if (!inFoot)
+                {
+                    blocked = true;
+                    note = "OUTSIDE 30 KM FOOTPRINT · MOVE SAT";
+                }
+                else if ((WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod &&
+                    IsInFriendlySafeZone(side, cursorPos.x, cursorPos.z))
+                {
+                    blocked = true;
+                    note = "FRIENDLY SAFE ZONE (1.5 KM)";
+                }
+                else
+                {
+                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "IMPACT READY" : "IN FOOTPRINT · INSTANT";
+                }
             }
         }
         else if (p.HasOrigin)
@@ -718,7 +709,7 @@ internal sealed partial class SatelliteInk
                 : distKm.ToString("0.0", CultureInfo.InvariantCulture) + " km · GLOBAL";
         }
 
-        Color32 col = blocked ? HostileRed : (passWait ? SatelliteOverlay.Gold : ReadyGreen);
+        Color32 col = blocked ? HostileRed : ReadyGreen;
         if (p.HasOrigin && Project(p.OriginX, p.OriginZ, out Vector2 oPt))
         {
             if (p.MaxRangeM > 0f)
@@ -735,19 +726,27 @@ internal sealed partial class SatelliteInk
         AddOpsCallout(cPt + new Vector2(14f, -14f) * pixel, p.Title + (note.Length > 0 ? " · " + note : ""), col);
     }
 
-    private static bool IsNearestZoneHostile(byte side, float wx, float wz)
+    private static bool IsInFriendlySafeZone(byte side, float wx, float wz)
     {
-        if (!WarState.Available) return false;
-        IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
-        float best = float.MaxValue;
-        WarZoneView z = default;
-        for (int i = 0; i < zones.Count; i++)
+        const float safeSq = 1500f * 1500f;
+        if (WarState.Available)
         {
-            float dx = wx - zones[i].X, dz = wz - zones[i].Z;
-            float d2 = dx * dx + dz * dz;
-            if (d2 < best) { best = d2; z = zones[i]; }
+            IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
+            for (int i = 0; i < zones.Count; i++)
+            {
+                if (zones[i].Owner != side || zones[i].Kind != WarZoneKind.Airbase) continue;
+                float dx = wx - zones[i].X, dz = wz - zones[i].Z;
+                if (dx * dx + dz * dz <= safeSq) return true;
+            }
+            IReadOnlyList<WarOpsBaseView> bases = WarState.OpsBases;
+            for (int i = 0; i < bases.Count; i++)
+            {
+                if (bases[i].Side != side) continue;
+                float dx = wx - bases[i].X, dz = wz - bases[i].Z;
+                if (dx * dx + dz * dz <= safeSq) return true;
+            }
         }
-        return best < float.MaxValue && z.Owner != 0 && z.Owner != side;
+        return false;
     }
 
     private void Strike(Vector2 source, Vector2 target, float age, float duration, int rounds, Color32 ink)

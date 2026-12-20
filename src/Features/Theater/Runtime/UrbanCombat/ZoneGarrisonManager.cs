@@ -77,6 +77,12 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         public int Tier;
     }
 
+    private struct VehicleTierCacheEntry
+    {
+        public int Tier;
+        public float ExpiresAt;
+    }
+
     private struct BreachState
     {
         public GameObject Shell;
@@ -130,6 +136,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private readonly Dictionary<int, Bounds> shellBounds = new Dictionary<int, Bounds>(512);
     private readonly Dictionary<int, int> urbanTiers = new Dictionary<int, int>();
     private readonly List<UrbanZone> urbanIndex = new List<UrbanZone>(32);
+    private readonly Dictionary<int, VehicleTierCacheEntry> vehicleTierCache = new Dictionary<int, VehicleTierCacheEntry>(512);
     private readonly Dictionary<int, TownZoneInfo> townZones = new Dictionary<int, TownZoneInfo>(32);
     private readonly Dictionary<int, TownZoneInfo> townZonesByKey = new Dictionary<int, TownZoneInfo>(32);
     private readonly WarSideMap sideMap = new WarSideMap();
@@ -145,6 +152,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
     private float urbanIndexAt;
     private float nextLifecycleCheck;
+    private float nextArmorCacheRefresh;
+    private bool hasUrbanBounds;
+    private float urbanMinX, urbanMaxX, urbanMinZ, urbanMaxZ;
+    private static bool cachedArmorActive;
+    private static float cachedSiegeScale = 1f;
     private bool missingDefinitionReported;
     private bool initialScanComplete;
     private float initialScanAt;
@@ -156,6 +168,16 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     {
         urban = urbanSettings;
         diagnostics = diagnosticSettings;
+        RefreshCachedArmorSettings();
+    }
+
+    internal static bool CachedArmorActive => Instance != null && cachedArmorActive;
+    internal static float CachedSiegeScale => cachedSiegeScale;
+
+    private void RefreshCachedArmorSettings()
+    {
+        cachedArmorActive = ArmorActive;
+        cachedSiegeScale = SiegeScale;
     }
 
     internal static bool SiegeActive =>
@@ -187,6 +209,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         SiegeEvent = null;
         urban = null;
         diagnostics = null;
+        cachedArmorActive = false;
+        cachedSiegeScale = 1f;
         if (ReferenceEquals(Instance, this)) Instance = null;
     }
 
@@ -781,6 +805,12 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     {
         if (Instance == null || !ArmorActive) return 0;
         Instance.RefreshUrbanIndex();
+        if (!Instance.hasUrbanBounds) return 0;
+        if (position.x < Instance.urbanMinX || position.x > Instance.urbanMaxX ||
+            position.z < Instance.urbanMinZ || position.z > Instance.urbanMaxZ)
+        {
+            return 0;
+        }
         int best = 0;
         List<UrbanZone> index = Instance.urbanIndex;
         for (int i = 0; i < index.Count; i++)
@@ -791,11 +821,50 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         return best;
     }
 
+    internal static int TierForVehicle(GroundVehicle gv)
+    {
+        if (Instance == null || !cachedArmorActive || gv == null) return 0;
+        Instance.RefreshUrbanIndex();
+        if (!Instance.hasUrbanBounds) return 0;
+
+        // Check per-vehicle tier cache BEFORE gv.transform.position native P/Invoke (#77 P2).
+        float now = Time.unscaledTime;
+        int key = gv.GetInstanceID();
+        if (Instance.vehicleTierCache.TryGetValue(key, out VehicleTierCacheEntry cached) && now < cached.ExpiresAt)
+            return cached.Tier;
+
+        Vector3 position = gv.transform.position;
+        int best = 0;
+        if (position.x >= Instance.urbanMinX && position.x <= Instance.urbanMaxX &&
+            position.z >= Instance.urbanMinZ && position.z <= Instance.urbanMaxZ)
+        {
+            List<UrbanZone> index = Instance.urbanIndex;
+            for (int i = 0; i < index.Count; i++)
+            {
+                Vector3 delta = index[i].Center - position;
+                best = GarrisonMath.BestTierInRange(best, index[i].Tier, delta.x, delta.z, index[i].RadiusSq);
+            }
+        }
+
+        if (Instance.vehicleTierCache.Count >= 1024)
+            Instance.vehicleTierCache.Clear();
+        Instance.vehicleTierCache[key] = new VehicleTierCacheEntry
+        {
+            Tier = best,
+            ExpiresAt = now + 2.0f,
+        };
+        return best;
+    }
+
     private void RefreshUrbanIndex()
     {
         if (Time.unscaledTime < urbanIndexAt) return;
         urbanIndexAt = Time.unscaledTime + GarrisonMath.UrbanIndexCooldown;
         urbanIndex.Clear();
+        vehicleTierCache.Clear();
+        hasUrbanBounds = false;
+        float minX = float.MaxValue, maxX = float.MinValue;
+        float minZ = float.MaxValue, maxZ = float.MinValue;
         List<Airbase> airbases = GetAirbases();
         for (int i = 0; i < airbases.Count; i++)
         {
@@ -804,14 +873,33 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             if (!urbanTiers.TryGetValue(airbase.GetInstanceID(), out int tier) || tier < 1) continue;
             float range = ((ICapturable)airbase).CaptureRange;
             if (range < GarrisonMath.MinCaptureRange || urbanIndex.Count >= GarrisonMath.MaxUrbanIndex) continue;
-            urbanIndex.Add(new UrbanZone { Center = AirbaseCenter(airbase), RadiusSq = range * range, Tier = tier });
+            Vector3 c = AirbaseCenter(airbase);
+            urbanIndex.Add(new UrbanZone { Center = c, RadiusSq = range * range, Tier = tier });
+            if (c.x - range < minX) minX = c.x - range;
+            if (c.x + range > maxX) maxX = c.x + range;
+            if (c.z - range < minZ) minZ = c.z - range;
+            if (c.z + range > maxZ) maxZ = c.z + range;
+            hasUrbanBounds = true;
         }
         foreach (TownZoneInfo tz in townZones.Values)
         {
             if (urbanIndex.Count >= GarrisonMath.MaxUrbanIndex) break;
             if (!urbanTiers.TryGetValue(tz.Key, out int tier) || tier < 1) continue;
             float range = Mathf.Max(tz.Radius, GarrisonMath.MinCaptureRange);
-            urbanIndex.Add(new UrbanZone { Center = tz.GlobalCenter.ToLocalPosition(), RadiusSq = range * range, Tier = tier });
+            Vector3 c = tz.GlobalCenter.ToLocalPosition();
+            urbanIndex.Add(new UrbanZone { Center = c, RadiusSq = range * range, Tier = tier });
+            if (c.x - range < minX) minX = c.x - range;
+            if (c.x + range > maxX) maxX = c.x + range;
+            if (c.z - range < minZ) minZ = c.z - range;
+            if (c.z + range > maxZ) maxZ = c.z + range;
+            hasUrbanBounds = true;
+        }
+        if (hasUrbanBounds)
+        {
+            urbanMinX = minX;
+            urbanMaxX = maxX;
+            urbanMinZ = minZ;
+            urbanMaxZ = maxZ;
         }
     }
 
@@ -1212,11 +1300,15 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             seenShells.Clear();
             urbanTiers.Clear();
             urbanIndex.Clear();
+            vehicleTierCache.Clear();
+            hasUrbanBounds = false;
             townZones.Clear();
             townZonesByKey.Clear();
             sideMap.Clear();
             urbanIndexAt = 0f;
             nextLifecycleCheck = 0f;
+            nextArmorCacheRefresh = 0f;
+            RefreshCachedArmorSettings();
             missingDefinitionReported = false;
             initialScanComplete = false;
             initialScanAt = Time.unscaledTime + GarrisonMath.InitialScanDelay;
@@ -1249,6 +1341,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
     private void Update()
     {
+        if (Time.unscaledTime >= nextArmorCacheRefresh)
+        {
+            nextArmorCacheRefresh = Time.unscaledTime + 1f;
+            RefreshCachedArmorSettings();
+        }
         if (!GameAccess.IsServer() || !BoscaliMission.FortificationsAllowed ||
             !MissionProfile.AllowsModule("urban-combat")) return;
         if (!initialScanComplete && Time.unscaledTime >= initialScanAt)

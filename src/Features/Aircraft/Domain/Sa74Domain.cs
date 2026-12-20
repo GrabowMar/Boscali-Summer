@@ -569,17 +569,18 @@ internal static class Sa74CloudKinematics
         float hScale = (float)System.Math.Pow(w / Sa74BlastShape.DefaultYieldKt, 0.22);
         float h = IsFinite(burstHeightM) && burstHeightM > 0f ? burstHeightM : 0f;
 
-        // Fireball (Glasstone and Dolan 2.121-2.127): a shock-heated sphere to breakaway (2.7 km at 0.4 s for 74 Mt), then slow
-        // logarithmic growth to its maximum near ten thermal-pulse times (~87 s). The maximum uses the calibrated
-        // bombcalc / Ground Zero fireball radius for consistency with the blast zones.
+        // Fireball (Glasstone and Dolan 2.121-2.127): a shock-heated sphere to breakaway (2.7 km at 0.4 s for 74 Mt), then
+        // logarithmic growth to its calibrated maximum radius near 1.35x the second thermal maximum (~11.7 s at 74 Mt,
+        // matching Glasstone's ~10 * t_min), before radiative cooling contracts the glowing plasma into the rising cap.
         float fireballPeak = Sa74BlastShape.FireballRadiusM(w);
         float breakawayR = 30.5f * (float)System.Math.Pow(w, 0.4);
         float breakawayT = 0.015f * (float)System.Math.Pow(w / 20f, 0.4);
-        float growT = 10f * Sa74Flash.ThermalPeakSeconds(w);
+        float growT = System.Math.Max(breakawayT * 2f, 1.35f * Sa74Flash.ThermalPeakSeconds(w));
         float fireballGrown = age < breakawayT
             ? breakawayR * (float)System.Math.Pow(System.Math.Max(age, 1e-3f) / breakawayT, 0.4)
             : breakawayR + (fireballPeak - breakawayR) * Clamp01((float)System.Math.Log(age / breakawayT) / (float)System.Math.Log(growT / breakawayT));
-        float fireballCool = 1f - 0.42f * SmoothStep(10f, 95f, age);
+        float coolStart = System.Math.Max(growT * 1.35f, 14f);
+        float fireballCool = 1f - 0.42f * SmoothStep(coolStart, 95f, age);
         float fireballRadius = System.Math.Min(fireballGrown, fireballPeak) * fireballCool;
 
         // Cloud top: Glasstone and Dolan's 1 Mt rise table scaled by W^0.25 gives ~26 km at 1 min, 40 km at 2 min and 57 km
@@ -651,6 +652,28 @@ internal static class Sa74CloudKinematics
             rollTurns, emberStrength,
             wilsonRadius, wilsonAlpha,
             machHeight, machRadius, machAlpha);
+    }
+}
+
+internal static class Sa74ShockWaveMath
+{
+    // Horizontal intersection radius of a spherical shock front of radius R with a layer offset vertically by deltaHeight.
+    public static float HorizontalRingRadius(float shockRadius, float deltaHeight)
+    {
+        if (!IsFinite(shockRadius) || !IsFinite(deltaHeight) || shockRadius <= 0f) return 0f;
+        float dh = System.Math.Abs(deltaHeight);
+        if (shockRadius <= dh) return 0f;
+        return (float)System.Math.Sqrt((double)shockRadius * shockRadius - (double)dh * dh);
+    }
+
+    public static float ShockRingAlpha(float ringRadius, float maxRadius, float ageSinceHit, float fadeSeconds)
+    {
+        if (!IsFinite(ringRadius) || !IsFinite(maxRadius) || !IsFinite(ageSinceHit) || !IsFinite(fadeSeconds)) return 0f;
+        if (ringRadius <= 0f || maxRadius <= 1f || ageSinceHit <= 0f || fadeSeconds <= 0.1f) return 0f;
+        float onset = SmoothStep(0f, 0.45f, ageSinceHit);
+        float radialFade = 1f - SmoothStep(maxRadius * 0.42f, maxRadius, ringRadius);
+        float timeFade = 1f - SmoothStep(fadeSeconds * 0.40f, fadeSeconds, ageSinceHit);
+        return Clamp01(onset * radialFade * timeFade);
     }
 }
 

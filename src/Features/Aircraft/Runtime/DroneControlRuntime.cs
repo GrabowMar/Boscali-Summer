@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System;
 using UnityEngine;
+using BoscaliSummer.Core.Ai.Flight;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using NuclearOption.MissionEditorScripts;
@@ -69,8 +70,9 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
     private Aircraft home;
     private Missile releasePending;
     private uint currentLease, releasePendingLease;
-    private float nextSend, nextPrune, homeThrottle, homeBrake, homeAltitude;
-    private Vector3 homeHeading;
+    private float nextSend, nextPrune, homeThrottle, homeBrake, nextWeakLinkNotice;
+    private bool wasWeakLink;
+    private readonly DroneHomeHold homeHold = new DroneHomeHold();
 
     public void Configure(VanguardNet network, DroneControlSettings settings)
     {
@@ -207,7 +209,7 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
 
     internal void HoldAircraft()
     {
-        BoscaliSummer.Core.Ai.Flight.DroneFlightController.HoldHomeAircraft(home, homeHeading, homeAltitude, homeThrottle);
+        homeHold.Step(home);
     }
 
     private void Update()
@@ -227,8 +229,14 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
             foreach (Missile missile in stale) samples.Remove(missile);
             stale.Clear();
         }
-        if (input == null || !MissionProfile.AllowsModule("vanguard") || !GameManager.GetLocalPlayer<Player>(out Player local) || local == null || !SupportsAircraft(local.Aircraft))
+        Player local = null;
+        if (input == null || !MissionProfile.AllowsModule("vanguard") || !GameManager.GetLocalPlayer<Player>(out local) || local == null || !SupportsAircraft(local.Aircraft))
         {
+            if (Current != null)
+            {
+                bool homeLost = local == null || local.Aircraft == null || local.Aircraft.disabled || local.Aircraft.HasEjected();
+                HudBus.Notice("vanguard-drone", HudTone.Warning, "DRONE LINK LOST", homeLost ? "Mothership lost" : "Mothership unavailable");
+            }
             Release();
             return;
         }
@@ -238,6 +246,15 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         if (assigned != releasePending || (assignment != null && assignment.Lease != releasePendingLease)) releasePending = null;
         if (assigned == null || assigned == releasePending)
         {
+            if (Current != null && Current != releasePending)
+            {
+                string reason = Current.disabled
+                    ? "Drone lost"
+                    : home != null && !DroneLink.InRange(FastMath.Distance(home.GlobalPosition(), Current.GlobalPosition()), WatchtowerPod.LinkScale(home))
+                        ? "Out of link range"
+                        : "Link severed";
+                HudBus.Notice("vanguard-drone", HudTone.Warning, "DRONE LINK LOST", reason);
+            }
             Restore();
             return;
         }
@@ -248,6 +265,8 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         }
         if (home != local.Aircraft || (now >= nextSend && !DroneRoster.InRange(local, assignment)))
         {
+            if (home == local.Aircraft)
+                HudBus.Notice("vanguard-drone", HudTone.Warning, "DRONE LINK LOST", "Out of link range");
             Release();
             return;
         }
@@ -260,10 +279,15 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
             else DroneAirframeView.Detach();
         }
         if (input.ReturnPressed && RequestReturn()) return;
+        if (frame != null && now >= nextSend) CheckAirframeLinkWarning(now);
         // The host simulates the airframe, so its own pilot flies it on the game's controls; clients send theirs.
         if (frame != null && frame.LocalSim)
         {
-            if (now >= nextSend) nextSend = now + SendInterval;
+            if (now >= nextSend)
+            {
+                nextSend = now + SendInterval;
+                if (GameAccess.IsServer()) assignment.TouchInput(now);
+            }
             return;
         }
         DronePilotInput.Frame controls = input.Tick(ThirdPerson);
@@ -295,15 +319,16 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
 
     private void StartControl(Aircraft aircraft, DroneRoster.Entry assignment)
     {
+        UnitControlState.NotifyExternalControlEntered("drone");
         home = aircraft;
         ControlInputs inputs = home.GetInputs();
         homeThrottle = inputs.throttle;
         homeBrake = inputs.brake;
         if (home.countermeasureTrigger && home.countermeasureManager != null)
             home.Countermeasures(false, home.countermeasureManager.activeIndex);
-        homeAltitude = home.GlobalPosition().y + Mathf.Max(0f, 150f - home.radarAlt);
-        homeHeading = Vector3.ProjectOnPlane(home.transform.forward, Vector3.up).normalized;
-        if (homeHeading == Vector3.zero) homeHeading = Vector3.forward;
+        homeHold.Capture(home);
+        wasWeakLink = false;
+        nextWeakLinkNotice = 0f;
         input.Reset(BoscaliSummer.Core.Ai.Flight.DroneFlightController.CruiseThrottle);
         Current = assignment.Missile;
         currentLease = assignment.Lease;
@@ -345,12 +370,34 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         return true;
     }
 
+    private void CheckAirframeLinkWarning(float now)
+    {
+        float quality = LinkQuality;
+        if (quality < 0.20f)
+        {
+            if (!wasWeakLink || now >= nextWeakLinkNotice)
+            {
+                wasWeakLink = true;
+                nextWeakLinkNotice = now + 8f;
+                HudBus.Notice("vanguard-drone", HudTone.Warning, "DRONE LINK WEAK",
+                    "Link " + Mathf.RoundToInt(quality * 100f) + "% - return toward mothership");
+            }
+        }
+        else if (quality >= 0.28f)
+        {
+            wasWeakLink = false;
+        }
+    }
+
     private void Restore()
     {
         if (ReferenceEquals(home, null)) return;
         Current = null;
         Lock = held = null;
         LockReady = false;
+        wasWeakLink = false;
+        nextWeakLinkNotice = 0f;
+        homeHold.Reset();
         lockCandidates.Clear();
         weaponMount = null;
         Weapon = DroneWeapon.None;
@@ -403,7 +450,7 @@ internal sealed class DronePilotInput
     internal static bool CanRead => Application.isFocused && !PointerHeld && !Cursor.visible && CanUseHudPointer;
 
     internal bool ReturnPressed => Application.isFocused && (Pressed(settings.Release.Value) ||
-        CanRead && ButtonDown(MappedPlayer(), "Cancel"));
+        DroneAirframeView.Frame == null && CanRead && ButtonDown(MappedPlayer(), "Cancel"));
 
     internal void Reset(float initialThrottle)
     {
@@ -714,6 +761,12 @@ internal static class DroneRoster
             (Pilot.IsHostPlayer || Pilot.Identity.Owner is { IsConnected: true, IsAuthenticated: true });
 
         internal bool InputExpired(float now) => now - lastInput > (hasInput ? 2f : 5f);
+
+        internal void TouchInput(float now)
+        {
+            lastInput = now;
+            hasInput = true;
+        }
 
         internal bool AcceptInput(uint sequence, float now)
         {

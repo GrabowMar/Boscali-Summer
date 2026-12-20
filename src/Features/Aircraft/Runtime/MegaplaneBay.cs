@@ -227,6 +227,7 @@ internal static class MegaplaneBayTemplate
         internal readonly float[] Arm = new float[2];
         internal readonly int[] State = new int[2];
         internal readonly float[] ReadyAt = new float[2];
+        internal readonly string[] SlotFighterKey = new string[2];
         internal const float RearmSeconds = 90f;
         private bool launchBothPending;
         internal Aircraft Carrier => carrier;
@@ -401,6 +402,7 @@ internal static class MegaplaneBayTemplate
             for (int i = 0; i < 2; i++)
             {
                 foreach (Transform v in fleet[i].Values) if (v != null) v.gameObject.SetActive(false);
+                SlotFighterKey[i] = FighterKey;
                 visuals[i] = FighterKey != null && fleet[i].TryGetValue(FighterKey, out Transform fit) ? fit : null;
                 State[i] = visuals[i] != null ? 0 : 2;
                 ReadyAt[i] = 0f;
@@ -503,13 +505,63 @@ internal static class MegaplaneBayTemplate
             return added;
         }
 
+        internal int OpenDockSlots()
+        {
+            if (carrier == null || !carrier.IsServer || carrier.disabled || carrier.rb == null || !enabled ||
+                State[0] == 1 || State[1] == 1) return 0;
+            int open = 0;
+            for (int i = 0; i < 2; i++)
+                if (State[i] == 2 && arms[i] != null && yokes[i] != null) open++;
+            return open;
+        }
+
+        internal int FindDockSlot(Aircraft fighter)
+        {
+            if (carrier == null || !carrier.IsServer || carrier.disabled || carrier.rb == null || !enabled ||
+                State[0] == 1 || State[1] == 1) return -1;
+            if (!MegaplaneCapture.CanGuide(fighter) || fighter.NetworkHQ != carrier.NetworkHQ ||
+                fighter.TryGetComponent(out MegaplaneCapture _)) return -1;
+            string key = fighter.definition != null ? fighter.definition.jsonKey : null;
+            if (string.IsNullOrEmpty(key)) return -1;
+
+            for (int i = 0; i < 2; i++)
+                if (State[i] == 2 && Released[i] == fighter && arms[i] != null && yokes[i] != null && fleet[i].ContainsKey(key))
+                    return i;
+            for (int i = 0; i < 2; i++)
+                if (State[i] == 2 && (Released[i] == null || Released[i].disabled) && arms[i] != null && yokes[i] != null && fleet[i].ContainsKey(key))
+                    return i;
+            for (int i = 0; i < 2; i++)
+                if (State[i] == 2 && arms[i] != null && yokes[i] != null && fleet[i].ContainsKey(key))
+                    return i;
+            return -1;
+        }
+
+        internal bool CanDockAircraft(Aircraft fighter) => FindDockSlot(fighter) >= 0;
+
+        internal bool DockFighter(Aircraft fighter, bool returnToWing = true)
+        {
+            int slot = FindDockSlot(fighter);
+            if (slot < 0) return false;
+            string key = fighter.definition.jsonKey;
+            if (!fleet[slot].TryGetValue(key, out Transform fit) || fit == null) return false;
+            launchBothPending = false;
+            if (visuals[slot] != null && visuals[slot] != fit) visuals[slot].gameObject.SetActive(false);
+            visuals[slot] = fit;
+            SlotFighterKey[slot] = key;
+            Released[slot] = fighter;
+            if (!fighter.gameObject.AddComponent<MegaplaneCapture>().Begin(this, slot, false, returnToWing))
+                return false;
+            SetSlot(slot, 3);
+            return true;
+        }
+
         internal int Recall()
         {
             launchBothPending = false;
             int n = 0;
             for (int i = 0; i < 2; i++)
             {
-                if (!CanRecall(i) || !Released[i].gameObject.AddComponent<MegaplaneCapture>().Begin(this, i, false)) continue;
+                if (!CanRecall(i) || !Released[i].gameObject.AddComponent<MegaplaneCapture>().Begin(this, i, false, returnToWingOnAbort: false)) continue;
                 SetSlot(i, 3);
                 n++;
             }
@@ -643,8 +695,9 @@ internal static class MegaplaneBayTemplate
                 up = DeckRotation * Vector3.up;
             }
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-            if (spawner == null || !spawner.IsServer ||
-                !(Encyclopedia.Lookup.TryGetValue(FighterKey, out UnitDefinition unit) && unit is AircraftDefinition def))
+            string spawnKey = !string.IsNullOrEmpty(SlotFighterKey[i]) ? SlotFighterKey[i] : FighterKey;
+            if (spawner == null || !spawner.IsServer || string.IsNullOrEmpty(spawnKey) ||
+                !(Encyclopedia.Lookup.TryGetValue(spawnKey, out UnitDefinition unit) && unit is AircraftDefinition def))
             {
                 SetSlot(i, 0);
                 return;
@@ -786,7 +839,7 @@ internal static class MegaplaneBayTemplate
         private Pilot pilot;
         private DatalinkPilot datalink;
         private PilotBaseState previous;
-        private bool guiding, wasComplex, launch, departed, wavedOff, latched, finished, hasDriveSample, corridorActive;
+        private bool guiding, wasComplex, launch, departed, wavedOff, latched, finished, hasDriveSample, corridorActive, returnToWing;
         private Vector3 launchPoint, relativeVelocity, lastDriveVelocity, velocityDisturbance;
         private float started, phaseStarted, settled, deckUnsteadyTime;
         private readonly List<(Collider Fighter, Collider Carrier)> ignoredColliders = new List<(Collider, Collider)>();
@@ -803,7 +856,7 @@ internal static class MegaplaneBayTemplate
         internal static bool CanGuide(Aircraft fighter) => fighter != null && fighter.rb != null && !fighter.rb.isKinematic &&
             fighter.IsServer && fighter.LocalSim && !fighter.disabled && fighter.Player == null;
 
-        internal bool Begin(MegaplaneBay owner, int index, bool departing)
+        internal bool Begin(MegaplaneBay owner, int index, bool departing, bool returnToWingOnAbort = false)
         {
             if (!CanGuide(self))
             {
@@ -813,6 +866,7 @@ internal static class MegaplaneBayTemplate
             bay = owner;
             slot = index;
             launch = departing;
+            returnToWing = returnToWingOnAbort;
             started = phaseStarted = Time.time;
             launchPoint = bay.transform.InverseTransformPoint(bay.HookPoint(slot));
             if (launch) SetBayCollisionIgnored(true);
@@ -835,8 +889,14 @@ internal static class MegaplaneBayTemplate
             if (finished) return;
             finished = true;
             RestorePilot();
+            Aircraft fighter = self;
+            Aircraft carrierAc = bay != null ? bay.Carrier : null;
+            bool shouldRejoinWing = !launch && !latched && returnToWing;
             if (!launch && !latched && bay != null) bay.CancelCapture(slot);
             Destroy(this);
+            if (shouldRejoinWing && fighter != null && !fighter.disabled && carrierAc != null && !carrierAc.disabled &&
+                GameManager.GetLocalAircraft(out Aircraft localAc) && localAc == carrierAc)
+                WingRosterState.AutoAdoptFighter?.Invoke(fighter);
         }
 
         private void FixedUpdate()
@@ -954,9 +1014,14 @@ internal static class MegaplaneBayTemplate
             Guide(body, aim - actual, .45f, departed ? 39f : 12f, 9f, false);
             if (departed && (actual.z > launchPoint.z + 150f || Time.time - started > 16f))
             {
-                if (bay != null && bay.Carrier != null && bay.Carrier.weaponManager != null)
-                    MegaplaneBay.AssignHostileTargets(self, bay.Carrier.weaponManager.GetTargetList(), bay.Carrier.NetworkHQ);
+                Aircraft launched = self;
+                Aircraft carrierAc = bay != null ? bay.Carrier : null;
+                if (carrierAc != null && carrierAc.weaponManager != null)
+                    MegaplaneBay.AssignHostileTargets(launched, carrierAc.weaponManager.GetTargetList(), carrierAc.NetworkHQ);
                 Cancel();
+                if (launched != null && !launched.disabled && carrierAc != null && !carrierAc.disabled &&
+                    GameManager.GetLocalAircraft(out Aircraft localAc) && localAc == carrierAc)
+                    WingRosterState.AutoAdoptFighter?.Invoke(launched);
             }
         }
 
@@ -1174,6 +1239,24 @@ internal static class MegaplaneBayControls
     internal static void Request(CarrierBayAction action)
     {
         if (GameManager.GetLocalAircraft(out Aircraft carrier)) Request(carrier, action);
+    }
+
+    internal static int OpenDockSlots()
+    {
+        if (!GameManager.GetLocalAircraft(out Aircraft carrier) || !TryBay(carrier, out var bay, out _)) return 0;
+        return bay.OpenDockSlots();
+    }
+
+    internal static bool CanDockAircraft(Aircraft fighter)
+    {
+        if (fighter == null || !GameManager.GetLocalAircraft(out Aircraft carrier) || !TryBay(carrier, out var bay, out _)) return false;
+        return bay.CanDockAircraft(fighter);
+    }
+
+    internal static bool DockAircraft(Aircraft fighter)
+    {
+        if (fighter == null || !GameManager.GetLocalAircraft(out Aircraft carrier) || !TryBay(carrier, out var bay, out _)) return false;
+        return bay.DockFighter(fighter, returnToWing: true);
     }
 
     internal static bool Request(Aircraft carrier, CarrierBayAction action)

@@ -65,15 +65,23 @@ internal static class OpsPlanner
         string targetName,
         bool available,
         string unavailableReason = null,
-        float costFactor = 1f)
+        float costFactor = 1f) =>
+        FormatPreviewWithCost(in def, OpsDefinitions.EffectiveCost(def.Cost, costFactor), targetName, available, unavailableReason);
+
+    private static string FormatPreviewWithCost(
+        in OpsActionDef def,
+        float effectiveCost,
+        string targetName,
+        bool available,
+        string unavailableReason)
     {
         string target = string.IsNullOrEmpty(targetName) ? "target" : targetName;
-        int costInt = (int)MathF.Round(OpsDefinitions.EffectiveCost(def.Cost, costFactor));
+        string costText = OpsEconomy.FormatOp(effectiveCost);
         int durInt = (int)MathF.Round(def.DurationS);
         if (available)
-            return $"{def.Label} · -{costInt} POOL · {durInt}s · {def.EffectNote} ({target})";
+            return $"{def.Label} · -{costText} · {durInt}s · {def.EffectNote} ({target})";
         string why = string.IsNullOrEmpty(unavailableReason) ? "Unavailable" : unavailableReason;
-        return $"{def.Label} · -{costInt} POOL · {why}";
+        return $"{def.Label} · -{costText} · {why}";
     }
 
     public static bool TrySelectSite(
@@ -186,8 +194,10 @@ internal static class OpsPlanner
 
         for (int i = 0; i < all.Count; i++)
         {
-            // The player's mastery (reach, cost, duration, cooldown) is already in the mission they are offered.
-            OpsActionDef def = authority.Apply(all[i]);
+            // The player's mastery (reach, cost, duration, cooldown) is applied to offered missions;
+            // OP cost combines authority and theater factors before clamping into [MinCostFactor, MaxCostFactor].
+            OpsActionDef raw = all[i];
+            OpsActionDef def = authority.Apply(raw);
             if (def.ActionId == WarOpsActionId.TungstenRod) continue; // Manual release from the linked OPS page only.
             if (m5Only && def.ActionId != WarOpsActionId.JamRadar) continue;
             if (!def.Enabled) continue;
@@ -195,7 +205,7 @@ internal static class OpsPlanner
             if (!HasInRangeSite(sites, side, def.RequiredSite, def.RangeM, targetX, targetZ)) continue;
 
             float factor = costFactor * FamilyFactor(familyCostFactor, def.Family);
-            float effectiveCost = OpsDefinitions.EffectiveCost(def.Cost, factor);
+            float effectiveCost = OpsEconomy.EffectiveOpCost(raw.Cost, authority.CostFactor(raw.Family), factor);
             bool siteReady;
             string siteReason;
             if (authority.Clears(def.Family, def.MinTier))
@@ -205,11 +215,11 @@ internal static class OpsPlanner
                 siteReady = false;
                 siteReason = authority.LockReason(def.Family, def.MinTier);
             }
-            bool hasPool = poolBalance >= effectiveCost;
-            bool available = siteReady && hasPool;
-            string reason = !siteReady ? siteReason : !hasPool ? $"Need {(int)MathF.Ceiling(effectiveCost)} Pool" : string.Empty;
+            bool hasOp = poolBalance >= effectiveCost;
+            bool available = siteReady && hasOp;
+            string reason = !siteReady ? siteReason : !hasOp ? $"Need {OpsEconomy.FormatOp(effectiveCost)}" : string.Empty;
 
-            float score = ScoreContextualAction(def, available, siteReady, hasPool, isHostileOrContested);
+            float score = ScoreContextualAction(def, available, siteReady, hasOp, isHostileOrContested);
             var choice = new WarOpsActionChoice(
                 def.ActionId,
                 def.Family,
@@ -219,7 +229,7 @@ internal static class OpsPlanner
                 def.CooldownS,
                 def.RangeM,
                 available,
-                FormatPreview(def, targetName, available, reason, factor));
+                FormatPreviewWithCost(in def, effectiveCost, targetName, available, reason));
             candidates.Add(new ScoredChoice(choice, score));
         }
 
@@ -309,7 +319,7 @@ internal static class OpsPlanner
         return true;
     }
 
-    /// <summary>A FOB's per-family mission cost factor (<see cref="OpsDoctrine.CostFactor"/>); 1 without one.</summary>
+    /// <summary>Per-family cost factor override (defaults to 1; <see cref="OpsDoctrine.CostFactor"/> now returns 1).</summary>
     public static float FamilyFactor(float[] familyCostFactor, WarOpsFamily family) =>
         familyCostFactor != null && (uint)family < (uint)familyCostFactor.Length ? familyCostFactor[(int)family] : 1f;
 

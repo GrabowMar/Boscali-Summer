@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
@@ -27,6 +28,8 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     private static RectTransform theaterLayers;
     internal static RectTransform TheaterLayersHost => theaterLayers != null ? theaterLayers : null;
     internal static SatelliteMode Mode { get; private set; }
+    private static SatelliteMode preOpsMode = SatelliteMode.Tactical;
+    private static bool hasPreOpsMode;
     internal static bool RoadsOn { get; private set; }
     internal static bool SensorsOn { get; private set; }
     internal static int OpsMask { get; private set; } = 15;
@@ -88,6 +91,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     private float oldestEnemySighting = float.PositiveInfinity;
     internal static MapIcon Hovered => CurrentView ? active.hover : null;
     private int unitCount, selectedCount, drawnRegularEnd, drawnHighlights;
+    private bool meshCapped;
     private uint signature;
 
     internal static void Attach(RectTransform image)
@@ -133,14 +137,36 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             int wantIndex = curIndex > imgIndex ? imgIndex + 1 : imgIndex;
             if (curIndex != wantIndex) image.SetSiblingIndex(wantIndex);
         }
+        CommandOverlayState.MapProjection.ReliefMode = (byte)Mode;
     }
 
-    internal static void SetMode(SatelliteMode mode) => ApplyMode(mode, null);
+    internal static void SetMode(SatelliteMode mode)
+    {
+        if (mode != SatelliteMode.Ops) hasPreOpsMode = false;
+        ApplyMode(mode, null);
+    }
 
     internal static void PanelOpsFocus(bool open, WarOpsFamily? family)
     {
-        if (open) ApplyMode(SatelliteMode.Ops, family);
-        else if (FocusedFamily.HasValue) ApplyMode(Mode, null);
+        if (open)
+        {
+            if (Mode != SatelliteMode.Ops)
+            {
+                preOpsMode = Mode;
+                hasPreOpsMode = true;
+            }
+            ApplyMode(SatelliteMode.Ops, family);
+        }
+        else if (Mode == SatelliteMode.Ops)
+        {
+            SatelliteMode restore = hasPreOpsMode ? preOpsMode : SatelliteMode.Tactical;
+            hasPreOpsMode = false;
+            ApplyMode(restore, null);
+        }
+        else if (FocusedFamily.HasValue)
+        {
+            ApplyMode(Mode, null);
+        }
     }
 
     private static void ApplyMode(SatelliteMode mode, WarOpsFamily? family)
@@ -148,6 +174,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         if (Mode == mode && FocusedFamily == family) return;
         Mode = mode;
         FocusedFamily = family;
+        CommandOverlayState.MapProjection.ReliefMode = (byte)Mode;
         InvalidateView();
     }
 
@@ -168,6 +195,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         OpsMask = mask;
         FocusedFamily = null;
         Mode = SatelliteMode.Ops;
+        CommandOverlayState.MapProjection.ReliefMode = (byte)Mode;
         InvalidateView();
     }
 
@@ -185,9 +213,12 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     internal static void ResetViews()
     {
         Mode = SatelliteMode.Tactical;
+        preOpsMode = SatelliteMode.Tactical;
+        hasPreOpsMode = false;
         FocusedFamily = null;
         OpsMask = 15;
         RoadsOn = SensorsOn = false;
+        CommandOverlayState.MapProjection.ReliefMode = (byte)Mode;
         InvalidateView();
     }
 
@@ -196,6 +227,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         if (active == null) return;
         active.SetHover(null);
         active.sampled = false;
+        active.meshCapped = false;
         active.nextSample = 0f;
         if (park) return; // The owner parks the parent image.
         if (active.ink != null) Destroy(active.ink.gameObject);
@@ -335,6 +367,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             Hash(ref hash, Mathf.RoundToInt(c.Heading)); Hash(ref hash, c.Ink.GetHashCode());
             Hash(ref hash, (int)c.Shape | (c.Selected ? 16 : 0) | (c.Own ? 32 : 0) | (Mathf.Min(c.Group, 3) << 6));
         }
+        if (marks.Count <= 400 && highlighted.Count <= 200) meshCapped = false;
         if (hash != signature) { signature = hash; SetVerticesDirty(); }
         if (hover != null || (Mode == SatelliteMode.Logistics && !MapUiPointer.OverControls()))
             SetHover(Pick(Input.mousePosition, MapUiPointer.UiCamera(map.maximizedMapCanvas)));
@@ -527,20 +560,33 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     private MapIcon Pick(Vector2 screen, Camera eye)
     {
         if (!CurrentView || !RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screen, eye, out Vector2 point)) return null;
-        float best = 100f * pixel * pixel;
+        float maxRadius = 18f * pixel;
+        float maxSq = maxRadius * maxRadius;
+        float tieSlack = 3f * pixel;
+        float bestDist = maxRadius;
+        bool bestSelected = false;
         MapIcon hit = null;
         // A theatre that exhausts the single-mesh budget must not create invisible click targets.
-        int regular = Mathf.Min(drawnRegularEnd, marks.Count), accents = Mathf.Min(drawnHighlights, highlighted.Count);
+        int regular = meshCapped ? Mathf.Min(drawnRegularEnd, marks.Count) : marks.Count;
+        int accents = meshCapped ? Mathf.Min(drawnHighlights, highlighted.Count) : highlighted.Count;
         for (int i = 0; i < regular + accents; i++)
         {
             bool accent = i >= regular;
             Contact c = marks[accent ? highlighted[i - regular] : i];
             if (c.Dim) continue;
             if (!accent && (c.Selected || c.Own || c.Shape == Shape.Airfield)) continue;
-            if (c.Icon == null || c.Icon.iconImage == null || (!c.Selected && c.Shape != Shape.Airfield && !c.Icon.iconImage.raycastTarget)) continue;
+            if (c.Icon == null || c.Icon.iconImage == null) continue;
+            bool selected = c.Selected || c.Icon.isSelected;
+            if (!selected && c.Shape != Shape.Airfield && !c.Icon.iconImage.raycastTarget) continue;
             float distance = (point - c.Point).sqrMagnitude;
-            if (distance > best || (c.Icon is AirbaseMapIcon field && !IsChartAirfield(map, field))) continue;
-            best = distance; hit = c.Icon;
+            if (distance > maxSq || (c.Icon is AirbaseMapIcon field && !IsChartAirfield(map, field))) continue;
+            float dist = Mathf.Sqrt(distance);
+            if (hit != null && !BoscaliSummer.Features.Command.Domain.MapClickRules.PreferSelectedPick(
+                dist, selected, bestDist, bestSelected, tieSlack))
+                continue;
+            bestDist = dist;
+            bestSelected = selected;
+            hit = c.Icon;
         }
         return hit;
     }
@@ -579,6 +625,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         }
         for (drawnHighlights = 0; drawnHighlights < highlighted.Count && vh.currentVertCount + 100 <= meshLimit; drawnHighlights++)
             Draw(vh, marks[highlighted[drawnHighlights]], dense);
+        meshCapped = drawnRegularEnd < marks.Count || drawnHighlights < highlighted.Count;
     }
 
     private void Draw(VertexHelper vh, Contact c, bool dense)

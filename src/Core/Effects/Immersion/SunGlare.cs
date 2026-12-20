@@ -1,5 +1,9 @@
+using System;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
@@ -10,6 +14,7 @@ internal sealed class SunGlare
     private const float RayLength = 40000f;
     private const float ProxyDistance = 2.5f;
     private const int RaySize = 512;
+    private const float SolidBodyRay = 400f;
 
     private static readonly Color HaloTint = new Color(1f, 0.93f, 0.82f, 1f), RayTint = new Color(1f, 0.97f, 0.92f, 1f);
     private static LensFlareDataSRP data;
@@ -19,19 +24,25 @@ internal sealed class SunGlare
 
     internal static void Prewarm() => rayPixels ??= System.Threading.Tasks.Task.Run(RayPixels);
 
+    private readonly SunDepthProbe depthProbe = new SunDepthProbe();
     private Light sun;
     private GameObject proxy;
     private LensFlareComponentSRP flare;
-    private float visibility, viewFade, frameIntensity;
-    private bool blocked;
+    private float visibility, viewFade, frameIntensity, directSun;
+    private bool terrainBlocked, bodyBlocked;
     private float nextCheck;
     private Camera flightCamera;
 
     public float Gain { get; set; } = 1f;
     public float Intensity => frameIntensity * viewFade;
     internal float Visibility => visibility * viewFade;
+    internal float DirectSun => directSun;
+    internal float WorldOpen => depthProbe.WorldOpen;
+    internal float CockpitOpen => depthProbe.CockpitOpen;
+    internal bool WorldDepthFresh => depthProbe.IsWorldFresh(Time.unscaledTime);
+    internal bool CockpitDepthFresh => depthProbe.IsCockpitFresh(Time.unscaledTime);
 
-    public void Tick(LevelInfo level, Camera camera, bool on, float dt, float transmission = 1f)
+    public void Tick(LevelInfo level, Camera camera, bool on, float dt, float transmission = 1f, Camera cockpitCamera = null)
     {
         if (on) Prewarm();
         Light current = level != null ? level.sun : null;
@@ -41,18 +52,21 @@ internal sealed class SunGlare
         bool sunUp = sun != null && sun.isActiveAndEnabled && sun.intensity > 0f;
         if (!on || !sunUp || camera == null)
         {
+            depthProbe.Disarm();
             if (flare != null && flare.enabled) flare.enabled = false;
-            visibility = viewFade = frameIntensity = 0f;
+            visibility = viewFade = frameIntensity = directSun = 0f;
             return;
         }
 
         Vector3 toSun = -sun.transform.forward;
         Vector3 eye = camera.cameraToWorldMatrix.MultiplyPoint3x4(Vector3.zero);
-        viewFade = ViewFade(camera, toSun);
+        viewFade = ViewFade(camera, toSun, out float sunU, out float sunV);
         if (viewFade <= 0f)
         {
+            depthProbe.Disarm();
             visibility = Mathf.MoveTowards(visibility, 0f, 6f * dt);
             frameIntensity = 0f;
+            directSun = 0f;
             if (flare != null && flare.enabled) flare.intensity = 0f;
             return;
         }
@@ -73,17 +87,28 @@ internal sealed class SunGlare
         }
         if (!flare.enabled) flare.enabled = true;
 
+        bool cockpitActive = cockpitCamera != null && cockpitCamera.isActiveAndEnabled;
+        depthProbe.Arm(camera, cockpitActive ? cockpitCamera : null, toSun);
+
         float elevation = Mathf.Asin(Mathf.Clamp(toSun.y, -1f, 1f)) * Mathf.Rad2Deg;
-        if (Time.unscaledTime >= nextCheck)
+        float now = Time.unscaledTime;
+        if (now >= nextCheck)
         {
-            nextCheck = Time.unscaledTime + CheckInterval;
-            blocked = Physics.Raycast(eye, toSun, RayLength, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ||
-                OwnAirframeBlocks(eye, toSun);
+            nextCheck = now + CheckInterval;
+            terrainBlocked = Physics.Raycast(eye, toSun, RayLength, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
+            bodyBlocked = SolidBodyBlocks(eye, toSun, cockpitActive);
         }
 
+        bool onScreen = sunU >= 0f && sunU <= 1f && sunV >= 0f && sunV <= 1f;
+        float open = SunDiscMath.CombineOcclusion(
+            terrainBlocked, bodyBlocked, onScreen,
+            depthProbe.IsWorldFresh(now), depthProbe.WorldOpen,
+            cockpitActive, depthProbe.IsCockpitFresh(now), depthProbe.CockpitOpen);
+        directSun = open;
+
         float through = Mathf.Clamp01(transmission);
-        float target = blocked ? 0f : SunDiscMath.AboveHorizon(elevation) * through * through * through;
-        visibility = Mathf.MoveTowards(visibility, target, (target < visibility ? 10f : 4f) * dt);
+        float target = open * SunDiscMath.AboveHorizon(elevation) * through * through * through;
+        visibility = Mathf.MoveTowards(visibility, target, (target < visibility ? 18f : 4f) * dt);
 
         SunDiscMath.Transmission(elevation, camera.transform.GlobalPosition().y, out float r, out float g, out float b);
         float peak = Mathf.Max(Mathf.Max(r, g), Mathf.Max(b, 1e-4f));
@@ -97,18 +122,24 @@ internal sealed class SunGlare
         flare.intensity = frameIntensity * viewFade;
     }
 
-    private const float AirframeRay = 80f;
-    private static readonly RaycastHit[] airframeHits = new RaycastHit[24];
+    private static readonly RaycastHit[] airframeHits = new RaycastHit[32];
 
-    internal static bool OwnAirframeBlocks(Vector3 eye, Vector3 toSun)
+    internal static bool OwnAirframeBlocks(Vector3 eye, Vector3 toSun) => SolidBodyBlocks(eye, toSun, false);
+
+    internal static bool SolidBodyBlocks(Vector3 eye, Vector3 toSun, bool inCockpit = false)
     {
-        if (!GameManager.GetLocalAircraft(out Aircraft own) || own == null) return false;
-        Transform root = own.transform;
-        int count = Physics.RaycastNonAlloc(eye, toSun, airframeHits, AirframeRay, ~0, QueryTriggerInteraction.Ignore);
+        int mask = PhysicsLayers.OnlySolid.value & ~PhysicsLayers.StaticsMask.value;
+        int count = Physics.RaycastNonAlloc(eye, toSun, airframeHits, SolidBodyRay, mask, QueryTriggerInteraction.Ignore);
+        Transform ownCockpit = inCockpit && GameManager.GetLocalAircraft(out Aircraft local) && local != null && local.cockpit != null
+            ? local.cockpit.transform : null;
         for (int i = 0; i < count; i++)
         {
             Collider hit = airframeHits[i].collider;
-            if (hit == null || !hit.transform.IsChildOf(root) || IsGlass(hit.transform, root)) continue;
+            if (hit == null) continue;
+            if (ownCockpit != null && airframeHits[i].distance < 1.5f && hit.transform.IsChildOf(ownCockpit)) continue;
+            Unit unit = hit.GetComponentInParent<Unit>();
+            Transform root = unit != null ? unit.transform : null;
+            if (IsGlass(hit.transform, root)) continue;
             return true;
         }
         return false;
@@ -116,26 +147,31 @@ internal sealed class SunGlare
 
     internal static bool IsGlass(Transform part, Transform root)
     {
-        for (Transform t = part; t != null && t != root; t = t.parent)
+        int depth = 0;
+        for (Transform t = part; t != null && t != root && (root != null || depth < 4); t = t.parent, depth++)
         {
             string name = t.name;
-            if (name.IndexOf("canopy", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.IndexOf("glass", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.IndexOf("windscreen", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.IndexOf("windshield", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (name.IndexOf("canopy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("windscreen", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("windshield", StringComparison.OrdinalIgnoreCase) >= 0) return true;
         }
         return false;
     }
 
-    internal static float ViewFade(Camera camera, Vector3 toSun)
+    internal static float ViewFade(Camera camera, Vector3 toSun) => ViewFade(camera, toSun, out _, out _);
+
+    internal static float ViewFade(Camera camera, Vector3 toSun, out float u, out float v)
     {
+        u = v = -1f;
         Vector3 direction = camera.worldToCameraMatrix.MultiplyVector(toSun);
         float facing = -direction.z / Mathf.Max(direction.magnitude, 1e-5f);
         if (facing <= 0f) return 0f;
         Vector4 clip = camera.projectionMatrix * new Vector4(direction.x, direction.y, direction.z, 0f);
         if (clip.w <= 1e-5f) return 0f;
-        return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(facing * 4f)) *
-            SunDiscMath.ScreenFade(clip.x / clip.w * 0.5f + 0.5f, clip.y / clip.w * 0.5f + 0.5f);
+        u = clip.x / clip.w * 0.5f + 0.5f;
+        v = clip.y / clip.w * 0.5f + 0.5f;
+        return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(facing * 4f)) * SunDiscMath.ScreenFade(u, v);
     }
 
     private GameObject Proxy()
@@ -143,7 +179,7 @@ internal sealed class SunGlare
         if (proxy == null)
         {
             proxy = new GameObject("BoscaliSummer.SunGlare");
-            Object.DontDestroyOnLoad(proxy);
+            UnityEngine.Object.DontDestroyOnLoad(proxy);
             RenderPipelineManager.beginCameraRendering += PlaceForCamera;
         }
         return proxy;
@@ -176,24 +212,262 @@ internal sealed class SunGlare
 
     public void Release()
     {
+        depthProbe.Release();
         if (proxy != null) RenderPipelineManager.beginCameraRendering -= PlaceForCamera;
         if (flare != null) flare.intensity = 0f;
-        if (flare != null) Object.Destroy(flare);
-        if (proxy != null) Object.Destroy(proxy);
+        if (flare != null) UnityEngine.Object.Destroy(flare);
+        if (proxy != null) UnityEngine.Object.Destroy(proxy);
         flare = null;
         proxy = null;
         sun = null;
         flightCamera = null;
-        visibility = viewFade = frameIntensity = nextCheck = 0f;
-        blocked = false;
+        visibility = viewFade = frameIntensity = directSun = nextCheck = 0f;
+        terrainBlocked = bodyBlocked = false;
     }
 
     internal static void ReleaseData()
     {
-        if (data != null) Object.Destroy(data);
-        if (rays != null) Object.Destroy(rays);
+        if (data != null) UnityEngine.Object.Destroy(data);
+        if (rays != null) UnityEngine.Object.Destroy(rays);
         data = null;
         rays = null;
+    }
+
+    private sealed class SunDepthProbe
+    {
+        private const float FreshSeconds = 0.35f;
+
+        private readonly SlotPass world = new SlotPass("Boscali Sun World Occlusion", CameraRenderType.Base);
+        private readonly SlotPass cockpit = new SlotPass("Boscali Sun Cockpit Occlusion", CameraRenderType.Overlay);
+        private bool hooked;
+
+        internal float WorldOpen => world.Open;
+        internal float CockpitOpen => cockpit.Open;
+        internal bool IsWorldFresh(float now) => world.IsFresh(now, FreshSeconds);
+        internal bool IsCockpitFresh(float now) => cockpit.IsFresh(now, FreshSeconds);
+
+        internal void Arm(Camera worldCamera, Camera cockpitCamera, Vector3 toSun)
+        {
+            if (!Supported()) { Disarm(); return; }
+            world.Arm(worldCamera, toSun);
+            cockpit.Arm(cockpitCamera, toSun);
+            if (!hooked)
+            {
+                RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+                hooked = true;
+            }
+        }
+
+        internal void Disarm()
+        {
+            world.Disarm();
+            cockpit.Disarm();
+            if (hooked)
+            {
+                RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+                hooked = false;
+            }
+        }
+
+        internal void Release()
+        {
+            Disarm();
+            world.Release();
+            cockpit.Release();
+        }
+
+        private void OnBeginCamera(ScriptableRenderContext context, Camera rendering)
+        {
+            if (rendering == null) return;
+            float now = Time.unscaledTime;
+            world.TryEnqueue(rendering, now);
+            cockpit.TryEnqueue(rendering, now);
+        }
+
+        private static bool Supported() =>
+            !Application.isBatchMode &&
+            SystemInfo.supportsAsyncGPUReadback &&
+            SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat);
+
+        private sealed class PassData
+        {
+            internal TextureHandle SourceDepth, ActiveColor, ActiveDepth;
+            internal RenderTexture Target;
+            internal float U, V, HalfU, HalfV;
+            internal Action<AsyncGPUReadbackRequest> OnReadback;
+        }
+
+        private sealed class SlotPass : ScriptableRenderPass
+        {
+            private const int PatchSize = 4;
+            private const int PatchCount = PatchSize * PatchSize;
+            private const float ProbeInterval = 0.033f;
+            private const float PendingTimeout = 0.5f;
+
+            private static readonly BaseRenderFunc<PassData, UnsafeGraphContext> Run = Execute;
+
+            private readonly string label;
+            private readonly CameraRenderType expectedType;
+            private readonly float[] scratch = new float[PatchCount];
+            private readonly Action<AsyncGPUReadbackRequest> readbackHandler;
+
+            private Camera camera;
+            private Vector3 toSun;
+            private RenderTexture target;
+            private bool active, pending;
+            private int generation, issuedGeneration = -1;
+            private float nextProbe, pendingSince, readNear, readFar;
+            private float stamp = -100f;
+            private float open = 1f;
+
+            internal float Open => open;
+            internal bool IsFresh(float now, float maxAge) => stamp >= 0f && now - stamp <= maxAge;
+
+            internal SlotPass(string name, CameraRenderType renderType)
+            {
+                label = name;
+                expectedType = renderType;
+                renderPassEvent = RenderPassEvent.BeforeRenderingTransparents;
+                ConfigureInput(ScriptableRenderPassInput.Depth);
+                readbackHandler = OnReadback;
+            }
+
+            internal void Arm(Camera targetCamera, Vector3 sunDir)
+            {
+                if (targetCamera != camera)
+                {
+                    generation++;
+                    issuedGeneration = -1;
+                    camera = targetCamera;
+                    stamp = -100f;
+                    open = 1f;
+                    nextProbe = 0f;
+                }
+                toSun = sunDir;
+                active = targetCamera != null;
+            }
+
+            internal void Disarm()
+            {
+                active = false;
+                generation++;
+                issuedGeneration = -1;
+                stamp = -100f;
+                open = 1f;
+            }
+
+            internal void TryEnqueue(Camera rendering, float now)
+            {
+                if (!active || rendering != camera) return;
+                if (pending && now - pendingSince > PendingTimeout) pending = false;
+                if (pending || now < nextProbe) return;
+                UniversalAdditionalCameraData cameraData = rendering.GetUniversalAdditionalCameraData();
+                if (cameraData == null || cameraData.renderType != expectedType || cameraData.scriptableRenderer == null) return;
+                cameraData.scriptableRenderer.EnqueuePass(this);
+            }
+
+            public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
+            {
+                if (!active || pending) return;
+                UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+                if (cameraData == null || cameraData.camera != camera) return;
+                UniversalResourceData resources = frameData.Get<UniversalResourceData>();
+                if (resources == null || !resources.cameraDepthTexture.IsValid() ||
+                    !resources.activeColorTexture.IsValid() || !resources.activeDepthTexture.IsValid()) return;
+
+                Vector4 clip = cameraData.GetProjectionMatrix() * cameraData.GetViewMatrix() *
+                    new Vector4(toSun.x, toSun.y, toSun.z, 0f);
+                if (clip.w <= 1e-5f) return;
+                float u = clip.x / clip.w * 0.5f + 0.5f;
+                float v = clip.y / clip.w * 0.5f + 0.5f;
+
+                if (!EnsureTarget()) return;
+                float fovRad = Mathf.Clamp(camera.fieldOfView, 5f, 150f) * Mathf.Deg2Rad;
+                float halfV = Mathf.Clamp(Mathf.Tan(SunDiscMath.AngularRadiusDeg * Mathf.Deg2Rad) /
+                    Mathf.Max(Mathf.Tan(fovRad * 0.5f), 0.05f), 0.002f, 0.03f);
+                float halfU = halfV / Mathf.Max(camera.aspect, 0.25f);
+
+                float now = Time.unscaledTime;
+                readNear = camera.nearClipPlane;
+                readFar = camera.farClipPlane;
+                issuedGeneration = generation;
+                pending = true;
+                pendingSince = now;
+                nextProbe = now + ProbeInterval;
+
+                using IUnsafeRenderGraphBuilder builder = renderGraph.AddUnsafePass(label, out PassData data);
+                data.SourceDepth = resources.cameraDepthTexture;
+                data.ActiveColor = resources.activeColorTexture;
+                data.ActiveDepth = resources.activeDepthTexture;
+                data.Target = target;
+                data.U = u;
+                data.V = v;
+                data.HalfU = halfU;
+                data.HalfV = halfV;
+                data.OnReadback = readbackHandler;
+                builder.UseTexture(data.SourceDepth, AccessFlags.Read);
+                builder.UseTexture(data.ActiveColor, AccessFlags.ReadWrite);
+                builder.UseTexture(data.ActiveDepth, AccessFlags.ReadWrite);
+                builder.AllowGlobalStateModification(true);
+                builder.AllowPassCulling(false);
+                builder.SetRenderFunc(Run);
+            }
+
+            private static void Execute(PassData data, UnsafeGraphContext context)
+            {
+                CommandBuffer cmd = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
+                RTHandle srcDepth = data.SourceDepth;
+                bool topLeft = context.GetTextureUVOrigin(in data.SourceDepth) == TextureUVOrigin.TopLeft;
+                Vector2 rtScale = srcDepth.useScaling
+                    ? new Vector2(srcDepth.rtHandleProperties.rtHandleScale.x, srcDepth.rtHandleProperties.rtHandleScale.y)
+                    : Vector2.one;
+                SunDiscMath.PatchScaleBias(data.U, data.V, data.HalfU, data.HalfV, rtScale.x, rtScale.y, topLeft,
+                    out float sx, out float sy, out float bx, out float by);
+                cmd.SetRenderTarget(data.Target);
+                Blitter.BlitTexture(cmd, srcDepth, new Vector4(sx, sy, bx, by), 0f, false);
+                cmd.SetRenderTarget(data.ActiveColor, data.ActiveDepth);
+                cmd.RequestAsyncReadback(data.Target, 0, TextureFormat.RFloat, data.OnReadback);
+            }
+
+            private void OnReadback(AsyncGPUReadbackRequest request)
+            {
+                pending = false;
+                if (issuedGeneration != generation || request.hasError) return;
+                NativeArray<float> raw = request.GetData<float>();
+                int count = Mathf.Min(raw.Length, PatchCount);
+                if (count <= 0) return;
+                for (int i = 0; i < count; i++) scratch[i] = raw[i];
+                open = SunDiscMath.OpenFraction(scratch, count, readNear, readFar, SystemInfo.usesReversedZBuffer);
+                stamp = Time.unscaledTime;
+            }
+
+            private bool EnsureTarget()
+            {
+                if (target != null) return true;
+                target = new RenderTexture(PatchSize, PatchSize, 0, RenderTextureFormat.RFloat)
+                {
+                    name = label,
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp,
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                target.Create();
+                return target.IsCreated();
+            }
+
+            internal void Release()
+            {
+                Disarm();
+                camera = null;
+                pending = false;
+                nextProbe = 0f;
+                if (target != null)
+                {
+                    UnityEngine.Object.Destroy(target);
+                    target = null;
+                }
+            }
+        }
     }
 
     private static LensFlareDataSRP Data()

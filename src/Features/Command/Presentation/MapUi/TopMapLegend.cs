@@ -21,7 +21,7 @@ internal static class TopMapLegend
 
     internal const float ReservedHeight = RowH + TopMargin;
 
-    private enum ModeKind : byte { Tactical = 0, Logistics = 1, Ops = 2 }
+    private enum ModeKind : byte { Tactical = 0, Logistics = 1, Ops = 2, WarTactical = 3 }
     private enum SwatchKind : byte
     {
         FriendlyBank,
@@ -29,6 +29,10 @@ internal static class TopMapLegend
         Contested,
         FrontLine,
         Pressure,
+        WarFront,
+        WarGroup,
+        WarAirPkg,
+        WarOffensive,
         LogisticsSite,
         LogisticsDepot,
         LogisticsRoute,
@@ -53,6 +57,14 @@ internal static class TopMapLegend
         new ItemSpec { Swatch = SwatchKind.Contested, Label = MfdStrings.Map.Contested },
         new ItemSpec { Swatch = SwatchKind.FrontLine, Label = MfdStrings.Map.FrontLine },
         new ItemSpec { Swatch = SwatchKind.Pressure, Label = MfdStrings.Map.HighPressure },
+    };
+
+    private static readonly ItemSpec[] WarTacticalItems =
+    {
+        new ItemSpec { Swatch = SwatchKind.WarFront, Label = "FRONTLINE" },
+        new ItemSpec { Swatch = SwatchKind.WarGroup, Label = "BATTLE GRP" },
+        new ItemSpec { Swatch = SwatchKind.WarAirPkg, Label = "AIR PKG" },
+        new ItemSpec { Swatch = SwatchKind.WarOffensive, Label = "OFFENSIVE" },
     };
 
     private static readonly ItemSpec[] LogisticsItems =
@@ -95,7 +107,7 @@ internal static class TopMapLegend
 
     internal static void Sync(Canvas canvas, Rect mapArea, bool reliefDrawing)
     {
-        if (canvas == null || !DynamicMap.mapMaximized || mapArea.width < 160f || mapArea.height < 80f)
+        if (canvas == null || !DynamicMap.mapMaximized || StrMapToolbar.Visible || mapArea.width < 160f || mapArea.height < 80f)
         {
             Hide();
             return;
@@ -154,7 +166,7 @@ internal static class TopMapLegend
             {
                 SatelliteMode.Logistics => ModeKind.Logistics,
                 SatelliteMode.Ops => ModeKind.Ops,
-                _ => ModeKind.Tactical,
+                _ => WarState.Available ? ModeKind.WarTactical : ModeKind.Tactical,
             };
         }
 
@@ -164,11 +176,13 @@ internal static class TopMapLegend
         LogisticsMapOverlay log = LogisticsMapOverlay.Active;
         ComMapOverlay com = ComMapOverlay.Active;
         bool hasLogistics = log != null && (log.IndustryVisible || log.SupplyVisible);
-        bool hasTactical = com != null && (com.ControlFieldVisible || com.FrontLineVisible);
+        bool hasTactical = WarState.Available
+            ? CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerFronts
+            : com != null && (com.ControlFieldVisible || com.FrontLineVisible);
         if (hasLogistics && !hasTactical)
             return ModeKind.Logistics;
 
-        return ModeKind.Tactical;
+        return WarState.Available ? ModeKind.WarTactical : ModeKind.Tactical;
     }
 
     private static void Build(RectTransform layer)
@@ -212,7 +226,10 @@ internal static class TopMapLegend
 
     private static void ApplyMode(ModeKind mode)
     {
-        ItemSpec[] specs = mode == ModeKind.Logistics ? LogisticsItems : mode == ModeKind.Ops ? OpsItems : TacticalItems;
+        ItemSpec[] specs = mode == ModeKind.Logistics ? LogisticsItems
+            : mode == ModeKind.Ops ? OpsItems
+            : mode == ModeKind.WarTactical ? WarTacticalItems
+            : TacticalItems;
         activeCount = Mathf.Min(specs.Length, MaxItems);
         for (int i = 0; i < MaxItems; i++)
         {
@@ -355,6 +372,23 @@ internal static class TopMapLegend
                     break;
                 case SwatchKind.Pressure:
                     SatelliteOverlay.Line(vh, a, b, shadow ? 4.2f : 3.0f, shadow ? ShadowInk : SatelliteInk.PressureInk);
+                    break;
+                case SwatchKind.WarFront:
+                    SatelliteOverlay.Line(vh, a, b, shadow ? 3.4f : 2.2f, shadow ? ShadowInk : SatelliteInk.FrontInk);
+                    break;
+                case SwatchKind.WarGroup:
+                    DrawBox(vh, mid, 4.0f, shadow ? 2.6f : 1.5f, shadow ? ShadowInk : SatelliteOverlay.Friendly);
+                    break;
+                case SwatchKind.WarAirPkg:
+                    Color32 airInk = shadow ? ShadowInk : (Color32)AvInk.Select;
+                    SatelliteOverlay.Line(vh, mid + new Vector2(-4f, -2.5f), mid + new Vector2(0f, 3f), shadow ? 2.8f : 1.7f, airInk);
+                    SatelliteOverlay.Line(vh, mid + new Vector2(0f, 3f), mid + new Vector2(4f, -2.5f), shadow ? 2.8f : 1.7f, airInk);
+                    break;
+                case SwatchKind.WarOffensive:
+                    Color32 offInk = shadow ? ShadowInk : SatelliteOverlay.Hostile;
+                    SatelliteOverlay.Line(vh, a, b, shadow ? 3.2f : 2.0f, offInk);
+                    SatelliteOverlay.Line(vh, b + new Vector2(-4f, 3f), b, shadow ? 2.8f : 1.7f, offInk);
+                    SatelliteOverlay.Line(vh, b + new Vector2(-4f, -3f), b, shadow ? 2.8f : 1.7f, offInk);
                     break;
                 case SwatchKind.LogisticsSite:
                     Color32 siteInk = shadow ? ShadowInk : SatelliteOverlay.Friendly;

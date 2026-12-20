@@ -80,6 +80,7 @@ internal static class CinematicViewPatch
     {
         try
         {
+            if (UnitControlState.ShouldSuppressWingviewAndRadial) return true;
             if (Setting == null || Setting.Value || state != __instance.TVState || __instance.currentState != __instance.orbitState) return true;
             if (__instance.followingUnit == null || __instance.followingUnit.cockpitViewPoint == null) return false;
             state = __instance.cockpitState;
@@ -100,7 +101,7 @@ internal static class RadialMenuLifecyclePatches
     [HarmonyPrefix]
     private static bool Update_Prefix()
     {
-        if (AceRadialMenuUi.IsOpenNow) return false;
+        if (AceRadialMenuUi.IsOpenNow || UnitControlState.ShouldSuppressWingviewAndRadial) return false;
         Rewired.Player pad = AceRadialMenuUi.OwnsRadialButton ? GameManager.playerInput : null;
         return pad == null || !pad.GetButton(AceRadialInputSource.PadPress);
     }

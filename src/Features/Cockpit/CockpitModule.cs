@@ -44,6 +44,7 @@ internal sealed class CockpitModule : FeatureModule
         typeof(MarkerUpdatePatch),
         typeof(MarkerPositionPatch),
         typeof(MarkerJammingPatch),
+        typeof(TargetSelectExternalMarkersPatch),
         typeof(MarkerColorPatch),
         typeof(RemoteTurretSearchPatch),
         typeof(SleepingTurretPatch),

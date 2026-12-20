@@ -23,6 +23,23 @@ internal static class MapClickRules
         : nativeCommand ? MapRightClick.Native
         : MapRightClick.Card;
 
+    public static bool NativeCommandApplies(bool isEditor, bool hasFriendlyCommandableSelection, bool shiftHeld, bool overContact) =>
+        !isEditor && hasFriendlyCommandableSelection && (shiftHeld || !overContact);
+
+    public static bool PreferSelectedPick(
+        float candidateDist,
+        bool candidateSelected,
+        float currentBestDist,
+        bool currentBestSelected,
+        float tieSlack)
+    {
+        if (candidateSelected && !currentBestSelected)
+            return candidateDist <= currentBestDist + tieSlack;
+        if (!candidateSelected && currentBestSelected)
+            return candidateDist + tieSlack < currentBestDist;
+        return candidateDist <= currentBestDist;
+    }
+
     public static bool BoxTakes(MapBoxSide side, bool hasFaction, bool own) =>
         side == MapBoxSide.All || (hasFaction && own == (side == MapBoxSide.Friendly));
 }

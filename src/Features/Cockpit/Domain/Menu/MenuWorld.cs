@@ -8,68 +8,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
     internal enum StationClass : byte { Other, Gun, Missile, Agm, Bomb, Turret }
 
-    internal enum WarFrontSource : byte { Auto = 0, Look = 1, Map = 2, Manual = 3 }
-
-    internal enum OpsTargetSource : byte { None = 0, Hud = 1, Mark = 2, Map = 3, Look = 4, Near = 5 }
-
-    internal sealed class WorldOpsAction
-    {
-        public WarOpsActionId ActionId;
-        public WarOpsFamily Family;
-        public string Label = "";
-        public float Cost;
-        public float DurationS;
-        public float CooldownS;
-        public float RangeM;
-        public bool Available;
-        public string PreviewLine = "";
-    }
-
-    internal sealed class WorldWarFront
-    {
-        public WarDirective Directive;
-        public int Id;
-        public string Name = "";
-        public WarPosture Posture;
-        public WarAggressiveness Aggressiveness;
-        public int Regiments;
-        public float DistanceKm;
-        public bool IsLookTarget;
-        public bool Selected;
-        public string PreviewPostureHold = "";
-        public string PreviewPostureAttack = "";
-        public string PreviewPostureFallBack = "";
-        public string PreviewAggrCareful = "";
-        public string PreviewAggrBalanced = "";
-        public string PreviewAggrRush = "";
-    }
-
-    internal sealed class WorldWarTarget
-    {
-        public int ZoneId;
-        public string Name = "";
-        public string PreviewLine = "";
-        public float OddsRatio;
-        public float EtaSeconds;
-    }
-
-    internal sealed class WorldWarDestFront
-    {
-        public int FrontId;
-        public string Name = "";
-        public string PreviewLine = "";
-        public bool HasGapWarning;
-    }
-
-    internal sealed class WorldWarRegiment
-    {
-        public int Id;
-        public WarRegimentRole Role;
-        public string FrontName = "";
-        public int UnitCount;
-        public readonly List<WorldWarDestFront> Destinations = new List<WorldWarDestFront>(4);
-    }
-
     internal sealed class WorldStation
     {
         public string Name = "";
@@ -163,7 +101,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool HasSlingload, SlingloadDeployed;
         public string SlingloadState = "";
         public bool HasLaser, LaserArmed = true;
-        public bool HasJammer, JammerActive;
         public bool HasCockpitLights;
         public int CockpitLightMode = 1;
 
@@ -206,7 +143,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public bool HasDrones, OwnDrones, OwnRemora, DronesStriking, DronesCanStrike;
         public bool HasTacticalDrones;
-        public string TargetedAssaultBlock, DispersedAssaultBlock, GroundStrikeBlock, CoverBlock, RadarDecoyBlock;
+        public string TargetedAssaultBlock, DispersedAssaultBlock, FollowBlock, RammingBlock;
 
         public List<string> DroneNames = new List<string>(), DroneStates = new List<string>();
         public int DroneLinked = -1;
@@ -241,17 +178,6 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool MarkpointAvailable, MarkpointActive;
         public string MarkpointLabel = "MK1";
 
-        public bool OpsAvailable;
-        public int OpsTargetZoneId;
-        public string OpsTargetName = "";
-        public float OpsTargetDistanceKm = -1f;
-        public OpsTargetSource OpsTargetSource;
-        public int OpsTargetLinkId;
-        public int OpsTargetUnitId;
-        public float OpsTargetX;
-        public float OpsTargetZ;
-        public readonly List<WorldOpsAction> OpsActions = new List<WorldOpsAction>(16);
-
         public bool SkywellCarried, SkywellDeployed;
         public bool SkywellWingman, SkywellRequested;
 
@@ -261,8 +187,14 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool Sv78Active, Sv78DoorsOpen, Sv78HoistDeployed, Sv78QuietRotor, Sv78TfrNoe;
         public int Sv78Mode, Sv78EmconMode;
         public string Sv78Phase = "", Sv78DoorsBlock, Sv78HoistBlock, Sv78EmconStatus = "";
+        public bool Rh68Active, Rh68AlphaBaysOpen, Rh68TfrNoe, Rh68CcaLink, Rh68DeckFolded, Rh68HatchOpen;
+        public int Rh68FlightMode, Rh68DriveMode, Rh68EmconMode;
+        public string Rh68Phase = "", Rh68DriveStatus = "", Rh68EmconStatus = "", Rh68DeckFoldBlock, Rh68HatchBlock;
         public bool Kr37Active, Kr37WingFolded, Kr37VerticalSelected, Kr37VectoringBlocked;
         public string Kr37WingFoldBlock;
+        public bool Cb43Active, Cb43PreOpenBays, Cb43RampHeld, Cb43DircmOn;
+        public int Cb43EngineMode;
+        public string Cb43Regime = "", Cb43RcsText = "", Cb43DircmStatus = "";
         public string SkywellStock = "";
         public bool PitAvailable;
         public byte PitMode;
@@ -282,8 +214,8 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public int Wingmen;
         public string Shape = "";
-        public bool WingExtendedAvailable, CanCallWingman, HasParkedWing, HasSecondElement, WingRescueAvailable;
-        public string WingLaunchField = "", WingSpacing = "";
+        public bool WingExtendedAvailable, CanRecallToBay;
+        public string RecallToBayBlock;
 
         public List<WorldShape> Shapes = new List<WorldShape>();
 
@@ -291,19 +223,4 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
 
         public bool ExternalMenuSwapped;
         public List<WorldExternalAction> ExternalActions = new List<WorldExternalAction>();
-
-        public bool WarAvailable;
-        public byte WarSide;
-        public bool WarSeated;
-        public bool WarCanTakeSeat;
-        public string WarSeatHolder = "";
-        public int WarSelectedFrontId;
-        public string WarSelectedFrontName = "";
-        public WarFrontSource WarFrontSource;
-        public WarPosture WarSelectedPosture;
-        public WarAggressiveness WarSelectedAggressiveness;
-        public string WarAfterSentence = "";
-        public readonly List<WorldWarFront> WarFronts = new List<WorldWarFront>(4);
-        public readonly List<WorldWarTarget> WarTargets = new List<WorldWarTarget>(4);
-        public readonly List<WorldWarRegiment> WarRegiments = new List<WorldWarRegiment>(4);
     }

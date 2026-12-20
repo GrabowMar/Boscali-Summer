@@ -217,6 +217,48 @@ internal static class MarkerJammingPatch
     private static bool Prefix() => !ThirdPersonHudCenter.OwnsMarkers;
 }
 
+[HarmonyPatch]
+internal static class TargetSelectExternalMarkersPatch
+{
+    private static readonly object BoxedTrue = true;
+    private static readonly object BoxedFalse = false;
+
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.CombatHudTargetSelect;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null && GameRefs.UiRefs.CombatHudDrawUnitMarkers?.FieldType == typeof(bool);
+
+    [HarmonyPrefix]
+    private static void Prefix(CombatHUD __instance, out bool __state)
+    {
+        __state = false;
+        try
+        {
+            if (!ThirdPersonHudCenter.ShouldBridgeTargetSelect(__instance)) return;
+            GameRefs.UiRefs.CombatHudDrawUnitMarkers.SetValue(__instance, BoxedTrue);
+            __state = true;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Hud.TargetSelect.Prefix", e);
+        }
+    }
+
+    [HarmonyFinalizer]
+    private static void Finalizer(CombatHUD __instance, bool __state)
+    {
+        if (!__state || __instance == null) return;
+        try
+        {
+            GameRefs.UiRefs.CombatHudDrawUnitMarkers.SetValue(__instance, BoxedFalse);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Hud.TargetSelect.Finalizer", e);
+        }
+    }
+}
+
 [HarmonyPatch(typeof(HUDUnitMarker), "UpdateColor")]
 internal static class MarkerColorPatch
 {
@@ -278,6 +320,7 @@ internal static class WingviewCameraPatch
     {
         try
         {
+            if (UnitControlState.ShouldSuppressWingviewAndRadial) return;
             if (cam.currentState != __instance || !ModuleServices.TryGet(out HudBoard board) ||
                 board == null || !board.isActiveAndEnabled) return;
             board.TickWingview(cam, ref ___panView, ref ___tiltView, ___viewDistAdjust, ___lookAtTargetLerp);

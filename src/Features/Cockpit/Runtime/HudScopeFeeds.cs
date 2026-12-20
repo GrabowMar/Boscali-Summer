@@ -1310,6 +1310,7 @@ internal sealed class StrikeScopeFeed
             {
                 PerkFront front = s.Family == WarOpsFamily.Space ? PerkFront.Space
                     : s.Family == WarOpsFamily.Cyber ? PerkFront.Cyber
+                    : s.Family == WarOpsFamily.Fires ? PerkFront.Fires
                     : PerkFront.Sof;
                 perks[perkCount++] = new PerkTile
                 {

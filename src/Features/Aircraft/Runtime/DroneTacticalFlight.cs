@@ -114,8 +114,10 @@ internal sealed partial class VanguardFlight
         if (Recover(pos)) return;
         bool engaged = order switch
         {
-            DroneTacticalOrder.TargetedAssault when !manta => TargetedAssault(pos, objective),
-            DroneTacticalOrder.DispersedAssault when !manta => DispersedAssault(pos),
+            DroneTacticalOrder.TargetedAssault => manta ? MantaTargetedAssault(pos, objective) : TargetedAssault(pos, objective),
+            DroneTacticalOrder.DispersedAssault => manta ? MantaDispersedAssault(pos) : DispersedAssault(pos),
+            DroneTacticalOrder.Follow => FollowDrone(),
+            DroneTacticalOrder.Ramming when !manta => RammingAssault(pos, objective),
             DroneTacticalOrder.GroundStrike => GroundStrike(pos, objective),
             DroneTacticalOrder.Cover => CoverDrone(pos),
             DroneTacticalOrder.RadarDecoy => RadarDecoyDrone(pos),
@@ -161,6 +163,71 @@ internal sealed partial class VanguardFlight
             return EngageDrone(pos, dispersedTarget, RemoraPhase.Engage, left, gunReady);
 
         EscortDrone();
+        FlyDispersedPatrol(pos, home);
+        return true;
+    }
+
+    private bool FollowDrone()
+    {
+        EscortDrone();
+        return false;
+    }
+
+    private bool RammingAssault(GlobalPosition pos, Unit objective)
+    {
+        GlobalPosition home = launcher.GlobalPosition();
+        Unit quarry = TryRamContact(objective, home, out _) ? objective : null;
+        if (quarry == null)
+        {
+            float now = Time.timeSinceLevelLoad;
+            if (now >= nextDroneScan)
+            {
+                nextDroneScan = now + RemoraArcher.ScanInterval;
+                if (!TryRamContact(dispersedTarget, home, out _))
+                {
+                    dispersedTarget = FindDispersedTarget(pos, home);
+                    if (dispersedTarget == null) dispersedTarget = FindNearestAirTarget(pos, home);
+                }
+            }
+            if (TryRamContact(dispersedTarget, home, out _)) quarry = dispersedTarget;
+        }
+        if (quarry != null)
+            return EngageDrone(pos, quarry, RemoraPhase.Ram, 0, gunReady: false);
+
+        EscortDrone();
+        FlyDispersedPatrol(pos, home);
+        return true;
+    }
+
+    private bool MantaTargetedAssault(GlobalPosition pos, Unit objective)
+    {
+        int left = MantaRules.Left(archerFired);
+        if (left <= 0 || !TryGroundContact(objective, launcher.GlobalPosition(), out _)) return FinishTacticalAssault();
+        return EngageDrone(pos, objective, RemoraPhase.Engage, left, gunReady: false);
+    }
+
+    private bool MantaDispersedAssault(GlobalPosition pos)
+    {
+        int left = MantaRules.Left(archerFired);
+        if (left <= 0) return FinishTacticalAssault();
+
+        GlobalPosition home = launcher.GlobalPosition();
+        float now = Time.timeSinceLevelLoad;
+        if (now >= nextDroneScan)
+        {
+            nextDroneScan = now + MantaRules.ScanInterval;
+            if (!TryGroundContact(dispersedTarget, home, out _)) dispersedTarget = FindDispersedGroundTarget(pos, home);
+        }
+        if (TryGroundContact(dispersedTarget, home, out _))
+            return EngageDrone(pos, dispersedTarget, RemoraPhase.Engage, left, gunReady: false);
+
+        EscortDrone();
+        FlyDispersedPatrol(pos, home);
+        return true;
+    }
+
+    private void FlyDispersedPatrol(GlobalPosition pos, GlobalPosition home)
+    {
         Transform lead = launcher.transform;
         Vector3 forward = Vector3.ProjectOnPlane(lead.forward, Vector3.up);
         if (forward.sqrMagnitude < 0.0001f) forward = Vector3.Cross(lead.right, Vector3.up);
@@ -173,7 +240,56 @@ internal sealed partial class VanguardFlight
         GlobalPosition patrol = home + forward * ahead + right * lateral;
         patrol.y = Mathf.Max(patrol.y, pos.y - missile.radarAlt + DispersedTerrainClearance);
         FlyDroneStation(pos, patrol, forward);
-        return true;
+    }
+
+    private Unit FindNearestAirTarget(GlobalPosition pos, GlobalPosition home)
+    {
+        BattlefieldGrid.GetUnitsInRangeNonAlloc(home, RemoraArcher.LockerRange, droneGrid);
+        Unit best = null;
+        float nearest = float.PositiveInfinity;
+        for (int i = 0; i < droneGrid.Count; i++)
+        {
+            Unit candidate = droneGrid[i];
+            if (!TryAirContact(candidate, home, out GlobalPosition known)) continue;
+            float distance = (known - pos).sqrMagnitude;
+            if (distance >= nearest) continue;
+            nearest = distance;
+            best = candidate;
+        }
+        return best;
+    }
+
+    private Unit FindDispersedGroundTarget(GlobalPosition pos, GlobalPosition home)
+    {
+        BattlefieldGrid.GetUnitsInRangeNonAlloc(home, MantaRules.AiLeash, droneGrid);
+        Unit best = null;
+        float nearest = float.PositiveInfinity;
+        for (int i = 0; i < droneGrid.Count; i++)
+        {
+            Unit candidate = droneGrid[i];
+            if (!TryGroundContact(candidate, home, out GlobalPosition known) || DroneOrders.Claimed(candidate, missile, droneRounds)) continue;
+            float distance = (known - pos).sqrMagnitude;
+            if (distance >= nearest) continue;
+            nearest = distance;
+            best = candidate;
+        }
+        return best;
+    }
+
+    private bool TryGroundContact(Unit candidate, GlobalPosition home, out GlobalPosition known)
+    {
+        known = default;
+        FactionHQ faction = missile.NetworkHQ;
+        return faction != null && IsGroundTarget(candidate) && Hostile(candidate, faction) &&
+            faction.TryGetKnownPosition(candidate, out known) && FastMath.InRange(known, home, MantaRules.AiLeash);
+    }
+
+    private bool TryRamContact(Unit candidate, GlobalPosition home, out GlobalPosition known)
+    {
+        if (TryAirContact(candidate, home, out known)) return true;
+        FactionHQ faction = missile.NetworkHQ;
+        return faction != null && IsGroundTarget(candidate) && Hostile(candidate, faction) &&
+            faction.TryGetKnownPosition(candidate, out known) && FastMath.InRange(known, home, RemoraArcher.LockerRange);
     }
 
     private void FlyDroneStation(GlobalPosition pos, GlobalPosition station, Vector3 forward)
@@ -365,7 +481,7 @@ internal sealed partial class VanguardFlight
     {
         if (phase == RemoraPhase.Ram)
         {
-            if (!tacticalOrder.HasValue) missile.Arm();
+            if (!tacticalOrder.HasValue || tacticalOrder == DroneTacticalOrder.Ramming) missile.Arm();
             Plugin.Logger?.LogInfo("[Vanguard] " + (manta ? "MANTA" : "REMORA") + " ram on " + (cued != null ? cued.unitName : "?"));
         }
         archerPhase = phase;
@@ -764,14 +880,30 @@ internal sealed partial class VanguardFlight
 internal static class DroneTactics
 {
     private static bool Available(DroneRoster.Entry entry, Aircraft aircraft) =>
-        entry.Alive && !entry.Occupied && entry.Role == VanguardRole.Drone &&
+        entry.Alive && !entry.Occupied && (entry.Role == VanguardRole.Drone || entry.Role == VanguardRole.Scout) &&
         entry.Missile.owner == aircraft && entry.Missile.NetworkHQ == aircraft.NetworkHQ;
 
     public static bool HasDrones(Aircraft aircraft, bool airOnly = false)
     {
         if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ == null) return false;
         foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
-            if (Available(entry, aircraft) && (!airOnly || !RemoraBoard.IsManta(entry.Missile))) return true;
+            if (Available(entry, aircraft) && (!airOnly || entry.Role == VanguardRole.Scout || !RemoraBoard.IsManta(entry.Missile))) return true;
+        return false;
+    }
+
+    public static bool HasRemora(Aircraft aircraft)
+    {
+        if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ == null) return false;
+        foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
+            if (Available(entry, aircraft) && entry.Role == VanguardRole.Drone && !RemoraBoard.IsManta(entry.Missile)) return true;
+        return false;
+    }
+
+    public static bool HasGroundCapable(Aircraft aircraft)
+    {
+        if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ == null) return false;
+        foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
+            if (Available(entry, aircraft) && (entry.Role == VanguardRole.Scout || RemoraBoard.IsManta(entry.Missile))) return true;
         return false;
     }
 
@@ -781,6 +913,10 @@ internal static class DroneTactics
     public static bool IsAirTarget(Unit contact, Aircraft aircraft) => contact is Aircraft fighter && Hostile(fighter, aircraft) &&
         fighter.radarAlt >= 5f && aircraft.NetworkHQ.TryGetKnownPosition(fighter, out GlobalPosition position) &&
         FastMath.InRange(position, aircraft.GlobalPosition(), RemoraArcher.LockerRange);
+
+    public static bool IsGroundTargetInRange(Unit contact, Aircraft aircraft) => contact != null && !(contact is Aircraft) && !(contact is Missile) &&
+        Hostile(contact, aircraft) && aircraft.NetworkHQ.TryGetKnownPosition(contact, out GlobalPosition position) &&
+        FastMath.InRange(position, aircraft.GlobalPosition(), MantaRules.AiLeash);
 
     public static Unit AirTarget(Aircraft aircraft)
     {
@@ -801,6 +937,65 @@ internal static class DroneTactics
             range = distance;
         }
         return nearest;
+    }
+
+    public static Unit GroundTargetAny(Aircraft aircraft)
+    {
+        List<Unit> selected = aircraft.weaponManager != null ? aircraft.weaponManager.GetTargetList() : null;
+        if (selected != null)
+            foreach (Unit contact in selected)
+                if (IsGroundTargetInRange(contact, aircraft)) return contact;
+
+        Unit nearest = null;
+        float range = MantaRules.AiLeash;
+        GlobalPosition origin = aircraft.GlobalPosition();
+        foreach (TrackingInfo track in aircraft.NetworkHQ.trackingDatabase.Values)
+        {
+            if (track == null || !track.TryGetUnit(out Unit contact) || !IsGroundTargetInRange(contact, aircraft)) continue;
+            float distance = FastMath.Distance(origin, track.lastKnownPosition);
+            if (distance > range) continue;
+            nearest = contact;
+            range = distance;
+        }
+        return nearest;
+    }
+
+    public static Unit TargetedAssaultTarget(Aircraft aircraft)
+    {
+        if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ == null) return null;
+        bool hasAir = HasDrones(aircraft, airOnly: true);
+        bool hasGround = HasGroundCapable(aircraft);
+        List<Unit> selected = aircraft.weaponManager != null ? aircraft.weaponManager.GetTargetList() : null;
+        if (selected != null)
+        {
+            for (int i = 0; i < selected.Count; i++)
+            {
+                Unit contact = selected[i];
+                if (hasAir && IsAirTarget(contact, aircraft)) return contact;
+                if (hasGround && IsGroundTargetInRange(contact, aircraft)) return contact;
+            }
+        }
+        if (hasAir)
+        {
+            Unit air = AirTarget(aircraft);
+            if (air != null) return air;
+        }
+        return hasGround ? GroundTargetAny(aircraft) : null;
+    }
+
+    public static Unit RammingTarget(Aircraft aircraft)
+    {
+        if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ == null) return null;
+        List<Unit> selected = aircraft.weaponManager != null ? aircraft.weaponManager.GetTargetList() : null;
+        if (selected != null)
+        {
+            for (int i = 0; i < selected.Count; i++)
+            {
+                Unit contact = selected[i];
+                if (IsAirTarget(contact, aircraft) || IsGroundTargetInRange(contact, aircraft)) return contact;
+            }
+        }
+        return AirTarget(aircraft);
     }
 
     public static Unit GroundThreat(Aircraft aircraft)
@@ -838,25 +1033,75 @@ internal static class DroneTactics
     public static bool Issue(Aircraft aircraft, DroneTacticalOrder order, Unit target)
     {
         if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ == null) return false;
-        if (order == DroneTacticalOrder.TargetedAssault && !IsAirTarget(target, aircraft)) return false;
+
+        if (order == DroneTacticalOrder.Follow)
+        {
+            if (!HasDrones(aircraft)) return false;
+            DroneOrders.Order(aircraft, null);
+            foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
+                if (Available(entry, aircraft)) DroneOrders.AssignTactical(entry.Missile, DroneTacticalOrder.Follow, null);
+            return true;
+        }
+
+        if (order == DroneTacticalOrder.DispersedAssault)
+        {
+            if (!HasDrones(aircraft)) return false;
+            DroneOrders.Order(aircraft, null);
+            foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
+                if (Available(entry, aircraft)) DroneOrders.AssignTactical(entry.Missile, DroneTacticalOrder.DispersedAssault, null);
+            return true;
+        }
+
+        if (order == DroneTacticalOrder.Ramming)
+        {
+            if (!HasRemora(aircraft)) return false;
+            DroneOrders.Order(aircraft, null);
+            foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
+            {
+                if (!Available(entry, aircraft)) continue;
+                if (entry.Role == VanguardRole.Drone && !RemoraBoard.IsManta(entry.Missile))
+                    DroneOrders.AssignTactical(entry.Missile, DroneTacticalOrder.Ramming, target);
+            }
+            return true;
+        }
+
+        if (order == DroneTacticalOrder.TargetedAssault)
+        {
+            bool isAir = IsAirTarget(target, aircraft);
+            bool isGround = !isAir && IsGroundTargetInRange(target, aircraft);
+            if (!isAir && !isGround) return false;
+            Missile picked = SelectDrone(aircraft, target, ground: isGround);
+            if (picked == null) return false;
+            DroneOrders.Order(aircraft, null);
+            foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
+            {
+                if (!Available(entry, aircraft)) continue;
+                bool chosen = entry.Missile == picked;
+                DroneOrders.AssignTactical(entry.Missile, chosen ? DroneTacticalOrder.TargetedAssault : DroneTacticalOrder.Follow, chosen ? target : null);
+            }
+            return true;
+        }
+
         if (order == DroneTacticalOrder.GroundStrike)
         {
             target = GroundThreat(aircraft);
             if (target == null) return false;
+            Missile selected = SelectDrone(aircraft, target, ground: true);
+            if (selected == null) return false;
+            DroneOrders.Order(aircraft, null);
+            foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
+            {
+                if (!Available(entry, aircraft)) continue;
+                bool chosen = entry.Missile == selected;
+                DroneOrders.AssignTactical(entry.Missile, chosen ? DroneTacticalOrder.GroundStrike : DroneTacticalOrder.Follow, chosen ? target : null);
+            }
+            return true;
         }
 
-        bool single = order == DroneTacticalOrder.TargetedAssault || order == DroneTacticalOrder.GroundStrike;
-        Missile selected = single ? SelectDrone(aircraft, target, order == DroneTacticalOrder.GroundStrike) : null;
-        if (single ? selected == null : !HasDrones(aircraft, airOnly: order == DroneTacticalOrder.DispersedAssault)) return false;
-
+        if (!HasDrones(aircraft)) return false;
         DroneOrders.Order(aircraft, null);
         foreach (DroneRoster.Entry entry in DroneRoster.LiveEntries)
-        {
-            if (!Available(entry, aircraft)) continue;
-            Missile drone = entry.Missile;
-            bool covers = single ? drone != selected : order == DroneTacticalOrder.DispersedAssault && RemoraBoard.IsManta(drone);
-            DroneOrders.AssignTactical(drone, covers ? DroneTacticalOrder.Cover : order, covers ? null : target);
-        }
+            if (Available(entry, aircraft)) DroneOrders.AssignTactical(entry.Missile, order, null);
         return true;
     }
 
@@ -870,9 +1115,22 @@ internal static class DroneTactics
         {
             if (!Available(entry, aircraft)) continue;
             Missile drone = entry.Missile;
-            bool manta = RemoraBoard.IsManta(drone);
-            if ((!ground && manta) || !VanguardRegistry.TryGet(drone, out VanguardFlight flight)) continue;
-            int priority = ground ? (manta ? 1 : 0) : (flight.HasAirWeapons ? 1 : 0);
+            bool isScout = entry.Role == VanguardRole.Scout;
+            bool manta = !isScout && RemoraBoard.IsManta(drone);
+            if (!ground && manta) continue;
+            if (ground && !manta && !isScout) continue;
+
+            int priority;
+            if (isScout)
+            {
+                bool hasAmmo = drone.TryGetComponent(out KestrelDrone kd) && kd.AmmoLeft > 0;
+                priority = hasAmmo ? 1 : 0;
+            }
+            else
+            {
+                if (!VanguardRegistry.TryGet(drone, out VanguardFlight flight)) continue;
+                priority = ground ? (manta ? 2 : 0) : (flight.HasAirWeapons ? 2 : 1);
+            }
             float range = FastMath.Distance(drone.GlobalPosition(), position);
             if (priority < bestPriority || (priority == bestPriority && range >= bestRange)) continue;
             best = drone;

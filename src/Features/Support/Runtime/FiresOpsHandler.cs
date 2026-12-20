@@ -324,13 +324,34 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
 
     private static void ApplyRegimentEffectInZone(in OpsActionContext ctx, string stat, WarEffectOp op, float factor, string label)
     {
-        IReadOnlyList<WarRegimentView> regs = WarState.Snapshot.Regiments;
+        WarSnapshotView snap = WarState.Snapshot;
+        WarGroupView[] groups = snap.Groups;
+        if (groups == null || groups.Length == 0) return;
+
         float until = ctx.GameTime + ctx.Def.DurationS;
-        for (int i = 0; i < regs.Count; i++)
+        bool hasZone = WarState.TryGetZone(ctx.ZoneId, out WarZoneView zone);
+        float r = hasZone ? MathF.Max(zone.RadiusM, 5000f) : 5000f;
+        float rSq = r * r;
+        float cx = hasZone ? zone.X : ctx.TargetX;
+        float cz = hasZone ? zone.Z : ctx.TargetZ;
+        for (int i = 0; i < groups.Length; i++)
         {
-            WarRegimentView r = regs[i];
-            if (r.Side != ctx.Side && r.Side != 0 && r.ZoneId == ctx.ZoneId)
-                WarState.AddOrUpdateEffect(new WarEffectSpec { SourceId = ctx.SourceId, TargetKind = WarEffectTargetKind.Regiment, TargetId = r.Id, Stat = stat, Op = op, Factor = factor, UntilGameTime = until, Label = label });
+            WarGroupView g = groups[i];
+            if (g.Side == 0 || g.Side == ctx.Side) continue;
+            float dx = g.X - cx;
+            float dz = g.Z - cz;
+            if (g.TargetZoneId != ctx.ZoneId && dx * dx + dz * dz > rSq) continue;
+            WarState.AddOrUpdateEffect(new WarEffectSpec
+            {
+                SourceId = ctx.SourceId,
+                TargetKind = WarEffectTargetKind.Group,
+                TargetId = g.Id,
+                Stat = stat,
+                Op = op,
+                Factor = factor,
+                UntilGameTime = until,
+                Label = label,
+            });
         }
     }
 

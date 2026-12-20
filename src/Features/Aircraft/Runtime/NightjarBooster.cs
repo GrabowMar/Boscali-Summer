@@ -304,7 +304,7 @@ internal sealed class NightjarRocket : Weapon
     private void SetThrottle(float value)
     {
         throttle = value;
-        if (plumes != null) plumes.SetPower(throttle);
+        if (plumes != null) plumes.SetTargetPower(throttle);
         if (Burning)
         {
             if (heat == null)

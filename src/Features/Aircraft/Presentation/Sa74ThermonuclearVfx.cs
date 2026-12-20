@@ -18,6 +18,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
 {
     private const string VfxBundleName = "BoscaliSummer.Vanguard.sa74n-vfx.bundle";
     private const int IceSkirtCount = 4;
+    private const int ShockRingCount = 4;
 
     private static readonly int PropColorCore = Shader.PropertyToID("_ColorCore");
     private static readonly int PropColorMid = Shader.PropertyToID("_ColorMid");
@@ -62,6 +63,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
     private static Mesh sharedPedestal;
     private static Mesh sharedMachWall;
     private static Mesh sharedIceSkirt;
+    private static Mesh sharedGroundShockRing;
     private static Texture2D sharedFallbackFbm;
     private static Texture2D sharedFallbackCauli;
     private static Texture2D bundleFbm;
@@ -70,6 +72,9 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
 
     private static readonly float[] IceSkirtHeightFracs = { 0.28f, 0.43f, 0.59f, 0.75f };
     private static readonly float[] IceSkirtStartTimes = { 10f, 18f, 29f, 44f };
+    private static readonly float[] ShockRingHeightOffsets = { -0.25f, 0.24f, 0.72f, 1.24f };
+    private static readonly float[] ShockRingMaxRadii = { 26000f, 34000f, 30000f, 24000f };
+    private static readonly float[] ShockRingFadeSeconds = { 16f, 22f, 20f, 17f };
 
     // Shared active plume publisher (zero per-frame allocations, max NuclearCloudPlumes.MaxPlumes = 4).
     private static readonly List<Sa74ThermonuclearVfx> activeInstances = new List<Sa74ThermonuclearVfx>(8);
@@ -86,22 +91,26 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
     private readonly List<Material> ownedMaterials = new List<Material>(16);
     private Transform fireballXf, ionHaloXf, wilsonXf;
     private Transform capXf, throatXf, anvilXf, overshootXf;
-    private Transform stemXf, pedestalXf, machWallXf, waterColumnXf, waterSurgeXf;
+    private Transform stemXf, pedestalXf, machWallXf, groundShockRingXf, waterColumnXf, waterSurgeXf;
     private readonly Transform[] iceSkirtXfs = new Transform[IceSkirtCount];
+    private readonly Transform[] shockRingXfs = new Transform[ShockRingCount];
 
     private MeshRenderer fireballRnd, ionHaloRnd, wilsonRnd;
     private MeshRenderer capRnd, throatRnd, anvilRnd, overshootRnd;
-    private MeshRenderer stemRnd, pedestalRnd, machWallRnd, waterColumnRnd, waterSurgeRnd;
+    private MeshRenderer stemRnd, pedestalRnd, machWallRnd, groundShockRingRnd, waterColumnRnd, waterSurgeRnd;
     private readonly MeshRenderer[] iceSkirtRnds = new MeshRenderer[IceSkirtCount];
+    private readonly MeshRenderer[] shockRingRnds = new MeshRenderer[ShockRingCount];
 
     private Material fireballMat, ionHaloMat, wilsonMat;
     private Material capMat, throatMat, anvilMat, overshootMat;
-    private Material stemMat, pedestalMat, machWallMat, waterColumnMat, waterSurgeMat;
+    private Material stemMat, pedestalMat, machWallMat, groundShockRingMat, waterColumnMat, waterSurgeMat;
     private readonly Material[] iceSkirtMats = new Material[IceSkirtCount];
+    private readonly Material[] shockRingMats = new Material[ShockRingCount];
 
     private bool fireballIsCustom, ionIsCustom, capIsCustom, throatIsCustom, anvilIsCustom, overshootIsCustom;
-    private bool stemIsCustom, pedestalIsCustom, wilsonIsCustom, machIsCustom, waterColIsCustom, waterSurgeIsCustom;
+    private bool stemIsCustom, pedestalIsCustom, wilsonIsCustom, machIsCustom, groundShockIsCustom, waterColIsCustom, waterSurgeIsCustom;
     private readonly bool[] iceSkirtIsCustom = new bool[IceSkirtCount];
+    private readonly bool[] shockRingIsCustom = new bool[ShockRingCount];
 
     private ParticleSystem popcornPs, baseSurgePs, ejectaPs, lightningPs, waterMistPs, capSkirtPuffsPs, stemCollarPuffsPs;
     private ParticleSystem.EmissionModule popcornEmit, baseSurgeEmit, ejectaEmit, lightningEmit, waterMistEmit, capSkirtEmit, stemCollarEmit;
@@ -217,10 +226,10 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
 
         bool volumetricActive = WeatherState.CloudVolume.IsActive;
 
-        // 1. Fireball & N2 Violet Ion Halo (volumetric mode hands fireball over after early < ~3s Bhangmeter prompt flash)
+        // 1. Fireball & N2 Violet Ion Halo (hands off cleanly to sculpted volumetric plasma core before cap widens)
         float fireballY = groundLocalY + fireballAltAboveGround;
         float fireballAlpha = volumetricActive
-            ? (1f - Scalar.SmoothStep(4.0f, 7.5f, age)) * globalFade
+            ? (1f - Scalar.SmoothStep(3.6f, 7.6f, age)) * globalFade
             : (1f - Scalar.SmoothStep(28f, 115f, age)) * globalFade;
 
         // Blackbody temperature ramp across the double flash (prompt ~8200 K -> ~3000 K dip -> ~7500 K thermal peak -> ember tail).
@@ -247,14 +256,21 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         }
         else SetActive(ionHaloRnd, false);
 
-        // 2. Wilson Condensation Dome (soft luminous translucent limb so inner fireball & Mach stem read cleanly)
-        if (kin.WilsonAlpha > 0.004f && kin.WilsonRadius > 5f)
+        // 2. Dramatic Billowing Wilson Condensation Dome (fast supersonic onset, dissolves cleanly as mushroom cap rises)
+        float frontR = Sa74BlastShape.FrontRadius(age, yieldKt, Sa74Fallout.ShockRadius);
+        float wilsonFade = 1f - Scalar.SmoothStep(6.5f * yScale, 13.5f * yScale, age);
+        float wilsonFast = Scalar.SmoothStep(0.10f, 1.00f, age) * wilsonFade * 0.92f;
+        float wilsonAlpha = Mathf.Max(kin.WilsonAlpha * wilsonFade, wilsonFast) * globalFade;
+        float wilsonR = Mathf.Max(kin.WilsonRadius, frontR * 0.78f);
+        if (wilsonAlpha > 0.004f && wilsonR > 5f)
         {
             SetActive(wilsonRnd, true);
             wilsonXf.position = new Vector3(gzLocal.x, groundLocalY + site.BurstHeightM, gzLocal.z);
-            wilsonXf.localScale = Vector3.one * kin.WilsonRadius;
-            ApplyShockProps(wilsonMat, wilsonIsCustom, new Color(0.92f, 0.97f, 1.04f, 1f),
-                kin.WilsonAlpha * globalFade * 0.14f, 2.8f, 5.5f, scrollTime, 60f, 0f, groundLocalY);
+            wilsonXf.localScale = new Vector3(wilsonR * 1.06f, wilsonR * 0.94f, wilsonR * 1.06f);
+            float warmMix = 1f - Scalar.SmoothStep(1.2f, 8.5f, age);
+            Color wilsonCol = Color.Lerp(new Color(1.20f, 1.24f, 1.30f, 1f), new Color(1.42f, 1.22f, 0.98f, 1f), warmMix * (0.45f + 0.55f * flash));
+            ApplyShockProps(wilsonMat, wilsonIsCustom, wilsonCol,
+                wilsonAlpha * 0.88f, 2.0f, 4.8f, scrollTime * 1.20f, 180f, 0f, groundLocalY);
         }
         else SetActive(wilsonRnd, false);
 
@@ -371,12 +387,16 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
 
         }
 
-        // 9. Stacked tropospheric ice-skirt / condensation rings: four full-strength rings in legacy mode, or three subtle
-        // rings stacked at 0.43/0.59/0.75 of cap altitude around the raymarched volumetric stem.
+        // 8a. Immediate supersonic atmospheric shock condensation rings (matches basegame CloudRing drama at megaton scale)
+        UpdateShockRings(age, yieldKt, frontR, gzLocal, groundLocalY, flash, globalFade, scrollTime);
+
+        // 8b. 3D Ground-sweeping radial blast shockwave & Mach-stem dust wave ring (replaces broken flat donor decal)
+        UpdateGroundShockWave(age, yieldKt, frontR, groundOrigin, flash, globalFade, scrollTime);
+
+        // 9. Stacked tropospheric ice-skirt / condensation rings around the rising stem and cap.
         UpdateIceSkirts(age, gzLocal, groundLocalY, kin, globalFade, scrollTime, volumetricActive);
 
-        // 8. Vertical Mach-Stem Wall (Airburst), legacy only like the meshes above: the volumetric plume writes no depth, so
-        // the wall's far side drew over it as a hard flat line, a grey "drum" under an airburst (2026-12-09).
+        // 8c. Legacy Vertical Mach-Stem Wall (only used when volumetric FlightCloud rendering is disabled)
         if (!volumetricActive && kin.MachAlpha > 0.004f && kin.MachRadius > 15f && kin.MachHeight > 15f)
         {
             SetActive(machWallRnd, true);
@@ -429,32 +449,92 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         UpdateParticles(age, groundOrigin, kin, globalFade, volumetricActive);
     }
 
-    // Stacked stem condensation rings. Legacy mode keeps four full-strength tropospheric skirts; the volumetric path layers
-    // three subtle rings (0.43/0.59/0.75 of cap altitude, ~0.38x legacy alpha and scroll, radius tied to stem/cap) so they
-    // complement the raymarched column without overpowering it, and fade out by the early minutes as in Arkansas/Truckee.
+    // Immediate fast-expanding horizontal condensation rings punched through humid atmospheric layers by the shock sphere.
+    private void UpdateShockRings(float age, float yieldKt, float frontR, Vector3 gzLocal, float groundLocalY,
+        float flash, float globalFade, float scrollTime)
+    {
+        float fbPeak = Sa74BlastShape.FireballRadiusM(yieldKt);
+        float warmMix = (1f - Scalar.SmoothStep(1.5f, 12f, age)) * (0.40f + 0.60f * flash);
+        Color ringColor = Color.Lerp(new Color(1.14f, 1.18f, 1.24f, 1f), new Color(1.38f, 1.18f, 0.92f, 1f), warmMix);
+
+        for (int i = 0; i < ShockRingCount; i++)
+        {
+            float targetAgl = Mathf.Max(380f * hScale + i * 260f, site.BurstHeightM + ShockRingHeightOffsets[i] * fbPeak);
+            float dh = targetAgl - site.BurstHeightM;
+            float ringR = Sa74ShockWaveMath.HorizontalRingRadius(frontR, dh);
+            if (ringR <= 120f)
+            {
+                SetActive(shockRingRnds[i], false);
+                continue;
+            }
+            float hitTime = Sa74BlastShape.ArrivalSeconds(Mathf.Abs(dh), yieldKt);
+            float ringAge = age - hitTime;
+            float maxR = ShockRingMaxRadii[i] * yScale;
+            float fadeS = ShockRingFadeSeconds[i] * Mathf.Clamp(yScale, 0.65f, 1.35f);
+            float ringAlpha = Sa74ShockWaveMath.ShockRingAlpha(ringR, maxR, ringAge, fadeS) * 0.90f * globalFade;
+            if (ringAlpha > 0.004f)
+            {
+                SetActive(shockRingRnds[i], true);
+                float thickness = Mathf.Clamp(ringR * 0.14f, 380f, 2400f * hScale);
+                shockRingXfs[i].position = new Vector3(gzLocal.x, groundLocalY + targetAgl, gzLocal.z);
+                shockRingXfs[i].localScale = new Vector3(ringR, thickness, ringR);
+                ApplyShockProps(shockRingMats[i], shockRingIsCustom[i], ringColor,
+                    ringAlpha, 1.6f, 4.5f + i * 1.1f, scrollTime * 0.85f + i * 0.27f, 140f, 2f, groundLocalY);
+            }
+            else SetActive(shockRingRnds[i], false);
+        }
+    }
+
+    // 3D billowing radial ground-sweeping shockwave & Mach-stem dust wave ring (works cleanly on hilly maps without decal rectangles).
+    private void UpdateGroundShockWave(float age, float yieldKt, float frontR, Vector3 groundOrigin,
+        float flash, float globalFade, float scrollTime)
+    {
+        float groundR = Sa74ShockWaveMath.HorizontalRingRadius(frontR, site.BurstHeightM);
+        if (groundR <= 180f)
+        {
+            SetActive(groundShockRingRnd, false);
+            return;
+        }
+        float shockGroundS = site.BurstHeightM > 10f ? Sa74BlastShape.ArrivalSeconds(site.BurstHeightM, yieldKt) : 0f;
+        float waveAge = age - shockGroundS;
+        float maxWaveR = Mathf.Clamp(44000f * yScale, 15000f, Sa74Fallout.ShockRadius * 0.65f);
+        float fadeS = 26f * Mathf.Clamp(yScale, 0.7f, 1.25f);
+        float waveAlpha = Sa74ShockWaveMath.ShockRingAlpha(groundR, maxWaveR, waveAge, fadeS) * 0.78f * globalFade;
+        if (waveAlpha > 0.004f)
+        {
+            SetActive(groundShockRingRnd, true);
+            float heightGrow = Scalar.SmoothStep(0f, 4.0f, waveAge);
+            float waveHeight = Mathf.Clamp((220f + 380f * heightGrow) * hScale, 180f, 640f);
+            groundShockRingXf.position = groundOrigin;
+            groundShockRingXf.localScale = new Vector3(groundR, waveHeight, groundR);
+            Color waveColor = site.IsWaterBurst
+                ? new Color(1.12f, 1.18f, 1.24f, 1f)
+                : Color.Lerp(new Color(1.06f, 1.01f, 0.94f, 1f), new Color(1.30f, 1.14f, 0.94f, 1f),
+                    (1f - Scalar.SmoothStep(2f, 16f, waveAge)) * (0.35f + 0.65f * flash));
+            ApplyShockProps(groundShockRingMat, groundShockIsCustom, waveColor,
+                waveAlpha, 1.5f, 5.0f, scrollTime * 1.1f, 220f, 4f, groundOrigin.y);
+        }
+        else SetActive(groundShockRingRnd, false);
+    }
+
+    // Stacked stem condensation rings.
     private void UpdateIceSkirts(float age, Vector3 gzLocal, float groundLocalY, in Sa74CloudSample kin,
         float globalFade, float scrollTime, bool volumetricActive)
     {
         float maxCapAlt = 31000f * hScale + site.BurstHeightM * 0.12f;
         float ringMaxR = volumetricActive
-            ? Mathf.Max(kin.StemRadius * 2.0f, kin.CapRadius * 0.62f)
+            ? Mathf.Max(kin.StemRadius * 2.2f, kin.CapRadius * 0.72f)
             : Mathf.Max(kin.StemRadius * 2.2f, kin.CapRadius * 0.95f);
-        float overlay = volumetricActive ? 0.24f : 1f;
-        float fadeStart = volumetricActive ? 28f : 34f;
-        float fadeEnd = volumetricActive ? 78f : 92f;
-        int firstRing = volumetricActive ? 1 : 0;
-        Color ringColor = volumetricActive ? new Color(1.02f, 1.05f, 1.09f, 1f) : new Color(1.18f, 1.25f, 1.36f, 1f);
+        float overlay = volumetricActive ? 0.52f : 1f;
+        float fadeStart = volumetricActive ? 32f : 34f;
+        float fadeEnd = volumetricActive ? 88f : 92f;
+        Color ringColor = volumetricActive ? new Color(1.10f, 1.14f, 1.20f, 1f) : new Color(1.18f, 1.25f, 1.36f, 1f);
         for (int i = 0; i < IceSkirtCount; i++)
         {
-            if (i < firstRing)
-            {
-                SetActive(iceSkirtRnds[i], false);
-                continue;
-            }
             float ringAge = age - IceSkirtStartTimes[i] * hScale;
             float fadeIn = Scalar.SmoothStep(0f, 6f * hScale, ringAge);
             float fadeOut = 1f - Scalar.SmoothStep(fadeStart * hScale, fadeEnd * hScale, ringAge);
-            float ringAlpha = fadeIn * fadeOut * 0.72f * overlay * globalFade;
+            float ringAlpha = fadeIn * fadeOut * 0.78f * overlay * globalFade;
             if (ringAlpha > 0.004f)
             {
                 SetActive(iceSkirtRnds[i], true);
@@ -464,7 +544,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
                 if (volumetricActive)
                 {
                     ringAlt = groundLocalY + Mathf.Max(kin.StemBaseGap + 500f * yScale, kin.CapAltitude * IceSkirtHeightFracs[i]);
-                    ringR = Mathf.Min(kin.StemRadius * 1.35f + ringAge * 32f * yScale, ringMaxR);
+                    ringR = Mathf.Min(kin.StemRadius * 1.45f + ringAge * 40f * yScale, ringMaxR);
                     ringThickness = Mathf.Max(900f, 1800f * hScale);
                 }
                 else
@@ -477,7 +557,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
                 iceSkirtXfs[i].localScale = new Vector3(ringR, ringThickness, ringR);
                 ApplyShockProps(iceSkirtMats[i], iceSkirtIsCustom[i], ringColor,
                     ringAlpha, 1.8f, 5.0f + i * 1.2f,
-                    scrollTime * (volumetricActive ? 0.22f : 0.55f) + i * 0.21f, 35f, 2f, groundLocalY);
+                    scrollTime * (volumetricActive ? 0.28f : 0.55f) + i * 0.21f, 80f, 2f, groundLocalY);
             }
             else SetActive(iceSkirtRnds[i], false);
         }
@@ -671,6 +751,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             pedestalMat.SetFloat(ShaderIds.ZWrite, 0f);
         }
         machWallMat = CreateMaterial("Sa74_MachWall", shockShader, true, out machIsCustom, new Color(1.1f, 1.08f, 1.04f, 0.65f), fbmTex, null);
+        groundShockRingMat = CreateMaterial("Sa74_GroundShockWave", shockShader, true, out groundShockIsCustom, new Color(1.15f, 1.12f, 1.06f, 0.75f), fbmTex, null);
         waterColumnMat = CreateMaterial("Sa74_WaterCol", torusShader, true, out waterColIsCustom, new Color(0.88f, 0.94f, 0.98f, 0.9f), fbmTex, cauliTex);
         waterSurgeMat = CreateMaterial("Sa74_WaterSurge", shockShader, true, out waterSurgeIsCustom, new Color(0.95f, 1.0f, 1.06f, 0.75f), fbmTex, null);
         if (waterColIsCustom && waterColumnMat.HasProperty(PropColumn))
@@ -692,6 +773,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         stemRnd = SpawnPart("SuctionStem", sharedStem, stemMat, out stemXf);
         pedestalRnd = SpawnPart("DustPedestal", sharedPedestal, pedestalMat, out pedestalXf);
         machWallRnd = SpawnPart("MachStemWall", sharedMachWall, machWallMat, out machWallXf);
+        groundShockRingRnd = SpawnPart("GroundShockWave", sharedGroundShockRing, groundShockRingMat, out groundShockRingXf);
         waterColumnRnd = SpawnPart("WaterSprayColumn", sharedStem, waterColumnMat, out waterColumnXf);
         waterSurgeRnd = SpawnPart("WaterSurgeWall", sharedMachWall, waterSurgeMat, out waterSurgeXf);
 
@@ -700,6 +782,12 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             iceSkirtMats[i] = CreateMaterial("Sa74_IceSkirt_" + i, shockShader, true, out iceSkirtIsCustom[i],
                 new Color(1.1f, 1.15f, 1.24f, 0.65f), fbmTex, null);
             iceSkirtRnds[i] = SpawnPart("IceSkirt_" + i, sharedIceSkirt, iceSkirtMats[i], out iceSkirtXfs[i]);
+        }
+        for (int i = 0; i < ShockRingCount; i++)
+        {
+            shockRingMats[i] = CreateMaterial("Sa74_ShockRing_" + i, shockShader, true, out shockRingIsCustom[i],
+                new Color(1.18f, 1.20f, 1.25f, 0.78f), fbmTex, null);
+            shockRingRnds[i] = SpawnPart("ShockRing_" + i, sharedIceSkirt, shockRingMats[i], out shockRingXfs[i]);
         }
     }
 
@@ -789,19 +877,19 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         return c;
     }
 
-    // Maps effective temperature to HDR core/mid/limb colours within the shader's 10 HDR ceiling: clipped warm-white core,
-    // gold-orange mid shell and a deep orange-red rim (rim chroma sampled at 0.30x effective temperature).
+    // High-contrast fiery thermonuclear palette: blinding white-gold core, vivid molten orange-amber convection shell,
+    // and deep crimson outer limb so ACES tonemapping preserves rich boiling plasma detail instead of flat cream washout.
     private static void BuildFireballPalette(float tempK, out Color core, out Color mid, out Color limb)
     {
         float t = Scalar.IsFinite(tempK) ? tempK : 1500f;
         float heat = Mathf.Clamp01(Mathf.InverseLerp(1200f, 8000f, t));
-        Color chroma = BlackbodyChroma(t);
-        Color rimChroma = BlackbodyChroma(t * 0.30f);
-        float coreGain = Mathf.Lerp(2.8f, 6.8f, heat);
-        float midGain = Mathf.Lerp(1.4f, 4.4f, heat);
-        float limbGain = Mathf.Lerp(0.9f, 2.8f, heat);
-        core = new Color(chroma.r * coreGain, chroma.g * coreGain, chroma.b * coreGain, 1f);
-        Color midChroma = Color.Lerp(chroma, rimChroma, 0.80f);
+        Color coreChroma = BlackbodyChroma(Mathf.Max(t, 2800f));
+        Color midChroma = BlackbodyChroma(Mathf.Clamp(t * 0.44f, 1450f, 3400f));
+        Color rimChroma = BlackbodyChroma(Mathf.Clamp(t * 0.22f, 1050f, 2000f));
+        float coreGain = Mathf.Lerp(2.4f, 5.6f, heat);
+        float midGain = Mathf.Lerp(0.95f, 2.35f, heat);
+        float limbGain = Mathf.Lerp(0.24f, 0.68f, heat);
+        core = new Color(coreChroma.r * coreGain, coreChroma.g * coreGain, coreChroma.b * coreGain, 1f);
         mid = new Color(midChroma.r * midGain, midChroma.g * midGain, midChroma.b * midGain, 1f);
         limb = new Color(rimChroma.r * limbGain, rimChroma.g * limbGain, rimChroma.b * limbGain, 1f);
     }
@@ -1037,9 +1125,11 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         SetActive(stemRnd, false);
         SetActive(pedestalRnd, false);
         SetActive(machWallRnd, false);
+        SetActive(groundShockRingRnd, false);
         SetActive(waterColumnRnd, false);
         SetActive(waterSurgeRnd, false);
         for (int i = 0; i < iceSkirtRnds.Length; i++) SetActive(iceSkirtRnds[i], false);
+        for (int i = 0; i < shockRingRnds.Length; i++) SetActive(shockRingRnds[i], false);
     }
 
     private void StopAllParticles()
@@ -1130,6 +1220,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         if (sharedPedestal == null) sharedPedestal = BuildFlaredStem(56, 20, true);
         if (sharedMachWall == null) sharedMachWall = BuildCylinderWall(64, 8);
         if (sharedIceSkirt == null) sharedIceSkirt = BuildAnnularSkirt(64, 8, 0.38f, 1.0f);
+        if (sharedGroundShockRing == null) sharedGroundShockRing = BuildGroundShockWave(80, 12, 0.58f, 1.0f);
     }
 
     private static void EnsureOutwardWinding(Vector3[] verts, Vector3[] norms, int[] tris)
@@ -1508,6 +1599,65 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         return mesh;
     }
 
+    // Billowing annular ground shockwave & dust-crest ring (rFrac 0 = trailing dust skirt, 1 = leading shock front).
+    // Dips below y=0 at inner/outer edges to wrap hilly valleys cleanly with soft depth fade.
+    private static Mesh BuildGroundShockWave(int angularSegs, int radialSegs, float innerR, float outerR)
+    {
+        int cols = angularSegs + 1, rows = radialSegs + 1;
+        var verts = new Vector3[cols * rows];
+        var norms = new Vector3[cols * rows];
+        var uvs = new Vector2[cols * rows];
+        var tris = new int[angularSegs * radialSegs * 6];
+
+        for (int i = 0; i <= angularSegs; i++)
+        {
+            float u = (float)i / angularSegs;
+            float theta = u * Mathf.PI * 2f;
+            float cosT = Mathf.Cos(theta), sinT = Mathf.Sin(theta);
+            for (int j = 0; j <= radialSegs; j++)
+            {
+                float rFrac = (float)j / radialSegs;
+                float r = Mathf.Lerp(innerR, outerR, rFrac);
+                float arch = Mathf.Pow(Mathf.Sin(rFrac * Mathf.PI), 0.72f);
+                float crest = Mathf.Exp(-Mathf.Pow((rFrac - 0.80f) / 0.16f, 2f)) * 0.45f;
+                float y = -0.35f + (arch * 0.80f + crest) * 1.15f;
+                float slopeSign = rFrac < 0.78f ? -0.35f : 0.65f;
+                int idx = i * rows + j;
+                verts[idx] = new Vector3(r * cosT, y, r * sinT);
+                norms[idx] = new Vector3(slopeSign * cosT, 1f, slopeSign * sinT).normalized;
+                uvs[idx] = new Vector2(u, rFrac);
+            }
+        }
+
+        int t = 0;
+        for (int i = 0; i < angularSegs; i++)
+        {
+            for (int j = 0; j < radialSegs; j++)
+            {
+                int a = i * rows + j;
+                int b = (i + 1) * rows + j;
+                int c = (i + 1) * rows + (j + 1);
+                int d = i * rows + (j + 1);
+                tris[t++] = a; tris[t++] = c; tris[t++] = d;
+                tris[t++] = a; tris[t++] = b; tris[t++] = c;
+            }
+        }
+        EnsureOutwardWinding(verts, norms, tris);
+
+        var mesh = new Mesh
+        {
+            name = "Sa74_GroundShockWave",
+            vertices = verts,
+            normals = norms,
+            uv = uvs,
+            triangles = tris,
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        mesh.bounds = new Bounds(new Vector3(0f, 0.4f, 0f), new Vector3(2.8f, 2.2f, 2.8f));
+        mesh.UploadMeshData(true);
+        return mesh;
+    }
+
     internal static void ResetShared()
     {
         activeInstances.Clear();
@@ -1520,6 +1670,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         DestroyAsset(ref sharedPedestal);
         DestroyAsset(ref sharedMachWall);
         DestroyAsset(ref sharedIceSkirt);
+        DestroyAsset(ref sharedGroundShockRing);
         DestroyAsset(ref sharedFallbackFbm);
         DestroyAsset(ref sharedFallbackCauli);
         bundleFbm = null;

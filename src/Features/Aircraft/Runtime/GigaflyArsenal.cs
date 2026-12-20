@@ -10,12 +10,16 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-// GIGASTARE eye lasers (10x basegame laser), the rider's auto-locking AK-47 turret, and an endless belly rack of soy bottles.
+// GIGASTARE eye lasers (10x basegame laser), the rider's auto-locking AK-47 turret, and a single belly JSID-500 canister firing endless overclocked AGM-48 Sloplent missiles.
 internal static class GigaflyArsenal
 {
     internal const string AkKey = "BS_Gigafly_AK", LaserKey = "BS_Gigastare", BottleKey = "BS_SoyBottle", RoundKey = "BS_SoyBottle_Round";
-    private const string AkDonor = "turret_30mm_rotary", LaserDonor = "laser_EW1", BottleDonor = "bomb_125_quad";
-    private const float BottleKg = 36.3f, LaserGain = 10f;
+    private const string AkDonor = "turret_30mm_rotary", LaserDonor = "laser_EW1", BottleDonor = "AGM1_quad", HeavyWarheadDonor = "AGM_heavy";
+    private const float FallbackSoyMassKg = 48f, LaserGain = 10f;
+    private const float SoyThrustGain = 2.4f, SoyBurnGain = 2.2f, SoySupersonicDragScale = 0.45f;
+    private const float SoyBlastGain = 3.5f, SoyMinBlastYield = 220f, SoyPierceGain = 3.0f, SoyMinPierceDamage = 950f;
+    private const float SoyGLimit = 45f, SoyMaxTurnRate = 180f, SoyTorqueGain = 1.45f;
+    private const float SoyMinRange = 250f, SoyMaxRange = 22000f, SoyMaxTargetSpeed = 600f, SoyMinAlignment = 85f, SoyFireInterval = 0.12f;
     internal const float AkMaxRange = 2800f, AkArcAngle = 145f, AkMinElevation = -55f, AkMaxElevation = 70f;
     private const float AkMuzzleVelocity = 1100f, AkFireRate = 600f, AkTraverseRange = 150f;
     private const int AkRounds = 600;
@@ -60,13 +64,13 @@ internal static class GigaflyArsenal
 
         ak = CloneAk(akDonor, art, holder);
         laser = CloneLaser(laserDonor, holder);
-        bottles = CloneBottles(bombDonor, holder);
+        bottles = CloneSoyMissiles(bombDonor, holder);
         Hardpoint akAnchor = art.ContainsKey("GunMount_AK47") ? Anchor("GunMount_AK47") : Anchor("GunPosition");
         manager.hardpointSets = new[]
         {
             Set("AK-47", ak, akAnchor),
             Set("GIGASTARE", laser, Anchor("Gigastare_Origin_L"), Anchor("Gigastare_Origin_R")),
-            Set("SOY BOTTLES", bottles, Anchor("Hardpoint_Soybomb")),
+            Set("JSID-500", bottles, Anchor("Hardpoint_Soybomb")),
         };
 
         var fit = new List<WeaponMount> { ak, laser, bottles }.ConvertAll(Loadout.Mount.FromWeaponMountSafe);
@@ -227,62 +231,184 @@ internal static class GigaflyArsenal
         return mount;
     }
 
-    private static WeaponMount CloneBottles(WeaponMount donor, Transform holder)
+    private static WeaponMount CloneSoyMissiles(WeaponMount donor, Transform holder)
     {
         Missile donorMissile = donor.info.weaponPrefab.GetComponent<Missile>();
-        float donorKg = donor.info.massPerRound;
-        float scale = donorKg > 0f ? BottleKg / donorKg : 1f;
+        float roundMass = donorMissile.mass > 0f ? donorMissile.mass : (donor.info.massPerRound > 0f ? donor.info.massPerRound : FallbackSoyMassKg);
+        float donorDeltaV = donorMissile.CalcDeltaV();
         GameObject art = GigaflyVisuals.Bottle;
 
         GameObject prefab = Object.Instantiate(donor.info.weaponPrefab, holder);
         prefab.name = RoundKey;
         prefab.GetComponent<NetworkIdentity>().PrefabHash = RoundHash;
-        if (art != null) Reskin(prefab, null, art);
+        if (art != null)
+        {
+            Reskin(prefab, null, art);
+            AlignBottleExhaust(prefab.transform);
+        }
+
+        Missile missile = prefab.GetComponent<Missile>();
+        if (missile.motors != null)
+        {
+            for (int i = 0; i < missile.motors.Length; i++)
+            {
+                if (missile.motors[i] == null) continue;
+                missile.motors[i].thrust *= SoyThrustGain;
+                missile.motors[i].burnTime *= SoyBurnGain;
+            }
+        }
+        missile.supersonicDrag *= SoySupersonicDragScale;
+        missile.gLimit = Mathf.Max(donorMissile.gLimit * 2.5f, SoyGLimit);
+        missile.maxTurnRate = Mathf.Max(donorMissile.maxTurnRate * 2.2f, SoyMaxTurnRate);
+        missile.torque = Mathf.Max(donorMissile.torque * SoyTorqueGain, 30f);
+        missile.blastYield = Mathf.Max(donorMissile.blastYield * SoyBlastGain, SoyMinBlastYield);
+        missile.pierceDamage = Mathf.Max(donorMissile.pierceDamage * SoyPierceGain, SoyMinPierceDamage);
+        missile.impactFuse = true;
+        missile.impactFuseDelay = 0f;
+        UpgradeWarheadFx(missile);
+
+        OpticalSeeker seeker = prefab.GetComponent<OpticalSeeker>();
+        if (seeker != null)
+        {
+            seeker.useDatalink = true;
+            seeker.terrainAvoidance = true;
+            seeker.proximityFuse = true;
+            seeker.searchRadius = Mathf.Max(seeker.searchRadius * 2.5f, 1200f);
+            seeker.searchAngle = Mathf.Max(seeker.searchAngle, 140f);
+            seeker.maxTargetSpeed = Mathf.Max(seeker.maxTargetSpeed, SoyMaxTargetSpeed);
+            seeker.guidanceDelay = Mathf.Min(seeker.guidanceDelay, 0.15f);
+            seeker.finDelay = Mathf.Min(seeker.finDelay, 0.10f);
+            seeker.selfDestructAtSpeed = Mathf.Min(seeker.selfDestructAtSpeed, 90f);
+            if (seeker.jinkEvasion != null)
+                seeker.jinkEvasion.amount = Mathf.Max(seeker.jinkEvasion.amount * 1.25f, 0.08f);
+        }
 
         WeaponInfo info = BottleInfo = Object.Instantiate(donor.info);
         info.name = "WI_" + BottleKey;
-        info.weaponName = "Soy bottle";
-        info.shortName = "SOY";
-        info.description = "A family-size bottle of soy, dropped with conviction. Hits like an 80 lb bomb. The crate never runs dry.";
+        info.weaponName = "JSID-500 Sloplent Missile";
+        info.shortName = "JSID-500";
+        info.description = "Belly-mounted JSID-500 quad-tube canister firing endless overclocked AGM-48 Sloplent missiles. Supersonic, 50G, datalinked, terrain-clearing, and packs a bunker-busting warhead.";
         info.weaponPrefab = prefab;
-        info.massPerRound = BottleKg;
-        info.blastDamage = donor.info.blastDamage * scale;
-        info.costPerRound = donor.info.costPerRound * scale;
+        info.massPerRound = roundMass;
+        info.costPerRound = donor.info.costPerRound;
+        info.blastDamage = missile.blastYield;
+        info.pierceDamage = missile.pierceDamage;
+        info.armorTierEffectiveness = Mathf.Max(donor.info.armorTierEffectiveness, 9.5f);
+        info.fireInterval = SoyFireInterval;
+        // Leave -1 so WeaponInfo.GetMaxSpeed computes the real boosted top speed once GameAssets.i is initialized.
+        info.maxSpeed = -1f;
+        info.pK = Mathf.Max(donor.info.pK * 2f, 3f);
+        info.missile = true;
+        info.bomb = info.glideBomb = info.boresight = info.laserGuided = info.nuclear = info.strategic = false;
+        info.overHorizon = true;
+        info.effectiveness = new RoleIdentity { antiSurface = 1f, antiAir = 0.85f, antiMissile = 0.25f, antiRadar = 0.75f };
+        info.targetRequirements = new TargetRequirements
+        {
+            lineOfSight = false,
+            minAltitude = 0f,
+            maxAltitude = 100000f,
+            minRange = SoyMinRange,
+            maxRange = SoyMaxRange,
+            maxSpeed = SoyMaxTargetSpeed,
+            minAlignment = SoyMinAlignment,
+            minOwnerSpeed = 0f,
+        };
 
         round = Object.Instantiate((MissileDefinition)donorMissile.definition);
         round.name = round.jsonKey = RoundKey;
-        round.unitName = "Soy bottle";
+        round.unitName = "Sloplent Missile";
         round.description = info.description;
-        round.mass = BottleKg;
+        round.mass = roundMass;
         round.value = info.costPerRound;
         round.unitPrefab = prefab;
-        Missile missile = prefab.GetComponent<Missile>();
         missile.definition = round;
         missile.info = info;
-        missile.mass = BottleKg;
-        missile.blastYield = donorMissile.blastYield * scale;
+        missile.mass = roundMass;
 
         WeaponMount mount = Object.Instantiate(donor);
         mount.name = mount.jsonKey = BottleKey;
+        mount.disabled = false;
+        mount.isEventContent = false;
         mount.info = info;
         mount.prefab = Object.Instantiate(donor.prefab, holder);
         mount.prefab.name = BottleKey;
         MountedMissile[] cells = mount.prefab.GetComponentsInChildren<MountedMissile>(true);
         foreach (MountedMissile cell in cells) cell.info = info;
+        AlignCanisterTubes(mount.prefab.transform, cells);
         if (art != null) Reskin(mount.prefab, cells, art);
+        mount.emptyDrag = 0f;
         mount.Initialize();
-        mount.mountName = "Soy bottles x" + cells.Length;
-        mount.mass = mount.emptyMass + BottleKg * mount.ammo;
-        Debug.Log("[Gigafly] Soy bottle from " + donor.jsonKey + ": " + donorKg.ToString("0.#") + " kg -> " + BottleKg + " kg (x" + scale.ToString("0.###") +
-            "), blastDamage " + donor.info.blastDamage.ToString("0.#") + " -> " + info.blastDamage.ToString("0.#") +
-            ", blastYield " + donorMissile.blastYield.ToString("0.###") + " -> " + missile.blastYield.ToString("0.###") +
-            ", " + cells.Length + " per load, art " + (art != null));
+        mount.mountName = "JSID-500 Sloplent Canister";
+        mount.mass = mount.emptyMass + roundMass * mount.ammo;
+        mount.drag = 0f;
+        Debug.Log("[Gigafly] JSID-500 Sloplent Canister from " + donor.jsonKey + ": mass " + roundMass.ToString("0.#") + " kg, deltaV " +
+            donorDeltaV.ToString("0.#") + " -> " + missile.CalcDeltaV().ToString("0.#") + " m/s, gLimit " +
+            donorMissile.gLimit.ToString("0.#") + " -> " + missile.gLimit.ToString("0.#") + "G, blastYield " +
+            donorMissile.blastYield.ToString("0.#") + " -> " + missile.blastYield.ToString("0.#") + ", pierce " +
+            donorMissile.pierceDamage.ToString("0.#") + " -> " + missile.pierceDamage.ToString("0.#") + ", " +
+            cells.Length + " tubes, art " + (art != null));
         return mount;
     }
 
-    // Hide the donor bomb and rack; a bottle rides each cell (or the free-falling round).
+    // Borrow AGM-68's heavier detonation effects when present so the OP warhead looks the part on impact.
+    private static void UpgradeWarheadFx(Missile missile)
+    {
+        if (missile == null || missile.warhead == null || Encyclopedia.Lookup == null) return;
+        if (!Encyclopedia.Lookup.TryGetValue(HeavyWarheadDonor, out UnitDefinition heavyDef) || heavyDef == null || heavyDef.unitPrefab == null)
+            return;
+        Missile heavy = heavyDef.unitPrefab.GetComponent<Missile>();
+        if (heavy == null || heavy.warhead == null) return;
+        if (heavy.warhead.airEffect != null) missile.warhead.airEffect = heavy.warhead.airEffect;
+        if (heavy.warhead.armorEffect != null) missile.warhead.armorEffect = heavy.warhead.armorEffect;
+        if (heavy.warhead.terrainEffect != null) missile.warhead.terrainEffect = heavy.warhead.terrainEffect;
+        if (heavy.warhead.waterSurfaceEffect != null) missile.warhead.waterSurfaceEffect = heavy.warhead.waterSurfaceEffect;
+        if (heavy.warhead.underwaterEffect != null) missile.warhead.underwaterEffect = heavy.warhead.underwaterEffect;
+    }
+
+    private static readonly Vector3[] CanisterTubeSlots =
+    {
+        new(-0.210f, -0.150f, 1.02f),
+        new(+0.210f, -0.150f, 1.02f),
+        new(-0.210f, -0.570f, 1.02f),
+        new(+0.210f, -0.570f, 1.02f),
+    };
+
+    // Seat all 4 Sloplent missile cells dead-center inside the JSID-500 canister's 2x2 forward launch tubes.
+    // Canister center sits 0.36 m below Hardpoint_Soybomb; bores are at x = +/-0.21, y_canister = +/-0.21, muzzle lip at z = +1.60.
+    // At z = +1.02 each 1.40 m SoyBottle sits cleanly inside its 0.18 m bore with its cap peeking 12 cm proud and rail-launches forward.
+    private static void AlignCanisterTubes(Transform mountRoot, MountedMissile[] cells)
+    {
+        var railDirField = GameRefs.AircraftRefs.MountedMissileRailDirection;
+        var railLenField = GameRefs.AircraftRefs.MountedMissileRailLength;
+        var railSpdField = GameRefs.AircraftRefs.MountedMissileRailSpeed;
+        var railDlyField = GameRefs.AircraftRefs.MountedMissileRailDelay;
+        for (int i = 0; i < cells.Length; i++)
+        {
+            MountedMissile cell = cells[i];
+            Transform t = cell.transform;
+            Vector3 slot = CanisterTubeSlots[i % CanisterTubeSlots.Length];
+            t.position = mountRoot.TransformPoint(slot);
+            t.rotation = mountRoot.rotation;
+            railDirField?.SetValue(cell, MountedMissile.RailDirection.Forward);
+            railLenField?.SetValue(cell, 1.25f);
+            railSpdField?.SetValue(cell, 32f);
+            railDlyField?.SetValue(cell, 0f);
+        }
+    }
+
+    // Seat the AGM-48 rocket flame right behind the base of the 1.40 m SoyBottle (z = -0.70 m).
+    private static void AlignBottleExhaust(Transform missileRoot)
+    {
+        Transform fire = missileRoot.Find("FireParticles");
+        if (fire != null) fire.localPosition = new Vector3(0f, 0f, -0.71f);
+        Transform smoke = missileRoot.Find("smokeParticles");
+        if (smoke != null) smoke.localPosition = new Vector3(0f, 0f, -0.95f);
+    }
+
+    // Hide the donor missile and rack; a soy bottle rides each rail cell (or the flying rocket round).
     private static void Reskin(GameObject target, MountedMissile[] cells, GameObject art)
     {
+        foreach (LODGroup lod in target.GetComponentsInChildren<LODGroup>(true)) lod.enabled = false;
         foreach (Renderer renderer in target.GetComponentsInChildren<Renderer>(true))
             if (renderer is MeshRenderer || renderer is SkinnedMeshRenderer) renderer.enabled = false;
         if (cells == null) Attach(target.transform);

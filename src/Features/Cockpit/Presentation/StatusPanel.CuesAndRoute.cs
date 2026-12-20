@@ -95,7 +95,8 @@ internal sealed partial class StatusPanel
     {
         CueFeed.Charge = 0;
         HideCueTree();
-        for (int s = 0; s < 4; s++) cueNatives.Hide((CueSource)s, false);
+        if (!DynamicMap.mapMaximized)
+            for (int s = 0; s < 4; s++) cueNatives.Hide((CueSource)s, false);
         cueCharge = 0;
         cueSig = 0;
     }

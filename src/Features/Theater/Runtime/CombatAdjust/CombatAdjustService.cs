@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
@@ -10,6 +11,15 @@ namespace BoscaliSummer.Features.Theater.Runtime.CombatAdjust;
 
 internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
 {
+    private const int MaxFogCacheEntries = 512;
+
+    private struct FogCacheEntry
+    {
+        public int Bucket;
+        public float LastSpotted;
+        public Vector3 Offset;
+    }
+
     public static CombatAdjustService Active { get; private set; }
 
     private readonly MissileBook book = new MissileBook();
@@ -17,28 +27,35 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
     private readonly SmokeField smoke = new SmokeField();
     private readonly ShipDecoys decoys = new ShipDecoys();
     private readonly Emcon emcon = new Emcon();
-    private float nextFast, nextSlow, nextExpiry, lastNow;
+    private readonly Dictionary<uint, FogCacheEntry> fogCache = new Dictionary<uint, FogCacheEntry>(256);
+    private float nextFast, nextSlow, nextExpiry, nextConfig, lastNow;
 
     private bool wasEnabled;
+    private bool cachedEnabled, cachedLinkOn, cachedFogOn, cachedExpiryOn, cachedFaultsOn;
+    private bool cachedSmokeOn, cachedDecoysOn, cachedEmconOn;
+    private float cachedFogScale = 1f;
+    private float cachedLinkCloseRangeM = 3000f;
+    private float cachedLinkChance = 0.25f;
 
     public CombatAdjustSettings Settings { get; private set; }
     public bool ExternalCombat { get; private set; }
 
-    public bool Enabled => Settings != null && Settings.Enabled.Value && MissionProfile.AllowsModule("combat");
-    public bool LinkOn => Enabled && !ExternalCombat && Settings.LinkDiscipline.Value;
-    public bool FogOn => Enabled && !ExternalCombat && Settings.TrackFog.Value;
-    public bool ExpiryOn => Enabled && !ExternalCombat && Settings.TrackExpirySeconds.Value > 0f;
-    public bool FaultsOn => Enabled && !ExternalCombat;
-    public bool SmokeOn => Enabled && Settings.ArmourSmoke.Value;
-    public bool DecoysOn => Enabled && Settings.ShipDecoys.Value;
-    public bool EmconOn => Enabled && Settings.SamEmcon.Value;
+    public bool Enabled => cachedEnabled;
+    public bool LinkOn => cachedLinkOn;
+    public bool FogOn => cachedFogOn;
+    public bool ExpiryOn => cachedExpiryOn;
+    public bool FaultsOn => cachedFaultsOn;
+    public bool SmokeOn => cachedSmokeOn;
+    public bool DecoysOn => cachedDecoysOn;
+    public bool EmconOn => cachedEmconOn;
     public bool AnySmoke => smoke.Any;
 
     public void Configure(CombatAdjustSettings settings, bool external)
     {
         Settings = settings;
         ExternalCombat = external;
-        wasEnabled = Enabled;
+        RefreshCachedConfig();
+        wasEnabled = cachedEnabled;
     }
 
     private void Awake() => Active = this;
@@ -55,22 +72,59 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
         book.Clear();
         smoke.Clear();
         decoys.Clear();
-        nextFast = nextSlow = nextExpiry = lastNow = 0f;
+        fogCache.Clear();
+        nextFast = nextSlow = nextExpiry = nextConfig = lastNow = 0f;
+        RefreshCachedConfig();
+    }
+
+    private void RefreshCachedConfig()
+    {
+        if (Settings == null)
+        {
+            cachedEnabled = cachedLinkOn = cachedFogOn = cachedExpiryOn = cachedFaultsOn = false;
+            cachedSmokeOn = cachedDecoysOn = cachedEmconOn = false;
+            return;
+        }
+        bool enabled = Settings.Enabled.Value && MissionProfile.AllowsModule("combat");
+        bool own = enabled && !ExternalCombat;
+        cachedEnabled = enabled;
+        cachedLinkOn = own && Settings.LinkDiscipline.Value;
+        cachedFogOn = own && Settings.TrackFog.Value;
+        cachedExpiryOn = own && Settings.TrackExpirySeconds.Value > 0f;
+        cachedFaultsOn = own;
+        cachedSmokeOn = enabled && Settings.ArmourSmoke.Value;
+        cachedDecoysOn = enabled && Settings.ShipDecoys.Value;
+        cachedEmconOn = enabled && Settings.SamEmcon.Value;
+        float newFogScale = Settings.FogScale.Value;
+        if (newFogScale != cachedFogScale)
+        {
+            cachedFogScale = newFogScale;
+            fogCache.Clear();
+        }
+        cachedLinkCloseRangeM = Settings.LinkCloseRangeKm.Value * 1000f;
+        cachedLinkChance = Settings.LinkChance.Value;
     }
 
     private void Update()
     {
         if (Settings == null) return;
-        if (!Enabled)
+        float now = Time.timeSinceLevelLoad;
+        if (now < lastNow) ResetForScene();
+        lastNow = now;
+
+        if (now >= nextConfig)
+        {
+            nextConfig = now + 1f;
+            RefreshCachedConfig();
+        }
+
+        if (!cachedEnabled)
         {
             if (wasEnabled) ResetForScene();
             wasEnabled = false;
             return;
         }
         wasEnabled = true;
-        float now = Time.timeSinceLevelLoad;
-        if (now < lastNow) ResetForScene();
-        lastNow = now;
 
         if (now >= nextFast)
         {
@@ -80,18 +134,18 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
             if (host)
             {
                 try { WanderFailedSeekers(); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Faults", e); }
-                try { if (SmokeOn) smoke.Blind(book, now); } catch (Exception e) { PatchGuard.Report("CombatAdjust.SmokeBlind", e); }
+                try { if (cachedSmokeOn) smoke.Blind(book, now); } catch (Exception e) { PatchGuard.Report("CombatAdjust.SmokeBlind", e); }
             }
         }
         if (now >= nextSlow)
         {
             nextSlow = now + 0.2f;
             bool host = GameAccess.IsServer();
-            try { if (SmokeOn) smoke.Trigger(book, now); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Smoke", e); }
-            try { if (DecoysOn) decoys.Tick(book, now, host); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Decoys", e); }
-            try { if (host) emcon.Tick(book, now, EmconOn); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Emcon", e); }
+            try { if (cachedSmokeOn) smoke.Trigger(book, now); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Smoke", e); }
+            try { if (cachedDecoysOn) decoys.Tick(book, now, host); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Decoys", e); }
+            try { if (host) emcon.Tick(book, now, cachedEmconOn); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Emcon", e); }
         }
-        if (ExpiryOn && now >= nextExpiry)
+        if (cachedExpiryOn && now >= nextExpiry)
         {
             nextExpiry = now + 5f;
             try { expiry.Sweep(now, Settings.TrackExpirySeconds.Value, book); } catch (Exception e) { PatchGuard.Report("CombatAdjust.Expiry", e); }
@@ -112,18 +166,45 @@ internal sealed class CombatAdjustService : MonoBehaviour, ISceneService
         float distance = FastMath.Distance(reporter.GlobalPosition(), target.GlobalPosition());
 
         float roll = Seeded.Roll01(reporter.persistentID.Id, id.Id, (uint)Mathf.FloorToInt(Time.timeSinceLevelLoad / 2f));
-        return LinkRules.Shares(kind, distance, Settings.LinkCloseRangeKm.Value * 1000f, Settings.LinkChance.Value, roll);
+        return LinkRules.Shares(kind, distance, cachedLinkCloseRangeM, cachedLinkChance, roll);
     }
 
     public Vector3 FogOffset(TrackingInfo info)
     {
-        if (info.Observed() || !info.TryGetUnit(out Unit unit) || unit == null) return Vector3.zero;
-        MoverClass c = CombatUnits.ClassOf(unit);
+        if (info == null || info.Observed() || cachedFogScale <= 0f) return Vector3.zero;
+
         float now = Time.timeSinceLevelLoad;
-        float radius = TrackFog.Radius(c, TrackFog.StaleAge(now - info.lastSpottedTime), Settings.FogScale.Value);
-        if (radius <= 0f) return Vector3.zero;
-        Vec3 drift = TrackFog.Drift(info.id.Id, info.lastSpottedTime, now, radius, c != MoverClass.Air);
-        return new Vector3(drift.X, drift.Y, drift.Z);
+        int bucket = (int)(now * 2f);
+        uint id = info.id.Id;
+        if (fogCache.TryGetValue(id, out FogCacheEntry cached) &&
+            cached.Bucket == bucket &&
+            cached.LastSpotted == info.lastSpottedTime)
+        {
+            return cached.Offset;
+        }
+
+        if (!info.TryGetUnit(out Unit unit) || unit == null) return Vector3.zero;
+        MoverClass c = CombatUnits.ClassOf(unit);
+        float radius = TrackFog.Radius(c, TrackFog.StaleAge(now - info.lastSpottedTime), cachedFogScale);
+        Vector3 offset;
+        if (radius <= 0f)
+        {
+            offset = Vector3.zero;
+        }
+        else
+        {
+            Vec3 drift = TrackFog.Drift(id, info.lastSpottedTime, now, radius, c != MoverClass.Air);
+            offset = new Vector3(drift.X, drift.Y, drift.Z);
+        }
+
+        if (fogCache.Count >= MaxFogCacheEntries) fogCache.Clear();
+        fogCache[id] = new FogCacheEntry
+        {
+            Bucket = bucket,
+            LastSpotted = info.lastSpottedTime,
+            Offset = offset,
+        };
+        return offset;
     }
 
     public void OnMissileStart(Missile missile)

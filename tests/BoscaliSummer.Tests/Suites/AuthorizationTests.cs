@@ -74,6 +74,13 @@ internal static class AuthorizationTests
                     int pct = (int)MathF.Round(a.Effect.Amount * 100f);
                     string number = a.Effect.Kind == AuthEffectKind.Slot ? "1 more module" : pct + "%";
                     TestRunner.Assert(a.Description.Contains(number, StringComparison.Ordinal), $"{a.Name} states {number}: \"{a.Description}\"");
+                    if (a.Effect.Kind == AuthEffectKind.Cost)
+                    {
+                        TestRunner.Assert(a.Description.Contains("% less OP.", StringComparison.Ordinal),
+                            $"{a.Name} states OP discount: \"{a.Description}\"");
+                        TestRunner.Assert(!a.Description.Contains("Pool", StringComparison.OrdinalIgnoreCase),
+                            $"{a.Name} does not mention Pool: \"{a.Description}\"");
+                    }
                     TestRunner.AssertEqual(grade == 6 ? "CAPSTONE" : "MASTERY", a.Tag, $"{a.Name} tag");
                 }
             }
@@ -406,7 +413,10 @@ internal static class AuthorizationTests
             {
                 TestRunner.Assert(OpsDefinitions.TryGetAction(choices[i].ActionId, out OpsActionDef plain), "def");
                 TestRunner.Assert(choices[i].Available, $"{choices[i].ActionId} is open");
-                TestRunner.AssertNear(plain.Cost * 0.8f, choices[i].Cost, 1e-3f, $"{choices[i].ActionId} costs 20% less with SIPHON");
+                float wantCost = OpsEconomy.EffectiveOpCost(plain.Cost, OpsAuthority.Maximum.CostFactor(plain.Family), 1f);
+                TestRunner.AssertNear(wantCost, choices[i].Cost, 1e-3f, $"{choices[i].ActionId} costs rounded 20% less OP with SIPHON");
+                TestRunner.Assert(choices[i].PreviewLine.Contains("-" + OpsEconomy.FormatOp(wantCost), StringComparison.Ordinal),
+                    $"{choices[i].ActionId} preview shows rounded OP cost: {choices[i].PreviewLine}");
                 TestRunner.AssertNear(plain.RangeM * 1.4f, choices[i].RangeM, 1f, $"{choices[i].ActionId} reaches 40% farther with EMP");
             }
 

@@ -3,6 +3,8 @@ using System.IO;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
 using Object = UnityEngine.Object;
@@ -85,6 +87,7 @@ internal static class MegaplaneTemplate
         definition.value = 400f;
         definition.radarSize = 3f;
         definition.manpower = 12;
+        definition.damageTolerance = MegaplaneDamageDomain.DamageTolerance;
         definition.spawnOffset = new Vector3(0, 18f, 0);
         definition.restRotation = Vector3.zero;
 
@@ -111,8 +114,7 @@ internal static class MegaplaneTemplate
         p.minimumRadarAlt = 300f;
         ((Unit)aircraft).definition = definition;
 
-        ArmorProperties bodyArmor = AddIsland(go.transform, "body_F", null).GetArmorProperties();
-        if (bodyArmor != null) bodyArmor.pierceTolerance = 30f; // fuselage-grade; the tail donor carries 5
+        AddIsland(go.transform, "body_F", null);
         AddIsland(go.transform, "hump", null);
         AddIsland(go.transform, "pod1_L", "engine_L");
         AddIsland(go.transform, "pod1_R", "engine_R");
@@ -169,6 +171,7 @@ internal static class MegaplaneTemplate
             if (nodes.TryGetValue(seat, out Transform station)) station.position += go.transform.TransformVector(SeatShift);
         RefitAirframe(aircraft, model, nodes);
         SplitFragments(aircraft, nodes);
+        ApplyArmorAndTanks(aircraft);
         GroupHitboxes(aircraft);
         MegaplaneCountermeasures.Install(aircraft, nodes);
         foreach (string side in new[] { "L", "R" })
@@ -495,6 +498,40 @@ internal static class MegaplaneTemplate
         }
     }
 
+    private static void ApplyArmorAndTanks(Aircraft aircraft)
+    {
+        foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
+        {
+            if (part == null) continue;
+            bool isRoot = part.gameObject == aircraft.gameObject;
+            bool isFragment = part.GetComponent<MegaplaneFragment>() != null;
+            bool isForebody = part.GetComponent<MegaplaneForebodyPanel>() != null;
+            MegaplaneArmorSpec spec = MegaplaneDamageDomain.ClassifyPart(part.name, isRoot, isFragment, isForebody);
+            var armor = new ArmorProperties
+            {
+                pierceArmor = spec.PierceArmor,
+                pierceTolerance = spec.PierceTolerance,
+                blastArmor = spec.BlastArmor,
+                blastTolerance = spec.BlastTolerance,
+                fireArmor = spec.FireArmor,
+                fireTolerance = spec.FireTolerance,
+                overpressureLimit = spec.OverpressureLimit,
+            };
+            if (GameRefs.NativeCore.UnitPartArmorProperties != null)
+                GameRefs.NativeCore.UnitPartArmorProperties.SetValue(part, armor);
+        }
+
+        // Donor Darkreach tanks ignite at 2..10 pierce/blast; use Mercator thresholds so grazes do not flash-ignite.
+        foreach (FuelTank tank in aircraft.GetComponentsInChildren<FuelTank>(true))
+        {
+            if (tank == null) continue;
+            tank.ignitionPierceMin = MegaplaneDamageDomain.FuelIgnitionPierceMin;
+            tank.ignitionPierceMax = MegaplaneDamageDomain.FuelIgnitionPierceMax;
+            tank.ignitionBlastMin = MegaplaneDamageDomain.FuelIgnitionBlastMin;
+            tank.ignitionBlastMax = MegaplaneDamageDomain.FuelIgnitionBlastMax;
+        }
+    }
+
     private static void GroupHitboxes(Aircraft aircraft)
     {
         var groups = new Dictionary<AeroPart, List<MegaplaneHitbox>>();
@@ -519,43 +556,117 @@ internal static class MegaplaneTemplate
 
 internal sealed class MegaplaneHitbox : MonoBehaviour, IDamageable
 {
+    internal readonly struct FragContext
+    {
+        internal readonly bool Active;
+        internal readonly Vector3 Origin;
+        internal readonly float BlastPower;
+        internal readonly float Distance;
+
+        internal FragContext(bool active, Vector3 origin, float blastPower, float distance)
+        {
+            Active = active;
+            Origin = origin;
+            BlastPower = blastPower;
+            Distance = distance;
+        }
+    }
+
+    private static FragContext currentFrag;
+
+    internal static FragContext PushFragContext(Vector3 origin, float blastPower, float distance)
+    {
+        FragContext previous = currentFrag;
+        currentFrag = new FragContext(true, origin, blastPower, distance);
+        return previous;
+    }
+
+    internal static void PopFragContext(FragContext previous) => currentFrag = previous;
+
     [SerializeField] internal AeroPart Owner;
     [SerializeField] internal MegaplaneDamageGroup Group;
     [SerializeField] internal float BlastShare = 1f;
 
     public void TakeDamage(float pierce, float blast, float affected, float fire, float impact, PersistentID dealer)
     {
-        pierce /= HitPointScale;
-        blast /= HitPointScale;
+        if (Owner == null) return;
+        bool areaOnly = pierce == 0f && impact == 0f;
+        if (areaOnly && fire > 0f && blast == 0f)
+        {
+            // Fire spheres hit every collider inside the radius each tick; apply once per section per frame.
+            if (Group != null && !Group.AcceptFire()) return;
+            Owner.TakeDamage(0f, 0f, affected, fire, 0f, dealer);
+        }
+        else if (areaOnly && blast > 0f && fire == 0f)
+        {
+            if (currentFrag.Active)
+            {
+                ArmorProperties armor = Owner.GetArmorProperties();
+                float blastArmor = armor != null ? armor.blastArmor : 0f;
+                float ownerAffected = MegaplaneDamageDomain.ComputeBlastAffected(
+                    currentFrag.Distance, currentFrag.BlastPower, Owner.GetAverageRadius(), blastArmor);
+                float effectiveBlast = blast * ownerAffected;
+                float delta = Group != null ? Group.AcceptFragBlast(currentFrag.Origin, effectiveBlast) : effectiveBlast;
+                if (delta <= 0f) return;
+                Owner.TakeDamage(0f, delta, 1f, 0f, 0f, dealer);
+            }
+            else
+            {
+                // Nuclear / large-bomb Shockwave crosses an AeroPart's sub-colliders across a short wave window;
+                // take only the peak hit per section instead of multiplying by sub-collider count.
+                float effectiveBlast = blast * affected;
+                float delta = Group != null ? Group.AcceptShockwaveBlast(effectiveBlast) : effectiveBlast;
+                if (delta <= 0f) return;
+                Owner.TakeDamage(0f, delta, 1f, 0f, 0f, dealer);
+            }
+        }
+        else
+        {
+            // Cannons (pierce), lasers (blast + fire on a single hit point), and raw impact land natively.
+            Owner.TakeDamage(pierce, blast, affected, fire, impact, dealer);
+        }
 
-        if (fire > 0f && pierce == 0f && blast == 0f && !Group.AcceptFire()) return;
-        fire /= HitPointScale;
-        if (pierce == 0f && blast > 0f) affected *= BlastShare;
-        Owner.TakeDamage(pierce, blast, affected, fire, impact, dealer);
-
-        if (damage == null) damage = Owner.parentUnit != null ? Owner.parentUnit.GetComponent<MegaplaneDamage>() : null;
+        if (damage == null && Owner.parentUnit != null) damage = Owner.parentUnit.GetComponent<MegaplaneDamage>();
         if (damage != null) damage.AfterHit(Owner);
     }
-    private MegaplaneDamage damage;
-    public void ApplyDamage(float pierce, float blast, float fire, float impact) =>
 
-        Owner.ApplyDamage(pierce / HitPointScale, blast / HitPointScale, fire, impact);
+    private MegaplaneDamage damage;
+
+    public void ApplyDamage(float pierce, float blast, float fire, float impact)
+    {
+        if (Owner != null) Owner.ApplyDamage(pierce, blast, fire, impact);
+    }
+
     public void TakeShockwave(Vector3 origin, float overpressure, float blastPower)
     {
-        if (Group.AcceptShockwave(origin)) Owner.TakeShockwave(origin, overpressure, blastPower);
+        if (Owner != null && (Group == null || Group.AcceptShockwave(origin)))
+            Owner.TakeShockwave(origin, overpressure, blastPower);
     }
-    public void Break(Vector3 velocity, Vector3 relativePos) => Owner.Break(velocity, relativePos);
-    public ArmorProperties GetArmorProperties() => Owner.GetArmorProperties();
-    public Unit GetUnit() => Owner.GetUnit();
-    public float GetMass() => Owner.GetMass();
-    public Transform GetTransform() => Owner.GetTransform();
-    private const float HitPointScale = 11f;
+
+    public void Break(Vector3 velocity, Vector3 relativePos)
+    {
+        if (Owner != null) Owner.Break(velocity, relativePos);
+    }
+
+    public ArmorProperties GetArmorProperties() => Owner != null ? Owner.GetArmorProperties() : default;
+    public Unit GetUnit() => Owner != null ? Owner.GetUnit() : null;
+    public float GetMass() => Owner != null ? Owner.GetMass() : 0f;
+    public Transform GetTransform() => Owner != null ? Owner.GetTransform() : transform;
 }
 
 internal sealed class MegaplaneDamageGroup : MonoBehaviour
 {
+    private const float ShockwaveWindowSeconds = 0.25f;
+
     private int lastFrame = -1;
     private Vector3 lastOrigin;
+    private int lastFireFrame = -1;
+    private int lastFragFrame = -1;
+    private Vector3 lastFragOrigin;
+    private float peakFragBlast;
+    private float lastShockTime = float.NegativeInfinity;
+    private float peakShockBlast;
+
     internal bool AcceptShockwave(Vector3 origin)
     {
         if (lastFrame == Time.frameCount && lastOrigin == origin) return false;
@@ -563,13 +674,34 @@ internal sealed class MegaplaneDamageGroup : MonoBehaviour
         lastOrigin = origin;
         return true;
     }
-    private int lastFireFrame = -1;
 
     internal bool AcceptFire()
     {
         if (lastFireFrame == Time.frameCount) return false;
         lastFireFrame = Time.frameCount;
         return true;
+    }
+
+    internal float AcceptFragBlast(Vector3 origin, float effectiveBlast)
+    {
+        if (lastFragFrame != Time.frameCount || (origin - lastFragOrigin).sqrMagnitude > 1e-4f)
+        {
+            lastFragFrame = Time.frameCount;
+            lastFragOrigin = origin;
+            peakFragBlast = 0f;
+        }
+        return MegaplaneDamageDomain.ComputeBlastDelta(peakFragBlast, effectiveBlast, out peakFragBlast);
+    }
+
+    internal float AcceptShockwaveBlast(float effectiveBlast)
+    {
+        float now = Time.time;
+        if (now - lastShockTime > ShockwaveWindowSeconds)
+        {
+            lastShockTime = now;
+            peakShockBlast = 0f;
+        }
+        return MegaplaneDamageDomain.ComputeBlastDelta(peakShockBlast, effectiveBlast, out peakShockBlast);
     }
 }
 

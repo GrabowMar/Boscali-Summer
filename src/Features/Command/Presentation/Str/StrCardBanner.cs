@@ -139,7 +139,7 @@ internal sealed class StrCardBanner : AvPart
         Texture2D tex = sp.texture;
         Rect r = sp.textureRect;
         Rect src = new Rect(r.x / tex.width, r.y / tex.height, r.width / tex.width, r.height / tex.height);
-        float srcAsp = (r.width / r.height);
+        float srcAsp = r.width / r.height;
         float dstAsp = dstW / Mathf.Max(1f, dstH);
         if (dstAsp > srcAsp)
         {
@@ -151,8 +151,6 @@ internal sealed class StrCardBanner : AvPart
     }
 }
 
-internal enum StrApp6Shape : byte { Friendly, Hostile, Neutral, Unknown }
-
 internal static class StrUiKit
 {
     public static Color PickedColor() => AvStyleHost.FuiColor("select", AvTheme.Accent);
@@ -162,21 +160,6 @@ internal static class StrUiKit
     public static Color RaisedSlot() => AvStyleHost.FuiColor("inert", AvInk.Raised);
 
     public static Color FriendlyBlue() => AvInk.Friendly;
-
-    public static string InitialsOf(string raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return "CO";
-        string s = raw.Trim();
-        if (s.StartsWith("GEN.", System.StringComparison.OrdinalIgnoreCase)) s = s.Substring(4).TrimStart();
-        else if (s.StartsWith("GEN ", System.StringComparison.OrdinalIgnoreCase)) s = s.Substring(4).TrimStart();
-        if (s.Length == 0) return "CO";
-        int space = s.IndexOf(' ');
-        if (space > 0 && space + 1 < s.Length)
-            return char.ToUpperInvariant(s[0]).ToString() + char.ToUpperInvariant(s[space + 1]);
-        return s.Length >= 2
-            ? char.ToUpperInvariant(s[0]).ToString() + char.ToUpperInvariant(s[1])
-            : char.ToUpperInvariant(s[0]).ToString();
-    }
 
     public static string MixedTitle(string raw)
     {
@@ -205,7 +188,6 @@ internal static class StrUiKit
         return sb.ToString();
     }
 
-    // Wire headlines arrive in capitals; lower everything but acronyms and digit words so a feed row reads as a sentence.
     public static string Sentence(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return string.Empty;
@@ -295,204 +277,31 @@ internal sealed class StrAvatar
     public readonly RectTransform Rect;
     private readonly AvFrame circle;
     private readonly TMP_Text text;
-    private readonly TMP_Text rankEmblem;
-    private readonly bool tacticalBadge;
-    private Color rimColor;
-    private Color emblemColor;
-    private bool hasCustomColors;
 
-    public StrAvatar(RectTransform parent, string name = "Avatar", bool tacticalBadge = false)
+    public StrAvatar(RectTransform parent, string name = "Avatar")
     {
-        this.tacticalBadge = tacticalBadge;
         Rect = AvLay.Child(parent, name);
         circle = AvFrame.Add(Rect, "Circle", default);
         circle.Radius = 0f;
-        circle.Stroke = tacticalBadge ? 1f : 0f;
+        circle.Stroke = 0f;
         AvLay.Fill(circle.rectTransform);
-        if (tacticalBadge)
-        {
-            rankEmblem = AvIcons.Make(Rect, AvIcon.Star, 12f, Color.white);
-            text = AvText.Make(Rect, "Initials", AvTextRole.DataSmall, MfdStrings.Theater.Co, TextAlignmentOptions.Center);
-        }
-        else
-        {
-            text = AvText.Make(Rect, "Initials", AvTextRole.Head, MfdStrings.Theater.Co, TextAlignmentOptions.Center);
-        }
+        text = AvText.Make(Rect, "Initials", AvTextRole.Head, MfdStrings.Theater.Co, TextAlignmentOptions.Center);
         AvText.Fit(text, false);
-        if (!tacticalBadge) AvLay.Fill(text.rectTransform);
+        AvLay.Fill(text.rectTransform);
         Restyle();
     }
 
     public void Set(string initials) => AvText.Set(text, initials ?? MfdStrings.Theater.Co);
 
-    public void SetBadge(string initials, AvIcon emblem, Color rim, Color emblemTint)
-    {
-        AvText.Set(text, initials ?? MfdStrings.Theater.Co);
-        if (rankEmblem != null && emblem != AvIcon.None) AvIcons.Set(rankEmblem, emblem, 12f);
-        rimColor = rim;
-        emblemColor = emblemTint;
-        hasCustomColors = true;
-        Restyle();
-    }
-
     public void Place(float x, float y, float size = 36f)
     {
         circle.Radius = 0f;
         AvLay.Place(Rect, x, y, size, size);
-        if (tacticalBadge)
-        {
-            if (rankEmblem != null) AvLay.Place(rankEmblem.rectTransform, (size - 12f) * 0.5f, 4f, 12f, 12f);
-            AvLay.Place(text.rectTransform, 2f, 16f, Mathf.Max(12f, size - 4f), Mathf.Max(14f, size - 18f));
-        }
     }
 
     public void Restyle()
     {
-        if (tacticalBadge)
-        {
-            Color rim = hasCustomColors ? rimColor : AvInk.Select;
-            Color emb = hasCustomColors ? emblemColor : AvInk.Select;
-            circle.Paint(StrUiKit.SunkenSurface(), Color.clear);
-            circle.SetBottomBar(2f, rim.WithAlpha(0.8f));
-            if (rankEmblem != null) rankEmblem.color = emb;
-            text.color = AvInk.Ink;
-            return;
-        }
         circle.Paint(StrUiKit.RaisedSlot(), Color.clear);
         text.color = AvInk.Ink;
-    }
-}
-
-internal sealed class StrApp6Mark : MaskableGraphic
-{
-    public StrApp6Shape Shape;
-
-    public static StrApp6Mark Add(RectTransform parent, string name, StrApp6Shape shape)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
-        go.transform.SetParent(parent, false);
-        var m = go.AddComponent<StrApp6Mark>();
-        m.Shape = shape;
-        m.raycastTarget = false;
-        return m;
-    }
-
-    protected override void OnPopulateMesh(VertexHelper vh)
-    {
-        vh.Clear();
-        Rect r = GetPixelAdjustedRect();
-        Vector2 c = r.center;
-        float t = 1.5f;
-        switch (Shape)
-        {
-            case StrApp6Shape.Hostile:
-                float d = Mathf.Min(r.width, r.height) * 0.42f;
-                Segment(vh, new Vector2(c.x, c.y + d), new Vector2(c.x + d, c.y), t, color);
-                Segment(vh, new Vector2(c.x + d, c.y), new Vector2(c.x, c.y - d), t, color);
-                Segment(vh, new Vector2(c.x, c.y - d), new Vector2(c.x - d, c.y), t, color);
-                Segment(vh, new Vector2(c.x - d, c.y), new Vector2(c.x, c.y + d), t, color);
-                break;
-            case StrApp6Shape.Neutral:
-                float s = Mathf.Min(r.width, r.height) * 0.38f;
-                Box(vh, c.x - s, c.y - s, c.x + s, c.y + s, t, color);
-                break;
-            default:
-                float hw = Mathf.Min(6.5f, r.width * 0.46f);
-                float hh = Mathf.Min(4.5f, r.height * 0.34f);
-                Box(vh, c.x - hw, c.y - hh, c.x + hw, c.y + hh, t, color);
-                break;
-        }
-    }
-
-    private static void Box(VertexHelper vh, float x0, float y0, float x1, float y1, float t, Color c)
-    {
-        AvMesh.Quad(vh, x0, y1 - t, x1, y1, c);
-        AvMesh.Quad(vh, x0, y0, x1, y0 + t, c);
-        AvMesh.Quad(vh, x0, y0 + t, x0 + t, y1 - t, c);
-        AvMesh.Quad(vh, x1 - t, y0 + t, x1, y1 - t, c);
-    }
-
-    private static void Segment(VertexHelper vh, Vector2 a, Vector2 b, float width, Color c)
-    {
-        Vector2 dir = (b - a).normalized;
-        Vector2 n = new Vector2(-dir.y, dir.x) * (width * 0.5f);
-        int idx = vh.currentVertCount;
-        vh.AddVert(a - n, c, Vector4.zero);
-        vh.AddVert(a + n, c, Vector4.zero);
-        vh.AddVert(b + n, c, Vector4.zero);
-        vh.AddVert(b - n, c, Vector4.zero);
-        vh.AddTriangle(idx, idx + 1, idx + 2);
-        vh.AddTriangle(idx, idx + 2, idx + 3);
-    }
-}
-
-internal sealed class StrSectionBar : AvPart
-{
-    private readonly Image rule;
-    private readonly TMP_Text icon, title, summary;
-    private readonly bool hasIcon;
-    private AvSlot lastSlot;
-
-    public StrSectionBar(RectTransform parent, string titleText, string summaryText = "", AvIcon leadingIcon = AvIcon.None)
-    {
-        Rect = AvLay.Child(parent, "SectionBar " + titleText);
-        hasIcon = leadingIcon != AvIcon.None;
-        icon = hasIcon ? AvIcons.Make(Rect, leadingIcon, 14f, Color.white) : null;
-        title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText ?? string.Empty, TextAlignmentOptions.MidlineLeft);
-        summary = AvText.Make(Rect, "Summary", AvTextRole.ProseSmall, summaryText ?? string.Empty, TextAlignmentOptions.MidlineRight);
-        rule = AvLay.Solid(Rect, "Rule", Color.clear);
-        rule.enabled = false;
-        AvText.Fit(title, false);
-        AvText.Fit(summary, false);
-        Restyle();
-    }
-
-    public void Set(string titleText, string summaryText)
-    {
-        if (AvText.Set(title, titleText ?? string.Empty) | AvText.Set(summary, summaryText ?? string.Empty))
-            Arrange();
-    }
-
-    public void SetSummary(string summaryText)
-    {
-        if (AvText.Set(summary, summaryText)) Arrange();
-    }
-
-    public override float Measure(float width) => 26f;
-
-    public override void Place(AvSlot s)
-    {
-        base.Place(s);
-        lastSlot = s;
-        Arrange();
-    }
-
-    private void Arrange()
-    {
-        AvSlot s = lastSlot;
-        if (s.W <= 0f) return;
-        float textX = hasIcon ? 22f : 0f;
-        if (icon != null) AvLay.Place(icon.rectTransform, 1f, (s.H - 14f) * 0.5f, 14f, 14f);
-        float sw = summary.text.Length > 0 ? Mathf.Min(s.W * 0.60f, AvText.Width(summary) + 4f) : 0f;
-        AvLay.Place(title.rectTransform, textX, 0f, Mathf.Max(0f, s.W - textX - sw - 8f), s.H);
-        AvBind.Active(summary, summary.text.Length > 0);
-        if (summary.text.Length > 0) AvLay.Place(summary.rectTransform, s.W - sw, 0f, sw, s.H);
-
-        float ruleStart = textX + AvText.Width(title) + 10f;
-        float ruleEnd = summary.text.Length > 0 ? s.W - sw - 10f : s.W - 2f;
-        float gap = ruleEnd - ruleStart;
-        bool showRule = gap >= 28f;
-        rule.enabled = showRule;
-        if (showRule)
-            AvLay.Place(rule.rectTransform, ruleStart, s.H * 0.5f, gap, 1f);
-    }
-
-    public override void Restyle()
-    {
-        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-        if (icon != null) icon.color = select.WithAlpha(0.85f);
-        title.color = AvInk.Ink;
-        summary.color = AvInk.Dim;
-        rule.color = AvStyleHost.FuiColor("hairline", AvTheme.Hairline).WithAlpha(0.5f);
     }
 }

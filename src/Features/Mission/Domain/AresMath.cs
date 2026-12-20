@@ -110,4 +110,54 @@ internal static class AresMath
         int whole = (int)h;
         return whole.ToString("00") + ":" + ((int)((h - whole) * 60f)).ToString("00");
     }
+
+    // Computes spawn altitude, initial downward speed, and arming behavior for ARES-dropped munitions so
+    // altitude-fused nuclear bombs clear their armDelay, ballistic airbursts fuse above ground, and cruise
+    // missiles stay above stall self-destruct speed.
+    public static AresDropProfile StrikeDropProfile(
+        bool isBombSeeker,
+        float bombArmDelay,
+        float bombAltitudeFuseHeight,
+        bool isBallisticGuidance,
+        float ballisticAirburstHeight,
+        bool isCruiseSeeker)
+    {
+        if (isBombSeeker && Scalar.IsFinite(bombAltitudeFuseHeight) && bombAltitudeFuseHeight > 1f)
+        {
+            float arm = Scalar.IsFinite(bombArmDelay) && bombArmDelay > 0f ? bombArmDelay : 0f;
+            const float dropSpeed = 10f;
+            const float gravity = 9.81f;
+            float fallSeconds = arm + 4.5f;
+            float neededDrop = dropSpeed * fallSeconds + 0.5f * gravity * fallSeconds * fallSeconds;
+            float spawnHeight = System.Math.Max(1800f, bombAltitudeFuseHeight + neededDrop + 350f);
+            return new AresDropProfile(spawnHeight, dropSpeed, preArm: false, customAirburstHeightM: 0f);
+        }
+
+        if (isBallisticGuidance && Scalar.IsFinite(ballisticAirburstHeight) && ballisticAirburstHeight > 1f)
+        {
+            float spawnHeight = System.Math.Max(3600f, ballisticAirburstHeight + 3200f);
+            return new AresDropProfile(spawnHeight, 360f, preArm: false, customAirburstHeightM: ballisticAirburstHeight);
+        }
+
+        if (isCruiseSeeker)
+            return new AresDropProfile(1800f, 220f, preArm: true, customAirburstHeightM: 0f);
+
+        return new AresDropProfile(1500f, 80f, preArm: true, customAirburstHeightM: 0f);
+    }
+}
+
+internal readonly struct AresDropProfile
+{
+    public readonly float SpawnHeightM;
+    public readonly float DownwardSpeedMps;
+    public readonly bool PreArm;
+    public readonly float CustomAirburstHeightM;
+
+    public AresDropProfile(float spawnHeightM, float downwardSpeedMps, bool preArm, float customAirburstHeightM)
+    {
+        SpawnHeightM = spawnHeightM;
+        DownwardSpeedMps = downwardSpeedMps;
+        PreArm = preArm;
+        CustomAirburstHeightM = customAirburstHeightM;
+    }
 }

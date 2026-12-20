@@ -13,6 +13,7 @@ internal enum FeedLook : byte
     Seeker,
     Eo,
     WhiteHot,
+    Nvg,
 }
 
 internal sealed class FeedCamera
@@ -26,15 +27,19 @@ internal sealed class FeedCamera
     private RenderTexture picture;
     private float nextFrame;
     private int enabledFrame;
+    private bool hasRendered;
     private bool refused;
 
-    public float Fps = 15f, FieldOfView = 40f;
+    public float Fps = 15f, FieldOfView = 40f, NearClip = 0.5f, FarClip = 0f;
+    public bool DisableFog;
 
     private ColorAdjustments ours;
 
     private bool Hdr => true;
 
     private static readonly HashSet<Camera> Lenses = new HashSet<Camera>();
+    private static readonly HashSet<Camera> FogOffLenses = new HashSet<Camera>();
+    private static bool fogHooked, savedFog, fogDisabledForLens;
     private static readonly HashSet<UniversalAdditionalCameraData> KnownCameraData = new HashSet<UniversalAdditionalCameraData>();
     private static readonly List<UniversalAdditionalCameraData> PruneScratch = new List<UniversalAdditionalCameraData>();
 
@@ -57,6 +62,14 @@ internal sealed class FeedCamera
     internal static void ReleaseAll()
     {
         Lenses.Clear();
+        FogOffLenses.Clear();
+        if (fogHooked)
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginLensRender;
+            RenderPipelineManager.endCameraRendering -= OnEndLensRender;
+            fogHooked = false;
+            if (fogDisabledForLens) { RenderSettings.fog = savedFog; fogDisabledForLens = false; }
+        }
         KnownCameraData.Clear();
         PruneScratch.Clear();
         if (noise != null)
@@ -109,15 +122,64 @@ internal sealed class FeedCamera
     {
         Settle();
         if (!Ensure()) return false;
+        if (Fps > 0f)
+        {
+            float interval = 1f / Fps;
+            if (hasRendered && now < nextFrame) return true;
+            nextFrame = hasRendered && now - nextFrame < interval ? nextFrame + interval : now + interval;
+        }
         cam.transform.SetPositionAndRotation(position, rotation);
         cam.fieldOfView = FieldOfView;
-        if (now < nextFrame) return true;
-        nextFrame = now + 1f / Mathf.Max(1f, Fps);
+        cam.nearClipPlane = Mathf.Max(0.1f, NearClip);
+        if (FarClip > 0f) cam.farClipPlane = FarClip;
+        UpdateFogRegistration();
         if (Hdr && ours != null)
-            ours.postExposure.value = Exposure() + (look == FeedLook.WhiteHot ? -0.4f : 0f);
+            ours.postExposure.value = Exposure() + (look == FeedLook.WhiteHot ? -0.35f : look == FeedLook.Nvg ? 0.15f : 0f);
         cam.enabled = true;
         enabledFrame = Time.frameCount;
+        hasRendered = true;
         return true;
+    }
+
+    public bool WorldToViewport(Vector3 worldPos, out Vector3 viewport)
+    {
+        if (cam == null) { viewport = default; return false; }
+        viewport = cam.WorldToViewportPoint(worldPos);
+        return viewport.z > 0f;
+    }
+
+    private void UpdateFogRegistration()
+    {
+        if (cam == null) return;
+        if (DisableFog)
+        {
+            FogOffLenses.Add(cam);
+            if (!fogHooked)
+            {
+                RenderPipelineManager.beginCameraRendering += OnBeginLensRender;
+                RenderPipelineManager.endCameraRendering += OnEndLensRender;
+                fogHooked = true;
+            }
+        }
+        else
+        {
+            FogOffLenses.Remove(cam);
+        }
+    }
+
+    private static void OnBeginLensRender(ScriptableRenderContext ctx, Camera c)
+    {
+        if (FogOffLenses.Count == 0 || c == null || !FogOffLenses.Contains(c)) return;
+        savedFog = RenderSettings.fog;
+        RenderSettings.fog = false;
+        fogDisabledForLens = true;
+    }
+
+    private static void OnEndLensRender(ScriptableRenderContext ctx, Camera c)
+    {
+        if (!fogDisabledForLens) return;
+        RenderSettings.fog = savedFog;
+        fogDisabledForLens = false;
     }
 
     public void Idle()
@@ -152,13 +214,17 @@ internal sealed class FeedCamera
         Camera main = state != null ? state.mainCamera : null;
         if (main == null) return false;
         cam = new GameObject(name + "Camera", typeof(Camera)).GetComponent<Camera>();
+        hasRendered = false;
+        nextFrame = 0f;
         cam.CopyFrom(main);
         cam.enabled = false;
         Lenses.Add(cam);
         cam.targetTexture = picture;
         cam.ResetAspect();
         cam.fieldOfView = FieldOfView;
-        cam.nearClipPlane = 0.5f;
+        cam.nearClipPlane = Mathf.Max(0.1f, NearClip);
+        if (FarClip > 0f) cam.farClipPlane = FarClip;
+        UpdateFogRegistration();
         cam.allowHDR = Hdr;
         cam.allowMSAA = false;
         cam.depth = -10f;
@@ -183,10 +249,11 @@ internal sealed class FeedCamera
 
     private static void Grade(VolumeStack s, FeedLook look)
     {
-        bool mono = look == FeedLook.WhiteHot;
+        bool mono = look == FeedLook.WhiteHot || look == FeedLook.Nvg;
         ColorAdjustments color = s.GetComponent<ColorAdjustments>();
         color.saturation.value = mono ? -100f : 0f;
-        color.contrast.value = 0f;
+        color.contrast.value = look == FeedLook.WhiteHot ? 36f : look == FeedLook.Nvg ? 24f : 4f;
+        color.colorFilter.value = look == FeedLook.Nvg ? new Color(0.54f, 1.0f, 0.72f, 1f) : Color.white;
         color.postExposure.value = 0f;
         s.GetComponent<Tonemapping>().mode.value = TonemappingMode.ACES;
         s.GetComponent<Bloom>().active = false;
@@ -197,7 +264,11 @@ internal sealed class FeedCamera
 
     public void Release()
     {
-        Lenses.Remove(cam);
+        if (!ReferenceEquals(cam, null))
+        {
+            Lenses.Remove(cam);
+            FogOffLenses.Remove(cam);
+        }
         if (cam != null)
         {
             cam.enabled = false;
@@ -237,6 +308,7 @@ internal sealed class FeedCamera
         }
         picture = null;
         nextFrame = 0f;
+        hasRendered = false;
         refused = false;
     }
 

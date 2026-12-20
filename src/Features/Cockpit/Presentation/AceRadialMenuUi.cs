@@ -102,7 +102,6 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
                 RunCommands(now);
             }
             if (!controller.Open) { OnClosed(now); Present(now); return; }
-            GeneralRadialBridge.SyncPreview(controller.Open, controller.Category?.Id, controller.FocusedRow?.Id);
             if (now - lastRefresh >= RefreshSec) Refresh(now);
         }
         Present(now);
@@ -125,7 +124,7 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
 
     private bool CanOpen()
     {
-        if (GameplayUI.GameIsPaused || DynamicMap.mapMaximized) return false;
+        if (GameplayUI.GameIsPaused || DynamicMap.mapMaximized || UnitControlState.ShouldSuppressWingviewAndRadial) return false;
         if ((CursorManager.GetFlags() & ForeignCursorOwners) != 0) return false;
 
         if (!AceRadialInputGuard.Held && CursorManager.GetFlag(CursorFlags.SelectionMenu)) return false;
@@ -134,7 +133,8 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
     }
 
     private static bool StillValid() =>
-        Application.isFocused && !GameplayUI.GameIsPaused && !DynamicMap.mapMaximized && LiveAircraft();
+        Application.isFocused && !GameplayUI.GameIsPaused && !DynamicMap.mapMaximized &&
+        !UnitControlState.ShouldSuppressWingviewAndRadial && LiveAircraft();
 
     private static bool LiveAircraft() => GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled && !aircraft.HasEjected();
 
@@ -182,13 +182,11 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
         menuDirty = true;
         staticDrawn = motionDrawn = false;
         painter?.Reset();
-        GeneralRadialBridge.SyncPreview(controller.Open, controller.Category?.Id, controller.FocusedRow?.Id);
         return true;
     }
 
     private void OnClosed(float now)
     {
-        GeneralRadialBridge.ClearPreview();
         if (!wasOpen) return;
         wasOpen = false; IsOpenNow = false;
         releasePending = true; closedAt = now;
@@ -203,7 +201,6 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
 
     private void CloseMenu()
     {
-        GeneralRadialBridge.ClearPreview();
         controller?.Cancel();
         wasOpen = false; IsOpenNow = false;
         releasePending = false;
@@ -227,14 +224,6 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
             cue = AvUiCue.Confirm;
             try { cmd.Row.Run?.Invoke(); }
             catch (Exception e) { Plugin.Logger?.LogWarning("Autopilot: menu action '" + cmd.Row.Id + "' failed: " + e.Message); }
-            string causalToast = GeneralRadialBridge.ConsumeToast(out bool toastFailed);
-            if (string.IsNullOrEmpty(causalToast))
-                causalToast = OpsRadialBridge.ConsumeToast(out toastFailed);
-            if (!string.IsNullOrEmpty(causalToast))
-            {
-                controller.SetToastText(causalToast);
-                if (toastFailed) cue = AvUiCue.Caution;
-            }
             ran = true;
         }
 
@@ -254,7 +243,6 @@ internal sealed class AceRadialMenuUi : MonoBehaviour, ISceneService
             model.Reconcile(MenuGame.Build());
             EnsureLayout();
             controller.Resync();
-            GeneralRadialBridge.SyncPreview(controller.Open, controller.Category?.Id, controller.FocusedRow?.Id);
         }
         catch (Exception e) { Plugin.Logger?.LogWarning("Autopilot: interaction menu refresh failed: " + e.Message); }
     }

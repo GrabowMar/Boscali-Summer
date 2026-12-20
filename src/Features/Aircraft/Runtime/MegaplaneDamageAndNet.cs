@@ -33,6 +33,7 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
     private const float DeadSide = .3f, DeadRoll = .45f, ListGain = 120f;
 
     private Aircraft aircraft;
+    private AeroPart rootPart;
     private AeroPart[] parts;
     private AeroPart[] forebody;
     private float[] sectionMass, liftArea, liftArm, pitchArea, yawArea;
@@ -95,7 +96,10 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
     // What a section hangs from: its parent section, else the hull itself (islands sit on the root).
     internal AeroPart Mount(AeroPart p) => p != null && mount.TryGetValue(p, out AeroPart m) ? m : aircraft.GetComponent<AeroPart>();
 
-    internal static bool Detachable(AeroPart p) => p != null && !Core.Contains(p.name) && !Critical.Contains(p.name) && p.parentUnit != null && p.gameObject != p.parentUnit.gameObject;
+    internal static bool IsCritical(AeroPart p) =>
+        p != null && (p.parentUnit != null && p.gameObject == p.parentUnit.gameObject || Critical.Contains(p.name));
+
+    internal static bool Detachable(AeroPart p) => p != null && !Core.Contains(p.name) && !IsCritical(p) && p.parentUnit != null && p.gameObject != p.parentUnit.gameObject;
 
     // Native AeroPart.ApplyDamage: wingEffectiveness = lerp(.5, 1, hp / 100), none once separated.
     private float Effectiveness(int i) => Gone(parts[i]) ? 0f : Mathf.Lerp(.5f, 1f, parts[i].hitPoints * .01f);
@@ -125,10 +129,11 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         for (int i = 0; i < rawParts.Length; i++)
         {
             AeroPart p = rawParts[i];
-            if (p.gameObject == gameObject) continue;
+            if (p.gameObject == gameObject) { rootPart = p; continue; }
             partList.Add(p);
             massSum += p.mass;
         }
+        if (rootPart != null) rootPart.onApplyDamage += _ => dirty.Add(rootPart);
         parts = partList.ToArray();
         sectionMass = new float[parts.Length];
         fragment = new bool[parts.Length];
@@ -309,12 +314,13 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         if (part == null || !aircraft.IsServer || Gone(part) || Strength(part) > 0f) return;
 
         if (Detachable(part)) Break(part);
-        else if (Critical.Contains(part.name))
+        else if (IsCritical(part))
         {
             if (!aircraft.disabled) aircraft.DisableUnit();
             // Preserve the flight deck and attached bays during the descent. A fatal ground
             // impact may still split the struck section, including on a client-flown aircraft.
-            if (impacted || MegaplaneFx.NearGround(part.transform.position)) Break(part, true);
+            if (part.gameObject != aircraft.gameObject && (impacted || MegaplaneFx.NearGround(part.transform.position)))
+                Break(part, true);
         }
     }
 
@@ -470,6 +476,11 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         RequestInitialDamage();
         if (dirty.Count == 0) return;
 
+        if (rootPart != null && dirty.Remove(rootPart))
+        {
+            AfterHit(rootPart);
+            ScaleEffects(rootPart.transform);
+        }
         foreach (AeroPart p in parts)
             if (dirty.Remove(p) && p != null)
             {

@@ -171,7 +171,7 @@ internal sealed class MegaplaneReactor : MonoBehaviour
         }
         flashUntil = Time.time + 2.5f;
         Publish(Flash);
-        if (!carrier.disabled) { carrier.Networkdisabled = true; carrier.ReportKilled(); }
+        if (!carrier.disabled) carrier.DisableUnit();
     }
 
     private void Publish(byte state)

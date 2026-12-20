@@ -2,27 +2,34 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using BoscaliSummer.Core.State;
-using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Domain;
 
 internal sealed class StrGeneralSeatScratch
 {
     public readonly List<WarFrontView> Fronts = new List<WarFrontView>(8);
-    public readonly List<WarRegimentView> Regiments = new List<WarRegimentView>(16);
-    public readonly List<WarBrigadeView> Brigades = new List<WarBrigadeView>(24);
+    public readonly List<WarGroupView> Groups = new List<WarGroupView>(16);
+    public readonly List<WarAirPackageView> AirPackages = new List<WarAirPackageView>(12);
     public readonly List<WarGeneralView> Generals = new List<WarGeneralView>(12);
     public readonly List<WarZoneView> SpawnZones = new List<WarZoneView>(16);
-    public readonly List<WarZoneView> FriendlyFactories = new List<WarZoneView>(12);
-    public readonly List<WarZoneView> FriendlyCities = new List<WarZoneView>(16);
-    public readonly List<WarReconZoneView> ReconZones = new List<WarReconZoneView>(32);
-    public readonly List<WarSpottedGeneralView> SpottedGenerals = new List<WarSpottedGeneralView>(12);
     public readonly List<ulong> PlayerIds = new List<ulong>(8);
     public readonly List<string> PlayerNames = new List<string>(8);
 }
 
 internal static class StrGeneralSeatModel
 {
+    private const float MomentumEmaTauSeconds = 5f;
+    private static byte momentumEmaSide;
+    private static float momentumEmaValue = -1f;
+    private static float momentumEmaTime = -1f;
+
+    public static void ResetMomentumTrend()
+    {
+        momentumEmaSide = 0;
+        momentumEmaValue = -1f;
+        momentumEmaTime = -1f;
+    }
+
     public static void CollectSideFronts(in WarSnapshotView snap, byte side, List<WarFrontView> into)
     {
         into.Clear();
@@ -35,36 +42,59 @@ internal static class StrGeneralSeatModel
         into.Sort((a, b) => a.Id.CompareTo(b.Id));
     }
 
-    public static void CollectSideRegiments(in WarSnapshotView snap, byte side, List<WarRegimentView> into)
+    // Sort active-frontline combat groups for selectedFrontId FIRST, other frontline groups next,
+    // and FrontId == 0 rear garrisons / reserves LAST so combat formations are always above the fold.
+    public static void CollectSideGroups(in WarSnapshotView snap, byte side, int selectedFrontId, List<WarGroupView> into)
     {
         into.Clear();
-        if (side == 0 || snap.Regiments == null) return;
-        for (int i = 0; i < snap.Regiments.Count; i++)
+        if (side == 0 || snap.Groups == null) return;
+        for (int i = 0; i < snap.Groups.Length; i++)
         {
-            WarRegimentView r = snap.Regiments[i];
-            if (r.Side == side) into.Add(r);
+            WarGroupView g = snap.Groups[i];
+            if (g.Side == side && g.AliveCount > 0) into.Add(g);
         }
         into.Sort((a, b) =>
         {
-            int c = a.FrontId.CompareTo(b.FrontId);
+            int ra = GroupSortBucket(a, selectedFrontId);
+            int rb = GroupSortBucket(b, selectedFrontId);
+            int c = ra.CompareTo(rb);
+            if (c != 0) return c;
+            c = TemplateCombatRank(a.Template).CompareTo(TemplateCombatRank(b.Template));
+            if (c != 0) return c;
+            c = a.FrontId.CompareTo(b.FrontId);
             return c != 0 ? c : a.Id.CompareTo(b.Id);
         });
     }
 
-    public static void CollectSideBrigades(in WarSnapshotView snap, byte side, List<WarBrigadeView> into)
+    private static int GroupSortBucket(in WarGroupView g, int selectedFrontId)
+    {
+        if (selectedFrontId > 0 && g.FrontId == selectedFrontId) return 0;
+        if (g.FrontId > 0 && g.Mission != WarGroupMission.Reserve && g.Mission != WarGroupMission.Garrison) return 1;
+        if (g.FrontId > 0) return 2;
+        if (g.Mission == WarGroupMission.Reserve) return 3;
+        return 4; // Rear AirDefense / Garrison (FrontId == 0)
+    }
+
+    private static int TemplateCombatRank(WarGroupTemplate t) => t switch
+    {
+        WarGroupTemplate.Armor => 0,
+        WarGroupTemplate.Mechanized => 1,
+        WarGroupTemplate.AssaultRecon => 2,
+        WarGroupTemplate.FireSupport => 3,
+        WarGroupTemplate.AirDefense => 4,
+        _ => 5,
+    };
+
+    public static void CollectSideAirPackages(in WarSnapshotView snap, byte side, List<WarAirPackageView> into)
     {
         into.Clear();
-        if (side == 0 || snap.Brigades == null) return;
-        for (int i = 0; i < snap.Brigades.Length; i++)
+        if (side == 0 || snap.AirPackages == null) return;
+        for (int i = 0; i < snap.AirPackages.Length; i++)
         {
-            WarBrigadeView b = snap.Brigades[i];
-            if (b.Side == side) into.Add(b);
+            WarAirPackageView p = snap.AirPackages[i];
+            if (p.Side == side && (p.AliveCount > 0 || p.Phase == WarAirPhase.Launching)) into.Add(p);
         }
-        into.Sort((a, b) =>
-        {
-            int c = a.FrontId.CompareTo(b.FrontId);
-            return c != 0 ? c : a.Id.CompareTo(b.Id);
-        });
+        into.Sort((a, b) => a.Id.CompareTo(b.Id));
     }
 
     public static void CollectSideGenerals(WarGeneralView[] source, in WarSnapshotView snap, byte side, List<WarGeneralView> into)
@@ -112,22 +142,6 @@ internal static class StrGeneralSeatModel
         _ => 3,
     };
 
-    public static void CollectFriendlyZonesByKind(in WarSnapshotView snap, byte side, WarZoneKind kind, List<WarZoneView> into)
-    {
-        into.Clear();
-        if (side == 0 || snap.Zones == null) return;
-        for (int i = 0; i < snap.Zones.Count; i++)
-        {
-            WarZoneView z = snap.Zones[i];
-            if (z.Owner == side && z.Kind == kind) into.Add(z);
-        }
-        into.Sort((a, b) =>
-        {
-            int c = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-            return c != 0 ? c : a.Id.CompareTo(b.Id);
-        });
-    }
-
     public static string FrontLabel(in WarSnapshotView snap, int frontId)
     {
         if (snap.Fronts != null)
@@ -141,13 +155,91 @@ internal static class StrGeneralSeatModel
         return "FRONT #" + frontId.ToString(CultureInfo.InvariantCulture);
     }
 
+    // Disambiguate same-side fronts sharing an HQ zone name by appending -> EnemyZone or compass bearing.
     public static string FrontLabel(in WarSnapshotView snap, WarFrontView front)
     {
         string zoneName = ZoneName(in snap, front.HqZoneId);
         string tag = front.IsFallbackLine ? " [FALLBACK]" : front.IsPlayerDrawn ? " [LINE]" : string.Empty;
-        if (!string.IsNullOrEmpty(zoneName))
-            return "#" + front.Id.ToString(CultureInfo.InvariantCulture) + " · " + zoneName.ToUpperInvariant() + tag;
-        return "FRONT #" + front.Id.ToString(CultureInfo.InvariantCulture) + tag;
+        if (string.IsNullOrEmpty(zoneName))
+            return "FRONT #" + front.Id.ToString(CultureInfo.InvariantCulture) + tag;
+
+        string disambig = string.Empty;
+        if (HasDuplicateHqName(in snap, in front, zoneName))
+        {
+            string enemyZone = FindOpposingZoneName(in snap, in front);
+            if (!string.IsNullOrEmpty(enemyZone))
+            {
+                disambig = " → " + enemyZone.ToUpperInvariant();
+            }
+            else if (MathF.Abs(front.FacingX) > 0.01f || MathF.Abs(front.FacingZ) > 0.01f)
+            {
+                disambig = " (" + CardinalDirection(front.FacingX, front.FacingZ) + ")";
+            }
+        }
+
+        return "#" + front.Id.ToString(CultureInfo.InvariantCulture) + " · " + zoneName.ToUpperInvariant() + disambig + tag;
+    }
+
+    private static bool HasDuplicateHqName(in WarSnapshotView snap, in WarFrontView front, string zoneName)
+    {
+        if (snap.Fronts == null) return false;
+        for (int i = 0; i < snap.Fronts.Count; i++)
+        {
+            WarFrontView other = snap.Fronts[i];
+            if (other.Id == front.Id || other.Side != front.Side) continue;
+            if (other.HqZoneId == front.HqZoneId) return true;
+            string otherName = ZoneName(in snap, other.HqZoneId);
+            if (!string.IsNullOrEmpty(otherName) && string.Equals(otherName, zoneName, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static string FindOpposingZoneName(in WarSnapshotView snap, in WarFrontView front)
+    {
+        if (front.Directive.ObjectiveId > 0)
+        {
+            string obj = ZoneName(in snap, front.Directive.ObjectiveId);
+            if (!string.IsNullOrEmpty(obj)) return obj;
+        }
+        if (snap.FrontLines == null || snap.Links == null || snap.Zones == null) return string.Empty;
+        for (int fl = 0; fl < snap.FrontLines.Count; fl++)
+        {
+            WarFrontLineView line = snap.FrontLines[fl];
+            if (line.ComponentId != front.ComponentId || line.LinkIds == null) continue;
+            for (int k = 0; k < line.LinkIds.Length; k++)
+            {
+                int linkId = line.LinkIds[k];
+                for (int li = 0; li < snap.Links.Count; li++)
+                {
+                    WarLinkView lk = snap.Links[li];
+                    if (lk.Id != linkId) continue;
+                    int enemyId = ZoneOwnerOf(in snap, lk.ZoneA) != front.Side ? lk.ZoneA
+                        : ZoneOwnerOf(in snap, lk.ZoneB) != front.Side ? lk.ZoneB : 0;
+                    if (enemyId > 0)
+                    {
+                        string name = ZoneName(in snap, enemyId);
+                        if (!string.IsNullOrEmpty(name)) return name;
+                    }
+                    break;
+                }
+            }
+        }
+        return string.Empty;
+    }
+
+    private static byte ZoneOwnerOf(in WarSnapshotView snap, int zoneId)
+    {
+        if (snap.Zones == null) return 0;
+        for (int i = 0; i < snap.Zones.Count; i++)
+            if (snap.Zones[i].Id == zoneId) return snap.Zones[i].Owner;
+        return 0;
+    }
+
+    private static string CardinalDirection(float fx, float fz)
+    {
+        if (MathF.Abs(fx) >= MathF.Abs(fz)) return fx >= 0f ? "E" : "W";
+        return fz >= 0f ? "N" : "S";
     }
 
     public static string ZoneName(in WarSnapshotView snap, int zoneId)
@@ -178,12 +270,6 @@ internal static class StrGeneralSeatModel
             z = sz / front.ControlPoints.Length;
             return true;
         }
-        if (front.HqZoneId != 0 && WarState.TryGetZone(front.HqZoneId, out WarZoneView hq))
-        {
-            x = hq.X;
-            z = hq.Z;
-            return true;
-        }
         if (snap.FrontLines != null)
         {
             for (int i = 0; i < snap.FrontLines.Count; i++)
@@ -196,100 +282,104 @@ internal static class StrGeneralSeatModel
                 return true;
             }
         }
+        if (front.HqZoneId != 0 && WarState.TryGetZone(front.HqZoneId, out WarZoneView hq))
+        {
+            x = hq.X;
+            z = hq.Z;
+            return true;
+        }
         x = z = 0f;
         return false;
     }
 
     public static string PostureLabel(WarPosture posture) => posture switch
     {
-        WarPosture.Attack => "ADVANCE",
+        WarPosture.Advance => "ADVANCE",
+        WarPosture.Breakthrough => "BREAKTHROUGH",
         WarPosture.FallBack => "FALL BACK",
         _ => "HOLD",
     };
 
-    public static string AggressivenessLabel(WarAggressiveness agg) => agg switch
+    public static string PostureShort(WarPosture posture) => posture switch
     {
-        WarAggressiveness.Careful => "CAREFUL",
-        WarAggressiveness.Rush => "RUSH",
-        _ => "BALANCED",
+        WarPosture.Advance => "ADVANCE",
+        WarPosture.Breakthrough => "BREAKTHRU",
+        WarPosture.FallBack => "FALL BACK",
+        _ => "HOLD",
     };
 
-    public static string ZoneKindLabel(WarZoneKind kind) => kind switch
+    public static string GroupTemplateLabel(WarGroupTemplate t) => t switch
     {
-        WarZoneKind.Airbase => "AIRBASE",
-        WarZoneKind.Factory => "FACTORY",
-        WarZoneKind.Port => "PORT",
-        WarZoneKind.OpsSite => "OPS SITE",
-        _ => "CITY",
+        WarGroupTemplate.Armor => "Armor",
+        WarGroupTemplate.Mechanized => "Mechanized",
+        WarGroupTemplate.AirDefense => "Air Defense",
+        WarGroupTemplate.FireSupport => "Fire Support",
+        WarGroupTemplate.AssaultRecon => "Recon / Eng",
+        WarGroupTemplate.Logistics => "Logistics",
+        _ => "Battle Group",
     };
 
-    public static string BrigadeTemplateLabel(WarBrigadeTemplate t) => t switch
+    public static string GroupTemplateShort(WarGroupTemplate t) => t switch
     {
-        WarBrigadeTemplate.Armored => "Armored",
-        WarBrigadeTemplate.Mech => "Mechanized",
-        WarBrigadeTemplate.Recon => "Recon",
-        WarBrigadeTemplate.ShoradSam => "SHORAD / SAM",
-        WarBrigadeTemplate.Artillery => "Artillery",
-        WarBrigadeTemplate.Engineer => "Engineer",
-        WarBrigadeTemplate.UrbanAssault => "Urban Assault",
-        WarBrigadeTemplate.ConvoyEscort => "Convoy Escort",
-        WarBrigadeTemplate.Logistics => "Logistics",
-        _ => "Brigade",
+        WarGroupTemplate.Armor => "ARM",
+        WarGroupTemplate.Mechanized => "MECH",
+        WarGroupTemplate.AirDefense => "SAM",
+        WarGroupTemplate.FireSupport => "FIRES",
+        WarGroupTemplate.AssaultRecon => "RCN",
+        WarGroupTemplate.Logistics => "LOG",
+        _ => "GRP",
     };
 
-    public static string BrigadeTemplateShort(WarBrigadeTemplate t) => t switch
+    public static string GroupMissionLabel(WarGroupMission m) => m switch
     {
-        WarBrigadeTemplate.Armored => "ARM",
-        WarBrigadeTemplate.Mech => "MECH",
-        WarBrigadeTemplate.Recon => "RCN",
-        WarBrigadeTemplate.ShoradSam => "SAM",
-        WarBrigadeTemplate.Artillery => "ARTY",
-        WarBrigadeTemplate.Engineer => "ENG",
-        WarBrigadeTemplate.UrbanAssault => "URB",
-        WarBrigadeTemplate.ConvoyEscort => "ESC",
-        WarBrigadeTemplate.Logistics => "LOG",
-        _ => "BDE",
-    };
-
-    public static string BrigadeMissionLabel(WarBrigadeMission m) => m switch
-    {
-        WarBrigadeMission.Frontline => "Frontline",
-        WarBrigadeMission.Fallback => "Fallback",
-        WarBrigadeMission.Garrison => "Garrison",
-        WarBrigadeMission.Patrol => "Patrol",
-        WarBrigadeMission.ConvoyEscort => "Convoy Escort",
-        WarBrigadeMission.FireSupport => "Fire Support",
-        WarBrigadeMission.Reserve => "Reserve",
-        WarBrigadeMission.MicroOverride => "MICRO OVERRIDE",
+        WarGroupMission.Frontline => "Frontline",
+        WarGroupMission.Fallback => "Fallback",
+        WarGroupMission.Garrison => "Garrison",
+        WarGroupMission.Reserve => "Reserve",
         _ => "Reserve",
     };
 
-    public static string BrigadeStanceLabel(WarBrigadeStance s) => s switch
+    public static string GroupStanceShort(WarGroupStance s) => s switch
     {
-        WarBrigadeStance.Aggressive => "AGGRESSIVE",
-        WarBrigadeStance.HoldFire => "HOLD FIRE",
-        WarBrigadeStance.Defensive => "DEFENSIVE",
-        _ => "BALANCED",
+        WarGroupStance.Aggressive => "AGG",
+        WarGroupStance.Defensive => "DEF",
+        WarGroupStance.HoldFire => "HOLD FIRE",
+        _ => "BAL",
     };
 
-    public static string CategoryShortLabel(WarProductionCategory cat) => cat switch
+    public static string AirPackageKindLabel(WarAirPackageKind kind) => kind switch
     {
-        WarProductionCategory.Economy => "ECON",
-        WarProductionCategory.Resources => "RES",
-        WarProductionCategory.LightAir => "L-AIR",
-        WarProductionCategory.HeavyRotaryAir => "H-AIR",
-        WarProductionCategory.ArmorMech => "ARMOR",
-        _ => "SAM/S",
+        WarAirPackageKind.CapSweep => "CAP Sweep",
+        WarAirPackageKind.CasStrike => "CAS Strike",
+        WarAirPackageKind.Sead => "SEAD Flight",
+        WarAirPackageKind.EscortedStrike => "Escorted Strike",
+        WarAirPackageKind.HeloAttack => "Helo Attack",
+        WarAirPackageKind.HeloGunshipEscort => "Gunship Escort",
+        WarAirPackageKind.HeloAirAssault => "Air Assault",
+        _ => "Air Package",
     };
 
-    public static string CategoryDefaultName(WarProductionCategory cat) => cat switch
+    public static string AirPackageKindShort(WarAirPackageKind kind) => kind switch
     {
-        WarProductionCategory.Economy => "Economy",
-        WarProductionCategory.Resources => "Resources",
-        WarProductionCategory.LightAir => "Fighters / Light Air",
-        WarProductionCategory.HeavyRotaryAir => "Heavy / Rotary Air",
-        WarProductionCategory.ArmorMech => "Armor & Mech",
-        _ => "SAM / Support",
+        WarAirPackageKind.CapSweep => "CAP",
+        WarAirPackageKind.CasStrike => "CAS",
+        WarAirPackageKind.Sead => "SEAD",
+        WarAirPackageKind.EscortedStrike => "STRIKE",
+        WarAirPackageKind.HeloAttack => "HELO",
+        WarAirPackageKind.HeloGunshipEscort => "ESCORT",
+        WarAirPackageKind.HeloAirAssault => "ASSAULT",
+        _ => "AIR",
+    };
+
+    public static string AirPhaseLabel(WarAirPhase phase) => phase switch
+    {
+        WarAirPhase.Launching => "LAUNCHING",
+        WarAirPhase.Ingress => "INGRESS",
+        WarAirPhase.OnStation => "ON STATION",
+        WarAirPhase.Engaging => "ENGAGING",
+        WarAirPhase.Rejoining => "REJOINING",
+        WarAirPhase.Rtb => "RTB",
+        _ => "ACTIVE",
     };
 
     public static string FormatDurationMmSs(float seconds)
@@ -303,8 +393,8 @@ internal static class StrGeneralSeatModel
     public static string GeneralStatusLabel(in WarGeneralView g) => g.Status switch
     {
         WarGeneralStatus.Ready => "READY",
-        WarGeneralStatus.InTransitRoad => "ROAD TRANSIT " + FormatDurationMmSs(g.TransitEtaS),
-        WarGeneralStatus.InTransitAir => "AIR TRANSIT " + FormatDurationMmSs(g.TransitEtaS),
+        WarGeneralStatus.InTransitRoad => "ROAD " + FormatDurationMmSs(g.TransitEtaS),
+        WarGeneralStatus.InTransitAir => "AIR " + FormatDurationMmSs(g.TransitEtaS),
         WarGeneralStatus.Kia => "KIA",
         _ => "READY",
     };
@@ -336,56 +426,6 @@ internal static class StrGeneralSeatModel
         }
     }
 
-    public static string FindGeneralName(IReadOnlyList<WarGeneralView> generals, int generalId, string fallback)
-    {
-        if (generalId > 0 && generals != null)
-        {
-            for (int i = 0; i < generals.Count; i++)
-            {
-                if (generals[i].Id == generalId)
-                {
-                    string prefix = string.IsNullOrWhiteSpace(generals[i].RankTitle) ? string.Empty : generals[i].RankTitle.Trim() + " ";
-                    return prefix + generals[i].Name;
-                }
-            }
-        }
-        return !string.IsNullOrWhiteSpace(fallback) ? FormatCommanderName(fallback) : "Unassigned";
-    }
-
-    public static string FormatReconEstimate(in WarReconZoneView r)
-    {
-        if (r.EstimatedUnitsMax <= 0 && r.Confidence01 <= 0.01f) return "Unknown";
-        if (r.EstimatedUnitsMin == r.EstimatedUnitsMax)
-            return r.EstimatedUnitsMin.ToString(CultureInfo.InvariantCulture);
-        return "~" + r.EstimatedUnitsMin.ToString(CultureInfo.InvariantCulture) + "-" +
-               r.EstimatedUnitsMax.ToString(CultureInfo.InvariantCulture);
-    }
-
-    public static string FormatReconAge(float gameTime, float lastObserved)
-    {
-        if (lastObserved <= 0f) return "UNSEEN";
-        float age = Math.Max(0f, gameTime - lastObserved);
-        if (age < 5f) return "LIVE";
-        if (age < 90f) return ((int)Math.Round(age)).ToString(CultureInfo.InvariantCulture) + "s ago";
-        int mins = (int)Math.Floor(age / 60f);
-        return mins.ToString(CultureInfo.InvariantCulture) + "m ago";
-    }
-
-    public static string TrenchStageLabel(byte stage, float progress01)
-    {
-        int pct = (int)Math.Round(Math.Clamp(progress01, 0f, 1f) * 100f);
-        if (stage == 0 && pct <= 0) return "None";
-        if (stage == 0) return "Digging " + pct.ToString(CultureInfo.InvariantCulture) + "%";
-        string name = stage switch
-        {
-            1 => "T1 Scrapes",
-            2 => "T2 Trenches",
-            3 => "T3 Bunkers",
-            _ => "T" + stage.ToString(CultureInfo.InvariantCulture) + " Fortified",
-        };
-        return pct > 0 ? name + " (" + pct.ToString(CultureInfo.InvariantCulture) + "%)" : name;
-    }
-
     public static float ComputeFrontEntrench01(in WarSnapshotView snap, in WarFrontView front)
     {
         if (front.EntrenchAvg01 > 0.001f) return Math.Clamp(front.EntrenchAvg01, 0f, 1f);
@@ -411,108 +451,33 @@ internal static class StrGeneralSeatModel
         return n > 0 ? sum / n : 0f;
     }
 
-    public static float ComputeFrontSupply01(in WarSnapshotView snap, in WarFrontView front)
-    {
-        if (front.HqZoneId != 0 && WarState.TryGetZone(front.HqZoneId, out WarZoneView hq))
-            return Math.Clamp(hq.Supply, 0f, 1f);
-        if (snap.FrontLines != null && snap.Links != null)
-        {
-            float sum = 0f;
-            int n = 0;
-            for (int fl = 0; fl < snap.FrontLines.Count; fl++)
-            {
-                WarFrontLineView line = snap.FrontLines[fl];
-                if (line.ComponentId != front.ComponentId || (line.SideA != front.Side && line.SideB != front.Side)) continue;
-                int[] ids = line.LinkIds;
-                for (int k = 0; k < ids.Length; k++)
-                {
-                    for (int li = 0; li < snap.Links.Count; li++)
-                    {
-                        if (snap.Links[li].Id != ids[k]) continue;
-                        sum += Math.Clamp(snap.Links[li].SupplyFlow, 0f, 1f);
-                        n++;
-                        break;
-                    }
-                }
-            }
-            if (n > 0) return sum / n;
-        }
-        return 0f;
-    }
-
-    public static int CountFrontBrigades(in WarSnapshotView snap, byte side, int frontId, out int aliveUnits, out int maxUnits)
+    public static int CountFrontGroups(in WarSnapshotView snap, byte side, int frontId, out int aliveUnits, out int maxUnits)
     {
         int count = 0;
         aliveUnits = 0;
         maxUnits = 0;
-        if (snap.Brigades != null)
+        if (snap.Groups != null)
         {
-            for (int i = 0; i < snap.Brigades.Length; i++)
+            for (int i = 0; i < snap.Groups.Length; i++)
             {
-                WarBrigadeView b = snap.Brigades[i];
-                if (b.Side != side || b.FrontId != frontId) continue;
+                WarGroupView g = snap.Groups[i];
+                if (g.Side != side || g.FrontId != frontId || g.AliveCount <= 0) continue;
                 count++;
-                aliveUnits += Math.Max(0, b.AliveCount);
-                maxUnits += Math.Max(0, b.MaxCount);
+                aliveUnits += Math.Max(0, g.AliveCount);
+                maxUnits += Math.Max(0, g.MaxCount);
             }
         }
         return count;
     }
 
-    public static void CountSideForces(
-        in WarSnapshotView snap,
-        byte side,
-        out int airbasesAndCities,
-        out int brigades,
-        out int vehicles)
-    {
-        airbasesAndCities = 0;
-        brigades = 0;
-        vehicles = 0;
-        if (side == 0) return;
-
-        if (snap.Zones != null)
-        {
-            for (int i = 0; i < snap.Zones.Count; i++)
-            {
-                WarZoneView z = snap.Zones[i];
-                if (z.Owner == side && (z.Kind == WarZoneKind.Airbase || z.Kind == WarZoneKind.Town))
-                    airbasesAndCities++;
-            }
-        }
-
-        if (snap.Brigades != null && snap.Brigades.Length > 0)
-        {
-            for (int i = 0; i < snap.Brigades.Length; i++)
-            {
-                WarBrigadeView b = snap.Brigades[i];
-                if (b.Side != side) continue;
-                brigades++;
-                vehicles += Math.Max(0, b.AliveCount);
-            }
-        }
-        else if (snap.Regiments != null)
-        {
-            for (int i = 0; i < snap.Regiments.Count; i++)
-            {
-                WarRegimentView r = snap.Regiments[i];
-                if (r.Side != side) continue;
-                brigades++;
-                vehicles += Math.Max(0, r.UnitCount);
-            }
-        }
-    }
-
     public static int PickDefaultFrontId(in WarSnapshotView snap, byte side, int preferredFrontId)
     {
         if (side == 0 || snap.Fronts == null) return 0;
-        bool hasPreferred = false;
         for (int i = 0; i < snap.Fronts.Count; i++)
         {
             WarFrontView f = snap.Fronts[i];
-            if (f.Side == side && f.Id == preferredFrontId) { hasPreferred = true; break; }
+            if (f.Side == side && f.Id == preferredFrontId) return preferredFrontId;
         }
-        if (hasPreferred) return preferredFrontId;
 
         for (int i = 0; i < snap.Fronts.Count; i++)
             if (snap.Fronts[i].Side == side && snap.Fronts[i].Directive.Priority == WarPriority.Main)
@@ -534,7 +499,7 @@ internal static class StrGeneralSeatModel
         {
             WarFrontView f = snap.Fronts[i];
             if (f.Side != side) continue;
-            int w = f.RegimentCount * 16 + f.LinkCount;
+            int w = f.GroupCount * 16 + f.LinkCount;
             if (w > bestWeight) { bestWeight = w; bestId = f.Id; }
         }
         return bestId;
@@ -565,20 +530,11 @@ internal static class StrGeneralSeatModel
             WarFrontView f = snap.Fronts[i];
             if (f.Side != side || string.IsNullOrWhiteSpace(f.PlanSentence)) continue;
             if (f.Directive.Priority == WarPriority.Main) return f.PlanSentence;
-            int w = f.Id == activeFrontId ? int.MaxValue : f.RegimentCount * 16 + f.LinkCount;
+            int w = f.Id == activeFrontId ? int.MaxValue : f.GroupCount * 16 + f.LinkCount;
             if (w > bestWeight) { bestWeight = w; best = f.PlanSentence; }
         }
         return best;
     }
-
-    public static string CommanderTraitText(WarCommanderTrait trait) => trait switch
-    {
-        WarCommanderTrait.Spearhead => "SPEARHEAD (+20% ATK)",
-        WarCommanderTrait.Engineer => "ENGINEER (+25% TRENCH, +15% DEF)",
-        WarCommanderTrait.Signal => "SIGNAL (+15% SUPPLY)",
-        WarCommanderTrait.Quartermaster => "QUARTERMASTER (+15% RDY)",
-        _ => "STANDARD",
-    };
 
     public static string DoctrineLabel(WarDoctrine doc) => doc switch
     {
@@ -592,10 +548,11 @@ internal static class StrGeneralSeatModel
     {
         WarDoctrine.TotalWar => "2 offensives at once",
         WarDoctrine.Fortress => "2x trench speed · +35% front defense",
-        WarDoctrine.ShadowWar => "-30% OPS pool cost",
+        WarDoctrine.ShadowWar => "-30% OP cost",
         _ => "No doctrine enacted",
     };
 
+    // Canonical strength+airbase-weighted Momentum share shared by THEATER tab & StrMapToolbar.
     public static float ComputeMomentumShare(in WarSnapshotView snap, byte side)
     {
         if (snap.Zones == null || snap.Zones.Count == 0 || side == 0) return 0.5f;
@@ -612,12 +569,32 @@ internal static class StrGeneralSeatModel
         return sum > 0.01f ? Math.Clamp(friendly / sum, 0.05f, 0.95f) : 0.5f;
     }
 
-    public static string FormatCommanderName(string rawName)
+    public static int ComputeMomentumPct(in WarSnapshotView snap, byte side) =>
+        Math.Clamp((int)Math.Round(ComputeMomentumShare(in snap, side) * 100f), 5, 95);
+
+    // 5s EMA trend eliminates per-tick trend flicker while preserving real directional shifts.
+    public static string UpdateMomentumTrend(byte side, float share01, float nowSeconds)
     {
-        if (string.IsNullOrWhiteSpace(rawName)) return "COMMANDER";
-        string upper = rawName.Trim().ToUpperInvariant();
-        if (upper.StartsWith("GEN.", StringComparison.Ordinal) || upper.StartsWith("GEN ", StringComparison.Ordinal))
-            return upper;
-        return "GEN. " + upper;
+        float clamped = Math.Clamp(share01, 0f, 1f);
+        if (side == 0 || momentumEmaSide != side || momentumEmaValue < 0f || momentumEmaTime < 0f || nowSeconds < momentumEmaTime)
+        {
+            momentumEmaSide = side;
+            momentumEmaValue = clamped;
+            momentumEmaTime = nowSeconds;
+            return clamped >= 0.55f ? "holding" : "steady";
+        }
+
+        float dt = nowSeconds - momentumEmaTime;
+        if (dt > 0.05f)
+        {
+            float alpha = 1f - MathF.Exp(-Math.Min(dt, 10f) / MomentumEmaTauSeconds);
+            momentumEmaValue += (clamped - momentumEmaValue) * alpha;
+            momentumEmaTime = nowSeconds;
+        }
+
+        float delta = clamped - momentumEmaValue;
+        if (delta >= 0.012f) return "rising";
+        if (delta <= -0.012f) return "falling";
+        return clamped >= 0.55f ? "holding" : "steady";
     }
 }

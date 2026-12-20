@@ -24,7 +24,7 @@ internal readonly struct OpsActionDef
     public readonly byte MinTier;
     public readonly byte Mode;
 
-    /// <summary>The same mission with its Pool cost, duration, cooldown and reach scaled (a player's authorization mastery).</summary>
+    /// <summary>The same mission with its OP cost, duration, cooldown and reach scaled (a player's authorization mastery).</summary>
     public OpsActionDef Scaled(float costFactor, float durationFactor, float cooldownFactor, float rangeFactor) => new OpsActionDef(
         ActionId, Family, RequiredSite, Label, Cost * costFactor, DurationS * durationFactor, CooldownS * cooldownFactor,
         RangeM * rangeFactor, EffectStat, EffectOp, EffectFactor, EffectTag, EffectNote, MinTier, Enabled, Mode);
@@ -73,11 +73,8 @@ internal static class OpsDefinitions
 
     public const float JamRadarRangeFactor = 0.55f;
 
-    public static float EffectiveCost(float baseCost, float costFactor)
-    {
-        float factor = float.IsFinite(costFactor) && costFactor > 0f ? costFactor : 1f;
-        return MathF.Max(1f, baseCost * factor);
-    }
+    public static float EffectiveCost(float baseCost, float costFactor) =>
+        OpsEconomy.EffectiveOpCost(baseCost, costFactor);
     public const float JamRadarDurationS = 45f;
     public const float JamRadarCooldownS = 50f;
     public const float JamRadarCost = 18f;
@@ -103,23 +100,23 @@ internal static class OpsDefinitions
             "strength", WarEffectOp.Add, -0.18f, "barrage", "8 shells, suppress zone", minTier: 1),
         new OpsActionDef(
             WarOpsActionId.PrecisionStrike, WarOpsFamily.Fires, WarOpsSiteKind.Artillery,
-            "PRECISION", 25f, 10f, 50f, 26000f,
+            "PRECISION", 32f, 10f, 50f, 26000f,
             JamRadarStat, WarEffectOp.Multiply, 0.65f, "precision_strike", "Guided round on SAM or site", minTier: 3),
         new OpsActionDef(
             WarOpsActionId.SmokeEmp, WarOpsFamily.Fires, WarOpsSiteKind.Artillery,
-            "SMOKE/EMP", 15f, 30f, 45f, 20000f,
+            "SMOKE/EMP", 16f, 30f, 45f, 20000f,
             "readiness", WarEffectOp.Freeze, 0f, "smoke_emp", "Smoke and EMP airburst", minTier: 2),
         new OpsActionDef(
             WarOpsActionId.ReconPass, WarOpsFamily.Space, WarOpsSiteKind.Satellite,
-            "RECON PASS", 15f, 60f, 60f, OpsOrbit.TaskRangeM,
-            "recon", WarEffectOp.Add, 1f, "recon_pass", "Reveal units on the next pass", minTier: 1),
+            "ORBITAL SCAN", 15f, 60f, 60f, OpsOrbit.FootprintM,
+            "recon", WarEffectOp.Add, 1f, "recon_pass", "Reveal units in satellite footprint", minTier: 1),
         new OpsActionDef(
             WarOpsActionId.MoverTracking, WarOpsFamily.Space, WarOpsSiteKind.Satellite,
-            "GMTI TRACK", 20f, 60f, 75f, OpsOrbit.TaskRangeM,
-            "tracking", WarEffectOp.Add, 1f, "mover_track", "Track convoys on the next pass", minTier: 2),
+            "GMTI TRACK", 22f, 60f, 75f, OpsOrbit.FootprintM,
+            "tracking", WarEffectOp.Add, 1f, "mover_track", "Track convoys in satellite footprint", minTier: 2),
         new OpsActionDef(
             WarOpsActionId.AsatLaunch, WarOpsFamily.Space, WarOpsSiteKind.LaunchPad,
-            "ASAT LAUNCH", 35f, 45f, 90f, 200000f,
+            "ASAT LAUNCH", 40f, 45f, 90f, 200000f,
             "space_denial", WarEffectOp.Freeze, 0f, "asat_launch", "Kill the hostile satellite", minTier: 3),
         new OpsActionDef(
             WarOpsActionId.JamRadar, WarOpsFamily.Cyber, WarOpsSiteKind.EwTruck,
@@ -127,28 +124,28 @@ internal static class OpsDefinitions
             JamRadarStat, WarEffectOp.Multiply, JamRadarRangeFactor, JamRadarTag, "Hostile radar range -45%", minTier: 1),
         new OpsActionDef(
             WarOpsActionId.AdNetDown, WarOpsFamily.Cyber, WarOpsSiteKind.DataCenter,
-            "AD NET DOWN", 28f, 35f, 70f, 80000f,
+            "AD NET DOWN", 38f, 35f, 70f, 80000f,
             JamRadarStat, WarEffectOp.Multiply, AdNetDownFactor, AdNetDownTag, "SAM launches blocked", minTier: 3),
         new OpsActionDef(
             WarOpsActionId.CommsBlackout, WarOpsFamily.Cyber, WarOpsSiteKind.DataCenter,
-            "BLACKOUT", 24f, 35f, 65f, 80000f,
+            "BLACKOUT", 26f, 35f, 65f, 80000f,
             CommsBlackoutStat, WarEffectOp.Freeze, 0f, CommsBlackoutTag, "C2 and datalink cut", minTier: 2),
         new OpsActionDef(
             WarOpsActionId.Lase, WarOpsFamily.Sof, WarOpsSiteKind.SofCamp,
-            "SOF LASE", 12f, 40f, 45f, SofRangeM,
+            "SOF LASE", 16f, 40f, 45f, SofRangeM,
             StrikeAccuracyStat, WarEffectOp.Add, 0.35f, "sof_lase", "Team lases the best target", minTier: 2),
         new OpsActionDef(
             WarOpsActionId.Sabotage, WarOpsFamily.Sof, WarOpsSiteKind.SofCamp,
-            "SABOTAGE", 25f, 50f, 75f, SofRangeM,
+            "SABOTAGE", 32f, 50f, 75f, SofRangeM,
             "supply", WarEffectOp.Multiply, 0.45f, "sof_sabotage", "Team cuts supply, hits a site", minTier: 3),
         new OpsActionDef(
             WarOpsActionId.WatchPost, WarOpsFamily.Sof, WarOpsSiteKind.SofCamp,
-            "WATCH POST", 10f, 90f, 60f, SofRangeM,
+            "WATCH POST", 12f, 90f, 60f, SofRangeM,
             EarlyWarningStat, WarEffectOp.Add, 1f, "sof_watch", "Team spots ground contacts", minTier: 1),
         new OpsActionDef(
             WarOpsActionId.TungstenRod, WarOpsFamily.Space, WarOpsSiteKind.LaunchPad,
-            "TUNGSTEN ROD", 60f, 35f, 120f, OpsOrbit.TaskRangeM,
-            "strength", WarEffectOp.Add, -0.35f, "orbital_rod", "Cut zone strength on impact", minTier: 3),
+            "TUNGSTEN ROD", 85f, 35f, 120f, 1000000f,
+            "strength", WarEffectOp.Add, -0.35f, "orbital_rod", "Kinetic rod strike in footprint", minTier: 3),
     };
 
     public static IReadOnlyList<OpsActionDef> AllActions => Actions;

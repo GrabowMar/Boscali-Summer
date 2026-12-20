@@ -84,8 +84,8 @@ internal sealed class SupportModule : FeatureModule
 
         if (!Application.isBatchMode)
         {
-            SupportMapMode.ReadOrbit = OpsMapLayer.ReadOrbit;
-            ctx.OnTeardown(() => SupportMapMode.ReadOrbit = null);
+            SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite;
+            ctx.OnTeardown(() => SupportMapMode.ReadSatellite = null);
             SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot;
             ctx.OnTeardown(() => SupportMapMode.ReadPlot = null);
             ctx.AddMfdPage(new OpsSitesPanel(enabled));

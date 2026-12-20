@@ -1,6 +1,135 @@
+using System;
 using UnityEngine;
+using BoscaliSummer.Core.Ai.Flight.Control;
+using BoscaliSummer.Core.Ai.Flight.Game;
+using BoscaliSummer.Core.Ai.Flight.Guidance;
+using BoscaliSummer.Core.Ai.Flight.Limits;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Ai.Flight;
+
+/// <summary>
+/// Holds the player's mothership in a level, speed-regulated orbit (fixed-wing) or station hover (rotary/tiltwing)
+/// while the player pilots a linked drone, using <see cref="FixedWingPipeline"/> + <see cref="HoldGuidance"/> so
+/// banked turns never induce climb-stall spirals or afterburner runaway.
+/// </summary>
+internal sealed class DroneHomeHold
+{
+    private const float BankCapDeg = 40f;
+    private const float FloorProbeInterval = 0.2f;
+    private const float HoldAggression = 0.35f;
+
+    private HomeOrbitHold orbit;
+    private AircraftSensor sensor;
+    private FixedWingPipeline pipeline;
+    private AirframeProfile profile;
+    private float holdSpeed;
+    private float floorY = float.NaN;
+    private float nextFloorProbe;
+    private bool tracked;
+
+    public void Capture(Aircraft home)
+    {
+        Reset();
+        if (home == null) return;
+        bool isRotary = home.autopilot is AutopilotHelo || home.autopilot is AutopilotTiltwing;
+        GlobalPosition pos = home.GlobalPosition();
+        Vector3 fwd = home.transform.forward;
+        orbit = HomeOrbitHold.Capture(
+            new Vec3(pos.x, pos.y, pos.z),
+            new Vec3(fwd.x, fwd.y, fwd.z),
+            home.radarAlt,
+            isRotary);
+
+        if (!isRotary && home.autopilot is AutopilotPlane)
+        {
+            sensor = new AircraftSensor();
+            pipeline = new FixedWingPipeline();
+            profile = AirframeProfiles.For(home, null);
+            holdSpeed = HomeOrbitHold.HoldSpeed(home.speed, profile.MinimumSpeed(1f), profile.CornerSpeed);
+        }
+    }
+
+    public void Reset()
+    {
+        orbit = default;
+        sensor = null;
+        pipeline = null;
+        profile = null;
+        holdSpeed = 0f;
+        floorY = float.NaN;
+        nextFloorProbe = 0f;
+        tracked = false;
+    }
+
+    public void Step(Aircraft home)
+    {
+        if (home == null) return;
+        ControlInputs inputs = home.GetInputs();
+        if (home.IsLanded())
+        {
+            inputs.throttle = 0f;
+            inputs.brake = 1f;
+            inputs.pitch = inputs.roll = inputs.yaw = 0f;
+            home.FilterInputs();
+            return;
+        }
+
+        if (pipeline != null && profile != null && sensor != null && !home.IsAutoHoverEnabled())
+        {
+            float dt = Time.fixedDeltaTime;
+            AircraftState state = sensor.Read(home, dt);
+            if (!tracked)
+            {
+                pipeline.Track(state, EngineSticks.ToPure(ControlWriter.Read(inputs)), profile);
+                tracked = true;
+            }
+
+            if (Time.time >= nextFloorProbe)
+            {
+                nextFloorProbe = Time.time + FloorProbeInterval;
+                floorY = TerrainProbe.LookAhead(state.Pos, state.Vel);
+            }
+
+            Vec3 aim = orbit.AimPoint(state.Pos, state.RadarAlt, out _);
+            float targetAlt = Scalar.IsFinite(floorY)
+                ? System.Math.Max(aim.Y, floorY + HomeOrbitHold.MinSafePlaneRadarAlt)
+                : aim.Y;
+            var spec = new HoldSpec
+            {
+                Lateral = LateralHold.Heading,
+                Vertical = VerticalHold.Altitude,
+                Speed = true,
+                HeadingDeg = Vec3.HeadingDeg(aim - state.Pos),
+                AltitudeM = targetAlt,
+                SpeedMps = holdSpeed,
+                BankCapDeg = BankCapDeg,
+            };
+            GuidanceCommand guidance = HoldGuidance.Evaluate(spec, state, profile);
+            var ctx = new LimitContext
+            {
+                FloorY = floorY,
+                Clearance = HomeOrbitHold.MinSafePlaneRadarAlt,
+                Aggression = HoldAggression,
+            };
+            ControlOutput output = pipeline.Step(guidance, state, ctx, profile, dt);
+            ControlWriter.Fly(home, output, AirframeClass.FixedWing);
+            return;
+        }
+
+        GlobalPosition position = home.GlobalPosition();
+        Vec3 aimVec = orbit.AimPoint(new Vec3(position.x, position.y, position.z), home.radarAlt, out _);
+        GlobalPosition aimPos = new GlobalPosition(aimVec.X, aimVec.Y, aimVec.Z);
+        inputs.brake = 0f;
+        if (home.autopilot != null)
+        {
+            Vector3 heading = new Vector3(orbit.Heading.X, 0f, orbit.Heading.Z);
+            if (heading.sqrMagnitude < 1e-4f) heading = Vector3.forward;
+            home.autopilot.AutoAim(aimPos, 0f, heading, Vector3.zero, false);
+        }
+        home.FilterInputs();
+    }
+}
 
 internal static class DroneFlightController
 {

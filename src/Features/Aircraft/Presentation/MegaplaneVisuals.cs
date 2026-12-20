@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
@@ -46,7 +47,17 @@ internal sealed class MegaplaneFx : MonoBehaviour
             if (debris == null && p.disintegrationEffects is GameObject[] f && f.Length > 0) debris = f[0];
             if (snap == null && p.Joints != null)
                 foreach (PartJoint j in p.Joints) if (j != null && j.breakSound != null) { snap = j.breakSound; break; }
-            if (p.gameObject == gameObject) continue;
+            if (p.gameObject == gameObject)
+            {
+                AeroPart rootPart = p;
+                Vector3[] rootPoints = Sample(rootPart, surfaceVertices);
+                skin[rootPart] = rootPoints;
+                Vector3 rootSum = Vector3.zero;
+                for (int i = 0; i < rootPoints.Length; i++) rootSum += rootPoints[i];
+                centre[rootPart] = rootSum / rootPoints.Length;
+                rootPart.onApplyDamage += e => Hurt(rootPart);
+                continue;
+            }
             AeroPart part = p;
             Vector3[] points = Sample(part, surfaceVertices);
             skin[part] = points;
@@ -122,7 +133,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
             return;
         }
         // Critical sections only ever detach on the dying path; the replicated disabled flag can arrive after this RPC.
-        bool deathBlow = MegaplaneDamage.Critical.Contains(part.name);
+        bool deathBlow = MegaplaneDamage.IsCritical(part);
         bool engine = engines.Contains(part), burning = stage.TryGetValue(part, out int s) && s >= 2;
         if (burning || deathBlow || engine) Spawn(fireball, part, engine ? 1.7f : deathBlow ? 1.4f : .90f, root);
         Spawn(debris, part, .85f, root);
@@ -131,7 +142,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
         // The stump left on the hull trails what the piece carried, like a native damaged section: fire where it
         // burned or held engines, smoke otherwise, so a crippled Groza is readable from far off.
         AeroPart stump = damage.Mount(part);
-        if (stump != null && !damage.Gone(stump) && !deathBlow)
+        if (stump != null && damage != null && !damage.Gone(stump) && !deathBlow)
             Expire(Spawn(burning || engine ? fire : smoke, stump, engine ? 1.1f : .85f, part.transform.position), 45f);
         if (trails.TryGetValue(part, out GameObject[] trail)) Expire(trail[0], 15f);
         Snap(part);
@@ -233,7 +244,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
             AeroPart part = partList[i];
             // The blast wounds and sets fires but never destroys a section by itself (a wing root would drop the
             // whole wing); the fire it starts finishes the job, which gives the crew time to see it coming.
-            if (damage.Gone(part) || MegaplaneDamage.Critical.Contains(part.name) || part.hitPoints <= 5f ||
+            if (damage.Gone(part) || MegaplaneDamage.IsCritical(part) || part.hitPoints <= 5f ||
                 (Centre(part) - at).sqrMagnitude > BlastRadius * BlastRadius) continue;
             part.TakeDamage(0f, 0f, 0f, 0f, Mathf.Min(UnityEngine.Random.Range(BlastMin, BlastMax), part.hitPoints - 5f), PersistentID.None);
             damage.AfterHit(part);
@@ -314,7 +325,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
             if (damage.Gone(part)) continue;
             if (part.hitPoints >= Stages[s.Value - 1]) { Hurt(part); continue; }
 
-            if (!aircraft.IsServer || s.Value < 2 || !MegaplaneDamage.Detachable(part) || MegaplaneDamage.Critical.Contains(part.name)) continue;
+            if (!aircraft.IsServer || s.Value < 2 || !MegaplaneDamage.Detachable(part) || MegaplaneDamage.IsCritical(part)) continue;
             if (engines.Contains(part) && UnityEngine.Random.value < (s.Value >= 3 ? CookOffChanceHeavy : CookOffChance))
             {
                 damage.Break(part);
@@ -333,7 +344,7 @@ internal sealed class MegaplaneLights : MonoBehaviour
     private static readonly int BaseColor = ShaderIds.BaseColor;
     private static readonly int ColorId = ShaderIds.Color;
 
-    private enum Pattern { Steady, Strobe, Beacon }
+    private enum Pattern { Steady, Strobe, Beacon, Gear }
 
     private sealed class Lamp
     {
@@ -348,6 +359,15 @@ internal sealed class MegaplaneLights : MonoBehaviour
     private Aircraft aircraft;
     private MegaplaneReactor reactor;
     private readonly List<Lamp> lamps = new List<Lamp>();
+    private readonly List<Light> gearSpots = new List<Light>();
+    private bool gearSpotsOn;
+    private Renderer eyebrowRenderer;
+    private int eyebrowAmberSlot = -1;
+    private int eyebrowRedSlot = -1;
+    private MaterialPropertyBlock eyebrowAmberOff;
+    private MaterialPropertyBlock eyebrowRedOff;
+    private bool eyebrowAmberOn = true;
+    private bool eyebrowRedOn = true;
 
     internal static bool IsFixture(string name) => name.StartsWith("Det_lights_", StringComparison.Ordinal) ||
         name.StartsWith("TipLamp_", StringComparison.Ordinal);
@@ -359,8 +379,15 @@ internal sealed class MegaplaneLights : MonoBehaviour
         foreach (MeshRenderer fixture in GetComponentsInChildren<MeshRenderer>(true))
         {
             string name = fixture.name;
+            if (name == "FlightDeck_EyebrowWarnings")
+            {
+                InitEyebrow(fixture);
+                continue;
+            }
             if (!IsFixture(name)) continue;
-            Pattern rhythm = name.EndsWith("_strobe", StringComparison.Ordinal) ? Pattern.Strobe :
+            bool isGearLamp = name.StartsWith("Det_lights_nosegear_", StringComparison.Ordinal);
+            Pattern rhythm = isGearLamp ? Pattern.Gear :
+                name.EndsWith("_strobe", StringComparison.Ordinal) ? Pattern.Strobe :
                 name.EndsWith("_beacon", StringComparison.Ordinal) ? Pattern.Beacon : Pattern.Steady;
             AeroPart owner = fixture.GetComponentInParent<AeroPart>(true);
             Material[] materials = fixture.sharedMaterials;
@@ -381,27 +408,128 @@ internal sealed class MegaplaneLights : MonoBehaviour
                 }
                 lamps.Add(new Lamp { Fixture = fixture, Owner = owner, Slot = slot, Rhythm = rhythm, Unlit = unlit });
             }
+            if (isGearLamp && !GameManager.IsHeadless && !Application.isBatchMode)
+            {
+                var beamGo = new GameObject("GrozaLandingSpot_" + name);
+                beamGo.transform.SetParent(fixture.transform, false);
+                beamGo.transform.localPosition = fixture.bounds.center != Vector3.zero
+                    ? fixture.transform.InverseTransformPoint(fixture.bounds.center)
+                    : new Vector3(0f, -5.09f, 1.15f);
+                beamGo.transform.localRotation = Quaternion.Euler(6f, 0f, 0f);
+                var spot = beamGo.AddComponent<Light>();
+                spot.type = LightType.Spot;
+                spot.color = new Color(1f, 0.95f, 0.86f);
+                spot.range = 90f;
+                spot.spotAngle = 40f;
+                spot.innerSpotAngle = 22f;
+                spot.intensity = 3.2f;
+                spot.shadows = LightShadows.None;
+                spot.enabled = false;
+                gearSpots.Add(spot);
+            }
         }
+    }
+
+    private void InitEyebrow(MeshRenderer renderer)
+    {
+        eyebrowRenderer = renderer;
+        Material[] mats = renderer.sharedMaterials;
+        for (int i = 0; i < mats.Length; i++)
+        {
+            Material m = mats[i];
+            if (m == null) continue;
+            if (m.name == "BS_Megaplane_CrewAmber_Emit")
+            {
+                eyebrowAmberSlot = i;
+                eyebrowAmberOff = BuildDimBlock(m);
+            }
+            else if (m.name == "BS_Megaplane_DeckWarn_Emit")
+            {
+                eyebrowRedSlot = i;
+                eyebrowRedOff = BuildDimBlock(m);
+            }
+        }
+    }
+
+    private static MaterialPropertyBlock BuildDimBlock(Material material)
+    {
+        var block = new MaterialPropertyBlock();
+        block.SetColor(Emission, Color.black);
+        int baseId = material.HasProperty(BaseColor) ? BaseColor : ColorId;
+        if (material.HasProperty(baseId))
+        {
+            Color tint = material.GetColor(baseId);
+            Color dim = tint * .20f;
+            dim.a = tint.a;
+            block.SetColor(baseId, dim);
+        }
+        return block;
     }
 
     private void Update()
     {
         bool power = aircraft != null && !aircraft.disabled && (reactor == null || reactor.AvailablePower > 0f);
+        bool gearDown = power && aircraft != null && aircraft.NetworkgearDeployed;
         float now = Time.time;
         float phase = now % StrobePeriod;
         bool strobe = phase < .06f || phase >= .15f && phase < .21f;
         bool beacon = (now + BeaconPeriod / 3f) % BeaconPeriod < .12f;
-        foreach (Lamp lamp in lamps)
+        for (int i = 0; i < lamps.Count; i++)
         {
+            Lamp lamp = lamps[i];
             bool attached = lamp.Owner != null && !lamp.Owner.IsDetached();
-            Set(lamp, power && attached && (lamp.Rhythm == Pattern.Steady ||
-                (lamp.Rhythm == Pattern.Strobe ? strobe : beacon)));
+            bool active = lamp.Rhythm == Pattern.Gear
+                ? gearDown && attached
+                : power && attached && (lamp.Rhythm == Pattern.Steady ||
+                    (lamp.Rhythm == Pattern.Strobe ? strobe : beacon));
+            Set(lamp, active);
+        }
+        if (gearSpotsOn != gearDown)
+        {
+            gearSpotsOn = gearDown;
+            for (int i = 0; i < gearSpots.Count; i++)
+                if (gearSpots[i] != null) gearSpots[i].enabled = gearDown;
+        }
+        if (eyebrowRenderer != null)
+        {
+            bool warnBlink = (now % 0.50f) < 0.28f;
+            bool lowSink = power && aircraft != null && !aircraft.NetworkgearDeployed &&
+                           aircraft.radarAlt < 140f && aircraft.rb != null && aircraft.rb.linearVelocity.y < -6f;
+            bool critCore = power && reactor != null && reactor.State >= 7;
+            bool amber = lowSink && warnBlink;
+            bool red = critCore && warnBlink;
+            if (eyebrowAmberSlot >= 0 && eyebrowAmberOn != amber)
+            {
+                eyebrowAmberOn = amber;
+                eyebrowRenderer.SetPropertyBlock(amber ? null : eyebrowAmberOff, eyebrowAmberSlot);
+            }
+            if (eyebrowRedSlot >= 0 && eyebrowRedOn != red)
+            {
+                eyebrowRedOn = red;
+                eyebrowRenderer.SetPropertyBlock(red ? null : eyebrowRedOff, eyebrowRedSlot);
+            }
         }
     }
 
     private void OnDisable()
     {
-        foreach (Lamp lamp in lamps) Set(lamp, false);
+        for (int i = 0; i < lamps.Count; i++) Set(lamps[i], false);
+        gearSpotsOn = false;
+        for (int i = 0; i < gearSpots.Count; i++)
+            if (gearSpots[i] != null) gearSpots[i].enabled = false;
+        if (eyebrowRenderer != null)
+        {
+            if (eyebrowAmberSlot >= 0 && eyebrowAmberOn)
+            {
+                eyebrowAmberOn = false;
+                eyebrowRenderer.SetPropertyBlock(eyebrowAmberOff, eyebrowAmberSlot);
+            }
+            if (eyebrowRedSlot >= 0 && eyebrowRedOn)
+            {
+                eyebrowRedOn = false;
+                eyebrowRenderer.SetPropertyBlock(eyebrowRedOff, eyebrowRedSlot);
+            }
+        }
     }
 
     private static void Set(Lamp lamp, bool on)
@@ -557,17 +685,30 @@ internal sealed class MegaplaneCabinLights : MonoBehaviour
 internal sealed class MegaplaneFans : MonoBehaviour
 {
     private const float BigRate = 420f, SmallRate = 640f, Idle = .22f, SpoolUp = .12f, SpoolDown = .08f;
+    private const int LiftGroupBase = 8;
+    private const int NoseGroupBase = 12;
     private static readonly int BaseColorId = ShaderIds.BaseColor;
     private static readonly int EmissionColorId = ShaderIds.EmissionColor;
-    private static readonly Color GlowTint = new Color(1f, .42f, .12f, 1f);
+    private static readonly Quaternion DownwardExhaust = Quaternion.LookRotation(Vector3.up);
+
     private Aircraft aircraft;
     private MegaplaneReactor reactor;
+    private MegaplaneFlight flight;
+    private AircraftThrustFx thrustFx;
     private Transform[] fans;
     private Quaternion[] rest, blurRest;
     private AeroPart[] engines;
+    private bool[] fanAttached;
+    private bool attachmentDirty;
     private Renderer[] blurRenderers, glowRenderers;
+    private Renderer[] liftGlowRenderers;
+    private AeroPart[] liftOwners;
+    private MegaplaneNoseFan[] noseFans;
     private MaterialPropertyBlock propBlock;
+    private Color glowTint;
+    private Color liftGlowTint;
     private float[] rate, angle, rotorSpeed;
+    private int liftCount, noseCount;
 
     internal float Spool { get; private set; }
     internal int Count => fans?.Length ?? 0;
@@ -576,25 +717,55 @@ internal sealed class MegaplaneFans : MonoBehaviour
     {
         aircraft = GetComponent<Aircraft>();
         reactor = GetComponent<MegaplaneReactor>();
+        flight = GetComponent<MegaplaneFlight>();
         var fanList = new List<Transform>(8);
-        foreach (Transform t in GetComponentsInChildren<Transform>(true))
-            if (t.name.StartsWith("Fan_Pod_")) fanList.Add(t);
+        var liftGlowList = new List<Renderer>(4);
+        var noseFanList = new List<MegaplaneNoseFan>(2);
+        Transform[] allTransforms = GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < allTransforms.Length; i++)
+        {
+            Transform t = allTransforms[i];
+            if (t == null) continue;
+            if (t.name.StartsWith("Fan_Pod_", StringComparison.Ordinal)) fanList.Add(t);
+            else if (t.name.StartsWith("LiftGlow_", StringComparison.Ordinal) && t.TryGetComponent(out Renderer lg))
+                liftGlowList.Add(lg);
+            else if (t.TryGetComponent(out MegaplaneNoseFan nf))
+                noseFanList.Add(nf);
+        }
         fans = fanList.ToArray();
         engines = new AeroPart[fans.Length];
+        fanAttached = new bool[fans.Length];
         rest = new Quaternion[fans.Length];
         rate = new float[fans.Length];
         for (int i = 0; i < fans.Length; i++)
         {
             Transform t = fans[i];
             engines[i] = t.GetComponentInParent<AeroPart>(true);
+            if (engines[i] != null) engines[i].OnDetach += OnEngineDetach;
+            fanAttached[i] = t != null && t.IsChildOf(transform);
             rest[i] = t.localRotation;
-            rate[i] = t.name.EndsWith("1") || t.name.EndsWith("2") ? BigRate : SmallRate;
+            bool inner = t.name.EndsWith("1", StringComparison.Ordinal) || t.name.EndsWith("2", StringComparison.Ordinal);
+            rate[i] = inner ? BigRate : SmallRate;
         }
         angle = new float[fans.Length];
         rotorSpeed = new float[fans.Length];
+        liftGlowRenderers = liftGlowList.ToArray();
+        liftOwners = new AeroPart[liftGlowRenderers.Length];
+        for (int i = 0; i < liftGlowRenderers.Length; i++)
+        {
+            liftOwners[i] = liftGlowRenderers[i].GetComponentInParent<AeroPart>(true);
+            liftGlowRenderers[i].enabled = false;
+        }
+        noseFans = noseFanList.ToArray();
         propBlock = new MaterialPropertyBlock();
+        if (!GameManager.IsHeadless && !Application.isBatchMode)
+        {
+            CockpitThemePalette pal = CockpitThemePalette.Resolve(CockpitThemePreset.GrozaHeavy);
+            glowTint = pal.Caution;
+            liftGlowTint = pal.Accent;
+        }
 
-        var allRenderers = GetComponentsInChildren<Renderer>(true);
+        Renderer[] allRenderers = GetComponentsInChildren<Renderer>(true);
         blurRenderers = new Renderer[fans.Length];
         blurRest = new Quaternion[fans.Length];
         glowRenderers = new Renderer[fans.Length];
@@ -622,20 +793,116 @@ internal sealed class MegaplaneFans : MonoBehaviour
         }
     }
 
+    private void Start()
+    {
+        if (aircraft == null || Application.isBatchMode || GameManager.IsHeadless) return;
+        InstallThrustFx();
+        if (aircraft.speed > 20f && !aircraft.disabled)
+        {
+            float reactorPower = reactor != null ? Mathf.Clamp01(reactor.AvailablePower) : 1f;
+            float rawThrottle = Mathf.Clamp01(aircraft.GetInputs().throttle);
+            float initSpool = Mathf.Lerp(Idle, 1f, rawThrottle) * reactorPower;
+            for (int i = 0; i < fans.Length; i++)
+                rotorSpeed[i] = fanAttached[i] ? initSpool * MegaplaneFlight.PodHealth(engines[i]) : 0f;
+        }
+    }
+
+    private void InstallThrustFx()
+    {
+        var specs = new List<AircraftThrustEmitterSpec>(6);
+
+        // Groza's 8 wing turbofans are high-bypass non-afterburning pods: never emit jet flame plumes on them.
+        // 4 lift banks — wash-only helical airflow rings pointing straight down (-Y via DownwardExhaust local -Z).
+        liftCount = 0;
+        for (int i = 0; i < liftGlowRenderers.Length && liftCount < 4; i++)
+        {
+            Renderer lg = liftGlowRenderers[i];
+            if (lg == null) continue;
+            float washRadius = 2.8f;
+            Vector3 washOffset = Vector3.zero;
+            if (lg.TryGetComponent(out MeshFilter mf) && mf.sharedMesh != null)
+            {
+                Bounds b = mf.sharedMesh.bounds;
+                washOffset = new Vector3(b.center.x, b.min.y - 0.15f, b.center.z);
+                washRadius = Mathf.Clamp(0.55f * Mathf.Max(b.size.x, b.size.z), 1.4f, 6.0f);
+            }
+            AircraftThrustProfile liftProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.HeavyTurbofan)
+                .WithPlumeEnabled(false, false, false, false)
+                .WithWashRing(true, washRadius);
+            var liftSpec = AircraftThrustEmitterSpec.Create(
+                lg.transform,
+                liftProfile,
+                groupId: LiftGroupBase + liftCount,
+                scale: 1f,
+                localOffset: washOffset,
+                localRotation: DownwardExhaust);
+            specs.Add(liftSpec);
+            liftCount++;
+        }
+
+        // 2 forebody retractable JATO rocket booster bays — angled takeoff-assist rocket plumes + throat glow.
+        noseCount = 0;
+        for (int i = 0; i < noseFans.Length && noseCount < 2; i++)
+        {
+            MegaplaneNoseFan nf = noseFans[i];
+            if (nf == null || nf.NozzleAnchor == null) continue;
+            AircraftThrustProfile jatoProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.OrbitalBooster)
+                .WithTint(
+                    new AircraftThrustColor(1.00f, 0.90f, 0.62f),
+                    new AircraftThrustColor(1.00f, 0.48f, 0.14f),
+                    new AircraftThrustColor(1.00f, 0.50f, 0.14f));
+            specs.Add(AircraftThrustEmitterSpec.Create(
+                nf.NozzleAnchor,
+                jatoProfile,
+                groupId: NoseGroupBase + noseCount,
+                scale: 2.35f,
+                localOffset: Vector3.zero,
+                localRotation: nf.ExhaustRotation,
+                externalGlowRenderer: nf.GlowRenderer));
+            noseCount++;
+        }
+
+        if (specs.Count > 0)
+            thrustFx = AircraftThrustFx.Install(aircraft, specs.ToArray(), autoSampleThrottle: false);
+    }
+
+    private void OnEngineDetach(UnitPart _) => attachmentDirty = true;
+
+    private void RefreshAttached()
+    {
+        attachmentDirty = false;
+        for (int i = 0; i < fans.Length; i++)
+            fanAttached[i] = fans[i] != null && fans[i].IsChildOf(transform);
+    }
+
+    private void OnDestroy()
+    {
+        if (engines == null) return;
+        for (int i = 0; i < engines.Length; i++)
+            if (engines[i] != null) engines[i].OnDetach -= OnEngineDetach;
+    }
+
     private void Update()
     {
         if (aircraft == null || fans.Length == 0) return;
-        float throttle = aircraft.disabled ? 0f : Mathf.Lerp(Idle, 1f, Mathf.Clamp01(aircraft.GetInputs().throttle));
-        if (reactor != null) throttle *= reactor.AvailablePower;
+        if (attachmentDirty) RefreshAttached();
+        float dt = Time.deltaTime;
+        float rawThrottle = aircraft.disabled ? 0f : Mathf.Clamp01(aircraft.GetInputs().throttle);
+        float reactorPower = reactor != null ? Mathf.Clamp01(reactor.AvailablePower) : 1f;
+        float throttle = aircraft.disabled ? 0f : Mathf.Lerp(Idle, 1f, rawThrottle) * reactorPower;
+        bool hasFx = thrustFx != null;
         float sum = 0f;
         for (int i = 0; i < fans.Length; i++)
         {
             Transform f = fans[i];
             if (f == null) continue;
-            float target = f.IsChildOf(transform) ? throttle * MegaplaneFlight.PodHealth(engines[i]) : 0f;
-            float change = target > rotorSpeed[i] ? SpoolUp : f.IsChildOf(transform) ? SpoolDown : .6f; // a torn-off fan stops fast
-            rotorSpeed[i] = Mathf.MoveTowards(rotorSpeed[i], target, change * Time.deltaTime);
-            angle[i] = Mathf.Repeat(angle[i] + rate[i] * rotorSpeed[i] * Time.deltaTime, 360f);
+            bool attached = fanAttached[i];
+            float health = attached ? MegaplaneFlight.PodHealth(engines[i]) : 0f;
+            float target = attached ? throttle * health : 0f;
+            float change = target > rotorSpeed[i] ? SpoolUp : attached ? SpoolDown : .6f; // a torn-off fan stops fast
+            rotorSpeed[i] = Mathf.MoveTowards(rotorSpeed[i], target, change * dt);
+            sum += rotorSpeed[i];
+            angle[i] = Mathf.Repeat(angle[i] + rate[i] * rotorSpeed[i] * dt, 360f);
 
             f.localRotation = rest[i] * Quaternion.AngleAxis(angle[i], Vector3.forward);
 
@@ -648,8 +915,10 @@ internal sealed class MegaplaneFans : MonoBehaviour
                 if (show)
                 {
                     blur.transform.localRotation = blurRest[i] * Quaternion.AngleAxis(angle[i] * .35f, Vector3.forward);
+                    Color blurTint = Color.white;
+                    blurTint.a = alpha;
                     propBlock.Clear();
-                    propBlock.SetColor(BaseColorId, new Color(1f, 1f, 1f, alpha));
+                    propBlock.SetColor(BaseColorId, blurTint);
                     blur.SetPropertyBlock(propBlock);
                 }
             }
@@ -664,41 +933,103 @@ internal sealed class MegaplaneFans : MonoBehaviour
                 if (show)
                 {
                     propBlock.Clear();
-                    propBlock.SetColor(EmissionColorId, GlowTint * intensity);
+                    propBlock.SetColor(EmissionColorId, glowTint * intensity);
                     glow.SetPropertyBlock(propBlock);
                 }
             }
         }
         Spool = sum / fans.Length;
+
+        // Smooth lift-bank glow & wash rings (eliminates binary LiftGlow pop)
+        float liftLevel = flight != null && !aircraft.disabled ? Mathf.Clamp01(flight.Lift) * reactorPower : 0f;
+        for (int i = 0; i < liftGlowRenderers.Length; i++)
+        {
+            Renderer lg = liftGlowRenderers[i];
+            if (lg == null) continue;
+            float lh = MegaplaneFlight.PodHealth(liftOwners[i]);
+            float power = liftLevel * lh;
+            float intensity = power * power * 2.8f;
+            bool showGlow = intensity > 0.004f;
+            if (lg.enabled != showGlow) lg.enabled = showGlow;
+            if (showGlow)
+            {
+                propBlock.Clear();
+                propBlock.SetColor(EmissionColorId, liftGlowTint * intensity);
+                lg.SetPropertyBlock(propBlock);
+            }
+            if (hasFx && i < liftCount)
+            {
+                bool dead = aircraft.disabled || power <= 0.02f;
+                AircraftThrustInput liftInput = new AircraftThrustInput(
+                    power, 0f, power, airDensity: 0f, suppression: 1f, powerFactor: power, isShutDown: dead);
+                thrustFx.SetGroup(LiftGroupBase + i, in liftInput);
+            }
+        }
+
+        // Forebody JATO rocket booster burn & nozzle glow
+        if (hasFx)
+        {
+            for (int i = 0; i < noseFans.Length && i < noseCount; i++)
+            {
+                MegaplaneNoseFan nf = noseFans[i];
+                float np = nf != null && !aircraft.disabled ? Mathf.Clamp01(nf.Power) * reactorPower : 0f;
+                bool dead = aircraft.disabled || np <= 0.02f;
+                if (nf != null && nf.GlowRenderer != null && nf.GlowRenderer.enabled == dead)
+                    nf.GlowRenderer.enabled = !dead;
+                AircraftThrustInput noseInput = new AircraftThrustInput(
+                    throttle: np,
+                    afterburner: np,
+                    rpmRatio: np,
+                    airDensity: 0f,
+                    suppression: 1f,
+                    powerFactor: np,
+                    isShutDown: dead);
+                thrustFx.SetGroup(NoseGroupBase + i, in noseInput);
+            }
+        }
     }
 }
 
 internal sealed class MegaplaneNoseFan : MonoBehaviour
 {
+    private const float DoorTravelDegrees = 46f;
+
     [SerializeField] private AeroPart owner;
-    [SerializeField] private Transform innerLid, outerLid, rotor;
+    [SerializeField] private Transform innerLid, outerLid, nozzleAnchor;
+    [SerializeField] private Renderer glowRenderer;
     [SerializeField] private float side;
-    private Quaternion innerRest, outerRest, rotorRest;
-    private float opening, spool, angle;
+    private Quaternion innerRest, outerRest, exhaustRotation;
+    private float opening, spool;
 
     internal AeroPart Owner => owner;
+    internal Transform NozzleAnchor => nozzleAnchor != null ? nozzleAnchor : transform;
+    internal Renderer GlowRenderer => glowRenderer;
+    internal Quaternion ExhaustRotation => exhaustRotation;
     internal float Power { get; private set; }
     internal float LidAngle => innerLid == null ? 0f : Quaternion.Angle(innerRest, innerLid.localRotation);
 
     internal void Bind(Dictionary<string, Transform> nodes, string suffix)
     {
         owner = GetComponentInParent<AeroPart>(true);
-        innerLid = nodes["Detail_AssistLidInner_" + suffix];
-        outerLid = nodes["Detail_AssistLidOuter_" + suffix];
-        rotor = nodes["Detail_AssistFan_" + suffix];
+        nodes.TryGetValue("Detail_AssistLidInner_" + suffix, out innerLid);
+        nodes.TryGetValue("Detail_AssistLidOuter_" + suffix, out outerLid);
+        if (!nodes.TryGetValue("Detail_AssistDuct_" + suffix, out nozzleAnchor))
+            nozzleAnchor = transform;
+        if (nodes.TryGetValue("Detail_JatoGlow_" + suffix, out Transform glowTf) && glowTf != null)
+        {
+            glowTf.TryGetComponent(out glowRenderer);
+            if (glowRenderer != null) glowRenderer.enabled = false;
+        }
         side = suffix == "L" ? -1f : 1f;
     }
 
     private void Awake()
     {
-        innerRest = innerLid.localRotation;
-        outerRest = outerLid.localRotation;
-        rotorRest = rotor.localRotation;
+        if (innerLid != null) innerRest = innerLid.localRotation;
+        if (outerLid != null) outerRest = outerLid.localRotation;
+        // Plumes emit along local -Z; align local +Z opposite the canted JATO exhaust vector (outboard, down, aft).
+        Vector3 exhaustDir = new Vector3(side * 0.44f, -0.37f, -0.82f).normalized;
+        exhaustRotation = Quaternion.LookRotation(-exhaustDir, Vector3.up);
     }
 
     internal void Step(float demand, float dt)
@@ -707,14 +1038,17 @@ internal sealed class MegaplaneNoseFan : MonoBehaviour
         float health = mounted ? Mathf.Clamp01(owner.hitPoints * .01f) : 0f;
         float target = demand * health;
 
-        float lidTarget = Mathf.Clamp01(3f * Mathf.Max(target, spool));
-        opening = Mathf.MoveTowards(opening, lidTarget, dt / 2f);
-        spool = Mathf.MoveTowards(spool, Mathf.Min(target, opening), dt / 3f);
-        float degrees = 68f * side * opening;
-        innerLid.localRotation = innerRest * Quaternion.AngleAxis(degrees, Vector3.forward);
-        outerLid.localRotation = outerRest * Quaternion.AngleAxis(-degrees, Vector3.forward);
-        angle = Mathf.Repeat(angle + side * 510f * spool * dt, 360f);
-        rotor.localRotation = rotorRest * Quaternion.AngleAxis(angle, Vector3.up);
+        float lidTarget = Mathf.Clamp01(3.2f * Mathf.Max(target, spool));
+        float doorRate = lidTarget > opening ? 1.6f : 0.75f;
+        opening = Mathf.MoveTowards(opening, lidTarget, doorRate * dt);
+
+        float burnTarget = opening > 0.35f ? Mathf.Min(target, opening) : 0f;
+        float burnRate = burnTarget > spool ? 2.4f : 1.5f;
+        spool = Mathf.MoveTowards(spool, burnTarget, burnRate * dt);
+
+        float degrees = DoorTravelDegrees * side * opening;
+        if (innerLid != null) innerLid.localRotation = innerRest * Quaternion.AngleAxis(degrees, Vector3.forward);
+        if (outerLid != null) outerLid.localRotation = outerRest * Quaternion.AngleAxis(-degrees, Vector3.forward);
         Power = Mathf.Min(spool, health);
     }
 }
@@ -768,7 +1102,10 @@ internal static class MegaplaneGlazing
                 if (nodes.TryGetValue("Fuselage_Cockpit", out Transform hull) && hull != null)
                     hull.TryGetComponent(out hullNear);
                 nodes.TryGetValue("BridgeCrown", out Transform crown);
-                MegaplaneCockpitViewSync.Attach(canopy.gameObject, aircraft, canopyRenderer, interior, hullNear, crown);
+                Renderer standbyScreens = null;
+                if (nodes.TryGetValue("FlightDeck_StandbyScreens", out Transform standby) && standby != null)
+                    standby.TryGetComponent(out standbyScreens);
+                MegaplaneCockpitViewSync.Attach(canopy.gameObject, aircraft, canopyRenderer, interior, hullNear, crown, standbyScreens);
             }
         }
 
@@ -879,11 +1216,12 @@ internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
     [SerializeField] private Renderer intCanopy;
     [SerializeField] private Renderer hullNear;
     [SerializeField] private Transform crown;
+    [SerializeField] private Renderer standbyScreens;
     private readonly List<Renderer> crownParts = new List<Renderer>();
     private bool synced;
     private bool lastInCockpit;
 
-    internal static void Attach(GameObject host, Aircraft aircraft, Renderer extCanopy, Renderer intCanopy, Renderer hullNear, Transform crown)
+    internal static void Attach(GameObject host, Aircraft aircraft, Renderer extCanopy, Renderer intCanopy, Renderer hullNear, Transform crown, Renderer standbyScreens = null)
     {
         if (host == null) return;
         var sync = host.AddComponent<MegaplaneCockpitViewSync>();
@@ -892,6 +1230,7 @@ internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
         sync.intCanopy = intCanopy;
         sync.hullNear = hullNear;
         sync.crown = crown;
+        sync.standbyScreens = standbyScreens;
     }
 
     // The cockpit camera draws the hull's layer within 5 m over the layer-0 cabin, so the crown skin above the deck
@@ -912,6 +1251,7 @@ internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
         bool showExt = !inCockpit && (hullNear == null || hullNear.enabled);
         if (extCanopy != null && extCanopy.enabled != showExt) extCanopy.enabled = showExt;
         if (intCanopy != null && intCanopy.enabled != inCockpit) intCanopy.enabled = inCockpit;
+        if (standbyScreens != null && standbyScreens.enabled != !inCockpit) standbyScreens.enabled = !inCockpit;
         if (inCockpit && cam.mainCamera != null && cam.mainCamera.nearClipPlane > CockpitNearClip)
             cam.mainCamera.nearClipPlane = CockpitNearClip;
         if (inCockpit || lastInCockpit) ShowCrown(!inCockpit);   // every cockpit frame: damage marks can appear any time

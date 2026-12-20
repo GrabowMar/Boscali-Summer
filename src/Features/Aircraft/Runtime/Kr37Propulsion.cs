@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -23,6 +24,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Turbojet[] engines;
+    [SerializeField] private JetNozzle[] nozzles;
     [SerializeField] private Transform[] seg1Bearings;
     [SerializeField] private Transform[] seg2Bearings;
     [SerializeField] private Transform[] seg3Bearings;
@@ -45,6 +47,9 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     [SerializeField] private float foldSignR = -1f;
     [SerializeField] private Vector3[] nozzleCruiseLocalPos;
     [SerializeField] private Vector3[] nozzleHoverLocalPos;
+    [SerializeField] private Transform[] afterburnerFits;
+    [SerializeField] private Renderer[] afterburnerFlames;
+    [SerializeField] private Renderer[] afterburnerLiners;
 
     private Quaternion wingOutRestL = Quaternion.identity;
     private Quaternion wingOutRestR = Quaternion.identity;
@@ -62,6 +67,15 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private bool hasManualCommand;
     private bool transitioningForward;
     private SwivelDuctSystem registeredSwivel;
+    private AircraftThrustFx thrustFx;
+    private readonly float[] visualAbAmount = new float[2];
+    private float avgRpmRatio;
+    private float avgThrustRatio;
+    private float lastRcsScale;
+    private float lastRcsPitch;
+    private float lastRcsRoll;
+    private float lastRcsYaw;
+    private bool hasRcsActive;
 
     // The Turbojet and SwivelDuctSystem patches run for every stock jet each tick; these maps spare them reflection and GetComponent.
     internal static readonly Dictionary<Turbojet, Kr37Propulsion> Jets = new Dictionary<Turbojet, Kr37Propulsion>();
@@ -86,6 +100,12 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     public bool WingFolded => targetWingFolded;
     public float WingFoldFraction => wingFoldFraction;
     public string WingFoldBlockedReason => cachedFoldBlock;
+    public float AvgRpmRatio => avgRpmRatio;
+    public float AvgThrustRatio => avgThrustRatio;
+    public float GetEngineThrustRatio(int idx) => engines != null && idx >= 0 && idx < engines.Length && engines[idx] != null ? engines[idx].GetThrustRatio() : 0f;
+    public float GetEngineRpmRatio(int idx) => engines != null && idx >= 0 && idx < engines.Length && engines[idx] != null ? engines[idx].GetRPMRatio() : 0f;
+    public bool IsEngineAlive(int idx) => engines != null && idx >= 0 && idx < engines.Length && engines[idx] != null && engines[idx].isActiveAndEnabled;
+    public float GetVisualAfterburner(int idx) => idx >= 0 && idx < visualAbAmount.Length ? visualAbAmount[idx] : 0f;
     internal bool VerticalSelected => aircraft != null && aircraft.GetInputs() is ControlInputs inputs && inputs.customAxis1 < 0.5f;
     internal bool VectoringBlocked => !VerticalSelected && aircraft != null && aircraft.speed > MaxSwivelAirspeed;
 
@@ -144,6 +164,89 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         CacheBearingRest(seg3Bearings, seg3Rest);
     }
 
+    private void Start()
+    {
+        if (aircraft == null || Application.isBatchMode || GameManager.IsHeadless) return;
+        InstallThrustFx();
+    }
+
+    private void InstallThrustFx()
+    {
+        int rearCount = 2;
+        int fanCount = liftFanThrusts != null ? liftFanThrusts.Length : 0;
+        int rcsCount = rcsThrusters != null ? rcsThrusters.Length : 0;
+        int total = rearCount + fanCount + rcsCount;
+        var specs = new List<AircraftThrustEmitterSpec>(total);
+
+        // Enable Core (soft-bordered shock-diamond train) + Glow (inner liner); keep Outer/Noise tube
+        // (opaque noise border) and HeatShimmer (wide distortion quads) off to avoid a flat white curtain.
+        AircraftThrustProfile rearProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.StovlReheatVector)
+            .WithScale(0.95f)
+            .WithPlumeEnabled(core: true, outer: false, glow: true, shimmer: false)
+            .WithTint(
+                coreAb: new AircraftThrustColor(1.00f, 0.72f, 0.28f),
+                plumeAb: new AircraftThrustColor(1.00f, 0.50f, 0.16f),
+                glow: new AircraftThrustColor(1.00f, 0.42f, 0.12f))
+            .WithLowIrFloor(0f);
+
+        for (int i = 0; i < 2; i++)
+        {
+            Transform anchor = afterburnerFits != null && i < afterburnerFits.Length && afterburnerFits[i] != null
+                ? afterburnerFits[i]
+                : (nozzleThrustTransforms != null && i < nozzleThrustTransforms.Length ? nozzleThrustTransforms[i] : null);
+            if (anchor == null) continue;
+            Renderer glow = afterburnerLiners != null && i < afterburnerLiners.Length ? afterburnerLiners[i] : null;
+            Renderer ab = afterburnerFlames != null && i < afterburnerFlames.Length ? afterburnerFlames[i] : null;
+            specs.Add(AircraftThrustEmitterSpec.Create(
+                anchor,
+                rearProfile,
+                groupId: i,
+                scale: 1f,
+                externalGlowRenderer: glow,
+                externalAfterburnerRenderer: ab));
+        }
+
+        if (liftFanThrusts != null && liftFanThrusts.Length > 0)
+        {
+            AircraftThrustProfile fanProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.StovlReheatVector)
+                .WithPlumeEnabled(false, false, false, false)
+                .WithWashRing(true, 1.25f)
+                .WithLowIrFloor(0f);
+            for (int i = 0; i < liftFanThrusts.Length; i++)
+            {
+                Transform ft = liftFanThrusts[i];
+                if (ft == null) continue;
+                specs.Add(AircraftThrustEmitterSpec.Create(
+                    ft,
+                    fanProfile,
+                    groupId: 2,
+                    scale: 1f,
+                    localOffset: new Vector3(0f, 0f, -0.22f)));
+            }
+        }
+
+        if (rcsThrusters != null && rcsThrusters.Length > 0)
+        {
+            AircraftThrustProfile rcsProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.StovlReheatVector)
+                .WithPlumeEnabled(false, false, false, false)
+                .WithWashRing(true, 0.45f)
+                .WithLowIrFloor(0f);
+            for (int i = 0; i < rcsThrusters.Length; i++)
+            {
+                Transform rt = rcsThrusters[i];
+                if (rt == null) continue;
+                specs.Add(AircraftThrustEmitterSpec.Create(
+                    rt,
+                    rcsProfile,
+                    groupId: 3 + i,
+                    scale: 1f));
+            }
+        }
+
+        if (specs.Count > 0)
+            thrustFx = AircraftThrustFx.Install(aircraft, specs.ToArray(), autoSampleThrottle: false);
+    }
+
     private static void CacheBearingRest(Transform[] bearings, Quaternion[] dest)
     {
         if (bearings == null) return;
@@ -171,6 +274,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
                 if (!ReferenceEquals(jet, null)) Jets.Remove(jet);
         if (!ReferenceEquals(registeredSwivel, null)) Swivels.Remove(registeredSwivel);
         registeredSwivel = null;
+        hasRcsActive = false;
     }
 
     private void Update()
@@ -202,6 +306,112 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         bool lockAilerons = wingFoldFraction > 0.05f;
         if (aileronL != null) aileronL.SetLocked(lockAilerons);
         if (aileronR != null) aileronR.SetLocked(lockAilerons);
+    }
+
+    private void LateUpdate()
+    {
+        if (aircraft == null) return;
+        float dt = Time.deltaTime;
+
+        float sumRpm = 0f;
+        float sumThrust = 0f;
+        int liveCount = 0;
+        if (engines != null)
+        {
+            for (int i = 0; i < engines.Length; i++)
+            {
+                Turbojet jet = engines[i];
+                if (jet == null) continue;
+                sumRpm += jet.GetRPMRatio();
+                sumThrust += jet.GetThrustRatio();
+                liveCount++;
+            }
+        }
+        avgRpmRatio = liveCount > 0 ? sumRpm / liveCount : 0f;
+        avgThrustRatio = liveCount > 0 ? sumThrust / liveCount : 0f;
+
+        if (!Application.isBatchMode && !GameManager.IsHeadless && doorPos > 0.005f && liftFanRotors != null)
+        {
+            float spinDelta = FanMaxRpmSpeed * avgRpmRatio * dt;
+            for (int i = 0; i < liftFanRotors.Length; i++)
+            {
+                if (liftFanRotors[i] != null) liftFanRotors[i].Rotate(Vector3.up, spinDelta, Space.Self);
+            }
+        }
+
+        if (thrustFx == null || Application.isBatchMode || GameManager.IsHeadless) return;
+
+        ControlInputs inp = aircraft.GetInputs();
+        float throttle = inp != null ? Mathf.Clamp01(inp.throttle) : 0f;
+        bool dead = aircraft.disabled || !aircraft.Ignition;
+        bool abLocked = inp != null && Kr37Domain.IsAfterburnerLockedOut(inp.customAxis1);
+
+        for (int i = 0; i < 2; i++)
+        {
+            Turbojet jet = engines != null && i < engines.Length ? engines[i] : null;
+            JetNozzle nozzle = nozzles != null && i < nozzles.Length ? nozzles[i] : null;
+            bool alive = jet != null && jet.isActiveAndEnabled;
+            float rpm = alive ? Mathf.Clamp01(jet.GetRPMRatio()) : 0f;
+            float abTarget = 0f;
+            if (!dead && alive && !abLocked)
+            {
+                float nativeAb = AircraftThrustFx.ReadNativeAfterburner(nozzle, out bool hasNativeStage);
+                if (hasNativeStage)
+                    abTarget = nativeAb;
+                else if (rpm > 0.85f && throttle > 0.95f)
+                    abTarget = Mathf.Clamp01((throttle - 0.95f) / 0.05f);
+            }
+            float rate = abTarget > visualAbAmount[i] ? 8.0f : 4.5f;
+            visualAbAmount[i] = Mathf.MoveTowards(visualAbAmount[i], abTarget, rate * dt);
+
+            thrustFx.SetGroup(i, new AircraftThrustInput(
+                throttle: alive ? throttle : 0f,
+                afterburner: visualAbAmount[i],
+                rpmRatio: rpm,
+                airDensity: 0f,
+                suppression: 1f,
+                powerFactor: alive ? 1f : 0f,
+                isShutDown: dead || !alive));
+        }
+
+        bool liftBayLost = Lost(liftBay);
+        float groundT = 1f - Mathf.Clamp01(aircraft.radarAlt / 20f);
+        float washLevel = !dead && !liftBayLost ? Mathf.Clamp01(doorPos * avgRpmRatio) : 0f;
+        float washBoost = washLevel * (1f + 0.35f * groundT);
+        thrustFx.SetGroupScale(2, Mathf.Lerp(0.80f, 1.32f, groundT));
+        thrustFx.SetGroup(2, new AircraftThrustInput(
+            throttle: Mathf.Clamp01(washBoost),
+            afterburner: 0f,
+            rpmRatio: washLevel,
+            airDensity: 0f,
+            suppression: Mathf.Clamp01(washLevel * 1.15f),
+            powerFactor: doorPos > 0.01f && !liftBayLost ? 1f : 0f,
+            isShutDown: dead || doorPos <= 0.01f || liftBayLost));
+
+        if (rcsThrusters != null)
+        {
+            float baseRcs = !dead && hasRcsActive ? lastRcsScale : 0f;
+            FeedRcsWash(3, 0, Mathf.Abs(lastRcsPitch) * baseRcs);
+            FeedRcsWash(4, 1, Mathf.Max(0f, lastRcsRoll) * baseRcs);
+            FeedRcsWash(5, 2, Mathf.Max(0f, -lastRcsRoll) * baseRcs);
+            FeedRcsWash(6, 3, Mathf.Max(0f, lastRcsYaw) * baseRcs);
+            FeedRcsWash(7, 4, Mathf.Max(0f, -lastRcsYaw) * baseRcs);
+        }
+    }
+
+    private void FeedRcsWash(int groupId, int rcsIdx, float level)
+    {
+        bool lost = RcsLost(rcsIdx);
+        float v = !lost ? Mathf.Clamp01(level) : 0f;
+        bool active = v > 0.04f;
+        thrustFx.SetGroup(groupId, new AircraftThrustInput(
+            throttle: v,
+            afterburner: 0f,
+            rpmRatio: v,
+            airDensity: 0f,
+            suppression: v,
+            powerFactor: active ? 1f : 0f,
+            isShutDown: !active));
     }
 
     private void RefreshFoldBlock()
@@ -244,7 +454,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             GameRefs.AircraftRefs.SwivelLocalSimFixedUpdate.Invoke(swivel, null);
 
         ControlInputs inputs = aircraft.GetInputs();
-        if (inputs == null) return;
+        if (inputs == null) { hasRcsActive = false; return; }
         float targetSwivel = Mathf.Clamp01(1f - inputs.customAxis1);
         if (targetSwivel <= 0.02f) targetSwivel = 0f;
 
@@ -280,6 +490,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         StabilizeVtolAttitude(inputs, swivelPos, out float effPitch, out float effRoll, out float effYaw);
         ApplyLiftFans(effPitch, doorPos, swivelPos);
         if (aircraft.LocalSim) ApplyRcsThrusters(effPitch, effRoll, effYaw, swivelPos);
+        else hasRcsActive = false;
     }
 
     private void StabilizeVtolAttitude(ControlInputs inputs, float swivelAmount, out float effPitch, out float effRoll, out float effYaw)
@@ -451,7 +662,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         }
 
         float totalRearThrust = 0f;
-        float avgRpmRatio = 0f;
+        float fanAvgRpm = 0f;
         int activeEngines = 0;
         for (int i = 0; i < engines.Length; i++)
         {
@@ -459,19 +670,10 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             if (jet == null) continue;
             jet.SetParasiticLoss(ParasiticDuctLossN * swivelAmount);
             totalRearThrust += jet.GetThrust();
-            avgRpmRatio += jet.GetRPMRatio();
+            fanAvgRpm += jet.GetRPMRatio();
             activeEngines++;
         }
-        if (activeEngines > 0) avgRpmRatio /= activeEngines;
-
-        if (liftFanRotors != null)
-        {
-            float spinDelta = FanMaxRpmSpeed * avgRpmRatio * Time.fixedDeltaTime;
-            for (int i = 0; i < liftFanRotors.Length; i++)
-            {
-                if (liftFanRotors[i] != null) liftFanRotors[i].Rotate(Vector3.up, spinDelta, Space.Self);
-            }
-        }
+        if (activeEngines > 0) fanAvgRpm /= activeEngines;
 
         // The fans push aircraft.rb, so a lift bay that has broken away must stop lifting.
         // shortcut: the game checks one part's joint per physics tick (up to 32 ticks late here), push liftBay.rb as SwivelDuctSystem does once a hover sim shows its joint holds the fan load.
@@ -507,7 +709,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         float maxPeakFanN = maxFanN * 1.20f;
         float baseFanForceN = Mathf.Abs(sumArmX) > 0.1f ? Mathf.Clamp(-rearMomentX / sumArmX, 0f, maxFanN) : 0f;
         float noseUpInput = -pitchInput;
-        float pitchTrim = doorsOpenAmount * noseUpInput * 15000f * avgRpmRatio;
+        float pitchTrim = doorsOpenAmount * noseUpInput * 15000f * fanAvgRpm;
 
         for (int i = 0; i < liftFanThrusts.Length; i++)
         {
@@ -521,22 +723,31 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private void ApplyRcsThrusters(float pitchCmd, float rollCmd, float yawCmd, float swivelAmount)
     {
         bool transitionRcs = swivelAmount >= 0.05f || (aircraft.speed < 48f && doorPos > 0.05f);
-        if (rcsThrusters == null || !transitionRcs || aircraft.speed >= MaxSwivelAirspeed || aircraft.rb == null) return;
-        float avgThrustRatio = 0f;
+        if (rcsThrusters == null || !transitionRcs || aircraft.speed >= MaxSwivelAirspeed || aircraft.rb == null)
+        {
+            hasRcsActive = false;
+            return;
+        }
+        float rcsAvgThrust = 0f;
         int count = 0;
         if (engines != null)
         {
             for (int i = 0; i < engines.Length; i++)
             {
                 if (engines[i] == null) continue;
-                avgThrustRatio += engines[i].GetThrustRatio();
+                rcsAvgThrust += engines[i].GetThrustRatio();
                 count++;
             }
         }
-        if (count > 0) avgThrustRatio /= count;
+        if (count > 0) rcsAvgThrust /= count;
         float speedBlend = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(95f, MaxSwivelAirspeed, aircraft.speed));
         float vectorBlend = Mathf.Clamp01(Mathf.Max(swivelAmount, doorPos * 0.5f) * 1.8f);
-        float scale = speedBlend * vectorBlend * Mathf.Clamp01(avgThrustRatio);
+        float scale = speedBlend * vectorBlend * Mathf.Clamp01(rcsAvgThrust);
+        lastRcsScale = scale;
+        lastRcsPitch = pitchCmd;
+        lastRcsRoll = rollCmd;
+        lastRcsYaw = yawCmd;
+        hasRcsActive = scale > 0.02f;
         // The wing pair pushes in opposite directions so roll corrections don't add vertical lift.
         ApplyBidirectionalRcs(0, -pitchCmd * 22000f * scale);
         ApplyBidirectionalRcs(1, rollCmd * 16000f * scale);
@@ -583,7 +794,13 @@ internal sealed class Kr37Propulsion : MonoBehaviour
                 JetNozzle n = nozzles[i];
                 if (n == null || n.afterburners == null) continue;
                 for (int a = 0; a < n.afterburners.Length; a++)
-                    if (n.afterburners[a] != null) n.afterburners[a].afterburnerAmount = 0f;
+                {
+                    JetNozzle.Afterburner ab = n.afterburners[a];
+                    if (ab == null) continue;
+                    // Smooth visual decay rather than instant snap while Turbojet.afterburnerOn stays locked false.
+                    float next = Mathf.MoveTowards(ab.afterburnerAmount, 0f, 4.5f * Time.fixedDeltaTime);
+                    ab.afterburnerAmount = next < 0.005f ? 0f : next;
+                }
             }
         }
     }
@@ -644,8 +861,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         jetR.transform.localPosition = Vector3.zero;
         jetR.transform.rotation = root.rotation;
 
-        JetNozzle nozL = BindNozzle(protoJet, engPartL, nozTfL, FindNodeOrNull(nodes, "BS_KR37_Afterburner_L"), protoNozzle);
-        JetNozzle nozR = BindNozzle(jetR, engPartR, nozTfR, FindNodeOrNull(nodes, "BS_KR37_Afterburner_R"), protoNozzle);
+        JetNozzle nozL = BindNozzle(protoJet, engPartL, nozTfL, FindNodeOrNull(nodes, "BS_KR37_Afterburner_L"), protoNozzle, out Transform fitL, out Renderer flameL, out Renderer linerL);
+        JetNozzle nozR = BindNozzle(jetR, engPartR, nozTfR, FindNodeOrNull(nodes, "BS_KR37_Afterburner_R"), protoNozzle, out Transform fitR, out Renderer flameR, out Renderer linerR);
         // The game's flight roar (Aircraft.UpdateAudio) averages these nozzles; point it at the refit pair, not the donor's.
         aircraft.nozzles = new[] { nozL, nozR };
 
@@ -719,12 +936,16 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         Kr37Propulsion prop = aircraft.gameObject.AddComponent<Kr37Propulsion>();
         prop.aircraft = aircraft;
         prop.engines = new[] { protoJet, jetR };
+        prop.nozzles = new[] { nozL, nozR };
         prop.seg1Bearings = seg1;
         prop.seg2Bearings = seg2;
         prop.seg3Bearings = seg3;
         prop.nozzleThrustTransforms = new[] { nozTfL, nozTfR };
         prop.nozzleCruiseLocalPos = new[] { cruiseLocalL, cruiseLocalR };
         prop.nozzleHoverLocalPos = new[] { hoverLocalL, hoverLocalR };
+        prop.afterburnerFits = new[] { fitL, fitR };
+        prop.afterburnerFlames = new[] { flameL, flameR };
+        prop.afterburnerLiners = new[] { linerL, linerR };
         prop.liftFanRotors = rotors;
         prop.liftFanThrusts = fanThrusts;
         prop.liftLouvres = louvres;
@@ -775,8 +996,12 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         return root.InverseTransformPoint(worldPos).y >= root.InverseTransformPoint(worldNeg).y ? 1f : -1f;
     }
 
-    private static JetNozzle BindNozzle(Turbojet jet, AeroPart part, Transform thrustTf, Transform afterburnerVis, JetNozzle template)
+    private static JetNozzle BindNozzle(Turbojet jet, AeroPart part, Transform thrustTf, Transform afterburnerVis, JetNozzle template,
+        out Transform fitTransform, out Renderer flameRenderer, out Renderer linerRenderer)
     {
+        fitTransform = null;
+        flameRenderer = null;
+        linerRenderer = null;
         JetNozzle existing = jet.GetComponentInChildren<JetNozzle>(true);
         if (existing == null && template != null)
         {
@@ -798,7 +1023,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         {
             existing.afterburners[0].thrust = (Kr37Domain.RearJetReheatThrustKn - Kr37Domain.RearJetDryThrustKn) * 1000f;
             existing.afterburners[0].thrustDirection = thrustTf;
-            FitFlame(existing.afterburners[0], afterburnerVis);
+            fitTransform = FitFlame(existing.afterburners[0], afterburnerVis, out flameRenderer, out linerRenderer);
         }
         return existing;
     }
@@ -819,11 +1044,14 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     // like the KR-37's petals, so they are borrowed (meshes, materials, brightness and layout), scaled to the KR-37 exit.
     // JetNozzle rewrites the flame's own scale every frame, so the fit lives on a parent, starting at the Bearing 3 plane
     // just inside the petals.
-    private static void FitFlame(JetNozzle.Afterburner stage, Transform marker)
+    private static Transform FitFlame(JetNozzle.Afterburner stage, Transform marker,
+        out Renderer flameOut, out Renderer linerOut)
     {
+        flameOut = null;
+        linerOut = null;
         Renderer flame = stage.flameRenderer;
         if (flame == null || marker == null || !flame.TryGetComponent(out MeshFilter flameMesh) ||
-            !marker.TryGetComponent(out MeshFilter coneMesh) || coneMesh.sharedMesh == null) return;
+            !marker.TryGetComponent(out MeshFilter coneMesh) || coneMesh.sharedMesh == null) return null;
         float downstream = Mathf.Sign(coneMesh.sharedMesh.bounds.center.z); // the art cone runs from the exit along local z
         // forceRenderingOff does not survive the spawn copy; an empty filter does (as MegaplaneArt.HideDonor).
         if (marker.TryGetComponent(out Renderer cone)) cone.enabled = false;
@@ -839,7 +1067,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             flame.sharedMaterial = stockFlame.sharedMaterial;
             stage.flameBrightness = FlameBrightness;
         }
-        if (flameMesh.sharedMesh == null) return;
+        if (flameMesh.sharedMesh == null) return null;
 
         Bounds b = flameMesh.sharedMesh.bounds; // the flame burns toward its local -z
         float s = NozzleExitM / StockNozzleExitM;
@@ -850,11 +1078,17 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         flame.transform.SetParent(fit, false);
         flame.transform.localRotation = Quaternion.identity;
         flame.transform.localPosition = new Vector3(-b.center.x, -b.center.y, -b.max.z);
+        flame.enabled = false;
+        // Hand JetNozzle.Afterburner a silent mesh-less proxy so vanilla Run() keeps computing afterburnerAmount,
+        // thrust, fuel, IR and audio without fighting AircraftThrustFx over the visible flame renderer.
+        if (flame.sharedMaterial != null)
+            stage.flameRenderer = CreateSilentStageProxy(fit, "KR37_AfterburnerStageProxy", flame.sharedMaterial);
+        flameOut = flame;
 
         // The liner keeps the Revoker's place relative to its flame; InstallModel hid it with the rest of the donor.
         Renderer liner = stage.nozzleGlowRenderer, stockLiner = source != null ? source.nozzleGlowRenderer : null;
         if (liner == null || stockFlame == null || stockLiner == null || !liner.TryGetComponent(out MeshFilter linerMesh) ||
-            !stockLiner.TryGetComponent(out MeshFilter roundLiner) || roundLiner.sharedMesh == null) return;
+            !stockLiner.TryGetComponent(out MeshFilter roundLiner) || roundLiner.sharedMesh == null) return fit;
         Transform from = stockFlame.transform, to = stockLiner.transform;
         linerMesh.sharedMesh = roundLiner.sharedMesh;
         liner.sharedMaterial = stockLiner.sharedMaterial;
@@ -865,6 +1099,24 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         Vector3 own = to.lossyScale, frame = from.lossyScale;
         liner.transform.localScale = new Vector3(own.x / frame.x * LinerInset, own.y / frame.y * LinerInset, own.z / frame.z);
         liner.enabled = true;
+        if (liner.sharedMaterial != null)
+            stage.nozzleGlowRenderer = CreateSilentStageProxy(fit, "KR37_NozzleGlowStageProxy", liner.sharedMaterial);
+        linerOut = liner;
+        return fit;
+    }
+
+    private static Renderer CreateSilentStageProxy(Transform parent, string name, Material sharedMaterial)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.layer = parent.gameObject.layer;
+        MeshRenderer proxy = go.AddComponent<MeshRenderer>();
+        proxy.sharedMaterial = sharedMaterial;
+        proxy.forceRenderingOff = true;
+        proxy.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        proxy.receiveShadows = false;
+        proxy.enabled = false;
+        return proxy;
     }
 
     private static void ConfigureTurbojet(Turbojet jet, Aircraft aircraft, AeroPart part, AeroPart intake, JetNozzle nozzle, Transform thrustTf)

@@ -133,7 +133,10 @@ internal static class Sa74DomainTests
             Sa74CloudSample breakaway = Sa74CloudKinematics.Evaluate(0.4f, 74000f, 0f);
             TestRunner.Assert(breakaway.FireballRadius > 2400f && breakaway.FireballRadius < 3000f,
                 $"74 Mt fireball breaks away at 2.7 km after 0.4 s (got {breakaway.FireballRadius})");
-            TestRunner.Assert(Sa74CloudKinematics.Evaluate(20f, 74000f, 0f).FireballRadius > 3800f, "The fireball is ~4 km by 20 s");
+            Sa74CloudSample peakFb = Sa74CloudKinematics.Evaluate(12f, 74000f, 0f);
+            TestRunner.Assert(peakFb.FireballRadius >= 5200f && peakFb.FireballRadius <= 5450f,
+                $"74 Mt fireball reaches its full ~5.4 km radius near thermal peak (got {peakFb.FireballRadius})");
+            TestRunner.Assert(Sa74CloudKinematics.Evaluate(20f, 74000f, 0f).FireballRadius > 3800f, "The fireball is ~5 km at 20 s");
             Sa74CloudSample bravo = Sa74CloudKinematics.Evaluate(900f, 15000f, 0f);
             float bravoTop = bravo.CapAltitude + bravo.CapHeight * 0.5f;
             TestRunner.Assert(bravoTop >= 36000f && bravoTop <= 46000f, $"15 Mt top follows Bravo's ~40 km (got {bravoTop})");
@@ -625,6 +628,22 @@ internal static class Sa74DomainTests
             TestRunner.Assert(WeatherState.CloudVolume.IsActive, "BindActive activates check");
             WeatherState.CloudVolume.Unbind();
             TestRunner.Assert(!WeatherState.CloudVolume.IsActive, "Unbind clears active check");
+        });
+
+        TestRunner.Run("Sa74ShockWaveMath HorizontalRingRadius and ShockRingAlpha", () =>
+        {
+            TestRunner.AssertEqual(0f, Sa74ShockWaveMath.HorizontalRingRadius(4000f, 4000f), "No ring before shock reaches layer");
+            TestRunner.AssertEqual(0f, Sa74ShockWaveMath.HorizontalRingRadius(3000f, -4000f), "No ring below layer height");
+            TestRunner.AssertEqual(0f, Sa74ShockWaveMath.HorizontalRingRadius(float.NaN, 100f), "Non-finite shock radius returns 0");
+            TestRunner.AssertNear(3000f, Sa74ShockWaveMath.HorizontalRingRadius(5000f, 4000f), 1e-3f, "3-4-5 right triangle horizontal ring radius");
+            TestRunner.AssertNear(5000f, Sa74ShockWaveMath.HorizontalRingRadius(5000f, 0f), 1e-3f, "Zero deltaHeight matches shock radius");
+
+            TestRunner.AssertEqual(0f, Sa74ShockWaveMath.ShockRingAlpha(0f, 20000f, 2f, 20f), "Zero radius -> zero alpha");
+            TestRunner.AssertEqual(0f, Sa74ShockWaveMath.ShockRingAlpha(5000f, 20000f, 0f, 20f), "Zero age -> zero alpha");
+            float peak = Sa74ShockWaveMath.ShockRingAlpha(5000f, 20000f, 2f, 20f);
+            TestRunner.Assert(peak > 0.9f && peak <= 1f, $"Active expanding ring peaks near 1 (got {peak})");
+            TestRunner.AssertEqual(0f, Sa74ShockWaveMath.ShockRingAlpha(20000f, 20000f, 2f, 20f), "Ring fades to 0 at maxRadius");
+            TestRunner.AssertEqual(0f, Sa74ShockWaveMath.ShockRingAlpha(5000f, 20000f, 20f, 20f), "Ring fades to 0 at fadeSeconds");
         });
 
         TestRunner.EndSuite();

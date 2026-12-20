@@ -17,7 +17,16 @@ internal static class WarRules
     public const float LinkWingLengthFraction = 0.18f;
     public const float StrengthChangeEpsilon = 0.002f;
     public const int MaxFrontControlPoints = 20;
-    public const int MaxBrigadesPerSide = 32;
+    public const int MaxBrigadesPerSide = 32; // PHASE-2C-REMOVE
+    public const int MaxGroupsPerSide = 20;
+    public const int MaxVehiclesPerGroup = 16;
+    public const int MinAutoAdoptClusterSize = 4;
+    public const float AutoAdoptClusterRadiusM = 2400f;
+    public const float FrontRatioEmaAlpha = 0.20f;
+    public const float FrontRatioDeadband = 0.08f;
+    public const float FrontAnchorMinShiftM = 120f;
+    public const float LeaderRepathShiftM = 80f;
+    public const float LeaderStallTimeoutS = 18f;
 }
 
 internal sealed class Zone
@@ -67,6 +76,8 @@ internal sealed class Link
     public float SupplyFlow { get; set; }
     public bool IsSeaOrAirFallback { get; set; }
     public float EntrenchProgress { get; set; }
+    public float SmoothedFrontRatio { get; set; } = 0.5f;
+    public float CommittedFrontRatio { get; set; } = 0.5f;
 
     public Link(int id, int zoneA, int zoneB, (float X, float Z)[] roadPath = null, float lengthM = 0f,
         float supplyFlow = 1f, bool isSeaOrAirFallback = false, float entrenchProgress = 0f)
@@ -97,7 +108,11 @@ internal sealed class Front
     public byte Side { get; }
     public int ComponentId { get; }
     public int[] LinkIds { get; set; }
-    public int[] RegimentIds { get; set; }
+    public int[] RegimentIds { get; set; } // PHASE-2C-REMOVE
+    public int[] GroupIds { get; set; }
+    public int UnitCount { get; set; }
+    public float FacingX { get; set; }
+    public float FacingZ { get; set; }
     public WarPosture Posture { get; set; }
     public int CommanderId { get; set; }
     public int HqZoneId { get; set; }
@@ -124,6 +139,7 @@ internal sealed class Front
     {
         Id = id; Side = side; ComponentId = componentId;
         LinkIds = linkIds ?? Array.Empty<int>(); RegimentIds = regimentIds ?? Array.Empty<int>();
+        GroupIds = Array.Empty<int>();
         Posture = posture; CommanderId = commanderId; HqZoneId = hqZoneId; Aggressiveness = aggressiveness;
         PlanSentence = planSentence ?? string.Empty; CommanderName = commanderName ?? string.Empty;
         CommanderTrait = commanderTrait; HqAlive = hqAlive;
@@ -422,6 +438,119 @@ internal sealed class Brigade
             Id, Side, Name, Template, FrontId, TargetZoneId, TargetLinkId,
             Mission, Stance, Readiness, AliveCount, MaxCount, X, Z,
             MicroTargetX, MicroTargetZ, HasMicroOrder, FocusUnitId, EtaSeconds, IsAutoAdopted, ids);
+    }
+}
+
+internal sealed class BattleGroup
+{
+    public int Id { get; }
+    public byte Side { get; set; }
+    public string Name { get; set; }
+    public WarGroupTemplate Template { get; set; }
+    public int FrontId { get; set; }
+    public int FrontSlotIndex { get; set; } = -1;
+    public int TargetZoneId { get; set; }
+    public WarGroupMission Mission { get; set; }
+    public WarGroupStance Stance { get; set; }
+    public float Readiness { get; set; }
+    public int AliveCount { get; set; }
+    public int MaxCount { get; set; }
+    public float X { get; set; }
+    public float Z { get; set; }
+    public float HeadingDeg { get; set; }
+    public int LeaderUnitId { get; set; }
+    public bool IsAutoAdopted { get; set; }
+    public bool IsSettledHold { get; set; }
+    public byte SpottedByMask { get; set; }
+    public float EmptySinceGameTime { get; set; } = -1f;
+    public int[] UnitIds { get; set; }
+    public string[] NeededVehicleKeys { get; set; }
+
+    public BattleGroup(
+        int id,
+        byte side,
+        string name,
+        WarGroupTemplate template,
+        int frontId = 0,
+        int frontSlotIndex = -1,
+        int targetZoneId = 0,
+        WarGroupMission mission = WarGroupMission.Frontline,
+        WarGroupStance stance = WarGroupStance.Balanced,
+        float readiness = 1f,
+        int aliveCount = 0,
+        int maxCount = 0,
+        float x = 0f,
+        float z = 0f,
+        float headingDeg = 0f,
+        int leaderUnitId = 0,
+        bool isAutoAdopted = false,
+        bool isSettledHold = false,
+        byte spottedByMask = 0,
+        int[] unitIds = null,
+        string[] neededVehicleKeys = null)
+    {
+        Id = id;
+        Side = side;
+        Name = string.IsNullOrWhiteSpace(name) ? $"{id} {template}" : name.Trim();
+        Template = template;
+        FrontId = frontId;
+        FrontSlotIndex = frontSlotIndex;
+        TargetZoneId = targetZoneId;
+        Mission = mission;
+        Stance = stance;
+        Readiness = Zone.Clamp01(readiness);
+        UnitIds = unitIds ?? Array.Empty<int>();
+        AliveCount = aliveCount > 0 ? aliveCount : UnitIds.Length;
+        MaxCount = maxCount > 0 ? maxCount : Math.Max(AliveCount, 8);
+        X = float.IsFinite(x) ? x : 0f;
+        Z = float.IsFinite(z) ? z : 0f;
+        HeadingDeg = float.IsFinite(headingDeg) ? headingDeg : 0f;
+        LeaderUnitId = leaderUnitId;
+        IsAutoAdopted = isAutoAdopted;
+        IsSettledHold = isSettledHold;
+        SpottedByMask = spottedByMask;
+        NeededVehicleKeys = neededVehicleKeys ?? Array.Empty<string>();
+    }
+
+    public bool IsSpottedBy(byte viewerSide)
+    {
+        if (viewerSide == 0 || viewerSide == Side) return true;
+        return viewerSide <= 8 && (SpottedByMask & (1 << (viewerSide - 1))) != 0;
+    }
+
+    public void SetSpottedBy(byte viewerSide, bool spotted)
+    {
+        if (viewerSide < 1 || viewerSide > 8) return;
+        byte bit = (byte)(1 << (viewerSide - 1));
+        if (spotted) SpottedByMask |= bit;
+        else SpottedByMask &= (byte)~bit;
+    }
+
+    public WarGroupView ToView(byte viewerSide = 0)
+    {
+        bool redactEnemy = viewerSide != 0 && Side != viewerSide;
+        int[] ids = !redactEnemy && UnitIds != null && UnitIds.Length > 0 ? (int[])UnitIds.Clone() : Array.Empty<int>();
+        return new WarGroupView(
+            Id,
+            Side,
+            Name,
+            Template,
+            redactEnemy ? 0 : FrontId,
+            redactEnemy ? -1 : FrontSlotIndex,
+            redactEnemy ? 0 : TargetZoneId,
+            redactEnemy ? WarGroupMission.Frontline : Mission,
+            redactEnemy ? WarGroupStance.Balanced : Stance,
+            Readiness,
+            AliveCount,
+            MaxCount,
+            X,
+            Z,
+            HeadingDeg,
+            redactEnemy ? 0 : LeaderUnitId,
+            IsAutoAdopted,
+            IsSettledHold,
+            SpottedByMask,
+            ids);
     }
 }
 

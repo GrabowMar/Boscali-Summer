@@ -25,7 +25,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     internal static readonly string[] Prefabs = PrefabNames();
 
     private const float PollS = 0.5f, UnpackS = 1.4f, FoldS = 0.7f, StaggerS = 0.045f, MaxStaggerS = 1.2f;
-    private const float CullHeight = 0.012f, MaxTiltDeg = 8f, MaxPadTiltDeg = 12f, MaxPadLiftM = 0.24f, SinkM = 0.04f, ForestWaitS = 30f;
+    private const float MaxTiltDeg = 8f, MaxPadTiltDeg = 12f, MaxPadLiftM = 0.24f, SinkM = 0.04f, ForestWaitS = 30f;
     private const int MaxRuinPlumesPerBase = 4;
     private const float RuinPlumeCullDistSq = 4500f * 4500f;
 
@@ -60,6 +60,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         public OpsBaseGround.Surface Ground;
         public OpsBaseBatcher.Baked StaticBatch;
         public bool NeedsBake;
+        public bool HasOrigin;
         public bool HasInitializedLostMask;
         public uint KnownLostMask;
         public float OriginX, OriginZ, OriginHeading;
@@ -95,6 +96,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     private readonly List<int> goneIds = new List<int>(4);
     private readonly List<OpsBaseBatcher.SettledSpec> bakeScratch = new List<OpsBaseBatcher.SettledSpec>(256);
     private readonly List<OpsBaseBatcher.SettledSpec> unbatchedScratch = new List<OpsBaseBatcher.SettledSpec>(16);
+    private readonly List<MeshRenderer> rendererScratch = new List<MeshRenderer>(16);
     private readonly float[] corner = new float[4];
     private float nextPollAt, failedUntil;
 
@@ -106,9 +108,12 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     internal int ActiveRendererCount(int baseId)
     {
         if (!bases.TryGetValue(baseId, out Dressed d) || d.Root == null) return 0;
+        rendererScratch.Clear();
+        d.Root.GetComponentsInChildren(false, rendererScratch);
         int n = 0;
-        foreach (MeshRenderer r in d.Root.GetComponentsInChildren<MeshRenderer>(false))
-            if (r != null && r.enabled) n++;
+        for (int i = 0; i < rendererScratch.Count; i++)
+            if (rendererScratch[i] != null && rendererScratch[i].enabled) n++;
+        rendererScratch.Clear();
         return n;
     }
 
@@ -187,20 +192,23 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             d.Root = new GameObject("BoscaliSummer FOB #" + w.Id).transform;
             d.Root.SetParent(Datum.origin, false);
         }
-        bool relocated = d.Root != null && (MathF.Abs(d.OriginX - w.X) > 1f || MathF.Abs(d.OriginZ - w.Z) > 1f || MathF.Abs(d.OriginHeading - w.Heading) > 1f);
-        d.OriginGlobal = OpsService.World(w.X, w.Z, w.Heading, 0f, 0f);
+        bool relocated = d.HasOrigin && (MathF.Abs(d.OriginX - w.X) > 1f || MathF.Abs(d.OriginZ - w.Z) > 1f || MathF.Abs(d.OriginHeading - w.Heading) > 1f);
+        var ground = new OpsTerrain(w.X, w.Z, w.Heading);
+        d.OriginGlobal = ground.TryExactSurfaceHeight(0f, 0f, out float originY)
+            ? new GlobalPosition(w.X, originY, w.Z)
+            : OpsService.World(w.X, w.Z, w.Heading, 0f, 0f);
         d.OriginX = w.X;
         d.OriginZ = w.Z;
         d.OriginHeading = w.Heading;
+        d.HasOrigin = true;
 
-        var ground = new OpsTerrain(w.X, w.Z, w.Heading);
         Plan(w, ground, plots, pieces);
 
         // Site wear overlay only depends on plot coordinates/seed — NEVER on breaches, losses, arrival or repair!
         long gSig = GroundSignature(w);
         if (d.Ground == null || d.GroundSignature != gSig)
         {
-            OpsBaseGround.Rebuild(w, plots, d.Root, ref d.Ground);
+            OpsBaseGround.Rebuild(w, plots, ground, d.Root, ref d.Ground);
             d.GroundSignature = gSig;
         }
 
@@ -260,7 +268,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         if (d.NeedsBake && !HasAnimatingUnpack(d.BaseId))
             BakeBase(d);
 
-        SyncRuinFx(w, d);
+        SyncRuinFx(w, d, ground);
     }
 
     private void FlushPendingBakes()
@@ -320,7 +328,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         }
     }
 
-    private void SyncRuinFx(OpsBaseWire w, Dressed d)
+    private void SyncRuinFx(OpsBaseWire w, Dressed d, OpsTerrain ground)
     {
         if (d.Root == null || w.Modules == null) return;
         uint lostMask = 0u;
@@ -341,7 +349,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
                 if (m.Module >= OpsDoctrine.ModuleCount || ((newlyLost >> m.Module) & 1u) == 0u) continue;
                 OpsPlot plot = m.Plot;
                 OpsBaseLayout.CargoSpot(in plot, out float rx, out float rz);
-                Vector3 at = OpsService.World(w.X, w.Z, w.Heading, rx, rz).ToLocalPosition() + Vector3.up * 0.5f;
+                Vector3 at = BaseGlobalPosition(w, ground, rx, rz).ToLocalPosition() + Vector3.up * 0.5f;
                 ParticleFx.Spawn("fx-fuel-fireball", at, Quaternion.identity, 1.3f, Datum.origin);
             }
         }
@@ -361,7 +369,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             if (m.State != OpsService.ModuleLost) continue;
             OpsPlot plot = m.Plot;
             OpsBaseLayout.CargoSpot(in plot, out float rx, out float rz);
-            GlobalPosition gAt = OpsService.World(w.X, w.Z, w.Heading, rx, rz);
+            GlobalPosition gAt = BaseGlobalPosition(w, ground, rx, rz);
             gAt.y += 0.35f;
 
             RuinPlume existing = null;
@@ -381,6 +389,11 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 
     private void CullRuinPlumes()
     {
+        bool anyPlumes = false;
+        foreach (Dressed d in bases.Values)
+            if (d.Plumes.Count > 0) { anyPlumes = true; break; }
+        if (!anyPlumes) return;
+
         Camera cam = Camera.main;
         if (cam == null) return;
         Vector3 eye = cam.transform.position;
@@ -510,22 +523,20 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 
     /// <summary>
     /// Ground-hugging kit lies on the slope under it; masts, towers, barriers and rigid shelters stand plumb.
-    /// Uses cached <see cref="OpsTerrain"/> heights first so posing avoids redundant raycasts.
+    /// Uses bilinearly interpolated global heights from <see cref="OpsTerrain"/> so posing avoids redundant raycasts
+    /// and remains 100% floating-origin invariant at any player altitude.
     /// </summary>
     private void Pose(OpsBaseWire w, OpsTerrain ground, in OpsPiece p, out GlobalPosition pos, out Quaternion rot)
     {
         (float wd, float dd) = OpsBaseLayout.Foot(p.Prop);
         float r = p.Yaw * Mathf.Deg2Rad, c = MathF.Cos(r), s = MathF.Sin(r);
-        GlobalPosition centre = OpsService.World(w.X, w.Z, w.Heading, p.X, p.Z);
-        if (ground != null && ground.TryHeight(p.X, p.Z, out float gy0)) centre.y = gy0;
+        GlobalPosition centre = BaseGlobalPosition(w, ground, p.X, p.Z);
         float lo = centre.y, sum = 0f;
         for (int i = 0; i < 4; i++)
         {
             float px = ((i & 1) == 0 ? -0.4f : 0.4f) * wd, pz = ((i & 2) == 0 ? -0.4f : 0.4f) * dd;
             float cx = p.X + px * c + pz * s, cz = p.Z - px * s + pz * c;
-            corner[i] = (ground != null && ground.TryHeight(cx, cz, out float gy))
-                ? gy
-                : OpsService.World(w.X, w.Z, w.Heading, cx, cz).y;
+            corner[i] = SampleGlobalY(w, ground, cx, cz);
             lo = MathF.Min(lo, corner[i]);
             sum += corner[i];
         }
@@ -556,7 +567,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             {
                 float px = i == 0 ? -0.4f * wd : i == 1 ? 0.4f * wd : 0f;
                 float pz = i == 2 ? -0.4f * dd : i == 3 ? 0.4f * dd : 0f;
-                float my = OpsService.World(w.X, w.Z, w.Heading, p.X + px * c + pz * s, p.Z - px * s + pz * c).y;
+                float my = SampleGlobalY(w, ground, p.X + px * c + pz * s, p.Z - px * s + pz * c);
                 float dy = (tilt * new Vector3(px, 0f, pz)).y;
                 float dev = my - (avgY + dy);
                 if (dev > maxDev) maxDev = dev;
@@ -566,8 +577,9 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             {
                 OpsProp.PlotApron => 0.16f,
                 OpsProp.HubPad => 0.16f,
-                OpsProp.HelipadMat or OpsProp.LzPanels => 0.205f,
-                _ => 0.17f,
+                OpsProp.HelipadMat => 0.06f,
+                OpsProp.LzPanels => 0.07f,
+                _ => 0.07f,
             };
             centre.y = avgY + liftOverHump * 0.45f + layerLift;
             rot = Quaternion.Euler(0f, yaw, 0f) * tilt;
@@ -578,12 +590,44 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             float sz = (corner[2] + corner[3] - corner[0] - corner[1]) * 0.5f / MathF.Max(0.8f * dd, 0.5f);
             float roll = Mathf.Clamp(MathF.Atan(sx) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
             float pitch = Mathf.Clamp(-MathF.Atan(sz) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
-            float yOff = p.Prop is OpsProp.Wire6 or OpsProp.Berm6 or OpsProp.SandbagArc ? -SinkM : 0.02f;
-            centre.y = sum * 0.25f + yOff;
+            float avgY = sum * 0.25f;
+            if (HasGroundSkirt(p.Prop))
+            {
+                float sink = p.Prop is OpsProp.Wire6 or OpsProp.Berm6 or OpsProp.SandbagArc or OpsProp.Sandbag2 or OpsProp.Sandbag4 or OpsProp.SandbagCorner
+                    ? SinkM
+                    : 0.02f;
+                centre.y = MathF.Min(avgY, centre.y) - sink;
+            }
+            else
+            {
+                centre.y = avgY;
+            }
             rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, roll);
         }
         pos = centre;
     }
+
+    private static GlobalPosition BaseGlobalPosition(OpsBaseWire w, OpsTerrain ground, float x, float z)
+    {
+        float r = w.Heading * Mathf.Deg2Rad, c = MathF.Cos(r), s = MathF.Sin(r);
+        float wx = w.X + x * c + z * s;
+        float wz = w.Z - x * s + z * c;
+        return new GlobalPosition(wx, SampleGlobalY(w, ground, x, z), wz);
+    }
+
+    private static float SampleGlobalY(OpsBaseWire w, OpsTerrain ground, float x, float z)
+    {
+        if (ground != null && ground.TrySurfaceHeight(x, z, out float gy)) return gy;
+        return OpsService.World(w.X, w.Z, w.Heading, x, z).y;
+    }
+
+    private static bool HasGroundSkirt(OpsProp prop) => prop switch
+    {
+        OpsProp.CratesS or OpsProp.Pallets or OpsProp.Drums or OpsProp.GearPile or OpsProp.Jerrycans or
+            OpsProp.CableDrums or OpsProp.FieldTable or OpsProp.TableRadio or OpsProp.AmmoRows or
+            OpsProp.DishTrailer or OpsProp.RadarTrailer or OpsProp.AimingCircle => false,
+        _ => true,
+    };
 
     private static bool Upright(OpsProp prop) => prop switch
     {

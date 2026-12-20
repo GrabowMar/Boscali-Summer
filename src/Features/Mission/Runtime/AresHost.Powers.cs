@@ -101,21 +101,25 @@ internal sealed partial class AresHost
                 StartCoroutine(Volley(spawner, definition, hq, target, seed, 3, carpetTotal));
                 return Say("CARPET: " + carpetTotal + " x " + MunitionName + " inbound.");
             default:
-                return Say(Round(spawner, definition, hq, target + Vector3.up * 1500f, Vector3.down * 80f, target, seed)
-                    ? "SPLASH: " + MunitionName + " falling from 1.5 km." : "The game refused the round.");
+            {
+                AresDropProfile drop = ResolveDropProfile(definition);
+                return Say(Round(spawner, definition, hq, target + Vector3.up * drop.SpawnHeightM, Vector3.down * drop.DownwardSpeedMps, target, seed, drop)
+                    ? "SPLASH: " + MunitionName + " falling from " + (drop.SpawnHeightM * 0.001f).ToString("0.0") + " km." : "The game refused the round.");
+            }
         }
     }
 
     private IEnumerator Volley(Spawner spawner, MissileDefinition definition, FactionHQ hq, Vector3 centre, int seed, int pattern, int total)
     {
         float bearing = (seed * 137.5f) % 360f;
+        AresDropProfile drop = ResolveDropProfile(definition);
         for (int i = 0; i < total; i++)
         {
             if (!CanUse || spawner != NetworkSceneSingleton<Spawner>.i) yield break;
             PatternOffset(pattern, seed, i, total, bearing, out float x, out float z);
             var point = new Vector3(centre.x + x, 0f, centre.z + z);
             point.y = GroundY(point);
-            Round(spawner, definition, hq, point + Vector3.up * 1500f, Vector3.down * 80f, point, seed * 31 + i);
+            Round(spawner, definition, hq, point + Vector3.up * drop.SpawnHeightM, Vector3.down * drop.DownwardSpeedMps, point, seed * 31 + i, drop);
             yield return Wait02;
         }
     }
@@ -140,7 +144,23 @@ internal sealed partial class AresHost
         AresMath.Barrage(seed, index, BarrageRadius, out x, out z);
     }
 
-    private static bool Round(Spawner spawner, MissileDefinition definition, FactionHQ hq, Vector3 from, Vector3 velocity, Vector3 aim, int salt)
+    private static AresDropProfile ResolveDropProfile(MissileDefinition definition)
+    {
+        GameObject prefab = definition != null ? definition.unitPrefab : null;
+        if (prefab == null) return new AresDropProfile(1500f, 80f, true, 0f);
+        OpticalSeekerBomb bombSeeker = prefab.GetComponentInChildren<OpticalSeekerBomb>(true);
+        BallisticMissileGuidance ballistic = prefab.GetComponentInChildren<BallisticMissileGuidance>(true);
+        OpticalSeekerCruiseMissile cruise = prefab.GetComponentInChildren<OpticalSeekerCruiseMissile>(true);
+        return AresMath.StrikeDropProfile(
+            isBombSeeker: bombSeeker != null,
+            bombArmDelay: bombSeeker != null ? bombSeeker.armDelay : 0f,
+            bombAltitudeFuseHeight: bombSeeker != null ? bombSeeker.altitudeFuseHeight : 0f,
+            isBallisticGuidance: ballistic != null,
+            ballisticAirburstHeight: ballistic != null ? ballistic.airburstHeight : 0f,
+            isCruiseSeeker: cruise != null);
+    }
+
+    private static bool Round(Spawner spawner, MissileDefinition definition, FactionHQ hq, Vector3 from, Vector3 velocity, Vector3 aim, int salt, AresDropProfile drop)
     {
         if (!GameAccess.IsServer()) return false;
         Missile missile = spawner.SpawnSavedMissile(definition.unitPrefab, from.ToGlobalPosition(), Quaternion.LookRotation(velocity.normalized), hq,
@@ -148,8 +168,16 @@ internal sealed partial class AresHost
         if (missile == null) return false;
         missile.transform.position = from;
         if (missile.rb != null) missile.rb.position = from;
-        missile.SetAimpoint(aim.ToGlobalPosition(), Vector3.zero);
-        missile.Arm();
+        GlobalPosition aimGlobal = aim.ToGlobalPosition();
+        missile.SetAimpoint(aimGlobal, Vector3.zero);
+        if (missile.seeker is OpticalSeekerBomb bombSeeker)
+            bombSeeker.knownPos = aimGlobal;
+        else if (missile.seeker is BallisticMissileGuidance ballistic)
+            ballistic.knownPos = aimGlobal;
+        if (drop.PreArm)
+            missile.Arm();
+        if (drop.CustomAirburstHeightM > 1f)
+            missile.gameObject.AddComponent<AresAirburstFuse>().Initialize(missile, drop.CustomAirburstHeightM);
         return true;
     }
 
@@ -276,5 +304,32 @@ internal sealed partial class AresHost
         if (!Sa74ControlState.Available) return Say("SA-74N Flashback requires Vanguard enabled.");
         Sa74ControlState.ClearAftermath();
         return Say("SA-74N aftermath and flights cleared.");
+    }
+}
+
+internal sealed class AresAirburstFuse : MonoBehaviour
+{
+    private Missile missile;
+    private float airburstHeightM;
+    private bool triggered;
+
+    internal void Initialize(Missile targetMissile, float heightM)
+    {
+        missile = targetMissile;
+        airburstHeightM = heightM;
+        triggered = false;
+    }
+
+    private void FixedUpdate()
+    {
+        if (triggered || missile == null || missile.disabled || !GameAccess.IsServer()) return;
+        if (missile.timeSinceSpawn < 1.0f) return;
+        missile.UpdateRadarAlt();
+        if (missile.rb != null && missile.rb.linearVelocity.y < -5f && missile.radarAlt <= airburstHeightM)
+        {
+            triggered = true;
+            if (!missile.IsArmed()) missile.Arm();
+            missile.Detonate(missile.rb.linearVelocity, hitArmor: false, hitTerrain: false);
+        }
     }
 }

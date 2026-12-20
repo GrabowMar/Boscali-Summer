@@ -69,6 +69,7 @@ internal sealed class MapUiManager : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        MfdReliefUnitIconPatch.Reset();
         MfdRailPatch.Reset();
         MfdTerrainRelief.Reset();
         MapSymbology.Reset();

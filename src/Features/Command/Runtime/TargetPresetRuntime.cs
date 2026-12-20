@@ -361,26 +361,26 @@ internal sealed class TargetPresetRadialPage : IRadialMenuPage
         {
             if (!TargetPresetRuntime.WheelEnabled) return 0;
             TargetListSelector selector = SceneSingleton<TargetListSelector>.i;
-            return TargetPresetRuntime.Ready(selector) ? TargetPresetRuntime.CatalogCount : 0;
+            return TargetPresetRuntime.Ready(selector) ? TargetPresetRuntime.Library.Count : 0;
         }
     }
 
     public string EntryLabel(int index)
     {
         TargetListSelector selector = SceneSingleton<TargetListSelector>.i;
-        TargetPresetSnapshot preset = TargetPresetRuntime.CatalogAt(selector, index);
+        TargetPresetSnapshot preset = TargetPresetRuntime.Library.At(index);
         if (preset == null || string.IsNullOrEmpty(preset.Name)) return "";
         return TargetPresetRuntime.ActiveName(selector) == preset.Name ? preset.Name + " [ON]" : preset.Name;
     }
 
     public bool EntryAllowed(int index) =>
-        index >= 0 && index < TargetPresetRuntime.CatalogCount &&
+        index >= 0 && index < TargetPresetRuntime.Library.Count &&
         TargetPresetRuntime.Ready(SceneSingleton<TargetListSelector>.i);
 
     public void InvokeEntry(int index)
     {
         TargetListSelector selector = SceneSingleton<TargetListSelector>.i;
-        TargetPresetSnapshot preset = TargetPresetRuntime.CatalogAt(selector, index);
+        TargetPresetSnapshot preset = TargetPresetRuntime.Library.At(index);
         if (preset == null || string.IsNullOrEmpty(preset.Name)) return;
         TargetPresetRuntime.TryApplyByName(selector, preset.Name);
     }

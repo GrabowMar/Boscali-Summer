@@ -15,8 +15,9 @@ internal enum WarZoneKind : byte
 internal enum WarPosture : byte
 {
     Hold = 0,
-    Attack = 1,
+    Advance = 1,
     FallBack = 2,
+    Breakthrough = 3,
 }
 
 internal enum WarAggressiveness : byte
@@ -47,8 +48,9 @@ internal enum WarEffectTargetKind : byte
     Zone = 1,
     Link = 2,
     Front = 3,
-    Regiment = 4,
+    Group = 4,
     Unit = 5,
+    AirPackage = 6,
 }
 
 internal enum WarEffectOp : byte
@@ -88,6 +90,7 @@ internal enum WarContractKind : byte
     VipStrike = 8,
 }
 
+// PHASE-2C-REMOVE legacy WarBrigadeTemplate/Mission/Stance kept until Phase 2c strips old callers
 internal enum WarBrigadeTemplate : byte
 {
     Armored = 0,
@@ -119,6 +122,77 @@ internal enum WarBrigadeStance : byte
     Aggressive = 1,
     HoldFire = 2,
     Defensive = 3,
+}
+
+internal enum WarGroupTemplate : byte
+{
+    Armor = 0,
+    Mechanized = 1,
+    AirDefense = 2,
+    FireSupport = 3,
+    AssaultRecon = 4,
+    Logistics = 5,
+}
+
+internal enum WarGroupMission : byte
+{
+    Frontline = 0,
+    Fallback = 1,
+    Garrison = 2,
+    Reserve = 3,
+}
+
+internal enum WarGroupStance : byte
+{
+    Balanced = 0,
+    Aggressive = 1,
+    Defensive = 2,
+    HoldFire = 3,
+}
+
+internal enum WarAirPackageKind : byte
+{
+    CapSweep = 0,
+    CasStrike = 1,
+    Sead = 2,
+    EscortedStrike = 3,
+    HeloAttack = 4,
+    HeloGunshipEscort = 5,
+    HeloAirAssault = 6,
+}
+
+internal enum WarAirPhase : byte
+{
+    Launching = 0,
+    Ingress = 1,
+    OnStation = 2,
+    Engaging = 3,
+    Rejoining = 4,
+    Rtb = 5,
+}
+
+internal enum WarAirPriority : byte
+{
+    Balanced = 0,
+    AirSuperiority = 1,
+    CloseAirSupport = 2,
+    Sead = 3,
+    AirAssault = 4,
+}
+
+internal enum WarFormationSize : byte
+{
+    Pair2 = 2,
+    Flight4 = 4,
+    Package6 = 6,
+}
+
+internal enum WarEconomyPreset : byte
+{
+    Balanced = 0,
+    ArmorSurge = 1,
+    AirBlitz = 2,
+    Fortress = 3,
 }
 
 internal enum WarGeneralAttachmentKind : byte
@@ -263,7 +337,11 @@ internal readonly struct WarFrontView
     public readonly WarAggressiveness Aggressiveness;
     public readonly string PlanSentence;
     public readonly int LinkCount;
-    public readonly int RegimentCount;
+    public readonly int RegimentCount; // PHASE-2C-REMOVE
+    public readonly int GroupCount;
+    public readonly int UnitCount;
+    public readonly float FacingX;
+    public readonly float FacingZ;
     public readonly string CommanderName;
     public readonly WarCommanderTrait CommanderTrait;
     public readonly bool HqAlive;
@@ -296,7 +374,11 @@ internal readonly struct WarFrontView
         WarPoint[] controlPoints = null,
         int assignedGeneralId = 0,
         float entrenchAvg01 = 0f,
-        bool executePlan = true)
+        bool executePlan = true,
+        int groupCount = -1,
+        int unitCount = 0,
+        float facingX = 0f,
+        float facingZ = 0f)
     {
         Directive = directive;
         Id = id;
@@ -309,6 +391,10 @@ internal readonly struct WarFrontView
         PlanSentence = planSentence ?? string.Empty;
         LinkCount = linkCount;
         RegimentCount = regimentCount;
+        GroupCount = groupCount >= 0 ? groupCount : regimentCount;
+        UnitCount = unitCount;
+        FacingX = facingX;
+        FacingZ = facingZ;
         CommanderName = commanderName ?? string.Empty;
         CommanderTrait = commanderTrait;
         HqAlive = hqAlive;
@@ -390,6 +476,218 @@ internal readonly struct WarBrigadeView
         EtaSeconds = etaSeconds;
         IsAutoAdopted = isAutoAdopted;
         UnitIds = unitIds ?? Array.Empty<int>();
+    }
+}
+
+internal readonly struct WarGroupView
+{
+    public readonly int Id;
+    public readonly byte Side;
+    public readonly string Name;
+    public readonly WarGroupTemplate Template;
+    public readonly int FrontId;
+    public readonly int FrontSlotIndex;
+    public readonly int TargetZoneId;
+    public readonly WarGroupMission Mission;
+    public readonly WarGroupStance Stance;
+    public readonly float Readiness;
+    public readonly int AliveCount;
+    public readonly int MaxCount;
+    public readonly float X;
+    public readonly float Z;
+    public readonly float HeadingDeg;
+    public readonly int LeaderUnitId;
+    public readonly bool IsAutoAdopted;
+    public readonly bool IsSettledHold;
+    public readonly byte SpottedByMask;
+    public readonly int[] UnitIds;
+
+    public bool IsSpottedBy(byte viewerSide)
+    {
+        if (viewerSide == 0 || viewerSide == Side) return true;
+        return viewerSide <= 8 && (SpottedByMask & (1 << (viewerSide - 1))) != 0;
+    }
+
+    public WarGroupView(
+        int id,
+        byte side,
+        string name,
+        WarGroupTemplate template,
+        int frontId,
+        int frontSlotIndex,
+        int targetZoneId,
+        WarGroupMission mission,
+        WarGroupStance stance,
+        float readiness,
+        int aliveCount,
+        int maxCount,
+        float x,
+        float z,
+        float headingDeg = 0f,
+        int leaderUnitId = 0,
+        bool isAutoAdopted = false,
+        bool isSettledHold = false,
+        byte spottedByMask = 0,
+        int[] unitIds = null)
+    {
+        Id = id;
+        Side = side;
+        Name = name ?? string.Empty;
+        Template = template;
+        FrontId = frontId;
+        FrontSlotIndex = frontSlotIndex;
+        TargetZoneId = targetZoneId;
+        Mission = mission;
+        Stance = stance;
+        Readiness = readiness;
+        AliveCount = aliveCount;
+        MaxCount = maxCount;
+        X = x;
+        Z = z;
+        HeadingDeg = headingDeg;
+        LeaderUnitId = leaderUnitId;
+        IsAutoAdopted = isAutoAdopted;
+        IsSettledHold = isSettledHold;
+        SpottedByMask = spottedByMask;
+        UnitIds = unitIds ?? Array.Empty<int>();
+    }
+}
+
+internal readonly struct WarGroupTemplateStatusView
+{
+    public readonly WarGroupTemplate Template;
+    public readonly string Label;
+    public readonly string ShortTag;
+    public readonly bool CanDeployFromStock;
+    public readonly float EmergencyCost;
+    public readonly string CompositionSummary;
+    public readonly string MissingSummary;
+    public readonly int UnitCount;
+
+    public WarGroupTemplateStatusView(
+        WarGroupTemplate template,
+        string label,
+        string shortTag,
+        bool canDeployFromStock,
+        float emergencyCost,
+        string compositionSummary,
+        string missingSummary,
+        int unitCount)
+    {
+        Template = template;
+        Label = label ?? string.Empty;
+        ShortTag = shortTag ?? string.Empty;
+        CanDeployFromStock = canDeployFromStock;
+        EmergencyCost = emergencyCost;
+        CompositionSummary = compositionSummary ?? string.Empty;
+        MissingSummary = missingSummary ?? string.Empty;
+        UnitCount = unitCount;
+    }
+}
+
+internal readonly struct WarAirPackageView
+{
+    public readonly int Id;
+    public readonly byte Side;
+    public readonly string Callsign;
+    public readonly WarAirPackageKind Kind;
+    public readonly WarAirPhase Phase;
+    public readonly string FormationId;
+    public readonly bool IsRotary;
+    public readonly int TargetFrontId;
+    public readonly int TargetZoneId;
+    public readonly int BaseZoneId;
+    public readonly int AliveCount;
+    public readonly int PlannedCount;
+    public readonly float X;
+    public readonly float Z;
+    public readonly float HeadingDeg;
+    public readonly float TargetX;
+    public readonly float TargetZ;
+    public readonly int LeaderUnitId;
+    public readonly bool PlayerOrdered;
+    public readonly byte SpottedByMask;
+
+    public bool IsSpottedBy(byte viewerSide)
+    {
+        if (viewerSide == 0 || viewerSide == Side) return true;
+        return viewerSide <= 8 && (SpottedByMask & (1 << (viewerSide - 1))) != 0;
+    }
+
+    public WarAirPackageView(
+        int id,
+        byte side,
+        string callsign,
+        WarAirPackageKind kind,
+        WarAirPhase phase,
+        string formationId,
+        bool isRotary,
+        int targetFrontId,
+        int targetZoneId,
+        int baseZoneId,
+        int aliveCount,
+        int plannedCount,
+        float x,
+        float z,
+        float headingDeg = 0f,
+        float targetX = 0f,
+        float targetZ = 0f,
+        int leaderUnitId = 0,
+        bool playerOrdered = false,
+        byte spottedByMask = 0)
+    {
+        Id = id;
+        Side = side;
+        Callsign = callsign ?? string.Empty;
+        Kind = kind;
+        Phase = phase;
+        FormationId = formationId ?? string.Empty;
+        IsRotary = isRotary;
+        TargetFrontId = targetFrontId;
+        TargetZoneId = targetZoneId;
+        BaseZoneId = baseZoneId;
+        AliveCount = aliveCount;
+        PlannedCount = plannedCount;
+        X = x;
+        Z = z;
+        HeadingDeg = headingDeg;
+        TargetX = targetX;
+        TargetZ = targetZ;
+        LeaderUnitId = leaderUnitId;
+        PlayerOrdered = playerOrdered;
+        SpottedByMask = spottedByMask;
+    }
+}
+
+internal readonly struct WarAirDoctrineView
+{
+    public readonly byte Side;
+    public readonly WarAirPriority Priority;
+    public readonly WarFormationSize FormationSize;
+    public readonly int ActivePackages;
+    public readonly int ActiveAircraft;
+    public readonly int MaxAircraft;
+    public readonly int ReadyAirframesFixed;
+    public readonly int ReadyAirframesRotary;
+
+    public WarAirDoctrineView(
+        byte side,
+        WarAirPriority priority,
+        WarFormationSize formationSize,
+        int activePackages = 0,
+        int activeAircraft = 0,
+        int maxAircraft = 16,
+        int readyAirframesFixed = 0,
+        int readyAirframesRotary = 0)
+    {
+        Side = side;
+        Priority = priority;
+        FormationSize = formationSize;
+        ActivePackages = activePackages;
+        ActiveAircraft = activeAircraft;
+        MaxAircraft = maxAircraft;
+        ReadyAirframesFixed = readyAirframesFixed;
+        ReadyAirframesRotary = readyAirframesRotary;
     }
 }
 
@@ -773,7 +1071,7 @@ internal struct WarDirective
     public readonly WarPosture Posture => Intent switch
     {
         WarIntent.Withdraw => WarPosture.FallBack,
-        WarIntent.Advance or WarIntent.Secure => WarPosture.Attack,
+        WarIntent.Advance or WarIntent.Secure => WarPosture.Advance,
         _ => WarPosture.Hold,
     };
 
@@ -835,7 +1133,8 @@ internal struct WarOrder
     public WarVerbKind Verb;
     public int FrontId;
     public int ZoneId;
-    public int RegimentId;
+    public int GroupId;
+    public int RegimentId; // PHASE-2C-REMOVE
     public int TargetFrontId;
     public WarPosture Posture;
     public WarAggressiveness Aggressiveness;
@@ -1249,6 +1548,36 @@ internal readonly struct WarOpsResult
     }
 }
 
+/// <summary>Per-player (or AI) Operation Points ledger snapshot exposed across features without referencing Support.</summary>
+internal readonly struct WarOpsOpView
+{
+    public readonly float Balance;
+    public readonly float Cap;
+    public readonly float RankPerMin;
+    public readonly float FobPerMin;
+    public readonly float TotalPerMin;
+    public readonly int Rank;
+    public readonly bool HasBase;
+
+    public WarOpsOpView(
+        float balance,
+        float cap,
+        float rankPerMin,
+        float fobPerMin,
+        float totalPerMin,
+        int rank,
+        bool hasBase)
+    {
+        Balance = balance;
+        Cap = cap;
+        RankPerMin = rankPerMin;
+        FobPerMin = fobPerMin;
+        TotalPerMin = totalPerMin;
+        Rank = rank;
+        HasBase = hasBase;
+    }
+}
+
 internal struct WarEffectSpec
 {
     public int Id;
@@ -1276,23 +1605,29 @@ internal readonly struct WarSnapshotView
         Array.Empty<WarEffectView>());
 
     public readonly int Revision;
+    public readonly int TopologyRevision;
+    public readonly int CountersRevision;
     public readonly float GameTime;
     public readonly IReadOnlyList<WarZoneView> Zones;
     public readonly IReadOnlyList<WarLinkView> Links;
     public readonly IReadOnlyList<WarFrontLineView> FrontLines;
     public readonly IReadOnlyList<WarFrontView> Fronts;
-    public readonly IReadOnlyList<WarRegimentView> Regiments;
+    public readonly IReadOnlyList<WarRegimentView> Regiments; // PHASE-2C-REMOVE
     public readonly IReadOnlyList<WarOffensiveView> Offensives;
     public readonly IReadOnlyList<WarEffectView> Effects;
     public readonly IReadOnlyList<WarContractView> Contracts;
     public readonly IReadOnlyList<WarBattleFlareView> BattleFlares;
     public readonly WarWorldEventView ActiveWorldEvent;
-    public readonly WarBrigadeView[] Brigades;
+    public readonly WarBrigadeView[] Brigades; // PHASE-2C-REMOVE
+    public readonly WarGroupView[] Groups;
+    public readonly WarAirPackageView[] AirPackages;
+    public readonly WarAirDoctrineView[] AirDoctrines;
     public readonly WarGeneralView[] Generals;
     public readonly WarReconZoneView[] ReconZones;
     public readonly WarSpottedGeneralView[] SpottedGenerals;
     public readonly WarTheaterAssetsIntelView AssetsIntel;
 
+    // PHASE-2C-REMOVE legacy ctor overload kept until Phase 2c migrates WarSpineTests/OpsDomainTests
     public WarSnapshotView(
         int revision,
         float gameTime,
@@ -1327,6 +1662,7 @@ internal readonly struct WarSnapshotView
     {
     }
 
+    // PHASE-2C-REMOVE legacy ctor overload
     public WarSnapshotView(
         int revision,
         float gameTime,
@@ -1345,8 +1681,59 @@ internal readonly struct WarSnapshotView
         WarReconZoneView[] reconZones,
         WarSpottedGeneralView[] spottedGenerals,
         WarTheaterAssetsIntelView assetsIntel = default)
+        : this(
+            revision,
+            revision,
+            revision,
+            gameTime,
+            zones,
+            links,
+            frontLines,
+            fronts,
+            regiments,
+            offensives,
+            effects,
+            contracts,
+            battleFlares,
+            activeWorldEvent,
+            brigades,
+            Array.Empty<WarGroupView>(),
+            Array.Empty<WarAirPackageView>(),
+            Array.Empty<WarAirDoctrineView>(),
+            generals,
+            reconZones,
+            spottedGenerals,
+            assetsIntel)
+    {
+    }
+
+    public WarSnapshotView(
+        int revision,
+        int topologyRevision,
+        int countersRevision,
+        float gameTime,
+        IReadOnlyList<WarZoneView> zones,
+        IReadOnlyList<WarLinkView> links,
+        IReadOnlyList<WarFrontLineView> frontLines,
+        IReadOnlyList<WarFrontView> fronts,
+        IReadOnlyList<WarRegimentView> regiments,
+        IReadOnlyList<WarOffensiveView> offensives,
+        IReadOnlyList<WarEffectView> effects,
+        IReadOnlyList<WarContractView> contracts,
+        IReadOnlyList<WarBattleFlareView> battleFlares,
+        WarWorldEventView activeWorldEvent,
+        WarBrigadeView[] brigades,
+        WarGroupView[] groups,
+        WarAirPackageView[] airPackages,
+        WarAirDoctrineView[] airDoctrines,
+        WarGeneralView[] generals,
+        WarReconZoneView[] reconZones,
+        WarSpottedGeneralView[] spottedGenerals,
+        WarTheaterAssetsIntelView assetsIntel = default)
     {
         Revision = revision;
+        TopologyRevision = topologyRevision;
+        CountersRevision = countersRevision;
         GameTime = gameTime;
         Zones = zones ?? Array.Empty<WarZoneView>();
         Links = links ?? Array.Empty<WarLinkView>();
@@ -1359,6 +1746,9 @@ internal readonly struct WarSnapshotView
         BattleFlares = battleFlares ?? Array.Empty<WarBattleFlareView>();
         ActiveWorldEvent = activeWorldEvent;
         Brigades = brigades ?? Array.Empty<WarBrigadeView>();
+        Groups = groups ?? Array.Empty<WarGroupView>();
+        AirPackages = airPackages ?? Array.Empty<WarAirPackageView>();
+        AirDoctrines = airDoctrines ?? Array.Empty<WarAirDoctrineView>();
         Generals = generals ?? Array.Empty<WarGeneralView>();
         ReconZones = reconZones ?? Array.Empty<WarReconZoneView>();
         SpottedGenerals = spottedGenerals ?? Array.Empty<WarSpottedGeneralView>();
@@ -1539,14 +1929,26 @@ internal static class WarState
         float microX, float microZ, int focusUnitId);
     public delegate WarOrderResult DrawFrontLineHandler(int frontIdOrZero, bool isFallback, WarPoint[] points);
     public delegate WarOrderResult AssignGeneralHandler(int generalId, WarGeneralAttachmentKind kind, int targetId);
+    public delegate WarOrderResult DeployGroupHandler(
+        WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy);
+    public delegate WarOrderResult CommandGroupHandler(
+        int groupId, WarGroupMission mission, int targetId, WarGroupStance stance);
+    public delegate WarOrderResult LaunchAirPackageHandler(
+        WarAirPackageKind kind, int targetFrontId, int targetZoneId, int baseZoneId, WarFormationSize size);
+    public delegate WarOrderResult SetAirDoctrineHandler(
+        byte side, WarAirPriority priority, WarFormationSize size);
 
     private static Func<bool> available;
     private static Func<int> revision;
+    private static Func<int> topologyRevision;
+    private static Func<int> countersRevision;
     private static Func<float> gameTime;
     private static Func<WarSnapshotView> snapshot;
+    private static Func<WarSnapshotView> viewerSnapshot;
     private static TryGetZoneHandler tryGetZone;
     private static TryGetPoolHandler tryGetPool;
     private static Action resetScene;
+    private static Func<uint, bool> isClusteredGroundUnit;
 
     private static Func<byte> localSide;
     private static Func<byte, WarSeatView> getSeat;
@@ -1570,6 +1972,14 @@ internal static class WarState
     private static AssignGeneralHandler assignGeneral;
     private static Func<int, WarOrderResult> fortifyZone;
 
+    private static Func<byte, WarGroupTemplateStatusView[]> readGroupTemplates;
+    private static DeployGroupHandler deployGroup;
+    private static CommandGroupHandler commandGroup;
+    private static Func<byte, WarAirDoctrineView> readAirDoctrine;
+    private static LaunchAirPackageHandler launchAirPackage;
+    private static SetAirDoctrineHandler setAirDoctrine;
+    private static Func<byte, WarEconomyPreset, WarOrderResult> applyEconomyPreset;
+
     private static Func<byte, float, bool> trySpendPool;
     private static Action<WarEffectSpec> addOrUpdateEffect;
     private static Func<string, int> removeEffectsBySource;
@@ -1580,6 +1990,8 @@ internal static class WarState
     private static Func<byte, int, int, int, float, float, IReadOnlyList<WarOpsActionChoice>> getOpsActionsAt;
     private static Func<byte, WarOpsActionId, int, int, int, float, float, WarOpsResult> callOpsAction;
     private static Action<byte, int, int> aiOpsPlanner;
+    private static Func<byte, ulong, WarOpsOpView> getOpsPoints;
+    private static Action<byte, ulong, WarContractKind> onContractCompleted;
 
     private static Func<byte, float> getMorale;
     private static Func<byte, WarDoctrine> getDoctrine;
@@ -1595,9 +2007,13 @@ internal static class WarState
 
     public static bool Available => available != null && available();
     public static int Revision => revision != null ? revision() : 0;
+    public static int TopologyRevision => topologyRevision != null ? topologyRevision() : Revision;
+    public static int CountersRevision => countersRevision != null ? countersRevision() : Revision;
     public static float GameTime => gameTime != null ? gameTime() : 0f;
     public static byte LocalSide => localSide != null ? localSide() : (byte)0;
     public static WarSnapshotView Snapshot => snapshot != null ? snapshot() : WarSnapshotView.Empty;
+    public static WarSnapshotView ViewerSnapshot => viewerSnapshot != null ? viewerSnapshot() : Snapshot;
+    public static bool IsClusteredGroundUnit(uint persistentId) => persistentId != 0u && isClusteredGroundUnit != null && isClusteredGroundUnit(persistentId);
     public static WarOrderPreview ActivePreview => activePreview;
     public static int PreviewRevision => previewRevision;
     public static string LastCausalSentence => lastCausalSentence;
@@ -1682,6 +2098,22 @@ internal static class WarState
 
     public static void InvokeAiOpsPlanner(byte side, int frontId, int targetZoneId) =>
         aiOpsPlanner?.Invoke(side, frontId, targetZoneId);
+
+    public static bool TryGetOpsPoints(byte side, ulong playerId, out WarOpsOpView view)
+    {
+        if (getOpsPoints != null && side != 0)
+        {
+            view = getOpsPoints(side, playerId);
+            return true;
+        }
+        view = default;
+        return false;
+    }
+
+    public static void NotifyContractCompleted(byte side, ulong completerPlayerId, WarContractKind kind)
+    {
+        if (side != 0) onContractCompleted?.Invoke(side, completerPlayerId, kind);
+    }
 
     public static bool TryGetZone(int zoneId, out WarZoneView zone)
     {
@@ -1831,6 +2263,73 @@ internal static class WarState
         return res;
     }
 
+    public static WarGroupTemplateStatusView[] ReadGroupTemplates(byte side) =>
+        Available && side != 0 && readGroupTemplates != null
+            ? (readGroupTemplates(side) ?? Array.Empty<WarGroupTemplateStatusView>())
+            : Array.Empty<WarGroupTemplateStatusView>();
+
+    public static WarOrderResult DeployGroup(
+        WarGroupTemplate template, int spawnZoneId, int assignFrontId = 0, bool allowEmergencyBuy = false)
+    {
+        if (deployGroup == null)
+            return new WarOrderResult(false, "War Spine not active");
+        WarOrderResult res = deployGroup(template, spawnZoneId, assignFrontId, allowEmergencyBuy);
+        if (!string.IsNullOrEmpty(res.CausalSentence))
+            RecordCausalFeedback(res.CausalSentence, GameTime);
+        return res;
+    }
+
+    public static WarOrderResult CommandGroup(
+        int groupId, WarGroupMission mission, int targetId = 0, WarGroupStance stance = WarGroupStance.Balanced)
+    {
+        if (commandGroup == null)
+            return new WarOrderResult(false, "War Spine not active");
+        WarOrderResult res = commandGroup(groupId, mission, targetId, stance);
+        if (!string.IsNullOrEmpty(res.CausalSentence))
+            RecordCausalFeedback(res.CausalSentence, GameTime);
+        if (res.Accepted)
+            ClearActivePreview();
+        return res;
+    }
+
+    public static WarAirDoctrineView ReadAirDoctrine(byte side) =>
+        Available && side != 0 && readAirDoctrine != null
+            ? readAirDoctrine(side)
+            : new WarAirDoctrineView(side, WarAirPriority.Balanced, WarFormationSize.Flight4);
+
+    public static WarOrderResult LaunchAirPackage(
+        WarAirPackageKind kind, int targetFrontId, int targetZoneId = 0, int baseZoneId = 0, WarFormationSize size = 0)
+    {
+        if (launchAirPackage == null)
+            return new WarOrderResult(false, "Air command not active");
+        WarOrderResult res = launchAirPackage(kind, targetFrontId, targetZoneId, baseZoneId, size);
+        if (!string.IsNullOrEmpty(res.CausalSentence))
+            RecordCausalFeedback(res.CausalSentence, GameTime);
+        if (res.Accepted)
+            ClearActivePreview();
+        return res;
+    }
+
+    public static WarOrderResult SetAirDoctrine(byte side, WarAirPriority priority, WarFormationSize size)
+    {
+        if (setAirDoctrine == null)
+            return new WarOrderResult(false, "Air command not active");
+        WarOrderResult res = setAirDoctrine(side, priority, size);
+        if (!string.IsNullOrEmpty(res.CausalSentence))
+            RecordCausalFeedback(res.CausalSentence, GameTime);
+        return res;
+    }
+
+    public static WarOrderResult ApplyEconomyPreset(byte side, WarEconomyPreset preset)
+    {
+        if (applyEconomyPreset == null)
+            return new WarOrderResult(false, "Production unavailable");
+        WarOrderResult res = applyEconomyPreset(side, preset);
+        if (!string.IsNullOrEmpty(res.CausalSentence))
+            RecordCausalFeedback(res.CausalSentence, GameTime);
+        return res;
+    }
+
     public static WarOrderPreview PreviewOrder(WarOrder order) =>
         previewOrder != null ? previewOrder(order) : default;
 
@@ -1944,6 +2443,47 @@ internal static class WarState
         fortifyZone = onFortifyZone;
     }
 
+    public static void BindRevisions(Func<int> onTopologyRevision, Func<int> onCountersRevision)
+    {
+        topologyRevision = onTopologyRevision;
+        countersRevision = onCountersRevision;
+    }
+
+    public static void BindViewerSnapshot(Func<WarSnapshotView> onViewerSnapshot) =>
+        viewerSnapshot = onViewerSnapshot;
+
+    public static void BindClustering(Func<uint, bool> onIsClusteredGroundUnit) =>
+        isClusteredGroundUnit = onIsClusteredGroundUnit;
+
+    public static void BindGroupsAndAir(
+        Func<byte, WarGroupTemplateStatusView[]> onReadGroupTemplates,
+        DeployGroupHandler onDeployGroup,
+        CommandGroupHandler onCommandGroup,
+        Func<byte, WarAirDoctrineView> onReadAirDoctrine,
+        LaunchAirPackageHandler onLaunchAirPackage,
+        SetAirDoctrineHandler onSetAirDoctrine,
+        Func<byte, WarEconomyPreset, WarOrderResult> onApplyEconomyPreset)
+    {
+        readGroupTemplates = onReadGroupTemplates;
+        deployGroup = onDeployGroup;
+        commandGroup = onCommandGroup;
+        readAirDoctrine = onReadAirDoctrine;
+        launchAirPackage = onLaunchAirPackage;
+        setAirDoctrine = onSetAirDoctrine;
+        applyEconomyPreset = onApplyEconomyPreset;
+    }
+
+    public static void UnbindGroupsAndAir()
+    {
+        readGroupTemplates = null;
+        deployGroup = null;
+        commandGroup = null;
+        readAirDoctrine = null;
+        launchAirPackage = null;
+        setAirDoctrine = null;
+        applyEconomyPreset = null;
+    }
+
     public static void UnbindBrigadesAndGenerals()
     {
         readStockpile = null;
@@ -1976,6 +2516,7 @@ internal static class WarState
         previewOrder = null;
         submitOrder = null;
         UnbindBrigadesAndGenerals();
+        UnbindGroupsAndAir();
         activePreview = default;
         previewRevision++;
         lastCausalSentence = string.Empty;
@@ -2016,6 +2557,10 @@ internal static class WarState
 
     public static void BindOpsBases(Func<IReadOnlyList<WarOpsBaseView>> onOpsBases) => getOpsBases = onOpsBases;
 
+    public static void BindOpsPoints(Func<byte, ulong, WarOpsOpView> reader) => getOpsPoints = reader;
+
+    public static void BindContractCompleted(Action<byte, ulong, WarContractKind> handler) => onContractCompleted = handler;
+
     public static void UnbindOps()
     {
         getOpsSites = null;
@@ -2024,6 +2569,8 @@ internal static class WarState
         getOpsActionsAt = null;
         callOpsAction = null;
         aiOpsPlanner = null;
+        getOpsPoints = null;
+        onContractCompleted = null;
     }
 
     public static void BindUnifiedLayers(
@@ -2056,11 +2603,15 @@ internal static class WarState
     {
         available = null;
         revision = null;
+        topologyRevision = null;
+        countersRevision = null;
         gameTime = null;
         snapshot = null;
+        viewerSnapshot = null;
         tryGetZone = null;
         tryGetPool = null;
         resetScene = null;
+        isClusteredGroundUnit = null;
         UnbindSeatAndOrders();
         UnbindWarOpsHost();
         UnbindUnifiedLayers();

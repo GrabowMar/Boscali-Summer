@@ -10,8 +10,10 @@ using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Networking;
 using BoscaliSummer.Features.Wing.Patches;
 using BoscaliSummer.Features.Wing.Presentation;
+using BoscaliSummer.Features.Wing.Presentation.UnitControl;
 using BoscaliSummer.Features.Wing.Presentation.Wmc;
 using BoscaliSummer.Features.Wing.Runtime;
+using BoscaliSummer.Features.Wing.Runtime.UnitControl;
 using BoscaliSummer.Features.Wing.Visuals;
 using BoscaliSummer.Core.Effects;
 
@@ -24,6 +26,7 @@ internal sealed class WingModule : FeatureModule
         new ModuleMetadata("wing", "Wing Command"),
         new ModuleMetadata("squad", "Squad / ace hunts"),
         new ModuleMetadata("progression", "Progression", "squad"),
+        new ModuleMetadata("unit-control", "Direct unit control"),
     };
 
     private static readonly Type[] Patches =
@@ -57,6 +60,41 @@ internal sealed class WingModule : FeatureModule
         typeof(WingShotDisciplinePatch),
         typeof(WingFlyOffNosePatch),
         typeof(WingLastDitchPatch),
+        typeof(UnitControlGroundUpdateJobPatch),
+        typeof(UnitControlGroundApplyJobPatch),
+        typeof(UnitControlGroundCheckObstaclesPatch),
+        typeof(UnitControlGroundStopPatch),
+        typeof(UnitControlGroundStowTurretsPatch),
+        typeof(UnitControlGroundLeaveRoadPatch),
+        typeof(UnitControlGroundReturnToRoadPatch),
+        typeof(UnitControlUnitCommandDestinationPatch),
+        typeof(UnitControlShipAiSteerPatch),
+        typeof(UnitControlShipAiChooseTargetPatch),
+        typeof(UnitControlShipAiHoldPositionPatch),
+        typeof(UnitControlShipAiDelayedUpdatePatch),
+        typeof(UnitControlAssaultCarrierUpdatePatch),
+        typeof(UnitControlTurretFixedUpdatePatch),
+        typeof(UnitControlFireControlAssessmentPatch),
+        typeof(UnitControlFireControlDistributePatch),
+        typeof(UnitControlFireControlStrategicPatch),
+        typeof(UnitControlFireControlPlanSalvoPatch),
+        typeof(UnitControlWeaponStationFirePatch),
+        typeof(UnitControlUnitRegisterHitPatch),
+        typeof(UnitControlUnitHitOnPhysicsFramePatch),
+        typeof(UnitControlPilotFixedUpdatePatch),
+        typeof(UnitControlPilotUpdatePatch),
+        typeof(UnitControlCameraOrbitMovePatch),
+        typeof(UnitControlGameplayUiResumePatch),
+        typeof(UnitControlGameplayUiCloseJoinPatch),
+        typeof(UnitControlGameplayUiSelectAircraftPatch),
+        typeof(UnitControlGameplayUiShowJoinPatch),
+        typeof(UnitControlJoinFactionReleasePatch),
+        typeof(UnitControlExtraUiInputPatch),
+        typeof(UnitControlPlayerShowMapPatch),
+        typeof(UnitControlCameraFollowGuardPatch),
+        typeof(UnitControlHudMarkerOcclusionPatch),
+        typeof(UnitControlUnitDebugFollowPatch),
+        typeof(UnitControlUnitDebugUpdatePatch),
     };
 
     public override string Id => "wing";
@@ -123,6 +161,27 @@ internal sealed class WingModule : FeatureModule
             () => progression.IsActive ? JObject.FromObject(progression.SavePicks()) : null,
             saved => { if (progression.IsActive) progression.LoadPicks(saved.ToObject<Dictionary<ulong, uint>>()); }));
 
+        // Direct Unit Control subsystem (ground vehicles, ships, emplacements, friendly aircraft/drones)
+        var unitControlSettings = new UnitControlSettings(ctx);
+        UnitControlNet unitControlNet = ctx.AddComponent<UnitControlNet>();
+        UnitControlService unitControl = ctx.AddSceneService<UnitControlService>(58);
+        unitControl.Configure(unitControlSettings, unitControlNet);
+        unitControlNet.Configure(unitControl, ctx);
+        UnitControlPresenter unitControlPresenter = null;
+        if (!Application.isBatchMode)
+        {
+            unitControlPresenter = ctx.AddSceneService<UnitControlPresenter>(59);
+            unitControlPresenter.Configure(unitControlSettings, ctx.Logger);
+        }
+        UnitReportKilledPatch.AfterReport += unitControl.OnUnitKilledGlobal;
+        ctx.OnTeardown(() =>
+        {
+            UnitReportKilledPatch.AfterReport -= unitControl.OnUnitKilledGlobal;
+            unitControl.Teardown();
+            if (unitControlPresenter != null) unitControlPresenter.Teardown();
+            unitControlSettings.Release();
+        });
+
         // Wing mission coordinator & services
         WingManager runtime = ctx.AddSceneService<WingManager>(60);
         runtime.Configure(settings);
@@ -182,6 +241,7 @@ internal sealed class WingModule : FeatureModule
             WingRosterState.ClearDebugWings = squadOn ? squad.DebugClearWings : null;
 
             WingRosterState.BindOrders(wingOn ? radialOrders : null);
+            WingRosterState.AutoAdoptFighter = wingOn ? wing.AdoptBayFighter : null;
             if (wingOn) radialOrders.BindExtended();
             else WingRosterState.ExtendedOrders.Unbind();
             WingRosterState.BindMapMenu(wingOn ? mapMenu : null);

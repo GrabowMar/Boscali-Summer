@@ -16,10 +16,15 @@ internal static class MapSelectionDeck
     private static AvFrame back;
     private static TMP_Text count, split, clickKey, dragKey, sideKey;
     private static AvFooter line;
-    private static AvControl frameButton, typeButton, clearButton, fold;
+    private static AvControl frameButton, typeButton, clearButton, controlButton, fold;
     private static readonly AvControl[] click = new AvControl[2], drag = new AvControl[2], side = new AvControl[3];
     private static float nextRead, modesBottom, contentWidth = -1f;
     private static int lastTotal = -1, lastHostile = -1, lastOwn = -1;
+    private static bool lastControlAvail, lastControlRelease;
+    private static UnitControlKind lastControlKind;
+    private static PersistentID lastSingleUnitId = PersistentID.None;
+    private static string lastControlLabel = "", lastPossessor = "";
+    private static Unit controlTarget;
     private static bool folded, viewShown, embedded;
 
     internal static bool Contains(Vector2 screen) =>
@@ -53,20 +58,24 @@ internal static class MapSelectionDeck
         RectTransform mapChrome = ChromeLayer(viewport);
         RectTransform host = docked ? MfdMapControls.SelectionSlot : mapChrome;
         if (host == null) { Hide(); return; }
+        if (docked && !host.gameObject.activeInHierarchy)
+        {
+            if (mapChrome.GetSiblingIndex() < viewport.childCount - 2) mapChrome.SetAsLastSibling();
+            return;
+        }
         if (root == null || root.parent != host || embedded != docked) Build(host, docked);
         if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
         if (embedded)
         {
-            bool visible = root.gameObject.activeInHierarchy;
-            if (visible && Mathf.Abs(contentWidth - host.rect.width) >= .5f) LayoutEmbedded(host.rect.width);
+            if (!root.gameObject.activeInHierarchy) return;
+            if (Mathf.Abs(contentWidth - host.rect.width) >= .5f) LayoutEmbedded(host.rect.width);
 
-            if (visible && !MfdTerrainRelief.IsDrawing) MfdMapOrbitControls.Tick(map);
+            if (!MfdTerrainRelief.IsDrawing) MfdMapOrbitControls.Tick(map);
             if (Time.unscaledTime < nextRead) return;
             nextRead = Time.unscaledTime + .1f;
 
             if (mapChrome.GetSiblingIndex() < viewport.childCount - 2) mapChrome.SetAsLastSibling();
             Counts(map);
-            if (!visible) return;
             Choices();
             return;
         }
@@ -88,25 +97,109 @@ internal static class MapSelectionDeck
     private static void Counts(DynamicMap map)
     {
         int total = map.selectedIcons != null ? map.selectedIcons.Count : 0, hostile = 0, own = 0;
+        Unit singleUnit = null;
         for (int i = 0; i < total; i++)
         {
             if (!(map.selectedIcons[i] is UnitMapIcon icon) || icon.unit == null || icon.unit.NetworkHQ == null) continue;
             if (icon.unit.NetworkHQ == map.HQ) own++;
             else hostile++;
+            if (total == 1 && !icon.unit.disabled) singleUnit = icon.unit;
         }
-        if (total == lastTotal && hostile == lastHostile && own == lastOwn) return;
+
+        PersistentID singleId = singleUnit != null ? singleUnit.persistentID : PersistentID.None;
+        string possessor = singleUnit != null ? UnitControlState.GetPossessorName(singleId) : "";
+        UnitControlAction controlAction = default;
+        bool controlAvail = singleUnit != null &&
+            UnitControlState.TryGetMapAction(singleUnit, out controlAction) &&
+            controlAction.Available;
+        bool controlRelease = controlAvail && controlAction.IsRelease;
+        UnitControlKind controlKind = controlAvail ? controlAction.Kind : UnitControlKind.None;
+        string controlLabel = controlAvail
+            ? (string.IsNullOrEmpty(controlAction.Label)
+                ? (controlRelease ? "RELEASE" : "TAKE CONTROL")
+                : controlAction.Label)
+            : "";
+
+        if (total == lastTotal && hostile == lastHostile && own == lastOwn &&
+            singleId == lastSingleUnitId &&
+            controlAvail == lastControlAvail && controlRelease == lastControlRelease &&
+            controlKind == lastControlKind &&
+            string.Equals(controlLabel, lastControlLabel, System.StringComparison.Ordinal) &&
+            string.Equals(possessor, lastPossessor, System.StringComparison.Ordinal))
+            return;
+
+        bool controlVisibilityChanged = controlAvail != lastControlAvail;
         lastTotal = total;
         lastHostile = hostile;
         lastOwn = own;
+        lastSingleUnitId = singleId;
+        lastControlAvail = controlAvail;
+        lastControlRelease = controlRelease;
+        lastControlKind = controlKind;
+        lastControlLabel = controlLabel;
+        lastPossessor = possessor;
+        controlTarget = controlAvail ? singleUnit : null;
+
         count.text = AvNum.Fixed(total, 0) + (total == 1 ? " TRACK" : " TRACKS");
         count.color = total > 0 ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary) : AvStyleHost.FuiColor("ink-muted", AvTheme.Dim);
         int other = total - hostile - own;
-        split.text = total == 0 ? MfdStrings.Map.NothingSelected
+        string splitText = total == 0 ? MfdStrings.Map.NothingSelected
             : Tinted(MfdStrings.Map.Hostile(hostile), AvStyleHost.FuiColor("danger", AvTheme.Alert)) + "  ·  " +
               Tinted(MfdStrings.Map.Own(own), AvStyleHost.FuiColor("friendly", AvTheme.Friendly)) +
               (other > 0 ? "  ·  " + MfdStrings.Map.Other(other) : "");
+        if (!string.IsNullOrEmpty(possessor))
+            splitText += "  ·  " + Tinted("CTRL: " + possessor.ToUpperInvariant(), AvStyleHost.FuiColor("select", AvTheme.Accent));
+        split.text = splitText;
+
         frameButton.Interactable = typeButton.Interactable = clearButton.Interactable = total > 0;
         clearButton.Label = total > 0 ? MfdStrings.Map.Clear(AvNum.Fixed(total, 0)) : MfdStrings.Map.ClearUpper;
+
+        if (controlButton != null)
+        {
+            if (controlAvail)
+            {
+                controlButton.Label = controlLabel;
+                controlButton.SetIcon(MfdMapInteractions.IconForControl(controlAction));
+                controlButton.SetStyle(controlRelease ? AvButtonStyle.Danger : AvButtonStyle.Primary);
+            }
+            if (controlVisibilityChanged)
+            {
+                controlButton.gameObject.SetActive(controlAvail);
+                if (embedded && contentWidth > 0f) LayoutEmbedded(contentWidth);
+                else if (!embedded) LayoutStandaloneActions();
+            }
+        }
+    }
+
+    private static void InvokeControl()
+    {
+        if (lastControlRelease)
+            MfdMapInteractions.InvokeUnitControl(controlTarget, true, "map-deck");
+        else if (controlTarget != null && !controlTarget.disabled)
+            MfdMapInteractions.InvokeUnitControl(controlTarget, false, "map-deck");
+        nextRead = 0f;
+    }
+
+    private static void LayoutStandaloneActions()
+    {
+        if (frameButton == null || typeButton == null || clearButton == null) return;
+        float y = -HeadH;
+        float avail = Width - 2f * Pad;
+        if (lastControlAvail && controlButton != null)
+        {
+            float ctrlW = 132f;
+            float otherW = (avail - ctrlW - 3f * Gap) / 3f;
+            MfdChromeLay.Place(controlButton.Rect, new Rect(Pad, y, ctrlW, RowH));
+            float x = Pad + ctrlW + Gap;
+            MfdChromeLay.Place(frameButton.Rect, new Rect(x, y, otherW, RowH));
+            MfdChromeLay.Place(typeButton.Rect, new Rect(x + otherW + Gap, y, otherW, RowH));
+            MfdChromeLay.Place(clearButton.Rect, new Rect(x + 2f * (otherW + Gap), y, otherW, RowH));
+            return;
+        }
+        float third = (avail - 2f * Gap) / 3f;
+        MfdChromeLay.Place(frameButton.Rect, new Rect(Pad, y, third, RowH));
+        MfdChromeLay.Place(typeButton.Rect, new Rect(Pad + third + Gap, y, third, RowH));
+        MfdChromeLay.Place(clearButton.Rect, new Rect(Pad + 2f * (third + Gap), y, third, RowH));
     }
 
     private static string Tinted(string text, Color color) => "<color=#" + ColorUtility.ToHtmlStringRGB(color) + ">" + text + "</color>";
@@ -174,6 +267,9 @@ internal static class MapSelectionDeck
         frameButton = Tool(MfdStrings.Map.Frame, AvIcon.Focus2, MfdMapInteractions.FrameSelection, Pad, y, third);
         typeButton = Tool(MfdStrings.Map.SameType, AvIcon.Filter, MfdMapInteractions.SelectSameType, Pad + third + Gap, y, third);
         clearButton = Tool(MfdStrings.Map.ClearUpper, AvIcon.Trash, MfdMapInteractions.ClearSelectionTool, Pad + 2f * (third + Gap), y, third);
+        controlButton = Tool("TAKE CONTROL", AvIcon.Pilot, InvokeControl, Pad, y, 132f);
+        controlButton.SetStyle(AvButtonStyle.Primary);
+        controlButton.gameObject.SetActive(false);
 
         float x = Pad;
         y -= RowH + Gap + 2f;
@@ -233,9 +329,20 @@ internal static class MapSelectionDeck
         MfdChromeLay.Place(count.rectTransform, new Rect(0f, 0f, actionX - Gap, MfdMapControls.RowHeight));
 
         split.gameObject.SetActive(false);
-        MfdChromeLay.Place(frameButton.Rect, new Rect(actionX, 0f, third, MfdMapControls.RowHeight));
-        MfdChromeLay.Place(typeButton.Rect, new Rect(actionX + third + Gap, 0f, third, MfdMapControls.RowHeight));
-        MfdChromeLay.Place(clearButton.Rect, new Rect(actionX + (third + Gap) * 2f, 0f, third, MfdMapControls.RowHeight));
+        if (lastControlAvail && controlButton != null)
+        {
+            float quarter = Mathf.Max(1f, (usable - actionX - Gap * 3f) / 4f);
+            MfdChromeLay.Place(controlButton.Rect, new Rect(actionX, 0f, quarter, MfdMapControls.RowHeight));
+            MfdChromeLay.Place(frameButton.Rect, new Rect(actionX + quarter + Gap, 0f, quarter, MfdMapControls.RowHeight));
+            MfdChromeLay.Place(typeButton.Rect, new Rect(actionX + (quarter + Gap) * 2f, 0f, quarter, MfdMapControls.RowHeight));
+            MfdChromeLay.Place(clearButton.Rect, new Rect(actionX + (quarter + Gap) * 3f, 0f, quarter, MfdMapControls.RowHeight));
+        }
+        else
+        {
+            MfdChromeLay.Place(frameButton.Rect, new Rect(actionX, 0f, third, MfdMapControls.RowHeight));
+            MfdChromeLay.Place(typeButton.Rect, new Rect(actionX + third + Gap, 0f, third, MfdMapControls.RowHeight));
+            MfdChromeLay.Place(clearButton.Rect, new Rect(actionX + (third + Gap) * 2f, 0f, third, MfdMapControls.RowHeight));
+        }
         float x = 0f, y = -MfdMapControls.RowPitch;
         PlaceGroup(clickKey, click, usable, ref x, ref y);
         PlaceGroup(dragKey, drag, usable, ref x, ref y);
@@ -326,7 +433,13 @@ internal static class MapSelectionDeck
         back = null;
         count = split = clickKey = dragKey = sideKey = null;
         line = null;
-        frameButton = typeButton = clearButton = fold = null;
+        frameButton = typeButton = clearButton = controlButton = fold = null;
+        controlTarget = null;
+        lastControlAvail = lastControlRelease = false;
+        lastControlKind = UnitControlKind.None;
+        lastSingleUnitId = PersistentID.None;
+        lastControlLabel = "";
+        lastPossessor = "";
         for (int i = 0; i < click.Length; i++) click[i] = null;
         for (int i = 0; i < drag.Length; i++) drag[i] = null;
         for (int i = 0; i < side.Length; i++) side[i] = null;

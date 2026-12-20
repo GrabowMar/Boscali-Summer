@@ -30,8 +30,6 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
     private bool initialized;
 
     private const float BakeMinInterval = 3f;
-    private const float WarActiveGridRefreshFloor = 6f;
-    private const float WarActiveBakeInterval = 12f;
     private float lastBakeTime = -999f;
     private ulong lastBakeDisplayHash;
     private bool lastBakeShowSectors, lastBakeSatellite;
@@ -40,6 +38,9 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
     private int lastBakeTexW;
     private int lastBakeTexH;
     private bool hasBakedTexture;
+    private int lastWarTopoRev = -1;
+    private bool lastWarAvailable;
+    private float nextWarRetry;
 
     private sealed class BakeJob
     {
@@ -139,12 +140,16 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         gridHq = null;
         hasBakedTexture = false;
         lastBakeDisplayHash = 0UL;
+        lastWarTopoRev = -1;
+        lastWarAvailable = false;
+        nextWarRetry = 0f;
         TheaterFrame.Invalidate();
     }
 
     public void SyncSettings()
     {
         nextGridUpdate = 0f;
+        lastWarTopoRev = -1;
         if (initialized && isMapMaximized)
         {
             UpdateSectorGrid();
@@ -164,6 +169,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         isMapMaximized = true;
         nextGridUpdate = 0f;
         lastBakeTime = -999f;
+        lastWarTopoRev = -1;
         SetOverlayVisible(true);
     }
 
@@ -241,14 +247,46 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
             lastSatelliteField = satelliteField;
             lastSatelliteView = satellite;
             nextGridUpdate = 0f;
+            lastWarTopoRev = -1;
         }
+
+        bool warActive = WarState.Available;
+        if (warActive != lastWarAvailable)
+        {
+            lastWarAvailable = warActive;
+            lastWarTopoRev = -1;
+            nextGridUpdate = 0f;
+        }
+
+        if (warActive)
+        {
+            // When the theater war system is active, territory shading only updates on WarState.TopologyRevision
+            // changes (or lens/HQ/opacity changes) while the map is visible — zero idle polling.
+            if (!showOverlay || !initialized) return;
+            bool wantPaint = !satellite || satelliteField;
+            bool wantSectors = satellite ? satelliteField : ControlFieldVisible;
+            int topoRev = WarState.TopologyRevision;
+            float alpha = settings != null ? settings.OverlayOpacity.Value : 0.35f;
+            bool warDirty = topoRev != lastWarTopoRev
+                || nextGridUpdate <= 0f
+                || !hasBakedTexture
+                || lastBakeHq != dynamicMap.HQ
+                || lastBakeSatellite != satellite
+                || lastBakeShowSectors != wantSectors
+                || !Mathf.Approximately(lastBakeOverlayAlpha, alpha);
+            if (warDirty && pendingBake == null && now >= nextWarRetry)
+            {
+                nextGridUpdate = float.PositiveInfinity;
+                UpdateSectorGrid(wantPaint);
+            }
+            return;
+        }
+
         if (now >= nextGridUpdate)
         {
             float baseInterval = Math.Max(0.2f, settings.GridRefreshInterval.Value);
-            bool warActive = WarState.Available;
-            nextGridUpdate = now + (warActive ? Math.Max(baseInterval, WarActiveGridRefreshFloor) : baseInterval);
-            if (!warActive || (showOverlay && initialized))
-                UpdateSectorGrid(showOverlay && initialized && (!satellite || satelliteField));
+            nextGridUpdate = now + baseInterval;
+            UpdateSectorGrid(showOverlay && initialized && (!satellite || satelliteField));
         }
     }
 
@@ -413,6 +451,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
             if (localHq == null)
             {
                 gridHq = null;
+                nextWarRetry = Time.unscaledTime + 0.5f;
                 if (frontlineGraphic != null) frontlineGraphic.SetSource(null);
                 return;
             }
@@ -421,22 +460,38 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
             if (current == null)
             {
                 gridHq = null;
+                nextWarRetry = Time.unscaledTime + 0.5f;
                 if (overlayImage != null) overlayImage.enabled = false;
                 if (frontlineGraphic != null) frontlineGraphic.SetSource(null);
                 return;
             }
             gridHq = localHq;
             sectorGrid = current;
-            if (!paintMap) return;
+            if (!paintMap)
+            {
+                if (WarState.Available)
+                {
+                    lastWarTopoRev = WarState.TopologyRevision;
+                    lastBakeHq = localHq;
+                    lastBakeSatellite = satellite;
+                    lastBakeShowSectors = false;
+                    if (settings != null) lastBakeOverlayAlpha = settings.OverlayOpacity.Value;
+                    hasBakedTexture = true;
+                }
+                return;
+            }
             GetTextureSize(out int texW, out int texH);
             EnsureTexture(texW, texH);
             bool showSectors = satellite ? SatelliteOverlay.Mode == SatelliteMode.Tactical : ControlFieldVisible;
             bool showFrontlines = FrontLineVisible;
             float overlayAlpha = settings != null ? settings.OverlayOpacity.Value : 0.35f;
 
-            float minBakeInterval = WarState.Available ? WarActiveBakeInterval : BakeMinInterval;
+            bool warActive = WarState.Available;
+            int warTopoRev = warActive ? WarState.TopologyRevision : -1;
+            bool topoChanged = warActive && warTopoRev != lastWarTopoRev;
             bool bakeDirty = !hasBakedTexture
-                || (lastBakeDisplayHash != sectorGrid.DisplayHash && Time.unscaledTime - lastBakeTime >= minBakeInterval)
+                || topoChanged
+                || (!warActive && lastBakeDisplayHash != sectorGrid.DisplayHash && Time.unscaledTime - lastBakeTime >= BakeMinInterval)
                 || lastBakeHq != localHq || lastBakeSatellite != satellite || lastBakeShowSectors != showSectors
                 || !Mathf.Approximately(lastBakeOverlayAlpha, overlayAlpha)
                 || lastBakeTexW != texW
@@ -468,6 +523,11 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
                 lastBakeTexH = texH;
                 hasBakedTexture = true;
                 lastBakeTime = Time.unscaledTime;
+                if (warActive) lastWarTopoRev = warTopoRev;
+            }
+            else if (warActive && !bakeDirty)
+            {
+                lastWarTopoRev = warTopoRev;
             }
 
             bool allowFrontGraphic = showFrontlines && !WarState.Available && !MfdTerrainRelief.IsDrawing;

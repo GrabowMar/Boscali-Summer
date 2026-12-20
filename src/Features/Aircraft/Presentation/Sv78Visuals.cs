@@ -208,12 +208,11 @@ internal static class Sv78Materials
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
     internal static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
-    private static readonly int ZWriteId = Shader.PropertyToID("_ZWrite");
 
     private static Material[] liveryMaterials;
     private static Texture2D[] liveryTextures;
     private static Material fssArmorMaterial;
-    private static Material jetPlumeMaterial;
+    private static Material hoistCableMaterial;
 
     internal static void Release()
     {
@@ -225,7 +224,20 @@ internal static class Sv78Materials
         }
         liveryTextures = null;
         if (fssArmorMaterial != null) { Object.Destroy(fssArmorMaterial); fssArmorMaterial = null; }
-        if (jetPlumeMaterial != null) { Object.Destroy(jetPlumeMaterial); jetPlumeMaterial = null; }
+        if (hoistCableMaterial != null) { Object.Destroy(hoistCableMaterial); hoistCableMaterial = null; }
+    }
+
+    internal static Material GetHoistCableMaterial()
+    {
+        if (hoistCableMaterial != null) return hoistCableMaterial;
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) return null;
+        var mat = new Material(shader) { name = "SV78_HoistCable" };
+        mat.SetColor(BaseColorId, new Color(0.24f, 0.26f, 0.28f, 1f));
+        mat.SetFloat(ShaderIds.Metallic, 0.78f);
+        mat.SetFloat(SmoothnessId, 0.55f);
+        hoistCableMaterial = mat;
+        return hoistCableMaterial;
     }
 
     internal static Material GetLiveryMaterial(Sv78LiveryKind kind)
@@ -426,30 +438,18 @@ internal static class Sv78Materials
 
         // Keep the bundled XVS shader. Sv78XvsBootSequence controls transmission per aircraft.
 
-        // 3) Twin Cooled Turbofan Slot Exhaust Plumes (additive URP/Lit, NO normal map)
-        foreach (string pName in new[] { "BS_SV78_JetPlume_L", "BS_SV78_JetPlume_R" })
+        // 3) Legacy plume marker renderers stay disabled; AircraftThrustFx (StealthProprotor) owns slot plumes & wash rings.
+        if (nodes.TryGetValue("BS_SV78_JetPlume_L", out Transform plumeL) && plumeL != null &&
+            plumeL.TryGetComponent(out Renderer plumeRenL) && plumeRenL != null)
         {
-            if (!nodes.TryGetValue(pName, out Transform plumeTf) || plumeTf == null ||
-                !plumeTf.TryGetComponent(out Renderer plumeRen) || plumeRen == null) continue;
-            if (jetPlumeMaterial == null && plumeRen.sharedMaterial != null)
-            {
-                var mat = new Material(plumeRen.sharedMaterial) { name = "SV78_JetPlume_Additive", hideFlags = HideFlags.DontUnloadUnusedAsset };
-                mat.SetColor(BaseColorId, Color.black);
-                if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.black);
-                mat.SetColor(EmissionColorId, new Color(1.45f, 0.72f, 0.28f, 1f));
-                mat.SetFloat("_Surface", 1f);
-                mat.SetFloat("_Blend", 2f);
-                mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                mat.SetInt("_DstBlend", (int)BlendMode.One);
-                mat.SetInt(ZWriteId, 0);
-                mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                mat.EnableKeyword("_EMISSION");
-                mat.SetOverrideTag("RenderType", "Transparent");
-                mat.renderQueue = (int)RenderQueue.Transparent;
-                jetPlumeMaterial = mat;
-            }
-            if (jetPlumeMaterial != null) plumeRen.sharedMaterial = jetPlumeMaterial;
+            plumeRenL.enabled = false;
+            plumeRenL.shadowCastingMode = ShadowCastingMode.Off;
+        }
+        if (nodes.TryGetValue("BS_SV78_JetPlume_R", out Transform plumeR) && plumeR != null &&
+            plumeR.TryGetComponent(out Renderer plumeRenR) && plumeRenR != null)
+        {
+            plumeRenR.enabled = false;
+            plumeRenR.shadowCastingMode = ShadowCastingMode.Off;
         }
     }
 
@@ -605,12 +605,12 @@ internal sealed class Sv78Animator : MonoBehaviour
     private const float HookClearanceM = 0.12f; // hook extends 0.103 m below its pivot
 
     private static readonly int BaseColorId = ShaderIds.BaseColor;
-    private static readonly int EmissionColorId = ShaderIds.EmissionColor;
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Sv78Propulsion prop;
     [SerializeField] private Sv78DoorAndHoistOps ops;
     [SerializeField] private Sv78Damage damage;
+    [SerializeField] private Sv78StealthSystems stealth;
     [SerializeField] private Turbofan engine;
 
     [SerializeField] private Transform[] pylons;
@@ -639,9 +639,9 @@ internal sealed class Sv78Animator : MonoBehaviour
     [SerializeField] private Renderer[] rotorBlurs;
     private readonly float[] visualRpm = new float[2];
     private readonly float[] visualPhase = new float[2];
-    [SerializeField] private Transform[] jetPlumes;
-    [SerializeField] private Renderer[] jetPlumeRenderers;
-    [SerializeField] private Vector3[] jetPlumeRestScale;
+    private readonly float[] lastBlurAlpha = { -1f, -1f };
+    private Color blurTint = Color.white;
+    private AircraftThrustFx thrustFx;
 
     // Both sliding plug doors, dual hoists & fast-rope bars
     [SerializeField] private Transform[] sideDoors;
@@ -694,7 +694,6 @@ internal sealed class Sv78Animator : MonoBehaviour
     private int appliedPresetCode = -1;
 
     private MaterialPropertyBlock blurBlock;
-    private MaterialPropertyBlock plumeBlock;
     private global::Cockpit flightDeck;
     private readonly ControlInputs displayedLevers = new ControlInputs();
 
@@ -704,10 +703,10 @@ internal sealed class Sv78Animator : MonoBehaviour
         if (prop == null) prop = GetComponent<Sv78Propulsion>();
         if (ops == null) ops = GetComponent<Sv78DoorAndHoistOps>();
         if (damage == null) damage = GetComponent<Sv78Damage>();
+        if (stealth == null) stealth = GetComponent<Sv78StealthSystems>();
         if (engine == null) engine = GetComponentInChildren<Turbofan>(true);
         flightDeck = GetComponentInChildren<global::Cockpit>(true);
         blurBlock = new MaterialPropertyBlock();
-        plumeBlock = new MaterialPropertyBlock();
     }
 
     internal void Configure(Dictionary<string, Transform> nodes)
@@ -716,6 +715,7 @@ internal sealed class Sv78Animator : MonoBehaviour
         prop = GetComponent<Sv78Propulsion>();
         ops = GetComponent<Sv78DoorAndHoistOps>();
         damage = GetComponent<Sv78Damage>();
+        stealth = GetComponent<Sv78StealthSystems>();
         engine = GetComponentInChildren<Turbofan>(true);
 
         Transform Opt(string name) => nodes.TryGetValue(name, out Transform t) ? t : null;
@@ -802,18 +802,13 @@ internal sealed class Sv78Animator : MonoBehaviour
             }
         }
 
-        jetPlumes = new[] { Opt("BS_SV78_JetPlume_L"), Opt("BS_SV78_JetPlume_R") };
-        jetPlumeRenderers = new Renderer[2];
-        jetPlumeRestScale = new Vector3[2];
-        for (int s = 0; s < 2; s++)
+        foreach (string plumeName in new[] { "BS_SV78_JetPlume_L", "BS_SV78_JetPlume_R" })
         {
-            if (jetPlumes[s] == null) continue;
-            jetPlumeRestScale[s] = jetPlumes[s].localScale;
-            jetPlumeRenderers[s] = jetPlumes[s].GetComponent<Renderer>();
-            if (jetPlumeRenderers[s] != null)
+            Transform plumeTf = Opt(plumeName);
+            if (plumeTf != null && plumeTf.TryGetComponent(out Renderer plumeRen) && plumeRen != null)
             {
-                jetPlumeRenderers[s].enabled = false;
-                jetPlumeRenderers[s].shadowCastingMode = ShadowCastingMode.Off;
+                plumeRen.enabled = false;
+                plumeRen.shadowCastingMode = ShadowCastingMode.Off;
             }
         }
 
@@ -908,7 +903,32 @@ internal sealed class Sv78Animator : MonoBehaviour
         }
 
         blurBlock = new MaterialPropertyBlock();
-        plumeBlock = new MaterialPropertyBlock();
+        lastBlurAlpha[0] = -1f;
+        lastBlurAlpha[1] = -1f;
+    }
+
+    private void InstallThrustFx()
+    {
+        if (aircraft == null) return;
+        // SV-78 uses non-afterburning cooled stealth turbofans: emit proprotor wash rings only (no exhaust flames).
+        AircraftThrustProfile washProfile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.StealthProprotor)
+            .WithPlumeEnabled(core: false, outer: false, glow: false, shimmer: false)
+            .WithWashRing(true, 1.45f);
+
+        var specs = new List<AircraftThrustEmitterSpec>(2);
+        for (int s = 0; s < 2; s++)
+        {
+            Transform pylon = pylons[s];
+            Transform hub = hubs[s];
+            Transform anchor = pylon != null ? pylon : hub;
+            if (anchor == null) continue;
+            Vector3 offset = (pylon != null && hub != null) ? pylon.InverseTransformPoint(hub.position) : Vector3.zero;
+            Vector3 localAft = LocalAxis(anchor, -transform.forward);
+            Quaternion localRot = Quaternion.FromToRotation(Vector3.back, localAft);
+            specs.Add(AircraftThrustEmitterSpec.Create(anchor, washProfile, groupId: s, scale: 1f, localOffset: offset, localRotation: localRot));
+        }
+        if (specs.Count > 0)
+            thrustFx = AircraftThrustFx.Install(aircraft, specs.ToArray(), autoSampleThrottle: false);
     }
 
     /// <summary>
@@ -991,26 +1011,21 @@ internal sealed class Sv78Animator : MonoBehaviour
 
     private void Start()
     {
+        if (!Application.isBatchMode && !GameManager.IsHeadless)
+            InstallThrustFx();
         if (prop != null) UpdateStopFoldRotors();
         UpdateCabinPresetVisuals();
     }
 
-    private static LineRenderer SetupHoistCable(Transform hook)
+    private LineRenderer SetupHoistCable(Transform hook)
     {
         LineRenderer lr = hook.gameObject.AddComponent<LineRenderer>();
         lr.useWorldSpace = false;
         lr.positionCount = 2;
         lr.startWidth = 0.018f;
         lr.endWidth = 0.018f;
-        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-        if (shader != null)
-        {
-            var mat = new Material(shader) { name = "SV78_HoistCable" };
-            mat.SetColor(BaseColorId, new Color(0.24f, 0.26f, 0.28f, 1f));
-            mat.SetFloat("_Metallic", 0.78f);
-            mat.SetFloat("_Smoothness", 0.55f);
-            lr.sharedMaterial = mat;
-        }
+        Material cableMat = Sv78Materials.GetHoistCableMaterial();
+        if (cableMat != null) lr.sharedMaterial = cableMat;
         lr.enabled = false;
         return lr;
     }
@@ -1208,9 +1223,17 @@ internal sealed class Sv78Animator : MonoBehaviour
                 {
                     float blurAlpha = Mathf.Lerp(0.45f, 0.92f, Mathf.InverseLerp(0.30f, 1f, rpm))
                                       * Mathf.InverseLerp(0.30f, 0.45f, rpm);
-                    rotorBlurs[s].GetPropertyBlock(blurBlock);
-                    blurBlock.SetColor(BaseColorId, new Color(1f, 1f, 1f, blurAlpha));
-                    rotorBlurs[s].SetPropertyBlock(blurBlock);
+                    if (Mathf.Abs(blurAlpha - lastBlurAlpha[s]) > 0.004f)
+                    {
+                        lastBlurAlpha[s] = blurAlpha;
+                        blurTint.a = blurAlpha;
+                        blurBlock.SetColor(BaseColorId, blurTint);
+                        rotorBlurs[s].SetPropertyBlock(blurBlock);
+                    }
+                }
+                else
+                {
+                    lastBlurAlpha[s] = -1f;
                 }
             }
             if (spinnerBeacons[s] != null)
@@ -1239,29 +1262,27 @@ internal sealed class Sv78Animator : MonoBehaviour
 
     private void UpdateJetPlumes()
     {
+        if (thrustFx == null) return;
         float throttle = engine != null ? Mathf.Clamp01(engine.GetThrustRatio()) : 0f;
-        bool active = prop.JetPlumeActive;
+        float fanShare = Mathf.Clamp01(prop.FanShare);
+        float quietMul = (stealth != null && stealth.QuietRotor) ? 0.45f : 1f;
+        bool powered = !aircraft.disabled && aircraft.Ignition;
+
         for (int s = 0; s < 2; s++)
         {
-            Renderer r = jetPlumeRenderers[s];
-            Transform t = jetPlumes[s];
-            if (r == null || t == null) continue;
-            bool on = active && (damage == null || !damage.IsNacelleDetached(s));
-            if (r.enabled != on) r.enabled = on;
-            if (!on) continue;
-
-            float power = Mathf.Clamp01(prop.FanShare * Mathf.Lerp(0.30f, 1.0f, throttle));
-            float pulse = 1f + 0.04f * Mathf.Sin(Time.time * 43f + s * 1.7f);
-            t.localScale = new Vector3(
-                jetPlumeRestScale[s].x * Mathf.Lerp(0.75f, 1.02f, power),
-                jetPlumeRestScale[s].y * Mathf.Lerp(0.75f, 1.02f, power),
-                jetPlumeRestScale[s].z * Mathf.Lerp(0.35f, 1.15f, power) * pulse);
-            if (plumeBlock != null)
-            {
-                r.GetPropertyBlock(plumeBlock);
-                plumeBlock.SetColor(EmissionColorId, new Color(1.45f, 0.72f, 0.28f, 1f) * Mathf.Lerp(0.35f, 1.25f, power));
-                r.SetPropertyBlock(plumeBlock);
-            }
+            bool detached = damage != null && damage.IsNacelleDetached(s);
+            float health = damage != null ? Mathf.Clamp01(damage.NacelleHealth(s)) : 1f;
+            float rpm = visualRpm[s];
+            float washLoad = Mathf.Clamp01(rpm * Mathf.Lerp(0.35f, 1.0f, throttle) * (1f - fanShare * 0.65f)) * health;
+            var washInput = new AircraftThrustInput(
+                throttle: washLoad,
+                afterburner: 0f,
+                rpmRatio: rpm,
+                airDensity: 0f,
+                suppression: quietMul,
+                powerFactor: washLoad,
+                isShutDown: detached || !powered || rpm < 0.15f);
+            thrustFx.SetGroup(s, in washInput);
         }
     }
 

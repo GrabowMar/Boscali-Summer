@@ -24,6 +24,19 @@ internal sealed class GroundSpec
     public string ArtPrefix;     // textures are ArtPrefix + ".<material>_b|_n|_m"
     public string Model;         // BSMP logical name; missing => the template keeps the donor's visuals
     public int PrefabHash;
+
+    // Bounding radius (metres) for Unit.maxRadius when the vehicle replaces the donor's dimensions.
+    // Uses horizontal half-diagonal floored by height * 0.65 so tall walkers (TW-7) and huge cruisers (Kolos)
+    // get accurate camera framing, obstacle clearance, and turret range-check margins.
+    public float ComputeMaxRadius()
+    {
+        if (LengthM <= 0f && WidthM <= 0f && HeightM <= 0f) return 0f;
+        float len = LengthM > 0f ? LengthM : WidthM;
+        float wid = WidthM > 0f ? WidthM : LengthM;
+        float horizRadius = 0.5f * (float)Math.Sqrt((double)len * len + (double)wid * wid);
+        float heightRadius = HeightM * 0.65f;
+        return Math.Max(2f, Math.Max(horizRadius, heightRadius));
+    }
 }
 
 internal static class GroundSpecs
@@ -95,8 +108,9 @@ internal static class GroundSpecs
     public static readonly GroundSpec Kolos = new GroundSpec
     {
         Id = "kolos", JsonKey = "BS_KolosCruiser", DonorKey = "MBT", UnitName = "Kolos Land Cruiser", Code = "KOLOS",
-        Description = "Tracked land warship on four independent track units: two twin heavy-gun turrets, a 16-cell " +
-            "vertical launcher and four CIWS mounts. Slow, enormous, armed for everything.",
+        Description = "Tracked land warship on four independent track units: two twin 155 mm naval railgun turrets, " +
+            "a 24-cell ship VLS (NL-98 SAM and AGM-48 strike), four 30 mm naval CIWS, an 80 kW naval air-defense " +
+            "laser, and a 60 km naval radar. Slow, enormous, armed for everything.",
         LengthM = 42f, WidthM = 18f, HeightM = 15f, MassKg = 3800000f, Value = 120f, ArmorTier = 6f,
         RoadKph = 30f, OffroadKph = 22f, Acceleration = 1f, RideHeightM = 2.6f,
         ArtPrefix = "BoscaliSummer.Ground.Kolos", Model = "BoscaliSummer.Ground.Kolos.model", PrefabHash = 0x42534736, // 'BSG6'

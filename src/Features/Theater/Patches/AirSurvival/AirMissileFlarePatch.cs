@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
-using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.AirSurvival;
+using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 
 namespace BoscaliSummer.Features.Theater.Patches.AirSurvival;
 
@@ -24,24 +25,49 @@ internal static class AirMissileFlarePatch
     private static readonly Dictionary<int, FlareState> aircraftStates =
         new Dictionary<int, FlareState>(AirFlarePolicy.MaximumTrackedAircraft);
     private static float lastNow;
+    private static bool cachedAllowed;
+    private static float nextAllowedRefresh;
 
-    internal static void Reset() { aircraftStates.Clear(); lastNow = 0f; }
+    internal static void Reset()
+    {
+        aircraftStates.Clear();
+        lastNow = 0f;
+        nextAllowedRefresh = 0f;
+        cachedAllowed = MissionProfile.AllowsModule("air-survival");
+    }
 
     [HarmonyPostfix]
     private static void Postfix(Pilot pilot)
     {
         try
         {
-            if (!MissionProfile.AllowsModule("air-survival")) return;
-            Aircraft aircraft = pilot != null ? pilot.aircraft : null;
-            if (aircraft == null || aircraft.Player != null || pilot.dead || pilot.playerControlled ||
-                !aircraft.IsServer || !aircraft.LocalSim || aircraft.disabled ||
-                pilot.currentState is not AIPilotCombatModes || !GameAccess.IsServer())
+            if (pilot == null || pilot.dead || pilot.playerControlled) return;
+            Aircraft aircraft = pilot.aircraft;
+            if (aircraft == null) return;
+
+            // L9: 8x frame stride BEFORE dictionary lookup or module check (cuts 60 Hz overhead 8x).
+            if (((aircraft.GetInstanceID() + Time.frameCount) & 7) != 0)
                 return;
 
             float now = Time.timeSinceLevelLoad;
-            if (now < lastNow) aircraftStates.Clear();
+            if (now < lastNow)
+            {
+                aircraftStates.Clear();
+                nextAllowedRefresh = 0f;
+            }
             lastNow = now;
+
+            if (now >= nextAllowedRefresh)
+            {
+                nextAllowedRefresh = now + 1f;
+                cachedAllowed = MissionProfile.AllowsModule("air-survival");
+            }
+            if (!cachedAllowed) return;
+
+            if (aircraft.Player != null || !aircraft.IsServer || !aircraft.LocalSim || aircraft.disabled ||
+                pilot.currentState is not AIPilotCombatModes || !UnitLobotomyRuntime.IsServerCached)
+                return;
+
             int id = aircraft.persistentID.GetHashCode();
             if (!aircraftStates.TryGetValue(id, out FlareState state))
             {
@@ -60,8 +86,9 @@ internal static class AirMissileFlarePatch
             if (now < state.NextCheck) return;
             state.NextCheck = now + AirFlarePolicy.CheckSeconds;
 
-            if (!WingRosterState.TryIsMember(id, out bool isWingMember) || isWingMember ||
+            if (WingRosterState.IsMember(id) || WingRosterState.WingOrders.IsMember(aircraft) ||
                 WingRosterState.IsTaskExcluded(id) ||
+                UnitLobotomyRuntime.IsPossessedFast(aircraft.persistentID) ||
                 aircraft.countermeasureTrigger || aircraft.countermeasureManager == null)
                 return;
             MissileWarning warning = aircraft.GetMissileWarningSystem();

@@ -19,6 +19,8 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
 
         public void Cycle() => Mode = (LandingLightMode)(((int)Mode + 1) % 3);
 
+        public void SwitchOn() => Mode = LandingLightMode.On;
+
         public void SwitchOff() => Mode = LandingLightMode.Off;
 
         public void ResetForScene()

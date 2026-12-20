@@ -61,19 +61,7 @@ internal struct SkyParams
         Inherit(ref x.High, in b.High); Inherit(ref y.High, in a.High);
     }
 
-    public static SkyParams LerpBetween(in SkyParams x, in SkyParams y, float t)
-    {
-        SkyParams result = Blend(x, y, t);
-        Hold(ref result.Mid, in x.Mid, in y.Mid, t);
-        Hold(ref result.High, in x.High, in y.High, t);
-        return result;
-    }
-
-    private static void Hold(ref SkyLayer layer, in SkyLayer from, in SkyLayer to, float t)
-    {
-        layer.Aspect = t < 0.5f ? from.Aspect : to.Aspect;
-        layer.RippleWavelength = t < 0.5f ? from.RippleWavelength : to.RippleWavelength;
-    }
+    public static SkyParams LerpBetween(in SkyParams x, in SkyParams y, float t) => Blend(x, y, t);
 
     public static SkyParams Blend(in SkyParams a, in SkyParams b, float t)
     {
@@ -140,12 +128,18 @@ internal struct SkyParams
 
     private static void Inherit(ref SkyLayer layer, in SkyLayer donor)
     {
-        if (layer.Present || !donor.Present) return;
-        layer.Base = donor.Base;
-        layer.Thick = donor.Thick;
-        layer.PeriodRung = donor.PeriodRung;
-        layer.Aspect = donor.Aspect;
-        layer.RippleWavelength = donor.RippleWavelength;
+        if (!donor.Present) return;
+        if (!layer.Present)
+        {
+            layer.Base = donor.Base;
+            layer.Thick = donor.Thick;
+            layer.PeriodRung = donor.PeriodRung;
+            layer.Aspect = donor.Aspect;
+            layer.RippleWavelength = donor.RippleWavelength;
+            return;
+        }
+        if (layer.Streaks <= 0f && donor.Streaks > 0f) layer.Aspect = donor.Aspect;
+        if (layer.Ripples <= 0f && donor.Ripples > 0f) layer.RippleWavelength = donor.RippleWavelength;
     }
 }
 

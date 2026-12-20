@@ -42,8 +42,17 @@ internal static class MapUiAccess
     public static GameObject GetSelectAirbasePanel(GameplayUI ui) => ui == null ? null : ui.selectAirbasePanel;
     public static GameObject GetSpectatorPanel(GameplayUI ui) => ui == null ? null : ui.spectatorPanel;
 
+    private struct HudMaskSlot
+    {
+        public GameObject Target;
+        public CanvasGroup Group;
+        public float PrevAlpha;
+        public bool Saved;
+    }
+
     private static TextMeshProUGUI feedMessage, feedKill;
     private static bool feedHidden, messageWas, killWas;
+    private static readonly HudMaskSlot[] hudMaskSlots = new HudMaskSlot[4];
 
     public static void HideNativeFeed()
     {
@@ -60,15 +69,61 @@ internal static class MapUiAccess
         }
         if (message != null) message.enabled = false;
         if (kill != null) kill.enabled = false;
+
+        // Suppress native top-of-screen GameplayUI readouts (AllocationDisplay, ReserveReport, KillDisplay,
+        // AircraftActionsReport) so they cannot bleed above THEATER WIRE while the map is maximized.
+        AllocationDisplay allocation = SceneSingleton<AllocationDisplay>.i;
+        MaskHudSlot(0, allocation != null ? allocation.gameObject : null);
+
+        ReserveReport reserve = SceneSingleton<ReserveReport>.i;
+        MaskHudSlot(1, reserve != null ? reserve.gameObject : null);
+
+        KillDisplay kills = SceneSingleton<KillDisplay>.i;
+        GameObject killGo = kills != null ? (kills.killText != null ? kills.killText.gameObject : kills.gameObject) : null;
+        MaskHudSlot(2, killGo);
+
+        AircraftActionsReport report = SceneSingleton<AircraftActionsReport>.i;
+        MaskHudSlot(3, report != null ? report.gameObject : null);
     }
 
     public static void RestoreNativeFeed()
     {
-        if (!feedHidden) return;
-        if (feedMessage != null) feedMessage.enabled = messageWas;
-        if (feedKill != null) feedKill.enabled = killWas;
-        feedMessage = feedKill = null;
-        feedHidden = false;
+        if (feedHidden)
+        {
+            if (feedMessage != null) feedMessage.enabled = messageWas;
+            if (feedKill != null) feedKill.enabled = killWas;
+            feedMessage = feedKill = null;
+            feedHidden = false;
+        }
+
+        for (int i = 0; i < hudMaskSlots.Length; i++)
+        {
+            if (!hudMaskSlots[i].Saved) continue;
+            if (hudMaskSlots[i].Group != null) hudMaskSlots[i].Group.alpha = hudMaskSlots[i].PrevAlpha;
+            hudMaskSlots[i] = default;
+        }
+    }
+
+    private static void MaskHudSlot(int index, GameObject go)
+    {
+        ref HudMaskSlot slot = ref hudMaskSlots[index];
+        if (slot.Saved && slot.Target != go)
+        {
+            if (slot.Group != null) slot.Group.alpha = slot.PrevAlpha;
+            slot = default;
+        }
+        if (go == null) return;
+        if (!slot.Saved)
+        {
+            CanvasGroup cg = go.GetComponent<CanvasGroup>();
+            if (cg == null) cg = go.AddComponent<CanvasGroup>();
+            slot.Target = go;
+            slot.Group = cg;
+            slot.PrevAlpha = cg != null ? cg.alpha : 1f;
+            slot.Saved = true;
+        }
+        if (slot.Group != null && slot.Group.alpha != 0f)
+            slot.Group.alpha = 0f;
     }
 }
 

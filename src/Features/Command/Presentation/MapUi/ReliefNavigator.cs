@@ -4,6 +4,7 @@ using UnityEngine.EventSystems;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command;
 using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
@@ -118,9 +119,11 @@ internal static class ReliefNavigator
         velocity = coast = Vector2.zero;
         if (orbit) return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        bool overContactOrBase = map != null &&
+        bool overContactOrBase = (map != null &&
             (MfdMapInteractions.HoverContact(map, mouse) != null ||
-             MfdMapInteractions.HoverAirbase(map, mouse) != null);
+             MfdMapInteractions.HoverAirbase(map, mouse) != null)) ||
+            StrMapHitLayer.HoveredKind != StrMapHitKind.None ||
+            CommandOverlayState.ActiveStrTool != StrMapTool.None;
         if (!overContactOrBase &&
             CommandSettings.Current?.MapDoubleClickZoom?.Value != false &&
             Time.unscaledTime - lastClickTime < DoubleClickSeconds &&
@@ -405,7 +408,10 @@ internal static class ReliefNavigator
 
     private static bool BoxHeld() => MfdMapInteractions.BoxDrag();
 
-    private static bool LeftDragClaimed() => CommsState.BlocksBoxSelection;
+    private static bool LeftDragClaimed() => CommsState.BlocksBoxSelection ||
+        UnitControlState.IsFireControlMapActive ||
+        CommandOverlayState.ActiveStrTool != StrMapTool.None ||
+        StrCommanderController.IsDragging;
 
     internal static void Release()
     {

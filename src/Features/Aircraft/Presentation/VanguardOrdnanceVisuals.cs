@@ -79,158 +79,556 @@ internal static class VeilCloudFx
 {
     private sealed class CloudView : MonoBehaviour
     {
+        private static readonly float[] ClusterDelays = { 0f, 0.09f, 0.18f };
+        private static readonly Vector3[] FastClusterOffsets =
+        {
+            new Vector3( 0f, -0.5f,  14f),
+            new Vector3( 5f, -2.0f,  -4f),
+            new Vector3(-6f, -3.0f, -22f),
+        };
+        private static readonly Vector3[] SlowClusterOffsets =
+        {
+            new Vector3( 0f,  0.0f,  0f),
+            new Vector3( 8f, -1.5f, -5f),
+            new Vector3(-8f, -2.5f, -7f),
+        };
+
         private uint cloudId;
         private GlobalPosition anchor;
+        private Vector3 initialCarrierVelocity;
+        private float cloudRadius;
+        private float spawnedAt;
         private float expiresAt;
+        private float stopEmitAt;
+        private int nextCluster;
+        private bool fastWake;
         private ParticleSystem burstSystem;
         private ParticleSystem bankSystem;
+        private ParticleSystem wispSystem;
+        private ParticleSystem sparkSystem;
+        private ParticleSystem flashSystem;
         private bool built;
+        private bool emissionStopped;
         private bool dissipating;
 
-        internal void Configure(uint id, GlobalPosition pos, float radius, float remainingS)
+        internal void Configure(uint id, GlobalPosition pos, Vector3 carrierVelocity, float radius, float remainingS, bool isSnapshot)
         {
             cloudId = id;
             anchor = pos;
-            expiresAt = Time.time + Mathf.Max(0.5f, remainingS);
+            initialCarrierVelocity = carrierVelocity;
+            cloudRadius = Mathf.Max(20f, radius);
+            float life = Mathf.Max(0.5f, remainingS);
+            spawnedAt = Time.time;
+            expiresAt = spawnedAt + life;
+            stopEmitAt = spawnedAt + Mathf.Max(0.5f, life - VeilProfile.DissipateTailS);
             dissipating = false;
+            emissionStopped = false;
             transform.position = pos.ToLocalPosition();
+
+            Vector3 horizVel = new Vector3(carrierVelocity.x, 0f, carrierVelocity.z);
+            fastWake = horizVel.sqrMagnitude > 400f;
+            if (fastWake)
+                transform.rotation = Quaternion.LookRotation(horizVel.normalized, Vector3.up);
+            else
+                transform.rotation = Quaternion.identity;
+
             if (!built)
             {
                 built = true;
-                BuildSystems(Mathf.Max(20f, radius));
+                nextCluster = isSnapshot ? ClusterDelays.Length : 0;
+                BuildSystems(cloudRadius, isSnapshot);
+                if (!isSnapshot)
+                    FirePendingClusters(0f);
             }
+        }
+
+        internal void SetAnchor(GlobalPosition pos)
+        {
+            anchor = pos;
         }
 
         internal void BeginDissipate()
         {
             if (dissipating) return;
             dissipating = true;
+            StopEmitters();
+            Live.Remove(cloudId);
+            Destroy(gameObject, 16f);
+            enabled = false;
+        }
+
+        private void StopEmitters()
+        {
+            if (emissionStopped) return;
+            emissionStopped = true;
             if (burstSystem != null) burstSystem.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             if (bankSystem != null) bankSystem.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            Live.Remove(cloudId);
-            Destroy(gameObject, 11f);
-            enabled = false;
+            if (wispSystem != null) wispSystem.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            if (sparkSystem != null) sparkSystem.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            if (flashSystem != null) flashSystem.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
         private void Update()
         {
-            if (Time.time >= expiresAt)
+            RefreshSmokeMaterialIfNeeded();
+            float now = Time.time;
+            if (!emissionStopped && now >= stopEmitAt)
+                StopEmitters();
+            if (now >= expiresAt)
             {
                 BeginDissipate();
                 return;
             }
             transform.position = anchor.ToLocalPosition();
+            if (nextCluster < ClusterDelays.Length)
+                FirePendingClusters(now - spawnedAt);
         }
 
         private void OnDestroy() => Live.Remove(cloudId);
 
-        private void BuildSystems(float radius)
+        private void FirePendingClusters(float elapsed)
         {
-            Material smokeMat = SmokeFx.Puff;
+            if (Datum.origin == null) return;
+            float scale = Mathf.Clamp(FxBus.Scales.Particles, 0.4f, 1.5f);
+            int puffsPerCluster = Mathf.Clamp(Mathf.RoundToInt(28f * scale), 16, 34);
+            int sparksPerCluster = Mathf.Clamp(Mathf.RoundToInt(16f * scale), 10, 20);
+            Vector3[] offsets = fastWake ? FastClusterOffsets : SlowClusterOffsets;
+            Vector3 wakeVel = initialCarrierVelocity * (VeilProfile.WakeCarryFactor * 0.65f * Mathf.Exp(-VeilProfile.WakeDragRate * elapsed));
+
+            while (nextCluster < ClusterDelays.Length && elapsed >= ClusterDelays[nextCluster])
+            {
+                int idx = nextCluster++;
+                Vector3 worldCenter = transform.TransformPoint(offsets[idx]);
+                Vector3 localCenter = Datum.origin.InverseTransformPoint(worldCenter);
+
+                if (burstSystem != null)
+                {
+                    for (int i = 0; i < puffsPerCluster; i++)
+                    {
+                        bool corePuff = (i % 3) == 0;
+                        Vector3 dir = UnityEngine.Random.onUnitSphere;
+                        Vector3 radial = new Vector3(dir.x * 1.08f, dir.y * 0.72f, dir.z * 1.25f);
+                        float speed = corePuff
+                            ? UnityEngine.Random.Range(1.5f, 7.5f)
+                            : UnityEngine.Random.Range(7.5f, 15.5f);
+                        var ep = new ParticleSystem.EmitParams
+                        {
+                            position = localCenter + UnityEngine.Random.insideUnitSphere * (corePuff ? 5.0f : 3.2f),
+                            velocity = wakeVel + radial * speed,
+                        };
+                        burstSystem.Emit(ep, 1);
+                    }
+                }
+
+                if (sparkSystem != null)
+                {
+                    for (int i = 0; i < sparksPerCluster; i++)
+                    {
+                        Vector3 dir = UnityEngine.Random.onUnitSphere;
+                        var ep = new ParticleSystem.EmitParams
+                        {
+                            position = localCenter + dir * 1.2f,
+                            velocity = wakeVel * 0.75f + dir * UnityEngine.Random.Range(22f, 48f),
+                        };
+                        sparkSystem.Emit(ep, 1);
+                    }
+                }
+
+                if (flashSystem != null)
+                {
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var ep = new ParticleSystem.EmitParams
+                        {
+                            position = localCenter + UnityEngine.Random.insideUnitSphere * 2.5f,
+                            velocity = wakeVel * 0.45f + UnityEngine.Random.insideUnitSphere * 5f,
+                        };
+                        flashSystem.Emit(ep, 1);
+                    }
+                }
+
+                if (idx == 0)
+                    SmokeVolume.Pulse(worldCenter, Mathf.Clamp(cloudRadius * 0.24f, 16f, 26f));
+            }
+        }
+
+        private void BuildSystems(float radius, bool isSnapshot)
+        {
+            Material smokeMat = GetSmokeMaterial();
             Material glowMat = GlowFx.Glow;
-            float scale = Mathf.Clamp(FxBus.Scales.Particles, 0.35f, 1.5f);
+            float scale = Mathf.Clamp(FxBus.Scales.Particles, 0.4f, 1.5f);
+            Vector3 shapeScale = fastWake ? new Vector3(0.95f, 0.54f, 1.55f) : new Vector3(1.15f, 0.54f, 1.15f);
+
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            Vector3 wind = level != null ? level.GetWind() * VeilProfile.WindDriftFactor : Vector3.zero;
 
             if (smokeMat != null)
             {
-                int burstCount = Mathf.Clamp(Mathf.RoundToInt(54f * scale), 24, 72);
-                burstSystem = VfxBuild.CreateParticles("VeilBurst", transform, smokeMat, burstCount + 8,
-                    ParticleSystemSimulationSpace.Custom, loop: false, playOnAwake: false, gravity: -0.015f,
-                    emissionEnabled: true, shapeEnabled: true,
-                    culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
-                    maxParticleSize: 0.85f, minParticleSize: 0f);
-                ParticleSystem.MainModule bm = burstSystem.main;
-                bm.customSimulationSpace = Datum.origin;
-                bm.duration = 2.2f;
-                bm.startLifetime = new ParticleSystem.MinMaxCurve(10f, 15f);
-                bm.startSpeed = new ParticleSystem.MinMaxCurve(radius * 0.14f, radius * 0.28f);
-                bm.startSize = new ParticleSystem.MinMaxCurve(radius * 0.36f, radius * 0.56f);
-                bm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                bm.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(0.78f, 0.82f, 0.86f, 0.95f),
-                    new Color(0.58f, 0.63f, 0.69f, 0.88f));
-                ParticleSystem.EmissionModule be = burstSystem.emission;
-                be.rateOverTime = 0f;
-                be.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)burstCount) });
-                ParticleSystem.ShapeModule bs = burstSystem.shape;
-                bs.shapeType = ParticleSystemShapeType.Sphere;
-                bs.radius = radius * 0.14f;
-                bs.scale = new Vector3(1f, 0.38f, 1f);
-                ParticleSystem.LimitVelocityOverLifetimeModule bDrag = burstSystem.limitVelocityOverLifetime;
-                bDrag.enabled = true;
-                bDrag.drag = 1.65f;
-                bDrag.multiplyDragByParticleSize = false;
-                bDrag.multiplyDragByParticleVelocity = false;
-                ConfigureSmokeCurves(burstSystem, 0.58f, 1.85f, peakAlpha: 0.98f);
-                burstSystem.gameObject.SetActive(true);
-                burstSystem.Play();
+                if (!isSnapshot)
+                {
+                    burstSystem = VfxBuild.CreateParticles("VeilBurst", transform, smokeMat, 110,
+                        ParticleSystemSimulationSpace.Custom, loop: false, playOnAwake: false, gravity: -0.005f,
+                        emissionEnabled: false, shapeEnabled: false,
+                        culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                        maxParticleSize: 0.36f, minParticleSize: 0f);
+                    ConfigureDistanceSort(burstSystem);
+                    ParticleSystem.MainModule bm = burstSystem.main;
+                    bm.customSimulationSpace = Datum.origin;
+                    bm.duration = 2.0f;
+                    bm.startLifetime = new ParticleSystem.MinMaxCurve(13f, 19f);
+                    bm.startSize = new ParticleSystem.MinMaxCurve(18f, 28f);
+                    bm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                    bm.startColor = new ParticleSystem.MinMaxGradient(
+                        new Color(0.84f, 0.83f, 0.79f, 0.86f),
+                        new Color(0.56f, 0.59f, 0.63f, 0.80f));
+                    ParticleSystem.LimitVelocityOverLifetimeModule bDrag = burstSystem.limitVelocityOverLifetime;
+                    bDrag.enabled = true;
+                    bDrag.drag = 2.8f;
+                    bDrag.multiplyDragByParticleSize = false;
+                    bDrag.multiplyDragByParticleVelocity = false;
+                    ParticleSystem.NoiseModule bNoise = burstSystem.noise;
+                    bNoise.enabled = true;
+                    bNoise.quality = ParticleSystemNoiseQuality.Low;
+                    bNoise.strength = 2.2f;
+                    bNoise.frequency = 0.14f;
+                    bNoise.scrollSpeed = 0.18f;
+                    ParticleSystem.RotationOverLifetimeModule bRot = burstSystem.rotationOverLifetime;
+                    bRot.enabled = true;
+                    bRot.z = new ParticleSystem.MinMaxCurve(-0.22f, 0.22f);
+                    ApplyWindVelocity(burstSystem, wind);
+                    ConfigureFastVeilCurves(burstSystem, 0.44f, 1.05f, 1.48f, peakAlpha: 0.84f, fadeInFrac: 0.014f);
+                    burstSystem.gameObject.SetActive(true);
+                    burstSystem.Play();
+                }
 
-                int bankMax = Mathf.Clamp(Mathf.RoundToInt(110f * scale), 48, 140);
+                int bankMax = Mathf.Clamp(Mathf.RoundToInt(68f * scale), 34, 84);
                 bankSystem = VfxBuild.CreateParticles("VeilBank", transform, smokeMat, bankMax,
-                    ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: -0.01f,
+                    ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: -0.004f,
                     emissionEnabled: true, shapeEnabled: true,
                     culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
-                    maxParticleSize: 0.85f, minParticleSize: 0f);
+                    maxParticleSize: 0.38f, minParticleSize: 0f);
+                ConfigureDistanceSort(bankSystem);
                 ParticleSystem.MainModule sm = bankSystem.main;
                 sm.customSimulationSpace = Datum.origin;
-                sm.startLifetime = new ParticleSystem.MinMaxCurve(9f, 14f);
-                sm.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 5f);
-                sm.startSize = new ParticleSystem.MinMaxCurve(radius * 0.42f, radius * 0.66f);
+                sm.startLifetime = new ParticleSystem.MinMaxCurve(11f, 15f);
+                sm.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 4.5f);
+                sm.startSize = new ParticleSystem.MinMaxCurve(20f, 30f);
                 sm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 sm.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(0.72f, 0.76f, 0.81f, 0.93f),
-                    new Color(0.52f, 0.57f, 0.63f, 0.84f));
+                    new Color(0.80f, 0.80f, 0.77f, 0.78f),
+                    new Color(0.50f, 0.54f, 0.58f, 0.72f));
                 ParticleSystem.EmissionModule se = bankSystem.emission;
-                se.rateOverTime = Mathf.Max(6f, 11f * scale);
-                se.SetBursts(new[] { new ParticleSystem.Burst(0.15f, (short)Mathf.Min(48, bankMax / 2)) });
+                se.rateOverTime = Mathf.Max(3.6f, 5.2f * scale);
+                short seedCount = (short)Mathf.Clamp(Mathf.RoundToInt((isSnapshot ? 30f : 16f) * scale), 12, bankMax / 2);
+                se.SetBursts(new[] { new ParticleSystem.Burst(isSnapshot ? 0f : 0.14f, seedCount) });
                 ParticleSystem.ShapeModule ss = bankSystem.shape;
                 ss.shapeType = ParticleSystemShapeType.Sphere;
-                ss.radius = radius * 0.42f;
-                ss.scale = new Vector3(1f, 0.36f, 1f);
+                ss.radius = Mathf.Clamp(radius * 0.22f, 12f, 20f);
+                ss.scale = shapeScale;
                 ParticleSystem.NoiseModule sn = bankSystem.noise;
                 sn.enabled = true;
                 sn.quality = ParticleSystemNoiseQuality.Low;
-                sn.strength = 3.0f;
-                sn.frequency = 0.16f;
-                sn.scrollSpeed = 0.18f;
+                sn.strength = 2.4f;
+                sn.frequency = 0.13f;
+                sn.scrollSpeed = 0.16f;
                 ParticleSystem.RotationOverLifetimeModule sr = bankSystem.rotationOverLifetime;
                 sr.enabled = true;
-                sr.z = new ParticleSystem.MinMaxCurve(-0.22f, 0.22f);
-                ConfigureSmokeCurves(bankSystem, 0.68f, 1.55f, peakAlpha: 0.95f);
+                sr.z = new ParticleSystem.MinMaxCurve(-0.16f, 0.16f);
+                ApplyWindVelocity(bankSystem, wind);
+                ConfigureFastVeilCurves(bankSystem, 0.55f, 1.04f, 1.42f, peakAlpha: 0.74f, fadeInFrac: 0.035f);
                 bankSystem.gameObject.SetActive(true);
                 bankSystem.Play();
-            }
 
-            if (glowMat != null)
-            {
-                ParticleSystem pop = VfxBuild.CreateParticles("VeilPop", transform, glowMat, 16,
-                    ParticleSystemSimulationSpace.Local, loop: false, playOnAwake: false, gravity: 0f,
+                // Darker multispectral graphite/brass IR aerosol billows tucked inside the sunlit plumes for tonal depth.
+                int wispMax = Mathf.Clamp(Mathf.RoundToInt(30f * scale), 14, 36);
+                wispSystem = VfxBuild.CreateParticles("VeilGraphiteCore", transform, smokeMat, wispMax,
+                    ParticleSystemSimulationSpace.Custom, loop: true, playOnAwake: false, gravity: 0.002f,
                     emissionEnabled: true, shapeEnabled: true,
                     culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
-                    maxParticleSize: 0.22f, minParticleSize: 0f);
-                ParticleSystem.MainModule pm = pop.main;
-                pm.duration = 0.4f;
-                pm.startLifetime = new ParticleSystem.MinMaxCurve(0.14f, 0.28f);
-                pm.startSpeed = new ParticleSystem.MinMaxCurve(12f, 28f);
-                pm.startSize = new ParticleSystem.MinMaxCurve(8f, 18f);
-                pm.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(1f, 0.92f, 0.72f, 0.85f),
-                    new Color(1f, 0.72f, 0.38f, 0.70f));
-                ParticleSystem.EmissionModule pe = pop.emission;
-                pe.rateOverTime = 0f;
-                pe.SetBursts(new[] { new ParticleSystem.Burst(0f, 10) });
-                ParticleSystem.ShapeModule psShape = pop.shape;
-                psShape.shapeType = ParticleSystemShapeType.Sphere;
-                psShape.radius = 2f;
-                ConfigureFadeOut(pop, 1f, 1.8f);
-                pop.gameObject.SetActive(true);
-                pop.Play();
+                    maxParticleSize: 0.28f, minParticleSize: 0f);
+                ConfigureDistanceSort(wispSystem);
+                ParticleSystem.MainModule wm = wispSystem.main;
+                wm.customSimulationSpace = Datum.origin;
+                wm.startLifetime = new ParticleSystem.MinMaxCurve(9f, 13f);
+                wm.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 5.2f);
+                wm.startSize = new ParticleSystem.MinMaxCurve(15f, 22f);
+                wm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                wm.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(0.34f, 0.37f, 0.41f, 0.72f),
+                    new Color(0.48f, 0.51f, 0.55f, 0.66f));
+                ParticleSystem.EmissionModule we = wispSystem.emission;
+                we.rateOverTime = Mathf.Max(1.8f, 2.5f * scale);
+                if (!isSnapshot)
+                    we.SetBursts(new[] { new ParticleSystem.Burst(0.05f, (short)Mathf.Min(14, wispMax / 2)) });
+                ParticleSystem.ShapeModule ws = wispSystem.shape;
+                ws.shapeType = ParticleSystemShapeType.Sphere;
+                ws.radius = Mathf.Clamp(radius * 0.18f, 10f, 16f);
+                ws.scale = shapeScale;
+                ParticleSystem.NoiseModule wn = wispSystem.noise;
+                wn.enabled = true;
+                wn.quality = ParticleSystemNoiseQuality.Low;
+                wn.strength = 2.6f;
+                wn.frequency = 0.16f;
+                wn.scrollSpeed = 0.20f;
+                ApplyWindVelocity(wispSystem, wind);
+                ConfigureFastVeilCurves(wispSystem, 0.50f, 1.02f, 1.38f, peakAlpha: 0.70f, fadeInFrac: 0.025f);
+                wispSystem.gameObject.SetActive(true);
+                wispSystem.Play();
+            }
+
+            if (!isSnapshot && glowMat != null)
+            {
+                sparkSystem = VfxBuild.CreateParticles("VeilAirburstSparks", transform, glowMat, 60,
+                    ParticleSystemSimulationSpace.Custom, loop: false, playOnAwake: false, gravity: 0.45f,
+                    emissionEnabled: false, shapeEnabled: false,
+                    culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Stretch,
+                    maxParticleSize: 0.08f, minParticleSize: 0.004f);
+                ParticleSystemRenderer sr = sparkSystem.GetComponent<ParticleSystemRenderer>();
+                if (sr != null)
+                {
+                    sr.lengthScale = 3.2f;
+                    sr.velocityScale = 0.06f;
+                }
+                ParticleSystem.MainModule spm = sparkSystem.main;
+                spm.customSimulationSpace = Datum.origin;
+                spm.duration = 1.2f;
+                spm.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.78f);
+                spm.startSize = new ParticleSystem.MinMaxCurve(0.55f, 1.15f);
+                spm.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(1f, 0.95f, 0.76f, 1f),
+                    new Color(1f, 0.68f, 0.28f, 0.92f));
+                ParticleSystem.LimitVelocityOverLifetimeModule spd = sparkSystem.limitVelocityOverLifetime;
+                spd.enabled = true;
+                spd.drag = 2.6f;
+                spd.multiplyDragByParticleSize = false;
+                spd.multiplyDragByParticleVelocity = false;
+                ConfigureFadeOut(sparkSystem, 1.0f, 0.25f);
+                sparkSystem.gameObject.SetActive(true);
+                sparkSystem.Play();
+
+                flashSystem = VfxBuild.CreateParticles("VeilAirburstFlash", transform, glowMat, 12,
+                    ParticleSystemSimulationSpace.Custom, loop: false, playOnAwake: false, gravity: 0f,
+                    emissionEnabled: false, shapeEnabled: false,
+                    culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                    maxParticleSize: 0.16f, minParticleSize: 0f);
+                ParticleSystem.MainModule fm = flashSystem.main;
+                fm.customSimulationSpace = Datum.origin;
+                fm.duration = 0.8f;
+                fm.startLifetime = new ParticleSystem.MinMaxCurve(0.11f, 0.22f);
+                fm.startSize = new ParticleSystem.MinMaxCurve(6.0f, 11.5f);
+                fm.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(1f, 0.96f, 0.84f, 0.95f),
+                    new Color(1f, 0.78f, 0.44f, 0.82f));
+                ConfigureFadeOut(flashSystem, 0.75f, 1.65f);
+                flashSystem.gameObject.SetActive(true);
+                flashSystem.Play();
+            }
+        }
+    }
+
+    private sealed class CanisterStreamer : MonoBehaviour
+    {
+        private const int CanisterCount = 4;
+        private readonly Vector3[] positions = new Vector3[CanisterCount];
+        private readonly Vector3[] prevPositions = new Vector3[CanisterCount];
+        private readonly Vector3[] velocities = new Vector3[CanisterCount];
+        private ParticleSystem smokePuffs;
+        private ParticleSystem glowCores;
+        private float elapsed;
+        private float duration;
+
+        internal void Setup(Vector3 localOrigin, Vector3 ejectDir, Vector3 carrierVelocity, ParticleSystem puffs, ParticleSystem cores)
+        {
+            smokePuffs = puffs;
+            glowCores = cores;
+            duration = 0.26f;
+            elapsed = 0f;
+
+            Vector3 right = Vector3.Cross(Vector3.up, ejectDir);
+            if (right.sqrMagnitude < 1e-4f) right = Vector3.right;
+            else right.Normalize();
+            Vector3 up = Vector3.Cross(ejectDir, right).normalized;
+
+            for (int i = 0; i < CanisterCount; i++)
+            {
+                float angle = (i * (360f / CanisterCount) + UnityEngine.Random.Range(-15f, 15f)) * Mathf.Deg2Rad;
+                Vector3 fan = (ejectDir + (right * Mathf.Cos(angle) + up * Mathf.Sin(angle)) * 0.36f).normalized;
+                positions[i] = localOrigin + fan * 0.2f;
+                prevPositions[i] = positions[i];
+                velocities[i] = carrierVelocity * 0.54f + fan * UnityEngine.Random.Range(18f, 26f);
+            }
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            elapsed += dt;
+            if (elapsed > duration)
+            {
+                enabled = false;
+                return;
+            }
+
+            float drag = Mathf.Exp(-2.8f * dt);
+            for (int i = 0; i < CanisterCount; i++)
+            {
+                prevPositions[i] = positions[i];
+                velocities[i] = velocities[i] * drag + Vector3.down * (4.0f * dt);
+                positions[i] += velocities[i] * dt;
+
+                if (glowCores != null)
+                {
+                    var gep = new ParticleSystem.EmitParams
+                    {
+                        position = positions[i],
+                        velocity = velocities[i] * 0.35f,
+                    };
+                    glowCores.Emit(gep, 1);
+                }
+                if (smokePuffs != null)
+                {
+                    // Sub-sample along the frame segment so fast jet wakes form a seamless smoke streak instead of dotted beads.
+                    float stepDist = Vector3.Distance(prevPositions[i], positions[i]);
+                    int samples = Mathf.Clamp(Mathf.CeilToInt(stepDist / 1.8f), 1, 4);
+                    for (int s = 0; s < samples; s++)
+                    {
+                        float t = (s + 0.5f) / samples;
+                        Vector3 p = Vector3.Lerp(prevPositions[i], positions[i], t);
+                        var sep = new ParticleSystem.EmitParams
+                        {
+                            position = p + UnityEngine.Random.insideUnitSphere * 0.45f,
+                            velocity = velocities[i] * 0.12f + UnityEngine.Random.insideUnitSphere * 2.2f,
+                            startSize = UnityEngine.Random.Range(4.2f, 7.2f),
+                        };
+                        smokePuffs.Emit(sep, 1);
+                    }
+                }
             }
         }
     }
 
     private static readonly Dictionary<uint, CloudView> Live = new Dictionary<uint, CloudView>();
+    private static Texture2D billowTex;
+    private static Material smokeMat;
+    private static bool smokeMatUsesVolume;
 
-    internal static void Sync(uint cloudId, GlobalPosition pos, float radius, float remainingS, bool active)
+    internal static void PlayMortarPop(Vector3 worldPos, Vector3 worldDir, Vector3 carrierVelocity)
+    {
+        if (Application.isBatchMode || Datum.origin == null) return;
+        Vector3 ejectDir = worldDir.sqrMagnitude > 1e-4f ? worldDir.normalized : Vector3.down;
+
+        var root = new GameObject("VeilMortarPop");
+        root.transform.SetParent(Datum.origin, false);
+        root.transform.position = worldPos;
+        root.transform.rotation = Quaternion.LookRotation(ejectDir, Vector3.up);
+
+        Material mat = GetSmokeMaterial();
+        Material glow = GlowFx.Glow;
+        Vector3 localOrigin = Datum.origin.InverseTransformPoint(worldPos);
+
+        // 1. Crisp mortar tube flash right under the pod.
+        if (glow != null)
+        {
+            ParticleSystem flash = VfxBuild.CreateParticles("VeilMuzzleFlash", root.transform, glow, 8,
+                ParticleSystemSimulationSpace.Custom, loop: false, playOnAwake: false, gravity: 0f,
+                emissionEnabled: false, shapeEnabled: false,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                maxParticleSize: 0.14f, minParticleSize: 0.004f);
+            ParticleSystem.MainModule fm = flash.main;
+            fm.customSimulationSpace = Datum.origin;
+            fm.duration = 0.25f;
+            fm.startLifetime = new ParticleSystem.MinMaxCurve(0.08f, 0.16f);
+            fm.startSize = new ParticleSystem.MinMaxCurve(1.8f, 3.4f);
+            fm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1f, 0.95f, 0.80f, 0.96f),
+                new Color(1f, 0.72f, 0.34f, 0.86f));
+            ConfigureFadeOut(flash, 0.8f, 1.7f);
+            flash.gameObject.SetActive(true);
+            flash.Play();
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 dir = (ejectDir + UnityEngine.Random.insideUnitSphere * 0.32f).normalized;
+                var ep = new ParticleSystem.EmitParams
+                {
+                    position = localOrigin + dir * (i * 0.15f),
+                    velocity = carrierVelocity * 0.75f + dir * UnityEngine.Random.Range(4f, 10f),
+                };
+                flash.Emit(ep, 1);
+            }
+        }
+
+        // 2. Dense white propellant puff + continuous canister smoke streamers in Datum.origin space.
+        ParticleSystem puff = null;
+        if (mat != null)
+        {
+            puff = VfxBuild.CreateParticles("VeilMortarPuff", root.transform, mat, 220,
+                ParticleSystemSimulationSpace.Custom, loop: false, playOnAwake: false, gravity: -0.004f,
+                emissionEnabled: false, shapeEnabled: false,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                maxParticleSize: 0.24f, minParticleSize: 0f);
+            ConfigureDistanceSort(puff);
+            ParticleSystem.MainModule pm = puff.main;
+            pm.customSimulationSpace = Datum.origin;
+            pm.duration = 1.0f;
+            pm.startLifetime = new ParticleSystem.MinMaxCurve(1.8f, 3.0f);
+            pm.startSize = new ParticleSystem.MinMaxCurve(4.2f, 7.0f);
+            pm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            pm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.86f, 0.85f, 0.82f, 0.56f),
+                new Color(0.64f, 0.67f, 0.71f, 0.48f));
+            ParticleSystem.LimitVelocityOverLifetimeModule pd = puff.limitVelocityOverLifetime;
+            pd.enabled = true;
+            pd.drag = 3.2f;
+            pd.multiplyDragByParticleSize = false;
+            pd.multiplyDragByParticleVelocity = false;
+            ConfigureFastVeilCurves(puff, 0.45f, 1.15f, 1.95f, peakAlpha: 0.62f, fadeInFrac: 0.025f);
+            puff.gameObject.SetActive(true);
+            puff.Play();
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 dir = (ejectDir + UnityEngine.Random.insideUnitSphere * 0.42f).normalized;
+                var ep = new ParticleSystem.EmitParams
+                {
+                    position = localOrigin + dir * UnityEngine.Random.Range(0f, 0.4f),
+                    velocity = carrierVelocity * 0.68f + dir * UnityEngine.Random.Range(8f, 18f),
+                };
+                puff.Emit(ep, 1);
+            }
+        }
+
+        // 3. Incandescent pyrotechnic canister heads trailing dense white smoke back into the airburst cloud.
+        ParticleSystem cores = null;
+        if (glow != null)
+        {
+            cores = VfxBuild.CreateParticles("VeilSubCanisters", root.transform, glow, 96,
+                ParticleSystemSimulationSpace.Custom, loop: false, playOnAwake: false, gravity: 0f,
+                emissionEnabled: false, shapeEnabled: false,
+                culling: ParticleSystemCullingMode.AlwaysSimulate, renderMode: ParticleSystemRenderMode.Billboard,
+                maxParticleSize: 0.09f, minParticleSize: 0.005f);
+            ParticleSystem.MainModule cm = cores.main;
+            cm.customSimulationSpace = Datum.origin;
+            cm.duration = 0.8f;
+            cm.startLifetime = new ParticleSystem.MinMaxCurve(0.055f, 0.085f);
+            cm.startSize = new ParticleSystem.MinMaxCurve(1.8f, 3.0f);
+            cm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1f, 0.97f, 0.86f, 1f),
+                new Color(1f, 0.78f, 0.42f, 0.95f));
+            ConfigureFadeOut(cores, 1.0f, 0.45f);
+            cores.gameObject.SetActive(true);
+            cores.Play();
+        }
+
+        if (puff != null || cores != null)
+        {
+            var streamer = root.AddComponent<CanisterStreamer>();
+            streamer.Setup(localOrigin, ejectDir, carrierVelocity, puff, cores);
+        }
+
+        UnityEngine.Object.Destroy(root, 4.5f);
+    }
+
+    internal static void Sync(uint cloudId, GlobalPosition pos, Vector3 carrierVelocity, float radius, float remainingS, bool active, bool isSnapshot)
     {
         if (Application.isBatchMode || Datum.origin == null) return;
         if (!active)
@@ -243,14 +641,21 @@ internal static class VeilCloudFx
             return;
         }
 
-        if (!Live.TryGetValue(cloudId, out CloudView view) || view == null)
+        bool created = !Live.TryGetValue(cloudId, out CloudView view) || view == null;
+        if (created)
         {
             var root = new GameObject("VeilCloud_" + cloudId);
             root.transform.SetParent(Datum.origin, false);
             view = root.AddComponent<CloudView>();
             Live[cloudId] = view;
         }
-        view.Configure(cloudId, pos, radius, remainingS);
+        view.Configure(cloudId, pos, carrierVelocity, radius, remainingS, isSnapshot);
+    }
+
+    internal static void UpdateAnchor(uint cloudId, GlobalPosition pos)
+    {
+        if (Live.TryGetValue(cloudId, out CloudView view) && view != null)
+            view.SetAnchor(pos);
     }
 
     internal static void ClearAll()
@@ -258,6 +663,198 @@ internal static class VeilCloudFx
         foreach (CloudView view in Live.Values)
             if (view != null) UnityEngine.Object.Destroy(view.gameObject);
         Live.Clear();
+        if (smokeMat != null)
+        {
+            UnityEngine.Object.Destroy(smokeMat);
+            smokeMat = null;
+        }
+        if (billowTex != null)
+        {
+            UnityEngine.Object.Destroy(billowTex);
+            billowTex = null;
+        }
+        smokeMatUsesVolume = false;
+    }
+
+    private static Material GetSmokeMaterial()
+    {
+        if (smokeMat == null)
+        {
+            Texture2D tex = EnsureBillowTexture();
+            Shader fallback = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (fallback == null) fallback = Shader.Find("Sprites/Default");
+            if (fallback == null) return SmokeFx.Puff;
+
+            smokeMat = new Material(fallback) { name = "BoscaliSummer.VeilSmokeMat" };
+            ApplySmokeMaterialShader(smokeMat, tex);
+            return smokeMat;
+        }
+        RefreshSmokeMaterialIfNeeded();
+        return smokeMat;
+    }
+
+    private static void RefreshSmokeMaterialIfNeeded()
+    {
+        if (smokeMat == null || smokeMatUsesVolume == SmokeVolume.IsActive) return;
+        ApplySmokeMaterialShader(smokeMat, EnsureBillowTexture());
+    }
+
+    private static void ApplySmokeMaterialShader(Material mat, Texture2D tex)
+    {
+        if (SmokeVolume.ConfigureVolumeMaterial(mat, tex, Vector2.one, Vector2.zero, SmokeVolumeRules.ObscurantScreenProfile, Color.white))
+        {
+            smokeMatUsesVolume = true;
+            return;
+        }
+        smokeMatUsesVolume = false;
+        Shader fallback = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (fallback == null) fallback = Shader.Find("Sprites/Default");
+        if (fallback == null) return;
+        mat.shader = fallback;
+        mat.renderQueue = (int)RenderQueue.Transparent;
+        mat.SetOverrideTag("RenderType", "Transparent");
+        if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+        if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+        if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+        if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", (float)CullMode.Off);
+        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        mat.EnableKeyword("_ALPHABLEND_ON");
+        mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+        if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+        if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+    }
+
+    // 256x256 soft feathery multi-lobe smoke puff with internal billow relief so overlapping puffs merge
+    // seamlessly into thick volumetric IR smoke without hard paper-cutout edges.
+    private static Texture2D EnsureBillowTexture()
+    {
+        if (billowTex != null) return billowTex;
+        const int res = 256;
+        billowTex = new Texture2D(res, res, TextureFormat.RGBA32, mipChain: true)
+        {
+            name = "BoscaliSummer.VeilBillowTex",
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+        };
+        var px = new Color[res * res];
+        Vector3[] lobes =
+        {
+            new Vector3( 0.00f,  0.00f, 0.62f),
+            new Vector3(-0.26f,  0.16f, 0.46f),
+            new Vector3( 0.28f,  0.14f, 0.45f),
+            new Vector3(-0.22f, -0.22f, 0.44f),
+            new Vector3( 0.24f, -0.20f, 0.44f),
+            new Vector3( 0.02f,  0.30f, 0.40f),
+            new Vector3(-0.04f, -0.30f, 0.39f),
+        };
+        for (int y = 0; y < res; y++)
+        {
+            float v = (y + 0.5f) / res * 2f - 1f;
+            for (int x = 0; x < res; x++)
+            {
+                float u = (x + 0.5f) / res * 2f - 1f;
+                float edgeR = Mathf.Sqrt(u * u + v * v);
+                if (edgeR >= 0.98f)
+                {
+                    px[y * res + x] = new Color(1f, 1f, 1f, 0f);
+                    continue;
+                }
+
+                float wx = (Fbm(u * 2.5f + 4.1f, v * 2.5f + 1.7f) - 0.5f) * 0.36f;
+                float wy = (Fbm(u * 2.5f + 9.3f, v * 2.5f + 6.2f) - 0.5f) * 0.36f;
+                float wu = u + wx;
+                float wv = v + wy;
+
+                float lobeField = 0f;
+                for (int k = 0; k < lobes.Length; k++)
+                {
+                    float dx = wu - lobes[k].x;
+                    float dy = wv - lobes[k].y;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy) / lobes[k].z;
+                    float falloff = 1f - SmoothRange(0.0f, 1.0f, d);
+                    lobeField = 1f - (1f - lobeField) * (1f - falloff * 0.72f);
+                }
+
+                float detail = Fbm(wu * 4.2f + 17.3f, wv * 4.2f + 11.9f);
+                float fine = Fbm(u * 9.0f + 3.7f, v * 9.0f + 22.1f);
+                float borderFade = 1f - SmoothRange(0.32f, 0.95f, edgeR);
+                float wispy = (0.40f + 0.75f * detail) * (0.72f + 0.38f * fine);
+                float raw = lobeField * wispy * borderFade;
+                float alpha = Mathf.Pow(Mathf.Clamp01(raw * 1.18f), 1.25f);
+
+                // Internal turbulent relief + subtle vertical volumetric gradient so puffs never read flat.
+                float shade = Mathf.Clamp01(0.70f + 0.20f * detail + 0.08f * fine + 0.07f * Mathf.Clamp01(v * 0.5f + 0.5f));
+                px[y * res + x] = new Color(shade, shade, shade, alpha);
+            }
+        }
+        billowTex.SetPixels(px);
+        billowTex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+        return billowTex;
+    }
+
+    private static float SmoothRange(float edge0, float edge1, float x)
+    {
+        float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+        return t * t * (3f - 2f * t);
+    }
+
+    private static float Fbm(float x, float y)
+    {
+        float sum = 0f, amp = 0.5f, freq = 1f, norm = 0f;
+        for (int i = 0; i < 4; i++)
+        {
+            sum += Mathf.PerlinNoise(x * freq + 13.7f, y * freq + 29.3f) * amp;
+            norm += amp;
+            freq *= 2.07f;
+            amp *= 0.5f;
+        }
+        return sum / norm;
+    }
+
+    private static void ConfigureDistanceSort(ParticleSystem ps)
+    {
+        ParticleSystemRenderer r = ps.GetComponent<ParticleSystemRenderer>();
+        if (r != null) r.sortMode = ParticleSystemSortMode.Distance;
+    }
+
+    private static void ApplyWindVelocity(ParticleSystem ps, Vector3 worldVel)
+    {
+        if (worldVel.sqrMagnitude <= 0.01f) return;
+        ParticleSystem.VelocityOverLifetimeModule v = ps.velocityOverLifetime;
+        v.enabled = true;
+        v.space = ParticleSystemSimulationSpace.World;
+        v.x = new ParticleSystem.MinMaxCurve(worldVel.x);
+        v.y = new ParticleSystem.MinMaxCurve(worldVel.y);
+        v.z = new ParticleSystem.MinMaxCurve(worldVel.z);
+    }
+
+    private static void ConfigureFastVeilCurves(ParticleSystem ps, float startScale, float midScale, float endScale, float peakAlpha, float fadeInFrac)
+    {
+        ParticleSystem.SizeOverLifetimeModule size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, startScale),
+            new Keyframe(0.08f, midScale),
+            new Keyframe(0.45f, Mathf.Lerp(midScale, endScale, 0.55f)),
+            new Keyframe(1f, endScale)));
+
+        ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+        col.enabled = true;
+        var grad = new Gradient();
+        grad.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[]
+            {
+                new GradientAlphaKey(0f, 0f),
+                new GradientAlphaKey(peakAlpha, Mathf.Clamp(fadeInFrac, 0.005f, 0.1f)),
+                new GradientAlphaKey(peakAlpha * 0.88f, 0.72f),
+                new GradientAlphaKey(0f, 1f),
+            });
+        col.color = grad;
     }
 
     internal static void ConfigureSmokeCurves(ParticleSystem ps, float startScale, float endScale, float peakAlpha)

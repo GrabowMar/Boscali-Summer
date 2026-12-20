@@ -31,7 +31,7 @@ internal struct GrozaControlStatus
     internal bool RampHeld;
 }
 
-internal enum DroneTacticalOrder : byte { TargetedAssault, DispersedAssault, GroundStrike, Cover, RadarDecoy }
+internal enum DroneTacticalOrder : byte { TargetedAssault, DispersedAssault, GroundStrike, Cover, RadarDecoy, Follow, Ramming }
 
 internal static class AircraftCapabilityState
 {
@@ -204,6 +204,9 @@ internal static class AircraftCapabilityState
 
         private static StatusReader reader;
         private static Action<CarrierBayAction> requester;
+        private static Func<int> openDockSlots;
+        private static Func<Aircraft, bool> canDockAircraft;
+        private static Func<Aircraft, bool> dockAircraft;
 
         public static bool Available => reader != null;
 
@@ -215,17 +218,31 @@ internal static class AircraftCapabilityState
         }
 
         public static void Request(CarrierBayAction action) => requester?.Invoke(action);
+        public static int OpenDockSlots() => openDockSlots != null ? openDockSlots() : 0;
+        public static bool CanDockAircraft(Aircraft fighter) => canDockAircraft != null && canDockAircraft(fighter);
+        public static bool DockAircraft(Aircraft fighter) => dockAircraft != null && dockAircraft(fighter);
 
-        public static void Bind(StatusReader onRead, Action<CarrierBayAction> onRequest)
+        public static void Bind(
+            StatusReader onRead,
+            Action<CarrierBayAction> onRequest,
+            Func<int> onOpenDockSlots = null,
+            Func<Aircraft, bool> onCanDockAircraft = null,
+            Func<Aircraft, bool> onDockAircraft = null)
         {
             reader = onRead;
             requester = onRequest;
+            openDockSlots = onOpenDockSlots;
+            canDockAircraft = onCanDockAircraft;
+            dockAircraft = onDockAircraft;
         }
 
         public static void Unbind()
         {
             reader = null;
             requester = null;
+            openDockSlots = null;
+            canDockAircraft = null;
+            dockAircraft = null;
         }
     }
 
@@ -478,6 +495,113 @@ internal static class AircraftCapabilityState
         }
     }
 
+    internal static class Rh68
+    {
+        private static Func<bool> active;
+        private static Func<int> flightMode;
+        private static Func<string> phase;
+        private static Func<int> driveMode;
+        private static Func<string> driveStatus;
+        private static Func<int> emconMode;
+        private static Func<string> emconStatus;
+        private static Func<bool> alphaBaysOpen;
+        private static Func<bool> tfrNoe;
+        private static Func<bool> ccaLink;
+        private static Func<bool> deckFolded;
+        private static Func<string> deckFoldBlock;
+        private static Func<bool> hatchOpen;
+        private static Func<string> hatchBlock;
+        private static Action<int> setFlightMode;
+        private static Action<int> setDriveMode;
+        private static Action<int> setEmcon;
+        private static Action toggleAlphaBays;
+        private static Action toggleTfrNoe;
+        private static Action toggleCcaLink;
+        private static Action toggleDeckFold;
+        private static Action toggleHatch;
+
+        public static bool Available => active != null;
+        public static bool Active => active != null && active();
+        public static int FlightMode => flightMode != null ? flightMode() : 0;
+        public static string Phase => phase != null ? phase() : string.Empty;
+        public static int DriveMode => driveMode != null ? driveMode() : 0;
+        public static string DriveStatus => driveStatus != null ? driveStatus() : string.Empty;
+        public static int EmconMode => emconMode != null ? emconMode() : 0;
+        public static string EmconStatus => emconStatus != null ? emconStatus() : string.Empty;
+        public static bool AlphaBaysOpen => alphaBaysOpen != null && alphaBaysOpen();
+        public static bool TfrNoe => tfrNoe != null && tfrNoe();
+        public static bool CcaLink => ccaLink != null && ccaLink();
+        public static bool DeckFolded => deckFolded != null && deckFolded();
+        public static string DeckFoldBlock => deckFoldBlock != null ? deckFoldBlock() : null;
+        public static bool HatchOpen => hatchOpen != null && hatchOpen();
+        public static string HatchBlock => hatchBlock != null ? hatchBlock() : null;
+        public static void SetFlightMode(int value) => setFlightMode?.Invoke(value);
+        public static void SetDriveMode(int value) => setDriveMode?.Invoke(value);
+        public static void SetEmcon(int value) => setEmcon?.Invoke(value);
+        public static void ToggleAlphaBays() => toggleAlphaBays?.Invoke();
+        public static void ToggleTfrNoe() => toggleTfrNoe?.Invoke();
+        public static void ToggleCcaLink() => toggleCcaLink?.Invoke();
+        public static void ToggleDeckFold() => toggleDeckFold?.Invoke();
+        public static void ToggleHatch() => toggleHatch?.Invoke();
+
+        public static void Bind(
+            Func<bool> onActive,
+            Func<int> onFlightMode,
+            Func<string> onPhase,
+            Func<int> onDriveMode,
+            Func<string> onDriveStatus,
+            Func<int> onEmconMode,
+            Func<string> onEmconStatus,
+            Func<bool> onAlphaBaysOpen,
+            Func<bool> onTfrNoe,
+            Func<bool> onCcaLink,
+            Func<bool> onDeckFolded,
+            Func<string> onDeckFoldBlock,
+            Func<bool> onHatchOpen,
+            Func<string> onHatchBlock,
+            Action<int> onSetFlightMode,
+            Action<int> onSetDriveMode,
+            Action<int> onSetEmcon,
+            Action onToggleAlphaBays,
+            Action onToggleTfrNoe,
+            Action onToggleCcaLink,
+            Action onToggleDeckFold,
+            Action onToggleHatch)
+        {
+            active = onActive;
+            flightMode = onFlightMode;
+            phase = onPhase;
+            driveMode = onDriveMode;
+            driveStatus = onDriveStatus;
+            emconMode = onEmconMode;
+            emconStatus = onEmconStatus;
+            alphaBaysOpen = onAlphaBaysOpen;
+            tfrNoe = onTfrNoe;
+            ccaLink = onCcaLink;
+            deckFolded = onDeckFolded;
+            deckFoldBlock = onDeckFoldBlock;
+            hatchOpen = onHatchOpen;
+            hatchBlock = onHatchBlock;
+            setFlightMode = onSetFlightMode;
+            setDriveMode = onSetDriveMode;
+            setEmcon = onSetEmcon;
+            toggleAlphaBays = onToggleAlphaBays;
+            toggleTfrNoe = onToggleTfrNoe;
+            toggleCcaLink = onToggleCcaLink;
+            toggleDeckFold = onToggleDeckFold;
+            toggleHatch = onToggleHatch;
+        }
+
+        public static void Unbind()
+        {
+            active = alphaBaysOpen = tfrNoe = ccaLink = deckFolded = hatchOpen = null;
+            flightMode = driveMode = emconMode = null;
+            phase = driveStatus = emconStatus = deckFoldBlock = hatchBlock = null;
+            setFlightMode = setDriveMode = setEmcon = null;
+            toggleAlphaBays = toggleTfrNoe = toggleCcaLink = toggleDeckFold = toggleHatch = null;
+        }
+    }
+
     internal static class Kr37
     {
         private static Func<bool> isActive;
@@ -523,6 +647,73 @@ internal static class AircraftCapabilityState
             toggleWingFold = null;
             verticalSelected = vectoringBlocked = null;
             toggleVectoring = null;
+        }
+    }
+
+    internal static class Cb43
+    {
+        private static Func<bool> isActive;
+        private static Func<int> engineMode;
+        private static Func<string> regime;
+        private static Func<string> rcsText;
+        private static Func<bool> preOpenBays;
+        private static Func<bool> rampHeld;
+        private static Func<bool> dircmOn;
+        private static Func<string> dircmStatus;
+        private static Action<int> setEngineMode;
+        private static Action togglePreOpenBays;
+        private static Action toggleRampHold;
+        private static Action toggleDircm;
+
+        public static bool Available => isActive != null;
+        public static bool Active => isActive != null && isActive();
+        public static int EngineMode => engineMode != null ? engineMode() : 0;
+        public static string Regime => regime != null ? regime() : string.Empty;
+        public static string RcsText => rcsText != null ? rcsText() : string.Empty;
+        public static bool PreOpenBays => preOpenBays != null && preOpenBays();
+        public static bool RampHeld => rampHeld != null && rampHeld();
+        public static bool DircmOn => dircmOn != null && dircmOn();
+        public static string DircmStatus => dircmStatus != null ? dircmStatus() : string.Empty;
+        public static void SetEngineMode(int mode) => setEngineMode?.Invoke(mode);
+        public static void TogglePreOpenBays() => togglePreOpenBays?.Invoke();
+        public static void ToggleRampHold() => toggleRampHold?.Invoke();
+        public static void ToggleDircm() => toggleDircm?.Invoke();
+
+        public static void Bind(
+            Func<bool> onActive,
+            Func<int> onEngineMode,
+            Func<string> onRegime,
+            Func<string> onRcsText,
+            Func<bool> onPreOpenBays,
+            Func<bool> onRampHeld,
+            Func<bool> onDircmOn,
+            Func<string> onDircmStatus,
+            Action<int> onSetEngineMode,
+            Action onTogglePreOpenBays,
+            Action onToggleRampHold,
+            Action onToggleDircm)
+        {
+            isActive = onActive;
+            engineMode = onEngineMode;
+            regime = onRegime;
+            rcsText = onRcsText;
+            preOpenBays = onPreOpenBays;
+            rampHeld = onRampHeld;
+            dircmOn = onDircmOn;
+            dircmStatus = onDircmStatus;
+            setEngineMode = onSetEngineMode;
+            togglePreOpenBays = onTogglePreOpenBays;
+            toggleRampHold = onToggleRampHold;
+            toggleDircm = onToggleDircm;
+        }
+
+        public static void Unbind()
+        {
+            isActive = preOpenBays = rampHeld = dircmOn = null;
+            engineMode = null;
+            regime = rcsText = dircmStatus = null;
+            setEngineMode = null;
+            togglePreOpenBays = toggleRampHold = toggleDircm = null;
         }
     }
 
@@ -586,11 +777,13 @@ internal static class AircraftCapabilityState
         OrbitalBoosterFittedProvider = null;
         Skylark.Unbind();
         Sv78.Unbind();
+        Rh68.Unbind();
         Skywell.Unbind();
         CarrierBay.Unbind();
         Groza.Unbind();
         TargetCycle.Unbind();
         Kr37.Unbind();
+        Cb43.Unbind();
         Aoa.Unbind();
         Drones.Unbind();
     }

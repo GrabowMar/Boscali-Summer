@@ -633,16 +633,16 @@ internal sealed partial class SatelliteInk : MaskableGraphic
         WarOrderPreview preview = WarState.ActivePreview;
         bool drafting = preview.Valid && preview.Verb is WarVerbKind.Directive or WarVerbKind.Offensive;
         bool tactical = SatelliteOverlay.Mode == SatelliteMode.Tactical;
-        if (!drafting && !tactical && !CommandOverlayState.StrPlanning) return;
+        if (!drafting && !tactical && !CommandOverlayState.IsCommanderActive) return;
 
-        WarSnapshotView snapshot = WarState.Snapshot;
+        WarSnapshotView snapshot = WarState.ViewerSnapshot;
         for (int i = 0; i < snapshot.Fronts.Count && strokes.Count < 850; i++)
         {
             WarFrontView f = snapshot.Fronts[i];
             if (f.Side != side) continue;
             bool draft = drafting && preview.FrontId == f.Id;
             bool main = f.Directive.Priority == WarPriority.Main;
-            bool selected = CommandOverlayState.StrPlanning && CommandOverlayState.SelectedFrontId == f.Id;
+            bool selected = CommandOverlayState.IsCommanderActive && CommandOverlayState.SelectedFrontId == f.Id;
             if (!draft && !tactical && !selected) continue;
             if (CommandOverlayState.WarLayerFronts && !selected && (draft || main) &&
                 WarMapRoute.TryZone(in snapshot, f.HqZoneId, out WarZoneView hq) && Project(hq.X, hq.Z, out Vector2 start))

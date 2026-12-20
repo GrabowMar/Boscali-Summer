@@ -38,7 +38,7 @@ internal sealed class ExternalHudEnabler
     }
 
     public static bool CanShowExternalHud(bool viewingOwnExternally) =>
-        viewingOwnExternally && CockpitOverlayGate.NotSuppressed();
+        viewingOwnExternally && CockpitOverlayGate.NotSuppressed() && !UnitControlState.ShouldSuppressWingviewAndRadial;
 
     public void Tick(bool viewingOwnExternally)
     {

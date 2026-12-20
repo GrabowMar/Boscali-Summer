@@ -190,9 +190,40 @@ internal static partial class MfdTerrainRelief
     private static float ModelSpanX => ModelWidth * source.MapSize.x / 81920f;
     private static float ModelSpanZ => ModelWidth * source.MapSize.y / 81920f;
 
-    private static bool Requested => DynamicMap.mapMaximized && MfdRailPatch.IsApplied &&
-        CommandSettings.Current?.MapRelief3D?.Value == true &&
-        CommandSettings.Current?.MapTerrainImage?.Value == true;
+    private static bool cachedReliefPref;
+    private static bool cachedTerrainPref = true;
+    private static float nextPrefPoll;
+    private static bool prefHooked;
+    private static DynamicMap lastFlatMap;
+    private static RectTransform lastFlatVectorHost;
+    private static RectTransform lastFlatViewportHost;
+    private static bool lastFlatMaximized;
+    private static bool flatHostSynced;
+
+    private static void EnsurePrefHook()
+    {
+        if (prefHooked) return;
+        prefHooked = true;
+        CommandOverlayState.AppearanceChanged += InvalidatePrefCache;
+    }
+
+    private static void InvalidatePrefCache() => nextPrefPoll = 0f;
+
+    private static bool ReliefPrefsEnabled()
+    {
+        EnsurePrefHook();
+        float now = Time.unscaledTime;
+        if (now >= nextPrefPoll)
+        {
+            nextPrefPoll = now + 0.5f;
+            CommandSettings s = CommandSettings.Current;
+            cachedReliefPref = s != null && s.MapRelief3D != null && s.MapRelief3D.Value;
+            cachedTerrainPref = s != null && s.MapTerrainImage != null && s.MapTerrainImage.Value;
+        }
+        return cachedReliefPref && cachedTerrainPref;
+    }
+
+    private static bool Requested => DynamicMap.mapMaximized && MfdRailPatch.IsApplied && ReliefPrefsEnabled();
 
     internal static bool IsDrawing
     {
@@ -373,10 +404,9 @@ internal static partial class MfdTerrainRelief
     internal static void Tick()
     {
         poseExact = false;
-        if (!Requested)
+        bool on = ReliefPrefsEnabled();
+        if (!DynamicMap.mapMaximized || !MfdRailPatch.IsApplied || !on)
         {
-            bool on = CommandSettings.Current?.MapRelief3D?.Value == true &&
-                CommandSettings.Current?.MapTerrainImage?.Value == true;
             if (!on && sceneRoot != null) Release();
             else if (on && ((view != null && view.gameObject.activeSelf) || nativeImage != null)) Restore(park: true);
             else if (!on && (view != null || nativeImage != null)) Restore(park: false);
@@ -428,6 +458,7 @@ internal static partial class MfdTerrainRelief
         view.enabled = true;
         if (view.texture != texture) view.texture = texture;
         SatelliteOverlay.Attach(view.rectTransform);
+        flatHostSynced = false;
         CommandOverlayState.MapProjection.BindHosts(
             SatelliteOverlay.TheaterLayersHost,
             map.mapBackground != null ? map.mapBackground.rectTransform : null);
@@ -539,16 +570,30 @@ internal static partial class MfdTerrainRelief
     private static void BindFlatHosts()
     {
         DynamicMap flat = SceneSingleton<DynamicMap>.i;
-        if (DynamicMap.mapMaximized && flat != null && flat.mapImage != null && flat.mapBackground != null)
+        bool maximized = DynamicMap.mapMaximized;
+        RectTransform vecHost = maximized && flat != null && flat.mapImage != null ? flat.mapImage.transform as RectTransform : null;
+        RectTransform vpHost = maximized && flat != null && flat.mapBackground != null ? flat.mapBackground.rectTransform : null;
+
+        if (flatHostSynced &&
+            maximized == lastFlatMaximized &&
+            ReferenceEquals(flat, lastFlatMap) &&
+            ReferenceEquals(vecHost, lastFlatVectorHost) &&
+            ReferenceEquals(vpHost, lastFlatViewportHost) &&
+            ReferenceEquals(CommandOverlayState.MapProjection.TheaterVectorHost, vecHost))
         {
-            CommandOverlayState.MapProjection.BindHosts(
-                flat.mapImage.transform as RectTransform,
-                flat.mapBackground.rectTransform);
+            return;
         }
+
+        flatHostSynced = true;
+        lastFlatMaximized = maximized;
+        lastFlatMap = flat;
+        lastFlatVectorHost = vecHost;
+        lastFlatViewportHost = vpHost;
+
+        if (vecHost != null && vpHost != null)
+            CommandOverlayState.MapProjection.BindHosts(vecHost, vpHost);
         else
-        {
             CommandOverlayState.MapProjection.ClearHosts();
-        }
     }
 
     private static RawImage RawLayer(string name, Transform parent, Texture content)
@@ -826,6 +871,7 @@ internal static partial class MfdTerrainRelief
 
         if (sceneRoot != null) sceneRoot.SetActive(false);
         if (texture != null) texture.Release();
+        flatHostSynced = false;
         BindFlatHosts();
     }
 
@@ -862,6 +908,14 @@ internal static partial class MfdTerrainRelief
     internal static void Reset()
     {
         Release();
+        CommandOverlayState.AppearanceChanged -= InvalidatePrefCache;
+        prefHooked = false;
+        flatHostSynced = false;
+        lastFlatMap = null;
+        lastFlatVectorHost = null;
+        lastFlatViewportHost = null;
+        lastFlatMaximized = false;
+        nextPrefPoll = 0f;
         owner = null;
         source = null;
         sprite = null;

@@ -44,6 +44,7 @@ internal sealed class GroundTw7 : GroundTemplate
         GroundBinding.AlternateMuzzles(cannons, torso);  // one arm per round, not both
         GroundBinding.TakeLauncher(build, box);          // cell_0..3 in the shoulder box, launching level
         GroundBinding.MoveScanner(detector, build.Node("sensor"));
+        GroundBinding.ClearWheels(build.Vehicle);        // walker has no wheels; stop spinning hidden donor wheels
         GroundBinding.ReplaceColliders(build);           // torso, box and arm boxes on the turret part; pelvis and legs on the hull
         SplitLegBox(build.Prefab);
     }
@@ -150,7 +151,7 @@ internal sealed class GroundTw7Gait : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (vehicle.disabled || vehicle.displayDetail < 1f) return; // dead, or out past 1 km
+        if (vehicle == null || body == null || pelvis == null || vehicle.disabled || vehicle.displayDetail < 1f) return; // dead, or out past 1 km
         float dt = Time.deltaTime;
         if (!(dt > 0f)) return;
         float speed = 0f, yawRate = 0f;
@@ -175,7 +176,14 @@ internal sealed class GroundTw7Gait : MonoBehaviour
         PoseLeg(0, pose.Left);
         PoseLeg(1, pose.Right);
         for (int i = 0; i < cylinders.Length; i++) AimRam(i);
-        head.localRotation = Quaternion.Euler(0f, ScanDeg * Mathf.Sin(clock * Tau / ScanPeriod), 0f);
+        if (head != null)
+        {
+            // Keep the sensor head centered while player-controlled so the Gunner Optic on `sensor` stays steady.
+            if (UnitControlState.ControlledUnit == vehicle)
+                head.localRotation = Quaternion.RotateTowards(head.localRotation, Quaternion.identity, 180f * dt);
+            else
+                head.localRotation = Quaternion.Euler(0f, ScanDeg * Mathf.Sin(clock * Tau / ScanPeriod), 0f);
+        }
     }
 
     private void PoseLeg(int side, in LegPose leg)
@@ -194,7 +202,9 @@ internal sealed class GroundTw7Gait : MonoBehaviour
     private void AimRam(int i)
     {
         Transform cylinder = cylinders[i], rod = rods[i];
+        if (cylinder == null || rod == null || cylinder.parent == null || rod.parent == null) return;
         Vector3 span = rod.position - cylinder.position;
+        if (span.sqrMagnitude < 1e-6f) return;
         cylinder.localRotation = Quaternion.FromToRotation(cylinderAxes[i], cylinder.parent.InverseTransformDirection(span));
         rod.localRotation = Quaternion.FromToRotation(rodAxes[i], rod.parent.InverseTransformDirection(-span));
     }

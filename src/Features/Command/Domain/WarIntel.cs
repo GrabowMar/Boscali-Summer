@@ -11,8 +11,11 @@ internal struct WarSideTally
     public int Zones;
     public int Airbases;
     public int Fronts;
-    public int Regiments;
+    public int Groups;
+    public int Regiments; // PHASE-2C-REMOVE alias kept in sync with Groups until WarSpineTests migrates
     public int Units;
+    public int AirPackages;
+    public int AirAircraft;
     public int Offensives;
     public float Readiness01;
     public float Supply01;
@@ -70,8 +73,11 @@ internal readonly struct WarOffensiveRow
 }
 
 // Read-only views of the war snapshot for the THEATER command and intel pages.
+// Callers in UI/map should pass WarState.ViewerSnapshot so FOW is enforced on host and clients alike.
 internal static class WarIntel
 {
+    public static WarSnapshotView ReadViewerSnapshot() => WarState.ViewerSnapshot;
+
     // The opposing side is whoever holds the most zones that are not ours.
     public static byte EnemyOf(in WarSnapshotView snap, byte side)
     {
@@ -108,20 +114,50 @@ internal static class WarIntel
         if (snap.Fronts != null)
             for (int i = 0; i < snap.Fronts.Count; i++)
                 if (snap.Fronts[i].Side == side) t.Fronts++;
-        if (snap.Regiments != null)
+
+        if (snap.Groups != null && snap.Groups.Length > 0)
+        {
+            for (int i = 0; i < snap.Groups.Length; i++)
+            {
+                WarGroupView g = snap.Groups[i];
+                if (g.Side != side || g.AliveCount <= 0) continue;
+                t.Groups++;
+                t.Units += g.AliveCount;
+                ready += Math.Clamp(g.Readiness, 0f, 1f);
+            }
+            t.Regiments = t.Groups;
+        }
+        else if (snap.Regiments != null)
+        {
+            // PHASE-2C-REMOVE fallback for legacy WarSpineTests fixture snapshots
             for (int i = 0; i < snap.Regiments.Count; i++)
             {
                 WarRegimentView r = snap.Regiments[i];
                 if (r.Side != side) continue;
                 t.Regiments++;
+                t.Groups++;
                 t.Units += Math.Max(0, r.UnitCount);
                 ready += Math.Clamp(r.Readiness, 0f, 1f);
             }
+        }
+
+        if (snap.AirPackages != null)
+        {
+            for (int i = 0; i < snap.AirPackages.Length; i++)
+            {
+                WarAirPackageView p = snap.AirPackages[i];
+                if (p.Side != side || (p.AliveCount <= 0 && p.Phase != WarAirPhase.Launching)) continue;
+                t.AirPackages++;
+                t.AirAircraft += Math.Max(0, p.AliveCount);
+            }
+        }
+
         if (snap.Offensives != null)
             for (int i = 0; i < snap.Offensives.Count; i++)
                 if (snap.Offensives[i].Side == side && snap.Offensives[i].Phase != WarOffensivePhase.Cooldown) t.Offensives++;
+
         t.Supply01 = t.Zones > 0 ? supply / t.Zones : 0f;
-        t.Readiness01 = t.Regiments > 0 ? ready / t.Regiments : 0f;
+        t.Readiness01 = t.Groups > 0 ? ready / t.Groups : 0f;
         return t;
     }
 
@@ -140,10 +176,18 @@ internal static class WarIntel
                     for (int i = 0; i < snap.Fronts.Count; i++)
                         if (snap.Fronts[i].Id == e.TargetId) return snap.Fronts[i].Side == side;
                 return false;
-            case WarEffectTargetKind.Regiment:
+            case WarEffectTargetKind.Group:
+                if (snap.Groups != null && snap.Groups.Length > 0)
+                    for (int i = 0; i < snap.Groups.Length; i++)
+                        if (snap.Groups[i].Id == e.TargetId) return snap.Groups[i].Side == side;
                 if (snap.Regiments != null)
                     for (int i = 0; i < snap.Regiments.Count; i++)
                         if (snap.Regiments[i].Id == e.TargetId) return snap.Regiments[i].Side == side;
+                return false;
+            case WarEffectTargetKind.AirPackage:
+                if (snap.AirPackages != null)
+                    for (int i = 0; i < snap.AirPackages.Length; i++)
+                        if (snap.AirPackages[i].Id == e.TargetId) return snap.AirPackages[i].Side == side;
                 return false;
             case WarEffectTargetKind.Link:
                 if (snap.Links != null)
@@ -168,7 +212,7 @@ internal static class WarIntel
     private static readonly List<int> localCopies = new List<int>(16);
 
     // Every effect on a side, grouped by where it comes from. One source's stats merge the way the war spine applies them
-    // (multipliers multiply, additions add). Effects on single zones, fronts, links and regiments fold into one front-line row.
+    // (multipliers multiply, additions add). Effects on single zones, fronts, links and groups fold into one front-line row.
     // contractPay is morale's pay multiplier, which is not an effect. A live event that misses this side still gets a row.
     public static void CollectNationModifiers(in WarSnapshotView snap, byte side, float contractPay,
         List<NationModifier> rows, List<NationModifierTerm> terms)
@@ -348,8 +392,8 @@ internal static class WarIntel
         "sam_output" => "air defense output",
         "attack_power" => "attack",
         "trench_speed" => "entrenching",
-        "pool_income" => "OPS income",
-        "ops_cost" => "OPS cost",
+        "pool_income" => "War Pool income",
+        "ops_cost" => "OP ability cost",
         "max_offensives" => "offensive slot",
         "contract_pay" => "contract pay",
         var other => other.Replace('_', ' '),
@@ -358,7 +402,6 @@ internal static class WarIntel
     private static bool Permanent(float until) => until <= 0f || float.IsInfinity(until);
 
     private static float Later(float a, float b) => Permanent(a) || Permanent(b) ? 0f : Math.Max(a, b);
-
 
     // The zone an offensive fights for now: the first zone on its path it does not hold yet.
     public static int TargetZoneId(in WarSnapshotView snap, in WarOffensiveView off)

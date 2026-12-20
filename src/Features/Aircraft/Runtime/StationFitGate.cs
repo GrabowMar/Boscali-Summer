@@ -15,6 +15,12 @@ internal static class StationFitGate
     private static readonly Dictionary<WeaponMount, StoreBox?> Boxes = new Dictionary<WeaponMount, StoreBox?>();
     private static readonly Dictionary<AircraftDefinition, float> Grounds = new Dictionary<AircraftDefinition, float>();
 
+    /// <summary>Drops cached bounds after a mount prefab's visual art or station offset is replaced at runtime.</summary>
+    internal static void Invalidate(WeaponMount mount)
+    {
+        if (mount != null) Boxes.Remove(mount);
+    }
+
     internal static bool Admits(AircraftDefinition aircraft, HardpointSet set, WeaponMount store)
     {
         if (aircraft == null || aircraft.unitPrefab == null || set == null || store == null || !StationFit.IsVanguard(store.jsonKey))
@@ -42,15 +48,40 @@ internal static class StationFitGate
         WeaponMount selected = loadout.mounts[self].WeaponMount;
         if (selected == null) return false;
         float spacing = StationFit.RackSpacingM(selected.jsonKey);
-        if (spacing <= 0f) return false;
+        Transform root = aircraft.unitPrefab.transform;
         for (int other = 0; other < loadout.mounts.Count && other < wm.hardpointSets.Length; other++)
         {
             WeaponMount adjacent = loadout.mounts[other].WeaponMount;
             if (other == self || adjacent == null) continue;
             float otherSpacing = StationFit.RackSpacingM(adjacent.jsonKey);
-            if (otherSpacing <= 0f) continue;
-            float minGap = 0.5f * (spacing + otherSpacing);
-            if (HadrianStore.SetsCloserThan(wm.hardpointSets[self], wm.hardpointSets[other], minGap * minGap)) return true;
+            if (spacing <= 0f && otherSpacing <= 0f) continue;
+            if (spacing > 0f && otherSpacing > 0f)
+            {
+                float minGap = 0.5f * (spacing + otherSpacing);
+                if (HadrianStore.SetsCloserThan(wm.hardpointSets[self], wm.hardpointSets[other], minGap * minGap)) return true;
+            }
+            if (HungClashes(root, wm.hardpointSets[self], selected, wm.hardpointSets[other], adjacent)) return true;
+        }
+        return false;
+    }
+
+    private static bool HungClashes(Transform root, HardpointSet setA, WeaponMount mountA, HardpointSet setB, WeaponMount mountB)
+    {
+        if (setA == null || setB == null || setA.hardpoints == null || setB.hardpoints == null) return false;
+        StoreBox? boxA = Box(mountA);
+        StoreBox? boxB = Box(mountB);
+        if (!boxA.HasValue || !boxB.HasValue) return false;
+        for (int a = 0; a < setA.hardpoints.Count; a++)
+        {
+            Hardpoint hpA = setA.hardpoints[a];
+            if (hpA == null || hpA.transform == null) continue;
+            StoreBox hungA = Hung(root, hpA, boxA.Value);
+            for (int b = 0; b < setB.hardpoints.Count; b++)
+            {
+                Hardpoint hpB = setB.hardpoints[b];
+                if (hpB == null || hpB.transform == null) continue;
+                if (StationFit.Clashes(hungA, Hung(root, hpB, boxB.Value))) return true;
+            }
         }
         return false;
     }

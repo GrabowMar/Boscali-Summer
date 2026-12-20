@@ -244,11 +244,26 @@ internal sealed class Sa74Flight : MonoBehaviour
         line = null;
     }
 
+    private void FixedUpdate()
+    {
+        if (detonated || !GameAccess.IsServer() || missile == null || missile.disabled) return;
+        if (!Armed || !missile.IsArmed() || missile.info == null || missile.info.airburstHeight <= 10f) return;
+        if (missile.rb == null || missile.rb.linearVelocity.y >= -10f) return;
+        missile.UpdateRadarAlt();
+        if (missile.radarAlt <= missile.info.airburstHeight)
+            missile.Detonate(missile.rb.linearVelocity, hitArmor: false, hitTerrain: false);
+    }
+
     public void Impact(Missile missile)
     {
         if (detonated || !GameAccess.IsServer() || missile.disabled) return;
         detonated = true;
-        if (Armed && missile.IsArmed()) Sa74Fallout.Detonate(transform.position, missile.owner);
+        if (Armed && missile.IsArmed())
+        {
+            missile.UpdateRadarAlt();
+            float burstHeight = missile.radarAlt > 10f ? missile.radarAlt : 0f;
+            Sa74Fallout.Detonate(transform.position, missile.owner, Sa74Fallout.DefaultYieldKilotons, burstHeight);
+        }
     }
 }
 
@@ -1535,10 +1550,14 @@ internal sealed class Sa74Exposure : MonoBehaviour, ISceneService
                 if (target.GroundDistance > radius) break;
                 front.Cursor++;
                 Component component = target.Component;
-                if (component == null) continue;
+                if (component == null || !component.gameObject.activeInHierarchy) continue;
                 Unit unit = target.Unit;
                 if (unit != null && (unit.disabled || !unit.IsServer)) continue;
-                if (target.Part is UnitPart unitPart && (unitPart == null || unitPart.hitPoints <= 0f)) continue;
+                Unit liveUnit = target.Part.GetUnit();
+                if (liveUnit != null && (liveUnit.disabled || !liveUnit.IsServer)) continue;
+                if (target.Part is UnitPart unitPart &&
+                    (unitPart == null || unitPart.parentUnit == null || unitPart.parentUnit.disabled || !unitPart.parentUnit.IsServer || unitPart.hitPoints <= 0f))
+                    continue;
                 try { target.Part.TakeDamage(0f, 0f, 1f, 0f, target.DamageAmount, owner); }
                 catch (Exception error) { ModLog.WarnOnce("sa74.exposure.damage", error); }
             }
@@ -1634,71 +1653,37 @@ internal static class Sa74NativeGround
     {
         if (blast == null || targetKilotons <= 0f) return;
         Shockwave source = blast.GetComponentInChildren<Shockwave>(true);
-        float originalKilotons = source != null ? source.yieldKilotons : 0f;
-        if (originalKilotons <= 0f) return;
-        float scale = Mathf.Pow(targetKilotons / originalKilotons, 1f / 3f);
         if (source != null)
         {
-            GameObject decalObj = source.groundDecal;
-            DecalProjector projector = decalObj != null ? decalObj.GetComponent<DecalProjector>() : null;
-            if (projector != null)
+            // Strip donor shockwave decals and vapor shell before Shockwave.Start() runs: at 75-90 km shock radius
+            // URP's flat groundShockwaveShader DecalProjector spans 180 km as an unshaded white rectangle across terrain.
+            // Sa74ThermonuclearVfx and Sa74GroundScar own the 3D ground shockwave ring, Wilson dome, and crater scar.
+            if (source.groundDecal != null)
             {
-                projector.drawDistance = Mathf.Max(projector.drawDistance, 90000f);
-                projector.fadeScale = Mathf.Min(projector.fadeScale, 0.25f);
+                source.groundDecal.SetActive(false);
+                UnityEngine.Object.Destroy(source.groundDecal);
+                source.groundDecal = null;
+            }
+            if (source.waterDecal != null)
+            {
+                source.waterDecal.SetActive(false);
+                UnityEngine.Object.Destroy(source.waterDecal);
+                source.waterDecal = null;
+            }
+            if (source.vaporCloud != null)
+            {
+                source.vaporCloud.SetActive(false);
+                UnityEngine.Object.Destroy(source.vaporCloud);
+                source.vaporCloud = null;
             }
         }
+        foreach (DecalProjector projector in blast.GetComponentsInChildren<DecalProjector>(true))
+            if (projector != null) projector.enabled = false;
         foreach (DecalSpawner spawner in blast.GetComponentsInChildren<DecalSpawner>(true))
-        {
-            Material material = spawner.decalMaterial;
-
-            if (material == null || material.name.IndexOf("scorch", StringComparison.OrdinalIgnoreCase) < 0) continue;
-
-            if (!groundBurst) { spawner.enabled = false; continue; }
-            spawner.decalSize *= scale;
-        }
+            if (spawner != null) spawner.enabled = false;
     }
 
     internal static void Reset()
     {
-    }
-}
-
-[DefaultExecutionOrder(2050)]
-internal sealed class Sa74NativeGroundLifetime : MonoBehaviour
-{
-    private DecalProjector dust;
-    private GameObject dustObject;
-    private uint siteId;
-    private float created;
-
-    internal void Initialize(Shockwave shockwave, uint id)
-    {
-        siteId = id;
-        created = Time.time;
-        if (shockwave == null) return;
-        dustObject = shockwave.groundDecal;
-        dust = dustObject != null ? dustObject.GetComponent<DecalProjector>() : null;
-        if (dust != null) dust.drawDistance = Mathf.Max(dust.drawDistance, 90000f);
-    }
-
-    private void LateUpdate()
-    {
-        if (dust == null) return;
-        float age = Time.time - created;
-        for (int i = 0; i < Sa74Fallout.Sites.Count; i++)
-        {
-            if (Sa74Fallout.Sites[i].Id == siteId)
-            {
-                age = Mathf.Max(0f, Time.time - Sa74Fallout.Sites[i].Started);
-                break;
-            }
-        }
-        bool retired = age > Sa74BlastShape.ArrivalSeconds(Sa74Fallout.ShockRadius) + 15f;
-        if (retired && dust.enabled) dust.enabled = false;
-    }
-
-    private void OnDestroy()
-    {
-        if (dustObject != null) Destroy(dustObject);
     }
 }

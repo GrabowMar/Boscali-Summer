@@ -59,6 +59,14 @@ internal static class SmokeVolumeTests
             TestRunner.Assert(missile.Flow > bg.Flow, "missile trail flows faster than background");
             TestRunner.Assert(bg.NoiseScale < fg.NoiseScale, "background noise larger scale than foreground");
             TestRunner.Assert(bg.Softness > fg.Softness, "background softer depth fade than foreground");
+
+            SmokeMaterialProfile obscurant = SmokeVolumeRules.ObscurantScreenProfile;
+            TestRunner.Assert(obscurant.Density > 0f && obscurant.Density <= 4f, "obscurant density");
+            TestRunner.Assert(obscurant.Brightness > 0f && obscurant.Brightness <= 2.5f, "obscurant brightness");
+            TestRunner.Assert(obscurant.Erosion >= 0f && obscurant.Erosion <= 0.95f, "obscurant erosion");
+            TestRunner.Assert(obscurant.Scatter >= 0f && obscurant.Scatter <= 1f, "obscurant scatter");
+            TestRunner.Assert(obscurant.Softness >= 0.05f && obscurant.Softness <= 8f, "obscurant softness");
+            TestRunner.Assert(obscurant.NearFadeEnd > SmokeVolumeRules.NearFadeStartMeters, "obscurant near fade");
         });
 
         TestRunner.Run("Quality density floor prevents transparent explosions on Low quality", () =>

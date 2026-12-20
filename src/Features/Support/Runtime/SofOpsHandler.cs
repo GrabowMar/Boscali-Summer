@@ -274,13 +274,13 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         return (d2 <= DropRadiusM * DropRadiusM && m.Heli.radarAlt <= DropAltM) || gameTime - m.NearLzSince >= ForcedDropAfterS;
     }
 
-    private static void KeepBusy(OpsSiteRecord rec, SofMission m, float gameTime)
+    private void KeepBusy(OpsSiteRecord rec, SofMission m, float gameTime)
     {
         // Still flying: never let the busy window run out before the team has had its time on target.
         if (rec.ActiveUntilGameTime - gameTime >= m.Def.DurationS + 10f) return;
         rec.HasActiveAction = true;
         rec.ActiveUntilGameTime = gameTime + m.Def.DurationS + 30f;
-        staticOps.MarkDirtyAndSync();
+        if (ops != null) ops.MarkDirtyAndSync();
     }
 
     private void DeployTeam(SofMission m, OpsSiteRecord rec, float gameTime, float now)
@@ -289,7 +289,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         m.UntilGameTime = gameTime + m.Def.DurationS;
         GlobalPosition drop = m.Heli.GlobalPosition();
         ops.Logger?.LogInfo($"[Support.Sof] Side-{m.Side} {m.ActionId} team down near {m.TargetName}");
-        if (teamDef != null && Spawner.i != null && m.OwnerHq != null &&
+        if (teamDef != null && teamDef.unitPrefab != null && Spawner.i != null && m.OwnerHq != null &&
             OpsService.TryFindSpawnSpot(drop.x, drop.z, out GlobalPosition spot, 40f, 30f))
         {
             GroundVehicle team = Spawner.i.SpawnVehicle(
@@ -308,7 +308,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         rec.ActiveUntilGameTime = m.UntilGameTime;
         rec.ActiveFrom = gameTime;
         rec.Stage = (byte)MissionStage.OnStation;
-        staticOps.MarkDirtyAndSync();
+        if (ops != null) ops.MarkDirtyAndSync();
 
         if (m.Side == WarState.LocalSide && !Application.isBatchMode && HudBus.Bound)
             HudBus.Notice("support", HudTone.Ready, $"SOF team on the ground near {m.TargetName}", null);
@@ -332,7 +332,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         for (int i = returning.Count - 1; i >= 0; i--)
         {
             ReturningHeli r = returning[i];
-            if (r.Heli == null || r.Heli.disabled) { returning.RemoveAt(i); continue; }
+            if (r.Heli == null || r.Heli.disabled || r.Flight == null) { returning.RemoveAt(i); continue; }
             r.Flight.Keep(r.Heli);
             Vector3 off = r.Heli.GlobalPosition() - r.Flight.Goal;
             off.y = 0f;
@@ -516,6 +516,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             return;
         }
         IReadOnlyList<WarLinkView> links = WarState.Snapshot.Links;
+        if (links == null) return;
         for (int i = 0; i < links.Count; i++)
             if (links[i].ZoneA == m.ZoneId || links[i].ZoneB == m.ZoneId)
                 AddEffect(m, WarEffectTargetKind.Link, links[i].Id, "supply", WarEffectOp.Multiply, m.Def.EffectFactor, until, m.Def.EffectTag);
@@ -787,7 +788,8 @@ internal sealed class SofHeliPilotState : PilotBaseState
     public override void EnterState(Pilot p)
     {
         pilot = p;
-        aircraft = p.aircraft;
+        aircraft = p != null ? p.aircraft : null;
+        if (aircraft == null) return;
         controlInputs = aircraft.GetInputs();
         aircraft.SetFlightAssistToDefault();
         aircraft.SetGear(false);

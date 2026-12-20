@@ -99,6 +99,10 @@ internal static class SmokeVolumeRules
         density: 1.15f, brightness: 1.18f, erosion: 0.36f, scatter: 0.58f, softness: 2.0f,
         noiseScale: 0.090f, wrap: 0.62f, ambientScale: 1.06f, flow: 2.10f, nearFadeEnd: 18f, farFade: 14000f);
 
+    public static readonly SmokeMaterialProfile ObscurantScreenProfile = new SmokeMaterialProfile(
+        density: 1.06f, brightness: 0.92f, erosion: 0.38f, scatter: 0.56f, softness: 2.5f,
+        noiseScale: 0.085f, wrap: 0.42f, ambientScale: 0.78f, flow: 1.25f, nearFadeEnd: 12f, farFade: 14000f);
+
     public static string NormalizeMaterialName(string rawName)
     {
         if (string.IsNullOrEmpty(rawName)) return string.Empty;

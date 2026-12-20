@@ -43,10 +43,17 @@ internal static class SkylarkMaterials
         if (nativeSkin == null)
         {
             Material source = skin[0].sharedMaterial;
-            Texture color = SkylarkWingSkin.Patch(OwnTexture(source, "_BaseMap", "_Basecolor"));
-            Texture normal = OwnTexture(source, "_BumpMap", "_Normal");
-            Texture metallic = OwnTexture(source, "_MetallicGlossMap", "_Metallic");
-            Texture ao = OwnTexture(source, "_OcclusionMap", "_AO");
+            bool headless = GameManager.IsHeadless;
+            Texture2D bsaBase = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.Basecolor.png", false, true);
+            Texture2D bsaNorm = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.Normal.png", true, false);
+            Texture2D bsaMetal = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.Metallic.png", true, false);
+            Texture2D bsaAo = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.AO.png", true, true);
+            bool hasBsaBaseSet = bsaBase != null && bsaNorm != null && bsaMetal != null && bsaAo != null;
+
+            Texture color = hasBsaBaseSet ? bsaBase : SkylarkWingSkin.Patch(OwnTexture(source, "_BaseMap", "_Basecolor"));
+            Texture normal = hasBsaBaseSet ? bsaNorm : OwnTexture(source, "_BumpMap", "_Normal");
+            Texture metallic = hasBsaBaseSet ? bsaMetal : OwnTexture(source, "_MetallicGlossMap", "_Metallic");
+            Texture ao = hasBsaBaseSet ? bsaAo : OwnTexture(source, "_OcclusionMap", "_AO");
             Material donor = null;
             foreach (Renderer r in aircraft.GetComponentsInChildren<Renderer>(true))
             {
@@ -61,18 +68,24 @@ internal static class SkylarkMaterials
             }
             if (donor == null) throw new InvalidOperationException("Native AircraftSkin material is unavailable on the donor.");
             nativeSkin = new Material(donor) { name = SkinName + "_Native", hideFlags = HideFlags.DontUnloadUnusedAsset };
-            damageBase = SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_b.png");
-            damageNormal = SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_n.png");
+            Texture2D bsaDmgBase = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.BasecolorDmg.png", false, true);
+            Texture2D bsaDmgNorm = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.NormalDmg.png", true, false);
+            Texture2D bsaLivery = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.Livery.png", false, true);
+            damageBase = bsaDmgBase != null ? bsaDmgBase : SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_b.png");
+            damageNormal = bsaDmgNorm != null ? bsaDmgNorm : SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_n.png");
             if (damageNormal == null) damageNormal = normal;
-            DamageSource = damageBase != null ? "Skylark authored damage atlas" : "Skylark base atlas GPU fallback";
+            DamageSource = bsaDmgBase != null
+                ? "Skylark PBR 7-slot damage atlas"
+                : damageBase != null ? "Skylark authored damage atlas" : "Skylark base atlas GPU fallback";
             if (damageBase == null) damageBase = FallbackDamage(color);
+            Texture livery = bsaLivery != null ? bsaLivery : color;
             nativeSkin.SetTexture("_Basecolor", color);
             nativeSkin.SetTexture("_Normal", normal);
             nativeSkin.SetTexture("_Metallic", metallic);
             nativeSkin.SetTexture("_AO", ao);
             nativeSkin.SetTexture("_BasecolorDmg", damageBase);
             nativeSkin.SetTexture("_NormalDmg", damageNormal);
-            nativeSkin.SetTexture("_Livery", color);
+            nativeSkin.SetTexture("_Livery", livery);
             nativeSkin.SetFloat("_HitPoints", 100f);
         }
         foreach (Renderer renderer in skin) renderer.sharedMaterial = nativeSkin;
@@ -100,6 +113,18 @@ internal static class SkylarkMaterials
             SkylarkPartMaterials cleanup = part.gameObject.AddComponent<SkylarkPartMaterials>();
             cleanup.Configure(ownedList.ToArray());
         }
+    }
+
+    private static Texture2D LoadSkinTex(string logicalName, bool linear, bool compress)
+    {
+        Texture2D tex = AssetStore.Texture(logicalName, mipChain: true, linear: linear, maxBytes: 48 * 1024 * 1024, compress: compress);
+        if (tex != null)
+        {
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
+        }
+        return tex;
     }
 
     private static Texture OwnTexture(Material source, string imported, string native)
@@ -266,7 +291,7 @@ internal static class SkylarkWingSkin
 
     private static Texture2D Load(string resource, bool linear)
     {
-        byte[] png = AssetStore.Bytes(resource, 1024 * 1024);
+        byte[] png = AssetStore.Bytes(resource, 4 * 1024 * 1024);
         if (png == null) return null;
         var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false, linear) { wrapMode = TextureWrapMode.Clamp };
         if (texture.LoadImage(png, false)) return texture;
@@ -284,6 +309,8 @@ internal static class SkylarkMeshKit
     private static readonly int SmoothnessId = ShaderIds.Smoothness;
     private static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
     private static readonly int BaseMapId = ShaderIds.BaseMap;
+    private static readonly int BumpMapId = Shader.PropertyToID("_BumpMap");
+    private static readonly int BumpScaleId = Shader.PropertyToID("_BumpScale");
 
     private static Material graphite, ceramic, darkAlloy, chrome, copperCoil, optical, hazardYellow, hvOrange, primerInterior, consoleDark, switchRed, lampBase;
     private static Material satinTitanium, ductLiner, ductExit, fanComposite, spinnerGrey;
@@ -294,17 +321,18 @@ internal static class SkylarkMeshKit
     internal static Material Ceramic => ceramic != null ? ceramic : (ceramic = Coat("Ceramic", new Color(.18f, .20f, .23f), .04f, .32f));
     internal static Material DarkAlloy => darkAlloy != null ? darkAlloy : (darkAlloy = Coat("DarkAlloy", new Color(.23f, .25f, .28f), .65f, .48f));
     internal static Material Chrome => chrome != null ? chrome : (chrome = Coat("Chrome", new Color(.78f, .82f, .86f), .92f, .88f));
-    internal static Material SatinTitanium => satinTitanium != null ? satinTitanium : (satinTitanium = Coat("SatinTitanium", new Color(.55f, .56f, .58f), .6f, .45f));
-    internal static Material DuctLiner => ductLiner != null ? ductLiner : (ductLiner = Coat("DuctLiner", new Color(.34f, .35f, .37f), .1f, .3f));
-    internal static Material DuctExit => ductExit != null ? ductExit : (ductExit = Coat("DuctExit", new Color(.12f, .12f, .13f), .2f, .3f));
-    internal static Material FanComposite => fanComposite != null ? fanComposite : (fanComposite = Coat("FanComposite", new Color(.40f, .41f, .43f), .35f, .4f));
-    internal static Material SpinnerGrey => spinnerGrey != null ? spinnerGrey : (spinnerGrey = Coat("SpinnerGrey", new Color(.42f, .43f, .45f), .15f, .35f));
+    internal static Material SatinTitanium => satinTitanium != null ? satinTitanium : (satinTitanium = Textured(Coat("SatinTitanium", new Color(.64f, .66f, .70f), .72f, .54f), "BoscaliSummer.Skylark.DuctExit.png", null, true));
+    internal static Material DuctLiner => ductLiner != null ? ductLiner : (ductLiner = Textured(Coat("DuctLiner", new Color(.86f, .88f, .90f), .28f, .44f), "BoscaliSummer.Skylark.DuctLiner.png", null, true));
+    internal static Material DuctExit => ductExit != null ? ductExit : (ductExit = Textured(Coat("DuctExit", new Color(.76f, .78f, .82f), .62f, .48f), "BoscaliSummer.Skylark.DuctExit.png", null, true));
+    internal static Material FanComposite => fanComposite != null ? fanComposite : (fanComposite = Textured(Coat("FanComposite", new Color(.72f, .74f, .78f), .35f, .56f), "BoscaliSummer.Skylark.CarbonWeave.png", null, true));
+    internal static Material SpinnerGrey => spinnerGrey != null ? spinnerGrey : (spinnerGrey = Textured(Coat("SpinnerGrey", new Color(.68f, .71f, .75f), .28f, .50f), "BoscaliSummer.Skylark.CarbonWeave.png", null, true));
     internal static Material CopperCoil
     {
         get
         {
             if (copperCoil != null) return copperCoil;
-            copperCoil = Coat("CopperCoil", new Color(.36f, .25f, .20f), .72f, .55f);
+            // Never bind _BumpMap / _NORMALMAP alongside _EMISSION (URP stripped shader variant hazard).
+            copperCoil = Textured(Coat("CopperCoil", new Color(.95f, .88f, .82f), .82f, .62f), "BoscaliSummer.Skylark.CopperCoil.png", null, true);
             if (copperCoil != null)
             {
                 copperCoil.EnableKeyword("_EMISSION");
@@ -320,12 +348,12 @@ internal static class SkylarkMeshKit
     internal static Material CharredComposite => charredComposite != null ? charredComposite : (charredComposite = Coat("CharredComposite", new Color(.075f, .072f, .070f), .05f, .14f));
     internal static Material TornSpar => tornSpar != null ? tornSpar : (tornSpar = Coat("TornSpar", new Color(.46f, .48f, .51f), .78f, .52f));
 
-    internal static Material ConsoleDark => consoleDark != null ? consoleDark : (consoleDark = Trimmed(Coat("ConsoleDark", new Color(.095f, .11f, .125f), .12f, .28f)));
-    internal static Material PanelGrey => panelGrey != null ? panelGrey : (panelGrey = Trimmed(Coat("PanelGrey", new Color(.194f, .214f, .228f), .08f, .28f)));
-    internal static Material KnobBlack => knobBlack != null ? knobBlack : (knobBlack = Coat("KnobBlack", new Color(.070f, .079f, .085f), .04f, .27f));
-    internal static Material DashTrim => dashTrim != null ? dashTrim : (dashTrim = Trimmed(Coat("DashTrim", new Color(.236f, .252f, .268f), .12f, .32f)));
+    internal static Material ConsoleDark => consoleDark != null ? consoleDark : (consoleDark = Trimmed(Coat("ConsoleDark", new Color(.185f, .205f, .225f), .16f, .34f)));
+    internal static Material PanelGrey => panelGrey != null ? panelGrey : (panelGrey = Trimmed(Coat("PanelGrey", new Color(.265f, .285f, .305f), .12f, .34f)));
+    internal static Material KnobBlack => knobBlack != null ? knobBlack : (knobBlack = Coat("KnobBlack", new Color(.10f, .112f, .122f), .08f, .30f));
+    internal static Material DashTrim => dashTrim != null ? dashTrim : (dashTrim = Trimmed(Coat("DashTrim", new Color(.310f, .330f, .350f), .16f, .36f)));
     // Untrimmed: bezels and frames carry their edges in geometry, and the 0..1 trim border would stretch across thin members.
-    internal static Material DashFrame => dashFrame != null ? dashFrame : (dashFrame = Coat("DashFrame", new Color(.285f, .302f, .316f), .38f, .40f));
+    internal static Material DashFrame => dashFrame != null ? dashFrame : (dashFrame = Coat("DashFrame", new Color(.355f, .375f, .395f), .42f, .44f));
     internal static Material HandleWhite => handleWhite != null ? handleWhite : (handleWhite = Coat("HandleWhite", new Color(.55f, .55f, .53f), .02f, .30f));
     internal static Material ConsoleWhite =>consoleWhite != null ? consoleWhite : (consoleWhite = Coat("ConsoleWhite", new Color(.82f, .82f, .80f), .02f, .40f));
     internal static Material SwitchRed => switchRed != null ? switchRed : (switchRed = Coat("SwitchRed", new Color(.62f, .13f, .12f), .15f, .42f));
@@ -361,14 +389,56 @@ internal static class SkylarkMeshKit
     }
 
     private static Texture2D trim;
+    private static bool trimIsFallback;
 
-    // Panel trim multiplied over the base colour: darker border, a lighter bevel line inside it, faint grain. Box faces map 0..1, so
-    // every plate face gets its own frame. No fastener dots: the plates already carry real screw heads.
+    private static Texture2D LoadDetailTile(string logicalName, bool linear, bool repeat)
+    {
+        if (GameManager.IsHeadless || string.IsNullOrEmpty(logicalName)) return null;
+        Texture2D tex = AssetStore.Texture(logicalName, mipChain: true, linear: linear, maxBytes: 16 * 1024 * 1024, compress: false);
+        if (tex != null)
+        {
+            tex.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
+        }
+        return tex;
+    }
+
+    private static Material Textured(Material material, string baseLogicalName, string normalLogicalName, bool repeat, float bumpScale = 0.7f)
+    {
+        if (material == null) return null;
+        Texture2D baseTex = LoadDetailTile(baseLogicalName, false, repeat);
+        if (baseTex != null)
+        {
+            material.mainTexture = baseTex;
+            if (material.HasProperty(BaseMapId)) material.SetTexture(BaseMapId, baseTex);
+        }
+        if (!string.IsNullOrEmpty(normalLogicalName))
+        {
+            Texture2D normTex = LoadDetailTile(normalLogicalName, true, repeat);
+            if (normTex != null && material.HasProperty(BumpMapId))
+            {
+                material.SetTexture(BumpMapId, normTex);
+                if (material.HasProperty(BumpScaleId)) material.SetFloat(BumpScaleId, bumpScale);
+                material.EnableKeyword("_NORMALMAP");
+            }
+        }
+        return material;
+    }
+
+    // Panel trim multiplied over the base colour: darker border, a lighter bevel line inside it, anti-glare stipple grain.
+    // Box faces map 0..1, so every plate face gets its own frame while SolidUvs() samples the neutral (0.5, 0.5) interior.
     private static Material Trimmed(Material material)
     {
         if (material == null) return null;
         if (trim == null)
         {
+            trim = LoadDetailTile("BoscaliSummer.Skylark.CockpitTrim.png", false, false);
+            trimIsFallback = false;
+        }
+        if (trim == null)
+        {
+            trimIsFallback = true;
             const int n = 128;
             trim = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = "BS_Skylark_PanelTrim", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontUnloadUnusedAsset };
             var px = new Color32[n * n];
@@ -385,9 +455,11 @@ internal static class SkylarkMeshKit
             trim.SetPixels32(px);
             trim.Apply(true, true);
         }
-        // The map is 216/255 grey, so lift the tint to keep the flat interior at the original colour.
-        Color tint = material.color * (255f / 216f);
+        // Only lift tint for the 216/255 procedural fallback; authored BSA trim is already neutral.
+        Color tint = trimIsFallback ? material.color * (255f / 216f) : material.color;
         tint.a = 1f;
+        // Do not bind _NORMALMAP on Trimmed panels: SolidUvs() maps bevels/skirts to (0.5, 0.5) zero-derivative UVs,
+        // where RecalculateTangents yields zero vectors that evaluate to NaN normals and explode URP HDR bloom.
         material.mainTexture = trim;
         if (material.HasProperty(BaseMapId)) material.SetTexture(BaseMapId, trim);
         material.color = tint;
@@ -400,11 +472,49 @@ internal static class SkylarkMeshKit
         Shader shader = LitShader();
         if (shader == null) return null;
         var material = new Material(shader) { name = "BS_Skylark_" + name, color = colour, hideFlags = HideFlags.DontUnloadUnusedAsset };
+        // Explicitly initialize the full opaque URP/Lit state & white _BaseMap: bare new Material(Shader.Find("URP/Lit"))
+        // leaves uninitialized HDR/reflection/blend state in Nuclear Option that blows out to 10,000-lumen bloom in cockpit view.
+        material.SetOverrideTag("RenderType", "Opaque");
+        material.renderQueue = (int)RenderQueue.Geometry;
+        material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+        if (material.HasProperty(BaseMapId)) material.SetTexture(BaseMapId, Texture2D.whiteTexture);
+        material.mainTexture = Texture2D.whiteTexture;
         if (material.HasProperty(BaseColorId)) material.SetColor(BaseColorId, colour);
+        if (material.HasProperty(ColorId)) material.SetColor(ColorId, colour);
+        if (material.HasProperty(EmissionColorId)) material.SetColor(EmissionColorId, Color.black);
         if (material.HasProperty(MetallicId)) material.SetFloat(MetallicId, metallic);
         if (material.HasProperty(SmoothnessId)) material.SetFloat(SmoothnessId, smoothness);
         else if (material.HasProperty(GlossinessId)) material.SetFloat(GlossinessId, smoothness);
+        SetFloatIfPresent(material, "_Surface", 0f);
+        SetFloatIfPresent(material, "_Blend", 0f);
+        SetFloatIfPresent(material, "_AlphaClip", 0f);
+        SetFloatIfPresent(material, "_SrcBlend", (float)BlendMode.One);
+        SetFloatIfPresent(material, "_DstBlend", (float)BlendMode.Zero);
+        SetFloatIfPresent(material, "_ZWrite", 1f);
+        SetFloatIfPresent(material, "_Cull", (float)CullMode.Back);
+        SetFloatIfPresent(material, "_SmoothnessTextureChannel", 0f);
+        SetFloatIfPresent(material, "_GlossMapScale", 1f);
+        SetFloatIfPresent(material, "_OcclusionStrength", 1f);
+        SetFloatIfPresent(material, "_BumpScale", 1f);
+        SetFloatIfPresent(material, "_SpecularHighlights", 1f);
+        SetFloatIfPresent(material, "_EnvironmentReflections", 0f);
+        material.DisableKeyword("_EMISSION");
+        material.DisableKeyword("_NORMALMAP");
+        material.DisableKeyword("_METALLICSPECGLOSSMAP");
+        material.DisableKeyword("_OCCLUSIONMAP");
+        material.DisableKeyword("_DETAIL_MULX2");
+        material.DisableKeyword("_DETAIL_SCALED");
+        material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.DisableKeyword("_ALPHATEST_ON");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.DisableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+        material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
         return material;
+    }
+
+    private static void SetFloatIfPresent(Material material, string property, float value)
+    {
+        if (material.HasProperty(property)) material.SetFloat(property, value);
     }
 
     internal static Transform Part(string name, Transform parent, Material material, int layer, Action<Builder> build, bool castShadows = true)
@@ -554,10 +664,17 @@ internal static class SkylarkMeshKit
             return this;
         }
 
-        // Every UV from `from` on points at the trim's flat interior, so a Trimmed material draws plain colour with no border.
+        // Maps vertices inside the trim's flat neutral interior with non-zero UV span so tangent generation never yields zero vectors.
         internal Builder SolidUvs(int from = 0)
         {
-            for (int i = from; i < uvs.Count; i++) uvs[i] = new Vector2(.5f, .5f);
+            for (int i = from; i + 2 < uvs.Count; i += 3)
+            {
+                uvs[i] = new Vector2(.48f, .48f);
+                uvs[i + 1] = new Vector2(.52f, .48f);
+                uvs[i + 2] = new Vector2(.50f, .52f);
+            }
+            for (int i = from + ((uvs.Count - from) / 3) * 3; i < uvs.Count; i++)
+                uvs[i] = new Vector2(.5f, .5f);
             return this;
         }
 
@@ -734,6 +851,13 @@ internal static class SkylarkMeshKit
 
         internal Mesh BuildMesh(string name)
         {
+            for (int i = 0; i < normals.Count; i++)
+            {
+                Vector3 n = normals[i];
+                float lenSq = n.sqrMagnitude;
+                if (!(lenSq >= 1e-6f) || float.IsInfinity(lenSq)) normals[i] = Vector3.up;
+                else if (Mathf.Abs(lenSq - 1f) > 1e-3f) normals[i] = n / Mathf.Sqrt(lenSq);
+            }
             var mesh = new Mesh { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(indices, 0);
@@ -741,6 +865,27 @@ internal static class SkylarkMeshKit
             mesh.SetUVs(0, uvs);
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
+            Vector4[] tangents = mesh.tangents;
+            if (tangents != null && tangents.Length > 0)
+            {
+                bool fixedAny = false;
+                for (int i = 0; i < tangents.Length; i++)
+                {
+                    Vector4 t = tangents[i];
+                    float lenSq = t.x * t.x + t.y * t.y + t.z * t.z;
+                    if (!(lenSq >= 1e-6f) || float.IsInfinity(lenSq))
+                    {
+                        Vector3 n = i < normals.Count ? normals[i] : Vector3.up;
+                        float nLenSq = n.sqrMagnitude;
+                        if (!(nLenSq >= 1e-6f) || float.IsInfinity(nLenSq)) n = Vector3.up;
+                        Vector3 fallback = Mathf.Abs(n.y) < 0.9f ? Vector3.Cross(n, Vector3.up) : Vector3.Cross(n, Vector3.right);
+                        fallback.Normalize();
+                        tangents[i] = new Vector4(fallback.x, fallback.y, fallback.z, 1f);
+                        fixedAny = true;
+                    }
+                }
+                if (fixedAny) mesh.tangents = tangents;
+            }
             return mesh;
         }
 

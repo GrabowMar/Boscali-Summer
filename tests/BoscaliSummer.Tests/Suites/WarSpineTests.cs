@@ -75,7 +75,7 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(4, model.Fronts.Count, "2 sides x 2 components = 4 Fronts");
 
             // Preserve metadata across rebuild when an unrelated zone or strength updates
-            model.Fronts[0].Posture = WarPosture.Attack;
+            model.Fronts[0].Posture = WarPosture.Advance;
             model.Fronts[0].CommanderId = 42;
             model.Fronts[0].Aggressiveness = WarAggressiveness.Rush;
             model.Fronts[0].PlanSentence = "Push North";
@@ -389,7 +389,7 @@ internal static class WarSpineTests
             float expectedDelta = WarGeneralAi.IdleReadinessPerSec * 2f * 2f; // supply=1, effect=2x
             TestRunner.AssertNear(beforeReady + expectedDelta, tracked.Readiness, 1e-3f, "readiness Effect x2 scales recovery");
 
-            model.AddOrUpdateEffect(new Effect(11, "ev:freeze", WarEffectTargetKind.Regiment, trackedRegId, "readiness", WarEffectOp.Freeze, 0f, untilGameTime: 50f));
+            model.AddOrUpdateEffect(new Effect(11, "ev:freeze", WarEffectTargetKind.Group, trackedRegId, "readiness", WarEffectOp.Freeze, 0f, untilGameTime: 50f));
             float frozenReady = tracked.Readiness;
             ai.Tick(model, units, dtSeconds: 2f, applyDomainCombat: false);
             TestRunner.AssertNear(frozenReady, tracked.Readiness, 1e-5f, "Freeze Effect locks regiment readiness");
@@ -709,7 +709,7 @@ internal static class WarSpineTests
             // 4. Posture preview & execute on south front (FallBack)
             var postOrder = new WarOrder { Side = 1, Verb = WarVerbKind.Posture, FrontId = southFront.Id, Posture = WarPosture.FallBack };
             WarOrderPreview postPrev = WarState.PreviewOrder(postOrder);
-            TestRunner.Assert(postPrev.Valid && postPrev.SummaryLine.Contains("Yield", StringComparison.Ordinal), "FallBack posture preview");
+            TestRunner.Assert(postPrev.Valid && postPrev.SummaryLine.Contains("fallback", StringComparison.OrdinalIgnoreCase), "FallBack posture preview");
             TestRunner.Assert(WarState.SubmitOrder(postOrder).Accepted && southFront.Posture == WarPosture.FallBack, "south front posture set to FallBack");
 
             // Tick AI while seated: Side 1 AI must NOT spawn unrequested offensive, must keep pinned regiment on north front, must keep player offensive
@@ -1037,11 +1037,13 @@ internal static class WarSpineTests
             TestRunner.Assert(f.CommanderTrait != WarCommanderTrait.None, "Front assigned commander trait");
             TestRunner.Assert(f.HqAlive, "Front HQ starts alive");
 
-            float regBefore = model.Regiments[0].Readiness;
+            var grp = new BattleGroup(1, 1, "1st Armor", WarGroupTemplate.Armor, frontId: f.Id, targetZoneId: 1, readiness: 0.9f, aliveCount: 8, maxCount: 11);
+            model.UpsertGroup(grp);
+            float grpBefore = grp.Readiness;
             WarTheaterRules.FreezeFrontHq(model, f.Id, attackerSide: 2);
             TestRunner.Assert(!f.HqAlive, "HQ kill marks HqAlive false");
             TestRunner.Assert(WarTheaterRules.IsFrontPlanFrozen(model, f.Id), "HQ kill freezes Front plan for 120s");
-            TestRunner.Assert(model.Regiments[0].Readiness < regBefore, "HQ kill drops front regiment readiness");
+            TestRunner.Assert(grp.Readiness < grpBefore, "HQ kill drops front battle group readiness");
 
         });
 
@@ -1205,7 +1207,7 @@ internal static class WarSpineTests
             var fronts = new[]
             {
                 new WarFrontView(10, 1, 1, WarPosture.Hold, 1, 2, WarAggressiveness.Balanced, "", 1, 1, "Ade", WarCommanderTrait.Engineer),
-                new WarFrontView(11, 1, 1, WarPosture.Attack, 2, 1, WarAggressiveness.Rush, "", 1, 1, "Bo", WarCommanderTrait.Engineer),
+                new WarFrontView(11, 1, 1, WarPosture.Advance, 2, 1, WarAggressiveness.Rush, "", 1, 1, "Bo", WarCommanderTrait.Engineer),
                 new WarFrontView(20, 1, 2, WarPosture.Hold, 3, 3, WarAggressiveness.Careful, "", 1, 1, "Cy", WarCommanderTrait.Spearhead),
             };
             var regiments = new[]
@@ -1443,14 +1445,14 @@ internal static class WarSpineTests
             TestRunner.Assert(assignRes.Accepted, "AssignGeneral to Factory succeeds");
             WarGeneral facGen = model.FindGeneral(facGenId);
             TestRunner.AssertEqual(WarGeneralStatus.InTransitRoad, facGen.Status, "general enters InTransitRoad");
-            TestRunner.AssertNear(1.0f, model.EvaluateStat(WarEffectTargetKind.Zone, 2, "factory_rate", 1f, out _), 1e-4f,
+            TestRunner.AssertNear(1.0f, model.EvaluateStat(WarEffectTargetKind.Zone, 2, "factory_output", 1f, out _), 1e-4f,
                 "bonus is paused during road transit");
 
-            // Complete transit -> status Ready, factory_rate bonus activates!
+            // Complete transit -> status Ready, factory_output bonus activates!
             WarTheaterRules.CompleteGeneralTransit(model, facGenId);
             TestRunner.AssertEqual(WarGeneralStatus.Ready, facGen.Status, "general is Ready on arrival");
-            TestRunner.AssertNear(1.20f, model.EvaluateStat(WarEffectTargetKind.Zone, 2, "factory_rate", 1f, out _), 1e-3f,
-                "Factory general grants +20% factory_rate upon arrival");
+            TestRunner.AssertNear(1.20f, model.EvaluateStat(WarEffectTargetKind.Zone, 2, "factory_output", 1f, out _), 1e-3f,
+                "Factory general grants +20% factory_output upon arrival");
 
             // Spot enemy general (id 202) -> VipStrike emitted; unspotted enemy general (id 203) emits ZERO VipStrike!
             int enemyVipId = WarGeneralCatalog.MakeGeneralId(2, 2);

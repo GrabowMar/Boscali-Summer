@@ -168,6 +168,7 @@ internal sealed class DroneAirframe : MonoBehaviour
     private DroneLinkPilotState linkState;
     private readonly List<Behaviour> paused = new List<Behaviour>();
     private readonly List<Renderer> hidden = new List<Renderer>();
+    private readonly List<Collider> disabledColliders = new List<Collider>();
     private readonly List<GameObject> stowed = new List<GameObject>();
 
     internal static bool Is(Aircraft aircraft) => aircraft != null && aircraft.TryGetComponent(out DroneAirframe _);
@@ -292,7 +293,13 @@ internal sealed class DroneAirframe : MonoBehaviour
                 child.gameObject.SetActive(false);
                 stowed.Add(child.gameObject);
             }
-        // Inside the airframe it must not collide with it, nor sag between the host's position updates.
+        // Inside the airframe it must not collide with it, take unmasked BlastFrag hits, nor sag between host updates.
+        foreach (Collider col in missile.GetComponentsInChildren<Collider>(true))
+            if (col != null && col.enabled)
+            {
+                col.enabled = false;
+                disabledColliders.Add(col);
+            }
         wasTangible = missile.IsTangible();
         missile.SetTangible(false);
         if (missile.rb == null) return;
@@ -307,9 +314,11 @@ internal sealed class DroneAirframe : MonoBehaviour
         Missile missile = Missile;
         if (missile != null) ParkedMissiles.Remove(missile);
         foreach (GameObject child in stowed) if (child != null) child.SetActive(true);
+        foreach (Collider col in disabledColliders) if (col != null) col.enabled = true;
         foreach (Renderer look in hidden) if (look != null) look.enabled = true;
         foreach (Behaviour part in paused) if (part != null) part.enabled = true;
         stowed.Clear();
+        disabledColliders.Clear();
         hidden.Clear();
         paused.Clear();
         if (missile == null || missile.disabled) return;

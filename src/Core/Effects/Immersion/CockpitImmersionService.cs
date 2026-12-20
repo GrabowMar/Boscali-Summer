@@ -267,7 +267,8 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         GameManager.GetLocalAircraft(out own);
         warnings.Tick(own, settings.VoiceWarningsEnabled.Value, settings.Enabled.Value, cockpit);
 
-        sunGlare.Tick(level, eye, settings.SunGlareEnabled.Value, udt, transmission);
+        Camera cockpitCam = cam != null && cam.cockpitCamRender != null && cam.cockpitCamRender.enabled ? cam.cockpitCamRender : null;
+        sunGlare.Tick(level, eye, settings.SunGlareEnabled.Value, udt, transmission, cockpitCam);
         mfdGlow.Tick(aircraft, cockpit, ambient, settings.MfdGlowEnabled.Value);
         surfaces.Tick(aircraft, cockpit, settings.SurfaceImmersionEnabled.Value);
 
@@ -277,6 +278,7 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         {
             Vector3 toSun = -level.sun.transform.forward;
             sunFacing = Mathf.Clamp01(Vector3.Dot(eye.transform.forward, toSun));
+            if (settings.SunGlareEnabled.Value) sunFacing *= sunGlare.DirectSun;
             sunViewport = eye.WorldToViewportPoint(eye.transform.position + toSun * 100f);
         }
         float temp = weather ? snap.TemperatureC : 15f - .0065f * Mathf.Max(0f, altitude);
@@ -291,6 +293,12 @@ internal sealed class CockpitImmersionService : MonoBehaviour, ISceneService, IC
         state["immersionCockpitFrames"] = cockpitFrames;
         state["immersionAngles"] = lastAnglesDeg;
         state["immersionGlare"] = sunGlare.Intensity;
+        state["immersionGlareDirect"] = sunGlare.DirectSun;
+        state["immersionGlareWorldOpen"] = sunGlare.WorldOpen;
+        state["immersionGlareCockpitOpen"] = sunGlare.CockpitOpen;
+        state["immersionGlareWorldFresh"] = sunGlare.WorldDepthFresh;
+        state["immersionGlareCockpitFresh"] = sunGlare.CockpitDepthFresh;
+        state["immersionVisorSunLit"] = visor.SunLit;
         state["immersionMfdPanels"] = mfdGlow.PanelCount;
         state["immersionMfdBoost"] = mfdGlow.Boost;
         state["immersionCreaks"] = airframeAudio.Creaks;

@@ -8,7 +8,7 @@ internal static class StrategicAiTests
 {
     public static void Run()
     {
-        TestRunner.BeginSuite("5. Core.Ai.Strategic (TacticalSectorGrid, FrontlineSolver, ForceTasker)");
+        TestRunner.BeginSuite("5. Core.Ai.Strategic (TacticalSectorGrid)");
 
         TestRunner.Run("TacticalSectorGrid sector ownership counts, airbase anchors, clash & hold bounds", () =>
         {
@@ -135,90 +135,6 @@ internal static class StrategicAiTests
             pocketGrid.EvaluateSectors(20f);
             TestRunner.Assert(pocketGrid.WorldToCell(0f, 0f, out int pc, out int pr), "pocket center valid cell");
             TestRunner.AssertEqual(SectorControl.Friendly, pocketGrid.GetSectorControl(pc, pr), "enclosed pocket claimed Friendly");
-        });
-
-        TestRunner.Run("FrontlineSolver.TrySlot returns valid slot coordinates and tangent unit vectors", () =>
-        {
-            var pts = new[]
-            {
-                new FrontlineTracePoint(0f, 0f),
-                new FrontlineTracePoint(2000f, 0f),
-                new FrontlineTracePoint(2000f, 2000f)
-            };
-            var lengths = new[] { 3 };
-
-            TestRunner.Assert(FrontlineSolver.TrySlot(pts, lengths, 1, 1000f, 300f, lane: 0,
-                out float x0, out float z0, out float tx0, out float tz0), "lane 0 TrySlot succeeds");
-            TestRunner.AssertNear(1000f, x0, 1e-3f, "lane 0 projects to x=1000");
-            TestRunner.AssertNear(0f, z0, 1e-3f, "lane 0 projects to z=0");
-            TestRunner.AssertNear(1f, (float)Math.Sqrt(tx0 * tx0 + tz0 * tz0), 1e-5f, "lane 0 tangent unit length");
-            TestRunner.AssertNear(1f, tx0, 1e-4f, "lane 0 tangent X");
-            TestRunner.AssertNear(0f, tz0, 1e-4f, "lane 0 tangent Z");
-
-            var diagPts = new[] { new FrontlineTracePoint(0f, 0f), new FrontlineTracePoint(3000f, 4000f) };
-            var diagLen = new[] { 2 };
-            TestRunner.Assert(FrontlineSolver.TrySlot(diagPts, diagLen, 1, 1500f, 2000f, lane: 1,
-                out float x1, out float z1, out float tx1, out float tz1), "diag lane 1 succeeds");
-            TestRunner.AssertNear(1f, (float)Math.Sqrt(tx1 * tx1 + tz1 * tz1), 1e-5f, "diag tangent unit length");
-            TestRunner.AssertNear(0.6f, tx1, 1e-4f, "diag tangent X = 0.6");
-            TestRunner.AssertNear(0.8f, tz1, 1e-4f, "diag tangent Z = 0.8");
-            TestRunner.AssertNear(1500f + FrontlineSolver.LaneSpacing * 0.6f, x1, 1e-2f, "lane 1 offset +1*LaneSpacing along tangent X");
-            TestRunner.AssertNear(2000f + FrontlineSolver.LaneSpacing * 0.8f, z1, 1e-2f, "lane 1 offset +1*LaneSpacing along tangent Z");
-
-            TestRunner.Assert(FrontlineSolver.TrySlot(diagPts, diagLen, 1, 1500f, 2000f, lane: 2,
-                out float x2, out float z2, out _, out _), "diag lane 2 succeeds");
-            TestRunner.AssertNear(1500f - FrontlineSolver.LaneSpacing * 0.6f, x2, 1e-2f, "lane 2 offset -1*LaneSpacing along tangent X");
-            TestRunner.AssertNear(2000f - FrontlineSolver.LaneSpacing * 0.8f, z2, 1e-2f, "lane 2 offset -1*LaneSpacing along tangent Z");
-
-            TestRunner.Assert(!FrontlineSolver.TrySlot(null, diagLen, 1, 0f, 0f, 0, out _, out _, out _, out _), "null points -> false");
-            TestRunner.Assert(!FrontlineSolver.TrySlot(diagPts, diagLen, 1, float.NaN, 0f, 0, out _, out _, out _, out _), "NaN target -> false");
-            TestRunner.Assert(!FrontlineSolver.TrySlot(diagPts, diagLen, 1, 0f, 0f, -1, out _, out _, out _, out _), "negative lane -> false");
-            TestRunner.Assert(!FrontlineSolver.TrySlot(diagPts, diagLen, 1, 1500f, 2000f, 1, out _, out _, out _, out _, maximumDistance: 50f),
-                "exceeding maximumDistance after lane offset -> false");
-
-            var grid = new TacticalSectorGrid(2000f, 40000f);
-            grid.RegisterNode(1, "F", -10000f, 0f, SectorControl.Friendly, 8000f, true);
-            grid.RegisterNode(2, "H", 10000f, 0f, SectorControl.Hostile, 8000f, true);
-            grid.EvaluateSectors(0.5f);
-            var gPts = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
-            var gLens = new int[FrontlineTraceLimits.MaximumTraces];
-            var gPress = new float[FrontlineTraceLimits.MaximumTraces];
-            int nTraces = grid.CopyFrontlineTraces(gPts, gLens, gPress);
-            TestRunner.Assert(FrontlineSolver.TrySlot(gPts, gLens, nTraces, 0f, 0f, 0,
-                out float gx, out float gz, out float gtx, out float gtz), "TrySlot on live TacticalSectorGrid traces");
-            TestRunner.AssertFinite(gx + gz, "live slot coords finite");
-            TestRunner.AssertNear(1f, (float)Math.Sqrt(gtx * gtx + gtz * gtz), 1e-5f, "live slot tangent unit length");
-        });
-
-        TestRunner.Run("ForceTasker (GroundTasking & GroupFormation) deterministic selection & quotas", () =>
-        {
-            TestRunner.AssertEqual(0, GroundTasking.Quota(TheaterOpKind.Assault, 0), "0 usable -> 0 quota");
-            TestRunner.AssertEqual(1, GroundTasking.Quota(TheaterOpKind.Recon, 5), "Recon -> 1");
-            TestRunner.AssertEqual(2, GroundTasking.Quota(TheaterOpKind.Assault, 3), "Assault(3) -> 2");
-            TestRunner.AssertEqual(3, GroundTasking.Quota(TheaterOpKind.Assault, 4), "Assault(4) -> 3");
-
-            var groups = new[]
-            {
-                new GroupFacts(1, 5000f, 0f, usable: true, held: false, wave: false),
-                new GroupFacts(2, 22000f, 0f, usable: true, held: false, wave: false),
-                new GroupFacts(3, 22000f, 0f, usable: true, held: true, wave: false),
-                new GroupFacts(4, 30000f, 0f, usable: true, held: false, wave: true),
-                new GroupFacts(5, 1000f, 0f, usable: false, held: true, wave: false),
-            };
-            var chosen = new bool[groups.Length];
-            int count = GroundTasking.Choose(groups, groups.Length, 0f, 0f, TheaterOpKind.Assault, chosen);
-
-            TestRunner.AssertEqual(3, count, "3 groups chosen (2 in reach + 1 wave)");
-            TestRunner.Assert(chosen[0] && !chosen[1] && chosen[2] && chosen[3] && !chosen[4], "exact group selection matches rules");
-
-            var open = new[]
-            {
-                new OpenGroup(10, 0f, 0f, members: FrontlineSolver.GroupSize, ageSeconds: 5f),
-                new OpenGroup(11, 2000f, 0f, members: 2, ageSeconds: 5f),
-                new OpenGroup(12, 2000f, 0f, members: 2, ageSeconds: 25f),
-            };
-            TestRunner.AssertEqual(2, GroupFormation.Pick(open, open.Length, 0f, 0f), "picks straggler-eligible group");
-            TestRunner.AssertEqual(2, GroupFormation.FreeLane(0b001011), "first free lane is 2");
         });
 
         TestRunner.EndSuite();

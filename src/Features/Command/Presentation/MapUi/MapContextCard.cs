@@ -57,9 +57,13 @@ internal static class MapContextCard
         {
             MapContextActionSpec spec = specScratch[i];
             if (!spec.Enabled || string.IsNullOrEmpty(spec.Label) || spec.OnClick == null) continue;
+            string label = !string.IsNullOrEmpty(spec.Subtitle) &&
+                spec.Label.IndexOf(spec.Subtitle, StringComparison.OrdinalIgnoreCase) < 0
+                ? spec.Label + "  ·  " + spec.Subtitle
+                : spec.Label;
             dest.Add(new MapMenuAction
             {
-                Label = spec.Label,
+                Label = label,
                 Group = "COMMAND",
                 Icon = ResolveSpecIcon(spec.Label, spec.Accent),
                 Invoke = wrap != null ? wrap(spec.OnClick) : spec.OnClick,
@@ -72,12 +76,25 @@ internal static class MapContextCard
     private static AvIcon ResolveSpecIcon(string label, bool accent)
     {
         if (label.StartsWith("Set Objective", StringComparison.OrdinalIgnoreCase)) return AvIcon.Target;
+        if (label.StartsWith("Posture: Hold", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
+        if (label.StartsWith("Posture: Advance", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowUpRight;
+        if (label.StartsWith("Posture: Breakthrough", StringComparison.OrdinalIgnoreCase)) return AvIcon.Swords;
+        if (label.StartsWith("Posture: Fall Back", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
+        if (label.StartsWith("Set Main Effort", StringComparison.OrdinalIgnoreCase) ||
+            label.StartsWith("Clear Main Effort", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
+        if (label.StartsWith("Launch CAP", StringComparison.OrdinalIgnoreCase)) return AvIcon.Formation;
+        if (label.StartsWith("Launch Air Strike", StringComparison.OrdinalIgnoreCase)) return AvIcon.Bomb;
+        if (label.StartsWith("Launch SEAD", StringComparison.OrdinalIgnoreCase)) return AvIcon.Radar2;
+        if (label.StartsWith("Launch Air Assault", StringComparison.OrdinalIgnoreCase)) return AvIcon.Helicopter;
         if (label.StartsWith("Execute", StringComparison.OrdinalIgnoreCase)) return AvIcon.PlayerPlay;
         if (label.StartsWith("Halt", StringComparison.OrdinalIgnoreCase)) return AvIcon.PlayerPause;
         if (label.StartsWith("Fortify", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
         if (label.StartsWith("Garrison", StringComparison.OrdinalIgnoreCase)) return AvIcon.Building;
-        if (label.StartsWith("Assign General", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
+        if (label.StartsWith("Assign Officer", StringComparison.OrdinalIgnoreCase) ||
+            label.StartsWith("Assign General", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
         if (label.StartsWith("Deploy", StringComparison.OrdinalIgnoreCase)) return AvIcon.BuildingFactory;
+        if (label.StartsWith("Pull to Reserve", StringComparison.OrdinalIgnoreCase)) return AvIcon.Clock;
+        if (label.StartsWith("Weapons Free", StringComparison.OrdinalIgnoreCase)) return AvIcon.Crosshair;
         if (label.StartsWith("Rejoin", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
         if (label.StartsWith("Delete", StringComparison.OrdinalIgnoreCase)) return AvIcon.Trash;
         if (label.StartsWith("Take Command", StringComparison.OrdinalIgnoreCase)) return AvIcon.Crown;
@@ -263,6 +280,7 @@ internal static class MapContextCard
             row.Icon.raycastTarget = false;
             row.Label = AvText.Make(row.Rect, "Label", AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(row.Label, false);
+            row.Label.overflowMode = TextOverflowModes.Ellipsis;
             row.Label.raycastTarget = false;
             AvHit hit = AvHit.On(row.Back);
             Row captured = row;

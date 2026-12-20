@@ -201,9 +201,28 @@ internal static class WarEconomyModel
 
         // Cashflow ($K/min): GDP tax + Economy investment vs fielded units & industrial upkeep.
         int fieldedUnits = 0;
-        for (int i = 0; i < model.Regiments.Count; i++)
-            if (model.Regiments[i].Side == side)
-                fieldedUnits += Math.Max(1, model.Regiments[i].UnitIds.Length);
+        if (model.Groups.Count > 0)
+        {
+            for (int i = 0; i < model.Groups.Count; i++)
+            {
+                BattleGroup g = model.Groups[i];
+                if (g.Side == side && g.AliveCount > 0)
+                    fieldedUnits += g.AliveCount;
+            }
+        }
+        else
+        {
+            // PHASE-2C-REMOVE fallback while legacy WarSpineTests populate Regiments
+            for (int i = 0; i < model.Regiments.Count; i++)
+                if (model.Regiments[i].Side == side)
+                    fieldedUnits += Math.Max(1, model.Regiments[i].UnitIds.Length);
+        }
+        for (int i = 0; i < model.AirPackages.Count; i++)
+        {
+            WarAirPackage pkg = model.AirPackages[i];
+            if (pkg.Side == side && pkg.AliveCount > 0)
+                fieldedUnits += pkg.AliveCount * 2;
+        }
 
         int activeOffs = 0;
         for (int i = 0; i < model.Offensives.Count; i++)

@@ -16,15 +16,25 @@ internal static class Program
         DomainLogicTests.Run();
         ContentManifestTests.Run();
         WarSpineTests.Run();
+        WarOverhaulDomainTests.Run();
+        AirFormationDirectorTests.Run();
+        UnitLobotomyTests.Run();
         OpsDomainTests.Run();
         OpsBaseTests.Run();
         AuthorizationTests.Run();
+        OpsEconomyTests.Run();
         UiPureTests.Run();
         Sv78DomainTests.Run();
+        Rh68DomainTests.Run();
         TuningDomainTests.Run();
         AnomalyDomainTests.Run();
         Sa74DomainTests.Run();
         Kr37DomainTests.Run();
+        Hx42Tests.Run();
+        Cb43DomainTests.Run();
+        MegaplaneDamageTests.Run();
+        AircraftThrustTests.Run();
+        AircraftUiBootTests.Run();
         CloudReducedTests.Run();
         BuildingDamageTests.Run();
         MapCodecTests.Run();
@@ -37,7 +47,14 @@ internal static class Program
         ContrailTests.Run();
         VapourTests.Run();
         SpeedbrakeTests.Run();
+        ExternalHudBridgeTests.Run();
         SmokeVolumeTests.Run();
+        UnitControlTests.Run();
+        HomeOrbitHoldTests.Run();
+        GroundDomainTests.Run();
+        SunOcclusionTests.Run();
+        MapClickRulesTests.Run();
+        RadialMenuDeclutterTests.Run();
         return TestRunner.Summary();
     }
 }

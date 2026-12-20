@@ -199,7 +199,7 @@ internal sealed partial class OpsSitesPanel
                 OpsPlot p = plotScratch[i];
                 if (p.Ring == 0) continue;
                 OpsBaseLayout.InboundWaypoints(plotScratch, in p, laneScratch);
-                if (laneScratch.Count >= 3)
+                if (laneScratch.Count >= 4)
                 {
                     float tx = cx + laneScratch[1].X * scale, ty = cy + laneScratch[1].Z * scale;
                     float ax = cx + laneScratch[2].X * scale, ay = cy + laneScratch[2].Z * scale;
@@ -360,10 +360,13 @@ internal sealed partial class OpsSitesPanel
 
         public void Bind(OpsSitesPanel panel, in Ctx c, ref bool btnChanged)
         {
-            float found = EffectiveCost(c.Side, OpsDoctrine.FoundCost);
-            float move = EffectiveCost(c.Side, OpsDoctrine.RelocateCost);
-            float reinforceCost = EffectiveCost(c.Side, OpsDoctrine.ReinforceCost);
-            bool canFound = c.Side != 0 && c.HasPool && c.Balance >= found;
+            float found = OpsEconomy.FoundCost;
+            float move = OpsEconomy.RelocateCost;
+            float reinforceCost = OpsEconomy.ReinforceCost;
+            string foundText = OpsEconomy.FormatMoney(found);
+            string moveText = OpsEconomy.FormatMoney(move);
+            string reinforceText = OpsEconomy.FormatMoney(reinforceCost);
+            bool canFound = c.Side != 0 && c.CanAffordFunds(found);
             armed = panel.pick == Pick.Found || panel.pick == Pick.Move;
 
             AvTip.Set(siteBtn.Rect, armed ? "Cancel placement."
@@ -398,11 +401,11 @@ internal sealed partial class OpsSitesPanel
                 bool placing = panel.pick == Pick.Found;
                 btnChanged |= placing
                     ? SetButton(siteBtn, MfdStrings.Operations.Cancel, AvButtonStyle.Default, true, AvIcon.X)
-                    : SetButton(siteBtn, MfdStrings.Operations.PlaceFobFormat(Cost(found)), canFound ? AvButtonStyle.Primary : AvButtonStyle.Default, canFound, AvIcon.MapPin);
+                    : SetButton(siteBtn, MfdStrings.Operations.PlaceFobFormat(foundText), canFound ? AvButtonStyle.Primary : AvButtonStyle.Default, canFound, AvIcon.MapPin);
                 string hint = placing ? MfdStrings.Operations.RightClickOpenLevelGroundInYourTerritory
                     : c.NoFob || canFound ? OpsPanelText.PlacementHint(c.NoFob)
-                    : MfdStrings.Operations.NeedPoolToFound(Cost(found), Mathf.FloorToInt(c.Balance).ToString(CultureInfo.InvariantCulture) + "P");
-                SetHeader(MfdStrings.Operations.NoFobDeployed, hint, placing ? Cost(found) : "", canFound ? AvState.Info : AvState.Caution);
+                    : MfdStrings.Operations.NeedFundsToFound(foundText, OpsEconomy.FormatMoney(c.FundsM));
+                SetHeader(MfdStrings.Operations.NoFobDeployed, hint, placing ? foundText : "", canFound ? AvState.Info : AvState.Caution);
                 panel.baseCard.SetHighlight(Color.clear, AvInk.State(canFound ? AvState.Info : AvState.Caution));
                 panel.fobSection.SetCaption(placing ? MfdStrings.Operations.Placing : c.NoFob ? "OPTIONAL" : "");
                 return;
@@ -410,11 +413,11 @@ internal sealed partial class OpsSitesPanel
 
             OpsBaseWire b = panel.ownBase;
             string subText = panel.BaseStatus(b, c.GameTime, out string value, out AvState st, out string caption);
-            bool canMove = !b.Moving && c.HasPool && c.Balance >= move;
+            bool canMove = !b.Moving && c.CanAffordFunds(move);
             btnChanged |= SetButton(focusBtn, MfdStrings.Operations.Focus, AvButtonStyle.Quiet, true);
             btnChanged |= panel.pick == Pick.Move
                 ? SetButton(siteBtn, MfdStrings.Operations.Cancel, AvButtonStyle.Default, true, AvIcon.X)
-                : SetButton(siteBtn, MfdStrings.Operations.Move(Cost(move)), AvButtonStyle.Default, canMove, AvIcon.MapPin);
+                : SetButton(siteBtn, MfdStrings.Operations.Move(moveText), AvButtonStyle.Default, canMove, AvIcon.MapPin);
 
             // Reinforce button appears whenever Fortification or Security is built (restores dead defenders & repairs damaged field works).
             OpsDoctrineState d = b.Doctrine;
@@ -422,7 +425,7 @@ internal sealed partial class OpsSitesPanel
             for (int e = 0; e < OpsBaseLayout.WorkSlotCount; e++) if (((b.BreachedMask >> e) & 1) != 0) damagedCount++;
             bool hasDefenses = d.Fortify > 0 || d.Security > 0;
             bool needReinforce = (b.DefendersTotal > 0 && b.DefendersAlive < b.DefendersTotal) || damagedCount > 0;
-            bool canReinforce = hasDefenses && !b.Moving && c.HasPool && c.Balance >= reinforceCost;
+            bool canReinforce = hasDefenses && !b.Moving && c.CanAffordFunds(reinforceCost);
             if (showReinforce != hasDefenses)
             {
                 showReinforce = hasDefenses;
@@ -431,14 +434,14 @@ internal sealed partial class OpsSitesPanel
             }
             if (hasDefenses)
             {
-                string rLabel = "REINF " + Cost(reinforceCost);
+                string rLabel = MfdStrings.Operations.Reinforce(reinforceText);
                 AvButtonStyle rStyle = needReinforce && canReinforce ? AvButtonStyle.Primary : AvButtonStyle.Quiet;
                 btnChanged |= SetButton(reinforceBtn, rLabel, rStyle, canReinforce, AvIcon.Refresh);
                 AvTip.Set(reinforceBtn.Rect, damagedCount > 0
-                    ? $"Restore {AvNum.CountLabel(damagedCount, "damaged field-work seat", "damaged field-work seats")}, replace lost defenders and repair surviving trucks ({Cost(reinforceCost)})."
+                    ? $"Restore {AvNum.CountLabel(damagedCount, "damaged field-work seat", "damaged field-work seats")}, replace lost defenders and repair surviving trucks ({reinforceText})."
                     : needReinforce
-                        ? $"Restore {AvNum.CountLabel(b.DefendersTotal - b.DefendersAlive, "destroyed defense position", "destroyed defense positions")} and repair surviving trucks ({Cost(reinforceCost)})."
-                        : $"Repair damaged FOB trucks and field defenses to full strength ({Cost(reinforceCost)}).");
+                        ? $"Restore {AvNum.CountLabel(b.DefendersTotal - b.DefendersAlive, "destroyed defense position", "destroyed defense positions")} and repair surviving trucks ({reinforceText})."
+                        : $"Repair damaged FOB trucks and field defenses to full strength ({reinforceText}).");
             }
 
             // 3 defense telemetry pills: Fortify (+ damaged work-slot alert), Security, Live Garrison.
@@ -451,7 +454,7 @@ internal sealed partial class OpsSitesPanel
                 : AvState.Inert;
             SetStat(0, fortVal, fortSt,
                 damagedCount > 0
-                    ? $"Fortification L{d.Fortify}. Enemy fire damaged {AvNum.CountLabel(damagedCount, "field-work seat", "field-work seats")}. Press REINF to restore."
+                    ? $"Fortification L{d.Fortify}. Enemy fire damaged {AvNum.CountLabel(damagedCount, "field-work seat", "field-work seats")}. Press REINFORCE to restore."
                     : d.Fortify switch
                     {
                         0 => "Fortification L0. Open truck camp. Build Field Works L1 for localized sandbags, scrapes and 2× MG hides.",
@@ -610,7 +613,7 @@ internal sealed partial class OpsSitesPanel
         private static readonly int[] VisualOrder = { TabFob, TabFortify, TabSecurity, TabSpace, TabCyber, TabSof, TabFires, TabSkill };
         private const int DefenseRowCount = 3;
 
-        private static readonly string[] Lines = { "Core", "Space", "Cyber", "SOF", "Fires", "Fortify", "Security", "Skill" };
+        private static readonly string[] Lines = { "Command", "Space", "Cyber", "SOF", "Fires", "Fortify", "Security", "Skill" };
         private readonly TMP_Text bandDefenseLabel, bandBranchLabel, bandBranchSlots;
         private readonly UnityEngine.UI.Image bandDefenseRule, bandBranchRule;
         private readonly TMP_Text[] icons = new TMP_Text[RowGroups], labels = new TMP_Text[RowGroups];
@@ -628,7 +631,7 @@ internal sealed partial class OpsSitesPanel
         {
             Rect = AvLay.Child(parent, "FOB development");
 
-            bandDefenseLabel = AvText.Make(Rect, "BandDef", AvTextRole.Label, "CAMP & DEFENSE · CORE-GATED", TextAlignmentOptions.MidlineLeft);
+            bandDefenseLabel = AvText.Make(Rect, "BandDef", AvTextRole.Label, "COMMAND & DEFENSE · NO SLOTS", TextAlignmentOptions.MidlineLeft);
             bandDefenseRule = AvLay.Solid(Rect, "BandDefRule", Color.clear);
             bandBranchLabel = AvText.Make(Rect, "BandOps", AvTextRole.Label, "OPS & WING BRANCHES", TextAlignmentOptions.MidlineLeft);
             bandBranchSlots = AvText.Make(Rect, "BandSlots", AvTextRole.Label, "--", TextAlignmentOptions.MidlineRight);
@@ -653,7 +656,7 @@ internal sealed partial class OpsSitesPanel
                         panel.Refresh();
                     }, AvButtonStyle.Quiet, AvIcon.Lock));
                     cell.SingleLine();
-                    if (tab != TabFob) AvTip.Set(cell.Rect, panel.ModuleRole(OpsDoctrine.Def(ModuleAt(tab, level))));
+                    if (tab != TabFob) AvTip.Set(cell.Rect, panel.ModuleCellTip(OpsDoctrine.Def(ModuleAt(tab, level))));
                     cell.SetLabelInsets(24f, 0f, 4f, 0f);
                 }
             }
@@ -733,11 +736,11 @@ internal sealed partial class OpsSitesPanel
                         bool allowed = b == null ? module == OpsModule.CommandPost && c.Side != 0
                             : !b.Moving && OpsDoctrine.CanBuild(core, panel.levelScratch, module, auth, out _);
                         symbol = allowed ? AvIcon.Plus : AvIcon.Lock;
-                        state = !allowed ? AvState.Inert : c.HasPool && c.Balance >= EffectiveCost(c.Side, OpsDoctrine.Def(module).Cost)
+                        state = !allowed ? AvState.Inert : c.CanAffordFunds(OpsEconomy.ModuleCostM(module))
                             ? AvState.Info : AvState.Caution;
                     }
                     AvControl cell = cells[tab, i];
-                    if (tab == TabFob) AvTip.Set(cell.Rect, panel.ModuleRole(OpsDoctrine.Def(module)));
+                    if (tab == TabFob) AvTip.Set(cell.Rect, panel.ModuleCellTip(OpsDoctrine.Def(module)));
                     if (symbols[tab, i] != symbol)
                     {
                         symbols[tab, i] = symbol;
@@ -904,7 +907,7 @@ internal sealed partial class OpsSitesPanel
             }
             else if (deadDefs > 0)
             {
-                AvText.Set(summary, deadDefs + (deadDefs == 1 ? " defense position" : " defense positions") + " destroyed · click REINF above to restore");
+                AvText.Set(summary, deadDefs + (deadDefs == 1 ? " defense position" : " defense positions") + " destroyed · click REINFORCE above to restore");
                 nextState = AvState.Caution;
             }
             else
@@ -952,22 +955,23 @@ internal sealed partial class OpsSitesPanel
         OpsBadgeRow row = board.Detail;
         AvControl build = board.Build;
         AvControl pack = board.Pack;
-        string groupTag = d.IsCore ? "Core"
+        string groupTag = d.IsCore ? "Command"
             : d.IsFortify ? "Fortify"
             : d.IsSecurity ? "Security"
             : d.IsSkill ? "Skill"
             : MixedTitle(FamilyName(d.Family));
         string title = groupTag + " · " + (d.IsCore ? MixedTitle(d.Name) : MixedTitle(d.Name) + " · L" + d.Level.ToString(CultureInfo.InvariantCulture));
         string role = ModuleRole(in d);
-        AvTip.Set(row.Rect, role);
+        string tip = ModuleCellTip(in d);
+        AvTip.Set(row.Rect, tip);
         AvTip.Set(pack.Rect, d.UsesBranchSlot ? "Pack the highest tier to free a branch slot." : "Pack the highest defense tier.");
-        AvTip.Set(build.Rect, !hasOwnBase ? MfdStrings.Operations.PlaceFobHint : role);
+        AvTip.Set(build.Rect, !hasOwnBase ? MfdStrings.Operations.PlaceFobHint : tip);
 
         if (c.Side == 0 || !hasOwnBase)
         {
             row.ShowControls(0);
             btnChanged |= SetButton(pack, MfdStrings.Operations.Pack, AvButtonStyle.Quiet, false);
-            row.Set(title, role, Cost(EffectiveCost(c.Side, d.Cost)), AvState.Inert);
+            row.Set(title, role, OpsEconomy.FormatMoney(OpsEconomy.ModuleCostM(module)), AvState.Inert);
             return;
         }
         OpsBaseWire b = ownBase;
@@ -993,26 +997,31 @@ internal sealed partial class OpsSitesPanel
                         m.Eta > c.GameTime ? Clock(m.Eta - c.GameTime) : MfdStrings.Operations.Road, AvState.Caution);
                     return;
             }
-            float rebuild = EffectiveCost(c.Side, d.Cost * OpsDoctrine.RebuildFactor);
-            bool canRebuild = !b.Moving && c.HasPool && c.Balance >= rebuild;
-            btnChanged |= SetButton(build, MfdStrings.Operations.Rebuild(Cost(rebuild)), canRebuild ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canRebuild, AvIcon.Refresh);
-            row.Set(title, MfdStrings.Operations.TruckLostRebuildForHalf, MfdStrings.Operations.Lost, AvState.Danger);
+            float rebuild = OpsEconomy.RebuildCostM(module);
+            bool canRebuild = !b.Moving && c.CanAffordFunds(rebuild);
+            string rebuildText = OpsEconomy.FormatMoney(rebuild);
+            btnChanged |= SetButton(build, MfdStrings.Operations.Rebuild(rebuildText), canRebuild ? AvButtonStyle.Primary : AvButtonStyle.Quiet, canRebuild, AvIcon.Refresh);
+            string lostSub = !b.Moving && !canRebuild
+                ? MfdStrings.Operations.NeedFunds(rebuildText, OpsEconomy.FormatMoney(c.FundsM))
+                : MfdStrings.Operations.TruckLostRebuildForHalf + " (" + rebuildText + ")";
+            row.Set(title, lostSub, MfdStrings.Operations.Lost, AvState.Danger);
             return;
         }
         byte core = b.BuiltLevels(levelScratch);
         OpsAuthority auth = c.NoFob ? OpsAuthority.Maximum : b.Authority;
         bool can = OpsDoctrine.CanBuild(core, levelScratch, module, auth, out string why);
         if (can && b.Moving) { can = false; why = "FOB on the move"; }
-        float cost = EffectiveCost(c.Side, d.Cost);
-        bool afford = c.HasPool && c.Balance >= cost;
+        float cost = OpsEconomy.ModuleCostM(module);
+        bool afford = c.CanAffordFunds(cost);
+        string costText = OpsEconomy.FormatMoney(cost);
         row.ShowControls(1);
         btnChanged |= SetButton(pack, MfdStrings.Operations.Pack, AvButtonStyle.Quiet, false);
-        string buildLabel = can ? MfdStrings.Operations.Build + " " + Cost(cost) : MfdStrings.Operations.Build;
+        string buildLabel = can ? MfdStrings.Operations.Build + " " + costText : MfdStrings.Operations.Build;
         btnChanged |= SetButton(build, buildLabel, can && afford ? AvButtonStyle.Primary : AvButtonStyle.Quiet, can && afford, can ? AvIcon.Truck : AvIcon.Lock);
-        string blocked = !can ? why : !afford ? "Need " + Cost(Mathf.Ceil(cost - c.Balance)) + " more" : "";
-        AvTip.Set(build.Rect, string.IsNullOrEmpty(blocked) ? role : blocked);
+        string blocked = !can ? why : !afford ? MfdStrings.Operations.NeedFunds(costText, OpsEconomy.FormatMoney(c.FundsM)) : "";
+        AvTip.Set(build.Rect, string.IsNullOrEmpty(blocked) ? tip : blocked);
         if (!string.IsNullOrEmpty(blocked)) role = role + " · " + blocked;
-        row.Set(title, role, Cost(cost), can ? (afford ? AvState.Info : AvState.Caution) : AvState.Inert);
+        row.Set(title, role, costText, can ? (afford ? AvState.Info : AvState.Caution) : AvState.Inert);
     }
 
     private string BaseStatus(OpsBaseWire b, float now, out string value, out AvState state, out string caption)
@@ -1055,10 +1064,10 @@ internal sealed partial class OpsSitesPanel
                 Console.Footer.Set("NO-FOB CHEAT ACTIVE · OPS ready without FOB, or place a FOB anytime", AvState.Caution);
                 return;
             }
-            float found = EffectiveCost(c.Side, OpsDoctrine.FoundCost);
-            bool canFound = c.HasPool && c.Balance >= found;
+            float found = OpsEconomy.FoundCost;
+            bool canFound = c.CanAffordFunds(found);
             Console.Footer.Set(canFound ? MfdStrings.Operations.FooterNoFob
-                : MfdStrings.Operations.NeedPoolToFound(Cost(found), Mathf.FloorToInt(c.Balance).ToString(CultureInfo.InvariantCulture) + "P"),
+                : MfdStrings.Operations.NeedFundsToFound(OpsEconomy.FormatMoney(found), OpsEconomy.FormatMoney(c.FundsM)),
                 canFound ? AvState.Info : AvState.Caution);
             return;
         }
@@ -1069,7 +1078,7 @@ internal sealed partial class OpsSitesPanel
             case WarOpsBasePhase.Wrecked: Console.Footer.Set(MfdStrings.Operations.EveryModuleLost, AvState.Danger); break;
             default:
                 if (ownBase.DefendersTotal > 0 && ownBase.DefendersAlive < ownBase.DefendersTotal)
-                    Console.Footer.Set($"Defenses damaged ({ownBase.DefendersAlive}/{ownBase.DefendersTotal} defenders) · click REINF to restore", AvState.Caution);
+                    Console.Footer.Set($"Defenses damaged ({ownBase.DefendersAlive}/{ownBase.DefendersTotal} defenders) · click REINFORCE to restore", AvState.Caution);
                 else
                     Console.Footer.Set("FOB operational · Fortify and Security do not consume OPS branch slots", AvState.Ready);
                 break;
@@ -1078,20 +1087,31 @@ internal sealed partial class OpsSitesPanel
 
     private string ModuleRole(in OpsModuleDef d)
     {
-        if (d.IsSkill) return OpsSkillPerks.Describe(OpsSkillPerks.Grants(d.Module));
+        string opRate = OpsEconomy.FormatOpRate(OpsEconomy.ModuleOpPerMin(d.Module)) + " OP";
+        if (d.IsSkill)
+        {
+            string tierNote = d.Level == OpsDoctrine.MaxLevel ? " (Tier 3 bonus)" : string.Empty;
+            return OpsSkillPerks.Describe(OpsSkillPerks.Grants(d.Module)) + " · " + opRate + tierNote;
+        }
         if (d.IsCore)
         {
             string slots = OpsDoctrine.Slots(d.Level, Authority) + " branch slots";
+            string cap = Mathf.RoundToInt(OpsEconomy.OpCap(d.Level)).ToString(CultureInfo.InvariantCulture) + " OP cap";
             return d.Module switch
             {
-                OpsModule.CommandPost => slots + " · central command hub, L1 defenses",
-                OpsModule.LogisticsHub => slots + " · opens L3 branches, L2 Fortify/Security",
-                _ => slots + " · HQ bunker, AA guard, opens L3 Fortify/Security",
+                OpsModule.CommandPost => slots + " · " + opRate + " · " + cap + " · L1 defenses",
+                OpsModule.LogisticsHub => slots + " · " + opRate + " · " + cap + " · L3 branches & L2 defenses",
+                _ => slots + " · " + opRate + " · " + cap + " · HQ bunker & L3 defenses",
             };
         }
-        if (d.IsDefense) return d.Role + " · no branch slot";
+        if (d.IsDefense)
+        {
+            string tierNote = d.Level == OpsDoctrine.MaxLevel ? " (Tier 3 bonus)" : string.Empty;
+            return d.Role + tierNote + " · no branch slot";
+        }
 
         string role = d.Role;
+        if (d.Level == OpsDoctrine.MaxLevel) role += " (Tier 3 bonus)";
         var actions = OpsDefinitions.AllActions;
         for (int i = 0; i < actions.Count; i++)
         {
@@ -1099,8 +1119,19 @@ internal sealed partial class OpsSitesPanel
             if (!action.Enabled || action.Family != d.Family || action.MinTier != d.Level) continue;
             role += " · " + MixedTitle(action.Label);
         }
-        if (d.Level == OpsDoctrine.MaxLevel) role += " · -25% mission cost";
         return role;
+    }
+
+    private string ModuleCellTip(in OpsModuleDef d)
+    {
+        string build = OpsEconomy.FormatMoney(OpsEconomy.ModuleCostM(d.Module));
+        string rebuild = OpsEconomy.FormatMoney(OpsEconomy.RebuildCostM(d.Module));
+        string opRate = OpsEconomy.FormatOpRate(OpsEconomy.ModuleOpPerMin(d.Module)) + " OP";
+        string tierTag = d.IsCore
+            ? " · Command line · " + Mathf.RoundToInt(OpsEconomy.OpCap(d.Level)).ToString(CultureInfo.InvariantCulture) + " OP cap"
+            : d.Level == OpsDoctrine.MaxLevel ? " · Tier 3 capstone" : string.Empty;
+        return MixedTitle(d.Name) + " (L" + d.Level.ToString(CultureInfo.InvariantCulture) + ") · Build " + build + " · Rebuild " + rebuild +
+            "\nPassive income: " + opRate + tierTag + "\n" + ModuleRole(in d);
     }
 
     // A parked truck can be present without its ability if a lower tier has been lost or is still inbound.

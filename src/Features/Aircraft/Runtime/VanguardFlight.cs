@@ -121,7 +121,7 @@ internal static class DroneOrders
         return assigned ? cue.Order : null;
     }
 
-    public static void CompleteTactical(Missile drone) => AssignTactical(drone, DroneTacticalOrder.Cover);
+    public static void CompleteTactical(Missile drone) => AssignTactical(drone, DroneTacticalOrder.Follow);
 
     public static void ForgetTactical(Missile drone) => TacticalCues.Remove(drone);
 
@@ -295,7 +295,7 @@ internal sealed partial class VanguardFlight
         if (role == VanguardRole.Asat) InitAsat();
         if (role is VanguardRole.Blackout or VanguardRole.BaitChute)
             Vanguard2EwWiring.InitRole(missile, role, target, aimpoint, launchPos, bearing);
-        if (role is VanguardRole.Penetrator or VanguardRole.Obscurant or VanguardRole.Thermobaric or VanguardRole.AirMine)
+        if (role is VanguardRole.Penetrator or VanguardRole.Thermobaric or VanguardRole.AirMine)
             Vanguard2OrdnanceWiring.InitRole(missile, role, target, aimpoint, launchPos, bearing);
     }
 
@@ -353,7 +353,7 @@ internal sealed partial class VanguardFlight
             Vanguard2EwWiring.TickRole(missile, role);
             return;
         }
-        if (role is VanguardRole.Penetrator or VanguardRole.Obscurant or VanguardRole.Thermobaric or VanguardRole.AirMine)
+        if (role is VanguardRole.Penetrator or VanguardRole.Thermobaric or VanguardRole.AirMine)
         {
             Vanguard2OrdnanceWiring.TickRole(missile, role);
             return;
@@ -396,7 +396,7 @@ internal sealed partial class VanguardFlight
             Vanguard2EwWiring.SlowCheckRole(missile, role);
             return;
         }
-        if (role is VanguardRole.Penetrator or VanguardRole.Obscurant or VanguardRole.Thermobaric or VanguardRole.AirMine)
+        if (role is VanguardRole.Penetrator or VanguardRole.Thermobaric or VanguardRole.AirMine)
         {
             Vanguard2OrdnanceWiring.SlowCheckRole(missile, role);
             return;

@@ -8,12 +8,15 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
-// Slim persistent smoked-glass HoI4 theater command toolbar over the map viewport (works in 2D Flat & 3D Relief).
-// Registers ONE coarse RectTransform in MapControlRects and survives folding the 4-tab STR drawer.
+// Slim persistent smoked-glass theater command toolbar over the map viewport (2D Flat & 3D Relief):
+// When STR drawer is unfolded, renders a lean tool-only strip (Fold | ATTACK / DEFEND / AIR: <KIND> | [X])
+// with zero duplication of the STR panel header. When folded, expands to full tabs + seat + momentum + $M.
+// Strictly revision/event-driven (zero idle timer rebuilds).
 internal static class StrMapToolbar
 {
     private const string RootName = "NOAvionics.StrMapToolbar";
@@ -26,29 +29,25 @@ internal static class StrMapToolbar
     private const float SepW = 1f;
     private const float SepPad = 5f;
     private const float ReliefTopOffset = -30f;
-    private const float FlatTopOffset = -54f;
+    private const float FlatTopOffset = -30f;
     private const float TickerGap = 6f;
     private const float IconOnlyBtnW = 28f;
     private const float LabelBtnPad = 10f;
-    private const float MomentumW = 44f;
+    private const float MomentumW = 46f;
     private const float MomentumH = 6f;
 
     private static readonly (AvIcon Icon, string Full, string Tip)[] TabSpecs =
     {
-        (AvIcon.Swords, "ARMY", "Army tab: fronts, brigades and standing missions."),
-        (AvIcon.BuildingFactory, "PROD", "Production tab: factory pool, resources and deployment."),
-        (AvIcon.Star, "CMD", "Command tab: doctrine and officer assignments."),
-        (AvIcon.Radar2, "INTEL", "Intel tab: force balance, trenches, sieges and recon."),
+        (AvIcon.Swords, "THEATER", "Theater tab: fronts, postures, battle groups and momentum."),
+        (AvIcon.Plane, "AIR", "Air & Ops tab: air doctrine, formation dispatch, live air packages and OPS."),
+        (AvIcon.BuildingFactory, "HQ", "HQ & Intel tab: economy presets, deploy battle groups, officers and intel."),
     };
 
     private static readonly (StrMapTool Tool, AvIcon Icon, string Full, string Tip)[] ToolSpecs =
     {
-        (StrMapTool.DrawFront, AvIcon.Line, "FRONT", "Drag on map to draw a custom frontline."),
-        (StrMapTool.DrawFallback, AvIcon.Shield, "FALLBK", "Drag on map to draw a fallback entrenchment line."),
-        (StrMapTool.DrawOffensive, AvIcon.ArrowUpRight, "PUSH", "Drag onto a hostile objective to launch an offensive."),
-        (StrMapTool.PlaceGarrison, AvIcon.Building, "GARR", "Click a friendly zone to garrison selected brigades."),
-        (StrMapTool.PlacePatrol, AvIcon.Radar2, "PATROL", "Click the map to set a patrol sector."),
-        (StrMapTool.AssignGeneral, AvIcon.Star, "GEN", "Click a friendly front, factory or city to dispatch a general."),
+        (StrMapTool.Attack, AvIcon.ArrowUpRight, "ATTACK", "Drag from a front onto a hostile objective to launch an offensive."),
+        (StrMapTool.Defend, AvIcon.Shield, "DEFEND", "Click a friendly zone to garrison/fortify, or drag to draw a fallback line."),
+        (StrMapTool.AirPackage, AvIcon.Formation, "AIR PKG", "Click a front or zone to dispatch a standing air formation package."),
     };
 
     private static readonly Vector3[] tickerCorners = new Vector3[4];
@@ -62,11 +61,10 @@ internal static class StrMapToolbar
 
     private static AvControl drawerBtn;
     private static AvControl seatBtn;
-    private static readonly AvControl[] tabBtns = new AvControl[4];
-    private static readonly AvControl[] toolBtns = new AvControl[6];
-    private static AvControl execBtn;
+    private static readonly AvControl[] tabBtns = new AvControl[3];
+    private static readonly AvControl[] toolBtns = new AvControl[3];
     private static AvControl closeBtn;
-    private static readonly Image[] seps = new Image[4];
+    private static readonly Image[] seps = new Image[3];
     private static AvGaugeGraphic momentumBar;
     private static TMP_Text statusText;
 
@@ -78,23 +76,32 @@ internal static class StrMapToolbar
     private static bool registeredRect;
     private static int lastStyleGen = -1;
     private static float lastVpWidth = -1f;
-    private static bool lastCompactTabs;
     private static bool lastRelief;
     private static float lastTopY = float.NaN;
-    private static float nextRefresh;
     private static int lastWarRev = -1;
+    private static int lastTopoRev = -1;
+    private static int lastCountersRev = -1;
     private static bool lastStrOpen;
     private static int lastActiveTab = -1;
     private static StrMapTool lastArmedTool;
-    private static int lastSelectedBrigades = -1;
+    private static int lastSelectedGroups = -1;
+    private static int lastSelectedAirPkg = -1;
     private static int lastSelectedFront = -1;
+    private static WarAirPackageKind lastPendingAirKind;
+    private static WarGroupTemplate lastPendingGroupTpl;
     private static bool lastSeated;
+    private static bool lastCanCommand;
     private static bool lastHasSeat;
     private static string lastSeatText = string.Empty;
-    private static string lastExecText = string.Empty;
+    private static string lastAirBtnText = "AIR: CAP";
     private static string lastHint = string.Empty;
 
     internal static bool Visible => barRoot != null && barRoot.gameObject.activeInHierarchy;
+
+    internal static float BottomOffsetFromTop =>
+        !Visible || float.IsNaN(lastTopY)
+            ? 0f
+            : -lastTopY + BarHeight + (hintRoot != null && hintRoot.gameObject.activeSelf ? HintGap + HintHeight : 0f);
 
     internal static void Sync(DynamicMap map, bool active)
     {
@@ -141,49 +148,61 @@ internal static class StrMapToolbar
         }
 
         int warRev = WarState.Available ? WarState.Revision : -1;
+        int topoRev = WarState.Available ? WarState.TopologyRevision : -1;
+        int countersRev = WarState.Available ? WarState.CountersRevision : -1;
         bool strOpen = MfdPanelDock.IsStrOpen();
         int activeTab = ResolveActiveStrTab(strOpen);
         StrMapTool armed = CommandOverlayState.ActiveStrTool;
-        int selBrigades = CommandOverlayState.SelectedBrigadeIds.Count;
+        int selGroups = CommandOverlayState.SelectedGroupIds.Count;
+        int selAirPkg = CommandOverlayState.SelectedAirPackageId;
         int selFront = CommandOverlayState.SelectedFrontId;
+        WarAirPackageKind pendingAirKind = CommandOverlayState.PendingAirPackageKind;
+        WarGroupTemplate pendingGroupTpl = CommandOverlayState.PendingGroupTemplate;
         bool seated = StrCommanderController.LocalSeated;
+        bool canCommand = StrCommanderController.LocalCanCommand;
         byte side = StrCommanderController.LocalSide;
         WarSeatView seat = side != 0 ? WarState.GetSeat(side) : default;
-        float now = Time.unscaledTime;
 
+        bool strOpenChanged = strOpen != lastStrOpen;
         bool stateDirty =
             layoutNeeded ||
             warRev != lastWarRev ||
-            strOpen != lastStrOpen ||
+            topoRev != lastTopoRev ||
+            countersRev != lastCountersRev ||
+            strOpenChanged ||
             activeTab != lastActiveTab ||
             armed != lastArmedTool ||
-            selBrigades != lastSelectedBrigades ||
+            selGroups != lastSelectedGroups ||
+            selAirPkg != lastSelectedAirPkg ||
             selFront != lastSelectedFront ||
+            pendingAirKind != lastPendingAirKind ||
+            pendingGroupTpl != lastPendingGroupTpl ||
             seated != lastSeated ||
-            seat.HasPlayerSeat != lastHasSeat ||
-            now >= nextRefresh;
+            canCommand != lastCanCommand ||
+            seat.HasPlayerSeat != lastHasSeat;
 
         if (stateDirty)
         {
             lastWarRev = warRev;
+            lastTopoRev = topoRev;
+            lastCountersRev = countersRev;
             lastStrOpen = strOpen;
             lastActiveTab = activeTab;
             lastArmedTool = armed;
-            lastSelectedBrigades = selBrigades;
+            lastSelectedGroups = selGroups;
+            lastSelectedAirPkg = selAirPkg;
             lastSelectedFront = selFront;
+            lastPendingAirKind = pendingAirKind;
+            lastPendingGroupTpl = pendingGroupTpl;
             lastSeated = seated;
+            lastCanCommand = canCommand;
             lastHasSeat = seat.HasPlayerSeat;
-            nextRefresh = now + 0.25f;
-            bool labelsChanged = RefreshState(side, seat, seated, strOpen, activeTab, armed, selBrigades, selFront, topY);
-            if (layoutNeeded || labelsChanged)
-                LayoutBar(vpWidth, topY);
-        }
-        else if (layoutNeeded)
-        {
-            LayoutBar(vpWidth, topY);
+
+            bool labelsChanged = RefreshState(side, seat, seated, canCommand, strOpen, activeTab, armed, pendingAirKind, selGroups, selAirPkg, topY);
+            if (layoutNeeded || strOpenChanged || labelsChanged)
+                LayoutBar(vpWidth, topY, strOpen);
         }
 
-        // Keep toolbar above the map/hit-layer, but below any open MapContextCard.
         EnsureTopOrder(viewport);
     }
 
@@ -214,7 +233,6 @@ internal static class StrMapToolbar
         hintText = null;
         drawerBtn = null;
         seatBtn = null;
-        execBtn = null;
         closeBtn = null;
         momentumBar = null;
         statusText = null;
@@ -230,12 +248,16 @@ internal static class StrMapToolbar
         lastVpWidth = -1f;
         lastTopY = float.NaN;
         lastWarRev = -1;
+        lastTopoRev = -1;
+        lastCountersRev = -1;
         lastActiveTab = -1;
-        lastSelectedBrigades = -1;
+        lastSelectedGroups = -1;
+        lastSelectedAirPkg = -1;
         lastSelectedFront = -1;
-        lastCompactTabs = false;
+        lastSeated = false;
+        lastCanCommand = false;
         lastSeatText = string.Empty;
-        lastExecText = string.Empty;
+        lastAirBtnText = "AIR: CAP";
         lastHint = string.Empty;
     }
 
@@ -277,12 +299,10 @@ internal static class StrMapToolbar
         for (int i = 0; i < ToolSpecs.Length; i++)
         {
             StrMapTool tool = ToolSpecs[i].Tool;
-            toolBtns[i] = MakeButton(barRoot, ToolSpecs[i].Full, ToolSpecs[i].Icon, () => StrCommanderController.ToggleTool(tool), AvButtonStyle.Quiet);
+            string initialLabel = tool == StrMapTool.AirPackage ? lastAirBtnText : ToolSpecs[i].Full;
+            toolBtns[i] = MakeButton(barRoot, initialLabel, ToolSpecs[i].Icon, () => StrCommanderController.ToggleTool(tool), AvButtonStyle.Quiet);
             AvTip.Set(toolBtns[i].Rect, ToolSpecs[i].Tip);
         }
-
-        execBtn = MakeButton(barRoot, "EXEC", AvIcon.PlayerPlay, StrCommanderController.ToggleSelectedFrontExecute, AvButtonStyle.Quiet);
-        AvTip.Set(execBtn.Rect, "Execute or halt the selected front's battle plan.");
 
         var barGo = new GameObject("Momentum", typeof(RectTransform), typeof(CanvasRenderer));
         barGo.transform.SetParent(barRoot, false);
@@ -298,7 +318,6 @@ internal static class StrMapToolbar
         closeBtn = MakeButton(barRoot, "", AvIcon.X, StrCommanderController.ExitCommanderMode, AvButtonStyle.Quiet);
         AvTip.Set(closeBtn.Rect, "Exit Commander Mode and hide map toolbar.");
 
-        // Live hint pill beneath the toolbar (non-blocking, visible only when a tool is armed or brigades selected).
         hintRoot = AvLay.Child(viewport, RootName + ".Hint");
         AvLay.Nest(hintRoot, false);
         hintRoot.anchorMin = hintRoot.anchorMax = new Vector2(0.5f, 1f);
@@ -340,110 +359,142 @@ internal static class StrMapToolbar
         return Mathf.Max(minWidth, Mathf.Ceil(ctrl.PreferredWidth) + LabelBtnPad);
     }
 
-    private static float EstimateTotalWidth(bool compactTabs, bool compactTools, bool showStatus, float statusW)
+    private static string ToolLabelFor(int index) =>
+        ToolSpecs[index].Tool == StrMapTool.AirPackage ? lastAirBtnText : ToolSpecs[index].Full;
+
+    private static float EstimateTotalWidth(bool slim, bool compactTabs, bool compactTools, bool showStatus, float statusW)
     {
-        float w = PadX + 26f + Gap + MeasureButtonWidth(seatBtn, iconOnly: false, minWidth: 62f) + SepPad + SepW + SepPad;
+        float w = PadX + 26f;
+        if (slim)
+        {
+            w += SepPad + SepW + SepPad;
+            for (int i = 0; i < toolBtns.Length; i++)
+            {
+                toolBtns[i].Label = compactTools ? "" : ToolLabelFor(i);
+                w += MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 66f) + Gap;
+            }
+            w += SepPad - Gap + SepW + SepPad + 24f + PadX;
+            return w;
+        }
+
+        w += Gap + MeasureButtonWidth(seatBtn, iconOnly: false, minWidth: 60f) + SepPad + SepW + SepPad;
         for (int i = 0; i < tabBtns.Length; i++)
         {
             tabBtns[i].Label = compactTabs ? "" : TabSpecs[i].Full;
-            w += MeasureButtonWidth(tabBtns[i], compactTabs, minWidth: 62f) + Gap;
+            w += MeasureButtonWidth(tabBtns[i], compactTabs, minWidth: 58f) + Gap;
         }
         w += SepPad - Gap + SepW + SepPad;
         for (int i = 0; i < toolBtns.Length; i++)
         {
-            toolBtns[i].Label = compactTools ? "" : ToolSpecs[i].Full;
-            w += MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 64f) + Gap;
+            toolBtns[i].Label = compactTools ? "" : ToolLabelFor(i);
+            w += MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 66f) + Gap;
         }
-        w += SepPad - Gap + SepW + SepPad;
-        execBtn.Label = compactTabs ? "" : (string.IsNullOrEmpty(lastExecText) ? "EXEC" : lastExecText);
-        w += MeasureButtonWidth(execBtn, compactTabs, minWidth: 62f) + SepPad;
+        w += SepPad - Gap;
         if (showStatus)
             w += SepW + SepPad + MomentumW + 6f + statusW + Gap;
         w += 24f + PadX;
         return w;
     }
 
-    private static void LayoutBar(float vpWidth, float topY)
+    private static void LayoutBar(float vpWidth, float topY, bool strOpen)
     {
         if (barRoot == null) return;
 
-        float maxBarW = Mathf.Max(260f, vpWidth - 24f);
-        bool showStatus = vpWidth >= 600f;
-        float statusW = vpWidth >= 1020f ? 68f : 54f;
+        bool slim = strOpen;
+        float maxBarW = Mathf.Max(240f, vpWidth - 24f);
+        bool showStatus = !slim && vpWidth >= 560f;
+        float statusW = vpWidth >= 980f ? 68f : 56f;
 
         bool compactTabs = false;
         bool compactTools = false;
-        float est = EstimateTotalWidth(compactTabs: false, compactTools: false, showStatus, statusW);
+        float est = EstimateTotalWidth(slim, compactTabs: false, compactTools: false, showStatus, statusW);
         if (est > maxBarW)
         {
             compactTools = true;
-            est = EstimateTotalWidth(compactTabs: false, compactTools: true, showStatus, statusW);
+            est = EstimateTotalWidth(slim, compactTabs: false, compactTools: true, showStatus, statusW);
         }
-        if (est > maxBarW)
+        if (!slim && est > maxBarW)
         {
             compactTabs = true;
-            EstimateTotalWidth(compactTabs: true, compactTools: true, showStatus, statusW);
+            EstimateTotalWidth(slim, compactTabs: true, compactTools: true, showStatus, statusW);
         }
-        lastCompactTabs = compactTabs;
 
         float x = PadX;
         float btnY = -(BarHeight - BtnHeight) * 0.5f;
         float sepY = -(BarHeight - 16f) * 0.5f;
 
-        // Drawer fold/expand + Seat pill.
         MfdChromeLay.Place(drawerBtn.Rect, new Rect(x, btnY, 26f, BtnHeight));
-        x += 26f + Gap;
+        x += 26f;
 
-        float seatW = MeasureButtonWidth(seatBtn, iconOnly: false, minWidth: 62f);
-        MfdChromeLay.Place(seatBtn.Rect, new Rect(x, btnY, seatW, BtnHeight));
-        x += seatW + SepPad;
-
-        PlaceSep(0, ref x, sepY);
-
-        // 4 STR drawer tab pills.
+        AvBind.Active(seatBtn.Rect, !slim);
         for (int i = 0; i < tabBtns.Length; i++)
+            AvBind.Active(tabBtns[i].Rect, !slim);
+
+        if (slim)
         {
-            tabBtns[i].Label = compactTabs ? "" : TabSpecs[i].Full;
-            float tabW = MeasureButtonWidth(tabBtns[i], compactTabs, minWidth: 62f);
-            MfdChromeLay.Place(tabBtns[i].Rect, new Rect(x, btnY, tabW, BtnHeight));
-            x += tabW + Gap;
+            x += SepPad;
+            AvBind.Active(seps[0], true);
+            PlaceSep(0, ref x, sepY);
+            AvBind.Active(seps[1], false);
+
+            for (int i = 0; i < toolBtns.Length; i++)
+            {
+                toolBtns[i].Label = compactTools ? "" : ToolLabelFor(i);
+                float toolW = MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 66f);
+                MfdChromeLay.Place(toolBtns[i].Rect, new Rect(x, btnY, toolW, BtnHeight));
+                x += toolW + Gap;
+            }
+            x += SepPad - Gap;
+
+            AvBind.Active(seps[2], true);
+            PlaceSep(2, ref x, sepY);
+            AvBind.Active(momentumBar, false);
+            AvBind.Active(statusText, false);
         }
-        x += SepPad - Gap;
-
-        PlaceSep(1, ref x, sepY);
-
-        // 6 Direct Map Tools.
-        for (int i = 0; i < toolBtns.Length; i++)
+        else
         {
-            toolBtns[i].Label = compactTools ? "" : ToolSpecs[i].Full;
-            float toolW = MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 64f);
-            MfdChromeLay.Place(toolBtns[i].Rect, new Rect(x, btnY, toolW, BtnHeight));
-            x += toolW + Gap;
+            x += Gap;
+            float seatW = MeasureButtonWidth(seatBtn, iconOnly: false, minWidth: 60f);
+            MfdChromeLay.Place(seatBtn.Rect, new Rect(x, btnY, seatW, BtnHeight));
+            x += seatW + SepPad;
+
+            AvBind.Active(seps[0], true);
+            PlaceSep(0, ref x, sepY);
+
+            for (int i = 0; i < tabBtns.Length; i++)
+            {
+                tabBtns[i].Label = compactTabs ? "" : TabSpecs[i].Full;
+                float tabW = MeasureButtonWidth(tabBtns[i], compactTabs, minWidth: 58f);
+                MfdChromeLay.Place(tabBtns[i].Rect, new Rect(x, btnY, tabW, BtnHeight));
+                x += tabW + Gap;
+            }
+            x += SepPad - Gap;
+
+            AvBind.Active(seps[1], true);
+            PlaceSep(1, ref x, sepY);
+
+            for (int i = 0; i < toolBtns.Length; i++)
+            {
+                toolBtns[i].Label = compactTools ? "" : ToolLabelFor(i);
+                float toolW = MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 66f);
+                MfdChromeLay.Place(toolBtns[i].Rect, new Rect(x, btnY, toolW, BtnHeight));
+                x += toolW + Gap;
+            }
+            x += SepPad - Gap;
+
+            AvBind.Active(seps[2], showStatus);
+            AvBind.Active(momentumBar, showStatus);
+            AvBind.Active(statusText, showStatus);
+            if (showStatus)
+            {
+                PlaceSep(2, ref x, sepY);
+                MfdChromeLay.Place(momentumBar.rectTransform, new Rect(x, -(BarHeight - MomentumH) * 0.5f, MomentumW, MomentumH));
+                x += MomentumW + 6f;
+                MfdChromeLay.Place(statusText.rectTransform, new Rect(x, 0f, statusW, BarHeight));
+                x += statusW + Gap;
+            }
         }
-        x += SepPad - Gap;
 
-        PlaceSep(2, ref x, sepY);
-
-        // Execute plan button.
-        execBtn.Label = compactTabs ? "" : (string.IsNullOrEmpty(lastExecText) ? "EXEC" : lastExecText);
-        float execW = MeasureButtonWidth(execBtn, compactTabs, minWidth: 62f);
-        MfdChromeLay.Place(execBtn.Rect, new Rect(x, btnY, execW, BtnHeight));
-        x += execW + SepPad;
-
-        // Momentum bar + status readout (hide on ultra-narrow viewports so bar fits cleanly).
-        AvBind.Active(seps[3], showStatus);
-        AvBind.Active(momentumBar, showStatus);
-        AvBind.Active(statusText, showStatus);
-        if (showStatus)
-        {
-            PlaceSep(3, ref x, sepY);
-            MfdChromeLay.Place(momentumBar.rectTransform, new Rect(x, -(BarHeight - MomentumH) * 0.5f, MomentumW, MomentumH));
-            x += MomentumW + 6f;
-            MfdChromeLay.Place(statusText.rectTransform, new Rect(x, 0f, statusW, BarHeight));
-            x += statusW + Gap;
-        }
-
-        // Exit commander mode button.
         MfdChromeLay.Place(closeBtn.Rect, new Rect(x, btnY, 24f, BtnHeight));
         x += 24f + PadX;
 
@@ -462,11 +513,13 @@ internal static class StrMapToolbar
         byte side,
         WarSeatView seat,
         bool seated,
+        bool canCommand,
         bool strOpen,
         int activeTab,
         StrMapTool armed,
-        int selectedBrigades,
-        int selectedFront,
+        WarAirPackageKind pendingAirKind,
+        int selectedGroups,
+        int selectedAirPkg,
         float topY)
     {
         if (barRoot == null) return false;
@@ -481,11 +534,16 @@ internal static class StrMapToolbar
             seatBtn.Latched = true;
             seatBtn.Interactable = true;
         }
+        else if (canCommand)
+        {
+            nextSeatText = "AI AUTO";
+            seatBtn.Latched = false;
+            seatBtn.Interactable = true;
+        }
         else if (!seat.HasPlayerSeat)
         {
             nextSeatText = seat.SeatLocked && !seat.CanAppointSeat ? "LOCK" : "TAKE";
             seatBtn.Latched = false;
-            // A read-only war (living war off) never gives the seat, as the STR panel's TAKE SEAT says too.
             seatBtn.Interactable = seat.LocalCanTake && (!seat.SeatLocked || seat.CanAppointSeat) && MissionProfile.AllowsModule("living-war");
         }
         else
@@ -501,52 +559,39 @@ internal static class StrMapToolbar
             seatBtn.Label = nextSeatText;
         }
 
+        string nextAirText = "AIR: " + StrGeneralSeatModel.AirPackageKindShort(pendingAirKind);
+        if (!string.Equals(nextAirText, lastAirBtnText, StringComparison.Ordinal))
+        {
+            lastAirBtnText = nextAirText;
+            labelsChanged = true;
+        }
+
         for (int i = 0; i < tabBtns.Length; i++)
             tabBtns[i].Latched = strOpen && activeTab == i;
 
         for (int i = 0; i < toolBtns.Length; i++)
         {
-            toolBtns[i].Interactable = seated;
-            toolBtns[i].Latched = seated && armed == ToolSpecs[i].Tool;
+            toolBtns[i].Interactable = canCommand;
+            toolBtns[i].Latched = canCommand && armed == ToolSpecs[i].Tool;
         }
 
-        WarSnapshotView snap = WarState.Snapshot;
-        bool executing = false;
-        bool hasFront = false;
-        IReadOnlyList<WarFrontView> fronts = snap.Fronts;
-        for (int i = 0; i < fronts.Count; i++)
-        {
-            WarFrontView f = fronts[i];
-            if (f.Side != side) continue;
-            if (selectedFront > 0 ? f.Id == selectedFront : !hasFront)
-            {
-                hasFront = true;
-                executing = f.ExecutePlan;
-                if (selectedFront > 0) break;
-            }
-        }
+        WarSnapshotView snap = WarState.ViewerSnapshot;
 
-        execBtn.Interactable = seated && hasFront;
-        execBtn.Latched = seated && executing;
-        execBtn.SetIcon(executing ? AvIcon.PlayerPause : AvIcon.PlayerPlay);
-        string nextExecText = executing ? "HALT" : "EXEC";
-        if (!string.Equals(nextExecText, lastExecText, StringComparison.Ordinal))
-        {
-            lastExecText = nextExecText;
-            labelsChanged = true;
-            if (!lastCompactTabs) execBtn.Label = nextExecText;
-        }
-
-        // Momentum bar & status readout.
-        float friendlyShare = ComputeFriendlyZoneShare(in snap, side);
-        if (momentumBar != null) momentumBar.Value = friendlyShare;
+        // Canonical Momentum bar (same formula as THEATER tab).
+        float momentumShare = StrGeneralSeatModel.ComputeMomentumShare(in snap, side);
+        if (momentumBar != null) momentumBar.Value = momentumShare;
 
         if (statusText != null)
         {
-            if (selectedBrigades > 0)
+            if (selectedGroups > 0)
             {
-                AvText.Set(statusText, selectedBrigades.ToString(CultureInfo.InvariantCulture) + " BRIG");
+                AvText.Set(statusText, selectedGroups.ToString(CultureInfo.InvariantCulture) + " GRP");
                 statusText.color = AvStyleHost.FuiColor("picked", AvTheme.Picked);
+            }
+            else if (selectedAirPkg > 0)
+            {
+                AvText.Set(statusText, "AIR PKG");
+                statusText.color = AvInk.Select;
             }
             else if (WarState.TryGetPool(side, out WarPoolView pool))
             {
@@ -555,18 +600,18 @@ internal static class StrMapToolbar
             }
             else
             {
-                AvText.Set(statusText, AvNum.PercentWhole(friendlyShare));
+                AvText.Set(statusText, AvNum.PercentWhole(momentumShare));
                 statusText.color = AvInk.Dim;
             }
         }
 
-        UpdateHintPill(armed, selectedBrigades, topY);
+        UpdateHintPill(armed, selectedGroups, topY);
         return labelsChanged;
     }
 
-    private static void UpdateHintPill(StrMapTool armed, int selectedBrigades, float topY)
+    private static void UpdateHintPill(StrMapTool armed, int selectedGroups, float topY)
     {
-        string hint = ResolveHintText(armed, selectedBrigades);
+        string hint = ResolveHintText(armed, selectedGroups);
         if (string.IsNullOrEmpty(hint))
         {
             AvBind.Active(hintRoot, false);
@@ -575,13 +620,15 @@ internal static class StrMapToolbar
         }
 
         AvBind.Active(hintRoot, true);
-        Color accent = armed == StrMapTool.DrawOffensive
-            ? AvInk.Hostile
-            : armed == StrMapTool.DrawFallback
-                ? AvInk.State(AvState.Caution)
-                : armed != StrMapTool.None
-                    ? AvInk.Select
-                    : AvStyleHost.FuiColor("picked", AvTheme.Picked);
+        Color accent = armed switch
+        {
+            StrMapTool.Attack => AvInk.Hostile,
+            StrMapTool.Defend => AvInk.State(AvState.Caution),
+            StrMapTool.AirPackage => AvInk.Select,
+            StrMapTool.DeployGroup => AvInk.Friendly,
+            StrMapTool.AssignGeneral => AvStyleHost.FuiColor("picked", AvTheme.Picked),
+            _ => AvStyleHost.FuiColor("picked", AvTheme.Picked),
+        };
 
         hintRail.color = accent;
         hintText.color = AvInk.Ink;
@@ -600,32 +647,51 @@ internal static class StrMapToolbar
         MfdChromeLay.Place(hintText.rectTransform, new Rect(10f, 0f, w - 16f, HintHeight));
     }
 
-    private static string ResolveHintText(StrMapTool armed, int selectedBrigades)
+    private static string ResolveHintText(StrMapTool armed, int selectedGroups)
     {
         switch (armed)
         {
-            case StrMapTool.DrawFront:
-                return "DRAG TO DRAW FRONTLINE · RIGHT-CLICK OR ESC CANCELS";
-            case StrMapTool.DrawFallback:
-                return "DRAG TO DRAW FALLBACK LINE · RIGHT-CLICK OR ESC CANCELS";
-            case StrMapTool.DrawOffensive:
-                return "DRAG ONTO HOSTILE OBJECTIVE FOR OFFENSIVE ARROW · RIGHT-CLICK OR ESC CANCELS";
-            case StrMapTool.AssignBrigade:
-                return "CLICK A FRIENDLY FRONT TO ASSIGN BRIGADE · RIGHT-CLICK OR ESC CANCELS";
-            case StrMapTool.PlaceGarrison:
-                return "CLICK A FRIENDLY ZONE TO GARRISON · RIGHT-CLICK OR ESC CANCELS";
-            case StrMapTool.PlacePatrol:
-                return "CLICK MAP TO PLACE PATROL SECTOR · RIGHT-CLICK OR ESC CANCELS";
+            case StrMapTool.Attack:
+                return "DRAG FROM A FRONT ONTO A HOSTILE OBJECTIVE · RMB OR ESC CANCELS";
+            case StrMapTool.Defend:
+                return "CLICK FRIENDLY ZONE TO GARRISON/FORTIFY · OR DRAG FALLBACK LINE · RMB/ESC CANCELS";
+            case StrMapTool.AirPackage:
+                return "CLICK A FRONT OR ZONE TO LAUNCH " + AirKindShort(CommandOverlayState.PendingAirPackageKind) + " · RMB OR ESC CANCELS";
+            case StrMapTool.DeployGroup:
+                return "CLICK A FRIENDLY BASE OR FACTORY TO DEPLOY " + GroupTemplateShort(CommandOverlayState.PendingGroupTemplate) + " · RMB/ESC CANCELS";
             case StrMapTool.AssignGeneral:
-                return "CLICK A FRIENDLY FRONT, FACTORY OR CITY TO ASSIGN OFFICER · RIGHT-CLICK OR ESC CANCELS";
+                return "CLICK A FRIENDLY FRONT, FACTORY OR CITY TO ASSIGN OFFICER · RMB OR ESC CANCELS";
             default:
-                if (selectedBrigades > 0)
-                    return selectedBrigades.ToString(CultureInfo.InvariantCulture) +
-                           (selectedBrigades == 1 ? " BRIGADE SELECTED" : " BRIGADES SELECTED") +
-                           " · RMB MOVE / ATTACK / ASSIGN · ALT+RMB MENU · ESC CLEARS";
+                if (selectedGroups > 0)
+                    return selectedGroups.ToString(CultureInfo.InvariantCulture) +
+                           (selectedGroups == 1 ? " BATTLE GROUP SELECTED" : " BATTLE GROUPS SELECTED") +
+                           " · RMB FRONT/ZONE TO ASSIGN · RMB OPEN MAP FOR MENU · ESC CLEARS";
                 return string.Empty;
         }
     }
+
+    private static string AirKindShort(WarAirPackageKind kind) => kind switch
+    {
+        WarAirPackageKind.CapSweep => "CAP SWEEP",
+        WarAirPackageKind.CasStrike => "CAS STRIKE",
+        WarAirPackageKind.Sead => "SEAD FLIGHT",
+        WarAirPackageKind.EscortedStrike => "ESCORTED STRIKE",
+        WarAirPackageKind.HeloAttack => "HELO ATTACK",
+        WarAirPackageKind.HeloGunshipEscort => "HELO ESCORT",
+        WarAirPackageKind.HeloAirAssault => "AIR ASSAULT",
+        _ => "AIR PACKAGE",
+    };
+
+    private static string GroupTemplateShort(WarGroupTemplate tpl) => tpl switch
+    {
+        WarGroupTemplate.Armor => "ARMOR GROUP",
+        WarGroupTemplate.Mechanized => "MECH GROUP",
+        WarGroupTemplate.AirDefense => "SHORAD GROUP",
+        WarGroupTemplate.FireSupport => "ARTILLERY GROUP",
+        WarGroupTemplate.AssaultRecon => "RECON GROUP",
+        WarGroupTemplate.Logistics => "LOGISTICS GROUP",
+        _ => "BATTLE GROUP",
+    };
 
     private static void OnSeatClicked()
     {
@@ -663,16 +729,6 @@ internal static class StrMapToolbar
         return str != null && str.Console != null ? str.Console.CurrentPage : -1;
     }
 
-    private static float ComputeFriendlyZoneShare(in WarSnapshotView snap, byte side)
-    {
-        IReadOnlyList<WarZoneView> zones = snap.Zones;
-        if (zones == null || zones.Count == 0 || side == 0) return 0.5f;
-        int own = 0;
-        for (int i = 0; i < zones.Count; i++)
-            if (zones[i].Owner == side) own++;
-        return Mathf.Clamp01(own / (float)zones.Count);
-    }
-
     private static void Restyle()
     {
         if (barRoot == null) return;
@@ -689,7 +745,6 @@ internal static class StrMapToolbar
         }
         drawerBtn.Restyle();
         seatBtn.Restyle();
-        execBtn.Restyle();
         closeBtn.Restyle();
         for (int i = 0; i < tabBtns.Length; i++) tabBtns[i].Restyle();
         for (int i = 0; i < toolBtns.Length; i++) toolBtns[i].Restyle();

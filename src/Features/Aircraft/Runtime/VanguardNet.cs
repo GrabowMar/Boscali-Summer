@@ -15,6 +15,7 @@ internal enum DroneAction : byte
     TargetedAssault, DispersedAssault, GroundStrike, Cover, RadarDecoy,
     BaitCycleMode = 13, BaitDropChute = 14, BaitPopChaff = 15,
     SakerOrbitHold = 16, SakerWeaponsFree = 17,
+    Follow = 18, Ramming = 19,
 }
 
 [NetworkMessage]
@@ -114,7 +115,7 @@ internal struct Sa74State
 
 internal sealed class VanguardNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 10;
+    internal const byte ProtocolVersion = 11;
     private const float OrderInterval = 0.2f, ResendInterval = 2f, InputInterval = 0.025f;
 
     private static VanguardNet instance;
@@ -145,10 +146,9 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
     public string TacticalOrderBlock(DroneTacticalOrder order)
     {
-        if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || !DroneTactics.HasDrones(aircraft)) return "NO AVAILABLE VANGUARD DRONES";
-        if ((order == DroneTacticalOrder.TargetedAssault || order == DroneTacticalOrder.DispersedAssault) &&
-            !DroneTactics.HasDrones(aircraft, airOnly: true)) return "NO AIR-CAPABLE DRONE";
-        if (order == DroneTacticalOrder.TargetedAssault && DroneTactics.AirTarget(aircraft) == null) return "NO HOSTILE AIRCRAFT IN RANGE";
+        if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || !DroneTactics.HasDrones(aircraft)) return "NO AVAILABLE DRONES";
+        if (order == DroneTacticalOrder.TargetedAssault && DroneTactics.TargetedAssaultTarget(aircraft) == null) return "NO HOSTILE TARGET IN RANGE";
+        if (order == DroneTacticalOrder.Ramming && !DroneTactics.HasRemora(aircraft)) return "NO REMORA DRONE";
         if (order == DroneTacticalOrder.GroundStrike)
         {
             float now = Time.unscaledTime;
@@ -165,11 +165,12 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
     public void IssueTacticalOrder(DroneTacticalOrder order)
     {
-        if (order > DroneTacticalOrder.RadarDecoy || TacticalOrderBlock(order) != null ||
+        if (order > DroneTacticalOrder.Ramming || TacticalOrderBlock(order) != null ||
             !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null) return;
-        Unit target = order == DroneTacticalOrder.TargetedAssault ? DroneTactics.AirTarget(aircraft) : null;
+        Unit target = order == DroneTacticalOrder.TargetedAssault ? DroneTactics.TargetedAssaultTarget(aircraft)
+            : order == DroneTacticalOrder.Ramming ? DroneTactics.RammingTarget(aircraft) : null;
         if (order == DroneTacticalOrder.TargetedAssault && target == null) return;
-        DroneAction action = (DroneAction)((byte)DroneAction.TargetedAssault + (byte)order);
+        DroneAction action = ActionOf(order);
         if (!SendOrder(aircraft, action, target)) return;
         designated = null;
         designatedFrom = null;
@@ -278,7 +279,7 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
         if (!MissionProfile.AllowsModule("vanguard")) return false;
         if (GameAccess.IsServer())
         {
-            if (action >= DroneAction.TargetedAssault) return DroneTactics.Issue(aircraft, TacticalOrderOf(action), target);
+            if (IsTacticalAction(action)) return DroneTactics.Issue(aircraft, TacticalOrderOf(action), target);
             if (action == DroneAction.RamOn || action == DroneAction.RamOff) DroneOrders.SetRamMode(aircraft, action == DroneAction.RamOn);
             else DroneOrders.Order(aircraft, target);
             return true;
@@ -364,7 +365,7 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
     internal static void ReceiveOrder(INetworkPlayer sender, VanguardDroneOrder message)
     {
         if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("vanguard") || instance == null ||
-            !TrySender(sender, message.Protocol, out Player player) || message.Action > (byte)DroneAction.SakerWeaponsFree) return;
+            !TrySender(sender, message.Protocol, out Player player) || message.Action > (byte)DroneAction.Ramming) return;
         DroneAction action = (DroneAction)message.Action;
 
         if (action != DroneAction.Release && !instance.throttle.Allow(DroneRoster.PlayerId(player), Time.unscaledTime, OrderInterval)) return;
@@ -377,13 +378,17 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
         Aircraft aircraft = player.Aircraft;
         if (aircraft == null || aircraft.disabled || aircraft.Owner != sender || aircraft.Player != player) return;
-        if (action >= DroneAction.TargetedAssault)
+        if (IsTacticalAction(action))
         {
             Unit contact = null;
             if (action == DroneAction.TargetedAssault &&
                 (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.UnitId }, out contact) || contact == null ||
                     contact.disabled || contact.NetworkHQ == aircraft.NetworkHQ || aircraft.NetworkHQ == null ||
                     !aircraft.NetworkHQ.TryGetKnownPosition(contact, out _))) return;
+            if (action == DroneAction.Ramming && message.UnitId != 0 &&
+                (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.UnitId }, out contact) || contact == null ||
+                    contact.disabled || contact.NetworkHQ == aircraft.NetworkHQ || aircraft.NetworkHQ == null ||
+                    !aircraft.NetworkHQ.TryGetKnownPosition(contact, out _))) contact = null;
             DroneTactics.Issue(aircraft, TacticalOrderOf(action), contact);
             return;
         }
@@ -400,8 +405,33 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
         DroneOrders.Order(aircraft, target);
     }
 
-    private static DroneTacticalOrder TacticalOrderOf(DroneAction action) =>
-        (DroneTacticalOrder)((byte)action - (byte)DroneAction.TargetedAssault);
+    private static bool IsTacticalAction(DroneAction action) =>
+        (action >= DroneAction.TargetedAssault && action <= DroneAction.RadarDecoy) ||
+        action == DroneAction.Follow || action == DroneAction.Ramming;
+
+    private static DroneAction ActionOf(DroneTacticalOrder order) => order switch
+    {
+        DroneTacticalOrder.TargetedAssault => DroneAction.TargetedAssault,
+        DroneTacticalOrder.DispersedAssault => DroneAction.DispersedAssault,
+        DroneTacticalOrder.GroundStrike => DroneAction.GroundStrike,
+        DroneTacticalOrder.Cover => DroneAction.Cover,
+        DroneTacticalOrder.RadarDecoy => DroneAction.RadarDecoy,
+        DroneTacticalOrder.Follow => DroneAction.Follow,
+        DroneTacticalOrder.Ramming => DroneAction.Ramming,
+        _ => DroneAction.Follow,
+    };
+
+    private static DroneTacticalOrder TacticalOrderOf(DroneAction action) => action switch
+    {
+        DroneAction.TargetedAssault => DroneTacticalOrder.TargetedAssault,
+        DroneAction.DispersedAssault => DroneTacticalOrder.DispersedAssault,
+        DroneAction.GroundStrike => DroneTacticalOrder.GroundStrike,
+        DroneAction.Cover => DroneTacticalOrder.Cover,
+        DroneAction.RadarDecoy => DroneTacticalOrder.RadarDecoy,
+        DroneAction.Follow => DroneTacticalOrder.Follow,
+        DroneAction.Ramming => DroneTacticalOrder.Ramming,
+        _ => DroneTacticalOrder.Follow,
+    };
 
     private static bool ApplyDroneAction(Player player, DroneRoster.Entry entry, DroneAction action)
     {

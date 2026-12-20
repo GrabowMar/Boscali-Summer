@@ -414,6 +414,10 @@ internal static class Ladder
 
     public static float LobeMetres(float rung) => LobeBase * (float)Math.Pow(2.0, 0.5 * rung);
     public static float PeriodMetres(float rung) => PeriodBase * (float)Math.Pow(2.0, 0.5 * rung);
+    public static float AspectRung(float aspect) => aspect > 1f && Scalar.IsFinite(aspect) ? (float)(2.5 * Math.Log(aspect, 2.0)) : 0f;
+    public static float AspectAt(float rung) => (float)Math.Pow(2.0, 0.4 * rung);
+    public static float RippleRung(float wave) => wave > 112.5f && Scalar.IsFinite(wave) ? (float)(2.0 * Math.Log(wave / 112.5f, 2.0)) : 0f;
+    public static float RippleWaveAt(float rung) => 112.5f * (float)Math.Pow(2.0, 0.5 * rung);
     public static float NearestLobeRung(float metres) => Math.Max(0f, Math.Min(LobeRungs - 1, (float)Math.Round(2.0 * Math.Log(metres / LobeBase, 2.0))));
 
     public static void Split(float index, out float r0, out float w)
@@ -523,11 +527,12 @@ internal static class SlabMath
         float sum = row.Cells + row.Ripples + row.Streaks + row.Veil;
         if (sum <= 0f) { cells = ripples = streaks = 0f; veil = 1f; return; }
         cells = row.Cells / sum; ripples = row.Ripples / sum; streaks = row.Streaks / sum; veil = row.Veil / sum;
-        if (cells < 0.05f) cells = 0f;
-        if (ripples < 0.05f) ripples = 0f;
-        if (streaks < 0.05f) streaks = 0f;
-        if (veil < 0.05f) veil = 0f;
+        cells *= WeatherMath.Smoothstep(0.02f, 0.08f, cells);
+        ripples *= WeatherMath.Smoothstep(0.02f, 0.08f, ripples);
+        streaks *= WeatherMath.Smoothstep(0.02f, 0.08f, streaks);
+        veil *= WeatherMath.Smoothstep(0.02f, 0.08f, veil);
         float kept = cells + ripples + streaks + veil;
+        if (kept <= 0f) { cells = ripples = streaks = 0f; veil = 1f; return; }
         cells /= kept; ripples /= kept; streaks /= kept; veil /= kept;
     }
 

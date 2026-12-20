@@ -175,6 +175,20 @@ internal sealed partial class WingService : IWingService
     public bool Adopt(Aircraft a) => AdoptMember(a, null) != null;
     public bool AdoptAir(Aircraft a, WingPilot pilot) => AdoptMember(a, null, pilot) != null;
 
+    public bool AdoptBayFighter(Aircraft fighter)
+    {
+        if (fighter == null || fighter.disabled || Wing == null || Player == null || Player.disabled) return false;
+        if (fighter.NetworkHQ != Player.NetworkHQ) return false;
+        if (Members.Count >= MaxMembers)
+        {
+            WingToast.Show("Wing full — bay fighter flying independent");
+            return false;
+        }
+        bool ok = Adopt(fighter);
+        if (ok && fighter.definition != null) WingToast.Show($"{fighter.definition.unitName} joined your wing");
+        return ok;
+    }
+
     private WingMember AdoptMember(Aircraft a, Func<WingMember, GroundPilot> ground, WingPilot pilot = null)
     {
         Pilot gamePilot = AircraftReadout.PrimaryPilot(a);
@@ -594,6 +608,7 @@ internal sealed partial class WingService : IWingService
         Aircraft lost = flyingPlayer;
         flyingPlayer = null;
         if (lost != null && lost.unitState == Unit.UnitState.Returned) return;
+        if (UnitControlState.IsPossessingSurfaceUnit || UnitControl.HomeAircraftHoldController.IsHoldingPlayerLoss) return;
         if (WingTakeover.Active) return;
         if (WingTakeover.Begin(this, lost, flyingPlayerAt)) WingLog.Logger?.LogInfo("[Wing] player aircraft lost; offering the wing's aircraft");
         else WingTakeover.FinishSuppressedDefeat();

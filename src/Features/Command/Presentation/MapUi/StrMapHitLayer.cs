@@ -1,18 +1,23 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
-// Single screen-space MaskableGraphic over the map viewport (works identically in 2D Flat & 3D Relief):
-// 1. Zoom-invariant hit-testing (14px screen radius) for Brigades, Generals, Frontlines, and Zones via Raycast().
-// 2. Crisp 60fps hover brackets, target snap halos, and live rubber-band polyline/curved offensive arrow drawing.
+// Isolated child-Canvas MaskableGraphic over the map viewport (2D Flat & 3D Relief):
+// 1. Zoom-invariant hit-testing for Battle Groups, Air Packages, Generals, Frontlines, and Zones via Raycast().
+// 2. Per-frame PickLocal caching so RefreshFrame and EventSystem Raycast never scan twice.
+// 3. Hover brackets, target snap halos, and live rubber-band offensive arrow / fallback line drawing.
+// 4. Immediately yields when UnitControl FireControl or MapPicker is active.
 internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
 {
     private const string LayerName = "NOAvionics.StrMapHitLayer";
@@ -40,7 +45,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     private static StrMapHitLayer instance;
     private static int consumedClickFrame = -1;
 
-    private readonly List<HitTarget> targets = new List<HitTarget>(128);
+    private readonly List<HitTarget> targets = new List<HitTarget>(160);
     private readonly List<FrontSegment> frontSegments = new List<FrontSegment>(256);
     private readonly List<Vector2> polyScratch = new List<Vector2>(MaxFrontPolyPts);
 
@@ -53,7 +58,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     private int hoveredId;
     private Vector2 hoveredCenter;
     private float hoveredRadius;
-    private int lastWarRev = -1;
+    private int lastTopoRev = -1;
+    private int lastCountersRev = -1;
     private int lastProjRev = -1;
     private bool lastProjected;
     private float lastZoom = -1f;
@@ -63,8 +69,29 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     private int lastStyleGen = -1;
     private bool meshDirty = true;
 
+    // Single-frame PickLocal cache.
+    private int cachedPickFrame = -1;
+    private Vector2 cachedPickLocal;
+    private bool cachedPickIncludeZones;
+    private bool cachedPickHit;
+    private StrMapHitKind cachedPickKind;
+    private int cachedPickId;
+    private HitTarget cachedPickTarget;
+
+    // Pooled non-blocking hover readout pill (2D Flat & 3D Relief).
+    private RectTransform hoverTipRoot;
+    private AvFrame hoverTipPlate;
+    private Image hoverTipRail;
+    private TMP_Text hoverTipText;
+    private StrMapHitKind lastTipKind;
+    private int lastTipId;
+    private int lastTipTopoRev = -1;
+    private int lastTipCountersRev = -1;
+    private int lastTipStyleGen = -1;
+
     internal static bool ConsumedClickThisFrame => consumedClickFrame == Time.frameCount;
     internal static StrMapHitKind HoveredKind => instance != null ? instance.hoveredKind : StrMapHitKind.None;
+    internal static int HoveredId => instance != null ? instance.hoveredId : 0;
 
     internal static void Sync(DynamicMap map, bool active)
     {
@@ -94,6 +121,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         instance.pointerInside = false;
         instance.hoveredKind = StrMapHitKind.None;
         instance.hoveredId = 0;
+        instance.cachedPickFrame = -1;
+        AvBind.Active(instance.hoverTipRoot, false);
         if (instance.gameObject.activeSelf) instance.gameObject.SetActive(false);
     }
 
@@ -113,26 +142,38 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         kind = StrMapHitKind.None;
         id = 0;
         if (instance == null || !instance.activeUi || !instance.isActiveAndEnabled) return false;
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy) return false;
         Camera cam = MapUiPointer.UiCamera(instance.canvas);
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(instance.rectTransform, screenPoint, cam, out Vector2 local))
             return false;
-        return instance.PickLocal(local, includeZones: true, out kind, out id, out _);
+        return instance.PickLocalCached(local, includeZones: true, out kind, out id, out _);
     }
 
     internal static float EstimateMetersPerPixel(DynamicMap map)
     {
         if (map == null || map.mapImage == null) return 60f;
-        if (CommandOverlayState.MapProjection.IsActive)
+        if (MfdTerrainRelief.IsDrawing)
         {
-            if (CommandOverlayState.MapProjection.TryProject(0f, 0f, out float x0, out float y0) &&
-                CommandOverlayState.MapProjection.TryProject(1000f, 0f, out float x1, out float y1))
+            float mpp = MfdTerrainRelief.MetresPerViewportPixel();
+            if (mpp > 0.01f && float.IsFinite(mpp)) return mpp;
+
+            // Fallback: project a 1 km baseline at the actual viewport focus point (never world 0,0).
+            float cx = 0f;
+            float cz = 0f;
+            if (MfdTerrainRelief.TryFocusPosition(out GlobalPosition focus))
+            {
+                cx = focus.x;
+                cz = focus.z;
+            }
+            if (CommandOverlayState.MapProjection.TryProject(cx, cz, out float x0, out float y0) &&
+                CommandOverlayState.MapProjection.TryProject(cx + 1000f, cz, out float x1, out float y1))
             {
                 float d = Mathf.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
                 if (d > 0.05f) return 1000f / d;
             }
             return 60f;
         }
-        float scale = map.mapImage.transform.localScale.x;
+        float scale = Mathf.Abs(map.mapImage.transform.localScale.x);
         float factor = map.mapDisplayFactor * Mathf.Max(0.01f, scale);
         return factor > 1e-5f ? 1f / factor : 60f;
     }
@@ -151,6 +192,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         RectTransform rt = go.GetComponent<RectTransform>();
         rt.SetParent(viewport, worldPositionStays: false);
         AvLay.Fill(rt);
+        // Isolate 60fps hover/rubber-band SetVerticesDirty() from the parent maximizedMapCanvas (overrideSorting=false preserves sibling order).
+        AvLay.Nest(rt, interactive: true);
         instance = go.GetComponent<StrMapHitLayer>();
         instance.raycastTarget = true;
     }
@@ -188,7 +231,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     private void RefreshFrame(DynamicMap map)
     {
         bool projected = CommandOverlayState.MapProjection.IsActive;
-        int warRev = WarState.Available ? WarState.Revision : -1;
+        int topoRev = WarState.Available ? WarState.TopologyRevision : -1;
+        int countersRev = WarState.Available ? WarState.CountersRevision : -1;
         int projRev = projected ? CommandOverlayState.MapProjection.Revision : 0;
         byte side = StrCommanderController.LocalSide;
         float zoom = map.mapImage != null ? map.mapImage.transform.localScale.x : 1f;
@@ -197,7 +241,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         int styleGen = AvStyleHost.FuiGeneration;
 
         bool layoutChanged =
-            warRev != lastWarRev ||
+            topoRev != lastTopoRev ||
+            countersRev != lastCountersRev ||
             projRev != lastProjRev ||
             projected != lastProjected ||
             side != lastSide ||
@@ -208,7 +253,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
 
         if (layoutChanged)
         {
-            lastWarRev = warRev;
+            lastTopoRev = topoRev;
+            lastCountersRev = countersRev;
             lastProjRev = projRev;
             lastProjected = projected;
             lastSide = side;
@@ -216,31 +262,45 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
             lastZoom = zoom;
             lastMapPos = mapPos;
             lastVpSize = vpSize;
+            cachedPickFrame = -1;
             RebuildHitCache(map, side, projected);
             meshDirty = true;
         }
-
-        Vector2 mouse = Input.mousePosition;
-        Camera cam = MapUiPointer.UiCamera(canvas);
-        Vector2 local = default;
-        bool inViewport = !StrCommanderController.IsOverUiChrome(mouse) &&
-                          RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, mouse, cam, out local) &&
-                          rectTransform.rect.Contains(local);
 
         StrMapHitKind prevKind = hoveredKind;
         int prevId = hoveredId;
         Vector2 prevHover = hoverLocal;
 
-        if (inViewport)
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy)
         {
-            hoverLocal = local;
-            bool wantZones = CommandOverlayState.ActiveStrTool != StrMapTool.None;
-            if (PickLocal(local, includeZones: wantZones, out StrMapHitKind k, out int id, out HitTarget target))
+            hoveredKind = StrMapHitKind.None;
+            hoveredId = 0;
+        }
+        else
+        {
+            Vector2 mouse = Input.mousePosition;
+            Camera cam = MapUiPointer.UiCamera(canvas);
+            Vector2 local = default;
+            bool inViewport = !StrCommanderController.IsOverUiChrome(mouse) &&
+                              RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, mouse, cam, out local) &&
+                              rectTransform.rect.Contains(local);
+
+            if (inViewport)
             {
-                hoveredKind = k;
-                hoveredId = id;
-                hoveredCenter = target.Local;
-                hoveredRadius = target.Radius;
+                hoverLocal = local;
+                bool wantZones = CommandOverlayState.ActiveStrTool != StrMapTool.None;
+                if (PickLocalCached(local, includeZones: wantZones, out StrMapHitKind k, out int id, out HitTarget target))
+                {
+                    hoveredKind = k;
+                    hoveredId = id;
+                    hoveredCenter = target.Local;
+                    hoveredRadius = target.Radius;
+                }
+                else
+                {
+                    hoveredKind = StrMapHitKind.None;
+                    hoveredId = 0;
+                }
             }
             else
             {
@@ -248,13 +308,10 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                 hoveredId = 0;
             }
         }
-        else
-        {
-            hoveredKind = StrMapHitKind.None;
-            hoveredId = 0;
-        }
 
-        bool liveGesture = StrCommanderController.IsDragging || CommandOverlayState.ActiveStrTool != StrMapTool.None;
+        bool liveGesture = !UnitControlState.IsFireControlMapActive &&
+                           !MapPicker.IsBusy &&
+                           (StrCommanderController.IsDragging || CommandOverlayState.ActiveStrTool != StrMapTool.None);
         if (hoveredKind != prevKind || hoveredId != prevId ||
             (liveGesture && (hoverLocal - prevHover).sqrMagnitude > 0.25f) ||
             StrCommanderController.IsDragging)
@@ -267,6 +324,194 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
             meshDirty = false;
             SetVerticesDirty();
         }
+
+        UpdateHoverTooltip(side, topoRev, countersRev, styleGen);
+    }
+
+    private void EnsureHoverTip()
+    {
+        if (hoverTipRoot != null) return;
+        hoverTipRoot = AvLay.Child(rectTransform, "HoverReadout");
+        hoverTipRoot.anchorMin = hoverTipRoot.anchorMax = new Vector2(0.5f, 0.5f);
+        hoverTipRoot.pivot = new Vector2(0f, 0f);
+        CanvasGroup cg = hoverTipRoot.gameObject.AddComponent<CanvasGroup>();
+        cg.blocksRaycasts = false;
+        cg.interactable = false;
+
+        hoverTipPlate = MfdChromeLay.SmokedGlass(hoverTipRoot, "Plate");
+        AvLay.Fill(hoverTipPlate.rectTransform);
+        hoverTipPlate.raycastTarget = false;
+
+        hoverTipRail = AvLay.Solid(hoverTipRoot, "Rail", AvInk.Select);
+        hoverTipRail.raycastTarget = false;
+
+        hoverTipText = AvText.Make(hoverTipRoot, "Text", AvTextRole.Micro, "", TextAlignmentOptions.MidlineLeft);
+        AvText.Fit(hoverTipText, false);
+        hoverTipText.overflowMode = TextOverflowModes.Ellipsis;
+        hoverTipText.raycastTarget = false;
+
+        hoverTipRoot.gameObject.SetActive(false);
+    }
+
+    private void UpdateHoverTooltip(byte side, int topoRev, int countersRev, int styleGen)
+    {
+        bool show = hoveredKind != StrMapHitKind.None &&
+                    hoveredId > 0 &&
+                    !StrCommanderController.IsDragging &&
+                    !UnitControlState.IsFireControlMapActive &&
+                    !MapPicker.IsBusy &&
+                    !MapContextCard.Visible;
+
+        if (!show)
+        {
+            AvBind.Active(hoverTipRoot, false);
+            return;
+        }
+
+        EnsureHoverTip();
+        if (styleGen != lastTipStyleGen)
+        {
+            lastTipStyleGen = styleGen;
+            MfdChromeLay.PaintSmoked(hoverTipPlate, solid: true);
+            hoverTipText.color = AvInk.Ink;
+        }
+
+        bool textDirty =
+            hoveredKind != lastTipKind ||
+            hoveredId != lastTipId ||
+            topoRev != lastTipTopoRev ||
+            countersRev != lastTipCountersRev ||
+            !hoverTipRoot.gameObject.activeSelf;
+
+        if (textDirty)
+        {
+            lastTipKind = hoveredKind;
+            lastTipId = hoveredId;
+            lastTipTopoRev = topoRev;
+            lastTipCountersRev = countersRev;
+
+            string text = FormatHoverReadout(side, hoveredKind, hoveredId, out Color accent);
+            if (string.IsNullOrEmpty(text))
+            {
+                AvBind.Active(hoverTipRoot, false);
+                return;
+            }
+
+            AvBind.Active(hoverTipRoot, true);
+            hoverTipRail.color = accent;
+            AvText.Set(hoverTipText, text);
+
+            const float h = 20f;
+            float w = Mathf.Clamp(AvText.Width(hoverTipText) + 18f, 96f, 340f);
+            hoverTipRoot.sizeDelta = new Vector2(w, h);
+            MfdChromeLay.Place(hoverTipRail.rectTransform, new Rect(2f, -3f, 3f, h - 6f));
+            MfdChromeLay.Place(hoverTipText.rectTransform, new Rect(9f, 0f, w - 13f, h));
+        }
+
+        Rect vp = rectTransform.rect;
+        Vector2 size = hoverTipRoot.sizeDelta;
+        float tx = hoveredCenter.x + 12f;
+        float ty = hoveredCenter.y + hoveredRadius + 6f;
+        if (tx + size.x > vp.xMax - 8f) tx = hoveredCenter.x - size.x - 12f;
+        if (ty + size.y > vp.yMax - 8f) ty = hoveredCenter.y - hoveredRadius - size.y - 6f;
+        tx = Mathf.Clamp(tx, vp.xMin + 8f, Mathf.Max(vp.xMin + 8f, vp.xMax - size.x - 8f));
+        ty = Mathf.Clamp(ty, vp.yMin + 8f, Mathf.Max(vp.yMin + 8f, vp.yMax - size.y - 8f));
+        hoverTipRoot.anchoredPosition = new Vector2(tx, ty);
+    }
+
+    private static string FormatHoverReadout(byte side, StrMapHitKind kind, int id, out Color accent)
+    {
+        accent = AvStyleHost.FuiColor("picked", AvTheme.Picked);
+        if (!WarState.Available || id <= 0) return string.Empty;
+        WarSnapshotView snap = WarState.ViewerSnapshot;
+
+        switch (kind)
+        {
+            case StrMapHitKind.Front:
+                if (snap.Fronts != null)
+                {
+                    for (int i = 0; i < snap.Fronts.Count; i++)
+                    {
+                        WarFrontView f = snap.Fronts[i];
+                        if (f.Id != id) continue;
+                        accent = f.Posture == WarPosture.Breakthrough ? AvInk.Hostile
+                            : f.Posture == WarPosture.Advance ? AvInk.State(AvState.Caution)
+                            : AvInk.Friendly;
+                        return StrGeneralSeatModel.FrontLabel(in snap, f) + " · " +
+                               StrGeneralSeatModel.PostureShort(f.Posture) + " · " +
+                               f.GroupCount.ToString(CultureInfo.InvariantCulture) + " GRP";
+                    }
+                }
+                return string.Empty;
+
+            case StrMapHitKind.Group:
+                if (snap.Groups != null)
+                {
+                    for (int i = 0; i < snap.Groups.Length; i++)
+                    {
+                        WarGroupView g = snap.Groups[i];
+                        if (g.Id != id) continue;
+                        accent = AvInk.Friendly;
+                        string loc = g.FrontId > 0
+                            ? "FRONT #" + g.FrontId.ToString(CultureInfo.InvariantCulture)
+                            : StrGeneralSeatModel.GroupMissionLabel(g.Mission).ToUpperInvariant();
+                        int rdy = Mathf.RoundToInt(Mathf.Clamp01(g.Readiness) * 100f);
+                        return g.Name.ToUpperInvariant() + " · " +
+                               g.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" + g.MaxCount.ToString(CultureInfo.InvariantCulture) +
+                               " · " + loc + " · RDY " + rdy.ToString(CultureInfo.InvariantCulture) + "%";
+                    }
+                }
+                return string.Empty;
+
+            case StrMapHitKind.AirPackage:
+                if (snap.AirPackages != null)
+                {
+                    for (int i = 0; i < snap.AirPackages.Length; i++)
+                    {
+                        WarAirPackageView p = snap.AirPackages[i];
+                        if (p.Id != id) continue;
+                        accent = AvInk.Select;
+                        return p.Callsign.ToUpperInvariant() + " · " +
+                               p.AliveCount.ToString(CultureInfo.InvariantCulture) + "/" + p.PlannedCount.ToString(CultureInfo.InvariantCulture) + " " +
+                               StrGeneralSeatModel.AirPackageKindShort(p.Kind) + " · " +
+                               StrGeneralSeatModel.AirPhaseLabel(p.Phase);
+                    }
+                }
+                return string.Empty;
+
+            case StrMapHitKind.General:
+                if (snap.Generals != null)
+                {
+                    for (int i = 0; i < snap.Generals.Length; i++)
+                    {
+                        WarGeneralView g = snap.Generals[i];
+                        if (g.Id != id) continue;
+                        accent = AvStyleHost.FuiColor("picked", AvTheme.Picked);
+                        return g.Name.ToUpperInvariant() + " · " +
+                               StrGeneralSeatModel.GeneralStatusLabel(in g) + " · " +
+                               StrGeneralSeatModel.GeneralAttachmentLabel(in snap, in g).ToUpperInvariant();
+                    }
+                }
+                return string.Empty;
+
+            case StrMapHitKind.Zone:
+                if (snap.Zones != null)
+                {
+                    for (int i = 0; i < snap.Zones.Count; i++)
+                    {
+                        WarZoneView z = snap.Zones[i];
+                        if (z.Id != id) continue;
+                        accent = z.Owner == side ? AvInk.Friendly : z.Owner == 0 ? AvInk.Dim : AvInk.Hostile;
+                        string ownerWord = z.Owner == side ? "FRIENDLY" : z.Owner == 0 ? "NEUTRAL" : "HOSTILE";
+                        int str = Mathf.RoundToInt(Mathf.Clamp01(z.Strength) * 100f);
+                        return z.Name.ToUpperInvariant() + " · " + ownerWord + " " + str.ToString(CultureInfo.InvariantCulture) + "%";
+                    }
+                }
+                return string.Empty;
+
+            default:
+                return string.Empty;
+        }
     }
 
     private void RebuildHitCache(DynamicMap map, byte localSide, bool projected)
@@ -277,21 +522,21 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
 
         Matrix4x4 toSurface = rectTransform.worldToLocalMatrix * map.mapImage.transform.localToWorldMatrix;
         float factor = map.mapDisplayFactor;
-        WarSnapshotView snap = WarState.Snapshot;
+        WarSnapshotView snap = WarState.ViewerSnapshot;
 
-        // 1. Friendly Brigades (highest pick priority).
-        WarBrigadeView[] brigades = snap.Brigades;
-        if (brigades != null)
+        // 1. Friendly Battle Groups (highest pick priority).
+        WarGroupView[] groups = snap.Groups;
+        if (groups != null)
         {
-            for (int i = 0; i < brigades.Length; i++)
+            for (int i = 0; i < groups.Length; i++)
             {
-                WarBrigadeView b = brigades[i];
-                if (b.Side != localSide || b.AliveCount <= 0) continue;
-                if (!TryProjectToLocal(b.X, b.Z, projected, factor, in toSurface, out Vector2 pt)) continue;
+                WarGroupView g = groups[i];
+                if (g.Side != localSide || g.AliveCount <= 0) continue;
+                if (!TryProjectToLocal(g.X, g.Z, projected, factor, in toSurface, out Vector2 pt)) continue;
                 targets.Add(new HitTarget
                 {
-                    Kind = StrMapHitKind.Brigade,
-                    Id = b.Id,
+                    Kind = StrMapHitKind.Group,
+                    Id = g.Id,
                     Local = pt,
                     Radius = CounterHitRadiusPx,
                     Friendly = true,
@@ -299,7 +544,27 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
             }
         }
 
-        // 2. Friendly Generals.
+        // 2. Friendly Air Packages.
+        WarAirPackageView[] airPackages = snap.AirPackages;
+        if (airPackages != null)
+        {
+            for (int i = 0; i < airPackages.Length; i++)
+            {
+                WarAirPackageView p = airPackages[i];
+                if (p.Side != localSide || p.AliveCount <= 0) continue;
+                if (!TryProjectToLocal(p.X, p.Z, projected, factor, in toSurface, out Vector2 pt)) continue;
+                targets.Add(new HitTarget
+                {
+                    Kind = StrMapHitKind.AirPackage,
+                    Id = p.Id,
+                    Local = pt,
+                    Radius = CounterHitRadiusPx,
+                    Friendly = true,
+                });
+            }
+        }
+
+        // 3. Friendly Generals.
         WarGeneralView[] generals = snap.Generals;
         if (generals != null)
         {
@@ -319,7 +584,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
             }
         }
 
-        // 3. Friendly Frontlines (both anchor pin and polyline segments).
+        // 4. Friendly Frontlines (both anchor pin and polyline segments).
         IReadOnlyList<WarFrontView> fronts = snap.Fronts;
         for (int i = 0; i < fronts.Count; i++)
         {
@@ -356,7 +621,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
             }
         }
 
-        // 4. Zones (used for Garrison / General / Offensive / Context menu).
+        // 5. Zones (used for Defend/Garrison, AirPackage, DeployGroup, AssignGeneral, Context menu).
         IReadOnlyList<WarZoneView> zones = snap.Zones;
         for (int i = 0; i < zones.Count; i++)
         {
@@ -403,14 +668,44 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         }
     }
 
+    private bool PickLocalCached(Vector2 local, bool includeZones, out StrMapHitKind kind, out int id, out HitTarget best)
+    {
+        int frame = Time.frameCount;
+        if (cachedPickFrame == frame &&
+            cachedPickIncludeZones == includeZones &&
+            (local - cachedPickLocal).sqrMagnitude <= 0.25f)
+        {
+            kind = cachedPickKind;
+            id = cachedPickId;
+            best = cachedPickTarget;
+            return cachedPickHit;
+        }
+
+        bool hit = PickLocal(local, includeZones, out kind, out id, out best);
+        cachedPickFrame = frame;
+        cachedPickLocal = local;
+        cachedPickIncludeZones = includeZones;
+        cachedPickHit = hit;
+        cachedPickKind = kind;
+        cachedPickId = id;
+        cachedPickTarget = best;
+        return hit;
+    }
+
     private bool PickLocal(Vector2 local, bool includeZones, out StrMapHitKind kind, out int id, out HitTarget best)
     {
         kind = StrMapHitKind.None;
         id = 0;
         best = default;
 
-        // Priority order: Brigade > General > Front (anchor or segment) > Zone.
-        if (PickByKind(local, StrMapHitKind.Brigade, out best))
+        // Priority order: Group > AirPackage > General > Front (anchor or segment) > Zone.
+        if (PickByKind(local, StrMapHitKind.Group, out best))
+        {
+            kind = best.Kind;
+            id = best.Id;
+            return true;
+        }
+        if (PickByKind(local, StrMapHitKind.AirPackage, out best))
         {
             kind = best.Kind;
             id = best.Id;
@@ -492,6 +787,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     {
         if (!isActiveAndEnabled || !activeUi || !DynamicMap.mapMaximized)
             return false;
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy)
+            return false;
         if (StrCommanderController.IsOverUiChrome(sp))
             return false;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, sp, eventCamera, out Vector2 local))
@@ -500,21 +797,22 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
             return false;
 
         StrMapTool armed = CommandOverlayState.ActiveStrTool;
-        if (armed != StrMapTool.None && StrCommanderController.LocalSeated)
+        if (armed != StrMapTool.None && StrCommanderController.LocalCanCommand)
             return !StrCommanderController.IsDragTool(armed);
 
-        return PickLocal(local, includeZones: false, out _, out _, out _);
+        return PickLocalCached(local, includeZones: false, out _, out _, out _);
     }
 
     public void OnPointerClick(PointerEventData eventData)
     {
         if (eventData == null || eventData.button != PointerEventData.InputButton.Left) return;
         if (!activeUi || boundMap == null) return;
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy) return;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, eventData.position, eventData.pressEventCamera, out Vector2 local))
             return;
 
         bool includeZones = CommandOverlayState.ActiveStrTool != StrMapTool.None;
-        PickLocal(local, includeZones, out StrMapHitKind kind, out int id, out _);
+        PickLocalCached(local, includeZones, out StrMapHitKind kind, out int id, out _);
 
         float wx = 0f;
         float wz = 0f;
@@ -546,42 +844,48 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     {
         vh.Clear();
         if (!activeUi || boundMap == null || boundMap.mapImage == null) return;
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy) return;
 
         bool projected = CommandOverlayState.MapProjection.IsActive;
         Matrix4x4 toSurface = rectTransform.worldToLocalMatrix * boundMap.mapImage.transform.localToWorldMatrix;
         float factor = boundMap.mapDisplayFactor;
 
-        // 1. Hover bracket around hovered Brigade / General / Front / Zone.
+        // 1. Hover bracket around hovered Battle Group / Air Package / General / Front / Zone.
         if (hoveredKind != StrMapHitKind.None)
         {
             Color32 bracketInk = hoveredKind == StrMapHitKind.Zone
                 ? AvInk.State(AvState.Caution).WithAlpha(0.95f)
-                : AvStyleHost.FuiColor("picked", AvTheme.Picked).WithAlpha(0.95f);
+                : hoveredKind == StrMapHitKind.AirPackage
+                    ? AvInk.Select.WithAlpha(0.95f)
+                    : AvStyleHost.FuiColor("picked", AvTheme.Picked).WithAlpha(0.95f);
             DrawCornerBrackets(vh, hoveredCenter, hoveredRadius + 2f, 5f, 2f, bracketInk);
         }
 
-        // 2. Live rubber-band drawing for Drag tools (Frontline, Fallback, Offensive Arrow).
+        // 2. Live rubber-band drawing for Drag tools (Attack Arrow, Defend Fallback Line / Garrison Snap).
         if (StrCommanderController.IsDragging)
         {
             StrMapTool dragTool = StrCommanderController.DragTool;
-            if (dragTool == StrMapTool.DrawFront || dragTool == StrMapTool.DrawFallback)
-                DrawRubberBandFront(vh, dragTool == StrMapTool.DrawFallback, projected, factor, in toSurface);
-            else if (dragTool == StrMapTool.DrawOffensive)
+            if (dragTool == StrMapTool.Attack)
                 DrawRubberBandOffensive(vh, projected, factor, in toSurface);
+            else if (dragTool == StrMapTool.Defend)
+                DrawRubberBandDefend(vh, projected, factor, in toSurface);
             return;
         }
 
-        // 3. Live cursor reticle when a 1-click STR tool is armed over the map.
+        // 3. Live cursor reticle when any STR tool is armed over the map.
         StrMapTool armed = CommandOverlayState.ActiveStrTool;
-        if (armed != StrMapTool.None && StrCommanderController.LocalSeated && !StrCommanderController.IsOverUiChrome(Input.mousePosition))
+        if (armed != StrMapTool.None && StrCommanderController.LocalCanCommand && !StrCommanderController.IsOverUiChrome(Input.mousePosition))
         {
             if (rectTransform.rect.Contains(hoverLocal))
             {
-                Color32 reticleInk = armed == StrMapTool.DrawOffensive
-                    ? AvInk.Hostile.WithAlpha(0.90f)
-                    : armed == StrMapTool.DrawFallback
-                        ? AvInk.State(AvState.Caution).WithAlpha(0.90f)
-                        : AvInk.Select.WithAlpha(0.90f);
+                Color32 reticleInk = armed switch
+                {
+                    StrMapTool.Attack => AvInk.Hostile.WithAlpha(0.92f),
+                    StrMapTool.Defend => AvInk.State(AvState.Caution).WithAlpha(0.92f),
+                    StrMapTool.AirPackage => AvInk.Select.WithAlpha(0.94f),
+                    StrMapTool.DeployGroup => AvInk.Friendly.WithAlpha(0.94f),
+                    _ => AvStyleHost.FuiColor("picked", AvTheme.Picked).WithAlpha(0.92f),
+                };
                 DrawRing(vh, hoverLocal, 12f, 1.8f, 16, reticleInk);
                 DrawLine(vh, hoverLocal + new Vector2(-17f, 0f), hoverLocal + new Vector2(-8f, 0f), 1.6f, reticleInk);
                 DrawLine(vh, hoverLocal + new Vector2(8f, 0f), hoverLocal + new Vector2(17f, 0f), 1.6f, reticleInk);
@@ -592,13 +896,24 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         _ = pointerInside;
     }
 
-    private void DrawRubberBandFront(
+    private void DrawRubberBandDefend(
         VertexHelper vh,
-        bool isFallback,
         bool projected,
         float factor,
         in Matrix4x4 toSurface)
     {
+        if (!StrCommanderController.IsDefendDragLine)
+        {
+            int snapZoneId = StrCommanderController.HoverSnapZoneId;
+            if (snapZoneId > 0 && WarState.TryGetZone(snapZoneId, out WarZoneView z) &&
+                TryProjectToLocal(z.X, z.Z, projected, factor, in toSurface, out Vector2 zp))
+            {
+                DrawRing(vh, zp, 20f, 2.4f, 20, AvInk.State(AvState.Caution).WithAlpha(0.95f));
+                DrawDiamond(vh, zp, 7f, 2f, AvInk.Friendly.WithAlpha(0.95f));
+            }
+            return;
+        }
+
         IReadOnlyList<WarPoint> pts = StrCommanderController.DragPoints;
         polyScratch.Clear();
         for (int i = 0; i < pts.Count; i++)
@@ -615,23 +930,15 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         if (polyScratch.Count < 2) return;
 
         Color32 shadow = AvInk.Ground.WithAlpha(0.85f);
-        Color32 mainInk = isFallback ? AvInk.State(AvState.Caution).WithAlpha(0.96f) : AvInk.Select.WithAlpha(0.96f);
+        Color32 mainInk = AvInk.State(AvState.Caution).WithAlpha(0.96f);
         Color32 nodeInk = AvStyleHost.FuiColor("picked", AvTheme.Picked).WithAlpha(0.98f);
 
         for (int i = 0; i < polyScratch.Count - 1; i++)
         {
             Vector2 a = polyScratch[i];
             Vector2 b = polyScratch[i + 1];
-            if (isFallback)
-            {
-                DrawDashedLine(vh, a, b, 10f, 6f, 4.6f, shadow);
-                DrawDashedLine(vh, a, b, 10f, 6f, 2.8f, mainInk);
-            }
-            else
-            {
-                DrawLine(vh, a, b, 5.2f, shadow);
-                DrawLine(vh, a, b, 3.0f, mainInk);
-            }
+            DrawDashedLine(vh, a, b, 10f, 6f, 4.6f, shadow);
+            DrawDashedLine(vh, a, b, 10f, 6f, 2.8f, mainInk);
         }
 
         DrawDiamond(vh, polyScratch[0], 5.5f, 2f, nodeInk);
@@ -661,7 +968,11 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
 
         Vector2 delta = b - a;
         float dist = delta.magnitude;
-        if (dist < 10f) return;
+        if (dist < 10f)
+        {
+            if (snapped) DrawRing(vh, b, 19f, 2.4f, 20, AvInk.Hostile.WithAlpha(0.95f));
+            return;
+        }
 
         Vector2 dir = delta / dist;
         Vector2 perp = new Vector2(-dir.y, dir.x);
@@ -687,7 +998,6 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
             prev = pt;
         }
 
-        // Bold HoI4 arrowhead at tip.
         Vector2 headPerp = new Vector2(-lastDir.y, lastDir.x);
         Vector2 tip = b + lastDir * 4f;
         Vector2 leftWing = b - lastDir * 15f + headPerp * 11f;

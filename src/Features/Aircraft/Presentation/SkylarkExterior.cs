@@ -450,7 +450,7 @@ internal static class SkylarkExterior
 internal static class SkylarkDucts
 {
     internal const int Blades = 7;
-    private const int Segments = 60, MidSegments = 30, LodSegments = 20, Facets = 10, HubSegments = 20, HubMidSegments = 14, HubLodSegments = 10, Stators = 9;
+    private const int Segments = 64, MidSegments = 32, LodSegments = 16, Facets = 16, HubSegments = 20, HubMidSegments = 14, HubLodSegments = 10, Stators = 9;
     private const float Throat = 1.075f, ThroatTop = .05f, ThroatEnd = -.03f, Cowl = 1.15f, ChineZ = .04f, LipZ = .12f, LipR = 1.11f, Nose = .03f;
     private const float AftChineZ = -.14f, AftChineR = 1.138f, FacetTop = .07f;
     private const float TeZ = -.27f, TeIn = 1.10f, TeOut = 1.112f, TipRadius = 1.06f, HubRadius = .16f, RotorZ = .02f, PatchUv = .0002f;
@@ -620,32 +620,35 @@ internal static class SkylarkDucts
         filter.sharedMesh = mesh;
     }
 
-    // Replaces each flat prefab exit vane with a profiled NACA-0012 aerofoil louvre (.18 m chord) and machined end trunnion pins
+    // Replaces each flat prefab exit vane with a profiled NACA-0012 aerofoil louvre and machined end trunnion pins
     // aligned along the vane's existing hinge axis (duct local X), tucked cleanly inside the diffuser exit so SkylarkAnimation
-    // yaw deflection (+/-15 deg) clears both the stators and the diffuser liner.
+    // yaw deflection (+/-15 deg) clears both the stators (TE at z = -.178) and the diffuser trailing edge (z = -.270).
     private static void BuildExitVane(Transform duct, Transform vane)
     {
         MeshFilter filter = vane.GetComponent<MeshFilter>();
         if (filter == null) return;
         vane.localScale = Vector3.one;
         Vector3 lp = vane.localPosition;
-        lp.z = -.205f;
+        lp.z = -.224f;
         vane.localPosition = lp;
 
         float y0 = lp.y;
         float zPivot = lp.z;
-        float halfSpan = Mathf.Sqrt(Mathf.Max(.04f, TeIn * TeIn - y0 * y0)) - .015f;
-        const float chord = .18f;
+        float linerR = LinerRadius(zPivot);
+        float halfSpan = Mathf.Sqrt(Mathf.Max(.04f, linerR * linerR - y0 * y0)) - .015f;
+        const float chord = .086f;
         const float tc = .12f;
-        float zLe = zPivot + chord * .35f;
+        float zLe = zPivot + chord * .5f;
 
         var vertices = new List<Vector3>();
+        var uvs = new List<Vector2>();
         var triangles = new List<int>();
         int ring = FoilX.Length;
         float[] stations = { -halfSpan, -halfSpan * .5f, 0f, halfSpan * .5f, halfSpan };
         for (int s = 0; s < stations.Length; s++)
         {
             float xPos = stations[s];
+            float vCoord = s / (float)(stations.Length - 1);
             for (int i = 0; i < ring; i++)
             {
                 float fx = FoilX[i];
@@ -653,6 +656,7 @@ internal static class SkylarkDucts
                 float y = y0 + chord * (i <= 7 ? half : -half);
                 float z = zLe - chord * fx;
                 vertices.Add(new Vector3(xPos, y, z));
+                uvs.Add(new Vector2(fx, vCoord));
             }
         }
         for (int s = 0; s + 1 < stations.Length; s++)
@@ -668,26 +672,39 @@ internal static class SkylarkDucts
                 AddOrientedTriangle(vertices, triangles, a, c, d, outward);
             }
         }
-        // End caps + machined trunnion pins anchored into the diffuser liner
+        // Duplicated-ring hard-normal end caps + capped machined trunnion pins clamped inside the outer cowl skin.
         foreach (int end in new[] { 0, stations.Length - 1 })
         {
             float dir = end == 0 ? -1f : 1f;
             int row = end * ring;
+            int capRing = vertices.Count;
+            for (int i = 0; i < ring; i++)
+            {
+                vertices.Add(vertices[row + i]);
+                uvs.Add(new Vector2(FoilX[i], i <= 7 ? 0.85f : 0.15f));
+            }
             int capCenter = vertices.Count;
             vertices.Add(new Vector3(stations[end], y0, zPivot));
+            uvs.Add(new Vector2(0.5f, 0.5f));
             for (int i = 0; i < ring; i++)
-                AddOrientedTriangle(vertices, triangles, capCenter, row + i, row + (i + 1) % ring, Vector3.right * dir);
+                AddOrientedTriangle(vertices, triangles, capCenter, capRing + i, capRing + (i + 1) % ring, Vector3.right * dir);
 
             const int pinSides = 8;
             const float pinR = .013f;
-            float x0 = stations[end], x1 = stations[end] + dir * .035f;
+            float endAng = Mathf.Atan2(y0, dir * halfSpan);
+            float maxX = Mathf.Sqrt(Mathf.Max(.04f, Mathf.Pow(SkinRadius(endAng, zPivot) - .008f, 2f) - y0 * y0));
+            float pinLen = Mathf.Max(.008f, Mathf.Min(.020f, maxX - halfSpan));
+            float x0 = stations[end], x1 = stations[end] + dir * pinLen;
             int pBase = vertices.Count;
             for (int i = 0; i < pinSides; i++)
             {
                 float ang = i * Mathf.PI * 2f / pinSides;
                 float py = y0 + Mathf.Cos(ang) * pinR, pz = zPivot + Mathf.Sin(ang) * pinR;
+                float pu = i / (float)pinSides;
                 vertices.Add(new Vector3(x0, py, pz));
+                uvs.Add(new Vector2(pu, 0f));
                 vertices.Add(new Vector3(x1, py, pz));
+                uvs.Add(new Vector2(pu, 1f));
             }
             for (int i = 0; i < pinSides; i++)
             {
@@ -697,9 +714,22 @@ internal static class SkylarkDucts
                 AddOrientedTriangle(vertices, triangles, a0, a1, b1, outDir);
                 AddOrientedTriangle(vertices, triangles, a0, b1, b0, outDir);
             }
+            // Close the outer end of the trunnion pin.
+            int pinCapBase = vertices.Count;
+            for (int i = 0; i < pinSides; i++)
+            {
+                float ang = i * Mathf.PI * 2f / pinSides;
+                vertices.Add(new Vector3(x1, y0 + Mathf.Cos(ang) * pinR, zPivot + Mathf.Sin(ang) * pinR));
+                uvs.Add(new Vector2(0.5f + 0.5f * Mathf.Cos(ang), 0.5f + 0.5f * Mathf.Sin(ang)));
+            }
+            int pinCapCenter = vertices.Count;
+            vertices.Add(new Vector3(x1, y0, zPivot));
+            uvs.Add(new Vector2(0.5f, 0.5f));
+            for (int i = 0; i < pinSides; i++)
+                AddOrientedTriangle(vertices, triangles, pinCapCenter, pinCapBase + i, pinCapBase + (i + 1) % pinSides, Vector3.right * dir);
         }
 
-        filter.sharedMesh = Into(FoilMesh("BS_Skylark_ExitVane", vertices, triangles), duct, vane);
+        filter.sharedMesh = Into(FoilMesh("BS_Skylark_ExitVane", vertices, uvs, triangles), duct, vane);
         if (vane.TryGetComponent(out Renderer renderer))
             renderer.sharedMaterials = new[] { SkylarkMeshKit.Graphite };
     }
@@ -772,39 +802,42 @@ internal static class SkylarkDucts
     private static Mesh BladeDisc(float spin)
     {
         var vertices = new List<Vector3>();
+        var uvs = new List<Vector2>();
         var triangles = new List<int>();
         for (int k = 0; k < Blades; k++)
-            Foil(vertices, triangles, 8, k * Mathf.PI * 2f / Blades, spin, true, f => (Mathf.Lerp(BladeRoot, TipRadius, f), -spin * .20f * f * f,
+            Foil(vertices, uvs, triangles, 8, k * Mathf.PI * 2f / Blades, spin, true, f => (Mathf.Lerp(BladeRoot, TipRadius, f), -spin * .20f * f * f,
                 BladePlane(f), Mathf.Lerp(.14f, .16f, f) + .055f * Mathf.Sin(Mathf.PI * Mathf.Pow(f, .78f)),
                 Mathf.Lerp(46f, 20f, Mathf.Pow(f, .7f)) * Mathf.Deg2Rad, Mathf.Lerp(.08f, .032f, f), .042f));
-        return FoilMesh("BS_Skylark_FanBlades", vertices, triangles);
+        return FoilMesh("BS_Skylark_FanBlades", vertices, uvs, triangles);
     }
 
     // Nine slim cambered exit de-swirl stators (coprime with 7 blades) from the tail cone to the diffuser wall, clearing the exit vanes.
     private static Mesh StatorRing(float spin)
     {
         var vertices = new List<Vector3>();
+        var uvs = new List<Vector2>();
         var triangles = new List<int>();
         for (int k = 0; k < Stators; k++)
-            Foil(vertices, triangles, 4, (k + .5f) * Mathf.PI * 2f / Stators, -spin, false, f =>
+            Foil(vertices, uvs, triangles, 4, (k + .5f) * Mathf.PI * 2f / Stators, -spin, false, f =>
             {
                 float z = -.065f - .065f * f;
                 return (Mathf.Lerp(HubRadius - .03f, LinerRadius(z) + .01f, f), -spin * .08f * f, z, Mathf.Lerp(.12f, .10f, f),
                     74f * Mathf.Deg2Rad, .08f, .045f);
             });
-        return FoilMesh("BS_Skylark_DuctStators", vertices, triangles);
+        return FoilMesh("BS_Skylark_DuctStators", vertices, uvs, triangles);
     }
 
     // Lofts one aerofoil along span stations f = 0..1. Each station is a section at radius r in the (tangential u, axial z)
     // plane, wrapped onto that cylinder: chord pitched beta above the disc plane, leading edge toward +z and toward `lead` u.
-    private static void Foil(List<Vector3> vertices, List<int> triangles, int stations, float azimuth, float lead, bool capTip,
+    private static void Foil(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles, int stations, float azimuth, float lead, bool capTip,
         Func<float, (float r, float u, float z, float chord, float beta, float thickness, float camber)> at)
     {
         int ring = FoilX.Length, first = vertices.Count;
         var centres = new Vector3[stations];
         for (int s = 0; s < stations; s++)
         {
-            (float r, float u, float z, float chord, float beta, float tc, float m) = at(s / (stations - 1f));
+            float spanFrac = s / (stations - 1f);
+            (float r, float u, float z, float chord, float beta, float tc, float m) = at(spanFrac);
             var along = new Vector2(lead * Mathf.Cos(beta), Mathf.Sin(beta));
             var up = new Vector2(-lead * Mathf.Sin(beta), Mathf.Cos(beta));
             Vector2 le = new Vector2(u, z) + along * (chord * .5f);
@@ -813,6 +846,7 @@ internal static class SkylarkDucts
                 float x = FoilX[i], half = NacaHalfThickness(x, tc);
                 Vector2 p = le - along * (chord * x) + up * (chord * (4f * m * x * (1f - x) + (i <= 7 ? half : -half)));
                 vertices.Add(Wrap(r, azimuth, p));
+                uvs.Add(new Vector2(x, spanFrac));
             }
             centres[s] = Wrap(r, azimuth, new Vector2(u, z));
         }
@@ -863,14 +897,47 @@ internal static class SkylarkDucts
         return builder;
     }
 
-    private static Mesh FoilMesh(string name, List<Vector3> vertices, List<int> triangles)
+    private static Mesh FoilMesh(string name, List<Vector3> vertices, List<Vector2> uvs, List<int> triangles)
     {
         var mesh = new Mesh { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
         mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uvs);
         mesh.SetTriangles(triangles, 0);
-        mesh.SetUVs(0, new Vector2[vertices.Count]);
         mesh.RecalculateNormals();
+        Vector3[] normals = mesh.normals;
+        if (normals != null && normals.Length > 0)
+        {
+            bool fixedNorm = false;
+            for (int i = 0; i < normals.Length; i++)
+            {
+                Vector3 n = normals[i];
+                float lenSq = n.sqrMagnitude;
+                if (!(lenSq >= 1e-6f) || float.IsInfinity(lenSq)) { normals[i] = Vector3.up; fixedNorm = true; }
+                else if (Mathf.Abs(lenSq - 1f) > 1e-3f) { normals[i] = n / Mathf.Sqrt(lenSq); fixedNorm = true; }
+            }
+            if (fixedNorm) mesh.normals = normals;
+        }
         mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        Vector4[] tangents = mesh.tangents;
+        if (tangents != null && tangents.Length > 0)
+        {
+            bool fixedTan = false;
+            for (int i = 0; i < tangents.Length; i++)
+            {
+                Vector4 t = tangents[i];
+                float lenSq = t.x * t.x + t.y * t.y + t.z * t.z;
+                if (!(lenSq >= 1e-6f) || float.IsInfinity(lenSq))
+                {
+                    Vector3 n = normals != null && i < normals.Length ? normals[i] : Vector3.up;
+                    Vector3 fb = Mathf.Abs(n.y) < 0.9f ? Vector3.Cross(n, Vector3.up) : Vector3.Cross(n, Vector3.right);
+                    fb.Normalize();
+                    tangents[i] = new Vector4(fb.x, fb.y, fb.z, 1f);
+                    fixedTan = true;
+                }
+            }
+            if (fixedTan) mesh.tangents = tangents;
+        }
         return mesh;
     }
 
@@ -978,6 +1045,7 @@ internal static class SkylarkDucts
         (z >= FacetTop ? Mathf.Clamp01((LipZ - z) / (LipZ - FacetTop)) : z <= AftChineZ ? Mathf.Clamp01((z - TeZ) / (AftChineZ - TeZ)) : 1f);
 
     private static float SkinRadius(float angle, float z) => Outer(z) * Facet(angle, z);
+    internal static float SkinRadiusAt(float angle, float z) => SkinRadius(angle, z);
 
     // Inner wall radius: a short straight throat, then the diffuser flares quadratically to the exit.
     private static float LinerRadius(float z)
@@ -1143,6 +1211,8 @@ internal static class SkylarkDucts
         int prevEndRing = -1;
         int prevEndVertex = -1;
         int prevMat = -1;
+        bool prevFaceted = false;
+        int[] prevFacetEndRings = faceted >= 0 ? new int[Facets] : null;
         Vector2 prevN1 = default;
         for (int i = 0; i < n; i++)
         {
@@ -1166,35 +1236,62 @@ internal static class SkylarkDucts
             List<int> tris = triangles[mat];
             if (material[i] == faceted)
             {
+                bool weldFacet = prevFaceted
+                    && prevFacetEndRings != null
+                    && prevEndVertex == i
+                    && prevMat == mat
+                    && (creases == null || !creases.Contains(i))
+                    && Vector2.Dot(prevN1, n0) > .999f;
                 prevEndRing = -1;
                 // One strip per facet, split at the corners so the facet edges stay crisp; inside a facet the normal leans from the
                 // round radial toward the facet's flat by the same weight that shapes it, so the shading stays smooth.
+                // Consecutive smooth non-crease rings weld onto the previous strip's trailing ring (~55% fewer cowl split verts).
                 int perFacet = segments / Facets;
                 for (int k = 0; k < Facets; k++)
                 {
                     float flatAngle = k * Mathf.PI * 2f / Facets;
                     var flat = new Vector3(Mathf.Cos(flatAngle), Mathf.Sin(flatAngle), 0f);
-                    int strip = vertices.Count;
+                    int startStrip;
+                    if (weldFacet)
+                    {
+                        startStrip = prevFacetEndRings[k];
+                    }
+                    else
+                    {
+                        startStrip = vertices.Count;
+                        for (int j = 0; j <= perFacet; j++)
+                        {
+                            float ang = flatAngle + (j - perFacet * .5f) * Mathf.PI * 2f / segments;
+                            var radial = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
+                            vertices.Add(radial * (p0.x * Facet(ang, p0.y)) + Vector3.forward * p0.y);
+                            normals.Add((Vector3.Lerp(radial, flat, FacetWeight(p0.y)).normalized * n0.x + Vector3.forward * n0.y).normalized);
+                            uvs.Add(new Vector2((k * perFacet + j) * 16f / segments, arc * 4f));
+                        }
+                    }
+                    int endStrip = vertices.Count;
                     for (int j = 0; j <= perFacet; j++)
                     {
                         float ang = flatAngle + (j - perFacet * .5f) * Mathf.PI * 2f / segments;
                         var radial = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
-                        vertices.Add(radial * (p0.x * Facet(ang, p0.y)) + Vector3.forward * p0.y);
                         vertices.Add(radial * (p1.x * Facet(ang, p1.y)) + Vector3.forward * p1.y);
-                        normals.Add((Vector3.Lerp(radial, flat, FacetWeight(p0.y)).normalized * n0.x + Vector3.forward * n0.y).normalized);
                         normals.Add((Vector3.Lerp(radial, flat, FacetWeight(p1.y)).normalized * n1.x + Vector3.forward * n1.y).normalized);
-                        uvs.Add(new Vector2((k * perFacet + j) * 16f / segments, arc * 4f));
                         uvs.Add(new Vector2((k * perFacet + j) * 16f / segments, (arc + length) * 4f));
                     }
                     for (int j = 0; j < perFacet; j++)
                     {
-                        int a0 = strip + j * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3;
+                        int a0 = startStrip + j, b0 = endStrip + j, a1 = a0 + 1, b1 = b0 + 1;
                         AddQuad(tris, a0, b0, b1, a1, forward);
                     }
+                    if (prevFacetEndRings != null) prevFacetEndRings[k] = endStrip;
                 }
+                prevFaceted = true;
+                prevEndVertex = (i + 1) % n;
+                prevMat = mat;
+                prevN1 = n1;
                 arc += length;
                 continue;
             }
+            prevFaceted = false;
 
             void EmitRing(Vector2 p, Vector2 nr, float v)
             {
@@ -1808,10 +1905,11 @@ internal static class SkylarkWreckArt
                 for (int k = 0; k < 4; k++)
                 {
                     float ang = (k * 1.45f + d * .7f);
-                    float r = 1.148f;
+                    float zMid = k % 2 == 0 ? -.02f : -.11f;
+                    float r = SkylarkDucts.SkinRadiusAt(ang, zMid) + .004f;
                     var radial = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
                     var tangent = new Vector3(-radial.y, radial.x, 0f);
-                    Vector3 center = radial * r + Vector3.forward * (k % 2 == 0 ? -.02f : -.11f);
+                    Vector3 center = radial * r + Vector3.forward * zMid;
                     scorch.Quad(
                         center - tangent * .18f + Vector3.forward * .07f,
                         center + tangent * .18f + Vector3.forward * .06f,

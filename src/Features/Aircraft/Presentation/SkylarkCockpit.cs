@@ -7,6 +7,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Airframes;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using TMPro;
@@ -433,15 +434,39 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
     // EV, coil, C2 and gear already show on the dial, charge bar, TX lamp and gear lamps, so the block keeps only these four.
     private static readonly string[] AnnunciatorLabels = { "BST", "BAT", "FUL", "CNP" };
     private static readonly string[] KeypadLegends = { "1", "2", "3", "CLR", "4", "5", "6", "ENT", "7", "8", "9", "0" };
-    private static readonly Color LedOff = new Color(.04f, .05f, .055f);
-    private static readonly Color LedGreen = new Color(.14f, .95f, .34f);
-    private static readonly Color LedAmber = new Color(1f, .62f, .12f);
-    private static readonly Color LedRed = new Color(1f, .18f, .14f);
-    private static readonly Color LedCyan = new Color(.18f, .86f, 1f);
-    private static readonly Color LegendOnLamp = new Color(.03f, .04f, .04f);
-    private static readonly Color LegendPowered = new Color(.64f, .72f, .74f);
-    private static readonly Color LegendDark = new Color(.45f, .50f, .52f);
-    private static readonly Color KeyBacklight = new Color(.40f, .72f, .54f);
+    private static bool paletteCached;
+    private static CockpitThemePalette uiPalette;
+    private static Color LedOff;
+    private static Color LedGreen;
+    private static Color LedAmber;
+    private static Color LedRed;
+    private static Color LedCyan;
+    private static Color LegendOnLamp;
+    private static Color LegendPowered;
+    private static Color LegendDark;
+    private static Color KeyBacklight;
+
+    internal static CockpitThemePalette UiPalette
+    {
+        get
+        {
+            if (!paletteCached)
+            {
+                paletteCached = true;
+                uiPalette = CockpitThemePalette.Resolve(CockpitThemePreset.SkylarkEvtol);
+                LedOff = uiPalette.Ground;
+                LedGreen = uiPalette.Ready;
+                LedAmber = uiPalette.Caution;
+                LedRed = uiPalette.Danger;
+                LedCyan = uiPalette.Accent;
+                LegendOnLamp = uiPalette.Ground;
+                LegendPowered = uiPalette.Ink;
+                LegendDark = uiPalette.Dim;
+                KeyBacklight = uiPalette.Accent;
+            }
+            return uiPalette;
+        }
+    }
 
     // Faces the parts sit on: cheek plates stand 3 mm proud of the fascia, deck and wall plates stand proud of the pack surfaces.
     private const float CheekFace = -.003f, DeckFace = -.003f, WallFace = -.0045f;
@@ -476,17 +501,25 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
     private NavLights navLights;
     private Renderer navSourceLens, landingLens;
     private Canopy canopy;
+    [SerializeField] private SkylarkFlightStrip flightStrip;
+    [SerializeField] private Renderer tacScreenRenderer;
+    [SerializeField] private Renderer[] bootWaveLeds;
+    [SerializeField] private int bootLayer;
+    private AircraftBootSequence bootSequence;
+    private Canvas bootCanvas;
     private SkylarkFlightMode flight;
     private SkylarkDrive drive;
+    private SkylarkDamage damage;
     private SkylarkMast mast;
     private SkylarkTurret turret;
     private ControlInputs inputs;
     private MaterialPropertyBlock mpb;
     private readonly Color[] annCols = new Color[4];
     private float gearPos, modePos, driveAngle, mastPos, armPos, canopyPos, shotFlash;
+    private float faultHoldTimer, lastCockpitHp = -1f, lastFanCap = 1f;
     private int lastShots = -1;
     private float nextSlow;
-    private bool powered;
+    private bool powered, bootSeeded;
 
     internal static SkylarkCockpitDetails Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
     {
@@ -510,7 +543,10 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
 
         BuildFascia(root, layer, font);
         Transform stripMount = FasciaMount("FlightStripMount", root, CheekTopIn(-1f), CheekTopIn(1f), layer);
-        SkylarkFlightStrip.Install(owner, cockpitPart, stripMount);
+        flightStrip = SkylarkFlightStrip.Install(owner, cockpitPart, stripMount);
+        if (nodes.TryGetValue("Tacscreen", out Transform tacNode) && tacNode != null)
+            tacScreenRenderer = tacNode.GetComponent<Renderer>();
+        bootLayer = layer;
         BuildLeftCheek(font, root, layer);
         BuildRightCheek(font, root, layer);
         BuildThrottleQuadrant(font, root, layer);
@@ -608,6 +644,73 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
 
         legendLamps = buildLamps.ToArray();
         legendTexts = buildLegends.ToArray();
+
+        // Pre-allocate flat LED wave array for synchronized AircraftBootSequence cascade (zero alloc in LateUpdate).
+        var waveList = new List<Renderer>(16);
+        if (gearWheelLeds != null)
+            for (int i = 0; i < gearWheelLeds.Length; i++)
+                if (gearWheelLeds[i] != null) waveList.Add(gearWheelLeds[i]);
+        if (coilChargeLeds != null)
+            for (int i = 0; i < coilChargeLeds.Length; i++)
+                if (coilChargeLeds[i] != null) waveList.Add(coilChargeLeds[i]);
+        if (annunciatorLeds != null)
+            for (int i = 0; i < annunciatorLeds.Length; i++)
+                if (annunciatorLeds[i] != null) waveList.Add(annunciatorLeds[i]);
+        bootWaveLeds = waveList.ToArray();
+    }
+
+    // Builds the 512x320 world-space Mercator-grade boot canvas at runtime on each spawned aircraft (so
+    // AircraftBootSequence's non-serialized runtime buffers and timelines are always freshly initialized).
+    // Tangent to the center chord of the concave Tacscreen, offset 52 mm toward the pilot along face normal so all
+    // four corners clear the curved arc (sagitta ~26 mm at ±0.20 m) with >= 33 mm margin and no native card poke-through.
+    private void BuildBootOverlay()
+    {
+        if (bootSequence != null || Application.isBatchMode || GameManager.IsHeadless) return;
+        const float arcCentre = 1.242f;
+        Vector3 pTop = new Vector3(0f, .445f, arcCentre + .821f);
+        Vector3 pBot = new Vector3(0f, .216f, arcCentre + .680f);
+        Vector3 mid = (pTop + pBot) * .5f;
+        Vector3 up = (pTop - pBot).normalized;
+        Vector3 intoDash = Vector3.Cross(Vector3.right, up).normalized;
+        if (Vector3.Dot(intoDash, Eye - mid) > 0f) intoDash = -intoDash;
+
+        var canvasGo = new GameObject("BS_Skylark_BootCanvas", typeof(RectTransform), typeof(Canvas));
+        canvasGo.layer = bootLayer;
+        var rt = (RectTransform)canvasGo.transform;
+        rt.SetParent(transform, false);
+        rt.SetLocalPositionAndRotation(mid + up * .012f - intoDash * .052f, Quaternion.LookRotation(intoDash, up));
+        rt.sizeDelta = new Vector2(512f, 320f);
+        rt.localScale = Vector3.one * .00078f;
+
+        bootCanvas = canvasGo.GetComponent<Canvas>();
+        bootCanvas.renderMode = RenderMode.WorldSpace;
+        bootCanvas.overrideSorting = true;
+        bootCanvas.sortingOrder = 5;
+        bootCanvas.enabled = false;
+
+        CockpitThemePalette p = UiPalette;
+        var bootPal = new BootVisualPalette(
+            p.Ground,
+            p.Accent,
+            p.Info,
+            Color.Lerp(p.Accent, p.Ink, 0.45f),
+            p.Ink,
+            p.Dim,
+            p.Ready,
+            p.Caution,
+            p.Danger,
+            p.Hairline);
+        bootSequence = AircraftBootSequence.AttachToCanvas(rt, AircraftId.Skylark, customPalette: bootPal);
+        if (bootSequence != null)
+        {
+            bootSequence.UseDefaultAvUiSound = false;
+            bootSequence.ReleaseDisplayBlocksOnOperational = true;
+            bootSequence.BindEmissiveRenderers(
+                tacScreenRenderer != null ? new[] { tacScreenRenderer } : Array.Empty<Renderer>(),
+                lamps: null,
+                domeVeil: null);
+            bootSequence.Prewarm();
+        }
     }
 
     private static Vector3 CheekTopOut(float side) => new Vector3(side * .466f, .185f, 1.745f);
@@ -677,7 +780,7 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
                     new Vector3(.012f, .002f, .003f), rotation);
             }
         }
-        rim.Attach("DisplayEdgeTrim", root, SkylarkMeshKit.DashFrame, layer, false);
+        rim.Attach("DisplayEdgeTrim", root, SkylarkMeshKit.KnobBlack, layer, false);
         body.FaceUvs().Attach("DashFascia", root, SkylarkMeshKit.DashTrim, layer);
         skirt.SolidUvs().Attach("DashFasciaSkirt", root, SkylarkMeshKit.DashTrim, layer);
         seams.Attach("DashFasciaSeams", root, SkylarkMeshKit.KnobBlack, layer, false);
@@ -1060,10 +1163,11 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
     }
 
     private static TextMeshPro AddCaption(TMP_FontAsset font, Transform parent, string textValue, Vector3 localPos, float scale, int layer) =>
-        SkylarkCockpit.CreateLabel(font, "Lbl_" + textValue, parent, textValue, localPos, scale, new Vector2(80f, 18f), 14f, new Color(.68f, .76f, .78f), layer);
+        SkylarkCockpit.CreateLabel(font, "Lbl_" + textValue, parent, textValue, localPos, scale, new Vector2(80f, 18f), 14f, UiPalette.Ink, layer);
 
     private void Awake()
     {
+        _ = UiPalette;
         mpb = new MaterialPropertyBlock();
         lampLegends = new Dictionary<Renderer, TextMeshPro>();
         if (legendLamps != null && legendTexts != null)
@@ -1087,6 +1191,7 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         if (canopies != null && canopies.Length > 0) canopy = canopies[0];
         flight = aircraft.GetComponent<SkylarkFlightMode>();
         drive = aircraft.GetComponent<SkylarkDrive>();
+        damage = aircraft.GetComponent<SkylarkDamage>();
         mast = aircraft.GetComponent<SkylarkMast>();
         turret = aircraft.GetComponent<SkylarkTurret>();
         navLights = aircraft.GetComponentInChildren<NavLights>(true);
@@ -1098,6 +1203,7 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
             if (navArr != null && navArr.Length > 3) landingLens = navArr[3].renderer;
         }
         inputs = aircraft.GetInputs();
+        BuildBootOverlay();
     }
 
     private static void SetEulerX(Transform part, float degrees)
@@ -1118,10 +1224,57 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
             for (int i = 0; i < consoleFloods.Length; i++)
                 if (consoleFloods[i] != null && consoleFloods[i].enabled != floodOn) consoleFloods[i].enabled = floodOn;
         }
-        if (!visible) return;
+        bool isLocal = GameManager.IsLocalAircraft(aircraft);
+        if (!visible && !bootSeeded && !isLocal)
+        {
+            if (bootCanvas != null && bootCanvas.enabled) bootCanvas.enabled = false;
+            return;
+        }
 
         float dt = Time.deltaTime;
-        bool hasPower = !aircraft.disabled && aircraft.Ignition && cockpitPart != null && !cockpitPart.IsDetached();
+        float udt = Time.unscaledDeltaTime;
+        bool cockpitDetached = cockpitPart == null || cockpitPart.IsDetached();
+        bool hasPower = !aircraft.disabled && aircraft.Ignition && !cockpitDetached;
+
+        // Detect combat hits (cockpit HP drop or fan thrust capacity drop) to trigger brief EMI brownout + strip glitch.
+        float hp = cockpitPart != null ? cockpitPart.hitPoints : 0f;
+        float fanCap = damage != null ? damage.FanThrustCapacity : 1f;
+        if (lastCockpitHp >= 0f && hasPower && (hp < lastCockpitHp - 1.5f || fanCap < lastFanCap - 0.05f))
+        {
+            float hitSev = Mathf.Clamp01(Mathf.Max((lastCockpitHp - hp) * 0.04f, (lastFanCap - fanCap) * 2.2f) + 0.35f);
+            faultHoldTimer = Mathf.Max(faultHoldTimer, Mathf.Lerp(0.35f, 0.72f, hitSev));
+            if (flightStrip != null) flightStrip.TriggerEmiGlitch(hitSev, faultHoldTimer);
+        }
+        lastCockpitHp = hp;
+        lastFanCap = fanCap;
+        if (faultHoldTimer > 0f) faultHoldTimer = Mathf.Max(0f, faultHoldTimer - udt);
+
+        bool booting = false;
+        BootFrameState bootState = default;
+        if (bootSequence != null)
+        {
+            bootSequence.UseDefaultAvUiSound = visible && isLocal;
+            if (!bootSeeded)
+            {
+                bootSeeded = true;
+                if (hasPower && aircraft.speed > 20f) bootSequence.SkipToOperational();
+                else if (hasPower) bootSequence.TriggerBoot();
+            }
+            float health01 = cockpitPart != null ? Mathf.Clamp01(hp * 0.01f) : 1f;
+            float faultSev = faultHoldTimer > 0f ? Mathf.Clamp01(0.55f + 0.45f * faultHoldTimer) : 0f;
+            var tel = new BootTelemetry(hasPower, cockpitDetached, health01, faultSev, AvMotion.ReducedMotion);
+            bootSequence.Tick(udt, in tel);
+            bootState = bootSequence.CurrentState;
+            booting = !bootState.IsOperational && !bootState.IsDark;
+            if (bootCanvas != null)
+            {
+                bool showCanvas = visible && booting;
+                if (bootCanvas.enabled != showCanvas) bootCanvas.enabled = showCanvas;
+            }
+            if (flightStrip != null) flightStrip.SyncBootState(in bootState);
+        }
+
+        if (!visible) return;
 
         bool gearDown = aircraft.gearState == LandingGear.GearState.LockedExtended || aircraft.gearState == LandingGear.GearState.Extending;
         gearPos = Mathf.MoveTowards(gearPos, gearDown ? 1f : 0f, dt * 6f);
@@ -1185,12 +1338,41 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
             if (shotFlash > 0f) shotFlash = Mathf.Max(0f, shotFlash - dt);
         }
 
-        if (Time.unscaledTime < nextSlow && shotFlash <= 0f) return;
-        nextSlow = Time.unscaledTime + .10f;
+        if (Time.unscaledTime < nextSlow && shotFlash <= 0f && !booting) return;
+        nextSlow = Time.unscaledTime + (booting ? .033f : .10f);
 
         if (!hasPower)
         {
             SetAllDark();
+            return;
+        }
+        if (booting && bootWaveLeds != null && bootWaveLeds.Length > 0)
+        {
+            int total = bootState.LedTotalCount > 0 ? bootState.LedTotalCount : 8;
+            float gain = Mathf.Clamp01(bootState.EmissionGain * bootState.ScreenFlicker);
+            float fillRatio = Mathf.Clamp01(bootState.LedLitCount / (float)total);
+            int litCount = Mathf.RoundToInt(fillRatio * bootWaveLeds.Length);
+            bool faultPhase = bootState.Phase == BootPhase.Faulted;
+            powered = true;
+            SetLed(throttleIndex, faultPhase ? LedRed : LedCyan, gain);
+            for (int i = 0; i < bootWaveLeds.Length; i++)
+            {
+                bool active = i < litCount;
+                float wave = 0.55f + 0.45f * Mathf.Sin((bootState.LedWavePhase * 6.283185f) - i * 0.55f);
+                Color col = faultPhase ? (active ? LedRed : LedOff)
+                    : active ? (i == litCount - 1 ? LedAmber : LedCyan)
+                    : LedOff;
+                SetLed(bootWaveLeds[i], col, active ? (0.95f * gain * wave) : 0f);
+            }
+            SetLed(gearKnobLed, LedOff, 0f);
+            SetLed(hoverLed, bootState.Phase == BootPhase.IrisReveal ? LedCyan : LedOff, 0.8f * gain);
+            SetLed(modeDrnLed, bootState.Phase >= BootPhase.SubsystemPost ? LedCyan : LedOff, 0.7f * gain);
+            SetLed(modePlnLed, bootState.Phase == BootPhase.IrisReveal ? LedGreen : LedOff, 0.7f * gain);
+            SetLed(c2TxLed, faultPhase ? LedRed : LedOff, faultPhase ? gain : 0f);
+            SetLed(linkLed, bootState.Phase == BootPhase.IrisReveal ? LedGreen : LedOff, 0.65f * gain);
+            SetLed(coilReadyLed, bootState.Phase >= BootPhase.SubsystemPost ? LedCyan : LedOff, 0.7f * gain);
+            SetLed(coilLowLed, faultPhase ? LedRed : LedOff, faultPhase ? gain : 0f);
+            SetKeypad(Color.Lerp(LegendDark, KeyBacklight, gain));
             return;
         }
         SetLed(throttleIndex, LedAmber, 1.65f);
@@ -1339,11 +1521,34 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
     private static Material glassMaterial, bezelMaterial;
     private static Mesh glassMesh;
 
-    private static readonly Color Normal = new Color(.66f, .84f, .83f);
-    private static readonly Color Standby = new Color(.63f, .72f, .76f);
-    private static readonly Color Caution = new Color(1f, .68f, .31f);
+    private static bool paletteCached;
+    private static CockpitThemePalette stripPalette;
+    private static Color Normal;
+    private static Color Standby;
+    private static Color Caution;
+    private static Color Danger;
+    private static Color DarkTrack;
     private static readonly string[] Cells = { "Flight", "Height", "Climb", "Battery" };
     private const float Pitch = .151f, BarWidth = .104f, BarLeft = 1.5f * Pitch - .5f * BarWidth;
+    private const float StripW = 596f, StripH = 118f;
+
+    private static CockpitThemePalette Palette
+    {
+        get
+        {
+            if (!paletteCached)
+            {
+                paletteCached = true;
+                stripPalette = CockpitThemePalette.Resolve(CockpitThemePreset.SkylarkEvtol);
+                Normal = stripPalette.Accent;
+                Standby = stripPalette.Ink;
+                Caution = stripPalette.Caution;
+                Danger = stripPalette.Danger;
+                DarkTrack = stripPalette.Ground;
+            }
+            return stripPalette;
+        }
+    }
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private UnitPart cockpit;
@@ -1355,17 +1560,45 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
     private SkylarkFlightMode flight;
     private SkylarkDrive drive;
     private SkylarkDamage damage;
-    private float nextSample;
+    private Canvas stripCanvas;
+    private CanvasGroup stripGroup;
+    private AvFrame stripFrame;
+    private ScanlineSweepOverlay scanlineOverlay;
+    private AnimatedSynopticGraphic ductSynoptic;
+    private AnimatedBarGauge evPackGauge;
+    private AnimatedBarGauge coilGauge;
+    private AnimatedRadarSweep c2PulseRing;
+    private AlertPulseDriver alertPulse;
+    private EmiGlitchOverlay emiOverlay;
+    private TextMeshProUGUI synopticTag;
+    private TextMeshProUGUI coilTag;
+    private TextMeshProUGUI c2Tag;
+    private TextMeshProUGUI packTag;
+    private SpringDamper batterySpring = new SpringDamper(0f);
+    private float nextSample, bootGain = 1f, bootFlicker = 1f;
     private int angleShown = -1, chargeShown = -1, packTenths = -1, heightShown = -1, climbShown = int.MinValue;
     private string modeShown, driveShown, packHeader;
-    private bool dark, cautionShown;
+    private bool dark, cautionShown, bootHidden;
 
-    internal static void Install(Aircraft aircraft, UnitPart cockpit, Transform bay)
+    internal void SyncBootState(in BootFrameState state)
     {
-        if (GameManager.IsHeadless) return;
+        bootHidden = state.IsDark || state.Phase == BootPhase.PowerSurge || state.Phase == BootPhase.SilhouetteScan;
+        bootGain = state.IsOperational ? 1f : Mathf.Clamp01(state.IrisReveal01 * 0.85f + state.EmissionGain * 0.15f);
+        bootFlicker = state.IsOperational ? 1f : Mathf.Clamp01(state.ScreenFlicker);
+    }
+
+    internal void TriggerEmiGlitch(float severity01, float duration)
+    {
+        if (emiOverlay != null)
+            emiOverlay.TriggerGlitch(severity01, duration, (uint)(Time.frameCount * 2654435761u));
+    }
+
+    internal static SkylarkFlightStrip Install(Aircraft aircraft, UnitPart cockpit, Transform bay)
+    {
+        if (GameManager.IsHeadless) return null;
         Shader lit = Shader.Find("Universal Render Pipeline/Lit");
         TMP_FontAsset font = AvType.Face(AvFace.Mono);
-        if (lit == null || font == null) return;
+        if (lit == null || font == null) return null;
 
         var panel = new GameObject("SkylarkFlightStrip", typeof(MeshFilter), typeof(MeshRenderer), typeof(SkylarkFlightStrip));
         Transform mount = panel.transform;
@@ -1374,13 +1607,14 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         int layer = panel.layer = bay.gameObject.layer;
         panel.GetComponent<MeshFilter>().sharedMesh = MakeGlass();
         var surface = panel.GetComponent<MeshRenderer>();
+        CockpitThemePalette pal = Palette;
         if (glassMaterial == null)
         {
-            glassMaterial = Finish(lit, "Skylark anti-glare instrument glass", new Color(.018f, .029f, .033f), .12f);
+            glassMaterial = Finish(lit, "Skylark anti-glare instrument glass", pal.Ground, .12f);
             glassMaterial.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
             glassMaterial.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
         }
-        if (bezelMaterial == null) bezelMaterial = Finish(lit, "Skylark graphite bezel", new Color(.09f, .105f, .112f), .24f);
+        if (bezelMaterial == null) bezelMaterial = Finish(lit, "Skylark graphite bezel", pal.Surface, .24f);
         surface.sharedMaterial = glassMaterial;
         surface.shadowCastingMode = ShadowCastingMode.Off;
         SkylarkMeshKit.Part("FlightStripBezel", mount, bezelMaterial, layer,
@@ -1391,33 +1625,55 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         strip.cockpit = cockpit;
         strip.housing = surface;
         strip.readouts = new TextMeshPro[Cells.Length];
+        // Positioned cleanly in the upper 74 px band so the lower 44 px hosts the live animated SkylarkEvtol strip widgets.
         for (int i = 0; i < strip.readouts.Length; i++)
             strip.readouts[i] = SkylarkCockpit.CreateLabel(font, Cells[i], mount, string.Empty,
-                new Vector3((i - 1.5f) * Pitch, .004f, -.013f), .00175f, new Vector2(84f, 57f), 17f, Normal, layer);
+                new Vector3((i - 1.5f) * Pitch, .022f, -.0132f), .00175f, new Vector2(84f, 40f), 17f, Normal, layer);
 
         SkylarkMeshKit.Part("FlightStripTrim", mount, SkylarkMeshKit.DarkAlloy, layer, trim =>
         {
             for (int d = 0; d < 3; d++)
-                trim.Box(new Vector3((d - 1f) * Pitch, 0f, -.0126f), new Vector3(.0022f, .090f, .002f));
-            trim.Box(new Vector3(1.5f * Pitch, -.046f, -.0126f), new Vector3(BarWidth, .005f, .0008f));
-            trim.Box(new Vector3(BarLeft + SkylarkDrive.Floor * BarWidth, -.052f, -.0126f), new Vector3(.002f, .006f, .0008f));
+                trim.Box(new Vector3((d - 1f) * Pitch, .020f, -.0126f), new Vector3(.0022f, .056f, .002f));
+            trim.Box(new Vector3(0f, -.010f, -.0126f), new Vector3(.588f, .0018f, .0015f));
+            trim.Box(new Vector3(1.5f * Pitch, -.052f, -.0126f), new Vector3(BarWidth, .004f, .0008f));
+            trim.Box(new Vector3(BarLeft + SkylarkDrive.Floor * BarWidth, -.0555f, -.0126f), new Vector3(.002f, .005f, .0008f));
             foreach (float cx in new[] { -.298f, .298f })
                 foreach (float cy in new[] { -.064f, .064f })
                     trim.Cylinder(new Vector3(cx, cy, -.016f), new Vector3(cx, cy, -.013f), .004f, .004f, 12);
         }, castShadows: false);
 
-        Transform bar = SkylarkMeshKit.Part("FlightStripBattBar", mount, new Vector3(BarLeft, -.046f, -.0137f),
+        Transform bar = SkylarkMeshKit.Part("FlightStripBattBar", mount, new Vector3(BarLeft, -.052f, -.0137f),
             Quaternion.identity, Vector3.one, SkylarkMeshKit.LampBase, layer,
-            b => b.Box(new Vector3(.5f * BarWidth, 0f, 0f), new Vector3(BarWidth, .0045f, .001f)), castShadows: false);
+            b => b.Box(new Vector3(.5f * BarWidth, 0f, 0f), new Vector3(BarWidth, .0038f, .001f)), castShadows: false);
         strip.batteryBar = bar;
         strip.batteryBarRenderer = bar.GetComponent<MeshRenderer>();
+        return strip;
     }
 
     private static Material Finish(Shader shader, string name, Color color, float smoothness)
     {
         var material = new Material(shader) { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
+        material.SetOverrideTag("RenderType", "Opaque");
+        material.renderQueue = (int)RenderQueue.Geometry;
+        material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+        material.mainTexture = Texture2D.whiteTexture;
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", Texture2D.whiteTexture);
         material.SetColor("_BaseColor", color);
+        if (material.HasProperty("_Color")) material.SetColor("_Color", color);
+        if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", Color.black);
         material.SetFloat("_Smoothness", smoothness);
+        if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 0f);
+        if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
+        if (material.HasProperty("_AlphaClip")) material.SetFloat("_AlphaClip", 0f);
+        if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)BlendMode.One);
+        if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", (float)BlendMode.Zero);
+        if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 1f);
+        if (material.HasProperty("_Cull")) material.SetFloat("_Cull", (float)CullMode.Back);
+        if (material.HasProperty("_EnvironmentReflections")) material.SetFloat("_EnvironmentReflections", 0f);
+        material.DisableKeyword("_EMISSION");
+        material.DisableKeyword("_NORMALMAP");
+        material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
         return material;
     }
 
@@ -1447,25 +1703,140 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         drive = aircraft.GetComponent<SkylarkDrive>();
         damage = aircraft.GetComponent<SkylarkDamage>();
         barBlock = new MaterialPropertyBlock();
+        BuildStripCanvas();
+    }
+
+    // Builds the animated SkylarkEvtol strip canvas at runtime inside the FlightStripBezel opening (596x118 px).
+    // Uses zero raw literal colors, >= 11px AvTextRole labels, zero LayoutGroups, and zero per-frame allocations.
+    private void BuildStripCanvas()
+    {
+        if (stripCanvas != null || Application.isBatchMode || GameManager.IsHeadless) return;
+        CockpitThemePalette pal = Palette;
+        CockpitThemeSpec spec = CockpitThemeCatalog.Get(CockpitThemePreset.SkylarkEvtol);
+
+        var go = new GameObject("BS_Skylark_StripCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+        go.layer = gameObject.layer;
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(transform, false);
+        rt.SetLocalPositionAndRotation(new Vector3(0f, 0f, -.0123f), Quaternion.identity);
+        rt.sizeDelta = new Vector2(StripW, StripH);
+        rt.localScale = Vector3.one * .001f;
+
+        stripCanvas = go.GetComponent<Canvas>();
+        stripCanvas.renderMode = RenderMode.WorldSpace;
+        stripCanvas.overrideSorting = true;
+        stripCanvas.sortingOrder = 2;
+
+        stripGroup = go.GetComponent<CanvasGroup>();
+        stripGroup.interactable = false;
+        stripGroup.blocksRaycasts = false;
+
+        stripFrame = AvFrame.Add(rt, "StripGround", default);
+        stripFrame.TacticalCut = 6f;
+        stripFrame.Stroke = 1.4f;
+        stripFrame.Shade = 0.04f;
+        stripFrame.Paint(pal.Ground.WithAlpha(0.92f), pal.Frame.WithAlpha(0.75f));
+        AvLay.Fill(stripFrame.rectTransform);
+
+        CornerBracketsGraphic brackets = CornerBracketsGraphic.Create(rt, "StripBrackets", 8f, 1.5f, pal.Accent.WithAlpha(0.8f));
+        AvLay.Fill(brackets.rectTransform, 1.5f);
+
+        Image alertGlow = AvLay.Solid(rt, "StripAlertGlow", pal.Caution.WithAlpha(0f));
+        AvLay.Fill(alertGlow.rectTransform);
+        alertPulse = new AlertPulseDriver(stripFrame, alertGlow, in pal);
+
+        // Lower 44 px animated telemetry band (y from bottom = 6..48 inside the bezel):
+        // 1. Quad tilt-duct vectoring & stealth-signature synoptic (left: x = 10..158)
+        ductSynoptic = AnimatedSynopticGraphic.Create(rt, "DuctSynoptic");
+        AvLay.Place(ductSynoptic.rectTransform, 10f, StripH - 46f, 148f, 40f);
+        SeedSynopticFrame(in pal);
+        synopticTag = AircraftCockpitUiKit.MakeLabel(rt, "SynTag", AvTextRole.Micro, "QUAD", pal.Dim, TextAlignmentOptions.MidlineLeft);
+        AvLay.Place(synopticTag.rectTransform, 14f, StripH - 46f, 52f, 14f);
+
+        // 2. Coil / Thermal spring-damped thrust ribbon (center-left: x = 172..298)
+        coilTag = AircraftCockpitUiKit.MakeLabel(rt, "CoilTag", AvTextRole.Micro, "COIL / EM", pal.Dim, TextAlignmentOptions.MidlineLeft);
+        AvLay.Place(coilTag.rectTransform, 172f, StripH - 45f, 126f, 15f);
+        coilGauge = AnimatedBarGauge.Create(rt, "CoilGauge", in pal, thrustRibbon: true, vertical: false);
+        coilGauge.WarningStart01 = 0.72f;
+        coilGauge.DangerStart01 = 0.90f;
+        AvLay.Place(coilGauge.rectTransform, 172f, StripH - 26f, 126f, 14f);
+
+        // 3. C2 Mast datalink pulse ring + state tag (center-right: x = 314..426)
+        c2PulseRing = AnimatedRadarSweep.Create(rt, "C2PulseRing", in pal, cyclesPerSecond: 0.65f);
+        c2PulseRing.RangeRings = 2;
+        c2PulseRing.AzimuthTicks = 8;
+        c2PulseRing.TrailSpan01 = 0.32f;
+        AvLay.Place(c2PulseRing.rectTransform, 314f, StripH - 45f, 36f, 36f);
+        c2Tag = AircraftCockpitUiKit.MakeLabel(rt, "C2Tag", AvTextRole.Micro, "C2 STW", pal.Dim, TextAlignmentOptions.MidlineLeft);
+        AvLay.Place(c2Tag.rectTransform, 356f, StripH - 36f, 76f, 18f);
+
+        // 4. EV Battery Pack spring-damped segmented gauge w/ peak-hold tick (right: x = 446..584)
+        packTag = AircraftCockpitUiKit.MakeLabel(rt, "PackTag", AvTextRole.Micro, "EV / HV", pal.Dim, TextAlignmentOptions.MidlineLeft);
+        AvLay.Place(packTag.rectTransform, 446f, StripH - 45f, 138f, 15f);
+        evPackGauge = AnimatedBarGauge.Create(rt, "EvPackGauge", in pal, thrustRibbon: false, vertical: false);
+        evPackGauge.Segments = 12;
+        evPackGauge.SegmentGap = 2f;
+        evPackGauge.WarningStart01 = 0.75f;
+        evPackGauge.DangerStart01 = 0.92f;
+        AvLay.Place(evPackGauge.rectTransform, 446f, StripH - 26f, 138f, 14f);
+
+        scanlineOverlay = ScanlineSweepOverlay.Create(rt, "StripScanlines", StripH, spec.ScanlinePeriod, spec.ScanlineAlpha, pal.Primary);
+        emiOverlay = EmiGlitchOverlay.Create(rt, "StripEmiGlitch", in pal);
+    }
+
+    private void SeedSynopticFrame(in CockpitThemePalette pal)
+    {
+        if (ductSynoptic == null) return;
+        Color frame = pal.Hairline.WithAlpha(0.85f);
+        Color accent = pal.Accent.WithAlpha(0.90f);
+        // Faceted VS-4 Skylark side/top vector skeleton in normalized [0..1] mini-pod coords.
+        ductSynoptic.SetLine(0, new Vector2(0.18f, 0.50f), new Vector2(0.84f, 0.50f), 1.6f, frame); // fuselage spine
+        ductSynoptic.SetLine(1, new Vector2(0.84f, 0.50f), new Vector2(0.94f, 0.48f), 1.4f, accent); // nose cone
+        ductSynoptic.SetLine(2, new Vector2(0.24f, 0.50f), new Vector2(0.15f, 0.80f), 1.4f, frame); // V-tail fin
+        ductSynoptic.SetLine(3, new Vector2(0.56f, 0.50f), new Vector2(0.46f, 0.72f), 1.4f, frame); // wing root spar
+        ductSynoptic.SetLine(4, new Vector2(0.72f, 0.50f), new Vector2(0.70f, 0.34f), 1.2f, frame); // canard mount
     }
 
     private void LateUpdate()
     {
-        if (housing == null || !housing.enabled || Time.unscaledTime < nextSample) return;
-        nextSample = Time.unscaledTime + .15f;
+        if (housing == null || !housing.enabled)
+        {
+            if (stripCanvas != null && stripCanvas.enabled) stripCanvas.enabled = false;
+            return;
+        }
         bool offline = aircraft == null || cockpit == null || flight == null || drive == null
             || aircraft.disabled || !aircraft.Ignition || cockpit.IsDetached();
-        if (offline)
+        float dt = Time.deltaTime;
+        float udt = Time.unscaledDeltaTime;
+
+        if (stripCanvas != null)
+        {
+            bool showCanvas = !offline && !bootHidden;
+            if (stripCanvas.enabled != showCanvas) stripCanvas.enabled = showCanvas;
+            if (showCanvas && stripGroup != null)
+                stripGroup.alpha = Mathf.Clamp01(bootGain * bootFlicker);
+        }
+
+        if (offline || bootHidden)
         {
             if (!dark)
             {
-                foreach (TextMeshPro readout in readouts) readout.text = string.Empty;
+                for (int i = 0; i < readouts.Length; i++)
+                    if (readouts[i] != null) readouts[i].text = string.Empty;
                 batteryBar.localScale = Vector3.zero;
-                SkylarkMeshKit.SetLamp(batteryBarRenderer, barBlock, new Color(.03f, .04f, .04f), Color.black);
+                SkylarkMeshKit.SetLamp(batteryBarRenderer, barBlock, DarkTrack, Color.black);
+                if (alertPulse != null) alertPulse.Clear();
             }
             dark = true;
             return;
         }
+
+        // Smooth animated widgets every visible frame (zero GC allocs).
+        if (stripCanvas != null && stripCanvas.enabled)
+            UpdateAnimatedStrip(dt, udt);
+
+        if (!dark && Time.unscaledTime < nextSample) return;
+        nextSample = Time.unscaledTime + .15f;
 
         string modeText = flight.Holding ? "HOLD" : flight.DroneArmed ? "BRAKE" : SkylarkFlightMode.Name(flight.Mode);
         int angle = Mathf.RoundToInt(flight.Angle);
@@ -1481,7 +1852,7 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
 
         int charge = Mathf.RoundToInt(drive.Charge * 100f);
         int tenths = drive.Charge < .1f ? Mathf.RoundToInt(drive.Charge * 1000f) : 100;
-        bool noTurbine = drive.Dry || damage != null && damage.EngineLost;
+        bool noTurbine = drive.Dry || (damage != null && damage.EngineLost);
         string power = drive.Electric ? "EV" : noTurbine ? "DRY" : drive.Boost ? "BST" : "HYB";
         string header = drive.Electric ? noTurbine ? "EV ONLY" : "EV PACK"
             : noTurbine ? "NO DRIVE" : drive.Boost ? "BOOST" : "HYBRID";
@@ -1494,8 +1865,6 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
             Write(3, header, percent + "%", barColor);
             SkylarkMeshKit.SetLamp(batteryBarRenderer, barBlock, barColor * .35f, barColor * .95f);
         }
-        float fill = Mathf.Clamp01(drive.Charge);
-        if (dark || batteryBar.localScale.x != fill) batteryBar.localScale = new Vector3(fill, 1f, 1f);
         modeShown = modeText;
         angleShown = angle;
         heightShown = height;
@@ -1506,6 +1875,101 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         packHeader = header;
         cautionShown = caution;
         dark = false;
+    }
+
+    private void UpdateAnimatedStrip(float dt, float udt)
+    {
+        CockpitThemePalette pal = Palette;
+        float demand = drive.ThrustDemand;
+        float charge = Mathf.Clamp01(drive.Charge);
+        float mastAmt = drive.MastDeployAmount;
+        bool mastUp = drive.MastDeployed;
+        bool silent = drive.Electric;
+        bool boost = drive.Boost;
+        bool dry = drive.Dry;
+        bool lowBatt = charge < 0.15f;
+        bool fanLost = damage != null && damage.FanThrustCapacity < 0.99f;
+
+        // Smooth physical battery bar with spring damping.
+        batterySpring.Step(charge, dt, 10f, 0.88f);
+        float smoothFill = Mathf.Clamp01(batterySpring.Value);
+        if (charge <= 0.001f && smoothFill < 0.01f) smoothFill = 0f;
+        if (batteryBar != null && Mathf.Abs(batteryBar.localScale.x - smoothFill) > 0.001f)
+            batteryBar.localScale = new Vector3(smoothFill, 1f, 1f);
+
+        // 1. Quad tilt-duct live vectoring diagram (0° cruise -> 90° hover -> 170° fan brake).
+        if (ductSynoptic != null)
+        {
+            float tiltAngle = flight.Angle; // 0 = forward aft thrust, 90 = downward hover thrust, 170 = reverse brake
+            // Map to AnimatedSynopticGraphic AngleDeg: 0° = down (-Y), -90° = left (-X aft), +90° = right (+X fwd).
+            float nozzleDeg = tiltAngle - 90f;
+            float flHp = damage != null ? damage.FanHealth(0) : 1f;
+            float frHp = damage != null ? damage.FanHealth(1) : 1f;
+            float rlHp = damage != null ? damage.FanHealth(2) : 1f;
+            float rrHp = damage != null ? damage.FanHealth(3) : 1f;
+            Color liveCol = boost ? pal.Caution : silent ? pal.Accent : pal.Primary;
+
+            ductSynoptic.SetVectorNozzle(0, new Vector2(0.70f, 0.44f), 9f, 3.2f, nozzleDeg, flHp > 0f ? demand * flHp : 0f, flHp <= 0f ? Danger : liveCol);
+            ductSynoptic.SetVectorNozzle(1, new Vector2(0.76f, 0.54f), 8f, 2.8f, nozzleDeg, frHp > 0f ? demand * frHp : 0f, frHp <= 0f ? Danger : liveCol);
+            ductSynoptic.SetVectorNozzle(2, new Vector2(0.32f, 0.44f), 9f, 3.2f, nozzleDeg, rlHp > 0f ? demand * rlHp : 0f, rlHp <= 0f ? Danger : liveCol);
+            ductSynoptic.SetVectorNozzle(3, new Vector2(0.38f, 0.54f), 8f, 2.8f, nozzleDeg, rrHp > 0f ? demand * rrHp : 0f, rrHp <= 0f ? Danger : liveCol);
+
+            // C2 mast deploy line & halo pulse.
+            float mastTopY = Mathf.Lerp(0.56f, 0.90f, mastAmt);
+            Color mastCol = mastUp ? pal.Caution : pal.Dim.WithAlpha(0.55f);
+            ductSynoptic.SetLine(5, new Vector2(0.46f, 0.52f), new Vector2(0.46f, mastTopY), 1.8f, mastCol);
+            ductSynoptic.SetGlowHalo(0, new Vector2(0.46f, mastTopY), 7f, 4.0f, mastUp ? 0.9f : 0f, pal.Caution);
+
+            // Silent-running low-signature pulse vs full hybrid/boost signature ring.
+            ductSynoptic.SetRcsPulse(0, new Vector2(0.54f, 0.50f), 11f, silent ? 0.22f : boost ? 0.95f : 0.55f, silent ? pal.Accent : boost ? pal.Caution : pal.Primary);
+            ductSynoptic.Step(dt);
+        }
+
+        if (synopticTag != null)
+            AvBind.Text(synopticTag, silent ? "SILENT" : boost ? "BOOST" : "QUAD");
+
+        // 2. Coil / Thermal spring-damped ribbon & EV Pack spring-damped segmented bar.
+        if (coilGauge != null)
+        {
+            float coilTarget = Mathf.Clamp01(charge * (boost ? 1f : 0.92f));
+            coilGauge.FillColor = boost ? pal.Caution : pal.Accent;
+            coilGauge.Step(coilTarget, dt);
+        }
+        if (evPackGauge != null)
+        {
+            // Display charge directly (invert caution/danger zones by tinting when low!).
+            evPackGauge.FillColor = lowBatt ? pal.Danger : dry ? pal.Caution : pal.Ready;
+            evPackGauge.Step(charge, dt);
+        }
+
+        // 3. C2 Mast live datalink pulse ring.
+        if (c2PulseRing != null)
+        {
+            c2PulseRing.SweepColor = mastUp ? pal.Ready : pal.Dim.WithAlpha(0.35f);
+            c2PulseRing.Step(mastUp ? dt : dt * 0.25f);
+            if (mastUp)
+                c2PulseRing.SetBlip(0, (Time.time * 0.08f) % 1f, 0.52f, AlertSeverity.Nominal, lockBracket: true);
+            else
+                c2PulseRing.ClearBlip(0);
+        }
+        if (c2Tag != null)
+        {
+            string tag = mastUp ? "C2 LIVE" : mastAmt > 0.05f ? "C2 MOV" : "C2 STW";
+            AvBind.Text(c2Tag, tag);
+            c2Tag.color = mastUp ? pal.Ready : mastAmt > 0.05f ? pal.Caution : pal.Dim;
+        }
+
+        // 4. Master caution/danger breathing glow + scanline sweep + EMI glitch decay.
+        if (alertPulse != null)
+        {
+            AlertSeverity sev = (dry && lowBatt) || fanLost ? AlertSeverity.Danger
+                : (lowBatt || boost || dry) ? AlertSeverity.Caution
+                : AlertSeverity.Nominal;
+            alertPulse.SetSeverity(sev);
+            alertPulse.Step(udt);
+        }
+        if (scanlineOverlay != null) scanlineOverlay.Step(udt);
+        if (emiOverlay != null) emiOverlay.Step(udt);
     }
 
     private static int Quantize(float value) =>
@@ -1520,7 +1984,8 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
     private void Write(int index, string header, string value, Color color)
     {
         readouts[index].color = color;
-        readouts[index].text = "<size=62%>" + header + "</size>\n" + value;
+        // 68% of 17px = 11.56px, staying strictly above AvTypeScale.Floor (11px).
+        readouts[index].text = "<size=68%>" + header + "</size>\n" + value;
     }
 
 }
@@ -1556,7 +2021,15 @@ internal static class SkylarkStatusDisplay
 
         // The extra wing stations need independent indicators so the native MFD can update every station.
         var sets = new PylonIndicator.PylonElementSet[stations.Length];
-        Image markerStyle = Array.FindLast(oldSets, s => s?.pylonImages?.Length > 0 && s.pylonImages[0] != null)?.pylonImages[0];
+        Image markerStyle = null;
+        for (int i = oldSets.Length - 1; i >= 0; i--)
+        {
+            if (oldSets[i] != null && oldSets[i].pylonImages != null && oldSets[i].pylonImages.Length > 0 && oldSets[i].pylonImages[0] != null)
+            {
+                markerStyle = oldSets[i].pylonImages[0];
+                break;
+            }
+        }
         for (int i = 0; i < sets.Length; i++)
         {
             PylonIndicator.PylonElementSet set = i < oldSets.Length ? oldSets[i] : NewStationMarker(profile, markerStyle, i);

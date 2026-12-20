@@ -28,13 +28,14 @@ internal static class StationFit
     public const float GroundClearanceM = 0.25f;
     public const float BaySlackM = 0.3f;
     public const float OverlapM = 0.25f;
+    public const float WideClashM = 0.04f;
 
     public static bool IsVanguard(string jsonKey) => jsonKey != null && jsonKey.StartsWith("VG_", StringComparison.Ordinal);
 
     /// <summary>Minimum centre-to-centre spacing for wide folded drone racks. Zero leaves adjacent hardpoints free.</summary>
     public static float RackSpacingM(string jsonKey) => jsonKey switch
     {
-        "VG_Remora_ARM1_single" => 2.1f,
+        "VG_Remora_ARM1_single" => 1.80f,
         "VG_Manta_Wing" => 3.0f,
         _ => 0f,
     };
@@ -59,4 +60,33 @@ internal static class StationFit
         Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX) > OverlapM &&
         Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY) > OverlapM &&
         Math.Min(a.MaxZ, b.MaxZ) - Math.Max(a.MinZ, b.MinZ) > OverlapM;
+
+    /// <summary>True when a wide drone rack overlaps an adjacent station's hung store past <see cref="WideClashM"/> on every axis.</summary>
+    public static bool Clashes(StoreBox a, StoreBox b) =>
+        Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX) > WideClashM &&
+        Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY) > WideClashM &&
+        Math.Min(a.MaxZ, b.MaxZ) - Math.Max(a.MinZ, b.MinZ) > WideClashM;
+}
+
+/// <summary>
+/// Fighter and strike underwing carriage policy for the flattened XQ-58V Remora (<c>VG_Remora_ARM1_single</c>),
+/// plus MQ-14 Saker articulated rig constants verified against the Unity store bundle.
+/// </summary>
+internal static class RemoraCarrierRules
+{
+    public const string MountKey = "VG_Remora_ARM1_single";
+    public const float SakerTailSlideM = 0.63f;
+    public const float SakerCanardFoldDeg = 82f;
+
+    public static bool IsAddedFighterStation(string aircraftKey, int setIndex) => aircraftKey switch
+    {
+        "BS_KR37Rosomakha" => setIndex == 3 || setIndex == 10,  // ST2 / ST9 outer wing pylons (scale 1.2, 2.46 m clearance, 2.16 m pitch)
+        "BS_HX42Lingfeng" => setIndex == 8 || setIndex == 9,    // Port / Stbd outer wing pylons (2.07 m clearance; inner blocked when loaded)
+        "CAS1" => setIndex == 4,                                // A-19 Brawler inner wing pylons (1000 kg, 1.51 m vanilla width envelope)
+        "trainer" => setIndex == 1,                             // T/A-30 Compass inner wing pylons (750 kg, 2.14 m clearance)
+        _ => false,
+    };
+
+    public static bool ShouldPruneStation(string aircraftKey, int setIndex) =>
+        aircraftKey == "SmallFighter1" && setIndex == 4;        // FS-20 Vortex narrow outboard pylon; keeps [3] Inner wing pylons
 }

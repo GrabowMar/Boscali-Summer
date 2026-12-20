@@ -38,9 +38,15 @@ internal struct VeilCloudSync
     public byte Protocol;
     public uint CloudId;
     public Vector3 Position;
+    public Vector3 Velocity;
     public float Radius;
     public float RemainingS;
     public bool Active;
+    public bool IsSnapshot;
+    public uint AircraftId;
+    public byte PodIndex;
+    public byte TubeIndex;
+    public byte PodAmmo;
 }
 
 [NetworkMessage]
@@ -205,7 +211,7 @@ internal static class WatchtowerNet
 
 internal static class VeilNet
 {
-    internal const byte ProtocolVersion = 1;
+    internal const byte ProtocolVersion = 2;
 
     internal static void Write(NetworkWriter w, VeilCloudSync v)
     {
@@ -213,9 +219,16 @@ internal static class VeilNet
         w.WritePackedUInt32(v.CloudId);
         w.WriteBoolean(v.Active);
         if (!v.Active) return;
+        w.WriteBoolean(v.IsSnapshot);
         w.WriteVector3(v.Position);
+        w.WriteVector3(v.Velocity);
         w.WriteSingle(v.Radius);
         w.WriteSingle(v.RemainingS);
+        if (v.IsSnapshot) return;
+        w.WritePackedUInt32(v.AircraftId);
+        w.WriteByte(v.PodIndex);
+        w.WriteByte(v.TubeIndex);
+        w.WriteByte(v.PodAmmo);
     }
 
     internal static VeilCloudSync Read(NetworkReader r)
@@ -230,14 +243,34 @@ internal static class VeilNet
         };
         if (msg.Active)
         {
+            msg.IsSnapshot = r.ReadBoolean();
             msg.Position = r.ReadVector3();
+            msg.Velocity = r.ReadVector3();
             msg.Radius = r.ReadSingle();
             msg.RemainingS = r.ReadSingle();
+            if (!msg.IsSnapshot)
+            {
+                msg.AircraftId = r.ReadPackedUInt32();
+                msg.PodIndex = r.ReadByte();
+                msg.TubeIndex = r.ReadByte();
+                msg.PodAmmo = r.ReadByte();
+            }
         }
         return msg;
     }
 
-    internal static void BroadcastCloud(uint cloudId, GlobalPosition position, float radius, float remainingS, bool active)
+    internal static void BroadcastCloud(
+        uint cloudId,
+        GlobalPosition position,
+        Vector3 velocity,
+        float radius,
+        float remainingS,
+        bool active,
+        bool isSnapshot,
+        uint aircraftId = 0u,
+        byte podIndex = 0,
+        byte tubeIndex = 0,
+        byte podAmmo = 0)
     {
         if (!GameAccess.IsServer() || NetHub.Live == null) return;
         NetHub.Live.Broadcast(new VeilCloudSync
@@ -245,9 +278,15 @@ internal static class VeilNet
             Protocol = ProtocolVersion,
             CloudId = cloudId,
             Position = position.AsVector3(),
+            Velocity = velocity,
             Radius = radius,
             RemainingS = remainingS,
             Active = active,
+            IsSnapshot = isSnapshot,
+            AircraftId = aircraftId,
+            PodIndex = podIndex,
+            TubeIndex = tubeIndex,
+            PodAmmo = podAmmo,
         }, excludeLocalPlayer: true);
     }
 
@@ -257,12 +296,17 @@ internal static class VeilNet
         if (msg.CloudId == 0u) return;
         if (msg.Active)
         {
-            if (!IsFinite(msg.Position) || !float.IsFinite(msg.Radius) || !float.IsFinite(msg.RemainingS)) return;
+            if (!IsFinite(msg.Position) || !IsFinite(msg.Velocity) || !float.IsFinite(msg.Radius) || !float.IsFinite(msg.RemainingS)) return;
             if (msg.Radius <= 0f || msg.Radius > 500f || msg.RemainingS <= 0f || msg.RemainingS > 120f) return;
         }
         var pos = new GlobalPosition(msg.Position.x, msg.Position.y, msg.Position.z);
-        VeilCloudRegistry.SyncFromServer(msg.CloudId, pos, msg.Radius, msg.RemainingS, msg.Active);
-        VeilCloudFx.Sync(msg.CloudId, pos, msg.Radius, msg.RemainingS, msg.Active);
+        VeilCloudRegistry.SyncFromServer(msg.CloudId, pos, msg.Velocity, msg.Radius, msg.RemainingS, msg.Active, msg.IsSnapshot);
+        VeilCloudFx.Sync(msg.CloudId, pos, msg.Velocity, msg.Radius, msg.RemainingS, msg.Active, msg.IsSnapshot);
+        if (msg.Active && !msg.IsSnapshot && msg.AircraftId != 0u &&
+            UnitRegistry.TryGetUnit(new PersistentID { Id = msg.AircraftId }, out Unit unit) && unit is Aircraft owner)
+        {
+            VeilPodService.MirrorFire(owner, msg.PodIndex, msg.TubeIndex, msg.PodAmmo, msg.Velocity);
+        }
     }
 
     internal static void OnClientAuthenticated(INetworkPlayer peer)

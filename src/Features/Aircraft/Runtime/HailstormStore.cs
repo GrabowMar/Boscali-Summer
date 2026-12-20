@@ -113,7 +113,18 @@ internal static class HailstormStore
 
         GameObject art = StoreArt.Replace(root.transform, StoreArt.Hailstorm, f => f.GetComponent<ParticleSystemRenderer>() != null);
         if (art != null && StoreArt.Bounds(root.transform, art.transform, out Bounds hung))
+        {
             art.transform.localPosition -= Vector3.up * hung.max.y;
+            if (StoreArt.Bounds(root.transform, art.transform, out Bounds fitted))
+            {
+                // Replace the tall donor gun_57mm_pod collider (-1.10 m) with a box fitted to the Hailstorm art (-0.45 m).
+                foreach (Collider oldCol in root.GetComponentsInChildren<Collider>(true))
+                    if (oldCol != null) UnityEngine.Object.DestroyImmediate(oldCol);
+                BoxCollider podCol = root.AddComponent<BoxCollider>();
+                podCol.center = fitted.center;
+                podCol.size = fitted.size;
+            }
+        }
         if (art != null)
         {
             Transform artMuzzle = StoreArt.Joint(art.transform, "Muzzle");

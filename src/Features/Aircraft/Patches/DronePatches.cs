@@ -108,3 +108,33 @@ internal static class DroneAirframeEjectPatch
         return false;
     }
 }
+
+// Drone airframes have no Player owner, so GameManager.IsLocalAircraft returns false; suppress vanilla
+// 3rd-person orbit/chase WASD free-cam detach while flying a linked drone airframe.
+[HarmonyPatch]
+internal static class DroneAirframeOrbitMovePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.UnitControlRefs.CameraOrbitStateAnyMoveInput;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix(ref bool __result)
+    {
+        if (DroneAirframeView.Frame == null) return true;
+        __result = false;
+        return false;
+    }
+}
+
+[HarmonyPatch]
+internal static class DroneAirframeChaseMovePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.UnitControlRefs.CameraChaseStateAnyMoveInput;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static bool Prefix(ref bool __result)
+    {
+        if (DroneAirframeView.Frame == null) return true;
+        __result = false;
+        return false;
+    }
+}

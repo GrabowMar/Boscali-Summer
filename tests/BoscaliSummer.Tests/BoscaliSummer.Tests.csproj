@@ -74,6 +74,7 @@
     <Compile Include="$(RepoSrc)/Core/Math/Pidf.cs" Link="Core/Math/Pidf.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/Deterministic.cs" Link="Core/Math/Deterministic.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/CloudClearance.cs" Link="Core/Math/CloudClearance.cs" />
+    <Compile Include="$(RepoSrc)/Core/Math/SunDiscMath.cs" Link="Core/Math/SunDiscMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Buildings/BuildingDamagePolicies.cs" Link="Core/Effects/Buildings/BuildingDamagePolicies.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Fx/SmokeVolumeRules.cs" Link="Core/Effects/Fx/SmokeVolumeRules.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/MissileThreatRules.cs" Link="Core/Effects/Immersion/MissileThreatRules.cs" />
@@ -94,6 +95,7 @@
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Guidance/TrackingGuidance.cs" Link="Core/Ai/Flight/Guidance/TrackingGuidance.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Guidance/RotaryGuidance.cs" Link="Core/Ai/Flight/Guidance/RotaryGuidance.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Guidance/AutopilotHold.cs" Link="Core/Ai/Flight/Guidance/AutopilotHold.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Flight/Guidance/HomeOrbitHold.cs" Link="Core/Ai/Flight/Guidance/HomeOrbitHold.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Limits/CollisionBias.cs" Link="Core/Ai/Flight/Limits/CollisionBias.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Limits/ConstraintChain.cs" Link="Core/Ai/Flight/Limits/ConstraintChain.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Limits/LimitsContext.cs" Link="Core/Ai/Flight/Limits/LimitsContext.cs" />
@@ -112,8 +114,6 @@
     <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ControlFieldCore.cs" Link="Core/Ai/Strategic/ControlFieldCore.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Strategic/SectorGeometry.cs" Link="Core/Ai/Strategic/SectorGeometry.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Strategic/TacticalSectorGrid.cs" Link="Core/Ai/Strategic/TacticalSectorGrid.cs" />
-    <Compile Include="$(RepoSrc)/Core/Ai/Strategic/FrontlineSolver.cs" Link="Core/Ai/Strategic/FrontlineSolver.cs" />
-    <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ForceTasker.cs" Link="Core/Ai/Strategic/ForceTasker.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ThreatPictureModels.cs" Link="Core/Ai/Strategic/ThreatPictureModels.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ThreatPictureIntel.cs" Link="Core/Ai/Strategic/ThreatPictureIntel.cs" />
     <Compile Include="$(RepoSrc)/Core/State/TheaterState.cs" Link="Core/State/TheaterState.cs" />
@@ -128,8 +128,12 @@
   </ItemGroup>
 
   <ItemGroup Label="Real Feature Domain Sources">
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/AirSurvival/AirStationPolicy.cs" Link="Features/Theater/Domain/AirSurvival/AirStationPolicy.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/TheaterOps/RoadPathfinderAStar.cs" Link="Features/Theater/Domain/TheaterOps/RoadPathfinderAStar.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/UrbanCombat/GarrisonMath.cs" Link="Features/Theater/Domain/UrbanCombat/GarrisonMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarTypes.cs" Link="Features/Theater/Domain/War/WarTypes.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarAirTypes.cs" Link="Features/Theater/Domain/War/WarAirTypes.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarAirDoctrine.cs" Link="Features/Theater/Domain/War/WarAirDoctrine.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarEventCatalog.cs" Link="Features/Theater/Domain/War/WarEventCatalog.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarBrigadeCatalog.cs" Link="Features/Theater/Domain/War/WarBrigadeCatalog.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarGeneralCatalog.cs" Link="Features/Theater/Domain/War/WarGeneralCatalog.cs" />
@@ -147,6 +151,7 @@
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarSupplyLogic.cs" Link="Features/Theater/Domain/War/WarSupplyLogic.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarTheaterRules.cs" Link="Features/Theater/Domain/War/WarTheaterRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/WarIntel.cs" Link="Features/Command/Domain/WarIntel.cs" />
+    <Compile Include="$(RepoSrc)/Features/Command/Domain/MapMath.cs" Link="Features/Command/Domain/MapMath.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioModels.cs" Link="Features/Mission/Domain/ScenarioModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioParser.cs" Link="Features/Mission/Domain/ScenarioParser.cs" />
@@ -154,6 +159,7 @@
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/HellRules.cs" Link="Features/Mission/Domain/HellRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/KaijuRules.cs" Link="Features/Mission/Domain/KaijuRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/AceRules.cs" Link="Features/Mission/Domain/AceRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/AresMath.cs" Link="Features/Mission/Domain/AresMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/SpookModels.cs" Link="Features/Mission/Domain/SpookModels.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsCatalog.cs" Link="Features/Multiplayer/Domain/CommsCatalog.cs" />
@@ -173,11 +179,21 @@
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WmcDomain.cs" Link="Features/Wing/Domain/WmcDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingUiPure.cs" Link="Features/Wing/Domain/WingUiPure.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingServiceDecisions.cs" Link="Features/Wing/Domain/WingServiceDecisions.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/UnitControlModels.cs" Link="Features/Wing/Domain/UnitControl/UnitControlModels.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/GroundDriveMath.cs" Link="Features/Wing/Domain/UnitControl/GroundDriveMath.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/ShipHelmMath.cs" Link="Features/Wing/Domain/UnitControl/ShipHelmMath.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/BallisticSolver.cs" Link="Features/Wing/Domain/UnitControl/BallisticSolver.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/WeaponGroupPlanner.cs" Link="Features/Wing/Domain/UnitControl/WeaponGroupPlanner.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/UnitControlLeaseBook.cs" Link="Features/Wing/Domain/UnitControl/UnitControlLeaseBook.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/SwitchTransitionMath.cs" Link="Features/Wing/Domain/UnitControl/SwitchTransitionMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsDefinitions.cs" Link="Features/Support/Domain/OpsDefinitions.cs" />
+    <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsOrders.cs" Link="Features/Support/Domain/OpsOrders.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsPlanner.cs" Link="Features/Support/Domain/OpsPlanner.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sv78Domain.cs" Link="Features/Aircraft/Domain/Sv78Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Rh68Domain.cs" Link="Features/Aircraft/Domain/Rh68Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsOrbit.cs" Link="Features/Support/Domain/OpsOrbit.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsRoute.cs" Link="Features/Support/Domain/OpsRoute.cs" />
+    <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsEconomy.cs" Link="Features/Support/Domain/OpsEconomy.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsDoctrine.cs" Link="Features/Support/Domain/OpsDoctrine.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsBaseLayout.cs" Link="Features/Support/Domain/OpsBaseLayout.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsAuthority.cs" Link="Features/Support/Domain/OpsAuthority.cs" />
@@ -189,10 +205,19 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74Domain.cs" Link="Features/Aircraft/Domain/Sa74Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74EffectsDomain.cs" Link="Features/Aircraft/Domain/Sa74EffectsDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Domain.cs" Link="Features/Aircraft/Domain/Kr37Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Hx42Domain.cs" Link="Features/Aircraft/Domain/Hx42Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Cb43Domain.cs" Link="Features/Aircraft/Domain/Cb43Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/MegaplaneDamageDomain.cs" Link="Features/Aircraft/Domain/MegaplaneDamageDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AircraftThrustProfile.cs" Link="Features/Aircraft/Domain/AircraftThrustProfile.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AircraftBootDomain.cs" Link="Features/Aircraft/Domain/AircraftBootDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AircraftUiAnimDomain.cs" Link="Features/Aircraft/Domain/AircraftUiAnimDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Presentation/AircraftWireframeCatalog.cs" Link="Features/Aircraft/Presentation/AircraftWireframeCatalog.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/StationFitDomain.cs" Link="Features/Aircraft/Domain/StationFitDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/VanguardWarheadFxPolicy.cs" Link="Features/Aircraft/Domain/VanguardWarheadFxPolicy.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/VanguardMountMetadata.cs" Link="Features/Aircraft/Domain/VanguardMountMetadata.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/VanguardUtilitiesDomain.cs" Link="Features/Aircraft/Domain/VanguardUtilitiesDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/DroneInventoryDomain.cs" Link="Features/Aircraft/Domain/DroneInventoryDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/GroundDomain.cs" Link="Features/Aircraft/Domain/GroundDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/SkyParams.cs" Link="Features/World/Domain/SkyParams.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/SkyLibrary.cs" Link="Features/World/Domain/SkyLibrary.cs" />
@@ -213,7 +238,14 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/MinHeap.cs" Link="Features/World/Domain/MinHeap.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/TerrainModels.cs" Link="Features/Command/Domain/TerrainModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/AudioCullingRules.cs" Link="Features/Cockpit/Domain/AudioCullingRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/ExternalHudBridgeDomain.cs" Link="Features/Cockpit/Domain/ExternalHudBridgeDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/SpeedbrakeDomain.cs" Link="Features/Cockpit/Domain/SpeedbrakeDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuPrimitives.cs" Link="Features/Cockpit/Domain/Menu/MenuPrimitives.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuModel.cs" Link="Features/Cockpit/Domain/Menu/MenuModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuWorld.cs" Link="Features/Cockpit/Domain/Menu/MenuWorld.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuLayout.cs" Link="Features/Cockpit/Domain/Menu/MenuLayout.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuController.cs" Link="Features/Cockpit/Domain/Menu/MenuController.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuCatalog.cs" Link="Features/Cockpit/Domain/Menu/MenuCatalog.cs" />
   </ItemGroup>
 
   <ItemGroup Label="Test Project Sources">

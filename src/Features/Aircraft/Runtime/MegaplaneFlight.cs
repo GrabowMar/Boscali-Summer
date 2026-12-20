@@ -96,7 +96,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
             }
             else if (t.name.StartsWith("LiftDoor_")) doorList.Add(t);
             else if (t.name.StartsWith("LiftVane_")) vaneList.Add(t);
-            else if (t.name.StartsWith("LiftGlow_")) { glowList.Add(t); t.gameObject.SetActive(false); }
+            else if (t.name.StartsWith("LiftGlow_")) { glowList.Add(t); }
         }
         podOwners = podOwnerList.ToArray();
         portPod = portList.ToArray();
@@ -117,8 +117,6 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         float open = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(Lift * 3f));
         for (int i = 0; i < liftDoors.Length; i++) if (liftDoors[i] != null) liftDoors[i].localRotation = doorRest[i] * Quaternion.AngleAxis(DoorOpen * open, Vector3.right);
         for (int i = 0; i < liftVanes.Length; i++) if (liftVanes[i] != null) liftVanes[i].localRotation = vaneRest[i] * Quaternion.AngleAxis(VaneOpen * open, Vector3.right);
-        bool glow = Lift > .5f;
-        foreach (Transform g in liftGlows) if (g != null && g.gameObject.activeSelf != glow) g.gameObject.SetActive(glow);
 
         Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
         ForwardSpeed = Vector3.Dot(rb.linearVelocity, forward);

@@ -5,6 +5,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Theater.Runtime.CombatAdjust;
+using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -21,19 +22,34 @@ internal static class CombatScope
 [HarmonyPatch(typeof(TargetDetector), nameof(TargetDetector.DetectTarget))]
 internal static class CombatDetectScopePatch
 {
-    private static void Prefix(TargetDetector __instance, out TargetDetector __state)
+    internal readonly struct ScopeState
     {
-        __state = null;
+        public readonly bool Active;
+        public readonly TargetDetector Previous;
+
+        public ScopeState(bool active, TargetDetector previous)
+        {
+            Active = active;
+            Previous = previous;
+        }
+    }
+
+    private static void Prefix(TargetDetector __instance, out ScopeState __state)
+    {
         CombatAdjustService s = CombatAdjustService.Active;
-        if (s == null || !s.LinkOn || !GameAccess.IsServer()) return;
-        __state = CombatScope.Detecting;
+        if (s == null || !s.LinkOn || !UnitLobotomyRuntime.IsServerCached)
+        {
+            __state = default;
+            return;
+        }
+        __state = new ScopeState(true, CombatScope.Detecting);
         CombatScope.Detecting = __instance;
     }
 
-    private static Exception Finalizer(Exception __exception, TargetDetector __state)
+    private static Exception Finalizer(Exception __exception, ScopeState __state)
     {
-        CombatAdjustService s = CombatAdjustService.Active;
-        if (s != null && s.LinkOn && GameAccess.IsServer()) CombatScope.Detecting = __state;
+        if (__state.Active)
+            CombatScope.Detecting = __state.Previous;
         return __exception;
     }
 }
@@ -41,8 +57,9 @@ internal static class CombatDetectScopePatch
 [HarmonyPatch(typeof(FactionHQ), nameof(FactionHQ.RpcUpdateTrackingInfo))]
 internal static class CombatShareGatePatch
 {
-    private static bool Prefix(PersistentID id)
+    private static bool Prefix(FactionHQ __instance, PersistentID id)
     {
+        // FactionHqTrackingDedupPatch runs once at Priority.High before this Prefix (eliminates double dedup/IsServer).
         TargetDetector detector = CombatScope.Detecting;
         if (detector == null) return true;
         CombatAdjustService s = CombatAdjustService.Active;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.War;
 
@@ -47,6 +48,11 @@ internal sealed partial class WarSpineService
             var pts = new JArray();
             for (int p = 0; p < f.ControlPoints.Length; p++)
                 pts.Add(new JArray { f.ControlPoints[p].X, f.ControlPoints[p].Z });
+            var linkIds = new JArray();
+            if (f.LinkIds != null)
+                for (int l = 0; l < f.LinkIds.Length; l++)
+                    linkIds.Add(f.LinkIds[l]);
+            WarDirective d = f.Directive;
             arr.Add(new JObject
             {
                 ["id"] = f.Id,
@@ -55,6 +61,12 @@ internal sealed partial class WarSpineService
                 ["execute"] = f.ExecutePlan,
                 ["posture"] = (int)f.Posture,
                 ["tempo"] = (int)f.Aggressiveness,
+                ["intent"] = (int)d.Intent,
+                ["priority"] = (int)d.Priority,
+                ["support"] = (int)d.Support,
+                ["objective"] = d.ObjectiveId,
+                ["airAssault"] = d.AirAssault,
+                ["linkIds"] = linkIds,
                 ["points"] = pts,
             });
         }
@@ -81,25 +93,73 @@ internal sealed partial class WarSpineService
             }
             if (!ok) continue;
 
+            int[] restoredLinks = Array.Empty<int>();
+            if (row["linkIds"] is JArray linkArr && linkArr.Count > 0)
+            {
+                var validLinks = new List<int>(linkArr.Count);
+                for (int l = 0; l < linkArr.Count; l++)
+                {
+                    if (linkArr[l] is JValue { Type: JTokenType.Integer } lv &&
+                        int.TryParse(lv.ToString(), out int lid) && model.TryGetLink(lid, out _))
+                        validLinks.Add(lid);
+                }
+                if (validLinks.Count > 0) restoredLinks = validLinks.ToArray();
+            }
+
             int id = SavedInt(row, "id");
             if (id <= 0 || id == int.MaxValue) id = model.AllocateFrontId();
             bool isFallback = row["fallback"]?.Type == JTokenType.Boolean && (bool)row["fallback"];
             bool execute = row["execute"]?.Type == JTokenType.Boolean ? (bool)row["execute"] : !isFallback;
             int posture = SavedInt(row, "posture"), tempo = SavedInt(row, "tempo");
+            WarPosture resolvedPosture = (uint)posture <= (uint)WarPosture.Breakthrough
+                ? (WarPosture)posture
+                : (isFallback ? WarPosture.FallBack : WarPosture.Hold);
+            WarDirective directive = new WarDirective
+            {
+                Intent = isFallback ? WarIntent.Withdraw : WarIntent.Hold,
+                Priority = WarPriority.Normal,
+                Support = WarSupport.Auto,
+            };
+            int intentVal = SavedInt(row, "intent");
+            int prioVal = SavedInt(row, "priority");
+            int supVal = SavedInt(row, "support");
+            if ((uint)intentVal <= (uint)WarIntent.Secure &&
+                (uint)prioVal <= (uint)WarPriority.Economy &&
+                (uint)supVal <= (uint)WarSupport.Manual)
+            {
+                int objId = SavedInt(row, "objective");
+                if (objId < 0) objId = 0;
+                bool airAssault = row["airAssault"]?.Type == JTokenType.Boolean && (bool)row["airAssault"];
+                var candidate = new WarDirective
+                {
+                    Intent = (WarIntent)intentVal,
+                    Priority = (WarPriority)prioVal,
+                    Support = (WarSupport)supVal,
+                    ObjectiveId = objId,
+                    AirAssault = airAssault,
+                };
+                if (candidate.IsValid &&
+                    (candidate.Intent != WarIntent.Secure ||
+                     (model.TryGetZone(candidate.ObjectiveId, out Zone objZone) && objZone.Owner != (byte)side)))
+                    directive = candidate;
+            }
+
             var fr = new Front(
                 id,
                 (byte)side,
-                componentId: -id,
-                linkIds: Array.Empty<int>(),
+                componentId: 0,
+                linkIds: restoredLinks,
                 regimentIds: Array.Empty<int>(),
-                posture: (uint)posture <= (uint)WarPosture.FallBack ? (WarPosture)posture :
-                    isFallback ? WarPosture.FallBack : WarPosture.Hold,
+                posture: resolvedPosture,
                 aggressiveness: (uint)tempo <= (uint)WarAggressiveness.Rush ? (WarAggressiveness)tempo : WarAggressiveness.Balanced,
                 hqZoneId: FindNearestFriendlyZoneId((byte)side, pts[pts.Length / 2].X, pts[pts.Length / 2].Z),
                 isPlayerDrawn: true,
                 isFallbackLine: isFallback,
                 controlPoints: pts,
-                executePlan: execute);
+                executePlan: execute)
+            {
+                Directive = directive,
+            };
             model.UpsertPlayerFront(fr);
         }
     }
@@ -229,6 +289,142 @@ internal sealed partial class WarSpineService
             if (mpCas >= 0) st.Economy.ManpowerCasualties = mpCas;
 
             WarCategoryProduction.RecomputeDerivedMetrics(model, side);
+        }
+    }
+
+    private JArray SaveBattleGroups()
+    {
+        var arr = new JArray();
+        for (int i = 0; i < model.Groups.Count; i++)
+        {
+            BattleGroup g = model.Groups[i];
+            if (g.IsAutoAdopted && g.FrontId <= 0) continue;
+            arr.Add(new JObject
+            {
+                ["id"] = g.Id,
+                ["side"] = g.Side,
+                ["name"] = g.Name,
+                ["template"] = (int)g.Template,
+                ["frontId"] = g.FrontId,
+                ["slot"] = g.FrontSlotIndex,
+                ["targetZone"] = g.TargetZoneId,
+                ["mission"] = (int)g.Mission,
+                ["stance"] = (int)g.Stance,
+                ["readiness"] = g.Readiness,
+                ["maxCount"] = g.MaxCount,
+                ["x"] = g.X,
+                ["z"] = g.Z,
+                ["heading"] = g.HeadingDeg,
+                ["auto"] = g.IsAutoAdopted,
+            });
+        }
+        return arr;
+    }
+
+    private void RestoreBattleGroups(JArray saved)
+    {
+        if (saved == null) return;
+        foreach (JToken token in saved)
+        {
+            if (token is not JObject row) continue;
+            int side = SavedInt(row, "side");
+            if (side <= 0 || side > byte.MaxValue) continue;
+            int id = SavedInt(row, "id");
+            if (id <= 0) id = model.AllocateGroupId();
+            int tmpl = SavedInt(row, "template");
+            int frontId = SavedInt(row, "frontId");
+            int slot = SavedInt(row, "slot");
+            int targetZone = SavedInt(row, "targetZone");
+            int mission = SavedInt(row, "mission");
+            int stance = SavedInt(row, "stance");
+            int maxCount = SavedInt(row, "maxCount");
+            float readiness = TryCycleNumber(row["readiness"], out float r) ? r : 1f;
+            float gx = TryCycleNumber(row["x"], out float x) ? x : 0f;
+            float gz = TryCycleNumber(row["z"], out float z) ? z : 0f;
+            float heading = TryCycleNumber(row["heading"], out float h) ? h : 0f;
+            string name = row["name"]?.ToString() ?? string.Empty;
+
+            if (frontId > 0 && WarOrders.FindSideFront(model, (byte)side, frontId) == null)
+            {
+                frontId = 0;
+                slot = -1;
+            }
+            if (targetZone > 0 && !model.TryGetZone(targetZone, out _))
+                targetZone = FindNearestFriendlyZoneId((byte)side, gx, gz);
+
+            WarGroupTemplate groupTemplate = (uint)tmpl < WarBrigadeCatalog.GroupTemplateCount
+                ? (WarGroupTemplate)tmpl
+                : WarGroupTemplate.Mechanized;
+            WarGroupMission groupMission = (uint)mission <= (uint)WarGroupMission.Reserve
+                ? (WarGroupMission)mission
+                : (frontId > 0 ? WarGroupMission.Frontline : WarGroupMission.Reserve);
+            WarGroupStance groupStance = (uint)stance <= (uint)WarGroupStance.HoldFire
+                ? (WarGroupStance)stance
+                : WarGroupStance.Balanced;
+
+            var group = new BattleGroup(
+                id,
+                (byte)side,
+                name,
+                groupTemplate,
+                frontId: frontId,
+                frontSlotIndex: slot,
+                targetZoneId: targetZone,
+                mission: groupMission,
+                stance: groupStance,
+                readiness: readiness,
+                aliveCount: 0,
+                maxCount: maxCount > 0 ? Math.Clamp(maxCount, 1, WarRules.MaxVehiclesPerGroup) : WarBrigadeCatalog.GetGroupTotalUnitCount(groupTemplate, (byte)side),
+                x: gx,
+                z: gz,
+                headingDeg: heading,
+                leaderUnitId: 0,
+                isAutoAdopted: false,
+                isSettledHold: false,
+                spottedByMask: 0,
+                unitIds: Array.Empty<int>());
+            model.UpsertGroup(group, topologyChange: true);
+        }
+        loadGroupRebindUntil = Time.unscaledTime + 25f;
+        nextStrayAdoptAt = 0f;
+    }
+
+    private JArray SaveAirDoctrines()
+    {
+        var arr = new JArray();
+        for (int i = 0; i < model.AirDoctrines.Count; i++)
+        {
+            WarAirDoctrineState d = model.AirDoctrines[i];
+            arr.Add(new JObject
+            {
+                ["side"] = d.Side,
+                ["priority"] = (int)d.Priority,
+                ["size"] = (int)d.FormationSize,
+            });
+        }
+        return arr;
+    }
+
+    private void RestoreAirDoctrines(JArray saved)
+    {
+        if (saved == null) return;
+        foreach (JToken token in saved)
+        {
+            if (token is not JObject row) continue;
+            int side = SavedInt(row, "side");
+            if (side <= 0 || side > byte.MaxValue) continue;
+            int prio = SavedInt(row, "priority");
+            int size = SavedInt(row, "size");
+            WarAirDoctrineState doc = model.GetOrCreateAirDoctrine((byte)side);
+            doc.Priority = (uint)prio <= (uint)WarAirPriority.AirAssault
+                ? (WarAirPriority)prio
+                : WarAirPriority.Balanced;
+            doc.FormationSize = size switch
+            {
+                (int)WarFormationSize.Pair2 => WarFormationSize.Pair2,
+                (int)WarFormationSize.Package6 => WarFormationSize.Package6,
+                _ => WarFormationSize.Flight4,
+            };
         }
     }
 

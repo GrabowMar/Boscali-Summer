@@ -855,7 +855,7 @@ internal static class MfdStrings
         public const string Versus = "VS";
         public const string WindCalm = "CALM";
         public static string CloudBase(int metres) => "BASE " + metres + " M";
-        public const string TheGigaflyJokeAirframe = "The Gigafly is a joke airframe with an eye laser and endless bottle bombs, and a Spooktober anomaly.";
+        public const string TheGigaflyJokeAirframe = "The Gigafly is a joke airframe with an eye laser and a JSID-500 Sloplent missile canister, and a Spooktober anomaly.";
         public const string TheVs4SkylarkStealthyQuadFan = "The VS-4 Skylark is a stealthy quad-fan VTOL scout that runs silent on battery and commands drones.";
         public const string Tuning = "TUNING";
         public static string SystemsTab(int on, int total) => "SYSTEMS  " + on + " / " + total;
@@ -1025,6 +1025,9 @@ internal static class MfdStrings
     {
         public const string RequisitionPool = "Pool";
         public const string RequisitionIncome = "Income";
+        public const string Funds = "Funds";
+        public const string OpsPoints = "Ops Points";
+        public const string OpIncome = "OP Income";
         public const string BaseCapacity = "FOB slots";
         public const string ActiveTasks = "Tasks";
         public const string PlaceFob = "PLACE FOB";
@@ -1078,6 +1081,8 @@ internal static class MfdStrings
         public const string LaunchSite = "LAUNCH SITE";
         public const string Lost = "LOST";
         public const string Min = "/MIN";
+        public const string Op = "OP";
+        public const string OpMin = "OP/MIN";
         public const string Moving = "MOVING";
         public const string MovingWithTheFob = "Moving with the FOB";
         public const string NoCore = "No core";
@@ -1125,7 +1130,10 @@ internal static class MfdStrings
         public static string AimEscCancels(string value1, string why) => "Aim " + value1 + " · " + why + ". Esc cancels.";
         public static string PromptAim(string label) => "AIM " + label + " · RIGHT-CLICK A ZONE";
         public static string PlaceFobFormat(string value) => "PLACE FOB " + value;
-        public static string NeedPoolToFound(string cost, string have) => "Need " + cost + " to found a FOB · you have " + have;
+        public static string NeedFundsToFound(string cost, string have) => "Need " + cost + " to found a FOB · you have " + have;
+        public static string NeedPoolToFound(string cost, string have) => NeedFundsToFound(cost, have);
+        public static string NeedFunds(string cost, string have) => "Need " + cost + " · you have " + have;
+        public static string NeedOp(string cost, string have) => "Need " + cost + " · you have " + have;
         public static string TrucksInbound(int count) => count == 1 ? "1 truck inbound" : count + " trucks inbound";
         public static string SettingUpTrucks(string trucks, string first) =>
             string.IsNullOrEmpty(first) ? "Setting up · " + trucks : "Setting up · " + trucks + " · first in " + first;
@@ -1138,6 +1146,7 @@ internal static class MfdStrings
         public static string Live(string value) => "LIVE " + value;
         public static string LiveFormat(string value) => "Live " + value;
         public static string Move(string value) => "MOVE FOB " + value;
+        public static string Reinforce(string value) => "REINFORCE " + value;
         public static string Over(string value) => "Over " + value;
         public static string Ready(string value) => value + " READY";
         public static string Rebuild(string value) => "REBUILD " + value;

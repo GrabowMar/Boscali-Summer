@@ -441,6 +441,7 @@ internal static class WingviewMath
     public const float VelocityWeight = 0.6f;
     public const float PitchWeight = 0.5f;
     public const float MinSpeedForCourse = 1f;
+    public const float FullCourseSpeed = 12f;
 
     public const float LookAheadGain = 0.35f;
     public const float LookAheadClampDeg = 12f;
@@ -448,6 +449,11 @@ internal static class WingviewMath
 
     public const float PositionSmoothingRate = 6f;
     public const float RotationSmoothingRate = 8f;
+    public const float TerrainPullInRate = 18f;
+    public const float TerrainPullOutRate = 4f;
+
+    public const float JumpWarningMinMeters = 8f;
+    public const float JumpWarningDistanceFraction = 0.25f;
 
     public const float RecentreIdleSeconds = 1.5f;
     public const float RecentreTau = 0.6f;
@@ -477,14 +483,54 @@ internal static class WingviewMath
         return len < 1e-6f ? fallback : new Vec3(v.X / len, v.Y / len, v.Z / len);
     }
 
+    public static float CourseBlendWeight(float speedMps)
+    {
+        if (!float.IsFinite(speedMps) || speedMps <= MinSpeedForCourse) return 0f;
+        float span = FullCourseSpeed - MinSpeedForCourse;
+        float u = span <= 0f ? 1f : Math.Min(1f, Math.Max(0f, (speedMps - MinSpeedForCourse) / span));
+        return VelocityWeight * (u * u * (3f - 2f * u));
+    }
+
+    public static float SmoothTerrainFraction(float current, float target, float dt)
+    {
+        float cur = float.IsFinite(current) ? Math.Min(1f, Math.Max(0f, current)) : 1f;
+        float tgt = float.IsFinite(target) ? Math.Min(1f, Math.Max(0f, target)) : 1f;
+        float rate = tgt < cur ? TerrainPullInRate : TerrainPullOutRate;
+        return ExpSmooth(cur, tgt, rate, dt);
+    }
+
+    public static float JumpWarningThreshold(float followDistance)
+    {
+        float d = float.IsFinite(followDistance) ? Math.Max(0f, followDistance) : 0f;
+        return Math.Max(JumpWarningMinMeters, d * JumpWarningDistanceFraction);
+    }
+
     public static Vec3 BlendDirection(Vec3 nose, Vec3 velocity, bool hasVelocity)
     {
         Vec3 noseDir = Unit(nose, Vec3.Forward);
-        Vec3 courseDir = hasVelocity && velocity.SqrLength > MinSpeedForCourse * MinSpeedForCourse
-            ? Unit(velocity, noseDir)
-            : noseDir;
+        float weight = 0f;
+        Vec3 courseDir = noseDir;
+        if (hasVelocity && float.IsFinite(velocity.X) && float.IsFinite(velocity.Y) && float.IsFinite(velocity.Z))
+        {
+            weight = CourseBlendWeight(velocity.Length);
+            if (weight > 0f)
+            {
+                courseDir = Unit(velocity, noseDir);
+                float forwardDot = noseDir.X * courseDir.X + noseDir.Y * courseDir.Y + noseDir.Z * courseDir.Z;
+                if (forwardDot <= 0f)
+                {
+                    weight = 0f;
+                    courseDir = noseDir;
+                }
+                else if (forwardDot < 0.35f)
+                {
+                    float align = forwardDot / 0.35f;
+                    weight *= align * align * (3f - 2f * align);
+                }
+            }
+        }
 
-        Vec3 blend = Unit(Vec3.Lerp(noseDir, courseDir, VelocityWeight), noseDir);
+        Vec3 blend = Unit(Vec3.Lerp(noseDir, courseDir, weight), noseDir);
 
         float horiz = (float)Math.Sqrt(blend.X * blend.X + blend.Z * blend.Z);
         float azimuth = horiz < 1e-6f ? 0f : (float)Math.Atan2(blend.X, blend.Z);

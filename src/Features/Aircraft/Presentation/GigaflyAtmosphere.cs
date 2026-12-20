@@ -73,7 +73,41 @@ internal sealed class GigaflyAtmosphere : MonoBehaviour, ISceneService, IClientE
             profile.hideFlags = HideFlags.DontSave;
             var grade = profile.Add<ColorAdjustments>();
             grade.saturation.Override(-100f);
-            grade.contrast.Override(18f);
+            grade.contrast.Override(38f);
+
+            // Red-amber B&W filter cuts atmospheric blue haze so sky, clouds, terrain, and HUD separate sharply.
+            var mixer = profile.Add<ChannelMixer>();
+            mixer.redOutRedIn.Override(64f);
+            mixer.redOutGreenIn.Override(42f);
+            mixer.redOutBlueIn.Override(-6f);
+            mixer.greenOutRedIn.Override(64f);
+            mixer.greenOutGreenIn.Override(42f);
+            mixer.greenOutBlueIn.Override(-6f);
+            mixer.blueOutRedIn.Override(64f);
+            mixer.blueOutGreenIn.Override(42f);
+            mixer.blueOutBlueIn.Override(-6f);
+
+            // Keep shadow detail open (rider/chitin) while pulling blown-out cloud/haze highlights down so HUD & terrain pop.
+            var ranges = profile.Add<ShadowsMidtonesHighlights>();
+            ranges.shadowsStart.Override(0f);
+            ranges.shadowsEnd.Override(0.28f);
+            ranges.highlightsStart.Override(0.55f);
+            ranges.highlightsEnd.Override(1f);
+            ranges.shadows.Override(new Vector4(1f, 1f, 1f, 0.16f));
+            ranges.midtones.Override(new Vector4(1f, 1f, 1f, -0.16f));
+            ranges.highlights.Override(new Vector4(1f, 1f, 1f, -0.26f));
+
+            var lgg = profile.Add<LiftGammaGain>();
+            lgg.lift.Override(new Vector4(1f, 1f, 1f, 0.03f));
+            lgg.gamma.Override(new Vector4(1f, 1f, 1f, -0.06f));
+            lgg.gain.Override(new Vector4(1f, 1f, 1f, -0.12f));
+
+            // Keep bloom strictly on HDR lasers/explosions so sunlit monochrome clouds don't wash out the view.
+            var bloom = profile.Add<Bloom>();
+            bloom.threshold.Override(1.40f);
+            bloom.intensity.Override(0.28f);
+            bloom.scatter.Override(0.55f);
+
             volume = holder.AddComponent<Volume>();
             volume.isGlobal = true;
             volume.priority = 1f;

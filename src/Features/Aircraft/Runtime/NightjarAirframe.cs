@@ -396,16 +396,28 @@ internal sealed class NightjarDamage : MonoBehaviour
     {
         part = encoded;
         condition = null;
-        if (!encoded.StartsWith(Prefix, StringComparison.Ordinal)) return false;
-        int cut = encoded.IndexOf(':', Prefix.Length);
-        part = encoded.Substring(Prefix.Length, cut - Prefix.Length);
-        condition = encoded.Substring(cut + 1);
-        return true;
+        if (string.IsNullOrEmpty(encoded)) return false;
+        if (encoded.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            int cut = encoded.IndexOf(':', Prefix.Length);
+            if (cut <= Prefix.Length || cut >= encoded.Length - 1) return false;
+            part = encoded.Substring(Prefix.Length, cut - Prefix.Length);
+            condition = encoded.Substring(cut + 1);
+            return true;
+        }
+        int at = encoded.IndexOf('@');
+        if (at > 0 && at < encoded.Length - 1)
+        {
+            part = encoded.Substring(0, at);
+            condition = encoded.Substring(at + 1);
+            return true;
+        }
+        return false;
     }
 
     internal static Panel Prepare(Renderer render, Transform part, string condition, Dictionary<string, Transform> nodes)
     {
-        int stage = int.TryParse(condition, out int number) ? number : 0;
+        int stage = int.TryParse(condition, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int number) ? number : 0;
         UnitPart owner = part.GetComponentInParent<UnitPart>(true);
         UnitPart neighbor = null;
         if (stage == 0)

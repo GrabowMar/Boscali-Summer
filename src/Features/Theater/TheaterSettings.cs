@@ -276,3 +276,70 @@ internal sealed class UrbanCombatSettings
             SettingsTab.Visuals, "AUDIO");
     }
 }
+
+internal sealed class UnitLobotomySettings
+{
+    public ConfigEntry<bool> Enabled { get; }
+    public ConfigEntry<bool> AStarRoadPathfinder { get; }
+    public ConfigEntry<bool> GroundFollowerLobotomy { get; }
+    public ConfigEntry<bool> GroundSettledSleep { get; }
+    public ConfigEntry<float> GroundFarLodMeters { get; }
+    public ConfigEntry<int> TurretThrottleMinUnits { get; }
+    public ConfigEntry<bool> AirWingmanLobotomy { get; }
+    public ConfigEntry<float> AirComplexPhysicsEnterM { get; }
+    public ConfigEntry<float> AirComplexPhysicsExitM { get; }
+
+    public UnitLobotomySettings(ModuleContext ctx)
+    {
+        SettingsSection s = ctx.Settings("UnitLobotomy");
+        Enabled = s.Switch("Enabled", true,
+            "Enable macro Battle Group & Air Formation unit lobotomy optimizations so large theaters run smoothly with far more units.");
+        AStarRoadPathfinder = s.HostOnly("AStarRoadPathfinder", true,
+            "Replace vanilla O(V^2 log V) RoadPathfinder Dijkstra sort with a zero-alloc binary-heap A* search.");
+        GroundFollowerLobotomy = s.HostOnly("GroundFollowerLobotomy", true,
+            "Route only one Battle Group leader along roads; followers steer directly to formation slots and share leader/radar sensors.");
+        GroundSettledSleep = s.HostOnly("GroundSettledSleep", true,
+            "Put settled, holding ground vehicles into low-cost Burst job sleep (monoBehaviourEnabled=false) while keeping turrets, damage and Mirage sync live.");
+        GroundFarLodMeters = s.HostOnly("GroundFarLodMeters", 3500f,
+            "Distance from players/camera (meters) beyond which ground followers stagger pathfinder ticks and server transform updates.",
+            new AcceptableValueRange<float>(1500f, 15000f));
+        TurretThrottleMinUnits = s.HostOnly("TurretThrottleMinUnits", 80,
+            "Total unit count threshold above which engaged turrets and cone scans throttle redundant target rescans.",
+            new AcceptableValueRange<int>(40, 400));
+        AirWingmanLobotomy = s.HostOnly("AirWingmanLobotomy", true,
+            "Lobotomize AI air package wingmen during transit/CAP/rejoin so they fly FormationCatalog slots and wake full combat on engagement or missile alert.");
+        AirComplexPhysicsEnterM = s.HostOnly("AirComplexPhysicsEnterM", 1500f,
+            "Distance from players/camera (meters) inside which non-player AI aircraft switch from simplePhysics to multi-part complex physics (0 = keep simplePhysics).",
+            new AcceptableValueRange<float>(0f, 15000f));
+        AirComplexPhysicsExitM = s.HostOnly("AirComplexPhysicsExitM", 3000f,
+            "Distance from players/camera (meters) beyond which non-player AI aircraft revert from complex physics back to simplePhysics.",
+            new AcceptableValueRange<float>(500f, 22000f));
+    }
+}
+
+internal sealed class AirFormationSettings
+{
+    public ConfigEntry<bool> Enabled { get; }
+    public ConfigEntry<int> MaxAiAircraftPerSide { get; }
+    public ConfigEntry<int> MaxActivePackagesPerSide { get; }
+    public ConfigEntry<float> AutoSortieIntervalSeconds { get; }
+    public ConfigEntry<bool> AllowAirborneIngressSpawn { get; }
+
+    public AirFormationSettings(ModuleContext ctx)
+    {
+        SettingsSection s = ctx.Settings("AirFormations");
+        Enabled = s.Switch("Enabled", true,
+            "Enable TheaterAirDirector to launch and task cohesive 2/4/6-ship fixed-wing and helicopter formations automatically and from STR AIR & OPS.");
+        MaxAiAircraftPerSide = s.HostOnly("MaxAiAircraftPerSide", 16,
+            "Maximum simultaneous AI aircraft per faction managed in Theater air packages.",
+            new AcceptableValueRange<int>(4, 32));
+        MaxActivePackagesPerSide = s.HostOnly("MaxActivePackagesPerSide", 5,
+            "Maximum concurrent multi-ship air/helicopter packages per faction.",
+            new AcceptableValueRange<int>(1, 10));
+        AutoSortieIntervalSeconds = s.HostOnly("AutoSortieIntervalSeconds", 22f,
+            "Seconds between automatic Theater AI air/helicopter formation package launches per faction.",
+            new AcceptableValueRange<float>(15f, 180f));
+        AllowAirborneIngressSpawn = s.HostOnly("AllowAirborneIngressSpawn", true,
+            "Allow airborne formation ingress spawns via AirStart when airbase hangars or runways are full or damaged.");
+    }
+}

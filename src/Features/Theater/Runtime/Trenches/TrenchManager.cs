@@ -7,6 +7,7 @@ using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.Trenches;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
+using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 using BoscaliSummer.Features.Theater.Runtime.War;
 using BoscaliSummer.Features.Theater.Visuals.Trenches;
 
@@ -77,7 +78,13 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
     private float nextTraceRefresh;
     private float nextBuildAttempt;
 
-    private const double PlanBudgetMs = 1.0;
+    private const double PlanBudgetMs = 0.35;
+    private const int PlanFrameStride = 3;
+    private const float ConfigRefreshSeconds = 0.5f;
+    private bool cachedEnabled = true;
+    private int cachedMaxPositions = MaximumActiveLines;
+    private bool cachedModuleAllowed = true;
+    private float nextConfigRefresh;
     private TrenchPlanner.PlanJob planJob;
     private int planMaximum;
     private int planFrontId;
@@ -215,6 +222,16 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
     {
         settings = config;
         visuals = renderer;
+        RefreshCachedConfig();
+    }
+
+    private void RefreshCachedConfig()
+    {
+        cachedEnabled = settings != null && settings.Enabled != null && settings.Enabled.Value;
+        cachedMaxPositions = settings != null && settings.MaxTrenchPositions != null
+            ? Math.Min(MaximumActiveLines, settings.MaxTrenchPositions.Value)
+            : MaximumActiveLines;
+        cachedModuleAllowed = MissionProfile.AllowsModule("trenches");
     }
 
     public void ResetForScene()
@@ -259,6 +276,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         nextTraceRefresh = 0f;
         nextBuildAttempt = 0f;
         nextSimulationTick = 0f;
+        nextConfigRefresh = 0f;
         nextGrowthWarning = 0f;
         nextGarrisonWarning = 0f;
         nextRefusalWarning = 0f;
@@ -274,9 +292,20 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        if (settings == null || !GameAccess.IsServer()) return;
-        if (!settings.Enabled.Value || !BoscaliMission.FortificationsAllowed ||
-            !MissionProfile.AllowsModule("trenches"))
+        if (settings == null) return;
+        bool isServer = UnitLobotomyRuntime.Active != null
+            ? UnitLobotomyRuntime.IsServerCached
+            : GameAccess.IsServer();
+        if (!isServer) return;
+
+        float unscaledNow = Time.unscaledTime;
+        if (unscaledNow >= nextConfigRefresh)
+        {
+            nextConfigRefresh = unscaledNow + ConfigRefreshSeconds;
+            RefreshCachedConfig();
+        }
+
+        if (!cachedEnabled || !BoscaliMission.FortificationsAllowed || !cachedModuleAllowed)
         {
             if (lines.Count > 0 || commitJob != null || planJob != null || growJob != null)
             {
@@ -286,7 +315,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
             return;
         }
         if (Datum.origin == null) return;
-        if (Time.unscaledTime < nextSeedDelay) return;
+        if (unscaledNow < nextSeedDelay) return;
         territory = TerritoryControlView.Active;
         if (territory == null) return;
 
@@ -297,11 +326,13 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         }
         else if (planJob != null)
         {
-            if (TrenchPlanner.StepPlan(planJob, PlanBudgetMs)) FinishBuild();
+            if ((Time.frameCount % PlanFrameStride) == 0 && TrenchPlanner.StepPlan(planJob, PlanBudgetMs))
+                FinishBuild();
         }
         else if (growJob != null)
         {
-            if (TrenchPlanner.StepPlan(growJob, PlanBudgetMs)) FinishGrowth();
+            if ((Time.frameCount % PlanFrameStride) == 0 && TrenchPlanner.StepPlan(growJob, PlanBudgetMs))
+                FinishGrowth();
         }
         else
         {
@@ -315,17 +346,17 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
                 Array.Clear(factionWindow, 0, factionWindow.Length);
                 Array.Fill(factionLastOrdered, -1);
             }
-            if (Time.unscaledTime >= nextTraceRefresh)
+            if (unscaledNow >= nextTraceRefresh)
             {
-                nextTraceRefresh = Time.unscaledTime + TraceRefreshSeconds;
+                nextTraceRefresh = unscaledNow + TraceRefreshSeconds;
                 RebuildFactionList();
                 RefreshTraces();
                 RefreshAirfields();
             }
-            int maximum = Math.Min(MaximumActiveLines, settings.MaxTrenchPositions.Value);
-            if (lines.Count < maximum && Time.unscaledTime >= nextBuildAttempt)
+            int maximum = cachedMaxPositions;
+            if (lines.Count < maximum && unscaledNow >= nextBuildAttempt)
             {
-                nextBuildAttempt = Time.unscaledTime + BuildAttemptSeconds;
+                nextBuildAttempt = unscaledNow + BuildAttemptSeconds;
                 TryBuildOne(maximum);
             }
         }

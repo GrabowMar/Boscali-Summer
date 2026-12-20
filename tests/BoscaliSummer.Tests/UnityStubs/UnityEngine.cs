@@ -156,6 +156,8 @@ namespace UnityEngine
         public static float Ceil(float f) => (float)System.Math.Ceiling(f);
         public static float Round(float f) => (float)System.Math.Round(f);
         public static int RoundToInt(float f) => (int)System.Math.Round(f);
+        public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
+        public static float Repeat(float t, float length) => Clamp(t - Floor(t / length) * length, 0f, length);
     }
 
     public struct Vector2
@@ -163,6 +165,8 @@ namespace UnityEngine
         public float x, y;
         public Vector2(float x, float y) { this.x = x; this.y = y; }
         public static Vector2 zero => new Vector2(0f, 0f);
+        public static Vector2 operator *(Vector2 a, float d) => new Vector2(a.x * d, a.y * d);
+        public static Vector2 operator *(float d, Vector2 a) => new Vector2(a.x * d, a.y * d);
     }
 
     public struct Vector3
@@ -171,6 +175,7 @@ namespace UnityEngine
         public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
         public static Vector3 zero => new Vector3(0f, 0f, 0f);
         public static Vector3 up => new Vector3(0f, 1f, 0f);
+        public static Vector3 down => new Vector3(0f, -1f, 0f);
         public static Vector3 forward => new Vector3(0f, 0f, 1f);
         public float magnitude => (float)System.Math.Sqrt(x * x + y * y + z * z);
         public float sqrMagnitude => x * x + y * y + z * z;
@@ -187,6 +192,7 @@ namespace UnityEngine
         public static Vector3 operator -(Vector3 a) => new Vector3(-a.x, -a.y, -a.z);
         public static Vector3 operator *(Vector3 a, float d) => new Vector3(a.x * d, a.y * d, a.z * d);
         public static Vector3 operator *(float d, Vector3 a) => new Vector3(a.x * d, a.y * d, a.z * d);
+        public static Vector3 operator /(Vector3 a, float d) => new Vector3(a.x / d, a.y / d, a.z / d);
         public static bool operator ==(Vector3 lhs, Vector3 rhs) => (lhs - rhs).sqrMagnitude < 1e-10f;
         public static bool operator !=(Vector3 lhs, Vector3 rhs) => !(lhs == rhs);
         public override bool Equals(object obj) => obj is Vector3 v && x == v.x && y == v.y && z == v.z;

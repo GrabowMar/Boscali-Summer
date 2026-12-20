@@ -12,6 +12,6 @@ internal static class OpsPanelText
         capacity <= 0 ? "LOCKED" : used > capacity ? "OVER" : used == capacity ? "FULL" : "USED";
 
     public static string DevelopmentCaption(int used, int capacity) =>
-        capacity <= 0 ? "CORE REQUIRED" : used > capacity ? "OVER LIMIT" : used == capacity ? "SLOTS FULL" :
+        capacity <= 0 ? "COMMAND REQUIRED" : used > capacity ? "OVER LIMIT" : used == capacity ? "SLOTS FULL" :
         AvNum.CountLabel(capacity - used, "FREE SLOT", "FREE SLOTS");
 }

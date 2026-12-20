@@ -1,0 +1,250 @@
+using System;
+
+namespace BoscaliSummer.Core.State;
+
+public enum UnitControlKind : byte
+{
+    None = 0,
+    GroundVehicle = 1,
+    Ship = 2,
+    Emplacement = 3,
+    Aircraft = 4
+}
+
+public readonly struct UnitControlAction
+{
+    public readonly bool Available;
+    public readonly bool IsRelease;
+    public readonly UnitControlKind Kind;
+    public readonly string Label;
+    public readonly string Reason;
+
+    public UnitControlAction(bool available, bool isRelease, UnitControlKind kind, string label, string reason = null)
+    {
+        Available = available;
+        IsRelease = isRelease;
+        Kind = kind;
+        Label = label ?? string.Empty;
+        Reason = reason ?? string.Empty;
+    }
+
+    public static UnitControlAction Unavailable(string reason = null) =>
+        new UnitControlAction(false, false, UnitControlKind.None, string.Empty, reason);
+}
+
+internal static class UnitControlState
+{
+    internal interface IHandler
+    {
+        bool Available { get; }
+        bool IsPossessing { get; }
+        bool IsPossessingSurfaceUnit { get; }
+        bool IsTransitioning { get; }
+        bool IsFireControlMapActive { get; }
+        Unit ControlledUnit { get; }
+        PersistentID ControlledId { get; }
+        UnitControlKind ControlledKind { get; }
+        string ControlledName { get; }
+
+        bool IsUnitPossessed(PersistentID id);
+        string GetPossessorName(PersistentID id);
+        bool TryGetMapAction(Unit unit, out UnitControlAction action);
+        bool RequestPossess(Unit unit);
+        void ReleaseControl(string reason);
+        void NotifyExternalControlEntered(string owner);
+        bool TryConsumeFireControlMapClick(GlobalPosition worldPos, Unit clickedUnit);
+        bool IsDirectControlKeyActive();
+    }
+
+    private static IHandler handler;
+    private static bool transitioningFlag;
+    private static bool fireControlMapFlag;
+
+    public static event Action<UnitControlKind> LocalPossessionEntered;
+
+    private static IHandler ActiveHandler()
+    {
+        IHandler current = handler;
+        if (current == null) return null;
+        if (current is UnityEngine.Object unityObj && unityObj == null) return null;
+        return current;
+    }
+
+    public static bool Available
+    {
+        get
+        {
+            IHandler current = ActiveHandler();
+            return current != null && current.Available;
+        }
+    }
+
+    public static bool IsPossessing
+    {
+        get
+        {
+            IHandler current = ActiveHandler();
+            return current != null && current.IsPossessing;
+        }
+    }
+
+    public static bool IsPossessingSurfaceUnit
+    {
+        get
+        {
+            IHandler current = ActiveHandler();
+            return current != null && current.IsPossessingSurfaceUnit;
+        }
+    }
+
+    public static bool IsTransitioning
+    {
+        get
+        {
+            if (transitioningFlag) return true;
+            IHandler current = ActiveHandler();
+            return current != null && current.IsTransitioning;
+        }
+    }
+
+    public static bool IsFireControlMapActive
+    {
+        get
+        {
+            if (fireControlMapFlag) return true;
+            IHandler current = ActiveHandler();
+            return current != null && current.IsFireControlMapActive;
+        }
+    }
+
+    public static Unit ControlledUnit
+    {
+        get
+        {
+            IHandler current = ActiveHandler();
+            if (current == null) return null;
+            Unit unit = current.ControlledUnit;
+            return unit != null ? unit : null;
+        }
+    }
+
+    public static PersistentID ControlledId
+    {
+        get
+        {
+            IHandler current = ActiveHandler();
+            return current != null ? current.ControlledId : PersistentID.None;
+        }
+    }
+
+    public static UnitControlKind ControlledKind
+    {
+        get
+        {
+            IHandler current = ActiveHandler();
+            return current != null ? current.ControlledKind : UnitControlKind.None;
+        }
+    }
+
+    public static string ControlledName
+    {
+        get
+        {
+            IHandler current = ActiveHandler();
+            return current != null ? (current.ControlledName ?? string.Empty) : string.Empty;
+        }
+    }
+
+    public static bool ShouldSuppressWingviewAndRadial => IsPossessingSurfaceUnit || IsTransitioning;
+
+    public static void SetTransitioning(bool active) => transitioningFlag = active;
+
+    public static void SetFireControlMapActive(bool active) => fireControlMapFlag = active;
+
+    public static bool IsDirectControlKeyActive()
+    {
+        IHandler current = ActiveHandler();
+        return current != null && current.IsDirectControlKeyActive();
+    }
+
+    public static bool IsUnitPossessed(PersistentID id)
+    {
+        if (!id.IsValid) return false;
+        IHandler current = ActiveHandler();
+        return current != null && current.IsUnitPossessed(id);
+    }
+
+    public static string GetPossessorName(PersistentID id)
+    {
+        if (!id.IsValid) return string.Empty;
+        IHandler current = ActiveHandler();
+        return current != null ? (current.GetPossessorName(id) ?? string.Empty) : string.Empty;
+    }
+
+    public static bool TryGetMapAction(Unit unit, out UnitControlAction action)
+    {
+        IHandler current = ActiveHandler();
+        if (unit == null || current == null)
+        {
+            action = UnitControlAction.Unavailable();
+            return false;
+        }
+        return current.TryGetMapAction(unit, out action);
+    }
+
+    public static bool RequestPossess(Unit unit)
+    {
+        IHandler current = ActiveHandler();
+        if (unit == null || current == null) return false;
+        return current.RequestPossess(unit);
+    }
+
+    public static void ReleaseControl(string reason = null)
+    {
+        IHandler current = ActiveHandler();
+        if (current != null) current.ReleaseControl(reason);
+    }
+
+    public static void NotifyExternalControlEntered(string owner)
+    {
+        IHandler current = ActiveHandler();
+        if (current != null) current.NotifyExternalControlEntered(owner ?? string.Empty);
+    }
+
+    public static void NotifyLocalPossessionEntered(UnitControlKind kind) =>
+        LocalPossessionEntered?.Invoke(kind);
+
+    public static bool TryConsumeFireControlMapClick(GlobalPosition worldPos, Unit clickedUnit)
+    {
+        IHandler current = ActiveHandler();
+        if (current == null) return false;
+        Unit safeClicked = clickedUnit != null ? clickedUnit : null;
+        return current.TryConsumeFireControlMapClick(worldPos, safeClicked);
+    }
+
+    public static void Bind(IHandler service)
+    {
+        handler = service;
+    }
+
+    public static void Unbind()
+    {
+        handler = null;
+        transitioningFlag = false;
+        fireControlMapFlag = false;
+    }
+
+    public static void Reset()
+    {
+        transitioningFlag = false;
+        fireControlMapFlag = false;
+    }
+
+    public static void ResetForScene() => Reset();
+
+    public static void ClearBindings()
+    {
+        Unbind();
+        LocalPossessionEntered = null;
+    }
+}

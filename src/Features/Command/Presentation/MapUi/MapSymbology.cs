@@ -30,6 +30,10 @@ internal static class MapSymbology
         internal bool HasOrient;
         internal bool IsSelected;
         internal Vector2 PlateSize;
+        internal Vector3 LastWorldPos;
+        internal float LastRotZ;
+        internal Color32 LastTickColor;
+        internal bool HasCachedSync;
     }
 
     private static readonly Symbol NotApplicable = new Symbol();
@@ -104,6 +108,7 @@ internal static class MapSymbology
         if (symbol.Plate.raycastTarget != show) symbol.Plate.raycastTarget = show;
         if (!show)
         {
+            symbol.HasCachedSync = false;
             if (symbol.Halo != null && symbol.Halo.enabled) symbol.Halo.enabled = false;
             if (symbol.HeadingTick != null && symbol.HeadingTick.enabled) symbol.HeadingTick.enabled = false;
             return;
@@ -111,12 +116,18 @@ internal static class MapSymbology
         Transform transform = image.transform;
         var glyphRect = transform as RectTransform;
         RectTransform plate = symbol.PlateRect;
-        if (plate.position != transform.position) plate.position = transform.position;
+        Vector3 worldPos = transform.position;
+        if (!symbol.HasCachedSync || (worldPos - symbol.LastWorldPos).sqrMagnitude >= 0.25f)
+        {
+            plate.position = worldPos;
+            symbol.LastWorldPos = worldPos;
+        }
         if (plate.rotation != Quaternion.identity) plate.rotation = Quaternion.identity;
         // Keep PlateRect at unit scale so child Halo brackets and HeadingTick stay exact pixel size
         // instead of blowing up 40-50x when a vanilla icon scales a tiny rect via localScale.
         if (plate.localScale != Vector3.one) plate.localScale = Vector3.one;
         float ratio = Mathf.Abs(transform.lossyScale.x) / Mathf.Max(.0001f, Mathf.Abs(layer.lossyScale.x));
+        bool sizeChanged = false;
         if (glyphRect != null)
         {
             float side = Mathf.Clamp(Mathf.Max(glyphRect.rect.width, glyphRect.rect.height) * PlateRatio * ratio, 10f, 64f);
@@ -124,6 +135,7 @@ internal static class MapSymbology
             {
                 symbol.PlateSize = new Vector2(side, side);
                 plate.sizeDelta = symbol.PlateSize;
+                sizeChanged = true;
             }
         }
         DynamicMap map = SceneSingleton<DynamicMap>.i;
@@ -132,20 +144,34 @@ internal static class MapSymbology
         if (symbol.HeadingTick != null && symbol.TickRect != null)
         {
             if (!symbol.HeadingTick.enabled) symbol.HeadingTick.enabled = true;
-            Vector3 up = transform.rotation * Vector3.up;
-            float offset = Mathf.Max(8f, symbol.PlateSize.x * 0.5f + 1.5f);
-            symbol.TickRect.anchoredPosition = new Vector2(up.x, up.y) * offset;
-            symbol.TickRect.localRotation = transform.rotation;
+            float rotZ = transform.eulerAngles.z;
+            if (!symbol.HasCachedSync || sizeChanged || Mathf.Abs(Mathf.DeltaAngle(rotZ, symbol.LastRotZ)) >= 0.5f)
+            {
+                Vector3 up = transform.rotation * Vector3.up;
+                float offset = Mathf.Max(8f, symbol.PlateSize.x * 0.5f + 1.5f);
+                symbol.TickRect.anchoredPosition = new Vector2(up.x, up.y) * offset;
+                symbol.TickRect.localRotation = transform.rotation;
+                symbol.LastRotZ = rotZ;
+            }
             Color32 tickColor = image.color;
             if (selected) tickColor = AvTheme.Picked;
             else if (tickColor.a < 220) tickColor.a = 220;
-            symbol.HeadingTick.color = tickColor;
+            if (!symbol.HasCachedSync || !SameColor32(tickColor, symbol.LastTickColor))
+            {
+                symbol.HeadingTick.color = tickColor;
+                symbol.LastTickColor = tickColor;
+            }
         }
+        symbol.HasCachedSync = true;
     }
+
+    private static bool SameColor32(Color32 a, Color32 b) =>
+        a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 
     internal static void Release(UnitMapIcon icon)
     {
         if (icon == null || !symbols.TryGetValue(icon, out Symbol symbol) || symbol == NotApplicable) return;
+        symbol.HasCachedSync = false;
         if (symbol.Plate != null)
         {
             if (symbol.Plate.enabled) symbol.Plate.enabled = false;
@@ -280,6 +306,7 @@ internal static class MapSymbology
         go.transform.SetParent(map.iconLayer.transform, false);
         go.transform.SetAsFirstSibling();
         layer = go.GetComponent<RectTransform>();
+        AvLay.Nest(layer, interactive: true);
         layer.anchorMin = layer.anchorMax = new Vector2(.5f, .5f);
         layer.sizeDelta = Vector2.zero;
         layer.localScale = Vector3.one;

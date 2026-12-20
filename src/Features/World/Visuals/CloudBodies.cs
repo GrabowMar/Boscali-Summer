@@ -472,22 +472,20 @@ internal readonly struct CloudBodies
         float streak = 0.52f, cells = 0.52f, bendX = 0f, bendY = 0f;
         if (ws > 0f)
         {
-            float sa = anx, sc = anz, span = scale * row.Aspect;
+            float saBase = anx, scBase = anz;
             if (row.Curl > 0.01f)
             {
                 SmoothNoise.Vec2(pnx / (scale * 3.1f) + 0.61f, pnz / (scale * 3.1f) + 0.61f, SmoothNoise.SaltCurl, out float curlA, out float curlB);
-                sa += (curlA - 0.5f) * scale * SlabMath.CurlGain * row.Curl;
-                sc += (curlB - 0.5f) * scale * SlabMath.CurlGain * row.Curl;
+                saBase += (curlA - 0.5f) * scale * SlabMath.CurlGain * row.Curl;
+                scBase += (curlB - 0.5f) * scale * SlabMath.CurlGain * row.Curl;
             }
             SmoothNoise.Vec2(pnx / (scale * SlabMath.MeanderTile) + 0.29f, pnz / (scale * SlabMath.MeanderTile) + 0.83f, SmoothNoise.SaltMeander, out float meanderAlong, out float meander);
-            sc += (meander - 0.5f) * scale * SlabMath.Meander;
-            sa += (meanderAlong - 0.5f) * span * SlabMath.MeanderAlong;
-            SmoothNoise.Vec2(sa / (span * SlabMath.StreakWidthAlong) + 0.13f, sc / (scale * SlabMath.StreakWidthAcross) + 0.71f, SmoothNoise.SaltStreakWidth, out float widthField, out _);
-            SmoothNoise.Vec2(sa / (span * SlabMath.StreakAlongA) + 0.37f, sc / (scale * SlabMath.StreakAcrossA) + 0.81f, SmoothNoise.SaltStreakA, out float nA, out _);
-            float rax = sa * SlabMath.CosStreakB + sc * SlabMath.SinStreakB, rcz = sc * SlabMath.CosStreakB - sa * SlabMath.SinStreakB;
-            SmoothNoise.Vec2(rax / (span * SlabMath.StreakAlongB) + 0.53f, rcz / (scale * SlabMath.StreakAcrossB) + 0.29f, SmoothNoise.SaltStreakB, out float nB, out _);
-            SmoothNoise.Vec2(sa / (span * SlabMath.SegAlong) + 0.77f, sc / (scale * SlabMath.SegAcross) + 0.23f, SmoothNoise.SaltStreakSeg, out float seg, out _);
-            streak = SlabMath.StreakPattern(nA, nB, WeatherMath.Smoothstep(0.2f, 0.8f, widthField), seg, 1f, 1f);
+            scBase += (meander - 0.5f) * scale * SlabMath.Meander;
+            Ladder.Split(Ladder.AspectRung(row.Aspect), out float ar0, out float aw);
+            float st0 = 0f, st1 = 0f;
+            if (aw < 0.98f) st0 = StreakAtAspect(saBase, scBase, meanderAlong, scale, Ladder.AspectAt(ar0));
+            if (aw > 0.02f) st1 = StreakAtAspect(saBase, scBase, meanderAlong, scale, Ladder.AspectAt(ar0 + 1f));
+            streak = Ladder.Mix(st0, st1, aw, 0.52f);
         }
         if (wc + wr > 0f)
         {
@@ -498,16 +496,38 @@ internal readonly struct CloudBodies
         float ripples = cells;
         if (wr > 0f)
         {
-            float lambda = row.RippleWavelength;
-            SmoothNoise.Vec2(pnx / (lambda * SlabMath.RowLowTile) + 0.41f, pnz / (lambda * SlabMath.RowLowTile) + 0.17f, SmoothNoise.SaltRows, out float rowA, out float rowB);
-            float rows1 = 0.55f + 0.45f * (float)Math.Sin((across / lambda + SlabMath.RowCycles * (rowA - 0.5f)) * 2f * Math.PI + warpX / scale * 3f + bendX * SlabMath.RowBend1);
-            float across2 = across * 0.9563f + along * 0.2924f;
-            float rows2 = 0.55f + 0.45f * (float)Math.Sin((across2 / (lambda * 1.43f) + SlabMath.RowCycles * (rowB - 0.5f)) * 2f * Math.PI + warpZ / scale * 3f + bendY * SlabMath.RowBend2 + 1.7f);
-            float rows = Scalar.Lerp(rows1, rows2, SlabMath.RowMixBase + SlabMath.RowMixSize * sizeMask);
-            float rowKeep = Scalar.Clamp01(0.7f + bendY * 3.5f) * Scalar.Lerp(SlabMath.RowGateLo, 1f, patchMask);
-            ripples = cells * Scalar.Lerp(1f, rows / 0.55f, 0.8f * rowKeep);
+            Ladder.Split(Ladder.RippleRung(row.RippleWavelength), out float rr0, out float rw);
+            float rp0 = 0f, rp1 = 0f;
+            if (rw < 0.98f) rp0 = RippleAtWave(pnx, pnz, along, across, warpX, warpZ, bendX, bendY, scale, Ladder.RippleWaveAt(rr0), sizeMask, patchMask, cells);
+            if (rw > 0.02f) rp1 = RippleAtWave(pnx, pnz, along, across, warpX, warpZ, bendX, bendY, scale, Ladder.RippleWaveAt(rr0 + 1f), sizeMask, patchMask, cells);
+            ripples = Ladder.Mix(rp0, rp1, rw, cells);
         }
         return (wc * cells + wr * ripples + ws * streak) / (wc + wr + ws);
+    }
+
+    private static float StreakAtAspect(float saBase, float scBase, float meanderAlong, float scale, float aspect)
+    {
+        float span = scale * aspect;
+        float sa = saBase + (meanderAlong - 0.5f) * span * SlabMath.MeanderAlong;
+        float sc = scBase;
+        SmoothNoise.Vec2(sa / (span * SlabMath.StreakWidthAlong) + 0.13f, sc / (scale * SlabMath.StreakWidthAcross) + 0.71f, SmoothNoise.SaltStreakWidth, out float widthField, out _);
+        SmoothNoise.Vec2(sa / (span * SlabMath.StreakAlongA) + 0.37f, sc / (scale * SlabMath.StreakAcrossA) + 0.81f, SmoothNoise.SaltStreakA, out float nA, out _);
+        float rax = sa * SlabMath.CosStreakB + sc * SlabMath.SinStreakB, rcz = sc * SlabMath.CosStreakB - sa * SlabMath.SinStreakB;
+        SmoothNoise.Vec2(rax / (span * SlabMath.StreakAlongB) + 0.53f, rcz / (scale * SlabMath.StreakAcrossB) + 0.29f, SmoothNoise.SaltStreakB, out float nB, out _);
+        SmoothNoise.Vec2(sa / (span * SlabMath.SegAlong) + 0.77f, sc / (scale * SlabMath.SegAcross) + 0.23f, SmoothNoise.SaltStreakSeg, out float seg, out _);
+        return SlabMath.StreakPattern(nA, nB, WeatherMath.Smoothstep(0.2f, 0.8f, widthField), seg, 1f, 1f);
+    }
+
+    private static float RippleAtWave(float pnx, float pnz, float along, float across, float warpX, float warpZ,
+        float bendX, float bendY, float scale, float lambda, float sizeMask, float patchMask, float cells)
+    {
+        SmoothNoise.Vec2(pnx / (lambda * SlabMath.RowLowTile) + 0.41f, pnz / (lambda * SlabMath.RowLowTile) + 0.17f, SmoothNoise.SaltRows, out float rowA, out float rowB);
+        float rows1 = 0.55f + 0.45f * (float)Math.Sin((across / lambda + SlabMath.RowCycles * (rowA - 0.5f)) * 2f * Math.PI + warpX / scale * 3f + bendX * SlabMath.RowBend1);
+        float across2 = across * 0.9563f + along * 0.2924f;
+        float rows2 = 0.55f + 0.45f * (float)Math.Sin((across2 / (lambda * 1.43f) + SlabMath.RowCycles * (rowB - 0.5f)) * 2f * Math.PI + warpZ / scale * 3f + bendY * SlabMath.RowBend2 + 1.7f);
+        float rows = Scalar.Lerp(rows1, rows2, SlabMath.RowMixBase + SlabMath.RowMixSize * sizeMask);
+        float rowKeep = Scalar.Clamp01(0.7f + bendY * 3.5f) * Scalar.Lerp(SlabMath.RowGateLo, 1f, patchMask);
+        return cells * Scalar.Lerp(1f, rows / 0.55f, 0.8f * rowKeep);
     }
 
     internal static float CellField(float qx, float qz, float scale, float sizeMask)

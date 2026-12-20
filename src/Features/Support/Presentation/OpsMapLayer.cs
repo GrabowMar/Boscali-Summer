@@ -43,10 +43,6 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
     private static readonly List<OpsPlot> PlotScratch = new List<OpsPlot>(20);
     private static readonly List<(float X, float Z)> WaypointScratch = new List<(float X, float Z)>(16);
     private static readonly Vector2[] PadOffsets = { new Vector2(-5.5f, 3.0f), new Vector2(5.5f, 2.5f), new Vector2(-5.0f, -3.5f), new Vector2(5.2f, -3.2f) };
-    private static readonly float[] SwathLX = new float[7];
-    private static readonly float[] SwathLY = new float[7];
-    private static readonly float[] SwathRX = new float[7];
-    private static readonly float[] SwathRY = new float[7];
 
     private sealed class CalloutBadge
     {
@@ -272,38 +268,26 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         float aoeM = s.ActiveAction == WarOpsActionId.MoverTracking ? 12000f : (s.Mode == 1 ? 18000f : 9000f);
         float aoePx = WorldRadiusPx(s.TargetX, s.TargetZ, aoeM, projected, factor);
 
-        if (s.Stage == 1)
+        // Illuminated Recon/GMTI footprint
+        if (aoePx > 2f)
         {
-            // Tasked, waiting for pass
-            Ring(buf, s.TargetX, s.TargetZ, aoeM, projected, factor, 1.5f * px, SpaceInk.WithAlpha(0.6f), 28);
-            AvStrokes.Cross(buf, tx, ty, 6f * px, 1.5f * px, SpaceInk);
-            float wait = OpsOrbit.SecondsUntilOverhead(s.Side, gameTime, span.x, span.y, s.TargetX, s.TargetZ);
-            AddCallout(tx + 12f * px, ty + 10f * px, px, wait > 0f ? "TASKED · " + Clock(wait) : "PASSING", SpaceInk);
+            FillDisk(buf, tx, ty, aoePx, 20, SpaceInk.WithAlpha(0.08f));
+            AvStrokes.Ring(buf, tx, ty, aoePx, 36, 2.2f * px, Casing);
+            AvStrokes.Ring(buf, tx, ty, aoePx, 36, 1.4f * px, SpaceInk);
+            AvStrokes.DashedRing(buf, tx, ty, aoePx * 0.72f, 20, 0.5f, 1.1f * px, SpaceInk.WithAlpha(0.55f), Time.unscaledTime * 22f);
+            float tIn = aoePx * 0.85f, tOut = aoePx * 1.12f;
+            AvStrokes.Line(buf, tx + tIn, ty, tx + tOut, ty, 1.8f * px, SpaceInk);
+            AvStrokes.Line(buf, tx - tIn, ty, tx - tOut, ty, 1.8f * px, SpaceInk);
+            AvStrokes.Line(buf, tx, ty + tIn, tx, ty + tOut, 1.8f * px, SpaceInk);
+            AvStrokes.Line(buf, tx, ty - tIn, tx, ty - tOut, 1.8f * px, SpaceInk);
         }
-        else
+        if (ReadSatellite(s.Side, gameTime, out SupportSatSnapshot sat) && sat.Alive &&
+            Project(projected, factor, sat.X, sat.Z, out float gx, out float gy))
         {
-            // Illuminated Recon/GMTI footprint
-            if (aoePx > 2f)
-            {
-                FillDisk(buf, tx, ty, aoePx, 20, SpaceInk.WithAlpha(0.08f));
-                AvStrokes.Ring(buf, tx, ty, aoePx, 36, 2.2f * px, Casing);
-                AvStrokes.Ring(buf, tx, ty, aoePx, 36, 1.4f * px, SpaceInk);
-                AvStrokes.DashedRing(buf, tx, ty, aoePx * 0.72f, 20, 0.5f, 1.1f * px, SpaceInk.WithAlpha(0.55f), Time.unscaledTime * 22f);
-                // 4 cardinal cross-ticks
-                float tIn = aoePx * 0.85f, tOut = aoePx * 1.12f;
-                AvStrokes.Line(buf, tx + tIn, ty, tx + tOut, ty, 1.8f * px, SpaceInk);
-                AvStrokes.Line(buf, tx - tIn, ty, tx - tOut, ty, 1.8f * px, SpaceInk);
-                AvStrokes.Line(buf, tx, ty + tIn, tx, ty + tOut, 1.8f * px, SpaceInk);
-                AvStrokes.Line(buf, tx, ty - tIn, tx, ty - tOut, 1.8f * px, SpaceInk);
-            }
-            if (OpsOrbit.GroundPoint(s.Side, gameTime, span.x, span.y, out float sx, out float sz) &&
-                Project(projected, factor, sx, sz, out float gx, out float gy))
-            {
-                AvStrokes.DashedLine(buf, gx, gy + 54f * px, tx, ty, 6f * px, 4f * px, 1.3f * px, SpaceInk.WithAlpha(0.75f));
-            }
-            string tag = (s.ActiveAction == WarOpsActionId.MoverTracking ? "GMTI · " : "RECON · ") + Clock(s.ActiveUntil - gameTime);
-            AddCallout(tx + 12f * px, ty + 10f * px, px, tag, SpaceInk);
+            AvStrokes.DashedLine(buf, gx, gy + 54f * px, tx, ty, 6f * px, 4f * px, 1.3f * px, SpaceInk.WithAlpha(0.75f));
         }
+        string tag = (s.ActiveAction == WarOpsActionId.MoverTracking ? "GMTI · " : "SCAN · ") + Clock(s.ActiveUntil - gameTime);
+        AddCallout(tx + 12f * px, ty + 10f * px, px, tag, SpaceInk);
     }
 
     private void DrawActiveMission(DynamicMap map, AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float gameTime, bool projected, float factor, float px)
@@ -554,22 +538,68 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
 
         bool inRange = !p.HasOrigin || p.MaxRangeM <= 0f || DistSq(p.OriginX, p.OriginZ, wx, wz) <= p.MaxRangeM * p.MaxRangeM;
         bool blocked = !inRange;
-        float waitPass = -1f;
         string note = string.Empty;
 
         if ((WarOpsFamily)p.Family == WarOpsFamily.Space)
         {
-            waitPass = OpsOrbit.SecondsUntilOverhead(side, gameTime, span.x, span.y, wx, wz, OpsOrbit.TaskHorizonS);
-            if ((WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod)
+            bool hasSat = ReadSatellite(side, gameTime, out SupportSatSnapshot sat) && sat.Alive;
+            if (p.ActionId == byte.MaxValue)
             {
-                bool hostile = TryNearestZoneHostile(side, wx, wz);
-                if (!hostile) { blocked = true; note = "HOSTILE SECTOR ONLY"; }
-                else if (waitPass != 0f) { blocked = true; note = waitPass > 0f ? "WINDOW IN " + Clock(waitPass) : "NO PASS SOON"; }
-                else note = "RELEASE READY";
+                // Reposition Satellite burn preview
+                if (!hasSat) { blocked = true; note = "NO SATELLITE"; }
+                else if (sat.Burning) { blocked = true; note = "BURNING · " + Clock(sat.BurnRemainingS); }
+                else if (sat.BurnCooldownRemainingS > 0f && !SupportFrontState.OpsWithoutFob) { blocked = true; note = "THRUSTERS CD · " + Clock(sat.BurnCooldownRemainingS); }
+                else
+                {
+                    float transit = OpsOrbit.ComputeTransitSeconds(sat.X, sat.Z, wx, wz, SupportFrontState.OpsWithoutFob);
+                    string burn = "BURN " + Mathf.CeilToInt(transit).ToString(CultureInfo.InvariantCulture) + "s";
+                    if (!string.IsNullOrEmpty(p.Title) && p.Title.EndsWith(" OP", StringComparison.Ordinal))
+                    {
+                        note = burn;
+                    }
+                    else if (SupportFrontState.OpsWithoutFob)
+                    {
+                        note = burn + " · 0 OP";
+                    }
+                    else
+                    {
+                        OpsService svc = OpsService.Active;
+                        OpsAuthority auth = svc != null && svc.TryGetOwnBase(out OpsBaseWire own) ? own.Authority : OpsAuthority.Cleared;
+                        float theater = side != 0 ? WarState.GetOpsCostFactor(side) : 1f;
+                        float burnOp = OpsOrbit.EffectiveRepositionCost(auth.CostFactor(WarOpsFamily.Space), theater);
+                        note = burn + " · " + OpsEconomy.FormatOp(burnOp);
+                    }
+                }
             }
-            else if (waitPass > 0f) note = "PASS IN " + Clock(waitPass);
-            else if (waitPass == 0f) note = "OVERHEAD NOW";
-            else { blocked = true; note = "NO PASS SOON"; }
+            else if (!hasSat)
+            {
+                blocked = true;
+                note = "SATELLITE OFFLINE";
+            }
+            else if (sat.Burning)
+            {
+                blocked = true;
+                note = "MANEUVERING · " + Clock(sat.BurnRemainingS);
+            }
+            else
+            {
+                bool inFoot = OpsOrbit.Covers(sat.X, sat.Z, wx, wz, sat.FootprintM);
+                if (!inFoot)
+                {
+                    blocked = true;
+                    note = "OUTSIDE 30 KM FOOTPRINT · MOVE SAT";
+                }
+                else if ((WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod &&
+                    OpsService.Active != null && OpsService.Active.IsInFriendlySafeZone(side, wx, wz))
+                {
+                    blocked = true;
+                    note = "FRIENDLY SAFE ZONE (1.5 KM)";
+                }
+                else
+                {
+                    note = (WarOpsActionId)p.ActionId == WarOpsActionId.TungstenRod ? "IMPACT READY" : "IN FOOTPRINT · INSTANT";
+                }
+            }
         }
         else if (p.HasOrigin)
         {
@@ -587,7 +617,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             }
         }
 
-        Rgba col = blocked ? Hostile : (waitPass > 0f ? Mission : Ready);
+        Rgba col = blocked ? Hostile : Ready;
 
         if (p.HasOrigin && Project(projected, factor, p.OriginX, p.OriginZ, out float ox, out float oy))
         {
@@ -604,20 +634,6 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         AvStrokes.Bracket(buf, cx - 12f * px, cy - 12f * px, 24f * px, 24f * px, 6f * px, 2.0f * px, col);
         AvStrokes.Cross(buf, cx, cy, 6f * px, 1.5f * px, Aim);
         AddCallout(cx + 14f * px, cy - 14f * px, px, p.Title + (note.Length > 0 ? " · " + note : ""), col);
-    }
-
-    private static bool TryNearestZoneHostile(byte side, float wx, float wz)
-    {
-        if (!WarState.Available) return false;
-        IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
-        float best = float.MaxValue;
-        WarZoneView z = default;
-        for (int i = 0; i < zones.Count; i++)
-        {
-            float d2 = DistSq(wx, wz, zones[i].X, zones[i].Z);
-            if (d2 < best) { best = d2; z = zones[i]; }
-        }
-        return best < float.MaxValue && OpsOrders.Hostile(side, z);
     }
 
     // ---- shared primitives ----
@@ -655,17 +671,13 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         }
     }
 
-    internal static bool ReadOrbit(byte side, float time, out WarPoint start, out WarPoint end, out WarPoint overhead, out float footprint)
+    internal static bool ReadSatellite(byte side, float time, out SupportSatSnapshot sat)
     {
-        Vector2 span = TheaterFrame.Resolve();
-        bool above = OpsOrbit.GroundPoint(side, time, span.x, span.y, out float x, out float z);
-        int pass = OpsOrbit.PassIndex(side, time) + (above ? 0 : 1);
-        OpsOrbit.TrackFor(side, pass, span.x, span.y, out float ax, out float az, out float bx, out float bz);
-        start = new WarPoint(ax, az);
-        end = new WarPoint(bx, bz);
-        overhead = new WarPoint(x, z);
-        footprint = OpsOrbit.FootprintM;
-        return above;
+        OpsService svc = OpsService.Active;
+        if (svc != null && svc.TryGetSatelliteSnapshot(side, time, out sat))
+            return true;
+        sat = default;
+        return false;
     }
 
     private static Rgba FamilyColor(WarOpsFamily family) => family switch
@@ -742,7 +754,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                 {
                     OpsPlot plot = m.Plot;
                     OpsBaseLayout.InboundWaypoints(PlotScratch, in plot, WaypointScratch);
-                    if (WaypointScratch.Count >= 3)
+                    if (WaypointScratch.Count >= 4)
                     {
                         Vector2 wa = BaseToWorld(b, WaypointScratch[1].X, WaypointScratch[1].Z);
                         Vector2 wb = BaseToWorld(b, WaypointScratch[2].X, WaypointScratch[2].Z);
@@ -845,47 +857,59 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         return new Vector2(b.X + x * c + z * s, b.Z - x * s + z * c);
     }
 
-    /// <summary>Shaded orbital ground-track swath corridor, orbit chevrons, 30s pass ticks, sharp orbiter &amp; nadir scan cone.</summary>
+    /// <summary>Stationary geostationary footprint, rotating passive scan ring, dazzle inner ring, Delta-V burn arc, sharp orbiter &amp; nadir scan cone.</summary>
     private void DrawSatellite(AvQuadBuffer buf, byte side, float gameTime, Vector2 span, Rgba col, bool projected, float factor, float px)
     {
-        bool overhead = OpsOrbit.GroundPoint(side, gameTime, span.x, span.y, out float sx, out float sz);
-        int pass = OpsOrbit.PassIndex(side, gameTime) + (overhead ? 0 : 1);
-        OpsOrbit.TrackFor(side, pass, span.x, span.y, out float ax, out float az, out float bx, out float bz);
-        DrawSwathCorridor(buf, ax, az, bx, bz, OpsOrbit.FootprintM * 0.45f, overhead, col, projected, factor, px);
+        if (!ReadSatellite(side, gameTime, out SupportSatSnapshot sat) || !sat.Alive) return;
 
-        if (!overhead || !Project(projected, factor, sx, sz, out float cx, out float cy)) return;
-        float footPx = WorldRadiusPx(sx, sz, OpsOrbit.FootprintM, projected, factor);
+        // Burn trajectory vector & destination arrival marker while maneuvering
+        if (sat.Burning &&
+            Project(projected, factor, sat.BurnFromX, sat.BurnFromZ, out float bx0, out float by0) &&
+            Project(projected, factor, sat.StationX, sat.StationZ, out float bx1, out float by1))
+        {
+            AvStrokes.DashedLine(buf, bx0, by0, bx1, by1, 8f * px, 5f * px, 2.2f * px, Casing);
+            AvStrokes.DashedLine(buf, bx0, by0, bx1, by1, 8f * px, 5f * px, 1.4f * px, Mission);
+            float dirDeg = Mathf.Atan2(by1 - by0, bx1 - bx0) * Mathf.Rad2Deg;
+            AvStrokes.Chevron(buf, Mathf.Lerp(bx0, bx1, 0.5f), Mathf.Lerp(by0, by1, 0.5f), 6.5f * px, dirDeg, 1.8f * px, Mission);
+            AvStrokes.Diamond(buf, bx1, by1, 6.5f * px, 1.8f * px, Mission);
+            Ring(buf, sat.StationX, sat.StationZ, sat.FootprintM, projected, factor, 1.1f * px, Mission.WithAlpha(0.32f), 40);
+        }
+
+        if (!Project(projected, factor, sat.X, sat.Z, out float cx, out float cy)) return;
+        float footPx = WorldRadiusPx(sat.X, sat.Z, sat.FootprintM, projected, factor);
         if (footPx > 2f)
         {
-            FillDisk(buf, cx, cy, footPx, 20, col.WithAlpha(0.018f));
-            AvStrokes.DashedRing(buf, cx, cy, footPx, 36, 0.58f, 1.4f * px, col.WithAlpha(0.58f));
+            FillDisk(buf, cx, cy, footPx, 28, col.WithAlpha(side == WarState.LocalSide ? 0.032f : 0.028f));
+            AvStrokes.Ring(buf, cx, cy, footPx, 48, 2.2f * px, Casing);
+            AvStrokes.Ring(buf, cx, cy, footPx, 48, 1.4f * px, col.WithAlpha(0.75f));
+            // Slow rotating passive overwatch scan ring
+            AvStrokes.DashedRing(buf, cx, cy, footPx * 0.92f, 28, 0.45f, 1.1f * px, col.WithAlpha(0.38f), Time.unscaledTime * 10f);
+            float tIn = footPx * 0.92f, tOut = footPx * 1.04f;
+            AvStrokes.Line(buf, cx + tIn, cy, cx + tOut, cy, 1.6f * px, col.WithAlpha(0.75f));
+            AvStrokes.Line(buf, cx - tIn, cy, cx - tOut, cy, 1.6f * px, col.WithAlpha(0.75f));
+            AvStrokes.Line(buf, cx, cy + tIn, cx, cy + tOut, 1.6f * px, col.WithAlpha(0.75f));
+            AvStrokes.Line(buf, cx, cy - tIn, cx, cy - tOut, 1.6f * px, col.WithAlpha(0.75f));
+        }
+        if (sat.Dazzled)
+        {
+            float dazPx = WorldRadiusPx(sat.X, sat.Z, sat.PassiveFootprintM, projected, factor);
+            if (dazPx > 2f)
+                AvStrokes.DashedRing(buf, cx, cy, dazPx, 24, 0.55f, 1.5f * px, Mission.WithAlpha(0.85f), -Time.unscaledTime * 26f);
         }
         AvStrokes.Cross(buf, cx, cy, 6.5f * px, 2.6f * px, Casing);
         AvStrokes.Cross(buf, cx, cy, 6.5f * px, 1.5f * px, col);
 
         float raised = cy + 52f * px;
-        // Oriented translucent nadir scan cone aligned perpendicular to orbital track
-        Vector2 trackPerp = Vector2.right;
-        if (Project(projected, factor, ax, az, out float tax, out float taz) &&
-            Project(projected, factor, bx, bz, out float tbx, out float tbz))
-        {
-            Vector2 td = new Vector2(tbx - tax, tbz - taz);
-            if (td.sqrMagnitude > 1f)
-            {
-                td.Normalize();
-                trackPerp = new Vector2(-td.y, td.x);
-            }
-        }
         if (footPx > 4f)
         {
-            float fanHalf = Mathf.Clamp(footPx * 0.48f, 12f * px, 42f * px);
-            Vector2 edgeL = new Vector2(cx, cy) - trackPerp * fanHalf;
-            Vector2 edgeR = new Vector2(cx, cy) + trackPerp * fanHalf;
-            Rgba topCol = col.WithAlpha(0.095f);
+            float fanHalf = Mathf.Clamp(footPx * 0.42f, 12f * px, 42f * px);
+            Vector2 edgeL = new Vector2(cx - fanHalf, cy);
+            Vector2 edgeR = new Vector2(cx + fanHalf, cy);
+            Rgba topCol = col.WithAlpha(0.11f);
             Rgba botCol = col.WithAlpha(0.005f);
             buf.Add(cx, raised, edgeL.x, edgeL.y, edgeR.x, edgeR.y, cx, raised, topCol, botCol, botCol, topCol);
-            AvStrokes.Line(buf, cx, raised, edgeL.x, edgeL.y, 1.05f * px, col.WithAlpha(0.45f));
-            AvStrokes.Line(buf, cx, raised, edgeR.x, edgeR.y, 1.05f * px, col.WithAlpha(0.45f));
+            AvStrokes.Line(buf, cx, raised, edgeL.x, edgeL.y, 1.05f * px, col.WithAlpha(0.48f));
+            AvStrokes.Line(buf, cx, raised, edgeR.x, edgeR.y, 1.05f * px, col.WithAlpha(0.48f));
         }
         AvStrokes.DashedLine(buf, cx, cy, cx, raised, 4f * px, 3f * px, 1.2f * px, col.WithAlpha(0.68f));
 
@@ -922,74 +946,12 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         Vector2 dishTip = p - syDir * 7.4f;
         AvStrokes.Line(buf, p.x - sxDir.x * 3.0f - syDir.x * 4.6f, p.y - sxDir.y * 3.0f - syDir.y * 4.6f, dishTip.x, dishTip.y, 1.4f * px, col);
         AvStrokes.Line(buf, p.x + sxDir.x * 3.0f - syDir.x * 4.6f, p.y + sxDir.y * 3.0f - syDir.y * 4.6f, dishTip.x, dishTip.y, 1.4f * px, col);
-        AddCallout(cx + 18f * px, raised + 8f * px, px, side == WarState.LocalSide ? "RECON SAT" : "ENEMY SAT", col);
-    }
 
-    private static void DrawSwathCorridor(AvQuadBuffer buf, float ax, float az, float bx, float bz, float swathHalfM, bool overhead, Rgba col, bool projected, float factor, float px)
-    {
-        float dx = bx - ax, dz = bz - az, len = Mathf.Sqrt(dx * dx + dz * dz);
-        if (len < 1f) return;
-        float nx = -dz / len * swathHalfM, nz = dx / len * swathHalfM;
-        const int segs = 6;
-        bool allOk = true;
-        for (int i = 0; i <= segs; i++)
-        {
-            float t = i / (float)segs;
-            float wx = Mathf.Lerp(ax, bx, t), wz = Mathf.Lerp(az, bz, t);
-            if (!Project(projected, factor, wx + nx, wz + nz, out SwathLX[i], out SwathLY[i]) ||
-                !Project(projected, factor, wx - nx, wz - nz, out SwathRX[i], out SwathRY[i]))
-            {
-                allOk = false;
-                break;
-            }
-        }
-        // Calibrated for Linear-space blending over dark 2D ocean: subtle tinted swath when overhead, whisper-faint track when off-pass.
-        float centerMaxA = overhead ? 0.020f : 0.006f;
-        float edgeMaxA = overhead ? 0.003f : 0.001f;
-        float borderMaxA = overhead ? 0.24f : 0.13f;
-        if (allOk)
-        {
-            for (int i = 0; i < segs; i++)
-            {
-                float t0 = i / (float)segs, t1 = (i + 1) / (float)segs;
-                float f0 = Mathf.Clamp01(Mathf.Min(t0, 1f - t0) / 0.18f);
-                float f1 = Mathf.Clamp01(Mathf.Min(t1, 1f - t1) / 0.18f);
-                float cx0 = (SwathLX[i] + SwathRX[i]) * 0.5f, cy0 = (SwathLY[i] + SwathRY[i]) * 0.5f;
-                float cx1 = (SwathLX[i + 1] + SwathRX[i + 1]) * 0.5f, cy1 = (SwathLY[i + 1] + SwathRY[i + 1]) * 0.5f;
-                Rgba cc0 = col.WithAlpha(centerMaxA * f0), cc1 = col.WithAlpha(centerMaxA * f1);
-                Rgba ec0 = col.WithAlpha(edgeMaxA * f0), ec1 = col.WithAlpha(edgeMaxA * f1);
-                buf.Add(SwathLX[i], SwathLY[i], SwathLX[i + 1], SwathLY[i + 1], cx1, cy1, cx0, cy0, ec0, ec1, cc1, cc0);
-                buf.Add(cx0, cy0, cx1, cy1, SwathRX[i + 1], SwathRY[i + 1], SwathRX[i], SwathRY[i], cc0, cc1, ec1, ec0);
-                float ba = borderMaxA * Mathf.Max(f0, f1);
-                if (ba > 0.04f)
-                {
-                    AvStrokes.DashedLine(buf, SwathLX[i], SwathLY[i], SwathLX[i + 1], SwathLY[i + 1], 6f * px, 5f * px, 1.0f * px, col.WithAlpha(ba));
-                    AvStrokes.DashedLine(buf, SwathRX[i], SwathRY[i], SwathRX[i + 1], SwathRY[i + 1], 6f * px, 5f * px, 1.0f * px, col.WithAlpha(ba));
-                }
-            }
-        }
-        if (Project(projected, factor, ax, az, out float x0, out float y0) && Project(projected, factor, bx, bz, out float x1, out float y1))
-        {
-            AvStrokes.DashedLine(buf, x0, y0, x1, y1, 7f * px, 5f * px, 1.3f * px, col.WithAlpha(overhead ? 0.52f : 0.30f));
-            float dirDeg = Mathf.Atan2(y1 - y0, x1 - x0) * Mathf.Rad2Deg;
-            for (int k = 1; k <= 3; k++)
-            {
-                float t = k * 0.25f;
-                AvStrokes.Chevron(buf, Mathf.Lerp(x0, x1, t), Mathf.Lerp(y0, y1, t), 6.0f * px, dirDeg, 1.6f * px, col.WithAlpha(overhead ? 0.72f : 0.42f));
-            }
-            // 30s pass-time tick marks along track (transit is ~39.6s)
-            Vector2 trackDir = new Vector2(x1 - x0, y1 - y0).normalized;
-            Vector2 tickN = new Vector2(-trackDir.y, trackDir.x);
-            float[] stations = { 10f / 39.6f, 20f / 39.6f, 30f / 39.6f };
-            for (int i = 0; i < stations.Length; i++)
-            {
-                float st = stations[i];
-                float stx = Mathf.Lerp(x0, x1, st), sty = Mathf.Lerp(y0, y1, st);
-                float tickLen = i == 2 ? 6.0f * px : 3.8f * px;
-                AvStrokes.Line(buf, stx - tickN.x * tickLen, sty - tickN.y * tickLen, stx + tickN.x * tickLen, sty + tickN.y * tickLen,
-                    (i == 2 ? 1.6f : 1.1f) * px, col.WithAlpha((i == 2 ? 0.72f : 0.48f) * (overhead ? 1f : 0.6f)));
-            }
-        }
+        bool friendly = side == WarState.LocalSide;
+        string satTag = friendly
+            ? (sat.Burning ? "SAT BURN · " + Clock(sat.BurnRemainingS) : sat.Dazzled ? "SAT · DAZZLED" : "ORBITAL SAT")
+            : (sat.Burning ? "ENEMY SAT · BURN" : sat.Dazzled ? "ENEMY SAT · DAZZLED" : "ENEMY SAT · OVERWATCH");
+        AddCallout(cx + 18f * px, raised + 8f * px, px, satTag, sat.Burning || sat.Dazzled ? Mission : col);
     }
 
     private static void Launch(AvQuadBuffer buf, float x, float y, float px, float progress)
@@ -1116,7 +1078,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             AvBind.Active(b.Root, true);
         }
         AvText.Set(b.Label, text);
-        float w = Mathf.Clamp(AvText.Width(b.Label) + 14f, 48f, 220f);
+        float w = Mathf.Clamp(AvText.Width(b.Label) + 14f, 48f, 300f);
         float h = 18f;
         b.Root.localScale = new Vector3(px, px, 1f);
         b.Root.anchoredPosition = new Vector2(lx, ly);

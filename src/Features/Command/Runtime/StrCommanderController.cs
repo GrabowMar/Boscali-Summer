@@ -14,22 +14,25 @@ namespace BoscaliSummer.Features.Command.Runtime;
 internal enum StrMapHitKind : byte
 {
     None = 0,
-    Brigade = 1,
-    General = 2,
-    Front = 3,
-    Zone = 4,
+    Group = 1,
+    AirPackage = 2,
+    General = 3,
+    Front = 4,
+    Zone = 5,
 }
 
-// Fold-safe HoI4 theater map commander controller:
-// owns direct map drawing gestures (Front, Fallback, Offensive), 1-click tools (Assign Brigade,
-// Garrison, Patrol, Assign General), direct RMB move/attack/assign orders, context menu actions,
-// and coordinates StrMapHitLayer + StrMapToolbar across both 2D Flat and 3D Relief map modes.
+// Fold-safe theater commander controller running strictly after MapUiManager (order 100)
+// so 3D Relief projection is always fresh in the same frame.
+// Enforces unified input priority:
+//   UnitControl FireControl > MapPicker > STR Armed Tool > Wingman Map Tool > STR Hit Pick > Vanilla.
+[DefaultExecutionOrder(150)]
 internal sealed class StrCommanderController : MonoBehaviour, ISceneService
 {
     private const string PauseOwner = "command.str";
     private const string ContextKey = "boscali.str.context";
     private const int DragProbePriority = 100;
     private const int MaxDragPoints = 20;
+    private const float MinDragScreenPx = 18f;
     private const float MinDragSpanMeters = 150f;
     private const float MinDragSampleMeters = 350f;
     private const float DragSampleScreenStepPx = 22f;
@@ -37,7 +40,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
     private const float ContextFrontPickMeters = 6000f;
 
     private static readonly WarPoint[] EmptyPoints = Array.Empty<WarPoint>();
-    private static readonly List<int> brigadeScratch = new List<int>(16);
+    private static readonly List<int> groupScratch = new List<int>(16);
 
     internal static StrCommanderController Active { get; private set; }
     internal static bool SamplingCursor { get; private set; }
@@ -47,12 +50,15 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
     private bool pauseHeld;
     private bool commanderUiActive;
     private bool localSeated;
+    private bool localCanCommand;
     private byte localSide;
 
     private bool dragging;
     private StrMapTool dragTool;
     private WarPoint dragStartWorld;
     private WarPoint dragCurrentWorld;
+    private Vector2 dragStartScreen;
+    private Vector2 dragCurrentScreen;
     private int hoverSnapZoneId;
     private int dragReleaseFrame = -1;
 
@@ -61,23 +67,37 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
     internal static IReadOnlyList<WarPoint> DragPoints => Active != null ? Active.dragPoints : EmptyPoints;
     internal static WarPoint DragStartWorld => Active != null ? Active.dragStartWorld : default;
     internal static WarPoint DragCurrentWorld => Active != null ? Active.dragCurrentWorld : default;
+    internal static Vector2 DragStartScreen => Active != null ? Active.dragStartScreen : default;
     internal static int HoverSnapZoneId => Active != null ? Active.hoverSnapZoneId : 0;
     internal static bool LocalSeated => Active != null && Active.localSeated;
+    internal static bool LocalCanCommand => Active != null && Active.localCanCommand;
     internal static byte LocalSide => Active != null ? Active.localSide : (byte)0;
     internal static bool CommanderUiActive => Active != null && Active.commanderUiActive;
+
+    internal static bool IsDefendDragLine =>
+        Active != null &&
+        Active.dragging &&
+        Active.dragTool == StrMapTool.Defend &&
+        Active.HasDraggedEnoughScreen() &&
+        Active.dragPoints.Count >= 2 &&
+        TotalSpanMeters(Active.dragPoints) >= MinDragSpanMeters;
+
+    private bool HasDraggedEnoughScreen() =>
+        (dragCurrentScreen - dragStartScreen).sqrMagnitude >= MinDragScreenPx * MinDragScreenPx;
 
     internal static bool HoldsPause =>
         !Application.isBatchMode &&
         Active != null &&
         Active.commanderUiActive &&
+        !UnitControlState.IsFireControlMapActive &&
+        !MapPicker.IsBusy &&
         (Active.dragging ||
          CommandOverlayState.ActiveStrTool != StrMapTool.None ||
-         CommandOverlayState.SelectedBrigadeIds.Count > 0);
+         CommandOverlayState.SelectedGroupIds.Count > 0);
 
     internal static bool IsDragTool(StrMapTool tool) =>
-        tool == StrMapTool.DrawFront ||
-        tool == StrMapTool.DrawFallback ||
-        tool == StrMapTool.DrawOffensive;
+        tool == StrMapTool.Attack ||
+        tool == StrMapTool.Defend;
 
     internal static bool IsOverUiChrome(Vector2 screenPoint)
     {
@@ -110,9 +130,11 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
     {
         if (map == null || !DynamicMap.mapMaximized || Active == null || !Active.commanderUiActive)
             return false;
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy)
+            return false;
         if (Active.dragging || Active.dragReleaseFrame == Time.frameCount)
             return true;
-        if (Active.localSeated &&
+        if (Active.localCanCommand &&
             IsDragTool(CommandOverlayState.ActiveStrTool) &&
             (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0)) &&
             !IsOverUiChrome(Input.mousePosition))
@@ -123,6 +145,8 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
     internal static bool BlocksUnitClick()
     {
         if (!DynamicMap.mapMaximized || Active == null || !Active.commanderUiActive)
+            return false;
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy)
             return false;
         return Active.dragging ||
                Active.dragReleaseFrame == Time.frameCount ||
@@ -136,6 +160,8 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
     {
         if (!DynamicMap.mapMaximized || Active == null || !Active.commanderUiActive)
             return false;
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy)
+            return false;
         return Active.dragging ||
                Active.dragReleaseFrame == Time.frameCount ||
                CommandOverlayState.ActiveStrTool != StrMapTool.None ||
@@ -147,13 +173,22 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
     {
         if (!DynamicMap.mapMaximized || map == null || Active == null || !Active.commanderUiActive)
             return false;
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy)
+            return false;
         if (Active.dragging || CommandOverlayState.ActiveStrTool != StrMapTool.None)
             return true;
-        if (!Active.localSeated)
+        if (!Active.localCanCommand)
             return false;
         if (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))
             return false;
-        return CommandOverlayState.SelectedBrigadeIds.Count > 0;
+        if (WingRosterState.MapMenu.TakesRightClick)
+            return false;
+        if (CommandOverlayState.SelectedGroupIds.Count == 0)
+            return false;
+
+        // Macro-only RMB: claim right-click strictly over a friendly Front or friendly Zone.
+        // Open ground / hostile clicks open the clean MapContextCard instead of micro-moving units.
+        return Active.IsPointerOverFriendlyFrontOrZone(Input.mousePosition);
     }
 
     internal static void HandleRightClick(DynamicMap map, GlobalPosition ground, Vector2 screen)
@@ -177,50 +212,23 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
             return;
         }
-        if (!Active.localSeated)
+        if (!Active.localCanCommand)
         {
             MfdMapInteractions.Echo("TAKE COMMAND SEAT FIRST");
             return;
         }
         Active.CancelDrag();
         CommandOverlayState.SetCommanderMode(true);
-        CommandOverlayState.StrPlanning = true;
         CommandOverlayState.SetActiveStrTool(tool);
-    }
-
-    internal static void ToggleSelectedFrontExecute()
-    {
-        if (Active == null || !Active.localSeated)
-        {
-            MfdMapInteractions.Echo("TAKE COMMAND SEAT FIRST");
-            return;
-        }
-        WarSnapshotView snap = WarState.Snapshot;
-        int frontId = Active.ResolveActiveFrontId(in snap, 0f, 0f, usePositionFallback: false);
-        if (frontId <= 0 || !TryFindFront(in snap, frontId, out WarFrontView front))
-        {
-            MfdMapInteractions.Echo("SELECT A FRONT FIRST");
-            return;
-        }
-        WarOrderResult res = WarState.SetFrontExecute(frontId, !front.ExecutePlan);
-        EchoResult(res, !front.ExecutePlan ? "FRONT PLAN EXECUTING" : "FRONT PLAN HALTED");
     }
 
     internal static void ExitCommanderMode()
     {
         if (Active != null) Active.CancelDrag();
         CommandOverlayState.SetActiveStrTool(StrMapTool.None);
-        CommandOverlayState.ClearSelectedBrigades();
-        CommandOverlayState.SetCommanderMode(false);
-        CommandOverlayState.StrPlanning = false;
-        if (MfdPanelDock.IsStrOpen())
-        {
-            MfdPage str = MfdPages.Find(MfdSlots.Str);
-            if (str != null && str.Screen != null && str.Screen.isActive)
-                MfdColumnFold.Fold(str.Screen);
-            CommandOverlayState.SetCommanderMode(false);
-            CommandOverlayState.StrPlanning = false;
-        }
+        CommandOverlayState.ClearSelectedGroups();
+        CommandOverlayState.SetSelectedAirPackage(0);
+        MfdColumnFold.ExitCommander();
     }
 
     private void OnEnable()
@@ -252,6 +260,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         ReleasePause();
         commanderUiActive = false;
         localSeated = false;
+        localCanCommand = false;
         localSide = 0;
         dragReleaseFrame = -1;
         StrMapToolbar.Reset();
@@ -276,7 +285,9 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
 
     private bool OnDragProbe(Vector2 screenPos)
     {
-        if (!DynamicMap.mapMaximized || !commanderUiActive || !localSeated)
+        if (!DynamicMap.mapMaximized || !commanderUiActive || !localCanCommand)
+            return false;
+        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy)
             return false;
         if (!IsDragTool(CommandOverlayState.ActiveStrTool))
             return false;
@@ -307,13 +318,15 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         localSide = warUp ? WarState.LocalSide : (byte)0;
         WarSeatView seat = warUp && localSide != 0 ? WarState.GetSeat(localSide) : default;
         localSeated = warUp && localSide != 0 && seat.HasPlayerSeat && seat.LocalCanTake;
+        bool spDirect = warUp && localSide != 0 &&
+            GameManager.gameState == GameState.SinglePlayer &&
+            MissionProfile.AllowsModule("living-war") &&
+            !seat.HasPlayerSeat && seat.LocalCanTake;
+        localCanCommand = localSeated || spDirect;
 
         bool strOpen = MfdPanelDock.IsStrOpen();
-        if (strOpen && warUp && localSide != 0)
-        {
-            if (!CommandOverlayState.CommanderMode) CommandOverlayState.SetCommanderMode(true);
-            CommandOverlayState.StrPlanning = true;
-        }
+        if (strOpen && warUp && localSide != 0 && !CommandOverlayState.CommanderMode)
+            CommandOverlayState.SetCommanderMode(true);
 
         bool nonStrOpen = !strOpen && !MfdColumnFold.Folded && HasOtherOpenPanel();
         commanderUiActive = warUp && localSide != 0 &&
@@ -321,9 +334,10 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
              (!nonStrOpen && CommandOverlayState.IsCommanderActive) ||
              CommandOverlayState.ActiveStrTool != StrMapTool.None);
 
-        if (!commanderUiActive || !localSeated)
+        bool higherPriorityModal = UnitControlState.IsFireControlMapActive || MapPicker.IsBusy;
+        if (!commanderUiActive || !localCanCommand || higherPriorityModal)
         {
-            if (!localSeated && CommandOverlayState.ActiveStrTool != StrMapTool.None)
+            if (!localCanCommand && CommandOverlayState.ActiveStrTool != StrMapTool.None)
                 CommandOverlayState.SetActiveStrTool(StrMapTool.None);
             if (nonStrOpen && CommandOverlayState.ActiveStrTool != StrMapTool.None)
                 CommandOverlayState.SetActiveStrTool(StrMapTool.None);
@@ -333,13 +347,30 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         if (commanderUiActive)
         {
             PruneStaleSelection();
-            HandleEscapeAndKeys();
-            TickDragGesture(map);
+            if (!higherPriorityModal)
+            {
+                HandleEscapeAndKeys();
+                TickDragGesture(map);
+            }
         }
 
         SyncPause(HoldsPause);
         StrMapHitLayer.Sync(map, commanderUiActive);
         StrMapToolbar.Sync(map, commanderUiActive);
+    }
+
+    private bool IsPointerOverFriendlyFrontOrZone(Vector2 screen)
+    {
+        if (!StrMapHitLayer.TryPickAt(screen, out StrMapHitKind hitKind, out int hitId))
+            return false;
+        if (hitKind == StrMapHitKind.Front && hitId > 0)
+            return true;
+        if (hitKind == StrMapHitKind.Zone && hitId > 0)
+        {
+            WarSnapshotView snap = WarState.ViewerSnapshot;
+            return TryFindZone(in snap, hitId, out WarZoneView z) && z.Owner == localSide;
+        }
+        return false;
     }
 
     private static bool HasOtherOpenPanel()
@@ -386,17 +417,17 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                 MfdMapInteractions.Echo("STR TOOL CLEARED");
                 return;
             }
-            if (CommandOverlayState.SelectedBrigadeIds.Count > 0 && !MapContextCard.Visible && !MapPicker.IsBusy)
+            if (CommandOverlayState.SelectedGroupIds.Count > 0 && !MapContextCard.Visible && !MapPicker.IsBusy)
             {
-                CommandOverlayState.ClearSelectedBrigades();
-                MfdMapInteractions.Echo("BRIGADE SELECTION CLEARED");
+                CommandOverlayState.ClearSelectedGroups();
+                MfdMapInteractions.Echo("GROUP SELECTION CLEARED");
             }
         }
     }
 
     private void TickDragGesture(DynamicMap map)
     {
-        if (!localSeated)
+        if (!localCanCommand)
         {
             CancelDrag();
             return;
@@ -415,6 +446,8 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
 
             dragging = true;
             dragTool = armed;
+            dragStartScreen = mouse;
+            dragCurrentScreen = mouse;
             dragStartWorld = new WarPoint(downWorld.x, downWorld.z);
             dragCurrentWorld = dragStartWorld;
             dragPoints.Clear();
@@ -430,13 +463,15 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             return;
         }
 
+        dragCurrentScreen = Input.mousePosition;
         bool hasWorld = TryGetWorldAtCursor(map, out GlobalPosition curWorld);
         if (hasWorld && float.IsFinite(curWorld.x) && float.IsFinite(curWorld.z))
             dragCurrentWorld = new WarPoint(curWorld.x, curWorld.z);
 
         if (Input.GetMouseButton(0))
         {
-            if (dragTool == StrMapTool.DrawFront || dragTool == StrMapTool.DrawFallback)
+            WarSnapshotView snap = WarState.ViewerSnapshot;
+            if (dragTool == StrMapTool.Defend)
             {
                 if (hasWorld && dragPoints.Count < MaxDragPoints)
                 {
@@ -448,16 +483,18 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                     if (dx * dx + dz * dz >= step * step)
                         dragPoints.Add(dragCurrentWorld);
                 }
+                hoverSnapZoneId = !IsDefendDragLine
+                    ? FindNearestFriendlyZoneId(in snap, dragCurrentWorld.X, dragCurrentWorld.Z, 16000f)
+                    : 0;
             }
-            else if (dragTool == StrMapTool.DrawOffensive)
+            else if (dragTool == StrMapTool.Attack)
             {
-                WarSnapshotView snap = WarState.Snapshot;
                 hoverSnapZoneId = FindNearestHostileZoneId(in snap, dragCurrentWorld.X, dragCurrentWorld.Z, 16000f);
             }
             return;
         }
 
-        // Mouse released; commit immediately (zero confirm-order ping-pong).
+        // Mouse released: commit immediately.
         CommitDrag(map);
         dragReleaseFrame = Time.frameCount;
         CancelDrag();
@@ -465,11 +502,12 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
 
     private void CommitDrag(DynamicMap map)
     {
-        WarSnapshotView snap = WarState.Snapshot;
+        WarSnapshotView snap = WarState.ViewerSnapshot;
 
-        if (dragTool == StrMapTool.DrawFront || dragTool == StrMapTool.DrawFallback)
+        if (dragTool == StrMapTool.Defend)
         {
-            if (dragPoints.Count > 0 && dragPoints.Count < MaxDragPoints)
+            bool draggedEnough = HasDraggedEnoughScreen();
+            if (draggedEnough && dragPoints.Count > 0 && dragPoints.Count < MaxDragPoints)
             {
                 WarPoint last = dragPoints[dragPoints.Count - 1];
                 float dx = dragCurrentWorld.X - last.X;
@@ -478,30 +516,35 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                     dragPoints.Add(dragCurrentWorld);
             }
 
-            if (dragPoints.Count < 2 || TotalSpanMeters(dragPoints) < MinDragSpanMeters)
+            if (draggedEnough && dragPoints.Count >= 2 && TotalSpanMeters(dragPoints) >= MinDragSpanMeters)
             {
-                MfdMapInteractions.Echo("DRAG LONGER TO PLACE LINE");
+                WarPoint[] pts = new WarPoint[dragPoints.Count];
+                for (int i = 0; i < dragPoints.Count; i++) pts[i] = dragPoints[i];
+
+                WarOrderResult res = WarState.DrawFrontLine(0, true, pts);
+                WarPoint mid = pts[pts.Length / 2];
+                if (res.Accepted)
+                {
+                    CommandOverlayState.EmitOrderPing(mid.X, mid.Z, 1);
+                    CommandOverlayState.SetActiveStrTool(StrMapTool.None);
+                }
+                EchoResult(res, "FALLBACK LINE DRAWN");
                 return;
             }
 
-            WarPoint[] pts = new WarPoint[dragPoints.Count];
-            for (int i = 0; i < dragPoints.Count; i++) pts[i] = dragPoints[i];
-
-            bool fallback = dragTool == StrMapTool.DrawFallback;
-            WarOrderResult res = WarState.DrawFrontLine(0, fallback, pts);
-            WarPoint mid = pts[pts.Length / 2];
-            if (res.Accepted)
-            {
-                CommandOverlayState.EmitOrderPing(mid.X, mid.Z, 1);
-                CommandOverlayState.SetActiveStrTool(StrMapTool.None);
-            }
-            EchoResult(res, fallback ? "FALLBACK LINE DRAWN" : "FRONTLINE DRAWN");
+            // Short click (<18px screen drag) with DEFEND tool: garrison selected groups on friendly zone, or fortify it.
+            CommitDefendZoneClick(in snap, dragCurrentWorld.X, dragCurrentWorld.Z, Input.mousePosition);
             return;
         }
 
-        if (dragTool == StrMapTool.DrawOffensive)
+        if (dragTool == StrMapTool.Attack)
         {
-            int frontId = ResolveActiveFrontId(in snap, dragStartWorld.X, dragStartWorld.Z, usePositionFallback: true);
+            // Bug #5b fix: resolve origin front from drag start position FIRST so dragging from an unselected front
+            // issues the offensive from THAT front instead of silently overriding the selected front.
+            int frontId = FindNearestFriendlyFrontId(in snap, dragStartWorld.X, dragStartWorld.Z, 14000f);
+            if (frontId <= 0)
+                frontId = ResolveActiveFrontId(in snap, dragStartWorld.X, dragStartWorld.Z, usePositionFallback: true);
+
             if (frontId <= 0 || !TryFindFront(in snap, frontId, out WarFrontView front))
             {
                 MfdMapInteractions.Echo("NO FRIENDLY FRONT FOR OFFENSIVE");
@@ -523,25 +566,83 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         }
     }
 
+    private void CommitDefendZoneClick(in WarSnapshotView snap, float wx, float wz, Vector2 screen)
+    {
+        int zoneId = 0;
+        if (StrMapHitLayer.TryPickAt(screen, out StrMapHitKind hitKind, out int hitId) &&
+            hitKind == StrMapHitKind.Zone &&
+            TryFindZone(in snap, hitId, out WarZoneView picked) &&
+            picked.Owner == localSide)
+        {
+            zoneId = picked.Id;
+        }
+        if (zoneId <= 0)
+            zoneId = FindNearestFriendlyZoneId(in snap, wx, wz, 22000f);
+
+        if (zoneId <= 0 || !TryFindZone(in snap, zoneId, out WarZoneView zone))
+        {
+            MfdMapInteractions.Echo("CLICK A FRIENDLY ZONE OR DRAG A FALLBACK LINE");
+            return;
+        }
+
+        CollectTargetGroups(in snap, groupScratch);
+        if (groupScratch.Count > 0)
+        {
+            WarOrderResult last = default;
+            bool anyAccepted = false;
+            for (int i = 0; i < groupScratch.Count; i++)
+            {
+                int gId = groupScratch[i];
+                last = WarState.CommandGroup(gId, WarGroupMission.Garrison, zone.Id, StanceOf(in snap, gId));
+                if (last.Accepted) anyAccepted = true;
+            }
+            if (anyAccepted)
+            {
+                CommandOverlayState.EmitOrderPing(zone.X, zone.Z, 1);
+                CommandOverlayState.SetActiveStrTool(StrMapTool.None);
+            }
+            EchoResult(last, "GARRISON ORDERED: " + zone.Name.ToUpperInvariant());
+            return;
+        }
+
+        WarOrderResult fort = WarState.FortifyZone(zone.Id);
+        if (fort.Accepted)
+        {
+            CommandOverlayState.EmitOrderPing(zone.X, zone.Z, 1);
+            CommandOverlayState.SetActiveStrTool(StrMapTool.None);
+        }
+        EchoResult(fort, "FORTIFYING " + zone.Name.ToUpperInvariant());
+    }
+
     private void ExecuteMapClick(StrMapHitKind hitKind, int hitId, float worldX, float worldZ, bool shiftHeld)
     {
-        if (!commanderUiActive) return;
+        if (!commanderUiActive || UnitControlState.IsFireControlMapActive || MapPicker.IsBusy) return;
 
         StrMapTool armed = CommandOverlayState.ActiveStrTool;
-        WarSnapshotView snap = WarState.Snapshot;
+        WarSnapshotView snap = WarState.ViewerSnapshot;
 
         if (armed == StrMapTool.None)
         {
             switch (hitKind)
             {
-                case StrMapHitKind.Brigade:
-                    if (shiftHeld) CommandOverlayState.ToggleSelectedBrigade(hitId);
-                    else CommandOverlayState.SetSelectedBrigade(hitId);
-                    if (TryFindBrigade(in snap, hitId, out WarBrigadeView brigade))
+                case StrMapHitKind.Group:
+                    CommandOverlayState.SetSelectedAirPackage(0);
+                    if (shiftHeld) CommandOverlayState.ToggleSelectedGroup(hitId);
+                    else CommandOverlayState.SetSelectedGroup(hitId);
+                    if (TryFindGroup(in snap, hitId, out WarGroupView group))
                     {
-                        if (brigade.FrontId > 0) CommandOverlayState.SetSelectedFrontId(brigade.FrontId);
-                        int count = CommandOverlayState.SelectedBrigadeIds.Count;
-                        MfdMapInteractions.Echo(count > 1 ? count + " BRIGADES SELECTED" : brigade.Name.ToUpperInvariant());
+                        if (group.FrontId > 0) CommandOverlayState.SetSelectedFrontId(group.FrontId);
+                        int count = CommandOverlayState.SelectedGroupIds.Count;
+                        MfdMapInteractions.Echo(count > 1 ? count + " BATTLE GROUPS SELECTED" : group.Name.ToUpperInvariant());
+                    }
+                    break;
+
+                case StrMapHitKind.AirPackage:
+                    CommandOverlayState.SetSelectedAirPackage(hitId);
+                    if (TryFindAirPackage(in snap, hitId, out WarAirPackageView pkg))
+                    {
+                        if (pkg.TargetFrontId > 0) CommandOverlayState.SetSelectedFrontId(pkg.TargetFrontId);
+                        MfdMapInteractions.Echo(pkg.Callsign.ToUpperInvariant() + " · " + AirPhaseLabel(pkg.Phase));
                     }
                     break;
 
@@ -565,7 +666,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             return;
         }
 
-        if (!localSeated)
+        if (!localCanCommand)
         {
             MfdMapInteractions.Echo("TAKE COMMAND SEAT FIRST");
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
@@ -574,14 +675,11 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
 
         switch (armed)
         {
-            case StrMapTool.AssignBrigade:
-                CommitAssignBrigadeClick(in snap, hitKind, hitId, worldX, worldZ);
+            case StrMapTool.AirPackage:
+                CommitAirPackageClick(in snap, hitKind, hitId, worldX, worldZ);
                 break;
-            case StrMapTool.PlaceGarrison:
-                CommitGarrisonClick(in snap, hitKind, hitId, worldX, worldZ);
-                break;
-            case StrMapTool.PlacePatrol:
-                CommitPatrolClick(in snap, worldX, worldZ);
+            case StrMapTool.DeployGroup:
+                CommitDeployGroupClick(in snap, hitKind, hitId, worldX, worldZ);
                 break;
             case StrMapTool.AssignGeneral:
                 CommitAssignGeneralClick(in snap, hitKind, hitId, worldX, worldZ);
@@ -589,101 +687,85 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         }
     }
 
-    private void CommitAssignBrigadeClick(in WarSnapshotView snap, StrMapHitKind hitKind, int hitId, float wx, float wz)
+    private void CommitAirPackageClick(in WarSnapshotView snap, StrMapHitKind hitKind, int hitId, float wx, float wz)
     {
-        CollectTargetBrigades(in snap, brigadeScratch);
-        if (brigadeScratch.Count == 0)
+        int frontId = 0;
+        int zoneId = 0;
+        float pingX = wx;
+        float pingZ = wz;
+
+        if (hitKind == StrMapHitKind.Front && hitId > 0 && TryFindFront(in snap, hitId, out WarFrontView clickedFront))
         {
-            MfdMapInteractions.Echo("SELECT A BRIGADE FIRST");
+            frontId = clickedFront.Id;
+            if (TryFrontAnchor(in snap, in clickedFront, out float fx, out float fz)) { pingX = fx; pingZ = fz; }
+        }
+        else if (hitKind == StrMapHitKind.Zone && hitId > 0 && TryFindZone(in snap, hitId, out WarZoneView clickedZone))
+        {
+            zoneId = clickedZone.Id;
+            pingX = clickedZone.X;
+            pingZ = clickedZone.Z;
+        }
+        else
+        {
+            int nearZone = FindNearestAnyZoneId(in snap, wx, wz, 14000f);
+            if (nearZone > 0 && TryFindZone(in snap, nearZone, out WarZoneView nz))
+            {
+                zoneId = nz.Id;
+                pingX = nz.X;
+                pingZ = nz.Z;
+            }
+            else
+            {
+                int nearFront = FindNearestFriendlyFrontId(in snap, wx, wz, 22000f);
+                if (nearFront > 0 && TryFindFront(in snap, nearFront, out WarFrontView nf))
+                {
+                    frontId = nf.Id;
+                    if (TryFrontAnchor(in snap, in nf, out float fx, out float fz)) { pingX = fx; pingZ = fz; }
+                }
+            }
+        }
+
+        if (frontId <= 0 && zoneId <= 0)
+        {
+            MfdMapInteractions.Echo("CLICK A FRONT OR ZONE FOR AIR PACKAGE");
             return;
         }
 
-        int frontId = hitKind == StrMapHitKind.Front && hitId > 0
-            ? hitId
-            : FindNearestFriendlyFrontId(in snap, wx, wz, 25000f);
-        if (frontId <= 0)
+        WarAirPackageKind kind = CommandOverlayState.PendingAirPackageKind;
+        WarOrderResult res = WarState.LaunchAirPackage(kind, frontId, zoneId);
+        if (res.Accepted)
         {
-            MfdMapInteractions.Echo("CLICK A FRIENDLY FRONT");
-            return;
-        }
-
-        WarOrderResult last = default;
-        bool anyAccepted = false;
-        for (int i = 0; i < brigadeScratch.Count; i++)
-        {
-            int bId = brigadeScratch[i];
-            last = WarState.CommandBrigade(bId, WarBrigadeMission.Frontline, frontId, StanceOf(in snap, bId));
-            if (last.Accepted) anyAccepted = true;
-        }
-        if (anyAccepted)
-        {
-            CommandOverlayState.SetSelectedFrontId(frontId);
-            CommandOverlayState.EmitOrderPing(wx, wz, 1);
+            CommandOverlayState.EmitOrderPing(pingX, pingZ, 2);
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
         }
-        EchoResult(last, "BRIGADE ASSIGNED TO FRONT");
+        EchoResult(res, "AIR PACKAGE DISPATCHED");
     }
 
-    private void CommitGarrisonClick(in WarSnapshotView snap, StrMapHitKind hitKind, int hitId, float wx, float wz)
+    private void CommitDeployGroupClick(in WarSnapshotView snap, StrMapHitKind hitKind, int hitId, float wx, float wz)
     {
-        CollectTargetBrigades(in snap, brigadeScratch);
-        if (brigadeScratch.Count == 0)
-        {
-            MfdMapInteractions.Echo("SELECT A BRIGADE FIRST");
-            return;
-        }
-
         int zoneId = 0;
-        if (hitKind == StrMapHitKind.Zone && TryFindZone(in snap, hitId, out WarZoneView clicked) && clicked.Owner == localSide)
-            zoneId = clicked.Id;
+        if (hitKind == StrMapHitKind.Zone && hitId > 0 && TryFindZone(in snap, hitId, out WarZoneView picked) && picked.Owner == localSide)
+            zoneId = picked.Id;
         if (zoneId <= 0)
-            zoneId = FindNearestFriendlyZoneId(in snap, wx, wz, 22000f);
+            zoneId = FindNearestFriendlyZoneId(in snap, wx, wz, 24000f);
         if (zoneId <= 0 || !TryFindZone(in snap, zoneId, out WarZoneView zone))
         {
-            MfdMapInteractions.Echo("CLICK A FRIENDLY ZONE");
+            MfdMapInteractions.Echo("CLICK A FRIENDLY BASE OR FACTORY TO DEPLOY");
             return;
         }
 
-        WarOrderResult last = default;
-        bool anyAccepted = false;
-        for (int i = 0; i < brigadeScratch.Count; i++)
-        {
-            int bId = brigadeScratch[i];
-            last = WarState.CommandBrigade(bId, WarBrigadeMission.Garrison, zone.Id, StanceOf(in snap, bId), zone.X, zone.Z);
-            if (last.Accepted) anyAccepted = true;
-        }
-        if (anyAccepted)
+        int assignFront = ResolveActiveFrontId(in snap, zone.X, zone.Z, usePositionFallback: true);
+        WarOrderResult res = WarState.DeployGroup(
+            CommandOverlayState.PendingGroupTemplate,
+            zone.Id,
+            assignFront,
+            CommandOverlayState.PendingGroupEmergencyBuy);
+        if (res.Accepted)
         {
             CommandOverlayState.EmitOrderPing(zone.X, zone.Z, 1);
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
         }
-        EchoResult(last, "GARRISON ORDERED: " + zone.Name.ToUpperInvariant());
-    }
-
-    private void CommitPatrolClick(in WarSnapshotView snap, float wx, float wz)
-    {
-        CollectTargetBrigades(in snap, brigadeScratch);
-        if (brigadeScratch.Count == 0)
-        {
-            MfdMapInteractions.Echo("SELECT A BRIGADE FIRST");
-            return;
-        }
-
-        int zoneId = FindNearestAnyZoneId(in snap, wx, wz, 25000f);
-        WarOrderResult last = default;
-        bool anyAccepted = false;
-        for (int i = 0; i < brigadeScratch.Count; i++)
-        {
-            int bId = brigadeScratch[i];
-            last = WarState.CommandBrigade(bId, WarBrigadeMission.Patrol, zoneId, StanceOf(in snap, bId), wx, wz);
-            if (last.Accepted) anyAccepted = true;
-        }
-        if (anyAccepted)
-        {
-            CommandOverlayState.EmitOrderPing(wx, wz, 0);
-            CommandOverlayState.SetActiveStrTool(StrMapTool.None);
-        }
-        EchoResult(last, "PATROL SECTOR ORDERED");
+        EchoResult(res, "BATTLE GROUP DEPLOYED AT " + zone.Name.ToUpperInvariant());
     }
 
     private void CommitAssignGeneralClick(in WarSnapshotView snap, StrMapHitKind hitKind, int hitId, float wx, float wz)
@@ -691,7 +773,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         int generalId = ResolveGeneralForAssignment(in snap);
         if (generalId <= 0)
         {
-            MfdMapInteractions.Echo("NO AVAILABLE GENERAL");
+            MfdMapInteractions.Echo("NO AVAILABLE OFFICER");
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
             return;
         }
@@ -741,7 +823,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             CommandOverlayState.SetPendingGeneralId(0);
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
         }
-        EchoResult(res, "GENERAL DISPATCHED");
+        EchoResult(res, "OFFICER DISPATCHED");
     }
 
     private void ExecuteRightClick(DynamicMap map, GlobalPosition ground, Vector2 screen)
@@ -754,103 +836,64 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             return;
         }
 
-        if (!localSeated) return;
-        IReadOnlyList<int> selected = CommandOverlayState.SelectedBrigadeIds;
+        if (!localCanCommand) return;
+        IReadOnlyList<int> selected = CommandOverlayState.SelectedGroupIds;
         if (selected.Count == 0) return;
 
-        WarSnapshotView snap = WarState.Snapshot;
+        WarSnapshotView snap = WarState.ViewerSnapshot;
+        if (!StrMapHitLayer.TryPickAt(screen, out StrMapHitKind hitKind, out int hitId))
+            return;
 
-        // 1. Right-click hostile unit -> Focus Target Attack!
-        UnitMapIcon contact = MfdMapInteractions.HoverContact(map, screen);
-        if (contact != null && contact.unit != null && !contact.unit.disabled &&
-            DynamicMap.GetFactionMode(contact.unit.NetworkHQ, false) == FactionMode.Enemy)
+        // 1. RMB friendly front -> assign ALL selected groups to Frontline or Fallback (Bug #5c fix).
+        if (hitKind == StrMapHitKind.Front && hitId > 0 && TryFindFront(in snap, hitId, out WarFrontView front))
         {
-            float tx = ground.x;
-            float tz = ground.z;
-            if (MapUiAccess.TryPosition(contact.unit, map.HQ, out Vector3 uPos))
-            {
-                tx = uPos.x;
-                tz = uPos.z;
-            }
-            int focusId = unchecked((int)contact.unit.persistentID.Id);
+            WarGroupMission mission = front.IsFallbackLine ? WarGroupMission.Fallback : WarGroupMission.Frontline;
             WarOrderResult res = default;
             bool accepted = false;
             for (int i = 0; i < selected.Count; i++)
             {
-                int bId = selected[i];
-                res = WarState.CommandBrigade(bId, WarBrigadeMission.MicroOverride, 0, StanceOf(in snap, bId), tx, tz, focusId);
+                int gId = selected[i];
+                res = WarState.CommandGroup(gId, mission, hitId, StanceOf(in snap, gId));
                 if (res.Accepted) accepted = true;
             }
-            if (accepted) CommandOverlayState.EmitOrderPing(tx, tz, 2);
-            EchoResult(res, "FOCUS TARGET ORDERED");
+            if (accepted)
+            {
+                CommandOverlayState.SetSelectedFrontId(hitId);
+                CommandOverlayState.EmitOrderPing(ground.x, ground.z, 1);
+            }
+            EchoResult(res, front.IsFallbackLine ? "GROUPS ASSIGNED TO FALLBACK LINE" : "GROUPS ASSIGNED TO FRONT");
             return;
         }
 
-        // 2. Right-click a friendly front -> Assign to Frontline!
-        if (StrMapHitLayer.TryPickAt(screen, out StrMapHitKind hitKind, out int hitId))
+        // 2. RMB friendly zone -> garrison ALL selected groups at that zone.
+        if (hitKind == StrMapHitKind.Zone && hitId > 0 &&
+            TryFindZone(in snap, hitId, out WarZoneView z) && z.Owner == localSide)
         {
-            if (hitKind == StrMapHitKind.Front && hitId > 0)
+            WarOrderResult res = default;
+            bool accepted = false;
+            for (int i = 0; i < selected.Count; i++)
             {
-                WarOrderResult res = default;
-                bool accepted = false;
-                for (int i = 0; i < selected.Count; i++)
-                {
-                    int bId = selected[i];
-                    res = WarState.CommandBrigade(bId, WarBrigadeMission.Frontline, hitId, StanceOf(in snap, bId));
-                    if (res.Accepted) accepted = true;
-                }
-                if (accepted)
-                {
-                    CommandOverlayState.SetSelectedFrontId(hitId);
-                    CommandOverlayState.EmitOrderPing(ground.x, ground.z, 1);
-                }
-                EchoResult(res, "BRIGADE ASSIGNED TO FRONT");
-                return;
+                int gId = selected[i];
+                res = WarState.CommandGroup(gId, WarGroupMission.Garrison, z.Id, StanceOf(in snap, gId));
+                if (res.Accepted) accepted = true;
             }
-
-            // 3. Shift+RMB on a friendly zone -> Garrison!
-            if (hitKind == StrMapHitKind.Zone && MfdMapInteractions.ShiftHeld() &&
-                TryFindZone(in snap, hitId, out WarZoneView z) && z.Owner == localSide)
-            {
-                WarOrderResult res = default;
-                bool accepted = false;
-                for (int i = 0; i < selected.Count; i++)
-                {
-                    int bId = selected[i];
-                    res = WarState.CommandBrigade(bId, WarBrigadeMission.Garrison, z.Id, StanceOf(in snap, bId), z.X, z.Z);
-                    if (res.Accepted) accepted = true;
-                }
-                if (accepted) CommandOverlayState.EmitOrderPing(z.X, z.Z, 1);
-                EchoResult(res, "GARRISON ORDERED");
-                return;
-            }
+            if (accepted) CommandOverlayState.EmitOrderPing(z.X, z.Z, 1);
+            EchoResult(res, "GARRISON ORDERED: " + z.Name.ToUpperInvariant());
         }
-
-        // 4. Right-click open ground -> Immediate Micro Override Move!
-        WarOrderResult moveRes = default;
-        bool anyMove = false;
-        for (int i = 0; i < selected.Count; i++)
-        {
-            int bId = selected[i];
-            moveRes = WarState.CommandBrigade(bId, WarBrigadeMission.MicroOverride, 0, StanceOf(in snap, bId), ground.x, ground.z, 0);
-            if (moveRes.Accepted) anyMove = true;
-        }
-        if (anyMove) CommandOverlayState.EmitOrderPing(ground.x, ground.z, 0);
-        EchoResult(moveRes, "BRIGADE MOVE ORDERED");
+        _ = map;
     }
 
     private void ContributeContextActions(
         float worldX,
         float worldZ,
         int frontId,
-        int brigadeId,
+        int groupId,
         List<MapContextActionSpec> output)
     {
         if (output == null || !WarState.Available || localSide == 0) return;
 
-        WarSnapshotView snap = WarState.Snapshot;
+        WarSnapshotView snap = WarState.ViewerSnapshot;
 
-        // Resolve nearest front / zone if hit-layer did not hand one directly.
         int resolvedFrontId = frontId > 0 ? frontId : FindNearestFriendlyFrontId(in snap, worldX, worldZ, ContextFrontPickMeters);
         WarFrontView front = default;
         bool hasFront = resolvedFrontId > 0 && TryFindFront(in snap, resolvedFrontId, out front);
@@ -859,11 +902,11 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         WarZoneView zone = default;
         bool hasZone = resolvedZoneId > 0 && TryFindZone(in snap, resolvedZoneId, out zone);
 
-        int activeBrigadeId = brigadeId > 0 ? brigadeId : CommandOverlayState.PrimarySelectedBrigadeId;
-        WarBrigadeView brigade = default;
-        bool hasBrigade = activeBrigadeId > 0 && TryFindBrigade(in snap, activeBrigadeId, out brigade);
+        int activeGroupId = groupId > 0 ? groupId : CommandOverlayState.PrimarySelectedGroupId;
+        WarGroupView group = default;
+        bool hasGroup = activeGroupId > 0 && TryFindGroup(in snap, activeGroupId, out group);
 
-        if (!localSeated)
+        if (!localCanCommand)
         {
             WarSeatView seat = WarState.GetSeat(localSide);
             if (!seat.HasPlayerSeat && seat.LocalCanTake && (!seat.SeatLocked || seat.CanAppointSeat))
@@ -878,13 +921,15 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             return;
         }
 
-        // Hostile zone -> Set Offensive Objective!
-        if (hasZone && zone.Owner != localSide)
+        bool hostileZoneHit = hasZone && zone.Owner != localSide;
+
+        // Hostile zone -> 1-click Objective + CAS Air Strike + SEAD + Air Assault.
+        if (hostileZoneHit)
         {
+            WarZoneView capturedZone = zone;
             int attackFrontId = ResolveActiveFrontId(in snap, worldX, worldZ, usePositionFallback: true);
             if (attackFrontId > 0 && TryFindFront(in snap, attackFrontId, out WarFrontView attackFront))
             {
-                WarZoneView capturedZone = zone;
                 WarFrontView capturedFront = attackFront;
                 output.Add(new MapContextActionSpec(
                     "Set Objective: " + capturedZone.Name,
@@ -893,14 +938,32 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                     enabled: true,
                     accent: true));
             }
+
+            output.Add(new MapContextActionSpec(
+                "Launch Air Strike: " + capturedZone.Name,
+                "CAS",
+                () => DispatchAirContext(WarAirPackageKind.CasStrike, 0, capturedZone.Id, capturedZone.X, capturedZone.Z, "CAS STRIKE DISPATCHED"),
+                enabled: true));
+
+            output.Add(new MapContextActionSpec(
+                "Launch SEAD: " + capturedZone.Name,
+                "SEAD",
+                () => DispatchAirContext(WarAirPackageKind.Sead, 0, capturedZone.Id, capturedZone.X, capturedZone.Z, "SEAD FLIGHT DISPATCHED"),
+                enabled: true));
+
+            output.Add(new MapContextActionSpec(
+                "Launch Air Assault: " + capturedZone.Name,
+                "Helo",
+                () => DispatchAirContext(WarAirPackageKind.HeloAirAssault, 0, capturedZone.Id, capturedZone.X, capturedZone.Z, "AIR ASSAULT DISPATCHED"),
+                enabled: true));
         }
 
-        // Friendly zone -> Fortify / Dig Trenches, Assign General, Deploy Brigade!
+        // Friendly zone -> Fortify, Garrison selected groups, Assign Officer, Deploy Group.
         if (hasZone && zone.Owner == localSide)
         {
             WarZoneView capturedZone = zone;
             output.Add(new MapContextActionSpec(
-                "Fortify / Dig Trenches",
+                "Fortify Zone",
                 capturedZone.Name,
                 () =>
                 {
@@ -910,6 +973,18 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                 },
                 enabled: true));
 
+            if (hasGroup)
+            {
+                int fallbackId = activeGroupId;
+                int selCount = CommandOverlayState.SelectedGroupIds.Count;
+                string sub = selCount > 1 ? selCount + " Groups" : group.Name;
+                output.Add(new MapContextActionSpec(
+                    "Garrison " + capturedZone.Name,
+                    sub,
+                    () => CommandSelectedOrSingleGroup(fallbackId, WarGroupMission.Garrison, capturedZone.Id, capturedZone.X, capturedZone.Z, "GARRISON ORDERED"),
+                    enabled: true));
+            }
+
             int genId = ResolveGeneralForAssignment(in snap);
             if (genId > 0)
             {
@@ -917,101 +992,211 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                     ? WarGeneralAttachmentKind.Factory
                     : WarGeneralAttachmentKind.City;
                 output.Add(new MapContextActionSpec(
-                    "Assign General Here",
+                    "Assign Officer Here",
                     capturedZone.Name,
                     () =>
                     {
                         WarOrderResult r = WarState.AssignGeneral(genId, kind, capturedZone.Id);
                         if (r.Accepted) CommandOverlayState.EmitOrderPing(capturedZone.X, capturedZone.Z, 1);
-                        EchoResult(r, "GENERAL ASSIGNED");
-                    },
-                    enabled: true));
-            }
-
-            if (hasBrigade)
-            {
-                int bId = activeBrigadeId;
-                WarBrigadeStance stance = brigade.Stance;
-                output.Add(new MapContextActionSpec(
-                    "Garrison " + capturedZone.Name,
-                    brigade.Name,
-                    () =>
-                    {
-                        WarOrderResult r = WarState.CommandBrigade(bId, WarBrigadeMission.Garrison, capturedZone.Id, stance, capturedZone.X, capturedZone.Z);
-                        if (r.Accepted) CommandOverlayState.EmitOrderPing(capturedZone.X, capturedZone.Z, 1);
-                        EchoResult(r, "GARRISON ORDERED");
+                        EchoResult(r, "OFFICER ASSIGNED");
                     },
                     enabled: true));
             }
 
             output.Add(new MapContextActionSpec(
-                "Deploy Brigade Here",
-                "Open Production",
-                () => MfdColumnFold.OpenStrTab(1),
+                "Deploy Battle Group",
+                "Open HQ",
+                () => MfdColumnFold.OpenStrTab(2),
                 enabled: true));
         }
 
-        // Front actions -> Execute/Halt, Assign General, Delete Drawn Line!
+        // Front actions -> 1-click Posture switches, Main Effort toggle, CAP/SEAD/Air Assault, Delete Drawn Line.
         if (hasFront)
         {
             WarFrontView capturedFront = front;
-            bool nextExec = !capturedFront.ExecutePlan;
+            string frontTag = "Front #" + capturedFront.Id;
+            float pingX = worldX;
+            float pingZ = worldZ;
+            if (TryFrontAnchor(in snap, in capturedFront, out float fx, out float fz)) { pingX = fx; pingZ = fz; }
+
+            if (capturedFront.Posture != WarPosture.Hold)
+            {
+                output.Add(new MapContextActionSpec(
+                    "Posture: Hold",
+                    frontTag,
+                    () => IssueFrontPostureOrder(capturedFront.Id, WarPosture.Hold, pingX, pingZ, "FRONT #" + capturedFront.Id + " HOLDING"),
+                    enabled: true));
+            }
+            if (capturedFront.Posture != WarPosture.Advance)
+            {
+                output.Add(new MapContextActionSpec(
+                    "Posture: Advance",
+                    frontTag,
+                    () => IssueFrontPostureOrder(capturedFront.Id, WarPosture.Advance, pingX, pingZ, "FRONT #" + capturedFront.Id + " ADVANCING"),
+                    enabled: true,
+                    accent: true));
+            }
+            if (capturedFront.Posture != WarPosture.Breakthrough)
+            {
+                output.Add(new MapContextActionSpec(
+                    "Posture: Breakthrough",
+                    frontTag,
+                    () => IssueFrontPostureOrder(capturedFront.Id, WarPosture.Breakthrough, pingX, pingZ, "FRONT #" + capturedFront.Id + " BREAKTHROUGH"),
+                    enabled: true,
+                    accent: true));
+            }
+            if (capturedFront.Posture != WarPosture.FallBack)
+            {
+                output.Add(new MapContextActionSpec(
+                    "Posture: Fall Back",
+                    frontTag,
+                    () => IssueFrontPostureOrder(capturedFront.Id, WarPosture.FallBack, pingX, pingZ, "FRONT #" + capturedFront.Id + " FALLING BACK"),
+                    enabled: true));
+            }
+
+            bool isMain = capturedFront.Directive.Priority == WarPriority.Main;
             output.Add(new MapContextActionSpec(
-                nextExec ? "Execute Front #" + capturedFront.Id : "Halt Front #" + capturedFront.Id,
-                "Plan",
-                () =>
-                {
-                    WarOrderResult r = WarState.SetFrontExecute(capturedFront.Id, nextExec);
-                    EchoResult(r, nextExec ? "FRONT EXECUTING" : "FRONT HALTED");
-                },
-                enabled: true,
-                accent: nextExec));
+                isMain ? "Clear Main Effort" : "Set Main Effort",
+                frontTag,
+                () => IssueFrontMainEffortToggle(capturedFront),
+                enabled: true));
+
+            output.Add(new MapContextActionSpec(
+                "Launch CAP Sweep",
+                frontTag,
+                () => DispatchAirContext(WarAirPackageKind.CapSweep, capturedFront.Id, 0, pingX, pingZ, "CAP SWEEP DISPATCHED"),
+                enabled: true));
+
+            if (!hostileZoneHit)
+            {
+                output.Add(new MapContextActionSpec(
+                    "Launch SEAD",
+                    frontTag,
+                    () => DispatchAirContext(WarAirPackageKind.Sead, capturedFront.Id, 0, pingX, pingZ, "SEAD FLIGHT DISPATCHED"),
+                    enabled: true));
+
+                output.Add(new MapContextActionSpec(
+                    "Launch Air Assault",
+                    frontTag,
+                    () => DispatchAirContext(WarAirPackageKind.HeloAirAssault, capturedFront.Id, 0, pingX, pingZ, "AIR ASSAULT DISPATCHED"),
+                    enabled: true));
+            }
 
             if (capturedFront.IsPlayerDrawn)
             {
                 output.Add(new MapContextActionSpec(
                     "Delete Drawn Line",
-                    "Front #" + capturedFront.Id,
+                    frontTag,
                     () => EchoResult(WarState.DeleteFrontLine(capturedFront.Id), "DRAWN LINE DELETED"),
                     enabled: true));
             }
         }
 
-        // Brigade actions -> Rejoin Front, Hold Fire / Balanced!
-        if (hasBrigade)
+        // Battle Group macro actions (applied to ALL multi-selected groups).
+        if (hasGroup)
         {
-            int bId = activeBrigadeId;
-            WarBrigadeView capturedBrigade = brigade;
-            if (capturedBrigade.HasMicroOrder || capturedBrigade.Mission == WarBrigadeMission.MicroOverride)
-            {
-                output.Add(new MapContextActionSpec(
-                    "Rejoin Front",
-                    capturedBrigade.Name,
-                    () => EchoResult(WarState.RejoinFront(bId), "BRIGADE REJOINING FRONT"),
-                    enabled: true,
-                    accent: true));
-            }
+            int fallbackId = activeGroupId;
+            int selCount = CommandOverlayState.SelectedGroupIds.Count;
+            string sub = selCount > 1 ? selCount + " Groups" : group.Name;
+            bool isHoldFire = group.Stance == WarGroupStance.HoldFire;
+            WarGroupStance nextStance = isHoldFire ? WarGroupStance.Balanced : WarGroupStance.HoldFire;
 
-            bool isHoldFire = capturedBrigade.Stance == WarBrigadeStance.HoldFire;
-            WarBrigadeStance nextStance = isHoldFire ? WarBrigadeStance.Balanced : WarBrigadeStance.HoldFire;
             output.Add(new MapContextActionSpec(
                 isHoldFire ? "Weapons Free (Balanced)" : "Hold Fire",
-                capturedBrigade.Name,
-                () =>
-                {
-                    int targetId = capturedBrigade.FrontId > 0 ? capturedBrigade.FrontId : capturedBrigade.TargetZoneId;
-                    WarOrderResult r = WarState.CommandBrigade(
-                        bId,
-                        capturedBrigade.Mission,
-                        targetId,
-                        nextStance,
-                        capturedBrigade.MicroTargetX,
-                        capturedBrigade.MicroTargetZ,
-                        capturedBrigade.FocusUnitId);
-                    EchoResult(r, isHoldFire ? "WEAPONS FREE" : "HOLD FIRE ORDERED");
-                },
+                sub,
+                () => ApplyStanceToSelectedOrSingle(fallbackId, nextStance, isHoldFire ? "WEAPONS FREE" : "HOLD FIRE ORDERED"),
                 enabled: true));
+
+            if (group.Mission != WarGroupMission.Reserve)
+            {
+                output.Add(new MapContextActionSpec(
+                    "Pull to Reserve",
+                    sub,
+                    () => CommandSelectedOrSingleGroup(fallbackId, WarGroupMission.Reserve, 0, group.X, group.Z, "GROUPS MOVED TO RESERVE"),
+                    enabled: true));
+            }
         }
+    }
+
+    private void CommandSelectedOrSingleGroup(int fallbackId, WarGroupMission mission, int targetId, float pingX, float pingZ, string echo)
+    {
+        WarSnapshotView snap = WarState.ViewerSnapshot;
+        CollectTargetGroups(in snap, groupScratch);
+        if (groupScratch.Count == 0 && fallbackId > 0) groupScratch.Add(fallbackId);
+
+        WarOrderResult last = default;
+        bool accepted = false;
+        for (int i = 0; i < groupScratch.Count; i++)
+        {
+            int id = groupScratch[i];
+            last = WarState.CommandGroup(id, mission, targetId, StanceOf(in snap, id));
+            if (last.Accepted) accepted = true;
+        }
+        if (accepted && (pingX != 0f || pingZ != 0f))
+            CommandOverlayState.EmitOrderPing(pingX, pingZ, 1);
+        EchoResult(last, echo);
+    }
+
+    private void ApplyStanceToSelectedOrSingle(int fallbackId, WarGroupStance stance, string echo)
+    {
+        WarSnapshotView snap = WarState.ViewerSnapshot;
+        CollectTargetGroups(in snap, groupScratch);
+        if (groupScratch.Count == 0 && fallbackId > 0) groupScratch.Add(fallbackId);
+
+        WarOrderResult last = default;
+        for (int i = 0; i < groupScratch.Count; i++)
+        {
+            int id = groupScratch[i];
+            if (!TryFindGroup(in snap, id, out WarGroupView g)) continue;
+            int targetId = g.FrontId > 0 ? g.FrontId : g.TargetZoneId;
+            last = WarState.CommandGroup(id, g.Mission, targetId, stance);
+        }
+        EchoResult(last, echo);
+    }
+
+    private void IssueFrontPostureOrder(int frontId, WarPosture posture, float pingX, float pingZ, string echo)
+    {
+        var order = new WarOrder
+        {
+            Side = localSide,
+            Verb = WarVerbKind.Posture,
+            FrontId = frontId,
+            Posture = posture,
+        };
+        WarOrderResult res = WarState.SubmitOrder(order);
+        if (res.Accepted)
+        {
+            bool exec = posture == WarPosture.Advance || posture == WarPosture.Breakthrough;
+            WarState.SetFrontExecute(frontId, exec);
+            CommandOverlayState.SetSelectedFrontId(frontId);
+            CommandOverlayState.EmitOrderPing(pingX, pingZ, exec ? (byte)2 : (byte)1);
+        }
+        EchoResult(res, echo);
+    }
+
+    private void IssueFrontMainEffortToggle(WarFrontView front)
+    {
+        WarDirective dir = front.Directive;
+        bool nextMain = dir.Priority != WarPriority.Main;
+        dir.Priority = nextMain ? WarPriority.Main : WarPriority.Normal;
+        var order = new WarOrder
+        {
+            Side = localSide,
+            Verb = WarVerbKind.Directive,
+            FrontId = front.Id,
+            Posture = front.Posture,
+            Directive = dir,
+        };
+        WarOrderResult res = WarState.SubmitOrder(order);
+        if (res.Accepted) CommandOverlayState.SetSelectedFrontId(front.Id);
+        EchoResult(res, nextMain ? "MAIN EFFORT SET: FRONT #" + front.Id : "MAIN EFFORT CLEARED");
+    }
+
+    private static void DispatchAirContext(WarAirPackageKind kind, int frontId, int zoneId, float pingX, float pingZ, string echo)
+    {
+        WarOrderResult res = WarState.LaunchAirPackage(kind, frontId, zoneId);
+        if (res.Accepted) CommandOverlayState.EmitOrderPing(pingX, pingZ, 2);
+        EchoResult(res, echo);
     }
 
     private void IssueOffensiveOrder(WarFrontView front, WarZoneView targetZone)
@@ -1021,7 +1206,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             Side = localSide,
             Verb = WarVerbKind.Directive,
             FrontId = front.Id,
-            Aggressiveness = front.Aggressiveness,
+            Posture = front.Posture == WarPosture.Breakthrough ? WarPosture.Breakthrough : WarPosture.Advance,
             Directive = new WarDirective
             {
                 Intent = WarIntent.Secure,
@@ -1043,39 +1228,46 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
 
     private void PruneStaleSelection()
     {
-        IReadOnlyList<int> selected = CommandOverlayState.SelectedBrigadeIds;
-        if (selected.Count == 0) return;
-        WarSnapshotView snap = WarState.Snapshot;
-        WarBrigadeView[] brigades = snap.Brigades;
-        bool anyDead = false;
-        for (int i = 0; i < selected.Count; i++)
+        WarSnapshotView snap = WarState.ViewerSnapshot;
+        IReadOnlyList<int> selected = CommandOverlayState.SelectedGroupIds;
+        if (selected.Count > 0)
         {
-            if (!HasLiveFriendlyBrigade(brigades, localSide, selected[i]))
+            WarGroupView[] groups = snap.Groups;
+            bool anyDead = false;
+            for (int i = 0; i < selected.Count; i++)
             {
-                anyDead = true;
-                break;
+                if (!HasLiveFriendlyGroup(groups, localSide, selected[i]))
+                {
+                    anyDead = true;
+                    break;
+                }
+            }
+            if (anyDead)
+            {
+                groupScratch.Clear();
+                for (int i = 0; i < selected.Count; i++)
+                {
+                    int id = selected[i];
+                    if (HasLiveFriendlyGroup(groups, localSide, id))
+                        groupScratch.Add(id);
+                }
+                CommandOverlayState.SetSelectedGroups(groupScratch);
             }
         }
-        if (!anyDead) return;
 
-        brigadeScratch.Clear();
-        for (int i = 0; i < selected.Count; i++)
-        {
-            int id = selected[i];
-            if (HasLiveFriendlyBrigade(brigades, localSide, id))
-                brigadeScratch.Add(id);
-        }
-        CommandOverlayState.SetSelectedBrigades(brigadeScratch);
+        int selAir = CommandOverlayState.SelectedAirPackageId;
+        if (selAir > 0 && !HasLiveFriendlyAirPackage(snap.AirPackages, localSide, selAir))
+            CommandOverlayState.SetSelectedAirPackage(0);
     }
 
-    private void CollectTargetBrigades(in WarSnapshotView snap, List<int> dest)
+    private void CollectTargetGroups(in WarSnapshotView snap, List<int> dest)
     {
         dest.Clear();
-        IReadOnlyList<int> selected = CommandOverlayState.SelectedBrigadeIds;
+        IReadOnlyList<int> selected = CommandOverlayState.SelectedGroupIds;
         for (int i = 0; i < selected.Count; i++)
         {
             int id = selected[i];
-            if (HasLiveFriendlyBrigade(snap.Brigades, localSide, id))
+            if (HasLiveFriendlyGroup(snap.Groups, localSide, id))
                 dest.Add(id);
         }
     }
@@ -1119,22 +1311,26 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         return 0;
     }
 
-    private WarBrigadeStance StanceOf(in WarSnapshotView snap, int brigadeId) =>
-        TryFindBrigade(in snap, brigadeId, out WarBrigadeView b) ? b.Stance : WarBrigadeStance.Balanced;
+    private WarGroupStance StanceOf(in WarSnapshotView snap, int groupId) =>
+        TryFindGroup(in snap, groupId, out WarGroupView g) ? g.Stance : WarGroupStance.Balanced;
 
     private int FindNearestFriendlyFrontId(in WarSnapshotView snap, float wx, float wz, float maxMeters)
     {
         float bestSq = maxMeters * maxMeters;
         int bestId = 0;
         IReadOnlyList<WarFrontView> fronts = snap.Fronts;
+        IReadOnlyList<WarFrontLineView> lines = snap.FrontLines;
         for (int i = 0; i < fronts.Count; i++)
         {
             WarFrontView f = fronts[i];
             if (f.Side != localSide) continue;
-            if (!TryFrontAnchor(in snap, in f, out float fx, out float fz)) continue;
-            float dx = fx - wx;
-            float dz = fz - wz;
-            float dSq = dx * dx + dz * dz;
+            float dSq = float.MaxValue;
+            if (TryFrontAnchor(in snap, in f, out float fx, out float fz))
+            {
+                float dx = fx - wx;
+                float dz = fz - wz;
+                dSq = dx * dx + dz * dz;
+            }
             if (f.IsPlayerDrawn && f.ControlPoints != null && f.ControlPoints.Length >= 2)
             {
                 for (int p = 0; p < f.ControlPoints.Length - 1; p++)
@@ -1144,6 +1340,23 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                         f.ControlPoints[p].X, f.ControlPoints[p].Z,
                         f.ControlPoints[p + 1].X, f.ControlPoints[p + 1].Z);
                     if (segSq < dSq) dSq = segSq;
+                }
+            }
+            else if (lines != null)
+            {
+                for (int l = 0; l < lines.Count; l++)
+                {
+                    WarFrontLineView fl = lines[l];
+                    if (fl.ComponentId != f.ComponentId || fl.Points == null || fl.Points.Length < 2) continue;
+                    for (int p = 0; p < fl.Points.Length - 1; p++)
+                    {
+                        float segSq = DistPointToSegmentSq(
+                            wx, wz,
+                            fl.Points[p].X, fl.Points[p].Z,
+                            fl.Points[p + 1].X, fl.Points[p + 1].Z);
+                        if (segSq < dSq) dSq = segSq;
+                    }
+                    break;
                 }
             }
             if (dSq < bestSq)
@@ -1273,21 +1486,39 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         return false;
     }
 
-    private static bool TryFindBrigade(in WarSnapshotView snap, int brigadeId, out WarBrigadeView brigade)
+    private static bool TryFindGroup(in WarSnapshotView snap, int groupId, out WarGroupView group)
     {
-        WarBrigadeView[] list = snap.Brigades;
+        WarGroupView[] list = snap.Groups;
         if (list != null)
         {
             for (int i = 0; i < list.Length; i++)
             {
-                if (list[i].Id == brigadeId)
+                if (list[i].Id == groupId)
                 {
-                    brigade = list[i];
+                    group = list[i];
                     return true;
                 }
             }
         }
-        brigade = default;
+        group = default;
+        return false;
+    }
+
+    private static bool TryFindAirPackage(in WarSnapshotView snap, int packageId, out WarAirPackageView package)
+    {
+        WarAirPackageView[] list = snap.AirPackages;
+        if (list != null)
+        {
+            for (int i = 0; i < list.Length; i++)
+            {
+                if (list[i].Id == packageId)
+                {
+                    package = list[i];
+                    return true;
+                }
+            }
+        }
+        package = default;
         return false;
     }
 
@@ -1309,14 +1540,34 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         return false;
     }
 
-    private static bool HasLiveFriendlyBrigade(WarBrigadeView[] brigades, byte side, int id)
+    private static bool HasLiveFriendlyGroup(WarGroupView[] groups, byte side, int id)
     {
-        if (brigades == null || id <= 0) return false;
-        for (int i = 0; i < brigades.Length; i++)
-            if (brigades[i].Id == id && brigades[i].Side == side && brigades[i].AliveCount > 0)
+        if (groups == null || id <= 0) return false;
+        for (int i = 0; i < groups.Length; i++)
+            if (groups[i].Id == id && groups[i].Side == side && groups[i].AliveCount > 0)
                 return true;
         return false;
     }
+
+    private static bool HasLiveFriendlyAirPackage(WarAirPackageView[] packages, byte side, int id)
+    {
+        if (packages == null || id <= 0) return false;
+        for (int i = 0; i < packages.Length; i++)
+            if (packages[i].Id == id && packages[i].Side == side && packages[i].AliveCount > 0)
+                return true;
+        return false;
+    }
+
+    private static string AirPhaseLabel(WarAirPhase phase) => phase switch
+    {
+        WarAirPhase.Launching => "LAUNCHING",
+        WarAirPhase.Ingress => "INGRESS",
+        WarAirPhase.OnStation => "ON STATION",
+        WarAirPhase.Engaging => "ENGAGING",
+        WarAirPhase.Rejoining => "REJOINING",
+        WarAirPhase.Rtb => "RTB",
+        _ => "ACTIVE",
+    };
 
     private static float TotalSpanMeters(List<WarPoint> pts)
     {

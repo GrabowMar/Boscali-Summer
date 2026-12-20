@@ -1,0 +1,1410 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.Wing.Domain.UnitControl;
+
+namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
+{
+    /// <summary>
+    /// Vanilla-integrated <see cref="CameraBaseState"/> handling:
+    /// 1) GTA VI-inspired floating-origin-safe stepped aerial unit-switch transitions (<see cref="SwitchTransitionMath"/>),
+    /// 2) Role-tailored surface &amp; naval camera modes: Orbit (3rd-person with terrain/hull avoidance),
+    ///    Gunner Optic (stabilized multi-step optical zoom with close-mesh culling),
+    ///    Ship Bridge &amp; Carrier Flight Deck (curated + auto-discovered viewpoints with 0.2m near clip),
+    ///    and Commander Binoculars (independent zoom state).
+    /// </summary>
+    internal sealed class UnitControlCameraState : CameraBaseState
+    {
+        private const float DefaultNearClipFallback = 1.0f;
+        private const float DefaultShadowDistance = 2000f;
+        private const float AimMaxDistanceMeters = 45000f;
+        private const float BridgeNearClip = 0.20f;
+        private const float OpticNearClip = 0.25f;
+
+        private static readonly float[] GroundOpticFovs = { 45f, 22f, 11f, 6f };
+        private static readonly float[] ShipOpticFovs = { 48f, 24f, 12f, 6f, 3.5f };
+
+        private struct BridgeStation
+        {
+            public string Label;
+            public bool IsFlightDeck;
+            public Transform Mount;
+            public Vector3 LocalOffset;
+            public float DefaultYawOffsetDeg;
+            public float DefaultPitchDeg;
+        }
+
+        private readonly UnitControlPresenter owner;
+        private readonly UnitSwitchAudio switchAudio;
+        private UnitControlSettings settings;
+
+        // Pre-allocated physics scratch buffers (zero GC in Update/LateUpdate)
+        private struct CachedUnitRenderer
+        {
+            public Renderer Renderer;
+            public Bounds LocalBounds;
+            public bool HasLocalBounds;
+        }
+
+        private readonly RaycastHit[] sphereHits = new RaycastHit[16];
+        private readonly RaycastHit[] aimHits = new RaycastHit[16];
+        private readonly List<Renderer> scratchRenderers = new List<Renderer>(64);
+        private readonly List<CachedUnitRenderer> unitRenderers = new List<CachedUnitRenderer>(64);
+        private readonly List<CachedUnitRenderer> hiddenRenderers = new List<CachedUnitRenderer>(32);
+        private readonly List<BridgeStation> bridgeStations = new List<BridgeStation>(4);
+
+        // Attached surface unit & discovered mounts
+        private Unit controlledUnit;
+        private SurfaceUnitKind controlledKind;
+        private Transform preferredOpticMount;
+        private Transform discoveredOpticMount;
+        private float unitRadius = 6f;
+        private float unitHeight = 3.5f;
+        private float unitLength = 8f;
+        private float unitRideHeight = 1.2f;
+        private bool isCarrierShip;
+
+        // Camera mode & per-mode independent zoom/orientation state
+        private SurfaceCameraMode activeMode = SurfaceCameraMode.Orbit;
+        private SurfaceCameraMode modeBeforeBinoculars = SurfaceCameraMode.Orbit;
+        private int bridgeStationIndex;
+
+        // Shared yaw/pitch convention: yawDeg in [0, 360), pitchDeg positive = UP, negative = DOWN
+        private float lookYawDeg;
+        private float lookPitchDeg = -14f;
+        private float smoothedYawDeg;
+        private float smoothedPitchDeg = -14f;
+        private float smoothedShipRollDeg;
+        private Vector3 smoothedPivotWorld;
+        private bool pivotInitialized;
+
+        // Independent per-mode zoom values (prevents PlayableVehicles binocular zoom overwrite bug)
+        private float orbitDistanceFactor = 1.0f;
+        private float orbitZoomVelocity;
+        private int opticZoomIndex;
+        private float opticFovCurrent = 45f;
+        private float bridgeFovCurrent = 64f;
+        private float binocularFov = 14f;
+        private float binocularFovCurrent = 14f;
+        private float activeFovCurrent = 60f;
+        private float defaultExternalFov = 60f;
+
+        // Saved vanilla camera/render state (always restored in LeaveState / Cleanup)
+        private bool hasSavedRenderState;
+        private float savedNearClip = DefaultNearClipFallback;
+        private float savedShadowDistance = DefaultShadowDistance;
+        private bool stateEntered;
+
+        // Subtle camera recoil / beat punch impulse
+        private float punchImpulse;
+        private float punchSeed;
+
+        // Active GTA VI aerial switch transition state
+        private SwitchTransitionState transitionState;
+        private Unit transitionFromUnit;
+        private Unit transitionToUnit;
+        private GlobalPosition transitionSourceFallbackGlobal;
+        private Vector3 transitionSourceCamOffset;
+        private float transitionSourceYawDeg;
+        private float transitionSourcePitchDeg;
+        private float transitionSourceFovDeg = 60f;
+        private bool transitionFromMap;
+        private string transitionCallsign = string.Empty;
+        private SurfaceUnitKind transitionTargetKind;
+        private Action transitionOnTouchdown;
+        private Action transitionOnCancelled;
+        private float hudRevealAlpha = 1f;
+        private float transitOverlayAlpha;
+        private float remainingDistanceMeters;
+        private SwitchTransitionPhase transitionPhase;
+        private int transitionBeatIndex = -1;
+        private int transitionTotalBeats;
+
+        public UnitControlCameraState(UnitControlPresenter presenter, UnitSwitchAudio audio)
+        {
+            owner = presenter;
+            switchAudio = audio;
+            transitionState.Reset();
+        }
+
+        public void Configure(UnitControlSettings unitSettings)
+        {
+            settings = unitSettings;
+        }
+
+        public bool IsTransitioning => transitionState.IsRunning;
+        public SurfaceCameraMode ActiveMode => activeMode;
+        public Unit ControlledUnit => controlledUnit;
+        public SurfaceUnitKind ControlledKind => controlledKind;
+        public float HudRevealAlpha => hudRevealAlpha;
+        public float TransitOverlayAlpha => transitOverlayAlpha;
+        public float RemainingDistanceMeters => remainingDistanceMeters;
+        public string TransitCallsign => transitionCallsign;
+        public SurfaceUnitKind TransitTargetKind => transitionTargetKind;
+        public SwitchTransitionPhase TransitionPhase => transitionPhase;
+        public int TransitionBeatIndex => transitionBeatIndex;
+        public int TransitionTotalBeats => transitionTotalBeats;
+
+        public bool IsCarrierShip => isCarrierShip;
+
+        public bool IsCarrierFlightDeck =>
+            activeMode == SurfaceCameraMode.Bridge &&
+            bridgeStationIndex >= 0 &&
+            bridgeStationIndex < bridgeStations.Count &&
+            bridgeStations[bridgeStationIndex].IsFlightDeck;
+
+        public bool WantsManualAim
+        {
+            get
+            {
+                if (IsTransitioning) return false;
+                if (controlledUnit == null || controlledUnit.disabled) return false;
+                if (DynamicMap.mapMaximized) return false;
+                if (Cursor.visible) return false;
+                return true;
+            }
+        }
+
+        public void AddPunch(float magnitude)
+        {
+            punchImpulse = Mathf.Clamp(punchImpulse + magnitude, 0f, 1.5f);
+            punchSeed = Time.unscaledTime * 37.3f;
+        }
+
+        public void SetPreferredOpticMount(Transform opticMount)
+        {
+            preferredOpticMount = opticMount;
+            if (controlledUnit != null)
+                discoveredOpticMount = DiscoverOpticMount(controlledUnit, opticMount);
+        }
+
+        public void AttachUnit(Unit unit, SurfaceUnitKind kind, Transform opticMount, bool preserveOrientation)
+        {
+            RestoreHiddenRenderers();
+            unitRenderers.Clear();
+
+            controlledUnit = unit;
+            controlledKind = kind;
+            preferredOpticMount = opticMount;
+            discoveredOpticMount = null;
+            bridgeStations.Clear();
+            bridgeStationIndex = 0;
+            isCarrierShip = false;
+            pivotInitialized = false;
+            smoothedShipRollDeg = 0f;
+
+            if (unit == null)
+            {
+                activeMode = SurfaceCameraMode.Orbit;
+                return;
+            }
+
+            CacheUnitRenderers(unit);
+            ComputeUnitDimensions(unit, kind, out unitRadius, out unitHeight, out unitLength, out unitRideHeight);
+            discoveredOpticMount = DiscoverOpticMount(unit, opticMount);
+
+            if (UnitCameraFraming.SupportsBridgeView(kind, unitLength, unitHeight))
+                DiscoverShipBridgeStations(unit);
+
+            defaultExternalFov = ClampExternalFov(PlayerSettings.defaultExternalFoV);
+            orbitDistanceFactor = 1.0f;
+            orbitZoomVelocity = 0f;
+            opticZoomIndex = 0;
+            float[] opticTable = kind == SurfaceUnitKind.Ship ? ShipOpticFovs : GroundOpticFovs;
+            opticFovCurrent = opticTable[0];
+            bridgeFovCurrent = 64f;
+            binocularFovCurrent = binocularFov;
+
+            if (!preserveOrientation)
+            {
+                Vector3 fwd = unit.transform.forward;
+                float unitHeading = (fwd.x * fwd.x + fwd.z * fwd.z > 1e-4f)
+                    ? Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg
+                    : 0f;
+                lookYawDeg = Scalar.Wrap360(unitHeading);
+                lookPitchDeg = kind == SurfaceUnitKind.Ship ? -12f : -15f;
+                smoothedYawDeg = lookYawDeg;
+                smoothedPitchDeg = lookPitchDeg;
+                activeFovCurrent = defaultExternalFov;
+            }
+            else
+            {
+                smoothedYawDeg = lookYawDeg;
+                smoothedPitchDeg = lookPitchDeg;
+            }
+
+            activeMode = SurfaceCameraMode.Orbit;
+            modeBeforeBinoculars = SurfaceCameraMode.Orbit;
+            hudRevealAlpha = IsTransitioning ? hudRevealAlpha : 1f;
+        }
+
+        public void DetachUnit()
+        {
+            RestoreHiddenRenderers();
+            unitRenderers.Clear();
+            controlledUnit = null;
+            controlledKind = SurfaceUnitKind.None;
+            preferredOpticMount = null;
+            discoveredOpticMount = null;
+            bridgeStations.Clear();
+            bridgeStationIndex = 0;
+            isCarrierShip = false;
+            pivotInitialized = false;
+            activeMode = SurfaceCameraMode.Orbit;
+            modeBeforeBinoculars = SurfaceCameraMode.Orbit;
+        }
+
+        public void BeginTransition(
+            CameraStateManager cam,
+            Unit fromUnit,
+            Unit toUnit,
+            bool fromTacticalMap,
+            string targetCallsign,
+            SurfaceUnitKind targetKind,
+            Action onTouchdown,
+            Action onCancelled)
+        {
+            if (toUnit == null || toUnit.disabled || cam == null || cam.mainCamera == null)
+            {
+                CancelTransition(invokeCallback: false);
+                onCancelled?.Invoke();
+                return;
+            }
+
+            // Capture current world camera pose BEFORE switching state so there is zero frame snap.
+            Vector3 startCamPos = cam.transform.position;
+            Vector3 startForward = cam.transform.forward;
+            float startYaw = (startForward.x * startForward.x + startForward.z * startForward.z > 1e-5f)
+                ? Mathf.Atan2(startForward.x, startForward.z) * Mathf.Rad2Deg
+                : 0f;
+            float startPitch = Mathf.Asin(Mathf.Clamp(startForward.y, -1f, 1f)) * Mathf.Rad2Deg;
+            float startFov = ClampExternalFov(cam.mainCamera.fieldOfView);
+
+            transitionFromUnit = fromUnit != null && !fromUnit.disabled ? fromUnit : null;
+            transitionToUnit = toUnit;
+            transitionFromMap = fromTacticalMap;
+            transitionCallsign = !string.IsNullOrEmpty(targetCallsign)
+                ? targetCallsign
+                : (toUnit.unitName ?? "UNIT");
+            transitionTargetKind = targetKind;
+            transitionOnTouchdown = onTouchdown;
+            transitionOnCancelled = onCancelled;
+
+            if (transitionFromUnit != null)
+            {
+                transitionSourceCamOffset = startCamPos - transitionFromUnit.transform.position;
+                transitionSourceFallbackGlobal = transitionFromUnit.GlobalPosition();
+            }
+            else
+            {
+                transitionSourceCamOffset = Vector3.zero;
+                transitionSourceFallbackGlobal = cam.transform.GlobalPosition();
+            }
+
+            transitionSourceYawDeg = Scalar.Wrap360(startYaw);
+            transitionSourcePitchDeg = Mathf.Clamp(startPitch, -86f, 82f);
+            transitionSourceFovDeg = startFov;
+
+            Vector3 fromPos = transitionFromUnit != null ? transitionFromUnit.transform.position : startCamPos;
+            Vector3 delta = toUnit.transform.position - fromPos;
+            float horizDist = Mathf.Sqrt(delta.x * delta.x + delta.z * delta.z);
+
+            float speedMult = settings != null ? settings.SwitchTransitionSpeed.Value : 1.0f;
+            float mapOverviewAlt = fromTacticalMap ? ComputeMapOverviewAltitude(toUnit, targetKind, horizDist) : 0f;
+
+            transitionState = SwitchTransitionMath.Begin(fromTacticalMap, horizDist, speedMult, mapOverviewAlt);
+            transitionPhase = transitionState.Phase;
+            transitionBeatIndex = -1;
+            transitionTotalBeats = transitionState.TotalBeats;
+            hudRevealAlpha = 0f;
+            transitOverlayAlpha = 0f;
+            remainingDistanceMeters = horizDist;
+
+            UnitControlState.SetTransitioning(true);
+
+            // Switch camera manager into our state cleanly without moving cam.transform to a stale pivot.
+            if (cam.currentState != this)
+                cam.SwitchState(this);
+            else
+                RestoreHiddenRenderers();
+        }
+
+        public void CancelTransition(bool invokeCallback)
+        {
+            bool wasRunning = transitionState.IsRunning;
+            Action cancelled = transitionOnCancelled;
+
+            transitionState.Reset();
+            transitionFromUnit = null;
+            transitionToUnit = null;
+            transitionOnTouchdown = null;
+            transitionOnCancelled = null;
+            transitionCallsign = string.Empty;
+            transitionPhase = SwitchTransitionPhase.Inactive;
+            transitionBeatIndex = -1;
+            transitionTotalBeats = 0;
+            transitOverlayAlpha = 0f;
+            hudRevealAlpha = controlledUnit != null ? 1f : 0f;
+            remainingDistanceMeters = 0f;
+
+            UnitControlState.SetTransitioning(false);
+
+            if (wasRunning && invokeCallback && cancelled != null)
+                cancelled();
+        }
+
+        public void CycleCameraMode()
+        {
+            if (IsTransitioning || controlledUnit == null) return;
+
+            if (activeMode == SurfaceCameraMode.Binoculars)
+            {
+                SetCameraMode(modeBeforeBinoculars);
+                return;
+            }
+
+            if (bridgeStations.Count > 0)
+            {
+                if (activeMode == SurfaceCameraMode.Orbit)
+                {
+                    SetCameraMode(SurfaceCameraMode.Optic);
+                }
+                else if (activeMode == SurfaceCameraMode.Optic)
+                {
+                    bridgeStationIndex = 0;
+                    SetCameraMode(SurfaceCameraMode.Bridge);
+                }
+                else if (activeMode == SurfaceCameraMode.Bridge)
+                {
+                    if (bridgeStationIndex + 1 < bridgeStations.Count)
+                    {
+                        bridgeStationIndex++;
+                        ResetBridgeLookOrientation();
+                    }
+                    else
+                    {
+                        bridgeStationIndex = 0;
+                        SetCameraMode(SurfaceCameraMode.Orbit);
+                    }
+                }
+                else
+                {
+                    SetCameraMode(SurfaceCameraMode.Orbit);
+                }
+            }
+            else
+            {
+                SetCameraMode(activeMode == SurfaceCameraMode.Orbit
+                    ? SurfaceCameraMode.Optic
+                    : SurfaceCameraMode.Orbit);
+            }
+        }
+
+        public void SetCameraMode(SurfaceCameraMode mode)
+        {
+            if (controlledUnit == null) return;
+
+            if (mode == SurfaceCameraMode.Bridge && bridgeStations.Count == 0)
+            {
+                mode = SurfaceCameraMode.Orbit;
+            }
+
+            if (activeMode == mode) return;
+
+            if (mode == SurfaceCameraMode.Binoculars)
+                modeBeforeBinoculars = activeMode == SurfaceCameraMode.Binoculars ? SurfaceCameraMode.Orbit : activeMode;
+
+            RestoreHiddenRenderers();
+            activeMode = mode;
+
+            if (activeMode == SurfaceCameraMode.Bridge)
+            {
+                bridgeStationIndex = Mathf.Clamp(bridgeStationIndex, 0, Math.Max(0, bridgeStations.Count - 1));
+                ResetBridgeLookOrientation();
+            }
+            else if (activeMode == SurfaceCameraMode.Optic)
+            {
+                float[] table = GetOpticFovTable();
+                opticZoomIndex = Mathf.Clamp(opticZoomIndex, 0, table.Length - 1);
+                opticFovCurrent = table[opticZoomIndex];
+            }
+            else if (activeMode == SurfaceCameraMode.Binoculars)
+            {
+                binocularFovCurrent = binocularFov;
+            }
+
+            ApplyNearClipForActiveMode(SceneSingleton<CameraStateManager>.i);
+        }
+
+        public void ToggleBinoculars()
+        {
+            if (IsTransitioning || controlledUnit == null) return;
+            if (activeMode == SurfaceCameraMode.Binoculars)
+                SetCameraMode(modeBeforeBinoculars);
+            else
+                SetCameraMode(SurfaceCameraMode.Binoculars);
+        }
+
+        public void FillTelemetry(out UnitCameraTelemetry telemetry)
+        {
+            float baseFov = defaultExternalFov > 1f ? defaultExternalFov : 60f;
+            float curFov = activeFovCurrent > 1f ? activeFovCurrent : baseFov;
+            float mag = Mathf.Tan(baseFov * 0.5f * Mathf.Deg2Rad) /
+                        Mathf.Max(0.001f, Mathf.Tan(curFov * 0.5f * Mathf.Deg2Rad));
+
+            string stationLabel;
+            if (activeMode == SurfaceCameraMode.Bridge &&
+                bridgeStationIndex >= 0 && bridgeStationIndex < bridgeStations.Count)
+            {
+                stationLabel = bridgeStations[bridgeStationIndex].Label;
+            }
+            else
+            {
+                stationLabel = UnitHudSnapshot.FormatCameraStationLabel(activeMode, IsCarrierFlightDeck);
+            }
+
+            telemetry = new UnitCameraTelemetry
+            {
+                Mode = activeMode,
+                ZoomFovDeg = curFov,
+                DefaultFovDeg = baseFov,
+                ZoomMagnification = Mathf.Max(0.5f, mag),
+                StationLabel = stationLabel,
+                CameraYawDeg = Scalar.Wrap360(smoothedYawDeg),
+                CameraPitchDeg = smoothedPitchDeg,
+                Stabilized = activeMode == SurfaceCameraMode.Optic || activeMode == SurfaceCameraMode.Binoculars,
+                NightVisionActive = false,
+            };
+        }
+
+        public bool TryGetAimQuery(
+            out Vector3 rayOrigin,
+            out Vector3 rayDirection,
+            out Vector3 aimWorldPoint,
+            out bool hasWorldHit,
+            out Unit aimedUnit)
+        {
+            rayOrigin = Vector3.zero;
+            rayDirection = Vector3.forward;
+            aimWorldPoint = Vector3.zero;
+            hasWorldHit = false;
+            aimedUnit = null;
+
+            CameraStateManager camMgr = SceneSingleton<CameraStateManager>.i;
+            Camera mainCam = camMgr != null ? camMgr.mainCamera : null;
+            if (mainCam == null) return false;
+
+            Transform camT = mainCam.transform;
+            rayOrigin = camT.position;
+            rayDirection = camT.forward;
+
+            int mask = PhysicsLayers.AllTangible | PhysicsLayers.StaticsMask | PhysicsLayers.ShipsMask | PhysicsLayers.DefaultMask;
+            int hitCount = Physics.RaycastNonAlloc(
+                rayOrigin,
+                rayDirection,
+                aimHits,
+                AimMaxDistanceMeters,
+                mask,
+                QueryTriggerInteraction.Ignore);
+
+            Transform selfRoot = controlledUnit != null ? controlledUnit.transform : null;
+            float bestDist = float.MaxValue;
+            int bestIndex = -1;
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider col = aimHits[i].collider;
+                if (col == null) continue;
+                if (selfRoot != null && IsDescendantOf(col.transform, selfRoot)) continue;
+                if (aimHits[i].distance < bestDist)
+                {
+                    bestDist = aimHits[i].distance;
+                    bestIndex = i;
+                }
+            }
+
+            if (bestIndex >= 0)
+            {
+                RaycastHit hit = aimHits[bestIndex];
+                aimWorldPoint = hit.point;
+                hasWorldHit = true;
+                aimedUnit = ResolveHitUnit(hit.collider, controlledUnit);
+                return true;
+            }
+
+            // Naval / low-elevation sea-plane fallback so surface gunfire aims cleanly over open water
+            float seaY = Datum.LocalSeaY;
+            if (rayDirection.y < -0.002f && rayOrigin.y > seaY)
+            {
+                float t = (seaY - rayOrigin.y) / rayDirection.y;
+                if (t > 1f && t <= AimMaxDistanceMeters)
+                {
+                    aimWorldPoint = rayOrigin + rayDirection * t;
+                    hasWorldHit = true;
+                    return true;
+                }
+            }
+
+            aimWorldPoint = rayOrigin + rayDirection * AimMaxDistanceMeters;
+            hasWorldHit = false;
+            return true;
+        }
+
+        // ---- CameraBaseState overrides ----
+
+        public override void EnterState(CameraStateManager cam)
+        {
+            if (cam == null) return;
+            stateEntered = true;
+
+            if (!hasSavedRenderState)
+            {
+                if (cam.mainCamera != null)
+                    savedNearClip = cam.mainCamera.nearClipPlane;
+                if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+                    savedShadowDistance = urp.shadowDistance;
+                hasSavedRenderState = true;
+            }
+
+            if (cam.cameraPivot != null) cam.cameraPivot.SetParent(null);
+            cam.transform.SetParent(null);
+
+            FlightHud.EnableCanvas(false);
+            CameraStateManager.cameraMode = CameraMode.orbit;
+
+            if (cam.followingUnit != null)
+                cam.followingUnit.SetDoppler(false);
+
+            UpdateShadowDistance(cam);
+            ApplyNearClipForActiveMode(cam);
+        }
+
+        public override void LeaveState(CameraStateManager cam)
+        {
+            stateEntered = false;
+            RestoreHiddenRenderers();
+
+            if (cam != null)
+            {
+                if (cam.cameraPivot != null) cam.cameraPivot.SetParent(null);
+                cam.transform.SetParent(null);
+                cam.cameraVelocity = Vector3.zero;
+
+                if (hasSavedRenderState)
+                {
+                    if (cam.mainCamera != null)
+                        cam.mainCamera.nearClipPlane = savedNearClip > 0.05f ? savedNearClip : DefaultNearClipFallback;
+                    if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+                        urp.shadowDistance = savedShadowDistance > 100f ? savedShadowDistance : DefaultShadowDistance;
+                }
+
+                if (cam.followingUnit != null)
+                    cam.followingUnit.SetDoppler(true);
+            }
+
+            hasSavedRenderState = false;
+        }
+
+        public override void UpdateState(CameraStateManager cam)
+        {
+            if (cam == null || cam.mainCamera == null) return;
+
+            float dt = Time.unscaledDeltaTime;
+            if (dt <= 0f) dt = 0.016f;
+            if (dt > 0.1f) dt = 0.1f;
+
+            if (punchImpulse > 0.001f)
+                punchImpulse = Mathf.MoveTowards(punchImpulse, 0f, dt * 4.5f);
+
+            if (transitionState.IsRunning)
+            {
+                UpdateTransition(cam, dt);
+                return;
+            }
+
+            if (controlledUnit == null || controlledUnit.disabled)
+            {
+                RestoreHiddenRenderers();
+                cam.cameraVelocity = Vector3.zero;
+                return;
+            }
+
+            UpdateLookAndZoomInputs(cam, dt);
+
+            switch (activeMode)
+            {
+                case SurfaceCameraMode.Optic:
+                    UpdateOpticCamera(cam, dt);
+                    break;
+                case SurfaceCameraMode.Bridge:
+                    UpdateBridgeCamera(cam, dt);
+                    break;
+                case SurfaceCameraMode.Binoculars:
+                    UpdateBinocularsCamera(cam, dt);
+                    break;
+                default:
+                    UpdateOrbitCamera(cam, dt);
+                    break;
+            }
+        }
+
+        public override void FixedUpdateState(CameraStateManager cam)
+        {
+            if (cam == null) return;
+            if (transitionState.IsRunning)
+            {
+                // Suppress Mach-5 wind roar during high-altitude aerial swoops.
+                cam.cameraVelocity = Vector3.zero;
+                return;
+            }
+
+            if (controlledUnit != null && controlledUnit.rb != null)
+                cam.cameraVelocity = controlledUnit.rb.linearVelocity * Time.timeScale;
+            else
+                cam.cameraVelocity = Vector3.zero;
+        }
+
+        public override void ChangeState(CameraStateManager cam)
+        {
+            // Intentionally handled on button-down by UnitControlService (CycleViewKey / Switch View)
+            // so vanilla CameraStateManager.LateUpdate neither jumps to TVState nor double-cycles modes.
+        }
+
+        public void Cleanup(CameraStateManager cam)
+        {
+            CancelTransition(invokeCallback: false);
+            DetachUnit();
+
+            if (cam != null && cam.currentState == this)
+            {
+                LeaveState(cam);
+                if (cam.freeState != null)
+                    cam.SwitchState(cam.freeState);
+            }
+            else if (stateEntered)
+            {
+                LeaveState(cam);
+            }
+        }
+
+        // ---- GTA VI-Inspired Seamless Aerial Transition ----
+
+        private void UpdateTransition(CameraStateManager cam, float dt)
+        {
+            if (transitionToUnit == null || transitionToUnit.disabled)
+            {
+                CancelTransition(invokeCallback: true);
+                return;
+            }
+
+            // Live frame floating-origin anchors: completely immune to Datum.OriginShift mid-swoop!
+            Vector3 liveSourceAnchor = transitionFromUnit != null && !transitionFromUnit.disabled
+                ? transitionFromUnit.transform.position
+                : transitionSourceFallbackGlobal.ToLocalPosition();
+            Vector3 liveTargetAnchor = transitionToUnit.transform.position;
+
+            ComputeTargetTouchdownFraming(
+                transitionToUnit,
+                transitionTargetKind,
+                out Vector3 targetCamOffset,
+                out float targetYawDeg,
+                out float targetPitchDeg,
+                out float targetFovDeg);
+
+            SwitchTransitionSample sample = SwitchTransitionMath.Step(
+                ref transitionState,
+                dt,
+                ToVec3(liveSourceAnchor),
+                ToVec3(liveTargetAnchor),
+                ToVec3(transitionSourceCamOffset),
+                ToVec3(targetCamOffset),
+                transitionSourceYawDeg,
+                transitionSourcePitchDeg,
+                targetYawDeg,
+                targetPitchDeg,
+                transitionSourceFovDeg,
+                targetFovDeg);
+
+            transitionPhase = sample.Phase;
+            transitionBeatIndex = sample.BeatIndex;
+            transitionTotalBeats = sample.TotalBeats;
+            hudRevealAlpha = sample.HudRevealAlpha;
+            transitOverlayAlpha = sample.TransitOverlayAlpha;
+            remainingDistanceMeters = sample.RemainingDistanceMeters;
+
+            if (sample.StepBeatTriggered && switchAudio != null && owner != null)
+            {
+                switchAudio.PlayBeat(
+                    owner.transform,
+                    sample.Phase,
+                    sample.BeatIndex,
+                    sample.TotalBeats,
+                    transitionFromMap);
+            }
+
+            // Apply subtle beat micro-punch along camera view without jarring jitter
+            Quaternion rot = Quaternion.Euler(-sample.PitchDeg, sample.YawDeg, 0f);
+            Vector3 camPos = ToVector3(sample.CameraPosition);
+            if (sample.BeatPunch01 > 0.001f)
+            {
+                float microShift = sample.BeatPunch01 * 0.45f;
+                camPos -= (rot * Vector3.forward) * microShift;
+            }
+
+            // Keep camera cleanly above ocean surface during low-altitude transitions
+            float minY = Datum.LocalSeaY + 1.4f;
+            if (camPos.y < minY) camPos.y = minY;
+
+            if (cam.cameraPivot != null) cam.cameraPivot.SetParent(null);
+            cam.transform.SetParent(null);
+            cam.transform.SetPositionAndRotation(camPos, rot);
+
+            float clampedFov = Mathf.Clamp(sample.FovDeg, 25f, 105f);
+            cam.mainCamera.fieldOfView = clampedFov;
+            cam.desiredFOV = clampedFov;
+            activeFovCurrent = clampedFov;
+            cam.cameraVelocity = Vector3.zero;
+
+            // Keep our look angles synced to the transition so touchdown into Orbit has zero pop
+            lookYawDeg = sample.YawDeg;
+            lookPitchDeg = sample.PitchDeg;
+            smoothedYawDeg = sample.YawDeg;
+            smoothedPitchDeg = sample.PitchDeg;
+
+            if (sample.Completed)
+            {
+                if (switchAudio != null && owner != null)
+                    switchAudio.PlayTouchdown(owner.transform);
+
+                Action touchdown = transitionOnTouchdown;
+                transitionState.Reset();
+                transitionFromUnit = null;
+                transitionToUnit = null;
+                transitionOnTouchdown = null;
+                transitionOnCancelled = null;
+                transitionCallsign = string.Empty;
+                transitionPhase = SwitchTransitionPhase.Complete;
+                transitOverlayAlpha = 0f;
+                hudRevealAlpha = 1f;
+                remainingDistanceMeters = 0f;
+
+                UnitControlState.SetTransitioning(false);
+                touchdown?.Invoke();
+            }
+        }
+
+        private void ComputeTargetTouchdownFraming(
+            Unit target,
+            SurfaceUnitKind kind,
+            out Vector3 targetCamOffset,
+            out float targetYawDeg,
+            out float targetPitchDeg,
+            out float targetFovDeg)
+        {
+            Vector3 fwd = target.transform.forward;
+            targetYawDeg = (fwd.x * fwd.x + fwd.z * fwd.z > 1e-4f)
+                ? Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg
+                : 0f;
+            targetYawDeg = Scalar.Wrap360(targetYawDeg);
+            targetFovDeg = ClampExternalFov(PlayerSettings.defaultExternalFoV);
+
+            ComputeUnitDimensions(target, kind, out float r, out float h, out _, out float rideH);
+
+            if (kind == SurfaceUnitKind.Aircraft)
+            {
+                targetPitchDeg = -8f;
+                float dist = Mathf.Max(14f, r * 2.4f);
+                Quaternion rot = Quaternion.Euler(-targetPitchDeg, targetYawDeg, 0f);
+                targetCamOffset = Vector3.up * Mathf.Max(2.2f, h * 0.55f) - (rot * Vector3.forward) * dist;
+            }
+            else
+            {
+                targetPitchDeg = kind == SurfaceUnitKind.Ship || r > 10f ? -12f : -15f;
+                float dist = UnitCameraFraming.BaseOrbitDistance(kind, r);
+                float pivotH = UnitCameraFraming.BaseOrbitPivotHeight(kind, h, rideH);
+                Quaternion rot = Quaternion.Euler(-targetPitchDeg, targetYawDeg, 0f);
+                targetCamOffset = Vector3.up * pivotH - (rot * Vector3.forward) * dist;
+            }
+        }
+
+        // ---- Input & Mode Updates ----
+
+        private void UpdateLookAndZoomInputs(CameraStateManager cam, float dt)
+        {
+            if (DynamicMap.mapMaximized ||
+                GameplayUI.GameIsPaused ||
+                Time.timeScale <= 0f ||
+                NuclearOption.MissionEditorScripts.InputFieldChecker.InsideInputField ||
+                RadialMenuMain.IsInUse())
+            {
+                return;
+            }
+
+            bool canLook = !Cursor.visible && GameManager.playerInput != null;
+
+            float userSens = settings != null ? settings.CameraSensitivity.Value : 1.0f;
+            float baseSens = Mathf.Max(0.15f, PlayerSettings.viewSensitivity) * userSens;
+            float invertSign = PlayerSettings.viewInvertPitch ? -1f : 1f;
+
+            // True optical tan(fov/2) sensitivity scaling for Optic & Binoculars; gentle scaling for Orbit/Bridge
+            float refFov = defaultExternalFov > 1f ? defaultExternalFov : 60f;
+            float fovScale;
+            if (activeMode == SurfaceCameraMode.Optic || activeMode == SurfaceCameraMode.Binoculars)
+            {
+                fovScale = Mathf.Tan(Mathf.Clamp(activeFovCurrent, 2f, 100f) * 0.5f * Mathf.Deg2Rad) /
+                           Mathf.Tan(refFov * 0.5f * Mathf.Deg2Rad);
+            }
+            else
+            {
+                fovScale = Mathf.Min(activeFovCurrent / 40f, 1.15f);
+            }
+
+            if (canLook)
+            {
+                float panAxis = GameManager.playerInput.GetAxis("Pan View");
+                float tiltAxis = GameManager.playerInput.GetAxis("Tilt View");
+
+                float degPerUnit = 95f * baseSens * fovScale * dt;
+                lookYawDeg = Scalar.Wrap360(lookYawDeg + panAxis * degPerUnit);
+                // Positive tiltAxis looks UP (positive lookPitchDeg) when viewInvertPitch is false
+                lookPitchDeg += tiltAxis * degPerUnit * invertSign;
+
+                float minPitch = activeMode == SurfaceCameraMode.Orbit ? -80f : -45f;
+                float maxPitch = activeMode == SurfaceCameraMode.Orbit ? 65f : 82f;
+                lookPitchDeg = Mathf.Clamp(lookPitchDeg, minPitch, maxPitch);
+
+                float zoomAxis = GameManager.playerInput.GetAxis("Zoom View");
+                float scrollWheel = Input.mouseScrollDelta.y;
+
+                if (activeMode == SurfaceCameraMode.Orbit)
+                {
+                    float zoomInput = zoomAxis + scrollWheel * 0.35f;
+                    orbitZoomVelocity = Mathf.Lerp(orbitZoomVelocity, -zoomInput * 2.8f, 1f - Mathf.Exp(-10f * dt));
+                    orbitDistanceFactor = Mathf.Clamp(orbitDistanceFactor + orbitZoomVelocity * dt, 0.45f, 2.85f);
+                }
+                else if (activeMode == SurfaceCameraMode.Optic)
+                {
+                    if (scrollWheel > 0.15f || (zoomAxis > 0.5f && Time.frameCount % 12 == 0))
+                        StepOpticZoom(+1);
+                    else if (scrollWheel < -0.15f || (zoomAxis < -0.5f && Time.frameCount % 12 == 0))
+                        StepOpticZoom(-1);
+                }
+                else if (activeMode == SurfaceCameraMode.Binoculars)
+                {
+                    float binoDelta = (zoomAxis * 18f + scrollWheel * 4.5f) * dt * 12f;
+                    if (Mathf.Abs(scrollWheel) > 0.01f)
+                        binocularFov = Mathf.Clamp(binocularFov * (scrollWheel > 0f ? 0.84f : 1.19f), 3.5f, 28f);
+                    else if (Mathf.Abs(zoomAxis) > 0.05f)
+                        binocularFov = Mathf.Clamp(binocularFov - binoDelta * 0.25f, 3.5f, 28f);
+                }
+                else if (activeMode == SurfaceCameraMode.Bridge)
+                {
+                    if (Mathf.Abs(scrollWheel) > 0.01f)
+                        bridgeFovCurrent = Mathf.Clamp(bridgeFovCurrent - scrollWheel * 4f, 32f, 84f);
+                    else if (Mathf.Abs(zoomAxis) > 0.05f)
+                        bridgeFovCurrent = Mathf.Clamp(bridgeFovCurrent - zoomAxis * 28f * dt, 32f, 84f);
+                }
+            }
+
+            float smoothT = 1f - Mathf.Exp(-24f * dt);
+            float yawErr = Scalar.Wrap180(lookYawDeg - smoothedYawDeg);
+            smoothedYawDeg = Scalar.Wrap360(smoothedYawDeg + yawErr * smoothT);
+            smoothedPitchDeg = Mathf.Lerp(smoothedPitchDeg, lookPitchDeg, smoothT);
+        }
+
+        private void UpdateOrbitCamera(CameraStateManager cam, float dt)
+        {
+            RestoreHiddenRenderers();
+
+            Transform u = controlledUnit.transform;
+            Vector3 desiredPivot = u.position + Vector3.up * UnitCameraFraming.BaseOrbitPivotHeight(controlledKind, unitHeight, unitRideHeight);
+            if (!pivotInitialized || (desiredPivot - smoothedPivotWorld).sqrMagnitude > 2500f)
+            {
+                smoothedPivotWorld = desiredPivot;
+                pivotInitialized = true;
+            }
+            else
+            {
+                float pivotT = 1f - Mathf.Exp(-18f * dt);
+                smoothedPivotWorld = Vector3.Lerp(smoothedPivotWorld, desiredPivot, pivotT);
+            }
+
+            // Subtle damped ship roll coupling (~18%) for authentic naval presence without nausea
+            float targetRoll = 0f;
+            if (controlledKind == SurfaceUnitKind.Ship)
+            {
+                float rightY = u.right.y;
+                targetRoll = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(rightY, -1f, 1f)) * Mathf.Rad2Deg * 0.18f, -4.5f, 4.5f);
+            }
+            smoothedShipRollDeg = Mathf.Lerp(smoothedShipRollDeg, targetRoll, 1f - Mathf.Exp(-5f * dt));
+
+            Quaternion rot = Quaternion.Euler(-smoothedPitchDeg, smoothedYawDeg, smoothedShipRollDeg);
+            Vector3 backDir = -(rot * Vector3.forward);
+            float desiredDist = UnitCameraFraming.BaseOrbitDistance(controlledKind, unitRadius) * orbitDistanceFactor;
+
+            // Terrain & obstacle collision avoidance (ignoring own unit colliders!)
+            float safeDist = ResolveOrbitCollisionDistance(smoothedPivotWorld, backDir, desiredDist, u);
+            Vector3 camPos = smoothedPivotWorld + backDir * safeDist;
+
+            // Keep above water plane
+            float minSeaY = Datum.LocalSeaY + 1.15f;
+            if (camPos.y < minSeaY) camPos.y = minSeaY;
+
+            // Apply subtle firing punch
+            if (punchImpulse > 0.001f)
+            {
+                float jx = Mathf.Sin(punchSeed + Time.unscaledTime * 55f) * punchImpulse * 0.14f;
+                float jy = Mathf.Cos(punchSeed * 1.3f + Time.unscaledTime * 61f) * punchImpulse * 0.10f;
+                camPos += (rot * new Vector3(jx, jy, -punchImpulse * 0.18f));
+            }
+
+            // Subtle dynamic speed FOV breath
+            float speed = controlledUnit.rb != null ? controlledUnit.rb.linearVelocity.magnitude : 0f;
+            float speedFovBoost = Mathf.Clamp(speed * 0.12f, 0f, 4.0f);
+            float targetFov = Mathf.Clamp(defaultExternalFov + speedFovBoost, 35f, 100f);
+            activeFovCurrent = Mathf.Lerp(activeFovCurrent, targetFov, 1f - Mathf.Exp(-8f * dt));
+
+            ApplyCameraTransform(cam, camPos, rot, activeFovCurrent);
+        }
+
+        private void UpdateOpticCamera(CameraStateManager cam, float dt)
+        {
+            Transform mount = preferredOpticMount != null ? preferredOpticMount : discoveredOpticMount;
+            Vector3 opticPos;
+            if (mount != null)
+            {
+                opticPos = mount.position + Vector3.up * 0.25f;
+            }
+            else
+            {
+                opticPos = controlledUnit.transform.position + Vector3.up * Mathf.Max(2.0f, unitHeight * 0.90f);
+            }
+
+            HideTooCloseRenderers(opticPos, UnitCameraFraming.OpticCullRadius(controlledKind, unitRadius));
+
+            float[] table = GetOpticFovTable();
+            float targetFov = table[Mathf.Clamp(opticZoomIndex, 0, table.Length - 1)];
+            opticFovCurrent = Mathf.Lerp(opticFovCurrent, targetFov, 1f - Mathf.Exp(-14f * dt));
+            activeFovCurrent = opticFovCurrent;
+
+            float punchPitch = punchImpulse > 0.001f ? punchImpulse * 0.45f : 0f;
+            Quaternion rot = Quaternion.Euler(-(smoothedPitchDeg + punchPitch), smoothedYawDeg, 0f);
+            ApplyCameraTransform(cam, opticPos, rot, activeFovCurrent);
+        }
+
+        private void UpdateBridgeCamera(CameraStateManager cam, float dt)
+        {
+            if (bridgeStations.Count == 0)
+            {
+                UpdateOrbitCamera(cam, dt);
+                return;
+            }
+
+            RestoreHiddenRenderers();
+            BridgeStation station = bridgeStations[Mathf.Clamp(bridgeStationIndex, 0, bridgeStations.Count - 1)];
+
+            Vector3 eyePos = station.Mount != null
+                ? station.Mount.TransformPoint(station.LocalOffset)
+                : controlledUnit.transform.TransformPoint(station.LocalOffset);
+
+            // Subtle stabilized ship pitch/roll presence on the bridge
+            float shipRoll = Mathf.Asin(Mathf.Clamp(controlledUnit.transform.right.y, -1f, 1f)) * Mathf.Rad2Deg * 0.35f;
+            smoothedShipRollDeg = Mathf.Lerp(smoothedShipRollDeg, Mathf.Clamp(shipRoll, -7f, 7f), 1f - Mathf.Exp(-6f * dt));
+
+            activeFovCurrent = Mathf.Lerp(activeFovCurrent, bridgeFovCurrent, 1f - Mathf.Exp(-12f * dt));
+            Quaternion rot = Quaternion.Euler(-smoothedPitchDeg, smoothedYawDeg, smoothedShipRollDeg);
+            ApplyCameraTransform(cam, eyePos, rot, activeFovCurrent);
+        }
+
+        private void UpdateBinocularsCamera(CameraStateManager cam, float dt)
+        {
+            RestoreHiddenRenderers();
+
+            float elevOffset = UnitCameraFraming.BinocularsEyeOffset(controlledKind, unitHeight, unitRideHeight);
+            Vector3 eyePos = controlledUnit.transform.position + Vector3.up * elevOffset;
+
+            binocularFovCurrent = Mathf.Lerp(binocularFovCurrent, binocularFov, 1f - Mathf.Exp(-14f * dt));
+            activeFovCurrent = binocularFovCurrent;
+
+            Quaternion rot = Quaternion.Euler(-smoothedPitchDeg, smoothedYawDeg, 0f);
+            ApplyCameraTransform(cam, eyePos, rot, activeFovCurrent);
+        }
+
+        private void ApplyCameraTransform(CameraStateManager cam, Vector3 pos, Quaternion rot, float fov)
+        {
+            if (cam.cameraPivot != null) cam.cameraPivot.SetParent(null);
+            cam.transform.SetParent(null);
+            cam.transform.SetPositionAndRotation(pos, rot);
+            cam.mainCamera.fieldOfView = fov;
+            cam.desiredFOV = fov;
+        }
+
+        // ---- Discovery & Helpers ----
+
+        private void ResetBridgeLookOrientation()
+        {
+            if (controlledUnit == null || bridgeStations.Count == 0) return;
+            BridgeStation st = bridgeStations[Mathf.Clamp(bridgeStationIndex, 0, bridgeStations.Count - 1)];
+            Vector3 fwd = controlledUnit.transform.forward;
+            float shipHeading = (fwd.x * fwd.x + fwd.z * fwd.z > 1e-4f)
+                ? Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg
+                : 0f;
+            lookYawDeg = Scalar.Wrap360(shipHeading + st.DefaultYawOffsetDeg);
+            lookPitchDeg = st.DefaultPitchDeg;
+            smoothedYawDeg = lookYawDeg;
+            smoothedPitchDeg = lookPitchDeg;
+        }
+
+        private void StepOpticZoom(int delta)
+        {
+            float[] table = GetOpticFovTable();
+            opticZoomIndex = Mathf.Clamp(opticZoomIndex + delta, 0, table.Length - 1);
+        }
+
+        private float[] GetOpticFovTable() =>
+            controlledKind == SurfaceUnitKind.Ship ? ShipOpticFovs : GroundOpticFovs;
+
+        private float ResolveOrbitCollisionDistance(Vector3 pivot, Vector3 dir, float desiredDist, Transform selfRoot)
+        {
+            int mask = PhysicsLayers.StaticsMask | PhysicsLayers.DefaultMask;
+            int hits = Physics.SphereCastNonAlloc(
+                pivot,
+                0.45f,
+                dir,
+                sphereHits,
+                desiredDist,
+                mask,
+                QueryTriggerInteraction.Ignore);
+
+            float best = desiredDist;
+            for (int i = 0; i < hits; i++)
+            {
+                Collider col = sphereHits[i].collider;
+                if (col == null) continue;
+                if (selfRoot != null && IsDescendantOf(col.transform, selfRoot)) continue;
+                float candidate = Mathf.Max(2.2f, sphereHits[i].distance - 0.35f);
+                if (candidate < best) best = candidate;
+            }
+            return best;
+        }
+
+        private void CacheUnitRenderers(Unit unit)
+        {
+            unitRenderers.Clear();
+            scratchRenderers.Clear();
+            if (unit == null) return;
+
+            unit.GetComponentsInChildren<Renderer>(false, scratchRenderers);
+            for (int i = 0; i < scratchRenderers.Count; i++)
+            {
+                Renderer r = scratchRenderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer)
+                    continue;
+
+                Bounds lb = r.localBounds;
+                bool hasLocal = lb.size.sqrMagnitude > 1e-6f;
+                unitRenderers.Add(new CachedUnitRenderer
+                {
+                    Renderer = r,
+                    LocalBounds = lb,
+                    HasLocalBounds = hasLocal,
+                });
+            }
+            scratchRenderers.Clear();
+        }
+
+        private static Vector3 ClosestPointOnRendererWorld(in CachedUnitRenderer entry, Vector3 eyePos)
+        {
+            Renderer r = entry.Renderer;
+            if (r.enabled)
+                return r.bounds.ClosestPoint(eyePos);
+
+            // Unity returns empty Bounds(0, 0) for disabled renderers, so evaluate cached localBounds in live transform space.
+            Transform t = r.transform;
+            if (entry.HasLocalBounds)
+            {
+                Vector3 localEye = t.InverseTransformPoint(eyePos);
+                return t.TransformPoint(entry.LocalBounds.ClosestPoint(localEye));
+            }
+            return t.position;
+        }
+
+        private void HideTooCloseRenderers(Vector3 eyePos, float radius)
+        {
+            if (controlledUnit == null)
+            {
+                RestoreHiddenRenderers();
+                return;
+            }
+
+            float radiusSq = radius * radius;
+            float unhideRadiusSq = (radius * 1.15f) * (radius * 1.15f);
+
+            // Re-enable only renderers that moved cleanly outside the hysteresis shell (zero per-frame thrash).
+            for (int i = hiddenRenderers.Count - 1; i >= 0; i--)
+            {
+                CachedUnitRenderer entry = hiddenRenderers[i];
+                if (entry.Renderer == null)
+                {
+                    hiddenRenderers.RemoveAt(i);
+                    continue;
+                }
+
+                Vector3 closest = ClosestPointOnRendererWorld(in entry, eyePos);
+                if ((closest - eyePos).sqrMagnitude > unhideRadiusSq)
+                {
+                    entry.Renderer.enabled = true;
+                    hiddenRenderers.RemoveAt(i);
+                }
+            }
+
+            // Hide any enabled cached unit renderer overlapping the optic eye position.
+            for (int i = 0; i < unitRenderers.Count; i++)
+            {
+                CachedUnitRenderer entry = unitRenderers[i];
+                if (entry.Renderer == null || !entry.Renderer.enabled) continue;
+
+                Vector3 closest = ClosestPointOnRendererWorld(in entry, eyePos);
+                if ((closest - eyePos).sqrMagnitude <= radiusSq)
+                {
+                    entry.Renderer.enabled = false;
+                    hiddenRenderers.Add(entry);
+                }
+            }
+        }
+
+        private void RestoreHiddenRenderers()
+        {
+            for (int i = 0; i < hiddenRenderers.Count; i++)
+            {
+                Renderer r = hiddenRenderers[i].Renderer;
+                if (r != null) r.enabled = true;
+            }
+            hiddenRenderers.Clear();
+        }
+
+        private void ApplyNearClipForActiveMode(CameraStateManager cam)
+        {
+            if (cam == null || cam.mainCamera == null) return;
+            if (activeMode == SurfaceCameraMode.Bridge)
+                cam.mainCamera.nearClipPlane = BridgeNearClip;
+            else if (activeMode == SurfaceCameraMode.Optic)
+                cam.mainCamera.nearClipPlane = OpticNearClip;
+            else
+                cam.mainCamera.nearClipPlane = savedNearClip > 0.05f ? savedNearClip : DefaultNearClipFallback;
+        }
+
+        private void UpdateShadowDistance(CameraStateManager cam)
+        {
+            if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)) return;
+            float r = controlledUnit != null ? Mathf.Max(controlledUnit.maxRadius, unitRadius) : 15f;
+            urp.shadowDistance = Mathf.Max(DefaultShadowDistance, DefaultShadowDistance * r * 2f / 30f);
+        }
+
+        private static Transform DiscoverOpticMount(Unit unit, Transform preferred)
+        {
+            if (preferred != null) return preferred;
+            if (unit == null) return null;
+
+            TargetDetector[] detectors = unit.GetComponentsInChildren<TargetDetector>(true);
+            for (int i = 0; i < detectors.Length; i++)
+            {
+                TargetDetector det = detectors[i];
+                if (det == null) continue;
+                Transform scan = det.GetScanPoint();
+                if (scan != null) return scan;
+            }
+
+            Turret[] turrets = unit.GetComponentsInChildren<Turret>(true);
+            for (int i = 0; i < turrets.Length; i++)
+            {
+                if (turrets[i] != null) return turrets[i].transform;
+            }
+
+            return null;
+        }
+
+        private void DiscoverShipBridgeStations(Unit ship)
+        {
+            bridgeStations.Clear();
+            if (ship == null) return;
+
+            string key = ship.definition != null && !string.IsNullOrEmpty(ship.definition.jsonKey)
+                ? ship.definition.jsonKey
+                : (ship.unitName ?? string.Empty);
+
+            bool looksLikeCarrier =
+                ContainsIgnoreCase(key, "carrier") ||
+                ContainsIgnoreCase(key, "lhd") ||
+                ContainsIgnoreCase(key, "lha") ||
+                ContainsIgnoreCase(key, "hyperion") ||
+                ContainsIgnoreCase(key, "annex");
+            isCarrierShip = looksLikeCarrier;
+
+            Transform foundBridge = null;
+            Transform foundDeck = null;
+
+            // One-time child transform scan on attach (never in Update!)
+            Transform[] children = ship.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < children.Length; i++)
+            {
+                Transform t = children[i];
+                if (t == null || t == ship.transform) continue;
+                string n = t.name;
+                if (string.IsNullOrEmpty(n)) continue;
+
+                if (foundBridge == null &&
+                    (ContainsIgnoreCase(n, "bridge") ||
+                     ContainsIgnoreCase(n, "wheelhouse") ||
+                     ContainsIgnoreCase(n, "helm") ||
+                     ContainsIgnoreCase(n, "pilothouse") ||
+                     ContainsIgnoreCase(n, "island")))
+                {
+                    foundBridge = t;
+                }
+                else if (looksLikeCarrier && foundDeck == null &&
+                         (ContainsIgnoreCase(n, "flightdeck") ||
+                          ContainsIgnoreCase(n, "flight_deck") ||
+                          ContainsIgnoreCase(n, "runway") ||
+                          ContainsIgnoreCase(n, "catapult") ||
+                          ContainsIgnoreCase(n, "airboss") ||
+                          ContainsIgnoreCase(n, "pri_fly")))
+                {
+                    foundDeck = t;
+                }
+            }
+
+            // 1. Primary Bridge / Island viewpoint
+            if (foundBridge != null)
+            {
+                bridgeStations.Add(new BridgeStation
+                {
+                    Label = looksLikeCarrier ? "ISLAND BRIDGE" : "BRIDGE",
+                    IsFlightDeck = false,
+                    Mount = foundBridge,
+                    LocalOffset = new Vector3(0f, 1.8f, 1.2f),
+                    DefaultYawOffsetDeg = 0f,
+                    DefaultPitchDeg = -5f,
+                });
+            }
+            else
+            {
+                Vector3 bridgeFallback = ComputeCuratedShipBridgeOffset(key, unitLength, unitHeight, looksLikeCarrier);
+                bridgeStations.Add(new BridgeStation
+                {
+                    Label = looksLikeCarrier ? "ISLAND BRIDGE" : "BRIDGE",
+                    IsFlightDeck = false,
+                    Mount = null,
+                    LocalOffset = bridgeFallback,
+                    DefaultYawOffsetDeg = 0f,
+                    DefaultPitchDeg = -5f,
+                });
+            }
+
+            // 2. Carrier Flight Deck / Pri-Fly viewpoint
+            if (looksLikeCarrier)
+            {
+                if (foundDeck != null)
+                {
+                    bridgeStations.Add(new BridgeStation
+                    {
+                        Label = "FLIGHT DECK",
+                        IsFlightDeck = true,
+                        Mount = foundDeck,
+                        LocalOffset = new Vector3(0f, 5.5f, -unitLength * 0.12f),
+                        DefaultYawOffsetDeg = 0f,
+                        DefaultPitchDeg = -8f,
+                    });
+                }
+                else
+                {
+                    float width = ship.definition != null && ship.definition.width > 5f ? ship.definition.width : unitRadius * 0.45f;
+                    bridgeStations.Add(new BridgeStation
+                    {
+                        Label = "FLIGHT DECK",
+                        IsFlightDeck = true,
+                        Mount = null,
+                        LocalOffset = new Vector3(width * 0.34f, Mathf.Max(14f, unitHeight * 0.68f), -unitLength * 0.24f),
+                        DefaultYawOffsetDeg = -8f,
+                        DefaultPitchDeg = -10f,
+                    });
+                }
+            }
+        }
+
+        private static Vector3 ComputeCuratedShipBridgeOffset(string key, float length, float height, bool isCarrier)
+        {
+            if (isCarrier)
+            {
+                // Starboard island overlooking flight deck
+                return new Vector3(Mathf.Max(9f, length * 0.08f), Mathf.Max(18f, height * 0.78f), length * 0.08f);
+            }
+            if (ContainsIgnoreCase(key, "kolos"))
+            {
+                // Land cruiser bridge roof overlooking forward railgun deck (art y ~ 11.6 m -> ~9.0 m above ride root)
+                return new Vector3(0f, Mathf.Max(8.8f, height * 0.60f), length * 0.14f);
+            }
+            if (ContainsIgnoreCase(key, "destroyer") || ContainsIgnoreCase(key, "cruiser") || ContainsIgnoreCase(key, "shard") || ContainsIgnoreCase(key, "dynamo"))
+            {
+                return new Vector3(0f, Mathf.Max(11f, height * 0.66f), length * 0.16f);
+            }
+            if (ContainsIgnoreCase(key, "corvette") || ContainsIgnoreCase(key, "frigate") || ContainsIgnoreCase(key, "gunboat") || ContainsIgnoreCase(key, "patrol"))
+            {
+                return new Vector3(0f, Mathf.Max(6.5f, height * 0.64f), length * 0.14f);
+            }
+            return new Vector3(0f, Mathf.Max(5.5f, height * 0.65f), length * 0.15f);
+        }
+
+        private static void ComputeUnitDimensions(Unit unit, SurfaceUnitKind kind, out float radius, out float height, out float length, out float rideHeight)
+        {
+            UnitDefinition def = unit != null ? unit.definition : null;
+            float maxR = unit != null ? unit.maxRadius : 6f;
+            float defLen = def != null ? def.length : 0f;
+            float defWid = def != null ? def.width : 0f;
+            float defH = def != null ? def.height : 0f;
+            rideHeight = def != null ? def.spawnOffset.y : 0f;
+
+            UnitCameraFraming.ComputeDimensions(kind, maxR, defLen, defWid, defH, out radius, out height, out length);
+        }
+
+        private static float ComputeMapOverviewAltitude(Unit target, SurfaceUnitKind kind, float horizDist)
+        {
+            float baseAlt = kind == SurfaceUnitKind.Ship ? 1350f : 950f;
+            return Mathf.Clamp(Mathf.Max(baseAlt, horizDist * 0.35f), SwitchTransitionMath.MapDropMinAltitudeMeters, 2400f);
+        }
+
+        private static float ClampExternalFov(float fov)
+        {
+            if (float.IsNaN(fov) || fov < 30f || fov > 110f) return 60f;
+            return fov;
+        }
+
+        private static bool IsDescendantOf(Transform candidate, Transform root)
+        {
+            for (Transform t = candidate; t != null; t = t.parent)
+            {
+                if (t == root) return true;
+            }
+            return false;
+        }
+
+        private static Unit ResolveHitUnit(Collider col, Unit ignoreUnit)
+        {
+            if (col == null) return null;
+            UnitPart part = col.GetComponentInParent<UnitPart>();
+            Unit u = part != null ? part.parentUnit : col.GetComponentInParent<Unit>();
+            if (u == null || u == ignoreUnit || u.disabled) return null;
+            return u;
+        }
+
+        private static bool ContainsIgnoreCase(string source, string value) =>
+            !string.IsNullOrEmpty(source) &&
+            source.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private static Vec3 ToVec3(Vector3 v) => new Vec3(v.x, v.y, v.z);
+        private static Vector3 ToVector3(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
+    }
+}

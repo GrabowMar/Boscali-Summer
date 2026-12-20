@@ -388,8 +388,10 @@ internal sealed class WarStateAdapters :
         census.Known = true;
         census.BasesFriendly = (short)ownBases; census.BasesHostile = (short)enemyBases; census.BasesNeutral = (short)neutralBases;
         census.SectorsFriendly = (short)ownSectors; census.SectorsHostile = (short)enemySectors;
-        census.Threat = (byte)(spine.Model.Offensives.Count > 0 ? 2 : 4);
-        census.ThreatWhy = spine.Model.Offensives.Count > 0 ? TheaterThreatWhy.GroundContact : TheaterThreatWhy.Nominal;
+        bool activeAir = spine.Model.AirPackages.Count > 0;
+        bool activeOps = spine.Model.Offensives.Count > 0;
+        census.Threat = (byte)(activeOps ? 2 : activeAir ? 3 : 4);
+        census.ThreatWhy = activeOps ? TheaterThreatWhy.GroundContact : TheaterThreatWhy.Nominal;
         return true;
     }
 

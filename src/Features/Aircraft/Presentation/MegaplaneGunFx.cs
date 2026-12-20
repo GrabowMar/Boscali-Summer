@@ -93,7 +93,8 @@ internal sealed class MegaplaneGunFx : MonoBehaviour
     {
         var paint = new MaterialPropertyBlock();
         paint.SetColor(ShaderIds.EmissionColor, glow);
-        system.GetComponent<ParticleSystemRenderer>().SetPropertyBlock(paint);
+        ParticleSystemRenderer psr = system.GetComponent<ParticleSystemRenderer>();
+        if (psr != null) psr.SetPropertyBlock(paint);
     }
 
     private Light Lamp(string name, Color color, float range)
@@ -134,7 +135,8 @@ internal sealed class MegaplaneGunFx : MonoBehaviour
         if (belly != null && belly.enabled && !belly.IsLaser && belly.Shots != perunShots)
         {
             perunShots = belly.Shots;
-            if (seen) Flare(((Gun)belly.Weapon).muzzles[0], 2.4f);
+            if (seen && belly.Weapon is Gun perun && perun.muzzles != null && perun.muzzles.Length > 0 && perun.muzzles[0] != null)
+                Flare(perun.muzzles[0], 2.4f);
         }
         Beam(seen);
         foreach (Flash shot in flashes)
@@ -177,12 +179,12 @@ internal sealed class MegaplaneGunFx : MonoBehaviour
     private void Beam(bool seen)
     {
         if (laser == null) return;
-        bool on = seen && laser.beamRenderer.enabled;
+        bool on = seen && laser.beamRenderer != null && laser.beamRenderer.enabled;
         GameObject hit = laser.hitEffectSpawn;
         if (hit != null && hit != burn) Enlarge(burn = hit);
         Shine(burnLight, on && hit != null && laser.hitTransform != null ? hit.transform : null, Random.Range(28f, 36f));
         AudioSource[] sources = laser.sources;
-        if (!on || sources == null || sources[0].minDistance > 50f) return;
+        if (!on || sources == null || sources.Length == 0 || sources[0] == null || sources[0].minDistance > 50f) return;
         foreach (AudioSource source in sources) // the game's laser is a hand-sized one: this is heard from the cockpit and the ground
         {
             source.minDistance = 90f;

@@ -64,8 +64,8 @@ internal static class Kr37Cockpit
 
         BindCanopy(aircraft, cockpitPart, nodes);
         TintHudCombinerGlass(nodes);
-        BindLighting(aircraft, cockpit, cockpitPart, nodes, cockpitLayer);
-        Kr37AvionicsDisplay.Install(aircraft, cockpitPart, nodes, cockpitLayer);
+        BindLighting(aircraft, cockpit, cockpitPart, nodes, cockpitLayer, out Kr37CockpitNightLights nightCtrl);
+        Kr37AvionicsDisplay.Install(aircraft, cockpitPart, nodes, tacRenderer, nightCtrl, cockpitLayer);
 
         ConfigureRenderVisibility(aircraft, cockpitPart, nodes, cockpitLayer);
     }
@@ -316,8 +316,10 @@ internal static class Kr37Cockpit
         Cockpit cockpit,
         UnitPart cockpitPart,
         Dictionary<string, Transform> nodes,
-        int cockpitLayer)
+        int cockpitLayer,
+        out Kr37CockpitNightLights nightCtrl)
     {
+        nightCtrl = null;
         Transform center = nodes.TryGetValue("CenterSysDisplay", out Transform c) && c != null
             ? c
             : aircraft.cockpitViewPoint != null ? aircraft.cockpitViewPoint : cockpit.transform;
@@ -373,7 +375,7 @@ internal static class Kr37Cockpit
 
         if (lightList.Count > 0)
         {
-            Kr37CockpitNightLights nightCtrl = cockpit.gameObject.AddComponent<Kr37CockpitNightLights>();
+            nightCtrl = cockpit.gameObject.AddComponent<Kr37CockpitNightLights>();
             nightCtrl.Bind(aircraft, cockpitPart, lightList.ToArray(), nodes);
         }
     }
@@ -503,6 +505,16 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
     [SerializeField] private LandingGear[] legs;
     [SerializeField] private Renderer[] gearLamps;
     private bool currentOn, nightMode;
+    private bool bootLedOverride;
+    private int bootLedLit;
+    private float bootLedWave;
+
+    internal void SetBootLedOverride(bool active, int litCount, float wavePhase)
+    {
+        bootLedOverride = active;
+        bootLedLit = litCount;
+        bootLedWave = wavePhase;
+    }
 
     internal void Bind(Aircraft ac, UnitPart part, Light[] floodLights, Dictionary<string, Transform> nodes)
     {
@@ -538,6 +550,20 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
         if (wantOn != currentOn || (wantOn && night != nightMode)) Apply(wantOn, night);
         if (!insideVisible) return;
 
+        if (bootLedOverride)
+        {
+            // During power-on POST, cascade the 3 green gear-lock LEDs before handing back to real lock state.
+            int activeWave = Mathf.FloorToInt(Mathf.Repeat(bootLedWave, 1f) * 3f);
+            for (int i = 0; i < gearLamps.Length; i++)
+            {
+                Renderer lamp = gearLamps[i];
+                if (lamp == null) continue;
+                bool lit = powered && (i < bootLedLit || i == activeWave);
+                if (lamp.forceRenderingOff == lit) lamp.forceRenderingOff = !lit;
+            }
+            return;
+        }
+
         // The native camera owns Renderer.enabled. A green lock needs both the
         // aircraft's lock indication and an intact, physically extended leg.
         bool down = powered && aircraft.gearState == LandingGear.GearState.LockedExtended;
@@ -572,35 +598,140 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
 
 internal sealed class Kr37AvionicsDisplay : MonoBehaviour
 {
+    private const float CenterCanvasW = 512f;
+    private const float CenterCanvasH = 372f;
+    private const float CenterPanelWorldW = 0.22f;
+    private const float WsoCanvasW = 512f;
+    private const float WsoCanvasH = 354f;
+    private const float WsoPanelWorldW = 0.26f;
+
     private static readonly int FlightId = Shader.PropertyToID("_Flight");
     private static readonly int AttitudeId = Shader.PropertyToID("_Attitude");
-    private static readonly Color CyanColor = new Color(0.24f, 0.92f, 0.85f, 1f);
-    private static readonly Color AmberColor = new Color(1.00f, 0.72f, 0.18f, 1f);
-    private static readonly Color GreenColor = new Color(0.32f, 0.95f, 0.45f, 1f);
-    private static readonly Color RedColor = new Color(1.00f, 0.30f, 0.25f, 1f);
+    private static readonly string[] CenterSoftkeys = { "ENG", "FUEL", "GEAR", "FOLD" };
+    private static readonly string[] WsoSoftkeys = { "VLS", "GUN", "RDR", "BIT" };
+    private static readonly string[] PercentCache = BuildPercentCache();
+    private static readonly string[] DegreeCache = BuildDegreeCache();
+    private static readonly string[] DorsalCountCache = BuildDorsalCountCache();
+    private static readonly string[] CellTagCache = BuildCellTagCache();
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private UnitPart cockpitPart;
     [SerializeField] private Renderer visibilityProbe;
     [SerializeField] private Renderer standby;
     [SerializeField] private Renderer rightPanel;
-    [SerializeField] private TextMeshPro centerReadout;
-    [SerializeField] private TextMeshPro wsoReadout;
+    [SerializeField] private Renderer tacRenderer;
+    [SerializeField] private Kr37CockpitNightLights nightLights;
+    [SerializeField] private Transform centerHost;
+    [SerializeField] private Transform wsoHost;
     [SerializeField] private TextMeshPro clockReadout;
+    [SerializeField] private int cockpitLayer;
 
     private Kr37Propulsion propulsion;
-    private MaterialPropertyBlock displayBlock;
     private Kr37ArmamentState armament;
-    private float nextUpdate;
+    private WeaponStation dorsalStation;
+    private MaterialPropertyBlock displayBlock;
+    private CockpitThemePalette palette;
+
+    // World-space Canvas UI + boot sequence controllers (created on live spawned aircraft in Start)
+    private Canvas centerCanvas;
+    private CanvasGroup centerLiveGroup;
+    private CockpitShellView centerShell;
+    private AnimatedArcGauge nozzleArc;
+    private TextMeshProUGUI nozzleValueText;
+    private Image abPillBg;
+    private TextMeshProUGUI abPillText;
+    private AnimatedBarGauge engBarL;
+    private AnimatedBarGauge engBarR;
+    private TextMeshProUGUI engPctL;
+    private TextMeshProUGUI engPctR;
+    private AnimatedBarGauge liftDoorBar;
+    private AnimatedBarGauge wingFoldBar;
+    private TextMeshProUGUI liftDoorVal;
+    private TextMeshProUGUI wingFoldVal;
+    private TextMeshProUGUI aglVal;
+    private TextMeshProUGUI gearVal;
+    private TextMeshProUGUI vsVal;
+    private TextMeshProUGUI fuelVal;
+    private AlertPulseDriver centerAlert;
+    private EmiGlitchOverlay centerGlitch;
+    private AircraftBootSequence centerBoot;
+
+    private Canvas wsoCanvas;
+    private CanvasGroup wsoLiveGroup;
+    private CockpitShellView wsoShell;
+    private TextMeshProUGUI dorsalCountBadge;
+    private readonly Image[] dorsalCellFills = new Image[Kr37Domain.DorsalCellCount];
+    private readonly float[] dorsalCellFlash = new float[Kr37Domain.DorsalCellCount];
+    private AnimatedBarGauge cannonBar;
+    private TextMeshProUGUI cannonCountText;
+    private AnimatedRadarSweep radarSweep;
+    private Image wsoStatusPillBg;
+    private TextMeshProUGUI wsoStatusPillText;
+    private AlertPulseDriver wsoAlert;
+    private EmiGlitchOverlay wsoGlitch;
+    private AircraftBootSequence wsoBoot;
+
+    private float nextTextRefresh;
     private float backlight = -1f;
-    private bool dark;
+    private bool dark = true;
+    private bool uiBuilt;
+    private bool lastPowered;
+    private bool lastVisible;
+    private float faultClearTimer;
+    private float abPulsePhase;
     private int shownSecond = -1;
+    private int prevNozDeg = -1;
+    private int prevEngLPct = -1;
+    private int prevEngRPct = -1;
+    private int prevLiftPct = -1;
+    private int prevFoldPct = -1;
+    private int prevAgl = -1;
+    private int prevFuel = -1;
+    private int prevVsTenths = int.MinValue;
+    private LandingGear.GearState prevGear = (LandingGear.GearState)(-1);
+    private bool prevAbLocked;
+    private bool hasPrevAb;
+    private int prevDorsalLoaded = -1;
+    private int prevCannonAmmo = -1;
+    private string prevBlockReason;
+    private bool hasPrevBlock;
 
-    internal static void Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
+    private static string[] BuildPercentCache()
     {
-        TMP_FontAsset font = TMP_Settings.defaultFontAsset;
-        if (font == null) return;
+        var arr = new string[101];
+        for (int i = 0; i <= 100; i++) arr[i] = i + "%";
+        return arr;
+    }
 
+    private static string[] BuildDegreeCache()
+    {
+        var arr = new string[91];
+        for (int i = 0; i <= 90; i++) arr[i] = i + "\u00B0";
+        return arr;
+    }
+
+    private static string[] BuildDorsalCountCache()
+    {
+        var arr = new string[Kr37Domain.DorsalCellCount + 1];
+        for (int i = 0; i <= Kr37Domain.DorsalCellCount; i++) arr[i] = i + "/" + Kr37Domain.DorsalCellCount;
+        return arr;
+    }
+
+    private static string[] BuildCellTagCache()
+    {
+        var arr = new string[Kr37Domain.DorsalCellCount];
+        for (int i = 0; i < Kr37Domain.DorsalCellCount; i++) arr[i] = "D" + (i + 1);
+        return arr;
+    }
+
+    internal static void Install(
+        Aircraft aircraft,
+        UnitPart cockpitPart,
+        Dictionary<string, Transform> nodes,
+        Renderer tacScreenRenderer,
+        Kr37CockpitNightLights nightCtrl,
+        int layer)
+    {
         Transform centerPanel = nodes.TryGetValue("CenterSysDisplay", out Transform c) && c != null ? c : null;
         Transform wsoPanel = nodes.TryGetValue("WsoDisplay", out Transform w) && w != null ? w : null;
         if (centerPanel == null && wsoPanel == null) return;
@@ -610,36 +741,27 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         ctrl.aircraft = aircraft;
         ctrl.cockpitPart = cockpitPart;
         ctrl.visibilityProbe = probe;
+        ctrl.tacRenderer = tacScreenRenderer;
+        ctrl.nightLights = nightCtrl;
+        ctrl.cockpitLayer = layer;
         if (nodes.TryGetValue("Cockpit_Emit_Gauges", out Transform gauges) && gauges != null)
             ctrl.standby = gauges.GetComponent<Renderer>();
 
-        TMP_FontAsset mono = AvType.Face(AvFace.MonoStrong);
-        if (mono == null) mono = font;
         if (centerPanel != null)
-        {
-            Transform host = CreatePanelHost("KR37CenterSyn", centerPanel, aircraft.transform, cockpitLayer);
-            ctrl.centerReadout = CreateSynopticText(mono, "KR37CenterText", host, 0.0010f, CyanColor, cockpitLayer);
-            ctrl.centerReadout.fontSize = 14.25f;
-            ctrl.centerReadout.lineSpacing = 7f;
-            ctrl.centerReadout.rectTransform.sizeDelta = new Vector2(194f, 90f);
-        }
+            ctrl.centerHost = CreatePanelHost("KR37CenterSyn", centerPanel, aircraft.transform, layer, 0.0018f);
         if (wsoPanel != null)
         {
-            Transform host = CreatePanelHost("KR37WsoSyn", wsoPanel, aircraft.transform, cockpitLayer);
+            ctrl.wsoHost = CreatePanelHost("KR37WsoSyn", wsoPanel, aircraft.transform, layer, 0.0018f);
             ctrl.rightPanel = wsoPanel.GetComponent<Renderer>();
-            ctrl.wsoReadout = CreateSynopticText(font, "KR37WsoText", host, 0.0010f, GreenColor, cockpitLayer);
         }
         if (nodes.TryGetValue("Cockpit_Clock", out Transform clock) && clock != null)
         {
             // The authored quad positions the digits over the recessed clock window.
             // The clock mesh is GPU-only. Its face shares the centre display's
             // rake, baked into the FBX vertices rather than the transform.
-            Transform parallel = ctrl.centerReadout != null ? ctrl.centerReadout.transform : null;
-            Transform host = CreatePanelHost("KR37Clock", clock, aircraft.transform, cockpitLayer, parallel);
-            ctrl.clockReadout = CreateSynopticText(mono, "KR37ClockText", host, 0.001f, AmberColor, cockpitLayer);
-            ctrl.clockReadout.alignment = TextAlignmentOptions.Center;
-            ctrl.clockReadout.fontSize = 20f;
-            ctrl.clockReadout.rectTransform.sizeDelta = new Vector2(108f, 41f);
+            Transform parallel = ctrl.centerHost != null ? ctrl.centerHost : null;
+            Transform host = CreatePanelHost("KR37Clock", clock, aircraft.transform, layer, 0.0025f, parallel);
+            ctrl.clockReadout = CreateClockText("KR37ClockText", host, 0.001f, layer);
             // Drop only the preview face on this prefab. Unity resets forceRenderingOff
             // when it clones an aircraft, which would layer the sample digits over the time.
             clock.GetComponent<MeshFilter>().sharedMesh = null;
@@ -647,7 +769,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
     }
 
     private static Transform CreatePanelHost(string name, Transform panel, Transform aircraftRoot, int layer,
-        Transform parallel = null)
+        float normalOffset, Transform parallel = null)
     {
         var host = new GameObject(name) { layer = layer };
         host.transform.SetParent(panel, false);
@@ -657,7 +779,7 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
             parallel != null ? -parallel.forward : -panel.forward;
         if (Vector3.Dot(dirToPilot, aircraftRoot.forward) > 0f) dirToPilot = -dirToPilot;
         host.transform.rotation = Quaternion.LookRotation(-dirToPilot, aircraftRoot.up);
-        host.transform.position = panel.TransformPoint(mesh.bounds.center) + dirToPilot * 0.0015f;
+        host.transform.position = panel.TransformPoint(mesh.bounds.center) + dirToPilot * normalOffset;
         return host.transform;
     }
 
@@ -667,6 +789,358 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         displayBlock = new MaterialPropertyBlock();
         propulsion = aircraft.GetComponent<Kr37Propulsion>();
         armament = aircraft.GetComponent<Kr37ArmamentState>();
+        ResolveDorsalStation();
+
+        if (cockpitPart != null)
+            cockpitPart.onApplyDamage += OnCockpitDamage;
+
+        if (Application.isBatchMode || GameManager.IsHeadless) return;
+
+        palette = CockpitThemePalette.Resolve(CockpitThemePreset.Kr37Stovl);
+        if (clockReadout != null) clockReadout.color = palette.Caution;
+
+        BuildLiveUi();
+        uiBuilt = true;
+
+        bool hotStart = aircraft.Ignition && aircraft.speed > 20f;
+        lastPowered = aircraft.Ignition && !aircraft.disabled && (cockpitPart == null || !cockpitPart.IsDetached());
+        if (hotStart)
+        {
+            if (centerBoot != null) centerBoot.SkipToOperational();
+            if (wsoBoot != null) wsoBoot.SkipToOperational();
+        }
+        else if (lastPowered)
+        {
+            if (centerBoot != null) centerBoot.TriggerBoot();
+            if (wsoBoot != null) wsoBoot.TriggerBoot();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (cockpitPart != null)
+            cockpitPart.onApplyDamage -= OnCockpitDamage;
+        if (nightLights != null)
+            nightLights.SetBootLedOverride(false, 0, 0f);
+    }
+
+    private void OnCockpitDamage(UnitPart.OnApplyDamage hit)
+    {
+        if (!uiBuilt) return;
+        float severity = hit.detached ? 1f : Mathf.Clamp01(0.35f + (100f - hit.hitPoints) * 0.008f);
+        TriggerHitFault(severity);
+    }
+
+    private void TriggerHitFault(float severity)
+    {
+        faultClearTimer = Mathf.Lerp(0.42f, 0.85f, severity);
+        if (centerGlitch != null) centerGlitch.TriggerGlitch(severity, faultClearTimer, (uint)(Time.frameCount * 73856093));
+        if (wsoGlitch != null) wsoGlitch.TriggerGlitch(severity, faultClearTimer, (uint)(Time.frameCount * 19349663));
+        if (centerBoot != null && lastPowered) centerBoot.TriggerFault(severity);
+        if (wsoBoot != null && lastPowered) wsoBoot.TriggerFault(severity);
+    }
+
+    private void ResolveDorsalStation()
+    {
+        if (dorsalStation != null || aircraft == null || aircraft.weaponStations == null) return;
+        for (int i = 0; i < aircraft.weaponStations.Count; i++)
+        {
+            WeaponStation st = aircraft.weaponStations[i];
+            if (st != null && st.WeaponInfo != null && st.WeaponInfo.shortName == "KRD-9")
+            {
+                dorsalStation = st;
+                break;
+            }
+        }
+    }
+
+    private void BuildLiveUi()
+    {
+        CockpitThemeSpec spec = CockpitThemeCatalog.Get(CockpitThemePreset.Kr37Stovl);
+        if (centerHost != null) BuildCenterDisplay(in spec);
+        if (wsoHost != null) BuildWsoDisplay(in spec);
+    }
+
+    private Canvas CreateWorldCanvas(string name, Transform host, float widthPx, float heightPx, float worldWidthM, out RectTransform rt)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
+        go.layer = cockpitLayer;
+        rt = (RectTransform)go.transform;
+        rt.SetParent(host, false);
+        rt.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        rt.sizeDelta = new Vector2(widthPx, heightPx);
+        rt.localScale = Vector3.one * (worldWidthM / widthPx);
+        Canvas canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.pixelPerfect = false;
+        canvas.enabled = false;
+        return canvas;
+    }
+
+    private void ApplyLayerRecursive(Transform root)
+    {
+        if (root == null) return;
+        root.gameObject.layer = cockpitLayer;
+        for (int i = 0; i < root.childCount; i++)
+            ApplyLayerRecursive(root.GetChild(i));
+    }
+
+    private void BuildCenterDisplay(in CockpitThemeSpec spec)
+    {
+        centerCanvas = CreateWorldCanvas("KR37CenterCanvas", centerHost, CenterCanvasW, CenterCanvasH, CenterPanelWorldW, out RectTransform rootRt);
+        centerShell = AircraftCockpitUiKit.BuildScreenShell(
+            rootRt, "KR37CenterShell", CenterCanvasW, CenterCanvasH, in spec,
+            pageTitle: "STOVL / PROP", callsign: "KR-37", softkeys: CenterSoftkeys, railFraction: 0f);
+        centerShell.SetSoftkey(0, CenterSoftkeys[0], active: true);
+        centerShell.SetHeaderStatus("BUS OK", AlertSeverity.Nominal);
+
+        RectTransform content = centerShell.Content;
+        centerLiveGroup = content.gameObject.AddComponent<CanvasGroup>();
+        centerLiveGroup.interactable = false;
+        centerLiveGroup.blocksRaycasts = false;
+        float cw = centerShell.Layout.Content.W;
+        float ch = centerShell.Layout.Content.H;
+
+        // Left zone: 3BSM vectoring arc dial + AB LOCK / AB READY pill.
+        float leftW = 204f;
+        AvFrame arcCard = AvFrame.Add(content, "ArcCard", default);
+        arcCard.TacticalCut = 6f;
+        arcCard.Stroke = 1f;
+        arcCard.Paint(palette.Surface, palette.Hairline);
+        AvLay.Place(arcCard.rectTransform, 0f, 0f, leftW, ch);
+
+        TextMeshProUGUI arcTitle = AircraftCockpitUiKit.MakeLabel(arcCard.rectTransform, "ArcTitle", AvTextRole.Micro, "3BSM VECTOR", palette.Dim, TextAlignmentOptions.MidlineLeft);
+        AvLay.Place(arcTitle.rectTransform, 10f, 6f, leftW - 20f, 16f);
+
+        nozzleArc = AnimatedArcGauge.Create(arcCard.rectTransform, "NozzleArc", in palette);
+        nozzleArc.StartAngleDeg = 180f;
+        nozzleArc.SweepAngleDeg = 90f;
+        nozzleArc.Thickness = 11f;
+        nozzleArc.WarningStart01 = 0.50f;
+        nozzleArc.DangerStart01 = 0.85f;
+        AvLay.Place(nozzleArc.rectTransform, 18f, 26f, 168f, 168f);
+
+        nozzleValueText = AircraftCockpitUiKit.MakeLabel(arcCard.rectTransform, "NozzleValue", AvTextRole.Headline, "0\u00B0", palette.Ink, TextAlignmentOptions.Center);
+        AvLay.Place(nozzleValueText.rectTransform, 92f, 82f, 84f, 36f);
+
+        TextMeshProUGUI zeroMark = AircraftCockpitUiKit.MakeLabel(arcCard.rectTransform, "ZeroMark", AvTextRole.Micro, "0", palette.Dim, TextAlignmentOptions.MidlineLeft);
+        AvLay.Place(zeroMark.rectTransform, 6f, 102f, 18f, 16f);
+        TextMeshProUGUI ninetyMark = AircraftCockpitUiKit.MakeLabel(arcCard.rectTransform, "NinetyMark", AvTextRole.Micro, "90", palette.Dim, TextAlignmentOptions.Center);
+        AvLay.Place(ninetyMark.rectTransform, 88f, 192f, 28f, 16f);
+
+        abPillBg = MakePill(arcCard.rectTransform, "AbPill", 10f, ch - 42f, leftW - 20f, 30f, palette.Ready, out abPillText, "AB READY", palette.Ground);
+
+        // Right zone: twin thrust ribbons + lift/wing travel bars + 2x2 live data grid.
+        float rx = leftW + 10f;
+        float rw = cw - rx;
+
+        AvFrame engCard = AvFrame.Add(content, "EngCard", default);
+        engCard.TacticalCut = 6f;
+        engCard.Stroke = 1f;
+        engCard.Paint(palette.Surface, palette.Hairline);
+        AvLay.Place(engCard.rectTransform, rx, 0f, rw, ch);
+
+        float pad = 10f;
+        float innerW = rw - pad * 2f;
+
+        TextMeshProUGUI engLblL = AircraftCockpitUiKit.MakeLabel(engCard.rectTransform, "EngLblL", AvTextRole.Micro, "ENG L", palette.Dim);
+        AvLay.Place(engLblL.rectTransform, pad, 6f, 62f, 16f);
+        engPctL = AircraftCockpitUiKit.MakeLabel(engCard.rectTransform, "EngPctL", AvTextRole.DataStrong, "0%", palette.Ink, TextAlignmentOptions.MidlineRight);
+        AvLay.Place(engPctL.rectTransform, rw - pad - 54f, 6f, 54f, 16f);
+        engBarL = AnimatedBarGauge.Create(engCard.rectTransform, "EngBarL", in palette, thrustRibbon: true);
+        engBarL.WarningStart01 = 0.80f;
+        engBarL.DangerStart01 = 0.94f;
+        AvLay.Place(engBarL.rectTransform, pad, 24f, innerW, 20f);
+
+        TextMeshProUGUI engLblR = AircraftCockpitUiKit.MakeLabel(engCard.rectTransform, "EngLblR", AvTextRole.Micro, "ENG R", palette.Dim);
+        AvLay.Place(engLblR.rectTransform, pad, 50f, 62f, 16f);
+        engPctR = AircraftCockpitUiKit.MakeLabel(engCard.rectTransform, "EngPctR", AvTextRole.DataStrong, "0%", palette.Ink, TextAlignmentOptions.MidlineRight);
+        AvLay.Place(engPctR.rectTransform, rw - pad - 54f, 50f, 54f, 16f);
+        engBarR = AnimatedBarGauge.Create(engCard.rectTransform, "EngBarR", in palette, thrustRibbon: true);
+        engBarR.WarningStart01 = 0.80f;
+        engBarR.DangerStart01 = 0.94f;
+        AvLay.Place(engBarR.rectTransform, pad, 68f, innerW, 20f);
+
+        float halfW = (innerW - 8f) * 0.5f;
+        TextMeshProUGUI liftLbl = AircraftCockpitUiKit.MakeLabel(engCard.rectTransform, "LiftLbl", AvTextRole.Micro, "LIFT", palette.Dim);
+        AvLay.Place(liftLbl.rectTransform, pad, 96f, 44f, 16f);
+        liftDoorVal = AircraftCockpitUiKit.MakeLabel(engCard.rectTransform, "LiftVal", AvTextRole.DataStrong, "SHUT", palette.Ink, TextAlignmentOptions.MidlineRight);
+        AvLay.Place(liftDoorVal.rectTransform, pad + halfW - 50f, 96f, 50f, 16f);
+        liftDoorBar = AnimatedBarGauge.Create(engCard.rectTransform, "LiftBar", in palette, thrustRibbon: false);
+        liftDoorBar.Segments = 8;
+        liftDoorBar.WarningStart01 = 0.99f;
+        liftDoorBar.DangerStart01 = 1.01f;
+        AvLay.Place(liftDoorBar.rectTransform, pad, 114f, halfW, 14f);
+
+        float wfX = pad + halfW + 8f;
+        TextMeshProUGUI foldLbl = AircraftCockpitUiKit.MakeLabel(engCard.rectTransform, "FoldLbl", AvTextRole.Micro, "WING", palette.Dim);
+        AvLay.Place(foldLbl.rectTransform, wfX, 96f, 44f, 16f);
+        wingFoldVal = AircraftCockpitUiKit.MakeLabel(engCard.rectTransform, "FoldVal", AvTextRole.DataStrong, "OUT", palette.Ink, TextAlignmentOptions.MidlineRight);
+        AvLay.Place(wingFoldVal.rectTransform, wfX + halfW - 50f, 96f, 50f, 16f);
+        wingFoldBar = AnimatedBarGauge.Create(engCard.rectTransform, "FoldBar", in palette, thrustRibbon: false);
+        wingFoldBar.Segments = 8;
+        wingFoldBar.WarningStart01 = 0.50f;
+        wingFoldBar.DangerStart01 = 1.01f;
+        AvLay.Place(wingFoldBar.rectTransform, wfX, 114f, halfW, 14f);
+
+        // 2x2 live telemetry grid (AGL, GEAR, V/S, FUEL)
+        float cellH = Mathf.Max(42f, (ch - 144f - 8f) * 0.5f);
+        aglVal = MakeStatCell(engCard.rectTransform, "AglCell", pad, 138f, halfW, cellH, "AGL M", "0");
+        gearVal = MakeStatCell(engCard.rectTransform, "GearCell", wfX, 138f, halfW, cellH, "GEAR", "DOWN");
+        vsVal = MakeStatCell(engCard.rectTransform, "VsCell", pad, 146f + cellH, halfW, cellH, "V/S M/S", "0.0");
+        fuelVal = MakeStatCell(engCard.rectTransform, "FuelCell", wfX, 146f + cellH, halfW, cellH, "FUEL", "100%");
+
+        centerAlert = new AlertPulseDriver(centerShell.Ground, null, in palette);
+        centerGlitch = EmiGlitchOverlay.Create(rootRt, "CenterGlitch", in palette);
+
+        Renderer[] displays = tacRenderer != null ? new[] { tacRenderer } : null;
+        centerBoot = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Kr37);
+        if (centerBoot != null)
+        {
+            centerBoot.ReleaseDisplayBlocksOnOperational = true;
+            centerBoot.BindVeil(null, centerLiveGroup);
+            centerBoot.BindEmissiveRenderers(displays, null, null);
+        }
+
+        ApplyLayerRecursive(centerCanvas.transform);
+    }
+
+    private void BuildWsoDisplay(in CockpitThemeSpec spec)
+    {
+        wsoCanvas = CreateWorldCanvas("KR37WsoCanvas", wsoHost, WsoCanvasW, WsoCanvasH, WsoPanelWorldW, out RectTransform rootRt);
+        wsoShell = AircraftCockpitUiKit.BuildScreenShell(
+            rootRt, "KR37WsoShell", WsoCanvasW, WsoCanvasH, in spec,
+            pageTitle: "ARMAMENT / WSO", callsign: "KR-37", softkeys: WsoSoftkeys, railFraction: 0f);
+        wsoShell.SetSoftkey(0, WsoSoftkeys[0], active: true);
+        wsoShell.SetHeaderStatus("SMS OK", AlertSeverity.Nominal);
+
+        RectTransform content = wsoShell.Content;
+        wsoLiveGroup = content.gameObject.AddComponent<CanvasGroup>();
+        wsoLiveGroup.interactable = false;
+        wsoLiveGroup.blocksRaycasts = false;
+        float cw = wsoShell.Layout.Content.W;
+        float ch = wsoShell.Layout.Content.H;
+
+        // Left zone: 12-cell KRD-9 dorsal bay matrix + 30mm cannon ammo bar.
+        float leftW = 278f;
+        AvFrame bayCard = AvFrame.Add(content, "BayCard", default);
+        bayCard.TacticalCut = 6f;
+        bayCard.Stroke = 1f;
+        bayCard.Paint(palette.Surface, palette.Hairline);
+        AvLay.Place(bayCard.rectTransform, 0f, 0f, leftW, ch);
+
+        TextMeshProUGUI bayHdr = AircraftCockpitUiKit.MakeLabel(bayCard.rectTransform, "BayHdr", AvTextRole.Micro, "DORSAL BAY // KRD-9", palette.Dim);
+        AvLay.Place(bayHdr.rectTransform, 10f, 6f, 180f, 16f);
+        dorsalCountBadge = AircraftCockpitUiKit.MakeLabel(bayCard.rectTransform, "DorsalCount", AvTextRole.DataStrong, "12/12", palette.Ready, TextAlignmentOptions.MidlineRight);
+        AvLay.Place(dorsalCountBadge.rectTransform, leftW - 76f, 6f, 66f, 16f);
+
+        const int cols = 4;
+        const int rows = 3;
+        float gap = 6f;
+        float gridX = 10f;
+        float gridY = 28f;
+        float cellW = (leftW - 20f - gap * (cols - 1)) / cols;
+        float cellH = 44f;
+
+        for (int i = 0; i < Kr37Domain.DorsalCellCount; i++)
+        {
+            int col = i % cols;
+            int row = i / cols;
+            float x = gridX + col * (cellW + gap);
+            float y = gridY + row * (cellH + gap);
+
+            AvFrame cell = AvFrame.Add(bayCard.rectTransform, "Cell_" + (i + 1), default);
+            cell.TacticalCut = 4f;
+            cell.Stroke = 1f;
+            cell.Paint(palette.Ground, palette.Hairline);
+            AvLay.Place(cell.rectTransform, x, y, cellW, cellH);
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            fillGo.transform.SetParent(cell.rectTransform, false);
+            Image fill = fillGo.GetComponent<Image>();
+            fill.color = palette.Ready;
+            fill.raycastTarget = false;
+            AvLay.Place(fill.rectTransform, 4f, cellH - 12f, cellW - 8f, 8f);
+            dorsalCellFills[i] = fill;
+
+            TextMeshProUGUI tag = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Tag", AvTextRole.Micro, CellTagCache[i], palette.Ink, TextAlignmentOptions.Center);
+            AvLay.Place(tag.rectTransform, 2f, 4f, cellW - 4f, 22f);
+        }
+
+        float gunY = gridY + rows * (cellH + gap) + 12f;
+        TextMeshProUGUI gunHdr = AircraftCockpitUiKit.MakeLabel(bayCard.rectTransform, "GunHdr", AvTextRole.Micro, "30MM GSH-6-30", palette.Dim);
+        AvLay.Place(gunHdr.rectTransform, 10f, gunY, 140f, 16f);
+        cannonCountText = AircraftCockpitUiKit.MakeLabel(bayCard.rectTransform, "GunCount", AvTextRole.DataStrong, "500", palette.Ink, TextAlignmentOptions.MidlineRight);
+        AvLay.Place(cannonCountText.rectTransform, leftW - 76f, gunY, 66f, 16f);
+
+        cannonBar = AnimatedBarGauge.Create(bayCard.rectTransform, "CannonBar", in palette, thrustRibbon: false);
+        cannonBar.Segments = 12;
+        cannonBar.WarningStart01 = 0.99f;
+        cannonBar.DangerStart01 = 1.01f;
+        cannonBar.FillColor = palette.Primary;
+        AvLay.Place(cannonBar.rectTransform, 10f, gunY + 20f, leftW - 20f, 20f);
+
+        // Right zone: animated radar/threat sweep ring + reactive SYSTEM READY / block alert pill.
+        float rx = leftW + 10f;
+        float rw = cw - rx;
+
+        AvFrame rdrCard = AvFrame.Add(content, "RdrCard", default);
+        rdrCard.TacticalCut = 6f;
+        rdrCard.Stroke = 1f;
+        rdrCard.Paint(palette.Surface, palette.Hairline);
+        AvLay.Place(rdrCard.rectTransform, rx, 0f, rw, ch);
+
+        TextMeshProUGUI rdrHdr = AircraftCockpitUiKit.MakeLabel(rdrCard.rectTransform, "RdrHdr", AvTextRole.Micro, "THREAT / RDR", palette.Dim, TextAlignmentOptions.Center);
+        AvLay.Place(rdrHdr.rectTransform, 6f, 6f, rw - 12f, 16f);
+
+        float sz = Mathf.Min(rw - 16f, ch - 76f);
+        radarSweep = AnimatedRadarSweep.Create(rdrCard.rectTransform, "RadarSweep", in palette, 0.55f);
+        AvLay.Place(radarSweep.rectTransform, (rw - sz) * 0.5f, 26f, sz, sz);
+
+        wsoStatusPillBg = MakePill(rdrCard.rectTransform, "WsoStatusPill", 10f, ch - 42f, rw - 20f, 30f, palette.Ready, out wsoStatusPillText, "SYSTEM READY", palette.Ground);
+
+        wsoAlert = new AlertPulseDriver(wsoShell.Ground, null, in palette);
+        wsoGlitch = EmiGlitchOverlay.Create(rootRt, "WsoGlitch", in palette);
+
+        wsoBoot = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Kr37);
+        if (wsoBoot != null)
+        {
+            wsoBoot.UseDefaultAvUiSound = false;
+            wsoBoot.ReleaseDisplayBlocksOnOperational = false;
+            wsoBoot.BindVeil(null, wsoLiveGroup);
+        }
+
+        ApplyLayerRecursive(wsoCanvas.transform);
+    }
+
+    private Image MakePill(RectTransform parent, string name, float x, float y, float w, float h, Color bg, out TextMeshProUGUI label, string text, Color textColor)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        go.transform.SetParent(parent, false);
+        Image img = go.GetComponent<Image>();
+        img.color = bg;
+        img.raycastTarget = false;
+        AvLay.Place(img.rectTransform, x, y, w, h);
+
+        label = AircraftCockpitUiKit.MakeLabel(img.rectTransform, "Text", AvTextRole.DataStrong, text, textColor, TextAlignmentOptions.Center);
+        AvLay.Fill(label.rectTransform);
+        return img;
+    }
+
+    private TextMeshProUGUI MakeStatCell(RectTransform parent, string name, float x, float y, float w, float h, string title, string initial)
+    {
+        AvFrame cell = AvFrame.Add(parent, name, default);
+        cell.TacticalCut = 4f;
+        cell.Stroke = 1f;
+        cell.Paint(palette.Ground, palette.Hairline);
+        AvLay.Place(cell.rectTransform, x, y, w, h);
+
+        TextMeshProUGUI hdr = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Hdr", AvTextRole.Micro, title, palette.Dim);
+        AvLay.Place(hdr.rectTransform, 8f, 4f, w - 16f, 15f);
+
+        TextMeshProUGUI val = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Val", AvTextRole.DataStrong, initial, palette.Ink);
+        AvLay.Place(val.rectTransform, 8f, h - 22f, w - 16f, 18f);
+        return val;
     }
 
     private void SetBacklight(Renderer face, float gain)
@@ -677,20 +1151,88 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         face.SetPropertyBlock(displayBlock);
     }
 
+    private void SetCanvasesVisible(bool visible)
+    {
+        if (centerCanvas != null && centerCanvas.enabled != visible) centerCanvas.enabled = visible;
+        if (wsoCanvas != null && wsoCanvas.enabled != visible) wsoCanvas.enabled = visible;
+    }
+
     private void LateUpdate()
     {
         if (aircraft == null || displayBlock == null) return;
         bool visible = visibilityProbe != null && visibilityProbe.enabled && visibilityProbe.gameObject.activeInHierarchy;
         bool powered = cockpitPart != null && !aircraft.disabled && aircraft.Ignition && !cockpitPart.IsDetached();
-        if (!visible || !powered)
+        float dt = Time.unscaledDeltaTime;
+
+        if (uiBuilt)
+        {
+            if (powered != lastPowered)
+            {
+                lastPowered = powered;
+                if (powered)
+                {
+                    if (centerBoot != null) centerBoot.TriggerBoot();
+                    if (wsoBoot != null) wsoBoot.TriggerBoot();
+                }
+                else
+                {
+                    if (centerBoot != null) centerBoot.TriggerShutdown();
+                    if (wsoBoot != null) wsoBoot.TriggerShutdown();
+                }
+            }
+
+            if (faultClearTimer > 0f)
+            {
+                faultClearTimer -= dt;
+                if (faultClearTimer <= 0f)
+                {
+                    faultClearTimer = 0f;
+                    if (centerBoot != null) centerBoot.ClearFault();
+                    if (wsoBoot != null) wsoBoot.ClearFault();
+                }
+            }
+
+            float health01 = cockpitPart != null ? Mathf.Clamp01(cockpitPart.hitPoints / 100f) : 1f;
+            var tel = new BootTelemetry(
+                powered: powered,
+                damaged: cockpitPart != null && cockpitPart.IsDetached(),
+                health01: health01,
+                faultSeverity01: 0f,
+                reducedMotion: AvMotion.ReducedMotion);
+            if (centerBoot != null) centerBoot.Tick(dt, in tel);
+            if (wsoBoot != null) wsoBoot.Tick(dt, in tel);
+
+            if (nightLights != null)
+            {
+                BootFrameState bs = centerBoot != null ? centerBoot.CurrentState : default;
+                bool overrideLeds = powered && !bs.IsOperational && !bs.IsDark;
+                nightLights.SetBootLedOverride(overrideLeds, bs.LedLitCount, bs.LedWavePhase);
+            }
+        }
+
+        if (!visible)
+        {
+            if (lastVisible)
+            {
+                SetCanvasesVisible(false);
+                lastVisible = false;
+            }
+            return;
+        }
+        lastVisible = true;
+
+        BootFrameState bootState = centerBoot != null ? centerBoot.CurrentState : default;
+        bool bootDark = uiBuilt ? bootState.IsDark : !powered;
+        float bootGain = uiBuilt ? bootState.EmissionGain : (powered ? 1f : 0f);
+        SetCanvasesVisible(!bootDark);
+
+        if (bootDark)
         {
             if (!dark)
             {
                 SetBacklight(standby, 0f);
                 SetBacklight(visibilityProbe, 0f);
                 SetBacklight(rightPanel, 0f);
-                if (centerReadout != null) centerReadout.text = string.Empty;
-                if (wsoReadout != null) wsoReadout.text = string.Empty;
                 if (clockReadout != null) clockReadout.text = string.Empty;
                 shownSecond = -1;
                 dark = true;
@@ -709,15 +1251,12 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
                 propulsion != null ? propulsion.NozzleAngleDeg : 0f, 1f));
             standby.SetPropertyBlock(displayBlock);
         }
-        if (!dark && Time.unscaledTime < nextUpdate) return;
-        nextUpdate = Time.unscaledTime + .12f;
+
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-        // Reduce bloom on the standby dial ticks and keypad legends at night.
-        // Follow solar elevation through twilight, including time-of-day jumps.
         float day = level != null && level.sun != null
             ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.06f, .22f, -level.sun.transform.forward.y)) : 1f;
-        float gain = Mathf.Lerp(.85f, 1.8f, day);
-        if (dark || Mathf.Abs(backlight - gain) > .005f)
+        float gain = Mathf.Lerp(.85f, 1.8f, day) * bootGain;
+        if (dark || Mathf.Abs(backlight - gain) > .008f)
         {
             backlight = gain;
             SetBacklight(standby, gain);
@@ -725,6 +1264,60 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
             SetBacklight(rightPanel, gain);
         }
         dark = false;
+
+        if (clockReadout != null)
+        {
+            Color cCol = palette.Caution;
+            cCol.a = uiBuilt ? bootState.DisplayAlpha : 1f;
+            clockReadout.color = cCol;
+        }
+
+        // Smooth animated gauges & sweeps update every rendered cockpit frame (zero GC allocs).
+        if (uiBuilt)
+        {
+            if (centerShell != null) centerShell.StepAmbient(dt);
+            if (wsoShell != null) wsoShell.StepAmbient(dt);
+            if (centerGlitch != null) centerGlitch.Step(dt);
+            if (wsoGlitch != null) wsoGlitch.Step(dt);
+            if (radarSweep != null) radarSweep.Step(dt);
+
+            if (propulsion != null)
+            {
+                if (nozzleArc != null) nozzleArc.Step(Mathf.Clamp01(propulsion.NozzleAngleDeg / 90f), dt);
+                if (engBarL != null) engBarL.Step(Mathf.Clamp01(propulsion.GetEngineThrustRatio(0)), dt);
+                if (engBarR != null) engBarR.Step(Mathf.Clamp01(propulsion.GetEngineThrustRatio(1)), dt);
+                if (liftDoorBar != null) liftDoorBar.Step(Mathf.Clamp01(propulsion.LiftDoorPosition), dt);
+                if (wingFoldBar != null) wingFoldBar.Step(Mathf.Clamp01(propulsion.WingFoldFraction), dt);
+
+                abPulsePhase += dt * 4.5f;
+                if (abPulsePhase > Mathf.PI * 2f) abPulsePhase -= Mathf.PI * 2f;
+                if (abPillBg != null && propulsion.AfterburnerLocked && !AvMotion.ReducedMotion)
+                {
+                    float pulse = 0.65f + 0.35f * Mathf.Sin(abPulsePhase);
+                    abPillBg.color = palette.Caution.WithAlpha(pulse);
+                }
+            }
+
+            if (cannonBar != null && armament != null)
+                cannonBar.Step(Mathf.Clamp01(armament.GunAmmoRemaining / (float)Kr37Domain.CannonAmmoRounds), dt);
+
+            for (int i = 0; i < Kr37Domain.DorsalCellCount; i++)
+            {
+                if (dorsalCellFlash[i] > 0f && dorsalCellFills[i] != null)
+                {
+                    dorsalCellFlash[i] = Mathf.Max(0f, dorsalCellFlash[i] - dt);
+                    float f = dorsalCellFlash[i] / 0.9f;
+                    dorsalCellFills[i].color = Color.Lerp(palette.Inert, palette.Caution, f);
+                }
+            }
+
+            if (centerAlert != null) centerAlert.Step(dt);
+            if (wsoAlert != null) wsoAlert.Step(dt);
+        }
+
+        if (Time.unscaledTime < nextTextRefresh) return;
+        nextTextRefresh = Time.unscaledTime + .12f;
+
         if (clockReadout != null)
         {
             int second = level != null ? Mathf.FloorToInt(Mathf.Repeat(level.NetworktimeOfDay, 24f) * 3600f) % 86400 : -1;
@@ -734,53 +1327,176 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
                 clockReadout.text = second < 0 ? string.Empty : $"{second / 3600:00}:{second / 60 % 60:00}:{second % 60:00}";
             }
         }
-        if (centerReadout != null && propulsion != null)
+
+        if (!uiBuilt) return;
+        RefreshCenterLabels();
+        RefreshWsoLabels();
+    }
+
+    private void RefreshCenterLabels()
+    {
+        if (propulsion == null) return;
+
+        int noz = Mathf.Clamp(Mathf.RoundToInt(propulsion.NozzleAngleDeg), 0, 90);
+        if (noz != prevNozDeg)
         {
-            int noz = Mathf.RoundToInt(propulsion.NozzleAngleDeg);
-            string abState = propulsion.AfterburnerLocked ? "<color=#FFB82E>AB LOCK</color>" : "AB READY";
-            string lift = Travel(propulsion.LiftDoorPosition, "SHUT", "OPEN");
-            string wing = Travel(propulsion.WingFoldFraction, "OUT", "FOLD");
-            string gear = aircraft.gearState switch
-            {
-                LandingGear.GearState.LockedExtended => "DOWN",
-                LandingGear.GearState.LockedRetracted => "UP",
-                LandingGear.GearState.Extending => "<color=#FFB82E>EXT</color>",
-                LandingGear.GearState.Retracting => "<color=#FFB82E>RET</color>",
-                _ => "---"
-            };
-            int height = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
-            int fuel = Mathf.RoundToInt(Mathf.Clamp01(aircraft.GetFuelLevel()) * 100f);
-            // Keep the units and percent signs stationary as values change.
-            // At triple-digit vertical speeds the tenths would cross into FUEL.
-            float rate = aircraft.rb != null ? aircraft.rb.linearVelocity.y : 0f;
-            string climb = aircraft.rb == null ? "---" : rate.ToString(
-                Mathf.Abs(rate) < 99.95f ? "+0.0;-0.0;0.0" : "+0;-0;0", System.Globalization.CultureInfo.InvariantCulture);
-            centerReadout.text = $"NOZZLE {noz,2}°<pos=57%>{abState}\nLIFT <pos=31%>{lift}<pos=57%>WING {wing}" +
-                $"\n<color=#DCEFF1>AGL {height,5}<size=80%> M</size><pos=57%>GEAR {gear}" +
-                $"\nV/S {climb,5}<size=80%> M/S</size><pos=57%>FUEL {fuel,3}%</color>";
+            prevNozDeg = noz;
+            AvText.Set(nozzleValueText, DegreeCache[noz]);
         }
 
-        if (wsoReadout != null && armament != null)
+        bool abLocked = propulsion.AfterburnerLocked;
+        if (!hasPrevAb || abLocked != prevAbLocked)
         {
-            string blk = armament.LastDorsalBlockReason;
-            wsoReadout.color = string.IsNullOrEmpty(blk) ? GreenColor : RedColor;
-            wsoReadout.text = "DORSAL<pos=62%>" + armament.DorsalLoadedCount + "/" + Kr37Domain.DorsalCellCount +
-                              "\nCANNON<pos=62%>" + armament.GunAmmoRemaining +
-                              "\n" + (string.IsNullOrEmpty(blk) ? "SYSTEM READY" : blk);
+            hasPrevAb = true;
+            prevAbLocked = abLocked;
+            if (abPillBg != null) abPillBg.color = abLocked ? palette.Caution : palette.Ready;
+            if (abPillText != null)
+            {
+                abPillText.color = palette.Ground;
+                AvText.Set(abPillText, abLocked ? "AB LOCK" : "AB READY");
+            }
+        }
+
+        int eL = Mathf.Clamp(Mathf.RoundToInt(propulsion.GetEngineThrustRatio(0) * 100f), 0, 100);
+        if (eL != prevEngLPct)
+        {
+            prevEngLPct = eL;
+            AvText.Set(engPctL, PercentCache[eL]);
+        }
+
+        int eR = Mathf.Clamp(Mathf.RoundToInt(propulsion.GetEngineThrustRatio(1) * 100f), 0, 100);
+        if (eR != prevEngRPct)
+        {
+            prevEngRPct = eR;
+            AvText.Set(engPctR, PercentCache[eR]);
+        }
+
+        int liftPct = Mathf.Clamp(Mathf.RoundToInt(propulsion.LiftDoorPosition * 100f), 0, 100);
+        if (liftPct != prevLiftPct)
+        {
+            prevLiftPct = liftPct;
+            AvText.Set(liftDoorVal, liftPct <= 0 ? "SHUT" : (liftPct >= 100 ? "OPEN" : PercentCache[liftPct]));
+            liftDoorVal.color = liftPct > 0 && liftPct < 100 ? palette.Caution : palette.Ink;
+        }
+
+        int foldPct = Mathf.Clamp(Mathf.RoundToInt(propulsion.WingFoldFraction * 100f), 0, 100);
+        if (foldPct != prevFoldPct)
+        {
+            prevFoldPct = foldPct;
+            AvText.Set(wingFoldVal, foldPct <= 0 ? "OUT" : (foldPct >= 100 ? "FOLD" : PercentCache[foldPct]));
+            wingFoldVal.color = foldPct > 0 && foldPct < 100 ? palette.Caution : palette.Ink;
+        }
+
+        int height = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
+        if (height != prevAgl)
+        {
+            prevAgl = height;
+            AvText.Set(aglVal, height.ToString());
+        }
+
+        LandingGear.GearState gs = aircraft.gearState;
+        if (gs != prevGear)
+        {
+            prevGear = gs;
+            switch (gs)
+            {
+                case LandingGear.GearState.LockedExtended:
+                    AvText.Set(gearVal, "DOWN"); gearVal.color = palette.Ready; break;
+                case LandingGear.GearState.LockedRetracted:
+                    AvText.Set(gearVal, "UP"); gearVal.color = palette.Ink; break;
+                case LandingGear.GearState.Extending:
+                    AvText.Set(gearVal, "EXT"); gearVal.color = palette.Caution; break;
+                case LandingGear.GearState.Retracting:
+                    AvText.Set(gearVal, "RET"); gearVal.color = palette.Caution; break;
+                default:
+                    AvText.Set(gearVal, "---"); gearVal.color = palette.Dim; break;
+            }
+        }
+
+        float rate = aircraft.rb != null ? aircraft.rb.linearVelocity.y : 0f;
+        int vsTenths = Mathf.RoundToInt(rate * 10f);
+        if (vsTenths != prevVsTenths)
+        {
+            prevVsTenths = vsTenths;
+            if (aircraft.rb == null)
+                AvText.Set(vsVal, "---");
+            else
+                AvText.Set(vsVal, rate.ToString(Mathf.Abs(rate) < 99.95f ? "+0.0;-0.0;0.0" : "+0;-0;0", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        int fuel = Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(aircraft.GetFuelLevel()) * 100f), 0, 100);
+        if (fuel != prevFuel)
+        {
+            prevFuel = fuel;
+            AvText.Set(fuelVal, PercentCache[fuel]);
+            fuelVal.color = fuel < 15 ? palette.Danger : (fuel < 25 ? palette.Caution : palette.Ink);
+        }
+
+        bool danger = fuel < 15;
+        bool caution = !danger && (abLocked || fuel < 25 || (foldPct > 0 && foldPct < 100) || (liftPct > 0 && liftPct < 100));
+        if (centerAlert != null)
+            centerAlert.SetSeverity(danger ? AlertSeverity.Danger : (caution ? AlertSeverity.Caution : AlertSeverity.Nominal));
+        if (centerShell != null)
+            centerShell.SetAnnunciators(caution, danger, acknowledged: false);
+    }
+
+    private void RefreshWsoLabels()
+    {
+        if (armament == null) return;
+        ResolveDorsalStation();
+        int loaded = Mathf.Clamp(dorsalStation != null ? dorsalStation.GetAmmoTotal() : armament.DorsalLoadedCount, 0, Kr37Domain.DorsalCellCount);
+        if (loaded != prevDorsalLoaded)
+        {
+            if (prevDorsalLoaded > loaded)
+            {
+                for (int i = loaded; i < prevDorsalLoaded && i < Kr37Domain.DorsalCellCount; i++)
+                    dorsalCellFlash[i] = 0.9f;
+            }
+            prevDorsalLoaded = loaded;
+            if (dorsalCountBadge != null)
+            {
+                AvText.Set(dorsalCountBadge, DorsalCountCache[loaded]);
+                dorsalCountBadge.color = loaded == 0 ? palette.Danger : (loaded <= 3 ? palette.Caution : palette.Ready);
+            }
+            for (int i = 0; i < Kr37Domain.DorsalCellCount; i++)
+            {
+                if (dorsalCellFills[i] == null) continue;
+                if (dorsalCellFlash[i] > 0f) continue;
+                dorsalCellFills[i].color = i < loaded ? palette.Ready : palette.Inert;
+            }
+        }
+
+        int ammo = Mathf.Max(0, armament.GunAmmoRemaining);
+        if (ammo != prevCannonAmmo)
+        {
+            prevCannonAmmo = ammo;
+            if (cannonCountText != null)
+            {
+                AvText.Set(cannonCountText, ammo.ToString());
+                cannonCountText.color = ammo < 50 ? palette.Danger : (ammo < 120 ? palette.Caution : palette.Ink);
+            }
+        }
+
+        string blk = armament.LastDorsalBlockReason;
+        if (!hasPrevBlock || !string.Equals(blk, prevBlockReason, StringComparison.Ordinal))
+        {
+            hasPrevBlock = true;
+            prevBlockReason = blk;
+            bool blocked = !string.IsNullOrEmpty(blk);
+            if (wsoStatusPillBg != null) wsoStatusPillBg.color = blocked ? palette.Danger : palette.Ready;
+            if (wsoStatusPillText != null)
+            {
+                wsoStatusPillText.color = palette.Ground;
+                AvText.Set(wsoStatusPillText, blocked ? blk : "SYSTEM READY");
+            }
+            if (wsoAlert != null)
+                wsoAlert.SetSeverity(blocked ? AlertSeverity.Danger : AlertSeverity.Nominal);
+            if (wsoShell != null)
+                wsoShell.SetAnnunciators(caution: false, danger: blocked, acknowledged: false);
         }
     }
 
-    private static string Travel(float fraction, string home, string end) =>
-        fraction <= .001f ? home : fraction >= .999f ? end :
-            $"<color=#FFB82E>{Mathf.Clamp(Mathf.RoundToInt(fraction * 100f), 1, 99)}%</color>";
-
-    private static TextMeshPro CreateSynopticText(
-        TMP_FontAsset font,
-        string name,
-        Transform parent,
-        float scale,
-        Color color,
-        int layer)
+    private static TextMeshPro CreateClockText(string name, Transform parent, float scale, int layer)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshPro));
         go.layer = layer;
@@ -788,14 +1504,17 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
         tmp.rectTransform.SetParent(parent, false);
         tmp.rectTransform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         tmp.rectTransform.localScale = Vector3.one * scale;
-        tmp.rectTransform.sizeDelta = new Vector2(194f, 72f);
-        tmp.font = font;
-        tmp.fontSize = 14f;
-        tmp.lineSpacing = 8f;
+        tmp.rectTransform.sizeDelta = new Vector2(108f, 41f);
+        // Set MonoStrong directly without passing through Headline (24pt CondStrong overflows the 108 mm bezel window).
+        TMP_FontAsset mono = AvType.Face(AvFace.MonoStrong);
+        if (mono != null) tmp.font = mono;
+        tmp.fontSize = 18.5f;
+        tmp.characterSpacing = 0f;
+        tmp.enableAutoSizing = false;
+        tmp.color = CockpitThemePalette.Resolve(CockpitThemePreset.Kr37Stovl).Caution;
         tmp.isOrthographic = true;
-        tmp.alignment = TextAlignmentOptions.Left;
+        tmp.alignment = TextAlignmentOptions.Center;
         tmp.textWrappingMode = TextWrappingModes.NoWrap;
-        tmp.color = color;
         tmp.text = string.Empty;
         tmp.renderer.shadowCastingMode = ShadowCastingMode.Off;
         return tmp;

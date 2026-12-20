@@ -86,6 +86,55 @@ internal static class VanguardOrdnanceTests
             TestRunner.Assert(VanguardMountMetadata.Validate(VanguardMountMetadata.HailstormKey, "SC-70 Hailstorm (24 rounds)",
                 188f, 145f, 0f, VanguardMountMetadata.HailstormEmptyCost, VanguardMountMetadata.HailstormShellCostPerMuzzle, 24) == null,
                 "Hailstorm with aligned cost passes audit");
+            TestRunner.Assert(VanguardMountMetadata.Validate("VG_Veil_Pod", VeilProfile.PodName,
+                VeilProfile.LoadedPodMassKg, VeilProfile.LoadedPodMassKg, 0f, VeilProfile.PodCost, 0f, VeilProfile.TubeCount) == null,
+                "Veil countermeasure pod mass/cost aligns cleanly with zero per-round weapon charge");
+        });
+
+        TestRunner.Run("Veil IR smoke countermeasure pops behind plane with valid tube vectors and bloom envelope", () =>
+        {
+            TestRunner.Assert(VeilProfile.DisplayName.Length <= 12, "countermeasure display name fits HUD and C-menu");
+            TestRunner.AssertNear(90f, VeilProfile.CloudRadiusM, 0.01f, "180 m smoke cloud diameter = 90 m radius");
+
+            // Burst offset always lands aft and below the aircraft at both hover and jet cruise speeds.
+            UnityEngine.Vector3 hoverOff = VeilProfile.ComputeBurstOffset(UnityEngine.Vector3.forward, UnityEngine.Vector3.zero);
+            TestRunner.Assert(hoverOff.z <= -VeilProfile.MinAftOffsetM + 0.01f && hoverOff.y < 0f,
+                "hover pop places cloud aft and below aircraft");
+
+            UnityEngine.Vector3 jetOff = VeilProfile.ComputeBurstOffset(UnityEngine.Vector3.forward, new UnityEngine.Vector3(0f, 0f, 220f));
+            TestRunner.Assert(jetOff.z < hoverOff.z && jetOff.z >= -VeilProfile.MaxAftOffsetM - 0.01f && jetOff.y < 0f,
+                "high-speed pop places cloud further aft within clamped envelope");
+
+            // All 8 mortar tubes alternate port/starboard and aim down-aft-outward.
+            for (int i = 0; i < VeilProfile.TubeCount; i++)
+            {
+                UnityEngine.Vector3 pos = VeilProfile.TubeLocalPosition(i);
+                UnityEngine.Vector3 dir = VeilProfile.TubeLocalDirection(i);
+                float expectedSide = (i & 1) == 0 ? -1f : 1f;
+                TestRunner.Assert(Math.Sign(pos.x) == Math.Sign(expectedSide), "tube " + i + " side matches alternating pair");
+                TestRunner.Assert(pos.y < 0f, "tube " + i + " sits on ventral underside");
+                TestRunner.Assert(dir.y < -0.5f && dir.z < 0f && Math.Sign(dir.x) == Math.Sign(expectedSide),
+                    "tube " + i + " discharges down-aft-outward");
+            }
+
+            // Effective radius opens immediately, reaches full radius after bloom, and dissipates to zero.
+            float r0 = VeilProfile.EffectiveRadius(0f);
+            float rFull = VeilProfile.EffectiveRadius(VeilProfile.BloomRampS);
+            float rTail = VeilProfile.EffectiveRadius(VeilProfile.CloudDurationS - 1f);
+            float rDone = VeilProfile.EffectiveRadius(VeilProfile.CloudDurationS);
+            TestRunner.Assert(r0 > 45f && r0 < rFull, "immediate initial bloom smaller than steady cloud");
+            TestRunner.AssertNear(VeilProfile.CloudRadiusM, rFull, 0.01f, "reaches full radius after bloom ramp");
+            TestRunner.Assert(rTail > 0f && rTail < rFull, "dissipates smoothly in final tail");
+            TestRunner.AssertNear(0f, rDone, 0.001f, "zero radius at expiry");
+
+            // Ray-sphere occlusion blocks rays through the smoke cloud and leaves clear lines unblocked.
+            var center = new UnityEngine.Vector3(0f, 0f, 500f);
+            TestRunner.Assert(VeilProfile.SegmentIntersectsSphere(UnityEngine.Vector3.zero, new UnityEngine.Vector3(0f, 0f, 1000f), center, VeilProfile.CloudRadiusM),
+                "ray through cloud center is obscured");
+            TestRunner.Assert(!VeilProfile.SegmentIntersectsSphere(UnityEngine.Vector3.zero, new UnityEngine.Vector3(250f, 0f, 1000f), center, VeilProfile.CloudRadiusM),
+                "ray outside cloud radius stays clear");
+            TestRunner.Assert(VeilProfile.SegmentIntersectsSphere(new UnityEngine.Vector3(0f, 0f, 470f), new UnityEngine.Vector3(0f, 0f, 1200f), center, VeilProfile.CloudRadiusM),
+                "target inside cloud is obscured");
         });
     }
 }

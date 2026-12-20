@@ -34,29 +34,75 @@ internal static class VeilProfile
 {
     public const string Name = "OBS-12 Veil";
     public const string ShortName = "VEIL";
+    public const string DisplayName = "VEIL SMOKE";
     public const string PodName = "OBS-12 Veil x8";
     public const string Description =
-        "8-tube airburst multispectral obscurant dispenser. Deploys 180 m smoke clouds lasting 45 seconds that block optical, thermal, " +
-        "and laser seekers and conceal ground assets from line-of-sight designation.";
+        "8-tube multispectral IR obscurant countermeasure pod. Select in Countermeasures to pop dense 180 m smoke screens " +
+        "behind the aircraft that break IR, optical, and laser locks and conceal nearby assets.";
 
     public const int TubeCount = 8;
     public const float EmptyPodMassKg = 50f;
     public const float RoundMassKg = 10f;
     public const float LoadedPodMassKg = EmptyPodMassKg + TubeCount * RoundMassKg;
-    public const float CloudRadiusM = 180f;
-    public const float CloudDurationS = 45f;
-    public const float BurstAglM = 35f;
-    public const float BurstFallbackAgeS = 4.5f;
-    public const float MinArmAgeS = 0.6f;
-    public const float RippleIntervalS = 0.35f;
-    public const float LifetimeS = 25f;
+    public const float PodCost = 0.20f;
+    // 180 m diameter multispectral smoke screen (90 m radius).
+    public const float CloudRadiusM = 90f;
+    public const float CloudDurationS = 40f;
+    public const float DispenseIntervalS = 1.0f;
+    public const float BloomRampS = 0.85f;
+    public const float DissipateTailS = 7.0f;
+    public const float HotDecoyDurationS = 2.5f;
+    public const float HotDecoyIntensity = 2.4f;
+    public const float MinAftOffsetM = 12f;
+    public const float MaxAftOffsetM = 30f;
+    public const float DownOffsetM = 2.5f;
+    public const float MinGroundClearanceM = 8f;
+    public const float WakeCarryFactor = 0.34f;
+    public const float WakeDragRate = 1.55f;
+    public const float WindDriftFactor = 0.65f;
 
-    public static bool ShouldDeploy(float ageS, float radarAltM, float verticalVelMs, float distToAimM)
+    private static readonly float[] TubeZOffsets = { -0.435f, -0.145f, 0.145f, 0.435f };
+
+    /// <summary>Pod-local muzzle origin for mortar tube index 0..7 (alternating port/starboard, aft to forward).</summary>
+    public static Vector3 TubeLocalPosition(int index)
     {
-        if (ageS < MinArmAgeS) return false;
-        if (radarAltM <= BurstAglM && verticalVelMs <= 5f) return true;
-        if (distToAimM <= 65f && radarAltM <= 160f) return true;
-        return ageS >= BurstFallbackAgeS && radarAltM <= 220f;
+        int clamped = ((index % TubeCount) + TubeCount) % TubeCount;
+        float side = (clamped & 1) == 0 ? -1f : 1f;
+        int pair = clamped >> 1;
+        return new Vector3(side * 0.13f, -0.32f, TubeZOffsets[pair]);
+    }
+
+    /// <summary>Pod-local unit ejection vector (downward, aft, and slightly outward, matching Veil.py mortar tubes).</summary>
+    public static Vector3 TubeLocalDirection(int index)
+    {
+        int clamped = ((index % TubeCount) + TubeCount) % TubeCount;
+        float side = (clamped & 1) == 0 ? -1f : 1f;
+        return new Vector3(side * 0.42f, -0.875f, -0.24f).normalized;
+    }
+
+    /// <summary>Computes world-space offset behind and slightly below the aircraft where the airburst IR smoke blooms.</summary>
+    public static Vector3 ComputeBurstOffset(Vector3 aircraftForward, Vector3 aircraftVelocity)
+    {
+        float speed = aircraftVelocity.magnitude;
+        Vector3 travelDir = speed > 15f
+            ? aircraftVelocity / speed
+            : (aircraftForward.sqrMagnitude > 1e-4f ? aircraftForward.normalized : Vector3.forward);
+        float aft = Mathf.Clamp(MinAftOffsetM + speed * 0.09f, MinAftOffsetM, MaxAftOffsetM);
+        return -travelDir * aft + Vector3.down * DownOffsetM;
+    }
+
+    /// <summary>Instantaneous obscuration radius: fast bloom to full radius, steady screen, then gentle tail fade.</summary>
+    public static float EffectiveRadius(float ageS, float maxRadiusM = CloudRadiusM, float durationS = CloudDurationS)
+    {
+        if (maxRadiusM <= 0f || durationS <= 0f || ageS < 0f || ageS >= durationS) return 0f;
+        float bloom = ageS < BloomRampS
+            ? Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(ageS / BloomRampS))
+            : 1f;
+        float remaining = durationS - ageS;
+        float tail = remaining < DissipateTailS
+            ? Mathf.Clamp01(remaining / DissipateTailS)
+            : 1f;
+        return maxRadiusM * bloom * tail;
     }
 
     public static bool SegmentIntersectsSphere(Vector3 start, Vector3 end, Vector3 center, float radius)

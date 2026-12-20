@@ -15,6 +15,7 @@ internal sealed class VisorOverlay
     private Texture2D texture;
     private volatile byte[] mask;
     private int baking;
+    private float retryMaskAt;
     private bool shaderWarned;
 
     internal bool IgnoreHud { get; set; }
@@ -89,12 +90,16 @@ internal sealed class VisorOverlay
             byte[] data = mask;
             if (data == null)
             {
-                if (Interlocked.Exchange(ref baking, 1) == 0)
+                if (Time.unscaledTime >= retryMaskAt && Interlocked.Exchange(ref baking, 1) == 0)
+                {
+                    retryMaskAt = Time.unscaledTime + 1f;
                     ThreadPool.QueueUserWorkItem(_ =>
                     {
                         try { mask = VisorMask.Build(Width, Height); }
                         catch (System.Exception ex) { ModLog.WarnOnce("VisorOverlay.MaskBake", ex); mask = null; }
+                        finally { Interlocked.Exchange(ref baking, 0); }
                     });
+                }
                 return false;
             }
             texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false, true)

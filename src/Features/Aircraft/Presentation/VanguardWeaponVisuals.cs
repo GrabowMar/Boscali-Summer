@@ -872,7 +872,16 @@ internal sealed class RemoraVisuals : MonoBehaviour
             if (art == null) continue;
             art.name = "VanguardVisual";
             WeaponArticulation.FoldManta(art.transform, station.transform, 180f);
+            // Seat the MountedMissile station so the flattened dorsal spine/V-tails clear the wing underside
+            // (<= -0.08 m in mount frame) while keeping launch origin identical to racked art (zero launch jump).
+            Transform mountRoot = mount.prefab.transform;
+            if (StoreArt.Bounds(mountRoot, art.transform, out Bounds inMount) && inMount.max.y > -0.06f)
+            {
+                float drop = Mathf.Clamp(-0.08f - inMount.max.y, -0.12f, 0f);
+                station.transform.localPosition += Vector3.up * drop;
+            }
         }
+        StationFitGate.Invalidate(mount);
     }
 
     private static float Bank(Transform t) => Mathf.Asin(Mathf.Clamp(-t.right.y, -1f, 1f)) * Mathf.Rad2Deg;
@@ -1191,14 +1200,17 @@ internal sealed class KestrelVisuals : MonoBehaviour
     private static Material beamMaterial;
     private static bool warned;
     private static Transform fittedSledWing;
+    private static readonly HashSet<WeaponMount> SledFitted = new HashSet<WeaponMount>();
 
     private Missile missile;
     private KestrelDrone drone;
     private Transform body, tail;
     private Vector3 tailRest, tailRun;
-    private RigJoint wing, port, starboard, prop, turret, eye;
+    private RigJoint wing, port, starboard, prop, turret, eye, canardL, canardR;
+    private Transform[] stores;
     private LineRenderer line, dot;
-    private float tailShown, propAngle, yaw, pitch;
+    private float tailShown, propAngle, yaw, pitch, stowedStarboard, portUnfoldDeg;
+    private int shownAmmo = -1;
 
     internal static KestrelVisuals Attach(Missile missile, KestrelDrone drone)
     {
@@ -1211,6 +1223,32 @@ internal sealed class KestrelVisuals : MonoBehaviour
     internal static void FitMountedModel(WeaponMount mount)
     {
         if (mount == null || mount.jsonKey != VanguardKeys.KestrelMount || mount.prefab == null) return;
+        if (StoreArt.Prefab(StoreArt.Saker) != null)
+        {
+            if (!SledFitted.Add(mount)) return;
+            if (!mount.prefab.scene.IsValid()) mount.prefab = RuntimeStores.Template(mount.prefab, mount.prefab.name);
+            MountedMissile station = mount.prefab.GetComponentInChildren<MountedMissile>(true);
+            if (station == null) return;
+            Transform old = station.transform.Find("VanguardVisual");
+            if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+            station.transform.localPosition = Vector3.zero;
+            station.transform.localRotation = Quaternion.identity;
+            GameObject art = StoreArt.Spawn(StoreArt.Saker, station.transform);
+            if (art == null) return;
+            art.name = "VanguardVisual";
+            Transform rootTf = mount.prefab.transform;
+            if (StoreArt.Bounds(rootTf, art.transform, out Bounds b))
+                art.transform.position -= rootTf.up * b.min.y;
+            Transform kite = StoreArt.Joint(art.transform, "Kite");
+            if (kite != null)
+            {
+                Vector3 delta = kite.position - station.transform.position;
+                station.transform.position += delta;
+                art.transform.position -= delta;
+            }
+            StationFitGate.Invalidate(mount);
+            return;
+        }
         Transform root = mount.prefab.transform;
         Transform joint = StoreArt.Joint(root, "WingOuterR");
         if (joint == null || joint.parent == null || fittedSledWing == joint) return;
@@ -1232,20 +1270,34 @@ internal sealed class KestrelVisuals : MonoBehaviour
         prop = RigJoint.Find(parts, "Prop", body.forward, ref missing);
         turret = RigJoint.Find(parts, "Turret", body.up, ref missing);
         eye = RigJoint.Find(parts, "Eye", body.right, ref missing);
+        string optionalMissing = null;
+        canardL = RigJoint.Find(parts, "CanardL", body.up, ref optionalMissing);
+        canardR = RigJoint.Find(parts, "CanardR", body.up, ref optionalMissing);
+        bool isSaker = canardL.Valid || StoreArt.Prefab(StoreArt.Saker) != null;
+        float slideM = isSaker ? RemoraCarrierRules.SakerTailSlideM : TailRun;
+        stowedStarboard = isSaker ? 0f : StowedStarboard;
+        portUnfoldDeg = isSaker ? -180f : 180f;
+        stores = new Transform[KestrelProfile.Rounds];
         foreach (Transform part in parts)
-            if (part.name == "Tail" && part.parent != null)
+        {
+            if (part.name == "Tail" && part.parent != null && tail == null)
             {
                 tail = part;
                 tailRest = part.localPosition;
-                tailRun = part.parent.InverseTransformVector(-body.forward * TailRun);
-                break;
+                tailRun = part.parent.InverseTransformVector(-body.forward * slideM);
             }
+            else if (part.name == "StoreL0") stores[0] = part;
+            else if (part.name == "StoreR0") stores[1] = part;
+            else if (part.name == "StoreL1") stores[2] = part;
+            else if (part.name == "StoreR1") stores[3] = part;
+        }
         if (tail == null) missing = missing == null ? "Tail" : missing + ", Tail";
         if (missing != null && !warned)
         {
             warned = true;
             Plugin.Logger?.LogWarning("[Vanguard] KESTREL rig has no " + missing + ": those parts stay still");
         }
+        SyncStores();
         Unfold(missile.timeSinceSpawn);
     }
 
@@ -1260,6 +1312,7 @@ internal sealed class KestrelVisuals : MonoBehaviour
         float age = missile.timeSinceSpawn, dt = Time.deltaTime;
         Unfold(age);
         Spin(age, dt);
+        SyncStores();
         if (age >= PropTo) Aim(dt);
         Beam();
     }
@@ -1274,10 +1327,24 @@ internal sealed class KestrelVisuals : MonoBehaviour
             tailShown = slide;
             tail.localPosition = tailRest + tailRun * slide;
         }
+        if (canardL.Valid) canardL.Turn(RemoraCarrierRules.SakerCanardFoldDeg * slide);
+        if (canardR.Valid) canardR.Turn(-RemoraCarrierRules.SakerCanardFoldDeg * slide);
         wing.Turn(90f * Ease(age, SwivelFrom, SwivelTo));
-        // The sled holds the two packed panels staggered so the starboard winglet clears port.
-        starboard.Turn(Mathf.Lerp(StowedStarboard, 180f, Ease(age, StarboardFrom, StarboardTo)));
-        port.Turn(180f * Ease(age, PortFrom, PortTo));
+        // Legacy Kestrel staggers the starboard folded panel by 9 deg; Saker's Z-stacked wings lie flush at 0 deg
+        // and sweep both outer panels symmetrically forward clear of the pusher prop.
+        starboard.Turn(Mathf.Lerp(stowedStarboard, 180f, Ease(age, StarboardFrom, StarboardTo)));
+        port.Turn(portUnfoldDeg * Ease(age, PortFrom, PortTo));
+    }
+
+    private void SyncStores()
+    {
+        if (drone == null || stores == null) return;
+        int ammo = drone.AmmoLeft;
+        if (ammo == shownAmmo) return;
+        shownAmmo = ammo;
+        int fired = KestrelProfile.Rounds - ammo;
+        for (int i = 0; i < stores.Length; i++)
+            if (stores[i] != null) stores[i].gameObject.SetActive(i >= fired);
     }
 
     private void Spin(float age, float dt)

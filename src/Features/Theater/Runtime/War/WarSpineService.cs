@@ -24,7 +24,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     internal static WarSpineService Active { get; private set; }
 
     private const float UpdateIntervalSeconds = 1.5f;
-    private const float SnapshotHeartbeatSeconds = 20f;
+    private const float SideEconomyDeltaIntervalSeconds = 4.0f;
     private const float MinUnitSearchRadiusM = 2500f;
     private const int MaxTrackedSides = 16;
     private const int UnitSweepSliceBudget = 32;
@@ -41,8 +41,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private readonly List<WarZoneDelta> zoneDeltas = new List<WarZoneDelta>(32);
     private readonly List<WarLinkDelta> linkDeltaScratch = new List<WarLinkDelta>(64);
     private readonly List<WarPoolSnapshot> poolScratch = new List<WarPoolSnapshot>(8);
-    private readonly List<WarRegimentDelta> regimentDeltaScratch = new List<WarRegimentDelta>(32);
-    private readonly List<WarBrigadeDelta> brigadeDeltaScratch = new List<WarBrigadeDelta>(32);
+    private readonly List<WarGroupDelta> groupDeltaScratch = new List<WarGroupDelta>(32);
+    private readonly List<WarAirPackageDelta> airPackageDeltaScratch = new List<WarAirPackageDelta>(16);
     private readonly List<WarGeneralDelta> generalDeltaScratch = new List<WarGeneralDelta>(16);
     private readonly List<WarOffensiveDelta> offensiveDeltaScratch = new List<WarOffensiveDelta>(8);
     private readonly Dictionary<int, int> reconZoneCountScratch = new Dictionary<int, int>(32);
@@ -50,6 +50,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private readonly List<WarUnitInput> unitInputs = new List<WarUnitInput>(256);
     private List<WarUnitInput> stagingUnitInputs = new List<WarUnitInput>(256);
     private List<WarUnitInput> committedUnitInputs = new List<WarUnitInput>(256);
+    private readonly List<int> clientClusterIdsScratch = new List<int>(256);
 
     private float[] zoneSidePower = Array.Empty<float>();
     private float[] stagingZoneSidePower = Array.Empty<float>();
@@ -60,21 +61,27 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private float[] prevHolds = Array.Empty<float>();
     private byte[] prevCandidates = Array.Empty<byte>();
     private float[] prevLinkFlows = Array.Empty<float>();
-    private readonly Dictionary<int, (float Readiness, float Eta)> prevRegiments = new Dictionary<int, (float, float)>(64);
-    private readonly Dictionary<int, (float X, float Z, float Readiness, int Alive, float Eta)> prevBrigades = new Dictionary<int, (float, float, float, int, float)>(32);
+    private readonly Dictionary<int, (float X, float Z, float Readiness, float Heading, int Alive, bool Settled, byte Mask)> prevGroups =
+        new Dictionary<int, (float, float, float, float, int, bool, byte)>(32);
+    private readonly Dictionary<int, (WarAirPhase Phase, float X, float Z, float Heading, int Alive, byte Mask)> prevAirPackages =
+        new Dictionary<int, (WarAirPhase, float, float, float, int, byte)>(16);
     private readonly Dictionary<int, (WarGeneralStatus Status, float X, float Z, float Eta, byte Mask)> prevGenerals = new Dictionary<int, (WarGeneralStatus, float, float, float, byte)>(16);
     private readonly Dictionary<int, (WarOffensivePhase Phase, float Progress, float BuildUp)> prevOffensives = new Dictionary<int, (WarOffensivePhase, float, float)>(8);
     private readonly Dictionary<byte, (float Balance, float Income, float Spent)> prevPools = new Dictionary<byte, (float, float, float)>(8);
 
     private WarNet net;
     private WarRegimentSteerer steerer;
+    private IWarAirDirector airDirector;
+    private WarPlantService plantService;
     private WarStateAdapters adapters;
     private EventsSettings eventsSettings;
     private ManualLogSource logger;
     private float nextUpdate;
     private float lastTickTime;
-    private float nextHeartbeat;
+    private float nextSideEconomySyncAt;
+    private bool sideEconomyForceSync;
     private int lastStructuralHash;
+    private int lastBroadcastGraphId;
     // The revision clients hold after the last send: the base of the next delta, and the label on a joiner's snapshot.
     private int sentRevision;
     private bool baselineReady;
@@ -91,12 +98,20 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private readonly Dictionary<int, (float Penalty, float Until)> zoneKillPenalties = new Dictionary<int, (float, float)>(16);
     private readonly HashSet<int> launchedAirAssaultIds = new HashSet<int>();
     private readonly Dictionary<byte, FactionHQ> sideHqCache = new Dictionary<byte, FactionHQ>(8);
+    private readonly byte[] intelSideScratch = new byte[MaxTrackedSides];
+    private readonly FactionHQ[] intelHqScratch = new FactionHQ[MaxTrackedSides];
+    private readonly int[] intelNavalPatrolScratch = new int[MaxTrackedSides];
+    private readonly int[] intelNavalScreenScratch = new int[MaxTrackedSides];
+    private readonly int[] intelFriendlyAirScratch = new int[MaxTrackedSides];
+    private readonly int[] intelEnemyAirScratch = new int[MaxTrackedSides];
     private int prevSidesHash;
     private int prevContractsHash;
     private int prevWorldEventHash;
     private int prevFlaresHash;
     private int prevFrontMetaHash;
-    private int prevBrigadesStructHash;
+    private int prevGroupsStructHash;
+    private int prevAirPackagesStructHash;
+    private int prevAirDoctrinesHash;
     private int prevGeneralsStructHash;
     private int prevReconHash;
     private int prevAssetsIntelHash;
@@ -107,16 +122,20 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     internal static bool Living => MissionProfile.AllowsModule("living-war");
 
     internal bool HasGraph => model.HasGraph;
-    internal static int ActiveGeometryRevision => Active != null ? Active.model.GeometryRevision : WarState.Revision;
+    internal static int ActiveGeometryRevision => Active != null ? Active.model.TopologyRevision : WarState.TopologyRevision;
     internal WarModel Model => model;
     internal WarRegimentSteerer Steerer => steerer;
     internal WarSupplyLogistics Supply => supplyLogistics;
     internal WarStateAdapters Adapters => adapters ??= new WarStateAdapters(this);
     internal EventsSettings EventSettings => eventsSettings;
 
+    internal void SetAirDirector(IWarAirDirector director) => airDirector = director;
+    internal void SetPlantService(WarPlantService service) => plantService = service;
+
     private void Awake()
     {
         Active = this;
+        commands.BindAi(generalAi);
         adapters ??= new WarStateAdapters(this);
         BindWarState();
     }
@@ -169,6 +188,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         commands.Reset();
         supplyLogistics.Reset();
         generalTransit.Reset();
+        if (airDirector != null && (airDirector is not UnityEngine.Object airObj || airObj != null))
+            airDirector.ResetForScene();
         sideMap.Clear();
         zoneAirbases.Clear();
         zoneBuildings.Clear();
@@ -176,8 +197,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         zoneDeltas.Clear();
         linkDeltaScratch.Clear();
         poolScratch.Clear();
-        regimentDeltaScratch.Clear();
-        brigadeDeltaScratch.Clear();
+        groupDeltaScratch.Clear();
+        airPackageDeltaScratch.Clear();
         generalDeltaScratch.Clear();
         offensiveDeltaScratch.Clear();
         reconZoneCountScratch.Clear();
@@ -185,8 +206,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         unitInputs.Clear();
         stagingUnitInputs.Clear();
         committedUnitInputs.Clear();
-        prevRegiments.Clear();
-        prevBrigades.Clear();
+        clientClusterIdsScratch.Clear();
+        prevGroups.Clear();
+        prevAirPackages.Clear();
         prevGenerals.Clear();
         prevOffensives.Clear();
         prevPools.Clear();
@@ -195,21 +217,25 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         zoneKillPenalties.Clear();
         launchedAirAssaultIds.Clear();
         sideHqCache.Clear();
+        Array.Clear(intelHqScratch, 0, intelHqScratch.Length);
         prevSidesHash = prevContractsHash = prevWorldEventHash = prevFlaresHash = prevFrontMetaHash = 0;
-        prevBrigadesStructHash = prevGeneralsStructHash = prevReconHash = prevAssetsIntelHash = 0;
+        prevGroupsStructHash = prevAirPackagesStructHash = prevAirDoctrinesHash = prevGeneralsStructHash = prevReconHash = prevAssetsIntelHash = 0;
         if (adapters != null) adapters.Reset();
         sweepCursor = 0;
         hasCommittedSweep = false;
         nextUpdate = 0f;
         lastTickTime = 0f;
-        nextHeartbeat = 0f;
+        nextSideEconomySyncAt = 0f;
+        sideEconomyForceSync = false;
         lastStructuralHash = 0;
+        lastBroadcastGraphId = 0;
         sentRevision = 0;
         baselineReady = opsPending = false;
         prevEffects = Array.Empty<WarEffectSnapshot>();
         remoteSynced = false;
         pendingRestore = null;
         nextOpsEffectId = 900000;
+        GroundControlBridge.SetClusteredGroundUnitIds(null);
         if (steerer != null) steerer.ResetForScene();
         if (net != null) net.ResetForScene();
     }
@@ -226,17 +252,18 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     internal byte SideOf(FactionHQ hq) => sideMap.SideOf(hq);
 
-    /// <summary>A snapshot for one joiner, labelled with the revision the next delta builds on. Deltas carry absolute values, so the joiner converges.</summary>
+    internal WarGraphSnapshot ExportGraph() => model.ExportGraphSnapshot();
+
+    /// <summary>A slim dynamic snapshot for one joiner, labelled with the revision the next delta builds on.</summary>
     internal WarModelSnapshot ExportJoinerSnapshot()
     {
-        WarModelSnapshot snap = model.ExportSnapshot();
+        WarModelSnapshot snap = model.ExportSnapshot(includeStaticGraph: false);
         if (!baselineReady)
         {
             // The first remote player establishes the baseline after solo play. Later
             // joiners must never advance the revision used by existing clients.
-            SnapshotBaseline(snap.Effects);
+            SnapshotBaseline(snap.Effects, Time.unscaledTime, updateSides: true);
             lastStructuralHash = ComputeStructuralHash();
-            nextHeartbeat = Time.unscaledTime + SnapshotHeartbeatSeconds;
         }
         snap.Revision = sentRevision;
         return snap;
@@ -279,19 +306,45 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         remoteSeats.Clear();
         idleFactories.Clear();
         model.Reset();
+        GroundControlBridge.SetClusteredGroundUnitIds(null);
     }
 
-    internal void ApplyRemoteSnapshot(WarModelSnapshot snapshot, WarSeatSnapshot[] seats, int[] idle)
+    internal void ApplyRemoteGraph(WarGraphSnapshot graph)
     {
-        if (GameAccess.IsServer() || snapshot == null) return;
+        if (GameAccess.IsServer() || graph == null) return;
+        model.ApplyGraphSnapshot(graph);
+    }
+
+    internal bool ApplyRemoteSnapshot(WarModelSnapshot snapshot, WarSeatSnapshot[] seats, int[] idle)
+    {
+        if (GameAccess.IsServer() || snapshot == null) return false;
+        if (snapshot.GraphId != 0 && (!model.HasGraph || model.GraphId != snapshot.GraphId))
+            return false;
         model.LocalViewerSide = GetLocalSide();
         model.ApplySnapshot(snapshot);
         idleFactories.Clear();
         if (idle != null) idleFactories.UnionWith(idle);
         remoteSeats.Clear();
         if (seats != null) for (int i = 0; i < seats.Length; i++) if (seats[i].Side != 0) remoteSeats[seats[i].Side] = seats[i];
-        remoteSynced = model.HasGraph; adapters?.NotifyEventTick();
+        remoteSynced = model.HasGraph;
+        SyncClientGroundClustering();
+        adapters?.NotifyEventTick();
         PostFocusNews();
+        return true;
+    }
+
+    private void SyncClientGroundClustering()
+    {
+        clientClusterIdsScratch.Clear();
+        IReadOnlyList<BattleGroup> groups = model.Groups;
+        for (int i = 0; i < groups.Count; i++)
+        {
+            int[] ids = groups[i].UnitIds;
+            if (ids == null) continue;
+            for (int k = 0; k < ids.Length; k++)
+                if (ids[k] > 0) clientClusterIdsScratch.Add(ids[k]);
+        }
+        GroundControlBridge.SetClusteredGroundUnitIds(clientClusterIdsScratch);
     }
 
     private readonly Dictionary<byte, ulong> seenFocusMasks = new Dictionary<byte, ulong>(4);
@@ -314,15 +367,16 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         }
     }
 
-    internal void ApplyRemoteDelta(WarModelDelta delta)
+    internal bool ApplyRemoteDelta(WarModelDelta delta)
     {
-        if (!GameAccess.IsServer() && delta != null && model.HasGraph)
-        {
-            model.LocalViewerSide = GetLocalSide();
-            if (!model.ApplyDelta(delta)) return;
-            adapters?.NotifyEventTick();
-            PostFocusNews();
-        }
+        if (GameAccess.IsServer() || delta == null || !model.HasGraph) return false;
+        if (delta.GraphId != 0 && delta.GraphId != model.GraphId) return false;
+        model.LocalViewerSide = GetLocalSide();
+        if (!model.ApplyDelta(delta)) return false;
+        if (delta.GroupsChanged) SyncClientGroundClustering();
+        adapters?.NotifyEventTick();
+        PostFocusNews();
+        return true;
     }
 
     internal WarOrderResult ApplyNetworkOrder(ulong senderId, string senderName, bool senderIsHost, WarOrderMessage msg)
@@ -330,50 +384,71 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer() || !model.HasGraph) return new WarOrderResult(false, "Theater not active");
         if (msg.Side == 0 || senderId == PlayerIdentity.None || senderId == PlayerIdentity.Reserved)
             return new WarOrderResult(false, "Join a faction first");
-        WarOrderResult result = (WarOrderAction)msg.Action switch
+        var action = (WarOrderAction)msg.Action;
+        WarOrderResult result;
+        model.BeginBatch();
+        try
         {
-            WarOrderAction.TakeSeat => commands.TakeSeat(msg.Side, senderId, senderName, generalAi, senderIsHost),
-            WarOrderAction.ReleaseSeat => commands.ReleaseSeat(msg.Side, senderId, senderIsHost, generalAi),
-            WarOrderAction.AppointSeat => AppointSeatHost(msg.Side, msg.TargetPlayerId, senderIsHost),
-            WarOrderAction.LockSeat => commands.SetSeatLocked(msg.Side, senderId, senderIsHost, msg.Flag),
-            WarOrderAction.ExecuteOrder => msg.Verb <= (byte)WarVerbKind.Directive && msg.Posture <= (byte)WarPosture.FallBack &&
-                msg.Aggressiveness <= (byte)WarAggressiveness.Rush && msg.Directive.IsValid
-                ? commands.ExecuteOrder(model, generalAi, senderId, false, new WarOrder
-                {
-                    Side = msg.Side, Verb = (WarVerbKind)msg.Verb, FrontId = msg.FrontId, ZoneId = msg.ZoneId, RegimentId = msg.RegimentId,
-                    TargetFrontId = msg.TargetFrontId, Posture = (WarPosture)msg.Posture, Aggressiveness = (WarAggressiveness)msg.Aggressiveness, IsAirAssault = msg.IsAirAssault,
-                    Directive = msg.Directive,
-                })
-                : new WarOrderResult(false, "Invalid order parameters"),
-            WarOrderAction.SetDoctrine => commands.SetDoctrine(model, msg.Side, senderId, false, (WarDoctrine)msg.Doctrine),
-            WarOrderAction.AcceptContract => commands.AcceptContract(model, msg.Side, msg.ContractId, senderId, senderName),
-            WarOrderAction.CancelContract => commands.CancelContract(model, msg.Side, msg.ContractId, senderId, senderIsHost),
-            WarOrderAction.AdjustProduction => commands.AdjustProduction(model, msg.Side, senderId, msg.ProductKey,
-                msg.ExpectedCount, msg.FactoryChange, AdjustProductionHost),
-            WarOrderAction.SetCategoryAllocation => msg.Category <= (byte)WarProductionCategory.SamSupport &&
-                (msg.FactoryChange == -1 || msg.FactoryChange == 1)
-                ? commands.AdjustCategoryAllocation(model, msg.Side, senderId, false, (WarProductionCategory)msg.Category, msg.FactoryChange)
-                : new WarOrderResult(false, "Invalid category allocation"),
-            WarOrderAction.StartFocus => msg.FocusId >= 1 && msg.FocusId <= WarFocusTree.FocusCountPerSide
-                ? commands.StartFocus(model, msg.Side, senderId, false, msg.FocusId)
-                : new WarOrderResult(false, "Invalid focus selection"),
-            WarOrderAction.DeployBrigade => commands.DeployBrigade(
-                model, msg.Side, senderId, false, (WarBrigadeTemplate)msg.Template, msg.ZoneId, msg.FrontId, msg.Flag, DeployBrigadeHost),
-            WarOrderAction.CommandBrigade => commands.CommandBrigade(
-                model, msg.Side, senderId, false, msg.BrigadeId, (WarBrigadeMission)msg.Mission, msg.ZoneId,
-                (WarBrigadeStance)msg.Stance, msg.TargetX, msg.TargetZ, msg.FocusUnitId),
-            WarOrderAction.RejoinFront => commands.RejoinFront(model, msg.Side, senderId, false, msg.BrigadeId),
-            WarOrderAction.AssignGeneral => AssignGeneralHost(
-                msg.Side, senderId, false, msg.GeneralId, (WarGeneralAttachmentKind)msg.AttachmentKind, msg.AttachmentTargetId),
-            WarOrderAction.DrawFrontLine => commands.DrawFrontLine(
-                model, msg.Side, senderId, false, msg.FrontId, msg.Flag, msg.ControlPoints),
-            WarOrderAction.DeleteFrontLine => commands.DeleteFrontLine(model, msg.Side, senderId, false, msg.FrontId, generalAi),
-            WarOrderAction.SetFrontExecute => commands.SetFrontExecute(model, msg.Side, senderId, false, msg.FrontId, msg.Flag),
-            WarOrderAction.FortifyZone => FortifyZoneHost(msg.Side, senderId, false, msg.ZoneId),
-            _ => new WarOrderResult(false, "Unknown order action"),
-        };
-        // No re-baseline here: WarNet publishes the order's changes right after, as a delta or a snapshot.
-        if (result.Accepted) SyncBrigadeSteering();
+            result = action switch
+            {
+                WarOrderAction.TakeSeat => commands.TakeSeat(msg.Side, senderId, senderName, generalAi, senderIsHost),
+                WarOrderAction.ReleaseSeat => commands.ReleaseSeat(msg.Side, senderId, senderIsHost, generalAi),
+                WarOrderAction.AppointSeat => AppointSeatHost(msg.Side, msg.TargetPlayerId, senderIsHost),
+                WarOrderAction.LockSeat => commands.SetSeatLocked(msg.Side, senderId, senderIsHost, msg.Flag),
+                WarOrderAction.ExecuteOrder => msg.Verb <= (byte)WarVerbKind.Directive && msg.Posture <= (byte)WarPosture.Breakthrough &&
+                    msg.Aggressiveness <= (byte)WarAggressiveness.Rush && msg.Directive.IsValid
+                    ? commands.ExecuteOrder(model, generalAi, senderId, false, new WarOrder
+                    {
+                        Side = msg.Side, Verb = (WarVerbKind)msg.Verb, FrontId = msg.FrontId, ZoneId = msg.ZoneId, RegimentId = msg.RegimentId,
+                        TargetFrontId = msg.TargetFrontId, Posture = (WarPosture)msg.Posture, Aggressiveness = (WarAggressiveness)msg.Aggressiveness, IsAirAssault = msg.IsAirAssault,
+                        Directive = msg.Directive,
+                    })
+                    : new WarOrderResult(false, "Invalid order parameters"),
+                WarOrderAction.SetDoctrine => commands.SetDoctrine(model, msg.Side, senderId, false, (WarDoctrine)msg.Doctrine),
+                WarOrderAction.AcceptContract => commands.AcceptContract(model, msg.Side, msg.ContractId, senderId, senderName),
+                WarOrderAction.CancelContract => commands.CancelContract(model, msg.Side, msg.ContractId, senderId, senderIsHost),
+                WarOrderAction.AdjustProduction => commands.AdjustProduction(model, msg.Side, senderId, msg.ProductKey,
+                    msg.ExpectedCount, msg.FactoryChange, AdjustProductionHost),
+                WarOrderAction.SetCategoryAllocation => msg.Category <= (byte)WarProductionCategory.SamSupport &&
+                    (msg.FactoryChange == -1 || msg.FactoryChange == 1)
+                    ? commands.AdjustCategoryAllocation(model, msg.Side, senderId, false, (WarProductionCategory)msg.Category, msg.FactoryChange)
+                    : new WarOrderResult(false, "Invalid category allocation"),
+                WarOrderAction.StartFocus => msg.FocusId >= 1 && msg.FocusId <= WarFocusTree.FocusCountPerSide
+                    ? commands.StartFocus(model, msg.Side, senderId, false, msg.FocusId)
+                    : new WarOrderResult(false, "Invalid focus selection"),
+                WarOrderAction.DeployGroup => commands.DeployGroup(
+                    model, msg.Side, senderId, false, (WarGroupTemplate)msg.Template, msg.ZoneId, msg.FrontId, msg.Flag, DeployGroupHost),
+                WarOrderAction.CommandGroup => CommandGroupHost(
+                    msg.Side, senderId, false, msg.GroupId > 0 ? msg.GroupId : msg.BrigadeId,
+                    (WarGroupMission)msg.Mission, msg.ZoneId, (WarGroupStance)msg.Stance),
+                WarOrderAction.RejoinFront => commands.RejoinFront(model, msg.Side, senderId, false, msg.BrigadeId),
+                WarOrderAction.AssignGeneral => AssignGeneralHost(
+                    msg.Side, senderId, false, msg.GeneralId, (WarGeneralAttachmentKind)msg.AttachmentKind, msg.AttachmentTargetId),
+                WarOrderAction.DrawFrontLine => commands.DrawFrontLine(
+                    model, msg.Side, senderId, false, msg.FrontId, msg.Flag, msg.ControlPoints),
+                WarOrderAction.DeleteFrontLine => commands.DeleteFrontLine(model, msg.Side, senderId, false, msg.FrontId, generalAi),
+                WarOrderAction.SetFrontExecute => commands.SetFrontExecute(model, msg.Side, senderId, false, msg.FrontId, msg.Flag),
+                WarOrderAction.FortifyZone => FortifyZoneHost(msg.Side, senderId, false, msg.ZoneId),
+                WarOrderAction.LaunchAirPackage => LaunchAirPackageHost(
+                    msg.Side, senderId, false, (WarAirPackageKind)msg.AirPackageKind, msg.FrontId, msg.ZoneId, msg.BaseZoneId, (WarFormationSize)msg.FormationSize),
+                WarOrderAction.SetAirDoctrine => commands.SetAirDoctrine(
+                    model, msg.Side, senderId, false, (WarAirPriority)msg.AirPriority, (WarFormationSize)msg.FormationSize, SetAirDoctrineHost),
+                WarOrderAction.ApplyEconomyPreset => commands.ApplyEconomyPreset(
+                    model, msg.Side, senderId, false, (WarEconomyPreset)msg.EconomyPreset),
+                _ => new WarOrderResult(false, "Unknown order action"),
+            };
+            if (result.Accepted)
+            {
+                if (action == WarOrderAction.SetCategoryAllocation || action == WarOrderAction.StartFocus ||
+                    action == WarOrderAction.SetDoctrine || action == WarOrderAction.ApplyEconomyPreset)
+                    sideEconomyForceSync = true;
+                SyncGroupSteering(UnitRegistry.allUnits);
+            }
+        }
+        finally
+        {
+            model.EndBatch();
+        }
         return result;
     }
 
@@ -423,6 +498,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             ["categoryFocus"] = SaveCategoryAndFocus(),
             ["drawnFronts"] = SaveDrawnFronts(),
             ["generals"] = SaveGenerals(),
+            ["groups"] = SaveBattleGroups(),
+            ["airDoctrines"] = SaveAirDoctrines(),
         };
     }
 
@@ -508,26 +585,38 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         zoneBuildings.Clear(); foreach (KeyValuePair<int, List<Building>> kvp in built.ZoneBuildings) zoneBuildings[kvp.Key] = kvp.Value;
         model.SetGraph(built.Zones, built.Links, CurrentMissionTime());
         EnsureZoneBuffers(model.Zones.Count);
-        EvaluateZones(0f, applyCaptureHysteresis: false);
-        if (pendingRestore != null) { ApplySaveStub(pendingRestore); pendingRestore = null; }
-        if (steerer != null) steerer.CollectUnitInputs(sideMap, unitInputs, supplyLogistics.IsConvoyVehicle); else unitInputs.Clear();
-        committedUnitInputs.Clear(); committedUnitInputs.AddRange(unitInputs); hasCommittedSweep = true; sweepCursor = 0;
-        model.LocalViewerSide = GetLocalSide();
-        bool living = Living;
-        commands.SeatsClosed = !living;
-        generalAi.Tick(model, unitInputs, 0f, applyDomainCombat: false, living: living);
-        TickFactories(0f);
-        if (living) TickBrigadeLifecycle(now);
-        SyncSideMoraleEffects();
-        // Faction traits are in force from the first minute, not from the first completed focus.
-        foreach (KeyValuePair<byte, WarSideState> kv in model.SideStates) WarFocusTree.SyncFocusEffects(model, kv.Key, kv.Value.Focus.CompletedMask);
-        if (living) generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, now);
-        SyncTrenchDirectives();
-        ApplyUrbanSiegeEffects();
-        UpdateReconAndAssetsIntel();
-        SyncBrigadeSteering();
+        IReadOnlyList<Unit> sharedUnits = UnitRegistry.allUnits;
+        model.BeginBatch();
+        try
+        {
+            EvaluateZones(0f, applyCaptureHysteresis: false, sharedUnits);
+            model.FlushFrontRebuildIfNeeded();
+            if (pendingRestore != null) { ApplySaveStub(pendingRestore); pendingRestore = null; }
+            if (steerer != null) steerer.CollectUnitInputs(sideMap, unitInputs, supplyLogistics.IsConvoyVehicle); else unitInputs.Clear();
+            committedUnitInputs.Clear(); committedUnitInputs.AddRange(unitInputs); hasCommittedSweep = true; sweepCursor = 0;
+            model.LocalViewerSide = GetLocalSide();
+            bool living = Living;
+            commands.SeatsClosed = !living;
+            generalAi.Tick(model, unitInputs, 0f, applyDomainCombat: false, living: living);
+            TickFactories(0f, now, sharedUnits);
+            if (living) TickGroupLifecycle(now, sharedUnits);
+            SyncSideMoraleEffects();
+            // Faction traits are in force from the first minute, not from the first completed focus.
+            foreach (KeyValuePair<byte, WarSideState> kv in model.SideStates) WarFocusTree.SyncFocusEffects(model, kv.Key, kv.Value.Focus.CompletedMask);
+            if (living) generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, now, steerer != null ? steerer.ScheduleRoadRoute : null);
+            if (plantService != null) plantService.ConsumeSharedSweep(sharedUnits);
+            if (airDirector != null && living) airDirector.Tick(model, model.GameTime, sideMap, sharedUnits);
+            SyncTrenchDirectives();
+            ApplyUrbanSiegeEffects();
+            UpdateReconAndAssetsIntel(sharedUnits);
+            SyncGroupSteering(sharedUnits);
+        }
+        finally
+        {
+            model.EndBatch();
+        }
         PublishChanges(now, forceSnapshot: true);
-        logger?.LogInfo($"[War] Graph ready: {model.Zones.Count} zones, {model.Links.Count} links, {model.FrontLines.Count} front(s), {model.Brigades.Count} brigade(s), {model.Generals.Count} general(s).");
+        logger?.LogInfo($"[War] Graph ready: {model.Zones.Count} zones, {model.Links.Count} links, {model.FrontLines.Count} front(s), {model.Groups.Count} group(s), {model.Generals.Count} general(s).");
     }
 
     private void StepServer(float now, float dt)
@@ -541,31 +630,45 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (!hasCommittedSweep)
             StepUnitSweepSlice(int.MaxValue);
 
-        EvaluateZones(dt, applyCaptureHysteresis: true);
-        bool living = Living;
-        commands.SeatsClosed = !living;
-        if (living) supplyLogistics.Tick(model, sideMap, now);
-        IReadOnlyList<WarUnitInput> inputs = steerer != null ? (IReadOnlyList<WarUnitInput>)committedUnitInputs : unitInputs;
-        if (steerer == null) unitInputs.Clear();
-        SyncEventConfig();
-        generalAi.Tick(model, inputs, dt, applyDomainCombat: false, living: living);
-        TickFactories(dt);
-        if (living)
+        IReadOnlyList<Unit> sharedUnits = UnitRegistry.allUnits;
+        model.BeginBatch();
+        try
         {
-            TickBrigadeLifecycle(now);
-            generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, now);
+            EvaluateZones(dt, applyCaptureHysteresis: true, sharedUnits);
+            model.FlushFrontRebuildIfNeeded();
+
+            bool living = Living;
+            commands.SeatsClosed = !living;
+            Action<GroundVehicle, GlobalPosition> routeScheduler = steerer != null ? steerer.ScheduleRoadRoute : null;
+            if (living) supplyLogistics.Tick(model, sideMap, now, routeScheduler);
+            IReadOnlyList<WarUnitInput> inputs = steerer != null ? (IReadOnlyList<WarUnitInput>)committedUnitInputs : unitInputs;
+            if (steerer == null) unitInputs.Clear();
+            SyncEventConfig();
+            generalAi.Tick(model, inputs, dt, applyDomainCombat: false, living: living);
+            TickFactories(dt, now, sharedUnits);
+            if (living)
+            {
+                TickGroupLifecycle(now, sharedUnits);
+                generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, now, routeScheduler);
+            }
+            if (plantService != null) plantService.ConsumeSharedSweep(sharedUnits);
+            if (airDirector != null && living) airDirector.Tick(model, model.GameTime, sideMap, sharedUnits);
+            SyncTrenchDirectives();
+            ApplyUrbanSiegeEffects();
+            TriggerAirAssaultWaves();
+            SyncNavalObjectives();
+            UpdateReconAndAssetsIntel(sharedUnits);
+            SyncGroupSteering(sharedUnits);
         }
-        SyncTrenchDirectives();
-        ApplyUrbanSiegeEffects();
-        TriggerAirAssaultWaves();
-        SyncNavalObjectives();
-        UpdateReconAndAssetsIntel();
+        finally
+        {
+            model.EndBatch();
+        }
         adapters?.NotifyEventTick();
-        SyncBrigadeSteering();
         PublishChanges(now);
     }
 
-    /// <summary>Sends clients what changed since the last send: a full snapshot when the structure changed or the heartbeat is due, else a delta.</summary>
+    /// <summary>Sends clients what changed since the last send: static graph once per GraphId, slim snapshot on structural change, else compact delta.</summary>
     internal void PublishChanges(float now, bool forceSnapshot = false)
     {
         opsPending = false;
@@ -574,41 +677,35 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             baselineReady = false;
             return;
         }
-        int structuralHash = ComputeStructuralHash();
-        // A steady stream of income deltas must not starve late joiners of a full baseline.
-        if (forceSnapshot || !baselineReady || structuralHash != lastStructuralHash || now >= nextHeartbeat)
+        if (model.GraphId != 0 && model.GraphId != lastBroadcastGraphId)
         {
-            WarModelSnapshot snapshot = model.ExportSnapshot();
+            net.BroadcastGraph(model.ExportGraphSnapshot());
+            lastBroadcastGraphId = model.GraphId;
+            forceSnapshot = true;
+        }
+
+        int structuralHash = ComputeStructuralHash();
+        if (forceSnapshot || !baselineReady || structuralHash != lastStructuralHash)
+        {
+            WarModelSnapshot snapshot = model.ExportSnapshot(includeStaticGraph: false);
             lastStructuralHash = structuralHash;
-            SnapshotBaseline(snapshot.Effects);
-            nextHeartbeat = now + SnapshotHeartbeatSeconds;
+            SnapshotBaseline(snapshot.Effects, now, updateSides: true);
             net.BroadcastSnapshot(snapshot);
             return;
         }
-        WarModelDelta delta = BuildZoneDelta(sentRevision, model.Revision, model.GameTime);
-        // Side, contract and brigade changes need not bump the revision, so an unchanged revision alone says nothing.
+        WarModelDelta delta = BuildZoneDelta(sentRevision, model.Revision, model.GameTime, now);
         if (model.Revision == sentRevision && delta.IsEmpty) return;
-        SnapshotBaseline(delta.EffectsChanged ? delta.Effects : prevEffects);
+        SnapshotBaseline(delta.EffectsChanged ? delta.Effects : prevEffects, now, updateSides: delta.SidesChanged);
         net.BroadcastDelta(delta);
     }
 
-    private void SyncBrigadeSteering()
+    private void SyncGroupSteering(IReadOnlyList<Unit> sharedUnits)
     {
         if (steerer == null) return;
-        steerer.SyncBrigades(model, UnitRegistry.allUnits, ResolveEscortPosition);
-        steerer.SyncAssignments(model);
+        steerer.SyncGroups(model, sharedUnits);
     }
 
-    private (bool ok, float x, float z) ResolveEscortPosition(byte side, int slotHint)
-    {
-        if (generalTransit.TryGetTransitGeneralPosition(side, slotHint, out float gx, out float gz))
-            return (true, gx, gz);
-        if (supplyLogistics.TryGetConvoyPosition(side, slotHint, out float cx, out float cz))
-            return (true, cx, cz);
-        return (false, 0f, 0f);
-    }
-
-    private void EvaluateZones(float dt, bool applyCaptureHysteresis)
+    private void EvaluateZones(float dt, bool applyCaptureHysteresis, IReadOnlyList<Unit> sharedUnits)
     {
         IReadOnlyList<Zone> zones = model.Zones;
         int zoneCount = zones.Count;
@@ -649,7 +746,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
         if (!hasCommittedSweep)
         {
-            List<Unit> all = UnitRegistry.allUnits;
+            IReadOnlyList<Unit> all = sharedUnits ?? UnitRegistry.allUnits;
             if (all != null)
             {
                 int count = all.Count;
@@ -784,7 +881,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         { prevOwners = new byte[zoneCount]; prevStrengths = new float[zoneCount]; prevSupplies = new float[zoneCount]; prevHolds = new float[zoneCount]; prevCandidates = new byte[zoneCount]; }
     }
 
-    private void SnapshotBaseline(WarEffectSnapshot[] effects)
+    private void SnapshotBaseline(WarEffectSnapshot[] effects, float now, bool updateSides)
     {
         baselineReady = true;
         prevEffects = effects;
@@ -795,18 +892,35 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         IReadOnlyList<Link> links = model.Links;
         if (prevLinkFlows.Length < links.Count) { prevLinkFlows = new float[links.Count]; prevLinkEntrench = new float[links.Count]; }
         for (int i = 0; i < links.Count; i++) { prevLinkFlows[i] = links[i].SupplyFlow; prevLinkEntrench[i] = links[i].EntrenchProgress; }
-        prevSidesHash = ComputeSidesHash(); prevContractsHash = ComputeContractsHash(); prevWorldEventHash = ComputeWorldEventHash();
+        if (updateSides)
+        {
+            prevSidesHash = ComputeSidesHash();
+            sideEconomyForceSync = false;
+            nextSideEconomySyncAt = now + SideEconomyDeltaIntervalSeconds;
+        }
+        prevContractsHash = ComputeContractsHash(); prevWorldEventHash = ComputeWorldEventHash();
         prevFlaresHash = ComputeFlaresHash(); prevFrontMetaHash = ComputeFrontMetaHash();
-        prevBrigadesStructHash = ComputeBrigadesStructHash(); prevGeneralsStructHash = ComputeGeneralsStructHash();
+        prevGroupsStructHash = ComputeGroupsStructHash(); prevAirPackagesStructHash = ComputeAirPackagesStructHash();
+        prevAirDoctrinesHash = ComputeAirDoctrinesHash(); prevGeneralsStructHash = ComputeGeneralsStructHash();
         prevReconHash = ComputeReconHash(); prevAssetsIntelHash = ComputeAssetsIntelHash();
         prevPools.Clear(); foreach (KeyValuePair<byte, Pool> kvp in model.Pools) prevPools[kvp.Key] = (kvp.Value.Balance, kvp.Value.IncomePerMin, kvp.Value.SpentTotal);
-        prevRegiments.Clear(); for (int i = 0; i < model.Regiments.Count; i++) prevRegiments[model.Regiments[i].Id] = (model.Regiments[i].Readiness, model.Regiments[i].EtaSeconds);
-        prevBrigades.Clear(); for (int i = 0; i < model.Brigades.Count; i++) { Brigade b = model.Brigades[i]; prevBrigades[b.Id] = (b.X, b.Z, b.Readiness, b.AliveCount, b.EtaSeconds); }
+        prevGroups.Clear();
+        for (int i = 0; i < model.Groups.Count; i++)
+        {
+            BattleGroup g = model.Groups[i];
+            prevGroups[g.Id] = (g.X, g.Z, g.Readiness, g.HeadingDeg, g.AliveCount, g.IsSettledHold, g.SpottedByMask);
+        }
+        prevAirPackages.Clear();
+        for (int i = 0; i < model.AirPackages.Count; i++)
+        {
+            WarAirPackage p = model.AirPackages[i];
+            prevAirPackages[p.Id] = (p.Phase, p.X, p.Z, p.HeadingDeg, p.AliveCount, p.SpottedByMask);
+        }
         prevGenerals.Clear(); for (int i = 0; i < model.Generals.Count; i++) { WarGeneral g = model.Generals[i]; prevGenerals[g.Id] = (g.Status, g.X, g.Z, g.TransitEtaS, g.SpottedByMask); }
         prevOffensives.Clear(); for (int i = 0; i < model.Offensives.Count; i++) prevOffensives[model.Offensives[i].Id] = (model.Offensives[i].Phase, model.Offensives[i].Progress, model.Offensives[i].BuildUpRemainingS);
     }
 
-    private WarModelDelta BuildZoneDelta(int baseRevision, int newRevision, float gameTime)
+    private WarModelDelta BuildZoneDelta(int baseRevision, int newRevision, float gameTime, float now)
     {
         IReadOnlyList<Zone> zones = model.Zones; zoneDeltas.Clear(); bool ownerChanged = false;
         for (int i = 0; i < zones.Count; i++)
@@ -845,15 +959,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 MathF.Abs(kvp.Value.IncomePerMin - prev.Income) > 0.05f || MathF.Abs(kvp.Value.SpentTotal - prev.Spent) > 0.05f)
                 poolScratch.Add(new WarPoolSnapshot { Side = kvp.Key, Balance = kvp.Value.Balance, IncomePerMin = kvp.Value.IncomePerMin, SpentTotal = kvp.Value.SpentTotal });
 
-        regimentDeltaScratch.Clear();
-        IReadOnlyList<Regiment> regs = model.Regiments;
-        for (int i = 0; i < regs.Count; i++)
-        {
-            Regiment r = regs[i];
-            if (!prevRegiments.TryGetValue(r.Id, out var prev) || MathF.Abs(r.Readiness - prev.Readiness) > WarRules.StrengthChangeEpsilon || MathF.Abs(r.EtaSeconds - prev.Eta) > 0.5f)
-                regimentDeltaScratch.Add(new WarRegimentDelta { RegimentId = r.Id, Readiness = r.Readiness, EtaSeconds = r.EtaSeconds });
-        }
-
         offensiveDeltaScratch.Clear();
         IReadOnlyList<Offensive> offs = model.Offensives;
         for (int i = 0; i < offs.Count; i++)
@@ -864,23 +969,47 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 offensiveDeltaScratch.Add(new WarOffensiveDelta { OffensiveId = o.Id, Phase = o.Phase, Progress = o.Progress, BuildUpRemainingS = o.BuildUpRemainingS });
         }
 
-        brigadeDeltaScratch.Clear();
-        bool brigadesChanged = ComputeBrigadesStructHash() != prevBrigadesStructHash;
-        if (!brigadesChanged)
+        groupDeltaScratch.Clear();
+        bool groupsChanged = ComputeGroupsStructHash() != prevGroupsStructHash;
+        if (!groupsChanged)
         {
-            IReadOnlyList<Brigade> brigs = model.Brigades;
-            for (int i = 0; i < brigs.Count; i++)
+            IReadOnlyList<BattleGroup> grps = model.Groups;
+            for (int i = 0; i < grps.Count; i++)
             {
-                Brigade b = brigs[i];
-                if (!prevBrigades.TryGetValue(b.Id, out var prev) ||
-                    MathF.Abs(b.X - prev.X) > 15f || MathF.Abs(b.Z - prev.Z) > 15f ||
-                    MathF.Abs(b.Readiness - prev.Readiness) > WarRules.StrengthChangeEpsilon ||
-                    b.AliveCount != prev.Alive || MathF.Abs(b.EtaSeconds - prev.Eta) > 1f)
+                BattleGroup g = grps[i];
+                if (!prevGroups.TryGetValue(g.Id, out var prev) ||
+                    MathF.Abs(g.X - prev.X) > 20f || MathF.Abs(g.Z - prev.Z) > 20f ||
+                    MathF.Abs(g.Readiness - prev.Readiness) > WarRules.StrengthChangeEpsilon ||
+                    MathF.Abs(g.HeadingDeg - prev.Heading) > 8f ||
+                    g.AliveCount != prev.Alive || g.IsSettledHold != prev.Settled || g.SpottedByMask != prev.Mask)
                 {
-                    brigadeDeltaScratch.Add(new WarBrigadeDelta
+                    groupDeltaScratch.Add(new WarGroupDelta
                     {
-                        BrigadeId = b.Id, X = b.X, Z = b.Z, Readiness = b.Readiness,
-                        AliveCount = b.AliveCount, EtaSeconds = b.EtaSeconds,
+                        GroupId = g.Id, X = g.X, Z = g.Z, Readiness = g.Readiness,
+                        HeadingDeg = g.HeadingDeg, AliveCount = g.AliveCount,
+                        IsSettledHold = g.IsSettledHold, SpottedByMask = g.SpottedByMask,
+                    });
+                }
+            }
+        }
+
+        airPackageDeltaScratch.Clear();
+        bool airPackagesChanged = ComputeAirPackagesStructHash() != prevAirPackagesStructHash;
+        if (!airPackagesChanged)
+        {
+            IReadOnlyList<WarAirPackage> pkgs = model.AirPackages;
+            for (int i = 0; i < pkgs.Count; i++)
+            {
+                WarAirPackage p = pkgs[i];
+                if (!prevAirPackages.TryGetValue(p.Id, out var prev) ||
+                    p.Phase != prev.Phase || p.AliveCount != prev.Alive || p.SpottedByMask != prev.Mask ||
+                    MathF.Abs(p.X - prev.X) > 35f || MathF.Abs(p.Z - prev.Z) > 35f ||
+                    MathF.Abs(p.HeadingDeg - prev.Heading) > 8f)
+                {
+                    airPackageDeltaScratch.Add(new WarAirPackageDelta
+                    {
+                        PackageId = p.Id, Phase = p.Phase, X = p.X, Z = p.Z,
+                        HeadingDeg = p.HeadingDeg, AliveCount = p.AliveCount, SpottedByMask = p.SpottedByMask,
                     });
                 }
             }
@@ -908,12 +1037,22 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }
         }
 
-        WarBrigadeSnapshot[] fullBrigades = Array.Empty<WarBrigadeSnapshot>();
-        if (brigadesChanged && model.Brigades.Count > 0)
+        WarGroupSnapshot[] fullGroups = Array.Empty<WarGroupSnapshot>();
+        if (groupsChanged && model.Groups.Count > 0)
         {
-            fullBrigades = new WarBrigadeSnapshot[model.Brigades.Count];
-            for (int i = 0; i < model.Brigades.Count; i++) fullBrigades[i] = WarModel.ExportBrigade(model.Brigades[i]);
+            fullGroups = new WarGroupSnapshot[model.Groups.Count];
+            for (int i = 0; i < model.Groups.Count; i++) fullGroups[i] = WarModel.ExportGroup(model.Groups[i]);
         }
+
+        WarAirPackageSnapshot[] fullAirPackages = Array.Empty<WarAirPackageSnapshot>();
+        if (airPackagesChanged && model.AirPackages.Count > 0)
+        {
+            fullAirPackages = new WarAirPackageSnapshot[model.AirPackages.Count];
+            for (int i = 0; i < model.AirPackages.Count; i++) fullAirPackages[i] = WarModel.ExportAirPackage(model.AirPackages[i]);
+        }
+
+        bool airDoctrinesChanged = ComputeAirDoctrinesHash() != prevAirDoctrinesHash;
+        WarAirDoctrineSnapshot[] fullAirDoctrines = airDoctrinesChanged ? model.ExportAirDoctrines() : Array.Empty<WarAirDoctrineSnapshot>();
 
         WarGeneralSnapshot[] fullGenerals = Array.Empty<WarGeneralSnapshot>();
         if (generalsChanged && model.Generals.Count > 0)
@@ -934,21 +1073,28 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         WarEffectSnapshot[] effects = model.ExportEffects(prevEffects);
         bool effectsChanged = !ReferenceEquals(effects, prevEffects);
 
-        bool sidesChanged = ComputeSidesHash() != prevSidesHash, contractsChanged = ComputeContractsHash() != prevContractsHash,
-            worldChanged = ComputeWorldEventHash() != prevWorldEventHash, flaresChanged = ComputeFlaresHash() != prevFlaresHash;
+        bool sidesChanged = (sideEconomyForceSync || now >= nextSideEconomySyncAt) && ComputeSidesHash() != prevSidesHash;
+        bool contractsChanged = ComputeContractsHash() != prevContractsHash;
+        bool worldChanged = ComputeWorldEventHash() != prevWorldEventHash;
+        bool flaresChanged = ComputeFlaresHash() != prevFlaresHash;
         return new WarModelDelta
         {
-            BaseRevision = baseRevision, NewRevision = newRevision, GameTime = gameTime,
+            GraphId = model.GraphId,
+            BaseRevision = baseRevision, NewRevision = newRevision,
+            TopologyRevision = model.TopologyRevision, CountersRevision = model.CountersRevision,
+            GameTime = gameTime,
             ZoneDeltas = zoneDeltas.Count > 0 ? zoneDeltas.ToArray() : Array.Empty<WarZoneDelta>(),
             LinkDeltas = linkDeltaScratch.Count > 0 ? linkDeltaScratch.ToArray() : Array.Empty<WarLinkDelta>(),
             Pools = poolScratch.Count > 0 ? poolScratch.ToArray() : Array.Empty<WarPoolSnapshot>(),
-            RegimentDeltas = regimentDeltaScratch.Count > 0 ? regimentDeltaScratch.ToArray() : Array.Empty<WarRegimentDelta>(),
-            BrigadeDeltas = brigadeDeltaScratch.Count > 0 ? brigadeDeltaScratch.ToArray() : Array.Empty<WarBrigadeDelta>(),
+            GroupDeltas = groupDeltaScratch.Count > 0 ? groupDeltaScratch.ToArray() : Array.Empty<WarGroupDelta>(),
+            AirPackageDeltas = airPackageDeltaScratch.Count > 0 ? airPackageDeltaScratch.ToArray() : Array.Empty<WarAirPackageDelta>(),
             GeneralDeltas = generalDeltaScratch.Count > 0 ? generalDeltaScratch.ToArray() : Array.Empty<WarGeneralDelta>(),
             OffensiveDeltas = offensiveDeltaScratch.Count > 0 ? offensiveDeltaScratch.ToArray() : Array.Empty<WarOffensiveDelta>(),
             EffectsChanged = effectsChanged, Effects = effectsChanged ? effects : Array.Empty<WarEffectSnapshot>(),
             FrontsChanged = ownerChanged || frontMetaChanged, Fronts = fronts,
-            BrigadesChanged = brigadesChanged, Brigades = fullBrigades,
+            GroupsChanged = groupsChanged, Groups = fullGroups,
+            AirPackagesChanged = airPackagesChanged, AirPackages = fullAirPackages,
+            AirDoctrinesChanged = airDoctrinesChanged, AirDoctrines = fullAirDoctrines,
             GeneralsChanged = generalsChanged, Generals = fullGenerals,
             ReconChanged = reconChanged, ReconZones = reconSnaps,
             AssetsIntelChanged = assetsChanged, AssetsIntel = assetsChanged ? model.ExportAssetsIntel() : default,
@@ -995,6 +1141,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             for (int i = 0; i < savedLinks.Count; i++)
                 if (savedLinks[i] is JObject l && TryCycleNumber(l["entrench"], out float entrench))
                     model.UpdateLinkEntrench(SavedInt(l, "id"), entrench);
+        if (obj["drawnFronts"] is JArray drawn) RestoreDrawnFronts(drawn);
         if (obj["directives"] is JArray directives) RestoreDirectives(directives);
         idleFactories.Clear();
         if (obj["idleFactories"] is JArray idle)
@@ -1003,8 +1150,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                     idleFactories.Add(id);
         if (obj["categoryFocus"] is JArray catFocus) RestoreCategoryAndFocus(catFocus);
         if (obj["pools"] is JArray pools) RestorePools(pools);
-        if (obj["drawnFronts"] is JArray drawn) RestoreDrawnFronts(drawn);
         if (obj["generals"] is JArray savedGens) RestoreGenerals(savedGens);
+        if (obj["groups"] is JArray savedGroups) RestoreBattleGroups(savedGroups);
+        if (obj["airDoctrines"] is JArray savedAirDocs) RestoreAirDoctrines(savedAirDocs);
     }
 
     // Front IDs are allocated as ownership changes. Reattach only to the same side, HQ and boundary.
@@ -1192,6 +1340,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         byte killerSide = ResolveKillerSide(victim, out FactionHQ killerHq, out Player killerPlayer);
 
         // Check physical General Command Truck / Helo death first (permanent KIA).
+        ulong completedBeforeKill = 0UL;
+        int contractCountBeforeKill = model.Contracts.Count;
+        for (int i = 0; i < contractCountBeforeKill && i < 64; i++)
+            if (model.Contracts[i].Status == WarContractStatus.Completed) completedBeforeKill |= 1UL << i;
         if (generalTransit.HandleUnitKilled(model, victim, killerSide, out WarGeneral killedGen))
         {
             SyncSideMoraleEffects();
@@ -1201,12 +1353,19 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 for (int i = 0; i < model.Contracts.Count; i++)
                 {
                     WarContract c = model.Contracts[i];
+                    bool newlyCompleted = c.Status == WarContractStatus.Completed && (i >= 64 || (completedBeforeKill & (1UL << i)) == 0UL);
                     if (c.Side == killerSide && c.Kind == WarContractKind.VipStrike &&
                         string.Equals(c.SourceTag, vipTag, StringComparison.Ordinal))
                     {
                         if (c.Money > 0) TreasuryCredit.Add(killerHq, c.Money);
                         if (killerPlayer != null && c.Xp > 0) killerPlayer.AddAllocation(c.Xp);
                         if (HudBus.Bound) HudBus.Notice("operations", HudTone.Ready, $"VIP Strike complete: {c.Title}", null);
+                        if (newlyCompleted)
+                            WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
+                    }
+                    else if (newlyCompleted && c.Side == killerSide && c.Kind == WarContractKind.StrikeHq)
+                    {
+                        WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
                     }
                 }
             }
@@ -1264,6 +1423,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 WarTheaterRules.AdjustMorale(model, killerSide, 4f); SyncSideMoraleEffects();
                 if (killerHq != null && c.Money > 0) TreasuryCredit.Add(killerHq, c.Money);
                 if (killerPlayer != null && c.Xp > 0) killerPlayer.AddAllocation(c.Xp);
+                WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
                 if (HudBus.Bound) HudBus.Notice("operations", HudTone.Ready, $"Contract complete: {c.Title}", null);
             }
             model.MarkDirty();
@@ -1393,15 +1553,16 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private bool HasEngineerSupportOnFront(Front f, WarPoint[] pts)
     {
         const float radiusSq = 2800f * 2800f;
-        for (int i = 0; i < model.Brigades.Count; i++)
+        for (int i = 0; i < model.Groups.Count; i++)
         {
-            Brigade b = model.Brigades[i];
-            if (b.Side != f.Side || b.Template != WarBrigadeTemplate.Engineer || b.AliveCount <= 0) continue;
-            if (b.FrontId == f.Id) return true;
+            BattleGroup g = model.Groups[i];
+            if (g.Side != f.Side || g.AliveCount <= 0) continue;
+            if (g.Template != WarGroupTemplate.AssaultRecon && g.Template != WarGroupTemplate.Logistics) continue;
+            if (g.FrontId == f.Id) return true;
             for (int p = 0; p < pts.Length; p++)
             {
-                float dx = b.X - pts[p].X;
-                float dz = b.Z - pts[p].Z;
+                float dx = g.X - pts[p].X;
+                float dz = g.Z - pts[p].Z;
                 if (dx * dx + dz * dz <= radiusSq) return true;
             }
         }
@@ -1441,19 +1602,21 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             float nestRatio = intact / (float)Math.Max(1, initial);
             float baseUrbanBonus = 0.08f * tier * nestRatio * ZoneGarrisonManager.SiegeScale;
 
-            // Add Garrison Brigade & City General defensive synergy.
-            float garrisonBrigadeBonus = 0f;
-            for (int b = 0; b < model.Brigades.Count; b++)
+            // Add Garrison Battle Group & City General defensive synergy.
+            float garrisonGroupBonus = 0f;
+            for (int gIdx = 0; gIdx < model.Groups.Count; gIdx++)
             {
-                Brigade brig = model.Brigades[b];
-                if (brig.Side == z.Owner && brig.AliveCount > 0 &&
-                    brig.Mission == WarBrigadeMission.Garrison && brig.TargetZoneId == z.Id)
+                BattleGroup grp = model.Groups[gIdx];
+                if (grp.Side == z.Owner && grp.AliveCount > 0 &&
+                    grp.Mission == WarGroupMission.Garrison && grp.TargetZoneId == z.Id)
                 {
-                    garrisonBrigadeBonus += brig.Template == WarBrigadeTemplate.UrbanAssault ? 0.14f : 0.08f;
+                    garrisonGroupBonus += grp.Template == WarGroupTemplate.AssaultRecon || grp.Template == WarGroupTemplate.Armor
+                        ? 0.14f
+                        : 0.08f;
                 }
             }
 
-            float factor = 1f + Math.Clamp(baseUrbanBonus + garrisonBrigadeBonus, 0f, 0.65f);
+            float factor = 1f + Math.Clamp(baseUrbanBonus + garrisonGroupBonus, 0f, 0.65f);
             if (MathF.Abs(model.EvaluateStat(WarEffectTargetKind.Zone, z.Id, "defense", 1f, out _) - factor) > 0.02f)
             {
                 model.RemoveEffectsBySource(src);
@@ -1466,8 +1629,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     private void TriggerAirAssaultWaves()
     {
-        AirAssaultController airAssault = AirAssaultController.Instance;
-        if (airAssault == null) return;
+        if (airDirector == null || !Living) return;
 
         for (int i = 0; i < model.Offensives.Count; i++)
         {
@@ -1476,17 +1638,18 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             Front front = WarOrders.FindSideFront(model, off.Side, off.FrontId);
             if (front == null || !front.ExecutePlan || !front.Directive.AllowsOffensive ||
                 !model.TryGetZone(WarGeneralAi.GetCurrentTargetZoneId(model, off), out Zone tz) || tz.Owner == off.Side) continue;
-            FactionHQ hq = FindHqForSide(off.Side);
-            if (hq == null) continue;
-            if (airAssault.HasActiveWarAssaultForZone(tz.Id)) continue;
 
-            // Launch real UH-90 Ibis / VTOL helicopter from front HQ zone (or nearest friendly airbase) to target LZ.
-            Vector3 launchLocal = model.TryGetZone(front.HqZoneId, out Zone launchZone)
-                ? new GlobalPosition(launchZone.X, 0f, launchZone.Z).ToLocalPosition()
-                : new GlobalPosition(tz.X, 0f, tz.Z).ToLocalPosition();
-            Vector3 lzLocal = new GlobalPosition(tz.X, 0f, tz.Z).ToLocalPosition();
-
-            if (airAssault.TryLaunchWarAirAssault(hq, launchLocal, lzLocal, tz.Id))
+            WarOrderResult res = airDirector.TryLaunchPackage(
+                model,
+                sideMap,
+                off.Side,
+                WarAirPackageKind.HeloAirAssault,
+                off.FrontId,
+                tz.Id,
+                0,
+                WarFormationSize.Flight4,
+                playerOrdered: false);
+            if (res.Accepted)
             {
                 launchedAirAssaultIds.Add(off.Id);
                 model.EmitBattleFlare(tz.X, tz.Z, tz.Id, off.Side, 25f);
@@ -1494,7 +1657,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         }
     }
 
-    private void UpdateReconAndAssetsIntel()
+    private void UpdateReconAndAssetsIntel(IReadOnlyList<Unit> sharedUnits)
     {
         if (!GameAccess.IsServer() || !model.HasGraph) return;
 
@@ -1502,7 +1665,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         TrenchWarDirectiveFeed trenchFeed = GroundControlBridge.TrenchDirectives;
         IReadOnlyList<Zone> zones = model.Zones;
 
-        // 1. Update per-side FOW zone recon from FactionHQ.trackingDatabase.
+        // Reset dynamic enemy spotted masks before refreshing from each viewer's live trackingDatabase.
+        for (int i = 0; i < model.Groups.Count; i++)
+            model.Groups[i].SpottedByMask = 0;
+        for (int i = 0; i < model.AirPackages.Count; i++)
+            model.AirPackages[i].SpottedByMask = 0;
+
+        // 1. Update per-side FOW zone recon, Battle Group spotted masks, and Air Package spotted masks.
         foreach (byte viewerSide in model.SideStates.Keys)
         {
             FactionHQ viewerHq = FindHqForSide(viewerSide);
@@ -1511,9 +1680,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             reconZoneCountScratch.Clear();
             reconZoneConfScratch.Clear();
 
-            if (viewerHq.trackingDatabase != null)
+            var trackingDb = viewerHq.trackingDatabase;
+            if (trackingDb != null)
             {
-                foreach (KeyValuePair<PersistentID, TrackingInfo> kv in viewerHq.trackingDatabase)
+                foreach (KeyValuePair<PersistentID, TrackingInfo> kv in trackingDb)
                 {
                     TrackingInfo ti = kv.Value;
                     if (ti == null) continue;
@@ -1540,6 +1710,44 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                         }
                     }
                 }
+
+                // Mark enemy Battle Groups spotted when any constituent vehicle is tracked by this viewer HQ.
+                for (int gi = 0; gi < model.Groups.Count; gi++)
+                {
+                    BattleGroup g = model.Groups[gi];
+                    if (g.Side == viewerSide || g.UnitIds == null || g.UnitIds.Length == 0) continue;
+                    for (int u = 0; u < g.UnitIds.Length; u++)
+                    {
+                        int rawPid = g.UnitIds[u];
+                        if (rawPid <= 0) continue;
+                        var pid = new PersistentID { Id = (uint)rawPid };
+                        if (trackingDb.TryGetValue(pid, out TrackingInfo ti) && ti != null &&
+                            (ti.Observed() || (now - ti.lastSpottedTime) <= 60f))
+                        {
+                            g.SetSpottedBy(viewerSide, true);
+                            break;
+                        }
+                    }
+                }
+
+                // Mark enemy Air Packages spotted when any constituent aircraft is tracked by this viewer HQ.
+                for (int ai = 0; ai < model.AirPackages.Count; ai++)
+                {
+                    WarAirPackage pkg = model.AirPackages[ai];
+                    if (pkg.Side == viewerSide || pkg.UnitIds == null || pkg.UnitIds.Length == 0) continue;
+                    for (int u = 0; u < pkg.UnitIds.Length; u++)
+                    {
+                        int rawPid = pkg.UnitIds[u];
+                        if (rawPid <= 0) continue;
+                        var pid = new PersistentID { Id = (uint)rawPid };
+                        if (trackingDb.TryGetValue(pid, out TrackingInfo ti) && ti != null &&
+                            (ti.Observed() || (now - ti.lastSpottedTime) <= 45f))
+                        {
+                            pkg.SetSpottedBy(viewerSide, true);
+                            break;
+                        }
+                    }
+                }
             }
 
             for (int zi = 0; zi < zones.Count; zi++)
@@ -1559,41 +1767,84 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }
         }
 
-        // 2. Compute read-only Theater Assets Intel (naval patrols/screens, air sorties, trenches, urban sieges).
-        byte localSide = GetLocalSide();
-        if (localSide == 0) localSide = 1;
-        FactionHQ localHq = FindHqForSide(localSide);
-
-        int navalPatrols = 0, navalScreens = 0, friendlyAir = 0, enemyAirSpotted = 0;
-        List<Unit> all = UnitRegistry.allUnits;
-        if (all != null)
-        {
-            for (int i = 0; i < all.Count; i++)
-            {
-                Unit u = all[i];
-                if (u == null || u.disabled || u.NetworkHQ == null) continue;
-                byte side = sideMap.SideOf(u.NetworkHQ);
-                if (u is Ship)
-                {
-                    if (side == localSide) navalPatrols++;
-                    else if (localHq != null && localHq.IsTargetBeingTracked(u)) navalScreens++;
-                }
-                else if (u is Aircraft)
-                {
-                    if (side == localSide) friendlyAir++;
-                    else if (localHq != null && localHq.IsTargetBeingTracked(u)) enemyAirSpotted++;
-                }
-            }
-        }
-
+        // 2. Compute per-side FOW-clean Theater Assets Intel so clients never receive host's perspective.
         int activeTrenches = trenchFeed.CountActiveLines();
         int activeSieges = 0;
         for (int i = 0; i < zones.Count; i++)
             if (ZoneGarrisonManager.TierForZone(zones[i].Id) > 0 && ZoneGarrisonManager.IntactNestsForZone(zones[i].Id) > 0)
                 activeSieges++;
 
-        model.SetAssetsIntel(new WarTheaterAssetsIntelView(
-            navalPatrols, navalScreens, friendlyAir, enemyAirSpotted, activeTrenches, activeSieges));
+        IReadOnlyList<Unit> all = sharedUnits ?? UnitRegistry.allUnits;
+        byte localSide = GetLocalSide();
+        if (localSide == 0) localSide = 1;
+
+        int sideCount = 0;
+        foreach (byte viewerSide in model.SideStates.Keys)
+        {
+            if (viewerSide == 0 || sideCount >= MaxTrackedSides) continue;
+            intelSideScratch[sideCount] = viewerSide;
+            intelHqScratch[sideCount] = FindHqForSide(viewerSide);
+            intelNavalPatrolScratch[sideCount] = 0;
+            intelNavalScreenScratch[sideCount] = 0;
+            intelFriendlyAirScratch[sideCount] = 0;
+            intelEnemyAirScratch[sideCount] = 0;
+            sideCount++;
+        }
+
+        // Single pass over sharedUnits for all sides (skipping ground vehicles & buildings immediately).
+        if (all != null && sideCount > 0)
+        {
+            int totalUnits = all.Count;
+            for (int i = 0; i < totalUnits; i++)
+            {
+                Unit u = all[i];
+                if (u == null || u.disabled || u.NetworkHQ == null) continue;
+                bool isShip = u is Ship;
+                bool isAir = !isShip && u is Aircraft;
+                if (!isShip && !isAir) continue;
+
+                byte side = sideMap.SideOf(u.NetworkHQ);
+                for (int s = 0; s < sideCount; s++)
+                {
+                    byte viewerSide = intelSideScratch[s];
+                    FactionHQ viewerHq = intelHqScratch[s];
+                    if (isShip)
+                    {
+                        if (side == viewerSide) intelNavalPatrolScratch[s]++;
+                        else if (viewerHq != null && viewerHq.IsTargetBeingTracked(u)) intelNavalScreenScratch[s]++;
+                    }
+                    else
+                    {
+                        if (side == viewerSide) intelFriendlyAirScratch[s]++;
+                        else if (viewerHq != null && viewerHq.IsTargetBeingTracked(u)) intelEnemyAirScratch[s]++;
+                    }
+                }
+            }
+        }
+
+        bool airDirectorReady = airDirector != null && (airDirector is not UnityEngine.Object airObj || airObj != null);
+        for (int s = 0; s < sideCount; s++)
+        {
+            byte viewerSide = intelSideScratch[s];
+            int friendlyAir = intelFriendlyAirScratch[s];
+            int enemyAirSpotted = intelEnemyAirScratch[s];
+            if (airDirectorReady)
+            {
+                airDirector.CountSideAirTelemetry(viewerSide, out int dirFriendly, out int dirEnemy);
+                if (dirFriendly > friendlyAir) friendlyAir = dirFriendly;
+                if (dirEnemy > enemyAirSpotted) enemyAirSpotted = dirEnemy;
+
+                WarAirDoctrineView docView = airDirector.ReadDoctrineView(model, sideMap, viewerSide);
+                model.SetAirDoctrineTelemetry(viewerSide, docView.MaxAircraft, docView.ReadyAirframesFixed, docView.ReadyAirframesRotary);
+            }
+
+            var intelView = new WarTheaterAssetsIntelView(
+                intelNavalPatrolScratch[s], intelNavalScreenScratch[s],
+                friendlyAir, enemyAirSpotted, activeTrenches, activeSieges);
+            model.SetAssetsIntelForSide(viewerSide, intelView);
+            if (viewerSide == localSide)
+                model.SetAssetsIntel(intelView);
+        }
     }
 
     private void SyncNavalObjectives()
@@ -1677,19 +1928,48 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         }
     }
 
-    private int ComputeBrigadesStructHash()
+    private int ComputeGroupsStructHash()
     {
         unchecked
         {
-            int h = 17 + model.Brigades.Count * 31;
-            for (int i = 0; i < model.Brigades.Count; i++)
+            int h = 17 + model.Groups.Count * 31;
+            for (int i = 0; i < model.Groups.Count; i++)
             {
-                Brigade b = model.Brigades[i];
-                h = h * 31 + b.Id + b.Side * 7 + b.FrontId * 13 + b.TargetZoneId * 17 + b.TargetLinkId * 19;
-                h = h * 31 + (int)b.Mission * 23 + (int)b.Stance * 29 + (b.HasMicroOrder ? 1 : 0) + b.FocusUnitId;
-                h = h * 31 + b.MaxCount + b.UnitIds.Length * 3;
-                if (b.HasMicroOrder)
-                    h = h * 31 + (int)MathF.Round(b.MicroTargetX * 0.1f) + (int)MathF.Round(b.MicroTargetZ * 0.1f);
+                BattleGroup g = model.Groups[i];
+                h = h * 31 + g.Id + g.Side * 7 + g.FrontId * 13 + g.FrontSlotIndex * 17 + g.TargetZoneId * 19;
+                h = h * 31 + (int)g.Template * 5 + (int)g.Mission * 23 + (int)g.Stance * 29;
+                h = h * 31 + g.MaxCount + g.LeaderUnitId * 3 + g.UnitIds.Length * 11 + g.SpottedByMask * 37;
+            }
+            return h;
+        }
+    }
+
+    private int ComputeAirPackagesStructHash()
+    {
+        unchecked
+        {
+            int h = 17 + model.AirPackages.Count * 31;
+            for (int i = 0; i < model.AirPackages.Count; i++)
+            {
+                WarAirPackage p = model.AirPackages[i];
+                h = h * 31 + p.Id + p.Side * 7 + (int)p.Kind * 13 + p.TargetFrontId * 17 + p.TargetZoneId * 19;
+                h = h * 31 + p.BaseZoneId * 5 + p.PlannedCount * 11 + p.LeaderUnitId * 3 + (p.PlayerOrdered ? 1 : 0) + p.SpottedByMask * 37;
+            }
+            return h;
+        }
+    }
+
+    private int ComputeAirDoctrinesHash()
+    {
+        unchecked
+        {
+            int h = 17 + model.AirDoctrines.Count * 31;
+            for (int i = 0; i < model.AirDoctrines.Count; i++)
+            {
+                WarAirDoctrineState d = model.AirDoctrines[i];
+                h = h * 31 + d.Side + (int)d.Priority * 7 + (int)d.FormationSize * 13;
+                if (model.TryGetAirDoctrineTelemetry(d.Side, out WarAirDoctrineSnapshot tel))
+                    h = h * 31 + tel.MaxAircraft * 17 + tel.ReadyAirframesFixed * 23 + tel.ReadyAirframesRotary * 29;
             }
             return h;
         }
@@ -1728,9 +2008,23 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     {
         unchecked
         {
-            WarTheaterAssetsIntelView a = model.AssetsIntel;
-            return 17 + a.NavalPatrols * 3 + a.NavalScreens * 7 + a.FriendlyAirSorties * 13 +
-                a.EnemyAirSpotted * 17 + a.ActiveTrenchLines * 23 + a.ActiveUrbanSieges * 29;
+            int h = 17;
+            bool hashedAnySide = false;
+            for (byte s = 1; s < MaxTrackedSides; s++)
+            {
+                if (!model.SideStates.ContainsKey(s)) continue;
+                hashedAnySide = true;
+                WarTheaterAssetsIntelView a = model.GetAssetsIntelForSide(s);
+                h = h * 31 + s + a.NavalPatrols * 3 + a.NavalScreens * 7 + a.FriendlyAirSorties * 13 +
+                    a.EnemyAirSpotted * 17 + a.ActiveTrenchLines * 23 + a.ActiveUrbanSieges * 29;
+            }
+            if (!hashedAnySide)
+            {
+                WarTheaterAssetsIntelView a = model.AssetsIntel;
+                h = h * 31 + a.NavalPatrols * 3 + a.NavalScreens * 7 + a.FriendlyAirSorties * 13 +
+                    a.EnemyAirSpotted * 17 + a.ActiveTrenchLines * 23 + a.ActiveUrbanSieges * 29;
+            }
+            return h;
         }
     }
     private int ComputeSidesHash()
@@ -1743,13 +2037,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             {
                 WarSideState st = kv.Value;
                 h = h * 31 + st.Side + (int)MathF.Round(st.Morale * 10f) + (int)st.Doctrine * 7;
-                h = h * 31 + st.Focus.ActiveFocusId + st.Focus.CompletedMask.GetHashCode() + (int)MathF.Floor(st.Focus.ActiveElapsedSec * 0.5f);
+                h = h * 31 + st.Focus.ActiveFocusId + st.Focus.CompletedMask.GetHashCode();
                 h = h * 31 + st.Production.IntactFactories * 3 + st.Production.DamagedFactories * 5 +
                     (int)MathF.Round(st.Production.SyntheticCapacity * 100f) +
                     (int)MathF.Round(st.Production.IndustrialEfficiencyPct * 10f) * 7;
                 for (int c = 0; c < WarCategoryProduction.CategoryCount; c++)
                     h = h * 31 + st.Production.Points[c] + st.Production.CategoryStocks[c] * 7;
-                h = h * 31 + (int)MathF.Round(st.Economy.GdpMillions) + (int)MathF.Round(st.Economy.Funds * 2f) + st.Economy.ManpowerCasualties;
+                h = h * 31 + (int)MathF.Round(st.Economy.GdpMillions) + (int)MathF.Round(st.Economy.Funds) + st.Economy.ManpowerCasualties;
                 h = h * 31 + (int)MathF.Floor(st.Economy.NextHistorySampleAt);
             }
             return h;
@@ -1763,12 +2057,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     {
         unchecked
         {
-            int h = 17;
-            // Only what a delta cannot carry. Owners, fronts, sides, contracts, the world event, brigades and generals ride in
-            // BuildZoneDelta: hashing them here (funds and production points move every tick) sent a 13-32 KB snapshot every tick.
-            // Idle factories and extra products never reach clients, so they need no send at all.
+            int h = 17 + model.GraphId * 31;
+            // Only what a delta cannot carry: GraphId, command seats, and offensive creation/cancellation.
             for (byte s = 1; s < MaxTrackedSides; s++) { GeneralSeatState seat = commands.GetOrCreateSeat(s); h = h * 31 + (seat.HasPlayerSeat ? 1 : 0) + (seat.SeatLocked ? 2 : 0) + seat.HolderPlayerId.GetHashCode(); }
-            for (int i = 0; i < model.Regiments.Count; i++) { Regiment r = model.Regiments[i]; h = h * 31 + r.Id + r.FrontId * 7 + (int)r.Role * 13 + r.ZoneId + r.UnitIds.Length; }
             for (int i = 0; i < model.Offensives.Count; i++) { Offensive o = model.Offensives[i]; h = h * 31 + o.Id + o.FrontId * 7 + o.PathZoneIds.Length + (o.IsAirAssault ? 1 : 0); }
             return h;
         }
@@ -1788,6 +2079,16 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             model.TryGetZoneView,
             model.TryGetPoolView,
             ResetForScene);
+        WarState.BindRevisions(
+            () => model.TopologyRevision,
+            () => model.CountersRevision);
+        WarState.BindViewerSnapshot(() =>
+        {
+            byte side = GetLocalSide();
+            model.LocalViewerSide = side;
+            return GameAccess.IsServer() ? model.ToViewerSnapshotView(side) : model.ToSnapshotView();
+        });
+        WarState.BindClustering(GroundControlBridge.IsClusteredGroundUnit);
         WarState.BindSeatAndOrders(
             GetLocalSide,
             GetSeatView,
@@ -1810,6 +2111,14 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             SetFrontExecuteLocal,
             AssignGeneralLocal,
             FortifyZoneLocal);
+        WarState.BindGroupsAndAir(
+            ReadGroupTemplatesView,
+            DeployGroupLocal,
+            CommandGroupLocal,
+            ReadAirDoctrineLocal,
+            LaunchAirPackageLocal,
+            SetAirDoctrineLocal,
+            ApplyEconomyPresetLocal);
         Adapters.BindCategoryAndFocus();
         WarState.BindWarOpsHost(
             TrySpendPoolHost,
@@ -1904,6 +2213,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         opsPending = true;
     }
 
+    internal byte LocalSide => GetLocalSide();
     private byte GetLocalSide() => GameAccess.TryGetLocalFaction(out FactionHQ hq) ? sideMap.SideOf(hq) : (byte)0;
 
     private WarSeatView GetSeatView(byte side)
@@ -1993,6 +2303,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0 || side != localSide) return new WarOrderResult(false, "Join the faction to set doctrine");
         if (!GameAccess.IsServer()) return SendRemoteOrder(new WarOrderMessage { Action = (byte)WarOrderAction.SetDoctrine, Side = side, Doctrine = (byte)doctrine }, "Doctrine order sent");
         WarOrderResult res = commands.SetDoctrine(model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, doctrine);
+        if (res.Accepted) sideEconomyForceSync = true;
         FinishLocalAction(res);
         return res;
     }
@@ -2003,28 +2314,199 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private WarIntelFowView ReadIntelFowView(byte side) =>
         WarReconIntel.BuildIntelFowView(model, side != 0 ? side : GetLocalSide());
 
-    private WarOrderResult DeployBrigadeLocal(
-        WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy)
+    private WarOrderResult DeployGroupLocal(
+        WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy)
     {
         byte side = GetLocalSide();
-        if (side == 0) return new WarOrderResult(false, "Join a faction to deploy brigades");
+        if (side == 0) return new WarOrderResult(false, "Join a faction to deploy battle groups");
         if (!GameAccess.IsServer())
             return SendRemoteOrder(new WarOrderMessage
             {
-                Action = (byte)WarOrderAction.DeployBrigade,
+                Action = (byte)WarOrderAction.DeployGroup,
                 Side = side,
                 Template = (byte)template,
                 ZoneId = spawnZoneId,
                 FrontId = assignFrontId,
                 Flag = allowEmergencyBuy,
-            }, "Deploying brigade");
-        WarOrderResult r = commands.DeployBrigade(
+            }, "Deploying battle group");
+        WarOrderResult r = commands.DeployGroup(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer,
-            template, spawnZoneId, assignFrontId, allowEmergencyBuy, DeployBrigadeHost);
+            template, spawnZoneId, assignFrontId, allowEmergencyBuy, DeployGroupHost);
         FinishLocalAction(r);
         return r;
     }
 
+    private WarOrderResult CommandGroupLocal(int groupId, WarGroupMission mission, int targetId, WarGroupStance stance)
+    {
+        byte side = GetLocalSide();
+        if (side == 0) return new WarOrderResult(false, "Join a faction to command battle groups");
+        if (!GameAccess.IsServer())
+            return SendRemoteOrder(new WarOrderMessage
+            {
+                Action = (byte)WarOrderAction.CommandGroup,
+                Side = side,
+                GroupId = groupId,
+                Mission = (byte)mission,
+                ZoneId = targetId,
+                Stance = (byte)stance,
+            }, "Sending battle group order");
+        WarOrderResult r = CommandGroupHost(
+            side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, groupId, mission, targetId, stance);
+        FinishLocalAction(r);
+        return r;
+    }
+
+    private WarOrderResult CommandGroupHost(
+        byte side, ulong actorId, bool isSingleplayer, int groupId, WarGroupMission mission, int targetId, WarGroupStance stance)
+    {
+        WarOrderResult r = commands.CommandGroup(model, side, actorId, isSingleplayer, groupId, mission, targetId, stance);
+        if (r.Accepted)
+            GroundControlBridge.WakeGroup(groupId, clearHoldPosition: true);
+        return r;
+    }
+
+    private WarAirDoctrineView ReadAirDoctrineLocal(byte side)
+    {
+        if (side == 0 || !IsAvailable())
+            return new WarAirDoctrineView(side, WarAirPriority.Balanced, WarFormationSize.Flight4);
+        bool airDirectorReady = airDirector != null && (airDirector is not UnityEngine.Object airObj || airObj != null);
+        if (GameAccess.IsServer() && airDirectorReady)
+            return airDirector.ReadDoctrineView(model, sideMap, side);
+
+        WarAirDoctrineState doc = model.TryGetAirDoctrine(side, out WarAirDoctrineState existing)
+            ? existing
+            : new WarAirDoctrineState(side);
+        int activePkgs = 0;
+        int activeAir = 0;
+        for (int i = 0; i < model.AirPackages.Count; i++)
+        {
+            WarAirPackage p = model.AirPackages[i];
+            if (p.Side != side || p.AliveCount <= 0) continue;
+            activePkgs++;
+            activeAir += p.AliveCount;
+        }
+        int maxAc = 16, readyFixed = 0, readyRotary = 0;
+        if (model.TryGetAirDoctrineTelemetry(side, out WarAirDoctrineSnapshot tel))
+        {
+            if (tel.MaxAircraft > 0) maxAc = tel.MaxAircraft;
+            readyFixed = tel.ReadyAirframesFixed;
+            readyRotary = tel.ReadyAirframesRotary;
+        }
+        return new WarAirDoctrineView(
+            side, doc.Priority, doc.FormationSize, activePkgs, activeAir,
+            maxAircraft: maxAc,
+            readyAirframesFixed: readyFixed,
+            readyAirframesRotary: readyRotary);
+    }
+
+    private WarOrderResult LaunchAirPackageLocal(
+        WarAirPackageKind kind, int targetFrontId, int targetZoneId, int baseZoneId, WarFormationSize size)
+    {
+        byte side = GetLocalSide();
+        if (side == 0) return new WarOrderResult(false, "Join a faction to launch air packages");
+        if (!GameAccess.IsServer())
+            return SendRemoteOrder(new WarOrderMessage
+            {
+                Action = (byte)WarOrderAction.LaunchAirPackage,
+                Side = side,
+                AirPackageKind = (byte)kind,
+                FrontId = targetFrontId,
+                ZoneId = targetZoneId,
+                BaseZoneId = baseZoneId,
+                FormationSize = (byte)size,
+            }, "Launching air package");
+        WarOrderResult r = LaunchAirPackageHost(
+            side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, kind, targetFrontId, targetZoneId, baseZoneId, size);
+        FinishLocalAction(r);
+        return r;
+    }
+
+    private WarOrderResult LaunchAirPackageHost(
+        byte side, ulong actorId, bool isSingleplayer,
+        WarAirPackageKind kind, int targetFrontId, int targetZoneId, int baseZoneId, WarFormationSize size)
+    {
+        if (!GameAccess.IsServer() || !model.HasGraph)
+            return new WarOrderResult(false, "Theater not active");
+        if (!Living || commands.SeatsClosed)
+            return new WarOrderResult(false, "Living war is off. STR only watches this mission");
+        if (airDirector == null || (airDirector is UnityEngine.Object airObj && airObj == null))
+            return new WarOrderResult(false, "Air director not active");
+        if (kind > WarAirPackageKind.HeloAirAssault)
+            return new WarOrderResult(false, "Unknown air package kind");
+        if (!commands.EnsureSeatAuthority(side, actorId, isSingleplayer, generalAi, out WarOrderResult denied))
+            return denied;
+
+        WarFormationSize chosenSize = size switch
+        {
+            WarFormationSize.Pair2 => WarFormationSize.Pair2,
+            WarFormationSize.Flight4 => WarFormationSize.Flight4,
+            WarFormationSize.Package6 => WarFormationSize.Package6,
+            _ => model.TryGetAirDoctrine(side, out WarAirDoctrineState doc) ? doc.FormationSize : WarFormationSize.Flight4,
+        };
+        return airDirector.TryLaunchPackage(
+            model, sideMap, side, kind, targetFrontId, targetZoneId, baseZoneId, chosenSize, playerOrdered: true);
+    }
+
+    private WarOrderResult SetAirDoctrineLocal(byte side, WarAirPriority priority, WarFormationSize size)
+    {
+        byte localSide = GetLocalSide();
+        if (side == 0) side = localSide;
+        if (side == 0 || side != localSide)
+            return new WarOrderResult(false, "Join the faction to set air doctrine");
+        if (!GameAccess.IsServer())
+            return SendRemoteOrder(new WarOrderMessage
+            {
+                Action = (byte)WarOrderAction.SetAirDoctrine,
+                Side = side,
+                AirPriority = (byte)priority,
+                FormationSize = (byte)size,
+            }, "Updating air doctrine");
+        WarOrderResult r = commands.SetAirDoctrine(
+            model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, priority, size, SetAirDoctrineHost);
+        FinishLocalAction(r);
+        return r;
+    }
+
+    private WarOrderResult SetAirDoctrineHost(byte side, WarAirPriority priority, WarFormationSize size) =>
+        airDirector != null
+            ? airDirector.SetDoctrine(model, side, priority, size)
+            : ApplyAirDoctrineFallback(side, priority, size);
+
+    private WarOrderResult ApplyAirDoctrineFallback(byte side, WarAirPriority priority, WarFormationSize size)
+    {
+        WarAirDoctrineState doc = model.GetOrCreateAirDoctrine(side);
+        doc.Priority = priority;
+        doc.FormationSize = size;
+        model.MarkCountersDirty();
+        return new WarOrderResult(true, $"Air doctrine: {priority} ({(int)size}-ship)");
+    }
+
+    private WarOrderResult ApplyEconomyPresetLocal(byte side, WarEconomyPreset preset)
+    {
+        byte localSide = GetLocalSide();
+        if (side == 0) side = localSide;
+        if (side == 0 || side != localSide)
+            return new WarOrderResult(false, "Join the faction to apply economy preset");
+        if (!GameAccess.IsServer())
+            return SendRemoteOrder(new WarOrderMessage
+            {
+                Action = (byte)WarOrderAction.ApplyEconomyPreset,
+                Side = side,
+                EconomyPreset = (byte)preset,
+            }, "Applying economy preset");
+        WarOrderResult r = commands.ApplyEconomyPreset(
+            model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, preset);
+        if (r.Accepted) sideEconomyForceSync = true;
+        FinishLocalAction(r);
+        return r;
+    }
+
+    // PHASE-2C-REMOVE: legacy brigade deploy forwards to unified Battle Group deploy.
+    private WarOrderResult DeployBrigadeLocal(
+        WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) =>
+        DeployGroupLocal(WarBrigadeCatalog.MapLegacyTemplate(template), spawnZoneId, assignFrontId, allowEmergencyBuy);
+
+    // PHASE-2C-REMOVE: legacy brigade command forwards to unified Battle Group command.
     private WarOrderResult CommandBrigadeLocal(
         int brigadeId,
         WarBrigadeMission mission,
@@ -2034,26 +2516,21 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         float microZ,
         int focusUnitId)
     {
-        byte side = GetLocalSide();
-        if (side == 0) return new WarOrderResult(false, "Join a faction to command brigades");
-        if (!GameAccess.IsServer())
-            return SendRemoteOrder(new WarOrderMessage
-            {
-                Action = (byte)WarOrderAction.CommandBrigade,
-                Side = side,
-                BrigadeId = brigadeId,
-                Mission = (byte)mission,
-                ZoneId = targetId,
-                Stance = (byte)stance,
-                TargetX = microX,
-                TargetZ = microZ,
-                FocusUnitId = focusUnitId,
-            }, "Sending brigade order");
-        WarOrderResult r = commands.CommandBrigade(
-            model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer,
-            brigadeId, mission, targetId, stance, microX, microZ, focusUnitId);
-        FinishLocalAction(r);
-        return r;
+        WarGroupMission mappedMission = mission switch
+        {
+            WarBrigadeMission.Fallback => WarGroupMission.Fallback,
+            WarBrigadeMission.Garrison => WarGroupMission.Garrison,
+            WarBrigadeMission.Reserve => WarGroupMission.Reserve,
+            _ => WarGroupMission.Frontline,
+        };
+        WarGroupStance mappedStance = stance switch
+        {
+            WarBrigadeStance.Aggressive => WarGroupStance.Aggressive,
+            WarBrigadeStance.Defensive => WarGroupStance.Defensive,
+            WarBrigadeStance.HoldFire => WarGroupStance.HoldFire,
+            _ => WarGroupStance.Balanced,
+        };
+        return CommandGroupLocal(brigadeId, mappedMission, targetId, mappedStance);
     }
 
     private WarOrderResult RejoinFrontLocal(int brigadeId)
@@ -2154,7 +2631,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
         WarOrderResult res = commands.AssignGeneral(model, side, actorId, isSingleplayer, generalId, kind, targetId, requiresAir);
         if (res.Accepted)
-            generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, Time.unscaledTime);
+            generalTransit.Tick(model, FindHqForSide, IsPrimevaFaction, Time.unscaledTime, steerer != null ? steerer.ScheduleRoadRoute : null);
         return res;
     }
 
@@ -2252,9 +2729,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0) side = localSide;
         if (side == 0 || side != localSide)
             return new WarOrderResult(false, "Join the faction to adjust production");
-        WarSeatView seat = GetSeatView(side);
-        if (!seat.HasPlayerSeat || !seat.LocalCanTake)
-            return new WarOrderResult(false, "Take the command seat to change output");
+        bool isSpHost = GameAccess.IsServer() && GameManager.gameState == GameState.SinglePlayer;
+        if (!isSpHost)
+        {
+            WarSeatView seat = GetSeatView(side);
+            if (!seat.HasPlayerSeat || !seat.LocalCanTake)
+                return new WarOrderResult(false, "Take the command seat to change output");
+        }
         if (!GameAccess.IsServer())
             return SendRemoteOrder(new WarOrderMessage
             {
@@ -2265,6 +2746,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }, "Updating production allocation");
         WarOrderResult result = commands.AdjustCategoryAllocation(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, category, delta);
+        if (result.Accepted) sideEconomyForceSync = true;
         FinishLocalAction(result);
         return result;
     }
@@ -2275,9 +2757,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0) side = localSide;
         if (side == 0 || side != localSide)
             return new WarOrderResult(false, "Join the faction to select a focus");
-        WarSeatView seat = GetSeatView(side);
-        if (!seat.HasPlayerSeat || !seat.LocalCanTake)
-            return new WarOrderResult(false, "Take the command seat first");
+        bool isSpHost = GameAccess.IsServer() && GameManager.gameState == GameState.SinglePlayer;
+        if (!isSpHost)
+        {
+            WarSeatView seat = GetSeatView(side);
+            if (!seat.HasPlayerSeat || !seat.LocalCanTake)
+                return new WarOrderResult(false, "Take the command seat first");
+        }
         if (!GameAccess.IsServer())
             return SendRemoteOrder(new WarOrderMessage
             {
@@ -2287,6 +2773,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }, "Starting national focus");
         WarOrderResult result = commands.StartFocus(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, focusId);
+        if (result.Accepted) sideEconomyForceSync = true;
         FinishLocalAction(result);
         return result;
     }
@@ -2321,8 +2808,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (result.Accepted)
         {
             PlayDuringFeedback();
-            SyncBrigadeSteering();
-            PublishChanges(Time.unscaledTime, forceSnapshot: true);
+            SyncGroupSteering(UnitRegistry.allUnits);
+            PublishChanges(Time.unscaledTime, forceSnapshot: false);
         }
         if (HudBus.Bound && !string.IsNullOrEmpty(result.CausalSentence))
             HudBus.Notice("theater", result.Accepted ? HudTone.Info : HudTone.Caution, result.CausalSentence, null);

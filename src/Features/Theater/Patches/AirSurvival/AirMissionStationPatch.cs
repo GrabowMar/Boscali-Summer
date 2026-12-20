@@ -6,6 +6,7 @@ using NuclearOption.SavedMission;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.AirSurvival;
 using BoscaliSummer.Features.Theater.Runtime.War;
 
@@ -25,22 +26,52 @@ internal static class AirMissionStationPatch
     {
         try
         {
-            if (!MissionProfile.AllowsModule("air-survival") ||
-                !(unit is Aircraft aircraft) || !GameAccess.IsServer() || !aircraft.IsServer ||
-                aircraft.disabled || aircraft.Player != null || aircraft.NetworkHQ == null || aircraft.NetworkHQ.faction == null ||
+            TheaterAirDirector director = TheaterAirDirector.Active;
+            bool airSurvivalEnabled = MissionProfile.AllowsModule("air-survival");
+            if (director == null && !airSurvivalEnabled)
+                return;
+
+            if (!(unit is Aircraft aircraft) || !GameAccess.IsServer() || !aircraft.IsServer ||
+                aircraft.disabled || aircraft.Player != null || aircraft.playerRef.Valid() ||
+                aircraft.NetworkHQ == null || aircraft.NetworkHQ.faction == null ||
                 aircraft.pilots == null || aircraft.pilots.Length == 0)
                 return;
 
+            if (UnitControlState.IsUnitPossessed(aircraft.persistentID))
+                return;
+
             Pilot pilot = aircraft.pilots[0];
-            if (pilot == null || pilot.dead || pilot.playerControlled || pilot.flightInfo.EnemyContact ||
+            if (pilot == null || pilot.dead || pilot.playerControlled ||
                 !(pilot.currentState is AIPilotCombatModes || pilot.currentState is AIHeloCombatState))
                 return;
 
             int identity = aircraft.persistentID.GetHashCode();
-            if (!WingRosterState.TryIsMember(identity, out bool isWingMember) || isWingMember)
+            if (WingRosterState.IsMember(identity) || WingRosterState.WingOrders.IsMember(aircraft))
                 return;
 
             if (WingRosterState.IsTaskExcluded(identity))
+                return;
+
+            // Managed TheaterAirDirector package aircraft (always routed regardless of air-survival module toggle):
+            // - Lobotomized wingmen stay cleanly on their formation slots (skip mission station override).
+            // - Package leads (and RTB/LZ escort/engaging members) route directly to their WarAirPackage rally/target/orbit.
+            if (director != null && AirLobotomyBridge.TryGet(aircraft.persistentID, out AirUnitLobotomyEntry airEntry))
+            {
+                if (airEntry.Mode == AirWingmanMode.LobotomizedFollow)
+                    return;
+
+                if (director.TryGetPackageDestination(aircraft, out GlobalPosition pkgDest))
+                {
+                    destination = pkgDest;
+                    __result = true;
+                    return;
+                }
+            }
+
+            if (!airSurvivalEnabled)
+                return;
+
+            if (pilot.flightInfo.EnemyContact)
                 return;
 
             bool rotary = pilot.currentState is AIHeloCombatState;
@@ -71,7 +102,7 @@ internal static class AirMissionStationPatch
             for (int i = 0; i < objectives.Count && i < AirStationPolicy.MaximumObjectives; i++)
             {
                 Objective objective = objectives[i];
-                if (objective?.SavedObjective == null ||
+                if (objective == null || objective.SavedObjective == null ||
                     !(objective is IObjectiveWithPosition positioned)) continue;
 
                 if (objective.SavedObjective.Hidden) continue;
@@ -110,7 +141,7 @@ internal static class AirMissionStationPatch
         for (int i = 0; i < objectives.Count && i < AirStationPolicy.MaximumObjectives; i++)
         {
             Objective objective = objectives[i];
-            if (objective?.SavedObjective == null || !objective.SavedObjective.Hidden ||
+            if (objective == null || objective.SavedObjective == null || !objective.SavedObjective.Hidden ||
                 !(objective is IObjectiveWithPosition positioned)) continue;
             if (positioned.Positions.Count > 4) return true;
             for (int j = 0; j < positioned.Positions.Count && j < 4; j++)

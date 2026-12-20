@@ -140,6 +140,7 @@ internal sealed class CommandModule : FeatureModule
             MapSymbology.Reset();
             TacticalLog.Reset();
             MapControlRects.ClearDragProbes();
+            MfdReliefUnitIconPatch.FlushClustered();
             StrMapToolbar.Reset();
             StrMapHitLayer.Reset();
         });

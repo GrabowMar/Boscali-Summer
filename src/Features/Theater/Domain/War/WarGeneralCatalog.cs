@@ -148,7 +148,7 @@ internal static class WarGeneralCatalog
             "+20% Factory Output · +10% Pool (Factory)",
             new[]
             {
-                new WarGeneralEffectSpec("factory_rate", WarEffectOp.Multiply, 1.20f, "Industrialist (+20% Factory)"),
+                new WarGeneralEffectSpec("factory_output", WarEffectOp.Multiply, 1.20f, "Industrialist (+20% Factory)"),
                 new WarGeneralEffectSpec("pool_income", WarEffectOp.Multiply, 1.10f, "Industrialist (+10% Pool)", forceSideScope: true),
             },
             new[]

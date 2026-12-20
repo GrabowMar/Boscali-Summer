@@ -23,7 +23,7 @@ namespace BoscaliSummer.Core.Game
 
         public static bool IsCore(string id) =>
             id == "mission-profile" || id == "scenario" || id == "gamemodes" || id == "pmc" || id == "session" || id == "hud" || id == "performance" ||
-            id == "compatibility" || id == "sea-content" || id == "megaplane" || id == "nightjar" || id == "kr37" || id == "sv78" || id == "effects" || id == "cockpit" || id == "strategic" ||
+            id == "compatibility" || id == "sea-content" || id == "megaplane" || id == "nightjar" || id == "kr37" || id == "sv78" || id == "rh68" || id == "hx42" || id == "cb43" || id == "effects" || id == "cockpit" || id == "strategic" ||
             id == "maps";
 
         public static bool IsBattlefield(string id) => Array.IndexOf(BattlefieldModules, id) >= 0;
@@ -90,7 +90,8 @@ namespace BoscaliSummer.Core.Game
             string name = missionName?.Trim();
             return string.Equals(name, "Free Flight", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "Free Flight - Heartland", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(name, "Free Flight - Ignus Archipelago", StringComparison.OrdinalIgnoreCase);
+                string.Equals(name, "Free Flight - Ignus Archipelago", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "Free Flight - Inverno Highlands", StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool AllowsFortifications(string missionName) =>

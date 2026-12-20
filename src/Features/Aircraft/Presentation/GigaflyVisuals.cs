@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Effects.Immersion;
+using BoscaliSummer.Features.Airframes.Domain;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
@@ -32,10 +34,56 @@ internal static class GigaflyVisuals
         foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
         {
             AssetStore.UseGameShaders(go);
+            VerifyMaterialBindings(go);
             if (go.name == "BS_Gigafly") body = go;
             else if (go.name == "SoyBottle") bottle = go;
         }
         Debug.Log("[Gigafly] gigafly.bundle: body " + (body != null) + ", bottle " + (bottle != null) + " (native URP/Lit)");
+    }
+
+    // Ensures authored wing membranes stay strictly alpha-blended double-sided and Gigastare eyes keep monochrome emission
+    // after AssetStore swaps bundle shaders for the game's native URP/Lit instance.
+    private static void VerifyMaterialBindings(GameObject root)
+    {
+        if (root == null) return;
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (renderer == null) continue;
+            Material[] mats = renderer.sharedMaterials;
+            if (mats == null) continue;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                if (m == null) continue;
+                string name = m.name;
+                if (string.Equals(name, "Gigafly_Wing", StringComparison.Ordinal) ||
+                    string.Equals(name, "Gigafly_Wing_Blur", StringComparison.Ordinal))
+                {
+                    m.SetFloat("_Surface", 1f);
+                    m.SetFloat("_Blend", 0f);
+                    m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                    m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                    m.SetFloat("_ZWrite", 0f);
+                    m.SetFloat("_Cull", 0f);
+                    m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                    m.SetOverrideTag("RenderType", "Transparent");
+                    m.renderQueue = (int)RenderQueue.Transparent;
+                }
+                else if (string.Equals(name, "Gigastare_Emissive", StringComparison.Ordinal))
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.DisableKeyword("_NORMALMAP");
+                    if (m.HasProperty(ShaderIds.EmissionColor))
+                    {
+                        Color em = m.GetColor(ShaderIds.EmissionColor);
+                        float lum = Mathf.Max(em.r, Mathf.Max(em.g, em.b));
+                        if (lum < 1f) lum = 3f;
+                        m.SetColor(ShaderIds.EmissionColor, new Color(lum, lum, lum, 1f));
+                    }
+                }
+            }
+        }
     }
 
     // Hides the donor skin (colliders and AeroParts keep flying it), seats the fly at ground height
@@ -93,9 +141,7 @@ internal static class GigaflyVisuals
             if (!eye.TryGetComponent(out CockpitSeatControls seat)) seat = eye.gameObject.AddComponent<CockpitSeatControls>();
             seat.hasAuthoredBody = true;
         }
-        // The bottle store replaces the static belly bomb.
-        foreach (string name in new[] { "BS_Gigafly_Soybomb", "BS_Gigafly_Soybomb_LOD" })
-            if (nodes.TryGetValue(name, out Transform bomb)) bomb.gameObject.SetActive(false);
+        // Keep BS_Gigafly_Soybomb (+ _LOD) active as the permanent belly JSID-500 Sloplent missile canister pod.
 
         Bounds bounds = Measure(root, art.transform, out var near, out var far);
         if (art.GetComponentInChildren<LODGroup>(true) == null && far.Count > 0)
@@ -185,9 +231,14 @@ internal sealed class GigaflyWings : MonoBehaviour
     [SerializeField] private Vector3[] restPositions;
     [SerializeField] private Quaternion[] restRotations;
     [SerializeField] private Renderer[] slow, blur;
+    [SerializeField] private Transform downwash, thrustL, thrustR;
     private Aircraft aircraft;
+    private AircraftThrustFx thrustFx;
     private MaterialPropertyBlock opacity;
     private float stroke, phase, lastMix = -1f;
+    private bool hadThrustShutdown;
+
+    internal float CurrentStroke => stroke;
 
     internal static void Install(Transform root, Dictionary<string, Transform> nodes)
     {
@@ -223,12 +274,53 @@ internal sealed class GigaflyWings : MonoBehaviour
         flap.restRotations = wingList.ConvertAll(w => w.localRotation).ToArray();
         flap.slow = slowList.ToArray();
         flap.blur = blurList.ToArray();
+        nodes.TryGetValue("downwash", out flap.downwash);
+        nodes.TryGetValue("thrust_direction_L", out flap.thrustL);
+        nodes.TryGetValue("thrust_direction_R", out flap.thrustR);
     }
 
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
         opacity = new MaterialPropertyBlock();
+    }
+
+    // Install standardized monochrome bio-downwash rings on live spawned instances only (AircraftThrustFx rigs are runtime-only).
+    private void Start()
+    {
+        if (aircraft == null || Application.isBatchMode || GameManager.IsHeadless) return;
+        var specs = new List<AircraftThrustEmitterSpec>(3);
+        // Orient local -Z straight down (-Y in aircraft frame) regardless of FBX empty orientation.
+        Quaternion flatDownWorld = transform.rotation * Quaternion.Euler(-90f, 0f, 0f);
+        if (downwash != null)
+        {
+            AircraftThrustProfile bodyWash = AircraftThrustProfile.ForPreset(AircraftThrustPreset.ElectricTiltDuct)
+                .WithMonochrome()
+                .WithPlumeEnabled(false, false, false, false)
+                .WithWashRing(true, 2.2f);
+            Quaternion localRot = Quaternion.Inverse(downwash.rotation) * flatDownWorld;
+            specs.Add(AircraftThrustEmitterSpec.Create(downwash, bodyWash, groupId: 0, scale: 1f, localRotation: localRot));
+        }
+        if (thrustL != null)
+        {
+            AircraftThrustProfile wingWash = AircraftThrustProfile.ForPreset(AircraftThrustPreset.ElectricTiltDuct)
+                .WithMonochrome()
+                .WithPlumeEnabled(false, false, false, false)
+                .WithWashRing(true, 1.45f);
+            Quaternion localRot = Quaternion.Inverse(thrustL.rotation) * flatDownWorld;
+            specs.Add(AircraftThrustEmitterSpec.Create(thrustL, wingWash, groupId: 0, scale: 1f, localRotation: localRot));
+        }
+        if (thrustR != null)
+        {
+            AircraftThrustProfile wingWash = AircraftThrustProfile.ForPreset(AircraftThrustPreset.ElectricTiltDuct)
+                .WithMonochrome()
+                .WithPlumeEnabled(false, false, false, false)
+                .WithWashRing(true, 1.45f);
+            Quaternion localRot = Quaternion.Inverse(thrustR.rotation) * flatDownWorld;
+            specs.Add(AircraftThrustEmitterSpec.Create(thrustR, wingWash, groupId: 0, scale: 1f, localRotation: localRot));
+        }
+        if (specs.Count > 0)
+            thrustFx = AircraftThrustFx.Install(aircraft, specs.ToArray(), autoSampleThrottle: false);
     }
 
     private void Fade(Renderer[] renderers, float alpha)
@@ -252,6 +344,24 @@ internal sealed class GigaflyWings : MonoBehaviour
         float drive = aircraft.disabled ? 0f : Mathf.Clamp01(Mathf.Max(throttle, aircraft.speed / FlatOut));
         float dt = Time.deltaTime;
         stroke = Mathf.MoveTowards(stroke, drive, Mathf.Min(3f * dt, .06f));
+        if (thrustFx != null)
+        {
+            bool dead = aircraft.disabled;
+            if (dead != hadThrustShutdown)
+            {
+                thrustFx.SetShutdown(dead);
+                hadThrustShutdown = dead;
+            }
+            float washDrive = dead ? 0f : Mathf.Clamp01(stroke);
+            thrustFx.SetGroup(0, new AircraftThrustInput(
+                throttle: washDrive,
+                afterburner: 0f,
+                rpmRatio: washDrive,
+                airDensity: 0f,
+                suppression: 1f,
+                powerFactor: dead ? 0f : 1f,
+                isShutDown: dead));
+        }
         float mix = blur.Length == 0 ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.4f, .7f, stroke));
         if (mix != lastMix)
         {

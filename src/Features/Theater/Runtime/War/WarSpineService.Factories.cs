@@ -13,28 +13,28 @@ namespace BoscaliSummer.Features.Theater.Runtime.War;
 internal sealed partial class WarSpineService
 {
     private const int FactoryKeyLimit = 128;
+    private const float CatalogScanIntervalSeconds = 4.0f;
+
     private readonly HashSet<int> idleFactories = new();
     private readonly Dictionary<string, float> factoryIntervals = new(StringComparer.Ordinal);
+    private bool factoryIntervalsCached;
     private readonly Dictionary<byte, (int Intact, int Damaged)> factoryCountScratch = new(8);
-    private readonly List<UnitDefinition>[] unlockedByCategory =
-    {
-        new List<UnitDefinition>(1),
-        new List<UnitDefinition>(1),
-        new List<UnitDefinition>(24),
-        new List<UnitDefinition>(24),
-        new List<UnitDefinition>(32),
-        new List<UnitDefinition>(32),
-    };
+    private readonly Dictionary<byte, List<UnitDefinition>[]> unlockedBySide = new(4);
+    private readonly Dictionary<byte, float> nextCatalogScanAtBySide = new(4);
     private readonly StringBuilder breakdownSb = new StringBuilder(128);
-    private readonly Dictionary<string, int> brigadeDeficitScratch = new Dictionary<string, int>(16, StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> groupDeficitScratch = new Dictionary<string, int>(16, StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> stockByKeyScratch = new Dictionary<string, int>(32, StringComparer.OrdinalIgnoreCase);
     private readonly List<string> candidateKeyScratch = new List<string>(32);
     private readonly Dictionary<int, Unit> liveUnitByPidScratch = new Dictionary<int, Unit>(256);
-    private readonly HashSet<int> ownedBrigadePidScratch = new HashSet<int>();
+    private readonly HashSet<int> ownedGroupPidScratch = new HashSet<int>();
     private readonly Dictionary<byte, List<GroundVehicle>> strayBySideScratch = new Dictionary<byte, List<GroundVehicle>>(4);
+    private readonly List<GroundVehicle> clusterScratch = new List<GroundVehicle>(16);
+    private readonly List<string> clusterKeyScratch = new List<string>(16);
+    private readonly List<bool> strayUsedScratch = new List<bool>(64);
     private readonly Dictionary<byte, float> nextTrickleReinforceAt = new Dictionary<byte, float>(4);
     private float nextStrayAdoptAt;
-    private int brigadeVehicleSerial = 1;
+    private float loadGroupRebindUntil;
+    private int groupVehicleSerial = 1;
     private bool? hasProductionGate;
 
     private bool FactoryOrdersEnabled() =>
@@ -46,19 +46,42 @@ internal sealed partial class WarSpineService
     {
         idleFactories.Clear();
         factoryIntervals.Clear();
+        factoryIntervalsCached = false;
         factoryCountScratch.Clear();
-        for (int i = 0; i < unlockedByCategory.Length; i++)
-            unlockedByCategory[i].Clear();
-        brigadeDeficitScratch.Clear();
+        unlockedBySide.Clear();
+        nextCatalogScanAtBySide.Clear();
+        groupDeficitScratch.Clear();
         stockByKeyScratch.Clear();
         candidateKeyScratch.Clear();
         liveUnitByPidScratch.Clear();
-        ownedBrigadePidScratch.Clear();
+        ownedGroupPidScratch.Clear();
         strayBySideScratch.Clear();
+        clusterScratch.Clear();
+        clusterKeyScratch.Clear();
+        strayUsedScratch.Clear();
         nextTrickleReinforceAt.Clear();
         nextStrayAdoptAt = 0f;
-        brigadeVehicleSerial = 1;
+        loadGroupRebindUntil = 0f;
+        groupVehicleSerial = 1;
         hasProductionGate = null;
+    }
+
+    private List<UnitDefinition>[] GetOrCreateSideUnlocked(byte side)
+    {
+        if (!unlockedBySide.TryGetValue(side, out List<UnitDefinition>[] buckets))
+        {
+            buckets = new[]
+            {
+                new List<UnitDefinition>(1),
+                new List<UnitDefinition>(1),
+                new List<UnitDefinition>(24),
+                new List<UnitDefinition>(24),
+                new List<UnitDefinition>(32),
+                new List<UnitDefinition>(32),
+            };
+            unlockedBySide[side] = buckets;
+        }
+        return buckets;
     }
 
     internal bool IsPrimevaFaction(byte side, FactionHQ hq)
@@ -82,7 +105,8 @@ internal sealed partial class WarSpineService
                     if (cg == null || cg.Constituents == null) continue;
                     for (int k = 0; k < cg.Constituents.Count; k++)
                     {
-                        var def = cg.Constituents[k]?.Type;
+                        var constituent = cg.Constituents[k];
+                        var def = constituent != null ? constituent.Type : null;
                         string key = def != null ? def.jsonKey : null;
                         if (string.IsNullOrEmpty(key)) continue;
                         if (key.StartsWith("Linebreaker_", StringComparison.OrdinalIgnoreCase) ||
@@ -107,20 +131,20 @@ internal sealed partial class WarSpineService
         if (hq == null || hq.faction == null) return Array.Empty<WarStockpileUnitView>();
 
         bool isPrimeva = IsPrimevaFaction(side, hq);
-        ScanUnlockedUnits(hq);
-        WarBrigadeCatalog.ComputeBrigadeDeficits(model, side, brigadeDeficitScratch, isPrimeva);
+        List<UnitDefinition>[] buckets = ScanUnlockedUnits(side, hq);
+        WarBrigadeCatalog.ComputeGroupDeficits(model, side, groupDeficitScratch, isPrimeva);
 
         var rows = new List<WarStockpileUnitView>(48);
         for (int c = (int)WarProductionCategory.LightAir; c <= (int)WarProductionCategory.SamSupport; c++)
         {
-            List<UnitDefinition> list = unlockedByCategory[c];
+            List<UnitDefinition> list = buckets[c];
             var cat = (WarProductionCategory)c;
             for (int i = 0; i < list.Count; i++)
             {
                 UnitDefinition def = list[i];
                 if (def == null) continue;
                 int stock = Math.Max(0, hq.GetUnitSupply(def));
-                brigadeDeficitScratch.TryGetValue(def.jsonKey, out int deficit);
+                groupDeficitScratch.TryGetValue(def.jsonKey, out int deficit);
                 rows.Add(new WarStockpileUnitView(
                     def.jsonKey,
                     !string.IsNullOrWhiteSpace(def.code) ? def.code : def.jsonKey,
@@ -136,9 +160,9 @@ internal sealed partial class WarSpineService
         return rows.Count > 0 ? rows.ToArray() : Array.Empty<WarStockpileUnitView>();
     }
 
-    internal WarBrigadeTemplateStatusView[] ReadBrigadeTemplatesView(byte side)
+    internal WarGroupTemplateStatusView[] ReadGroupTemplatesView(byte side)
     {
-        if (side == 0 || !IsAvailable()) return Array.Empty<WarBrigadeTemplateStatusView>();
+        if (side == 0 || !IsAvailable()) return Array.Empty<WarGroupTemplateStatusView>();
         FactionHQ hq = FindHqForSide(side);
         bool isPrimeva = IsPrimevaFaction(side, hq);
         stockByKeyScratch.Clear();
@@ -154,32 +178,32 @@ internal sealed partial class WarSpineService
             }
         }
 
-        WarBrigadeTemplateStatusView[] statuses = WarBrigadeCatalog.ComputeAllTemplateStatuses(side, stockByKeyScratch, isPrimeva);
+        WarGroupTemplateStatusView[] statuses = WarBrigadeCatalog.ComputeAllGroupTemplateStatuses(side, stockByKeyScratch, isPrimeva);
         if (enc == null || enc.vehicles == null) return statuses;
 
         // Replace baseline catalog emergency cost with exact live VehicleDefinition rush cost so UI & debit match.
         for (int t = 0; t < statuses.Length; t++)
         {
-            WarBrigadeTemplateStatusView st = statuses[t];
+            WarGroupTemplateStatusView st = statuses[t];
             if (st.CanDeployFromStock) continue;
-            WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetSlots(st.Template, side, isPrimeva);
+            WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetGroupSlots(st.Template, side, isPrimeva);
             float exactCost = 0f;
             for (int s = 0; s < slots.Length; s++)
             {
                 stockByKeyScratch.TryGetValue(slots[s].JsonKey, out int have);
                 int need = Math.Max(0, slots[s].Count - have);
                 if (need <= 0) continue;
-                VehicleDefinition def = ResolveBrigadeVehicleDef(slots[s], st.Template, side, isPrimeva);
+                VehicleDefinition def = ResolveGroupVehicleDef(slots[s], st.Template, side, isPrimeva);
                 exactCost += need * (def != null ? ComputeEmergencyUnitCost(def) : 10f);
             }
-            statuses[t] = new WarBrigadeTemplateStatusView(
-                st.Template, st.Label, false, exactCost, st.MissingSummary, st.CompositionSummary, st.UnitCount);
+            statuses[t] = new WarGroupTemplateStatusView(
+                st.Template, st.Label, st.ShortTag, false, exactCost, st.CompositionSummary, st.MissingSummary, st.UnitCount);
         }
         return statuses;
     }
 
-    internal WarOrderResult DeployBrigadeHost(
-        byte side, WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy)
+    internal WarOrderResult DeployGroupHost(
+        byte side, WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy)
     {
         if (!GameAccess.IsServer() || !model.HasGraph)
             return new WarOrderResult(false, "Theater not active");
@@ -193,9 +217,15 @@ internal sealed partial class WarSpineService
         if (!model.TryGetZone(spawnZoneId, out Zone spawnZone) || spawnZone.Owner != side)
             return new WarOrderResult(false, "Select a friendly deployment zone");
 
+        int sideCount = 0;
+        for (int i = 0; i < model.Groups.Count; i++)
+            if (model.Groups[i].Side == side) sideCount++;
+        if (sideCount >= WarRules.MaxGroupsPerSide)
+            return new WarOrderResult(false, $"Battle Group cap ({WarRules.MaxGroupsPerSide}) reached");
+
         bool isPrimeva = IsPrimevaFaction(side, hq);
-        WarBrigadeTemplateDef defTemplate = WarBrigadeCatalog.GetTemplate(template);
-        WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetSlots(template, side, isPrimeva);
+        WarGroupTemplateDef defTemplate = WarBrigadeCatalog.GetGroupTemplate(template);
+        WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetGroupSlots(template, side, isPrimeva);
 
         var resolvedDefs = new List<(VehicleDefinition Def, int Count, int FromStock, int RushBuy)>(slots.Length);
         var tempDebit = new Dictionary<VehicleDefinition, int>(slots.Length);
@@ -205,7 +235,7 @@ internal sealed partial class WarSpineService
 
         for (int i = 0; i < slots.Length; i++)
         {
-            VehicleDefinition vehDef = ResolveBrigadeVehicleDef(slots[i], template, side, isPrimeva);
+            VehicleDefinition vehDef = ResolveGroupVehicleDef(slots[i], template, side, isPrimeva);
             if (vehDef == null || vehDef.unitPrefab == null) continue;
 
             int alreadyDebited = tempDebit.TryGetValue(vehDef, out int prev) ? prev : 0;
@@ -238,12 +268,8 @@ internal sealed partial class WarSpineService
         if (rushCostTotal > 0f)
             hq.AddFunds(-rushCostTotal);
 
-        // Compute brigade name & destination orientation.
-        int sideCount = 0;
-        for (int i = 0; i < model.Brigades.Count; i++)
-            if (model.Brigades[i].Side == side) sideCount++;
-        int brigadeId = model.AllocateBrigadeId();
-        string brigadeName = WarBrigadeCatalog.BuildDefaultBrigadeName(template, sideCount + 1);
+        int groupId = model.AllocateGroupId();
+        string groupName = WarBrigadeCatalog.BuildDefaultGroupName(template, sideCount + 1);
 
         var spawnedPids = new List<int>(totalUnits);
         float sumX = 0f, sumZ = 0f;
@@ -254,12 +280,12 @@ internal sealed partial class WarSpineService
             var entry = resolvedDefs[i];
             for (int k = 0; k < entry.Count; k++)
             {
-                if (!TryFindBrigadeSpawnPosition(spawnZone.X, spawnZone.Z, brigadeId * 17 + slotIdx, out GlobalPosition spawnPos))
+                if (!TryFindGroupSpawnPosition(spawnZone.X, spawnZone.Z, groupId * 17 + slotIdx, out GlobalPosition spawnPos))
                 {
                     slotIdx++;
                     continue;
                 }
-                string unitName = $"{brigadeName} #{++brigadeVehicleSerial}";
+                string unitName = $"{groupName} #{++groupVehicleSerial}";
                 GroundVehicle gv = spawner.SpawnVehicle(
                     entry.Def.unitPrefab, spawnPos, Quaternion.identity, Vector3.zero, hq, unitName, 1f, false, null);
                 if (gv != null && gv.persistentID.IsValid)
@@ -274,49 +300,104 @@ internal sealed partial class WarSpineService
 
         if (spawnedPids.Count == 0)
         {
-            // Refund debit if terrain completely blocked spawning.
             for (int i = 0; i < resolvedDefs.Count; i++)
                 if (resolvedDefs[i].FromStock > 0) hq.ModifyUnitSupply(resolvedDefs[i].Def, resolvedDefs[i].FromStock);
             if (rushCostTotal > 0f) hq.AddFunds(rushCostTotal);
             return new WarOrderResult(false, $"No clear terrain around {spawnZone.Name} to deploy {defTemplate.Label}");
         }
 
-        WarBrigadeMission mission = assignFrontId != 0
-            ? WarBrigadeMission.Frontline
+        Front assignedFront = assignFrontId > 0 ? WarOrders.FindSideFront(model, side, assignFrontId) : null;
+        WarGroupMission mission = assignedFront != null
+            ? (assignedFront.IsFallbackLine ? WarGroupMission.Fallback : WarGroupMission.Frontline)
             : defTemplate.DefaultMission;
+        if (mission == WarGroupMission.Frontline && assignedFront == null)
+            mission = WarGroupMission.Reserve;
+
+        int frontSlotIndex = assignedFront != null ? model.AssignStickyFrontSlot(assignedFront.Id, side, groupId) : -1;
         float cx = sumX / spawnedPids.Count;
         float cz = sumZ / spawnedPids.Count;
 
-        var brigade = new Brigade(
-            brigadeId,
+        var group = new BattleGroup(
+            groupId,
             side,
-            brigadeName,
+            groupName,
             template,
-            frontId: assignFrontId,
+            frontId: assignedFront != null ? assignedFront.Id : 0,
+            frontSlotIndex: frontSlotIndex,
             targetZoneId: spawnZoneId,
-            targetLinkId: 0,
             mission: mission,
-            stance: WarBrigadeStance.Balanced,
+            stance: WarGroupStance.Balanced,
             readiness: 1f,
             aliveCount: spawnedPids.Count,
             maxCount: totalUnits,
             x: cx,
             z: cz,
+            headingDeg: 0f,
+            leaderUnitId: spawnedPids[0],
             isAutoAdopted: false,
+            isSettledHold: false,
+            spottedByMask: 0,
             unitIds: spawnedPids.ToArray());
-        model.UpsertBrigade(brigade);
+        model.UpsertGroup(group, topologyChange: assignedFront != null);
 
         string costNote = rushCostTotal > 0f ? $" (Rush ${rushCostTotal:0.0}M)" : " (from stockpile)";
-        return new WarOrderResult(true, $"Deployed {brigadeName} ({spawnedPids.Count}/{totalUnits}) at {spawnZone.Name}{costNote}");
+        return new WarOrderResult(true, $"Deployed {groupName} ({spawnedPids.Count}/{totalUnits}) at {spawnZone.Name}{costNote}");
     }
 
-    private void TickBrigadeLifecycle(float now)
+    // PHASE-2C-REMOVE: legacy brigade template reader kept for Phase 2b parallel compilation.
+    internal WarBrigadeTemplateStatusView[] ReadBrigadeTemplatesView(byte side)
+    {
+        if (side == 0 || !IsAvailable()) return Array.Empty<WarBrigadeTemplateStatusView>();
+        FactionHQ hq = FindHqForSide(side);
+        bool isPrimeva = IsPrimevaFaction(side, hq);
+        stockByKeyScratch.Clear();
+
+        Encyclopedia enc = Encyclopedia.i;
+        if (hq != null && enc != null && enc.vehicles != null)
+        {
+            for (int i = 0; i < enc.vehicles.Count; i++)
+            {
+                VehicleDefinition v = enc.vehicles[i];
+                if (v == null || string.IsNullOrEmpty(v.jsonKey) || WarBrigadeCatalog.IsExcludedVehicle(v.jsonKey)) continue;
+                stockByKeyScratch[v.jsonKey] = Math.Max(0, hq.GetUnitSupply(v));
+            }
+        }
+
+        WarBrigadeTemplateStatusView[] statuses = WarBrigadeCatalog.ComputeAllTemplateStatuses(side, stockByKeyScratch, isPrimeva);
+        if (enc == null || enc.vehicles == null) return statuses;
+
+        for (int t = 0; t < statuses.Length; t++)
+        {
+            WarBrigadeTemplateStatusView st = statuses[t];
+            if (st.CanDeployFromStock) continue;
+            WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetSlots(st.Template, side, isPrimeva);
+            float exactCost = 0f;
+            for (int s = 0; s < slots.Length; s++)
+            {
+                stockByKeyScratch.TryGetValue(slots[s].JsonKey, out int have);
+                int need = Math.Max(0, slots[s].Count - have);
+                if (need <= 0) continue;
+                VehicleDefinition def = ResolveGroupVehicleDef(slots[s], WarBrigadeCatalog.MapLegacyTemplate(st.Template), side, isPrimeva);
+                exactCost += need * (def != null ? ComputeEmergencyUnitCost(def) : 10f);
+            }
+            statuses[t] = new WarBrigadeTemplateStatusView(
+                st.Template, st.Label, false, exactCost, st.MissingSummary, st.CompositionSummary, st.UnitCount);
+        }
+        return statuses;
+    }
+
+    // PHASE-2C-REMOVE: legacy deploy hook forwards directly into unified Battle Group deployment.
+    internal WarOrderResult DeployBrigadeHost(
+        byte side, WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) =>
+        DeployGroupHost(side, WarBrigadeCatalog.MapLegacyTemplate(template), spawnZoneId, assignFrontId, allowEmergencyBuy);
+
+    private void TickGroupLifecycle(float now, IReadOnlyList<Unit> sharedUnits)
     {
         if (!GameAccess.IsServer() || !model.HasGraph) return;
 
         liveUnitByPidScratch.Clear();
-        ownedBrigadePidScratch.Clear();
-        List<Unit> all = UnitRegistry.allUnits;
+        ownedGroupPidScratch.Clear();
+        IReadOnlyList<Unit> all = sharedUnits ?? UnitRegistry.allUnits;
         if (all != null)
         {
             for (int i = 0; i < all.Count; i++)
@@ -327,11 +408,12 @@ internal sealed partial class WarSpineService
             }
         }
 
-        // 1. Reconcile alive units, centroids, and needed replacement keys for all persistent brigades.
-        for (int i = model.Brigades.Count - 1; i >= 0; i--)
+        // 1. Reconcile alive units, centroids, empty-dissolve timers, and needed replacement keys for all Battle Groups.
+        bool anyGroupCountChanged = false;
+        for (int i = model.Groups.Count - 1; i >= 0; i--)
         {
-            Brigade b = model.Brigades[i];
-            int[] oldIds = b.UnitIds;
+            BattleGroup g = model.Groups[i];
+            int[] oldIds = g.UnitIds;
             int alive = 0;
             float sumX = 0f, sumZ = 0f;
             bool idsChanged = false;
@@ -342,7 +424,7 @@ internal sealed partial class WarSpineService
                 if (liveUnitByPidScratch.TryGetValue(pid, out Unit u) && u != null && !u.disabled)
                 {
                     alive++;
-                    ownedBrigadePidScratch.Add(pid);
+                    ownedGroupPidScratch.Add(pid);
                     GlobalPosition pos = u.GlobalPosition();
                     if (float.IsFinite(pos.x) && float.IsFinite(pos.z))
                     {
@@ -360,7 +442,8 @@ internal sealed partial class WarSpineService
             {
                 if (alive == 0)
                 {
-                    b.UnitIds = Array.Empty<int>();
+                    g.UnitIds = Array.Empty<int>();
+                    g.LeaderUnitId = 0;
                 }
                 else
                 {
@@ -368,59 +451,83 @@ internal sealed partial class WarSpineService
                     int w = 0;
                     for (int k = 0; k < oldIds.Length; k++)
                         if (liveUnitByPidScratch.ContainsKey(oldIds[k])) nextIds[w++] = oldIds[k];
-                    b.UnitIds = nextIds;
+                    g.UnitIds = nextIds;
+                    if (!liveUnitByPidScratch.ContainsKey(g.LeaderUnitId))
+                        g.LeaderUnitId = nextIds[0];
                 }
             }
 
-            if (alive == 0 && b.IsAutoAdopted)
+            if (alive == 0)
             {
-                model.RemoveBrigade(b.Id);
-                continue;
+                if (g.IsAutoAdopted)
+                {
+                    model.RemoveGroup(g.Id);
+                    continue;
+                }
+                if (now <= loadGroupRebindUntil)
+                {
+                    g.EmptySinceGameTime = -1f;
+                }
+                else if (g.EmptySinceGameTime < 0f)
+                {
+                    g.EmptySinceGameTime = model.GameTime;
+                }
+                else if (model.GameTime - g.EmptySinceGameTime >= 15f)
+                {
+                    model.RemoveGroup(g.Id);
+                    continue;
+                }
+            }
+            else
+            {
+                g.EmptySinceGameTime = -1f;
             }
 
-            if (b.AliveCount != alive)
+            if (g.AliveCount != alive)
             {
-                b.AliveCount = alive;
-                model.MarkDirty();
+                g.AliveCount = alive;
+                anyGroupCountChanged = true;
             }
             if (alive > 0)
             {
-                b.X = sumX / alive;
-                b.Z = sumZ / alive;
+                g.X = sumX / alive;
+                g.Z = sumZ / alive;
             }
 
-            UpdateBrigadeNeededKeys(b);
+            UpdateGroupNeededKeys(g);
         }
 
-        // 2. Trickle-reinforce damaged persistent brigades from faction vehicle stockpile.
-        TrickleReinforceBrigades(now);
+        if (anyGroupCountChanged)
+            model.MarkCountersDirty();
 
-        // 3. Periodically auto-adopt stray friendly ground vehicles so mission spawns are never orphaned.
+        // 2. Trickle-reinforce damaged persistent Battle Groups from faction vehicle stockpile.
+        TrickleReinforceGroups(now);
+
+        // 3. Periodically spatially-cluster stray friendly ground vehicles (<= 2.4 km) into Battle Groups.
         if (now >= nextStrayAdoptAt && all != null)
         {
             nextStrayAdoptAt = now + 6f;
-            AutoAdoptStrayGroundUnits(all);
+            AutoAdoptStrayGroundUnits(all, now);
         }
     }
 
-    private void UpdateBrigadeNeededKeys(Brigade b)
+    private void UpdateGroupNeededKeys(BattleGroup g)
     {
-        int missing = Math.Max(0, b.MaxCount - b.AliveCount);
+        int missing = Math.Max(0, g.MaxCount - g.AliveCount);
         if (missing <= 0)
         {
-            if (b.NeededVehicleKeys.Length > 0) b.NeededVehicleKeys = Array.Empty<string>();
+            if (g.NeededVehicleKeys.Length > 0) g.NeededVehicleKeys = Array.Empty<string>();
             return;
         }
 
-        FactionHQ hq = FindHqForSide(b.Side);
-        bool isPrimeva = IsPrimevaFaction(b.Side, hq);
-        WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetSlots(b.Template, b.Side, isPrimeva);
+        FactionHQ hq = FindHqForSide(g.Side);
+        bool isPrimeva = IsPrimevaFaction(g.Side, hq);
+        WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetGroupSlots(g.Template, g.Side, isPrimeva);
 
-        // Count live vehicle jsonKeys inside this brigade to pinpoint exact missing chassis.
         stockByKeyScratch.Clear();
-        for (int i = 0; i < b.UnitIds.Length; i++)
+        for (int i = 0; i < g.UnitIds.Length; i++)
         {
-            if (liveUnitByPidScratch.TryGetValue(b.UnitIds[i], out Unit u) && u != null &&
+            if (liveUnitByPidScratch.TryGetValue(g.UnitIds[i], out Unit u) && u != null &&
                 u.definition != null && !string.IsNullOrEmpty(u.definition.jsonKey))
             {
                 string key = u.definition.jsonKey;
@@ -436,28 +543,29 @@ internal sealed partial class WarSpineService
             for (int n = 0; n < need && candidateKeyScratch.Count < missing; n++)
                 candidateKeyScratch.Add(slots[s].JsonKey);
         }
-        b.NeededVehicleKeys = candidateKeyScratch.Count > 0 ? candidateKeyScratch.ToArray() : Array.Empty<string>();
+        g.NeededVehicleKeys = candidateKeyScratch.Count > 0 ? candidateKeyScratch.ToArray() : Array.Empty<string>();
     }
 
-    private void TrickleReinforceBrigades(float now)
+    private void TrickleReinforceGroups(float now)
     {
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
         if (spawner == null || !spawner.IsServer) return;
 
-        for (int i = 0; i < model.Brigades.Count; i++)
+        for (int i = 0; i < model.Groups.Count; i++)
         {
-            Brigade b = model.Brigades[i];
-            if (b.AliveCount >= b.MaxCount || b.NeededVehicleKeys.Length == 0) continue;
-            if (nextTrickleReinforceAt.TryGetValue(b.Side, out float due) && now < due) continue;
+            BattleGroup g = model.Groups[i];
+            if (g.AliveCount >= g.MaxCount || g.UnitIds.Length >= WarRules.MaxVehiclesPerGroup || g.NeededVehicleKeys.Length == 0)
+                continue;
+            if (nextTrickleReinforceAt.TryGetValue(g.Side, out float due) && now < due)
+                continue;
 
-            FactionHQ hq = FindHqForSide(b.Side);
+            FactionHQ hq = FindHqForSide(g.Side);
             if (hq == null) continue;
-            bool isPrimeva = IsPrimevaFaction(b.Side, hq);
 
             VehicleDefinition chosenDef = null;
-            for (int k = 0; k < b.NeededVehicleKeys.Length; k++)
+            for (int k = 0; k < g.NeededVehicleKeys.Length; k++)
             {
-                VehicleDefinition cand = FindVehicleDefByKey(b.NeededVehicleKeys[k]);
+                VehicleDefinition cand = FindVehicleDefByKey(g.NeededVehicleKeys[k]);
                 if (cand != null && !cand.disabled && cand.unitPrefab != null && hq.GetUnitSupply(cand) > 0)
                 {
                     chosenDef = cand;
@@ -466,47 +574,95 @@ internal sealed partial class WarSpineService
             }
             if (chosenDef == null) continue;
 
-            Zone staging = FindBrigadeReinforceZone(b);
-            if (staging == null || !TryFindBrigadeSpawnPosition(staging.X, staging.Z, b.Id * 31 + b.AliveCount, out GlobalPosition pos))
+            Zone staging = FindGroupReinforceZone(g);
+            if (staging == null || !TryFindGroupSpawnPosition(staging.X, staging.Z, g.Id * 31 + g.AliveCount, out GlobalPosition pos))
                 continue;
 
             hq.ModifyUnitSupply(chosenDef, -1);
             GroundVehicle gv = spawner.SpawnVehicle(
-                chosenDef.unitPrefab, pos, Quaternion.identity, Vector3.zero, hq, $"{b.Name} #{++brigadeVehicleSerial}", 1f, false, null);
+                chosenDef.unitPrefab, pos, Quaternion.identity, Vector3.zero, hq, $"{g.Name} #{++groupVehicleSerial}", 1f, false, null);
             if (gv == null || !gv.persistentID.IsValid)
             {
                 hq.ModifyUnitSupply(chosenDef, 1);
                 continue;
             }
 
-            var grown = new int[b.UnitIds.Length + 1];
-            Array.Copy(b.UnitIds, grown, b.UnitIds.Length);
-            grown[b.UnitIds.Length] = (int)gv.persistentID.Id;
-            b.UnitIds = grown;
-            b.AliveCount = grown.Length;
-            ownedBrigadePidScratch.Add((int)gv.persistentID.Id);
-            nextTrickleReinforceAt[b.Side] = now + 15f;
-            model.MarkGeometryDirty();
+            int pid = (int)gv.persistentID.Id;
+            var grown = new int[g.UnitIds.Length + 1];
+            Array.Copy(g.UnitIds, grown, g.UnitIds.Length);
+            grown[g.UnitIds.Length] = pid;
+            g.UnitIds = grown;
+            g.AliveCount = grown.Length;
+            g.EmptySinceGameTime = -1f;
+            if (g.LeaderUnitId == 0) g.LeaderUnitId = pid;
+            ownedGroupPidScratch.Add(pid);
+            nextTrickleReinforceAt[g.Side] = now + 15f;
+            model.MarkCountersDirty();
         }
     }
 
-    private void AutoAdoptStrayGroundUnits(List<Unit> allUnits)
+    private void AutoAdoptStrayGroundUnits(IReadOnlyList<Unit> allUnits, float now)
     {
         foreach (List<GroundVehicle> list in strayBySideScratch.Values)
             list.Clear();
 
+        float clusterRadiusSq = WarRules.AutoAdoptClusterRadiusM * WarRules.AutoAdoptClusterRadiusM;
+        bool allowEmptyRestoreMerge = now <= loadGroupRebindUntil;
+        bool anyMerged = false;
+
         for (int i = 0; i < allUnits.Count; i++)
         {
             if (allUnits[i] is not GroundVehicle gv || gv == null || gv.disabled || gv.NetworkHQ == null) continue;
-            if (gv.UnitCommand == null || !gv.persistentID.IsValid) continue;
+            if (gv.UnitCommand == null || !gv.persistentID.IsValid || gv.IsSlung()) continue;
+            if (UnitControlState.IsUnitPossessed(gv.persistentID)) continue;
             int pid = (int)gv.persistentID.Id;
-            if (ownedBrigadePidScratch.Contains(pid)) continue;
+            if (ownedGroupPidScratch.Contains(pid)) continue;
             if (supplyLogistics.IsConvoyVehicle(gv.GetInstanceID())) continue;
             if (generalTransit.IsGeneralUnit(gv)) continue;
             if (gv.definition != null && WarBrigadeCatalog.IsExcludedVehicle(gv.definition.jsonKey)) continue;
 
             byte side = sideMap.SideOf(gv.NetworkHQ);
             if (side == 0) continue;
+
+            // 1. Prefer merging strays into an existing same-side Battle Group within 2.4 km that has room (< 16 vehicles).
+            // During post-load grace window, also allow rebinding live vehicles into restored empty Battle Groups.
+            GlobalPosition pos = gv.GlobalPosition();
+            if (!float.IsFinite(pos.x) || !float.IsFinite(pos.z)) continue;
+
+            BattleGroup mergeTarget = null;
+            float bestD2 = clusterRadiusSq;
+            for (int gIdx = 0; gIdx < model.Groups.Count; gIdx++)
+            {
+                BattleGroup existing = model.Groups[gIdx];
+                if (existing.Side != side || existing.UnitIds.Length >= WarRules.MaxVehiclesPerGroup)
+                    continue;
+                if (existing.AliveCount <= 0 && (!allowEmptyRestoreMerge || existing.IsAutoAdopted))
+                    continue;
+                float dx = existing.X - pos.x;
+                float dz = existing.Z - pos.z;
+                float d2 = dx * dx + dz * dz;
+                if (d2 <= bestD2)
+                {
+                    bestD2 = d2;
+                    mergeTarget = existing;
+                }
+            }
+
+            if (mergeTarget != null)
+            {
+                var grown = new int[mergeTarget.UnitIds.Length + 1];
+                Array.Copy(mergeTarget.UnitIds, grown, mergeTarget.UnitIds.Length);
+                grown[mergeTarget.UnitIds.Length] = pid;
+                mergeTarget.UnitIds = grown;
+                mergeTarget.AliveCount = grown.Length;
+                mergeTarget.EmptySinceGameTime = -1f;
+                if (mergeTarget.LeaderUnitId == 0) mergeTarget.LeaderUnitId = pid;
+                if (mergeTarget.MaxCount < grown.Length) mergeTarget.MaxCount = grown.Length;
+                ownedGroupPidScratch.Add(pid);
+                anyMerged = true;
+                continue;
+            }
+
             if (!strayBySideScratch.TryGetValue(side, out List<GroundVehicle> bucket))
             {
                 bucket = new List<GroundVehicle>(16);
@@ -515,43 +671,94 @@ internal sealed partial class WarSpineService
             bucket.Add(gv);
         }
 
+        if (anyMerged)
+        {
+            model.SyncGroupLinksToFronts();
+            model.MarkCountersDirty();
+        }
+
+        // 2. Greedily cluster remaining unassigned strays within <= 2.4 km into 4-16 vehicle macro Battle Groups.
         foreach (KeyValuePair<byte, List<GroundVehicle>> kv in strayBySideScratch)
         {
+            byte side = kv.Key;
             List<GroundVehicle> bucket = kv.Value;
-            if (bucket.Count == 0) continue;
+            int n = bucket.Count;
+            if (n == 0) continue;
 
-            int chunk = Math.Min(5, bucket.Count);
-            var ids = new int[chunk];
-            float sumX = 0f, sumZ = 0f;
-            WarBrigadeTemplate hint = WarBrigadeTemplate.Mech;
-            for (int k = 0; k < chunk; k++)
+            int sideGroupCount = 0;
+            for (int gIdx = 0; gIdx < model.Groups.Count; gIdx++)
+                if (model.Groups[gIdx].Side == side) sideGroupCount++;
+            if (sideGroupCount >= WarRules.MaxGroupsPerSide) continue;
+
+            strayUsedScratch.Clear();
+            for (int i = 0; i < n; i++) strayUsedScratch.Add(false);
+
+            for (int seed = 0; seed < n && sideGroupCount < WarRules.MaxGroupsPerSide; seed++)
             {
-                GroundVehicle gv = bucket[k];
-                ids[k] = (int)gv.persistentID.Id;
-                GlobalPosition pos = gv.GlobalPosition();
-                sumX += pos.x;
-                sumZ += pos.z;
-                if (k == 0 && gv.definition is VehicleDefinition vd)
-                    hint = ClassifyBrigadeTemplateHint(vd);
+                if (strayUsedScratch[seed]) continue;
+                GroundVehicle seedGv = bucket[seed];
+                GlobalPosition seedPos = seedGv.GlobalPosition();
+
+                clusterScratch.Clear();
+                clusterKeyScratch.Clear();
+                clusterScratch.Add(seedGv);
+                if (seedGv.definition != null && !string.IsNullOrEmpty(seedGv.definition.jsonKey))
+                    clusterKeyScratch.Add(seedGv.definition.jsonKey);
+                strayUsedScratch[seed] = true;
+
+                for (int cand = seed + 1; cand < n && clusterScratch.Count < WarRules.MaxVehiclesPerGroup; cand++)
+                {
+                    if (strayUsedScratch[cand]) continue;
+                    GroundVehicle other = bucket[cand];
+                    GlobalPosition opos = other.GlobalPosition();
+                    float dx = opos.x - seedPos.x;
+                    float dz = opos.z - seedPos.z;
+                    if (dx * dx + dz * dz <= clusterRadiusSq)
+                    {
+                        clusterScratch.Add(other);
+                        if (other.definition != null && !string.IsNullOrEmpty(other.definition.jsonKey))
+                            clusterKeyScratch.Add(other.definition.jsonKey);
+                        strayUsedScratch[cand] = true;
+                    }
+                }
+
+                int minSize = sideGroupCount == 0 ? 2 : WarRules.MinAutoAdoptClusterSize;
+                if (clusterScratch.Count < minSize) continue;
+
+                var ids = new int[clusterScratch.Count];
+                float sumX = 0f, sumZ = 0f;
+                for (int k = 0; k < clusterScratch.Count; k++)
+                {
+                    GroundVehicle gv = clusterScratch[k];
+                    int pid = (int)gv.persistentID.Id;
+                    ids[k] = pid;
+                    ownedGroupPidScratch.Add(pid);
+                    GlobalPosition gp = gv.GlobalPosition();
+                    sumX += gp.x;
+                    sumZ += gp.z;
+                }
+
+                float cx = sumX / clusterScratch.Count;
+                float cz = sumZ / clusterScratch.Count;
+                int zoneId = FindNearestFriendlyZoneId(side, cx, cz);
+                WarGroupTemplate template = WarBrigadeCatalog.ClassifyGroupTemplateFromKeys(clusterKeyScratch);
+                if (model.AutoAdoptCluster(side, ids, cx, cz, zoneId, template) != null)
+                    sideGroupCount++;
             }
-            float cx = sumX / chunk;
-            float cz = sumZ / chunk;
-            int zoneId = FindNearestFriendlyZoneId(kv.Key, cx, cz);
-            model.AutoAdoptStrayUnits(kv.Key, ids, cx, cz, zoneId, hint);
         }
     }
 
-    private Zone FindBrigadeReinforceZone(Brigade b)
+    private Zone FindGroupReinforceZone(BattleGroup g)
     {
-        if (b.FrontId > 0)
+        if (g.FrontId > 0)
         {
-            Front fr = WarOrders.FindSideFront(model, b.Side, b.FrontId);
-            if (fr != null && model.TryGetZone(fr.HqZoneId, out Zone hqZ) && hqZ.Owner == b.Side)
+            Front fr = WarOrders.FindSideFront(model, g.Side, g.FrontId);
+            if (fr != null && model.TryGetZone(fr.HqZoneId, out Zone hqZ) && hqZ.Owner == g.Side)
                 return hqZ;
         }
-        if (b.TargetZoneId > 0 && model.TryGetZone(b.TargetZoneId, out Zone tz) && tz.Owner == b.Side)
+        if (g.TargetZoneId > 0 && model.TryGetZone(g.TargetZoneId, out Zone tz) && tz.Owner == g.Side)
             return tz;
-        int nearest = FindNearestFriendlyZoneId(b.Side, b.X, b.Z);
+        int nearest = FindNearestFriendlyZoneId(g.Side, g.X, g.Z);
         return nearest != 0 && model.TryGetZone(nearest, out Zone nz) ? nz : null;
     }
 
@@ -570,17 +777,6 @@ internal sealed partial class WarSpineService
         }
         return best;
     }
-
-    private static WarBrigadeTemplate ClassifyBrigadeTemplateHint(VehicleDefinition vd) => vd.vehicleType switch
-    {
-        VehicleType.MBT => WarBrigadeTemplate.Armored,
-        VehicleType.LCV => WarBrigadeTemplate.Recon,
-        VehicleType.AAA or VehicleType.IR_SAM or VehicleType.R_SAM or VehicleType.RDR => WarBrigadeTemplate.ShoradSam,
-        VehicleType.ART => WarBrigadeTemplate.Artillery,
-        VehicleType.TRUCK => WarBrigadeTemplate.Logistics,
-        VehicleType.UGV => WarBrigadeTemplate.UrbanAssault,
-        _ => WarBrigadeTemplate.Mech,
-    };
 
     private static float ComputeEmergencyUnitCost(UnitDefinition def)
     {
@@ -601,8 +797,8 @@ internal sealed partial class WarSpineService
         return null;
     }
 
-    private static VehicleDefinition ResolveBrigadeVehicleDef(
-        WarBrigadeSlotDef slot, WarBrigadeTemplate template, byte side, bool isPrimeva)
+    private static VehicleDefinition ResolveGroupVehicleDef(
+        WarBrigadeSlotDef slot, WarGroupTemplate template, byte side, bool isPrimeva)
     {
         VehicleDefinition exact = FindVehicleDefByKey(slot.JsonKey);
         if (exact != null && !exact.disabled && exact.unitPrefab != null &&
@@ -613,7 +809,7 @@ internal sealed partial class WarSpineService
         Encyclopedia enc = Encyclopedia.i;
         if (enc == null || enc.vehicles == null) return null;
 
-        WarBrigadeTemplateDef defTemplate = WarBrigadeCatalog.GetTemplate(template);
+        WarGroupTemplateDef defTemplate = WarBrigadeCatalog.GetGroupTemplate(template);
         string[] fallbacks = defTemplate.FallbackVehicleTypes;
         for (int f = 0; f < fallbacks.Length; f++)
         {
@@ -632,7 +828,7 @@ internal sealed partial class WarSpineService
         return null;
     }
 
-    private static bool TryFindBrigadeSpawnPosition(float centerX, float centerZ, int seed, out GlobalPosition pos)
+    private static bool TryFindGroupSpawnPosition(float centerX, float centerZ, int seed, out GlobalPosition pos)
     {
         pos = default;
         if (!float.IsFinite(centerX) || !float.IsFinite(centerZ)) return false;
@@ -671,12 +867,12 @@ internal sealed partial class WarSpineService
     private WarOrderResult AdjustProductionHost(byte side, string productKey, int expectedCount, int delta) =>
         new WarOrderResult(false, "Category allocation replaces per-building production");
 
-    private void TickFactories(float dt)
+    private void TickFactories(float dt, float now, IReadOnlyList<Unit> sharedUnits)
     {
         if (!GameAccess.IsServer() || !model.HasGraph) return;
 
-        RefreshMissionFactoryIntervals();
-        CountSceneFactoriesBySide();
+        EnsureMissionFactoryIntervalsCached();
+        CountSceneFactoriesBySide(sharedUnits);
 
         var headquarters = FactionRegistry.GetAllHQs();
         if (headquarters == null) return;
@@ -706,8 +902,18 @@ internal sealed partial class WarSpineService
                 prod.DamagedFactories = 0;
             }
 
-            ScanUnlockedUnits(hq);
-            UpdateCategoryUnitSummaries(hq, prod);
+            List<UnitDefinition>[] buckets;
+            if (!nextCatalogScanAtBySide.TryGetValue(side, out float dueAt) || now >= dueAt || !unlockedBySide.ContainsKey(side))
+            {
+                nextCatalogScanAtBySide[side] = now + CatalogScanIntervalSeconds;
+                buckets = ScanUnlockedUnits(side, hq);
+                UpdateCategoryUnitSummaries(hq, buckets, prod);
+            }
+            else
+            {
+                buckets = unlockedBySide[side];
+            }
+
             WarCategoryProduction.RecomputeDerivedMetrics(model, side);
 
             // Read-only war: the counts above still feed STR, but no cash or units reach the faction.
@@ -719,14 +925,15 @@ internal sealed partial class WarSpineService
                     TreasuryCredit.Add(hq, cashIn);
 
                 if (productionLive)
-                    AdvanceUnifiedArmamentProduction(side, hq, sideState, dt);
+                    AdvanceUnifiedArmamentProduction(side, hq, sideState, buckets, dt);
             }
 
             econ.Funds = hq.factionFunds;
         }
     }
 
-    private void AdvanceUnifiedArmamentProduction(byte side, FactionHQ hq, WarSideState sideState, float dt)
+    private void AdvanceUnifiedArmamentProduction(
+        byte side, FactionHQ hq, WarSideState sideState, List<UnitDefinition>[] buckets, float dt)
     {
         WarSideCategoryState prod = sideState.Production;
         float effCapacity = prod.IntactFactories + prod.SyntheticCapacity;
@@ -735,11 +942,11 @@ internal sealed partial class WarSpineService
         float effMult = prod.IndustrialEfficiencyPct / 100f;
         int totalPts = Math.Max(1, prod.TotalPoints());
         bool isPrimeva = IsPrimevaFaction(side, hq);
-        WarBrigadeCatalog.ComputeBrigadeDeficits(model, side, brigadeDeficitScratch, isPrimeva);
+        WarBrigadeCatalog.ComputeGroupDeficits(model, side, groupDeficitScratch, isPrimeva);
 
         for (int c = (int)WarProductionCategory.LightAir; c <= (int)WarProductionCategory.SamSupport; c++)
         {
-            List<UnitDefinition> pool = unlockedByCategory[c];
+            List<UnitDefinition> pool = buckets[c];
             if (pool.Count == 0 || prod.Points[c] <= 0) continue;
 
             var cat = (WarProductionCategory)c;
@@ -747,13 +954,12 @@ internal sealed partial class WarSpineService
             float share = prod.Points[c] / (float)totalPts;
             float catMult = WarCategoryProduction.CategoryOutputMult(model, side, cat);
 
-            // Each intact factory point produces at ~1.0 baseline unit cadence scaled by category share & modifiers.
             prod.Progress[c] += effCapacity * share * effMult * catMult * dt;
 
             int deliveries = 0;
             while (deliveries < 2)
             {
-                UnitDefinition target = PickNextUnitToReplenish(hq, pool, useDeficitBias ? brigadeDeficitScratch : null, candidateKeyScratch, ref prod.CategoryCursors[c]);
+                UnitDefinition target = PickNextUnitToReplenish(hq, pool, useDeficitBias ? groupDeficitScratch : null, candidateKeyScratch, ref prod.CategoryCursors[c]);
                 if (target == null) break;
                 float cycleSeconds = ResolveUnitCycleSeconds(target);
                 if (prod.Progress[c] < cycleSeconds) break;
@@ -825,33 +1031,35 @@ internal sealed partial class WarSpineService
             : Math.Clamp(val * 5.0f, 30f, 320f);
     }
 
-    private void RefreshMissionFactoryIntervals()
+    private void EnsureMissionFactoryIntervalsCached()
     {
-        factoryIntervals.Clear();
+        if (factoryIntervalsCached) return;
         if (MissionManager.CurrentMission == null || MissionManager.CurrentMission.buildings == null) return;
+
+        factoryIntervals.Clear();
         var buildings = MissionManager.CurrentMission.buildings;
         for (int i = 0; i < buildings.Count; i++)
         {
             var saved = buildings[i];
-            if (saved?.factoryOptions == null) continue;
+            if (saved == null || saved.factoryOptions == null) continue;
             string key = saved.factoryOptions.productionType;
             float time = saved.factoryOptions.productionTime;
             if (!string.IsNullOrEmpty(key) && float.IsFinite(time) && time > 0f &&
                 (!factoryIntervals.TryGetValue(key, out float prev) || time < prev))
                 factoryIntervals[key] = time;
         }
+        factoryIntervalsCached = true;
     }
 
-    private void CountSceneFactoriesBySide()
+    private void CountSceneFactoriesBySide(IReadOnlyList<Unit> sharedUnits)
     {
         factoryCountScratch.Clear();
-        List<Unit> all = UnitRegistry.allUnits;
+        IReadOnlyList<Unit> all = sharedUnits ?? UnitRegistry.allUnits;
         if (all == null) return;
 
         for (int i = 0; i < all.Count; i++)
         {
             if (all[i] is not Building building || building == null || building.NetworkHQ == null) continue;
-            // Resource plants reuse stock factory halls but build nothing.
             if (WarPlantService.IsPlant(building) || !building.TryGetComponent(out Factory factory) || factory == null) continue;
             if (factory.factoryType == Factory.FactoryType.Nukes) continue;
 
@@ -876,13 +1084,14 @@ internal sealed partial class WarSpineService
         return n;
     }
 
-    private void ScanUnlockedUnits(FactionHQ hq)
+    private List<UnitDefinition>[] ScanUnlockedUnits(byte side, FactionHQ hq)
     {
-        for (int i = 0; i < unlockedByCategory.Length; i++)
-            unlockedByCategory[i].Clear();
+        List<UnitDefinition>[] buckets = GetOrCreateSideUnlocked(side);
+        for (int i = 0; i < buckets.Length; i++)
+            buckets[i].Clear();
 
         Encyclopedia enc = Encyclopedia.i;
-        if (enc == null) return;
+        if (enc == null) return buckets;
 
         if (enc.aircraft != null)
         {
@@ -898,13 +1107,12 @@ internal sealed partial class WarSpineService
                     air.mass > 0f ? air.mass : air.value,
                     air.jsonKey,
                     tags);
-                unlockedByCategory[(int)cat].Add(air);
+                buckets[(int)cat].Add(air);
             }
         }
 
         if (enc.vehicles != null)
         {
-            byte side = sideMap.SideOf(hq);
             bool isPrimeva = IsPrimevaFaction(side, hq);
             for (int i = 0; i < enc.vehicles.Count; i++)
             {
@@ -918,16 +1126,18 @@ internal sealed partial class WarSpineService
                     veh.mass > 0f ? veh.mass : veh.value,
                     veh.jsonKey,
                     veh.vehicleType.ToString() + " " + veh.unitName);
-                unlockedByCategory[(int)cat].Add(veh);
+                buckets[(int)cat].Add(veh);
             }
         }
+
+        return buckets;
     }
 
-    private void UpdateCategoryUnitSummaries(FactionHQ hq, WarSideCategoryState prod)
+    private void UpdateCategoryUnitSummaries(FactionHQ hq, List<UnitDefinition>[] buckets, WarSideCategoryState prod)
     {
         for (int c = (int)WarProductionCategory.LightAir; c <= (int)WarProductionCategory.SamSupport; c++)
         {
-            List<UnitDefinition> list = unlockedByCategory[c];
+            List<UnitDefinition> list = buckets[c];
             int stockSum = 0;
             breakdownSb.Clear();
 
@@ -977,7 +1187,6 @@ internal sealed partial class WarSpineService
     internal bool AllowFactoryDelivery(Factory factory)
     {
         if (!GameAccess.IsServer() || !FactoryOrdersEnabled()) return true;
-        // Unified category production owns unit replenishment (every type but Nukes) so native per-factory timers do not double-produce.
         if (factory != null && factory.factoryType != Factory.FactoryType.Nukes)
             return false;
         return true;

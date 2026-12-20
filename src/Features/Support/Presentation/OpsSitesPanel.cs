@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using BepInEx.Configuration;
+using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -53,7 +54,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
     internal static int FocusRevision { get; private set; }
 
     private enum Cta : byte { Off, Fire, Aim, Unlock }
-    private enum Pick : byte { None, Found, Move }
+    private enum Pick : byte { None, Found, Move, MoveSat }
 
     private readonly struct Eval
     {
@@ -78,21 +79,37 @@ internal sealed partial class OpsSitesPanel : MfdPage
     private readonly struct Ctx
     {
         public readonly byte Side;
-        public readonly bool HasPool, SpaceDenied, EnemySat, NoFob;
-        public readonly float Balance, GameTime;
+        public readonly bool HasFunds, HasOp, SpaceDenied, EnemySat, NoFob, BypassCosts;
+        public readonly float FundsM, OpBalance, OpCap, OpRankPerMin, OpFobPerMin, OpTotalPerMin, GameTime;
+        public readonly int PlayerRank;
         public readonly Vector2 Span;
 
-        public Ctx(byte side, bool hasPool, float balance, bool spaceDenied, bool enemySat, bool noFob, float gameTime, Vector2 span)
+        public Ctx(
+            byte side,
+            bool hasFunds, float fundsM,
+            bool hasOp, float opBalance, float opCap, float opRankPerMin, float opFobPerMin, float opTotalPerMin, int playerRank,
+            bool spaceDenied, bool enemySat, bool noFob, bool bypassCosts, float gameTime, Vector2 span)
         {
             Side = side;
-            HasPool = hasPool;
-            Balance = balance;
+            HasFunds = hasFunds;
+            FundsM = fundsM;
+            HasOp = hasOp;
+            OpBalance = opBalance;
+            OpCap = opCap;
+            OpRankPerMin = opRankPerMin;
+            OpFobPerMin = opFobPerMin;
+            OpTotalPerMin = opTotalPerMin;
+            PlayerRank = playerRank;
             SpaceDenied = spaceDenied;
             EnemySat = enemySat;
             NoFob = noFob;
+            BypassCosts = bypassCosts;
             GameTime = gameTime;
             Span = span;
         }
+
+        public bool CanAffordFunds(float costM) => BypassCosts || (HasFunds && FundsM >= costM);
+        public bool CanAffordOp(float costOp) => BypassCosts || (HasOp && OpBalance >= costOp);
     }
 
     private readonly ConfigEntry<bool> enabled;
@@ -100,6 +117,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
     private readonly List<RaycastResult> raycastScratch = new List<RaycastResult>(16);
 
     private OpsHeaderBand headerBand;
+    private OpsStrReturnHeaderPart strReturnHeader;
     private AvCard baseCard;
     private FobHeroOverview fobHero;
     private AvSection fobSection, pathSection;
@@ -115,17 +133,16 @@ internal sealed partial class OpsSitesPanel : MfdPage
     private readonly int[,] actionUnlockLevel = new int[TabCount, ActionsPerTab];
 
     private readonly byte[] levelScratch = new byte[OpsDoctrine.BranchCount];
-    private readonly float[] familyFactor = { 1f, 1f, 1f, 1f };
 
     private OpsBaseWire ownBase;
     private bool hasOwnBase;
     private OpsFobStatus fobStatus;
     private readonly List<OpsFobModule> fobModules = new List<OpsFobModule>(10);
     private Pick pick;
-    private int lastOpsRev = -1, lastWarRev = -1, lastPoolBal = int.MinValue, lastPage = -1;
+    private int lastOpsRev = -1, lastWarRev = -1, lastFundsTenths = int.MinValue, lastOpBal = int.MinValue, lastRank = -1, lastPage = -1;
     private byte lastSide;
     private Pick lastPick;
-    private bool armed, wasVisible, rightPickDown, lastArmed, lastNoFob, ticking;
+    private bool armed, wasVisible, rightPickDown, lastArmed, lastNoFob, lastBypass, ticking;
     private WarOpsActionId armedId, lastArmedId;
     private Vector2 rightPickPos;
     private float nextPeriodicRefresh;
@@ -152,6 +169,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         DisarmMapPicker();
         SupportFrontState.ClearAimPreview();
         headerBand = null;
+        strReturnHeader = null;
         baseCard = null;
         fobHero = null;
         fobSection = pathSection = null;
@@ -169,11 +187,11 @@ internal sealed partial class OpsSitesPanel : MfdPage
         fobStatus = default;
         fobModules.Clear();
         pick = lastPick = Pick.None;
-        armed = wasVisible = rightPickDown = ticking = lastNoFob = false;
+        armed = wasVisible = rightPickDown = ticking = lastNoFob = lastBypass = false;
         armedId = lastArmedId = default;
-        lastOpsRev = lastWarRev = lastPage = -1;
+        lastOpsRev = lastWarRev = lastPage = lastRank = -1;
         lastSide = 0;
-        lastPoolBal = int.MinValue;
+        lastFundsTenths = lastOpBal = int.MinValue;
         lastArmed = false;
         nextPeriodicRefresh = 0f;
         cachedPointerData = null;
@@ -200,6 +218,9 @@ internal sealed partial class OpsSitesPanel : MfdPage
         console.SetTabTip(TabFires, "Artillery barrages, smoke/EMP screens and precision guided rounds.");
         headerBand = new OpsHeaderBand(console.Root);
         console.HeaderBand(headerBand);
+        strReturnHeader = new OpsStrReturnHeaderPart(console.Root, OnReturnToStr);
+        AvTip.Set(strReturnHeader.Button.Rect, "Return to Theater Command (STR)");
+        console.HeaderRight(strReturnHeader, 82f);
 
         ComposeFob(console);
         for (int t = TabSpace; t < TabCount; t++)
@@ -256,15 +277,20 @@ internal sealed partial class OpsSitesPanel : MfdPage
         }
         bool justShown = !wasVisible;
         wasVisible = true;
+        if (!DynamicMap.mapMaximized && FeedLinked) CloseFeed();
         TickMapInteractions();
         if (Console != null && Console.CurrentPage == TabSpace) TickFeed();
 
         bool warUp = WarState.Available;
         byte side = warUp ? WarState.LocalSide : (byte)0;
         bool noFob = SupportFrontState.OpsWithoutFob;
-        int poolBal = warUp && side != 0 && WarState.TryGetPool(side, out WarPoolView pool) ? Mathf.FloorToInt(pool.Balance) : int.MinValue;
+        bool bypass = BypassCosts;
+        ReadLocalResources(side, out bool hasFunds, out float fundsM, out bool hasOp, out WarOpsOpView opView, out int rank);
+        int fundsTenths = hasFunds ? Mathf.RoundToInt(fundsM * 10f) : int.MinValue;
+        int opBal = hasOp ? Mathf.FloorToInt(opView.Balance) : int.MinValue;
         bool dirty = WarState.OpsRevision != lastOpsRev || (warUp ? WarState.Revision : -1) != lastWarRev || side != lastSide ||
-                     poolBal != lastPoolBal || (Console != null ? Console.CurrentPage : -1) != lastPage ||
+                     fundsTenths != lastFundsTenths || opBal != lastOpBal || rank != lastRank || bypass != lastBypass ||
+                     (Console != null ? Console.CurrentPage : -1) != lastPage ||
                      armed != lastArmed || armedId != lastArmedId || pick != lastPick || noFob != lastNoFob ||
                      (ticking && Time.unscaledTime >= nextPeriodicRefresh);
         if (dirty || justShown) Refresh();
@@ -284,29 +310,40 @@ internal sealed partial class OpsSitesPanel : MfdPage
         bool warUp = WarState.Available;
         byte side = warUp ? WarState.LocalSide : (byte)0;
         bool noFob = SupportFrontState.OpsWithoutFob;
-        WarPoolView pool = default;
-        bool hasPool = warUp && side != 0 && WarState.TryGetPool(side, out pool);
+        bool bypass = BypassCosts;
+        ReadLocalResources(side, out bool hasFunds, out float fundsM, out bool hasOp, out WarOpsOpView opView, out int rank);
         int tab = Mathf.Clamp(Console.CurrentPage, 0, TabCount - 1);
         if (side != lastSide) { CancelArmedAndPick(false); CloseFeed(); }
 
         lastOpsRev = WarState.OpsRevision;
         lastWarRev = warUp ? WarState.Revision : -1;
         lastSide = side;
-        lastPoolBal = hasPool ? Mathf.FloorToInt(pool.Balance) : int.MinValue;
+        lastFundsTenths = hasFunds ? Mathf.RoundToInt(fundsM * 10f) : int.MinValue;
+        lastOpBal = hasOp ? Mathf.FloorToInt(opView.Balance) : int.MinValue;
+        lastRank = rank;
         lastPage = Console.CurrentPage;
         lastArmed = armed;
         lastArmedId = armedId;
         lastPick = pick;
         lastNoFob = noFob;
+        lastBypass = bypass;
 
         WarSnapshotView snap = warUp ? WarState.Snapshot : WarSnapshotView.Empty;
         float gameTime = WarState.GameTime;
         CollectSideSites(side);
 
-        var c = new Ctx(side, hasPool, hasPool ? pool.Balance : 0f,
+        float opCap = hasOp && opView.Cap > 0f ? opView.Cap : OpsEconomy.OpCap(0);
+        var c = new Ctx(
+            side,
+            hasFunds, fundsM,
+            hasOp, hasOp ? opView.Balance : 0f, opCap,
+            hasOp ? opView.RankPerMin : OpsEconomy.RankOpPerMin(rank),
+            hasOp ? opView.FobPerMin : 0f,
+            hasOp ? opView.TotalPerMin : OpsEconomy.RankOpPerMin(rank),
+            rank,
             side != 0 && HasSpaceDenial(snap.Effects, side, gameTime),
             side != 0 && HasAliveEnemySatellite(side),
-            noFob, gameTime, TheaterFrame.Resolve());
+            noFob, bypass, gameTime, TheaterFrame.Resolve());
 
         int live = 0;
         ticking = hasOwnBase && (fobStatus.Inbound > 0 || ownBase.Moving);
@@ -319,12 +356,12 @@ internal sealed partial class OpsSitesPanel : MfdPage
             if (s.Alive && s.ActiveUntil > gameTime) live++;
             if (s.ActiveUntil > gameTime || s.CooldownUntil > gameTime || s.Kind == WarOpsSiteKind.Satellite) ticking = true;
         }
-        BindHeader(in c, hasPool ? pool.IncomePerMin : 0f, live);
+        BindHeader(in c, live);
+        if (strReturnHeader != null) strReturnHeader.SetShown(warUp);
         if (tab == TabFob) BindFob(in c);
         else
         {
             if (tab == TabSpace) BindFeed(in c);
-            bool btnChanged = false;
             int ready = 0;
             int count = ActionCount(tab);
             for (int a = 0; a < ActionsPerTab; a++)
@@ -338,7 +375,6 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 : !hasOwnBase ? "FOB REQUIRED"
                 : MfdStrings.Operations.Ready(ready.ToString(CultureInfo.InvariantCulture)));
             BindAssetDeck(tab, in c);
-            if (btnChanged) Console.Page(tab).Relayout();
         }
         BindFooter(tab, in c);
 
@@ -350,6 +386,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             armedSite = armedDef.RequiredSite;
         }
         if (tab != TabFob && armed) PublishAimPreview(in c);
+        else if (tab == TabSpace && pick == Pick.MoveSat) PublishMoveSatPreview(in c);
         else SupportFrontState.ClearAimPreview();
 
         SetMapFocus(Visible ? tab : -1, armedRange, armedSite);
@@ -364,32 +401,73 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     // ---- binding ----
 
-    private void BindHeader(in Ctx c, float incomePerMin, int live)
+    private void BindHeader(in Ctx c, int live)
     {
         OpsKpiDeck kpi = headerBand.Kpis;
         if (c.Side == 0)
         {
-            for (int i = 0; i < kpi.Count; i++) kpi.Set(i, "--", null, AvState.Inert);
+            kpi.Set(0, "--", "FOB", AvState.Inert, "Personal Funds ($M) grow and maintain your FOB. Join a faction to deploy.");
+            kpi.Set(1, "--", MfdStrings.Operations.Op, AvState.Inert, "Operation Points (OP) pay for all OPS abilities and satellite reposition burns.");
+            kpi.Set(2, "--", MfdStrings.Operations.Op, AvState.Inert, "Passive OP/min from player rank and standing FOB buildings, plus +15-35 OP per mission.");
+            kpi.Set(3, "--", "0 ACT", AvState.Inert, "FOB branch slot capacity and active OPS missions.");
         }
         else
         {
-            int bal = Mathf.FloorToInt(c.Balance), inc = Mathf.RoundToInt(incomePerMin);
-            kpi.Set(0, c.HasPool ? bal.ToString(CultureInfo.InvariantCulture) : "--", MfdStrings.Operations.P,
-                !c.HasPool || bal < 10 ? AvState.Danger : bal < 20 ? AvState.Caution : AvState.Ready);
-            kpi.Set(1, (inc >= 0 ? "+" : string.Empty) + inc.ToString(CultureInfo.InvariantCulture), MfdStrings.Operations.Min,
-                inc > 0 ? AvState.Ready : AvState.Info);
-            if (!hasOwnBase) kpi.Set(2, c.NoFob ? "BYP" : "--", c.NoFob ? "CHEAT" : null, c.NoFob ? AvState.Caution : AvState.Inert);
+            // 0: FOB Funds ($M)
+            string fundsVal = c.HasFunds ? OpsEconomy.FormatMoney(c.FundsM) : "--";
+            AvState fundsSt = !c.HasFunds ? AvState.Inert
+                : c.BypassCosts ? AvState.Ready
+                : c.FundsM < OpsEconomy.RelocateCost ? AvState.Danger
+                : c.FundsM < OpsEconomy.FoundCost ? AvState.Caution
+                : AvState.Ready;
+            string fundsTip = $"FOB Funds: {fundsVal}\nPersonal money ($M) grows and maintains your FOB: Found ({OpsEconomy.FormatMoney(OpsEconomy.FoundCost)}), build modules, relocate ({OpsEconomy.FormatMoney(OpsEconomy.RelocateCost)}), reinforce ({OpsEconomy.FormatMoney(OpsEconomy.ReinforceCost)}), and rebuilds."
+                + (c.BypassCosts ? "\nBypass Requirements active: FOB builds cost $0." : string.Empty);
+            kpi.Set(0, fundsVal, c.BypassCosts ? "FREE" : "FOB", fundsSt, fundsTip);
+
+            // 1: Ops Points (balance / cap OP)
+            int opBal = Mathf.FloorToInt(c.OpBalance);
+            int opCap = Mathf.RoundToInt(c.OpCap);
+            bool atCap = c.HasOp && c.OpCap > 0f && c.OpBalance >= c.OpCap - 0.5f;
+            bool nearCap = c.HasOp && c.OpCap > 0f && c.OpBalance >= c.OpCap * 0.92f;
+            AvState opSt = !c.HasOp ? AvState.Inert
+                : opBal < 12 ? AvState.Danger
+                : opBal < 20 ? AvState.Caution
+                : nearCap ? AvState.Info
+                : AvState.Ready;
+            string opTip = $"Operation Points: {opBal} / {opCap} OP\nAll 13 OPS abilities and satellite reposition burns cost OP. Separate from FOB Funds ($M) and Theater War Pool."
+                + (atCap ? "\nAt OP cap: spend OP or upgrade the Command line (140 / 180 / 240 OP cap)." : string.Empty);
+            kpi.Set(1,
+                c.HasOp ? opBal.ToString(CultureInfo.InvariantCulture) : "--",
+                c.HasOp ? "/" + opCap.ToString(CultureInfo.InvariantCulture) + " " + MfdStrings.Operations.Op : MfdStrings.Operations.Op,
+                opSt, opTip);
+
+            // 2: OP Income (+X.X/m)
+            string incVal = c.HasOp ? OpsEconomy.FormatOpRate(c.OpTotalPerMin) : "--";
+            string incTip = $"OP Income: {incVal} OP\nRank R{c.PlayerRank}: {OpsEconomy.FormatOpRate(c.OpRankPerMin)} · FOB: {OpsEconomy.FormatOpRate(c.OpFobPerMin)}\n+15-35 OP per completed mission or contract.";
+            kpi.Set(2, incVal, MfdStrings.Operations.Op, !c.HasOp ? AvState.Inert : c.OpTotalPerMin > 0f ? AvState.Ready : AvState.Info, incTip);
+
+            // 3: Base / Active (compact capacity + active tasks)
+            string actTag = live.ToString(CultureInfo.InvariantCulture) + " ACT";
+            if (!hasOwnBase)
+            {
+                string baseVal = c.NoFob ? "BYPASS" : MfdStrings.Operations.NoFob;
+                string baseTip = c.NoFob
+                    ? $"NO-FOB cheat active · Active OPS missions: {live}"
+                    : $"No FOB deployed. Place a FOB on the FOB tab to unlock branch slots and earn FOB OP/min.\nActive OPS missions: {live}";
+                kpi.Set(3, baseVal, actTag, c.NoFob || live > 0 ? AvState.Caution : AvState.Inert, baseTip);
+            }
             else
             {
                 OpsAuthority auth = c.NoFob ? OpsAuthority.Maximum : ownBase.Authority;
                 int slots = OpsDoctrine.Slots(ownBase.BuiltLevels(levelScratch), auth);
                 int built = ownBase.Doctrine.Built;
-                kpi.Set(2, built.ToString(CultureInfo.InvariantCulture) + "/" + slots.ToString(CultureInfo.InvariantCulture),
-                    ownBase.Moving ? MfdStrings.Operations.Moving : OpsPanelText.SlotTag(built, slots),
-                    ownBase.Moving || slots <= 0 || built > slots ? AvState.Caution : AvState.Ready);
+                string slotVal = built.ToString(CultureInfo.InvariantCulture) + "/" + slots.ToString(CultureInfo.InvariantCulture);
+                string unitVal = ownBase.Moving ? MfdStrings.Operations.Moving : actTag;
+                string baseTip = $"FOB Branch Slots: {slotVal} ({OpsPanelText.SlotTag(built, slots)})\nActive OPS missions: {live}"
+                    + (ownBase.Moving ? "\nFOB is currently relocating." : string.Empty);
+                kpi.Set(3, slotVal, unitVal,
+                    ownBase.Moving || slots <= 0 || built > slots || live > 0 ? AvState.Caution : AvState.Ready, baseTip);
             }
-            kpi.Set(3, live.ToString(CultureInfo.InvariantCulture), live > 0 ? MfdStrings.Operations.Running : MfdStrings.Operations.Idle,
-                live > 0 ? AvState.Caution : AvState.Inert);
         }
         headerBand.Strip.Bind(in c, hasOwnBase ? ownBase : null, fobStatus);
     }
@@ -516,7 +594,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         bool isArmed = armed && armedId == id;
         bool canSwitch = OpsOrders.Valid(id, 1);
         string modeLabel = canSwitch ? ModeName(in def) : id == WarOpsActionId.AsatLaunch ? "ORBIT" : "";
-        string costText = Cost(MissionCost(c.Side, in def, c.NoFob));
+        string costText = OpsEconomy.FormatOp(MissionCost(c.Side, in def, c.NoFob));
         string statusText = isArmed ? "ARMED · RIGHT-CLICK MAP" : e.Detail;
         AvState st = isArmed ? AvState.Caution : e.State;
 
@@ -547,7 +625,10 @@ internal sealed partial class OpsSitesPanel : MfdPage
         }
         if (pick != Pick.None)
         {
-            Console.Footer.Set(pick == Pick.Found ? MfdStrings.Operations.FooterPlaceFob : MfdStrings.Operations.FooterMoveFob, AvState.Caution);
+            Console.Footer.Set(
+                pick == Pick.Found ? MfdStrings.Operations.FooterPlaceFob
+                : pick == Pick.MoveSat ? "REPOSITION SATELLITE · RIGHT-CLICK MAP TO BURN · ESC CANCELS"
+                : MfdStrings.Operations.FooterMoveFob, AvState.Caution);
             return;
         }
         if (c.Side == 0) { Console.Footer.Set(MfdStrings.Operations.OpsStandbyNoActiveTheater, AvState.Inert); return; }
@@ -633,19 +714,25 @@ internal sealed partial class OpsSitesPanel : MfdPage
             return new Eval(Cta.Off, AvState.Inert, MfdStrings.Operations.NoSat, MfdStrings.Operations.NoHostileSatelliteInOrbit);
 
         float cost = MissionCost(c.Side, in def, c.NoFob);
-        if (c.HasPool && c.Balance < cost)
-            return new Eval(Cta.Off, AvState.Caution, "NEED " + Mathf.CeilToInt(cost).ToString(CultureInfo.InvariantCulture) + "P",
-                "Pool " + Mathf.FloorToInt(c.Balance).ToString(CultureInfo.InvariantCulture) + " of " + Mathf.CeilToInt(cost).ToString(CultureInfo.InvariantCulture));
+        if (!c.BypassCosts && c.HasOp && c.OpBalance < cost)
+        {
+            string needText = OpsEconomy.FormatOp(cost);
+            string haveText = OpsEconomy.FormatOp(Mathf.Floor(c.OpBalance));
+            return new Eval(Cta.Off, AvState.Caution, "NEED " + needText, MfdStrings.Operations.NeedOp(needText, haveText));
+        }
 
         if (def.ActionId == WarOpsActionId.AsatLaunch)
             return new Eval(Cta.Fire, AvState.Ready, "LAUNCH", MfdStrings.Operations.ReadyToLaunch, 1f);
 
         if (def.Family == WarOpsFamily.Space)
         {
+            OpsService svc = OpsService.Active;
+            if (svc != null && svc.TryGetSatelliteSnapshot(c.Side, c.GameTime, out SupportSatSnapshot satSnap) && satSnap.Alive && satSnap.Burning)
+                return new Eval(Cta.Off, AvState.Caution, "BURNING", "Maneuvering · ready in " + Sec(satSnap.BurnRemainingS), satSnap.BurnProgress01);
             string satWhere = SatelliteWhere(in c);
             string readyDetail = def.ActionId == WarOpsActionId.TungstenRod
-                ? "Aim on hostile sector · " + satWhere
-                : "Aim on map · " + satWhere;
+                ? "Exact impact in 30 km footprint · " + satWhere
+                : "Instant inside 30 km footprint · " + satWhere;
             return new Eval(Cta.Aim, AvState.Ready, "READY", readyDetail, 1f);
         }
 
@@ -736,6 +823,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         armed = true;
         armedId = id;
         pick = Pick.None;
+        EnsureOpsMapLens();
         AvUiSound.Play(AvUiCue.Engage);
         Refresh();
     }
@@ -778,6 +866,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         if (ArmMapPicker(want == Pick.Found ? MfdStrings.Operations.PromptPlaceFob : MfdStrings.Operations.PromptMoveFob))
         {
             pick = want;
+            EnsureOpsMapLens();
             AvUiSound.Play(AvUiCue.Engage);
         }
         Refresh();
@@ -844,6 +933,19 @@ internal sealed partial class OpsSitesPanel : MfdPage
         return false;
     }
 
+    private void OnMoveSatButton()
+    {
+        if (pick == Pick.MoveSat) { CancelArmedAndPick(playSound: true); Refresh(); return; }
+        CancelArmedAndPick(false);
+        if (ArmMapPicker("Right-click map to reposition satellite"))
+        {
+            pick = Pick.MoveSat;
+            EnsureOpsMapLens();
+            AvUiSound.Play(AvUiCue.Engage);
+        }
+        Refresh();
+    }
+
     private void FocusSatellite()
     {
         if (TryLaunch(WarState.LocalSide, WarState.GameTime, out OpsLaunchWire launch))
@@ -851,10 +953,10 @@ internal sealed partial class OpsSitesPanel : MfdPage
             AvUiSound.Play(CommandOverlayState.MapProjection.Focus(launch.X, launch.Z) ? AvUiCue.Press : AvUiCue.Caution);
             return;
         }
-        if (!TryBestSite(WarOpsSiteKind.Satellite, out WarOpsSiteView s) || !s.Alive) { AvUiSound.Play(AvUiCue.Caution); return; }
-        Vector2 span = TheaterFrame.Resolve();
-        bool over = OpsOrbit.GroundPoint(s.Side, WarState.GameTime, span.x, span.y, out float x, out float z);
-        AvUiSound.Play(over && CommandOverlayState.MapProjection.Focus(x, z) ? AvUiCue.Press : AvUiCue.Caution);
+        OpsService svc = OpsService.Active;
+        if (svc == null || !svc.TryGetSatelliteSnapshot(WarState.LocalSide, WarState.GameTime, out SupportSatSnapshot sat) || !sat.Alive)
+        { AvUiSound.Play(AvUiCue.Caution); return; }
+        AvUiSound.Play(CommandOverlayState.MapProjection.Focus(sat.X, sat.Z) ? AvUiCue.Press : AvUiCue.Caution);
     }
 
     private void CancelArmedAndPick(bool playSound)
@@ -891,9 +993,11 @@ internal sealed partial class OpsSitesPanel : MfdPage
         if (!MapTool.IsClick(rightPickPos, Input.mousePosition) || !IsPointerOverMap(map, Input.mousePosition) ||
             !map.TryGetCursorCoordinates(out GlobalPosition worldPos)) return;
 
-        if (pick == Pick.Found || pick == Pick.Move)
+        if (pick == Pick.Found || pick == Pick.Move || pick == Pick.MoveSat)
         {
-            byte order = pick == Pick.Found ? OpsService.OrderFound : OpsService.OrderRelocate;
+            byte order = pick == Pick.Found ? OpsService.OrderFound
+                : pick == Pick.MoveSat ? OpsService.OrderRepositionSat
+                : OpsService.OrderRelocate;
             CancelArmedAndPick(playSound: false);
             Order(order, default, worldPos.x, worldPos.z);
             return;
@@ -946,8 +1050,6 @@ internal sealed partial class OpsSitesPanel : MfdPage
         hasOwnBase = side != 0 && svc != null && svc.TryGetOwnBase(out ownBase);
         if (!hasOwnBase) ownBase = null;
         fobStatus = hasOwnBase ? ownBase.Status(fobModules) : default;
-        for (int f = 0; f < familyFactor.Length; f++)
-            familyFactor[f] = hasOwnBase ? OpsDoctrine.CostFactor(ownBase.Doctrine, (WarOpsFamily)f) : 1f;
         if (side == 0) return;
         IReadOnlyList<WarOpsSiteView> all = WarState.OpsSites;
         for (int i = 0; i < all.Count; i++)
@@ -989,11 +1091,15 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     private string SatelliteWhere(in Ctx c)
     {
-        if (OpsOrbit.GroundPoint(c.Side, c.GameTime, c.Span.x, c.Span.y, out float x, out float z))
-            return MfdStrings.Operations.Over(MixedTitle(ZoneShortAt(x, z)));
-        float back = 1f;
-        while (back < OpsOrbit.PeriodS && !OpsOrbit.GroundPoint(c.Side, c.GameTime + back, c.Span.x, c.Span.y, out _, out _)) back += 1f;
-        return MfdStrings.Operations.BelowHorizon(Clock(back));
+        OpsService svc = OpsService.Active;
+        if (svc != null && svc.TryGetSatelliteSnapshot(c.Side, c.GameTime, out SupportSatSnapshot sat) && sat.Alive)
+        {
+            if (sat.Burning)
+                return "Burning to " + MixedTitle(ZoneShortAt(sat.StationX, sat.StationZ)) + " · " + Clock(sat.BurnRemainingS);
+            string baseText = MfdStrings.Operations.Over(MixedTitle(ZoneShortAt(sat.X, sat.Z)));
+            return sat.Dazzled ? baseText + " · DAZZLED" : baseText;
+        }
+        return "Standby";
     }
 
     private static bool HasAliveEnemySatellite(byte side)
@@ -1014,6 +1120,18 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 (e.UntilGameTime <= 0f || gameTime < e.UntilGameTime)) return true;
         }
         return false;
+    }
+
+    private void EnsureOpsMapLens()
+    {
+        int tab = Console != null ? Mathf.Clamp(Console.CurrentPage, 0, TabCount - 1) : TabFob;
+        SupportMapMode.ShowTab(true, tab > TabFob && tab < TabCount ? TabFamily[tab] : (WarOpsFamily?)null);
+    }
+
+    private void OnReturnToStr()
+    {
+        CancelArmedAndPick(playSound: false);
+        AvConsole.PressKey?.Invoke(MfdSlots.Str);
     }
 
     private static void SetMapFocus(int tab, float armedRange, WarOpsSiteKind armedSite)
@@ -1067,8 +1185,33 @@ internal sealed partial class OpsSitesPanel : MfdPage
         return best >= 0 ? ZoneTitle(zones[best]) : MfdStrings.Operations.Theater;
     }
 
-    private static float EffectiveCost(byte side, float baseCost) =>
-        OpsDefinitions.EffectiveCost(baseCost, side != 0 ? WarState.GetOpsCostFactor(side) : 1f);
+    private static bool BypassCosts =>
+        Plugin.Settings != null && Plugin.Settings.Diagnostics != null && Plugin.Settings.Diagnostics.BypassRequirements.Value;
+
+    private static void ReadLocalResources(
+        byte side,
+        out bool hasFunds, out float fundsM,
+        out bool hasOp, out WarOpsOpView opView,
+        out int rank)
+    {
+        hasFunds = false;
+        fundsM = 0f;
+        opView = default;
+        ulong owner = PlayerIdentity.None;
+        rank = 0;
+        if (GameManager.GetLocalPlayer<Player>(out Player local) && local != null)
+        {
+            hasFunds = true;
+            fundsM = float.IsFinite(local.Allocation) ? Mathf.Max(0f, local.Allocation) : 0f;
+            owner = PlayerIdentity.Of(local);
+            rank = Math.Clamp(local.PlayerRank, 0, OpsEconomy.MaxRank);
+        }
+        hasOp = side != 0 && WarState.TryGetOpsPoints(side, owner, out opView);
+        if (hasOp)
+        {
+            rank = Math.Clamp(opView.Rank, 0, OpsEconomy.MaxRank);
+        }
+    }
 
     private OpsAuthority Authority => hasOwnBase ? ownBase.Authority : OpsAuthority.Cleared;
 
@@ -1084,10 +1227,17 @@ internal sealed partial class OpsSitesPanel : MfdPage
     private float MissionCost(byte side, in OpsActionDef def, bool noFob)
     {
         OpsAuthority auth = noFob && !hasOwnBase ? OpsAuthority.Cleared : Authority;
-        return EffectiveCost(side, auth.Apply(def).Cost * familyFactor[(int)def.Family & 3]);
+        float theater = side != 0 ? WarState.GetOpsCostFactor(side) : 1f;
+        return OpsEconomy.EffectiveOpCost(def.Cost, auth.CostFactor(def.Family), theater);
     }
 
-    private static string Cost(float pool) => Mathf.RoundToInt(pool).ToString(CultureInfo.InvariantCulture) + "P";
+    private float SatRepositionCost(byte side, bool noFob)
+    {
+        if (noFob) return 0f;
+        OpsAuthority auth = hasOwnBase ? Authority : OpsAuthority.Cleared;
+        float theater = side != 0 ? WarState.GetOpsCostFactor(side) : 1f;
+        return OpsOrbit.EffectiveRepositionCost(auth.CostFactor(WarOpsFamily.Space), theater);
+    }
 
     private static string BranchTitle(int tab) => tab switch
     {
@@ -1197,6 +1347,29 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     // ---- UI Parts ----
 
+    private sealed class OpsStrReturnHeaderPart : AvPart
+    {
+        public readonly AvControl Button;
+
+        public OpsStrReturnHeaderPart(RectTransform parent, Action onClick)
+        {
+            Rect = AvLay.Child(parent, "OpsStrReturn");
+            Button = AvControl.Make(Rect, new AvControl.Spec("STR", onClick, AvButtonStyle.Quiet, AvIcon.ArrowLeft));
+            Button.SingleLine();
+            Button.Cue = AvUiCue.Press;
+        }
+
+        public override float Measure(float width) => 26f;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            AvLay.Place(Button.Rect, 0f, 0f, s.W, s.H);
+        }
+
+        public override void Restyle() => Button.Restyle();
+    }
+
     private sealed class OpsHeaderBand : AvPart
     {
         public readonly OpsKpiDeck Kpis;
@@ -1229,7 +1402,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     private sealed class OpsBadgeStrip : AvPart
     {
-        private const int BadgeCount = 7;
+        private const int BadgeCount = 6;
         private readonly Badge[] badges = new Badge[BadgeCount];
         private AvSlot lastSlot;
 
@@ -1245,7 +1418,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         public OpsBadgeStrip(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "OpsBadgeStrip");
-            AvIcon[] icons = { AvIcon.LockOpen, AvIcon.Star, AvIcon.Bolt, AvIcon.LayersSubtract, AvIcon.Shield, AvIcon.Truck, AvIcon.AlertCircle };
+            AvIcon[] icons = { AvIcon.LockOpen, AvIcon.Bolt, AvIcon.LayersSubtract, AvIcon.Shield, AvIcon.Truck, AvIcon.AlertCircle };
             for (int i = 0; i < BadgeCount; i++)
             {
                 var b = new Badge { Rect = AvLay.Child(Rect, "Badge" + i) };
@@ -1258,8 +1431,8 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 AvText.Fit(b.Text, false);
                 badges[i] = b;
             }
-            badges[6].Visible = false;
-            badges[6].Rect.gameObject.SetActive(false);
+            badges[5].Visible = false;
+            badges[5].Rect.gameObject.SetActive(false);
             Restyle();
         }
 
@@ -1267,64 +1440,52 @@ internal sealed partial class OpsSitesPanel : MfdPage
         {
             if (c.Side == 0)
             {
-                SetBadge(0, "AUTH --", AvState.Inert, "Join a faction to view branch authorizations.");
-                SetBadge(1, "MAST --", AvState.Inert, "Grades 4-6 cut cost and cooldown and extend range, duration, and FOB slots.");
-                SetBadge(2, "DEEP --", AvState.Inert, "Upgrade any branch to L3 for -25% mission Pool cost.");
-                SetBadge(3, "WIDE --", AvState.Inert, "Build 3 branches for -10% mission cooldown, 4 for -20%.");
-                SetBadge(4, "DEF --", AvState.Inert, "FOB localized field works and air-defense security tier.");
-                SetBadge(5, "LOG --", AvState.Inert, "Active FOB logistics and field detachments.");
-                SetBadge(6, "NO-FOB", AvState.Caution, "NO-FOB CHEAT ACTIVE.", visible: c.NoFob);
+                SetBadge(0, "AUTH --", AvState.Inert, "Join a faction to view branch authorizations and mastery perks.");
+                SetBadge(1, "RANK --", AvState.Inert, "Passive OP/min comes from player Rank and standing FOB buildings.");
+                SetBadge(2, "WIDE --", AvState.Inert, "Build 3 branches for -10% mission cooldown, 4 for -20%.");
+                SetBadge(3, "DEF --", AvState.Inert, "FOB localized field works and air-defense security tier.");
+                SetBadge(4, "LOG --", AvState.Inert, "Active FOB logistics and field detachments.");
+                SetBadge(5, "NO-FOB", AvState.Caution, "NO-FOB CHEAT ACTIVE.", visible: c.NoFob);
                 if (lastSlot.W > 0f) Place(lastSlot);
                 return;
             }
 
-            // 0: Cleared Tiers
+            // 0: Cleared Tiers + Mastery perks
             OpsAuthority a = c.NoFob ? OpsAuthority.Maximum : (ownBase != null ? ownBase.Authority : OpsAuthority.Cleared);
             bool open = ReferenceEquals(a, OpsAuthority.Cleared);
             bool bypass = ReferenceEquals(a, OpsAuthority.Maximum);
-            string authVal = c.NoFob ? "BYPASS" : open ? "OPEN" : bypass ? "MAX" : $"S{a.Space} C{a.Cyber} O{a.Sof}";
-            AvState authSt = c.NoFob ? AvState.Caution : open || (a.Space >= 3 && a.Cyber >= 3 && a.Sof >= 3) ? AvState.Ready : AvState.Info;
-            string authTip = c.NoFob
-                ? "Cleared Tiers: the NO-FOB cheat unlocks all Space, Cyber, and SOF tiers."
-                : $"Cleared Tiers: Space L{a.Space} · Cyber L{a.Cyber} · SOF L{a.Sof}\nFires is always cleared. Grades 1-3 unlock branch tiers.";
-            SetBadge(0, authVal, authSt, authTip);
-
-            // 1: Mastery
             int mCount = Math.Max(0, a.Space - AuthorizationCatalog.ClearedGrades)
                 + Math.Max(0, a.Cyber - AuthorizationCatalog.ClearedGrades)
                 + Math.Max(0, a.Sof - AuthorizationCatalog.ClearedGrades);
-            string mVal = "M" + mCount.ToString(CultureInfo.InvariantCulture);
-            string mTip = mCount > 0
-                ? $"Mastery ({a.Mastery}):\nSpace: cost {Pct(a.CostFactor(WarOpsFamily.Space))}, range +{PctPos(a.RangeFactor(WarOpsFamily.Space))}\nCyber: cooldown {Pct(a.CooldownFactor(WarOpsFamily.Cyber))}, duration +{PctPos(a.DurationFactor(WarOpsFamily.Cyber))}\nSOF: cooldown {Pct(a.CooldownFactor(WarOpsFamily.Sof))}, +{a.ExtraSlots} FOB slots"
-                : "Mastery: 0 perks active.\nAuthorization grades 4-6 reduce cost/cooldown and extend range/duration/slots.";
-            SetBadge(1, mVal, mCount > 0 ? AvState.Ready : AvState.Inert, mTip);
+            string authVal = c.NoFob ? "BYPASS" : open ? "OPEN" : bypass ? "MAX" : $"S{a.Space} C{a.Cyber} O{a.Sof}";
+            AvState authSt = c.NoFob ? AvState.Caution : open || (a.Space >= 3 && a.Cyber >= 3 && a.Sof >= 3) ? AvState.Ready : AvState.Info;
+            string masteryTip = mCount > 0
+                ? $"\nMastery ({a.Mastery}): Space OP cost {Pct(a.CostFactor(WarOpsFamily.Space))}, range +{PctPos(a.RangeFactor(WarOpsFamily.Space))} · Cyber CD {Pct(a.CooldownFactor(WarOpsFamily.Cyber))}, dur +{PctPos(a.DurationFactor(WarOpsFamily.Cyber))} · SOF CD {Pct(a.CooldownFactor(WarOpsFamily.Sof))}, +{a.ExtraSlots} slots."
+                : "\nGrades 4-6 grant mastery perks (lower OP cost/CD, extended range/duration/slots).";
+            string authTip = c.NoFob
+                ? "Cleared Tiers: the NO-FOB cheat unlocks all Space, Cyber, and SOF tiers."
+                : $"Cleared Tiers: Space L{a.Space} · Cyber L{a.Cyber} · SOF L{a.Sof} (Fires always cleared).{masteryTip}";
+            SetBadge(0, authVal, authSt, authTip);
 
-            // 2: Deep Specialist
+            // 1: Rank + FOB passive OP income breakdown
+            string rankVal = ownBase != null && c.OpFobPerMin > 0f
+                ? "R" + c.PlayerRank.ToString(CultureInfo.InvariantCulture) + " FOB+" + CompactRate(c.OpFobPerMin)
+                : "RANK R" + c.PlayerRank.ToString(CultureInfo.InvariantCulture);
+            AvState rankSt = c.OpFobPerMin > 0f ? AvState.Ready : c.PlayerRank > 0 ? AvState.Info : AvState.Inert;
+            string rankTip = $"Passive OP Income ({OpsEconomy.FormatOpRate(c.OpTotalPerMin)} OP · Cap {Mathf.RoundToInt(c.OpCap)} OP):\n"
+                + $"Rank R{c.PlayerRank}: {OpsEconomy.FormatOpRate(c.OpRankPerMin)} · FOB: {OpsEconomy.FormatOpRate(c.OpFobPerMin)}\n"
+                + "Command line yields +4 / +6 / +10 OP/m; other lines yield +1 / +2 / +4.5 OP/m.";
+            SetBadge(1, rankVal, rankSt, rankTip);
+
+            // 2: Wide Combined Arms
             OpsDoctrineState d = ownBase != null ? ownBase.Doctrine : default;
-            int deepCount = 0;
-            string deepList = string.Empty;
-            for (int f = 0; f < 4; f++)
-            {
-                if (d.Level((WarOpsFamily)f) >= OpsDoctrine.MaxLevel)
-                {
-                    deepCount++;
-                    if (deepList.Length > 0) deepList += ", ";
-                    deepList += MixedTitle(FamilyName((WarOpsFamily)f));
-                }
-            }
-            SetBadge(2, deepCount > 0 ? "DEEP " + deepCount : "DEEP 0", deepCount > 0 ? AvState.Ready : AvState.Inert,
-                deepCount > 0
-                    ? $"Deep Specialist (-25% Pool cost): {deepList}"
-                    : "Upgrade any branch to L3 for -25% mission Pool cost.");
-
-            // 3: Wide Combined Arms
             int branches = d.Branches;
             float cdPct = Mathf.RoundToInt((1f - OpsDoctrine.CooldownFactor(d)) * 100f);
-            SetBadge(3, cdPct > 0 ? $"WIDE -{cdPct:0}%" : $"WIDE {branches}/4",
+            SetBadge(2, cdPct > 0 ? $"WIDE -{cdPct:0}%" : $"WIDE {branches}/4",
                 branches >= 3 ? AvState.Ready : branches > 0 ? AvState.Info : AvState.Inert,
                 $"{branches}/4 branches standing. {(cdPct > 0 ? "Mission cooldown -" + cdPct.ToString("0") + "%." : "Build 3 branches for -10% mission cooldown, 4 for -20%.")}");
 
-            // 4: FOB Defense Posture (Fortification + Security + Garrison)
+            // 3: FOB Defense Posture (Fortification + Security + Garrison)
             bool hasDef = ownBase != null && (d.Fortify > 0 || d.Security > 0);
             bool defDamaged = ownBase != null && ownBase.DefendersTotal > 0 && ownBase.DefendersAlive < ownBase.DefendersTotal;
             string defVal = ownBase == null ? "DEF --"
@@ -1338,9 +1499,9 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 ? "FOB Defense: No FOB deployed."
                 : $"FOB Defense: Fortification L{d.Fortify} · Security L{d.Security}\nLive camp defenders: {ownBase.DefendersAlive}/{ownBase.DefendersTotal}"
                     + (defDamaged ? "\nSome defense positions are destroyed. Click REINFORCE on the FOB tab." : "");
-            SetBadge(4, defVal, defSt, defTip);
+            SetBadge(3, defVal, defSt, defTip);
 
-            // 5: Active Logistics / Trucks
+            // 4: Active Logistics / Trucks
             int inbound = ownBase != null ? fobStatus.Inbound : 0;
             int outCount = 0;
             float soonest = float.MaxValue;
@@ -1363,13 +1524,19 @@ internal sealed partial class OpsSitesPanel : MfdPage
             string logTip = ownBase == null
                 ? "Logistics: No FOB deployed."
                 : $"Logistics: {fobStatus.Standing} standing · {inbound} inbound" + (soonest < float.MaxValue ? $" (next ETA {Clock(soonest)})" : "") + $" · {outCount} out on mission.";
-            SetBadge(5, logVal, logSt, logTip);
+            SetBadge(4, logVal, logSt, logTip);
 
-            // 6: NO-FOB Cheat Pill
-            SetBadge(6, "NO-FOB", AvState.Caution,
+            // 5: NO-FOB Cheat Pill
+            SetBadge(5, "NO-FOB", AvState.Caution,
                 "NO-FOB CHEAT ACTIVE. Missions skip the FOB, branch tier, range, and authorization checks.", visible: c.NoFob);
 
             if (lastSlot.W > 0f) Place(lastSlot);
+        }
+
+        private static string CompactRate(float perMin)
+        {
+            float rounded = MathF.Round(MathF.Max(0f, perMin) * 10f) / 10f;
+            return rounded.ToString("0.#", CultureInfo.InvariantCulture);
         }
 
         private static string Pct(float factor) => "-" + Mathf.RoundToInt(Mathf.Max(0f, 1f - factor) * 100f) + "%";
@@ -1435,6 +1602,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
     private sealed class OpsKpiDeck : AvPart
     {
+        private readonly RectTransform[] cells = new RectTransform[4];
         private readonly TMP_Text[] headings = new TMP_Text[4], values = new TMP_Text[4], units = new TMP_Text[4];
         private readonly UnityEngine.UI.Image[] dividers = new UnityEngine.UI.Image[3];
         private readonly AvState[] states = new AvState[4];
@@ -1443,14 +1611,18 @@ internal sealed partial class OpsSitesPanel : MfdPage
         public OpsKpiDeck(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "Operations ledger");
-            string[] labels = { MfdStrings.Operations.RequisitionPool, MfdStrings.Operations.RequisitionIncome,
-                MfdStrings.Operations.BaseCapacity, MfdStrings.Operations.ActiveTasks };
+            string[] labels = { MfdStrings.Operations.Funds, MfdStrings.Operations.OpsPoints,
+                MfdStrings.Operations.OpIncome, "Base / Active" };
             for (int i = 0; i < labels.Length; i++)
             {
+                cells[i] = AvLay.Child(Rect, "Cell" + i);
                 if (i > 0) dividers[i - 1] = AvLay.Solid(Rect, "Ledger divider", Color.clear);
                 headings[i] = AvText.Make(Rect, "Key" + i, AvTextRole.Label, labels[i]);
                 values[i] = AvText.Make(Rect, "Value" + i, AvTextRole.Display, "--");
                 units[i] = AvText.Make(Rect, "Unit" + i, AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight);
+                headings[i].raycastTarget = false;
+                values[i].raycastTarget = false;
+                units[i].raycastTarget = false;
                 AvText.Fit(headings[i], false);
                 AvText.Fit(values[i], false);
                 AvText.Fit(units[i], false);
@@ -1460,10 +1632,11 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
         public int Count => values.Length;
 
-        public void Set(int index, string value, string unit, AvState state)
+        public void Set(int index, string value, string unit, AvState state, string tip = null)
         {
             AvText.Set(values[index], value);
             if (AvText.Set(units[index], unit) && column > 0f) PlaceCell(index);
+            AvTip.Set(cells[index], tip);
             if (state == states[index]) return;
             states[index] = state;
             AvBind.Color(values[index], ValueInk(state));
@@ -1472,7 +1645,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         private static Color ValueInk(AvState state) => state switch
         {
             AvState.Inert => AvInk.Dim,
-            AvState.Caution or AvState.Danger => AvInk.State(state),
+            AvState.Info or AvState.Caution or AvState.Danger => AvInk.State(state),
             _ => AvInk.Ink,
         };
 
@@ -1484,6 +1657,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             column = s.W / Count;
             for (int i = 0; i < Count; i++)
             {
+                AvLay.Place(cells[i], i * column, 0f, column, s.H);
                 if (i > 0) AvLay.Place(dividers[i - 1].rectTransform, i * column, 5f, 1f, s.H - 10f);
                 PlaceCell(i);
             }
@@ -1492,7 +1666,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         private void PlaceCell(int i)
         {
             float left = i * column + 9f, width = Mathf.Max(1f, column - 18f);
-            float unitW = units[i].text.Length == 0 ? 0f : Mathf.Min(0.5f * width, AvText.Width(units[i]) + 3f);
+            float unitW = units[i].text.Length == 0 ? 0f : Mathf.Min(0.54f * width, AvText.Width(units[i]) + 3f);
             AvLay.Place(headings[i], left, 1f, width, 16f);
             AvLay.Place(values[i], left, 16f, Mathf.Max(1f, width - unitW - 4f), 25f);
             AvLay.Place(units[i], left + width - unitW, 20f, unitW, 18f);
@@ -1665,7 +1839,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             placed = true;
 
             float pad = 10f;
-            float costW = Mathf.Clamp(AvText.Width(costText) + 14f, 40f, 64f);
+            float costW = Mathf.Clamp(AvText.Width(costText) + 14f, 44f, 78f);
             float modeW = showMode ? Mathf.Clamp(modeBtn.PreferredWidth + 8f, 54f, 84f) : 0f;
             float rightCluster = costW + (showMode ? modeW + 6f : 0f);
 

@@ -33,12 +33,15 @@ internal sealed class KestrelDrone : MonoBehaviour
     private readonly List<Missile> liveShots = new List<Missile>();
     private readonly List<Unit> shotTargets = new List<Unit>();
     private readonly List<float> shotTimes = new List<float>();
+    private readonly List<Unit> tacticalGrid = new List<Unit>();
 
     private Missile missile;
-    private Unit objectiveUnit, lastOrder, hudLased;
+    private Unit objectiveUnit, lastOrder, hudLased, tacticalTarget;
     private FactionHQ markedBy;
     private GlobalPosition objective, centre;
-    private float enteredOrbit, departedAt, nextPlan, nextSense, nextSnapshot, nextHud, lastShotAt = -99f;
+    private float enteredOrbit, departedAt, nextPlan, nextSense, nextSnapshot, nextHud, lastShotAt = -99f, nextTacticalScan;
+    private DroneTacticalOrder? tacticalOrder;
+    private int tacticalSequence;
     private int cursor, hudSpotted, hudAmmo = -1;
     private int ammoLeft = KestrelProfile.Rounds;
     private bool configured, held, orbitHold, weaponsFree, zoneLocked;
@@ -174,6 +177,40 @@ internal sealed class KestrelDrone : MonoBehaviour
     public void TickHost()
     {
         if (!configured || !missile.IsServer || missile.disabled) return;
+        DroneTacticalOrder? order = DroneOrders.Tactical(missile, out Unit tacticalObj, out int seq);
+        if (order != tacticalOrder || (order.HasValue && seq != tacticalSequence))
+        {
+            tacticalOrder = order;
+            tacticalSequence = seq;
+            tacticalTarget = null;
+            nextTacticalScan = 0f;
+            if (order.HasValue)
+            {
+                zoneLocked = false;
+                orbitHold = false;
+                DroneOrders.Claim(missile, null);
+            }
+        }
+        if (order.HasValue && missile.owner is Aircraft owner && owner != null && !owner.disabled)
+        {
+            if (Time.time >= nextPlan)
+            {
+                nextPlan = Time.time + PlanSeconds;
+                PlanTactical(order.Value, tacticalObj, owner, missile.timeSinceSpawn);
+                if (missile.disabled) return;
+            }
+            if (Time.time >= nextSense)
+            {
+                nextSense = Time.time + KestrelProfile.SpotInterval;
+                Sense(aroundSelf: true);
+            }
+            if (Time.time >= nextSnapshot)
+            {
+                nextSnapshot = Time.time + PlanSeconds;
+                Publish();
+            }
+            return;
+        }
         if (Time.time >= nextPlan)
         {
             nextPlan = Time.time + PlanSeconds;
@@ -191,6 +228,135 @@ internal sealed class KestrelDrone : MonoBehaviour
             nextSnapshot = Time.time + PlanSeconds;
             Publish();
         }
+    }
+
+    private void PlanTactical(DroneTacticalOrder order, Unit objectiveTarget, Aircraft owner, float age)
+    {
+        GlobalPosition here = missile.GlobalPosition();
+        missile.UpdateRadarAlt();
+        if (GlaiveProfile.Crashing(missile.radarAlt, age)) { Release(); missile.Detonate(missile.rb.linearVelocity, false, true); return; }
+        if (age >= KestrelProfile.HardCap - KestrelProfile.DepartSeconds) { Remove(); return; }
+        StationLeft = Mathf.Max(0f, KestrelProfile.HardCap - age);
+
+        if (order == DroneTacticalOrder.Follow || order == DroneTacticalOrder.Cover)
+        {
+            DroneOrders.Claim(missile, null);
+            FlyFollowOwner(here, owner);
+            return;
+        }
+
+        if (order == DroneTacticalOrder.TargetedAssault)
+        {
+            if (ammoLeft <= 0 || !TrySakerContact(objectiveTarget, owner.GlobalPosition(), out GlobalPosition known))
+            {
+                DroneOrders.CompleteTactical(missile);
+                FlyFollowOwner(here, owner);
+                return;
+            }
+            EngageSakerTarget(here, objectiveTarget, known);
+            return;
+        }
+
+        if (order == DroneTacticalOrder.DispersedAssault)
+        {
+            if (ammoLeft <= 0)
+            {
+                DroneOrders.CompleteTactical(missile);
+                FlyFollowOwner(here, owner);
+                return;
+            }
+            GlobalPosition home = owner.GlobalPosition();
+            if (Time.timeSinceLevelLoad >= nextTacticalScan)
+            {
+                nextTacticalScan = Time.timeSinceLevelLoad + 0.8f;
+                if (!TrySakerContact(tacticalTarget, home, out _))
+                    tacticalTarget = FindSakerDispersedTarget(here, home);
+            }
+            if (TrySakerContact(tacticalTarget, home, out GlobalPosition known))
+            {
+                EngageSakerTarget(here, tacticalTarget, known);
+                return;
+            }
+            FlySakerPatrol(here, owner);
+            return;
+        }
+
+        FlyFollowOwner(here, owner);
+    }
+
+    private void FlyFollowOwner(GlobalPosition here, Aircraft owner)
+    {
+        Transform lt = owner.transform;
+        int slot = (int)(missile.persistentID.Id & 3u);
+        GlobalPosition station = owner.GlobalPosition() +
+            FormationSlot.World(Vector3.zero, lt.forward, lt.right, lt.up, slot, big: true, owner.definition != null ? owner.definition.width : 0f);
+        float groundY = here.y - missile.radarAlt;
+        station.y = Mathf.Max(station.y, groundY + KestrelProfile.MinAgl);
+        Vector3 leadVel = owner.rb != null ? owner.rb.linearVelocity : lt.forward * KestrelProfile.CruiseSpeed;
+        float dist = FastMath.Distance(station, here);
+        missile.SetThrottle(KestrelProfile.Throttle(missile.speed, dashing: dist > 600f));
+        missile.SetAimpoint(station + leadVel * 1.2f, leadVel);
+    }
+
+    private void FlySakerPatrol(GlobalPosition here, Aircraft owner)
+    {
+        Transform lt = owner.transform;
+        Vector3 forward = Vector3.ProjectOnPlane(lt.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
+        forward.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        int slot = (int)(missile.persistentID.Id & 3u);
+        float side = (slot & 1) == 0 ? 1f : -1f;
+        GlobalPosition patrol = owner.GlobalPosition() + forward * (2800f + 800f * (slot / 2)) + right * (side * (2600f + 900f * (slot / 2)));
+        float groundY = here.y - missile.radarAlt;
+        patrol.y = Mathf.Max(patrol.y, groundY + KestrelProfile.OrbitHeight * 0.6f);
+        missile.SetThrottle(KestrelProfile.Throttle(missile.speed, dashing: true));
+        missile.SetAimpoint(patrol, Vector3.zero);
+    }
+
+    private void EngageSakerTarget(GlobalPosition here, Unit targetUnit, GlobalPosition known)
+    {
+        DroneOrders.Claim(missile, targetUnit);
+        Vector3 targetVel = targetUnit.rb != null ? targetUnit.rb.linearVelocity : Vector3.zero;
+        GlobalPosition aim = known;
+        float groundY = here.y - missile.radarAlt;
+        if (targetUnit is Aircraft)
+            aim.y = Mathf.Max(known.y, groundY + KestrelProfile.MinAgl);
+        else
+        {
+            aim.y = Mathf.Max(known.y + 450f, groundY + KestrelProfile.MinAgl);
+            if (CanLase(targetUnit, missile.transform.position, aroundSelf: true)) SetLased(targetUnit);
+        }
+        missile.SetThrottle(KestrelProfile.Throttle(missile.speed, dashing: true));
+        missile.SetAimpoint(aim, targetVel);
+        TryFireWasp(targetUnit, manual: false);
+    }
+
+    private bool TrySakerContact(Unit candidate, GlobalPosition home, out GlobalPosition known)
+    {
+        known = default;
+        FactionHQ hq = missile.NetworkHQ;
+        if (hq == null || !Hostile(candidate) || candidate is Missile) return false;
+        if (candidate is Aircraft ac && ac.radarAlt < 5f) return false;
+        return hq.TryGetKnownPosition(candidate, out known) && FastMath.InRange(known, home, KestrelProfile.SpotRadius * 2.5f);
+    }
+
+    private Unit FindSakerDispersedTarget(GlobalPosition here, GlobalPosition home)
+    {
+        float searchRadius = KestrelProfile.SpotRadius * 2.5f;
+        BattlefieldGrid.GetUnitsInRangeNonAlloc(home, searchRadius, tacticalGrid);
+        Unit best = null;
+        float bestDistSq = float.PositiveInfinity;
+        for (int i = 0; i < tacticalGrid.Count; i++)
+        {
+            Unit candidate = tacticalGrid[i];
+            if (!TrySakerContact(candidate, home, out GlobalPosition known) || DroneOrders.Claimed(candidate, missile, liveShots)) continue;
+            float d2 = (known - here).sqrMagnitude;
+            if (d2 >= bestDistSq) continue;
+            bestDistSq = d2;
+            best = candidate;
+        }
+        return best;
     }
 
     // Piloted MQ-14 Saker keeps optical spotting + ref-counted laser designation ACTIVE, supports Orbit Hold, and fires 4x Wasp.

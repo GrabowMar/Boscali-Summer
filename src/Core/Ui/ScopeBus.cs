@@ -80,7 +80,7 @@ internal struct ObjectiveScope
 
 internal enum StrikeKind : byte { Rod, Prsm, Cruise, Emp, Decoy }
 
-internal enum PerkFront : byte { Space, Cyber, Sof }
+internal enum PerkFront : byte { Space, Cyber, Sof, Fires }
 
 internal enum PerkPhase : byte { Cooling, Ready, Armed }
 

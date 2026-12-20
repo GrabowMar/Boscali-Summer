@@ -69,7 +69,7 @@ internal static class Sv78Cockpit
 
         BindCanopy(aircraft, cockpitPart, nodes);
         BindLighting(aircraft, cockpit, cockpitPart, nodes, cockpitLayer);
-        Sv78XvsBootSequence bootSeq = Sv78XvsBootSequence.Install(aircraft, cockpitPart, nodes);
+        Sv78XvsBootSequence bootSeq = Sv78XvsBootSequence.Install(aircraft, cockpitPart, nodes, cockpitLayer);
         Sv78StopFoldSynoptic.Install(aircraft, cockpitPart, nodes, cockpitLayer, bootSeq);
 
         ConfigureWindowlessXvsVisibility(aircraft, cockpitPart, nodes, cockpitLayer);
@@ -482,30 +482,19 @@ internal sealed class Sv78CockpitNightLights : MonoBehaviour
 }
 
 /// <summary>
-/// Performance-friendly zero-allocation XVS-4K Optical Screen Boot Animation (`Sv78XvsBootSequence`):
-///  - Zero extra cameras, zero RenderTextures, zero allocations (pure MaterialPropertyBlock + single branch once settled!).
-///  - Cold & Dark (`Ignition == false`): inside-only virtual window dome (`Canopy_Int`) is opaque obsidian matte black (`alpha = 1.0`),
-///    showing that the hull has ZERO physical windows, while all screens & gauges stay dark.
-///  - Engine Start (`Ignition == true`, 2.10 s staged boot):
-///      0.00-0.59 s (0.00-0.28): XVS-4K BUS INIT       (brief cyan micro-LED edge pulse + Tacscreen wakes up)
-///      0.59-1.51 s (0.28-0.72): 6x EODAS CALIBRATING  (smooth dark-cyan optical iris fade alpha 1.0 -> 0.42 + sequential boot
-///                                                      of CenterSysDisplay, CopilotDisplay, XVS_SidePanel_L/R, Gauges & Lamps!)
-///      1.51-2.10 s (0.72-1.00): reveal the outside feed through the tiled display.
+/// Upgraded Mercator-grade XVS-4K Optical Screen Boot Sequence (`Sv78XvsBootSequence`):
+///  - Delegates choreography, SV-78 stop-fold tiltrotor wireframe scanline sweep, 6-subsystem cascading POST,
+///    10-LED wave, reverse shutdown collapse, EMI fault buzz, and Tacscreen MPB release to `AircraftBootSequence`.
+///  - Preserves SV-78's iconic inside-only 220° XVS optical dome iris reveal (`Canopy_Int` obsidian -> cyan bus wake
+///    -> optical iris 0.42 -> clear pass-through 0.06), `XVS_GlowRim` micro-LED pulse, and daylight emissive gain.
+///  - Zero extra cameras, zero RenderTextures, zero per-frame allocations.
 /// </summary>
 internal sealed class Sv78XvsBootSequence : MonoBehaviour
 {
-    private const float BootDurationSeconds = 2.10f;
-    private const float ShutdownDurationSeconds = 0.65f;
     private const float IrisMidAlpha = 0.42f;
     private const float ClearOutsideAlpha = 0.06f;
     private const float DisplayNominalEmission = 1.20f;
     private const float LampsNominalEmission = 1.35f;
-
-    private static readonly Color ObsidianDarkTint = new Color(0.012f, 0.016f, 0.022f, 1.0f);
-    private static readonly Color BusWakeTint = new Color(0.028f, 0.145f, 0.210f, 1.0f);
-    private static readonly Color OpticalIrisTint = new Color(0.048f, 0.265f, 0.345f, IrisMidAlpha);
-    private static readonly Color ClearPassThroughTint = new Color(0.040f, 0.100f, 0.140f, ClearOutsideAlpha);
-    private static readonly Color RimCyanColor = new Color(0.75f, 0.95f, 1.0f, 1.0f);
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private UnitPart cockpitPart;
@@ -525,28 +514,56 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
     private Quaternion gearRest, foldRest;
     private float gearTravel;
     [SerializeField] private Renderer browRenderer;
+    [SerializeField] private int cockpitLayer;
+
+    private BootVisualPalette palette;
+    private CockpitThemePalette uiPalette;
+    private AircraftBootSequence bootEngine;
+    private Canvas bootCanvas;
+    private EmiGlitchOverlay copilotGlitch;
+    private CornerBracketsGraphic copilotBrackets;
+    private AlertPulseDriver copilotAlert;
+    private AvFrame copilotAlertFrame;
 
     private MaterialPropertyBlock domeBlock;
     private MaterialPropertyBlock rimBlock;
     private MaterialPropertyBlock dispBlock;
     private MaterialPropertyBlock lampBlock;
-    private MaterialPropertyBlock tacBlock;
     private static readonly int FlightId = Shader.PropertyToID("_Flight");
     private static readonly int AttitudeId = Shader.PropertyToID("_Attitude");
     private static readonly int DriveId = Shader.PropertyToID("_Drive");
     private static readonly int SystemsId = Shader.PropertyToID("_Systems");
+
     private Sv78Propulsion drive;
     private Sv78DoorAndHoistOps doors;
+    private Sv78Damage damage;
+    private Sv78StealthSystems stealth;
+    private BootTimeline fallbackTimeline;
+
+    private Color obsidianDarkTint;
+    private Color busWakeTint;
+    private Color opticalIrisTint;
+    private Color clearPassThroughTint;
+    private Color rimCyanColor;
+
     private float bootProgress;
     private float panelGain = 1f;
+    private float faultClearTimer;
+    private float lastCockpitHp = -1f;
+    private float lastNacelleHealth = -1f;
+    private bool lastLasing;
     private bool lastPowered;
     private bool settled;
-    private bool tacBlockActive;
     private bool wasInside;
+    private bool paletteReady;
 
     internal bool IsBooting => lastPowered && bootProgress < 0.999f;
     internal float BootProgress => bootProgress;
     internal float LabelGain => Mathf.Sqrt(panelGain) * Mathf.InverseLerp(.36f, .70f, bootProgress);
+    internal float PanelGain => panelGain;
+    internal bool Powered => lastPowered;
+    internal CockpitThemePalette UiPalette { get { EnsurePalette(); return uiPalette; } }
+
     internal string BootStageText
     {
         get
@@ -559,7 +576,7 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
         }
     }
 
-    internal static Sv78XvsBootSequence Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
+    internal static Sv78XvsBootSequence Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
     {
         if (aircraft == null) return null;
         Sv78XvsBootSequence seq = aircraft.gameObject.AddComponent<Sv78XvsBootSequence>();
@@ -580,12 +597,95 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
         nodes.TryGetValue("Cockpit_FoldSwitch", out seq.foldSelector);
         seq.selectorHub = GetR("Cockpit_GearHub");
         seq.browRenderer = GetR("MissileWarning");
+        seq.cockpitLayer = cockpitLayer;
         return seq;
+    }
+
+    private void EnsurePalette()
+    {
+        if (paletteReady) return;
+        paletteReady = true;
+        uiPalette = CockpitThemePalette.Resolve(CockpitThemePreset.Sv78Tiltrotor);
+        // Replace avionics.phosphor.avss select:#FF4FD8 magenta with phosphor mint Info (#9FE8B4).
+        uiPalette = new CockpitThemePalette(
+            uiPalette.Ground, uiPalette.Surface, uiPalette.Raised, uiPalette.Inert,
+            uiPalette.Hairline, uiPalette.Frame, uiPalette.Ink, uiPalette.Dim, uiPalette.Muted,
+            uiPalette.Info, uiPalette.Primary, uiPalette.Ready, uiPalette.Caution, uiPalette.Danger,
+            uiPalette.Info, uiPalette.Friendly, uiPalette.Hostile);
+        palette = BootVisualPalette.For(AircraftId.Sv78);
+
+        obsidianDarkTint = ScaleRgb(palette.Backdrop, 0.35f, 1.0f);
+        busWakeTint = Color.Lerp(palette.Backdrop, palette.Primary, 0.24f);
+        busWakeTint.a = 1.0f;
+        opticalIrisTint = Color.Lerp(palette.Backdrop, palette.Secondary, 0.42f);
+        opticalIrisTint.a = IrisMidAlpha;
+        clearPassThroughTint = Color.Lerp(palette.Backdrop, palette.Secondary, 0.16f);
+        clearPassThroughTint.a = ClearOutsideAlpha;
+        rimCyanColor = Color.Lerp(palette.Primary, palette.Ink, 0.55f);
+        rimCyanColor.a = 1.0f;
+    }
+
+    private void MountBootCanvas()
+    {
+        Transform copilotTf = copilotDisplayRenderer != null ? copilotDisplayRenderer.transform : null;
+        if (copilotTf == null) return;
+        // Mount as a sibling of Sv78StopFoldSynoptic on CopilotDisplay so Sv78InstrumentProbe's
+        // GetComponentsInChildren<TextMeshPro>(true).Length == 3 assertion remains untouched.
+        Canvas canvas = Sv78PanelCanvas.Create(copilotTf, "Sv78BootCanvas", 512f, 512f, 0.0055f, cockpitLayer, sortingOrder: 1);
+        if (canvas == null) return;
+        bootCanvas = canvas;
+        var rootRt = (RectTransform)canvas.transform;
+
+        bootEngine = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Sv78, palette, soundCallback: null);
+        if (bootEngine != null)
+        {
+            bootEngine.UseDefaultAvUiSound = false;
+            bootEngine.BindEmissiveRenderers(
+                displays: tacscreenRenderer != null ? new[] { tacscreenRenderer } : null,
+                lamps: null,
+                domeVeil: null);
+            bootEngine.ReleaseDisplayBlocksOnOperational = true;
+            if (aircraft != null && aircraft.speed > 20f && aircraft.Ignition)
+            {
+                bootEngine.SkipToOperational();
+                lastPowered = true;
+                bootProgress = 1f;
+                settled = false;
+            }
+        }
+
+        // Subtle live frame + alert glow + EMI glitch shimmer (center stays transparent for shader dials & 3 TMP strips)
+        copilotAlertFrame = AvFrame.Add(rootRt, "Sv78AlertFrame", default);
+        copilotAlertFrame.Stroke = 2.0f;
+        copilotAlertFrame.TacticalCut = 6f;
+        copilotAlertFrame.Paint(Color.clear, uiPalette.Hairline.WithAlpha(0.28f));
+        AvLay.Fill(copilotAlertFrame.rectTransform, 2f);
+        copilotAlert = new AlertPulseDriver(copilotAlertFrame, null, in uiPalette);
+
+        copilotBrackets = CornerBracketsGraphic.Create(rootRt, "Sv78Brackets", 14f, 1.8f, uiPalette.Accent.WithAlpha(0.55f));
+        AvLay.Fill(copilotBrackets.rectTransform, 4f);
+
+        copilotGlitch = EmiGlitchOverlay.Create(rootRt, "Sv78BootGlitch", in uiPalette);
+        Sv78PanelCanvas.SetLayerRecursive(canvas.gameObject, cockpitLayer);
+        canvas.enabled = false;
+    }
+
+    internal void TriggerHitGlitch(float intensity = 0.72f, float duration = 0.36f)
+    {
+        if (lastPowered && bootEngine != null)
+        {
+            bootEngine.TriggerFault(Mathf.Clamp01(intensity));
+            faultClearTimer = Mathf.Max(faultClearTimer, Mathf.Max(0.05f, duration));
+            settled = false;
+        }
+        if (copilotGlitch != null) copilotGlitch.TriggerGlitch(intensity, duration, (uint)(Time.frameCount * 2654435761u));
     }
 
     private void Awake()
     {
+        EnsurePalette();
         EnsureBlocks();
+        fallbackTimeline = new BootTimeline(AircraftId.Sv78);
     }
 
     private void Start()
@@ -593,8 +693,17 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
         if (aircraft == null) return;
         drive = aircraft.GetComponent<Sv78Propulsion>();
         doors = aircraft.GetComponent<Sv78DoorAndHoistOps>();
+        damage = aircraft.GetComponent<Sv78Damage>();
+        stealth = aircraft.GetComponent<Sv78StealthSystems>();
         if (gearSelector != null) gearRest = gearSelector.localRotation;
         if (foldSelector != null) foldRest = foldSelector.localRotation;
+        if (cockpitPart != null)
+        {
+            lastCockpitHp = cockpitPart.hitPoints;
+            lastNacelleHealth = damage != null ? damage.NacelleHealth(0) + damage.NacelleHealth(1) : 2f;
+        }
+        if (!Application.isBatchMode && !GameManager.IsHeadless)
+            MountBootCanvas();
     }
 
     // Sample one pose for all three faces. Keep the donor's live RenderTexture
@@ -636,12 +745,12 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
         if (rimBlock == null) rimBlock = new MaterialPropertyBlock();
         if (dispBlock == null) dispBlock = new MaterialPropertyBlock();
         if (lampBlock == null) lampBlock = new MaterialPropertyBlock();
-        if (tacBlock == null) tacBlock = new MaterialPropertyBlock();
     }
 
     private void LateUpdate()
     {
         if (aircraft == null) return;
+        float dt = Time.deltaTime;
         bool inside = canopyIntRenderer != null && canopyIntRenderer.enabled;
         if (inside)
         {
@@ -649,7 +758,7 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
             // The three annunciators stay amber until the gear actually locks.
             float requested = aircraft.gearState == LandingGear.GearState.LockedRetracted ||
                               aircraft.gearState == LandingGear.GearState.Retracting ? 1f : 0f;
-            gearTravel = wasInside ? Mathf.MoveTowards(gearTravel, requested, Time.deltaTime * 6f) : requested;
+            gearTravel = wasInside ? Mathf.MoveTowards(gearTravel, requested, dt * 6f) : requested;
             if (gearSelector != null)
                 gearSelector.localRotation = gearRest * Quaternion.AngleAxis(10f * gearTravel, Vector3.right);
             if (foldSelector != null && drive != null)
@@ -664,65 +773,139 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
                     member.TogglePilotVisibility(false);
         }
         wasInside = inside;
-        bool powered = !aircraft.disabled && aircraft.Ignition && (cockpitPart == null || !cockpitPart.IsDetached());
+
+        if (bootEngine != null)
+            bootEngine.UseDefaultAvUiSound = inside && GameManager.IsLocalAircraft(aircraft);
+
+        bool detached = cockpitPart != null && cockpitPart.IsDetached();
+        bool powered = !aircraft.disabled && aircraft.Ignition && !detached;
         if (powered != lastPowered)
         {
             lastPowered = powered;
             settled = false;
+            if (!powered) faultClearTimer = 0f;
+            if (bootEngine != null)
+            {
+                if (powered) bootEngine.TriggerBoot(fromCurrentProgress: true);
+                else bootEngine.TriggerShutdown();
+            }
+            else if (fallbackTimeline != null)
+            {
+                if (powered) fallbackTimeline.TriggerBoot(fromCurrentProgress: true);
+                else fallbackTimeline.TriggerShutdown();
+            }
         }
-        if (inside && powered) UpdateInstruments();
-        // Exposure and boot fades can settle independently of instrument motion.
-        if (settled && (!powered || !inside)) return;
-        float gain = Mathf.Lerp(.44f, 1f, Sv78CockpitNightLights.Daylight());
-        if (settled && Mathf.Abs(gain - panelGain) < .005f) return;
-        panelGain = gain;
 
-        float dt = Time.deltaTime;
-        if (powered)
+        if (faultClearTimer > 0f)
         {
-            bootProgress = Mathf.MoveTowards(bootProgress, 1f, dt / BootDurationSeconds);
-            if (bootProgress >= 1f) settled = true;
+            faultClearTimer -= dt;
+            if (faultClearTimer <= 0f)
+            {
+                faultClearTimer = 0f;
+                if (bootEngine != null) bootEngine.ClearFault();
+                settled = false;
+            }
+        }
+
+        // Detect combat hits / damage to fire brief EMI glitch shimmer (ignore tiny scratches).
+        float cockpitHp = cockpitPart != null ? cockpitPart.hitPoints : 100f;
+        float nacelleHealth = damage != null ? damage.NacelleHealth(0) + damage.NacelleHealth(1) : 2f;
+        if (lastCockpitHp >= 0f && (cockpitHp < lastCockpitHp - 1.5f || nacelleHealth < lastNacelleHealth - 0.05f))
+            TriggerHitGlitch(0.70f, 0.36f);
+        lastCockpitHp = cockpitHp;
+        lastNacelleHealth = nacelleHealth;
+
+        // Friendly DAIRCM lasing must never fault the XVS boot machine, pop BUS FAULT, or cloud Canopy_Int;
+        // limit its feedback to the Danger alert border plus a subtle cosmetic copilot-display shimmer when inside.
+        bool lasing = stealth != null && stealth.DaircmLasing;
+        if (lasing && !lastLasing && inside && powered && copilotGlitch != null)
+            copilotGlitch.TriggerGlitch(0.24f, 0.18f, (uint)(Time.frameCount * 2654435761u));
+        lastLasing = lasing;
+
+        if (bootCanvas != null)
+        {
+            bool showBootCanvas = inside && (powered || bootProgress > 0.002f);
+            if (bootCanvas.enabled != showBootCanvas) bootCanvas.enabled = showBootCanvas;
+        }
+
+        if (inside && powered)
+        {
+            UpdateInstruments();
+            if (copilotAlert != null)
+            {
+                AlertSeverity sev = lasing || (stealth != null && (stealth.DaircmOverheated || stealth.DrfmOverheated))
+                    ? AlertSeverity.Danger
+                    : ((drive != null && (drive.Phase == Sv78StopFoldPhase.TiltTransition || drive.Phase == Sv78StopFoldPhase.FeatherAndIndexStop)) ||
+                       (aircraft.gearState == LandingGear.GearState.Extending || aircraft.gearState == LandingGear.GearState.Retracting)
+                       ? AlertSeverity.Caution : AlertSeverity.Nominal);
+                copilotAlert.SetSeverity(sev);
+                copilotAlert.Step(dt);
+            }
+            if (copilotGlitch != null) copilotGlitch.Step(dt);
+        }
+
+        // Step unified boot state machine (zero-alloc early-out once settled Operational!)
+        float health01 = cockpitPart != null ? Mathf.Clamp01(cockpitPart.hitPoints / 100f) : 1f;
+        var telemetry = new BootTelemetry(powered: powered, damaged: detached, health01: health01, reducedMotion: AvMotion.ReducedMotion);
+        BootFrameState frame;
+        if (bootEngine != null)
+        {
+            bootEngine.Tick(dt, in telemetry);
+            frame = bootEngine.CurrentState;
         }
         else
         {
-            bootProgress = Mathf.MoveTowards(bootProgress, 0f, dt / ShutdownDurationSeconds);
-            if (bootProgress <= 0f) settled = true;
+            fallbackTimeline.Step(dt, telemetry);
+            frame = fallbackTimeline.Current;
         }
 
-        ApplyBootState(bootProgress);
+        float prevProgress = bootProgress;
+        // BootPhase.Faulted reports NormalizedProgress = 0.62f; never drop an already-clear XVS dome back into
+        // the semi-opaque cyan iris range on a transient fault (ApplyBootState still applies ScreenFlicker).
+        bool faulted = frame.Phase == BootPhase.Faulted;
+        bootProgress = frame.IsDark ? 0f : (frame.IsOperational ? 1f : (faulted ? Mathf.Max(prevProgress, frame.NormalizedProgress) : frame.NormalizedProgress));
+        bool progressMoved = Mathf.Abs(bootProgress - prevProgress) > 0.0005f;
+
+        if (settled && !progressMoved && (!powered || !inside)) return;
+        float gain = Mathf.Lerp(.44f, 1f, Sv78CockpitNightLights.Daylight());
+        if (settled && !progressMoved && Mathf.Abs(gain - panelGain) < .005f) return;
+        panelGain = gain;
+        settled = (powered && frame.IsOperational) || (!powered && frame.IsDark);
+
+        ApplyBootState(bootProgress, in frame);
     }
 
-    private void ApplyBootState(float t)
+    private void ApplyBootState(float t, in BootFrameState frame)
     {
         EnsureBlocks();
 
         // 1) Inside-only virtual window dome (`Canopy_Int`):
-        //    t = 0.00..0.28: opaque obsidian matte black (alpha = 1.0) energizing to dark-cyan bus backlight
-        //    t = 0.28..0.72: smooth dark-cyan optical iris fade (alpha 1.0 -> 0.42)
-        //    The XVS material fades the raster and panel joins in with the live feed.
+        //    t = 0.00..0.28: opaque obsidian matte black (alpha = 1.0) energizing to cyan bus backlight
+        //    t = 0.28..0.72: smooth cyan optical iris fade (alpha 1.0 -> 0.42)
+        //    t = 0.72..1.00: pass-through reveal (alpha 0.42 -> 0.06)
         if (canopyIntRenderer != null)
         {
             Color tint;
             if (t <= 0.28f)
             {
                 float wake = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.04f, 0.28f, t));
-                tint = Color.Lerp(ObsidianDarkTint, BusWakeTint, wake);
+                tint = Color.Lerp(obsidianDarkTint, busWakeTint, wake);
                 tint.a = 1.0f;
             }
             else if (t <= 0.72f)
             {
                 float iris = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 0.72f, t));
-                tint = Color.Lerp(BusWakeTint, OpticalIrisTint, iris);
+                tint = Color.Lerp(busWakeTint, opticalIrisTint, iris);
                 tint.a = Mathf.Lerp(1.0f, IrisMidAlpha, iris);
             }
             else
             {
                 float clear = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.72f, 1.00f, t));
-                tint = Color.Lerp(OpticalIrisTint, ClearPassThroughTint, clear);
+                tint = Color.Lerp(opticalIrisTint, clearPassThroughTint, clear);
                 tint.a = Mathf.Lerp(IrisMidAlpha, ClearOutsideAlpha, clear);
             }
-            canopyIntRenderer.GetPropertyBlock(domeBlock);
-            domeBlock.SetColor(ShaderIds.BaseColor, tint);
+            float flick = frame.Phase == BootPhase.Faulted ? frame.ScreenFlicker : 1f;
+            domeBlock.SetColor(ShaderIds.BaseColor, ScaleRgb(tint, flick, tint.a));
             canopyIntRenderer.SetPropertyBlock(domeBlock);
         }
 
@@ -739,54 +922,106 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
             else
                 pulse = Mathf.Lerp(1.25f, 1.0f, Mathf.InverseLerp(0.78f, 1.00f, t));
 
-            glowRimRenderer.GetPropertyBlock(rimBlock);
-            rimBlock.SetColor(ShaderIds.EmissionColor, RimCyanColor * (pulse * panelGain));
+            rimBlock.SetColor(ShaderIds.EmissionColor, ScaleRgb(rimCyanColor, pulse * panelGain, 1f));
             glowRimRenderer.SetPropertyBlock(rimBlock);
         }
 
-        // 3) Tacscreen wakes first during Stage 1 (XVS-4K BUS INIT), then releases property block cleanly to basegame RT
-        if (tacscreenRenderer != null)
-        {
-            float tacLvl = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.06f, 0.34f, t));
-            if (tacLvl >= 0.999f)
-            {
-                if (tacBlockActive)
-                {
-                    tacscreenRenderer.SetPropertyBlock(null);
-                    tacBlockActive = false;
-                }
-            }
-            else
-            {
-                Color c = new Color(tacLvl, tacLvl, tacLvl, 1f);
-                tacscreenRenderer.GetPropertyBlock(tacBlock);
-                tacBlock.SetColor(ShaderIds.BaseColor, c);
-                tacBlock.SetColor(ShaderIds.Color, c);
-                tacBlock.SetColor(ShaderIds.EmissionColor, c);
-                tacscreenRenderer.SetPropertyBlock(tacBlock);
-                tacBlockActive = true;
-            }
-        }
-
-        // 4) Staged sequential power-up of Center LAD, Cheek OLEDs, Copilot LAD, Auxiliary Gauges & Console Lamps
-        SetEmissiveBrightness(centerDisplayRenderer, dispBlock, Mathf.InverseLerp(0.24f, 0.56f, t), DisplayNominalEmission);
-        SetEmissiveBrightness(sidePanelL, dispBlock, Mathf.InverseLerp(0.32f, 0.64f, t), DisplayNominalEmission);
-        SetEmissiveBrightness(copilotDisplayRenderer, dispBlock, Mathf.InverseLerp(0.38f, 0.70f, t), DisplayNominalEmission);
-        SetEmissiveBrightness(sidePanelR, dispBlock, Mathf.InverseLerp(0.44f, 0.76f, t), DisplayNominalEmission);
-        SetEmissiveBrightness(gaugesRenderer, dispBlock, Mathf.InverseLerp(0.30f, 0.74f, t), DisplayNominalEmission);
-        SetEmissiveBrightness(keyLegends, dispBlock, Mathf.InverseLerp(.08f, .38f, t), .90f);
-        SetEmissiveBrightness(browRenderer, dispBlock, Mathf.InverseLerp(0.30f, 0.74f, t), DisplayNominalEmission);
-        SetEmissiveBrightness(lampsRenderer, lampBlock, Mathf.InverseLerp(0.10f, 0.52f, t), LampsNominalEmission);
-        SetEmissiveBrightness(selectorHub, lampBlock, Mathf.InverseLerp(.10f, .52f, t), .92f);
+        // 3) Staged sequential power-up of Center LAD, Cheek OLEDs, Copilot LAD, Auxiliary Gauges & Console Lamps
+        //    (Tacscreen MPB wakeup and automatic release on Operational are driven directly by AircraftBootSequence.)
+        SetEmissiveBrightness(centerDisplayRenderer, dispBlock, Mathf.InverseLerp(0.24f, 0.56f, t), DisplayNominalEmission, preserveBlock: true);
+        SetEmissiveBrightness(sidePanelL, dispBlock, Mathf.InverseLerp(0.32f, 0.64f, t), DisplayNominalEmission, preserveBlock: true);
+        SetEmissiveBrightness(copilotDisplayRenderer, dispBlock, Mathf.InverseLerp(0.38f, 0.70f, t), DisplayNominalEmission, preserveBlock: true);
+        SetEmissiveBrightness(sidePanelR, dispBlock, Mathf.InverseLerp(0.44f, 0.76f, t), DisplayNominalEmission, preserveBlock: true);
+        SetEmissiveBrightness(gaugesRenderer, dispBlock, Mathf.InverseLerp(0.30f, 0.74f, t), DisplayNominalEmission, preserveBlock: true);
+        SetEmissiveBrightness(keyLegends, lampBlock, Mathf.InverseLerp(.08f, .38f, t), .90f, preserveBlock: false);
+        SetEmissiveBrightness(browRenderer, lampBlock, Mathf.InverseLerp(0.30f, 0.74f, t), DisplayNominalEmission, preserveBlock: false);
+        SetEmissiveBrightness(lampsRenderer, lampBlock, Mathf.InverseLerp(0.10f, 0.52f, t), LampsNominalEmission, preserveBlock: false);
+        SetEmissiveBrightness(selectorHub, lampBlock, Mathf.InverseLerp(.10f, .52f, t), .92f, preserveBlock: false);
     }
 
-    private void SetEmissiveBrightness(Renderer r, MaterialPropertyBlock block, float level, float nominalIntensity)
+    private void SetEmissiveBrightness(Renderer r, MaterialPropertyBlock block, float level, float nominalIntensity, bool preserveBlock)
     {
         if (r == null || block == null) return;
         float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(level)) * nominalIntensity * panelGain;
-        r.GetPropertyBlock(block);
-        block.SetColor(ShaderIds.EmissionColor, new Color(e, e, e, 1f));
+        if (preserveBlock) r.GetPropertyBlock(block);
+        block.SetColor(ShaderIds.EmissionColor, ScaleRgb(Color.white, e, 1f));
         r.SetPropertyBlock(block);
+    }
+
+    private static Color ScaleRgb(Color c, float mul, float alpha)
+    {
+        c.r *= mul;
+        c.g *= mul;
+        c.b *= mul;
+        c.a = Mathf.Clamp01(alpha);
+        return c;
+    }
+}
+
+/// <summary>
+/// Utility for placing zero-alloc world-space UI canvases flush against inclined cockpit panel meshes.
+/// </summary>
+internal static class Sv78PanelCanvas
+{
+    internal static Canvas Create(Transform anchor, string name, float canvasW, float canvasH, float standOffM, int layer, int sortingOrder)
+    {
+        if (anchor == null) return null;
+        Quaternion orientation = Quaternion.identity;
+        Vector3 localCenter = Vector3.zero;
+        float panelW = 0.28f;
+        float panelH = 0.28f;
+
+        if (anchor.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null && filter.sharedMesh.isReadable)
+        {
+            Vector3[] normals = filter.sharedMesh.normals;
+            Vector3[] verts = filter.sharedMesh.vertices;
+            if (normals != null && normals.Length > 0 && verts != null && verts.Length > 0)
+            {
+                orientation = Quaternion.LookRotation(-normals[0], Vector3.up);
+                Quaternion inv = Quaternion.Inverse(orientation);
+                Vector3 first = inv * verts[0];
+                float minX = first.x, maxX = first.x, minY = first.y, maxY = first.y, avgZ = 0f;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    Vector3 p = inv * verts[i];
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.y > maxY) maxY = p.y;
+                    avgZ += p.z;
+                }
+                avgZ /= verts.Length;
+                localCenter = orientation * new Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, avgZ - standOffM);
+                panelW = Mathf.Max(0.06f, maxX - minX);
+                panelH = Mathf.Max(0.06f, maxY - minY);
+            }
+        }
+        else
+        {
+            localCenter = orientation * (Vector3.back * standOffM);
+        }
+
+        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas));
+        go.layer = layer;
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(anchor, false);
+        rt.SetLocalPositionAndRotation(localCenter, orientation);
+        rt.sizeDelta = new Vector2(canvasW, canvasH);
+        rt.localScale = new Vector3(panelW / canvasW, panelH / canvasH, 1f);
+
+        Canvas canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.sortingOrder = sortingOrder;
+        return canvas;
+    }
+
+    internal static void SetLayerRecursive(GameObject root, int layer)
+    {
+        if (root == null) return;
+        root.layer = layer;
+        Transform t = root.transform;
+        for (int i = 0; i < t.childCount; i++)
+            SetLayerRecursive(t.GetChild(i).gameObject, layer);
     }
 }
 
@@ -810,10 +1045,22 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
     private float nextUpdate;
     private bool dark;
 
-    private static readonly Color CyanColor = new Color(0.28f, 0.94f, 0.98f);
-    private static readonly Color InstrumentWhite = new Color(.86f, .93f, .96f);
-    private static readonly Color AmberColor = new Color(0.98f, 0.74f, 0.22f);
-    private static readonly Color GreenColor = new Color(0.32f, 0.95f, 0.58f);
+    private static Color CyanColor;
+    private static Color InstrumentWhite;
+    private static Color AmberColor;
+    private static Color GreenColor;
+    private static bool colorsReady;
+
+    private static void EnsureColors()
+    {
+        if (colorsReady) return;
+        colorsReady = true;
+        CockpitThemePalette p = CockpitThemePalette.Resolve(CockpitThemePreset.Sv78Tiltrotor);
+        CyanColor = p.Primary;
+        InstrumentWhite = p.Ink;
+        AmberColor = p.Caution;
+        GreenColor = p.Ready;
+    }
 
     internal static void Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer, Sv78XvsBootSequence bootSeq = null)
     {
@@ -823,6 +1070,7 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
         TMP_FontAsset font = AvType.Face(AvFace.Mono);
         if (font == null) return;
 
+        EnsureColors();
         var host = new GameObject("Sv78StopFoldSynoptic") { layer = cockpitLayer };
         host.transform.SetParent(anchor, false);
         // FBX bakes the display inclination into its vertices. Follow the actual
@@ -873,7 +1121,14 @@ internal sealed class Sv78StopFoldSynoptic : MonoBehaviour
         }
 
         float gain = bootSequence != null ? bootSequence.LabelGain : 1f;
-        Color Lit(Color ink) => new Color(ink.r * gain, ink.g * gain, ink.b * gain, 1f);
+        Color Lit(Color ink)
+        {
+            ink.r *= gain;
+            ink.g *= gain;
+            ink.b *= gain;
+            ink.a = 1f;
+            return ink;
+        }
         bool booting = bootSequence != null && bootSequence.IsBooting;
         if (!booting && propulsion != null)
         {

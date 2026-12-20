@@ -7,6 +7,7 @@ using UnityEngine.UI;
 using UnityEngine;
 using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using Object = UnityEngine.Object;
@@ -39,6 +40,9 @@ internal sealed class NightjarCockpit : MonoBehaviour
     private NightjarCockpitFinish finish;
     private NightjarCockpitDisplays telemetry;
     private bool telemetryBound;
+    private SpringDamper vsiSpring;
+    private SpringDamper reserveSpring;
+    private SpringDamper busSpring;
 
     internal static void Install(Aircraft aircraft)
     {
@@ -488,15 +492,17 @@ internal sealed class NightjarCockpit : MonoBehaviour
             if (correction.sqrMagnitude > .00000001f)
                 camera.transform.position += Deck.TransformVector(correction);
         }
+        float dt = Time.unscaledDeltaTime;
         if (VerticalSpeedNeedle != null && aircraft.rb != null)
         {
             float verticalSpeed = Mathf.Clamp(aircraft.rb.linearVelocity.y, -100f, 100f);
-            VerticalSpeedNeedle.localRotation = Quaternion.AngleAxis(-1.35f * verticalSpeed, verticalAxis);
+            float shownVsi = AvMotion.ReducedMotion ? verticalSpeed : vsiSpring.Step(verticalSpeed, dt, 12f, 0.88f);
+            VerticalSpeedNeedle.localRotation = Quaternion.AngleAxis(-1.35f * shownVsi, verticalAxis);
         }
         if (!telemetryBound)
         {
             NightjarCockpitFinish.EnsureDeckTextureNames(Deck);
-            NightjarCockpitDisplays.Bind(aircraft, new[] { PortDisplay, StarboardDisplay });
+            NightjarCockpitDisplays.Bind(aircraft, new[] { PortDisplay, StarboardDisplay }, MainDisplay, MainFlightDisplay);
             telemetry = PortDisplay.GetComponent<NightjarCockpitDisplays>();
             telemetryBound = true;
         }
@@ -504,21 +510,29 @@ internal sealed class NightjarCockpit : MonoBehaviour
         if (telemetry != null && telemetry.Powered && IsTaxiing(taxi != null && taxi.Live ? 25f : 20f))
         {
             taxi ??= new NightjarTaxiDisplay(MainDisplay);
-            taxi.Tick(aircraft.transform, telemetry.DisplayBrightness);
+            taxi.Tick(aircraft.transform, telemetry.DisplayBrightness, noseGear != null ? noseGear.groundSpeed : 0f);
         }
         else taxi?.Idle();
         if (telemetry != null)
         {
+            BootFrameState bs = telemetry.BootState;
+            bool booting = !telemetry.BootOperational && !bs.IsDark;
             if (ReserveNeedle != null)
             {
-                float charge = Mathf.Clamp01(telemetry.ReserveSeconds / NightjarRocket.Endurance);
-                ReserveNeedle.localRotation = Quaternion.AngleAxis(135f - 270f * charge, reserveAxis);
+                float chargeTarget = Mathf.Clamp01(telemetry.ReserveSeconds / NightjarRocket.Endurance);
+                if (booting && bs.Phase == BootPhase.SilhouetteScan)
+                    chargeTarget = Mathf.Sin(bs.ScanlineProgress * Mathf.PI) * 0.95f;
+                float charge = AvMotion.ReducedMotion ? chargeTarget : reserveSpring.Step(chargeTarget, dt, 10f, 0.84f);
+                ReserveNeedle.localRotation = Quaternion.AngleAxis(135f - 270f * Mathf.Clamp01(charge), reserveAxis);
             }
             if (BusNeedle != null)
             {
                 // This is a nominal 28 V bus on a 0 to 32 V instrument.
-                float bus = telemetry.Powered ? 28f / 32f : 0f;
-                BusNeedle.localRotation = Quaternion.AngleAxis(135f - 270f * bus, busAxis);
+                float busTarget = telemetry.Powered ? (booting ? (28f / 32f) * bs.ProgressBar01 : 28f / 32f) : 0f;
+                float bus = (AvMotion.ReducedMotion || (telemetry.Powered && telemetry.BootOperational && Mathf.Abs(busSpring.Value - busTarget) < 0.002f))
+                    ? busTarget
+                    : busSpring.Step(busTarget, dt, 11f, 0.88f);
+                BusNeedle.localRotation = Quaternion.AngleAxis(135f - 270f * Mathf.Clamp01(bus), busAxis);
             }
         }
     }

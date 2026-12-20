@@ -58,16 +58,42 @@ internal sealed class TheaterModule : FeatureModule
         typeof(PathfindingAbeamArrivalPatch),
         typeof(GroundVehicleBumpReverseSettlePatch),
         typeof(RepairerAntiHijackPatch),
+        typeof(RoadPathfinderAStarPatch),
+        typeof(GroundFollowerSteeringPatch),
+        typeof(GroundCheckObstaclesLobotomyPatch),
+        typeof(GroundObstaclesJobLobotomyPatch),
+        typeof(GroundVehicleSleepPatch),
+        typeof(GroundVehicleDamageWakePatch),
+        typeof(GroundFarLodPathfinderPatch),
+        typeof(GroundFarLodNetSyncPatch),
+        typeof(GroupSharedSensorPatch),
+        typeof(MobileArtilleryDriveLobotomyPatch),
+        typeof(RearmVehicleDriveLobotomyPatch),
+        typeof(WreckCollectorFindWreckLobotomyPatch),
+        typeof(WreckCollectorFindDepotLobotomyPatch),
+        typeof(AirFixedWingOn10sLobotomyPatch),
+        typeof(AirFixedWingOn5sLobotomyPatch),
+        typeof(AirFixedWingOn1sLobotomyPatch),
+        typeof(AirFixedWingFixedUpdateLobotomyPatch),
+        typeof(AirHeloOn10sLobotomyPatch),
+        typeof(AirHeloOn5sLobotomyPatch),
+        typeof(AirHeloOn1sLobotomyPatch),
+        typeof(AirHeloFixedUpdateLobotomyPatch),
+        typeof(AirSimplePhysicsSetModePatch),
+        typeof(AirSimplePhysicsCheckRadarAltPatch),
         typeof(TurretStancePriorityPatch),
         typeof(TurretControllerStancePatch),
         typeof(FireControlSalvoStancePatch),
         typeof(CombatAiStanceWeightPatch),
         typeof(CaptureScaledTimePatch),
         typeof(TurretEngagedRescanThrottlePatch),
+        typeof(TurretConeScanThrottlePatch),
+        typeof(ThreatTrackerDeadLoopPatch),
         typeof(FactionHqTrackingDedupPatch),
         typeof(NavalFrontChooseTargetPatch),
         typeof(AirMissionStationPatch),
         typeof(AirMissileFlarePatch),
+        typeof(WarAirDeployPatch),
         typeof(CombatDetectScopePatch),
         typeof(CombatShareGatePatch),
         typeof(CombatFogPatch),
@@ -100,6 +126,11 @@ internal sealed class TheaterModule : FeatureModule
         var eventsSettings = new EventsSettings(ctx);
         var trenchSettings = new TrenchesSettings(ctx);
         var theaterOpsSettings = new TheaterOpsSettings(ctx, WarRegimentSteerer.HasRtsCommander);
+        var lobotomySettings = new UnitLobotomySettings(ctx);
+        var airFormationSettings = new AirFormationSettings(ctx);
+
+        UnitLobotomyRuntime lobotomyRuntime = ctx.AddSceneService<UnitLobotomyRuntime>(45);
+        lobotomyRuntime.Configure(lobotomySettings);
 
         bool externalCombat = Chainloader.PluginInfos.ContainsKey(ExternalCombatGuid);
         var combatSettings = new CombatAdjustSettings(ctx, () => externalCombat);
@@ -167,14 +198,20 @@ internal sealed class TheaterModule : FeatureModule
             ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= lzNet.OnServerAuthenticated);
         }
 
-        // War Spine (unified strategic model, AI general, regiment steering, net sync, adapters, map layer)
+        // War Spine (unified strategic model, AI general, group steering, air director, net sync, adapters, map layer)
         WarNet warNet = ctx.AddSceneService<WarNet>(69);
         WarRegimentSteerer warSteerer = ctx.AddSceneService<WarRegimentSteerer>(61);
         WarSpineService warSpine = ctx.AddSceneService<WarSpineService>(60);
+        TheaterAirDirector airDirector = ctx.AddSceneService<TheaterAirDirector>(62);
+        airDirector.Configure(airFormationSettings, ctx.Logger);
         warSteerer.Configure(warSpine, () => theaterOpsSettings.FrontlineTacticsEnabled.Value && WarSpineService.Living);
         warSpine.Configure(warNet, warSteerer, ctx.Logger, eventsSettings);
+        warSpine.SetAirDirector(airDirector);
         warNet.Configure(warSpine);
-        ctx.AddSceneService<WarPlantService>(70).Configure(warSpine, ctx.Logger);
+        WarPlantService warPlants = ctx.AddSceneService<WarPlantService>(70);
+        warPlants.Configure(warSpine, ctx.Logger);
+        warSpine.SetPlantService(warPlants);
+        ctx.AddNetMessage<WarGraphMessage>(WarNet.WriteGraph, WarNet.ReadGraph, onClient: warNet.ReceiveGraph);
         ctx.AddNetMessage<WarSnapshotMessage>(WarNet.WriteSnapshot, WarNet.ReadSnapshot, onClient: warNet.ReceiveSnapshot);
         ctx.AddNetMessage<WarDeltaMessage>(WarNet.WriteDelta, WarNet.ReadDelta, onClient: warNet.ReceiveDelta);
         ctx.AddNetMessage<WarOrderMessage>(WarNet.WriteOrder, WarNet.ReadOrder, onServer: warNet.ReceiveOrder);
@@ -206,7 +243,6 @@ internal sealed class TheaterModule : FeatureModule
         TheaterState.BindTerritory(territory);
         TheaterState.BindHighCommand(warSpine.Adapters);
         TheaterState.BindActiveEvents(warSpine.Adapters);
-        TheaterState.BindWar(null);
         TheaterState.BindMainEffort(warSpine.TryGetMainEffortLabel);
         TheaterState.BindUrbanSiege(alarm);
         TheaterState.BindBaseDefenseAlarm(() => alarm.IsBaseUnderAttack);
@@ -221,9 +257,12 @@ internal sealed class TheaterModule : FeatureModule
             // On quit Unity destroys them first; their OnDestroy already ran TeardownReset.
             if (assault != null) assault.TeardownReset();
             if (garrisons != null) garrisons.TeardownReset();
+            if (airDirector != null) airDirector.TeardownReset();
             if (warSpine != null) warSpine.TeardownReset();
+            if (lobotomyRuntime != null) lobotomyRuntime.ResetForScene();
             SiegeFloorPatch.Reset();
             AirMissileFlarePatch.Reset();
+            AirLobotomyBridge.Reset();
             GroundControlBridge.Reset();
             TheaterState.ClearBindings();
             WarState.Unbind();

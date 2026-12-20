@@ -62,6 +62,7 @@ internal static class GroundTemplates
             holder = null;
         }
         GroundArt.Release();
+        GroundBinding.Release();
     }
 }
 
@@ -85,6 +86,9 @@ internal abstract class GroundTemplate
 
     // Runtime components (procedural animation, special behaviour), added last, with or without art.
     protected virtual void AddBehaviour(GroundBuild build) { }
+
+    // Subclass cleanup of static/template-owned ScriptableObjects or build handles on teardown/reset.
+    protected virtual void OnReset() { }
 
     // True when our art sits on the donor's visible body (the command posts' stock trucks): its burnt wreck stays too.
     protected virtual bool KeepsDonorBody => false;
@@ -140,6 +144,7 @@ internal abstract class GroundTemplate
             Definition = null;
         }
         registeredManager = null;
+        OnReset();
     }
 
     private VehicleDefinition Build(Encyclopedia encyclopedia, VehicleDefinition donor, Transform holder)
@@ -176,7 +181,17 @@ internal abstract class GroundTemplate
             // Without our art the donor's visuals stay, and so does the height they were modelled for.
             float ride = build.HasArt ? Spec.RideHeightM : donor.spawnOffset.y;
             def.spawnOffset = new Vector3(donor.spawnOffset.x, ride, donor.spawnOffset.z);
-            if (build.HasArt) build.Art.transform.localPosition = new Vector3(0f, -ride, 0f);
+            if (build.HasArt)
+            {
+                build.Art.transform.localPosition = new Vector3(0f, -ride, 0f);
+                float computedRadius = Spec.ComputeMaxRadius();
+                if (computedRadius > 0f)
+                {
+                    vehicle.maxRadius = computedRadius;
+                    // Unit.maxRadius is [NonSerialized] and overwritten by Unit.OnEnable(); re-apply post-enable.
+                    prefab.AddComponent<GroundMaxRadiusApplier>().Configure(vehicle, computedRadius);
+                }
+            }
             GroundBinding.SetDrive(vehicle, Spec.RoadKph, Spec.OffroadKph, Spec.Acceleration);
             GroundBinding.SetSuspension(vehicle, GroundSuspension.Size(ride, def.mass));
 
@@ -261,5 +276,31 @@ internal sealed class GroundBuild
     {
         Transform t = string.IsNullOrEmpty(path) ? Prefab.transform : Prefab.transform.Find(path);
         return t != null ? t.GetComponent<T>() : null;
+    }
+}
+
+// Re-applies GroundSpec.ComputeMaxRadius() after Unit.OnEnable() resets [NonSerialized] maxRadius and obstacle.
+[DefaultExecutionOrder(50)]
+internal sealed class GroundMaxRadiusApplier : MonoBehaviour
+{
+    [SerializeField] private Unit unit;
+    [SerializeField] private float radius;
+
+    internal void Configure(Unit owner, float computedRadius)
+    {
+        unit = owner;
+        radius = computedRadius;
+    }
+
+    private void OnEnable()
+    {
+        if (unit == null) unit = GetComponent<Unit>();
+        if (unit == null || radius <= 0f) return;
+        unit.maxRadius = radius;
+        if (unit.definition != null)
+        {
+            float top = unit.obstacle.Transform != null ? unit.obstacle.Top : float.MaxValue;
+            unit.obstacle = new Obstacle(unit.transform, radius, top, unit.definition.leadershipPriority + 1, unit);
+        }
     }
 }

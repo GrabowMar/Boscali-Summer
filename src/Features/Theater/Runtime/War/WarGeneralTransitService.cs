@@ -188,11 +188,13 @@ internal sealed class WarGeneralTransitService
         WarModel model,
         Func<byte, FactionHQ> findHq,
         Func<byte, FactionHQ, bool> isPrimevaSide,
-        float now)
+        float now,
+        Action<GroundVehicle, GlobalPosition> scheduleRoadRoute = null)
     {
         if (!GameAccess.IsServer() || model == null || !model.HasGraph || findHq == null) return;
         if (Spawner.i == null || Datum.origin == null) return;
 
+        bool movedAny = false;
         IReadOnlyList<WarGeneral> generals = model.Generals;
         for (int i = 0; i < generals.Count; i++)
         {
@@ -210,7 +212,7 @@ internal sealed class WarGeneralTransitService
                 {
                     CleanupRecord(g.Id, despawn: true);
                     g.PhysicalUnitId = 0;
-                    model.MarkDirty();
+                    model.MarkCountersDirty();
                 }
                 continue;
             }
@@ -231,19 +233,25 @@ internal sealed class WarGeneralTransitService
                 }
             }
 
+            float prevX = g.X, prevZ = g.Z;
             switch (g.Status)
             {
                 case WarGeneralStatus.Ready:
                     StepStationedGeneral(model, g, hq, isPrimeva);
                     break;
                 case WarGeneralStatus.InTransitRoad:
-                    StepRoadTransitGeneral(model, g, hq, isPrimeva, now);
+                    StepRoadTransitGeneral(model, g, hq, isPrimeva, now, scheduleRoadRoute);
                     break;
                 case WarGeneralStatus.InTransitAir:
                     StepAirTransitGeneral(model, g, hq, isPrimeva, now);
                     break;
             }
+            if ((g.X - prevX) * (g.X - prevX) + (g.Z - prevZ) * (g.Z - prevZ) > 144f)
+                movedAny = true;
         }
+
+        if (movedAny)
+            model.MarkCountersDirty();
 
         UpdateGeneralSpotting(model, findHq);
     }
@@ -304,7 +312,13 @@ internal sealed class WarGeneralTransitService
         SpawnCommandTruckOrFallback(model, g, hq, isPrimeva, holdPosition: true);
     }
 
-    private void StepRoadTransitGeneral(WarModel model, WarGeneral g, FactionHQ hq, bool isPrimeva, float now)
+    private void StepRoadTransitGeneral(
+        WarModel model,
+        WarGeneral g,
+        FactionHQ hq,
+        bool isPrimeva,
+        float now,
+        Action<GroundVehicle, GlobalPosition> scheduleRoadRoute)
     {
         if (records.TryGetValue(g.Id, out GeneralUnitRecord rec))
         {
@@ -325,7 +339,7 @@ internal sealed class WarGeneralTransitService
         }
 
         // Game 0.35: a hold the player orders from the map stops the general's truck until the player lifts it.
-        if (gv.GetHoldOrderedByPlayer()) return;
+        if (gv.GetHoldOrderedByPlayer() || UnitControlState.IsUnitPossessed(gv.persistentID)) return;
         if (gv.GetHoldPosition()) gv.SetHoldPosition(false);
         if (gv.persistentID.IsValid)
             GroundControlBridge.SetManagedSupport(gv.persistentID, true);
@@ -359,7 +373,9 @@ internal sealed class WarGeneralTransitService
             rec.LastOrderX = g.DestX;
             rec.LastOrderZ = g.DestZ;
             rec.NextDestOrderAt = now + RoadOrderIntervalS;
-            if (gv.UnitCommand != null)
+            if (scheduleRoadRoute != null)
+                scheduleRoadRoute(gv, destSnap);
+            else if (gv.UnitCommand != null)
                 gv.UnitCommand.SetDestination(destSnap, false);
             if (gv.persistentID.IsValid)
                 GroundControlBridge.SetDirectDest(gv.persistentID, destSnap);

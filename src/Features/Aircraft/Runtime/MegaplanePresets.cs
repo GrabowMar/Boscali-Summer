@@ -182,6 +182,9 @@ internal static class MegaplanePresets
         Color textColor = copy.dropdownTextNormalColor;
         TMP_Text dropdownText = copy.dropdownText;
         Object.DestroyImmediate(copy);
+        // Strip WeaponOptionHover from the cloned dropdown template so hovering preset rows cannot NRE on the destroyed WeaponSelector.
+        foreach (WeaponOptionHover hover in cell.GetComponentsInChildren<WeaponOptionHover>(true))
+            Object.DestroyImmediate(hover);
 
         dropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
         dropdown.ClearOptions();

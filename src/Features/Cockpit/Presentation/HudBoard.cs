@@ -102,14 +102,14 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
 
     private Aircraft RepairAircraft()
     {
-        if (!isActiveAndEnabled || ForeignMods.HudYielded) return null;
+        if (!isActiveAndEnabled || ForeignMods.HudYielded || UnitControlState.ShouldSuppressWingviewAndRadial) return null;
         if (OwnExternalView(out Aircraft outside)) return ExternalHudEnabler.CanShowExternalHud(true) ? outside : null;
         return null;
     }
 
     private void OnLayerPaint(HudView view)
     {
-        if (!isActiveAndEnabled || Application.isBatchMode || ForeignMods.HudYielded) return;
+        if (!isActiveAndEnabled || Application.isBatchMode || ForeignMods.HudYielded || UnitControlState.ShouldSuppressWingviewAndRadial) return;
         PaintWorld(view);
     }
 
@@ -141,7 +141,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     public void TickWingview(CameraStateManager cam, ref float panView, ref float tiltView,
         float viewDistAdjust, float lookAtTargetLerp)
     {
-        if (!(settings?.ChaseCam.Value ?? true))
+        if (!(settings?.ChaseCam.Value ?? true) || UnitControlState.ShouldSuppressWingviewAndRadial)
         {
             wingview.Reset();
             return;
@@ -186,9 +186,14 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private void LateUpdate()
     {
         if (Application.isBatchMode) return;
-        if (ForeignMods.HudYielded)
+        if (ForeignMods.HudYielded || UnitControlState.ShouldSuppressWingviewAndRadial)
         {
-            if (!hudYielded) { hudYielded = true; StandDownHud(); }
+            if (!hudYielded)
+            {
+                hudYielded = true;
+                StandDownHud();
+                wingview.Reset();
+            }
             return;
         }
         hudYielded = false;
@@ -289,6 +294,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         externalHud.Tick(!inMissilePov && (viewingOwnExternally || viewingMissile));
 
         bool canShow = !inMissilePov && ExternalHudEnabler.CanShowExternalHud(viewingOwnExternally || viewingMissile);
+        if (!canShow) ThirdPersonHudCenter.RestoreExternalLegacy();
         bool thirdPerson = canShow && viewingOwnExternally;
         bool missileCam = canShow && viewingMissile;
         bool external = viewingOwnExternally || viewingMissile || inMissilePov;
@@ -644,6 +650,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         storesFeed.Clear();
         cargoFeed.Clear();
         externalHud.Release();
+        ThirdPersonHudCenter.RestoreExternalLegacy();
         wingview.Reset();
         flightNumberHider.Dispose();
         nativeLabels.Release();
@@ -675,6 +682,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         aoaAircraft = null;
         TopCentre.Lift = 0f;
         externalHud.Release();
+        ThirdPersonHudCenter.RestoreExternalLegacy();
         flightNumberHider.Tick(false, null);
         LeftHudStack.ShiftX = LeftHudStack.ShiftY = 0f;
         LeftHudStack.TearLeft = false;

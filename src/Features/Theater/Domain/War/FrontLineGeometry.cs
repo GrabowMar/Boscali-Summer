@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Theater.Domain.War;
 
 internal static class FrontLineGeometry
 {
+    public const float MaxWireRoadStepM = 50000f;
+
     private readonly struct LinkAnchor
     {
         public readonly Link Link;
@@ -35,6 +38,239 @@ internal static class FrontLineGeometry
             return Math.Clamp(raw, WarRules.MinFrontRatioBothPositive, WarRules.MaxFrontRatioBothPositive);
 
         return Math.Clamp(raw, WarRules.MinFrontRatioOneZero, WarRules.MaxFrontRatioOneZero);
+    }
+
+    /// <summary>
+    /// Updates EMA-smoothed strength ratios on contested links and only commits a new frontline ratio
+    /// when the smoothed value crosses <see cref="WarRules.FrontRatioDeadband"/> AND moves by at least
+    /// <see cref="WarRules.FrontAnchorMinShiftM"/> meters (eliminating jitter and hold-position breaks).
+    /// </summary>
+    public static bool UpdateSmoothedFrontRatios(
+        IReadOnlyDictionary<int, Zone> zones,
+        IReadOnlyList<Link> links,
+        bool snapInitial = false) =>
+        UpdateSmoothedFrontRatios(zones, links, snapInitial, out _);
+
+    public static bool UpdateSmoothedFrontRatios(
+        IReadOnlyDictionary<int, Zone> zones,
+        IReadOnlyList<Link> links,
+        bool snapInitial,
+        out bool stillConverging)
+    {
+        stillConverging = false;
+        if (zones == null || links == null || links.Count == 0) return false;
+        bool committedAny = false;
+        for (int i = 0; i < links.Count; i++)
+        {
+            Link link = links[i];
+            if (link == null) continue;
+            if (!zones.TryGetValue(link.ZoneA, out Zone za) || !zones.TryGetValue(link.ZoneB, out Zone zb)) continue;
+            if (za.Owner == zb.Owner)
+            {
+                link.SmoothedFrontRatio = 0.5f;
+                link.CommittedFrontRatio = 0.5f;
+                continue;
+            }
+
+            float raw = ComputeStrengthRatio(za.Strength, zb.Strength);
+            if (snapInitial || !float.IsFinite(link.SmoothedFrontRatio) || !float.IsFinite(link.CommittedFrontRatio))
+            {
+                if (MathF.Abs(link.CommittedFrontRatio - raw) > 1e-4f)
+                    committedAny = true;
+                link.SmoothedFrontRatio = raw;
+                link.CommittedFrontRatio = raw;
+                continue;
+            }
+
+            float smoothed = link.SmoothedFrontRatio + (raw - link.SmoothedFrontRatio) * WarRules.FrontRatioEmaAlpha;
+            link.SmoothedFrontRatio = smoothed;
+            if (MathF.Abs(raw - smoothed) > 0.005f)
+                stillConverging = true;
+
+            float deltaRatio = MathF.Abs(smoothed - link.CommittedFrontRatio);
+            if (deltaRatio >= WarRules.FrontRatioDeadband)
+            {
+                float shiftM = link.LengthM > 0f ? deltaRatio * link.LengthM : WarRules.FrontAnchorMinShiftM;
+                if (shiftM >= WarRules.FrontAnchorMinShiftM)
+                {
+                    link.CommittedFrontRatio = smoothed;
+                    committedAny = true;
+                }
+            }
+        }
+        return committedAny;
+    }
+
+    /// <summary>
+    /// Computes a canonical unit facing normal pointing from friendly positions toward the enemy centroid,
+    /// independent of polyline draw direction so front formations and support trucks never invert.
+    /// </summary>
+    public static void ComputeFacingNormal(
+        IReadOnlyDictionary<int, Zone> zones,
+        IReadOnlyDictionary<int, Link> links,
+        byte side,
+        WarPoint[] controlPoints,
+        int[] linkIds,
+        out float fx,
+        out float fz)
+    {
+        fx = 0f;
+        fz = 1f;
+        if (zones == null || side == 0) return;
+
+        float friendX = 0f, friendZ = 0f;
+        int friendN = 0;
+        float enemyX = 0f, enemyZ = 0f;
+        int enemyN = 0;
+
+        if (linkIds != null && links != null)
+        {
+            for (int i = 0; i < linkIds.Length; i++)
+            {
+                if (!links.TryGetValue(linkIds[i], out Link l)) continue;
+                if (!zones.TryGetValue(l.ZoneA, out Zone za) || !zones.TryGetValue(l.ZoneB, out Zone zb)) continue;
+                if (za.Owner == side && zb.Owner != side)
+                {
+                    friendX += za.X; friendZ += za.Z; friendN++;
+                    enemyX += zb.X; enemyZ += zb.Z; enemyN++;
+                }
+                else if (zb.Owner == side && za.Owner != side)
+                {
+                    friendX += zb.X; friendZ += zb.Z; friendN++;
+                    enemyX += za.X; enemyZ += za.Z; enemyN++;
+                }
+            }
+        }
+
+        if (controlPoints != null && controlPoints.Length >= 2)
+        {
+            float cx = 0f, cz = 0f;
+            for (int i = 0; i < controlPoints.Length; i++)
+            {
+                cx += controlPoints[i].X;
+                cz += controlPoints[i].Z;
+            }
+            cx /= controlPoints.Length;
+            cz /= controlPoints.Length;
+
+            if (enemyN == 0)
+            {
+                float bestSq = float.MaxValue;
+                foreach (Zone z in zones.Values)
+                {
+                    if (z.Owner == 0 || z.Owner == side) continue;
+                    float dx = z.X - cx;
+                    float dz = z.Z - cz;
+                    float sq = dx * dx + dz * dz;
+                    if (sq < bestSq)
+                    {
+                        bestSq = sq;
+                        enemyX = z.X;
+                        enemyZ = z.Z;
+                        enemyN = 1;
+                    }
+                }
+            }
+            else
+            {
+                enemyX /= enemyN;
+                enemyZ /= enemyN;
+            }
+
+            float tanX = controlPoints[controlPoints.Length - 1].X - controlPoints[0].X;
+            float tanZ = controlPoints[controlPoints.Length - 1].Z - controlPoints[0].Z;
+            float tanLen = MathF.Sqrt(tanX * tanX + tanZ * tanZ);
+            if (tanLen > 1e-3f)
+            {
+                float nx = -tanZ / tanLen;
+                float nz = tanX / tanLen;
+                if (enemyN > 0)
+                {
+                    float toEx = enemyX - cx;
+                    float toEz = enemyZ - cz;
+                    if (nx * toEx + nz * toEz < 0f)
+                    {
+                        nx = -nx;
+                        nz = -nz;
+                    }
+                }
+                fx = nx;
+                fz = nz;
+                return;
+            }
+        }
+
+        if (friendN > 0 && enemyN > 0)
+        {
+            float dx = (enemyX / enemyN) - (friendX / friendN);
+            float dz = (enemyZ / enemyN) - (friendZ / friendN);
+            float len = MathF.Sqrt(dx * dx + dz * dz);
+            if (len > 1e-3f)
+            {
+                fx = dx / len;
+                fz = dz / len;
+            }
+        }
+    }
+
+    public static (float Fx, float Fz) ComputeFacingNormal(
+        WarModel model,
+        byte side,
+        WarPoint[] controlPoints,
+        int[] linkIds = null)
+    {
+        if (model == null || side == 0) return (0f, 1f);
+        var zoneDict = new Dictionary<int, Zone>(model.Zones.Count);
+        for (int i = 0; i < model.Zones.Count; i++) zoneDict[model.Zones[i].Id] = model.Zones[i];
+        Dictionary<int, Link> linkDict = null;
+        if (linkIds != null && linkIds.Length > 0)
+        {
+            linkDict = new Dictionary<int, Link>(model.Links.Count);
+            for (int i = 0; i < model.Links.Count; i++) linkDict[model.Links[i].Id] = model.Links[i];
+        }
+        ComputeFacingNormal(zoneDict, linkDict, side, controlPoints, linkIds, out float fx, out float fz);
+        return (fx, fz);
+    }
+
+    /// <summary>
+    /// Ensures consecutive points in a road path are within <paramref name="maxStepM"/> so 2m short delta-coding
+    /// on WarNet v10 never overflows on long straight-line sea/air fallback links.
+    /// </summary>
+    public static WarPoint[] SubdivideRoadPathForWire(WarPoint[] points, float maxStepM = MaxWireRoadStepM)
+    {
+        if (points == null || points.Length <= 1) return points ?? Array.Empty<WarPoint>();
+        float stepLimit = maxStepM > 1000f ? maxStepM : MaxWireRoadStepM;
+        float limitSq = stepLimit * stepLimit;
+
+        bool needsSplit = false;
+        for (int i = 1; i < points.Length; i++)
+        {
+            float dx = points[i].X - points[i - 1].X;
+            float dz = points[i].Z - points[i - 1].Z;
+            if (dx * dx + dz * dz > limitSq) { needsSplit = true; break; }
+        }
+        if (!needsSplit) return points;
+
+        var result = new List<WarPoint>(points.Length + 4) { points[0] };
+        for (int i = 1; i < points.Length; i++)
+        {
+            WarPoint a = points[i - 1];
+            WarPoint b = points[i];
+            float dx = b.X - a.X;
+            float dz = b.Z - a.Z;
+            float dist = MathF.Sqrt(dx * dx + dz * dz);
+            if (dist > stepLimit)
+            {
+                int segs = (int)MathF.Ceiling(dist / stepLimit);
+                for (int s = 1; s < segs; s++)
+                {
+                    float t = s / (float)segs;
+                    result.Add(new WarPoint(a.X + dx * t, a.Z + dz * t));
+                }
+            }
+            result.Add(b);
+        }
+        return result.ToArray();
     }
 
     public static float ComputePathLength(
@@ -120,7 +356,9 @@ internal static class FrontLineGeometry
     public static void BuildFrontComponents(
         IReadOnlyDictionary<int, Zone> zones,
         IReadOnlyList<Link> links,
-        List<FrontLineComponent> output)
+        List<FrontLineComponent> output,
+        bool useCommittedRatio = false,
+        IReadOnlyList<FrontLineComponent> previousComponents = null)
     {
         if (output == null) return;
         output.Clear();
@@ -137,7 +375,7 @@ internal static class FrontLineGeometry
         }
 
         if (contested.Count == 0) return;
-        contested.Sort((a, b) => a.Id.CompareTo(b.Id));
+        contested.Sort(CompareLinksCanonical);
 
         var visited = new bool[contested.Count];
         var queue = new Queue<int>(16);
@@ -173,7 +411,7 @@ internal static class FrontLineGeometry
                 }
             }
 
-            compLinks.Sort((a, b) => a.Id.CompareTo(b.Id));
+            compLinks.Sort(CompareLinksCanonical);
             anchors.Clear();
             var linkIds = new int[compLinks.Count];
             for (int k = 0; k < compLinks.Count; k++)
@@ -182,7 +420,9 @@ internal static class FrontLineGeometry
                 linkIds[k] = link.Id;
                 Zone za = zones[link.ZoneA];
                 Zone zb = zones[link.ZoneB];
-                float ratio = ComputeStrengthRatio(za.Strength, zb.Strength);
+                float ratio = useCommittedRatio && float.IsFinite(link.CommittedFrontRatio)
+                    ? Math.Clamp(link.CommittedFrontRatio, WarRules.MinFrontRatioOneZero, WarRules.MaxFrontRatioOneZero)
+                    : ComputeStrengthRatio(za.Strength, zb.Strength);
                 (float px, float pz) = SampleRoadPath(link.RoadPath, za.X, za.Z, zb.X, zb.Z, ratio, out float tx, out float tz);
                 anchors.Add(new LinkAnchor(link, px, pz, tx, tz));
             }
@@ -207,6 +447,7 @@ internal static class FrontLineGeometry
             else
             {
                 OrderAnchors(anchors, ordered);
+                AlignOrientationWithPrevious(ordered, pairLo, pairHi, previousComponents);
                 polyline = SmoothPolylineChaikin(ordered, iterations: 2);
             }
 
@@ -214,6 +455,60 @@ internal static class FrontLineGeometry
             byte sideB = pairLo != 0 ? pairHi : (byte)0;
             output.Add(new FrontLineComponent(nextComponentId++, sideA, sideB, linkIds, polyline));
         }
+    }
+
+    private static int CompareLinksCanonical(Link a, Link b)
+    {
+        int aLo = Math.Min(a.ZoneA, a.ZoneB);
+        int bLo = Math.Min(b.ZoneA, b.ZoneB);
+        int c = aLo.CompareTo(bLo);
+        if (c != 0) return c;
+        int aHi = Math.Max(a.ZoneA, a.ZoneB);
+        int bHi = Math.Max(b.ZoneA, b.ZoneB);
+        c = aHi.CompareTo(bHi);
+        return c != 0 ? c : a.Id.CompareTo(b.Id);
+    }
+
+    private static void AlignOrientationWithPrevious(
+        List<(float X, float Z)> ordered,
+        byte pairLo,
+        byte pairHi,
+        IReadOnlyList<FrontLineComponent> previous)
+    {
+        if (ordered == null || ordered.Count < 2 || previous == null || previous.Count == 0) return;
+        byte sideA = pairLo != 0 ? pairLo : pairHi;
+        byte sideB = pairLo != 0 ? pairHi : (byte)0;
+
+        (float sX, float sZ) = ordered[0];
+        (float eX, float eZ) = ordered[ordered.Count - 1];
+        FrontLineComponent best = null;
+        float bestDistSq = float.MaxValue;
+
+        for (int i = 0; i < previous.Count; i++)
+        {
+            FrontLineComponent c = previous[i];
+            if (c == null || c.Points.Length < 2) continue;
+            bool samePair = (c.SideA == sideA && c.SideB == sideB) || (c.SideA == sideB && c.SideB == sideA);
+            if (!samePair) continue;
+            (float psX, float psZ) = c.Points[0];
+            (float peX, float peZ) = c.Points[c.Points.Length - 1];
+            float dSame = DistSq(sX, sZ, psX, psZ) + DistSq(eX, eZ, peX, peZ);
+            float dFlip = DistSq(sX, sZ, peX, peZ) + DistSq(eX, eZ, psX, psZ);
+            float minD = MathF.Min(dSame, dFlip);
+            if (minD < bestDistSq)
+            {
+                bestDistSq = minD;
+                best = c;
+            }
+        }
+
+        if (best == null) return;
+        (float bsX, float bsZ) = best.Points[0];
+        (float beX, float beZ) = best.Points[best.Points.Length - 1];
+        float sameScore = DistSq(sX, sZ, bsX, bsZ) + DistSq(eX, eZ, beX, beZ);
+        float flipScore = DistSq(sX, sZ, beX, beZ) + DistSq(eX, eZ, bsX, bsZ);
+        if (flipScore + 1f < sameScore)
+            ordered.Reverse();
     }
 
     public static (float X, float Z)[] SmoothPolylineChaikin(IReadOnlyList<(float X, float Z)> input, int iterations = 2)

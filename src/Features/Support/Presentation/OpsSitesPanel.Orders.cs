@@ -4,6 +4,7 @@ using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Support.Domain;
+using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Presentation;
 
@@ -13,8 +14,8 @@ internal sealed partial class OpsSitesPanel
 
     private static string ModeName(in OpsActionDef d) => d.ActionId switch
     {
-        WarOpsActionId.ReconPass => d.Mode == 0 ? "SWEEP" : "STILL",
-        WarOpsActionId.MoverTracking => d.Mode == 0 ? "AREA" : "FOLLOW",
+        WarOpsActionId.ReconPass => d.Mode == 0 ? "DEEP" : "WIDE",
+        WarOpsActionId.MoverTracking => d.Mode == 0 ? "AREA" : "LOCK",
         WarOpsActionId.TungstenRod => d.Mode == 0 ? "HEAVY" : "STARFALL",
         WarOpsActionId.JamRadar => d.Mode == 0 ? "HOLD" : "PULSE",
         WarOpsActionId.CommsBlackout => d.Mode == 0 ? "LOCAL" : "RELAY",
@@ -31,15 +32,15 @@ internal sealed partial class OpsSitesPanel
     private static string EffectSummary(in OpsActionDef d) => d.ActionId switch
     {
         WarOpsActionId.ReconPass => d.Mode == 0
-            ? "9 km AoE · reveals enemy units along pass (60s)"
-            : "18 km AoE · wide orbital snapshot frame (15s)",
+            ? "9 km AoE · deep scan in 30 km sat footprint (60s)"
+            : "18 km AoE · wide snapshot across sat footprint (20s)",
         WarOpsActionId.MoverTracking => d.Mode == 0
-            ? "12 km AoE · GMTI tracks moving vehicles (60s)"
-            : "12 km AoE · locks onto nearest moving convoy (45s)",
-        WarOpsActionId.AsatLaunch => "Destroys enemy satellite · 45s space denial",
+            ? "12 km AoE · GMTI tracks movers in sat footprint (60s)"
+            : "12 km AoE · locks & tracks convoy in 3D optics (45s)",
+        WarOpsActionId.AsatLaunch => "Destroys enemy stationary satellite · 45s space denial",
         WarOpsActionId.TungstenRod => d.Mode == 0
-            ? "Hostile sector · -35% strength on impact (6s drop)"
-            : "Hostile sector · severs supply links on impact (6s drop)",
+            ? "Exact aimpoint · 300 m kinetic blast & crater (6s drop)"
+            : "3-rod kinetic cluster · severs supply links (6s drop)",
         WarOpsActionId.JamRadar => d.Mode == 0
             ? "6 km AoE · enemy radar -45%, +4s lock delay (45s)"
             : "12 km AoE · wide-area radar jam burst (18s)",
@@ -92,19 +93,15 @@ internal sealed partial class OpsSitesPanel
         WarOpsActionId id = TabActions[tab, slot];
         if (id == WarOpsActionId.AsatLaunch)
         {
-            Vector2 span = TheaterFrame.Resolve();
+            OpsService svc = OpsService.Active;
             var sites = WarState.OpsSites;
             for (int i = 0; i < sites.Count; i++)
             {
                 WarOpsSiteView sat = sites[i];
                 if (!sat.Alive || sat.Kind != WarOpsSiteKind.Satellite || sat.Side == 0 || sat.Side == WarState.LocalSide) continue;
-                if (!OpsOrbit.GroundPoint(sat.Side, WarState.GameTime, span.x, span.y, out float x, out float z))
-                {
-                    OpsOrbit.TrackFor(sat.Side, OpsOrbit.PassIndex(sat.Side, WarState.GameTime) + 1,
-                        span.x, span.y, out float ax, out float az, out float bx, out float bz);
-                    x = (ax + bx) * 0.5f;
-                    z = (az + bz) * 0.5f;
-                }
+                float x = sat.X, z = sat.Z;
+                if (svc != null && svc.TryGetSatelliteSnapshot(sat.Side, WarState.GameTime, out SupportSatSnapshot snap) && snap.Alive)
+                { x = snap.X; z = snap.Z; }
                 CommandOverlayState.MapProjection.Focus(x, z);
                 break;
             }
@@ -134,25 +131,18 @@ internal sealed partial class OpsSitesPanel
 
         if (def.Family == WarOpsFamily.Space)
         {
-            if (OpsOrbit.GroundPoint(c.Side, c.GameTime, c.Span.x, c.Span.y, out float sx, out float sz))
+            OpsService svc = OpsService.Active;
+            if (svc != null && svc.TryGetSatelliteSnapshot(c.Side, c.GameTime, out SupportSatSnapshot satSnap) && satSnap.Alive)
             {
                 hasOrigin = true;
-                ox = sx;
-                oz = sz;
+                ox = satSnap.X;
+                oz = satSnap.Z;
             }
             else if (TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) && pad.Alive)
             {
                 hasOrigin = true;
                 ox = pad.X;
                 oz = pad.Z;
-            }
-            float t = 1f;
-            if (!hasOrigin || def.RequiredSite == WarOpsSiteKind.Satellite)
-            {
-                while (t <= OpsOrbit.PeriodS && !OpsOrbit.GroundPoint(c.Side, c.GameTime + t, c.Span.x, c.Span.y, out _, out _))
-                    t += 1f;
-                if (!OpsOrbit.GroundPoint(c.Side, c.GameTime, c.Span.x, c.Span.y, out _, out _))
-                    passEta = t;
             }
         }
         else if (TryBestSite(def.RequiredSite, out WarOpsSiteView site) && site.Alive)
@@ -172,6 +162,7 @@ internal sealed partial class OpsSitesPanel
             hasOrigin = TryResolveClientOrigin(c.Side, out ox, out oz);
         }
 
+        float cost = MissionCost(c.Side, in def, c.NoFob);
         SupportFrontState.SetAimPreview(new OpsAimPreview(
             active: true,
             family: (byte)def.Family,
@@ -182,7 +173,32 @@ internal sealed partial class OpsSitesPanel
             maxRangeM: maxRangeM,
             aoeRadiusM: ActionAoeRadiusM(in def),
             passEtaSeconds: passEta,
-            title: MixedTitle(def.Label)));
+            title: MixedTitle(def.Label) + " · " + OpsEconomy.FormatOp(cost)));
+    }
+
+    private void PublishMoveSatPreview(in Ctx c)
+    {
+        bool hasOrigin = false;
+        float ox = 0f, oz = 0f;
+        OpsService svc = OpsService.Active;
+        if (svc != null && svc.TryGetSatelliteSnapshot(c.Side, c.GameTime, out SupportSatSnapshot sat) && sat.Alive)
+        {
+            hasOrigin = true;
+            ox = sat.X;
+            oz = sat.Z;
+        }
+        float burnCost = SatRepositionCost(c.Side, c.NoFob);
+        SupportFrontState.SetAimPreview(new OpsAimPreview(
+            active: true,
+            family: (byte)WarOpsFamily.Space,
+            actionId: byte.MaxValue,
+            hasOrigin: hasOrigin,
+            originX: ox,
+            originZ: oz,
+            maxRangeM: 0f,
+            aoeRadiusM: OpsOrbit.FootprintM,
+            passEtaSeconds: 0f,
+            title: "MOVE SAT · " + OpsEconomy.FormatOp(burnCost)));
     }
 
     private static bool TryResolveClientOrigin(byte side, out float ox, out float oz)

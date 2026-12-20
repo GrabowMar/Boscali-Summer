@@ -27,7 +27,10 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
             new ModuleMetadata("sv78", "SV-78 Shearwater"),
+            new ModuleMetadata("rh68", "RH-68 Sparrowhawk"),
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
+            new ModuleMetadata("hx42", "HX-42 Lingfeng"),
+            new ModuleMetadata("cb43", "CB-43 Petrel"),
             new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata("vanguard", "Vanguard weapons"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
@@ -39,7 +42,10 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("gigafly", "GIGAFLY"),
             new ModuleMetadata("skylark", "VS-4 Skylark"),
             new ModuleMetadata("sv78", "SV-78 Shearwater"),
+            new ModuleMetadata("rh68", "RH-68 Sparrowhawk"),
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
+            new ModuleMetadata("hx42", "HX-42 Lingfeng"),
+            new ModuleMetadata("cb43", "CB-43 Petrel"),
             new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         };
@@ -72,6 +78,10 @@ internal sealed class AircraftModule : FeatureModule
                 // KY-44 Groza (Megaplane)
                 typeof(MegaplaneAeroInitializePatch),
                 typeof(MegaplanePhysicsLodPatch),
+                typeof(MegaplaneSimplePhysicsBreakGuardPatch),
+                typeof(MegaplaneParentDetachPatch),
+                typeof(MegaplaneShockwaveBreakGuardPatch),
+                typeof(MegaplaneFragTracePatch),
                 typeof(MegaplaneFilterPatch),
                 typeof(MegaplaneMassPatch),
                 typeof(MegaplaneSelfHitPatch),
@@ -107,10 +117,11 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(MegaplaneHangarAirStartPatch),
                 typeof(MegaplaneStatusInitializePatch),
 
-                // Native hangar tools & tuning parts
+                // Native hangar tools & tuning parts (Hx42GlocPatch runs before TuningGlocPatch so CGS scales reclined seat rate)
                 typeof(HangarMenuPatch),
                 typeof(HangarPreviewPatch),
                 typeof(TuningSpawnPatch),
+                typeof(Hx42GlocPatch),
                 typeof(TuningGlocPatch),
                 typeof(AoaFlyByWirePatch),
 
@@ -135,6 +146,21 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Sv78NozzleGaugePatch),
                 typeof(Sv78NozzleCaptionPatch),
                 typeof(Sv78DoorAutoOpenPatch),
+
+                // RH-68 Sparrowhawk
+                typeof(Rh68AeroInitializePatch),
+                typeof(Rh68SilentRunningPatch),
+                typeof(Rh68BatteryFuelPatch),
+                typeof(Rh68FlightCommandPatch),
+                typeof(Rh68ModeButtonPatch),
+                typeof(Rh68GearSelfContactPatch),
+                typeof(Rh68LiveryPatch),
+                typeof(Rh68NozzleGaugePatch),
+                typeof(Rh68NozzleCaptionPatch),
+                typeof(Rh68ChinGunSafetyPatch),
+                typeof(Rh68InternalBayLaunchPatch),
+                typeof(Rh68InternalBayFirePatch),
+                typeof(Rh68StatusReportPatch),
                 // KR-37 Rosomakha & KRD-9 Kanyuk
                 typeof(Kr37ShelterSpawnPatch),
                 typeof(Kr37AeroInitializePatch),
@@ -150,6 +176,25 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Kr37MissileFixedUpdatePatch),
                 typeof(Kr37StatusInitializePatch),
                 typeof(Kr37StatusReportPatch),
+
+                // HX-42 Lingfeng
+                typeof(Hx42AeroInitializePatch),
+                typeof(Hx42SetComplexPhysicsPatch),
+                typeof(Hx42SpawnWeaponsPatch),
+                typeof(Hx42LiveryPatch),
+                typeof(Hx42TurbojetFixedUpdatePatch),
+                typeof(Hx42FlyByWirePatch),
+                typeof(Hx42StatusInitializePatch),
+                typeof(Hx42StatusReportPatch),
+                typeof(Hx42CoilgunBulletAddPatch),
+                typeof(Hx42CoilgunTrajectoryPatch),
+
+                // CB-43 Petrel
+                typeof(Cb43AeroInitializePatch),
+                typeof(Cb43SetComplexPhysicsPatch),
+                typeof(Cb43SpawnWeaponsPatch),
+                typeof(Cb43LiveryPatch),
+                typeof(Cb43StatusReportPatch),
             };
 
             if (HasVanguard)
@@ -180,6 +225,8 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(DronePrefabRegistrationPatch),
                 typeof(DroneParkedMissilePatch),
                 typeof(DroneAirframeEjectPatch),
+                typeof(DroneAirframeOrbitMovePatch),
+                typeof(DroneAirframeChaseMovePatch),
 
                 // Countermeasure pods & runtime stores
                 typeof(AegisRegisterPatch),
@@ -266,7 +313,12 @@ internal sealed class AircraftModule : FeatureModule
         });
 
         // KY-44 Groza
-        AircraftCapabilityState.CarrierBay.Bind(MegaplaneBayControls.TryRead, MegaplaneBayControls.Request);
+        AircraftCapabilityState.CarrierBay.Bind(
+            MegaplaneBayControls.TryRead,
+            MegaplaneBayControls.Request,
+            MegaplaneBayControls.OpenDockSlots,
+            MegaplaneBayControls.CanDockAircraft,
+            MegaplaneBayControls.DockAircraft);
         AircraftCapabilityState.Groza.Bind(
             MegaplaneControls.TryRead,
             MegaplaneControls.CycleFireMode,
@@ -341,6 +393,37 @@ internal sealed class AircraftModule : FeatureModule
             v => sv78Control.SetEmcon((byte)v),
             sv78Control.ToggleQuietRotor,
             sv78Control.ToggleTfrNoe);
+
+        // RH-68 Sparrowhawk
+        Rh68Control rh68Control = ctx.AddSceneService<Rh68Control>(83);
+        ctx.AddSceneService<Rh68Net>(84);
+        ctx.AddNetMessage<Rh68Intent>(Rh68Net.WriteIntent, Rh68Net.ReadIntent, onServer: Rh68Net.ReceiveIntent);
+        ctx.AddNetMessage<Rh68State>(Rh68Net.WriteState, Rh68Net.ReadState, onClient: Rh68Net.ReceiveState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += Rh68Net.OnClientAuthenticated;
+        ScopeBus.RegisterGauge("rh68-drive", Rh68Propulsion.ReadGauge);
+        AircraftCapabilityState.Rh68.Bind(
+            () => MissionProfile.AllowsModule(Rh68Template.Subsystem) && rh68Control.Active,
+            () => rh68Control.FlightMode,
+            () => rh68Control.PhaseText,
+            () => rh68Control.DriveMode,
+            () => rh68Control.DriveStatusText,
+            () => rh68Control.EmconMode,
+            () => rh68Control.EmconStatus,
+            () => rh68Control.AlphaBaysOpen,
+            () => rh68Control.TfrNoe,
+            () => rh68Control.CcaLink,
+            () => rh68Control.DeckFolded,
+            () => rh68Control.DeckFoldBlock,
+            () => rh68Control.HatchOpen,
+            () => rh68Control.HatchBlock,
+            v => rh68Control.SetFlightMode((byte)v),
+            v => rh68Control.SetDriveMode((byte)v),
+            v => rh68Control.SetEmcon((byte)v),
+            rh68Control.ToggleAlphaBays,
+            rh68Control.ToggleTfrNoe,
+            rh68Control.ToggleCcaLink,
+            rh68Control.ToggleDeckFold,
+            rh68Control.ToggleHatch);
         // KR-37 Rosomakha
         Kr37Net.Configure(ctx.Net);
         ctx.AddSceneService<Kr37Net>(82);
@@ -362,6 +445,41 @@ internal sealed class AircraftModule : FeatureModule
             () => { Kr37Propulsion p = localKr37(); return p != null && p.VectoringBlocked; },
             () => { Kr37Propulsion p = localKr37(); if (p != null) p.ToggleVectoring(); });
 
+        // HX-42 Lingfeng
+        Hx42Settings.Current = new Hx42Settings(ctx.Settings("HX42"));
+        Hx42Net.Configure(ctx.Net);
+        ctx.AddSceneService<Hx42Net>(84);
+        ctx.AddNetMessage<Hx42Intent>(Hx42Net.WriteIntent, Hx42Net.ReadIntent, onServer: Hx42Net.ReceiveIntent);
+        ctx.AddNetMessage<Hx42State>(Hx42Net.WriteState, Hx42Net.ReadState, onClient: Hx42Net.ReceiveState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += Hx42Net.OnClientAuthenticated;
+        if (!UnityEngine.Application.isBatchMode) ctx.AddSceneService<Hx42CoffinHudOverlay>(85);
+
+        // CB-43 Petrel
+        Cb43Net.Configure(ctx.Net);
+        ctx.AddSceneService<Cb43Net>(85);
+        ctx.AddNetMessage<Cb43Intent>(Cb43Net.WriteIntent, Cb43Net.ReadIntent, onServer: Cb43Net.ReceiveIntent);
+        ctx.AddNetMessage<Cb43State>(Cb43Net.WriteState, Cb43Net.ReadState, onClient: Cb43Net.ReceiveState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += Cb43Net.OnClientAuthenticated;
+        Func<Cb43Systems> localCb43 = () =>
+        {
+            if (!MissionProfile.AllowsModule(Cb43Template.Subsystem)) return null;
+            if (!GameManager.GetLocalAircraft(out Aircraft ac) || ac == null || ac.disabled || !Cb43Template.Is(ac)) return null;
+            return ac.GetComponent<Cb43Systems>();
+        };
+        AircraftCapabilityState.Cb43.Bind(
+            () => localCb43() != null,
+            () => { Cb43Systems s = localCb43(); return s != null ? (int)s.EngineMode : 0; },
+            () => { Cb43Systems s = localCb43(); return s != null ? s.PropulsionRegime : string.Empty; },
+            () => { Cb43Systems s = localCb43(); return s != null ? s.LiveRcs.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " M2" : string.Empty; },
+            () => { Cb43Systems s = localCb43(); return s != null && s.PreOpenBays; },
+            () => { Cb43Systems s = localCb43(); return s != null && s.RampHeld; },
+            () => { Cb43Systems s = localCb43(); return s != null && s.DircmEnabled; },
+            () => { Cb43Systems s = localCb43(); return s != null ? s.DircmStatusLabel : string.Empty; },
+            v => { Cb43Systems s = localCb43(); if (s != null) s.SetEngineMode((Cb43EngineMode)v); },
+            () => { Cb43Systems s = localCb43(); if (s != null) s.TogglePreOpenBays(); },
+            () => { Cb43Systems s = localCb43(); if (s != null) s.ToggleRampHold(); },
+            () => { Cb43Systems s = localCb43(); if (s != null) s.ToggleDircm(); });
+
         ctx.OnTeardown(() =>
         {
             if (ctx.Net != null)
@@ -369,7 +487,10 @@ internal sealed class AircraftModule : FeatureModule
                 ctx.Net.ClientAuthenticated -= MegaplaneNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= SkylarkNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Sv78Net.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= Rh68Net.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Kr37Net.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= Hx42Net.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= Cb43Net.OnClientAuthenticated;
             }
             AircraftCapabilityState.CarrierBay.Unbind();
             AircraftCapabilityState.Groza.Unbind();
@@ -382,7 +503,9 @@ internal sealed class AircraftModule : FeatureModule
             if (AircraftCapabilityState.IsOrbitalSortie == orbitalBooster) AircraftCapabilityState.IsOrbitalSortie = null;
             AircraftCapabilityState.Skylark.Unbind();
             AircraftCapabilityState.Sv78.Unbind();
+            AircraftCapabilityState.Rh68.Unbind();
             ScopeBus.UnregisterGauge("drive", SkylarkDrive.ReadGauge);
+            ScopeBus.UnregisterGauge("rh68-drive", Rh68Propulsion.ReadGauge);
             if (CommandPlatform.Provider == platform) CommandPlatform.Provider = null;
             // SkylarkTemplate, MegaplaneTemplate (Groza) and ContentPack persist by design: Encyclopedia.AfterLoad registers them once.
             NightjarTemplate.Reset();
@@ -393,9 +516,19 @@ internal sealed class AircraftModule : FeatureModule
             SkylarkControl.FansHeld = false;
             Sv78Template.Reset();
             Sv78Net.ResetStatic();
+            Rh68Template.Reset();
+            Rh68Net.ResetStatic();
             AircraftCapabilityState.Kr37.Unbind();
             Kr37Template.Reset();
             Kr37Net.ResetStatic();
+            Hx42Settings.Current = null;
+            Hx42Template.Reset();
+            Hx42Net.ResetStatic();
+            AircraftCapabilityState.Cb43.Unbind();
+            Cb43Template.Reset();
+            Cb43Net.ResetStatic();
+            AircraftThrustFx.ReleaseCachedAssets();
+            CockpitScreenTextures.DisposeAll();
             DroneAirframeTemplate.Reset();
             GroundTemplates.Reset();
         });
@@ -472,6 +605,14 @@ internal sealed class AircraftModule : FeatureModule
         DroneLinkService drones = ctx.AddSceneService<DroneLinkService>(60);
         drones.Configure(net);
 
+        Action<UnitControlKind> onLocalUnitPossession = _ =>
+        {
+            DronePilot dp = DronePilot.Active;
+            if (dp != null && dp.Current != null) dp.Release();
+            else if (drones != null && drones.Piloting) drones.StopPiloting();
+        };
+        UnitControlState.LocalPossessionEntered += onLocalUnitPossession;
+
         AircraftCapabilityState.Skywell.Bind(
             skywell,
             () => skywellHud.Carried,
@@ -502,6 +643,7 @@ internal sealed class AircraftModule : FeatureModule
             }
             AircraftCapabilityState.Skywell.Unbind();
             AircraftCapabilityState.Drones.Unbind();
+            UnitControlState.LocalPossessionEntered -= onLocalUnitPossession;
             scopeGauges.Unregister();
             ThreatScan.Clear();
             SkywellBoard.Clear();

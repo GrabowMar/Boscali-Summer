@@ -62,10 +62,30 @@ internal sealed class GroundLdc8 : GroundTemplate
         GroundBinding.TakeLauncher(build, launcher);     // launcher = the box (origin = hinge), cell_0..23 at the tube mouths
         GroundBinding.MoveScanner(build.Find<TargetDetector>(""), build.Node("sensor"));
         GroundBinding.ReplaceColliders(build);           // col_cab and col_body on the hull, col_box on the launcher part
+        LiftHullColliders(build.Prefab, -0.15f);         // 16.5 m hull: keep >=1.10 m ground clearance so bumpers never plow hills
         GroundBinding.SetWheels(build);                  // wheel_L1..8, wheel_R1..8
+        // Drop the hidden donor MLRS legs deployable before binding our 4 stabiliser jacks.
+        GroundBinding.ClearDeployables(build.Vehicle);
         // SPEC Deploy: the four stabiliser jacks drop 0.5 m when the carrier stops and rise when it drives.
         foreach (Transform jack in build.Prefixed("deploy_jack_"))
             GroundBinding.AddDeployable(build.Vehicle, jack, new Vector3(0f, -0.5f, 0f), Vector3.zero, 2f);
+    }
+
+    // Raises the underside of root hull BoxColliders (col_cab, col_body) to minLocalY while preserving their top face,
+    // doubling slope breakover clearance on the 16.5 m single-ray chassis without shrinking the upper hull hitbox.
+    private static void LiftHullColliders(GameObject hull, float minLocalY)
+    {
+        foreach (BoxCollider box in hull.GetComponents<BoxCollider>())
+        {
+            if (box.isTrigger) continue;
+            Vector3 c = box.center, sz = box.size;
+            float bottom = c.y - sz.y * 0.5f;
+            float top = c.y + sz.y * 0.5f;
+            if (bottom >= minLocalY || top <= minLocalY + 0.25f) continue;
+            float newHeight = top - minLocalY;
+            box.center = new Vector3(c.x, minLocalY + newHeight * 0.5f, c.z);
+            box.size = new Vector3(sz.x, newHeight, sz.z);
+        }
     }
 
     protected override void AddBehaviour(GroundBuild build) => GroundLdc8Rams.Attach(build, build.Find<MissileLauncher>(LauncherPath));
@@ -97,10 +117,13 @@ internal sealed class GroundLdc8Rams : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (box == null || cylinder == null || rod == null) return;
         Quaternion pose = box.localRotation;
         if (pose == aimedFor) return;
         aimedFor = pose;
-        Quaternion look = Quaternion.LookRotation(rod.position - cylinder.position, box.up);
+        Vector3 span = rod.position - cylinder.position;
+        if (span.sqrMagnitude < 1e-6f) return;
+        Quaternion look = Quaternion.LookRotation(span, box.up);
         cylinder.rotation = look;
         rod.rotation = look;
     }

@@ -13,6 +13,34 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 // Private game fields go through GameRefs.GroundRefs (checked at startup); a missing field leaves the donor's value.
 internal static class GroundBinding
 {
+    private static PhysicsMaterial lowFrictionHullMaterial;
+
+    internal static void Release()
+    {
+        if (lowFrictionHullMaterial != null)
+        {
+            Object.Destroy(lowFrictionHullMaterial);
+            lowFrictionHullMaterial = null;
+        }
+    }
+
+    private static PhysicsMaterial LowFrictionHullMaterial()
+    {
+        if (lowFrictionHullMaterial == null)
+        {
+            lowFrictionHullMaterial = new PhysicsMaterial("BS_GroundHullLowFriction")
+            {
+                dynamicFriction = 0.02f,
+                staticFriction = 0.02f,
+                bounciness = 0f,
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Minimum,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+        }
+        return lowFrictionHullMaterial;
+    }
+
     // ---- stats ----
 
     // Km/h like the game's fields; 0 keeps the donor's value.
@@ -111,15 +139,23 @@ internal static class GroundBinding
     {
         List<Transform> proxies = build.Prefixed("col_");
         if (proxies.Count == 0) return;
+        PhysicsMaterial donorMat = null;
         foreach (Transform scope in Scopes(build, paths))
             foreach (Collider c in scope.GetComponentsInChildren<Collider>(true))
-                if (!c.isTrigger) Object.DestroyImmediate(c);
+            {
+                if (c.isTrigger) continue;
+                if (donorMat == null && c.sharedMaterial != null) donorMat = c.sharedMaterial;
+                Object.DestroyImmediate(c);
+            }
+        PhysicsMaterial mat = donorMat != null ? donorMat : LowFrictionHullMaterial();
         foreach (Transform node in proxies)
         {
             MeshFilter filter = node.GetComponent<MeshFilter>();
             UnitPart part = node.GetComponentInParent<UnitPart>(true);
             if (filter == null || filter.sharedMesh == null || part == null) continue;
-            FitCollider(part.gameObject.AddComponent<BoxCollider>(), node);
+            BoxCollider box = part.gameObject.AddComponent<BoxCollider>();
+            box.sharedMaterial = mat;
+            FitCollider(box, node);
         }
     }
 
@@ -282,6 +318,47 @@ internal static class GroundBinding
             GameRefs.GroundRefs.VehicleWheelRadius?.SetValue(vehicle, filter.sharedMesh.bounds.extents.y);
     }
 
+    // Clears the donor's hidden wheels (e.g. TW-7 walker) so AnimateWheels stops spinning unused transforms.
+    internal static void ClearWheels(GroundVehicle vehicle)
+    {
+        if (vehicle == null) return;
+        GameRefs.GroundRefs.VehicleWheels?.SetValue(vehicle, Array.Empty<GameObject>());
+    }
+
+    // Wires BSMP track_* nodes to GroundVehicle.tracks (scrolling submesh 0 belt material) and syncs any extra belts.
+    internal static void SetTracks(GroundBuild build, params string[] names)
+    {
+        if (build == null || build.Vehicle == null) return;
+        var renderers = new List<Renderer>();
+        if (names != null && names.Length > 0)
+        {
+            for (int i = 0; i < names.Length; i++)
+            {
+                Transform node = build.Node(names[i]);
+                Renderer r = node != null ? node.GetComponent<Renderer>() : null;
+                if (r != null) renderers.Add(r);
+            }
+        }
+        else
+        {
+            List<Transform> nodes = build.Prefixed("track_");
+            nodes.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                Renderer r = nodes[i] != null ? nodes[i].GetComponent<Renderer>() : null;
+                if (r != null) renderers.Add(r);
+            }
+        }
+        if (renderers.Count == 0) return;
+        GameRefs.GroundRefs.VehicleTracks?.SetValue(build.Vehicle, renderers[0]);
+        if (renderers.Count > 1)
+        {
+            var followers = new Renderer[renderers.Count - 1];
+            for (int i = 1; i < renderers.Count; i++) followers[i - 1] = renderers[i];
+            build.Prefab.AddComponent<GroundTrackSync>().Configure(renderers[0], followers);
+        }
+    }
+
     // ---- deployables and spinning sensors ----
 
     // GroundVehicle.DeployablePart is private: parts travel as objects. Poses are the transform's local euler angles and
@@ -313,6 +390,13 @@ internal static class GroundBinding
         if (node == null || !(seconds > 0f)) return;
         Vector3 angles = node.localEulerAngles, position = node.localPosition;
         AddDeployable(vehicle, NewDeployable(node, 1f / seconds, angles, angles + turn, position, position + offset));
+    }
+
+    internal static void ClearDeployables(GroundVehicle vehicle)
+    {
+        FieldInfo field = GameRefs.GroundRefs.VehicleDeployableParts;
+        if (vehicle == null || field == null) return;
+        field.SetValue(vehicle, GameRefs.GroundRefs.ToArray(field, new List<object>()));
     }
 
     internal static void AddDeployable(GroundVehicle vehicle, object part)
@@ -496,7 +580,7 @@ internal sealed class GroundGunAlternator : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (muzzleSlot == null) return;
+        if (muzzleSlot == null || gun == null) return;
         int ammo = gun.ammo;
         if (ammo < lastAmmo)
         {
@@ -508,8 +592,21 @@ internal sealed class GroundGunAlternator : MonoBehaviour
 
         Unit target = turret != null ? turret.GetTarget() : null;
         Transform pivot = gun.transform;
-        if (target != null) range = Mathf.Clamp(Vector3.Distance(target.transform.position, pivot.position), 50f, 5000f);
+        if (target != null)
+        {
+            range = Mathf.Clamp(Vector3.Distance(target.transform.position, pivot.position), 30f, 45000f);
+        }
+        else if (turret != null && GameRefs.GroundRefs.TurretTargetRange != null &&
+                 GameRefs.GroundRefs.TurretTargetRange.GetValue(turret) is float turretRange &&
+                 turretRange > 20f)
+        {
+            // Player-controlled AimTurret(Vector3) sets Turret.targetRange to the aimed distance.
+            range = Mathf.Clamp(turretRange, 30f, 45000f);
+        }
         Transform barrel = muzzles[next];
-        barrel.rotation = Quaternion.LookRotation(pivot.position + pivot.forward * range - barrel.position, pivot.up);
+        if (barrel == null) return;
+        Vector3 aimDir = pivot.position + pivot.forward * range - barrel.position;
+        if (aimDir.sqrMagnitude > 1e-4f)
+            barrel.rotation = Quaternion.LookRotation(aimDir, pivot.up);
     }
 }

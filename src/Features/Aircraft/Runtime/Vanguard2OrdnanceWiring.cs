@@ -27,6 +27,7 @@ internal static class Vanguard2OrdnanceWiring
         typeof(VeilLaserTrackPatch),
         typeof(VeilOpticalCheckPatch),
         typeof(VeilIrLockCheckPatch),
+        typeof(VeilHangarInfoPatch),
     };
 
     internal static void RegisterStores(ModuleContext ctx)
@@ -71,8 +72,8 @@ internal static class Vanguard2OrdnanceWiring
         UtilitiesWildcardsStore.Reset();
         TectonAttenuationService.RestoreAll();
         TectonRuntime.Clear();
+        VeilPodService.Clear();
         VeilCloudRegistry.Clear();
-        VeilRuntime.Clear();
         TempestRuntime.Clear();
         SkywebRuntime.Clear();
     }
@@ -103,9 +104,6 @@ internal static class Vanguard2OrdnanceWiring
             case VanguardRole.Penetrator:
                 TectonRuntime.Init(missile, target, aimpoint);
                 break;
-            case VanguardRole.Obscurant:
-                VeilRuntime.Init(missile, target, aimpoint);
-                break;
             case VanguardRole.Thermobaric:
                 TempestRuntime.Init(missile, target, aimpoint);
                 break;
@@ -122,9 +120,6 @@ internal static class Vanguard2OrdnanceWiring
             case VanguardRole.Penetrator:
                 TectonRuntime.Tick(missile);
                 break;
-            case VanguardRole.Obscurant:
-                VeilRuntime.Tick(missile);
-                break;
             case VanguardRole.Thermobaric:
                 TempestRuntime.Tick(missile);
                 break;
@@ -140,9 +135,6 @@ internal static class Vanguard2OrdnanceWiring
         {
             case VanguardRole.Penetrator:
                 TectonRuntime.SlowCheck(missile);
-                break;
-            case VanguardRole.Obscurant:
-                VeilRuntime.SlowCheck(missile);
                 break;
             case VanguardRole.Thermobaric:
                 TempestRuntime.SlowCheck(missile);

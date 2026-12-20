@@ -132,12 +132,19 @@ internal static class OpsBaseLayout
     public const float MergeDistM = 14f;
     public const int WorkSlotCount = 12;
 
+    // Zero-VRAM two-tier hero LOD shadow culling + early detail culling thresholds (screen-height fraction).
+    public const float HeroShadowCullHeight = 0.045f;
+    public const float HeroCullHeight = 0.005f;
+    public const float DetailCullHeight = 0.028f;
+
     // Conservative AFV/SPAAG envelope headroom: larger vehicles cannot clip kit or sneak past parking clearance.
     public const float MaxTruckHalfW = 2.4f, MaxTruckHalfL = 6.2f;
 
     private const float MaxPlotSpreadM = 2.8f, MaxTruckSpreadM = 1.15f, MaxRoadStepM = 2.4f;
     private const float PropJitterM = 0.34f, PropJitterDeg = 7.0f, PlotJitterDeg = 5.5f, MinPlotSeparationM = 17.5f;
     private const float TruckPadSepM = 13.5f;
+    public const float DefensePadSepM = 11.5f;
+    public const float DefenseKitSepM = 10.5f;
 
     // Three seeded cluster archetypes: 18 loose candidate pads in 18..64 m around the CP hub, grouped by flank.
     // East (+1) puts kit on +u; West (-1) mirrors kit onto -u. Each pad stays clear of the rear/front dirt track corridor.
@@ -224,25 +231,27 @@ internal static class OpsBaseLayout
     };
 
     // 13 fixed alert-hide defense seats (independent of WorkSlots and module count; SlotId 1..13).
+    // Positioned in clear central corridor pockets and perimeter flank hides well clear of every truck pad (>= 11.5 m)
+    // and kit cluster (>= 10.5 m) across all 3 cluster archetypes.
     private static readonly (int Id, OpsDefenseKind Kind, OpsModule Src, float X, float Z, float Yaw)[] FixedDefenseSeats =
     {
-        // Fortify L1 (SlotId 1..2): 2x MG hides
-        (1,  OpsDefenseKind.MgEmplacement,      OpsModule.PerimeterWire,   -13f,  24f, -20f),
-        (2,  OpsDefenseKind.MgEmplacement,      OpsModule.PerimeterWire,    13f, -26f, 160f),
-        // Fortify L2 (SlotId 3..5): 2x 23mm AAA + 1x forward ATGM
-        (3,  OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HescoWalls,       30f,  42f,  35f),
-        (4,  OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HescoWalls,      -30f,  44f, -35f),
-        (5,  OpsDefenseKind.AtgmEmplacement,    OpsModule.HescoWalls,       12f,  26f,  16f),
-        // Fortify L3 (SlotId 6..10): 2x MANPADS + rear ATGM + 2x rear flank 23mm AAA
-        (6,  OpsDefenseKind.ManpadsEmplacement, OpsModule.HardenedBastion,  49f,  14f,  75f),
-        (7,  OpsDefenseKind.ManpadsEmplacement, OpsModule.HardenedBastion, -49f,  16f, -75f),
-        (8,  OpsDefenseKind.AtgmEmplacement,    OpsModule.HardenedBastion, -12f, -28f, 195f),
-        (9,  OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HardenedBastion,  32f, -34f, 140f),
-        (10, OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HardenedBastion, -32f, -34f, -140f),
+        // Fortify L1 (SlotId 1..2): 2x MG hides flanking central approach corridors
+        (1,  OpsDefenseKind.MgEmplacement,      OpsModule.PerimeterWire,    -7f,  27f, -15f),
+        (2,  OpsDefenseKind.MgEmplacement,      OpsModule.PerimeterWire,     8f, -26f, 165f),
+        // Fortify L2 (SlotId 3..5): 2x forward flank 23mm AAA + 1x forward ATGM
+        (3,  OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HescoWalls,       48f,  48f,  35f),
+        (4,  OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HescoWalls,      -48f,  48f, -35f),
+        (5,  OpsDefenseKind.AtgmEmplacement,    OpsModule.HescoWalls,        8f,  27f,  15f),
+        // Fortify L3 (SlotId 6..10): 2x outer flank MANPADS + rear ATGM + 2x rear flank 23mm AAA
+        (6,  OpsDefenseKind.ManpadsEmplacement, OpsModule.HardenedBastion,  68f,  35f,  70f),
+        (7,  OpsDefenseKind.ManpadsEmplacement, OpsModule.HardenedBastion, -68f,  35f, -70f),
+        (8,  OpsDefenseKind.AtgmEmplacement,    OpsModule.HardenedBastion,  -9f, -29f, 195f),
+        (9,  OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HardenedBastion,  55f, -46f, 140f),
+        (10, OpsDefenseKind.Aaa23mmEmplacement, OpsModule.HardenedBastion, -56f, -46f, -140f),
         // Security L1..L3 (SlotId 11..13): dispersed mobile AA/radar/SPAAG alert hides
-        (11, OpsDefenseKind.AaTruckEscort,      OpsModule.ShoradPost,        9f,  44f,  10f),
-        (12, OpsDefenseKind.RadarTruckEscort,   OpsModule.SamRadarScreen,   51f, -14f,  90f),
-        (13, OpsDefenseKind.SpaagEscort,        OpsModule.CramAirShield,   -50f, -12f, -90f),
+        (11, OpsDefenseKind.AaTruckEscort,      OpsModule.ShoradPost,        7f,  47f,  10f),
+        (12, OpsDefenseKind.RadarTruckEscort,   OpsModule.SamRadarScreen,   68f, -14f,  95f),
+        (13, OpsDefenseKind.SpaagEscort,        OpsModule.CramAirShield,   -72f, -18f, -95f),
     };
 
     private static readonly string[] PropNames =
@@ -258,18 +267,18 @@ internal static class OpsBaseLayout
         "camo_screen", "field_table", "gear_pile", "sandbag_arc", "scrap_barricade", "water_point",
     };
 
-    /// <summary>Ground footprint, width along prop x by depth along z, guy lines and wire included.</summary>
+    /// <summary>Ground footprint, width along prop x by depth along z, guy lines and wire included (synced 1:1 with props.json).</summary>
     private static readonly (float W, float D)[] Feet =
     {
-        (4.5f, 6.24f), (6.5f, 7.24f), (8.5f, 8.24f), (9.94f, 7.4f), (12.22f, 8.4f), (12.44f, 8.0f), (6.0f, 5.0f), (5.64f, 4.64f),
-        (2.22f, 0.38f), (3.88f, 0.38f), (2.24f, 2.0f), (3.32f, 1.12f), (2.22f, 2.22f), (6.0f, 2.38f), (0.86f, 6.08f), (2.8f, 2.9f), (4.18f, 4.78f), (11.12f, 4.02f), (3.0f, 3.3f), (9.02f, 7.84f),
-        (3.04f, 1.24f), (7.1f, 5.72f), (2.7f, 8.14f), (4.58f, 3.22f), (4.8f, 0.9f), (0.82f, 1.34f), (2.24f, 1.9f), (3.98f, 1.18f), (1.8f, 1.4f), (2.66f, 2.36f),
-        (5.58f, 5.94f), (3.16f, 4.54f), (8.02f, 6.94f), (1.62f, 1.5f), (2.86f, 4.46f), (2.9f, 5.06f), (4.88f, 5.54f),
-        (5.04f, 12.9f), (9.02f, 3.32f), (5.3f, 6.14f), (3.16f, 3.76f), (1.48f, 1.18f), (1.84f, 1.82f),
-        (20.10f, 20.10f), (13.0f, 7.4f), (14.36f, 14.14f), (4.16f, 1.36f), (2.7f, 2.9f), (7.88f, 6.02f), (3.8f, 4.08f), (2.0f, 3.08f), (11.96f, 4.3f), (10.46f, 10.28f), (6.02f, 1.22f), (3.4f, 3.2f),
-        (7.22f, 12.34f), (20.52f, 18.58f), (7.64f, 1.1f), (6.16f, 6.24f), (5.94f, 0.64f),
-        (6.26f, 4.68f), (8.10f, 5.08f), (6.00f, 4.00f), (5.40f, 3.60f), (6.36f, 5.72f), (4.18f, 2.90f),
-        (4.8f, 1.8f), (2.2f, 1.6f), (2.52f, 1.82f), (3.76f, 1.40f), (4.6f, 1.2f), (2.4f, 2.4f),
+        (4.2f, 5.34f), (6.0f, 6.14f), (8.0f, 6.94f), (9.74f, 7.24f), (11.94f, 8.24f), (12.14f, 7.84f), (5.94f, 4.94f), (5.6f, 4.6f),
+        (2.02f, 0.38f), (3.82f, 0.38f), (2.14f, 1.94f), (3.32f, 1.1f), (2.18f, 2.14f), (6.0f, 2.38f), (0.82f, 6.04f), (2.72f, 2.86f), (4.04f, 4.58f), (11.02f, 3.9f), (2.92f, 3.2f), (8.98f, 7.78f),
+        (2.86f, 1.18f), (7.1f, 5.72f), (2.64f, 8.0f), (4.44f, 3.14f), (4.36f, 0.84f), (0.82f, 1.32f), (2.18f, 1.72f), (3.92f, 1.16f), (1.76f, 1.36f), (2.56f, 2.3f),
+        (4.64f, 5.36f), (2.72f, 4.26f), (7.68f, 6.66f), (1.46f, 1.36f), (2.5f, 3.64f), (2.12f, 3.64f), (4.12f, 5.06f),
+        (5.06f, 12.9f), (8.88f, 3.24f), (5.3f, 6.14f), (3.08f, 3.7f), (1.42f, 1.12f), (1.7f, 1.72f),
+        (20.08f, 20.08f), (13.0f, 7.4f), (14.26f, 14.04f), (4.12f, 1.32f), (2.66f, 2.86f), (7.26f, 5.38f), (3.66f, 3.64f), (1.9f, 2.67f), (11.86f, 4.18f), (9.74f, 8.22f), (6.02f, 1.22f), (2.68f, 2.68f),
+        (7.22f, 12.34f), (20.52f, 18.58f), (7.44f, 1.08f), (6.04f, 6.12f), (5.94f, 0.62f),
+        (6.0f, 4.66f), (7.96f, 4.96f), (5.82f, 3.88f), (5.1f, 3.3f), (6.38f, 5.52f), (4.08f, 2.84f),
+        (4.58f, 1.64f), (1.84f, 1.38f), (2.48f, 1.76f), (3.46f, 1.2f), (4.14f, 0.94f), (2.16f, 2.06f),
     };
 
     private readonly struct Item
@@ -295,12 +304,14 @@ internal static class OpsBaseLayout
     private static readonly Item[][] Recipes =
     {
 
-        // 0 CommandPost: netted CP tent, flagpole, folding field table + radio, whip mast, water point, genset, camo screen.
+        // 0 CommandPost: netted CP tent facing truck lane, flagpole, water point, whip mast, field table, genset, camo screen, gear, light pole.
         new[]
         {
-            new Item(OpsProp.TentLNet, 13.4f, 0.0f, -90f), new Item(OpsProp.Flagpole, 5.8f, 0.4f, 0f),
-            new Item(OpsProp.MastWhips, 5.4f, -6.4f, 0f), new Item(OpsProp.FieldTable, 4.6f, 4.0f, -90f),
-            new Item(OpsProp.Genset, 11.0f, 7.6f, 0f), new Item(OpsProp.CamoScreen, 7.4f, 6.4f, 90f),
+            new Item(OpsProp.TentLNet, 13.4f, 0.0f, -90f), new Item(OpsProp.Flagpole, 5.2f, 1.6f, 0f),
+            new Item(OpsProp.WaterPoint, 5.4f, -2.0f, 0f), new Item(OpsProp.MastWhips, 5.4f, -6.5f, 0f),
+            new Item(OpsProp.FieldTable, 4.8f, 5.2f, -90f), new Item(OpsProp.CamoScreen, 7.4f, 6.4f, 90f),
+            new Item(OpsProp.Genset, 11.4f, 7.8f, 0f), new Item(OpsProp.GearPile, 11.6f, -7.9f, 0f),
+            new Item(OpsProp.LightPole, 15.4f, 7.95f, 0f),
         },
 
         // 1 LogisticsHub: fuel farm, pallets, drums, water point, gear pile, light pole.
@@ -331,12 +342,12 @@ internal static class OpsBaseLayout
             new Item(OpsProp.Jerrycans, 4.2f, -8.0f, 25f),
         },
 
-        // 4 FireDirection: netted FDC tent, whip mast, genset, sandbag arcs, cable drums.
+        // 4 FireDirection: netted FDC tent facing lane, whip mast, genset, sandbag arc, flank camo screen, cable drums.
         new[]
         {
-            new Item(OpsProp.TentMNet, 11.0f, 0.0f, -90f), new Item(OpsProp.Genset, 5.4f, -6.4f, 90f),
-            new Item(OpsProp.SandbagArc, 15.8f, 6.8f, 35f), new Item(OpsProp.CamoScreen, 16.6f, -6.4f, 90f),
-            new Item(OpsProp.CableDrums, 5.0f, 0.0f, 0f),
+            new Item(OpsProp.TentMNet, 11.6f, 0.0f, -90f), new Item(OpsProp.MastWhips, 5.2f, 6.2f, 0f),
+            new Item(OpsProp.Genset, 5.4f, -6.4f, 90f), new Item(OpsProp.SandbagArc, 15.8f, 7.2f, 0f),
+            new Item(OpsProp.CamoScreen, 15.2f, -7.2f, 0f), new Item(OpsProp.CableDrums, 5.2f, 0.0f, 0f),
         },
 
         // 5 PrecisionCell: counter-battery radar trailer, ammo under net, gear pile, whip mast.
@@ -497,11 +508,14 @@ internal static class OpsBaseLayout
     // Alternate seeded recipes across all 24 modules for organic camp variety (uses NetVehicle hero truck hide heavily).
     private static readonly Item[][] AltRecipes =
     {
-        // 0 CommandPost alt: vehicle camo hide + field table + tent + water point + mast.
+        // 0 CommandPost alt: open vehicle camo hide + nested field table, flagpole, water point, whip mast, genset, camo screen, gear, light pole.
         new[]
         {
-            new Item(OpsProp.NetVehicle, 10.6f, 0.0f, -90f), new Item(OpsProp.FieldTable, 10.6f, 0.0f, -90f, true),
-            new Item(OpsProp.Flagpole, 4.6f, 6.0f, 0f), new Item(OpsProp.LightPole, 15.0f, 8.0f, 0f),
+            new Item(OpsProp.NetVehicle, 12.4f, 0.0f, -90f), new Item(OpsProp.FieldTable, 12.4f, 0.0f, -90f, true),
+            new Item(OpsProp.Flagpole, 5.2f, 2.6f, 0f), new Item(OpsProp.WaterPoint, 5.2f, -1.6f, 0f),
+            new Item(OpsProp.MastWhips, 5.2f, -6.2f, 0f), new Item(OpsProp.CamoScreen, 5.8f, 8.0f, 0f),
+            new Item(OpsProp.Genset, 10.6f, 7.9f, 0f), new Item(OpsProp.GearPile, 11.2f, -8.0f, 0f),
+            new Item(OpsProp.LightPole, 15.2f, 8.0f, 0f),
         },
 
         // 1 LogisticsHub alt
@@ -703,6 +717,21 @@ internal static class OpsBaseLayout
     /// <summary>Flat ground pads/mats that structures and vehicles stand on top of.</summary>
     public static bool IsGroundPad(OpsProp prop) =>
         prop is OpsProp.HubPad or OpsProp.PadGravel or OpsProp.HelipadMat or OpsProp.LzPanels or OpsProp.RoadPlate or OpsProp.PlotApron;
+
+    /// <summary>
+    /// Low ground-hugging camp clutter, pads and field-hide edges that skip shadow passes and LOD-cull earlier
+    /// (<see cref="DetailCullHeight"/>). Hero structures stay in the shadow-casting near LOD and shadow-free far LOD.
+    /// </summary>
+    public static bool IsDetailProp(OpsProp prop) => prop switch
+    {
+        OpsProp.PlotApron or OpsProp.HubPad or OpsProp.PadGravel or OpsProp.HelipadMat or OpsProp.LzPanels or OpsProp.RoadPlate or
+            OpsProp.Sandbag2 or OpsProp.Sandbag4 or OpsProp.SandbagCorner or OpsProp.SandbagArc or
+            OpsProp.Berm6 or OpsProp.Wire6 or OpsProp.JerseyBarrier6 or OpsProp.ScrapBarricade or
+            OpsProp.CratesS or OpsProp.Pallets or OpsProp.Drums or OpsProp.GearPile or
+            OpsProp.Jerrycans or OpsProp.CableDrums or OpsProp.TableRadio or OpsProp.FieldTable or
+            OpsProp.WaterPoint or OpsProp.AimingCircle or OpsProp.WreckedWall => true,
+        _ => false,
+    };
 
     /// <summary>Flank preference: fires and SOF west (-1), cyber and space east (+1), core/skill/defense balanced (0).</summary>
     public static sbyte PreferredSide(OpsModule module)
@@ -955,12 +984,9 @@ internal static class OpsBaseLayout
         int seed = 0)
     {
         if (plots == null || plots.Count == 0) return;
-        if (fortify == 0)
-        {
-            if (security >= 2)
-                Add(into, ground, OpsProp.RadarMastAd, 14.5f, 8.5f, 0f);
-            return;
-        }
+        if (security >= 2)
+            Add(into, ground, OpsProp.RadarMastAd, 14.5f, 8.5f, 0f);
+        if (fortify == 0) return;
 
         int active = Math.Clamp(fortify * 4, 0, WorkSlotCount);
         uint rng = Hash((uint)seed, (uint)fortify, (uint)security);
@@ -985,10 +1011,20 @@ internal static class OpsBaseLayout
             }
             else if (i < 8)
             {
-                // L2 localized HESCO revetment clusters (spaced >= 3.8 m apart so props never stack).
+                // L2 localized HESCO revetment clusters (spaced >= 3.6 m apart so props never stack), plus flank camo screen on hub flanks.
                 Add(into, ground, OpsProp.Hesco3, s.X, s.Z, yaw);
                 Offset(s.X, s.Z, yaw, 3.6f, 0.8f, out float hx, out float hz);
                 Add(into, ground, OpsProp.HescoCorner, hx, hz, Wrap(yaw + 90f));
+                if (i == 4)
+                {
+                    Offset(s.X, s.Z, yaw, -3.6f, -1.6f, out float cx, out float cz);
+                    Add(into, ground, OpsProp.CamoScreen, cx, cz, yaw);
+                }
+                else if (i == 5)
+                {
+                    Offset(s.X, s.Z, yaw, -2.4f, -3.8f, out float cx, out float cz);
+                    Add(into, ground, OpsProp.CamoScreen, cx, cz, yaw);
+                }
             }
             else
             {
@@ -998,9 +1034,6 @@ internal static class OpsBaseLayout
                 Add(into, ground, i == 8 ? OpsProp.BunkerGuard : OpsProp.TwallCorner, tx, tz, yaw);
             }
         }
-
-        if (security >= 2)
-            Add(into, ground, OpsProp.RadarMastAd, 14.5f, 8.5f, 0f);
     }
 
     /// <summary>
@@ -1212,13 +1245,21 @@ internal static class OpsBaseLayout
 
     private static bool Taken(IReadOnlyList<OpsPlot> existing, in OpsPlot candidate)
     {
-        ToBase(in candidate, 10.5f, 0f, 0f, out float cx, out float cz, out _);
+        CargoSpot(in candidate, out float cx, out float cz);
+        for (int i = 0; i < FixedDefenseSeats.Length; i++)
+        {
+            var seat = FixedDefenseSeats[i];
+            float tdx = seat.X - candidate.X, tdz = seat.Z - candidate.Z;
+            if (tdx * tdx + tdz * tdz < DefensePadSepM * DefensePadSepM) return true;
+            float kdx = seat.X - cx, kdz = seat.Z - cz;
+            if (kdx * kdx + kdz * kdz < DefenseKitSepM * DefenseKitSepM) return true;
+        }
         for (int i = 0; i < existing.Count; i++)
         {
             OpsPlot e = existing[i];
             float tdx = e.X - candidate.X, tdz = e.Z - candidate.Z;
             if (tdx * tdx + tdz * tdz < TruckPadSepM * TruckPadSepM) return true;
-            ToBase(in e, 10.5f, 0f, 0f, out float ex, out float ez, out _);
+            CargoSpot(in e, out float ex, out float ez);
             float pdx = ex - cx, pdz = ez - cz;
             if (pdx * pdx + pdz * pdz < MinPlotSeparationM * MinPlotSeparationM) return true;
         }

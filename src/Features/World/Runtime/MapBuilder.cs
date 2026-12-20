@@ -50,9 +50,13 @@ internal static class MapBuilder
             NetworkIdentity towns = MapTowns.Begin(root.transform, vanilla);
             if (towns != null) identities.Add(towns);
             int strips = identities.Count(i => i != null && i.GetComponent<Airbase>() != null);
-            // Copies of the donor scene's objects keep its scene ids: clear them all, or Mirage spawns our copies as the
-            // donor's (and a duplicated id breaks a client's scene-object table). MapNetworkObjects spawns the listed ones.
-            foreach (NetworkIdentity identity in root.GetComponentsInChildren<NetworkIdentity>(true)) identity.ClearSceneId();
+            // Copies of the donor scene's objects keep its scene ids and serialized _hasSpawned=true flag: clear both, or Mirage
+            // treats cloned airbases/towns as duplicate scene objects, destroys them on Awake, and NREs in OnServerStopped().
+            foreach (NetworkIdentity identity in root.GetComponentsInChildren<NetworkIdentity>(true))
+            {
+                identity.ClearSceneId();
+                GameRefs.MirageRefs.NetworkIdentityHasSpawned?.SetValue(identity, false);
+            }
             root.AddComponent<MapNetworkObjects>().Objects = identities.Where(i => i != null).ToArray();
             int lakes = Water(root.transform.Find("Water"));
             MapHorizon.Attach(root.transform);
@@ -341,7 +345,8 @@ internal sealed class MapNetworkObjects : MonoBehaviour
         if (net.Server.Active)
         {
             for (int i = 0; i < Objects.Length; i++)
-                if (Objects[i] != null && !Objects[i].IsSpawned) net.ServerObjectManager.Spawn(Objects[i], Hash(i));
+                if (Objects[i] != null && !Objects[i].IsSpawned && !Objects[i].SpawnedFromInstantiate)
+                    net.ServerObjectManager.Spawn(Objects[i], Hash(i));
         }
         else if (net.Client.Active && registered == null)
         {

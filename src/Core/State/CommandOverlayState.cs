@@ -6,13 +6,11 @@ namespace BoscaliSummer.Core.State;
 public enum StrMapTool : byte
 {
     None = 0,
-    DrawFront = 1,
-    DrawFallback = 2,
-    DrawOffensive = 3,
-    AssignBrigade = 4,
-    PlaceGarrison = 5,
-    PlacePatrol = 6,
-    AssignGeneral = 7,
+    Attack = 1,
+    Defend = 2,
+    AirPackage = 3,
+    DeployGroup = 4,
+    AssignGeneral = 5,
 }
 
 public readonly struct MapContextActionSpec
@@ -33,20 +31,72 @@ public readonly struct MapContextActionSpec
     }
 }
 
+internal readonly struct SupportSatSnapshot
+{
+    public readonly bool Alive;
+    public readonly bool Burning;
+    public readonly bool Dazzled;
+    public readonly byte Tier;
+    public readonly float X;
+    public readonly float Z;
+    public readonly float BurnFromX;
+    public readonly float BurnFromZ;
+    public readonly float StationX;
+    public readonly float StationZ;
+    public readonly float BurnProgress01;
+    public readonly float BurnRemainingS;
+    public readonly float BurnCooldownRemainingS;
+    public readonly float FootprintM;
+    public readonly float PassiveFootprintM;
+
+    public SupportSatSnapshot(
+        bool alive,
+        bool burning,
+        bool dazzled,
+        byte tier,
+        float x,
+        float z,
+        float burnFromX,
+        float burnFromZ,
+        float stationX,
+        float stationZ,
+        float burnProgress01,
+        float burnRemainingS,
+        float burnCooldownRemainingS,
+        float footprintM,
+        float passiveFootprintM)
+    {
+        Alive = alive;
+        Burning = burning;
+        Dazzled = dazzled;
+        Tier = tier;
+        X = x;
+        Z = z;
+        BurnFromX = burnFromX;
+        BurnFromZ = burnFromZ;
+        StationX = stationX;
+        StationZ = stationZ;
+        BurnProgress01 = burnProgress01;
+        BurnRemainingS = burnRemainingS;
+        BurnCooldownRemainingS = burnCooldownRemainingS;
+        FootprintM = footprintM;
+        PassiveFootprintM = passiveFootprintM;
+    }
+}
+
 public static class SupportMapMode
 {
     public static bool GestureArmed { get; internal set; }
     internal static event Action<bool, WarOpsFamily?> TabChanged;
     internal static void ShowTab(bool open, WarOpsFamily? family) => TabChanged?.Invoke(open, family);
 
-    internal delegate bool OrbitReader(byte side, float time, out WarPoint start, out WarPoint end,
-        out WarPoint overhead, out float footprint);
-    internal static OrbitReader ReadOrbit;
+    internal delegate bool SatelliteReader(byte side, float time, out SupportSatSnapshot sat);
+    internal static SatelliteReader ReadSatellite;
     internal static Action<byte, SupportMapPlot> ReadPlot;
     // Borrow the full north-up colour raster. The command map owns its lifetime.
     internal static Func<UnityEngine.Texture2D> SatelliteImage;
 
-    internal static void Clear() { TabChanged = null; ReadOrbit = null; ReadPlot = null; SatelliteImage = null; }
+    internal static void Clear() { TabChanged = null; ReadSatellite = null; ReadPlot = null; SatelliteImage = null; }
 }
 
 /// <summary>Caller-owned drawing data. The support module filters these markers for the observing side.</summary>
@@ -108,21 +158,25 @@ internal static class CommandOverlayState
     public static bool WarLayerOperation { get; private set; } = true;
     public static bool WarLayerSorties { get; private set; } = true;
     public static int SelectedFrontId { get; private set; }
-    public static bool StrPlanning { get; set; }
     public static bool CommanderMode { get; private set; }
-    public static bool IsCommanderActive => CommanderMode || StrPlanning;
+    public static bool IsCommanderActive => CommanderMode;
     public static StrMapTool ActiveStrTool { get; private set; }
     public static int PendingGeneralId { get; private set; }
-    public static int PendingTemplateId { get; private set; }
+    public static WarAirPackageKind PendingAirPackageKind { get; private set; }
+    public static WarGroupTemplate PendingGroupTemplate { get; private set; }
+    public static bool PendingGroupEmergencyBuy { get; private set; }
+    public static bool ClusterUnitIcons { get; private set; } = true;
+    public static int SelectedAirPackageId { get; private set; }
     public static event Action<int> StrFrontPicked;
     internal static bool ProductionVisible { get; set; }
     internal static bool IndustryVisible { get; set; }
     internal static bool ResourcesVisible { get; set; } = true;
     internal static WarResource? ResourceFilter { get; set; }
+    public static bool AvionicsTakeControlVisible { get; set; }
 
-    private static readonly List<int> selectedBrigadeIds = new List<int>(16);
-    public static IReadOnlyList<int> SelectedBrigadeIds => selectedBrigadeIds;
-    public static int PrimarySelectedBrigadeId => selectedBrigadeIds.Count > 0 ? selectedBrigadeIds[0] : 0;
+    private static readonly List<int> selectedGroupIds = new List<int>(16);
+    public static IReadOnlyList<int> SelectedGroupIds => selectedGroupIds;
+    public static int PrimarySelectedGroupId => selectedGroupIds.Count > 0 ? selectedGroupIds[0] : 0;
 
     private sealed class ContextContributorEntry
     {
@@ -139,14 +193,16 @@ internal static class CommandOverlayState
 
     public static void SetCommanderMode(bool active)
     {
-        bool toolCleared = !active && (ActiveStrTool != StrMapTool.None || PendingGeneralId != 0 || PendingTemplateId != 0);
+        bool toolCleared = !active && (ActiveStrTool != StrMapTool.None || PendingGeneralId != 0 || SelectedAirPackageId != 0 || selectedGroupIds.Count > 0);
         if (CommanderMode == active && !toolCleared) return;
         CommanderMode = active;
         if (!active)
         {
             ActiveStrTool = StrMapTool.None;
             PendingGeneralId = 0;
-            PendingTemplateId = 0;
+            PendingGroupEmergencyBuy = false;
+            SelectedAirPackageId = 0;
+            selectedGroupIds.Clear();
         }
         CommanderModeChanged?.Invoke();
         WarLayersChanged?.Invoke();
@@ -167,86 +223,119 @@ internal static class CommandOverlayState
         CommanderModeChanged?.Invoke();
     }
 
-    public static bool IsBrigadeSelected(int brigadeId)
+    public static void SetPendingAirPackageKind(WarAirPackageKind kind)
     {
-        if (brigadeId <= 0) return false;
-        for (int i = 0; i < selectedBrigadeIds.Count; i++)
-            if (selectedBrigadeIds[i] == brigadeId) return true;
-        return false;
+        if (PendingAirPackageKind == kind) return;
+        PendingAirPackageKind = kind;
+        CommanderModeChanged?.Invoke();
     }
 
-    public static void SetSelectedBrigade(int brigadeId)
+    public static void SetPendingGroupDeploy(WarGroupTemplate template, bool emergencyBuy)
     {
-        if (brigadeId <= 0)
-        {
-            ClearSelectedBrigades();
-            return;
-        }
-        if (selectedBrigadeIds.Count == 1 && selectedBrigadeIds[0] == brigadeId) return;
-        selectedBrigadeIds.Clear();
-        selectedBrigadeIds.Add(brigadeId);
+        if (PendingGroupTemplate == template && PendingGroupEmergencyBuy == emergencyBuy) return;
+        PendingGroupTemplate = template;
+        PendingGroupEmergencyBuy = emergencyBuy;
+        CommanderModeChanged?.Invoke();
+    }
+
+    public static void SetClusterUnitIcons(bool cluster)
+    {
+        if (ClusterUnitIcons == cluster) return;
+        ClusterUnitIcons = cluster;
+        WarLayersChanged?.Invoke();
+    }
+
+    public static void SetSelectedAirPackage(int packageId)
+    {
+        if (SelectedAirPackageId == packageId) return;
+        SelectedAirPackageId = packageId > 0 ? packageId : 0;
         StrSelectionChanged?.Invoke();
         WarLayersChanged?.Invoke();
     }
 
-    public static void SetSelectedBrigades(IReadOnlyList<int> brigadeIds)
+    public static bool IsGroupSelected(int groupId)
     {
-        if (brigadeIds == null || brigadeIds.Count == 0)
+        if (groupId <= 0) return false;
+        for (int i = 0; i < selectedGroupIds.Count; i++)
+            if (selectedGroupIds[i] == groupId) return true;
+        return false;
+    }
+
+    public static void SetSelectedGroup(int groupId)
+    {
+        if (groupId <= 0)
         {
-            ClearSelectedBrigades();
+            ClearSelectedGroups();
+            return;
+        }
+        if (selectedGroupIds.Count == 1 && selectedGroupIds[0] == groupId) return;
+        selectedGroupIds.Clear();
+        selectedGroupIds.Add(groupId);
+        SelectedAirPackageId = 0;
+        StrSelectionChanged?.Invoke();
+        WarLayersChanged?.Invoke();
+    }
+
+    public static void SetSelectedGroups(IReadOnlyList<int> groupIds)
+    {
+        if (groupIds == null || groupIds.Count == 0)
+        {
+            ClearSelectedGroups();
             return;
         }
 
         bool same = true;
         int validCount = 0;
-        for (int i = 0; i < brigadeIds.Count; i++)
+        for (int i = 0; i < groupIds.Count; i++)
         {
-            int id = brigadeIds[i];
+            int id = groupIds[i];
             if (id <= 0) continue;
             bool dup = false;
             for (int j = 0; j < i; j++)
             {
-                if (brigadeIds[j] == id) { dup = true; break; }
+                if (groupIds[j] == id) { dup = true; break; }
             }
             if (dup) continue;
-            if (validCount >= selectedBrigadeIds.Count || selectedBrigadeIds[validCount] != id) same = false;
+            if (validCount >= selectedGroupIds.Count || selectedGroupIds[validCount] != id) same = false;
             validCount++;
         }
-        if (same && validCount == selectedBrigadeIds.Count) return;
+        if (same && validCount == selectedGroupIds.Count) return;
 
-        selectedBrigadeIds.Clear();
-        for (int i = 0; i < brigadeIds.Count; i++)
+        selectedGroupIds.Clear();
+        for (int i = 0; i < groupIds.Count; i++)
         {
-            int id = brigadeIds[i];
-            if (id <= 0 || IsBrigadeSelected(id)) continue;
-            selectedBrigadeIds.Add(id);
+            int id = groupIds[i];
+            if (id <= 0 || IsGroupSelected(id)) continue;
+            selectedGroupIds.Add(id);
         }
+        SelectedAirPackageId = 0;
         StrSelectionChanged?.Invoke();
         WarLayersChanged?.Invoke();
     }
 
-    public static void ToggleSelectedBrigade(int brigadeId)
+    public static void ToggleSelectedGroup(int groupId)
     {
-        if (brigadeId <= 0) return;
-        for (int i = 0; i < selectedBrigadeIds.Count; i++)
+        if (groupId <= 0) return;
+        for (int i = 0; i < selectedGroupIds.Count; i++)
         {
-            if (selectedBrigadeIds[i] == brigadeId)
+            if (selectedGroupIds[i] == groupId)
             {
-                selectedBrigadeIds.RemoveAt(i);
+                selectedGroupIds.RemoveAt(i);
                 StrSelectionChanged?.Invoke();
                 WarLayersChanged?.Invoke();
                 return;
             }
         }
-        selectedBrigadeIds.Add(brigadeId);
+        selectedGroupIds.Add(groupId);
+        SelectedAirPackageId = 0;
         StrSelectionChanged?.Invoke();
         WarLayersChanged?.Invoke();
     }
 
-    public static void ClearSelectedBrigades()
+    public static void ClearSelectedGroups()
     {
-        if (selectedBrigadeIds.Count == 0) return;
-        selectedBrigadeIds.Clear();
+        if (selectedGroupIds.Count == 0) return;
+        selectedGroupIds.Clear();
         StrSelectionChanged?.Invoke();
         WarLayersChanged?.Invoke();
     }
@@ -384,6 +473,8 @@ internal static class CommandOverlayState
         public static bool IsActive => isActive != null && isActive();
         public static int Revision => revision != null ? revision() : 0;
         public static int HostsRevision { get; private set; }
+        /// <summary>Active 3D Relief lens mode (0=Tactical, 1=Logistics, 2=Ops, ...).</summary>
+        public static byte ReliefMode { get; set; }
         public static UnityEngine.RectTransform TheaterVectorHost => theaterVectorHost != null ? theaterVectorHost : null;
 
         public static void BindHosts(UnityEngine.RectTransform vectorHost, UnityEngine.RectTransform chromeHost)
@@ -396,6 +487,7 @@ internal static class CommandOverlayState
 
         public static void ClearHosts()
         {
+            ReliefMode = 0;
             if (ReferenceEquals(theaterVectorHost, null) && ReferenceEquals(interactiveChromeHost, null)) return;
             theaterVectorHost = null;
             interactiveChromeHost = null;
@@ -478,11 +570,15 @@ internal static class CommandOverlayState
 
     public static void ResetForScene()
     {
-        StrPlanning = CommanderMode = ProductionVisible = IndustryVisible = false;
+        CommanderMode = ProductionVisible = IndustryVisible = AvionicsTakeControlVisible = false;
         ActiveStrTool = StrMapTool.None;
         PendingGeneralId = 0;
-        PendingTemplateId = 0;
-        selectedBrigadeIds.Clear();
+        PendingAirPackageKind = WarAirPackageKind.CapSweep;
+        PendingGroupTemplate = WarGroupTemplate.Armor;
+        PendingGroupEmergencyBuy = false;
+        ClusterUnitIcons = true;
+        SelectedAirPackageId = 0;
+        selectedGroupIds.Clear();
         ResourcesVisible = true;
         ResourceFilter = null;
         SupportMapMode.GestureArmed = false;
@@ -496,11 +592,15 @@ internal static class CommandOverlayState
 
     public static void ClearBindings()
     {
-        StrPlanning = CommanderMode = ProductionVisible = IndustryVisible = false;
+        CommanderMode = ProductionVisible = IndustryVisible = AvionicsTakeControlVisible = false;
         ActiveStrTool = StrMapTool.None;
         PendingGeneralId = 0;
-        PendingTemplateId = 0;
-        selectedBrigadeIds.Clear();
+        PendingAirPackageKind = WarAirPackageKind.CapSweep;
+        PendingGroupTemplate = WarGroupTemplate.Armor;
+        PendingGroupEmergencyBuy = false;
+        ClusterUnitIcons = true;
+        SelectedAirPackageId = 0;
+        selectedGroupIds.Clear();
         ResourcesVisible = true;
         ResourceFilter = null;
         StrFrontPicked = null;

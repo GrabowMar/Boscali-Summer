@@ -539,6 +539,65 @@ internal static class CloudReducedTests
                 "dynamic lights boost cleanly at night");
         });
 
+        TestRunner.Run("SlabMath.Weights ramps morphology weights smoothly without a hard step at 0.05", () =>
+        {
+            float prevV = 0f;
+            for (int step = 0; step <= 100; step++)
+            {
+                float t = step / 100f;
+                var row = new SkyLayer { Streaks = 1f - t, Veil = t };
+                SlabMath.Weights(row, out float wc, out float wr, out float ws, out float wv);
+                TestRunner.AssertNear(1f, wc + wr + ws + wv, 1e-5f, $"weights normalised at t={t:F2}");
+                TestRunner.Assert(wv >= prevV - 1e-6f, $"veil weight monotonic at t={t:F2}");
+                TestRunner.Assert(wv - prevV < 0.03f, $"no hard step jump at t={t:F2} (delta={wv - prevV:F4})");
+                prevV = wv;
+            }
+            // Below 0.02 stays zero so unused morphologies are skipped; steady-state archetypes above 0.08 are unchanged.
+            SlabMath.Weights(new SkyLayer { Streaks = 0.99f, Veil = 0.01f }, out _, out _, out float sLow, out float vLow);
+            TestRunner.AssertNear(1f, sLow, 1e-5f, "weight under 0.02 drops cleanly to zero");
+            TestRunner.AssertNear(0f, vLow, 1e-5f, "tiny veil weight stays zero");
+            SlabMath.Weights(new SkyLayer { Cells = 0.4f, Streaks = 0.6f }, out float cMix, out _, out float sMix, out _);
+            TestRunner.AssertNear(0.4f, cMix, 1e-5f, "steady-state archetype cells preserved");
+            TestRunner.AssertNear(0.6f, sMix, 1e-5f, "steady-state archetype streaks preserved");
+        });
+
+        TestRunner.Run("SkyParams ramps preserve streak aspect and ripple wavelength without mid-ramp cliffs", () =>
+        {
+            SkyParams ciFib = SkyLibrary.Get(1).Nominal;  // CirrusFibratus: Streaks=1, Aspect=5
+            SkyParams csNeb = SkyLibrary.Get(3).Nominal;  // CirrostratusNebulosus: Streaks=0, Veil=1, Aspect=1
+            SkyParams.LerpEnds(ciFib, csNeb, out SkyParams eA, out SkyParams eB);
+            TestRunner.AssertNear(ciFib.High.Aspect, eB.High.Aspect, 1e-5f, "streakless destination inherits donor streak aspect");
+            SkyParams mid = SkyParams.LerpBetween(eA, eB, 0.5f);
+            TestRunner.AssertNear(ciFib.High.Aspect, mid.High.Aspect, 1e-5f, "CiFib->CsNeb ramp keeps constant aspect");
+
+            SkyParams ciSpi = SkyLibrary.Get(8).Nominal;  // CirrusSpissatus: Streaks=0.6, Aspect=3
+            SkyParams.LerpEnds(ciFib, ciSpi, out SkyParams sA, out SkyParams sB);
+            float prevAspect = SkyParams.LerpBetween(sA, sB, 0f).High.Aspect;
+            for (int step = 1; step <= 40; step++)
+            {
+                float aspect = SkyParams.LerpBetween(sA, sB, step / 40f).High.Aspect;
+                TestRunner.Assert(Math.Abs(aspect - prevAspect) < 0.1f, $"smooth aspect ramp at step {step} (delta={Math.Abs(aspect - prevAspect):F3})");
+                prevAspect = aspect;
+            }
+
+            SkyParams acUnd = SkyLibrary.Get(17).Nominal; // AcUndulatus: Ripples=0.8, RippleWavelength=900
+            SkyParams asTr = SkyLibrary.Get(22).Nominal;  // AsTranslucidus: Ripples=0
+            SkyParams.LerpEnds(acUnd, asTr, out SkyParams rA, out SkyParams rB);
+            TestRunner.AssertNear(acUnd.Mid.RippleWavelength, rB.Mid.RippleWavelength, 1e-3f, "rippleless destination inherits donor wavelength");
+
+            // Every shipped archetype's Aspect and AcUndulatus RippleWavelength sit outside the ladder crossfade band (single-tap steady state).
+            foreach (float a in new[] { 1.0f, 1.4f, 3.0f, 4.0f, 5.0f, 7.0f })
+            {
+                Ladder.Split(Ladder.AspectRung(a), out float r0, out float w);
+                TestRunner.Assert(w <= 0.02f || w >= 0.98f, $"aspect {a} resolves to a single rung (r0={r0}, w={w:F3})");
+            }
+            Ladder.Split(Ladder.RippleRung(900f), out float rr0, out float rw);
+            TestRunner.Assert(rw <= 0.02f || rw >= 0.98f, $"AcUndulatus wavelength 900m resolves to a single rung (r0={rr0}, w={rw:F3})");
+            TestRunner.AssertNear(900f, Ladder.RippleWaveAt(rr0), 1e-3f, "AcUndulatus wavelength rung is exact 900m");
+            TestRunner.AssertNear(0f, Ladder.AspectRung(float.NaN), 1e-5f, "NaN aspect clamps safely to rung 0");
+            TestRunner.AssertNear(0f, Ladder.RippleRung(float.NaN), 1e-5f, "NaN wavelength clamps safely to rung 0");
+        });
+
         TestRunner.EndSuite();
     }
 }

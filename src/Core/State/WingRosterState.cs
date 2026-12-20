@@ -181,6 +181,7 @@ internal static class WingRosterState
     private static IMapMenuHandler mapMenu;
 
     public static Func<int, bool> TaskExclusionPredicate;
+    public static Func<Aircraft, bool> AutoAdoptFighter;
     public static Func<int, string> SpawnDebugWing;
     public static Func<string> ClearDebugWings;
     public static string WingGuid { get; set; } = string.Empty;
@@ -323,12 +324,16 @@ internal static class WingRosterState
         private static Action refitWing;
         private static Func<bool> rescueAvailable;
         private static Action orderRescue;
+        private static Func<bool> canRecallToBay;
+        private static Func<string> recallToBayBlock;
+        private static Action recallToBay;
 
         public static bool Available =>
             canCallWingman != null || callWingman != null || launchFieldName != null || nextLaunchField != null ||
             hasParkedWing != null || launchParked != null || engageMyTarget != null || hasSecondElement != null ||
             buddyAttack != null || scoutAhead != null || orbitHere != null || spacingLabel != null ||
-            cycleSpacing != null || refitWing != null || rescueAvailable != null || orderRescue != null;
+            cycleSpacing != null || refitWing != null || rescueAvailable != null || orderRescue != null ||
+            canRecallToBay != null || recallToBay != null;
 
         public static bool CanCallWingman => canCallWingman != null && canCallWingman();
         public static void CallWingman() => callWingman?.Invoke();
@@ -344,6 +349,9 @@ internal static class WingRosterState
         public static void CycleSpacing() => cycleSpacing?.Invoke();
         public static bool RescueAvailable => rescueAvailable != null && rescueAvailable();
         public static void OrderRescue() => orderRescue?.Invoke();
+        public static bool CanRecallToBay => canRecallToBay != null && canRecallToBay();
+        public static string RecallToBayBlock => recallToBayBlock != null ? recallToBayBlock() : null;
+        public static void RecallToBay() => recallToBay?.Invoke();
 
         public static void Bind(
             Func<bool> onCanCallWingman,
@@ -361,7 +369,10 @@ internal static class WingRosterState
             Action onCycleSpacing,
             Action onRefitWing,
             Func<bool> onRescueAvailable,
-            Action onOrderRescue)
+            Action onOrderRescue,
+            Func<bool> onCanRecallToBay = null,
+            Func<string> onRecallToBayBlock = null,
+            Action onRecallToBay = null)
         {
             canCallWingman = onCanCallWingman;
             callWingman = onCallWingman;
@@ -379,6 +390,9 @@ internal static class WingRosterState
             refitWing = onRefitWing;
             rescueAvailable = onRescueAvailable;
             orderRescue = onOrderRescue;
+            canRecallToBay = onCanRecallToBay;
+            recallToBayBlock = onRecallToBayBlock;
+            recallToBay = onRecallToBay;
         }
 
         public static void Unbind()
@@ -399,6 +413,9 @@ internal static class WingRosterState
             refitWing = null;
             rescueAvailable = null;
             orderRescue = null;
+            canRecallToBay = null;
+            recallToBayBlock = null;
+            recallToBay = null;
         }
     }
 
@@ -427,6 +444,7 @@ internal static class WingRosterState
         ExtendedOrders.Unbind();
         mapMenu = null;
         TaskExclusionPredicate = null;
+        AutoAdoptFighter = null;
         SpawnDebugWing = null;
         ClearDebugWings = null;
     }

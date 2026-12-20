@@ -51,6 +51,7 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
     private WarSpineService spine;
     private ManualLogSource log;
     private float nextPoll;
+    private float lastSharedSweepAt = -10f;
     private int serial;
 
     internal void Configure(WarSpineService warSpine, ManualLogSource logger)
@@ -70,23 +71,36 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
         Array.Clear(downAt, 0, downAt.Length);
         Array.Clear(retryAt, 0, retryAt.Length);
         nextPoll = 0f;
+        lastSharedSweepAt = -10f;
         WarResources.ClearPlants();
     }
 
     private void OnDestroy() => ResetForScene();
 
+    /// <summary>
+    /// Fed by WarSpineService's single shared per-tick UnitRegistry sweep on server so WarPlantService
+    /// never performs a duplicate full scan of UnitRegistry.allUnits.
+    /// </summary>
+    internal void ConsumeSharedSweep(IReadOnlyList<Unit> sharedUnits)
+    {
+        lastSharedSweepAt = Time.time;
+        Scan(sharedUnits);
+        if (GameAccess.IsServer() && WarSpineService.Living) Host();
+    }
+
     private void Update()
     {
         if (Time.time < nextPoll) return;
         nextPoll = Time.time + PollS;
-        Scan();
+        // Skip duplicate scan on server when WarSpineService is feeding shared sweeps.
+        if (GameAccess.IsServer() && (Time.time - lastSharedSweepAt) < 3.5f) return;
+        Scan(UnitRegistry.allUnits);
         if (GameAccess.IsServer() && WarSpineService.Living) Host();
     }
 
-    private void Scan()
+    private void Scan(IReadOnlyList<Unit> all)
     {
         Array.Clear(found, 0, found.Length);
-        List<Unit> all = UnitRegistry.allUnits;
         for (int i = 0; all != null && i < all.Count; i++)
         {
             if (all[i] is not Building b || b == null || !TryParse(b.UniqueName, out int kind, out int zone)) continue;

@@ -81,3 +81,34 @@ internal sealed class DroneControlSettings
     private static ConfigEntry<KeyCode> Key(SettingsSection section, string key, KeyCode defaultValue, string description, string label) =>
         section.Key(key, defaultValue, description, "DRONE " + label, description, onPrompt: false);
 }
+
+internal sealed class Hx42Settings
+{
+    public ConfigEntry<KeyCode> HerbstOverrideKey { get; }
+    public ConfigEntry<bool> AutoHerbstAssist { get; }
+    public ConfigEntry<bool> CoffinHudOverlay { get; }
+
+    public Hx42Settings(SettingsSection section)
+    {
+        HerbstOverrideKey = section.Key(
+            "HerbstOverrideKey", KeyCode.LeftAlt,
+            "Hold in flight while piloting the HX-42 Lingfeng to unlock 70 deg post-stall Herbst maneuvering.",
+            "HX-42 HERBST OVERRIDE",
+            "Hold in flight on HX-42 Lingfeng to raise the carefree 32 deg AoA limit to 70 deg post-stall Herbst authority.",
+            onPrompt: false);
+        AutoHerbstAssist = section.ClientToggle(
+            "AutoHerbstAssist", true,
+            "Automatically engage HX-42 post-stall Herbst authority when holding full aft stick past 26 deg AoA below 475 kt.",
+            "HX-42 auto Herbst",
+            "Allow full aft stick pulls on the HX-42 Lingfeng to seamlessly transition into 70 deg Herbst post-stall turns.",
+            SettingsTab.Panels);
+        CoffinHudOverlay = section.ClientToggle(
+            "CoffinHudOverlay", true,
+            "Display the HX-42 360 deg COFFIN synthetic-vision EODAS threat rim, telemetry bar, and EW jamming alerts in cockpit view.",
+            "HX-42 COFFIN HUD",
+            "Show the 360 deg COFFIN EODAS synthetic-vision dome overlay and EW interference alerts inside the HX-42 cockpit.",
+            SettingsTab.Panels);
+    }
+
+    internal static Hx42Settings Current;
+}

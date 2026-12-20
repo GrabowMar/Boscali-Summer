@@ -96,6 +96,8 @@ namespace BoscaliSummer.Core.Ai.Strategic
 
 namespace BoscaliSummer.Core.Game
 {
+    internal enum CargoKind : byte { None, Cargo, Troops, Paratroopers, Glider }
+
     internal static class SideNames
     {
         public const string Bdf = "Boscali", Pala = "Primeva", Pmc = "PMC", Pirates = "Pirates";
@@ -138,6 +140,8 @@ namespace BoscaliSummer.Core.Game
 
 namespace BoscaliSummer.Core.State
 {
+    internal enum BoardScopeMode : byte { Manual = 0, Off = 1, Auto = 2 }
+
     internal enum PortraitRole
     {
         Pilot = 0,

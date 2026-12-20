@@ -15,7 +15,7 @@ internal static partial class VanillaMfdRebuild
 {
     private sealed partial class MapPresenter : Presenter
     {
-        private const int NativeLayerCount = 6, OverlayLayerCount = 5, RoadsLayer = 4, MapTab = 0, FieldsTab = 1;
+        private const int NativeLayerCount = 6, OverlayLayerCount = 7, ThreatOverlayIndex = 4, MapTab = 0, FieldsTab = 1;
 
         private static readonly (string Name, AvIcon Glyph)[] LayerSpecs =
         {
@@ -29,11 +29,13 @@ internal static partial class VanillaMfdRebuild
 
         private static readonly (string Name, AvIcon Glyph)[] OverlaySpecs =
         {
-            (MfdStrings.Map.ControlField, AvIcon.Shield),
-            (MfdStrings.Map.FrontLine, AvIcon.Line),
+            (MfdStrings.Map.ControlField, AvIcon.Territory),
+            (MfdStrings.Map.FrontLine, AvIcon.Flag),
+            (MfdStrings.Map.Operations, AvIcon.Swords),
+            (MfdStrings.Map.Sorties, AvIcon.CallDown),
+            (MfdStrings.Map.Threats, AvIcon.Sam),
             (MfdStrings.Map.Industry, AvIcon.BuildingFactory),
             (MfdStrings.Map.SupplyRoutes, AvIcon.Truck),
-            (MfdStrings.Map.Roads, AvIcon.Map2),
         };
 
         private static readonly (string Name, MapOptions.TooltipType Mode, AvIcon Glyph)[] HoverSpecs =
@@ -116,7 +118,6 @@ internal static partial class VanillaMfdRebuild
         private bool Available => options != null && SceneSingleton<DynamicMap>.i != null;
         private static ComMapOverlay Overlay => ComMapOverlay.Active;
         private static LogisticsMapOverlay Logistics => LogisticsMapOverlay.Active;
-        private static RoadMapOverlay Roads => RoadMapOverlay.Active;
 
         protected override void BuildContent()
         {
@@ -342,25 +343,73 @@ internal static partial class VanillaMfdRebuild
         private bool OverlayLayer(int index) => index switch
         {
             0 => Overlay != null && Overlay.ControlFieldVisible,
-            1 => Overlay != null && Overlay.FrontLineVisible,
-            2 => Logistics != null && Logistics.IndustryVisible,
-            3 => Logistics != null && Logistics.SupplyVisible,
-            RoadsLayer => Roads != null && Roads.Visible,
+            1 => WarState.Available
+                ? CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerFronts
+                : Overlay != null && Overlay.FrontLineVisible,
+            2 => WarState.Available && CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerOperation,
+            3 => WarState.Available && CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerSorties,
+            ThreatOverlayIndex => CommandSettings.Current != null && CommandSettings.Current.ThreatHeat != null && CommandSettings.Current.ThreatHeat.Value,
+            5 => Logistics != null && Logistics.IndustryVisible,
+            6 => Logistics != null && Logistics.SupplyVisible,
             _ => false,
         };
 
         private void SetOverlayLayer(int index, bool visible)
         {
-            if (index == 0 && Overlay != null) Overlay.SetControlFieldVisible(visible);
-            else if (index == 1 && Overlay != null) Overlay.SetFrontLineVisible(visible);
-            else if (index == 2 && Logistics != null) Logistics.SetIndustryVisible(visible);
-            else if (index == 3 && Logistics != null) Logistics.SetSupplyVisible(visible);
-            else if (index == RoadsLayer && Roads != null) Roads.SetVisible(visible);
+            switch (index)
+            {
+                case 0:
+                    if (Overlay != null) Overlay.SetControlFieldVisible(visible);
+                    break;
+                case 1:
+                    if (WarState.Available)
+                    {
+                        if (visible && !CommandOverlayState.WarLayerEnabled)
+                            CommandOverlayState.SetWarLayerEnabled(true);
+                        CommandOverlayState.SetWarLayerFronts(visible);
+                    }
+                    else if (Overlay != null) Overlay.SetFrontLineVisible(visible);
+                    break;
+                case 2:
+                    if (WarState.Available)
+                    {
+                        if (visible && !CommandOverlayState.WarLayerEnabled)
+                            CommandOverlayState.SetWarLayerEnabled(true);
+                        CommandOverlayState.SetWarLayerOperation(visible);
+                    }
+                    break;
+                case 3:
+                    if (WarState.Available)
+                    {
+                        if (visible && !CommandOverlayState.WarLayerEnabled)
+                            CommandOverlayState.SetWarLayerEnabled(true);
+                        CommandOverlayState.SetWarLayerSorties(visible);
+                    }
+                    break;
+                case ThreatOverlayIndex:
+                    if (CommandSettings.Current != null && CommandSettings.Current.ThreatHeat != null)
+                        CommandSettings.Current.ThreatHeat.Value = visible;
+                    break;
+                case 5:
+                    if (Logistics != null) Logistics.SetIndustryVisible(visible);
+                    break;
+                case 6:
+                    if (Logistics != null) Logistics.SetSupplyVisible(visible);
+                    break;
+            }
         }
 
-        private bool OverlayReady(int index) => index < 2 ? Overlay != null && Overlay.LayersAvailable
-            : index < 4 ? Logistics != null && Logistics.Available
-            : index == RoadsLayer && Roads != null && Roads.Available;
+        private bool OverlayReady(int index) => index switch
+        {
+            0 => Overlay != null && Overlay.LayersAvailable,
+            1 => WarState.Available || (Overlay != null && Overlay.LayersAvailable),
+            2 => WarState.Available,
+            3 => WarState.Available,
+            ThreatOverlayIndex => CommandSettings.Current != null && CommandSettings.Current.ThreatHeat != null,
+            5 => Logistics != null && Logistics.Available,
+            6 => Logistics != null && Logistics.Available,
+            _ => false,
+        };
 
         private void SetAllLayers(bool visible)
         {
@@ -385,7 +434,7 @@ internal static partial class VanillaMfdRebuild
                 options.SetIconSize(2);
                 if (MfdTerrainRelief.IsDrawing) SatelliteOverlay.ResetViews();
                 else for (int i = 0; i < OverlayLayerCount; i++)
-                    if (OverlayReady(i)) SetOverlayLayer(i, i != RoadsLayer);
+                    if (OverlayReady(i)) SetOverlayLayer(i, i != ThreatOverlayIndex);
             }
             RequestRefresh();
         }

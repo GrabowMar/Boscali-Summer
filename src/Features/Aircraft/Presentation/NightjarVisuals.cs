@@ -7,6 +7,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 using Object = UnityEngine.Object;
 
@@ -214,9 +215,11 @@ internal static class NightjarVisuals
             if (normalMaterials != null && normalMaterials[materialIndex]) mesh.RecalculateTangents();
             // Vertices arrive in aircraft space. Reparent preserving this rest
             // pose so hinges, damage detachments and the seat hood carry them.
+            if (!nodes.TryGetValue(parent, out Transform parentNode))
+                throw new InvalidDataException("Nightjar mesh references unknown parent '" + parent + "'.");
             Transform fitting = Child((damaged ? "Nightjar damage " : "Nightjar ") + parent + " " + material.name, root);
-            fitting.SetParent(nodes[parent], true);
-            fitting.gameObject.layer = nodes[parent].gameObject.layer;
+            fitting.SetParent(parentNode, true);
+            fitting.gameObject.layer = parentNode.gameObject.layer;
             fitting.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer renderer = fitting.gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
@@ -231,7 +234,7 @@ internal static class NightjarVisuals
             if (damaged)
             {
                 fitting.gameObject.SetActive(false);
-                damage.Add(NightjarDamage.Prepare(renderer, nodes[parent], condition, nodes));
+                damage.Add(NightjarDamage.Prepare(renderer, parentNode, condition, nodes));
                 if (detail) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             else if (!parent.StartsWith("NightjarGear_", StringComparison.Ordinal))
@@ -356,14 +359,16 @@ internal static class NightjarVisuals
     {
         // The Ifrit's round, ringed afterburner and its twin-petal glow never fit the Nightjar's single fixed slot, and
         // the petal glow lit the Apogee outlet below it. The stage keeps the sound, IR and fuel; its emitters stay hidden
-        // and each slot shows a flat sheet plume instead. The slots are fixed, so the airframe also drops thrust vectoring.
-        Mesh jet = null;
-        Material flame = null;
+        // and each slot drives a standardized AircraftThrustFx StealthSupersonic plume matched to the 1.410 x 0.331 m slot.
+        // The slots are fixed, so the airframe also drops thrust vectoring.
+        int slotIndex = 0;
+
         foreach (JetNozzle nozzle in aircraft.GetComponentsInChildren<JetNozzle>(true))
         {
             Transform thrust = nozzle.thrustTransform;
             if (thrust == null || nozzle.afterburners == null) continue;
-            string side = aircraft.transform.InverseTransformPoint(thrust.position).x < 0f ? "L" : "R";
+            bool isLeft = aircraft.transform.InverseTransformPoint(thrust.position).x < 0f;
+            string side = isLeft ? "L" : "R";
             Transform aperture = nodes["JetExit_" + side];
             foreach (JetNozzle.Afterburner stage in nozzle.afterburners)
             {
@@ -391,18 +396,16 @@ internal static class NightjarVisuals
                 nozzle.failureEffect = wrapper;
             }
             if (GameManager.IsHeadless) continue;
-            if (jet == null)
-            {
-                jet = NightjarJetMesh.Build();
-                Texture2D texture = NightjarJetMesh.Texture(afterburner: true);
-                flame = new Material(GlowFx.Glow) { name = "Nightjar afterburner emission" };
-                foreach (string key in new[] { "_BaseMap", "_MainTex" })
-                    if (flame.HasProperty(key)) flame.SetTexture(key, texture);
-                assets.OwnJet(jet, texture, flame);
-            }
-            // Hung on the fixed native nozzle, so damage visibility still carries the plume.
-            NightjarSlotPlume.Install(nozzle, aperture, mount, jet, flame);
+
+            // Anchor on a unit-scale pivot under the native nozzle so damage visibility carries the plume;
+            // NightjarSlotPlume installs AircraftThrustFx in Start() on each live spawned aircraft.
+            Transform slotPivot = Child("Nightjar slot plume " + side, mount);
+            slotPivot.SetPositionAndRotation(aperture.position, aperture.rotation);
+            float slotW = aperture.localScale.x > 0.05f ? aperture.localScale.x : 1.410f;
+            float slotH = aperture.localScale.y > 0.05f ? aperture.localScale.y : 0.331f;
+            NightjarSlotPlume.Install(aircraft, nozzle, slotPivot, slotIndex++, isLeft, slotW, slotH);
         }
+        _ = assets;
 
         static void HideEmitter(Renderer renderer)
         {
@@ -528,7 +531,7 @@ internal static class NightjarCoating
     internal static Texture2D Load(out bool exteriorAtlas, out bool bakedAlbedo, out bool owned)
     {
         Texture2D texture = Load("Coating", "nightjar-coating", "Nightjar satin coating", TextureWrapMode.Repeat, out owned);
-        bakedAlbedo = (texture.width == 4096 && texture.height == 2048)
+        bakedAlbedo = (texture.width == 4096 && (texture.height == 4096 || texture.height == 2048))
             || (texture.width == 2048 && texture.height == 1024);
         exteriorAtlas = bakedAlbedo || (texture.width == 1536 && texture.height == 768);
         if (exteriorAtlas && owned) texture.wrapMode = TextureWrapMode.Clamp;
@@ -561,7 +564,9 @@ internal static class NightjarCoating
     internal static Texture2D LoadHeatMask(out bool owned)
     {
         Texture2D texture = Load("HeatMask", "nightjar-heat-mask", "Nightjar heat mask", TextureWrapMode.Clamp, out owned, linear: true, required: false);
-        if (texture == null || (texture.width == 768 && texture.height == 384)) return texture;
+        if (texture == null || (texture.width == 768 && texture.height == 384) ||
+            (texture.width == 1024 && texture.height == 512) ||
+            (texture.width == 2048 && texture.height == 1024)) return texture;
         if (owned) Object.Destroy(texture);
         owned = false;
         return null;
@@ -770,54 +775,113 @@ internal static class NightjarJetMesh
     }
 }
 
-// Drives one fixed slot's sheet plume from the donor afterburner stage, which still owns the sound, IR and fuel.
+// Feeds one fixed slot's standardized AircraftThrustFx emitter from the donor engine & afterburner stage,
+// keeping donor sound, IR and fuel while dimming cleanly with NightjarCloakSkin.
 internal sealed class NightjarSlotPlume : MonoBehaviour
 {
+    [SerializeField] private Aircraft aircraft;
     [SerializeField] private JetNozzle nozzle;
-    [SerializeField] private MeshRenderer jet;
-    [SerializeField] private Vector3 slot;
-    private MaterialPropertyBlock tint;
-    private bool lit;
+    [SerializeField] private int emitterIndex;
+    [SerializeField] private bool isLeft;
+    [SerializeField] private float slotW;
+    [SerializeField] private float slotH;
+    private AircraftThrustFx thrustFx;
+    private NightjarCloakSkin cloak;
+    private UnitPart ownerPart;
+    private IEngine engine;
+    private bool bound;
 
-    internal static void Install(JetNozzle nozzle, Transform aperture, Transform mount, Mesh mesh, Material material)
+    internal static void Install(Aircraft aircraft, JetNozzle nozzle, Transform pivot, int index, bool isLeft, float slotW, float slotH)
     {
-        // Seated on the exit marker so the unit plume takes the slot's width and height, then hung on the mount.
-        var emitter = new GameObject("Nightjar slot plume");
-        emitter.layer = mount.gameObject.layer;
-        emitter.transform.SetParent(aperture, false);
-        emitter.transform.SetParent(mount, true);
-        emitter.AddComponent<MeshFilter>().sharedMesh = mesh;
-        var renderer = emitter.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = material;
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        renderer.lightProbeUsage = LightProbeUsage.Off;
-        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-        renderer.enabled = false;
-        var plume = emitter.AddComponent<NightjarSlotPlume>();
-        plume.nozzle = nozzle;
-        plume.jet = renderer;
-        plume.slot = emitter.transform.localScale;
+        var feeder = pivot.gameObject.AddComponent<NightjarSlotPlume>();
+        feeder.aircraft = aircraft;
+        feeder.nozzle = nozzle;
+        feeder.emitterIndex = index;
+        feeder.isLeft = isLeft;
+        feeder.slotW = slotW;
+        feeder.slotH = slotH;
+    }
+
+    private void Start()
+    {
+        if (aircraft == null || Application.isBatchMode || GameManager.IsHeadless) return;
+        EnsureThrustFxInstalled();
+    }
+
+    private void EnsureThrustFxInstalled()
+    {
+        if (thrustFx != null) return;
+        thrustFx = aircraft.GetComponent<AircraftThrustFx>();
+        if (thrustFx != null) return;
+
+        NightjarSlotPlume[] all = aircraft.GetComponentsInChildren<NightjarSlotPlume>(true);
+        Array.Sort(all, (a, b) => a.emitterIndex.CompareTo(b.emitterIndex));
+        AircraftThrustProfile baseSlot = AircraftThrustProfile.ForPreset(AircraftThrustPreset.StealthSupersonic);
+        float diam = baseSlot.Radius * 2f;
+        var specs = new AircraftThrustEmitterSpec[all.Length];
+        for (int i = 0; i < all.Length; i++)
+        {
+            NightjarSlotPlume p = all[i];
+            float w = p.slotW > 0.05f ? p.slotW : 1.410f;
+            float h = p.slotH > 0.05f ? p.slotH : 0.331f;
+            AircraftThrustProfile prof = baseSlot.WithAspect(w / diam, h / diam);
+            specs[i] = AircraftThrustEmitterSpec.Create(p.transform, prof, groupId: p.emitterIndex, scale: 1f);
+        }
+        AircraftThrustFx fx = AircraftThrustFx.Install(aircraft, specs, autoSampleThrottle: false);
+        for (int i = 0; i < all.Length; i++)
+            all[i].thrustFx = fx;
+    }
+
+    private void BindRuntime()
+    {
+        if (bound) return;
+        bound = true;
+        ownerPart = GetComponentInParent<UnitPart>(true);
+        if (aircraft == null) return;
+        cloak = aircraft.GetComponent<NightjarCloakSkin>();
+        if (aircraft.engineStates == null) return;
+        foreach (IEngine candidate in aircraft.engineStates)
+        {
+            if (!(candidate is Object co) || co == null || candidate.transform == null) continue;
+            bool candidateLeft = aircraft.transform.InverseTransformPoint(candidate.transform.position).x < 0f;
+            if (candidateLeft == isLeft)
+            {
+                engine = candidate;
+                break;
+            }
+        }
     }
 
     private void LateUpdate()
     {
-        float power = 0f;
+        if (aircraft == null || Application.isBatchMode || GameManager.IsHeadless) return;
+        if (thrustFx == null) EnsureThrustFxInstalled();
+        if (thrustFx == null) return;
+        if (!bound) BindRuntime();
+        float abPower = 0f;
         if (nozzle != null && nozzle.afterburners != null)
-            foreach (JetNozzle.Afterburner stage in nozzle.afterburners)
-                if (stage != null) power = Mathf.Max(power, stage.afterburnerAmount);
-        bool on = power > .01f;
-        if (on != lit) jet.enabled = lit = on;
-        if (!on) return;
-        float phase = Time.time * 19f + slot.x * 3.1f;
-        float flicker = Mathf.Sin(phase) * .02f + Mathf.Sin(phase * 1.73f) * .015f;
-        transform.localScale = new Vector3(slot.x, slot.y, slot.z * (.35f + .65f * power) * (1f + flicker));
-        if (tint == null) tint = new MaterialPropertyBlock();
-        float intensity = (1.9f + flicker * 2f) * Mathf.Sqrt(power);
-        var hot = new Color(intensity, intensity, intensity, .9f * power);
-        tint.SetColor(ShaderIds.BaseColor, hot);
-        tint.SetColor(ShaderIds.Color, hot);
-        jet.SetPropertyBlock(tint);
+        {
+            for (int i = 0; i < nozzle.afterburners.Length; i++)
+            {
+                JetNozzle.Afterburner stage = nozzle.afterburners[i];
+                if (stage != null && stage.afterburnerAmount > abPower)
+                    abPower = stage.afterburnerAmount;
+            }
+        }
+        bool engineAlive = engine is Object eo && eo != null;
+        float rpm = engineAlive ? Mathf.Clamp01(engine.GetRPMRatio()) : 0f;
+        float throttle = Mathf.Max(abPower > 0.01f ? Mathf.Lerp(0.85f, 1f, abPower) : 0f, rpm * 0.84f);
+        float suppression = cloak != null ? Mathf.Lerp(1f, 0.25f, cloak.CloakProgress) : 1f;
+        bool dead = aircraft.disabled || (ownerPart != null && ownerPart.IsDetached()) || (engine != null && (!engineAlive || engine.transform == null));
+        var input = new AircraftThrustInput(
+            throttle: throttle,
+            afterburner: abPower,
+            rpmRatio: rpm,
+            airDensity: 0f, // AircraftThrustFx reads aircraft.airDensity / 1.225f automatically
+            suppression: suppression,
+            powerFactor: dead ? 0f : 1f,
+            isShutDown: dead);
+        thrustFx.SetInput(emitterIndex, in input);
     }
 }
 
@@ -895,14 +959,22 @@ internal sealed class NightjarHeat : MonoBehaviour
 
 internal sealed class NightjarPlumes : MonoBehaviour
 {
+    private const float SeaLevelDensity = 1.225f;
     [SerializeField] private MeshRenderer[] jets;
     [SerializeField] private AudioSource roar;
     private MaterialPropertyBlock tint;
-    // The inactive template owns the shared GPU assets. Its spawned copies own only their property blocks.
+    // The inactive template owns the shared GPU assets. Its spawned copies own only their property blocks & state.
     private Mesh templateMesh;
     private Texture2D templateTexture;
     private Material templateMaterial;
+    private AircraftThrustProfile profile;
+    private AircraftThrustState[] states;
+    private Aircraft owner;
+    private NightjarCloakSkin cloak;
+    private float targetPower;
     private bool lit;
+    private bool refsBound;
+    private Color plumeColor;
 
     internal static void Install(Transform art, Aircraft aircraft)
     {
@@ -910,7 +982,7 @@ internal sealed class NightjarPlumes : MonoBehaviour
         var fx = art.gameObject.AddComponent<NightjarPlumes>();
         fx.templateMesh = NightjarJetMesh.Build();
         fx.templateTexture = NightjarJetMesh.Texture();
-        fx.templateMaterial = new Material(GlowFx.Glow) { name = "Apogee jet emission" };
+        fx.templateMaterial = new Material(GlowFx.Glow) { name = "Apogee jet emission", renderQueue = 3047 };
         foreach (string key in new[] { "_BaseMap", "_MainTex" })
             if (fx.templateMaterial.HasProperty(key)) fx.templateMaterial.SetTexture(key, fx.templateTexture);
         fx.jets = new[] { fx.MakeJet(art, "Nozzle_L"), fx.MakeJet(art, "Nozzle_R") };
@@ -958,32 +1030,84 @@ internal sealed class NightjarPlumes : MonoBehaviour
         return renderer;
     }
 
-    internal void SetPower(float power)
+    private void OnTransformParentChanged() => refsBound = false;
+
+    private void BindOwner()
     {
-        if (power <= 0f && !lit) return;
-        bool on = power > 0f;
+        refsBound = true;
+        owner = GetComponentInParent<Aircraft>();
+        cloak = owner != null ? owner.GetComponent<NightjarCloakSkin>() : null;
+        if (profile == null) profile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.OrbitalBooster);
+        if (jets != null && (states == null || states.Length != jets.Length))
+            states = new AircraftThrustState[jets.Length];
+    }
+
+    internal void SetTargetPower(float power)
+    {
+        targetPower = Mathf.Clamp01(power);
+    }
+
+    internal void SetPower(float power) => SetTargetPower(power);
+
+    private void LateUpdate()
+    {
+        if (jets == null || jets.Length == 0) return;
+        if (targetPower <= 0f && !lit) return;
+        if (!refsBound) BindOwner();
+        if (profile == null) profile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.OrbitalBooster);
+        if (states == null || states.Length != jets.Length) states = new AircraftThrustState[jets.Length];
+        if (tint == null) tint = new MaterialPropertyBlock();
+
+        float dt = Time.deltaTime;
+        float now = Time.time;
+        float density = 1f;
+        if (owner != null)
+        {
+            density = owner.airDensity > 0f
+                ? AircraftThrustDomain.Clamp01(owner.airDensity / SeaLevelDensity)
+                : AircraftThrustDomain.ComputeIsaAirDensity(owner.GlobalPosition().y);
+        }
+        float suppression = cloak != null ? Mathf.Lerp(1f, 0.35f, cloak.CloakProgress) : 1f;
+        bool shutDown = owner != null && owner.disabled;
+        var input = new AircraftThrustInput(targetPower, targetPower, targetPower, density, suppression, targetPower, shutDown);
+
+        bool anyVisible = false;
+        float peakDrive = 0f;
         for (int i = 0; i < jets.Length; i++)
         {
             MeshRenderer jet = jets[i];
-            jet.enabled = on;
+            if (jet == null) continue;
+            states[i].Step(profile, in input, dt, now, (i + 1) * 2.618f, out AircraftThrustOutput o);
+            bool on = o.OuterVisible || o.CoreVisible;
+            if (jet.enabled != on) jet.enabled = on;
             if (!on) continue;
-            float phase = Time.time * 17f + i * 2.6f;
-            float flicker = Mathf.Sin(phase) * .023f + Mathf.Sin(phase * 1.71f) * .017f;
-            jet.transform.localScale = new Vector3(1f, 1f, (.13f + .87f * power) * (1f + flicker));
-            if (tint == null) tint = new MaterialPropertyBlock();
-            float intensity = (2.12f + flicker * 2f) * Mathf.Sqrt(power);
-            var white = new Color(intensity, intensity, intensity, .92f * power);
-            tint.SetColor(ShaderIds.BaseColor, white);
-            tint.SetColor(ShaderIds.Color, white);
+            anyVisible = true;
+            peakDrive = Mathf.Max(peakDrive, Mathf.Max(o.SmoothDry, o.SmoothAb));
+
+            // Normalize OrbitalBooster flare & ignition burst back onto the 3.9 m Apogee mesh
+            // while preserving exact aperture X/Y on the Nozzle_L/R parent (lossyScale for probe).
+            float flareX = Mathf.Clamp(o.OuterRadiusX / Mathf.Max(0.01f, profile.Radius), 0.85f, 2.65f);
+            float flareY = Mathf.Clamp(o.OuterRadiusY / Mathf.Max(0.01f, profile.Radius), 0.85f, 2.25f);
+            float lenScale = Mathf.Clamp(o.OuterLength / 3.9f, 0.14f, 2.35f) * (1f + o.Flicker * 0.35f);
+            jet.transform.localScale = new Vector3(Mathf.Lerp(1f, flareX, 0.35f), Mathf.Lerp(1f, flareY, 0.25f), lenScale);
+
+            float intensity = (1.15f + 1.35f * o.SmoothAb + o.IgnitionBurst * 0.9f) * suppression;
+            plumeColor.r = o.CoreColor.R * intensity;
+            plumeColor.g = o.CoreColor.G * intensity;
+            plumeColor.b = o.CoreColor.B * intensity;
+            plumeColor.a = Mathf.Clamp01(Mathf.Max(o.OuterAlpha, o.CoreAlpha));
+            tint.SetColor(ShaderIds.BaseColor, plumeColor);
+            tint.SetColor(ShaderIds.Color, plumeColor);
             jet.SetPropertyBlock(tint);
         }
+
         if (roar != null)
         {
-            roar.volume = power * .7f;
-            if (on && !lit) roar.Play();
-            if (!on && lit) roar.Stop();
+            roar.volume = Mathf.Clamp01(peakDrive) * .7f;
+            if (anyVisible && !lit) roar.Play();
+            if (!anyVisible && lit) roar.Stop();
         }
-        lit = on;
+        lit = anyVisible;
     }
 
     internal void Release()

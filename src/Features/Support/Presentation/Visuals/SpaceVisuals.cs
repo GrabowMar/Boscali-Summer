@@ -8,6 +8,7 @@ using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Support.Domain;
+using BoscaliSummer.Features.Support.Presentation.Visuals;
 using BoscaliSummer.Features.Support.Runtime;
 
 namespace BoscaliSummer.Features.Support.Visuals;
@@ -38,7 +39,7 @@ internal static class SpaceBundleCache
     {
         if (loaded) return;
         if (Time.unscaledTime < nextRetryAt) return;
-        bool okSpace = Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Asat_Ground", "Slv_Fairing");
+        bool okSpace = Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Sat_Kinetic", "Asat_Ground", "Slv_Fairing");
         bool okOps = Load("BoscaliSummer.Support.ops-compounds.bundle", OpsBaseVisual.Prefabs);
         if (okSpace && okOps) loaded = true;
         else nextRetryAt = Time.unscaledTime + 5f;
@@ -169,14 +170,16 @@ internal sealed class SpaceVisuals : MonoBehaviour
 
     internal static SpaceVisuals Active { get; private set; }
 
-    private sealed class SkyOrbiter { public int SiteId; public byte Side; public Transform Root, Wings; public MeshRenderer Glint; public Vector3 Direction; }
+    private sealed class SkyOrbiter { public int SiteId; public byte Side, Tier; public Transform Root, Wings; public MeshRenderer Glint; public Vector3 Direction; }
     private sealed class KillFlash { public MeshRenderer Renderer; public Vector3 Dir; public float Born; }
     private sealed class DropGlint
     {
         public int Site;
+        public byte Mode;
         public float Start, Sample, Stamp;
-        public GlobalPosition Ground;
-        public MeshRenderer Light;
+        public GlobalPosition[] Grounds;
+        public MeshRenderer[] Lights;
+        public bool[] Impacted;
         public bool Seen;
     }
 
@@ -202,19 +205,36 @@ internal sealed class SpaceVisuals : MonoBehaviour
         return Active;
     }
 
-    /// <summary>Ground point under the side's satellite; false between passes, when the track is off the theater.</summary>
+    /// <summary>Stationary/burning ground nadir point under the side's satellite.</summary>
     internal static bool ComputeOrbitalGroundPoint(byte side, float gameTime, out float wx, out float wz)
     {
-        Vector2 span = TheaterFrame.Resolve();
-        return OpsOrbit.GroundPoint(side, gameTime, span.x, span.y, out wx, out wz);
+        OpsService svc = OpsService.Active;
+        if (svc != null && svc.TryGetSatelliteSnapshot(side, gameTime, out SupportSatSnapshot snap) && snap.Alive)
+        {
+            wx = snap.X;
+            wz = snap.Z;
+            return true;
+        }
+        wx = 0f;
+        wz = 0f;
+        return false;
     }
 
-    private static bool ComputeSkyDirection(byte side, float gameTime, GlobalPosition eye, Vector2 span, out Vector3 dir)
+    private static bool ComputeSkyDirection(byte side, float gameTime, GlobalPosition eye, out Vector3 dir, out bool burning, out byte tier)
     {
-        bool overhead = OpsOrbit.GroundPoint(side, gameTime, span.x, span.y, out float gx, out float gz);
-        Vector3 delta = new Vector3(gx - eye.x, (side <= 1 ? 540000f : 620000f) - eye.y, gz - eye.z);
-        dir = delta.sqrMagnitude > 1f ? delta.normalized : new Vector3(0.2f, 1f, 0.2f).normalized;
-        return overhead;
+        OpsService svc = OpsService.Active;
+        if (svc != null && svc.TryGetSatelliteSnapshot(side, gameTime, out SupportSatSnapshot snap) && snap.Alive)
+        {
+            Vector3 delta = new Vector3(snap.X - eye.x, (side <= 1 ? 540000f : 620000f) - eye.y, snap.Z - eye.z);
+            dir = delta.sqrMagnitude > 1f ? delta.normalized : new Vector3(0.2f, 1f, 0.2f).normalized;
+            burning = snap.Burning;
+            tier = snap.Tier;
+            return true;
+        }
+        dir = new Vector3(0.2f, 1f, 0.2f).normalized;
+        burning = false;
+        tier = 1;
+        return false;
     }
 
     internal void TriggerKillFlash(byte enemySide)
@@ -229,12 +249,13 @@ internal sealed class SpaceVisuals : MonoBehaviour
     internal void TriggerSweepPulse(float worldX, float worldZ, float radiusM, bool isMti)
     {
         if (Application.isBatchMode || GameManager.IsHeadless || Datum.origin == null) return;
-        float y = Datum.LocalSeaY + 12f;
-        if (PathfindingAgent.RaycastTerrain(new GlobalPosition(worldX, 0f, worldZ), out RaycastHit hit)) y = hit.point.y + 12f;
+        float globalY = 12f;
+        if (PathfindingAgent.RaycastTerrain(new GlobalPosition(worldX, 0f, worldZ), out RaycastHit hit))
+            globalY = hit.point.ToGlobalPosition().y + 12f;
         MeshRenderer r = CreateQuadRenderer(isMti ? "BoscaliGmtiPulse" : "BoscaliReconPulse");
         if (r == null) return;
         r.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-        sweepPulses.Add(new SweepPulse { Renderer = r, WorldX = worldX, WorldY = y, WorldZ = worldZ, MaxRadius = Mathf.Clamp(radiusM * 0.28f, 600f, 3500f), Born = Time.unscaledTime, IsMti = isMti });
+        sweepPulses.Add(new SweepPulse { Renderer = r, WorldX = worldX, WorldY = globalY, WorldZ = worldZ, MaxRadius = Mathf.Clamp(radiusM * 0.28f, 600f, 3500f), Born = Time.unscaledTime, IsMti = isMti });
     }
 
     private void Awake() => Active = this;
@@ -250,12 +271,19 @@ internal sealed class SpaceVisuals : MonoBehaviour
     }
     internal void ResetForScene()
     {
-        for (int i = 0; i < drops.Count; i++) if (drops[i].Light != null) Destroy(drops[i].Light.gameObject);
+        for (int i = 0; i < drops.Count; i++) DestroyDrop(drops[i]);
         drops.Clear();
         for (int i = 0; i < orbiters.Count; i++) if (orbiters[i].Root != null) Destroy(orbiters[i].Root.gameObject);
         for (int i = 0; i < flashes.Count; i++) if (flashes[i].Renderer != null) Destroy(flashes[i].Renderer.gameObject);
         for (int i = 0; i < sweepPulses.Count; i++) if (sweepPulses[i].Renderer != null) Destroy(sweepPulses[i].Renderer.gameObject);
         orbiters.Clear(); flashes.Clear(); sweepPulses.Clear(); lastSatAlive.Clear(); lastSatDir.Clear(); seenIds.Clear(); failedUntil = 0f;
+    }
+
+    private static void DestroyDrop(DropGlint d)
+    {
+        if (d == null || d.Lights == null) return;
+        for (int k = 0; k < d.Lights.Length; k++)
+            if (d.Lights[k] != null) Destroy(d.Lights[k].gameObject);
     }
 
     private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
@@ -288,7 +316,6 @@ internal sealed class SpaceVisuals : MonoBehaviour
         IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
         byte localSide = WarState.LocalSide;
         float gameTime = WarState.GameTime;
-        Vector2 span = TheaterFrame.Resolve();
         GlobalPosition eye = cam.transform.position.ToGlobalPosition();
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         float dusk = Mathf.Clamp01((level != null ? 1f - Mathf.InverseLerp(0.02f, 0.4f, level.GetAmbientLight()) : 0f) * 1.6f);
@@ -299,8 +326,9 @@ internal sealed class SpaceVisuals : MonoBehaviour
         for (int i = 0; i < sites.Count; i++)
         {
             WarOpsSiteView site = sites[i];
+            float dropWindow = OpsOrders.DropSeconds + 3f + (site.Mode == 1 ? 2f * OpsOrbit.StarfallStaggerS : 0f);
             if (site.ActiveAction == WarOpsActionId.TungstenRod && site.ActiveUntil > gameTime &&
-                site.Alive && gameTime - site.ActiveFrom <= OpsOrders.DropSeconds + 3f)
+                site.Alive && gameTime - site.ActiveFrom <= dropWindow)
                 RenderDrop(cam, site, gameTime);
             if (site.Kind != WarOpsSiteKind.Satellite) continue;
             seenIds.Add(site.Id);
@@ -320,8 +348,8 @@ internal sealed class SpaceVisuals : MonoBehaviour
             }
 
             bool hostile = localSide != 0 && site.Side != localSide;
-            SkyOrbiter orbiter = GetOrBuildOrbiter(site.Id, site.Side, hostile);
-            bool overhead = ComputeSkyDirection(site.Side, gameTime, eye, span, out Vector3 dir);
+            bool overhead = ComputeSkyDirection(site.Side, gameTime, eye, out Vector3 dir, out bool burning, out byte tier);
+            SkyOrbiter orbiter = GetOrBuildOrbiter(site.Id, site.Side, hostile, tier);
             orbiter.Direction = dir;
             lastSatDir[site.Id] = dir;
 
@@ -338,7 +366,7 @@ internal sealed class SpaceVisuals : MonoBehaviour
             if (orbiter.Glint != null)
             {
                 orbiter.Glint.transform.rotation = cam.transform.rotation;
-                UpdateGlint(orbiter.Glint, site.Id, gameTime, dusk, hostile, !string.IsNullOrEmpty(site.ActiveActionLabel));
+                UpdateGlint(orbiter.Glint, site.Id, gameTime, dusk, hostile, burning || !string.IsNullOrEmpty(site.ActiveActionLabel), burning);
             }
         }
 
@@ -351,13 +379,13 @@ internal sealed class SpaceVisuals : MonoBehaviour
         for (int i = drops.Count - 1; i >= 0; i--)
         {
             if (drops[i].Seen) continue;
-            if (drops[i].Light != null) Destroy(drops[i].Light.gameObject);
+            DestroyDrop(drops[i]);
             drops.RemoveAt(i);
         }
         UpdateKillFlashes(cam);
     }
 
-    // A cosmetic sky streak and ground flash use the published mission phase, including on late join.
+    // Physical rod plasma descent streaks and ground kinetic crater triggers (1 Heavy rod or 3 Starfall sub-rods).
     private void RenderDrop(Camera cam, in WarOpsSiteView site, float gameTime)
     {
         if (Datum.origin == null) return;
@@ -366,49 +394,89 @@ internal sealed class SpaceVisuals : MonoBehaviour
             if (drops[i].Site == site.Id && drops[i].Start == site.ActiveFrom) { drop = drops[i]; break; }
         if (drop == null)
         {
-            var p = new GlobalPosition(site.TargetX, 0f, site.TargetZ);
-            if (PathfindingAgent.RaycastTerrain(p, out RaycastHit hit)) p = hit.point.ToGlobalPosition();
-            drop = new DropGlint { Site = site.Id, Start = site.ActiveFrom, Ground = p,
-                Light = CreateQuadRenderer("BoscaliOrbitalGlint"), Sample = gameTime, Stamp = Time.time };
+            int count = site.Mode == 1 ? 3 : 1;
+            var grounds = new GlobalPosition[count];
+            var lights = new MeshRenderer[count];
+            var impacted = new bool[count];
+            for (int r = 0; r < count; r++)
+            {
+                float ox = 0f, oz = 0f;
+                if (count > 1) OpsOrbit.StarfallOffset(r, site.ActiveFrom, out ox, out oz);
+                var p = new GlobalPosition(site.TargetX + ox, 0f, site.TargetZ + oz);
+                if (PathfindingAgent.RaycastTerrain(p, out RaycastHit hit)) p = hit.point.ToGlobalPosition();
+                grounds[r] = p;
+                lights[r] = CreateQuadRenderer("BoscaliOrbitalGlint_" + r);
+            }
+            drop = new DropGlint
+            {
+                Site = site.Id, Mode = site.Mode, Start = site.ActiveFrom,
+                Grounds = grounds, Lights = lights, Impacted = impacted,
+                Sample = gameTime, Stamp = Time.time,
+            };
             drops.Add(drop);
         }
         drop.Seen = true;
-        if (drop.Light == null) return;
         if (drop.Sample != gameTime) { drop.Sample = gameTime; drop.Stamp = Time.time; }
         float age = gameTime - drop.Start + Mathf.Clamp(Time.time - drop.Stamp, 0f, 1f);
-        Vector3 p0 = drop.Ground.ToLocalPosition();
-        Transform tr = drop.Light.transform;
-        if (site.Stage == 1)
+        for (int r = 0; r < drop.Lights.Length; r++)
         {
-            float t = Mathf.Clamp01(age / OpsOrders.DropSeconds);
-            Vector3 head = p0 + Vector3.up * (22000f * (1f - t * t) + 35f);
-            Vector3 facing = Vector3.ProjectOnPlane(head - cam.transform.position, Vector3.up);
-            tr.SetPositionAndRotation(head, facing.sqrMagnitude > 1f ? Quaternion.LookRotation(facing) : cam.transform.rotation);
-            tr.localScale = new Vector3(85f, 300f + 1500f * t, 1f);
-            SetRendererColor(drop.Light, Color.Lerp(Color.white, Color.yellow, .45f * t));
-        }
-        else
-        {
-            float u = Mathf.Clamp01((age - OpsOrders.DropSeconds) / 3f);
-            tr.SetPositionAndRotation(p0 + Vector3.up * 50f, cam.transform.rotation);
-            tr.localScale = Vector3.one * Mathf.Lerp(180f, 950f, Mathf.Sqrt(u));
-            Color flash = Color.Lerp(Color.white, Color.yellow, u);
-            flash.a = (1f - u) * (1f - u);
-            SetRendererColor(drop.Light, flash);
+            MeshRenderer light = drop.Lights[r];
+            if (light == null) continue;
+            float delay = r * OpsOrbit.StarfallStaggerS;
+            float rodAge = age - delay;
+            Vector3 p0 = drop.Grounds[r].ToLocalPosition();
+            Transform tr = light.transform;
+            if (rodAge < 0f)
+            {
+                light.enabled = false;
+                continue;
+            }
+            light.enabled = true;
+            if (rodAge < OpsOrders.DropSeconds)
+            {
+                float t = Mathf.Clamp01(rodAge / OpsOrders.DropSeconds);
+                Vector3 head = p0 + Vector3.up * (22000f * (1f - t * t) + 35f);
+                Vector3 facing = Vector3.ProjectOnPlane(head - cam.transform.position, Vector3.up);
+                tr.SetPositionAndRotation(head, facing.sqrMagnitude > 1f ? Quaternion.LookRotation(facing) : cam.transform.rotation);
+                tr.localScale = new Vector3(drop.Mode == 1 ? 65f : 85f, 300f + 1500f * t, 1f);
+                SetRendererColor(light, Color.Lerp(Color.white, Color.yellow, .45f * t));
+            }
+            else
+            {
+                if (!drop.Impacted[r])
+                {
+                    drop.Impacted[r] = true;
+                    FiresVisuals.TriggerRodImpact(p0);
+                }
+                if (rodAge >= OpsOrders.DropSeconds + 3f)
+                {
+                    light.enabled = false;
+                    continue;
+                }
+                float u = Mathf.Clamp01((rodAge - OpsOrders.DropSeconds) / 3f);
+                tr.SetPositionAndRotation(p0 + Vector3.up * 50f, cam.transform.rotation);
+                tr.localScale = Vector3.one * Mathf.Lerp(180f, drop.Mode == 1 ? 720f : 950f, Mathf.Sqrt(u));
+                Color flash = Color.Lerp(Color.white, Color.yellow, u);
+                flash.a = (1f - u) * (1f - u);
+                SetRendererColor(light, flash);
+            }
         }
     }
 
-    private void UpdateGlint(MeshRenderer glint, int slot, float now, float dusk, bool hostile, bool activeSweep)
+    private void UpdateGlint(MeshRenderer glint, int slot, float now, float dusk, bool hostile, bool activeSweep, bool burning)
     {
-        bool show = hostile || activeSweep || dusk > 0.02f;
+        bool show = hostile || activeSweep || burning || dusk > 0.02f;
         glint.enabled = show;
         if (!show) return;
-        float pulse = hostile ? 0.45f + 0.55f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(now * 2.1f + slot * 1.7f)), 4f)
+        float pulse = burning ? 0.65f + 0.35f * Mathf.Sin(now * 8.5f + slot)
+            : hostile ? 0.45f + 0.55f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(now * 2.1f + slot * 1.7f)), 4f)
             : 0.35f + 0.65f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(now * 1.1f + slot * 2.3f)), 6f);
-        float span = hostile ? 2.6f + 2.8f * pulse : activeSweep ? 3.2f + 3.0f * pulse : 2.2f + 2.4f * pulse;
+        float span = burning ? 3.8f + 3.4f * pulse : hostile ? 2.6f + 2.8f * pulse : activeSweep ? 3.2f + 3.0f * pulse : 2.2f + 2.4f * pulse;
         glint.transform.localScale = Vector3.one * (DisplayRange * GlintSize * span);
-        SetRendererColor(glint, hostile ? new Color(1f, 0.25f, 0.28f, (0.55f + 0.4f * dusk) * pulse)
-            : activeSweep ? new Color(0.42f, 0.88f, 1f, 0.85f * pulse) : new Color(1f, 0.93f, 0.75f, Mathf.Max(0.25f, dusk) * pulse * 0.9f));
+        SetRendererColor(glint, burning ? new Color(1f, 0.72f, 0.25f, 0.92f * pulse)
+            : hostile ? new Color(1f, 0.25f, 0.28f, (0.55f + 0.4f * dusk) * pulse)
+            : activeSweep ? new Color(0.42f, 0.88f, 1f, 0.85f * pulse)
+            : new Color(1f, 0.93f, 0.75f, Mathf.Max(0.25f, dusk) * pulse * 0.9f));
     }
 
     private void UpdateKillFlashes(Camera cam)
@@ -441,15 +509,24 @@ internal sealed class SpaceVisuals : MonoBehaviour
         }
     }
 
-    private SkyOrbiter GetOrBuildOrbiter(int siteId, byte side, bool hostile)
+    private SkyOrbiter GetOrBuildOrbiter(int siteId, byte side, bool hostile, byte tier)
     {
-        for (int i = 0; i < orbiters.Count; i++) if (orbiters[i].SiteId == siteId) return orbiters[i];
+        for (int i = 0; i < orbiters.Count; i++)
+        {
+            if (orbiters[i].SiteId != siteId) continue;
+            if ((orbiters[i].Tier >= 3) == (tier >= 3)) return orbiters[i];
+            if (orbiters[i].Root != null) Destroy(orbiters[i].Root.gameObject);
+            orbiters.RemoveAt(i);
+            break;
+        }
         var root = new GameObject((hostile ? "BoscaliHostileSat_" : "BoscaliSat_") + side + "_" + siteId).transform;
         root.SetParent(transform, false);
         var model = new GameObject("Attitude").transform;
         model.SetParent(root, false);
 
-        GameObject spawned = SpaceBundleCache.Spawn(hostile ? "Sat_Optical" : "Sat_Radar", model, "Payload");
+        string prefab = tier >= 3 ? "Sat_Kinetic" : hostile ? "Sat_Optical" : "Sat_Radar";
+        GameObject spawned = SpaceBundleCache.Spawn(prefab, model, "Payload");
+        if (spawned == null && tier >= 3) spawned = SpaceBundleCache.Spawn(hostile ? "Sat_Optical" : "Sat_Radar", model, "Payload");
         Transform wings = spawned != null ? spawned.transform.Find("Wings") : null;
         if (spawned == null)
         {
@@ -473,7 +550,7 @@ internal sealed class SpaceVisuals : MonoBehaviour
         foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
         { if (r != null) { r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; bounds.Encapsulate(r.bounds); } }
         model.localScale = Vector3.one * (DisplayRange * ApparentSize / Mathf.Max(0.1f, Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z))));
-        var orbiter = new SkyOrbiter { SiteId = siteId, Side = side, Root = root, Wings = wings, Glint = CreateQuadRenderer("Glint", root) };
+        var orbiter = new SkyOrbiter { SiteId = siteId, Side = side, Tier = tier, Root = root, Wings = wings, Glint = CreateQuadRenderer("Glint", root) };
         orbiters.Add(orbiter);
         return orbiter;
     }

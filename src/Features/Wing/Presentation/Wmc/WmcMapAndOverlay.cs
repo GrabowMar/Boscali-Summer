@@ -41,13 +41,31 @@ internal static class WmcMap
         pending = false;
         try
         {
-            if (hasZoom) map.SetZoomLevel(zoom);
-            if (follow) map.positionOffset = Vector2.zero;
+            if (CommandOverlayState.MapProjection.IsActive)
+            {
+                if (follow)
+                {
+                    if (GameManager.GetLocalAircraft(out Aircraft ac) && ac != null)
+                    {
+                        GlobalPosition gp = ac.GlobalPosition();
+                        CommandOverlayState.MapProjection.Focus(gp.x, gp.z);
+                    }
+                }
+                else
+                {
+                    CommandOverlayState.MapProjection.Focus(atX, atZ);
+                }
+            }
             else
             {
-                Vector2 st = map.stationaryOffset;
-                var (ox, oy) = MapFit.Offset(atX, atZ, map.mapDisplayFactor, st.x, st.y);
-                map.positionOffset = new Vector2(ox, oy);
+                if (hasZoom) map.SetZoomLevel(zoom);
+                if (follow) map.positionOffset = Vector2.zero;
+                else
+                {
+                    Vector2 st = map.stationaryOffset;
+                    var (ox, oy) = MapFit.Offset(atX, atZ, map.mapDisplayFactor, st.x, st.y);
+                    map.positionOffset = new Vector2(ox, oy);
+                }
             }
             WmcPanel.Instance?.Overlay.Dirty();
         }

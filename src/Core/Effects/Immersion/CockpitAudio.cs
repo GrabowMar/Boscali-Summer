@@ -289,7 +289,13 @@ internal sealed class CockpitFoley
             Play(Creaks[rng.Next(Creaks.Length)], Mathf.Lerp(.18f, .35f, (loadG - StrainCreak.MinLoadG) / 5f), harness);
     }
 
-    internal void Reset() { strain = default; routed = false; }
+    internal void Reset()
+    {
+        strain = default;
+        routed = false;
+        if (source != null) source.Stop();
+        if (harness != null) harness.Stop();
+    }
 
     internal void Release()
     {

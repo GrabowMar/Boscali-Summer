@@ -4,6 +4,8 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 using BoscaliSummer.Features.Theater.Runtime.War;
 
 namespace BoscaliSummer.Features.Theater.Patches.TheaterOps;
@@ -16,7 +18,8 @@ internal static class GroundFrontDepotPatch
     {
         try
         {
-            if (WarRegimentSteerer.Active != null)
+            if (__instance != null && !UnitControlState.IsUnitPossessed(__instance.persistentID) &&
+                WarRegimentSteerer.Active != null)
                 WarRegimentSteerer.Active.Enroll(__instance);
         }
         catch (Exception error) { ModLog.WarnOnce("WarRegimentSteerer.Depot", error); }
@@ -35,9 +38,19 @@ internal static class MissionPositionAdvancePriorityPatch
     [HarmonyPostfix]
     private static void Postfix(Unit unit, ref GlobalPosition destination, ref bool __result)
     {
-        if (!(unit is GroundVehicle vehicle) || WarRegimentSteerer.Active == null) return;
+        if (!(unit is GroundVehicle vehicle) || vehicle == null || WarRegimentSteerer.Active == null ||
+            UnitControlState.IsUnitPossessed(vehicle.persistentID)) return;
         try
         {
+            // Leader-only steering: lobotomized Battle Group followers steer directly to formation slots.
+            if (UnitLobotomyRuntime.GroundFollowerEnabled &&
+                GroundControlBridge.HasAnyControl &&
+                GroundControlBridge.TryGetControl(vehicle.persistentID, out GroundUnitControlEntry entry) &&
+                (entry.Flags & GroundLobotomyFlags.IsGroupFollower) != 0)
+            {
+                return;
+            }
+
             if (!WarRegimentSteerer.Active.TryGetDestination(vehicle, out GlobalPosition warDestination)) return;
             destination = warDestination;
             __result = true;

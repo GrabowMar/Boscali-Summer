@@ -75,7 +75,7 @@ internal static class GigaflyTemplate
         Definition.code = "GF-1";
         Definition.unitName = "GIGAFLY";
         Definition.bogeyName = "Giant fly";
-        Definition.description = "A housefly that skipped leg day never. One absolute unit rides it with an AK, white-hot eye beams and a bottomless crate of soy. Everything goes black and white when you climb on.";
+        Definition.description = "A housefly that skipped leg day never. One absolute unit rides it in a strapped gaming chair with an AK, white-hot eye beams, and a belly JSID-500 canister firing endless Sloplent missiles. Everything goes black and white when you climb on.";
         Definition.unitPrefab = prefab;
         AircraftParameters parameters = Definition.aircraftParameters;
         parameters.name = Key + "_Parameters";

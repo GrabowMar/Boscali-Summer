@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using BepInEx.Bootstrap;
+using NuclearOption.Jobs;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.War;
+using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 
 namespace BoscaliSummer.Features.Theater.Runtime.War;
 
@@ -14,20 +16,23 @@ namespace BoscaliSummer.Features.Theater.Runtime.War;
 internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 {
     internal static WarRegimentSteerer Active { get; private set; }
+
     private const int RaycastsPerFrameCap = 6;
-    private const int BrigadeSyncRaycastCap = 32;
+    private const int GroupSyncRaycastCap = 4;
     private const int MaxTrackedUnits = 1024;
     private const int MaxSnapCacheEntries = 1024;
     private const float SnapCacheCellM = 40f;
     private const float TargetShiftThresholdM = 120f;
-    private const float DirectShiftThresholdM = 45f;
-    private const float DirectReissueIntervalS = 6f;
     private const float FormationSpacingM = 45f;
-    private const float PatrolReachRadiusM = 180f;
-    private const float PatrolAdvanceCooldownS = 6f;
-    private const float GarrisonSettleRadiusM = 55f;
-    private const float FireSupportSettleRadiusM = 75f;
-    private const float DefaultMoveSpeedMps = 12f;
+    private const float GarrisonSettleRadiusM = 120f;
+    private const float FrontHoldSettleRadiusM = 160f;
+    private const float FireSupportSettleRadiusM = 140f;
+    private const float StationarySpeedThresholdMps = 0.40f;
+    private const float BreadcrumbSpacingM = 25f;
+    private const float FollowerTrailSpacingM = 26f;
+    private const float StallProgressMinMoveM = 8f;
+    private const int BreadcrumbRingCapacity = 24;
+    private const float BridgeClearanceHysteresisM = 400f;
 
     private struct VehicleMeta
     {
@@ -59,10 +64,84 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         }
     }
 
-    private sealed class BrigadeRuntimeState
+    private sealed class GroupRuntimeState
     {
-        public int PatrolLeg;
-        public float LastPatrolAdvanceAt;
+        public readonly GlobalPosition[] Breadcrumbs = new GlobalPosition[BreadcrumbRingCapacity];
+        public int BreadcrumbHead;
+        public int BreadcrumbCount;
+        public int LastLeaderId;
+        public bool BridgeHysteresisActive;
+        public float BridgeExitX;
+        public float BridgeExitZ;
+        public long CachedFireAnchorKey;
+        public float CachedFireAnchorX;
+        public float CachedFireAnchorZ;
+
+        public void Reset()
+        {
+            BreadcrumbHead = 0;
+            BreadcrumbCount = 0;
+            LastLeaderId = 0;
+            BridgeHysteresisActive = false;
+            BridgeExitX = 0f;
+            BridgeExitZ = 0f;
+            CachedFireAnchorKey = 0;
+            CachedFireAnchorX = 0f;
+            CachedFireAnchorZ = 0f;
+        }
+
+        public void RecordLeaderBreadcrumb(int leaderId, GlobalPosition pos)
+        {
+            // Keep existing breadcrumb trail across leader handoffs so followers crossing a bridge never lose the column path.
+            if (leaderId != LastLeaderId)
+                LastLeaderId = leaderId;
+
+            if (BreadcrumbCount > 0)
+            {
+                int latest = (BreadcrumbHead + BreadcrumbRingCapacity - 1) % BreadcrumbRingCapacity;
+                GlobalPosition prev = Breadcrumbs[latest];
+                float dx = pos.x - prev.x;
+                float dz = pos.z - prev.z;
+                if (dx * dx + dz * dz < BreadcrumbSpacingM * BreadcrumbSpacingM)
+                    return;
+            }
+
+            Breadcrumbs[BreadcrumbHead] = pos;
+            BreadcrumbHead = (BreadcrumbHead + 1) % BreadcrumbRingCapacity;
+            if (BreadcrumbCount < BreadcrumbRingCapacity)
+                BreadcrumbCount++;
+        }
+
+        public bool TrySampleTrail(GlobalPosition leaderPos, float trailDistM, out GlobalPosition sampled)
+        {
+            sampled = leaderPos;
+            if (BreadcrumbCount == 0 || trailDistM <= 0f) return false;
+
+            float remaining = trailDistM;
+            GlobalPosition cur = leaderPos;
+            for (int step = 0; step < BreadcrumbCount; step++)
+            {
+                int idx = (BreadcrumbHead - 1 - step + BreadcrumbRingCapacity * 2) % BreadcrumbRingCapacity;
+                GlobalPosition pt = Breadcrumbs[idx];
+                float dx = pt.x - cur.x;
+                float dz = pt.z - cur.z;
+                float seg = MathF.Sqrt(dx * dx + dz * dz);
+                if (seg >= remaining && seg > 0.1f)
+                {
+                    float t = remaining / seg;
+                    sampled = new GlobalPosition(
+                        cur.x + dx * t,
+                        cur.y + (pt.y - cur.y) * t,
+                        cur.z + dz * t);
+                    return true;
+                }
+                remaining -= seg;
+                cur = pt;
+            }
+
+            sampled = cur;
+            return true;
+        }
     }
 
     private sealed class VehicleDispatchState
@@ -70,8 +149,12 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         public float LastIssuedX;
         public float LastIssuedZ;
         public float LastIssuedAt;
+        public float LastProgressX;
+        public float LastProgressZ;
+        public float LastProgressAt;
         public bool HasIssued;
         public bool Holding;
+        public bool IsExternalRoute;
         public GroundVehicle PendingVehicle;
         public GlobalPosition PendingDestination;
         public float CommandTime;
@@ -81,9 +164,15 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             LastIssuedX = 0f;
             LastIssuedZ = 0f;
             LastIssuedAt = 0f;
+            LastProgressX = 0f;
+            LastProgressZ = 0f;
+            LastProgressAt = 0f;
             HasIssued = false;
             Holding = false;
+            IsExternalRoute = false;
             PendingVehicle = null;
+            PendingDestination = default;
+            CommandTime = 0f;
         }
     }
 
@@ -98,29 +187,29 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
     private readonly List<int> pruneIds = new List<int>(64);
     private readonly HashSet<int> seenIds = new HashSet<int>(256);
 
-    // Direct brigade steering scratch buffers (zero steady-state per-tick heap allocations).
+    // Unified Battle Group leader-only steering scratch buffers (zero steady-state allocations).
     private readonly Dictionary<int, GroundVehicle> vehicleByPersistentId = new Dictionary<int, GroundVehicle>(512);
     private readonly Dictionary<int, GroundVehicle> vehicleByInstanceId = new Dictionary<int, GroundVehicle>(512);
     private readonly Dictionary<int, RearmVehicleAI> rearmAiCache = new Dictionary<int, RearmVehicleAI>(256);
-    private readonly Dictionary<int, VehicleDispatchState> dispatchByUnit = new Dictionary<int, VehicleDispatchState>(512);
+    private readonly Dictionary<int, VehicleDispatchState> dispatchByUnit = new Dictionary<int, VehicleDispatchState>(256);
     private readonly Stack<VehicleDispatchState> dispatchPool = new Stack<VehicleDispatchState>(128);
     private readonly WarRouteQueue routes = new WarRouteQueue();
-    internal int PendingRoutes => routes.Count;
-    internal int MaxRoutesPerFrameObserved { get; private set; }
-    internal int RoutesIssued { get; private set; }
-    private readonly Dictionary<int, BrigadeRuntimeState> brigadeStates = new Dictionary<int, BrigadeRuntimeState>(64);
-    private readonly Dictionary<int, int> frontBrigadeTotals = new Dictionary<int, int>(16);
-    private readonly Dictionary<int, int> frontBrigadeCursors = new Dictionary<int, int>(16);
-    private readonly List<GroundVehicle> brigadeUnitScratch = new List<GroundVehicle>(16);
+    private readonly Dictionary<int, GroupRuntimeState> groupStates = new Dictionary<int, GroupRuntimeState>(64);
+    private readonly Dictionary<int, int> frontMaxSlot = new Dictionary<int, int>(16);
+    private readonly List<GroundVehicle> groupUnitScratch = new List<GroundVehicle>(16);
     private readonly HashSet<PersistentID> activeBridgeIds = new HashSet<PersistentID>(512);
-    private readonly HashSet<int> seenBrigadeIds = new HashSet<int>(64);
-    private readonly HashSet<int> seenDispatchUnits = new HashSet<int>(512);
+    private readonly List<int> clusteredUnitIdsScratch = new List<int>(512);
+    private readonly HashSet<int> seenGroupIds = new HashSet<int>(64);
+    private readonly HashSet<int> seenDispatchUnits = new HashSet<int>(256);
 
     private static int rtsInstalled = -1;
     private Func<bool> tacticsEnabled;
     private WarSpineService spine;
     private int lastFrameRaycasts;
 
+    internal int PendingRoutes => routes.Count;
+    internal int MaxRoutesPerFrameObserved { get; private set; }
+    internal int RoutesIssued { get; private set; }
     internal int SteeredUnitCount => slots.Count;
     internal int LastFrameRaycasts => lastFrameRaycasts;
     internal int MaxRaycastsPerFrameObserved { get; private set; }
@@ -165,14 +254,15 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         dispatchByUnit.Clear();
         routes.Clear();
         MaxRoutesPerFrameObserved = RoutesIssued = 0;
-        brigadeStates.Clear();
-        frontBrigadeTotals.Clear();
-        frontBrigadeCursors.Clear();
-        brigadeUnitScratch.Clear();
+        groupStates.Clear();
+        frontMaxSlot.Clear();
+        groupUnitScratch.Clear();
         activeBridgeIds.Clear();
-        seenBrigadeIds.Clear();
+        clusteredUnitIdsScratch.Clear();
+        seenGroupIds.Clear();
         seenDispatchUnits.Clear();
         GroundControlBridge.PruneMissing(null);
+        GroundControlBridge.SetClusteredGroundUnitIds(null);
 
         lastFrameRaycasts = 0;
         MaxRaycastsPerFrameObserved = 0;
@@ -229,24 +319,6 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 
         float strength = Math.Max(1f, vehicle.CaptureStrength + 1f);
         output.Add(new WarUnitInput(unitId, side, meta.Role, pos.x, pos.z, strength));
-        // With steering off a slot only makes SyncBrigades wipe every cache on the next tick.
-        if (SteeringEnabled) EnsureSlot(unitId, vehicle);
-    }
-
-    private void EnsureSlot(int unitId, GroundVehicle vehicle)
-    {
-        if (!slots.TryGetValue(unitId, out SlotState slot))
-        {
-            if (slots.Count >= MaxTrackedUnits) return;
-            slot = slotPool.Count > 0 ? slotPool.Pop() : new SlotState();
-            slot.Reset();
-            slot.Vehicle = vehicle;
-            slots[unitId] = slot;
-        }
-        else
-        {
-            slot.Vehicle = vehicle;
-        }
     }
 
     internal void Enroll(GroundVehicle vehicle)
@@ -261,111 +333,155 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
     }
 
     /// <summary>
-    /// Direct server-side brigade steering for all persistent WarModel.Brigades:
-    /// computes formation slots per standing mission, immediately issues throttled server
-    /// UnitCommand.SetDestination orders (bypassing the 4s CheckObstacles lag), neutralizes
-    /// support-truck RearmVehicleAI hijacks, and populates GroundControlBridge.
+    /// Routes a single supply-convoy or general-transit ground vehicle through the frame-budgeted
+    /// WarRouteQueue instead of issuing synchronous RoadPathfinder calls inside service ticks.
     /// </summary>
-    internal void SyncBrigades(
-        WarModel model,
-        IReadOnlyList<Unit> allUnits,
-        Func<byte, int, (bool ok, float x, float z)> escortPositionLookup)
+    internal void ScheduleRoadRoute(GroundVehicle gv, GlobalPosition destination)
+    {
+        if (!GameAccess.IsServer() || gv == null || !gv.IsServer || gv.disabled || gv.UnitCommand == null ||
+            gv.IsSlung() || UnitControlState.IsUnitPossessed(gv.persistentID))
+            return;
+        if (!float.IsFinite(destination.x) || !float.IsFinite(destination.z))
+            return;
+
+        int instId = gv.GetInstanceID();
+        if (!dispatchByUnit.TryGetValue(instId, out VehicleDispatchState state))
+        {
+            state = dispatchPool.Count > 0 ? dispatchPool.Pop() : new VehicleDispatchState();
+            state.Reset();
+            dispatchByUnit[instId] = state;
+        }
+
+        state.IsExternalRoute = true;
+        state.Holding = false;
+        state.PendingVehicle = gv;
+        state.PendingDestination = destination;
+        state.CommandTime = gv.UnitCommand.GetCommandCached().time;
+        routes.Schedule(instId);
+    }
+
+    /// <summary>
+    /// Unified server-side Battle Group steering:
+    /// - Routes ONLY each group's persistent leader through WarRouteQueue using event-driven
+    ///   repathing (target shift > 80 m or stall > 18 s — zero periodic 6 s repath timer).
+    /// - Publishes deterministic formation or bridge-safe column-trail slot targets and lobotomy
+    ///   flags (IsGroupLeader / IsGroupFollower / IsSensorLead / SettledHold / FarLod / SuppressSidecar)
+    ///   to GroundControlBridge for O(1) patch reads.
+    /// - Uses sticky FrontSlotIndex, canonical enemy-oriented front facing normals, and EMA-smoothed
+    ///   Link.CommittedFrontRatio so frontlines never oscillate or shuffle slots when a group dies.
+    /// </summary>
+    internal void SyncGroups(WarModel model, IReadOnlyList<Unit> sharedUnits)
     {
         if (model == null || !model.HasGraph) return;
         if (!SteeringEnabled)
         {
-            if (slots.Count > 0 || brigadeStates.Count > 0 || GroundControlBridge.HasAnyControl)
+            if (slots.Count > 0 || groupStates.Count > 0 || GroundControlBridge.HasAnyControl)
                 ResetForScene();
             return;
         }
 
-        IReadOnlyList<Brigade> brigades = model.Brigades;
-        if (brigades == null || brigades.Count == 0)
+        IReadOnlyList<BattleGroup> groups = model.Groups;
+        if (groups == null || groups.Count == 0)
         {
-            routes.Clear();
             seenDispatchUnits.Clear();
-            seenBrigadeIds.Clear();
-            if (dispatchByUnit.Count > 0) PruneStaleRuntimeEntries();
+            seenGroupIds.Clear();
+            seenIds.Clear();
+            if (dispatchByUnit.Count > 0 || slots.Count > 0) PruneStaleRuntimeEntries();
             GroundControlBridge.PruneMissing(null);
+            GroundControlBridge.SetClusteredGroundUnitIds(null);
             return;
         }
 
         long t0 = Stopwatch.GetTimestamp();
         float now = Time.timeSinceLevelLoad;
         int tickRaycasts = 0;
+        int dryFallbacks = 0;
 
-        RebuildVehicleLookups(allUnits ?? UnitRegistry.allUnits);
+        RebuildVehicleLookups(sharedUnits ?? UnitRegistry.allUnits);
         RebuildFrontAndOffensiveMaps(model);
 
-        frontBrigadeTotals.Clear();
-        frontBrigadeCursors.Clear();
-        for (int i = 0; i < brigades.Count; i++)
+        frontMaxSlot.Clear();
+        for (int i = 0; i < groups.Count; i++)
         {
-            Brigade b = brigades[i];
-            if (b == null || b.FrontId <= 0 || b.HasMicroOrder) continue;
-            if (b.Mission != WarBrigadeMission.Frontline && b.Mission != WarBrigadeMission.Fallback) continue;
-            frontBrigadeTotals[b.FrontId] = frontBrigadeTotals.TryGetValue(b.FrontId, out int c) ? c + 1 : 1;
+            BattleGroup g = groups[i];
+            if (g == null || g.FrontId <= 0) continue;
+            if (g.Mission != WarGroupMission.Frontline && g.Mission != WarGroupMission.Fallback) continue;
+            if (g.FrontSlotIndex < 0)
+                g.FrontSlotIndex = model.AssignStickyFrontSlot(g.FrontId, g.Side, g.Id);
+            if (!frontMaxSlot.TryGetValue(g.FrontId, out int maxSlot) || g.FrontSlotIndex > maxSlot)
+                frontMaxSlot[g.FrontId] = g.FrontSlotIndex;
         }
 
         activeBridgeIds.Clear();
-        seenBrigadeIds.Clear();
+        clusteredUnitIdsScratch.Clear();
+        seenGroupIds.Clear();
         seenDispatchUnits.Clear();
         seenIds.Clear();
 
-        for (int i = 0; i < brigades.Count; i++)
-        {
-            Brigade brigade = brigades[i];
-            if (brigade == null || brigade.UnitIds == null || brigade.UnitIds.Length == 0) continue;
-            seenBrigadeIds.Add(brigade.Id);
+        bool anyCounterChanged = false;
 
-            brigadeUnitScratch.Clear();
+        for (int i = 0; i < groups.Count; i++)
+        {
+            BattleGroup group = groups[i];
+            if (group == null || group.UnitIds == null || group.UnitIds.Length == 0) continue;
+            seenGroupIds.Add(group.Id);
+
+            groupUnitScratch.Clear();
             float sumX = 0f;
             float sumZ = 0f;
-            int[] unitIds = brigade.UnitIds;
+            int[] unitIds = group.UnitIds;
             for (int u = 0; u < unitIds.Length; u++)
             {
                 if (!TryFindLiveVehicle(unitIds[u], out GroundVehicle gv)) continue;
                 GlobalPosition gp = gv.GlobalPosition();
                 if (!float.IsFinite(gp.x) || !float.IsFinite(gp.z)) continue;
-                brigadeUnitScratch.Add(gv);
+                groupUnitScratch.Add(gv);
                 sumX += gp.x;
                 sumZ += gp.z;
+                if (gv.persistentID.IsValid && !UnitControlState.IsUnitPossessed(gv.persistentID))
+                    clusteredUnitIdsScratch.Add((int)gv.persistentID.Id);
             }
 
-            int aliveCount = brigadeUnitScratch.Count;
-            brigade.AliveCount = aliveCount;
-            if (aliveCount == 0) continue;
+            int aliveCount = groupUnitScratch.Count;
+            if (aliveCount == 0)
+            {
+                if (group.AliveCount != 0)
+                {
+                    group.AliveCount = 0;
+                    anyCounterChanged = true;
+                }
+                continue;
+            }
 
             float centerX = sumX / aliveCount;
             float centerZ = sumZ / aliveCount;
-            brigade.X = centerX;
-            brigade.Z = centerZ;
 
-            Front front = brigade.FrontId > 0 && frontLookup.TryGetValue(brigade.FrontId, out Front foundFront) &&
-                foundFront.Side == brigade.Side ? foundFront : null;
+            GroundVehicle leader = SelectOrKeepLeader(group, groupUnitScratch);
+            if (leader == null) continue;
+
+            int leaderPidRaw = leader.persistentID.IsValid ? (int)leader.persistentID.Id : 0;
+            PersistentID leaderPid = leader.persistentID;
+            group.LeaderUnitId = leaderPidRaw;
+
+            Front front = group.FrontId > 0 && frontLookup.TryGetValue(group.FrontId, out Front foundFront) &&
+                foundFront.Side == group.Side ? foundFront : null;
             Offensive offensive = front != null &&
-                offensiveByFront.TryGetValue(OffensiveKey(brigade.Side, front.Id), out Offensive foundOff)
+                offensiveByFront.TryGetValue(OffensiveKey(group.Side, front.Id), out Offensive foundOff)
                 ? foundOff : null;
 
-            float damageWeight = ComputeBrigadeCombatWeight(model, brigade, front);
-            bool templateManagedSupport =
-                brigade.Template == WarBrigadeTemplate.Logistics ||
-                brigade.Template == WarBrigadeTemplate.Engineer ||
-                brigade.Template == WarBrigadeTemplate.Artillery;
-            PersistentID focusTargetId = brigade.FocusUnitId > 0
-                ? new PersistentID { Id = (uint)brigade.FocusUnitId }
-                : PersistentID.None;
+            float damageWeight = ComputeGroupCombatWeight(model, group, front);
+            GroupRuntimeState rt = GetOrCreateGroupState(group.Id);
 
-            ResolveBrigadeAnchorAndMode(
+            ResolveGroupAnchorAndMode(
                 model,
-                brigade,
+                group,
                 front,
                 offensive,
-                brigadeUnitScratch,
+                rt,
+                groupUnitScratch,
                 centerX,
                 centerZ,
-                now,
-                escortPositionLookup,
+                out Front spreadFront,
                 out float anchorX,
                 out float anchorZ,
                 out float headingX,
@@ -378,141 +494,230 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
                 out float sliceStart01,
                 out float sliceEnd01);
 
-            float distToAnchor = Mathf.Sqrt((anchorX - centerX) * (anchorX - centerX) + (anchorZ - centerZ) * (anchorZ - centerZ));
-            brigade.EtaSeconds = distToAnchor > 60f ? distToAnchor / DefaultMoveSpeedMps : 0f;
+            float headingDeg = MathF.Atan2(headingX, headingZ) * (180f / MathF.PI);
+            if (headingDeg < 0f) headingDeg += 360f;
 
+            // Record leader breadcrumb trail for road/bridge column following.
+            GlobalPosition leaderPos = leader.GlobalPosition();
+            rt.RecordLeaderBreadcrumb(leaderPidRaw, leaderPos);
+
+            // Resolve dry anchor destination for the leader (budget-capped raycast; never unbounded) and dispatch event-driven road route.
+            GlobalPosition leaderDest = ResolveDryDestination(
+                leader, anchorX, anchorZ, centerX, centerZ, leaderPos.y, allowPathfinderDryFallback: true, ref tickRaycasts, ref dryFallbacks);
+            float ldx = leaderPos.x - leaderDest.x;
+            float ldz = leaderPos.z - leaderDest.z;
+            float leaderDistSq = ldx * ldx + ldz * ldz;
+
+            int leaderInstId = leader.GetInstanceID();
+            seenIds.Add(leaderInstId);
+            seenDispatchUnits.Add(leaderInstId);
+
+            bool wasSettled = group.IsSettledHold;
+            bool leaderHolding = DispatchLeaderOrder(
+                leader,
+                leaderInstId,
+                leaderPos,
+                leaderDest,
+                leaderDistSq,
+                holdWhenSettled,
+                settleRadiusM,
+                now,
+                unstowOnHold: group.Template == WarGroupTemplate.FireSupport);
+
+            bool groupSettled = holdWhenSettled && leaderHolding;
+            if (wasSettled && !groupSettled)
+                GroundControlBridge.WakeGroup(group.Id, clearHoldPosition: true);
+
+            // Bridge drowning guard: when leader is crossing a bridge or clearing the exit (400 m hysteresis),
+            // keep followers trailing in single-file along the leader's 600 m breadcrumb column with 0 m lateral offset.
+            bool leaderOnBridge = leader.pathfinder != null && leader.pathfinder.IsOnBridge();
+            if (leaderOnBridge)
+            {
+                rt.BridgeHysteresisActive = true;
+                rt.BridgeExitX = leaderPos.x;
+                rt.BridgeExitZ = leaderPos.z;
+            }
+            else if (rt.BridgeHysteresisActive)
+            {
+                float bdx = leaderPos.x - rt.BridgeExitX;
+                float bdz = leaderPos.z - rt.BridgeExitZ;
+                if (bdx * bdx + bdz * bdz >= BridgeClearanceHysteresisM * BridgeClearanceHysteresisM)
+                    rt.BridgeHysteresisActive = false;
+            }
+            bool columnMarch = leaderOnBridge || rt.BridgeHysteresisActive ||
+                (!groupSettled && leader.speed > 2.0f && leaderDistSq > (settleRadiusM * 2f) * (settleRadiusM * 2f));
+
+            Vector3 leaderForward = leader.transform.forward;
+            leaderForward.y = 0f;
+            float lfMag = leaderForward.magnitude;
+            if (lfMag > 0.01f) leaderForward /= lfMag;
+            else leaderForward = new Vector3(headingX, 0f, headingZ);
+
+            int followerRank = 0;
             for (int u = 0; u < aliveCount; u++)
             {
-                GroundVehicle gv = brigadeUnitScratch[u];
-                int instId = gv.GetInstanceID();
-                seenIds.Add(instId);
-                seenDispatchUnits.Add(instId);
+                GroundVehicle gv = groupUnitScratch[u];
+                if (UnitControlState.IsUnitPossessed(gv.persistentID))
+                    continue;
 
-                RearmVehicleAI rearmAi = GetCachedRearmAi(instId, gv);
-                bool unitIsSupport = rearmAi != null;
-                if (unitIsSupport)
+                int instId = gv.GetInstanceID();
+                bool isLeader = ReferenceEquals(gv, leader);
+                seenIds.Add(instId);
+
+                string vKey = gv.definition != null ? gv.definition.jsonKey : string.Empty;
+                bool keyIsSupport = WarBrigadeCatalog.IsSupportVehicleKey(vKey);
+                RearmVehicleAI rearmAi = keyIsSupport ? GetCachedRearmAi(instId, gv) : null;
+                bool unitIsSupport = keyIsSupport || rearmAi != null;
+                if (rearmAi != null)
                     NeutralizeRearmAiHijack(rearmAi);
 
-                ComputeUnitSlotPosition(
-                    brigade,
-                    front,
-                    u,
-                    aliveCount,
-                    unitIsSupport,
-                    anchorX,
-                    anchorZ,
-                    headingX,
-                    headingZ,
-                    usePolylineSpread,
-                    useRingSpread,
-                    ringRadiusM,
-                    sliceStart01,
-                    sliceEnd01,
-                    out float slotX,
-                    out float slotZ);
+                bool isSensorLead = isLeader ||
+                    WarBrigadeCatalog.IsSensorVehicleKey(vKey) ||
+                    WarBrigadeCatalog.IsAirDefenseVehicleKey(vKey);
+                bool isArtyOrSam = WarBrigadeCatalog.IsArtilleryVehicleKey(vKey) ||
+                    WarBrigadeCatalog.IsAirDefenseVehicleKey(vKey);
 
-                GlobalPosition destPos = ResolveDryDestination(gv, slotX, slotZ, anchorX, anchorZ, ref tickRaycasts);
-
-                // Keep slot table aligned so MissionPositionAdvancePriorityPatch never overrides brigade orders.
-                EnsureSlot(instId, gv);
-                if (slots.TryGetValue(instId, out SlotState slot))
+                GlobalPosition slotPos;
+                if (isLeader)
                 {
-                    slot.DesiredX = destPos.x;
-                    slot.DesiredZ = destPos.z;
-                    slot.FallbackX = anchorX;
-                    slot.FallbackZ = anchorZ;
-                    slot.Destination = destPos;
-                    slot.HasDestination = true;
-                    slot.NeedsRaycast = false;
+                    slotPos = leaderDest;
+                    EnsureSlot(instId, gv);
+                    if (slots.TryGetValue(instId, out SlotState slot))
+                    {
+                        slot.DesiredX = leaderDest.x;
+                        slot.DesiredZ = leaderDest.z;
+                        slot.FallbackX = anchorX;
+                        slot.FallbackZ = anchorZ;
+                        slot.Destination = leaderDest;
+                        slot.HasDestination = true;
+                        slot.NeedsRaycast = false;
+                    }
+                }
+                else
+                {
+                    followerRank++;
+                    if (columnMarch)
+                    {
+                        float trailM = followerRank * FollowerTrailSpacingM;
+                        if (rt.TrySampleTrail(leaderPos, trailM, out GlobalPosition trailPos))
+                        {
+                            slotPos = trailPos;
+                        }
+                        else
+                        {
+                            slotPos = new GlobalPosition(
+                                leaderPos.x - leaderForward.x * trailM,
+                                leaderPos.y,
+                                leaderPos.z - leaderForward.z * trailM);
+                        }
+                    }
+                    else
+                    {
+                        ComputeFollowerSlotPosition(
+                            group,
+                            spreadFront,
+                            followerRank,
+                            Math.Max(1, aliveCount - 1),
+                            unitIsSupport,
+                            isArtyOrSam,
+                            anchorX,
+                            anchorZ,
+                            headingX,
+                            headingZ,
+                            usePolylineSpread,
+                            useRingSpread,
+                            ringRadiusM,
+                            sliceStart01,
+                            sliceEnd01,
+                            out float slotX,
+                            out float slotZ);
+                        slotPos = ResolveDryDestination(
+                            gv, slotX, slotZ, anchorX, anchorZ, leaderDest.y, allowPathfinderDryFallback: false, ref tickRaycasts, ref dryFallbacks);
+                    }
                 }
 
                 GlobalPosition curPos = gv.GlobalPosition();
-                float dx = curPos.x - destPos.x;
-                float dz = curPos.z - destPos.z;
-                float distSq = dx * dx + dz * dz;
+                float fdx = curPos.x - slotPos.x;
+                float fdz = curPos.z - slotPos.z;
+                float distSq = fdx * fdx + fdz * fdz;
 
-                bool isHolding = DispatchVehicleOrder(
-                    gv, instId, destPos, distSq, holdWhenSettled, settleRadiusM, now,
-                    unstowOnHold: brigade.Mission == WarBrigadeMission.FireSupport);
+                bool unitSettled;
+                if (isLeader)
+                {
+                    unitSettled = groupSettled;
+                }
+                else
+                {
+                    float followerSettleR = settleRadiusM + 40f;
+                    float stationarySettleR = settleRadiusM * 1.4f;
+                    bool withinSlot = distSq <= followerSettleR * followerSettleR;
+                    bool parkedNearSlot = gv.speed < StationarySpeedThresholdMps && distSq <= stationarySettleR * stationarySettleR;
+                    unitSettled = holdWhenSettled && (withinSlot || parkedNearSlot);
+                    if (!gv.GetHoldOrderedByPlayer())
+                    {
+                        if (unitSettled)
+                        {
+                            if (!gv.GetHoldPosition()) gv.SetHoldPosition(true);
+                            if (group.Template == WarGroupTemplate.FireSupport) gv.StowTurrets(false);
+                        }
+                        else if (!holdWhenSettled || distSq > stationarySettleR * stationarySettleR)
+                        {
+                            if (gv.GetHoldPosition())
+                            {
+                                gv.SetHoldPosition(false);
+                                gv.resetStationary = true;
+                            }
+                            if (IsVehicleSleeping(gv))
+                                GroundControlBridge.TryWakeUnit(gv.persistentID, clearHoldPosition: true);
+                        }
+                    }
+                }
 
                 if (gv.persistentID.IsValid)
                 {
                     activeBridgeIds.Add(gv.persistentID);
-                    bool directActive = !isHolding && distSq > 6f * 6f;
-                    GroundControlBridge.SetUnitControl(
+
+                    GroundLobotomyFlags flags = GroundLobotomyFlags.ManagedByWar | GroundLobotomyFlags.SuppressSidecar;
+                    flags |= isLeader ? GroundLobotomyFlags.IsGroupLeader : GroundLobotomyFlags.IsGroupFollower;
+                    if (isSensorLead) flags |= GroundLobotomyFlags.IsSensorLead;
+                    if (unitSettled) flags |= GroundLobotomyFlags.SettledHold;
+                    if (UnitLobotomyRuntime.IsGroundFarLod(curPos)) flags |= GroundLobotomyFlags.FarLod;
+
+                    bool directActive = isLeader && !leaderHolding && leaderDistSq > 36f;
+                    GroundControlBridge.SetGroupUnitControl(
                         gv.persistentID,
-                        brigade.Stance,
-                        focusTargetId,
-                        templateManagedSupport || unitIsSupport,
+                        group.Id,
+                        group.Stance,
+                        flags,
                         damageWeight,
+                        leaderPid,
+                        slotPos.AsVector3(),
+                        now,
+                        columnMarch,
                         directActive,
-                        destPos.AsVector3());
+                        slotPos.AsVector3());
                 }
             }
+
+            if (MathF.Abs(group.X - centerX) > 20f || MathF.Abs(group.Z - centerZ) > 20f ||
+                group.AliveCount != aliveCount || group.IsSettledHold != groupSettled)
+            {
+                anyCounterChanged = true;
+            }
+            group.X = centerX;
+            group.Z = centerZ;
+            group.HeadingDeg = headingDeg;
+            group.AliveCount = aliveCount;
+            group.IsSettledHold = groupSettled;
         }
 
-        brigadeUnitScratch.Clear();
+        groupUnitScratch.Clear();
+        if (anyCounterChanged)
+            model.MarkCountersDirty();
+
         GroundControlBridge.PruneMissing(activeBridgeIds);
+        GroundControlBridge.SetClusteredGroundUnitIds(clusteredUnitIdsScratch);
         PruneStaleRuntimeEntries();
-
-        float ms = (float)((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency);
-        if (ms > MaxSteerTickMs) MaxSteerTickMs = ms;
-    }
-
-    internal void SyncAssignments(WarModel model)
-    {
-        if (model == null || !model.HasGraph) return;
-        if (!SteeringEnabled)
-        {
-            if (slots.Count > 0) ResetForScene();
-            return;
-        }
-
-        long t0 = Stopwatch.GetTimestamp();
-        seenIds.Clear();
-        RebuildFrontAndOffensiveMaps(model);
-
-        IReadOnlyList<Regiment> regiments = model.Regiments;
-        for (int i = 0; i < regiments.Count; i++)
-        {
-            Regiment r = regiments[i];
-            if (!ResolveRegimentTarget(model, r, out float tx, out float tz, out float fx, out float fz))
-                continue;
-
-            int[] unitIds = r.UnitIds;
-            for (int u = 0; u < unitIds.Length; u++)
-            {
-                int unitId = unitIds[u];
-                seenIds.Add(unitId);
-                if (!slots.TryGetValue(unitId, out SlotState slot) || slot.Vehicle == null || slot.Vehicle.disabled)
-                    continue;
-
-                int col = (u % 3) - 1;
-                int row = u / 3;
-                float ox = tx + col * FormationSpacingM;
-                float oz = tz - row * FormationSpacingM;
-                QueueSlotTarget(unitId, slot, ox, oz, fx, fz);
-            }
-        }
-
-        pruneIds.Clear();
-        foreach (KeyValuePair<int, SlotState> kvp in slots)
-        {
-            SlotState s = kvp.Value;
-            if (!seenIds.Contains(kvp.Key) || !IsMotionEligible(s.Vehicle))
-                pruneIds.Add(kvp.Key);
-        }
-        for (int i = 0; i < pruneIds.Count; i++)
-        {
-            int id = pruneIds[i];
-            if (slots.TryGetValue(id, out SlotState removed))
-            {
-                slots.Remove(id);
-                removed.Reset();
-                if (slotPool.Count < 256) slotPool.Push(removed);
-            }
-            dirtyQueued.Remove(id);
-        }
 
         float ms = (float)((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency);
         if (ms > MaxSteerTickMs) MaxSteerTickMs = ms;
@@ -521,7 +726,7 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
     internal bool TryGetDestination(GroundVehicle vehicle, out GlobalPosition destination)
     {
         destination = default;
-        if (!SteeringEnabled || vehicle == null) return false;
+        if (!SteeringEnabled || vehicle == null || UnitControlState.IsUnitPossessed(vehicle.persistentID)) return false;
         int unitId = vehicle.GetInstanceID();
         if (!slots.TryGetValue(unitId, out SlotState slot) || !slot.HasDestination) return false;
         destination = slot.Destination;
@@ -574,6 +779,53 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             MaxRaycastsPerFrameObserved = lastFrameRaycasts;
     }
 
+    private void EnsureSlot(int unitId, GroundVehicle vehicle)
+    {
+        if (!slots.TryGetValue(unitId, out SlotState slot))
+        {
+            if (slots.Count >= MaxTrackedUnits) return;
+            slot = slotPool.Count > 0 ? slotPool.Pop() : new SlotState();
+            slot.Reset();
+            slot.Vehicle = vehicle;
+            slots[unitId] = slot;
+        }
+        else
+        {
+            slot.Vehicle = vehicle;
+        }
+    }
+
+    private static GroundVehicle SelectOrKeepLeader(BattleGroup group, List<GroundVehicle> liveUnits)
+    {
+        if (group.LeaderUnitId > 0)
+        {
+            for (int i = 0; i < liveUnits.Count; i++)
+            {
+                GroundVehicle gv = liveUnits[i];
+                if (gv.persistentID.IsValid && (int)gv.persistentID.Id == group.LeaderUnitId &&
+                    !UnitControlState.IsUnitPossessed(gv.persistentID))
+                    return gv;
+            }
+        }
+
+        GroundVehicle firstNonSupport = null;
+        GroundVehicle firstAny = null;
+        for (int i = 0; i < liveUnits.Count; i++)
+        {
+            GroundVehicle gv = liveUnits[i];
+            if (UnitControlState.IsUnitPossessed(gv.persistentID)) continue;
+            if (firstAny == null) firstAny = gv;
+
+            string key = gv.definition != null ? gv.definition.jsonKey : string.Empty;
+            if (WarBrigadeCatalog.IsCombatLeadKey(key))
+                return gv;
+            if (firstNonSupport == null && !WarBrigadeCatalog.IsSupportVehicleKey(key))
+                firstNonSupport = gv;
+        }
+
+        return firstNonSupport != null ? firstNonSupport : firstAny;
+    }
+
     private void RebuildVehicleLookups(IReadOnlyList<Unit> allUnits)
     {
         vehicleByPersistentId.Clear();
@@ -619,16 +871,16 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         }
     }
 
-    private void ResolveBrigadeAnchorAndMode(
+    private void ResolveGroupAnchorAndMode(
         WarModel model,
-        Brigade brigade,
+        BattleGroup group,
         Front front,
         Offensive offensive,
+        GroupRuntimeState rt,
         List<GroundVehicle> units,
         float centerX,
         float centerZ,
-        float now,
-        Func<byte, int, (bool ok, float x, float z)> escortPositionLookup,
+        out Front spreadFront,
         out float anchorX,
         out float anchorZ,
         out float headingX,
@@ -641,6 +893,7 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         out float sliceStart01,
         out float sliceEnd01)
     {
+        spreadFront = front;
         anchorX = centerX;
         anchorZ = centerZ;
         headingX = 0f;
@@ -653,45 +906,10 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         sliceStart01 = 0f;
         sliceEnd01 = 1f;
 
-        // 1. MicroOverride always takes priority until RejoinFront clears it.
-        if (brigade.Mission == WarBrigadeMission.MicroOverride || brigade.HasMicroOrder)
+        // 1. Garrison: defensive perimeter ring around target zone.
+        if (group.Mission == WarGroupMission.Garrison)
         {
-            anchorX = brigade.MicroTargetX;
-            anchorZ = brigade.MicroTargetZ;
-            ComputeHeading(centerX, centerZ, anchorX, anchorZ, out headingX, out headingZ);
-            holdWhenSettled = false;
-            return;
-        }
-
-        // 2. ConvoyEscort: ride alongside a live VIP General truck or supply convoy.
-        if (brigade.Mission == WarBrigadeMission.ConvoyEscort)
-        {
-            if (escortPositionLookup != null)
-            {
-                (bool ok, float ex, float ez) = escortPositionLookup(brigade.Side, brigade.Id);
-                if (ok && float.IsFinite(ex) && float.IsFinite(ez))
-                {
-                    anchorX = ex;
-                    anchorZ = ez;
-                    ComputeHeading(centerX, centerZ, ex, ez, out headingX, out headingZ);
-                    holdWhenSettled = false;
-                    return;
-                }
-            }
-            if (TryResolveStagingZone(model, brigade, front, centerX, centerZ, out Zone stage))
-            {
-                anchorX = stage.X;
-                anchorZ = stage.Z;
-                ComputeHeading(centerX, centerZ, anchorX, anchorZ, out headingX, out headingZ);
-                holdWhenSettled = true;
-            }
-            return;
-        }
-
-        // 3. Garrison: defensive perimeter ring around target zone.
-        if (brigade.Mission == WarBrigadeMission.Garrison)
-        {
-            if (TryResolveStagingZone(model, brigade, front, centerX, centerZ, out Zone gz))
+            if (TryResolveStagingZone(model, group, front, centerX, centerZ, out Zone gz))
             {
                 anchorX = gz.X;
                 anchorZ = gz.Z;
@@ -702,41 +920,10 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             return;
         }
 
-        // 4. Patrol: continuously cycle 3 road/perimeter patrol legs around target zone or link.
-        if (brigade.Mission == WarBrigadeMission.Patrol)
+        // 2. Reserve: stage safely at assigned or nearest friendly rear zone.
+        if (group.Mission == WarGroupMission.Reserve)
         {
-            BrigadeRuntimeState rt = GetOrCreateBrigadeState(brigade.Id);
-            ComputePatrolLeg(model, brigade, front, centerX, centerZ, rt.PatrolLeg, out float lx, out float lz);
-            float dx = lx - centerX;
-            float dz = lz - centerZ;
-            if (dx * dx + dz * dz <= PatrolReachRadiusM * PatrolReachRadiusM &&
-                now - rt.LastPatrolAdvanceAt >= PatrolAdvanceCooldownS)
-            {
-                rt.PatrolLeg = (rt.PatrolLeg + 1) % 3;
-                rt.LastPatrolAdvanceAt = now;
-                ComputePatrolLeg(model, brigade, front, centerX, centerZ, rt.PatrolLeg, out lx, out lz);
-            }
-            anchorX = lx;
-            anchorZ = lz;
-            ComputeHeading(centerX, centerZ, anchorX, anchorZ, out headingX, out headingZ);
-            holdWhenSettled = false;
-            return;
-        }
-
-        // 5. FireSupport: position artillery/MLRS at ~0.67 * maxRange (6-10 km standoff) behind front/target.
-        if (brigade.Mission == WarBrigadeMission.FireSupport)
-        {
-            ResolveFireSupportAnchor(model, brigade, front, offensive, units, centerX, centerZ,
-                out anchorX, out anchorZ, out headingX, out headingZ);
-            holdWhenSettled = true;
-            settleRadiusM = FireSupportSettleRadiusM;
-            return;
-        }
-
-        // 6. Reserve: stage safely at assigned or nearest friendly rear zone.
-        if (brigade.Mission == WarBrigadeMission.Reserve)
-        {
-            if (TryResolveStagingZone(model, brigade, front, centerX, centerZ, out Zone rz))
+            if (TryResolveStagingZone(model, group, front, centerX, centerZ, out Zone rz))
             {
                 anchorX = rz.X;
                 anchorZ = rz.Z;
@@ -746,22 +933,67 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             return;
         }
 
-        // 7. Frontline & Fallback: active offensive push when ExecutePlan==true, else hold front/fallback line.
-        bool canPush = brigade.Mission == WarBrigadeMission.Frontline &&
+        // 3. FireSupport archetype stays at standoff (~0.67 * max weapon range) behind its assigned front/offensive.
+        if (group.Template == WarGroupTemplate.FireSupport)
+        {
+            ResolveFireSupportAnchor(model, group, front, offensive, rt, units, centerX, centerZ,
+                out anchorX, out anchorZ, out headingX, out headingZ);
+            holdWhenSettled = true;
+            settleRadiusM = FireSupportSettleRadiusM;
+            return;
+        }
+
+        // 3b. FallBack posture retreats frontline groups onto the nearest player-drawn fallback line when one exists.
+        if (front != null && front.Posture == WarPosture.FallBack && !front.IsFallbackLine &&
+            (group.Mission == WarGroupMission.Frontline || group.Mission == WarGroupMission.Fallback) &&
+            TryFindNearestFallbackFront(model, group.Side, centerX, centerZ, out Front fallbackFront))
+        {
+            int fbTotal = frontMaxSlot.TryGetValue(fallbackFront.Id, out int fbMx) ? fbMx + 1 : 1;
+            int fbSlot = Math.Clamp(
+                group.FrontSlotIndex >= 0 ? group.FrontSlotIndex % fbTotal : Math.Abs(group.Id) % fbTotal,
+                0,
+                fbTotal - 1);
+            sliceStart01 = (float)fbSlot / fbTotal;
+            sliceEnd01 = (float)(fbSlot + 1) / fbTotal;
+            float fbMid01 = 0.5f * (sliceStart01 + sliceEnd01);
+            SamplePolyline(fallbackFront.ControlPoints, fbMid01, out anchorX, out anchorZ, out _, out _);
+            if (MathF.Abs(fallbackFront.FacingX) > 1e-3f || MathF.Abs(fallbackFront.FacingZ) > 1e-3f)
+            {
+                headingX = fallbackFront.FacingX;
+                headingZ = fallbackFront.FacingZ;
+            }
+            else
+            {
+                (headingX, headingZ) = FrontLineGeometry.ComputeFacingNormal(model, fallbackFront.Side, fallbackFront.ControlPoints, fallbackFront.LinkIds);
+            }
+            spreadFront = fallbackFront;
+            usePolylineSpread = true;
+            settleRadiusM = FrontHoldSettleRadiusM;
+            holdWhenSettled = true;
+            return;
+        }
+
+        // 4. Frontline & Fallback: active offensive push when ExecutePlan==true and posture is Advance/Breakthrough.
+        bool posturePushes = front != null &&
+            (front.Posture == WarPosture.Advance || front.Posture == WarPosture.Breakthrough);
+        bool canPush = group.Mission == WarGroupMission.Frontline &&
             front != null &&
+            posturePushes &&
             front.ExecutePlan &&
             !front.IsFallbackLine &&
             !WarTheaterRules.IsFrontPlanFrozen(model, front.Id);
+        bool offensiveRegrouping = offensive != null &&
+            (offensive.Phase == WarOffensivePhase.Exhausted || offensive.Phase == WarOffensivePhase.Cooldown);
 
         if (canPush && offensive != null && offensive.PathZoneIds.Length > 0 &&
             WarSupplyLogic.GetOffensiveSupplyFactor(model, offensive, front) >= WarSupplyLogic.StallSupplyThreshold)
         {
             int targetId = WarGeneralAi.GetCurrentTargetZoneId(model, offensive);
-            if (model.TryGetZone(targetId, out Zone targetZone) && targetZone.Owner != brigade.Side)
+            if (model.TryGetZone(targetId, out Zone targetZone) && targetZone.Owner != group.Side)
             {
                 if (offensive.Phase == WarOffensivePhase.Attack)
                 {
-                    if (!TrySampleLinkPoint(model, brigade.Side, targetZone, 0.85f, out anchorX, out anchorZ))
+                    if (!TrySampleLinkPoint(model, group.Side, targetZone, 0.85f, out anchorX, out anchorZ))
                     {
                         anchorX = targetZone.X;
                         anchorZ = targetZone.Z;
@@ -772,7 +1004,7 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
                 }
                 if (offensive.Phase == WarOffensivePhase.BuildUp)
                 {
-                    if (TrySampleLinkPoint(model, brigade.Side, targetZone, 0.32f, out anchorX, out anchorZ))
+                    if (TrySampleLinkPoint(model, group.Side, targetZone, 0.32f, out anchorX, out anchorZ))
                     {
                         ComputeHeading(anchorX, anchorZ, targetZone.X, targetZone.Z, out headingX, out headingZ);
                         holdWhenSettled = false;
@@ -782,13 +1014,12 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             }
         }
 
-        if (canPush && front.Posture == WarPosture.Attack &&
-            front.Directive.Intent == WarIntent.Secure &&
+        if (canPush && !offensiveRegrouping && front.Directive.Intent == WarIntent.Secure &&
             front.Directive.ObjectiveId > 0 &&
             model.TryGetZone(front.Directive.ObjectiveId, out Zone secureZone) &&
-            secureZone.Owner != brigade.Side)
+            secureZone.Owner != group.Side)
         {
-            if (!TrySampleLinkPoint(model, brigade.Side, secureZone, 0.78f, out anchorX, out anchorZ))
+            if (!TrySampleLinkPoint(model, group.Side, secureZone, 0.78f, out anchorX, out anchorZ))
             {
                 anchorX = secureZone.X;
                 anchorZ = secureZone.Z;
@@ -798,57 +1029,88 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             return;
         }
 
-        // Distribute along player-drawn ControlPoints polyline when present.
+        // 5. Distribute along player-drawn ControlPoints polyline using sticky FrontSlotIndex and enemy-oriented facing.
         if (front != null && front.ControlPoints != null && front.ControlPoints.Length >= 2)
         {
-            int totalOnFront = frontBrigadeTotals.TryGetValue(front.Id, out int t) && t > 0 ? t : 1;
-            int myIndex = frontBrigadeCursors.TryGetValue(front.Id, out int c) ? c : 0;
-            frontBrigadeCursors[front.Id] = myIndex + 1;
+            int totalSlots = frontMaxSlot.TryGetValue(front.Id, out int mx) ? mx + 1 : 1;
+            int mySlot = Math.Clamp(group.FrontSlotIndex >= 0 ? group.FrontSlotIndex : 0, 0, totalSlots - 1);
 
-            sliceStart01 = (float)myIndex / totalOnFront;
-            sliceEnd01 = (float)(myIndex + 1) / totalOnFront;
+            sliceStart01 = (float)mySlot / totalSlots;
+            sliceEnd01 = (float)(mySlot + 1) / totalSlots;
             float mid01 = 0.5f * (sliceStart01 + sliceEnd01);
-            SamplePolyline(front.ControlPoints, mid01, out anchorX, out anchorZ, out float tanX, out float tanZ);
-            headingX = -tanZ;
-            headingZ = tanX;
+            SamplePolyline(front.ControlPoints, mid01, out anchorX, out anchorZ, out _, out _);
+
+            if (MathF.Abs(front.FacingX) > 1e-3f || MathF.Abs(front.FacingZ) > 1e-3f)
+            {
+                headingX = front.FacingX;
+                headingZ = front.FacingZ;
+            }
+            else
+            {
+                (headingX, headingZ) = FrontLineGeometry.ComputeFacingNormal(model, front.Side, front.ControlPoints, front.LinkIds);
+            }
+
+            if (canPush && !offensiveRegrouping && offensive == null)
+            {
+                float pushM = front.Posture == WarPosture.Breakthrough ? 1400f : 800f;
+                anchorX += headingX * pushM;
+                anchorZ += headingZ * pushM;
+                usePolylineSpread = false;
+                settleRadiusM = FrontHoldSettleRadiusM;
+                holdWhenSettled = false;
+                return;
+            }
+
             usePolylineSpread = true;
-            holdWhenSettled = brigade.Mission == WarBrigadeMission.Fallback ||
+            settleRadiusM = FrontHoldSettleRadiusM;
+            holdWhenSettled = group.Mission == WarGroupMission.Fallback ||
                 front.IsFallbackLine ||
-                front.Posture != WarPosture.Attack ||
-                !front.ExecutePlan;
+                !posturePushes ||
+                !front.ExecutePlan ||
+                offensiveRegrouping;
             return;
         }
 
-        // Distribute along contested front links.
+        // 6. Distribute along contested front links using sticky FrontSlotIndex and EMA-smoothed CommittedFrontRatio.
         if (front != null && front.LinkIds.Length > 0)
         {
-            int myIndex = frontBrigadeCursors.TryGetValue(front.Id, out int c) ? c : 0;
-            frontBrigadeCursors[front.Id] = myIndex + 1;
-            int linkId = front.LinkIds[myIndex % front.LinkIds.Length];
+            int slotIndex = group.FrontSlotIndex >= 0 ? group.FrontSlotIndex : Math.Abs(group.Id);
+            int linkId = front.LinkIds[slotIndex % front.LinkIds.Length];
             if (model.TryGetLink(linkId, out Link link) &&
                 model.TryGetZone(link.ZoneA, out Zone za) &&
                 model.TryGetZone(link.ZoneB, out Zone zb))
             {
-                float ratio = FrontLineGeometry.ComputeStrengthRatio(za.Strength, zb.Strength);
-                float offset = (brigade.Mission == WarBrigadeMission.Fallback || front.Posture == WarPosture.FallBack) ? 0.18f
-                    : (front.Posture == WarPosture.Attack && front.ExecutePlan) ? 0.00f
-                    : 0.08f;
-                float biased = za.Owner == brigade.Side
-                    ? Math.Clamp(ratio - offset, 0.06f, 0.94f)
-                    : Math.Clamp(ratio + offset, 0.06f, 0.94f);
+                float ratio = link.CommittedFrontRatio;
+                bool activeLinkPush = canPush && !offensiveRegrouping && offensive == null;
+                float biased;
+                if (activeLinkPush)
+                {
+                    float pushTarget = front.Posture == WarPosture.Breakthrough ? 0.78f : 0.68f;
+                    biased = za.Owner == group.Side
+                        ? Math.Clamp(MathF.Max(ratio, pushTarget), 0.06f, 0.94f)
+                        : Math.Clamp(MathF.Min(ratio, 1f - pushTarget), 0.06f, 0.94f);
+                }
+                else
+                {
+                    float offset = (group.Mission == WarGroupMission.Fallback || front.Posture == WarPosture.FallBack) ? 0.18f
+                        : (posturePushes && front.ExecutePlan && !offensiveRegrouping) ? 0.00f
+                        : 0.08f;
+                    biased = za.Owner == group.Side
+                        ? Math.Clamp(ratio - offset, 0.06f, 0.94f)
+                        : Math.Clamp(ratio + offset, 0.06f, 0.94f);
+                }
                 (anchorX, anchorZ) = FrontLineGeometry.SampleRoadPath(link.RoadPath, za.X, za.Z, zb.X, zb.Z, biased, out float tx, out float tz);
-                float enemyX = za.Owner == brigade.Side ? zb.X : za.X;
-                float enemyZ = za.Owner == brigade.Side ? zb.Z : za.Z;
+                float enemyX = za.Owner == group.Side ? zb.X : za.X;
+                float enemyZ = za.Owner == group.Side ? zb.Z : za.Z;
                 ComputeHeading(anchorX, anchorZ, enemyX, enemyZ, out headingX, out headingZ);
                 if (MathF.Abs(headingX) < 1e-4f && MathF.Abs(headingZ) < 1e-4f) { headingX = tx; headingZ = tz; }
-                holdWhenSettled = brigade.Mission == WarBrigadeMission.Fallback ||
-                    front.Posture != WarPosture.Attack ||
-                    !front.ExecutePlan;
+                settleRadiusM = FrontHoldSettleRadiusM;
+                holdWhenSettled = group.Mission == WarGroupMission.Fallback || !posturePushes || !front.ExecutePlan || offensiveRegrouping;
                 return;
             }
         }
 
-        if (TryResolveStagingZone(model, brigade, front, centerX, centerZ, out Zone fallbackZone))
+        if (TryResolveStagingZone(model, group, front, centerX, centerZ, out Zone fallbackZone))
         {
             anchorX = fallbackZone.X;
             anchorZ = fallbackZone.Z;
@@ -857,12 +1119,13 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         }
     }
 
-    private static void ComputeUnitSlotPosition(
-        Brigade brigade,
+    private static void ComputeFollowerSlotPosition(
+        BattleGroup group,
         Front front,
-        int unitIndex,
-        int unitCount,
+        int followerRank,
+        int followerCount,
         bool isSupportTruck,
+        bool isArtyOrSam,
         float anchorX,
         float anchorZ,
         float headingX,
@@ -880,75 +1143,85 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 
         if (usePolylineSpread && front != null && front.ControlPoints != null && front.ControlPoints.Length >= 2)
         {
-            float frac = unitCount <= 1
+            float span = sliceEnd01 - sliceStart01;
+            float frac = followerCount <= 1
                 ? 0.5f * (sliceStart01 + sliceEnd01)
-                : Mathf.Lerp(sliceStart01 + 0.05f * (sliceEnd01 - sliceStart01),
-                             sliceEnd01 - 0.05f * (sliceEnd01 - sliceStart01),
-                             (float)unitIndex / (unitCount - 1));
-            SamplePolyline(front.ControlPoints, frac, out slotX, out slotZ, out float tanX, out float tanZ);
-            if (isSupportTruck)
+                : Mathf.Lerp(sliceStart01 + 0.05f * span, sliceEnd01 - 0.05f * span, (float)(followerRank - 1) / Math.Max(1, followerCount - 1));
+            SamplePolyline(front.ControlPoints, frac, out slotX, out slotZ, out _, out _);
+            // Tuck support/SAM/artillery cleanly behind the enemy-facing normal (independent of draw direction).
+            float tuckM = isSupportTruck ? 42f : isArtyOrSam ? 26f : 0f;
+            if (tuckM > 0f)
             {
-                // Tuck logistics/ammo support slightly behind the trench line.
-                slotX -= -tanZ * 35f;
-                slotZ -= tanX * 35f;
+                slotX -= headingX * tuckM;
+                slotZ -= headingZ * tuckM;
             }
             return;
         }
 
         if (useRingSpread)
         {
-            float angle = (brigade.Id * 0.7f) + (2f * Mathf.PI * unitIndex) / Math.Max(1, unitCount);
-            float radius = isSupportTruck ? ringRadiusM * 0.55f : ringRadiusM;
+            float angle = (group.Id * 0.7f) + (2f * Mathf.PI * followerRank) / Math.Max(1, followerCount + 1);
+            float radius = isSupportTruck ? ringRadiusM * 0.55f : isArtyOrSam ? ringRadiusM * 0.75f : ringRadiusM;
             slotX = anchorX + Mathf.Cos(angle) * radius;
             slotZ = anchorZ + Mathf.Sin(angle) * radius;
             return;
         }
 
-        if (brigade.Mission == WarBrigadeMission.ConvoyEscort)
-        {
-            // Escort diamond: point/lead, left flank, right flank, rear guard around VIP/convoy.
-            int pattern = unitIndex % 4;
-            int tier = unitIndex / 4;
-            float dist = 42f + tier * 35f;
-            float fwdOff = pattern == 0 ? dist : pattern == 3 ? -dist : 0f;
-            float sideOff = pattern == 1 ? -dist : pattern == 2 ? dist : 0f;
-            slotX = anchorX + headingX * fwdOff + rightX * sideOff;
-            slotZ = anchorZ + headingZ * fwdOff + rightZ * sideOff;
-            return;
-        }
-
-        if (brigade.Mission == WarBrigadeMission.FireSupport)
+        if (group.Template == WarGroupTemplate.FireSupport)
         {
             if (isSupportTruck)
             {
-                // Keep munitions trucks right behind the firing battery center.
-                float side = ((unitIndex % 2) == 0 ? -1f : 1f) * 28f;
+                float side = ((followerRank % 2) == 0 ? -1f : 1f) * 28f;
                 slotX = anchorX - headingX * 42f + rightX * side;
                 slotZ = anchorZ - headingZ * 42f + rightZ * side;
             }
             else
             {
-                float centered = unitIndex - (unitCount - 1) * 0.5f;
+                float centered = followerRank - (followerCount + 1) * 0.5f;
                 slotX = anchorX + rightX * (centered * FormationSpacingM);
                 slotZ = anchorZ + rightZ * (centered * FormationSpacingM);
             }
             return;
         }
 
-        // Standard rotated combat formation (3-wide echelon/line facing heading).
-        int col = (unitIndex % 3) - 1;
-        int row = unitIndex / 3;
+        // Standard rotated combat formation: 3-wide echelon behind leader facing enemy.
+        int col = (followerRank % 3) - 1;
+        int row = (followerRank / 3) + 1;
         float lateral = col * FormationSpacingM;
-        float depth = -(row * FormationSpacingM) - (isSupportTruck ? 38f : 0f);
+        float depth = -(row * FormationSpacingM) - (isSupportTruck ? 40f : isArtyOrSam ? 22f : 0f);
         slotX = anchorX + rightX * lateral + headingX * depth;
         slotZ = anchorZ + rightZ * lateral + headingZ * depth;
     }
 
+    private static bool TryFindNearestFallbackFront(WarModel model, byte side, float nearX, float nearZ, out Front best)
+    {
+        best = null;
+        float bestD2 = float.MaxValue;
+        IReadOnlyList<Front> fronts = model.Fronts;
+        for (int i = 0; i < fronts.Count; i++)
+        {
+            Front f = fronts[i];
+            if (f.Side != side || !f.IsFallbackLine || f.ControlPoints == null || f.ControlPoints.Length < 2)
+                continue;
+            SamplePolyline(f.ControlPoints, 0.5f, out float mx, out float mz, out _, out _);
+            float dx = mx - nearX;
+            float dz = mz - nearZ;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < bestD2)
+            {
+                bestD2 = d2;
+                best = f;
+            }
+        }
+        return best != null;
+    }
+
     private void ResolveFireSupportAnchor(
         WarModel model,
-        Brigade brigade,
+        BattleGroup group,
         Front front,
         Offensive offensive,
+        GroupRuntimeState rt,
         List<GroundVehicle> units,
         float centerX,
         float centerZ,
@@ -986,12 +1259,12 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
                  model.TryGetZone(link.ZoneA, out Zone za) &&
                  model.TryGetZone(link.ZoneB, out Zone zb))
         {
-            Zone enemy = za.Owner == brigade.Side ? zb : za;
+            Zone enemy = za.Owner == group.Side ? zb : za;
             targetX = enemy.X;
             targetZ = enemy.Z;
             hasTarget = true;
         }
-        else if (TryFindNearestZone(model, brigade.Side, hostileOnly: true, centerX, centerZ, out Zone hostile))
+        else if (TryFindNearestZone(model, group.Side, hostileOnly: true, centerX, centerZ, out Zone hostile))
         {
             targetX = hostile.X;
             targetZ = hostile.Z;
@@ -1000,7 +1273,7 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 
         float friendlyX = centerX;
         float friendlyZ = centerZ;
-        if (TryResolveStagingZone(model, brigade, front, centerX, centerZ, out Zone friendly))
+        if (TryResolveStagingZone(model, group, front, centerX, centerZ, out Zone friendly))
         {
             friendlyX = friendly.X;
             friendlyZ = friendly.Z;
@@ -1029,51 +1302,38 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 
         anchorX = targetX + backX * standoffM;
         anchorZ = targetZ + backZ * standoffM;
-        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-        if (level != null && level.roadNetwork != null &&
-            level.roadNetwork.TryGetNearestPoint(new GlobalPosition(anchorX, 0f, anchorZ), out GlobalPosition roadPt, out _, out _))
+        int cellX = (int)MathF.Round(anchorX / 200f);
+        int cellZ = (int)MathF.Round(anchorZ / 200f);
+        long fireKey = ((long)(front != null ? front.Id : 0) << 40) ^ ((long)(cellX & 0xFFFFF) << 20) ^ (uint)(cellZ & 0xFFFFF);
+        if (fireKey == 0) fireKey = 1;
+        if (rt != null && rt.CachedFireAnchorKey == fireKey)
         {
-            float rdx = roadPt.x - anchorX;
-            float rdz = roadPt.z - anchorZ;
-            if (rdx * rdx + rdz * rdz <= 1800f * 1800f)
+            anchorX = rt.CachedFireAnchorX;
+            anchorZ = rt.CachedFireAnchorZ;
+        }
+        else
+        {
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            if (level != null && level.roadNetwork != null &&
+                level.roadNetwork.TryGetNearestPoint(new GlobalPosition(anchorX, 0f, anchorZ), out GlobalPosition roadPt, out _, out _))
             {
-                anchorX = roadPt.x;
-                anchorZ = roadPt.z;
+                float rdx = roadPt.x - anchorX;
+                float rdz = roadPt.z - anchorZ;
+                if (rdx * rdx + rdz * rdz <= 1800f * 1800f)
+                {
+                    anchorX = roadPt.x;
+                    anchorZ = roadPt.z;
+                }
+            }
+            if (rt != null)
+            {
+                rt.CachedFireAnchorKey = fireKey;
+                rt.CachedFireAnchorX = anchorX;
+                rt.CachedFireAnchorZ = anchorZ;
             }
         }
         headingX = -backX;
         headingZ = -backZ;
-    }
-
-    private static void ComputePatrolLeg(
-        WarModel model,
-        Brigade brigade,
-        Front front,
-        float centerX,
-        float centerZ,
-        int legIndex,
-        out float legX,
-        out float legZ)
-    {
-        if (brigade.TargetLinkId > 0 && model.TryGetLink(brigade.TargetLinkId, out Link link) &&
-            model.TryGetZone(link.ZoneA, out Zone za) && model.TryGetZone(link.ZoneB, out Zone zb))
-        {
-            float frac = legIndex == 0 ? 0.25f : legIndex == 1 ? 0.50f : 0.75f;
-            (legX, legZ) = FrontLineGeometry.SampleRoadPath(link.RoadPath, za.X, za.Z, zb.X, zb.Z, frac, out _, out _);
-            return;
-        }
-
-        if (TryResolveStagingZone(model, brigade, front, centerX, centerZ, out Zone z))
-        {
-            float radius = Mathf.Clamp(z.RadiusM * 0.55f, 450f, 900f);
-            float angle = (legIndex % 3) * (2f * Mathf.PI / 3f) + (brigade.Id * 0.35f);
-            legX = z.X + Mathf.Cos(angle) * radius;
-            legZ = z.Z + Mathf.Sin(angle) * radius;
-            return;
-        }
-
-        legX = centerX;
-        legZ = centerZ;
     }
 
     private GlobalPosition ResolveDryDestination(
@@ -1082,31 +1342,43 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         float desiredZ,
         float fallbackX,
         float fallbackZ,
-        ref int raycasts)
+        float approxY,
+        bool allowPathfinderDryFallback,
+        ref int raycasts,
+        ref int dryFallbacks)
     {
-        if (TryResolveTerrainCached(desiredX, desiredZ, ref raycasts, BrigadeSyncRaycastCap, out GlobalPosition snapped))
+        if (TryResolveTerrainCached(desiredX, desiredZ, ref raycasts, GroupSyncRaycastCap, out GlobalPosition snapped))
             return snapped;
 
-        if (gv.pathfinder != null)
+        // Cap expensive synchronous pathfinder.GetDryPosition to at most 1 call per sync tick so cold sync never spikes.
+        if (allowPathfinderDryFallback && dryFallbacks < 1 && raycasts < GroupSyncRaycastCap && gv.pathfinder != null)
         {
+            dryFallbacks++;
+            raycasts += 2;
             GlobalPosition dry = gv.pathfinder.GetDryPosition(
                 gv.GlobalPosition(),
                 new GlobalPosition(desiredX, 0f, desiredZ));
             if (float.IsFinite(dry.x) && float.IsFinite(dry.z) && dry.y >= Datum.LocalSeaY - 0.5f)
+            {
+                long key = SnapCacheKey(desiredX, desiredZ);
+                if (terrainSnapCache.Count >= MaxSnapCacheEntries) terrainSnapCache.Clear();
+                terrainSnapCache[key] = dry;
                 return dry;
+            }
         }
 
-        if ((MathF.Abs(fallbackX - desiredX) > 1f || MathF.Abs(fallbackZ - desiredZ) > 1f) &&
-            TryResolveTerrainCached(fallbackX, fallbackZ, ref raycasts, BrigadeSyncRaycastCap, out GlobalPosition fbSnapped))
+        if (raycasts < GroupSyncRaycastCap &&
+            (MathF.Abs(fallbackX - desiredX) > 1f || MathF.Abs(fallbackZ - desiredZ) > 1f) &&
+            TryResolveTerrainCached(fallbackX, fallbackZ, ref raycasts, GroupSyncRaycastCap, out GlobalPosition fbSnapped))
             return fbSnapped;
 
-        GlobalPosition cur = gv.GlobalPosition();
-        return new GlobalPosition(desiredX, Mathf.Max(cur.y, Datum.LocalSeaY), desiredZ);
+        return new GlobalPosition(desiredX, Mathf.Max(float.IsFinite(approxY) ? approxY : Datum.LocalSeaY, Datum.LocalSeaY), desiredZ);
     }
 
-    private bool DispatchVehicleOrder(
+    private bool DispatchLeaderOrder(
         GroundVehicle gv,
         int instId,
+        GlobalPosition curPos,
         GlobalPosition destPos,
         float distSq,
         bool holdWhenSettled,
@@ -1118,10 +1390,19 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         {
             state = dispatchPool.Count > 0 ? dispatchPool.Pop() : new VehicleDispatchState();
             state.Reset();
+            state.LastProgressX = curPos.x;
+            state.LastProgressZ = curPos.z;
+            state.LastProgressAt = now;
             dispatchByUnit[instId] = state;
         }
+        state.IsExternalRoute = false;
 
-        // Game 0.35: a hold the player orders from the map wins over the regiment's moves until the player lifts it.
+        if (UnitControlState.IsUnitPossessed(gv.persistentID))
+        {
+            state.PendingVehicle = null;
+            return true;
+        }
+
         if (gv.GetHoldOrderedByPlayer())
         {
             state.PendingVehicle = null;
@@ -1129,7 +1410,9 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             return true;
         }
 
-        if (holdWhenSettled && distSq <= settleRadiusM * settleRadiusM)
+        bool leaderSettled = holdWhenSettled && (distSq <= settleRadiusM * settleRadiusM ||
+            (gv.speed < StationarySpeedThresholdMps && distSq <= (settleRadiusM * 1.5f) * (settleRadiusM * 1.5f)));
+        if (leaderSettled)
         {
             state.PendingVehicle = null;
             bool newlyHolding = !state.Holding;
@@ -1147,22 +1430,42 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
             gv.SetHoldPosition(false);
             gv.resetStationary = true;
         }
+        if (IsVehicleSleeping(gv))
+            GroundControlBridge.TryWakeUnit(gv.persistentID, clearHoldPosition: true);
         state.Holding = false;
+
+        // Track actual movement progress so stalled leaders recover after LeaderStallTimeoutS (18 s)
+        // without spamming periodic 6 s repaths while moving smoothly.
+        float progDx = curPos.x - state.LastProgressX;
+        float progDz = curPos.z - state.LastProgressZ;
+        if (progDx * progDx + progDz * progDz >= StallProgressMinMoveM * StallProgressMinMoveM || wasHolding)
+        {
+            state.LastProgressX = curPos.x;
+            state.LastProgressZ = curPos.z;
+            state.LastProgressAt = now;
+        }
 
         float shiftX = destPos.x - state.LastIssuedX;
         float shiftZ = destPos.z - state.LastIssuedZ;
         bool movedSignificantly = !state.HasIssued ||
-            (shiftX * shiftX + shiftZ * shiftZ) > DirectShiftThresholdM * DirectShiftThresholdM;
-        bool dueForRefresh = (now - state.LastIssuedAt) >= DirectReissueIntervalS && distSq > 40f * 40f;
+            (shiftX * shiftX + shiftZ * shiftZ) > WarRules.LeaderRepathShiftM * WarRules.LeaderRepathShiftM;
+        bool stalled = state.HasIssued &&
+            (now - state.LastProgressAt) >= WarRules.LeaderStallTimeoutS &&
+            (now - state.LastIssuedAt) >= WarRules.LeaderStallTimeoutS &&
+            distSq > settleRadiusM * settleRadiusM;
 
-        if (wasHolding || movedSignificantly || dueForRefresh)
+        if (wasHolding || movedSignificantly || stalled)
         {
             state.PendingVehicle = gv;
             state.PendingDestination = destPos;
             state.CommandTime = gv.UnitCommand.GetCommandCached().time;
+            if (stalled) state.LastProgressAt = now;
             routes.Schedule(instId);
         }
-        else state.PendingVehicle = null;
+        else
+        {
+            state.PendingVehicle = null;
+        }
 
         return false;
     }
@@ -1175,12 +1478,18 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         {
             if (!dispatchByUnit.TryGetValue(id, out VehicleDispatchState state)) continue;
             GroundVehicle gv = state.PendingVehicle;
+            bool isExternal = state.IsExternalRoute;
             state.PendingVehicle = null;
+            if (isExternal) state.IsExternalRoute = false;
+
             if (gv == null || !gv.IsServer || gv.disabled || gv.UnitCommand == null ||
-                state.Holding || gv.GetHoldPosition() || gv.IsSlung()) continue;
-            // A player can supersede an AI request while it waits for the next frame.
+                (!isExternal && (state.Holding || gv.GetHoldPosition())) ||
+                gv.IsSlung() || UnitControlState.IsUnitPossessed(gv.persistentID))
+                continue;
+
             UnitCommand.Command command = gv.UnitCommand.GetCommandCached();
-            if (command.FromPlayer && (gv.commandedDestination || command.time != state.CommandTime)) continue;
+            if (command.FromPlayer && (gv.commandedDestination || command.time != state.CommandTime))
+                continue;
 
             GlobalPosition destination = state.PendingDestination;
             issued++;
@@ -1199,25 +1508,27 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         if (issued > MaxRoutesPerFrameObserved) MaxRoutesPerFrameObserved = issued;
     }
 
-    private static float ComputeBrigadeCombatWeight(WarModel model, Brigade brigade, Front front)
+    private static float ComputeGroupCombatWeight(WarModel model, BattleGroup group, Front front)
     {
-        float atk = model.EvaluateStat(WarEffectTargetKind.Side, brigade.Side, "attack_power", 1f, out _);
-        float def = model.EvaluateStat(WarEffectTargetKind.Side, brigade.Side, "defense", 1f, out _);
+        float atk = model.EvaluateStat(WarEffectTargetKind.Side, group.Side, "attack_power", 1f, out _);
+        float def = model.EvaluateStat(WarEffectTargetKind.Side, group.Side, "defense", 1f, out _);
         if (front != null)
         {
             atk *= model.EvaluateStat(WarEffectTargetKind.Front, front.Id, "attack_power", 1f, out _);
             def *= model.EvaluateStat(WarEffectTargetKind.Front, front.Id, "defense", 1f, out _);
         }
-        if (brigade.TargetZoneId > 0)
-            def *= model.EvaluateStat(WarEffectTargetKind.Zone, brigade.TargetZoneId, "defense", 1f, out _);
+        if (group.TargetZoneId > 0)
+            def *= model.EvaluateStat(WarEffectTargetKind.Zone, group.TargetZoneId, "defense", 1f, out _);
 
+        bool attacking = group.Stance == WarGroupStance.Aggressive ||
+            (front != null && front.ExecutePlan &&
+             (front.Posture == WarPosture.Advance || front.Posture == WarPosture.Breakthrough));
         float weight;
-        if (brigade.Stance == WarBrigadeStance.Aggressive ||
-            (front != null && front.Posture == WarPosture.Attack && front.ExecutePlan))
+        if (attacking)
             weight = atk;
-        else if (brigade.Mission == WarBrigadeMission.Garrison ||
-                 brigade.Mission == WarBrigadeMission.Fallback ||
-                 brigade.Stance == WarBrigadeStance.Defensive)
+        else if (group.Mission == WarGroupMission.Garrison ||
+                 group.Mission == WarGroupMission.Fallback ||
+                 group.Stance == WarGroupStance.Defensive)
             weight = def;
         else
             weight = 0.5f * (atk + def);
@@ -1240,8 +1551,6 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         if (rearmAi == null) return;
         if (rearmAi.rearmer != null)
             rearmAi.rearmer.AvailableForMission = false;
-        // Setting ReloadingFromRearmer cleanly exits LeaveDepot/Wait/DrivingRearmMission/DrivingToRestock loops
-        // without removing the passive Rearmer component, so brigade ammo trucks stay with their brigade.
         if (rearmAi.currentState != RearmVehicleAI.AIState.ReloadingFromRearmer)
         {
             rearmAi.UnitToRearm = null;
@@ -1249,21 +1558,28 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         }
     }
 
-    private BrigadeRuntimeState GetOrCreateBrigadeState(int brigadeId)
+    private GroupRuntimeState GetOrCreateGroupState(int groupId)
     {
-        if (!brigadeStates.TryGetValue(brigadeId, out BrigadeRuntimeState state))
+        if (!groupStates.TryGetValue(groupId, out GroupRuntimeState state))
         {
-            state = new BrigadeRuntimeState();
-            brigadeStates[brigadeId] = state;
+            state = new GroupRuntimeState();
+            groupStates[groupId] = state;
         }
         return state;
     }
 
+    private static bool IsVehicleSleeping(GroundVehicle gv) =>
+        gv != null && gv.JobFields.IsCreated && !gv.JobFields.Ref().monoBehaviourEnabled;
+
     private void PruneStaleRuntimeEntries()
     {
         pruneIds.Clear();
-        foreach (int id in dispatchByUnit.Keys)
-            if (!seenDispatchUnits.Contains(id)) pruneIds.Add(id);
+        foreach (KeyValuePair<int, VehicleDispatchState> kv in dispatchByUnit)
+        {
+            if (seenDispatchUnits.Contains(kv.Key)) continue;
+            if (kv.Value.IsExternalRoute && kv.Value.PendingVehicle != null) continue;
+            pruneIds.Add(kv.Key);
+        }
         for (int i = 0; i < pruneIds.Count; i++)
         {
             int id = pruneIds[i];
@@ -1273,14 +1589,20 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
                 removed.Reset();
                 if (dispatchPool.Count < 256) dispatchPool.Push(removed);
             }
-            rearmAiCache.Remove(id);
         }
 
+        // Prune rearmAiCache against ALL live group units (seenIds), not just leaders in dispatchByUnit.
         pruneIds.Clear();
-        foreach (int bId in brigadeStates.Keys)
-            if (!seenBrigadeIds.Contains(bId)) pruneIds.Add(bId);
+        foreach (int id in rearmAiCache.Keys)
+            if (!seenIds.Contains(id)) pruneIds.Add(id);
         for (int i = 0; i < pruneIds.Count; i++)
-            brigadeStates.Remove(pruneIds[i]);
+            rearmAiCache.Remove(pruneIds[i]);
+
+        pruneIds.Clear();
+        foreach (int gId in groupStates.Keys)
+            if (!seenGroupIds.Contains(gId)) pruneIds.Add(gId);
+        for (int i = 0; i < pruneIds.Count; i++)
+            groupStates.Remove(pruneIds[i]);
 
         pruneIds.Clear();
         foreach (KeyValuePair<int, SlotState> kvp in slots)
@@ -1302,17 +1624,17 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
 
     private static bool TryResolveStagingZone(
         WarModel model,
-        Brigade brigade,
+        BattleGroup group,
         Front front,
         float nearX,
         float nearZ,
         out Zone zone)
     {
-        if (brigade.TargetZoneId > 0 && model.TryGetZone(brigade.TargetZoneId, out zone) && zone.Owner == brigade.Side)
+        if (group.TargetZoneId > 0 && model.TryGetZone(group.TargetZoneId, out zone) && zone.Owner == group.Side)
             return true;
-        if (front != null && front.HqZoneId > 0 && model.TryGetZone(front.HqZoneId, out zone) && zone.Owner == brigade.Side)
+        if (front != null && front.HqZoneId > 0 && model.TryGetZone(front.HqZoneId, out zone) && zone.Owner == group.Side)
             return true;
-        return TryFindNearestZone(model, brigade.Side, hostileOnly: false, nearX, nearZ, out zone);
+        return TryFindNearestZone(model, group.Side, hostileOnly: false, nearX, nearZ, out zone);
     }
 
     private static bool TryFindNearestZone(
@@ -1473,83 +1795,6 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         return true;
     }
 
-    private bool ResolveRegimentTarget(
-        WarModel model,
-        Regiment r,
-        out float tx,
-        out float tz,
-        out float fx,
-        out float fz)
-    {
-        tx = tz = fx = fz = 0f;
-        Zone fallbackZone = model.TryGetZone(r.ZoneId, out Zone rz) ? rz : null;
-        if (fallbackZone != null)
-        {
-            fx = fallbackZone.X;
-            fz = fallbackZone.Z;
-        }
-
-        if (frontLookup.TryGetValue(r.FrontId, out Front front) && front.Side != r.Side) front = null;
-        if (front != null && front.Directive.AllowsOffensive &&
-            offensiveByFront.TryGetValue(OffensiveKey(r.Side, r.FrontId), out Offensive off) &&
-            off.PathZoneIds.Length > 0 && WarGeneralAi.CommittedToOperation(model, front, r) &&
-            !WarTheaterRules.IsFrontPlanFrozen(model, front.Id) &&
-            WarSupplyLogic.GetOffensiveSupplyFactor(model, off, front) >= WarSupplyLogic.StallSupplyThreshold)
-        {
-            int targetId = WarGeneralAi.GetCurrentTargetZoneId(model, off);
-            if (model.TryGetZone(targetId, out Zone targetZone) && targetZone.Owner != r.Side)
-            {
-                if (off.Phase == WarOffensivePhase.Attack)
-                {
-                    if (TrySampleLinkPoint(model, r.Side, targetZone, 0.80f, out tx, out tz))
-                        return true;
-                    tx = targetZone.X;
-                    tz = targetZone.Z;
-                    return true;
-                }
-
-                if (off.Phase == WarOffensivePhase.BuildUp)
-                {
-                    if (TrySampleLinkPoint(model, r.Side, targetZone, 0.30f, out tx, out tz))
-                        return true;
-                }
-            }
-        }
-
-        if (front != null && front.LinkIds.Length > 0)
-        {
-            int linkId = front.LinkIds[Math.Abs(r.Id) % front.LinkIds.Length];
-            if (model.TryGetLink(linkId, out Link link) &&
-                model.TryGetZone(link.ZoneA, out Zone za) &&
-                model.TryGetZone(link.ZoneB, out Zone zb))
-            {
-                float ratio = FrontLineGeometry.ComputeStrengthRatio(za.Strength, zb.Strength);
-                float offset = front.Posture == WarPosture.FallBack ? 0.16f
-                    : front.Posture == WarPosture.Attack ? 0.00f
-                    : 0.08f;
-                float biased = za.Owner == r.Side
-                    ? Math.Clamp(ratio - offset, 0.05f, 0.95f)
-                    : Math.Clamp(ratio + offset, 0.05f, 0.95f);
-                (tx, tz) = FrontLineGeometry.SampleRoadPath(link.RoadPath, za.X, za.Z, zb.X, zb.Z, biased, out _, out _);
-                if (fallbackZone == null)
-                {
-                    Zone own = za.Owner == r.Side ? za : zb;
-                    fx = own.X;
-                    fz = own.Z;
-                }
-                return true;
-            }
-        }
-
-        if (fallbackZone != null)
-        {
-            tx = fallbackZone.X;
-            tz = fallbackZone.Z;
-            return true;
-        }
-        return false;
-    }
-
     private static bool TrySampleLinkPoint(
         WarModel model,
         byte side,
@@ -1597,7 +1842,8 @@ internal sealed class WarRegimentSteerer : MonoBehaviour, ISceneService
         vehicle.UnitCommand != null &&
         vehicle.navigateToObjectives &&
         !vehicle.commandedDestination &&
-        !vehicle.IsSlung();
+        !vehicle.IsSlung() &&
+        !UnitControlState.IsUnitPossessed(vehicle.persistentID);
 
     private bool IsEligible(GroundVehicle vehicle) =>
         IsMotionEligible(vehicle) && !GetOrComputeMeta(vehicle.GetInstanceID(), vehicle).IsSupport;

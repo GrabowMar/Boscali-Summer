@@ -23,18 +23,18 @@ internal static class OpsOrders
                 stock.EffectTag, note, stock.MinTier, stock.Enabled, mode);
         return stock.ActionId switch
         {
-            WarOpsActionId.ReconPass => Alt(9, 15, 30, "Single wide image, no refresh"),
-            WarOpsActionId.MoverTracking => Alt(24, 45, 70, "Follow the nearest moving convoy"),
-            WarOpsActionId.TungstenRod => Alt(45, 25, 85, "Starfall disrupts supply links", -0.15f),
+            WarOpsActionId.ReconPass => Alt(10, 20, 30, "Single wide frame across footprint"),
+            WarOpsActionId.MoverTracking => Alt(26, 45, 70, "Lock onto nearest moving convoy"),
+            WarOpsActionId.TungstenRod => Alt(65, 25, 85, "3-rod Starfall cluster disrupts supply links", -0.15f),
             WarOpsActionId.JamRadar => Alt(12, 18, 30, "Brief pulse with double coverage"),
-            WarOpsActionId.CommsBlackout => Alt(32, 20, 75, "Also cut a linked enemy sector"),
-            WarOpsActionId.AdNetDown => Alt(38, 18, 85, "Cut both launch and data services"),
-            WarOpsActionId.WatchPost => Alt(12, 120, 80, "Report moving patrols over a wider area"),
-            WarOpsActionId.Lase => Alt(12, 40, 45, "Prioritize moving ground vehicles"),
-            WarOpsActionId.Sabotage => Alt(18, 75, 80, "Cut supply routes only, spare the site", 0.30f),
+            WarOpsActionId.CommsBlackout => Alt(34, 20, 75, "Also cut a linked enemy sector"),
+            WarOpsActionId.AdNetDown => Alt(48, 18, 85, "Cut both launch and data services"),
+            WarOpsActionId.WatchPost => Alt(15, 120, 80, "Report moving patrols over a wider area"),
+            WarOpsActionId.Lase => Alt(16, 40, 45, "Prioritize moving ground vehicles"),
+            WarOpsActionId.Sabotage => Alt(24, 75, 80, "Cut supply routes only, spare the site", 0.30f),
             WarOpsActionId.Barrage => Alt(12, 14, 30, "Four rounds with a shorter recovery", -0.10f),
-            WarOpsActionId.SmokeEmp => Alt(18, 50, 60, "Smaller, longer lasting screen"),
-            WarOpsActionId.PrecisionStrike => Alt(22, 10, 50, "Strike the sector marker instead of auto-selecting"),
+            WarOpsActionId.SmokeEmp => Alt(20, 50, 60, "Smaller, longer lasting screen"),
+            WarOpsActionId.PrecisionStrike => Alt(28, 10, 50, "Strike the sector marker instead of auto-selecting"),
             _ => throw new ArgumentOutOfRangeException(nameof(stock)),
         };
     }

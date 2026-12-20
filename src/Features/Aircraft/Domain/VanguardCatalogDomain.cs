@@ -216,6 +216,7 @@ internal static class VanguardPrices
             case VanguardKeys.HailstormMount: return VanguardMountMetadata.HailstormEmptyCost;
             case VanguardKeys.DropTankLight: return 0.05f;
             case VanguardKeys.DropTankHeavy: return 0.09f;
+            case VanguardKeys.VeilMount: return VeilProfile.PodCost;
             case VanguardKeys.ViperMount: return 0.75f;
             default: return 0f;
         }

@@ -29,7 +29,10 @@ internal static class AirframesEncyclopediaPatch
             __instance.weaponMounts.RemoveAll(m => m != null && m.jsonKey == NightjarBooster.Key);
             GigaflyArsenal.Unlist(__instance);
             Sv78Template.Unlist(__instance);
+            Rh68Template.Unlist(__instance);
             Kr37Template.Unlist(__instance);
+            Hx42Template.Unlist(__instance);
+            Cb43Template.Unlist(__instance);
             Vanguard2GroundWiring.Unlist(__instance);
             GroundTemplates.Unlist(__instance);
         }
@@ -58,7 +61,10 @@ internal static class AirframesEncyclopediaPatch
             NightjarTemplate.Register(__instance);
             GigaflyTemplate.Register(__instance);
             Sv78Template.Register(__instance);
+            Rh68Template.Register(__instance);
             Kr37Template.Register(__instance);
+            Hx42Template.Register(__instance);
+            Cb43Template.Register(__instance);
             Vanguard2GroundWiring.Register(__instance);
             GroundTemplates.Register(__instance);
             DroneAirframeTemplate.Register(__instance);
@@ -119,7 +125,10 @@ internal static class AirframesHangarAvailabilityPatch
             MegaplaneHangars.Include(__instance);
             NightjarTemplate.IncludeInHangar(__instance);
             Sv78Hangars.Include(__instance);
+            Rh68Hangars.Include(__instance);
             Kr37Hangars.Include(__instance);
+            Hx42Hangars.Include(__instance);
+            Cb43Hangars.Include(__instance);
         }
         catch (Exception e)
         {
@@ -145,7 +154,10 @@ internal static class AirframesSupplyPatch
             SkylarkHangars.MatchSupply(__instance);
             NightjarTemplate.MatchSupply(__instance);
             Sv78Hangars.MatchSupply(__instance);
+            Rh68Hangars.MatchSupply(__instance);
             Kr37Hangars.MatchSupply(__instance);
+            Hx42Hangars.MatchSupply(__instance);
+            Cb43Hangars.MatchSupply(__instance);
         }
         catch (Exception e)
         {

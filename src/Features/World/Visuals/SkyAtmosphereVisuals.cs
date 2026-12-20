@@ -205,6 +205,8 @@ internal sealed class SunDisc
     private GameObject owner;
     private MeshRenderer renderer;
     private Material original, material;
+    private Material fallbackOwner;
+    private Color fallbackBase, fallbackWritten;
     private Camera camera;
     private bool hooked;
 
@@ -221,7 +223,7 @@ internal sealed class SunDisc
             renderer = disc.GetComponent<MeshRenderer>();
             original = renderer != null ? renderer.sharedMaterial : null;
             Shader shader = CanopyShaderBundle.GetSunDiscShader();
-            if (original != null && shader != null)
+            if (original != null && shader != null && shader.isSupported)
             {
                 material = new Material(shader) { name = "Boscali Sun Disc", hideFlags = HideFlags.HideAndDontSave };
                 renderer.sharedMaterial = material;
@@ -237,7 +239,8 @@ internal sealed class SunDisc
         float scale = Peak * SunDiscMath.AboveHorizon(elevation);
         if (material == null) scale *= Mathf.Pow(Mathf.Clamp01(cloudTransmission), 8f);
         Shown = new Color(r * scale, g * scale, b * scale, 1f);
-        (material != null ? material : original).SetColor(EmissionId, Shown);
+        if (material != null) material.SetColor(EmissionId, Shown);
+        else WriteFallbackEmission(Shown);
         if (material != null) material.SetFloat(FallbackId, Mathf.Pow(Mathf.Clamp01(cloudTransmission), 8f));
     }
 
@@ -247,10 +250,34 @@ internal sealed class SunDisc
         material.SetFloat(CloudMaskId, rendering == camera ? 1f : 0f);
     }
 
+    private void WriteFallbackEmission(Color value)
+    {
+        // A missing replacement shader must not leave the native sun permanently
+        // brightened. Only touch the material still owned by this renderer.
+        if (original == null || renderer == null || renderer.sharedMaterial != original ||
+            !original.HasProperty(EmissionId)) { RestoreFallbackEmission(); return; }
+        if (fallbackOwner != original) RestoreFallbackEmission();
+        Color current = original.GetColor(EmissionId);
+        if (fallbackOwner == null || !RainAtmosphere.SameColor(current, fallbackWritten))
+            fallbackBase = current;
+        fallbackOwner = original;
+        fallbackWritten = value;
+        original.SetColor(EmissionId, value);
+    }
+
+    private void RestoreFallbackEmission()
+    {
+        if (fallbackOwner != null && fallbackOwner.HasProperty(EmissionId) &&
+            RainAtmosphere.SameColor(fallbackOwner.GetColor(EmissionId), fallbackWritten))
+            fallbackOwner.SetColor(EmissionId, fallbackBase);
+        fallbackOwner = null;
+    }
+
     internal void Release()
     {
         if (hooked) RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
         hooked = false;
+        RestoreFallbackEmission();
         if (renderer != null && material != null && renderer.sharedMaterial == material) renderer.sharedMaterial = original;
         if (material != null) UnityEngine.Object.Destroy(material);
         owner = null;

@@ -87,10 +87,12 @@ internal static class UrbanArmorPatch
     {
         try
         {
-            if (__instance == null || __result <= 0f || !(__instance is GroundVehicle)) return;
-            int tier = ZoneGarrisonManager.TierAt(__instance.transform.position);
+            if (__result <= 0f || !ZoneGarrisonManager.CachedArmorActive ||
+                !(__instance is GroundVehicle gv) || gv == null)
+                return;
+            int tier = ZoneGarrisonManager.TierForVehicle(gv);
             if (tier < 1) return;
-            __result *= SiegeMath.ArmorMultiplier(tier, ZoneGarrisonManager.SiegeScale);
+            __result *= SiegeMath.ArmorMultiplier(tier, ZoneGarrisonManager.CachedSiegeScale);
         }
         catch (Exception e) { PatchGuard.Report("UrbanCombat.Armor", e); }
     }

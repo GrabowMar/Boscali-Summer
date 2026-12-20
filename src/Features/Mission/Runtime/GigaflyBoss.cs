@@ -216,7 +216,7 @@ internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
     {
         "BZZZ. YOU FLY LIKE A MOTH.",
         "ROTOR WASH? NO. WING WASH.",
-        "ANOTHER BOTTLE, ON THE HOUSE.",
+        "JSID-500 HOT. CATCH THIS SLOPLENT.",
         "STAY STILL. I AM ONLY LOOKING."
     };
 

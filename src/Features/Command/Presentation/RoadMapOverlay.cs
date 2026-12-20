@@ -9,7 +9,7 @@ internal sealed class RoadMapOverlay : MonoBehaviour, ISceneService
     internal static RoadMapOverlay Active { get; private set; }
     private CommandSettings settings;
     public void Configure(CommandSettings config) { Active = this; settings = config; }
-    public bool Available => NetworkSceneSingleton<LevelInfo>.i != null;
+    public bool Available => MfdTerrainRelief.IsDrawing && NetworkSceneSingleton<LevelInfo>.i != null;
     public bool Visible => MfdTerrainRelief.IsDrawing ? SatelliteOverlay.RoadsOn : settings?.MapRoads.Value == true;
     public void SetVisible(bool visible)
     {

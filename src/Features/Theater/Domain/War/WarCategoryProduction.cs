@@ -196,6 +196,41 @@ internal static class WarCategoryProduction
         return new WarOrderResult(true, $"{CategoryName(category)}: {next} pts ({pct:0}%)");
     }
 
+    public static WarOrderResult ApplyEconomyPreset(WarModel model, byte side, WarEconomyPreset preset)
+    {
+        if (model == null || side == 0)
+            return new WarOrderResult(false, "Production unavailable");
+
+        int[] weights = preset switch
+        {
+            WarEconomyPreset.ArmorSurge => ArmorSurgePresetPoints,
+            WarEconomyPreset.AirBlitz => AirBlitzPresetPoints,
+            WarEconomyPreset.Fortress => FortressPresetPoints,
+            _ => DefaultPoints,
+        };
+        string label = preset switch
+        {
+            WarEconomyPreset.ArmorSurge => "Armor Surge",
+            WarEconomyPreset.AirBlitz => "Air Blitz",
+            WarEconomyPreset.Fortress => "Fortress",
+            _ => "Balanced",
+        };
+
+        WarSideState sideState = model.GetOrCreateSideState(side);
+        WarSideCategoryState prod = sideState.Production;
+        for (int i = 0; i < CategoryCount; i++)
+            prod.Points[i] = weights[i];
+        prod.HasSyncedIndustrialEfficiency = false;
+        prod.SyncedIndustrialEfficiencyPct = 0f;
+        WarEconomyModel.TickSide(model, side, 0f, advanceFundsLocally: false);
+        model.MarkDirty();
+        return new WarOrderResult(true, $"Economy preset: {label}");
+    }
+
+    private static readonly int[] ArmorSurgePresetPoints = { 1, 1, 2, 1, 6, 3 };
+    private static readonly int[] AirBlitzPresetPoints = { 1, 1, 5, 5, 1, 1 };
+    private static readonly int[] FortressPresetPoints = { 2, 2, 2, 2, 2, 4 };
+
     public static void RecomputeDerivedMetrics(WarModel model, byte side)
     {
         if (model == null || side == 0) return;
@@ -220,6 +255,20 @@ internal static class WarCategoryProduction
         }
 
         float factoryMult = model.SideStat(side, "factory_output");
+        // Also honor any zone-scoped factory_output bonus on owned Factory zones.
+        int ownedFactoryZones = 0;
+        float zoneFactoryMultSum = 0f;
+        for (int i = 0; i < model.Zones.Count; i++)
+        {
+            Zone z = model.Zones[i];
+            if (z.Owner == side && z.Kind == WarZoneKind.Factory)
+            {
+                ownedFactoryZones++;
+                zoneFactoryMultSum += model.EvaluateStat(WarEffectTargetKind.Zone, z.Id, "factory_output", 1f, out _);
+            }
+        }
+        if (ownedFactoryZones > 0)
+            factoryMult *= Math.Clamp(zoneFactoryMultSum / ownedFactoryZones, 0.25f, 3f);
         prod.ResourceBoostPct = resShare * 200f + (model.SideStat(side, "resource_yield") - 1f) * 100f;
 
         float minResourceEff = 1f;

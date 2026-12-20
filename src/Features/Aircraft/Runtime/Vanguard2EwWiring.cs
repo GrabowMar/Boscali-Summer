@@ -227,6 +227,7 @@ internal static class Vanguard2EwWiring
         }
 
         EnforceMantaHeavyCarriers(encyclopedia);
+        EnforceFighterRemora(encyclopedia);
     }
 
     private static void ApplyMetadata(MissileDefinition def, WeaponInfo info, string name, string shortName, string description, float price)
@@ -329,6 +330,54 @@ internal static class Vanguard2EwWiring
         }
     }
 
+    private static void EnforceFighterRemora(Encyclopedia encyclopedia)
+    {
+        WeaponMount remoraMount = RuntimeStores.FindMount(RemoraCarrierRules.MountKey);
+        if (remoraMount == null) return;
+        for (int i = 0; i < encyclopedia.aircraft.Count; i++)
+        {
+            AircraftDefinition ad = encyclopedia.aircraft[i];
+            if (ad == null || ad.unitPrefab == null) continue;
+            WeaponManager wm = ad.unitPrefab.GetComponentInChildren<WeaponManager>(true);
+            if (wm == null || wm.hardpointSets == null) continue;
+
+            bool changed = false;
+            for (int s = 0; s < wm.hardpointSets.Length; s++)
+            {
+                HardpointSet set = wm.hardpointSets[s];
+                if (set == null || set.weaponOptions == null) continue;
+                if (RemoraCarrierRules.ShouldPruneStation(ad.jsonKey, s))
+                {
+                    if (set.weaponOptions.Remove(remoraMount)) changed = true;
+                }
+                else if (RemoraCarrierRules.IsAddedFighterStation(ad.jsonKey, s) &&
+                         !set.weaponOptions.Contains(remoraMount) &&
+                         StationFitGate.Admits(ad, set, remoraMount))
+                {
+                    set.weaponOptions.Add(remoraMount);
+                    changed = true;
+                }
+            }
+            if (!changed) continue;
+            List<Aircraft> live = UnitRegistry.allAircraft;
+            for (int k = 0; k < live.Count; k++)
+            {
+                Aircraft ac = live[k];
+                if (ac == null || ac.definition != ad || ac.weaponManager == null || ac.weaponManager.hardpointSets == null) continue;
+                HardpointSet[] liveSets = ac.weaponManager.hardpointSets;
+                for (int s = 0; s < liveSets.Length && s < wm.hardpointSets.Length; s++)
+                {
+                    HardpointSet ls = liveSets[s];
+                    if (ls == null || ls.weaponOptions == null) continue;
+                    if (RemoraCarrierRules.ShouldPruneStation(ad.jsonKey, s))
+                        ls.weaponOptions.Remove(remoraMount);
+                    else if (wm.hardpointSets[s].weaponOptions.Contains(remoraMount) && !ls.weaponOptions.Contains(remoraMount))
+                        ls.weaponOptions.Add(remoraMount);
+                }
+            }
+        }
+    }
+
     private static void TrySwapStoreArt(Transform missileRoot, string artName)
     {
         Transform old = missileRoot.Find("VanguardVisual");
@@ -346,7 +395,45 @@ internal static class Vanguard2EwWiring
                 else component.transform.SetParent(art.transform, true);
             }
         }
+        else if (artName == StoreArt.Saker)
+        {
+            StripSakerLaunchSled(art);
+        }
         if (old != null) Object.DestroyImmediate(old.gameObject);
         art.name = "VanguardVisual";
+    }
+
+    // StoreArt.Saker carries the full stowed cargo sled (Deck, LatchL/R, roller tracks) for the hold mount.
+    // In flight, lift Kite onto VanguardVisual, center Kite's pivot on the missile origin, drop the sled, and
+    // rebuild the LODGroup so no destroyed sled renderers remain referenced.
+    private static void StripSakerLaunchSled(GameObject art)
+    {
+        Transform kite = StoreArt.Joint(art.transform, "Kite");
+        if (kite == null) return;
+        kite.SetParent(art.transform, worldPositionStays: true);
+        kite.localPosition = Vector3.zero;
+        for (int i = art.transform.childCount - 1; i >= 0; i--)
+        {
+            Transform child = art.transform.GetChild(i);
+            if (child != kite) Object.DestroyImmediate(child.gameObject);
+        }
+        if (!art.TryGetComponent(out LODGroup group)) return;
+        var lod0 = new List<Renderer>();
+        var lod1 = new List<Renderer>();
+        var lod2 = new List<Renderer>();
+        foreach (MeshRenderer mr in kite.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            string n = mr.gameObject.name;
+            if (n.EndsWith("_LOD1", StringComparison.Ordinal)) lod1.Add(mr);
+            else if (n.EndsWith("_LOD2", StringComparison.Ordinal)) lod2.Add(mr);
+            else lod0.Add(mr);
+        }
+        group.SetLODs(new[]
+        {
+            new LOD(0.06f, lod0.ToArray()),
+            new LOD(0.015f, lod1.ToArray()),
+            new LOD(0.002f, lod2.ToArray()),
+        });
+        group.RecalculateBounds();
     }
 }

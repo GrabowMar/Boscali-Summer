@@ -102,12 +102,13 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
     protected override void SetShown(bool visible)
     {
         base.SetShown(visible);
-        CommandOverlayState.IndustryVisible = visible && IndustryVisible;
+        CommandOverlayState.IndustryVisible = visible && (MfdTerrainRelief.IsDrawing || IndustryVisible);
     }
 
     protected override void Tick()
     {
         bool flat = !MfdTerrainRelief.IsDrawing;
+        CommandOverlayState.IndustryVisible = !flat || IndustryVisible;
         if (graphic.enabled != flat) { graphic.enabled = flat; nextRefresh = 0f; }
         Sample(!flat);
     }
@@ -158,7 +159,11 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
             }
 
         if (satellite) ReadSupplyLinks();
-        else RouteToFront();
+        else
+        {
+            ReadSupplyLinks();
+            if (linkCount == 0) RouteToFront();
+        }
         if (graphic != null && !satellite)
             graphic.SetSource(this, dynamicMap, IndustryVisible, SupplyVisible,
                 settings != null ? settings.OverlayOpacity.Value : .35f);
@@ -348,6 +353,14 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
             Mix(ref h, (ulong)source.siteCount);
             Mix(ref h, (ulong)source.truckCount);
             Mix(ref h, (ulong)source.routeCount);
+            Mix(ref h, (ulong)source.linkCount);
+            if (WarState.Available) Mix(ref h, (ulong)(uint)WarState.TopologyRevision);
+            for (int i = 0; i < source.linkCount; i++)
+            {
+                WarLinkView lk = source.supplyLinks[i].Link;
+                Mix(ref h, (ulong)(uint)lk.Id);
+                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(lk.SupplyFlow * 100f));
+            }
             for (int i = 0; i < source.siteCount; i++)
             {
                 Site s = source.sites[i];
@@ -407,13 +420,57 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
 
             if (supply)
             {
-                for (int i = 0; i < owner.siteCount; i++)
+                if (owner.linkCount > 0)
                 {
-                    if (!owner.routed[i]) continue;
-                    Vector3 s = owner.sites[i].Position;
-                    Vector2 e = owner.routeEnds[i];
-                    if (Project(s.x, s.z, projection, active, out Vector2 a) && Project(e.x, e.y, projection, active, out Vector2 b))
-                        Dashed(vh, a, b, 6f * px, 4f * px, .55f * px, px, friendly.WithAlpha(ink * .8f));
+                    Color weakCol = AvTheme.RailCaution.WithAlpha(ink * .92f);
+                    Color strongCol = AvTheme.RailInfo.WithAlpha(ink * .86f);
+                    for (int i = 0; i < owner.linkCount; i++)
+                    {
+                        var entry = owner.supplyLinks[i];
+                        WarLinkView link = entry.Link;
+                        Color linkCol = link.SupplyFlow <= .30f ? weakCol : strongCol;
+                        float half = (.55f + .35f * Mathf.Clamp01(link.SupplyFlow)) * px;
+                        if (!link.IsSeaOrAirFallback && link.RoadPath != null && link.RoadPath.Length >= 2)
+                        {
+                            WarPoint[] road = link.RoadPath;
+                            float minStepSq = 12f * px * px;
+                            bool hasPrev = false;
+                            Vector2 prev = default;
+                            for (int j = 0; j < road.Length; j++)
+                            {
+                                if (!Project(road[j].X, road[j].Z, projection, active, out Vector2 cur))
+                                {
+                                    hasPrev = false;
+                                    continue;
+                                }
+                                if (!hasPrev)
+                                {
+                                    prev = cur;
+                                    hasPrev = true;
+                                    continue;
+                                }
+                                if (j != road.Length - 1 && (cur - prev).sqrMagnitude < minStepSq) continue;
+                                MapStroke.Segment(vh, prev, cur, half, px, linkCol);
+                                prev = cur;
+                            }
+                        }
+                        else if (Project(entry.A.X, entry.A.Z, projection, active, out Vector2 a) &&
+                                 Project(entry.B.X, entry.B.Z, projection, active, out Vector2 b))
+                        {
+                            Dashed(vh, a, b, 7f * px, 5f * px, .55f * px, px, linkCol);
+                        }
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < owner.siteCount; i++)
+                    {
+                        if (!owner.routed[i]) continue;
+                        Vector3 s = owner.sites[i].Position;
+                        Vector2 e = owner.routeEnds[i];
+                        if (Project(s.x, s.z, projection, active, out Vector2 a) && Project(e.x, e.y, projection, active, out Vector2 b))
+                            Dashed(vh, a, b, 6f * px, 4f * px, .55f * px, px, friendly.WithAlpha(ink * .8f));
+                    }
                 }
                 for (int i = 0; i < owner.truckCount; i++)
                 {

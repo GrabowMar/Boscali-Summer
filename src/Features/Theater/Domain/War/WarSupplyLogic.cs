@@ -29,6 +29,7 @@ internal static class WarSupplyLogic
         CollectOwnedSides(model, sides);
 
         bool anyDirty = false;
+        bool strengthChanged = false;
         Dictionary<int, float> zoneSupply = tZoneSupply ??= new Dictionary<int, float>(32);
         zoneSupply.Clear();
         for (int i = 0; i < model.Zones.Count; i++)
@@ -45,20 +46,21 @@ internal static class WarSupplyLogic
             if (z.Owner != 0 && nextSupply <= CutOffSupplyThreshold && dt > 0f && z.Strength > MinCutOffStrength)
                 nextStrength = MathF.Max(MinCutOffStrength, z.Strength - CutOffStrengthDrainPerSec * dt);
 
-            if (MathF.Abs(z.Supply - nextSupply) > WarRules.StrengthChangeEpsilon ||
-                MathF.Abs(z.Strength - nextStrength) > WarRules.StrengthChangeEpsilon)
+            bool supplyDelta = MathF.Abs(z.Supply - nextSupply) > WarRules.StrengthChangeEpsilon;
+            bool strDelta = MathF.Abs(z.Strength - nextStrength) > WarRules.StrengthChangeEpsilon;
+            if (supplyDelta || strDelta)
             {
                 z.Supply = nextSupply;
                 z.Strength = nextStrength;
                 anyDirty = true;
+                if (strDelta) strengthChanged = true;
             }
         }
 
-        if (anyDirty)
-        {
-            model.RebuildFrontGeometry();
-            model.MarkGeometryDirty();
-        }
+        if (strengthChanged)
+            model.MarkZoneMetricsChanged();
+        else if (anyDirty)
+            model.MarkCountersDirty();
 
         for (int s = 0; s < sides.Count; s++)
             UpdateSidePool(model, sides[s], dt);

@@ -19,6 +19,17 @@ internal struct OpsLaunchWire
     public float X, Z, Start, End;
 }
 
+internal struct OpsSatelliteWire
+{
+    public byte Side;
+    public byte Tier;
+    public float StationX, StationZ;
+    public float BurnFromX, BurnFromZ;
+    public float BurnStart, BurnEnd;
+    public float BurnCooldownUntil;
+    public float DazzledUntil;
+}
+
 internal struct OpsJamWire
 {
     public byte JammerSide;
@@ -118,6 +129,28 @@ internal sealed class OpsBaseWire
     }
 }
 
+internal readonly struct OpsLedgerWire
+{
+    public readonly ulong Owner;
+    public readonly float Balance;
+    public readonly float Cap;
+    public readonly float RankPerMin;
+    public readonly float FobPerMin;
+    public readonly byte Rank;
+
+    public float TotalPerMin => RankPerMin + FobPerMin;
+
+    public OpsLedgerWire(ulong owner, float balance, float cap, float rankPerMin, float fobPerMin, byte rank)
+    {
+        Owner = owner;
+        Balance = balance;
+        Cap = cap;
+        RankPerMin = rankPerMin;
+        FobPerMin = fobPerMin;
+        Rank = rank;
+    }
+}
+
 [NetworkMessage]
 internal struct OpsSnapshotMessage
 {
@@ -128,6 +161,8 @@ internal struct OpsSnapshotMessage
     public OpsJamWire[] Jams;
     public OpsBaseWire[] Bases;
     public OpsLaunchWire[] Launches;
+    public OpsSatelliteWire[] Satellites;
+    public OpsLedgerWire[] Ledgers;
 }
 
 [NetworkMessage]
@@ -168,8 +203,10 @@ internal struct OpsBaseOrderMessage
 
 internal sealed class OpsNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 10;
+    public const byte ProtocolVersion = 12;
     private const int MaxLaunches = 16;
+    private const int MaxSatellites = 16;
+    private const int MaxLedgers = 64;
 
     private const float CallIntervalSeconds = 0.35f;
     private const int MaxSites = 128;
@@ -252,6 +289,8 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         Jams = owner.ExportActiveJams(),
         Bases = owner.ExportBasesForSide(peerSide),
         Launches = owner.ExportLaunches(peerSide),
+        Satellites = owner.ExportSatellitesForSide(peerSide),
+        Ledgers = owner.ExportLedgersForSide(peerSide),
     };
 
     internal bool SendCallRequest(
@@ -300,7 +339,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (msg.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender)) return;
-        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases, msg.Launches, msg.OpsWithoutFob);
+        owner.ApplyRemoteSnapshot(msg.Revision, msg.Sites, msg.Jams, msg.Bases, msg.Launches, msg.Satellites, msg.OpsWithoutFob, msg.Ledgers);
     }
 
     internal void ReceiveCallRequest(INetworkPlayer sender, OpsCallRequestMessage msg)
@@ -450,6 +489,37 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             w.WriteSingle(Finite(a.Z));
             w.WriteSingle(Finite(a.Start));
             w.WriteSingle(Finite(a.End));
+        }
+
+        int satC = Math.Min(msg.Satellites?.Length ?? 0, MaxSatellites);
+        w.WriteByte((byte)satC);
+        for (int i = 0; i < satC; i++)
+        {
+            OpsSatelliteWire sat = msg.Satellites[i];
+            w.WriteByte(sat.Side);
+            w.WriteByte(sat.Tier);
+            w.WriteSingle(Finite(sat.StationX));
+            w.WriteSingle(Finite(sat.StationZ));
+            w.WriteSingle(Finite(sat.BurnFromX));
+            w.WriteSingle(Finite(sat.BurnFromZ));
+            w.WriteSingle(Finite(sat.BurnStart));
+            w.WriteSingle(Finite(sat.BurnEnd));
+            w.WriteSingle(Finite(sat.BurnCooldownUntil));
+            w.WriteSingle(Finite(sat.DazzledUntil));
+        }
+
+        OpsLedgerWire[] ledgers = msg.Ledgers ?? Array.Empty<OpsLedgerWire>();
+        int ledC = Math.Min(ledgers.Length, MaxLedgers);
+        w.WriteByte((byte)ledC);
+        for (int i = 0; i < ledC; i++)
+        {
+            OpsLedgerWire l = ledgers[i];
+            w.WriteUInt64(l.Owner);
+            w.WriteSingle(Finite(l.Balance));
+            w.WriteSingle(Finite(l.Cap));
+            w.WriteSingle(Finite(l.RankPerMin));
+            w.WriteSingle(Finite(l.FobPerMin));
+            w.WriteByte(l.Rank);
         }
     }
 
@@ -668,10 +738,44 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
                 Side = r.ReadByte(), X = Finite(r.ReadSingle()), Z = Finite(r.ReadSingle()),
                 Start = Finite(r.ReadSingle()), End = Finite(r.ReadSingle()),
             };
+
+        int satC = r.ReadByte();
+        if (satC > MaxSatellites) return default;
+        var satellites = satC > 0 ? new OpsSatelliteWire[satC] : Array.Empty<OpsSatelliteWire>();
+        for (int i = 0; i < satC; i++)
+            satellites[i] = new OpsSatelliteWire
+            {
+                Side = r.ReadByte(),
+                Tier = Math.Min(r.ReadByte(), OpsDoctrine.MaxLevel),
+                StationX = Finite(r.ReadSingle()),
+                StationZ = Finite(r.ReadSingle()),
+                BurnFromX = Finite(r.ReadSingle()),
+                BurnFromZ = Finite(r.ReadSingle()),
+                BurnStart = Finite(r.ReadSingle()),
+                BurnEnd = Finite(r.ReadSingle()),
+                BurnCooldownUntil = Finite(r.ReadSingle()),
+                DazzledUntil = Finite(r.ReadSingle()),
+            };
+
+        int ledC = r.ReadByte();
+        if (ledC > MaxLedgers) return default;
+        var ledgers = ledC > 0 ? new OpsLedgerWire[ledC] : Array.Empty<OpsLedgerWire>();
+        for (int i = 0; i < ledC; i++)
+        {
+            ulong owner = r.ReadUInt64();
+            float balance = MathF.Max(0f, Finite(r.ReadSingle()));
+            float cap = MathF.Max(0f, Finite(r.ReadSingle()));
+            float rankPerMin = MathF.Max(0f, Finite(r.ReadSingle()));
+            float fobPerMin = MathF.Max(0f, Finite(r.ReadSingle()));
+            byte rank = Math.Min(r.ReadByte(), (byte)OpsEconomy.MaxRank);
+            ledgers[i] = new OpsLedgerWire(owner, balance, cap, rankPerMin, fobPerMin, rank);
+        }
+
         return new OpsSnapshotMessage
         {
             Protocol = protocol, Revision = rev, OpsWithoutFob = opsWithoutFob,
-            Sites = sites, Jams = jams, Bases = bases, Launches = launches,
+            Sites = sites, Jams = jams, Bases = bases, Launches = launches, Satellites = satellites,
+            Ledgers = ledgers,
         };
     }
 

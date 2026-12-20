@@ -511,6 +511,10 @@ internal static class WarTheaterRules
         model.RemoveEffectsBySource(src);
         AddEff(model, src, WarEffectTargetKind.Front, target.Id, "plan", WarEffectOp.Freeze, 0f, until, "HQ Destroyed (120s Freeze)");
 
+        for (int i = 0; i < model.Groups.Count; i++)
+            if (model.Groups[i].FrontId == target.Id && model.Groups[i].Side == target.Side)
+                model.Groups[i].Readiness = Zone.Clamp01(model.Groups[i].Readiness - 0.20f);
+
         for (int i = 0; i < model.Regiments.Count; i++)
             if (model.Regiments[i].FrontId == target.Id && model.Regiments[i].Side == target.Side)
                 model.Regiments[i].Readiness = Zone.Clamp01(model.Regiments[i].Readiness - 0.20f);
@@ -735,18 +739,36 @@ internal static class WarTheaterRules
                 }
             }
 
-            // CAS support for active frontline brigades pressing hostile sectors.
-            for (int i = 0; i < model.Brigades.Count && count < 6; i++)
+            // CAS support for active frontline Battle Groups pressing hostile sectors.
+            if (model.Groups.Count > 0)
             {
-                Brigade b = model.Brigades[i];
-                if (b.Side != side || b.AliveCount <= 0) continue;
-                if (b.Mission != WarBrigadeMission.Frontline && b.Mission != WarBrigadeMission.MicroOverride) continue;
-                if (b.TargetZoneId == 0 || !model.TryGetZone(b.TargetZoneId, out Zone bz) || bz.Owner == side) continue;
-                if (HasTagId(model, side, "cas:", bz.Id)) continue;
-                AddContract(model, side, WarContractKind.Cas, bz.Id, b.FrontId, 0, $"cas:{bz.Id}",
-                    $"CAS Support {bz.Name}", $"Support {b.Name} assaulting {bz.Name}.",
-                    bz.Name, bz.X, bz.Z, Math.Max(2500f, bz.RadiusM), 950, 95, model.GameTime + 480f);
-                count++;
+                for (int i = 0; i < model.Groups.Count && count < 6; i++)
+                {
+                    BattleGroup g = model.Groups[i];
+                    if (g.Side != side || g.AliveCount <= 0 || g.Mission != WarGroupMission.Frontline) continue;
+                    if (g.TargetZoneId == 0 || !model.TryGetZone(g.TargetZoneId, out Zone gz) || gz.Owner == side) continue;
+                    if (HasTagId(model, side, "cas:", gz.Id)) continue;
+                    AddContract(model, side, WarContractKind.Cas, gz.Id, g.FrontId, 0, $"cas:{gz.Id}",
+                        $"CAS Support {gz.Name}", $"Support {g.Name} assaulting {gz.Name}.",
+                        gz.Name, gz.X, gz.Z, Math.Max(2500f, gz.RadiusM), 950, 95, model.GameTime + 480f);
+                    count++;
+                }
+            }
+            else
+            {
+                // PHASE-2C-REMOVE legacy Brigade fallback
+                for (int i = 0; i < model.Brigades.Count && count < 6; i++)
+                {
+                    Brigade b = model.Brigades[i];
+                    if (b.Side != side || b.AliveCount <= 0) continue;
+                    if (b.Mission != WarBrigadeMission.Frontline) continue;
+                    if (b.TargetZoneId == 0 || !model.TryGetZone(b.TargetZoneId, out Zone bz) || bz.Owner == side) continue;
+                    if (HasTagId(model, side, "cas:", bz.Id)) continue;
+                    AddContract(model, side, WarContractKind.Cas, bz.Id, b.FrontId, 0, $"cas:{bz.Id}",
+                        $"CAS Support {bz.Name}", $"Support {b.Name} assaulting {bz.Name}.",
+                        bz.Name, bz.X, bz.Z, Math.Max(2500f, bz.RadiusM), 950, 95, model.GameTime + 480f);
+                    count++;
+                }
             }
 
             // Urban siege support contracts for observed or frontline urban zones.

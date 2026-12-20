@@ -57,6 +57,10 @@ internal static class SelectionArea
                 CursorFlags.Dialogue | CursorFlags.Loading)) != 0 ||
             CommsState.BlocksBoxSelection || InputFieldChecker.InsideInputField || MapTool.Typing() ||
             MapTool.QuickMapOwnsInput || MapTool.QuickMapActive || MapPicker.IsBusy ||
+            UnitControlState.IsFireControlMapActive ||
+            CommandOverlayState.ActiveStrTool != StrMapTool.None ||
+            StrCommanderController.IsDragging ||
+            StrMapHitLayer.HoveredKind != StrMapHitKind.None ||
             MfdMapInteractions.ShiftHeld() || MfdMapInteractions.ControlHeld() ||
             Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) ||
             Input.GetMouseButton(1) || Input.GetMouseButtonUp(1) || Input.GetMouseButton(2) ||

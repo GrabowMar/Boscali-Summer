@@ -256,6 +256,7 @@ internal static class MfdRailPatch
     {
         try
         {
+            MfdReliefUnitIconPatch.FlushClustered();
             MfdPanelDock.SyncSurfaceVisibility(__instance == null
                 ? null
                 : MfdPanelInstaller.ResolveMfd(__instance.maximizedMapCanvas));

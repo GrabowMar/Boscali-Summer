@@ -16,8 +16,6 @@ internal static partial class MenuGame
 
     public static void Reset()
     {
-        flareOwner = null;
-        flareEjectors = null;
         bayDoorOwner = null;
         bayDoors = null;
         vtolOwner = null;
@@ -29,8 +27,6 @@ internal static partial class MenuGame
         unitScratch.Clear();
         missileScratch.Clear();
         ExternalRadialBridge.Reset();
-        GeneralRadialBridge.Reset();
-        OpsRadialBridge.Reset();
     }
 
     private static MenuWorld ReadWorld()
@@ -43,19 +39,18 @@ internal static partial class MenuGame
         Guarded(w, "weapons", ReadWeapons);
         Guarded(w, "defence", ReadDefence);
         Guarded(w, "view", ReadView);
-        Guarded(w, "board", ReadBoard);
         Guarded(w, "cabin", ReadCabin);
         Guarded(w, "targets", ReadTargets);
         Guarded(w, "support", ReadSupport);
         Guarded(w, "skylark", ReadSkylark);
         Guarded(w, "sv78", ReadSv78);
+        Guarded(w, "rh68", ReadRh68);
         Guarded(w, "kr37", ReadKr37);
+        Guarded(w, "cb43", ReadCb43);
         Guarded(w, "radio", ReadRadio);
         Guarded(w, "comms", ReadComms);
         Guarded(w, "wing", ReadWing);
         Guarded(w, "filters", ReadFilters);
-        Guarded(w, "general", GeneralRadialBridge.Read);
-        Guarded(w, "ops", OpsRadialBridge.Read);
         return w;
     }
 

@@ -342,7 +342,80 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
             WingCommands.CycleSpacing,
             () => WingCommands.Refit(WingScope.Wing),
             () => Wing != null && Wing.CanRescue(null, out _),
-            () => WingCommands.Rescue(WingScope.Wing));
+            () => WingCommands.Rescue(WingScope.Wing),
+            CanRecallToBay,
+            RecallToBayBlock,
+            RecallToBay);
+    }
+
+    private bool CanRecallToBay() =>
+        AircraftCapabilityState.CarrierBay.Available && AircraftCapabilityState.CarrierBay.TryRead(out _);
+
+    private string RecallToBayBlock()
+    {
+        if (!AircraftCapabilityState.CarrierBay.Available || !AircraftCapabilityState.CarrierBay.TryRead(out CarrierBayStatus status))
+            return "NO CARRIER BAY";
+        if (!GameAccess.IsServer()) return status.RecallBlocked;
+        if (AircraftCapabilityState.CarrierBay.OpenDockSlots() <= 0)
+            return status.RecallBlocked ?? "NO OPEN BAY SLOTS";
+        WingService w = Wing;
+        if (w != null)
+        {
+            for (int i = 0; i < w.Members.Count; i++)
+            {
+                WingMember m = w.Members[i];
+                if (m != null && !m.Released && m.Alive && m.Aircraft != null &&
+                    AircraftCapabilityState.CarrierBay.CanDockAircraft(m.Aircraft))
+                    return null;
+            }
+        }
+        return status.RecallBlocked ?? "NO DOCKABLE FIGHTER";
+    }
+
+    private void RecallToBay()
+    {
+        if (!AircraftCapabilityState.CarrierBay.Available || !AircraftCapabilityState.CarrierBay.TryRead(out CarrierBayStatus status))
+            return;
+        if (!GameAccess.IsServer())
+        {
+            AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.Recall);
+            return;
+        }
+        int open = AircraftCapabilityState.CarrierBay.OpenDockSlots();
+        int docked = 0;
+        WingService w = Wing;
+        if (open > 0 && w != null && w.Members.Count > 0)
+        {
+            var candidates = new List<WingMember>(w.Members.Count);
+            for (int i = 0; i < w.Members.Count; i++)
+            {
+                WingMember m = w.Members[i];
+                if (m != null && !m.Released && m.Alive && m.Aircraft != null &&
+                    AircraftCapabilityState.CarrierBay.CanDockAircraft(m.Aircraft))
+                    candidates.Add(m);
+            }
+            if (candidates.Count > 1 && w.Player != null)
+            {
+                Vector3 carrierPos = w.Player.transform.position;
+                candidates.Sort((a, b) =>
+                    (a.Aircraft.transform.position - carrierPos).sqrMagnitude
+                        .CompareTo((b.Aircraft.transform.position - carrierPos).sqrMagnitude));
+            }
+            for (int i = 0; i < candidates.Count && docked < open; i++)
+            {
+                WingMember m = candidates[i];
+                Aircraft fighter = m.Aircraft;
+                w.Release(m, "docking in Groza");
+                if (AircraftCapabilityState.CarrierBay.DockAircraft(fighter))
+                    docked++;
+            }
+        }
+        if (docked > 0)
+            WingToast.Show(docked == 1 ? "Fighter returning to bay" : $"{docked} fighters returning to bay");
+        if (docked < open && status.RecallBlocked == null)
+            AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.Recall);
+        else if (docked == 0)
+            AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.Recall);
     }
 
     private bool CanCallWingman()

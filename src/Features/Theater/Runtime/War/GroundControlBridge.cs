@@ -1,19 +1,45 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
+using NuclearOption.Jobs;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 
 namespace BoscaliSummer.Features.Theater.Runtime.War;
 
 /// <summary>
-/// Server-side brigade control metadata for a single live ground unit.
-/// DirectDestPos is stored in GlobalPosition coordinates (GlobalPosition.AsVector3())
-/// so distance checks remain invariant across floating-origin shifts.
+/// Server-side lobotomy and group-steering flags for a War-managed ground unit.
+/// Read O(1) by Harmony patches in Features/Theater/Patches/TheaterOps.
+/// </summary>
+[Flags]
+internal enum GroundLobotomyFlags : byte
+{
+    None            = 0,
+    ManagedByWar    = 1 << 0,
+    IsGroupLeader   = 1 << 1,
+    IsGroupFollower = 1 << 2,
+    IsSensorLead    = 1 << 3,
+    SettledHold     = 1 << 4,
+    FarLod          = 1 << 5,
+    SuppressSidecar = 1 << 6,
+}
+
+/// <summary>
+/// Server-side Battle Group control and lobotomy metadata for a single live ground unit.
+/// DirectDestPos and SlotWorldTarget are stored in GlobalPosition coordinates
+/// (GlobalPosition.AsVector3()) so distance checks remain invariant across floating-origin shifts.
 /// </summary>
 internal struct GroundUnitControlEntry
 {
-    public WarBrigadeStance Stance;
-    public PersistentID FocusTargetId;
+    public int GroupId;
+    public WarGroupStance GroupStance;
+    public GroundLobotomyFlags Flags;
+    public PersistentID LeaderId;
+    public Vector3 SlotWorldTarget;
+    public float SlotUpdatedAt;
+    public bool IsOnBridgeOrRoad;
     public bool ManagedSupport;
     public float DamageWeightMult;
     public bool DirectWaypointActive;
@@ -440,29 +466,54 @@ internal static class GroundControlBridge
     private static readonly Dictionary<PersistentID, GroundUnitControlEntry> units =
         new Dictionary<PersistentID, GroundUnitControlEntry>(512);
     private static readonly HashSet<PersistentID> managedSupport = new HashSet<PersistentID>(128);
+    private static readonly HashSet<uint> clusteredGroundIds = new HashSet<uint>(512);
     private static readonly List<PersistentID> pruneScratch = new List<PersistentID>(128);
+    private static readonly List<PersistentID> wakeScratch = new List<PersistentID>(32);
 
     internal static readonly TrenchWarDirectiveFeed TrenchDirectives = new TrenchWarDirectiveFeed();
 
     internal static bool HasAnyControl => units.Count > 0;
     internal static bool HasManagedSupport => managedSupport.Count > 0;
+    internal static int ManagedUnitCount => units.Count;
 
-    internal static void SetUnitControl(
+    internal static int FollowerCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (GroundUnitControlEntry entry in units.Values)
+                if ((entry.Flags & GroundLobotomyFlags.IsGroupFollower) != 0)
+                    count++;
+            return count;
+        }
+    }
+
+    internal static void SetGroupUnitControl(
         PersistentID id,
-        WarBrigadeStance stance,
-        PersistentID focusTargetId,
-        bool isManagedSupport,
+        int groupId,
+        WarGroupStance stance,
+        GroundLobotomyFlags flags,
         float damageWeightMult,
+        PersistentID leaderId,
+        Vector3 slotWorldTarget,
+        float slotUpdatedAt,
+        bool isOnBridgeOrRoad,
         bool directWaypointActive,
         Vector3 directDestGlobalPos)
     {
         if (!id.IsValid) return;
 
+        bool suppressSidecar = (flags & GroundLobotomyFlags.SuppressSidecar) != 0;
         var entry = new GroundUnitControlEntry
         {
-            Stance = stance,
-            FocusTargetId = focusTargetId,
-            ManagedSupport = isManagedSupport,
+            GroupId = groupId,
+            GroupStance = stance,
+            Flags = flags,
+            LeaderId = leaderId,
+            SlotWorldTarget = slotWorldTarget,
+            SlotUpdatedAt = slotUpdatedAt,
+            IsOnBridgeOrRoad = isOnBridgeOrRoad,
+            ManagedSupport = suppressSidecar,
             DamageWeightMult = NormalizeWeight(damageWeightMult),
             DirectWaypointActive = directWaypointActive,
             DirectDestPos = directDestGlobalPos,
@@ -476,16 +527,153 @@ internal static class GroundControlBridge
 
         GroundUnitControlEntry sanitized = entry;
         sanitized.DamageWeightMult = NormalizeWeight(entry.DamageWeightMult);
+
+        bool suppress = sanitized.ManagedSupport || (sanitized.Flags & GroundLobotomyFlags.SuppressSidecar) != 0;
+        sanitized.ManagedSupport = suppress;
+        if (suppress) sanitized.Flags |= GroundLobotomyFlags.SuppressSidecar;
+
         units[id] = sanitized;
-        if (sanitized.ManagedSupport) managedSupport.Add(id);
+        if (suppress) managedSupport.Add(id);
         else managedSupport.Remove(id);
     }
+
+    internal static void SetLobotomyFlags(PersistentID id, GroundLobotomyFlags flags)
+    {
+        if (!id.IsValid) return;
+        GroundUnitControlEntry entry = GetOrDefault(id);
+        entry.Flags = flags;
+        bool suppress = (flags & GroundLobotomyFlags.SuppressSidecar) != 0;
+        entry.ManagedSupport = suppress;
+        units[id] = entry;
+        if (suppress) managedSupport.Add(id);
+        else managedSupport.Remove(id);
+    }
+
+    internal static void SetFollowerSlot(
+        PersistentID id,
+        PersistentID leaderId,
+        Vector3 slotWorldTarget,
+        float now,
+        bool isOnBridgeOrRoad)
+    {
+        if (!id.IsValid || !units.TryGetValue(id, out GroundUnitControlEntry entry)) return;
+        entry.LeaderId = leaderId;
+        entry.SlotWorldTarget = slotWorldTarget;
+        entry.SlotUpdatedAt = now;
+        entry.IsOnBridgeOrRoad = isOnBridgeOrRoad;
+        units[id] = entry;
+    }
+
+    private static readonly AccessTools.FieldRef<object, bool> TargetDetectorActivatedRef =
+        Reflect.FieldRef<bool>(typeof(TargetDetector), "activated");
+
+    internal static bool TryWakeUnit(PersistentID id, bool clearHoldPosition = false)
+    {
+        if (!id.IsValid) return false;
+
+        bool woke = false;
+        if (units.TryGetValue(id, out GroundUnitControlEntry entry) &&
+            (entry.Flags & GroundLobotomyFlags.SettledHold) != 0)
+        {
+            entry.Flags &= ~GroundLobotomyFlags.SettledHold;
+            units[id] = entry;
+            woke = true;
+        }
+
+        if (GameAccess.IsServer() &&
+            UnitRegistry.TryGetUnit(id, out Unit unit) &&
+            unit != null && !unit.disabled &&
+            unit is GroundVehicle gv)
+        {
+            if (gv.JobFields.IsCreated)
+            {
+                ref GroundVehicleFields fields = ref gv.JobFields.Ref();
+                if (!fields.monoBehaviourEnabled)
+                {
+                    fields.monoBehaviourEnabled = true;
+                    woke = true;
+                }
+            }
+
+            gv.resetStationary = true;
+
+            if (clearHoldPosition && gv.GetHoldPosition())
+                gv.SetHoldPosition(false);
+
+            if (clearHoldPosition)
+            {
+                TargetDetector detector = gv.GetComponent<TargetDetector>();
+                if (detector != null && TargetDetectorActivatedRef != null)
+                    TargetDetectorActivatedRef(detector) = true;
+            }
+        }
+
+        return woke;
+    }
+
+    internal static void WakeAndRelease(PersistentID id)
+    {
+        if (!id.IsValid) return;
+        TryWakeUnit(id, clearHoldPosition: true);
+        units.Remove(id);
+        managedSupport.Remove(id);
+    }
+
+    internal static void WakeGroup(int groupId, bool clearHoldPosition = false)
+    {
+        if (groupId <= 0 || units.Count == 0) return;
+
+        wakeScratch.Clear();
+        foreach (KeyValuePair<PersistentID, GroundUnitControlEntry> kv in units)
+        {
+            if (kv.Value.GroupId == groupId)
+                wakeScratch.Add(kv.Key);
+        }
+
+        for (int i = 0; i < wakeScratch.Count; i++)
+            TryWakeUnit(wakeScratch[i], clearHoldPosition);
+        wakeScratch.Clear();
+    }
+
+    internal static void SetClusteredGroundUnits(IReadOnlyList<WarGroupView> groups)
+    {
+        clusteredGroundIds.Clear();
+        if (groups == null) return;
+        for (int i = 0; i < groups.Count; i++)
+        {
+            int[] unitIds = groups[i].UnitIds;
+            if (unitIds == null || unitIds.Length == 0) continue;
+            for (int j = 0; j < unitIds.Length; j++)
+            {
+                int raw = unitIds[j];
+                if (raw > 0) clusteredGroundIds.Add((uint)raw);
+            }
+        }
+    }
+
+    internal static void SetClusteredGroundUnitIds(IReadOnlyCollection<int> unitIds)
+    {
+        clusteredGroundIds.Clear();
+        if (unitIds == null) return;
+        foreach (int raw in unitIds)
+            if (raw > 0) clusteredGroundIds.Add((uint)raw);
+    }
+
+    internal static bool IsClusteredGroundUnit(uint persistentId) =>
+        persistentId != 0u && clusteredGroundIds.Count > 0 &&
+        !UnitControlState.IsUnitPossessed(new PersistentID { Id = persistentId }) &&
+        clusteredGroundIds.Contains(persistentId);
+
+    internal static bool IsClusteredGroundUnit(PersistentID id) =>
+        id.IsValid && IsClusteredGroundUnit(id.Id);
 
     internal static void SetManagedSupport(PersistentID id, bool isManaged)
     {
         if (!id.IsValid) return;
         GroundUnitControlEntry entry = GetOrDefault(id);
         entry.ManagedSupport = isManaged;
+        if (isManaged) entry.Flags |= GroundLobotomyFlags.SuppressSidecar;
+        else entry.Flags &= ~GroundLobotomyFlags.SuppressSidecar;
         units[id] = entry;
         if (isManaged) managedSupport.Add(id);
         else managedSupport.Remove(id);
@@ -545,7 +733,7 @@ internal static class GroundControlBridge
 
     internal static bool TryGetControl(PersistentID id, out GroundUnitControlEntry entry)
     {
-        if (!id.IsValid || units.Count == 0)
+        if (!id.IsValid || units.Count == 0 || UnitLobotomyRuntime.IsPossessedFast(id))
         {
             entry = default;
             return false;
@@ -555,7 +743,8 @@ internal static class GroundControlBridge
 
     internal static bool TryGetDirectDest(PersistentID id, out Vector3 dest)
     {
-        if (id.IsValid && units.Count > 0 && units.TryGetValue(id, out GroundUnitControlEntry entry) &&
+        if (id.IsValid && units.Count > 0 && !UnitLobotomyRuntime.IsPossessedFast(id) &&
+            units.TryGetValue(id, out GroundUnitControlEntry entry) &&
             entry.DirectWaypointActive)
         {
             dest = entry.DirectDestPos;
@@ -566,7 +755,7 @@ internal static class GroundControlBridge
     }
 
     internal static bool IsManagedSupport(PersistentID id) =>
-        id.IsValid && managedSupport.Count > 0 && managedSupport.Contains(id);
+        id.IsValid && managedSupport.Count > 0 && !UnitLobotomyRuntime.IsPossessedFast(id) && managedSupport.Contains(id);
 
     internal static float DefensiveCapFor(Unit targetCandidate, float weaponMaxRange)
     {
@@ -582,19 +771,16 @@ internal static class GroundControlBridge
 
     internal static float GetOpportunityScale(Unit analyzer, TrackingInfo trackingInfo)
     {
-        if (analyzer == null || !analyzer.persistentID.IsValid || units.Count == 0) return 1f;
+        if (analyzer == null || !analyzer.persistentID.IsValid || units.Count == 0 ||
+            UnitLobotomyRuntime.IsPossessedFast(analyzer.persistentID)) return 1f;
         if (!units.TryGetValue(analyzer.persistentID, out GroundUnitControlEntry entry)) return 1f;
-        if (entry.Stance == WarBrigadeStance.HoldFire) return 0f;
+        if (entry.GroupStance == WarGroupStance.HoldFire) return 0f;
 
         float scale = NormalizeWeight(entry.DamageWeightMult);
-        bool isFocus = trackingInfo != null && entry.FocusTargetId.IsValid && trackingInfo.id == entry.FocusTargetId;
-        if (isFocus)
-            return scale * FocusTargetOpportunityBoost;
-
-        if (entry.Stance == WarBrigadeStance.Aggressive)
+        if (entry.GroupStance == WarGroupStance.Aggressive)
             return scale * AggressiveOpportunityBoost;
 
-        if (entry.Stance == WarBrigadeStance.Defensive && trackingInfo != null)
+        if (entry.GroupStance == WarGroupStance.Defensive && trackingInfo != null)
         {
             if (trackingInfo.TryGetUnit(out Unit candidate) && candidate != null)
             {
@@ -616,7 +802,9 @@ internal static class GroundControlBridge
     {
         units.Clear();
         managedSupport.Clear();
+        clusteredGroundIds.Clear();
         pruneScratch.Clear();
+        wakeScratch.Clear();
         TrenchDirectives.Reset();
     }
 
@@ -625,8 +813,7 @@ internal static class GroundControlBridge
         if (units.TryGetValue(id, out GroundUnitControlEntry existing)) return existing;
         return new GroundUnitControlEntry
         {
-            Stance = WarBrigadeStance.Balanced,
-            FocusTargetId = PersistentID.None,
+            GroupStance = WarGroupStance.Balanced,
             DamageWeightMult = 1f,
         };
     }

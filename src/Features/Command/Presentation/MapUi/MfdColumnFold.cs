@@ -52,10 +52,25 @@ internal static class MfdColumnFold
         if (keepCommander)
         {
             CommandOverlayState.SetCommanderMode(true);
-            CommandOverlayState.StrPlanning = true;
         }
 
         MfdSinglePanelPatch.Reset();
+        MfdRailPatch.ReLayoutNow();
+        MfdRail.Refresh();
+    }
+
+    internal static void ExitCommander()
+    {
+        MfdPage str = MfdPages.Find(MfdSlots.Str);
+        MFDScreen strScreen = str != null ? str.Screen : null;
+        bool closingStr = strScreen != null && strScreen.isActive;
+        if (closingStr) strScreen.CloseScreen(Screen.width * Vector3.left);
+        if (IsStrScreen(Selected)) Selected = null;
+        Folded = true;
+        CardsHidden = false;
+        CommandOverlayState.SetCommanderMode(false);
+        MfdReliefUnitIconPatch.FlushClustered();
+        if (closingStr) MfdSinglePanelPatch.Reset();
         MfdRailPatch.ReLayoutNow();
         MfdRail.Refresh();
     }
@@ -74,7 +89,6 @@ internal static class MfdColumnFold
     internal static void OpenStrTab(int tabIndex)
     {
         CommandOverlayState.SetCommanderMode(true);
-        CommandOverlayState.StrPlanning = true;
         CardsHidden = false;
         Folded = false;
         MfdPage str = MfdPages.Find(MfdSlots.Str);

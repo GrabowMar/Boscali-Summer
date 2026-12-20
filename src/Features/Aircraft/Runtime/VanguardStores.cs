@@ -284,6 +284,7 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
     }
 
     private int labelledMounts;
+    private int labelledAircraft;
     private bool labelledSettled;
 
     private bool Drifted()
@@ -291,7 +292,9 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
         Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
         if (encyclopedia == null) return false;
         // Settling re-labels once: the Remora rack art waits for the stores that clone its mount.
-        if (encyclopedia.weaponMounts.Count != labelledMounts || RuntimeStores.Settled != labelledSettled) return true;
+        if (encyclopedia.weaponMounts.Count != labelledMounts ||
+            encyclopedia.aircraft.Count != labelledAircraft ||
+            RuntimeStores.Settled != labelledSettled) return true;
         foreach (MissileDefinition def in encyclopedia.missiles)
             if (def != null && def.jsonKey == VanguardKeys.MaldX)
                 return def.value != VanguardPrices.Munition(VanguardKeys.MaldX) || def.unitName != VanguardLabels.MaldXName;
@@ -306,6 +309,7 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
         labelledSettled = RuntimeStores.Settled;
         VanguardLabels.Apply(encyclopedia, allWeaponInfos);
         labelledMounts = encyclopedia.weaponMounts.Count;
+        labelledAircraft = encyclopedia.aircraft.Count;
         foreach (MissileDefinition def in encyclopedia.missiles)
         {
             float price = def != null ? VanguardPrices.Munition(def.jsonKey) : 0f;
@@ -1332,10 +1336,11 @@ internal static class MantaStore
         foreach (MountedMissile station in mount.prefab.GetComponentsInChildren<MountedMissile>(true))
         {
             station.info = info;
-            if (UseArt(station.transform, folded: true)) continue;
+            if (UseArt(station.transform, folded: true, mount.prefab.transform)) continue;
             Transform visual = station.transform.Find("VanguardVisual");
             if (visual != null) visual.localScale *= MantaRules.Scale;
         }
+        StationFitGate.Invalidate(mount);
     }
 
     internal static void EnsureRegistered(bool byGame)
@@ -1354,7 +1359,7 @@ internal static class MantaStore
         objects.RegisterPrefab(prefab.GetComponent<NetworkIdentity>());
     }
 
-    private static bool UseArt(Transform parent, bool folded)
+    private static bool UseArt(Transform parent, bool folded, Transform mountRoot = null)
     {
         if (StoreArt.Prefab(StoreArt.Manta) == null) return false;
         Transform old = parent.Find("VanguardVisual");
@@ -1364,10 +1369,21 @@ internal static class MantaStore
         GameObject art = StoreArt.Spawn(StoreArt.Manta, parent);
         art.name = "VanguardVisual";
         if (folded) WeaponArticulation.FoldManta(art.transform, parent, 180f);
-        // Donor Remora's upward-folded wings sit ~0.35 m above the pylon root; drop Manta's solid dorsal hull
-        // 0.29 m lower so Skin clears the carrier's wing undersurface while retaining >= 0.25 m runway clearance.
-        if (folded && had && StoreArt.Bounds(parent, art.transform, out Bounds now))
-            art.transform.localPosition = new Vector3(before.center.x - now.center.x, before.max.y - 0.29f - now.max.y, before.center.z - now.center.z);
+        // Seat Manta's folded dorsal hull directly against the mount root (+0.04 m) so it clears the carrier wing
+        // undersurface independently of donor Remora's height while preserving maximum runway clearance.
+        if (folded && StoreArt.Bounds(parent, art.transform, out Bounds now))
+        {
+            float shiftX = had ? before.center.x - now.center.x : -now.center.x;
+            float shiftZ = had ? before.center.z - now.center.z : -now.center.z;
+            art.transform.localPosition += new Vector3(shiftX, 0f, shiftZ);
+
+            Transform frame = mountRoot != null ? mountRoot : parent;
+            if (StoreArt.Bounds(frame, art.transform, out Bounds inFrame))
+            {
+                Vector3 worldShiftY = frame.TransformVector(new Vector3(0f, 0.04f - inFrame.max.y, 0f));
+                art.transform.localPosition += parent.InverseTransformVector(worldShiftY);
+            }
+        }
         if (!folded)
             foreach (Collider c in parent.GetComponentsInChildren<Collider>(true))
                 switch (c)

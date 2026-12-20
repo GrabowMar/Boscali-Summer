@@ -77,7 +77,8 @@ internal sealed class NavalFrontService : MonoBehaviour, ISceneService
         out GlobalPosition destination)
     {
         destination = default;
-        bool host = ship != null && ship.IsServer && !ship.disabled && Enabled;
+        if (ship == null || UnitControlState.IsUnitPossessed(ship.persistentID)) return false;
+        bool host = ship.IsServer && !ship.disabled && Enabled;
         FactionHQ hq = host ? ship.NetworkHQ : null;
         Task task = null;
         bool hasTask = hq != null && tasks.TryGetValue(hq, out task) &&
@@ -136,6 +137,7 @@ internal static class NavalFrontChooseTargetPatch
     {
         NavalFrontService service = NavalFrontService.Active;
         if (Failed || __instance == null || ___ship == null || service == null ||
+            UnitControlState.IsUnitPossessed(___ship.persistentID) ||
             ___ship.weaponStations == null || ___ship.weaponStations.Count == 0 ||
             __instance.state == ShipAI.ShipAIState.launching ||
             __instance.state == ShipAI.ShipAIState.returning ||

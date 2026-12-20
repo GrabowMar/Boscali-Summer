@@ -599,6 +599,30 @@ finish
             TestRunner.AssertNear(l2, l3, 1e-6f, "EAR3 line matches EAR2 exactly");
         });
 
+        TestRunner.Run("AresMath.StrikeDropProfile: nuclear airbursts, ballistic fuse, cruise dive & standard drop", () =>
+        {
+            AresDropProfile nuke250 = AresMath.StrikeDropProfile(true, 16f, 500f, false, 0f, false);
+            TestRunner.Assert(!nuke250.PreArm, "250kt bomb lets OpticalSeekerBomb arm after armDelay for native airburst");
+            TestRunner.Assert(nuke250.SpawnHeightM > 3000f, $"250kt spawn height must exceed 16s fall + 500m fuse (got {nuke250.SpawnHeightM})");
+            TestRunner.Assert(nuke250.DownwardSpeedMps <= 15f, "250kt drops slowly so fall time exceeds armDelay");
+            TestRunner.AssertEqual(0f, nuke250.CustomAirburstHeightM, "250kt uses native altitudeFuseHeight");
+
+            AresDropProfile nuke1kt = AresMath.StrikeDropProfile(true, 8f, 150f, false, 0f, false);
+            TestRunner.Assert(!nuke1kt.PreArm, "1.5kt bomb lets OpticalSeekerBomb arm natively");
+            TestRunner.Assert(nuke1kt.SpawnHeightM >= 1800f, $"1.5kt spawn height >= 1800m (got {nuke1kt.SpawnHeightM})");
+
+            AresDropProfile tacNuke = AresMath.StrikeDropProfile(false, 0f, 0f, true, 250f, false);
+            TestRunner.Assert(!tacNuke.PreArm, "Ballistic airburst does not pre-arm");
+            TestRunner.Assert(tacNuke.SpawnHeightM >= 3600f && tacNuke.DownwardSpeedMps >= 300f, "Ballistic airburst dives fast from high altitude");
+            TestRunner.AssertEqual(250f, tacNuke.CustomAirburstHeightM, "Ballistic airburst preserves 250m fuse height");
+
+            AresDropProfile cruise = AresMath.StrikeDropProfile(false, 0f, 0f, false, 0f, true);
+            TestRunner.Assert(cruise.PreArm && cruise.DownwardSpeedMps >= 200f, "Cruise missile stays well above 100 m/s stall threshold");
+
+            AresDropProfile standard = AresMath.StrikeDropProfile(true, 0f, 0f, false, 0f, false);
+            TestRunner.Assert(standard.PreArm && standard.SpawnHeightM == 1500f && standard.DownwardSpeedMps == 80f, "Standard bomb keeps 1500m / 80 m/s drop");
+        });
+
         TestRunner.EndSuite();
     }
 }

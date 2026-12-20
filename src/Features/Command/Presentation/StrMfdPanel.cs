@@ -5,6 +5,7 @@ using NuclearOption.Networking;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -14,28 +15,26 @@ using BoscaliSummer.Features.Command.Presentation.Str;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-// STR MFD (4-Tab HoI4 Theater Drawer):
-//   0: ARMY:        Theater strip, Frontlines + direct map tools + EXECUTE, persistent Brigades & Standing Missions
-//   1: PRODUCTION:  Unified Factory Pool, Strategic Resources, 6-category allocator, Live Stockpile Ledger, Brigade Deployment
-//   2: COMMAND:     Theater Doctrine selector & Fixed Officer Chain of Command (HQ / Front / Factory / City / Map Pick)
-//   3: INTEL:       100% pure read-only scrollable dashboard (Balance, Fronts/Trenches/Sieges, FOW Recon, Modifiers/Assets/Events)
+// STR MFD (3-Tab Macro Theater Command Console):
+//   0: THEATER    — Canonical Momentum strip, Front Sectors (4 postures + priority + ATTACK/DEFEND), Battle Groups (frontline-first)
+//   1: AIR & OPS  — Standing Air Doctrine, Target Bar + 6 single LAUNCH buttons, Live Air Packages, OPS Quick Link
+//   2: HQ & INTEL — Theater Doctrine (above fold), 4 Economy Presets + Resources, 6 Macro Battle Group Deploy Cards, FOW Theater Digest
 internal sealed partial class StrMfdPanel : MfdPage
 {
-    private const int TabArmy = 0;
-    private const int TabProduction = 1;
-    private const int TabCommand = 2;
-    private const int TabIntel = 3;
-    private const int TabCount = 4;
-    private const float CausalDisplaySeconds = 9f;
+    private const int TabTheater = 0;
+    private const int TabAirOps = 1;
+    private const int TabHqIntel = 2;
+    private const int TabCount = 3;
+    private const float OrderFeedbackSeconds = 6f;
 
     private readonly CommandSettings settings;
     private readonly StrGeneralSeatScratch scratch = new StrGeneralSeatScratch();
+    private readonly List<int> selectedGroupScratch = new List<int>(16);
     private readonly List<AvPart>[] liveParts =
     {
         new List<AvPart>(16),
         new List<AvPart>(16),
-        new List<AvPart>(16),
-        new List<AvPart>(24),
+        new List<AvPart>(20),
     };
     private readonly AvNote[] offlineNotes = new AvNote[TabCount];
 
@@ -46,16 +45,19 @@ internal sealed partial class StrMfdPanel : MfdPage
     private StrHostSeatBand hostBand;
 
     private int selectedFrontId;
-    private int selectedBrigadeId;
+    private int selectedGroupId;
     private bool liveShown = true;
     private string lastOfflineNote = string.Empty;
     private bool lastOrderAccepted = true;
+    private string localOrderMessage = string.Empty;
+    private float localOrderUntil;
     private bool overlayDirty;
     private int lastWarRev = -1;
+    private int lastTopoRev = -1;
+    private int lastCountersRev = -1;
     private int lastPage = -1;
     private byte lastSide;
-    private string lastCausal = string.Empty;
-    private float nextPeriodicRefresh;
+    private float nextClockTick;
     private float nextAppointCheck;
     private byte appointCheckSide;
     private bool appointExpanded;
@@ -64,10 +66,9 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     internal StrMfdPanel(CommandSettings config)
         : base(MfdSlots.Str, MfdStrings.Theater.Title, "BoscaliStrategic.Screen", true, MfdMount.Claim,
-            (AvIcon.Swords, "ARMY"),
-            (AvIcon.BuildingFactory, "PRODUCTION"),
-            (AvIcon.Star, "COMMAND"),
-            (AvIcon.Radar2, "INTEL"))
+            (AvIcon.Swords, "THEATER"),
+            (AvIcon.Plane, "AIR & OPS"),
+            (AvIcon.BuildingFactory, "HQ & INTEL"))
     {
         Rail = new MfdRailInfo(MfdStrings.Theater.TitleUpper, AvIcon.Territory, MfdRailGroup.War, 0);
         settings = config;
@@ -80,13 +81,19 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     protected override float RefreshInterval => 0f;
 
+    private static bool IsSingleplayerDirect() =>
+        GameManager.gameState == GameState.SinglePlayer && MissionProfile.AllowsModule("living-war");
+
+    private static bool CanCommandNow(WarSeatView seat, bool seated) =>
+        seated || (IsSingleplayerDirect() && !seat.HasPlayerSeat && seat.LocalCanTake);
+
     protected override void Clear()
     {
         CommandOverlayState.StrFrontPicked -= PickFrontPin;
         CommandOverlayState.CommanderModeChanged -= OnOverlayStateChanged;
         CommandOverlayState.StrSelectionChanged -= OnOverlayStateChanged;
+        CommandOverlayState.WarLayersChanged -= OnOverlayStateChanged;
         CommandOverlayState.SetCommanderMode(false);
-        CommandOverlayState.StrPlanning = false;
         CommandOverlayState.ProductionVisible = false;
         if (CommandOverlayState.ResourceFilter.HasValue)
             CommandOverlayState.ShowResources(true);
@@ -100,6 +107,7 @@ internal sealed partial class StrMfdPanel : MfdPage
             Console.PageChanged -= OnPageChanged;
 
         WarState.ClearActivePreview();
+        StrGeneralSeatModel.ResetMomentumTrend();
 
         for (int i = 0; i < TabCount; i++)
         {
@@ -111,22 +119,23 @@ internal sealed partial class StrMfdPanel : MfdPage
         foldButton = null;
         hostBand = null;
 
-        ClearArmyParts();
-        ClearProductionParts();
-        ClearCommandParts();
-        ClearIntelParts();
+        ClearTheaterParts();
+        ClearAirOpsParts();
+        ClearHqIntelParts();
 
         selectedFrontId = 0;
-        selectedBrigadeId = 0;
+        selectedGroupId = 0;
         CommandOverlayState.SetSelectedFrontId(0);
-        CommandOverlayState.ClearSelectedBrigades();
+        CommandOverlayState.ClearSelectedGroups();
+        CommandOverlayState.SetSelectedAirPackage(0);
         liveShown = true;
         lastOfflineNote = string.Empty;
+        localOrderMessage = string.Empty;
+        localOrderUntil = 0f;
         overlayDirty = false;
-        lastWarRev = lastPage = -1;
+        lastWarRev = lastTopoRev = lastCountersRev = lastPage = -1;
         lastSide = 0;
-        lastCausal = string.Empty;
-        nextPeriodicRefresh = 0f;
+        nextClockTick = 0f;
         nextAppointCheck = 0f;
         appointCheckSide = 0;
         appointExpanded = false;
@@ -160,12 +169,12 @@ internal sealed partial class StrMfdPanel : MfdPage
         CommandOverlayState.StrFrontPicked += PickFrontPin;
         CommandOverlayState.CommanderModeChanged += OnOverlayStateChanged;
         CommandOverlayState.StrSelectionChanged += OnOverlayStateChanged;
+        CommandOverlayState.WarLayersChanged += OnOverlayStateChanged;
 
         console.SetEyebrow(MfdStrings.Theater.War);
-        console.SetTabTip(TabArmy, "Manage frontlines, direct map drawing tools, execution plans, and standing brigade missions.");
-        console.SetTabTip(TabProduction, "Allocate factory points, inspect strategic resources and stockpiles, and deploy brigades.");
-        console.SetTabTip(TabCommand, "Enact theater doctrine and assign faction officers to Theater HQ, fronts, factories, or cities.");
-        console.SetTabTip(TabIntel, "Read-only theater intelligence dashboard: force balance, trenches, urban sieges, and FOW recon.");
+        console.SetTabTip(TabTheater, "Frontline sectors, 1-click postures, and Battle Group assignments.");
+        console.SetTabTip(TabAirOps, "Standing air doctrine, 1-click formation launches, live air packages, and OPS link.");
+        console.SetTabTip(TabHqIntel, "Theater doctrine, economy presets, Battle Group deployment, and FOW digest.");
 
         seatButton = AvControl.Make(console.Root, new AvControl.Spec(MfdStrings.Theater.TakeSeat, OnSeatToggleClicked, AvButtonStyle.Quiet));
         seatButton.SingleLine();
@@ -173,7 +182,7 @@ internal sealed partial class StrMfdPanel : MfdPage
 
         foldButton = AvControl.Make(console.Root, new AvControl.Spec(string.Empty, OnFoldDrawerClicked, AvButtonStyle.Quiet, AvIcon.Minimize));
         foldButton.Bracket = 0f;
-        AvTip.Set(foldButton.Rect, "Fold the STR drawer to see the full map. Commander Mode and the map toolbar stay active.");
+        AvTip.Set(foldButton.Rect, "Fold the STR drawer to view the full map. Commander Mode and the map toolbar stay active.");
 
         seatBand = new StrSeatHeaderBand(console.Root, seatButton, foldButton);
         console.HeaderRight(seatBand, 244f);
@@ -197,10 +206,9 @@ internal sealed partial class StrMfdPanel : MfdPage
             });
         }
 
-        ComposeArmyTab(console);
-        ComposeProductionTab(console);
-        ComposeCommandTab(console);
-        ComposeIntelTab(console);
+        ComposeTheaterTab(console);
+        ComposeAirOpsTab(console);
+        ComposeHqIntelTab(console);
     }
 
     private T Live<T>(int tab, T part) where T : AvPart
@@ -232,7 +240,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         bool visible = Visible;
         bool warUp = WarState.Available;
         byte side = warUp ? WarState.LocalSide : (byte)0;
-        int currentPage = Console != null ? Console.CurrentPage : TabArmy;
+        int currentPage = Console != null ? Console.CurrentPage : TabTheater;
 
         if (!visible)
         {
@@ -241,14 +249,12 @@ internal sealed partial class StrMfdPanel : MfdPage
             if (!foldedCommanderAlive)
             {
                 if (CommandOverlayState.CommanderMode) CommandOverlayState.SetCommanderMode(false);
-                CommandOverlayState.StrPlanning = false;
                 if (CommandOverlayState.ResourceFilter.HasValue)
                     CommandOverlayState.ShowResources(true);
             }
-            else
+            else if (!CommandOverlayState.CommanderMode)
             {
-                if (!CommandOverlayState.CommanderMode) CommandOverlayState.SetCommanderMode(true);
-                CommandOverlayState.StrPlanning = true;
+                CommandOverlayState.SetCommanderMode(true);
             }
             return;
         }
@@ -256,29 +262,55 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (warUp && side != 0)
         {
             if (!CommandOverlayState.CommanderMode) CommandOverlayState.SetCommanderMode(true);
-            CommandOverlayState.StrPlanning = true;
         }
-        else
+        else if (CommandOverlayState.CommanderMode)
         {
-            if (CommandOverlayState.CommanderMode) CommandOverlayState.SetCommanderMode(false);
-            CommandOverlayState.StrPlanning = false;
+            CommandOverlayState.SetCommanderMode(false);
         }
-        CommandOverlayState.ProductionVisible = warUp && side != 0 && currentPage == TabProduction;
+        CommandOverlayState.ProductionVisible = warUp && side != 0 && currentPage == TabHqIntel;
 
         int warRev = warUp ? WarState.Revision : -1;
+        int topoRev = warUp ? WarState.TopologyRevision : -1;
+        int countersRev = warUp ? WarState.CountersRevision : -1;
         float now = Time.unscaledTime;
 
-        bool dirty = overlayDirty ||
-                     warRev != lastWarRev ||
-                     currentPage != lastPage ||
-                     side != lastSide ||
-                     !string.Equals(WarState.LastCausalSentence, lastCausal, StringComparison.Ordinal) ||
-                     now >= nextPeriodicRefresh;
-        if (!dirty) return;
+        bool feedbackExpired = !string.IsNullOrEmpty(localOrderMessage) && now >= localOrderUntil;
+        if (feedbackExpired) localOrderMessage = string.Empty;
 
-        overlayDirty = false;
-        nextPeriodicRefresh = now + 0.35f;
-        Refresh();
+        bool dirty = overlayDirty ||
+                     feedbackExpired ||
+                     warRev != lastWarRev ||
+                     topoRev != lastTopoRev ||
+                     countersRev != lastCountersRev ||
+                     currentPage != lastPage ||
+                     side != lastSide;
+
+        if (dirty)
+        {
+            overlayDirty = false;
+            nextClockTick = now + 1f;
+            Refresh();
+            return;
+        }
+
+        if (warUp && side != 0 && now >= nextClockTick)
+        {
+            nextClockTick = now + 1f;
+            TickClocks(currentPage, side);
+        }
+    }
+
+    private void TickClocks(int currentPage, byte side)
+    {
+        if (currentPage == TabAirOps)
+        {
+            TickAirOpsClock(side);
+        }
+        else if (currentPage == TabHqIntel)
+        {
+            WarSnapshotView snap = WarState.ViewerSnapshot;
+            TickHqIntelClocks(in snap, side);
+        }
     }
 
     public override void Refresh()
@@ -292,21 +324,19 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (lastSide != side)
         {
             selectedFrontId = 0;
-            selectedBrigadeId = 0;
-            selectedGeneralId = 0;
-            deploySpawnZoneId = 0;
-            deployTargetFrontId = -1;
+            selectedGroupId = 0;
             appointExpanded = false;
+            localOrderMessage = string.Empty;
+            StrGeneralSeatModel.ResetMomentumTrend();
         }
-        if (lastPage == TabProduction && currentPage != TabProduction && CommandOverlayState.ResourceFilter.HasValue)
+        if (lastPage == TabHqIntel && currentPage != TabHqIntel && CommandOverlayState.ResourceFilter.HasValue)
             CommandOverlayState.ShowResources(true);
-        if (currentPage == TabIntel)
-            appointExpanded = false;
 
         lastSide = side;
         lastWarRev = warUp ? WarState.Revision : -1;
+        lastTopoRev = warUp ? WarState.TopologyRevision : -1;
+        lastCountersRev = warUp ? WarState.CountersRevision : -1;
         lastPage = currentPage;
-        lastCausal = WarState.LastCausalSentence;
 
         if (!warUp || side == 0)
         {
@@ -316,19 +346,16 @@ internal sealed partial class StrMfdPanel : MfdPage
 
         ShowLive(true, null);
 
-        WarSnapshotView snap = WarState.Snapshot;
+        WarSnapshotView snap = WarState.ViewerSnapshot;
         WarSeatView seat = WarState.GetSeat(side);
         bool seated = seat.HasPlayerSeat && seat.LocalCanTake;
+        bool canCommand = CanCommandNow(seat, seated);
 
         BindSeatBand(seat, seated);
         BindHostBand(seat);
 
         StrGeneralSeatModel.CollectSideFronts(in snap, side, scratch.Fronts);
-        StrGeneralSeatModel.CollectSideRegiments(in snap, side, scratch.Regiments);
-        StrGeneralSeatModel.CollectSideBrigades(in snap, side, scratch.Brigades);
-        StrGeneralSeatModel.CollectSideGenerals(WarState.ReadGenerals(side), in snap, side, scratch.Generals);
 
-        // Sync map selections into drawer state cleanly.
         int mapFrontId = CommandOverlayState.SelectedFrontId;
         if (mapFrontId > 0 && FindFront(mapFrontId).Id != 0)
             selectedFrontId = mapFrontId;
@@ -336,44 +363,45 @@ internal sealed partial class StrMfdPanel : MfdPage
             selectedFrontId = StrGeneralSeatModel.PickDefaultFrontId(in snap, side, selectedFrontId);
         CommandOverlayState.SetSelectedFrontId(selectedFrontId);
 
-        int mapBrigadeId = CommandOverlayState.PrimarySelectedBrigadeId;
-        if (mapBrigadeId > 0 && FindBrigade(mapBrigadeId).Id != 0)
-            selectedBrigadeId = mapBrigadeId;
-        else if (selectedBrigadeId != 0 && FindBrigade(selectedBrigadeId).Id == 0)
-            selectedBrigadeId = 0;
+        StrGeneralSeatModel.CollectSideGroups(in snap, side, selectedFrontId, scratch.Groups);
+        StrGeneralSeatModel.CollectSideAirPackages(in snap, side, scratch.AirPackages);
+        StrGeneralSeatModel.CollectSideGenerals(WarState.ReadGenerals(side), in snap, side, scratch.Generals);
 
-        if (!seated && CommandOverlayState.ActiveStrTool != StrMapTool.None)
+        int mapGroupId = CommandOverlayState.PrimarySelectedGroupId;
+        if (mapGroupId > 0 && FindGroup(mapGroupId).Id != 0)
+            selectedGroupId = mapGroupId;
+        else if (selectedGroupId != 0 && FindGroup(selectedGroupId).Id == 0)
+            selectedGroupId = 0;
+
+        if (!canCommand && CommandOverlayState.ActiveStrTool != StrMapTool.None)
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
 
         switch (currentPage)
         {
-            case TabArmy:
-                RenderArmyPage(in snap, seat, side, seated);
+            case TabTheater:
+                RenderTheaterPage(in snap, seat, side, canCommand);
                 break;
-            case TabProduction:
-                RenderProductionPage(in snap, seat, side, seated);
+            case TabAirOps:
+                RenderAirOpsPage(in snap, seat, side, canCommand);
                 break;
-            case TabCommand:
-                RenderCommandPage(in snap, seat, side, seated);
-                break;
-            case TabIntel:
-                RenderIntelPage(in snap, side);
+            case TabHqIntel:
+                RenderHqIntelPage(in snap, seat, side, canCommand);
                 break;
         }
-        // The pages' own footers point at the seat, which a read-only war never offers.
-        if (currentPage != TabIntel && !MissionProfile.AllowsModule("living-war"))
+
+        if (!MissionProfile.AllowsModule("living-war"))
             Console.Footer.Set(MfdStrings.Theater.ReadOnlyLivingWarOff, AvState.Inert);
     }
 
     private void RenderInactive(bool warUp)
     {
         selectedFrontId = 0;
-        selectedBrigadeId = 0;
+        selectedGroupId = 0;
         CommandOverlayState.SetSelectedFrontId(0);
-        CommandOverlayState.ClearSelectedBrigades();
+        CommandOverlayState.ClearSelectedGroups();
+        CommandOverlayState.SetSelectedAirPackage(0);
         CommandOverlayState.ProductionVisible = false;
         if (CommandOverlayState.CommanderMode) CommandOverlayState.SetCommanderMode(false);
-        CommandOverlayState.StrPlanning = false;
 
         seatBand.Set(warUp ? MfdStrings.Theater.NoFaction : MfdStrings.Theater.TheaterOffline, AvState.Inert);
         seatButton.Label = MfdStrings.Theater.TakeSeat;
@@ -395,6 +423,31 @@ internal sealed partial class StrMfdPanel : MfdPage
             seatButton.SetStyle(AvButtonStyle.Quiet);
             seatButton.Interactable = false;
             AvTip.Set(seatButton.Rect, MfdStrings.Theater.LivingWarOffStrWatches);
+            return;
+        }
+
+        // Singleplayer zero-friction flow: player can issue orders directly at any time;
+        // once seated, show an AI AUTO toggle to hand theater command back to the AI General.
+        if (IsSingleplayerDirect())
+        {
+            if (seated)
+            {
+                seatBand.Set("You command", AvState.Ready);
+                seatButton.Label = "AI AUTO";
+                seatButton.SetStyle(AvButtonStyle.Quiet);
+                seatButton.Cue = AvUiCue.Release;
+                seatButton.Interactable = true;
+                AvTip.Set(seatButton.Rect, "Hand theater command back to the AI General.");
+            }
+            else
+            {
+                seatBand.Set("AI Auto", AvState.Info);
+                seatButton.Label = "COMMAND";
+                seatButton.SetStyle(AvButtonStyle.Quiet);
+                seatButton.Cue = AvUiCue.Engage;
+                seatButton.Interactable = seat.LocalCanTake;
+                AvTip.Set(seatButton.Rect, "AI General is active. Issuing any order automatically takes command.");
+            }
             return;
         }
 
@@ -444,7 +497,7 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     private void BindHostBand(WarSeatView seat)
     {
-        bool showHost = seat.CanAppointSeat;
+        bool showHost = seat.CanAppointSeat && !IsSingleplayerDirect();
         if (!showHost)
         {
             appointExpanded = false;
@@ -495,26 +548,33 @@ internal sealed partial class StrMfdPanel : MfdPage
         }
     }
 
-    private void BindCausalOrFallback(AvNote note, string fallback, AvState fallbackState = AvState.Info)
+    private static ulong ResolveLocalPlayerId()
     {
-        if (note == null) return;
-        float gameTime = WarState.GameTime;
-        bool showCausal = !string.IsNullOrEmpty(WarState.LastCausalSentence) &&
-                          WarState.LastCausalTime >= 0f &&
-                          gameTime - WarState.LastCausalTime <= CausalDisplaySeconds;
-        if (showCausal)
+        if (GameManager.GetLocalPlayer(out Player p) && p != null)
+            return PlayerIdentity.Of(p);
+        return GameAccess.IsServer() ? 1UL : 0UL;
+    }
+
+    // Transient order feedback goes strictly to Console.Footer so card headers never get hijacked.
+    private void SetFooterWithFeedback(string fallback, AvState fallbackState)
+    {
+        if (Console == null) return;
+        if (!string.IsNullOrEmpty(localOrderMessage) && Time.unscaledTime < localOrderUntil)
         {
-            note.Set(WarState.LastCausalSentence, lastOrderAccepted ? AvState.Ready : AvState.Caution);
+            Console.Footer.Set(localOrderMessage, lastOrderAccepted ? AvState.Ready : AvState.Caution);
             return;
         }
-        note.Set(fallback ?? string.Empty, fallbackState);
+        Console.Footer.Set(fallback ?? string.Empty, fallbackState);
     }
 
     private void Feedback(WarOrderResult result, AvUiCue success)
     {
         lastOrderAccepted = result.Accepted;
         if (!string.IsNullOrEmpty(result.CausalSentence))
-            WarState.RecordCausalFeedback(result.CausalSentence, WarState.GameTime);
+        {
+            localOrderMessage = result.CausalSentence;
+            localOrderUntil = Time.unscaledTime + OrderFeedbackSeconds;
+        }
         AvUiSound.Play(result.Accepted ? success : AvUiCue.Caution);
     }
 
@@ -531,7 +591,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         else return;
 
         Feedback(result, AvUiCue.Engage);
-        if (!result.Accepted || !WarState.GetSeat(side).HasPlayerSeat)
+        if (!result.Accepted || (!WarState.GetSeat(side).HasPlayerSeat && !IsSingleplayerDirect()))
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
         Refresh();
     }
@@ -539,10 +599,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     private void OnFoldDrawerClicked()
     {
         if (WarState.Available && WarState.LocalSide != 0)
-        {
             CommandOverlayState.SetCommanderMode(true);
-            CommandOverlayState.StrPlanning = true;
-        }
         AvUiSound.Play(AvUiCue.Press);
         MfdColumnFold.Fold(Screen);
     }
@@ -584,14 +641,8 @@ internal sealed partial class StrMfdPanel : MfdPage
 
     private void OnPageChanged(int index)
     {
-        if (index != TabProduction && CommandOverlayState.ResourceFilter.HasValue)
+        if (index != TabHqIntel && CommandOverlayState.ResourceFilter.HasValue)
             CommandOverlayState.ShowResources(true);
-        if (index == TabIntel)
-        {
-            appointExpanded = false;
-            if (CommandOverlayState.ActiveStrTool != StrMapTool.None)
-                CommandOverlayState.SetActiveStrTool(StrMapTool.None);
-        }
         Refresh();
     }
 
@@ -613,7 +664,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         CommandOverlayState.SetSelectedFrontId(frontId);
         if (focusMap)
         {
-            WarSnapshotView snap = WarState.Snapshot;
+            WarSnapshotView snap = WarState.ViewerSnapshot;
             WarFrontView f = FindFront(frontId);
             if (f.Id != 0 && StrGeneralSeatModel.TryGetFrontCentroid(in snap, in f, out float x, out float z))
                 CommandOverlayState.MapProjection.Focus(x, z);
@@ -622,19 +673,34 @@ internal sealed partial class StrMfdPanel : MfdPage
         Refresh();
     }
 
-    private void SelectBrigade(int brigadeId, bool focusMap = true)
+    private void SelectGroup(int groupId, bool toggleMulti, bool focusMap = true)
     {
-        if (brigadeId <= 0) return;
-        selectedBrigadeId = brigadeId;
-        CommandOverlayState.SetSelectedBrigade(brigadeId);
+        if (groupId <= 0) return;
+        selectedGroupId = groupId;
+        CommandOverlayState.SetSelectedAirPackage(0);
+        if (toggleMulti) CommandOverlayState.ToggleSelectedGroup(groupId);
+        else CommandOverlayState.SetSelectedGroup(groupId);
         if (focusMap)
         {
-            WarBrigadeView b = FindBrigade(brigadeId);
-            if (b.Id != 0 && (Mathf.Abs(b.X) > 0.1f || Mathf.Abs(b.Z) > 0.1f))
-                CommandOverlayState.MapProjection.Focus(b.X, b.Z);
+            WarGroupView g = FindGroup(groupId);
+            if (g.Id != 0 && (Mathf.Abs(g.X) > 0.1f || Mathf.Abs(g.Z) > 0.1f))
+                CommandOverlayState.MapProjection.Focus(g.X, g.Z);
         }
         AvUiSound.Play(AvUiCue.Press);
         Refresh();
+    }
+
+    private void CollectActiveSelectedGroups(List<int> dest)
+    {
+        dest.Clear();
+        IReadOnlyList<int> sel = CommandOverlayState.SelectedGroupIds;
+        for (int i = 0; i < sel.Count; i++)
+        {
+            int id = sel[i];
+            if (FindGroup(id).Id != 0) dest.Add(id);
+        }
+        if (dest.Count == 0 && selectedGroupId > 0 && FindGroup(selectedGroupId).Id != 0)
+            dest.Add(selectedGroupId);
     }
 
     private void ToggleMapTool(StrMapTool tool)
@@ -642,7 +708,8 @@ internal sealed partial class StrMfdPanel : MfdPage
         byte side = WarState.LocalSide;
         if (side == 0 || !WarState.Available) return;
         WarSeatView seat = WarState.GetSeat(side);
-        if (!(seat.HasPlayerSeat && seat.LocalCanTake))
+        bool seated = seat.HasPlayerSeat && seat.LocalCanTake;
+        if (!CanCommandNow(seat, seated))
         {
             Feedback(new WarOrderResult(false, "Take Commander Seat to use map tools."), AvUiCue.Caution);
             Refresh();
@@ -663,15 +730,23 @@ internal sealed partial class StrMfdPanel : MfdPage
         return default;
     }
 
-    private WarBrigadeView FindBrigade(int brigadeId)
+    private WarGroupView FindGroup(int groupId)
     {
-        if (brigadeId == 0) return default;
-        for (int i = 0; i < scratch.Brigades.Count; i++)
-            if (scratch.Brigades[i].Id == brigadeId) return scratch.Brigades[i];
+        if (groupId == 0) return default;
+        for (int i = 0; i < scratch.Groups.Count; i++)
+            if (scratch.Groups[i].Id == groupId) return scratch.Groups[i];
         return default;
     }
 
-    // Shared Header Right: Seat status pill + Take/Release button + Fold Drawer icon button.
+    private static void SetGaugeValue(AvGaugeGraphic gauge, float value)
+    {
+        if (gauge == null) return;
+        float clamped = Mathf.Clamp01(value);
+        if (Mathf.Abs(gauge.Value - clamped) > 0.002f)
+            gauge.Value = clamped;
+    }
+
+    // Shared Header Right: Seat status pill + Take/Release/AI Auto button + Fold Drawer icon button.
     private sealed class StrSeatHeaderBand : AvPart
     {
         private const float FoldW = 26f, Gap = 5f;

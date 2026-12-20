@@ -36,6 +36,25 @@ internal static partial class MenuGame
         w.Sv78TfrNoe = AircraftCapabilityState.Sv78.TfrNoe;
     }
 
+    private static void ReadRh68(MenuWorld w)
+    {
+        if (!AircraftCapabilityState.Rh68.Available || !AircraftCapabilityState.Rh68.Active) return;
+        w.Rh68Active = true;
+        w.Rh68FlightMode = AircraftCapabilityState.Rh68.FlightMode;
+        w.Rh68Phase = AircraftCapabilityState.Rh68.Phase ?? "";
+        w.Rh68DriveMode = AircraftCapabilityState.Rh68.DriveMode;
+        w.Rh68DriveStatus = AircraftCapabilityState.Rh68.DriveStatus ?? "";
+        w.Rh68EmconMode = AircraftCapabilityState.Rh68.EmconMode;
+        w.Rh68EmconStatus = AircraftCapabilityState.Rh68.EmconStatus ?? "";
+        w.Rh68AlphaBaysOpen = AircraftCapabilityState.Rh68.AlphaBaysOpen;
+        w.Rh68TfrNoe = AircraftCapabilityState.Rh68.TfrNoe;
+        w.Rh68CcaLink = AircraftCapabilityState.Rh68.CcaLink;
+        w.Rh68DeckFolded = AircraftCapabilityState.Rh68.DeckFolded;
+        w.Rh68DeckFoldBlock = AircraftCapabilityState.Rh68.DeckFoldBlock;
+        w.Rh68HatchOpen = AircraftCapabilityState.Rh68.HatchOpen;
+        w.Rh68HatchBlock = AircraftCapabilityState.Rh68.HatchBlock;
+    }
+
     private static void ReadKr37(MenuWorld w)
     {
         if (!AircraftCapabilityState.Kr37.Available || !AircraftCapabilityState.Kr37.Active) return;
@@ -46,6 +65,19 @@ internal static partial class MenuGame
         w.Kr37VectoringBlocked = AircraftCapabilityState.Kr37.VectoringBlocked;
     }
 
+    private static void ReadCb43(MenuWorld w)
+    {
+        if (!AircraftCapabilityState.Cb43.Available || !AircraftCapabilityState.Cb43.Active) return;
+        w.Cb43Active = true;
+        w.Cb43EngineMode = AircraftCapabilityState.Cb43.EngineMode;
+        w.Cb43Regime = AircraftCapabilityState.Cb43.Regime ?? "";
+        w.Cb43RcsText = AircraftCapabilityState.Cb43.RcsText ?? "";
+        w.Cb43PreOpenBays = AircraftCapabilityState.Cb43.PreOpenBays;
+        w.Cb43RampHeld = AircraftCapabilityState.Cb43.RampHeld;
+        w.Cb43DircmOn = AircraftCapabilityState.Cb43.DircmOn;
+        w.Cb43DircmStatus = AircraftCapabilityState.Cb43.DircmStatus ?? "";
+    }
+
     private static void ReadSupport(MenuWorld w)
     {
         if (AircraftCapabilityState.Skywell.Available && AircraftCapabilityState.Skywell.Carried)
@@ -54,55 +86,15 @@ internal static partial class MenuGame
             w.SkywellDeployed = AircraftCapabilityState.Skywell.Deployed;
             w.SkywellStock = AircraftCapabilityState.Skywell.Stock ?? "";
         }
-        if (AircraftCapabilityState.Skywell.Available && AircraftCapabilityState.Skywell.PitAvailable)
-        {
-            w.PitAvailable = true;
-            w.PitMode = AircraftCapabilityState.Skywell.PitMode;
-            for (int i = 0, n = Math.Min(AircraftCapabilityState.Skywell.PitStationCount, 8); i < n; i++)
-            {
-                int station = AircraftCapabilityState.Skywell.PitStationAt(i);
-                string label = AircraftCapabilityState.Skywell.PitStationLabel(station);
-                if (station < 0 || string.IsNullOrEmpty(label)) continue;
-                string state = AircraftCapabilityState.Skywell.PitStationStatus(station) ?? "";
-                w.PitStations.Add(new WorldPitStation
-                {
-                    Index = station,
-                    Label = label,
-                    State = state,
-                    First = state.EndsWith("FIRST", StringComparison.Ordinal),
-                });
-            }
-        }
         w.CanExfil = TheaterState.AirAssault.CanRequestExfil;
-    }
-
-    private static void ReadBoard(MenuWorld w)
-    {
-        if (!TacBoardState.Available) return;
-        w.BoardAvailable = true;
-        w.BoardOn = TacBoardState.Enabled;
-        w.BoardScope = MenuCatalog.ScopeIndex(TacBoardState.ScopeMode);
-        w.BoardDeclutter = (int)TacBoardState.Declutter;
-        w.MissileCamOn = TacBoardState.PageMissileCam;
     }
 
     private static void ReadCabin(MenuWorld w)
     {
-        if (CockpitState.Kneeboard.Available && CockpitState.Kneeboard.Count > 1)
-        {
-            w.KneeboardAvailable = true;
-            w.KneeboardCard = CockpitState.Kneeboard.Name(CockpitState.Kneeboard.Selected) ?? "";
-        }
         if (CommandOverlayState.GetTerrainGhost != null)
         {
             w.TerrainAvailable = true;
             w.TerrainGhost = MenuCatalog.Nearest(MenuCatalog.GhostSteps, CommandOverlayState.TerrainGhost);
-        }
-        if (CockpitState.Markpoint.Available)
-        {
-            w.MarkpointAvailable = true;
-            w.MarkpointActive = CockpitState.Markpoint.Active;
-            w.MarkpointLabel = CockpitState.Markpoint.Label ?? "MK1";
         }
     }
 
@@ -143,8 +135,6 @@ internal static partial class MenuGame
         if (WingRosterState.WingOrders.Available)
         {
             w.Wingmen = WingRosterState.WingOrders.Members;
-            w.SkywellWingman = WingRosterState.WingOrders.SkywellAvailable;
-            w.SkywellRequested = WingRosterState.WingOrders.SkywellActive;
             w.Shape = MenuText.Upper(WingRosterState.WingOrders.Shape, 40);
             for (int i = 0, n = WingRosterState.WingOrders.ShapeCount; i < n; i++)
                 w.Shapes.Add(new WorldShape
@@ -157,12 +147,13 @@ internal static partial class MenuGame
         if (WingRosterState.ExtendedOrders.Available)
         {
             w.WingExtendedAvailable = true;
-            w.CanCallWingman = WingRosterState.ExtendedOrders.CanCallWingman;
-            w.HasParkedWing = WingRosterState.ExtendedOrders.HasParkedWing;
-            w.HasSecondElement = WingRosterState.ExtendedOrders.HasSecondElement;
-            w.WingRescueAvailable = WingRosterState.ExtendedOrders.RescueAvailable;
-            w.WingLaunchField = WingRosterState.ExtendedOrders.LaunchFieldName ?? "";
-            w.WingSpacing = WingRosterState.ExtendedOrders.SpacingLabel ?? "";
+            w.CanRecallToBay = WingRosterState.ExtendedOrders.CanRecallToBay;
+            w.RecallToBayBlock = WingRosterState.ExtendedOrders.RecallToBayBlock;
+        }
+        else if (AircraftCapabilityState.CarrierBay.Available && AircraftCapabilityState.CarrierBay.TryRead(out CarrierBayStatus bayStatus))
+        {
+            w.CanRecallToBay = true;
+            w.RecallToBayBlock = bayStatus.RecallBlocked;
         }
     }
 
@@ -208,32 +199,16 @@ internal static partial class MenuGame
             case "wing/engage": return () => WingRosterState.WingOrders.Engage();
             case "wing/breakoff": return () => WingRosterState.WingOrders.BreakOff();
             case "wing/six": return () => WingRosterState.WingOrders.ClearMySix();
-            case "wing/dope": return () => WingRosterState.WingOrders.BogeyDope();
             case "wing/escort": return () => WingRosterState.WingOrders.EscortMe();
-            case "wing/rtb": return () => WingRosterState.WingOrders.ReturnToBase();
-            case "wing/skywell": return () => WingRosterState.WingOrders.SkywellRearm(false);
-            case "wing/skywell/cancel": return () => WingRosterState.WingOrders.SkywellRearm(true);
-            case "wing/call": return () => WingRosterState.ExtendedOrders.CallWingman();
-            case "wing/parked": return () => WingRosterState.ExtendedOrders.LaunchParked();
-            case "wing/field": return () => WingRosterState.ExtendedOrders.NextLaunchField();
-            case "wing/buddy": return () => WingRosterState.ExtendedOrders.BuddyAttack();
             case "wing/scout": return () => WingRosterState.ExtendedOrders.ScoutAhead();
-            case "wing/orbit": return () => WingRosterState.ExtendedOrders.OrbitHere();
-            case "wing/spacing": return () => WingRosterState.ExtendedOrders.CycleSpacing();
-            case "wing/rescue": return () => WingRosterState.ExtendedOrders.OrderRescue();
-            case "cockpit/music": return () => RadioState.DeckTogglePlayback();
-            case "cockpit/trknext": return () => RadioState.DeckNext();
-            case "cockpit/trkprev": return () => RadioState.DeckPrevious();
-            case "cockpit/receiver": return () => RadioState.ReceiverToggle();
+            case "wing/recall-bay": return RecallToBay;
+            case "cockpit/radio": return ToggleRadio;
             case "cockpit/seek": return () => RadioState.ReceiverSeek(1);
             case "cockpit/chatter": return () => RadioState.ToggleMilitaryChatter();
-            case "view/mark/drop": return () => CockpitState.Markpoint.DropBoresight();
-            case "view/mark/clear": return () => CockpitState.Markpoint.Clear();
             case "comms/ping/attack": return () => SendPing("ATTACK");
             case "comms/ping/defend": return () => SendPing("DEFEND");
             case "comms/ping/watch": return () => SendPing("WATCH");
             case "comms/ping/sead": return () => SendPing("SEAD");
-            case "cockpit/kneeboard": return () => { if (CockpitState.Kneeboard.Available) CockpitState.Kneeboard.Selected = CockpitState.Kneeboard.Selected + 1; };
             case "hud/grid": return () => { if (CommandOverlayState.GetTerrainGhost != null) CommandOverlayState.TerrainGhost = Next(MenuCatalog.GhostSteps, CommandOverlayState.TerrainGhost); };
             case "flight/sk/drive": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetDrive((AircraftCapabilityState.Skylark.Drive + 1) % MenuCatalog.SkylarkDrives.Length); };
             case "flight/sk/vector": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetVector((AircraftCapabilityState.Skylark.Vector + 1) % MenuCatalog.SkylarkVectors.Length); };
@@ -244,50 +219,35 @@ internal static partial class MenuGame
             case "flight/sv78/tfr": return () => AircraftCapabilityState.Sv78.ToggleTfrNoe();
             case "flight/sv78/doors": return () => AircraftCapabilityState.Sv78.ToggleDoors();
             case "flight/sv78/hoist": return () => AircraftCapabilityState.Sv78.ToggleHoist();
+            case "flight/rh68/mode": return () => { if (AircraftCapabilityState.Rh68.Available) AircraftCapabilityState.Rh68.SetFlightMode((AircraftCapabilityState.Rh68.FlightMode + 1) % MenuCatalog.Rh68Modes.Length); };
+            case "flight/rh68/drive": return () => { if (AircraftCapabilityState.Rh68.Available) AircraftCapabilityState.Rh68.SetDriveMode((AircraftCapabilityState.Rh68.DriveMode + 1) % MenuCatalog.Rh68Drives.Length); };
+            case "flight/rh68/emcon": return () => { if (AircraftCapabilityState.Rh68.Available) AircraftCapabilityState.Rh68.SetEmcon((AircraftCapabilityState.Rh68.EmconMode + 1) % MenuCatalog.Rh68EmconModes.Length); };
+            case "flight/rh68/bays": return () => AircraftCapabilityState.Rh68.ToggleAlphaBays();
+            case "flight/rh68/tfr": return () => AircraftCapabilityState.Rh68.ToggleTfrNoe();
+            case "flight/rh68/cca": return () => AircraftCapabilityState.Rh68.ToggleCcaLink();
+            case "flight/rh68/fold": return () => AircraftCapabilityState.Rh68.ToggleDeckFold();
+            case "flight/rh68/hatch": return () => AircraftCapabilityState.Rh68.ToggleHatch();
             case "flight/kr37/wingfold": return () => AircraftCapabilityState.Kr37.ToggleWingFold();
             case "flight/kr37/vector": return () => AircraftCapabilityState.Kr37.ToggleVectoring();
+            case "flight/cb43/engine": return () => { if (AircraftCapabilityState.Cb43.Available) AircraftCapabilityState.Cb43.SetEngineMode((AircraftCapabilityState.Cb43.EngineMode + 1) % MenuCatalog.Cb43EngineModes.Length); };
+            case "flight/cb43/bays": return () => AircraftCapabilityState.Cb43.TogglePreOpenBays();
+            case "flight/cb43/ramp": return () => AircraftCapabilityState.Cb43.ToggleRampHold();
+            case "flight/cb43/dircm": return () => AircraftCapabilityState.Cb43.ToggleDircm();
             case "support/skywell": return () => AircraftCapabilityState.Skywell.Toggle();
-            case "support/pit/cycle": return () => { if (AircraftCapabilityState.Skywell.Available) AircraftCapabilityState.Skywell.SetPitMode((byte)((AircraftCapabilityState.Skywell.PitMode + 1) % 3)); };
-            case "support/pit/both": return () => AircraftCapabilityState.Skywell.SetPitMode(0);
-            case "support/pit/fuel": return () => AircraftCapabilityState.Skywell.SetPitMode(1);
-            case "support/pit/mun": return () => AircraftCapabilityState.Skywell.SetPitMode(2);
-            case "support/pit/auto": return () => AircraftCapabilityState.Skywell.PrioritiseStation(-1);
             case "support/exfil": return () => TheaterState.AirAssault.RequestExfil();
-            case "view/mslview": return () => { if (ModuleServices.TryGet(out HudBoard b) && b != null && b.isActiveAndEnabled) b.EnterMissileView(); };
             case "view/mslnext": return () => { if (ModuleServices.TryGet(out HudBoard b) && b != null && b.isActiveAndEnabled) b.NextMissileView(); };
             case "view/mslprev": return () => { if (ModuleServices.TryGet(out HudBoard b) && b != null && b.isActiveAndEnabled) b.PrevMissileView(); };
             case "view/mslexit": return () => { if (ModuleServices.TryGet(out HudBoard b) && b != null && b.isActiveAndEnabled) b.ExitMissileView(); };
-            case "view/drone-command/targeted-assault": return DroneOrder(DroneTacticalOrder.TargetedAssault);
-            case "view/drone-command/dispersed-assault": return DroneOrder(DroneTacticalOrder.DispersedAssault);
-            case "view/drone-command/ground-strike": return DroneOrder(DroneTacticalOrder.GroundStrike);
-            case "view/drone-command/cover": return DroneOrder(DroneTacticalOrder.Cover);
-            case "view/drone-command/radar-decoy": return DroneOrder(DroneTacticalOrder.RadarDecoy);
-            case "hud/board": return OnBoard(() => TacBoardState.Enabled = !TacBoardState.Enabled);
-            case "hud/declutter": return OnBoard(() => TacBoardState.Declutter = (BoardDeclutter)(((int)TacBoardState.Declutter + 1) % 3));
-            case "hud/mslcam": return OnBoard(() => TacBoardState.PageMissileCam = !TacBoardState.PageMissileCam);
-            case "hud/scope": return OnBoard(CycleScope);
-            case "hud/sway": return OnBoard(() => TacBoardState.Sway = !TacBoardState.Sway);
-            case "hud/reset": return OnBoard(TacBoardState.ResetToDefaults);
-            case "weapons/drones/attack": return StrikeOrScreen;
-            case "weapons/drones/pilot": return () => { if (AircraftCapabilityState.Drones.Available && AircraftCapabilityState.Drones.LinkedIndex >= 0) AircraftCapabilityState.Drones.Pilot(AircraftCapabilityState.Drones.LinkedIndex); };
-            case "weapons/drones/link/next": return () => { if (AircraftCapabilityState.Drones.Available && AircraftCapabilityState.Drones.Linkable > 1) AircraftCapabilityState.Drones.Link((AircraftCapabilityState.Drones.LinkedIndex + 1) % AircraftCapabilityState.Drones.Linkable); };
-            case "weapons/drones/ram": return () => AircraftCapabilityState.Drones.ToggleRamMode();
+            case "weapons/drones/targeted-assault": return DroneOrder(DroneTacticalOrder.TargetedAssault);
+            case "weapons/drones/dispersed-assault": return DroneOrder(DroneTacticalOrder.DispersedAssault);
+            case "weapons/drones/follow": return DroneOrder(DroneTacticalOrder.Follow);
+            case "weapons/drones/ramming": return DroneOrder(DroneTacticalOrder.Ramming);
             case "weapons/drones/return": return () => AircraftCapabilityState.Drones.StopPiloting();
-            case "weapons/drones/feed": return () => AircraftCapabilityState.Drones.ToggleFeed();
-            case "weapons/drones/look": return () => AircraftCapabilityState.Drones.ToggleLook();
-            case "weapons/drones/zoom": return () => AircraftCapabilityState.Drones.CycleZoom();
             case "weapons/drones/weapon": return () => AircraftCapabilityState.Drones.PilotSwitchWeapon();
             case "weapons/drones/target": return () => AircraftCapabilityState.Drones.PilotNextTarget();
             case "weapons/drones/view": return () => AircraftCapabilityState.Drones.PilotSwitchView();
-            case "weapons/drones/map": return () => { OpenMap(); AvConsole.Open(MfdSlots.Drones, "DRONES"); };
             case "wing/shape/next": return CycleShape;
         }
-        if (row.Id.StartsWith("general/", StringComparison.Ordinal))
-            return GeneralRadialBridge.Bind(row);
-        if (row.Id.StartsWith("support/pit/first/", StringComparison.Ordinal))
-            return () => AircraftCapabilityState.Skywell.PrioritiseStation(index);
-        if (row.Id.StartsWith("ops/", StringComparison.Ordinal))
-            return OpsRadialBridge.Bind(row);
         if (row.Id.StartsWith("comms/c", StringComparison.Ordinal)) return () => CommsState.QuickCalls.Call(index);
         const string Filters = "targets/filters/";
         if (row.Id.StartsWith(Filters, StringComparison.Ordinal))
@@ -301,18 +261,19 @@ internal static partial class MenuGame
 
     private static float Next(float[] steps, float value) => steps[(MenuCatalog.Nearest(steps, value) + 1) % steps.Length];
 
-    private static void CycleScope() =>
-        TacBoardState.ScopeMode = MenuCatalog.ScopeAt((MenuCatalog.ScopeIndex(TacBoardState.ScopeMode) + 1) % MenuCatalog.BoardScopes.Length);
-
-    private static Action OnBoard(Action run) => () => { if (TacBoardState.Available) run(); };
-
     private static Action DroneOrder(DroneTacticalOrder order) => () => AircraftCapabilityState.Drones.IssueTacticalOrder(order);
 
-    private static void StrikeOrScreen()
+    private static void ToggleRadio()
     {
-        if (!AircraftCapabilityState.Drones.Available) return;
-        if (AircraftCapabilityState.Drones.Striking) AircraftCapabilityState.Drones.Screen();
-        else AircraftCapabilityState.Drones.Strike();
+        if (RadioState.ReceiverOn) RadioState.ReceiverToggle();
+        else if (RadioState.DeckPlaying) RadioState.DeckTogglePlayback();
+        else RadioState.ReceiverToggle();
+    }
+
+    private static void RecallToBay()
+    {
+        if (WingRosterState.ExtendedOrders.Available) WingRosterState.ExtendedOrders.RecallToBay();
+        else AircraftCapabilityState.CarrierBay.Request(CarrierBayAction.Recall);
     }
 
     private static void CycleShape()
