@@ -41,6 +41,8 @@ internal sealed class OceanFoamField
     internal float CellMetres => _cellMetres;
     internal float OriginX => (float)_originX;
     internal float OriginZ => (float)_originZ;
+    internal double OriginXDouble => _originX;
+    internal double OriginZDouble => _originZ;
     internal float GridAnchorSize => AnchorStepCells * _cellMetres;
     internal int Version => _version;
 
@@ -63,7 +65,8 @@ internal sealed class OceanFoamField
         int count = Math.Min(_cells.Length, destination.Length);
         for (int i = 0; i < count; i++)
         {
-            float v = Scalar.Clamp01(_cells[i]);
+            float raw = _cells[i];
+            float v = Scalar.IsFinite(raw) ? Scalar.Clamp01(raw) : 0f;
             destination[i] = (byte)(v * 255f + 0.5f);
         }
     }
@@ -302,6 +305,7 @@ internal sealed class OceanFoamField
         if (a <= 0f) return false;
         int index = z * _size + x;
         float prev = _cells[index];
+        if (!Scalar.IsFinite(prev) || prev < 0f) prev = 0f;
         if (prev >= 1f) return false;
         float next = prev + (1f - prev) * a;
         if (next > 1f) next = 1f;
@@ -337,7 +341,8 @@ internal sealed class OceanFoamField
         int row1 = z1 * size;
         float a = grid[row0 + x0] + (grid[row0 + x1] - grid[row0 + x0]) * fx;
         float b = grid[row1 + x0] + (grid[row1 + x1] - grid[row1 + x0]) * fx;
-        return Scalar.Clamp01(a + (b - a) * fz);
+        float result = a + (b - a) * fz;
+        return Scalar.IsFinite(result) ? Scalar.Clamp01(result) : 0f;
     }
 }
 
@@ -452,6 +457,7 @@ internal static class OceanFoamMath
         int row1 = z1 * size;
         float a = grid[row0 + x0] + (grid[row0 + x1] - grid[row0 + x0]) * fx;
         float b = grid[row1 + x0] + (grid[row1 + x1] - grid[row1 + x0]) * fx;
-        return Scalar.Clamp01(a + (b - a) * fz);
+        float result = a + (b - a) * fz;
+        return Scalar.IsFinite(result) ? Scalar.Clamp01(result) : 0f;
     }
 }

@@ -47,11 +47,29 @@ internal static class CanopyShaderBundle
         return warmed > 0 ? watch.ElapsedMilliseconds : -1;
     }
 
-    // Drops a failed load so a later prewarm/get can retry; a working bundle or shader is left untouched.
+    // Drops a failed load so a later prewarm/get can retry; a working bundle stays live.
+    // If only the primary shader is missing while sibling assets loaded, clear the latch without releasing them.
     internal static void ResetFailed()
     {
-        if (HasLoadedAsset()) return;
+        if (HasLoadedAsset())
+        {
+            if (shader == null && (attempted || prewarmed))
+            {
+                attempted = false;
+                prewarmed = false;
+            }
+            return;
+        }
         if (!attempted && !prewarmed && bundle == null) return;
+        ReleaseBundleSafe("CanopyShaderBundle.ResetFailed");
+        ClearLoadedAssets();
+        bundle = null;
+        attempted = false;
+        prewarmed = false;
+    }
+
+    private static void ReleaseBundleSafe(string key)
+    {
         try
         {
             // AssetStore caches failed (null) bundles too: evict the failure entry so a retry can reload.
@@ -59,12 +77,8 @@ internal static class CanopyShaderBundle
         }
         catch (Exception ex)
         {
-            ModLog.WarnOnce("CanopyShaderBundle.ResetFailed", ex);
+            ModLog.WarnOnce(key, ex);
         }
-        ClearLoadedAssets();
-        bundle = null;
-        attempted = false;
-        prewarmed = false;
     }
 
     // Any surviving asset means the bundle loaded something usable; never unload a working bundle.
@@ -150,27 +164,30 @@ internal static class CanopyShaderBundle
 
         try
         {
-            bundle = AssetStore.Bundle(ResourceName, MaxBundleBytes);
+            if (bundle == null)
+                bundle = AssetStore.Bundle(ResourceName, MaxBundleBytes);
             if (bundle == null) return null;
             Shader[] shaders = bundle.LoadAllAssets<Shader>();
             if (shaders != null)
             {
                 for (int i = 0; i < shaders.Length; i++)
                 {
-                    if (shaders[i] != null && shaders[i].name == ShaderName && shaders[i].isSupported) shader = shaders[i];
-                    if (shaders[i] != null && shaders[i].name == "Boscali/TerrainSnowBake" && shaders[i].isSupported) terrainSnowShader = shaders[i];
-                    if (shaders[i] != null && shaders[i].name == "Boscali/TerrainRain" && shaders[i].isSupported) terrainShader = shaders[i];
-                    if (shaders[i] != null && shaders[i].name == UpdateShaderName && shaders[i].isSupported) updateShader = shaders[i];
-                    if (shaders[i] != null && shaders[i].name == "Boscali/FlightCloud" && shaders[i].isSupported) flightCloudShader = shaders[i];
-                    if (shaders[i] != null && shaders[i].name == "Boscali/FlightCloudComposite" && shaders[i].isSupported) flightCloudCompositeShader = shaders[i];
-                    if (shaders[i] != null && shaders[i].name == "Boscali/SunShafts" && shaders[i].isSupported) sunShaftsShader = shaders[i];
-                    if (shaders[i] != null && shaders[i].name == "Boscali/SunDisc" && shaders[i].isSupported) sunDiscShader = shaders[i];
-                    if (shaders[i] != null && shaders[i].name == "Boscali/SkyGlow" && shaders[i].isSupported) skyGlowShader = shaders[i];
-                    if (shaders[i] != null && shaders[i].name == "Boscali/Ocean" && shaders[i].isSupported) oceanShader = shaders[i];
+                    Shader candidate = shaders[i];
+                    if (candidate == null || !candidate.isSupported) continue;
+                    if (shader == null && candidate.name == ShaderName) shader = candidate;
+                    if (terrainSnowShader == null && candidate.name == "Boscali/TerrainSnowBake") terrainSnowShader = candidate;
+                    if (terrainShader == null && candidate.name == "Boscali/TerrainRain") terrainShader = candidate;
+                    if (updateShader == null && candidate.name == UpdateShaderName) updateShader = candidate;
+                    if (flightCloudShader == null && candidate.name == "Boscali/FlightCloud") flightCloudShader = candidate;
+                    if (flightCloudCompositeShader == null && candidate.name == "Boscali/FlightCloudComposite") flightCloudCompositeShader = candidate;
+                    if (sunShaftsShader == null && candidate.name == "Boscali/SunShafts") sunShaftsShader = candidate;
+                    if (sunDiscShader == null && candidate.name == "Boscali/SunDisc") sunDiscShader = candidate;
+                    if (skyGlowShader == null && candidate.name == "Boscali/SkyGlow") skyGlowShader = candidate;
+                    if (oceanShader == null && candidate.name == "Boscali/Ocean") oceanShader = candidate;
                 }
             }
             if (HasLoadedAsset()) return shader;
-            AssetStore.ReleaseBundle(ResourceName, true);
+            ReleaseBundleSafe("CanopyShaderBundle.Unload");
             ClearLoadedAssets();
             bundle = null;
         }
@@ -178,14 +195,7 @@ internal static class CanopyShaderBundle
         {
             Debug.LogWarning("[BoscaliSummer] Canopy shader bundle load failed: " + e.Message);
             ClearLoadedAssets();
-            try
-            {
-                AssetStore.ReleaseBundle(ResourceName, true);
-            }
-            catch (Exception releaseError)
-            {
-                ModLog.WarnOnce("CanopyShaderBundle.LoadFailed", releaseError);
-            }
+            ReleaseBundleSafe("CanopyShaderBundle.LoadFailed");
             bundle = null;
         }
 

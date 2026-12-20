@@ -5,6 +5,14 @@ namespace BoscaliSummer.Core.Effects.Immersion;
 // Pure curves and budgets behind the contrail ribbon field. No Unity types so the test runner can cover them.
 internal static class ContrailMath
 {
+    internal const int NodeRingCapacity = 256;
+    internal const int MaxPackedTrails = 40;
+    internal const int VertsPerNode = 6;
+    internal const int IndicesPerSegment = 24;
+    internal const int MaxDetachedTrails = 24;
+    internal const int MaxVertices = MaxPackedTrails * NodeRingCapacity * VertsPerNode;
+    internal const int MaxIndices = MaxPackedTrails * (NodeRingCapacity - 1) * IndicesPerSegment;
+
     internal const float FloorAlt = 7500f;
     internal const float FullAlt = 9000f;
     internal const float CeilingAlt = 16000f;
@@ -123,6 +131,16 @@ internal static class ContrailMath
         return 1f - Smooth01((stoppedFor - 0.5f) / 1.5f);
     }
 
+    // Taper only the detached head tip when emission stops so the rest of the trail persists and dissipates over its lifetime.
+    internal static float HeadTipFade(int indexFromOldest, int nodeCount, float headFade)
+    {
+        if (nodeCount <= 1 || headFade >= 1f) return 1f;
+        int fromHead = (nodeCount - 1) - indexFromOldest;
+        if (fromHead >= 2) return 1f;
+        float h = Clamp01(headFade);
+        return fromHead <= 0 ? h : 0.5f + 0.5f * h;
+    }
+
     internal static float NearFade(float distance)
     {
         if (!(distance > NearFadeStart)) return 0f;
@@ -189,6 +207,91 @@ internal static class ContrailMath
         z = amp * ((float)System.Math.Cos(birthTime * 0.14f + phase * 0.6f + age * 0.03f) +
                    0.35f * (float)System.Math.Sin(birthTime * 0.33f + phase * 1.7f + 2.1f));
         y = amp * 0.42f * (float)System.Math.Sin(birthTime * 0.11f + phase * 1.1f + 1.1f);
+    }
+
+    internal static void RingPush(ref int start, ref int count, int maxCount, int capacity, out int writeIndex)
+    {
+        if (capacity <= 0 || maxCount <= 0) { writeIndex = 0; return; }
+        int limit = maxCount < capacity ? maxCount : capacity;
+        while (count >= limit)
+        {
+            start = (start + 1) % capacity;
+            count--;
+        }
+        writeIndex = (start + count) % capacity;
+        count++;
+    }
+
+    internal static bool FitsBuffer(int usedVerts, int addVerts, int usedIndices, int addIndices) =>
+        usedVerts >= 0 && addVerts >= 0 && usedIndices >= 0 && addIndices >= 0 &&
+        (long)usedVerts + addVerts <= MaxVertices &&
+        (long)usedIndices + addIndices <= MaxIndices;
+
+    internal static float HorizonDipDeg(float altitudeMeters)
+    {
+        if (!(altitudeMeters > 0f) || float.IsNaN(altitudeMeters) || float.IsInfinity(altitudeMeters)) return 0f;
+        return (float)(System.Math.Sqrt(2.0 * altitudeMeters / 6371000.0) * (180.0 / System.Math.PI));
+    }
+
+    // Sunset ramp keyed to sun elevation at contrail altitude (+15 white -> +5 cream -> +1.5 orange -> -0.75 rose -> -2.25 deep red -> -3.5 blue-grey).
+    internal static void SunColorAtContrail(float sunElevationDeg, out float r, out float g, out float b)
+    {
+        if (float.IsNaN(sunElevationDeg)) sunElevationDeg = 15f;
+        if (sunElevationDeg >= 15f) { r = 1f; g = 1f; b = 1f; return; }
+        if (sunElevationDeg >= 5f) { LerpColor(sunElevationDeg, 5f, 15f, 1f, 0.91f, 0.72f, 1f, 1f, 1f, out r, out g, out b); return; }
+        if (sunElevationDeg >= 1.5f) { LerpColor(sunElevationDeg, 1.5f, 5f, 1f, 0.58f, 0.25f, 1f, 0.91f, 0.72f, out r, out g, out b); return; }
+        if (sunElevationDeg >= -0.75f) { LerpColor(sunElevationDeg, -0.75f, 1.5f, 0.95f, 0.43f, 0.48f, 1f, 0.58f, 0.25f, out r, out g, out b); return; }
+        if (sunElevationDeg >= -2.25f) { LerpColor(sunElevationDeg, -2.25f, -0.75f, 0.76f, 0.23f, 0.14f, 0.95f, 0.43f, 0.48f, out r, out g, out b); return; }
+        if (sunElevationDeg >= -3.5f) { LerpColor(sunElevationDeg, -3.5f, -2.25f, 0.22f, 0.27f, 0.36f, 0.76f, 0.23f, 0.14f, out r, out g, out b); return; }
+        r = 0.22f; g = 0.27f; b = 0.36f;
+    }
+
+    internal static float TwilightLift(float sunElevationDeg)
+    {
+        if (float.IsNaN(sunElevationDeg) || sunElevationDeg <= -3.5f || sunElevationDeg >= 10f) return 0f;
+        float up = Smooth01((sunElevationDeg + 3.5f) / 2.0f);
+        float down = 1f - Smooth01((sunElevationDeg - 4f) / 6f);
+        return 0.42f * up * down;
+    }
+
+    // Cool silhouette during dusk only; fade back to zero below -5 deg so night/no-sun uses real dark ambient.
+    internal static float SilhouetteMix(float sunElevationDeg)
+    {
+        if (float.IsNaN(sunElevationDeg)) return 0f;
+        return Smooth01((-2.25f - sunElevationDeg) / 1.25f) * (1f - Smooth01((-5f - sunElevationDeg) / 4f));
+    }
+
+    internal static float OpticalDepthScale(float refWidth, float currentWidth)
+    {
+        if (!(refWidth > 0.0001f) || !(currentWidth > 0.0001f)) return 0f;
+        return Clamp(refWidth / (currentWidth > refWidth ? currentWidth : refWidth), 0.35f, 1f);
+    }
+
+    // Long-wave Crow instability meander (wavelength ~ 8.6 * wingspan), growing over ~40-90 s after vortex formation.
+    internal static void CrowMeander(float alongMeters, float ageSeconds, float phase, float span,
+        out float x, out float y, out float z)
+    {
+        x = y = z = 0f;
+        if (!(ageSeconds > 0f) || float.IsNaN(ageSeconds) || float.IsInfinity(ageSeconds)) return;
+        if (float.IsNaN(alongMeters) || float.IsInfinity(alongMeters)) alongMeters = 0f;
+        if (float.IsNaN(phase) || float.IsInfinity(phase)) phase = 0f;
+        float s = NormalizeSpan(span, span * 0.5f);
+        float env = Smooth01((ageSeconds - 15f) / 65f) * Clamp(0.22f * s, 2f, 16f);
+        if (env <= 0f) return;
+        float arg = 6.2831853f * alongMeters / (8.6f * s) + phase;
+        float cos = (float)System.Math.Cos(arg);
+        x = env * (float)System.Math.Sin(arg);
+        z = env * cos;
+        y = env * 0.5f * cos;
+    }
+
+    private static void LerpColor(float x, float x0, float x1, float r0, float g0, float b0,
+        float r1, float g1, float b1, out float r, out float g, out float b)
+    {
+        float t = Clamp01((x - x0) / (x1 - x0));
+        r = r0 + (r1 - r0) * t;
+        g = g0 + (g1 - g0) * t;
+        b = b0 + (b1 - b0) * t;
     }
 
     internal static float TailFade(int indexFromOldest, int nodeCount)

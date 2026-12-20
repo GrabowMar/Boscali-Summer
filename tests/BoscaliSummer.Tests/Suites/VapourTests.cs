@@ -146,6 +146,10 @@ internal static class VapourTests
             TestRunner.AssertEqual(0f, VapourMath.TailFade(0, 10), "oldest tail transparent");
             TestRunner.AssertEqual(1f, VapourMath.TailFade(3, 10), "tail opaque after ramp");
             TestRunner.AssertEqual(1f, VapourMath.TailFade(0, 2), "tiny strip opaque");
+            TestRunner.AssertEqual(1f, VapourMath.HeadTipFade(9, 10, 1f), "emitting head stays opaque");
+            TestRunner.AssertEqual(0f, VapourMath.HeadTipFade(9, 10, 0f), "stopped head tip tapers to zero");
+            TestRunner.AssertNear(0.5f, VapourMath.HeadTipFade(8, 10, 0f), 1e-4f, "node behind stopped head half-tapers");
+            TestRunner.AssertEqual(1f, VapourMath.HeadTipFade(7, 10, 0f), "body of stopped vapour trail persists naturally");
             TestRunner.AssertEqual(1f, VapourMath.FarFade(1000f), "near full alpha");
             TestRunner.AssertEqual(0f, VapourMath.FarFade(5000f), "beyond reach invisible");
             TestRunner.Assert(VapourMath.SelectionScore(1f, 300f, true) > VapourMath.SelectionScore(1f, 300f, false), "active bonus");
@@ -175,12 +179,35 @@ internal static class VapourTests
             TestRunner.Assert(xd * xd + yd * yd + zd * zd > xa * xa + ya * ya + za * za, "older vortex wriggles more");
         });
 
-        TestRunner.Run("Vapour implementation uses one streamed mesh and no per-aircraft particle systems", () =>
+        TestRunner.Run("Vapour buffer limits fit UInt16 indices and ring push wraps cleanly", () =>
+        {
+            TestRunner.Assert(VapourMath.MaxVertices <= 65535, "vapour vertices fit 16-bit indices");
+            TestRunner.Assert(VapourMath.MaxVertices == VapourMath.MaxPackedTrails * VapourMath.NodeRingCapacity * VapourMath.VertsPerNode +
+                VapourMath.MaxConeCrafts * VapourMath.ConeVerts, "vertex budget matches ribbons plus cones");
+            TestRunner.Assert(VapourMath.FitsBuffer(0, VapourMath.MaxVertices, 0, VapourMath.MaxIndices), "exact fit accepted");
+            TestRunner.Assert(!VapourMath.FitsBuffer(VapourMath.MaxVertices - VapourMath.ConeVerts + 1, VapourMath.ConeVerts, 0, 0), "cone vertex overflow rejected");
+            TestRunner.Assert(!VapourMath.FitsBuffer(0, 0, VapourMath.MaxIndices - VapourMath.ConeIndices + 1, VapourMath.ConeIndices), "cone index overflow rejected");
+
+            int start = 0, count = 0;
+            int[] ring = new int[VapourMath.NodeRingCapacity];
+            for (int v = 0; v < VapourMath.NodeRingCapacity + 12; v++)
+            {
+                ContrailMath.RingPush(ref start, ref count, VapourMath.NodeRingCapacity, VapourMath.NodeRingCapacity, out int slot);
+                ring[slot] = v;
+            }
+            TestRunner.AssertEqual(VapourMath.NodeRingCapacity, count, "count holds at ring capacity");
+            TestRunner.AssertEqual(12, ring[start], "oldest wrapped node preserved");
+        });
+
+        TestRunner.Run("Vapour implementation uses one streamed mesh, caps detached trails, and cleans up on teardown", () =>
         {
             string source = System.IO.File.ReadAllText(TestRepo.Path("src", "Core", "Effects", "Immersion", "Vapour.cs"));
             TestRunner.Assert(source.Contains("SetVertexBufferData"), "uses fixed vertex buffer streaming");
             TestRunner.Assert(source.Contains("SetIndexBufferData"), "uses fixed index buffer streaming");
             TestRunner.Assert(source.Contains("SetSubMesh"), "updates one submesh with manual bounds");
+            TestRunner.Assert(source.Contains("detached.Count >= MaxDetachedTrails"), "caps detached vapour ribbons");
+            TestRunner.Assert(source.Contains("VapourMath.FitsBuffer"), "guards vertex and index buffer limits");
+            TestRunner.Assert(source.Contains("detached.Clear()") && source.Contains("crafts.Clear()") && source.Contains("loadStates.Clear()") && source.Contains("trailPool.Clear()"), "clears pools and caches on teardown");
             TestRunner.Assert(!source.Contains("ParticleSystem"), "no particle systems in the vapour field");
         });
 

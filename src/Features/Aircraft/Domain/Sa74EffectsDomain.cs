@@ -131,7 +131,8 @@ internal static class Sa74Effects
         float w = ValidYield(yieldKt);
         float factor = (float)System.Math.Pow(System.Math.Max(w, 1f) / 20000f, 1.0 / 3.0);
         float c = ContactFactor(w, burstHeightM);
-        if (c <= 0f) return default;
+        // Optimal airbursts sit just below 1.8x fireball radius with tiny SmoothStep tail (<0.01); cut off cratering there.
+        if (c < 0.02f) return default;
 
         float depthBase = rock ? 193f : 257.5f;
         float lipBase = rock ? 837f : 1046f;

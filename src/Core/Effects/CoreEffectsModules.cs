@@ -77,10 +77,18 @@ internal static class CoreEffectsModules
             buildingDamage.Configure(settings);
             ctx.AddClientEffect(buildingDamage);
 
+            SmokeVolumeService smokeVolume = ctx.AddSceneService<SmokeVolumeService>(29);
+            smokeVolume.Configure(settings);
+            ctx.AddClientEffect(smokeVolume);
+
             NightVisionLook nvg = ctx.AddSceneService<NightVisionLook>(45);
             nvg.Configure(settings);
 
-            ctx.OnTeardown(() => ScorchDecalMaterialResolver.Diagnostics = null);
+            ctx.OnTeardown(() =>
+            {
+                ScorchDecalMaterialResolver.Diagnostics = null;
+                SmokeVolume.Release();
+            });
         }
     }
 

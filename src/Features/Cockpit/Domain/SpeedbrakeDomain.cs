@@ -17,9 +17,9 @@ internal static class SpeedbrakeRules
         return featureEnabled && qolEnabled && moduleAllowed && localAircraft;
     }
 
-    public static bool Deployed(bool managed, bool inputHeld, bool autopilotRequest, bool stockThrottleZero)
+    public static bool Deployed(bool managed, bool inputHeld, bool autopilotRequest, bool stockThrottleZero, bool landed = false)
     {
-        if (managed) return inputHeld || autopilotRequest;
+        if (managed) return inputHeld || (!landed && autopilotRequest);
         return stockThrottleZero;
     }
 
@@ -62,6 +62,17 @@ internal static class SpeedbrakeRules
 
         return SpeedbrakeTrigger.None;
     }
+
+    public static void ClassifyTriggerElement(
+        string name, string positiveName, string negativeName,
+        out SpeedbrakeTrigger positiveSide, out SpeedbrakeTrigger negativeSide)
+    {
+        positiveSide = TriggerOf(positiveName);
+        negativeSide = TriggerOf(negativeName);
+        if (negativeSide == positiveSide) negativeSide = SpeedbrakeTrigger.None;
+        if (positiveSide == SpeedbrakeTrigger.None && negativeSide == SpeedbrakeTrigger.None)
+            positiveSide = TriggerOf(name);
+    }
 }
 
 internal struct HotasButtonBinding
@@ -78,9 +89,9 @@ internal struct HotasButtonBinding
         int colon = span.LastIndexOf(':');
         if (colon <= 0 || colon >= span.Length - 1) return false;
 
-        ReadOnlySpan<char> deviceSpan = span.Slice(0, colon);
-        ReadOnlySpan<char> buttonSpan = span.Slice(colon + 1);
-        if (deviceSpan.IsWhiteSpace() || buttonSpan.IsEmpty) return false;
+        ReadOnlySpan<char> deviceSpan = span.Slice(0, colon).Trim();
+        ReadOnlySpan<char> buttonSpan = span.Slice(colon + 1).Trim();
+        if (deviceSpan.IsEmpty || buttonSpan.IsEmpty) return false;
 
         for (int i = 0; i < buttonSpan.Length; i++)
         {

@@ -591,7 +591,7 @@ internal static class MfdStrings
         public static string Km(string value) => value + " km";
         public static string M(string value) => value + " m";
         public static string NearbyTracks(int nearby) => "NEARBY TRACKS  ·  " + nearby;
-        public static string NearbyTracksSelected(int count) => count + " NEARBY TRACKS SELECTED";
+        public static string NearbyTracksSelected(int count) => count == 1 ? "1 NEARBY TRACK SELECTED" : count + " NEARBY TRACKS SELECTED";
         public static string Other(int other) => other + " OTHER";
         public static string Own(int own) => own + " OWN";
         public static string RmbPlaceEscCancel(string prompt) => prompt + " · Right-click places · Esc cancels";

@@ -193,7 +193,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         Clear();
         console.PageChanged += OnPageChanged;
         console.SetEyebrow(MfdStrings.Operations.War);
-        console.SetTabTip(TabFob, "Deploy or relocate your radial FOB, fortify the perimeter, deploy air defenses, and build branch upgrades.");
+        console.SetTabTip(TabFob, "Deploy or relocate your open FOB camp, build localized field works, deploy air defenses, and add branch upgrades.");
         console.SetTabTip(TabSpace, "Orbital reconnaissance, GMTI tracking, ASAT and kinetic strikes.");
         console.SetTabTip(TabCyber, "Electronic warfare jamming, datalink blackout and AD suppression.");
         console.SetTabTip(TabSof, "Helicopter-inserted SOF watch posts, laser designation and sabotage.");
@@ -1271,7 +1271,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 SetBadge(1, "MAST --", AvState.Inert, "Grades 4-6 cut cost and cooldown and extend range, duration, and FOB slots.");
                 SetBadge(2, "DEEP --", AvState.Inert, "Upgrade any branch to L3 for -25% mission Pool cost.");
                 SetBadge(3, "WIDE --", AvState.Inert, "Build 3 branches for -10% mission cooldown, 4 for -20%.");
-                SetBadge(4, "DEF --", AvState.Inert, "FOB perimeter fortification and air-defense security tier.");
+                SetBadge(4, "DEF --", AvState.Inert, "FOB localized field works and air-defense security tier.");
                 SetBadge(5, "LOG --", AvState.Inert, "Active FOB logistics and field detachments.");
                 SetBadge(6, "NO-FOB", AvState.Caution, "NO-FOB CHEAT ACTIVE.", visible: c.NoFob);
                 if (lastSlot.W > 0f) Place(lastSlot);
@@ -1336,7 +1336,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 : d.Fortify >= 2 && d.Security >= 2 ? AvState.Ready : AvState.Info;
             string defTip = ownBase == null
                 ? "FOB Defense: No FOB deployed."
-                : $"FOB Defense: Fortification L{d.Fortify} · Security L{d.Security}\nLive perimeter defenders: {ownBase.DefendersAlive}/{ownBase.DefendersTotal}"
+                : $"FOB Defense: Fortification L{d.Fortify} · Security L{d.Security}\nLive camp defenders: {ownBase.DefendersAlive}/{ownBase.DefendersTotal}"
                     + (defDamaged ? "\nSome defense positions are destroyed. Click REINFORCE on the FOB tab." : "");
             SetBadge(4, defVal, defSt, defTip);
 

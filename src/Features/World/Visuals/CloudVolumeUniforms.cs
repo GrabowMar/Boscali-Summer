@@ -83,7 +83,6 @@ internal sealed class CloudVolumeUniforms
     private static readonly int FarSpanId = Shader.PropertyToID("_WeatherFarSpan");
     private static readonly int BaseId = Shader.PropertyToID("_CloudBase");
     private static readonly int OffsetId = Shader.PropertyToID("_CloudWorldOffset");
-    private static readonly int ForwardId = Shader.PropertyToID("_CloudCameraForward");
     private static readonly int CameraPosId = Shader.PropertyToID("_CloudCameraPos");
     private static readonly int CameraGlobalId = Shader.PropertyToID("_CloudCameraGlobal");
     private static readonly int FogBankId = Shader.PropertyToID("_FogBank");
@@ -222,7 +221,6 @@ internal sealed class CloudVolumeUniforms
         material.SetTexture(SteerFieldId, steerField != null ? steerField : Texture2D.grayTexture);
         material.SetFloat(BaseId, sky.CloudBase);
         material.SetVector(OffsetId, frame.WorldOffset);
-        material.SetVector(ForwardId, frame.CameraForward);
 
         int heroes = field.SuperstructureCount;
         Vector4 eye = Vector4.zero;
@@ -329,7 +327,6 @@ internal sealed class CloudVolumeUniforms
         if (material != null)
         {
             material.SetVector(OffsetId, worldOffset);
-            material.SetVector(ForwardId, forward);
         }
         return renderedGlobalPosition;
     }

@@ -477,7 +477,8 @@ internal sealed class QoLSettings
         SpeedbrakeKey = qol.Key("SpeedbrakeKey", KeyCode.None,
             "Keyboard key that holds the separate speedbrake open (default None; use the F1 HOTAS button or both controller triggers instead).",
             MfdStrings.Settings.SpeedbrakeKey,
-            "Holds the separate speedbrake open while held. Rebindable in F1 (QoL > SpeedbrakeKey).");
+            "Holds the separate speedbrake open while held. Rebind in SET > THIS PILOT > HUD > KEYS.",
+            onPrompt: false);
         SpeedbrakeHotas = ctx.Registry.File.Bind("QoL", "SpeedbrakeHotas", "", new ConfigDescription(
             "F1-only HOTAS button that holds the separate speedbrake open while held, as device:button (for example Joystick:3, or any:3). " +
             "Leave empty for none. Holding both controller triggers on one stick also holds it.",

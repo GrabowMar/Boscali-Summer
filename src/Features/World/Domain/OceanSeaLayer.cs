@@ -410,6 +410,17 @@ internal sealed class OceanWaveField
         _anchorZ = double.IsFinite(anchorZ) ? anchorZ : 0.0;
     }
 
+    // Shifts a wave's local phase when the world anchor jumps by (dx, dz) so crests stay pinned in world space.
+    internal static double ShiftPhaseForAnchor(double phase, double k, float dirX, float dirZ, double dx, double dz)
+    {
+        if (!double.IsFinite(phase) || !double.IsFinite(k) || !Scalar.IsFinite(dirX) || !Scalar.IsFinite(dirZ) ||
+            !double.IsFinite(dx) || !double.IsFinite(dz))
+            return 0.0;
+        const double Tau = Math.PI * 2.0;
+        double shifted = Math.IEEERemainder(phase + k * (dirX * dx + dirZ * dz), Tau);
+        return double.IsFinite(shifted) ? shifted : 0.0;
+    }
+
     internal void Clear()
     {
         Array.Clear(_dirX, 0, _dirX.Length);
@@ -622,5 +633,239 @@ internal sealed class OceanWaveField
         if (!double.IsFinite(value)) return 0f;
         float result = (float)value;
         return float.IsFinite(result) ? result : 0f;
+    }
+}
+
+// Fixed-size curved ship wake trail ring buffer (4 ships x 4 segments = 16 GPU segments, zero per-frame allocs).
+internal sealed class OceanWakeTrail
+{
+    internal const int MaxShips = 4;
+    internal const int SegsPerShip = 4;
+    internal const int MaxSegments = MaxShips * SegsPerShip;
+
+    private struct Node
+    {
+        public double X, Z;
+        public float HalfWidth;
+        public float Age;
+        public float MaxAge;
+        public float Strength;
+        public bool Valid;
+    }
+
+    private struct ShipTrack
+    {
+        public int Id;
+        public bool Seen;
+        public float LastRadius;
+        public float LastSpeed;
+        public int Count;
+        public int Head; // index of newest node
+        public Node[] Nodes;
+    }
+
+    internal struct Segment
+    {
+        public double X0, Z0, X1, Z1;
+        public float HalfWidth0, HalfWidth1;
+        public float Age01;
+        public float Strength;
+    }
+
+    private readonly ShipTrack[] _tracks = new ShipTrack[MaxShips];
+    private readonly Segment[] _segments = new Segment[MaxSegments];
+    internal int SegmentCount { get; private set; }
+
+    internal OceanWakeTrail()
+    {
+        for (int i = 0; i < MaxShips; i++)
+            _tracks[i].Nodes = new Node[SegsPerShip + 1];
+    }
+
+    internal void Clear()
+    {
+        for (int i = 0; i < MaxShips; i++)
+        {
+            _tracks[i].Id = 0;
+            _tracks[i].Seen = false;
+            _tracks[i].Count = 0;
+            _tracks[i].Head = 0;
+            Array.Clear(_tracks[i].Nodes, 0, _tracks[i].Nodes.Length);
+        }
+        SegmentCount = 0;
+    }
+
+    internal void BeginTick(float dt)
+    {
+        float step = Scalar.IsFinite(dt) && dt > 0f ? Math.Min(dt, 0.25f) : 0f;
+        for (int i = 0; i < MaxShips; i++)
+        {
+            _tracks[i].Seen = false;
+            if (_tracks[i].Id == 0) continue;
+            for (int n = 0; n < _tracks[i].Nodes.Length; n++)
+            {
+                if (!_tracks[i].Nodes[n].Valid) continue;
+                _tracks[i].Nodes[n].Age += step;
+                if (_tracks[i].Nodes[n].Age >= _tracks[i].Nodes[n].MaxAge)
+                    _tracks[i].Nodes[n].Valid = false;
+            }
+            CompactTrack(ref _tracks[i]);
+        }
+    }
+
+    internal void RecordShip(int shipId, double globalX, double globalZ, float headingX, float headingZ,
+        float radius, float speed, float strength)
+    {
+        if (shipId == 0 || !double.IsFinite(globalX) || !double.IsFinite(globalZ) ||
+            !Scalar.IsFinite(headingX) || !Scalar.IsFinite(headingZ) ||
+            !Scalar.IsFinite(radius) || !Scalar.IsFinite(speed) || !Scalar.IsFinite(strength) || strength <= 0f)
+            return;
+
+        int slot = FindOrClaimSlot(shipId);
+        ref ShipTrack track = ref _tracks[slot];
+        track.Seen = true;
+        float r = Math.Max(radius, 4f);
+        track.LastRadius = r;
+        track.LastSpeed = Math.Max(speed, 1f);
+        double sternX = globalX - headingX * r * 0.9;
+        double sternZ = globalZ - headingZ * r * 0.9;
+        float halfW = Scalar.Clamp(r * 0.14f, 3f, 22f);
+        float trailLen = Math.Max(r * 6f, track.LastSpeed * 22f);
+        float maxAge = Scalar.Clamp(trailLen / Math.Max(track.LastSpeed, 2f), 12f, 45f);
+        float spacing = Scalar.Clamp(r * 1.6f, 18f, 65f);
+        float maxJump = Math.Max(spacing * 12f, 600f);
+
+        if (track.Count == 0)
+        {
+            PushHead(ref track, sternX, sternZ, halfW, maxAge, strength);
+            return;
+        }
+
+        ref Node head = ref track.Nodes[track.Head];
+        double dx = sternX - head.X;
+        double dz = sternZ - head.Z;
+        double dist2 = dx * dx + dz * dz;
+        if (dist2 > maxJump * maxJump)
+        {
+            Array.Clear(track.Nodes, 0, track.Nodes.Length);
+            track.Count = 0;
+            track.Head = 0;
+            PushHead(ref track, sternX, sternZ, halfW, maxAge, strength);
+            return;
+        }
+        if (dist2 >= spacing * spacing)
+        {
+            PushHead(ref track, sternX, sternZ, halfW, maxAge, strength);
+        }
+        else
+        {
+            // Continuously slide newest anchor node with the stern so there is no gap behind the ship.
+            head.X = sternX;
+            head.Z = sternZ;
+            head.HalfWidth = halfW;
+            head.Age = 0f;
+            head.MaxAge = maxAge;
+            head.Strength = strength;
+            head.Valid = true;
+        }
+    }
+
+    internal int BuildSegments()
+    {
+        int outCount = 0;
+        for (int i = 0; i < MaxShips; i++)
+        {
+            ref ShipTrack track = ref _tracks[i];
+            if (track.Id == 0) continue;
+            if (!track.Seen && track.Count < 2)
+            {
+                track.Id = 0;
+                track.Count = 0;
+                continue;
+            }
+            if (track.Count < 2) continue;
+            int len = track.Nodes.Length;
+            for (int s = 0; s < track.Count - 1 && outCount < MaxSegments; s++)
+            {
+                int i0 = (track.Head - s + len) % len;
+                int i1 = (track.Head - s - 1 + len) % len;
+                Node n0 = track.Nodes[i0];
+                Node n1 = track.Nodes[i1];
+                if (!n0.Valid || !n1.Valid) break;
+                float age0 = Scalar.Clamp01(n0.Age / Math.Max(n0.MaxAge, 1f));
+                float age1 = Scalar.Clamp01(n1.Age / Math.Max(n1.MaxAge, 1f));
+                float strength = Math.Min(n0.Strength, n1.Strength) * (1f - 0.5f * (age0 + age1));
+                if (strength <= 0.01f) continue;
+                _segments[outCount++] = new Segment
+                {
+                    X0 = n0.X,
+                    Z0 = n0.Z,
+                    X1 = n1.X,
+                    Z1 = n1.Z,
+                    HalfWidth0 = n0.HalfWidth + age0 * n0.HalfWidth * 2.8f,
+                    HalfWidth1 = n1.HalfWidth + age1 * n1.HalfWidth * 2.8f,
+                    Age01 = 0.5f * (age0 + age1),
+                    Strength = strength,
+                };
+            }
+        }
+        SegmentCount = outCount;
+        return outCount;
+    }
+
+    internal Segment GetSegment(int index) => _segments[index];
+
+    private int FindOrClaimSlot(int shipId)
+    {
+        int free = -1;
+        int oldestUnseen = -1;
+        float oldestAge = -1f;
+        for (int i = 0; i < MaxShips; i++)
+        {
+            if (_tracks[i].Id == shipId) return i;
+            if (_tracks[i].Id == 0 && free < 0) free = i;
+            if (!_tracks[i].Seen && _tracks[i].Id != 0)
+            {
+                float age = _tracks[i].Count > 0 ? _tracks[i].Nodes[_tracks[i].Head].Age : float.MaxValue;
+                if (age > oldestAge) { oldestAge = age; oldestUnseen = i; }
+            }
+        }
+        int chosen = free >= 0 ? free : (oldestUnseen >= 0 ? oldestUnseen : 0);
+        _tracks[chosen].Id = shipId;
+        _tracks[chosen].Count = 0;
+        _tracks[chosen].Head = 0;
+        Array.Clear(_tracks[chosen].Nodes, 0, _tracks[chosen].Nodes.Length);
+        return chosen;
+    }
+
+    private static void PushHead(ref ShipTrack track, double x, double z, float halfWidth, float maxAge, float strength)
+    {
+        int len = track.Nodes.Length;
+        track.Head = (track.Head + 1) % len;
+        track.Nodes[track.Head] = new Node
+        {
+            X = x,
+            Z = z,
+            HalfWidth = halfWidth,
+            Age = 0f,
+            MaxAge = maxAge,
+            Strength = strength,
+            Valid = true,
+        };
+        if (track.Count < len) track.Count++;
+    }
+
+    private static void CompactTrack(ref ShipTrack track)
+    {
+        int len = track.Nodes.Length;
+        int validCount = 0;
+        for (int s = 0; s < track.Count; s++)
+        {
+            int idx = (track.Head - s + len) % len;
+            if (!track.Nodes[idx].Valid) break;
+            validCount++;
+        }
+        track.Count = validCount;
+        if (validCount == 0 && !track.Seen) track.Id = 0;
     }
 }

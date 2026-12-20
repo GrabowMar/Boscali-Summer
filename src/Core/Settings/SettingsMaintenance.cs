@@ -65,8 +65,10 @@ internal static class SettingsMaintenance
 
         int stacks = RenderCacheMaintenance.ClearUnusedStacks(out string renderError);
         if (renderError != null) RecordFailure(renderError, ref failures, ref firstError);
-        string message = "Cache cleared: " + files + " file(s), " + stacks + " unused render stack(s).";
-        if (failures > 0) message = "Cache partly cleared: " + files + " file(s), " + stacks + " render stack(s). " + firstError;
+        string fileWord = files == 1 ? " file, " : " files, ";
+        string stackWord = stacks == 1 ? " unused render stack." : " unused render stacks.";
+        string message = "Cache cleared: " + files + fileWord + stacks + stackWord;
+        if (failures > 0) message = "Cache partly cleared: " + files + fileWord + stacks + (stacks == 1 ? " render stack. " : " render stacks. ") + firstError;
         return new MaintenanceResult(message, failures, clearedFiles: files, clearedStacks: stacks);
     }
 

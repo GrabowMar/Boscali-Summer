@@ -28,6 +28,9 @@ internal static class SpeedbrakeTests
             TestRunner.Assert(SpeedbrakeRules.Deployed(false, false, false, true), "stock throttle zero deploys");
             TestRunner.Assert(!SpeedbrakeRules.Deployed(false, true, true, false), "stock ignores input and autopilot");
             TestRunner.Assert(!SpeedbrakeRules.Deployed(false, false, false, false), "stock throttle non-zero retracts");
+
+            TestRunner.Assert(SpeedbrakeRules.Deployed(true, true, false, false, landed: true), "parked manual input still deploys for testing");
+            TestRunner.Assert(!SpeedbrakeRules.Deployed(true, false, true, false, landed: true), "parked suppresses autopilot request");
         });
 
         TestRunner.Run("ThrottleOverride forces zero when deployed and nonzero when retracted", () =>
@@ -74,6 +77,22 @@ internal static class SpeedbrakeTests
             TestRunner.AssertEqual(SpeedbrakeTrigger.None, SpeedbrakeRules.TriggerOf(""), "empty name");
             TestRunner.AssertEqual(SpeedbrakeTrigger.None, SpeedbrakeRules.TriggerOf("   "), "whitespace name");
             TestRunner.AssertEqual(SpeedbrakeTrigger.None, SpeedbrakeRules.TriggerOf(null), "null name");
+
+            SpeedbrakeRules.ClassifyTriggerElement("Left Trigger", "", "", out SpeedbrakeTrigger pos, out SpeedbrakeTrigger neg);
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Left, pos, "whole name maps to positive pole");
+            TestRunner.AssertEqual(SpeedbrakeTrigger.None, neg, "whole name does not map to negative pole");
+
+            SpeedbrakeRules.ClassifyTriggerElement("Left Trigger", "Left Trigger +", "Left Trigger -", out pos, out neg);
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Left, pos, "same-side +/- keeps positive pole");
+            TestRunner.AssertEqual(SpeedbrakeTrigger.None, neg, "same-side +/- suppresses negative pole");
+
+            SpeedbrakeRules.ClassifyTriggerElement("Triggers", "Left Trigger", "Right Trigger", out pos, out neg);
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Left, pos, "shared axis maps positive to left");
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Right, neg, "shared axis maps negative to right");
+
+            SpeedbrakeRules.ClassifyTriggerElement("Axis 5", "", "Right Trigger", out pos, out neg);
+            TestRunner.AssertEqual(SpeedbrakeTrigger.None, pos, "negative-only axis positive is none");
+            TestRunner.AssertEqual(SpeedbrakeTrigger.Right, neg, "negative-only axis maps negative to right");
         });
 
         TestRunner.Run("HotasButtonBinding parses, matches, supports any, and rejects malformed text", () =>
@@ -111,9 +130,17 @@ internal static class SpeedbrakeTests
             TestRunner.Assert(!HotasButtonBinding.TryParse("stick:-1", out bad), "negative button rejected");
             TestRunner.Assert(!HotasButtonBinding.TryParse("stick:abc", out bad), "non-numeric button rejected");
             TestRunner.Assert(!HotasButtonBinding.TryParse("stick:1.5", out bad), "decimal button rejected");
-            TestRunner.Assert(!HotasButtonBinding.TryParse("stick: 1", out bad), "whitespace before button rejected");
+            TestRunner.Assert(HotasButtonBinding.TryParse("stick: 1", out HotasButtonBinding spacedButton), "whitespace before button trimmed");
+            TestRunner.AssertEqual("stick", spacedButton.Device, "spaced button device");
+            TestRunner.AssertEqual(1, spacedButton.Button, "spaced button number");
             TestRunner.Assert(HotasButtonBinding.TryParse(" stick:1 ", out HotasButtonBinding trimmed), "outer whitespace trimmed");
             TestRunner.AssertEqual(1, trimmed.Button, "trimmed button number");
+            TestRunner.Assert(HotasButtonBinding.TryParse(" Joystick :3", out HotasButtonBinding trimmedDevice), "space before colon trimmed");
+            TestRunner.AssertEqual("Joystick", trimmedDevice.Device, "trimmed device name");
+            TestRunner.AssertEqual(3, trimmedDevice.Button, "trimmed device button");
+            TestRunner.Assert(HotasButtonBinding.TryParse(" any :2 ", out HotasButtonBinding trimmedAny), "space before colon wildcard trimmed");
+            TestRunner.AssertEqual(null, trimmedAny.Device, "trimmed any is wildcard");
+            TestRunner.AssertEqual(2, trimmedAny.Button, "trimmed any button");
         });
 
         TestRunner.EndSuite();

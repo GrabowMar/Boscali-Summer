@@ -520,7 +520,7 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
         {
             Vector3 impactLocal = groundLocal + Vector3.up * burstHeightM;
             Sa74Fallout.Detonate(impactLocal, null, w, burstHeightM);
-            return "SA-74N INSTANT: " + FormatYield(w) + " · " + BurstLabel(burst) + ".";
+            return "SA-74N INSTANT: " + FormatYield(w) + " · " + BurstLabel(burst, w) + ".";
         }
 
         if (flights.Count >= MaxActiveLaunches)
@@ -535,7 +535,7 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
         Sa74Net.BroadcastRelease(Sa74Fallout.Epoch, nextReleaseId, 0f);
         Sa74Net.BroadcastLaunch(flight);
         return "SA-74N LAUNCHED: " + (mode == Sa74LaunchMode.FullArc ? "FULL ARC (85S)" : "TERMINAL (22S)")
-            + " · " + FormatYield(w) + " · " + BurstLabel(burst) + ".";
+            + " · " + FormatYield(w) + " · " + BurstLabel(burst, w) + ".";
     }
 
     private int AbortAllServer()
@@ -592,7 +592,7 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
             if (HudBus.Bound)
             {
                 VanguardHudFeeds.DeclareChannel(HudChannel, "FLASHBACK");
-                HudBus.Notice(HudChannel, HudTone.Warning, "STRATEGIC ICBM LAUNCH", FormatYield(yieldKt) + " · " + BurstLabel(burst));
+                HudBus.Notice(HudChannel, HudTone.Warning, "STRATEGIC ICBM LAUNCH", FormatYield(yieldKt) + " · " + BurstLabel(burst, yieldKt));
             }
         }
         return flight;
@@ -671,12 +671,14 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
 
     private static string FormatYield(float yieldKt) => Mathf.RoundToInt(yieldKt / 1000f) + " MT";
 
-    private static string BurstLabel(Sa74BurstMode burst)
+    private static string BurstLabel(Sa74BurstMode burst, float yieldKt)
     {
+        float heightKm = Sa74BlastShape.BurstHeightMeters((byte)burst, yieldKt) * 0.001f;
+        string formatted = heightKm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
         switch (burst)
         {
-            case Sa74BurstMode.Airburst: return "AIRBURST 4 KM";
-            case Sa74BurstMode.LowAirburst: return "LOW AIRBURST 1.2 KM";
+            case Sa74BurstMode.Airburst: return "AIRBURST " + formatted + " KM";
+            case Sa74BurstMode.LowAirburst: return "LOW AIRBURST " + formatted + " KM";
             default: return "SURFACE";
         }
     }
@@ -1358,11 +1360,26 @@ internal sealed class Sa74IcbmFlight
 internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
 {
     private const int Maximum = CloudClearance.MaxSpheres;
+    private const int BufferRingSize = 4;
+    private static readonly CloudClearanceSphere[][][] snapshotBuffers = CreateSnapshotBuffers();
     private readonly Vector4[] centers = new Vector4[Maximum], shapes = new Vector4[Maximum];
+    private int bufferSlot;
     private int previousCount;
     private int previousStamp = int.MinValue, observedEvents = -1;
     private uint observedEpoch;
     private float nextPublish, newestStarted = float.NaN;
+
+    private static CloudClearanceSphere[][][] CreateSnapshotBuffers()
+    {
+        var buffers = new CloudClearanceSphere[BufferRingSize][][];
+        for (int p = 0; p < buffers.Length; p++)
+        {
+            buffers[p] = new CloudClearanceSphere[Maximum + 1][];
+            buffers[p][0] = Array.Empty<CloudClearanceSphere>();
+            for (int n = 1; n <= Maximum; n++) buffers[p][n] = new CloudClearanceSphere[n];
+        }
+        return buffers;
+    }
 
     public void ResetForScene() => Clear();
     private void Update()
@@ -1389,7 +1406,9 @@ internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
         }
         if (count == 0) stamp = 0;
         if (count == previousCount && stamp == previousStamp) return;
-        var snapshot = count == 0 ? Array.Empty<CloudClearanceSphere>() : new CloudClearanceSphere[count];
+        // Ring-buffer per count so the array handed to CloudClearance is never mutated during concurrent bakes.
+        bufferSlot = (bufferSlot + 1) & (BufferRingSize - 1);
+        CloudClearanceSphere[] snapshot = snapshotBuffers[bufferSlot][count];
         for (int i = 0; i < count; i++) snapshot[i] = new CloudClearanceSphere(centers[i].x, centers[i].y, centers[i].z, centers[i].w, shapes[i].x, shapes[i].y);
         CloudClearance.PublishChannel(CloudClearance.Sa74Channel, snapshot, count == 0 ? 0 : shadowStamp, stamp);
         previousCount = count;
@@ -1521,7 +1540,7 @@ internal sealed class Sa74Exposure : MonoBehaviour, ISceneService
                 if (unit != null && (unit.disabled || !unit.IsServer)) continue;
                 if (target.Part is UnitPart unitPart && (unitPart == null || unitPart.hitPoints <= 0f)) continue;
                 try { target.Part.TakeDamage(0f, 0f, 1f, 0f, target.DamageAmount, owner); }
-                catch (Exception error) { Plugin.Logger?.LogWarning("[Vanguard] SA-74N exposure skipped a damage receiver: " + error.Message); }
+                catch (Exception error) { ModLog.WarnOnce("sa74.exposure.damage", error); }
             }
             if (front.Cursor >= front.Targets.Count) fronts.RemoveAt(f);
         }

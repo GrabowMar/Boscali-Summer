@@ -37,6 +37,7 @@ internal static class Program
         ContrailTests.Run();
         VapourTests.Run();
         SpeedbrakeTests.Run();
+        SmokeVolumeTests.Run();
         return TestRunner.Summary();
     }
 }

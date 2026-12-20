@@ -19,6 +19,8 @@ public static class AvInput
         private static int holds;
         private static bool previous = true;
 
+        public static bool Active => holds > 0;
+
         public static void Acquire()
         {
             if (holds++ > 0) return;

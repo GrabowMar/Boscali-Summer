@@ -155,10 +155,10 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
         if (WeatherState.IsCameraExcluded(camera)) return;
         screenTarget = cameraData.cameraTargetDescriptor;
         projectionNow = cameraData.GetProjectionMatrix();
-        // The rendered projection carries URP's temporal jitter; the history gate and reprojection must use the camera's
-        // unjittered projection so a jittered TAA frame does not reset cloud history every frame.
+        // The rendered projection carries URP's temporal jitter, and UniversalCameraData.GetProjectionMatrixNoJitter is internal
+        // in this URP build; Camera.nonJitteredProjectionMatrix keeps the history gate and reprojection jitter-free.
         Camera viewCamera = cameraData.camera;
-        projectionStableNow = viewCamera != null ? viewCamera.projectionMatrix : cameraData.GetProjectionMatrix();
+        projectionStableNow = viewCamera != null ? viewCamera.nonJitteredProjectionMatrix : cameraData.GetProjectionMatrix();
         UnsafeFxPass.Record(renderGraph, frameData, "Boscali Clouds", this);
     }
 

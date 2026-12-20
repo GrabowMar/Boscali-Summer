@@ -127,9 +127,9 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         float light = Mathf.Clamp(ambient, .14f, 1f);
         cachedLight = light;
 
-        float rainAhead = 0f, humidity = .4f, snowAhead = 0f;
+        float rainAhead = 0f, humidity = .15f, snowAhead = 0f, lightThrough = 1f;
         WeatherViewSample sky = default;
-        bool haveSky = false;
+        bool haveSky = false, haveEnv = false;
         GlobalPosition at = eyeLocal.ToGlobalPosition();
         if (WeatherState.TrySample(at.x, at.z, out sky))
         {
@@ -138,9 +138,15 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         }
         if (WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot snap) && snap.ValidWeather)
         {
+            haveEnv = true;
             humidity = Mathf.Max(humidity, snap.Condensation01);
             snowAhead = Mathf.Clamp01(snap.Snow01);
             rainAhead = snap.Precipitation01 * (1f - snowAhead);
+            lightThrough = Mathf.Clamp01(snap.DirectLightTransmission01) * Mathf.Clamp01(1f - snap.CloudShade01 * .85f);
+        }
+        else if (level != null)
+        {
+            lightThrough = Mathf.Clamp01(1f - level.GetCloudOcclusion(eyeLocal));
         }
         // sky.Rain01 is total precipitation, so mask it by the same snow fraction when the environment sample is valid.
         if (haveSky) rainAhead = Mathf.Max(rainAhead, sky.Rain01 * (1f - snowAhead));
@@ -155,14 +161,14 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         float dt = Mathf.Min(Time.deltaTime, .05f);
         bool worldFxOwned = !ForeignMods.WorldFxYielded;
         contrails.Tick(eye, settings.ContrailsEnabled.Value && worldFxOwned, light, humidity, Time.time, level);
-        dust.Tick(eyeLocal, settings.DustWakeEnabled.Value && worldFxOwned, light, dt);
-        runway.Tick(eyeLocal, settings.DustWakeEnabled.Value && worldFxOwned, rainAhead, light, dt);
+        dust.Tick(eyeLocal, settings.DustWakeEnabled.Value && worldFxOwned, light, snowAhead, dt);
+        runway.Tick(eyeLocal, settings.DustWakeEnabled.Value && worldFxOwned, rainAhead, snowAhead, haveSky || haveEnv, light, dt);
         bool airfieldOn = settings.AirfieldLightsEnabled.Value && !ForeignMods.AirfieldYielded;
         airfield.Tick(eyeGlobal, airfieldOn, fieldLight, Time.time);
         city.Tick(eyeGlobal, settings.CityLightsEnabled.Value, night);
 
         vapour.Tick(eye, settings.VapourEnabled.Value, humidity, light, dt, Time.time, level);
-        optics.Tick(eye, settings.SkyOpticsEnabled.Value, haveSky, sky, rainAhead, at.y, dt);
+        optics.Tick(eye, settings.SkyOpticsEnabled.Value, haveSky, sky, rainAhead, at.y, lightThrough, dt, level);
         boom.Tick(eyeLocal, settings.MissileBoomEnabled.Value && !ForeignMods.MissileBoomYielded, transform);
     }
 

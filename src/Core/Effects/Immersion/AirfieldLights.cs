@@ -7,7 +7,7 @@ internal sealed class AirfieldLights
 {
     private const float Reach = 18000f, Drop = 22000f, EdgeStep = 60f, TaxiStep = 45f, BarSpacing = 30f;
     private const int MaxFields = 3, Barrettes = 15, MaxTaxiLights = 1500;
-    private static readonly RaycastHit[] GroundHits = new RaycastHit[16];
+    private static readonly RaycastHit[] GroundHits = new RaycastHit[32];
 
     private static readonly Color32 Steady = new Color32(150, 140, 120, 255);
     private static readonly Color32 White = new Color32(255, 240, 210, 255), Blue = new Color32(25, 70, 190, 255),
@@ -211,7 +211,7 @@ internal sealed class AirfieldLights
         Vector3 global = center + localPoint;
         Vector3 world = new GlobalPosition(global.x, global.y, global.z).ToLocalPosition();
         int n = Physics.RaycastNonAlloc(world + Vector3.up * 120f, Vector3.down, GroundHits, 300f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
-        if (n <= 0 || n == GroundHits.Length) return false;
+        if (n <= 0) return false;
         float best = float.MaxValue;
         RaycastHit chosen = default;
         float seaFloor = Datum.LocalSeaY + .1f;

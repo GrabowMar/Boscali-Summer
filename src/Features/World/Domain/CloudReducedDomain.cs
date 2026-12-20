@@ -175,13 +175,12 @@ internal static class CloudRenderPlan
 }
 
 // Adaptive vertical ceiling for the 3D cloud caches. Three quantized ceilings (6 km / 10 km / 16 km) paired with the
-// exact quadratic v^2 mapping (single hardware sqrt inverse in CacheUvw, zero pow/div/branch) give 2.65x vertical slice
-// density on fair-weather/deck clouds and 1.60x on congestus while keeping 500-1200 m storm bases razor-sharp at 16 km
-// with zero extra VRAM or flight thrashing.
+// v^1.35 mapping (balanced low-deck sharpness and mid/anvil vertical resolution) keep 500-1200 m storm bases crisp
+// across all three ceilings with zero extra VRAM or flight thrashing. Must stay matched with FlightCloud.shader CacheUvw/CacheTexel.
 internal static class CloudCacheAltitude
 {
     public const float FloorY = -30f;
-    public const float Power = 2f;
+    public const float Power = 1.35f;
     public const float LowSpan = 6030f;
     public const float MidSpan = 10030f;
     public const float FullSpan = 16030f;

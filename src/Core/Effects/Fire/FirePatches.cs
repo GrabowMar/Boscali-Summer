@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Fire;
 
@@ -64,6 +65,7 @@ internal static class MissileImpactPatch
             GlobalPosition worldPosition = world.ToGlobalPosition();
             if (WorldFireService.Active != null)
                 WorldFireService.Active.SubmitImpact(worldPosition, true, Mathf.RoundToInt(___blastYield));
+            SmokeVolume.Pulse(world, SmokeVolumeRules.BlastPulseRadius(___blastYield));
         }
         catch (Exception e)
         {
@@ -86,6 +88,7 @@ internal static class GroundVehicleDestructionPatch
                 GlobalPosition at = __instance.transform.position.ToGlobalPosition();
                 int id = __instance.GetInstanceID();
                 if (WorldFireService.Active != null) WorldFireService.Active.SubmitVehicleExplosion(at, id);
+                SmokeVolume.Pulse(__instance.transform.position, SmokeVolumeRules.BlastPulseRadius(SmokeVolumeRules.VehicleBlastYield));
             }
         }
         catch (Exception e)

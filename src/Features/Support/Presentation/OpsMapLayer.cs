@@ -15,7 +15,7 @@ namespace BoscaliSummer.Features.Support.Presentation;
 
 /// <summary>
 /// 2D flat-map OPS C2 tactical overlay. Draws orbital corridors, EW jamming domes &amp; severed-link ticks,
-/// ballistic salvo arcs &amp; CEP halos, SOF stealth splines &amp; laser brackets, fortified octagonal FOBs,
+/// ballistic salvo arcs &amp; CEP halos, SOF stealth splines &amp; laser brackets, open truck-laager FOBs,
 /// readable mission callouts, and the live cursor aim reticle.
 /// </summary>
 [DefaultExecutionOrder(1002)]
@@ -42,8 +42,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
 
     private static readonly List<OpsPlot> PlotScratch = new List<OpsPlot>(20);
     private static readonly List<(float X, float Z)> WaypointScratch = new List<(float X, float Z)>(16);
-    private static readonly Vector2[] OctVerts = new Vector2[8];
-    private static readonly Vector2[] PolyVerts = new Vector2[OpsBaseLayout.PerimeterSides];
+    private static readonly Vector2[] PadOffsets = { new Vector2(-5.5f, 3.0f), new Vector2(5.5f, 2.5f), new Vector2(-5.0f, -3.5f), new Vector2(5.2f, -3.2f) };
     private static readonly float[] SwathLX = new float[7];
     private static readonly float[] SwathLY = new float[7];
     private static readonly float[] SwathRX = new float[7];
@@ -175,7 +174,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             }
         }
 
-        // Fortified octagonal FOBs.
+        // Open dispersed truck-laager FOBs.
         if (svc != null)
         {
             IReadOnlyList<OpsBaseWire> bases = svc.Bases;
@@ -721,87 +720,74 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         return tag;
     }
 
-    /// <summary>Adaptive fortified FOB compound perimeter + directional gate chevron + fortification bastion rings.</summary>
+    /// <summary>Open truck-laager FOB glyph + heading arrow + zoomed dispersed pads and dirt branch lanes.</summary>
     private static void DrawBase(AvQuadBuffer buf, OpsBaseWire b, bool projected, float factor, float px, float size, Rgba col)
     {
         if (!Project(projected, factor, b.X, b.Z, out float cx, out float cy)) return;
-        float r = 9.5f * px * size;
-        float w = 1.9f * px, cw = w + 1.5f * px;
+        float r = 9.0f * px * size;
+        float w = 1.8f * px, cw = w + 1.4f * px;
         float baseRad = b.Heading * Mathf.Deg2Rad;
         byte fort = b.Doctrine.Fortify;
 
-        // When zoomed in closely on the compound, draw the true 12-sided adaptive perimeter polygon and radial modules.
-        float compoundPx = WorldRadiusPx(b.X, b.Z, 70f, projected, factor);
-        if (compoundPx >= 18f * px && b.Modules != null && b.Modules.Length > 0)
+        // When zoomed in closely on the camp, draw the actual dispersed module pads, branch tracks, and work-slot pips.
+        float campPx = WorldRadiusPx(b.X, b.Z, 68f, projected, factor);
+        if (campPx >= 20f * px && b.Modules != null && b.Modules.Length > 0)
         {
             PlotScratch.Clear();
             for (int i = 0; i < b.Modules.Length; i++) PlotScratch.Add(b.Modules[i].Plot);
-            Span<(float X, float Z)> poly = stackalloc (float X, float Z)[OpsBaseLayout.PerimeterSides];
-            OpsBaseLayout.PerimeterPolygon(PlotScratch, poly);
-            bool allProjected = true;
-            for (int i = 0; i < OpsBaseLayout.PerimeterSides; i++)
+            for (int i = 0; i < b.Modules.Length; i++)
             {
-                Vector2 wp = BaseToWorld(b, poly[i].X, poly[i].Z);
-                if (!Project(projected, factor, wp.x, wp.y, out float vx, out float vy)) { allProjected = false; break; }
-                PolyVerts[i] = new Vector2(vx, vy);
-            }
-            if (allProjected)
-            {
-                for (int i = 0; i < OpsBaseLayout.PerimeterSides; i++)
+                OpsModuleWire m = b.Modules[i];
+                if (m.PlotRing > 0)
                 {
-                    Vector2 v0 = PolyVerts[i], v1 = PolyVerts[(i + 1) % OpsBaseLayout.PerimeterSides];
-                    AvStrokes.Line(buf, v0.x, v0.y, v1.x, v1.y, cw, Casing);
-                    if (fort == 0) AvStrokes.DashedLine(buf, v0.x, v0.y, v1.x, v1.y, 4f * px, 3f * px, w * 0.85f, col.WithAlpha(0.75f));
-                    else AvStrokes.Line(buf, v0.x, v0.y, v1.x, v1.y, fort >= 3 ? w * 1.25f : w, col);
+                    OpsPlot plot = m.Plot;
+                    OpsBaseLayout.InboundWaypoints(PlotScratch, in plot, WaypointScratch);
+                    if (WaypointScratch.Count >= 3)
+                    {
+                        Vector2 wa = BaseToWorld(b, WaypointScratch[1].X, WaypointScratch[1].Z);
+                        Vector2 wb = BaseToWorld(b, WaypointScratch[2].X, WaypointScratch[2].Z);
+                        Vector2 wc = BaseToWorld(b, WaypointScratch[3].X, WaypointScratch[3].Z);
+                        if (Project(projected, factor, wa.x, wa.y, out float ax, out float ay) &&
+                            Project(projected, factor, wb.x, wb.y, out float bx, out float by) &&
+                            Project(projected, factor, wc.x, wc.y, out float mx0, out float my0))
+                        {
+                            AvStrokes.Line(buf, ax, ay, bx, by, 1.0f * px, col.WithAlpha(0.45f));
+                            AvStrokes.Line(buf, bx, by, mx0, my0, 1.0f * px, col.WithAlpha(0.45f));
+                        }
+                    }
                 }
-                for (int i = 0; i < b.Modules.Length; i++)
-                {
-                    OpsModuleWire m = b.Modules[i];
-                    Vector2 mp = BaseToWorld(b, m.PlotX, m.PlotZ);
-                    if (!Project(projected, factor, mp.x, mp.y, out float mx, out float my)) continue;
-                    Rgba mc = m.State == OpsService.ModuleLost ? Hostile
-                        : m.State == OpsService.ModuleEnRoute ? SiteBuild
-                        : m.State == OpsService.ModuleOut ? Mission : Ready;
-                    Box(buf, mx, my, 2.5f * px, 1.4f * px, mc);
-                }
+                Vector2 mp = BaseToWorld(b, m.PlotX, m.PlotZ);
+                if (!Project(projected, factor, mp.x, mp.y, out float mx, out float my)) continue;
+                Rgba mc = m.State == OpsService.ModuleLost ? Hostile
+                    : m.State == OpsService.ModuleEnRoute ? SiteBuild
+                    : m.State == OpsService.ModuleOut ? Mission : Ready;
+                Box(buf, mx, my, 2.5f * px, 1.4f * px, mc);
             }
         }
 
-        for (int i = 0; i < 8; i++)
+        // Crisp open-camp cluster glyph: dashed footprint hint + 4 dispersed pad ticks + central hub cross.
+        AvStrokes.DashedRing(buf, cx, cy, r, 16, 0.45f, 1.2f * px, col.WithAlpha(fort > 0 ? 0.85f : 0.62f));
+        float cr = Mathf.Cos(baseRad), sr = Mathf.Sin(baseRad);
+        for (int i = 0; i < PadOffsets.Length; i++)
         {
-            float a = baseRad + (i + 0.5f) * (Mathf.PI * 0.25f);
-            OctVerts[i] = new Vector2(cx + Mathf.Sin(a) * r, cy + Mathf.Cos(a) * r);
+            Vector2 o = PadOffsets[i];
+            float ox = (o.x * cr + o.y * sr) * px * size;
+            float oy = (-o.x * sr + o.y * cr) * px * size;
+            Box(buf, cx + ox, cy + oy, 1.6f * px * size, 1.1f * px, col);
         }
-        FillDisk(buf, cx, cy, r * 0.92f, 8, col.WithAlpha(fort >= 2 ? 0.22f : 0.14f));
-        for (int i = 0; i < 8; i++)
-        {
-            Vector2 v0 = OctVerts[i], v1 = OctVerts[(i + 1) & 7];
-            AvStrokes.Line(buf, v0.x, v0.y, v1.x, v1.y, cw, Casing);
-            AvStrokes.Line(buf, v0.x, v0.y, v1.x, v1.y, fort >= 2 ? w * 1.15f : w, col);
-        }
-        if (fort >= 2)
-            AvStrokes.Ring(buf, cx, cy, r + 3.2f * px, 16, fort >= 3 ? 1.6f * px : 1.1f * px, col.WithAlpha(fort >= 3 ? 0.88f : 0.55f));
-        if (fort >= 3)
-        {
-            for (int k = 0; k < 4; k++)
-            {
-                float a = baseRad + (k * 90f + 45f) * Mathf.Deg2Rad;
-                AvStrokes.Diamond(buf, cx + Mathf.Sin(a) * (r + 3.2f * px), cy + Mathf.Cos(a) * (r + 3.2f * px), 2.5f * px, 1.3f * px, col);
-            }
-        }
-        if (Project(projected, factor, b.X + Mathf.Sin(baseRad) * 1000f, b.Z + Mathf.Cos(baseRad) * 1000f, out float fx, out float fy))
+        if (Project(projected, factor, b.X + sr * 1000f, b.Z + cr * 1000f, out float fx, out float fy))
         {
             float dx = fx - cx, dy = fy - cy, n = Mathf.Sqrt(dx * dx + dy * dy);
             if (n > 0.001f)
             {
                 dx /= n; dy /= n;
-                float tipX = cx + dx * (r + 7.0f * px), tipY = cy + dy * (r + 7.0f * px);
+                float tipX = cx + dx * (r + 6.5f * px), tipY = cy + dy * (r + 6.5f * px);
                 AvStrokes.Line(buf, cx + dx * r, cy + dy * r, tipX, tipY, cw, Casing);
                 AvStrokes.Line(buf, cx + dx * r, cy + dy * r, tipX, tipY, w, col);
-                AvStrokes.Chevron(buf, tipX, tipY, 5.5f * px, Mathf.Atan2(dy, dx) * Mathf.Rad2Deg, 1.8f * px, col);
+                AvStrokes.Chevron(buf, tipX, tipY, 5.2f * px, Mathf.Atan2(dy, dx) * Mathf.Rad2Deg, 1.7f * px, col);
             }
         }
-        AvStrokes.Cross(buf, cx, cy, 3.2f * px, 1.5f * px, col);
+        AvStrokes.Cross(buf, cx, cy, 3.0f * px, 1.4f * px, col);
         DrawTier(buf, b.Doctrine.Core, cx, cy - r - 5.5f * px, px, col);
     }
 

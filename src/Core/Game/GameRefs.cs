@@ -120,6 +120,14 @@ internal static class GameRefs
         public static readonly MethodInfo MissileDetonate = Reflect.TryMethod(
             typeof(Missile), nameof(Missile.Detonate), new[] { typeof(Vector3), typeof(bool), typeof(bool) });
 
+        public static readonly MethodInfo PathfindingAgentPathfind = Reflect.TryMethod(
+            typeof(PathfindingAgent), nameof(PathfindingAgent.Pathfind),
+            new[] { typeof(RoadPathfinding.RoadNetwork), typeof(GlobalPosition), typeof(Transform) });
+
+        public static readonly FieldInfo GroundVehiclePathfinder = Reflect.Field(typeof(GroundVehicle), "pathfinder");
+
+        public static readonly FieldInfo PathfindingAgentUnit = Reflect.Field(typeof(PathfindingAgent), "unit");
+
         public static readonly FieldInfo MissileSeekerField = Reflect.Field(typeof(Missile), "seeker");
 
         public static readonly FieldInfo IrSeekerDazzleAmount = Reflect.Field(typeof(IRSeeker), "dazzleAmount");
@@ -586,6 +594,56 @@ internal static class GameRefs
 
         public static readonly MethodInfo TargetCamAimCamera = Reflect.TryMethod(
             typeof(TargetCam), "AimCamera", Type.EmptyTypes);
+
+        public static readonly MethodInfo AirbrakeUpdate = Reflect.TryMethod(
+            typeof(Airbrake), "Update", Type.EmptyTypes);
+
+        public static readonly MethodInfo ControlSurfaceUpdateJobFields = Reflect.TryMethod(
+            typeof(ControlSurface), nameof(ControlSurface.UpdateJobFields), Type.EmptyTypes);
+
+        // SwingWingController, Turbofan, and JetNozzle internals (used by CB-43 Petrel swing-wing & 4x AB propulsion).
+        public static readonly Type SwingRotatorType = AccessTools.Inner(typeof(SwingWingController), "RotatorInput");
+        public static readonly Type SwingAeroPropType = AccessTools.Inner(SwingRotatorType, "SweepAeroProperties");
+        public static readonly FieldInfo SwingAircraft = Reflect.Field(typeof(SwingWingController), "aircraft");
+        public static readonly FieldInfo SwingRotators = Reflect.Field(typeof(SwingWingController), "rotators");
+        public static readonly FieldInfo SwingLockingSurfaces = Reflect.Field(typeof(SwingWingController), "lockingControlSurfaces");
+        public static readonly FieldInfo SwingForwardMach = Reflect.Field(typeof(SwingWingController), "forwardMach");
+        public static readonly FieldInfo SwingSweptMach = Reflect.Field(typeof(SwingWingController), "sweptMach");
+        public static readonly FieldInfo SwingDisplayAngleMin = Reflect.Field(typeof(SwingWingController), "displayAngleMin");
+        public static readonly FieldInfo SwingDisplayAngleMax = Reflect.Field(typeof(SwingWingController), "displayAngleMax");
+        public static readonly FieldInfo SwingRotPart = Reflect.Field(SwingRotatorType, "part");
+        public static readonly FieldInfo SwingRotCriticalParts = Reflect.Field(SwingRotatorType, "criticalParts");
+        public static readonly FieldInfo SwingRotAnchor = Reflect.Field(SwingRotatorType, "anchor");
+        public static readonly FieldInfo SwingRotCounterRotators = Reflect.Field(SwingRotatorType, "counterRotators");
+        public static readonly FieldInfo SwingRotConnectedParts = Reflect.Field(SwingRotatorType, "connectedParts");
+        public static readonly FieldInfo SwingRotMinAngle = Reflect.Field(SwingRotatorType, "minAngle");
+        public static readonly FieldInfo SwingRotMaxAngle = Reflect.Field(SwingRotatorType, "maxAngle");
+        public static readonly FieldInfo SwingRotSpeed = Reflect.Field(SwingRotatorType, "rotationSpeed");
+        public static readonly FieldInfo SwingRotSpring = Reflect.Field(SwingRotatorType, "spring");
+        public static readonly FieldInfo SwingRotDamp = Reflect.Field(SwingRotatorType, "damp");
+        public static readonly FieldInfo SwingRotBreakStrength = Reflect.Field(SwingRotatorType, "breakStrength");
+        public static readonly FieldInfo SwingRotSweepAero = Reflect.Field(SwingRotatorType, "sweepAeroProperties");
+        public static readonly FieldInfo SwingAeroPart = Reflect.Field(SwingAeroPropType, "part");
+        public static readonly FieldInfo SwingAeroAreaChange = Reflect.Field(SwingAeroPropType, "swingAreaChange");
+        public static readonly FieldInfo SwingAeroDragChange = Reflect.Field(SwingAeroPropType, "swingDragChange");
+
+        public static readonly Type TurbofanCriticalPartType = AccessTools.Inner(typeof(Turbofan), "CriticalPart");
+        public static readonly FieldInfo TurbofanPart = Reflect.Field(typeof(Turbofan), "part");
+        public static readonly FieldInfo TurbofanNozzles = Reflect.Field(typeof(Turbofan), "nozzles");
+        public static readonly FieldInfo TurbofanCriticalParts = Reflect.Field(typeof(Turbofan), "criticalParts");
+        public static readonly FieldInfo TurbofanFuelMin = Reflect.Field(typeof(Turbofan), "fuelConsumptionMin");
+        public static readonly FieldInfo TurbofanFuelMax = Reflect.Field(typeof(Turbofan), "fuelConsumptionMax");
+        public static readonly FieldInfo TurbofanCritPart = Reflect.Field(TurbofanCriticalPartType, "part");
+        public static readonly FieldInfo TurbofanCritThreshold = Reflect.Field(TurbofanCriticalPartType, "threshold");
+        public static readonly FieldInfo TurbofanCritWeight = Reflect.Field(TurbofanCriticalPartType, "weight");
+
+        public static readonly Type JetNozzleAfterburnerType = AccessTools.Inner(typeof(JetNozzle), "Afterburner");
+        public static readonly FieldInfo JetNozzlePart = Reflect.Field(typeof(JetNozzle), "part");
+        public static readonly FieldInfo JetNozzleThrustTransform = Reflect.Field(typeof(JetNozzle), "thrustTransform");
+        public static readonly FieldInfo JetNozzleAfterburners = Reflect.Field(typeof(JetNozzle), "afterburners");
+        public static readonly FieldInfo JetAfterburnerThrust = Reflect.Field(JetNozzleAfterburnerType, "thrust");
+        public static readonly FieldInfo JetAfterburnerFuel = Reflect.Field(JetNozzleAfterburnerType, "fuelConsumption");
+        public static readonly FieldInfo JetAfterburnerDirection = Reflect.Field(JetNozzleAfterburnerType, "thrustDirection");
     }
 
     // Runtime ground-vehicle templates (Features/Aircraft Ground*): config of stock vehicles, turrets, sensors and weapons.
@@ -936,6 +994,9 @@ internal static class GameRefs
         CheckFieldType(NativeCore.MissileInputs, typeof(Vector3), "Missile.inputs", missing);
         CheckFieldType(NativeCore.MissileLocalAngularVel, typeof(Vector3), "Missile.localAngularVel", missing);
         Check(NativeCore.MissileDetonate, "Missile.Detonate", missing);
+        Check(NativeCore.PathfindingAgentPathfind, "PathfindingAgent.Pathfind", missing);
+        Check(NativeCore.GroundVehiclePathfinder, "GroundVehicle.pathfinder", missing);
+        Check(NativeCore.PathfindingAgentUnit, "PathfindingAgent.unit", missing);
         Check(NativeCore.MissileSeekerField, "Missile.seeker", missing);
         CheckFieldType(NativeCore.IrSeekerDazzleAmount, typeof(float), "IRSeeker.dazzleAmount", missing);
         Check(NativeCore.IrSeekerIRTarget, "IRSeeker.IRTarget", missing);
@@ -1146,6 +1207,47 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.MountedMissileDoorOpenDuration, typeof(float), "MountedMissile.doorOpenDuration", missing);
         CheckFieldType(AircraftRefs.MountedMissileBayDoors, typeof(BayDoor[]), "MountedMissile.bayDoors", missing);
         Check(AircraftRefs.MountedMissileFire, "MountedMissile.Fire", missing);
+
+        Check(AircraftRefs.SwingRotatorType, "SwingWingController.RotatorInput", missing);
+        Check(AircraftRefs.SwingAeroPropType, "SwingWingController.RotatorInput.SweepAeroProperties", missing);
+        CheckFieldType(AircraftRefs.SwingAircraft, typeof(Aircraft), "SwingWingController.aircraft", missing);
+        Check(AircraftRefs.SwingRotators, "SwingWingController.rotators", missing);
+        Check(AircraftRefs.SwingLockingSurfaces, "SwingWingController.lockingControlSurfaces", missing);
+        CheckFieldType(AircraftRefs.SwingForwardMach, typeof(float), "SwingWingController.forwardMach", missing);
+        CheckFieldType(AircraftRefs.SwingSweptMach, typeof(float), "SwingWingController.sweptMach", missing);
+        CheckFieldType(AircraftRefs.SwingDisplayAngleMin, typeof(float), "SwingWingController.displayAngleMin", missing);
+        CheckFieldType(AircraftRefs.SwingDisplayAngleMax, typeof(float), "SwingWingController.displayAngleMax", missing);
+        CheckFieldType(AircraftRefs.SwingRotPart, typeof(AeroPart), "SwingWingController.RotatorInput.part", missing);
+        Check(AircraftRefs.SwingRotCriticalParts, "SwingWingController.RotatorInput.criticalParts", missing);
+        CheckFieldType(AircraftRefs.SwingRotAnchor, typeof(Transform), "SwingWingController.RotatorInput.anchor", missing);
+        Check(AircraftRefs.SwingRotCounterRotators, "SwingWingController.RotatorInput.counterRotators", missing);
+        Check(AircraftRefs.SwingRotConnectedParts, "SwingWingController.RotatorInput.connectedParts", missing);
+        CheckFieldType(AircraftRefs.SwingRotMinAngle, typeof(float), "SwingWingController.RotatorInput.minAngle", missing);
+        CheckFieldType(AircraftRefs.SwingRotMaxAngle, typeof(float), "SwingWingController.RotatorInput.maxAngle", missing);
+        CheckFieldType(AircraftRefs.SwingRotSpeed, typeof(float), "SwingWingController.RotatorInput.rotationSpeed", missing);
+        CheckFieldType(AircraftRefs.SwingRotSpring, typeof(float), "SwingWingController.RotatorInput.spring", missing);
+        CheckFieldType(AircraftRefs.SwingRotDamp, typeof(float), "SwingWingController.RotatorInput.damp", missing);
+        CheckFieldType(AircraftRefs.SwingRotBreakStrength, typeof(float), "SwingWingController.RotatorInput.breakStrength", missing);
+        Check(AircraftRefs.SwingRotSweepAero, "SwingWingController.RotatorInput.sweepAeroProperties", missing);
+        CheckFieldType(AircraftRefs.SwingAeroPart, typeof(AeroPart), "SwingWingController.SweepAeroProperties.part", missing);
+        CheckFieldType(AircraftRefs.SwingAeroAreaChange, typeof(float), "SwingWingController.SweepAeroProperties.swingAreaChange", missing);
+        CheckFieldType(AircraftRefs.SwingAeroDragChange, typeof(float), "SwingWingController.SweepAeroProperties.swingDragChange", missing);
+        Check(AircraftRefs.TurbofanCriticalPartType, "Turbofan.CriticalPart", missing);
+        CheckFieldType(AircraftRefs.TurbofanPart, typeof(UnitPart), "Turbofan.part", missing);
+        Check(AircraftRefs.TurbofanNozzles, "Turbofan.nozzles", missing);
+        Check(AircraftRefs.TurbofanCriticalParts, "Turbofan.criticalParts", missing);
+        CheckFieldType(AircraftRefs.TurbofanFuelMin, typeof(float), "Turbofan.fuelConsumptionMin", missing);
+        CheckFieldType(AircraftRefs.TurbofanFuelMax, typeof(float), "Turbofan.fuelConsumptionMax", missing);
+        CheckFieldType(AircraftRefs.TurbofanCritPart, typeof(UnitPart), "Turbofan.CriticalPart.part", missing);
+        CheckFieldType(AircraftRefs.TurbofanCritThreshold, typeof(float), "Turbofan.CriticalPart.threshold", missing);
+        CheckFieldType(AircraftRefs.TurbofanCritWeight, typeof(float), "Turbofan.CriticalPart.weight", missing);
+        Check(AircraftRefs.JetNozzleAfterburnerType, "JetNozzle.Afterburner", missing);
+        CheckFieldType(AircraftRefs.JetNozzlePart, typeof(UnitPart), "JetNozzle.part", missing);
+        CheckFieldType(AircraftRefs.JetNozzleThrustTransform, typeof(Transform), "JetNozzle.thrustTransform", missing);
+        Check(AircraftRefs.JetNozzleAfterburners, "JetNozzle.afterburners", missing);
+        CheckFieldType(AircraftRefs.JetAfterburnerThrust, typeof(float), "JetNozzle.Afterburner.thrust", missing);
+        CheckFieldType(AircraftRefs.JetAfterburnerFuel, typeof(float), "JetNozzle.Afterburner.fuelConsumption", missing);
+        CheckFieldType(AircraftRefs.JetAfterburnerDirection, typeof(Transform), "JetNozzle.Afterburner.thrustDirection", missing);
         Check(AircraftRefs.MountedMissileRearm, "MountedMissile.Rearm", missing);
         CheckReturnType(AircraftRefs.WeaponManagerSalvoFire, typeof(UniTask), "WeaponManager.SalvoFire", missing);
         CheckFieldType(AircraftRefs.LaserDesignatorMaxTargets, typeof(int), "LaserDesignator.maxTargets", missing);
@@ -1153,6 +1255,8 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.LaserDesignatorLasedTargets, typeof(List<Unit>), "LaserDesignator.lasedTargets", missing);
         CheckFieldType(AircraftRefs.TargetCamTargetFov, typeof(float), "TargetCam.targetFOV", missing);
         Check(AircraftRefs.TargetCamAimCamera, "TargetCam.AimCamera", missing);
+        Check(AircraftRefs.AirbrakeUpdate, "Airbrake.Update", missing);
+        Check(AircraftRefs.ControlSurfaceUpdateJobFields, "ControlSurface.UpdateJobFields", missing);
 
         CheckFieldType(GroundRefs.VehicleMobile, typeof(bool), "GroundVehicle.mobile", missing);
         CheckFieldType(GroundRefs.VehicleTopSpeedOnroad, typeof(float), "GroundVehicle.topSpeedOnroad", missing);

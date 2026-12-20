@@ -112,7 +112,8 @@ internal static class MfdMapInteractions
             ClearSelection(map);
             if (!only) Select(map, icon.unit);
         }
-        Echo((map.selectedIcons?.Count ?? 0) + " TRACKS SELECTED");
+        int selectedCount = map.selectedIcons?.Count ?? 0;
+        Echo(selectedCount == 1 ? "1 TRACK SELECTED" : selectedCount + " TRACKS SELECTED");
         return true;
     }
 
@@ -770,7 +771,8 @@ internal static class MfdMapInteractions
             if (!add) ClearSelection(map);
             Select(map, unit);
         }
-        Echo($"{map.selectedIcons?.Count ?? 0} TRACKS SELECTED");
+        int selectedCount = map.selectedIcons?.Count ?? 0;
+        Echo(selectedCount == 1 ? "1 TRACK SELECTED" : $"{selectedCount} TRACKS SELECTED");
     }
 
     internal static void FrameSelection()
@@ -813,7 +815,7 @@ internal static class MfdMapInteractions
         CollectVisibleType(map, exemplar);
         ClearSelection(map);
         for (int i = 0; i < candidates.Count; i++) Select(map, candidates[i]);
-        Echo($"{candidates.Count} TRACKS SELECTED");
+        Echo(candidates.Count == 1 ? "1 TRACK SELECTED" : $"{candidates.Count} TRACKS SELECTED");
     }
 
     private static int CountVisibleType(DynamicMap map, Unit exemplar)

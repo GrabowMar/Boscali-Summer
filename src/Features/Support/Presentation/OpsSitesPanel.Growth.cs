@@ -16,8 +16,9 @@ namespace BoscaliSummer.Features.Support.Presentation;
 internal sealed partial class OpsSitesPanel
 {
     /// <summary>
-    /// Live top-down vector schematic of the player's radial FOB compound: concentric ring roads, adaptive 12-sided
-    /// fortified perimeter, perimeter defense positions, module nodes colored by state, and selection bracket.
+    /// Live top-down vector schematic of the player's open truck-laager FOB: dispersed cluster pads,
+    /// branching dirt lanes from rear staging, localized field-work seats (red when damaged),
+    /// live defense hides, module nodes colored by state, and selection bracket.
     /// </summary>
     private sealed class FobCompoundDiagram : AvPart
     {
@@ -25,11 +26,15 @@ internal sealed partial class OpsSitesPanel
         private readonly AvVector vector;
         private readonly TMP_Text headerTag, frontTag, footerTag;
         private readonly List<OpsPlot> plotScratch = new List<OpsPlot>(20);
+        private readonly List<OpsWorkSlot> workScratch = new List<OpsWorkSlot>(OpsBaseLayout.WorkSlotCount);
         private readonly List<OpsDefenseSlot> defScratch = new List<OpsDefenseSlot>(16);
+        private readonly List<(float X, float Z)> laneScratch = new List<(float X, float Z)>(8);
         private OpsBaseWire currentBase;
         private OpsModule selectedModule;
         private bool hover;
         private AvSlot lastSlot;
+        private int lastSig;
+        private bool hasSig;
 
         public FobCompoundDiagram(RectTransform parent, Action onClick)
         {
@@ -50,7 +55,7 @@ internal sealed partial class OpsSitesPanel
             frontTag.raycastTarget = false;
             AvText.Fit(frontTag, false);
 
-            footerTag = AvText.Make(Rect, "Footer", AvTextRole.Label, "RADIAL", TextAlignmentOptions.BottomRight);
+            footerTag = AvText.Make(Rect, "Footer", AvTextRole.Label, "CAMP", TextAlignmentOptions.BottomRight);
             footerTag.raycastTarget = false;
             AvText.Fit(footerTag, false);
 
@@ -60,7 +65,7 @@ internal sealed partial class OpsSitesPanel
                 hit.Hover = h => { hover = h; Restyle(); };
                 hit.Click = _ => onClick();
             }
-            AvTip.Set(Rect, "Live radial FOB layout. Click to center the map on the FOB.");
+            AvTip.Set(Rect, "Live open FOB truck-laager layout. Click to center the map on the FOB.");
             Restyle();
         }
 
@@ -71,17 +76,14 @@ internal sealed partial class OpsSitesPanel
             if (b == null)
             {
                 AvText.Set(headerTag, "PLAN");
-                AvText.Set(footerTag, "RADIAL");
+                AvText.Set(footerTag, "CAMP");
             }
             else
             {
-                int rings = 0;
-                for (int i = 0; i < b.Modules.Length; i++)
-                    if (b.Modules[i].PlotRing > rings) rings = b.Modules[i].PlotRing;
-                AvText.Set(headerTag, "R" + rings.ToString(CultureInfo.InvariantCulture));
+                AvText.Set(headerTag, "L" + b.Doctrine.Core.ToString(CultureInfo.InvariantCulture));
                 AvText.Set(footerTag, b.Modules.Length.ToString(CultureInfo.InvariantCulture) + " MOD");
             }
-            Redraw();
+            Redraw(force: false);
         }
 
         public override float Measure(float width) => Mathf.Clamp(width, 96f, 118f);
@@ -93,7 +95,7 @@ internal sealed partial class OpsSitesPanel
             AvLay.Place(headerTag.rectTransform, 5f, 3f, s.W * 0.45f, 14f);
             AvLay.Place(frontTag.rectTransform, s.W * 0.35f, 2f, s.W * 0.30f, 14f);
             AvLay.Place(footerTag.rectTransform, s.W * 0.35f, s.H - 16f, s.W * 0.60f - 5f, 14f);
-            Redraw();
+            Redraw(force: true);
         }
 
         public override void Restyle()
@@ -104,20 +106,57 @@ internal sealed partial class OpsSitesPanel
             headerTag.color = AvInk.Dim;
             frontTag.color = currentBase != null ? AvInk.Select : AvInk.Dim;
             footerTag.color = AvInk.Dim;
-            Redraw();
+            Redraw(force: true);
         }
 
-        private void Redraw()
+        private int ComputeSignature()
+        {
+            unchecked
+            {
+                int h = 17;
+                h = h * 31 + (int)selectedModule;
+                h = h * 31 + Mathf.RoundToInt(lastSlot.W * 10f);
+                h = h * 31 + Mathf.RoundToInt(lastSlot.H * 10f);
+                if (currentBase == null) return h;
+                h = h * 31 + currentBase.Id;
+                h = h * 31 + currentBase.Seed;
+                h = h * 31 + (currentBase.Moving ? 1 : 0);
+                h = h * 31 + currentBase.Doctrine.Core;
+                h = h * 31 + currentBase.Doctrine.Fortify * 7;
+                h = h * 31 + currentBase.Doctrine.Security * 19;
+                h = h * 31 + currentBase.BreachedMask;
+                h = h * 31 + currentBase.DefendersAlive;
+                h = h * 31 + currentBase.DefendersTotal * 37;
+                if (currentBase.Modules != null)
+                {
+                    h = h * 31 + currentBase.Modules.Length;
+                    for (int i = 0; i < currentBase.Modules.Length; i++)
+                    {
+                        OpsModuleWire m = currentBase.Modules[i];
+                        h = h * 31 + m.Module * 3 + m.State;
+                        h = h * 31 + Mathf.RoundToInt(m.PlotX * 4f);
+                        h = h * 31 + Mathf.RoundToInt(m.PlotZ * 4f);
+                    }
+                }
+                return h;
+            }
+        }
+
+        private void Redraw(bool force)
         {
             if (vector == null || vector.Buffer == null || lastSlot.W < 24f || lastSlot.H < 24f) return;
+            int sig = ComputeSignature();
+            if (!force && hasSig && sig == lastSig) return;
+            hasSig = true;
+            lastSig = sig;
             AvQuadBuffer buf = vector.Buffer;
             buf.Clear();
 
             float w = lastSlot.W, h = lastSlot.H;
             float cx = w * 0.5f, cy = h * 0.5f;
-            float availR = Mathf.Min(w, h) * 0.37f;
+            float availR = Mathf.Min(w, h) * 0.40f;
 
-            Rgba gridCol = AvInk.Hairline.WithAlpha(0.55f).ToRgba();
+            Rgba laneCol = AvInk.Hairline.WithAlpha(0.65f).ToRgba();
             Rgba dimCol = AvInk.Dim.WithAlpha(0.65f).ToRgba();
             Rgba readyCol = AvInk.State(AvState.Ready).ToRgba();
             Rgba infoCol = AvInk.State(AvState.Info).ToRgba();
@@ -127,77 +166,74 @@ internal sealed partial class OpsSitesPanel
 
             plotScratch.Clear();
             byte fort = 0, sec = 0;
+            int seed = 0;
             if (currentBase != null && currentBase.Modules != null)
             {
                 for (int i = 0; i < currentBase.Modules.Length; i++) plotScratch.Add(currentBase.Modules[i].Plot);
                 fort = currentBase.Doctrine.Fortify;
                 sec = currentBase.Doctrine.Security;
+                seed = currentBase.Seed;
             }
             else
             {
-                // Preview schematic when no FOB is deployed yet: central hub.
                 plotScratch.Add(new OpsPlot(OpsModule.CommandPost, 0, 1, OpsBaseLayout.HubTruckX, OpsBaseLayout.HubTruckZ, 0f));
             }
 
-            Span<(float X, float Z)> poly = stackalloc (float X, float Z)[OpsBaseLayout.PerimeterSides];
-            OpsBaseLayout.PerimeterPolygon(plotScratch, poly);
+            OpsBaseLayout.Bounds(plotScratch, out float xl, out float xr, out float zr, out float zf);
+            float maxExtent = Mathf.Max(50f, Mathf.Max(Mathf.Abs(xl), Mathf.Abs(xr)), Mathf.Max(Mathf.Abs(zr), Mathf.Abs(zf)));
+            float scale = availR / (maxExtent + 8f);
 
-            float maxExtent = 54f;
-            for (int i = 0; i < OpsBaseLayout.PerimeterSides; i++)
-            {
-                float r = Mathf.Sqrt(poly[i].X * poly[i].X + poly[i].Z * poly[i].Z);
-                if (r > maxExtent) maxExtent = r;
-            }
-            float scale = availR / (maxExtent + 12f);
-
-            // Subtle concentric ring-road guides and N/S entry spine ticks.
-            float r1 = OpsBaseLayout.Ring1RoadR * scale;
-            float r2 = OpsBaseLayout.Ring2RoadR * scale;
-            AvStrokes.Ring(buf, cx, cy, r1, 24, 0.9f, gridCol);
-            if (r2 < availR * 0.95f)
-                AvStrokes.DashedRing(buf, cx, cy, r2, 24, 0.45f, 0.8f, gridCol.WithAlpha(0.45f));
-
-            float northY = cy + poly[0].Z * scale;
-            float southY = cy + poly[6].Z * scale;
-            AvStrokes.Line(buf, cx, southY - 4f, cx, southY + 3f, 1.0f, dimCol);
-            AvStrokes.Line(buf, cx, northY - 3f, cx, northY + 5f, 1.2f, currentBase != null ? selCol : dimCol);
-
-            // Outer Security air-defense umbrella hint.
+            // Outer Security air-defense umbrella hint (subtle dashed ring, never a physical wall).
             if (sec > 0)
             {
-                Rgba secRing = (sec >= 3 ? readyCol : infoCol).WithAlpha(0.32f + 0.14f * sec);
-                AvStrokes.DashedRing(buf, cx, cy, availR * 0.98f, 28, 0.55f, 1.0f, secRing);
+                Rgba secRing = (sec >= 3 ? readyCol : infoCol).WithAlpha(0.28f + 0.12f * sec);
+                AvStrokes.DashedRing(buf, cx, cy, availR * 0.96f, 28, 0.50f, 0.9f, secRing);
             }
 
-            // Adaptive 12-sided perimeter polygon styled by Fortification level.
-            Rgba perimCol = currentBase == null ? dimCol
-                : fort >= 3 ? readyCol
-                : fort == 2 ? infoCol
-                : fort == 1 ? infoCol.WithAlpha(0.82f)
-                : dimCol;
-            float perimW = fort >= 3 ? 1.8f : fort == 2 ? 1.5f : 1.1f;
-            for (int i = 0; i < OpsBaseLayout.PerimeterSides; i++)
+            // Rear staging / front exit central dirt-track spine and per-pad branch lanes.
+            float rearY = cy + Mathf.Max(OpsBaseLayout.RearStageZ * 0.65f, -maxExtent - 4f) * scale;
+            float frontY = cy + Mathf.Min(OpsBaseLayout.FrontExitZ * 0.65f, maxExtent + 4f) * scale;
+            AvStrokes.DashedLine(buf, cx, rearY, cx, frontY, 3.0f, 2.5f, 1.0f, laneCol);
+            for (int i = 0; i < plotScratch.Count; i++)
             {
-                int next = (i + 1) % OpsBaseLayout.PerimeterSides;
-                float x0 = cx + poly[i].X * scale, y0 = cy + poly[i].Z * scale;
-                float x1 = cx + poly[next].X * scale, y1 = cy + poly[next].Z * scale;
-                // Keep gate openings legible at edges 11->0 (North) and 5->6 (South); highlight enemy wall breaches in danger red.
-                bool gateEdge = i == 11 || i == 5;
-                bool breached = currentBase != null && ((currentBase.BreachedMask >> i) & 1) != 0;
-                if (breached)
-                    AvStrokes.DashedLine(buf, x0, y0, x1, y1, 2.5f, 3.0f, perimW + 0.4f, dangerCol);
-                else if (fort == 0 || currentBase == null)
-                    AvStrokes.DashedLine(buf, x0, y0, x1, y1, 3.5f, 2.5f, 1.0f, perimCol);
-                else if (gateEdge)
-                    AvStrokes.DashedLine(buf, x0, y0, x1, y1, 4.5f, 2.5f, perimW, selCol.WithAlpha(0.85f));
-                else
-                    AvStrokes.Line(buf, x0, y0, x1, y1, perimW, perimCol);
-
-                if (fort >= 2 && (i == 1 || i == 4 || i == 7 || i == 10))
-                    AvStrokes.Diamond(buf, x0, y0, fort >= 3 ? 3.2f : 2.3f, 1.2f, perimCol);
+                OpsPlot p = plotScratch[i];
+                if (p.Ring == 0) continue;
+                OpsBaseLayout.InboundWaypoints(plotScratch, in p, laneScratch);
+                if (laneScratch.Count >= 3)
+                {
+                    float tx = cx + laneScratch[1].X * scale, ty = cy + laneScratch[1].Z * scale;
+                    float ax = cx + laneScratch[2].X * scale, ay = cy + laneScratch[2].Z * scale;
+                    float px = cx + laneScratch[3].X * scale, py = cy + laneScratch[3].Z * scale;
+                    AvStrokes.Line(buf, tx, ty, ax, ay, 0.9f, laneCol);
+                    AvStrokes.Line(buf, ax, ay, px, py, 0.9f, laneCol);
+                }
             }
 
-            // Live perimeter defender pips around polygon.
+            // Localized field-work seats (0..11, never a closed wall); damaged bits render in danger red.
+            if (currentBase != null && fort > 0)
+            {
+                workScratch.Clear();
+                OpsBaseLayout.WorkSlots(plotScratch, fort, sec, seed, workScratch);
+                for (int i = 0; i < workScratch.Count; i++)
+                {
+                    OpsWorkSlot ws = workScratch[i];
+                    float wx = cx + ws.X * scale, wy = cy + ws.Z * scale;
+                    bool damaged = ws.SlotId >= 0 && ws.SlotId < OpsBaseLayout.WorkSlotCount && ((currentBase.BreachedMask >> ws.SlotId) & 1) != 0;
+                    Rgba wCol = damaged ? dangerCol : ws.SlotId >= 8 ? readyCol : infoCol.WithAlpha(0.90f);
+                    float r = damaged ? 2.5f : 1.9f;
+                    if (damaged)
+                    {
+                        AvStrokes.Line(buf, wx - r, wy - r, wx + r, wy + r, 1.2f, wCol);
+                        AvStrokes.Line(buf, wx - r, wy + r, wx + r, wy - r, 1.2f, wCol);
+                    }
+                    else
+                    {
+                        AvStrokes.Line(buf, wx - r, wy, wx + r, wy, 1.5f, wCol);
+                    }
+                }
+            }
+
+            // Live dispersed defense hide pips (emplacements + mobile escorts).
             if (currentBase != null && (fort > 0 || sec > 0))
             {
                 defScratch.Clear();
@@ -209,23 +245,23 @@ internal sealed partial class OpsSitesPanel
                     float dx = cx + ds.X * scale, dy = cy + ds.Z * scale;
                     bool alive = currentBase.DefendersTotal == 0 || i < aliveCount;
                     Rgba dCol = !alive ? dangerCol : ds.IsBuilding ? readyCol : infoCol;
-                    AvStrokes.Diamond(buf, dx, dy, ds.IsBuilding ? 2.1f : 2.8f, 1.1f, dCol);
+                    AvStrokes.Diamond(buf, dx, dy, ds.IsBuilding ? 2.0f : 2.6f, 1.1f, dCol);
                 }
             }
 
-            // Central Command Hub emblem at (0, 0).
+            // Central Command Post hub marker.
             Rgba hubCol = currentBase == null ? dimCol : currentBase.Moving ? cautionCol : readyCol;
-            AvStrokes.Diamond(buf, cx, cy, 4.2f, 1.4f, hubCol);
+            AvStrokes.Diamond(buf, cx + OpsBaseLayout.HubTruckX * scale, cy + OpsBaseLayout.HubTruckZ * scale, 3.8f, 1.3f, hubCol);
 
-            // Plot every module at its real radial position.
+            // Plot every module truck at its dispersed laager pad.
             bool selectedDrawn = false;
             if (currentBase != null && currentBase.Modules != null)
             {
                 for (int i = 0; i < currentBase.Modules.Length; i++)
                 {
                     OpsModuleWire m = currentBase.Modules[i];
-                    float mx = m.PlotRing == 0 ? cx : cx + m.PlotX * scale;
-                    float my = m.PlotRing == 0 ? cy : cy + m.PlotZ * scale;
+                    float mx = cx + m.PlotX * scale;
+                    float my = cy + m.PlotZ * scale;
                     Rgba mc = m.State == OpsService.ModuleLost ? dangerCol
                         : m.State == OpsService.ModuleEnRoute || m.State == OpsService.ModuleOut ? cautionCol
                         : readyCol;
@@ -239,32 +275,28 @@ internal sealed partial class OpsSitesPanel
                         }
                         else
                         {
-                            buf.Add(mx - 2.6f, my - 2.6f, mx + 2.6f, my - 2.6f, mx + 2.6f, my + 2.6f, mx - 2.6f, my + 2.6f, mc, mc, mc, mc);
+                            buf.Add(mx - 2.5f, my - 2.5f, mx + 2.5f, my - 2.5f, mx + 2.5f, my + 2.5f, mx - 2.5f, my + 2.5f, mc, mc, mc, mc);
                         }
                     }
 
                     if ((OpsModule)m.Module == selectedModule)
                     {
                         selectedDrawn = true;
-                        AvStrokes.Bracket(buf, mx - 6.5f, my - 6.5f, 13f, 13f, 3.5f, 1.4f, selCol);
+                        AvStrokes.Bracket(buf, mx - 6.0f, my - 6.0f, 12f, 12f, 3.2f, 1.3f, selCol);
                     }
                 }
             }
 
-            // If an unbuilt module is selected, pulse a subtle ring preview marker on the expansion ring.
             if (!selectedDrawn && currentBase != null)
-            {
-                float previewR = plotScratch.Count <= 6 ? OpsBaseLayout.Ring1PadR * scale : OpsBaseLayout.Ring2PadR * scale;
-                AvStrokes.DashedRing(buf, cx, cy, Mathf.Min(previewR, availR * 0.85f), 20, 0.4f, 1.0f, selCol.WithAlpha(0.55f));
-            }
+                AvStrokes.Cross(buf, cx, cy, 4.0f, 0.9f, selCol.WithAlpha(0.55f));
 
             vector.Commit();
         }
     }
 
     /// <summary>
-    /// Top FOB hero card combining the live radial blueprint diagram, base status, 3-pill defense posture
-    /// telemetry (Fortification, Security, Garrison), and Focus / Relocate / Reinforce commands.
+    /// Top FOB hero card combining the live open-laager schematic, base status, 3-pill defense posture
+    /// telemetry (Field Works, Security, Garrison), and Focus / Relocate / Reinforce commands.
     /// </summary>
     private sealed class FobHeroOverview : AvPart
     {
@@ -384,12 +416,12 @@ internal sealed partial class OpsSitesPanel
                 ? SetButton(siteBtn, MfdStrings.Operations.Cancel, AvButtonStyle.Default, true, AvIcon.X)
                 : SetButton(siteBtn, MfdStrings.Operations.Move(Cost(move)), AvButtonStyle.Default, canMove, AvIcon.MapPin);
 
-            // Reinforce button appears whenever Fortification or Security is built (restores dead defenders & seals breached walls).
+            // Reinforce button appears whenever Fortification or Security is built (restores dead defenders & repairs damaged field works).
             OpsDoctrineState d = b.Doctrine;
-            int breachCount = 0;
-            for (int e = 0; e < OpsBaseLayout.PerimeterSides; e++) if (((b.BreachedMask >> e) & 1) != 0) breachCount++;
+            int damagedCount = 0;
+            for (int e = 0; e < OpsBaseLayout.WorkSlotCount; e++) if (((b.BreachedMask >> e) & 1) != 0) damagedCount++;
             bool hasDefenses = d.Fortify > 0 || d.Security > 0;
-            bool needReinforce = (b.DefendersTotal > 0 && b.DefendersAlive < b.DefendersTotal) || breachCount > 0;
+            bool needReinforce = (b.DefendersTotal > 0 && b.DefendersAlive < b.DefendersTotal) || damagedCount > 0;
             bool canReinforce = hasDefenses && !b.Moving && c.HasPool && c.Balance >= reinforceCost;
             if (showReinforce != hasDefenses)
             {
@@ -402,39 +434,39 @@ internal sealed partial class OpsSitesPanel
                 string rLabel = "REINF " + Cost(reinforceCost);
                 AvButtonStyle rStyle = needReinforce && canReinforce ? AvButtonStyle.Primary : AvButtonStyle.Quiet;
                 btnChanged |= SetButton(reinforceBtn, rLabel, rStyle, canReinforce, AvIcon.Refresh);
-                AvTip.Set(reinforceBtn.Rect, breachCount > 0
-                    ? $"Seal {AvNum.CountLabel(breachCount, "perimeter wall breach", "perimeter wall breaches")}, restore destroyed defenses and repair surviving trucks ({Cost(reinforceCost)})."
+                AvTip.Set(reinforceBtn.Rect, damagedCount > 0
+                    ? $"Restore {AvNum.CountLabel(damagedCount, "damaged field-work seat", "damaged field-work seats")}, replace lost defenders and repair surviving trucks ({Cost(reinforceCost)})."
                     : needReinforce
-                        ? $"Restore {AvNum.CountLabel(b.DefendersTotal - b.DefendersAlive, "destroyed perimeter defense", "destroyed perimeter defenses")} and repair surviving trucks ({Cost(reinforceCost)})."
-                        : $"Repair damaged FOB trucks and perimeter defenses to full strength ({Cost(reinforceCost)}).");
+                        ? $"Restore {AvNum.CountLabel(b.DefendersTotal - b.DefendersAlive, "destroyed defense position", "destroyed defense positions")} and repair surviving trucks ({Cost(reinforceCost)})."
+                        : $"Repair damaged FOB trucks and field defenses to full strength ({Cost(reinforceCost)}).");
             }
 
-            // 3 defense telemetry pills: Fortify (+ wall breach alert), Security, Live Garrison.
-            string fortVal = breachCount > 0
-                ? $"F{d.Fortify} · {breachCount} BR"
+            // 3 defense telemetry pills: Fortify (+ damaged work-slot alert), Security, Live Garrison.
+            string fortVal = damagedCount > 0
+                ? $"F{d.Fortify} · {damagedCount} DMG"
                 : "FORT L" + d.Fortify.ToString(CultureInfo.InvariantCulture);
-            AvState fortSt = breachCount > 0 ? AvState.Danger
+            AvState fortSt = damagedCount > 0 ? AvState.Danger
                 : d.Fortify >= 3 ? AvState.Ready
                 : d.Fortify > 0 ? AvState.Info
                 : AvState.Inert;
             SetStat(0, fortVal, fortSt,
-                breachCount > 0
-                    ? $"Fortification L{d.Fortify}. Enemy fire breached {AvNum.CountLabel(breachCount, "perimeter wall facet", "perimeter wall facets")}. Press REINF to seal."
+                damagedCount > 0
+                    ? $"Fortification L{d.Fortify}. Enemy fire damaged {AvNum.CountLabel(damagedCount, "field-work seat", "field-work seats")}. Press REINF to restore."
                     : d.Fortify switch
                     {
-                        0 => "Fortification L0. Unfortified camp. Build Perimeter Wire for walls, gates and 2× MG nests.",
-                        1 => "Fortification L1 (Perimeter Wire). Wire/berms, 4 watchtowers, 2× live MG nests (15% blast mitigation).",
-                        2 => "Fortification L2 (HESCO Bastions). HESCO walls, pillboxes, 2× 23mm AAA + ATGM (35% blast mitigation).",
-                        _ => "Fortification L3 (Hardened Bastion). T-walls, heavy gates, 2× MANPADS + ATGM (55% blast mitigation, auto repair).",
+                        0 => "Fortification L0. Open truck camp. Build Field Works L1 for localized sandbags, scrapes and 2× MG hides.",
+                        1 => "Fortification L1 (Perimeter Wire). Localized sandbag arcs, scrap barricades, wire and 2× MG hides (15% blast mitigation).",
+                        2 => "Fortification L2 (HESCO Bastions). Dispersed HESCO clusters, 2× 23mm AAA + ATGM (35% blast mitigation).",
+                        _ => "Fortification L3 (Hardened Bastion). Localized T-wall redoubt, 2× MANPADS + 2× AAA + ATGM (55% blast mitigation, auto repair).",
                     });
             SetStat(1, "SEC L" + d.Security.ToString(CultureInfo.InvariantCulture),
                 d.Security >= 3 ? AvState.Ready : d.Security > 0 ? AvState.Info : AvState.Inert,
                 d.Security switch
                 {
                     0 => "Security L0. No air defense. Build SHORAD Battery to deploy live AA units.",
-                    1 => "Security L1 (SHORAD Battery). Live SPAAG + AA truck picket around the compound.",
-                    2 => "Security L2 (SAM & Radar Net). Live mobile SAM launcher + early-warning radar.",
-                    _ => "Security L3 (C-RAM / IADS Shield). Live C-RAM point defense + SPAAG2 interceptor.",
+                    1 => "Security L1 (SHORAD Battery). Live AA truck picket around the camp.",
+                    2 => "Security L2 (SAM & Radar Net). Live mobile radar/SAM support + early-warning mast.",
+                    _ => "Security L3 (C-RAM / IADS Shield). Live SPAAG point defense covering the camp.",
                 });
             string garrVal = b.DefendersTotal > 0
                 ? b.DefendersAlive.ToString(CultureInfo.InvariantCulture) + "/" + b.DefendersTotal.ToString(CultureInfo.InvariantCulture) + " DEF"
@@ -446,7 +478,7 @@ internal sealed partial class OpsSitesPanel
             SetStat(2, garrVal, garrSt,
                 b.DefendersTotal == 0
                     ? "No live emplacements or escorts deployed."
-                    : $"{b.DefendersAlive} of {b.DefendersTotal} live perimeter emplacements and security escorts operational.");
+                    : $"{b.DefendersAlive} of {b.DefendersTotal} live emplacements and security escorts operational.");
 
             SetHeader(MfdStrings.Operations.Fob(MixedTitle(ZoneShort(b.ZoneId))),
                 panel.pick == Pick.Move ? MfdStrings.Operations.RightClickNewGroundForTheWholeBase : subText, value, st);
@@ -596,7 +628,7 @@ internal sealed partial class OpsSitesPanel
         {
             Rect = AvLay.Child(parent, "FOB development");
 
-            bandDefenseLabel = AvText.Make(Rect, "BandDef", AvTextRole.Label, "COMPOUND & DEFENSE · CORE-GATED", TextAlignmentOptions.MidlineLeft);
+            bandDefenseLabel = AvText.Make(Rect, "BandDef", AvTextRole.Label, "CAMP & DEFENSE · CORE-GATED", TextAlignmentOptions.MidlineLeft);
             bandDefenseRule = AvLay.Solid(Rect, "BandDefRule", Color.clear);
             bandBranchLabel = AvText.Make(Rect, "BandOps", AvTextRole.Label, "OPS & WING BRANCHES", TextAlignmentOptions.MidlineLeft);
             bandBranchSlots = AvText.Make(Rect, "BandSlots", AvTextRole.Label, "--", TextAlignmentOptions.MidlineRight);
@@ -877,7 +909,7 @@ internal sealed partial class OpsSitesPanel
             }
             else
             {
-                string defNote = b.DefendersTotal > 0 ? $" · {b.DefendersAlive}/{b.DefendersTotal} perimeter defenses up" : "";
+                string defNote = b.DefendersTotal > 0 ? $" · {b.DefendersAlive}/{b.DefendersTotal} defenses up" : "";
                 AvText.Set(summary, AvNum.CountLabel(b.Modules.Length, "FOB module", "FOB modules") + " parked" + defNote);
                 nextState = AvState.Ready;
             }
@@ -1037,7 +1069,7 @@ internal sealed partial class OpsSitesPanel
             case WarOpsBasePhase.Wrecked: Console.Footer.Set(MfdStrings.Operations.EveryModuleLost, AvState.Danger); break;
             default:
                 if (ownBase.DefendersTotal > 0 && ownBase.DefendersAlive < ownBase.DefendersTotal)
-                    Console.Footer.Set($"Perimeter damaged ({ownBase.DefendersAlive}/{ownBase.DefendersTotal} defenders) · click REINF to restore", AvState.Caution);
+                    Console.Footer.Set($"Defenses damaged ({ownBase.DefendersAlive}/{ownBase.DefendersTotal} defenders) · click REINF to restore", AvState.Caution);
                 else
                     Console.Footer.Set("FOB operational · Fortify and Security do not consume OPS branch slots", AvState.Ready);
                 break;

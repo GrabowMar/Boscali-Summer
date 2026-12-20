@@ -32,13 +32,24 @@ internal static class SpaceBundleCache
     private static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
     private static readonly Dictionary<string, PropMeshInfo> meshCache = new Dictionary<string, PropMeshInfo>(StringComparer.Ordinal);
     private static bool loaded;
+    private static float nextRetryAt;
 
     private static void EnsureLoaded()
     {
         if (loaded) return;
-        loaded = true;
-        Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Asat_Ground", "Slv_Fairing");
-        Load("BoscaliSummer.Support.ops-compounds.bundle", OpsBaseVisual.Prefabs);
+        if (Time.unscaledTime < nextRetryAt) return;
+        bool okSpace = Load("BoscaliSummer.Support.space-models.bundle", "Sat_Optical", "Sat_Radar", "Asat_Ground", "Slv_Fairing");
+        bool okOps = Load("BoscaliSummer.Support.ops-compounds.bundle", OpsBaseVisual.Prefabs);
+        if (okSpace && okOps) loaded = true;
+        else nextRetryAt = Time.unscaledTime + 5f;
+    }
+
+    internal static void ResetCache()
+    {
+        prefabs.Clear();
+        meshCache.Clear();
+        loaded = false;
+        nextRetryAt = 0f;
     }
 
     internal static GameObject Spawn(string prefabName, Transform parent, string instanceName)
@@ -110,12 +121,21 @@ internal static class SpaceBundleCache
         return payload;
     }
 
-    private static void Load(string bundleName, params string[] names)
+    private static bool Load(string bundleName, params string[] names)
     {
         AssetBundle bundle = AssetStore.Bundle(bundleName, MaxBundleBytes);
-        if (bundle == null) return;
+        if (bundle == null) return false;
+        int got = 0;
         for (int i = 0; i < names.Length; i++)
-        { GameObject go = bundle.LoadAsset<GameObject>(names[i]); if (go == null) continue; AssetStore.UseGameShaders(go); ApplyEmissive(go); prefabs[names[i]] = go; }
+        {
+            GameObject go = bundle.LoadAsset<GameObject>(names[i]);
+            if (go == null) continue;
+            AssetStore.UseGameShaders(go);
+            ApplyEmissive(go);
+            prefabs[names[i]] = go;
+            got++;
+        }
+        return got > 0;
     }
 
     private static void ApplyEmissive(GameObject root)

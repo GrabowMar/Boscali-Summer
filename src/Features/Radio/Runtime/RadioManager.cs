@@ -544,7 +544,8 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
         nextDeckAdvanceAt = 0f;
         deckCrossfadeClipGen = -1;
         deckCrossfadeFailures = 0;
-        deckStatus = DeckFolderName(index) + " · " + DeckFolderTrackCount(index) + (DeckFolderTrackCount(index) == 1 ? " track" : " tracks");
+        int tracks = DeckFolderTrackCount(index);
+        deckStatus = DeckFolderName(index) + " · " + tracks + (tracks == 1 ? " track" : " tracks");
     }
 
     public void DeckPlay(int trackIndex)

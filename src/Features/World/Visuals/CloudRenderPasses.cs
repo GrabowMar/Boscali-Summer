@@ -12,7 +12,6 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
     private static readonly int SizeId = Shader.PropertyToID("_CloudProbeSize");
     private static readonly int FrustumId = Shader.PropertyToID("_CloudFrustum");
     private static readonly int CameraPosId = Shader.PropertyToID("_CloudCameraPos");
-    private static readonly int ForwardId = Shader.PropertyToID("_CloudCameraForward");
     private static readonly int StepsId = Shader.PropertyToID("_CloudSteps");
     private static readonly int FarStepsId = Shader.PropertyToID("_CloudFarSteps");
     private const float ReflectionStepScale = 0.35f;
@@ -113,7 +112,6 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
         }
         Matrix4x4 inverseView = drawing.worldToCameraMatrix.inverse;
         probeBlock.SetVector(SizeId, new Vector4(face.width, face.height, 1f / face.width, 1f / face.height));
-        probeBlock.SetVector(ForwardId, inverseView.MultiplyVector(Vector3.back).normalized);
         cmd.SetRenderTarget(color, depth);
         cmd.SetGlobalMatrix(FrustumId, VolumeFrustum.Rays(inverseView, projection.inverse));
         cmd.SetGlobalVector(CameraPosId, inverseView.GetColumn(3));

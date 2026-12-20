@@ -24,6 +24,8 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     private static readonly List<ActiveZoneOp> activeBlackouts = new List<ActiveZoneOp>(8);
     private static OpsService staticOps;
 
+    internal static void ClearStaticRefs() => staticOps = null;
+
     private OpsService ops;
     private HudLineHandle jamHudHandle;
     private string lastHudText = string.Empty;

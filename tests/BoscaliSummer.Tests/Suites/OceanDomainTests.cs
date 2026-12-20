@@ -587,6 +587,73 @@ internal static class OceanDomainTests
             TestRunner.AssertFinite(dxOut + dyOut + dzOut, "out-of-range wave write keeps finite output");
         });
 
+        TestRunner.Run("OceanWaveField.ShiftPhaseForAnchor keeps crests pinned across anchor jumps", () =>
+        {
+            const double length = 80.0;
+            double k = 2.0 * Math.PI / length;
+            float dirX = 0.6f, dirZ = 0.8f;
+            double phase0 = 0.7;
+            const double dx = 2048.0, dz = -4096.0;
+            const double worldX = 2315.4, worldZ = -3980.2;
+            double thetaBefore = k * (dirX * worldX + dirZ * worldZ) + phase0;
+            double phase1 = OceanWaveField.ShiftPhaseForAnchor(phase0, k, dirX, dirZ, dx, dz);
+            double thetaAfter = k * (dirX * (worldX - dx) + dirZ * (worldZ - dz)) + phase1;
+            double diff = Math.IEEERemainder(thetaAfter - thetaBefore, 2.0 * Math.PI);
+            TestRunner.AssertNear(0f, (float)diff, 1e-6f, "world-space wave phase unchanged across anchor jump");
+            TestRunner.AssertEqual(0.0, OceanWaveField.ShiftPhaseForAnchor(double.NaN, k, dirX, dirZ, dx, dz), "NaN phase sanitizes");
+            TestRunner.AssertEqual(0.0, OceanWaveField.ShiftPhaseForAnchor(phase0, k, float.PositiveInfinity, dirZ, dx, dz), "Inf dir sanitizes");
+        });
+
+        TestRunner.Run("OceanWakeTrail builds curved turning segments, caps slots, ages, and clears", () =>
+        {
+            var trail = new OceanWakeTrail();
+            TestRunner.AssertEqual(0, trail.BuildSegments(), "fresh trail empty");
+
+            // Straight + turning path exceeding segment spacing (radius=20 -> spacing=32 m).
+            trail.BeginTick(0.1f);
+            trail.RecordShip(101, 0.0, 0.0, 0f, 1f, 20f, 15f, 0.8f);
+            TestRunner.AssertEqual(0, trail.BuildSegments(), "single point emits no segment yet");
+            trail.BeginTick(2.5f);
+            trail.RecordShip(101, 0.0, 40.0, 0f, 1f, 20f, 15f, 0.8f);
+            trail.BeginTick(2.5f);
+            trail.RecordShip(101, 35.0, 75.0, 0.707f, 0.707f, 20f, 15f, 0.8f);
+            int segs = trail.BuildSegments();
+            TestRunner.AssertEqual(2, segs, "three spaced nodes produce two segments");
+            OceanWakeTrail.Segment newest = trail.GetSegment(0);
+            OceanWakeTrail.Segment older = trail.GetSegment(1);
+            TestRunner.Assert(older.HalfWidth1 >= newest.HalfWidth0, "older wake widens behind stern");
+            TestRunner.Assert(newest.Strength > 0f && older.Strength > 0f, "segments carry positive strength");
+            TestRunner.Assert(newest.X0 != older.X1, "turn curves wake segments off a straight line");
+
+            // Cap at MaxShips = 4 and MaxSegments = 16.
+            for (int id = 200; id < 208; id++)
+            {
+                trail.BeginTick(0.1f);
+                trail.RecordShip(id, id * 500.0, 0.0, 1f, 0f, 20f, 15f, 0.9f);
+                trail.BeginTick(0.1f);
+                trail.RecordShip(id, id * 500.0 + 50.0, 0.0, 1f, 0f, 20f, 15f, 0.9f);
+            }
+            TestRunner.Assert(trail.BuildSegments() <= OceanWakeTrail.MaxSegments, "segment count respects MaxSegments");
+
+            // NaN input is ignored and teleport jump restarts the track cleanly without a giant line.
+            trail.Clear();
+            TestRunner.AssertEqual(0, trail.BuildSegments(), "clear empties trail");
+            trail.BeginTick(0.1f);
+            trail.RecordShip(7, 0.0, 0.0, 1f, 0f, 20f, 15f, 0.8f);
+            trail.RecordShip(7, double.NaN, 0.0, 1f, 0f, 20f, 15f, 0.8f);
+            trail.RecordShip(7, 5000.0, 0.0, 1f, 0f, 20f, 15f, 0.8f);
+            TestRunner.AssertEqual(0, trail.BuildSegments(), "teleport jump resets track instead of spanning 5 km");
+
+            // Aging removes expired segments.
+            trail.BeginTick(0.1f);
+            trail.RecordShip(9, 0.0, 0.0, 1f, 0f, 20f, 15f, 0.8f);
+            trail.BeginTick(0.1f);
+            trail.RecordShip(9, 45.0, 0.0, 1f, 0f, 20f, 15f, 0.8f);
+            TestRunner.AssertEqual(1, trail.BuildSegments(), "segment active before expiry");
+            for (int t = 0; t < 200; t++) trail.BeginTick(0.25f);
+            TestRunner.AssertEqual(0, trail.BuildSegments(), "expired nodes prune cleanly");
+        });
+
         TestRunner.EndSuite();
     }
 

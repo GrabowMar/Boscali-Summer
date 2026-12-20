@@ -107,6 +107,9 @@ internal sealed class AutopilotLandController : MonoBehaviour, ISceneService
             return;
         }
 
+        if (ModuleServices.TryGet(out PlayerAutopilot holds) && holds != null && holds.Engaged)
+            holds.ClearForLanding();
+
         inputSettled = !ManualInput();
         failureReported = false;
         if (message != null) Report(message);

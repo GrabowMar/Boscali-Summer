@@ -205,28 +205,33 @@ internal sealed partial class SatelliteInk
             Range(new Vector3(b.X, 0f, b.Z), radius, ink, b.Phase != WarOpsBasePhase.Online);
     }
 
-    /// <summary>Fortified octagonal FOB compound perimeter + gate tick + core tier pips.</summary>
+    /// <summary>Open truck-laager FOB cluster glyph + heading arrow + core tier pips.</summary>
     private void DrawBaseGlyph(Vector2 center, float headingDeg, int core, Color32 ink)
     {
-        float r = 8.8f * pixel;
+        float r = 8.4f * pixel;
         float baseRad = headingDeg * Mathf.Deg2Rad;
-        Vector2 prev = center + new Vector2(Mathf.Sin(baseRad + Mathf.PI * 0.125f), Mathf.Cos(baseRad + Mathf.PI * 0.125f)) * r;
-        for (int i = 1; i <= 8; i++)
+        float cr = Mathf.Cos(baseRad), sr = Mathf.Sin(baseRad);
+        Vector2 x = Vector2.right * pixel, y = Vector2.up * pixel;
+        // Open dashed camp ring (never a closed wall) + 4 dispersed truck-pad marks.
+        for (int i = 0; i < 8; i++)
         {
-            float a = baseRad + (i + 0.5f) * (Mathf.PI * 0.25f);
-            Vector2 next = center + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
-            Add(prev, next, 1.9f, ink);
-            prev = next;
+            float a0 = baseRad + i * (Mathf.PI * 0.25f);
+            float a1 = a0 + Mathf.PI * 0.14f;
+            Add(center + new Vector2(Mathf.Sin(a0), Mathf.Cos(a0)) * r,
+                center + new Vector2(Mathf.Sin(a1), Mathf.Cos(a1)) * r, 1.4f, Fade(ink, 175));
         }
-        FillDisc(center, r * 0.85f, Fade(ink, 28));
-        Vector2 fwd = new Vector2(Mathf.Sin(baseRad), Mathf.Cos(baseRad));
-        Add(center + fwd * r, center + fwd * (r + 5.5f * pixel), 1.8f, ink);
+        Box(center + new Vector2(-5.0f * cr + 2.8f * sr, 5.0f * sr + 2.8f * cr) * pixel, 1.8f, ink);
+        Box(center + new Vector2(5.2f * cr + 2.4f * sr, -5.2f * sr + 2.4f * cr) * pixel, 1.8f, ink);
+        Box(center + new Vector2(-4.8f * cr - 3.2f * sr, 4.8f * sr - 3.2f * cr) * pixel, 1.8f, ink);
+        Box(center + new Vector2(4.9f * cr - 3.0f * sr, -4.9f * sr - 3.0f * cr) * pixel, 1.8f, ink);
+
+        Vector2 fwd = new Vector2(sr, cr);
+        Add(center + fwd * r, center + fwd * (r + 5.5f * pixel), 1.7f, ink);
         Arrow(center + fwd * (r + 6f * pixel), fwd, ink);
 
         // Inner CP cross
-        Vector2 x = Vector2.right * pixel, y = Vector2.up * pixel;
-        Add(center - x * 3f, center + x * 3f, 1.4f, ink);
-        Add(center - y * 3f, center + y * 3f, 1.4f, ink);
+        Add(center - x * 2.8f, center + x * 2.8f, 1.4f, ink);
+        Add(center - y * 2.8f, center + y * 2.8f, 1.4f, ink);
 
         if (core < 0) return;
         for (int level = 0; level < 3; level++)

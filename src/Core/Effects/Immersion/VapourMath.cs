@@ -5,6 +5,21 @@ namespace BoscaliSummer.Core.Effects.Immersion;
 // Pure aerodynamic-condensation curves. No Unity types so the offline runner can cover them.
 internal static class VapourMath
 {
+    internal const int NodeRingCapacity = 96;
+    internal const int MaxPackedTrails = 48;
+    internal const int VertsPerNode = 6;
+    internal const int IndicesPerSegment = 24;
+    internal const int ConeRings = 6;
+    internal const int ConeSegments = 16;
+    internal const int MaxConeCrafts = 16;
+    internal const int ConeVerts = ConeRings * (ConeSegments + 1);
+    internal const int ConeIndices = (ConeRings - 1) * ConeSegments * 6;
+    internal const int RibbonMaxVertices = MaxPackedTrails * NodeRingCapacity * VertsPerNode;
+    internal const int RibbonMaxIndices = MaxPackedTrails * (NodeRingCapacity - 1) * IndicesPerSegment;
+    internal const int MaxVertices = RibbonMaxVertices + MaxConeCrafts * ConeVerts;
+    internal const int MaxIndices = RibbonMaxIndices + MaxConeCrafts * ConeIndices;
+    internal const int MaxDetachedTrails = 32;
+
     internal const float Reach = 4500f;
     internal const float SheetLifetime = 0.55f;
 
@@ -156,6 +171,16 @@ internal static class VapourMath
         return 1f - Smooth01((stoppedFor - 0.20f) / 0.70f);
     }
 
+    // Taper only the detached head tip when emission stops so older nodes finish fading naturally over their lifetime.
+    internal static float HeadTipFade(int indexFromOldest, int nodeCount, float headFade)
+    {
+        if (nodeCount <= 1 || headFade >= 1f) return 1f;
+        int fromHead = (nodeCount - 1) - indexFromOldest;
+        if (fromHead >= 2) return 1f;
+        float h = Clamp01(headFade);
+        return fromHead <= 0 ? h : 0.5f + 0.5f * h;
+    }
+
     internal static float TailFade(int indexFromOldest, int nodeCount)
     {
         if (nodeCount <= 3 || indexFromOldest >= 3) return 1f;
@@ -202,6 +227,11 @@ internal static class VapourMath
         if (!(age > 0f)) return 0f;
         return System.Math.Min(4f, age * 0.15f * Clamp(span / 30f, 0.5f, 1.5f));
     }
+
+    internal static bool FitsBuffer(int usedVerts, int addVerts, int usedIndices, int addIndices) =>
+        usedVerts >= 0 && addVerts >= 0 && usedIndices >= 0 && addIndices >= 0 &&
+        (long)usedVerts + addVerts <= MaxVertices &&
+        (long)usedIndices + addIndices <= MaxIndices;
 
     // Coherent wingtip wriggle: neighbouring emissions move together, older parts drift further.
     internal static void Wobble(float birthTime, float age, float phase, float span,

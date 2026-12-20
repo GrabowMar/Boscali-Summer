@@ -357,16 +357,17 @@ internal sealed partial class WeatherManager
         float speedNorm = Mathf.Clamp01(glassAirflow.magnitude / 250f);
         bool canopyDry = canopyWetness <= 0.001f && canopyShader.SnowCover <= 0.001f;
         canopyDryTime = canopyDry ? canopyDryTime + Time.deltaTime : 0f;
+        bool cockpitShader = isCockpit && shaderRequested;
         if (!shaderRequested || canopyDryTime > 5f) canopyShader.ClearWater();
-        else
+        else if (cockpitShader)
             canopyShader.UpdateSim(canopySurfaces, liquidRain, speedNorm,
                 glassAirflow, Time.deltaTime, viewCondensation,
                 CanopyShaderParams.Evaporation(viewTemperature, viewDewpoint));
         bool shaderDrawn = false;
-        if (shaderRequested)
+        if (!shaderRequested) canopyShader.Detach();
+        else if (cockpitShader)
             canopyShader.SetColdMoisture(viewTemperature, glassMoisture, Time.deltaTime, rainIntensity * snow);
-        else canopyShader.Detach();
-        if (isCockpit && shaderRequested)
+        if (cockpitShader)
         {
             canopyShader.SetLighting(sunDirection, sunColor, RenderSettings.fogColor, sceneRefraction);
             canopyScene.Arm(glassCamera);

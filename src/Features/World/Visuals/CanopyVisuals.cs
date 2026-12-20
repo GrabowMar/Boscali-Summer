@@ -38,7 +38,7 @@ internal static class CanopyGlassResolver
     private static readonly List<CanopySurface> surfaces = new List<CanopySurface>(MaxSurfaces);
     private static readonly List<Material> materials = new List<Material>(16);
     private static readonly Stack<Transform> pending = new Stack<Transform>(MaxNodes);
-    private static int aircraftId, attempts, resolvedMask;
+    private static int aircraftId, resolvedMask;
     private static float retryAt;
 
     internal static IReadOnlyList<CanopySurface> Resolve(Transform root, Vector3 eye, int layerMask = -1)
@@ -52,8 +52,7 @@ internal static class CanopyGlassResolver
         }
         for (int i = surfaces.Count - 1; i >= 0; i--)
             if (surfaces[i].Renderer == null || surfaces[i].Mesh == null) surfaces.RemoveAt(i);
-        if (surfaces.Count > 0 || attempts >= 3 || Time.unscaledTime < retryAt) return surfaces;
-        attempts++;
+        if (surfaces.Count > 0 || Time.unscaledTime < retryAt) return surfaces;
         retryAt = Time.unscaledTime + 2f;
         pending.Push(root);
         int visited = 0;
@@ -127,7 +126,7 @@ internal static class CanopyGlassResolver
     internal static void ResetForScene()
     {
         surfaces.Clear(); materials.Clear(); pending.Clear();
-        aircraftId = attempts = 0; retryAt = 0f;
+        aircraftId = 0; retryAt = 0f;
     }
 }
 
@@ -264,7 +263,8 @@ internal sealed class CanopyDropletSim
     private const float StepSeconds = 1f / 30f;
     private const float MaxFlowTiles = 1.5f;
     private const float MaxTexelsPerBlit = 2f;
-    private const int MaxSubsteps = 8;
+    private const int MaxSubsteps = 3;
+    private const int MaxBlitsPerStep = 12;
 
     private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
     private static readonly int FlowTilesId = Shader.PropertyToID("_FlowTiles");
@@ -304,29 +304,39 @@ internal sealed class CanopyDropletSim
         float step = Mathf.Min(pendingTime, 0.05f);
         pendingTime -= step;
 
+        int activePanes = 0;
         float fastest = 0f;
         for (int i = 0; i < surfaces.Count && i < flowsTiles.Length; i++)
+        {
+            CanopySurface surface = surfaces[i];
+            if (surface.Renderer == null || surface.Mesh == null) continue;
+            activePanes++;
             fastest = Mathf.Max(fastest, Mathf.Min(flowsTiles[i].magnitude, MaxFlowTiles));
+        }
+        if (activePanes == 0) return false;
         int subs = Mathf.Clamp(Mathf.CeilToInt(fastest * step * StateSize / MaxTexelsPerBlit), 1, MaxSubsteps);
-        if (speedNorm > 0.6f) subs = Mathf.Min(subs, 3);
+        int subCap = Mathf.Max(1, MaxBlitsPerStep / activePanes);
+        if (subs > subCap) subs = subCap;
         float sub = step / subs;
         bool stepped = false;
         for (int s = 0; s < subs; s++)
         {
             simTime += sub;
-            stepped |= StepPanes(updateMaterial, surfaces, flowsTiles, rain, speedNorm, sub, condensation, evaporation);
+            stepped |= StepPanes(updateMaterial, surfaces, flowsTiles, rain, speedNorm, sub, step, s == 0, condensation, evaporation);
         }
         return stepped;
     }
 
     private bool StepPanes(Material updateMaterial, IReadOnlyList<CanopySurface> surfaces,
-        Vector2[] flowsTiles, float rain, float speedNorm, float step, float condensation, float evaporation)
+        Vector2[] flowsTiles, float rain, float speedNorm, float step, float fullStep, bool firstSub, float condensation, float evaporation)
     {
         bool stepped = false;
         for (int i = 0; i < surfaces.Count && i < flowsTiles.Length; i++)
         {
             CanopySurface surface = surfaces[i];
             if (surface.Renderer == null || surface.Mesh == null) continue;
+            bool zeroFlow = flowsTiles[i].sqrMagnitude < 0.0001f;
+            if (zeroFlow && !firstSub) continue;
             int key = KeyFor(surface.Renderer.GetInstanceID(), surface.Submesh);
             if (!panes.TryGetValue(key, out Pane pane))
             {
@@ -348,7 +358,7 @@ internal sealed class CanopyDropletSim
             updateMaterial.SetFloat(SpeedId, Mathf.Clamp01(speedNorm));
             updateMaterial.SetFloat(CondensationId, Mathf.Clamp01(condensation));
             updateMaterial.SetFloat(EvaporationId, Mathf.Clamp(evaporation, 0.2f, 1.4f));
-            updateMaterial.SetFloat(DtId, step);
+            updateMaterial.SetFloat(DtId, zeroFlow ? fullStep : step);
             updateMaterial.SetFloat(SimTimeId, simTime);
             Graphics.Blit(pane.Read, pane.Write, updateMaterial);
             RenderTexture tmp = pane.Read;

@@ -131,6 +131,10 @@ internal static class ContrailTests
             TestRunner.AssertEqual(0f, ContrailMath.TailFade(0, 10), "oldest packed node transparent");
             TestRunner.AssertEqual(1f, ContrailMath.TailFade(3, 10), "tail ramps to opaque");
             TestRunner.AssertEqual(1f, ContrailMath.TailFade(0, 2), "tiny strip stays opaque");
+            TestRunner.AssertEqual(1f, ContrailMath.HeadTipFade(9, 10, 1f), "emitting head stays opaque");
+            TestRunner.AssertEqual(0f, ContrailMath.HeadTipFade(9, 10, 0f), "stopped head tip tapers to zero");
+            TestRunner.AssertNear(0.5f, ContrailMath.HeadTipFade(8, 10, 0f), 1e-4f, "node behind stopped head half-tapers");
+            TestRunner.AssertEqual(1f, ContrailMath.HeadTipFade(7, 10, 0f), "body of stopped contrail persists naturally");
         });
 
         TestRunner.Run("Minimum pixel width expands thin geometry and conserves some alpha", () =>
@@ -182,13 +186,82 @@ internal static class ContrailTests
             TestRunner.Assert(ContrailMath.Sink(500f, 75f) <= 130f, "sink capped");
         });
 
-        TestRunner.Run("Contrails implementation avoids per-emitter particle systems and allocates one renderer", () =>
+        TestRunner.Run("Buffer layout fits UInt16 indices and RingPush wraps cleanly in FIFO order", () =>
+        {
+            TestRunner.Assert(ContrailMath.MaxVertices <= 65535, "contrail vertices fit 16-bit indices");
+            TestRunner.Assert(ContrailMath.FitsBuffer(0, ContrailMath.MaxVertices, 0, ContrailMath.MaxIndices), "exact fit accepted");
+            TestRunner.Assert(!ContrailMath.FitsBuffer(ContrailMath.MaxVertices, 1, 0, 0), "vertex overflow rejected");
+            TestRunner.Assert(!ContrailMath.FitsBuffer(0, 0, ContrailMath.MaxIndices, 1), "index overflow rejected");
+            TestRunner.Assert(!ContrailMath.FitsBuffer(int.MaxValue, 1, 0, 0), "int overflow guarded");
+
+            const int cap = 8;
+            int[] ring = new int[cap];
+            int start = 0, count = 0;
+            for (int v = 0; v < 25; v++)
+            {
+                ContrailMath.RingPush(ref start, ref count, 5, cap, out int slot);
+                ring[slot] = v;
+                TestRunner.Assert(count <= 5, "count capped at maxCount");
+            }
+            TestRunner.AssertEqual(5, count, "final count");
+            for (int i = 0; i < count; i++)
+                TestRunner.AssertEqual(20 + i, ring[(start + i) % cap], $"FIFO wrapped value {i}");
+        });
+
+        TestRunner.Run("Sunset ramp, horizon dip, optical depth conservation, and Crow meander behave physically", () =>
+        {
+            TestRunner.AssertNear(0f, ContrailMath.HorizonDipDeg(0f), 1e-4f, "sea level dip");
+            TestRunner.Assert(ContrailMath.HorizonDipDeg(10000f) > 3.0f && ContrailMath.HorizonDipDeg(10000f) < 3.4f, "10 km dip ~3.2 deg");
+            ContrailMath.SunColorAtContrail(15f, out float wr, out float wg, out float wb);
+            TestRunner.AssertNear(3f, wr + wg + wb, 1e-3f, "daylight white");
+            ContrailMath.SunColorAtContrail(5f, out float cr, out float cg, out float cb);
+            TestRunner.Assert(cr > cg && cg > cb, "cream/gold warm shift at +5 deg");
+            ContrailMath.SunColorAtContrail(1.5f, out float or, out float og, out float ob);
+            TestRunner.Assert(or > 0.9f && og < cg && ob < cb, "orange deepens at +1.5 deg");
+            ContrailMath.SunColorAtContrail(-0.75f, out float pr, out float pg, out float pb);
+            TestRunner.Assert(pr > pg && pb > pg, "pink/rose at -0.75 deg");
+            ContrailMath.SunColorAtContrail(-2.25f, out float dr, out float dg, out float db);
+            TestRunner.Assert(dr > dg && dg > db && dr < pr, "deep orange/red at -2.25 deg");
+            ContrailMath.SunColorAtContrail(-4f, out float sr, out float sg, out float sb);
+            TestRunner.Assert(sb > sg && sg > sr && sb < 0.5f, "blue-grey silhouette below -3 deg");
+            ContrailMath.SunColorAtContrail(float.NaN, out float nr, out float ng, out float nb);
+            TestRunner.AssertNear(3f, nr + ng + nb, 1e-3f, "NaN elevation defaults white");
+            TestRunner.AssertEqual(0f, ContrailMath.TwilightLift(-4f), "no twilight lift below contrail horizon");
+            TestRunner.Assert(ContrailMath.TwilightLift(0f) > 0.2f, "contrail lit after ground sunset");
+            TestRunner.AssertEqual(0f, ContrailMath.TwilightLift(12f), "no extra lift in full day");
+            TestRunner.AssertEqual(0f, ContrailMath.SilhouetteMix(0f), "no silhouette in lit sky");
+            TestRunner.AssertNear(1f, ContrailMath.SilhouetteMix(-4f), 1e-4f, "dusk contrail silhouette active");
+            TestRunner.AssertEqual(0f, ContrailMath.SilhouetteMix(-9f), "silhouette fades out by deep night");
+            TestRunner.AssertEqual(0f, ContrailMath.SilhouetteMix(-90f), "no-sun falls back to dark ambient");
+            TestRunner.AssertEqual(0f, ContrailMath.SilhouetteMix(float.NaN), "NaN silhouette guarded");
+
+            TestRunner.AssertNear(1f, ContrailMath.OpticalDepthScale(3f, 3f), 1e-4f, "same width unit scale");
+            TestRunner.AssertNear(0.5f, ContrailMath.OpticalDepthScale(3f, 6f), 1e-4f, "double width half optical depth");
+            TestRunner.AssertNear(0.35f, ContrailMath.OpticalDepthScale(2f, 20f), 1e-4f, "floor prevents pop");
+            TestRunner.AssertEqual(0f, ContrailMath.OpticalDepthScale(2f, float.NaN), "NaN width guarded");
+
+            ContrailMath.CrowMeander(0f, 0f, 0.5f, 20f, out float cx0, out float cy0, out float cz0);
+            TestRunner.AssertEqual(0f, cx0 + cy0 + cz0, "no Crow meander at birth");
+            float lambda = 8.6f * 20f;
+            ContrailMath.CrowMeander(0f, 60f, 0.5f, 20f, out float ax, out float ay, out float az);
+            ContrailMath.CrowMeander(lambda, 60f, 0.5f, 20f, out float bx, out float by, out float bz);
+            TestRunner.AssertNear(ax, bx, 1e-3f, "Crow wavelength periodic x");
+            TestRunner.AssertNear(ay, by, 1e-3f, "Crow wavelength periodic y");
+            TestRunner.AssertNear(az, bz, 1e-3f, "Crow wavelength periodic z");
+            ContrailMath.CrowMeander(0f, 90f, 0.5f, 20f, out float lx, out float ly, out float lz);
+            TestRunner.Assert(lx * lx + ly * ly + lz * lz > ax * ax + ay * ay + az * az, "Crow amplitude grows 60s -> 90s");
+        });
+
+        TestRunner.Run("Contrails implementation avoids per-emitter particle systems and cleans up pools and detached trails", () =>
         {
             string source = System.IO.File.ReadAllText(TestRepo.Path("src", "Core", "Effects", "Immersion", "Contrails.cs"));
             TestRunner.Assert(source.Contains("SetVertexBufferData"), "uses fixed vertex buffer streaming");
             TestRunner.Assert(source.Contains("SetIndexBufferData"), "uses fixed index buffer streaming");
             TestRunner.Assert(source.Contains("SetSubMesh"), "updates one submesh with manual bounds");
             TestRunner.Assert(source.Contains("SetVertexBufferParams"), "configures compact vertex layout");
+            TestRunner.Assert(source.Contains("detached.Count >= MaxDetachedTrails"), "caps detached ribbons");
+            TestRunner.Assert(source.Contains("ContrailMath.FitsBuffer"), "guards buffer limits");
+            TestRunner.Assert(source.Contains("detached.Clear()") && source.Contains("nozzleCache.Clear()") && source.Contains("trailPool.Clear()"), "clears pools and caches on teardown");
             TestRunner.Assert(!source.Contains("ParticleSystem"), "no particle systems in the batched field");
             TestRunner.Assert(!source.Contains("AddComponent<ParticleSystem>"), "does not spawn per-emitter simulation");
         });

@@ -63,7 +63,7 @@ internal sealed class OpsBaseWire
     public OpsDoctrineState Doctrine;
     /// <summary>Live perimeter defenders (emplacements + security escorts) currently alive vs deployed.</summary>
     public byte DefendersAlive, DefendersTotal;
-    /// <summary>12-bit mask of perimeter wall facets breached by enemy blasts (bit e = edge e of PerimeterPolygon).</summary>
+    /// <summary>12-bit mask of damaged localized field-work seats (bits 0..11 of OpsBaseLayout.WorkSlots).</summary>
     public ushort BreachedMask;
     /// <summary>What the owner's authorizations let this base do, as the host resolved it (grades; every tier cleared for AI).</summary>
     public OpsAuthority Authority = OpsAuthority.Cleared;
@@ -168,11 +168,11 @@ internal struct OpsBaseOrderMessage
 
 internal sealed class OpsNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 9;
+    internal const byte ProtocolVersion = 10;
     private const int MaxLaunches = 16;
 
     private const float CallIntervalSeconds = 0.35f;
-    private const int MaxSites = 64;
+    private const int MaxSites = 128;
     private const int MaxJams = 32;
     private const int MaxBases = 48;
     private const int MaxSiteKinds = 6;
@@ -209,6 +209,8 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     private IEnumerator SendLateJoinSnapshot(INetworkPlayer player)
     {
         yield return new WaitForSecondsRealtime(2.0f);
+        SendSnapshotTo(player);
+        yield return new WaitForSecondsRealtime(6.0f);
         SendSnapshotTo(player);
     }
 
@@ -527,12 +529,14 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         b.Doctrine = new OpsDoctrineState(core, fires, space, cyber, sof, built, skill, fortify, security);
         b.DefendersAlive = r.ReadByte();
         b.DefendersTotal = r.ReadByte();
-        b.BreachedMask = r.ReadUInt16();
+        if (b.DefendersAlive > b.DefendersTotal) b.DefendersAlive = b.DefendersTotal;
+        b.BreachedMask = (ushort)(r.ReadUInt16() & ((1 << OpsBaseLayout.WorkSlotCount) - 1));
         b.Authority = OpsAuthority.Of(r.ReadByte(), r.ReadByte(), r.ReadByte());
         int mc = r.ReadByte();
         if (mc > OpsDoctrine.ModuleCount) return false;
         var modules = mc > 0 ? new OpsModuleWire[mc] : Array.Empty<OpsModuleWire>();
         int kept = 0;
+        uint seenModMask = 0u;
         for (int i = 0; i < mc; i++)
         {
             var m = new OpsModuleWire
@@ -547,7 +551,11 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
                 TruckId = r.ReadUInt32(),
                 Eta = Finite(r.ReadSingle()),
             };
-            if (OpsDoctrine.IsValid(m.Module) && m.State <= OpsService.ModuleOut) modules[kept++] = m;
+            if (OpsDoctrine.IsValid(m.Module) && m.State <= OpsService.ModuleOut && (seenModMask & (1u << m.Module)) == 0u)
+            {
+                seenModMask |= 1u << m.Module;
+                modules[kept++] = m;
+            }
         }
         if (kept < modules.Length) Array.Resize(ref modules, kept);
         b.Modules = modules;

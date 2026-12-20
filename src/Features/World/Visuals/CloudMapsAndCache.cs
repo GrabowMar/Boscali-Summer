@@ -177,14 +177,14 @@ internal sealed class CloudCache : IDisposable
     internal void Bake(Material march, Vector3 cameraGlobal, bool rebuild, Vector3 sunDirection,
         float tapeOffset, int blastRevision, float heroSignature, Vector2 altitudeBounds, Vector2 heroBounds, bool fogActive)
     {
-        if (!Ensure()) return;
+        if (march == null) return;
         if (!ReferenceEquals(march, passOwner))
         {
             passOwner = march;
-            shapePass = march != null ? march.FindPass("CloudCacheShape") : -1;
-            lightPass = march != null ? march.FindPass("CloudCacheLight") : -1;
+            shapePass = march.FindPass("CloudCacheShape");
+            lightPass = march.FindPass("CloudCacheLight");
         }
-        if (shapePass < 0 || lightPass < 0) return;
+        if (shapePass < 0 || lightPass < 0 || !Ensure()) return;
         bool whole = rebuild || !valid || (cameraGlobal - centre).sqrMagnitude > 1200f * 1200f;
         float moved = valid ? (cameraGlobal - lastBakeCentre).magnitude : 0f;
         bool sunTurned = valid && Vector3.Dot(sunDirection, lastSunDir) < 0.99996f;
@@ -195,13 +195,14 @@ internal sealed class CloudCache : IDisposable
         float rawMaxY = heroBounds.y > heroBounds.x ? Mathf.Max(altitudeBounds.y, heroBounds.y) : altitudeBounds.y;
         if (fogActive) { minY = Mathf.Min(minY, -30f); rawMaxY = Mathf.Max(rawMaxY, 360f); }
         float nextSpan = CloudCacheAltitude.ResolveSpan(cacheSpan, rawMaxY, whole);
-        if (Mathf.Abs(nextSpan - cacheSpan) > 1f)
+        bool spanChanged = Mathf.Abs(nextSpan - cacheSpan) > 1f;
+        if (spanChanged)
         {
             cacheSpan = nextSpan;
             whole = true;
         }
         // Nothing changed and no cascade owes work: skip shader global uploads and the command buffer pass.
-        if (!whole && !weatherChanged && !sunTurned && moved <= 0f && Mathf.Abs(nextSpan - cacheSpan) <= 1f)
+        if (!whole && !weatherChanged && !sunTurned && moved <= 0f)
         {
             bool idle = true;
             for (int c = 0; c < Volumes; c++)
@@ -286,7 +287,9 @@ internal sealed class CloudCache : IDisposable
             bool isCut = cutPending[c];
             if (shapeOwed[c] > 0)
             {
-                int bakesLeft = isCut ? Math.Min(CutBurstShape[c], slices[c]) : (weatherPending[c] ? WeatherShapeCap[c] : (c == 0 && moved > 4f ? 8 : FlightShapeCap[c]));
+                // Complete every overlapping slice in the same frame when the vertical ceiling changes so the new
+                // _CloudCacheY mapping never reads stale slices from the old altitude span.
+                int bakesLeft = spanChanged ? slices[c] : (isCut ? Math.Min(CutBurstShape[c], slices[c]) : (weatherPending[c] ? WeatherShapeCap[c] : (c == 0 && moved > 4f ? 8 : FlightShapeCap[c])));
                 int clearsLeft = isCut ? slices[c] : 32;
                 int depth = slices[c];
                 while (shapeOwed[c] > 0 && bakesLeft > 0)
@@ -318,7 +321,7 @@ internal sealed class CloudCache : IDisposable
             if (lightOwed[c] > 0 && (!isCut || shapeOwed[c] == 0))
             {
                 int depth = light[c].volumeDepth;
-                int bakesLeft = isCut ? Math.Min(CutBurstLight[c], depth) : (weatherPending[c] ? WeatherLightCap[c] : (c == 0 && moved > 4f ? 5 : FlightLightCap[c]));
+                int bakesLeft = spanChanged ? depth : (isCut ? Math.Min(CutBurstLight[c], depth) : (weatherPending[c] ? WeatherLightCap[c] : (c == 0 && moved > 4f ? 5 : FlightLightCap[c])));
                 int clearsLeft = isCut ? depth : 32;
                 while (lightOwed[c] > 0 && bakesLeft > 0)
                 {

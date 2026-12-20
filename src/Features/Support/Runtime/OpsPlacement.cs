@@ -69,10 +69,13 @@ internal static class OpsPlacement
             return true;
         }
 
-        // shortcut: falls back to the old ring search around the best zone when no open ground qualifies; upgrade if playtests still show sites in towns.
+        // Deterministic ring search when preferred zones had no open flat plot: vary search seed by existing site
+        // count so AI never retries the exact same rejected coordinate forever.
         zone = zones[ranked[0].Index];
         facing = Facing(ranked[0]);
-        return OpsService.TryFindSpawnSpot(zone.X, zone.Z, out pos, 900f, 600f);
+        float nudge = ((sites != null ? sites.Count : 0) * 137.5f) * (MathF.PI / 180f);
+        float fx = zone.X + MathF.Sin(nudge) * 180f, fz = zone.Z + MathF.Cos(nudge) * 180f;
+        return OpsService.TryFindSpawnSpot(fx, fz, out pos, 900f, 600f);
     }
 
     /// <summary>Metres outside the asset's depth band behind the front; deep assets want the deepest zone.</summary>

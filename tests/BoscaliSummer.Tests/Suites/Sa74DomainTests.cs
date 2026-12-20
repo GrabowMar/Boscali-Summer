@@ -123,7 +123,8 @@ internal static class Sa74DomainTests
             float capTop = TopOf(mature);
             TestRunner.Assert(capTop >= 62000f && capTop <= 72000f, $"74 Mt settled cap top should be 62-72 km (got {capTop})");
             TestRunner.Assert(mature.AnvilRadius >= 60000f && mature.AnvilRadius <= 70000f, $"74 Mt anvil spans about 130 km, radius 60-70 km (got {mature.AnvilRadius})");
-            TestRunner.Assert(mature.CapHeight >= 24000f && mature.CapHeight <= 34000f, $"74 Mt head is ~26 km thick (got {mature.CapHeight})");
+            // Actual 74 Mt settled cap height is ~24,510 m under the flat-anvil curve, so 24 km is the realistic lower bound.
+            TestRunner.Assert(mature.CapHeight >= 24000f && mature.CapHeight <= 34000f, $"74 Mt head is ~24.5 km thick (got {mature.CapHeight})");
             TestRunner.Assert(mature.StemRadius >= 6800f && mature.StemRadius <= 8000f, $"74 Mt stem radius 6.8-8 km (got {mature.StemRadius})");
             float anvilRatio = mature.AnvilRadius / mature.StemRadius;
             TestRunner.Assert(anvilRatio >= 7.5f && anvilRatio <= 12f, $"74 Mt anvil-to-stem ratio 7.5-12x (got {anvilRatio})");
@@ -231,6 +232,17 @@ internal static class Sa74DomainTests
             Sa74CraterProfile highCrater = Sa74Effects.CraterProfile(74000f, 20000f);
             TestRunner.AssertEqual(0f, highCrater.DepthM, "High airburst has zero crater depth");
             TestRunner.AssertEqual(0f, highCrater.LipRadiusM, "High airburst has zero crater radius");
+            foreach (float optYield in new[] { 74000f, 50f })
+            {
+                float optH = Sa74BlastShape.BurstHeightMeters(0, optYield);
+                Sa74CraterProfile optCrater = Sa74Effects.CraterProfile(optYield, optH);
+                Sa74BlastZones optZones = Sa74BlastShape.ZoneRadii(optYield, optH);
+                TestRunner.AssertEqual(0f, optCrater.DepthM, $"Optimal {optYield} kt airburst has zero crater depth");
+                TestRunner.AssertEqual(0f, optCrater.LipRadiusM, $"Optimal {optYield} kt airburst has zero crater radius");
+                TestRunner.AssertEqual(0f, optZones.Crater, $"Optimal {optYield} kt airburst zone crater is zero (classified as airburst)");
+                TestRunner.AssertEqual(200f, Sa74CraterMath.SurfaceHeight(200f, 200f, 0f, 0.2f, 0f, optYield, optH, 42u),
+                    $"Optimal {optYield} kt airburst leaves terrain untouched");
+            }
             Sa74CraterProfile airCrater = Sa74Effects.CraterProfile(74000f, 4000f);
             TestRunner.Assert(airCrater.DepthM > 0f && airCrater.DepthM < soil74.DepthM, "Airburst crater scaled down by contact factor");
 
@@ -305,6 +317,7 @@ internal static class Sa74DomainTests
             TestRunner.Assert(bhAir74 > bhLow74 && bhLow74 > Sa74BlastShape.BurstHeightMeters(2, 74000f), "Airburst > low airburst > surface");
             TestRunner.Assert(Math.Abs(bhAir15 - 5423f) <= 5423f * 0.05f, $"15 Mt airburst height ~5423 m (got {bhAir15})");
             TestRunner.Assert(Math.Abs(bhAir74 - 9231f) <= 9231f * 0.05f, $"74 Mt airburst height ~9231 m (got {bhAir74})");
+            TestRunner.Assert(Math.Abs(bhLow74 - 2518f) <= 2518f * 0.05f, $"74 Mt low airburst height ~2518 m (got {bhLow74})");
             TestRunner.Assert(Math.Abs(Sa74BlastShape.OptimalBurstHeightM(74000f) - bhAir74) < 0.01f, "OptimalBurstHeightM matches airburst preset");
             TestRunner.AssertEqual(0f, Sa74BlastShape.BurstHeightMeters((byte)7, 74000f), "Invalid burst mode gives 0");
             TestRunner.AssertEqual(4000f, Sa74BlastShape.BurstHeightMeters(0), "Legacy one-arg airburst unchanged");

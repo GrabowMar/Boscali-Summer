@@ -239,6 +239,7 @@ internal static class FxBus
         AvUiSound.Reset();
         SfxClips.Clear();
         GlowFx.Release();
+        SmokeVolume.Release();
         SmokeFx.Release();
         MaterialPool.ReleaseAll();
         AssetStore.ReleaseAll();

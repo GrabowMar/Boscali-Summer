@@ -426,8 +426,9 @@ internal static class Ladder
     {
         if (w <= 0.02f) return raw0;
         if (w >= 0.98f) return raw1;
-        float mixed = raw0 + (raw1 - raw0) * w;
-        return mean + (mixed - mean) / (float)Math.Sqrt((1f - w) * (1f - w) + w * w);
+        float t = (w - 0.02f) * (1f / 0.96f);
+        float mixed = raw0 + (raw1 - raw0) * t;
+        return mean + (mixed - mean) / (float)Math.Sqrt((1f - t) * (1f - t) + t * t);
     }
 
     public static float EdgeScale(float lobeMetres) => Scalar.Clamp(0.9f * lobeMetres, 600f, 2500f) / 1250f;

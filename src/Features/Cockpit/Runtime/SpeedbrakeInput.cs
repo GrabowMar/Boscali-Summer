@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using BepInEx.Configuration;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain;
+using BoscaliSummer.Features.Cockpit.Presentation;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
 
@@ -11,11 +13,31 @@ internal static class SpeedbrakeInput
 {
     // shortcut: only local ControlInputs.throttle is overridden, so remote clients see stock airbrake/split visuals for the local aircraft; propagate the deployed state through session sync if remote visual parity becomes required.
 
-    internal sealed class ThrottleOverrideState
+    internal struct ThrottleOverrideState
     {
         public ControlInputs Inputs;
         public float Throttle;
         public bool Active;
+    }
+
+    private readonly struct TriggerBinding
+    {
+        public readonly int ElementId;
+        public readonly SpeedbrakeTrigger Side;
+        public readonly bool Negative;
+
+        public TriggerBinding(int elementId, SpeedbrakeTrigger side, bool negative)
+        {
+            ElementId = elementId;
+            Side = side;
+            Negative = negative;
+        }
+    }
+
+    private struct StickTriggers
+    {
+        public int StickId;
+        public TriggerBinding[] Triggers;
     }
 
     private static ConfigEntry<bool> separateSpeedbrake;
@@ -27,8 +49,14 @@ internal static class SpeedbrakeInput
     private static bool hotasParsed;
     private static HotasButtonBinding hotasButton;
 
+    private static StickTriggers[] cachedSticks;
     private static int cachedFrame = int.MinValue;
     private static bool cachedHeld;
+
+    private static Aircraft reverseProbeAircraft;
+    private static bool reverseProbeHasBrake;
+    private static int reverseProbeFrame = int.MinValue;
+    private static bool reverseProbeActive;
 
     private static ThrottleOverrideState leaked;
 
@@ -52,8 +80,13 @@ internal static class SpeedbrakeInput
         hotasText = null;
         hotasParsed = false;
         hotasButton = default;
+        cachedSticks = null;
         cachedFrame = int.MinValue;
         cachedHeld = false;
+        reverseProbeAircraft = null;
+        reverseProbeHasBrake = false;
+        reverseProbeFrame = int.MinValue;
+        reverseProbeActive = false;
     }
 
     internal static bool Managed(Aircraft aircraft)
@@ -78,9 +111,28 @@ internal static class SpeedbrakeInput
         return ModuleServices.TryGet(out PlayerAutopilot ap) && ap != null && ap.isActiveAndEnabled && ap.RequestsAirbrake(aircraft);
     }
 
-    // Reverse-thrust airbrake deployment (Airbrake.deployWithReverseThrust) remains a stock independent path and is not reflected by ShouldDeploy or the approach indicator.
-    internal static bool ShouldDeploy(Aircraft aircraft) =>
-        Managed(aircraft) && !aircraft.IsLanded() && (AutopilotRequests(aircraft) || InputHeld());
+    internal static void NoteAirbrakeReverse(Aircraft aircraft, bool deployWithReverseThrust, float customAxis1)
+    {
+        if (!deployWithReverseThrust || aircraft == null || !Managed(aircraft)) return;
+        int frame = Time.frameCount;
+        if (reverseProbeAircraft != aircraft || reverseProbeFrame != frame)
+        {
+            reverseProbeAircraft = aircraft;
+            reverseProbeFrame = frame;
+            reverseProbeActive = false;
+        }
+        reverseProbeHasBrake = true;
+        if (customAxis1 < 0.5f) reverseProbeActive = true;
+    }
+
+    internal static bool ShouldDeploy(Aircraft aircraft)
+    {
+        if (!Managed(aircraft)) return false;
+        bool input = InputHeld();
+        bool landed = aircraft.IsLanded();
+        bool autopilot = !input && !landed && AutopilotRequests(aircraft);
+        return SpeedbrakeRules.Deployed(true, input, autopilot, false, landed);
+    }
 
     internal static bool TryManagedDeployed(Aircraft aircraft, out bool deployed)
     {
@@ -90,6 +142,8 @@ internal static class SpeedbrakeInput
             return false;
         }
         deployed = ShouldDeploy(aircraft);
+        if (!deployed && reverseProbeHasBrake && reverseProbeAircraft == aircraft && reverseProbeFrame != int.MinValue && (uint)(Time.frameCount - reverseProbeFrame) <= 1u)
+            deployed = reverseProbeActive;
         return true;
     }
 
@@ -106,7 +160,9 @@ internal static class SpeedbrakeInput
 
     private static bool Poll()
     {
-        if (GameplayUI.GameIsPaused || InputFieldChecker.InsideInputField || MapTool.Typing() || !GameManager.flightControlsEnabled)
+        if (GameplayUI.GameIsPaused || InputFieldChecker.InsideInputField || MapTool.Typing() ||
+            !GameManager.flightControlsEnabled || AceRadialMenuUi.IsOpenNow || AvInput.KeyboardGuard.Active ||
+            (SceneSingleton<RadialMenuMain>.i != null && RadialMenuMain.IsInUse()))
             return false;
 
         KeyCode key = speedbrakeKey != null ? speedbrakeKey.Value : KeyCode.None;
@@ -142,58 +198,89 @@ internal static class SpeedbrakeInput
     {
         if (!Rewired.ReInput.isReady || Rewired.ReInput.controllers == null) return false;
         var sticks = Rewired.ReInput.controllers.Joysticks;
-        if (sticks == null) return false;
+        if (sticks == null || sticks.Count == 0) return false;
+        EnsureTriggerCache(sticks);
         for (int i = 0; i < sticks.Count; i++)
         {
             Rewired.Joystick stick = sticks[i];
-            if (stick == null) continue;
-            var identifiers = stick.ElementIdentifiers;
-            if (identifiers == null) continue;
+            TriggerBinding[] triggers = cachedSticks[i].Triggers;
+            if (stick == null || triggers.Length == 0) continue;
             bool left = false, right = false;
-            for (int k = 0; k < identifiers.Count; k++)
+            for (int k = 0; k < triggers.Length; k++)
             {
-                Rewired.ControllerElementIdentifier identifier = identifiers[k];
-                SpeedbrakeTrigger trigger = TriggerFor(identifier);
-                if (trigger == SpeedbrakeTrigger.None) continue;
-                Rewired.Controller.Element element = stick.GetElementById(identifier.id);
-                if (!ElementPressed(element)) continue;
-                if (trigger == SpeedbrakeTrigger.Left) left = true;
-                else if (trigger == SpeedbrakeTrigger.Right) right = true;
+                TriggerBinding t = triggers[k];
+                if (!ElementPressed(stick.GetElementById(t.ElementId), t.Negative)) continue;
+                if (t.Side == SpeedbrakeTrigger.Left) left = true;
+                else if (t.Side == SpeedbrakeTrigger.Right) right = true;
                 if (left && right) return true;
             }
         }
         return false;
     }
 
-    private static SpeedbrakeTrigger TriggerFor(Rewired.ControllerElementIdentifier identifier)
+    private static void EnsureTriggerCache(IList<Rewired.Joystick> sticks)
     {
-        SpeedbrakeTrigger trigger = SpeedbrakeRules.TriggerOf(identifier.name);
-        if (trigger != SpeedbrakeTrigger.None) return trigger;
-        trigger = SpeedbrakeRules.TriggerOf(identifier.positiveName);
-        if (trigger != SpeedbrakeTrigger.None) return trigger;
-        return SpeedbrakeRules.TriggerOf(identifier.negativeName);
+        int count = sticks.Count;
+        if (cachedSticks != null && cachedSticks.Length == count)
+        {
+            bool match = true;
+            for (int i = 0; i < count; i++)
+            {
+                int id = sticks[i] != null ? sticks[i].id : int.MinValue;
+                if (cachedSticks[i].StickId != id) { match = false; break; }
+            }
+            if (match) return;
+        }
+
+        var next = new StickTriggers[count];
+        var found = new List<TriggerBinding>(4);
+        for (int i = 0; i < count; i++)
+        {
+            Rewired.Joystick stick = sticks[i];
+            next[i].StickId = stick != null ? stick.id : int.MinValue;
+            found.Clear();
+            var identifiers = stick != null ? stick.ElementIdentifiers : null;
+            if (identifiers != null)
+            {
+                for (int k = 0; k < identifiers.Count; k++)
+                {
+                    Rewired.ControllerElementIdentifier identifier = identifiers[k];
+                    if (identifier == null) continue;
+                    SpeedbrakeRules.ClassifyTriggerElement(
+                        identifier.name, identifier.positiveName, identifier.negativeName,
+                        out SpeedbrakeTrigger pos, out SpeedbrakeTrigger neg);
+                    if (pos != SpeedbrakeTrigger.None) found.Add(new TriggerBinding(identifier.id, pos, false));
+                    if (neg != SpeedbrakeTrigger.None) found.Add(new TriggerBinding(identifier.id, neg, true));
+                }
+            }
+            next[i].Triggers = found.Count > 0 ? found.ToArray() : Array.Empty<TriggerBinding>();
+        }
+        cachedSticks = next;
     }
 
-    private static bool ElementPressed(Rewired.Controller.Element element)
+    private static bool ElementPressed(Rewired.Controller.Element element, bool negative)
     {
-        if (element is Rewired.Controller.Button button) return button.value;
-        if (element is Rewired.Controller.Axis axis) return axis.value > 0.5f;
+        if (element is Rewired.Controller.Button button) return !negative && button.value;
+        if (element is Rewired.Controller.Axis axis) return negative ? axis.value < -0.5f : axis.value > 0.5f;
         return false;
     }
 
     internal static ThrottleOverrideState BeginOverride(Aircraft aircraft, ControlInputs inputs)
     {
-        RestoreLeaked();
-        var state = new ThrottleOverrideState();
-        bool managed = Managed(aircraft);
-        if (inputs == null || !managed) return state;
+        if (leaked.Active) RestoreLeaked();
+        if (inputs == null || !Managed(aircraft))
+            return default;
 
         bool deployed = ShouldDeploy(aircraft);
-        if (!SpeedbrakeRules.ThrottleOverride(managed, deployed, inputs.throttle, out float replacement)) return state;
+        if (!SpeedbrakeRules.ThrottleOverride(true, deployed, inputs.throttle, out float replacement))
+            return default;
 
-        state.Inputs = inputs;
-        state.Throttle = inputs.throttle;
-        state.Active = true;
+        var state = new ThrottleOverrideState
+        {
+            Inputs = inputs,
+            Throttle = inputs.throttle,
+            Active = true,
+        };
         inputs.throttle = replacement;
         leaked = state;
         return state;
@@ -201,17 +288,16 @@ internal static class SpeedbrakeInput
 
     internal static void EndOverride(ThrottleOverrideState state)
     {
-        if (state == null) return;
-        if (ReferenceEquals(leaked, state)) leaked = null;
         if (!state.Active) return;
-        state.Active = false;
+        if (leaked.Active && ReferenceEquals(leaked.Inputs, state.Inputs)) leaked = default;
         if (state.Inputs != null) state.Inputs.throttle = state.Throttle;
     }
 
     private static void RestoreLeaked()
     {
+        if (!leaked.Active) return;
         ThrottleOverrideState pending = leaked;
-        leaked = null;
-        EndOverride(pending);
+        leaked = default;
+        if (pending.Inputs != null) pending.Inputs.throttle = pending.Throttle;
     }
 }

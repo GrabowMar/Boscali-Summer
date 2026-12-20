@@ -49,14 +49,15 @@ internal static class OpsBaseBatcher
         }
     }
 
-    /// <summary>Low ground-hugging clutter &amp; border kerbs that skip distant shadow passes and LOD-cull earlier.</summary>
+    /// <summary>Low ground-hugging clutter &amp; field-hide edges that skip distant shadow passes and LOD-cull earlier.</summary>
     internal static bool IsDetailProp(OpsProp prop) => prop switch
     {
         OpsProp.PlotApron or OpsProp.HubPad or OpsProp.HelipadMat or OpsProp.LzPanels or
-            OpsProp.Sandbag2 or OpsProp.Sandbag4 or OpsProp.SandbagCorner or OpsProp.Wire6 or
-            OpsProp.JerseyBarrier6 or OpsProp.CratesS or OpsProp.Pallets or OpsProp.Drums or
-            OpsProp.Jerrycans or OpsProp.CableDrums or OpsProp.TableRadio or OpsProp.AimingCircle or
-            OpsProp.WreckedWall => true,
+            OpsProp.Sandbag2 or OpsProp.Sandbag4 or OpsProp.SandbagCorner or OpsProp.SandbagArc or
+            OpsProp.Wire6 or OpsProp.JerseyBarrier6 or OpsProp.ScrapBarricade or
+            OpsProp.CratesS or OpsProp.Pallets or OpsProp.Drums or OpsProp.GearPile or
+            OpsProp.Jerrycans or OpsProp.CableDrums or OpsProp.TableRadio or OpsProp.FieldTable or
+            OpsProp.WaterPoint or OpsProp.AimingCircle or OpsProp.WreckedWall => true,
         _ => false,
     };
 
@@ -143,9 +144,13 @@ internal static class OpsBaseBatcher
             {
                 List<CombineInstance> list = kv.Value;
                 if (list.Count == 0) continue;
-                var part = new Mesh { indexFormat = IndexFormat.UInt32 };
+                var part = new Mesh { indexFormat = IndexFormat.UInt16 };
                 var bucketArr = new CombineInstance[list.Count];
                 list.CopyTo(bucketArr);
+                int estVerts = 0;
+                for (int k = 0; k < bucketArr.Length; k++)
+                    if (bucketArr[k].mesh != null) estVerts += bucketArr[k].mesh.vertexCount;
+                if (estVerts > ushort.MaxValue) part.indexFormat = IndexFormat.UInt32;
                 part.CombineMeshes(bucketArr, mergeSubMeshes: true, useMatrices: true, hasLightmapData: false);
                 if (part.vertexCount == 0)
                 {

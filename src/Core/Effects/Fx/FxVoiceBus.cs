@@ -10,11 +10,21 @@ internal static class FxVoiceBus
     private const int MaxShotSlots = 16;
 
     private static readonly HashSet<string> loops = new HashSet<string>();
+    private static readonly HashSet<string> ambienceBeds = new HashSet<string>();
     private static readonly List<float> shotExpiry = new List<float>(MaxShotSlots);
+
+    // Keep fixed weather ambience beds outside the scaled loop cap so Low/Medium voice limits cannot starve them.
+    private static bool IsAmbienceBed(string effectId) =>
+        effectId == "weather-ocean" || effectId == "weather-wind";
 
     public static bool TryStartLoop(string effectId)
     {
         if (string.IsNullOrEmpty(effectId)) return false;
+        if (IsAmbienceBed(effectId))
+        {
+            ambienceBeds.Add(effectId);
+            return true;
+        }
         if (loops.Contains(effectId)) return true;
         if (loops.Count >= ScaledMax(MaxLoops)) return false;
         loops.Add(effectId);
@@ -23,7 +33,9 @@ internal static class FxVoiceBus
 
     public static void EndLoop(string effectId)
     {
-        if (!string.IsNullOrEmpty(effectId)) loops.Remove(effectId);
+        if (string.IsNullOrEmpty(effectId)) return;
+        loops.Remove(effectId);
+        ambienceBeds.Remove(effectId);
     }
 
     public static bool TryOneShot(float durationSec)
@@ -39,13 +51,14 @@ internal static class FxVoiceBus
     {
         if (state == null) return;
         Prune();
-        state["fxLoops"] = loops.Count;
+        state["fxLoops"] = loops.Count + ambienceBeds.Count;
         state["fxShots"] = ActiveShots();
     }
 
     public static void Clear()
     {
         loops.Clear();
+        ambienceBeds.Clear();
         shotExpiry.Clear();
     }
 

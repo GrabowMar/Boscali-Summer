@@ -75,6 +75,7 @@
     <Compile Include="$(RepoSrc)/Core/Math/Deterministic.cs" Link="Core/Math/Deterministic.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/CloudClearance.cs" Link="Core/Math/CloudClearance.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Buildings/BuildingDamagePolicies.cs" Link="Core/Effects/Buildings/BuildingDamagePolicies.cs" />
+    <Compile Include="$(RepoSrc)/Core/Effects/Fx/SmokeVolumeRules.cs" Link="Core/Effects/Fx/SmokeVolumeRules.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/MissileThreatRules.cs" Link="Core/Effects/Immersion/MissileThreatRules.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/ContrailMath.cs" Link="Core/Effects/Immersion/ContrailMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/VapourMath.cs" Link="Core/Effects/Immersion/VapourMath.cs" />

@@ -132,10 +132,10 @@ internal readonly struct OpsDoctrineState
 }
 
 /// <summary>
-/// The FOB doctrine: one base per player, grown outward from a central command post a module at a time. The core track
-/// sets branch-slot capacity (3 / 5 / 7) and unlocks higher defense tiers; dedicated Fortification and Security tracks
-/// harden the perimeter with walls/bunkers/emplacements and deploy live SHORAD, SAM, radar and C-RAM air defenses
-/// without competing for OPS branch slots.
+/// The FOB doctrine: one open truck laager per player, grown outward from a central command truck a module at a time.
+/// The core track sets branch-slot capacity (3 / 5 / 7) and unlocks higher defense tiers; dedicated Fortification and
+/// Security tracks add localized field works and live SHORAD, SAM, radar and C-RAM air defenses without enclosing walls
+/// and without competing for OPS branch slots.
 /// </summary>
 internal static class OpsDoctrine
 {
@@ -152,7 +152,7 @@ internal static class OpsDoctrine
     private static readonly OpsModuleDef[] Defs =
     {
         new OpsModuleDef(OpsModule.CommandPost, CoreBranch, 1, "COMMAND POST", "Central hub · 3 branch slots", FoundCost, OpsSubpath.Strategic, "HLT-L", "Truck2-L"),
-        new OpsModuleDef(OpsModule.LogisticsHub, CoreBranch, 2, "LOGISTICS HUB", "5 slots · opens L3 branches, L2 defense", 30f, OpsSubpath.Strategic, "HLT-FT", "Truck2-FT"),
+        new OpsModuleDef(OpsModule.LogisticsHub, CoreBranch, 2, "LOGISTICS HUB", "5 slots · opens L3 branches & L2 defense", 30f, OpsSubpath.Strategic, "HLT-FT", "Truck2-FT"),
         new OpsModuleDef(OpsModule.FortifiedFob, CoreBranch, 3, "FORTIFIED FOB", "7 slots · hardened local HQ kit, no enclosing wall", 40f, OpsSubpath.Strategic, "LightTruck1_AA", "Truck2-MRAP"),
         new OpsModuleDef(OpsModule.Battery, FiresLine, 1, "BATTERY", "Gun truck, drives out to fire", 15f, OpsSubpath.Artillery, "HLT-MART", "Truck2-MLRS"),
         new OpsModuleDef(OpsModule.FireDirection, FiresLine, 2, "FIRE DIRECTION", "Smoke and EMP rounds", 25f, OpsSubpath.Artillery, "HLT-M", "Truck2-M"),
@@ -166,12 +166,12 @@ internal static class OpsDoctrine
         new OpsModuleDef(OpsModule.TeamHide, SofLine, 1, "TEAM HIDE", "Recon team", 15f, OpsSubpath.SpecOps, "Truck2-MRAP", "HLT-L"),
         new OpsModuleDef(OpsModule.AirCell, SofLine, 2, "AIR CELL", "Helicopter LZ", 25f, OpsSubpath.SpecOps, "HLT-L", "Truck2-L"),
         new OpsModuleDef(OpsModule.StrikeCell, SofLine, 3, "STRIKE CELL", "Demolition team", 35f, OpsSubpath.SpecOps, "Truck2-MRAP", "HLT-L"),
-        new OpsModuleDef(OpsModule.AidStation, SkillBranch, 1, "AID STATION", "Medics and a chute loft for survival perks", 15f, OpsSubpath.Pilot, "HLT-L", "Truck2-L"),
-        new OpsModuleDef(OpsModule.FlightSchool, SkillBranch, 2, "FLIGHT SCHOOL", "Classroom and trainers for wing training perks", 25f, OpsSubpath.Wing, "HLT-FT", "Truck2-FT"),
-        new OpsModuleDef(OpsModule.TacticsCell, SkillBranch, 3, "TACTICS CELL", "EW lessons for missile-defense perks", 35f, OpsSubpath.Pilot, "HLT-R", "Truck2-R"),
-        new OpsModuleDef(OpsModule.PerimeterWire, FortifyBranch, 1, "PERIMETER WIRE", "Localized field works and defensive positions", 15f, OpsSubpath.Fortification, "Truck2-L", "HLT-L"),
-        new OpsModuleDef(OpsModule.HescoWalls, FortifyBranch, 2, "HESCO BASTIONS", "Localized HESCO revetments and defensive bunkers", 25f, OpsSubpath.Fortification, "Truck2-MRAP", "HLT-FT"),
-        new OpsModuleDef(OpsModule.HardenedBastion, FortifyBranch, 3, "HARDENED BASTION", "Localized T-wall redoubt and guard bunker complex", 35f, OpsSubpath.Fortification, "AFV8_IFV", "AFV8_APC", "Truck2-MRAP"),
+        new OpsModuleDef(OpsModule.AidStation, SkillBranch, 1, "AID STATION", "Medics and a chute loft: survival perks", 15f, OpsSubpath.Pilot, "HLT-L", "Truck2-L"),
+        new OpsModuleDef(OpsModule.FlightSchool, SkillBranch, 2, "FLIGHT SCHOOL", "Classroom and trainers: wing training perks", 25f, OpsSubpath.Wing, "HLT-FT", "Truck2-FT"),
+        new OpsModuleDef(OpsModule.TacticsCell, SkillBranch, 3, "TACTICS CELL", "EW lessons: missile-defense perks", 35f, OpsSubpath.Pilot, "HLT-R", "Truck2-R"),
+        new OpsModuleDef(OpsModule.PerimeterWire, FortifyBranch, 1, "PERIMETER WIRE", "Localized berms, wire hides, 2× MG emplacements", 15f, OpsSubpath.Fortification, "Truck2-L", "HLT-L"),
+        new OpsModuleDef(OpsModule.HescoWalls, FortifyBranch, 2, "HESCO BASTIONS", "Localized HESCO revetments, 2× 23mm + ATGM", 25f, OpsSubpath.Fortification, "Truck2-MRAP", "HLT-FT"),
+        new OpsModuleDef(OpsModule.HardenedBastion, FortifyBranch, 3, "HARDENED BASTION", "Local T-wall redoubt, field repair, 2× MANPADS + ATGM", 35f, OpsSubpath.Fortification, "AFV8_IFV", "AFV8_APC", "Truck2-MRAP"),
         new OpsModuleDef(OpsModule.ShoradPost, SecurityBranch, 1, "SHORAD BATTERY", "Live SPAAG + AA truck picket defending base", 20f, OpsSubpath.Security, "SPAAG1", "LightTruck1_AA"),
         new OpsModuleDef(OpsModule.SamRadarScreen, SecurityBranch, 2, "SAM & RADAR NET", "Live mobile SAM launcher + early-warning radar", 30f, OpsSubpath.Security, "AFV8_SAM", "Truck2-RSAM", "SPAAG2"),
         new OpsModuleDef(OpsModule.CramAirShield, SecurityBranch, 3, "C-RAM / IADS SHIELD", "Live C-RAM point defense + SPAAG2 interceptor", 45f, OpsSubpath.Security, "Truck2-CRAM", "Truck2-LADS", "SPAAG2"),

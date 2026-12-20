@@ -185,6 +185,13 @@ internal sealed class PlayerAutopilot : MonoBehaviour, ISceneService
         Toast("Autopilot off");
     }
 
+    internal void ClearForLanding()
+    {
+        Session.Off();
+        throttleActive = false;
+        lastApplied = default;
+    }
+
     internal void AfterAxisControls(PilotPlayerState state)
     {
         if (faulted || !Enabled) return;

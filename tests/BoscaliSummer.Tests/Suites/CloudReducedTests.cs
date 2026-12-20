@@ -277,16 +277,25 @@ internal static class CloudReducedTests
             TestRunner.Assert((lowY1 - lowY0) < (fullY1 - fullY0) * 0.45f,
                 $"low-span slice {lowY1 - lowY0:F1} m should be <45% of full-span {fullY1 - fullY0:F1} m");
 
-            // Exact GPU CacheUvw inverse: sqrt((y - FloorY) / span).
+            // Exact GPU CacheUvw inverse: ((y - FloorY) / span)^(1 / Power).
             foreach (float y in new[] { 500f, 1500f, 6000f, 12000f })
             {
                 float ny = (y - CloudCacheAltitude.FloorY) / span;
-                float v = (float)Math.Sqrt(ny);
+                float v = (float)Math.Pow(ny, 1.0 / CloudCacheAltitude.Power);
                 float roundTrip = CloudCacheAltitude.SliceY(v, CloudCacheAltitude.FloorY, span, CloudCacheAltitude.Power);
-                TestRunner.AssertNear(y, roundTrip, 0.05f, $"GPU sqrt inverse round-trip at y={y}");
+                TestRunner.AssertNear(y, roundTrip, 0.05f, $"GPU inverse round-trip at y={y}");
             }
             // Non-finite inputs stay finite.
             TestRunner.AssertNear(CloudCacheAltitude.FloorY, CloudCacheAltitude.SliceY(float.NaN, CloudCacheAltitude.FloorY, span, CloudCacheAltitude.Power), 1e-3f, "NaN v clamps safely to FloorY");
+        });
+
+        TestRunner.Run("Ladder.Mix stays continuous across the 0.02/0.98 hand-over boundaries", () =>
+        {
+            TestRunner.AssertNear(0.25f, Ladder.Mix(0.25f, 0.85f, 0.02f), 1e-5f, "low clamp");
+            TestRunner.AssertNear(0.25f, Ladder.Mix(0.25f, 0.85f, 0.0201f), 1e-3f, "continuous past 0.02");
+            TestRunner.AssertNear(0.85f, Ladder.Mix(0.25f, 0.85f, 0.9799f), 1e-3f, "continuous before 0.98");
+            TestRunner.AssertNear(0.85f, Ladder.Mix(0.25f, 0.85f, 0.98f), 1e-5f, "high clamp");
+            TestRunner.AssertNear(0.5f, Ladder.Mix(0.25f, 0.75f, 0.5f), 1e-5f, "midpoint preserved around mean");
         });
 
         TestRunner.Run("CloudNoise3D.GenerateDetail stays sub-Nyquist with full 4-channel dynamic range", () =>

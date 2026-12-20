@@ -67,6 +67,8 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
     private static readonly Dictionary<PersistentID, float> provenReachM = new Dictionary<PersistentID, float>();
     private static OpsService staticOps;
 
+    internal static void ClearStaticRefs() => staticOps = null;
+
     private OpsService ops;
     private Encyclopedia cachedEncyclopedia;
     private VehicleDefinition teamDef;

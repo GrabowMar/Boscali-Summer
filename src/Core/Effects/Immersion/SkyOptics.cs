@@ -25,20 +25,23 @@ internal sealed class SkyOptics
         (halo?.Level > .02f ? "halo " : "") + (dogLeft?.Level > .02f ? "sundogs " : "") + (bow?.Level > .02f ? "rainbow " : "") +
         (glory?.Level > .02f ? "glory " : "") + (meteorAge >= 0f ? "meteor" : "");
 
-    internal void Tick(Camera cam, bool enabled, bool haveSky, WeatherViewSample sky, float rainAhead, float cameraAltitude, float dt)
+    internal void Tick(Camera cam, bool enabled, bool haveSky, WeatherViewSample sky, float rainAhead, float cameraAltitude, float lightThrough, float dt, LevelInfo level)
     {
-        Light sun = RenderSettings.sun;
-        if (!enabled || cam == null || sun == null || !haveSky) { Fade(0f, dt); return; }
+        Light sun = level != null && level.sun != null ? level.sun : RenderSettings.sun;
+        if (!enabled || cam == null || sun == null || ForeignMods.SkyYielded) { Fade(0f, dt); return; }
         if (halo == null && !Build()) return;
         Vector3 eye = cam.cameraToWorldMatrix.MultiplyPoint3x4(Vector3.zero), toSun = -sun.transform.forward;
         float elevation = Mathf.Asin(Mathf.Clamp(toSun.y, -1f, 1f)) * Mathf.Rad2Deg;
         bool day = elevation > 2f;
         SunDiscMath.Transmission(elevation, cameraAltitude, out float sunR, out float sunG, out float sunB);
-        float sunlight = .2126f * sunR + .7152f * sunG + .0722f * sunB;
+        float baseLight = .2126f * sunR + .7152f * sunG + .0722f * sunB;
+        float through = Mathf.Clamp01(lightThrough);
+        float sunlight = baseLight * through;
+        float cover = haveSky ? sky.Cover : Mathf.Clamp01(1f - through);
 
-        float ice = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4500f, 7000f, sky.CloudBase));
-        float belowIce = Mathf.InverseLerp(sky.CloudBase, sky.CloudBase - 400f, cameraAltitude);
-        float thin = day ? Bell(sky.Cover, .15f, .45f, .8f) * ice * belowIce * sunlight : 0f;
+        float ice = haveSky ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4500f, 7000f, sky.CloudBase)) : 0f;
+        float belowIce = haveSky ? Mathf.InverseLerp(sky.CloudBase, sky.CloudBase - 400f, cameraAltitude) : 0f;
+        float thin = day ? Bell(cover, .15f, .45f, .8f) * ice * belowIce * sunlight : 0f;
         Ease(halo, thin * .32f, dt);
         Place(halo, eye, toSun, 25f, 1f);
         float dogs = thin * Mathf.InverseLerp(30f, 8f, elevation);
@@ -50,18 +53,18 @@ internal sealed class SkyOptics
         Place(dogLeft, eye, (Quaternion.AngleAxis(-spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, -1f);
         Place(dogRight, eye, (Quaternion.AngleAxis(spread, Vector3.up) * flat * Mathf.Sqrt(1f - toSun.y * toSun.y) + up).normalized, 6f, 1f);
 
-        bool drawSkyOptics = !ForeignMods.SkyYielded;
         float lowAir = Mathf.InverseLerp(12000f, 7000f, cameraAltitude);
-        float rainbow = drawSkyOptics && day && elevation < 42f ? Mathf.Clamp01(rainAhead * 4f) * Mathf.InverseLerp(.9f, .55f, sky.Cover) * lowAir : 0f;
+        float rainbow = day && elevation < 42f ? Mathf.Clamp01(rainAhead * 4f) * Mathf.InverseLerp(.9f, .55f, cover) * lowAir : 0f;
         Ease(bow, rainbow * .5f * sunlight, dt);
         Place(bow, eye, -toSun, 55f, 1f);
 
-        float above = cameraAltitude - sky.CloudTop;
-        float glow = drawSkyOptics && day && elevation < 60f && sky.Cover > .45f && above > 30f && above < 3000f ? Mathf.InverseLerp(3000f, 600f, above) : 0f;
-        Ease(glory, glow * .55f * sunlight, dt);
+        float above = haveSky ? cameraAltitude - sky.CloudTop : -1f;
+        float glow = haveSky && day && elevation < 60f && cover > .45f && above > 30f && above < 3000f ? Mathf.InverseLerp(3000f, 600f, above) : 0f;
+        float gloryLight = baseLight * Mathf.Lerp(through, 1f, Mathf.Clamp01((above - 30f) / 100f));
+        Ease(glory, glow * .55f * gloryLight, dt);
         Place(glory, eye, -toSun, 7f, 1f);
 
-        Meteor(eye, !day && elevation < -10f && sky.Cover < .35f && cameraAltitude < 18000f, dt);
+        Meteor(eye, !day && elevation < -10f && cover < .35f && cameraAltitude < 18000f, dt);
     }
 
     private void Meteor(Vector3 eye, bool clearNight, float dt)

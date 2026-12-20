@@ -259,12 +259,12 @@ internal sealed class WeatherSettings
             "Spray behind aircraft flying low and fast over water. Client-local; applies now.",
             SettingsTab.Visuals, "SEA", ClientPreset.Light);
 
-        OceanInteractionsEnabled = weather.ClientToggle("OceanInteractionsEnabled", false,
+        OceanInteractionsEnabled = weather.ClientToggle("OceanInteractionsEnabled", true,
             "Surface wakes behind moving ships and smoother aircraft downwash on the custom ocean. " +
             "Reuses four interaction slots; client-local and cosmetic. Requires OceanWavesEnabled; applies now.",
             MfdStrings.Settings.SurfaceWakes,
             "Moving ships leave stern wakes; aircraft downwash breaks up the custom ocean surface. Requires OCEAN WAVES.",
-            SettingsTab.Visuals, "SEA", ClientPreset.Heavy, oceanWaves);
+            SettingsTab.Visuals, "SEA", ClientPreset.Light, oceanWaves);
 
         ConsoleKey = weather.Entry("ConsoleKey", KeyCode.O,
             "Opens the weather console. The host can set and hold states, force storm set-pieces " +

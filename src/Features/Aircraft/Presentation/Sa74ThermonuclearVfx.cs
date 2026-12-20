@@ -220,10 +220,10 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         // 1. Fireball & N2 Violet Ion Halo (volumetric mode hands fireball over after early < ~3s Bhangmeter prompt flash)
         float fireballY = groundLocalY + fireballAltAboveGround;
         float fireballAlpha = volumetricActive
-            ? (1f - Scalar.SmoothStep(2.0f, 3.6f, age)) * globalFade
+            ? (1f - Scalar.SmoothStep(4.0f, 7.5f, age)) * globalFade
             : (1f - Scalar.SmoothStep(28f, 115f, age)) * globalFade;
 
-        // Blackbody temperature ramp across the double flash (prompt ~8600 K -> ~3000 K dip -> ~7800 K thermal peak -> ember tail).
+        // Blackbody temperature ramp across the double flash (prompt ~8200 K -> ~3000 K dip -> ~7500 K thermal peak -> ember tail).
         float fireballTempK = FireballTemperatureK(age, yieldKt);
         BuildFireballPalette(fireballTempK, out Color fireballCore, out Color fireballMid, out Color fireballLimb);
 
@@ -439,11 +439,11 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         float ringMaxR = volumetricActive
             ? Mathf.Max(kin.StemRadius * 2.0f, kin.CapRadius * 0.62f)
             : Mathf.Max(kin.StemRadius * 2.2f, kin.CapRadius * 0.95f);
-        float overlay = volumetricActive ? 0.38f : 1f;
-        float fadeStart = volumetricActive ? 40f : 34f;
-        float fadeEnd = volumetricActive ? 104f : 92f;
+        float overlay = volumetricActive ? 0.24f : 1f;
+        float fadeStart = volumetricActive ? 28f : 34f;
+        float fadeEnd = volumetricActive ? 78f : 92f;
         int firstRing = volumetricActive ? 1 : 0;
-        Color ringColor = volumetricActive ? new Color(1.16f, 1.18f, 1.22f, 1f) : new Color(1.18f, 1.25f, 1.36f, 1f);
+        Color ringColor = volumetricActive ? new Color(1.02f, 1.05f, 1.09f, 1f) : new Color(1.18f, 1.25f, 1.36f, 1f);
         for (int i = 0; i < IceSkirtCount; i++)
         {
             if (i < firstRing)
@@ -465,7 +465,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
                 {
                     ringAlt = groundLocalY + Mathf.Max(kin.StemBaseGap + 500f * yScale, kin.CapAltitude * IceSkirtHeightFracs[i]);
                     ringR = Mathf.Min(kin.StemRadius * 1.35f + ringAge * 32f * yScale, ringMaxR);
-                    ringThickness = Mathf.Max(160f, 420f * hScale);
+                    ringThickness = Mathf.Max(900f, 1800f * hScale);
                 }
                 else
                 {
@@ -505,22 +505,32 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             popcornEmit.rateOverTimeMultiplier = popRate * 32f * pScale;
         }
 
-        // Layer 2: Supersonic pyroclastic base-surge dust skirt. Surface/low airbursts throw a broad pale grey-tan skirt
-        // (0.75-0.82x overlay in volumetric mode, larger radius and alpha); optimal airbursts keep only a clean light dusting.
+        // Layer 2: Supersonic pyroclastic base-surge dust skirt. Soften near-camera alpha when observer sits inside the skirt.
         if (baseSurgePs != null)
         {
             float surgeOverlay = volumetricActive
-                ? (site.IsWaterBurst ? 0.58f : Mathf.Lerp(0.42f, 0.82f, landCoupling))
+                ? (site.IsWaterBurst ? 0.50f : Mathf.Lerp(0.32f, 0.56f, landCoupling))
                 : 1f;
             if (!baseSurgePs.isPlaying) baseSurgePs.Play();
             float surgeRate = Scalar.SmoothStep(0.5f, 3.5f, age) * (1f - Scalar.SmoothStep(38f, 110f, age)) * globalFade;
             float surgeRadiusBoost = 1f + 0.12f * landCoupling;
+            float surgeRadius = Mathf.Clamp((kin.PedestalRadius * 0.82f + age * 85f * yScale) * surgeRadiusBoost, 800f, 22000f);
+            float nearSurgeFade = 1f;
+            CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
+            Camera cam = cameras != null ? cameras.mainCamera : null;
+            if (cam != null)
+            {
+                Vector3 toCam = cam.transform.position - groundOrigin;
+                float camDistXZ = Mathf.Sqrt(toCam.x * toCam.x + toCam.z * toCam.z);
+                float clearance = Mathf.Max(0f, toCam.y - 1200f) * 2f;
+                nearSurgeFade = Mathf.Lerp(0.18f, 1f, Scalar.SmoothStep(surgeRadius * 0.30f, surgeRadius * 1.45f, camDistXZ + clearance));
+            }
             baseSurgePs.transform.position = groundOrigin + Vector3.up * 18f;
-            baseSurgeShape.radius = Mathf.Clamp((kin.PedestalRadius * 0.82f + age * 85f * yScale) * surgeRadiusBoost, 800f, 22000f);
+            baseSurgeShape.radius = surgeRadius;
             baseSurgeMain.startColor = site.IsWaterBurst
-                ? new Color(0.84f, 0.90f, 0.94f, 0.55f * surgeOverlay)
-                : new Color(0.67f, 0.61f, 0.53f, 0.64f * surgeOverlay * (0.85f + 0.25f * landCoupling));
-            baseSurgeEmit.rateOverTimeMultiplier = surgeRate * 48f * pScale * surgeOverlay;
+                ? new Color(0.84f, 0.90f, 0.94f, 0.46f * surgeOverlay * nearSurgeFade)
+                : new Color(0.67f, 0.61f, 0.53f, 0.46f * surgeOverlay * nearSurgeFade * (0.85f + 0.25f * landCoupling));
+            baseSurgeEmit.rateOverTimeMultiplier = surgeRate * 42f * pScale * surgeOverlay * nearSurgeFade;
         }
 
         // Layer 3: Ballistic molten ejecta arcs (land bursts with ground coupling: full on contact, partial for low airbursts)
@@ -873,7 +883,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
 
             baseSurgePs = CreatePs("BaseSurgeDust", smokeMat, 520, new ParticleSystem.MinMaxCurve(7f, 14f),
                 new ParticleSystem.MinMaxCurve(35f, 95f), new ParticleSystem.MinMaxCurve(220f, 520f),
-                new Color(0.44f, 0.38f, 0.33f, 0.62f), 0f, ParticleSystemShapeType.Circle, 3000f, 0.45f, 0.4f);
+                new Color(0.44f, 0.38f, 0.33f, 0.46f), 0f, ParticleSystemShapeType.Circle, 3000f, 0.45f, 0.16f);
             baseSurgeEmit = baseSurgePs.emission;
             baseSurgeShape = baseSurgePs.shape;
             baseSurgeMain = baseSurgePs.main;
@@ -882,14 +892,14 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
 
             waterMistPs = CreatePs("WaterBurstMist", smokeMat, 280, new ParticleSystem.MinMaxCurve(6f, 13f),
                 new ParticleSystem.MinMaxCurve(25f, 80f), new ParticleSystem.MinMaxCurve(180f, 440f),
-                new Color(0.92f, 0.96f, 1f, 0.62f), 0f, ParticleSystemShapeType.Circle, 2500f, 0.4f, 0.35f);
+                new Color(0.92f, 0.96f, 1f, 0.52f), 0f, ParticleSystemShapeType.Circle, 2500f, 0.4f, 0.16f);
             waterMistEmit = waterMistPs.emission;
             waterMistShape = waterMistPs.shape;
             waterMistMain = waterMistPs.main;
 
             capSkirtPuffsPs = CreatePs("MushroomCapSkirtPuffs", smokeMat, 280, new ParticleSystem.MinMaxCurve(8f, 16f),
                 new ParticleSystem.MinMaxCurve(12f, 42f), new ParticleSystem.MinMaxCurve(420f, 980f),
-                new Color(0.82f, 0.77f, 0.72f, 0.48f), 0f, ParticleSystemShapeType.Circle, 4200f, 0.42f, 0.45f);
+                new Color(0.82f, 0.77f, 0.72f, 0.48f), 0f, ParticleSystemShapeType.Circle, 4200f, 0.42f, 0.22f);
             capSkirtEmit = capSkirtPuffsPs.emission;
             capSkirtShape = capSkirtPuffsPs.shape;
             capSkirtMain = capSkirtPuffsPs.main;
@@ -899,7 +909,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
 
             stemCollarPuffsPs = CreatePs("SuctionStemCollarPuffs", smokeMat, 240, new ParticleSystem.MinMaxCurve(7f, 14f),
                 new ParticleSystem.MinMaxCurve(18f, 48f), new ParticleSystem.MinMaxCurve(320f, 760f),
-                new Color(0.38f, 0.34f, 0.32f, 0.56f), 0f, ParticleSystemShapeType.Circle, 1800f, 0.35f, 0.40f);
+                new Color(0.38f, 0.34f, 0.32f, 0.56f), 0f, ParticleSystemShapeType.Circle, 1800f, 0.35f, 0.18f);
             stemCollarEmit = stemCollarPuffsPs.emission;
             stemCollarShape = stemCollarPuffsPs.shape;
             stemCollarMain = stemCollarPuffsPs.main;
@@ -1107,7 +1117,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         if (sharedStem == null) sharedStem = BuildFlaredStem(56, 24, false);
         if (sharedPedestal == null) sharedPedestal = BuildFlaredStem(56, 20, true);
         if (sharedMachWall == null) sharedMachWall = BuildCylinderWall(64, 8);
-        if (sharedIceSkirt == null) sharedIceSkirt = BuildAnnularSkirt(64, 8, 0.52f, 1.0f);
+        if (sharedIceSkirt == null) sharedIceSkirt = BuildAnnularSkirt(64, 8, 0.38f, 1.0f);
     }
 
     private static void EnsureOutwardWinding(Vector3[] verts, Vector3[] norms, int[] tris)
@@ -1449,10 +1459,10 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             {
                 float rFrac = (float)j / radialSegs;
                 float r = Mathf.Lerp(innerR, outerR, rFrac);
-                float droop = -0.18f * rFrac * rFrac;
+                float droop = -0.14f * rFrac * rFrac + 0.06f * Mathf.Sin(rFrac * Mathf.PI);
                 int idx = i * rows + j;
                 verts[idx] = new Vector3(r * cosT, droop, r * sinT);
-                norms[idx] = new Vector3(0.18f * cosT, 1f, 0.18f * sinT).normalized;
+                norms[idx] = new Vector3(0.14f * cosT, 1f, 0.14f * sinT).normalized;
                 uvs[idx] = new Vector2(u, rFrac);
             }
         }

@@ -11,19 +11,20 @@ internal sealed class DustWake
     private const int MaxParticles = 900;
     private const float Reach = 6000f, RatePerSecond = 260f, MinSpeed = 60f;
     private static readonly Color Dust = new Color(.6f, .53f, .43f);
+    private static readonly Color SnowDust = new Color(.88f, .91f, .96f);
 
     private GameObject root;
     private ParticleSystem system;
     private readonly Dictionary<int, float> carry = new Dictionary<int, float>();
+    private readonly List<int> staleKeys = new List<int>();
+    private readonly HashSet<int> activeCarryIds = new HashSet<int>();
     private uint noise = 0x2545F491u;
-    private int frame;
+    private float nextCarryPrune;
 
     internal int Particles => system != null ? system.particleCount : 0;
 
-    internal void Tick(Vector3 eye, bool enabled, float light, float dt)
+    internal void Tick(Vector3 eye, bool enabled, float light, float snow01, float dt)
     {
-        frame++;
-        if ((frame & 255) == 0 && carry.Count > 0) carry.Clear();
         List<Aircraft> aircraft = UnitRegistry.allAircraft;
         if (enabled && aircraft != null)
         {
@@ -38,27 +39,50 @@ internal sealed class DustWake
                 if (agl > at.y - seaY - 3f) continue;
                 if ((at - eye).sqrMagnitude > Reach * Reach) continue;
                 float wake = Mathf.Clamp01((speed - MinSpeed) / 120f) * Mathf.Clamp01(1f - agl / (10f + radius * 2f));
-                if (wake > .02f) Emit(plane, at, agl, radius, wake, light, dt);
+                if (wake > .02f) Emit(plane, at, agl, radius, wake, light, snow01, dt);
             }
         }
+        PruneCarry(aircraft);
         if (root != null && root.activeSelf && system != null && system.particleCount == 0 && !enabled) root.SetActive(false);
     }
 
-    private void Emit(Aircraft plane, Vector3 at, float agl, float radius, float wake, float light, float dt)
+    private void PruneCarry(List<Aircraft> aircraft)
     {
-        if (Datum.origin == null || !Ensure()) return;
-        if (!root.activeSelf) root.SetActive(true);
+        if (Time.unscaledTime < nextCarryPrune) return;
+        nextCarryPrune = Time.unscaledTime + 5f;
+        if (carry.Count == 0) return;
+        if (aircraft == null || aircraft.Count == 0) { carry.Clear(); return; }
+        activeCarryIds.Clear();
+        for (int i = 0; i < aircraft.Count; i++)
+        {
+            Aircraft plane = aircraft[i];
+            if (plane != null && !plane.disabled) activeCarryIds.Add(plane.GetInstanceID());
+        }
+        staleKeys.Clear();
+        foreach (KeyValuePair<int, float> pair in carry)
+            if (!activeCarryIds.Contains(pair.Key)) staleKeys.Add(pair.Key);
+        for (int i = 0; i < staleKeys.Count; i++) carry.Remove(staleKeys[i]);
+    }
+
+    private void Emit(Aircraft plane, Vector3 at, float agl, float radius, float wake, float light, float snow01, float dt)
+    {
         int id = plane.GetInstanceID();
         carry.TryGetValue(id, out float owed);
-        owed += RatePerSecond * wake * dt;
-        int count = Mathf.Min((int)owed, 24);
-        carry[id] = owed - (int)owed;
-        if (count <= 0) return;
+        float nextOwed = owed + RatePerSecond * wake * dt;
+        int count = Mathf.Min((int)nextOwed, 24);
+        if (count <= 0)
+        {
+            if (nextOwed > owed && nextOwed > 0.0001f) carry[id] = nextOwed;
+            return;
+        }
+        carry[id] = nextOwed - (int)nextOwed;
+        if (Datum.origin == null || !Ensure()) return;
+        if (!root.activeSelf) root.SetActive(true);
         Vector3 velocity = plane.rb.linearVelocity;
         Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
         Vector3 right = Vector3.Cross(Vector3.up, flat.sqrMagnitude > 1f ? flat.normalized : plane.transform.forward);
         float groundY = at.y - agl;
-        Color tint = Dust * light;
+        Color tint = Color.Lerp(Dust, SnowDust, Mathf.Clamp01(snow01)) * light;
         Transform datum = Datum.origin;
         for (int n = 0; n < count; n++)
         {
@@ -134,7 +158,9 @@ internal sealed class DustWake
     internal void Reset()
     {
         carry.Clear();
-        frame = 0;
+        staleKeys.Clear();
+        activeCarryIds.Clear();
+        nextCarryPrune = 0f;
         if (root != null) Object.Destroy(root);
         root = null;
         system = null;
@@ -175,7 +201,7 @@ internal sealed class RunwaySurfaceFx
     private static readonly Color SmokeTint = new Color(0.84f, 0.84f, 0.86f);
     private static readonly Color SprayTint = new Color(0.76f, 0.80f, 0.86f);
 
-    private struct TrackState { public bool Grounded; public float LastVy; public float Carry; public int Seen; }
+    private struct TrackState { public bool Grounded; public bool WetnessPrimed; public float Wetness; public float LastVy; public float Carry; public int Seen; }
 
     private GameObject root;
     private ParticleSystem system;
@@ -183,14 +209,23 @@ internal sealed class RunwaySurfaceFx
     private readonly List<int> prune = new List<int>(8);
     private uint noise = 0x9E3779B9u;
     private float wetness;
+    private bool wetnessPrimed;
     private int frame;
 
     internal int Particles => system != null ? system.particleCount : 0;
 
-    internal void Tick(Vector3 eye, bool enabled, float rain01, float light, float dt)
+    internal void Tick(Vector3 eye, bool enabled, float rain01, float snow01, bool haveWeather, float light, float dt)
     {
         frame++;
-        wetness = RunwaySurfaceMath.AdvanceWetness(wetness, rain01, dt);
+        if (haveWeather && !wetnessPrimed)
+        {
+            wetness = Mathf.Clamp01(rain01);
+            wetnessPrimed = true;
+        }
+        else
+        {
+            wetness = RunwaySurfaceMath.AdvanceWetness(wetness, rain01, dt);
+        }
         List<Aircraft> aircraft = UnitRegistry.allAircraft;
         if (enabled && aircraft != null && Datum.origin != null)
         {
@@ -218,7 +253,33 @@ internal sealed class RunwaySurfaceFx
                 st.LastVy = vy;
                 st.Seen = frame;
 
-                float spray = RunwaySurfaceMath.SprayStrength(plane.speed, agl, wetness);
+                float planeWetness = wetness;
+                if (plane.speed >= 14f && agl <= 2.2f)
+                {
+                    float localRain = rain01;
+                    bool localHaveWeather = haveWeather;
+                    GlobalPosition ag = at.ToGlobalPosition();
+                    if (WeatherState.TrySample(ag.x, ag.z, out WeatherViewSample acSky))
+                    {
+                        // shortcut: WeatherViewSample lacks per-point snow; apply camera snow mask only within 600 m horiz / 150 m vert until WeatherViewSample carries Snow01.
+                        float dx = at.x - eye.x, dz = at.z - eye.z;
+                        bool nearEye = Mathf.Abs(at.y - eye.y) <= 150f && dx * dx + dz * dz <= 600f * 600f;
+                        localRain = acSky.Rain01 * (nearEye ? 1f - Mathf.Clamp01(snow01) : 1f);
+                        localHaveWeather = true;
+                    }
+                    if (localHaveWeather && !st.WetnessPrimed)
+                    {
+                        st.Wetness = Mathf.Clamp01(localRain);
+                        st.WetnessPrimed = true;
+                    }
+                    else
+                    {
+                        st.Wetness = RunwaySurfaceMath.AdvanceWetness(st.WetnessPrimed ? st.Wetness : wetness, localRain, dt);
+                    }
+                    planeWetness = st.Wetness;
+                }
+
+                float spray = RunwaySurfaceMath.SprayStrength(plane.speed, agl, planeWetness);
                 if (spray > 0.02f)
                 {
                     st.Carry += SprayRate * spray * dt;
@@ -368,6 +429,7 @@ internal sealed class RunwaySurfaceFx
         tracked.Clear();
         prune.Clear();
         wetness = 0f;
+        wetnessPrimed = false;
         if (root != null) Object.Destroy(root);
         root = null;
         system = null;

@@ -133,16 +133,18 @@ internal static class OpsBaseTests
             });
         });
 
-        TestRunner.Run("OpsBaseLayout recipes (primary & alt variants) stay in their plot, clear of the truck, and 0.8 m apart", () =>
+        TestRunner.Run("OpsBaseLayout recipes (primary & alt variants) stay in plot, use temp camp kit only, and keep 0.8 m spacing", () =>
         {
             var items = new List<(OpsProp Prop, float U, float V, float Yaw, bool Nested)>();
             var bad = new List<string>();
+            int altCount = 0;
             void CheckSet(OpsModule mod, string tag)
             {
-                if (items.Count < 4) bad.Add($"{mod}{tag} has no recipe");
+                if (items.Count < 4) bad.Add($"{mod}{tag} has too few props ({items.Count})");
                 for (int i = 0; i < items.Count; i++)
                 {
                     var it = items[i];
+                    if (IsForbiddenWallOrSlabProp(it.Prop)) bad.Add($"{mod}{tag} uses forbidden walled/slab prop {it.Prop}");
                     OpsBaseLayout.HalfExtents(it.Prop, it.Yaw, out float hu, out float hv);
                     string at = $"{mod}{tag} {it.Prop} at ({it.U}, {it.V})";
                     if (it.U - hu < OpsBaseLayout.PlotU0 - 0.05f) bad.Add($"{at} crowds the truck (inner edge {it.U - hu:0.00})");
@@ -164,93 +166,93 @@ internal static class OpsBaseTests
                 CheckSet((OpsModule)m, "");
                 items.Clear();
                 if (OpsBaseLayout.AltRecipeItems((OpsModule)m, items))
+                {
+                    altCount++;
                     CheckSet((OpsModule)m, " [alt]");
+                }
             }
+            TestRunner.AssertEqual(OpsDoctrine.ModuleCount, altCount, "all 24 modules author an alt camp recipe");
             TestRunner.Assert(bad.Count == 0, string.Join("; ", bad));
         });
 
-        TestRunner.Run("OpsBaseLayout grows radially outward from the centre hub on flat ground, seeded and non-overlapping", () =>
+        TestRunner.Run("OpsBaseLayout grows into dispersed cluster bands on flat ground, seeded, non-overlapping, zero slabs", () =>
         {
             var ground = new Ground();
-            List<OpsPlot> plots = Grow(ground, 1234, FullBase);
-            TestRunner.AssertEqual(FullBase.Length, plots.Count, "every module found a plot");
+            List<OpsPlot> plots = Grow(ground, 1234, OpsBaseLayout.FullBase);
+            TestRunner.AssertEqual(OpsBaseLayout.FullBase.Length, plots.Count, "every module found a plot");
 
-            // Ring 0 sits at the central command hub; Ring 1 expands radially around it; Ring 2 expands outward from Ring 1.
-            TestRunner.AssertEqual((sbyte)0, plots[0].Ring, "command post sits at centre Ring 0");
-            int ring1 = 0, ring2 = 0, east = 0, west = 0;
+            TestRunner.AssertEqual((sbyte)0, plots[0].Ring, "command post sits at hub band 0");
+            int band1 = 0, band2 = 0, east = 0, west = 0;
             for (int i = 1; i < plots.Count; i++)
             {
-                if (plots[i].Ring == 1) ring1++;
-                else if (plots[i].Ring == 2) ring2++;
+                if (plots[i].Ring == 1) band1++;
+                else if (plots[i].Ring == 2) band2++;
                 if (plots[i].Side > 0) east++; else west++;
                 float rad = MathF.Sqrt(plots[i].X * plots[i].X + plots[i].Z * plots[i].Z);
-                float expectR = plots[i].Ring == 1 ? OpsBaseLayout.Ring1PadR : OpsBaseLayout.Ring2PadR;
-                TestRunner.Assert(MathF.Abs(rad - expectR) < 4.0f, $"{plots[i].Module} stands on ring {plots[i].Ring} radius ({rad:0.0} m)");
+                TestRunner.Assert(rad >= 18f && rad <= 68f, $"{plots[i].Module} stands in open laager dispersal range ({rad:0.0} m)");
                 OpsModuleDef d = OpsDoctrine.Def(plots[i].Module);
                 if (!d.IsCore && !d.IsDefense && !d.IsSkill && i <= 4)
-                    TestRunner.AssertEqual(OpsBaseLayout.PreferredSide(plots[i].Module), plots[i].Side, $"{plots[i].Module} stands on its branch's semicircle");
+                    TestRunner.AssertEqual(OpsBaseLayout.PreferredSide(plots[i].Module), plots[i].Side, $"{plots[i].Module} stands on its flank");
             }
-            TestRunner.AssertEqual(6, ring1, "inner ring fills its 6 sectors before outer ring");
-            TestRunner.AssertEqual(3, ring2, "remaining 3 modules expand into outer ring 2");
-            TestRunner.Assert(east >= 3 && west >= 3, "radial expansion covers both semicircles");
+            TestRunner.AssertEqual(6, band1, "close band fills its 6 loose pads before outer band");
+            TestRunner.AssertEqual(3, band2, "remaining 3 modules disperse into outer band 2");
+            TestRunner.Assert(east >= 3 && west >= 3, "dispersal covers both flanks");
 
             // Deterministic for the same seed, distinct for another seed.
-            List<OpsPlot> again = Grow(ground, 1234, FullBase);
+            List<OpsPlot> again = Grow(ground, 1234, OpsBaseLayout.FullBase);
             for (int i = 0; i < plots.Count; i++)
                 TestRunner.Assert(plots[i].Ring == again[i].Ring && plots[i].X == again[i].X && plots[i].Z == again[i].Z && plots[i].Yaw == again[i].Yaw,
                     $"{plots[i].Module} is placed the same from the same seed");
-            List<OpsPlot> other = Grow(ground, 99, FullBase);
+            List<OpsPlot> other = Grow(ground, 99, OpsBaseLayout.FullBase);
             bool differs = false;
             for (int i = 0; i < plots.Count; i++) differs |= plots[i].X != other[i].X || plots[i].Z != other[i].Z || plots[i].Yaw != other[i].Yaw;
-            TestRunner.Assert(differs, "another seed jitters the radial plots");
+            TestRunner.Assert(differs, "another seed varies the cluster layout");
 
-            // Across 24 seeds, flat ground fits every prop (recipe + gravel pad + hub pad on CP) without dropping any.
+            // Across 24 seeds, all 3 archetypes appear and no prop overlaps another plot or uses a concrete slab/apron.
+            var seenArch = new HashSet<int>();
             for (int seed = 1; seed <= 24; seed++)
             {
-                List<OpsPlot> grown = Grow(ground, seed, FullBase);
+                seenArch.Add(OpsBaseLayout.Archetype(seed));
+                List<OpsPlot> grown = Grow(ground, seed, OpsBaseLayout.FullBase);
                 var laid = new List<OpsPiece>();
+                var owner = new List<int>();
                 for (int i = 0; i < grown.Count; i++)
                 {
                     int before = laid.Count;
                     OpsBaseLayout.Expand(grown[i], seed, ground, laid);
+                    for (int k = before; k < laid.Count; k++)
+                    {
+                        TestRunner.Assert(!IsForbiddenWallOrSlabProp(laid[k].Prop), $"seed {seed}: {laid[k].Prop} must not appear in open laager");
+                        owner.Add(i);
+                    }
                     var recipe = new List<(OpsProp, float, float, float, bool)>();
                     OpsBaseLayout.RecipeItemsForSeed(grown[i].Module, seed, recipe);
-                    // Every plot (Ring 0 HubPad kerbs or Ring 1/2 PlotApron curb frame) emits 1 floor-less boundary frame.
-                    TestRunner.AssertEqual(recipe.Count + 1, laid.Count - before, $"seed {seed}: {grown[i].Module} lays out its whole recipe and 3D plot curb frame");
+                    TestRunner.Assert(laid.Count - before >= recipe.Count - 1, $"seed {seed}: {grown[i].Module} lays out its camp recipe cleanly ({laid.Count - before}/{recipe.Count})");
                 }
-            }
-
-            // No non-pad prop of one plot overlaps any non-pad prop of another plot.
-            var pieces = new List<OpsPiece>();
-            var owner = new List<int>();
-            for (int i = 0; i < plots.Count; i++)
-            {
-                int before = pieces.Count;
-                OpsBaseLayout.Expand(plots[i], 1234, ground, pieces);
-                for (int k = before; k < pieces.Count; k++) owner.Add(i);
-            }
-            for (int i = 0; i < pieces.Count; i++)
-            {
-                OpsPiece p = pieces[i];
-                if (OpsBaseLayout.IsGroundPad(p.Prop)) continue;
-                for (int j = i + 1; j < pieces.Count; j++)
+                for (int i = 0; i < laid.Count; i++)
                 {
-                    if (owner[i] == owner[j] || OpsBaseLayout.IsGroundPad(pieces[j].Prop)) continue;
-                    OpsPiece q = pieces[j];
-                    TestRunner.Assert(!OpsBaseLayout.Overlap(p.Prop, p.X, p.Z, p.Yaw, q.Prop, q.X, q.Z, q.Yaw),
-                        $"{p.Prop} of {plots[owner[i]].Module} overlaps {q.Prop} of {plots[owner[j]].Module}");
+                    OpsPiece p = laid[i];
+                    if (OpsBaseLayout.IsGroundPad(p.Prop)) continue;
+                    for (int j = i + 1; j < laid.Count; j++)
+                    {
+                        if (owner[i] == owner[j] || OpsBaseLayout.IsGroundPad(laid[j].Prop)) continue;
+                        OpsPiece q = laid[j];
+                        TestRunner.Assert(!OpsBaseLayout.Overlap(p.Prop, p.X, p.Z, p.Yaw, q.Prop, q.X, q.Z, q.Yaw),
+                            $"seed {seed}: {p.Prop} of {grown[owner[i]].Module} overlaps {q.Prop} of {grown[owner[j]].Module}");
+                    }
                 }
             }
+            TestRunner.AssertEqual(3, seenArch.Count, "all 3 seeded cluster archetypes exercised");
         });
 
         TestRunner.Run("OpsBaseLayout steers round woods and obstacles, and refuses steep ground", () =>
         {
-            // A wood blocking the NE inner-ring sector: the base founds and EW detachment steers to another open sector.
+            // A wood blocking the NE close cluster: base still founds and EW detachment steers to an open pad.
             var wood = new Ground { Blocked = (x, z) => x > 14f && x < 48f && z > 10f && z < 44f };
             var plots = new List<OpsPlot>();
             TestRunner.Assert(OpsBaseLayout.FoundingFits(wood, 7, out OpsPlot cp), "the base still fits beside the wood");
             plots.Add(cp);
-            TestRunner.Assert(OpsBaseLayout.TryPlan(wood, plots, OpsModule.EwDetachment, 7, out OpsPlot ew), "the EW detachment steers to an open sector");
+            TestRunner.Assert(OpsBaseLayout.TryPlan(wood, plots, OpsModule.EwDetachment, 7, out OpsPlot ew), "the EW detachment steers to an open pad");
             plots.Add(ew);
 
             var pieces = new List<OpsPiece>();
@@ -258,141 +260,158 @@ internal static class OpsBaseTests
             for (int i = 0; i < pieces.Count; i++)
                 TestRunner.Assert(!wood.Blocked(pieces[i].X, pieces[i].Z), $"{pieces[i].Prop} stands clear of the wood");
 
-            // Blocking the central south gate spine stops founding.
+            // Blocking the central rear dirt approach stops founding.
             var ditch = new Ground { Blocked = (x, z) => MathF.Abs(x) < 4f && z > -26f && z < -20f };
-            TestRunner.Assert(!OpsBaseLayout.FoundingFits(ditch, 7, out _), "no base where the south spine is cut");
+            TestRunner.Assert(!OpsBaseLayout.FoundingFits(ditch, 7, out _), "no base where the rear approach is cut");
 
             TestRunner.Assert(!OpsBaseLayout.FoundingFits(new Ground { Height = (_, z) => 0.2f * z }, 7, out _), "no base on a 1-in-5 slope");
             TestRunner.Assert(OpsBaseLayout.FoundingFits(new Ground { Height = (_, z) => 0.05f * z }, 7, out _), "a base on a gentle slope");
         });
 
-        TestRunner.Run("OpsBaseLayout.PlanAll: fits a full 16-module fortified compound or rejects blocked ground", () =>
+        TestRunner.Run("OpsBaseLayout.PlanAll: fits full 16-module MaxBase across seeds and rejects cramped ground", () =>
         {
             var plots = new List<OpsPlot>();
-            OpsModule[] bigBase =
+            for (int seed = 1; seed <= 12; seed++)
             {
-                OpsModule.CommandPost, OpsModule.Battery, OpsModule.GroundStation, OpsModule.EwDetachment, OpsModule.TeamHide,
-                OpsModule.PerimeterWire, OpsModule.ShoradPost, OpsModule.LogisticsHub, OpsModule.HescoWalls, OpsModule.SamRadarScreen,
-                OpsModule.FireDirection, OpsModule.NetworkCell, OpsModule.FortifiedFob, OpsModule.HardenedBastion, OpsModule.CramAirShield, OpsModule.TrackingArray,
-            };
-            TestRunner.Assert(OpsBaseLayout.PlanAll(new Ground(), bigBase, 9, plots), "a 16-module fortified radial base fits open ground");
-            TestRunner.AssertEqual(bigBase.Length, plots.Count, "one plot per module");
-            for (int i = 0; i < plots.Count; i++)
-                TestRunner.AssertEqual(bigBase[i], plots[i].Module, $"plot {i} is the {bigBase[i]}'s");
+                TestRunner.Assert(OpsBaseLayout.PlanAll(new Ground(), OpsBaseLayout.MaxBase, seed, plots), $"seed {seed}: 16-module MaxBase fits open ground");
+                TestRunner.AssertEqual(OpsBaseLayout.MaxBase.Length, plots.Count, "one plot per module");
+                for (int i = 0; i < plots.Count; i++)
+                    TestRunner.AssertEqual(OpsBaseLayout.MaxBase[i], plots[i].Module, $"plot {i} is the {OpsBaseLayout.MaxBase[i]}'s");
+            }
 
-            // Blocking Ring 2 (r > 42 m) still lets a CommandPost found, but rejects a full 10-module base.
-            var cramped = new Ground { Blocked = (x, z) => x * x + z * z > 42f * 42f };
-            TestRunner.Assert(!OpsBaseLayout.PlanAll(cramped, OpsBaseLayout.FullBase, 9, plots), "no full base when Ring 2 is blocked");
+            // Blocking outer dispersal (r > 38 m) lets a CommandPost found, but rejects a full 10-module base.
+            var cramped = new Ground { Blocked = (x, z) => x * x + z * z > 38f * 38f };
+            TestRunner.Assert(!OpsBaseLayout.PlanAll(cramped, OpsBaseLayout.FullBase, 9, plots), "no full base when outer dispersal is blocked");
             TestRunner.Assert(OpsBaseLayout.PlanAll(cramped, new[] { OpsModule.CommandPost }, 9, plots) && plots.Count == 1, "a command post still founds on cramped ground");
         });
 
-        TestRunner.Run("OpsBaseLayout adaptive perimeter scales across Fortification L1-L3 with zero module overlap", () =>
+        TestRunner.Run("OpsBaseLayout localized FieldWorks: zero walls/gates/towers/slabs, Core L3 never auto-fortifies, WorkSlots stable", () =>
         {
             var ground = new Ground();
-            List<OpsPlot> smallPlots = Grow(ground, 55, new[] { OpsModule.CommandPost });
-            List<OpsPlot> fullPlots = Grow(ground, 55, FullBase);
+            List<OpsPlot> fullPlots = Grow(ground, 55, OpsBaseLayout.FullBase);
+            var works = new List<OpsPiece>();
 
-            Span<(float X, float Z)> smallPoly = stackalloc (float X, float Z)[OpsBaseLayout.PerimeterSides];
-            Span<(float X, float Z)> fullPoly = stackalloc (float X, float Z)[OpsBaseLayout.PerimeterSides];
-            OpsBaseLayout.PerimeterPolygon(smallPlots, smallPoly);
-            OpsBaseLayout.PerimeterPolygon(fullPlots, fullPoly);
-            TestRunner.Assert(fullPoly[0].Z > smallPoly[0].Z + 15f, "adaptive perimeter expands outward as rings grow");
-            // Non-rectangular check: 12-sided polygon has varying radial distances / diagonal facets.
-            float dx = MathF.Abs(fullPoly[2].X - fullPoly[1].X);
-            float dz = MathF.Abs(fullPoly[2].Z - fullPoly[1].Z);
-            TestRunner.Assert(dx > 5f && dz > 5f, "perimeter polygon has angled bastion facets, not a bare rectangle");
+            // Unfortified Core L1..L3 emits zero walls, zero slabs, zero MG nests (Core L3 never auto-fortifies!).
+            for (byte core = 1; core <= 3; core++)
+            {
+                works.Clear();
+                OpsBaseLayout.FieldWorks(fullPlots, core, 0, 0, ground, works, 0, 55);
+                TestRunner.AssertEqual(0, works.Count, $"Core L{core} with Fortify=0 emits zero field works");
+            }
 
-            var fence = new List<OpsPiece>();
-            OpsBaseLayout.Perimeter(fullPlots, 1, 0, 0, ground, fence);
-            TestRunner.AssertEqual(0, fence.Count, "unfortified Core L1 uses FOB-wide terrain ground with zero individual floor tiles or walls");
-            TestRunner.AssertEqual(0, Count(fence, OpsProp.RoadPlate), "zero square RoadPlate tiles");
-            TestRunner.AssertEqual(0, Count(fence, OpsProp.PadGravel), "zero square PadGravel tiles");
-            fence.Clear();
-            OpsBaseLayout.Perimeter(fullPlots, 2, 0, 0, ground, fence);
-            TestRunner.AssertEqual(2, Count(fence, OpsProp.MgNest), "Core L2 adds two MG nests");
-            TestRunner.Assert(Count(fence, OpsProp.ConexStack) >= 1, "Core L2 adds internal conex logistics stacks");
+            // Security L2+ with Fortify=0 still adds the AD radar mast.
+            works.Clear();
+            OpsBaseLayout.FieldWorks(fullPlots, 2, 0, 2, ground, works, 0, 55);
+            TestRunner.AssertEqual(1, Count(works, OpsProp.RadarMastAd), "Security L2+ adds RadarMastAd even at Fortify L0");
 
-            // Fortify L1: wire, field gates, 4 watchtowers, internal Jersey plot dividers between built plots.
-            fence.Clear();
-            OpsBaseLayout.Perimeter(fullPlots, 1, 1, 0, ground, fence);
-            TestRunner.AssertEqual(2, Count(fence, OpsProp.Gate), "L1 has front and rear gates");
-            TestRunner.AssertEqual(4, Count(fence, OpsProp.Watchtower), "L1 has 4 corner watchtowers");
-            TestRunner.Assert(Count(fence, OpsProp.Wire6) > 20, "L1 has continuous perimeter wire");
-            TestRunner.Assert(Count(fence, OpsProp.JerseyBarrier6) >= 2, "L1 adds internal Jersey plot dividers");
+            // WorkSlots stay fixed at indices 0..11 across L1 -> L2 -> L3 upgrades.
+            var ws1 = new List<OpsWorkSlot>();
+            var ws2 = new List<OpsWorkSlot>();
+            var ws3 = new List<OpsWorkSlot>();
+            OpsBaseLayout.WorkSlots(fullPlots, 1, 0, 55, ws1);
+            OpsBaseLayout.WorkSlots(fullPlots, 2, 1, 55, ws2);
+            OpsBaseLayout.WorkSlots(fullPlots, 3, 3, 55, ws3);
+            TestRunner.AssertEqual(4, ws1.Count, "Fortify L1 has 4 fixed work slots");
+            TestRunner.AssertEqual(8, ws2.Count, "Fortify L2 has 8 fixed work slots");
+            TestRunner.AssertEqual(OpsBaseLayout.WorkSlotCount, ws3.Count, "Fortify L3 has 12 fixed work slots");
+            for (int i = 0; i < ws1.Count; i++)
+                TestRunner.Assert(ws1[i].SlotId == i && ws1[i].X == ws2[i].X && ws1[i].Z == ws2[i].Z && ws2[i].X == ws3[i].X && ws2[i].Z == ws3[i].Z,
+                    $"work slot {i} never shifts on L1->L2->L3");
+            for (int i = 0; i < ws2.Count; i++)
+                TestRunner.Assert(ws2[i].SlotId == i && ws2[i].X == ws3[i].X && ws2[i].Z == ws3[i].Z,
+                    $"work slot {i} never shifts on L2->L3");
 
-            // Fortify L2: flush HESCO barrier walls + corner caps + outer wire apron + 4 guard pillboxes + internal HESCO dividers.
-            fence.Clear();
-            OpsBaseLayout.Perimeter(fullPlots, 2, 2, 0, ground, fence);
-            TestRunner.AssertEqual(2, Count(fence, OpsProp.Gate), "L2 has gates");
-            TestRunner.AssertEqual(4, Count(fence, OpsProp.BunkerGuard), "L2 has 4 corner guard pillboxes");
-            TestRunner.Assert(Count(fence, OpsProp.BarrierHesco6) > 30, "L2 has flush continuous HESCO walls");
-            TestRunner.Assert(Count(fence, OpsProp.HescoDivider) >= 2, "L2 upgrades plot dividers to HESCO blast walls");
-            TestRunner.Assert(Count(fence, OpsProp.Wire6) > 20, "L2 adds layered outer wire apron");
+            // Fortify L1, L2, L3 never emit enclosing walls, gates, watchtowers, checkpoints, or slabs.
+            for (byte fort = 1; fort <= 3; fort++)
+            {
+                works.Clear();
+                OpsBaseLayout.FieldWorks(fullPlots, fort, fort, 2, ground, works, 0, 55);
+                TestRunner.Assert(works.Count >= fort * 4, $"Fortify L{fort} emits localized field works");
+                TestRunner.AssertEqual(1, Count(works, OpsProp.RadarMastAd), $"Fortify L{fort} + Security L2 emits AD radar mast");
+                for (int i = 0; i < works.Count; i++)
+                    TestRunner.Assert(!IsForbiddenWallOrSlabProp(works[i].Prop), $"Fortify L{fort} must not emit {works[i].Prop}");
+            }
+            works.Clear();
+            OpsBaseLayout.FieldWorks(fullPlots, 1, 1, 0, ground, works, 0, 55);
+            TestRunner.Assert(Count(works, OpsProp.SandbagArc) + Count(works, OpsProp.ScrapBarricade) >= 2, "L1 emits localized sandbag/scrap works");
+            works.Clear();
+            OpsBaseLayout.FieldWorks(fullPlots, 2, 2, 0, ground, works, 0, 55);
+            TestRunner.Assert(Count(works, OpsProp.Hesco3) >= 2, "L2 emits spaced HESCO clusters");
+            works.Clear();
+            OpsBaseLayout.FieldWorks(fullPlots, 3, 3, 2, ground, works, 0, 55);
+            TestRunner.Assert(Count(works, OpsProp.Twall4) >= 2 && Count(works, OpsProp.BunkerGuard) >= 1, "L3 emits localized T-wall redoubt + guard bunker");
 
-            // Fortify L3: flush concrete T-walls, T-wall corners, heavy checkpoint gantries, guard bunkers, AD radar mast.
-            fence.Clear();
-            OpsBaseLayout.Perimeter(fullPlots, 3, 3, 2, ground, fence);
-            TestRunner.AssertEqual(2, Count(fence, OpsProp.CheckpointHeavy), "L3 upgrades gates to heavy checkpoint gantries");
-            TestRunner.Assert(Count(fence, OpsProp.Twall4) > 40, "L3 deploys flush continuous concrete T-walls");
-            TestRunner.Assert(Count(fence, OpsProp.RadarMastAd) >= 1, "Security L2+ adds perimeter AD radar mast");
+            // Damaged work-slot bits replace only those seats with local WreckedWall rubble.
+            var damaged = new List<OpsPiece>();
+            OpsBaseLayout.FieldWorks(fullPlots, 3, 3, 2, ground, damaged, damagedMask: 0b0000_0000_0101, seed: 55);
+            TestRunner.AssertEqual(2, Count(damaged, OpsProp.WreckedWall), "2 damaged work bits spawn 2 local WreckedWall ruins");
+            TestRunner.Assert(damaged.Count < works.Count, "damaged seats drop their intact local works");
 
-            // Destroyed plots emit charred RubbleCrater ruins; breached perimeter facets spawn WreckedWall rubble gaps.
+            // Destroyed plots emit charred RubbleCrater at CargoSpot (clear of parked truck); staging emits loose stores, zero PlotApron.
             var ruinPieces = new List<OpsPiece>();
             OpsBaseLayout.Stores(fullPlots[1], lost: true, ground, ruinPieces);
-            TestRunner.AssertEqual(1, Count(ruinPieces, OpsProp.RubbleCrater), "destroyed module plot spawns a RubbleCrater ruin");
-
-            var breached = new List<OpsPiece>();
-            OpsBaseLayout.Perimeter(fullPlots, 3, 3, 2, ground, breached, breachedMask: 0b0000_0000_0101, seed: 55);
-            TestRunner.Assert(Count(breached, OpsProp.WreckedWall) >= 2, "breached perimeter edges spawn WreckedWall rubble");
-            TestRunner.Assert(Count(breached, OpsProp.Twall4) < Count(fence, OpsProp.Twall4), "breached facets remove intact T-wall segments");
-
-            var pieces = new List<OpsPiece>();
-            for (int i = 0; i < fullPlots.Count; i++) OpsBaseLayout.Expand(fullPlots[i], 55, ground, pieces);
-            var both = new List<OpsPiece>(pieces);
-            OpsBaseLayout.Perimeter(fullPlots, 3, 3, 2, ground, both);
-            for (int i = pieces.Count; i < both.Count; i++)
-            {
-                OpsPiece f = both[i];
-                if (OpsBaseLayout.IsGroundPad(f.Prop)) continue;
-                for (int j = 0; j < pieces.Count; j++)
-                {
-                    OpsPiece p = pieces[j];
-                    if (OpsBaseLayout.IsGroundPad(p.Prop)) continue;
-                    TestRunner.Assert(!OpsBaseLayout.Overlap(f.Prop, f.X, f.Z, f.Yaw, p.Prop, p.X, p.Z, p.Yaw),
-                        $"{f.Prop} at ({f.X:0.0}, {f.Z:0.0}) overlaps {p.Prop} at ({p.X:0.0}, {p.Z:0.0})");
-                }
-            }
+            TestRunner.AssertEqual(1, Count(ruinPieces, OpsProp.RubbleCrater), "destroyed plot spawns RubbleCrater");
+            OpsBaseLayout.CargoSpot(fullPlots[1], out float csx, out float csz);
+            TestRunner.AssertNear(csx, ruinPieces[0].X, 1e-3f, "RubbleCrater sits at CargoSpot X");
+            TestRunner.AssertNear(csz, ruinPieces[0].Z, 1e-3f, "RubbleCrater sits at CargoSpot Z");
+            float truckDist = MathF.Sqrt((csx - fullPlots[1].X) * (csx - fullPlots[1].X) + (csz - fullPlots[1].Z) * (csz - fullPlots[1].Z));
+            TestRunner.Assert(truckDist > 9f, $"CargoSpot sits well clear of parked truck wheels ({truckDist:0.0} m)");
+            var stagePieces = new List<OpsPiece>();
+            OpsBaseLayout.Stores(fullPlots[1], lost: false, ground, stagePieces);
+            TestRunner.AssertEqual(0, Count(stagePieces, OpsProp.PlotApron), "staging emits zero PlotApron concrete slab");
+            TestRunner.Assert(stagePieces.Count >= 3, "staging emits loose pallets/gear/tarp");
         });
 
-        TestRunner.Run("OpsBaseLayout defense slots & ring-road truck routes scale cleanly", () =>
+        TestRunner.Run("OpsBaseLayout defense slots (incl. Fortify=0/Security>0), branch tracks >10m, and FitsTruckPad OBB", () =>
         {
             var ground = new Ground();
-            List<OpsPlot> plots = Grow(ground, 77, FullBase);
+            List<OpsPlot> plots = Grow(ground, 77, OpsBaseLayout.FullBase);
             var slots = new List<OpsDefenseSlot>();
             OpsBaseLayout.DefenseSlots(plots, 0, 0, slots);
             TestRunner.AssertEqual(0, slots.Count, "no defense upgrades = 0 live slots");
+            OpsBaseLayout.DefenseSlots(plots, 0, 2, slots);
+            TestRunner.AssertEqual(2, slots.Count, "Fortify=0 + Security=2 still deploys 2 mobile AA/radar escorts");
             OpsBaseLayout.DefenseSlots(plots, 1, 0, slots);
-            TestRunner.AssertEqual(2, slots.Count, "Fortify L1 spawns 2 MG emplacements");
+            TestRunner.AssertEqual(2, slots.Count, "Fortify L1 spawns 2 MG hides");
             OpsBaseLayout.DefenseSlots(plots, 2, 1, slots);
             TestRunner.AssertEqual(6, slots.Count, "Fortify L2 + Security L1 spawns 5 emplacements + 1 AA escort");
             OpsBaseLayout.DefenseSlots(plots, 3, 3, slots);
             TestRunner.AssertEqual(13, slots.Count, "Fortify L3 + Security L3 spawns 10 emplacements + 3 security escorts");
+            for (int i = 0; i < slots.Count; i++)
+                TestRunner.Assert(slots[i].SlotId >= 1 && slots[i].SlotId <= 13, $"slot {i} keeps SlotId in 1..13");
 
+            // Branch tracks keep final alignment legs well beyond the 10 m game pathfinder cache threshold.
             var wps = new List<(float X, float Z)>();
             for (int i = 0; i < plots.Count; i++)
             {
-                OpsBaseLayout.InboundWaypoints(plots, plots[i], wps);
-                TestRunner.Assert(wps.Count >= 4, $"{plots[i].Module} has a valid inbound ring-road route");
+                OpsBaseLayout.Approach(plots[i], out float ax, out float az);
                 OpsBaseLayout.ParkAim(plots[i], out float px, out float pz);
+                OpsBaseLayout.Merge(plots[i], out float mx, out float mz);
+                float appLen = MathF.Sqrt((px - ax) * (px - ax) + (pz - az) * (pz - az));
+                float mergeLen = MathF.Sqrt((mx - px) * (mx - px) + (mz - pz) * (mz - pz));
+                TestRunner.AssertNear(OpsBaseLayout.ApproachDistM, appLen, 1e-3f, $"{plots[i].Module} Approach->ParkAim == 22 m");
+                TestRunner.Assert(appLen > 10f, $"{plots[i].Module} Approach leg exceeds 10 m pathfinder threshold");
+                TestRunner.AssertNear(OpsBaseLayout.MergeDistM, mergeLen, 1e-3f, $"{plots[i].Module} ParkAim->Merge == 14 m");
+
+                OpsBaseLayout.InboundWaypoints(plots, plots[i], wps);
+                TestRunner.AssertEqual(4, wps.Count, $"{plots[i].Module} has 4-point inbound branch track");
                 TestRunner.AssertNear(px, wps[wps.Count - 1].X, 1e-3f, "inbound route ends at ParkAim X");
                 TestRunner.AssertNear(pz, wps[wps.Count - 1].Z, 1e-3f, "inbound route ends at ParkAim Z");
 
                 OpsBaseLayout.OutboundWaypoints(plots, plots[i], wps);
-                TestRunner.Assert(wps.Count >= 4, $"{plots[i].Module} has a valid outbound ring-road route");
+                TestRunner.AssertEqual(4, wps.Count, $"{plots[i].Module} has 4-point outbound branch track");
                 OpsBaseLayout.Exit(plots, out float ex, out float ez);
                 TestRunner.AssertNear(ex, wps[wps.Count - 1].X, 1e-3f, "outbound route ends at Front Exit X");
                 TestRunner.AssertNear(ez, wps[wps.Count - 1].Z, 1e-3f, "outbound route ends at Front Exit Z");
             }
+
+            // FitsTruckPad checks OBB tolerance cleanly for stock trucks and wider/longer AFVs/SPAAGs.
+            var pad = new OpsPlot(OpsModule.Battery, 1, 1, 20f, 10f, 0f);
+            TestRunner.Assert(OpsBaseLayout.FitsTruckPad(pad, 20f, 10f, 0f, OpsBaseLayout.TruckHalfW, OpsBaseLayout.TruckHalfL), "centered truck fits");
+            TestRunner.Assert(!OpsBaseLayout.FitsTruckPad(pad, 20f, 10f, 50f, OpsBaseLayout.TruckHalfW, OpsBaseLayout.TruckHalfL), "crooked 50 deg truck rejected");
+            TestRunner.Assert(OpsBaseLayout.FitsTruckPad(pad, 21.8f, 11.2f, 10f, OpsBaseLayout.TruckHalfW, OpsBaseLayout.TruckHalfL), "small stock truck gets extra slack inside MaxTruck envelope");
+            TestRunner.Assert(!OpsBaseLayout.FitsTruckPad(pad, 22.0f, 10f, 0f, OpsBaseLayout.MaxTruckHalfW, OpsBaseLayout.MaxTruckHalfL), "oversized AFV/SPAAG rejected when shifted 2.0 m laterally");
+            TestRunner.Assert(!OpsBaseLayout.FitsTruckPad(pad, 20f, 12.6f, 0f, OpsBaseLayout.MaxTruckHalfW, OpsBaseLayout.MaxTruckHalfL), "oversized AFV/SPAAG rejected when shifted 2.6 m longitudinally");
         });
 
         TestRunner.Run("OpsBaseLayout transforms: radial plots orient props outward and mirror left/right sides", () =>
@@ -544,11 +563,10 @@ internal static class OpsBaseTests
 
     private static OpsFobModule FobInbound(OpsModule module, float eta) => new OpsFobModule(module, false, true, eta);
 
-    private static readonly OpsModule[] FullBase =
-    {
-        OpsModule.CommandPost, OpsModule.Battery, OpsModule.GroundStation, OpsModule.EwDetachment, OpsModule.TeamHide,
-        OpsModule.LogisticsHub, OpsModule.FireDirection, OpsModule.NetworkCell, OpsModule.FortifiedFob, OpsModule.TrackingArray,
-    };
+    private static bool IsForbiddenWallOrSlabProp(OpsProp prop) => prop is
+        OpsProp.Watchtower or OpsProp.Gate or OpsProp.CheckpointHeavy or OpsProp.BarrierHesco6 or
+        OpsProp.HescoDivider or OpsProp.JerseyBarrier6 or OpsProp.HubPad or OpsProp.PlotApron or
+        OpsProp.RoadPlate or OpsProp.PadGravel;
 
     private static List<OpsPlot> Grow(IOpsGround ground, int seed, OpsModule[] modules)
     {

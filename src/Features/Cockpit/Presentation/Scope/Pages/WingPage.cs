@@ -465,7 +465,7 @@ internal sealed class WingPage : ScopePageBase
                     if (float.IsFinite(m.ThreatTtiS))
                         g.FitText(ScopeStr.Cat(seekerPre[index], (int)Math.Ceiling(Math.Max(0f, m.ThreatTtiS)), replyPost[index]), x, y, w, tone);
                     else
-                        g.FitText(ScopeStr.Cat(seekerPre[index], "- ", m.ThreatReply ?? MfdStrings.Scope.Evade), x, y, w, tone);
+                        g.FitText(ScopeStr.Cat(seekerPre[index], ", ", m.ThreatReply ?? MfdStrings.Scope.Evade), x, y, w, tone);
                 }
                 else g.Text(MfdStrings.Scope.MissileDefending, x, y, tone);
                 break;

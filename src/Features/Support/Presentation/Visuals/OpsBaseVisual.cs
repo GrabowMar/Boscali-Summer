@@ -60,7 +60,9 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         public OpsBaseGround.Surface Ground;
         public OpsBaseBatcher.Baked StaticBatch;
         public bool NeedsBake;
-        public int KnownLostMask;
+        public bool HasInitializedLostMask;
+        public uint KnownLostMask;
+        public float OriginX, OriginZ, OriginHeading;
         public readonly Dictionary<long, OpsBaseBatcher.SettledSpec> Settled = new Dictionary<long, OpsBaseBatcher.SettledSpec>(256);
         public readonly Dictionary<long, Placed> Props = new Dictionary<long, Placed>(64);
         public readonly List<RuinPlume> Plumes = new List<RuinPlume>(MaxRuinPlumesPerBase);
@@ -155,8 +157,16 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             if (!bases.TryGetValue(w.Id, out Dressed d)) bases.Add(w.Id, d = new Dressed { BaseId = w.Id });
             long sig = Signature(w);
             if (d.Signature == sig && d.Root != null) continue;
-            d.Signature = sig;
-            Dress(w, d, now);
+            // Per-base failure isolation: commit Signature ONLY after Dress succeeds so one exception never poisons a base.
+            try
+            {
+                Dress(w, d, now);
+                d.Signature = sig;
+            }
+            catch (Exception ex)
+            {
+                ModLog.WarnOnce("OpsBaseVisual.Dress." + w.Id, ex);
+            }
         }
         goneIds.Clear();
         foreach (KeyValuePair<int, Dressed> kv in bases) if (!seen.Contains(kv.Key)) goneIds.Add(kv.Key);
@@ -177,15 +187,21 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             d.Root = new GameObject("BoscaliSummer FOB #" + w.Id).transform;
             d.Root.SetParent(Datum.origin, false);
         }
+        bool relocated = d.Root != null && (MathF.Abs(d.OriginX - w.X) > 1f || MathF.Abs(d.OriginZ - w.Z) > 1f || MathF.Abs(d.OriginHeading - w.Heading) > 1f);
         d.OriginGlobal = OpsService.World(w.X, w.Z, w.Heading, 0f, 0f);
+        d.OriginX = w.X;
+        d.OriginZ = w.Z;
+        d.OriginHeading = w.Heading;
 
-        Plan(w, plots, pieces);
+        var ground = new OpsTerrain(w.X, w.Z, w.Heading);
+        Plan(w, ground, plots, pieces);
 
+        // Site wear overlay only depends on plot coordinates/seed — NEVER on breaches, losses, arrival or repair!
         long gSig = GroundSignature(w);
         if (d.Ground == null || d.GroundSignature != gSig)
         {
-            d.GroundSignature = gSig;
             OpsBaseGround.Rebuild(w, plots, d.Root, ref d.Ground);
+            d.GroundSignature = gSig;
         }
 
         long pose = Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed);
@@ -200,17 +216,16 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             long key = Key(pose, in p);
             if (!wanted.Add(key) || d.Settled.ContainsKey(key) || d.Props.ContainsKey(key)) continue;
 
-            // Fast-path: bulk compound init (> 45 props) and instant battle-damage ruins/rubble bake directly
-            // into the static batch without a slow construction unpack animation.
-            if ((!hadAny && pieces.Count > 45) || p.Prop is OpsProp.RubbleCrater or OpsProp.WreckedWall)
+            // Fast-path: bulk compound init, relocation, or battle-damage rubble bake straight into static batch.
+            if (relocated || (!hadAny && pieces.Count > 30) || p.Prop is OpsProp.RubbleCrater or OpsProp.WreckedWall)
             {
-                Pose(w, in p, out GlobalPosition gPos, out Quaternion rot);
+                Pose(w, ground, in p, out GlobalPosition gPos, out Quaternion rot);
                 d.Settled[key] = new OpsBaseBatcher.SettledSpec(key, p.Prop, gPos, rot);
                 d.NeedsBake = true;
                 continue;
             }
 
-            Placed placed = Spawn(w, d.BaseId, key, d.Root, in p, start + UnpackDelay(p.Prop) + MathF.Min(fresh++ * StaggerS, MaxStaggerS));
+            Placed placed = Spawn(w, ground, d.BaseId, key, d.Root, in p, start + UnpackDelay(p.Prop) + MathF.Min(fresh++ * StaggerS, MaxStaggerS));
             if (placed == null) continue;
             d.Props.Add(key, placed);
             Track(placed);
@@ -261,8 +276,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 
     private void BakeBase(Dressed d)
     {
-        d.NeedsBake = false;
-        if (d.Root == null) return;
+        if (d.Root == null) { d.NeedsBake = false; return; }
 
         // Promote every settled individual prop into d.Settled and destroy its temporary GameObject.
         if (d.Props.Count > 0)
@@ -279,16 +293,16 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             for (int i = 0; i < dropKeys.Count; i++) d.Props.Remove(dropKeys[i]);
         }
 
-        if (d.StaticBatch != null)
+        OpsBaseBatcher.Baked nextBatch = null;
+        if (d.Settled.Count > 0)
         {
-            d.StaticBatch.Dispose();
-            d.StaticBatch = null;
+            bakeScratch.Clear();
+            foreach (OpsBaseBatcher.SettledSpec spec in d.Settled.Values) bakeScratch.Add(spec);
+            nextBatch = OpsBaseBatcher.Bake(d.BaseId, d.Root, d.OriginGlobal, bakeScratch, unbatchedScratch);
         }
-        if (d.Settled.Count == 0) return;
-
-        bakeScratch.Clear();
-        foreach (OpsBaseBatcher.SettledSpec spec in d.Settled.Values) bakeScratch.Add(spec);
-        d.StaticBatch = OpsBaseBatcher.Bake(d.BaseId, d.Root, d.OriginGlobal, bakeScratch, unbatchedScratch);
+        if (d.StaticBatch != null) d.StaticBatch.Dispose();
+        d.StaticBatch = nextBatch;
+        d.NeedsBake = false;
 
         // Fallback: if any prop mesh wasn't readable, keep it rendered as a standalone GameObject so nothing disappears.
         for (int i = 0; i < unbatchedScratch.Count; i++)
@@ -309,48 +323,57 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     private void SyncRuinFx(OpsBaseWire w, Dressed d)
     {
         if (d.Root == null || w.Modules == null) return;
-        int lostMask = 0;
+        uint lostMask = 0u;
         for (int i = 0; i < w.Modules.Length; i++)
-            if (w.Modules[i].State == OpsService.ModuleLost) lostMask |= 1 << (w.Modules[i].Module & 31);
+            if (w.Modules[i].State == OpsService.ModuleLost && w.Modules[i].Module < OpsDoctrine.ModuleCount)
+                lostMask |= 1u << w.Modules[i].Module;
 
-        int newlyLost = lostMask & ~d.KnownLostMask;
+        // On first observation (e.g. late join), seed KnownLostMask without firing old explosion fireballs.
+        uint newlyLost = d.HasInitializedLostMask ? (lostMask & ~d.KnownLostMask) : 0u;
+        d.HasInitializedLostMask = true;
         d.KnownLostMask = lostMask;
 
-        // Fire dramatic client explosion fireball on freshly destroyed module plots.
-        if (newlyLost != 0)
+        if (newlyLost != 0u)
         {
             for (int i = 0; i < w.Modules.Length; i++)
             {
                 OpsModuleWire m = w.Modules[i];
-                if (((newlyLost >> (m.Module & 31)) & 1) == 0) continue;
+                if (m.Module >= OpsDoctrine.ModuleCount || ((newlyLost >> m.Module) & 1u) == 0u) continue;
                 OpsPlot plot = m.Plot;
-                OpsBaseLayout.ToBase(in plot, plot.Ring > 0 ? 10.6f : 4.5f, 0f, 0f, out float rx, out float rz, out _);
+                OpsBaseLayout.CargoSpot(in plot, out float rx, out float rz);
                 Vector3 at = OpsService.World(w.X, w.Z, w.Heading, rx, rz).ToLocalPosition() + Vector3.up * 0.5f;
                 ParticleFx.Spawn("fx-fuel-fireball", at, Quaternion.identity, 1.3f, Datum.origin);
             }
         }
 
-        // Remove plumes whose modules were rebuilt.
+        // Remove plumes whose modules were rebuilt or cleared.
         for (int i = d.Plumes.Count - 1; i >= 0; i--)
         {
-            if (((lostMask >> (d.Plumes[i].Module & 31)) & 1) != 0) continue;
+            if (d.Plumes[i].Module < OpsDoctrine.ModuleCount && ((lostMask >> d.Plumes[i].Module) & 1u) != 0u) continue;
             if (d.Plumes[i].Go != null) Destroy(d.Plumes[i].Go);
             d.Plumes.RemoveAt(i);
         }
 
-        // Spawn smoldering black-smoke plumes on up to MaxRuinPlumesPerBase destroyed module plots.
-        for (int i = 0; i < w.Modules.Length && d.Plumes.Count < MaxRuinPlumesPerBase; i++)
+        // Keep existing plumes aligned after base relocation; spawn up to MaxRuinPlumesPerBase.
+        for (int i = 0; i < w.Modules.Length && d.Plumes.Count <= MaxRuinPlumesPerBase; i++)
         {
             OpsModuleWire m = w.Modules[i];
             if (m.State != OpsService.ModuleLost) continue;
-            bool exists = false;
-            for (int p = 0; p < d.Plumes.Count; p++) if (d.Plumes[p].Module == m.Module) { exists = true; break; }
-            if (exists) continue;
-
             OpsPlot plot = m.Plot;
-            OpsBaseLayout.ToBase(in plot, plot.Ring > 0 ? 10.6f : 4.5f, 0f, 0f, out float rx, out float rz, out _);
+            OpsBaseLayout.CargoSpot(in plot, out float rx, out float rz);
             GlobalPosition gAt = OpsService.World(w.X, w.Z, w.Heading, rx, rz);
             gAt.y += 0.35f;
+
+            RuinPlume existing = null;
+            for (int p = 0; p < d.Plumes.Count; p++)
+                if (d.Plumes[p].Module == m.Module) { existing = d.Plumes[p]; break; }
+            if (existing != null)
+            {
+                existing.GlobalPos = gAt;
+                if (existing.Go != null) existing.Go.transform.position = gAt.ToLocalPosition();
+                continue;
+            }
+            if (d.Plumes.Count >= MaxRuinPlumesPerBase) continue;
             GameObject plumeGo = CreateRuinSmokePlume(d.Root, gAt.ToLocalPosition(), "FOB_RuinSmoke_" + m.Module);
             if (plumeGo != null) d.Plumes.Add(new RuinPlume { Module = m.Module, Go = plumeGo, GlobalPos = gAt });
         }
@@ -431,34 +454,36 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         return go;
     }
 
-    internal static void Plan(OpsBaseWire w, List<OpsPlot> plots, List<OpsPiece> pieces)
+    internal static void Plan(OpsBaseWire w, OpsTerrain ground, List<OpsPlot> plots, List<OpsPiece> pieces)
     {
         pieces.Clear();
         plots.Clear();
-        var ground = new OpsTerrain(w.X, w.Z, w.Heading);
         // Host build order, so neighbouring plots settle shared edges identically on every peer.
         for (int i = 0; i < w.Modules.Length; i++)
         {
             OpsModuleWire m = w.Modules[i];
             plots.Add(m.Plot);
+            if (w.Moving) continue;
             if (m.State == OpsService.ModuleStanding || m.State == OpsService.ModuleOut)
                 OpsBaseLayout.Expand(m.Plot, w.Seed, ground, pieces);
-            else if (!w.Moving && (w.Doctrine.Core > 0 || m.State == OpsService.ModuleLost))
+            else if (w.Doctrine.Core > 0 || m.State == OpsService.ModuleLost)
                 OpsBaseLayout.Stores(m.Plot, m.State == OpsService.ModuleLost, ground, pieces);
         }
-        OpsBaseLayout.Perimeter(plots, w.Doctrine.Core, w.Doctrine.Fortify, w.Doctrine.Security, ground, pieces, w.BreachedMask, w.Seed);
+        if (!w.Moving)
+            OpsBaseLayout.FieldWorks(plots, w.Doctrine.Core, w.Doctrine.Fortify, w.Doctrine.Security, ground, pieces, w.BreachedMask, w.Seed);
     }
 
-    // Ground frames & craters appear first, then supplies, shelters/walls/bunkers, then tall masts and towers.
+    // Ground mats, craters & loose field gear appear first; shelters/screens next; masts & poles last.
     private static float UnpackDelay(OpsProp prop) => prop switch
     {
         OpsProp.HubPad or OpsProp.PadGravel or OpsProp.HelipadMat or OpsProp.LzPanels or OpsProp.RoadPlate or
             OpsProp.PlotApron or OpsProp.RubbleCrater or OpsProp.WreckedWall => 0f,
         OpsProp.TentS or OpsProp.TentM or OpsProp.TentMNet or OpsProp.TentL or OpsProp.TentLNet or
+            OpsProp.NetVehicle or OpsProp.CamoScreen or
             OpsProp.ShelterIso or OpsProp.TarpShade or OpsProp.NetSmall or
             OpsProp.BunkerCmd or OpsProp.BunkerGuard or OpsProp.Twall4 or OpsProp.TwallCorner or
             OpsProp.BarrierHesco6 or OpsProp.CheckpointHeavy or OpsProp.RevetmentHeavy or
-            OpsProp.HescoDivider or OpsProp.ConexStack or OpsProp.JerseyBarrier6 or
+            OpsProp.HescoDivider or OpsProp.ConexStack or OpsProp.JerseyBarrier6 or OpsProp.ScrapBarricade or
             OpsProp.FuelFarm or OpsProp.MotorPool or OpsProp.CommsShelter or OpsProp.HeliPadFuel => 0.35f,
         OpsProp.Watchtower or OpsProp.LightTower or OpsProp.MastLpda or OpsProp.MastWhips or
             OpsProp.MastLattice or OpsProp.DishTripod or OpsProp.LightPole or OpsProp.Windsock or
@@ -466,20 +491,13 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         _ => 0.15f,
     };
 
-    private Placed Spawn(OpsBaseWire w, int baseId, long key, Transform root, in OpsPiece p, float start)
+    private Placed Spawn(OpsBaseWire w, OpsTerrain ground, int baseId, long key, Transform root, in OpsPiece p, float start)
     {
         GameObject go = SpaceBundleCache.Spawn(OpsBaseLayout.PrefabName(p.Prop), root, null);
         if (go == null) return null;
         Transform t = go.transform;
-        Pose(w, in p, out GlobalPosition gPos, out Quaternion rot);
+        Pose(w, ground, in p, out GlobalPosition gPos, out Quaternion rot);
         t.SetPositionAndRotation(gPos.ToLocalPosition(), rot);
-        Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
-        if (renderers.Length > 0)
-        {
-            LODGroup lod = go.AddComponent<LODGroup>();
-            lod.SetLODs(new[] { new LOD(CullHeight, renderers) });
-            lod.RecalculateBounds();
-        }
         var placed = new Placed
         {
             BaseId = baseId, Key = key, Prop = p.Prop, T = t,
@@ -491,19 +509,23 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     }
 
     /// <summary>
-    /// Ground-hugging kit (tents, sandbags, wire, nets, craters) lies on the slope under it; masts, towers, walls
-    /// and rigid shelters stand plumb on their lowest corner so nothing floats.
+    /// Ground-hugging kit lies on the slope under it; masts, towers, barriers and rigid shelters stand plumb.
+    /// Uses cached <see cref="OpsTerrain"/> heights first so posing avoids redundant raycasts.
     /// </summary>
-    private void Pose(OpsBaseWire w, in OpsPiece p, out GlobalPosition pos, out Quaternion rot)
+    private void Pose(OpsBaseWire w, OpsTerrain ground, in OpsPiece p, out GlobalPosition pos, out Quaternion rot)
     {
         (float wd, float dd) = OpsBaseLayout.Foot(p.Prop);
         float r = p.Yaw * Mathf.Deg2Rad, c = MathF.Cos(r), s = MathF.Sin(r);
         GlobalPosition centre = OpsService.World(w.X, w.Z, w.Heading, p.X, p.Z);
+        if (ground != null && ground.TryHeight(p.X, p.Z, out float gy0)) centre.y = gy0;
         float lo = centre.y, sum = 0f;
         for (int i = 0; i < 4; i++)
         {
             float px = ((i & 1) == 0 ? -0.4f : 0.4f) * wd, pz = ((i & 2) == 0 ? -0.4f : 0.4f) * dd;
-            corner[i] = OpsService.World(w.X, w.Z, w.Heading, p.X + px * c + pz * s, p.Z - px * s + pz * c).y;
+            float cx = p.X + px * c + pz * s, cz = p.Z - px * s + pz * c;
+            corner[i] = (ground != null && ground.TryHeight(cx, cz, out float gy))
+                ? gy
+                : OpsService.World(w.X, w.Z, w.Heading, cx, cz).y;
             lo = MathF.Min(lo, corner[i]);
             sum += corner[i];
         }
@@ -556,7 +578,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             float sz = (corner[2] + corner[3] - corner[0] - corner[1]) * 0.5f / MathF.Max(0.8f * dd, 0.5f);
             float roll = Mathf.Clamp(MathF.Atan(sx) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
             float pitch = Mathf.Clamp(-MathF.Atan(sz) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
-            float yOff = p.Prop is OpsProp.Wire6 or OpsProp.Berm6 ? -SinkM : 0.11f;
+            float yOff = p.Prop is OpsProp.Wire6 or OpsProp.Berm6 or OpsProp.SandbagArc ? -SinkM : 0.08f;
             centre.y = sum * 0.25f + yOff;
             rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, roll);
         }
@@ -569,7 +591,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             OpsProp.DishTripod or OpsProp.AsatErector or OpsProp.Windsock or OpsProp.LightPole or OpsProp.Genset or
             OpsProp.Flagpole or OpsProp.RadarMastAd or OpsProp.Twall4 or OpsProp.TwallCorner or
             OpsProp.BunkerCmd or OpsProp.BunkerGuard or OpsProp.CheckpointHeavy or OpsProp.BarrierHesco6 or
-            OpsProp.HescoDivider or OpsProp.ConexStack or OpsProp.JerseyBarrier6 or
+            OpsProp.HescoDivider or OpsProp.ConexStack or OpsProp.JerseyBarrier6 or OpsProp.ScrapBarricade or OpsProp.CamoScreen or
             OpsProp.FuelFarm or OpsProp.MotorPool or OpsProp.CommsShelter or OpsProp.HeliPadFuel or OpsProp.WreckedWall => true,
         _ => false,
     };
@@ -644,15 +666,14 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         return h;
     }
 
+    // Static site wear overlay depends ONLY on site pose + plot coordinates — never on breach/loss/arrival/repair.
     private static long GroundSignature(OpsBaseWire w)
     {
-        long h = Mix(Mix(Mix(Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed),
-            w.Doctrine.Core), Math.Max(w.Doctrine.Fortify, w.Doctrine.Core >= 3 ? (byte)1 : (byte)0)), w.BreachedMask);
+        long h = Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed);
         for (int i = 0; i < w.Modules.Length; i++)
         {
             OpsModuleWire m = w.Modules[i];
-            int lostFlag = m.State == OpsService.ModuleLost ? 1 : 0;
-            h = Mix(Mix(Mix(Mix(Mix(Mix(h, m.PlotRing), m.PlotSide), m.PlotX), m.PlotZ), m.PlotYaw), lostFlag);
+            h = Mix(Mix(Mix(Mix(Mix(h, m.PlotRing), m.PlotSide), m.PlotX), m.PlotZ), m.PlotYaw);
         }
         return h;
     }

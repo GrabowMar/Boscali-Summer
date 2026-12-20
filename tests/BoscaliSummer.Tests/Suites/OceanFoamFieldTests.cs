@@ -121,6 +121,65 @@ internal static class OceanFoamFieldTests
             TestRunner.AssertFinite(badDst[(16 * n) + 16], "bad drift does not inject NaN");
             OceanFoamMath.AdvectBilinear(src, src, n, 1f, 1f);
         });
+
+        TestRunner.Run("OceanFoamField clamps dt > 0.1 and applies radial InjectAt kernel within bounds", () =>
+        {
+            var a = new OceanFoamField(32, 20f);
+            var b = new OceanFoamField(32, 20f);
+            a.BindAnchor(0, 0);
+            b.BindAnchor(0, 0);
+            float cx = a.OriginX + a.Size * a.CellMetres * 0.5f;
+            float cz = a.OriginZ + a.Size * a.CellMetres * 0.5f;
+            a.InjectAt(cx, cz, 1f, 80f);
+            b.InjectAt(cx, cz, 1f, 80f);
+            float peak = a.Sample(cx, cz);
+            float edge = a.Sample(cx + 65f, cz);
+            float outside = a.Sample(cx + 120f, cz);
+            TestRunner.Assert(peak > edge && edge > 0f, $"radial kernel tapers from peak ({peak:F3}) to edge ({edge:F3})");
+            TestRunner.AssertNear(0f, outside, 1e-6f, "outside radius untouched");
+            a.InjectAt(cx + 50000f, cz, 1f, 40f);
+            a.InjectAt(float.NaN, cz, 1f, 40f);
+
+            a.Advance(5f, 18f, 0f, 0.2f);
+            b.Advance(0.1f, 18f, 0f, 0.2f);
+            TestRunner.AssertNear(b.Sample(cx, cz), a.Sample(cx, cz), 1e-6f, "dt > 0.1 clamps identically to 0.1");
+        });
+
+        TestRunner.Run("OceanFoamField preserves world space on negative rebase and guards non-finite cells", () =>
+        {
+            var field = new OceanFoamField(64, 30f);
+            field.BindAnchor(1000, 500);
+            float span = field.Size * field.CellMetres;
+            float wx = field.OriginX + span * 0.5f;
+            float wz = field.OriginZ + span * 0.5f;
+            field.InjectAt(wx, wz, 0.9f, 45f);
+            float before = field.Sample(wx, wz);
+            double step = field.GridAnchorSize;
+            field.BindAnchor(1000 - step, 500 - step);
+            float after = field.Sample(wx, wz);
+            TestRunner.Assert(before > 0.2f, $"source patch present before negative rebase ({before:F3})");
+            TestRunner.Assert(Math.Abs(after - before) < 0.05f, $"negative rebase preserves foam ({before:F3} -> {after:F3})");
+
+            // Corrupt internal cells directly to verify CopyTo(byte[]), Sample, and InjectCell sanitize non-finite values.
+            var cellsField = typeof(OceanFoamField).GetField("_cells", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            TestRunner.Assert(cellsField != null, "_cells field exists for corruption check");
+            float[] rawCells = (float[])cellsField.GetValue(field);
+            rawCells[0] = float.NaN;
+            rawCells[1] = float.PositiveInfinity;
+            rawCells[2] = -1f;
+            rawCells[3] = 2f;
+            var bytes = new byte[field.CellCount];
+            field.CopyTo(bytes);
+            TestRunner.AssertEqual(0, bytes[0], "NaN copies to 0");
+            TestRunner.AssertEqual(0, bytes[1], "Inf copies to 0");
+            TestRunner.AssertEqual(0, bytes[2], "negative clamps to 0");
+            TestRunner.AssertEqual(255, bytes[3], "oversized clamps to 255");
+            field.InjectCell(0, 0, 0.5f);
+            TestRunner.AssertNear(0.5f, field.Get(0, 0), 1e-5f, "InjectCell recovers corrupted NaN cell");
+            TestRunner.AssertFinite(field.Sample(field.OriginX, field.OriginZ), "Sample stays finite near corrupted cells");
+        });
+
+        TestRunner.EndSuite();
     }
 
     private static float CentroidX(OceanFoamField field)

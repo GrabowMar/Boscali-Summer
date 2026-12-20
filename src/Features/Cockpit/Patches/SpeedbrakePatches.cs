@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using HarmonyLib;
 using BoscaliSummer.Features.Cockpit.Runtime;
 
@@ -6,32 +7,24 @@ using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit.Patches;
 
-[HarmonyPatch(typeof(Airbrake), "Update")]
+[HarmonyPatch]
 internal static class SpeedbrakeAirbrakePatch
 {
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AirbrakeUpdate;
+    private static bool Prepare() => TargetMethod() != null;
+
     [HarmonyPrefix]
     [HarmonyPriority(Priority.High)]
-    private static void Prefix(Airbrake __instance, Aircraft ___attachedAircraft, Aircraft ___aircraft, ControlInputs ___controlInputs,
-        out SpeedbrakeInput.ThrottleOverrideState __state)
+    private static void Prefix(Aircraft ___attachedAircraft, Aircraft ___aircraft, ControlInputs ___controlInputs,
+        bool ___deployWithReverseThrust, out SpeedbrakeInput.ThrottleOverrideState __state)
     {
-        __state = null;
+        __state = default;
         try
         {
             Aircraft plane = ___attachedAircraft != null ? ___attachedAircraft : ___aircraft;
+            if (___deployWithReverseThrust && ___controlInputs != null)
+                SpeedbrakeInput.NoteAirbrakeReverse(plane, true, ___controlInputs.customAxis1);
             __state = SpeedbrakeInput.BeginOverride(plane, ___controlInputs);
-        }
-        catch (Exception e)
-        {
-            PatchGuard.Report("Speedbrake.Airbrake", e);
-        }
-    }
-
-    [HarmonyPostfix]
-    private static void Postfix(SpeedbrakeInput.ThrottleOverrideState __state)
-    {
-        try
-        {
-            SpeedbrakeInput.EndOverride(__state);
         }
         catch (Exception e)
         {
@@ -55,31 +48,22 @@ internal static class SpeedbrakeAirbrakePatch
     }
 }
 
-[HarmonyPatch(typeof(ControlSurface), nameof(ControlSurface.UpdateJobFields))]
+[HarmonyPatch]
 internal static class SpeedbrakeSurfacePatch
 {
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlSurfaceUpdateJobFields;
+    private static bool Prepare() => TargetMethod() != null;
+
     [HarmonyPrefix]
     [HarmonyPriority(Priority.High)]
-    private static void Prefix(ControlSurface __instance, Aircraft ___aircraft, ControlInputs ___controlInputs,
+    private static void Prefix(float ___maxSplit, Aircraft ___aircraft, ControlInputs ___controlInputs,
         out SpeedbrakeInput.ThrottleOverrideState __state)
     {
-        __state = null;
+        __state = default;
+        if (___maxSplit <= 0f) return;
         try
         {
             __state = SpeedbrakeInput.BeginOverride(___aircraft, ___controlInputs);
-        }
-        catch (Exception e)
-        {
-            PatchGuard.Report("Speedbrake.Surface", e);
-        }
-    }
-
-    [HarmonyPostfix]
-    private static void Postfix(SpeedbrakeInput.ThrottleOverrideState __state)
-    {
-        try
-        {
-            SpeedbrakeInput.EndOverride(__state);
         }
         catch (Exception e)
         {

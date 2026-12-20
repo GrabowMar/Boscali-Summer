@@ -6,7 +6,7 @@ Offline tests are a custom `net8.0` console runner (`tests/BoscaliSummer.Tests`)
 
 ## Workspace, Build & Test
 
-- In the `D:\DEV\nuclear-option` workspace, dot-source `..\..\activate.ps1` (or launch `..\..\shell.cmd`) first: plain `dotnet` may resolve to a runtime-only install, and `nomod` is not on PATH. Activation loads the .NET 8 SDK, offline NuGet cache, and `nomod`; `..\Directory.Build.rsp` supplies `BepInExDir`.
+- In the workspace root, dot-source `..\..\activate.ps1` (or launch `..\..\shell.cmd`) first: plain `dotnet` may resolve to a runtime-only install, and `nomod` is not on PATH. Activation loads the .NET 8 SDK, offline NuGet cache, and `nomod`; `..\Directory.Build.rsp` supplies `BepInExDir`.
 - `NuGet.Config` clears all package sources. Use `--no-restore` once `obj/`/the package cache is populated; a fresh cache needs one online restore to seed it.
 - `GameDir` is the Nuclear Option install; the mod csproj defaults to the Windows Steam path. Pass `-p:GameDir="<path>"` for other installs (required on Linux; quote Windows paths with spaces). Tests probe `../../../NuclearOption`, `$HOME/NuclearOption`, `/home/antigravity/NuclearOption`, then the Steam default. The mod build requires `GameDir\NuclearOption_Data\Managed\Assembly-CSharp.dll`; tests require `Newtonsoft.Json.dll` there. In this workspace `BepInExDir` comes from `..\Directory.Build.rsp`; outside it, BepInEx must be under `GameDir\BepInEx\core` or passed via `-p:BepInExDir=...`.
 - Commands:

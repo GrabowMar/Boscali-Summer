@@ -11,6 +11,7 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Support.Domain;
+using BoscaliSummer.Features.Support.Patches;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 
@@ -144,6 +145,19 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         activeJams.Clear();
         launches.Clear();
         choiceScratch.Clear();
+        for (int i = serverBases.Count - 1; i >= 0; i--)
+        {
+            ServerBase b = serverBases[i];
+            for (int k = 0; k < b.Modules.Count; k++)
+                Despawn(b.Modules[k]);
+            DespawnAllDefenders(b);
+        }
+        for (int i = leavingTrucks.Count - 1; i >= 0; i--)
+        {
+            BaseTruck t = leavingTrucks[i];
+            if (t.Unit != null) { OpsTruckDrivePatch.Unregister(t.Unit); DespawnServerUnit(t.Unit); }
+        }
+        OpsTruckDrivePatch.Clear();
         serverBases.Clear();
         baseCache.Clear();
         baseViews.Clear();
@@ -167,6 +181,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         lastTickNow = 0f;
         nextDetectPruneAt = 0f;
         dirtyFlag = false;
+        ClearDefCaches();
         jamCacheCount = 0;
         jamCacheWarRev = -1;
         jamCacheOpsRev = -1;
@@ -176,6 +191,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         SitesSpawnedCount = 0;
         SitesDestroyedCount = 0;
         if (net != null) net.ResetForScene();
+        CyberOpsHandler.ClearStaticRefs();
+        SofOpsHandler.ClearStaticRefs();
     }
 
     internal void TeardownReset()
@@ -193,9 +210,11 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
     private void OnDestroy() => TeardownReset();
 
+    private int lastRemoteRev = -1;
     internal void ClearRemoteState()
     {
         if (GameAccess.IsServer()) return;
+        lastRemoteRev = -1;
         domainSites.Clear();
         ownerSites.Clear();
         choiceScratch.Clear();
@@ -216,6 +235,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         int rev, WarOpsSiteView[] sites, OpsJamWire[] jams, OpsBaseWire[] bases, OpsLaunchWire[] ascents, bool opsWithoutFob = false)
     {
         if (GameAccess.IsServer()) return;
+        if (rev > 0 && lastRemoteRev > 0 && rev < lastRemoteRev) return;
+        lastRemoteRev = rev;
         SupportFrontState.SyncOpsWithoutFob(opsWithoutFob);
         launches.Clear();
         if (ascents != null) launches.AddRange(ascents);
@@ -304,7 +325,26 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         StepServer(dt, now);
     }
 
+    private bool inStepServer;
     private void StepServer(float dt, float now)
+    {
+        if (inStepServer) return;
+        inStepServer = true;
+        try
+        {
+            StepServerCore(dt, now);
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("OpsService.StepServer", ex);
+        }
+        finally
+        {
+            inStepServer = false;
+        }
+    }
+
+    private void StepServerCore(float dt, float now)
     {
         float gameTime = WarState.GameTime;
         bool dirty = dirtyFlag;
@@ -434,6 +474,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     {
         dirtyFlag = true;
         if (!GameAccess.IsServer()) return;
+        if (inStepServer) return;
+        dirtyFlag = false;
         RebuildActiveJams(WarState.GameTime);
         RebuildViewCache();
         opsRevision++;
@@ -1111,6 +1153,10 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         return false;
     }
 
+    private static readonly Dictionary<string, VehicleDefinition> vehicleDefCache = new Dictionary<string, VehicleDefinition>(StringComparer.OrdinalIgnoreCase);
+
+    internal static void ClearDefCaches() => vehicleDefCache.Clear();
+
     internal static VehicleDefinition FindVehicleDef(string[] preferredKeys, params VehicleType[] fallbackTypes)
     {
         Encyclopedia enc = Encyclopedia.i;
@@ -1120,13 +1166,21 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         {
             for (int k = 0; k < preferredKeys.Length; k++)
             {
+                string key = preferredKeys[k];
+                if (string.IsNullOrEmpty(key)) continue;
+                if (vehicleDefCache.TryGetValue(key, out VehicleDefinition cached) && cached != null &&
+                    !cached.disabled && cached.unitPrefab != null)
+                    return cached;
                 for (int i = 0; i < enc.vehicles.Count; i++)
                 {
                     VehicleDefinition v = enc.vehicles[i];
                     if (v == null || v.unitPrefab == null || v.disabled) continue;
-                    if (string.Equals(v.jsonKey, preferredKeys[k], StringComparison.OrdinalIgnoreCase) &&
-                        v.unitPrefab.TryGetComponent<GroundVehicle>(out _))
+                    if (string.Equals(v.jsonKey, key, StringComparison.OrdinalIgnoreCase) &&
+                        v.unitPrefab.TryGetComponent(out GroundVehicle gv) && gv != null && gv.UnitCommand != null)
+                    {
+                        vehicleDefCache[key] = v;
                         return v;
+                    }
                 }
             }
         }
@@ -1139,7 +1193,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
                 {
                     VehicleDefinition v = enc.vehicles[i];
                     if (v == null || v.unitPrefab == null || v.disabled) continue;
-                    if (v.vehicleType == fallbackTypes[t] && v.unitPrefab.TryGetComponent<GroundVehicle>(out _))
+                    if (v.vehicleType == fallbackTypes[t] &&
+                        v.unitPrefab.TryGetComponent(out GroundVehicle gv) && gv != null && gv.UnitCommand != null)
                         return v;
                 }
             }
@@ -1184,14 +1239,15 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         int count = 0;
         for (int i = 0; i < parts.Count; i++)
         {
-            if (parts[i].Removed) { count++; continue; }
-            if (parts[i].Damageable is UnitPart part && part != null)
+            // Ignore permanently removed/destroyed 0-HP parts so Reinforce doesn't charge Pool forever.
+            if (parts[i].Removed) continue;
+            if (parts[i].Damageable is UnitPart part && part != null && part.hitPoints > 0f)
             {
                 sum += Mathf.Clamp01(part.hitPoints / 100f);
                 count++;
             }
         }
-        return count > 0 ? Mathf.Clamp01(sum / count) : 1f;
+        return count > 0 ? Mathf.Clamp01(sum / count) : 0f;
     }
 
     private void RebuildViewCache()

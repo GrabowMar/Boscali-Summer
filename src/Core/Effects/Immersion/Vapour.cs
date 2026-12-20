@@ -10,20 +10,19 @@ namespace BoscaliSummer.Core.Effects.Immersion;
 // Everything comes from the same humidity gate; no per-aircraft particle systems and one streamed mesh.
 internal sealed class Vapour
 {
-    private const int NodeRingCapacity = 96;
-    private const int MaxPackedTrails = 48;
-    private const int VertsPerNode = 6;
-    private const int IndicesPerSegment = 24;
-    private const int ConeRings = 6;
-    private const int ConeSegments = 16;
-    private const int MaxConeCrafts = 16;
-    private const int ConeVerts = ConeRings * (ConeSegments + 1);
-    private const int ConeIndices = (ConeRings - 1) * ConeSegments * 6;
-    private const int RibbonMaxVertices = MaxPackedTrails * NodeRingCapacity * VertsPerNode;
-    private const int RibbonMaxIndices = MaxPackedTrails * (NodeRingCapacity - 1) * IndicesPerSegment;
-    private const int MaxVertices = RibbonMaxVertices + MaxConeCrafts * ConeVerts;
-    private const int MaxIndices = RibbonMaxIndices + MaxConeCrafts * ConeIndices;
+    private const int NodeRingCapacity = VapourMath.NodeRingCapacity;
+    private const int MaxPackedTrails = VapourMath.MaxPackedTrails;
+    private const int VertsPerNode = VapourMath.VertsPerNode;
+    private const int IndicesPerSegment = VapourMath.IndicesPerSegment;
+    private const int ConeRings = VapourMath.ConeRings;
+    private const int ConeSegments = VapourMath.ConeSegments;
+    private const int MaxConeCrafts = VapourMath.MaxConeCrafts;
+    private const int ConeVerts = VapourMath.ConeVerts;
+    private const int ConeIndices = VapourMath.ConeIndices;
+    private const int MaxVertices = VapourMath.MaxVertices;
+    private const int MaxIndices = VapourMath.MaxIndices;
     private const int MaxPooledTrails = 48;
+    private const int MaxDetachedTrails = VapourMath.MaxDetachedTrails;
     private const int MaxPooledCrafts = 32;
     private const float TileMeters = 12f;
     private const float NearRebuildMeters = 1500f;
@@ -120,13 +119,14 @@ internal sealed class Vapour
         public bool AnchorsReady;
     }
 
-    private readonly Dictionary<Aircraft, Craft> crafts = new Dictionary<Aircraft, Craft>(32);
+    private readonly Dictionary<int, Craft> crafts = new Dictionary<int, Craft>(32);
     private readonly Dictionary<long, VaporTrail> trails = new Dictionary<long, VaporTrail>(64);
     private readonly Dictionary<int, LoadState> loadStates = new Dictionary<int, LoadState>(32);
     private readonly List<Candidate> candidates = new List<Candidate>(32);
     private readonly List<int> loadGone = new List<int>(16);
-    private readonly List<KeyValuePair<Aircraft, Craft>> craftGone = new List<KeyValuePair<Aircraft, Craft>>(8);
+    private readonly List<KeyValuePair<int, Craft>> craftGone = new List<KeyValuePair<int, Craft>>(8);
     private readonly List<KeyValuePair<long, VaporTrail>> trailGone = new List<KeyValuePair<long, VaporTrail>>(16);
+    private readonly List<VaporTrail> detached = new List<VaporTrail>(16);
     private readonly Stack<VaporTrail> trailPool = new Stack<VaporTrail>(24);
     private readonly Stack<Craft> craftPool = new Stack<Craft>(12);
     private readonly Evaluated[] eval = new Evaluated[NodeRingCapacity];
@@ -195,7 +195,7 @@ internal sealed class Vapour
         activeCrafts = 0;
         craftGone.Clear();
         float nearSq = NearRebuildMeters * NearRebuildMeters;
-        foreach (KeyValuePair<Aircraft, Craft> pair in crafts)
+        foreach (KeyValuePair<int, Craft> pair in crafts)
         {
             Craft craft = pair.Value;
             bool seen = craft.Seen == frame;
@@ -242,9 +242,22 @@ internal sealed class Vapour
         for (int i = 0; i < trailGone.Count; i++)
         {
             trails.Remove(trailGone[i].Key);
-            if (trailPool.Count >= MaxPooledTrails) continue;
-            ResetTrail(trailGone[i].Value);
-            trailPool.Push(trailGone[i].Value);
+            RecycleTrail(trailGone[i].Value);
+        }
+        for (int i = detached.Count - 1; i >= 0; i--)
+        {
+            VaporTrail trail = detached[i];
+            trail.Active = false;
+            Expire(trail, now);
+            if (trail.Count == 0)
+            {
+                detached.RemoveAt(i);
+                RecycleTrail(trail);
+            }
+            else
+            {
+                nearGeometry = nearGeometry || EndpointNear(trail, nearSq);
+            }
         }
         if ((frame & 255) == 0 && loadStates.Count > 0)
         {
@@ -261,6 +274,11 @@ internal sealed class Vapour
         {
             foreach (VaporTrail trail in trails.Values)
                 if (trail.Count >= 2) { hasGeometry = true; break; }
+        }
+        if (!hasGeometry)
+        {
+            for (int i = 0; i < detached.Count; i++)
+                if (detached[i].Count >= 2) { hasGeometry = true; break; }
         }
         if (!hasGeometry)
         {
@@ -301,7 +319,7 @@ internal sealed class Vapour
             if (sheet > strongest) strongest = sheet;
             if (strongest < 0.015f) continue;
             float distance = Mathf.Sqrt(distSq);
-            crafts.TryGetValue(plane, out Craft existing);
+            crafts.TryGetValue(planeId, out Craft existing);
             bool active = existing != null && existing.Seen >= frame - 2 && (existing.ConeNow + existing.TipNow + existing.SheetNow) > 0.03f;
             candidates.Add(new Candidate
             {
@@ -329,7 +347,8 @@ internal sealed class Vapour
         if (rb != null && dt > 0.0005f)
         {
             Vector3 velocity = rb.linearVelocity;
-            if (state.HasPrev)
+            // Only finite-difference across consecutive frames; re-entering range after a gap must not divide stale velocity by dt.
+            if (state.HasPrev && state.Seen == frame - 1)
             {
                 Vector3 accel = (velocity - state.PrevVelocity) * (1f / (dt * 9.81f));
                 load = Vector3.Dot(accel, up) + up.y;
@@ -369,9 +388,13 @@ internal sealed class Vapour
     private void StepCraft(Candidate candidate, float dt, float now, LevelInfo level, ref bool nearGeometry)
     {
         Aircraft plane = candidate.Plane;
-        if (!crafts.TryGetValue(plane, out Craft craft))
+        if (!crafts.TryGetValue(candidate.Id, out Craft craft) || craft.Plane != plane)
         {
-            if (craftPool.Count > 0)
+            if (craft != null)
+            {
+                ResetCraft(craft);
+            }
+            else if (craftPool.Count > 0)
             {
                 craft = craftPool.Pop();
                 ResetCraft(craft);
@@ -382,7 +405,7 @@ internal sealed class Vapour
             }
             craft.Plane = plane;
             craft.Phase = PhaseFor(candidate.Id);
-            crafts[plane] = craft;
+            crafts[candidate.Id] = craft;
         }
         craft.Seen = frame;
         craft.Span = candidate.Span;
@@ -449,22 +472,13 @@ internal sealed class Vapour
     {
         if (!trails.TryGetValue(key, out VaporTrail trail))
         {
-            if (trailPool.Count > 0)
-            {
-                trail = trailPool.Pop();
-                ResetTrail(trail);
-            }
-            else
-            {
-                trail = new VaporTrail();
-            }
-            trail.Kind = kind;
-            trail.Phase = phase;
+            trail = AcquireTrail(kind, phase);
             trails[key] = trail;
         }
         trail.Seen = frame;
         trail.Span = craft.Span;
-        trail.Life = kind == TrailKind.Tip ? VapourMath.TipLifetime(craft.Span) : VapourMath.SheetLifetime;
+        float life = kind == TrailKind.Tip ? VapourMath.TipLifetime(craft.Span) : VapourMath.SheetLifetime;
+        trail.Life = life;
         GlobalPosition global = localAt.ToGlobalPosition();
         float spacing = VapourMath.NodeSpacing(craft.Span, distance, qualityScale);
         float nodeU = 0f;
@@ -475,9 +489,28 @@ internal sealed class Vapour
             if (gap < spacing) return;
             if (gap > spacing * 8f || since > (kind == TrailKind.Tip ? 0.8f : 0.45f))
             {
-                trail.Count = 0;
-                trail.Start = 0;
-                trail.Fresh = true;
+                if (trail.Count >= 2)
+                {
+                    // Detach the existing trail so it finishes fading out naturally instead of popping in one frame.
+                    trail.Active = false;
+                    if (detached.Count >= MaxDetachedTrails)
+                    {
+                        RecycleTrail(detached[0]);
+                        detached.RemoveAt(0);
+                    }
+                    detached.Add(trail);
+                    trail = AcquireTrail(kind, phase);
+                    trail.Seen = frame;
+                    trail.Span = craft.Span;
+                    trail.Life = life;
+                    trails[key] = trail;
+                }
+                else
+                {
+                    trail.Count = 0;
+                    trail.Start = 0;
+                    trail.Fresh = true;
+                }
             }
             else
             {
@@ -493,13 +526,8 @@ internal sealed class Vapour
             U = nodeU,
             Strength = strength,
         };
-        while (trail.Count >= nodeCapacity)
-        {
-            trail.Start = (trail.Start + 1) % NodeRingCapacity;
-            trail.Count--;
-        }
-        trail.Nodes[(trail.Start + trail.Count) % NodeRingCapacity] = node;
-        trail.Count++;
+        ContrailMath.RingPush(ref trail.Start, ref trail.Count, nodeCapacity, NodeRingCapacity, out int writeIndex);
+        trail.Nodes[writeIndex] = node;
         trail.Last = global;
         trail.LastBirth = now;
         trail.LastU = nodeU;
@@ -579,6 +607,13 @@ internal sealed class Vapour
                 if (trail.Active != activePass || trail.Count < 2) continue;
                 PackTrail(trail, datum, now, ref min, ref max);
             }
+            if (!activePass)
+            {
+                for (int i = 0; i < detached.Count; i++)
+                {
+                    if (detached[i].Count >= 2) PackTrail(detached[i], datum, now, ref min, ref max);
+                }
+            }
         }
 
         if (packedVertexCount == 0 || packedIndexCount == 0)
@@ -611,7 +646,7 @@ internal sealed class Vapour
         if (plane == null) return false;
         Transform t = plane.transform;
         if (t == null) return false;
-        if (packedVertexCount + ConeVerts > MaxVertices || packedIndexCount + ConeIndices > MaxIndices) return false;
+        if (!VapourMath.FitsBuffer(packedVertexCount, ConeVerts, packedIndexCount, ConeIndices)) return false;
         float span = craft.Span;
         float length = craft.Length;
         float baseRadius = VapourMath.ConeBaseRadius(span, length);
@@ -697,7 +732,7 @@ internal sealed class Vapour
         if (keep > nodeCapacity) keep = nodeCapacity;
         int neededVertices = keep * VertsPerNode;
         int neededIndices = (keep - 1) * IndicesPerSegment;
-        if (packedVertexCount + neededVertices > MaxVertices || packedIndexCount + neededIndices > MaxIndices) return;
+        if (!VapourMath.FitsBuffer(packedVertexCount, neededVertices, packedIndexCount, neededIndices)) return;
         int first = (trail.Start + (trail.Count - keep)) % NodeRingCapacity;
         Vector3 localMin = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
         Vector3 localMax = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
@@ -779,7 +814,7 @@ internal sealed class Vapour
             ref Evaluated node = ref eval[i];
             float u = node.Age01;
             float density = (tip ? VapourMath.TipDensity(u) : VapourMath.SheetDensity(u)) *
-                node.Strength * headFade * VapourMath.TailFade(i, keep);
+                node.Strength * VapourMath.HeadTipFade(i, keep, headFade) * VapourMath.TailFade(i, keep);
             float width = tip
                 ? (veil ? VapourMath.TipVeilWidth(span, u) : VapourMath.TipCoreWidth(span, u))
                 : (veil ? VapourMath.SheetVeilWidth(u) : VapourMath.SheetCoreWidth(u));
@@ -1065,6 +1100,22 @@ internal sealed class Vapour
         packedIndexCount = 0;
     }
 
+    private VaporTrail AcquireTrail(TrailKind kind, float phase)
+    {
+        VaporTrail trail = trailPool.Count > 0 ? trailPool.Pop() : new VaporTrail();
+        ResetTrail(trail);
+        trail.Kind = kind;
+        trail.Phase = phase;
+        return trail;
+    }
+
+    private void RecycleTrail(VaporTrail trail)
+    {
+        if (trailPool.Count >= MaxPooledTrails) return;
+        ResetTrail(trail);
+        trailPool.Push(trail);
+    }
+
     private static void ResetTrail(VaporTrail trail)
     {
         trail.Start = 0;
@@ -1102,12 +1153,11 @@ internal sealed class Vapour
     {
         ResetRoot();
         foreach (VaporTrail trail in trails.Values)
-        {
-            if (trailPool.Count >= MaxPooledTrails) break;
-            ResetTrail(trail);
-            trailPool.Push(trail);
-        }
+            RecycleTrail(trail);
         trails.Clear();
+        for (int i = 0; i < detached.Count; i++)
+            RecycleTrail(detached[i]);
+        detached.Clear();
         foreach (Craft craft in crafts.Values)
         {
             if (craftPool.Count >= MaxPooledCrafts) break;

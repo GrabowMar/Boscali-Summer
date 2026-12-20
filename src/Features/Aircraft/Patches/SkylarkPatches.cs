@@ -233,7 +233,7 @@ internal static class SkylarkGearSelfContactPatch
                 if (Time.time >= nextSay && GameManager.IsLocalAircraft(__instance.attachedUnit as Aircraft))
                 {
                     nextSay = Time.time + 2f;
-                    SkylarkControl.Say("COILS DRY: BATTERY " + Mathf.RoundToInt(drive.Charge * 100f) + "%");
+                    SkylarkControl.Say("COILS DRY. BATTERY " + Mathf.RoundToInt(drive.Charge * 100f) + "%");
                 }
                 return false;
             }

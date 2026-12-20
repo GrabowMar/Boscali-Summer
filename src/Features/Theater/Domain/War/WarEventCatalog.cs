@@ -229,7 +229,7 @@ internal static class WarEventCatalog
         new WarEventDef(
             "ceasefire_ultimatum", "Ceasefire ultimatum", "ceasefire_ultimatum",
             WarEventCategory.Political, WarEventTier.Super, WarEventTarget.All, 180f,
-            "Diplomatic mediators have set a deadline. Both headquarters release stockpiled materiel to gain leverage before talks fix the front lines.",
+            "Diplomatic mediators have set a deadline. Both headquarters release stockpiled materiel to gain an edge before talks fix the front lines.",
             new WarEventMod("readiness", 1.20f, "READINESS"),
             new WarEventMod("pool_income", 1.25f, "POOL"),
             new WarEventMod("ops_cost", 0.80f, "OPS COST")),

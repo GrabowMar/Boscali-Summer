@@ -32,6 +32,7 @@ internal sealed class SupportModule : FeatureModule
         typeof(SpaceOrbitalInterceptPatch),
         typeof(SpaceOrbitalDisarmPatch),
         typeof(SpaceOrbitalSnapshotPatch),
+        typeof(OpsTruckDrivePatch),
     };
 
     public override string Id => "support";
@@ -58,6 +59,8 @@ internal sealed class SupportModule : FeatureModule
         opsService.RegisterHandler(new FiresOpsHandler());
         opsService.RegisterHandler(new SpaceOpsHandler());
         ctx.OnTeardown(opsService.TeardownReset);
+        ctx.OnTeardown(OpsTruckDrivePatch.Clear);
+        ctx.OnTeardown(SpaceBundleCache.ResetCache);
         Sa74ControlState.BindOrbitalPayload(SpaceBundleCache.BuildPayload);
         ctx.OnTeardown(() => Sa74ControlState.BindOrbitalPayload(null));
 

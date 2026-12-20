@@ -10,14 +10,15 @@ namespace BoscaliSummer.Core.Effects.Immersion;
 // tiled UV0, colour/alpha by age, streamed into one dynamic mesh in Datum-local space.
 internal sealed class Contrails
 {
-    private const int NodeRingCapacity = 256;
-    private const int MaxPackedTrails = 40;
-    private const int VertsPerNode = 6;      // two strips (core, veil) x three columns each
-    private const int IndicesPerSegment = 24; // two strips x two quads x two triangles x three indices
-    private const int MaxVertices = MaxPackedTrails * NodeRingCapacity * VertsPerNode;
-    private const int MaxIndices = MaxPackedTrails * (NodeRingCapacity - 1) * IndicesPerSegment;
+    private const int NodeRingCapacity = ContrailMath.NodeRingCapacity;
+    private const int MaxPackedTrails = ContrailMath.MaxPackedTrails;
+    private const int VertsPerNode = ContrailMath.VertsPerNode;      // two strips (core, veil) x three columns each
+    private const int IndicesPerSegment = ContrailMath.IndicesPerSegment; // two strips x two quads x two triangles x three indices
+    private const int MaxVertices = ContrailMath.MaxVertices;
+    private const int MaxIndices = ContrailMath.MaxIndices;
     private const float TileMeters = 70f;
     private const int MaxPooledTrails = 48;
+    private const int MaxDetachedTrails = ContrailMath.MaxDetachedTrails;
     private const float NearRebuildMeters = 1500f;
     private const float FarRebuildInterval = 0.033f;
     private const float MinEmitRpm = 0.2f;
@@ -91,6 +92,7 @@ internal sealed class Contrails
     private readonly List<Candidate> candidates = new List<Candidate>(64);
     private readonly List<int> pruneKeys = new List<int>(16);
     private readonly List<KeyValuePair<int, Trail>> trailScratch = new List<KeyValuePair<int, Trail>>(48);
+    private readonly List<Trail> detached = new List<Trail>(16);
     private readonly Stack<Trail> trailPool = new Stack<Trail>(24);
     private readonly Evaluated[] eval = new Evaluated[NodeRingCapacity];
     private readonly Plane[] frustumPlanes = new Plane[6];
@@ -119,11 +121,24 @@ internal sealed class Contrails
     private Vector3 toSunDatum = Vector3.up;
     private float pixelWorldScale;
     private float sunStrength;
+    private float sunElevationDeg = 45f;
     private float sunR, sunG, sunB;
     private float ambientR, ambientG, ambientB;
+    private float trailSunStrength;
+    private float trailSunR, trailSunG, trailSunB;
+    private float trailAmbientR, trailAmbientG, trailAmbientB;
 
     internal int Emitters => activeEmitters;
-    internal int Nodes { get { int count = 0; foreach (Trail trail in trails.Values) count += trail.Count; return count; } }
+    internal int Nodes
+    {
+        get
+        {
+            int count = 0;
+            foreach (Trail trail in trails.Values) count += trail.Count;
+            for (int i = 0; i < detached.Count; i++) count += detached[i].Count;
+            return count;
+        }
+    }
     internal int Vertices => packedVertexCount;
 
     internal void Tick(Camera eye, bool enabled, float light, float humidity01, float now, LevelInfo level)
@@ -172,15 +187,34 @@ internal sealed class Contrails
             Trail trail = trailScratch[i].Value;
             if (trail.Count != 0 || trail.Active) continue;
             trails.Remove(key);
-            if (trailPool.Count >= MaxPooledTrails) continue;
-            ResetTrail(trail);
-            trailPool.Push(trail);
+            RecycleTrail(trail);
+        }
+        float nearSq = NearRebuildMeters * NearRebuildMeters;
+        for (int i = detached.Count - 1; i >= 0; i--)
+        {
+            Trail trail = detached[i];
+            trail.Active = false;
+            Expire(trail, now, life);
+            if (trail.Count == 0)
+            {
+                detached.RemoveAt(i);
+                RecycleTrail(trail);
+            }
+            else
+            {
+                nearGeometry = nearGeometry || EndpointNear(trail, nearSq);
+            }
         }
         if ((frame & 255) == 0 && nozzleCache.Count > 0) PruneNozzles();
 
         bool hasGeometry = false;
         foreach (Trail trail in trails.Values)
             if (trail.Count >= 2) { hasGeometry = true; break; }
+        if (!hasGeometry)
+        {
+            for (int i = 0; i < detached.Count; i++)
+                if (detached[i].Count >= 2) { hasGeometry = true; break; }
+        }
         if (!hasGeometry)
         {
             DisableRenderer();
@@ -271,17 +305,7 @@ internal sealed class Contrails
         int id = candidate.Id;
         if (!trails.TryGetValue(id, out Trail trail))
         {
-            if (trailPool.Count > 0)
-            {
-                trail = trailPool.Pop();
-                ResetTrail(trail);
-                trail.Phase = PhaseFor(id);
-                trail.Span = candidate.Span;
-            }
-            else
-            {
-                trail = new Trail { Phase = PhaseFor(id), Span = candidate.Span };
-            }
+            trail = AcquireTrail(PhaseFor(id), candidate.Span);
             trails[id] = trail;
         }
         trail.Seen = frame;
@@ -298,9 +322,26 @@ internal sealed class Contrails
             }
             if (gap > spacing * 8f || since > EmitStateGap)
             {
-                trail.Count = 0;
-                trail.Start = 0;
-                trail.Fresh = true;
+                if (trail.Count >= 2)
+                {
+                    // Detach the existing ribbon so it fades naturally instead of popping out in one frame.
+                    trail.Active = false;
+                    if (detached.Count >= MaxDetachedTrails)
+                    {
+                        RecycleTrail(detached[0]);
+                        detached.RemoveAt(0);
+                    }
+                    detached.Add(trail);
+                    trail = AcquireTrail(PhaseFor(id), candidate.Span);
+                    trail.Seen = frame;
+                    trails[id] = trail;
+                }
+                else
+                {
+                    trail.Count = 0;
+                    trail.Start = 0;
+                    trail.Fresh = true;
+                }
             }
             else
             {
@@ -317,18 +358,29 @@ internal sealed class Contrails
             Strength = candidate.Strength,
             Span = candidate.Span,
         };
-        while (trail.Count >= cap)
-        {
-            trail.Start = (trail.Start + 1) % NodeRingCapacity;
-            trail.Count--;
-        }
-        trail.Nodes[(trail.Start + trail.Count) % NodeRingCapacity] = node;
-        trail.Count++;
+        ContrailMath.RingPush(ref trail.Start, ref trail.Count, cap, NodeRingCapacity, out int writeIndex);
+        trail.Nodes[writeIndex] = node;
         trail.Last = candidate.Global;
         trail.LastBirth = now;
         trail.LastU = nodeU;
         trail.Span = candidate.Span;
         trail.Fresh = false;
+    }
+
+    private Trail AcquireTrail(float phase, float span)
+    {
+        Trail trail = trailPool.Count > 0 ? trailPool.Pop() : new Trail();
+        ResetTrail(trail);
+        trail.Phase = phase;
+        trail.Span = span;
+        return trail;
+    }
+
+    private void RecycleTrail(Trail trail)
+    {
+        if (trailPool.Count >= MaxPooledTrails) return;
+        ResetTrail(trail);
+        trailPool.Push(trail);
     }
 
     private static void ResetTrail(Trail trail)
@@ -388,7 +440,9 @@ internal sealed class Contrails
         Light sun = level != null ? level.sun : null;
         if (sun != null)
         {
-            Vector3 toSun = datum.InverseTransformDirection(-sun.transform.forward);
+            Vector3 toSunWorld = -sun.transform.forward;
+            sunElevationDeg = Mathf.Asin(Mathf.Clamp(toSunWorld.y, -1f, 1f)) * Mathf.Rad2Deg;
+            Vector3 toSun = datum.InverseTransformDirection(toSunWorld);
             toSunDatum = toSun.sqrMagnitude > 0.0001f ? toSun.normalized : Vector3.up;
             sunStrength = Mathf.Clamp01(Mathf.Clamp(sun.intensity, 0f, 2f) * 0.46f);
             Color shade = sun.color;
@@ -399,6 +453,7 @@ internal sealed class Contrails
         else
         {
             toSunDatum = Vector3.up;
+            sunElevationDeg = -90f;
             sunStrength = 0f;
             sunR = sunG = sunB = 0f;
         }
@@ -415,6 +470,13 @@ internal sealed class Contrails
             {
                 if (trail.Active != activePass || trail.Count < 2) continue;
                 PackTrail(trail, datum, now, life, ref min, ref max);
+            }
+            if (!activePass)
+            {
+                for (int i = 0; i < detached.Count; i++)
+                {
+                    if (detached[i].Count >= 2) PackTrail(detached[i], datum, now, life, ref min, ref max);
+                }
             }
         }
 
@@ -453,7 +515,7 @@ internal sealed class Contrails
         if (keepByLod < keep) keep = keepByLod;
         int neededVertices = keep * VertsPerNode;
         int neededIndices = (keep - 1) * IndicesPerSegment;
-        if (packedVertexCount + neededVertices > MaxVertices || packedIndexCount + neededIndices > MaxIndices) return;
+        if (!ContrailMath.FitsBuffer(packedVertexCount, neededVertices, packedIndexCount, neededIndices)) return;
 
         int first = (trail.Start + (trail.Count - keep)) % NodeRingCapacity;
         Vector3 localMin = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
@@ -466,8 +528,9 @@ internal sealed class Contrails
             if (age < 0f) age = 0f;
             float u = life > 0f ? Mathf.Clamp01(age / life) : 1f;
             ContrailMath.Turbulence(node.BirthTime, age, trail.Phase, node.Span, out float tx, out float ty, out float tz);
+            ContrailMath.CrowMeander(node.U * TileMeters, age, trail.Phase, node.Span, out float cx, out float cy, out float cz);
             float sink = ContrailMath.Sink(age, node.Span);
-            Vector3 drift = node.Wind * age + new Vector3(tx, ty - sink, tz);
+            Vector3 drift = node.Wind * age + new Vector3(tx + cx, ty + cy - sink, tz + cz);
             GlobalPosition current = node.Birth + drift;
             Vector3 local = datum.InverseTransformPoint(current.ToLocalPosition());
             eval[i] = new Evaluated
@@ -523,6 +586,18 @@ internal sealed class Contrails
             eval[i].Side = side;
         }
 
+        float elevAtAlt = sunElevationDeg + ContrailMath.HorizonDipDeg(trail.Last.y);
+        ContrailMath.SunColorAtContrail(elevAtAlt, out float rampR, out float rampG, out float rampB);
+        float rampMix = ContrailMath.Smooth01((15f - elevAtAlt) / 10f);
+        trailSunR = Mathf.Lerp(sunR, rampR, rampMix);
+        trailSunG = Mathf.Lerp(sunG, rampG, rampMix);
+        trailSunB = Mathf.Lerp(sunB, rampB, rampMix);
+        trailSunStrength = elevAtAlt <= -3.5f ? 0f : Mathf.Max(sunStrength, ContrailMath.TwilightLift(elevAtAlt));
+        float silhouetteMix = ContrailMath.SilhouetteMix(elevAtAlt);
+        trailAmbientR = Mathf.Lerp(ambientR, 0.22f, silhouetteMix);
+        trailAmbientG = Mathf.Lerp(ambientG, 0.27f, silhouetteMix);
+        trailAmbientB = Mathf.Lerp(ambientB, 0.36f, silhouetteMix);
+
         float headFade = ContrailMath.HeadFade(trail.Active, now - trail.LastBirth);
         AppendStrip(keep, false, headFade, ref min, ref max);
         AppendStrip(keep, true, headFade, ref min, ref max);
@@ -539,8 +614,10 @@ internal sealed class Contrails
             ref Evaluated node = ref eval[i];
             float u = node.Age01;
             float density = (veil ? ContrailMath.DensityVeil(u) : ContrailMath.DensityCore(u)) *
-                node.Strength * headFade * ContrailMath.TailFade(i, keep);
+                node.Strength * ContrailMath.HeadTipFade(i, keep, headFade) * ContrailMath.TailFade(i, keep);
             float width = ContrailMath.Width(node.Span, veil, u);
+            float refWidth = ContrailMath.Width(node.Span, veil, 0.15f);
+            density *= Mathf.Lerp(1f, ContrailMath.OpticalDepthScale(refWidth, width), ContrailMath.Smooth01((u - 0.15f) / 0.20f));
             float dist = (node.Pos - eyeDatumLocal).magnitude;
             float pixelWorld = orthographicCamera ? 0f : pixelWorldScale * dist;
             float visibleWidth = ContrailMath.MinWidth(width, pixelWorld, ContrailMath.MinScreenPixels, out float widthAlpha);
@@ -550,12 +627,12 @@ internal sealed class Contrails
             Vector3 toNode = dist > 0.001f ? (node.Pos - eyeDatumLocal) * (1f / dist) : Vector3.forward;
             float forward = Mathf.Clamp01(Vector3.Dot(toNode, toSunDatum));
             float scatter = forward * forward * forward;
-            alpha = Mathf.Clamp01(alpha * (0.82f + 0.30f * scatter * sunStrength));
+            alpha = Mathf.Clamp01(alpha * (0.82f + 0.30f * scatter * trailSunStrength));
             float sunSide = Vector3.Dot(node.Side, toSunDatum);
             float acrossCenter = veil ? Mathf.Sin(node.U * 0.9f + node.BirthTime * 0.13f) * width * 0.12f : 0f;
             Vector3 center = node.Pos + node.Side * acrossCenter;
             float half = visibleWidth * 0.5f;
-            float lightTerm = sunStrength * (0.74f + 0.26f * scatter);
+            float lightTerm = trailSunStrength * (0.74f + 0.26f * scatter);
             for (int col = 0; col < 3; col++)
             {
                 float across = col - 1f;
@@ -564,9 +641,9 @@ internal sealed class Contrails
                 Vector3 p = center + node.Side * (half * across);
                 ref ContrailVertex vertex = ref vertices[packedVertexCount + col];
                 vertex.X = p.x; vertex.Y = p.y; vertex.Z = p.z;
-                vertex.R = Byte(ambientR + sunR * lightTerm * sunShade);
-                vertex.G = Byte(ambientG + sunG * lightTerm * sunShade);
-                vertex.B = Byte(ambientB + sunB * lightTerm * sunShade);
+                vertex.R = Byte(trailAmbientR + trailSunR * lightTerm * sunShade);
+                vertex.G = Byte(trailAmbientG + trailSunG * lightTerm * sunShade);
+                vertex.B = Byte(trailAmbientB + trailSunB * lightTerm * sunShade);
                 vertex.A = Byte(alpha * edgeAlpha);
                 vertex.U = node.U + uOffset;
                 vertex.V = vStart + (col * 0.5f) * 0.44f;
@@ -770,12 +847,11 @@ internal sealed class Contrails
     {
         ResetRoot();
         foreach (Trail trail in trails.Values)
-        {
-            if (trailPool.Count >= MaxPooledTrails) break;
-            ResetTrail(trail);
-            trailPool.Push(trail);
-        }
+            RecycleTrail(trail);
         trails.Clear();
+        for (int i = 0; i < detached.Count; i++)
+            RecycleTrail(detached[i]);
+        detached.Clear();
         nozzleCache.Clear();
         candidates.Clear();
         pruneKeys.Clear();

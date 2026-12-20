@@ -58,6 +58,8 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
     private Vignette radiationVignette;
     private float radiationGrainBase;
     private Light flashLight;
+    private Light capBounceLight;
+    private bool capLightRegistered;
     private float flashExposure, winterBlend, falloutBlend, darkBlend, fireBlend, nightBlend;
     private Color beforeFogColor, writtenFogColor, beforeSunColor, writtenSunColor;
     private float radiationStrength, beforeFog, writtenFog, beforeAmbient, writtenAmbient, beforeSun, writtenSun;
@@ -378,6 +380,13 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         flashLight.type = LightType.Directional; flashLight.shadows = LightShadows.None;
         flashLight.color = new Color(1f, .91f, .73f); flashLight.intensity = 0f;
         lightObject.AddComponent<Sa74MoonCookieLift>();
+        var bounceObject = new GameObject("SA-74N cap bounce light");
+        bounceObject.transform.SetParent(dressing.transform, false);
+        capBounceLight = bounceObject.AddComponent<Light>();
+        capBounceLight.type = LightType.Point; capBounceLight.shadows = LightShadows.None;
+        capBounceLight.color = new Color(1f, .91f, .72f); capBounceLight.intensity = 0f;
+        capBounceLight.range = 120000f; capBounceLight.enabled = false;
+        capLightRegistered = false;
         ashFall = new Sa74AshFall();
         CreateGeiger();
     }
@@ -533,6 +542,9 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         Vector3 source = Vector3.zero, emberSource = Vector3.zero;
         Site bestFlashSite = null;
         float bestFlashPulse = 0f;
+        float bestFlashAge = 0f;
+        Site bestBounceSite = null;
+        float bestBounceScore = 0f, bestBounceAge = 0f, bestBouncePulse = 0f, bestBounceIon = 0f, bestBounceEmber = 0f;
         float shockRadius = ShockRadius;
         radiationStrength = 0f;
         flashExposure = fireBlend = 0f;
@@ -549,6 +561,18 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             {
                 bestFlashPulse = pulse;
                 bestFlashSite = site;
+                bestFlashAge = age;
+            }
+            float bounceEmber = Sa74CloudKinematics.Evaluate(age, site.YieldKilotons, site.BurstHeightM).EmberStrength * 0.25f;
+            float bounceScore = Mathf.Max(pulse, bounceEmber);
+            if (age < 180f && bounceScore > bestBounceScore)
+            {
+                bestBounceScore = bounceScore;
+                bestBounceSite = site;
+                bestBounceAge = age;
+                bestBouncePulse = pulse;
+                bestBounceIon = ion;
+                bestBounceEmber = bounceEmber;
             }
             float fire = Sa74Flash.Firestorm(age);
             fireBlend = Mathf.Max(fireBlend, fire);
@@ -614,7 +638,12 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
 
         if (grade != null)
         {
-            grade.postExposure.Override(flashExposure + AtmosphereExposure);
+            // Keep the prompt dazzle beat briefly, then yield thermal exposure control to ExposureController stop-down.
+            float promptDazzle = bestFlashSite != null ? Sa74Flash.Dazzle(bestFlashAge) : 0f;
+            float displayFlash = Mathf.Min(flashExposure, Mathf.Lerp(0.45f, 6.0f, promptDazzle));
+            float totalExposure = displayFlash + AtmosphereExposure;
+            if (Mathf.Abs(totalExposure) > 0.005f) grade.postExposure.Override(totalExposure);
+            else grade.postExposure.overrideState = false;
 
             // Grey-brown ash winter with balanced warm firestorm dusk so anvil whites, blue lightning & embers keep contrast.
             // The fire's cast stays light: a grade has no distance falloff, so a strong one turns the far haze and horizon tan
@@ -634,10 +663,10 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             radiationGrain.intensity.Override(radiationGrainBase + .03f * darkBlend);
             radiationVignette.intensity.Override((.14f * darkBlend + .06f * fireBlend) * (1f - .5f * nightBlend) + .08f * combinedRadiation);
             bloom.active = illumination > .008f || veil > .01f;
-            float bloomAmount = Mathf.Min(illumination * 1.5f + veil * 4f, 6.5f);
+            float bloomAmount = Mathf.Min(illumination * 0.85f + veil * 2.2f, 3.2f);
             if (reducedFlashes) bloomAmount = Mathf.Min(bloomAmount, 0.70f);
             bloom.intensity.Override(bloomAmount);
-            bloom.scatter.Override(Mathf.Lerp(.72f, .94f, veil)); // the veil spreads wide while the display is pegged
+            bloom.scatter.Override(Mathf.Lerp(.62f, .86f, veil)); // controlled glare without full-screen milky whiteout
         }
 
         if (flashLight != null)
@@ -645,7 +674,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             bool flash = illumination > .008f, glowing = !flash && ember > .008f;
             Vector3 lightSource = flash ? source : emberSource;
             flashLight.enabled = flash || glowing;
-            flashLight.intensity = flash ? Mathf.Min(illumination * 4.5f + veil * 4f, 14f) : Mathf.Min(ember * 2.2f, 2.5f);
+            flashLight.intensity = flash ? Mathf.Min(illumination * 2.0f + veil * 2.4f, 6.0f) : Mathf.Min(ember * 1.8f, 2.2f);
             // Peak 1: actinic blue-white -> Peak 2: warm white-gold -> firestorm crimson-orange underglow.
             Color actinic = new Color(0.74f, 0.90f, 1.0f);
             Color warmGold = new Color(1.0f, 0.91f, 0.72f);
@@ -653,6 +682,40 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
             flashLight.color = flash ? Color.Lerp(warmGold, actinic, Mathf.Clamp01(actinicMix * 1.4f)) : emberGlow;
             if (camera != null && (flash || glowing) && (camera.transform.position - lightSource).sqrMagnitude > .001f)
                 flashLight.transform.rotation = Quaternion.LookRotation(camera.transform.position - lightSource);
+        }
+
+        if (capBounceLight != null)
+        {
+            // Drive native ExposureController stop-down and terrain/aircraft bounce light from a single rising point light.
+            bool activeBounce = !reducedFlashes && bestBounceSite != null && bestBounceScore > 0.005f;
+            if (activeBounce)
+            {
+                if (!capLightRegistered)
+                {
+                    ExposureController.RegisterBrightLight(capBounceLight);
+                    capLightRegistered = true;
+                }
+                float bScale = Sa74BlastShape.YieldScale(bestBounceSite.YieldKilotons);
+                Sa74CloudSample bKin = Sa74CloudKinematics.Evaluate(bestBounceAge, bestBounceSite.YieldKilotons, bestBounceSite.BurstHeightM);
+                Vector3 gzLocal = bestBounceSite.Position.ToLocalPosition();
+                float groundY = gzLocal.y - bestBounceSite.GroundClearance;
+                float bounceAlt = Mathf.Max(800f * bScale, Mathf.Max(bestBounceSite.BurstHeightM, bKin.CapAltitude * 0.50f));
+                capBounceLight.transform.position = new Vector3(gzLocal.x, groundY + bounceAlt, gzLocal.z);
+                capBounceLight.range = Mathf.Clamp(80000f * bScale, 80000f, 160000f);
+                float peakIntensity = Mathf.Clamp(2.5e9f * bScale * bScale, 5e7f, 4.5e9f);
+                capBounceLight.intensity = peakIntensity * Mathf.Clamp01(bestBounceScore);
+                Color bActinic = new Color(0.76f, 0.90f, 1.0f);
+                Color bGold = new Color(1.0f, 0.90f, 0.68f);
+                Color bEmber = new Color(1.0f, 0.48f, 0.18f);
+                Color bWarm = bestBouncePulse >= bestBounceEmber ? bGold : Color.Lerp(bEmber, bGold, Mathf.Clamp01(bestBouncePulse / Mathf.Max(bestBounceEmber, 1e-4f)));
+                capBounceLight.color = Color.Lerp(bWarm, bActinic, Mathf.Clamp01(bestBounceIon * 1.4f));
+                capBounceLight.enabled = true;
+            }
+            else
+            {
+                capBounceLight.intensity = 0f;
+                capBounceLight.enabled = false;
+            }
         }
 
         if (geiger != null)
@@ -710,7 +773,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         ashFall = null;
         if (profile != null) { foreach (VolumeComponent component in profile.components) UnityEngine.Object.Destroy(component); UnityEngine.Object.Destroy(profile); }
         FxVoiceBus.EndLoop("sa74-geiger"); FxVoiceBus.EndLoop("sa74-aftermath");
-        dressing = null; profile = null; volume = null; grade = null; balance = null; split = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null;
+        dressing = null; profile = null; volume = null; grade = null; balance = null; split = null; bloom = null; radiationGrain = null; radiationVignette = null; radiationGrainBase = 0f; flashLight = null; capBounceLight = null; capLightRegistered = false;
         geiger = null; crackle = null; wasteland = null; wastelandLevel = 0f;
         flashExposure = winterBlend = falloutBlend = darkBlend = fireBlend = radiationStrength = 0f;
         Sites.Clear(); Events = 0;
@@ -1018,7 +1081,7 @@ internal sealed class Sa74FalloutTerrain
         if (Datum.origin == null) return;
 
         bool isWater = site.IsWaterBurst || isWaterSurface;
-        bool isAirburst = !isWater && zones.Crater <= 1f;
+        bool isAirburst = !isWater && (zones.Crater <= 1f || site.BurstHeightM > zones.FireballMax * 1.2f);
         float scarRadius = isWater
             ? Mathf.Clamp(zones.FireballMax * 2.4f, 3000f, 14000f)
             : isAirburst

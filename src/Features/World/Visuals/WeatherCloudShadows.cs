@@ -106,14 +106,14 @@ internal sealed class WeatherCloudShadows
             target = result.Pixels;
             centreX = result.CentreX;
             centreZ = result.CentreZ;
-            // The bake read whatever CloudClearance snapshot was live on the worker; if a blast was added or removed while
-            // it baked, schedule one debounced rebake against the snapshot that was actually used.
-            if (CloudClearance.Revision != result.ClearanceRevision) clearanceDirty = true;
-            // The fresh bake already contains the clearance snapshot it used; remember whether those blasts touch this
-            // cookie so a later removal/expiry is detected against the centre the cookie was baked around.
+            // Remember whether live blasts touch this cookie, and only schedule a debounced rebake for an
+            // in-flight revision change when a blast inside the cookie footprint was added, moved or removed.
             Vector3 right = CookieRight(light, out Vector3 up);
-            clearanceTouched = CloudShadowCadence.AnyTouchesCookie(CloudClearance.Current, centreX, centreZ,
+            bool nowTouches = CloudShadowCadence.AnyTouchesCookie(CloudClearance.Current, centreX, centreZ,
                 Span * 0.5f, right.x, right.y, right.z, up.x, up.y, up.z);
+            if (CloudClearance.Revision != result.ClearanceRevision && (nowTouches || clearanceTouched))
+                clearanceDirty = true;
+            clearanceTouched = nowTouches;
             blendStart = now;
             nextUpload = 0f;
         }

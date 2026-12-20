@@ -79,7 +79,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private static byte[] sharedDetailNoise;
     private static byte[] sharedSteerField;
     private static int generatingNoise;
-    private static int warmNoiseRetryAt;
+    private static long warmNoiseRetryAt;
     private static Mesh cube;
 
     private readonly ManualLogSource logger;
@@ -157,7 +157,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     internal static void WarmNoise()
     {
         if (Volatile.Read(ref sharedNoise) != null) return;
-        if (unchecked(Environment.TickCount - Volatile.Read(ref warmNoiseRetryAt)) < 0) return;
+        if (System.Diagnostics.Stopwatch.GetTimestamp() < Volatile.Read(ref warmNoiseRetryAt)) return;
         if (Interlocked.CompareExchange(ref generatingNoise, 1, 0) != 0) return;
 
         var results = new byte[3][];
@@ -176,14 +176,14 @@ internal sealed class WeatherVolumeDressing : IClientEffect
                 Volatile.Write(ref sharedDetailNoise, null);
                 Volatile.Write(ref sharedSteerField, null);
                 Volatile.Write(ref sharedNoise, null);
-                Volatile.Write(ref warmNoiseRetryAt, unchecked(Environment.TickCount + 3000));
+                Volatile.Write(ref warmNoiseRetryAt, System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * 3L);
             }
             else
             {
                 Volatile.Write(ref sharedDetailNoise, results[0]);
                 Volatile.Write(ref sharedSteerField, results[1]);
                 Volatile.Write(ref sharedNoise, results[2]);
-                Volatile.Write(ref warmNoiseRetryAt, 0);
+                Volatile.Write(ref warmNoiseRetryAt, 0L);
             }
             Interlocked.Exchange(ref generatingNoise, 0);
         }
