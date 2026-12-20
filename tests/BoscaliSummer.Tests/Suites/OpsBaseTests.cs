@@ -414,6 +414,37 @@ internal static class OpsBaseTests
             TestRunner.Assert(!OpsBaseLayout.FitsTruckPad(pad, 20f, 12.6f, 0f, OpsBaseLayout.MaxTruckHalfW, OpsBaseLayout.MaxTruckHalfL), "oversized AFV/SPAAG rejected when shifted 2.6 m longitudinally");
         });
 
+        TestRunner.Run("OpsBaseLayout adaptive micro-nudge siting, ApproachClear, and ScorePlots flatness ranking", () =>
+        {
+            var flat = new Ground();
+            var plots = new List<OpsPlot>();
+            TestRunner.Assert(OpsBaseLayout.PlanAll(flat, OpsBaseLayout.FullBase, 19, plots), "flat open ground plans FullBase");
+            TestRunner.Assert(OpsBaseLayout.ApproachClear(flat), "flat ground has clear approach corridor");
+            float flatScore = OpsBaseLayout.ScorePlots(flat, plots, out float flatSpread);
+            TestRunner.Assert(flatSpread < 0.01f, "flat ground spread is zero");
+
+            var gentle = new Ground { Height = (_, z) => 0.04f * z };
+            float gentleScore = OpsBaseLayout.ScorePlots(gentle, plots, out _);
+            TestRunner.Assert(gentleScore > flatScore, "ScorePlots ranks flat ground strictly better than sloped ground");
+
+            var cutRear = new Ground { Blocked = (x, z) => MathF.Abs(x) < 4f && z < -48f && z > -56f };
+            TestRunner.Assert(!OpsBaseLayout.ApproachClear(cutRear), "ApproachClear flags blocked rear lane");
+            float cutScore = OpsBaseLayout.ScorePlots(cutRear, plots, out _);
+            TestRunner.Assert(cutScore > flatScore + 3.0f, "ScorePlots penalizes blocked approach lane");
+
+            // Pepper a band-1 spot with small boulders right on plot[1]'s centre: micro-nudge fallback still places all 10 modules!
+            OpsPlot target = plots[1];
+            var bouldered = new Ground
+            {
+                Blocked = (x, z) => MathF.Abs(x - target.X) < 3.5f && MathF.Abs(z - target.Z) < 3.5f,
+            };
+            var nudged = new List<OpsPlot>();
+            TestRunner.Assert(OpsBaseLayout.PlanAll(bouldered, OpsBaseLayout.FullBase, 19, nudged), "micro-nudge fallback still fits all 10 modules around local boulders");
+            TestRunner.AssertEqual(OpsBaseLayout.FullBase.Length, nudged.Count, "all modules placed with micro-nudge");
+            for (int i = 0; i < nudged.Count; i++)
+                TestRunner.Assert(!bouldered.Blocked(nudged[i].X, nudged[i].Z), $"{nudged[i].Module} pad clears the boulder");
+        });
+
         TestRunner.Run("OpsBaseLayout transforms: radial plots orient props outward and mirror left/right sides", () =>
         {
             var east = new OpsPlot(OpsModule.Battery, 1, 1, 28.5f, 0f, 0f);

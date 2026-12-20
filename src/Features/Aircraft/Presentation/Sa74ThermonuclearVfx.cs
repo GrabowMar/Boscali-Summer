@@ -254,7 +254,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
             wilsonXf.position = new Vector3(gzLocal.x, groundLocalY + site.BurstHeightM, gzLocal.z);
             wilsonXf.localScale = Vector3.one * kin.WilsonRadius;
             ApplyShockProps(wilsonMat, wilsonIsCustom, new Color(0.92f, 0.97f, 1.04f, 1f),
-                kin.WilsonAlpha * globalFade * 0.24f, 2.6f, 5.5f, scrollTime, 60f, 0f, groundLocalY);
+                kin.WilsonAlpha * globalFade * 0.14f, 2.8f, 5.5f, scrollTime, 60f, 0f, groundLocalY);
         }
         else SetActive(wilsonRnd, false);
 
@@ -523,7 +523,8 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
                 Vector3 toCam = cam.transform.position - groundOrigin;
                 float camDistXZ = Mathf.Sqrt(toCam.x * toCam.x + toCam.z * toCam.z);
                 float clearance = Mathf.Max(0f, toCam.y - 1200f) * 2f;
-                nearSurgeFade = Mathf.Lerp(0.18f, 1f, Scalar.SmoothStep(surgeRadius * 0.30f, surgeRadius * 1.45f, camDistXZ + clearance));
+                // Fade base surge completely to zero when camera sits inside the dust wall so ground views never hit an opaque brown curtain.
+                nearSurgeFade = Scalar.SmoothStep(surgeRadius * 0.50f, surgeRadius * 1.65f, camDistXZ + clearance);
             }
             baseSurgePs.transform.position = groundOrigin + Vector3.up * 18f;
             baseSurgeShape.radius = surgeRadius;
@@ -561,10 +562,21 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         if (waterMistPs != null)
         {
             float mistRate = site.IsWaterBurst ? Scalar.SmoothStep(0.4f, 3f, age) * (1f - Scalar.SmoothStep(65f, 165f, age)) * globalFade : 0f;
+            float mistRadius = Mathf.Clamp(2200f * yScale + age * 115f * yScale, 1200f, 18000f);
+            float nearMistFade = 1f;
+            CameraStateManager mistCams = SceneSingleton<CameraStateManager>.i;
+            Camera mistCam = mistCams != null ? mistCams.mainCamera : null;
+            if (mistCam != null)
+            {
+                Vector3 toCam = mistCam.transform.position - groundOrigin;
+                float camDistXZ = Mathf.Sqrt(toCam.x * toCam.x + toCam.z * toCam.z);
+                float clearance = Mathf.Max(0f, toCam.y - 1000f) * 2f;
+                nearMistFade = Scalar.SmoothStep(mistRadius * 0.45f, mistRadius * 1.50f, camDistXZ + clearance);
+            }
             waterMistPs.transform.position = groundOrigin + Vector3.up * 35f;
-            waterMistShape.radius = Mathf.Clamp(2200f * yScale + age * 115f * yScale, 1200f, 18000f);
-            waterMistMain.startColor = new Color(0.92f, 0.96f, 1f, 0.62f);
-            waterMistEmit.rateOverTimeMultiplier = mistRate * 40f * pScale;
+            waterMistShape.radius = mistRadius;
+            waterMistMain.startColor = new Color(0.92f, 0.96f, 1f, 0.55f * nearMistFade);
+            waterMistEmit.rateOverTimeMultiplier = mistRate * 40f * pScale * nearMistFade;
         }
 
         // Layer 6 & 7: Billowing mushroom puff clusters. Volumetric clouds blend in faint cap-skirt and stem-collar

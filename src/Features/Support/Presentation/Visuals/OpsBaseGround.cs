@@ -17,10 +17,10 @@ namespace BoscaliSummer.Features.Support.Visuals;
 /// </summary>
 internal static class OpsBaseGround
 {
-    private const int GridN = 28;
+    private const int GridN = 40;
     private const int TexSize = 256;
-    private const float LiftM = 0.045f;
-    private const float EdgeSinkM = -0.18f;
+    private const float LiftM = 0.055f;
+    private const float EdgeSinkM = -0.22f;
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
@@ -63,7 +63,8 @@ internal static class OpsBaseGround
         float cz = 0.5f * (minZ + maxZ);
 
         Vector3 originLocal = OpsService.World(w.X, w.Z, w.Heading, 0f, 0f).ToLocalPosition();
-        Mesh mesh = BuildDrapedGrid(w, cx, cz, halfSpan, originLocal);
+        var terrain = new OpsTerrain(w.X, w.Z, w.Heading);
+        Mesh mesh = BuildDrapedGrid(w, terrain, cx, cz, halfSpan, originLocal);
         Texture2D albedo = BuildWearTexture(w, plots, cx, cz, halfSpan);
         Material mat = BuildMaterial(albedo);
 
@@ -87,7 +88,7 @@ internal static class OpsBaseGround
         };
     }
 
-    private static Mesh BuildDrapedGrid(OpsBaseWire w, float cx, float cz, float halfSpan, Vector3 originLocal)
+    private static Mesh BuildDrapedGrid(OpsBaseWire w, OpsTerrain terrain, float cx, float cz, float halfSpan, Vector3 originLocal)
     {
         int n = GridN;
         int vertCount = (n + 1) * (n + 1);
@@ -105,7 +106,18 @@ internal static class OpsBaseGround
                 float u = ix / (float)n;
                 float bx = cx - halfSpan + ix * step;
                 bool border = borderZ || ix == 0 || ix == n;
-                Vector3 local = OpsService.World(w.X, w.Z, w.Heading, bx, bz).ToLocalPosition() - originLocal;
+                GlobalPosition gp = OpsService.World(w.X, w.Z, w.Heading, bx, bz);
+                if (terrain != null && terrain.TryHeight(bx, bz, out float gy)) gp.y = gy;
+                else if (MathF.Abs(gp.y) < 0.01f && MathF.Abs(originLocal.y) > 1f)
+                {
+                    Vector3 fallback = gp.ToLocalPosition() - originLocal;
+                    fallback.y = border ? EdgeSinkM : LiftM;
+                    int fIdx = iz * (n + 1) + ix;
+                    verts[fIdx] = fallback;
+                    uvs[fIdx] = new Vector2(u, v);
+                    continue;
+                }
+                Vector3 local = gp.ToLocalPosition() - originLocal;
                 local.y += border ? EdgeSinkM : LiftM;
                 int idx = iz * (n + 1) + ix;
                 verts[idx] = local;
@@ -153,25 +165,31 @@ internal static class OpsBaseGround
         float span = 2f * halfSpan;
         float invSpan = TexSize / span;
 
-        // 1. Irregular compacted earth clearing under each plot pad + kit cluster.
+        // 1. Irregular compacted earth clearing + subtle twin wheel-pad ruts under each standing pad & kit cluster.
+        OpsPlot hub = plots[0];
         for (int i = 0; i < plots.Count; i++)
         {
             OpsPlot p = plots[i];
-            StampEllipse(p.X, p.Z, 4.4f, 7.6f, p.Yaw, 0.72f, minX, minZ, invSpan);
+            StampEllipse(p.X, p.Z, 4.6f, 8.2f, p.Yaw, 0.78f, minX, minZ, invSpan);
             OpsBaseLayout.CargoSpot(in p, out float kx, out float kz);
-            StampEllipse(kx, kz, 8.8f, 9.6f, p.Yaw, 0.60f, minX, minZ, invSpan);
+            StampEllipse(kx, kz, 9.2f, 9.8f, p.Yaw, 0.64f, minX, minZ, invSpan);
+
+            // Subtle worn foot/light-utility path tying close-band pads back to the Command Post.
+            if (p.Ring == 1)
+                StampSegment(hub.X, hub.Z, p.X, p.Z, 1.35f, 0.28f, minX, minZ, invSpan);
 
             // 2. Twin tyre-track ruts along the plot's real inbound/outbound branching dirt tracks.
             OpsBaseLayout.InboundWaypoints(plots, in p, WaypointScratch);
-            StampTwinRuts(WaypointScratch, minX, minZ, invSpan, 0.56f);
+            StampTwinRuts(WaypointScratch, minX, minZ, invSpan, 0.66f);
             OpsBaseLayout.OutboundWaypoints(plots, in p, WaypointScratch);
-            StampTwinRuts(WaypointScratch, minX, minZ, invSpan, 0.42f);
+            StampTwinRuts(WaypointScratch, minX, minZ, invSpan, 0.46f);
         }
 
         // Sample surrounding terrain biome hue softly so compacted earth blends into meadow/desert/ploughed fields.
         Color dirtBase = SampleDirtTint(w, out bool hasTint);
-        if (!hasTint) dirtBase = new Color(0.36f, 0.31f, 0.24f, 1f);
-        Color dirtLight = Color.Lerp(dirtBase, new Color(0.47f, 0.41f, 0.32f, 1f), 0.35f);
+        if (!hasTint) dirtBase = new Color(0.32f, 0.27f, 0.21f, 1f);
+        Color dirtDark = new Color(dirtBase.r * 0.68f, dirtBase.g * 0.66f, dirtBase.b * 0.62f, 1f);
+        Color dirtLight = Color.Lerp(dirtBase, new Color(0.50f, 0.44f, 0.34f, 1f), 0.42f);
 
         int seed = w.Seed;
         for (int py = 0; py < TexSize; py++)
@@ -184,11 +202,13 @@ internal static class OpsBaseGround
                 float wear = WearScratch[row + px];
                 if (wear <= 0.01f) { PixelScratch[row + px] = new Color32(0, 0, 0, 0); continue; }
                 float bx = minX + (px + 0.5f) / invSpan;
-                float n = ValueNoise(bx * 0.28f, bz * 0.28f, seed);
+                float n = ValueNoise(bx * 0.26f, bz * 0.26f, seed);
                 float n2 = ValueNoise(bx * 1.15f, bz * 1.15f, seed + 17);
-                float alpha = Mathf.Clamp01((wear * (0.76f + 0.36f * n) - 0.14f) * 1.35f) * edgeY * EdgeFade(px, TexSize);
+                float n3 = ValueNoise(bx * 3.10f, bz * 3.10f, seed + 53);
+                float alpha = Mathf.Clamp01((wear * (0.72f + 0.44f * n) - 0.12f) * 1.38f) * edgeY * EdgeFade(px, TexSize);
                 if (alpha <= 0.01f) { PixelScratch[row + px] = new Color32(0, 0, 0, 0); continue; }
-                Color col = Color.Lerp(dirtBase, dirtLight, Mathf.Clamp01(0.25f + 0.55f * n2 - 0.18f * wear));
+                Color mid = Color.Lerp(dirtBase, dirtLight, Mathf.Clamp01(0.20f + 0.52f * n2 + 0.22f * n3));
+                Color col = Color.Lerp(mid, dirtDark, Mathf.Clamp01((wear - 0.38f) * 1.35f));
                 PixelScratch[row + px] = new Color32(
                     (byte)Mathf.Clamp(Mathf.RoundToInt(col.r * 255f), 0, 255),
                     (byte)Mathf.Clamp(Mathf.RoundToInt(col.g * 255f), 0, 255),

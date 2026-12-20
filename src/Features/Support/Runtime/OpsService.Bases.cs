@@ -524,24 +524,44 @@ internal sealed partial class OpsService
         IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
         if (zones == null || zones.Count == 0) return false;
         float[] radii = { 0f, 160f, 320f, 520f, 800f, 1150f };
-        for (int r = 0; r < radii.Length; r++)
+        float[] headingOffsets = { 0f, 45f, -45f };
+        var bestPlots = new List<OpsPlot>(modules.Count);
+        float bestScore = float.MaxValue;
+        int validFound = 0;
+        for (int r = 0; r < radii.Length && validFound < 6; r++)
         {
             int steps = r == 0 ? 1 : 12;
-            for (int k = 0; k < steps; k++)
+            for (int k = 0; k < steps && validFound < 6; k++)
             {
                 float a = k * (MathF.PI * 2f / steps) + r * 0.37f;
                 float px = cx + MathF.Sin(a) * radii[r], pz = cz + MathF.Cos(a) * radii[r];
                 if (!OwnQuietGround(zones, side, px, pz, out int zone, out float toFront)) continue;
                 if (NearOtherBase(self, px, pz)) continue;
-                if (!OpsBaseLayout.PlanAll(new OpsTerrain(px, pz, toFront), modules, seed, plotScratch)) continue;
-                x = px;
-                z = pz;
-                heading = toFront;
-                zoneId = zone;
-                return true;
+                for (int ho = 0; ho < headingOffsets.Length; ho++)
+                {
+                    float hdg = toFront + headingOffsets[ho];
+                    var terrain = new OpsTerrain(px, pz, hdg);
+                    if (!OpsBaseLayout.PlanAll(terrain, modules, seed, plotScratch)) continue;
+                    float score = OpsBaseLayout.ScorePlots(terrain, plotScratch, out _) + r * 0.18f + (ho == 0 ? 0f : 0.25f);
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestPlots.Clear();
+                        bestPlots.AddRange(plotScratch);
+                        x = px;
+                        z = pz;
+                        heading = hdg;
+                        zoneId = zone;
+                    }
+                    validFound++;
+                    break;
+                }
             }
         }
-        return false;
+        if (validFound == 0) return false;
+        plotScratch.Clear();
+        plotScratch.AddRange(bestPlots);
+        return true;
     }
 
     /// <summary>Own, uncontested territory (the nearest zone is the side's) away from airfields; the bearing to the front.</summary>
@@ -586,9 +606,9 @@ internal sealed partial class OpsService
         VehicleDefinition vdef = FindVehicleDef(def.TruckKeys, VehicleType.TRUCK);
         if (hq == null || vdef == null || vdef.unitPrefab == null || Spawner.i == null) return false;
         GlobalPosition[] route = InboundRoute(b, m);
-        // Monotonic queue index guarantees spawned trucks never overlap when consecutive orders fire in the same tick.
+        // Monotonic queue index with staggered 2-file spacing guarantees spawned trucks never overlap on bulk orders.
         int qIdx = b.NextQueueIndex++;
-        float back = (qIdx % 6) * ColumnGapM;
+        float back = (qIdx % 6) * ColumnGapM + ((qIdx / 6) % 2) * 11f;
         bool hadRear = TryRearSpot(b.Side, b.X, b.Z, back, out GlobalPosition from);
         if (!hadRear) from = route[route.Length - 1];
         var dir = new Vector3(route[0].x - from.x, 0f, route[0].z - from.z);
@@ -651,11 +671,13 @@ internal sealed partial class OpsService
         if (t.StartAt == 0f) DriveTo(t.Unit, route[0]);
     }
 
-    private static void DriveTo(GroundVehicle unit, GlobalPosition goal)
+    private static void DriveTo(GroundVehicle unit, GlobalPosition goal, bool forceStop = false)
     {
         if (unit == null || unit.disabled || unit.UnitCommand == null) return;
-        // Clear PathfindingAgent's cached target (which otherwise ignores goals < 10 m away).
-        unit.StopImmediately();
+        // Clear PathfindingAgent's cached target when requested or when within the 10 m cache threshold;
+        // avoid stop-stutter on normal cruising waypoint handoffs.
+        if (forceStop || Dist(unit.GlobalPosition(), goal) < 10.5f)
+            unit.StopImmediately();
         unit.UnitCommand.SetDestination(goal, false);
     }
 
@@ -757,7 +779,7 @@ internal sealed partial class OpsService
                 t.NeedRedrive = false;
                 GlobalPosition resumeStart = t.Unit.GlobalPosition();
                 t.Progress.Begin(resumeStart.x, resumeStart.z, WarState.GameTime, Dist(resumeStart, t.Route[t.Leg]));
-                DriveTo(t.Unit, t.Route[t.Leg]);
+                DriveTo(t.Unit, t.Route[t.Leg], forceStop: true);
             }
         }
         if (t.StartAt > 0f)
@@ -777,14 +799,14 @@ internal sealed partial class OpsService
             ? t.Progress.Observe(at.x, at.z, WarState.GameTime, goal.x, goal.z, d, last ? 0f : WaypointM)
             : OpsTruckStep.Drive;
         if (progress == OpsTruckStep.Repath && WarState.GameTime < t.DueAt)
-            DriveTo(t.Unit, goal);
+            DriveTo(t.Unit, goal, forceStop: true);
         if (!last)
         {
             if (d <= WaypointM || progress == OpsTruckStep.Advance)
             {
                 t.Leg++;
                 t.Progress.Begin(at.x, at.z, WarState.GameTime, Dist(at, t.Route[t.Leg]));
-                DriveTo(t.Unit, t.Route[t.Leg]);
+                DriveTo(t.Unit, t.Route[t.Leg], forceStop: true);
             }
             else if (WarState.GameTime >= t.DueAt) return GiveUp(b, m, t);
             return false;
@@ -821,7 +843,7 @@ internal sealed partial class OpsService
         {
             t.Corrected = true;
             t.DueAt = WarState.GameTime + 25f;
-            DriveTo(t.Unit, t.Route[t.Route.Length - 1]);
+            DriveTo(t.Unit, t.Route[t.Route.Length - 1], forceStop: true);
             return false;
         }
         if (WarState.GameTime < t.DueAt) return false;
@@ -1059,8 +1081,10 @@ internal sealed partial class OpsService
                 {
                     BaseModule lm = b.Modules[k];
                     if (lm.State != ModuleLost || now - lm.LostAt > 3.0f) continue;
+                    OpsBaseLayout.CargoSpot(in lm.Plot, out float lcx, out float lcz);
                     float dxm = bx - lm.Plot.X, dzm = bz - lm.Plot.Z;
-                    if (dxm * dxm + dzm * dzm <= 7.5f * 7.5f) { selfDeathBlast = true; break; }
+                    float dxc = bx - lcx, dzc = bz - lcz;
+                    if (dxm * dxm + dzm * dzm <= 12f * 12f || dxc * dxc + dzc * dzc <= 12f * 12f) { selfDeathBlast = true; break; }
                 }
                 if (selfDeathBlast) continue;
             }

@@ -578,7 +578,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             float sz = (corner[2] + corner[3] - corner[0] - corner[1]) * 0.5f / MathF.Max(0.8f * dd, 0.5f);
             float roll = Mathf.Clamp(MathF.Atan(sx) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
             float pitch = Mathf.Clamp(-MathF.Atan(sz) * Mathf.Rad2Deg, -MaxTiltDeg, MaxTiltDeg);
-            float yOff = p.Prop is OpsProp.Wire6 or OpsProp.Berm6 or OpsProp.SandbagArc ? -SinkM : 0.08f;
+            float yOff = p.Prop is OpsProp.Wire6 or OpsProp.Berm6 or OpsProp.SandbagArc ? -SinkM : 0.02f;
             centre.y = sum * 0.25f + yOff;
             rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, roll);
         }

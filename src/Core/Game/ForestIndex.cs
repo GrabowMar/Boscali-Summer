@@ -57,7 +57,7 @@ namespace BoscaliSummer.Core.Game
         {
             ForestIndex idx = Shared;
             int sceneKey = SceneKey();
-            if (sharedScene == sceneKey && (idx.Ready || sharedBuilding))
+            if (sharedScene == sceneKey && (idx.Ready && idx.PositionCount > 0 || sharedBuilding))
             {
                 while (sharedBuilding && sharedScene == sceneKey) yield return null;
                 yield break;

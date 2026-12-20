@@ -1394,9 +1394,9 @@ internal sealed class Sa74CloudClearance : MonoBehaviour, ISceneService
         {
             Sa74Fallout.Site site = Sa74Fallout.Sites[i];
             float age = Mathf.Max(0f, Time.time - site.Started);
-            const float strength = 1f;
             float radius = Sa74Fallout.FrontRadius(age, site.YieldKilotons);
-            float edge = Mathf.Max(600f, radius * .045f);
+            float strength = Mathf.Lerp(0.92f, 0.62f, Scalar.SmoothStep(12000f, 45000f, radius));
+            float edge = Mathf.Max(2200f, radius * 0.30f);
             Vector3 global = site.Position.AsVector3();
             centers[count] = new Vector4(global.x, global.y, global.z, radius);
             shapes[count] = new Vector4(strength, edge, 0f, 0f);

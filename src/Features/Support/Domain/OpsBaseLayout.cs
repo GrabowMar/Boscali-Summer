@@ -269,7 +269,7 @@ internal static class OpsBaseLayout
         (20.10f, 20.10f), (13.0f, 7.4f), (14.36f, 14.14f), (4.16f, 1.36f), (2.7f, 2.9f), (7.88f, 6.02f), (3.8f, 4.08f), (2.0f, 3.08f), (11.96f, 4.3f), (10.46f, 10.28f), (6.02f, 1.22f), (3.4f, 3.2f),
         (7.22f, 12.34f), (20.52f, 18.58f), (7.64f, 1.1f), (6.16f, 6.24f), (5.94f, 0.64f),
         (6.26f, 4.68f), (8.10f, 5.08f), (6.00f, 4.00f), (5.40f, 3.60f), (6.36f, 5.72f), (4.18f, 2.90f),
-        (4.8f, 1.8f), (2.2f, 1.6f), (2.44f, 2.0f), (3.6f, 2.2f), (4.6f, 1.2f), (2.4f, 2.4f),
+        (4.8f, 1.8f), (2.2f, 1.6f), (2.52f, 1.82f), (3.76f, 1.40f), (4.6f, 1.2f), (2.4f, 2.4f),
     };
 
     private readonly struct Item
@@ -755,31 +755,93 @@ internal static class OpsBaseLayout
 
         PadSeed[] pads = ClusterArchetypes[Archetype(seed)];
         int rot = (int)(Hash((uint)seed, (uint)module, 19u) % (uint)pads.Length);
-        for (sbyte band = 1; band <= 2; band++)
+        // Pass 1: clean authored archetype pads (+-1.5 m jitter). Pass 2: local micro-nudge pockets (5..9.5 m)
+        // so a single coastal lip, tree line or steep patch never rejects an otherwise valid cluster site.
+        for (int nudgePass = 0; nudgePass < 2; nudgePass++)
         {
-            for (int pass = 0; pass < 2; pass++)
+            for (sbyte band = 1; band <= 2; band++)
             {
-                sbyte wantSide = pass == 0 ? pref : (sbyte)-pref;
-                for (int k = 0; k < pads.Length; k++)
+                for (int pass = 0; pass < 2; pass++)
                 {
-                    int idx = (k + rot) % pads.Length;
-                    PadSeed pad = pads[idx];
-                    if (pad.Band != band || pad.Side != wantSide) continue;
+                    sbyte wantSide = pass == 0 ? pref : (sbyte)-pref;
+                    for (int k = 0; k < pads.Length; k++)
+                    {
+                        int idx = (k + rot) % pads.Length;
+                        PadSeed pad = pads[idx];
+                        if (pad.Band != band || pad.Side != wantSide) continue;
 
-                    uint rng = Hash((uint)seed, (uint)module, (uint)(band * 37 + idx));
-                    float dx = (Unit(ref rng) - 0.5f) * 3.0f;
-                    float dz = (Unit(ref rng) - 0.5f) * 3.0f;
-                    float dyaw = (Unit(ref rng) - 0.5f) * 2f * PlotJitterDeg;
+                        uint rng = Hash((uint)seed, (uint)module, (uint)(band * 37 + idx));
+                        float dx = (Unit(ref rng) - 0.5f) * 3.0f;
+                        float dz = (Unit(ref rng) - 0.5f) * 3.0f;
+                        float dyaw = (Unit(ref rng) - 0.5f) * 2f * PlotJitterDeg;
 
-                    var candidate = new OpsPlot(module, pad.Band, pad.Side, pad.X + dx, pad.Z + dz, Wrap(pad.Yaw + dyaw));
-                    if (Taken(existing, in candidate)) continue;
-                    if (!PlotFits(ground, in candidate, truckHalfW, truckHalfL)) continue;
-                    plot = candidate;
-                    return true;
+                        if (nudgePass == 0)
+                        {
+                            var candidate = new OpsPlot(module, pad.Band, pad.Side, pad.X + dx, pad.Z + dz, Wrap(pad.Yaw + dyaw));
+                            if (Taken(existing, in candidate) || !PlotFits(ground, in candidate, truckHalfW, truckHalfL)) continue;
+                            plot = candidate;
+                            return true;
+                        }
+
+                        for (int radStep = 0; radStep < 2; radStep++)
+                        {
+                            float nr = radStep == 0 ? 5.0f : 9.5f;
+                            for (int d = 0; d < 8; d++)
+                            {
+                                float ang = (d * 45f + (idx & 3) * 11f) * (MathF.PI / 180f);
+                                float nx = pad.X + dx + MathF.Sin(ang) * nr;
+                                float nz = pad.Z + dz + MathF.Cos(ang) * nr;
+                                float nyaw = Wrap(pad.Yaw + dyaw + ((d & 1) == 0 ? 12f : -12f) * (radStep + 1) * 0.7f);
+                                var candidate = new OpsPlot(module, pad.Band, pad.Side, nx, nz, nyaw);
+                                if (Taken(existing, in candidate) || !PlotFits(ground, in candidate, truckHalfW, truckHalfL)) continue;
+                                plot = candidate;
+                                return true;
+                            }
+                        }
+                    }
                 }
             }
         }
         return false;
+    }
+
+    /// <summary>Checks whether the rear dirt approach lane and immediate front exit corridor stay clear and level.</summary>
+    public static bool ApproachClear(IOpsGround ground) =>
+        RoadSegmentClear(ground, 0f, RearStageZ, 0f, -14f) &&
+        RoadSegmentClear(ground, 0f, 14f, 0f, 52f);
+
+    /// <summary>
+    /// Scores a planned FOB layout on terrain flatness variance and truck-pad tilt (lower is better).
+    /// Returns <see cref="float.MaxValue"/> if any sampled plot corner fails ground validation.
+    /// </summary>
+    public static float ScorePlots(IOpsGround ground, IReadOnlyList<OpsPlot> plots, out float maxSpread)
+    {
+        maxSpread = float.MaxValue;
+        if (ground == null || plots == null || plots.Count == 0) return float.MaxValue;
+        float worst = 0f, totalSpread = 0f;
+        float baseLo = float.MaxValue, baseHi = float.MinValue;
+        for (int i = 0; i < plots.Count; i++)
+        {
+            OpsPlot plot = plots[i];
+            float plo = float.MaxValue, phi = float.MinValue;
+            for (int c = 0; c < 4; c++)
+            {
+                float u = (c & 1) == 0 ? -MaxTruckHalfW : PlotU1 * 0.85f;
+                float v = (c & 2) == 0 ? -PlotHalfV * 0.8f : PlotHalfV * 0.8f;
+                ToBase(in plot, u, v, 0f, out float x, out float z, out _);
+                if (!ground.TryHeight(x, z, out float y)) return float.MaxValue;
+                plo = MathF.Min(plo, y);
+                phi = MathF.Max(phi, y);
+            }
+            float sp = phi - plo;
+            totalSpread += sp;
+            if (sp > worst) worst = sp;
+            baseLo = MathF.Min(baseLo, plo);
+            baseHi = MathF.Max(baseHi, phi);
+        }
+        maxSpread = worst;
+        float approachBonus = ApproachClear(ground) ? 0f : 3.5f;
+        return (totalSpread / plots.Count) * 2.0f + worst * 1.4f + (baseHi - baseLo) * 0.25f + approachBonus;
     }
 
     /// <summary>Ten-module template kept for quick compatibility probes.</summary>
@@ -1179,7 +1241,8 @@ internal static class OpsBaseLayout
             }
         }
         if (hi - lo > MaxPlotSpreadM) return false;
-        float tlo = float.MaxValue, thi = float.MinValue;
+        if (!ground.TryHeight(plot.X, plot.Z, out float yc)) return false;
+        float tlo = yc, thi = yc;
         float hw = MathF.Max(TruckHalfW, truckHalfW);
         float hl = MathF.Max(TruckHalfL, truckHalfL);
         for (int i = 0; i < 4; i++)

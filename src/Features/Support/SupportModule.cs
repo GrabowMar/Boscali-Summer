@@ -60,6 +60,7 @@ internal sealed class SupportModule : FeatureModule
         opsService.RegisterHandler(new SpaceOpsHandler());
         ctx.OnTeardown(opsService.TeardownReset);
         ctx.OnTeardown(OpsTruckDrivePatch.Clear);
+        ctx.OnTeardown(OpsPlacement.ResetFallbackCounter);
         ctx.OnTeardown(SpaceBundleCache.ResetCache);
         Sa74ControlState.BindOrbitalPayload(SpaceBundleCache.BuildPayload);
         ctx.OnTeardown(() => Sa74ControlState.BindOrbitalPayload(null));

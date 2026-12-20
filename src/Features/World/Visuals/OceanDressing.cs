@@ -49,10 +49,11 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         Shader.PropertyToID("_RippleA"), Shader.PropertyToID("_RippleB"), Shader.PropertyToID("_FoamUV"),
         Shader.PropertyToID("_StreakUV"), Shader.PropertyToID("_GustUV"), Shader.PropertyToID("_RippleC"),
     };
-    private static readonly float[] Tile = { 11.3f, 37.7f, 47.3f, 139f, 2410f, 131.9f };
-    private static readonly float[] Weight = { 1f, 0.6f, 1f, 1f, 1f, 0.38f };
+    // Mutually prime scales and irrational angles break periodic diamond tiling across ripple layers.
+    private static readonly float[] Tile = { 9.7f, 29.3f, 47.3f, 139f, 2410f, 97.1f };
+    private static readonly float[] Weight = { 0.68f, 0.78f, 1f, 1f, 1f, 0.46f };
     private static readonly float[] Drift = { 0.9f, 1.6f, 1.2f, 3f, -1f, 2.5f };
-    private static readonly float[] Turn = { 0f, 0.7f, 0f, 0f, 0f, -0.5f };
+    private static readonly float[] Turn = { 0f, 1.00f, 0f, 0f, 0f, -0.648f };
     private static readonly bool[] WindAligned = { true, true, false, true, false, true };
     private const int StreakLayer = 3;
 

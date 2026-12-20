@@ -212,6 +212,7 @@ internal sealed class RainSoundscape : MonoBehaviour
         source.spatialBlend = 0f;
         source.dopplerLevel = 0f;
         source.reverbZoneMix = 0f;
+        source.priority = 80;
         source.volume = 0f;
     }
 

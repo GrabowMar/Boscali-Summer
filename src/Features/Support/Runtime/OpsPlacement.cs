@@ -16,6 +16,9 @@ internal static class OpsPlacement
     private const float AirbaseClearM = 2500f, SiteSpacingM = 700f, MaxStepM = 2.5f, ForestWaitS = 30f;
     private const int ZonesTried = 4;
     private static readonly float[] Radii = { 1100f, 1800f, 2600f, 3500f };
+    private static int fallbackAttempt;
+
+    internal static void ResetFallbackCounter() => fallbackAttempt = 0;
 
     private struct Candidate
     {
@@ -69,12 +72,15 @@ internal static class OpsPlacement
             return true;
         }
 
-        // Deterministic ring search when preferred zones had no open flat plot: vary search seed by existing site
-        // count so AI never retries the exact same rejected coordinate forever.
+        // Deterministic expanding ring search when preferred zones had no open flat plot: advance fallbackAttempt
+        // on every miss so AI never loops forever on the exact same rejected coordinate.
+        if (Time.timeSinceLevelLoad < 2f) fallbackAttempt = 0;
         zone = zones[ranked[0].Index];
         facing = Facing(ranked[0]);
-        float nudge = ((sites != null ? sites.Count : 0) * 137.5f) * (MathF.PI / 180f);
-        float fx = zone.X + MathF.Sin(nudge) * 180f, fz = zone.Z + MathF.Cos(nudge) * 180f;
+        int step = (sites != null ? sites.Count : 0) + (fallbackAttempt++);
+        float nudge = (step * 137.5f) * (MathF.PI / 180f);
+        float dist = 180f + (step % 5) * 140f;
+        float fx = zone.X + MathF.Sin(nudge) * dist, fz = zone.Z + MathF.Cos(nudge) * dist;
         return OpsService.TryFindSpawnSpot(fx, fz, out pos, 900f, 600f);
     }
 

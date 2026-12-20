@@ -14,7 +14,7 @@ namespace BoscaliSummer.Features.Support.Runtime;
 /// </summary>
 internal sealed class OpsTerrain : IOpsGround
 {
-    private const float MinNormalY = 0.94f, TreeClearM = 4f, CellSizeM = 2f;
+    private const float MinNormalY = 0.94f, TreeClearM = 8f, CellSizeM = 2f;
     private readonly float ox, oz, c, s;
     private readonly Dictionary<long, float> cache = new Dictionary<long, float>(128);
 

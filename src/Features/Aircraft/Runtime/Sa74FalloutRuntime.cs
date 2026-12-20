@@ -510,14 +510,14 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         {
             geiger = dressing.AddComponent<AudioSource>();
             geiger.clip = crackle; geiger.loop = true; geiger.playOnAwake = false; geiger.spatialBlend = 0f;
-            geiger.volume = .12f; geiger.priority = 150;
+            geiger.volume = 0f; geiger.priority = 96;
         }
         AudioClip bed = SfxClips.Get("sa74-aftermath");
         if (bed != null)
         {
             wasteland = dressing.AddComponent<AudioSource>();
             wasteland.clip = bed; wasteland.loop = true; wasteland.playOnAwake = false; wasteland.spatialBlend = 0f;
-            wasteland.volume = 0f; wasteland.priority = 140;
+            wasteland.volume = 0f; wasteland.priority = 100;
         }
     }
 
@@ -721,9 +721,10 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         if (geiger != null)
         {
             if (SoundManager.i != null) geiger.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
-            geiger.volume = .015f + .30f * combinedRadiation;
+            float targetVol = combinedRadiation > .015f ? .015f + .30f * combinedRadiation : 0f;
+            geiger.volume = targetVol;
             geiger.pitch = .90f + .45f * combinedRadiation;
-            if (combinedRadiation > .005f)
+            if (targetVol > .001f)
             {
                 if (!geiger.isPlaying && geiger.outputAudioMixerGroup != null && FxVoiceBus.TryStartLoop("sa74-geiger")) geiger.Play();
             }
@@ -733,8 +734,9 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         if (wasteland != null)
         {
             if (SoundManager.i != null) wasteland.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
-            wasteland.volume = .34f * wastelandLevel;
-            if (wastelandLevel > .01f)
+            float targetVol = wastelandLevel > .02f ? .34f * wastelandLevel : 0f;
+            wasteland.volume = targetVol;
+            if (targetVol > .001f)
             {
                 if (!wasteland.isPlaying && wasteland.outputAudioMixerGroup != null && FxVoiceBus.TryStartLoop("sa74-aftermath")) wasteland.Play();
             }
