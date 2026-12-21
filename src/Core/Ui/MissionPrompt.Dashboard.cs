@@ -119,7 +119,7 @@ namespace BoscaliSummer.Core.Ui
                 new AvControl.Spec(MfdStrings.Mission.Deploy, () => SelectPage(false), AvButtonStyle.Tab, AvIcon.Runway),
                 new AvControl.Spec(MfdStrings.Mission.SystemsTab(0, Offered.Length), () => SelectPage(true), AvButtonStyle.Tab, AvIcon.AdjustmentsHorizontal) });
             tabs.MinHeight = 44f;
-            tabs.Place(new AvSlot(26, 44, 704, 44));
+            tabs.Place(new AvSlot(26, 44, 460, 44));
             window.Ticker.Register(tabs);
 
             var scroll = window.Body.Content.GetComponentInParent<ScrollRect>(true);
@@ -217,17 +217,17 @@ namespace BoscaliSummer.Core.Ui
             var label = control.Rect.Find("Label").GetComponent<TMP_Text>();
             AvType.Apply(label, AvTextRole.Title);
             label.enableAutoSizing = true;
-            label.fontSize = label.fontSizeMax = 20;
-            label.fontSizeMin = 18;
+            label.fontSize = label.fontSizeMax = 17;
+            label.fontSizeMin = 14;
             label.rectTransform.offsetMin = new Vector2(control.Glyph != null ? 48 : 16, 0);
             label.rectTransform.offsetMax = new Vector2(-16, 0);
             if (control.Glyph != null)
             {
-                control.Glyph.fontSize = 22;
+                control.Glyph.fontSize = 19;
                 control.Glyph.rectTransform.sizeDelta = new Vector2(24, 24);
                 control.Glyph.rectTransform.anchoredPosition = new Vector2(16, 0);
             }
-            control.Bracket = 8;
+            control.Bracket = 6;
         }
     }
 }

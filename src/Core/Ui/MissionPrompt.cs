@@ -11,8 +11,8 @@ namespace BoscaliSummer.Core.Ui
 {
     internal sealed partial class MissionPrompt : MonoBehaviour
     {
-        private const float Width = 1700f, Height = 960f, SideWidth = 420f;
-        private const int Columns = 5;
+        private const float Width = 1240f, Height = 760f, SideWidth = 360f;
+        private const int Columns = 4;
 
         private static readonly (string id, string title, string sub, string info, AvIcon icon)[] Labels =
         {
@@ -168,7 +168,7 @@ namespace BoscaliSummer.Core.Ui
             string title = string.IsNullOrEmpty(name) ? "UNTITLED" : name.ToUpperInvariant();
             window = AvWindow.Build(transform, "mission-dashboard", MfdStrings.Mission.BoscaliSummerMissionControl, Width, Height, 30010);
 
-            window.SetSurface(new Color(.055f, .085f, .115f, .90f), new Color(.56f, .69f, .78f, .38f));
+            window.SetSurface(new Color(.05f, .075f, .1f, .94f), new Color(.56f, .69f, .78f, .28f));
             window.CloseControl.Rect.gameObject.SetActive(false);
             BuildDashboard();
             systems = window.Body.Add(new Split(window.Body.Content, window.Ticker,

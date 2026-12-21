@@ -15,7 +15,7 @@ namespace BoscaliSummer.Core.Ui
     internal sealed class PosterSound : MonoBehaviour
     {
         private const string Prefix = "BoscaliSummer.PosterAudio.";
-        private const float ThemeGain = .3f, BedGain = 1f, FadeIn = .35f, FadeOut = .9f, Rewind = 4f;
+        private const float ThemeGain = .12f, BedGain = .4f, FadeIn = .8f, FadeOut = 1.2f, Rewind = 4f;   // under the game, about -8 dB
         private static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
         private static readonly HashSet<string> loading = new HashSet<string>(StringComparer.Ordinal);
 
