@@ -2,26 +2,41 @@ using System;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
-// Pure curves and budgets behind the contrail ribbon field. No Unity types so the test runner can cover them.
+using Math = System.Math;
+
+// Pure rules behind the GPU contrail field: when a jet forms a trail (Schmidt-Appleman), how long it lasts (ice
+// saturation), the wake it rides (vortex spacing and sink rate) and the slot/segment layout. No Unity types, so the
+// test runner covers it. The look itself (aging, spread, twin tubes, light) lives in the Boscali/Contrail shader.
 internal static class ContrailMath
 {
-    internal const int NodeRingCapacity = 256;
-    internal const int MaxPackedTrails = 40;
-    internal const int VertsPerNode = 6;
-    internal const int IndicesPerSegment = 24;
-    internal const int MaxDetachedTrails = 24;
-    internal const int MaxVertices = MaxPackedTrails * NodeRingCapacity * VertsPerNode;
-    internal const int MaxIndices = MaxPackedTrails * (NodeRingCapacity - 1) * IndicesPerSegment;
-
-    internal const float FloorAlt = 7500f;
-    internal const float FullAlt = 9000f;
-    internal const float CeilingAlt = 16000f;
-    internal const float CeilingFadeStart = 15000f;
-    internal const float Reach = 40000f;
+    // One slot per contrail; a slot is a ring of self-contained quads, one per segment, written once. After the rings
+    // sit one live head quad per slot (newest point to the exhaust), rewritten every frame so the trail start never steps.
+    internal const int MaxSlots = 32;
+    internal const int SegmentsPerSlot = 480;
+    internal const int VertsPerSegment = 4;
+    internal const int HeadBase = MaxSlots * SegmentsPerSlot * VertsPerSegment;
+    internal const int MaxVertices = HeadBase + MaxSlots * VertsPerSegment;
+    internal const float FastestInterval = 0.25f;
+    internal const float SlowestInterval = 0.4f;
+    // A segment is overwritten after SegmentsPerSlot emissions, so no trail may outlive the ring at the fastest rate.
+    internal const float MaxLifetime = 115f;
+    internal const float Reach = 42000f;
     internal const float FarFadeStart = 30000f;
+
+    // Shared with Vapour.
     internal const float NearFadeStart = 3f;
     internal const float NearFadeEnd = 25f;
-    internal const float MinScreenPixels = 1.35f;
+
+    // Schmidt-Appleman inputs: kerosene water emission index, cp of air, water/air molar mass ratio, fuel heat, efficiency.
+    private const float WaterIndex = 1.25f;
+    private const float AirCp = 1004f;
+    private const float Epsilon = 0.622f;
+    private const float FuelHeat = 43.2e6f;
+    private const float Efficiency = 0.3f;
+    // A slightly cold standard day, so moist air forms trails from about 7.5 km and dry air from about 9 km.
+    internal const float IsaOffsetK = -6f;
+    // No air forms a trail below this with IsaOffsetK (saturated air starts at ~7.4 km), so lower jets are skipped.
+    internal const float MinAltitude = 6500f;
 
     internal static float Clamp01(float value)
     {
@@ -41,20 +56,6 @@ internal static class ContrailMath
         return t * t * (3f - 2f * t);
     }
 
-    internal static float Ramp(float edge0, float edge1, float value)
-    {
-        if (!(edge1 > edge0)) return value >= edge1 ? 1f : 0f;
-        return Smooth01((value - edge0) / (edge1 - edge0));
-    }
-
-    internal static float AltitudeStrength(float altitude)
-    {
-        if (!(altitude > FloorAlt) || altitude >= CeilingAlt) return 0f;
-        float rise = Clamp01((altitude - FloorAlt) / (FullAlt - FloorAlt));
-        float top = 1f - Ramp(CeilingFadeStart, CeilingAlt, altitude);
-        return rise * top;
-    }
-
     // Aircraft width is the preferred wingspan; fall back to the unit radius when a modded airframe leaves it unset.
     internal static float NormalizeSpan(float width, float maxRadius)
     {
@@ -63,150 +64,10 @@ internal static class ContrailMath
         return Clamp(span, 6f, 75f);
     }
 
-    internal static float Lifetime(float humidity01)
-    {
-        float wet = Clamp01((humidity01 - 0.15f) / 0.85f);
-        return 72f + 36f * wet;
-    }
-
-    internal static float DensityCore(float age01)
-    {
-        if (!(age01 > 0f) || age01 >= 1f) return 0f;
-        return Smooth01(age01 / 0.012f) * (float)System.Math.Pow(1f - age01, 1.8f);
-    }
-
-    internal static float DensityVeil(float age01)
-    {
-        if (!(age01 > 0f) || age01 >= 1f) return 0f;
-        return Smooth01(age01 / 0.05f) * (float)System.Math.Pow(1f - age01, 1.25f);
-    }
-
-    internal static float Width(float span, bool veil, float age01)
-    {
-        span = NormalizeSpan(span, span * 0.5f);
-        float u = Clamp01(age01);
-        if (veil)
-        {
-            float start = Clamp(span * 0.095f, 1.4f, 5.8f);
-            float end = Clamp(span * 0.46f, 6.5f, 28f);
-            return start + (end - start) * (float)System.Math.Pow(u, 0.45f);
-        }
-        float coreStart = Clamp(span * 0.060f, 0.9f, 3.8f);
-        float coreEnd = Clamp(span * 0.16f, 2.4f, 9.5f);
-        return coreStart + (coreEnd - coreStart) * (float)System.Math.Pow(u, 0.55f);
-    }
-
-    internal static float Spacing(float span, float distance, float qualityScale)
-    {
-        span = NormalizeSpan(span, span * 0.5f);
-        float q = Clamp(qualityScale, 0.5f, 1f);
-        float qualityFactor = 1.5f - 0.5f * q;
-        float baseSpacing = Clamp(span * 1.1f, 40f, 72f);
-        float d = float.IsNaN(distance) || distance < 0f ? 0f : distance;
-        float distanceFactor = 1f + 0.8f * Clamp01((d - 1200f) / 30000f);
-        return baseSpacing * distanceFactor * qualityFactor;
-    }
-
-    internal static int EmitterBudget(float qualityScale)
-    {
-        float q = Clamp(qualityScale, 0.5f, 1f);
-        return 12 + (int)(12f * Clamp01((q - 0.5f) * 2f) + 0.5f);
-    }
-
-    internal static int NodeCapacity(float qualityScale)
-    {
-        float q = Clamp(qualityScale, 0.5f, 1f);
-        return 128 + (int)(128f * Clamp01((q - 0.5f) * 2f) + 0.5f);
-    }
-
-    internal static float TailKeep(float distance)
-    {
-        if (!(distance > 10000f)) return 1f;
-        return 1f - 0.38f * Clamp01((distance - 10000f) / 30000f);
-    }
-
-    internal static float HeadFade(bool emitting, float stoppedFor)
-    {
-        if (emitting || !(stoppedFor > 0.5f)) return 1f;
-        return 1f - Smooth01((stoppedFor - 0.5f) / 1.5f);
-    }
-
-    // Taper only the detached head tip when emission stops so the rest of the trail persists and dissipates over its lifetime.
-    internal static float HeadTipFade(int indexFromOldest, int nodeCount, float headFade)
-    {
-        if (nodeCount <= 1 || headFade >= 1f) return 1f;
-        int fromHead = (nodeCount - 1) - indexFromOldest;
-        if (fromHead >= 2) return 1f;
-        float h = Clamp01(headFade);
-        return fromHead <= 0 ? h : 0.5f + 0.5f * h;
-    }
-
     internal static float NearFade(float distance)
     {
         if (!(distance > NearFadeStart)) return 0f;
         return Smooth01((distance - NearFadeStart) / (NearFadeEnd - NearFadeStart));
-    }
-
-    internal static float FarFade(float distance)
-    {
-        if (!(distance > FarFadeStart)) return 1f;
-        return 1f - Smooth01((distance - FarFadeStart) / (Reach - FarFadeStart));
-    }
-
-    internal static float MinWidth(float naturalWidth, float pixelWorld, float minPixels, out float alphaScale)
-    {
-        if (!(naturalWidth > 0.0001f))
-        {
-            alphaScale = 0f;
-            return 0f;
-        }
-        if (!(pixelWorld > 0.000001f) || !(minPixels > 0f))
-        {
-            alphaScale = 1f;
-            return naturalWidth;
-        }
-        float floor = pixelWorld * minPixels;
-        if (naturalWidth >= floor)
-        {
-            alphaScale = 1f;
-            return naturalWidth;
-        }
-        alphaScale = Clamp((float)System.Math.Sqrt(naturalWidth / floor), 0.15f, 1f);
-        return floor;
-    }
-
-    internal static float SelectionScore(float strength, float distance, bool active)
-    {
-        float s = Clamp01(strength);
-        if (s <= 0f) return 0f;
-        float d = float.IsNaN(distance) || distance < 0f ? 0f : distance;
-        return s * (active ? 1.12f : 1f) / (1f + d / 1500f);
-    }
-
-    internal static float Sink(float ageSeconds, float span)
-    {
-        if (!(ageSeconds > 0f)) return 0f;
-        span = NormalizeSpan(span, span * 0.5f);
-        float factor = Clamp(span / 40f, 0.35f, 1.6f);
-        return System.Math.Min(130f, ageSeconds * 0.9f * factor);
-    }
-
-    // Smooth birth-time noise so neighbouring nodes curve together as the plume ages.
-    internal static void Turbulence(float birthTime, float age, float phase, float span,
-        out float x, out float y, out float z)
-    {
-        x = y = z = 0f;
-        if (!(age > 0f) || float.IsNaN(age) || float.IsInfinity(age)) return;
-        if (float.IsNaN(birthTime) || float.IsInfinity(birthTime)) birthTime = 0f;
-        if (float.IsNaN(phase) || float.IsInfinity(phase)) phase = 0f;
-        span = NormalizeSpan(span, span * 0.5f);
-        float amp = (0.010f * span + 0.18f) * (float)System.Math.Pow(age, 0.9);
-        float first = birthTime * 0.17f + phase + age * 0.035f;
-        float second = birthTime * 0.41f + phase * 2.3f + 1.7f;
-        x = amp * ((float)System.Math.Sin(first) + 0.42f * (float)System.Math.Sin(second));
-        z = amp * ((float)System.Math.Cos(birthTime * 0.14f + phase * 0.6f + age * 0.03f) +
-                   0.35f * (float)System.Math.Sin(birthTime * 0.33f + phase * 1.7f + 2.1f));
-        y = amp * 0.42f * (float)System.Math.Sin(birthTime * 0.11f + phase * 1.1f + 1.1f);
     }
 
     internal static void RingPush(ref int start, ref int count, int maxCount, int capacity, out int writeIndex)
@@ -222,15 +83,130 @@ internal static class ContrailMath
         count++;
     }
 
-    internal static bool FitsBuffer(int usedVerts, int addVerts, int usedIndices, int addIndices) =>
-        usedVerts >= 0 && addVerts >= 0 && usedIndices >= 0 && addIndices >= 0 &&
-        (long)usedVerts + addVerts <= MaxVertices &&
-        (long)usedIndices + addIndices <= MaxIndices;
+    // ISA temperature (K) with the gameplay offset; isothermal above the tropopause.
+    internal static float AirTemperature(float altitude)
+    {
+        float h = Clamp(Finite(altitude), 0f, 20000f);
+        return (h < 11000f ? 288.15f - 0.0065f * h : 216.65f) + IsaOffsetK;
+    }
+
+    internal static float AirPressure(float altitude)
+    {
+        float h = Clamp(Finite(altitude), 0f, 20000f);
+        if (h < 11000f) return 101325f * (float)Math.Pow(1f - h / 44330.8f, 5.25588f);
+        return 22632f * (float)Math.Exp(-(h - 11000f) / 6341.6f);
+    }
+
+    // Saturation vapour pressure (Pa) over water and over ice (Alduchov-Eskridge Magnus fits).
+    internal static float SaturationWater(float kelvin)
+    {
+        float c = Clamp(kelvin - 273.15f, -90f, 50f);
+        return 610.94f * (float)Math.Exp(17.625f * c / (c + 243.04f));
+    }
+
+    internal static float SaturationIce(float kelvin)
+    {
+        float c = Clamp(kelvin - 273.15f, -90f, 10f);
+        return 611.21f * (float)Math.Exp(22.587f * c / (c + 273.86f));
+    }
+
+    // Slope G (Pa/K) of the exhaust-air mixing line.
+    internal static float MixingSlope(float pressure) =>
+        WaterIndex * AirCp * Math.Max(0f, pressure) / (Epsilon * FuelHeat * (1f - Efficiency));
+
+    // Temperature (K) where the mixing line touches the water saturation curve: de_w/dT = G (Newton on ln of the slope).
+    internal static float TangentTemperature(float g)
+    {
+        if (!(g > 1e-4f)) return 150f;
+        double lnG = Math.Log(g), c = -40.0;
+        for (int i = 0; i < 8; i++)
+        {
+            double k = c + 243.04;
+            double f = 14.7776 + 17.625 * c / k - 2.0 * Math.Log(k) - lnG;
+            double df = 4283.6 / (k * k) - 2.0 / k;
+            c = Math.Max(-120.0, Math.Min(40.0, c - f / df));
+        }
+        return (float)(c + 273.15);
+    }
+
+    // How far (K) the mixed plume overshoots water saturation; above zero the exhaust condenses into a contrail.
+    // The mixing line runs from ambient towards the hot exhaust, so in air warmer than the tangent point its
+    // closest approach to saturation is the ambient point itself.
+    internal static float FormationMargin(float altitude, float rhWater)
+    {
+        float t = AirTemperature(altitude);
+        float g = MixingSlope(AirPressure(altitude));
+        if (!(g > 1e-4f)) return -100f;
+        float touch = Math.Max(TangentTemperature(g), t);
+        float excess = Clamp01(Finite(rhWater)) * SaturationWater(t) + g * (touch - t) - SaturationWater(touch);
+        return excess / g;
+    }
+
+    internal static float Formation01(float marginK) => Smooth01(marginK / 2.5f);
+
+    internal static float IceSaturation(float altitude, float rhWater)
+    {
+        float t = AirTemperature(altitude);
+        return Clamp01(Finite(rhWater)) * SaturationWater(t) / SaturationIce(t);
+    }
+
+    // Seconds a trail stays visible: short in dry air, persistent and spreading once the air is saturated over ice.
+    internal static float Lifetime(float rhIce)
+    {
+        float s = Clamp(Finite(rhIce), 0f, 2f);
+        if (s < 1f) return 8f + 67f * s * s * s;
+        return Math.Min(MaxLifetime, 75f + 40f * Clamp01((s - 1f) / 0.3f));
+    }
+
+    // Relative humidity over water at cruise level from the weather under it; the stratosphere dries out.
+    internal static float CruiseHumidity(float cover01, float rain01, float altitude)
+    {
+        float rh = 0.22f + 0.58f * Clamp01(Finite(cover01)) + 0.25f * Clamp01(Finite(rain01));
+        float dry = Smooth01((Finite(altitude) - 11500f) / 3500f);
+        return Clamp(rh, 0.05f, 1f) * (1f - 0.75f * dry);
+    }
+
+    // Wingtip vortex spacing for elliptic loading.
+    internal static float VortexSpacing(float span) => 0.7853982f * NormalizeSpan(span, span * 0.5f);
+
+    // Initial descent speed (m/s) of the vortex pair: circulation W/(rho V b0) over 2 pi b0.
+    internal static float SinkRate(float massKg, float density, float speed, float span)
+    {
+        float b0 = VortexSpacing(span);
+        if (!(massKg > 0f) || !(density > 0.01f) || !(speed > 20f)) return 0.6f;
+        float circulation = massKg * 9.81f / (density * speed * b0);
+        return Clamp(circulation / (6.2831853f * b0), 0.15f, 4f);
+    }
+
+    internal static float EmitInterval(float quality)
+    {
+        float q = Clamp01((Finite(quality) - 0.5f) * 2f);
+        return SlowestInterval + (FastestInterval - SlowestInterval) * q;
+    }
+
+    internal static int SlotBudget(float quality) =>
+        20 + (int)(12f * Clamp01((Finite(quality) - 0.5f) * 2f) + 0.5f);
+
+    // A gap in time or space between two trail points starts a new run instead of bridging it with one long quad.
+    internal static bool IsBreak(float gapSeconds, float gapMeters, float speed, float interval)
+    {
+        if (!(gapSeconds >= 0f) || gapSeconds > 4f * Math.Max(interval, 0.05f) + 0.25f) return true;
+        float expected = Math.Max(20f, Finite(speed)) * Math.Max(gapSeconds, interval);
+        return !(gapMeters <= 3f * expected + 50f);
+    }
+
+    internal static float SlotScore(float strength, float distance, bool own)
+    {
+        float s = Clamp01(strength);
+        if (s <= 0f) return 0f;
+        float d = Math.Max(0f, Finite(distance));
+        return s * (own ? 4f : 1f) / (1f + d / 2000f);
+    }
 
     internal static float HorizonDipDeg(float altitudeMeters)
     {
         if (!(altitudeMeters > 0f) || float.IsNaN(altitudeMeters) || float.IsInfinity(altitudeMeters)) return 0f;
-        return (float)(System.Math.Sqrt(2.0 * altitudeMeters / 6371000.0) * (180.0 / System.Math.PI));
+        return (float)(Math.Sqrt(2.0 * altitudeMeters / 6371000.0) * (180.0 / Math.PI));
     }
 
     // Sunset ramp keyed to sun elevation at contrail altitude (+15 white -> +5 cream -> +1.5 orange -> -0.75 rose -> -2.25 deep red -> -3.5 blue-grey).
@@ -246,12 +222,13 @@ internal static class ContrailMath
         r = 0.22f; g = 0.27f; b = 0.36f;
     }
 
+    // Floor on the sun's intensity at contrail height around sunset, when the game dims its sun for the ground.
     internal static float TwilightLift(float sunElevationDeg)
     {
         if (float.IsNaN(sunElevationDeg) || sunElevationDeg <= -3.5f || sunElevationDeg >= 10f) return 0f;
         float up = Smooth01((sunElevationDeg + 3.5f) / 2.0f);
         float down = 1f - Smooth01((sunElevationDeg - 4f) / 6f);
-        return 0.42f * up * down;
+        return 0.9f * up * down;
     }
 
     // Cool silhouette during dusk only; fade back to zero below -5 deg so night/no-sun uses real dark ambient.
@@ -259,30 +236,6 @@ internal static class ContrailMath
     {
         if (float.IsNaN(sunElevationDeg)) return 0f;
         return Smooth01((-2.25f - sunElevationDeg) / 1.25f) * (1f - Smooth01((-5f - sunElevationDeg) / 4f));
-    }
-
-    internal static float OpticalDepthScale(float refWidth, float currentWidth)
-    {
-        if (!(refWidth > 0.0001f) || !(currentWidth > 0.0001f)) return 0f;
-        return Clamp(refWidth / (currentWidth > refWidth ? currentWidth : refWidth), 0.35f, 1f);
-    }
-
-    // Long-wave Crow instability meander (wavelength ~ 8.6 * wingspan), growing over ~40-90 s after vortex formation.
-    internal static void CrowMeander(float alongMeters, float ageSeconds, float phase, float span,
-        out float x, out float y, out float z)
-    {
-        x = y = z = 0f;
-        if (!(ageSeconds > 0f) || float.IsNaN(ageSeconds) || float.IsInfinity(ageSeconds)) return;
-        if (float.IsNaN(alongMeters) || float.IsInfinity(alongMeters)) alongMeters = 0f;
-        if (float.IsNaN(phase) || float.IsInfinity(phase)) phase = 0f;
-        float s = NormalizeSpan(span, span * 0.5f);
-        float env = Smooth01((ageSeconds - 15f) / 65f) * Clamp(0.22f * s, 2f, 16f);
-        if (env <= 0f) return;
-        float arg = 6.2831853f * alongMeters / (8.6f * s) + phase;
-        float cos = (float)System.Math.Cos(arg);
-        x = env * (float)System.Math.Sin(arg);
-        z = env * cos;
-        y = env * 0.5f * cos;
     }
 
     private static void LerpColor(float x, float x0, float x1, float r0, float g0, float b0,
@@ -294,10 +247,5 @@ internal static class ContrailMath
         b = b0 + (b1 - b0) * t;
     }
 
-    internal static float TailFade(int indexFromOldest, int nodeCount)
-    {
-        if (nodeCount <= 3 || indexFromOldest >= 3) return 1f;
-        if (indexFromOldest <= 0) return 0f;
-        return indexFromOldest / 3f;
-    }
+    private static float Finite(float value) => float.IsNaN(value) || float.IsInfinity(value) ? 0f : value;
 }

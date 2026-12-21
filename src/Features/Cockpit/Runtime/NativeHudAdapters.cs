@@ -549,15 +549,16 @@ internal static class PhysicalHudEdges
     // Read by the airbase overlay's postfix: its LateUpdate also sends the taxi and landing clearances, so only its drawing goes.
     public static bool HideAirbase { get; private set; }
 
-    public static void Tick(bool cues, bool beacons, bool missiles)
+    public static void Tick(bool cues, bool beacons, bool missiles, bool booting = false)
     {
         HideAirbase = beacons;
         PhysicalHUDRoot now = SceneSingleton<PhysicalHUDRoot>.i;
         if (now == null) return;
         if (!ReferenceEquals(now, root)) Find(now);
         if (now.aircraftActions != null) Show(now.aircraftActions.gameObject, !cues);
-        if (objectives != null) Show(objectives, !beacons);
-        if (threats != null) Show(threats, !missiles);
+        // The game's start-up keeps its overlays off until its unfold ends: hiding is fine then, switching them back on is not.
+        if (objectives != null && !(booting && !beacons)) Show(objectives, !beacons);
+        if (threats != null && !(booting && !missiles)) Show(threats, !missiles);
     }
 
     public static void Restore() => Tick(false, false, false);

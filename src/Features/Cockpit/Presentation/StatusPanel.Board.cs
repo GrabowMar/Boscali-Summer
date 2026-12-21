@@ -255,7 +255,7 @@ internal sealed partial class StatusPanel
         if (nextBoard != boardShift)
         {
             boardShift = nextBoard;
-            root.anchoredPosition = rootBase + boardShift;
+            PlaceRoot();
         }
         if (leftShift == swayShift) return;
         if (shadeBand != null && shift.y != swayShift.y) shadeBand.rectTransform.anchoredPosition = shadeBandBase - new Vector2(0f, shift.y);
@@ -434,8 +434,7 @@ internal sealed partial class StatusPanel
 
         PlaceBoard(end, end.Height, out float fromTop);
         rootBase = new Vector2(OnGrid(cornerX - dock.rect.xMin, phaseX), OnGrid(cornerY - dock.rect.yMin, phaseY));
-        Vector2 rootPosition = rootBase + boardShift;
-        if (root.anchoredPosition != rootPosition) root.anchoredPosition = rootPosition;
+        PlaceRoot();
         Vector2 rootSize = new Vector2(Whole(geo.Width * unit), Whole(geo.Height * unit));
         if (root.sizeDelta != rootSize) root.sizeDelta = rootSize;
         BoardBox = ScopeLayout.Box(screenW, screenH, boxFromRight, fromTop, rootSize.x, rootSize.y);

@@ -385,6 +385,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             public Unit Unit;
             public AudioSource[] Sources;
             public bool[] Culled;
+            public bool[] Resume;
             public bool IsCulled;
         }
 
@@ -406,6 +407,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                 entry.Unit = null;
                 entry.Sources = null;
                 entry.Culled = null;
+                entry.Resume = null;
                 entry.IsCulled = false;
                 if (pool.Count < 256) pool.Push(entry);
             }
@@ -541,6 +543,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                     entry.Unit = unit;
                     entry.Sources = unit.GetComponentsInChildren<AudioSource>(true);
                     entry.Culled = entry.Sources != null ? new bool[entry.Sources.Length] : Array.Empty<bool>();
+                    entry.Resume = new bool[entry.Culled.Length];
                     entry.IsCulled = false;
                 }
                 return entry;
@@ -562,6 +565,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             entry.Unit = unit;
             entry.Sources = sources;
             entry.Culled = new bool[sources.Length];
+            entry.Resume = new bool[sources.Length];
             entry.IsCulled = false;
             tracked[id] = entry;
             return entry;
@@ -614,11 +618,13 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             {
                 AudioSource src = sources[i];
                 if (src == null || !src.loop) continue;
-                if (src.isPlaying) src.Stop();
+                bool wasPlaying = src.isPlaying;
+                if (wasPlaying) src.Stop();
                 if (src.enabled)
                 {
                     src.enabled = false;
                     entry.Culled[i] = true;
+                    entry.Resume[i] = AudioCullingRules.ResumeOnWake(wasPlaying, src.playOnAwake, src.GetComponentInParent<Weapon>() != null);
                     anyCulled = true;
                 }
             }
@@ -641,7 +647,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                 if (src != null)
                 {
                     src.enabled = true;
-                    if (src.loop && !src.isPlaying && src.gameObject.activeInHierarchy)
+                    if (entry.Resume[i] && src.loop && !src.isPlaying && src.gameObject.activeInHierarchy)
                         src.Play();
                 }
             }
@@ -665,6 +671,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                     entry.Unit = null;
                     entry.Sources = null;
                     entry.Culled = null;
+                    entry.Resume = null;
                     entry.IsCulled = false;
                     if (pool.Count < 256) pool.Push(entry);
                 }

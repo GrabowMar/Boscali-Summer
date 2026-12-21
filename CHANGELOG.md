@@ -15,7 +15,7 @@
 
 ### Also new since 0.2.17.5
 
-- Contrails are rebuilt as one batched effect: wing-span-scaled spread, weather-scaled lifetime, wind drift, sunlit core and soft veil, and one draw call for every contrail in view.
+- Contrails are rewritten to run on the GPU: each trail segment is written once and the shader ages, drifts, sinks and spreads it, so every contrail in view is one draw call at almost no CPU cost. Trails form only in cold, high air (moist air from about 7.5 km, dry air from about 9 km), stay short in dry air and persist and spread under overcast. They show twin wingtip-vortex tubes that pinch and merge as they age, are lit by the sun like the clouds (bright on the sun side, blue-grey in their own shadow), drift with the wind, and hide behind the cloud deck when seen from below. Fixes trails that zig-zagged, twisted, popped when humidity changed, or vanished when many aircraft flew at once.
 - Aircraft vapour is rebuilt as one batched condensation field: a humidity-driven transonic vapour cloud, wingtip vortex ropes and over-wing sheets that also work for AI, remote and pilot-less aircraft.
 - Weather separates snow from rain for rainbows and runway spray, wing vapour respects dry air, dust wakes skip disabled aircraft, and airfield lights no longer build hidden geometry in daylight.
 - Vanguard 2.0 equipment, including new electronic-warfare, drone, ordnance and utility systems, plus Fenrir and Hadrian updates.

@@ -20,7 +20,6 @@ internal sealed class Hx42Propulsion : MonoBehaviour
     private const float VaneRate = 5.8f;
     private const float LeFlapRate = 4.8f;
     private const float RudderToeRate = 6.0f;
-    private const float CanopyRate = 0.85f;
     private const float TvcSmoothRate = 285f;
     private const float FlameBrightness = 195f;
     private const float FlatNozzleWidthM = 1.05f;
@@ -51,6 +50,7 @@ internal sealed class Hx42Propulsion : MonoBehaviour
     [SerializeField] private Transform canopyLeft;
     [SerializeField] private Transform canopyRight;
     [SerializeField] private Transform canopyBrow;
+    [SerializeField] private Transform coffinLidHinge;
     [SerializeField] private Renderer plasmaAfcRendererL;
     [SerializeField] private Renderer plasmaAfcRendererR;
     [SerializeField] private LandingGear[] landingGears;
@@ -76,6 +76,8 @@ internal sealed class Hx42Propulsion : MonoBehaviour
     private Quaternion canopyRightRest = Quaternion.identity;
     private Quaternion canopyBrowRest = Quaternion.identity;
     private Vector3 canopyBrowRestPos;
+    private Quaternion coffinLidRest = Quaternion.identity;
+    private Vector3 coffinLidAxis = Vector3.right;
     private int canopyOverrideMode = -1; // -1 = auto parked off, 0 = force closed, 1 = force open (parked only)
     private MaterialPropertyBlock plasmaBlock;
     private int plasmaSlotL = -1;
@@ -93,6 +95,8 @@ internal sealed class Hx42Propulsion : MonoBehaviour
     private float rudderToeDeg;
     private float ventralFinDeployed01;
     private float canopyOpen01;
+    private Hx42Hatch hatch;
+    private bool hatchSeeded;
     private float currentMach;
     private float currentAoaDeg;
     private bool simHerbstOverride;
@@ -142,6 +146,10 @@ internal sealed class Hx42Propulsion : MonoBehaviour
     public float AoADeg => currentAoaDeg;
     public float Mach => currentMach;
     public float CanopyOpen01 => canopyOpen01;
+    /// <summary>The capsule's own lid under the petals, 0 sealed .. 1 swung up.</summary>
+    public float CoffinLid01 => hatch.Inner;
+    /// <summary>Breathing fluid in the capsule, 0 drained .. 1 full.</summary>
+    public float CapsuleFill01 => hatch.Fluid;
     public float PlasmaAfc01 => plasmaAfc01;
     public bool HerbstActive => herbstActive;
     public bool HerbstOverrideRequested => IsLocalControlled() ? localHerbstRequested : netHerbstOverride;
@@ -202,6 +210,12 @@ internal sealed class Hx42Propulsion : MonoBehaviour
         {
             canopyBrowRest = canopyBrow.localRotation;
             canopyBrowRestPos = canopyBrow.localPosition;
+        }
+        if (coffinLidHinge != null)
+        {
+            coffinLidRest = coffinLidHinge.localRotation;
+            if (coffinLidHinge.parent != null && aircraft != null)
+                coffinLidAxis = coffinLidHinge.parent.InverseTransformDirection(aircraft.transform.right).normalized;
         }
         plasmaBlock = new MaterialPropertyBlock();
         if (plasmaAfcRendererL != null) plasmaSlotL = Hx42Materials.FindMaterialSlot(plasmaAfcRendererL, "HX42_Lights_Emit");
@@ -411,12 +425,21 @@ internal sealed class Hx42Propulsion : MonoBehaviour
 
         // 4) 3-Piece Split-Butterfly Gull-Wing Armored COFFIN Carapace animation:
         //    Phase 1: Optical brow visor tilts forward +32 deg on rails; Phase 2: Port/Stbd gull-wings spread ±84 deg!
+        //    Under them the capsule's own lid and its breathing fluid (Hx42LinkDomain.StepHatch).
+        if (!hatchSeeded)
+        {
+            hatchSeeded = true;
+            if (aircraft.Ignition && aircraft.speed > 30f) hatch = Hx42LinkDomain.Sealed();   // as Hx42NeuralLink's linked spawn
+        }
         if (!PartDetached(canopyPart) && !aircraft.disabled && (aircraft.pilots == null || aircraft.pilots.Length == 0 || aircraft.pilots[0] == null || !aircraft.pilots[0].ejected))
         {
             bool safeOnGround = !airborne && aircraft.speed < 3.5f;
             bool wantOpen = safeOnGround && (canopyOverrideMode > 0 || (canopyOverrideMode < 0 && !aircraft.Ignition));
-            canopyOpen01 = Mathf.MoveTowards(canopyOpen01, wantOpen ? 1f : 0f, CanopyRate * dt);
+            hatch = Hx42LinkDomain.StepHatch(hatch, wantOpen, dt);
+            canopyOpen01 = hatch.Outer;
             ApplySplitCanopyVisuals();
+            if (coffinLidHinge != null)
+                coffinLidHinge.localRotation = Quaternion.AngleAxis(Hx42LinkDomain.LidAngleDeg(hatch.Inner), coffinLidAxis) * coffinLidRest;
         }
 
         // 4b) DARPA CRANE-AFC + DBD Plasma Flow Control ionization glow along strake leading-edge electrode rails!
@@ -1124,6 +1147,7 @@ internal sealed class Hx42Propulsion : MonoBehaviour
         prop.canopyLeft = NodeOrNull(nodes, "Canopy_L");
         prop.canopyRight = NodeOrNull(nodes, "Canopy_R");
         prop.canopyBrow = NodeOrNull(nodes, "Canopy_Brow");
+        prop.coffinLidHinge = NodeOrNull(nodes, "Coffin_LidHinge");
         Transform pL = NodeOrNull(nodes, "BS_HX42_PlasmaAFC_L");
         Transform pR = NodeOrNull(nodes, "BS_HX42_PlasmaAFC_R");
         prop.plasmaAfcRendererL = pL != null ? pL.GetComponent<Renderer>() : null;

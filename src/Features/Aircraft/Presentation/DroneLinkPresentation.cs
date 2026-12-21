@@ -15,10 +15,9 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal sealed class DroneView
 {
     public Missile Missile;
-    public VanguardRole Role;
-    public string Callsign = "", Job = "", State = "";
+    public string Callsign = "", State = "";
     public bool Occupied;
-    public float RangeM, BearingDeg, HeadingDeg, AltM, SpeedMs, Quality, Age;
+    public float Quality;
     public string FlightState => Occupied ? "PILOTED" : "AUTO";
 }
 
@@ -34,8 +33,8 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
     private readonly List<DroneView> views = new List<DroneView>(16);
     private readonly FeedCamera feed = new FeedCamera("BoscaliDroneFeed", 384, 216, FeedLook.Seeker, pointFilter: false) { Fps = 15f, FieldOfView = 50f };
     private Missile linked, lensOn;
-    private string linkedName = "";
-    private float nextRefresh, wantedUntil, lostAt = -9f, nextSpi;
+    private Aircraft own;
+    private float nextRefresh, wantedUntil, lostAt = -9f;
     private bool feedLive;
     private int zoom;
     private Quaternion lens = Quaternion.identity;
@@ -53,21 +52,10 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
         }
     }
     public bool Lost => Time.unscaledTime - lostAt < LostHold;
-    public string LostName { get; private set; } = "";
     public string ZoomWord => ZoomWords[zoom];
     public string LookWord => feed.Look == FeedLook.WhiteHot ? "IR WHOT" : "EO DAY";
-    public bool FeedShown { get; private set; }
-    public Unit Mark => net != null && Own != null && Linked != null && Linked.Missile != null && Linked.Missile.owner == Own
+    private Unit Mark => net != null && own != null && Linked != null && Linked.Missile != null && Linked.Missile.owner == own
         ? net.Designated : null;
-    public bool Tracking { get; private set; }
-    public string LensWord { get; private set; } = "STARE";
-    public float LensElevation { get; private set; } = -DroneLink.StareDeg;
-    public float LensAzimuth { get; private set; }
-    public float FieldOfView => ZoomFov[zoom];
-    public bool HasSpi { get; private set; }
-    public float SpiSlantM { get; private set; }
-    public Vector3 SpiGlobal { get; private set; }
-    public Aircraft Own { get; private set; }
 
     public void Want() => wantedUntil = Time.unscaledTime + WantedFor;
     public Texture WantFeed() { Want(); return Feed; }
@@ -84,7 +72,7 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
         {
             int count = 0;
             foreach (DroneRoster.Entry entry in entries)
-                if (Own != null && entry.Missile != null && entry.Missile.owner == Own && entry.Role == VanguardRole.Drone) count++;
+                if (own != null && entry.Missile != null && entry.Missile.owner == own && entry.Role == VanguardRole.Drone) count++;
             return count;
         }
     }
@@ -106,8 +94,7 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
         if (views[index].Missile != linked)
         {
             linked = views[index].Missile;
-            linkedName = views[index].Callsign;
-            feedLive = HasSpi = Tracking = false;
+            feedLive = false;
             AvUiSound.Play(AvUiCue.Navigate);
         }
         LinkedIndex = index;
@@ -184,13 +171,6 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
         else if (net != null) net.SendDroneAction(entry.Missile, DroneAction.Release);
     }
 
-    public void ToggleFeed()
-    {
-        FeedShown = !FeedShown;
-        if (FeedShown && Linked == null) Link(0);
-        AvUiSound.Play(FeedShown ? AvUiCue.Engage : AvUiCue.Release);
-    }
-
     public void ToggleLook()
     {
         feed.Look = feed.Look == FeedLook.WhiteHot ? FeedLook.Seeker : FeedLook.WhiteHot;
@@ -209,13 +189,12 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
         entries.Clear();
         views.Clear();
         linked = lensOn = null;
-        Own = null;
+        own = null;
         Count = 0;
         LinkedIndex = -1;
-        linkedName = LostName = "";
-        FeedShown = feedLive = HasSpi = Tracking = false;
+        feedLive = false;
         lostAt = -9f;
-        nextRefresh = wantedUntil = nextSpi = 0f;
+        nextRefresh = wantedUntil = 0f;
     }
 
     private void OnDestroy() => ResetForScene();
@@ -230,12 +209,10 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
     private void LateUpdate()
     {
         DroneView v = Linked;
-        feedLive = v != null && v.Quality > 0f && v.Missile != null && !v.Missile.disabled &&
-            (Time.unscaledTime < wantedUntil || FeedShown && !Piloting);
+        feedLive = v != null && v.Quality > 0f && v.Missile != null && !v.Missile.disabled && Time.unscaledTime < wantedUntil;
         if (!feedLive)
         {
             feed.Idle();
-            HasSpi = Tracking = false;
             return;
         }
         Transform t = v.Missile.transform;
@@ -243,12 +220,8 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
         Quaternion want = Aim(v, t, at);
         lens = v.Missile != lensOn ? want : Quaternion.RotateTowards(lens, want, SlewDegPerSec * Time.deltaTime);
         lensOn = v.Missile;
-        Vector3 look = lens * Vector3.forward;
-        LensElevation = Mathf.Asin(Mathf.Clamp(look.y, -1f, 1f)) * Mathf.Rad2Deg;
-        LensAzimuth = Mathf.DeltaAngle(DroneLink.Bearing(Vector3.zero, t.forward), DroneLink.Bearing(Vector3.zero, look));
-        feed.FieldOfView = FieldOfView;
+        feed.FieldOfView = ZoomFov[zoom];
         feedLive = feed.Shoot(at, lens, Time.unscaledTime);
-        if (Time.unscaledTime >= nextSpi) { nextSpi = Time.unscaledTime + RefreshInterval; Spi(at, look); }
     }
 
     private Quaternion Aim(DroneView v, Transform t, Vector3 at)
@@ -257,33 +230,15 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
         Quaternion ahead = Quaternion.LookRotation(flat.sqrMagnitude > 1e-4f ? flat.normalized : Vector3.forward);
         Unit mark = v.Occupied ? null : Mark;
         Vector3 to = mark != null ? mark.transform.position - at : Vector3.zero;
-        Tracking = to.sqrMagnitude > 1f && to.sqrMagnitude < DroneLink.MaxRangeM * DroneLink.MaxRangeM;
-        LensWord = Tracking ? "TRK" : v.Occupied ? "FWD" : "STARE";
-        return Tracking ? Quaternion.LookRotation(to) : ahead * Quaternion.Euler(v.Occupied ? DroneLink.ForwardDeg : DroneLink.StareDeg, 0f, 0f);
-    }
-
-    private void Spi(Vector3 at, Vector3 look)
-    {
-        Unit mark = Tracking ? Mark : null;
-        Vector3 hit;
-        if (mark != null) hit = mark.transform.position;
-        else if (Physics.Raycast(at, look, out RaycastHit ray, DroneLink.MaxRangeM, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore)) hit = ray.point;
-        else
-        {
-            float sea = look.y < -0.01f ? (at.y - Datum.LocalSeaY) / -look.y : float.MaxValue;
-            if (sea < 0f || sea >= DroneLink.MaxRangeM) { HasSpi = false; return; }
-            hit = at + look * sea;
-        }
-        HasSpi = true;
-        SpiSlantM = Vector3.Distance(at, hit);
-        SpiGlobal = hit.ToGlobalPosition().AsVector3();
+        bool tracking = to.sqrMagnitude > 1f && to.sqrMagnitude < DroneLink.MaxRangeM * DroneLink.MaxRangeM;
+        return tracking ? Quaternion.LookRotation(to) : ahead * Quaternion.Euler(v.Occupied ? DroneLink.ForwardDeg : DroneLink.StareDeg, 0f, 0f);
     }
 
     private void Refresh()
     {
         if (!MissionProfile.AllowsModule("vanguard"))
         {
-            Own = null;
+            own = null;
             entries.Clear();
             Count = 0;
             LinkedIndex = -1;
@@ -291,39 +246,31 @@ internal sealed class DroneLinkService : MonoBehaviour, ISceneService, AircraftC
             return;
         }
         Player player = LocalPlayer();
-        Own = player != null && player.Aircraft != null && !player.Aircraft.disabled ? player.Aircraft : null;
+        own = player != null && player.Aircraft != null && !player.Aircraft.disabled ? player.Aircraft : null;
         DroneRoster.Visible(player, entries);
         while (views.Count < entries.Count) views.Add(new DroneView());
         Count = entries.Count;
 
         int found = -1;
-        Vector3 self = Own != null ? Own.GlobalPosition().AsVector3() : Vector3.zero;
-        float linkScale = WatchtowerPod.LinkScale(Own);
+        Vector3 self = own != null ? own.GlobalPosition().AsVector3() : Vector3.zero;
+        float linkScale = WatchtowerPod.LinkScale(own);
         for (int i = 0; i < Count; i++)
         {
             DroneRoster.Entry entry = entries[i];
             Missile missile = entry.Missile;
             DroneView v = views[i];
             Vector3 pos = missile.GlobalPosition().AsVector3();
+            float rangeM = own != null ? Vector3.Distance(self, pos) : 0f;
             v.Missile = missile;
-            v.Role = entry.Role;
             v.Callsign = entry.Callsign;
-            v.Job = DroneLink.Job(entry.Role);
-            v.SpeedMs = missile.speed;
-            v.AltM = pos.y;
-            v.HeadingDeg = DroneLink.Bearing(Vector3.zero, missile.transform.forward);
-            v.RangeM = Own != null ? Vector3.Distance(self, pos) : 0f;
-            v.BearingDeg = DroneLink.Bearing(self, pos);
-            v.Quality = Own != null ? DroneLink.Quality(v.RangeM, linkScale) : 0f;
-            v.Age = Time.time - entry.SeenAt;
+            v.Quality = own != null ? DroneLink.Quality(rangeM, linkScale) : 0f;
             v.Occupied = entry.Occupied;
             string state = entry.ControlledBy(player) ? "YOU ARE FLYING" : v.FlightState;
-            v.State = Own != null ? state + " · " + AvNum.Fixed(v.RangeM / 1000f, 1) + " KM" : state;
+            v.State = own != null ? state + " · " + AvNum.Fixed(rangeM / 1000f, 1) + " KM" : state;
             if (missile == linked) found = i;
         }
         if (LinkedIndex >= 0 && found < 0)
         {
-            LostName = linkedName;
             lostAt = Time.unscaledTime;
             linked = null;
         }
@@ -549,7 +496,14 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
 {
     private const CursorFlags HudPointer = (CursorFlags)(1 << 16);
     private const float ImpactHorizon = 4f;
-    private static readonly Color ButtonFill = new Color32(12, 23, 22, 235);
+
+    private static Color ReturnFill(bool hover, bool pressed)
+    {
+        Color ground = AvInk.Ground;
+        Color accent = VanillaHudStyle.Colours.AllClear;
+        if (!hover) return Color.Lerp(ground, accent, 0.08f).WithAlpha(0.92f);
+        return Color.Lerp(ground, accent, pressed ? 0.30f : 0.18f).WithAlpha(0.96f);
+    }
 
     private RectTransform surface, attitude, ladder, instruments;
     private TMP_Text speed, altitude, heading, throttle, verticalSpeed, stores, target, keys, viewMode, sight, lockMark, returnHint,
@@ -566,7 +520,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
     private DroneWeapon shownWeapon;
     private int shownAmmo = -1;
     private Unit shownLock;
-    private bool shownSearching, shownWeak;
+    private bool shownSearching, shownWeak, shownThirdPerson;
     private int shownTargetState = -1;
     private KeyCode shownReturnKey;
 
@@ -583,6 +537,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         material = null;
         shownLock = null;
         shownMetric = null;
+        shownThirdPerson = false;
     }
 
     private void OnDisable() => SetPointer(false);
@@ -708,7 +663,11 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         AvText.Set(viewMode, pilot.ThirdPerson ? "CHASE" : string.Empty);
 
         int ammo = pilot.Ammunition();
-        if (shownWeapon != pilot.Weapon || shownAmmo < 0) AvText.Set(keys, Legend(pilot));
+        if (shownWeapon != pilot.Weapon || shownAmmo < 0 || shownThirdPerson != pilot.ThirdPerson)
+        {
+            shownThirdPerson = pilot.ThirdPerson;
+            AvText.Set(keys, Legend(pilot));
+        }
         if (shownWeapon != pilot.Weapon || shownAmmo != ammo)
         {
             shownWeapon = pilot.Weapon;
@@ -741,14 +700,17 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
             AvText.Set(returnHint, key == KeyCode.None ? "HOLD LEFT ALT TO CLICK" :
                 "HOLD LEFT ALT TO CLICK   /   " + key.ToString().ToUpperInvariant());
         }
+        if (!pointer && returnButton != null) AvBind.Color(returnButton, ReturnFill(false, false));
     }
 
     private string Legend(DronePilot pilot)
     {
         if (bindings == null) return string.Empty;
         string legend = pilot.Weapon == DroneWeapon.None ? string.Empty : "FIRE " + KeyName(bindings.Fire.Value) + "   ";
-        if (pilot.CanCycleWeapon) legend += "WEAPON " + KeyName(bindings.CycleWeapon.Value) + "   ";
-        if (pilot.CanTarget) legend += "TARGET " + KeyName(bindings.NextTarget.Value);
+        if (pilot.CanCycleWeapon) legend += "WPN " + KeyName(bindings.CycleWeapon.Value) + "   ";
+        if (pilot.CanTarget) legend += "TGT " + KeyName(bindings.NextTarget.Value) + "   ";
+        legend += "VIEW " + KeyName(bindings.View.Value);
+        if (pilot.ThirdPerson) legend += "   CTR " + KeyName(bindings.Center.Value);
         return legend.TrimEnd();
     }
 
@@ -798,7 +760,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         pointer = enable;
         CursorManager.SetFlag(HudPointer, enable);
         returnPressed = false;
-        AvBind.Color(returnButton, ButtonFill);
+        AvBind.Color(returnButton, ReturnFill(false, false));
     }
 
     private bool UpdatePointer(Vector2 position, bool down, bool up)
@@ -807,7 +769,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         if (down) returnPressed = overButton;
         bool click = returnPressed && overButton && up;
         if (up) returnPressed = false;
-        AvBind.Color(returnButton, overButton ? (returnPressed ? new Color32(44, 94, 65, 249) : new Color32(25, 59, 45, 244)) : ButtonFill);
+        AvBind.Color(returnButton, ReturnFill(overButton, returnPressed));
         DronePilot pilot = DronePilot.Active;
         if (!click || pilot == null || !pilot.RequestReturn()) return false;
         SetPointer(false);
@@ -849,7 +811,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         Label(instruments, "Altitude index", "--", 22f, 30f, 187f, 7f);
         stores = Label(instruments, "Selected weapon", string.Empty, 20f, 330f, 465f, 234f);
         target = Label(instruments, "Target", string.Empty, 16f, 450f, 465f, 205f);
-        keys = Label(instruments, "Weapon keys", string.Empty, 13f, 450f, 465f, 179f);
+        keys = Label(instruments, "Weapon keys", string.Empty, 13f, 520f, 465f, 179f);
         link = Label(instruments, "Link", string.Empty, 17f, 260f, -465f, 234f);
         warning = Label(instruments, "Impact warning", string.Empty, 24f, 300f, 0f, -110f);
         sight = Label(instruments, "Sight", "+", 27f, 90f, 0f, 0f);
@@ -864,7 +826,7 @@ internal sealed class DroneFlightHud : MonoBehaviour, ISceneService
         menuCanvas.overrideSorting = true;
         menuCanvas.sortingOrder = canvas.sortingOrder + 1;
         menuCanvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
-        returnButton = AvLay.Solid(menu, "Return to Aircraft", ButtonFill);
+        returnButton = AvLay.Solid(menu, "Return to Aircraft", ReturnFill(false, false));
         RectTransform button = returnButton.rectTransform;
         button.anchorMin = Vector2.zero;
         button.anchorMax = Vector2.one;

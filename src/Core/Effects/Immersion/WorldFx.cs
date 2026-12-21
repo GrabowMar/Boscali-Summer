@@ -160,7 +160,7 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
 
         float dt = Mathf.Min(Time.deltaTime, .05f);
         bool worldFxOwned = !ForeignMods.WorldFxYielded;
-        contrails.Tick(eye, settings.ContrailsEnabled.Value && worldFxOwned, light, humidity, Time.time, level);
+        contrails.Tick(eye, settings.ContrailsEnabled.Value && worldFxOwned, humidity, Time.time, level);
         dust.Tick(eyeLocal, settings.DustWakeEnabled.Value && worldFxOwned, light, snowAhead, dt);
         runway.Tick(eyeLocal, settings.DustWakeEnabled.Value && worldFxOwned, rainAhead, snowAhead, haveSky || haveEnv, light, dt);
         bool airfieldOn = settings.AirfieldLightsEnabled.Value && !ForeignMods.AirfieldYielded;

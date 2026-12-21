@@ -728,7 +728,6 @@ internal static class DroneRoster
         public Missile Missile;
         public VanguardRole Role;
         public string Callsign;
-        public float SeenAt;
         public uint OwnerId;
         public uint PilotId;
         public uint Lease, SentSequence;
@@ -808,7 +807,7 @@ internal static class DroneRoster
         Counts[key] = ++n;
         var entry = new Entry
         {
-            Missile = missile, Role = role, Callsign = DroneLink.Callsign(key.Item2, role, n), SeenAt = Time.time,
+            Missile = missile, Role = role, Callsign = DroneLink.Callsign(key.Item2, role, n),
             OwnerId = key.Item1 is Aircraft launcher && launcher != null ? PlayerId(launcher.Player) : 0,
         };
         ByMissile.Add(missile, entry);

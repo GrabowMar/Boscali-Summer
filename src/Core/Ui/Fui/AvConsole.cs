@@ -9,7 +9,7 @@ namespace BoscaliSummer.Core.Ui;
 
 public static class AvConsoleLook
 {
-    public static bool Grid = true, Clock = true, Art = true;
+    public static bool Clock = true, Art = true;
     public static bool DockedInRail;
     public static float Opacity = 1f;
     public static int Revision { get; private set; }

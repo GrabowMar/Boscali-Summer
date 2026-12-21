@@ -32,6 +32,7 @@ internal static class Program
         Kr37DomainTests.Run();
         Hx42Tests.Run();
         Cb43DomainTests.Run();
+        Ch56Tests.Run();
         MegaplaneDamageTests.Run();
         AircraftThrustTests.Run();
         AircraftUiBootTests.Run();
@@ -48,6 +49,7 @@ internal static class Program
         VapourTests.Run();
         SpeedbrakeTests.Run();
         ExternalHudBridgeTests.Run();
+        HudBootTests.Run();
         SmokeVolumeTests.Run();
         UnitControlTests.Run();
         HomeOrbitHoldTests.Run();

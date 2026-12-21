@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using Rewired;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
@@ -20,7 +22,7 @@ internal sealed class KeyBindingReview : MonoBehaviour
     private ConfigEntry<bool> weatherCtrl;
     private AvConsole console;
     private IReadOnlyList<ClientKeySetting> keys;
-    private AvSegmented strip;
+    private KeyFilterHeader header;
     private AvNote status;
     private View view;
     private bool gameReady;
@@ -29,11 +31,10 @@ internal sealed class KeyBindingReview : MonoBehaviour
     {
         var review = For(flow, keys[0].Entry.ConfigFile);
         review.keys = keys;
-        review.strip = flow.Add(AvSegmented.Strip(flow.Content, new[] { "ALL", "SHARED", "UNBOUND" },
-            () => (int)review.view, review.Select));
+        review.header = flow.Add(new KeyFilterHeader(flow.Content, MfdStrings.Settings.Keys, review.Select));
         review.status = flow.Add(new AvNote(flow.Content) { CollapseEmpty = true });
-        AvTip.Set(review.strip.Options[1].Rect, "Show keys assigned to more than one action.");
-        AvTip.Set(review.strip.Options[2].Rect, "Show actions without a key.");
+        AvTip.Set(review.header.Chips[1].Rect, "Show keys assigned to more than one action.");
+        AvTip.Set(review.header.Chips[2].Rect, "Show actions without a key.");
         foreach (ClientKeySetting key in keys) KeyBindControl.Add(flow, key);
         review.Refresh();
     }
@@ -113,11 +114,8 @@ internal sealed class KeyBindingReview : MonoBehaviour
             if (row.Unbound) unbound++;
             row.SetShown(view == View.All || (view == View.Shared ? row.Shared : row.Unbound), view == View.Shared);
         }
-        if (strip == null) return;
-        strip.Options[0].Label = "ALL  " + rows.Count;
-        strip.Options[1].Label = "SHARED  " + shared;
-        strip.Options[2].Label = "UNBOUND  " + unbound;
-        strip.Changed();
+        if (header == null) return;
+        header.UpdateCounts((int)view, rows.Count, shared, unbound);
         string hint = view == View.Unbound && unbound == 0 ? "All controls have a key."
             : view == View.Shared && shared == 0 ? "No shared keys found."
             : "";
@@ -210,6 +208,93 @@ internal sealed class KeyBindingReview : MonoBehaviour
                 if (!game.TryGetValue(key, out var actions)) game[key] = actions = new List<string>();
                 if (!actions.Contains(action)) actions.Add(action);
             }
+        }
+    }
+
+    private sealed class KeyFilterHeader : AvPart
+    {
+        private const float TopPad = 6f, HeaderH = 26f, ChipH = 22f, ChipGap = 4f;
+        private readonly TMP_Text icon, title;
+        private readonly Image rule, cap;
+        public readonly AvControl[] Chips = new AvControl[3];
+        private float placedW = -1f, placedH;
+
+        public KeyFilterHeader(RectTransform parent, string titleText, Action<int> onPick)
+        {
+            Rect = AvLay.Child(parent, "KeysHeader");
+            icon = AvIcons.Make(Rect, AvIcon.AdjustmentsHorizontal, 16f, Color.white);
+            title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft);
+            AvText.Fit(title, false);
+            rule = AvLay.Solid(Rect, "Rule", Color.clear);
+            cap = AvLay.Solid(Rect, "Cap", Color.clear);
+            string[] names = { "ALL", "SHARED", "UNBOUND" };
+            for (int i = 0; i < Chips.Length; i++)
+            {
+                int idx = i;
+                Chips[i] = AvControl.Make(Rect, new AvControl.Spec(names[i], () => onPick(idx), AvButtonStyle.Quiet));
+                Chips[i].SingleLine();
+            }
+            Restyle();
+        }
+
+        public void UpdateCounts(int active, int all, int shared, int unbound)
+        {
+            Chips[0].Label = "ALL " + all;
+            Chips[1].Label = "SHARED " + shared;
+            Chips[2].Label = "UNBOUND " + unbound;
+            for (int i = 0; i < Chips.Length; i++) Chips[i].Latched = i == active;
+            if (placedW > 0f) Arrange();
+            Changed();
+        }
+
+        private float ChipWidth(AvControl c) => Mathf.Max(52f, c.PreferredWidth + 4f);
+
+        private float StripWidth()
+        {
+            float w = 0f;
+            for (int i = 0; i < Chips.Length; i++) w += ChipWidth(Chips[i]) + (i > 0 ? ChipGap : 0f);
+            return w;
+        }
+
+        private bool Stacks(float width) => 24f + AvText.Width(title) + 12f + StripWidth() > width;
+
+        public override float Measure(float width) => TopPad + HeaderH + (Stacks(width) ? ChipH + 6f : 0f);
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            placedW = s.W;
+            placedH = s.H;
+            Arrange();
+        }
+
+        private void Arrange()
+        {
+            if (placedW <= 0f) return;
+            bool stack = Stacks(placedW);
+            AvLay.Place(icon.rectTransform, 1f, TopPad + 4f, 16f, 16f);
+            float stripW = StripWidth();
+            float titleW = stack ? Mathf.Max(20f, placedW - 24f) : Mathf.Max(20f, placedW - 24f - stripW - 8f);
+            AvLay.Place(title.rectTransform, 24f, TopPad, titleW, HeaderH - 2f);
+            float chipY = stack ? TopPad + HeaderH : TopPad + (HeaderH - ChipH) * 0.5f - 1f;
+            float x = stack ? 0f : placedW - stripW;
+            for (int i = 0; i < Chips.Length; i++)
+            {
+                float cw = ChipWidth(Chips[i]);
+                AvLay.Place(Chips[i].Rect, x, chipY, cw, ChipH);
+                x += cw + ChipGap;
+            }
+            AvLay.Place(rule.rectTransform, 0f, placedH - 1f, placedW, 1f);
+            AvLay.Place(cap.rectTransform, 0f, placedH - 2f, 28f, 2f);
+        }
+
+        public override void Restyle()
+        {
+            title.color = AvStyleHost.FuiInk("section-title", AvTheme.TextPrimary);
+            icon.color = AvStyleHost.FuiInk("section-icon", AvTheme.Dim);
+            rule.color = AvInk.Hairline;
+            cap.color = AvInk.Select;
+            for (int i = 0; i < Chips.Length; i++) Chips[i].Restyle();
         }
     }
 }

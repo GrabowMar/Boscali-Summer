@@ -11,6 +11,7 @@ namespace BoscaliSummer.Core.Game;
 
 internal static class MfdSlots
 {
+    public const string Wmc = "WMC";
     public const string Ops = "OPS";
     public const string Sqd = "SQD";
     public const string Str = "STR";

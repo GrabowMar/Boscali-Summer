@@ -299,7 +299,7 @@ internal static class SpookMenuPage
 
     private sealed class EvidenceCard : AvPart
     {
-        private const float Pad = 10f, Gap = 8f, StatusBarHeight = 26f, SealHeight = 22f, BadgeWidth = 78f, BadgeHeight = 18f, ThumbMaxWidth = 148f, FallbackThumbHeight = 98f;
+        private const float Pad = 8f, Gap = 6f, StatusBarHeight = 24f, SealHeight = 22f, BadgeWidth = 78f, BadgeHeight = 18f, ThumbMaxWidth = 148f, FallbackThumbHeight = 94f;
         private readonly Theme theme;
         private readonly RawImage dossier;
         private readonly AvFrame actionBack, statusBarFrame, modeBadgeFrame, artFrame, sealFrame;
@@ -323,9 +323,8 @@ internal static class SpookMenuPage
             actionBack = AvLay.Framed(Rect, "LiveActions", default, Color.clear, Color.clear, 0f);
             actionBack.Radius = 0f;
 
-            artFrame = AvLay.Framed(Rect, "ArtFrame", default, Color.clear, Color.clear, 0f);
+            artFrame = AvLay.Framed(Rect, "ArtFrame", default, Color.clear, Color.clear, 1f);
             artFrame.Radius = 0f;
-            artFrame.Stroke = 1f;
             artFrame.Recessed = true;
 
             RectTransform art = AvLay.Child(Rect, "Dossier");
@@ -471,7 +470,7 @@ internal static class SpookMenuPage
                 Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
                 actionBack.Paint(s1, Color.clear);
                 statusBarFrame.Paint(s2, Color.clear);
-                artFrame.Paint(s0, AvInk.Hairline.WithAlpha(.75f));
+                artFrame.Paint(s0, AvInk.Hairline.WithAlpha(.55f));
                 Color badgeInk = theme.MultiplayerOk ? AvInk.State(AvState.Ready) : AvInk.Dim;
                 modeBadgeFrame.Paint(Color.Lerp(s2, badgeInk, .14f), Color.clear);
                 AvBind.Color(modeBadgeText, badgeInk);

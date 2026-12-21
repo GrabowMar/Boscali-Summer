@@ -46,6 +46,13 @@ internal static class MfdRail
     private static int lastMotionGen = -1;
     private static int lastLogRevision = -1;
     private static int unreadComms;
+    private static int lastOpsBadgeRev = int.MinValue;
+    private static int lastActiveOps = -1;
+    private static int lastBadgeUnread = -1;
+    private static byte lastBadgeSide;
+    private static bool hadTimedOps;
+    private static bool badgesDirty = true;
+    private static bool motionActive;
     private static string lastClockRaw, lastLocalRaw, lastNetLabel, lastFactionTag;
     private static bool lastServer;
 
@@ -95,8 +102,7 @@ internal static class MfdRail
         for (int i = 0; i < length; i++)
         {
             if (buttons[i] == null || screens[i] == null) continue;
-            MfdRailEntry entry = MfdRailCatalog.For(CodeOf(buttons[i], screens[i]));
-            if (!MfdRailCatalog.OffRail(entry.Code)) count++;
+            count++;
         }
         return count;
     }
@@ -158,12 +164,20 @@ internal static class MfdRail
 
         if (!rail.gameObject.activeSelf) rail.gameObject.SetActive(true);
         AvConsoleLook.SetDockedInRail(true);
-        rail.anchorMin = rail.anchorMax = new Vector2(0.5f, 0.5f);
-        rail.pivot = new Vector2(0f, 1f);
-        rail.anchoredPosition = MfdLayout.TopLeftOf(columns.Rail);
+        var center = new Vector2(0.5f, 0.5f);
+        var topLeft = new Vector2(0f, 1f);
+        if (rail.anchorMin != center) rail.anchorMin = center;
+        if (rail.anchorMax != center) rail.anchorMax = center;
+        if (rail.pivot != topLeft) rail.pivot = topLeft;
+        Vector2 nextPos = MfdLayout.TopLeftOf(columns.Rail);
+        if (Mathf.Abs(rail.anchoredPosition.x - nextPos.x) > 0.01f || Mathf.Abs(rail.anchoredPosition.y - nextPos.y) > 0.01f)
+            rail.anchoredPosition = nextPos;
         float scale = Mathf.Max(1f, columns.RailScale);
-        rail.sizeDelta = columns.Rail.size / scale;
-        rail.localScale = new Vector3(scale, scale, 1f);
+        Vector2 nextSize = columns.Rail.size / scale;
+        if (Mathf.Abs(rail.sizeDelta.x - nextSize.x) > 0.01f || Mathf.Abs(rail.sizeDelta.y - nextSize.y) > 0.01f)
+            rail.sizeDelta = nextSize;
+        var nextScale = new Vector3(scale, scale, 1f);
+        if (rail.localScale != nextScale) rail.localScale = nextScale;
         AvBind.SiblingLast(rail);
 
         bool folded = MfdColumnFold.Folded;
@@ -244,6 +258,7 @@ internal static class MfdRail
         keys.Clear();
         for (int i = 0; i < slots.Count; i++)
             keys.Add(new MfdRailKey(navigation.Content, slots[i].Entry, slots[i].Button, slots[i].Screen));
+        badgesDirty = true;
 
         Lay();
         Refresh();
@@ -266,7 +281,6 @@ internal static class MfdRail
         {
             if (buttons[i] == null || screens[i] == null) continue;
             MfdRailEntry entry = MfdRailCatalog.For(CodeOf(buttons[i], screens[i]));
-            if (MfdRailCatalog.OffRail(entry.Code)) continue;
             into.Add(new Slot { Button = buttons[i], Screen = screens[i], Entry = entry });
         }
     }
@@ -347,7 +361,17 @@ internal static class MfdRail
 
     private static void ApplyBadgeCounts()
     {
-        int activeOps = CountActiveOps();
+        bool warUp = WarState.Available;
+        byte localSide = warUp ? WarState.LocalSide : (byte)0;
+        int opsRev = warUp ? WarState.OpsRevision : -1;
+        bool needOps = badgesDirty || opsRev != lastOpsBadgeRev || localSide != lastBadgeSide || hadTimedOps;
+        int activeOps = needOps ? CountActiveOps(warUp, localSide, out hadTimedOps) : lastActiveOps;
+        lastOpsBadgeRev = opsRev;
+        lastBadgeSide = localSide;
+        if (!badgesDirty && activeOps == lastActiveOps && unreadComms == lastBadgeUnread) return;
+        badgesDirty = false;
+        lastActiveOps = activeOps;
+        lastBadgeUnread = unreadComms;
         for (int i = 0; i < keys.Count; i++)
         {
             string code = keys[i].Entry.Code;
@@ -357,11 +381,10 @@ internal static class MfdRail
         }
     }
 
-    private static int CountActiveOps()
+    private static int CountActiveOps(bool warUp, byte localSide, out bool hasTimed)
     {
-        if (!WarState.Available) return 0;
-        byte localSide = WarState.LocalSide;
-        if (localSide == 0) return 0;
+        hasTimed = false;
+        if (!warUp || localSide == 0) return 0;
         var sites = WarState.OpsSites;
         float now = WarState.GameTime;
         int count = 0;
@@ -369,7 +392,9 @@ internal static class MfdRail
         {
             WarOpsSiteView site = sites[i];
             if (site.Side != localSide || !site.Alive) continue;
-            if (!string.IsNullOrEmpty(site.ActiveActionLabel) || site.ActiveUntil > now) count++;
+            bool timed = site.ActiveUntil > now;
+            if (timed) hasTimed = true;
+            if (!string.IsNullOrEmpty(site.ActiveActionLabel) || timed) count++;
         }
         return count;
     }
@@ -505,11 +530,16 @@ internal static class MfdRail
         MfdChromeLay.Place(netHostText.rectTransform, new Rect(8f, -28f, w - 16f, 20f));
     }
 
+    internal static void WakeMotion() => motionActive = true;
+
     private static void StepKeyMotion()
     {
+        if (!motionActive) return;
         float dt = Time.unscaledDeltaTime;
+        bool any = false;
         for (int i = 0; i < keys.Count; i++)
-            keys[i].StepMotion(dt);
+            if (keys[i].StepMotion(dt)) any = true;
+        motionActive = any;
     }
 
     private static void Restyle()
@@ -575,6 +605,13 @@ internal static class MfdRail
         lastMotionGen = -1;
         lastLogRevision = -1;
         unreadComms = 0;
+        lastOpsBadgeRev = int.MinValue;
+        lastActiveOps = -1;
+        lastBadgeUnread = -1;
+        lastBadgeSide = 0;
+        hadTimedOps = false;
+        badgesDirty = true;
+        motionActive = false;
         lastClockRaw = lastLocalRaw = lastNetLabel = lastFactionTag = null;
         keys.Clear();
         slots.Clear();
@@ -604,7 +641,6 @@ internal sealed class MfdRailKey
     private readonly TMP_Text name;
     private readonly AvFrame badgePill;
     private readonly TMP_Text badgeText;
-    private readonly TMP_Text code;
 
     private bool hover;
     private bool pressed;
@@ -612,7 +648,7 @@ internal sealed class MfdRailKey
     private bool folded, namesOnly;
     private int badgeCount;
     private bool badgeWarning;
-    private bool hasPainted;
+    private bool hasPainted, animating;
     private Color currentFill, targetFill;
     private Color currentName, targetName;
     private Color currentIcon, targetIcon;
@@ -631,11 +667,11 @@ internal sealed class MfdRailKey
         string tipDesc = entry.Code switch
         {
             "WMC" => "Wing orders, formations and assignments.",
-            "PILOT" => "Pilot records, authorizations and studio.",
+            "SQD" or "PILOT" => "Pilot records, authorizations and studio.",
             "STR" => "Theater command, fronts and intel.",
             "MIS" => "Available jobs, briefing and objectives.",
             "OPS" => "Operations, FOB and support assets.",
-            "FAC" => "Faction economy, politics, theater events and production.",
+            "FAC" => "Faction economy, politics and theater events.",
             "COM" => "Team calls, map markers and messages.",
             "MAP" => "Map tools, layers and airfields.",
             "TGT" => "Contacts, groups and display filters.",
@@ -676,10 +712,6 @@ internal sealed class MfdRailKey
         badgeText.raycastTarget = false;
         AvText.Fit(badgeText, false);
         badgePill.gameObject.SetActive(false);
-
-        code = AvText.Make(Rect, "Code", AvTextRole.DataSmall, entry.Code, TextAlignmentOptions.Center);
-        AvText.Fit(code, false);
-        code.raycastTarget = false;
 
         hit = AvHit.On(frame);
         hit.Cue = AvUiCue.Navigate;
@@ -785,7 +817,6 @@ internal sealed class MfdRailKey
 
     private void SyncBadgeVisibility()
     {
-        AvBind.Active(code.gameObject, false);
         AvBind.Active(badgePill.gameObject, badgeCount > 0);
         AvBind.Active(badgeText.gameObject, badgeCount > 0);
     }
@@ -805,37 +836,50 @@ internal sealed class MfdRailKey
         targetIcon = selected || focused ? accent : available ? dim : muted;
         motionDuration = pressed ? AvMotion.PressSeconds : AvMotion.HoverSeconds;
         frame.SetLeftBar(selected ? 3f : 0f, accent);
-        code.color = selected ? accent : !available ? muted : folded || focused ? ink : dim;
         if (!hasPainted || snap || AvMotion.ReducedMotion)
         {
             hasPainted = true;
+            animating = false;
             currentFill = targetFill;
             currentName = targetName;
             currentIcon = targetIcon;
             frame.Paint(currentFill, Color.clear);
-            name.color = currentName;
-            icon.color = currentIcon;
+            if (name.color != currentName) name.color = currentName;
+            if (icon.color != currentIcon) icon.color = currentIcon;
+        }
+        else
+        {
+            animating = !AvMotion.ColorEqual(currentFill, targetFill) ||
+                        !AvMotion.ColorEqual(currentName, targetName) ||
+                        !AvMotion.ColorEqual(currentIcon, targetIcon);
+            if (animating) MfdRail.WakeMotion();
         }
         if (badgeCount == 0) return;
         Color badgeTone = badgeWarning ? MfdRail.Role("caution", AvTheme.Warning) : accent;
         badgePill.Paint(folded ? badgeTone.WithAlpha(.24f) : badgeTone.WithAlpha(.16f),
             folded ? badgeTone.WithAlpha(.65f) : Color.clear);
         badgePill.Stroke = folded ? 1f : 0f;
-        badgeText.color = badgeTone;
+        if (badgeText.color != badgeTone) badgeText.color = badgeTone;
     }
 
-    public void StepMotion(float dt)
+    public bool StepMotion(float dt)
     {
-        if (!hasPainted) return;
-        if (AvMotion.ColorEqual(currentFill, targetFill) &&
-            AvMotion.ColorEqual(currentName, targetName) &&
-            AvMotion.ColorEqual(currentIcon, targetIcon))
-            return;
+        if (!hasPainted || !animating) return false;
         currentFill = AvMotion.StepColor(currentFill, targetFill, dt, motionDuration);
         currentName = AvMotion.StepColor(currentName, targetName, dt, motionDuration);
         currentIcon = AvMotion.StepColor(currentIcon, targetIcon, dt, motionDuration);
+        if (AvMotion.ColorEqual(currentFill, targetFill) &&
+            AvMotion.ColorEqual(currentName, targetName) &&
+            AvMotion.ColorEqual(currentIcon, targetIcon))
+        {
+            currentFill = targetFill;
+            currentName = targetName;
+            currentIcon = targetIcon;
+            animating = false;
+        }
         frame.Paint(currentFill, Color.clear);
-        name.color = currentName;
-        icon.color = currentIcon;
+        if (name.color != currentName) name.color = currentName;
+        if (icon.color != currentIcon) icon.color = currentIcon;
+        return animating;
     }
 }

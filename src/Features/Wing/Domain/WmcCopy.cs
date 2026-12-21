@@ -87,8 +87,9 @@ internal static class SquadronWords
 {
     public const int SlotChars = 90;
     public const string ClientWhy = "THE HOST KEEPS THE SQUADRON ROSTER";
-    public const string Empty = "NO PILOTS · RECRUIT below, or requisition on WMC SUPPLY";
-    public const string StudioTip = "Open this pilot in STUDIO. Save them for every mission, edit the look and bio.";
+    public const string Empty = "NO PILOTS IN SQUADRON";
+    public const string EmptyDetail = "Recruit below or requisition in Wing > Supply.";
+    public const string StudioTip = "Open this pilot in Pilot Studio. Save them for every mission, edit the look and bio.";
     public const string RecruitTip = "Recruit a pilot into the squadron for free. A new pilot starts at 0 XP.";
     public const string AirTip = "Send the nearest helicopter able to pick this pilot up. It is free, and the rescue pays a bounty.";
 
@@ -156,7 +157,7 @@ internal static class SquadronWords
 
     public static string FlyingSlot(int number, string element, string duty) => Cap("#" + WmcText.N(number) + " · " + element + " · " + duty);
     public static string InboundSlot(string phase, string field) => Cap(phase + (string.IsNullOrEmpty(field) ? "" : " · FROM " + field));
-    public static string FreeSlot(bool next) => next ? "NEXT UP · FLIES THE NEXT LAUNCH" : "FREE · WMC SUPPLY SEATS THE NEXT UP FIRST";
+    public static string FreeSlot(bool next) => next ? "NEXT UP · FLIES THE NEXT LAUNCH" : "FREE · WING > SUPPLY SEATS THE NEXT UP FIRST";
 
     public static string DownedSlot(string localCost, bool air) =>
         Cap((air ? "DOWNED · AIR SAR SENDS A HELICOPTER · LOCAL SAR " : "DOWNED · NO HELICOPTER CAN GO · LOCAL SAR ") + localCost);
@@ -217,8 +218,8 @@ internal static class SquadronWords
 
     public static string Hint(bool client, int pilots) =>
         client ? "The host keeps the squadron roster; you can look."
-        : pilots == 0 ? "Recruit a pilot, or requisition on WMC SUPPLY. A new pilot is drafted at launch."
-        : "A row opens the dossier; WMC SUPPLY's pilot card picks who flies next.";
+        : pilots == 0 ? "Recruit a pilot, or requisition on Wing > Supply. A new pilot is drafted at launch."
+        : "A row opens the dossier; Wing > Supply's pilot card picks who flies next.";
 
     public static string Recruited(string callsign, string name) => "Recruited " + callsign + (string.IsNullOrEmpty(name) ? "" : " (" + name + ")");
     private static string Cap(string s) => WmcText.Cut(s, SlotChars);

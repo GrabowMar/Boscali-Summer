@@ -469,28 +469,30 @@ internal sealed class EventLog
         return n;
     }
 
-    public static bool Shows(BoardDeclutter level, EventRow row) =>
-        level != BoardDeclutter.Minimal || row.Line.Class == EventClass.Comm || (row.Line.Class == EventClass.Kill && row.Line.Own);
+    // Rows naming the player always show; the per-class filter only hides other people's traffic.
+    public static bool Shows(BoardDeclutter level, EventRow row, int hidden = 0) =>
+        (row.Line.Own || (hidden & (1 << (int)row.Line.Class)) == 0) &&
+        (level != BoardDeclutter.Minimal || row.Line.Class == EventClass.Comm || (row.Line.Class == EventClass.Kill && row.Line.Own));
 
-    public int Select(float now, BoardDeclutter level, EventRow[] into)
+    public int Select(float now, BoardDeclutter level, EventRow[] into, int hidden = 0)
     {
         int total = 0;
-        for (int i = 0; i < count; i++) if (ring[i].Alive(now) && Shows(level, ring[i])) total++;
+        for (int i = 0; i < count; i++) if (ring[i].Alive(now) && Shows(level, ring[i], hidden)) total++;
         int skip = Math.Max(0, total - Math.Min(into.Length, ShownRows)), seen = 0, n = 0;
         for (int i = 0; i < count && n < into.Length; i++)
-            if (ring[i].Alive(now) && Shows(level, ring[i]) && seen++ >= skip) into[n++] = ring[i];
+            if (ring[i].Alive(now) && Shows(level, ring[i], hidden) && seen++ >= skip) into[n++] = ring[i];
         return n;
     }
 
-    public int Signature(float now, BoardDeclutter level)
+    public int Signature(float now, BoardDeclutter level, int hidden = 0)
     {
         unchecked
         {
-            int h = 17 + (int)level;
+            int h = (17 + (int)level) * 31 + hidden;
             for (int i = 0; i < count; i++)
             {
                 EventRow r = ring[i];
-                if (!r.Alive(now) || !Shows(level, r)) continue;
+                if (!r.Alive(now) || !Shows(level, r, hidden)) continue;
                 h = h * 31 + r.Serial;
                 h = h * 31 + (int)(r.Wipe(now) * WipeSteps);
                 h = h * 31 + (int)(r.Alpha(now) * FadeSteps);

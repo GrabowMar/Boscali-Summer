@@ -63,8 +63,8 @@ internal static class EncyclopediaDocs
 
         new EncyclopediaDocEntry(
             "FIELD MANUAL / 04",
-            "FACTION ECONOMY, POLITICS & PRODUCTION",
-            "FAC is your national dashboard. Economy tracks factory output, manpower, and war treasury. Politics shows morale, every modifier in force including the live theater event, and the national focus tree, which the seated commander or AI staff chooses. Production sets industrial allocation across armament and economy categories."),
+            "FACTION ECONOMY, POLITICS & ORDER OF BATTLE",
+            "FAC is your national dashboard. Economy tracks war treasury, funds, and airbase stores. Politics shows national morale, war weariness, every active modifier including the live theater event, and cabinet mandates. Order of Battle lists live and lost aircraft, vehicles, ships, and structures across the theater."),
 
         new EncyclopediaDocEntry(
             "FIELD MANUAL / 05",

@@ -8,6 +8,7 @@ internal static class MfdStrings
     internal static string TabCaption(string id) => id switch
     {
         "BEHAVIOUR" => "BEHAVIOUR",
+        "Board" => "Board",
         "Brief" => "Brief",
         "Broadcast" => "Broadcast",
         "CHAIN OF COMMAND" => "CHAIN OF COMMAND",
@@ -30,6 +31,7 @@ internal static class MfdStrings
         "Map" => "Map",
         "Military" => "Military",
         "Music" => "Music",
+        "Net" => "Net",
         "ORDERS" => "ORDERS",
         "PILOT" => "PILOT",
         "Panels" => "Panels",
@@ -121,6 +123,9 @@ internal static class MfdStrings
         public const string Undo = "Undo";
         public const string EndDrawing = "Tool off";
         public const string All = "ALL";
+        public const string AllDisabledTip = "The host has disabled the All channel.";
+        public const string AllMarkTip = "Place the next map mark or ping for everyone (resets to TEAM after one mark).";
+        public const string AllPrefix = "[ALL] ";
         public const string ArmedArrow = "Armed · Arrow";
         public const string ArmedBox = "Armed · Box";
         public const string ArmedCircle = "Armed · Circle";
@@ -131,46 +136,84 @@ internal static class MfdStrings
         public const string ArmedRuler = "Armed · Ruler";
         public const string ArmedText = "Armed · Text";
         public const string Arrow = "Arrow";
+        public const string ArrowTip = "Right-drag from the tail to the arrowhead.";
+        public const string BoardTabTip = "Place map pings, drawings, labels and measurements.";
         public const string Box = "Box";
+        public const string BoxTip = "Right-drag from corner to corner.";
         public const string Channel = "CHANNEL";
         public const string Circle = "Circle";
+        public const string CircleTip = "Right-drag from the center to the edge.";
+        public const string ClearAll = "Clear all";
+        public const string ClearAllTip = "Clear every player's marks. Only the host can do this.";
+        public const string ClearMine = "Clear mine";
+        public const string ClearMineTip = "Clear only the marks you placed.";
+        public const string DefaultPilot = "PILOT";
+        public const string DrawingDisabledByHost = "Drawing disabled by host";
+        public const string EndDrawingTip = "Stop drawing and clear your measurement.";
         public const string Erase = "Erase";
+        public const string EraserTip = "Right-click a mark to erase it. Only the host can erase other players' marks.";
         public const string HostNotAnsweringNeedsBoscaliSummer = "HOST NOT ANSWERING · NEEDS BOSCALI SUMMER";
         public const string HostSilent = "HOST SILENT";
+        public const string HostSilentSub = "Local map marks only · remote stations unavailable";
+        public const string HostSilentTitle = "Host silent. Boscali Summer is required on the host.";
+        public const string InkEmpty = "Ink · —";
         public const string LAlt = "L-ALT";
         public const string LCtrl = "L-CTRL";
         public const string LShift = "L-SHIFT";
         public const string LabelFarpHereCapEast = "Label: FARP here, CAP east…";
         public const string Line = "Line";
+        public const string LineEmpty = "Line · —";
+        public const string LineTip = "Right-drag from the start to the end of the line.";
         public const string LinkUp = "LINK UP";
         public const string LinkUpHosting = "LINK UP · HOSTING";
+        public const string LocalStationOffline = "Local station offline";
         public const string LocalStationOnline = "Local station online";
         public const string Map = "MAP";
         public const string MapFree = "map free";
+        public const string MarkChannel = "MARK CHANNEL (1×)";
+        public const string MarksFadeHint = "Marks fade on their own; the host sets how long they last.";
+        public const string MeasureTip = "Right-drag to measure distance and bearing. Only you see this line.";
         public const string MiddleMouse = "MIDDLE MOUSE";
         public const string Mouse4 = "MOUSE 4";
         public const string Mouse5 = "MOUSE 5";
         public const string Mute = "MUTE";
         public const string Muted = "Muted";
-        public const string NetListeningOnChannel = "[NET // LISTENING ON CHANNEL]";
+        public const string NetTabTip = "Send team brevity calls, read traffic feed and mute stations.";
         public const string NoCallsYet = "No calls yet";
         public const string NoLink = "NO LINK";
-        public const string NoTacticalTrafficHeardOnThisNet = "No tactical traffic heard on this net yet.";
+        public const string NoTacticalTrafficHeardOnThisNet = "No net traffic yet.";
         public const string Pen = "Pen";
+        public const string PenTip = "Hold the right mouse button and drag to draw.";
         public const string Ping = "Ping";
         public const string PingMarker = "Ping marker";
+        public const string PingTileTip = "Select this marker, then right-click the map to place it.";
         public const string Place = "Place";
+        public const string PlaceTip = "Use your text as a label. Right-click the map to place it.";
         public const string RShift = "R-SHIFT";
         public const string Ruler = "Ruler";
+        public const string SharesPositionSuffix = " Shares your position.";
+        public const string SketchAndLabel = "Sketch & label";
         public const string StationsHeard = "Stations heard";
+        public const string TagCall = "CALL";
+        public const string TagPing = "PING";
+        public const string TagSys = "SYS";
         public const string Team = "TEAM";
         public const string TeamAll = "team & all";
+        public const string TeamMarkTip = "Place the next map mark or ping for your team only.";
         public const string Text = "Text";
         public const string Title = "Comms";
         public const string TrafficFeed = "Traffic feed";
+        public const string UndoTip = "Undo your last map mark.";
         public const string Unmute = "UNMUTE";
+        public const string WaitingForNetworkLink = "Waiting for network link";
         public const string You = "YOU";
+        public static string ArmedPingFormat(string code) => "Armed · Ping · " + code;
         public static string Entries(string value) => value + " entries";
+        public static string HoldToDrawPrefix(string key) => "Hold " + key + " and drag on the map to draw at any time. ";
+        public static string InkFormat(string name) => "Ink · " + name;
+        public static string LineFormat(string name) => "Line · " + name;
+        public static string MinutesAgo(int minutes) => minutes + " min ago";
+        public static string SecondsAgo(int seconds) => seconds + " s ago";
         public static string StationCount(string count, bool single) => single ? count + " station" : count + " stations";
         public static string StationsWithMuted(string stations, string muted) => stations + " · " + muted + " muted";
     }
@@ -266,6 +309,41 @@ internal static class MfdStrings
         public static string TeammatesSeeInTheirList(string name) => "Teammates see " + name + " in their list";
         public static string View(string lookWord) => "View · " + lookWord;
         public static string Zoom(string zoomWord) => "Zoom · " + zoomWord;
+    }
+
+    internal static class Encyclopedia
+    {
+        public const string ClearFilter = "CLEAR FILTER";
+        public const string EmptyFilter = "No entries match your search.";
+        public const string EmptyRecords = "No matching records.";
+        public const string EventsDisabledTip = "Theater events are disabled in Settings.";
+        public const string FieldNotes = "FIELD NOTES";
+        public const string FileBadge = "FILE";
+        public const string FilterPlaceholder = "Filter name, code, role...";
+        public const string FooterDoc = "ESC or × to close · Field Encyclopedia.";
+        public const string FooterUnit = "ESC or × to close · Drag 3D recognition plate to orbit · Live Nuclear Option encyclopedia.";
+        public const string FullView = "FULL VIEW";
+        public const string FullViewTip = "Open the full-screen Field Encyclopedia with a wide 3D turntable.";
+        public const string Index = "INDEX";
+        public const string LiveNow = "LIVE NOW";
+        public const string LoggedThisMission = "LOGGED THIS MISSION";
+        public const string OpenDossier = "OPEN FULL DOSSIER";
+        public const string OpenTurntable = "OPEN 3D TURNTABLE & SPECS";
+        public const string SearchPlaceholder = "Search airframe, unit, weapon, event...";
+        public const string Title = "Encyclopedia";
+        public const string WindowTitle = "FIELD ENCYCLOPEDIA · RECOGNITION & ARCHIVE";
+        public const string ZeroEntries = "0 ENTRIES";
+        public static string BrowseShelfTip(string shelfName) => "Browse " + shelfName + ".";
+        public static string CatalogMeta(string id, int pct) => "CATALOG ID: " + id + " · CURRENT EFFECT STRENGTH: " + pct + "%";
+        public static string DimensionsCompact(string l, string w, string h) => "DIM  L " + l + " m · W " + w + " m · H " + h + " m";
+        public static string DimensionsFull(string l, string w, string h) => "PHYSICAL DIMENSIONS   LENGTH " + l + " M   ·   WIDTH/SPAN " + w + " M   ·   HEIGHT " + h + " M";
+        public static string IndexCount(string shelf, string shown, string total) => shelf + " · " + shown + " OF " + total;
+        public static string PageSlash(string page, string total) => "Page " + page + " / " + total;
+        public static string ReportedCompact(string name) => " · REPORTED \"" + name + "\"";
+        public static string ReportedFull(string name) => " · REPORTING NAME \"" + name + "\"";
+        public static string Seeker(string detail) => " · SEEKER " + detail;
+        public static string TargetRule(string target, string duration) => "TARGET RULE · " + target + " · NOMINAL DURATION " + duration;
+        public static string TargetShort(string target) => "TARGET · " + target;
     }
 
     internal static class Extras
@@ -1176,6 +1254,8 @@ internal static class MfdStrings
         public const string Play = "Play";
         public const string Position = "Position";
         public const string PutMp3OggOrWavFilesIn = "Put MP3, OGG or WAV files in BepInEx/config/BoscaliSummer/Music, then press Rescan.";
+        public const string RadioLevelOffDetail = "Military radio chatter is set to Off in Settings. Channels are disabled until re-enabled.";
+        public const string RadioLevelOffTitle = "Radio chatter off";
         public const string ReceivingLabel = "Receiving";
         public const string Repeat = "Repeat";
         public const string Resume = "Resume";
@@ -1908,6 +1988,7 @@ internal static class MfdStrings
         public const string ClearUpper = "CLEAR";
         public const string CloudProfile = "Cloud profile";
         public const string Clouds = "Clouds";
+        public const string ConsoleButton = "CONSOLE";
         public const string Cover = "COVER";
         public const string Daylight = "daylight";
         public const string Env = "ENV";
@@ -1935,6 +2016,7 @@ internal static class MfdStrings
         public const string NoMissionLoaded = "NO MISSION LOADED";
         public const string NoSkyYet = "NO SKY YET";
         public const string Now = "Now";
+        public const string OpenConsoleTip = "Open or close the Met Office weather console (Ctrl+O).";
         public const string Outlook = "Outlook";
         public const string Overcast = "overcast";
         public const string OvercastLabel = "Overcast";
@@ -1978,6 +2060,7 @@ internal static class MfdStrings
         public static string CloudMoisture(string value1, string fall, string value3, string value4) => "Cloud " + value1 + " · " + fall + " " + value3 + " · Moisture " + value4;
         public static string H(int value) => "+" + value + " h";
         public static string HeldCtrlO(string name) => "Held (Ctrl+O) · " + name;
+        public static string KgM3(string value) => value + " kg/m³";
         public static string Km(string value1, string value2) => value1 + " KM " + value2;
         public static string KmFormat(int value) => value + " KM";
         public static string KmFormat2(string value) => value + " km";
@@ -1987,7 +2070,7 @@ internal static class MfdStrings
         public static string Pattern(string value) => "PATTERN · " + value;
         public static string SlKgM(int slPct, string value2) => slPct + "% SL · " + value2 + " kg/m³";
         public static string Tape(string story) => "Tape · " + story;
-        public static string Turb(string value) => "turb " + value;
+        public static string Turb(string value) => "Turb " + value;
         public static string VisibilityKm(string value) => "visibility " + value + " km";
         public static string YouM(string value) => "You " + value + " m";
     }

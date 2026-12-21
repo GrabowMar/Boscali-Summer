@@ -60,7 +60,7 @@ internal sealed partial class StatusPanel
 
         // Default swaps the game's message bar for the mod event log; the other styles leave the bar to the game.
         bool charge = HudLooks.Default && LogInCharge(feedUp);
-        int signature = charge ? eventLog.Signature(Time.timeSinceLevelLoad, Options.Declutter) : 0;
+        int signature = charge ? eventLog.Signature(Time.timeSinceLevelLoad, Options.Declutter, Options.FeedHidden) : 0;
         bool moved = feedUp != seenFeedUp || mapUp != seenMapUp || feedSize != seenFeedSize || mapSize != seenMapSize || feedAt != seenFeedAt || mapAt != seenMapAt || charge != logCharge || signature != logSig || seenLook != HudLooks.Version;
         if (tick || moved)
         {
@@ -168,8 +168,17 @@ internal sealed partial class StatusPanel
         // The map frame follows the native map plate even on ultrawide displays.
         Vector2 offset = swayShift;
         if (layer != cornerLayer) offset.x += instrumentInset;
+        // The start-up grows the cue column and route card out of the screen centre, like the board (PlaceRoot).
+        float s = layer == cueLayer || layer == routeLayer ? FlyScale(cueFly) : 1f;
+        if (s < 1f)
+        {
+            Vector2 size = layer.Root.rect.size;
+            offset = offset * s + new Vector2(size.x, -size.y) * (0.5f * (1f - s));
+        }
         // CornerRoot stretches with zero sizeDelta. Moving both edges separately briefly resizes every child.
         layer.Root.anchoredPosition = offset;
+        var scale = new Vector3(s, s, 1f);
+        if (layer.Root.localScale != scale) layer.Root.localScale = scale;
     }
 
     private bool CanvasBox(RectTransform native, out float l, out float t, out float r, out float b)
@@ -326,7 +335,7 @@ internal sealed partial class StatusPanel
         float columnWidth = HudZones.ColumnWidth(canvasRect.rect.width / baseUnit);
         int lineChars = EventLogLayout.LineChars(columnWidth, stamps);
         if (lineChars != EventFeed.LineChars) { EventFeed.LineChars = lineChars; eventLog.Refit(lineChars, EventFeed.OwnPlayer(), EventFeed.OwnAircraft()); }
-        logCount = eventLog.Select(clock, level, logRows);
+        logCount = eventLog.Select(clock, level, logRows, Options.FeedHidden);
         int widest = 0;
         logLit = 0f;
         for (int i = 0; i < logCount; i++)

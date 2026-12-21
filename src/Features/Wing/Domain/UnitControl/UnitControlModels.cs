@@ -447,14 +447,23 @@ internal static class UnitCameraFraming
         return Scalar.Clamp(radius * 2.35f, 9.5f, 26f);
     }
 
-    public static float BaseOrbitPivotHeight(SurfaceUnitKind kind, float height, float spawnOffsetY)
+    /// <summary>Height above the root that the outside view looks through: clear of the roof, so the reticle never rests on the own hull.</summary>
+    public static float BaseOrbitPivotHeight(SurfaceUnitKind kind, float height, float spawnOffsetY, float length)
     {
         if (kind == SurfaceUnitKind.Ship)
             return Scalar.Clamp(height * 0.52f, 6.5f, 24f);
         float ride = spawnOffsetY > 0f ? spawnOffsetY : 0f;
         float aboveRoot = MathF.Max(height - ride, height * 0.45f);
-        return Scalar.Clamp(aboveRoot * 0.80f, 1.6f, 13.5f);
+        return aboveRoot + MathF.Max(0.7f, length * 0.14f);
     }
+
+    /// <summary>Field of view of a sight with the given magnification over the plain view.</summary>
+    public static float ZoomedFov(float plainFovDeg, float magnification) =>
+        2f * MathF.Atan(MathF.Tan(plainFovDeg * 0.5f * Scalar.Deg2Rad) / MathF.Max(magnification, 1f)) / Scalar.Deg2Rad;
+
+    /// <summary>How hard a shot throws the view, from its momentum: about 0.1 for a 25 mm round, 1 from a 155 mm shell on.</summary>
+    public static float ShotKick(float roundMassKg, float muzzleVelocityMps) =>
+        Scalar.Clamp(MathF.Sqrt(MathF.Max(roundMassKg * muzzleVelocityMps, 0f) / 24000f), 0.05f, 1f);
 
     public static float BinocularsEyeOffset(SurfaceUnitKind kind, float height, float spawnOffsetY)
     {

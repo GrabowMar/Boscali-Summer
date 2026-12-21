@@ -258,7 +258,6 @@ internal static class ScopeBus
     private sealed class GaugeEntry
     {
         public string Id;
-        public Func<GaugeSpec?> FuncProvider;
         public GaugeProvider OutProvider;
         public Exception LastError;
     }
@@ -295,6 +294,12 @@ internal static class ScopeBus
 
     public static int GaugeCount => gauges.Count;
 
+    public static void Clear()
+    {
+        for (int i = 0; i < slotClearers.Count; i++) slotClearers[i]();
+        gauges.Clear();
+    }
+
     public static void RegisterGauge(string id, GaugeProvider provider)
     {
         if (string.IsNullOrEmpty(id) || provider == null) return;
@@ -302,7 +307,6 @@ internal static class ScopeBus
         if (idx >= 0)
         {
             gauges[idx].OutProvider = provider;
-            gauges[idx].FuncProvider = null;
             gauges[idx].LastError = null;
             return;
         }
@@ -342,16 +346,6 @@ internal static class ScopeBus
                 if (!entry.OutProvider(out spec)) return false;
                 if (string.IsNullOrEmpty(spec.Id)) spec.Id = entry.Id;
                 return true;
-            }
-            if (entry.FuncProvider != null)
-            {
-                GaugeSpec? result = entry.FuncProvider();
-                if (result.HasValue)
-                {
-                    spec = result.Value;
-                    if (string.IsNullOrEmpty(spec.Id)) spec.Id = entry.Id;
-                    return true;
-                }
             }
         }
         catch (Exception e)

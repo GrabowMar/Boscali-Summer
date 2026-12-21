@@ -17,7 +17,7 @@ internal sealed class ChatterStrip
     private float width = HudZones.WideLog;
     private float Width => width;
     private float left = LeftHudStack.Left;
-    private const float Indent = LeftHudStack.Inset, ShelfHeight = 0f, RowGap = 8f, MaxHeight = HudZones.CommsHeight;
+    private const float Indent = LeftHudStack.Inset, RowGap = 8f, MaxHeight = HudZones.CommsHeight;
     private const float FadeSeconds = 0.7f;
 
     private struct Row
@@ -38,7 +38,7 @@ internal sealed class ChatterStrip
     private float paintedHeight = -1f;
     private float ownScale = 1f;
     private readonly Row[] rows = new Row[Rows];
-    private TextMeshProUGUI shelf, prompt;
+    private TextMeshProUGUI prompt;
     private Image plate, promptTrack, promptBar;
     private readonly Image[] ticks = new Image[Rows];
     private readonly ChatterAired[] parked = new ChatterAired[Parked];
@@ -70,12 +70,6 @@ internal sealed class ChatterStrip
     private void Build()
     {
         used = 0; face = null; faceMaterial = null; dirty = true; promptKeyValid = false;
-        shelf = Label("Shelf", LeftHudStack.HeaderSize);
-        shelf.fontStyle = FontStyles.Bold;
-        shelf.overflowMode = TextOverflowModes.Overflow;
-        shelf.text = "COMMS";
-        shelf.color = VanillaHudStyle.InkDim;
-        shelf.gameObject.SetActive(false);
         plate = AvLay.Solid(StaticRoot, "Plate", HudPlate.NavyColor);
         for (int i = 0; i < Rows; i++) ticks[i] = AvLay.Solid(StaticRoot, "Tick" + i, Color.clear);
         prompt = Label("Prompt", LeftHudStack.BodySize);
@@ -111,7 +105,7 @@ internal sealed class ChatterStrip
 
     private bool HasWidgets()
     {
-        if (shelf == null || prompt == null || plate == null || promptTrack == null || promptBar == null) return false;
+        if (prompt == null || plate == null || promptTrack == null || promptBar == null) return false;
         for (int i = 0; i < Rows; i++)
             if (rows[i].Text == null || ticks[i] == null) return false;
         return true;
@@ -119,7 +113,6 @@ internal sealed class ChatterStrip
 
     private void DestroyLooseWidgets()
     {
-        DestroyWidget(shelf); shelf = null;
         DestroyWidget(prompt); prompt = null;
         DestroyWidget(plate); plate = null;
         DestroyWidget(promptTrack); promptTrack = null;
@@ -168,7 +161,7 @@ internal sealed class ChatterStrip
 
         if (HasWidgets())
         {
-            Move(shelf); Move(prompt);
+            Move(prompt);
             for (int i = 0; i < Rows; i++) Move(rows[i].Text);
             Move(plate); Move(promptTrack); Move(promptBar);
             for (int i = 0; i < Rows; i++) Move(ticks[i]);
@@ -315,7 +308,7 @@ internal sealed class ChatterStrip
 
     private float Height()
     {
-        float h = ShelfHeight + (promptOn ? PromptHeight : 0f);
+        float h = promptOn ? PromptHeight : 0f;
         for (int i = 0; i < used; i++) h += rows[i].Height + RowGap;
         return h;
     }
@@ -409,7 +402,7 @@ internal sealed class ChatterStrip
         // Height() is the rows plus RowGap each, so the plate keeps 4 px above the first row and below the last.
         if (geometryDirty) PlaceHud(plate.rectTransform, left - LeftHudStack.Left, y - Height(), LeftHudStack.Left + Width, Height());
 
-        float cursor = y - ShelfHeight - 4f;
+        float cursor = y - 4f;
         for (int i = 0; i < used; i++)
         {
             ref Row row = ref rows[i];
@@ -516,8 +509,8 @@ internal sealed class ChatterStrip
         dirty = true;
         if (material == null) material = face.material;
         float spacing = vanilla ? 0f : HudType.Tracking(HudType.StepOf(LeftHudStack.BodySize));
-        shelf.font = prompt.font = face;
-        shelf.fontSharedMaterial = prompt.fontSharedMaterial = material;
+        prompt.font = face;
+        prompt.fontSharedMaterial = material;
         prompt.characterSpacing = spacing;
         prompt.fontSize = LeftHudStack.BodySize;
         for (int i = 0; i < Rows; i++)

@@ -50,6 +50,7 @@ internal static class WmcState
     public static AvControl Chevron(RectTransform parent, Action click, bool left, string help)
     {
         AvControl c = AvControl.Make(parent, new AvControl.Spec("", click, AvButtonStyle.Quiet, left ? AvIcon.ChevronLeft : AvIcon.ChevronRight));
+        if (!string.IsNullOrEmpty(help)) AvTip.Set(c.Rect, help);
         return c;
     }
 
@@ -131,7 +132,7 @@ internal sealed class WmcLabeledButtons : AvPart
     private readonly TMP_Text key, keyIcon;
     private readonly AvControl[] controls;
 
-    public WmcLabeledButtons(RectTransform parent, string keyText, AvState railState, AvControl.Spec[] specs, AvIcon icon = AvIcon.None)
+    public WmcLabeledButtons(RectTransform parent, string keyText, AvControl.Spec[] specs, AvIcon icon = AvIcon.None)
     {
         Rect = AvLay.Child(parent, "Buttons " + keyText);
         if (icon != AvIcon.None) keyIcon = AvIcons.Make(Rect, icon, IconSize, Color.white);
@@ -589,7 +590,7 @@ internal sealed class WmcStationBoard : AvPart
         AvQuadBuffer b = outline.Buffer; b.Clear();
         for (int i = 0; i < OutlineXs.Length; i++) { OutlineXs[i] = cx + OutlineX[i] * k; OutlineYs[i] = mapH - (cy + OutlineY[i] * k); }
         Color line = AvStyleHost.FuiColor("frame", AvTheme.Frame);
-        AvStrokes.Polyline(b, OutlineXs, OutlineYs, OutlineXs.Length, true, 1.4f, new Rgba(line.r, line.g, line.b, line.a));
+        AvStrokes.Polyline(b, OutlineXs, OutlineYs, OutlineXs.Length, true, 1.4f, line.ToRgba());
         outline.Commit();
         int n = StationMapMath.Spots(Subset(), 92f * k, 100f * k, BoxSize, spots, mirrored);
         for (int i = 0; i < boxes.Length; i++)

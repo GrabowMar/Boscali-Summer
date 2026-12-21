@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Mission.Runtime;
@@ -49,7 +50,8 @@ internal sealed partial class AresTabs
         console.HeaderBand(band);
 
         int lastMask = -1;
-        string lastTool = null, aids = "";
+        float nextAidsPoll = float.NegativeInfinity;
+        string lastTool = null, lastSub = null, aids = "";
         void Refresh()
         {
             int tab = console.CurrentPage - firstPage;
@@ -66,15 +68,21 @@ internal sealed partial class AresTabs
             string message = host.Result;
             if (message.Length == 0 && armed)
                 message = host.ConfirmingClear ? "Confirm clear or cancel." : host.Placing ? Helps[0] : Helps[1];
-            int mask = 0;
-            for (int i = 0; i < Aids.Length; i++)
-                if (Aids[i].Enabled(this)) mask |= 1 << i;
-            bool changed = mask != lastMask;
-            if (changed) aids = DescribeAids(mask);
-            lastMask = mask;
+            float now = Time.unscaledTime;
+            bool changed = false;
+            if (lastMask < 0 || now >= nextAidsPoll || armed)
+            {
+                nextAidsPoll = now + 0.5f;
+                int mask = 0;
+                for (int i = 0; i < Aids.Length; i++)
+                    if (Aids[i].Enabled(this)) mask |= 1 << i;
+                changed = mask != lastMask;
+                if (changed) aids = DescribeAids(mask);
+                lastMask = mask;
+            }
             bool showAids = message.Length == 0;
             console.Footer.Set(showAids ? aids : message,
-                armed || (showAids && mask != 0) ? AvState.Caution : showAids ? AvState.Inert : AvState.Info);
+                armed || (showAids && lastMask != 0) ? AvState.Caution : showAids ? AvState.Inert : AvState.Info);
             if (!armed)
             {
                 if (band.Shown)
@@ -84,14 +92,17 @@ internal sealed partial class AresTabs
                 }
                 return;
             }
-            if (band.Shown && !changed && tool == lastTool) return;
+            string actionHint = host.ConfirmingClear ? "CLICK CONFIRM CLEAR · ESC CANCEL" : "RIGHT-CLICK MAP · ESC CANCEL";
+            string sub = aids.Length > 0 ? actionHint + " · " + aids : actionHint;
+            if (band.Shown && !changed && tool == lastTool && sub == lastSub) return;
             lastTool = tool;
+            lastSub = sub;
             band.SetShown(true);
             band.Armed = true;
-            band.Set(tool, aids, "ARMED", AvState.Caution);
+            band.Set(tool, sub, "ARMED", AvState.Caution);
             console.Relayout();
         }
-        console.PageChanged += _ => Refresh();
+        console.PageChanged += _ => { nextAidsPoll = float.NegativeInfinity; Refresh(); };
         flow.Ticker.Add(-1, AvTickRate.Fast, Refresh);
     }
 

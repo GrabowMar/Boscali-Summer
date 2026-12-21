@@ -128,19 +128,12 @@ public sealed class AvFrame : MaskableGraphic
         vh.AddTriangle(i, i + 2, i + 3);
     }
 
-    // Left-bar wash falling as (1-t)^2 in six slices: a straight 2-colour ramp ends in a visible Mach-band edge, this one lands tangent to zero.
+    // Single 2-color horizontal wash quad (4.5% peak alpha is indistinguishable from 6 slices at 1/6th vertices).
     private static void LeftWash(VertexHelper vh, float x0, float y0, float x1, float y1, Color c)
     {
-        const int Steps = 6;
         float peak = 0.045f * c.a;
-        float prev = peak;
-        for (int i = 1; i <= Steps; i++)
-        {
-            float t = i / (float)Steps;
-            float a = peak * (1f - t) * (1f - t);
-            HorizontalQuad(vh, Mathf.Lerp(x0, x1, (i - 1) / (float)Steps), y0, Mathf.Lerp(x0, x1, t), y1, c.WithAlpha(prev), c.WithAlpha(a));
-            prev = a;
-        }
+        if (peak <= 0.001f) return;
+        HorizontalQuad(vh, x0, y0, x1, y1, c.WithAlpha(peak), c.WithAlpha(0f));
     }
 
     protected override void OnPopulateMesh(VertexHelper vh)
@@ -173,9 +166,12 @@ public sealed class AvFrame : MaskableGraphic
             if (x1 > fx0)
             {
                 AvMesh.Quad(vh, fx0, fy0, x1, fy1, LeftBarColor);
-                float xWash1 = Mathf.Min(fx1, fx0 + Mathf.Min(r.width * 0.24f, 32f));
-                if (xWash1 > x1)
-                    LeftWash(vh, x1, fy0, xWash1, fy1, LeftBarColor);
+                if (Fill && FillColor.a > 0.01f)
+                {
+                    float xWash1 = Mathf.Min(fx1, fx0 + Mathf.Min(r.width * 0.24f, 32f));
+                    if (xWash1 > x1)
+                        LeftWash(vh, x1, fy0, xWash1, fy1, LeftBarColor);
+                }
             }
         }
         if (BottomBarHeight > 0f && BottomBarColor.a > 0f)
@@ -259,10 +255,13 @@ public sealed class AvFrame : MaskableGraphic
                     bar[n++] = new Vector3(ix0, iy0 + blIn);
                 }
                 EmitConvexFan(vh, bar, n, new Vector3(0.5f * (ix0 + xRight), r.center.y), LeftBarColor);
-                float xWashStart = Mathf.Max(xRight, ix0 + blIn);
-                float xWashEnd = Mathf.Min(ix1 - trIn, ix0 + Mathf.Min(r.width * 0.24f, 32f));
-                if (xWashEnd > xWashStart)
-                    LeftWash(vh, xWashStart, iy0, xWashEnd, iy1, LeftBarColor);
+                if (Fill && FillColor.a > 0.01f)
+                {
+                    float xWashStart = Mathf.Max(xRight, ix0 + blIn);
+                    float xWashEnd = Mathf.Min(ix1 - trIn, ix0 + Mathf.Min(r.width * 0.24f, 32f));
+                    if (xWashEnd > xWashStart)
+                        LeftWash(vh, xWashStart, iy0, xWashEnd, iy1, LeftBarColor);
+                }
             }
         }
 
@@ -408,6 +407,15 @@ public sealed class AvGaugeGraphic : MaskableGraphic
             this.value = v;
             SetVerticesDirty();
         }
+    }
+
+    public void Paint(Color track, Color fillColor, Color fillEnd)
+    {
+        if (Track == track && FillColor == fillColor && FillEnd == fillEnd) return;
+        Track = track;
+        FillColor = fillColor;
+        FillEnd = fillEnd;
+        SetVerticesDirty();
     }
 
     protected override void OnPopulateMesh(VertexHelper vh)

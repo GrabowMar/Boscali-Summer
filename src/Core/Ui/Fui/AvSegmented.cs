@@ -19,7 +19,7 @@ public sealed class AvSegmented : AvPart
         Rect = AvLay.Child(parent, "Segmented " + labelText);
         get = getter;
         well = AvFrame.Add(Rect, "Well", default);
-        well.Radius = 0f; well.Stroke = 0f; well.Bracket = 0f; well.Recessed = true;
+        well.Radius = 0f; well.Stroke = 1f; well.Bracket = 0f; well.Recessed = true;
         label = AvText.Make(Rect, "Label", AvTextRole.Label, labelText, TextAlignmentOptions.MidlineLeft, true);
         options = new AvControl[choices.Length];
         for (int i = 0; i < choices.Length; i++)
@@ -90,7 +90,7 @@ public sealed class AvSegmented : AvPart
         int columns = Columns(gw), rows = Mathf.Max(1, (options.Length + columns - 1) / columns);
         float ow = AvFlowMath.ColumnWidth(innerW, columns, 2f), height = ControlsHeight(gw);
         float labelH = stacked ? AvText.Height(label, s.W) : s.H, y = stacked ? labelH + 4f : (s.H - height) * 0.5f;
-        label.gameObject.SetActive(label.text.Length > 0);
+        AvBind.Active(label, label.text.Length > 0);
         AvLay.Place(label.rectTransform, 0f, 0f, stacked ? s.W : Mathf.Max(0f, s.W - gw - 8f), labelH);
         float gx = s.W - gw;
         AvLay.Place(well.rectTransform, gx, y, gw, height);
@@ -101,8 +101,8 @@ public sealed class AvSegmented : AvPart
 
     public override void Restyle()
     {
-        well.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), Color.clear);
-        label.color = AvStyleHost.FuiInk("row-name", AvTheme.Dim);
+        well.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), AvInk.Hairline.WithAlpha(.45f));
+        AvBind.Color(label, AvStyleHost.FuiInk("row-name", AvTheme.Dim));
         foreach (AvControl o in options) o.Restyle();
     }
 }

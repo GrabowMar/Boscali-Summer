@@ -112,3 +112,37 @@ internal sealed class Hx42Settings
 
     internal static Hx42Settings Current;
 }
+
+internal sealed class Ch56Settings
+{
+    public ConfigEntry<int> DefaultPod { get; }
+    public ConfigEntry<KeyCode> KneelKey { get; }
+    public ConfigEntry<KeyCode> CraneViewKey { get; }
+    public ConfigEntry<KeyCode> PodActionKey { get; }
+
+    public Ch56Settings(SettingsSection section)
+    {
+        DefaultPod = section.Entry("DefaultPod", 0,
+            "Last selected CH-56 Condor modular spine pod (0 = Bare Crane, 1 = Cargo Hold, 2 = Assault/CSAR, 3 = Mobile FARP, 4 = Heavy Gunship, 5 = EW/Drone Hive).");
+        KneelKey = section.Key(
+            "KneelKey", KeyCode.K,
+            "Toggle hydraulic kneeling (-0.85 m) on the CH-56 Condor while parked below 5 kt.",
+            "CH-56 KNEEL STRADDLE GEAR",
+            "Lower or raise the CH-56 Condor hydraulic kneeling quadricycle straddle gear on the ground (< 5 kt).",
+            onPrompt: false);
+        CraneViewKey = section.Key(
+            "CraneViewKey", KeyCode.V,
+            "Switch between the CH-56 Condor forward flight deck and the 180 deg aft-facing crane-operator glasshouse.",
+            "CH-56 CRANE OPERATOR VIEW",
+            "Toggle between forward pilot view and aft-facing S-64 crane-operator downward bay view on the CH-56 Condor.",
+            onPrompt: false);
+        PodActionKey = section.Key(
+            "PodActionKey", KeyCode.B,
+            "Operate the active CH-56 Condor mission pod (Cargo ramp / Assault fast-rope doors / EW 360 deg radome & UAV tube launch).",
+            "CH-56 MISSION POD ACTION",
+            "Toggle Cargo ramp / Assault fast-rope doors, or deploy the EW AESA radome and launch pneumatic UAV hive tubes.",
+            onPrompt: false);
+    }
+
+    internal static Ch56Settings Current;
+}

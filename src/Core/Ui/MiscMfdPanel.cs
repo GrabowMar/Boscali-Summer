@@ -11,7 +11,7 @@ internal sealed class MiscMfdPanel : MfdPage
     private RectTransform registeredRoot;
 
     public MiscMfdPanel()
-        : base(MfdSlots.Misc, MfdStrings.Extras.Title, "BoscaliMisc.Screen", false, MfdMount.Wrap | MfdMount.Plate)
+        : base(MfdSlots.Misc, MfdStrings.Extras.Title, "BoscaliMisc.Screen", false, MfdMount.Host | MfdMount.Wrap | MfdMount.Plate)
     {
         ShortName = "MISC";
         Rail = new MfdRailInfo(MfdStrings.Extras.Misc, AvIcon.Skull, MfdRailGroup.Aux, 1);
@@ -31,7 +31,7 @@ internal sealed class MiscMfdPanel : MfdPage
         registeredRoot = Console.Root;
         MapControlRects.Register(registeredRoot);
         builtRevision = MiscTabRegistry.Revision;
-        return registeredRoot;
+        return null;
     }
 
     protected override void Clear()

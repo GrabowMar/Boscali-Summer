@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -28,6 +29,60 @@ internal static class MfdFieldLog
 
     private static readonly string[] Filters = { MfdStrings.Map.LogAll, MfdStrings.Map.LogCombat, MfdStrings.Map.LogWire };
 
+    private sealed class CachedEntry
+    {
+        public string Sentence;
+        public AvState Tone;
+        public float MeasuredWidth = -1f;
+        public float MeasuredHeight;
+        public int MeasuredStyleGen = -1;
+    }
+
+    private readonly struct RowPalette
+    {
+        public readonly Color Dim, Ink, Select, Raised, Hairline, Danger, Caution, Ready, Muted;
+
+        public RowPalette(Color dim, Color ink, Color select, Color raised, Color hairline, Color danger, Color caution, Color ready, Color muted)
+        {
+            Dim = dim; Ink = ink; Select = select; Raised = raised; Hairline = hairline;
+            Danger = danger; Caution = caution; Ready = ready; Muted = muted;
+        }
+
+        public Color ForTone(AvState tone) => tone switch
+        {
+            AvState.Danger => Danger,
+            AvState.Caution => Caution,
+            AvState.Ready => Ready,
+            _ => Muted,
+        };
+    }
+
+    private static readonly ConditionalWeakTable<TacticalLogEntry, CachedEntry> entryCache =
+        new ConditionalWeakTable<TacticalLogEntry, CachedEntry>();
+
+    private static CachedEntry GetCached(TacticalLogEntry entry)
+    {
+        if (entryCache.TryGetValue(entry, out CachedEntry cached)) return cached;
+        cached = new CachedEntry
+        {
+            Sentence = StrUiKit.Sentence(entry.Text),
+            Tone = LogLine.Tone(entry.Text),
+        };
+        entryCache.Add(entry, cached);
+        return cached;
+    }
+
+    private static RowPalette ReadRowPalette() => new RowPalette(
+        AvStyleHost.FuiColor("ink-dim", AvTheme.Dim),
+        AvStyleHost.FuiColor("ink", AvTheme.TextPrimary),
+        AvStyleHost.FuiColor("select", AvTheme.Accent),
+        AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised),
+        AvStyleHost.FuiColor("hairline", AvTheme.Hairline),
+        AvStyleHost.FuiColor("danger", AvTheme.Alert),
+        AvStyleHost.FuiColor("caution", AvTheme.Warning),
+        AvStyleHost.FuiColor("ready", AvTheme.Friendly),
+        AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled));
+
     private sealed class RowSlot
     {
         public RectTransform Rect;
@@ -43,6 +98,10 @@ internal static class MfdFieldLog
         public bool HasPlace;
         public float WorldX;
         public float WorldZ;
+        public TacticalLogEntry BoundEntry;
+        public AvIcon BoundIcon = (AvIcon)(-1);
+        public bool BoundTipInit;
+        public bool BoundTipHasPlace;
     }
 
     private sealed class SegButton
@@ -88,13 +147,16 @@ internal static class MfdFieldLog
             return;
         }
         if (root == null || root.parent != canvas.transform) Build((RectTransform)canvas.transform);
-        root.anchoredPosition = MfdLayout.TopLeftOf(columns.Log);
+        Vector2 logPos = MfdLayout.TopLeftOf(columns.Log);
+        if (Mathf.Abs(root.anchoredPosition.x - logPos.x) > 0.01f || Mathf.Abs(root.anchoredPosition.y - logPos.y) > 0.01f)
+            root.anchoredPosition = logPos;
         bool wasActive = root.gameObject.activeSelf;
         if (!wasActive) root.gameObject.SetActive(true);
         AvBind.SiblingLast(root);
 
         float scale = Mathf.Max(1f, columns.PanelScale);
-        root.localScale = new Vector3(scale, scale, 1f);
+        var nextScale = new Vector3(scale, scale, 1f);
+        if (root.localScale != nextScale) root.localScale = nextScale;
         float w = columns.Log.width / scale;
         if (Mathf.Abs(w - width) > 0.5f)
         {
@@ -145,42 +207,48 @@ internal static class MfdFieldLog
         if (folded)
         {
             TacticalLogEntry chosen = null;
+            CachedEntry chosenCached = null;
             for (int i = 0; i < total; i++)
             {
                 TacticalLogEntry e = entries[i];
                 if (!Passes(e)) continue;
                 matched++;
-                if (chosen == null) chosen = e;
-                else if (LogLine.Tone(chosen.Text) == AvState.Inert && LogLine.Tone(e.Text) != AvState.Inert)
+                CachedEntry c = GetCached(e);
+                if (chosen == null) { chosen = e; chosenCached = c; }
+                else if (chosenCached.Tone == AvState.Inert && c.Tone != AvState.Inert)
+                {
                     chosen = e;
+                    chosenCached = c;
+                }
             }
             if (chosen != null)
             {
-                AvState tone = LogLine.Tone(chosen.Text);
+                AvState tone = chosenCached.Tone;
                 AvIcons.Set(collapsedIcon, IconFor(chosen.Category), 14f);
-                collapsedIcon.color = ToneColor(tone);
+                AvBind.Color(collapsedIcon, ToneColor(tone));
                 AvText.Set(collapsedStamp, chosen.Stamp);
-                AvText.Set(collapsedMessage, StrUiKit.Sentence(chosen.Text));
-                collapsedMessage.color = tone != AvState.Inert
+                AvText.Set(collapsedMessage, chosenCached.Sentence);
+                AvBind.Color(collapsedMessage, tone != AvState.Inert
                     ? AvStyleHost.FuiColor("ink", AvTheme.TextPrimary)
-                    : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
+                    : AvStyleHost.FuiColor("ink-dim", AvTheme.Dim));
             }
             else
             {
                 AvIcons.Set(collapsedIcon, AvIcon.ListDetails, 14f);
-                collapsedIcon.color = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
+                AvBind.Color(collapsedIcon, AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled));
                 AvText.Set(collapsedStamp, "--:--");
                 AvText.Set(collapsedMessage, MfdStrings.Map.NoFeedEventsYet);
-                collapsedMessage.color = AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled);
+                AvBind.Color(collapsedMessage, AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled));
             }
             bool showBadge = matched > 0;
-            if (collapsedBadge != null) collapsedBadge.gameObject.SetActive(showBadge);
+            AvBind.Active(collapsedBadge, showBadge);
             if (showBadge) AvText.Set(collapsedBadgeText, AvNum.Fixed(matched, 0));
             return;
         }
 
         if (scrollView == null) return;
 
+        RowPalette pal = ReadRowPalette();
         float w = width > 0f ? width : AvTokens.PanelWidth;
         float rowW = Mathf.Max(80f, w - ScrollbarReserve);
         float y = 2f;
@@ -194,8 +262,9 @@ internal static class MfdFieldLog
             if (shown >= MaxRows) continue;
 
             RowSlot slot = EnsureRow(shown);
-            AvState tone = LogLine.Tone(e.Text);
-            slot.Rect.gameObject.SetActive(true);
+            CachedEntry cached = GetCached(e);
+            AvState tone = cached.Tone;
+            AvBind.Active(slot.Rect, true);
             slot.Tone = tone;
             slot.Important = tone != AvState.Inert || shown == 0;
             slot.HasPlace = e.HasPlace;
@@ -203,15 +272,29 @@ internal static class MfdFieldLog
             slot.WorldZ = e.Z;
             slot.Hit.Interactable = e.HasPlace;
             slot.Hit.Cue = e.HasPlace ? AvUiCue.Navigate : AvUiCue.Press;
-            AvTip.Set(slot.Rect, e.HasPlace ? "Click to focus map on this event." : "");
-            AvIcons.Set(slot.Icon, IconFor(e.Category), 14f);
-            AvText.Set(slot.Stamp, e.Stamp);
-            AvText.Set(slot.Message, StrUiKit.Sentence(e.Text));
-            slot.Locate.gameObject.SetActive(e.HasPlace);
+            if (!slot.BoundTipInit || slot.BoundTipHasPlace != e.HasPlace)
+            {
+                slot.BoundTipInit = true;
+                slot.BoundTipHasPlace = e.HasPlace;
+                AvTip.Set(slot.Rect, e.HasPlace ? "Click to focus map on this event." : "");
+            }
+            if (!ReferenceEquals(slot.BoundEntry, e))
+            {
+                slot.BoundEntry = e;
+                AvIcon icon = IconFor(e.Category);
+                if (slot.BoundIcon != icon)
+                {
+                    slot.BoundIcon = icon;
+                    AvIcons.Set(slot.Icon, icon, 14f);
+                }
+                AvText.Set(slot.Stamp, e.Stamp);
+                AvText.Set(slot.Message, cached.Sentence);
+            }
+            AvBind.Active(slot.Locate, e.HasPlace);
             if (!e.HasPlace) slot.Hover = false;
 
-            float rowH = LayoutRow(slot, rowW, y);
-            PaintRow(slot);
+            float rowH = LayoutRow(slot, rowW, y, cached);
+            PaintRow(slot, pal);
             y += rowH + RowGap;
             shown++;
         }
@@ -219,46 +302,61 @@ internal static class MfdFieldLog
         if (matched == 0)
         {
             RowSlot first = EnsureRow(0);
-            first.Rect.gameObject.SetActive(true);
+            AvBind.Active(first.Rect, true);
+            first.BoundEntry = null;
             first.Tone = AvState.Inert;
             first.Important = false;
             first.HasPlace = false;
             first.Hover = false;
             first.Hit.Interactable = false;
-            AvTip.Set(first.Rect, "");
-            AvIcons.Set(first.Icon, AvIcon.Broadcast, 14f);
+            if (!first.BoundTipInit || first.BoundTipHasPlace)
+            {
+                first.BoundTipInit = true;
+                first.BoundTipHasPlace = false;
+                AvTip.Set(first.Rect, "");
+            }
+            if (first.BoundIcon != AvIcon.Broadcast)
+            {
+                first.BoundIcon = AvIcon.Broadcast;
+                AvIcons.Set(first.Icon, AvIcon.Broadcast, 14f);
+            }
             AvText.Set(first.Stamp, "--:--");
             AvText.Set(first.Message, filter == 0
                 ? MfdStrings.Map.NoEventsYet
                 : filter == 1
                     ? MfdStrings.Map.NoCombatEventsYet
                     : MfdStrings.Map.NoTheaterNewsYet);
-            first.Locate.gameObject.SetActive(false);
+            AvBind.Active(first.Locate, false);
 
-            float rowH = LayoutRow(first, rowW, y);
-            PaintRow(first);
+            float rowH = LayoutRow(first, rowW, y, null);
+            PaintRow(first, pal);
             y += rowH + RowGap;
             shown = 1;
         }
 
         for (int i = shown; i < rows.Count; i++)
-            rows[i].Rect.gameObject.SetActive(false);
+            AvBind.Active(rows[i].Rect, false);
 
         float contentH = Mathf.Max(listHeight, y);
         RectTransform content = scrollView.Content;
         float maxScroll = Mathf.Max(0f, contentH - listHeight);
         float offset = Mathf.Clamp(content.anchoredPosition.y, 0f, maxScroll);
-        content.anchorMin = content.anchorMax = content.pivot = new Vector2(0f, 1f);
-        content.sizeDelta = new Vector2(w, contentH);
-        content.anchoredPosition = new Vector2(0f, offset);
+        var topLeft = new Vector2(0f, 1f);
+        if (content.anchorMin != topLeft) content.anchorMin = topLeft;
+        if (content.anchorMax != topLeft) content.anchorMax = topLeft;
+        if (content.pivot != topLeft) content.pivot = topLeft;
+        if (Mathf.Abs(content.sizeDelta.x - w) > 0.01f || Mathf.Abs(content.sizeDelta.y - contentH) > 0.01f)
+            content.sizeDelta = new Vector2(w, contentH);
+        if (Mathf.Abs(content.anchoredPosition.x) > 0.01f || Mathf.Abs(content.anchoredPosition.y - offset) > 0.01f)
+            content.anchoredPosition = new Vector2(0f, offset);
         scrollView.Scroll.vertical = contentH > listHeight + 0.5f;
 
         bool showOpenBadge = matched > 0;
-        if (badgePill != null) badgePill.gameObject.SetActive(showOpenBadge);
+        AvBind.Active(badgePill, showOpenBadge);
         if (showOpenBadge) AvText.Set(badgeText, AvNum.Fixed(matched, 0));
     }
 
-    private static float LayoutRow(RowSlot slot, float rowW, float y)
+    private static float LayoutRow(RowSlot slot, float rowW, float y, CachedEntry cached)
     {
         const float iconX = 11f;
         const float stampX = 29f;
@@ -266,7 +364,21 @@ internal static class MfdFieldLog
         const float msgX = 72f;
         float rightPad = slot.HasPlace ? 22f : 8f;
         float msgW = Mathf.Max(40f, rowW - msgX - rightPad);
-        float textH = AvText.Height(slot.Message, msgW);
+        float textH;
+        if (cached != null && cached.MeasuredStyleGen == lastStyleGen && Mathf.Abs(cached.MeasuredWidth - msgW) < 0.05f)
+        {
+            textH = cached.MeasuredHeight;
+        }
+        else
+        {
+            textH = AvText.Height(slot.Message, msgW);
+            if (cached != null)
+            {
+                cached.MeasuredWidth = msgW;
+                cached.MeasuredHeight = textH;
+                cached.MeasuredStyleGen = lastStyleGen;
+            }
+        }
         float rowH = Mathf.Max(MinRowH, textH + 6f);
 
         MfdChromeLay.Place(slot.Rect, new Rect(0f, -y, rowW, rowH));
@@ -573,8 +685,9 @@ internal static class MfdFieldLog
         collapsedBadgeText.color = select;
         if (collapsedFoldBtn != null) collapsedFoldBtn.Restyle();
 
+        RowPalette rowPal = ReadRowPalette();
         for (int i = 0; i < rows.Count; i++)
-            if (rows[i].Rect.gameObject.activeSelf) PaintRow(rows[i]);
+            if (rows[i].Rect.gameObject.activeSelf) PaintRow(rows[i], rowPal);
 
         if (folded) Fill();
     }
@@ -586,21 +699,19 @@ internal static class MfdFieldLog
         collapsedHitFrame.Paint(collapsedHover ? hoverFill : Color.clear, Color.clear);
     }
 
-    private static void PaintRow(RowSlot slot)
+    private static void PaintRow(RowSlot slot) => PaintRow(slot, ReadRowPalette());
+
+    private static void PaintRow(RowSlot slot, RowPalette pal)
     {
-        Color dim = AvStyleHost.FuiColor("ink-dim", AvTheme.Dim);
-        Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
-        Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
-        Color raised = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
-        Color toneColor = ToneColor(slot.Tone);
+        Color toneColor = pal.ForTone(slot.Tone);
         bool toned = slot.Tone != AvState.Inert;
 
-        slot.Back.Paint(slot.Hover && slot.HasPlace ? raised.WithAlpha(0.65f) : Color.clear, Color.clear);
-        slot.Back.SetLeftBar(3f, toned ? toneColor : AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
-        slot.Stamp.color = dim;
-        slot.Icon.color = toned ? toneColor : dim;
-        slot.Message.color = slot.Important || (slot.Hover && slot.HasPlace) ? ink : dim;
-        slot.Locate.color = slot.Hover ? select : dim;
+        slot.Back.Paint(slot.Hover && slot.HasPlace ? pal.Raised.WithAlpha(0.65f) : Color.clear, Color.clear);
+        slot.Back.SetLeftBar(3f, toned ? toneColor : pal.Hairline);
+        AvBind.Color(slot.Stamp, pal.Dim);
+        AvBind.Color(slot.Icon, toned ? toneColor : pal.Dim);
+        AvBind.Color(slot.Message, slot.Important || (slot.Hover && slot.HasPlace) ? pal.Ink : pal.Dim);
+        AvBind.Color(slot.Locate, slot.Hover ? pal.Select : pal.Dim);
     }
 
     private static void PaintSeg(SegButton seg)

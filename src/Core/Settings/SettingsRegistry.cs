@@ -62,6 +62,20 @@ internal sealed class CoreSettings
 
 internal sealed class SettingsRegistry
 {
+    private static readonly ConfigDefinition[] RetiredConfigKeys =
+    {
+        new ConfigDefinition("Avionics", "FxTier"),
+        new ConfigDefinition("Avionics", "FrostedGlass"),
+        new ConfigDefinition("Avionics", "PanelOrders"),
+        new ConfigDefinition("Avionics", "PanelGrid"),
+        new ConfigDefinition("Command", "DisplayLife"),
+        new ConfigDefinition("Command", "DisplayEffects"),
+        new ConfigDefinition("Command", "DisplayAutoLight"),
+        new ConfigDefinition("Command", "DisplayGlass"),
+        new ConfigDefinition("Command", "DisplayScanlines"),
+        new ConfigDefinition("Command", "DisplayVignette"),
+    };
+
     private readonly List<ConfigEntryBase> hostEntries = new List<ConfigEntryBase>();
     private readonly List<ConfigEntryBase> switchEntries = new List<ConfigEntryBase>();
 
@@ -86,6 +100,7 @@ internal sealed class SettingsRegistry
             Diagnostics = new DiagnosticSettings(config);
             Intel = new IntelSettings(config);
             Ui = new UiSettings(this);
+            SettingsMaintenance.RetireKeys(config, RetiredConfigKeys);
 
             RegisterHostEntry(Diagnostics.BypassRequirements);
             RegisterHostEntry(Diagnostics.DisableOpsCooldowns);

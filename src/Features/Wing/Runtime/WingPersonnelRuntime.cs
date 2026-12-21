@@ -1490,12 +1490,14 @@ internal static class WingTakeover
             var go = new GameObject("Card" + i, typeof(RectTransform));
             RectTransform rt = go.GetComponent<RectTransform>();
             rt.SetParent(content, worldPositionStays: false);
-            WmcDraw.Place(rt, rect);
+            AvLay.Place(rt, rect.x, -rect.y, rect.width, rect.height);
             WingUi.Panel(rt, new Rect(0f, 0f, cardWidth, CardHeight), AvTheme.Friendly.WithAlpha(0.58f));
             var card = new Card { Root = go };
             WingUi.HitButton(rt, new Rect(0f, 0f, cardWidth, CardHeight), () => { if (card.Bound != null) TakeControl(card.Bound); });
             card.Key = WingUi.Label(rt, "", new Rect(12f, -8f, 26f, 22f), AvTheme.Accent, 15f, FontStyles.Normal, TextAlignmentOptions.Center);
-            WmcDraw.Outline(rt, new Rect(10f, -6f, 30f, 26f), AvTheme.Frame);
+            AvFrame keyOutline = AvFrame.Add(rt, "Outline", default);
+            AvLay.Place(keyOutline.rectTransform, 10f, 6f, 30f, 26f);
+            keyOutline.Fill = false; keyOutline.Paint(Color.clear, AvTheme.Frame); keyOutline.raycastTarget = false;
             card.Callsign = WingUi.Label(rt, "", new Rect(50f, -7f, 90f, 22f), AvTheme.Friendly, 15f, FontStyles.Normal, TextAlignmentOptions.Left);
             card.Type = WingUi.Label(rt, "", new Rect(144f, -8f, cardWidth - 156f, 20f), AvTheme.Friendly, 13f, FontStyles.Normal, TextAlignmentOptions.Right);
             card.Meta = WingUi.Label(rt, "", new Rect(50f, -34f, cardWidth - 62f, 18f), AvTheme.Dim, 10f, FontStyles.Normal, TextAlignmentOptions.Left);

@@ -113,6 +113,7 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
     private void RebuildConsole()
     {
         if (consoleHost == null) return;
+        console?.Unregister();
         for (int i = consoleHost.childCount - 1; i >= 0; i--)
             Destroy(consoleHost.GetChild(i).gameObject);
         console = null;
@@ -137,6 +138,7 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
 
     private void DestroyWindow()
     {
+        console?.Unregister();
         if (window != null)
         {
             window.Closed -= OnWindowClosed;

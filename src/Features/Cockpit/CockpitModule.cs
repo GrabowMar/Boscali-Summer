@@ -56,6 +56,7 @@ internal sealed class CockpitModule : FeatureModule
         typeof(SpeedbrakeAirbrakePatch),
         typeof(SpeedbrakeSurfacePatch),
         typeof(AirbaseOverlayHidePatch),
+        typeof(HudBootJoinPatch),
     };
 
     public override void Install(ModuleContext ctx)

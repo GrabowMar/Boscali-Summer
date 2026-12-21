@@ -244,6 +244,14 @@ internal sealed class TurretWeaponController
             st.UnselectedStance = stance;
     }
 
+    public WeaponInfo GetSelectedWeapon(uint unitId)
+    {
+        if (!states.TryGetValue(unitId, out UnitCombatState st) || st.Unit == null ||
+            st.SelectedGroupIndex < 0 || st.SelectedGroupIndex >= st.Groups.Count) return null;
+        WeaponStation station = FindStation(st.Unit, st.Groups[st.SelectedGroupIndex].StationIndices[0]);
+        return station != null ? station.WeaponInfo : null;
+    }
+
     public Transform GetPreferredOpticMount(uint unitId) =>
         states.TryGetValue(unitId, out UnitCombatState st) ? st.PreferredOpticMount : null;
 
@@ -1585,13 +1593,15 @@ internal sealed class TurretWeaponController
 
     private static float GetGroupReload01(Unit unit, WeaponGroup g, bool anyReloading)
     {
-        if (!anyReloading) return 1f;
-        float best = 0f;
+        float best = 0f, now = Time.timeSinceLevelLoad;
         for (int i = 0; i < g.StationIndices.Length; i++)
         {
             WeaponStation ws = FindStation(unit, g.StationIndices[i]);
             if (ws == null) continue;
-            float prog = 1f - Mathf.Clamp01(ws.GetReloadStatusMin());
+            // A slow gun that fired is loading its next round for its fire interval, even with no magazine to refill.
+            float interval = ws.WeaponInfo != null ? ws.WeaponInfo.fireInterval : 0f;
+            float cycle = interval > 0.5f ? Mathf.Clamp01((now - ws.LastFiredTime) / interval) : 1f;
+            float prog = Mathf.Min(cycle, anyReloading ? 1f - Mathf.Clamp01(ws.GetReloadStatusMin()) : 1f);
             if (prog > best) best = prog;
         }
         return best;

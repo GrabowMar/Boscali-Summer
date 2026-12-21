@@ -33,6 +33,7 @@ internal static class AirframesEncyclopediaPatch
             Kr37Template.Unlist(__instance);
             Hx42Template.Unlist(__instance);
             Cb43Template.Unlist(__instance);
+            Ch56Template.Unlist(__instance);
             Vanguard2GroundWiring.Unlist(__instance);
             GroundTemplates.Unlist(__instance);
         }
@@ -65,6 +66,7 @@ internal static class AirframesEncyclopediaPatch
             Kr37Template.Register(__instance);
             Hx42Template.Register(__instance);
             Cb43Template.Register(__instance);
+            Ch56Template.Register(__instance);
             Vanguard2GroundWiring.Register(__instance);
             GroundTemplates.Register(__instance);
             DroneAirframeTemplate.Register(__instance);
@@ -129,6 +131,7 @@ internal static class AirframesHangarAvailabilityPatch
             Kr37Hangars.Include(__instance);
             Hx42Hangars.Include(__instance);
             Cb43Hangars.Include(__instance);
+            Ch56Hangars.Include(__instance);
         }
         catch (Exception e)
         {
@@ -158,6 +161,7 @@ internal static class AirframesSupplyPatch
             Kr37Hangars.MatchSupply(__instance);
             Hx42Hangars.MatchSupply(__instance);
             Cb43Hangars.MatchSupply(__instance);
+            Ch56Hangars.MatchSupply(__instance);
         }
         catch (Exception e)
         {

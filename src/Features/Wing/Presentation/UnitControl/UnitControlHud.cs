@@ -1,7 +1,7 @@
 using System;
-using System.Globalization;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -10,176 +10,109 @@ using BoscaliSummer.Features.Wing.Domain.UnitControl;
 namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
 {
     /// <summary>
-    /// Ultra-vanilla tactical HUD for possessed ground vehicles, naval ships, emplacements,
-    /// and GTA VI-inspired aerial switch transit headers.
-    /// Zero-alloc steady state, zero LayoutGroup/ContentSizeFitter, styled strictly via
-    /// <see cref="VanillaHudStyle"/>, <see cref="UnitConverter"/>, and <see cref="AvHudHost"/>.
+    /// The HUD while the player controls a vehicle, ship or gun, in the look of the Boscali visor HUD: floating text with no
+    /// plates, "//" shelves, one cue per fact. View bearing on top, weapon and vehicle board top right, speed and range beside
+    /// the reticle, map bottom left. Layout numbers are top-left pixels at 1080p.
     /// </summary>
     internal sealed class UnitControlHud
     {
-        private const int MaxVisibleWeaponSlots = 8;
-        private const int MaxCompassLabels = 9;
-        private const float ReadoutRefreshInterval = 0.08f;
-
-        private static readonly Rgba PlateFill = new Rgba(0.020f, 0.042f, 0.036f, 0.52f);
-        private static readonly Rgba PlateFillStrong = new Rgba(0.018f, 0.036f, 0.032f, 0.72f);
-        private static readonly Rgba TransitPlateFill = new Rgba(0.016f, 0.032f, 0.028f, 0.64f);
-        private static readonly Rgba HitWhite = new Rgba(0.96f, 0.99f, 0.97f, 0.95f);
-
-        private sealed class WeaponRowUi
-        {
-            public TMP_Text IndexLabel;
-            public TMP_Text NameLabel;
-            public TMP_Text AmmoLabel;
-            public TMP_Text BadgeLabel;
-            public int LastAmmo = int.MinValue;
-            public int LastMaxAmmo = int.MinValue;
-        }
+        private const float ReadoutInterval = 0.08f, FontRetry = 1.5f, HintSeconds = 12f;
+        private const float BoxCentre = 290f, BoxWidth = 120f, BarHeight = 84f;
+        private const float SectionWidth = 240f, SectionGap = 26f, ShelfY = 28f;
+        private const float TapeY = 46f, TapeSpanDeg = 40f, TapePxPerDeg = 5f;
+        private const float SightWidth = 400f, SightHeight = 300f, AlignedPx = 10f;
+        private const int LampColumns = 3;
 
         private AvHudHost host;
-        private CanvasGroup mainHudGroup;
-        private CanvasGroup transitGroup;
+        private CanvasGroup mainGroup, transitGroup;
+        private AvVector board, motion, transit;
+        private UnitMinimap minimap;
+        private Image weaponImage;
 
-        // Vector layers (AvVector uses bottom-left origin)
-        private AvVector chromeVec;
-        private AvVector motionVec;
-        private AvVector transitVec;
+        private readonly UnitHudTag[] tapeTags = new UnitHudTag[6], groupTags = new UnitHudTag[8], lampTags = new UnitHudTag[6];
+        private UnitHudTag bearingTag;
+        private UnitHudTag speedTitle, speedUnit, speedTag, driveTag, throttleTag;
+        private UnitHudTag rangeTitle, rangeUnit, rangeTag, flightTag, hullTag;
+        private UnitHudTag helmTag, nameTag, homeTag;
+        private UnitHudTag ammoTag, ammoMaxTag, weaponTag, weaponStateTag;
+        private UnitHudTag statusTag, zoomTag, lockNameTag, missileTag;
+        private UnitHudTag noticeTag, hintTag, transitNameTag, transitDistanceTag;
 
-        // Transit header labels
-        private TMP_Text transitHeaderLabel;
-        private TMP_Text transitDistLabel;
-        private TMP_Text transitPhaseLabel;
+        private TMP_FontAsset font;
+        private float builtTextScale, nextFontTry, nextReadout;
+        private uint hintUnitId;
+        private float hintUntil, missileSince;
+        private bool missileShown, boardMenuOpen;
 
-        // Top strip labels
-        private TMP_Text callsignLabel;
-        private TMP_Text homeAircraftLabel;
-        private TMP_Text headingLabel;
-        private TMP_Text turretAzLabel;
-        private TMP_Text stationLabel;
-        private TMP_Text sensorBadgeLabel;
-        private readonly TMP_Text[] compassTicks = new TMP_Text[MaxCompassLabels];
+        private readonly char[] chars = new char[64];
+        private int length, lampCount;
 
-        // Bottom-left helm / mobility labels
-        private TMP_Text speedLabel;
-        private TMP_Text telegraphOrDriveLabel;
-        private TMP_Text rotOrBrakeLabel;
-        private TMP_Text helmBadgeLabel;
+        /// <summary>Art of the selected weapon; the snapshot itself stays free of Unity types.</summary>
+        public Sprite WeaponIcon { get; set; }
 
-        // Center / world-projected tactical labels
-        private TMP_Text opticRangeLabel;
-        private TMP_Text ballisticTagLabel;
-        private TMP_Text lockTargetLabel;
-        private TMP_Text threatTagLabel;
-
-        // Bottom-right weapon strip
-        private TMP_Text weaponHeaderLabel;
-        private TMP_Text cargoPromptLabel;
-        private readonly WeaponRowUi[] weaponRows = new WeaponRowUi[MaxVisibleWeaponSlots];
-
-        // Status banner & keybind footer
-        private TMP_Text statusBannerLabel;
-        private TMP_Text footerHintsLabel;
-
-        // Cached font & formatting state
-        private TMP_FontAsset appliedHudFont;
-        private Material appliedHudMaterial;
-        private float nextFontRetryTime;
-        private float nextReadoutTime;
-        private float lastCanvasW = -1f;
-        private float lastCanvasH = -1f;
-        private float lastTextScale = -1f;
-        private int lastTransitDistBucket = int.MinValue;
-        private int lastHeadingRounded = int.MinValue;
-        private int lastTurretAzRounded = int.MinValue;
-        private int lastTurretElRounded = int.MinValue;
-        private int lastSpeedBucket = int.MinValue;
-        private int lastRotDeci = int.MinValue;
-        private int lastZoomDeci = int.MinValue;
-        private int lastOpticRangeBucket = int.MinValue;
-        private int lastLockRangeBucket = int.MinValue;
-        private int lastLockClosureBucket = int.MinValue;
-        private int lastThreatRangeBucket = int.MinValue;
-        private int lastThreatCount = -1;
-        private SurfaceUnitKind lastHintsKind = SurfaceUnitKind.None;
-        private bool lastHintsCanDeploy;
-        private bool lastHintsHasRadar;
-        private bool lastHintsShowFull;
-        private bool lastHintsFireControl;
-
-        public void Render(
-            Transform hostParent,
-            UnitHudSnapshot snapshot,
-            UnitControlSettings settings,
-            UnitControlCameraState cameraState,
-            float localHitmarkerTimer,
-            bool localHitmarkerIsKill)
+        public void Render(Transform hostParent, UnitHudSnapshot snapshot, UnitControlSettings settings, UnitControlCameraState camera,
+            float hitmarkerTimer, bool hitmarkerIsKill, bool menuOpen)
         {
+            float transitAlpha = camera.InWreck ? 1f : camera.TransitOverlayAlpha, reveal = camera.HudRevealAlpha;
             bool cinematic = PlayerSettings.cinematicMode;
-            bool mapOpen = DynamicMap.mapMaximized;
-
-            float transitAlpha = cameraState != null ? cameraState.TransitOverlayAlpha : 0f;
-            float revealAlpha = cameraState != null ? cameraState.HudRevealAlpha : 1f;
             bool showTransit = !cinematic && transitAlpha > 0.01f;
-            bool showUnitHud = !cinematic && !mapOpen && snapshot != null && snapshot.Active && revealAlpha > 0.01f;
-
-            if (!showTransit && !showUnitHud)
+            bool showMain = !cinematic && !DynamicMap.mapMaximized && snapshot != null && snapshot.Active && reveal > 0.01f;
+            if (!showTransit && !showMain)
             {
-                if (host != null) host.SetVisible(false);
+                Hide();
                 return;
             }
 
-            EnsureBuilt(hostParent);
-            if (host == null) return;
-
+            float now = Time.unscaledTime;
+            Build(hostParent, now);
             host.SetVisible(true);
-            bool resized = host.Refresh(1f);
-            float scale = host.ScaleFactor > 0.01f ? host.ScaleFactor : 1f;
-            float canvasW = Screen.width / scale;
-            float canvasH = Screen.height / scale;
-
-            TryApplyVanillaHudFont();
-
-            float textScale = VanillaHudStyle.TextScale;
-            if (resized || !Mathf.Approximately(canvasW, lastCanvasW) || !Mathf.Approximately(canvasH, lastCanvasH) || !Mathf.Approximately(textScale, lastTextScale))
-            {
-                lastCanvasW = canvasW;
-                lastCanvasH = canvasH;
-                lastTextScale = textScale;
-                LayoutStaticElements(canvasW, canvasH, textScale);
-            }
-
+            host.Refresh(1f);
+            float scale = host.ScaleFactor, w = Screen.width / scale, h = Screen.height / scale;
             HudTokens tokens = VanillaHudStyle.Tokens;
 
-            // 1. GTA VI Transit Header
             AvBind.Active(transitGroup, showTransit);
             if (showTransit)
             {
                 AvBind.Alpha(transitGroup, transitAlpha);
-                RenderTransitHeader(canvasW, canvasH, cameraState, in tokens);
+                PaintTransit(w, h, camera, in tokens);
             }
-            else if (transitVec != null && transitVec.Buffer.Count > 0)
+
+            AvBind.Active(mainGroup, showMain);
+            if (!showMain) return;
+            AvBind.Alpha(mainGroup, reveal);
+
+            // With the menu open the middle of the screen belongs to it: the boxes, reticle and lock step aside.
+            if (now >= nextReadout || menuOpen != boardMenuOpen)
             {
-                transitVec.Buffer.Clear();
-                transitVec.Commit();
+                nextReadout = now + ReadoutInterval;
+                boardMenuOpen = menuOpen;
+                board.Buffer.Clear();
+                PaintSpeedBox(board.Buffer, w, h, snapshot, menuOpen, in tokens);
+                PaintRangeBox(board.Buffer, w, h, snapshot, menuOpen, in tokens);
+                PaintHelm(board.Buffer, w, h, snapshot, in tokens);
+                PaintWeapon(board.Buffer, w, h, snapshot, in tokens);
+                PaintVehicle(board.Buffer, w, h, snapshot, in tokens);
+                PaintNotice(board.Buffer, w, h, snapshot, settings, now, in tokens);
+                board.Commit();
             }
 
-            // 2. Main Surface / Naval Tactical HUD
-            AvBind.Active(mainHudGroup, showUnitHud);
-            if (!showUnitHud)
+            Camera eye = SceneSingleton<CameraStateManager>.i != null ? SceneSingleton<CameraStateManager>.i.mainCamera : null;
+            AvQuadBuffer q = motion.Buffer;
+            q.Clear();
+            PaintTape(q, w, h, snapshot, in tokens);
+            PaintThreats(q, w, h, snapshot, now, in tokens);
+            if (eye != null)
             {
-                if (chromeVec != null && chromeVec.Buffer.Count > 0) { chromeVec.Buffer.Clear(); chromeVec.Commit(); }
-                if (motionVec != null && motionVec.Buffer.Count > 0) { motionVec.Buffer.Clear(); motionVec.Commit(); }
-                return;
+                if (!menuOpen) PaintLock(q, w, h, scale, eye, snapshot, in tokens);
+                PaintReticle(q, w, h, scale, eye, snapshot, menuOpen, in tokens);
+                if (!menuOpen)
+                    PaintHitmarker(q, w, h, Mathf.Max(hitmarkerTimer, snapshot.HitmarkerTimer),
+                        hitmarkerTimer > 0f ? hitmarkerIsKill : snapshot.HitmarkerIsKill, in tokens);
+                float halfFov = Mathf.Atan(Mathf.Tan(eye.fieldOfView * 0.5f * Mathf.Deg2Rad) * eye.aspect) * Mathf.Rad2Deg;
+                if (camera.ControlledUnit != null)
+                    minimap.Render(camera.ControlledUnit, snapshot, halfFov, Units, now, in tokens);
             }
-
-            AvBind.Alpha(mainHudGroup, revealAlpha);
-
-            float now = Time.unscaledTime;
-            bool refreshText = now >= nextReadoutTime;
-            if (refreshText) nextReadoutTime = now + ReadoutRefreshInterval;
-
-            RenderChromeAndReadouts(canvasW, canvasH, snapshot, settings, cameraState, in tokens, refreshText);
-            RenderMotionAndReticle(canvasW, canvasH, scale, snapshot, cameraState, in tokens, localHitmarkerTimer, localHitmarkerIsKill);
+            motion.Commit();
         }
 
         public void Hide()
@@ -189,1257 +122,659 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
 
         public void Dispose()
         {
-            if (host != null)
-            {
-                host.Destroy();
-                host = null;
-            }
-
-            mainHudGroup = null;
-            transitGroup = null;
-            chromeVec = null;
-            motionVec = null;
-            transitVec = null;
-            appliedHudFont = null;
-            appliedHudMaterial = null;
-            lastCanvasW = -1f;
-            lastCanvasH = -1f;
-            lastTextScale = -1f;
-            ResetCaches();
+            if (host != null) host.Destroy();
+            host = null;
+            font = null;
+            nextFontTry = 0f;
         }
 
-        private void ResetCaches()
-        {
-            lastTransitDistBucket = int.MinValue;
-            lastHeadingRounded = int.MinValue;
-            lastTurretAzRounded = int.MinValue;
-            lastTurretElRounded = int.MinValue;
-            lastSpeedBucket = int.MinValue;
-            lastRotDeci = int.MinValue;
-            lastZoomDeci = int.MinValue;
-            lastOpticRangeBucket = int.MinValue;
-            lastLockRangeBucket = int.MinValue;
-            lastLockClosureBucket = int.MinValue;
-            lastThreatRangeBucket = int.MinValue;
-            lastThreatCount = -1;
-            lastHintsKind = SurfaceUnitKind.None;
-            for (int i = 0; i < weaponRows.Length; i++)
-            {
-                if (weaponRows[i] != null)
-                {
-                    weaponRows[i].LastAmmo = int.MinValue;
-                    weaponRows[i].LastMaxAmmo = int.MinValue;
-                }
-            }
-        }
+        // ---- Build -------------------------------------------------------------------------------------------------
 
-        private void EnsureBuilt(Transform hostParent)
+        private static AvUnits Units =>
+            PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Metric ? AvUnits.Metric : AvUnits.Imperial;
+
+        private void Build(Transform hostParent, float now)
         {
-            if (host != null && host.Root != null) return;
+            float textScale = Mathf.Min(VanillaHudStyle.TextScale, NativeType.BoardTextMax);
+            Material material = null;
+            TMP_FontAsset found = null;
+            bool alive = host != null && host.Root != null;
+            if (font == null && now >= nextFontTry)
+            {
+                nextFontTry = now + FontRetry;
+                VanillaHudStyle.TryHudFont(out found, out material);
+            }
+            // The game's HUD font only exists once its combat HUD does, so the first build may use the stand-in face.
+            if (alive && found == null && Mathf.Approximately(textScale, builtTextScale)) return;
+
+            if (found == null && font != null) VanillaHudStyle.TryHudFont(out found, out material);
+            if (alive) host.Destroy();
+            font = found;
+            builtTextScale = textScale;
+            TMP_FontAsset face = found != null ? found : AvType.Face(AvFace.Mono);
+            if (material == null && face != null) material = face.material;
 
             host = AvHudHost.Create("BoscaliUnitControlHud", hostParent, sortingOrder: 12);
-            host.Refresh(1f);
+            RectTransform main = Layer(host.Data, "Main", out mainGroup), header = Layer(host.Alerts, "Transit", out transitGroup);
+            board = AvVector.CreateHud(main, "Board", 512);
+            minimap = new UnitMinimap(main, face, material, NativeType.Label * textScale);
+            RectTransform moving = AvLay.Child(main, "Motion");
+            AvLay.Fill(moving);
+            AvLay.Nest(moving, false);
+            motion = AvVector.CreateHud(moving, "Motion", 768);
+            transit = AvVector.CreateHud(header, "Rule", 8);
 
-            // Main surface HUD canvas group under Data/Motion
-            RectTransform mainRoot = AvLay.Child(host.Data, "SurfaceHudRoot");
-            AvLay.Fill(mainRoot);
-            mainHudGroup = mainRoot.gameObject.AddComponent<CanvasGroup>();
-            mainHudGroup.blocksRaycasts = false;
-            mainHudGroup.interactable = false;
+            UnitHudTag Tag(RectTransform parent, string name, TextAlignmentOptions align, float size, bool bold = false) =>
+                new UnitHudTag(parent, name, face, material, align, size * textScale, bold);
+            const TextAlignmentOptions left = TextAlignmentOptions.Left, right = TextAlignmentOptions.Right, centre = TextAlignmentOptions.Center;
 
-            chromeVec = AvVector.CreateHud(mainRoot, "ChromeVector", 512);
-            motionVec = AvVector.CreateHud(host.Motion, "MotionVector", 512);
+            for (int i = 0; i < tapeTags.Length; i++) tapeTags[i] = Tag(moving, "Tape" + i, centre, NativeType.Label);
+            bearingTag = Tag(moving, "Bearing", centre, NativeType.Value, bold: true);
 
-            // Transit header group on Alerts layer so it stays visible while main HUD fades out
-            RectTransform transitRoot = AvLay.Child(host.Alerts, "TransitHeaderRoot");
-            AvLay.Fill(transitRoot);
-            transitGroup = transitRoot.gameObject.AddComponent<CanvasGroup>();
-            transitGroup.blocksRaycasts = false;
-            transitGroup.interactable = false;
-            transitVec = AvVector.CreateHud(transitRoot, "TransitVector", 128);
+            speedTitle = Tag(main, "SpeedTitle", left, NativeType.Label, bold: true);
+            speedUnit = Tag(main, "SpeedUnit", right, NativeType.Label);
+            speedTag = Tag(main, "Speed", centre, NativeType.Emphasis, bold: true);
+            driveTag = Tag(main, "Drive", centre, NativeType.Label);
+            throttleTag = Tag(main, "Throttle", centre, NativeType.Label, bold: true);
+            rangeTitle = Tag(main, "RangeTitle", left, NativeType.Label, bold: true);
+            rangeUnit = Tag(main, "RangeUnit", right, NativeType.Label);
+            rangeTag = Tag(main, "Range", centre, NativeType.Emphasis, bold: true);
+            flightTag = Tag(main, "FlightTime", centre, NativeType.Label);
+            hullTag = Tag(main, "Hull", centre, NativeType.Label, bold: true);
+            helmTag = Tag(main, "Helm", centre, NativeType.Label);
 
-            transitHeaderLabel = MakeHudText(transitRoot, "TransitCallsign", AvTextRole.Title, TextAlignmentOptions.Center);
-            transitDistLabel = MakeHudText(transitRoot, "TransitDistance", AvTextRole.DataStrong, TextAlignmentOptions.Center);
-            transitPhaseLabel = MakeHudText(transitRoot, "TransitPhase", AvTextRole.Micro, TextAlignmentOptions.Center);
+            for (int i = 0; i < groupTags.Length; i++) groupTags[i] = Tag(main, "Group" + i, left, NativeType.Label, bold: true);
+            ammoTag = Tag(main, "Ammo", left, NativeType.Emphasis, bold: true);
+            ammoMaxTag = Tag(main, "AmmoMax", left, NativeType.Label);
+            weaponTag = Tag(main, "Weapon", left, NativeType.Label);
+            weaponStateTag = Tag(main, "WeaponState", right, NativeType.Label, bold: true);
+            var art = new GameObject("WeaponArt", typeof(RectTransform));
+            art.transform.SetParent(main, false);
+            weaponImage = art.AddComponent<Image>();
+            weaponImage.raycastTarget = false;
+            weaponImage.preserveAspect = true;
+            // The game's weapon art is light on black, drawn additively; its own material makes the black vanish.
+            Image gameArt = SceneSingleton<CombatHUD>.i != null && SceneSingleton<CombatHUD>.i.weaponStatus != null ? SceneSingleton<CombatHUD>.i.weaponStatus.weaponImage : null;
+            if (gameArt != null) weaponImage.material = gameArt.material;
 
-            // Top strip labels
-            callsignLabel = MakeHudText(mainRoot, "UnitCallsign", AvTextRole.Title, TextAlignmentOptions.MidlineLeft);
-            homeAircraftLabel = MakeHudText(mainRoot, "HomeAircraft", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft);
-            headingLabel = MakeHudText(mainRoot, "HeadingValue", AvTextRole.DataStrong, TextAlignmentOptions.Center);
-            turretAzLabel = MakeHudText(mainRoot, "TurretAzValue", AvTextRole.DataSmall, TextAlignmentOptions.Center);
-            stationLabel = MakeHudText(mainRoot, "CameraStation", AvTextRole.Label, TextAlignmentOptions.MidlineRight);
-            sensorBadgeLabel = MakeHudText(mainRoot, "SensorBadge", AvTextRole.Micro, TextAlignmentOptions.MidlineRight);
+            nameTag = Tag(main, "Name", left, NativeType.Label, bold: true);
+            for (int i = 0; i < lampTags.Length; i++) lampTags[i] = Tag(main, "Lamp" + i, left, NativeType.Label);
+            homeTag = Tag(main, "Home", left, NativeType.Label);
 
-            for (int i = 0; i < MaxCompassLabels; i++)
-                compassTicks[i] = MakeHudText(mainRoot, "CompassTick" + i, AvTextRole.Micro, TextAlignmentOptions.Center);
+            statusTag = Tag(moving, "Status", centre, NativeType.Label, bold: true);
+            zoomTag = Tag(moving, "Zoom", right, NativeType.Label, bold: true);
+            lockNameTag = Tag(main, "LockName", centre, NativeType.Label, bold: true);
+            missileTag = Tag(moving, "Missile", centre, NativeType.Value, bold: true);
+            noticeTag = Tag(main, "Notice", left, NativeType.Body);
+            hintTag = Tag(main, "Hint", centre, NativeType.Label);
 
-            // Bottom-left mobility / helm cluster
-            speedLabel = MakeHudText(mainRoot, "SpeedValue", AvTextRole.Display, TextAlignmentOptions.MidlineLeft);
-            telegraphOrDriveLabel = MakeHudText(mainRoot, "TelegraphValue", AvTextRole.Head, TextAlignmentOptions.MidlineLeft);
-            rotOrBrakeLabel = MakeHudText(mainRoot, "RotValue", AvTextRole.DataSmall, TextAlignmentOptions.MidlineLeft);
-            helmBadgeLabel = MakeHudText(mainRoot, "HelmBadges", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft);
-
-            // Center / world-projected labels on Motion layer
-            opticRangeLabel = MakeHudText(host.Motion, "OpticRange", AvTextRole.DataSmall, TextAlignmentOptions.Center);
-            ballisticTagLabel = MakeHudText(host.Motion, "BallisticTag", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft);
-            lockTargetLabel = MakeHudText(host.Motion, "LockedTargetTag", AvTextRole.Micro, TextAlignmentOptions.MidlineLeft);
-            threatTagLabel = MakeHudText(host.Motion, "ThreatTag", AvTextRole.Micro, TextAlignmentOptions.Center);
-
-            // Bottom-right weapon station strip
-            weaponHeaderLabel = MakeHudText(mainRoot, "WeaponHeader", AvTextRole.Micro, TextAlignmentOptions.MidlineRight);
-            cargoPromptLabel = MakeHudText(mainRoot, "CargoPrompt", AvTextRole.Label, TextAlignmentOptions.MidlineRight);
-
-            for (int i = 0; i < MaxVisibleWeaponSlots; i++)
-            {
-                weaponRows[i] = new WeaponRowUi
-                {
-                    IndexLabel = MakeHudText(mainRoot, "WpnIdx" + i, AvTextRole.DataSmall, TextAlignmentOptions.Center),
-                    NameLabel = MakeHudText(mainRoot, "WpnName" + i, AvTextRole.Label, TextAlignmentOptions.MidlineLeft),
-                    AmmoLabel = MakeHudText(mainRoot, "WpnAmmo" + i, AvTextRole.DataStrong, TextAlignmentOptions.MidlineRight),
-                    BadgeLabel = MakeHudText(mainRoot, "WpnBadge" + i, AvTextRole.Micro, TextAlignmentOptions.MidlineRight),
-                };
-            }
-
-            // Status banner & footer hints
-            statusBannerLabel = MakeHudText(mainRoot, "StatusBanner", AvTextRole.Head, TextAlignmentOptions.Center);
-            footerHintsLabel = MakeHudText(mainRoot, "FooterHints", AvTextRole.Micro, TextAlignmentOptions.Center);
-
-            appliedHudFont = null;
-            appliedHudMaterial = null;
-            nextFontRetryTime = 0f;
-            ResetCaches();
+            transitNameTag = Tag(header, "Name", centre, NativeType.Emphasis, bold: true);
+            transitDistanceTag = Tag(header, "Distance", centre, NativeType.Value);
+            nextReadout = 0f;
         }
 
-        private static TMP_Text MakeHudText(RectTransform parent, string name, AvTextRole role, TextAlignmentOptions align)
+        private static RectTransform Layer(RectTransform parent, string name, out CanvasGroup group)
         {
-            TextMeshProUGUI t = AvText.Make(parent, name, role, string.Empty, align, wrap: false);
-            t.raycastTarget = false;
-            return t;
+            RectTransform layer = AvLay.Child(parent, name);
+            AvLay.Fill(layer);
+            group = layer.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = group.interactable = false;
+            return layer;
         }
 
-        private void TryApplyVanillaHudFont()
+        // ---- Text helpers ------------------------------------------------------------------------------------------
+
+        private void Write(string text) => length = AvNumFormat.Append(chars, 0, text);
+        private void Add(string text) => length = AvNumFormat.Append(chars, length, text);
+        private void Add(double value, int decimals = 0) => length = AvNumFormat.Write(chars, length, value, decimals);
+        private void AddDistance(float metres) => length = AvUnitTable.DistanceReading(chars, length, metres, Units);
+
+        private void Show(UnitHudTag tag, Color colour)
         {
-            if (appliedHudFont != null) return;
-            float now = Time.unscaledTime;
-            if (now < nextFontRetryTime) return;
-            nextFontRetryTime = now + 1.5f;
-
-            if (!VanillaHudStyle.TryHudFont(out TMP_FontAsset font, out Material mat) || font == null) return;
-            appliedHudFont = font;
-            appliedHudMaterial = mat;
-
-            ApplyFont(transitHeaderLabel);
-            ApplyFont(transitDistLabel);
-            ApplyFont(transitPhaseLabel);
-            ApplyFont(callsignLabel);
-            ApplyFont(homeAircraftLabel);
-            ApplyFont(headingLabel);
-            ApplyFont(turretAzLabel);
-            ApplyFont(stationLabel);
-            ApplyFont(sensorBadgeLabel);
-            for (int i = 0; i < MaxCompassLabels; i++) ApplyFont(compassTicks[i]);
-            ApplyFont(speedLabel);
-            ApplyFont(telegraphOrDriveLabel);
-            ApplyFont(rotOrBrakeLabel);
-            ApplyFont(helmBadgeLabel);
-            ApplyFont(opticRangeLabel);
-            ApplyFont(ballisticTagLabel);
-            ApplyFont(lockTargetLabel);
-            ApplyFont(threatTagLabel);
-            ApplyFont(weaponHeaderLabel);
-            ApplyFont(cargoPromptLabel);
-            for (int i = 0; i < MaxVisibleWeaponSlots; i++)
-            {
-                ApplyFont(weaponRows[i].IndexLabel);
-                ApplyFont(weaponRows[i].NameLabel);
-                ApplyFont(weaponRows[i].AmmoLabel);
-                ApplyFont(weaponRows[i].BadgeLabel);
-            }
-            ApplyFont(statusBannerLabel);
-            ApplyFont(footerHintsLabel);
+            for (int i = 0; i < length; i++) chars[i] = char.ToUpperInvariant(chars[i]);
+            tag.Set(chars, length, colour);
         }
 
-        private void ApplyFont(TMP_Text t)
+        private void Show(UnitHudTag tag, string text, Color colour)
         {
-            if (t == null || appliedHudFont == null) return;
-            t.font = appliedHudFont;
-            if (appliedHudMaterial != null) t.fontSharedMaterial = appliedHudMaterial;
+            Write(text);
+            Show(tag, colour);
         }
 
-        private void LayoutStaticElements(float w, float h, float textScale)
+        // ---- Boxes beside the reticle ------------------------------------------------------------------------------
+
+        private void PaintSpeedBox(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, bool hidden, in HudTokens t)
         {
-            float s = Mathf.Clamp(textScale, 0.8f, 1.35f);
-            float cx = w * 0.5f;
-
-            // Transit Header (top center)
-            AvLay.Place(transitPhaseLabel, cx - 180f, 36f, 360f, 18f);
-            AvLay.Place(transitHeaderLabel, cx - 230f, 54f, 460f, 26f);
-            AvLay.Place(transitDistLabel, cx - 180f, 80f, 360f, 22f);
-            AvText.Size(transitPhaseLabel, 11f * s);
-            AvText.Size(transitHeaderLabel, 17f * s);
-            AvText.Size(transitDistLabel, 14f * s);
-
-            // Top Strip (center compass + right station); unit callsign & hull sit bottom-left above speed so they never
-            // collide with the vanilla top-left kill feed / chat box.
-            float blTop = h - 148f;
-            AvLay.Place(callsignLabel, 36f, blTop - 76f, 320f, 24f);
-            AvLay.Place(homeAircraftLabel, 36f, blTop - 38f, 300f, 18f);
-            AvLay.Place(headingLabel, cx - 42f, 54f, 84f, 22f);
-            AvLay.Place(turretAzLabel, cx - 110f, 78f, 220f, 18f);
-            AvLay.Place(stationLabel, w - 356f, 26f, 320f, 24f);
-            AvLay.Place(sensorBadgeLabel, w - 356f, 52f, 320f, 20f);
-
-            AvText.Size(callsignLabel, 17f * s);
-            AvText.Size(homeAircraftLabel, 11.5f * s);
-            AvText.Size(headingLabel, 14f * s);
-            AvText.Size(turretAzLabel, 11.5f * s);
-            AvText.Size(stationLabel, 14f * s);
-            AvText.Size(sensorBadgeLabel, 11.5f * s);
-            for (int i = 0; i < MaxCompassLabels; i++)
-                AvText.Size(compassTicks[i], 11f * s);
-
-            // Bottom-left helm / speed cluster
-            AvLay.Place(speedLabel, 36f, blTop, 260f, 30f);
-            AvLay.Place(telegraphOrDriveLabel, 36f, blTop + 32f, 260f, 22f);
-            AvLay.Place(rotOrBrakeLabel, 36f, blTop + 76f, 260f, 20f);
-            AvLay.Place(helmBadgeLabel, 36f, blTop + 98f, 320f, 18f);
-
-            AvText.Size(speedLabel, 22f * s);
-            AvText.Size(telegraphOrDriveLabel, 15f * s);
-            AvText.Size(rotOrBrakeLabel, 12.5f * s);
-            AvText.Size(helmBadgeLabel, 11.5f * s);
-
-            // Bottom-right weapon cluster
-            float brX = w - 336f;
-            float brBottom = h - 54f;
-            float rowH = 30f;
-            float rowGap = 4f;
-            for (int i = 0; i < MaxVisibleWeaponSlots; i++)
+            bool moves = s.Kind != SurfaceUnitKind.Emplacement;
+            float left = w * 0.5f - BoxCentre - BoxWidth * 0.5f, top = h * 0.5f - 24f;
+            if (!moves || hidden)
             {
-                float rowY = brBottom - (MaxVisibleWeaponSlots - i) * (rowH + rowGap);
-                WeaponRowUi row = weaponRows[i];
-                AvLay.Place(row.IndexLabel, brX + 4f, rowY + 4f, 22f, 20f);
-                AvLay.Place(row.NameLabel, brX + 28f, rowY + 2f, 166f, 20f);
-                AvLay.Place(row.AmmoLabel, brX + 196f, rowY + 2f, 64f, 20f);
-                AvLay.Place(row.BadgeLabel, brX + 260f, rowY + 4f, 40f, 18f);
-
-                AvText.Size(row.IndexLabel, 12f * s);
-                AvText.Size(row.NameLabel, 13f * s);
-                AvText.Size(row.AmmoLabel, 13f * s);
-                AvText.Size(row.BadgeLabel, 10.5f * s);
+                speedTitle.Hide(); speedUnit.Hide(); speedTag.Hide(); driveTag.Hide(); throttleTag.Hide();
+                return;
             }
 
-            float headerTop = brBottom - MaxVisibleWeaponSlots * (rowH + rowGap) - 24f;
-            AvLay.Place(weaponHeaderLabel, brX - 20f, headerTop, 320f, 20f);
-            AvLay.Place(cargoPromptLabel, brX - 20f, headerTop - 22f, 320f, 20f);
-            AvText.Size(weaponHeaderLabel, 11.5f * s);
-            AvText.Size(cargoPromptLabel, 12.5f * s);
+            bool metric = Units == AvUnits.Metric, ship = s.Kind == SurfaceUnitKind.Ship;
+            float speed = Mathf.Abs(s.SpeedMps) * (metric ? 3.6f : ship ? 1.94384f : 2.23694f);
+            PaintBox(q, h, left, top, speedTitle, "SPD", speedUnit, metric ? "KM/H" : ship ? "KT" : "MPH", in t);
+            Write(string.Empty);
+            Add(speed);
+            speedTag.At(left, top + 38f, BoxWidth);
+            Show(speedTag, t.Hi);
 
-            // Center / status / footer
-            AvLay.Place(opticRangeLabel, cx - 120f, h * 0.5f + 56f, 240f, 20f);
-            AvLay.Place(statusBannerLabel, cx - 260f, h - 86f, 520f, 24f);
-            AvLay.Place(footerHintsLabel, cx - 440f, h - 30f, 880f, 20f);
+            string drive = DriveWord(s, out bool caution);
+            driveTag.At(left, top + 64f, BoxWidth);
+            Show(driveTag, drive, caution ? t.Caution : t.Dim);
 
-            AvText.Size(opticRangeLabel, 12f * s);
-            AvText.Size(ballisticTagLabel, 11.5f * s);
-            AvText.Size(lockTargetLabel, 11.5f * s);
-            AvText.Size(threatTagLabel, 11.5f * s);
-            AvText.Size(statusBannerLabel, 14.5f * s);
-            AvText.Size(footerHintsLabel, 11f * s);
+            float throttle = Mathf.Abs(s.NormalizedThrottle);
+            PaintBar(q, h, left - 8f, top, throttle, s.NormalizedThrottle < -0.01f ? t.CautionRgba : t.InkRgba, in t);
+            Write("THR ");
+            Add(Mathf.Round(throttle * 100f));
+            Add("%");
+            throttleTag.At(left - 58f, top + BarHeight + 12f, 100f);
+            Show(throttleTag, t.Ink);
         }
 
-        private void RenderTransitHeader(float w, float h, UnitControlCameraState camState, in HudTokens tokens)
+        private static string DriveWord(UnitHudSnapshot s, out bool caution)
         {
-            AvQuadBuffer b = transitVec.Buffer;
-            b.Clear();
-
-            float cx = w * 0.5f;
-            float boxW = 360f;
-            float boxH = 74f;
-            float bx = cx - boxW * 0.5f;
-            float by = TopToVecY(h, 32f + boxH);
-
-            AvStrokes.Fill(b, bx, by, boxW, boxH, TransitPlateFill);
-            AvStrokes.Bracket(b, bx, by, boxW, boxH, 12f, 1.5f, tokens.InkRgba.WithAlpha(0.85f));
-
-            // Stepped beat pip bar along bottom edge of transit header
-            int totalBeats = Math.Max(camState.TransitionTotalBeats, 1);
-            float pipSpan = 120f;
-            float pipW = (pipSpan - (totalBeats - 1) * 4f) / totalBeats;
-            float pipStartX = cx - pipSpan * 0.5f;
-            float pipY = by + 5f;
-            for (int i = 0; i < totalBeats && i < 8; i++)
-            {
-                bool lit = i <= camState.TransitionBeatIndex;
-                Rgba pipCol = lit ? tokens.HiRgba.WithAlpha(0.95f) : tokens.DimRgba.WithAlpha(0.32f);
-                AvStrokes.Fill(b, pipStartX + i * (pipW + 4f), pipY, pipW, 2.5f, pipCol);
-            }
-
-            transitVec.Commit();
-
-            string phaseText = camState.TransitionPhase switch
-            {
-                SwitchTransitionPhase.Ascent => "DATALINK // UPLINK",
-                SwitchTransitionPhase.Glide => "DATALINK // TRANSIT",
-                SwitchTransitionPhase.Descent => "DATALINK // ACQUIRING",
-                _ => "DATALINK // LOCKED",
-            };
-            AvBind.Text(transitPhaseLabel, phaseText);
-            AvBind.Color(transitPhaseLabel, tokens.Dim);
-
-            string rolePrefix = FormatKindPrefix(camState.TransitTargetKind);
-            string name = string.IsNullOrEmpty(camState.TransitCallsign) ? "UNIT" : camState.TransitCallsign.ToUpperInvariant();
-            AvBind.Text(transitHeaderLabel, rolePrefix + " // " + name);
-            AvBind.Color(transitHeaderLabel, tokens.Hi);
-
-            int distBucket = Mathf.RoundToInt(camState.RemainingDistanceMeters * 0.1f);
-            if (distBucket != lastTransitDistBucket)
-            {
-                lastTransitDistBucket = distBucket;
-                AvBind.Text(transitDistLabel, UnitConverter.DistanceReading(camState.RemainingDistanceMeters));
-            }
-            AvBind.Color(transitDistLabel, tokens.Ink);
+            caution = true;
+            if (s.AutoStopActive) return "EMERGENCY STOP";
+            if (s.IsDeployTransitioning) return s.IsDeployed ? "DEPLOYING" : "PACKING UP";
+            if (s.BrakeActive) return "BRAKE";
+            caution = false;
+            if (s.Kind == SurfaceUnitKind.Ship) return ShipHelmMath.TelegraphLabel(s.Telegraph);
+            if (s.IsDeployed) return "DEPLOYED";
+            if (s.CruiseControlActive) return "CRUISE";
+            return s.NormalizedThrottle < -0.05f ? "REVERSE" : s.NormalizedThrottle > 0.05f ? "DRIVE" : "IDLE";
         }
 
-        private void RenderChromeAndReadouts(
-            float w,
-            float h,
-            UnitHudSnapshot snap,
-            UnitControlSettings settings,
-            UnitControlCameraState camState,
-            in HudTokens tokens,
-            bool refreshText)
+        private void PaintRangeBox(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, bool hidden, in HudTokens t)
         {
-            AvQuadBuffer b = chromeVec.Buffer;
-            b.Clear();
-
-            float cx = w * 0.5f;
-
-            // ---- 1. Bottom-Left Unit Callsign + Hull Integrity Bar + Home Aircraft Badge (clear of top-left kill feed) ----
-            float blTop = h - 148f;
-            float hullBarX = 36f;
-            float hullBarTop = blTop - 48f;
-            float hullBarW = 190f;
-            float hullBarH = 5f;
-            float hullBarY = TopToVecY(h, hullBarTop + hullBarH);
-            float hull01 = Mathf.Clamp01(snap.HullHealth01);
-            Rgba hullCol = hull01 > 0.55f ? tokens.InkRgba : hull01 > 0.28f ? tokens.CautionRgba : tokens.WarningRgba;
-            AvStrokes.Fill(b, hullBarX, hullBarY, hullBarW, hullBarH, PlateFillStrong);
-            if (hull01 > 0.005f)
-                AvStrokes.Fill(b, hullBarX, hullBarY, hullBarW * hull01, hullBarH, hullCol);
-            AvStrokes.Line(b, hullBarX, hullBarY - 1f, hullBarX + hullBarW, hullBarY - 1f, 1f, tokens.DimRgba.WithAlpha(0.45f));
-
-            // ---- 2. Top-Center Compass Tape & Hull-Relative Turret Azimuth Arc ----
-            float tapeW = 420f;
-            float tapeHalf = tapeW * 0.5f;
-            float tapeBaseY = TopToVecY(h, 48f);
-            float pxPerDeg = 4.2f;
-            float centerHdg = snap.Camera.CameraYawDeg;
-
-            // Baseline rule & center lubber chevron
-            AvStrokes.Line(b, cx - tapeHalf, tapeBaseY, cx + tapeHalf, tapeBaseY, 1.2f, tokens.DimRgba.WithAlpha(0.55f));
-            AvStrokes.Chevron(b, cx, tapeBaseY - 6f, 8f, 90f, 1.5f, tokens.HiRgba);
-
-            // Hull heading tick on compass tape (shows ship/tank bow vs camera look)
-            float hullRel = Scalar.Wrap180(snap.HeadingDeg - centerHdg);
-            if (Mathf.Abs(hullRel) * pxPerDeg <= tapeHalf - 4f)
+            float left = w * 0.5f + BoxCentre - BoxWidth * 0.5f, top = h * 0.5f - 24f;
+            if (hidden)
             {
-                float hx = cx + hullRel * pxPerDeg;
-                AvStrokes.Line(b, hx, tapeBaseY, hx, tapeBaseY + 11f, 2f, tokens.CautionRgba);
+                rangeTitle.Hide(); rangeUnit.Hide(); rangeTag.Hide(); flightTag.Hide(); hullTag.Hide(); lockNameTag.Hide();
+                return;
             }
-
-            // Scrolling 5° / 15° ticks & cardinal labels
-            int startDeg = Mathf.FloorToInt((centerHdg - 50f) / 5f) * 5;
-            int labelUsed = 0;
-            for (int d = startDeg; d <= startDeg + 105; d += 5)
+            // Locked, the box reads the target: its name on top, its distance as the range.
+            bool locked = s.HasLockedTarget;
+            if (locked)
             {
-                float diff = Scalar.Wrap180(d - centerHdg);
-                float dx = diff * pxPerDeg;
-                if (Mathf.Abs(dx) > tapeHalf) continue;
+                lockNameTag.At(left - 50f, top - 12f, BoxWidth + 100f);
+                Show(lockNameTag, string.IsNullOrEmpty(s.LockedTargetName) ? "TARGET" : s.LockedTargetName, t.Warning);
+            }
+            else lockNameTag.Hide();
+            if (s.WeaponSlotCount > 0)
+            {
+                float metres = locked ? s.LockedTargetRangeMeters : s.ImpactRangeMeters;
+                bool known = metres > 5f, metric = Units == AvUnits.Metric;
+                float small = metres * (metric ? 1f : 1.09361f), large = metres * (metric ? 0.001f : 0.000539957f);
+                bool near = small < 1000f;
+                PaintBox(q, h, left, top, rangeTitle, "RNG", rangeUnit, near ? metric ? "M" : "YD" : metric ? "KM" : "NM", in t);
+                Write(known ? string.Empty : "--");
+                if (known) Add(near ? small : large, near ? 0 : large < 10f ? 2 : 1);
+                rangeTag.At(left, top + 38f, BoxWidth);
+                Show(rangeTag, t.Hi);
 
-                float tx = cx + dx;
-                bool major = ((d % 15) + 15) % 15 == 0;
-                float tickH = major ? 9f : 5f;
-                AvStrokes.Line(b, tx, tapeBaseY, tx, tapeBaseY + tickH, major ? 1.4f : 1.0f,
-                    major ? tokens.InkRgba.WithAlpha(0.85f) : tokens.DimRgba.WithAlpha(0.55f));
-
-                if (major && labelUsed < MaxCompassLabels)
+                if (known && s.FlightTimeSeconds > 0.15f)
                 {
-                    int norm = ((d % 360) + 360) % 360;
-                    TMP_Text lbl = compassTicks[labelUsed++];
-                    AvBind.Active(lbl, true);
-                    AvBind.Place(lbl.rectTransform, tx - 18f, 22f, 36f, 16f);
-                    AvBind.Text(lbl, FormatCompassCardinal(norm));
-                    AvBind.Color(lbl, (norm % 90 == 0) ? tokens.Hi : tokens.Dim);
+                    Write(string.Empty);
+                    Add(s.FlightTimeSeconds, 1);
+                    Add(" S");
+                    flightTag.At(left, top + 64f, BoxWidth);
+                    Show(flightTag, t.Dim);
                 }
-            }
-            for (int i = labelUsed; i < MaxCompassLabels; i++)
-                AvBind.Active(compassTicks[i], false);
-
-            // Hull-relative turret azimuth mini-arc right beside heading box (KAR's signature gem)
-            if (snap.HasTurret)
-            {
-                float arcCx = cx + 76f;
-                float arcCy = TopToVecY(h, 66f);
-                float arcR = 14f;
-                AvStrokes.Ring(b, arcCx, arcCy, arcR, 24, 1.1f, tokens.DimRgba.WithAlpha(0.45f));
-                // Hull bow hairline pointing UP (90°)
-                AvStrokes.Line(b, arcCx, arcCy - 6f, arcCx, arcCy + 9f, 1.4f, tokens.DimRgba.WithAlpha(0.75f));
-                AvStrokes.Line(b, arcCx - 4f, arcCy + 4f, arcCx + 4f, arcCy + 4f, 1.1f, tokens.DimRgba.WithAlpha(0.60f));
-                // Turret bore needle (0° = bow/up, +right = clockwise)
-                float azRad = (90f - snap.HullRelativeTurretAzimuthDeg) * Mathf.Deg2Rad;
-                float tipX = arcCx + Mathf.Cos(azRad) * (arcR + 2f);
-                float tipY = arcCy + Mathf.Sin(azRad) * (arcR + 2f);
-                AvStrokes.Line(b, arcCx, arcCy, tipX, tipY, 2.0f, tokens.HiRgba);
-            }
-
-            // ---- 3. Bottom-Left Helm / Rudder & Throttle Bars ----
-            float blX = 36f;
-            if (snap.Kind == SurfaceUnitKind.Ship)
-            {
-                // Crisp nautical rudder bar (-1 port .. +1 starboard) + carrier AllowedSteerRate brackets
-                float rudW = 196f;
-                float rudH = 7f;
-                float rudY = TopToVecY(h, blTop + 60f + rudH);
-                float rudMidX = blX + rudW * 0.5f;
-
-                AvStrokes.Fill(b, blX, rudY, rudW, rudH, PlateFillStrong);
-                AvStrokes.Line(b, rudMidX, rudY - 2f, rudMidX, rudY + rudH + 2f, 1.2f, tokens.DimRgba);
-
-                float rud = Mathf.Clamp(snap.RudderNormalized, -1f, 1f);
-                if (Mathf.Abs(rud) > 0.01f)
-                {
-                    float fillW = Mathf.Abs(rud) * (rudW * 0.5f);
-                    float fx = rud >= 0f ? rudMidX : rudMidX - fillW;
-                    Rgba rudCol = snap.HeadingHoldActive ? tokens.DimRgba : tokens.HiRgba;
-                    AvStrokes.Fill(b, fx, rudY + 1f, fillW, rudH - 2f, rudCol);
-                }
-
-                // Carrier flight-ops steer limit brackets when AllowedSteerRate < 0.5
-                float limit = Mathf.Clamp01(snap.AllowedSteerRate);
-                if (limit < 0.95f)
-                {
-                    float lx = limit * (rudW * 0.5f);
-                    Rgba limCol = limit < 0.5f ? tokens.CautionRgba : tokens.DimRgba;
-                    AvStrokes.Line(b, rudMidX - lx, rudY - 3f, rudMidX - lx, rudY + rudH + 3f, 1.5f, limCol);
-                    AvStrokes.Line(b, rudMidX + lx, rudY - 3f, rudMidX + lx, rudY + rudH + 3f, 1.5f, limCol);
-                }
-            }
-            else if (snap.Kind == SurfaceUnitKind.GroundVehicle)
-            {
-                // Compact ground throttle / brake bar
-                float barW = 176f;
-                float barH = 6f;
-                float barY = TopToVecY(h, blTop + 60f + barH);
-                float barMid = blX + barW * 0.5f;
-                AvStrokes.Fill(b, blX, barY, barW, barH, PlateFillStrong);
-                AvStrokes.Line(b, barMid, barY - 2f, barMid, barY + barH + 2f, 1.1f, tokens.DimRgba);
-
-                float thr = Mathf.Clamp(snap.NormalizedThrottle, -1f, 1f);
-                if (Mathf.Abs(thr) > 0.01f)
-                {
-                    float fw = Mathf.Abs(thr) * (barW * 0.5f);
-                    float fx = thr >= 0f ? barMid : barMid - fw;
-                    Rgba col = snap.BrakeActive ? tokens.WarningRgba : (thr < 0f ? tokens.CautionRgba : tokens.InkRgba);
-                    AvStrokes.Fill(b, fx, barY + 1f, fw, barH - 2f, col);
-                }
-            }
-
-            // ---- 4. Bottom-Right Weapon Station Bars ----
-            int visibleSlots = Mathf.Min(snap.WeaponSlotCount, MaxVisibleWeaponSlots);
-            float brX = w - 336f;
-            float brW = 302f;
-            float brBottom = h - 54f;
-            float rowH = visibleSlots > 6 ? 25f : 30f;
-            float rowGap = visibleSlots > 6 ? 3f : 4f;
-
-            for (int i = 0; i < MaxVisibleWeaponSlots; i++)
-            {
-                WeaponRowUi row = weaponRows[i];
-                bool showRow = i < visibleSlots;
-                AvBind.Active(row.IndexLabel, showRow);
-                AvBind.Active(row.NameLabel, showRow);
-                AvBind.Active(row.AmmoLabel, showRow);
-                AvBind.Active(row.BadgeLabel, showRow);
-
-                if (!showRow) continue;
-
-                WeaponGroupHudSlot slot = snap.WeaponSlots[i];
-                float rowTop = brBottom - (visibleSlots - i) * (rowH + rowGap);
-                float rowVecY = TopToVecY(h, rowTop + rowH);
-
-                // Reposition tightly anchored to bottom-right so 1..6 slots stack neatly from bottom up
-                AvBind.Place(row.IndexLabel.rectTransform, brX + 4f, rowTop + 4f, 22f, 20f);
-                AvBind.Place(row.NameLabel.rectTransform, brX + 28f, rowTop + 2f, 166f, 20f);
-                AvBind.Place(row.AmmoLabel.rectTransform, brX + 196f, rowTop + 2f, 64f, 20f);
-                AvBind.Place(row.BadgeLabel.rectTransform, brX + 260f, rowTop + 4f, 40f, 18f);
-
-                bool selected = slot.IsSelected;
-                AvStrokes.Fill(b, brX, rowVecY, brW, rowH, selected ? PlateFillStrong : PlateFill);
-
-                // Left accent rail
-                Rgba railCol = selected
-                    ? tokens.HiRgba
-                    : (slot.IsAutonomousPd ? tokens.InkRgba.WithAlpha(0.55f) : tokens.DimRgba.WithAlpha(0.32f));
-                AvStrokes.Fill(b, brX, rowVecY, selected ? 3.5f : 2f, rowH, railCol);
-
-                if (selected)
-                    AvStrokes.Line(b, brX, rowVecY, brX + brW, rowVecY, 1f, tokens.InkRgba.WithAlpha(0.55f));
-
-                // Thin reload bar along bottom of each weapon row
-                float reload01 = Mathf.Clamp01(slot.Reload01);
-                Rgba reloadCol = slot.Reloading
-                    ? tokens.CautionRgba.WithAlpha(0.85f)
-                    : (slot.Ammo <= 0 && slot.MaxAmmo > 0 ? tokens.WarningRgba.WithAlpha(0.75f) : tokens.InkRgba.WithAlpha(0.55f));
-                if (reload01 > 0.01f)
-                    AvStrokes.Fill(b, brX + 4f, rowVecY + 1.5f, (brW - 8f) * reload01, 2.2f, reloadCol);
-
-                if (refreshText)
-                {
-                    AvBind.Text(row.IndexLabel, SlotIndexString(i));
-                    AvBind.Color(row.IndexLabel, selected ? tokens.Hi : tokens.Dim);
-
-                    string wpnName = string.IsNullOrEmpty(slot.Name) ? "WEAPON" : slot.Name.ToUpperInvariant();
-                    AvBind.Text(row.NameLabel, AvTheme.Truncate(wpnName, 20));
-                    AvBind.Color(row.NameLabel, selected ? tokens.Hi : tokens.Ink);
-
-                    bool isEnergySlot = slot.Category == WeaponGroupCategory.Laser ||
-                        (slot.Category == WeaponGroupCategory.PointDefense && slot.MaxAmmo <= 1 &&
-                         wpnName.IndexOf("LASER", StringComparison.Ordinal) >= 0);
-                    int cacheAmmo = isEnergySlot ? (slot.Reloading ? -2 : -1) : slot.Ammo;
-                    int cacheMax = isEnergySlot ? -1 : slot.MaxAmmo;
-                    if (cacheAmmo != row.LastAmmo || cacheMax != row.LastMaxAmmo)
-                    {
-                        row.LastAmmo = cacheAmmo;
-                        row.LastMaxAmmo = cacheMax;
-                        string ammoStr = isEnergySlot
-                            ? (slot.Reloading ? "CHG" : "PWR")
-                            : (slot.MaxAmmo > 0
-                                ? slot.Ammo.ToString(CultureInfo.InvariantCulture) + "/" + slot.MaxAmmo.ToString(CultureInfo.InvariantCulture)
-                                : slot.Ammo.ToString(CultureInfo.InvariantCulture));
-                        AvBind.Text(row.AmmoLabel, ammoStr);
-                    }
-                    bool empty = slot.MaxAmmo > 0 && slot.Ammo <= 0;
-                    AvBind.Color(row.AmmoLabel, empty ? tokens.Warning : (slot.Reloading ? tokens.Caution : (selected ? tokens.Hi : tokens.Ink)));
-
-                    string badge = string.Empty;
-                    Color badgeCol = tokens.Dim;
-                    if (slot.RequiresRadar && !slot.RadarLinked)
-                    {
-                        badge = "NO RDR";
-                        badgeCol = tokens.Warning;
-                    }
-                    else if (slot.IsAutonomousPd)
-                    {
-                        badge = "PD";
-                        badgeCol = tokens.Ink;
-                    }
-                    else if (slot.Reloading)
-                    {
-                        badge = "RLD";
-                        badgeCol = tokens.Caution;
-                    }
-                    AvBind.Text(row.BadgeLabel, badge);
-                    AvBind.Color(row.BadgeLabel, badgeCol);
-                }
-            }
-
-            // Position weapon header neatly above actual slot count
-            float dynamicHeaderTop = brBottom - Math.Max(visibleSlots, 1) * (rowH + rowGap) - 22f;
-            AvBind.Place(weaponHeaderLabel.rectTransform, brX - 20f, dynamicHeaderTop, 320f, 18f);
-            AvBind.Place(cargoPromptLabel.rectTransform, brX - 20f, dynamicHeaderTop - 22f, 320f, 20f);
-
-            chromeVec.Commit();
-
-            if (!refreshText) return;
-
-            // ---- Throttled Text Readout Updates (Zero-Alloc when unchanged) ----
-            string unitTitle = !string.IsNullOrEmpty(snap.Callsign)
-                ? snap.Callsign.ToUpperInvariant()
-                : (!string.IsNullOrEmpty(snap.UnitTypeName) ? snap.UnitTypeName.ToUpperInvariant() : "UNIT");
-            AvBind.Text(callsignLabel, unitTitle);
-            AvBind.Color(callsignLabel, snap.IsDisabled ? tokens.Warning : tokens.Hi);
-
-            string homeText = !string.IsNullOrEmpty(snap.HomeAircraftLabel)
-                ? snap.HomeAircraftLabel
-                : (snap.HomeAircraft != HomeAircraftStatus.None ? UnitHudSnapshot.FormatHomeAircraftLabel(snap.HomeAircraft) : string.Empty);
-            AvBind.Active(homeAircraftLabel, !string.IsNullOrEmpty(homeText));
-            if (!string.IsNullOrEmpty(homeText))
-            {
-                AvBind.Text(homeAircraftLabel, homeText);
-                AvBind.Color(homeAircraftLabel, snap.HomeAircraft == HomeAircraftStatus.Destroyed ? tokens.Warning : tokens.Dim);
-            }
-
-            int hdgInt = Mathf.RoundToInt(Scalar.Wrap360(snap.HeadingDeg)) % 360;
-            if (hdgInt != lastHeadingRounded)
-            {
-                lastHeadingRounded = hdgInt;
-                AvBind.Text(headingLabel, hdgInt.ToString("000", CultureInfo.InvariantCulture) + "°");
-            }
-            AvBind.Color(headingLabel, tokens.Hi);
-
-            AvBind.Active(turretAzLabel, snap.HasTurret);
-            if (snap.HasTurret)
-            {
-                int azInt = Mathf.RoundToInt(snap.HullRelativeTurretAzimuthDeg);
-                int elInt = Mathf.RoundToInt(snap.TurretElevationDeg);
-                if (azInt != lastTurretAzRounded || elInt != lastTurretElRounded)
-                {
-                    lastTurretAzRounded = azInt;
-                    lastTurretElRounded = elInt;
-                    string azSign = azInt >= 0 ? "+" : "";
-                    string elSign = elInt >= 0 ? "+" : "";
-                    AvBind.Text(turretAzLabel,
-                        "TUR " + azSign + azInt.ToString(CultureInfo.InvariantCulture) + "°  EL " +
-                        elSign + elInt.ToString(CultureInfo.InvariantCulture) + "°");
-                }
-                AvBind.Color(turretAzLabel, tokens.Dim);
-            }
-
-            // Right camera station & zoom magnification
-            int zoomDeci = Mathf.RoundToInt(snap.Camera.ZoomMagnification * 10f);
-            string camStation = !string.IsNullOrEmpty(snap.Camera.StationLabel)
-                ? snap.Camera.StationLabel
-                : UnitHudSnapshot.FormatCameraStationLabel(snap.Camera.Mode, camState != null && camState.IsCarrierFlightDeck);
-            if (zoomDeci != lastZoomDeci || !(stationLabel.text ?? string.Empty).StartsWith(camStation, StringComparison.Ordinal))
-            {
-                lastZoomDeci = zoomDeci;
-                string zoomTxt = snap.Camera.ZoomMagnification >= 1.25f
-                    ? camStation + "  " + (zoomDeci * 0.1f).ToString("0.0", CultureInfo.InvariantCulture) + "X"
-                    : camStation;
-                AvBind.Text(stationLabel, zoomTxt);
-            }
-            AvBind.Color(stationLabel, tokens.Ink);
-
-            // Sensor / EMCON badge
-            string sensorText = FormatSensorBadge(snap, out Color sensorCol, in tokens);
-            AvBind.Active(sensorBadgeLabel, !string.IsNullOrEmpty(sensorText));
-            if (!string.IsNullOrEmpty(sensorText))
-            {
-                AvBind.Text(sensorBadgeLabel, sensorText);
-                AvBind.Color(sensorBadgeLabel, sensorCol);
-            }
-
-            // Bottom-left mobility telemetry
-            int speedBucket = Mathf.RoundToInt(snap.SpeedMps * 2f);
-            if (speedBucket != lastSpeedBucket)
-            {
-                lastSpeedBucket = speedBucket;
-                string spd = snap.Kind == SurfaceUnitKind.Ship
-                    ? UnitConverter.SpeedReading(Mathf.Abs(snap.SpeedMps))
-                    : UnitConverter.SpeedReadingGround(Mathf.Abs(snap.SpeedMps));
-                AvBind.Text(speedLabel, spd);
-            }
-            AvBind.Color(speedLabel, tokens.Hi);
-
-            if (snap.Kind == SurfaceUnitKind.Ship)
-            {
-                AvBind.Text(telegraphOrDriveLabel, ShipHelmMath.TelegraphLabel(snap.Telegraph));
-                AvBind.Color(telegraphOrDriveLabel,
-                    snap.Telegraph == TelegraphOrder.AllStop ? tokens.Dim
-                    : (snap.Telegraph == TelegraphOrder.Flank ? tokens.Hi
-                    : (snap.Telegraph == TelegraphOrder.FullAstern || snap.Telegraph == TelegraphOrder.HalfAstern ? tokens.Caution : tokens.Ink)));
-
-                int rotDeci = Mathf.RoundToInt(snap.RateOfTurnDegPerSec * 10f);
-                if (rotDeci != lastRotDeci)
-                {
-                    lastRotDeci = rotDeci;
-                    string sign = rotDeci > 0 ? "+" : "";
-                    AvBind.Text(rotOrBrakeLabel, "ROT " + sign + (rotDeci * 0.1f).ToString("0.0", CultureInfo.InvariantCulture) + "°/S");
-                }
-                AvBind.Color(rotOrBrakeLabel, tokens.Dim);
-
-                string helmBadges = BuildShipHelmBadges(snap);
-                AvBind.Active(helmBadgeLabel, !string.IsNullOrEmpty(helmBadges));
-                if (!string.IsNullOrEmpty(helmBadges))
-                {
-                    AvBind.Text(helmBadgeLabel, helmBadges);
-                    AvBind.Color(helmBadgeLabel, snap.AllowedSteerRate < 0.5f ? tokens.Caution : tokens.Ink);
-                }
-            }
-            else if (snap.Kind == SurfaceUnitKind.GroundVehicle)
-            {
-                string driveMode = snap.BrakeActive ? "BRAKE"
-                    : snap.CruiseControlActive ? "CRUISE"
-                    : snap.NormalizedThrottle < -0.05f ? "REVERSE"
-                    : snap.NormalizedThrottle > 0.05f ? "DRIVE"
-                    : "IDLE";
-                AvBind.Text(telegraphOrDriveLabel, driveMode);
-                AvBind.Color(telegraphOrDriveLabel, snap.BrakeActive ? tokens.Warning : (snap.CruiseControlActive ? tokens.Hi : tokens.Ink));
-
-                string deployTxt = snap.CanDeploy
-                    ? (snap.IsDeployTransitioning ? "DEPLOYING..." : (snap.IsDeployed ? "DEPLOYED" : "STOWED"))
-                    : string.Empty;
-                AvBind.Active(rotOrBrakeLabel, !string.IsNullOrEmpty(deployTxt));
-                if (!string.IsNullOrEmpty(deployTxt))
-                {
-                    AvBind.Text(rotOrBrakeLabel, deployTxt);
-                    AvBind.Color(rotOrBrakeLabel, snap.IsDeployed ? tokens.Hi : tokens.Caution);
-                }
-                AvBind.Active(helmBadgeLabel, false);
+                else flightTag.Hide();
             }
             else
             {
-                AvBind.Text(telegraphOrDriveLabel, "STATIC BATTERY");
-                AvBind.Color(telegraphOrDriveLabel, tokens.Dim);
-                AvBind.Active(rotOrBrakeLabel, false);
-                AvBind.Active(helmBadgeLabel, false);
+                rangeTitle.Hide(); rangeUnit.Hide(); rangeTag.Hide(); flightTag.Hide();
             }
 
-            // Weapon header: unselected turret stance + autonomous PD indicator (hidden on unarmed units like command posts)
-            bool hasWeapons = snap.WeaponSlotCount > 0;
-            AvBind.Active(weaponHeaderLabel, hasWeapons);
-            if (hasWeapons)
-            {
-                string stanceTxt = snap.UnselectedStance switch
-                {
-                    TurretAiStance.Engage => "ENG",
-                    TurretAiStance.Hold => "HLD",
-                    _ => "DEF",
-                };
-                string wpnHeader = snap.AutonomousPdEnabled
-                    ? "TURRETS: " + stanceTxt + "  |  PD: AUTO"
-                    : "TURRETS: " + stanceTxt;
-                AvBind.Text(weaponHeaderLabel, wpnHeader);
-                AvBind.Color(weaponHeaderLabel, tokens.Dim);
-            }
-
-            // Assault carrier cargo deploy prompt
-            bool showCargo = snap.CanDeployCargo && (snap.CargoCount > 0 || snap.CargoDeploying);
-            AvBind.Active(cargoPromptLabel, showCargo);
-            if (showCargo)
-            {
-                string keyStr = settings != null ? FormatKey(settings.ToggleDeployKey.Value) : "K";
-                string cargoStr = snap.CargoDeploying
-                    ? "DEPLOYING CARGO..."
-                    : "[" + keyStr + "] DEPLOY CARGO (x" + snap.CargoCount.ToString(CultureInfo.InvariantCulture) + ")";
-                AvBind.Text(cargoPromptLabel, cargoStr);
-                AvBind.Color(cargoPromptLabel, snap.CargoDeploying ? tokens.Caution : tokens.Hi);
-            }
-
-            // Status banner
-            bool hasBanner = !string.IsNullOrEmpty(snap.StatusBanner);
-            AvBind.Active(statusBannerLabel, hasBanner);
-            if (hasBanner)
-            {
-                AvBind.Text(statusBannerLabel, snap.StatusBanner.ToUpperInvariant());
-                AvBind.Color(statusBannerLabel, tokens.Caution);
-            }
-
-            // Compact bottom keybind footer
-            bool showFullHints = settings == null || settings.ShowControlHints.Value;
-            bool hasRadar = snap.HasOnboardRadar || snap.HasLinkedRadar;
-            bool fcSupported = snap.FireControlMap.Supported;
-            if (lastHintsKind != snap.Kind ||
-                lastHintsCanDeploy != snap.CanDeploy ||
-                lastHintsHasRadar != hasRadar ||
-                lastHintsShowFull != showFullHints ||
-                lastHintsFireControl != fcSupported)
-            {
-                lastHintsKind = snap.Kind;
-                lastHintsCanDeploy = snap.CanDeploy;
-                lastHintsHasRadar = hasRadar;
-                lastHintsShowFull = showFullHints;
-                lastHintsFireControl = fcSupported;
-                AvBind.Text(footerHintsLabel, BuildFooterHints(settings, snap.Kind, snap.CanDeploy, hasRadar, fcSupported, showFullHints));
-            }
-            AvBind.Color(footerHintsLabel, tokens.Dim);
+            float hull = Mathf.Clamp01(s.HullHealth01);
+            bool bad = hull <= 0.28f, worn = hull <= 0.55f;
+            PaintBar(q, h, left + BoxWidth + 8f, top, hull, bad ? t.WarningRgba : worn ? t.CautionRgba : t.InkRgba, in t);
+            Write("HULL ");
+            Add(Mathf.Ceil(hull * 100f));
+            Add("%");
+            hullTag.At(left + BoxWidth - 42f, top + BarHeight + 12f, 100f);
+            Show(hullTag, bad ? t.Warning : worn ? t.Caution : t.Ink);
         }
 
-        private void RenderMotionAndReticle(
-            float w,
-            float h,
-            float scale,
-            UnitHudSnapshot snap,
-            UnitControlCameraState camState,
-            in HudTokens tokens,
-            float localHitmarkerTimer,
-            bool localHitmarkerIsKill)
+        private void PaintBox(AvQuadBuffer q, float h, float left, float top, UnitHudTag title, string name, UnitHudTag unit, string unitName, in HudTokens t)
         {
-            AvQuadBuffer b = motionVec.Buffer;
-            b.Clear();
+            title.At(left + 7f, top + 10f, BoxWidth - 14f);
+            Show(title, name, t.Ink);
+            unit.At(left + 7f, top + 10f, BoxWidth - 14f);
+            Show(unit, unitName, t.Dim);
+            AvStrokes.Line(q, left + 7f, h - top - 20f, left + BoxWidth - 7f, h - top - 20f, HudStroke.Hairline, t.InkRgba.WithAlpha(HudInk.LineMid));
+        }
 
-            float cx = w * 0.5f;
-            float cy = h * 0.5f;
-            CameraStateManager camMgr = SceneSingleton<CameraStateManager>.i;
-            Camera mainCam = camMgr != null ? camMgr.mainCamera : null;
-
-            bool isOptic = snap.Camera.Mode == SurfaceCameraMode.Optic || snap.Camera.Mode == SurfaceCameraMode.Binoculars;
-
-            // ---- 1. Main Center Tactical Reticle ----
-            Rgba retCol = snap.BallisticStatus == BallisticStatus.Blocked ||
-                          snap.BallisticStatus == BallisticStatus.NoAmmo ||
-                          snap.BallisticStatus == BallisticStatus.Stowed
-                ? tokens.CautionRgba
-                : tokens.InkRgba;
-
-            if (isOptic)
+        private static void PaintBar(AvQuadBuffer q, float h, float x, float top, float fill, Rgba colour, in HudTokens t)
+        {
+            float bottom = h - top - BarHeight;
+            AvStrokes.Fill(q, x - 2f, bottom, 4f, BarHeight, HudInk.TextEdge.WithAlpha(0.55f));
+            AvStrokes.Fill(q, x - 1.5f, bottom, 3f, BarHeight * Mathf.Clamp01(fill), colour);
+            for (int i = 0; i < 5; i++)
             {
-                // Clean military optic stadia reticle with mil ticks & corner aperture brackets
-                float gap = 10f;
-                float arm = 92f;
-                AvStrokes.Line(b, cx - arm, cy, cx - gap, cy, 1.3f, retCol.WithAlpha(0.85f));
-                AvStrokes.Line(b, cx + gap, cy, cx + arm, cy, 1.3f, retCol.WithAlpha(0.85f));
-                AvStrokes.Line(b, cx, cy - arm * 0.78f, cx, cy - gap, 1.3f, retCol.WithAlpha(0.85f));
-                AvStrokes.Line(b, cx, cy + gap, cx, cy + arm * 0.55f, 1.3f, retCol.WithAlpha(0.85f));
-                AvStrokes.Cross(b, cx, cy, 2.2f, 1.5f, tokens.HiRgba);
+                float y = bottom + BarHeight * i / 4f, arm = i == 0 || i == 4 ? 6f : 4f;
+                AvStrokes.Line(q, x - arm, y, x + arm, y, HudStroke.Hairline, t.InkRgba.WithAlpha(HudInk.LineMid));
+            }
+        }
 
-                // Horizontal & drop stadia ticks
-                for (int t = 1; t <= 3; t++)
-                {
-                    float ox = gap + t * 24f;
-                    float tick = t == 2 ? 7f : 4.5f;
-                    AvStrokes.Line(b, cx - ox, cy - tick, cx - ox, cy + tick, 1.1f, retCol.WithAlpha(0.65f));
-                    AvStrokes.Line(b, cx + ox, cy - tick, cx + ox, cy + tick, 1.1f, retCol.WithAlpha(0.65f));
-                    float oy = gap + t * 18f;
-                    AvStrokes.Line(b, cx - tick, cy - oy, cx + tick, cy - oy, 1.1f, retCol.WithAlpha(0.65f));
-                }
+        private void PaintHelm(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, in HudTokens t)
+        {
+            if (s.Kind != SurfaceUnitKind.Ship)
+            {
+                helmTag.Hide();
+                return;
+            }
 
-                // Subtle wide aperture corner brackets
-                AvStrokes.Bracket(b, cx - 260f, cy - 175f, 520f, 350f, 22f, 1.4f, tokens.DimRgba.WithAlpha(0.55f));
+            const float half = 110f;
+            float cx = w * 0.5f, y = 112f, limit = Mathf.Clamp01(s.AllowedSteerRate);
+            bool limited = limit < 0.5f;
+            AvStrokes.Line(q, cx - half, y, cx + half, y, HudStroke.Hairline, t.InkRgba.WithAlpha(HudInk.LineMid));
+            AvStrokes.Line(q, cx, y - 4f, cx, y + 4f, HudStroke.Hairline, t.InkRgba);
+            for (int side = -1; side <= 1; side += 2)
+                AvStrokes.Line(q, cx + side * half * limit, y - 6f, cx + side * half * limit, y + 6f, HudStroke.Standard, limited ? t.CautionRgba : t.InkRgba);
+            AvStrokes.Chevron(q, cx + half * Mathf.Clamp(s.RudderNormalized, -1f, 1f), y + 9f, 8f, -90f, HudStroke.Heavy, t.HiRgba);
+
+            if (s.HeadingHoldActive)
+            {
+                Write("HOLD ");
+                Add(Mathf.Round(Scalar.Wrap360(s.HeadingHoldTargetDeg)) % 360f);
+                Add("°");
             }
             else
             {
-                // Crisp lightweight vanilla external crosshair
-                float gap = 8f;
-                float arm = 18f;
-                AvStrokes.Line(b, cx - arm, cy, cx - gap, cy, 1.5f, retCol.WithAlpha(0.88f));
-                AvStrokes.Line(b, cx + gap, cy, cx + arm, cy, 1.5f, retCol.WithAlpha(0.88f));
-                AvStrokes.Line(b, cx, cy - arm, cx, cy - gap, 1.5f, retCol.WithAlpha(0.88f));
-                AvStrokes.Line(b, cx, cy + gap, cx, cy + arm, 1.5f, retCol.WithAlpha(0.88f));
-                AvStrokes.Cross(b, cx, cy, 1.8f, 1.6f, tokens.HiRgba);
+                Write("TURN ");
+                Add(s.RateOfTurnDegPerSec, 1);
+                Add("°/S");
+            }
+            if (limited) Add("  FLIGHT OPS");
+            helmTag.At(cx - 160f, h - y + 18f, 320f);
+            Show(helmTag, limited ? t.Caution : t.Dim);
+        }
+
+        // ---- Board, top right --------------------------------------------------------------------------------------
+
+        /// <summary>The section rule of the Boscali HUD: a hairline ending in two slanted cuts.</summary>
+        private static void Shelf(AvQuadBuffer q, float left, float right, float y, in HudTokens t)
+        {
+            const float pitch = 5f, rise = 2.5f;
+            AvStrokes.Line(q, left, y, right - 3f * pitch, y, HudStroke.Hairline, t.DimRgba.WithAlpha(0.72f));
+            Rgba ink = t.InkRgba.WithAlpha(0.75f);
+            for (int i = 0; i < 2; i++)
+            {
+                float tip = right - i * pitch, foot = tip - rise;
+                q.Add(foot - 1.5f, y - rise, foot, y - rise, tip, y + rise, tip - 1.5f, y + rise, ink, ink, ink, ink);
+            }
+        }
+
+        private void PaintWeapon(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, in HudTokens t)
+        {
+            bool armed = s.SelectedGroupIndex >= 0 && s.SelectedGroupIndex < s.WeaponSlotCount;
+            AvBind.Active(weaponImage, armed && WeaponIcon != null);
+            if (!armed)
+            {
+                for (int i = 0; i < groupTags.Length; i++) groupTags[i].Hide();
+                ammoTag.Hide(); ammoMaxTag.Hide(); weaponTag.Hide(); weaponStateTag.Hide();
+                return;
             }
 
-            // Reload progress arc around center reticle when reloading
-            if (snap.ReloadProgress01 > 0.01f && snap.ReloadProgress01 < 0.99f)
+            float right = w - HudZones.Margin - SectionWidth - SectionGap, left = right - SectionWidth, pitch = SectionWidth / groupTags.Length;
+            Shelf(q, left, right, h - ShelfY, in t);
+            for (int i = 0; i < groupTags.Length; i++)
             {
-                float sweep = snap.ReloadProgress01 * 360f;
-                AvStrokes.Arc(b, cx, cy, 24f, 90f, 90f - sweep, 28, 1.8f, tokens.CautionRgba.WithAlpha(0.85f));
-            }
-
-            // Optic rangefinder label right below center crosshair
-            bool showOpticRange = isOptic && snap.ImpactRangeMeters > 5f;
-            AvBind.Active(opticRangeLabel, showOpticRange);
-            if (showOpticRange)
-            {
-                int rngBucket = Mathf.RoundToInt(snap.ImpactRangeMeters * 0.1f);
-                if (rngBucket != lastOpticRangeBucket)
+                if (i >= s.WeaponSlotCount)
                 {
-                    lastOpticRangeBucket = rngBucket;
-                    string txt = UnitConverter.DistanceReading(snap.ImpactRangeMeters);
-                    if (snap.FlightTimeSeconds > 0.15f)
-                        txt += "  " + snap.FlightTimeSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "S";
-                    AvBind.Text(opticRangeLabel, txt);
+                    groupTags[i].Hide();
+                    continue;
                 }
-                AvBind.Color(opticRangeLabel, tokens.Ink);
+                bool selected = i == s.SelectedGroupIndex, empty = s.WeaponSlots[i].MaxAmmo > 0 && s.WeaponSlots[i].Ammo <= 0;
+                Write(string.Empty);
+                Add(i + 1);
+                groupTags[i].At(left + i * pitch, 19f, pitch);
+                Show(groupTags[i], selected ? t.Hi : empty ? Faint(t.Ink) : t.Dim);
+                if (selected) AvStrokes.Fill(q, left + i * pitch - 2f, h - ShelfY - 1f, 14f, 2f, t.HiRgba);
             }
 
-            // ---- 2. Secondary Live Turret Actual-Bore Indicator (Traverse Lag Visualization) ----
-            if (mainCam != null && snap.HasTurret && snap.HasBorePoint)
+            ref WeaponGroupHudSlot slot = ref s.WeaponSlots[s.SelectedGroupIndex];
+            bool energy = slot.Category == WeaponGroupCategory.Laser, dry = !energy && slot.Ammo <= 0;
+            Color load = dry ? t.Warning : slot.Reloading ? t.Caution : t.Hi;
+            Write(string.Empty);
+            Add(energy ? Mathf.Round(slot.Reload01 * 100f) : slot.Ammo);
+            if (energy) Add("%");
+            ammoTag.At(left, 45f, 100f);
+            Show(ammoTag, load);
+            if (!energy && slot.MaxAmmo > 0)
             {
-                Vector3 boreWorld = new Vector3(snap.BorePoint.X, snap.BorePoint.Y, snap.BorePoint.Z);
-                if (TryProjectWorld(mainCam, boreWorld, scale, w, h, out float bx, out float by, out bool boreOnScreen) && boreOnScreen)
+                Write("/");
+                Add(slot.MaxAmmo);
+                ammoMaxTag.At(left, 64f, 100f);
+                Show(ammoMaxTag, t.Dim);
+            }
+            else ammoMaxTag.Hide();
+
+            if (WeaponIcon != null)
+            {
+                if (weaponImage.sprite != WeaponIcon) weaponImage.sprite = WeaponIcon;
+                AvBind.Color(weaponImage, t.Ink);
+                AvBind.Place(weaponImage.rectTransform, left + 84f, 33f, SectionWidth - 90f, 40f);
+            }
+
+            weaponTag.At(left, 84f, SectionWidth);
+            Show(weaponTag, string.IsNullOrEmpty(slot.Name) ? "WEAPON" : slot.Name, t.Ink);
+            if (slot.RequiresRadar && !slot.RadarLinked)
+            {
+                weaponStateTag.At(left, 84f, SectionWidth);
+                Show(weaponStateTag, "NO RADAR", t.Warning);
+            }
+            else weaponStateTag.Hide();
+        }
+
+        private static Color Faint(Color colour) => new Color(colour.r, colour.g, colour.b, HudInk.LineLow);
+
+        private void PaintVehicle(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, in HudTokens t)
+        {
+            float right = w - HudZones.Margin, left = right - SectionWidth;
+            Shelf(q, left, right, h - ShelfY, in t);
+            nameTag.At(left, 19f, SectionWidth);
+            Show(nameTag, !string.IsNullOrEmpty(s.UnitTypeName) ? s.UnitTypeName : s.Callsign, t.Hi);
+
+            lampCount = 0;
+            if (s.HasOnboardRadar || s.HasLinkedRadar)
+                Lamp(q, left, h, s.RadarJammed ? "JAMMED" : s.HasOnboardRadar ? "RDR" : "LINK", s.RadarActive, s.RadarJammed, in t);
+            if (s.CanDeploy) Lamp(q, left, h, "DEPLOY", s.IsDeployed, s.IsDeployTransitioning, in t);
+            if (s.CanDeployCargo || s.CargoDeploying) Lamp(q, left, h, "CARGO", s.CargoCount > 0, s.CargoDeploying, in t);
+            if (s.WeaponSlotCount > 1)
+                Lamp(q, left, h, s.UnselectedStance == TurretAiStance.Engage ? "TUR ENG" : s.UnselectedStance == TurretAiStance.Hold ? "TUR HOLD" : "TUR DEF",
+                    s.UnselectedStance != TurretAiStance.Hold, false, in t);
+            Lamp(q, left, h, "NVG", s.Camera.NightVisionActive, false, in t);
+            for (int i = lampCount; i < lampTags.Length; i++) lampTags[i].Hide();
+
+            if (s.HomeAircraft == HomeAircraftStatus.None)
+            {
+                homeTag.Hide();
+                return;
+            }
+            homeTag.At(left, 84f, SectionWidth);
+            Show(homeTag, s.HomeAircraftLabel, s.HomeAircraft == HomeAircraftStatus.Destroyed ? t.Warning : t.Dim);
+        }
+
+        private void Lamp(AvQuadBuffer q, float left, float h, string text, bool lit, bool caution, in HudTokens t)
+        {
+            if (lampCount >= lampTags.Length) return;
+            float x = left + lampCount % LampColumns * (SectionWidth / LampColumns), y = 43f + lampCount / LampColumns * 20f;
+            UnitHudTag tag = lampTags[lampCount++];
+            tag.At(x, y, SectionWidth / LampColumns);
+            Show(tag, text, caution ? t.Caution : lit ? t.Hi : t.Dim);
+            if (lit || caution) AvStrokes.Fill(q, x, h - y - 10f, tag.Width - 2f, 1.5f, caution ? t.CautionRgba : t.HiRgba);
+        }
+
+        private void PaintNotice(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, UnitControlSettings settings, float now, in HudTokens t)
+        {
+            if (!string.IsNullOrEmpty(s.StatusBanner))
+            {
+                AvStrokes.Fill(q, HudZones.Margin + 2f, h - 420f, 2f, 18f, t.CautionRgba);
+                noticeTag.At(HudZones.Margin + 12f, 411f, 560f);
+                Show(noticeTag, s.StatusBanner, t.Caution);
+            }
+            else noticeTag.Hide();
+
+            if (hintUnitId != s.UnitPersistentId)
+            {
+                hintUnitId = s.UnitPersistentId;
+                hintUntil = now + HintSeconds;
+            }
+            if (now < hintUntil && settings != null && settings.ShowControlHints.Value)
+            {
+                Write(settings.MenuKey.ToString());
+                Add("  MENU      ");
+                Add(settings.ReleaseControlKey.Value.ToString());
+                Add("  LEAVE");
+                hintTag.At(w * 0.5f - 300f, h - 24f, 600f);
+                Show(hintTag, t.Dim);
+            }
+            else hintTag.Hide();
+        }
+
+        // ---- Moving parts ------------------------------------------------------------------------------------------
+
+        private void PaintTape(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, in HudTokens t)
+        {
+            float cx = w * 0.5f, y = h - TapeY, yaw = s.Camera.CameraYawDeg, half = TapeSpanDeg * TapePxPerDeg;
+            int used = 0;
+            for (int d = Mathf.CeilToInt((yaw - TapeSpanDeg) / 5f) * 5; d <= yaw + TapeSpanDeg; d += 5)
+            {
+                float dx = (d - yaw) * TapePxPerDeg, fade = 1f - Mathf.Abs(dx) / half * 0.75f;
+                bool major = d % 15 == 0;
+                AvStrokes.Line(q, cx + dx, y, cx + dx, y - (major ? 10f : 6f), HudStroke.Standard, t.InkRgba.WithAlpha(fade * (major ? HudInk.LineFull : HudInk.LineMid)));
+                if (!major || used >= tapeTags.Length) continue;
+
+                int bearing = (d % 360 + 360) % 360;
+                UnitHudTag tag = tapeTags[used++];
+                tag.At(cx + dx - 30f, TapeY - 13f, 60f);
+                Color colour = bearing % 90 == 0 ? t.Hi : t.Ink;
+                colour.a *= fade;
+                if (bearing % 90 == 0) Write(bearing == 0 ? "N" : bearing == 90 ? "E" : bearing == 180 ? "S" : "W");
+                else { Write(string.Empty); Add(bearing); }
+                Show(tag, colour);
+            }
+            for (int i = used; i < tapeTags.Length; i++) tapeTags[i].Hide();
+
+            // Where the hull points and where the locked target lies, on the same scale.
+            float hull = Scalar.Wrap180(s.HeadingDeg - yaw) * TapePxPerDeg, target = Scalar.Wrap180(s.LockedTargetBearingDeg - yaw) * TapePxPerDeg;
+            if (s.Kind != SurfaceUnitKind.Emplacement && Mathf.Abs(hull) < half) AvStrokes.Fill(q, cx + hull - 8f, y - 1.5f, 16f, 3f, t.HiRgba);
+            if (s.HasLockedTarget && Mathf.Abs(target) < half) HudKey.Diamond(q, cx + target, y, 5f, HudStroke.Standard, t.WarningRgba);
+
+            q.Add(cx - 6f, y - 22f, cx, y - 13f, cx + 6f, y - 22f, cx, y - 22f, t.HiRgba, t.HiRgba, t.HiRgba, t.HiRgba);
+            Write(string.Empty);
+            Add(Mathf.Round(Scalar.Wrap360(yaw)) % 360f);
+            Add("°");
+            bearingTag.At(cx - 40f, TapeY + 36f, 80f);
+            Show(bearingTag, t.Hi);
+        }
+
+        private void PaintReticle(AvQuadBuffer q, float w, float h, float scale, Camera eye, UnitHudSnapshot s, bool menuOpen, in HudTokens t)
+        {
+            float cx = w * 0.5f, cy = h * 0.5f;
+            bool sight = s.Camera.Mode == SurfaceCameraMode.Optic || s.Camera.Mode == SurfaceCameraMode.Binoculars;
+            if (menuOpen)
+            {
+                statusTag.Hide(); zoomTag.Hide();
+                return;
+            }
+
+            string problem = Problem(s);
+            float ringX = cx, ringY = cy;
+            bool boreSeen = !s.HasBorePoint;
+            if (s.HasBorePoint && Project(eye, new Vector3(s.BorePoint.X, s.BorePoint.Y, s.BorePoint.Z), scale, out float bx, out float by))
+            {
+                ringX = bx;
+                ringY = by;
+                boreSeen = true;
+            }
+            bool aligned = boreSeen && (ringX - cx) * (ringX - cx) + (ringY - cy) * (ringY - cy) < AlignedPx * AlignedPx;
+            bool loaded = s.ReloadProgress01 > 0.99f;
+            Rgba aim = problem != null ? t.CautionRgba : aligned && loaded ? t.HiRgba : t.InkRgba;
+
+            if (sight) PaintSight(q, cx, cy, h, s, aim, in t);
+            else
+            {
+                zoomTag.Hide();
+                Cross(q, cx, cy, 8f, 18f, aim);
+            }
+            AvStrokes.Fill(q, cx - 1.5f, cy - 1.5f, 3f, 3f, aim);
+
+            // The ring is the gun: where it points, and closed once it is loaded.
+            if (boreSeen && s.WeaponSlotCount > 0)
+            {
+                AvStrokes.Ring(q, ringX, ringY, 12f, 32, HudStroke.Standard + HudPlate.KeyExtra, HudPlate.Key.WithAlpha(0.5f));
+                if (loaded) AvStrokes.Ring(q, ringX, ringY, 12f, 32, HudStroke.Standard, aligned ? t.HiRgba : t.InkRgba.WithAlpha(HudInk.LineMid));
+                else
                 {
-                    float dx = bx - cx;
-                    float dy = by - cy;
-                    float sep = Mathf.Sqrt(dx * dx + dy * dy);
-                    Rgba boreCol = sep < 10f ? tokens.HiRgba.WithAlpha(0.82f) : tokens.DimRgba.WithAlpha(0.72f);
-                    AvStrokes.DashedRing(b, bx, by, 10f, 8, 0.55f, 1.4f, boreCol);
-                    if (sep > 20f && sep < 420f)
-                        AvStrokes.DashedLine(b, cx, cy, bx, by, 6f, 6f, 1.0f, tokens.DimRgba.WithAlpha(0.35f));
+                    AvStrokes.Ring(q, ringX, ringY, 12f, 32, HudStroke.Hairline, t.InkRgba.WithAlpha(HudInk.LineLow));
+                    AvStrokes.Arc(q, ringX, ringY, 12f, 90f - 360f * Mathf.Clamp01(s.ReloadProgress01), 90f, 32, HudStroke.Heavy, t.CautionRgba);
                 }
             }
 
-            // ---- 3. World-to-Screen Ballistic Impact / Lead Pip & Status Tag ----
-            bool showBallisticTag = false;
-            float tagX = cx + 26f;
-            float tagTopY = h * 0.5f - 10f;
-            string ballisticTag = FormatBallisticStatusTag(snap, out Rgba pipCol, out Color tagCol, in tokens);
+            if (s.HasLockedTarget && s.HasLeadPoint &&
+                Project(eye, new Vector3(s.LeadPoint.X, s.LeadPoint.Y, s.LeadPoint.Z), scale, out float lx, out float ly))
+                HudKey.Diamond(q, lx, ly, 6f, HudStroke.Standard, t.HiRgba);
 
-            if (mainCam != null && (snap.HasLeadPoint || snap.HasAimPoint))
+            if (problem != null)
             {
-                Vec3 pt = snap.HasLeadPoint ? snap.LeadPoint : snap.AimPoint;
-                Vector3 worldPt = new Vector3(pt.X, pt.Y, pt.Z);
-                if (TryProjectWorld(mainCam, worldPt, scale, w, h, out float px, out float py, out bool pipOnScreen) && pipOnScreen)
+                Write(problem);
+                if (s.BallisticStatus == BallisticStatus.Blocked && s.BlockedDistanceMeters > 1f)
                 {
-                    if (snap.HasLeadPoint || snap.BallisticStatus == BallisticStatus.LeadSolution)
-                    {
-                        AvStrokes.Ring(b, px, py, 9.5f, 20, 1.6f, pipCol);
-                        AvStrokes.Cross(b, px, py, 2.5f, 1.4f, pipCol);
-                        // Thin lead tether from center reticle if distinct
-                        float sepSq = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-                        if (sepSq > 256f && sepSq < 180000f)
-                            AvStrokes.Line(b, cx, cy, px, py, 1.0f, pipCol.WithAlpha(0.35f));
-                    }
-                    else if (snap.BallisticStatus != BallisticStatus.None && snap.BallisticStatus != BallisticStatus.Ready)
-                    {
-                        AvStrokes.Diamond(b, px, py, 7f, 1.4f, pipCol);
-                    }
-
-                    tagX = Mathf.Clamp(px + 15f, 24f, w - 210f);
-                    tagTopY = Mathf.Clamp(h - py - 10f, 80f, h - 90f);
+                    Add(" ");
+                    AddDistance(s.BlockedDistanceMeters);
                 }
+                statusTag.At(cx - 150f, h - cy + 44f, 300f);
+                Show(statusTag, t.Caution);
             }
-
-            if (!string.IsNullOrEmpty(ballisticTag))
-            {
-                showBallisticTag = true;
-                AvBind.Active(ballisticTagLabel, true);
-                AvBind.Place(ballisticTagLabel.rectTransform, tagX, tagTopY, 200f, 18f);
-                AvBind.Text(ballisticTagLabel, ballisticTag);
-                AvBind.Color(ballisticTagLabel, tagCol);
-            }
-            if (!showBallisticTag)
-                AvBind.Active(ballisticTagLabel, false);
-
-            // ---- 4. World-to-Screen Locked Target Diamond (or Off-Screen Edge Chevron) ----
-            bool showLockLabel = false;
-            if (mainCam != null && snap.HasLockedTarget)
-            {
-                bool hasWorld = TryResolveLockedTargetWorld(snap, camState, out Vector3 lockWorld);
-                if (hasWorld && TryProjectWorld(mainCam, lockWorld, scale, w, h, out float lx, out float ly, out bool onScreen))
-                {
-                    Rgba lockCol = snap.LockedTargetRadarTracked ? tokens.WarningRgba : tokens.HostileRgba;
-                    if (onScreen)
-                    {
-                        AvStrokes.Diamond(b, lx, ly, 14f, 1.8f, lockCol);
-                        if (snap.LockedTargetRadarTracked)
-                            AvStrokes.Bracket(b, lx - 18f, ly - 18f, 36f, 36f, 7f, 1.2f, lockCol.WithAlpha(0.85f));
-
-                        showLockLabel = true;
-                        float tx = Mathf.Clamp(lx + 20f, 24f, w - 230f);
-                        float ty = Mathf.Clamp(h - ly - 18f, 76f, h - 90f);
-                        AvBind.Place(lockTargetLabel.rectTransform, tx, ty, 220f, 34f);
-                        UpdateLockedTargetLabel(snap, snap.LockedTargetRadarTracked ? tokens.Warning : tokens.Hostile);
-                    }
-                    else
-                    {
-                        // Clamp directional chevron to elliptical safe ring around screen center
-                        float dirX = lx - cx;
-                        float dirY = ly - cy;
-                        float mag = Mathf.Sqrt(dirX * dirX + dirY * dirY);
-                        if (mag > 0.001f)
-                        {
-                            dirX /= mag;
-                            dirY /= mag;
-                            float ex = cx + dirX * Mathf.Min(w * 0.42f, 340f);
-                            float ey = cy + dirY * Mathf.Min(h * 0.38f, 240f);
-                            float ang = Mathf.Atan2(dirY, dirX) * Mathf.Rad2Deg;
-                            AvStrokes.Chevron(b, ex, ey, 14f, ang, 1.8f, lockCol);
-                        }
-                    }
-                }
-            }
-            AvBind.Active(lockTargetLabel, showLockLabel);
-
-            // ---- 5. Hitmarker X Flash ----
-            float hmTimer = Mathf.Max(localHitmarkerTimer, snap.HitmarkerTimer);
-            bool hmKill = (localHitmarkerTimer > 0f && localHitmarkerIsKill) || (snap.HitmarkerTimer > 0f && snap.HitmarkerIsKill);
-            if (hmTimer > 0.001f)
-            {
-                float alpha = Mathf.Clamp01(hmTimer / (hmKill ? 0.34f : 0.22f));
-                Rgba hmCol = hmKill ? tokens.WarningRgba.WithAlpha(alpha) : HitWhite.WithAlpha(alpha);
-                float rIn = hmKill ? 6f : 7f;
-                float rOut = hmKill ? 18f : 14f;
-                float stroke = hmKill ? 2.4f : 1.8f;
-
-                AvStrokes.Line(b, cx - rOut, cy - rOut, cx - rIn, cy - rIn, stroke, hmCol);
-                AvStrokes.Line(b, cx + rIn, cy - rIn, cx + rOut, cy - rOut, stroke, hmCol);
-                AvStrokes.Line(b, cx - rOut, cy + rOut, cx - rIn, cy + rIn, stroke, hmCol);
-                AvStrokes.Line(b, cx + rIn, cy + rIn, cx + rOut, cy + rOut, stroke, hmCol);
-                if (hmKill)
-                    AvStrokes.Diamond(b, cx, cy, 11f, 1.4f, tokens.CautionRgba.WithAlpha(alpha * 0.85f));
-            }
-
-            // ---- 6. Incoming Hit Direction Indicator ----
-            if (snap.HitDirectionTimer > 0.01f)
-            {
-                float alpha = Mathf.Clamp01(snap.HitDirectionTimer / 1.2f);
-                float relDeg = Scalar.Wrap180(snap.HitDirectionBearingDeg - snap.Camera.CameraYawDeg);
-                float screenAngle = 90f - relDeg;
-                AvStrokes.Arc(b, cx, cy, 118f, screenAngle - 16f, screenAngle + 16f, 12, 3.0f, tokens.WarningRgba.WithAlpha(alpha * 0.9f));
-            }
-
-            // ---- 7. Subtle Incoming Missile RWR Threat Arc ----
-            bool showThreat = snap.IncomingThreatCount > 0 && snap.HasThreatBearing;
-            AvBind.Active(threatTagLabel, showThreat);
-            if (showThreat)
-            {
-                float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 11f);
-                float relDeg = Scalar.Wrap180(snap.ClosestThreatBearingDeg - snap.Camera.CameraYawDeg);
-                float screenAngle = 90f - relDeg;
-                Rgba rwrCol = tokens.WarningRgba.WithAlpha(0.85f * pulse);
-                AvStrokes.Arc(b, cx, cy, 156f, screenAngle - 20f, screenAngle + 20f, 16, 2.2f, rwrCol);
-
-                float rad = screenAngle * Mathf.Deg2Rad;
-                float tx = cx + Mathf.Cos(rad) * 168f;
-                float ty = cy + Mathf.Sin(rad) * 168f;
-                AvStrokes.Chevron(b, tx, ty, 10f, screenAngle, 1.8f, rwrCol);
-
-                float labelX = Mathf.Clamp(cx + Mathf.Cos(rad) * 194f - 65f, 36f, w - 166f);
-                float labelTopY = Mathf.Clamp(h - (cy + Mathf.Sin(rad) * 194f) - 10f, 84f, h - 100f);
-                AvBind.Place(threatTagLabel.rectTransform, labelX, labelTopY, 130f, 20f);
-
-                int threatDistBucket = Mathf.RoundToInt(snap.ClosestThreatRangeMeters * 0.05f);
-                if (threatDistBucket != lastThreatRangeBucket || snap.IncomingThreatCount != lastThreatCount)
-                {
-                    lastThreatRangeBucket = threatDistBucket;
-                    lastThreatCount = snap.IncomingThreatCount;
-                    AvBind.Text(threatTagLabel,
-                        "MSL x" + snap.IncomingThreatCount.ToString(CultureInfo.InvariantCulture) + " " +
-                        UnitConverter.DistanceReading(snap.ClosestThreatRangeMeters));
-                }
-                AvBind.Color(threatTagLabel, tokens.Warning);
-            }
-
-            motionVec.Commit();
+            else statusTag.Hide();
         }
 
-        private void UpdateLockedTargetLabel(UnitHudSnapshot snap, Color color)
+        private static string Problem(UnitHudSnapshot s) => s.WeaponSlotCount == 0 ? null : s.BallisticStatus switch
         {
-            int rngBucket = Mathf.RoundToInt(snap.LockedTargetRangeMeters * 0.05f);
-            int clsBucket = Mathf.RoundToInt(snap.LockedTargetClosureMps * 0.5f);
-            if (rngBucket != lastLockRangeBucket || clsBucket != lastLockClosureBucket || string.IsNullOrEmpty(lockTargetLabel.text))
-            {
-                lastLockRangeBucket = rngBucket;
-                lastLockClosureBucket = clsBucket;
-                string name = string.IsNullOrEmpty(snap.LockedTargetName) ? "TARGET" : AvTheme.Truncate(snap.LockedTargetName.ToUpperInvariant(), 18);
-                string rdr = snap.LockedTargetRadarTracked ? " [RDR]" : "";
-                string dist = UnitConverter.DistanceReading(snap.LockedTargetRangeMeters);
-                string clsSign = snap.LockedTargetClosureMps >= 0f ? "+" : "";
-                string cls = clsSign + Mathf.RoundToInt(snap.LockedTargetClosureMps).ToString(CultureInfo.InvariantCulture) + " M/S";
-                AvBind.Text(lockTargetLabel, name + rdr + "\n" + dist + "  " + cls);
-            }
-            AvBind.Color(lockTargetLabel, color);
-        }
-
-        private static bool TryResolveLockedTargetWorld(UnitHudSnapshot snap, UnitControlCameraState camState, out Vector3 worldPos)
-        {
-            worldPos = Vector3.zero;
-            if (snap.LockedTargetId != 0u &&
-                new PersistentID { Id = snap.LockedTargetId }.TryGetUnit(out Unit unit) &&
-                unit != null && !unit.disabled)
-            {
-                worldPos = unit.transform.position;
-                return true;
-            }
-
-            if (camState != null && camState.ControlledUnit != null && snap.LockedTargetRangeMeters > 1f)
-            {
-                float rad = snap.LockedTargetBearingDeg * Mathf.Deg2Rad;
-                Vector3 dir = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
-                worldPos = camState.ControlledUnit.transform.position + dir * snap.LockedTargetRangeMeters;
-                return true;
-            }
-
-            return false;
-        }
-
-        private static bool TryProjectWorld(
-            Camera cam,
-            Vector3 worldPos,
-            float scale,
-            float canvasW,
-            float canvasH,
-            out float vx,
-            out float vy,
-            out bool onScreen)
-        {
-            vx = 0f;
-            vy = 0f;
-            onScreen = false;
-            if (cam == null) return false;
-
-            Vector3 sp = cam.WorldToScreenPoint(worldPos);
-            bool inFront = sp.z > 0.1f;
-            if (!inFront)
-            {
-                // Mirror behind-camera coordinates so edge chevron points cleanly toward behind-camera threats/targets
-                vx = (Screen.width - sp.x) / scale;
-                vy = (Screen.height - sp.y) / scale;
-                return true;
-            }
-
-            vx = sp.x / scale;
-            vy = sp.y / scale;
-            onScreen = vx >= 18f && vx <= canvasW - 18f && vy >= 18f && vy <= canvasH - 18f;
-            return true;
-        }
-
-        private static string FormatBallisticStatusTag(
-            UnitHudSnapshot snap,
-            out Rgba pipRgba,
-            out Color tagColor,
-            in HudTokens tokens)
-        {
-            switch (snap.BallisticStatus)
-            {
-                case BallisticStatus.LeadSolution:
-                    pipRgba = tokens.HiRgba;
-                    tagColor = tokens.Hi;
-                    return snap.FlightTimeSeconds > 0.1f
-                        ? "LEAD  " + snap.FlightTimeSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "S"
-                        : "LEAD";
-
-                case BallisticStatus.Blocked:
-                    pipRgba = tokens.CautionRgba;
-                    tagColor = tokens.Caution;
-                    return snap.BlockedDistanceMeters > 1f
-                        ? "BLOCKED " + UnitConverter.DistanceReading(snap.BlockedDistanceMeters)
-                        : "BLOCKED";
-
-                case BallisticStatus.OutOfRange:
-                    pipRgba = tokens.CautionRgba;
-                    tagColor = tokens.Caution;
-                    return "OUT OF RANGE";
-
-                case BallisticStatus.ElevationLimit:
-                    pipRgba = tokens.CautionRgba;
-                    tagColor = tokens.Caution;
-                    return "ELEV LIMIT";
-
-                case BallisticStatus.Stowed:
-                    pipRgba = tokens.CautionRgba;
-                    tagColor = tokens.Caution;
-                    return "STOWED";
-
-                case BallisticStatus.NoAmmo:
-                    pipRgba = tokens.WarningRgba;
-                    tagColor = tokens.Warning;
-                    return "NO AMMO";
-
-                case BallisticStatus.Reloading:
-                    pipRgba = tokens.CautionRgba;
-                    tagColor = tokens.Caution;
-                    return "RELOADING";
-
-                default:
-                    pipRgba = tokens.InkRgba;
-                    tagColor = tokens.Ink;
-                    return string.Empty;
-            }
-        }
-
-        private static string FormatSensorBadge(UnitHudSnapshot snap, out Color col, in HudTokens tokens)
-        {
-            if (snap.RadarJammed)
-            {
-                col = tokens.Warning;
-                return "RDR JAMMED";
-            }
-
-            if (snap.HasOnboardRadar)
-            {
-                if (!snap.RadarActive)
-                {
-                    col = tokens.Dim;
-                    return "RDR STBY (EMCON)";
-                }
-                col = snap.RadarGuidingCount > 0 ? tokens.Hi : tokens.Ink;
-                return snap.RadarGuidingCount > 0
-                    ? "RDR ON  GUIDING " + snap.RadarGuidingCount.ToString(CultureInfo.InvariantCulture)
-                    : "RDR ON";
-            }
-
-            if (snap.HasLinkedRadar)
-            {
-                col = snap.RadarActive ? tokens.Ink : tokens.Caution;
-                return snap.RadarActive ? "LINKED RDR ACTIVE" : "LINKED RDR STBY";
-            }
-
-            col = tokens.Dim;
-            return string.Empty;
-        }
-
-        private static string BuildShipHelmBadges(UnitHudSnapshot snap)
-        {
-            string result = string.Empty;
-            if (snap.AutoStopActive)
-                result = "EMERGENCY STOP";
-            else if (snap.HeadingHoldActive)
-                result = "HDG HOLD " + (Mathf.RoundToInt(Scalar.Wrap360(snap.HeadingHoldTargetDeg)) % 360).ToString("000", CultureInfo.InvariantCulture) + "°";
-
-            if (snap.AllowedSteerRate < 0.5f)
-            {
-                string ops = "FLIGHT OPS RUDDER LIMIT";
-                result = string.IsNullOrEmpty(result) ? ops : result + "  |  " + ops;
-            }
-            return result;
-        }
-
-        private static string BuildFooterHints(
-            UnitControlSettings settings,
-            SurfaceUnitKind kind,
-            bool canDeploy,
-            bool hasRadar,
-            bool fireControlSupported,
-            bool showFull)
-        {
-            string relKey = settings != null ? FormatKey(settings.ReleaseControlKey.Value) : "BACKSPACE";
-            if (!showFull)
-                return "[" + relKey + "] RELEASE";
-
-            string viewKey = settings != null ? FormatKey(settings.CycleViewKey.Value) : "H";
-            string binoKey = settings != null ? FormatKey(settings.BinocularsKey.Value) : "Z";
-            string fcKey = settings != null ? FormatKey(settings.ToggleFireControlMapKey.Value) : "B";
-            string rdrKey = settings != null ? FormatKey(settings.ToggleRadarKey.Value) : "J";
-            string depKey = settings != null ? FormatKey(settings.ToggleDeployKey.Value) : "K";
-
-            string move = kind == SurfaceUnitKind.Ship ? "[W/S] TELEGRAPH  [A/D] RUDDER"
-                : kind == SurfaceUnitKind.GroundVehicle ? "[W/S/A/D] DRIVE"
-                : "[LMB] FIRE";
-
-            string line = move + "  [" + viewKey + "/C] VIEW  [" + binoKey + "] BINO  [1-8] WPNS";
-            if (fireControlSupported) line += "  [" + fcKey + "] FC MAP";
-            if (hasRadar) line += "  [" + rdrKey + "] RDR";
-            if (canDeploy) line += "  [" + depKey + "] DEPLOY";
-            line += "  [" + relKey + "] RELEASE";
-            return line;
-        }
-
-        private static string FormatCompassCardinal(int deg) => deg switch
-        {
-            0 => "N",
-            90 => "E",
-            180 => "S",
-            270 => "W",
-            _ => deg.ToString("000", CultureInfo.InvariantCulture),
+            BallisticStatus.Blocked => "BLOCKED",
+            BallisticStatus.OutOfRange => "OUT OF RANGE",
+            BallisticStatus.ElevationLimit => "GUN LIMIT",
+            BallisticStatus.Stowed => "STOWED",
+            BallisticStatus.NoAmmo => "NO AMMO",
+            _ => null,
         };
 
-        private static string FormatKindPrefix(SurfaceUnitKind kind) => kind switch
+        private static void Cross(AvQuadBuffer q, float cx, float cy, float inner, float outer, Rgba colour)
         {
-            SurfaceUnitKind.Ship => "NAVAL",
-            SurfaceUnitKind.GroundVehicle => "SURFACE",
-            SurfaceUnitKind.Emplacement => "BATTERY",
-            SurfaceUnitKind.Aircraft => "AIRCRAFT",
-            _ => "UNIT",
-        };
+            HudKey.Line(q, cx - outer, cy, cx - inner, cy, HudStroke.Standard, colour);
+            HudKey.Line(q, cx + inner, cy, cx + outer, cy, HudStroke.Standard, colour);
+            HudKey.Line(q, cx, cy - outer, cx, cy - inner, HudStroke.Standard, colour);
+            HudKey.Line(q, cx, cy + inner, cx, cy + outer, HudStroke.Standard, colour);
+        }
 
-        private static string SlotIndexString(int i) => i switch
+        private void PaintSight(AvQuadBuffer q, float cx, float cy, float h, UnitHudSnapshot s, Rgba aim, in HudTokens t)
         {
-            0 => "1",
-            1 => "2",
-            2 => "3",
-            3 => "4",
-            4 => "5",
-            5 => "6",
-            6 => "7",
-            _ => "8",
-        };
+            Cross(q, cx, cy, 16f, 96f, aim);
+            Rgba mark = aim.WithAlpha(HudInk.LineMid);
+            for (int i = 1; i <= 4; i++)
+            {
+                float at = 16f + i * 20f, arm = i % 2 == 0 ? 7f : 4f;
+                AvStrokes.Line(q, cx - at, cy - arm, cx - at, cy + arm, HudStroke.Hairline, mark);
+                AvStrokes.Line(q, cx + at, cy - arm, cx + at, cy + arm, HudStroke.Hairline, mark);
+                AvStrokes.Line(q, cx - arm, cy - at, cx + arm, cy - at, HudStroke.Hairline, mark);
+            }
+            AvStrokes.Bracket(q, cx - SightWidth * 0.5f, cy - SightHeight * 0.5f, SightWidth, SightHeight, 22f, HudStroke.Standard, t.InkRgba.WithAlpha(HudInk.LineMid));
+            float power = s.Camera.ZoomMagnification;
+            Write(string.Empty);
+            Add(power, Mathf.Abs(power - Mathf.Round(power)) < 0.05f ? 0 : 1);
+            Add("X");
+            zoomTag.At(cx + SightWidth * 0.5f - 88f, h - cy + SightHeight * 0.5f - 14f, 80f);
+            Show(zoomTag, t.Ink);
+        }
 
-        private static string FormatKey(KeyCode key) => key switch
+        /// <summary>The bracket on the locked target, or a chevron toward it at the edge; its name and range are in the RNG box.</summary>
+        private void PaintLock(AvQuadBuffer q, float w, float h, float scale, Camera eye, UnitHudSnapshot s, in HudTokens t)
         {
-            KeyCode.Backspace => "BKSP",
-            KeyCode.Escape => "ESC",
-            KeyCode.Return => "ENTER",
-            KeyCode.Space => "SPACE",
-            KeyCode.LeftShift => "LSHIFT",
-            KeyCode.RightShift => "RSHIFT",
-            KeyCode.LeftControl => "LCTRL",
-            KeyCode.LeftAlt => "LALT",
-            _ => key.ToString().ToUpperInvariant(),
-        };
+            Unit target = null;
+            if (s.HasLockedTarget) new PersistentID { Id = s.LockedTargetId }.TryGetUnit(out target);
+            if (target == null || target.disabled) return;
 
-        private static float TopToVecY(float canvasH, float topY) => canvasH - topY;
+            Vector3 at = target.transform.position;
+            float cx = w * 0.5f, cy = h * 0.5f;
+            bool ahead = Project(eye, at, scale, out float x, out float y);
+            if (!ahead || x < 18f || x > w - 18f || y < 18f || y > h - 18f)
+            {
+                Vector3 local = eye.transform.InverseTransformPoint(at);
+                float angle = Mathf.Atan2(local.y, local.x);
+                HudKey.Chevron(q, cx + Mathf.Cos(angle) * Mathf.Min(w * 0.42f, 400f), cy + Mathf.Sin(angle) * Mathf.Min(h * 0.38f, 260f),
+                    14f, angle * Mathf.Rad2Deg, HudStroke.Heavy, t.WarningRgba);
+                return;
+            }
+
+            float distance = Mathf.Max(1f, Vector3.Distance(eye.transform.position, at));
+            float size = Mathf.Clamp(target.maxRadius / (distance * Mathf.Tan(eye.fieldOfView * 0.5f * Mathf.Deg2Rad)) * cy, 14f, 160f);
+            AvStrokes.Bracket(q, x - size, y - size, size * 2f, size * 2f, Mathf.Min(8f, size * 0.5f), HudStroke.Heavy + HudPlate.KeyExtra, HudPlate.Key.WithAlpha(0.5f));
+            AvStrokes.Bracket(q, x - size, y - size, size * 2f, size * 2f, Mathf.Min(8f, size * 0.5f), HudStroke.Heavy, t.WarningRgba);
+        }
+
+        private void PaintThreats(AvQuadBuffer q, float w, float h, UnitHudSnapshot s, float now, in HudTokens t)
+        {
+            float cx = w * 0.5f, cy = h * 0.5f;
+            if (s.HitDirectionTimer > 0.01f)
+            {
+                float from = 90f - Scalar.Wrap180(s.HitDirectionBearingDeg - s.Camera.CameraYawDeg);
+                AvStrokes.Arc(q, cx, cy, 118f, from - 16f, from + 16f, 12, 4f, t.WarningRgba.WithAlpha(Mathf.Clamp01(s.HitDirectionTimer / 1.2f)));
+            }
+
+            bool missile = s.IncomingThreatCount > 0 && s.HasThreatBearing;
+            if (missile && !missileShown) missileSince = now;
+            missileShown = missile;
+            if (!missile)
+            {
+                missileTag.Hide();
+                return;
+            }
+
+            float bearing = 90f - Scalar.Wrap180(s.ClosestThreatBearingDeg - s.Camera.CameraYawDeg);
+            AvStrokes.Arc(q, cx, cy, 156f, bearing - 12f, bearing + 12f, 12, 3f, t.WarningRgba);
+            HudKey.Chevron(q, cx + Mathf.Cos(bearing * Mathf.Deg2Rad) * 170f, cy + Mathf.Sin(bearing * Mathf.Deg2Rad) * 170f, 12f, bearing, HudStroke.Heavy, t.WarningRgba);
+
+            // shortcut: closing speed is taken as 700 m/s for the last-seconds flash; read the missile's speed if the timing matters.
+            Rgba frame = t.WarningRgba.WithAlpha(HudFlash.FrameAlpha(now - missileSince, s.ClosestThreatRangeMeters / 700f));
+            HudPlate.Frame(q, cx - 120f, h - 176f, cx + 120f, h - 144f, HudStroke.Standard, frame, PlateCut.BottomRight);
+            Write(s.IncomingThreatCount > 1 ? "MISSILES  " : "MISSILE  ");
+            AddDistance(s.ClosestThreatRangeMeters);
+            missileTag.At(cx - 120f, 160f, 240f);
+            Show(missileTag, t.Warning);
+        }
+
+        private static void PaintHitmarker(AvQuadBuffer q, float w, float h, float timer, bool kill, in HudTokens t)
+        {
+            if (timer <= 0.001f) return;
+            float cx = w * 0.5f, cy = h * 0.5f, inner = 8f, outer = kill ? 20f : 15f;
+            Rgba colour = (kill ? t.WarningRgba : t.HiRgba).WithAlpha(Mathf.Clamp01(timer / (kill ? 0.34f : 0.22f)));
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                    HudKey.Line(q, cx + sx * inner, cy + sy * inner, cx + sx * outer, cy + sy * outer, HudStroke.Heavy, colour);
+        }
+
+        private void PaintTransit(float w, float h, UnitControlCameraState camera, in HudTokens t)
+        {
+            float cx = w * 0.5f, done = Mathf.Clamp01((camera.TransitionBeatIndex + 1f) / Math.Max(camera.TransitionTotalBeats, 1));
+            transitNameTag.At(cx - 300f, 102f, 600f);
+            transitDistanceTag.At(cx - 150f, 142f, 300f);
+            if (camera.InWreck)
+            {
+                // The moment on a lost unit: what was lost, and the rule running out until the camera moves on.
+                done = Mathf.Clamp01((Time.unscaledTime - camera.WreckSince) / UnitControlCameraState.WreckSeconds);
+                SurfaceUnitKind kind = camera.ControlledKind;
+                Show(transitNameTag, kind == SurfaceUnitKind.Ship ? "SHIP LOST" : kind == SurfaceUnitKind.Emplacement ? "POSITION LOST" : "VEHICLE LOST", t.Warning);
+                Unit lost = camera.ControlledUnit;
+                Show(transitDistanceTag, lost != null && !string.IsNullOrEmpty(lost.unitName) ? lost.unitName : string.Empty, t.Dim);
+            }
+            else
+            {
+                Show(transitNameTag, string.IsNullOrEmpty(camera.TransitCallsign) ? "UNIT" : camera.TransitCallsign, t.Hi);
+                Write(string.Empty);
+                AddDistance(camera.RemainingDistanceMeters);
+                Show(transitDistanceTag, t.Ink);
+            }
+
+            AvQuadBuffer q = transit.Buffer;
+            q.Clear();
+            Shelf(q, cx - 150f, cx + 150f, h - 122f, in t);
+            AvStrokes.Fill(q, cx - 150f, h - 123f, 285f * done, 2f, t.HiRgba);
+            transit.Commit();
+        }
+
+        private static bool Project(Camera eye, Vector3 world, float scale, out float x, out float y)
+        {
+            Vector3 screen = eye.WorldToScreenPoint(world);
+            x = screen.x / scale;
+            y = screen.y / scale;
+            return screen.z > 0.1f;
+        }
     }
 }

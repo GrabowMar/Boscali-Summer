@@ -342,6 +342,7 @@ internal static class Cb43Template
                     hinge.transform.SetParent(part.transform, false);
                     hinge.transform.SetPositionAndRotation(vis.position, aeroFrame);
                     vis.SetParent(hinge.transform, true);
+                    if (spec.Name == "Spoiler_L" || spec.Name == "Spoiler_R") hinge.AddComponent<Cb43SpoilerUpOnly>();
                     existingSurf.visibleMesh = hinge;
                     existingSurf.attachedSurface = part;
                     part.liftNormal = hinge.transform;
@@ -1263,6 +1264,47 @@ internal sealed class Cb43SlatsAnimator : MonoBehaviour
                 slats[i].localRotation = Quaternion.AngleAxis(angle, axis) * rest[i];
             }
         }
+    }
+}
+
+/// <summary>Spoilers only open upward. When roll input turns a spoiler's hinge trailing edge down, its mesh stays flush
+/// with the wing; the hinge, and the lift it carries, still deflect.</summary>
+internal sealed class Cb43SpoilerUpOnly : MonoBehaviour
+{
+    private Quaternion rest;
+    private Transform[] kids;
+    private Vector3[] kidPos;
+    private Quaternion[] kidRot;
+    private bool held;
+
+    private void Awake()
+    {
+        rest = transform.localRotation;
+        kids = new Transform[transform.childCount];
+        kidPos = new Vector3[kids.Length];
+        kidRot = new Quaternion[kids.Length];
+        for (int i = 0; i < kids.Length; i++)
+        {
+            kids[i] = transform.GetChild(i);
+            kidPos[i] = kids[i].localPosition;
+            kidRot[i] = kids[i].localRotation;
+        }
+    }
+
+    private void LateUpdate()
+    {
+        // ControlSurface sets localRotation = rest * AngleAxis(deg, right); positive deg lifts the trailing edge.
+        Quaternion q = Quaternion.Inverse(rest) * transform.localRotation;
+        float deg = 2f * Mathf.Atan2(q.x, q.w) * Mathf.Rad2Deg;
+        if (deg >= 0f && !held) return;
+        Quaternion undo = deg < 0f ? Quaternion.AngleAxis(-deg, Vector3.right) : Quaternion.identity;
+        for (int i = 0; i < kids.Length; i++)
+        {
+            if (kids[i] == null) continue;
+            kids[i].localPosition = undo * kidPos[i];
+            kids[i].localRotation = undo * kidRot[i];
+        }
+        held = deg < 0f;
     }
 }
 

@@ -291,14 +291,12 @@ internal sealed partial class AresTabs : IMiscTab
         flow.Ticker.Add(page, AvTickRate.Fast, () =>
         {
             bool armed = host.Armed && host.PickLabel == "STRIKE";
+            if (armed == prevArmed) return;
+            prevArmed = armed;
             strikeHead.SetCaption(armed ? MfdStrings.Extras.ArmedEscCancels : MfdStrings.Extras.ForTheSpawnSide);
-            if (armed != prevArmed)
-            {
-                prevArmed = armed;
-                Color c = AvInk.State(AvState.Caution);
-                strikeCard.SetHighlight(Color.clear, armed ? c : (Color?)null);
-                syncStrike();
-            }
+            Color c = AvInk.State(AvState.Caution);
+            strikeCard.SetHighlight(Color.clear, armed ? c : (Color?)null);
+            syncStrike();
         });
 
         flow.Section(AvIcon.Flame, "Map powers", MfdStrings.Extras.AtAClick);
@@ -323,14 +321,15 @@ internal sealed partial class AresTabs : IMiscTab
         flow.Section(AvIcon.Clock, MfdStrings.Extras.Time, MfdStrings.Extras.Host);
         var hour = new AvStepper(flow.Content, MfdStrings.Extras.Hour, () => AresMath.Hour(host.Hour),
             AsHost(() => host.SetHour(host.Hour - 1f)), AsHost(() => host.SetHour(host.Hour + 1f)));
-        bool solo = GameManager.gameState == GameState.SinglePlayer;
-        var speed = new AvStepper(flow.Content, MfdStrings.Extras.SpeedSp, () => !solo ? MfdStrings.Extras.SoloOnlyLabel :
-            AresCheats.BulletTime ? "x0.35" : "x" + AresHost.Speeds[host.SpeedIndex].ToString("0.##"),
+        var speed = new AvStepper(flow.Content, MfdStrings.Extras.SpeedSp,
+            () => GameManager.gameState != GameState.SinglePlayer ? MfdStrings.Extras.SoloOnlyLabel :
+                AresCheats.BulletTime ? "x0.35" : "x" + AresHost.Speeds[host.SpeedIndex].ToString("0.##"),
             AsHost(() => host.SetSpeed(host.SpeedIndex - 1)), AsHost(() => host.SetSpeed(host.SpeedIndex + 1)));
         flow.Row(hour, speed);
 
         void Refresh()
         {
+            bool solo = GameManager.gameState == GameState.SinglePlayer;
             syncStrike();
             pattern.Refresh();
             hour.Refresh();
@@ -369,9 +368,16 @@ internal sealed partial class AresTabs : IMiscTab
         Toggle(flow, world, page, MfdStrings.Extras.RevealAll, "Share with your side", () => AresCheats.Reveal, v => AresCheats.Reveal = v);
         Toggle(flow, world, page, MfdStrings.Extras.LowGravity, "30% gravity on host", () => AresCheats.LowGravity, v => host.SetLowGravity(v));
         Toggle(flow, world, page, MfdStrings.Extras.TimeStop, "Freeze other units", () => AresCheats.TimeStop, v => host.SetTimeStop(v));
-        bool solo = GameManager.gameState == GameState.SinglePlayer;
-        Toggle(flow, world, page, MfdStrings.Extras.BulletTime, solo ? "35% speed" : MfdStrings.Extras.SoloOnlyLabel,
-            () => AresCheats.BulletTime, v => host.SetBulletTime(v)).Interactable = solo;
+        AvCell bulletTime = Toggle(flow, world, page, MfdStrings.Extras.BulletTime, "35% speed",
+            () => AresCheats.BulletTime, v => { if (GameManager.gameState == GameState.SinglePlayer) host.SetBulletTime(v); });
+        void RefreshBulletTime()
+        {
+            bool solo = GameManager.gameState == GameState.SinglePlayer;
+            bulletTime.Interactable = solo;
+            AvTip.Set(bulletTime.Rect, solo ? "35% speed" : MfdStrings.Extras.SoloOnlyLabel);
+        }
+        RefreshBulletTime();
+        flow.Ticker.Add(page, AvTickRate.Slow, RefreshBulletTime);
 
         flow.Section(AvIcon.Star, "Utility actions", MfdStrings.Extras.TestingAids);
         AvButtonGrid quick = flow.Add(new AvButtonGrid(flow.Content, 2, 34f, AvGridTokens.Gap));
@@ -383,14 +389,6 @@ internal sealed partial class AresTabs : IMiscTab
 
         BuildHuntingWing(page, flow);
         BuildSa74Section(page, flow, console);
-
-        flow.Section(AvIcon.Terminal, MfdStrings.Extras.Dev, MfdStrings.Extras.ThisMachine);
-        AvCellGrid dev = flow.Grid(2);
-        ConfigToggle(flow, dev, page, MfdStrings.Extras.VerboseLog, settings.Diagnostics.VerboseLogging);
-        if (settings.TryGet("Debug", "WingVerboseLogging", out ConfigEntry<bool> wingVerbose))
-            ConfigToggle(flow, dev, page, MfdStrings.Extras.WingLog, wingVerbose);
-        if (settings.TryGet("Debug", "DevTools", out ConfigEntry<bool> devTools))
-            ConfigToggle(flow, dev, page, MfdStrings.Extras.DevTools, devTools);
     }
 
     private void BuildHuntingWing(int page, AvFlow flow)
@@ -403,8 +401,8 @@ internal sealed partial class AresTabs : IMiscTab
             return;
         }
         var tierRow = new AvRow(flow.Content);
-        AvControl minus = tierRow.AddTrailing(Button("", () => tier.Value = Mathf.Max(1, tier.Value - 1), AvIcon.Minus, AvButtonStyle.Quiet));
-        AvControl plus = tierRow.AddTrailing(Button("", () => tier.Value = Mathf.Min(5, tier.Value + 1), AvIcon.Plus, AvButtonStyle.Quiet));
+        AvControl minus = tierRow.AddTrailing(Button("", () => tier.Value = Mathf.Max(1, tier.Value - 1), AvIcon.Minus, AvButtonStyle.Default));
+        AvControl plus = tierRow.AddTrailing(Button("", () => tier.Value = Mathf.Min(5, tier.Value + 1), AvIcon.Plus, AvButtonStyle.Default));
         flow.Add(tierRow);
         var result = new AvNote(flow.Content, "");
         AvButtons actions = flow.Buttons(
@@ -530,40 +528,79 @@ internal sealed partial class AresTabs : IMiscTab
 
     private sealed class AresScrollCatalog : AvPart
     {
-        private const float RowH = 28f, ScrollbarInset = 14f;
-        private readonly float height;
+        private const int PageSize = 8;
+        private const float RowH = 28f, PagerH = 28f, PagerGap = 4f, PagerBtnW = 68f;
         private readonly AvFrame box;
-        private readonly AvScrollView scroll;
-        private readonly TMP_Text emptyText;
-        private readonly Action<int> onPick;
-        private readonly List<CatalogRow> rows = new List<CatalogRow>(48);
+        private readonly TMP_Text emptyText, pageLabel;
+        private readonly AvControl prevBtn, nextBtn;
+        private readonly CatalogRow[] rows = new CatalogRow[PageSize];
         private readonly List<int> filtered = new List<int>(64);
+        private Func<int, AresKind> lastKindFn;
+        private Func<int, string> lastNameFn, lastDetailFn;
+        private int lastSelectedIndex = -1, pageIndex;
+        private bool lastPlacing;
         private float lastWidth = -1f;
 
         public int FilteredCount => filtered.Count;
 
         public AresScrollCatalog(RectTransform parent, float height, Action<int> onPick)
         {
-            this.height = height;
-            this.onPick = onPick;
             Rect = AvLay.Child(parent, "ScrollCatalog");
             box = AvFrame.Add(Rect, "Box", default);
             box.Radius = 0f;
             box.Bracket = 0f;
             box.Stroke = 1f;
             box.Recessed = true;
-            AvLay.Fill(box.rectTransform);
 
-            scroll = new AvScrollView(Rect, true);
-            emptyText = AvText.Make(scroll.Viewport, "Empty", AvTextRole.ProseSmall, "", TextAlignmentOptions.Center, true);
+            for (int i = 0; i < PageSize; i++)
+                rows[i] = new CatalogRow(Rect, onPick);
+
+            emptyText = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, "", TextAlignmentOptions.Center, true);
             emptyText.raycastTarget = false;
             emptyText.enabled = false;
+
+            prevBtn = AvControl.Make(Rect, new AvControl.Spec("Prev", () => SetPage(pageIndex - 1), AvButtonStyle.Default, AvIcon.ChevronLeft));
+            prevBtn.SingleLine();
+            nextBtn = AvControl.Make(Rect, new AvControl.Spec("Next", () => SetPage(pageIndex + 1), AvButtonStyle.Default, AvIcon.ChevronRight, iconRight: true));
+            nextBtn.SingleLine();
+            pageLabel = AvText.Make(Rect, "PageLabel", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
+            pageLabel.raycastTarget = false;
+            AvText.Fit(pageLabel, false);
+
             Restyle();
+        }
+
+        private int PageCount => filtered.Count <= 0 ? 1 : (filtered.Count + PageSize - 1) / PageSize;
+
+        private int VisibleRows
+        {
+            get
+            {
+                if (filtered.Count == 0) return 0;
+                int start = pageIndex * PageSize;
+                return Mathf.Clamp(filtered.Count - start, 0, PageSize);
+            }
+        }
+
+        private void SetPage(int next)
+        {
+            int clamped = Mathf.Clamp(next, 0, PageCount - 1);
+            if (clamped == pageIndex) return;
+            pageIndex = clamped;
+            RenderPage();
+            if (lastWidth > 0f) LayoutContent(lastWidth);
+            Changed();
         }
 
         public void Bind(int totalCount, int selectedIndex, string query, Func<int, AresKind> kindFn,
             Func<int, string> nameFn, Func<int, string> detailFn, bool placing, bool resetScroll)
         {
+            lastKindFn = kindFn;
+            lastNameFn = nameFn;
+            lastDetailFn = detailFn;
+            lastSelectedIndex = selectedIndex;
+            lastPlacing = placing;
+
             filtered.Clear();
             string[] tokens = SplitTokens(query);
             for (int i = 0; i < totalCount; i++)
@@ -574,21 +611,8 @@ internal sealed partial class AresTabs : IMiscTab
                     filtered.Add(i);
             }
 
-            while (rows.Count < filtered.Count)
-                rows.Add(new CatalogRow(scroll.Content, onPick));
-
-            for (int i = 0; i < rows.Count; i++)
-            {
-                bool active = i < filtered.Count;
-                AvBind.Active(rows[i].Rect, active);
-                if (!active) continue;
-                int itemIdx = filtered[i];
-                AresKind kind = kindFn != null ? kindFn(itemIdx) : AresKind.Ground;
-                string name = nameFn != null ? nameFn(itemIdx) : "";
-                string detail = detailFn != null ? detailFn(itemIdx) : "";
-                bool isSel = itemIdx == selectedIndex;
-                rows[i].Bind(itemIdx, KindIcon(kind), name, detail, isSel, isSel && placing, i < filtered.Count - 1);
-            }
+            if (resetScroll) pageIndex = 0;
+            else pageIndex = Mathf.Clamp(pageIndex, 0, PageCount - 1);
 
             bool empty = filtered.Count == 0;
             emptyText.enabled = empty;
@@ -597,11 +621,38 @@ internal sealed partial class AresTabs : IMiscTab
                     ? "No entries in this category."
                     : "No units match \"" + query.Trim() + "\".");
 
+            RenderPage();
             if (lastWidth > 0f) LayoutContent(lastWidth);
-            if (resetScroll)
+            Changed();
+        }
+
+        private void RenderPage()
+        {
+            int start = pageIndex * PageSize;
+            int visible = VisibleRows;
+            for (int i = 0; i < PageSize; i++)
             {
-                scroll.Scroll.StopMovement();
-                scroll.Scroll.verticalNormalizedPosition = 1f;
+                bool active = i < visible;
+                AvBind.Active(rows[i].Rect, active);
+                if (!active) continue;
+                int itemIdx = filtered[start + i];
+                AresKind kind = lastKindFn != null ? lastKindFn(itemIdx) : AresKind.Ground;
+                string name = lastNameFn != null ? lastNameFn(itemIdx) : "";
+                string detail = lastDetailFn != null ? lastDetailFn(itemIdx) : "";
+                bool isSel = itemIdx == lastSelectedIndex;
+                rows[i].Bind(itemIdx, KindIcon(kind), name, detail, isSel, isSel && lastPlacing, i < visible - 1);
+            }
+
+            bool showPager = filtered.Count > PageSize;
+            AvBind.Active(prevBtn.Rect, showPager);
+            AvBind.Active(nextBtn.Rect, showPager);
+            pageLabel.enabled = showPager;
+            if (showPager)
+            {
+                prevBtn.Interactable = pageIndex > 0;
+                nextBtn.Interactable = pageIndex < PageCount - 1;
+                int end = Mathf.Min(filtered.Count, start + visible);
+                AvText.Set(pageLabel, (start + 1) + "–" + end + " of " + filtered.Count + "  (" + (pageIndex + 1) + "/" + PageCount + ")");
             }
         }
 
@@ -624,33 +675,45 @@ internal sealed partial class AresTabs : IMiscTab
             return true;
         }
 
+        private float RowsHeight() => filtered.Count == 0 ? 56f : VisibleRows * RowH + 2f;
+
         private void LayoutContent(float width)
         {
-            float contentW = Mathf.Max(1f, width - ScrollbarInset);
-            float contentH = filtered.Count * RowH;
-            scroll.Content.sizeDelta = new Vector2(contentW, contentH);
-            for (int i = 0; i < filtered.Count; i++)
-                rows[i].Place(new AvSlot(1f, i * RowH, Mathf.Max(1f, contentW - 1f), RowH));
+            float boxH = RowsHeight();
+            AvLay.Place(box.rectTransform, 0f, 0f, width, boxH);
+            float rowW = Mathf.Max(1f, width - 2f);
+            int visible = VisibleRows;
+            for (int i = 0; i < visible; i++)
+                rows[i].Place(new AvSlot(1f, 1f + i * RowH, rowW, RowH));
+            AvLay.Place(emptyText.rectTransform, 16f, 8f, Mathf.Max(1f, width - 32f), Mathf.Max(1f, boxH - 16f));
+
+            if (filtered.Count > PageSize)
+            {
+                float py = boxH + PagerGap;
+                AvLay.Place(prevBtn.Rect, 0f, py, PagerBtnW, PagerH);
+                AvLay.Place(nextBtn.Rect, Mathf.Max(0f, width - PagerBtnW), py, PagerBtnW, PagerH);
+                AvLay.Place(pageLabel.rectTransform, PagerBtnW + 4f, py, Mathf.Max(1f, width - 2f * PagerBtnW - 8f), PagerH);
+            }
         }
 
-        public override float Measure(float width) => height;
+        public override float Measure(float width) =>
+            RowsHeight() + (filtered.Count > PageSize ? PagerGap + PagerH : 0f);
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
             lastWidth = s.W;
-            AvLay.Fill(box.rectTransform);
-            scroll.Place(s.W, s.H);
-            AvLay.Place(emptyText.rectTransform, 16f, 16f, Mathf.Max(1f, s.W - 32f), Mathf.Max(1f, s.H - 32f));
             LayoutContent(s.W);
         }
 
         public override void Restyle()
         {
-            box.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), AvInk.Hairline.WithAlpha(.75f));
-            scroll.Restyle();
+            box.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), AvInk.Hairline.WithAlpha(.40f));
             AvBind.Color(emptyText, AvInk.Dim);
-            for (int i = 0; i < rows.Count; i++)
+            AvBind.Color(pageLabel, AvInk.Dim);
+            prevBtn.Restyle();
+            nextBtn.Restyle();
+            for (int i = 0; i < rows.Length; i++)
                 rows[i].Restyle();
         }
 
@@ -751,70 +814,120 @@ internal sealed partial class AresTabs : IMiscTab
 
     private sealed class AresMunitionGrid : AvPart
     {
-        private const float Pad = 4f, Gap = 4f, TileH = 34f, ScrollbarInset = 12f;
-        private readonly float height;
+        private const int PageSize = 10;
+        private const float Pad = 4f, Gap = 4f, TileH = 34f, PagerH = 26f, PagerGap = 4f, PagerBtnW = 68f;
         private readonly AvFrame box;
-        private readonly AvScrollView scroll;
-        private readonly Action<int> onPick;
-        private readonly List<MunitionTile> tiles = new List<MunitionTile>(24);
-        private int totalCount;
+        private readonly TMP_Text pageLabel;
+        private readonly AvControl prevBtn, nextBtn;
+        private readonly MunitionTile[] tiles = new MunitionTile[PageSize];
+        private Func<int, string> lastNameFn, lastKeyFn;
+        private int totalCount, lastSelected = -1, pageIndex;
+        private bool lastArmed, boundOnce;
         private float lastWidth = -1f;
 
         public AresMunitionGrid(RectTransform parent, float height, Action<int> onPick)
         {
-            this.height = height;
-            this.onPick = onPick;
             Rect = AvLay.Child(parent, "MunitionGrid");
             box = AvFrame.Add(Rect, "Box", default);
             box.Radius = 0f;
             box.Bracket = 0f;
-            box.Stroke = 1f;
+            box.Stroke = 0f;
             box.Recessed = true;
-            AvLay.Fill(box.rectTransform);
 
-            scroll = new AvScrollView(Rect, true);
+            for (int i = 0; i < PageSize; i++)
+                tiles[i] = new MunitionTile(Rect, onPick);
+
+            prevBtn = AvControl.Make(Rect, new AvControl.Spec("Prev", () => SetPage(pageIndex - 1), AvButtonStyle.Default, AvIcon.ChevronLeft));
+            prevBtn.SingleLine();
+            nextBtn = AvControl.Make(Rect, new AvControl.Spec("Next", () => SetPage(pageIndex + 1), AvButtonStyle.Default, AvIcon.ChevronRight, iconRight: true));
+            nextBtn.SingleLine();
+            pageLabel = AvText.Make(Rect, "PageLabel", AvTextRole.DataSmall, "", TextAlignmentOptions.Center);
+            pageLabel.raycastTarget = false;
+            AvText.Fit(pageLabel, false);
+
             Restyle();
+        }
+
+        private int PageCount => totalCount <= 0 ? 1 : (totalCount + PageSize - 1) / PageSize;
+
+        private int VisibleCount => totalCount <= 0 ? 0 : Mathf.Clamp(totalCount - pageIndex * PageSize, 0, PageSize);
+
+        private void SetPage(int next)
+        {
+            int clamped = Mathf.Clamp(next, 0, PageCount - 1);
+            if (clamped == pageIndex) return;
+            pageIndex = clamped;
+            RenderPage();
+            if (lastWidth > 0f) LayoutTiles(lastWidth);
+            Changed();
         }
 
         public void Bind(int count, int selected, Func<int, string> nameFn, Func<int, string> keyFn, bool strikeArmed)
         {
+            if (boundOnce && totalCount == count && lastSelected == selected && lastArmed == strikeArmed) return;
+            boundOnce = true;
+            int prevVisible = VisibleCount;
+            bool prevPager = totalCount > PageSize;
             totalCount = count;
-            while (tiles.Count < count)
-                tiles.Add(new MunitionTile(scroll.Content, onPick));
+            lastSelected = selected;
+            lastNameFn = nameFn;
+            lastKeyFn = keyFn;
+            lastArmed = strikeArmed;
+            pageIndex = Mathf.Clamp(pageIndex, 0, PageCount - 1);
+            RenderPage();
+            if (lastWidth > 0f) LayoutTiles(lastWidth);
+            if (prevVisible != VisibleCount || prevPager != (totalCount > PageSize)) Changed();
+        }
 
-            for (int i = 0; i < tiles.Count; i++)
+        private void RenderPage()
+        {
+            int start = pageIndex * PageSize;
+            int visible = VisibleCount;
+            for (int i = 0; i < PageSize; i++)
             {
-                bool active = i < count;
+                bool active = i < visible;
                 AvBind.Active(tiles[i].Rect, active);
                 if (!active) continue;
-                string name = nameFn != null ? nameFn(i) : "";
-                string key = keyFn != null ? keyFn(i) : "";
+                int itemIdx = start + i;
+                string name = lastNameFn != null ? lastNameFn(itemIdx) : "";
+                string key = lastKeyFn != null ? lastKeyFn(itemIdx) : "";
                 AvIcon icon = IconForMunition(name, key);
-                tiles[i].Bind(i, icon, name, key, i == selected, i == selected && strikeArmed);
+                tiles[i].Bind(itemIdx, icon, name, key, itemIdx == lastSelected, itemIdx == lastSelected && lastArmed);
             }
-            if (lastWidth > 0f) LayoutTiles(lastWidth);
+
+            bool showPager = totalCount > PageSize;
+            AvBind.Active(prevBtn.Rect, showPager);
+            AvBind.Active(nextBtn.Rect, showPager);
+            pageLabel.enabled = showPager;
+            if (showPager)
+            {
+                prevBtn.Interactable = pageIndex > 0;
+                nextBtn.Interactable = pageIndex < PageCount - 1;
+                int end = Mathf.Min(totalCount, start + visible);
+                AvText.Set(pageLabel, (start + 1) + "–" + end + " of " + totalCount + "  (" + (pageIndex + 1) + "/" + PageCount + ")");
+            }
         }
 
         private static AvIcon IconForMunition(string name, string key)
         {
-            if (key == "VG_Sa74N") return AvIcon.Bolt;
-            if ((!string.IsNullOrEmpty(name) && name.IndexOf("BOMB", StringComparison.OrdinalIgnoreCase) >= 0) ||
-                (!string.IsNullOrEmpty(key) && (key.IndexOf("PAB", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 key.IndexOf("GBU", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 key.IndexOf("BOMB", StringComparison.OrdinalIgnoreCase) >= 0)))
-                return AvIcon.Bomb;
-            return AvIcon.Rocket;
+            _ = name;
+            return key == "VG_Sa74N" ? AvIcon.Bolt : AvIcon.None;
+        }
+
+        private float BoxHeight()
+        {
+            int rows = (VisibleCount + 1) / 2;
+            return rows > 0 ? 2f * Pad + rows * TileH + (rows - 1) * Gap : 0f;
         }
 
         private void LayoutTiles(float width)
         {
-            float contentW = Mathf.Max(1f, width - ScrollbarInset);
-            float innerW = Mathf.Max(1f, contentW - 2f * Pad);
+            float boxH = BoxHeight();
+            AvLay.Place(box.rectTransform, 0f, 0f, width, boxH);
+            float innerW = Mathf.Max(1f, width - 2f * Pad);
             float colW = AvFlowMath.ColumnWidth(innerW, 2, Gap);
-            int rows = (totalCount + 1) / 2;
-            float contentH = rows > 0 ? 2f * Pad + rows * TileH + (rows - 1) * Gap : 0f;
-            scroll.Content.sizeDelta = new Vector2(contentW, contentH);
-            for (int i = 0; i < totalCount; i++)
+            int visible = VisibleCount;
+            for (int i = 0; i < visible; i++)
             {
                 int col = i % 2;
                 int row = i / 2;
@@ -822,24 +935,32 @@ internal sealed partial class AresTabs : IMiscTab
                 float y = Pad + row * (TileH + Gap);
                 tiles[i].Place(new AvSlot(x, y, colW, TileH));
             }
+            if (totalCount > PageSize)
+            {
+                float py = boxH + PagerGap;
+                AvLay.Place(prevBtn.Rect, 0f, py, PagerBtnW, PagerH);
+                AvLay.Place(nextBtn.Rect, Mathf.Max(0f, width - PagerBtnW), py, PagerBtnW, PagerH);
+                AvLay.Place(pageLabel.rectTransform, PagerBtnW + 4f, py, Mathf.Max(1f, width - 2f * PagerBtnW - 8f), PagerH);
+            }
         }
 
-        public override float Measure(float width) => height;
+        public override float Measure(float width) =>
+            BoxHeight() + (totalCount > PageSize ? PagerGap + PagerH : 0f);
 
         public override void Place(AvSlot s)
         {
             base.Place(s);
             lastWidth = s.W;
-            AvLay.Fill(box.rectTransform);
-            scroll.Place(s.W, s.H);
             LayoutTiles(s.W);
         }
 
         public override void Restyle()
         {
-            box.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), AvInk.Hairline.WithAlpha(.75f));
-            scroll.Restyle();
-            for (int i = 0; i < tiles.Count; i++)
+            box.Paint(AvStyleHost.FuiColor("surface-sunken", AvTheme.Ground), Color.clear);
+            AvBind.Color(pageLabel, AvInk.Dim);
+            prevBtn.Restyle();
+            nextBtn.Restyle();
+            for (int i = 0; i < tiles.Length; i++)
                 tiles[i].Restyle();
         }
 
@@ -849,19 +970,22 @@ internal sealed partial class AresTabs : IMiscTab
             private readonly AvFrame frame;
             private readonly TMP_Text icon, label;
             private int index = -1;
-            private bool selected, armed, hover;
+            private bool selected, armed, hover, hasIcon, placed;
+            private AvIcon boundIcon = (AvIcon)(-1);
+            private string boundKey;
+            private AvSlot lastSlot;
             private int styledGen = -1;
-            private bool styledSelected, styledArmed, styledHover;
+            private bool styledSelected, styledArmed, styledHover, styledHasIcon;
 
             public MunitionTile(RectTransform parent, Action<int> onPick)
             {
                 Rect = AvLay.Child(parent, "MunitionTile");
                 frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
                 frame.Radius = 0f;
-                frame.Stroke = 1f;
                 AvLay.Fill(frame.rectTransform);
 
-                icon = AvIcons.Make(Rect, AvIcon.Rocket, IconSize, Color.white);
+                icon = AvIcons.Make(Rect, AvIcon.Bolt, IconSize, Color.white);
+                AvBind.Active(icon, false);
                 label = AvText.Make(Rect, "Label", AvTextRole.Label, "", TextAlignmentOptions.MidlineLeft, true);
                 AvText.Fit(label, true);
                 label.raycastTarget = false;
@@ -876,11 +1000,24 @@ internal sealed partial class AresTabs : IMiscTab
             public void Bind(int idx, AvIcon glyph, string name, string key, bool isSelected, bool isArmed)
             {
                 index = idx;
-                AvIcons.Set(icon, glyph, IconSize);
+                bool wantIcon = glyph != AvIcon.None;
+                bool iconVisChanged = wantIcon != hasIcon;
+                hasIcon = wantIcon;
+                AvBind.Active(icon, wantIcon);
+                if (wantIcon && boundIcon != glyph)
+                {
+                    boundIcon = glyph;
+                    AvIcons.Set(icon, glyph, IconSize);
+                }
                 AvBind.Text(label, name);
-                AvTip.Set(Rect, string.IsNullOrEmpty(key) ? name : name + " (" + key + ")");
+                if (boundKey != key)
+                {
+                    boundKey = key;
+                    AvTip.Set(Rect, string.IsNullOrEmpty(key) ? name : name + " (" + key + ")");
+                }
                 selected = isSelected;
                 armed = isArmed;
+                if (iconVisChanged && placed) Place(lastSlot);
                 Restyle();
             }
 
@@ -889,29 +1026,34 @@ internal sealed partial class AresTabs : IMiscTab
             public override void Place(AvSlot s)
             {
                 base.Place(s);
-                AvBind.Place(icon.rectTransform, PadX, (s.H - IconSize) * .5f, IconSize, IconSize);
-                float tx = PadX + IconSize + 6f;
+                lastSlot = s;
+                placed = true;
+                if (hasIcon) AvBind.Place(icon.rectTransform, PadX, (s.H - IconSize) * .5f, IconSize, IconSize);
+                float tx = hasIcon ? PadX + IconSize + 6f : PadX;
                 AvBind.Place(label.rectTransform, tx, 2f, Mathf.Max(1f, s.W - tx - 6f), Mathf.Max(1f, s.H - 4f));
             }
 
             public override void Restyle()
             {
                 int gen = AvStyleHost.FuiGeneration;
-                if (gen == styledGen && selected == styledSelected && armed == styledArmed && hover == styledHover) return;
+                if (gen == styledGen && selected == styledSelected && armed == styledArmed && hover == styledHover && hasIcon == styledHasIcon) return;
                 styledGen = gen;
                 styledSelected = selected;
                 styledArmed = armed;
                 styledHover = hover;
+                styledHasIcon = hasIcon;
 
                 Color accent = armed ? AvInk.State(AvState.Caution) : AvInk.Select;
                 Color fill = selected
                     ? Color.Lerp(AvInk.Raised, accent, hover ? .22f : .14f)
                     : hover ? AvInk.Raised : AvInk.Surface;
-                Color border = selected ? accent : hover ? AvInk.Select.WithAlpha(.55f) : AvInk.Hairline.WithAlpha(.4f);
+                float nextStroke = selected || hover ? 1f : 0f;
+                if (!Mathf.Approximately(frame.Stroke, nextStroke)) { frame.Stroke = nextStroke; frame.SetVerticesDirty(); }
+                Color border = selected ? accent : hover ? AvInk.Select.WithAlpha(.55f) : Color.clear;
                 frame.SetLeftBar(selected ? 3f : 0f, accent);
                 frame.Paint(fill, border);
-                icon.color = selected ? accent : AvInk.Dim;
-                label.color = selected ? AvInk.Ink : AvInk.Dim;
+                if (hasIcon) AvBind.Color(icon, selected ? accent : AvInk.Dim);
+                AvBind.Color(label, selected ? AvInk.Ink : AvInk.Dim);
             }
         }
     }

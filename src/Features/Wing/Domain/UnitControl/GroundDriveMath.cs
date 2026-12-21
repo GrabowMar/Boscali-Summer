@@ -156,6 +156,9 @@ internal static class GroundDriveMath
     /// <summary>Exact yaw angular-velocity damping gain in <c>GroundVehicleJob_Math1.cs:172</c>.</summary>
     public const float YawDampingGain = 0.2f;
 
+    /// <summary>With the throttle let go the brake only creeps in, so the hull rolls out and still stops on a slope.</summary>
+    public const float CoastBrakeRate = 0.04f, CoastStopSpeedMps = 1.5f;
+
     /// <summary>Exact km/h to m/s factor used in <c>GroundVehicleJob_Math2</c>.</summary>
     public const float KmhToMps = 0.277777f;
 
@@ -258,7 +261,6 @@ internal static class GroundDriveMath
                 }
                 targetThrottle = Scalar.Clamp01(fwdThrottle);
             }
-            targetBrake = Scalar.Clamp01(1f - MathF.Abs(targetThrottle));
         }
         else
         {
@@ -267,7 +269,8 @@ internal static class GroundDriveMath
         }
 
         float throttleRate = MathF.Max(cfg.ThrottleRampRate, 0.1f);
-        float brakeRate = MathF.Max(cfg.BrakeRampRate, 0.1f);
+        bool coasting = !handbrake && !brakingToReverse && desiredThrottleInput == 0f && MathF.Abs(forwardSpeedMps) > CoastStopSpeedMps;
+        float brakeRate = coasting ? CoastBrakeRate : MathF.Max(cfg.BrakeRampRate, 0.1f);
         state.SmoothedThrottle = MoveToward(state.SmoothedThrottle, targetThrottle, throttleRate * safeDt);
         state.SmoothedBrake = MoveToward(state.SmoothedBrake, targetBrake, brakeRate * safeDt);
 

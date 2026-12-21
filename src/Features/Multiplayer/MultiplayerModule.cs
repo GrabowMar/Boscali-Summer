@@ -109,10 +109,9 @@ internal sealed class MultiplayerModule : FeatureModule
         CommsCockpitMarkers markers = ctx.AddSceneService<CommsCockpitMarkers>(72);
         markers.Configure(settings, comms);
 
-        CommsMfdPanel panel = ctx.AddMfdPage(new CommsMfdPanel(settings, comms));
+        ctx.AddMfdPage(new CommsMfdPanel(settings, comms));
         CommsState.PlotScreen.Bind(
             () => settings.Enabled.Value && MissionProfile.AllowsModule("comms"),
-            panel.BuildPlotPage,
             () => settings.ShowOnMap.Value,
             v => settings.ShowOnMap.Value = v);
     }

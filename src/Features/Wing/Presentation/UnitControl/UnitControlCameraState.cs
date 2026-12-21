@@ -24,8 +24,14 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         private const float BridgeNearClip = 0.20f;
         private const float OpticNearClip = 0.25f;
 
-        private static readonly float[] GroundOpticFovs = { 45f, 22f, 11f, 6f };
-        private static readonly float[] ShipOpticFovs = { 48f, 24f, 12f, 6f, 3.5f };
+        private static readonly float[] GroundSightPowers = { 2f, 4f, 8f, 12f };
+        private static readonly float[] ShipSightPowers = { 2f, 4f, 8f, 16f };
+
+        // The view's answer to shots and blasts: a damped spring in degrees, x to the right and y up.
+        private const float KickSpeedDeg = 26f, KickStiffness = 90f, KickDamping = 14f, BlendSeconds = 0.18f, MinOrbitFactor = 0.45f;
+
+        /// <summary>How long the view stays on a lost unit before it moves on.</summary>
+        public const float WreckSeconds = 2.2f;
 
         private struct BridgeStation
         {
@@ -50,7 +56,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         }
 
         private readonly RaycastHit[] sphereHits = new RaycastHit[16];
-        private readonly RaycastHit[] aimHits = new RaycastHit[16];
         private readonly List<Renderer> scratchRenderers = new List<Renderer>(64);
         private readonly List<CachedUnitRenderer> unitRenderers = new List<CachedUnitRenderer>(64);
         private readonly List<CachedUnitRenderer> hiddenRenderers = new List<CachedUnitRenderer>(32);
@@ -98,9 +103,13 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         private float savedShadowDistance = DefaultShadowDistance;
         private bool stateEntered;
 
-        // Subtle camera recoil / beat punch impulse
-        private float punchImpulse;
-        private float punchSeed;
+        private Vector2 kick, kickSpeed;
+
+        // Aim follows the steady view; the mode blend and the kick only move what is seen.
+        private Vector3 aimPosition, blendOffset;
+        private Quaternion aimRotation = Quaternion.identity, blendRotation = Quaternion.identity;
+        private float aimSkip, blendFov, blendLeft, wreckSince;
+        private bool hasAim, wreck;
 
         // Active GTA VI aerial switch transition state
         private SwitchTransitionState transitionState;
@@ -149,6 +158,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         public int TransitionTotalBeats => transitionTotalBeats;
 
         public bool IsCarrierShip => isCarrierShip;
+        public bool InWreck => wreck;
+        public float WreckSince => wreckSince;
 
         public bool IsCarrierFlightDeck =>
             activeMode == SurfaceCameraMode.Bridge &&
@@ -168,10 +179,20 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             }
         }
 
-        public void AddPunch(float magnitude)
+        /// <summary>Throws the view: the own gun lifts it, a blast nearby pushes it any way. Strength 1 is a heavy gun.</summary>
+        public void Kick(float strength, bool ownGun)
         {
-            punchImpulse = Mathf.Clamp(punchImpulse + magnitude, 0f, 1.5f);
-            punchSeed = Time.unscaledTime * 37.3f;
+            Vector2 way = ownGun ? new Vector2(UnityEngine.Random.Range(-0.25f, 0.25f), 1f) : UnityEngine.Random.insideUnitCircle.normalized;
+            kickSpeed += way * (KickSpeedDeg * Mathf.Clamp01(strength));
+        }
+
+        /// <summary>Keeps the view on the lost unit, outside it, drifting back.</summary>
+        public void BeginWreck()
+        {
+            if (controlledUnit == null) return;
+            SetCameraMode(SurfaceCameraMode.Orbit);
+            wreck = true;
+            wreckSince = Time.unscaledTime;
         }
 
         public void SetPreferredOpticMount(Transform opticMount)
@@ -195,6 +216,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             isCarrierShip = false;
             pivotInitialized = false;
             smoothedShipRollDeg = 0f;
+            wreck = false;
+            blendLeft = 0f;
 
             if (unit == null)
             {
@@ -213,8 +236,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             orbitDistanceFactor = 1.0f;
             orbitZoomVelocity = 0f;
             opticZoomIndex = 0;
-            float[] opticTable = kind == SurfaceUnitKind.Ship ? ShipOpticFovs : GroundOpticFovs;
-            opticFovCurrent = opticTable[0];
+            opticFovCurrent = OpticFov();
             bridgeFovCurrent = 64f;
             binocularFovCurrent = binocularFov;
 
@@ -253,6 +275,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             bridgeStationIndex = 0;
             isCarrierShip = false;
             pivotInitialized = false;
+            wreck = false;
+            blendLeft = 0f;
             activeMode = SurfaceCameraMode.Orbit;
             modeBeforeBinoculars = SurfaceCameraMode.Orbit;
         }
@@ -304,6 +328,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 transitionSourceFallbackGlobal = cam.transform.GlobalPosition();
             }
 
+            wreck = false;
             transitionSourceYawDeg = Scalar.Wrap360(startYaw);
             transitionSourcePitchDeg = Mathf.Clamp(startPitch, -86f, 82f);
             transitionSourceFovDeg = startFov;
@@ -417,23 +442,43 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             if (mode == SurfaceCameraMode.Binoculars)
                 modeBeforeBinoculars = activeMode == SurfaceCameraMode.Binoculars ? SurfaceCameraMode.Orbit : activeMode;
 
-            RestoreHiddenRenderers();
+            // The new view looks at the spot the old one aimed at, and the eye glides there instead of cutting.
+            bool aimed = TryGetAimQuery(out _, out _, out Vector3 aimAt, out bool onSomething, out _) && onSomething;
+            CameraStateManager mgr = SceneSingleton<CameraStateManager>.i;
+            if (mgr != null && mgr.mainCamera != null && !IsTransitioning)
+            {
+                blendOffset = mgr.transform.position - controlledUnit.transform.position;
+                blendRotation = mgr.transform.rotation;
+                blendFov = mgr.mainCamera.fieldOfView;
+                blendLeft = BlendSeconds;
+            }
             activeMode = mode;
+            orbitZoomVelocity = 0f;
 
             if (activeMode == SurfaceCameraMode.Bridge)
             {
                 bridgeStationIndex = Mathf.Clamp(bridgeStationIndex, 0, Math.Max(0, bridgeStations.Count - 1));
                 ResetBridgeLookOrientation();
             }
-            else if (activeMode == SurfaceCameraMode.Optic)
+            else
             {
-                float[] table = GetOpticFovTable();
-                opticZoomIndex = Mathf.Clamp(opticZoomIndex, 0, table.Length - 1);
-                opticFovCurrent = table[opticZoomIndex];
-            }
-            else if (activeMode == SurfaceCameraMode.Binoculars)
-            {
-                binocularFovCurrent = binocularFov;
+                if (activeMode == SurfaceCameraMode.Optic)
+                {
+                    opticZoomIndex = Mathf.Clamp(opticZoomIndex, 0, SightPowers.Length - 1);
+                    opticFovCurrent = OpticFov();
+                }
+                else if (activeMode == SurfaceCameraMode.Binoculars)
+                {
+                    binocularFovCurrent = binocularFov;
+                }
+
+                Vector3 look = aimAt - EyeFor(activeMode);
+                if (aimed && look.sqrMagnitude > 1f)
+                {
+                    bool orbit = activeMode == SurfaceCameraMode.Orbit;
+                    lookYawDeg = smoothedYawDeg = Scalar.Wrap360(Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
+                    lookPitchDeg = smoothedPitchDeg = Mathf.Clamp(Mathf.Asin(look.normalized.y) * Mathf.Rad2Deg, orbit ? -80f : -45f, orbit ? 65f : 82f);
+                }
             }
 
             ApplyNearClipForActiveMode(SceneSingleton<CameraStateManager>.i);
@@ -476,7 +521,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 CameraYawDeg = Scalar.Wrap360(smoothedYawDeg),
                 CameraPitchDeg = smoothedPitchDeg,
                 Stabilized = activeMode == SurfaceCameraMode.Optic || activeMode == SurfaceCameraMode.Binoculars,
-                NightVisionActive = false,
+                NightVisionActive = GameAccess.TryGetNightVisionState(out _, out bool nightVision) && nightVision,
             };
         }
 
@@ -497,42 +542,28 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             Camera mainCam = camMgr != null ? camMgr.mainCamera : null;
             if (mainCam == null) return false;
 
+            // From the outside view the ray starts at the pivot above the roof, so nothing between the eye and the unit is aimed at.
             Transform camT = mainCam.transform;
-            rayOrigin = camT.position;
-            rayDirection = camT.forward;
+            rayDirection = hasAim ? aimRotation * Vector3.forward : camT.forward;
+            rayOrigin = (hasAim ? aimPosition : camT.position) + rayDirection * aimSkip;
 
             int mask = PhysicsLayers.AllTangible | PhysicsLayers.StaticsMask | PhysicsLayers.ShipsMask | PhysicsLayers.DefaultMask;
-            int hitCount = Physics.RaycastNonAlloc(
-                rayOrigin,
-                rayDirection,
-                aimHits,
-                AimMaxDistanceMeters,
-                mask,
-                QueryTriggerInteraction.Ignore);
-
             Transform selfRoot = controlledUnit != null ? controlledUnit.transform : null;
-            float bestDist = float.MaxValue;
-            int bestIndex = -1;
-
-            for (int i = 0; i < hitCount; i++)
+            Vector3 from = rayOrigin;
+            float left = AimMaxDistanceMeters;
+            // The nearest hit that is not the own hull: step past own parts, as a ray never hits a collider it starts inside.
+            for (int i = 0; i < 16 && Physics.Raycast(from, rayDirection, out RaycastHit hit, left, mask, QueryTriggerInteraction.Ignore); i++)
             {
-                Collider col = aimHits[i].collider;
-                if (col == null) continue;
-                if (selfRoot != null && IsDescendantOf(col.transform, selfRoot)) continue;
-                if (aimHits[i].distance < bestDist)
+                if (selfRoot == null || !IsDescendantOf(hit.collider.transform, selfRoot))
                 {
-                    bestDist = aimHits[i].distance;
-                    bestIndex = i;
+                    aimWorldPoint = hit.point;
+                    hasWorldHit = true;
+                    aimedUnit = ResolveHitUnit(hit.collider, controlledUnit);
+                    return true;
                 }
-            }
-
-            if (bestIndex >= 0)
-            {
-                RaycastHit hit = aimHits[bestIndex];
-                aimWorldPoint = hit.point;
-                hasWorldHit = true;
-                aimedUnit = ResolveHitUnit(hit.collider, controlledUnit);
-                return true;
+                float advance = hit.distance + 0.05f;
+                from += rayDirection * advance;
+                left -= advance;
             }
 
             // Naval / low-elevation sea-plane fallback so surface gunfire aims cleanly over open water
@@ -616,8 +647,14 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             if (dt <= 0f) dt = 0.016f;
             if (dt > 0.1f) dt = 0.1f;
 
-            if (punchImpulse > 0.001f)
-                punchImpulse = Mathf.MoveTowards(punchImpulse, 0f, dt * 4.5f);
+            for (float left = dt; left > 1e-4f; left -= 1f / 120f)
+            {
+                float step = Mathf.Min(left, 1f / 120f);
+                kickSpeed -= (kick * KickStiffness + kickSpeed * KickDamping) * step;
+                kick += kickSpeed * step;
+            }
+            hasAim = false;
+            aimSkip = 0f;
 
             if (transitionState.IsRunning)
             {
@@ -625,7 +662,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 return;
             }
 
-            if (controlledUnit == null || controlledUnit.disabled)
+            if (controlledUnit == null || (controlledUnit.disabled && !wreck))
             {
                 RestoreHiddenRenderers();
                 cam.cameraVelocity = Vector3.zero;
@@ -811,7 +848,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             targetYawDeg = Scalar.Wrap360(targetYawDeg);
             targetFovDeg = ClampExternalFov(PlayerSettings.defaultExternalFoV);
 
-            ComputeUnitDimensions(target, kind, out float r, out float h, out _, out float rideH);
+            ComputeUnitDimensions(target, kind, out float r, out float h, out float len, out float rideH);
 
             if (kind == SurfaceUnitKind.Aircraft)
             {
@@ -824,7 +861,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             {
                 targetPitchDeg = kind == SurfaceUnitKind.Ship || r > 10f ? -12f : -15f;
                 float dist = UnitCameraFraming.BaseOrbitDistance(kind, r);
-                float pivotH = UnitCameraFraming.BaseOrbitPivotHeight(kind, h, rideH);
+                float pivotH = UnitCameraFraming.BaseOrbitPivotHeight(kind, h, rideH, len);
                 Quaternion rot = Quaternion.Euler(-targetPitchDeg, targetYawDeg, 0f);
                 targetCamOffset = Vector3.up * pivotH - (rot * Vector3.forward) * dist;
             }
@@ -838,7 +875,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 GameplayUI.GameIsPaused ||
                 Time.timeScale <= 0f ||
                 NuclearOption.MissionEditorScripts.InputFieldChecker.InsideInputField ||
-                RadialMenuMain.IsInUse())
+                RadialMenuMain.IsInUse() ||
+                (UnitControlPresenter.Instance != null && UnitControlPresenter.Instance.Menu.IsOpen))
             {
                 return;
             }
@@ -869,8 +907,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
 
                 float degPerUnit = 95f * baseSens * fovScale * dt;
                 lookYawDeg = Scalar.Wrap360(lookYawDeg + panAxis * degPerUnit);
-                // Positive tiltAxis looks UP (positive lookPitchDeg) when viewInvertPitch is false
-                lookPitchDeg += tiltAxis * degPerUnit * invertSign;
+                // As in every vanilla camera, a positive Tilt View axis looks down.
+                lookPitchDeg -= tiltAxis * degPerUnit * invertSign;
 
                 float minPitch = activeMode == SurfaceCameraMode.Orbit ? -80f : -45f;
                 float maxPitch = activeMode == SurfaceCameraMode.Orbit ? 65f : 82f;
@@ -879,16 +917,24 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 float zoomAxis = GameManager.playerInput.GetAxis("Zoom View");
                 float scrollWheel = Input.mouseScrollDelta.y;
 
-                if (activeMode == SurfaceCameraMode.Orbit)
+                // Rolling in past the closest outside view goes into the sight; rolling out of its widest step comes back.
+                if (activeMode == SurfaceCameraMode.Orbit && scrollWheel > 0.15f && orbitDistanceFactor <= MinOrbitFactor + 0.01f && !wreck)
+                {
+                    opticZoomIndex = 0;
+                    SetCameraMode(SurfaceCameraMode.Optic);
+                }
+                else if (activeMode == SurfaceCameraMode.Orbit)
                 {
                     float zoomInput = zoomAxis + scrollWheel * 0.35f;
                     orbitZoomVelocity = Mathf.Lerp(orbitZoomVelocity, -zoomInput * 2.8f, 1f - Mathf.Exp(-10f * dt));
-                    orbitDistanceFactor = Mathf.Clamp(orbitDistanceFactor + orbitZoomVelocity * dt, 0.45f, 2.85f);
+                    orbitDistanceFactor = Mathf.Clamp(orbitDistanceFactor + orbitZoomVelocity * dt, MinOrbitFactor, 2.85f);
                 }
                 else if (activeMode == SurfaceCameraMode.Optic)
                 {
                     if (scrollWheel > 0.15f || (zoomAxis > 0.5f && Time.frameCount % 12 == 0))
                         StepOpticZoom(+1);
+                    else if (scrollWheel < -0.15f && opticZoomIndex == 0)
+                        SetCameraMode(SurfaceCameraMode.Orbit);
                     else if (scrollWheel < -0.15f || (zoomAxis < -0.5f && Time.frameCount % 12 == 0))
                         StepOpticZoom(-1);
                 }
@@ -917,10 +963,11 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
 
         private void UpdateOrbitCamera(CameraStateManager cam, float dt)
         {
-            RestoreHiddenRenderers();
+            if (blendLeft <= 0f) RestoreHiddenRenderers();
+            if (wreck) orbitDistanceFactor = Mathf.Min(orbitDistanceFactor + dt * 0.35f, 2.85f);
 
             Transform u = controlledUnit.transform;
-            Vector3 desiredPivot = u.position + Vector3.up * UnitCameraFraming.BaseOrbitPivotHeight(controlledKind, unitHeight, unitRideHeight);
+            Vector3 desiredPivot = EyeFor(SurfaceCameraMode.Orbit);
             if (!pivotInitialized || (desiredPivot - smoothedPivotWorld).sqrMagnitude > 2500f)
             {
                 smoothedPivotWorld = desiredPivot;
@@ -948,18 +995,11 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             // Terrain & obstacle collision avoidance (ignoring own unit colliders!)
             float safeDist = ResolveOrbitCollisionDistance(smoothedPivotWorld, backDir, desiredDist, u);
             Vector3 camPos = smoothedPivotWorld + backDir * safeDist;
+            aimSkip = safeDist;
 
             // Keep above water plane
             float minSeaY = Datum.LocalSeaY + 1.15f;
             if (camPos.y < minSeaY) camPos.y = minSeaY;
-
-            // Apply subtle firing punch
-            if (punchImpulse > 0.001f)
-            {
-                float jx = Mathf.Sin(punchSeed + Time.unscaledTime * 55f) * punchImpulse * 0.14f;
-                float jy = Mathf.Cos(punchSeed * 1.3f + Time.unscaledTime * 61f) * punchImpulse * 0.10f;
-                camPos += (rot * new Vector3(jx, jy, -punchImpulse * 0.18f));
-            }
 
             // Subtle dynamic speed FOV breath
             float speed = controlledUnit.rb != null ? controlledUnit.rb.linearVelocity.magnitude : 0f;
@@ -972,26 +1012,13 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
 
         private void UpdateOpticCamera(CameraStateManager cam, float dt)
         {
-            Transform mount = preferredOpticMount != null ? preferredOpticMount : discoveredOpticMount;
-            Vector3 opticPos;
-            if (mount != null)
-            {
-                opticPos = mount.position + Vector3.up * 0.25f;
-            }
-            else
-            {
-                opticPos = controlledUnit.transform.position + Vector3.up * Mathf.Max(2.0f, unitHeight * 0.90f);
-            }
-
+            Vector3 opticPos = EyeFor(SurfaceCameraMode.Optic);
             HideTooCloseRenderers(opticPos, UnitCameraFraming.OpticCullRadius(controlledKind, unitRadius));
 
-            float[] table = GetOpticFovTable();
-            float targetFov = table[Mathf.Clamp(opticZoomIndex, 0, table.Length - 1)];
-            opticFovCurrent = Mathf.Lerp(opticFovCurrent, targetFov, 1f - Mathf.Exp(-14f * dt));
+            opticFovCurrent = Mathf.Lerp(opticFovCurrent, OpticFov(), 1f - Mathf.Exp(-14f * dt));
             activeFovCurrent = opticFovCurrent;
 
-            float punchPitch = punchImpulse > 0.001f ? punchImpulse * 0.45f : 0f;
-            Quaternion rot = Quaternion.Euler(-(smoothedPitchDeg + punchPitch), smoothedYawDeg, 0f);
+            Quaternion rot = Quaternion.Euler(-smoothedPitchDeg, smoothedYawDeg, 0f);
             ApplyCameraTransform(cam, opticPos, rot, activeFovCurrent);
         }
 
@@ -1003,7 +1030,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 return;
             }
 
-            RestoreHiddenRenderers();
+            if (blendLeft <= 0f) RestoreHiddenRenderers();
             BridgeStation station = bridgeStations[Mathf.Clamp(bridgeStationIndex, 0, bridgeStations.Count - 1)];
 
             Vector3 eyePos = station.Mount != null
@@ -1021,10 +1048,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
 
         private void UpdateBinocularsCamera(CameraStateManager cam, float dt)
         {
-            RestoreHiddenRenderers();
-
-            float elevOffset = UnitCameraFraming.BinocularsEyeOffset(controlledKind, unitHeight, unitRideHeight);
-            Vector3 eyePos = controlledUnit.transform.position + Vector3.up * elevOffset;
+            if (blendLeft <= 0f) RestoreHiddenRenderers();
+            Vector3 eyePos = EyeFor(SurfaceCameraMode.Binoculars);
 
             binocularFovCurrent = Mathf.Lerp(binocularFovCurrent, binocularFov, 1f - Mathf.Exp(-14f * dt));
             activeFovCurrent = binocularFovCurrent;
@@ -1035,6 +1060,21 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
 
         private void ApplyCameraTransform(CameraStateManager cam, Vector3 pos, Quaternion rot, float fov)
         {
+            aimPosition = pos;
+            aimRotation = rot;
+            hasAim = true;
+            if (blendLeft > 0f)
+            {
+                blendLeft -= Time.unscaledDeltaTime;
+                float k = Mathf.SmoothStep(0f, 1f, 1f - Mathf.Max(blendLeft, 0f) / BlendSeconds);
+                pos = Vector3.Lerp(controlledUnit.transform.position + blendOffset, pos, k);
+                rot = Quaternion.Slerp(blendRotation, rot, k);
+                fov = Mathf.Lerp(blendFov, fov, k);
+            }
+            // Scaled with the view, a kick looks the same size through a sight as outside.
+            float sightScale = fov / Mathf.Max(defaultExternalFov, 1f);
+            rot *= Quaternion.Euler(-kick.y * sightScale, kick.x * sightScale, 0f);
+
             if (cam.cameraPivot != null) cam.cameraPivot.SetParent(null);
             cam.transform.SetParent(null);
             cam.transform.SetPositionAndRotation(pos, rot);
@@ -1058,14 +1098,25 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             smoothedPitchDeg = lookPitchDeg;
         }
 
-        private void StepOpticZoom(int delta)
-        {
-            float[] table = GetOpticFovTable();
-            opticZoomIndex = Mathf.Clamp(opticZoomIndex + delta, 0, table.Length - 1);
-        }
+        private void StepOpticZoom(int delta) => opticZoomIndex = Mathf.Clamp(opticZoomIndex + delta, 0, SightPowers.Length - 1);
 
-        private float[] GetOpticFovTable() =>
-            controlledKind == SurfaceUnitKind.Ship ? ShipOpticFovs : GroundOpticFovs;
+        private float[] SightPowers => controlledKind == SurfaceUnitKind.Ship ? ShipSightPowers : GroundSightPowers;
+
+        private float OpticFov() => UnitCameraFraming.ZoomedFov(defaultExternalFov, SightPowers[Mathf.Clamp(opticZoomIndex, 0, SightPowers.Length - 1)]);
+
+        /// <summary>Where each view looks from: the pivot above the roof for the outside view, the sight, or the commander's head.</summary>
+        private Vector3 EyeFor(SurfaceCameraMode mode)
+        {
+            Vector3 root = controlledUnit.transform.position;
+            if (mode == SurfaceCameraMode.Optic)
+            {
+                Transform mount = preferredOpticMount != null ? preferredOpticMount : discoveredOpticMount;
+                return mount != null ? mount.position + Vector3.up * 0.25f : root + Vector3.up * Mathf.Max(2.0f, unitHeight * 0.90f);
+            }
+            if (mode == SurfaceCameraMode.Binoculars)
+                return root + Vector3.up * UnitCameraFraming.BinocularsEyeOffset(controlledKind, unitHeight, unitRideHeight);
+            return root + Vector3.up * UnitCameraFraming.BaseOrbitPivotHeight(controlledKind, unitHeight, unitRideHeight, unitLength);
+        }
 
         private float ResolveOrbitCollisionDistance(Vector3 pivot, Vector3 dir, float desiredDist, Transform selfRoot)
         {

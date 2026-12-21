@@ -134,6 +134,19 @@ internal sealed class HudSettings
     public ConfigEntry<float> VisorSound { get; }
     public ConfigEntry<float> TextEdge { get; }
 
+    // Event log filter: one toggle per message class; INFO always shows.
+    private static readonly (EventClass Class, string Key, string Label, string Help)[] FeedKinds =
+    {
+        (EventClass.Kill, "FeedKills", "KILLS", "Destroyed and shot-down messages."),
+        (EventClass.Intcp, "FeedIntercepts", "INTERCEPTS", "Missile and shell intercept messages."),
+        (EventClass.Demo, "FeedDemolitions", "DEMOLITIONS", "Demolished and collapsed buildings."),
+        (EventClass.Crash, "FeedCrashes", "CRASHES", "Aircraft crash messages."),
+        (EventClass.Capt, "FeedCaptures", "CAPTURES", "Captured airbases and objectives."),
+        (EventClass.Net, "FeedPlayers", "JOINS / LEAVES", "Players joining or leaving the server."),
+        (EventClass.Comm, "FeedChat", "CHAT", "Chat and radio lines."),
+    };
+    private readonly ConfigEntry<bool>[] feedShow = new ConfigEntry<bool>[FeedKinds.Length];
+
     private readonly ConfigEntryBase[] allEntries;
 
     public HudSettings(ModuleContext ctx)
@@ -189,7 +202,7 @@ internal sealed class HudSettings
         HudFx = tac.Toggle("HudFx", d.HudFx, "World-space hit and lock-break brackets around cues in cockpit view.");
         Brow = tac.Toggle("Brow", d.Brow, "Extended compass-tape bearing ticks and visor callsign / airframe rim line.");
         Arcs = tac.Toggle("Arcs", d.Arcs, "Add joker and bingo ticks to the game's fuel gauge.");
-        Boot = tac.Toggle("Boot", d.Boot, "Short helmet-visor power-up sweep when entering a fresh aircraft or recovering from an EMP.");
+        Boot = tac.Toggle("Boot", d.Boot, "Mod HUD start-up: on a cold start the blocks stay dark until the game's helmet HUD starts, then unfold with it; air starts and EMP recovery play the same unfold.");
         Reactive = tac.Toggle("Reactive", d.Reactive, "Visor G-breath dimming, hit flashes, damage flicker and EMP glitch shaders.");
         VisorSound = tac.Entry("VisorSound", d.VisorSound,
             "Volume for subtle visor audio cues (boot chimes, glitch static, warning ticks; 0 mutes).",
@@ -197,6 +210,12 @@ internal sealed class HudSettings
         TextEdge = tac.Entry("TextEdge", d.TextEdge,
             "Dark outline width around HUD text for contrast over bright skies (0 to 0.25).",
             new AcceptableValueRange<float>(0f, BoardOptions.TextEdgeMax));
+
+        for (int i = 0; i < FeedKinds.Length; i++)
+            feedShow[i] = tac.ClientToggle(FeedKinds[i].Key, true,
+                "Show " + FeedKinds[i].Label.ToLowerInvariant() + " in the event log (Default HUD style). Messages naming you always show.",
+                FeedKinds[i].Label, FeedKinds[i].Help + " Messages naming you always show.",
+                SettingsTab.Hud, "EVENT FEED");
 
         Span = tac.Entry("InstrumentSpan", HudSpan.Full,
             "Keep the instrument columns at the screen edges (Full), or bring them inside a centered 21:9 (Cinema) or 16:9 (Standard) area on wide displays.");
@@ -211,6 +230,7 @@ internal sealed class HudSettings
             ArMissiles, ArBeacons, HudFx,
             Brow, Arcs, Boot, Reactive, VisorSound, TextEdge, Span,
         };
+        allEntries = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(allEntries, feedShow));
     }
 
     public void Snapshot(ref BoardOptions into)
@@ -239,6 +259,8 @@ internal sealed class HudSettings
         into.Reactive = Reactive.Value;
         into.VisorSound = VisorSound.Value;
         into.TextEdge = TextEdge.Value;
+        into.FeedHidden = 0;
+        for (int i = 0; i < FeedKinds.Length; i++) if (!feedShow[i].Value) into.FeedHidden |= 1 << (int)FeedKinds[i].Class;
         into.Sanitize();
     }
 

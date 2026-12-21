@@ -325,17 +325,25 @@ internal sealed partial class StatusPanel
 
 internal struct BoardLook
 {
-    public float Stores, Shell, Page, Wing;
+    public float Stores, Shell, Page, Wing, Airframe;
 
     public float Log, Cue, Comms;
 
     public float All;
 
-    public static BoardLook Rest => new BoardLook { Stores = 1f, Shell = 1f, Page = 1f, Wing = 1f, Log = 1f, Cue = 1f, Comms = 1f, All = 1f };
+    /// <summary>Start-up growth out of the screen centre: Fly for the board, CueFly for the cue column and route card (1 = in place).</summary>
+    public float Fly, CueFly;
+
+    public static BoardLook Rest => new BoardLook
+    {
+        Stores = 1f, Shell = 1f, Page = 1f, Wing = 1f, Airframe = 1f, Log = 1f, Cue = 1f, Comms = 1f, All = 1f, Fly = 1f, CueFly = 1f,
+    };
 }
 
 internal sealed partial class StatusPanel
 {
+    private float fly = 1f, cueFly = 1f;
+
     public void ApplyLook(in BoardLook look)
     {
         Set(rootGroup, look.All);
@@ -343,16 +351,45 @@ internal sealed partial class StatusPanel
         Set(shellGroup, look.Shell);
         if (shellVector != null && shellVector.canvasRenderer.GetAlpha() != look.Shell) shellVector.canvasRenderer.SetAlpha(look.Shell);
         Set(pageSurfaces[0]?.Group, look.Page);
-        Set(status?.Group, look.Page);
-        Set(airframe?.Group, look.Page);
+        Set(status?.Group, look.Shell);
+        Set(airframe?.Group, look.Airframe);
         for (int i = 1; i < pageSurfaces.Length; i++) Set(pageSurfaces[i]?.Group, look.Wing);
         Set(logLayer?.Group, look.Log * look.All);
         Set(cueLayer?.Group, look.Cue * look.All);
         Set(routeLayer?.Group, look.Cue * look.All);
         Set(cornerLayer?.Group, look.Comms * look.All);
+        if (look.Fly != fly)
+        {
+            fly = look.Fly;
+            PlaceRoot();
+        }
+        if (look.CueFly != cueFly)
+        {
+            cueFly = look.CueFly;
+            PlaceCornerRoots();
+        }
     }
 
     private static void Set(CanvasGroup group, float alpha) => AvBind.Alpha(group, alpha);
+
+    private static float FlyScale(float reveal) => reveal >= 1f ? 1f : Mathf.Lerp(HudBootRules.StartScale, 1f, reveal);
+
+    // Scales the board about the screen centre, the way the game's start-up grows each helmet app out of the HUD centre.
+    private void PlaceRoot()
+    {
+        if (root == null || dock == null) return;
+        Vector2 at = rootBase + boardShift;
+        float s = FlyScale(fly);
+        if (s < 1f)
+        {
+            Rect d = dock.rect;
+            var centre = new Vector2(screenRight - screenW * 0.5f - d.xMin, screenTop - screenH * 0.5f - d.yMin);
+            at = centre + (at - centre) * s;
+        }
+        if (root.anchoredPosition != at) root.anchoredPosition = at;
+        var scale = new Vector3(s, s, 1f);
+        if (root.localScale != scale) root.localScale = scale;
+    }
 }
 
 internal sealed partial class StatusPanel

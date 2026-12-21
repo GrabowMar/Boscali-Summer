@@ -26,7 +26,7 @@ internal sealed class SetToggleBar : AvPart
         showDivider = dividerAtBottom;
         Rect = AvLay.Child(parent, "Toggle " + titleText);
 
-        hitFrame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
+        hitFrame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 1f);
         AvLay.Fill(hitFrame.rectTransform);
 
         icon = AvIcons.Make(Rect, glyph != AvIcon.None ? glyph : SettingsIconLookup.For(titleText, toggle: true), IconSize, Color.white);
@@ -104,11 +104,11 @@ internal sealed class SetToggleBar : AvPart
         Color hair = AvInk.Hairline;
 
         bool hot = hover && interactable;
-        hitFrame.Paint(hot ? s3 : Color.clear, Color.clear);
+        hitFrame.Paint(hot ? s3 : Color.clear, hot ? AvInk.Frame.WithAlpha(.75f) : Color.clear);
         title.color = !interactable ? muted : on || hot ? ink : AvInk.Dim;
         icon.color = !interactable ? muted : on ? cy : AvInk.Dim;
         Color active = interactable ? cy : muted;
-        pill.Paint(on ? Color.Lerp(s0, active, .22f) : s0, hot ? ink : on ? active.WithAlpha(.55f) : hair);
+        pill.Paint(on ? Color.Lerp(s0, active, .22f) : s0, hot ? ink : on ? active.WithAlpha(.75f) : AvInk.Frame.WithAlpha(.65f));
         knob.Paint(on ? active : hot ? ink : muted, Color.clear);
         divider.color = hair.WithAlpha(hair.a * .55f);
         divider.enabled = showDivider;
@@ -180,6 +180,7 @@ internal sealed class SetSliderRow : AvPart
     private int styledGen = -1, drawnGen = -1;
     private bool styledAvail = true, styledHover, drawnAvail = true;
     private float drawnTrackX = -1f, drawnTrackW = -1f;
+    private string boundHelp;
 
     public SetSliderRow(RectTransform parent, string titleText, Action<float> onNormalized, Action<int> onStep = null, AvIcon glyph = AvIcon.None)
     {
@@ -187,7 +188,8 @@ internal sealed class SetSliderRow : AvPart
         stepDelta = onStep;
         Rect = AvLay.Child(parent, "Slider " + titleText);
 
-        icon = AvIcons.Make(Rect, glyph != AvIcon.None ? glyph : SettingsIconLookup.For(titleText, toggle: false), IconSize, Color.white);
+        if (glyph != AvIcon.None)
+            icon = AvIcons.Make(Rect, glyph, IconSize, Color.white);
         title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, true);
         title.raycastTarget = true;
@@ -232,7 +234,11 @@ internal sealed class SetSliderRow : AvPart
 
     public void Bind(string text, float level01, bool isAvailable, string help)
     {
-        AvTip.Set(Rect, help);
+        if (boundHelp != help)
+        {
+            boundHelp = help;
+            AvTip.Set(Rect, help);
+        }
         AvText.Set(valueText, text);
         float next = Mathf.Clamp01(float.IsNaN(level01) ? 0f : level01);
         if (!Mathf.Approximately(level, next))
@@ -256,8 +262,9 @@ internal sealed class SetSliderRow : AvPart
         float lw = Mathf.Min(LabelW, s.W * 0.38f);
         trackX = lw + 10f;
         trackW = Mathf.Max(40f, s.W - trackX - ValueW - 10f - Inset);
-        AvLay.Place(icon.rectTransform, Inset, (s.H - IconSize) * 0.5f, IconSize, IconSize);
-        AvLay.Place(title.rectTransform, TitleX, 0f, Mathf.Max(20f, lw - TitleX), s.H);
+        float titleX = icon != null ? TitleX : Inset;
+        if (icon != null) AvLay.Place(icon.rectTransform, Inset, (s.H - IconSize) * 0.5f, IconSize, IconSize);
+        AvLay.Place(title.rectTransform, titleX, 0f, Mathf.Max(20f, lw - titleX), s.H);
         AvLay.Place(hitFrame.rectTransform, trackX - 6f, 0f, trackW + 12f, s.H);
         AvLay.Place(trackBack.rectTransform, trackX, (s.H - TrackH) * 0.5f - 2f, trackW, TrackH);
         AvLay.Place(valueText.rectTransform, s.W - ValueW - Inset, 0f, ValueW, s.H);
@@ -323,13 +330,15 @@ internal sealed class SetSliderRow : AvPart
         Color ink = AvInk.Ink;
         Color muted = AvInk.Muted;
 
-        icon.color = available ? (hover ? cy : AvInk.Dim) : muted;
-        title.color = available ? ink : muted;
-        valueText.color = available ? (hover ? cy : ink) : muted;
-        trackBack.Paint(s4.WithAlpha(1f), Color.clear);
-        trackFill.Paint(available ? cy : muted, Color.clear);
+        Color offInk = muted.WithAlpha(.62f);
+        Color offTrack = muted.WithAlpha(.40f);
+        if (icon != null) icon.color = available ? (hover ? cy : AvInk.Dim) : offInk;
+        title.color = available ? ink : offInk;
+        valueText.color = available ? (hover ? cy : ink) : offInk;
+        trackBack.Paint(available ? s4.WithAlpha(1f) : s4.WithAlpha(.55f), Color.clear);
+        trackFill.Paint(available ? cy : offTrack, Color.clear);
         thumbHalo.Paint(available && hover ? Color.Lerp(s1, cy, .27f) : s1.WithAlpha(1f), Color.clear);
-        thumb.Paint(available ? (hover ? cy : ink) : muted, available ? s1.WithAlpha(0.8f) : Color.clear);
+        thumb.Paint(available ? (hover ? cy : ink) : offTrack, available ? s1.WithAlpha(0.8f) : Color.clear);
         DrawTicks();
     }
 

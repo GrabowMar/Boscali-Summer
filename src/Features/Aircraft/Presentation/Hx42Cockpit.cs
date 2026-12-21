@@ -74,6 +74,8 @@ internal static class Hx42Cockpit
         GameObject openCanopyProxyRoot = BuildOpenCanopyExteriorProxy(cockpitPart, nodes, extLayer);
         Hx42CoffinController coffinCtrl = Hx42CoffinController.Install(aircraft, cockpitPart, nodes, cockpitLayer, openCanopyProxyRoot);
         Hx42AvionicsDisplay.Install(aircraft, cockpitPart, nodes, screen, nightCtrl, coffinCtrl, cockpitLayer);
+        // before the visibility pass: it hides the link's hairlines and cuff templates, which the pass then leaves alone
+        Hx42NeuralLink.Install(aircraft, cockpitPart, nodes, coffinCtrl, cockpitLayer);
 
         ConfigureWindowlessCoffinVisibility(aircraft, cockpitPart, nodes, cockpitLayer, openCanopyProxyRoot, coffinCtrl);
     }
@@ -98,7 +100,9 @@ internal static class Hx42Cockpit
             lead.aircraft = aircraft;
             lead.unitPart = cockpitPart;
             if (lead.pilotCollider != null) lead.pilotCollider.enabled = true;
-            // Under solid opaque COFFIN armor & 48°-reclined see-through floor capsule, keep upright stock pilot body strictly hidden until ejection.
+            Hx42Couch.Install(lead, nodes.TryGetValue("CamPoint", out Transform eye) ? eye : null,
+                nodes.TryGetValue("Stick", out Transform stick) ? stick : null, nodes.TryGetValue("Throttle", out Transform throttle) ? throttle : null);
+            // Hidden under the shut hatch; Hx42CoffinController shows the body lying in its couch while the hatch stands open.
             foreach (Renderer r in lead.GetComponentsInChildren<Renderer>(true))
             {
                 if (r != null)
@@ -112,29 +116,40 @@ internal static class Hx42Cockpit
 
     private static void BindControls(Aircraft aircraft, Cockpit cockpit, Dictionary<string, Transform> nodes)
     {
-        Transform stickNode = nodes.TryGetValue("Stick", out Transform st) ? st : null;
+        Transform stickNode = nodes.TryGetValue("Stick", out Transform st) ? st : null, stickMotion = null;
         if (stickNode != null)
         {
-            Transform stickMotion = MotionPivot(stickNode, aircraft, "Hx42StickMotion", -aircraft.transform.up * StickPivotDrop);
+            stickMotion = MotionPivot(stickNode, aircraft, "Hx42StickMotion", -aircraft.transform.up * StickPivotDrop);
             cockpit.joysticks = new[] { new Cockpit.Joystick { transform = stickMotion, range = 11f } };
         }
 
-        Transform throttleNode = nodes.TryGetValue("Throttle", out Transform th) ? th : null;
+        Transform throttleNode = nodes.TryGetValue("Throttle", out Transform th) ? th : null, throttleMotion = null;
         if (throttleNode != null)
         {
-            Transform throttleMotion = MotionPivot(throttleNode, aircraft, "Hx42ThrottleMotion", Vector3.zero);
+            throttleMotion = MotionPivot(throttleNode, aircraft, "Hx42ThrottleMotion", Vector3.zero);
             if (throttleMotion.parent != null)
                 throttleMotion.parent.position -= aircraft.transform.forward * (ThrottleTravel * 0.5f);
             cockpit.throttles = new[] { new Cockpit.Throttle { transform = throttleMotion, rotation = false, motion = true, range = ThrottleTravel } };
         }
 
-        // Opt out of Core's procedural Boscali.CockpitPilot upright body + kneeboard clone so the
-        // 48°-reclined 360° × 270° look-through-the-floor COFFIN dome & low-profile MFD deck stay unobstructed.
         if (nodes.TryGetValue("CamPoint", out Transform eye) && eye != null)
         {
             if (!eye.TryGetComponent(out CockpitSeatControls seat) || seat == null)
                 seat = eye.gameObject.AddComponent<CockpitSeatControls>();
-            seat.hasAuthoredBody = true;
+            // The grips' own nodes keep the FBX's axis turn, so the hands bind to the aircraft-square motion pivots: palm targets
+            // in the aircraft's axes from each handle's origin (tools/coffin_cockpit.py), the stick's pivot sitting StickPivotDrop under it.
+            seat.occupant = aircraft.pilots[0];
+            seat.stick = stickMotion;
+            seat.throttle = throttleMotion;
+            seat.stickOnRight = true;
+            // the marks Hx42Couch poses the stock body to: the close-up body must hold the same pose
+            seat.stickPalm = Hx42Couch.StickPalm + Vector3.up * StickPivotDrop;
+            seat.throttlePalm = Hx42Couch.ThrottlePalm;
+            seat.stickElbow = Hx42Couch.Elbow;
+            seat.kneeRest = Hx42Couch.KneeRest;
+            seat.ankleRest = Hx42Couch.AnkleRest;
+            seat.bodySetback = 0f;
+            seat.shadedSuit = true;
         }
     }
 
@@ -272,11 +287,21 @@ internal static class Hx42Cockpit
 
         Vector3 rootLossy = proxyRoot.transform.lossyScale;
         var cloned = new HashSet<Renderer>();
+        // the capsule's lid swings on its own hinge under the petals: its copy hangs on a copy of the hinge that follows it
+        Transform hinge = nodes.TryGetValue(LidHinge, out Transform h) ? h : null, hingeCopy = null;
+        if (hinge != null)
+        {
+            hingeCopy = new GameObject(LidHinge + "_Proxy") { layer = exteriorLayer }.transform;
+            hingeCopy.SetParent(proxyRoot.transform, false);
+            hingeCopy.SetPositionAndRotation(hinge.position, hinge.rotation);
+        }
         string[] proxyKeys =
         {
             "EjectionSeat",
             "Cockpit_Interior",
             "Canopy_Frame_Int",
+            "Coffin_Lid_L",
+            "Coffin_Lid_R",
             "Stick",
             "Throttle",
             "HoloProjector",
@@ -299,7 +324,7 @@ internal static class Hx42Cockpit
                 if (srcMf == null || srcMf.sharedMesh == null) continue;
 
                 var cloneGo = new GameObject(srcMr.name + "_Proxy") { layer = exteriorLayer };
-                cloneGo.transform.SetParent(proxyRoot.transform, false);
+                cloneGo.transform.SetParent(hingeCopy != null && srcMr.transform.IsChildOf(hinge) ? hingeCopy : proxyRoot.transform, false);
                 cloneGo.transform.SetPositionAndRotation(srcMr.transform.position, srcMr.transform.rotation);
                 Vector3 srcLossy = srcMr.transform.lossyScale;
                 cloneGo.transform.localScale = new Vector3(
@@ -310,7 +335,7 @@ internal static class Hx42Cockpit
                 MeshFilter dstMf = cloneGo.AddComponent<MeshFilter>();
                 dstMf.sharedMesh = srcMf.sharedMesh;
                 MeshRenderer dstMr = cloneGo.AddComponent<MeshRenderer>();
-                dstMr.sharedMaterials = srcMr.sharedMaterials;
+                dstMr.sharedMaterials = Unlinked(srcMr.sharedMaterials);
                 dstMr.shadowCastingMode = ShadowCastingMode.Off;
                 dstMr.receiveShadows = true;
                 dstMr.enabled = true;
@@ -319,6 +344,30 @@ internal static class Hx42Cockpit
 
         proxyRoot.SetActive(false);
         return proxyRoot;
+    }
+
+    internal const string LidHinge = "Coffin_LidHinge";
+    private static readonly int LinkedId = Shader.PropertyToID("_Linked");
+    // One unlinked copy per bundle material, shared by every HX-42: the link's globals belong to whoever sits in a cockpit,
+    // and a parked aircraft seen from outside must keep its armour whatever that pilot's link is doing.
+    private static readonly Dictionary<Material, Material> UnlinkedCopies = new Dictionary<Material, Material>();
+
+    private static Material[] Unlinked(Material[] mats)
+    {
+        var outMats = (Material[])mats.Clone();
+        for (int i = 0; i < outMats.Length; i++)
+        {
+            Material m = outMats[i];
+            if (m == null || !m.HasProperty(LinkedId)) continue;
+            if (!UnlinkedCopies.TryGetValue(m, out Material copy) || copy == null)
+            {
+                copy = new Material(m) { name = m.name + "_Unlinked" };
+                copy.SetFloat(LinkedId, 0f);
+                UnlinkedCopies[m] = copy;
+            }
+            outMats[i] = copy;
+        }
+        return outMats;
     }
 
     private static void ConfigureWindowlessCoffinVisibility(
@@ -367,16 +416,19 @@ internal static class Hx42Cockpit
         AddInsideHierarchy("Canopy_Frame_Int");
         AddInsideHierarchy("Cockpit_Interior");
         AddInsideHierarchy("Cockpit_AmbientRibs");
+        AddInsideHierarchy("Link_Seams");
+        foreach (string side in new[] { "L", "R" })
+        {
+            AddInsideHierarchy("Coffin_Lid_" + side);
+            AddInsideHierarchy("Coffin_LidStrips_" + side);
+        }
         AddInsideHierarchy("HoloProjector");
-        AddInsideHierarchy("HoloGlobe");
-        AddInsideHierarchy("HoloHudGlass");
         AddInsideHierarchy("EjectionSeat");
         AddInsideHierarchy("Tacscreen");
         AddInsideHierarchy("CenterSysDisplay");
         AddInsideHierarchy("LeftSysDisplay");
         AddInsideHierarchy("RightSysDisplay");
         AddInsideHierarchy("Cockpit_Clock");
-        AddInsideHierarchy("Cockpit_Emit_Gauges");
         AddInsideHierarchy("Cockpit_GearLock_F");
         AddInsideHierarchy("Cockpit_GearLock_L");
         AddInsideHierarchy("Cockpit_GearLock_R");
@@ -552,6 +604,123 @@ internal static class Hx42Cockpit
 }
 
 /// <summary>
+/// The couch (nomodkit aircraft/hx42/art/COFFIN.md): poses the stock pilot's body as the couch holds it, the back laid 62°
+/// from upright, the head brought forward to look ahead, the legs out into the nose tunnel and the hands on the side grips,
+/// and puts its eye on the cockpit's. Only the model under the Pilot turns: the game reads the pilot's g along
+/// Pilot.transform.up, and the couch must not change the g the pilot feels. Runs after the animator and before Core's
+/// close-up body copies the pose; BindControls fits that body to the same marks.
+/// </summary>
+[DefaultExecutionOrder(-10)]
+internal sealed class Hx42Couch : MonoBehaviour
+{
+    internal const float ReclineDegrees = 48f;   // the stock pose leans 14° back already: the back ends 62° from upright
+    // eye frame (x right, y up, z forward), the left side mirrored; the palms from each handle's origin (tools/coffin_cockpit.py)
+    internal static readonly Vector3 KneeRest = new Vector3(.130f, -.428f, .860f), AnkleRest = new Vector3(.120f, -.565f, 1.245f),
+        StickPalm = new Vector3(0f, .118f, .012f), ThrottlePalm = new Vector3(0f, .100f, 0f), Elbow = new Vector3(.50f, -.80f, -.25f);
+    // neck (base to skull) and head (skull to crown) brought forward off the laid back, so that the eyes look ahead
+    private static readonly Vector3 NeckAxis = new Vector3(0f, .799f, -.602f), HeadAxis = new Vector3(0f, .978f, -.208f);
+    // the stock hand bone is the wrist: a hand's breadth behind the palm and a little above it (CockpitPilotRig.PalmOffset)
+    private static readonly Vector3 WristFromPalm = new Vector3(0f, .008f, -.106f);
+    // the toes rest 50° above the line of sight, the ankle relaxed: low boots under a low leg tunnel
+    private static readonly Vector3 ToeAxis = new Vector3(0f, .766f, .643f);
+    private static readonly string[] BoneNames = { "helmetCamPoint", "neck", "head", "head_end", "thigh_L", "shin_L", "foot_L",
+        "thigh_R", "shin_R", "foot_R", "upperarm_L", "forearm_L", "hand_L", "upperarm_R", "forearm_R", "hand_R" };
+
+    [SerializeField] private Transform model, eye, stick, throttle;
+    [SerializeField] private Renderer body;
+    [SerializeField] private Aircraft aircraft;
+    [SerializeField] private Transform[] bone;   // BoneNames
+    private Vector3 laidPosition;
+    private Quaternion laidRotation;
+    private bool laid;
+
+    internal static void Install(Pilot pilot, Transform eye, Transform stick, Transform throttle)
+    {
+        if (pilot == null || eye == null) return;
+        Transform top = null;
+        SkinnedMeshRenderer body = null;
+        foreach (SkinnedMeshRenderer skin in pilot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (skin == null || skin.bones == null || skin.bones.Length != 16 || skin.bones[0] == null) continue;
+            Transform t = skin.rootBone != null ? skin.rootBone : skin.bones[0];
+            while (t.parent != null && t.parent != pilot.transform) t = t.parent;
+            if (t.parent == pilot.transform) { top = t; body = skin; }
+            break;
+        }
+        if (top == null)
+        {
+            Plugin.Logger?.LogWarning("[HX-42] no body model under the pilot: the couch stays upright");
+            return;
+        }
+        Hx42Couch couch = pilot.gameObject.AddComponent<Hx42Couch>();
+        couch.model = top;
+        couch.body = body;
+        couch.eye = eye;
+        couch.stick = stick;
+        couch.throttle = throttle;
+        couch.aircraft = pilot.aircraft;
+        couch.bone = new Transform[BoneNames.Length];
+        foreach (Transform t in top.GetComponentsInChildren<Transform>(true))
+        {
+            int i = Array.IndexOf(BoneNames, t.name);
+            if (i >= 0 && couch.bone[i] == null) couch.bone[i] = t;
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (model == null || eye == null) return;
+        // an animated model is laid again each frame; a still one stays where it was put
+        bool reset = !laid || model.localPosition != laidPosition || model.localRotation != laidRotation;
+        // the stock body is only seen through the open hatch, or copied into the pilot's own close-up body
+        if (!reset && (body == null || !body.enabled) && !(GameManager.GetLocalAircraft(out Aircraft local) && local == aircraft)) return;
+        if (reset) model.rotation = Quaternion.AngleAxis(-ReclineDegrees, eye.right) * model.rotation;
+        Pose();
+        if (!reset) return;
+        if (bone[0] != null) model.position += eye.position - bone[0].position;
+        laidPosition = model.localPosition;
+        laidRotation = model.localRotation;
+        laid = true;
+    }
+
+    // every target is absolute, so posing a pose the animator left alone changes nothing
+    private void Pose()
+    {
+        Quaternion e = eye.rotation;
+        Aim(bone[1], bone[2], e * NeckAxis);
+        Aim(bone[2], bone[3], e * HeadAxis);
+        for (int s = 0; s < 2; s++)
+        {
+            float side = s == 0 ? -1f : 1f;
+            Vector3 knee = KneeRest, ankle = AnkleRest, elbow = Elbow;
+            knee.x *= side; ankle.x *= side; elbow.x *= side;
+            Aim(bone[4 + 3 * s], bone[5 + 3 * s], eye.position + e * knee - bone[4 + 3 * s].position);
+            Aim(bone[5 + 3 * s], bone[6 + 3 * s], eye.position + e * ankle - bone[5 + 3 * s].position);
+            Transform foot = bone[6 + 3 * s];   // the stock foot's +y runs to the toes
+            if (foot != null) foot.rotation = Quaternion.FromToRotation(foot.up, e * ToeAxis) * foot.rotation;
+            Transform grip = s == 0 ? throttle : stick;   // stick in the right hand
+            if (grip != null) Reach(bone[10 + 3 * s], bone[11 + 3 * s], bone[12 + 3 * s], grip.position + e * ((s == 0 ? ThrottlePalm : StickPalm) + WristFromPalm), e * elbow);
+        }
+    }
+
+    // turns `a` so that its child `b` lies along `dir`
+    private static void Aim(Transform a, Transform b, Vector3 dir)
+    {
+        if (a != null && b != null) a.rotation = Quaternion.FromToRotation(b.position - a.position, dir) * a.rotation;
+    }
+
+    // two-bone reach: the hand onto the target, the elbow bent toward the pole
+    private static void Reach(Transform upper, Transform lower, Transform hand, Vector3 target, Vector3 pole)
+    {
+        if (upper == null || lower == null || hand == null) return;
+        Vector3 root = upper.position;
+        Vector3 elbow = Hx42CouchMath.Elbow(root, target, Vector3.Distance(root, lower.position), Vector3.Distance(lower.position, hand.position), pole, out Vector3 wrist);
+        Aim(upper, lower, elbow - root);
+        Aim(lower, hand, wrist - lower.position);
+    }
+}
+
+/// <summary>
 /// Cockpit-layer dual flood lights (neutral aerospace day / crisp cyan-teal night) plus 3 live green
 /// `Cockpit_GearLock_F/L/R` LEDs with power-on boot cascade override.
 /// </summary>
@@ -686,30 +855,24 @@ internal sealed class Hx42CockpitNightLights : MonoBehaviour
 }
 
 /// <summary>
-/// Per-aircraft COFFIN XVS-8K 360° × 270° synthetic-vision dome controller (`Canopy_Int`):
-///  - Cold/unpowered (`!aircraft.Ignition`): passive electro-optical transparency (`_BaseColor.a = 0.05f`, NEVER pitch-black!) + dim standby displays
-///  - Ignition boot (`0..1.10 s`): luminous hexagonal geodesic iris calibration sweep (`_BaseColor.a` `0.16f -> 0.0f`, strictly `&lt;= 0.18f`)
-///  - Toggles `Hx42OpenCanopyExteriorProxy` in 3P parked open-canopy view without EVER mutating `cockpitRenderers` layers or `enabled`
-///  - Drives live EW-25 / CBU-94 Blackout jamming interference (`_Jamming` 0..1) + NVG-grounded ambient/holo emission.
+/// Per-aircraft coffin controller: owns the dome's material (jamming, alarm colour, colour of its marks), shows the open-lid
+/// exterior proxy in third person, keeps the stock pilot hidden and the gear legs out of the first-person view, and fades the
+/// tactical screen with the boot. The link itself (armour dissolving, light, cuffs, hologram) is <see cref="Hx42NeuralLink"/>.
 /// </summary>
 [DefaultExecutionOrder(200)]
 internal sealed class Hx42CoffinController : MonoBehaviour
 {
     private const float BootDurationSeconds = 1.10f;
     private const float ShutdownDurationSeconds = 0.45f;
-    private const float MaxDomeAlpha = 0.16f;
 
-    private static readonly int BaseColorId = ShaderIds.BaseColor;
     private static readonly int TintColorId = Shader.PropertyToID("_TintColor");
     private static readonly int AlertColorId = Shader.PropertyToID("_AlertColor");
     private static readonly int JammingId = Shader.PropertyToID("_Jamming");
-    private static readonly int BootProgressId = Shader.PropertyToID("_BootProgress");
 
-    private static readonly Color PassiveColdTint = new Color(0.008f, 0.018f, 0.028f, 0.05f);
-    private static readonly Color BootIrisPeakTint = new Color(0.018f, 0.115f, 0.170f, 0.16f);
-    private static readonly Color ClearPassThroughTint = new Color(0.008f, 0.016f, 0.026f, 0.0f);
-    private static readonly Color StandbyDomeHudTint = new Color(0.08f, 0.36f, 0.46f, 1.0f);
-    private static readonly Color CyanHudTint = new Color(0.16f, 0.86f, 0.98f, 1.0f);
+    private static readonly Color StandbyMarks = new Color(0.30f, 0.46f, 0.52f, 1f);
+    private static readonly Color LinkedMarks = new Color(0.62f, 0.95f, 1.05f, 1f);
+    private static readonly Color PlasmaMarks = new Color(0.74f, 0.64f, 1.05f, 1f);
+    private static readonly Color CombatMarks = new Color(1.05f, 0.50f, 0.46f, 1f);
     private static readonly Color AmberAlertTint = new Color(1.00f, 0.52f, 0.10f, 1.0f);
     private static readonly Color RubyAlertTint = new Color(1.00f, 0.18f, 0.22f, 1.0f);
 
@@ -718,11 +881,8 @@ internal sealed class Hx42CoffinController : MonoBehaviour
     [SerializeField] private Renderer canopyIntRenderer;
     [SerializeField] private Renderer tacscreenRenderer;
     [SerializeField] private Renderer[] panelBackplates;
-    [SerializeField] private Renderer ambientRibsRenderer;
-    [SerializeField] private Transform holoGlobeTransform;
-    [SerializeField] private Renderer holoGlobeRenderer;
-    [SerializeField] private Renderer holoHudRenderer;
     [SerializeField] private GameObject openCanopyProxyRoot;
+    [SerializeField] private Transform lidHinge, lidHingeCopy;
     [SerializeField] private Renderer[] retractableGearRenderers;
     [SerializeField] private int cockpitLayerIndex;
     [SerializeField] private int exteriorLayerIndex;
@@ -734,21 +894,12 @@ internal sealed class Hx42CoffinController : MonoBehaviour
     private int pilotRecacheFrames;
     private bool pilotRestoredOnEject;
     private Material ownedDomeMaterial;
-    private Material ownedHudGlassMaterial;
-    private MaterialPropertyBlock dispBlock;
     private MaterialPropertyBlock tacBlock;
-    private MaterialPropertyBlock ambientBlock;
-    private MaterialPropertyBlock holoBlock;
-    private Quaternion holoGlobeRestRot = Quaternion.identity;
-    private Color currentMoodTint = CyanHudTint;
-    private float holoSpinDeg;
+    private Color marks = LinkedMarks;
     private bool openPeekActive;
     private float bootProgress;
     private float manualJamOverride = -1f;
     private float appliedJam = -1f;
-    private float appliedAlpha = -1f;
-    private float panelGain = 1f;
-    private float lastPanelGain = -1f;
     private bool lastPowered;
     private bool wasInside;
     private bool tacBlockActive;
@@ -768,9 +919,6 @@ internal sealed class Hx42CoffinController : MonoBehaviour
     internal int ExteriorLayer => exteriorLayerIndex;
 
     internal bool IsInsideView => canopyIntRenderer != null && canopyIntRenderer.enabled;
-    internal bool IsBooting => lastPowered && bootProgress < 0.999f;
-    internal float BootProgress => bootProgress;
-    internal float PanelGain => panelGain;
 
     // Public method matched by SimHooks / Hx42Automation.Command.
     public void SetJammingOverride(float intensity)
@@ -778,7 +926,7 @@ internal sealed class Hx42CoffinController : MonoBehaviour
         manualJamOverride = intensity < 0f ? -1f : Mathf.Clamp01(intensity);
         if (systems == null) systems = GetComponent<Hx42Systems>();
         if (systems != null) systems.SetJammingOverride(manualJamOverride);
-        ApplyDomeShader(bootProgress, JammingIntensity, lastPowered, force: true);
+        ApplyDomeShader(JammingIntensity, force: true);
     }
 
     internal void BindGearVisibilityGuard(Renderer[] gearRenderers)
@@ -799,17 +947,14 @@ internal sealed class Hx42CoffinController : MonoBehaviour
         ctrl.cockpitPart = cockpitPart;
         ctrl.canopyIntRenderer = FindRenderer(nodes, "Canopy_Int");
         ctrl.tacscreenRenderer = FindRenderer(nodes, "Tacscreen");
-        var backs = new List<Renderer>(4);
+        var backs = new List<Renderer>(3);
         AddIfNotNull(backs, FindRenderer(nodes, "CenterSysDisplay"));
         AddIfNotNull(backs, FindRenderer(nodes, "LeftSysDisplay"));
         AddIfNotNull(backs, FindRenderer(nodes, "RightSysDisplay"));
-        AddIfNotNull(backs, FindRenderer(nodes, "Cockpit_Emit_Gauges"));
         ctrl.panelBackplates = backs.ToArray();
-        ctrl.ambientRibsRenderer = FindRenderer(nodes, "Cockpit_AmbientRibs");
-        ctrl.holoGlobeTransform = nodes != null && nodes.TryGetValue("HoloGlobe", out Transform hg) ? hg : null;
-        ctrl.holoGlobeRenderer = ctrl.holoGlobeTransform != null ? ctrl.holoGlobeTransform.GetComponent<Renderer>() : null;
-        ctrl.holoHudRenderer = FindRenderer(nodes, "HoloHudGlass");
         ctrl.openCanopyProxyRoot = proxyRoot;
+        ctrl.lidHinge = nodes != null && nodes.TryGetValue(Hx42Cockpit.LidHinge, out Transform hinge) ? hinge : null;
+        ctrl.lidHingeCopy = proxyRoot != null ? proxyRoot.transform.Find(Hx42Cockpit.LidHinge + "_Proxy") : null;
         ctrl.exteriorLayerIndex = cockpitPart != null ? cockpitPart.gameObject.layer : 0;
         ctrl.cockpitLayerIndex = cockpitLayer;
         return ctrl;
@@ -827,11 +972,7 @@ internal sealed class Hx42CoffinController : MonoBehaviour
     {
         if (aircraft == null) aircraft = GetComponent<Aircraft>();
         landingGears = aircraft != null ? aircraft.GetComponentsInChildren<LandingGear>(true) : Array.Empty<LandingGear>();
-        dispBlock = new MaterialPropertyBlock();
         tacBlock = new MaterialPropertyBlock();
-        ambientBlock = new MaterialPropertyBlock();
-        holoBlock = new MaterialPropertyBlock();
-        if (holoGlobeTransform != null) holoGlobeRestRot = holoGlobeTransform.localRotation;
 
         if (canopyIntRenderer != null && canopyIntRenderer.sharedMaterial != null)
         {
@@ -841,29 +982,11 @@ internal sealed class Hx42CoffinController : MonoBehaviour
             };
             canopyIntRenderer.sharedMaterial = ownedDomeMaterial;
         }
-        // Keep optical waveguide HUD glass whisper-clear even under night URP bloom (only perimeter brackets glow!).
-        if (holoHudRenderer != null)
-        {
-            int gSlot = Hx42Materials.FindMaterialSlot(holoHudRenderer, "HX42_WaveguideGlass");
-            Material[] mats = holoHudRenderer.sharedMaterials;
-            if (gSlot >= 0 && mats != null && gSlot < mats.Length && mats[gSlot] != null)
-            {
-                ownedHudGlassMaterial = new Material(mats[gSlot]) { name = "HX42_WaveguideGlass_Live" };
-                if (ownedHudGlassMaterial.HasProperty(BaseColorId))
-                    ownedHudGlassMaterial.SetColor(BaseColorId, new Color(0.04f, 0.55f, 0.72f, 0.032f));
-                if (ownedHudGlassMaterial.HasProperty(ShaderIds.Color))
-                    ownedHudGlassMaterial.SetColor(ShaderIds.Color, new Color(0.04f, 0.55f, 0.72f, 0.032f));
-                if (ownedHudGlassMaterial.HasProperty(ShaderIds.EmissionColor))
-                    ownedHudGlassMaterial.SetColor(ShaderIds.EmissionColor, new Color(0.004f, 0.028f, 0.042f, 1f));
-                mats[gSlot] = ownedHudGlassMaterial;
-                holoHudRenderer.sharedMaterials = mats;
-            }
-        }
 
         bool initialPowered = aircraft != null && aircraft.Ignition && !aircraft.disabled;
         lastPowered = initialPowered;
         bootProgress = initialPowered ? 1f : 0f;
-        ApplyDomeShader(bootProgress, 0f, initialPowered, force: true);
+        ApplyDomeShader(0f, force: true);
         ApplyDisplayFade(bootProgress);
     }
 
@@ -875,9 +998,13 @@ internal sealed class Hx42CoffinController : MonoBehaviour
         bool powered = aircraft != null && aircraft.Ignition && !aircraft.disabled && (cockpitPart == null || !cockpitPart.IsDetached());
         lastPowered = powered;
         bootProgress = powered ? 1f : 0f;
-        panelGain = Mathf.Lerp(0.46f, 1.0f, Hx42CockpitNightLights.Daylight());
-        ApplyDomeShader(bootProgress, JammingIntensity, powered, force: true);
+        ApplyDomeShader(JammingIntensity, force: true);
         ApplyDisplayFade(bootProgress);
+        // The screens are dark glass; the live pages are drawn over them. Blocks are lost when a template is cloned, so here.
+        var dark = new MaterialPropertyBlock();
+        dark.SetColor(ShaderIds.EmissionColor, Color.black);
+        for (int i = 0; i < panelBackplates.Length; i++)
+            if (panelBackplates[i] != null) panelBackplates[i].SetPropertyBlock(dark);
     }
 
     private void OnDestroy()
@@ -886,11 +1013,6 @@ internal sealed class Hx42CoffinController : MonoBehaviour
         {
             Object.Destroy(ownedDomeMaterial);
             ownedDomeMaterial = null;
-        }
-        if (ownedHudGlassMaterial != null)
-        {
-            Object.Destroy(ownedHudGlassMaterial);
-            ownedHudGlassMaterial = null;
         }
     }
 
@@ -933,7 +1055,6 @@ internal sealed class Hx42CoffinController : MonoBehaviour
         bool powered = intact && aircraft.Ignition;
         bool powerToggled = powered != lastPowered;
         lastPowered = powered;
-        panelGain = Mathf.Lerp(0.46f, 1.0f, Hx42CockpitNightLights.Daylight());
 
         float dt = Time.deltaTime;
         float prevBoot = bootProgress;
@@ -952,16 +1073,12 @@ internal sealed class Hx42CoffinController : MonoBehaviour
             if (openCanopyProxyRoot != null && openCanopyProxyRoot.activeSelf != wantPeek)
                 openCanopyProxyRoot.SetActive(wantPeek);
         }
+        if (wantPeek && lidHinge != null && lidHingeCopy != null)
+            lidHingeCopy.SetPositionAndRotation(lidHinge.position, lidHinge.rotation);
 
-        UpdateHoloAndAmbientMood(dt, powered || wantPeek, powered, jam);
-        ApplyDomeShader(bootProgress, jam, powered, force: bootChanged);
-
-        bool gainChanged = Mathf.Abs(panelGain - lastPanelGain) > 0.005f;
-        if (bootChanged || gainChanged)
-        {
-            lastPanelGain = panelGain;
-            ApplyDisplayFade(bootProgress);
-        }
+        UpdateMarks(powered, jam);
+        ApplyDomeShader(jam, force: bootChanged);
+        if (bootChanged) ApplyDisplayFade(bootProgress);
     }
 
     private void CachePilotRenderers()
@@ -978,9 +1095,17 @@ internal sealed class Hx42CoffinController : MonoBehaviour
             if (p == null) continue;
             Renderer[] found = p.GetComponentsInChildren<Renderer>(true);
             for (int r = 0; r < found.Length; r++)
-                if (found[r] != null) list.Add(found[r]);
+                if (found[r] != null && !IsFirstPersonBody(found[r].transform, p.transform)) list.Add(found[r]);
         }
         cachedPilotRenderers = list.ToArray();
+    }
+
+    // Core's close-up body lives inside the stock pilot it copies and shows itself to the cockpit camera only.
+    private static bool IsFirstPersonBody(Transform node, Transform pilot)
+    {
+        for (; node != null && node != pilot; node = node.parent)
+            if (node.name == "Boscali.CockpitPilot") return true;
+        return false;
     }
 
     private void SyncPilotBodyConcealment(bool refreshCache)
@@ -1005,12 +1130,14 @@ internal sealed class Hx42CoffinController : MonoBehaviour
                 if (pilotRecacheFrames < 3) pilotRecacheFrames++;
                 CachePilotRenderers();
             }
+            // seen from outside through the open hatch the pilot lies in the couch; inside, Core's close-up body stands in
+            bool show = openPeekActive;
             for (int i = 0; i < cachedPilotRenderers.Length; i++)
             {
                 Renderer r = cachedPilotRenderers[i];
                 if (r == null) continue;
-                if (!r.forceRenderingOff) r.forceRenderingOff = true;
-                if (r.enabled) r.enabled = false;
+                if (r.forceRenderingOff == show) r.forceRenderingOff = !show;
+                if (r.enabled != show) r.enabled = show;
             }
         }
         else if (anyEjected && !pilotRestoredOnEject)
@@ -1039,144 +1166,47 @@ internal sealed class Hx42CoffinController : MonoBehaviour
         return true;
     }
 
-    private void UpdateHoloAndAmbientMood(float dt, bool active, bool powered, float jam)
+    private void UpdateMarks(bool powered, float jam)
     {
-        bool shieldFiring = systems != null && systems.ShieldFiring;
-        bool herbst = propulsion != null && propulsion.HerbstActive;
-        float plasma = propulsion != null ? propulsion.PlasmaAfc01 : 0f;
-        Hx42CockpitMood mood = Hx42Domain.EvaluateCockpitMood(jam, shieldFiring, herbst, plasma);
-
-        if (holoGlobeTransform != null && active)
-        {
-            float spinRate = mood == Hx42CockpitMood.CombatRuby ? 56f : (mood == Hx42CockpitMood.PlasmaViolet ? 36f : 18f);
-            holoSpinDeg = Mathf.Repeat(holoSpinDeg + spinRate * dt, 360f);
-            Vector3 eul = aircraft.transform.eulerAngles;
-            float pitchCounter = Mathf.Clamp(Mathf.DeltaAngle(0f, eul.x) * 0.45f, -26f, 26f);
-            float rollCounter = Mathf.Clamp(-Mathf.DeltaAngle(0f, eul.z) * 0.45f, -32f, 32f);
-            float microBob = 3.2f * Mathf.Sin(Time.time * 1.8f);
-            holoGlobeTransform.localRotation = holoGlobeRestRot * Quaternion.Euler(pitchCounter + microBob, holoSpinDeg, rollCounter);
-        }
-
-        currentMoodTint = !powered && bootProgress <= 0.02f
-            ? StandbyDomeHudTint
-            : mood switch
-            {
-                Hx42CockpitMood.CombatRuby => new Color(1.00f, 0.28f, 0.34f, 1f),
-                Hx42CockpitMood.PlasmaViolet => new Color(0.58f, 0.44f, 0.98f, 1f),
-                _ => CyanHudTint,
-            };
-
-        if (Application.isBatchMode || GameManager.IsHeadless) return;
-
-        // NVG-grounded dynamic emission (~60% reduced multipliers so night URP bloom stays razor-clean!).
-        float pulse = 0.90f + 0.10f * Mathf.Sin(Time.time * (mood == Hx42CockpitMood.CombatRuby ? 12f : 2.8f));
-        float gain = active ? pulse * Mathf.Max(0.38f, bootProgress > 0.05f ? bootProgress : 0.55f) : 0.08f;
-        Color ribColor = mood switch
-        {
-            Hx42CockpitMood.CombatRuby => new Color(0.96f * gain, 0.10f * gain, 0.13f * gain, 1f),
-            Hx42CockpitMood.PlasmaViolet => new Color(0.54f * gain, 0.24f * gain, 1.04f * gain, 1f),
-            _ => new Color(0.13f * gain, 0.58f * gain, 0.76f * gain, 1f),
-        };
-        if (ambientRibsRenderer != null && ambientBlock != null)
-        {
-            ambientRibsRenderer.GetPropertyBlock(ambientBlock);
-            ambientBlock.SetColor(ShaderIds.EmissionColor, ribColor);
-            ambientRibsRenderer.SetPropertyBlock(ambientBlock);
-        }
-        if (holoGlobeRenderer != null && holoBlock != null)
-        {
-            Color hgCol = mood switch
-            {
-                Hx42CockpitMood.CombatRuby => new Color(1.10f * gain, 0.20f * gain, 0.20f * gain, 1f),
-                Hx42CockpitMood.PlasmaViolet => new Color(0.56f * gain, 0.44f * gain, 1.02f * gain, 1f),
-                _ => new Color(0.22f * gain, 0.86f * gain, 1.04f * gain, 1f),
-            };
-            holoGlobeRenderer.GetPropertyBlock(holoBlock);
-            holoBlock.SetColor(ShaderIds.EmissionColor, hgCol);
-            holoGlobeRenderer.SetPropertyBlock(holoBlock);
-        }
+        Hx42CockpitMood mood = Hx42Domain.EvaluateCockpitMood(jam, systems != null && systems.ShieldFiring,
+            propulsion != null && propulsion.HerbstActive, propulsion != null ? propulsion.PlasmaAfc01 : 0f);
+        marks = !powered && bootProgress <= 0.02f ? StandbyMarks
+            : mood == Hx42CockpitMood.CombatRuby ? CombatMarks
+            : mood == Hx42CockpitMood.PlasmaViolet ? PlasmaMarks : LinkedMarks;
     }
 
-    private void ApplyDomeShader(float t, float jam, bool powered, bool force)
+    private void ApplyDomeShader(float jam, bool force)
     {
         if (ownedDomeMaterial == null) return;
-
-        Color tint;
-        if (!powered && t <= 0.001f)
-        {
-            // Cold/unpowered passive electro-optical / open-canopy transparency (NEVER pitch-black!).
-            tint = PassiveColdTint;
-        }
-        else if (t < 0.12f)
-        {
-            float wake = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 0.12f, t));
-            tint = Color.Lerp(PassiveColdTint, BootIrisPeakTint, wake);
-        }
-        else
-        {
-            // 0..1.10 s hexagonal geodesic boot iris calibration sweep (0.16f -> 0.0f).
-            float sweep = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.12f, 1.0f, t));
-            tint = Color.Lerp(BootIrisPeakTint, ClearPassThroughTint, sweep);
-        }
-        tint.a = Mathf.Clamp(tint.a, 0f, MaxDomeAlpha);
-
-        if (ownedDomeMaterial.HasProperty(TintColorId))
-            ownedDomeMaterial.SetColor(TintColorId, currentMoodTint);
-
-        if (!force && Mathf.Abs(tint.a - appliedAlpha) < 1e-4f && Mathf.Abs(jam - appliedJam) < 1e-4f)
-            return;
-
-        appliedAlpha = tint.a;
+        ownedDomeMaterial.SetColor(TintColorId, marks);
+        if (!force && Mathf.Abs(jam - appliedJam) < 1e-4f) return;
         appliedJam = jam;
-
-        if (ownedDomeMaterial.HasProperty(BaseColorId)) ownedDomeMaterial.SetColor(BaseColorId, tint);
-        if (ownedDomeMaterial.HasProperty(BootProgressId)) ownedDomeMaterial.SetFloat(BootProgressId, t);
-        if (ownedDomeMaterial.HasProperty(AlertColorId))
-        {
-            Color alert = Color.Lerp(AmberAlertTint, RubyAlertTint, Mathf.InverseLerp(0.25f, 0.75f, jam));
-            ownedDomeMaterial.SetColor(AlertColorId, alert);
-        }
-        if (ownedDomeMaterial.HasProperty(JammingId)) ownedDomeMaterial.SetFloat(JammingId, jam);
+        ownedDomeMaterial.SetColor(AlertColorId, Color.Lerp(AmberAlertTint, RubyAlertTint, Mathf.InverseLerp(0.25f, 0.75f, jam)));
+        ownedDomeMaterial.SetFloat(JammingId, jam);
     }
 
     private void ApplyDisplayFade(float t)
     {
-        if (tacscreenRenderer != null)
+        if (tacscreenRenderer == null) return;
+        // Dim standby display level (0.20f) when cold/unpowered -> crisp 1.0f operational level.
+        float tacLvl = Mathf.Lerp(0.20f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.34f, t)));
+        if (tacLvl >= 0.999f)
         {
-            // Dim standby display level (0.20f) when cold/unpowered -> crisp 1.0f operational level.
-            float tacLvl = Mathf.Lerp(0.20f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.34f, t)));
-            if (tacLvl >= 0.999f)
+            if (tacBlockActive)
             {
-                if (tacBlockActive)
-                {
-                    tacscreenRenderer.SetPropertyBlock(null);
-                    tacBlockActive = false;
-                }
-            }
-            else if (tacBlock != null)
-            {
-                Color c = new Color(tacLvl, tacLvl, tacLvl, 1f);
-                tacscreenRenderer.GetPropertyBlock(tacBlock);
-                tacBlock.SetColor(BaseColorId, c);
-                tacBlock.SetColor(ShaderIds.Color, c);
-                tacBlock.SetColor(ShaderIds.EmissionColor, c);
-                tacscreenRenderer.SetPropertyBlock(tacBlock);
-                tacBlockActive = true;
+                tacscreenRenderer.SetPropertyBlock(null);
+                tacBlockActive = false;
             }
         }
-
-        if (panelBackplates != null && dispBlock != null)
+        else if (tacBlock != null)
         {
-            float e = Mathf.Lerp(0.18f, 0.92f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.10f, 0.52f, t))) * panelGain;
-            Color em = new Color(e, e, e, 1f);
-            for (int i = 0; i < panelBackplates.Length; i++)
-            {
-                Renderer r = panelBackplates[i];
-                if (r == null) continue;
-                r.GetPropertyBlock(dispBlock);
-                dispBlock.SetColor(ShaderIds.EmissionColor, em);
-                r.SetPropertyBlock(dispBlock);
-            }
+            Color c = new Color(tacLvl, tacLvl, tacLvl, 1f);
+            tacscreenRenderer.GetPropertyBlock(tacBlock);
+            tacBlock.SetColor(ShaderIds.BaseColor, c);
+            tacBlock.SetColor(ShaderIds.Color, c);
+            tacBlock.SetColor(ShaderIds.EmissionColor, c);
+            tacscreenRenderer.SetPropertyBlock(tacBlock);
+            tacBlockActive = true;
         }
     }
 }
@@ -1193,7 +1223,7 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
 {
     private const float CenterCanvasW = 768f;
     private const float CenterCanvasH = 328f;
-    private const float CenterWorldW = 0.330f;
+    private const float CenterWorldW = 0.380f;   // fills the 0.400 m glass to its titanium lip, same aspect
 
     private const float SideCanvasW = 384f;
     private const float SideCanvasH = 344f;
@@ -1366,10 +1396,31 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         Vector3 dirToPilot = normals != null && normals.Length > 0 ? panel.TransformDirection(normals[0]) :
             parallel != null ? -parallel.forward : -panel.forward;
         if (Vector3.Dot(dirToPilot, aircraftRoot.forward) > 0f) dirToPilot = -dirToPilot;
-        host.transform.rotation = Quaternion.LookRotation(-dirToPilot, aircraftRoot.up);
+        host.transform.rotation = Quaternion.LookRotation(-dirToPilot, GlassUp(panel, mesh, aircraftRoot.up));
         Vector3 center = mesh != null ? panel.TransformPoint(mesh.bounds.center) : panel.position;
         host.transform.position = center + dirToPilot.normalized * normalOffset;
         return host.transform;
+    }
+
+    // The glass's own up, bottom edge (uv.y 0) to top (uv.y 1): a folded wing screen is not square to the aircraft's up.
+    private static Vector3 GlassUp(Transform panel, Mesh mesh, Vector3 fallback)
+    {
+        if (mesh == null || !mesh.isReadable) return fallback;
+        Vector3[] v = mesh.vertices;
+        Vector2[] uv = mesh.uv;
+        if (v.Length == 0 || uv.Length != v.Length) return fallback;
+        Vector3 top = Vector3.zero, bottom = Vector3.zero;
+        float wt = 0f, wb = 0f;
+        for (int i = 0; i < v.Length; i++)
+        {
+            top += v[i] * uv[i].y;
+            bottom += v[i] * (1f - uv[i].y);
+            wt += uv[i].y;
+            wb += 1f - uv[i].y;
+        }
+        if (wt < 1e-4f || wb < 1e-4f) return fallback;
+        Vector3 up = panel.TransformDirection(top / wt - bottom / wb);
+        return up.sqrMagnitude > 1e-10f ? up : fallback;
     }
 
     private static TextMeshPro CreateClockText(string name, Transform host, float scale, int layer)

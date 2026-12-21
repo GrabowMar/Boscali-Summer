@@ -62,6 +62,15 @@ internal static class AudioSystemTests
                 "distant non-loop beyond maxDistance defers to missile exemption check");
         });
 
+        TestRunner.Run("AudioCullingRules wakes only loops that were running, never a gun's firing loop", () =>
+        {
+            TestRunner.Assert(AudioCullingRules.ResumeOnWake(wasPlaying: true, playOnAwake: false, isWeapon: false), "running engine loop resumes");
+            TestRunner.Assert(AudioCullingRules.ResumeOnWake(wasPlaying: false, playOnAwake: true, isWeapon: false), "play-on-awake ambience resumes");
+            TestRunner.Assert(!AudioCullingRules.ResumeOnWake(wasPlaying: false, playOnAwake: false, isWeapon: false), "idle loop stays silent");
+            TestRunner.Assert(!AudioCullingRules.ResumeOnWake(wasPlaying: false, playOnAwake: false, isWeapon: true), "idle gun stays silent");
+            TestRunner.Assert(!AudioCullingRules.ResumeOnWake(wasPlaying: true, playOnAwake: false, isWeapon: true), "mid-burst gun is not restarted");
+        });
+
         TestRunner.Run("MissileThreatRules maps custom seeker names to valid ThreatList keys and guards seekerMode 0", () =>
         {
             TestRunner.AssertEqual("IR", MissileThreatRules.ResolveFallbackSeekerKey("IIR"), "Imaging IR maps to IR");

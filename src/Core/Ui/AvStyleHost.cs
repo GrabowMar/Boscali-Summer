@@ -30,7 +30,7 @@ public static class AvStyleHost
     private static string customPaletteText;
     private static bool customTextOverridden;
 
-    public static AvThemeId Theme { get; private set; } = AvThemeId.Portal;
+    public static AvThemeId Theme { get; private set; } = AvThemeId.Tactical;
     public static int FuiGeneration { get; private set; }
     public static int CustomGeneration { get; private set; }
 

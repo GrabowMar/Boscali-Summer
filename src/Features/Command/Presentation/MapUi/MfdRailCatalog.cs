@@ -78,8 +78,6 @@ internal static class MfdRailCatalog
         return new MfdRailEntry(code, PrettyName(code), NeutralGlyph, MfdRailGroup.Aux, 10);
     }
 
-    public static bool OffRail(string code) => false;
-
     public static string GroupName(MfdRailGroup group)
     {
         switch (group)

@@ -51,31 +51,48 @@ internal sealed partial class SettingsMfdPanel
             "SYSTEMS and RULES belong to the host. Every player in the session runs them, and a joining player gets " +
             "their own values back on leaving. THIS PILOT settings stay each player's own: display, HUD, controls, sound.");
 
+        bool init = false, lastServer = false, lastOnline = false, lastSilent = false;
+        int lastPeers = -1, lastOdd = -1, lastShared = -1, lastSysCount = -1;
+        string lastDisabled = null, lastHostVer = null;
+
         void Refresh()
         {
             bool server = GameAccess.IsServer();
             bool online = GameManager.gameState == GameState.Multiplayer;
+            string disabled = MissionProfile.DisabledList ?? "";
+            int sysCount = Systems != null ? Systems.Length : 0;
+            int peers = server && online ? SessionState.Peers : -1;
+            int odd = server && online ? SessionState.PeersOnOtherVersion : -1;
+            int shared = server ? (registry != null ? registry.HostEntries.Count : 0) : SessionState.HostValues;
+            bool silent = !server && SessionState.HostSilent;
+            string hostVersion = !server ? (SessionState.HostVersion ?? "") : "";
+            if (init && server == lastServer && online == lastOnline && disabled == lastDisabled &&
+                sysCount == lastSysCount && peers == lastPeers && odd == lastOdd && shared == lastShared &&
+                silent == lastSilent && hostVersion == lastHostVer)
+                return;
+            init = true;
+            lastServer = server; lastOnline = online; lastDisabled = disabled;
+            lastSysCount = sysCount; lastPeers = peers; lastOdd = odd;
+            lastShared = shared; lastSilent = silent; lastHostVer = hostVersion;
+
             string off = SystemsOffText();
             stats.Set(0, !online ? (server ? "SOLO" : "OFFLINE") : server ? "HOST" : "CLIENT");
             if (server)
             {
-                int odd = SessionState.PeersOnOtherVersion;
-                stats.SetKey(1, "PEERS"); stats.Set(1, online ? SessionState.Peers.ToString(CultureInfo.InvariantCulture) : "—");
+                stats.SetKey(1, "PEERS"); stats.Set(1, online ? peers.ToString(CultureInfo.InvariantCulture) : "—");
                 stats.SetKey(2, "MISMATCH"); stats.Set(2, online ? odd.ToString(CultureInfo.InvariantCulture) : "—", null, odd > 0 ? AvState.Caution : AvState.Ready);
-                stats.SetKey(3, "SHARED"); stats.Set(3, (registry != null ? registry.HostEntries.Count : 0).ToString(CultureInfo.InvariantCulture), "rules");
+                stats.SetKey(3, "SHARED"); stats.Set(3, shared.ToString(CultureInfo.InvariantCulture), "rules");
                 status.Set(!online ? "Single player. You are the host. " + off
                     : odd > 0 ? odd + (odd == 1 ? " player runs" : " players run") + " another Boscali Summer version, so what they see can differ. " + off
                     : "Players with Boscali Summer follow your SYSTEMS and RULES. " + off,
                     odd > 0 ? AvState.Caution : AvState.Inert);
                 return;
             }
-            bool silent = SessionState.HostSilent;
-            string hostVersion = SessionState.HostVersion;
             stats.SetKey(1, "HOST"); stats.Set(1, !online ? "—" : silent ? "NO MOD" : hostVersion.Length > 0 ? hostVersion : "…",
                 null, silent ? AvState.Caution : AvState.Ready);
             stats.SetKey(2, "MATCH"); stats.Set(2, !online || silent || hostVersion.Length == 0 ? "—" : hostVersion == Plugin.PluginVersion ? "YES" : "NO",
                 null, online && hostVersion.Length > 0 && hostVersion != Plugin.PluginVersion ? AvState.Caution : AvState.Ready);
-            stats.SetKey(3, "SHARED"); stats.Set(3, SessionState.HostValues.ToString(CultureInfo.InvariantCulture), "rules");
+            stats.SetKey(3, "SHARED"); stats.Set(3, shared.ToString(CultureInfo.InvariantCulture), "rules");
             status.Set(!online ? "Not in a session." + (off.Length > 0 ? " " + off : "")
                 : silent ? "The host runs no Boscali Summer, or one too old to answer. Features that need the host stay off."
                 : "You follow the host's SYSTEMS and RULES. " + off,
@@ -124,14 +141,18 @@ internal sealed partial class SettingsMfdPanel
 
         var grid = flow.Add(new SetToggleGrid(flow.Content));
         var cells = new SetToggleBar[shown.Count];
+        var shortLabels = new string[shown.Count];
+        int stagedVersion = 0;
         for (int i = 0; i < shown.Count; i++)
         {
             ModuleMetadata system = shown[i];
-            cells[i] = grid.Add(new SetToggleBar(grid.Rect, system.DisplayName, () => !stagedOff.Contains(system.Id), _ =>
+            string label = shortLabels[i] = SystemLabel(system);
+            cells[i] = grid.Add(new SetToggleBar(grid.Rect, label, () => !stagedOff.Contains(system.Id), _ =>
             {
                 if (!HostAuthority() || MissionProfile.RequiredOff(system.Id)) return;
                 if (!stagedOff.Remove(system.Id)) stagedOff.Add(system.Id);
-                Echo(system.DisplayName + ": " + (stagedOff.Contains(system.Id) ? "OFF" : "ON") + ". Apply to take effect.");
+                stagedVersion++;
+                Echo(label + ": " + (stagedOff.Contains(system.Id) ? "OFF" : "ON") + ". Apply to take effect.");
             }));
         }
 
@@ -143,14 +164,33 @@ internal sealed partial class SettingsMfdPanel
                 stagedOff.Clear();
                 for (int i = 0; i < shown.Count; i++)
                     if (!MissionProfile.AllowsModule(shown[i].Id)) stagedOff.Add(shown[i].Id);
+                stagedVersion++;
             }, AvButtonStyle.Quiet, AvIcon.X));
         AvTip.Set(row.Controls[0].Rect, BoscaliMission.OwnRules
             ? "Switch the systems now for every player. This mission has its own rules, so your default for other missions stays. The panel reloads."
             : "Switch the systems now for every player and keep this as the default for the next missions. The panel reloads.");
 
+        bool sysInit = false, lastHost = false;
+        string lastDisabledList = null;
+        int lastStagedVersion = -1;
+        ulong lastRequiredMask = 0UL;
+
         void Refresh()
         {
             bool host = HostAuthority();
+            string disabledList = MissionProfile.DisabledList ?? "";
+            ulong requiredMask = 0UL;
+            for (int i = 0; i < shown.Count && i < 64; i++)
+                if (MissionProfile.RequiredOff(shown[i].Id)) requiredMask |= 1UL << i;
+            if (sysInit && host == lastHost && disabledList == lastDisabledList &&
+                stagedVersion == lastStagedVersion && requiredMask == lastRequiredMask)
+                return;
+            sysInit = true;
+            lastHost = host;
+            lastDisabledList = disabledList;
+            lastStagedVersion = stagedVersion;
+            lastRequiredMask = requiredMask;
+
             if (!host)
             {
                 stagedOff.Clear();
@@ -159,16 +199,21 @@ internal sealed partial class SettingsMfdPanel
             }
             for (int i = 0; i < cells.Length; i++)
             {
-                string id = shown[i].Id;
-                bool required = MissionProfile.RequiredOff(id);
+                ModuleMetadata system = shown[i];
+                string id = system.Id;
+                bool required = i < 64 ? (requiredMask & (1UL << i)) != 0UL : MissionProfile.RequiredOff(id);
                 cells[i].Interactable = host && !required;
-                AvTip.Set(cells[i].Rect, required ? "Off for this mission. It needs content or rules the mission does not have."
+                string stateTip = required ? "Off for this mission. It needs content or rules the mission does not have."
                     : !host ? MfdStrings.Settings.Locked("Set by the host for every player.")
-                    : MissionProfile.AllowsModule(id) ? "Running now for every player." : "Off now for every player.");
+                    : MissionProfile.AllowsModule(id) ? "Running now for every player." : "Off now for every player.";
+                string shortName = shortLabels[i];
+                string fullTip = shortName != system.DisplayName ? system.DisplayName + ". " + stateTip : stateTip;
+                AvTip.Set(cells[i].Rect, fullTip);
                 cells[i].Refresh();
             }
             bool dirty = host && Dirty();
             row.Controls[0].Interactable = dirty;
+            row.Controls[1].Interactable = dirty;
             row.SetShown(host);
             note.Set(!host ? "Set by the host. Your own choice comes back when you leave the session."
                 : dirty ? "Changes are staged. APPLY switches them for every player now."
@@ -176,6 +221,24 @@ internal sealed partial class SettingsMfdPanel
         }
         Refresh();
         flow.Ticker.Add(page, AvTickRate.Slow, Refresh);
+    }
+
+    private static string SystemLabel(ModuleMetadata system)
+    {
+        if (system == null) return "";
+        switch (system.Id)
+        {
+            case "living-war": return "Living war";
+            case "events": return "World events";
+            case "trenches": return "Trench networks";
+            case "air-survival": return "AI air survival";
+            case "combat": return "Combat & EMCON";
+            case "urban-combat": return "Urban combat";
+            default:
+                string name = system.DisplayName ?? system.Id ?? "";
+                int colon = name.IndexOf(':');
+                return colon > 0 ? name.Substring(0, colon) : name;
+        }
     }
 
     private void ApplySystems(List<ModuleMetadata> shown, HashSet<string> stagedOff)
@@ -310,10 +373,23 @@ internal sealed partial class SettingsMfdPanel
             Changed();
         });
         grid.Add(cell);
+        bool init = false, lastAvail = false;
+        string lastTip = null;
         void Refresh()
         {
-            cell.Interactable = RowInteractive(row);
-            AvTip.Set(cell.Rect, cell.Interactable ? row.Help : RowReason(row));
+            bool avail = RowInteractive(row);
+            cell.Interactable = avail;
+            if (!init || avail != lastAvail || !avail)
+            {
+                string tip = avail ? row.Help : RowReason(row);
+                if (!init || tip != lastTip)
+                {
+                    lastTip = tip;
+                    AvTip.Set(cell.Rect, tip);
+                }
+                init = true;
+                lastAvail = avail;
+            }
             cell.Refresh();
         }
         Refresh();
@@ -324,7 +400,7 @@ internal sealed partial class SettingsMfdPanel
     {
         Ring(flow, dials, page, row.Label, () => row.ValueText,
             () => row.Level01 >= 0f ? Mathf.Clamp01(row.Level01) : TryPercent(row.ValueText, out float v) ? Mathf.Clamp01(v) : 0f,
-            null,
+            norm => { table.SetNormalized(row.Id, norm); table.Refresh(); },
             d => { table.Step(row.Id, d); table.Refresh(); },
             row.Help, () => RowInteractive(row), () => RowReason(row));
     }

@@ -23,6 +23,7 @@ public sealed class AvControl : MonoBehaviour
     private TMP_Text text, glyph;
     private AvHit hit;
     private string classes, baseClass;
+    private AvIcon currentIcon;
     private float customGlyphSize;
     private bool hover, pressed, latched, armed, interactable = true, iconRight, iconOnly, groupGlyph, flat, seatDirty;
     private Color? accent;
@@ -41,6 +42,7 @@ public sealed class AvControl : MonoBehaviour
 
     public RectTransform Rect => (RectTransform)transform;
     public event Action Clicked;
+    internal Action LabelChanged;
 
     public static AvControl Make(RectTransform parent, Spec spec, string cssClass = "control") =>
         Make(parent, spec, cssClass, null);
@@ -69,6 +71,7 @@ public sealed class AvControl : MonoBehaviour
         float iconSz = isTab ? 14f : AvGridTokens.IconInline;
         if (spec.Icon != AvIcon.None)
         {
+            c.currentIcon = spec.Icon;
             c.glyph = AvIcons.Make(root, spec.Icon, iconSz, Color.white);
             c.iconRight = spec.IconRight && !string.IsNullOrEmpty(spec.Label);
             c.iconOnly = string.IsNullOrEmpty(spec.Label);
@@ -80,7 +83,6 @@ public sealed class AvControl : MonoBehaviour
         }
         c.text = AvText.Make(root, "Label", AvTextRole.Label, spec.Label, TextAlignmentOptions.Center);
         skin?.Match(c.text);
-        if (skin == null) AvText.Size(c.text, 14f);
         AvText.Fit(c.text, !isTab);
         AvLay.Fill(c.text.rectTransform);
         bool hasInlineIcon = c.glyph != null && !c.iconOnly;
@@ -148,6 +150,7 @@ public sealed class AvControl : MonoBehaviour
                 }
             }
             SeatGlyph();
+            LabelChanged?.Invoke();
         }
     }
 
@@ -156,7 +159,7 @@ public sealed class AvControl : MonoBehaviour
 
     private void SeatGlyph()
     {
-        if (seatDirty || !groupGlyph || iconOnly || !isActiveAndEnabled) return;
+        if (seatDirty || !groupGlyph || iconOnly || !gameObject.activeInHierarchy) return;
         seatDirty = true;
         if (pendingSeats.Count == 0) Canvas.preWillRenderCanvases += PlacePendingGlyphs;
         pendingSeats.Add(this);
@@ -204,7 +207,7 @@ public sealed class AvControl : MonoBehaviour
             AvControl c = pendingSeats[i];
             if (c == null) continue;
             c.seatDirty = false;
-            if (c.isActiveAndEnabled && !c.iconOnly) c.PlaceGlyph();
+            if (c.gameObject.activeInHierarchy && !c.iconOnly) c.PlaceGlyph();
         }
         pendingSeats.Clear();
     }
@@ -226,7 +229,10 @@ public sealed class AvControl : MonoBehaviour
         float iconWidth = glyph.rectTransform.sizeDelta.x;
         float labelWidth = Mathf.Min(AvText.Width(text), Mathf.Max(0f, t.rect.width));
         float x = Mathf.Max(3f, centre - labelWidth * .5f - iconWidth - 4f);
-        glyph.rectTransform.anchoredPosition = new Vector2(x, 0f);
+        RectTransform g = glyph.rectTransform;
+        Vector2 pos = g.anchoredPosition;
+        if (Mathf.Abs(pos.x - x) > 0.05f || Mathf.Abs(pos.y) > 0.05f)
+            g.anchoredPosition = new Vector2(x, 0f);
     }
 
     // Flat: no outline box; the lit state is a faint face with a rail underneath (map toolbar toggles).
@@ -239,20 +245,24 @@ public sealed class AvControl : MonoBehaviour
 
     public void SetGlyphSize(float size)
     {
+        if (Mathf.Approximately(customGlyphSize, size)) return;
         customGlyphSize = size;
-        if (glyph != null && size > 0f) glyph.fontSize = size;
+        if (glyph != null && size > 0f && !Mathf.Approximately(glyph.fontSize, size)) glyph.fontSize = size;
         hasCachedW = false;
     }
 
     public void SetIcon(AvIcon icon)
     {
-        if (glyph != null && icon != AvIcon.None)
-        {
-            float size = customGlyphSize > 0f ? customGlyphSize : AvGridTokens.IconInline;
-            AvIcons.Set(glyph, icon, size);
-            glyph.color = text.color;
-            hasCachedW = false;
-        }
+        if (glyph == null || icon == AvIcon.None) return;
+        float size = customGlyphSize > 0f ? customGlyphSize : AvGridTokens.IconInline;
+        FontStyles gw = baseClass != "tab" && classes.Contains("primary") ? FontStyles.Bold : FontStyles.Normal;
+        if (currentIcon == icon && Mathf.Approximately(glyph.fontSize, size) && glyph.fontStyle == gw)
+            return;
+        currentIcon = icon;
+        AvIcons.Set(glyph, icon, size);
+        if (glyph.fontStyle != gw) glyph.fontStyle = gw;
+        if (glyph.color != text.color) glyph.color = text.color;
+        hasCachedW = false;
     }
 
     public void SingleLine()
@@ -274,8 +284,12 @@ public sealed class AvControl : MonoBehaviour
 
     public void SetLabelInsets(float left, float top, float right, float bottom)
     {
-        text.rectTransform.offsetMin = new Vector2(left, bottom);
-        text.rectTransform.offsetMax = new Vector2(-right, -top);
+        RectTransform rt = text.rectTransform;
+        Vector2 nextMin = new Vector2(left, bottom);
+        Vector2 nextMax = new Vector2(-right, -top);
+        if (rt.offsetMin == nextMin && rt.offsetMax == nextMax) return;
+        rt.offsetMin = nextMin;
+        rt.offsetMax = nextMax;
         hasCachedW = false;
         SeatGlyph();
     }
@@ -379,19 +393,28 @@ public sealed class AvControl : MonoBehaviour
         if (frame.TacticalCut != cut) { frame.TacticalCut = cut; frame.SetVerticesDirty(); }
         if (tabOrSegment && interactable && latched && hover && !pressed)
             back = Color.Lerp(back, ink, .08f);
-        frame.Shade = tabOrSegment || flat ? 0f : .07f;
+        float nextShade = tabOrSegment || flat ? 0f : .07f;
+        if (!Mathf.Approximately(frame.Shade, nextShade)) { frame.Shade = nextShade; frame.SetVerticesDirty(); }
         frame.SetTopSpecular(!flat && !tabOrSegment && interactable && !pressed && back.a > .75f
             ? AvInk.Ink.WithAlpha(primary ? .20f : .045f) : Color.clear);
-        frame.Stroke = edge.a > 0f ? 1f : 0f;
+        float nextStroke = edge.a > 0f ? 1f : 0f;
+        if (!Mathf.Approximately(frame.Stroke, nextStroke)) { frame.Stroke = nextStroke; frame.SetVerticesDirty(); }
         // Dark ink on the bright primary fill renders hair-thin in SDF at 12px; bold dilation keeps it legible.
+        bool styleChanged = false;
         FontStyles weight = !isTab && primary ? text.fontStyle | FontStyles.Bold : text.fontStyle & ~FontStyles.Bold;
-        if (text.fontStyle != weight) { text.fontStyle = weight; hasCachedW = false; }
+        if (text.fontStyle != weight) { text.fontStyle = weight; hasCachedW = false; styleChanged = true; }
+        if (glyph != null)
+        {
+            FontStyles gw = !isTab && primary ? FontStyles.Bold : FontStyles.Normal;
+            if (glyph.fontStyle != gw) { glyph.fontStyle = gw; styleChanged = true; }
+        }
         Color railColor = primary && !latched && !armed ? Color.clear
             : railInk ?? (s.Rail.HasValue ? AvStyleHost.Resolve(s.Rail, Color.clear) : Color.clear);
         if (!interactable) railColor = railColor.WithAlpha(railColor.a * .55f);
 
         targetBack = back; targetEdge = edge; targetInk = ink; targetRail = railColor;
-        if (!hasPainted || !Application.isPlaying || AvMotion.ReducedMotion || !isActiveAndEnabled)
+        if (groupGlyph && !iconOnly && (styleChanged || !hasPainted)) SeatGlyph();
+        if (!hasPainted || !Application.isPlaying || AvMotion.ReducedMotion || !gameObject.activeInHierarchy)
         {
             curBack = back; curEdge = edge; curInk = ink; curRail = railColor;
             hasPainted = true;
@@ -409,9 +432,9 @@ public sealed class AvControl : MonoBehaviour
     private void ApplyPaint(Color back, Color edge, Color ink, Color railColor)
     {
         frame.Paint(back, edge);
-        text.color = ink;
-        if (glyph != null) glyph.color = ink;
-        rail.color = railColor;
+        if (text.color != ink) text.color = ink;
+        if (glyph != null && glyph.color != ink) glyph.color = ink;
+        if (rail.color != railColor) rail.color = railColor;
     }
 }
 
@@ -424,7 +447,11 @@ public sealed class AvButtons : AvPart
     {
         Rect = AvLay.Child(parent, "Buttons");
         Controls = new AvControl[specs.Length];
-        for (int i = 0; i < specs.Length; i++) Controls[i] = AvControl.Make(Rect, specs[i]);
+        for (int i = 0; i < specs.Length; i++)
+        {
+            Controls[i] = AvControl.Make(Rect, specs[i]);
+            Controls[i].LabelChanged += Changed;
+        }
     }
 
     private int Columns(float width)

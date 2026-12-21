@@ -127,7 +127,6 @@ internal sealed partial class OpsSitesPanel
         bool hasOrigin = false;
         float ox = 0f, oz = 0f;
         float maxRangeM = c.NoFob || def.Family == WarOpsFamily.Space ? 0f : scaled.RangeM;
-        float passEta = 0f;
 
         if (def.Family == WarOpsFamily.Space)
         {
@@ -172,7 +171,7 @@ internal sealed partial class OpsSitesPanel
             originZ: oz,
             maxRangeM: maxRangeM,
             aoeRadiusM: ActionAoeRadiusM(in def),
-            passEtaSeconds: passEta,
+            passEtaSeconds: 0f,
             title: MixedTitle(def.Label) + " · " + OpsEconomy.FormatOp(cost)));
     }
 

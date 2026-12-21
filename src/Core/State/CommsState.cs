@@ -1,5 +1,4 @@
 using System;
-using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.State;
 
@@ -11,11 +10,10 @@ internal static class CommsState
     internal static class PlotScreen
     {
         private static Func<bool> on;
-        private static Func<AvFlow, AvPart[]> build;
         private static Func<bool> getShowOnMap;
         private static Action<bool> setShowOnMap;
 
-        public static bool Available => build != null;
+        public static bool Available => on != null;
         public static bool On => on != null && on();
 
         public static bool ShowOnMap
@@ -26,12 +24,10 @@ internal static class CommsState
 
         public static void Bind(
             Func<bool> isOn,
-            Func<AvFlow, AvPart[]> onBuild,
             Func<bool> onGetShowOnMap,
             Action<bool> onSetShowOnMap)
         {
             on = isOn;
-            build = onBuild;
             getShowOnMap = onGetShowOnMap;
             setShowOnMap = onSetShowOnMap;
         }
@@ -39,7 +35,6 @@ internal static class CommsState
         public static void Unbind()
         {
             on = null;
-            build = null;
             getShowOnMap = null;
             setShowOnMap = null;
         }

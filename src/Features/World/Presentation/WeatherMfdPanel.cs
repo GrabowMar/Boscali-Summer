@@ -23,11 +23,13 @@ internal sealed class WeatherMfdPanel : MfdPage
     private EnvForecastRow[] forecastRows;
     private int sunEventMinutes = int.MinValue;
     private string sunEventName;
+    private int cachedNextKm = int.MinValue;
+    private string cachedNextText;
     private string footerStory, footerText;
     private bool footerHeld, footerManual;
 
     public WeatherMfdPanel(WeatherSettings config, WeatherManager manager)
-        : base(MfdSlots.Weather, MfdStrings.Weather.Title, "BoscaliWeather.Screen", false, MfdMount.Host)
+        : base(MfdSlots.Weather, MfdStrings.Weather.Title, "BoscaliWeather.Screen", false, MfdMount.Host | MfdMount.Wrap)
     {
         Rail = new MfdRailInfo(MfdStrings.Weather.Title, AvIcon.Cloud, MfdRailGroup.System, 1);
         settings = config;
@@ -35,19 +37,29 @@ internal sealed class WeatherMfdPanel : MfdPage
     }
 
     public override bool Enabled => settings.Enabled.Value && MissionProfile.AllowsModule("weather");
+    protected override float RefreshInterval => 0.75f;
 
     protected override void Clear()
     {
         view = null;
         data.Forecast = null;
         forecastRows = null;
+        cachedNextKm = int.MinValue;
+        cachedNextText = null;
+        footerText = null;
     }
 
     protected override RectTransform Build(RectTransform host, float height)
     {
-        view = new WeatherEnvView(host, Code, AvTokens.PanelWidth, height);
+        view = new WeatherEnvView(host, Code, AvTokens.PanelWidth, height, OpenConsole);
+        Console = view.Console;
         view.Finish();
         return null;
+    }
+
+    private void OpenConsole()
+    {
+        if (weather != null) weather.ToggleConsole();
     }
 
     public override void Refresh()
@@ -72,14 +84,11 @@ internal sealed class WeatherMfdPanel : MfdPage
 
         bool hasBrief = weather.TryBriefing(out EnvBriefing brief);
         string skyName = hasBrief ? brief.SkyName : regime.Name;
-        float deck = built ? localPoint.CloudBase : weather.CurrentCloudHeight;
-        float cloudTop = built ? localPoint.CloudTop : deck + 1500f;
-        cloudTop = Mathf.Max(deck + 500f, cloudTop);
-
-        if (built) { deck = localPoint.NativeDeck; cloudTop = Mathf.Max(deck + 500f, localPoint.NativeDeckTop); }
+        float deck = built ? localPoint.NativeDeck : weather.CurrentCloudHeight;
+        float cloudTop = Mathf.Max(deck + 500f, built ? localPoint.NativeDeckTop : deck + 1500f);
 
         WeatherForecast.FormatWind(weather.CurrentWindVelocity.x, weather.CurrentWindVelocity.z,
-            out float kts, out int towards, out int from);
+            out float kts, out _, out int from);
 
         CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
         Camera camera = cameraState != null ? cameraState.mainCamera : null;
@@ -89,7 +98,14 @@ internal sealed class WeatherMfdPanel : MfdPage
         LunarData lunar = weather.GetLunarData();
 
         bool held = !hasBrief || brief.Held;
-        string nextText = held ? MfdStrings.Weather.Held : brief.NextKm >= 0f ? MfdStrings.Weather.KmFormat2(AvNum.Fixed(brief.NextKm, 0)) : MfdStrings.Weather.ClearUpper;
+        int nextKmKey = held ? -2 : brief.NextKm >= 0f ? Mathf.RoundToInt(brief.NextKm) : -1;
+        if (cachedNextKm != nextKmKey || cachedNextText == null)
+        {
+            cachedNextKm = nextKmKey;
+            cachedNextText = nextKmKey == -2 ? MfdStrings.Weather.Held
+                : nextKmKey >= 0 ? MfdStrings.Weather.KmFormat2(AvNum.Fixed(nextKmKey, 0))
+                : MfdStrings.Weather.ClearUpper;
+        }
         float nextFrac = held || brief.NextKm < 0f ? 0f : Mathf.Clamp01(1f - brief.NextKm / 150f);
         string story = hasBrief ? brief.Story : null;
         bool manual = weather.IsManualOverride;
@@ -97,23 +113,22 @@ internal sealed class WeatherMfdPanel : MfdPage
         if (footerText == null || footerHeld != held || footerManual != manual || footerStory != footerKey)
         {
             footerHeld = held; footerManual = manual; footerStory = footerKey;
-            footerText = manual ? MfdStrings.Weather.HeldCtrlO(regime.Name) : held ? MfdStrings.Weather.HeldTapePaused : MfdStrings.Weather.Tape(story);
+            footerText = manual ? MfdStrings.Weather.HeldCtrlO(regime.Name)
+                : held ? string.Empty
+                : MfdStrings.Weather.Tape(story);
         }
 
-        data.Next = nextText;
+        data.Next = cachedNextText;
         data.NextFrac = nextFrac;
         data.Footer = footerText;
         data.FooterState = manual ? AvState.Caution : AvState.Info;
         data.Regime = regime.Type;
         data.Code = regime.Code;
         data.Name = skyName;
-        data.Metar = hasBrief ? brief.Metar : (built ? WeatherMetar.Line(localPoint) : "");
         data.Story = hasBrief ? brief.Story : "";
-        data.Role = hasBrief ? brief.Role : "";
         data.NextMarker = hasBrief ? brief.NextMarker : "";
         data.ForecastHeld = hasBrief && brief.Held;
         data.AtPosition = hasBrief && brief.AtPosition;
-        data.Briefing = regime.TacticalBriefing;
         data.Cover = built ? localPoint.SkyCover : cond;
         data.Deck = deck;
         data.Top = cloudTop;
@@ -123,7 +138,6 @@ internal sealed class WeatherMfdPanel : MfdPage
         data.Turbulence = weather.CurrentTurbulence;
         data.WindKts = kts;
         data.WindFrom = from;
-        data.WindTo = towards;
         data.HasCamera = camera != null;
         data.CameraAlt = cameraAltitude;
         data.AirDensity = LevelInfo.GetAirDensity(cameraAltitude);
@@ -133,7 +147,6 @@ internal sealed class WeatherMfdPanel : MfdPage
         data.ViewMoisture = hasViewAir ? viewAir.Condensation01 : 0f;
         data.ViewTemperature = hasViewAir ? viewAir.TemperatureC : 0f;
         data.SunElevation = solar.ElevationDegrees;
-        data.SunAzimuth = solar.AzimuthDegrees;
         data.TimeOfDay = level.timeOfDay;
         data.Sunrise = solar.SunriseHour;
         data.Sunset = solar.SunsetHour;
@@ -148,7 +161,6 @@ internal sealed class WeatherMfdPanel : MfdPage
         }
         data.MoonPhase = lunar.PhaseName;
         data.MoonLit = lunar.IlluminationFraction;
-        data.MoonGlow = lunar.MoonlightIntensity;
         data.MoonWaxing = lunar.PhaseName.StartsWith("Waxing", StringComparison.Ordinal) ||
                          lunar.PhaseName.StartsWith("First", StringComparison.Ordinal);
         data.Moonless = lunar.IsMoonless;
@@ -170,8 +182,6 @@ internal sealed class WeatherMfdPanel : MfdPage
                 row.Regime = steps[i].Regime.Type;
                 row.Code = steps[i].Regime.Code;
                 row.Rain = steps[i].RainProbability;
-                row.Cover = steps[i].Regime.TargetConditions;
-                row.Deck = steps[i].Regime.TargetCloudHeight;
             }
             data.Forecast = forecastRows;
         }

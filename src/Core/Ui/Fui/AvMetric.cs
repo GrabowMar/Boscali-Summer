@@ -14,7 +14,7 @@ public sealed class AvMetric : AvPart
     private AvState state = AvState.Ready;
     private string shownValue, shownUnit;
     private AvSlot lastSlot;
-    private bool placed;
+    private bool placed, showGauge = true;
 
     public AvMetric(RectTransform parent, string keyText, AvGaugeShape shape = AvGaugeShape.Bar)
     {
@@ -57,7 +57,7 @@ public sealed class AvMetric : AvPart
             AvLay.Place(unit.rectTransform, stacked ? PadX : PadX + w - unitW, onKey ? 5f : stacked ? 40f : 28f,
                 stacked ? w : unitW, 16f);
         }
-        AvLay.Place(gauge.rectTransform, PadX, s.H - 7f, w, 3f);
+        if (showGauge) AvLay.Place(gauge.rectTransform, PadX, s.H - 7f, w, 3f);
     }
 
     public void Set(string v, string u, float fill01, AvState st = AvState.Ready)
@@ -65,8 +65,16 @@ public sealed class AvMetric : AvPart
         bool text = false;
         if (v != shownValue) { shownValue = v; value.text = v ?? ""; text = true; }
         if (u != shownUnit) { shownUnit = u; unit.text = u ?? ""; text = true; }
+        bool wantGauge = !float.IsNaN(fill01) && fill01 >= 0f;
+        if (wantGauge != showGauge)
+        {
+            showGauge = wantGauge;
+            AvBind.Active(gauge, wantGauge);
+            gauge.enabled = wantGauge;
+            if (wantGauge && placed) AvLay.Place(gauge.rectTransform, PadX, lastSlot.H - 7f, Mathf.Max(1f, lastSlot.W - 2f * PadX), 3f);
+        }
+        if (wantGauge) gauge.Value = fill01;
         if (text && placed) Place(lastSlot);
-        gauge.Value = fill01;
         if (st != state) { state = st; Restyle(); }
     }
 
@@ -74,18 +82,18 @@ public sealed class AvMetric : AvPart
     {
         AvStyle m = AvStyleHost.FuiStyle("metric");
         Color edge = m.Border.HasValue ? AvStyleHost.Resolve(m.Border, Color.clear) : Color.clear;
-        frame.Stroke = edge.a > 0f ? 1f : 0f;
+        float nextStroke = edge.a > 0f ? 1f : 0f;
+        if (!Mathf.Approximately(frame.Stroke, nextStroke)) { frame.Stroke = nextStroke; frame.SetVerticesDirty(); }
         frame.Paint(AvStyleHost.Resolve(m.Background, AvTheme.Surface), edge);
-        key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);
-        value.color = state == AvState.Caution || state == AvState.Danger
+        AvBind.Color(key, AvStyleHost.FuiInk("metric-key", AvTheme.Disabled));
+        AvBind.Color(value, state == AvState.Caution || state == AvState.Danger
             ? AvInk.State(state)
-            : AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);
-        unit.color = state == AvState.Caution || state == AvState.Danger
+            : AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary));
+        AvBind.Color(unit, state == AvState.Caution || state == AvState.Danger
             ? AvStyleHost.FuiInk("chip", state, AvTheme.Warning)
-            : AvStyleHost.FuiInk("metric-unit", AvTheme.Dim);
-        gauge.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
-        gauge.FillEnd = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
-        gauge.FillColor = Color.Lerp(gauge.FillEnd, AvInk.Surface, .20f);
-        gauge.SetVerticesDirty();
+            : AvStyleHost.FuiInk("metric-unit", AvTheme.Dim));
+        Color track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
+        Color fillEnd = AvStyleHost.FuiFill("metric-fill", state, AvTheme.Accent);
+        gauge.Paint(track, Color.Lerp(fillEnd, AvInk.Surface, .20f), fillEnd);
     }
 }

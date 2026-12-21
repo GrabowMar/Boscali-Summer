@@ -138,7 +138,9 @@ internal sealed partial class StatusPanel
         // Pinned to the screen's bottom-right corner (where the native schematic lives), not docked on the board; it stands on the cam-feed row when one shows (FeedTop).
         float airW = Whole(ScopeLayout.AirframeW * unit), airH = Whole(ScopeLayout.AirframeH * unit), fromRight = HudZones.Margin * baseUnit, fromBottom = ThirdPersonHudLayout.SafeMargin * baseUnit;
         if (float.IsFinite(FeedTop)) fromBottom = Mathf.Max(fromBottom, FeedTop + screenH * 0.5f);
-        float rootLeft = dock.rect.xMin + root.anchoredPosition.x - root.sizeDelta.x, rootTop = dock.rect.yMin + root.anchoredPosition.y;
+        // The board's resting place, not where the start-up has flown it to.
+        Vector2 rest = rootBase + boardShift;
+        float rootLeft = dock.rect.xMin + rest.x - root.sizeDelta.x, rootTop = dock.rect.yMin + rest.y;
         float airLeft = screenRight - instrumentInset - fromRight - airW, airTop = screenTop - screenH + fromBottom + airH;
         BoardRect slot = new BoardRect((airLeft - rootLeft) / unit, (rootTop - airTop) / unit, ScopeLayout.AirframeW, ScopeLayout.AirframeH);
         float hp = Whole((slot.H + PageGrow * 2f) * unit);

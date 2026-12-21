@@ -4,6 +4,7 @@ using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using NuclearOption.UI;
 using UnityEngine;
+using BoscaliSummer.Features.Wing.Presentation.UnitControl;
 using BoscaliSummer.Features.Wing.Runtime.UnitControl;
 
 namespace BoscaliSummer.Features.Wing.Patches;
@@ -593,7 +594,10 @@ internal static class UnitControlCameraFollowGuardPatch
     {
         if (unit != null) return true;
         UnitControlService svc = UnitControlService.Instance;
-        if (svc == null || svc.IsExiting || !svc.HasActiveSurfaceSession) return true;
+        if (svc == null) return true;
+        // The camera stays on a lost unit's wreck for a moment before the service moves it on.
+        if (svc.HoldsWreck) return false;
+        if (svc.IsExiting || !svc.HasActiveSurfaceSession) return true;
         try
         {
             Unit controlled = svc.ControlledUnit;
@@ -605,6 +609,25 @@ internal static class UnitControlCameraFollowGuardPatch
             PatchGuard.Report(nameof(UnitControlCameraFollowGuardPatch), ex);
         }
         return true;
+    }
+}
+
+// The game shakes only the cockpit view; blasts and booms near a controlled unit shake its view too.
+[HarmonyPatch(typeof(CameraStateManager), nameof(CameraStateManager.ShakeCamera))]
+internal static class UnitControlCameraShakePatch
+{
+    private static void Postfix(float lowFreqShake)
+    {
+        if (lowFreqShake < 0.02f || !UnitControlState.IsPossessingSurfaceUnit) return;
+        try
+        {
+            UnitControlPresenter presenter = UnitControlPresenter.Instance;
+            if (presenter != null) presenter.Shake(lowFreqShake);
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report(nameof(UnitControlCameraShakePatch), ex);
+        }
     }
 }
 

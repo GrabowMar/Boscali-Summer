@@ -21,6 +21,23 @@ internal static class AirbaseOverlayHidePatch
     }
 }
 
+// The game's helmet start-up animates every app in its list; the mod's blocks join it through proxies added just before it reads the list.
+[HarmonyPatch(typeof(NuclearOption.PhysicalHUD.PhysicalLoadingScreen), nameof(NuclearOption.PhysicalHUD.PhysicalLoadingScreen.PlayStartupAnimation))]
+internal static class HudBootJoinPatch
+{
+    private static void Prefix(NuclearOption.PhysicalHUD.PhysicalLoadingScreen __instance)
+    {
+        try
+        {
+            if (ModuleServices.TryGet(out HudBoard board) && board != null && board.isActiveAndEnabled) board.JoinGameBoot(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Hud.Boot.Join", e);
+        }
+    }
+}
+
 internal static class CueFeed
 {
     public static readonly CueLog Log = new CueLog();

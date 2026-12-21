@@ -2,733 +2,488 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Effects.Fire;
 using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
-// Batched, camera-facing contrail ribbons modeled on the Trail Renderer settings: age-driven width,
-// tiled UV0, colour/alpha by age, streamed into one dynamic mesh in Datum-local space.
+// GPU contrails. The CPU only appends: every emit interval a live trail writes one self-contained quad (4 vertices) into
+// its slot's ring in one fixed mesh, and never touches old geometry again. The Boscali/Contrail shader ages, drifts,
+// sinks, spreads and lights every vertex and turns it to the camera, so every contrail together costs one draw call and a
+// few uniforms a frame. Vertices sit in the air-mass frame (global position minus the wind displacement so far) under
+// Datum.origin, so floating-origin shifts and wind changes cost no CPU work either.
 internal sealed class Contrails
 {
-    private const int NodeRingCapacity = ContrailMath.NodeRingCapacity;
-    private const int MaxPackedTrails = ContrailMath.MaxPackedTrails;
-    private const int VertsPerNode = ContrailMath.VertsPerNode;      // two strips (core, veil) x three columns each
-    private const int IndicesPerSegment = ContrailMath.IndicesPerSegment; // two strips x two quads x two triangles x three indices
-    private const int MaxVertices = ContrailMath.MaxVertices;
-    private const int MaxIndices = ContrailMath.MaxIndices;
-    private const float TileMeters = 70f;
-    private const int MaxPooledTrails = 48;
-    private const int MaxDetachedTrails = ContrailMath.MaxDetachedTrails;
-    private const float NearRebuildMeters = 1500f;
-    private const float FarRebuildInterval = 0.033f;
-    private const float MinEmitRpm = 0.2f;
-    private const float EmitStateGap = 6f;
+    private const string BundleResource = "BoscaliSummer.Weather.weatherrain.bundle";
+    private const string ShaderName = "Boscali/Contrail";
+    private const int MaxSlots = ContrailMath.MaxSlots;
+    private const int Segments = ContrailMath.SegmentsPerSlot;
+    private const float MinEmitRpm = 0.05f; // engine running: idle reads ~0.2 and still leaves a thinner trail
+    private const float MinAltitude = ContrailMath.MinAltitude;
+    private const float HumidityRefresh = 2f;
+    private const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds |
+        MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
-    private static readonly System.Comparison<Candidate> CandidateOrder = CompareCandidates;
+    private static readonly int NowId = Shader.PropertyToID("_Now");
+    private static readonly int WindId = Shader.PropertyToID("_WindOffset");
+    private static readonly int SunDirId = Shader.PropertyToID("_SunDir");
+    private static readonly int SunColorId = Shader.PropertyToID("_SunColor");
+    private static readonly int AmbientId = Shader.PropertyToID("_Ambient");
+    private static readonly int FadeId = Shader.PropertyToID("_Fade");
+    private static readonly int EpochId = Shader.PropertyToID("_SlotEpoch");
+    private static readonly int NoiseId = Shader.PropertyToID("_NoiseTex");
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct ContrailVertex
+    private struct Vertex
     {
-        public float X, Y, Z;
-        public byte R, G, B, A;
-        public float U, V;
+        public Vector3 Position;  // birth position in the air-mass frame
+        public Vector3 Direction; // flight direction at birth
+        public Vector4 Lateral;   // aircraft right at birth; w = ribbon edge (-1/+1)
+        public Vector4 A;         // birth time, along-track metres, lifetime, strength
+        public Vector4 B;         // vortex spacing, sink rate, engine half spacing, slot + seed
     }
 
-    private struct Node
+    private struct Point
     {
-        public GlobalPosition Birth;
-        public Vector3 Wind;
-        public float BirthTime;
-        public float U;
-        public float Strength;
-        public float Span;
+        public Vector3 Position, Direction, Lateral;
+        public float Time, Along, Life, Strength, Spacing, Sink, EngineHalf;
     }
 
-    private struct Evaluated
+    private sealed class Slot
     {
-        public Vector3 Pos;
-        public Vector3 Side;
-        public float Age01;
+        public int Owner;
+        public bool Own;
+        public bool HasPoint;
+        public Point Last;
+        public int Head;
+        public int Written;
+        public int Seen;
+        public float LastEmit = -100f;
+        public float LiveUntil;
+        public float Seed;
         public float Strength;
-        public float Span;
-        public float U;
-        public float BirthTime;
-    }
-
-    private struct Candidate
-    {
-        public GlobalPosition Global;
-        public int Id;
-        public float Distance;
-        public float Strength;
-        public float Span;
+        public float Speed;
         public float Score;
     }
 
-    private sealed class Trail
+    private sealed class Tracked
     {
-        public readonly Node[] Nodes = new Node[NodeRingCapacity];
-        public int Start;
-        public int Count;
-        public GlobalPosition Last;
-        public float LastBirth;
-        public float LastU;
-        public float Phase;
-        public float Span = 14f;
-        public int Seen;
-        public bool Fresh = true;
-        public bool Active;
-    }
-
-    private sealed class CachedNozzles
-    {
-        public Aircraft Plane;
+        public Aircraft Aircraft;
         public JetNozzle[] Nozzles;
         public int Seen;
+        public float NextCheck;
+        public float Humidity;
+        public float HumidityAt = -100f;
     }
 
-    private readonly Dictionary<int, Trail> trails = new Dictionary<int, Trail>(48);
-    private readonly Dictionary<int, CachedNozzles> nozzleCache = new Dictionary<int, CachedNozzles>(48);
-    private readonly List<Candidate> candidates = new List<Candidate>(64);
+    private readonly Slot[] slots = new Slot[MaxSlots];
+    private readonly Dictionary<int, int> slotByOwner = new Dictionary<int, int>(MaxSlots);
+    private readonly Dictionary<int, Tracked> planes = new Dictionary<int, Tracked>(64);
     private readonly List<int> pruneKeys = new List<int>(16);
-    private readonly List<KeyValuePair<int, Trail>> trailScratch = new List<KeyValuePair<int, Trail>>(48);
-    private readonly List<Trail> detached = new List<Trail>(16);
-    private readonly Stack<Trail> trailPool = new Stack<Trail>(24);
-    private readonly Evaluated[] eval = new Evaluated[NodeRingCapacity];
-    private readonly Plane[] frustumPlanes = new Plane[6];
+    private readonly Vertex[] quad = new Vertex[4];
+    private readonly Vertex[] heads = new Vertex[MaxSlots * ContrailMath.VertsPerSegment];
+    private readonly float[] epochs = new float[MaxSlots];
 
     private Material material;
-    private Texture2D texture;
-    private GameObject root;
+    private Texture2D noise;
     private Mesh mesh;
-    private MeshFilter meshFilter;
+    private GameObject root;
     private MeshRenderer meshRenderer;
-    private ContrailVertex[] vertices;
-    private ushort[] indices;
     private Transform boundDatum;
-
+    private bool shaderMissing;
+    private bool headsDirty;
+    private double windX, windY, windZ;
+    private float timeBase = -1f;
+    private float lastNow = -1f;
     private int frame;
-    private int activeEmitters;
-    private int packedVertexCount;
-    private int packedIndexCount;
-    private float qualityScale = 1f;
-    private int nodeCapacity = NodeRingCapacity;
-    private float lastBuildTime = -100f;
-    private bool shaderCameraFade;
-    private bool orthographicCamera;
-    private GlobalPosition eyeGlobal;
-    private Vector3 eyeDatumLocal;
-    private Vector3 toSunDatum = Vector3.up;
-    private float pixelWorldScale;
-    private float sunStrength;
-    private float sunElevationDeg = 45f;
-    private float sunR, sunG, sunB;
-    private float ambientR, ambientG, ambientB;
-    private float trailSunStrength;
-    private float trailSunR, trailSunG, trailSunB;
-    private float trailAmbientR, trailAmbientG, trailAmbientB;
+    private int assignments;
+    private int emitting;
+    private int liveSegments;
 
-    internal int Emitters => activeEmitters;
-    internal int Nodes
+    internal int Emitters => emitting;
+    internal int Nodes => liveSegments;
+    internal int Vertices => liveSegments * ContrailMath.VertsPerSegment;
+
+    internal Contrails()
     {
-        get
-        {
-            int count = 0;
-            foreach (Trail trail in trails.Values) count += trail.Count;
-            for (int i = 0; i < detached.Count; i++) count += detached[i].Count;
-            return count;
-        }
+        for (int i = 0; i < MaxSlots; i++) slots[i] = new Slot();
     }
-    internal int Vertices => packedVertexCount;
 
-    internal void Tick(Camera eye, bool enabled, float light, float humidity01, float now, LevelInfo level)
+    internal void Tick(Camera eye, bool enabled, float humidity01, float now, LevelInfo level)
     {
         if (eye == null) return;
         Transform datum = Datum.origin;
-        if (datum == null) { DisableRenderer(); return; }
+        if (datum == null) { Hide(); return; }
         if (boundDatum != null && boundDatum != datum) Reset();
+        if (timeBase < 0f || now < lastNow) Reset(now);
+        if (!EnsureMesh(datum)) return;
         frame++;
-        if (now < lastBuildTime) lastBuildTime = -100f;
-        qualityScale = Mathf.Clamp(FxBus.Scales.Particles, 0.5f, 1f);
-        int budget = ContrailMath.EmitterBudget(qualityScale);
-        int cap = ContrailMath.NodeCapacity(qualityScale);
-        nodeCapacity = cap;
-        float life = ContrailMath.Lifetime(humidity01);
-        Vector3 eyeLocal = eye.transform.position;
-        eyeGlobal = eyeLocal.ToGlobalPosition();
-        eyeDatumLocal = datum.InverseTransformPoint(eyeLocal);
-        bool nearGeometry = false;
+        float dt = lastNow < 0f ? 0f : now - lastNow;
+        lastNow = now;
+        Vector3 wind = level != null ? level.GetWind() : Vector3.zero;
+        windX += wind.x * (double)dt;
+        windY += wind.y * (double)dt;
+        windZ += wind.z * (double)dt;
+        float t = now - timeBase;
 
-        if (enabled)
+        if (enabled) Emit(eye.transform.position, humidity01, now, t);
+        for (int i = 0; i < MaxSlots; i++)
+            if (slots[i].Owner != 0 && (!enabled || slots[i].Seen != frame)) Stop(i, t);
+        if (headsDirty)
         {
-            CollectCandidates(eyeLocal, ref nearGeometry);
-            if (candidates.Count > budget) candidates.Sort(CandidateOrder);
-            int take = candidates.Count < budget ? candidates.Count : budget;
-            for (int i = 0; i < take; i++) Step(candidates[i], level, now, cap);
+            mesh.SetVertexBufferData(heads, 0, ContrailMath.HeadBase, heads.Length, 0, Quiet);
+            headsDirty = false;
         }
+        if ((frame & 255) == 0) PrunePlanes();
 
-        activeEmitters = 0;
-        trailScratch.Clear();
-        foreach (KeyValuePair<int, Trail> pair in trails)
+        emitting = 0;
+        liveSegments = 0;
+        float interval = ContrailMath.EmitInterval(Mathf.Clamp(FxBus.Scales.Particles, 0.5f, 1f));
+        for (int i = 0; i < MaxSlots; i++)
         {
-            Trail trail = pair.Value;
-            trail.Active = trail.Seen == frame;
-            Expire(trail, now, life);
-            if (trail.Active) activeEmitters++;
-            if (trail.Count == 0 && !trail.Active) trailScratch.Add(pair);
-            else if (trail.Count > 0)
-            {
-                nearGeometry = nearGeometry || EndpointNear(trail, NearRebuildMeters * NearRebuildMeters);
-            }
+            Slot slot = slots[i];
+            if (slot.Owner != 0) emitting++;
+            if (t < slot.LiveUntil) liveSegments += Mathf.Min(slot.Written, (int)(slot.Last.Life / interval) + 1);
         }
-        for (int i = 0; i < trailScratch.Count; i++)
-        {
-            int key = trailScratch[i].Key;
-            Trail trail = trailScratch[i].Value;
-            if (trail.Count != 0 || trail.Active) continue;
-            trails.Remove(key);
-            RecycleTrail(trail);
-        }
-        float nearSq = NearRebuildMeters * NearRebuildMeters;
-        for (int i = detached.Count - 1; i >= 0; i--)
-        {
-            Trail trail = detached[i];
-            trail.Active = false;
-            Expire(trail, now, life);
-            if (trail.Count == 0)
-            {
-                detached.RemoveAt(i);
-                RecycleTrail(trail);
-            }
-            else
-            {
-                nearGeometry = nearGeometry || EndpointNear(trail, nearSq);
-            }
-        }
-        if ((frame & 255) == 0 && nozzleCache.Count > 0) PruneNozzles();
-
-        bool hasGeometry = false;
-        foreach (Trail trail in trails.Values)
-            if (trail.Count >= 2) { hasGeometry = true; break; }
-        if (!hasGeometry)
-        {
-            for (int i = 0; i < detached.Count; i++)
-                if (detached[i].Count >= 2) { hasGeometry = true; break; }
-        }
-        if (!hasGeometry)
-        {
-            DisableRenderer();
-            lastBuildTime = now;
-            return;
-        }
-        if (!nearGeometry && now - lastBuildTime < FarRebuildInterval) return;
-        Build(eye, datum, light, now, life, level);
+        if (emitting == 0 && liveSegments == 0) { Hide(); return; }
+        UpdateUniforms(level, t, eye.transform.position.y);
+        meshRenderer.enabled = true;
     }
 
-    private void CollectCandidates(Vector3 eyeLocal, ref bool nearGeometry)
+    private void Emit(Vector3 eyePos, float humidity01, float now, float t)
     {
-        candidates.Clear();
         List<Aircraft> aircraft = UnitRegistry.allAircraft;
         if (aircraft == null) return;
+        float quality = Mathf.Clamp(FxBus.Scales.Particles, 0.5f, 1f);
+        float interval = ContrailMath.EmitInterval(quality);
+        int budget = ContrailMath.SlotBudget(quality);
+        float reachSq = ContrailMath.Reach * ContrailMath.Reach;
         float seaY = Datum.LocalSeaY;
-        float nearSq = NearRebuildMeters * NearRebuildMeters;
+        GameManager.GetLocalAircraft(out Aircraft local);
         for (int i = 0; i < aircraft.Count; i++)
         {
             Aircraft plane = aircraft[i];
             if (plane == null || plane.disabled) continue;
-            Vector3 at = plane.transform.position;
-            float altitude = at.y - seaY;
-            float strength = ContrailMath.AltitudeStrength(altitude);
-            if (strength <= 0f) continue;
-            if ((at - eyeLocal).sqrMagnitude > ContrailMath.Reach * ContrailMath.Reach) continue;
-            float width = plane.definition != null ? plane.definition.width : 0f;
-            float span = ContrailMath.NormalizeSpan(width, plane.maxRadius);
-            JetNozzle[] jets = Nozzles(plane);
-            for (int j = 0; j < jets.Length; j++)
+            Vector3 pos = plane.transform.position;
+            float altitude = pos.y - seaY;
+            float distSq = (pos - eyePos).sqrMagnitude;
+            if (altitude < MinAltitude || distSq > reachSq) continue;
+            int id = plane.GetInstanceID();
+            int index = slotByOwner.TryGetValue(id, out int found) ? found : -1;
+            Tracked info = Info(plane, id);
+            if (index >= 0 && now - slots[index].LastEmit < interval)
             {
-                JetNozzle nozzle = jets[j];
-                if (nozzle == null || !nozzle.isActiveAndEnabled || nozzle.rpmRatio < MinEmitRpm) continue;
-                Transform exhaust = nozzle.thrustTransform;
-                Vector3 pos = exhaust != null ? exhaust.position : nozzle.transform.position;
-                float distSq = (pos - eyeLocal).sqrMagnitude;
-                if (distSq > ContrailMath.Reach * ContrailMath.Reach) continue;
-                int id = nozzle.GetInstanceID();
-                bool active = trails.TryGetValue(id, out Trail existing) && existing.Active;
-                float distance = Mathf.Sqrt(distSq);
-                candidates.Add(new Candidate
-                {
-                    Global = pos.ToGlobalPosition(),
-                    Id = id,
-                    Distance = distance,
-                    Strength = strength,
-                    Span = span,
-                    Score = ContrailMath.SelectionScore(strength, distance, active),
-                });
-                if (distSq <= nearSq) nearGeometry = true;
+                slots[index].Seen = frame;
+                Head(index, plane, info.Nozzles, t, interval);
+                continue;
             }
+            if (index < 0 && now < info.NextCheck) continue;
+            info.NextCheck = now + interval;
+            if (!Engines(plane, info.Nozzles, out Vector3 exhaust, out float engineHalf, out float rpm)) continue;
+            if (now - info.HumidityAt > HumidityRefresh)
+            {
+                GlobalPosition g = pos.ToGlobalPosition();
+                info.Humidity = WeatherState.TrySample(g.x, g.z, out WeatherViewSample sky)
+                    ? ContrailMath.CruiseHumidity(sky.Cover, sky.Rain01, altitude)
+                    : ContrailMath.CruiseHumidity(humidity01, 0f, altitude);
+                info.HumidityAt = now;
+            }
+            float target = ContrailMath.Formation01(ContrailMath.FormationMargin(altitude, info.Humidity)) * (0.45f + 0.55f * rpm);
+            float distance = Mathf.Sqrt(distSq);
+            bool own = plane == local;
+            if (index < 0)
+            {
+                if (target < 0.02f) continue;
+                index = Acquire(id, ContrailMath.SlotScore(target, distance, own), budget, t);
+                if (index < 0) continue;
+            }
+            Slot slot = slots[index];
+            slot.Seen = frame;
+            slot.Own = own;
+            slot.Strength += (target - slot.Strength) * (1f - Mathf.Exp(-interval / 0.6f));
+            if (slot.Strength < 0.01f && target < 0.01f) { slot.Seen = 0; continue; } // left the layer: Stop tapers it
+            slot.Score = ContrailMath.SlotScore(slot.Strength, distance, own);
+            slot.LastEmit = now;
+            slot.Speed = plane.speed;
+            AddPoint(index, plane, exhaust, engineHalf, altitude, info.Humidity, t, interval);
         }
     }
 
-    private JetNozzle[] Nozzles(Aircraft plane)
+    private void AddPoint(int index, Aircraft plane, Vector3 exhaust, float engineHalf, float altitude, float humidity, float t, float interval)
     {
-        int id = plane.GetInstanceID();
-        if (!nozzleCache.TryGetValue(id, out CachedNozzles cached))
+        Slot slot = slots[index];
+        Rigidbody body = plane.rb;
+        Vector3 velocity = body != null ? body.linearVelocity : plane.transform.forward * plane.speed;
+        Vector3 dir = velocity.sqrMagnitude > 1f ? velocity.normalized : plane.transform.forward;
+        Vector3 lat = Vector3.ProjectOnPlane(plane.transform.right, dir);
+        lat = lat.sqrMagnitude > 1e-6f ? lat.normalized : Vector3.Cross(Vector3.up, dir).normalized;
+        float span = ContrailMath.NormalizeSpan(plane.definition != null ? plane.definition.width : 0f, plane.maxRadius);
+        Vector3 at = AirMass(exhaust.ToGlobalPosition().AsVector3());
+        var point = new Point
         {
-            cached = new CachedNozzles();
-            nozzleCache[id] = cached;
-        }
-        if (cached.Nozzles == null || cached.Plane != plane)
+            Position = at,
+            Direction = dir,
+            Lateral = lat,
+            Time = t,
+            Life = ContrailMath.Lifetime(ContrailMath.IceSaturation(altitude, humidity)),
+            Strength = slot.Strength,
+            Spacing = ContrailMath.VortexSpacing(span),
+            Sink = ContrailMath.SinkRate(body != null ? body.mass : 0f, plane.airDensity, plane.speed, span),
+            EngineHalf = Mathf.Min(engineHalf, span * 0.45f),
+        };
+        if (slot.HasPoint)
         {
-            cached.Plane = plane;
-            cached.Nozzles = plane.GetComponentsInChildren<JetNozzle>(true);
+            float gap = (at - slot.Last.Position).magnitude;
+            if (ContrailMath.IsBreak(t - slot.Last.Time, gap, plane.speed, interval)) slot.HasPoint = false;
+            else point.Along = slot.Last.Along + gap;
         }
-        cached.Seen = frame;
-        return cached.Nozzles;
+        if (slot.HasPoint) Segment(index, slot.Last, point);
+        else point.Strength = 0f; // a new run starts thin instead of popping in at full density
+        slot.Last = point;
+        slot.HasPoint = true;
+        ClearHead(index); // the newest point is at the exhaust now; Head regrows from it next frame
     }
 
-    private void PruneNozzles()
+    // Live head: one quad from the newest committed point to where the exhaust is this frame, so the visible start of
+    // the trail follows the jet smoothly between emit intervals instead of stepping forward a segment at a time.
+    private void Head(int index, Aircraft plane, JetNozzle[] nozzles, float t, float interval)
+    {
+        Slot slot = slots[index];
+        if (!slot.HasPoint || !Engines(plane, nozzles, out Vector3 exhaust, out _, out _)) { ClearHead(index); return; }
+        Point head = slot.Last;
+        head.Position = AirMass(exhaust.ToGlobalPosition().AsVector3());
+        float gap = (head.Position - slot.Last.Position).magnitude;
+        if (ContrailMath.IsBreak(t - slot.Last.Time, gap, plane.speed, interval)) { ClearHead(index); return; }
+        head.Time = t;
+        head.Along = slot.Last.Along + gap;
+        float tag = index + slot.Seed;
+        int first = index * ContrailMath.VertsPerSegment;
+        heads[first] = Corner(slot.Last, -1f, tag);
+        heads[first + 1] = Corner(slot.Last, 1f, tag);
+        heads[first + 2] = Corner(head, -1f, tag);
+        heads[first + 3] = Corner(head, 1f, tag);
+        headsDirty = true;
+    }
+
+    private void ClearHead(int index)
+    {
+        int first = index * ContrailMath.VertsPerSegment;
+        if (heads[first].A.z == 0f) return; // already collapsed (zero lifetime)
+        for (int k = 0; k < ContrailMath.VertsPerSegment; k++) heads[first + k] = default;
+        headsDirty = true;
+    }
+
+    // Ends a trail: one last quad tapers it to nothing ahead of its newest point, then the slot drains.
+    private void Stop(int index, float t)
+    {
+        Slot slot = slots[index];
+        if (slot.HasPoint && slot.Last.Strength > 0.01f)
+        {
+            Point end = slot.Last;
+            float step = Mathf.Max(t - end.Time, 0.05f) * Mathf.Max(slot.Speed, 50f);
+            end.Position += end.Direction * step;
+            end.Along += step;
+            end.Time = Mathf.Max(t, end.Time);
+            end.Strength = 0f;
+            Segment(index, slot.Last, end);
+        }
+        ClearHead(index);
+        slotByOwner.Remove(slot.Owner);
+        slot.Owner = 0;
+        slot.HasPoint = false;
+    }
+
+    private int Acquire(int owner, float score, int budget, float t)
+    {
+        int free = -1, live = 0, weakest = -1;
+        float weakestScore = float.MaxValue;
+        for (int i = 0; i < MaxSlots; i++)
+        {
+            Slot slot = slots[i];
+            if (slot.Owner == 0 && t >= slot.LiveUntil)
+            {
+                if (free < 0) free = i;
+                continue;
+            }
+            live++;
+            float s = slot.Owner != 0 ? slot.Score : slot.Score * 0.5f;
+            if (!slot.Own && s < weakestScore) { weakest = i; weakestScore = s; }
+        }
+        int index = free >= 0 && live < budget ? free : -1;
+        if (index < 0)
+        {
+            if (weakest < 0 || score <= 1.5f * weakestScore) return -1;
+            index = weakest;
+            if (slots[index].Owner != 0) slotByOwner.Remove(slots[index].Owner);
+            epochs[index] = t; // the shader drops every quad this slot wrote before now
+            material.SetFloatArray(EpochId, epochs);
+        }
+        Slot taken = slots[index];
+        taken.Owner = owner;
+        taken.HasPoint = false;
+        taken.Strength = 0f;
+        taken.Written = 0;
+        taken.LiveUntil = 0f;
+        taken.LastEmit = -100f;
+        taken.Score = score;
+        taken.Seed = (unchecked((uint)(owner * 73856093) ^ (uint)(++assignments * 19349663)) & 0xFFFFu) / 65536f;
+        slotByOwner[owner] = index;
+        return index;
+    }
+
+    private void Segment(int index, in Point a, in Point b)
+    {
+        Slot slot = slots[index];
+        int first = (index * Segments + slot.Head) * ContrailMath.VertsPerSegment;
+        slot.Head = (slot.Head + 1) % Segments;
+        if (slot.Written < Segments) slot.Written++;
+        float tag = index + slot.Seed;
+        quad[0] = Corner(a, -1f, tag);
+        quad[1] = Corner(a, 1f, tag);
+        quad[2] = Corner(b, -1f, tag);
+        quad[3] = Corner(b, 1f, tag);
+        mesh.SetVertexBufferData(quad, 0, first, ContrailMath.VertsPerSegment, 0, Quiet);
+        slot.LiveUntil = Mathf.Max(slot.LiveUntil, Mathf.Max(a.Time + a.Life, b.Time + b.Life));
+    }
+
+    private static Vertex Corner(in Point p, float edge, float tag) => new Vertex
+    {
+        Position = p.Position,
+        Direction = p.Direction,
+        Lateral = new Vector4(p.Lateral.x, p.Lateral.y, p.Lateral.z, edge),
+        A = new Vector4(p.Time, p.Along, p.Life, p.Strength),
+        B = new Vector4(p.Spacing, p.Sink, p.EngineHalf, tag),
+    };
+
+    private Vector3 AirMass(Vector3 global) =>
+        new Vector3((float)(global.x - windX), (float)(global.y - windY), (float)(global.z - windZ));
+
+    // Mean exhaust point, mean lateral engine offset and mean rpm of the running jets; false when none run.
+    private static bool Engines(Aircraft plane, JetNozzle[] jets, out Vector3 exhaust, out float engineHalf, out float rpm)
+    {
+        exhaust = Vector3.zero;
+        engineHalf = 0f;
+        rpm = 0f;
+        int running = 0;
+        Transform frame = plane.transform;
+        for (int j = 0; j < jets.Length; j++)
+        {
+            JetNozzle nozzle = jets[j];
+            if (nozzle == null || !nozzle.isActiveAndEnabled || nozzle.rpmRatio < MinEmitRpm) continue;
+            Transform outlet = nozzle.thrustTransform != null ? nozzle.thrustTransform : nozzle.transform;
+            Vector3 at = outlet.position;
+            exhaust += at;
+            engineHalf += Mathf.Abs(Vector3.Dot(at - frame.position, frame.right));
+            rpm += Mathf.Clamp01(nozzle.rpmRatio);
+            running++;
+        }
+        if (running == 0) return false;
+        exhaust /= running;
+        engineHalf /= running;
+        rpm /= running;
+        return true;
+    }
+
+    private Tracked Info(Aircraft plane, int id)
+    {
+        if (!planes.TryGetValue(id, out Tracked info))
+        {
+            info = new Tracked();
+            planes[id] = info;
+        }
+        if (info.Nozzles == null || info.Aircraft != plane)
+        {
+            info.Aircraft = plane;
+            // The aircraft's own list: in complex physics (the player's jet) parts are un-parented, so a child search misses them.
+            info.Nozzles = plane.nozzles is { Length: > 0 } listed ? listed : plane.GetComponentsInChildren<JetNozzle>(true);
+            info.HumidityAt = -100f;
+        }
+        info.Seen = frame;
+        return info;
+    }
+
+    private void PrunePlanes()
     {
         pruneKeys.Clear();
-        foreach (KeyValuePair<int, CachedNozzles> pair in nozzleCache)
+        foreach (KeyValuePair<int, Tracked> pair in planes)
             if (frame - pair.Value.Seen > 600) pruneKeys.Add(pair.Key);
-        for (int i = 0; i < pruneKeys.Count; i++) nozzleCache.Remove(pruneKeys[i]);
+        for (int i = 0; i < pruneKeys.Count; i++) planes.Remove(pruneKeys[i]);
     }
 
-    private static int CompareCandidates(Candidate a, Candidate b)
+    private void UpdateUniforms(LevelInfo level, float t, float eyeY)
     {
-        int score = b.Score.CompareTo(a.Score);
-        return score != 0 ? score : a.Id.CompareTo(b.Id);
-    }
-
-    private void Step(Candidate candidate, LevelInfo level, float now, int cap)
-    {
-        int id = candidate.Id;
-        if (!trails.TryGetValue(id, out Trail trail))
-        {
-            trail = AcquireTrail(PhaseFor(id), candidate.Span);
-            trails[id] = trail;
-        }
-        trail.Seen = frame;
-        float spacing = ContrailMath.Spacing(candidate.Span, candidate.Distance, qualityScale);
-        float nodeU = 0f;
-        if (!trail.Fresh)
-        {
-            float gap = (candidate.Global - trail.Last).magnitude;
-            float since = now - trail.LastBirth;
-            if (gap < spacing)
-            {
-                trail.Span = candidate.Span;
-                return;
-            }
-            if (gap > spacing * 8f || since > EmitStateGap)
-            {
-                if (trail.Count >= 2)
-                {
-                    // Detach the existing ribbon so it fades naturally instead of popping out in one frame.
-                    trail.Active = false;
-                    if (detached.Count >= MaxDetachedTrails)
-                    {
-                        RecycleTrail(detached[0]);
-                        detached.RemoveAt(0);
-                    }
-                    detached.Add(trail);
-                    trail = AcquireTrail(PhaseFor(id), candidate.Span);
-                    trail.Seen = frame;
-                    trails[id] = trail;
-                }
-                else
-                {
-                    trail.Count = 0;
-                    trail.Start = 0;
-                    trail.Fresh = true;
-                }
-            }
-            else
-            {
-                nodeU = trail.LastU + gap / TileMeters;
-            }
-        }
-        Vector3 wind = level != null ? level.GetWind(candidate.Global) : Vector3.zero;
-        var node = new Node
-        {
-            Birth = candidate.Global,
-            Wind = wind,
-            BirthTime = now,
-            U = nodeU,
-            Strength = candidate.Strength,
-            Span = candidate.Span,
-        };
-        ContrailMath.RingPush(ref trail.Start, ref trail.Count, cap, NodeRingCapacity, out int writeIndex);
-        trail.Nodes[writeIndex] = node;
-        trail.Last = candidate.Global;
-        trail.LastBirth = now;
-        trail.LastU = nodeU;
-        trail.Span = candidate.Span;
-        trail.Fresh = false;
-    }
-
-    private Trail AcquireTrail(float phase, float span)
-    {
-        Trail trail = trailPool.Count > 0 ? trailPool.Pop() : new Trail();
-        ResetTrail(trail);
-        trail.Phase = phase;
-        trail.Span = span;
-        return trail;
-    }
-
-    private void RecycleTrail(Trail trail)
-    {
-        if (trailPool.Count >= MaxPooledTrails) return;
-        ResetTrail(trail);
-        trailPool.Push(trail);
-    }
-
-    private static void ResetTrail(Trail trail)
-    {
-        trail.Start = 0;
-        trail.Count = 0;
-        trail.Last = default;
-        trail.LastBirth = 0f;
-        trail.LastU = 0f;
-        trail.Phase = 0f;
-        trail.Span = 14f;
-        trail.Seen = 0;
-        trail.Fresh = true;
-        trail.Active = false;
-    }
-
-    private static void Expire(Trail trail, float now, float life)
-    {
-        while (trail.Count > 0)
-        {
-            ref Node oldest = ref trail.Nodes[trail.Start];
-            float age = now - oldest.BirthTime;
-            if (age < life) break;
-            trail.Start = (trail.Start + 1) % NodeRingCapacity;
-            trail.Count--;
-        }
-    }
-
-    private bool EndpointNear(Trail trail, float nearSq)
-    {
-        ref Node head = ref trail.Nodes[(trail.Start + trail.Count - 1) % NodeRingCapacity];
-        ref Node tail = ref trail.Nodes[trail.Start];
-        ref Node mid = ref trail.Nodes[(trail.Start + trail.Count / 2) % NodeRingCapacity];
-        return (head.Birth - eyeGlobal).sqrMagnitude < nearSq ||
-               (tail.Birth - eyeGlobal).sqrMagnitude < nearSq ||
-               (mid.Birth - eyeGlobal).sqrMagnitude < nearSq;
-    }
-
-    private static float PhaseFor(int id)
-    {
-        uint hash = unchecked((uint)id * 2654435761u);
-        return (hash & 0xFFFFu) * (6.2831853f / 65536f);
-    }
-
-    private void Build(Camera eye, Transform datum, float light, float now, float life, LevelInfo level)
-    {
-        if (!EnsureRoot(datum)) return;
-        orthographicCamera = eye.orthographic;
-        float fov = eye.fieldOfView;
-        if (!(fov > 1f) || fov >= 170f) fov = 60f;
-        float screenHeight = eye.pixelHeight > 0 ? eye.pixelHeight : 1080f;
-        pixelWorldScale = 2f * Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) / screenHeight;
-        float ambientGain = 0.30f + 0.70f * Mathf.Clamp01(light);
-        ambientR = 0.92f * ambientGain;
-        ambientG = 0.95f * ambientGain;
-        ambientB = 1.0f * ambientGain;
+        // Seen from under the cloud deck, trails (all above MinAltitude) must draw before the deck so it hides them.
+        float seaY = Datum.LocalSeaY;
+        int queue = level != null && CloudDeckPolicy.IsBehindDeck(eyeY, seaY + MinAltitude, seaY + level.cloudHeight)
+            ? CloudDeckPolicy.BehindDeckQueue : (int)RenderQueue.Transparent;
+        if (material.renderQueue != queue) material.renderQueue = queue;
+        // HDR light from the scene's own sun (intensity ~5.5 at noon) and the clouds' sky fill: the shader lights each
+        // tube as a cylinder. Clamped to 1, trails tonemapped to the grey of the haze behind them and all but vanished.
+        Color ambient = RenderSettings.ambientSkyColor * (RenderSettings.ambientIntensity * 0.45f) + RenderSettings.fogColor * 0.30f;
+        Color sunColor = Color.black;
+        Vector4 sunDir = new Vector4(0f, 1f, 0f, 0f);
         Light sun = level != null ? level.sun : null;
         if (sun != null)
         {
-            Vector3 toSunWorld = -sun.transform.forward;
-            sunElevationDeg = Mathf.Asin(Mathf.Clamp(toSunWorld.y, -1f, 1f)) * Mathf.Rad2Deg;
-            Vector3 toSun = datum.InverseTransformDirection(toSunWorld);
-            toSunDatum = toSun.sqrMagnitude > 0.0001f ? toSun.normalized : Vector3.up;
-            sunStrength = Mathf.Clamp01(Mathf.Clamp(sun.intensity, 0f, 2f) * 0.46f);
-            Color shade = sun.color;
-            sunR = Mathf.Clamp01(shade.r);
-            sunG = Mathf.Clamp01(shade.g);
-            sunB = Mathf.Clamp01(shade.b);
+            Vector3 toSun = -sun.transform.forward;
+            float elevation = Mathf.Asin(Mathf.Clamp(toSun.y, -1f, 1f)) * Mathf.Rad2Deg + ContrailMath.HorizonDipDeg(10000f);
+            Color direct = sun.color * Mathf.Max(0f, sun.intensity);
+            if (direct.maxColorComponent > 8f) direct *= 8f / direct.maxColorComponent;
+            // Low sun: cruise height sees a redder sun, and keeps it a while after the ground's sunset.
+            ContrailMath.SunColorAtContrail(elevation, out float r, out float g, out float b);
+            float low = Mathf.Max(direct.maxColorComponent, ContrailMath.TwilightLift(elevation));
+            float ramp = ContrailMath.Smooth01((15f - elevation) / 10f);
+            if (elevation > -3.5f) sunColor = Color.Lerp(direct, new Color(r, g, b) * low, ramp);
+            sunDir = new Vector4(toSun.x, toSun.y, toSun.z, sunColor.maxColorComponent > 0f ? 1f : 0f);
+            ambient = Color.Lerp(ambient, new Color(0.22f, 0.27f, 0.36f), ContrailMath.SilhouetteMix(elevation));
         }
-        else
-        {
-            toSunDatum = Vector3.up;
-            sunElevationDeg = -90f;
-            sunStrength = 0f;
-            sunR = sunG = sunB = 0f;
-        }
-
-        GeometryUtility.CalculateFrustumPlanes(eye, frustumPlanes);
-        packedVertexCount = 0;
-        packedIndexCount = 0;
-        Vector3 min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
-        Vector3 max = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
-        for (int pass = 0; pass < 2; pass++)
-        {
-            bool activePass = pass == 0;
-            foreach (Trail trail in trails.Values)
-            {
-                if (trail.Active != activePass || trail.Count < 2) continue;
-                PackTrail(trail, datum, now, life, ref min, ref max);
-            }
-            if (!activePass)
-            {
-                for (int i = 0; i < detached.Count; i++)
-                {
-                    if (detached[i].Count >= 2) PackTrail(detached[i], datum, now, life, ref min, ref max);
-                }
-            }
-        }
-
-        if (packedVertexCount == 0 || packedIndexCount == 0)
-        {
-            DisableRenderer();
-            lastBuildTime = now;
-            return;
-        }
-        var bounds = new Bounds();
-        bounds.SetMinMax(min, max);
-        MeshUpdateFlags flags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-        mesh.SetVertexBufferData(vertices, 0, 0, packedVertexCount, 0, flags);
-        mesh.SetIndexBufferData(indices, 0, 0, packedIndexCount, flags);
-        mesh.SetSubMesh(0, new SubMeshDescriptor(0, packedIndexCount, MeshTopology.Triangles)
-        {
-            firstVertex = 0,
-            vertexCount = packedVertexCount,
-            bounds = bounds,
-        }, flags);
-        mesh.bounds = bounds;
-        meshFilter.sharedMesh = mesh;
-        meshRenderer.sharedMaterial = material;
-        meshRenderer.enabled = true;
-        lastBuildTime = now;
+        material.SetFloat(NowId, t);
+        material.SetVector(WindId, new Vector4((float)windX, (float)windY, (float)windZ, 0f));
+        material.SetVector(SunDirId, sunDir);
+        material.SetColor(SunColorId, sunColor);
+        material.SetColor(AmbientId, ambient);
+        material.SetVector(FadeId, new Vector4(ContrailMath.FarFadeStart, ContrailMath.Reach, 0f, 0f));
     }
 
-    private void PackTrail(Trail trail, Transform datum, float now, float life, ref Vector3 min, ref Vector3 max)
-    {
-        int keep = trail.Count;
-        if (keep > nodeCapacity) keep = nodeCapacity;
-        float headDistance = (trail.Last - eyeGlobal).magnitude;
-        float tailKeep = ContrailMath.TailKeep(headDistance);
-        int keepByLod = (int)(keep * tailKeep + 0.999f);
-        if (keepByLod < 2) keepByLod = 2;
-        if (keepByLod < keep) keep = keepByLod;
-        int neededVertices = keep * VertsPerNode;
-        int neededIndices = (keep - 1) * IndicesPerSegment;
-        if (!ContrailMath.FitsBuffer(packedVertexCount, neededVertices, packedIndexCount, neededIndices)) return;
-
-        int first = (trail.Start + (trail.Count - keep)) % NodeRingCapacity;
-        Vector3 localMin = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
-        Vector3 localMax = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
-        float maxSpan = trail.Span;
-        for (int i = 0; i < keep; i++)
-        {
-            Node node = trail.Nodes[(first + i) % NodeRingCapacity];
-            float age = now - node.BirthTime;
-            if (age < 0f) age = 0f;
-            float u = life > 0f ? Mathf.Clamp01(age / life) : 1f;
-            ContrailMath.Turbulence(node.BirthTime, age, trail.Phase, node.Span, out float tx, out float ty, out float tz);
-            ContrailMath.CrowMeander(node.U * TileMeters, age, trail.Phase, node.Span, out float cx, out float cy, out float cz);
-            float sink = ContrailMath.Sink(age, node.Span);
-            Vector3 drift = node.Wind * age + new Vector3(tx + cx, ty + cy - sink, tz + cz);
-            GlobalPosition current = node.Birth + drift;
-            Vector3 local = datum.InverseTransformPoint(current.ToLocalPosition());
-            eval[i] = new Evaluated
-            {
-                Pos = local,
-                Age01 = u,
-                Strength = node.Strength,
-                Span = node.Span,
-                U = node.U,
-                BirthTime = node.BirthTime,
-            };
-            if (local.x < localMin.x) localMin.x = local.x;
-            if (local.y < localMin.y) localMin.y = local.y;
-            if (local.z < localMin.z) localMin.z = local.z;
-            if (local.x > localMax.x) localMax.x = local.x;
-            if (local.y > localMax.y) localMax.y = local.y;
-            if (local.z > localMax.z) localMax.z = local.z;
-            if (node.Span > maxSpan) maxSpan = node.Span;
-        }
-        float pad = ContrailMath.Width(maxSpan, true, 1f) * 0.65f + 2f;
-        var padVector = new Vector3(pad, pad, pad);
-        // Camera frustum planes are world-space while mesh vertices are Datum-local.
-        Bounds worldBounds = DatumBounds(datum, localMin - padVector, localMax + padVector);
-        if (!GeometryUtility.TestPlanesAABB(frustumPlanes, worldBounds)) return;
-
-        Vector3 lastTangent = Vector3.forward;
-        Vector3 lastSide = Vector3.zero;
-        for (int i = 0; i < keep; i++)
-        {
-            Vector3 prev = eval[i > 0 ? i - 1 : 0].Pos;
-            Vector3 next = eval[i < keep - 1 ? i + 1 : keep - 1].Pos;
-            Vector3 tangent = next - prev;
-            if (tangent.sqrMagnitude > 0.000001f) lastTangent = tangent.normalized;
-            Vector3 toCam = eyeDatumLocal - eval[i].Pos;
-            Vector3 side = Vector3.Cross(lastTangent, toCam);
-            if (side.sqrMagnitude > 0.00000001f)
-            {
-                side = side.normalized;
-                if (lastSide.sqrMagnitude > 0.5f && Vector3.Dot(side, lastSide) < 0f) side = -side;
-            }
-            else if (lastSide.sqrMagnitude > 0.5f)
-            {
-                side = lastSide - lastTangent * Vector3.Dot(lastSide, lastTangent);
-                side = side.sqrMagnitude > 0.00000001f ? side.normalized : lastSide;
-            }
-            else
-            {
-                side = Vector3.Cross(lastTangent, Vector3.up);
-                if (side.sqrMagnitude <= 0.00000001f) side = Vector3.Cross(lastTangent, Vector3.right);
-                side = side.sqrMagnitude > 0.00000001f ? side.normalized : Vector3.right;
-            }
-            lastSide = side;
-            eval[i].Side = side;
-        }
-
-        float elevAtAlt = sunElevationDeg + ContrailMath.HorizonDipDeg(trail.Last.y);
-        ContrailMath.SunColorAtContrail(elevAtAlt, out float rampR, out float rampG, out float rampB);
-        float rampMix = ContrailMath.Smooth01((15f - elevAtAlt) / 10f);
-        trailSunR = Mathf.Lerp(sunR, rampR, rampMix);
-        trailSunG = Mathf.Lerp(sunG, rampG, rampMix);
-        trailSunB = Mathf.Lerp(sunB, rampB, rampMix);
-        trailSunStrength = elevAtAlt <= -3.5f ? 0f : Mathf.Max(sunStrength, ContrailMath.TwilightLift(elevAtAlt));
-        float silhouetteMix = ContrailMath.SilhouetteMix(elevAtAlt);
-        trailAmbientR = Mathf.Lerp(ambientR, 0.22f, silhouetteMix);
-        trailAmbientG = Mathf.Lerp(ambientG, 0.27f, silhouetteMix);
-        trailAmbientB = Mathf.Lerp(ambientB, 0.36f, silhouetteMix);
-
-        float headFade = ContrailMath.HeadFade(trail.Active, now - trail.LastBirth);
-        AppendStrip(keep, false, headFade, ref min, ref max);
-        AppendStrip(keep, true, headFade, ref min, ref max);
-    }
-
-    private void AppendStrip(int keep, bool veil, float headFade, ref Vector3 min, ref Vector3 max)
-    {
-        int baseVertex = packedVertexCount;
-        float baseAlpha = veil ? 0.36f : 0.78f;
-        float vStart = veil ? 0.03f : 0.53f;
-        float uOffset = veil ? 0.37f : 0f;
-        for (int i = 0; i < keep; i++)
-        {
-            ref Evaluated node = ref eval[i];
-            float u = node.Age01;
-            float density = (veil ? ContrailMath.DensityVeil(u) : ContrailMath.DensityCore(u)) *
-                node.Strength * ContrailMath.HeadTipFade(i, keep, headFade) * ContrailMath.TailFade(i, keep);
-            float width = ContrailMath.Width(node.Span, veil, u);
-            float refWidth = ContrailMath.Width(node.Span, veil, 0.15f);
-            density *= Mathf.Lerp(1f, ContrailMath.OpticalDepthScale(refWidth, width), ContrailMath.Smooth01((u - 0.15f) / 0.20f));
-            float dist = (node.Pos - eyeDatumLocal).magnitude;
-            float pixelWorld = orthographicCamera ? 0f : pixelWorldScale * dist;
-            float visibleWidth = ContrailMath.MinWidth(width, pixelWorld, ContrailMath.MinScreenPixels, out float widthAlpha);
-            float alpha = baseAlpha * density * widthAlpha * ContrailMath.FarFade(dist);
-            if (!shaderCameraFade) alpha *= ContrailMath.NearFade(dist);
-            if (density <= 0f || visibleWidth <= 0f) alpha = 0f;
-            Vector3 toNode = dist > 0.001f ? (node.Pos - eyeDatumLocal) * (1f / dist) : Vector3.forward;
-            float forward = Mathf.Clamp01(Vector3.Dot(toNode, toSunDatum));
-            float scatter = forward * forward * forward;
-            alpha = Mathf.Clamp01(alpha * (0.82f + 0.30f * scatter * trailSunStrength));
-            float sunSide = Vector3.Dot(node.Side, toSunDatum);
-            float acrossCenter = veil ? Mathf.Sin(node.U * 0.9f + node.BirthTime * 0.13f) * width * 0.12f : 0f;
-            Vector3 center = node.Pos + node.Side * acrossCenter;
-            float half = visibleWidth * 0.5f;
-            float lightTerm = trailSunStrength * (0.74f + 0.26f * scatter);
-            for (int col = 0; col < 3; col++)
-            {
-                float across = col - 1f;
-                float edgeAlpha = col == 1 ? 1f : (veil ? 0.88f : 0.82f);
-                float sunShade = 0.82f + 0.18f * across * sunSide;
-                Vector3 p = center + node.Side * (half * across);
-                ref ContrailVertex vertex = ref vertices[packedVertexCount + col];
-                vertex.X = p.x; vertex.Y = p.y; vertex.Z = p.z;
-                vertex.R = Byte(trailAmbientR + trailSunR * lightTerm * sunShade);
-                vertex.G = Byte(trailAmbientG + trailSunG * lightTerm * sunShade);
-                vertex.B = Byte(trailAmbientB + trailSunB * lightTerm * sunShade);
-                vertex.A = Byte(alpha * edgeAlpha);
-                vertex.U = node.U + uOffset;
-                vertex.V = vStart + (col * 0.5f) * 0.44f;
-                if (p.x < min.x) min.x = p.x;
-                if (p.y < min.y) min.y = p.y;
-                if (p.z < min.z) min.z = p.z;
-                if (p.x > max.x) max.x = p.x;
-                if (p.y > max.y) max.y = p.y;
-                if (p.z > max.z) max.z = p.z;
-            }
-            packedVertexCount += 3;
-        }
-        for (int i = 0; i < keep - 1; i++)
-        {
-            int a = baseVertex + i * 3;
-            int b = a + 3;
-            for (int col = 0; col < 2; col++)
-            {
-                ushort v00 = (ushort)(a + col);
-                ushort v01 = (ushort)(a + col + 1);
-                ushort v10 = (ushort)(b + col);
-                ushort v11 = (ushort)(b + col + 1);
-                indices[packedIndexCount++] = v00;
-                indices[packedIndexCount++] = v10;
-                indices[packedIndexCount++] = v11;
-                indices[packedIndexCount++] = v00;
-                indices[packedIndexCount++] = v11;
-                indices[packedIndexCount++] = v01;
-            }
-        }
-    }
-
-    private static byte Byte(float value)
-    {
-        return (byte)(Mathf.Clamp01(value) * 255f + 0.5f);
-    }
-
-    private static Bounds DatumBounds(Transform datum, Vector3 localMin, Vector3 localMax)
-    {
-        Vector3 worldMin = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
-        Vector3 worldMax = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
-        for (int i = 0; i < 8; i++)
-        {
-            Vector3 corner = new Vector3(
-                (i & 1) == 0 ? localMin.x : localMax.x,
-                (i & 2) == 0 ? localMin.y : localMax.y,
-                (i & 4) == 0 ? localMin.z : localMax.z);
-            Vector3 world = datum.TransformPoint(corner);
-            if (world.x < worldMin.x) worldMin.x = world.x;
-            if (world.y < worldMin.y) worldMin.y = world.y;
-            if (world.z < worldMin.z) worldMin.z = world.z;
-            if (world.x > worldMax.x) worldMax.x = world.x;
-            if (world.y > worldMax.y) worldMax.y = world.y;
-            if (world.z > worldMax.z) worldMax.z = world.z;
-        }
-        var bounds = new Bounds();
-        bounds.SetMinMax(worldMin, worldMax);
-        return bounds;
-    }
-
-    private bool EnsureRoot(Transform datum)
+    private bool EnsureMesh(Transform datum)
     {
         if (root != null && boundDatum == datum) return true;
         if (!EnsureMaterial()) return false;
         ResetRoot();
-        if (Datum.origin == null) return false;
         root = new GameObject("BoscaliContrails") { hideFlags = HideFlags.DontSave };
         root.transform.SetParent(datum, false);
-        root.transform.localPosition = Vector3.zero;
-        root.transform.localRotation = Quaternion.identity;
-        root.transform.localScale = Vector3.one;
         root.layer = 0;
-        meshFilter = root.AddComponent<MeshFilter>();
-        meshRenderer = root.AddComponent<MeshRenderer>();
         mesh = new Mesh { name = "BoscaliContrails", hideFlags = HideFlags.HideAndDontSave };
         mesh.MarkDynamic();
-        mesh.SetVertexBufferParams(MaxVertices,
+        mesh.SetVertexBufferParams(ContrailMath.MaxVertices,
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
-        mesh.SetIndexBufferParams(MaxIndices, IndexFormat.UInt16);
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4));
+        // Zeroed vertices have no lifetime, so the shader collapses every quad until it is written.
+        mesh.SetVertexBufferData(new Vertex[ContrailMath.MaxVertices], 0, 0, ContrailMath.MaxVertices, 0, Quiet);
+        int quads = ContrailMath.MaxVertices / ContrailMath.VertsPerSegment;
+        var indices = new ushort[quads * 6];
+        for (int q = 0; q < quads; q++)
+        {
+            int v = q * 4, k = q * 6;
+            indices[k] = (ushort)v;
+            indices[k + 1] = (ushort)(v + 2);
+            indices[k + 2] = (ushort)(v + 1);
+            indices[k + 3] = (ushort)(v + 1);
+            indices[k + 4] = (ushort)(v + 2);
+            indices[k + 5] = (ushort)(v + 3);
+        }
+        mesh.SetIndexBufferParams(indices.Length, IndexFormat.UInt16);
+        mesh.SetIndexBufferData(indices, 0, 0, indices.Length, Quiet);
+        // Trails are spread over the whole map and shaped on the GPU: never cull, the vertex work is tiny.
+        var bounds = new Bounds(Vector3.zero, new Vector3(2e6f, 2e5f, 2e6f));
         mesh.subMeshCount = 1;
-        vertices = new ContrailVertex[MaxVertices];
-        indices = new ushort[MaxIndices];
-        meshFilter.sharedMesh = mesh;
+        mesh.SetSubMesh(0, new SubMeshDescriptor(0, indices.Length) { bounds = bounds, vertexCount = ContrailMath.MaxVertices }, Quiet);
+        mesh.bounds = bounds;
+        root.AddComponent<MeshFilter>().sharedMesh = mesh;
+        meshRenderer = root.AddComponent<MeshRenderer>();
         meshRenderer.sharedMaterial = material;
         meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
         meshRenderer.receiveShadows = false;
@@ -744,145 +499,112 @@ internal sealed class Contrails
     private bool EnsureMaterial()
     {
         if (material != null) return true;
-        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-        if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
-        if (shader == null) shader = Shader.Find("Sprites/Default");
-        if (shader == null || !shader.isSupported) return false;
-        if (texture == null) texture = BuildTexture();
-        material = new Material(shader)
+        if (shaderMissing) return false;
+        Shader shader = AssetStore.Shader(BundleResource, ShaderName);
+        if (shader == null)
         {
-            name = "BoscaliContrails",
-            hideFlags = HideFlags.HideAndDontSave,
-            renderQueue = (int)RenderQueue.Transparent,
-        };
-        material.SetOverrideTag("RenderType", "Transparent");
-        Set(material, "_Surface", 1f);
-        Set(material, "_Blend", 0f);
-        Set(material, "_SrcBlend", (float)BlendMode.SrcAlpha);
-        Set(material, "_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-        Set(material, "_SrcBlendAlpha", (float)BlendMode.SrcAlpha);
-        Set(material, "_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
-        Set(material, "_ZWrite", 0f);
-        Set(material, "_ZTest", (float)CompareFunction.LessEqual);
-        Set(material, "_Cull", (float)CullMode.Off);
-        Set(material, "_AlphaClip", 0f);
-        Set(material, "_ColorMode", 0f);
-        if (material.HasProperty(ShaderIds.BaseMap)) material.SetTexture(ShaderIds.BaseMap, texture);
-        if (material.HasProperty(ShaderIds.MainTex)) material.SetTexture(ShaderIds.MainTex, texture);
-        if (material.HasProperty(ShaderIds.BaseColor)) material.SetColor(ShaderIds.BaseColor, Color.white);
-        if (material.HasProperty(ShaderIds.Color)) material.SetColor(ShaderIds.Color, Color.white);
-        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        material.EnableKeyword("_ALPHABLEND_ON");
-        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-        material.DisableKeyword("_ALPHAMODULATE_ON");
-        material.DisableKeyword("_COLOROVERLAY_ON");
-        material.DisableKeyword("_COLORCOLOR_ON");
-        material.DisableKeyword("_COLORADDSUBDIFF_ON");
-        shaderCameraFade = material.HasProperty("_CameraFadingEnabled") && material.HasProperty("_CameraFadeParams");
-        if (shaderCameraFade)
-        {
-            const float nearFade = 2f;
-            const float farFade = 34f;
-            Set(material, "_CameraFadingEnabled", 1f);
-            Set(material, "_CameraNearFadeDistance", nearFade);
-            Set(material, "_CameraFarFadeDistance", farFade);
-            if (material.HasProperty("_CameraFadeParams"))
-                material.SetVector("_CameraFadeParams", new Vector4(nearFade, 1f / (farFade - nearFade), 0f, 0f));
-            material.EnableKeyword("_FADING_ON");
+            shaderMissing = true;
+            ModLog.WarnOnce("contrail-shader", "Contrails: shader " + ShaderName + " not found in " + BundleResource + "; contrails are off.");
+            return false;
         }
+        if (noise == null) noise = BuildNoise();
+        material = new Material(shader) { name = "BoscaliContrails", hideFlags = HideFlags.HideAndDontSave, renderQueue = (int)RenderQueue.Transparent };
+        material.SetTexture(NoiseId, noise);
+        material.SetFloatArray(EpochId, epochs);
         return true;
     }
 
-    private static void Set(Material target, string property, float value)
+    // Tileable value-noise octaves the shader uses to break older trails into puffs and streaks.
+    private static Texture2D BuildNoise()
     {
-        if (target.HasProperty(property)) target.SetFloat(property, value);
-    }
-
-    private static Texture2D BuildTexture()
-    {
-        const int width = 128;
-        const int height = 64;
-        var tex = new Texture2D(width, height, TextureFormat.RGBA32, true, false)
+        const int size = 128;
+        var px = new byte[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / size, v = (float)y / size;
+                float n = 0.5f * Lattice(u, v, 6) + 0.3f * Lattice(u, v, 13) + 0.2f * Lattice(u, v, 29);
+                px[y * size + x] = (byte)(Mathf.Clamp01(n) * 255f + 0.5f);
+            }
+        var tex = new Texture2D(size, size, TextureFormat.Alpha8, true, true)
         {
-            name = "BoscaliContrails",
-            wrapModeU = TextureWrapMode.Repeat,
-            wrapModeV = TextureWrapMode.Clamp,
+            name = "BoscaliContrailNoise",
+            wrapMode = TextureWrapMode.Repeat,
             filterMode = FilterMode.Trilinear,
-            anisoLevel = 2,
             hideFlags = HideFlags.HideAndDontSave,
         };
-        var px = new Color32[width * height];
-        for (int y = 0; y < height; y++)
-        {
-            float v = (y + 0.5f) / height;
-            bool core = v >= 0.5f;
-            float local = (v * 2f) % 1f;
-            float profile = Mathf.Pow(Mathf.Sin(Mathf.PI * local), core ? 0.9f : 1.8f);
-            for (int x = 0; x < width; x++)
-            {
-                float u = (x + 0.5f) / width;
-                float wisp = 0.5f + 0.5f * (
-                    0.48f * Mathf.Sin(2f * Mathf.PI * u + 0.7f) +
-                    0.27f * Mathf.Sin(4f * Mathf.PI * u + 1.9f) +
-                    0.17f * Mathf.Sin(6f * Mathf.PI * u + 0.3f) +
-                    0.08f * Mathf.Sin(10f * Mathf.PI * u + 2.2f));
-                float strand = core ? 0.82f + 0.18f * Mathf.Clamp01(wisp) : 0.55f + 0.45f * Mathf.Clamp01(wisp);
-                float alpha = core ? profile * strand : profile * strand * strand;
-                px[y * width + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(alpha) * 255f + 0.5f));
-            }
-        }
-        tex.SetPixels32(px);
+        tex.SetPixelData(px, 0);
         tex.Apply(true, true);
         return tex;
     }
 
-    private void DisableRenderer()
+    private static float Lattice(float u, float v, int cells)
     {
-        if (meshRenderer != null) meshRenderer.enabled = false;
-        packedVertexCount = 0;
-        packedIndexCount = 0;
+        float fx = u * cells, fy = v * cells;
+        int x0 = (int)fx, y0 = (int)fy;
+        float tx = fx - x0, ty = fy - y0;
+        tx = tx * tx * (3f - 2f * tx);
+        ty = ty * ty * (3f - 2f * ty);
+        float a = Hash(x0 % cells, y0 % cells), b = Hash((x0 + 1) % cells, y0 % cells);
+        float c = Hash(x0 % cells, (y0 + 1) % cells), d = Hash((x0 + 1) % cells, (y0 + 1) % cells);
+        return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), ty);
     }
 
-    internal void Reset()
+    private static float Hash(int x, int y)
+    {
+        uint h = unchecked((uint)(x * 374761393 + y * 668265263));
+        h = unchecked((h ^ (h >> 13)) * 1274126177u);
+        return ((h ^ (h >> 16)) & 0xFFFFu) / 65535f;
+    }
+
+    private void Hide()
+    {
+        if (meshRenderer != null) meshRenderer.enabled = false;
+        emitting = 0;
+        liveSegments = 0;
+    }
+
+    internal void Reset() => Reset(-1f);
+
+    private void Reset(float now)
     {
         ResetRoot();
-        foreach (Trail trail in trails.Values)
-            RecycleTrail(trail);
-        trails.Clear();
-        for (int i = 0; i < detached.Count; i++)
-            RecycleTrail(detached[i]);
-        detached.Clear();
-        nozzleCache.Clear();
-        candidates.Clear();
+        for (int i = 0; i < MaxSlots; i++)
+        {
+            slots[i] = new Slot();
+            epochs[i] = 0f;
+        }
+        if (material != null) material.SetFloatArray(EpochId, epochs);
+        System.Array.Clear(heads, 0, heads.Length);
+        headsDirty = false;
+        slotByOwner.Clear();
+        planes.Clear();
         pruneKeys.Clear();
-        trailScratch.Clear();
+        windX = windY = windZ = 0.0;
+        timeBase = now;
+        lastNow = now;
         frame = 0;
-        activeEmitters = 0;
-        packedVertexCount = 0;
-        packedIndexCount = 0;
-        lastBuildTime = -100f;
+        emitting = 0;
+        liveSegments = 0;
     }
 
     private void ResetRoot()
     {
-        if (mesh != null) UnityEngine.Object.Destroy(mesh);
-        if (root != null) UnityEngine.Object.Destroy(root);
+        if (mesh != null) Object.Destroy(mesh);
+        if (root != null) Object.Destroy(root);
         mesh = null;
         root = null;
-        meshFilter = null;
         meshRenderer = null;
-        vertices = null;
-        indices = null;
         boundDatum = null;
     }
 
     internal void ReleaseResources()
     {
         Reset();
-        trailPool.Clear();
-        if (material != null) UnityEngine.Object.Destroy(material);
-        if (texture != null) UnityEngine.Object.Destroy(texture);
+        if (material != null) Object.Destroy(material);
+        if (noise != null) Object.Destroy(noise);
         material = null;
-        texture = null;
+        noise = null;
+        shaderMissing = false;
     }
 }

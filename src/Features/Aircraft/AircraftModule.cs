@@ -31,6 +31,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata("hx42", "HX-42 Lingfeng"),
             new ModuleMetadata("cb43", "CB-43 Petrel"),
+            new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
             new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata("vanguard", "Vanguard weapons"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
@@ -46,6 +47,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata("hx42", "HX-42 Lingfeng"),
             new ModuleMetadata("cb43", "CB-43 Petrel"),
+            new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
             new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         };
@@ -195,6 +197,21 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Cb43SpawnWeaponsPatch),
                 typeof(Cb43LiveryPatch),
                 typeof(Cb43StatusReportPatch),
+
+                // CH-56 Condor
+                typeof(Ch56AeroInitializePatch),
+                typeof(Ch56SetComplexPhysicsPatch),
+                typeof(Ch56SpawnWeaponsPatch),
+                typeof(Ch56LiveryPatch),
+                typeof(Ch56StatusReportPatch),
+                typeof(Ch56RotorPhysicsPatch),
+                typeof(Ch56HardpointBlockedPatch),
+                typeof(Ch56AiLoadoutPatch),
+                typeof(Ch56PresetMenuPatch),
+                typeof(Ch56PresetDropdownPatch),
+                typeof(Ch56PhysicalRpmGaugePatch),
+                typeof(Ch56LegacyRpmGaugePatch),
+                typeof(Ch56SwashRotorCheckCollisionsPatch),
             };
 
             if (HasVanguard)
@@ -480,6 +497,14 @@ internal sealed class AircraftModule : FeatureModule
             () => { Cb43Systems s = localCb43(); if (s != null) s.ToggleRampHold(); },
             () => { Cb43Systems s = localCb43(); if (s != null) s.ToggleDircm(); });
 
+        // CH-56 Condor
+        Ch56Settings.Current = new Ch56Settings(ctx.Settings("CH56"));
+        Ch56Net.Configure(ctx.Net);
+        ctx.AddSceneService<Ch56Net>(86);
+        ctx.AddNetMessage<Ch56Intent>(Ch56Net.WriteIntent, Ch56Net.ReadIntent, onServer: Ch56Net.ReceiveIntent);
+        ctx.AddNetMessage<Ch56State>(Ch56Net.WriteState, Ch56Net.ReadState, onClient: Ch56Net.ReceiveState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += Ch56Net.OnClientAuthenticated;
+
         ctx.OnTeardown(() =>
         {
             if (ctx.Net != null)
@@ -491,6 +516,7 @@ internal sealed class AircraftModule : FeatureModule
                 ctx.Net.ClientAuthenticated -= Kr37Net.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Hx42Net.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Cb43Net.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= Ch56Net.OnClientAuthenticated;
             }
             AircraftCapabilityState.CarrierBay.Unbind();
             AircraftCapabilityState.Groza.Unbind();
@@ -527,6 +553,9 @@ internal sealed class AircraftModule : FeatureModule
             AircraftCapabilityState.Cb43.Unbind();
             Cb43Template.Reset();
             Cb43Net.ResetStatic();
+            Ch56Settings.Current = null;
+            Ch56Template.Reset();
+            Ch56Net.ResetStatic();
             AircraftThrustFx.ReleaseCachedAssets();
             CockpitScreenTextures.DisposeAll();
             DroneAirframeTemplate.Reset();

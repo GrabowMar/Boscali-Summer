@@ -18,6 +18,7 @@ public sealed class AvFlow
     private bool pending, tickHooked;
     private Canvas pageCanvas;
     private long measuredPass;
+    private int styleGen = -1;
     private float[] heights = Array.Empty<float>(), grow = Array.Empty<float>();
     private bool[] live = Array.Empty<bool>();
     private int sweep;
@@ -115,18 +116,39 @@ public sealed class AvFlow
     private void FastTick()
     {
         if (!Visible()) return;
-        if (++sweep >= 5) { sweep = 0; SlowTick(); }
+        if (styleGen != AvStyleHost.FuiGeneration)
+        {
+            styleGen = AvStyleHost.FuiGeneration;
+            pending = true;
+        }
         if (!pending && suspects.Count > 0)
             for (int i = 0; i < suspects.Count && !pending; i++) pending = Moved(suspects[i]);
         suspects.Clear();
-        if (pending) Relayout();
+        if (pending)
+        {
+            sweep = 0;
+            Relayout();
+            return;
+        }
+        if (++sweep >= 5)
+        {
+            sweep = 0;
+            if (AnyShownDrift()) Relayout();
+        }
     }
 
-    private void SlowTick()
+    private bool AnyShownDrift()
     {
-        if (!Visible()) return;
-        if (!pending && suspects.Count == 0 && Ticker != null && Ticker.LayoutPass != 0 && measuredPass == Ticker.LayoutPass) return;
-        EnsureLayout(Width);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            AvPart[] line = lines[i];
+            for (int j = 0; j < line.Length; j++)
+            {
+                AvPart p = line[j];
+                if (p != null && p.PlacedWidth >= 0f && p.Shown != p.PlacedShown) return true;
+            }
+        }
+        return false;
     }
 
     internal void EnsureLayout(float width)
@@ -138,8 +160,15 @@ public sealed class AvFlow
             math = new AvFlowMath(width, AvGridTokens.Pad, gutter);
             pending = true;
         }
-        for (int i = 0; i < lines.Count && !pending; i++)
-            foreach (AvPart p in lines[i]) if (Moved(p)) { pending = true; break; }
+        if (styleGen != AvStyleHost.FuiGeneration)
+        {
+            styleGen = AvStyleHost.FuiGeneration;
+            pending = true;
+        }
+        if (!pending && suspects.Count > 0)
+            for (int i = 0; i < suspects.Count && !pending; i++) pending = Moved(suspects[i]);
+        if (!pending && (Ticker == null || Ticker.LayoutPass == 0 || measuredPass != Ticker.LayoutPass) && AnyShownDrift())
+            pending = true;
         suspects.Clear();
         if (pending) Relayout();
         measuredPass = Ticker != null ? Ticker.LayoutPass : 0;
@@ -218,7 +247,10 @@ public sealed class AvFlow
                 }
             }
             ContentHeight = math.ContentHeight;
-            Content.sizeDelta = new Vector2(Width, ContentHeight);
+            styleGen = AvStyleHost.FuiGeneration;
+            Vector2 curSize = Content.sizeDelta;
+            if (Mathf.Abs(curSize.x - Width) > 0.001f || Mathf.Abs(curSize.y - ContentHeight) > 0.001f)
+                Content.sizeDelta = new Vector2(Width, ContentHeight);
             if (Mathf.Abs(ContentHeight - before) > 0.5f)
             {
                 Host?.Changed();

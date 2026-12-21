@@ -112,15 +112,14 @@ internal static class OpsBaseTests
             Expect(3, Lv(3, 2, 1, 0), OpsModule.TeamHide, true, "");
         });
 
-        TestRunner.Run("OpsDoctrine bonuses: CostFactor is 1.0 (Tier-3 gives +4.5 OP/m instead), three branches turn 10% faster, four 20%", () =>
+        TestRunner.Run("OpsDoctrine bonuses: Tier-3 gives +4.5 OP/m passive, three branches turn 10% faster, four 20%", () =>
         {
             var deep = new OpsDoctrineState(3, 3, 1, 0, 0, 4);
-            TestRunner.AssertNear(1f, OpsDoctrine.CostFactor(deep, WarOpsFamily.Fires), 1e-5f, "retired specialist discount returns 1.0");
-            TestRunner.AssertNear(1f, OpsDoctrine.CostFactor(deep, WarOpsFamily.Space), 1e-5f, "space level 1 pays full");
-            TestRunner.AssertNear(4.5f, OpsEconomy.ModuleOpPerMin(OpsModule.PrecisionCell), 1e-5f, "tier-3 fires pays +4.5 OP/m passive instead");
+            TestRunner.AssertNear(4.5f, OpsEconomy.ModuleOpPerMin(OpsModule.PrecisionCell), 1e-5f, "tier-3 fires pays +4.5 OP/m passive");
             TestRunner.AssertNear(1f, OpsDoctrine.CooldownFactor(deep), 1e-5f, "two branches: no combined-arms bonus");
             TestRunner.AssertNear(0.9f, OpsDoctrine.CooldownFactor(new OpsDoctrineState(2, 1, 1, 1, 0, 3)), 1e-5f, "three branches");
             TestRunner.AssertNear(0.8f, OpsDoctrine.CooldownFactor(new OpsDoctrineState(3, 1, 1, 1, 1, 4)), 1e-5f, "four branches");
+            TestRunner.Assert(typeof(OpsDoctrine).GetMethod("CostFactor") == null, "retired CostFactor stub stays deleted");
         });
 
         TestRunner.Run("OpsDoctrine AI plans grow a legal base including defenses: deep on odd sides, wide on even ones", () =>

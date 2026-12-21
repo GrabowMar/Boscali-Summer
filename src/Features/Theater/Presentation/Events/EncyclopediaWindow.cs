@@ -32,6 +32,7 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
 
     private static EncyclopediaWindow active;
 
+    private readonly WindowInput input = new WindowInput();
     private EventsSettings settings;
     private AvWindow window;
     private readonly List<int> filtered = new List<int>(180);
@@ -90,25 +91,45 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
             active.window.Hide();
     }
 
+    private bool EventsEnabled => settings == null || settings.Enabled.Value;
+
     public void ResetForScene()
     {
         CloseIfOpen();
+        input.Force();
         EncyclopediaLibrary.Shared.Clear();
         EventArt.Clear();
         DisposeWindow();
     }
 
+    private void OnDisable() => input.Force();
+
     private void OnDestroy()
     {
+        input.Force();
         DisposeWindow();
         if (ReferenceEquals(active, this)) active = null;
     }
 
     private void Update()
     {
+        input.Tick();
         if (window == null || !window.Visible) return;
         if (Input.GetKeyDown(KeyCode.Escape))
+        {
             window.Hide();
+            return;
+        }
+        input.Keep();
+        input.Pointer(window.Root, Input.mousePosition, Input.GetMouseButtonDown(0));
+    }
+
+    private void OnWindowClosed()
+    {
+        if (window != null && window.Root != null)
+            MapControlRects.Unregister(window.Root);
+        input.GiveBack();
+        AvUiSound.Play(AvUiCue.Release);
     }
 
     private void OpenInternal(int shelf, int index, string initialQuery)
@@ -118,6 +139,8 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         EncyclopediaLibrary.Shared.EnsureLoaded();
 
         currentShelf = Mathf.Clamp(shelf, 0, EncyclopediaShelf.Count - 1);
+        if (currentShelf == EncyclopediaShelf.Events && !EventsEnabled)
+            currentShelf = EncyclopediaShelf.Aircraft;
         query = initialQuery ?? string.Empty;
         if (searchField != null) searchField.Text = query;
         currentSort = EncyclopediaSort.Default;
@@ -136,6 +159,8 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         }
 
         window.Show();
+        MapControlRects.Register(window.Root);
+        input.Take();
         AvUiSound.Play(AvUiCue.Open);
         RefreshContent();
     }
@@ -144,9 +169,9 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
     {
         if (window != null) return;
 
-        window = AvWindow.Build(null, "Encyclopedia", "FIELD ENCYCLOPEDIA · RECOGNITION & ARCHIVE", WinW, WinH, SortOrder);
+        window = AvWindow.Build(null, "Encyclopedia", MfdStrings.Encyclopedia.WindowTitle, WinW, WinH, SortOrder);
         window.Opaque = true;
-        window.Closed += () => AvUiSound.Play(AvUiCue.Release);
+        window.Closed += OnWindowClosed;
 
         AvFlow body = window.Body;
         float inner = body.Inner;
@@ -172,7 +197,7 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
 
         // Left pane: search + sort + paged index
         AvFlow left = split.Left;
-        searchField = left.Add(new AvField(left.Content, "Filter name, code, role...", 48, OnSearchChanged, OnSearchChanged));
+        searchField = left.Add(new AvField(left.Content, MfdStrings.Encyclopedia.FilterPlaceholder, 48, OnSearchChanged, OnSearchChanged));
 
         var sortSpecs = new AvControl.Spec[3];
         for (int i = 0; i < 3; i++)
@@ -185,7 +210,7 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
 
         indexHeaderNote = left.Add(new AvNote(left.Content, AvTextRole.Micro));
         emptyNote = left.Add(new AvNote(left.Content, AvTextRole.Micro));
-        emptyNote.Set("No matching records.");
+        emptyNote.Set(MfdStrings.Encyclopedia.EmptyRecords);
         emptyNote.SetShown(false);
 
         for (int i = 0; i < PageSize; i++)
@@ -196,8 +221,8 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         }
 
         AvButtons nav = left.Buttons(
-            new AvControl.Spec("PREV", () => StepPage(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft),
-            new AvControl.Spec("NEXT", () => StepPage(1), AvButtonStyle.Quiet, AvIcon.ChevronRight, iconRight: true));
+            new AvControl.Spec(MfdStrings.Console.Prev, () => StepPage(-1), AvButtonStyle.Quiet, AvIcon.ChevronLeft),
+            new AvControl.Spec(MfdStrings.Console.Next, () => StepPage(1), AvButtonStyle.Quiet, AvIcon.ChevronRight, iconRight: true));
         prevBtn = nav.Controls[0];
         nextBtn = nav.Controls[1];
         pageNote = left.Add(new AvNote(left.Content, AvTextRole.Micro));
@@ -211,7 +236,7 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         roleStrip = unitPane.Add(new RoleProfileStrip(unitPane.Content));
         unitDimsNote = unitPane.Add(new AvNote(unitPane.Content, AvTextRole.Micro));
         unitNotesLabel = unitPane.Add(new AvNote(unitPane.Content, AvTextRole.Micro));
-        unitNotesLabel.Set("FIELD NOTES");
+        unitNotesLabel.Set(MfdStrings.Encyclopedia.FieldNotes);
         unitNotesBody = unitPane.Add(new AvNote(unitPane.Content, AvTextRole.ProseSmall));
 
         eventPaneRect = AvLay.Child(split.RightRoot, "EventPane");
@@ -231,6 +256,7 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
     private void SelectShelf(int shelf)
     {
         if (shelf < 0 || shelf >= EncyclopediaShelf.Count) return;
+        if (shelf == EncyclopediaShelf.Events && !EventsEnabled) return;
         currentShelf = shelf;
         currentPage = 0;
         EncyclopediaLibrary.Shared.Filter(currentShelf, query, currentSort, filtered);
@@ -278,13 +304,27 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
     private void RefreshContent()
     {
         if (window == null) return;
+        bool evOn = EventsEnabled;
+        if (!evOn && currentShelf == EncyclopediaShelf.Events)
+        {
+            currentShelf = EncyclopediaShelf.Aircraft;
+            currentPage = 0;
+        }
         EncyclopediaLibrary lib = EncyclopediaLibrary.Shared;
         lib.Filter(currentShelf, query, currentSort, filtered);
         if (filtered.Count > 0 && !filtered.Contains(selectedIndex))
             selectedIndex = filtered[0];
 
         for (int i = 0; i < shelfTabs.Length; i++)
-            shelfTabs[i].Latched = i == currentShelf;
+        {
+            bool allow = i != EncyclopediaShelf.Events || evOn;
+            shelfTabs[i].Interactable = allow;
+            shelfTabs[i].Latched = allow && i == currentShelf;
+            if (i == EncyclopediaShelf.Events)
+                AvTip.Set(shelfTabs[i].Rect, evOn
+                    ? MfdStrings.Encyclopedia.BrowseShelfTip(EncyclopediaShelf.Names[i])
+                    : MfdStrings.Encyclopedia.EventsDisabledTip);
+        }
 
         bool unitShelf = currentShelf < EncyclopediaShelf.Units;
         for (int i = 0; i < sortBtns.Length; i++)
@@ -297,9 +337,10 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         currentPage = Mathf.Clamp(currentPage, 0, totalPages - 1);
         int start = currentPage * PageSize;
 
-        indexHeaderNote.Set(EncyclopediaShelf.Names[currentShelf] + " · " +
-                            filtered.Count.ToString(CultureInfo.InvariantCulture) + " OF " +
-                            lib.Count(currentShelf).ToString(CultureInfo.InvariantCulture));
+        indexHeaderNote.Set(MfdStrings.Encyclopedia.IndexCount(
+            EncyclopediaShelf.Names[currentShelf],
+            filtered.Count.ToString(CultureInfo.InvariantCulture),
+            lib.Count(currentShelf).ToString(CultureInfo.InvariantCulture)));
         emptyNote.SetShown(filtered.Count == 0);
 
         float strength = settings != null ? settings.EffectStrength.Value : 1f;
@@ -327,14 +368,15 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
             {
                 EncyclopediaDocEntry[] docs = currentShelf == EncyclopediaShelf.World ? EncyclopediaDocs.World : EncyclopediaDocs.Manual;
                 EncyclopediaDocEntry d = docs[itemIdx];
-                indexRows[i].Bind(EncyclopediaShelf.Icons[currentShelf], d.Title, d.Code, "FILE", AvState.Info, sel);
+                indexRows[i].Bind(EncyclopediaShelf.Icons[currentShelf], d.Title, d.Code, MfdStrings.Encyclopedia.FileBadge, AvState.Info, sel);
             }
         }
 
         prevBtn.Interactable = currentPage > 0;
         nextBtn.Interactable = currentPage + 1 < totalPages;
-        pageNote.Set("Page " + (currentPage + 1).ToString(CultureInfo.InvariantCulture) + " / " +
-                     totalPages.ToString(CultureInfo.InvariantCulture));
+        pageNote.Set(MfdStrings.Encyclopedia.PageSlash(
+            (currentPage + 1).ToString(CultureInfo.InvariantCulture),
+            totalPages.ToString(CultureInfo.InvariantCulture)));
 
         bool hasSel = filtered.Count > 0;
         bool showUnit = hasSel && unitShelf;
@@ -350,7 +392,8 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         else if (showDoc) BindDocPane(currentShelf, selectedIndex);
 
         window.Footer.Set(
-            "ESC or × to close · Drag 3D recognition plate to orbit · Live Nuclear Option encyclopedia.", AvState.Info);
+            showUnit ? MfdStrings.Encyclopedia.FooterUnit : MfdStrings.Encyclopedia.FooterDoc,
+            AvState.Info);
         window.Body.Relayout();
     }
 
@@ -360,9 +403,9 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         string cost = u.Figures.Length > 0 ? u.Figures[u.Figures.Length - 1].Text + " " + u.Figures[u.Figures.Length - 1].Unit : string.Empty;
         string sub = EncyclopediaShelf.Names[currentShelf] + " · " + EncyclopediaLibrary.RoleName(u.Role);
         if (!string.IsNullOrEmpty(u.Reported) && !string.Equals(u.Reported, u.Name, StringComparison.OrdinalIgnoreCase))
-            sub += " · REPORTING NAME \"" + u.Reported.ToUpperInvariant() + "\"";
+            sub += MfdStrings.Encyclopedia.ReportedFull(u.Reported.ToUpperInvariant());
         if (!string.IsNullOrEmpty(u.Detail))
-            sub += " · SEEKER " + u.Detail;
+            sub += MfdStrings.Encyclopedia.Seeker(u.Detail);
 
         unitBanner.Bind(u.Code, u.Name, sub, cost);
         previewPlate.ShowUnit(u, resetAngle: true);
@@ -372,9 +415,10 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         bool hasDims = u.Length > 0.1f || u.Span > 0.1f || u.Height > 0.1f;
         unitDimsNote.SetShown(hasDims);
         if (hasDims)
-            unitDimsNote.Set("PHYSICAL DIMENSIONS   LENGTH " + u.Length.ToString("0.0", CultureInfo.InvariantCulture) +
-                             " M   ·   WIDTH/SPAN " + u.Span.ToString("0.0", CultureInfo.InvariantCulture) +
-                             " M   ·   HEIGHT " + u.Height.ToString("0.0", CultureInfo.InvariantCulture) + " M");
+            unitDimsNote.Set(MfdStrings.Encyclopedia.DimensionsFull(
+                u.Length.ToString("0.0", CultureInfo.InvariantCulture),
+                u.Span.ToString("0.0", CultureInfo.InvariantCulture),
+                u.Height.ToString("0.0", CultureInfo.InvariantCulture)));
 
         bool hasNotes = !string.IsNullOrEmpty(u.Notes);
         unitNotesLabel.SetShown(hasNotes);
@@ -396,13 +440,12 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         eventCard.Bind(
             ev.PosterId, pics, EventArt.IconFor(ev.Category),
             WarEventCatalog.TierLabel(ev.Tier) + " · " + WarEventCatalog.CategoryLabel(ev.Category),
-            isLive ? "LIVE NOW" : seen ? "LOGGED THIS MISSION" : EventArt.Clock(ev.DurationS),
+            isLive ? MfdStrings.Encyclopedia.LiveNow : seen ? MfdStrings.Encyclopedia.LoggedThisMission : EventArt.Clock(ev.DurationS),
             ev.Title,
-            "TARGET RULE · " + WarEventCatalog.TargetLabel(ev.Target) + " · NOMINAL DURATION " + EventArt.Clock(ev.DurationS),
+            MfdStrings.Encyclopedia.TargetRule(WarEventCatalog.TargetLabel(ev.Target), EventArt.Clock(ev.DurationS)),
             ev.Briefing, ev.Modifiers, strength, EventArt.AccentFor(ev));
 
-        eventMetaNote.Set("CATALOG ID: " + ev.Id.ToUpperInvariant() +
-                          " · CURRENT EFFECT STRENGTH: " + Mathf.RoundToInt(strength * 100f).ToString(CultureInfo.InvariantCulture) + "%");
+        eventMetaNote.Set(MfdStrings.Encyclopedia.CatalogMeta(ev.Id.ToUpperInvariant(), Mathf.RoundToInt(strength * 100f)));
         eventPane.Relayout();
     }
 
@@ -421,7 +464,10 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         previewPlate?.Dispose();
         previewPlate = null;
         if (window != null && window.Root != null)
+        {
+            MapControlRects.Unregister(window.Root);
             Destroy(window.Root.gameObject);
+        }
         window = null;
     }
 

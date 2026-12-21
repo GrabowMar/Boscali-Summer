@@ -622,6 +622,7 @@ internal sealed partial class OpsSitesPanel
         private readonly AvState[,] states = new AvState[RowGroups, Levels];
         private readonly AvIcon[,] symbols = new AvIcon[RowGroups, Levels];
         private int selectedTab = TabFob, selectedLevel = 1;
+        private AvState slotState = AvState.Inert;
         public readonly OpsBadgeRow Detail;
         public readonly AvControl Build, Pack;
 
@@ -634,8 +635,9 @@ internal sealed partial class OpsSitesPanel
             bandDefenseLabel = AvText.Make(Rect, "BandDef", AvTextRole.Label, "COMMAND & DEFENSE · NO SLOTS", TextAlignmentOptions.MidlineLeft);
             bandDefenseRule = AvLay.Solid(Rect, "BandDefRule", Color.clear);
             bandBranchLabel = AvText.Make(Rect, "BandOps", AvTextRole.Label, "OPS & WING BRANCHES", TextAlignmentOptions.MidlineLeft);
-            bandBranchSlots = AvText.Make(Rect, "BandSlots", AvTextRole.Label, "--", TextAlignmentOptions.MidlineRight);
+            bandBranchSlots = AvText.Make(Rect, "BandSlots", AvTextRole.DataSmall, "0/3 SLOTS", TextAlignmentOptions.MidlineRight);
             bandBranchRule = AvLay.Solid(Rect, "BandOpsRule", Color.clear);
+            AvTip.Set(bandBranchSlots.rectTransform, "OPS & Wing branches share FOB slots (Command L1=3, L2=5, L3=7 + mastery). Command, Fortify and Security use 0 slots; Pack frees a slot.");
             AvText.Fit(bandDefenseLabel, false);
             AvText.Fit(bandBranchLabel, false);
             AvText.Fit(bandBranchSlots, false);
@@ -709,8 +711,15 @@ internal sealed partial class OpsSitesPanel
             OpsAuthority auth = c.NoFob ? OpsAuthority.Maximum : b != null ? b.Authority : OpsAuthority.Cleared;
             int totalSlots = b != null ? OpsDoctrine.Slots(core, auth) : 0;
             panel.pathSection.SetCaption(b == null ? "" : OpsPanelText.DevelopmentCaption(b.Doctrine.Built, totalSlots));
-            AvText.Set(bandBranchSlots, b == null ? "REQUIRES FOB"
-                : b.Doctrine.Built.ToString(CultureInfo.InvariantCulture) + "/" + totalSlots.ToString(CultureInfo.InvariantCulture) + " SLOTS");
+            bool slotsFull = b != null && totalSlots > 0 && b.Doctrine.Built >= totalSlots;
+            AvState nextSlotState = b == null ? AvState.Inert : slotsFull ? AvState.Caution : AvState.Ready;
+            AvText.Set(bandBranchSlots, b == null ? "0/3 SLOTS · FOB REQ"
+                : b.Doctrine.Built.ToString(CultureInfo.InvariantCulture) + "/" + totalSlots.ToString(CultureInfo.InvariantCulture) + (slotsFull ? " SLOTS · FULL" : " SLOTS"));
+            if (slotState != nextSlotState)
+            {
+                slotState = nextSlotState;
+                StyleBranchSlots();
+            }
 
             for (int tab = 0; tab < RowGroups; tab++)
             {
@@ -800,11 +809,14 @@ internal sealed partial class OpsSitesPanel
             AvBind.Color(icons[tab], tab == selectedTab ? AvInk.Select : AvInk.Dim);
         }
 
+        private void StyleBranchSlots() =>
+            bandBranchSlots.color = slotState == AvState.Caution ? AvInk.State(AvState.Caution) : slotState == AvState.Ready ? AvInk.Select : AvInk.Dim;
+
         public override void Restyle()
         {
             bandDefenseLabel.color = AvInk.Dim;
             bandBranchLabel.color = AvInk.Dim;
-            bandBranchSlots.color = AvInk.Select;
+            StyleBranchSlots();
             bandDefenseRule.color = AvInk.Hairline.WithAlpha(0.65f);
             bandBranchRule.color = AvInk.Hairline.WithAlpha(0.65f);
             for (int t = 0; t < RowGroups; t++)
@@ -882,46 +894,48 @@ internal sealed partial class OpsSitesPanel
 
             int deadDefs = b.DefendersTotal > b.DefendersAlive ? b.DefendersTotal - b.DefendersAlive : 0;
             AvState nextState;
+            bool textChanged;
             if (b.Moving)
             {
                 float eta = b.Until > gameTime ? b.Until - gameTime : 0f;
                 string txt = "Convoy relocating" + (eta > 0f ? " · ETA " + Clock(eta) : "") +
                     (inbound > 0 ? " (" + AvNum.CountLabel(inbound, "truck", "trucks") + ")" : "");
-                AvText.Set(summary, txt);
+                textChanged = AvText.Set(summary, txt);
                 nextState = AvState.Caution;
             }
             else if (inbound > 0)
             {
-                AvText.Set(summary, "Inbound: " + sb);
+                textChanged = AvText.Set(summary, "Inbound: " + sb);
                 nextState = AvState.Caution;
             }
             else if (outbound > 0)
             {
-                AvText.Set(summary, outbound + (outbound == 1 ? " module" : " modules") + " out on a mission" + (lost > 0 ? " · " + lost + " lost" : ""));
+                textChanged = AvText.Set(summary, outbound + (outbound == 1 ? " module" : " modules") + " out on a mission" + (lost > 0 ? " · " + lost + " lost" : ""));
                 nextState = AvState.Info;
             }
             else if (lost > 0)
             {
-                AvText.Set(summary, lost + (lost == 1 ? " module" : " modules") + " lost · select above to rebuild for 50%");
+                textChanged = AvText.Set(summary, lost + (lost == 1 ? " module" : " modules") + " lost · select above to rebuild for 50%");
                 nextState = AvState.Danger;
             }
             else if (deadDefs > 0)
             {
-                AvText.Set(summary, deadDefs + (deadDefs == 1 ? " defense position" : " defense positions") + " destroyed · click REINFORCE above to restore");
+                textChanged = AvText.Set(summary, deadDefs + (deadDefs == 1 ? " defense position" : " defense positions") + " destroyed · click REINFORCE above to restore");
                 nextState = AvState.Caution;
             }
             else
             {
                 string defNote = b.DefendersTotal > 0 ? $" · {b.DefendersAlive}/{b.DefendersTotal} defenses up" : "";
-                AvText.Set(summary, AvNum.CountLabel(b.Modules.Length, "FOB module", "FOB modules") + " parked" + defNote);
+                textChanged = AvText.Set(summary, AvNum.CountLabel(b.Modules.Length, "FOB module", "FOB modules") + " parked" + defNote);
                 nextState = AvState.Ready;
             }
 
-            trackBtn.gameObject.SetActive(hasTrack);
+            bool trackChanged = trackBtn.gameObject.activeSelf != hasTrack;
+            if (trackChanged) trackBtn.gameObject.SetActive(hasTrack);
             trackBtn.Interactable = hasTrack;
-            AvTip.Set(Rect, summary.text);
+            if (textChanged) AvTip.Set(Rect, summary.text);
             if (nextState != state) { state = nextState; Restyle(); }
-            Changed();
+            if (textChanged || trackChanged) Changed();
         }
 
         public override float Measure(float width) =>
@@ -1018,7 +1032,11 @@ internal sealed partial class OpsSitesPanel
         btnChanged |= SetButton(pack, MfdStrings.Operations.Pack, AvButtonStyle.Quiet, false);
         string buildLabel = can ? MfdStrings.Operations.Build + " " + costText : MfdStrings.Operations.Build;
         btnChanged |= SetButton(build, buildLabel, can && afford ? AvButtonStyle.Primary : AvButtonStyle.Quiet, can && afford, can ? AvIcon.Truck : AvIcon.Lock);
-        string blocked = !can ? why : !afford ? MfdStrings.Operations.NeedFunds(costText, OpsEconomy.FormatMoney(c.FundsM)) : "";
+        string blocked = !can
+            ? (d.UsesBranchSlot && !b.Moving && b.Doctrine.Built >= OpsDoctrine.Slots(core, auth)
+                ? (core < OpsDoctrine.MaxLevel ? "SLOTS FULL — PACK A BRANCH OR UPGRADE COMMAND" : "SLOTS FULL — PACK A BRANCH TO FREE A SLOT")
+                : why)
+            : !afford ? MfdStrings.Operations.NeedFunds(costText, OpsEconomy.FormatMoney(c.FundsM)) : "";
         AvTip.Set(build.Rect, string.IsNullOrEmpty(blocked) ? tip : blocked);
         if (!string.IsNullOrEmpty(blocked)) role = role + " · " + blocked;
         row.Set(title, role, costText, can ? (afford ? AvState.Info : AvState.Caution) : AvState.Inert);

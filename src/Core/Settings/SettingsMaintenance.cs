@@ -72,6 +72,21 @@ internal static class SettingsMaintenance
         return new MaintenanceResult(message, failures, clearedFiles: files, clearedStacks: stacks);
     }
 
+    public static int RetireKeys(ConfigFile config, params ConfigDefinition[] keys)
+    {
+        if (config == null || keys == null || keys.Length == 0) return 0;
+        var orphans = GameRefs.BepInExRefs.ConfigFileOrphanedEntries?.GetValue(config) as IDictionary<ConfigDefinition, string>;
+        if (orphans == null || orphans.Count == 0) return 0;
+        int removed = 0;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            ConfigDefinition key = keys[i];
+            if (key != null && !SavedContent.Contains(key) && orphans.Remove(key))
+                removed++;
+        }
+        return removed;
+    }
+
     public static MaintenanceResult FactoryReset(ConfigFile config)
     {
         if (config == null) return new MaintenanceResult("Settings are unavailable.", 1);

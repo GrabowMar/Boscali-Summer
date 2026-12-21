@@ -102,7 +102,8 @@ internal sealed class WorldModule : FeatureModule
         ctx.AddService(weather);
 
         ctx.AddNetMessage<WeatherSyncMessage>(WeatherNet.Write, WeatherNet.Read, onClient: weatherNet.ReceiveWeatherSync);
-        ctx.AddMfdPage(new WeatherMfdPanel(weatherSettings, weather));
+        if (!UnityEngine.Application.isBatchMode)
+            ctx.AddMfdPage(new WeatherMfdPanel(weatherSettings, weather));
 
         WeatherState.BindEnvironment(weather.TryGet);
         WeatherState.BindSampler(weather.TrySampleView);

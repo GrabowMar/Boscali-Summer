@@ -75,6 +75,7 @@ internal struct BoardOptions
     public BoardScopeMode ScopeMode;
     public bool ShowStores;
     public bool PageMissileCam;
+    public int FeedHidden; // bit (1 << EventClass) set = rows of that class are hidden in the event log
     public bool ShowLamps, ShowGauges, ShowTicker, ShowSystems;
     public bool Sway, Corners;
 

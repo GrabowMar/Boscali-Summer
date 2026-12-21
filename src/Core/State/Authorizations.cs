@@ -96,16 +96,16 @@ internal static class AuthorizationCatalog
         Clearance(6, AuthLane.Cyber, 1, "ELINT SWEEP", "EW DETACHMENT", "Sweep the radar bands and send the jammer truck out to JAM RADAR.", "RadarDish"),
         Clearance(7, AuthLane.Cyber, 2, "DECOY BARRAGE", "NETWORK CELL", "Deception on the wire cuts hostile command and datalinks (BLACKOUT).", "Formation"),
         Clearance(8, AuthLane.Cyber, 3, "RADAR BLIND", "DATA CENTER", "Blind the whole air-defence net at once (AD NET DOWN).", "EyeOff"),
-        Mastery(9, AuthLane.Cyber, 4, "SIPHON", AuthEffectKind.Cost, 0.20f, "Stealing enemy front funds is not built yet: interim bonus.", "Coins"),
+        Mastery(9, AuthLane.Cyber, 4, "SIPHON", AuthEffectKind.Cost, 0.20f, "Streamlined network tasking trims OP overhead.", "Coins"),
         Mastery(10, AuthLane.Cyber, 5, "SAM NET DOWN", AuthEffectKind.Duration, 0.30f, "A downed net stays dark longer.", "WaveSine"),
-        Mastery(11, AuthLane.Cyber, 6, "EMP", AuthEffectKind.Range, 0.40f, "The high-altitude burst is not built yet: interim bonus.", "Broadcast"),
+        Mastery(11, AuthLane.Cyber, 6, "EMP", AuthEffectKind.Range, 0.40f, "High-output EW arrays extend jamming and blackout reach across the front.", "Broadcast"),
 
         Clearance(12, AuthLane.Sof, 1, "JTAC LASE", "TEAM HIDE", "A JTAC-trained team sits in the hide and spots ground contacts (WATCH POST).", "Crosshair"),
         Clearance(13, AuthLane.Sof, 2, "RECON TEAM", "AIR CELL", "A helicopter inserts the team to lase targets (SOF LASE) and reveal what is around it.", "MapPin"),
-        Clearance(14, AuthLane.Sof, 3, "FORTIFY", "STRIKE CELL", "The demolition team can SABOTAGE a site. Digging in a held town is not built yet.", "Shield"),
+        Clearance(14, AuthLane.Sof, 3, "FORTIFY", "STRIKE CELL", "The demolition team can SABOTAGE a site and cripple hostile facilities.", "Shield"),
         Mastery(15, AuthLane.Sof, 4, "SABOTAGE STRIKE", AuthEffectKind.Cooldown, 0.20f, string.Empty, "Skull"),
         Mastery(16, AuthLane.Sof, 5, "DIRECT ACTION", AuthEffectKind.Range, 0.25f, "Raid from where the team stands.", "Building"),
-        Mastery(17, AuthLane.Sof, 6, "TIER ONE", AuthEffectKind.Cost, 0.25f, "Odds and exposure are not modelled yet: interim bonus.", "Territory"),
+        Mastery(17, AuthLane.Sof, 6, "TIER ONE", AuthEffectKind.Cost, 0.25f, "Veteran teams deploy, lase, and raid at reduced command cost.", "Territory"),
     };
 
     public static string LaneName(AuthLane lane) => Lanes[(int)lane];

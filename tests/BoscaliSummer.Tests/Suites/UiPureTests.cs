@@ -15,7 +15,7 @@ internal static class UiPureTests
 
     public static void Run()
     {
-        TestRunner.BeginSuite("12. Core.Ui.Pure (Palette, StyleSheet, Layout, VirtualWindow, BindMath)");
+        TestRunner.BeginSuite("12. Core.Ui.Pure (Palette, StyleSheet, Layout, BindMath)");
 
         TestRunner.Run("AvStyleSheet parses :root vars, chaining, theme refs, state precedence & ignores legacy props", () =>
         {
@@ -173,6 +173,17 @@ internal static class UiPureTests
             TestRunner.AssertNear(fullTint.Surface.B, clampHigh.Surface.B, 1e-5f, "glassTint > 1 clamps to 1");
             TestRunner.Assert(Rgba.Contrast(custom.Ink, custom.SurfaceRaised.WithAlpha(1f)) >= 4.5f,
                 "Custom ink meets >= 4.5 contrast over raised surface");
+            TestRunner.Assert(Rgba.Contrast(custom.Ready, custom.SurfaceRaised.WithAlpha(1f)) >= 4.5f,
+                "Custom ready meets >= 4.5 contrast over raised surface");
+            TestRunner.Assert(Rgba.Contrast(custom.Frame.WithAlpha(1f), custom.SurfaceRaised.WithAlpha(1f)) >= 3.0f,
+                "Custom frame meets >= 3.0 contrast over raised surface");
+            TestRunner.Assert(Rgba.Contrast(tactical.Frame.WithAlpha(1f), tactical.SurfaceRaised.WithAlpha(1f)) >= 3.0f,
+                "Tactical frame meets >= 3.0 contrast over raised surface");
+            float readyDelta = Math.Abs(custom.Ready.R - custom.Key.R) + Math.Abs(custom.Ready.G - custom.Key.G) + Math.Abs(custom.Ready.B - custom.Key.B);
+            TestRunner.Assert(readyDelta > 0.10f, "Custom ready is semantically distinct from select/key");
+            AvPalette greenKey = AvPalette.FromCustom(152f, 200f, 0.6f, Accent, Friendly, Warning, Alert, Hostile, Neutral, Selected);
+            float greenDelta = Math.Abs(greenKey.Ready.R - greenKey.Key.R) + Math.Abs(greenKey.Ready.G - greenKey.Key.G) + Math.Abs(greenKey.Ready.B - greenKey.Key.B);
+            TestRunner.Assert(greenDelta > 0.08f, "Custom ready stays distinct even when keyHue matches mint");
         });
 
         TestRunner.Run("AvGridMath & AvFlowMath handle columns, spans, rows, zero/overflow widths", () =>
@@ -226,57 +237,6 @@ internal static class UiPureTests
             TestRunner.Assert(AvFlowMath.PlaceMetric(120f, 50f, 20f, 40f).UnitOnTop, "PlaceMetric fits unit on top");
             TestRunner.Assert(AvFlowMath.PlaceMetric(70f, 50f, 20f, 40f).UnitByValue, "PlaceMetric falls back to unit by value");
             TestRunner.Assert(!AvFlowMath.PlaceMetric(40f, 50f, 20f, 40f).UnitShown, "PlaceMetric hides unit when too narrow");
-        });
-
-        TestRunner.Run("AvVirtualWindow computes [first, last) range, clamps scroll & handles empty/single lists", () =>
-        {
-            // TotalHeight
-            TestRunner.AssertNear(0f, AvVirtualWindow.TotalHeight(0, 20f, 4f), 1e-4f, "empty list height == 0");
-            TestRunner.AssertNear(0f, AvVirtualWindow.TotalHeight(5, 0f, 4f), 1e-4f, "zero rowHeight == 0");
-            TestRunner.AssertNear(20f, AvVirtualWindow.TotalHeight(1, 20f, 4f), 1e-4f, "single item ignores gap");
-            TestRunner.AssertNear(116f, AvVirtualWindow.TotalHeight(5, 20f, 4f), 1e-4f, "5 items * 20 + 4 * 4 = 116");
-
-            // Empty & degenerate compute
-            AvWindowRange empty = AvVirtualWindow.Compute(0, 20f, 4f, 50f, 100f);
-            TestRunner.AssertEqual(0, empty.First, "empty First");
-            TestRunner.AssertEqual(0, empty.Last, "empty Last");
-            TestRunner.AssertEqual(0, empty.VisibleCount, "empty VisibleCount");
-            TestRunner.AssertNear(0f, empty.ClampedScroll, 1e-4f, "empty ClampedScroll");
-
-            AvWindowRange zeroViewport = AvVirtualWindow.Compute(10, 20f, 4f, 10f, 0f);
-            TestRunner.AssertEqual(0, zeroViewport.VisibleCount, "zero viewport yields 0 visible");
-
-            // Single item list
-            AvWindowRange single = AvVirtualWindow.Compute(1, 20f, 4f, 50f, 100f, overscan: 2);
-            TestRunner.AssertEqual(0, single.First, "single First");
-            TestRunner.AssertEqual(1, single.Last, "single Last");
-            TestRunner.AssertEqual(1, single.VisibleCount, "single VisibleCount");
-            TestRunner.AssertNear(0f, single.OffsetY, 1e-4f, "single OffsetY");
-            TestRunner.AssertNear(0f, single.ClampedScroll, 1e-4f, "single scroll clamped to 0");
-
-            // 100 items, rowHeight=20, gap=4 (stride=24), total=2396, viewport=100 -> maxScroll=2296
-            AvWindowRange atTop = AvVirtualWindow.Compute(100, 20f, 4f, -40f, 100f, overscan: 1);
-            TestRunner.AssertNear(0f, atTop.ClampedScroll, 1e-4f, "negative scroll clamps to 0");
-            TestRunner.AssertEqual(0, atTop.First, "top First == 0");
-            TestRunner.AssertEqual(6, atTop.Last, "top Last = ceil(100/24)=5 + 1 overscan = 6");
-            TestRunner.AssertNear(0f, atTop.OffsetY, 1e-4f, "top OffsetY == 0");
-
-            // Mid scroll: scrollY = 240 (starts exactly at item 10), overscan 1 -> First=9, Last=ceil(340/24)+1 = 15+1 = 16
-            AvWindowRange mid = AvVirtualWindow.Compute(100, 20f, 4f, 240f, 100f, overscan: 1);
-            TestRunner.AssertNear(240f, mid.ClampedScroll, 1e-4f, "mid ClampedScroll");
-            TestRunner.AssertEqual(9, mid.First, "mid First with overscan=1");
-            TestRunner.AssertEqual(16, mid.Last, "mid Last with overscan=1");
-            TestRunner.AssertEqual(7, mid.VisibleCount, "mid VisibleCount == Last - First");
-            TestRunner.AssertNear(9 * 24f, mid.OffsetY, 1e-4f, "mid OffsetY == First * stride");
-
-            // Bottom clamp: scrollY = 99999 -> ClampedScroll = 2296, Last = 100
-            AvWindowRange bottom = AvVirtualWindow.Compute(100, 20f, 4f, 99999f, 100f, overscan: 1);
-            TestRunner.AssertNear(2296f, bottom.ClampedScroll, 1e-4f, "bottom scroll clamps to total - viewport");
-            TestRunner.AssertEqual(100, bottom.Last, "bottom Last clamped to count");
-            TestRunner.AssertEqual(94, bottom.First, "bottom First = floor(2296/24)-1 = 95-1 = 94");
-
-            // NaN scroll clamps safely to 0
-            TestRunner.AssertNear(0f, AvVirtualWindow.ClampScroll(float.NaN, 500f, 100f), 1e-4f, "NaN scroll clamps to 0");
         });
 
         TestRunner.Run("AvBindMath quantization, HashChars, DirtyKey & zero-alloc Span formatters", () =>

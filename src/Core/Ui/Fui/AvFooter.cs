@@ -28,7 +28,7 @@ public sealed class AvFooter : AvPart
     private AvState state;
     private bool telemetryVisible;
     public float MinHeight { get; set; } = 30f;
-    private float width = AvTokens.PanelWidth, height = 30f;
+    private float width = AvTokens.PanelWidth, height;
     internal event Action SizeChanged;
 
     public AvFooter(RectTransform parent)
@@ -72,8 +72,12 @@ public sealed class AvFooter : AvPart
 
     public override float Measure(float w)
     {
-        float message = string.IsNullOrEmpty(text.text) ? 18f : AvText.Height(text, MessageWidth(w));
-        return Mathf.Clamp(message + 10f, MinHeight, AvGridTokens.Footer) + (ShowTelemetry(w) ? StatusHeight : 0f);
+        bool hasText = !string.IsNullOrEmpty(text.text);
+        bool telemetry = ShowTelemetry(w);
+        if (!hasText && !telemetry) return 0f;
+        float message = hasText ? AvText.Height(text, MessageWidth(w)) : 0f;
+        float messageH = hasText ? Mathf.Clamp(message + 10f, MinHeight, AvGridTokens.Footer) : 0f;
+        return messageH + (telemetry ? StatusHeight : 0f);
     }
 
     public override void Place(AvSlot slot)
@@ -81,14 +85,26 @@ public sealed class AvFooter : AvPart
         base.Place(slot);
         width = slot.W;
         height = slot.H;
-        bool telemetry = ShowTelemetry(width) && height >= 26f + StatusHeight;
+        if (height <= 0.5f)
+        {
+            if (telemetryVisible)
+            {
+                telemetryVisible = false;
+                foreach (TMP_Text item in status) item.enabled = false;
+            }
+            back.enabled = rule.enabled = icon.enabled = false;
+            return;
+        }
+        bool telemetry = ShowTelemetry(width) && height >= StatusHeight - 0.5f;
+        bool hasText = !string.IsNullOrEmpty(text.text);
         if (telemetryVisible != telemetry)
         {
             telemetryVisible = telemetry;
-            back.enabled = rule.enabled = icon.enabled || telemetry;
             foreach (TMP_Text item in status) item.enabled = telemetry;
             if (telemetry) Tick();
         }
+        icon.enabled = hasText;
+        back.enabled = rule.enabled = hasText || telemetry;
         float messageHeight = Mathf.Max(0f, height - (telemetry ? StatusHeight : 0f));
         AvLay.Place(rule.rectTransform, 0f, 0f, width, 1f);
         AvLay.Place(icon.rectTransform, Pad, (messageHeight - IconSize) * .5f, IconSize, IconSize);

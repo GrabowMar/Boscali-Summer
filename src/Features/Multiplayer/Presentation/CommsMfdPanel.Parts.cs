@@ -30,7 +30,7 @@ internal sealed partial class CommsMfdPanel
             frame.Radius = 0f;
             AvLay.Fill(frame.rectTransform);
 
-            eyebrow = AvText.Make(Rect, "Channel", AvTextRole.Label, MfdStrings.Comms.Channel, TextAlignmentOptions.MidlineLeft);
+            eyebrow = AvText.Make(Rect, "Channel", AvTextRole.Label, MfdStrings.Comms.MarkChannel, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(eyebrow, false);
 
             teamBtn = AvLay.Framed(Rect, "TeamBtn", default, Color.clear, Color.clear, 0f);
@@ -52,8 +52,8 @@ internal sealed partial class CommsMfdPanel
             allHit = AvHit.On(allBtn);
             allHit.Hover = h => { hoverAll = h; Restyle(); };
             allHit.Click = e => { if (e.button == PointerEventData.InputButton.Left && allowAll) onSelect?.Invoke(true); };
-            AvTip.Set(teamBtn.rectTransform, "Send calls to your team only.");
-            AvTip.Set(allBtn.rectTransform, "Send calls to everyone in the session.");
+            AvTip.Set(teamBtn.rectTransform, MfdStrings.Comms.TeamMarkTip);
+            AvTip.Set(allBtn.rectTransform, MfdStrings.Comms.AllMarkTip);
 
             Restyle();
         }
@@ -64,7 +64,7 @@ internal sealed partial class CommsMfdPanel
             isAll = allSelected;
             allowAll = canAll;
             allHit.Interactable = canAll;
-            AvTip.Set(allBtn.rectTransform, canAll ? "Send calls to everyone in the session." : "The host has disabled the All channel.");
+            AvTip.Set(allBtn.rectTransform, canAll ? MfdStrings.Comms.AllMarkTip : MfdStrings.Comms.AllDisabledTip);
             Restyle();
         }
 
@@ -134,7 +134,7 @@ internal sealed partial class CommsMfdPanel
 
     private sealed class CommsBrevityGrid : AvPart
     {
-        private const float CellH = 48f, Gap = 4f, IconSize = 18f, PinSize = 11f;
+        private const float CellH = 48f, Gap = 4f, GroupGap = 6f, IconSize = 18f, PinSize = 11f;
 
         private static readonly AvIcon[] BrevityIcons =
         {
@@ -199,7 +199,7 @@ internal sealed partial class CommsMfdPanel
                     t.Pin = AvIcons.Make(t.Rect, AvIcon.MapPin, PinSize, Color.white);
 
                 t.Hit = AvHit.On(t.Frame);
-                AvTip.Set(t.Rect, b.MarksPosition ? b.Meaning + " Shares your position." : b.Meaning);
+                AvTip.Set(t.Rect, b.MarksPosition ? b.Meaning + MfdStrings.Comms.SharesPositionSuffix : b.Meaning);
                 t.Hit.Hover = h => { t.Hover = h; PaintTile(t); };
                 t.Hit.Press = p => { t.Pressed = p; PaintTile(t); };
                 t.Hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) onCall?.Invoke(callIndex); };
@@ -209,11 +209,11 @@ internal sealed partial class CommsMfdPanel
         }
 
         private static int Columns(float width) => width >= 380f ? 4 : width >= 200f ? 2 : 1;
-        private static float GroupHeight(int columns) => 20f + (4 / columns) * (CellH + Gap);
+        private static float GroupHeight(int columns) => 20f + (4 / columns) * (CellH + Gap) + GroupGap;
 
         public override float Measure(float width)
         {
-            return groupLabels.Length * GroupHeight(Columns(width)) - Gap;
+            return groupLabels.Length * GroupHeight(Columns(width)) - Gap - GroupGap;
         }
 
         public override void Place(AvSlot s)
@@ -239,7 +239,7 @@ internal sealed partial class CommsMfdPanel
 
         public override void Restyle()
         {
-            foreach (TMP_Text group in groupLabels) group.color = AvInk.Muted;
+            foreach (TMP_Text group in groupLabels) group.color = AvInk.Dim;
             for (int i = 0; i < tiles.Length; i++) PaintTile(tiles[i]);
         }
 
@@ -271,10 +271,15 @@ internal sealed partial class CommsMfdPanel
             Color s3 = AvStyleHost.FuiColor("surface-raised", AvTheme.SurfaceRaised);
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
             Color fill = t.Pressed ? s2 : t.Hover ? s4.WithAlpha(1f) : s3;
-            t.Frame.Paint(fill, Color.clear);
-            t.Frame.SetBottomBar(t.Hover || t.Pressed ? 3f : 0f, SemanticTint(t));
-
             Color semanticColor = SemanticTint(t);
+            float nextStroke = t.Hover || t.Pressed ? 1f : 0f;
+            bool strokeChanged = !Mathf.Approximately(t.Frame.Stroke, nextStroke);
+            t.Frame.Stroke = nextStroke;
+            Color edge = t.Hover || t.Pressed ? semanticColor.WithAlpha(0.70f) : Color.clear;
+            t.Frame.Paint(fill, edge);
+            if (strokeChanged) t.Frame.SetVerticesDirty();
+            t.Frame.SetBottomBar(t.Hover || t.Pressed ? 3f : 0f, semanticColor);
+
             t.Icon.color = semanticColor.WithAlpha(Mathf.Max(0.90f, semanticColor.a));
             t.Call.color = AvInk.Ink;
             if (t.Pin != null) t.Pin.color = t.Hover ? AvInk.Ink : AvInk.Muted;
@@ -289,6 +294,7 @@ internal sealed partial class CommsMfdPanel
         public readonly AvControl[] Widths;
         private readonly Image[] widthBars;
         private readonly TMP_Text inkKey, lineKey;
+        private bool interactable = true;
 
         public InkDeck(RectTransform parent, Color[] inks, Action<int> pickInk, string[] widthNames, Action<int> pickWidth)
         {
@@ -357,6 +363,17 @@ internal sealed partial class CommsMfdPanel
             AvLay.Place(lineKey.rectTransform, widthsX, lineY, groupWidth, KeyH);
         }
 
+        public void SetInteractable(bool enabled)
+        {
+            if (interactable == enabled) return;
+            interactable = enabled;
+            if (Swatches != null)
+                for (int i = 0; i < Swatches.Length; i++) Swatches[i].Interactable = enabled;
+            if (Widths != null)
+                for (int i = 0; i < Widths.Length; i++) Widths[i].Interactable = enabled;
+            Restyle();
+        }
+
         public void SetWidth(int selected)
         {
             if (Widths == null) return;
@@ -365,7 +382,7 @@ internal sealed partial class CommsMfdPanel
                 bool on = i == selected;
                 Widths[i].Latched = on;
                 if (widthBars[i] != null)
-                    widthBars[i].color = on ? AvInk.Select : AvInk.Ink;
+                    widthBars[i].color = !interactable ? AvInk.Muted : on ? AvInk.Select : AvInk.Ink;
             }
         }
 
@@ -378,7 +395,7 @@ internal sealed partial class CommsMfdPanel
             {
                 Widths[i].Restyle();
                 if (widthBars[i] != null)
-                    widthBars[i].color = Widths[i].Latched ? AvInk.Select : AvInk.Ink;
+                    widthBars[i].color = !interactable ? AvInk.Muted : Widths[i].Latched ? AvInk.Select : AvInk.Ink;
             }
         }
     }
@@ -386,9 +403,11 @@ internal sealed partial class CommsMfdPanel
     private sealed class PenSwatch : AvPart
     {
         private readonly AvFrame frame;
+        private readonly AvHit hit;
         private readonly Color ink;
         private readonly TMP_Text tick;
         private bool selected;
+        private bool interactable = true;
 
         public event Action Clicked;
 
@@ -399,13 +418,19 @@ internal sealed partial class CommsMfdPanel
             frame = AvFrame.Add(Rect, "Frame", default);
             frame.Radius = 0f;
             AvLay.Fill(frame.rectTransform);
-            AvHit hit = AvHit.On(frame);
-            hit.Click = _ => Clicked?.Invoke();
+            hit = AvHit.On(frame);
+            hit.Click = _ => { if (interactable) Clicked?.Invoke(); };
             tick = AvIcons.Make(Rect, AvIcon.Check, 14f, Color.clear);
             Restyle();
         }
 
         public bool Selected { get => selected; set { if (selected == value) return; selected = value; Restyle(); } }
+
+        public bool Interactable
+        {
+            get => interactable;
+            set { if (interactable == value) return; interactable = value; hit.Interactable = value; Restyle(); }
+        }
 
 
         public override float Measure(float width) => AvGridTokens.Row;
@@ -418,17 +443,18 @@ internal sealed partial class CommsMfdPanel
 
         public override void Restyle()
         {
-            Color stroke = selected
+            Color stroke = selected && interactable
                 ? AvStyleHost.FuiColor("select", AvTheme.Accent)
                 : AvStyleHost.FuiFill("card-bracket", AvTheme.Frame);
-            float nextStroke = selected ? 2f : 0.75f;
+            float nextStroke = selected && interactable ? 2f : 0.75f;
             bool strokeChanged = !Mathf.Approximately(frame.Stroke, nextStroke);
             frame.Stroke = nextStroke;
-            frame.Paint(ink, stroke);
+            frame.Paint(interactable ? ink : ink.WithAlpha(0.30f), stroke);
             if (strokeChanged) frame.SetVerticesDirty();
 
             AvBind.Color(tick, AvStyleHost.FuiColor("ground", AvTheme.Ground));
-            if (tick.enabled != selected) tick.enabled = selected;
+            bool showTick = selected && interactable;
+            if (tick.enabled != showTick) tick.enabled = showTick;
         }
     }
 
@@ -437,7 +463,7 @@ internal sealed partial class CommsMfdPanel
         private const float PadX = 12f, PadY = 10f, DotSize = 8f, TextGap = 10f;
         private readonly AvFrame frame, dot;
         private readonly TMP_Text headline, detail;
-        private bool online, isHost, hostSilent, hasState;
+        private bool online, hostSilent, hasState;
         private int styledGen = -1;
 
         public StationsEmptyCard(RectTransform parent)
@@ -450,32 +476,27 @@ internal sealed partial class CommsMfdPanel
             dot = AvLay.Framed(Rect, "Dot", default, Color.clear, Color.clear, 0f);
             dot.Radius = 0f;
 
-            headline = AvText.Make(Rect, "Headline", AvTextRole.Head, MfdStrings.Comms.LocalStationOnline, TextAlignmentOptions.MidlineLeft);
+            headline = AvText.Make(Rect, "Headline", AvTextRole.Head, MfdStrings.Comms.LocalStationOffline, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(headline, false);
             detail = AvText.Make(Rect, "Detail", AvTextRole.ProseSmall, string.Empty, TextAlignmentOptions.TopLeft, true);
 
             Restyle();
         }
 
-        public void Set(bool isOnline, bool host, bool silent)
+        public void Set(bool isOnline, bool silent)
         {
-            if (hasState && online == isOnline && isHost == host && hostSilent == silent) return;
+            if (hasState && online == isOnline && hostSilent == silent) return;
             hasState = true;
             online = isOnline;
-            isHost = host;
             hostSilent = silent;
 
             string title = silent
-                ? "Host silent. Boscali Summer is required on the host."
-                : !isOnline
-                    ? "Local station offline"
-                    : host
-                        ? "Local station online as host"
-                        : "Local station online as client";
+                ? MfdStrings.Comms.HostSilentTitle
+                : MfdStrings.Comms.LocalStationOffline;
             string sub = silent
-                ? "Local map marks only · remote stations unavailable"
+                ? MfdStrings.Comms.HostSilentSub
                 : !isOnline
-                    ? "Waiting for network link"
+                    ? MfdStrings.Comms.WaitingForNetworkLink
                     : string.Empty;
 
             AvText.Set(headline, title);

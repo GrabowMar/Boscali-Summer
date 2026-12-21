@@ -307,8 +307,7 @@ internal sealed class WmcMapOverlay
 {
     private const float LineWidth = 2f, NodeSize = 9f, LabelWidth = 190f, LabelHeight = 16f, PingSeconds = 1.2f;
     private const int RingSegments = 32;
-    private static readonly Color DraftColor = new Color(1f, 1f, 1f, 0.85f);
-    private static readonly Color[] Elements = { new Color(0.22f, 1f, 0.40f), new Color(0.30f, 0.85f, 1f), new Color(0.72f, 0.58f, 1f), new Color(1f, 0.45f, 0.85f) };
+    private static Color DraftColor => AvInk.Ink.WithAlpha(0.85f);
 
     private readonly List<RouteLeg> legs = new List<RouteLeg>();
     private readonly List<RouteRing> rings = new List<RouteRing>();
@@ -324,7 +323,11 @@ internal sealed class WmcMapOverlay
     private int drawnRevision;
     private bool dirty, shown;
 
-    public static Color ElementColor(int e) => Elements[e >= 0 && e < Elements.Length ? e : 0];
+    public static Color ElementColor(int e) =>
+        e == 0 ? AvStyleHost.FuiColor("friendly", AvTheme.Friendly)
+        : e == 1 ? AvStyleHost.FuiColor("caution", AvTheme.RailCaution)
+        : e == 2 ? AvStyleHost.FuiColor("ready", AvTheme.RailReady)
+        : AvStyleHost.FuiColor("info", AvTheme.RailInfo);
     public void Dirty() => dirty = true;
     public void Ping(GlobalPosition at) { pingAt = at; pingStart = Time.unscaledTime; }
 
@@ -376,7 +379,7 @@ internal sealed class WmcMapOverlay
             {
                 Vector3 at = WmcMapProjection.At(map, animHost.Vector.rectTransform, pingAt.x, pingAt.z);
                 float r = inverse * Mathf.Lerp(12f, 48f, t);
-                AvStrokes.Ring(ab, at.x, at.y, r, RingSegments, 2f * inverse, new Rgba(1f, 1f, 1f, 1f - t));
+                AvStrokes.Ring(ab, at.x, at.y, r, RingSegments, 2f * inverse, AvInk.Ink.WithAlpha(1f - t).ToRgba());
                 drawn = true;
             }
         }
@@ -387,7 +390,7 @@ internal sealed class WmcMapOverlay
             float dx = (WmcMapProjection.At(map, animHost.Vector.rectTransform, input.DragX + input.DragRadius, input.DragZ) - at).magnitude;
             float dz = (WmcMapProjection.At(map, animHost.Vector.rectTransform, input.DragX, input.DragZ + input.DragRadius) - at).magnitude;
             float r = Mathf.Max(Mathf.Max(dx, dz), NodeSize * inverse);
-            AvStrokes.Ring(ab, at.x, at.y, r, RingSegments, 2f * inverse, new Rgba(1f, 1f, 1f, 0.9f));
+            AvStrokes.Ring(ab, at.x, at.y, r, RingSegments, 2f * inverse, AvInk.Ink.WithAlpha(0.9f).ToRgba());
             drawn = true;
 
             if (ghostLabel == null) ghostLabel = MakeMapLabel(animHost.Root);

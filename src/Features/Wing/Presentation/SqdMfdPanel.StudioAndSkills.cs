@@ -18,7 +18,6 @@ internal sealed partial class SqdMfdPanel
 {
     private const float StudioEmblemHeight = 136f, StudioKneeboardHeight = 96f;
     private const int ProofCount = 4;
-    private const string StudioQuietLine = MfdStrings.Squadron.InsigniaSquadronNameAndFinPaintAre;
     private const string SkillIdleTitle = MfdStrings.Squadron.NoGradeSelected, SkillHint = "Each pick is permanent.";
 
     private static readonly string[] LayerLabels = { MfdStrings.Squadron.Shape, MfdStrings.Squadron.Split, MfdStrings.Squadron.Mark, MfdStrings.Squadron.Trim, MfdStrings.Squadron.Field, MfdStrings.Squadron.Second, MfdStrings.Squadron.Ink, MfdStrings.Squadron.Number };
@@ -26,7 +25,7 @@ internal sealed partial class SqdMfdPanel
 
     private enum StudioTone : byte { Info, Ok, Warn, Bad }
 
-    private bool studioArtDirty = true, studioPageBuilt, blazonSet, skillSigSet;
+    private bool studioArtDirty = true, studioPageBuilt, studioInsigniaPrimed, blazonSet, skillSigSet;
     private AvFlow studioPageFlow;
     private string studioMessage = string.Empty, skillIdleTitle = SkillIdleTitle, skillIdleDetail = SkillHint;
     private StudioTone studioMessageTone = StudioTone.Info;
@@ -52,7 +51,7 @@ internal sealed partial class SqdMfdPanel
 
     private void ResetStudioPage()
     {
-        studioArtDirty = true; studioPageFlow = null; studioPageBuilt = false;
+        studioArtDirty = true; studioPageFlow = null; studioPageBuilt = false; studioInsigniaPrimed = false;
         studioMessage = string.Empty; studioMessageTone = StudioTone.Info; studioMessageUntil = 0f;
         studioBlazon = studioContrast = null; studioLayers = null;
         studioArt = studioPaint = studioFlyAs = studioKneeboard = null;
@@ -154,8 +153,11 @@ internal sealed partial class SqdMfdPanel
 
     private void RefreshStudioPage()
     {
-        if (settings == null || studioEmblem == null) return;
-        if (studioArtDirty) { studioArtDirty = false; emblemFiles = EmblemRenderer.ScanFiles(); }
+        if (settings == null || studioEmblem == null || studioEmblem.Rect == null) return;
+        bool insigniaVisible = studioEmblem.Rect.gameObject.activeInHierarchy;
+        if (studioInsigniaPrimed && !insigniaVisible) return;
+        studioInsigniaPrimed = true;
+        if (studioArtDirty && insigniaVisible) { studioArtDirty = false; emblemFiles = EmblemRenderer.ScanFiles(); }
         studioEmblem.Set(emblemSprite);
         if (!blazonSet || emblem != blazonFor)
         {
@@ -245,10 +247,10 @@ internal sealed partial class SqdMfdPanel
     private string StudioStatusLine()
     {
         if (StudioMessageLive) return studioMessage;
-        if (settings != null && settings.EmblemPaint.Value != EmblemPaint.Off && TailPaint.Status.Length > 0)
+        bool onInsignia = studioEmblem != null && studioEmblem.Rect != null && studioEmblem.Rect.gameObject.activeInHierarchy;
+        if (onInsignia && settings != null && settings.EmblemPaint.Value != EmblemPaint.Off && TailPaint.Status.Length > 0)
             return MfdStrings.Squadron.OnlyYouSeeIt(TailPaint.Status);
-        string line = MissionProfile.AllowsModule("wing") ? WingRosterState.SquadronLine : string.Empty;
-        return !string.IsNullOrEmpty(line) ? line : StudioQuietLine;
+        return MissionProfile.AllowsModule("wing") ? WingRosterState.SquadronLine ?? string.Empty : string.Empty;
     }
 
     private static int NextSeed() => unchecked(Environment.TickCount ^ (Time.frameCount * 7919) ^ (int)Time.unscaledTime);
@@ -307,8 +309,7 @@ internal sealed partial class SqdMfdPanel
 
     private void SelectSkill(byte id)
     {
-        if (!ProgressionActive || progression == null || progression.UnlockPending || !TryFind(progression.GetAuthorizations(), id, out AuthorizationView view) ||
-            view.Unlocked || !view.Affordable) return;
+        if (!ProgressionActive || progression == null || progression.UnlockPending || !TryFind(progression.GetAuthorizations(), id, out _)) return;
         skillAwaitingConfirmation = id; RefreshSoon();
     }
 
@@ -357,13 +358,34 @@ internal sealed partial class SqdMfdPanel
         }
         else if (hasSelection)
         {
-            Color picked = AvInk.Select;
-            skillDetailCard?.SetHighlight(Color.clear, picked);
             AuthorizationDef definition = AuthorizationOf(selected);
-            skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
-            skillStripTitle.Color = picked;
-            skillStripEffect.Set(MfdStrings.Squadron.AuthorizationGrade(definition.Lane, AvNum.Thousands(definition.Grade), definition.Tag));
-            skillStripEffect.Color = SqdTone.Text(AvState.Ready);
+            string grade = MfdStrings.Squadron.AuthorizationGrade(definition.Lane, AvNum.Thousands(definition.Grade), definition.Tag);
+            if (selected.Unlocked)
+            {
+                Color ready = AvInk.State(AvState.Ready);
+                skillDetailCard?.SetHighlight(Color.clear, ready);
+                skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
+                skillStripTitle.Color = ready;
+                skillStripEffect.Set("HELD · " + grade);
+                skillStripEffect.Color = SqdTone.Text(AvState.Ready);
+            }
+            else if (!selected.Affordable)
+            {
+                skillDetailCard?.SetHighlight(Color.clear, AvInk.Frame);
+                skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
+                skillStripTitle.Color = AvInk.Ink;
+                skillStripEffect.Set("LOCKED · " + BlockReason(selected));
+                skillStripEffect.Color = AvTheme.RailCaution;
+            }
+            else
+            {
+                Color picked = AvInk.Select;
+                skillDetailCard?.SetHighlight(Color.clear, picked);
+                skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
+                skillStripTitle.Color = picked;
+                skillStripEffect.Set(grade);
+                skillStripEffect.Color = SqdTone.Text(AvState.Ready);
+            }
             skillStripDetail.Set(selected.Description);
         }
         else
@@ -388,7 +410,22 @@ internal sealed partial class SqdMfdPanel
         string help = perk.Unlocked ? perk.Name + ". Held. " + perk.Description
             : perk.Affordable || armed ? perk.Name + ". " + perk.Description : perk.Name + ". " + BlockReason(perk);
         row.Node.Paint(CellName(perk), state, help);
-        row.Node.SetEffect(MfdStrings.Squadron.Grade(AvNum.Thousands(definition.Grade)) + " · " + definition.Tag);
+        row.Node.SetEffect(SkillStatTag(definition));
+    }
+
+    private static string SkillStatTag(in AuthorizationDef d)
+    {
+        if (d.IsClearance) return d.Tag;
+        int pct = Mathf.RoundToInt(d.Effect.Amount * 100f);
+        switch (d.Effect.Kind)
+        {
+            case AuthEffectKind.Cost: return "-" + AvNum.Thousands(pct) + "% OP";
+            case AuthEffectKind.Cooldown: return "-" + AvNum.Thousands(pct) + "% CD";
+            case AuthEffectKind.Duration: return "+" + AvNum.Thousands(pct) + "% DUR";
+            case AuthEffectKind.Range: return "+" + AvNum.Thousands(pct) + "% RNG";
+            case AuthEffectKind.Slot: return "+" + AvNum.Thousands((int)d.Effect.Amount) + " SLOT";
+            default: return d.Tag;
+        }
     }
 
     private static void PaintLane(SkillBranchRow lane, AuthorizationView[] perks)
@@ -456,7 +493,7 @@ internal sealed partial class SqdMfdPanel
         {
             id = authorizationId; onSelect = select;
             Rect = AvLay.Child(parent, "Node " + authorizationId);
-            frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
+            frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 1f; frame.Bracket = 0f; AvLay.Fill(frame.rectTransform);
             rail = AvLay.Solid(Rect, "Rail", Color.clear);
             icon = AvIcons.Make(Rect, IconOf(authorizationId), AvGridTokens.IconHead, Color.white);
             glyph = AvIcons.Make(Rect, AvIcon.Lock, AvGridTokens.IconInline, Color.white);
@@ -465,13 +502,13 @@ internal sealed partial class SqdMfdPanel
             effect = AvText.Make(Rect, "Effect", AvTextRole.Micro, "", TextAlignmentOptions.BottomLeft); AvText.Fit(effect, false);
             AvHit hit = AvHit.On(frame);
             hit.Hover = h => { hover = h; Restyle(); };
-            hit.Click = e => { if (state == SkillNodeState.Open || state == SkillNodeState.Selected) onSelect?.Invoke(id); };
+            hit.Click = e => onSelect?.Invoke(id);
             Restyle();
         }
 
         public void SetEffect(string text)
         {
-            if (AvText.Set(effect, text) && Rect.rect.height >= EffectHeight)
+            if (AvText.Set(effect, text) && Rect.rect.width > 0f)
                 PlaceLabel(Rect.rect.width, Rect.rect.height);
         }
 
@@ -503,10 +540,21 @@ internal sealed partial class SqdMfdPanel
 
         private void PlaceLabel(float width, float height)
         {
-            bool tall = height >= EffectHeight && effect.text.Length > 0 && AvText.Width(effect) <= width - 14f;
+            bool hasEffect = effect.text.Length > 0;
+            bool tall = height >= EffectHeight && hasEffect && AvText.Width(effect) <= width - 14f;
             AvBind.Place(label.rectTransform, 8f, 21f, width - 14f, tall ? 32f : height - 24f);
-            AvBind.Active(effect, tall);
-            AvBind.Place(effect.rectTransform, 8f, height - 17f, width - 14f, 14f);
+            AvBind.Active(effect, hasEffect);
+            if (!hasEffect) return;
+            if (tall)
+            {
+                effect.alignment = TextAlignmentOptions.BottomLeft;
+                AvBind.Place(effect.rectTransform, 8f, height - 17f, width - 14f, 14f);
+            }
+            else
+            {
+                effect.alignment = TextAlignmentOptions.MidlineLeft;
+                AvBind.Place(effect.rectTransform, 28f, 4f, Mathf.Max(1f, width - 50f), 16f);
+            }
         }
 
         public override void Restyle()
@@ -522,13 +570,20 @@ internal sealed partial class SqdMfdPanel
                 _ => AvInk.Muted,
             };
             Color ink = state == SkillNodeState.Locked ? AvInk.Dim : AvInk.Ink;
-            frame.Paint(fill, Color.clear);
+            bool stroked = state != SkillNodeState.Locked || hover;
+            frame.Stroke = stroked ? 1f : 0f;
+            Color border = state == SkillNodeState.Selected ? picked
+                : state == SkillNodeState.Held ? accent.WithAlpha(0.6f)
+                : state == SkillNodeState.Open ? (hover ? picked : AvInk.Frame)
+                : hover ? AvInk.Hairline : Color.clear;
+            frame.Paint(fill, border);
             rail.color = state == SkillNodeState.Selected ? picked
                 : state == SkillNodeState.Held ? accent.WithAlpha(.5f)
                 : (state == SkillNodeState.Open && hover) ? accent.WithAlpha(0.75f)
                 : Color.clear;
             glyph.color = icon.color = state == SkillNodeState.Locked ? AvInk.Muted : accent;
-            label.color = ink; effect.color = state == SkillNodeState.Locked ? AvInk.Muted : AvInk.Dim;
+            label.color = ink;
+            effect.color = state == SkillNodeState.Locked ? AvInk.Muted : state == SkillNodeState.Held || state == SkillNodeState.Selected ? accent : AvInk.Dim;
             if (Connector != null) Connector.color = state == SkillNodeState.Held ? AvInk.State(AvState.Ready).WithAlpha(.8f) : AvInk.Hairline;
         }
     }

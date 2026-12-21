@@ -21,6 +21,8 @@ public sealed class AvTicker : MonoBehaviour
     private float nextFast, nextSlow;
     private int generation = -1;
     private long nextLayoutPass;
+    private Canvas ownCanvas;
+    private bool canvasChecked, wasInvisible;
 
     internal long LayoutPass { get; private set; }
 
@@ -67,8 +69,31 @@ public sealed class AvTicker : MonoBehaviour
         generation = AvStyleHost.FuiGeneration;
     }
 
+    private bool IsCanvasVisible()
+    {
+        if (!gameObject.activeInHierarchy) return false;
+        if (!canvasChecked)
+        {
+            canvasChecked = true;
+            ownCanvas = GetComponentInParent<Canvas>();
+        }
+        if (ownCanvas == null) return true;
+        Canvas root = ownCanvas.rootCanvas;
+        return ownCanvas.isActiveAndEnabled && (root == null || root.isActiveAndEnabled);
+    }
+
     private void Update()
     {
+        if (!IsCanvasVisible())
+        {
+            wasInvisible = true;
+            return;
+        }
+        if (wasInvisible)
+        {
+            wasInvisible = false;
+            nextFast = nextSlow = float.NegativeInfinity;
+        }
         Frame?.Invoke();
         if (generation != AvStyleHost.FuiGeneration) RestyleAll();
         float now = Time.unscaledTime;

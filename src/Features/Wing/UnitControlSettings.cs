@@ -49,9 +49,16 @@ internal sealed class UnitControlSettings
     public ConfigEntry<KeyCode> CycleViewKey { get; }
     public ConfigEntry<KeyCode> BinocularsKey { get; }
 
+    private readonly SettingsRegistry registry;
+    private ConfigEntry<KeyCode> menuKey;
+
+    /// <summary>The cockpit radial's key: the unit radial opens on the same one. Looked up late, the cockpit may bind it after this module.</summary>
+    public KeyCode MenuKey => menuKey != null || registry.TryGet("Autopilot", "AceRadialKey", out menuKey) ? menuKey.Value : KeyCode.C;
+
     public UnitControlSettings(ModuleContext ctx)
     {
         Instance = this;
+        registry = ctx.Registry;
         SettingsSection s = ctx.Settings(SectionName);
 
         // Host rules
@@ -182,14 +189,15 @@ internal sealed class UnitControlSettings
             "Toggle radar emissions on radar vehicles, SAMs, and ships (vanilla Radar also works).",
             onPrompt: false);
 
-        ToggleFireControlMapKey = s.Key("ToggleFireControlMapKey", KeyCode.B,
+        // Renamed from ToggleFireControlMapKey, whose B was the game's brake, so saved files take the new default.
+        ToggleFireControlMapKey = s.Key("FireControlMapKey", KeyCode.I,
             "Toggle map-linked Fire Control targeting mode for artillery, MLRS, SAMs, and naval guns.",
             "UNIT FIRE CONTROL MAP",
             "Open or close map-linked indirect fire and missile targeting.",
             onPrompt: false);
 
         CycleViewKey = s.Key("CycleViewKey", KeyCode.H,
-            "Cycle surface unit camera stations (External / Gunner / Bridge / Flight Deck). Also responds to vanilla Switch View.",
+            "Cycle surface unit camera stations (External / Gunner / Bridge / Flight Deck). Also responds to vanilla Switch View. The unit menu opens on the cockpit radial key (Autopilot > AceRadialKey).",
             "UNIT CYCLE CAMERA",
             "Cycle camera viewpoints on ground vehicles and ships (vanilla Switch View also works).",
             onPrompt: false);

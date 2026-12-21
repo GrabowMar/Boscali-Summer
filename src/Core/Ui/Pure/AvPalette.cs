@@ -190,11 +190,12 @@ public readonly struct AvPalette
         Rgba inertSurface = AvThemes.Hsv(glassHue, 0.66f * t, 0.095f).WithAlpha(0xf5 / 255f);
         Rgba sunken = AvThemes.Hsv(glassHue, 0.70f * t, 0.070f).WithAlpha(0xf8 / 255f);
         Rgba hairline = AvThemes.Hsv(glassHue, 0.40f * t, 0.42f).WithAlpha(0x90 / 255f);
-        Rgba frame = AvThemes.Hsv(glassHue, 0.32f * t, 0.62f).WithAlpha(0xc0 / 255f);
+        Rgba frame = AvThemes.CustomFrame(glassHue, t, raisedOpaque).WithAlpha(0xe8 / 255f);
         Rgba ink = AvThemes.Lift(AvThemes.Hsv(keyHue, 0.04f, 0.96f), raisedOpaque);
         Rgba inkDim = AvThemes.Lift(AvThemes.Hsv(glassHue, 0.14f * t, 0.78f), raisedOpaque);
         Rgba inkMuted = AvThemes.Lift(AvThemes.Hsv(glassHue, 0.18f * t, 0.66f), raisedOpaque);
         Rgba key = AvThemes.Lift(AvThemes.Hsv(keyHue, 0.62f, 0.95f), raisedOpaque);
+        Rgba ready = AvThemes.CustomReady(keyHue, raisedOpaque);
         Rgba info = AvThemes.Lift(AvThemes.Hsv(keyHue, 0.36f, 1f), raisedOpaque);
         Rgba caution = new Rgba(0xF5 / 255f, 0xBA / 255f, 0x56 / 255f, 1f);
         Rgba danger = new Rgba(0xFF / 255f, 0x69 / 255f, 0x5B / 255f, 1f);
@@ -213,7 +214,7 @@ public readonly struct AvPalette
             inkMuted: inkMuted,
             key: key,
             select: key,
-            ready: key,
+            ready: ready,
             caution: caution,
             effort: caution,
             danger: danger,

@@ -57,6 +57,16 @@ internal static class HostSettingMath
         if (float.IsNaN(value)) return min;
         return value < min ? min : value > max ? max : value;
     }
+
+    public static float FromNormalized(float norm, float min, float max, float step)
+    {
+        if (max <= min) return min;
+        float t = Clamp(norm, 0f, 1f);
+        float raw = min + (max - min) * t;
+        if (step > 0f)
+            raw = min + (float)System.Math.Round((raw - min) / step, MidpointRounding.AwayFromZero) * step;
+        return Clamp((float)System.Math.Round(raw, 4, MidpointRounding.AwayFromZero), min, max);
+    }
 }
 
 internal sealed class HostSettingsTable
@@ -65,6 +75,7 @@ internal sealed class HostSettingsTable
     private readonly List<Action> refreshers = new List<Action>();
     private readonly Dictionary<int, Action> toggles = new Dictionary<int, Action>();
     private readonly Dictionary<int, Action<int>> steps = new Dictionary<int, Action<int>>();
+    private readonly Dictionary<int, Action<float>> setNorms = new Dictionary<int, Action<float>>();
 
     public HostSettingsTable(string section, HostSettingsPage page = HostSettingsPage.Settings)
     {
@@ -104,6 +115,11 @@ internal sealed class HostSettingsTable
         {
             if (row.Interactive) entry.Value = HostSettingMath.Step(entry.Value, direction, min, max, step);
         });
+        setNorms.Add(id, norm =>
+        {
+            if (row.Interactive && max > min)
+                entry.Value = HostSettingMath.FromNormalized(norm, min, max, step);
+        });
         refreshers.Add(() =>
         {
             Availability(row, unavailable);
@@ -125,6 +141,12 @@ internal sealed class HostSettingsTable
         {
             if (!row.Interactive) return;
             float next = HostSettingMath.Step(entry.Value, direction, min, max, step);
+            entry.Value = (int)System.Math.Round(next, MidpointRounding.AwayFromZero);
+        });
+        setNorms.Add(id, norm =>
+        {
+            if (!row.Interactive || max <= min) return;
+            float next = HostSettingMath.FromNormalized(norm, min, max, step);
             entry.Value = (int)System.Math.Round(next, MidpointRounding.AwayFromZero);
         });
         refreshers.Add(() =>
@@ -175,6 +197,11 @@ internal sealed class HostSettingsTable
     public void Step(int id, int direction)
     {
         if (steps.TryGetValue(id, out Action<int> step)) step(direction > 0 ? 1 : -1);
+    }
+
+    public void SetNormalized(int id, float norm)
+    {
+        if (setNorms.TryGetValue(id, out Action<float> setter)) setter(norm);
     }
 
     private HostSettingView Add(HostSettingView row)

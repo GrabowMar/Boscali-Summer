@@ -124,7 +124,6 @@ internal sealed class AvTipSurface : MonoBehaviour
         tip.copy = AvText.Make(tip.panel, "Help", AvTextRole.Prose, "", TextAlignmentOptions.MidlineLeft, true);
         tip.copy.raycastTarget = false;
         tip.copy.richText = false;
-        AvText.Size(tip.copy, 15f);
         tip.Hide();
         return tip;
     }

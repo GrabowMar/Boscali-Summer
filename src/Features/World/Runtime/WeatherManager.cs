@@ -914,7 +914,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
                Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
     }
 
-    private void ToggleConsole()
+    internal void ToggleConsole()
     {
         if (console != null && console.IsOpen) { console.Close(); return; }
         if (LevelInfo.i == null) return;

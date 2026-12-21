@@ -282,10 +282,8 @@ internal static class AircraftCapabilityState
             void PilotSwitchWeapon();
             void PilotNextTarget();
             void PilotSwitchView();
-            bool FeedShown { get; }
             string LookWord { get; }
             string ZoomWord { get; }
-            void ToggleFeed();
             void ToggleLook();
             void CycleZoom();
             Texture WantFeed();
@@ -326,10 +324,8 @@ internal static class AircraftCapabilityState
         public static void PilotSwitchWeapon() => handler?.PilotSwitchWeapon();
         public static void PilotNextTarget() => handler?.PilotNextTarget();
         public static void PilotSwitchView() => handler?.PilotSwitchView();
-        public static bool FeedShown => handler != null && handler.FeedShown;
         public static string LookWord => handler != null ? handler.LookWord : string.Empty;
         public static string ZoomWord => handler != null ? handler.ZoomWord : string.Empty;
-        public static void ToggleFeed() => handler?.ToggleFeed();
         public static void ToggleLook() => handler?.ToggleLook();
         public static void CycleZoom() => handler?.CycleZoom();
         public static Texture WantFeed() => handler != null ? handler.WantFeed() : null;

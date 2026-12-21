@@ -14,14 +14,14 @@ internal sealed partial class CommsMfdPanel
 {
     private static readonly CommsTool[] ToolRow =
     {
-        CommsTool.Ping, CommsTool.Pen, CommsTool.Line, CommsTool.Arrow, CommsTool.Circle, CommsTool.Box,
-        CommsTool.Label, CommsTool.Eraser, CommsTool.Measure,
+        CommsTool.Pen, CommsTool.Line, CommsTool.Arrow, CommsTool.Circle, CommsTool.Box,
+        CommsTool.Eraser, CommsTool.Measure,
     };
 
     private static readonly AvIcon[] ToolIcons =
     {
-        AvIcon.MapPin, AvIcon.Pencil, AvIcon.Line, AvIcon.ArrowUpRight, AvIcon.Circle, AvIcon.Square,
-        AvIcon.Typography, AvIcon.Eraser, AvIcon.Ruler2,
+        AvIcon.Pencil, AvIcon.Line, AvIcon.ArrowUpRight, AvIcon.Circle, AvIcon.Square,
+        AvIcon.Eraser, AvIcon.Ruler2,
     };
 
     private static readonly AvIcon[] PingIcons =
@@ -34,6 +34,7 @@ internal sealed partial class CommsMfdPanel
 
     private AvSection plotSection;
     private AvControl[] toolButtons;
+    private AvControl toolOffButton;
     private PingGridPart pingGrid;
     private InkDeck penRow;
     private AvField labelField;
@@ -42,34 +43,61 @@ internal sealed partial class CommsMfdPanel
     private int shownPingKind = -1;
     private int shownPenInk = -1;
     private int shownPenWidth = -1;
+    private int shownAllowDraw = -1;
+    private int shownHasMeasure = -1;
+    private int shownIsHost = -1;
+
+    private void ResetMap()
+    {
+        plotSection = null;
+        toolButtons = null;
+        toolOffButton = null;
+        pingGrid = null;
+        penRow = null;
+        labelField = null;
+        clearAllButton = null;
+        shownTool = (CommsTool)255;
+        shownPingKind = shownPenInk = shownPenWidth = shownAllowDraw = shownHasMeasure = shownIsHost = -1;
+    }
 
     private static string[] BuildInkKeys()
     {
         var keys = new string[CommsCatalog.Pens.Length];
-        for (int i = 0; i < keys.Length; i++) keys[i] = "Ink · " + CommsCatalog.Pens[i].Name;
+        for (int i = 0; i < keys.Length; i++) keys[i] = MfdStrings.Comms.InkFormat(CommsCatalog.Pens[i].Name);
         return keys;
     }
 
     private static string[] BuildLineKeys()
     {
         var keys = new string[CommsCatalog.PenWidthNames.Length];
-        for (int i = 0; i < keys.Length; i++) keys[i] = "Line · " + CommsCatalog.PenWidthNames[i];
+        for (int i = 0; i < keys.Length; i++) keys[i] = MfdStrings.Comms.LineFormat(CommsCatalog.PenWidthNames[i]);
         return keys;
     }
 
     private static string[] BuildPingCaptions()
     {
         var captions = new string[CommsCatalog.Pings.Length];
-        for (int i = 0; i < captions.Length; i++) captions[i] = "Armed · Ping · " + CommsCatalog.Pings[i].Code;
+        for (int i = 0; i < captions.Length; i++) captions[i] = MfdStrings.Comms.ArmedPingFormat(CommsCatalog.Pings[i].Code);
         return captions;
     }
 
-    private AvPart[] BuildMapPage(AvFlow p)
+    private void BuildMapPage(AvFlow p)
     {
         shownTool = (CommsTool)255;
-        shownPingKind = shownPenInk = shownPenWidth = -1;
+        shownPingKind = shownPenInk = shownPenWidth = shownAllowDraw = shownHasMeasure = shownIsHost = -1;
         plotSection = p.Section(AvIcon.MapPin, MfdStrings.Comms.PingMarker, string.Empty);
         if (settings != null) AvTip.Set(plotSection.Rect, HoldHint());
+
+        audienceCard = p.Add(new CommsAudienceCard(p.Content, isAll =>
+        {
+            if (comms == null) return;
+            bool wantAll = comms.Channel == CommsChannel.All;
+            if (wantAll != isAll)
+            {
+                comms.ToggleChannel();
+                RefreshSoon();
+            }
+        }));
 
         pingGrid = p.Add(new PingGridPart(p.Content, CommsCatalog.PalettePings, kind =>
         {
@@ -77,11 +105,10 @@ internal sealed partial class CommsMfdPanel
             comms.SetTool(CommsTool.Ping);
         }));
 
-        var drawCard = p.Add(new AvCard(p.Content, p.Ticker, p.Inner, brackets: false));
-        AvFlow f = drawCard.Flow;
+        p.Section(AvIcon.Pencil, MfdStrings.Comms.SketchAndLabel, string.Empty);
 
-        var deck = f.Add(new AvButtonGrid(f.Content, 3, AvGridTokens.RowDense, 4f, minColumnWidth: 88f));
-        toolButtons = new AvControl[ToolRow.Length + 2];
+        var deck = p.Add(new AvButtonGrid(p.Content, 4, AvGridTokens.RowDense, 4f, minColumnWidth: 78f));
+        toolButtons = new AvControl[ToolRow.Length];
         for (int i = 0; i < ToolRow.Length; i++)
         {
             CommsTool tool = ToolRow[i];
@@ -90,50 +117,47 @@ internal sealed partial class CommsMfdPanel
             toolButtons[i].SetRadius(0f);
             AvTip.Set(toolButtons[i].Rect, tool switch
             {
-                CommsTool.Ping => "Right-click the map to place the selected marker.",
-                CommsTool.Pen => "Hold the right mouse button and drag to draw.",
-                CommsTool.Line => "Right-drag from the start to the end of the line.",
-                CommsTool.Arrow => "Right-drag from the tail to the arrowhead.",
-                CommsTool.Circle => "Right-drag from the center to the edge.",
-                CommsTool.Box => "Right-drag from corner to corner.",
-                CommsTool.Label => "Enter your label and right-click the map to place it.",
-                CommsTool.Eraser => "Right-click a mark to erase it. Only the host can erase other players' marks.",
-                CommsTool.Measure => "Right-drag to measure distance and bearing. Only you see this line.",
+                CommsTool.Pen => MfdStrings.Comms.PenTip,
+                CommsTool.Line => MfdStrings.Comms.LineTip,
+                CommsTool.Arrow => MfdStrings.Comms.ArrowTip,
+                CommsTool.Circle => MfdStrings.Comms.CircleTip,
+                CommsTool.Box => MfdStrings.Comms.BoxTip,
+                CommsTool.Eraser => MfdStrings.Comms.EraserTip,
+                CommsTool.Measure => MfdStrings.Comms.MeasureTip,
                 _ => null
             });
         }
+        toolOffButton = deck.Add(new AvControl.Spec(MfdStrings.Comms.EndDrawing, () =>
+        {
+            comms.SetTool(CommsTool.None);
+            comms.ClearMeasure();
+        }, AvButtonStyle.Quiet, AvIcon.X));
+        toolOffButton.SetGlyphSize(14f);
+        toolOffButton.SetRadius(0f);
+        AvTip.Set(toolOffButton.Rect, MfdStrings.Comms.EndDrawingTip);
 
         var inks = new Color[CommsCatalog.Pens.Length];
         for (int i = 0; i < inks.Length; i++) inks[i] = CommsMesh.Ink(i);
-        penRow = f.Add(new InkDeck(f.Content, inks, ink => comms.PenInk = ink,
+        penRow = p.Add(new InkDeck(p.Content, inks, ink => comms.PenInk = ink,
             CommsCatalog.PenWidthNames, w => comms.PenWidth = w));
 
-        labelField = new AvField(f.Content, MfdStrings.Comms.LabelFarpHereCapEast, CommsText.MaxLabel, _ => ArmLabel());
-        AvControl placeBtn = AvControl.Make(f.Content, new AvControl.Spec(MfdStrings.Comms.Place, ArmLabel, AvButtonStyle.Primary, AvIcon.MapPin));
-        f.Add(new PlaceRowPart(f.Content, labelField, placeBtn));
-        AvTip.Set(placeBtn.Rect, "Use your text as a label. Right-click the map to place it.");
+        labelField = new AvField(p.Content, MfdStrings.Comms.LabelFarpHereCapEast, CommsText.MaxLabel, _ => ArmLabel());
+        AvControl placeBtn = AvControl.Make(p.Content, new AvControl.Spec(MfdStrings.Comms.Place, ArmLabel, AvButtonStyle.Primary, AvIcon.MapPin));
+        p.Add(new PlaceRowPart(p.Content, labelField, placeBtn));
+        AvTip.Set(placeBtn.Rect, MfdStrings.Comms.PlaceTip);
 
-        var clearRow = new AvButtons(f.Content,
+        var clearRow = new AvButtons(p.Content,
             new[]
             {
                 new AvControl.Spec(MfdStrings.Comms.Undo, () => comms.Undo(), AvButtonStyle.Quiet, AvIcon.ArrowBackUp),
-                new AvControl.Spec(MfdStrings.Comms.EndDrawing, () =>
-                {
-                    comms.SetTool(CommsTool.None);
-                    comms.ClearMeasure();
-                }, AvButtonStyle.Quiet, AvIcon.X),
-                new AvControl.Spec("Clear mine", () => comms.ClearMine(), AvButtonStyle.Quiet, AvIcon.Eraser),
-                new AvControl.Spec("Clear all", () => comms.ClearAll(), AvButtonStyle.Danger, AvIcon.Trash),
+                new AvControl.Spec(MfdStrings.Comms.ClearMine, () => comms.ClearMine(), AvButtonStyle.Quiet, AvIcon.Eraser),
+                new AvControl.Spec(MfdStrings.Comms.ClearAll, () => comms.ClearAll(), AvButtonStyle.Danger, AvIcon.Trash),
             });
-        toolButtons[ToolRow.Length] = clearRow.Controls[0];
-        toolButtons[ToolRow.Length + 1] = clearRow.Controls[1];
-        clearAllButton = clearRow.Controls[3];
-        AvTip.Set(clearRow.Controls[0].Rect, "Undo your last map mark.");
-        AvTip.Set(clearRow.Controls[1].Rect, "Stop drawing and clear your measurement.");
-        AvTip.Set(clearRow.Controls[2].Rect, "Clear only the marks you placed.");
-        AvTip.Set(clearAllButton.Rect, "Clear every player's marks. Only the host can do this.");
-        f.Add(clearRow);
-        return new AvPart[] { plotSection, pingGrid, drawCard };
+        clearAllButton = clearRow.Controls[2];
+        AvTip.Set(clearRow.Controls[0].Rect, MfdStrings.Comms.UndoTip);
+        AvTip.Set(clearRow.Controls[1].Rect, MfdStrings.Comms.ClearMineTip);
+        AvTip.Set(clearAllButton.Rect, MfdStrings.Comms.ClearAllTip);
+        p.Add(clearRow);
     }
 
     private void ArmLabel()
@@ -149,29 +173,54 @@ internal sealed partial class CommsMfdPanel
         int pingKind = comms.PingKind;
         int penInk = comms.PenInk;
         int penWidth = comms.PenWidth;
+        bool allowDraw = settings == null || settings.AllowDrawing.Value;
+        int allowDrawFlag = allowDraw ? 1 : 0;
+        int hasMeasureFlag = comms.HasMeasure ? 1 : 0;
+        int isHostFlag = comms.IsHost ? 1 : 0;
 
-        for (int i = 0; i < ToolRow.Length; i++) toolButtons[i].Latched = tool == ToolRow[i];
+        if (tool == shownTool && pingKind == shownPingKind && penInk == shownPenInk &&
+            penWidth == shownPenWidth && allowDrawFlag == shownAllowDraw &&
+            hasMeasureFlag == shownHasMeasure && isHostFlag == shownIsHost)
+            return;
+
+        for (int i = 0; i < ToolRow.Length; i++)
+        {
+            CommsTool t = ToolRow[i];
+            bool drawBlocked = !allowDraw && CommsService.IsDrawTool(t) && t != CommsTool.Measure;
+            toolButtons[i].Interactable = !drawBlocked;
+            toolButtons[i].Latched = !drawBlocked && tool == t;
+        }
+        if (toolOffButton != null)
+            toolOffButton.Interactable = tool != CommsTool.None || hasMeasureFlag != 0;
         if (pingGrid != null) pingGrid.SetSelected(tool == CommsTool.Ping ? pingKind : -1);
+        penRow.SetInteractable(allowDraw);
         for (int i = 0; i < penRow.Swatches.Length; i++) penRow.Swatches[i].Selected = penInk == i;
         penRow.SetWidth(penWidth);
 
-        if (tool != shownTool || (tool == CommsTool.Ping && pingKind != shownPingKind))
+        if (tool != shownTool || (tool == CommsTool.Ping && pingKind != shownPingKind) || allowDrawFlag != shownAllowDraw)
         {
-            shownTool = tool;
-            shownPingKind = pingKind;
-            plotSection.SetCaption(ToolCaption(tool, pingKind));
+            string caption = tool == CommsTool.None && !allowDraw
+                ? MfdStrings.Comms.DrawingDisabledByHost
+                : ToolCaption(tool, pingKind);
+            plotSection.SetCaption(caption);
         }
 
         if (penInk != shownPenInk || penWidth != shownPenWidth)
         {
-            shownPenInk = penInk;
-            shownPenWidth = penWidth;
             penRow.SetKeys(
-                CommsCatalog.ValidPen(penInk) ? InkKeys[penInk] : "Ink · —",
-                CommsCatalog.ValidWidth(penWidth) ? LineKeys[penWidth] : "Line · —");
+                CommsCatalog.ValidPen(penInk) ? InkKeys[penInk] : MfdStrings.Comms.InkEmpty,
+                CommsCatalog.ValidWidth(penWidth) ? LineKeys[penWidth] : MfdStrings.Comms.LineEmpty);
         }
 
-        clearAllButton.Interactable = comms.IsHost;
+        shownTool = tool;
+        shownPingKind = pingKind;
+        shownPenInk = penInk;
+        shownPenWidth = penWidth;
+        shownAllowDraw = allowDrawFlag;
+        shownHasMeasure = hasMeasureFlag;
+        shownIsHost = isHostFlag;
+
+        clearAllButton.Interactable = isHostFlag != 0;
     }
 
     private static string ToolCaption(CommsTool tool, int pingKind)
@@ -240,7 +289,7 @@ internal sealed partial class CommsMfdPanel
                 t.Rail = AvLay.Solid(t.Rect, "Rail", Color.clear);
                 t.Icon = AvIcons.Make(t.Rect, PingIcons[i], IconSize, Color.white);
                 t.Label = AvText.Make(t.Rect, "Label", AvTextRole.Label, ping.Code, TextAlignmentOptions.MidlineLeft);
-                AvTip.Set(t.Rect, "Select this marker, then right-click the map to place it.");
+                AvTip.Set(t.Rect, MfdStrings.Comms.PingTileTip);
                 AvText.Fit(t.Label, false);
 
                 AvHit hit = AvHit.On(t.Frame);
@@ -298,7 +347,12 @@ internal sealed partial class CommsMfdPanel
             string state = t.Pressed ? "pressed" : t.Latched ? "latched" : t.Hover ? "hover" : null;
             AvStyle s = AvStyleHost.FuiStyle("control", state);
             Color back = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceRaised);
-            t.Frame.Paint(back, Color.clear);
+            float nextStroke = t.Latched || t.Hover || t.Pressed ? 1f : 0f;
+            bool strokeChanged = !Mathf.Approximately(t.Frame.Stroke, nextStroke);
+            t.Frame.Stroke = nextStroke;
+            Color edge = t.Latched ? AvInk.Select : t.Hover || t.Pressed ? AvInk.Frame : Color.clear;
+            t.Frame.Paint(back, edge);
+            if (strokeChanged) t.Frame.SetVerticesDirty();
             t.Rail.color = t.Latched ? AvInk.Select : Color.clear;
             t.Label.color = AvStyleHost.Resolve(s.Color, AvTheme.TextPrimary);
             t.Icon.color = ToneIconColor(t.Tone);
@@ -308,8 +362,8 @@ internal sealed partial class CommsMfdPanel
     private string HoldHint()
     {
         KeyCode hold = settings.DrawHoldKey.Value;
-        string draw = hold == KeyCode.None ? "" : "Hold " + KeyName(hold) + " and drag on the map to draw at any time. ";
-        return draw + "Marks fade on their own; the host sets how long they last.";
+        string draw = hold == KeyCode.None ? string.Empty : MfdStrings.Comms.HoldToDrawPrefix(KeyName(hold));
+        return draw + MfdStrings.Comms.MarksFadeHint;
     }
 
     private sealed class PlaceRowPart : AvPart

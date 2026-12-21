@@ -319,7 +319,7 @@ internal static class OpsPlanner
         return true;
     }
 
-    /// <summary>Per-family cost factor override (defaults to 1; <see cref="OpsDoctrine.CostFactor"/> now returns 1).</summary>
+    /// <summary>Per-family cost factor override (defaults to 1).</summary>
     public static float FamilyFactor(float[] familyCostFactor, WarOpsFamily family) =>
         familyCostFactor != null && (uint)family < (uint)familyCostFactor.Length ? familyCostFactor[(int)family] : 1f;
 

@@ -622,6 +622,20 @@ internal static class GameRefs
         public static readonly MethodInfo ControlSurfaceUpdateJobFields = Reflect.TryMethod(
             typeof(ControlSurface), nameof(ControlSurface.UpdateJobFields), Type.EmptyTypes);
 
+        // CH-56 Condor tandem rotor & modular loadout hooks.
+        public static readonly MethodInfo RotorShaftRotorPhysics = Reflect.TryMethod(
+            typeof(RotorShaft), "RotorPhysics", Type.EmptyTypes);
+        public static readonly MethodInfo HardpointSetBlockedByOtherHardpoint = Reflect.TryMethod(
+            typeof(HardpointSet), nameof(HardpointSet.BlockedByOtherHardpoint), new[] { typeof(Loadout) });
+        public static readonly MethodInfo WeaponManagerSelectAiAircraftWeapons = Reflect.TryMethod(
+            typeof(WeaponManager), nameof(WeaponManager.SelectAIAircraftWeapons));
+        public static readonly MethodInfo PhysicalRpmGaugeInitialize = Reflect.TryMethod(
+            typeof(NuclearOption.PhysicalHUD.PhysicalRPMGauge), nameof(NuclearOption.PhysicalHUD.PhysicalRPMGauge.Initialize), new[] { typeof(Aircraft) });
+        public static readonly MethodInfo RpmGaugeInitialize = Reflect.TryMethod(
+            typeof(RPMGauge), nameof(RPMGauge.Initialize), new[] { typeof(Aircraft) });
+        public static readonly MethodInfo SwashRotorCheckCollisions = Reflect.TryMethod(
+            typeof(SwashRotor), nameof(SwashRotor.CheckCollisions), Type.EmptyTypes);
+
         // SwingWingController, Turbofan, and JetNozzle internals (used by CB-43 Petrel swing-wing & 4x AB propulsion).
         public static readonly Type SwingRotatorType = AccessTools.Inner(typeof(SwingWingController), "RotatorInput");
         public static readonly Type SwingAeroPropType = AccessTools.Inner(SwingRotatorType, "SweepAeroProperties");
@@ -1595,6 +1609,12 @@ internal static class GameRefs
         Check(AircraftRefs.TargetCamAimCamera, "TargetCam.AimCamera", missing);
         Check(AircraftRefs.AirbrakeUpdate, "Airbrake.Update", missing);
         Check(AircraftRefs.ControlSurfaceUpdateJobFields, "ControlSurface.UpdateJobFields", missing);
+        Check(AircraftRefs.RotorShaftRotorPhysics, "RotorShaft.RotorPhysics", missing);
+        Check(AircraftRefs.HardpointSetBlockedByOtherHardpoint, "HardpointSet.BlockedByOtherHardpoint", missing);
+        Check(AircraftRefs.WeaponManagerSelectAiAircraftWeapons, "WeaponManager.SelectAIAircraftWeapons", missing);
+        Check(AircraftRefs.PhysicalRpmGaugeInitialize, "PhysicalRPMGauge.Initialize", missing);
+        Check(AircraftRefs.RpmGaugeInitialize, "RPMGauge.Initialize", missing);
+        Check(AircraftRefs.SwashRotorCheckCollisions, "SwashRotor.CheckCollisions", missing);
 
         CheckFieldType(GroundRefs.VehicleMobile, typeof(bool), "GroundVehicle.mobile", missing);
         CheckFieldType(GroundRefs.VehicleTopSpeedOnroad, typeof(float), "GroundVehicle.topSpeedOnroad", missing);

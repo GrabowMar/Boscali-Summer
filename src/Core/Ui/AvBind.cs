@@ -94,17 +94,6 @@ public static class AvBind
 
     public static void Place(RectTransform target, AvSlot slot) => Place(target, slot.X, slot.Y, slot.W, slot.H);
 
-    public static void Place(RectTransform target, float x, float y, float w, float h)
-    {
-        if (target == null) return;
-        var topLeft = new Vector2(0f, 1f);
-        if (target.anchorMin == topLeft && target.anchorMax == topLeft && target.pivot == topLeft &&
-            Mathf.Approximately(target.anchoredPosition.x, x) &&
-            Mathf.Approximately(target.anchoredPosition.y, -y) &&
-            Mathf.Approximately(target.sizeDelta.x, w) &&
-            Mathf.Approximately(target.sizeDelta.y, h) &&
-            target.localScale == Vector3.one)
-            return;
+    public static void Place(RectTransform target, float x, float y, float w, float h) =>
         AvLay.Place(target, x, y, w, h);
-    }
 }

@@ -40,7 +40,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
     private string statusAlert, statusPrompt, statusAmbient;
 
     public WmcPanel()
-        : base("WMC", MfdStrings.Wing.Title, "Wmc", true, MfdMount.Wrap | MfdMount.Plate | MfdMount.NoClamp | MfdMount.PreferNative, TabItems())
+        : base(MfdSlots.Wmc, MfdStrings.Wing.Title, "Wmc", true, MfdMount.Wrap | MfdMount.Plate | MfdMount.NoClamp | MfdMount.PreferNative, TabItems())
     {
         Rail = new MfdRailInfo(MfdStrings.Wing.TitleUpper, AvIcon.Formation, MfdRailGroup.Sortie, 0);
         Instance = this;
@@ -118,7 +118,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
         fitBar = null; headerTelemetry = null; headerStale = false; fitStep = 2;
         for (int i = 0; i < headerKeys.Length; i++) headerKeys[i] = -1;
         context.Selection.Clear(); context.Map.Disarm(); PauseKeyHold.ReleaseAll(); context.Draft.Clear();
-        overlay.Destroy(); WingMarkers.Reset(); WmcMotion.Reset(); warned = false;
+        overlay.Destroy(); WingMarkers.Reset(); warned = false;
     }
 
     private static readonly AvIcon[] TabIcons = { AvIcon.Flag, AvIcon.LayersSubtract, AvIcon.MapPin, AvIcon.AdjustmentsHorizontal, AvIcon.Coins };
@@ -132,7 +132,6 @@ internal sealed class WmcPanel : MfdPage, IWingService
 
     protected override void Compose(AvConsole console)
     {
-        WmcMotion.Attach(Root);
         console.SetEyebrow(MfdStrings.Wing.Sortie);
         console.SetTitle(MfdStrings.Wing.Title);
         console.SetTabTip(WmcTabs.Orders, "View your wing and choose orders for the selection.");
@@ -389,26 +388,6 @@ internal static class PauseKeyHold
     public static void ReleaseAll() { hold.Clear(); Apply(); }
     public static void Tick() => Apply();
     private static void Apply() => PauseKey.Hold(Owner, hold.Held(Time.frameCount));
-}
-
-internal static class WmcMotion
-{
-
-    public static bool Reduced => AvMotion.ReducedMotion || (WingSettings.Instance != null && WingSettings.Instance.ReduceMotion.Value);
-    public static void Attach(GameObject root) { _ = root; }
-    public static void Reset() { }
-
-    public static void Punch(Component target)
-    {
-        if (target != null) target.transform.localScale = Vector3.one;
-    }
-}
-
-// shortcut: 2-method WmcDraw shim kept for Wing/Runtime/WingPersonnelRuntime.cs; remove when WingPersonnelRuntime switches to AvLay/AvFrame
-internal static class WmcDraw
-{
-    public static void Place(RectTransform t, Rect r) => AvLay.Place(t, r.x, -r.y, r.width, r.height);
-    public static AvFrame Outline(RectTransform parent, Rect r, Color color) { AvFrame f = AvFrame.Add(parent, "Outline", default); Place(f.rectTransform, r); f.Fill = false; f.Paint(Color.clear, color); f.raycastTarget = false; return f; }
 }
 
 internal sealed class WmcCameraBar : AvPart

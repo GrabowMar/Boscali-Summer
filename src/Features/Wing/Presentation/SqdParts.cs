@@ -255,7 +255,7 @@ internal sealed class SqdStatRow : AvPart
             var c = new StatCell { Rect = AvLay.Child(Rect, "Stat " + keyText) };
             c.Rail = AvLay.Solid(c.Rect, "Rail", Color.clear);
             c.Key = AvText.Make(c.Rect, "Key", AvTextRole.Label, keyText);
-            c.Icon = AvIcons.Make(c.Rect, items[i].Icon, IconSize, Color.white);
+            if (items[i].Icon != AvIcon.None) c.Icon = AvIcons.Make(c.Rect, items[i].Icon, IconSize, Color.white);
             c.Value = AvText.Make(c.Rect, "Value", AvTextRole.Display, "");
             c.Unit = AvText.Make(c.Rect, "Unit", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(c.Key, false);
@@ -263,6 +263,7 @@ internal sealed class SqdStatRow : AvPart
             AvText.Fit(c.Unit, false);
 
             c.Gauge = SqdTone.MakeSegments(c.Rect, "Gauge", 10, 1.5f);
+            c.Gauge.enabled = false;
             c.Gauge.gameObject.SetActive(false);
 
             cells[i] = c;
@@ -282,8 +283,13 @@ internal sealed class SqdStatRow : AvPart
         bool changed = AvText.Set(c.Value, value);
         changed |= AvText.Set(c.Unit, unit);
         bool showGauge = fill01 >= 0f && !float.IsNaN(fill01);
+        if (c.Gauge.enabled != showGauge) c.Gauge.enabled = showGauge;
         AvBind.Active(c.Gauge, showGauge);
-        if (showGauge) c.Gauge.Value = fill01;
+        if (showGauge)
+        {
+            if (!hadGauge) PaintGauge(c);
+            c.Gauge.Value = fill01;
+        }
         if ((changed || hadUnit != (c.Unit.text.Length > 0) || hadGauge != showGauge) && placed) PlaceCell(index, lastSlot);
         if (c.State != state)
         {
@@ -322,8 +328,15 @@ internal sealed class SqdStatRow : AvPart
         AvLay.Place(c.Rail.rectTransform, 0f, 7f, 1f, CellHeight - 14f);
         AvBind.Active(c.Rail, i % columns != 0);
         float innerW = Mathf.Max(0f, w - 2f * PadX);
-        AvLay.Place(c.Key.rectTransform, PadX, PadY, Mathf.Max(0f, innerW - IconSize - 4f), 14f);
-        AvLay.Place(c.Icon.rectTransform, w - PadX - IconSize + 2f, PadY - 2f, IconSize, IconSize);
+        if (c.Icon != null)
+        {
+            AvLay.Place(c.Key.rectTransform, PadX, PadY, Mathf.Max(0f, innerW - IconSize - 4f), 14f);
+            AvLay.Place(c.Icon.rectTransform, w - PadX - IconSize + 2f, PadY - 2f, IconSize, IconSize);
+        }
+        else
+        {
+            AvLay.Place(c.Key.rectTransform, PadX, PadY, innerW, 14f);
+        }
         bool hasUnit = c.Unit.text.Length > 0;
         bool hasGauge = c.Gauge.gameObject.activeSelf;
         if (hasGauge)
@@ -337,7 +350,8 @@ internal sealed class SqdStatRow : AvPart
         }
         else
         {
-            AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, innerW, hasUnit ? 18f : 26f);
+            float valueH = hasUnit ? 18f : Mathf.Min(26f, Mathf.Max(18f, CellHeight - (PadY + 13f) - 2f));
+            AvLay.Place(c.Value.rectTransform, PadX, PadY + 13f, innerW, valueH);
             c.Unit.alignment = TextAlignmentOptions.MidlineLeft;
             c.Unit.gameObject.SetActive(hasUnit);
             if (hasUnit) AvLay.Place(c.Unit.rectTransform, PadX, CellHeight - 19f, innerW, 16f);
@@ -356,18 +370,28 @@ internal sealed class SqdStatRow : AvPart
         Color stateInk = AvInk.State(c.State);
         c.Rail.color = AvInk.Hairline;
         c.Key.color = AvStyleHost.FuiInk("metric-key", AvTheme.Disabled);
-        c.Icon.color = c.State == AvState.Caution || c.State == AvState.Danger ? stateInk.WithAlpha(0.80f)
-            : c.State == AvState.Ready ? select.WithAlpha(0.75f)
-            : c.State == AvState.Info ? stateInk.WithAlpha(0.75f)
-            : AvInk.Muted.WithAlpha(0.72f);
+        if (c.Icon != null)
+        {
+            c.Icon.color = c.State == AvState.Caution || c.State == AvState.Danger ? stateInk.WithAlpha(0.80f)
+                : c.State == AvState.Ready ? select.WithAlpha(0.75f)
+                : c.State == AvState.Info ? stateInk.WithAlpha(0.75f)
+                : AvInk.Muted.WithAlpha(0.72f);
+        }
         c.Value.color = c.State == AvState.Caution || c.State == AvState.Danger
             ? stateInk
             : AvStyleHost.FuiInk("metric-value", AvTheme.TextPrimary);
         c.Unit.color = c.State == AvState.Caution || c.State == AvState.Danger
             ? stateInk
             : AvStyleHost.FuiInk("metric-unit", AvTheme.Dim);
+        if (c.Gauge.gameObject.activeSelf) PaintGauge(c);
+    }
+
+    private static void PaintGauge(StatCell c)
+    {
+        Color track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
         Color fill = AvStyleHost.FuiFill("metric-fill", c.State, AvTheme.Accent);
-        c.Gauge.Track = AvStyleHost.FuiFill("metric-track", AvTheme.Hairline);
+        if (c.Gauge.Track == track && c.Gauge.FillColor == fill && c.Gauge.FillEnd == fill) return;
+        c.Gauge.Track = track;
         c.Gauge.FillColor = fill;
         c.Gauge.FillEnd = fill;
         c.Gauge.SetVerticesDirty();

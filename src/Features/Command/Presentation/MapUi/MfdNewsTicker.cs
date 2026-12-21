@@ -44,6 +44,8 @@ internal static class MfdNewsTicker
     private static readonly MfdNewsFeed feed = new MfdNewsFeed();
     private static readonly TacticalTheaterState theaterState = new TacticalTheaterState();
     private static float xOffset;
+    private static float lastWrittenX = float.NaN;
+    private static float lastWrittenCycle = float.NaN;
     private static float textWidth;
     private static float totalCycleDistance;
     private static string currentMarqueeString = "";
@@ -99,7 +101,7 @@ internal static class MfdNewsTicker
         }
 
         AvBind.Active(root, true);
-        root.SetAsLastSibling();
+        AvBind.SiblingLast(root);
     }
 
     public static void Tick()
@@ -138,15 +140,17 @@ internal static class MfdNewsTicker
 
         UpdateAlertVisuals(now);
 
-        float speed = settings != null ? settings.NewsTickerSpeed.Value : DefaultSpeed;
-        if (speed <= 0f) speed = DefaultSpeed;
-
         float dt = Time.unscaledDeltaTime;
         // The pointer holds the wire so a line can be read (2026-12-07); reduced motion turns it a page at a time instead.
         bool held = now < holdUntil || MapUiPointer.Contains(root, Input.mousePosition);
         if (!AvMotion.ReducedMotion)
         {
-            if (!held) xOffset -= speed * dt;
+            if (!held)
+            {
+                float speed = settings != null ? settings.NewsTickerSpeed.Value : DefaultSpeed;
+                if (speed <= 0f) speed = DefaultSpeed;
+                xOffset -= speed * dt;
+            }
         }
         else if (held || viewport == null) pageClock = 0f;
         else if ((pageClock += dt) >= PageSeconds)
@@ -163,8 +167,13 @@ internal static class MfdNewsTicker
             holdUntil = now + HeadlineHoldSeconds;
         }
 
-        if (contentA != null) contentA.anchoredPosition = new Vector2(xOffset, 0f);
-        if (contentB != null) contentB.anchoredPosition = new Vector2(xOffset + totalCycleDistance, 0f);
+        if (float.IsNaN(lastWrittenX) || Mathf.Abs(xOffset - lastWrittenX) > 0.01f || Mathf.Abs(totalCycleDistance - lastWrittenCycle) > 0.01f)
+        {
+            lastWrittenX = xOffset;
+            lastWrittenCycle = totalCycleDistance;
+            if (contentA != null) contentA.anchoredPosition = new Vector2(xOffset, 0f);
+            if (contentB != null) contentB.anchoredPosition = new Vector2(xOffset + totalCycleDistance, 0f);
+        }
     }
 
     public static void Park() => Restore(park: true);
@@ -206,6 +215,8 @@ internal static class MfdNewsTicker
         builtBadgeWidth = 0f;
         lastStyleGen = -1;
         xOffset = 0f;
+        lastWrittenX = float.NaN;
+        lastWrittenCycle = float.NaN;
         textWidth = 0f;
         totalCycleDistance = 0f;
         currentMarqueeString = "";
@@ -250,11 +261,16 @@ internal static class MfdNewsTicker
 
     private static void PlaceRoot(Rect area)
     {
-        root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
-        root.pivot = new Vector2(0f, 1f);
-        root.sizeDelta = area.size;
-        root.anchoredPosition = area.position;
-        root.localScale = Vector3.one;
+        var center = new Vector2(0.5f, 0.5f);
+        var topLeft = new Vector2(0f, 1f);
+        if (root.anchorMin != center) root.anchorMin = center;
+        if (root.anchorMax != center) root.anchorMax = center;
+        if (root.pivot != topLeft) root.pivot = topLeft;
+        if (Mathf.Abs(root.sizeDelta.x - area.size.x) > 0.01f || Mathf.Abs(root.sizeDelta.y - area.size.y) > 0.01f)
+            root.sizeDelta = area.size;
+        if (Mathf.Abs(root.anchoredPosition.x - area.position.x) > 0.01f || Mathf.Abs(root.anchoredPosition.y - area.position.y) > 0.01f)
+            root.anchoredPosition = area.position;
+        if (root.localScale != Vector3.one) root.localScale = Vector3.one;
     }
 
     private static void Rebuild(Vector2 size, float badgeWidth)
@@ -343,6 +359,8 @@ internal static class MfdNewsTicker
 
         Restyle();
         xOffset = 0f;
+        lastWrittenX = float.NaN;
+        lastWrittenCycle = float.NaN;
         RefreshMarqueeText();
     }
 
@@ -401,18 +419,19 @@ internal static class MfdNewsTicker
     private static void UpdateAlertVisuals(float now)
     {
         bool alert = now < alertUntil;
-        Color ready = AvStyleHost.FuiColor("select", AvTheme.Accent);
         if (!alert)
         {
             if (alertVisualsClear) return;
             alertVisualsClear = true;
-            if (badgeIcon != null) badgeIcon.color = ready;
-            if (alertRail != null) alertRail.color = ready.WithAlpha(0.30f);
+            Color readyIdle = AvStyleHost.FuiColor("select", AvTheme.Accent);
+            if (badgeIcon != null) AvBind.Color(badgeIcon, readyIdle);
+            if (alertRail != null) AvBind.Color(alertRail, readyIdle.WithAlpha(0.30f));
             AvBind.Text(badgeLabel, MfdStrings.Map.TheaterWire);
             return;
         }
 
         alertVisualsClear = false;
+        Color ready = AvStyleHost.FuiColor("select", AvTheme.Accent);
         float pulse = AvMotion.ReducedMotion ? 1f : 0.5f + 0.5f * Mathf.Sin(now * 7f);
         Color danger = AvStyleHost.FuiColor("danger", AvTheme.Alert);
         if (badgeIcon != null)

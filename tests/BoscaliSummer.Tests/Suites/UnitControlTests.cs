@@ -79,25 +79,51 @@ internal static class UnitControlTests
             TestRunner.AssertEqual("EXTERNAL", UnitHudSnapshot.FormatCameraStationLabel(SurfaceCameraMode.Orbit), "external label");
         });
 
+        TestRunner.Run("UnitMenu: entries follow what the unit can do, LEAVE sits at the bottom, sectors pick clockwise from the top", () =>
+        {
+            var items = new UnitMenuItem[UnitMenu.MaxItems];
+            var truck = new UnitHudSnapshot();
+            int n = UnitMenu.Build(truck, hasNextUnit: false, items);
+            TestRunner.AssertEqual(4, n, "an unarmed truck alone: view, binoculars, night vision, leave");
+            TestRunner.AssertEqual(UnitMenuItem.View, items[0], "view is at the top");
+            TestRunner.AssertEqual(UnitMenuItem.Leave, items[2], "leave is opposite the top");
+
+            var full = new UnitHudSnapshot { WeaponSlotCount = 3, CanDeploy = true, CanDeployCargo = true, HasOnboardRadar = true };
+            full.FireControlMap.Supported = true;
+            n = UnitMenu.Build(full, hasNextUnit: true, items);
+            TestRunner.AssertEqual(UnitMenu.MaxItems, n, "a unit with everything fills the ring and no more");
+            for (int i = 0; i < n; i++)
+                for (int j = i + 1; j < n; j++)
+                    TestRunner.Assert(items[i] != items[j], "no entry twice");
+            TestRunner.AssertEqual(UnitMenuItem.Leave, items[4], "leave stays in the lower half");
+
+            TestRunner.AssertEqual(-1, UnitMenu.Pick(0.2f, 0.1f, 8, 0.35f), "a small nudge picks nothing");
+            TestRunner.AssertEqual(0, UnitMenu.Pick(-0.05f, 1f, 8, 0.35f), "just left of the top is still the top");
+            TestRunner.AssertEqual(2, UnitMenu.Pick(1f, 0f, 8, 0.35f), "right");
+            TestRunner.AssertEqual(4, UnitMenu.Pick(0f, -1f, 8, 0.35f), "down");
+            TestRunner.AssertEqual(6, UnitMenu.Pick(-1f, 0f, 8, 0.35f), "left");
+            TestRunner.AssertEqual(-1, UnitMenu.Pick(1f, 1f, 0, 0.35f), "no entries, no pick");
+        });
+
         TestRunner.Run("UnitCameraFraming: Scales cleanly from RK-6 IFV and 7 m TW-7 walker to 42 m Kolos cruiser", () =>
         {
             // 1. RK-6 IFV (7.3 x 3.0 x 2.9, ride 1.4)
             UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 4.0f, 7.3f, 3.0f, 2.9f,
                 out float rkR, out float rkH, out float rkL);
             float rkDist = UnitCameraFraming.BaseOrbitDistance(SurfaceUnitKind.GroundVehicle, rkR);
-            float rkPivot = UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, rkH, 1.4f);
+            float rkPivot = UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, rkH, 1.4f, rkL);
             TestRunner.Assert(rkDist >= 9.5f && rkDist <= 12.5f, $"RK-6 orbit distance {rkDist:0.##}m");
-            TestRunner.Assert(rkPivot >= 1.6f && rkPivot <= 2.4f, $"RK-6 pivot height {rkPivot:0.##}m above root");
+            TestRunner.Assert(rkPivot >= 2.2f && rkPivot <= 2.8f, $"RK-6 pivot {rkPivot:0.##}m: about a metre over the 1.5 m roof");
             TestRunner.Assert(!UnitCameraFraming.SupportsBridgeView(SurfaceUnitKind.GroundVehicle, rkL, rkH), "IFV has no bridge view");
 
-            // 2. TW-7 Volot mech (4.4 x 4.6 x 7.0, ride 3.4) — pivot stays near torso roof (~6.3 m above ground, not floating above head)
+            // 2. TW-7 Volot mech (4.4 x 4.6 x 7.0, ride 3.4): the view looks just over the sensor head
             UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 4.55f, 4.4f, 4.6f, 7.0f,
                 out float twR, out float twH, out float twL);
             float twDist = UnitCameraFraming.BaseOrbitDistance(SurfaceUnitKind.GroundVehicle, twR);
-            float twPivot = UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, twH, 3.4f);
+            float twPivot = UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, twH, 3.4f, twL);
             float twBino = UnitCameraFraming.BinocularsEyeOffset(SurfaceUnitKind.GroundVehicle, twH, 3.4f);
             TestRunner.Assert(twDist >= 12.0f && twDist <= 15.5f, $"TW-7 orbit distance {twDist:0.##}m frames 7 m mech");
-            TestRunner.Assert(twPivot >= 2.4f && twPivot <= 3.3f, $"TW-7 pivot {twPivot:0.##}m above 3.4 m hip");
+            TestRunner.Assert(twPivot >= 4.0f && twPivot <= 4.6f, $"TW-7 pivot {twPivot:0.##}m: just over the head 3.6 m above the hip");
             TestRunner.Assert(twBino > 3.6f && twBino <= 6.2f, $"TW-7 binoculars {twBino:0.##}m clears 7 m sensor head");
             TestRunner.Assert(!UnitCameraFraming.SupportsBridgeView(SurfaceUnitKind.GroundVehicle, twL, twH), "mech has no bridge view");
 
@@ -105,13 +131,25 @@ internal static class UnitControlTests
             UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 5.0f, 42f, 18f, 15f,
                 out float kR, out float kH, out float kL);
             float kDist = UnitCameraFraming.BaseOrbitDistance(SurfaceUnitKind.GroundVehicle, kR);
-            float kPivot = UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, kH, 2.6f);
+            float kPivot = UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, kH, 2.6f, kL);
             float kCull = UnitCameraFraming.OpticCullRadius(SurfaceUnitKind.GroundVehicle, kR);
             TestRunner.Assert(kR >= 22.0f, $"Kolos framing radius {kR:0.##}m overrides stale donor maxRadius");
             TestRunner.Assert(kDist >= 56.0f && kDist <= 74.0f, $"Kolos orbit distance {kDist:0.##}m clears 42 m hull");
-            TestRunner.Assert(kPivot >= 8.5f && kPivot <= 11.5f, $"Kolos pivot {kPivot:0.##}m clears superstructure");
+            TestRunner.Assert(kPivot >= 17.5f && kPivot <= 19f, $"Kolos pivot {kPivot:0.##}m: over the superstructure, so the bow is seen past");
             TestRunner.AssertNear(3.8f, kCull, 1e-4f, "Kolos uses wide optic cull radius");
             TestRunner.Assert(UnitCameraFraming.SupportsBridgeView(SurfaceUnitKind.GroundVehicle, kL, kH), "Kolos enables Bridge view");
+        });
+
+        TestRunner.Run("UnitCameraFraming: sight powers narrow the view like real optics; shots kick by momentum", () =>
+        {
+            TestRunner.AssertNear(60f, UnitCameraFraming.ZoomedFov(60f, 1f), 1e-3f, "1x is the plain view");
+            TestRunner.AssertNear(32.2f, UnitCameraFraming.ZoomedFov(60f, 2f), 0.05f, "2x halves the tangent, not the angle");
+            TestRunner.AssertNear(60f, UnitCameraFraming.ZoomedFov(60f, 0.5f), 1e-3f, "never wider than the plain view");
+
+            float cannon = UnitCameraFraming.ShotKick(0.18f, 1100f), howitzer = UnitCameraFraming.ShotKick(45f, 800f);
+            TestRunner.Assert(cannon > 0.05f && cannon < 0.15f, $"a 25 mm round only nudges the view ({cannon:0.###})");
+            TestRunner.AssertNear(1f, howitzer, 1e-5f, "a 155 mm shell kicks it fully");
+            TestRunner.AssertNear(0.05f, UnitCameraFraming.ShotKick(0f, 0f), 1e-5f, "every shot is felt a little");
         });
 
         TestRunner.Run("BallisticSolver: Kolos 155mm Railgun1 (2380 m/s, drag 0.025, 45 km) direct lead & indirect FC band", () =>
@@ -295,6 +333,24 @@ internal static class UnitControlTests
             for (int i = 0; i < 30; i++)
                 governed = GroundDriveMath.Step(ref state, cfg, 1f, 0f, false, false, 0f, overSpeed, 0f, true, 0.05f);
             TestRunner.AssertNear(0f, governed.Throttle, 1e-4f, "speed governor cuts throttle well above top speed");
+        });
+
+        TestRunner.Run("GroundDriveMath: throttle let go rolls out, part throttle never brakes", () =>
+        {
+            GroundDriveConfig cfg = GroundDriveConfig.TrackedDefault(65f, 45f);
+            var state = default(GroundDriveState);
+            GroundDriveOutput o = default;
+            for (int i = 0; i < 30; i++)
+                o = GroundDriveMath.Step(ref state, cfg, 0.5f, 0f, false, false, 0f, 6f, 0f, true, 0.02f);
+            TestRunner.AssertNear(0f, o.Brake, 1e-5f, "half throttle drives without dragging the brake");
+
+            for (int i = 0; i < 50; i++)
+                o = GroundDriveMath.Step(ref state, cfg, 0f, 0f, false, false, 0f, 10f, 0f, true, 0.02f);
+            TestRunner.Assert(o.Brake > 0f && o.Brake <= GroundDriveMath.CoastBrakeRate + 1e-4f, $"a second after letting go it still rolls (brake {o.Brake:0.###})");
+
+            for (int i = 0; i < 10; i++)
+                o = GroundDriveMath.Step(ref state, cfg, 0f, 0f, false, false, 0f, 1f, 0f, true, 0.02f);
+            TestRunner.AssertNear(1f, o.Brake, 1e-4f, "near a stop the brake holds it, also on a slope");
         });
 
         TestRunner.Run("GroundDriveMath: Cruise control latch, step up/down & handbrake/reverse cancel", () =>

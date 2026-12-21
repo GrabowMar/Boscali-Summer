@@ -1,6 +1,7 @@
 using System;
 using BepInEx.Logging;
 using UnityEngine;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Wing.Domain.UnitControl;
 
 namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
@@ -27,6 +28,14 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         private float localHitmarkerTimer;
         private bool localHitmarkerIsKill;
         private int transitionCompletedFrame = -1;
+
+        // The last shot state of the selected weapon, to feel each round leave and a slow gun come ready again.
+        private uint shotUnit;
+        private int shotSlot = -1, shotAmmo;
+        private float shotLoad = 1f, shotLoadingSince;
+
+        /// <summary>Radial of the controlled unit: the service opens, steers and reads it, the presenter draws it.</summary>
+        public UnitRadialMenu Menu { get; } = new UnitRadialMenu();
 
         public bool IsTransitioning => cameraState != null && cameraState.IsTransitioning;
         public SurfaceCameraMode ActiveCameraMode => cameraState != null ? cameraState.ActiveMode : SurfaceCameraMode.Orbit;
@@ -71,6 +80,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                     cameraState.Cleanup(SceneSingleton<CameraStateManager>.i);
 
                 if (hud != null) hud.Dispose();
+                Menu.Dispose();
                 if (mapOverlay != null) mapOverlay.Dispose();
                 if (switchAudio != null) switchAudio.ResetForScene();
             }
@@ -198,12 +208,12 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             Unit previousUnit = cameraState.ControlledUnit;
             latestSnapshot = null;
 
+            // A lost unit's wreck is still a fine place to rise from.
             bool shouldAnimate =
                 animateBack &&
                 returnToUnit != null &&
                 !returnToUnit.disabled &&
                 previousUnit != null &&
-                !previousUnit.disabled &&
                 previousUnit != returnToUnit &&
                 (settings == null || settings.SwitchTransitionAnimation.Value);
 
@@ -253,8 +263,25 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         {
             localHitmarkerIsKill = isKill;
             localHitmarkerTimer = isKill ? 0.36f : 0.24f;
-            if (cameraState != null && isKill)
-                cameraState.AddPunch(0.22f);
+        }
+
+        /// <summary>A blast or boom near the unit shakes the view; the game itself only shakes the cockpit.</summary>
+        public void Shake(float strength)
+        {
+            if (cameraState != null && cameraState.ControlledUnit != null) cameraState.Kick(strength, ownGun: false);
+        }
+
+        /// <summary>Keeps the view on a lost unit for a moment before the camera leaves it; false when the view is elsewhere.</summary>
+        public bool HoldWreck(Unit unit)
+        {
+            CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
+            if (cameraState == null || cam == null || cam.currentState != cameraState || cameraState.IsTransitioning || cameraState.ControlledUnit != unit)
+                return false;
+            latestSnapshot = null;
+            Menu.Cancel();
+            UnitControlState.SetFireControlMapActive(false);
+            cameraState.BeginWreck();
+            return true;
         }
 
         public bool TryGetAimQuery(
@@ -273,11 +300,37 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 out aimedUnit);
         }
 
-        public void UpdateSnapshot(UnitHudSnapshot snapshot)
+        public void UpdateSnapshot(UnitHudSnapshot snapshot, WeaponInfo weapon)
         {
             latestSnapshot = snapshot;
+            if (hud != null) hud.WeaponIcon = weapon != null ? weapon.weaponIcon : null;
             bool fcActive = snapshot != null && snapshot.Active && snapshot.FireControlMap.Active;
             UnitControlState.SetFireControlMapActive(fcActive);
+            if (snapshot != null) FeelShots(snapshot, weapon);
+        }
+
+        // Each round that leaves kicks the view by its weight, and a slow gun gives a soft tick once it is loaded again.
+        private void FeelShots(UnitHudSnapshot s, WeaponInfo weapon)
+        {
+            int slot = s.SelectedGroupIndex;
+            if (slot < 0 || slot >= s.WeaponSlotCount || weapon == null)
+            {
+                shotSlot = -1;
+                return;
+            }
+            ref WeaponGroupHudSlot now = ref s.WeaponSlots[slot];
+            float time = Time.unscaledTime;
+            if (s.UnitPersistentId == shotUnit && slot == shotSlot)
+            {
+                if (now.Ammo < shotAmmo && !weapon.energy && cameraState != null)
+                    cameraState.Kick(weapon.missile ? 0.35f : UnitCameraFraming.ShotKick(weapon.massPerRound, weapon.muzzleVelocity), ownGun: true);
+                if (shotLoad < 0.99f && now.Reload01 >= 0.99f && time - shotLoadingSince > 1.5f) VisorSound.Play(VisorClip.Ok);
+            }
+            if (now.Reload01 < 0.99f && (shotLoad >= 0.99f || slot != shotSlot)) shotLoadingSince = time;
+            shotUnit = s.UnitPersistentId;
+            shotSlot = slot;
+            shotAmmo = now.Ammo;
+            shotLoad = now.Reload01;
         }
 
         public void UpdateCameraTelemetry(out UnitCameraTelemetry telemetry)
@@ -309,8 +362,10 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                     settings,
                     cameraState,
                     localHitmarkerTimer,
-                    localHitmarkerIsKill);
+                    localHitmarkerIsKill,
+                    Menu.IsOpen);
             }
+            Menu.Render(transform, Time.unscaledDeltaTime);
 
             if (mapOverlay != null)
             {
@@ -321,6 +376,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         private void OnDisable()
         {
             if (hud != null) hud.Hide();
+            Menu.Dispose();
             if (mapOverlay != null) mapOverlay.HideAll();
         }
 
@@ -339,6 +395,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 UnitControlState.SetFireControlMapActive(false);
 
                 if (hud != null) hud.Hide();
+                Menu.Cancel();
                 if (mapOverlay != null) mapOverlay.HideAll();
 
                 CameraStateManager cam = SceneSingleton<CameraStateManager>.i;

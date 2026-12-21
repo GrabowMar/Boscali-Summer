@@ -221,12 +221,6 @@ internal static class OpsDoctrine
     /// <summary>The module that unlocks an action: its family's branch at the action's level.</summary>
     public static OpsModule UnlockOf(in OpsActionDef def) => Branch(def.Family, Math.Max(1, (int)def.MinTier));
 
-    /// <summary>
-    /// Per-family FOB cost multiplier (always 1.0): Tier-3 buildings now reward specialization through
-    /// <see cref="OpsEconomy.ModuleOpPerMin(byte, byte)"/> (+4.5 OP/m passive income) instead of hidden cost stacking.
-    /// </summary>
-    public static float CostFactor(in OpsDoctrineState s, WarOpsFamily family) => 1f;
-
     /// <summary>Combined arms: three branches standing turn missions round 10% faster, all four 20%.</summary>
     public static float CooldownFactor(in OpsDoctrineState s) =>
         s.Branches >= 4 ? CombinedArmsCooldown4 : s.Branches >= 3 ? CombinedArmsCooldown3 : 1f;

@@ -161,9 +161,13 @@ internal static class WingUi
     public static TMP_Text Label(RectTransform parent, string text, Rect rect, Color color, float size, FontStyles style,
         TextAlignmentOptions align)
     {
-        TMP_Text label = AvText.Make(parent, "Label", AvTextRole.ProseSmall, text ?? "", align);
+        AvTextRole role = size >= 19f ? AvTextRole.Title
+            : size >= 15f ? AvTextRole.Head
+            : size >= 13f ? AvTextRole.Prose
+            : size >= 12f ? AvTextRole.ProseSmall : AvTextRole.Micro;
+        TMP_Text label = AvText.Make(parent, "Label", role, text ?? "", align);
         if (Font != null) label.font = Font;
-        label.fontSize = size; label.fontStyle = style; label.characterSpacing = 0f;
+        label.fontStyle = style; label.characterSpacing = 0f;
         label.color = color; label.overflowMode = TextOverflowModes.Ellipsis;
         AvLay.Place(label.rectTransform, rect.x, -rect.y, rect.width, rect.height);
         return label;
@@ -815,7 +819,7 @@ internal sealed class WingHudPanel : IWingService
             if (s.Text.fontStyle != style) s.Text.fontStyle = style;
             AvBind.Color(s.Lamp, LampColor(phase, severity));
             Color barColor = error < InSlotM ? Ink : error < BarFullM * 0.5f ? InkDim : Caution;
-            Color trackColor = new Color(barColor.r * 0.15f, barColor.g * 0.15f, barColor.b * 0.15f, 0.8f);
+            Color trackColor = Color.Lerp(Color.black, barColor, 0.15f).WithAlpha(0.8f);
             if (s.Bar.FillColor != barColor || s.Bar.Track != trackColor)
             {
                 s.Bar.FillColor = s.Bar.FillEnd = barColor;
@@ -907,7 +911,7 @@ internal sealed class WingHudPanel : IWingService
         int key = (int)(w * 2f) * 7919 + (int)(height * 2f) * 31 + (shelf ? 104729 : 0) + ((Color32)ink).GetHashCode() + HudLooks.Version * 15485863;
         if (key == chromeKey) return;
         chromeKey = key;
-        var white = new Rgba(1f, 1f, 1f, 1f);
+        Rgba white = Color.white.ToRgba();
         AvQuadBuffer b = chrome.Buffer;
         b.Clear();
         if (shelf && w > Pad * 2f) AvStrokes.Line(b, Pad, shelfY, w - Pad, shelfY, HudStroke.Hairline, white);
@@ -934,28 +938,6 @@ internal static class WingHudShow
 {
     public static bool ShouldShow(bool hudUp, int members, bool boardShowsWing, bool autopilot, bool chordHeld) =>
         hudUp && ((members > 0 && !boardShowsWing) || autopilot || chordHeld);
-}
-
-internal static class WingHudTint
-{
-    public static void Restore(Unit unit)
-    {
-        if (TryMarker(unit, out HUDUnitMarker marker))
-            try { marker.UpdateColor(); }
-            catch (Exception e) { ModLog.WarnOnce("WingHudTint.Restore", e); }
-    }
-
-    public static void Reassert(Unit unit) { }
-
-    private static bool TryMarker(Unit unit, out HUDUnitMarker marker)
-    {
-        marker = null;
-        CombatHUD hud = SceneSingleton<CombatHUD>.i;
-        return unit != null && hud != null && hud.TryGetMarker(unit, out marker) && marker != null;
-    }
-
-    // Keep native ColorTheme IFF colors on HUDUnitMarker; 1st-person HMD tags are drawn by WingHmdMarkers.
-    internal static void Apply(HUDUnitMarker marker) { }
 }
 
 internal sealed class WingHmdMarkers : IWingService
@@ -1516,7 +1498,7 @@ internal static class WingMarkerBadge
             known.PoseDirty = true;
         }
         AvBind.Active(badge, true);
-        AvBind.Color(badge, new Color(Mathf.Clamp01(color.r + 0.65f), Mathf.Clamp01(color.g + 0.65f), Mathf.Clamp01(color.b + 0.65f), 1f));
+        AvBind.Color(badge, Color.Lerp(color, Color.white, 0.65f).WithAlpha(1f));
     }
 
     private static void EnsureStatus(Slots known, string text, Color color)
@@ -1525,10 +1507,8 @@ internal static class WingMarkerBadge
         if (string.IsNullOrEmpty(text)) { AvBind.Active(label, false); return; }
         if (label == null)
         {
-            var go = new GameObject(StatusObjectName, typeof(RectTransform), typeof(TextMeshProUGUI));
-            label = go.GetComponent<TMP_Text>();
-            label.rectTransform.SetParent(known.Layer, worldPositionStays: false);
-            label.fontSize = 11f; label.fontStyle = FontStyles.Bold; label.alignment = TextAlignmentOptions.Center;
+            label = AvText.Make(known.Layer, StatusObjectName, AvTextRole.Micro, "", TextAlignmentOptions.Center);
+            label.fontStyle = FontStyles.Bold;
             label.raycastTarget = false; label.fontSharedMaterial = Outlined(label.fontSharedMaterial);
             SetSizeDelta(label.rectTransform, new Vector2(120f, 18f));
             known.Status = label;
@@ -1545,7 +1525,7 @@ internal static class WingMarkerBadge
         outlined = new Material(font) { name = "WingCommand_BadgeOutline" };
         outlined.EnableKeyword(ShaderUtilities.Keyword_Outline);
         outlined.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.28f);
-        outlined.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0f, 0f, 0f, 0.85f));
+        outlined.SetColor(ShaderUtilities.ID_OutlineColor, AvTheme.Ground.WithAlpha(0.85f));
         outlined.SetFloat(ShaderUtilities.ID_FaceDilate, 0.12f);
         return outlined;
     }
@@ -1648,7 +1628,8 @@ internal static class WingMarkers
         public string Label;
     }
 
-    public static readonly Color TargetColor = new Color(1f, 0.69f, 0.13f), DownedColor = new Color(1f, 0.22f, 0.18f);
+    public static Color TargetColor => AvStyleHost.FuiColor("caution", AvTheme.RailCaution);
+    public static Color DownedColor => AvStyleHost.FuiColor("danger", AvTheme.RailDanger);
     private static readonly List<Mark> marks = new List<Mark>(), previous = new List<Mark>();
     private static readonly List<Unit> downed = new List<Unit>();
     private static readonly string[,] badges = new string[ElementRoster.MaxElements, 40];
@@ -1682,7 +1663,7 @@ internal static class WingMarkers
                 foreach (WingMember m in w.Members) if (m.Alive && !m.Released) Add(TargetOf(m), Role.Target, 0, 0);
         }
         foreach (Mark p in previous) if (IndexOf(p.Unit) < 0) Restore(p.Unit);
-        foreach (Mark m in marks) { WingMapTint.Reassert(m.Unit); WingHudTint.Reassert(m.Unit); }
+        foreach (Mark m in marks) WingMapTint.Reassert(m.Unit);
     }
 
     private static void Add(Unit u, Role role, int element, int number)
@@ -1747,16 +1728,28 @@ internal static class WingMarkers
         return pilot != null ? "SAR · " + pilot.Callsign : "SAR";
     }
 
-    private static void Restore(Unit unit) { WingMapTint.Restore(unit); WingHudTint.Restore(unit); }
+    private static void Restore(Unit unit) => WingMapTint.Restore(unit);
 }
 
 internal static class BadgeGlyphs
 {
-    public const string Fuel = "<color=#FFC252>F</color>", Damage = "<color=#FF6166>D</color>", Rescue = "<color=#80C2D9>S</color>";
+    private static int cachedGen = -1;
+    private static string fuel = "", damage = "", rescue = "";
+
+    private static void Sync()
+    {
+        int gen = AvStyleHost.FuiGeneration;
+        if (gen == cachedGen && fuel.Length > 0) return;
+        cachedGen = gen;
+        fuel = "<color=#" + ColorUtility.ToHtmlStringRGB(AvInk.State(AvState.Caution)) + ">F</color>";
+        damage = "<color=#" + ColorUtility.ToHtmlStringRGB(AvInk.State(AvState.Danger)) + ">D</color>";
+        rescue = "<color=#" + ColorUtility.ToHtmlStringRGB(AvInk.State(AvState.Info)) + ">S</color>";
+    }
 
     public static string Label(string badge, char stance, bool lowFuel, bool damaged, bool sar)
     {
-        string letters = (stance != '\0' && stance != ' ' ? stance.ToString() : "") + (lowFuel ? Fuel : "") + (damaged ? Damage : "") + (sar ? Rescue : "");
+        Sync();
+        string letters = (stance != '\0' && stance != ' ' ? stance.ToString() : "") + (lowFuel ? fuel : "") + (damaged ? damage : "") + (sar ? rescue : "");
         return letters.Length == 0 ? badge : (badge ?? "") + " " + letters;
     }
 

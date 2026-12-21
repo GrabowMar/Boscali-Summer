@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -10,69 +8,6 @@ using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Presentation;
-
-internal sealed class MetOfficeInput
-{
-    private bool taken, ownsCursorFlag, mouseTouched, mouseWas, keyboardTouched, keyboardWas, pauseWas, releasePending;
-
-    public bool MouseIsOurs => mouseTouched;
-
-    public void Take()
-    {
-        taken = true;
-        ownsCursorFlag = !CursorManager.GetFlag(CursorFlags.SelectionMenu);
-        if (ownsCursorFlag) CursorManager.SetFlag(CursorFlags.SelectionMenu, true);
-        pauseWas = GameplayUI.AllowPauseKeybind;
-        GameplayUI.AllowPauseKeybind = false;
-        if (!Rewired.ReInput.isReady || Rewired.ReInput.controllers == null) return;
-        if (!releasePending && Rewired.ReInput.controllers.Mouse != null)
-        {
-            mouseTouched = true;
-            mouseWas = Rewired.ReInput.controllers.Mouse.enabled;
-            Rewired.ReInput.controllers.Mouse.enabled = false;
-        }
-        releasePending = false;
-        if (Rewired.ReInput.controllers.Keyboard != null)
-        {
-            keyboardTouched = true;
-            keyboardWas = Rewired.ReInput.controllers.Keyboard.enabled;
-            Rewired.ReInput.controllers.Keyboard.enabled = false;
-        }
-    }
-
-    public void Give()
-    {
-        if (!taken) return;
-        taken = false;
-        if (ownsCursorFlag) CursorManager.SetFlag(CursorFlags.SelectionMenu, false);
-        ownsCursorFlag = false;
-        GameplayUI.AllowPauseKeybind = pauseWas;
-        if (keyboardTouched && Rewired.ReInput.isReady && Rewired.ReInput.controllers?.Keyboard != null)
-            Rewired.ReInput.controllers.Keyboard.enabled = keyboardWas;
-        keyboardTouched = false;
-
-        if (mouseTouched) releasePending = true;
-        if (releasePending && !Input.GetMouseButton(0) && !Input.GetMouseButton(1)) Restore();
-    }
-
-    public void Tick()
-    {
-        if (releasePending && !Input.GetMouseButton(0) && !Input.GetMouseButton(1)) Restore();
-    }
-
-    public void Teardown()
-    {
-        if (releasePending) Restore();
-    }
-
-    private void Restore()
-    {
-        releasePending = false;
-        if (mouseTouched && Rewired.ReInput.isReady && Rewired.ReInput.controllers?.Mouse != null)
-            Rewired.ReInput.controllers.Mouse.enabled = mouseWas;
-        mouseTouched = false;
-    }
-}
 
 internal sealed class MetOfficeWindow : MonoBehaviour
 {
@@ -82,14 +17,12 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     private MetOfficeAdapter adapter;
     private readonly MetOfficeModel model = new MetOfficeModel();
     private readonly MetSkyPicker picker = new MetSkyPicker();
-    private readonly MetOfficeInput input = new MetOfficeInput();
+    private readonly WindowInput input = new WindowInput();
     private AvWindow window;
     private readonly AvControl[] control = new AvControl[ControlCount];
     private AvChip roleChip;
     private TMP_Text dtg;
     private Image backing;
-    private readonly List<AvHit> hitList = new List<AvHit>(32);
-    private AvHit hovered;
     private float nextRefresh, refusedUntil;
 
     private readonly AvControl[] classButtons = new AvControl[7];
@@ -126,7 +59,11 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     {
         bool wasOpen = IsOpen;
         window.Show();
-        if (!wasOpen) input.Take();
+        if (!wasOpen)
+        {
+            MapControlRects.Register(window.Root);
+            input.Take();
+        }
         nextRefresh = 0f;
         Refresh();
     }
@@ -139,14 +76,24 @@ internal sealed class MetOfficeWindow : MonoBehaviour
 
     private void OnWindowClosed()
     {
-        WindowPointer.Hover(ref hovered, null);
-        input.Give();
+        if (window != null && window.Root != null)
+            MapControlRects.Unregister(window.Root);
+        input.GiveBack();
+    }
+
+    private void OnDisable()
+    {
+        if (window != null && window.Root != null)
+            MapControlRects.Unregister(window.Root);
+        input.Force();
     }
 
     private void OnDestroy()
     {
         if (window != null && window.Visible) window.Hide();
-        input.Teardown();
+        if (window != null && window.Root != null)
+            MapControlRects.Unregister(window.Root);
+        input.Force();
     }
 
     private void Update()
@@ -155,19 +102,8 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         if (!IsOpen) return;
         if (Input.GetKeyDown(KeyCode.Escape)) { Close(); return; }
         Keys();
-
-        if (input.MouseIsOurs)
-        {
-            Vector2 mouse = Input.mousePosition;
-            AvHit under = null;
-            for (int i = 0; i < hitList.Count; i++)
-            {
-                AvHit h = hitList[i];
-                if (h != null && h.isActiveAndEnabled && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)h.transform, mouse, null)) { under = h; break; }
-            }
-            WindowPointer.Hover(ref hovered, under);
-            if (under != null && Input.GetMouseButtonDown(0)) ((IPointerClickHandler)under).OnPointerClick(WindowPointer.Data());
-        }
+        input.Keep();
+        input.Pointer(window.Root, Input.mousePosition, Input.GetMouseButtonDown(0));
         if (Time.unscaledTime >= nextRefresh) { nextRefresh = Time.unscaledTime + 0.25f; Refresh(); }
     }
 
@@ -217,15 +153,9 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     private void Build(Transform uiRoot)
     {
         window = AvWindow.Build(uiRoot, "MetOffice", MfdStrings.Weather.WeatherConsole, MetOfficeLayout.Width, MetOfficeLayout.Height, SortOrder);
-
-        CanvasScaler scaler = window.Root.parent.GetComponent<CanvasScaler>();
-        if (scaler != null && window.Root.parent.parent == uiRoot)
-        {
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-        }
         window.Closed += OnWindowClosed;
-        window.Root.Find("Body").gameObject.SetActive(false);
+        Transform defaultBody = window.Root.Find("Body");
+        if (defaultBody != null) defaultBody.gameObject.SetActive(false);
 
         backing = AvLay.Solid(window.Root, "Backing", Color.clear);
         AvLay.Place(backing.rectTransform, 4f, MetOfficeLayout.Title + 2f, MetOfficeLayout.Width - 8f, MetOfficeLayout.Height - MetOfficeLayout.Footer - MetOfficeLayout.Title - 4f);
@@ -235,9 +165,6 @@ internal sealed class MetOfficeWindow : MonoBehaviour
         BuildRight();
         BuildStrip();
         window.Footer.Place(new AvSlot(0f, MetOfficeLayout.Height - MetOfficeLayout.Footer, MetOfficeLayout.Width, MetOfficeLayout.Footer));
-
-        hitList.AddRange(window.Root.GetComponentsInChildren<AvHit>(true));
-
     }
 
     private void BuildTitleBar()

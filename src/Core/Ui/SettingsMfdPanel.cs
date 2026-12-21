@@ -35,7 +35,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
     private bool tickerPending;
 
     public SettingsMfdPanel(SettingsRegistry settings, HostSettingsBoard hostBoard, ClientSettingsBoard clientBoard)
-        : base(MfdSlots.Set, MfdStrings.Settings.Title, "BoscaliSummer.SET", false, MfdMount.Wrap)
+        : base(MfdSlots.Set, MfdStrings.Settings.Title, "BoscaliSummer.SET", false, MfdMount.Host | MfdMount.Wrap)
     {
         this.ui = settings?.Ui;
         registry = settings;
@@ -67,12 +67,6 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             case "ExpandedMapUi": layoutPending = true; break;
             case "GridRefreshInterval": overlayPending = true; break;
             case "NewsTicker": tickerPending = true; break;
-            case "DisplayEffects":
-            case "DisplayAutoLight":
-            case "DisplayGlass":
-            case "DisplayScanlines":
-            case "DisplayVignette":
-            case "DisplayLife":
             case "DeckOpacity":
             case "MapTerrainOpacity":
             case "MapTrayOpacity":
@@ -94,11 +88,8 @@ internal sealed partial class SettingsMfdPanel : MfdPage
 
     private static bool HostAuthority() => GameAccess.IsServer();
 
-    private static string AmbientStatus(bool server)
-    {
-        if (!server) return "Saved locally";
-        return HostAuthority() ? "Live · Auto-save" : MfdStrings.Settings.LockedHostOnly;
-    }
+    private static string AmbientStatus(bool server) =>
+        server && !HostAuthority() ? MfdStrings.Settings.LockedHostOnly : "";
 
     protected override RectTransform Build(RectTransform host, float height)
     {
@@ -241,11 +232,23 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         if (grid != null) grid.Add(bar);
         else flow.Add(bar);
 
+        bool init = false, lastAvail = false;
+        string lastTip = null;
         void RefreshBar()
         {
             bool avail = enabled == null || enabled();
             bar.Interactable = avail;
-            AvTip.Set(bar.Rect, avail ? help : reason?.Invoke() ?? help);
+            if (!init || avail != lastAvail || !avail)
+            {
+                string tip = avail ? help : reason?.Invoke() ?? help;
+                if (!init || tip != lastTip)
+                {
+                    lastTip = tip;
+                    AvTip.Set(bar.Rect, tip);
+                }
+                init = true;
+                lastAvail = avail;
+            }
             bar.Refresh();
         }
         RefreshBar();
@@ -263,11 +266,18 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         void Refresh()
         {
             bool avail = enabled == null || enabled();
-            string text = get();
             float lvl = level01();
-            string why = avail ? help : (reason != null ? reason() : help);
-            if (init && avail == lastAvail && Mathf.Approximately(lvl, lastLevel) && text == lastText && why == lastWhy)
+            if (init && avail == lastAvail && Mathf.Approximately(lvl, lastLevel))
+            {
+                if (avail) return;
+                string nextWhy = reason != null ? reason() : help;
+                if (nextWhy == lastWhy) return;
+                lastWhy = nextWhy;
+                slider.Bind(lastText, lvl, avail, nextWhy);
                 return;
+            }
+            string text = get();
+            string why = avail ? help : (reason != null ? reason() : help);
             init = true; lastAvail = avail; lastLevel = lvl; lastText = text; lastWhy = why;
             slider.Bind(text, lvl, avail, why);
         }

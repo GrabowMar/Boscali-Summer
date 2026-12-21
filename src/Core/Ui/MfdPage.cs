@@ -32,6 +32,8 @@ internal abstract class MfdPage
 {
     private readonly MfdPanelInstaller installer;
     private float nextRefresh;
+    private bool wasVisible;
+    private float nextBgTick;
 
     protected MfdPage(string code, string title, string rootName, bool left, MfdMount mount,
         params (AvIcon icon, string label)[] tabs)
@@ -117,6 +119,8 @@ internal abstract class MfdPage
             Console = null;
             TabBar = null;
             nextRefresh = 0f;
+            wasVisible = false;
+            nextBgTick = 0f;
             installer.Reset();
         }
     }
@@ -133,11 +137,36 @@ internal abstract class MfdPage
             }
             Poll();
             if (!installer.Tick()) return;
-            if (installer.Host && Bezel != null) Bezel.enabled = Bezel.interactable = true;
+            float now = Time.unscaledTime;
+            bool visible = Visible;
+            if (!visible)
+            {
+                if (wasVisible)
+                {
+                    wasVisible = false;
+                    nextBgTick = now + 0.5f;
+                    Tick();
+                }
+                else if (now >= nextBgTick)
+                {
+                    nextBgTick = now + 0.5f;
+                    if (installer.Host && Bezel != null && (!Bezel.enabled || !Bezel.interactable))
+                        Bezel.enabled = Bezel.interactable = true;
+                    Tick();
+                }
+                return;
+            }
+            if (!wasVisible)
+            {
+                wasVisible = true;
+                nextRefresh = 0f;
+            }
+            if (installer.Host && Bezel != null && (!Bezel.enabled || !Bezel.interactable))
+                Bezel.enabled = Bezel.interactable = true;
             Tick();
             float interval = RefreshInterval;
-            if (interval <= 0f || !Visible || Time.unscaledTime < nextRefresh) return;
-            nextRefresh = Time.unscaledTime + interval;
+            if (interval <= 0f || now < nextRefresh) return;
+            nextRefresh = now + interval;
             Refresh();
         }
         catch (Exception e)

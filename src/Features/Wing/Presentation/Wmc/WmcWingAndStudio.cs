@@ -183,7 +183,7 @@ internal sealed class WmcWing
         bool none = client || roster.Count == 0; int first = Pages.First(listPage, PerPage);
         head.SetShown(!none);
         int shown = none ? 0 : Mathf.Clamp(roster.Count - first, 0, list.Count);
-        list.Show(shown, none, client ? SquadronWords.ClientWhy : SquadronWords.Empty);
+        list.Show(shown, none, client ? SquadronWords.ClientWhy : SquadronWords.Empty, client ? "" : SquadronWords.EmptyDetail, client ? AvState.Inert : AvState.Info);
         for (int i = 0; i < shown; i++)
         {
             int at = first + i; WingPilotRow v = list[i]; WingPilot p = roster[at]; bool next = ReferenceEquals(p, upcoming);
@@ -611,38 +611,21 @@ internal sealed class WmcStudio
         f.Section(AvIcon.User, MfdStrings.Wing.Pilot);
         picker = f.Add(new PickerPart(f.Content, () => Step(-1), OpenPicker, () => Step(1)));
 
-        AvControl[] recordActions = f.Buttons(
-            new AvControl.Spec(MfdStrings.Wing.New, NewPilot, AvButtonStyle.Default, AvIcon.Plus),
-            new AvControl.Spec(MfdStrings.Wing.Clone, Clone, AvButtonStyle.Quiet, AvIcon.Copy),
-            new AvControl.Spec(MfdStrings.Wing.Delete, Delete, AvButtonStyle.Danger, AvIcon.Trash)).Controls;
-        cloneButton = recordActions[1];
-        deleteButton = recordActions[2];
-
-        f.Buttons(
-            new AvControl.Spec(MfdStrings.Wing.Import, Import, AvButtonStyle.Quiet, AvIcon.ArrowDown),
-            new AvControl.Spec(MfdStrings.Wing.Export, Export, AvButtonStyle.Quiet, AvIcon.ArrowUpRight),
-            new AvControl.Spec(MfdStrings.Wing.Folder, () => WingSavedPilots.OpenFolder(), AvButtonStyle.Quiet, AvIcon.Folder));
-
-
         idCard = f.Add(new WingIdCard(f.Content)); problemAlert = f.Add(new AvAlert(f.Content)); noteLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
         AvControl[] verbs = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Save, Save, AvButtonStyle.Primary, AvIcon.CircleCheck),
-            new AvControl.Spec(MfdStrings.Wing.Revert, Revert, AvButtonStyle.Quiet, AvIcon.ArrowBackUp),
             new AvControl.Spec(MfdStrings.Wing.Recruit, RecruitOrDischarge, AvButtonStyle.Default, AvIcon.UsersGroup),
-            new AvControl.Spec(MfdStrings.Wing.FlyAs, ToggleMe, AvButtonStyle.Default, AvIcon.User)).Controls;
-        saveButton = verbs[0]; revertButton = verbs[1]; recruitButton = verbs[2]; meButton = verbs[3];
+            new AvControl.Spec(MfdStrings.Wing.FlyAs, ToggleMe, AvButtonStyle.Default, AvIcon.User),
+            new AvControl.Spec(MfdStrings.Wing.Revert, Revert, AvButtonStyle.Quiet, AvIcon.ArrowBackUp)).Controls;
+        saveButton = verbs[0]; recruitButton = verbs[1]; meButton = verbs[2]; revertButton = verbs[3];
 
         serviceLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
 
         lookSection = f.Section(AvIcon.MoodSmile, MfdStrings.Wing.Look, MfdStrings.Wing.StepsThePortrait);
         look = f.Add(new LookPart(f.Content, layerText, StepLook));
         for (int i = 0; i < Layers.Length; i++) { Track(look.Rows[i].Minus); Track(look.Rows[i].Plus); }
-        AvControl[] lookVerbs = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Random, RandomLook, AvButtonStyle.Quiet, AvIcon.Refresh),
-            new AvControl.Spec(MfdStrings.Wing.LoadPng, LoadPng, AvButtonStyle.Quiet, AvIcon.Camera),
-            new AvControl.Spec(MfdStrings.Wing.SavePng, SavePng, AvButtonStyle.Quiet, AvIcon.DeviceFloppy),
-            new AvControl.Spec(MfdStrings.Wing.ClearPng, ClearPng, AvButtonStyle.Danger, AvIcon.X)).Controls;
-        for (int i = 0; i < lookVerbs.Length; i++) lookVerbs[i].SingleLine();
-        clearPngButton = lookVerbs[3];
-        Track(lookVerbs[0]); Track(lookVerbs[1]); Track(lookVerbs[2]);
+        AvControl randomLook = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Random, RandomLook, AvButtonStyle.Quiet, AvIcon.Refresh)).Controls[0];
+        randomLook.SingleLine();
+        Track(randomLook);
 
         f.Section(AvIcon.Typography, MfdStrings.Wing.Identity);
         callsignField = f.Add(new WmcNameField(f.Content, MfdStrings.Wing.Callsign, PilotText.CallsignChars, CommitCallsign,
@@ -660,6 +643,27 @@ internal sealed class WmcStudio
         AvControl generate = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Generate, GenerateBio, AvButtonStyle.Default, AvIcon.Refresh)).Controls[0];
         Track(generate);
         bioField = f.Add(new WmcNameField(f.Content, null, PilotText.BioChars, CommitBio, "A few lines about the pilot, 280 characters at most. SAVE keeps it.", MfdStrings.Wing.Bio, multiline: true, height: BioH));
+
+        f.Section(AvIcon.Folder, "PILOT FILES");
+        AvControl[] recordActions = f.Buttons(
+            new AvControl.Spec(MfdStrings.Wing.New, NewPilot, AvButtonStyle.Default, AvIcon.Plus),
+            new AvControl.Spec(MfdStrings.Wing.Clone, Clone, AvButtonStyle.Quiet, AvIcon.Copy),
+            new AvControl.Spec(MfdStrings.Wing.Delete, Delete, AvButtonStyle.Danger, AvIcon.Trash)).Controls;
+        cloneButton = recordActions[1];
+        deleteButton = recordActions[2];
+
+        AvControl[] pngVerbs = f.Buttons(
+            new AvControl.Spec(MfdStrings.Wing.LoadPng, LoadPng, AvButtonStyle.Quiet, AvIcon.Camera),
+            new AvControl.Spec(MfdStrings.Wing.SavePng, SavePng, AvButtonStyle.Quiet, AvIcon.DeviceFloppy),
+            new AvControl.Spec(MfdStrings.Wing.ClearPng, ClearPng, AvButtonStyle.Danger, AvIcon.X)).Controls;
+        for (int i = 0; i < pngVerbs.Length; i++) pngVerbs[i].SingleLine();
+        clearPngButton = pngVerbs[2];
+        Track(pngVerbs[0]); Track(pngVerbs[1]);
+
+        f.Buttons(
+            new AvControl.Spec(MfdStrings.Wing.Import, Import, AvButtonStyle.Quiet, AvIcon.ArrowDown),
+            new AvControl.Spec(MfdStrings.Wing.Export, Export, AvButtonStyle.Quiet, AvIcon.ArrowUpRight),
+            new AvControl.Spec(MfdStrings.Wing.Folder, () => WingSavedPilots.OpenFolder(), AvButtonStyle.Quiet, AvIcon.Folder));
     }
 
     private void Track(AvControl b) { if (tracked.Count < 20) tracked.Add(b); }
@@ -1252,13 +1256,13 @@ internal sealed class WingPilotList : AvPart
     public int Count => rows.Length;
     public WingPilotRow this[int i] => rows[i];
 
-    public bool Show(int n, bool emptyCard, string text)
+    public bool Show(int n, bool emptyCard, string text, string detail = "", AvState emptyState = AvState.Inert)
     {
         bool changed = n != shown || emptyCard != none; shown = emptyCard ? 0 : Mathf.Clamp(n, 0, rows.Length); none = emptyCard;
         for (int i = 0; i < rows.Length; i++) { bool on = i < shown; AvBind.Active(rows[i].Rect, on); if (!on) rows[i].Pilot = null; }
         foreach (TMP_Text h in heads) AvBind.Active(h, !none);
         AvBind.Active(empty.Rect, none);
-        if (none) empty.Set(text, "", "", AvState.Inert); return changed;
+        if (none) empty.Set(text, detail, "", emptyState); return changed;
     }
 
     public override float Measure(float width) => none ? empty.Measure(width) : Mathf.Max(0f, HeadH + shown * (WingPilotRow.H + Gap) - Gap);

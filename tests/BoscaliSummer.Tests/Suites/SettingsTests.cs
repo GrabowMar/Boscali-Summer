@@ -95,6 +95,12 @@ internal static class SettingsTests
                 TestRunner.AssertEqual("50%", levelRow.Text, "ClientLevel default % text");
                 levelRow.Nudge(1);
                 TestRunner.AssertNear(0.6f, clientLevel.Value, 1e-4f, "ClientLevel Nudge +1");
+                levelRow.SetNormalized(0.24f);
+                TestRunner.AssertNear(0.2f, clientLevel.Value, 1e-4f, "ClientLevel SetNormalized snaps to nearest step");
+                levelRow.SetNormalized(1.5f);
+                TestRunner.AssertNear(1.0f, clientLevel.Value, 1e-4f, "ClientLevel SetNormalized clamps high");
+                levelRow.SetNormalized(float.NaN);
+                TestRunner.AssertNear(1.0f, clientLevel.Value, 1e-4f, "ClientLevel SetNormalized ignores NaN");
 
                 var choiceRow = (ClientSettingChoice)clientBoard.Rows[2];
                 TestRunner.AssertEqual(0, choiceRow.Index, "ClientChoice initial index");
@@ -119,6 +125,10 @@ internal static class SettingsTests
                 TestRunner.AssertNear(2.5f, hostFloat.Value, 1e-4f, "host float step +1");
                 table.Step(3, -1);
                 TestRunner.AssertEqual(5, hostInt.Value, "host int step -1");
+                table.SetNormalized(2, 0.5f);
+                TestRunner.AssertNear(3.0f, hostFloat.Value, 1e-4f, "host float SetNormalized 0.5 -> 3.0");
+                table.SetNormalized(3, 0.74f);
+                TestRunner.AssertEqual(15, hostInt.Value, "host int SetNormalized snaps to step 5 -> 15");
 
                 gateBlocked = true;
                 table.Refresh();
@@ -289,6 +299,37 @@ internal static class SettingsTests
 
                 MaintenanceResult nullResult = SettingsMaintenance.FactoryReset(null);
                 TestRunner.Assert(!nullResult.Success && nullResult.Failures == 1, "null config fails cleanly");
+            }
+            finally
+            {
+                CleanupConfig(path);
+            }
+        });
+
+        TestRunner.Run("SettingsRegistry & SettingsMaintenance.RetireKeys strip dead Display/Avionics orphans while keeping SavedContent", () =>
+        {
+            string path = TempConfigPath();
+            try
+            {
+                File.WriteAllText(path,
+                    "[Avionics]\nFxTier = Full\nFrostedGlass = true\nPanelOrders = false\nPanelGrid = false\nReducedMotion = true\n\n" +
+                    "[Command]\nDisplayLife = 0.9\nDisplayEffects = false\nDisplayAutoLight = false\nDisplayGlass = 0.8\nDisplayScanlines = 0.4\nDisplayVignette = 0.7\nDeckOpacity = 0.65\n\n" +
+                    "[Squadron]\nEmblem = KEEP_ME\n");
+
+                var config = new ConfigFile(path, true);
+                var registry = new SettingsRegistry(config);
+                TestRunner.AssertEqual(true, registry.Ui.AvionicsReducedMotion.Value, "live ReducedMotion preserved");
+                TestRunner.AssertNear(0.65f, registry.Ui.DeckOpacity.Value, 1e-4f, "live DeckOpacity preserved");
+
+                // RetireKeys refuses to strip SavedContent keys
+                int savedStripped = SettingsMaintenance.RetireKeys(config, new ConfigDefinition("Squadron", "Emblem"));
+                TestRunner.AssertEqual(0, savedStripped, "RetireKeys never strips SavedContent");
+
+                string onDisk = File.ReadAllText(path);
+                string[] retired = { "FxTier", "FrostedGlass", "PanelOrders", "PanelGrid", "DisplayLife", "DisplayEffects", "DisplayAutoLight", "DisplayGlass", "DisplayScanlines", "DisplayVignette" };
+                foreach (string key in retired)
+                    TestRunner.Assert(!onDisk.Contains(key + " ="), $"retired key '{key}' removed from .cfg on startup");
+                TestRunner.Assert(onDisk.Contains("Emblem = KEEP_ME"), "SavedContent orphan remains intact on disk");
             }
             finally
             {

@@ -25,20 +25,28 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
     private const float SiteRadiusM = WarOpsBaseView.FootprintM;
     private const int MaxCallouts = 16;
 
-    private static readonly Rgba Friendly = new Rgba(0.22f, 0.70f, 1.00f, 0.96f);
-    private static readonly Rgba Hostile = new Rgba(0.96f, 0.28f, 0.24f, 0.96f);
-    private static readonly Rgba Ready = new Rgba(0.24f, 0.88f, 0.56f, 0.96f);
-    private static readonly Rgba Casing = new Rgba(0.03f, 0.05f, 0.08f, 0.92f);
-    private static readonly Rgba Down = new Rgba(0.64f, 0.70f, 0.76f, 0.60f);
-    private static readonly Rgba Mission = new Rgba(1.00f, 0.74f, 0.26f, 0.96f);
-    private static readonly Rgba Aim = new Rgba(1.00f, 0.95f, 0.78f, 0.98f);
-    private static readonly Rgba SpaceInk = new Rgba(0.45f, 0.86f, 1.00f, 0.96f);
-    private static readonly Rgba CyberInk = new Rgba(0.78f, 0.62f, 0.96f, 0.96f);
-    private static readonly Rgba SofInk = new Rgba(0.56f, 0.88f, 0.58f, 0.96f);
-    private static readonly Rgba FiresInk = new Rgba(1.00f, 0.62f, 0.34f, 0.96f);
-    private static readonly Rgba Site = new Rgba(0.45f, 0.92f, 1.00f, 0.95f);
-    private static readonly Rgba SiteBuild = new Rgba(1.00f, 0.82f, 0.30f, 0.95f);
-    private static readonly Rgba Route = new Rgba(1.00f, 0.86f, 0.25f, 0.98f);
+    private static int cachedColorGen = -1;
+    private static Rgba Friendly, Hostile, Ready, Casing, Down, Mission, Aim, SpaceInk, CyberInk, SofInk, FiresInk, Site, SiteBuild, Route;
+
+    private static void EnsureColors(int gen)
+    {
+        if (gen == cachedColorGen) return;
+        cachedColorGen = gen;
+        Friendly = AvStyleHost.FuiColor("friendly", AvInk.Friendly).WithAlpha(0.96f).ToRgba();
+        Hostile = AvStyleHost.FuiColor("danger", AvInk.State(AvState.Danger)).WithAlpha(0.96f).ToRgba();
+        Ready = AvStyleHost.FuiColor("ready", AvInk.State(AvState.Ready)).WithAlpha(0.96f).ToRgba();
+        Casing = AvStyleHost.FuiColor("ground", AvInk.Ground).WithAlpha(0.92f).ToRgba();
+        Down = AvStyleHost.FuiColor("ink-muted", AvInk.Muted).WithAlpha(0.60f).ToRgba();
+        Mission = AvStyleHost.FuiColor("caution", AvInk.State(AvState.Caution)).WithAlpha(0.96f).ToRgba();
+        Aim = AvStyleHost.FuiColor("ink", AvInk.Ink).WithAlpha(0.98f).ToRgba();
+        SpaceInk = AvStyleHost.FuiColor("info", AvInk.State(AvState.Info)).WithAlpha(0.96f).ToRgba();
+        CyberInk = Color.Lerp(AvStyleHost.FuiColor("key", AvInk.Key), AvStyleHost.FuiColor("danger", AvInk.State(AvState.Danger)), 0.35f).WithAlpha(0.96f).ToRgba();
+        SofInk = AvStyleHost.FuiColor("ready", AvInk.State(AvState.Ready)).WithAlpha(0.96f).ToRgba();
+        FiresInk = Color.Lerp(AvStyleHost.FuiColor("caution", AvInk.State(AvState.Caution)), AvStyleHost.FuiColor("danger", AvInk.State(AvState.Danger)), 0.45f).WithAlpha(0.96f).ToRgba();
+        Site = AvStyleHost.FuiColor("key", AvInk.Key).WithAlpha(0.95f).ToRgba();
+        SiteBuild = AvStyleHost.FuiColor("picked", AvInk.State(AvState.Caution)).WithAlpha(0.95f).ToRgba();
+        Route = AvStyleHost.FuiColor("picked", AvInk.State(AvState.Caution)).WithAlpha(0.98f).ToRgba();
+    }
 
     private static readonly List<OpsPlot> PlotScratch = new List<OpsPlot>(20);
     private static readonly List<(float X, float Z)> WaypointScratch = new List<(float X, float Z)>(16);
@@ -57,8 +65,8 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
     private readonly CalloutBadge[] callouts = new CalloutBadge[MaxCallouts];
     private int activeCallouts;
     private float nextRedrawAt, nextZoomAt, lastScale = -1f, lastFactor = -1f;
-    private int lastOpsRev = -1, lastFocusRev = -1, lastProjRev = -1;
-    private bool lastProjected;
+    private int lastOpsRev = -1, lastFocusRev = -1, lastThemeGen = -1, lastTab = -1;
+    private bool lastAiming, hasAnimated;
     private Vector3 lastMousePos;
 
     public void ResetForScene()
@@ -73,8 +81,8 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         mapRoot = null;
         nextRedrawAt = nextZoomAt = 0f;
         lastScale = lastFactor = -1f;
-        lastOpsRev = lastFocusRev = lastProjRev = -1;
-        lastProjected = false;
+        lastOpsRev = lastFocusRev = lastThemeGen = lastTab = -1;
+        lastAiming = hasAnimated = false;
     }
 
     private void OnDestroy() => ResetForScene();
@@ -89,7 +97,8 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         {
             AvBind.Active(mapRoot, false);
             HideCallouts();
-            lastOpsRev = -1;
+            lastOpsRev = lastTab = -1;
+            lastAiming = hasAnimated = false;
             return;
         }
         if (mapRoot == null && !EnsureLayer(map)) return;
@@ -99,45 +108,46 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
 
         float factor = map.mapDisplayFactor, scale = Mathf.Abs(mapRoot.lossyScale.x);
         if (!float.IsFinite(factor) || factor <= 0f || !float.IsFinite(scale) || scale < 0.001f) return;
-        bool projected = CommandOverlayState.MapProjection.IsActive;
-        int projRev = projected ? CommandOverlayState.MapProjection.Revision : 0;
         float now = Time.unscaledTime;
         bool aiming = SupportFrontState.ArmedAimPreview.Active;
         Vector3 mouse = Input.mousePosition;
         bool aimMoved = aiming && (mouse - lastMousePos).sqrMagnitude > 1f;
+        int themeGen = AvStyleHost.FuiGeneration;
         bool dataDirty = WarState.OpsRevision != lastOpsRev || OpsSitesPanel.FocusRevision != lastFocusRev ||
-                         projected != lastProjected || projRev != lastProjRev || aimMoved;
+                         themeGen != lastThemeGen || tab != lastTab || aiming != lastAiming || aimMoved;
         bool zoomDirty = lastScale < 0f || Mathf.Abs(scale - lastScale) > lastScale * 0.02f || Mathf.Abs(factor - lastFactor) > lastFactor * 0.02f;
-        if (!dataDirty && now < nextRedrawAt && !(zoomDirty && now >= nextZoomAt)) return;
+        if (!dataDirty && !(zoomDirty && now >= nextZoomAt) && !(hasAnimated && now >= nextRedrawAt)) return;
 
+        EnsureColors(themeGen);
         nextRedrawAt = now + RedrawIntervalS;
         nextZoomAt = now + ZoomThrottleS;
         lastOpsRev = WarState.OpsRevision;
         lastFocusRev = OpsSitesPanel.FocusRevision;
-        lastProjected = projected;
-        lastProjRev = projRev;
+        lastThemeGen = themeGen;
+        lastTab = tab;
+        lastAiming = aiming;
         lastScale = scale;
         lastFactor = factor;
         lastMousePos = mouse;
-        Redraw(map, tab, projected, factor, 1f / scale);
+        Redraw(map, tab, factor, 1f / scale);
     }
 
-    private void Redraw(DynamicMap map, int tab, bool projected, float factor, float px)
+    private void Redraw(DynamicMap map, int tab, float factor, float px)
     {
         if (host == null || host.Vector == null) return;
+        hasAnimated = false;
         AvQuadBuffer buf = host.Vector.Buffer;
         buf.Clear();
         BeginCallouts();
         byte side = WarState.LocalSide;
-        if (side != 0) DrawTab(map, buf, tab, side, projected, factor, px);
+        if (side != 0) DrawTab(map, buf, tab, side, factor, px);
         EndCallouts();
         host.Vector.Commit();
     }
 
-    private void DrawTab(DynamicMap map, AvQuadBuffer buf, int tab, byte side, bool projected, float factor, float px)
+    private void DrawTab(DynamicMap map, AvQuadBuffer buf, int tab, byte side, float factor, float px)
     {
         float gameTime = WarState.GameTime;
-        Vector2 span = TheaterFrame.Resolve();
         OpsService svc = OpsService.Active;
         OpsBaseWire own = null;
         bool hasOwn = svc != null && svc.TryGetOwnBase(out own);
@@ -151,9 +161,9 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             {
                 WarLinkView link = snapshot.Links[i];
                 if (!WarMapRoute.TryZone(in snapshot, link.ZoneA, out WarZoneView a) || a.Owner != side ||
-                    !WarMapRoute.TryZone(in snapshot, link.ZoneB, out WarZoneView b) || b.Owner != side ||
-                    !Project(projected, factor, a.X, a.Z, out float ax0, out float ay0) ||
-                    !Project(projected, factor, b.X, b.Z, out float bx0, out float by0)) continue;
+                    !WarMapRoute.TryZone(in snapshot, link.ZoneB, out WarZoneView b) || b.Owner != side) continue;
+                Project(factor, a.X, a.Z, out float ax0, out float ay0);
+                Project(factor, b.X, b.Z, out float bx0, out float by0);
                 AvStrokes.Line(buf, ax0, ay0, bx0, by0, 1.4f * px, (link.IsContested ? Mission : CyberInk).WithAlpha(0.45f));
             }
         }
@@ -164,9 +174,12 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             for (int i = 0; i < launches.Count; i++)
             {
                 var launch = launches[i];
-                if (launch.Side == side && launch.Start <= gameTime && gameTime < launch.End &&
-                    Project(projected, factor, launch.X, launch.Z, out float x, out float y))
+                if (launch.Side == side && launch.Start <= gameTime && gameTime < launch.End)
+                {
+                    hasAnimated = true;
+                    Project(factor, launch.X, launch.Z, out float x, out float y);
                     Launch(buf, x, y, px, Mathf.InverseLerp(launch.Start, launch.End, gameTime));
+                }
             }
         }
 
@@ -180,15 +193,16 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                 bool mine = hasOwn && b.Id == own.Id;
                 if (!mine && (!fobTab || b.Side != side && !b.Tracked)) continue;
                 Rgba col = b.Side != side ? Hostile : mine ? Friendly : Friendly.WithAlpha(0.60f);
-                DrawBase(buf, b, projected, factor, px, mine ? 1f : 0.78f, b.Moving ? col.WithAlpha(0.55f) : col);
-                if (mine && Project(projected, factor, b.X, b.Z, out float fbx, out float fby))
+                DrawBase(buf, b, factor, px, mine ? 1f : 0.78f, b.Moving ? col.WithAlpha(0.55f) : col);
+                if (mine)
                 {
+                    Project(factor, b.X, b.Z, out float fbx, out float fby);
                     string fobTag = FormatFobTag(b);
                     AddCallout(fbx + 14f * px, fby + 12f * px, px, fobTag, col);
                     if (fobTab && !b.Moving && b.Doctrine.Security > 0)
                     {
                         float adRangeM = b.Doctrine.Security >= 3 ? 8500f : b.Doctrine.Security == 2 ? 6000f : 2500f;
-                        Ring(buf, b.X, b.Z, adRangeM, projected, factor, 1.3f * px, Ready.WithAlpha(0.38f), 48);
+                        Ring(buf, b.X, b.Z, adRangeM, factor, 1.3f * px, Ready.WithAlpha(0.38f), 48);
                     }
                 }
             }
@@ -196,8 +210,9 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
 
         if (hasOwn)
         {
-            DrawBaseSite(buf, own, gameTime, projected, factor, px);
-            DrawTruckRoutes(buf, own, projected, factor, px);
+            if (own.Moving || own.Until > gameTime) hasAnimated = true;
+            DrawBaseSite(buf, own, gameTime, factor, px);
+            if (DrawTruckRoutes(buf, own, factor, px)) hasAnimated = true;
         }
 
         IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
@@ -208,9 +223,10 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             {
                 if (tab == OpsSitesPanel.TabSpace && s.Alive)
                 {
-                    DrawSatellite(buf, s.Side, gameTime, span, s.Side == side ? SpaceInk : Hostile, projected, factor, px);
+                    hasAnimated = true;
+                    DrawSatellite(buf, s.Side, gameTime, s.Side == side ? SpaceInk : Hostile, factor, px);
                     if (s.Side == side && s.ActiveUntil > gameTime)
-                        DrawSpaceMission(buf, in s, gameTime, span, projected, factor, px);
+                        DrawSpaceMission(buf, in s, gameTime, factor, px);
                 }
                 continue;
             }
@@ -218,11 +234,14 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             bool ownSite = hasOwn && Array.IndexOf(own.SiteIds, s.Id) >= 0;
             if (!ownSite && !SupportFrontState.OpsWithoutFob) continue;
             if (!fobTab && OpsDefinitions.FamilyOf(s.Kind) != family) continue;
-            if (!Project(projected, factor, s.X, s.Z, out float cx, out float cy)) continue;
+            Project(factor, s.X, s.Z, out float cx, out float cy);
 
             bool out_ = ownSite && Rolls(s.Kind) && Far(s.X, s.Z, own.X, own.Z);
-            if (out_ && Project(projected, factor, own.X, own.Z, out float bx, out float by))
+            if (out_)
+            {
+                Project(factor, own.X, own.Z, out float bx, out float by);
                 AvStrokes.DashedLine(buf, bx, by, cx, cy, 5f * px, 4f * px, 1.4f * px, (s.ActiveUntil > gameTime ? Mission : Friendly).WithAlpha(0.75f));
+            }
             if (fobTab)
             {
                 if (out_) DrawAsset(buf, s.Kind, cx, cy, px * 0.85f, Friendly);
@@ -241,13 +260,14 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                 if (reach > 0f)
                 {
                     float alpha = s.Family == WarOpsFamily.Fires ? 0.28f : 0.34f;
-                    Ring(buf, s.X, s.Z, reach, projected, factor, 1.2f * px, famCol.WithAlpha(alpha), 56);
+                    Ring(buf, s.X, s.Z, reach, factor, 1.2f * px, famCol.WithAlpha(alpha), 56);
                 }
             }
 
             if (s.ActiveUntil > gameTime)
             {
-                DrawActiveMission(map, buf, in s, cx, cy, gameTime, projected, factor, px);
+                hasAnimated = true;
+                DrawActiveMission(map, buf, in s, cx, cy, gameTime, factor, px);
             }
 
             DrawAsset(buf, s.Kind, cx, cy, px, s.Phase == WarOpsSiteView.PhaseReady ? famCol : famCol.WithAlpha(0.48f));
@@ -258,15 +278,15 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         OpsAimPreview preview = SupportFrontState.ArmedAimPreview;
         if (preview.Active && !MapControlRects.OverRects(Input.mousePosition) && map.TryGetCursorCoordinates(out GlobalPosition cursorPos))
         {
-            DrawAimReticle(buf, in preview, side, gameTime, span, cursorPos.x, cursorPos.z, projected, factor, px);
+            DrawAimReticle(buf, in preview, side, gameTime, cursorPos.x, cursorPos.z, factor, px);
         }
     }
 
-    private void DrawSpaceMission(AvQuadBuffer buf, in WarOpsSiteView s, float gameTime, Vector2 span, bool projected, float factor, float px)
+    private void DrawSpaceMission(AvQuadBuffer buf, in WarOpsSiteView s, float gameTime, float factor, float px)
     {
-        if (!Project(projected, factor, s.TargetX, s.TargetZ, out float tx, out float ty)) return;
+        Project(factor, s.TargetX, s.TargetZ, out float tx, out float ty);
         float aoeM = s.ActiveAction == WarOpsActionId.MoverTracking ? 12000f : (s.Mode == 1 ? 18000f : 9000f);
-        float aoePx = WorldRadiusPx(s.TargetX, s.TargetZ, aoeM, projected, factor);
+        float aoePx = WorldRadiusPx(aoeM, factor);
 
         // Illuminated Recon/GMTI footprint
         if (aoePx > 2f)
@@ -281,16 +301,16 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             AvStrokes.Line(buf, tx, ty + tIn, tx, ty + tOut, 1.8f * px, SpaceInk);
             AvStrokes.Line(buf, tx, ty - tIn, tx, ty - tOut, 1.8f * px, SpaceInk);
         }
-        if (ReadSatellite(s.Side, gameTime, out SupportSatSnapshot sat) && sat.Alive &&
-            Project(projected, factor, sat.X, sat.Z, out float gx, out float gy))
+        if (ReadSatellite(s.Side, gameTime, out SupportSatSnapshot sat) && sat.Alive)
         {
+            Project(factor, sat.X, sat.Z, out float gx, out float gy);
             AvStrokes.DashedLine(buf, gx, gy + 54f * px, tx, ty, 6f * px, 4f * px, 1.3f * px, SpaceInk.WithAlpha(0.75f));
         }
         string tag = (s.ActiveAction == WarOpsActionId.MoverTracking ? "GMTI · " : "SCAN · ") + Clock(s.ActiveUntil - gameTime);
         AddCallout(tx + 12f * px, ty + 10f * px, px, tag, SpaceInk);
     }
 
-    private void DrawActiveMission(DynamicMap map, AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float gameTime, bool projected, float factor, float px)
+    private void DrawActiveMission(DynamicMap map, AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float gameTime, float factor, float px)
     {
         if (s.ActiveAction == WarOpsActionId.AsatLaunch)
         {
@@ -299,7 +319,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             AddCallout(cx + 12f * px, cy + 12f * px, px, "ASAT · " + Clock(s.ActiveUntil - gameTime), SpaceInk);
             return;
         }
-        if (!Project(projected, factor, s.TargetX, s.TargetZ, out float tx, out float ty)) return;
+        Project(factor, s.TargetX, s.TargetZ, out float tx, out float ty);
 
         switch (s.Family)
         {
@@ -329,23 +349,23 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                 break;
 
             case WarOpsFamily.Cyber:
-                DrawCyberMission(map, buf, in s, cx, cy, tx, ty, gameTime, projected, factor, px);
+                DrawCyberMission(map, buf, in s, cx, cy, tx, ty, gameTime, factor, px);
                 break;
 
             case WarOpsFamily.Fires:
-                DrawFiresMission(buf, in s, cx, cy, tx, ty, gameTime, projected, factor, px);
+                DrawFiresMission(buf, in s, cx, cy, tx, ty, gameTime, factor, px);
                 break;
 
             case WarOpsFamily.Sof:
-                DrawSofMission(buf, in s, cx, cy, tx, ty, gameTime, projected, factor, px);
+                DrawSofMission(buf, in s, cx, cy, tx, ty, gameTime, factor, px);
                 break;
         }
     }
 
-    private void DrawCyberMission(DynamicMap map, AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float tx, float ty, float gameTime, bool projected, float factor, float px)
+    private void DrawCyberMission(DynamicMap map, AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float tx, float ty, float gameTime, float factor, float px)
     {
         float radiusM = s.ActiveAction == WarOpsActionId.JamRadar && s.Mode == 1 ? 12000f : 6000f;
-        float rPx = WorldRadiusPx(s.TargetX, s.TargetZ, radiusM, projected, factor);
+        float rPx = WorldRadiusPx(radiusM, factor);
         Rgba col = s.ActiveAction == WarOpsActionId.AdNetDown ? Hostile : CyberInk;
 
         if (s.Stage != 1 && rPx > 2f)
@@ -387,7 +407,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                 if (!isAd) continue;
                 GlobalPosition gp = ui.trackingInfo.lastKnownPosition;
                 if (DistSq(gp.x, gp.z, s.TargetX, s.TargetZ) > r2) continue;
-                if (!Project(projected, factor, gp.x, gp.z, out float ux, out float uy)) continue;
+                Project(factor, gp.x, gp.z, out float ux, out float uy);
                 DrawX(buf, ux, uy, 6.5f * px, 2.8f * px, Casing);
                 DrawX(buf, ux, uy, 6.5f * px, 1.7f * px, Hostile);
                 AvStrokes.DashedLine(buf, tx, ty, ux, uy, 3f * px, 4f * px, 1.0f * px, Hostile.WithAlpha(0.6f));
@@ -408,12 +428,12 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         AddCallout(tx + 12f * px, ty + 10f * px, px, label + " · " + Clock(s.ActiveUntil - gameTime), col);
     }
 
-    private void DrawFiresMission(AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float tx, float ty, float gameTime, bool projected, float factor, float px)
+    private void DrawFiresMission(AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float tx, float ty, float gameTime, float factor, float px)
     {
         float cepM = s.ActiveAction == WarOpsActionId.PrecisionStrike ? (s.Mode == 1 ? 1200f : 2500f)
             : s.ActiveAction == WarOpsActionId.SmokeEmp ? (s.Mode == 1 ? 3000f : 6000f)
             : (s.Mode == 1 ? 3000f : 4000f);
-        float cepPx = Mathf.Max(8f * px, WorldRadiusPx(s.TargetX, s.TargetZ, cepM, projected, factor));
+        float cepPx = Mathf.Max(8f * px, WorldRadiusPx(cepM, factor));
 
         if (s.Stage == 1)
         {
@@ -477,11 +497,11 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         AddCallout(tx + 12f * px, ty + 10f * px, px, tag + Clock(s.ActiveUntil - gameTime), FiresInk);
     }
 
-    private void DrawSofMission(AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float tx, float ty, float gameTime, bool projected, float factor, float px)
+    private void DrawSofMission(AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float tx, float ty, float gameTime, float factor, float px)
     {
         float aoeM = s.ActiveAction == WarOpsActionId.WatchPost && s.Mode == 1 ? 8250f
             : s.ActiveAction == WarOpsActionId.Lase ? 4500f : 5500f;
-        float aoePx = Mathf.Max(10f * px, WorldRadiusPx(s.TargetX, s.TargetZ, aoeM, projected, factor));
+        float aoePx = Mathf.Max(10f * px, WorldRadiusPx(aoeM, factor));
 
         // Dashed stealth infiltration spline with waypoint diamonds
         Vector2 delta = new Vector2(tx - cx, ty - cy);
@@ -531,10 +551,10 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
     }
 
     private void DrawAimReticle(
-        AvQuadBuffer buf, in OpsAimPreview p, byte side, float gameTime, Vector2 span,
-        float wx, float wz, bool projected, float factor, float px)
+        AvQuadBuffer buf, in OpsAimPreview p, byte side, float gameTime,
+        float wx, float wz, float factor, float px)
     {
-        if (!Project(projected, factor, wx, wz, out float cx, out float cy)) return;
+        Project(factor, wx, wz, out float cx, out float cy);
 
         bool inRange = !p.HasOrigin || p.MaxRangeM <= 0f || DistSq(p.OriginX, p.OriginZ, wx, wz) <= p.MaxRangeM * p.MaxRangeM;
         bool blocked = !inRange;
@@ -619,15 +639,16 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
 
         Rgba col = blocked ? Hostile : Ready;
 
-        if (p.HasOrigin && Project(projected, factor, p.OriginX, p.OriginZ, out float ox, out float oy))
+        if (p.HasOrigin)
         {
+            Project(factor, p.OriginX, p.OriginZ, out float ox, out float oy);
             if (p.MaxRangeM > 0f)
-                Ring(buf, p.OriginX, p.OriginZ, p.MaxRangeM, projected, factor, 1.8f * px, col.WithAlpha(0.55f), 64);
+                Ring(buf, p.OriginX, p.OriginZ, p.MaxRangeM, factor, 1.8f * px, col.WithAlpha(0.55f), 64);
             AvStrokes.DashedLine(buf, ox, oy, cx, cy, 7f * px, 5f * px, 2.2f * px, Casing);
             AvStrokes.DashedLine(buf, ox, oy, cx, cy, 7f * px, 5f * px, 1.4f * px, col);
         }
 
-        float aoePx = Mathf.Max(10f * px, WorldRadiusPx(wx, wz, p.AoeRadiusM, projected, factor));
+        float aoePx = Mathf.Max(10f * px, WorldRadiusPx(p.AoeRadiusM, factor));
         FillDisk(buf, cx, cy, aoePx, 24, col.WithAlpha(0.11f));
         AvStrokes.Ring(buf, cx, cy, aoePx, 36, 2.8f * px, Casing);
         AvStrokes.Ring(buf, cx, cy, aoePx, 36, 1.8f * px, col);
@@ -702,12 +723,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         return dx * dx + dz * dz;
     }
 
-    private static float WorldRadiusPx(float x, float z, float radiusM, bool projected, float factor)
-    {
-        if (radiusM <= 0f || !Project(projected, factor, x, z, out float cx, out float cy) ||
-            !Project(projected, factor, x + radiusM, z, out float rx, out float ry)) return 0f;
-        return Mathf.Sqrt((rx - cx) * (rx - cx) + (ry - cy) * (ry - cy));
-    }
+    private static float WorldRadiusPx(float radiusM, float factor) => radiusM > 0f ? radiusM * factor : 0f;
 
     private static void FillDisk(AvQuadBuffer buf, float cx, float cy, float radiusPx, int slices, Rgba col)
     {
@@ -733,16 +749,16 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
     }
 
     /// <summary>Open truck-laager FOB glyph + heading arrow + zoomed dispersed pads and dirt branch lanes.</summary>
-    private static void DrawBase(AvQuadBuffer buf, OpsBaseWire b, bool projected, float factor, float px, float size, Rgba col)
+    private static void DrawBase(AvQuadBuffer buf, OpsBaseWire b, float factor, float px, float size, Rgba col)
     {
-        if (!Project(projected, factor, b.X, b.Z, out float cx, out float cy)) return;
+        Project(factor, b.X, b.Z, out float cx, out float cy);
         float r = 9.0f * px * size;
         float w = 1.8f * px, cw = w + 1.4f * px;
         float baseRad = b.Heading * Mathf.Deg2Rad;
         byte fort = b.Doctrine.Fortify;
 
         // When zoomed in closely on the camp, draw the actual dispersed module pads, branch tracks, and work-slot pips.
-        float campPx = WorldRadiusPx(b.X, b.Z, 68f, projected, factor);
+        float campPx = WorldRadiusPx(68f, factor);
         if (campPx >= 20f * px && b.Modules != null && b.Modules.Length > 0)
         {
             PlotScratch.Clear();
@@ -759,17 +775,15 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                         Vector2 wa = BaseToWorld(b, WaypointScratch[1].X, WaypointScratch[1].Z);
                         Vector2 wb = BaseToWorld(b, WaypointScratch[2].X, WaypointScratch[2].Z);
                         Vector2 wc = BaseToWorld(b, WaypointScratch[3].X, WaypointScratch[3].Z);
-                        if (Project(projected, factor, wa.x, wa.y, out float ax, out float ay) &&
-                            Project(projected, factor, wb.x, wb.y, out float bx, out float by) &&
-                            Project(projected, factor, wc.x, wc.y, out float mx0, out float my0))
-                        {
-                            AvStrokes.Line(buf, ax, ay, bx, by, 1.0f * px, col.WithAlpha(0.45f));
-                            AvStrokes.Line(buf, bx, by, mx0, my0, 1.0f * px, col.WithAlpha(0.45f));
-                        }
+                        Project(factor, wa.x, wa.y, out float ax, out float ay);
+                        Project(factor, wb.x, wb.y, out float bx, out float by);
+                        Project(factor, wc.x, wc.y, out float mx0, out float my0);
+                        AvStrokes.Line(buf, ax, ay, bx, by, 1.0f * px, col.WithAlpha(0.45f));
+                        AvStrokes.Line(buf, bx, by, mx0, my0, 1.0f * px, col.WithAlpha(0.45f));
                     }
                 }
                 Vector2 mp = BaseToWorld(b, m.PlotX, m.PlotZ);
-                if (!Project(projected, factor, mp.x, mp.y, out float mx, out float my)) continue;
+                Project(factor, mp.x, mp.y, out float mx, out float my);
                 Rgba mc = m.State == OpsService.ModuleLost ? Hostile
                     : m.State == OpsService.ModuleEnRoute ? SiteBuild
                     : m.State == OpsService.ModuleOut ? Mission : Ready;
@@ -787,7 +801,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             float oy = (-o.x * sr + o.y * cr) * px * size;
             Box(buf, cx + ox, cy + oy, 1.6f * px * size, 1.1f * px, col);
         }
-        if (Project(projected, factor, b.X + sr * 1000f, b.Z + cr * 1000f, out float fx, out float fy))
+        Project(factor, b.X + sr * 1000f, b.Z + cr * 1000f, out float fx, out float fy);
         {
             float dx = fx - cx, dy = fy - cy, n = Mathf.Sqrt(dx * dx + dy * dy);
             if (n > 0.001f)
@@ -803,19 +817,19 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         DrawTier(buf, b.Doctrine.Core, cx, cy - r - 5.5f * px, px, col);
     }
 
-    private static void DrawBaseSite(AvQuadBuffer buf, OpsBaseWire b, float gameTime, bool projected, float factor, float px)
+    private static void DrawBaseSite(AvQuadBuffer buf, OpsBaseWire b, float gameTime, float factor, float px)
     {
-        if (!Project(projected, factor, b.X, b.Z, out float cx, out float cy)) return;
         bool building = b.Moving || b.Until > gameTime;
         float pulse = building ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f) : 0f;
         Rgba col = building ? SiteBuild.WithAlpha(0.65f + 0.3f * pulse) : Site;
-        Ring(buf, b.X, b.Z, SiteRadiusM, projected, factor, 2.2f * px, Casing, 40);
-        Ring(buf, b.X, b.Z, SiteRadiusM, projected, factor, 1.4f * px, col, 40);
-        if (building) Ring(buf, b.X, b.Z, SiteRadiusM * (1.15f + 0.2f * pulse), projected, factor, 1.1f * px, col.WithAlpha(0.45f), 48);
+        Ring(buf, b.X, b.Z, SiteRadiusM, factor, 2.2f * px, Casing, 40);
+        Ring(buf, b.X, b.Z, SiteRadiusM, factor, 1.4f * px, col, 40);
+        if (building) Ring(buf, b.X, b.Z, SiteRadiusM * (1.15f + 0.2f * pulse), factor, 1.1f * px, col.WithAlpha(0.45f), 48);
     }
 
-    private static void DrawTruckRoutes(AvQuadBuffer buf, OpsBaseWire b, bool projected, float factor, float px)
+    private static bool DrawTruckRoutes(AvQuadBuffer buf, OpsBaseWire b, float factor, float px)
     {
+        bool anyRoute = false;
         PlotScratch.Clear();
         for (int i = 0; i < b.Modules.Length; i++) PlotScratch.Add(b.Modules[i].Plot);
         for (int i = 0; i < b.Modules.Length && !buf.Overflowed; i++)
@@ -826,6 +840,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             OpsPlot plot = m.Plot;
             OpsBaseLayout.InboundWaypoints(PlotScratch, in plot, WaypointScratch);
             if (WaypointScratch.Count == 0) continue;
+            anyRoute = true;
             GlobalPosition at = truck.GlobalPosition();
             Vector2 dest = BaseToWorld(b, WaypointScratch[WaypointScratch.Count - 1].X, WaypointScratch[WaypointScratch.Count - 1].Z);
             float remaining = (new Vector2(at.x, at.z) - dest).sqrMagnitude;
@@ -834,21 +849,21 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             {
                 Vector2 wp = BaseToWorld(b, WaypointScratch[k].X, WaypointScratch[k].Z);
                 if (k < WaypointScratch.Count - 1 && (wp - dest).sqrMagnitude >= remaining) continue;
-                if (Project(projected, factor, prevX, prevZ, out float x0, out float y0) && Project(projected, factor, wp.x, wp.y, out float x1, out float y1))
-                {
-                    AvStrokes.DashedLine(buf, x0, y0, x1, y1, 7f * px, 4f * px, 3.4f * px, Casing);
-                    AvStrokes.DashedLine(buf, x0, y0, x1, y1, 7f * px, 4f * px, 2f * px, Route);
-                }
+                Project(factor, prevX, prevZ, out float x0, out float y0);
+                Project(factor, wp.x, wp.y, out float x1, out float y1);
+                AvStrokes.DashedLine(buf, x0, y0, x1, y1, 7f * px, 4f * px, 3.4f * px, Casing);
+                AvStrokes.DashedLine(buf, x0, y0, x1, y1, 7f * px, 4f * px, 2f * px, Route);
                 prevX = wp.x;
                 prevZ = wp.y;
             }
-            if (Project(projected, factor, dest.x, dest.y, out float dx, out float dy))
-                AvStrokes.Diamond(buf, dx, dy, 4.5f * px, 1.8f * px, Route);
-            if (!Project(projected, factor, at.x, at.z, out float cx, out float cy)) continue;
+            Project(factor, dest.x, dest.y, out float dx, out float dy);
+            AvStrokes.Diamond(buf, dx, dy, 4.5f * px, 1.8f * px, Route);
+            Project(factor, at.x, at.z, out float cx, out float cy);
             AvStrokes.Ring(buf, cx, cy, 8.5f * px, 20, 3.4f * px, Casing);
             AvStrokes.Ring(buf, cx, cy, 8.5f * px, 20, 2f * px, Route);
             Box(buf, cx, cy, 2.6f * px, 1.8f * px, Route);
         }
+        return anyRoute;
     }
 
     private static Vector2 BaseToWorld(OpsBaseWire b, float x, float z)
@@ -858,25 +873,25 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
     }
 
     /// <summary>Stationary geostationary footprint, rotating passive scan ring, dazzle inner ring, Delta-V burn arc, sharp orbiter &amp; nadir scan cone.</summary>
-    private void DrawSatellite(AvQuadBuffer buf, byte side, float gameTime, Vector2 span, Rgba col, bool projected, float factor, float px)
+    private void DrawSatellite(AvQuadBuffer buf, byte side, float gameTime, Rgba col, float factor, float px)
     {
         if (!ReadSatellite(side, gameTime, out SupportSatSnapshot sat) || !sat.Alive) return;
 
         // Burn trajectory vector & destination arrival marker while maneuvering
-        if (sat.Burning &&
-            Project(projected, factor, sat.BurnFromX, sat.BurnFromZ, out float bx0, out float by0) &&
-            Project(projected, factor, sat.StationX, sat.StationZ, out float bx1, out float by1))
+        if (sat.Burning)
         {
+            Project(factor, sat.BurnFromX, sat.BurnFromZ, out float bx0, out float by0);
+            Project(factor, sat.StationX, sat.StationZ, out float bx1, out float by1);
             AvStrokes.DashedLine(buf, bx0, by0, bx1, by1, 8f * px, 5f * px, 2.2f * px, Casing);
             AvStrokes.DashedLine(buf, bx0, by0, bx1, by1, 8f * px, 5f * px, 1.4f * px, Mission);
             float dirDeg = Mathf.Atan2(by1 - by0, bx1 - bx0) * Mathf.Rad2Deg;
             AvStrokes.Chevron(buf, Mathf.Lerp(bx0, bx1, 0.5f), Mathf.Lerp(by0, by1, 0.5f), 6.5f * px, dirDeg, 1.8f * px, Mission);
             AvStrokes.Diamond(buf, bx1, by1, 6.5f * px, 1.8f * px, Mission);
-            Ring(buf, sat.StationX, sat.StationZ, sat.FootprintM, projected, factor, 1.1f * px, Mission.WithAlpha(0.32f), 40);
+            Ring(buf, sat.StationX, sat.StationZ, sat.FootprintM, factor, 1.1f * px, Mission.WithAlpha(0.32f), 40);
         }
 
-        if (!Project(projected, factor, sat.X, sat.Z, out float cx, out float cy)) return;
-        float footPx = WorldRadiusPx(sat.X, sat.Z, sat.FootprintM, projected, factor);
+        Project(factor, sat.X, sat.Z, out float cx, out float cy);
+        float footPx = WorldRadiusPx(sat.FootprintM, factor);
         if (footPx > 2f)
         {
             FillDisk(buf, cx, cy, footPx, 28, col.WithAlpha(side == WarState.LocalSide ? 0.032f : 0.028f));
@@ -892,7 +907,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         }
         if (sat.Dazzled)
         {
-            float dazPx = WorldRadiusPx(sat.X, sat.Z, sat.PassiveFootprintM, projected, factor);
+            float dazPx = WorldRadiusPx(sat.PassiveFootprintM, factor);
             if (dazPx > 2f)
                 AvStrokes.DashedRing(buf, cx, cy, dazPx, 24, 0.55f, 1.5f * px, Mission.WithAlpha(0.85f), -Time.unscaledTime * 26f);
         }
@@ -994,11 +1009,14 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         return best;
     }
 
-    private static void Ring(AvQuadBuffer buf, float x, float z, float radiusM, bool projected, float factor, float width, Rgba col, int dashes)
+    private static void Ring(AvQuadBuffer buf, float x, float z, float radiusM, float factor, float width, Rgba col, int dashes)
     {
-        float r = WorldRadiusPx(x, z, radiusM, projected, factor);
-        if (r > 1f && Project(projected, factor, x, z, out float cx, out float cy))
+        float r = WorldRadiusPx(radiusM, factor);
+        if (r > 1f)
+        {
+            Project(factor, x, z, out float cx, out float cy);
             AvStrokes.DashedRing(buf, cx, cy, r, dashes, 0.55f, width, col);
+        }
     }
 
     private static void DrawTier(AvQuadBuffer buf, byte tier, float cx, float cy, float px, Rgba col)
@@ -1032,12 +1050,10 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         return (t / 60).ToString(CultureInfo.InvariantCulture) + ":" + (t % 60).ToString("00", CultureInfo.InvariantCulture);
     }
 
-    private static bool Project(bool projected, float factor, float wx, float wz, out float lx, out float ly)
+    private static void Project(float factor, float wx, float wz, out float lx, out float ly)
     {
-        if (projected) return CommandOverlayState.MapProjection.TryProject(wx, wz, out lx, out ly);
         lx = wx * factor;
         ly = wz * factor;
-        return true;
     }
 
     // ---- Pooled Callouts ----
@@ -1083,9 +1099,9 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         b.Root.localScale = new Vector3(px, px, 1f);
         b.Root.anchoredPosition = new Vector2(lx, ly);
         b.Root.sizeDelta = new Vector2(w, h);
-        Color32 col32 = new Color32((byte)(accent.R * 255f), (byte)(accent.G * 255f), (byte)(accent.B * 255f), 255);
-        b.Frame.Paint(AvInk.Ground.WithAlpha(0.92f), col32);
-        b.Frame.SetLeftBar(2f, col32);
+        Color col = AvTheme.Unity(accent.WithAlpha(1f));
+        b.Frame.Paint(AvInk.Ground.WithAlpha(0.92f), col);
+        b.Frame.SetLeftBar(2f, col);
         b.Label.color = AvInk.Ink;
     }
 

@@ -120,13 +120,6 @@ internal sealed class OpsBaseWire
         }
         return core;
     }
-
-    public float[] FamilyCostFactors()
-    {
-        var f = new float[4];
-        for (int i = 0; i < f.Length; i++) f[i] = OpsDoctrine.CostFactor(Doctrine, (WarOpsFamily)i);
-        return f;
-    }
 }
 
 internal readonly struct OpsLedgerWire

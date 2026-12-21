@@ -387,15 +387,17 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
     private void UpdateInput(float now)
     {
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        bool open = map != null && map.mapImage != null && DynamicMap.mapMaximized && PanelOpen;
-        CommsInput.DrawHoldKey = open ? settings.DrawHoldKey.Value : KeyCode.None;
-        if (!open)
+        bool mapOpen = map != null && map.mapImage != null && DynamicMap.mapMaximized;
+        bool allowDraw = settings != null && settings.AllowDrawing.Value;
+        CommsInput.DrawHoldKey = mapOpen && allowDraw ? settings.DrawHoldKey.Value : KeyCode.None;
+        if (!mapOpen)
         {
             CancelGesture();
             pressTracked = false;
             if (Tool != CommsTool.None) SetTool(CommsTool.None);
             return;
         }
+        if (!PanelOpen && Tool != CommsTool.None) SetTool(CommsTool.None);
 
         if (Tool != CommsTool.None && !MapPicker.IsOwner(PickerOwner)) Tool = CommsTool.None;
 
@@ -631,6 +633,11 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
         {
             Tool = CommsTool.None;
             MapPicker.Disarm(PickerOwner);
+            return;
+        }
+        if (tool != CommsTool.Measure && IsDrawTool(tool) && settings != null && !settings.AllowDrawing.Value)
+        {
+            client.SetNotice("DRAWING IS OFF ON THIS SERVER", true, Time.unscaledTime);
             return;
         }
         if (tool == Tool) return;

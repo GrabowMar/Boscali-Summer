@@ -78,7 +78,6 @@ internal sealed class EncyclopediaUnitRecord
 {
     public string Code = string.Empty;
     public string Name = string.Empty;
-    public string Key = string.Empty;
     public string Reported = string.Empty;
     public string Notes = string.Empty;
     public string Detail = string.Empty;
@@ -90,7 +89,6 @@ internal sealed class EncyclopediaUnitRecord
     public int Order;
     public EncyclopediaFigure[] Figures = Array.Empty<EncyclopediaFigure>();
     public GameObject Prefab;
-    public Sprite MapIcon;
 }
 
 internal enum EncyclopediaSort : byte
@@ -269,14 +267,12 @@ internal sealed class EncyclopediaLibrary
         {
             Code = Clean(d.code),
             Name = Clean(d.unitName),
-            Key = d.jsonKey ?? string.Empty,
             Reported = (d.bogeyName ?? string.Empty).Trim(),
             Notes = (d.description ?? string.Empty).Trim(),
             Length = d.length,
             Span = d.width,
             Height = d.height,
             Prefab = d.unitPrefab,
-            MapIcon = d.mapIcon,
             Weights = new[] { d.roleIdentity.antiSurface, d.roleIdentity.antiAir, d.roleIdentity.antiMissile, d.roleIdentity.antiRadar },
         };
         for (int i = 0; i < card.Weights.Length; i++)

@@ -337,5 +337,102 @@ internal static class Hx42Tests
             var segStillClosing = Hx42Domain.EvaluateCoilgunSegmentFuze(450f, 39.0f, 1.0f, 48f, 15f, 15f, 1.0f, hasValidTarget: true);
             TestRunner.Assert(!segStillClosing.DetonateFlak, "segment still closing outside 9.5 m core waits for true CPA");
         });
+
+        TestRunner.Run("Neural link: ignition reboots the screens under a shut lid, then the link spreads; power loss drops it", () =>
+        {
+            Hx42Link s = default;
+            float t = 0f;
+            Hx42Link Run(Hx42Link link, bool alive, bool running, float lid, float seconds)
+            {
+                for (int i = 0; i < Math.Round(seconds * 50f); i++) { link = Hx42LinkDomain.Step(link, alive, running, lid, lid > 0f ? 0f : 1f, .02f); t += .02f; }
+                return link;
+            }
+            s = Run(s, true, false, 1f, 3f);
+            TestRunner.Assert(s.Wake >= 1f && s.Front <= 0f, "parked cold with the lid up: screens on the battery, no link");
+            s = Run(s, true, true, 1f, 2f);
+            TestRunner.Assert(s.Wake >= 1f && s.Front <= 0f && s.Restart, "engines lit, lid still up: screens wait for the lid");
+            s = Run(s, true, true, 0f, .2f);
+            TestRunner.Assert(s.Wake < 1f && s.Front <= 0f, "lid shut: the screens drop dark");
+            s = Run(s, true, true, 0f, Hx42LinkDomain.DarkSeconds + Hx42LinkDomain.WakeSeconds);
+            TestRunner.Assert(!s.Restart && s.Wake >= 1f, "then wake on ship's power");
+            s = Run(s, true, true, 0f, .1f);
+            TestRunner.Assert(s.Front > 0f && s.Flash > .5f, "the link comes in with its flash");
+            s = Run(s, true, true, 0f, Hx42LinkDomain.FrontSeconds);
+            TestRunner.Assert(s.Front >= 1f && s.Flash <= .01f, "fully linked within the front time");
+            s = Run(s, true, false, 0f, .1f);
+            TestRunner.Assert(s.Front < 1f && s.Flash < -.5f && s.Wake >= 1f, "engines off: the link lets go, the screens stay on the battery");
+            s = Run(s, true, false, 0f, Hx42LinkDomain.ReleaseSeconds);
+            TestRunner.AssertNear(0f, s.Front, 1e-4f, "released");
+            s = Run(Hx42LinkDomain.Engaged(), false, true, 0f, .5f);
+            TestRunner.Assert(s.Front <= 0f && s.Wake <= 0f, "airframe lost: link and screens die within half a second");
+            s = Run(Hx42LinkDomain.Engaged(), true, true, 0f, 1f);
+            TestRunner.Assert(s.Front >= 1f && s.Wake >= 1f && !s.Restart, "an airborne spawn stays linked");
+            s = Hx42LinkDomain.Step(Hx42LinkDomain.Engaged(), true, true, float.NaN, float.NaN, float.NaN);
+            TestRunner.Assert(s.Front >= 1f, "bad inputs change nothing");
+            s = Hx42LinkDomain.Step(new Hx42Link { Wake = 1f, Running = true }, true, true, 0f, .6f, .5f);
+            TestRunner.Assert(s.Front <= 0f && s.Wake >= 1f, "a sealed capsule still filling: the screens run, the link waits");
+        });
+
+        TestRunner.Run("Hatch: the lid drops before the petals close and the sealed capsule fills; opening dumps it first", () =>
+        {
+            Hx42Hatch h = new Hx42Hatch { Outer = 1f, Inner = 1f };
+            Hx42Hatch Run(Hx42Hatch x, bool open, float seconds)
+            {
+                for (int i = 0; i < Math.Round(seconds * 50f); i++) x = Hx42LinkDomain.StepHatch(x, open, .02f);
+                return x;
+            }
+            h = Run(h, false, .5f);
+            TestRunner.Assert(h.Inner > 0f && h.Inner < 1f && h.Outer >= 1f && h.Fluid <= 0f, "the lid comes down first, the petals wait");
+            h = Run(h, false, Hx42LinkDomain.LidDropSeconds - .5f + .1f);
+            TestRunner.Assert(h.Inner <= 0f && h.Outer < 1f && h.Fluid > 0f, "sealed: the petals start to close and the fluid comes in");
+            h = Run(h, false, Hx42LinkDomain.FillSeconds);
+            TestRunner.Assert(h.Outer <= 0f && h.Fluid >= 1f, "shut and full");
+            h = Run(h, true, .5f);
+            TestRunner.Assert(h.Fluid > 0f && h.Fluid < 1f && h.Outer <= 0f && h.Inner <= 0f, "opening: the fluid dumps before anything moves");
+            h = Run(h, true, Hx42LinkDomain.DumpSeconds - .5f + Hx42LinkDomain.PetalSeconds * .5f);
+            TestRunner.Assert(h.Fluid <= 0f && h.Outer > .3f && h.Inner <= 0f, "then the petals roll, the lid waits for them");
+            h = Run(h, true, Hx42LinkDomain.PetalSeconds + Hx42LinkDomain.LidLiftSeconds);
+            TestRunner.Assert(h.Outer >= 1f && h.Inner >= 1f, "all open");
+            TestRunner.AssertNear(Hx42LinkDomain.LidOpenDeg, Hx42LinkDomain.LidAngleDeg(1f), 1e-4f, "the lid's full swing");
+            TestRunner.Assert(Hx42LinkDomain.LidAngleDeg(.2f) > .2f * Hx42LinkDomain.LidOpenDeg, "it leaves the seal with a kick");
+            TestRunner.AssertNear(0f, Hx42LinkDomain.LidAngleDeg(float.NaN), 1e-5f, "a bad reading leaves it sealed");
+            Hx42Hatch held = Hx42LinkDomain.StepHatch(Hx42LinkDomain.Sealed(), false, float.NaN);
+            TestRunner.Assert(held.Fluid >= 1f && held.Inner <= 0f && held.Outer <= 0f, "a flying spawn starts sealed and full; bad time changes nothing");
+        });
+
+        TestRunner.Run("Neural link: threat closeness and the share of the link a damaged part takes", () =>
+        {
+            TestRunner.AssertNear(1f, Hx42LinkDomain.ThreatCloseness(300f, 900f), .001f, "a missile a third of a second out is as close as it gets");
+            TestRunner.AssertNear(.15f, Hx42LinkDomain.ThreatCloseness(30000f, 600f), .001f, "50 s out shows the floor glow");
+            TestRunner.AssertNear(.15f, Hx42LinkDomain.ThreatCloseness(2000f, -300f), .001f, "a missile going away shows the floor glow");
+            TestRunner.Assert(Hx42LinkDomain.ThreatCloseness(4000f, 800f) > Hx42LinkDomain.ThreatCloseness(8000f, 800f), "nearer is stronger");
+            TestRunner.AssertNear(0f, Hx42LinkDomain.PartLoss(.9f, false), 1e-5f, "a scratched part keeps its sensors");
+            TestRunner.AssertNear(.38f, Hx42LinkDomain.PartLoss(0f, false), 1e-5f, "a wrecked part still attached");
+            TestRunner.AssertNear(.55f, Hx42LinkDomain.PartLoss(1f, true), 1e-5f, "a part shot away");
+        });
+        TestRunner.Run("Neural link: the pilot's pulse the nerve lines carry", () =>
+        {
+            TestRunner.AssertNear(64f, Hx42LinkDomain.HeartRate(1f, 0f, 0f), 1e-4f, "at rest in level flight");
+            TestRunner.Assert(Hx42LinkDomain.HeartRate(7f, 0f, 0f) > Hx42LinkDomain.HeartRate(3f, 0f, 0f), "a harder pull, a faster heart");
+            TestRunner.Assert(Hx42LinkDomain.HeartRate(1f, 1f, 0f) > Hx42LinkDomain.HeartRate(1f, .15f, 0f), "a missile seconds out, a faster heart");
+            TestRunner.AssertNear(150f, Hx42LinkDomain.HeartRate(12f, 1f, 1f), 1e-4f, "held at 150 under everything at once");
+            TestRunner.AssertNear(64f, Hx42LinkDomain.HeartRate(float.NaN, float.NaN, float.NaN), 1e-4f, "bad readings leave it at rest");
+        });
+
+        TestRunner.Run("Couch: the two-bone reach lands the hand, keeps both bones and bends toward the pole", () =>
+        {
+            var root = new UnityEngine.Vector3(.16f, -.22f, .10f);
+            var pole = new UnityEngine.Vector3(.5f, -.8f, -.25f);
+            var grip = new UnityEngine.Vector3(.26f, -.36f, .50f);
+            UnityEngine.Vector3 elbow = Hx42CouchMath.Elbow(root, grip, .262f, .224f, pole, out UnityEngine.Vector3 wrist);
+            TestRunner.AssertNear(0f, (wrist - grip).magnitude, 1e-4f, "a grip in reach is reached");
+            TestRunner.AssertNear(.262f, (elbow - root).magnitude, 1e-4f, "upper arm keeps its length");
+            TestRunner.AssertNear(.224f, (wrist - elbow).magnitude, 1e-4f, "forearm keeps its length");
+            TestRunner.Assert(UnityEngine.Vector3.Dot(elbow - (root + grip) * .5f, pole) > 0f, "the elbow bends toward the pole");
+            var far = new UnityEngine.Vector3(.16f, -.22f, 1.50f);
+            elbow = Hx42CouchMath.Elbow(root, far, .262f, .224f, pole, out wrist);
+            TestRunner.AssertNear(.486f, (wrist - root).magnitude, .002f, "out of reach: the arm straightens toward it");
+            TestRunner.AssertNear(.224f, (wrist - elbow).magnitude, 1e-3f, "and the forearm still keeps its length");
+        });
     }
 }

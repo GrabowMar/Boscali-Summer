@@ -27,11 +27,6 @@ internal enum MetControl : byte { Pin, SkyPrev, SkyNext, Auto, Reroll }
 
 internal static class MetCatalog
 {
-    public const string DtgHelp = "DTG is the real UTC clock. T+ is the mission clock.";
-    public const string RoleHostHelp = "A sky you set reaches every player at once.";
-    public const string RoleClientHelp = "Only the host sets the weather. You see the same window with every control off.";
-    public const string ClassHelp = "Shows the skies of this class. Browsing changes nothing. Click a sky to set it.";
-
     public static readonly string[] ClassCodes = { "CLR", "FEW", "SCT", "BKN", "OVC", "RA+", "TS" };
     public static readonly string[] ClassWords = { "CLEAR", "FAIR", "SCATTERED", "BROKEN", "OVERCAST", "RAIN", "STORM" };
 

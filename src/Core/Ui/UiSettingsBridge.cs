@@ -21,7 +21,6 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         settings.AvionicsCustomKeyHue.SettingChanged += OnChanged;
         settings.AvionicsCustomGlassHue.SettingChanged += OnChanged;
         settings.AvionicsCustomGlassTint.SettingChanged += OnChanged;
-        settings.PanelGrid.SettingChanged += OnChanged;
         settings.PanelClock.SettingChanged += OnChanged;
         settings.PanelHoverHelp.SettingChanged += OnChanged;
         settings.DeckOpacity.SettingChanged += OnChanged;
@@ -56,7 +55,6 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
             (prevCustomGen != AvStyleHost.CustomGeneration && theme == AvThemeId.Custom))
             AvStyleHost.SetTheme(theme);
         AvMotion.Configure(settings.AvionicsReducedMotion.Value);
-        AvConsoleLook.Grid = settings.PanelGrid.Value;
         AvConsoleLook.Clock = settings.PanelClock.Value;
         AvTip.Enabled = settings.PanelHoverHelp.Value;
         AvConsoleLook.Opacity = settings.DeckOpacity.Value;
@@ -98,6 +96,7 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
+        ScopeBus.Clear();
         if (AvAmbient.Status == (Func<int, string>)ReadStatus) AvAmbient.Status = null;
         if (settings == null) return;
         settings.AvionicsTheme.SettingChanged -= OnChanged;
@@ -105,7 +104,6 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         settings.AvionicsCustomKeyHue.SettingChanged -= OnChanged;
         settings.AvionicsCustomGlassHue.SettingChanged -= OnChanged;
         settings.AvionicsCustomGlassTint.SettingChanged -= OnChanged;
-        settings.PanelGrid.SettingChanged -= OnChanged;
         settings.PanelClock.SettingChanged -= OnChanged;
         settings.PanelHoverHelp.SettingChanged -= OnChanged;
         AvTip.Clear();

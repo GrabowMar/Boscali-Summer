@@ -46,7 +46,6 @@ internal static class PatchManifest
         "UnitMapIcon.SetIcon",
         "UnitMapIcon.UpdateIcon",
         "DynamicMap.ShouldShowAirbase",
-        "HUDUnitMarker.UpdateColor",
         "Unit.RecordDamage",
         "Aircraft.FilterInputs",
     };
@@ -133,17 +132,6 @@ internal static class AircraftEngineMapPatch
             if (inputs != null && inputs.throttle > limit) inputs.throttle = limit;
         }
         catch (Exception e) { PatchGuard.Report("Progression.EngineMap", e); }
-    }
-}
-
-[HarmonyPatch(typeof(HUDUnitMarker), "UpdateColor")]
-internal static class WingHudTintUpdateColorPatch
-{
-    [HarmonyPostfix]
-    private static void Postfix(HUDUnitMarker __instance)
-    {
-        try { if (__instance != null && MissionProfile.AllowsModule("wing")) WingHudTint.Apply(__instance); }
-        catch (Exception e) { PatchGuard.Report("Wing.HudTint", e); }
     }
 }
 

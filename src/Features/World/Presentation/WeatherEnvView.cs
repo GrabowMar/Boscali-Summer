@@ -12,7 +12,7 @@ internal sealed class EnvForecastRow
     public int OffsetMinutes;
     public WeatherRegimeType Regime;
     public string Code = "";
-    public float Cover, Deck, Rain;
+    public float Rain;
 }
 
 internal sealed class EnvData
@@ -22,26 +22,24 @@ internal sealed class EnvData
     public AvState FooterState = AvState.Info;
     public float NextFrac;
     public WeatherRegimeType Regime;
-    public string Code = "", Name = "", Briefing = "";
-    public string Story = "", Role = "", NextMarker = "";
+    public string Code = "", Name = "";
+    public string Story = "", NextMarker = "";
     public bool ForecastHeld, AtPosition;
-    public string Metar = "";
     public float Cover, Deck, Top, VisibilityKm = -1f, Rain, Turbulence;
     public bool Snow;
     public float WindKts;
-    public int WindFrom, WindTo;
+    public int WindFrom;
     public bool HasCamera;
     public float CameraAlt, AirDensity;
     public bool HasViewAir;
     public float ViewCloud, ViewRain, ViewMoisture, ViewTemperature;
-    public float SunElevation, SunAzimuth, TimeOfDay, Sunrise, Sunset;
+    public float SunElevation, TimeOfDay, Sunrise, Sunset;
     public bool PolarDay, PolarNight;
     public string SunEvent = "";
     public string MoonPhase = "";
-    public float MoonLit, MoonGlow;
+    public float MoonLit;
     public bool MoonWaxing = true, Moonless;
     public EnvForecastRow[] Forecast;
-    public float[] DensityByAlt;
 }
 
 internal sealed class WeatherEnvView
@@ -55,9 +53,8 @@ internal sealed class WeatherEnvView
     private EnvStormRiskBar stormBar;
     private EnvProfile profile;
     private EnvOutlookStrip outlook;
-    private EnvKvTile sunTile, moonTile, windTile;
-    private EnvBaroGauge densityGauge;
-    private AvRow viewAirRow;
+    private EnvKvTile sunTile, moonTile, windTile, densityTile;
+    private EnvCameraAirStrip viewAirRow;
 
     private const string OutlookAtPosHelp =
         "Forecast over your current position. Times are minutes from now.";
@@ -79,10 +76,16 @@ internal sealed class WeatherEnvView
 
     public AvConsole Console { get; }
 
-    public WeatherEnvView(RectTransform root, string id, float width, float height)
+    public WeatherEnvView(RectTransform root, string id, float width, float height, Action onOpenConsole = null)
     {
         Console = AvConsole.Build(root, id, MfdStrings.Weather.Title, 1, width, height);
         Console.SetEyebrow(MfdStrings.Weather.System);
+        if (onOpenConsole != null)
+        {
+            var launcher = new ConsoleHeaderPart(Console.Root, onOpenConsole);
+            AvTip.Set(launcher.Button.Rect, MfdStrings.Weather.OpenConsoleTip);
+            Console.HeaderRight(launcher, 108f);
+        }
         BuildPage(Console.Page(0));
     }
 
@@ -94,9 +97,9 @@ internal sealed class WeatherEnvView
     {
         card = Track(p.Add(new EnvFlightCatCard(p.Content)));
 
-        visTile = new EnvKvTile(p.Content, MfdStrings.Weather.Visibility, hasBar: true, icon: AvIcon.Eye, kpiStyle: true);
-        rainTile = new EnvKvTile(p.Content, MfdStrings.Weather.Rain, hasBar: true, icon: AvIcon.CloudRain, kpiStyle: true);
-        windTile = new EnvKvTile(p.Content, MfdStrings.Weather.Wind, hasBar: false, icon: AvIcon.Wind, windRose: true);
+        visTile = new EnvKvTile(p.Content, MfdStrings.Weather.Visibility, hasBar: true, icon: AvIcon.None, kpiStyle: true);
+        rainTile = new EnvKvTile(p.Content, MfdStrings.Weather.Rain, hasBar: true, icon: AvIcon.None, kpiStyle: true);
+        windTile = new EnvKvTile(p.Content, MfdStrings.Weather.Wind, hasBar: false, icon: AvIcon.None, windRose: true);
         p.Row(Track(visTile), Track(windTile), Track(rainTile));
 
         stormHead = Track(p.Section(AvIcon.Bolt, MfdStrings.Weather.StormRisk, MfdStrings.Weather.Low0));
@@ -109,27 +112,26 @@ internal sealed class WeatherEnvView
         profileHead = Track(p.Section(AvIcon.Cloud, MfdStrings.Weather.CloudProfile, string.Empty));
         profile = Track(p.Add(new EnvProfile(p.Content)));
 
-        sunTile = new EnvKvTile(p.Content, MfdStrings.Weather.Sun, hasBar: false, icon: AvIcon.Star);
-        moonTile = new EnvKvTile(p.Content, MfdStrings.Weather.Moon, hasBar: false, icon: AvIcon.Circle);
-        p.Row(Track(sunTile), Track(moonTile));
+        sunTile = new EnvKvTile(p.Content, MfdStrings.Weather.Sun, hasBar: false, icon: AvIcon.None, compact: true);
+        moonTile = new EnvKvTile(p.Content, MfdStrings.Weather.Moon, hasBar: false, icon: AvIcon.None, compact: true);
+        densityTile = new EnvKvTile(p.Content, MfdStrings.Weather.AirDensity, hasBar: false, icon: AvIcon.None, compact: true);
+        p.Row(Track(sunTile), Track(moonTile), Track(densityTile));
 
-        densityGauge = Track(p.Add(new EnvBaroGauge(p.Content, MfdStrings.Weather.AirDensity)));
-
-        viewAirRow = Track(p.Add(new AvRow(p.Content)));
+        viewAirRow = Track(p.Add(new EnvCameraAirStrip(p.Content)));
 
         AvTip.Set(card.Rect, "Flight category uses visibility and cloud ceiling. Active weather hazards appear here.");
         AvTip.Set(visTile.Rect, "Horizontal visibility in kilometers.");
         AvTip.Set(windTile.Rect, "Wind speed in knots and the direction it comes from.");
         AvTip.Set(rainTile.Rect, "Current precipitation intensity. The outlook shows the chance of precipitation later.");
         AvTip.Set(stormBar.Rect, "Estimated risk from precipitation, turbulence and upcoming storms.");
-        AvTip.Set(densityGauge.Rect, "Air density as a percentage of standard sea-level density.");
+        AvTip.Set(densityTile.Rect, "Air density as a percentage of standard sea-level density.");
 
         emptyRow = p.Add(new AvRow(p.Content));
         emptyRow.Set(MfdStrings.Weather.NoMissionLoaded, "", "", AvState.Inert);
         emptyRow.SetShown(false);
     }
 
-    public void Apply(EnvData d, bool immediate = false)
+    public void Apply(EnvData d)
     {
         if (d == null) return;
         SetEmpty(!d.HasMission);
@@ -172,12 +174,12 @@ internal sealed class WeatherEnvView
         if (tiles != tileKey || tileNext != d.Next)
         {
             tileKey = tiles; tileNext = d.Next;
-            visTile.Set(vis < 0f ? "—" : AvNum.Fixed(vis, vis >= 10f ? 0 : 1), vis < 0f ? "" : " km",
+            visTile.Set(vis < 0f ? "—" : AvNum.Fixed(vis, vis >= 10f ? 0 : 1), vis < 0f ? "" : "km",
                 "", vis < 0f ? 0f : Mathf.Clamp01(vis / 25f),
                 vis < 0f ? AvState.Inert : vis < 1.5f ? AvState.Danger : vis < 5f ? AvState.Caution : AvState.Ready);
             AvState rainState = rain > 0.6f ? AvState.Danger : rain > 0.15f ? AvState.Caution : AvState.Ready;
             string rainSub = rain <= 0.02f ? MfdStrings.Weather.RainDry : d.Snow ? MfdStrings.Weather.SnowNow : rain > 0.6f ? MfdStrings.Weather.HeavyRainNow : MfdStrings.Weather.ShowersNow;
-            rainTile.Set(AvNum.Fixed(rain * 100f, 0), " %", rainSub, rain, rainState);
+            rainTile.Set(AvNum.Fixed(rain * 100f, 0), "%", rainSub, rain, rainState);
 
             string nextVal = string.IsNullOrEmpty(d.Next) ? "—"
                 : d.Next.StartsWith("NEXT ", StringComparison.OrdinalIgnoreCase) ? d.Next.Substring(5) : d.Next;
@@ -217,7 +219,7 @@ internal sealed class WeatherEnvView
             profile.Set(new EnvProfileData
             {
                 Base = d.Deck, Top = d.Top, CameraAlt = d.CameraAlt, HasCamera = d.HasCamera,
-                Code = d.Code, State = statusState, Status = status,
+                State = statusState,
             });
         }
 
@@ -238,18 +240,18 @@ internal sealed class WeatherEnvView
                 string air = wet ? fall : coldWet ? "Cold moisture" : cloud ? "In cloud" : "Clear air";
                 AvTip.Set(viewAirRow.Rect, MfdStrings.Weather.CloudMoisture(AvNum.Percent(d.ViewCloud), fall,
                     AvNum.Percent(d.ViewRain), AvNum.Percent(d.ViewMoisture)));
-                viewAirRow.Set(MfdStrings.Weather.AirAtCamera(air), string.Empty,
+                viewAirRow.Set(MfdStrings.Weather.AirAtCamera(air),
                     MfdStrings.Weather.C(AvNum.Fixed(d.ViewTemperature, 0)), coldWet ? AvState.Caution : AvState.Info);
             }
         }
 
-        float rho = d.AirDensity > 0f ? d.AirDensity
-            : d.DensityByAlt != null && d.DensityByAlt.Length > 0 ? d.DensityByAlt[0] : 1.225f;
+        float rho = d.AirDensity > 0f ? d.AirDensity : 1.225f;
         int slPct = Mathf.RoundToInt(rho / 1.225f * 100f);
         if (Moved(ref densityKey, ref densitySeen, slPct))
         {
-            densityGauge.Set(Mathf.Clamp01(slPct / 120f), MfdStrings.Weather.SlKgM(slPct, AvNum.Fixed(rho, 2)),
-                slPct < 55 ? AvState.Caution : AvState.Ready);
+            densityTile.Set(AvNum.Fixed(slPct, 0), "%", MfdStrings.Weather.KgM3(AvNum.Fixed(rho, 2)),
+                Mathf.Clamp01(slPct / 120f), slPct < 55 ? AvState.Caution : AvState.Ready);
+            AvTip.Set(densityTile.Rect, MfdStrings.Weather.SlKgM(slPct, AvNum.Fixed(rho, 2)));
         }
 
         bool hasForecast = !d.ForecastHeld && rows != null && rows.Length > 0;
@@ -359,4 +361,27 @@ internal sealed class WeatherEnvView
         WeatherRegimeType.Storm => AvState.Danger,
         _ => AvState.Info,
     };
+
+    private sealed class ConsoleHeaderPart : AvPart
+    {
+        public readonly AvControl Button;
+
+        public ConsoleHeaderPart(RectTransform parent, Action onClick)
+        {
+            Rect = AvLay.Child(parent, "ConsoleAction");
+            Button = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Weather.ConsoleButton, onClick, AvButtonStyle.Quiet, AvIcon.Maximize));
+            Button.SingleLine();
+            Button.Cue = AvUiCue.Open;
+        }
+
+        public override float Measure(float width) => 26f;
+
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            AvLay.Place(Button.Rect, 0f, 0f, s.W, s.H);
+        }
+
+        public override void Restyle() => Button.Restyle();
+    }
 }

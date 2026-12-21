@@ -16,22 +16,42 @@ public static class AvLay
         return t;
     }
 
+    private static readonly Vector2 TopLeft = new Vector2(0f, 1f);
+    private static readonly Vector2 Center = new Vector2(0.5f, 0.5f);
+
     public static void Place(RectTransform t, AvSlot s) => Place(t, s.X, s.Y, s.W, s.H);
-    public static void Place(TMP_Text t, float x, float y, float w, float h) => Place(t.rectTransform, x, y, w, h);
+    public static void Place(TMP_Text t, float x, float y, float w, float h) { if (t != null) Place(t.rectTransform, x, y, w, h); }
 
     public static void Place(RectTransform t, float x, float y, float w, float h)
     {
-        t.anchorMin = t.anchorMax = t.pivot = new Vector2(0f, 1f);
-        t.anchoredPosition = new Vector2(x, -y);
-        t.sizeDelta = new Vector2(w, h);
-        t.localScale = Vector3.one;
+        if (t == null) return;
+        float negY = -y;
+        if (t.anchorMin != TopLeft) t.anchorMin = TopLeft;
+        if (t.anchorMax != TopLeft) t.anchorMax = TopLeft;
+        if (t.pivot != TopLeft) t.pivot = TopLeft;
+        Vector2 pos = t.anchoredPosition;
+        if (Mathf.Abs(pos.x - x) > 0.001f || Mathf.Abs(pos.y - negY) > 0.001f)
+            t.anchoredPosition = new Vector2(x, negY);
+        Vector2 size = t.sizeDelta;
+        if (Mathf.Abs(size.x - w) > 0.001f || Mathf.Abs(size.y - h) > 0.001f)
+            t.sizeDelta = new Vector2(w, h);
+        if (t.localScale != Vector3.one) t.localScale = Vector3.one;
     }
 
     public static void Fill(RectTransform t, float inset = 0f)
     {
-        t.anchorMin = Vector2.zero; t.anchorMax = Vector2.one; t.pivot = new Vector2(0.5f, 0.5f);
-        t.offsetMin = new Vector2(inset, inset); t.offsetMax = new Vector2(-inset, -inset);
-        t.localScale = Vector3.one;
+        if (t == null) return;
+        if (t.anchorMin != Vector2.zero) t.anchorMin = Vector2.zero;
+        if (t.anchorMax != Vector2.one) t.anchorMax = Vector2.one;
+        if (t.pivot != Center) t.pivot = Center;
+        Vector2 min = t.offsetMin;
+        if (Mathf.Abs(min.x - inset) > 0.001f || Mathf.Abs(min.y - inset) > 0.001f)
+            t.offsetMin = new Vector2(inset, inset);
+        Vector2 max = t.offsetMax;
+        float negInset = -inset;
+        if (Mathf.Abs(max.x - negInset) > 0.001f || Mathf.Abs(max.y - negInset) > 0.001f)
+            t.offsetMax = new Vector2(negInset, negInset);
+        if (t.localScale != Vector3.one) t.localScale = Vector3.one;
     }
 
     public static Canvas Nest(RectTransform t, bool interactive)

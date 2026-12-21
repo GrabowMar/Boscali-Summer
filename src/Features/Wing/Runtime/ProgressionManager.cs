@@ -16,7 +16,6 @@ namespace BoscaliSummer.Features.Wing.Runtime;
 internal sealed class ProgressionManager : MonoBehaviour, ISceneService
 {
     private const float PollInterval = 2f, ReplyTimeout = 5f;
-    private const string LadderComplete = "Grade ladder complete. Defeat enemy aces for bonus picks.";
     private static readonly AuthorizationState NoPicks = new AuthorizationState();
 
     private readonly Dictionary<ulong, AuthorizationState> states = new Dictionary<ulong, AuthorizationState>();
@@ -32,7 +31,7 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
     private bool unlockPending, wasActive;
 
     internal bool IsActive => settings != null && MissionProfile.AllowsModule("progression") && settings.ProgressionEnabled.Value;
-    public string LastResult { get; private set; } = "Fly to earn an OPS authorization pick.";
+    public string LastResult { get; private set; } = string.Empty;
     public int Rank => localRank;
     public int Score => localScore;
     public int EarnedPoints => localEarnedPoints;
@@ -81,7 +80,7 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         localMaximumPoints = settings != null ? settings.MaximumPoints.Value : 7;
         localScorePerPoint = settings != null ? settings.ScorePerPoint.Value : 250;
         nextPoll = 0f; unlockPending = false; unlockPendingSince = 0f;
-        LastResult = "Fly to earn an OPS authorization pick.";
+        LastResult = string.Empty;
         TuneFeedback = null; TuneFeedbackAircraft = 0; TuneFeedbackUntil = 0f;
     }
 
@@ -194,17 +193,7 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         if (localPlayerId != PlayerIdentity.None) { states[localPlayerId] = localState; generations[localPlayerId] = snapshot.Generation; }
         if (snapshot.Result == ProgressionSnapshot.Unlocked) LastResult = "Authorization earned.";
         else if (snapshot.Result == ProgressionSnapshot.Denied) LastResult = "Pick refused. Check grade order and your picks in hand.";
-        else LastResult = NextPointHint();
-    }
-
-    private string NextPointHint()
-    {
-        if (localEarnedPoints >= 20) return "Pilot pick budget complete.";
-        if (localEarnedPoints >= localMaximumPoints) return LadderComplete;
-        int origin = squad != null && GameManager.GetLocalPlayer<Player>(out Player player) && player != null
-            ? squad.GetScoreOrigin(PlayerIdentity.Of(player)) : 0;
-        int remaining = AuthorizationPoints.RemainingToNext(Math.Max(0, localScore - origin), localScorePerPoint);
-        return remaining < 0 ? LadderComplete : remaining + " more score for the next authorization pick.";
+        else LastResult = string.Empty;
     }
 
     public int Grade(ulong playerId, string lane)

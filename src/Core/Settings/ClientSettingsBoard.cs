@@ -120,11 +120,19 @@ internal sealed class ClientSettingLevel : ClientSetting
     public float Min { get; }
     public float Max { get; }
     public float Step { get; }
-    public float Level01 => Mathf.Clamp01((entry.Value - Min) / (Max - Min));
+    public float Level01 => Max > Min ? Mathf.Clamp01((entry.Value - Min) / (Max - Min)) : 0f;
     public string Text => text(entry.Value);
     public void Nudge(int d)
     {
         entry.Value = Mathf.Clamp(Mathf.Round((entry.Value + d * Step) * 100f) / 100f, Min, Max);
+        Changed?.Invoke();
+    }
+    public void SetNormalized(float norm)
+    {
+        if (Max <= Min || float.IsNaN(norm)) return;
+        float next = HostSettingMath.FromNormalized(norm, Min, Max, Step);
+        if (System.Math.Abs(entry.Value - next) <= 1e-5f) return;
+        entry.Value = next;
         Changed?.Invoke();
     }
 }

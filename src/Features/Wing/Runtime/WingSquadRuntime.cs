@@ -426,7 +426,7 @@ internal sealed class WingSquadService : WingRosterState.ISquadHandler
     {
         var s = squadron = new WmcWing();
         s.Build(flow, flow.Ticker, page, buildInsignia);
-        flow.Ticker.Add(page, AvTickRate.Fast, () =>
+        flow.Ticker.Add(page, AvTickRate.Slow, () =>
         {
             WmcPanel panel = WmcPanel.Instance;
             if (panel == null) return;
@@ -436,6 +436,6 @@ internal sealed class WingSquadService : WingRosterState.ISquadHandler
         console.PageChanged += _ => { WmcNameField.BlurAny(); AvPopup.CloseAny(); };
     }
 
-    public string SquadronLine => squadron == null ? null
-        : squadron.Alert ?? (WingToast.Last != null && Time.unscaledTime - WingToast.LastAt < 6f ? WingToast.Last : squadron.Hint);
+    public string SquadronLine => squadron == null ? string.Empty
+        : squadron.Alert ?? (WingToast.Last != null && Time.unscaledTime - WingToast.LastAt < 6f ? WingToast.Last : string.Empty);
 }

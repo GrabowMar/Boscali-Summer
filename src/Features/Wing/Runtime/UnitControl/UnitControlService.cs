@@ -58,6 +58,16 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     private float localCruiseStep;
     private uint lockedTargetId;
     private float statusBannerUntil;
+    private float menuOpenedAt, packHeldFor, nextAutoPack;
+    private bool menuKeyDown, triggerHeldBack;
+    private Unit nextUnit;
+
+    // A lost unit: the view stays on its wreck until then, and the next unit is looked for from there.
+    private const string LostReason = "UNIT DESTROYED";
+    private float wreckUntil;
+    private FactionHQ wreckHq;
+    private GlobalPosition wreckAt;
+    private uint wreckId;
     private string statusBannerText = string.Empty;
     private float hitmarkerTimer;
     private bool hitmarkerIsKill;
@@ -71,6 +81,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     private bool HasLocalSession => localControlledId != 0u || localControlledKind != UnitControlKind.None || localControlledUnit != null;
     private bool HasLocalSurfaceSession => HasLocalSession && localControlledKind != UnitControlKind.Aircraft && localControlledKind != UnitControlKind.None;
     internal bool HasActiveSurfaceSession => HasLocalSurfaceSession;
+    internal bool HoldsWreck => wreckUntil > 0f;
     internal bool IsExiting => exiting;
 
     // UnitControlState.IHandler properties
@@ -202,6 +213,13 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             return false;
         }
 
+        // Taking a unit from the map during the moment on a wreck ends that moment.
+        if (wreckUntil > 0f)
+        {
+            wreckUntil = 0f;
+            UnitControlState.SetTransitioning(false);
+        }
+
         if (!GameManager.GetLocalPlayer<NuclearOption.Networking.Player>(out NuclearOption.Networking.Player localPlayer) || localPlayer == null)
             return false;
 
@@ -218,6 +236,18 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     public void ReleaseControl(string reason = null)
     {
         if (exiting) return;
+        bool skipAnim = string.Equals(reason, "teardown", StringComparison.Ordinal) ||
+                        string.Equals(reason, "scene-reset", StringComparison.Ordinal) ||
+                        string.Equals(reason, "select-aircraft", StringComparison.Ordinal) ||
+                        string.Equals(reason, "join-menu", StringComparison.Ordinal) ||
+                        string.Equals(reason, "join-faction", StringComparison.Ordinal) ||
+                        string.Equals(reason, "switch-to-aircraft", StringComparison.Ordinal) ||
+                        string.Equals(reason, "external-drone", StringComparison.Ordinal);
+        if (wreckUntil > 0f)
+        {
+            EndWreckView(hop: false, skipAnim);
+            return;
+        }
         if (!HasLocalSession && pendingTransitionTarget == null) return;
 
         exiting = true;
@@ -225,6 +255,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         {
             Unit releasingUnit = localControlledUnit;
             uint releasingId = localControlledId;
+            bool wasPending = pendingTransitionTarget != null;
             bool wasSurface = HasLocalSurfaceSession ||
                               (pendingTransitionTarget != null && !(pendingTransitionTarget is Aircraft));
 
@@ -266,31 +297,21 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             hudSnapshot.Clear();
             UnitControlState.SetFireControlMapActive(false);
 
-            Aircraft returnAircraft = HomeAircraft.HomeAircraft;
-            bool skipAnim = string.Equals(reason, "teardown", StringComparison.Ordinal) ||
-                            string.Equals(reason, "scene-reset", StringComparison.Ordinal) ||
-                            string.Equals(reason, "select-aircraft", StringComparison.Ordinal) ||
-                            string.Equals(reason, "join-menu", StringComparison.Ordinal) ||
-                            string.Equals(reason, "join-faction", StringComparison.Ordinal) ||
-                            string.Equals(reason, "switch-to-aircraft", StringComparison.Ordinal) ||
-                            string.Equals(reason, "external-drone", StringComparison.Ordinal);
-
-            bool animateBack = !skipAnim && wasSurface && returnAircraft != null &&
-                               settings != null && settings.SwitchTransitionAnimation.Value &&
-                               !Application.isBatchMode;
-
+            // A lost unit keeps the view on its wreck for a moment; the aircraft hold and the HUD suppression stay meanwhile.
             UnitControlPresenter presenter = UnitControlPresenter.Instance;
-            if (wasSurface && presenter != null)
+            if (wasSurface && !wasPending && !skipAnim && reason == LostReason && releasingUnit != null &&
+                presenter != null && presenter.HoldWreck(releasingUnit))
             {
-                presenter.DetachSurfaceUnit(returnAircraft, animateBack, () => FinishReturnCamera(returnAircraft, skipAnim));
-            }
-            else if (wasSurface)
-            {
-                FinishReturnCamera(returnAircraft, skipAnim);
+                wreckUntil = Time.unscaledTime + UnitControlCameraState.WreckSeconds;
+                wreckHq = releasingUnit.NetworkHQ;
+                wreckAt = releasingUnit.GlobalPosition();
+                wreckId = releasingId;
+                UnitControlState.SetTransitioning(true);
+                return;
             }
 
-            if (!animateBack)
-                HomeAircraft.End();
+            if (wasSurface) ReturnCamera(skipAnim);
+            else HomeAircraft.End();
 
             if (!skipAnim && !string.IsNullOrEmpty(reason) && reason != "user")
                 ShowStatusBanner(reason.ToUpperInvariant(), 2.5f);
@@ -299,6 +320,37 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         {
             exiting = false;
         }
+    }
+
+    /// <summary>Back to the held aircraft, swooping there when allowed, or to the map when there is none.</summary>
+    private void ReturnCamera(bool skipAnim)
+    {
+        Aircraft returnAircraft = HomeAircraft.HomeAircraft;
+        bool animateBack = !skipAnim && returnAircraft != null &&
+                           settings != null && settings.SwitchTransitionAnimation.Value &&
+                           !Application.isBatchMode;
+
+        UnitControlPresenter presenter = UnitControlPresenter.Instance;
+        if (presenter != null)
+            presenter.DetachSurfaceUnit(returnAircraft, animateBack, () => FinishReturnCamera(returnAircraft, skipAnim));
+        else
+            FinishReturnCamera(returnAircraft, skipAnim);
+
+        if (!animateBack)
+            HomeAircraft.End();
+    }
+
+    /// <summary>
+    /// After the moment on the wreck: with an aircraft to go back to, back to it; without one, into the nearest armed friendly
+    /// unit, so a player on the ground stays in the fight; otherwise the map.
+    /// </summary>
+    private void EndWreckView(bool hop, bool skipAnim)
+    {
+        wreckUntil = 0f;
+        UnitControlState.SetTransitioning(false);
+        Unit next = hop && HomeAircraft.HomeAircraft == null ? FindOtherUnit(wreckHq, wreckAt, wreckId, nearestArmed: true, 3000f) : null;
+        wreckHq = null;
+        if (next == null || !RequestPossess(next)) ReturnCamera(skipAnim);
     }
 
     public void NotifyExternalControlEntered(string owner)
@@ -563,7 +615,14 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         if (hitDirectionTimer > 0f) hitDirectionTimer = Mathf.Max(0f, hitDirectionTimer - Time.unscaledDeltaTime);
 
         // Watch home aircraft while controlling surface unit OR animating back to it
-        HomeAircraft.TickWatch(HasLocalSurfaceSession || IsTransitioning);
+        HomeAircraft.TickWatch(HasLocalSurfaceSession || IsTransitioning || wreckUntil > 0f);
+
+        if (wreckUntil > 0f)
+        {
+            bool leave = settings != null && !IsTypingOrMenuBlocked() && Input.GetKeyDown(settings.ReleaseControlKey.Value);
+            if (leave || now >= wreckUntil) EndWreckView(hop: !leave, skipAnim: false);
+            return;
+        }
 
         // Check unit validity (destroyed, disabled, or sling-loaded) BEFORE IsPossessingSurfaceUnit gate!
         if (HasLocalSurfaceSession)
@@ -572,13 +631,13 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             bool slung = !dead && localControlledUnit is GroundVehicle slungVehicle && slungVehicle.IsSlung();
             if (dead || slung)
             {
-                ReleaseControl(slung ? "SLING LOADED" : "UNIT DESTROYED");
+                ReleaseControl(slung ? "SLING LOADED" : LostReason);
                 return;
             }
         }
         else if (pendingTransitionTarget != null && pendingTransitionTarget.disabled)
         {
-            ReleaseControl("UNIT DESTROYED");
+            ReleaseControl(LostReason);
             return;
         }
 
@@ -592,8 +651,12 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             else if ((HasLocalSurfaceSession || pendingTransitionTarget != null) &&
                      Input.GetKeyDown(settings.ReleaseControlKey.Value))
             {
-                ReleaseControl("user");
-                return;
+                // The game's Cancel shares this key: it drops a lock or a fire mission first, and only then leaves the unit.
+                if (pendingTransitionTarget != null || !ClearTargets())
+                {
+                    ReleaseControl("user");
+                    return;
+                }
             }
         }
 
@@ -676,6 +739,8 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             localInput.FireHeld = false;
             localBothThrottleKeys = false;
             localHandbrakeHeld = false;
+            menuKeyDown = false;
+            if (presenter != null) presenter.Menu.Cancel();
             PushLocalInputToDrivers();
             return;
         }
@@ -683,13 +748,17 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         // Camera & view controls (only when tactical map is closed)
         if (!mapOpen && presenter != null && settings != null)
         {
-            bool switchViewPressed = Input.GetKeyDown(settings.CycleViewKey.Value) ||
-                                     (rw != null && rw.GetButtonDown("Switch View"));
-            if (switchViewPressed)
+            if (Input.GetKeyDown(settings.CycleViewKey.Value) || (rw != null && rw.GetButtonDown("Switch View")))
                 presenter.CycleCameraMode();
+            bool menuWasOpen = presenter.Menu.IsOpen;
+            TickMenu(rw, presenter, now);
+            // Leaving or changing units from the menu ends this unit's input at once.
+            if (!IsPossessingSurfaceUnit || IsTransitioning) return;
+            // A click that picks from the menu is not a shot: the trigger waits until it is let go.
+            if (menuWasOpen || presenter.Menu.IsOpen) triggerHeldBack = true;
 
-            bool freeLookPressed = rw != null && rw.GetButtonDown("Free Look");
-            if (freeLookPressed)
+            // Free Look (right mouse) toggles the sight, but not in a frame it closed the menu.
+            if (!menuWasOpen && rw != null && rw.GetButtonDown("Free Look"))
             {
                 SurfaceCameraMode next = presenter.ActiveCameraMode == SurfaceCameraMode.Optic
                     ? SurfaceCameraMode.Orbit
@@ -700,6 +769,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             if (Input.GetKeyDown(settings.BinocularsKey.Value))
                 presenter.ToggleBinoculars();
         }
+        else if (presenter != null) presenter.Menu.Cancel();
 
         // Deploy / cargo toggle (K or vanilla Gear) — gated on !mapOpen so map hotkeys never collide
         bool deployPressed = !mapOpen && ((settings != null && Input.GetKeyDown(settings.ToggleDeployKey.Value)) ||
@@ -725,11 +795,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
 
             // Cycle unselected turret AI stance on Turret Control button
             if (rw != null && rw.GetButtonDown("Turret Control"))
-            {
-                TurretAiStance nextStance = Weapons.CycleUnselectedStance(localControlledId);
-                localInput.TurretStance = nextStance;
-                ShowStatusBanner("TURRETS: " + nextStance.ToString().ToUpperInvariant(), 1.8f);
-            }
+                CycleTurretStance();
         }
         else if (IsFireControlMapActive && Input.GetKeyDown(KeyCode.Tab))
         {
@@ -762,7 +828,18 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             if (Mathf.Abs(axisLat) > Mathf.Abs(steer)) steer = Mathf.Clamp(axisLat, -1f, 1f);
         }
 
-        localHandbrakeHeld = !mapOpen && (Input.GetKey(KeyCode.Space) || (rw != null && rw.GetButton("Brake")));
+        // Driving off packs a deployed vehicle up, once the throttle is clearly meant.
+        bool packs = localControlledKind == UnitControlKind.GroundVehicle && hudSnapshot.CanDeploy && hudSnapshot.IsDeployed &&
+                     !hudSnapshot.IsDeployTransitioning && Mathf.Abs(throttle) > 0.5f;
+        packHeldFor = packs ? packHeldFor + Time.unscaledDeltaTime : 0f;
+        if (packHeldFor > 0.35f && now >= nextAutoPack)
+        {
+            nextAutoPack = now + 3f;
+            HandleDeployOrCargoAction();
+        }
+
+        // Space is the game's Fire; the brake is the game's Brake.
+        localHandbrakeHeld = !mapOpen && rw != null && rw.GetButton("Brake");
         localCruiseToggle = !mapOpen && rw != null && rw.GetButtonDown("Toggle Engine");
         localCruiseStep = 0f;
 
@@ -789,9 +866,12 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         // Target lock / unlock (vanilla Select / Cancel)
         if (!mapOpen && rw != null)
         {
-            if (rw.GetButtonDown("Select"))
+            // Middle mouse locks too, next to the trigger; the game uses it only on the open map.
+            if (rw.GetButtonDown("Select") || Input.GetMouseButtonDown(2))
             {
-                Unit candidate = aimedUnit != null && !aimedUnit.disabled && aimedUnit != localControlledUnit
+                // Only enemies lock: a friendly under the reticle would get the guns laid on it.
+                Unit candidate = aimedUnit != null && !aimedUnit.disabled && aimedUnit != localControlledUnit &&
+                                 aimedUnit.NetworkHQ != localControlledUnit.NetworkHQ
                     ? aimedUnit
                     : FindBestLockTargetNearRay(localControlledUnit, aimDir);
                 if (candidate != null)
@@ -800,26 +880,14 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
                     ShowStatusBanner("LOCKED: " + (candidate.unitName ?? "TARGET"), 1.6f);
                 }
             }
-            if (rw.GetButtonDown("Cancel"))
-            {
-                if (lockedTargetId != 0u)
-                {
-                    lockedTargetId = 0u;
-                    ShowStatusBanner("TARGET CLEARED", 1.2f);
-                }
-                else if (Weapons.HasFireControlTarget(localControlledId))
-                {
-                    Weapons.ClearFireControlTarget(localControlledId);
-                    if (!GameAccess.IsServer() && net != null)
-                        net.SendRequest(UnitControlNetAction.ClearFireControlTarget, localControlledId);
-                    ShowStatusBanner("FIRE MISSION CANCELLED", 1.4f);
-                }
-            }
+            if (rw.GetButtonDown("Cancel") && !(settings != null && Input.GetKeyDown(settings.ReleaseControlKey.Value)))
+                ClearTargets();
         }
 
         // Fire trigger (vanilla Fire button or LMB when cursor hidden and map closed)
-        bool fireHeld = !mapOpen && !Cursor.visible &&
-                        ((rw != null && rw.GetButton("Fire")) || Input.GetMouseButton(0));
+        bool trigger = (rw != null && rw.GetButton("Fire")) || Input.GetMouseButton(0);
+        if (!trigger) triggerHeldBack = false;
+        bool fireHeld = trigger && !triggerHeldBack && !mapOpen && !Cursor.visible;
 
         localInput.Throttle = throttle;
         localInput.Steer = steer;
@@ -835,6 +903,96 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         localInput.Seq++;
 
         PushLocalInputToDrivers();
+    }
+
+    /// <summary>
+    /// The unit menu opens on the cockpit radial's key or the game's radial button and works like the cockpit radial: hold, point
+    /// and let go, or tap to leave it open and click. A second tap or a right click closes it.
+    /// </summary>
+    private void TickMenu(Rewired.Player rw, UnitControlPresenter presenter, float now)
+    {
+        UnitRadialMenu menu = presenter.Menu;
+        bool held = Input.GetKey(settings.MenuKey) || (rw != null && rw.GetButton("Radial Menu"));
+        if (!menu.IsOpen)
+        {
+            if (held && !menuKeyDown)
+            {
+                nextUnit = FindOtherUnit(localControlledUnit.NetworkHQ, localControlledUnit.GlobalPosition(), localControlledId, nearestArmed: false, 10000f);
+                menu.Open(hudSnapshot, nextUnit != null ? nextUnit.unitName ?? string.Empty : null);
+                menuOpenedAt = now;
+            }
+        }
+        else if (Input.GetMouseButtonDown(1)) menu.Cancel();
+        else
+        {
+            if (rw != null) menu.Steer(rw);
+            bool letGo = menuKeyDown && !held && now - menuOpenedAt > PlayerSettings.pressDelay;
+            if ((letGo || Input.GetMouseButtonDown(0)) && menu.Release(out UnitMenuItem item)) RunMenuItem(item, presenter);
+        }
+        menuKeyDown = held;
+    }
+
+    /// <summary>Drops the lock, else the fire mission; false when there was neither.</summary>
+    private bool ClearTargets()
+    {
+        if (lockedTargetId != 0u)
+        {
+            lockedTargetId = 0u;
+            ShowStatusBanner("TARGET CLEARED", 1.2f);
+            return true;
+        }
+        if (!Weapons.HasFireControlTarget(localControlledId)) return false;
+        Weapons.ClearFireControlTarget(localControlledId);
+        if (!GameAccess.IsServer() && net != null)
+            net.SendRequest(UnitControlNetAction.ClearFireControlTarget, localControlledId);
+        ShowStatusBanner("FIRE MISSION CANCELLED", 1.4f);
+        return true;
+    }
+
+    private void RunMenuItem(UnitMenuItem item, UnitControlPresenter presenter)
+    {
+        switch (item)
+        {
+            case UnitMenuItem.View: presenter.CycleCameraMode(); break;
+            case UnitMenuItem.Binoculars: presenter.ToggleBinoculars(); break;
+            case UnitMenuItem.NightVision: NightVision.Toggle(); break;
+            case UnitMenuItem.Turrets: CycleTurretStance(); break;
+            case UnitMenuItem.NextUnit: if (nextUnit != null) RequestPossess(nextUnit); break;
+            case UnitMenuItem.Deploy:
+            case UnitMenuItem.Cargo: HandleDeployOrCargoAction(); break;
+            case UnitMenuItem.Radar: HandleRadarEmconAction(); break;
+            case UnitMenuItem.FireMap: ToggleFireControlMap(); break;
+            case UnitMenuItem.Leave: ReleaseControl("user"); break;
+        }
+    }
+
+    private void CycleTurretStance()
+    {
+        localInput.TurretStance = Weapons.CycleUnselectedStance(localControlledId);
+        ShowStatusBanner("TURRETS: " + localInput.TurretStance.ToString().ToUpperInvariant(), 1.8f);
+    }
+
+    /// <summary>
+    /// Another friendly surface unit the player may take: the nearest armed one, or the next by id, so that stepping again and
+    /// again walks through all of them instead of bouncing between two.
+    /// </summary>
+    private Unit FindOtherUnit(FactionHQ hq, GlobalPosition here, uint skipId, bool nearestArmed, float withinMetres)
+    {
+        if (hq == null) return null;
+        Unit best = null;
+        double bestScore = double.MaxValue;
+        for (int i = 0; i < hq.factionUnits.Count; i++)
+        {
+            PersistentID id = hq.factionUnits[i];
+            if (id.Id == skipId || !UnitRegistry.TryGetUnit(id, out Unit unit) || unit == null || unit.disabled || unit is Aircraft) continue;
+            if (nearestArmed && (unit.weaponStations == null || unit.weaponStations.Count == 0)) continue;
+            float distance = (unit.GlobalPosition() - here).magnitude;
+            double score = nearestArmed ? distance : unchecked(id.Id - skipId);
+            if (distance > withinMetres || score >= bestScore || !EvaluateEligibility(unit, out _, out _)) continue;
+            best = unit;
+            bestScore = score;
+        }
+        return best;
     }
 
     private void PushLocalInputToDrivers()
@@ -923,7 +1081,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         hudSnapshot.HomeAircraftLabel = UnitHudSnapshot.FormatHomeAircraftLabel(hudSnapshot.HomeAircraft);
         hudSnapshot.PossessorName = GetPossessorName(localControlledUnit.persistentID);
 
-        presenter.UpdateSnapshot(hudSnapshot);
+        presenter.UpdateSnapshot(hudSnapshot, Weapons.GetSelectedWeapon(localControlledId));
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -1408,7 +1566,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         try
         {
             if (disabledUnit != null && disabledUnit == localControlledUnit)
-                ReleaseControl("UNIT DESTROYED");
+                ReleaseControl(LostReason);
         }
         catch (Exception ex)
         {
@@ -1418,7 +1576,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
 
     private void ForceCleanupAll(string reason)
     {
-        if (HasLocalSession || pendingTransitionTarget != null)
+        if (HasLocalSession || pendingTransitionTarget != null || wreckUntil > 0f)
             ReleaseControl(reason);
 
         serverRemoteInputs.Clear();

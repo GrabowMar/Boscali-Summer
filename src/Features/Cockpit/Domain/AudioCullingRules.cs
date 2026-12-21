@@ -47,4 +47,9 @@ internal static class AudioCullingRules
         // multi-second non-looping booster burns (e.g. ASHM_Booster, solid rocket motors) that close km in seconds.
         return AudioPlayDecision.AllowIfMissile;
     }
+
+    // A culled loop comes back only if it was running (or starts itself); a gun's firing loop is stopped by the gun's
+    // own FixedUpdate, which is off once the gun idles, so restarting it plays "firing" forever.
+    public static bool ResumeOnWake(bool wasPlaying, bool playOnAwake, bool isWeapon) =>
+        !isWeapon && (wasPlaying || playOnAwake);
 }

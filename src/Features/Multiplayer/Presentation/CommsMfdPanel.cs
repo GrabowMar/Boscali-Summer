@@ -1,6 +1,4 @@
-using System;
 using UnityEngine;
-using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Multiplayer.Domain;
@@ -11,17 +9,19 @@ namespace BoscaliSummer.Features.Multiplayer.Presentation;
 internal sealed partial class CommsMfdPanel : MfdPage
 {
     private new const string Title = MfdStrings.Comms.Title;
+    private const int TabBoard = 0, TabNet = 1;
     private const float NoticeSeconds = 6f;
 
     private readonly CommsSettings settings;
     private readonly CommsService comms;
-    private AvConsole console;
     private AvChip[] chips;
     private CommsAudienceCard audienceCard;
+    private AvConsole subscribedConsole;
     private bool viewOpen;
 
     public CommsMfdPanel(CommsSettings config, CommsService service)
-        : base(MfdSlots.Comms, Title, "BoscaliComms.Screen", true, MfdMount.Host | MfdMount.Wrap | MfdMount.NoClamp)
+        : base(MfdSlots.Comms, Title, "BoscaliComms.Screen", true, MfdMount.Host | MfdMount.Wrap,
+            (AvIcon.Map2, "Board"), (AvIcon.UsersGroup, "Net"))
     {
         Rail = new MfdRailInfo(MfdStrings.Comms.Title, AvIcon.Headset, MfdRailGroup.Map, 0);
         settings = config;
@@ -31,18 +31,19 @@ internal sealed partial class CommsMfdPanel : MfdPage
     public override bool Enabled => settings.Enabled.Value && MissionProfile.AllowsModule("comms");
     protected override float RefreshInterval => 0.2f;
 
-    internal AvPart[] BuildPlotPage(AvFlow page) => Array.Empty<AvPart>();
-
     protected override void Clear()
     {
-        console = null;
+        if (subscribedConsole != null)
+        {
+            subscribedConsole.PageChanged -= OnPageChanged;
+            subscribedConsole = null;
+        }
         chips = null;
         audienceCard = null;
         if (viewOpen) AvInput.Deselect();
         viewOpen = false;
         if (comms != null) comms.PanelOpen = false;
-        shownTool = (CommsTool)255;
-        shownPingKind = shownPenInk = shownPenWidth = -1;
+        ResetMap();
         ResetLog();
     }
 
@@ -56,37 +57,31 @@ internal sealed partial class CommsMfdPanel : MfdPage
         if (!open) AvInput.Deselect();
     }
 
+    private void OnPageChanged(int _) => RefreshSoon();
+
     protected override void Compose(AvConsole con)
     {
-        console = con;
         con.SetEyebrow(MfdStrings.Comms.Map);
         chips = con.Chips(1);
-        BuildCommsPage(con.Page(0));
+        con.SetTabTip(TabBoard, MfdStrings.Comms.BoardTabTip);
+        con.SetTabTip(TabNet, MfdStrings.Comms.NetTabTip);
+        BuildMapPage(con.Page(TabBoard));
+        BuildCommsPage(con.Page(TabNet));
+        if (subscribedConsole != null) subscribedConsole.PageChanged -= OnPageChanged;
+        subscribedConsole = con;
+        if (subscribedConsole != null) subscribedConsole.PageChanged += OnPageChanged;
     }
 
     private void BuildCommsPage(AvFlow p)
     {
-        audienceCard = p.Add(new CommsAudienceCard(p.Content, isAll =>
-        {
-            if (comms == null) return;
-            bool wantAll = comms.Channel == CommsChannel.All;
-            if (wantAll != isAll)
-            {
-                comms.ToggleChannel();
-                RefreshSoon();
-            }
-        }));
-
         p.Add(new CommsBrevityGrid(p.Content, call => { if (comms != null) comms.Call(call); }));
-
-        BuildMapPage(p);
         BuildLogPage(p);
         BuildNetPage(p);
     }
 
     public override void Refresh()
     {
-        AvConsole con = console != null ? console : Console;
+        AvConsole con = Console;
         if (con == null || comms == null) return;
         CommsClientState state = comms.State;
         float now = Time.unscaledTime;
@@ -98,11 +93,16 @@ internal sealed partial class CommsMfdPanel : MfdPage
         if (chips != null && chips.Length > 0)
             chips[0].Set(connText, !online || comms.HostSilent ? AvState.Caution : AvState.Ready);
 
-        if (audienceCard != null)
-            audienceCard.Set(comms.Channel == CommsChannel.All, settings == null || settings.AllowAllChannel.Value);
-
-        RefreshMap();
-        RefreshLog();
+        if (con.CurrentPage == TabBoard)
+        {
+            if (audienceCard != null)
+                audienceCard.Set(comms.Channel == CommsChannel.All, settings == null || settings.AllowAllChannel.Value);
+            RefreshMap();
+        }
+        else
+        {
+            RefreshLog();
+        }
 
         string alert = comms.HostSilent
             ? MfdStrings.Comms.HostNotAnsweringNeedsBoscaliSummer

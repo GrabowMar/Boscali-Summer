@@ -53,12 +53,26 @@ internal sealed class RadioHudLine : HudLineWidget
 
 internal static class RadioMonogram
 {
+    private const int MaxCache = 64;
+    private static readonly char[] SplitChars = { ' ', '-', '.' };
+    private static readonly Dictionary<(string name, string code), string> Cache = new Dictionary<(string, string), string>(16);
+
     public static string FromName(string name, string explicitCode = null)
+    {
+        var key = (name ?? string.Empty, explicitCode ?? string.Empty);
+        if (Cache.TryGetValue(key, out string cached)) return cached;
+        string value = Compute(name, explicitCode);
+        if (Cache.Count >= MaxCache) Cache.Clear();
+        Cache[key] = value;
+        return value;
+    }
+
+    private static string Compute(string name, string explicitCode)
     {
         if (!string.IsNullOrEmpty(explicitCode) && explicitCode != "--")
             return explicitCode.Length <= 3 ? explicitCode : explicitCode.Substring(0, 3);
         if (string.IsNullOrWhiteSpace(name)) return "RAD";
-        string[] parts = name.Split(new[] { ' ', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
+        string[] parts = name.Split(SplitChars, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length >= 3)
             return ("" + char.ToUpperInvariant(parts[0][0]) + char.ToUpperInvariant(parts[1][0]) + char.ToUpperInvariant(parts[2][0]));
         if (parts.Length == 2)
@@ -198,7 +212,6 @@ internal sealed class RadioOnAirPart : AvPart
         AvText.Fit(subtitle, true);
 
         freq = AvText.Make(Rect, "Freq", AvTextRole.Display, "", TextAlignmentOptions.MidlineLeft);
-        AvText.Size(freq, 36f);
         AvText.Fit(freq, false);
         band = AvText.Make(Rect, "Band", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineLeft);
         AvText.Fit(band, false);
@@ -252,8 +265,8 @@ internal sealed class RadioOnAirPart : AvPart
         float mx = Pad + readoutWidth + 12f;
         float sx = s.W - Pad - SignalW;
         float mw = Mathf.Max(25f, sx - mx - 8f);
-        AvBind.Place(freq.rectTransform, Pad, 11f, readoutWidth, 47f);
-        AvBind.Place(band.rectTransform, Pad + 2f, 57f, readoutWidth, 20f);
+        AvBind.Place(freq.rectTransform, Pad, 14f, readoutWidth, 34f);
+        AvBind.Place(band.rectTransform, Pad + 2f, 48f, readoutWidth, 18f);
         AvBind.Place(badgeFrame.rectTransform, mx, 10f, Badge, 18f);
         AvLay.Fill(badgeCode.rectTransform);
         AvBind.Place(eyebrow.rectTransform, mx + Badge + 8f, 10f, Mathf.Max(20f, mw - Badge - 8f), 18f);
@@ -636,5 +649,78 @@ internal sealed class RadioStationRow : AvPart
         freqText.color = tuned ? AvInk.Select : AvInk.Ink;
         divider.color = AvInk.Hairline;
         divider.enabled = hasDivider;
+    }
+}
+
+internal sealed class RadioEmptyCard : AvPart
+{
+    private const float PadX = 12f, PadY = 10f, IconSize = 18f, TextGap = 10f;
+    private readonly AvFrame frame;
+    private readonly TMP_Text icon, title, body;
+    private string shownTitle, shownBody;
+    private int styledGen = -1;
+
+    public RadioEmptyCard(RectTransform parent)
+    {
+        Rect = AvLay.Child(parent, "MusicEmptyCard");
+        frame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 0f);
+        frame.Radius = 0f;
+        AvLay.Fill(frame.rectTransform);
+        icon = AvIcons.Make(Rect, AvIcon.Music, IconSize, Color.white);
+        title = AvText.Make(Rect, "Title", AvTextRole.Head, string.Empty, TextAlignmentOptions.TopLeft, true);
+        body = AvText.Make(Rect, "Body", AvTextRole.ProseSmall, string.Empty, TextAlignmentOptions.TopLeft, true);
+        Rect.gameObject.SetActive(false);
+        Restyle();
+    }
+
+    public void Set(string titleText, string bodyText)
+    {
+        string nextTitle = titleText ?? string.Empty;
+        string nextBody = bodyText ?? string.Empty;
+        if (string.Equals(shownTitle, nextTitle, StringComparison.Ordinal) &&
+            string.Equals(shownBody, nextBody, StringComparison.Ordinal))
+            return;
+        shownTitle = nextTitle;
+        shownBody = nextBody;
+        AvBind.Text(title, nextTitle);
+        AvBind.Text(body, nextBody);
+        Changed();
+    }
+
+    private static float TextWidth(float width) => Mathf.Max(60f, width - (PadX + IconSize + TextGap) - PadX);
+
+    public override float Measure(float width)
+    {
+        if (!Rect.gameObject.activeSelf) return 0f;
+        float tw = TextWidth(width);
+        float th = AvText.Height(title, tw) + (body.text.Length > 0 ? 3f + AvText.Height(body, tw) : 0f);
+        return Mathf.Max(50f, PadY + th + PadY);
+    }
+
+    public override void Place(AvSlot s)
+    {
+        base.Place(s);
+        float tx = PadX + IconSize + TextGap;
+        float tw = TextWidth(s.W);
+        float th = AvText.Height(title, tw);
+        float bh = body.text.Length > 0 ? AvText.Height(body, tw) : 0f;
+        float total = th + (bh > 0f ? 3f + bh : 0f);
+        float top = Mathf.Max(PadY, (s.H - total) * 0.5f);
+        AvLay.Place(icon.rectTransform, PadX, (s.H - IconSize) * 0.5f, IconSize, IconSize);
+        AvLay.Place(title.rectTransform, tx, top, tw, th);
+        if (bh > 0f) AvLay.Place(body.rectTransform, tx, top + th + 3f, tw, bh);
+    }
+
+    public override void Restyle()
+    {
+        int gen = AvStyleHost.FuiGeneration;
+        if (gen == styledGen) return;
+        styledGen = gen;
+        Color info = AvInk.State(AvState.Info);
+        frame.Paint(AvInk.Surface, Color.clear);
+        frame.SetLeftBar(2f, info);
+        icon.color = info;
+        title.color = AvInk.Ink;
+        body.color = AvInk.Dim;
     }
 }
