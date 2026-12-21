@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Effects.Fx;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
@@ -168,7 +169,8 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
             if (!warned) { warned = true; Plugin.Logger?.LogWarning("[Immersion] PilotBody shader unavailable; cockpit pilot disabled."); }
             return false;
         }
-        if (!rig.Bind(source, animator, shader, CockpitCamera(SceneSingleton<CameraStateManager>.i, camera))) return false;
+        bool pala = aircraft.NetworkHQ != null && aircraft.NetworkHQ.faction != null && aircraft.NetworkHQ.faction.factionName == SideNames.Pala;
+        if (!rig.Bind(source, animator, shader, CockpitCamera(SceneSingleton<CameraStateManager>.i, camera), pala)) return false;
         bound = aircraft;
         inputs = aircraft.GetInputs();
         cockpit = aircraft.cockpit != null ? aircraft.cockpit.transform : aircraft.transform;

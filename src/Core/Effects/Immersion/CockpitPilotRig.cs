@@ -8,8 +8,9 @@ internal static class PilotAssets
 {
     private const string Resource = "BoscaliSummer.Immersion.pilot.bundle";
     private const string ModelsResource = "BoscaliSummer.Immersion.pilot-models.bundle";
-    private static Mesh firstPerson;
+    private static Mesh firstPerson, palaPerson;
     private static Texture2D bodyAlbedo, bodyNormal, bodyMask;
+    private static Texture2D palaAlbedo, palaNormal, palaMask;
     private static Texture2D boardAlbedo, boardNormal, boardMask;
     private static Shader ink;
     private static bool artAttempted;
@@ -24,18 +25,25 @@ internal static class PilotAssets
         return ink;
     }
 
-    internal static Mesh GetFirstPersonMesh()
+    // PALA pilots wear their own suit; its maps follow its own UVs, so the set is used whole or not at all.
+    private static bool HasPala => palaPerson != null && palaAlbedo != null && palaNormal != null && palaMask != null;
+
+    internal static Mesh GetFirstPersonMesh(bool pala = false)
     {
         LoadArt();
-        return firstPerson;
+        return pala && HasPala ? palaPerson : firstPerson;
     }
 
-    internal static bool GetBodyTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask)
+    internal static bool GetBodyTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask) =>
+        GetBodyTextures(false, out albedo, out normal, out mask);
+
+    internal static bool GetBodyTextures(bool pala, out Texture2D albedo, out Texture2D normal, out Texture2D mask)
     {
         LoadArt();
-        albedo = bodyAlbedo;
-        normal = bodyNormal;
-        mask = bodyMask;
+        pala &= HasPala;
+        albedo = pala ? palaAlbedo : bodyAlbedo;
+        normal = pala ? palaNormal : bodyNormal;
+        mask = pala ? palaMask : bodyMask;
         return albedo != null && normal != null && mask != null;
     }
 
@@ -58,8 +66,9 @@ internal static class PilotAssets
 
     private static void ClearArt()
     {
-        firstPerson = null;
+        firstPerson = palaPerson = null;
         bodyAlbedo = bodyNormal = bodyMask = null;
+        palaAlbedo = palaNormal = palaMask = null;
         boardAlbedo = boardNormal = boardMask = null;
         ink = null;
     }
@@ -100,16 +109,25 @@ internal static class PilotAssets
 
     private static void ReadArt(AssetBundle art)
     {
-        Mesh mesh = art.LoadAsset<Mesh>("assets/pilotshader/pilot-first-person.asset");
-        if (mesh != null && mesh.vertexCount <= 50000 && mesh.subMeshCount == 1) firstPerson = mesh;
+        firstPerson = Body(art, "");
         bodyAlbedo = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_albedo.png");
         bodyNormal = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_normal.png");
         bodyMask = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_mask.png");
+        palaPerson = Body(art, "-pala");
+        palaAlbedo = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_pala_albedo.png");
+        palaNormal = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_pala_normal.png");
+        palaMask = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_pala_mask.png");
         boardAlbedo = art.LoadAsset<Texture2D>("assets/pilotshader/body/kneeboard_albedo.png");
         boardNormal = art.LoadAsset<Texture2D>("assets/pilotshader/body/kneeboard_normal.png");
         boardMask = art.LoadAsset<Texture2D>("assets/pilotshader/body/kneeboard_mask.png");
         Shader cardInk = art.LoadAsset<Shader>("assets/pilotshader/kneeboardink.shader");
         if (cardInk != null && cardInk.isSupported) ink = cardInk;
+    }
+
+    private static Mesh Body(AssetBundle art, string suffix)
+    {
+        Mesh mesh = art.LoadAsset<Mesh>("assets/pilotshader/pilot-first-person" + suffix + ".asset");
+        return mesh != null && mesh.vertexCount <= 50000 && mesh.subMeshCount == 1 ? mesh : null;
     }
 }
 
@@ -172,7 +190,7 @@ internal sealed class CockpitPilotRig
         }
     }
 
-    internal bool Bind(SkinnedMeshRenderer source, Animator animator, Shader shader, Camera renderCamera)
+    internal bool Bind(SkinnedMeshRenderer source, Animator animator, Shader shader, Camera renderCamera, bool pala = false)
     {
         Release();
         if (source == null || source.sharedMesh == null || shader == null || !shader.isSupported || renderCamera == null) return false;
@@ -212,7 +230,7 @@ internal sealed class CockpitPilotRig
         Material native = source.sharedMaterial;
         BorrowMaterial(native, material);
         Renderer.sharedMaterial = material;
-        Mesh closeMesh = PilotAssets.GetFirstPersonMesh();
+        Mesh closeMesh = PilotAssets.GetFirstPersonMesh(pala);
         // A fixed cockpit eye (Groza) can live outside the pilot hierarchy.
         // The skin contract is the skeleton and its bind poses.
         if (headEnd != null && CompatibleMesh(source.sharedMesh, closeMesh, bones))
@@ -233,7 +251,7 @@ internal sealed class CockpitPilotRig
             firstPerson.reflectionProbeUsage = ReflectionProbeUsage.Off;
             bodyMaterial = new Material(shader) { name = "Boscali.FirstPersonBody", hideFlags = HideFlags.HideAndDontSave };
             BorrowMaterial(native, bodyMaterial);
-            if (PilotAssets.GetBodyTextures(out Texture2D albedo, out Texture2D normalMap, out Texture2D maskMap))
+            if (PilotAssets.GetBodyTextures(pala, out Texture2D albedo, out Texture2D normalMap, out Texture2D maskMap))
                 OwnMaterial(bodyMaterial, albedo, normalMap, maskMap);
             bodyMaterial.SetFloat(ShaderIds.HeadMaskMode, 0);
             firstPerson.sharedMaterial = bodyMaterial;
