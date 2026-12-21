@@ -48,6 +48,7 @@ internal sealed class UnitControlSettings
     public ConfigEntry<KeyCode> ToggleFireControlMapKey { get; }
     public ConfigEntry<KeyCode> CycleViewKey { get; }
     public ConfigEntry<KeyCode> BinocularsKey { get; }
+    public ConfigEntry<KeyCode> OnFootUseKey { get; }
 
     private readonly SettingsRegistry registry;
     private ConfigEntry<KeyCode> menuKey;
@@ -206,6 +207,12 @@ internal sealed class UnitControlSettings
             "Hold for zoomed commander binoculars in external view.",
             "UNIT BINOCULARS",
             "Hold in external camera to zoom commander binoculars.",
+            onPrompt: false);
+
+        OnFootUseKey = s.Key("OnFootUseKey", KeyCode.E,
+            "On foot: board the vehicle, ship or emplacement you are facing.",
+            "ON FOOT USE",
+            "Board the vehicle, ship or emplacement you are facing while on foot.",
             onPrompt: false);
     }
 

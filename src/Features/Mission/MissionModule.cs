@@ -95,7 +95,7 @@ internal sealed class MissionModule : FeatureModule
             {
                 if (!MissionProfile.AllowsModule("spooktober") &&
                     (FallenAce.Alive || FallenAce.HasWreck || HellGate.Alive || GigaflyBoss.Alive ||
-                     GigaflyBoss.HasWreck || SpookBosses.KaijuBodyOut))
+                     GigaflyBoss.HasWreck || ChristmasBoss.Alive || ChristmasBoss.HasWreck || SpookBosses.KaijuBodyOut))
                     SpookBosses.Shutdown();
                 else if (!MissionProfile.AllowsModule("kaiju") &&
                     KaijuDirector.Instance != null && KaijuDirector.Instance.Body != null)
@@ -221,6 +221,9 @@ internal sealed class MissionModule : FeatureModule
             GigaflyBeaten = ctx.Registry.File.Bind("Spooktober", "GigaflyBeaten", false, new ConfigDescription(
                 "Whether this player has beaten the Gigafly (written by the game; kept apart from Progress so older builds keep that record).", null,
                 new ConfigurationManagerAttributes { Browsable = false })),
+            ChristmasBestRound = ctx.Registry.File.Bind("Spooktober", "ChristmasBestRound", 0, new ConfigDescription(
+                "The most North Pole rounds this player has held (written by the game; round 5 contains Santa).", null,
+                new ConfigurationManagerAttributes { Browsable = false })),
             AceDamageScale = sec.Entry("AceDamageScale", 0.35f,
                 "How much of the damage it is dealt the fallen ace takes. Host only; applies from the next ace spawn.",
                 new AcceptableValueRange<float>(0.05f, 1f)),
@@ -283,9 +286,13 @@ internal sealed class MissionModule : FeatureModule
         ctx.AddSceneService<GigaflyDirector>(76);
         ctx.AddSceneService<HellPortalMapLayer>(77);
         ctx.AddSceneService<HellGateDirector>(78);
+        ctx.AddSceneService<ChristmasDirector>(78);
+        ctx.OnTeardown(ChristmasArt.Release);
 
         WeatherState.AddCameraExclusion(HellDimension.ContainsCamera);
         ctx.OnTeardown(() => WeatherState.RemoveCameraExclusion(HellDimension.ContainsCamera));
+        WeatherState.AddCameraExclusion(NorthPole.ContainsCamera);
+        ctx.OnTeardown(() => WeatherState.RemoveCameraExclusion(NorthPole.ContainsCamera));
         if (!Application.isBatchMode)
         {
             ctx.AddMiscTab(new SpookMiscTab(() => KaijuDirector.Instance != null && KaijuDirector.Instance.IsActive, GigaflyBoss.Registered));

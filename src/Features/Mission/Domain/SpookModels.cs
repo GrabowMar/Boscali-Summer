@@ -4,7 +4,7 @@ using System.Text;
 
 namespace BoscaliSummer.Features.Mission.Domain;
 
-internal enum SpookBoss : byte { Kaiju, FallenAce, HellsArmy, Gigafly }
+internal enum SpookBoss : byte { Kaiju, FallenAce, HellsArmy, Gigafly, Christmas }
 
 internal sealed class SpookProgress
 {
@@ -29,10 +29,11 @@ internal sealed class SpookProgress
 
     public string Save() => "v3;b=" + (beaten & SharedBosses);
 
-    public static SpookProgress Load(string text, bool gigafly = false)
+    public static SpookProgress Load(string text, bool gigafly = false, bool christmas = false)
     {
         SpookProgress progress = Parse(text);
         if (gigafly) progress.RecordDefeat(SpookBoss.Gigafly);
+        if (christmas) progress.RecordDefeat(SpookBoss.Christmas);
         return progress;
     }
 
@@ -69,7 +70,7 @@ internal static class SpookMenu
 {
     public const string HellTitle = "HELL'S ARMY";
 
-    public static bool Known(SpookBoss boss) => (byte)boss <= (byte)SpookBoss.Gigafly;
+    public static bool Known(SpookBoss boss) => (byte)boss <= (byte)SpookBoss.Christmas;
 
     public static bool SpawnBlocked(bool isHost) => !isHost;
 }

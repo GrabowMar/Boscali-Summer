@@ -11,6 +11,7 @@ internal sealed class SpookConfig
     public ConfigEntry<bool> Enabled;
     public ConfigEntry<string> Progress;
     public ConfigEntry<bool> GigaflyBeaten;
+    public ConfigEntry<int> ChristmasBestRound;
     public ConfigEntry<float> AceDamageScale, AcePhantomRangeKm, AceBlinkCooldown, AceRepairPerSecond, AceGunDamageScale;
 
     public AceTuning Tuning()
@@ -33,7 +34,10 @@ internal static class SpookStore
     public static void Init(SpookConfig settings)
     {
         config = settings;
-        Current = settings != null ? SpookProgress.Load(settings.Progress.Value, settings.GigaflyBeaten.Value) : new SpookProgress();
+        Current = settings != null
+            ? SpookProgress.Load(settings.Progress.Value, settings.GigaflyBeaten.Value,
+                settings.ChristmasBestRound != null && ChristmasRules.Contained(settings.ChristmasBestRound.Value))
+            : new SpookProgress();
     }
 
     public static void Save()
@@ -41,6 +45,9 @@ internal static class SpookStore
         if (config == null) return;
         config.Progress.Value = Current.Save();
         config.GigaflyBeaten.Value = Current.Beaten(SpookBoss.Gigafly);
+        // Santa's record is the best round held; a cleared record has to clear that too or the next load restores it.
+        if (config.ChristmasBestRound != null && !Current.Beaten(SpookBoss.Christmas) && ChristmasRules.Contained(config.ChristmasBestRound.Value))
+            config.ChristmasBestRound.Value = 0;
     }
 
     public static void Reset()
@@ -71,6 +78,7 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         FallenAce.Defeated += OnAceDefeated;
         HellGate.Defeated += OnGateShut;
         GigaflyBoss.Defeated += OnGigaflyDefeated;
+        ChristmasBoss.Contained += OnChristmasContained;
     }
 
     public void ResetForScene()
@@ -92,6 +100,7 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         FallenAce.Defeated -= OnAceDefeated;
         HellGate.Defeated -= OnGateShut;
         GigaflyBoss.Defeated -= OnGigaflyDefeated;
+        ChristmasBoss.Contained -= OnChristmasContained;
         Settings = null;
         log = null;
         SpookStore.Reset();
@@ -100,7 +109,7 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
     private void Update()
     {
         if (Settings != null && !Settings.Enabled.Value && GameAccess.IsServer() &&
-            (Active.HasValue || KaijuBodyOut || FallenAce.HasWreck || GigaflyBoss.HasWreck))
+            (Active.HasValue || KaijuBodyOut || FallenAce.HasWreck || GigaflyBoss.HasWreck || ChristmasBoss.HasWreck))
             Shutdown();
         KaijuDirector boss = KaijuDirector.Instance;
         if (boss != watched)
@@ -139,7 +148,8 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         KaijuDirector.TryReadHud(out title, out detail, out bar, out tone) ||
         HellGate.TryReadHud(out title, out detail, out bar, out tone) ||
         FallenAce.TryReadHud(out title, out detail, out bar, out tone) ||
-        GigaflyBoss.TryReadHud(out title, out detail, out bar, out tone);
+        GigaflyBoss.TryReadHud(out title, out detail, out bar, out tone) ||
+        ChristmasBoss.TryReadHud(out title, out detail, out bar, out tone);
 
     private void OnKaijuDefeated() => CreditKaiju(KaijuDirector.Instance != null ? KaijuDirector.Instance.Generation : -1);
 
@@ -155,6 +165,8 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
     private void OnGateShut() => Credit(SpookBoss.HellsArmy);
 
     private void OnGigaflyDefeated() => Credit(SpookBoss.Gigafly);
+
+    private void OnChristmasContained() => Credit(SpookBoss.Christmas);
 
     private static void Credit(SpookBoss boss)
     {
@@ -174,6 +186,7 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
             if (boss != null && boss.Body != null && !boss.Dead) return SpookBoss.Kaiju;
             if (HellGate.Alive) return SpookBoss.HellsArmy;
             if (GigaflyBoss.Alive) return SpookBoss.Gigafly;
+            if (ChristmasBoss.Alive) return SpookBoss.Christmas;
             return FallenAce.Alive ? SpookBoss.FallenAce : (SpookBoss?)null;
         }
     }
@@ -187,7 +200,8 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         if (HellDimension.Inside) return HellGate.SealedMessage;
         KaijuDirector kaiju = KaijuDirector.Instance;
         string refused = boss == SpookBoss.Kaiju ? (kaiju == null || !kaiju.IsActive ? "KAIJU MODULE OFF" : kaiju.CannotSummon())
-            : boss == SpookBoss.HellsArmy ? HellGate.CannotSpawn() : boss == SpookBoss.Gigafly ? GigaflyBoss.CannotSpawn() : FallenAce.CannotSpawn();
+            : boss == SpookBoss.HellsArmy ? HellGate.CannotSpawn() : boss == SpookBoss.Gigafly ? GigaflyBoss.CannotSpawn()
+            : boss == SpookBoss.Christmas ? ChristmasBoss.CannotSpawn() : FallenAce.CannotSpawn();
         if (refused != null) return refused;
         if (boss != SpookBoss.Kaiju)
         {
@@ -196,13 +210,14 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         }
         Dismiss();
         string line = boss == SpookBoss.Kaiju ? kaiju.SummonReady() : boss == SpookBoss.HellsArmy ? HellGate.Spawn()
-            : boss == SpookBoss.Gigafly ? GigaflyBoss.Spawn() : FallenAce.Spawn(Settings);
+            : boss == SpookBoss.Gigafly ? GigaflyBoss.Spawn() : boss == SpookBoss.Christmas ? ChristmasBoss.Spawn() : FallenAce.Spawn(Settings);
 
         if (Active == boss)
         {
             string cue = boss == SpookBoss.Kaiju ? SpookAudio.Wake
                 : boss == SpookBoss.HellsArmy ? SpookAudio.Gate
                 : boss == SpookBoss.Gigafly && SfxClips.Get(SpookAudio.Gigafly) != null ? SpookAudio.Gigafly
+                : boss == SpookBoss.Christmas && SfxClips.Get(ChristmasBoss.CueHoHo) != null ? ChristmasBoss.CueHoHo
                 : SpookAudio.Ace;
             SpookAudio.Play(cue, 1f);
         }
@@ -228,6 +243,8 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         if (HellGate.Alive) gone = gone == null ? HellGate.Dismiss() : gone + " / " + HellGate.Dismiss();
         if (GigaflyBoss.Alive) gone = gone == null ? GigaflyBoss.Dismiss() : gone + " / " + GigaflyBoss.Dismiss();
         else if (GigaflyBoss.HasWreck) GigaflyBoss.Dismiss();
+        if (ChristmasBoss.Alive) gone = gone == null ? ChristmasBoss.Dismiss() : gone + " / " + ChristmasBoss.Dismiss();
+        else if (ChristmasBoss.HasWreck) ChristmasBoss.Dismiss();
         return gone ?? "NO BOSS";
     }
 }

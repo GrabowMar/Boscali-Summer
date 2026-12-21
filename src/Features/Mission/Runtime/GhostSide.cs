@@ -24,7 +24,7 @@ internal static class GhostSide
     // Both encounters share the side. UnitRegistry can still contain a despawned wreck until the end of the frame.
     internal static void ReleaseIfIdle()
     {
-        if (!FallenAce.Alive && !FallenAce.HasWreck && !GigaflyBoss.Alive && !GigaflyBoss.HasWreck)
+        if (!FallenAce.Alive && !FallenAce.HasWreck && !GigaflyBoss.Alive && !GigaflyBoss.HasWreck && !ChristmasBoss.UsesGhostSide)
             Forget();
     }
 

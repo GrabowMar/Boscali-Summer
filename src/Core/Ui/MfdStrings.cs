@@ -352,9 +352,10 @@ internal static class MfdStrings
         public const string FallenAceFile = "Fallen Ace";
         public const string HellsArmyFile = "Hell's Army";
         public const string GigaflyFile = "Gigafly";
+        public const string SantaFile = "Santa";
         public const string Abort = "Abort";
         public const string Air = "Air";
-        public const string AllFourAnomaliesContained = "All four anomalies contained";
+        public const string AllAnomaliesContained = "All five anomalies contained";
         public const string AltAir = "Alt (air)";
         public const string ArmedEscCancels = "armed · Esc cancels";
         public const string AtAClick = "at a click";
@@ -367,14 +368,14 @@ internal static class MfdStrings
         public const string ClearMine = "Clear mine";
         public const string ClickConfirmResetWithin4STo = "CLICK CONFIRM RESET WITHIN 4 SECONDS TO CLEAR RECORD.";
         public const string ConfirmReset = "Confirm reset";
-        public const string Contained04 = "Contained 0 / 4";
+        public const string Contained0 = "Contained 0 / 5";
         public const string Count = "Count";
         public const string Dev = "Dev";
         public const string DevTools = "Dev tools";
         public const string EnableVanguardToArmSa74nFlashback = "Enable Vanguard to arm SA-74N Flashback.";
         public const string EnableWingSquadAndRestartToInstall = "Enable Wing/Squad and restart to install Hunting Wing debug controls.";
         public const string EnableWingSquadAndRestartToInstallLabel = "Enable Wing/Squad and restart to install Squad.";
-        public const string EncounterRecordCleared04 = "ENCOUNTER RECORD CLEARED (0 / 4).";
+        public const string EncounterRecordCleared = "ENCOUNTER RECORD CLEARED (0 / 5).";
         public const string ForTheSpawnSide = "for the spawn side";
         public const string FourAircraft = "Four aircraft";
         public const string GetAirborne = "Get airborne";
@@ -434,7 +435,7 @@ internal static class MfdStrings
         public const string VerboseLog = "Verbose log";
         public const string WingLog = "Wing log";
         public const string YourAircraft = "your aircraft";
-        public static string Contained4(int chain) => "Contained " + chain + " / 4";
+        public static string Contained(int chain) => "Contained " + chain + " / 5";
         public static string DossierImageUnavailable(string name) => name + " · DOSSIER IMAGE UNAVAILABLE";
         public static string MiscExtrasFormat(string closeHint) => "MISC / EXTRAS  ·  " + closeHint;
         public static string Types(int itemCount) => itemCount + " types";

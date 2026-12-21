@@ -42,12 +42,17 @@ internal static class SpookMenuPage
         {
             Boss = SpookBoss.Gigafly, FileLabel = MfdStrings.Extras.GigaflyFile, Name = "GIGAFLY", Icon = AvIcon.Plane, Out = "BUZZING", Idle = "GROUNDED",
             AccentState = AvState.Ready, MultiplayerOk = false
+        },
+        new Theme
+        {
+            Boss = SpookBoss.Christmas, FileLabel = MfdStrings.Extras.SantaFile, Name = ChristmasRules.Title, Icon = AvIcon.Star, Out = "ON THE LOOSE", Idle = "ASLEEP",
+            AccentState = AvState.Danger, MultiplayerOk = false
         }
     };
 
     public static void Build(int page, AvFlow flow, AvConsole av, SpookConsole console, Func<bool> kaijuAvailable, Func<bool> gigaflyAvailable)
     {
-        flow.Section(AvIcon.Skull, MfdStrings.Extras.IncidentFiles, "4 anomaly dossiers");
+        flow.Section(AvIcon.Skull, MfdStrings.Extras.IncidentFiles, Monsters.Length + " anomaly dossiers");
         float resetArmedUntil = float.NegativeInfinity;
         int shownChain = -1;
         bool shownResetArmed = false;
@@ -94,7 +99,7 @@ internal static class SpookMenuPage
             shownResetArmed = armed;
             shownBeatenMask = beatenMask;
             ledgerCard.Set(chain, beatenMask,
-                chain == 4 ? MfdStrings.Extras.AllFourAnomaliesContained : chain == 0 ? MfdStrings.Extras.NoContainmentsRecorded : MfdStrings.Extras.PersistentDefeatRecord,
+                chain == Monsters.Length ? MfdStrings.Extras.AllAnomaliesContained : chain == 0 ? MfdStrings.Extras.NoContainmentsRecorded : MfdStrings.Extras.PersistentDefeatRecord,
                 armed);
             resetBtn.Interactable = chain > 0;
             resetBtn.Label = armed ? MfdStrings.Extras.ConfirmReset : MfdStrings.Extras.ResetRecord;
@@ -162,7 +167,7 @@ internal static class SpookMenuPage
                 progress.Reset();
                 SpookStore.Save();
                 SpookAudio.Play(SpookAudio.Stamp, .7f);
-                console.Say(MfdStrings.Extras.EncounterRecordCleared04, 3f);
+                console.Say(MfdStrings.Extras.EncounterRecordCleared, 3f);
                 Slow();
             }
             else
@@ -185,6 +190,7 @@ internal static class SpookMenuPage
         bool ok = boss == SpookBoss.Kaiju ? KaijuDirector.TryReadHud(out string title, out string detail, out _, out _)
             : boss == SpookBoss.HellsArmy ? HellGate.TryReadHud(out title, out detail, out _, out _)
             : boss == SpookBoss.FallenAce ? FallenAce.TryReadHud(out title, out detail, out _, out _)
+            : boss == SpookBoss.Christmas ? ChristmasBoss.TryReadHud(out title, out detail, out _, out _)
             : GigaflyBoss.TryReadHud(out title, out detail, out _, out _);
         if (!ok) return null;
         return !string.IsNullOrEmpty(detail) ? detail : title;
@@ -192,7 +198,8 @@ internal static class SpookMenuPage
 
     private static Texture2D Dossier(SpookBoss boss)
     {
-        string file = boss == SpookBoss.Kaiju ? "kaiju" : boss == SpookBoss.FallenAce ? "ace" : boss == SpookBoss.Gigafly ? "gigafly" : "hell";
+        string file = boss == SpookBoss.Kaiju ? "kaiju" : boss == SpookBoss.FallenAce ? "ace" : boss == SpookBoss.Gigafly ? "gigafly"
+            : boss == SpookBoss.Christmas ? "santa" : "hell";
         Texture2D texture = AssetStore.Texture("BoscaliSummer.Spooktober.Dossiers." + file + ".png",
             mipChain: true, linear: false, maxBytes: 16 << 20);
         if (texture != null) texture.filterMode = FilterMode.Trilinear;
@@ -221,7 +228,7 @@ internal static class SpookMenuPage
             iconBack.Radius = 0f;
             icon = AvIcons.Make(iconBack.rectTransform, AvIcon.Skull, IconSize, Color.white);
 
-            title = AvText.Make(Rect, "Title", AvTextRole.Title, MfdStrings.Extras.Contained04, TextAlignmentOptions.MidlineLeft);
+            title = AvText.Make(Rect, "Title", AvTextRole.Title, MfdStrings.Extras.Contained0, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(title, false);
 
             for (int i = 0; i < pips.Length; i++)
@@ -232,7 +239,7 @@ internal static class SpookMenuPage
 
             ResetButton = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.ResetRecord, onReset, AvButtonStyle.Quiet));
             ResetButton.SingleLine();
-            AvTip.Set(ResetButton.Rect, "Clear the defeat record for all four encounters.");
+            AvTip.Set(ResetButton.Rect, "Clear the defeat record for all five encounters.");
             Restyle();
         }
 
@@ -241,7 +248,7 @@ internal static class SpookMenuPage
             chain = nextChain;
             beatenMask = nextMask;
             armed = isArmed;
-            AvText.Set(title, MfdStrings.Extras.Contained4(chain));
+            AvText.Set(title, MfdStrings.Extras.Contained(chain));
             AvTip.Set(Rect, subText);
             styledGen = -1;
             Restyle();
@@ -279,7 +286,7 @@ internal static class SpookMenuPage
             Color s2 = AvStyleHost.FuiColor("surface", AvTheme.Surface);
             Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
             Color accent = armed ? AvInk.State(AvState.Danger)
-                : chain == 4 ? AvInk.State(AvState.Ready)
+                : chain == Monsters.Length ? AvInk.State(AvState.Ready)
                 : chain > 0 ? AvInk.Select : AvInk.State(AvState.Info);
 
             frame.Paint(s2, Color.clear);

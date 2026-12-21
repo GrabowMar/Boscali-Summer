@@ -18,6 +18,7 @@ internal static class UnitControlTests
         RunWeaponGroupPlannerTests();
         RunLeaseAndKillCreditTests();
         RunSwitchTransitionTests();
+        RunOnFootTests();
 
         TestRunner.EndSuite();
     }
@@ -1523,5 +1524,90 @@ internal static class UnitControlTests
         }
 
         return pos;
+    }
+
+    private static void RunOnFootTests()
+    {
+        TestRunner.Run("OnFootMotion: accelerates to the wished speed, brakes on the ground, coasts in the air", () =>
+        {
+            float vx = 0f, vz = 0f;
+            float seconds = 0f;
+            while (vz < OnFootMotion.WalkSpeed - 1e-4f && seconds < 2f)
+            {
+                OnFootMotion.Accelerate(ref vx, ref vz, 0f, 1f, OnFootMotion.WalkSpeed, true, 1f / 60f);
+                seconds += 1f / 60f;
+            }
+            TestRunner.AssertNear(OnFootMotion.WalkSpeed / OnFootMotion.GroundAccel, seconds, 2f / 60f, "walk speed reached in speed/accel");
+            for (int i = 0; i < 120; i++) OnFootMotion.Accelerate(ref vx, ref vz, 0f, 3f, OnFootMotion.WalkSpeed, true, 1f / 60f);
+            TestRunner.AssertNear(OnFootMotion.WalkSpeed, vz, 1e-3f, "a long stick push never overshoots the wished speed");
+            TestRunner.AssertNear(0f, vx, 1e-5f, "no sideways drift");
+
+            float airX = 3f, airZ = 4f;
+            OnFootMotion.Accelerate(ref airX, ref airZ, 0f, 0f, OnFootMotion.WalkSpeed, false, .5f);
+            TestRunner.Assert(airX == 3f && airZ == 4f, "no input in the air keeps the momentum");
+
+            for (int i = 0; i < 60; i++) OnFootMotion.Accelerate(ref vx, ref vz, 0f, 0f, OnFootMotion.WalkSpeed, true, 1f / 60f);
+            TestRunner.Assert(vx == 0f && vz == 0f, "no input on the ground stops the pilot within a second");
+        });
+
+        TestRunner.Run("OnFootMotion: sprint stamina drains, winds the pilot, and refills after a rest", () =>
+        {
+            float stamina = 1f, rested = 0f;
+            bool winded = false;
+            float sprinted = 0f;
+            while (OnFootMotion.CanSprint(stamina, winded) && sprinted < 20f)
+            {
+                stamina = OnFootMotion.Stamina(stamina, true, ref rested, ref winded, .1f);
+                sprinted += .1f;
+            }
+            TestRunner.AssertNear(1f / OnFootMotion.SprintDrain, sprinted, .15f, "a full bar lasts 1/drain seconds");
+            TestRunner.Assert(winded, "running the bar dry winds the pilot");
+
+            stamina = OnFootMotion.Stamina(stamina, false, ref rested, ref winded, OnFootMotion.RegenDelay * .5f);
+            TestRunner.AssertNear(0f, stamina, 1e-6f, "nothing comes back before the rest delay");
+            float rest = 0f;
+            while (winded && rest < 10f)
+            {
+                stamina = OnFootMotion.Stamina(stamina, false, ref rested, ref winded, .05f);
+                rest += .05f;
+            }
+            TestRunner.Assert(!winded && stamina >= OnFootMotion.SprintRecover, "sprint unlocks once the bar is back to the recover mark");
+            TestRunner.Assert(!OnFootMotion.CanSprint(0f, false), "an empty bar cannot sprint");
+        });
+
+        TestRunner.Run("OnFootMotion: steps land every stride, the bob dips on each and the spring settles", () =>
+        {
+            float phase = 0f;
+            int steps = 0;
+            for (int i = 0; i < 100; i++)
+            {
+                if (OnFootMotion.Step(ref phase, .1f, OnFootMotion.WalkStride)) steps++;
+                TestRunner.Assert(phase >= 0f && phase < 2f, "phase wraps every two steps");
+            }
+            TestRunner.AssertEqual(6, steps, "ten metres at a 1.6 m stride");
+
+            OnFootMotion.Bob(0f, .04f, out float side0, out float low);
+            OnFootMotion.Bob(.5f, .04f, out float sideHalf, out float high);
+            TestRunner.AssertNear(-.04f, low, 1e-6f, "head lowest as the foot lands");
+            TestRunner.AssertNear(0f, high, 1e-6f, "head back up between steps");
+            TestRunner.AssertNear(0f, side0, 1e-6f, "centred as the foot lands");
+            TestRunner.Assert(sideHalf > 0f, "sways between steps");
+
+            float x = -.3f, v = 0f;
+            for (int i = 0; i < 120; i++)
+            {
+                OnFootMotion.Spring(ref x, ref v, 0f, 4f, 1f / 60f);
+                TestRunner.Assert(x <= 1e-4f, "critically damped: no overshoot");
+            }
+            TestRunner.AssertNear(0f, x, 1e-3f, "settled after two seconds");
+        });
+
+        TestRunner.Run("OnFootMotion: floors sound like their material", () =>
+        {
+            TestRunner.AssertEqual(OnFootSurface.Wood, OnFootMotion.Surface("Christmas wood-floor"), "wood");
+            TestRunner.AssertEqual(OnFootSurface.Metal, OnFootMotion.Surface("Christmas Metal Grating"), "metal, any case");
+            TestRunner.AssertEqual(OnFootSurface.Snow, OnFootMotion.Surface("Christmas snow"), "snow");
+            TestRunner.AssertEqual(OnFootSurface.Snow, OnFootMotion.Surface(null), "unknown crunches like snow");
+        });
     }
 }

@@ -15,8 +15,48 @@ internal static class SpooktoberPatches
         typeof(FallenAcePilotGunPatch), typeof(FallenAcePilotDamagePatch), typeof(FallenAceEjectionPatch),
         typeof(FallenAcePhantomPatch), typeof(FallenAceTargetPatch),
         typeof(KaijuPrefabPatch),
-        typeof(HellMapColourPatch), typeof(HellAirbaseMapColourPatch)
+        typeof(HellMapColourPatch), typeof(HellAirbaseMapColourPatch),
+        typeof(ChristmasPilotUpdatePatch), typeof(ChristmasPilotFixedUpdatePatch), typeof(ChristmasSleighPhysicsPatch),
+        typeof(ChristmasNightPatch)
     };
+}
+
+// Night at the North Pole for the pilot there: laid over the level's lighting right after LevelInfo writes it each frame.
+[HarmonyPatch(typeof(LevelInfo), "UpdateVisuals")]
+internal static class ChristmasNightPatch
+{
+    private static void Postfix(LevelInfo __instance)
+    {
+        try { NorthPoleNight.Apply(__instance); }
+        catch (Exception e) { PatchGuard.Report("Spooktober.ChristmasNight", e); }
+    }
+}
+
+// The live sleigh flies on rails (ChristmasBoss.FlySleigh); jointed complex physics would tear its parts off under the forced
+// velocity, so it stays merged until it is shot down. The wreck falls with full physics.
+[HarmonyPatch]
+internal static class ChristmasSleighPhysicsPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSetComplexPhysics;
+    private static bool Prepare() => TargetMethod() != null;
+    private static bool Prefix(Aircraft __instance) => !ChristmasBoss.FliesOnRails(__instance);
+}
+
+// The pilot walking the North Pole has left the cockpit: the frozen aircraft takes no stick, throttle or trigger.
+[HarmonyPatch]
+internal static class ChristmasPilotUpdatePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.PilotPlayerStateUpdateState;
+    private static bool Prepare() => TargetMethod() != null;
+    private static bool Prefix(Pilot pilot) => !NorthPole.HoldsPilot(pilot);
+}
+
+[HarmonyPatch]
+internal static class ChristmasPilotFixedUpdatePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.PilotPlayerStateFixedUpdateState;
+    private static bool Prepare() => TargetMethod() != null;
+    private static bool Prefix(Pilot pilot) => !NorthPole.HoldsPilot(pilot);
 }
 
 [HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]

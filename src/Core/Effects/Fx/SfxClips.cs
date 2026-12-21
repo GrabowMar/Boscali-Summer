@@ -172,6 +172,15 @@ internal static class SfxClips
         state["audioRejected"] = rejected;
     }
 
+    // Drops one decoded cue (its next Get decodes it again): for cues a feature uses only while it runs.
+    internal static void Forget(string name)
+    {
+        if (name == null || !clips.TryGetValue(name, out Cached cached)) return;
+        if (!cached.FromBundle && cached.Resource != null) AssetStore.ReleaseWav(cached.Resource);
+        decodedBytes -= cached.Bytes;
+        clips.Remove(name);
+    }
+
     internal static void Clear()
     {
         foreach (Cached cached in clips.Values)

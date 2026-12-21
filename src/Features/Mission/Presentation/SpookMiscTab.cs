@@ -19,7 +19,7 @@ internal sealed class SpookMiscTab : IMiscTab
     public AvIcon Icon(int tab) => AvIcon.Skull;
     public string Label(int tab) => "Spooktober";
     public string Title(int tab) => MfdStrings.Extras.Title;
-    public string Help(int tab) => "Four seasonal encounters. Kaiju defeats count for every pilot. Other encounters are solo only.";
+    public string Help(int tab) => "Five seasonal encounters. Kaiju defeats count for every pilot. Other encounters are solo only.";
 
     public void Build(int tab, int page, AvFlow flow, AvConsole console) =>
         SpookMenuPage.Build(page, flow, console, new SpookConsole(console, page), kaijuAvailable, gigaflyAvailable);

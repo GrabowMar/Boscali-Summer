@@ -39,6 +39,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     internal readonly TurretWeaponController Weapons = new TurretWeaponController();
     internal readonly HomeAircraftHoldController HomeAircraft = new HomeAircraftHoldController();
     internal readonly KillCreditTracker KillCredit = new KillCreditTracker();
+    internal readonly OnFootController OnFoot = new OnFootController();
 
     // Local player active possession state
     private Unit localControlledUnit;
@@ -120,11 +121,14 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         net = netService;
         Instance = this;
         UnitControlState.Bind(this);
+        OnFootState.Bind(OnFoot);
     }
 
     public void Teardown()
     {
         ForceCleanupAll("teardown");
+        OnFoot.End();
+        OnFootState.Unbind(OnFoot);
         UnitControlState.Unbind();
         HomeAircraft.Reset();
         if (ReferenceEquals(Instance, this)) Instance = null;
@@ -135,6 +139,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     public void ResetForScene()
     {
         ForceCleanupAll("scene-reset");
+        OnFoot.End();
         if (net != null) net.ResetForScene();
         UnitControlPresenter p = UnitControlPresenter.Instance;
         if (p != null) p.ResetForScene();
@@ -297,9 +302,13 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             hudSnapshot.Clear();
             UnitControlState.SetFireControlMapActive(false);
 
+            // Climbed in on foot: climb out on foot beside it. Leaving for good (a new aircraft, the menus) ends the walk.
+            bool dismount = wasSurface && OnFoot.Active && !skipAnim;
+            if (skipAnim && OnFoot.Active) OnFoot.End();
+
             // A lost unit keeps the view on its wreck for a moment; the aircraft hold and the HUD suppression stay meanwhile.
             UnitControlPresenter presenter = UnitControlPresenter.Instance;
-            if (wasSurface && !wasPending && !skipAnim && reason == LostReason && releasingUnit != null &&
+            if (!dismount && wasSurface && !wasPending && !skipAnim && reason == LostReason && releasingUnit != null &&
                 presenter != null && presenter.HoldWreck(releasingUnit))
             {
                 wreckUntil = Time.unscaledTime + UnitControlCameraState.WreckSeconds;
@@ -310,7 +319,13 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
                 return;
             }
 
-            if (wasSurface) ReturnCamera(skipAnim);
+            if (dismount)
+            {
+                if (presenter != null) presenter.DetachSurfaceUnit(null, false, () => OnFoot.Dismount(releasingUnit));
+                else OnFoot.Dismount(releasingUnit);
+                HomeAircraft.End();
+            }
+            else if (wasSurface) ReturnCamera(skipAnim);
             else HomeAircraft.End();
 
             if (!skipAnim && !string.IsNullOrEmpty(reason) && reason != "user")
@@ -453,7 +468,8 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     private bool BeginSurfacePossession(Unit unit, UnitControlKind kind, NuclearOption.Networking.Player localPlayer)
     {
         bool fromMap = DynamicMap.mapMaximized;
-        Unit previousUnit = IsPossessing ? localControlledUnit : localPlayer.Aircraft;
+        bool onFoot = OnFoot.Walking;
+        Unit previousUnit = IsPossessing ? localControlledUnit : onFoot ? null : localPlayer.Aircraft;
         uint unitId = unit.persistentID.Id;
 
         // If already possessing another surface unit, clean up previous session before switching
@@ -506,7 +522,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         UnitControlState.NotifyLocalPossessionEntered(kind);
 
         // Hold player's live aircraft in orbit/hover if flying
-        if (settings != null && settings.HoldOwnAircraftOnPossess.Value &&
+        if (!OnFoot.Active && settings != null && settings.HoldOwnAircraftOnPossess.Value &&
             localPlayer.Aircraft != null && !localPlayer.Aircraft.disabled && !HomeAircraft.IsActive)
         {
             HomeAircraft.Begin(localPlayer.Aircraft);
@@ -519,12 +535,14 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         localInput = default;
         localInput.TurretStance = InitialStance();
         SubscribeUnitLifecycle(unit);
+        if (onFoot) OnFoot.Board(unit);
 
         Transform opticMount = Weapons.GetPreferredOpticMount(unitId);
         SurfaceUnitKind surfaceKind = ToSurfaceKind(kind);
         UnitControlPresenter presenter = !Application.isBatchMode ? UnitControlPresenter.Instance : null;
 
-        if (presenter != null && settings != null && settings.SwitchTransitionAnimation.Value)
+        // On foot the unit is right there: a cut (behind the walker's blink), no aerial swoop.
+        if (!onFoot && presenter != null && settings != null && settings.SwitchTransitionAnimation.Value)
         {
             pendingTransitionTarget = unit;
             presenter.BeginTransition(
@@ -599,6 +617,8 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
 
     private void Update()
     {
+        if (OnFoot.Active && settings != null)
+            OnFoot.Tick(this, !IsTypingOrMenuBlocked() && !DynamicMap.mapMaximized, settings.OnFootUseKey.Value, settings.ReleaseControlKey.Value);
         if (!Available) return;
 
         float now = Time.unscaledTime;

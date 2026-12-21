@@ -147,6 +147,85 @@ internal static class AnomalyDomainTests
             TestRunner.AssertEqual("v3;b=0", roundTrip.Save(), "Reset saves as v3;b=0");
         });
 
+        TestRunner.Run("SpookProgress keeps Christmas out of the shared mask and loads it from the best round", () =>
+        {
+            var p = new SpookProgress();
+            TestRunner.Assert(p.RecordDefeat(SpookBoss.Christmas) && !p.RecordDefeat(SpookBoss.Christmas), "Christmas records once");
+            TestRunner.AssertEqual("v3;b=0", p.Save(), "Christmas kept out of shared v3 mask");
+            SpookProgress loaded = SpookProgress.Load("v3;b=7", christmas: ChristmasRules.Contained(ChristmasRules.ContainRound));
+            TestRunner.Assert(loaded.Beaten(SpookBoss.Christmas) && loaded.ChainLevel == 4, "Christmas loads beside the shared bosses");
+            TestRunner.Assert(!SpookProgress.Load("", christmas: ChristmasRules.Contained(ChristmasRules.ContainRound - 1)).Beaten(SpookBoss.Christmas),
+                "a best round short of containment loads unbeaten");
+            loaded.RecordDefeat(SpookBoss.Gigafly);
+            TestRunner.AssertEqual(5, loaded.ChainLevel, "all 5 anomalies beaten");
+        });
+
+        TestRunner.Run("ChristmasRules: Santa always catches, rounds only grow, bombers from round 4", () =>
+        {
+            foreach (float jet in new[] { 0f, 120f, 250f, 340f })
+            {
+                // Pilot flees straight away from a Santa starting at the chase distance; Santa must close within five minutes.
+                float gap = ChristmasRules.ChaseStartDistance, t = 0f;
+                const float dt = 0.1f;
+                while (gap > ChristmasRules.CatchRadius && t < 300f)
+                {
+                    gap += (jet - ChristmasRules.SantaSpeed(t, jet)) * dt;
+                    t += dt;
+                }
+                TestRunner.Assert(gap <= ChristmasRules.CatchRadius, "Santa catches a pilot fleeing at " + jet + " m/s (gap " + gap + " m after " + t + " s)");
+                TestRunner.Assert(ChristmasRules.SantaSpeed(0f, jet) < Math.Max(jet, 90f), "Santa starts slower than the jet at " + jet + " m/s");
+            }
+
+            TestRunner.AssertEqual(0, ChristmasRules.ElvesInRound(0), "no elves before round 1");
+            for (int r = 1; r < 60; r++)
+            {
+                TestRunner.Assert(ChristmasRules.ElvesInRound(r + 1) >= ChristmasRules.ElvesInRound(r), "round " + (r + 1) + " has no fewer elves");
+                TestRunner.Assert(ChristmasRules.ElfHits(r) >= 1 && ChristmasRules.ElfSpeed(r) <= 7.5f, "round " + r + " elves stay killable and catchable");
+                TestRunner.Assert(ChristmasRules.BombersInRound(r) <= ChristmasRules.ElvesInRound(r), "round " + r + " bombers fit in the round");
+                TestRunner.Assert(r >= 4 || ChristmasRules.BombersInRound(r) == 0, "no bombers before round 4");
+            }
+            TestRunner.Assert(ChristmasRules.BombersInRound(4) > 0, "bombers arrive in round 4");
+            TestRunner.Assert(!ChristmasRules.Contained(ChristmasRules.ContainRound - 1) && ChristmasRules.Contained(ChristmasRules.ContainRound),
+                "Santa is contained at round " + ChristmasRules.ContainRound);
+        });
+
+        TestRunner.Run("ChristmasRules: elf kinds fit their round and Santa always dies to one gun load", () =>
+        {
+            for (int r = 1; r < 80; r++)
+            {
+                int kinds = ChristmasRules.BombersInRound(r) + ChristmasRules.ThrowersInRound(r) + ChristmasRules.BrutesInRound(r);
+                TestRunner.Assert(kinds <= ChristmasRules.ElvesInRound(r), "round " + r + " kinds (" + kinds + ") fit in " + ChristmasRules.ElvesInRound(r));
+                TestRunner.Assert(r >= 2 || ChristmasRules.ThrowersInRound(r) == 0, "no throwers in round 1");
+                TestRunner.Assert(r >= 3 || ChristmasRules.BrutesInRound(r) == 0, "no brutes before round 3");
+                TestRunner.Assert(ChristmasRules.BruteHits(r) > ChristmasRules.ElfHits(r), "round " + r + " brutes outlast elves");
+                TestRunner.Assert(ChristmasRules.GiantInRound(r) == (r % ChristmasRules.ContainRound == 0), "Santa comes every " + ChristmasRules.ContainRound + " rounds");
+            }
+            TestRunner.Assert(ChristmasRules.ThrowersInRound(2) > 0 && ChristmasRules.BrutesInRound(3) > 0, "throwers from round 2, brutes from round 3");
+            TestRunner.Assert(ChristmasRules.GiantInRound(ChristmasRules.ContainRound), "Santa guards the containment round");
+            foreach (int gun in new[] { 0, 150, 400, 1200, 5000 })
+            {
+                int first = ChristmasRules.GiantHits(ChristmasRules.ContainRound, gun);
+                TestRunner.Assert(first >= 120 && first <= 500, "first Santa (" + first + " hits) stays in range for a " + gun + "-round gun");
+                TestRunner.Assert(gun == 0 || first <= Math.Max(gun * 0.4f, 120f) + 0.5f, "a full " + gun + "-round load kills him");
+                TestRunner.Assert(ChristmasRules.GiantHits(ChristmasRules.ContainRound * 2, gun) > first, "the second Santa is tougher");
+            }
+            TestRunner.AssertEqual(1f, ChristmasRules.HitWeight(35f, 0f, 1f), "a bullet counts one");
+            TestRunner.AssertEqual(0f, ChristmasRules.HitWeight(0f, 0f, 1f), "nothing counts nothing");
+            TestRunner.AssertEqual(0.25f, ChristmasRules.HitWeight(0f, 25000f, 0.017f), "a 30 mm splash counts a quarter");
+            TestRunner.AssertEqual(10f, ChristmasRules.HitWeight(0f, 25000f, 1f), "a missile at the centre counts ten");
+            TestRunner.Assert(ChristmasRules.HitWeight(0f, 25000f, 0.3f) > 1f && ChristmasRules.HitWeight(0f, 25000f, 0.3f) < 10f, "a near miss counts in between");
+        });
+
+        TestRunner.Run("ChristmasRules: the rail-flown sleigh goes down on hull, not only on a pilot kill", () =>
+        {
+            TestRunner.Assert(!ChristmasRules.SleighDown(ChristmasRules.Hull(800f, 800f)), "a fresh sleigh flies");
+            TestRunner.Assert(!ChristmasRules.SleighDown(ChristmasRules.Hull(0f, 0f)), "an unknown spawn strength never downs it");
+            TestRunner.Assert(!ChristmasRules.SleighDown(ChristmasRules.Hull(520f, 800f)), "35% damage still flies");
+            TestRunner.Assert(ChristmasRules.SleighDown(ChristmasRules.Hull(480f, 800f)), "40% damage brings it down");
+            TestRunner.Assert(ChristmasRules.SleighDown(ChristmasRules.Hull(-50f, 800f)), "shredded parts bring it down");
+            TestRunner.AssertEqual(1f, ChristmasRules.Hull(900f, 800f), "hull never reads above full");
+        });
+
         TestRunner.EndSuite();
     }
 }

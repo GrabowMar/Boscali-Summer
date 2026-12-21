@@ -160,6 +160,7 @@
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/AceRules.cs" Link="Features/Mission/Domain/AceRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/AresMath.cs" Link="Features/Mission/Domain/AresMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/SpookModels.cs" Link="Features/Mission/Domain/SpookModels.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/ChristmasRules.cs" Link="Features/Mission/Domain/ChristmasRules.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsCatalog.cs" Link="Features/Multiplayer/Domain/CommsCatalog.cs" />
     <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsBoard.cs" Link="Features/Multiplayer/Domain/CommsBoard.cs" />
@@ -186,6 +187,7 @@
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/WeaponGroupPlanner.cs" Link="Features/Wing/Domain/UnitControl/WeaponGroupPlanner.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/UnitControlLeaseBook.cs" Link="Features/Wing/Domain/UnitControl/UnitControlLeaseBook.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/SwitchTransitionMath.cs" Link="Features/Wing/Domain/UnitControl/SwitchTransitionMath.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/OnFootMotion.cs" Link="Features/Wing/Domain/UnitControl/OnFootMotion.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsDefinitions.cs" Link="Features/Support/Domain/OpsDefinitions.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsOrders.cs" Link="Features/Support/Domain/OpsOrders.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsPlanner.cs" Link="Features/Support/Domain/OpsPlanner.cs" />

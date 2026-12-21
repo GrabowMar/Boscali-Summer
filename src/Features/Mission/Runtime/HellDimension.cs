@@ -23,11 +23,6 @@ internal static class HellDimension
     private static readonly List<Unit> anchors = new List<Unit>(), guards = new List<Unit>();
     private static readonly List<Vector3> anchorLocals = new List<Vector3>();
     private static readonly List<GameObject> beacons = new List<GameObject>();
-    private static readonly List<(float x, float z)> airbaseScratch = new List<(float x, float z)>();
-    private static readonly Dictionary<Renderer, bool> concealedClouds = new Dictionary<Renderer, bool>();
-    private static readonly Dictionary<Renderer, bool> concealedOverworld = new Dictionary<Renderer, bool>();
-    private static readonly List<(Terrain Terrain, bool Heightmap, bool Trees)> concealedTerrains = new List<(Terrain, bool, bool)>();
-    private static readonly List<Renderer> rendererScan = new List<Renderer>();
 
     private static GameObject root, sky;
     private static Mesh groundMesh, skyMesh;
@@ -53,7 +48,7 @@ internal static class HellDimension
         return at.y > -500f && at.y < HellRules.DimensionCeiling && at.x * at.x + at.z * at.z < radius * radius;
     }
 
-    internal static int HiddenCloudRenderers => concealedClouds.Count;
+    internal static int HiddenCloudRenderers => PocketWarp.HiddenCloudRenderers;
     internal static int Broken { get; private set; }
     internal static int Remaining => Built ? HellRules.Anchors - Broken : 0;
     internal static IReadOnlyList<Unit> Anchors => anchors;
@@ -78,8 +73,7 @@ internal static class HellDimension
             Inside = true;
             nextWarning = now + 45f;
             nextFeed = 0f;
-            CacheAndHideNativeClouds();
-            CacheAndHideOverworld();
+            PocketWarp.Conceal(root.transform);
 
             PlaceAtEntry(host);
             FallenAce.Announce("THE RIFT HAS SEALED · BREAK ALL THREE ANCHORS TO ESCAPE");
@@ -160,7 +154,7 @@ internal static class HellDimension
             Vector3 to = new Vector3(folded.X, folded.Y, folded.Z);
             Vector3 inward = new Vector3(-to.x, 0f, -to.z);
             Quaternion heading = Quaternion.LookRotation(inward.sqrMagnitude > 1f ? inward : Vector3.forward, Vector3.up);
-            Move(traveller, root.transform.TransformPoint(to), heading);
+            PocketWarp.Move(traveller, root.transform.TransformPoint(to), heading);
             SpookAudio.Play(SpookAudio.Gate, .75f);
             FallenAce.Announce("THE SKY FOLDS BACK · " + Remaining + " ANCHORS REMAIN");
             nextWarning = now + 45f;
@@ -178,7 +172,7 @@ internal static class HellDimension
     {
         Vector3 entryLocal = new Vector3(-850f, 760f, -HellRules.DimensionRadius * .56f);
         Quaternion entryHeading = Quaternion.LookRotation(new Vector3(.18f, 0f, 1f), Vector3.up);
-        Move(aircraft, root.transform.TransformPoint(entryLocal), entryHeading);
+        PocketWarp.Move(aircraft, root.transform.TransformPoint(entryLocal), entryHeading);
     }
 
     private static void OnAnchorEscalation(float now, int brokenCount)
@@ -222,31 +216,7 @@ internal static class HellDimension
         root = new GameObject("Hell Dimension");
         if (Datum.origin != null) root.transform.SetParent(Datum.origin, false);
 
-        TheaterFrame.Invalidate();
-        Vector2 span = TheaterFrame.Resolve();
-        airbaseScratch.Clear();
-        if (FactionRegistry.airbaseLookup != null)
-        {
-            foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
-            {
-                if (ab != null && ab.center != null)
-                {
-                    GlobalPosition gp = ab.center.position.ToGlobalPosition();
-                    airbaseScratch.Add((gp.x, gp.z));
-                }
-            }
-        }
-        GlobalPosition gateGlobal = gateWorld.ToGlobalPosition();
-        HellRules.PickFarCorner(span.x, span.y, gateGlobal.x, gateGlobal.z, airbaseScratch, HellRules.DimensionRadius,
-            out float cx, out float cz);
-
-        Vector3 cornerLocal = new GlobalPosition(cx, 0f, cz).ToLocalPosition();
-        float maxCornerTerrainY = ProbeMaxCornerTerrain(cornerLocal);
-        cornerLocal.y = Mathf.Clamp(
-            Mathf.Max(Datum.LocalSeaY + 120f, maxCornerTerrainY + 140f),
-            Datum.LocalSeaY + 120f,
-            Datum.LocalSeaY + 1800f);
-        root.transform.position = cornerLocal;
+        root.transform.position = PocketWarp.FarCorner(gateWorld, HellRules.DimensionRadius, 140f, 1800f);
 
         Broken = announcedBroken = 0;
         collapseEnd = nextCollapsePulse = 0f;
@@ -293,29 +263,6 @@ internal static class HellDimension
 
         Physics.SyncTransforms();
         growth = HellGrowth.CreateHell(root.transform, 666, HellRules.DimensionRadius, anchorLocals);
-    }
-
-    private static float ProbeMaxCornerTerrain(Vector3 centerLocal)
-    {
-        float maxY = Datum.LocalSeaY;
-        ProbePoint(centerLocal, ref maxY);
-        float rInner = HellRules.DimensionRadius * 0.42f;
-        float rOuter = HellRules.DimensionRadius * 0.80f;
-        for (int i = 0; i < 8; i++)
-        {
-            float a = i * (Mathf.PI * 0.25f) + 30f * Mathf.Deg2Rad;
-            float cos = Mathf.Cos(a), sin = Mathf.Sin(a);
-            ProbePoint(centerLocal + new Vector3(cos * rInner, 0f, sin * rInner), ref maxY);
-            ProbePoint(centerLocal + new Vector3(cos * rOuter, 0f, sin * rOuter), ref maxY);
-        }
-        return maxY;
-
-        static void ProbePoint(Vector3 probe, ref float highest)
-        {
-            Vector3 from = new Vector3(probe.x, Datum.LocalSeaY + 9000f, probe.z);
-            if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, 18000f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
-                if (hit.point.y > highest) highest = hit.point.y;
-        }
     }
 
     private static void SpawnAnchorPerimeter(Spawner spawner, Vector3 centerWorld, int anchorIndex)
@@ -671,24 +618,13 @@ internal static class HellDimension
         return at;
     }
 
-    private static void Move(Aircraft aircraft, Vector3 at, Quaternion heading)
-    {
-        Transform attitude = aircraft.cockpit != null && aircraft.cockpit.xform != null ? aircraft.cockpit.xform : aircraft.transform;
-        AircraftParameters parameters = aircraft.GetAircraftParameters();
-        float maximum = parameters != null && parameters.maxSpeed > 0f ? Mathf.Clamp(parameters.maxSpeed * .8f, 60f, 300f) : 300f;
-        float speed = Mathf.Clamp(aircraft.rb != null ? aircraft.rb.linearVelocity.magnitude : 0f, Mathf.Min(180f, maximum), maximum);
-        FallenAce.Relocate(aircraft, at, heading * Quaternion.Inverse(attitude.rotation), heading * Vector3.forward * speed);
-        Physics.SyncTransforms();
-    }
-
     internal static void Clear(bool returnPilot)
     {
         if (returnPilot && Inside && traveller != null && !traveller.disabled &&
             GameManager.GetLocalAircraft(out Aircraft current) && current == traveller)
-            Move(traveller, returnAt.ToLocalPosition(), returnHeading);
+            PocketWarp.Move(traveller, returnAt.ToLocalPosition(), returnHeading);
         Inside = false;
-        RestoreNativeClouds();
-        RestoreOverworld();
+        PocketWarp.Reveal();
         traveller = null;
         SetPropFog(false);
         if (root != null) root.SetActive(false);
@@ -741,103 +677,6 @@ internal static class HellDimension
             prop.SetFloat("_FogDensity", density);
             prop.SetColor("_FogColor", fog);
         }
-    }
-
-    private static void CacheAndHideNativeClouds()
-    {
-        if (concealedClouds.Count > 0) return;
-        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-        WeatherState.NativeCloudsHeld = true;
-        if (level != null) level.SetCloudRenderingMode(false);
-        CloudLayer layer = level != null ? level.cloudLayer : null;
-        if (layer == null) return;
-
-        HideFrom(layer.gameObject);
-        HideRenderer(layer.cloudRenderer);
-        if (layer.cloudSystem != null) HideFrom(layer.cloudSystem.gameObject);
-        if (layer.distantCloudSystem != null) HideFrom(layer.distantCloudSystem.gameObject);
-        if (layer.flyThroughSystem != null) HideFrom(layer.flyThroughSystem.gameObject);
-
-        static void HideFrom(GameObject go)
-        {
-            rendererScan.Clear();
-            go.GetComponentsInChildren(true, rendererScan);
-            for (int i = 0; i < rendererScan.Count; i++) HideRenderer(rendererScan[i]);
-            rendererScan.Clear();
-        }
-
-        static void HideRenderer(Renderer renderer)
-        {
-            if (renderer == null) return;
-            if (!concealedClouds.ContainsKey(renderer)) concealedClouds.Add(renderer, renderer.forceRenderingOff);
-            renderer.forceRenderingOff = true;
-        }
-    }
-
-    private static void RestoreNativeClouds()
-    {
-        WeatherState.NativeCloudsHeld = false;
-        foreach (KeyValuePair<Renderer, bool> pair in concealedClouds)
-            if (pair.Key != null) pair.Key.forceRenderingOff = pair.Value;
-        concealedClouds.Clear();
-    }
-
-    private static void CacheAndHideOverworld()
-    {
-        if (concealedOverworld.Count == 0)
-        {
-            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            if (level != null)
-            {
-                if (level.LoadedMapSettings != null) HideFrom(level.LoadedMapSettings.gameObject);
-                if (level.ocean != null) HideFrom(level.ocean);
-                if (level.waterPlane != null) HideFrom(level.waterPlane.gameObject);
-            }
-        }
-        if (concealedTerrains.Count == 0)
-        {
-            Terrain[] terrains = Terrain.activeTerrains;
-            if (terrains != null)
-            {
-                for (int i = 0; i < terrains.Length; i++)
-                {
-                    Terrain t = terrains[i];
-                    if (t == null) continue;
-                    concealedTerrains.Add((t, t.drawHeightmap, t.drawTreesAndFoliage));
-                    t.drawHeightmap = false;
-                    t.drawTreesAndFoliage = false;
-                }
-            }
-        }
-
-        static void HideFrom(GameObject go)
-        {
-            rendererScan.Clear();
-            go.GetComponentsInChildren(true, rendererScan);
-            for (int i = 0; i < rendererScan.Count; i++)
-            {
-                Renderer r = rendererScan[i];
-                if (r == null || (root != null && r.transform.IsChildOf(root.transform))) continue;
-                if (!concealedOverworld.ContainsKey(r)) concealedOverworld.Add(r, r.forceRenderingOff);
-                r.forceRenderingOff = true;
-            }
-            rendererScan.Clear();
-        }
-    }
-
-    private static void RestoreOverworld()
-    {
-        foreach (KeyValuePair<Renderer, bool> pair in concealedOverworld)
-            if (pair.Key != null) pair.Key.forceRenderingOff = pair.Value;
-        concealedOverworld.Clear();
-        for (int i = 0; i < concealedTerrains.Count; i++)
-        {
-            (Terrain t, bool heightmap, bool trees) = concealedTerrains[i];
-            if (t == null) continue;
-            t.drawHeightmap = heightmap;
-            t.drawTreesAndFoliage = trees;
-        }
-        concealedTerrains.Clear();
     }
 
     private static void BurstAt(Vector3 at)
