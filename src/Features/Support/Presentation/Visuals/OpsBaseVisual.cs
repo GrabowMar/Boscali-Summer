@@ -460,7 +460,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 
         ParticleSystemRenderer pr = go.GetComponent<ParticleSystemRenderer>();
         pr.renderMode = ParticleSystemRenderMode.Billboard;
-        pr.sharedMaterial = mat;
+        SmokeFx.Bind(pr, mat);
         pr.shadowCastingMode = ShadowCastingMode.Off;
         pr.receiveShadows = false;
         ps.Play(true);

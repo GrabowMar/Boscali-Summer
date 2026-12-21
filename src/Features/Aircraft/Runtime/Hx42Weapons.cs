@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using NuclearOption.SavedMission;
@@ -1303,7 +1304,7 @@ internal static class Hx42CoilgunGuidance
         if (sharedFlashMesh != null) { Object.Destroy(sharedFlashMesh); sharedFlashMesh = null; }
         if (sharedSmokeCloudMesh != null) { Object.Destroy(sharedSmokeCloudMesh); sharedSmokeCloudMesh = null; }
         if (sharedFlashMat != null) { Object.Destroy(sharedFlashMat); sharedFlashMat = null; }
-        if (sharedSmokeMat != null) { Object.Destroy(sharedSmokeMat); sharedSmokeMat = null; }
+        sharedSmokeMat = null;
         if (sharedSoftRadialTex != null) { Object.Destroy(sharedSoftRadialTex); sharedSoftRadialTex = null; }
     }
 
@@ -1317,7 +1318,7 @@ internal static class Hx42CoilgunGuidance
         if (sharedFlashMat == null)
             sharedFlashMat = CreateUnlitVfxMaterial("HX42_FlakFlashMat", additive: true);
         if (sharedSmokeMat == null)
-            sharedSmokeMat = CreateUnlitVfxMaterial("HX42_FlakSmokeMat", additive: false);
+            sharedSmokeMat = SmokeFx.Puff;
         if (sharedFlashMat == null || sharedSmokeMat == null) return;
 
         flakPoolHost = new GameObject("HX42_CoilgunFlakPool");
@@ -1478,6 +1479,9 @@ internal static class Hx42CoilgunGuidance
         mesh.uv = uvs;
         mesh.colors32 = cols;
         mesh.triangles = tris;
+        // Each lobe lit as its own puff by the smoke shader.
+        mesh.RecalculateNormals();
+        mesh.RecalculateTangents();
         mesh.RecalculateBounds();
         return mesh;
     }
@@ -1617,6 +1621,7 @@ internal sealed class Hx42FlakPoolRunner : MonoBehaviour
         Color sc = new Color(0.10f, 0.105f, 0.115f, smokeAlpha);
         propBlock.SetColor(ShaderIds.BaseColor, sc);
         propBlock.SetColor(ShaderIds.Color, sc);
+        propBlock.SetColor(ShaderIds.TintColor, sc);
         s.SmokeRen.SetPropertyBlock(propBlock);
     }
 }

@@ -15,9 +15,9 @@ internal static class LightPoints
         get
         {
             if (glow != null) return glow;
-            Material puff = SmokeFx.Puff;
-            if (puff == null) return null;
-            glow = new Material(puff) { name = "BoscaliLightPoint", hideFlags = HideFlags.HideAndDontSave };
+            Material additive = GlowFx.Glow;
+            if (additive == null) return null;
+            glow = new Material(additive) { name = "BoscaliLightPoint", hideFlags = HideFlags.HideAndDontSave };
             if (glow.HasProperty(ShaderIds.Blend)) glow.SetFloat(ShaderIds.Blend, 2f);
             if (glow.HasProperty(ShaderIds.DstBlend)) glow.SetFloat(ShaderIds.DstBlend, (float)BlendMode.One);
             const int res = 32;

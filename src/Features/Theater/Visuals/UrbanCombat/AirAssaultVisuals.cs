@@ -379,7 +379,7 @@ internal static class AirAssaultVisuals
 
             var renderer = particles.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
-            renderer.sharedMaterial = SmokeFx.Puff;
+            SmokeFx.Bind(renderer, SmokeFx.Puff);
             renderer.minParticleSize = 0f;
             renderer.maxParticleSize = 0.65f;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

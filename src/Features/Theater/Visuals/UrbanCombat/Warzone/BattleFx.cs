@@ -89,7 +89,6 @@ internal sealed class BattleFx
     private readonly QuadBatch smokeBatch = new QuadBatch("BoscaliSummer.WarzoneSmokeFx", MaxPuffs);
 
     private Texture2D streakTex;
-    private Texture2D denseSmokeTex;
     private Material streakMat;
     private Material glowMat;
     private Material smokeMat;
@@ -469,9 +468,8 @@ internal sealed class BattleFx
         smokeBatch.Release();
         if (streakMat != null) { UnityEngine.Object.Destroy(streakMat); streakMat = null; }
         if (streakTex != null) { UnityEngine.Object.Destroy(streakTex); streakTex = null; }
-        if (denseSmokeTex != null) { UnityEngine.Object.Destroy(denseSmokeTex); denseSmokeTex = null; }
         if (glowMat != null) { UnityEngine.Object.Destroy(glowMat); glowMat = null; }
-        if (smokeMat != null) { UnityEngine.Object.Destroy(smokeMat); smokeMat = null; }
+        smokeMat = null;
     }
 
     private void EmitCustomPuff(Vector3 globalPos, Vector3 vel, float life, float startSize, float endSize, Color color)
@@ -515,47 +513,9 @@ internal sealed class BattleFx
             if (streakMat.HasProperty("_BaseColor")) streakMat.SetColor("_BaseColor", new Color(11f, 11f, 11f, 1f));
             if (streakMat.HasProperty("_Color")) streakMat.SetColor("_Color", new Color(11f, 11f, 11f, 1f));
         }
-        if (smokeMat == null && SmokeFx.Puff != null)
-        {
-            denseSmokeTex = CreateDenseSmokeTexture();
-            smokeMat = new Material(SmokeFx.Puff)
-            {
-                name = "BoscaliSummer.WarzoneSmoke",
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            if (smokeMat.HasProperty("_BaseMap")) smokeMat.SetTexture("_BaseMap", denseSmokeTex);
-            if (smokeMat.HasProperty("_MainTex")) smokeMat.SetTexture("_MainTex", denseSmokeTex);
-            smokeMat.mainTexture = denseSmokeTex;
-        }
+        if (smokeMat == null) smokeMat = SmokeFx.Puff;
     }
 
-    private static Texture2D CreateDenseSmokeTexture()
-    {
-        const int res = 64;
-        var tex = new Texture2D(res, res, TextureFormat.RGBA32, false)
-        {
-            name = "BoscaliSummer.WarzoneDenseSmokeTex",
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear,
-            hideFlags = HideFlags.HideAndDontSave
-        };
-        var px = new Color[res * res];
-        for (int y = 0; y < res; y++)
-        {
-            float v = (y + 0.5f) / res * 2f - 1f;
-            for (int x = 0; x < res; x++)
-            {
-                float u = (x + 0.5f) / res * 2f - 1f;
-                float r = Mathf.Sqrt(u * u + v * v);
-                float rim = 1f - Mathf.SmoothStep(0.42f, 1.0f, r);
-                float billow = 0.78f + 0.22f * Mathf.PerlinNoise(x * 0.23f + 3.1f, y * 0.23f + 7.4f);
-                px[y * res + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(rim * billow));
-            }
-        }
-        tex.SetPixels(px);
-        tex.Apply(false, true);
-        return tex;
-    }
 
     private static Texture2D CreateStreakTexture()
     {
@@ -604,6 +564,8 @@ internal sealed class BattleFx
         public readonly Mesh Mesh;
         private readonly List<Vector3> verts;
         private readonly List<Vector2> uvs;
+        private readonly List<Vector3> normals;
+        private readonly List<Vector4> tangents;
         private readonly List<Color32> colors;
         private readonly List<int> tris;
         private readonly int maxQuads;
@@ -615,6 +577,8 @@ internal sealed class BattleFx
             maxQuads = quadCapacity;
             verts = new List<Vector3>(quadCapacity * 4);
             uvs = new List<Vector2>(quadCapacity * 4);
+            normals = new List<Vector3>(quadCapacity * 4);
+            tangents = new List<Vector4>(quadCapacity * 4);
             colors = new List<Color32>(quadCapacity * 4);
             tris = new List<int>(quadCapacity * 6);
             Mesh = new Mesh { name = name };
@@ -625,6 +589,8 @@ internal sealed class BattleFx
         {
             verts.Clear();
             uvs.Clear();
+            normals.Clear();
+            tangents.Clear();
             colors.Clear();
             tris.Clear();
             Quads = 0;
@@ -640,7 +606,8 @@ internal sealed class BattleFx
             verts.Add(center + rx - uy);
             verts.Add(center + rx + uy);
             verts.Add(center - rx + uy);
-            AddTail(color);
+            // Facing the camera, tangent along the quad's u (w -1 makes the bitangent its v), as particle quads stream them.
+            AddTail(color, Vector3.Cross(up, right), new Vector4(right.x, right.y, right.z, -1f));
         }
 
         public void AddRibbon(Vector3 tail, Vector3 head, Vector3 halfSide, Color color)
@@ -651,13 +618,18 @@ internal sealed class BattleFx
             verts.Add(head - halfSide);
             verts.Add(head + halfSide);
             verts.Add(tail + halfSide);
-            AddTail(color);
+            AddTail(color, Vector3.zero, Vector4.zero);
         }
 
-        private void AddTail(Color color)
+        private void AddTail(Color color, Vector3 normal, Vector4 tangent)
         {
             int b = verts.Count - 4;
             Color32 c = color;
+            for (int i = 0; i < 4; i++)
+            {
+                normals.Add(normal);
+                tangents.Add(tangent);
+            }
             uvs.Add(new Vector2(0f, 0f));
             uvs.Add(new Vector2(1f, 0f));
             uvs.Add(new Vector2(1f, 1f));
@@ -673,6 +645,8 @@ internal sealed class BattleFx
             Mesh.Clear(false);
             Mesh.SetVertices(verts);
             Mesh.SetUVs(0, uvs);
+            Mesh.SetNormals(normals);
+            Mesh.SetTangents(tangents);
             Mesh.SetColors(colors);
             Mesh.SetTriangles(tris, 0, false);
             Mesh.bounds = new Bounds(camLocal, Vector3.one * 20000f);

@@ -217,7 +217,7 @@ internal static class HellGrowth
             rise.z = new ParticleSystem.MinMaxCurve(-0.6f * scale, 0.9f * scale);
             ParticleSystem.EmissionModule emission = ps.emission;
             emission.rateOverTime = 0f;
-            ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = puff;
+            SmokeFx.Bind(ps.GetComponent<ParticleSystemRenderer>(), puff);
             ps.gameObject.SetActive(true);
             ps.Play();
             vents.Add(ps);

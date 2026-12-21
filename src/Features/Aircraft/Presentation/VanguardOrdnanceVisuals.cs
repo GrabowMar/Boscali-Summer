@@ -170,7 +170,6 @@ internal static class VeilCloudFx
 
         private void Update()
         {
-            RefreshSmokeMaterialIfNeeded();
             float now = Time.time;
             if (!emissionStopped && now >= stopEmitAt)
                 StopEmitters();
@@ -254,7 +253,7 @@ internal static class VeilCloudFx
 
         private void BuildSystems(float radius, bool isSnapshot)
         {
-            Material smokeMat = GetSmokeMaterial();
+            Material smokeMat = SmokeFx.Puff;
             Material glowMat = GlowFx.Glow;
             float scale = Mathf.Clamp(FxBus.Scales.Particles, 0.4f, 1.5f);
             Vector3 shapeScale = fastWake ? new Vector3(0.95f, 0.54f, 1.55f) : new Vector3(1.15f, 0.54f, 1.15f);
@@ -509,9 +508,6 @@ internal static class VeilCloudFx
     }
 
     private static readonly Dictionary<uint, CloudView> Live = new Dictionary<uint, CloudView>();
-    private static Texture2D billowTex;
-    private static Material smokeMat;
-    private static bool smokeMatUsesVolume;
 
     internal static void PlayMortarPop(Vector3 worldPos, Vector3 worldDir, Vector3 carrierVelocity)
     {
@@ -523,7 +519,7 @@ internal static class VeilCloudFx
         root.transform.position = worldPos;
         root.transform.rotation = Quaternion.LookRotation(ejectDir, Vector3.up);
 
-        Material mat = GetSmokeMaterial();
+        Material mat = SmokeFx.Puff;
         Material glow = GlowFx.Glow;
         Vector3 localOrigin = Datum.origin.InverseTransformPoint(worldPos);
 
@@ -663,156 +659,6 @@ internal static class VeilCloudFx
         foreach (CloudView view in Live.Values)
             if (view != null) UnityEngine.Object.Destroy(view.gameObject);
         Live.Clear();
-        if (smokeMat != null)
-        {
-            UnityEngine.Object.Destroy(smokeMat);
-            smokeMat = null;
-        }
-        if (billowTex != null)
-        {
-            UnityEngine.Object.Destroy(billowTex);
-            billowTex = null;
-        }
-        smokeMatUsesVolume = false;
-    }
-
-    private static Material GetSmokeMaterial()
-    {
-        if (smokeMat == null)
-        {
-            Texture2D tex = EnsureBillowTexture();
-            Shader fallback = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (fallback == null) fallback = Shader.Find("Sprites/Default");
-            if (fallback == null) return SmokeFx.Puff;
-
-            smokeMat = new Material(fallback) { name = "BoscaliSummer.VeilSmokeMat" };
-            ApplySmokeMaterialShader(smokeMat, tex);
-            return smokeMat;
-        }
-        RefreshSmokeMaterialIfNeeded();
-        return smokeMat;
-    }
-
-    private static void RefreshSmokeMaterialIfNeeded()
-    {
-        if (smokeMat == null || smokeMatUsesVolume == SmokeVolume.IsActive) return;
-        ApplySmokeMaterialShader(smokeMat, EnsureBillowTexture());
-    }
-
-    private static void ApplySmokeMaterialShader(Material mat, Texture2D tex)
-    {
-        if (SmokeVolume.ConfigureVolumeMaterial(mat, tex, Vector2.one, Vector2.zero, SmokeVolumeRules.ObscurantScreenProfile, Color.white))
-        {
-            smokeMatUsesVolume = true;
-            return;
-        }
-        smokeMatUsesVolume = false;
-        Shader fallback = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-        if (fallback == null) fallback = Shader.Find("Sprites/Default");
-        if (fallback == null) return;
-        mat.shader = fallback;
-        mat.renderQueue = (int)RenderQueue.Transparent;
-        mat.SetOverrideTag("RenderType", "Transparent");
-        if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-        if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
-        if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-        if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-        if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
-        if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", (float)CullMode.Off);
-        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        mat.EnableKeyword("_ALPHABLEND_ON");
-        mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
-        if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
-        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-        if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
-    }
-
-    // 256x256 soft feathery multi-lobe smoke puff with internal billow relief so overlapping puffs merge
-    // seamlessly into thick volumetric IR smoke without hard paper-cutout edges.
-    private static Texture2D EnsureBillowTexture()
-    {
-        if (billowTex != null) return billowTex;
-        const int res = 256;
-        billowTex = new Texture2D(res, res, TextureFormat.RGBA32, mipChain: true)
-        {
-            name = "BoscaliSummer.VeilBillowTex",
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear,
-        };
-        var px = new Color[res * res];
-        Vector3[] lobes =
-        {
-            new Vector3( 0.00f,  0.00f, 0.62f),
-            new Vector3(-0.26f,  0.16f, 0.46f),
-            new Vector3( 0.28f,  0.14f, 0.45f),
-            new Vector3(-0.22f, -0.22f, 0.44f),
-            new Vector3( 0.24f, -0.20f, 0.44f),
-            new Vector3( 0.02f,  0.30f, 0.40f),
-            new Vector3(-0.04f, -0.30f, 0.39f),
-        };
-        for (int y = 0; y < res; y++)
-        {
-            float v = (y + 0.5f) / res * 2f - 1f;
-            for (int x = 0; x < res; x++)
-            {
-                float u = (x + 0.5f) / res * 2f - 1f;
-                float edgeR = Mathf.Sqrt(u * u + v * v);
-                if (edgeR >= 0.98f)
-                {
-                    px[y * res + x] = new Color(1f, 1f, 1f, 0f);
-                    continue;
-                }
-
-                float wx = (Fbm(u * 2.5f + 4.1f, v * 2.5f + 1.7f) - 0.5f) * 0.36f;
-                float wy = (Fbm(u * 2.5f + 9.3f, v * 2.5f + 6.2f) - 0.5f) * 0.36f;
-                float wu = u + wx;
-                float wv = v + wy;
-
-                float lobeField = 0f;
-                for (int k = 0; k < lobes.Length; k++)
-                {
-                    float dx = wu - lobes[k].x;
-                    float dy = wv - lobes[k].y;
-                    float d = Mathf.Sqrt(dx * dx + dy * dy) / lobes[k].z;
-                    float falloff = 1f - SmoothRange(0.0f, 1.0f, d);
-                    lobeField = 1f - (1f - lobeField) * (1f - falloff * 0.72f);
-                }
-
-                float detail = Fbm(wu * 4.2f + 17.3f, wv * 4.2f + 11.9f);
-                float fine = Fbm(u * 9.0f + 3.7f, v * 9.0f + 22.1f);
-                float borderFade = 1f - SmoothRange(0.32f, 0.95f, edgeR);
-                float wispy = (0.40f + 0.75f * detail) * (0.72f + 0.38f * fine);
-                float raw = lobeField * wispy * borderFade;
-                float alpha = Mathf.Pow(Mathf.Clamp01(raw * 1.18f), 1.25f);
-
-                // Internal turbulent relief + subtle vertical volumetric gradient so puffs never read flat.
-                float shade = Mathf.Clamp01(0.70f + 0.20f * detail + 0.08f * fine + 0.07f * Mathf.Clamp01(v * 0.5f + 0.5f));
-                px[y * res + x] = new Color(shade, shade, shade, alpha);
-            }
-        }
-        billowTex.SetPixels(px);
-        billowTex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
-        return billowTex;
-    }
-
-    private static float SmoothRange(float edge0, float edge1, float x)
-    {
-        float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
-        return t * t * (3f - 2f * t);
-    }
-
-    private static float Fbm(float x, float y)
-    {
-        float sum = 0f, amp = 0.5f, freq = 1f, norm = 0f;
-        for (int i = 0; i < 4; i++)
-        {
-            sum += Mathf.PerlinNoise(x * freq + 13.7f, y * freq + 29.3f) * amp;
-            norm += amp;
-            freq *= 2.07f;
-            amp *= 0.5f;
-        }
-        return sum / norm;
     }
 
     private static void ConfigureDistanceSort(ParticleSystem ps)

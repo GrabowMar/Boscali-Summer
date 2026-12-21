@@ -99,8 +99,8 @@ internal sealed class EffectsSettings
             SettingsTab.Visuals, "WORLD FX", ClientPreset.Light);
 
         PseudoVolumeSmoke = effects.ClientToggle("PseudoVolumeSmoke", true,
-            "Replace base-game particle smoke with one unified wind- and blast-reactive lit pseudo-volume shader.",
-            "PSEUDO-VOLUME SMOKE", "Unified lit, wind-advected, blast-reactive shader across base-game smoke.",
+            "Draw base-game and mod particle smoke with one lit, soft-edged, blast-reactive smoke shader.",
+            "PSEUDO-VOLUME SMOKE", "One lit, soft-edged, blast-reactive shader for base-game and mod smoke.",
             SettingsTab.Visuals, "WORLD FX", ClientPreset.Light);
 
         NightVisionLook = ctx.Settings("QoL").ClientChoice("NightVisionLook", NvgLook.WhitePhosphor,

@@ -271,7 +271,7 @@ internal sealed class Sa74AftermathFx : MonoBehaviour, ISceneService
         fade.color = gradient;
 
         var renderer = ps.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = material;
+        SmokeFx.Bind(renderer, material);
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         renderer.alignment = ParticleSystemRenderSpace.View;

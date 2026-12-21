@@ -4,8 +4,8 @@ namespace BoscaliSummer.Core.Effects.Fx;
 
 internal static class SmokeVolumeShader
 {
-    public const string BundleResource = "BoscaliSummer.Weather.weatherrain.bundle";
-    public const string ShaderName = "Boscali/PseudoVolumeSmoke";
+    public const string BundleResource = "BoscaliSummer.Fx.smoke.bundle";
+    public const string ShaderName = "Boscali/Smoke";
 
     private static Shader cached;
     private static bool attempted;
@@ -28,16 +28,6 @@ internal static class SmokeVolumeShader
             return found;
         }
         return null;
-    }
-
-    public static void ResetFailed()
-    {
-        if (cached != null && cached.isSupported) return;
-        cached = null;
-        attempted = false;
-        // Never unload a working bundle shared with Features/World (clouds/ocean).
-        if (AssetStore.Bundle(BundleResource) == null)
-            AssetStore.ReleaseBundle(BundleResource, true);
     }
 
     internal static void ClearCache()

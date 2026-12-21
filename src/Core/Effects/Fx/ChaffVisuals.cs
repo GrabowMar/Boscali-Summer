@@ -10,8 +10,6 @@ internal sealed class ChaffVisuals
 
     private Material foil;
     private Mesh strip;
-    private Material puff;
-    private Texture2D soft;
 
     public bool Configure(ParticleSystem particles, Transform origin, float seconds, bool ribbon = false)
     {
@@ -137,38 +135,15 @@ internal sealed class ChaffVisuals
         fade.color = gradient;
 
         var renderer = cloud.GetComponent<ParticleSystemRenderer>();
-        renderer.enabled = EnsurePuff();
+        Material puff = SmokeFx.Puff;
+        renderer.enabled = puff != null;
         if (!renderer.enabled) return;
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        renderer.sharedMaterial = puff;
+        SmokeFx.Bind(renderer, puff);
         renderer.minParticleSize = BloomMinScreen;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         renderer.sortMode = ParticleSystemSortMode.Distance;
-    }
-
-    private bool EnsurePuff()
-    {
-        if (puff != null) return true;
-        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-        if (shader == null) return false;
-        const int n = 32;
-        soft = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "Boscali chaff / soft puff", wrapMode = TextureWrapMode.Clamp };
-        var pixels = new Color32[n * n];
-        for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
-            {
-                float r = new Vector2(x - (n - 1) * 0.5f, y - (n - 1) * 0.5f).magnitude / (n * 0.5f);
-                float a = Mathf.Pow(Mathf.Clamp01(1f - r), 1.6f);
-                pixels[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
-            }
-        soft.SetPixels32(pixels);
-        soft.Apply(false, true);
-        puff = new Material(shader) { name = "Boscali chaff / bloom", renderQueue = (int)RenderQueue.Transparent };
-        puff.SetTexture(ShaderIds.BaseMap, soft);
-        puff.SetColor(ShaderIds.BaseColor, Color.white);
-        Transparent(puff);
-        return true;
     }
 
     public static void BrightenFlare(ParticleSystem core)
@@ -227,11 +202,7 @@ internal sealed class ChaffVisuals
     {
         if (foil != null) Object.Destroy(foil);
         if (strip != null) Object.Destroy(strip);
-        if (puff != null) Object.Destroy(puff);
-        if (soft != null) Object.Destroy(soft);
         foil = null;
         strip = null;
-        puff = null;
-        soft = null;
     }
 }

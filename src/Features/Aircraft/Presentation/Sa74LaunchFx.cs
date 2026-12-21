@@ -359,7 +359,7 @@ internal sealed class Sa74LaunchFx
         rot.enabled = true;
         rot.z = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
         ParticleSystemRenderer r = ps.GetComponent<ParticleSystemRenderer>();
-        r.sharedMaterial = mat;
+        SmokeFx.Bind(r, mat);
         r.shadowCastingMode = ShadowCastingMode.Off;
         r.receiveShadows = false;
         r.maxParticleSize = maxScreen;

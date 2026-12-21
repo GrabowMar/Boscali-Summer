@@ -127,21 +127,21 @@ internal sealed class SkyOptics
 
     private bool Build()
     {
-        Material puff = SmokeFx.Puff;
-        if (puff == null) return false;
+        Material glow = GlowFx.Glow;
+        if (glow == null) return false;
         const float Tan25 = .4663f;
-        halo = Make(puff, "Halo", 256, (u, v) => Ring(u, v, Mathf.Tan(22f * Mathf.Deg2Rad) / Tan25, .035f, true, .75f));
+        halo = Make(glow, "Halo", 256, (u, v) => Ring(u, v, Mathf.Tan(22f * Mathf.Deg2Rad) / Tan25, .035f, true, .75f));
         Texture2D dog = Bake("Sundog", 128, Sundog);
-        dogLeft = Make(puff, "SundogL", dog);
-        dogRight = Make(puff, "SundogR", dog);
+        dogLeft = Make(glow, "SundogL", dog);
+        dogRight = Make(glow, "SundogR", dog);
         float tan55 = Mathf.Tan(55f * Mathf.Deg2Rad);
-        bow = Make(puff, "Rainbow", 512, (u, v) =>
+        bow = Make(glow, "Rainbow", 512, (u, v) =>
             Add(Ring(u, v, Mathf.Tan(42f * Mathf.Deg2Rad) / tan55, .03f, false, .9f),
                 Ring(u, v, Mathf.Tan(51f * Mathf.Deg2Rad) / tan55, .045f, true, .3f),
                 Inside(u, v, Mathf.Tan(40f * Mathf.Deg2Rad) / tan55, .07f)));
-        glory = Make(puff, "Glory", 128, (u, v) =>
+        glory = Make(glow, "Glory", 128, (u, v) =>
             Add(Ring(u, v, .42f, .07f, true, .7f), Ring(u, v, .72f, .07f, true, .45f), Inside(u, v, .2f, .25f)));
-        meteor = Make(puff, "Meteor", Bake("Meteor", 64, (u, v) =>
+        meteor = Make(glow, "Meteor", Bake("Meteor", 64, (u, v) =>
         {
             float across = Mathf.Exp(-v * v * 30f), along = Mathf.Clamp01((u + 1f) * .5f);
             float a = across * along * along * (u > .9f ? Mathf.InverseLerp(1f, .9f, u) : 1f);
@@ -150,12 +150,12 @@ internal sealed class SkyOptics
         return true;
     }
 
-    private static Glyph Make(Material puff, string name, int size, System.Func<float, float, Color> pixel) =>
-        Make(puff, name, Bake(name, size, pixel));
+    private static Glyph Make(Material glow, string name, int size, System.Func<float, float, Color> pixel) =>
+        Make(glow, name, Bake(name, size, pixel));
 
-    private static Glyph Make(Material puff, string name, Texture2D tex)
+    private static Glyph Make(Material glow, string name, Texture2D tex)
     {
-        var mat = new Material(puff) { name = "BoscaliSky" + name, hideFlags = HideFlags.HideAndDontSave };
+        var mat = new Material(glow) { name = "BoscaliSky" + name, hideFlags = HideFlags.HideAndDontSave };
         if (mat.HasProperty(ShaderIds.Blend)) mat.SetFloat(ShaderIds.Blend, 2f);
         if (mat.HasProperty(ShaderIds.DstBlend)) mat.SetFloat(ShaderIds.DstBlend, (float)BlendMode.One);
         if (mat.HasProperty(ShaderIds.BaseMap)) mat.SetTexture(ShaderIds.BaseMap, tex);

@@ -231,7 +231,7 @@ internal static class VfxBuild
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.enabled = shapeEnabled;
         ParticleSystemRenderer pr = ps.GetComponent<ParticleSystemRenderer>();
-        pr.sharedMaterial = material;
+        SmokeFx.Bind(pr, material);
         if (renderMode.HasValue) pr.renderMode = renderMode.Value;
         if (maxParticleSize.HasValue) pr.maxParticleSize = maxParticleSize.Value;
         if (minParticleSize.HasValue) pr.minParticleSize = minParticleSize.Value;

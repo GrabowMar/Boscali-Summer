@@ -9,10 +9,10 @@ internal readonly struct SmokeMaterialProfile
     public float Erosion { get; }
     public float Scatter { get; }
     public float Softness { get; }
-    public float NoiseScale { get; }
+    public float Shadow { get; }
     public float Wrap { get; }
     public float AmbientScale { get; }
-    public float Flow { get; }
+    public float Glow { get; }
     public float NearFadeEnd { get; }
     public float FarFade { get; }
 
@@ -22,10 +22,10 @@ internal readonly struct SmokeMaterialProfile
         float erosion,
         float scatter,
         float softness,
-        float noiseScale,
+        float shadow,
         float wrap,
         float ambientScale,
-        float flow,
+        float glow,
         float nearFadeEnd,
         float farFade)
     {
@@ -34,10 +34,10 @@ internal readonly struct SmokeMaterialProfile
         Erosion = erosion;
         Scatter = scatter;
         Softness = softness;
-        NoiseScale = noiseScale;
+        Shadow = shadow;
         Wrap = wrap;
         AmbientScale = ambientScale;
-        Flow = flow;
+        Glow = glow;
         NearFadeEnd = nearFadeEnd;
         FarFade = farFade;
     }
@@ -45,7 +45,6 @@ internal readonly struct SmokeMaterialProfile
 
 internal static class SmokeVolumeRules
 {
-    public const string InstanceSuffix = " (Instance)";
     public const float ImpulseLifetimeSeconds = 2.2f;
     public const float NearFadeStartMeters = 4f;
     public const float VehicleBlastYield = 18f;
@@ -61,54 +60,61 @@ internal static class SmokeVolumeRules
         "smoke_midground_turbulent",
         "smoke_midground_turbulent_light",
         "smoke_missile",
+        "steam",
     };
 
     private static readonly SmokeMaterialProfile RibbonProfile = new SmokeMaterialProfile(
         density: 0.88f, brightness: 1.22f, erosion: 0.22f, scatter: 0.62f, softness: 2.0f,
-        noiseScale: 0.045f, wrap: 0.65f, ambientScale: 1.12f, flow: 1.4f, nearFadeEnd: 20f, farFade: 12000f);
+        shadow: 0.35f, wrap: 0.65f, ambientScale: 1.12f, glow: 0f, nearFadeEnd: 20f, farFade: 12000f);
 
     private static readonly SmokeMaterialProfile RibbonScatterProfile = new SmokeMaterialProfile(
         density: 0.84f, brightness: 1.28f, erosion: 0.26f, scatter: 0.72f, softness: 2.2f,
-        noiseScale: 0.050f, wrap: 0.68f, ambientScale: 1.15f, flow: 1.35f, nearFadeEnd: 20f, farFade: 12000f);
+        shadow: 0.30f, wrap: 0.68f, ambientScale: 1.15f, glow: 0f, nearFadeEnd: 20f, farFade: 12000f);
 
     private static readonly SmokeMaterialProfile BackgroundProfile = new SmokeMaterialProfile(
         density: 0.95f, brightness: 0.92f, erosion: 0.26f, scatter: 0.42f, softness: 6.0f,
-        noiseScale: 0.025f, wrap: 0.62f, ambientScale: 1.05f, flow: 0.70f, nearFadeEnd: 36f, farFade: 18000f);
+        shadow: 0.70f, wrap: 0.62f, ambientScale: 1.05f, glow: 0f, nearFadeEnd: 36f, farFade: 18000f);
 
     private static readonly SmokeMaterialProfile Background2Profile = new SmokeMaterialProfile(
         density: 1.02f, brightness: 0.86f, erosion: 0.28f, scatter: 0.38f, softness: 7.5f,
-        noiseScale: 0.022f, wrap: 0.58f, ambientScale: 1.00f, flow: 0.65f, nearFadeEnd: 40f, farFade: 20000f);
+        shadow: 0.72f, wrap: 0.58f, ambientScale: 1.00f, glow: 0f, nearFadeEnd: 40f, farFade: 20000f);
 
     private static readonly SmokeMaterialProfile ForegroundProfile = new SmokeMaterialProfile(
         density: 0.98f, brightness: 0.98f, erosion: 0.32f, scatter: 0.48f, softness: 1.0f,
-        noiseScale: 0.075f, wrap: 0.58f, ambientScale: 1.02f, flow: 1.15f, nearFadeEnd: 14f, farFade: 8000f);
+        shadow: 0.55f, wrap: 0.58f, ambientScale: 1.02f, glow: 0f, nearFadeEnd: 14f, farFade: 8000f);
 
     private static readonly SmokeMaterialProfile MidgroundProfile = new SmokeMaterialProfile(
         density: 1.08f, brightness: 0.96f, erosion: 0.34f, scatter: 0.46f, softness: 2.5f,
-        noiseScale: 0.050f, wrap: 0.56f, ambientScale: 1.00f, flow: 1.00f, nearFadeEnd: 24f, farFade: 12000f);
+        shadow: 0.60f, wrap: 0.56f, ambientScale: 1.00f, glow: 0f, nearFadeEnd: 24f, farFade: 12000f);
 
     private static readonly SmokeMaterialProfile MidgroundTurbulentProfile = new SmokeMaterialProfile(
         density: 1.18f, brightness: 0.72f, erosion: 0.38f, scatter: 0.36f, softness: 2.5f,
-        noiseScale: 0.055f, wrap: 0.52f, ambientScale: 0.88f, flow: 1.10f, nearFadeEnd: 24f, farFade: 12000f);
+        shadow: 0.78f, wrap: 0.52f, ambientScale: 0.88f, glow: 0f, nearFadeEnd: 24f, farFade: 12000f);
 
     private static readonly SmokeMaterialProfile MidgroundTurbulentLightProfile = new SmokeMaterialProfile(
         density: 1.08f, brightness: 1.12f, erosion: 0.34f, scatter: 0.52f, softness: 2.5f,
-        noiseScale: 0.055f, wrap: 0.60f, ambientScale: 1.08f, flow: 1.05f, nearFadeEnd: 24f, farFade: 12000f);
+        shadow: 0.50f, wrap: 0.60f, ambientScale: 1.08f, glow: 0f, nearFadeEnd: 24f, farFade: 12000f);
 
     private static readonly SmokeMaterialProfile MissileProfile = new SmokeMaterialProfile(
         density: 1.15f, brightness: 1.18f, erosion: 0.36f, scatter: 0.58f, softness: 2.0f,
-        noiseScale: 0.090f, wrap: 0.62f, ambientScale: 1.06f, flow: 2.10f, nearFadeEnd: 18f, farFade: 14000f);
+        shadow: 0.45f, wrap: 0.62f, ambientScale: 1.06f, glow: 0f, nearFadeEnd: 18f, farFade: 14000f);
 
-    public static readonly SmokeMaterialProfile ObscurantScreenProfile = new SmokeMaterialProfile(
-        density: 1.06f, brightness: 0.92f, erosion: 0.38f, scatter: 0.56f, softness: 2.5f,
-        noiseScale: 0.085f, wrap: 0.42f, ambientScale: 0.78f, flow: 1.25f, nearFadeEnd: 12f, farFade: 14000f);
+    // Vanilla steam is self-lit (an emission colour), hence the glow and the light self-shadow.
+    private static readonly SmokeMaterialProfile SteamProfile = new SmokeMaterialProfile(
+        density: 0.80f, brightness: 1.25f, erosion: 0.30f, scatter: 0.70f, softness: 2.0f,
+        shadow: 0.25f, wrap: 0.70f, ambientScale: 1.20f, glow: 0.2f, nearFadeEnd: 14f, farFade: 8000f);
 
+    // Strips copy suffixes: Unity's " (Instance)" and the mod's own, such as " (behind cloud deck)".
     public static string NormalizeMaterialName(string rawName)
     {
         if (string.IsNullOrEmpty(rawName)) return string.Empty;
         string trimmed = rawName.Trim();
-        while (trimmed.EndsWith(InstanceSuffix, StringComparison.Ordinal))
-            trimmed = trimmed.Substring(0, trimmed.Length - InstanceSuffix.Length);
+        while (trimmed.EndsWith(")", StringComparison.Ordinal))
+        {
+            int open = trimmed.LastIndexOf(" (", StringComparison.Ordinal);
+            if (open <= 0) break;
+            trimmed = trimmed.Substring(0, open).TrimEnd();
+        }
         return trimmed;
     }
 
@@ -144,6 +150,9 @@ internal static class SmokeVolumeRules
                 return true;
             case "smoke_missile":
                 profile = MissileProfile;
+                return true;
+            case "steam":
+                profile = SteamProfile;
                 return true;
             default:
                 profile = default;

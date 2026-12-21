@@ -9,15 +9,16 @@ internal static class SmokeVolumeTests
     {
         TestRunner.BeginSuite("35. Unified Pseudo-Volume Smoke Rules");
 
-        TestRunner.Run("Classifies all 9 vanilla smoke materials and strips repeated (Instance) suffixes", () =>
+        TestRunner.Run("Classifies all 10 vanilla smoke materials and strips copy suffixes", () =>
         {
-            TestRunner.AssertEqual(9, SmokeVolumeRules.SmokeMaterialNames.Length, "smoke material count");
+            TestRunner.AssertEqual(10, SmokeVolumeRules.SmokeMaterialNames.Length, "smoke material count");
             foreach (string name in SmokeVolumeRules.SmokeMaterialNames)
             {
                 TestRunner.Assert(SmokeVolumeRules.IsSmokeMaterial(name), $"exact name {name}");
                 TestRunner.Assert(SmokeVolumeRules.IsSmokeMaterial(name + " (Instance)"), $"instance clone {name}");
                 TestRunner.Assert(SmokeVolumeRules.IsSmokeMaterial(name + " (Instance) (Instance)"), $"double instance clone {name}");
                 TestRunner.AssertEqual(name, SmokeVolumeRules.NormalizeMaterialName(" " + name + " (Instance) "), "normalize");
+                TestRunner.Assert(SmokeVolumeRules.IsSmokeMaterial(name + " (behind cloud deck)"), $"cloud-deck copy {name}");
             }
 
             TestRunner.Assert(!SmokeVolumeRules.IsSmokeMaterial(null), "null rejected");
@@ -25,6 +26,9 @@ internal static class SmokeVolumeTests
             TestRunner.Assert(!SmokeVolumeRules.IsSmokeMaterial("BoscaliSummer.SmokePuff"), "mod smoke puff rejected");
             TestRunner.Assert(!SmokeVolumeRules.IsSmokeMaterial("smoke_midground_extra"), "near-miss rejected");
             TestRunner.Assert(!SmokeVolumeRules.IsSmokeMaterial("SMOKERIBBON"), "wrong case rejected");
+            TestRunner.Assert(!SmokeVolumeRules.IsSmokeMaterial("smoke_background_nuclear_lit"), "nuclear restore copy stays vanilla");
+            TestRunner.Assert(!SmokeVolumeRules.IsSmokeMaterial("(smoke_midground)"), "bare parentheses rejected");
+            TestRunner.AssertEqual("steam", SmokeVolumeRules.NormalizeMaterialName("steam (Instance) (behind cloud deck)"), "stacked suffixes");
         });
 
         TestRunner.Run("Profiles stay in valid shader bounds and preserve visual ordering", () =>
@@ -37,10 +41,10 @@ internal static class SmokeVolumeTests
                 TestRunner.Assert(p.Erosion >= 0f && p.Erosion <= 0.95f, $"{name} erosion");
                 TestRunner.Assert(p.Scatter >= 0f && p.Scatter <= 1f, $"{name} scatter");
                 TestRunner.Assert(p.Softness >= 0.05f && p.Softness <= 8f, $"{name} softness");
-                TestRunner.Assert(p.NoiseScale > 0f, $"{name} noise scale");
+                TestRunner.Assert(p.Shadow >= 0f && p.Shadow <= 1f, $"{name} shadow");
                 TestRunner.Assert(p.Wrap >= 0f && p.Wrap <= 1f, $"{name} wrap");
                 TestRunner.Assert(p.AmbientScale > 0f && p.AmbientScale <= 3f, $"{name} ambient");
-                TestRunner.Assert(p.Flow > 0f && p.Flow <= 4f, $"{name} flow");
+                TestRunner.Assert(p.Glow >= 0f && p.Glow <= 2f, $"{name} glow");
                 TestRunner.Assert(p.NearFadeEnd > SmokeVolumeRules.NearFadeStartMeters, $"{name} near fade");
                 TestRunner.Assert(p.FarFade >= 1000f, $"{name} far fade");
             }
@@ -56,17 +60,13 @@ internal static class SmokeVolumeTests
             TestRunner.Assert(turb.Brightness < turbLight.Brightness, "turbulent darker than turbulent_light");
             TestRunner.Assert(ribbon.Brightness > turbLight.Brightness, "ribbon bright");
             TestRunner.Assert(ribbonScatter.Scatter > ribbon.Scatter, "ribbon scatter stronger");
-            TestRunner.Assert(missile.Flow > bg.Flow, "missile trail flows faster than background");
-            TestRunner.Assert(bg.NoiseScale < fg.NoiseScale, "background noise larger scale than foreground");
+            SmokeMaterialProfile steam = SmokeVolumeRules.ProfileFor("steam");
             TestRunner.Assert(bg.Softness > fg.Softness, "background softer depth fade than foreground");
-
-            SmokeMaterialProfile obscurant = SmokeVolumeRules.ObscurantScreenProfile;
-            TestRunner.Assert(obscurant.Density > 0f && obscurant.Density <= 4f, "obscurant density");
-            TestRunner.Assert(obscurant.Brightness > 0f && obscurant.Brightness <= 2.5f, "obscurant brightness");
-            TestRunner.Assert(obscurant.Erosion >= 0f && obscurant.Erosion <= 0.95f, "obscurant erosion");
-            TestRunner.Assert(obscurant.Scatter >= 0f && obscurant.Scatter <= 1f, "obscurant scatter");
-            TestRunner.Assert(obscurant.Softness >= 0.05f && obscurant.Softness <= 8f, "obscurant softness");
-            TestRunner.Assert(obscurant.NearFadeEnd > SmokeVolumeRules.NearFadeStartMeters, "obscurant near fade");
+            TestRunner.Assert(turb.Shadow > turbLight.Shadow, "dark turbulent smoke self-shadows more than the light one");
+            TestRunner.Assert(ribbon.Shadow < bg.Shadow && missile.Shadow < bg.Shadow, "thin trails self-shadow less than thick columns");
+            TestRunner.Assert(steam.Glow > 0f && steam.Shadow < ribbon.Shadow, "steam is self-lit and barely self-shadowed");
+            TestRunner.Assert(SmokeVolumeRules.ProfileFor("not a smoke").Shadow == SmokeVolumeRules.ProfileFor("smoke_midground").Shadow,
+                "unknown names fall back to midground, the mod's own smoke look");
         });
 
         TestRunner.Run("Quality density floor prevents transparent explosions on Low quality", () =>

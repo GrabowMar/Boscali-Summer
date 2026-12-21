@@ -1038,7 +1038,7 @@ internal sealed class Sa74IcbmFlight
         colorOverLife.color = grad;
 
         var mr = smokeTrail.GetComponent<ParticleSystemRenderer>();
-        mr.sharedMaterial = puff;
+        SmokeFx.Bind(mr, puff);
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         mr.receiveShadows = false;
         mr.maxParticleSize = 0.25f;

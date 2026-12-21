@@ -249,7 +249,7 @@ internal sealed class HellPortal
         ParticleSystem.NoiseModule noise = ps.noise;
         noise.strength = 2.5f;
         ParticleSystemRenderer renderer = ps.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = puff;
+        SmokeFx.Bind(renderer, puff);
         renderer.minParticleSize = 0.002f;
         ParticleSystem.EmissionModule emission = ps.emission;
         emission.rateOverTime = 12f * FxBus.Scales.Particles;

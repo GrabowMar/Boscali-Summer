@@ -145,7 +145,7 @@ internal sealed class DustWake
         colour.color = gradient;
         var renderer = root.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        renderer.sharedMaterial = puff;
+        SmokeFx.Bind(renderer, puff);
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         renderer.lightProbeUsage = LightProbeUsage.Off;
@@ -414,7 +414,7 @@ internal sealed class RunwaySurfaceFx
         colour.color = gradient;
         var renderer = root.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        renderer.sharedMaterial = puff;
+        SmokeFx.Bind(renderer, puff);
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         renderer.lightProbeUsage = LightProbeUsage.Off;

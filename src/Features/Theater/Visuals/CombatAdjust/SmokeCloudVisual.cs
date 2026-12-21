@@ -73,7 +73,7 @@ internal static class SmokeCloudVisual
 
         var renderer = particles.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        renderer.sharedMaterial = mat;
+        SmokeFx.Bind(renderer, mat);
         renderer.minParticleSize = 0f;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;

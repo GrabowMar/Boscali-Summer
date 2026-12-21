@@ -25,10 +25,10 @@ internal static class SmokeVolume
     private static readonly int ErosionId = Shader.PropertyToID("_Erosion");
     private static readonly int ScatterId = Shader.PropertyToID("_Scatter");
     private static readonly int SoftnessId = Shader.PropertyToID("_Softness");
-    private static readonly int NoiseScaleId = Shader.PropertyToID("_NoiseScale");
+    private static readonly int ShadowId = Shader.PropertyToID("_Shadow");
     private static readonly int WrapId = Shader.PropertyToID("_Wrap");
     private static readonly int AmbientScaleId = Shader.PropertyToID("_AmbientScale");
-    private static readonly int FlowId = Shader.PropertyToID("_Flow");
+    private static readonly int GlowId = Shader.PropertyToID("_Glow");
     private static readonly int NearFadeEndId = Shader.PropertyToID("_NearFadeEnd");
     private static readonly int FarFadeId = Shader.PropertyToID("_FarFade");
 
@@ -36,24 +36,11 @@ internal static class SmokeVolume
     private static readonly int SunColorId = Shader.PropertyToID("_SmokeVolumeSunColor");
     private static readonly int AmbientSkyId = Shader.PropertyToID("_SmokeVolumeAmbientSky");
     private static readonly int AmbientGroundId = Shader.PropertyToID("_SmokeVolumeAmbientGround");
-    private static readonly int WindId = Shader.PropertyToID("_SmokeVolumeWind");
+    private static readonly int AmbientEquatorId = Shader.PropertyToID("_SmokeVolumeAmbientEquator");
     private static readonly int ParamsId = Shader.PropertyToID("_SmokeVolumeParams");
     private static readonly int LodId = Shader.PropertyToID("_SmokeVolumeLod");
     private static readonly int ImpulseId = Shader.PropertyToID("_SmokeVolumeImpulse");
     private static readonly int ImpulseHeatId = Shader.PropertyToID("_SmokeVolumeImpulseHeat");
-
-    private sealed class MaterialBaseline
-    {
-        public Shader OriginalShader;
-        public string[] Keywords;
-        public int RenderQueue;
-        public Texture OriginalTex;
-        public Vector2 TexScale;
-        public Vector2 TexOffset;
-        public Color OriginalTint;
-        public bool HasTex;
-        public bool HasTint;
-    }
 
     private sealed class TrackedMaterial
     {
@@ -64,12 +51,13 @@ internal static class SmokeVolume
         public string[] Keywords;
         public int RenderQueue;
         public Texture OriginalTex;
-        public Vector2 TexScale;
+        public Vector2 TexScale = Vector2.one;
         public Vector2 TexOffset;
-        public Color OriginalTint;
+        public Color OriginalTint = Color.white;
         public bool HasTex;
         public bool HasTint;
         public bool Converted;
+        public bool Adopted;
     }
 
     private struct PulseSlot
@@ -80,8 +68,9 @@ internal static class SmokeVolume
         public bool Active;
     }
 
-    private static readonly Dictionary<string, MaterialBaseline> baselines =
-        new Dictionary<string, MaterialBaseline>(16, StringComparer.Ordinal);
+    // First vanilla material seen per name, as it was before conversion.
+    private static readonly Dictionary<string, TrackedMaterial> baselines =
+        new Dictionary<string, TrackedMaterial>(16, StringComparer.Ordinal);
     private static readonly Dictionary<string, Material> nuclearRestoredMaterials =
         new Dictionary<string, Material>(8, StringComparer.Ordinal);
     private static readonly Dictionary<int, TrackedMaterial> trackedById =
@@ -121,7 +110,7 @@ internal static class SmokeVolume
             Material mat = psr.sharedMaterial;
             if (mat == null) continue;
             string norm = SmokeVolumeRules.NormalizeMaterialName(mat.name);
-            if (!baselines.TryGetValue(norm, out MaterialBaseline baseline) || baseline.OriginalShader == null) continue;
+            if (!baselines.TryGetValue(norm, out TrackedMaterial baseline) || baseline.OriginalShader == null) continue;
             if (volumeShader != null && mat.shader != volumeShader && !trackedById.ContainsKey(mat.GetInstanceID())) continue;
 
             Material restored = GetOrCreateNuclearMaterial(norm, mat, baseline);
@@ -129,7 +118,7 @@ internal static class SmokeVolume
         }
     }
 
-    private static Material GetOrCreateNuclearMaterial(string norm, Material source, MaterialBaseline baseline)
+    private static Material GetOrCreateNuclearMaterial(string norm, Material source, TrackedMaterial baseline)
     {
         if (nuclearRestoredMaterials.TryGetValue(norm, out Material cached) && cached != null)
             return cached;
@@ -175,48 +164,20 @@ internal static class SmokeVolume
         }
     }
 
-    public static bool TryGetVanillaTexture(string normalizedName, out Texture texture, out Vector2 scale, out Vector2 offset)
+    // A mod-owned smoke material joins the unified smoke: while on, it runs as the base game's vanillaName smoke (same
+    // shader, profile, texture and tint, its own texture until that vanilla material has loaded); off, it goes back to
+    // its own shader and texture.
+    public static void Adopt(Material mat, string vanillaName)
     {
-        if (!string.IsNullOrEmpty(normalizedName) && baselines.TryGetValue(normalizedName, out MaterialBaseline b) && b.HasTex && b.OriginalTex != null)
-        {
-            texture = b.OriginalTex;
-            scale = b.TexScale;
-            offset = b.TexOffset;
-            return true;
-        }
-        texture = null;
-        scale = Vector2.one;
-        offset = Vector2.zero;
-        return false;
-    }
-
-    public static bool ConfigureVolumeMaterial(Material mat, Texture tex, Vector2 scale, Vector2 offset, SmokeMaterialProfile profile, Color tint)
-    {
-        if (mat == null || !IsActive) return false;
-        Shader shader = SmokeVolumeShader.Load();
-        if (shader == null) return false;
-        mat.shader = shader;
-        mat.shaderKeywords = Array.Empty<string>();
-        mat.renderQueue = (int)RenderQueue.Transparent;
-        if (tex != null)
-        {
-            mat.SetTexture(MainTexId, tex);
-            mat.SetTextureScale(MainTexId, scale);
-            mat.SetTextureOffset(MainTexId, offset);
-        }
-        mat.SetColor(TintColorId, tint);
-        mat.SetFloat(DensityId, profile.Density);
-        mat.SetFloat(BrightnessId, profile.Brightness);
-        mat.SetFloat(ErosionId, profile.Erosion);
-        mat.SetFloat(ScatterId, profile.Scatter);
-        mat.SetFloat(SoftnessId, profile.Softness);
-        mat.SetFloat(NoiseScaleId, profile.NoiseScale);
-        mat.SetFloat(WrapId, profile.Wrap);
-        mat.SetFloat(AmbientScaleId, profile.AmbientScale);
-        mat.SetFloat(FlowId, profile.Flow);
-        mat.SetFloat(NearFadeEndId, profile.NearFadeEnd);
-        mat.SetFloat(FarFadeId, profile.FarFade);
-        return true;
+        if (mat == null || !SmokeVolumeRules.TryGetProfile(vanillaName, out _)) return;
+        int id = mat.GetInstanceID();
+        if (trackedById.ContainsKey(id)) return;
+        TrackedMaterial entry = Capture(mat, id, SmokeVolumeRules.NormalizeMaterialName(vanillaName));
+        entry.Adopted = true;
+        tracked.Add(entry);
+        trackedById[id] = entry;
+        Shader shader = active ? SmokeVolumeShader.Load() : null;
+        if (shader != null) ConvertAdopted(entry, shader);
     }
 
     public static void Pulse(Vector3 worldPos, float radius)
@@ -345,6 +306,7 @@ internal static class SmokeVolume
         state["smokeVolume.shaderReady"] = SmokeVolumeShader.IsLoaded;
         state["smokeVolume.converted"] = convertedCount;
         state["smokeVolume.tracked"] = tracked.Count;
+        state["smokeVolume.adoptedWithVanillaTexture"] = AdoptedWithVanillaTexture();
         state["smokeVolume.baselines"] = baselines.Count;
         state["smokeVolume.scans"] = scanCount;
         state["smokeVolume.activePulses"] = activePulseCount;
@@ -376,6 +338,8 @@ internal static class SmokeVolume
         }
 
         if (materials == null) return;
+        for (int i = 0; i < tracked.Count; i++)
+            if (tracked[i].Adopted) ConvertAdopted(tracked[i], target);
         for (int i = 0; i < materials.Length; i++)
         {
             Material mat = materials[i];
@@ -397,8 +361,9 @@ internal static class SmokeVolume
 
             if (mat.shader == target)
             {
-                // Post-conversion (Instance) clone: register against the normalized-name baseline so teardown restores it.
-                if (!baselines.TryGetValue(norm, out MaterialBaseline baseline)) continue;
+                // Copy made after conversion: register against the normalized-name baseline so teardown restores it,
+                // keeping the copy's own queue (cloud-deck copies sort apart from vanilla).
+                if (!baselines.TryGetValue(norm, out TrackedMaterial baseline)) continue;
                 var cloneEntry = new TrackedMaterial
                 {
                     InstanceId = id,
@@ -406,7 +371,7 @@ internal static class SmokeVolume
                     NormalizedName = norm,
                     OriginalShader = baseline.OriginalShader,
                     Keywords = baseline.Keywords,
-                    RenderQueue = baseline.RenderQueue,
+                    RenderQueue = mat.renderQueue,
                     OriginalTex = baseline.OriginalTex,
                     TexScale = baseline.TexScale,
                     TexOffset = baseline.TexOffset,
@@ -427,86 +392,61 @@ internal static class SmokeVolume
 
     private static void CaptureBaselineAndTrack(Material mat, int id, string norm, SmokeMaterialProfile profile, Shader target)
     {
-        Shader originalShader = mat.shader;
-        if (originalShader == null || originalShader == target) return;
+        if (mat.shader == null || mat.shader == target) return;
+        TrackedMaterial entry = Capture(mat, id, norm);
+        if (!baselines.ContainsKey(norm)) baselines[norm] = entry;
+        ApplyShader(mat, entry, profile, target);
+        entry.Converted = true;
+        tracked.Add(entry);
+        trackedById[id] = entry;
+        convertedCount++;
+    }
 
-        string[] keywords = mat.shaderKeywords ?? Array.Empty<string>();
-        int queue = mat.renderQueue;
-
-        Texture tex = null;
-        Vector2 scale = Vector2.one;
-        Vector2 offset = Vector2.zero;
-        bool hasTex = false;
-        if (mat.HasProperty(BaseMapId))
-        {
-            tex = mat.GetTexture(BaseMapId);
-            scale = mat.GetTextureScale(BaseMapId);
-            offset = mat.GetTextureOffset(BaseMapId);
-            hasTex = true;
-        }
-        else if (mat.HasProperty(MainTexId))
-        {
-            tex = mat.GetTexture(MainTexId);
-            scale = mat.GetTextureScale(MainTexId);
-            offset = mat.GetTextureOffset(MainTexId);
-            hasTex = true;
-        }
-
-        Color tint = Color.white;
-        bool hasTint = false;
-        if (mat.HasProperty(BaseColorId))
-        {
-            tint = mat.GetColor(BaseColorId);
-            hasTint = true;
-        }
-        else if (mat.HasProperty(TintColorId))
-        {
-            tint = mat.GetColor(TintColorId);
-            hasTint = true;
-        }
-        else if (mat.HasProperty(ColorId))
-        {
-            tint = mat.GetColor(ColorId);
-            hasTint = true;
-        }
-
-        if (!baselines.ContainsKey(norm))
-        {
-            baselines[norm] = new MaterialBaseline
-            {
-                OriginalShader = originalShader,
-                Keywords = keywords,
-                RenderQueue = queue,
-                OriginalTex = tex,
-                TexScale = scale,
-                TexOffset = offset,
-                OriginalTint = tint,
-                HasTex = hasTex,
-                HasTint = hasTint,
-            };
-        }
-
+    private static TrackedMaterial Capture(Material mat, int id, string norm)
+    {
         var entry = new TrackedMaterial
         {
             InstanceId = id,
             Material = mat,
             NormalizedName = norm,
-            OriginalShader = originalShader,
-            Keywords = keywords,
-            RenderQueue = queue,
-            OriginalTex = tex,
-            TexScale = scale,
-            TexOffset = offset,
-            OriginalTint = tint,
-            HasTex = hasTex,
-            HasTint = hasTint,
-            Converted = true,
+            OriginalShader = mat.shader,
+            Keywords = mat.shaderKeywords ?? Array.Empty<string>(),
+            RenderQueue = mat.renderQueue,
         };
+        int texId = mat.HasProperty(BaseMapId) ? BaseMapId : (mat.HasProperty(MainTexId) ? MainTexId : 0);
+        if (texId != 0)
+        {
+            entry.OriginalTex = mat.GetTexture(texId);
+            entry.TexScale = mat.GetTextureScale(texId);
+            entry.TexOffset = mat.GetTextureOffset(texId);
+            entry.HasTex = true;
+        }
+        int tintId = mat.HasProperty(BaseColorId) ? BaseColorId
+            : (mat.HasProperty(TintColorId) ? TintColorId : (mat.HasProperty(ColorId) ? ColorId : 0));
+        if (tintId != 0)
+        {
+            entry.OriginalTint = mat.GetColor(tintId);
+            entry.HasTint = true;
+        }
+        return entry;
+    }
 
-        ApplyShader(mat, entry, profile, target);
-        tracked.Add(entry);
-        trackedById[id] = entry;
+    private static void ConvertAdopted(TrackedMaterial entry, Shader target)
+    {
+        if (entry.Material == null) return;
+        ApplyShader(entry.Material, entry, SmokeVolumeRules.ProfileFor(entry.NormalizedName), target);
+        if (entry.Converted) return;
+        entry.Converted = true;
         convertedCount++;
+    }
+
+    private static int AdoptedWithVanillaTexture()
+    {
+        int count = 0;
+        for (int i = 0; i < tracked.Count; i++)
+            if (tracked[i].Adopted && tracked[i].Converted && baselines.TryGetValue(tracked[i].NormalizedName, out TrackedMaterial b) && b.HasTex)
+                count++;
+        return count;
     }
 
     private static void ApplyShader(Material mat, TrackedMaterial state, SmokeMaterialProfile profile, Shader target)
@@ -515,22 +455,30 @@ internal static class SmokeVolume
         mat.shaderKeywords = Array.Empty<string>();
         mat.renderQueue = state.RenderQueue;
 
-        if (state.HasTex && state.OriginalTex != null)
+        TrackedMaterial look = state;
+        if (state.Adopted && baselines.TryGetValue(state.NormalizedName, out TrackedMaterial vanilla) && vanilla.HasTex && vanilla.OriginalTex != null)
+            look = vanilla;
+        if (look.HasTex && look.OriginalTex != null)
         {
-            mat.SetTexture(MainTexId, state.OriginalTex);
-            mat.SetTextureScale(MainTexId, state.TexScale);
-            mat.SetTextureOffset(MainTexId, state.TexOffset);
+            mat.SetTexture(MainTexId, look.OriginalTex);
+            mat.SetTextureScale(MainTexId, look.TexScale);
+            mat.SetTextureOffset(MainTexId, look.TexOffset);
         }
-        mat.SetColor(TintColorId, state.HasTint ? state.OriginalTint : Color.white);
+        mat.SetColor(TintColorId, look.HasTint ? look.OriginalTint : Color.white);
+        SetProfile(mat, profile);
+    }
+
+    private static void SetProfile(Material mat, SmokeMaterialProfile profile)
+    {
         mat.SetFloat(DensityId, profile.Density);
         mat.SetFloat(BrightnessId, profile.Brightness);
         mat.SetFloat(ErosionId, profile.Erosion);
         mat.SetFloat(ScatterId, profile.Scatter);
         mat.SetFloat(SoftnessId, profile.Softness);
-        mat.SetFloat(NoiseScaleId, profile.NoiseScale);
+        mat.SetFloat(ShadowId, profile.Shadow);
         mat.SetFloat(WrapId, profile.Wrap);
         mat.SetFloat(AmbientScaleId, profile.AmbientScale);
-        mat.SetFloat(FlowId, profile.Flow);
+        mat.SetFloat(GlowId, profile.Glow);
         mat.SetFloat(NearFadeEndId, profile.NearFadeEnd);
         mat.SetFloat(FarFadeId, profile.FarFade);
     }
@@ -638,16 +586,14 @@ internal static class SmokeVolume
             Color flat = RenderSettings.ambientLight.linear;
             Shader.SetGlobalVector(AmbientSkyId, flat);
             Shader.SetGlobalVector(AmbientGroundId, flat);
+            Shader.SetGlobalVector(AmbientEquatorId, flat);
         }
         else
         {
             Shader.SetGlobalVector(AmbientSkyId, RenderSettings.ambientSkyColor.linear);
             Shader.SetGlobalVector(AmbientGroundId, RenderSettings.ambientGroundColor.linear);
+            Shader.SetGlobalVector(AmbientEquatorId, RenderSettings.ambientEquatorColor.linear);
         }
-
-        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-        Vector3 wind = level != null ? level.GetWind() : Vector3.zero;
-        Shader.SetGlobalVector(WindId, new Vector4(wind.x, wind.y, wind.z, wind.magnitude));
 
         float densityScale = SmokeVolumeRules.QualityDensity(particleScale);
         Shader.SetGlobalVector(ParamsId, new Vector4(

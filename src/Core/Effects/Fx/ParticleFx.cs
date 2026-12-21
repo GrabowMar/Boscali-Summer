@@ -45,6 +45,7 @@ internal static class ParticleFx
             foreach (GameObject go in bundle.LoadAllAssets<GameObject>())
             {
                 AssetStore.UseGameShaders(go);
+                SmokeFx.Unify(go);
                 prefabs[go.name] = go;
             }
             Debug.Log("[Fx] particles.bundle: " + prefabs.Count + " prefab(s)");

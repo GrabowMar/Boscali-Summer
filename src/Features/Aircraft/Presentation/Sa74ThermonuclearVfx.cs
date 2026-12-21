@@ -1098,7 +1098,7 @@ internal sealed class Sa74ThermonuclearVfx : MonoBehaviour
         fade.color = gradient;
 
         var renderer = ps.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = mat;
+        SmokeFx.Bind(renderer, mat);
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         renderer.alignment = ParticleSystemRenderSpace.View;

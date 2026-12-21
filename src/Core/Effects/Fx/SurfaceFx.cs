@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -75,10 +76,50 @@ internal static class GlowFx
 internal static class SmokeFx
 {
     private const string MaterialKey = "BoscaliSummer.SmokePuff";
+    // The base game's smoke streams: the Tangent turns with the particle, so the smoke shader keeps each puff's sun side
+    // lit while it spins.
+    private static readonly List<ParticleSystemVertexStream> LitStreams = new List<ParticleSystemVertexStream>
+    {
+        ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Normal, ParticleSystemVertexStream.Color,
+        ParticleSystemVertexStream.UV, ParticleSystemVertexStream.Tangent,
+    };
     private static Texture2D puff;
     private static Material cached;
 
+    // The mod's one smoke material, tinted per effect by the particle colour. With pseudo-volume smoke on, SmokeVolume runs
+    // it as the base game's midground smoke (shader, profile, texture); off, it is this unlit puff.
     public static Material Puff => cached != null && MaterialPool.IsUsable(cached.shader) ? cached : Make();
+
+    // Gives the renderer its material, and Puff the vertex streams the smoke shader lights by.
+    public static void Bind(ParticleSystemRenderer renderer, Material material)
+    {
+        if (renderer == null) return;
+        renderer.sharedMaterial = material;
+        if (material != null && material == cached) renderer.SetActiveVertexStreams(LitStreams);
+    }
+
+    // The particle bundle's authored smoke (M_Smoke_Lit on a 2x2 sheet, M_Trail_Smoke trails) becomes Puff: one texture,
+    // so the sheet goes. Run once per bundle prefab.
+    public static void Unify(GameObject prefab)
+    {
+        Material smoke = Puff;
+        if (prefab == null || smoke == null) return;
+        foreach (ParticleSystemRenderer renderer in prefab.GetComponentsInChildren<ParticleSystemRenderer>(true))
+        {
+            if (IsBundleSmoke(renderer.trailMaterial)) renderer.trailMaterial = smoke;
+            if (!IsBundleSmoke(renderer.sharedMaterial)) continue;
+            Bind(renderer, smoke);
+            if (renderer.TryGetComponent(out ParticleSystem system))
+            {
+                ParticleSystem.TextureSheetAnimationModule sheet = system.textureSheetAnimation;
+                sheet.enabled = false;
+            }
+        }
+    }
+
+    private static bool IsBundleSmoke(Material material) =>
+        material != null && (material.name.StartsWith("M_Smoke_Lit", System.StringComparison.Ordinal) ||
+            material.name.StartsWith("M_Trail_Smoke", System.StringComparison.Ordinal));
 
     internal static void Release()
     {
@@ -112,6 +153,7 @@ internal static class SmokeFx
         if (m.HasProperty(ShaderIds.BaseColor)) m.SetColor(ShaderIds.BaseColor, Color.white);
         if (m.HasProperty(ShaderIds.Color)) m.SetColor(ShaderIds.Color, Color.white);
         cached = m;
+        SmokeVolume.Adopt(m, "smoke_midground");
         return m;
     }
 
@@ -204,7 +246,7 @@ internal static class LandingSmoke
 
         var renderer = particles.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        renderer.sharedMaterial = mat;
+        SmokeFx.Bind(renderer, mat);
         renderer.minParticleSize = 0f;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;

@@ -94,11 +94,7 @@ internal sealed class SmokeColumns
                 pool[i] = null;
             }
         }
-        if (smokeMat != null)
-        {
-            Object.Destroy(smokeMat);
-            smokeMat = null;
-        }
+        smokeMat = null;
     }
 
     private int FindColumnFor(int nestId)
@@ -174,7 +170,7 @@ internal sealed class SmokeColumns
         var renderer = go.GetComponent<ParticleSystemRenderer>();
         if (renderer != null)
         {
-            renderer.sharedMaterial = smokeMat;
+            SmokeFx.Bind(renderer, smokeMat);
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
@@ -212,13 +208,6 @@ internal sealed class SmokeColumns
 
     private void EnsureMaterial()
     {
-        if (smokeMat == null && SmokeFx.Puff != null)
-        {
-            smokeMat = new Material(SmokeFx.Puff)
-            {
-                name = "BoscaliSummer.WarzoneSmokeColumnMat",
-                hideFlags = HideFlags.HideAndDontSave
-            };
-        }
+        if (smokeMat == null) smokeMat = SmokeFx.Puff;
     }
 }

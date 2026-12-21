@@ -28,22 +28,22 @@ internal static class FiresVisuals
     private static readonly List<GameObject> spikes = new List<GameObject>(MaxCraters);
     private static readonly List<GameObject> scorches = new List<GameObject>(MaxScorches);
 
-    private static Material glowMat, smokeMat;
-    private static Texture2D glowTex, smokeTex;
+    private static Material glowMat;
+    private static Texture2D glowTex;
     private static GameObject rodPenetratorPrefab, rodSpikePrefab;
     private static bool bundleChecked;
     private static int craterHead, spikeHead, scorchHead;
     private static FiresCockpitEmpFx cockpitEmp;
 
     internal static Material GlowMat => glowMat != null ? glowMat : glowMat = MakeParticleMat("Fires.Glow", true, GlowTex);
-    internal static Material SmokeMat => smokeMat != null ? smokeMat : smokeMat = MakeParticleMat("Fires.Smoke", false, SmokeTex);
+    internal static Material SmokeMat => SmokeFx.Puff;
 
     public static void Reset()
     {
         DestroyPool(trails, freeTrails); DestroyPool(impacts, freeImpacts); DestroyPool(smokeScreens, freeSmokeScreens);
         DestroyList(craters); craterHead = 0; DestroyList(spikes); spikeHead = 0; DestroyList(scorches); scorchHead = 0;
         if (cockpitEmp != null) { UnityEngine.Object.Destroy(cockpitEmp.gameObject); cockpitEmp = null; }
-        Drop(ref glowMat); Drop(ref smokeMat); Drop(ref glowTex); Drop(ref smokeTex);
+        Drop(ref glowMat); Drop(ref glowTex);
         rodPenetratorPrefab = null; rodSpikePrefab = null; bundleChecked = false;
     }
 
@@ -166,7 +166,7 @@ internal static class FiresVisuals
         if (drag > 0f) { var lim = ps.limitVelocityOverLifetime; lim.enabled = true; lim.limit = 0f; lim.dampen = drag; }
         if (Mathf.Abs(growFrom - growTo) > 0.01f) { var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, growFrom, 1f, growTo)); }
         var rend = go.GetComponent<ParticleSystemRenderer>();
-        rend.sharedMaterial = mat; rend.shadowCastingMode = ShadowCastingMode.Off; rend.receiveShadows = false; rend.maxParticleSize = 6f;
+        SmokeFx.Bind(rend, mat); rend.shadowCastingMode = ShadowCastingMode.Off; rend.receiveShadows = false; rend.maxParticleSize = 6f;
         go.SetActive(true); return ps;
     }
 
@@ -220,10 +220,9 @@ internal static class FiresVisuals
         proj.renderingLayerMask = ~0u; proj.size = new Vector3(size, size, depth); proj.startAngleFade = 60f; proj.endAngleFade = 85f; proj.fadeFactor = 1f; proj.drawDistance = 6000f;
     }
 
-    private static Texture2D GlowTex => glowTex != null ? glowTex : glowTex = BuildTex("FiresGlowTex", false);
-    private static Texture2D SmokeTex => smokeTex != null ? smokeTex : smokeTex = BuildTex("FiresSmokeTex", true);
+    private static Texture2D GlowTex => glowTex != null ? glowTex : glowTex = BuildTex("FiresGlowTex");
 
-    private static Texture2D BuildTex(string name, bool noisy)
+    private static Texture2D BuildTex(string name)
     {
         const int res = 64; var t = new Texture2D(res, res, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Clamp };
         var px = new Color[res * res];
@@ -231,8 +230,7 @@ internal static class FiresVisuals
             for (int x = 0; x < res; x++)
             {
                 float u = (x + 0.5f) / res * 2f - 1f, v = (y + 0.5f) / res * 2f - 1f, r = Mathf.Sqrt(u * u + v * v);
-                float a = noisy ? Mathf.Pow(1f - Mathf.SmoothStep(0.35f, 1f, r), 2f) * (0.55f + 0.3f * Mathf.PerlinNoise(x * 0.12f, y * 0.12f))
-                    : (Mathf.Exp(-r * r * 5.5f) + 0.25f * Mathf.Exp(-r * 3f)) * (1f - Mathf.SmoothStep(0.75f, 1f, r));
+                float a = (Mathf.Exp(-r * r * 5.5f) + 0.25f * Mathf.Exp(-r * 3f)) * (1f - Mathf.SmoothStep(0.75f, 1f, r));
                 px[y * res + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(a));
             }
         t.SetPixels(px); t.Apply(false, true); return t;
