@@ -563,8 +563,8 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
         opticalIrisTint.a = IrisMidAlpha;
         clearPassThroughTint = Color.Lerp(palette.Backdrop, palette.Secondary, 0.16f);
         clearPassThroughTint.a = ClearOutsideAlpha;
-        rimCyanColor = Color.Lerp(palette.Primary, palette.Ink, 0.55f);
-        rimCyanColor.a = 1.0f;
+        // The LED bars stay a saturated cyan whatever the display theme: a pale theme colour blooms to a white tube.
+        rimCyanColor = new Color(0.28f, 0.82f, 1.0f, 1.0f);
         domeTint = obsidianDarkTint;
     }
 
@@ -820,6 +820,9 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
         ApplyBootState(bootProgress, in frame);
     }
 
+    // The battery floods' warm white (linear).
+    private static readonly Color FloodLight = new Color(1f, .87f, .70f);
+
     // The deck's light is baked in four channels (SV78Deck.shader): LED bars port and starboard, the outside on
     // the screens, and the displays with the map light. These say what each one shows this frame (linear colours).
     private void UpdateDeckLights()
@@ -827,7 +830,13 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
         if (deckProbe == null) return;
         float t = bootProgress;
         RenderSettings.ambientProbe.Evaluate(skyDir, skyColor);
-        Color outside = Color.Lerp(domeTint.linear, skyColor[0], 1f - domeTint.a);
+        float lampsOn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.24f, .70f, t));
+        // Cold and dark, battery floods keep the windowless deck readable until the screens and panel lamps take over.
+        // They light it through the screens' channel (the lamps channel reaches about a fifteenth as far), at a third
+        // of the sky's light: the camera's exposure follows the sky, so a fixed level vanishes by day.
+        float flood = 1f - lampsOn;
+        Color outside = Color.Lerp(domeTint.linear, skyColor[0], 1f - domeTint.a)
+                      + FloodLight * ((.35f * skyColor[0].grayscale + .3f) * flood);
         float pulse = t < .04f ? 0f
             : t < .24f ? Mathf.SmoothStep(0f, 2.8f, Mathf.InverseLerp(.04f, .24f, t))
             : t < .78f ? Mathf.Lerp(2.8f, 1.25f, Mathf.InverseLerp(.24f, .78f, t))
@@ -845,12 +854,14 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
                 else barStbd = alarm;
             }
         }
-        float lamps = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.24f, .70f, t)) * panelGain;
+        float lamps = lampsOn * panelGain;
+        // The dome lamp lenses are lit only after dusk (and dimly by the floods): by day they read as glaring white discs.
+        float domes = 1.4f * (lampsOn * (1f - Sv78CockpitNightLights.Daylight()) + .3f * flood);
         float legend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .38f, t)) * .9f * panelGain;
         Shader.SetGlobalVector(BarPortId, barPort);
         Shader.SetGlobalVector(BarStbdId, barStbd);
         Shader.SetGlobalVector(OutsideId, outside);
-        Shader.SetGlobalVector(LampsId, new Vector4(lamps, lamps, lamps, 1f));
+        Shader.SetGlobalVector(LampsId, new Vector4(lamps, lamps, lamps, domes));
         Shader.SetGlobalVector(LegendId, new Vector4(legend, legend, legend, 1f));
         Shader.SetGlobalMatrix(ToCockpitId, deckProbe.worldToLocalMatrix);
     }
