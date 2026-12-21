@@ -25,6 +25,7 @@ internal static class Program
         OpsEconomyTests.Run();
         UiPureTests.Run();
         Sv78DomainTests.Run();
+        SkywellDomainTests.Run();
         Rh68DomainTests.Run();
         TuningDomainTests.Run();
         AnomalyDomainTests.Run();

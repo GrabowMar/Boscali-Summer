@@ -411,6 +411,14 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 }
             }
 
+            // Only while a Skywell-carrying wingman is in the element (or one is already booked).
+            if (w.SkywellRequested)
+                c.Rows.Add(b.Reg(In("SUPPORT", MenuRow.Action("wing/skywell/cancel", "skywell", "CANCEL SKYWELL", "RESUPPLY BOOKED",
+                    "RELEASE THE TENDER AND REJOIN", "SKYWELL CANCELLED", MenuTone.Caution))));
+            else if (w.Wingmen > 0 && w.SkywellWingman && !w.SkywellCarried)
+                c.Rows.Add(b.Reg(In("SUPPORT", MenuRow.Action("wing/skywell", "skywell", "REQUEST SKYWELL", "FUEL AND STORES",
+                    "HOLD COURSE WHILE A WINGMAN JOINS", "SKYWELL REQUEST SENT"))));
+
             if (w.CanRecallToBay)
             {
                 string bayState = !string.IsNullOrEmpty(w.FighterBaySlots) ? w.FighterBaySlots : "DOCK IN GROZA";

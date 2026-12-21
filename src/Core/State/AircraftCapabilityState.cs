@@ -113,9 +113,19 @@ internal static class AircraftCapabilityState
             Vector3 ServiceOffset(Aircraft tanker);
             float ServiceSpeed(Aircraft tanker);
             bool FlyTender(Aircraft tanker, Vector3 position, Vector3 velocity);
+            void HoldStation(Aircraft tanker, Vector3 position, Vector3 velocity);
         }
 
         private static IWingService wing;
+
+        // The SKYWELL pallet rides in a C-75 hold as cargo (Features/Aircraft registers it); a WING template books that
+        // hold with the pallet aboard as one store key.
+        public const string PalletKey = "VG_Skywell_Pallet", HoldTemplateKey = "VG_Skywell_Mercator", CarrierKey = "CargoJet1";
+
+        public static UnitDefinition Pallet(UnitDefinition airframe) =>
+            airframe != null && airframe.jsonKey == CarrierKey && Encyclopedia.Lookup != null &&
+            Encyclopedia.Lookup.TryGetValue(PalletKey, out UnitDefinition pallet) ? pallet : null;
+
         public static bool Equipped(Aircraft tanker) => wing != null && wing.Equipped(tanker);
         public static string RequestRearm(Aircraft tanker, Aircraft receiver) =>
             wing != null ? wing.RequestRearm(tanker, receiver) : "SKYWELL UNAVAILABLE";
@@ -125,6 +135,7 @@ internal static class AircraftCapabilityState
         public static float ServiceSpeed(Aircraft tanker) => wing != null ? wing.ServiceSpeed(tanker) : 0f;
         public static bool FlyTender(Aircraft tanker, Vector3 position, Vector3 velocity) =>
             wing != null && wing.FlyTender(tanker, position, velocity);
+        public static void HoldStation(Aircraft tanker, Vector3 position, Vector3 velocity) => wing?.HoldStation(tanker, position, velocity);
 
         private static Func<bool> carried;
         private static Func<bool> deployed;

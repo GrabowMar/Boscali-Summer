@@ -69,7 +69,7 @@ internal sealed partial class WingService
         OwnFloorY = m.OwnFloor.Value, HasOwnFloor = !float.IsNaN(m.OwnFloor.Value),
         Role = (FormationRole)(byte)m.Brain.Roles.Current, Id = m.Id, MissingSample = m.SampledAt != frameTime, Grounded = m.OnGround,
         Away = m == skywell || m.Engaged || m.Recovery != null || m.Settle != null || m.Brain.Mind.Current == BehaviourId.Defend || m.Brain.Mind.Current == BehaviourId.React,
-        Rank = CollisionRank(m),
+        Rank = CollisionRank(m), Servicing = m == skywell,
     };
 
     private static int CollisionRank(WingMember m) => WingDutyRules.CollisionRank(m.Engaged, Landing(m), m.Seat);

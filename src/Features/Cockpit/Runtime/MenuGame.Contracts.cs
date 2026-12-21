@@ -135,6 +135,8 @@ internal static partial class MenuGame
         if (WingRosterState.WingOrders.Available)
         {
             w.Wingmen = WingRosterState.WingOrders.Members;
+            w.SkywellWingman = WingRosterState.WingOrders.SkywellAvailable;
+            w.SkywellRequested = WingRosterState.WingOrders.SkywellActive;
             w.Shape = MenuText.Upper(WingRosterState.WingOrders.Shape, 40);
             for (int i = 0, n = WingRosterState.WingOrders.ShapeCount; i < n; i++)
                 w.Shapes.Add(new WorldShape
@@ -201,6 +203,8 @@ internal static partial class MenuGame
             case "wing/six": return () => WingRosterState.WingOrders.ClearMySix();
             case "wing/escort": return () => WingRosterState.WingOrders.EscortMe();
             case "wing/scout": return () => WingRosterState.ExtendedOrders.ScoutAhead();
+            case "wing/skywell": return () => WingRosterState.WingOrders.SkywellRearm(false);
+            case "wing/skywell/cancel": return () => WingRosterState.WingOrders.SkywellRearm(true);
             case "wing/recall-bay": return RecallToBay;
             case "cockpit/radio": return ToggleRadio;
             case "cockpit/seek": return () => RadioState.ReceiverSeek(1);

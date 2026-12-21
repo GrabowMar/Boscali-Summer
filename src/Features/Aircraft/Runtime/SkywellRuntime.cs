@@ -24,6 +24,7 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
     private const float LostFlagSeconds = 3f;
     private const float RefusedFlagSeconds = 3f;
     private const float RestockRadius = 3000f;
+    private const float FuelPublishInterval = 0.5f;
 
     private sealed class Kit
     {
@@ -55,6 +56,8 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
         public bool Replan, JobCommitted;
         public ushort Flags;
         public ushort PitTenths;
+        // Fuel due and delivered in the current job; delivered in this stop, planned for it, and last sent to clients.
+        public float JobFuel, JobGiven, FuelGiven, FuelWant, FuelShown, FuelPublishAt;
     }
 
     private struct BreakOrder
@@ -83,6 +86,7 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
         strikes.Clear();
         breaks.Clear();
         prefs.Clear();
+        fuelReports.Clear();
         nextTick = nextScan = 0f;
         SkywellBoard.Clear();
         SkywellStations.Clear();
@@ -209,7 +213,8 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
     private void TryDeploy(Kit kit, float now, bool announce)
     {
         Aircraft t = kit.Tanker;
-        if (t.radarAlt < SkywellZone.DeployAltitude || SkywellBoard.TankerVelocity(t).magnitude > SkywellZone.AutoReelSpeed + SkywellBoard.SpeedMargin(t))
+        if (t.radarAlt < SkywellZone.DeployAltitude || SkywellBoard.TankerVelocity(t).magnitude > SkywellZone.AutoReelSpeed + SkywellBoard.SpeedMargin(t) ||
+            SkywellCargo.RampBlocked(t))
         {
             if (announce)
             {
@@ -403,7 +408,7 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
         if (order != PitOrder.Munitions)
         {
             float need = FuelNeedKg(r);
-            if (need > Mathf.Max(PitPlan.FuelNeedFloorKg, 0.15f * FuelCapacityKg(r)) && fuelStockKg >= need) return true;
+            if (need > Mathf.Max(PitPlan.FuelNeedFloorKg, 0.15f * FuelCapacityKg(r)) && fuelStockKg >= PitPlan.FuelNeedFloorKg) return true;
         }
         if (order == PitOrder.Fuel || rounds <= 0) return false;
         SkywellStations.Collect(r, stationScratch);
@@ -489,6 +494,8 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
     {
         Aircraft r = kit.Receiver;
         float now = Time.timeSinceLevelLoad;
+        // A remote owner applies fuel from the view; send the last of it while the view still names the receiver.
+        if (r != null && kit.FuelGiven > kit.FuelShown + 0.5f) Publish(kit);
         if (r != null)
         {
             bool capped = (kit.Flags & PitFlags.Capped) != 0;
@@ -531,12 +538,21 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
 
     internal static float FuelNeedKg(Aircraft a)
     {
-        return Mathf.Max(0f, a.fuelLevel * FuelCapacityKg(a) - a.GetFuelQuantity());
+        float capacity = FuelCapacityKg(a);
+        // Only the owner simulates its tanks; for a remote player the server uses the owner's last report.
+        float held = !a.LocalSim && instance != null && instance.fuelReports.TryGetValue(a, out float level) ? level * capacity : a.GetFuelQuantity();
+        return Mathf.Max(0f, a.fuelLevel * capacity - held);
+    }
+
+    internal static void ReportFuel(Aircraft a, float level)
+    {
+        if (instance != null && a != null && !a.LocalSim) instance.fuelReports[a] = Mathf.Clamp01(level);
     }
 
     private static void Publish(Kit kit)
     {
         bool serving = kit.Receiver != null && kit.State == TenderState.Service && kit.JobIndex < kit.Jobs.Count;
+        kit.FuelShown = kit.FuelGiven;
 
         PitJob job = serving ? kit.Jobs[kit.JobIndex]
             : kit.Receiver != null && (kit.State == TenderState.Approach || kit.State == TenderState.Station) ? kit.Preview : default;
@@ -561,10 +577,13 @@ internal sealed partial class SkywellService : MonoBehaviour, ISceneService, Air
             JobStation = job.Kind == PitJobKind.Handoff || job.Kind == PitJobKind.Cassette ? (byte)Mathf.Clamp(job.Station, 0, 254) : (byte)255,
             JobIndex = (byte)Mathf.Clamp(kit.JobIndex, 0, 255),
             JobCount = (byte)Mathf.Clamp(kit.Jobs.Count, 0, 255),
-            JobTenths = (byte)Mathf.Clamp(Mathf.RoundToInt(job.Seconds * 10f), 0, 255),
-            StateTenths = (byte)Mathf.Clamp(Mathf.RoundToInt(elapsed * 10f), 0, 255),
+            JobTenths = (ushort)Mathf.Clamp(Mathf.RoundToInt(job.Seconds * 10f), 0, ushort.MaxValue),
+            StateTenths = (ushort)Mathf.Clamp(Mathf.RoundToInt(elapsed * 10f), 0, ushort.MaxValue),
+            WorkTenths = job.Kind == PitJobKind.Handoff || job.Kind == PitJobKind.Cassette ? (byte)Mathf.Clamp(Mathf.RoundToInt(job.Work * 10f), 0, 255) : (byte)0,
             Flags = (ushort)flags,
             PitTenths = kit.PitTenths,
+            FuelGiven = (ushort)Mathf.Clamp(Mathf.RoundToInt(kit.FuelGiven), 0, ushort.MaxValue),
+            FuelWant = (ushort)Mathf.Clamp(Mathf.RoundToInt(kit.FuelWant), 0, ushort.MaxValue),
             Released = kit.ReleasedId,
             ReleaseKind = kit.ReleaseKind,
             Cooldown = (byte)Mathf.Clamp(Mathf.CeilToInt(kit.ReleasedUntil - now), 0, 255),
@@ -591,10 +610,14 @@ internal struct SkywellView
     public byte JobStation;
     public byte JobIndex;
     public byte JobCount;
-    public byte JobTenths;
-    public byte StateTenths;
+    public ushort JobTenths;
+    public ushort StateTenths;
+    // The current handoff's arm time, without travel.
+    public byte WorkTenths;
     public ushort Flags;
     public ushort PitTenths;
+    // Kilograms flowed so far in this stop and planned for it. The receiver's owner applies FuelGiven itself.
+    public ushort FuelGiven, FuelWant;
 
     public uint Released;
     public byte ReleaseKind;
@@ -629,12 +652,24 @@ internal static class SkywellBoard
         Changed?.Invoke(view);
     }
 
-    public static WeaponStation KitStation(Aircraft a)
+    public static WeaponStation KitStation(Aircraft a) => KitStation(a, out _);
+
+    // A kit store's station, or on a carrier the cargo station whose hold has the SKYWELL pallet aboard (hold set).
+    public static WeaponStation KitStation(Aircraft a, out UnitCargo hold)
     {
+        hold = null;
         if (a == null || a.weaponStations == null) return null;
+        bool carrier = SkywellCargo.Carries(a);
         for (int i = 0; i < a.weaponStations.Count; i++)
         {
             WeaponStation s = a.weaponStations[i];
+            if (carrier && s?.Weapons != null)
+                foreach (Weapon w in s.Weapons)
+                    if (w is UnitCargo c && c.IsAttached() && SkywellCargo.Pallet(c) != null)
+                    {
+                        hold = c;
+                        return s;
+                    }
             if (!IsKit(s?.WeaponInfo)) continue;
             if (s.Weapons == null || s.Weapons.Count == 0 || s.Weapons[0] == null) continue;
             Weapon weapon = s.Weapons[0];
@@ -670,8 +705,17 @@ internal static class SkywellBoard
 
     public static Transform Mount(Aircraft tanker)
     {
-        WeaponStation s = KitStation(tanker);
+        WeaponStation s = KitStation(tanker, out UnitCargo hold);
+        if (hold != null) return hold.transform;
         return s != null && s.Weapons.Count > 0 && s.Weapons[0] != null ? s.Weapons[0].transform : tanker.transform;
+    }
+
+    // Where the kit's art lives: the pallet in a hold, else the kit store itself.
+    public static Transform KitRoot(Aircraft tanker)
+    {
+        KitStation(tanker, out UnitCargo hold);
+        CarriedUnit pallet = SkywellCargo.Pallet(hold);
+        return pallet != null ? pallet.transform : Mount(tanker);
     }
 
     internal static Transform ExteriorAnchor(Transform mount)
@@ -944,6 +988,7 @@ internal sealed partial class SkywellService
     }
 
     private readonly Dictionary<Aircraft, PitPrefs> prefs = new Dictionary<Aircraft, PitPrefs>();
+    private readonly Dictionary<Aircraft, float> fuelReports = new Dictionary<Aircraft, float>();
     private static readonly List<PitStation> stationScratch = new List<PitStation>(16);
     private static readonly List<PitJob> planScratch = new List<PitJob>(16);
     private static readonly List<Missile> inbound = new List<Missile>(8);
@@ -957,7 +1002,7 @@ internal sealed partial class SkywellService
         return p;
     }
 
-    private PitOrder OrderFor(Kit kit, Aircraft receiver) => kit.ReservedFor == receiver ? PitOrder.Munitions :
+    private PitOrder OrderFor(Kit kit, Aircraft receiver) => kit.ReservedFor == receiver ? PitOrder.Both :
         prefs.TryGetValue(receiver, out PitPrefs p) ? p.Order : PitOrder.Both;
 
     private void PruneState()
@@ -967,6 +1012,7 @@ internal sealed partial class SkywellService
         PruneTimers(lockout, now);
         foreach (Kit kit in kits.Values) PruneGone(kit.InZone);
         PruneGone(strikes);
+        PruneGone(fuelReports);
         if (breaks.Count > 0)
         {
             pruneScratch.Clear();
@@ -1020,6 +1066,7 @@ internal sealed partial class SkywellService
         kit.JobIndex = 0;
         kit.Flags = 0;
         kit.Replan = kit.JobCommitted = false;
+        kit.JobFuel = kit.JobGiven = kit.FuelGiven = kit.FuelWant = kit.FuelShown = kit.FuelPublishAt = 0f;
         PrefsOf(r).Tally.Stops++;
         BuildPlan(kit, r);
         if (kit.Jobs.Count == 0)
@@ -1039,12 +1086,23 @@ internal sealed partial class SkywellService
     {
         SkywellStations.Collect(r, stationScratch);
         PitPrefs p = PrefsOf(r);
-        float capacity = FuelCapacityKg(r), need = FuelNeedKg(r);
-        if (need < Mathf.Max(PitPlan.FuelNeedFloorKg, 0.08f * capacity)) need = 0f;
         Player player = r.Player;
-        PitPlan.Plan(OrderFor(kit, r), need, r.GetFuelLevel(), kit.FuelKg, stationScratch, p.Priority,
+        float fuelKg = PlannedFuelKg(r);
+        // One fuel contact per stop: a remote receiver's fuel report lags what was just delivered.
+        for (int i = 0; i < completed && i < jobs.Count; i++)
+            if (jobs[i].Kind == PitJobKind.Fuel) fuelKg = 0f;
+        PitPlan.Plan(OrderFor(kit, r), fuelKg, FuelFraction(r), kit.FuelKg, stationScratch, p.Priority,
             kit.Rounds, player != null ? player.Allocation : 0f, player == null, jobs, out capped, completed);
     }
+
+    // A top-up under 8 % of the tanks is not worth a contact.
+    private static float PlannedFuelKg(Aircraft r)
+    {
+        float need = FuelNeedKg(r);
+        return need < Mathf.Max(PitPlan.FuelNeedFloorKg, 0.08f * FuelCapacityKg(r)) ? 0f : need;
+    }
+
+    private float FuelFraction(Aircraft r) => !r.LocalSim && fuelReports.TryGetValue(r, out float level) ? level : r.GetFuelLevel();
 
     private void PlanPreview(Kit kit, Aircraft r)
     {
@@ -1058,9 +1116,12 @@ internal sealed partial class SkywellService
         float need = FuelNeedKg(r);
         Plan(kit, r, kit.Jobs, out bool capped, kit.JobIndex);
         if (capped) kit.Flags |= PitFlags.Capped;
+        kit.FuelWant = kit.FuelGiven;
+        for (int i = kit.JobIndex; i < kit.Jobs.Count; i++)
+            if (kit.Jobs[i].Kind == PitJobKind.Fuel) kit.FuelWant += kit.Jobs[i].Kg;
 
         PitOrder order = OrderFor(kit, r);
-        if (order != PitOrder.Munitions && need >= PitPlan.FuelNeedFloorKg && kit.FuelKg < need) kit.Flags |= PitFlags.FuelStockOut;
+        if (order != PitOrder.Munitions && need >= PitPlan.FuelNeedFloorKg && kit.FuelKg < PitPlan.FuelNeedFloorKg) kit.Flags |= PitFlags.FuelStockOut;
         if (order != PitOrder.Fuel && kit.Rounds <= 0 && HasMissingStores()) kit.Flags |= PitFlags.MunitionStockOut;
         if (p.Priority >= 0 && kit.JobIndex == 0)
             foreach (PitJob job in kit.Jobs)
@@ -1083,9 +1144,15 @@ internal sealed partial class SkywellService
         }
         PitJob job = kit.Jobs[kit.JobIndex];
 
-        if (!kit.JobCommitted && now >= kit.JobStart + job.Commit) Commit(kit, r, job);
+        if (job.Kind == PitJobKind.Fuel) Flow(kit, r, job, Mathf.Min(now, kit.JobEnd));
+        else if (!kit.JobCommitted && now >= kit.JobStart + job.Commit) Commit(kit, r, job);
         if (now < kit.JobEnd) return;
-        if (!kit.JobCommitted) Commit(kit, r, job);
+        if (job.Kind == PitJobKind.Fuel)
+        {
+            if (kit.JobGiven < 1f) kit.Flags |= PitFlags.Unfilled;
+            kit.JobFuel = kit.JobGiven = 0f;
+        }
+        else if (!kit.JobCommitted) Commit(kit, r, job);
         kit.JobIndex++;
         kit.JobCommitted = false;
         if (kit.Replan)
@@ -1106,8 +1173,7 @@ internal sealed partial class SkywellService
     private void Commit(Kit kit, Aircraft r, PitJob job)
     {
         kit.JobCommitted = true;
-        bool delivered = job.Kind == PitJobKind.Fuel ? CommitFuel(kit, r) : CommitRearm(kit, r, job);
-        if (!delivered) kit.Flags |= PitFlags.Unfilled;
+        if (!CommitRearm(kit, r, job)) kit.Flags |= PitFlags.Unfilled;
         Publish(kit);
     }
 
@@ -1120,20 +1186,34 @@ internal sealed partial class SkywellService
         Drop(kit, PitRelease.Served);
     }
 
-    private bool CommitFuel(Kit kit, Aircraft r)
+    private void Flow(Kit kit, Aircraft r, PitJob job, float now)
     {
-        float need = FuelNeedKg(r);
-        if (need <= 1f || need > kit.FuelKg) return false;
-        float before = r.GetFuelQuantity();
-        r.Refuel(kit.Tanker);
-        // A server-only peer sends the native observer RPC without running its local handler.
-        if (r.IsServerOnly && r.GetFuelQuantity() == before)
-            foreach (FuelTank tank in r.GetFuelTanks()) tank.Refuel(r.fuelLevel);
-        float added = r.GetFuelQuantity() - before;
-        if (added <= 0f) return false;
+        float before = kit.JobFuel;
+        kit.JobGiven += Pass(kit, r, job, now - kit.JobStart, ref kit.JobFuel);
+        if (kit.JobFuel > before) PublishFlow(kit, job, kit.JobFuel, now, kit.JobEnd);
+    }
+
+    // Fuel flows while the boom is latched. What has flowed stays delivered if the stop ends early. A remote
+    // owner simulates its own tanks and applies FuelGiven from the view (SkywellFuel.OwnerSync). Returns what went in.
+    private float Pass(Kit kit, Aircraft r, PitJob job, float elapsed, ref float flowed)
+    {
+        float step = Mathf.Min(PitPlan.FuelDue(job, elapsed) - flowed, kit.FuelKg);
+        if (step <= 0.01f) return 0f;
+        if (flowed <= 0f) PrefsOf(r).Tally.FuelJobs++;
+        float added = r.LocalSim ? SkywellFuel.Add(r, step) : step;
+        flowed += step;
+        kit.FuelGiven += added;
         kit.FuelKg = Mathf.Max(0f, kit.FuelKg - added);
-        PrefsOf(r).Tally.FuelJobs++;
-        return true;
+        return added;
+    }
+
+    // The flow ends before the unplug: send the full amount then, not at the next job.
+    private static void PublishFlow(Kit kit, PitJob job, float flowed, float now, float end)
+    {
+        bool done = flowed >= job.Kg - 0.01f || kit.FuelKg <= 0.01f;
+        if (now < kit.FuelPublishAt && now < end && !done) return;
+        kit.FuelPublishAt = now + FuelPublishInterval;
+        Publish(kit);
     }
 
     private bool CommitRearm(Kit kit, Aircraft r, PitJob job)
@@ -1189,5 +1269,55 @@ internal sealed partial class SkywellService
             if (PitPlan.TimeToImpact(host.transform.position, hostVelocity, m.transform.position, velocity) < PitPlan.HotBreakTti) return true;
         }
         return false;
+    }
+}
+
+// Fuel goes into the receiver's tanks on the peer that simulates them: the server for its own and AI aircraft, the
+// owner for a remote player (OwnerSync, from the broadcast view).
+internal static class SkywellFuel
+{
+    private static uint syncTanker;
+    private static float synced;
+
+    // Raises every tank towards the aircraft's selected fuel level, each by its share of the room left, the way the
+    // game's own refuel fills all tanks to one ratio. Returns the kilograms that went in (a leaking tank takes none).
+    internal static float Add(Aircraft a, float kg)
+    {
+        if (a == null || kg <= 0f) return 0f;
+        float target = Mathf.Clamp01(a.fuelLevel), room = 0f;
+        List<FuelTank> tanks = a.GetFuelTanks();
+        foreach (FuelTank t in tanks) room += Mathf.Max(0f, target * t.GetCapacity() - t.GetLevel());
+        if (room <= 0f) return 0f;
+        float share = Mathf.Min(1f, kg / room), added = 0f;
+        foreach (FuelTank t in tanks)
+        {
+            float capacity = t.GetCapacity(), level = t.GetLevel(), add = share * Mathf.Max(0f, target * capacity - level);
+            if (capacity > 0f && add > 0f && t.Refuel((level + add) / capacity)) added += add;
+        }
+        return added;
+    }
+
+    internal static void OwnerSync(SkywellView v)
+    {
+        if (!GameManager.GetLocalAircraft(out Aircraft me) || me == null || me.disabled || !me.LocalSim) return;
+        if (v.Receiver != me.persistentID.Id || v.State != TenderState.Service)
+        {
+            if (v.Tanker == syncTanker) syncTanker = 0;
+            return;
+        }
+        if (v.Tanker != syncTanker || v.FuelGiven < synced)
+        {
+            syncTanker = v.Tanker;
+            synced = 0f;
+        }
+        if (v.FuelGiven - synced < 1f) return;
+        Add(me, v.FuelGiven - synced);
+        synced = v.FuelGiven;
+    }
+
+    internal static void ResetForScene()
+    {
+        syncTanker = 0;
+        synced = 0f;
     }
 }

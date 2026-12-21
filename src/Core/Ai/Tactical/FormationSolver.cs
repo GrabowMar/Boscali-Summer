@@ -897,6 +897,7 @@ internal struct WingMemberInput
     public int Rank;
     public bool Grounded;
     public bool Away;
+    public bool Servicing;
 }
 
 internal sealed class WingFrame
@@ -1042,6 +1043,7 @@ internal sealed class FormationWing
             {
                 Pos = member.State.Pos, Vel = member.State.Vel, Radius = member.Radius,
                 Rank = member.Rank == 0 ? i + 1 : member.Rank, Ignored = member.Grounded || member.MissingSample,
+                SkipsLead = member.Servicing,
             };
         }
         Frame.Count = count;

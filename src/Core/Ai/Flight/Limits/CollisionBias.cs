@@ -8,6 +8,9 @@ internal struct CollisionBody
     public float Radius;
     public int Rank;
     public bool Ignored;
+    // Does not yield to body 0, the formation leader: a tanker on its service station is its own separation from the
+    // receiver, and a C-75's sphere (2 x radius + 15 m, ~85 m) would push it off a station ~50 m out.
+    public bool SkipsLead;
 }
 
 internal sealed class CollisionBias
@@ -45,7 +48,7 @@ internal sealed class CollisionBias
         for (int a = 0; a < count; a++)
             for (int b = a + 1; b < count; b++)
             {
-                if (bodies[a].Ignored || bodies[b].Ignored) continue;
+                if (bodies[a].Ignored || bodies[b].Ignored || a == 0 && bodies[b].SkipsLead) continue;
                 int yielder = bodies[b].Rank >= bodies[a].Rank ? b : a, other = yielder == b ? a : b;
                 Vec3 p = bodies[yielder].Pos - bodies[other].Pos, v = bodies[yielder].Vel - bodies[other].Vel;
                 float vv = v.SqrLength;

@@ -144,6 +144,7 @@ internal sealed partial class WingService
                 HasHeading = true, HeadingDeg = Vec3.HeadingDeg(track),
             };
             ControlWriter.Fly(m.Aircraft, m.Brain.FlyIntent(intent, frame, m.Last, m.Profile, dt), m.Profile.Class);
+            Skywell.HoldStation(m.Aircraft, target.ToLocal(), velocity.ToUnity());
         }
         Trigger(m.Aircraft, false);
         return true;

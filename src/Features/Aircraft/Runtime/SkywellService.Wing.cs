@@ -20,6 +20,19 @@ internal sealed partial class SkywellService
     public bool FlyTender(Aircraft tanker, Vector3 position, Vector3 velocity) =>
         GameAccess.IsServer() && tanker != null && MegaplaneFlight.FlyTender(tanker, position, velocity);
 
+    // Runs each physics step the wing flies a C-75 carrier towards its station (position and velocity in local space).
+    public void HoldStation(Aircraft tanker, Vector3 position, Vector3 velocity)
+    {
+        if (!GameAccess.IsServer() || tanker == null || tanker.rb == null || !SkywellCargo.Carries(tanker)) return;
+        Vector3 trim = SkywellZone.StationTrim(position - tanker.rb.position, tanker.rb.linearVelocity - velocity);
+        if (trim == Vector3.zero) return;
+        // In complex physics rb.mass is only the root part: push the whole jointed airframe.
+        float mass = 0f;
+        foreach (UnitPart part in tanker.partLookup)
+            if (part != null && !part.IsDetached()) mass += part.mass;
+        tanker.rb.AddForce(trim * Mathf.Max(mass, tanker.rb.mass), ForceMode.Force);
+    }
+
     // Wing selects an owned member. Keep its booking separate from Receiver until the
     // tender actually approaches, so a distant order never starts a transfer or a tow.
     public string RequestRearm(Aircraft tanker, Aircraft receiver)
@@ -33,17 +46,18 @@ internal sealed partial class SkywellService
         Kit kit = KitOf(tanker);
         float now = Time.timeSinceLevelLoad;
         if (kit.ReservedFor == receiver) return null;
-        if (kit.Rounds <= 0) return "SKYWELL MAGAZINE EMPTY";
         if (kit.ReservedFor != null || kit.Receiver != null || Busy(receiver, kit) || now < kit.HotUntil)
             return "SKYWELL BUSY";
         if (cooldown.TryGetValue(receiver, out float until) && now < until)
             return $"SKYWELL READY IN {Mathf.CeilToInt(until - now)} S";
 
+        // A wing booking gets the full service: fuel and stores.
         SkywellStations.Collect(receiver, stationScratch);
         Player player = receiver.Player;
-        if (PitPlan.Plan(PitOrder.Munitions, 0f, 0f, 0f, stationScratch, -1, kit.Rounds,
+        if (PitPlan.Plan(PitOrder.Both, PlannedFuelKg(receiver), FuelFraction(receiver), kit.FuelKg, stationScratch, -1, kit.Rounds,
                 player != null ? player.Allocation : 0f, player == null, planScratch, out _) == 0)
-            return HasMissingStores() ? "INSUFFICIENT ALLOCATION" : "NO STORES TO REPLENISH";
+            return kit.Rounds <= 0 && HasMissingStores() ? "SKYWELL MAGAZINE EMPTY"
+                : HasMissingStores() ? "INSUFFICIENT ALLOCATION" : "NOTHING TO RESUPPLY";
 
         kit.Caller = null;
         kit.InZone.Clear();

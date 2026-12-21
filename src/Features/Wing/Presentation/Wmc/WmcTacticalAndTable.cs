@@ -137,7 +137,7 @@ internal sealed class WmcTactical : IWmcPage
         armedAlert.Rect.gameObject.SetActive(false);
         emptyNotice = f.Add(new AvRow(f.Content));
         emptyNotice.Set("NO WINGMEN ON STATION", "Call a wingman above or configure in Supply.", "", AvState.Info);
-        skywell = f.Buttons(new AvControl.Spec("SKYWELL  /  REARM ME", PressSkywell, AvButtonStyle.Default, AvIcon.Truck));
+        skywell = f.Buttons(new AvControl.Spec("SKYWELL  /  RESUPPLY", PressSkywell, AvButtonStyle.Default, AvIcon.Truck));
         skywell.SetShown(false);
         BuildGrid(f);
     }
@@ -299,7 +299,7 @@ internal sealed class WmcTactical : IWmcPage
         skywell.SetShown(c.CanOrder && (booked || (WingRosterState.WingOrders.SkywellAvailable && !AircraftCapabilityState.Skywell.Carried)));
         AvControl button = skywell.Controls[0];
         button.Latched = booked;
-        button.Label = booked ? "SKYWELL  /  CANCEL REARM" : "SKYWELL  /  REARM ME";
+        button.Label = booked ? "SKYWELL  /  CANCEL" : "SKYWELL  /  RESUPPLY";
         RefreshCue(c);
         if (!showGrid) { RefreshQueue(c); return; }
         HelosInScope(c, out bool anyHelo, out bool allHelo, out bool heloInWing);

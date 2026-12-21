@@ -159,18 +159,22 @@ internal static class SkywellFire
 {
     public static bool Intercept(WeaponStation station, Unit owner)
     {
-        if (station == null || !SkywellBoard.IsKit(station.WeaponInfo)) return false;
+        if (station == null) return false;
+        if (!SkywellBoard.IsKit(station.WeaponInfo))
+            return owner is Aircraft carrier && SkywellCargo.HoldsFire(station, carrier, HeldTrigger());
 
         if (owner is Aircraft aircraft && aircraft.LocalSim && aircraft.Player != null && !HeldExteriorTrigger(station))
             SkywellNet.RequestToggle(aircraft);
         return true;
     }
 
-    private static bool HeldExteriorTrigger(WeaponStation station)
-    {
-        if (!Rewired.ReInput.isReady || station.Weapons.Count == 0 || station.Weapons[0] == null ||
-            SkywellBoard.ExteriorAnchor(station.Weapons[0].transform) == null) return false;
+    private static bool HeldExteriorTrigger(WeaponStation station) =>
+        station.Weapons.Count > 0 && station.Weapons[0] != null && SkywellBoard.ExteriorAnchor(station.Weapons[0].transform) != null && HeldTrigger();
 
+    // Fire held since an earlier frame: one press is one toggle.
+    private static bool HeldTrigger()
+    {
+        if (!Rewired.ReInput.isReady) return false;
         Rewired.Player input = Rewired.ReInput.players.GetPlayer(0);
         return input != null && input.GetButton("Fire") && !input.GetButtonDown("Fire");
     }

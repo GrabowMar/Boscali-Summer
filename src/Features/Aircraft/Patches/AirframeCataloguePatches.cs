@@ -71,6 +71,7 @@ internal static class AirframesEncyclopediaPatch
             GroundTemplates.Register(__instance);
             DroneAirframeTemplate.Register(__instance);
             ContentPack.ApplyHardpoints(StationFitGate.Admits);
+            SkywellCargo.Register(__instance);
         }
         catch (Exception e)
         {

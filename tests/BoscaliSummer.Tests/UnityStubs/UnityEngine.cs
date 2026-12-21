@@ -158,6 +158,27 @@ namespace UnityEngine
         public static int RoundToInt(float f) => (int)System.Math.Round(f);
         public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
         public static float Repeat(float t, float length) => Clamp(t - Floor(t / length) * length, 0f, length);
+        public static int Clamp(int value, int min, int max) => value < min ? min : value > max ? max : value;
+        public static int Max(int a, int b) => a > b ? a : b;
+        public static int Min(int a, int b) => a < b ? a : b;
+        public static int CeilToInt(float f) => (int)System.Math.Ceiling(f);
+        public static int FloorToInt(float f) => (int)System.Math.Floor(f);
+        public static float Exp(float f) => (float)System.Math.Exp(f);
+        public static float Sign(float f) => f >= 0f ? 1f : -1f;
+        public static float MoveTowards(float current, float target, float maxDelta) =>
+            Abs(target - current) <= maxDelta ? target : current + Sign(target - current) * maxDelta;
+        // Unity's SmoothStep interpolates from..to with a Hermite curve over a clamped t.
+        public static float SmoothStep(float from, float to, float t)
+        {
+            t = Clamp01(t);
+            t = -2f * t * t * t + 3f * t * t;
+            return to * t + from * (1f - t);
+        }
+        public static float DeltaAngle(float current, float target)
+        {
+            float delta = Repeat(target - current, 360f);
+            return delta > 180f ? delta - 360f : delta;
+        }
     }
 
     public struct Vector2
@@ -208,6 +229,23 @@ namespace UnityEngine
         }
         public static Vector3 RotateTowards(Vector3 current, Vector3 target, float maxRadiansDelta, float maxMagnitudeDelta) => target;
         public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude;
+        public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => a + (b - a) * Mathf.Clamp01(t);
+        public static Vector3 MoveTowards(Vector3 current, Vector3 target, float maxDistanceDelta)
+        {
+            Vector3 d = target - current;
+            float m = d.magnitude;
+            return m <= maxDistanceDelta || m < 1e-6f ? target : current + d / m * maxDistanceDelta;
+        }
+        public static Vector3 ClampMagnitude(Vector3 v, float maxLength)
+        {
+            float m = v.magnitude;
+            return m > maxLength && m > 1e-6f ? v / m * maxLength : v;
+        }
+        public static float SignedAngle(Vector3 from, Vector3 to, Vector3 axis)
+        {
+            float angle = Angle(from, to);
+            return Dot(axis, Cross(from, to)) < 0f ? -angle : angle;
+        }
     }
 
     public struct Vector4

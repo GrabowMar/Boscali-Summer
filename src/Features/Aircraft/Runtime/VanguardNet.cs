@@ -67,10 +67,12 @@ internal struct SkywellState
     public byte JobStation;
     public byte JobIndex;
     public byte JobCount;
-    public byte JobTenths;
-    public byte StateTenths;
+    public ushort JobTenths;
+    public ushort StateTenths;
+    public byte WorkTenths;
     public ushort Flags;
     public ushort PitTenths;
+    public ushort FuelGiven, FuelWant;
     public uint Released;
     public byte ReleaseKind;
     public byte Cooldown;
@@ -562,16 +564,19 @@ internal sealed class VanguardNet : MonoBehaviour, ISceneService
 
 internal sealed class SkywellNet : MonoBehaviour, ISceneService
 {
-    internal const byte ProtocolVersion = 6;
+    internal const byte ProtocolVersion = 7;
     internal const byte Toggle = 0;
     internal const byte OrderAction = 3;
+    // The receiver's owner reports its fuel level (0-255 of capacity): only the owner simulates its tanks.
+    internal const byte FuelReport = 4;
     private const float IntentInterval = 0.5f;
     private const float OrderInterval = 0.25f;
     private const float ResendInterval = 5f;
 
     private static SkywellNet instance;
     private readonly SenderThrottle throttle = new SenderThrottle();
-    private float nextResend;
+    private float nextResend, nextReport, reportedAt;
+    private int reported = -1;
 
     private void Awake()
     {
@@ -608,10 +613,13 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         w.WriteByte(v.JobStation);
         w.WriteByte(v.JobIndex);
         w.WriteByte(v.JobCount);
-        w.WriteByte(v.JobTenths);
-        w.WriteByte(v.StateTenths);
+        w.WritePackedUInt32(v.JobTenths);
+        w.WritePackedUInt32(v.StateTenths);
+        w.WriteByte(v.WorkTenths);
         w.WritePackedUInt32(v.Flags);
         w.WritePackedUInt32(v.PitTenths);
+        w.WritePackedUInt32(v.FuelGiven);
+        w.WritePackedUInt32(v.FuelWant);
         w.WritePackedUInt32(v.Released);
         w.WriteByte(v.ReleaseKind);
         w.WriteByte(v.Cooldown);
@@ -634,10 +642,13 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
             JobStation = r.ReadByte(),
             JobIndex = r.ReadByte(),
             JobCount = r.ReadByte(),
-            JobTenths = r.ReadByte(),
-            StateTenths = r.ReadByte(),
+            JobTenths = (ushort)Math.Min(r.ReadPackedUInt32(), ushort.MaxValue),
+            StateTenths = (ushort)Math.Min(r.ReadPackedUInt32(), ushort.MaxValue),
+            WorkTenths = r.ReadByte(),
             Flags = (ushort)Math.Min(r.ReadPackedUInt32(), ushort.MaxValue),
             PitTenths = (ushort)Math.Min(r.ReadPackedUInt32(), ushort.MaxValue),
+            FuelGiven = (ushort)Math.Min(r.ReadPackedUInt32(), ushort.MaxValue),
+            FuelWant = (ushort)Math.Min(r.ReadPackedUInt32(), ushort.MaxValue),
             Released = r.ReadPackedUInt32(),
             ReleaseKind = r.ReadByte(),
             Cooldown = r.ReadByte(),
@@ -647,7 +658,9 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         throttle.Clear();
-        nextResend = 0f;
+        nextResend = nextReport = reportedAt = 0f;
+        reported = -1;
+        SkywellFuel.ResetForScene();
     }
 
     public static void RequestToggle(Aircraft tanker)
@@ -680,6 +693,22 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
             nextResend = Time.unscaledTime + ResendInterval;
             foreach (SkywellView view in SkywellBoard.Views.Values) Broadcast(view);
         }
+        if (!GameAccess.IsServer()) ReportFuel();
+    }
+
+    // The server cannot see a remote player's tanks, so while any tender is out the owner reports its fuel level.
+    private void ReportFuel()
+    {
+        if (Time.unscaledTime < nextReport) return;
+        nextReport = Time.unscaledTime + 1f;
+        if (!GameManager.GetLocalAircraft(out Aircraft me) || me == null || me.disabled || !me.LocalSim) return;
+        bool tenderOut = false;
+        foreach (SkywellView view in SkywellBoard.Views.Values) tenderOut |= view.Active;
+        int level = Mathf.RoundToInt(Mathf.Clamp01(me.GetFuelLevel()) * 255f);
+        if (!tenderOut || (level == reported && Time.unscaledTime < reportedAt + ResendInterval)) return;
+        reported = level;
+        reportedAt = Time.unscaledTime;
+        Send(FuelReport, 0u, (byte)level);
     }
 
     private static SkywellState ToState(SkywellView view) => new SkywellState
@@ -697,8 +726,11 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         JobCount = view.JobCount,
         JobTenths = view.JobTenths,
         StateTenths = view.Timers.StateTenths,
+        WorkTenths = view.WorkTenths,
         Flags = view.Flags,
         PitTenths = view.PitTenths,
+        FuelGiven = view.FuelGiven,
+        FuelWant = view.FuelWant,
         Released = view.Released,
         ReleaseKind = view.ReleaseKind,
         Cooldown = view.Timers.CooldownSeconds,
@@ -725,7 +757,7 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer() || !MissionProfile.AllowsModule("vanguard") || instance == null ||
             message.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
             !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-        bool valid = message.Action == Toggle ||
+        bool valid = message.Action == Toggle || message.Action == FuelReport ||
             (message.Action == OrderAction && message.Value <= (byte)PitOrder.Munitions && message.Station <= 33);
         if (!valid) return;
         Aircraft aircraft = player.Aircraft;
@@ -735,13 +767,14 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
         if (!instance.throttle.Allow(((ulong)aircraft.persistentID.Id << 8) | message.Action, Time.unscaledTime,
                 message.Action == OrderAction ? OrderInterval : IntentInterval)) return;
         if (message.Action == OrderAction) SkywellService.SetPrefs(aircraft, (PitOrder)message.Value, message.Station - 1);
+        else if (message.Action == FuelReport) SkywellService.ReportFuel(aircraft, message.Value / 255f);
         else SkywellService.Toggle(aircraft);
     }
 
     internal static void ReceiveState(INetworkPlayer _, SkywellState message)
     {
         if (!MissionProfile.AllowsModule("vanguard") || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
-        SkywellBoard.Views[message.Tanker] = new SkywellView
+        var view = new SkywellView
         {
             Tanker = message.Tanker,
             State = message.State <= (byte)TenderState.Stowing ? (TenderState)message.State : TenderState.Stowed,
@@ -755,13 +788,18 @@ internal sealed class SkywellNet : MonoBehaviour, ISceneService
             JobCount = message.JobCount,
             JobTenths = message.JobTenths,
             StateTenths = message.StateTenths,
+            WorkTenths = message.WorkTenths,
             Flags = message.Flags,
             PitTenths = message.PitTenths,
+            FuelGiven = message.FuelGiven,
+            FuelWant = message.FuelWant,
             Released = message.Released,
             ReleaseKind = message.ReleaseKind,
             Cooldown = message.Cooldown,
             At = Time.timeSinceLevelLoad,
         };
+        SkywellBoard.Views[message.Tanker] = view;
+        SkywellFuel.OwnerSync(view);
     }
 
     private void OnDestroy()

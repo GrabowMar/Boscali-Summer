@@ -127,21 +127,38 @@ internal struct PitJob
     public int Station, Rounds;
     public float Seconds;
     public float Commit;
+    // Handoff: the arm's own time, without travel. Fuel: seconds of flow.
+    public float Work;
+    // Fuel only: kilograms to transfer.
+    public float Kg;
 }
 
 internal static class PitPlan
 {
-    public const float FuelFlowKgS = 400f, FuelPlug = 0.9f, FuelUnplug = 0.6f, FuelMinFlow = 1.2f, FuelFirstBelow = 0.35f;
-    public const float HandoffSeconds = SkywellHandoff.Total;
+    // A boom-class transfer (a KC-46 boom passes about 60 kg/s). Plug = extend, latch, bond and pressure-check the
+    // coupling; unplug = close the valves, unlatch, retract.
+    public const float FuelFlowKgS = 60f, FuelPlug = 2f, FuelUnplug = 1.2f, FuelMinFlow = 1.2f, FuelFirstBelow = 0.35f;
     public const float TravelSeconds = 1.3f;
-    public const float MaxSeconds = 30f, HotBreakTti = 7f, HotBreakClosing = 20f, FuelNeedFloorKg = 50f;
+    public const float MaxSeconds = 90f, HotBreakTti = 7f, HotBreakClosing = 20f, FuelNeedFloorKg = 50f;
     public const int MaxJobs = 8;
 
     private static readonly List<PitStation> candidates = new List<PitStation>(16);
     private static readonly List<PitJob> munitions = new List<PitJob>(16);
 
-    public static float FuelSeconds(float needKg) =>
-        FuelPlug + System.Math.Max(needKg / FuelFlowKgS, FuelMinFlow) + FuelUnplug;
+    public static float FlowSeconds(float kg) => System.Math.Max(kg / FuelFlowKgS, FuelMinFlow);
+
+    private static PitJob FuelJob(float kg)
+    {
+        float flow = FlowSeconds(kg), seconds = FuelPlug + flow + FuelUnplug;
+        return new PitJob { Kind = PitJobKind.Fuel, Station = -1, Seconds = seconds, Commit = seconds - FuelUnplug, Work = flow, Kg = kg };
+    }
+
+    // The fuel flowed by the given time into the job: nothing during the plug, linear during the flow.
+    public static float FuelDue(PitJob job, float elapsed)
+    {
+        float start = job.Seconds - job.Work - FuelUnplug;
+        return job.Kg * System.Math.Clamp((elapsed - start) / System.Math.Max(job.Work, 0.1f), 0f, 1f);
+    }
 
     public static bool FuelFirst(float fuelFraction) => fuelFraction < FuelFirstBelow;
 
@@ -173,10 +190,10 @@ internal static class PitPlan
         // A priority change replaces pending jobs only. Completed jobs keep their travel
         // time and still count against this stop's budget.
         into.RemoveRange(completed, into.Count - completed);
-        // Native Refuel is an all-or-nothing top-up to the aircraft's selected fuel level.
-        bool wantFuel = order != PitOrder.Munitions && fuelNeedKg >= FuelNeedFloorKg && fuelStockKg >= fuelNeedKg;
-        float fuelSeconds = FuelSeconds(fuelNeedKg);
-        var fuel = new PitJob { Kind = PitJobKind.Fuel, Station = -1, Seconds = fuelSeconds, Commit = fuelSeconds - FuelUnplug };
+        // Fuel flows progressively, so a short stock still gives what it has.
+        float fuelKg = System.Math.Min(fuelNeedKg, fuelStockKg);
+        bool wantFuel = order != PitOrder.Munitions && fuelNeedKg >= FuelNeedFloorKg && fuelKg >= FuelNeedFloorKg;
+        PitJob fuel = FuelJob(fuelKg);
 
         munitions.Clear();
         if (order != PitOrder.Fuel)
@@ -202,10 +219,11 @@ internal static class PitPlan
                     PitStation s = candidates[i];
                     int take = Afford(s, SkywellMagazine.Payload(s), ref fundsLeft, free);
                     if (take <= 0) continue;
+                    float work = SkywellHandoff.Seconds(take * s.MassPerRound);
                     munitions.Add(new PitJob
                     {
                         Kind = s.Belt ? PitJobKind.Cassette : PitJobKind.Handoff,
-                        Station = s.Index, Rounds = take, Seconds = HandoffSeconds, Commit = SkywellHandoff.CommitAt,
+                        Station = s.Index, Rounds = take, Seconds = work, Commit = SkywellHandoff.CommitShare * work, Work = work,
                     });
                     s.Missing -= take;
                     candidates[i] = s;
@@ -230,8 +248,25 @@ internal static class PitPlan
 
         float total = 0f;
         int keep = 0;
-        while (keep < into.Count && keep < MaxJobs && total + into[keep].Seconds <= MaxSeconds) total += into[keep++].Seconds;
-        capped = keep < into.Count;
+        bool trimmed = false;
+        while (keep < into.Count && keep < MaxJobs)
+        {
+            PitJob job = into[keep];
+            if (keep >= completed && total + job.Seconds > MaxSeconds)
+            {
+                // A long top-up is cut to what fits rather than dropped; the receiver can fly the zone again.
+                float flow = MaxSeconds - total - (job.Seconds - job.Work);
+                if (job.Kind != PitJobKind.Fuel || flow < FuelMinFlow) break;
+                job.Kg = System.Math.Min(job.Kg, flow * FuelFlowKgS);
+                job.Seconds -= job.Work - flow;
+                job.Commit = job.Seconds - FuelUnplug;
+                job.Work = flow;
+                into[keep] = job;
+                trimmed = true;
+            }
+            total += into[keep++].Seconds;
+        }
+        capped = trimmed || keep < into.Count;
         into.RemoveRange(keep, into.Count - keep);
         return into.Count;
     }
@@ -311,6 +346,13 @@ internal static class SkywellTender
     public static float Attach(float p) => 1f - S((p - 0.30f) / 0.10f);
 
     public static float TowBlend(float p) => S((p - 0.30f) / 0.45f);
+
+    // Off the deck the tender runs aft at deck height (out past a ramp lip) before it sinks to the tow point.
+    public static Vector3 LaunchPath(Vector3 deck, Vector3 tow, float t)
+    {
+        float along = 1f - (1f - t) * (1f - t), drop = t * t * t;
+        return new Vector3(Mathf.Lerp(deck.x, tow.x, along), Mathf.Lerp(deck.y, tow.y, drop), Mathf.Lerp(deck.z, tow.z, along));
+    }
 
     public static float Spread(float p) => S((p - 0.45f) / 0.25f);
 
@@ -412,22 +454,27 @@ internal static class SkywellMagazine
 
 internal static class SkywellHandoff
 {
-    public const float Lift = 0.8f, Latch = 0.4f, Lower = 0.8f, Index = 0.5f;
-    public const float Total = Lift + Latch + Lower + Index;
-    public const float CommitAt = Lift + Latch;
+    // Lift the store out of the drum and up into the sway braces; latch (hooks close on the lugs, braces tighten, the
+    // connector mates, the pylon self-tests); lower the empty arm; index the drum. A heavier store moves slower.
+    public const float LiftShare = 0.30f, LatchShare = 0.30f, LowerShare = 0.25f, IndexShare = 0.15f;
+    public const float CommitShare = LiftShare + LatchShare;
+    public const float BaseSeconds = 4f, SecondsPerKg = 0.01f, MaxSeconds = 9f;
+
+    public static float Seconds(float kg) => Mathf.Clamp(BaseSeconds + SecondsPerKg * Mathf.Max(0f, kg), BaseSeconds, MaxSeconds);
 
     private static float S(float x) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(x));
 
-    public static float Reach(float t)
+    public static float Reach(float t, float total)
     {
-        if (t < Lift) return S(t / Lift);
-        if (t < Lift + Latch) return 1f;
-        return 1f - S((t - Lift - Latch) / Lower);
+        float lift = LiftShare * total, latch = LatchShare * total, lower = LowerShare * total;
+        if (t < lift) return S(t / lift);
+        if (t < lift + latch) return 1f;
+        return 1f - S((t - lift - latch) / lower);
     }
 
-    public static bool Carrying(float t) => t < CommitAt;
+    public static bool Carrying(float t, float total) => t < CommitShare * total;
 
-    public static float IndexStep(float t) => S((t - (Total - Index)) / Index);
+    public static float IndexStep(float t, float total) => S((t - (1f - IndexShare) * total) / (IndexShare * total));
 
     public static float Boom(float t, float flowSeconds)
     {
@@ -461,6 +508,17 @@ internal static class SkywellZone
     public const float TailClearance = 25f;
     public const float Above = 4f;
     public const float HoldSeconds = 2f;
+
+    // A heavy tanker's slow throttle and roll alone overshoot its station by hundreds of metres: near the station a damped
+    // trim (critically damped spring, at most 1.5 m/s² on the whole airframe) settles it, fading in from 100 m to 50 m.
+    public const float TrimRange = 100f, TrimFull = 50f, TrimMax = 1.5f, TrimOmega = 0.3f;
+
+    public static Vector3 StationTrim(Vector3 error, Vector3 relVelocity)
+    {
+        float fade = Mathf.Clamp01((TrimRange - error.magnitude) / (TrimRange - TrimFull));
+        return fade <= 0f ? Vector3.zero
+            : Vector3.ClampMagnitude(error * (TrimOmega * TrimOmega) - relVelocity * (2f * TrimOmega), TrimMax) * fade;
+    }
     public const float HoldGraceSeconds = 0.3f;
     public const float ExitSeconds = 2f;
     public const float SlotClearance = 35f;
@@ -509,6 +567,20 @@ internal static class SkywellZone
         if (Mathf.Abs(rollDeg) >= MaxRollDeg) cue.Add("LEVEL WINGS");
         return cue.Count == 0 ? "HOLD STEADY" : string.Join("  ·  ", cue);
     }
+}
+
+// The SKYWELL kit as hold cargo (hold frame: x across, z forward).
+internal static class SkywellPallet
+{
+    // The pallet rolls aft on the floor rollers in the first 2 s of a deploy, while the ramp opens and the deck slides.
+    public static float Out(float p) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p / 0.22f));
+
+    // How far aft it rolls to where the kit sat as a store (its deck and roll-off end at the ramp hinge); never forward.
+    public static float Roll(float palletZ, float launchZ) => Mathf.Max(0f, palletZ - launchZ);
+
+    // Cargo aft of the pallet in its lane blocks the roll to the ramp.
+    public static bool Blocks(float palletX, float palletZ, float palletWidth, float otherX, float otherZ, float otherWidth) =>
+        otherZ < palletZ && Mathf.Abs(otherX - palletX) < 0.5f * (palletWidth + otherWidth);
 }
 
 internal struct ZoneHold

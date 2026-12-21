@@ -205,6 +205,8 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74Domain.cs" Link="Features/Aircraft/Domain/Sa74Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74EffectsDomain.cs" Link="Features/Aircraft/Domain/Sa74EffectsDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Kr37Domain.cs" Link="Features/Aircraft/Domain/Kr37Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/SkywellDomain.cs" Link="Features/Aircraft/Domain/SkywellDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/SkywellTimers.cs" Link="Features/Aircraft/Domain/SkywellTimers.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Hx42Domain.cs" Link="Features/Aircraft/Domain/Hx42Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Hx42LinkDomain.cs" Link="Features/Aircraft/Domain/Hx42LinkDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Cb43Domain.cs" Link="Features/Aircraft/Domain/Cb43Domain.cs" />

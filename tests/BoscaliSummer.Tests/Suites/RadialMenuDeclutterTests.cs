@@ -166,7 +166,24 @@ internal static class RadialMenuDeclutterTests
             TestRunner.Assert(MenuRow.Find(wing.Rows, "wing/rtb") == null, "rtb removed");
             TestRunner.Assert(MenuRow.Find(wing.Rows, "wing/call") == null, "call wingman removed");
             TestRunner.Assert(MenuRow.Find(wing.Rows, "wing/rescue") == null, "sar rescue removed");
-            TestRunner.Assert(MenuRow.Find(wing.Rows, "wing/skywell") == null, "skywell removed");
+            TestRunner.Assert(MenuRow.Find(wing.Rows, "wing/skywell") == null, "skywell hidden without a Skywell wingman");
+        });
+
+        TestRunner.Run("WING: one contextual SKYWELL row, request or cancel", () =>
+        {
+            var tender = new MenuWorld { Wingmen = 2, SkywellWingman = true };
+            MenuCategory wing = MenuCatalog.Build(tender).Category("wing");
+            TestRunner.Assert(MenuRow.Find(wing.Rows, "wing/skywell") != null, "request shown with a Skywell wingman");
+            TestRunner.Assert(MenuRow.Find(wing.Rows, "wing/skywell/cancel") == null, "no cancel before a booking");
+
+            var carried = new MenuWorld { Wingmen = 2, SkywellWingman = true, SkywellCarried = true };
+            TestRunner.Assert(MenuRow.Find(MenuCatalog.Build(carried).Category("wing").Rows, "wing/skywell") == null,
+                "no request while flying a Skywell carrier");
+
+            var booked = new MenuWorld { Wingmen = 2, SkywellWingman = true, SkywellRequested = true };
+            MenuCategory bookedWing = MenuCatalog.Build(booked).Category("wing");
+            TestRunner.Assert(MenuRow.Find(bookedWing.Rows, "wing/skywell/cancel") != null, "cancel shown while booked");
+            TestRunner.Assert(MenuRow.Find(bookedWing.Rows, "wing/skywell") == null, "request replaced by cancel");
         });
 
         TestRunner.Run("COMMS & RADIO audio submenu streamlined to Play/Stop, Next Station, Chatter On/Off", () =>

@@ -109,7 +109,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
         bool known = SkywellBoard.Views.TryGetValue(me.persistentID.Id, out SkywellView v);
         if (known) Edges(v, true, me);
         WeaponStation selected = me.weaponManager != null ? me.weaponManager.currentWeaponStation : null;
-        if (!v.Active && !SkywellBoard.IsKit(selected?.WeaponInfo)) return false;
+        if (!v.Active && (selected == null || selected != SkywellBoard.KitStation(me))) return false;
         float fuel = known ? v.FuelKg : SkywellService.FuelStockKg;
         int rounds = known ? v.Rounds : SkywellMagazine.Rounds;
         string stock = fuel > 0f || rounds > 0 ? $"FUEL {fuel / 1000f:0.0} t  ·  {PitCopy.Rounds(rounds)}" : "STOCK DEPLETED";
@@ -139,9 +139,9 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
         {
             Aircraft receiver = SkywellBoard.Resolve(v.Receiver);
             string who = receiver != null ? receiver.unitName : "RECEIVER";
-            Line()?.Set(HudTone.Caution, "SKYWELL  SERVING  " + who,
-                $"JOB {v.JobIndex + 1}/{v.JobCount}  ·  {(v.Job == PitJobKind.Fuel ? "FUEL" : "STN " + (v.JobStation + 1))}  ·  {stock}",
-                TankerJobProgress(v));
+            string tender = v.Job == PitJobKind.None ? null
+                : $"JOB {v.JobIndex + 1}/{v.JobCount}  ·  {(v.Job == PitJobKind.Fuel ? $"FUEL {PitCopy.Kg(v.FuelGiven)}/{PitCopy.Kg(v.FuelWant)} KG" : "STA " + (v.JobStation + 1))}";
+            Line()?.Set(HudTone.Caution, "SKYWELL  SERVING  " + who, Join(tender, stock), TankerJobProgress(v));
         }
         else
             Line()?.Set(HudTone.Caution, v.State == TenderState.Approach ? "SKYWELL  TENDER TO RECEIVER" : "SKYWELL  TENDER ON STATION", stock, 0f);
@@ -157,13 +157,19 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
         {
             SkywellBoard.Views.TryGetValue(serving, out SkywellView gone);
             byte why = gone.Released == id ? gone.ReleaseKind : PitRelease.None;
+            // Fuel that flowed before a break stays delivered: report it with the reason.
+            if (why != PitRelease.None) lastFuelGiven = gone.FuelGiven;
             if (why == PitRelease.HotBreak)
             {
                 Notice("SKYWELL  HOT BREAK  MISSILE INBOUND", HudTone.Warning);
-
+                FinishJob(me);
                 SkywellBoard.HotLockUntil = Time.timeSinceLevelLoad + SkywellService.HotBreakCooldown;
             }
-            else if (why == PitRelease.ZoneLost) Notice("SKYWELL  ZONE LOST", HudTone.Warning);
+            else if (why == PitRelease.ZoneLost)
+            {
+                Notice("SKYWELL  ZONE LOST", HudTone.Warning);
+                FinishJob(me);
+            }
             else if (why == PitRelease.Served)
             {
                 FinishJob(me);
@@ -227,7 +233,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
             float distance = Vector3.Distance(me.transform.position, SkywellBoard.Anchor(assigned));
             string cue = me.radarAlt < SkywellZone.DeployAltitude ? $"CLIMB ABOVE {SkywellZone.DeployAltitude:0} M AGL" :
                 me.speed >= speed ? $"SLOW BELOW {speed:0} M/S" : "HOLD COURSE AND SPEED";
-            Line()?.Set(HudTone.Info, $"SKYWELL  WINGMAN JOINING  {distance:0} m", cue + "  ·  AMMO AND WEAPONS", 0f);
+            Line()?.Set(HudTone.Info, $"SKYWELL  WINGMAN JOINING  {distance:0} m", cue + "  ·  FUEL AND STORES", 0f);
             return true;
         }
         Aircraft best = null;
@@ -288,6 +294,10 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
     }
 
     private void Notice(string text, HudTone tone) => HudBus.Notice(Channel, tone, text);
+
+    internal static void Caution(string text) => HudBus.Notice(Channel, HudTone.Caution, text);
+
+    private static string Join(string a, string b) => a == null ? b : b == null ? a : a + "  ·  " + b;
 }
 
 internal sealed partial class SkywellHud
@@ -312,7 +322,8 @@ internal sealed partial class SkywellHud
 
     private PitJobKind jobKind;
     private byte jobStation, jobIndex;
-    private float jobKg, fuelFrom, fuelTo;
+    // FuelGiven when the current fuel job began, and the latest value seen.
+    private float jobKg, lastFuelGiven;
     private int missingBefore;
 
     private string OrderWord() => order == 1 ? "FUEL" : order == 2 ? "MUNITIONS" : "BOTH";
@@ -327,18 +338,14 @@ internal sealed partial class SkywellHud
 
     private void PitJobLines(Aircraft me, SkywellView v)
     {
+        lastFuelGiven = v.FuelGiven;
         if (v.Job != jobKind || v.JobStation != jobStation || v.JobIndex != jobIndex)
         {
             if (v.JobIndex > jobIndex) CommitNotice(me);
             jobKind = v.Job;
             jobStation = v.JobStation;
             jobIndex = v.JobIndex;
-            if (v.Job == PitJobKind.Fuel)
-            {
-                jobKg = SkywellService.FuelNeedKg(me);
-                fuelFrom = me.GetFuelLevel();
-                fuelTo = Mathf.Max(fuelFrom, me.fuelLevel);
-            }
+            if (v.Job == PitJobKind.Fuel) jobKg = v.FuelGiven;
             else if (v.Job != PitJobKind.None)
             {
                 int missing = MissingAt(me, v.JobStation);
@@ -350,9 +357,10 @@ internal sealed partial class SkywellHud
         float left = Mathf.Max(0f, total - elapsed), bar = Mathf.Clamp01(elapsed / total);
         if (v.Job == PitJobKind.Fuel)
         {
-            float flow = Mathf.Clamp01((elapsed - PitPlan.FuelPlug) / Mathf.Max(0.1f, total - PitPlan.FuelPlug - PitPlan.FuelUnplug));
-            int percent = Mathf.RoundToInt(Mathf.Max(me.GetFuelLevel(), Mathf.Lerp(fuelFrom, fuelTo, flow)) * 100f);
-            Line()?.Set(HudTone.Caution, $"SKYWELL  SERVICE: FUEL {percent}%", $"+{PitCopy.Kg(jobKg)} KG  ·  {left:0.0} s", bar);
+            // Server-counted kilograms; the receiver's tanks lag them by one update at most.
+            float want = Mathf.Max(1f, v.FuelWant - jobKg), given = Mathf.Clamp(v.FuelGiven - jobKg, 0f, want);
+            string phase = given < 1f ? "BOOM CONTACT" : given >= want - 0.5f ? "DISCONNECT" : $"{PitPlan.FuelFlowKgS:0} KG/S";
+            Line()?.Set(HudTone.Caution, $"SKYWELL  FUEL  {PitCopy.Kg(given)} / {PitCopy.Kg(want)} KG", $"{phase}  ·  {left:0} s", given / want);
         }
         else
         {
@@ -380,13 +388,13 @@ internal sealed partial class SkywellHud
     {
         if (jobKind == PitJobKind.Fuel)
         {
-            float added = (me.GetFuelLevel() - fuelFrom) * SkywellService.FuelCapacityKg(me);
-            if (added > 0f) Notice($"SKYWELL  FUEL +{PitCopy.Kg(added)} KG", HudTone.Info);
+            float added = lastFuelGiven - jobKg;
+            if (added >= 1f) Notice($"SKYWELL  FUEL +{PitCopy.Kg(added)} KG", HudTone.Info);
         }
         else if (jobKind == PitJobKind.Handoff || jobKind == PitJobKind.Cassette)
         {
             int added = missingBefore - MissingAt(me, jobStation);
-            if (added > 0) Notice($"SKYWELL  STN {jobStation + 1}  {StationName(me, jobStation)}  +{added}", HudTone.Info);
+            if (added > 0) Notice($"SKYWELL  STA {jobStation + 1}  {StationName(me, jobStation)}  +{added}", HudTone.Info);
         }
     }
 
@@ -397,19 +405,20 @@ internal sealed partial class SkywellHud
         lastFlags[v.Tanker] = v.Flags;
         if (tanker && (rose & PitFlags.HotBreak) != 0) Notice("SKYWELL  HOT BREAK  MISSILE INBOUND", HudTone.Warning);
         if ((rose & PitFlags.Nothing) != 0) Notice("SKYWELL  NOTHING TO SERVE", HudTone.Caution);
-        if ((rose & PitFlags.FuelStockOut) != 0) Notice("SKYWELL  NOT ENOUGH FUEL FOR TOP-UP", HudTone.Caution);
+        if ((rose & PitFlags.FuelStockOut) != 0) Notice("SKYWELL  TENDER FUEL EMPTY", HudTone.Caution);
         if ((rose & PitFlags.Unfilled) != 0) Notice("SKYWELL  HANDOFF INCOMPLETE", HudTone.Caution);
         if ((rose & PitFlags.MunitionStockOut) != 0) Notice("SKYWELL  MAGAZINE EMPTY", HudTone.Caution);
         if ((rose & PitFlags.Capped) != 0) Notice("SKYWELL  PIT STOP CAPPED  FLY THE ZONE AGAIN", HudTone.Caution);
         if (!tanker) return;
         if ((rose & PitFlags.ZoneLost) != 0) Notice("SKYWELL  ZONE LOST", HudTone.Warning);
         if ((rose & PitFlags.Refused) != 0)
-            Notice(me != null && me.radarAlt < SkywellZone.DeployAltitude ? "SKYWELL  DEPLOY ABOVE " + Mathf.RoundToInt(SkywellZone.DeployAltitude) + " M" : "SKYWELL  TOO FAST TO DEPLOY", HudTone.Caution);
+            Notice(me != null && me.radarAlt < SkywellZone.DeployAltitude ? "SKYWELL  DEPLOY ABOVE " + Mathf.RoundToInt(SkywellZone.DeployAltitude) + " M"
+                : SkywellCargo.RampBlocked(me) ? "SKYWELL  RAMP BLOCKED  ·  DROP THE CARGO AFT FIRST" : "SKYWELL  TOO FAST TO DEPLOY", HudTone.Caution);
         if ((rose & PitFlags.AutoReel) != 0) Notice("SKYWELL  REELING IN  " + (me != null && me.radarAlt < SkywellZone.StowAltitude ? "TOO LOW" : "TOO FAST"), HudTone.Warning);
     }
 
     private static float TankerJobProgress(SkywellView v) =>
-        v.Job == PitJobKind.None ? 0f : Mathf.Clamp01((v.JobIndex + 0.5f) / Mathf.Max(v.JobCount, 1));
+        v.Job == PitJobKind.None ? 0f : Mathf.Clamp01((v.JobIndex + Mathf.Clamp01(v.StateAge / Mathf.Max(v.JobTenths / 10f, 0.1f))) / Mathf.Max(v.JobCount, 1));
 
     private static int MissingAt(Aircraft a, int station) =>
         a.weaponStations != null && station >= 0 && station < a.weaponStations.Count && a.weaponStations[station] != null
@@ -499,7 +508,7 @@ internal sealed partial class SkywellHud
     public void PrioritiseStation(int station)
     {
         priority = station >= 0 ? station : -1;
-        Notice(priority >= 0 ? $"SKYWELL  HANDOFF FIRST  STN {priority + 1}" : "SKYWELL  ORDER  AUTO", HudTone.Info);
+        Notice(priority >= 0 ? $"SKYWELL  HANDOFF FIRST  STA {priority + 1}" : "SKYWELL  ORDER  AUTO", HudTone.Info);
         Push();
     }
 
@@ -517,7 +526,6 @@ internal sealed class SkywellScopeFeed : MonoBehaviour, ISceneService
     private Aircraft trackedReceiver, namedTanker;
     private uint trackedTanker;
     private bool transferSeen;
-    private float fuelAtStart;
     private int roundsAtStart, jobIndex = -1, jobStation = -1;
     private PitJobKind jobKind;
     private string tankerName, jobName = "";
@@ -599,7 +607,6 @@ internal sealed class SkywellScopeFeed : MonoBehaviour, ISceneService
         {
             if (!transferSeen)
             {
-                fuelAtStart = me.GetFuelQuantity();
                 roundsAtStart = rounds;
                 transferSeen = true;
             }
@@ -640,7 +647,7 @@ internal sealed class SkywellScopeFeed : MonoBehaviour, ISceneService
         {
             d.TransferT = 1f;
             d.HasMoved = transferSeen;
-            d.MovedFuelKg = transferSeen ? Mathf.Max(0f, me.GetFuelQuantity() - fuelAtStart) : 0f;
+            d.MovedFuelKg = transferSeen ? view.FuelGiven : 0f;
             d.MovedRounds = transferSeen ? Mathf.Max(0, rounds - roundsAtStart) : 0;
         }
         d.HasStock = true;
@@ -686,6 +693,7 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
     private const int StageTow = -1, StageBelly = 0, StageFuel = 1, StageStation = 2;
     private const float Leash = SkywellZone.MaxTether + 10f;
     private const int TetherPoints = 16;
+    private const float RampOpenSeconds = 2.5f;
 
     private sealed class Joint
     {
@@ -728,6 +736,12 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
         public Joint FuelBase, FuelBoom, FuelTele, Nozzle, LoadBase, LoadUpper, LoadFore, Gripper;
         public readonly Joint[] Nacelles = new Joint[4], Fans = new Joint[4], Rounds = new Joint[SkywellMagazine.Rounds];
         public Transform TetherPoint, ExteriorAnchor;
+        // A hold kit leaves over this ramp: the tender clears its lip and the tether runs over it.
+        public CargoRamp Ramp;
+        public bool RampHeld;
+        // A hold pallet rolls aft to the ramp before the deck slides out (null for a kit store).
+        public Transform Pallet;
+        public float PalletRoll;
         public Joint[] All;
         public Quaternion Body0;
         public Quaternion K;
@@ -817,8 +831,10 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
 
     internal static void ReinforceCargoRamps(Aircraft tanker)
     {
-        if (tanker == null || !tanker.LocalSim) return;
-        foreach (CargoRamp ramp in tanker.GetComponentsInChildren<CargoRamp>())
+        if (tanker == null || !tanker.LocalSim || tanker.partLookup == null) return;
+        // Stock AeroPart.CreateRB unparents every jointed part, so a live ramp is never under the aircraft root.
+        foreach (UnitPart unitPart in tanker.partLookup)
+        foreach (CargoRamp ramp in unitPart != null ? unitPart.GetComponentsInChildren<CargoRamp>() : System.Array.Empty<CargoRamp>())
             if (ramp.rampPart is Component part && part != null)
                 foreach (UnityEngine.Joint joint in part.GetComponents<UnityEngine.Joint>())
                 {
@@ -869,13 +885,13 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
     private static Rig Build(Aircraft tanker)
     {
         if (tanker == null) return null;
-        Transform mount = SkywellBoard.Mount(tanker);
+        Transform mount = SkywellBoard.Mount(tanker), kit = SkywellBoard.KitRoot(tanker);
 
         var names = new Dictionary<string, Transform>();
-        foreach (Transform t in mount.GetComponentsInChildren<Transform>(true))
+        foreach (Transform t in kit.GetComponentsInChildren<Transform>(true))
             if (!names.ContainsKey(t.name)) names[t.name] = t;
-        if (mount.parent != null)
-            foreach (Transform t in mount.parent.GetComponentsInChildren<Transform>(true))
+        if (kit.parent != null)
+            foreach (Transform t in kit.parent.GetComponentsInChildren<Transform>(true))
                 if (!names.ContainsKey(t.name)) names[t.name] = t;
         Joint J(string n) => new Joint(Find(names, n));
 
@@ -893,6 +909,12 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
             LoadBase = J("LoadBase"), LoadUpper = J("LoadUpper"), LoadFore = J("LoadFore"), Gripper = J("Gripper"),
             TetherPoint = Find(names, "TetherPoint"), ExteriorAnchor = SkywellBoard.ExteriorAnchor(mount),
         };
+        if (rig.ExteriorAnchor == null) rig.Ramp = KitRamp(SkywellBoard.KitStation(tanker));
+        if (kit != mount && kit.TryGetComponent(out CarriedUnit pallet))
+        {
+            rig.Pallet = kit.Find(SkywellCargo.ArtName);
+            rig.PalletRoll = SkywellCargo.Roll(pallet);
+        }
         for (int i = 0; i < 4; i++)
         {
             rig.Nacelles[i] = J("Nacelle" + i);
@@ -903,7 +925,7 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
             rig.Rounds[i] = J("Round" + i);
             rig.RoundShown[i] = !rig.Rounds[i].Ok || rig.Rounds[i].T.gameObject.activeSelf;
         }
-        rig.Colliders = DisarmKit(mount, rig);
+        rig.Colliders = DisarmKit(kit, rig);
 
         var all = new List<Joint> { rig.Winch, rig.Tender, rig.WingL, rig.WingR, rig.Magazine, rig.FuelBase, rig.FuelBoom, rig.FuelTele, rig.Nozzle,
             rig.LoadBase, rig.LoadUpper, rig.LoadFore, rig.Gripper };
@@ -993,16 +1015,46 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
     private static void HoldDoor(Rig rig)
     {
         rig.NextDoor = Time.time + 1f;
-        HoldCargoDoors(rig.Tanker, SkywellBoard.KitStation(rig.Tanker));
+        rig.RampHeld = true;
+        HoldCargoDoors(SkywellBoard.KitStation(rig.Tanker));
     }
 
-    internal static void HoldCargoDoors(Aircraft tanker, WeaponStation station)
+    // Opens in time for the tender to roll off (it reaches the hinge about 3 s into the deploy). An open ramp only has
+    // its timer topped up: OpenDoor would unlatch it again and repeat the cockpit's "Unlocking Cargo Door" each second.
+    private static void HoldRamp(CargoRamp ramp)
+    {
+        ramp.openSpeed = Mathf.Max(ramp.openSpeed, Mathf.Abs(ramp.hingeAngle) / RampOpenSeconds);
+        if (ramp.rampState == CargoRamp.RampState.closing) ramp.OpenDoor(2f);
+        else ramp.openTimer = Mathf.Max(ramp.openTimer, 2f);
+    }
+
+    // Vanilla only shuts an open ramp on the ground or at full power: close it once the tender is home.
+    private static void CloseRamp(CargoRamp ramp)
+    {
+        if (ramp == null || ramp.rampState == CargoRamp.RampState.closing) return;
+        ramp.openTimer = 0f;
+        ramp.rampState = CargoRamp.RampState.closing;
+        ramp.enabled = true;
+    }
+
+    // The ramp the kit leaves by: its hardpoint's first door, as Weapon.TryGetCargoRamp finds it.
+    internal static CargoRamp KitRamp(WeaponStation station)
     {
         if (station != null)
             foreach (Weapon w in station.Weapons)
-                if (w != null && w.hardpoint != null && w.hardpoint.GetCargoDoor() is BayDoor door && door != null) door.OpenDoor(2f);
-        foreach (CargoRamp ramp in tanker.GetComponentsInChildren<CargoRamp>())
-            ramp.OpenDoor(2f);
+                if (w != null && w.TryGetCargoRamp(out CargoRamp ramp) && ramp != null) return ramp;
+        return null;
+    }
+
+    internal static void HoldCargoDoors(WeaponStation station)
+    {
+        if (station != null)
+            foreach (Weapon w in station.Weapons)
+                if (w != null && w.hardpoint != null && w.hardpoint.GetCargoDoor() is BayDoor door && door != null)
+                {
+                    if (door is CargoRamp ramp) HoldRamp(ramp);
+                    else door.OpenDoor(2f);
+                }
     }
 
     private static void StationTarget(Rig rig, Aircraft r, int stage, Vector3 rail, out Vector3 want, out Quaternion wantBody)
@@ -1042,7 +1094,15 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
         bool free = SkywellTender.Flying(state);
         if (rig.ExteriorAnchor == null && state != TenderState.Stowed &&
             !(state == TenderState.Stowing && p < 0.05f) && Time.time >= rig.NextDoor) HoldDoor(rig);
+        else if (rig.RampHeld && state == TenderState.Stowed)
+        {
+            rig.RampHeld = false;
+            CloseRamp(rig.Ramp);
+        }
 
+        if (rig.Pallet != null)
+            rig.Pallet.localPosition = SkywellCargo.ArtShift +
+                rig.Pallet.parent.InverseTransformVector(-tt.forward * (rig.PalletRoll * SkywellPallet.Out(p)));
         rig.Deck.Reset();
         foreach (Joint j in rig.All) j.Reset();
         if (rig.Deck.Ok && p > 0f)
@@ -1112,7 +1172,8 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
             float bob = Mathf.Sin(Time.time * 0.7f) * 0.6f;
             Vector3 tow = SkywellZone.Tow + new Vector3(Mathf.Sin(Time.time * 0.31f) * 1.2f, bob, 0f);
             if (rig.ExteriorAnchor != null) tow += tt.InverseTransformPoint(rig.ExteriorAnchor.position);
-            wantLocal = free ? tow : Vector3.Lerp(deckLocal, tow, SkywellTender.TowBlend(p));
+            float blend = SkywellTender.TowBlend(p);
+            wantLocal = free ? tow : rig.Ramp != null ? SkywellTender.LaunchPath(deckLocal, tow, blend) : Vector3.Lerp(deckLocal, tow, blend);
             wantBodyLocal = Quaternion.identity;
             key = 0;
             rig.WantSmoothed = false;
@@ -1169,8 +1230,11 @@ internal sealed partial class SkywellVisuals : MonoBehaviour, ISceneService
     private static float NominalStart(SkywellView v)
     {
         if (v.Job == PitJobKind.Fuel) return v.JobIndex > 0 ? PitPlan.TravelSeconds : 0f;
-        return Mathf.Max(0f, v.JobTenths / 10f - SkywellHandoff.Total);
+        return Mathf.Max(0f, v.JobTenths / 10f - HandoffWork(v));
     }
+
+    // The arm's own time for this handoff (mass-scaled on the server), without travel.
+    private static float HandoffWork(SkywellView v) => v.WorkTenths > 0 ? v.WorkTenths / 10f : SkywellHandoff.BaseSeconds;
 
     private static void PoseAirframe(Rig rig, TenderState state, float p, float dt)
     {
@@ -1230,12 +1294,13 @@ internal sealed partial class SkywellVisuals
 
         float unfoldTarget = poseOn && rig.PoseStage == StageStation && rig.Gap < 8f ? 1f : 0f;
         rig.Unfold = Mathf.MoveTowards(rig.Unfold, unfoldTarget, dt / (hot ? 0.3f : 0.7f));
-        if (stationWork) rig.Reach = SkywellHandoff.Reach(t);
+        float work = HandoffWork(v);
+        if (stationWork) rig.Reach = SkywellHandoff.Reach(t, work);
         else rig.Reach = Mathf.MoveTowards(rig.Reach, 0f, dt / (hot ? 0.3f : 0.6f));
         PoseMagazine(rig, v, stationWork, t, dt);
         int slot = rig.CarrySlot >= 0 ? rig.CarrySlot : SkywellMagazine.NextSlot(v.Rounds);
         Vector3 pickup = slot < SkywellMagazine.Rounds && rig.Rounds[slot].Ok ? rig.Rounds[slot].T.position : rig.Gripper.Ok ? rig.Gripper.T.position : Vector3.zero;
-        bool carrying = stationWork && rig.CarrySlot >= 0 && SkywellHandoff.Carrying(t);
+        bool carrying = stationWork && rig.CarrySlot >= 0 && SkywellHandoff.Carrying(t, work);
         if (rig.Unfold > 0.001f && poseOn && rig.PoseStage == StageStation || rig.Reach > 0.001f && poseOn)
         {
             Vector3 pylon = px.transform.TransformPoint(rig.PoseRail);
@@ -1320,7 +1385,7 @@ internal sealed partial class SkywellVisuals
         if (rig.CarrySlot >= 0 && v.Job != PitJobKind.None && v.Job != PitJobKind.Fuel)
         {
             int s = Mathf.Clamp(rig.CarrySlot, 0, SkywellMagazine.Rounds - 1);
-            want = Mathf.Lerp(rig.SlotAngle[s], rig.SlotAngle[s + 1], stationWork ? SkywellHandoff.IndexStep(t) : 0f);
+            want = Mathf.Lerp(rig.SlotAngle[s], rig.SlotAngle[s + 1], stationWork ? SkywellHandoff.IndexStep(t, HandoffWork(v)) : 0f);
             rig.MagAngle = want;
         }
         else
@@ -1333,7 +1398,8 @@ internal sealed partial class SkywellVisuals
 
     private static void PoseRounds(Rig rig, SkywellView v, Aircraft px, bool carrying, float t, Quaternion body)
     {
-        bool committed = rig.CarrySlot >= 0 && !SkywellHandoff.Carrying(t) && rig.ArmClock > 0f;
+        float work = HandoffWork(v);
+        bool committed = rig.CarrySlot >= 0 && !SkywellHandoff.Carrying(t, work) && rig.ArmClock > 0f;
         for (int i = 0; i < SkywellMagazine.Rounds; i++)
         {
             Joint round = rig.Rounds[i];
@@ -1350,7 +1416,7 @@ internal sealed partial class SkywellVisuals
         if (!carried.Ok) return;
 
         Quaternion rel = Quaternion.Inverse(body) * carried.T.rotation;
-        float lift = SkywellHandoff.Reach(t);
+        float lift = SkywellHandoff.Reach(t, work);
         carried.T.SetPositionAndRotation(rig.Gripper.T.position, Quaternion.Slerp(body * rel, px.transform.rotation * rel, lift));
     }
 }
@@ -1580,10 +1646,17 @@ internal sealed partial class SkywellVisuals
         float length = Vector3.Distance(a, b);
         float tension = state == TenderState.Tow || state == TenderState.Deploying || state == TenderState.Stowing ? 1f
             : state == TenderState.Return ? 0.8f : state == TenderState.Approach ? 0.55f : 0.25f;
-        Vector3 control = SkywellTender.TetherControl(a, b, tension, rig.TetherAvoid, Vector3.up);
-        for (int i = 0; i < TetherPoints; i++)
-            rig.Tether.SetPosition(i, SkywellTender.Bezier(a, control, b, i / (float)(TetherPoints - 1)));
-        return length;
+        // Past the ramp the tether runs aft along the deck to the lip and hangs from there.
+        Transform lip = rig.Ramp != null ? rig.Ramp.rampLatch : null;
+        Vector3 lead = lip != null ? lip.position + tt.up * 0.1f : a;
+        int deck = lip != null && tt.InverseTransformPoint(b).z < tt.InverseTransformPoint(lead).z - 0.5f ? 3 : 0;
+        for (int i = 0; i < deck; i++) rig.Tether.SetPosition(i, Vector3.Lerp(a, lead, i / (float)deck));
+        Vector3 from = deck > 0 ? lead : a;
+        Vector3 control = SkywellTender.TetherControl(from, b, tension, rig.TetherAvoid, Vector3.up);
+        int hang = TetherPoints - deck;
+        for (int i = 0; i < hang; i++)
+            rig.Tether.SetPosition(deck + i, SkywellTender.Bezier(from, control, b, i / (float)(hang - 1)));
+        return deck > 0 ? Vector3.Distance(a, lead) + Vector3.Distance(lead, b) : length;
     }
 
     private static void TintTether(Rig rig, float connected)

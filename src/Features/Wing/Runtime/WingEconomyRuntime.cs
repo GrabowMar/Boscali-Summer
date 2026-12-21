@@ -9,6 +9,7 @@ using BoscaliSummer.Core.Ai.Flight.Game;
 using BoscaliSummer.Core.Ai.Flight.Ground;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Networking;
@@ -280,9 +281,12 @@ internal static class WingLoadoutCatalog
             if (string.IsNullOrEmpty(key)) { mounts.Add(Loadout.Mount.Empty); continue; }
             MountInfo pick = Lookup(profile, i, key);
             if (pick == null) anyUnknown = true;
-            // shortcut: a template holds store keys only, so a cargo store launches with an empty hold (0.35 CargoLoad);
-            // keep the carried units in the template if wingmen should fly loaded cargo.
-            mounts.Add(Loadout.Mount.FromWeaponMountSafe(pick?.Mount));
+            // shortcut: a template holds store keys only, so a cargo store launches with an empty hold (0.35 CargoLoad), except
+            // the C-75 hold booked with the SKYWELL pallet; keep the carried units in the template if wingmen should fly cargo.
+            UnitDefinition pallet = pick != null && pick.Key == AircraftCapabilityState.Skywell.HoldTemplateKey
+                ? AircraftCapabilityState.Skywell.Pallet(definition) : null;
+            mounts.Add(pallet != null ? new Loadout.Mount(pick.Mount, new CargoLoad(new List<UnitDefinition> { pallet }))
+                : Loadout.Mount.FromWeaponMountSafe(pick?.Mount));
         }
         int blocked = ClearBlockedMounts(definition, profile, mounts);
         if (anyUnknown)
@@ -441,6 +445,15 @@ internal static class WingLoadoutCatalog
                     continue;
                 }
                 options.Add(info);
+                // A carrier's hold can also be booked with the SKYWELL pallet aboard.
+                UnitDefinition pallet = info.Cargo && mount.prefab != null && mount.prefab.GetComponent<UnitCargo>() != null
+                    ? AircraftCapabilityState.Skywell.Pallet(definition) : null;
+                if (pallet != null)
+                    options.Add(new MountInfo
+                    {
+                        Mount = mount, Key = AircraftCapabilityState.Skywell.HoldTemplateKey, Label = pallet.unitName + " (hold)",
+                        Mass = info.Mass + pallet.mass, Cargo = true, AssetName = info.AssetName, Disabled = info.Disabled, EventContent = info.EventContent,
+                    });
                 if (info.Armed) { profile.HasRoleData = true; roleDataSeen = true; }
                 if (info.Cargo) profile.HasCargo = true;
             }
