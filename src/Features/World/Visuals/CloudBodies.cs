@@ -275,7 +275,7 @@ internal readonly struct CloudBodies
         {
             cx = s.X;
             cz = s.Z;
-            radius = Math.Max(s.Extent * 2.8f, s.Size * 1.4f + 4000f) + 1000f;
+            radius = Math.Max(s.Extent * 3.3f, s.Size * 1.4f + 4000f) + 1000f;
         }
         else if (s.Kind == SuperstructureKind.StormEye)
         {
@@ -288,7 +288,7 @@ internal readonly struct CloudBodies
             float lengthHalf = s.Extent + 1.5f * s.Size;
             cx = s.X + dirX * s.Extent;
             cz = s.Z + dirZ * s.Extent;
-            radius = (float)Math.Sqrt(lengthHalf * lengthHalf + s.Size * s.Size);
+            radius = (float)Math.Sqrt(lengthHalf * lengthHalf + 4.41f * s.Size * s.Size);
         }
     }
 
@@ -321,14 +321,19 @@ internal readonly struct CloudBodies
         float tower = (1f - WeatherMath.Smoothstep(radius * 0.7f, radius * 1.1f + 1f,
                 (float)Math.Sqrt(dx * dx + dz * dz))) *
             WeatherMath.Smoothstep(1100f, 1450f, y) * 0.9f;
+        // The anvil streams downwind as a widening fan, short upwind (the shader's Supercell, without its noise).
         float ax = x - s.X, az = z - s.Z;
-        float along = ax * dirX + az * dirZ - s.Extent * 0.35f;
-        float across = -ax * dirZ + az * dirX;
-        float e = (float)Math.Sqrt(along * along * 0.25f + across * across) / s.Extent;
-        float anvilTop = s.Top + 150f - 950f * e * e;
-        float anvilBase = anvilTop - Scalar.Lerp(1850f, 450f, WeatherMath.Smoothstep(0.05f, 0.75f, e)) - 120f;
-        float anvil = (1f - WeatherMath.Smoothstep(0.4f, 0.78f, e)) *
-            WeatherMath.Envelope(y, anvilBase - 50f, anvilBase + 260f, anvilTop - 350f, anvilTop + 120f) * 0.38f;
+        float along = ax * dirX + az * dirZ, across = -ax * dirZ + az * dirX;
+        float back = s.Extent * 0.45f + s.Size * 0.6f, front = s.Extent * 2.5f;
+        float t = Scalar.Clamp01((along + back) / (back + front));
+        float halfWidth = s.Extent * (0.45f + 0.55f * WeatherMath.Smoothstep(0f, 0.55f, t)) + s.Size * 0.4f;
+        float ea = along / (along < 0f ? back : front), eb = across / halfWidth;
+        float e = (float)Math.Sqrt(ea * ea + eb * eb);
+        float anvilTop = s.Top + 110f - 700f * t * t;
+        float anvilBase = anvilTop - Scalar.Lerp(1700f, 320f, WeatherMath.Smoothstep(0.1f, 0.85f, t)) *
+            Scalar.Lerp(1f, 0.55f, WeatherMath.Smoothstep(0.6f, 1f, e));
+        float anvil = (1f - WeatherMath.Smoothstep(0.56f, 0.94f, e)) *
+            WeatherMath.Envelope(y, anvilBase - 70f, anvilBase + 280f, anvilTop - 340f, anvilTop + 140f) * 0.38f * Scalar.Lerp(1f, 0.5f, t);
         height = anvil > tower ? CloudShape.LightingHeight(y, anvilBase, anvilTop)
             : CloudShape.LightingHeight(y, 1100f, s.Top * 1.08f);
         return Math.Max(tower, anvil) * s.Strength;
@@ -360,7 +365,8 @@ internal readonly struct CloudBodies
         float dirX = (float)Math.Cos(s.Heading), dirZ = (float)Math.Sin(s.Heading);
         float dx = x - s.X, dz = z - s.Z;
         float along = dx * dirX + dz * dirZ, across = -dx * dirZ + dz * dirX;
-        float acrossM = 1f - WeatherMath.Smoothstep(s.Size * 0.8f, s.Size, Math.Abs(across));
+        // The lenses lie across the wind, up to about twice their size each side of the train.
+        float acrossM = 1f - WeatherMath.Smoothstep(s.Size * 1.6f, s.Size * 2.1f, Math.Abs(across));
         float alongM = WeatherMath.Envelope(along, -s.Size * 1.5f - 1000f, -s.Size * 1.5f + 1000f,
             s.Extent * 2f + s.Size * 1.5f - 1000f, s.Extent * 2f + s.Size * 1.5f + 1000f);
         float yM = WeatherMath.Envelope(y, s.Top - 400f, s.Top, s.Top + 1400f, s.Top + 1800f);
@@ -408,6 +414,7 @@ internal readonly struct CloudBodies
 
     public float BodiesLadder(float nx, float y, float nz, float rungIndex)
     {
+        y *= SlabMath.LobeStand;
         Ladder.Split(rungIndex, out float r0, out float w);
         float raw0 = 0f, raw1 = 0f;
         if (w < 0.98f) raw0 = BodiesRaw(nx, y, nz, Ladder.LobeMetres(r0));

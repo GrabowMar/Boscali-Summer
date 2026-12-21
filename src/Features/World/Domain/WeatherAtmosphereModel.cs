@@ -153,12 +153,17 @@ internal static class Superstructures
         int count = 0;
         float conv = Scalar.Clamp01(convection.Convective);
 
+        // Set-pieces the weather console asked for stand at its anchor instead of out on the horizon. Two never stand in each other: the eye
+        // keeps the anchor, a supercell steps across the wind, lenticulars to the other side, and a squall line (a line across the wind)
+        // upwind of them all, where squall lines come from.
+        bool anchored = hasAnchor && (forced & (SquallLineSet | SupercellSet | StormEyeSet | LenticularSet)) != 0;
+        bool eye = anchored && (forced & StormEyeSet) != 0, superCell = anchored && (forced & SupercellSet) != 0;
         float shelf = Forced(forced, SquallLineSet, WeatherMath.Smoothstep(0.45f, 0.9f, conv));
         if (shelf > 0.001f && count < into.Length)
         {
             float bearing = (prevailingHeading + 180f + WeatherMath.HashRange(layout, 1, 90, 0, -40f, 40f)) * Deg;
             float distance = half + WeatherMath.HashRange(layout, 1, 91, 0, 35000f, 70000f);
-            into[count++] = new Superstructure
+            into[count] = new Superstructure
             {
                 Kind = SuperstructureKind.ShelfLine,
                 Set = SquallLineSet,
@@ -170,12 +175,18 @@ internal static class Superstructures
                 Extent = WeatherMath.HashRange(layout, 1, 94, 0, 18000f, 30000f),
                 Strength = shelf,
             };
+            if (anchored && (forced & SquallLineSet) != 0) Place(ref into[count], anchorX, anchorZ, prevailingHeading, 0f, eye || superCell ? -SetSpacing : 0f);
+            count++;
         }
 
         float cell = Forced(forced, SupercellSet, WeatherMath.Smoothstep(0.55f, 1f, conv));
         if (cell > 0.001f && count < into.Length)
-            into[count++] = Tower(layout, 2, SupercellSet, half, 30000f, 75000f, 12500f, 15000f, 5000f, 7000f,
+        {
+            into[count] = Tower(layout, 2, SupercellSet, half, 30000f, 75000f, 12500f, 15000f, 5000f, 7000f,
                 14000f, 22000f, prevailingHeading, cell);
+            if (superCell) Place(ref into[count], anchorX, anchorZ, prevailingHeading, eye ? SetSpacing : 0f, 0f);
+            count++;
+        }
 
         float distant = Forced(forced, DistantCellSet, WeatherMath.Smoothstep(0.12f, 0.3f, conv));
         if (distant > 0.001f && count < into.Length)
@@ -201,30 +212,37 @@ internal static class Superstructures
         if ((forced & LenticularSet) != 0 && count < into.Length)
         {
             float windAngle = (90f - prevailingHeading) * Deg;
-            float x = hasAnchor ? anchorX : WeatherMath.HashRange(layout, 6, 84, 0, -0.4f, 0.4f) * half;
-            float z = hasAnchor ? anchorZ : WeatherMath.HashRange(layout, 6, 85, 0, -0.4f, 0.4f) * half;
-            if (hasAnchor && (forced & StormEyeSet) != 0)
-            {
-                x += (float)Math.Cos(windAngle + Math.PI * 0.5) * 30000f;
-                z += (float)Math.Sin(windAngle + Math.PI * 0.5) * 30000f;
-            }
-            into[count++] = new Superstructure
+            into[count] = new Superstructure
             {
                 Kind = SuperstructureKind.Lenticulars,
                 Set = LenticularSet,
-                X = x,
-                Z = z,
+                X = WeatherMath.HashRange(layout, 6, 84, 0, -0.4f, 0.4f) * half,
+                Z = WeatherMath.HashRange(layout, 6, 85, 0, -0.4f, 0.4f) * half,
                 Heading = windAngle,
                 Size = WeatherMath.HashRange(layout, 6, 86, 0, 5000f, 8000f),
                 Top = WeatherMath.HashRange(layout, 6, 87, 0, 4200f, 5500f),
                 Extent = WeatherMath.HashRange(layout, 6, 88, 0, 10000f, 15000f),
                 Strength = 1f,
             };
+            if (anchored)
+                Place(ref into[count], anchorX, anchorZ, prevailingHeading, (forced & (StormEyeSet | SupercellSet | SquallLineSet)) != 0 ? -SetSpacing : 0f, 0f);
+            count++;
         }
         return count;
     }
 
     private static float Forced(byte forced, byte bit, float strength) => (forced & bit) != 0 ? 1f : strength;
+
+    // Wide enough apart that a supercell's anvil (up to 22 km out) clears an eyewall (up to 15 km) or a lens.
+    public const float SetSpacing = 45000f;
+
+    // (sin h, cos h) runs downwind and (-cos h, sin h) across it, the way the lenticulars and the shelf line are laid.
+    private static void Place(ref Superstructure s, float anchorX, float anchorZ, float prevailingHeading, float across, float along)
+    {
+        float h = prevailingHeading * Deg, sin = (float)Math.Sin(h), cos = (float)Math.Cos(h);
+        s.X = anchorX + sin * along - cos * across;
+        s.Z = anchorZ + cos * along + sin * across;
+    }
 
     private static Superstructure Tower(uint layout, int id, byte set, float half, float minOut, float maxOut,
         float minTop, float maxTop, float minRadius, float maxRadius, float minAnvil, float maxAnvil,
@@ -451,7 +469,9 @@ internal static class SlabMath
     public const float MeanderTile = 3f, Meander = 0.9f, MeanderAlong = 0.15f;
     public const float CurlGain = 0.8f;
     public const float RowBend1 = 4f, RowBend2 = 3.6f;
-    public const float LobeWarp = 1.6f, LobeWarpMax = 2200f, LobeSmall = 0.6f;
+    public const float LobeWarp = 0.5f, LobeWarpMax = 660f, LobeSmall = 0.6f;
+    // Lobes stand taller than they are wide (FlightCloud BodiesLadder squeezes the noise's height by this).
+    public const float LobeStand = 0.4f;
     public const float LobeWarpCell = 3500f, LobeWarpCell2 = 1500f, LobeWarp2 = 0.3f;
     public const float LobeKeepLo = 0.38f, LobeKeepHi = 0.56f, LobeKeepFloor = 0.40f, LobeAmpLo = 0.5f, LobeAmpHi = 1.4f, LobeKeepNorm = 1.475f;
     public const float CellFine = 0.14f, CellMid = 2.3f, CellCoarse = 5.1f, CellSizeTile = 12f, CellWarpMid = 0.8f, CellWarpFine = 1.2f, CellSd = 0.226f;

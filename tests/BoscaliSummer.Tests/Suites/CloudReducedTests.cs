@@ -15,47 +15,54 @@ internal static class CloudReducedTests
     {
         TestRunner.BeginSuite("17. Reduced-resolution clouds (CloudReducedPlan, CloudHistoryGate, CloudJitter, CloudBlend, CloudRenderPlan, CloudTargetPlan)");
 
-        TestRunner.Run("Plan keeps the shipped sizes: half of a 1080p screen, capped for bigger ones", () =>
+        TestRunner.Run("Plan keeps the shipped sizes: rays for a third of a 1080p screen, an image of two thirds, capped for bigger ones", () =>
         {
-            void Is(int w, int h, float q, int ew, int eh)
+            void Is(int w, int h, float q, bool temporal, int ew, int eh, int iw, int ih)
             {
-                CloudReducedSize s = CloudReducedPlan.Plan(w, h, q);
+                CloudReducedSize s = CloudReducedPlan.Plan(w, h, q, temporal), image = CloudReducedPlan.Image(s, temporal);
                 TestRunner.AssertEqual(ew, s.Width, $"{w}x{h}@{q} width");
                 TestRunner.AssertEqual(eh, s.Height, $"{w}x{h}@{q} height");
+                TestRunner.AssertEqual(iw, image.Width, $"{w}x{h}@{q} image width");
+                TestRunner.AssertEqual(ih, image.Height, $"{w}x{h}@{q} image height");
             }
-            Is(1920, 1080, 1f, 960, 540);
-            Is(1536, 864, 1f, 768, 432);
-            Is(2560, 1440, 1f, 960, 540);
-            Is(3840, 2160, 1f, 960, 540);
-            Is(1920, 1080, 0.75f, 720, 405);
-            Is(1920, 1080, 0.5f, 480, 270);
-            Is(1280, 720, 1f, 640, 360);
+            Is(1920, 1080, 1f, true, 640, 360, 1280, 720);
+            Is(2560, 1440, 1f, true, 640, 360, 1280, 720);
+            Is(3840, 2160, 1f, true, 640, 360, 1280, 720);
+            Is(1280, 720, 1f, true, 427, 240, 854, 480);
+            Is(1920, 1080, 0.5f, true, 320, 180, 640, 360);
+            Is(1920, 1080, 1f, false, 960, 540, 960, 540);
+            Is(1536, 864, 1f, false, 768, 432, 768, 432);
+            Is(1920, 1080, 0.75f, false, 720, 405, 720, 405);
+            Is(1280, 720, 1f, false, 640, 360, 640, 360);
         });
 
         TestRunner.Run("Plan clamps quality, never collapses and never outgrows the cap", () =>
         {
-            CloudReducedSize low = CloudReducedPlan.Plan(1920, 1080, -3f), floor = CloudReducedPlan.Plan(1920, 1080, CloudReducedPlan.MinQuality);
+            CloudReducedSize low = CloudReducedPlan.Plan(1920, 1080, -3f, true), floor = CloudReducedPlan.Plan(1920, 1080, CloudReducedPlan.MinQuality, true);
             TestRunner.AssertEqual(floor.Width, low.Width, "below the floor clamps up");
-            CloudReducedSize high = CloudReducedPlan.Plan(1920, 1080, 9f), top = CloudReducedPlan.Plan(1920, 1080, 1f);
+            CloudReducedSize high = CloudReducedPlan.Plan(1920, 1080, 9f, true), top = CloudReducedPlan.Plan(1920, 1080, 1f, true);
             TestRunner.AssertEqual(top.Width, high.Width, "above 1 clamps down");
-            CloudReducedSize tiny = CloudReducedPlan.Plan(1, 1, 0.25f, 2);
+            CloudReducedSize tiny = CloudReducedPlan.Plan(1, 1, 0.25f, true, 2);
             TestRunner.Assert(tiny.Width >= CloudReducedPlan.MinSide && tiny.Height >= CloudReducedPlan.MinSide, "tiny screen keeps a usable target");
-            CloudReducedSize zero = CloudReducedPlan.Plan(0, -5, 1f);
+            CloudReducedSize zero = CloudReducedPlan.Plan(0, -5, 1f, true);
             TestRunner.Assert(zero.Width >= CloudReducedPlan.MinSide && zero.Height >= CloudReducedPlan.MinSide, "bad sizes do not produce an empty target");
             foreach (int w in new[] { 640, 1366, 1920, 2560, 3440, 3840, 7680 })
                 foreach (float q in new[] { 0.25f, 0.5f, 0.75f, 1f })
                 {
                     int h = w * 9 / 16;
-                    CloudReducedSize s = CloudReducedPlan.Plan(w, h, q);
-                    TestRunner.Assert(s.Width <= 961 && s.Height <= 541, $"{w}x{h}@{q} stays inside the cap box ({s.Width}x{s.Height})");
-                    TestRunner.AssertNear((float)w / h, (float)s.Width / s.Height, 0.02f, $"{w}x{h}@{q} aspect");
+                    foreach (bool temporal in new[] { false, true })
+                    {
+                        CloudReducedSize s = CloudReducedPlan.Image(CloudReducedPlan.Plan(w, h, q, temporal), temporal);
+                        TestRunner.Assert(temporal ? s.Width <= 1282 && s.Height <= 722 : s.Width <= 961 && s.Height <= 541, $"{w}x{h}@{q} stays inside the cap box ({s.Width}x{s.Height})");
+                        TestRunner.AssertNear((float)w / h, (float)s.Width / s.Height, 0.03f, $"{w}x{h}@{q} aspect");
+                    }
                 }
         });
 
         TestRunner.Run("A refused allocation retries smaller, strictly and by a fixed share", () =>
         {
-            CloudReducedSize a = CloudReducedPlan.Plan(1920, 1080, 1f, 0), b = CloudReducedPlan.Plan(1920, 1080, 1f, 1),
-                c = CloudReducedPlan.Plan(1920, 1080, 1f, 2);
+            CloudReducedSize a = CloudReducedPlan.Plan(1920, 1080, 1f, true, 0), b = CloudReducedPlan.Plan(1920, 1080, 1f, true, 1),
+                c = CloudReducedPlan.Plan(1920, 1080, 1f, true, 2);
             TestRunner.Assert(a.Pixels > b.Pixels && b.Pixels > c.Pixels, "each attempt is smaller");
             TestRunner.AssertNear(0.7f, (float)b.Width / a.Width, 0.01f, "second attempt width share");
             TestRunner.AssertNear(0.49f, (float)c.Width / a.Width, 0.01f, "third attempt width share");
@@ -64,11 +71,10 @@ internal static class CloudReducedTests
 
         TestRunner.Run("Memory matches the cost the pool will see", () =>
         {
-            var size = new CloudReducedSize(960, 540);
-            TestRunner.AssertEqual(16_588_800L, CloudReducedPlan.Bytes(size, true), "temporal: five targets, 32 bytes a texel");
-            TestRunner.AssertEqual(10_368_000L, CloudReducedPlan.Bytes(size, false), "no history: three targets, 20 bytes a texel");
-            TestRunner.Assert(CloudReducedPlan.Bytes(size, true) < 18L * 1024 * 1024, "a 1080p cloud image stays under 18 MiB (the old one took 19.8)");
-            TestRunner.Assert(CloudReducedPlan.Bytes(size, false) < CloudReducedPlan.Bytes(size, true), "history costs memory");
+            long blended = CloudReducedPlan.Bytes(new CloudReducedSize(640, 360), true);
+            TestRunner.AssertEqual(24_883_200L, blended, "temporal: the march and two images, 12 bytes a texel");
+            TestRunner.AssertEqual(12_441_600L, CloudReducedPlan.Bytes(new CloudReducedSize(960, 540), false), "no history: the march and one image of its size");
+            TestRunner.Assert(blended < 25L * 1024 * 1024, "a 1080p cloud image leaves a fifth of the pool's 32 MiB for the rest of the sky");
         });
 
         TestRunner.Run("History is reusable across ordinary flight and turns", () =>
@@ -112,30 +118,38 @@ internal static class CloudReducedTests
             TestRunner.AssertEqual(CloudHistoryReason.FrameGap, CloudHistoryGate.Evaluate(Steady(gap: 9, travel: 1e9f)), "gap before travel");
         });
 
-        TestRunner.Run("Jitter steps by the golden ratio and spreads evenly", () =>
+        TestRunner.Run("Four frames send a ray through each image texel once, and each texel's own rays spread evenly in depth", () =>
         {
+            var texels = new HashSet<(float, float)>();
+            for (int frame = 7; frame < 11; frame++) texels.Add(CloudJitter.Shift(frame, true));
+            TestRunner.AssertEqual(4, texels.Count, "four different texels in any four frames");
+            foreach ((float x, float y) in texels) TestRunner.Assert(Math.Abs(x) == 0.25f && Math.Abs(y) == 0.25f, $"({x}, {y}) is the middle of an image texel");
+            (float ax, float ay) = CloudJitter.Shift(0, true);
+            (float bx, float by) = CloudJitter.Shift(1, true);
+            TestRunner.Assert(ax == -bx && ay == -by, "opposite corners follow each other");
+
             float phase = 0f;
             var seen = new List<float>();
-            for (int i = 0; i < 34; i++)
+            for (int i = 0; i < 34 * CloudJitter.Cycle; i++)
             {
                 phase = CloudJitter.Next(phase, true);
                 TestRunner.Assert(phase >= 0f && phase < 1f, $"phase {phase} outside [0,1)");
-                seen.Add(phase);
+                if (i % CloudJitter.Cycle == 0) seen.Add(phase);
             }
             seen.Sort();
             float widest = seen[0] + 1f - seen[seen.Count - 1];
             for (int i = 1; i < seen.Count; i++) widest = Math.Max(widest, seen[i] - seen[i - 1]);
-            TestRunner.Assert(widest < 2f / 34f, $"34 frames leave a gap of {widest}: not low-discrepancy");
-            TestRunner.AssertNear(CloudJitter.GoldenStep, CloudJitter.Next(0f, true), 1e-6f, "first step");
+            TestRunner.Assert(widest < 2f / 34f, $"a texel's 34 rays leave a gap of {widest}: not low-discrepancy");
         });
 
         TestRunner.Run("Jitter holds still without the blend and survives bad input", () =>
         {
             TestRunner.AssertEqual(0f, CloudJitter.Next(0.4f, false), "no blend, no jitter");
             TestRunner.AssertEqual(0f, CloudJitter.Next(float.NaN, false), "no blend, NaN");
+            TestRunner.AssertEqual((0f, 0f), CloudJitter.Shift(5, false), "no blend, the ray stays in the middle");
             float recovered = CloudJitter.Next(float.NaN, true);
             TestRunner.Assert(recovered >= 0f && recovered < 1f, "NaN phase restarts inside [0,1)");
-            TestRunner.AssertNear(0.518034f, CloudJitter.Next(0.9f, true), 1e-5f, "wraps past 1");
+            TestRunner.AssertNear(0.304508f, CloudJitter.Next(0.9f, true), 1e-5f, "wraps past 1");
             TestRunner.Assert(CloudJitter.Next(7.9f, true) < 1f, "large phase wraps");
         });
 
@@ -596,6 +610,59 @@ internal static class CloudReducedTests
             TestRunner.AssertNear(900f, Ladder.RippleWaveAt(rr0), 1e-3f, "AcUndulatus wavelength rung is exact 900m");
             TestRunner.AssertNear(0f, Ladder.AspectRung(float.NaN), 1e-5f, "NaN aspect clamps safely to rung 0");
             TestRunner.AssertNear(0f, Ladder.RippleRung(float.NaN), 1e-5f, "NaN wavelength clamps safely to rung 0");
+        });
+
+        TestRunner.Run("Anchored set-pieces stand at the anchor and apart; unanchored ones stay out past the map", () =>
+        {
+            var into = new Superstructure[Superstructures.MaxCount];
+            SkyParams storm = SkyLibrary.Instance(46, 1u);
+            const float half = 40960f, ax = 1000f, az = 2000f;
+            Superstructure Find(int n, byte set)
+            {
+                for (int i = 0; i < n; i++) if (into[i].Set == set) return into[i];
+                throw new InvalidOperationException("set " + set + " missing");
+            }
+            float Gap(Superstructure s, float x, float z) => (float)Math.Sqrt((s.X - x) * (s.X - x) + (s.Z - z) * (s.Z - z));
+
+            int n = Superstructures.Fill(into, 77u, storm, half, half, 90f, Superstructures.SupercellSet, true, ax, az);
+            TestRunner.Assert(Gap(Find(n, Superstructures.SupercellSet), ax, az) < 1f, "a lone supercell stands on the anchor");
+
+            n = Superstructures.Fill(into, 77u, storm, half, half, 90f, Superstructures.SupercellSet | Superstructures.StormEyeSet | Superstructures.SquallLineSet | Superstructures.LenticularSet, true, ax, az);
+            Superstructure eye = Find(n, Superstructures.StormEyeSet), cell = Find(n, Superstructures.SupercellSet),
+                line = Find(n, Superstructures.SquallLineSet), lens = Find(n, Superstructures.LenticularSet);
+            TestRunner.Assert(Gap(eye, ax, az) < 1f, "the eye keeps the anchor");
+            TestRunner.Assert(Math.Abs(Gap(cell, ax, az) - Superstructures.SetSpacing) < 1f && Math.Abs(Gap(lens, ax, az) - Superstructures.SetSpacing) < 1f &&
+                Gap(cell, lens.X, lens.Z) > 1.9f * Superstructures.SetSpacing, "supercell and lenticulars step to either side of it");
+            // Heading 90: the wind blows toward +x, so upwind is -x.
+            TestRunner.Assert(Math.Abs(line.X - (ax - Superstructures.SetSpacing)) < 1f && Math.Abs(line.Z - az) < 1f, "the squall line stands upwind of them");
+
+            n = Superstructures.Fill(into, 77u, storm, half, half, 90f, Superstructures.SupercellSet);
+            TestRunner.Assert(Gap(Find(n, Superstructures.SupercellSet), 0f, 0f) >= half + 30000f - 1f, "without an anchor a forced supercell stays out past the map");
+        });
+
+        TestRunner.Run("A storm template raises its structure ahead of the camera; a plain one drops it; the map's own sets stay", () =>
+        {
+            uint seed = 1;
+            while (WeatherClimate.Sets(WeatherClimate.Alpine, seed) == 0) seed++;
+            byte mapSets = WeatherClimate.Sets(WeatherClimate.Alpine, seed);
+            var basis = new WeatherKey(seed, 0f, false, climate: WeatherClimate.Alpine);
+            const byte supercellDay = 43, mediocris = 14, eye = 47;
+            TestRunner.Assert(SkyLibrary.Get(supercellDay).Sets == Superstructures.SupercellSet && SkyLibrary.Get(eye).Sets == Superstructures.StormEyeSet &&
+                SkyLibrary.Get(mediocris).Sets == 0, "the storm templates carry their structures");
+
+            WeatherKey cell = WeatherScenarios.PinTemplate(supercellDay, basis, true, 1000f, 2000f, 0f, 2f);
+            TestRunner.Assert(cell.SkyPin == supercellDay && cell.Sets == (mapSets | Superstructures.SupercellSet), "the supercell joins the map's own sets");
+            TestRunner.Assert(cell.HasAnchor && Math.Abs(cell.AnchorX - 1000f) < 1f && Math.Abs(cell.AnchorZ - 2000f - SkyLibrary.Get(supercellDay).Ahead) < 1f,
+                "and stands ahead of the camera");
+
+            WeatherKey plain = WeatherScenarios.PinTemplate(mediocris, cell, true, 1000f, 2000f, 0f, 1f);
+            TestRunner.Assert(plain.SkyPin == mediocris && plain.Sets == mapSets && !plain.HasAnchor, "a plain sky drops the structure and keeps the map's sets");
+
+            WeatherKey around = WeatherScenarios.PinTemplate(eye, plain, true, 1000f, 2000f, 0f, 1f);
+            TestRunner.Assert(around.HasAnchor && Math.Abs(around.AnchorX - 1000f) < 1f && Math.Abs(around.AnchorZ - 2000f) < 1f, "the eye stands around the camera");
+            TestRunner.Assert(!WeatherScenarios.PinTemplate(supercellDay, basis, false, 0f, 0f, 0f, 1f).HasAnchor, "without a camera there is no anchor");
+            TestRunner.AssertEqual((int)mapSets, (int)WeatherScenarios.Apply(WeatherScenario.ResetAll, around, true, 0f, 0f, 0f, 1f).Sets,
+                "AUTO brings the map's own sets back");
         });
 
         TestRunner.EndSuite();

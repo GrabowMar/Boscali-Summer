@@ -349,7 +349,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
         SyncCloudBlasts();
         SyncNuclearPlumes();
-        if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.AltitudeBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown > 0.005f);
+        if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.LowBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown > 0.005f);
         else cache.Invalidate();
         displayedTape = field.Tape;
         displayedFrame = field.Frame;

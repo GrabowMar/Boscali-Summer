@@ -1977,6 +1977,7 @@ internal static class MfdStrings
         public const string PinnedTileSuffix = " · SET";
         public const string OverheadTileSuffix = " · OVERHEAD";
         public static string SkyTile(string name, int number, string code, string state) => name + "\n#" + number + " · " + code + state;
+        public const string SquallLineTile = "SQUALL LINE", SupercellTile = "SUPERCELL", EyewallTile = "EYEWALL", WaveTile = "WAVE CLOUDS", FogBankTile = "FOG BANK";
         public const string AirDensity = "AIR DENSITY";
         public const string AlongTheWind = "ALONG THE WIND";
         public const string AutoMissionWeather = "AUTO\nMISSION WEATHER";

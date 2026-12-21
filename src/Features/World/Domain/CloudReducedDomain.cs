@@ -16,9 +16,11 @@ internal readonly struct CloudReducedSize
     public long Pixels => (long)Width * Height;
 }
 
-// How big the reduced-resolution cloud targets are. The march is capped at one box of texels at full quality, so a bigger
-// screen or a lower tier gets a coarser ratio rather than a dearer pass; an allocation the render-target pool refuses is
-// retried a little smaller (attempt 1, 2).
+// How big the reduced-resolution cloud targets are. With the temporal blend the march sends one ray for every 2 x 2 texels of
+// the image, through another of the four each frame (CloudJitter.Shift), and the frames before fill in the rest: a third of the
+// screen is marched, two thirds are shown. Without it the march is the image, half the screen. Both are capped at one box of
+// texels, so a bigger screen or a lower tier gets a coarser ratio rather than a dearer pass; an allocation the render-target
+// pool refuses is retried a little smaller (attempt 1, 2).
 internal static class CloudReducedPlan
 {
     public const float CapWidth = 1920f, CapHeight = 1080f;
@@ -26,21 +28,25 @@ internal static class CloudReducedPlan
     public const float ShrinkPerAttempt = 0.7f;
     public const int MinSide = 2, MaxAttempts = 3;
 
-    // Bytes a texel costs: the raw march and the resolved image (ARGBHalf, 8 each), the march's depth info (RGHalf, 4), and
-    // with the temporal blend the previous resolved image and depth info too.
-    public const int BytesPerTexel = 20, BytesPerTexelTemporal = 32;
+    // Bytes a texel of the march, of the image and (with the temporal blend) of the previous image costs: colour in ARGBHalf, depth info in RGHalf.
+    public const int BytesPerTexel = 12;
 
-    public static CloudReducedSize Plan(int fullWidth, int fullHeight, float quality, int attempt = 0)
+    // The march's size; Image gives the size of what it is resolved into.
+    public static CloudReducedSize Plan(int fullWidth, int fullHeight, float quality, bool temporal, int attempt = 0)
     {
+        float divide = temporal ? 3f : 2f;
         int w = Math.Max(1, fullWidth), h = Math.Max(1, fullHeight);
         float scale = Math.Min(1f, Math.Min(CapWidth / w, CapHeight / h)) * Scalar.Clamp(quality, MinQuality, MaxQuality);
         for (int i = 0; i < attempt; i++) scale *= ShrinkPerAttempt;
-        return new CloudReducedSize(Math.Max(MinSide, (int)Math.Ceiling(w * scale / 2f)),
-            Math.Max(MinSide, (int)Math.Ceiling(h * scale / 2f)));
+        return new CloudReducedSize(Math.Max(MinSide, (int)Math.Ceiling(w * scale / divide)),
+            Math.Max(MinSide, (int)Math.Ceiling(h * scale / divide)));
     }
 
-    public static long Bytes(CloudReducedSize size, bool temporal) =>
-        size.Pixels * (temporal ? BytesPerTexelTemporal : BytesPerTexel);
+    public static CloudReducedSize Image(CloudReducedSize march, bool temporal) =>
+        temporal ? new CloudReducedSize(march.Width * 2, march.Height * 2) : march;
+
+    public static long Bytes(CloudReducedSize march, bool temporal) =>
+        (march.Pixels + Image(march, temporal).Pixels * (temporal ? 2 : 1)) * BytesPerTexel;
 }
 
 internal enum CloudTargetStep
@@ -125,29 +131,39 @@ internal static class CloudHistoryGate
     }
 }
 
-// The march offsets every ray's samples by a blue-noise value plus this phase. With the temporal blend on the phase steps by
-// the golden ratio each frame, so successive frames sample the clouds at well-spread depths and the blend converges on the
-// average; with it off the phase holds still, so the grain is a fixed pattern that never shimmers.
+// With the temporal blend on, each frame's rays go through another of the four image texels they stand for, and start their samples
+// along the ray at another phase (added to a blue-noise value per ray). An image texel sees its own ray every fourth frame, so it is
+// four steps of the phase that make the golden ratio: those samples spread evenly in depth and the blend converges on the average.
+// With it off both hold still, so the grain is a fixed pattern that never shimmers.
 internal static class CloudJitter
 {
-    public const float GoldenStep = 0.61803398875f;
+    public const int Cycle = 4;
+    public const float PhaseStep = 1.61803398875f / Cycle;
 
     public static float Next(float phase, bool temporal)
     {
         if (!temporal) return 0f;
-        float next = (Scalar.IsFinite(phase) ? phase : 0f) + GoldenStep;
+        float next = (Scalar.IsFinite(phase) ? phase : 0f) + PhaseStep;
         return next - (float)Math.Floor(next);
+    }
+
+    // Where in its texel the ray goes, from the middle, in march texels. Opposite corners follow each other.
+    public static (float X, float Y) Shift(int frame, bool temporal)
+    {
+        if (!temporal) return (0f, 0f);
+        int step = frame & (Cycle - 1);
+        return (step == 0 || step == 3 ? -0.25f : 0.25f, step == 0 || step == 2 ? -0.25f : 0.25f);
     }
 }
 
-// How much of a new frame goes into the blend. Right after a reset the history holds one frame, then two: weighting each new
-// frame by 1 / (frames held + 1) makes the blend their plain average, so the grain of the first frames averages out in a few
+// How much of a new frame goes into the blend. Right after a reset the history holds one look at a texel, then two: weighting each
+// new one by 1 / (looks held + 1) makes the blend their plain average, so the grain of the first frames averages out in a few
 // frames instead of lingering for a dozen. From then on the steady weight takes over (a small one for a still camera).
 internal static class CloudBlend
 {
-    public static float NewFrameWeight(float steady, int framesHeld)
+    public static float NewFrameWeight(float steady, float looksHeld)
     {
-        float catchUp = 1f / (Math.Max(0, framesHeld) + 1f);
+        float catchUp = 1f / (Math.Max(0f, looksHeld) + 1f);
         return Math.Max(Scalar.IsFinite(steady) ? Scalar.Clamp(steady, 0f, 1f) : 0f, catchUp);
     }
 }

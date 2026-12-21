@@ -36,6 +36,9 @@ internal sealed class SkyDef
     public LayerArchetype MidArchetype, HighArchetype;
     public JitterRow LowJitter;
     public SkyParams Nominal;
+    // The storm structure the template raises when the console pins it (Superstructures sets), Ahead metres in front of the camera.
+    public byte Sets;
+    public float Ahead;
     public int Number => Index + 1;
 }
 
@@ -44,11 +47,13 @@ internal sealed class SkyBuilder
     private readonly string name;
     private readonly WeatherRegimeType cls;
     private LowGenus? genus;
-    private float lowBase, cumulus, sheet, midBaseOverride, midCover, highCover, streets = 0f, hazeScale = 1f;
+    private float lowBase, cumulus, sheet, midBaseOverride, midCover, highCover, streets = 0f;
     private LayerKind? mid, high;
     private float rain, rainBase = -1f, convective, severity = -1f, weight = 1f;
     private bool patchy, embedded;
     private Role roles;
+    private byte sets;
+    private float ahead;
 
     internal SkyBuilder(string name, WeatherRegimeType cls) { this.name = name; this.cls = cls; }
 
@@ -59,23 +64,23 @@ internal sealed class SkyBuilder
     public SkyBuilder Rain(float mmPerHour, float rainBaseM) { rain = mmPerHour; rainBase = rainBaseM; return this; }
     public SkyBuilder Cells(float convective, float severity = -1f) { this.convective = convective; this.severity = severity; return this; }
     public SkyBuilder Streets(float value) { streets = value; return this; }
-    public SkyBuilder HazeScale(float value) { hazeScale = value; return this; }
     public SkyBuilder Weight(float value) { weight = value; return this; }
     public SkyBuilder Patchy() { patchy = true; return this; }
     public SkyBuilder Embedded() { embedded = true; return this; }
     public SkyBuilder Roles(params Role[] values) { foreach (Role r in values) roles |= r; return this; }
+    public SkyBuilder SetPiece(byte structures, float aheadM) { sets = structures; ahead = aheadM; return this; }
 
     internal SkyDef Build(int index)
     {
         SkyParams row = StateTable.Get(cls);
         var sky = new SkyParams
         {
-            WindFactor = row.WindFactor, Turbulence = row.Turbulence, Haze = row.Haze / hazeScale, Qnh = row.Qnh,
+            WindFactor = row.WindFactor, Turbulence = row.Turbulence, Haze = row.Haze, Qnh = row.Qnh,
             Temperature = row.Temperature, Severity = severity >= 0f ? severity : row.Severity,
             OpacityMid = 1f, OpacityHigh = 1f, Streets = streets,
             Convective = convective, StratRain = rain, SheetCover = sheet, CumulusCover = cumulus,
         };
-        var def = new SkyDef { Index = index, Name = name, Class = cls, Roles = roles, OpeningWeight = weight, Patchy = patchy, Embedded = embedded };
+        var def = new SkyDef { Index = index, Name = name, Class = cls, Roles = roles, OpeningWeight = weight, Patchy = patchy, Embedded = embedded, Sets = sets, Ahead = ahead };
         if (genus.HasValue)
         {
             def.HasLow = true;
@@ -124,7 +129,7 @@ internal sealed class SkyBuilder
 
 internal static class SkyLibrary
 {
-    public const int Count = 47;
+    public const int Count = 49;
 
     private static readonly SkyDef[] Defs = BuildAll();
 
@@ -154,7 +159,7 @@ internal static class SkyLibrary
             Sky("Cirrus hooks and clumps", Clear).High(CiUnc, 0.50f).Roles(PreWarm, HighPress),
             Sky("Cirrostratus veil, milky sun", Clear).High(CsNeb, 0.45f).Roles(PreWarm),
             Sky("Mackerel sky", Clear).High(Cc, 0.80f).Roles(PreWarm, HighPress),
-            Sky("Summer haze", Clear).High(CiFib, 0.10f).HazeScale(2f).Weight(0.1f),
+            Sky("Lenticular wave clouds", Clear).High(CiFib, 0.10f).SetPiece(Superstructures.LenticularSet, 25000f).Weight(0f),
             Sky("High altocumulus patches", Clear).Mid(AcFloc, 0.18f).High(CiFib, 0.10f).Roles(Ridge),
 
             Sky("Fair-weather cumulus", Fair).Low(Hum, 1500f, cumulus: 0.15f).High(CiFib, 0.12f).Roles(Ridge, PostFrontal, HighPress),
@@ -190,18 +195,27 @@ internal static class SkyLibrary
 
             Sky("Steady rain", Rain).Low(Ns, 800f, sheet: 1.0f).Mid(AsOp, 1.0f).Embedded().Rain(4f, 800f).Roles(WarmBody),
             Sky("Drizzle under stratus", Rain).Low(Str, 350f, sheet: 1.0f).Rain(0.8f, 350f).Roles(WarmSector, Marine),
-            Sky("Squall line", Rain).Low(Cb, 900f, cumulus: 0.50f, sheet: 0.60f).Cells(0.60f).Roles(ColdLine),
+            Sky("Squall line", Rain).Low(Cb, 900f, cumulus: 0.50f, sheet: 0.60f).Cells(0.60f).Roles(ColdLine)
+                .SetPiece(Superstructures.SquallLineSet, 35000f),
             Sky("Embedded showers in altostratus", Rain).Mid(AsOp, 1.0f).Rain(2.5f, 3300f).Roles(WarmBody),
             Sky("Warm-sector drizzle", Rain).Low(Scl, 600f, sheet: 1.0f).Rain(0.6f, 600f).Roles(WarmSector),
             Sky("Heavy steady rain", Rain).Low(Ns, 1000f, sheet: 1.0f).Mid(AsOp, 1.0f).Embedded().Rain(5f, 1000f).Roles(WarmBody),
             Sky("Showers from a congestus deck", Rain).Low(Cng, 1200f, cumulus: 0.40f, sheet: 0.65f).Cells(0.45f).Roles(Cell, Decay),
 
-            Sky("Multicell cluster", Storm).Low(Cb, 1000f, cumulus: 0.30f, sheet: 0.60f).Mid(AcFloc, 0.30f).High(CiSpi, 0.40f).Cells(0.7f, 0.6f).Roles(Cell),
+            Sky("Multicell cluster", Storm).Low(Cb, 1000f, cumulus: 0.30f, sheet: 0.30f).Mid(AcFloc, 0.30f).High(CiSpi, 0.40f).Cells(0.7f, 0.6f).Roles(Cell),
             Sky("Embedded storms in nimbostratus", Storm).Low(Ns, 700f, sheet: 1.0f).Mid(AsOp, 1.0f).Embedded().Rain(6f, 700f).Cells(0.6f, 0.7f).Roles(WarmBody),
-            Sky("Supercell day", Storm).Low(Cb, 1100f, sheet: 0.50f).High(CiSpi, 0.60f).Cells(0.8f, 1.0f).Roles(Cell),
-            Sky("Cold-front storm line", Storm).Low(Cb, 900f, sheet: 0.80f).Mid(AsOp, 0.80f).High(CiSpi, 0.50f).Cells(0.9f, 0.9f).Roles(ColdLine),
-            Sky("Evening storms with anvils", Storm).Low(Cb, 1200f, cumulus: 0.30f, sheet: 0.50f).Mid(AcStrat, 0.40f).High(CiSpi, 0.70f).Cells(0.7f, 0.7f).Roles(Decay),
+            // Few storms but all severe (discrete supercells): a full field of cells was a dark lid that hid the set-piece from below.
+            Sky("Supercell day", Storm).Low(Cb, 1100f, cumulus: 0.15f, sheet: 0.20f).High(CiSpi, 0.35f).Cells(0.25f, 1.0f).Roles(Cell)
+                .SetPiece(Superstructures.SupercellSet, 35000f),
+            Sky("Cold-front storm line", Storm).Low(Cb, 900f, sheet: 0.80f).Mid(AsOp, 0.80f).High(CiSpi, 0.50f).Cells(0.9f, 0.9f).Roles(ColdLine)
+                .SetPiece((byte)(Superstructures.SquallLineSet | Superstructures.DistantCellSet), 35000f),
+            Sky("Evening storms with anvils", Storm).Low(Cb, 1200f, cumulus: 0.30f, sheet: 0.25f).Mid(AcStrat, 0.40f).High(CiSpi, 0.70f).Cells(0.7f, 0.7f).Roles(Decay),
             Sky("Thunderstorm under a cloud lid", Storm).Low(Cb, 1000f, sheet: 0.90f).High(CiSpi, 0.50f).Cells(0.8f, 0.6f).Roles(Cell),
+
+            // Console-only (Weight 0, no roles: the tape never picks them). Last, so every older sky keeps its number.
+            Sky("Hurricane eye", Storm).Low(Cb, 900f, cumulus: 0.35f, sheet: 0.60f).High(CiSpi, 0.60f).Cells(0.8f, 0.9f)
+                .SetPiece(Superstructures.StormEyeSet, 0f).Weight(0f),
+            Sky("Sea fog bank", Overcast).High(CiFib, 0.15f).SetPiece(Superstructures.FogBankSet, -1f).Weight(0f),
         };
         if (skies.Length != Count) throw new InvalidOperationException("the sky library holds " + skies.Length + " skies, expected " + Count);
         var defs = new SkyDef[skies.Length];
@@ -523,17 +537,28 @@ internal static class WeatherScenarios
             case WeatherScenario.MountainWave: pin = 7; sets = Superstructures.LenticularSet; ahead = 25000f; break;
             case WeatherScenario.SeaFog: pin = 0; sets = Superstructures.FogBankSet; break;
             case WeatherScenario.FrontalPassage: story = (byte)StoryKind.FrontalSystem; break;
-            case WeatherScenario.ResetAll: break;
+            case WeatherScenario.ResetAll: sets = WeatherClimate.Sets(basis.Climate, basis.Seed); break; // the map's own wave clouds or fog
             default: throw new ArgumentOutOfRangeException(nameof(scenario));
         }
+        return AnchorAhead(basis.With(story, pin, sets), ahead, hasCamera, x, z, forwardX, forwardZ).Rebased(basis.Epoch, false);
+    }
+
+    // A template pins its sky and raises its own structure ahead of the camera; any other drops a structure the last one raised.
+    // The climate's own sets (an alpine map's wave clouds, a cold sea's fog) stay under every sky.
+    public static WeatherKey PinTemplate(byte sky, WeatherKey basis, bool hasCamera, float x, float z, float forwardX, float forwardZ)
+    {
+        SkyDef def = SkyLibrary.Get(sky);
+        WeatherKey keyed = basis.WithSkyPin(sky).WithSets((byte)(WeatherClimate.Sets(basis.Climate, basis.Seed) | def.Sets));
+        return AnchorAhead(keyed, def.Sets != 0 ? def.Ahead : -1f, hasCamera, x, z, forwardX, forwardZ);
+    }
+
+    // ahead metres in front of the camera along its flat heading (0: around it); no anchor without a camera or with ahead < 0.
+    private static WeatherKey AnchorAhead(WeatherKey key, float ahead, bool hasCamera, float x, float z, float forwardX, float forwardZ)
+    {
         float length = (float)Math.Sqrt(forwardX * forwardX + forwardZ * forwardZ);
         if (length < 0.001f) { forwardX = 0f; forwardZ = 1f; length = 1f; }
-        bool anchor = hasCamera && ahead >= 0f;
-
-        WeatherKey keyed = basis.With(story, pin, sets);
-        keyed = anchor
-            ? keyed.WithAnchor(x + forwardX / length * ahead, z + forwardZ / length * ahead)
-            : keyed.WithoutAnchor();
-        return keyed.Rebased(basis.Epoch, false);
+        return hasCamera && ahead >= 0f
+            ? key.WithAnchor(x + forwardX / length * ahead, z + forwardZ / length * ahead)
+            : key.WithoutAnchor();
     }
 }

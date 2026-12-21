@@ -192,6 +192,7 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
             historyFrames = reason == CloudHistoryReason.Reusable ? historyFrames + 1 : 0;
             historyFrame = Time.frameCount;
         }
+        (float shiftX, float shiftY) = CloudJitter.Shift(Time.frameCount, temporal);
         var inputs = new CloudResolveInputs
         {
             Temporal = temporal,
@@ -200,6 +201,7 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
             PreviousViewProjection = previousViewProjection,
             CameraDelta = delta,
             JitterPhase = targets.NextJitter(temporal),
+            MarchShift = new Vector2(shiftX, shiftY),
         };
         targets.Record(cmd, march, marchPass, composite, resolvePass, inputs);
 

@@ -29,7 +29,9 @@ internal sealed class MetOfficeAdapter
         m.Cover = p.SkyCover;
         m.PinnedSky = key.SkyPin < SkyLibrary.Count ? key.SkyPin : -1;
 
-        m.Forced = key.Sets != 0 || key.Story < WeatherStories.Count || key.HasAnchor || w.ForcedRainIntensity.HasValue;
+        // The climate's own sets (an alpine map's wave clouds) are mission weather, not something the host forced.
+        m.Forced = (key.Sets & ~WeatherClimate.Sets(key.Climate, key.Seed)) != 0 || key.Story < WeatherStories.Count || key.HasAnchor ||
+            w.ForcedRainIntensity.HasValue;
         m.SkyNumber = skyHere + 1;
         m.SkyName = skyHere >= 0 ? SkyLibrary.Get(skyHere).Name : RegimeSnapshot.FromType(m.Class).Name;
         m.Metar = WeatherMetar.Line(p);
@@ -63,6 +65,9 @@ internal sealed class MetOfficeAdapter
         m.Layers[i] = new MetLayer { Present = cover >= 0.05f, Label = label, Cover = cover, BaseMetres = baseMetres };
 
     private bool Ready => w.CanCommand && w.IsCaptured;
+
+    // A command rekeys the weather and its field is rebuilt the frame after: until then there is nothing new to show.
+    public bool Rebuilding => w.LiveKey != null && w.Field == null && w.IsCaptured;
 
     public bool PinSky(int sky)
     {

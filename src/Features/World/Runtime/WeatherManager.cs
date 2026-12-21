@@ -860,7 +860,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         if (sky != WeatherKey.None && sky >= SkyLibrary.Count) return false;
         if (sky == WeatherKey.None) { ClearManualOverride(); return true; }
         isManualOverride = true;
-        fieldKey = PlaceOpening(fieldKey.Rebased(now, false).WithSkyPin(sky));
+        bool hasCamera = CameraFlat(out float x, out float z, out Vector3 forward);
+        fieldKey = PlaceOpening(WeatherScenarios.PinTemplate(sky, fieldKey.Rebased(now, false), hasCamera, x, z, forward.x, forward.z));
         RekeyAndSync(now);
         NotifyPlayer("SKY " + (sky + 1) + " " + SkyLibrary.Get(sky).Name.ToUpperInvariant(), forcedRainIntensity);
         return true;
@@ -872,21 +873,25 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         bool reset = scenario == WeatherScenario.ResetAll;
         isManualOverride = !reset;
         forcedRainIntensity = null;
-        CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
-        Camera camera = cameraState != null ? cameraState.mainCamera : null;
-        float x = 0f, z = 0f;
-        Vector3 forward = Vector3.forward;
-        if (camera != null)
-        {
-            GlobalPosition here = camera.transform.GlobalPosition();
-            x = here.x; z = here.z;
-            forward = camera.transform.forward;
-        }
-
+        bool hasCamera = CameraFlat(out float x, out float z, out Vector3 forward);
         fieldKey = PlaceOpening(WeatherScenarios.Apply(scenario, fieldKey.Rebased(now, false),
-            camera != null, x, z, forward.x, forward.z));
+            hasCamera, x, z, forward.x, forward.z));
         RekeyAndSync(now);
         NotifyPlayer(reset ? "MISSION WEATHER" : "SCENARIO " + scenario.ToString().ToUpperInvariant(), forcedRainIntensity);
+        return true;
+    }
+
+    // Where the main camera stands and looks, for structures the console raises ahead of it.
+    private static bool CameraFlat(out float x, out float z, out Vector3 forward)
+    {
+        CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
+        Camera camera = cameraState != null ? cameraState.mainCamera : null;
+        x = z = 0f;
+        forward = Vector3.forward;
+        if (camera == null) return false;
+        GlobalPosition here = camera.transform.GlobalPosition();
+        x = here.x; z = here.z;
+        forward = camera.transform.forward;
         return true;
     }
 

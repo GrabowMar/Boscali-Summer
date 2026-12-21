@@ -23,7 +23,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     private AvChip roleChip;
     private TMP_Text dtg;
     private Image backing;
-    private float nextRefresh, refusedUntil;
+    private float nextRefresh, refusedUntil, commandedUntil;
 
     private readonly AvControl[] classButtons = new AvControl[7];
     private MetSkyGallery gallery;
@@ -137,6 +137,7 @@ internal sealed class MetOfficeWindow : MonoBehaviour
             _ => adapter.Reroll(),
         };
         nextRefresh = 0f;
+        commandedUntil = Time.unscaledTime + 1f;
         return ok;
     }
 
@@ -260,6 +261,8 @@ internal sealed class MetOfficeWindow : MonoBehaviour
     private void Refresh()
     {
         if (adapter == null || window == null) return;
+        // Keep the last picture through the frame a command's field is rebuilt in, or every click flashes WAITING and greys the desk.
+        if (adapter.Rebuilding && Time.unscaledTime < commandedUntil) { nextRefresh = 0f; return; }
         adapter.Fill(model);
         picker.Sync(model);
         if (Time.unscaledTime >= refusedUntil) window.Footer.Set(MetOfficeRules.Status(model), model.Host && model.Captured ? AvState.Info : AvState.Caution);

@@ -20,6 +20,12 @@ internal static class MetSkyFacts
 
     public static string Code(SkyDef d)
     {
+        // A template that raises a storm structure names it in place of its cloud group.
+        if ((d.Sets & Superstructures.SquallLineSet) != 0) return MfdStrings.Weather.SquallLineTile;
+        if ((d.Sets & Superstructures.SupercellSet) != 0) return MfdStrings.Weather.SupercellTile;
+        if ((d.Sets & Superstructures.StormEyeSet) != 0) return MfdStrings.Weather.EyewallTile;
+        if ((d.Sets & Superstructures.LenticularSet) != 0) return MfdStrings.Weather.WaveTile;
+        if ((d.Sets & Superstructures.FogBankSet) != 0) return MfdStrings.Weather.FogBankTile;
         for (int layer = 2; layer >= 0; layer--)
         {
             string group = MetOfficeText.LayerGroup(Cover(d, layer), Base(d, layer));

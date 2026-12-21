@@ -126,7 +126,7 @@ internal sealed class CloudMaps
 
 internal sealed class CloudCache : IDisposable
 {
-    private const int Volumes = 4, Across = 256;
+    private const int Volumes = 4, Across = 256, BillowSize = 128;
     private static readonly int[] BaseSlices = { 96, 80, 64, 48 };
     private readonly int[] slices = new int[Volumes];
     private static readonly int[] FlightShapeCap = { 6, 3, 2, 1 }, FlightLightCap = { 4, 2, 1, 1 };
@@ -139,6 +139,7 @@ internal sealed class CloudCache : IDisposable
     private static readonly int CentreId = Shader.PropertyToID("_CloudCacheCentre");
     private static readonly int CacheYId = Shader.PropertyToID("_CloudCacheY");
     private static readonly int BakeId = Shader.PropertyToID("_CacheBake");
+    private static readonly int BillowId = Shader.PropertyToID("_CloudBillowTex"), BillowSliceId = Shader.PropertyToID("_BillowSlice");
 
     private readonly RenderTexture[] shape = new RenderTexture[Volumes], light = new RenderTexture[Volumes];
     private readonly int[] shapeNext = new int[Volumes], lightNext = new int[Volumes];
@@ -147,16 +148,17 @@ internal sealed class CloudCache : IDisposable
     private readonly bool[] cutPending = new bool[Volumes];
     private readonly bool[] weatherPending = new bool[Volumes];
     private readonly bool[][] shapeZeroed = new bool[Volumes][], lightZeroed = new bool[Volumes][];
+    private RenderTexture billows;
     private CommandBuffer cmd;
     private Vector3 centre, lastBakeCentre, lastSunDir = Vector3.up;
     private float lastTapeOffset, lastHeroSig, cacheSpan = CloudCacheAltitude.FullSpan;
     private int lastBlastRev = -1;
     private Material passOwner;
-    private int shapePass = -1, lightPass = -1;
+    private int shapePass = -1, lightPass = -1, billowPass = -1;
     private float nextAllocateAttempt;
     private bool valid;
 
-    // Bytes held by the four RG16 shape and four RG16 light volumes; reported with the rest of the cloud renderer's targets.
+    // Bytes held by the four RG16 shape and four RG16 light volumes and the billow noise; reported with the rest of the cloud renderer's targets.
     internal long VramBytes { get; private set; }
 
     internal void Invalidate()
@@ -183,8 +185,10 @@ internal sealed class CloudCache : IDisposable
             passOwner = march;
             shapePass = march.FindPass("CloudCacheShape");
             lightPass = march.FindPass("CloudCacheLight");
+            billowPass = march.FindPass("CloudNoiseBake");
+            Free(ref billows);
         }
-        if (shapePass < 0 || lightPass < 0 || !Ensure()) return;
+        if (shapePass < 0 || lightPass < 0 || billowPass < 0 || !Ensure() || !EnsureBillows(march)) return;
         bool whole = rebuild || !valid || (cameraGlobal - centre).sqrMagnitude > 1200f * 1200f;
         float moved = valid ? (cameraGlobal - lastBakeCentre).magnitude : 0f;
         bool sunTurned = valid && Vector3.Dot(sunDirection, lastSunDir) < 0.99996f;
@@ -387,7 +391,7 @@ internal sealed class CloudCache : IDisposable
             if (level > 0) ReleaseVolumes();
             cmd = new CommandBuffer { name = "Boscali Cloud Cache" };
             bool ok = true;
-            long bytes = 0;
+            long bytes = (long)BillowSize * BillowSize * BillowSize * 4 * 8 / 7;
             int[] depths = new int[Volumes];
             for (int c = 0; c < Volumes; c++)
             {
@@ -418,11 +422,32 @@ internal sealed class CloudCache : IDisposable
         return false;
     }
 
-    private static RenderTexture Volume(int across, int slices, string name)
+    // The tileable noise the march carves billows with: drawn by the shader once, with the first clouds.
+    private bool EnsureBillows(Material march)
     {
-        var texture = new RenderTexture(across, across, 0, RenderTextureFormat.RG16, RenderTextureReadWrite.Linear)
+        if (billows != null && billows.IsCreated()) return true;
+        Free(ref billows);
+        billows = Volume(BillowSize, BillowSize, "Boscali Cloud Billows", RenderTextureFormat.ARGB32, true);
+        if (billows == null) return false;
+        cmd.Clear();
+        for (int s = 0; s < BillowSize; s++)
+        {
+            cmd.SetRenderTarget(billows, 0, CubemapFace.Unknown, s);
+            cmd.SetGlobalVector(BillowSliceId, new Vector4((s + 0.5f) / BillowSize, 1f / BillowSize, 0f, 0f));
+            cmd.DrawProcedural(Matrix4x4.identity, march, billowPass, MeshTopology.Triangles, 3);
+        }
+        cmd.GenerateMips(billows);
+        Graphics.ExecuteCommandBuffer(cmd);
+        Shader.SetGlobalTexture(BillowId, billows);
+        return true;
+    }
+
+    private static RenderTexture Volume(int across, int slices, string name, RenderTextureFormat format = RenderTextureFormat.RG16, bool mips = false)
+    {
+        var texture = new RenderTexture(across, across, 0, format, RenderTextureReadWrite.Linear)
         {
             name = name, dimension = TextureDimension.Tex3D, volumeDepth = slices, filterMode = FilterMode.Bilinear,
+            useMipMap = mips, autoGenerateMips = false,
             wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Repeat, wrapModeW = TextureWrapMode.Clamp,
             hideFlags = HideFlags.DontSave,
         };
@@ -463,11 +488,12 @@ internal sealed class CloudCache : IDisposable
             lightZeroed[c] = null;
             slices[c] = 0;
         }
+        Free(ref billows);
         if (cmd != null) { cmd.Release(); cmd = null; }
         VramBytes = 0;
         nextAllocateAttempt = 0f;
         passOwner = null;
-        shapePass = lightPass = -1;
+        shapePass = lightPass = billowPass = -1;
         lastBlastRev = -1;
         lastTapeOffset = lastHeroSig = 0f;
         cacheSpan = CloudCacheAltitude.FullSpan;
