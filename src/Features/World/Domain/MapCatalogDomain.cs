@@ -36,6 +36,7 @@ internal sealed class KitManifest
 internal sealed class MapManifest
 {
     public const float SupportedSize = 81920f, LargeSize = 163840f;
+    public const int MaxWaterBlocks = 254, MaxTreesPer82Km = 500000;
     private static readonly string[] Biomes = { "tropical", "desert", "alpine", "arctic" };
 
     public string id, displayName, prefabName, workshopTag, hash, generator, biome, description;
@@ -52,10 +53,13 @@ internal sealed class MapManifest
     public Grass grass = new Grass();
     public Forest[] forests = Array.Empty<Forest>();
     public string[] kinds = Array.Empty<string>();
+    public string[] townKit = Array.Empty<string>();      // the game's town buildings scenery kind "townkit" names, by its variant byte
+    public string[] townDonors = Array.Empty<string>();   // the game's map scenes holding them (Terrain1, Terrain_naval, Terrain_inland)
     public Strip[] strips = Array.Empty<Strip>();
     public Structure[] structures = Array.Empty<Structure>();
     public Zone[] detail = Array.Empty<Zone>();
     public Lake[] lakes = Array.Empty<Lake>();
+    public Water[] water = Array.Empty<Water>();
     public Lane[] lanes = Array.Empty<Lane>();
     public Way[] roads = Array.Empty<Way>();
     public View[] views = Array.Empty<View>();
@@ -108,6 +112,22 @@ internal sealed class MapManifest
     [Serializable] internal sealed class Structure { public string type = "", side = ""; public float x, y, z, yaw; public int airbase = -1; public bool scenery; }
     [Serializable] internal sealed class Zone { public float x, z, radius; }
     [Serializable] internal sealed class Lake { public float x, z, level, area; public float[] color; }
+    /// <summary>A swimmable water box for the game's WaterBlock: <c>y</c> is the surface, <c>sy</c> the depth below it, yaw clockwise from north.</summary>
+    [Serializable]
+    internal sealed class Water
+    {
+        public string kind = "";
+        public float x, y, z, sx, sy, sz, yaw;
+
+        public bool Valid => AllFinite(x, y, z, sx, sy, sz, yaw) && sx > 0f && sy > 0f && sz > 0f;
+
+        private static bool AllFinite(params float[] values)
+        {
+            foreach (float v in values) if (float.IsNaN(v) || float.IsInfinity(v)) return false;
+            return true;
+        }
+    }
+
     [Serializable] internal sealed class Lane { public float[] points = Array.Empty<float>(); }
     [Serializable] internal sealed class Way { public string kind = ""; public float[] points = Array.Empty<float>(); }
     [Serializable] internal sealed class View { public string name = ""; public float x, y, z, heading, pitch; }
@@ -157,8 +177,8 @@ internal sealed class MapManifest
         if (string.IsNullOrEmpty(id)) return "id is missing";
         if (string.IsNullOrEmpty(prefabName)) return "prefabName is missing";
         if (string.IsNullOrEmpty(displayName)) return "displayName is missing";
-        if (Math.Abs(sizeX - sizeY) > 1f || (Math.Abs(sizeX - SupportedSize) > 1f && Math.Abs(sizeX - LargeSize) > 1f))
-            return "size is " + sizeX + " x " + sizeY + "; only a square of " + SupportedSize + " or " + LargeSize + " is supported";
+        if (!SizeSupported(sizeX, sizeY))
+            return "size is " + sizeX + " x " + sizeY + "; only squares of " + SupportedSize + " or " + LargeSize + ", or " + LargeSize + " x " + SupportedSize + ", are supported";
         if (gridX <= 0 || gridY <= 0 || !GridFits(offsetX, sizeX, gridX) || !GridFits(offsetY, sizeY, gridY))
             return "the grid (" + gridX + " x " + gridY + ", offset " + offsetX + ", " + offsetY + ") does not cover the map";
         if (Array.IndexOf(Biomes, biome) < 0) return "biome '" + biome + "' is not tropical, desert, alpine or arctic";
@@ -170,8 +190,21 @@ internal sealed class MapManifest
         foreach (Lane lane in lanes ?? Array.Empty<Lane>())
             if (lane == null || lane.points == null || lane.points.Length < 4 || lane.points.Length % 2 != 0)
                 return "a sea lane has fewer than two points";
+        if (water != null && water.Length > MaxWaterBlocks) return "it has " + water.Length + " water blocks; the game takes " + MaxWaterBlocks;
+        for (int n = 0; water != null && n < water.Length; n++)
+            if (water[n] == null || !water[n].Valid) return "water block " + n + " has a non-finite number or a size that is not above zero";
+        long trees = 0;
+        foreach (Forest forest in forests ?? Array.Empty<Forest>()) trees += forest != null ? forest.count : 0;
+        if (trees > MaxTreesPer82Km * (double)sizeX * sizeY / ((double)SupportedSize * SupportedSize))
+            return "the forests hold " + trees + " trees; the limit is " + MaxTreesPer82Km + " per 82 km square";
         return null;
     }
+
+    /// <summary>A square of 81920 or 163840 m, or the base game's Ignus shape, 163840 x 81920.</summary>
+    public static bool SizeSupported(float x, float y) =>
+        Near(x, SupportedSize) ? Near(y, SupportedSize) : Near(x, LargeSize) && (Near(y, LargeSize) || Near(y, SupportedSize));
+
+    private static bool Near(float a, float b) => Math.Abs(a - b) <= 1f;
 
     public static string HashOf(byte[] bytes)
     {

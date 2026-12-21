@@ -134,23 +134,27 @@ public sealed class TerrainField
     }
 
     /// <summary>Derives the 513x513 MFD relief heightfield directly from the map's base height field: max ground in each
-    /// Res/512 block, edge-padded to 513, encoded as 0 for sea/below-zero else clamp(round(h / 0.25) + 1, 1, 65535).</summary>
-    public ushort[] BuildRelief513()
+    /// Res/512 block, edge-padded to 513, encoded as 0 for sea/below-zero else clamp(round(h / 0.25) + 1, 1, 65535).
+    /// The field is square over <paramref name="mapX"/>; on a wider-than-tall map the grid spans mapX x mapY, so only the
+    /// middle mapY of the field's rows is read (the rows beyond are deep sea).</summary>
+    public ushort[] BuildRelief513(float mapX = 0f, float mapY = 0f)
     {
         const int blocks = 512;
         const int side = 513;
         var encoded = new ushort[side * side];
-        int step = Math.Max(1, Res / blocks);
+        double stepX = (double)Res / blocks;
+        double rows = mapX > 0f && mapY > 0f && mapY < mapX ? Res * (double)mapY / mapX : Res;
+        double stepZ = rows / blocks, rowBase = (Res - rows) / 2;
         float invScale = Span / 65535f;
         for (int bz = 0; bz < blocks; bz++)
         {
-            int z0 = Math.Min(bz * step, Res - 1);
-            int z1 = Math.Min(z0 + step, Res);
+            int z0 = Math.Min((int)Math.Floor(rowBase + bz * stepZ), Res - 1);
+            int z1 = Math.Min(Math.Max(z0 + 1, (int)Math.Floor(rowBase + (bz + 1) * stepZ)), Res);
             int rowOff = bz * side;
             for (int bx = 0; bx < blocks; bx++)
             {
-                int x0 = Math.Min(bx * step, Res - 1);
-                int x1 = Math.Min(x0 + step, Res);
+                int x0 = Math.Min((int)Math.Floor(bx * stepX), Res - 1);
+                int x1 = Math.Min(Math.Max(x0 + 1, (int)Math.Floor((bx + 1) * stepX)), Res);
                 ushort bestRaw = 0;
                 for (int z = z0; z < z1; z++)
                 {

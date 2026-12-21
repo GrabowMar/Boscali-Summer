@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.World.Domain;
 
@@ -119,6 +120,68 @@ internal static class MapCodecTests
             TestRunner.AssertEqual((ushort)0, grid[0], "sea encodes as 0");
             int expected = (int)Math.Round(((19661 / 65535f * 1000f - 200f) / 0.25f)) + 1;
             TestRunner.AssertEqual((ushort)expected, grid[20 * 513 + 10], "land peak matches 0.25 m encoding");
+        });
+
+        TestRunner.Run("TerrainField.BuildRelief513 on a 2:1 map reads only the middle half of the square field's rows", () =>
+        {
+            const int res = 512;
+            var samples = new ushort[res * res];
+            for (int i = 0; i < samples.Length; i++) samples[i] = 9830;   // -50 m: sea
+            samples[130 * res + 10] = 19661;   // inside the middle half (rows 128..383)
+            samples[10 * res + 20] = 19661;    // deep sea beyond the map's north or south edge
+            var field = new TerrainField(samples, res, 160f, -200f, 1000f);
+            ushort[] grid = field.BuildRelief513(81920f, 40960f);
+            int land = 0;
+            for (int z = 0; z < 512; z++)
+                for (int x = 0; x < 512; x++) if (grid[z * 513 + x] != 0) land++;
+            TestRunner.AssertEqual(2, land, "only the in-map peak shows, over two half-row blocks");
+            TestRunner.Assert(grid[4 * 513 + 10] != 0 && grid[5 * 513 + 10] != 0, "row 130 lands on grid rows 4 and 5");
+            TestRunner.AssertEqual(field.BuildRelief513().Length, grid.Length, "same grid size as the square map");
+        });
+
+        TestRunner.Run("MapManifest.Problem takes 2:1 and the two squares, refuses other shapes", () =>
+        {
+            MapManifest Make(float x, float y, int gx, int gy, int ox, int oy) => new MapManifest
+            {
+                id = "t", prefabName = "t", displayName = "T", biome = "tropical", sizeX = x, sizeY = y,
+                gridX = gx, gridY = gy, offsetX = ox, offsetY = oy,
+                strips = new[] { new MapManifest.Strip { surface = "paved" }, new MapManifest.Strip { surface = "paved" } },
+            };
+            TestRunner.AssertEqual(null, Make(81920f, 81920f, 16, 16, 80000, 80000).Problem(), "square 82 km");
+            TestRunner.AssertEqual(null, Make(163840f, 163840f, 24, 24, 120000, 120000).Problem(), "square 164 km");
+            TestRunner.AssertEqual(null, Make(163840f, 81920f, 24, 16, 120000, 80000).Problem(), "2:1 like Ignus");
+            TestRunner.Assert(Make(81920f, 163840f, 16, 24, 80000, 120000).Problem() != null, "tall 1:2 is refused");
+            TestRunner.Assert(Make(163840f, 40960f, 24, 16, 120000, 80000).Problem() != null, "4:1 is refused");
+            TestRunner.Assert(Make(81920f, 40960f, 16, 16, 80000, 80000).Problem() != null, "small 2:1 is refused");
+            TestRunner.Assert(Make(163840f, 81920f, 16, 16, 80000, 80000).Problem() != null, "2:1 on a grid that does not cover it is refused");
+        });
+
+        TestRunner.Run("MapManifest.Problem validates water blocks and the tree cap", () =>
+        {
+            MapManifest.Water Box(float sy = 4f) => new MapManifest.Water { kind = "river", x = 10f, y = 5f, z = -20f, sx = 800f, sy = sy, sz = 90f, yaw = 30f };
+            MapManifest Make(MapManifest.Water[] water, int trees = 0, float sizeX = 81920f, float sizeY = 81920f) => new MapManifest
+            {
+                id = "t", prefabName = "t", displayName = "T", biome = "alpine", sizeX = sizeX, sizeY = sizeY, gridX = 24, gridY = 24,
+                offsetX = 120000, offsetY = 120000, water = water, forests = new[] { new MapManifest.Forest { count = trees } },
+                strips = new[] { new MapManifest.Strip { surface = "paved" }, new MapManifest.Strip { surface = "paved" } },
+            };
+            TestRunner.AssertEqual(null, Make(new[] { Box() }).Problem(), "one box");
+            TestRunner.AssertEqual(null, Make(new MapManifest.Water[0]).Problem(), "no boxes (old manifests)");
+            TestRunner.AssertEqual(null, Make(Enumerable.Range(0, 254).Select(_ => Box()).ToArray()).Problem(), "254 boxes");
+            TestRunner.Assert(Make(Enumerable.Range(0, 255).Select(_ => Box()).ToArray()).Problem() != null, "255 boxes");
+            TestRunner.Assert(Make(new[] { Box(0f) }).Problem() != null, "zero depth");
+            TestRunner.Assert(Make(new[] { Box(-1f) }).Problem() != null, "negative depth");
+            MapManifest.Water nan = Box();
+            nan.y = float.NaN;
+            TestRunner.Assert(Make(new[] { nan }).Problem() != null, "NaN surface");
+            MapManifest.Water inf = Box();
+            inf.sx = float.PositiveInfinity;
+            TestRunner.Assert(Make(new[] { inf }).Problem() != null, "infinite size");
+            TestRunner.Assert(Make(new MapManifest.Water[] { null }).Problem() != null, "null box");
+            TestRunner.AssertEqual(null, Make(null, 500000).Problem(), "500,000 trees on an 82 km map");
+            TestRunner.Assert(Make(null, 500001).Problem() != null, "500,001 trees on an 82 km map");
+            TestRunner.AssertEqual(null, Make(null, 1000000, 163840f, 81920f).Problem(), "1,000,000 trees on a 2:1 map");
+            TestRunner.AssertEqual(null, Make(null, 0).Problem(), "forests without counts (old manifests)");
         });
 
         TestRunner.Run("ReliefCodec BMZ1 and BDX2 round-trip bit-exact", () =>

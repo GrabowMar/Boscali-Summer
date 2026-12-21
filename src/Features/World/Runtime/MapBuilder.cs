@@ -47,7 +47,7 @@ internal static class MapBuilder
             int chunks = MarkTerrain(root.transform.Find("Terrain"), entry.Manifest.terrain != null);
             MapGround.Dress(root.transform.Find("Terrain"), entry, vanilla);
             List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, vanilla);
-            NetworkIdentity towns = MapTowns.Begin(root.transform, vanilla);
+            NetworkIdentity towns = MapTowns.Begin(root.transform, vanilla, manifest.townKit);
             if (towns != null) identities.Add(towns);
             int strips = identities.Count(i => i != null && i.GetComponent<Airbase>() != null);
             // Copies of the donor scene's objects keep its scene ids and serialized _hasSpawned=true flag: clear both, or Mirage
@@ -58,7 +58,7 @@ internal static class MapBuilder
                 GameRefs.MirageRefs.NetworkIdentityHasSpawned?.SetValue(identity, false);
             }
             root.AddComponent<MapNetworkObjects>().Objects = identities.Where(i => i != null).ToArray();
-            int lakes = Water(root.transform.Find("Water"));
+            int lakes = Water(root.transform, manifest);
             MapHorizon.Attach(root.transform);
             MapVault.Attach(root.transform);
             MapTowns.DressRoads(root.transform.Find("Roads"), vanilla);
@@ -79,12 +79,44 @@ internal static class MapBuilder
         }
     }
 
-    private static int Water(Transform water)
+    private static int Water(Transform root, MapManifest manifest)
     {
-        if (water == null) return 0;
-        foreach (Renderer lake in water.GetComponentsInChildren<Renderer>(true)) lake.shadowCastingMode = ShadowCastingMode.Off;
-        foreach (Collider solid in water.GetComponentsInChildren<Collider>(true)) solid.enabled = false;
-        return water.childCount;
+        Transform water = root.Find("Water");
+        int sheets = water != null ? water.childCount : 0;
+        MapManifest.Water[] boxes = manifest.water ?? Array.Empty<MapManifest.Water>();
+        if (water != null)
+        {
+            foreach (Renderer lake in water.GetComponentsInChildren<Renderer>(true)) lake.shadowCastingMode = ShadowCastingMode.Off;
+            foreach (Collider solid in water.GetComponentsInChildren<Collider>(true)) solid.enabled = false;
+        }
+        if (boxes.Length == 0) return sheets;
+        if (water == null)
+        {
+            water = new GameObject("Water").transform;
+            water.SetParent(root, false);
+        }
+        // Old manifests keep their own sheets; a map that declares water boxes wears the inland map's lake look when the game has loaded it.
+        Material look = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name == "Water_lake");
+        if (look != null)
+            foreach (Renderer sheet in water.GetComponentsInChildren<Renderer>(true))
+            {
+                var looks = new Material[sheet.sharedMaterials.Length];
+                for (int i = 0; i < looks.Length; i++) looks[i] = look;
+                sheet.sharedMaterials = looks;
+            }
+        for (int n = 0; n < boxes.Length; n++)
+        {
+            MapManifest.Water box = boxes[n];
+            // WaterBlock tests the unit cube in its own space (|x|,|y|,|z| < .5): scale = size, centre half a depth below the surface.
+            var block = new GameObject("waterblock_" + (string.IsNullOrEmpty(box.kind) ? "water" : box.kind) + "_" + n).transform;
+            block.SetParent(water, false);
+            block.SetLocalPositionAndRotation(new Vector3(box.x, box.y - box.sy * .5f, box.z), Quaternion.Euler(0f, box.yaw, 0f));
+            block.localScale = new Vector3(box.sx, box.sy, box.sz);
+            block.gameObject.AddComponent<WaterBlock>();
+        }
+        Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " has " + boxes.Length + " water blocks (" +
+            (look != null ? "sheets in the game's Water_lake look" : "sheets keep the map's own look") + ").");
+        return sheets;
     }
 
     private static void Fill(MapSettings settings, MapEntry entry, MapSettings donor)

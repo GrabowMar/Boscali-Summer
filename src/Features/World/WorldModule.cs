@@ -71,7 +71,7 @@ internal sealed class WorldModule : FeatureModule
         {
             MapEntry entry = FindReliefEntry(name);
             if (entry == null || entry.Field == null) return null;
-            return (513, entry.Manifest.sizeX, entry.Manifest.sizeY, 0f, entry.Field.BuildRelief513());
+            return (513, entry.Manifest.sizeX, entry.Manifest.sizeY, 0f, entry.Field.BuildRelief513(entry.Manifest.sizeX, entry.Manifest.sizeY));
         };
         MapClimate.Current = () => MapCatalog.Loaded()?.Manifest.climate;
         MapScenery.Configure(ctx.Logger);

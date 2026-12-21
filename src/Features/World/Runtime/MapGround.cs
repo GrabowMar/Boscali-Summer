@@ -323,18 +323,26 @@ internal static class MapGround
         TreeRenderer first = donors.FirstOrDefault(t => t != null && t.mesh != null && t.material != null);
         var kept = new List<TreeRenderer>();
         int planted = 0, visible = 0, source = 0;
+        // What each loaded renderer draws now, taken before the first one is re-dressed below.
+        var looks = new List<(Mesh mesh, Material material)>();
+        foreach (TreeRenderer t in donors.Concat(Resources.FindObjectsOfTypeAll<TreeRenderer>()))
+            if (t != null && t.mesh != null && t.material != null) looks.Add((t.mesh, t.material));
+        Mesh baseMesh = first != null ? first.mesh : null;
+        Material baseMaterial = first != null ? first.material : null;
+        float baseView = first != null ? first.viewRadius : 0f, baseMeshRadius = first != null ? first.meshRadius : 0f,
+            baseAlt = first != null ? first.AltIntensity : 0f, baseLush = first != null ? first.LushIntensity : 0f;
         if (first != null)
         {
             var lush = entry.Bundle.LoadAsset<Texture2D>("splat_lush");
             MapManifest.Forest[] forests = entry.Manifest.forests ?? Array.Empty<MapManifest.Forest>();
-            AddForest(entry.Bundle.LoadAsset<TextAsset>("forest_native"), first.AltitudeRange, lush);
+            AddForest(entry.Bundle.LoadAsset<TextAsset>("forest_native"), first.AltitudeRange, lush, null);
             if (kept.Count == 0)
             {
                 for (int i = 0; i < forests.Length; i++)
                 {
                     MapManifest.Forest forest = forests[i];
                     if (forest == null) continue;
-                    AddForest(entry.Bundle.LoadAsset<TextAsset>("forest_" + i), new MinMax(forest.altitudeMin, forest.altitudeMax), lush);
+                    AddForest(entry.Bundle.LoadAsset<TextAsset>("forest_" + i), new MinMax(forest.altitudeMin, forest.altitudeMax), lush, forest.mesh);
                 }
             }
         }
@@ -346,7 +354,7 @@ internal static class MapGround
         allSlots = source;
         return planted;
 
-        void AddForest(TextAsset positions, MinMax altitude, Texture2D lush)
+        void AddForest(TextAsset positions, MinMax altitude, Texture2D lush, string meshName)
         {
             if (positions == null) return;
             byte[] data = positions.bytes;
@@ -354,7 +362,30 @@ internal static class MapGround
             int count = compressed ? MapForestCodec.Count(data) : data.Length / ForestVisibilityBudget.PositionBytes;
             if (count == 0 || (!compressed && data.Length % ForestVisibilityBudget.PositionBytes != 0)) return;
             TreeRenderer tree = kept.Count == 0 ? first : Copy(first);
-            if (kept.Count == 0) DressCanopy(entry, tree);
+            (Mesh mesh, Material material)? native = NativeClump(meshName, looks);
+            if (native.HasValue)
+            {
+                // The base game's way: its own clump mesh and material, drawn 4 km out, tinted by altitude and the lush map.
+                tree.mesh = native.Value.mesh;
+                tree.material = native.Value.material;
+                tree.viewRadius = NativeViewRadius;
+                tree.meshRadius = NativeMeshRadius;
+                altitude = new MinMax(NativeAltitudeLow, NativeAltitudeHigh);
+                tree.AltIntensity = NativeAltIntensity;
+                tree.LushIntensity = NativeLushIntensity;
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(meshName) && meshName.StartsWith(NativePrefix, StringComparison.Ordinal))
+                    Plugin.Logger?.LogWarning("[Maps] " + entry.Manifest.displayName + ": the game has no " + meshName + " loaded; its trees use the kit clump.");
+                tree.mesh = baseMesh;
+                tree.material = baseMaterial;
+                tree.viewRadius = baseView;
+                tree.meshRadius = baseMeshRadius;
+                tree.AltIntensity = baseAlt;
+                tree.LushIntensity = baseLush;
+                DressCanopy(entry, tree);
+            }
             tree.PositionData = positions;
             tree.AltitudeRange = altitude;
             if (lush != null) tree.LushMap = lush;
@@ -378,6 +409,20 @@ internal static class MapGround
             planted += count;
             kept.Add(tree);
         }
+    }
+
+    private const string NativePrefix = "native:";
+    private const float NativeViewRadius = 4000f, NativeMeshRadius = 100f, NativeAltitudeLow = 200f, NativeAltitudeHigh = 1200f,
+        NativeAltIntensity = .3f, NativeLushIntensity = .8f;
+
+    /// <summary>The mesh and material the game draws for a forest's "native:Name" mesh, if one is loaded.</summary>
+    private static (Mesh mesh, Material material)? NativeClump(string meshName, List<(Mesh mesh, Material material)> looks)
+    {
+        if (string.IsNullOrEmpty(meshName) || !meshName.StartsWith(NativePrefix, StringComparison.Ordinal)) return null;
+        string name = meshName.Substring(NativePrefix.Length);
+        foreach (var look in looks)
+            if (look.mesh.name == name) return look;
+        return null;
     }
 
     private static void DressCanopy(MapEntry entry, TreeRenderer tree)

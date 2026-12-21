@@ -165,6 +165,46 @@ internal static class MapCatalog
         string donorPath = loader != null && loader.DefaultMap != null ? loader.DefaultMap.AdditiveScene : null;
         if (string.IsNullOrEmpty(donorPath)) throw new InvalidOperationException("the game names no default map to borrow from");
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        // The map's town kit may name designs only other map scenes hold: load each briefly, clone what it needs, unload it.
+        var kitHolder = new GameObject("BoscaliSummer town kit");
+        kitHolder.SetActive(false);
+        try
+        {
+            await HarvestTownKit(entry, loader, donorPath, kitHolder.transform, clock);
+            return await BuildBesideDonor(entry, donorPath, progress, clock);
+        }
+        finally
+        {
+            Object.Destroy(kitHolder);
+            MapTowns.End();   // the kit's clones die with kitHolder: a build that failed before MapBuilder's End must not keep them cached
+        }
+    }
+
+    private static async UniTask HarvestTownKit(MapEntry entry, MapLoader loader, string donorPath, Transform holder, System.Diagnostics.Stopwatch clock)
+    {
+        foreach (string extraPath in MapTowns.ExtraScenes(entry.Manifest, loader, donorPath).ToArray())
+        {
+            await SceneManager.LoadSceneAsync(extraPath, LoadSceneMode.Additive).ToUniTask();
+            Scene extra = SceneManager.GetSceneByPath(extraPath);
+            try
+            {
+                Log?.LogInfo("[Maps] Town kit: " + MapTowns.Harvest(extra, entry.Manifest.townKit, holder) + " designs from " + extraPath + " (" +
+                    clock.Elapsed.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s).");
+            }
+            finally
+            {
+                if (extra.IsValid())
+                {
+                    TerrainHeightMap.ClearBeforeMapUnload();
+                    await SceneManager.UnloadSceneAsync(extra).ToUniTask();
+                }
+                UnitRegistry.Clear();
+            }
+        }
+    }
+
+    private static async UniTask<MapSettings> BuildBesideDonor(MapEntry entry, string donorPath, IProgress<float> progress, System.Diagnostics.Stopwatch clock)
+    {
         await SceneManager.LoadSceneAsync(donorPath, LoadSceneMode.Additive).ToUniTask(progress);
         Scene donor = SceneManager.GetSceneByPath(donorPath);
         try

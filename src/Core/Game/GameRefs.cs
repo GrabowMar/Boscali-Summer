@@ -34,7 +34,6 @@ internal static class GameRefs
     internal static class MirageRefs
     {
         public static readonly FieldInfo NetworkIdentitySceneId = Reflect.Field(typeof(NetworkIdentity), "_sceneId");
-
         public static readonly FieldInfo NetworkIdentityHasSpawned = Reflect.Field(typeof(NetworkIdentity), "_hasSpawned");
 
         public static readonly MethodInfo ClientObjectManagerGetSpawnHandler = Reflect.TryMethod(

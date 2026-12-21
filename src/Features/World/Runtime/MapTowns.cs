@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BoscaliSummer.Features.World.Domain;
 using Mirage;
+using NuclearOption.SceneLoading;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -18,11 +20,14 @@ internal static class MapTowns
     }
 
     private static readonly List<Shape> low = new List<Shape>(), mid = new List<Shape>();
+    // Designs of the town kit that only another of the game's map scenes holds: cloned, inactive, while it was loaded.
+    private static readonly Dictionary<string, GameObject> harvested = new Dictionary<string, GameObject>(StringComparer.Ordinal);
+    private static GameObject[] kit = Array.Empty<GameObject>();
     private static Transform set;
     private static int lastPick = -1;
     private static Vector3 lastAt;
 
-    public static NetworkIdentity Begin(Transform root, MapSettings[] vanilla)
+    public static NetworkIdentity Begin(Transform root, MapSettings[] vanilla, string[] townKit = null)
     {
         set = null;
         low.Clear();
@@ -31,9 +36,12 @@ internal static class MapTowns
         MapBuildingSet[] donors = vanilla.SelectMany(m => m.GetComponentsInChildren<MapBuildingSet>(true)).ToArray();
         var seen = new HashSet<string>();
         int all = 0;
+        var wanted = new HashSet<string>(townKit ?? Array.Empty<string>(), StringComparer.Ordinal);
+        var found = new Dictionary<string, GameObject>(harvested, StringComparer.Ordinal);
         foreach (MapBuilding building in donors.SelectMany(d => d.GetComponentsInChildren<MapBuilding>(true)).OrderBy(b => b.name, StringComparer.Ordinal))
         {
             string name = building.name.Split('(')[0].Trim();
+            if (wanted.Contains(name) && !found.ContainsKey(name)) found[name] = building.gameObject;
             Renderer[] parts = building.GetComponentsInChildren<Renderer>(true);
             if (seen.Contains(name) || parts.Length == 0) continue;
             Bounds bounds = LocalBounds(building.transform, parts);
@@ -52,7 +60,12 @@ internal static class MapTowns
         }
         MapBuildingSet donor = donors.Where(d => d.GetComponent<NetworkIdentity>() != null).OrderBy(d => d.transform.childCount).FirstOrDefault();
         Plugin.Logger?.LogInfo("[Maps] City blocks from the game: " + low.Count + " low, " + mid.Count + " taller, of " + all + " map buildings.");
-        if (donor == null || low.Count + mid.Count == 0) return null;
+        kit = (townKit ?? Array.Empty<string>()).Select(n => found.TryGetValue(n, out GameObject t) ? t : null).ToArray();
+        if (kit.Length > 0)
+            Plugin.Logger?.LogInfo("[Maps] Town kit: " + kit.Count(t => t != null) + " of " + kit.Length + " designs found" +
+                (kit.Any(t => t == null) ? " (missing " + string.Join(", ", townKit.Where((n, i) => kit[i] == null)) + ")" : "") + ".");
+        if (donor == null || low.Count + mid.Count + kit.Count(t => t != null) == 0) return null;
+        if (low.Count + mid.Count > 0) LogLook((mid.Count > 0 ? mid : low)[0].Template);   // a map can take the kit alone
 
         GameObject copy = Object.Instantiate(donor.gameObject, root);
         copy.name = "Towns";
@@ -64,7 +77,45 @@ internal static class MapTowns
         return copy.GetComponent<NetworkIdentity>();
     }
 
-    public static bool Handles(string kind) => kind == "block" || kind == "suburb";
+    // Night windows are the donor material's own emission; this logs what one donor building carries, to tell a missing texture from a missing glow.
+    private static void LogLook(GameObject building)
+    {
+        foreach (Renderer part in building.GetComponentsInChildren<Renderer>(true).Take(2))
+            foreach (Material material in part.sharedMaterials.Where(m => m != null))
+            {
+                var textures = material.GetTexturePropertyNames().Select(n => n + "=" + (material.GetTexture(n) != null ? "set" : "none"));
+                Plugin.Logger?.LogInfo("[Maps] Town look: " + building.name + "/" + part.name + " " + material.name + " (" + material.shader.name + "), textures " +
+                    string.Join(" ", textures) + ", emission " + (material.HasProperty("_EmissionColor") ? material.GetColor("_EmissionColor").ToString() : "n/a") +
+                    ", keywords " + string.Join(",", material.shaderKeywords) + ".");
+            }
+    }
+
+    public static bool Handles(string kind) => kind == "block" || kind == "suburb" || kind == "townkit";
+
+    // The game's map scenes beside the default one that hold designs a map's town kit names (map.json townDonors).
+    public static IEnumerable<string> ExtraScenes(MapManifest manifest, MapLoader loader, string defaultScene) =>
+        (manifest.townDonors ?? Array.Empty<string>())
+            .Select(donor => loader.Maps?.Select(m => m != null ? m.AdditiveScene : null)
+                .FirstOrDefault(p => !string.IsNullOrEmpty(p) && System.IO.Path.GetFileNameWithoutExtension(p) == donor + "_additive"))
+            .Where(p => p != null && p != defaultScene).Distinct();
+
+    // Clones (inactive, under holder) one building of each design the kit wants from a loaded map scene, before it unloads.
+    public static int Harvest(UnityEngine.SceneManagement.Scene scene, string[] townKit, Transform holder)
+    {
+        var wanted = new HashSet<string>(townKit ?? Array.Empty<string>(), StringComparer.Ordinal);
+        int got = 0;
+        if (!scene.IsValid()) return 0;
+        foreach (MapBuilding building in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<MapBuilding>(true)))
+        {
+            string name = building.name.Split('(')[0].Trim();
+            if (!wanted.Contains(name) || harvested.ContainsKey(name)) continue;
+            GameObject copy = Object.Instantiate(building.gameObject, holder);
+            copy.name = name;
+            harvested[name] = copy;
+            got++;
+        }
+        return got;
+    }
 
     private static Bounds LocalBounds(Transform building, Renderer[] parts)
     {
@@ -133,9 +184,18 @@ internal static class MapTowns
         return dressed;
     }
 
-    public static bool Place(string kind, Vector3 position, float yaw, int pick)
+    public static bool Place(string kind, Vector3 position, float yaw, int pick, int variant = 0)
     {
         if (!Handles(kind)) return false;
+        if (kind == "townkit")   // the game's own design, unscaled, its origin where the generator put it
+        {
+            if (set == null || variant >= kit.Length || kit[variant] == null) return true;
+            GameObject piece = Object.Instantiate(kit[variant], set);
+            piece.transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            piece.transform.localScale = Vector3.one;
+            piece.SetActive(true);
+            return true;
+        }
         bool suburb = kind == "suburb";
         List<Shape> shapes = (suburb && low.Count > 0) || mid.Count == 0 ? low : mid;
         if (set == null || shapes.Count == 0) return true;
@@ -167,6 +227,8 @@ internal static class MapTowns
         set = null;
         low.Clear();
         mid.Clear();
+        kit = Array.Empty<GameObject>();
+        harvested.Clear();
         return count;
     }
 }

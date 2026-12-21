@@ -81,7 +81,7 @@ internal static class MapScenery
         for (int i = 0; i < records.Length; i++)
         {
             SceneryRecord record = records[i];
-            if (record.kind < names.Length && MapTowns.Place(names[record.kind], new Vector3(record.x, record.y, record.z), record.YawDegrees, i))
+            if (record.kind < names.Length && MapTowns.Place(names[record.kind], new Vector3(record.x, record.y, record.z), record.YawDegrees, i, record.variant))
             {
                 placed++;
                 continue;
