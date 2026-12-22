@@ -13,6 +13,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class Sv78Visuals
 {
     internal const string BundleResource = "BoscaliSummer.SV78Shearwater.sv78-shearwater.bundle";
+    internal const string InternalsBundle = "BoscaliSummer.SV78Shearwater.internals.bundle";
     private const string PrefabAsset = "BS_SV78Shearwater";
     private const string NativeSkinShader = "Shader Graphs/AircraftSkin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
@@ -124,8 +125,6 @@ internal static class Sv78Visuals
         Transform root = aircraft.transform;
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             if (r != null) r.enabled = false;
-        foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
         foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
             if (c != null) c.enabled = false;
 
@@ -133,9 +132,6 @@ internal static class Sv78Visuals
         art.name = "Sv78Art";
         art.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         art.transform.localScale = Vector3.one;
-        // Remove bundle root LODGroup so per-part AeroPart LODGroups never register duplicate renderers!
-        foreach (LODGroup lod in art.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
 
         foreach (Transform t in art.GetComponentsInChildren<Transform>(true))
         {
@@ -149,6 +145,7 @@ internal static class Sv78Visuals
         {
             art.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         }
+        AirframeInternals.Install(InternalsBundle, "SV78_Skin", art.transform, nodes);
 
         foreach (Collider c in art.GetComponentsInChildren<Collider>(true))
             if (c != null) Object.DestroyImmediate(c);
@@ -156,8 +153,7 @@ internal static class Sv78Visuals
         foreach (Transform t in nodes.Values)
         {
             if (t == null) continue;
-            if (t.name.EndsWith("_Collider", StringComparison.Ordinal) ||
-                t.name.EndsWith("_LOD", StringComparison.Ordinal) ||
+            if (t.name.EndsWith("_LOD", StringComparison.Ordinal) ||
                 t.name.EndsWith("_Blur", StringComparison.Ordinal))
             {
                 if (t.TryGetComponent(out Renderer r) && r != null) r.enabled = false;
@@ -254,57 +250,43 @@ internal static class Sv78Materials
         return liveryTextures != null && idx >= 0 && idx < liveryTextures.Length ? liveryTextures[idx] : null;
     }
 
+    internal static void ReplaceSlot(Renderer r, int slot, Material mat)
+    {
+        Material[] mats = r.sharedMaterials;
+        mats[slot] = mat;
+        r.sharedMaterials = mats;
+    }
+
     internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         var skinList = new List<Renderer>();
+        var skinSlots = new List<byte>();
         var skinSet = new HashSet<Renderer>();
         foreach (Transform t in nodes.Values)
         {
-            if (t == null || t.name.EndsWith("_Collider", StringComparison.Ordinal)) continue;
-            if (!t.TryGetComponent(out Renderer r) || r == null || r.sharedMaterial == null) continue;
-            if (!r.sharedMaterial.name.StartsWith(SkinMatPrefix, StringComparison.Ordinal)) continue;
-            if (skinSet.Add(r)) skinList.Add(r);
+            if (t == null) continue;
+            if (!t.TryGetComponent(out Renderer r) || r == null) continue;
+            int slot = Array.FindIndex(r.sharedMaterials, m => m != null && m.name.StartsWith(SkinMatPrefix, StringComparison.Ordinal));
+            if (slot < 0 || !skinSet.Add(r)) continue;
+            skinList.Add(r);
+            skinSlots.Add((byte)slot);
         }
 
         if (skinList.Count > 0)
         {
-            EnsureLiveryMaterials(aircraft, skinList[0].sharedMaterial);
+            EnsureLiveryMaterials(aircraft, skinList[0].sharedMaterials[skinSlots[0]]);
             Material defaultSkin = GetLiveryMaterial(Sv78LiveryKind.Columbian);
             if (defaultSkin != null)
             {
                 for (int i = 0; i < skinList.Count; i++)
-                    skinList[i].sharedMaterial = defaultSkin;
+                    ReplaceSlot(skinList[i], skinSlots[i], defaultSkin);
             }
         }
 
         RefitSecondaryMaterials(nodes);
 
-        var ownedByPart = new Dictionary<UnitPart, List<Renderer>>();
-        for (int i = 0; i < skinList.Count; i++)
-        {
-            UnitPart owner = skinList[i].GetComponentInParent<UnitPart>(true);
-            if (owner == null) continue;
-            if (!ownedByPart.TryGetValue(owner, out List<Renderer> list))
-                ownedByPart[owner] = list = new List<Renderer>();
-            list.Add(skinList[i]);
-        }
-
-        foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
-        {
-            if (part == null) continue;
-            List<Renderer> ownedList = ownedByPart.TryGetValue(part, out List<Renderer> found) ? found : new List<Renderer>();
-            part.damageMaterial = new DamageMaterial
-            {
-                threshold = 100f,
-                renderers = ownedList,
-                indices = new byte[ownedList.Count],
-            };
-            Sv78PartMaterials cleanup = part.gameObject.AddComponent<Sv78PartMaterials>();
-            cleanup.Configure(ownedList.ToArray());
-        }
-
-        Sv78LiverySwapper swapper = aircraft.gameObject.AddComponent<Sv78LiverySwapper>();
-        swapper.Configure(skinList.ToArray());
+        AirframeSkin.Wire(aircraft, skinList, skinSlots);
+        aircraft.gameObject.AddComponent<Sv78LiverySwapper>();
     }
 
     private static Texture ResolveAuthoredTexture(string texName, Material fallbackMat, string fallbackProp)
@@ -347,17 +329,14 @@ internal static class Sv78Materials
         Material bdfMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_BDF");
         Material palaMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_PALA");
         Material halMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_Halyard");
-        Material dmgMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_Dmg");
 
         Texture baseTex = ResolveAuthoredTexture("SV78_Skin_Basecolor", authoredSkin, "_BaseMap");
         if (baseTex == null) baseTex = ResolveAuthoredTexture("SV78_Skin_Basecolor", authoredSkin, "_Basecolor");
         Texture normalTex = ResolveAuthoredTexture("SV78_Skin_Normal", authoredSkin, "_BumpMap");
         Texture metalTex = ResolveAuthoredTexture("SV78_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
         Texture aoTex = ResolveAuthoredTexture("SV78_Skin_AO", authoredSkin, "_OcclusionMap");
-        Texture dmgBase = ResolveAuthoredTexture("SV78_Skin_BasecolorDmg", dmgMat, "_BaseMap");
-        if (dmgBase == null) dmgBase = baseTex;
-        Texture dmgNorm = ResolveAuthoredTexture("SV78_Skin_NormalDmg", dmgMat, "_BumpMap");
-        if (dmgNorm == null) dmgNorm = normalTex;
+        Texture scars = AirframeInternals.Map(Sv78Visuals.InternalsBundle, "Damage");
+        Texture dmgNorm = AirframeInternals.Map(Sv78Visuals.InternalsBundle, "NormalDmg");
 
         if (baseTex == null || normalTex == null || metalTex == null || aoTex == null)
         {
@@ -392,9 +371,7 @@ internal static class Sv78Materials
                 if (normalTex != null) mat.SetTexture("_Normal", normalTex);
                 if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
                 if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                Texture worn = tex != null ? Sv78Visuals.FindBundleTexture(tex.name + "Dmg") : null;
-                if (worn == null) worn = dmgBase;
-                if (worn != null) mat.SetTexture("_BasecolorDmg", worn);
+                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
                 if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
                 ResetSkinScalars(mat);
             }
@@ -460,89 +437,19 @@ internal static class Sv78Materials
     }
 }
 
-[DefaultExecutionOrder(100)]
-internal sealed class Sv78PartMaterials : MonoBehaviour
-{
-    [SerializeField] private Renderer[] renderers;
-    private readonly List<Material> owned = new List<Material>();
-    private UnitPart part;
-    private Texture2D cleanPaint;
-    private Texture wornPaint;
-
-    internal void Configure(Renderer[] value) => renderers = value;
-
-    private void Awake()
-    {
-        part = GetComponent<UnitPart>();
-        if (part == null || renderers == null) return;
-        DamageMaterial dmg = part.damageMaterial;
-        dmg.renderers = new List<Renderer>(renderers);
-        dmg.indices = new byte[renderers.Length];
-        RebuildOwnedMaterials();
-    }
-
-    internal void RebuildOwnedMaterials()
-    {
-        ReleaseOwned();
-        if (renderers == null || part == null) return;
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer r = renderers[i];
-            if (r == null) continue;
-            Material m = r.material;
-            if (m != null)
-            {
-                Sv78Materials.ResetSkinScalars(m);
-                if (m.HasProperty("_HitPoints")) m.SetFloat("_HitPoints", part.hitPoints);
-                owned.Add(m);
-            }
-        }
-        // A livery callback can precede this part's late Awake.
-        if (cleanPaint != null) ApplyLiveryTexture(cleanPaint, wornPaint);
-    }
-
-    internal void ApplyLiveryTexture(Texture2D tex, Texture worn)
-    {
-        if (tex == null) return;
-        cleanPaint = tex;
-        wornPaint = worn;
-        for (int i = 0; i < owned.Count; i++)
-        {
-            Material m = owned[i];
-            if (m == null) continue;
-            if (m.HasProperty("_Basecolor")) m.SetTexture("_Basecolor", tex);
-            if (m.HasProperty("_Livery")) m.SetTexture("_Livery", tex);
-            if (worn != null && m.HasTexture("_BasecolorDmg")) m.SetTexture("_BasecolorDmg", worn);
-            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
-            if (m.HasProperty(Sv78Materials.GlossinessId)) m.SetFloat(Sv78Materials.GlossinessId, 0f);
-        }
-    }
-
-    private void ReleaseOwned()
-    {
-        for (int i = 0; i < owned.Count; i++)
-            if (owned[i] != null) Object.Destroy(owned[i]);
-        owned.Clear();
-    }
-
-    private void OnDestroy() => ReleaseOwned();
-}
-
 internal sealed class Sv78LiverySwapper : MonoBehaviour
 {
-    [SerializeField] private Renderer[] skinRenderers;
     private Aircraft aircraft;
-    private Sv78PartMaterials[] partMaterials;
+    private AirframeSkin[] parts;
     private bool resolved;
     private LiveryKey lastAppliedKey;
 
     internal Sv78LiveryKind Current { get; private set; } = Sv78LiveryKind.Columbian;
-    internal void Configure(Renderer[] renderers) => skinRenderers = renderers;
 
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
-        partMaterials = GetComponentsInChildren<Sv78PartMaterials>(true);
+        parts = GetComponentsInChildren<AirframeSkin>(true);
     }
 
     private void Start() => SyncFromNetworkKey();
@@ -581,19 +488,9 @@ internal sealed class Sv78LiverySwapper : MonoBehaviour
         }
         Current = kind;
         Texture2D tex = Sv78Materials.GetLiveryTexture(kind);
-        Material shared = Sv78Materials.GetLiveryMaterial(kind);
-        if (tex != null && partMaterials != null && partMaterials.Length > 0)
-        {
-            Texture worn = shared != null && shared.HasTexture("_BasecolorDmg") ? shared.GetTexture("_BasecolorDmg") : null;
-            for (int i = 0; i < partMaterials.Length; i++)
-                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(tex, worn);
-            return;
-        }
-        if (shared != null && skinRenderers != null)
-        {
-            for (int i = 0; i < skinRenderers.Length; i++)
-                if (skinRenderers[i] != null) skinRenderers[i].sharedMaterial = shared;
-        }
+        if (tex == null) return;
+        foreach (AirframeSkin part in parts)
+            if (part != null) part.Paint(tex);
     }
 }
 
@@ -1388,7 +1285,7 @@ internal sealed class Sv78GearRig : MonoBehaviour
     [SerializeField] private Quaternion upperRest, lowerRest;
     [SerializeField] private float tuckDistance, braceLength;
     [SerializeField] private Light landingBeam;
-    [SerializeField] private Renderer landingLens;
+    [SerializeField] private Renderer landingGlare;
     [SerializeField] private Renderer[] legRenderers;
     [SerializeField] private int side;
     private bool hidden;
@@ -1445,9 +1342,9 @@ internal sealed class Sv78GearRig : MonoBehaviour
         if (isActiveAndEnabled) gear.onGearBreak += OnBreak;
     }
 
-    internal void BindLandingLight(Renderer lens, Light beam)
+    internal void BindLandingLight(Renderer glare, Light beam)
     {
-        landingLens = lens;
+        landingGlare = glare;
         landingBeam = beam;
     }
 
@@ -1524,7 +1421,7 @@ internal sealed class Sv78GearRig : MonoBehaviour
         }
 
         if (landingBeam != null) landingBeam.enabled = !stowed && fold < 0.02f;
-        if (landingLens != null) landingLens.forceRenderingOff = stowed || fold >= 0.02f;
+        if (landingGlare != null) landingGlare.forceRenderingOff = stowed || fold >= 0.02f;
         SetHidden(stowed);
         if (hidden || upper == null || lower == null) return;
         // Local space avoids jitter from subtracting world positions far from origin.
@@ -1543,122 +1440,5 @@ internal sealed class Sv78GearRig : MonoBehaviour
         hidden = stowed;
         foreach (Renderer r in legRenderers)
             if (r != null) r.forceRenderingOff = hidden;
-    }
-}
-
-internal static class Sv78Lights
-{
-    private static Mesh lensMesh;
-
-    internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
-    {
-        NavLights manager = aircraft.GetComponentInChildren<NavLights>(true);
-        if (manager == null || manager.navLights == null) return;
-
-        NavLights.NavLight[] original = manager.navLights;
-        NavLights.NavLight left = Find(original, "navlight_L") ?? original[0];
-        NavLights.NavLight right = Find(original, "navlight_R") ?? original[0];
-        NavLights.NavLight landing = Find(original, "gearLight") ?? original[0];
-
-        foreach (NavLights.NavLight record in original)
-            if (record != null && record.objects != null)
-                foreach (GameObject effect in record.objects)
-                    if (effect != null) effect.SetActive(false);
-
-        var records = new List<NavLights.NavLight>(4);
-        if (nodes.TryGetValue("NavLight_Port", out Transform navL) && navL != null)
-            records.Add(Bind(aircraft, navL, left, "Port", new Color(1f, 0.05f, 0.02f), null));
-        if (nodes.TryGetValue("NavLight_Stbd", out Transform navR) && navR != null)
-            records.Add(Bind(aircraft, navR, right, "Stbd", new Color(0.02f, 1f, 0.12f), null));
-        if (nodes.TryGetValue("NavLight_Tail", out Transform navTail) && navTail != null)
-            records.Add(Bind(aircraft, navTail, landing, "Tail", new Color(1f, 0.94f, 0.83f), null));
-
-        LandingGear noseGear = null;
-        foreach (LandingGear g in aircraft.GetComponentsInChildren<LandingGear>(true))
-            if (g != null && g.steering) { noseGear = g; break; }
-        if (noseGear != null && nodes.TryGetValue("Gear_F", out Transform gearF) && gearF != null)
-        {
-            var lamp = new GameObject("Sv78LandingLight").transform;
-            lamp.SetParent(noseGear.gearHinge, false);
-            // Starboard lens of the twin lamp bar authored in build_mechanisms.
-            lamp.localPosition = new Vector3(0.045f, -0.1573f, 0.079f);
-            lamp.rotation = aircraft.transform.rotation;
-            records.Add(Bind(aircraft, lamp, landing, "Landing", Color.white, noseGear));
-        }
-
-        if (records.Count > 0)
-        {
-            manager.aircraft = aircraft;
-            manager.navLights = records.ToArray();
-        }
-    }
-
-    private static NavLights.NavLight Find(NavLights.NavLight[] records, string name)
-    {
-        for (int i = 0; i < records.Length; i++)
-            if (records[i] != null && records[i].renderer != null && records[i].renderer.name == name) return records[i];
-        return null;
-    }
-
-    private static NavLights.NavLight Bind(Aircraft aircraft, Transform anchor, NavLights.NavLight donor, string suffix, Color color, LandingGear gear)
-    {
-        var go = new GameObject("Sv78Lamp_" + suffix) { layer = anchor.gameObject.layer };
-        go.transform.SetParent(anchor, false);
-        go.transform.rotation = gear == null
-            ? Quaternion.LookRotation(aircraft.transform.up, aircraft.transform.forward)
-            : Quaternion.LookRotation(aircraft.transform.forward - aircraft.transform.up * 0.08f, aircraft.transform.up);
-        go.transform.localScale = Vector3.one * (gear == null ? 0.022f : 0.0165f);
-        go.AddComponent<MeshFilter>().sharedMesh = Lens();
-        MeshRenderer lens = go.AddComponent<MeshRenderer>();
-        if (donor.renderer != null) lens.sharedMaterial = donor.renderer.sharedMaterial;
-        lens.shadowCastingMode = ShadowCastingMode.Off;
-        lens.receiveShadows = false;
-
-        var point = new GameObject("Sv78NavGlow_" + suffix);
-        point.transform.SetParent(anchor, false);
-        Light light = point.AddComponent<Light>();
-        light.type = gear == null ? LightType.Point : LightType.Spot;
-        if (gear != null)
-        {
-            point.transform.rotation = go.transform.rotation;
-            light.spotAngle = 38f;
-            if (gear.gearHinge.TryGetComponent(out Sv78GearRig rig)) rig.BindLandingLight(lens, light);
-        }
-        light.color = color;
-        light.intensity = gear == null ? 0.45f : 1.6f;
-        light.range = gear == null ? 1.6f : 42f;
-        light.shadows = LightShadows.None;
-        point.SetActive(false);
-
-        return new NavLights.NavLight
-        {
-            renderer = lens,
-            objects = new[] { point },
-            litMaterial = donor.litMaterial,
-            part = anchor.GetComponentInParent<UnitPart>(true),
-            gear = gear,
-            controlState = gear == null ? NavLights.ControlledState.Auto : NavLights.ControlledState.Never,
-        };
-    }
-
-    private static Mesh Lens()
-    {
-        if (lensMesh != null) return lensMesh;
-        const int count = 12;
-        var vertices = new Vector3[count + 1];
-        var triangles = new int[count * 3];
-        vertices[0] = new Vector3(0f, 0f, 0.42f);
-        for (int i = 0; i < count; i++)
-        {
-            float a = i * Mathf.PI * 2f / count;
-            vertices[i + 1] = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
-            triangles[i * 3] = 0;
-            triangles[i * 3 + 1] = i + 1;
-            triangles[i * 3 + 2] = (i + 1) % count + 1;
-        }
-        lensMesh = new Mesh { name = "Sv78LightLens", vertices = vertices, triangles = triangles };
-        lensMesh.RecalculateNormals();
-        lensMesh.RecalculateBounds();
-        return lensMesh;
     }
 }

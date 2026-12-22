@@ -13,6 +13,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class Hx42Visuals
 {
     internal const string BundleResource = Hx42Domain.BundleName;
+    internal const string InternalsBundle = "BoscaliSummer.HX42Lingfeng.internals.bundle";
     private const string PrefabAsset = Hx42Domain.AirframePrefabName;
     private const string NativeSkinShader = "Shader Graphs/AircraftSkin";
     private const string CoffinDomeShaderName = "Boscali/HX42/CoffinDome";
@@ -46,7 +47,6 @@ internal static class Hx42Visuals
         bundleTextures.Clear();
         bundleMaterials.Clear();
         Hx42Materials.Release();
-        Hx42Lights.Release();
     }
 
     internal static Texture2D FindBundleTexture(string name)
@@ -152,8 +152,6 @@ internal static class Hx42Visuals
         Transform root = aircraft.transform;
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             if (r != null) r.enabled = false;
-        foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
         foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
             if (c != null) c.enabled = false;
 
@@ -161,10 +159,6 @@ internal static class Hx42Visuals
         art.name = "Hx42Art";
         art.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         art.transform.localScale = Vector3.one;
-
-        // Remove bundle root LODGroup so per-part AeroPart LODGroups never register duplicate renderers.
-        foreach (LODGroup lod in art.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
 
         foreach (Transform t in art.GetComponentsInChildren<Transform>(true))
         {
@@ -178,6 +172,7 @@ internal static class Hx42Visuals
         {
             art.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         }
+        AirframeInternals.Install(InternalsBundle, "HX42_Skin", art.transform, nodes);
 
         foreach (Collider c in art.GetComponentsInChildren<Collider>(true))
             if (c != null) Object.DestroyImmediate(c);
@@ -185,8 +180,7 @@ internal static class Hx42Visuals
         foreach (Transform t in nodes.Values)
         {
             if (t == null) continue;
-            if (t.name.EndsWith("_Collider", StringComparison.Ordinal) ||
-                t.name.EndsWith("_LOD", StringComparison.Ordinal))
+            if (t.name.EndsWith("_LOD", StringComparison.Ordinal))
             {
                 if (t.TryGetComponent(out Renderer r) && r != null) r.enabled = false;
             }
@@ -225,7 +219,6 @@ internal static class Hx42Materials
 
     private static Material[] liveryMaterials;
     private static Texture2D[] liveryTextures;
-    private static Texture[] liveryDamageTextures;
     private static Material coffinArmorMaterial;
 
     internal static readonly string[] LiveryDisplayNames =
@@ -245,7 +238,6 @@ internal static class Hx42Materials
             liveryMaterials = null;
         }
         liveryTextures = null;
-        liveryDamageTextures = null;
         if (coffinArmorMaterial != null) { Object.Destroy(coffinArmorMaterial); coffinArmorMaterial = null; }
     }
 
@@ -261,12 +253,6 @@ internal static class Hx42Materials
     {
         int idx = (int)kind;
         return liveryTextures != null && idx >= 0 && idx < liveryTextures.Length ? liveryTextures[idx] : null;
-    }
-
-    internal static Texture GetLiveryDamageTexture(Hx42LiveryKind kind)
-    {
-        int idx = (int)kind;
-        return liveryDamageTextures != null && idx >= 0 && idx < liveryDamageTextures.Length ? liveryDamageTextures[idx] : null;
     }
 
     internal static int FindMaterialSlot(Renderer renderer, string prefix)
@@ -286,20 +272,19 @@ internal static class Hx42Materials
     internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         var skinList = new List<Renderer>(48);
-        var skinSlots = new List<int>(48);
-        var skinSet = new HashSet<Renderer>();
+        var skinSlots = new List<byte>(48);
         Material firstSkinMat = null;
         foreach (Transform t in nodes.Values)
         {
-            if (t == null || t.name.EndsWith("_Collider", StringComparison.Ordinal)) continue;
+            if (t == null) continue;
             if (!t.TryGetComponent(out Renderer r) || r == null) continue;
-            int slot = FindMaterialSlot(r, SkinMatPrefix);
-            if (slot < 0) continue;
-            if (skinSet.Add(r))
+            Material[] mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)      // the skin is not always the first slot
             {
+                if (mats[i] == null || !mats[i].name.StartsWith(SkinMatPrefix, StringComparison.Ordinal)) continue;
                 skinList.Add(r);
-                skinSlots.Add(slot);
-                if (firstSkinMat == null) firstSkinMat = r.sharedMaterials[slot];
+                skinSlots.Add((byte)i);
+                if (firstSkinMat == null) firstSkinMat = mats[i];
             }
         }
 
@@ -316,39 +301,7 @@ internal static class Hx42Materials
 
         RefitSecondaryMaterials(nodes);
 
-        var ownedByPart = new Dictionary<UnitPart, List<Renderer>>();
-        var slotsByPart = new Dictionary<UnitPart, List<int>>();
-        for (int i = 0; i < skinList.Count; i++)
-        {
-            UnitPart owner = skinList[i].GetComponentInParent<UnitPart>(true);
-            if (owner == null) continue;
-            if (!ownedByPart.TryGetValue(owner, out List<Renderer> list))
-            {
-                ownedByPart[owner] = list = new List<Renderer>();
-                slotsByPart[owner] = new List<int>();
-            }
-            list.Add(skinList[i]);
-            slotsByPart[owner].Add(skinSlots[i]);
-        }
-
-        foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
-        {
-            if (part == null) continue;
-            List<Renderer> ownedList = ownedByPart.TryGetValue(part, out List<Renderer> found) ? found : new List<Renderer>();
-            List<int> ownedSlots = slotsByPart.TryGetValue(part, out List<int> foundSlots) ? foundSlots : new List<int>();
-            var indices = new byte[ownedList.Count];
-            for (int i = 0; i < indices.Length; i++)
-                indices[i] = i < ownedSlots.Count ? (byte)Mathf.Clamp(ownedSlots[i], 0, 255) : (byte)0;
-            part.damageMaterial = new DamageMaterial
-            {
-                threshold = 100f,
-                renderers = ownedList,
-                indices = indices,
-            };
-            Hx42PartMaterials cleanup = part.gameObject.AddComponent<Hx42PartMaterials>();
-            cleanup.Configure(ownedList.ToArray(), ownedSlots.ToArray());
-        }
-
+        AirframeSkin.Wire(aircraft, skinList, skinSlots);
         Hx42LiverySwapper swapper = aircraft.gameObject.AddComponent<Hx42LiverySwapper>();
         swapper.Configure(skinList.ToArray());
     }
@@ -391,17 +344,14 @@ internal static class Hx42Materials
         Material palaMat = Hx42Visuals.FindBundleMaterial("HX42_Skin_PALA");
         Material bdfMat = Hx42Visuals.FindBundleMaterial("HX42_Skin_BDF");
         Material halMat = Hx42Visuals.FindBundleMaterial("HX42_Skin_Halyard");
-        Material dmgMat = Hx42Visuals.FindBundleMaterial("HX42_Skin_Dmg");
 
         Texture baseTex = ResolveAuthoredTexture("HX42_Skin_Basecolor", authoredSkin, "_BaseMap");
         if (baseTex == null) baseTex = ResolveAuthoredTexture("HX42_Skin_Basecolor", authoredSkin, "_Basecolor");
         Texture normalTex = ResolveAuthoredTexture("HX42_Skin_Normal", authoredSkin, "_BumpMap");
         Texture metalTex = ResolveAuthoredTexture("HX42_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
         Texture aoTex = ResolveAuthoredTexture("HX42_Skin_AO", authoredSkin, "_OcclusionMap");
-        Texture dmgBase = ResolveAuthoredTexture("HX42_Skin_BasecolorDmg", dmgMat, "_BaseMap");
-        if (dmgBase == null) dmgBase = baseTex;
-        Texture dmgNorm = ResolveAuthoredTexture("HX42_Skin_NormalDmg", dmgMat, "_BumpMap");
-        if (dmgNorm == null) dmgNorm = normalTex;
+        Texture scars = AirframeInternals.Map(Hx42Visuals.InternalsBundle, "Damage");
+        Texture dmgNorm = AirframeInternals.Map(Hx42Visuals.InternalsBundle, "NormalDmg");
 
         if (baseTex == null || normalTex == null || metalTex == null || aoTex == null)
         {
@@ -420,12 +370,6 @@ internal static class Hx42Materials
         Texture2D halTex = ResolveAuthoredTexture("HX42_Skin_Halyard_Basecolor", halMat, "_BaseMap") as Texture2D;
         liveryTextures[(int)Hx42LiveryKind.HalyardPrimer] = halTex != null ? halTex : baseTex as Texture2D;
 
-        liveryDamageTextures = new Texture[4];
-        liveryDamageTextures[(int)Hx42LiveryKind.HanhaiPearl] = dmgBase;
-        liveryDamageTextures[(int)Hx42LiveryKind.PalaNight] = ResolveVariantDamage("PALA", dmgBase);
-        liveryDamageTextures[(int)Hx42LiveryKind.BdfMaritime] = ResolveVariantDamage("BDF", dmgBase);
-        liveryDamageTextures[(int)Hx42LiveryKind.HalyardPrimer] = ResolveVariantDamage("Halyard", dmgBase);
-
         liveryMaterials = new Material[4];
         string[] names = { "HX42_Skin_Hanhai", "HX42_Skin_PALA", "HX42_Skin_BDF", "HX42_Skin_Halyard" };
         Shader fallbackLit = Shader.Find("Universal Render Pipeline/Lit");
@@ -438,7 +382,6 @@ internal static class Hx42Materials
                 : new Material(fallbackLit) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset };
 
             Texture tex = liveryTextures[i] != null ? liveryTextures[i] : baseTex;
-            Texture worn = liveryDamageTextures[i] != null ? liveryDamageTextures[i] : dmgBase;
 
             if (donor != null)
             {
@@ -446,7 +389,7 @@ internal static class Hx42Materials
                 if (normalTex != null) mat.SetTexture("_Normal", normalTex);
                 if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
                 if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                if (worn != null) mat.SetTexture("_BasecolorDmg", worn);
+                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
                 if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
                 ResetSkinScalars(mat);
             }
@@ -458,14 +401,6 @@ internal static class Hx42Materials
             }
             liveryMaterials[i] = mat;
         }
-    }
-
-    private static Texture ResolveVariantDamage(string variant, Texture fallback)
-    {
-        string key = "HX42_Skin_" + variant + "_BasecolorDmg";
-        Material mat = Hx42Visuals.FindBundleMaterial(key);
-        Texture found = ResolveAuthoredTexture(key, mat, "_BaseMap");
-        return found != null ? found : fallback;
     }
 
     private static void RefitSecondaryMaterials(Dictionary<string, Transform> nodes)
@@ -521,89 +456,11 @@ internal static class Hx42Materials
     }
 }
 
-[DefaultExecutionOrder(100)]
-internal sealed class Hx42PartMaterials : MonoBehaviour
-{
-    [SerializeField] private Renderer[] renderers;
-    [SerializeField] private int[] materialSlots;
-    private readonly List<Material> owned = new List<Material>();
-    private UnitPart part;
-    private Texture2D cleanPaint;
-    private Texture wornPaint;
-
-    internal void Configure(Renderer[] value, int[] slots)
-    {
-        renderers = value;
-        materialSlots = slots;
-    }
-
-    private void Awake()
-    {
-        part = GetComponent<UnitPart>();
-        if (part == null || renderers == null) return;
-        DamageMaterial dmg = part.damageMaterial;
-        dmg.renderers = new List<Renderer>(renderers);
-        var idx = new byte[renderers.Length];
-        for (int i = 0; i < idx.Length; i++)
-            idx[i] = materialSlots != null && i < materialSlots.Length ? (byte)Mathf.Clamp(materialSlots[i], 0, 255) : (byte)0;
-        dmg.indices = idx;
-        RebuildOwnedMaterials();
-    }
-
-    internal void RebuildOwnedMaterials()
-    {
-        ReleaseOwned();
-        if (renderers == null || part == null) return;
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer r = renderers[i];
-            if (r == null) continue;
-            int slot = materialSlots != null && i < materialSlots.Length ? materialSlots[i] : 0;
-            // Clone only the tracked skin material slot instead of reading r.materials (which leaks clones of every other slot).
-            Material[] shared = r.sharedMaterials;
-            if (shared == null || slot < 0 || slot >= shared.Length || shared[slot] == null) continue;
-            var m = new Material(shared[slot]);
-            Hx42Materials.ResetSkinScalars(m);
-            if (m.HasProperty("_HitPoints")) m.SetFloat("_HitPoints", part.hitPoints);
-            shared[slot] = m;
-            r.sharedMaterials = shared;
-            owned.Add(m);
-        }
-        if (cleanPaint != null) ApplyLiveryTexture(cleanPaint, wornPaint);
-    }
-
-    internal void ApplyLiveryTexture(Texture2D tex, Texture worn)
-    {
-        if (tex == null) return;
-        cleanPaint = tex;
-        wornPaint = worn;
-        for (int i = 0; i < owned.Count; i++)
-        {
-            Material m = owned[i];
-            if (m == null) continue;
-            if (m.HasProperty("_Basecolor")) m.SetTexture("_Basecolor", tex);
-            if (m.HasProperty("_Livery")) m.SetTexture("_Livery", tex);
-            if (worn != null && m.HasTexture("_BasecolorDmg")) m.SetTexture("_BasecolorDmg", worn);
-            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
-            if (m.HasProperty(Hx42Materials.GlossinessId)) m.SetFloat(Hx42Materials.GlossinessId, 0f);
-        }
-    }
-
-    private void ReleaseOwned()
-    {
-        for (int i = 0; i < owned.Count; i++)
-            if (owned[i] != null) Object.Destroy(owned[i]);
-        owned.Clear();
-    }
-
-    private void OnDestroy() => ReleaseOwned();
-}
-
 internal sealed class Hx42LiverySwapper : MonoBehaviour
 {
     [SerializeField] private Renderer[] skinRenderers;
     private Aircraft aircraft;
-    private Hx42PartMaterials[] partMaterials;
+    private AirframeSkin[] parts;
     private bool resolved;
     private LiveryKey lastAppliedKey;
 
@@ -615,7 +472,7 @@ internal sealed class Hx42LiverySwapper : MonoBehaviour
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
-        partMaterials = GetComponentsInChildren<Hx42PartMaterials>(true);
+        parts = GetComponentsInChildren<AirframeSkin>(true);
     }
 
     private void Start() => SyncFromNetworkKey();
@@ -661,12 +518,11 @@ internal sealed class Hx42LiverySwapper : MonoBehaviour
         }
         Current = kind;
         Texture2D tex = Hx42Materials.GetLiveryTexture(kind);
-        Texture worn = Hx42Materials.GetLiveryDamageTexture(kind);
         Material shared = Hx42Materials.GetLiveryMaterial(kind);
-        if (tex != null && partMaterials != null && partMaterials.Length > 0)
+        if (tex != null && parts != null && parts.Length > 0)
         {
-            for (int i = 0; i < partMaterials.Length; i++)
-                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(tex, worn);
+            foreach (AirframeSkin part in parts)
+                if (part != null) part.Paint(tex);
             return;
         }
         if (shared != null && skinRenderers != null)
@@ -679,79 +535,23 @@ internal sealed class Hx42LiverySwapper : MonoBehaviour
 
 internal static class Hx42Lights
 {
-    private static Mesh lensMesh;
-
-    internal static void Release()
-    {
-        if (lensMesh != null)
-        {
-            Object.Destroy(lensMesh);
-            lensMesh = null;
-        }
-    }
-
-    internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
+    internal static void AddStrobes(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         NavLights manager = aircraft.GetComponentInChildren<NavLights>(true);
-        if (manager == null || manager.navLights == null || manager.navLights.Length == 0) return;
-
-        global::Cockpit cockpitComp = aircraft.GetComponentInChildren<global::Cockpit>(true);
-        int cockpitLayer = cockpitComp != null && cockpitComp.tacScreenRender != null
-            ? cockpitComp.tacScreenRender.gameObject.layer
-            : -1;
-        int extLightMask = cockpitLayer >= 0 ? ~(1 << cockpitLayer) : ~0;
-
-        NavLights.NavLight[] original = manager.navLights;
-        NavLights.NavLight left = Find(original, "navlight_L") ?? original[0];
-        NavLights.NavLight right = Find(original, "navlight_R") ?? original[0];
-        NavLights.NavLight landing = Find(original, "gearLight") ?? original[0];
-
-        foreach (NavLights.NavLight record in original)
-        {
-            if (record != null && record.objects != null)
-            {
-                for (int i = 0; i < record.objects.Length; i++)
-                    if (record.objects[i] != null) record.objects[i].SetActive(false);
-            }
-        }
-
-        Transform navL = EnsureAnchor(aircraft, nodes, "NavLight_Port", "BS_HX42_WingOuter_L", new Vector3(-7.85f, 1.25f, 2.10f));
-        Transform navR = EnsureAnchor(aircraft, nodes, "NavLight_Stbd", "BS_HX42_WingOuter_R", new Vector3(7.85f, 1.25f, 2.10f));
-        Transform navTail = EnsureAnchor(aircraft, nodes, "NavLight_Tail", "BS_HX42_Fuselage_Aft", new Vector3(0f, -0.12f, -7.90f));
-        Transform strobeTop = EnsureAnchor(aircraft, nodes, "Strobe_Top", "BS_HX42_Fuselage_Cockpit", new Vector3(0f, 0.60f, 5.55f));
-        Transform strobeBot = EnsureAnchor(aircraft, nodes, "Strobe_Bottom", "BS_HX42_Fuselage_Mid", new Vector3(0f, -0.66f, -1.20f));
-
-        var records = new List<NavLights.NavLight>(6);
-        if (navL != null) records.Add(Bind(aircraft, navL, left, "Port", new Color(1f, 0.08f, 0.04f), null, extLightMask));
-        if (navR != null) records.Add(Bind(aircraft, navR, right, "Stbd", new Color(0.04f, 1f, 0.16f), null, extLightMask));
-        if (navTail != null) records.Add(Bind(aircraft, navTail, landing, "Tail", new Color(1f, 0.94f, 0.84f), null, extLightMask));
+        NavLights.NavLight red = manager != null ? Array.Find(manager.navLights, r => r.renderer != null && r.renderer.name == "navlight_L") : null;
+        if (red == null) return;
+        global::Cockpit cockpit = aircraft.GetComponentInChildren<global::Cockpit>(true);
+        int mask = cockpit != null && cockpit.tacScreenRender != null ? ~(1 << cockpit.tacScreenRender.gameObject.layer) : ~0;
 
         // Dual anti-collision red/white double-flash strobes (dorsal spine + ventral belly).
-        var strobeLights = new List<Light>(2);
-        var strobeLenses = new List<Renderer>(2);
-        var strobeParts = new List<UnitPart>(2);
-        if (strobeTop != null) CreateStrobe(aircraft, strobeTop, left, "Top", new Color(1f, 0.14f, 0.08f), +1f, extLightMask, strobeLights, strobeLenses, strobeParts);
-        if (strobeBot != null) CreateStrobe(aircraft, strobeBot, left, "Bottom", new Color(1f, 0.14f, 0.08f), -1f, extLightMask, strobeLights, strobeLenses, strobeParts);
-        if (strobeLights.Count > 0)
-            aircraft.gameObject.AddComponent<Hx42StrobeBeacons>().Bind(aircraft, strobeLights.ToArray(), strobeLenses.ToArray(), strobeParts.ToArray());
-
-        LandingGear noseGear = null;
-        foreach (LandingGear g in aircraft.GetComponentsInChildren<LandingGear>(true))
-            if (g != null && g.steering) { noseGear = g; break; }
-        if (noseGear != null && noseGear.gearHinge != null)
-        {
-            var lamp = new GameObject("Hx42LandingLight").transform;
-            lamp.SetParent(noseGear.gearHinge, false);
-            lamp.localPosition = new Vector3(0f, -0.35f, 0.14f);
-            lamp.rotation = aircraft.transform.rotation;
-            records.Add(Bind(aircraft, lamp, landing, "Landing", Color.white, noseGear, extLightMask));
-        }
-
-        if (records.Count > 0)
-        {
-            manager.aircraft = aircraft;
-            manager.navLights = records.ToArray();
-        }
+        var lights = new List<Light>(2);
+        var lenses = new List<Renderer>(2);
+        var parts = new List<UnitPart>(2);
+        CreateStrobe(aircraft, EnsureAnchor(aircraft, nodes, "Strobe_Top", "BS_HX42_Fuselage_Cockpit", new Vector3(0f, 0.60f, 5.55f)),
+            red, "Top", new Color(1f, 0.14f, 0.08f), +1f, mask, lights, lenses, parts);
+        CreateStrobe(aircraft, EnsureAnchor(aircraft, nodes, "Strobe_Bottom", "BS_HX42_Fuselage_Mid", new Vector3(0f, -0.66f, -1.20f)),
+            red, "Bottom", new Color(1f, 0.14f, 0.08f), -1f, mask, lights, lenses, parts);
+        aircraft.gameObject.AddComponent<Hx42StrobeBeacons>().Bind(aircraft, lights.ToArray(), lenses.ToArray(), parts.ToArray());
     }
 
     private static Transform EnsureAnchor(
@@ -771,62 +571,6 @@ internal static class Hx42Lights
         return go.transform;
     }
 
-    private static NavLights.NavLight Find(NavLights.NavLight[] records, string name)
-    {
-        for (int i = 0; i < records.Length; i++)
-            if (records[i] != null && records[i].renderer != null && records[i].renderer.name == name)
-                return records[i];
-        return null;
-    }
-
-    private static NavLights.NavLight Bind(
-        Aircraft aircraft,
-        Transform anchor,
-        NavLights.NavLight donor,
-        string suffix,
-        Color color,
-        LandingGear gear,
-        int cullingMask)
-    {
-        var go = new GameObject("Hx42Lamp_" + suffix) { layer = anchor.gameObject.layer };
-        go.transform.SetParent(anchor, false);
-        go.transform.rotation = gear == null
-            ? Quaternion.LookRotation(aircraft.transform.up, aircraft.transform.forward)
-            : Quaternion.LookRotation(aircraft.transform.forward - aircraft.transform.up * 0.08f, aircraft.transform.up);
-        go.transform.localScale = Vector3.one * (gear == null ? 0.020f : 0.018f);
-        go.AddComponent<MeshFilter>().sharedMesh = Lens();
-        MeshRenderer lens = go.AddComponent<MeshRenderer>();
-        if (donor.renderer != null) lens.sharedMaterial = donor.renderer.sharedMaterial;
-        lens.shadowCastingMode = ShadowCastingMode.Off;
-        lens.receiveShadows = false;
-
-        var point = new GameObject("Hx42NavGlow_" + suffix);
-        point.transform.SetParent(anchor, false);
-        Light light = point.AddComponent<Light>();
-        light.type = gear == null ? LightType.Point : LightType.Spot;
-        if (gear != null)
-        {
-            point.transform.rotation = go.transform.rotation;
-            light.spotAngle = 36f;
-        }
-        light.color = color;
-        light.intensity = gear == null ? 0.42f : 1.75f;
-        light.range = gear == null ? 1.5f : 48f;
-        light.cullingMask = cullingMask;
-        light.shadows = LightShadows.None;
-        point.SetActive(false);
-
-        return new NavLights.NavLight
-        {
-            renderer = lens,
-            objects = new[] { point },
-            litMaterial = donor.litMaterial,
-            part = anchor.GetComponentInParent<UnitPart>(true),
-            gear = gear,
-            controlState = gear == null ? NavLights.ControlledState.Auto : NavLights.ControlledState.Never,
-        };
-    }
-
     private static void CreateStrobe(
         Aircraft aircraft,
         Transform anchor,
@@ -843,10 +587,9 @@ internal static class Hx42Lights
         go.transform.SetParent(anchor, false);
         go.transform.rotation = Quaternion.LookRotation(aircraft.transform.up * upSign, aircraft.transform.forward);
         go.transform.localScale = Vector3.one * 0.024f;
-        go.AddComponent<MeshFilter>().sharedMesh = Lens();
+        go.AddComponent<MeshFilter>().sharedMesh = AirframeLights.Lens();
         MeshRenderer lens = go.AddComponent<MeshRenderer>();
-        if (donor != null && donor.litMaterial != null) lens.sharedMaterial = donor.litMaterial;
-        else if (donor != null && donor.renderer != null) lens.sharedMaterial = donor.renderer.sharedMaterial;
+        lens.sharedMaterial = donor.litMaterial;
         lens.shadowCastingMode = ShadowCastingMode.Off;
         lens.receiveShadows = false;
         lens.enabled = false;
@@ -865,27 +608,6 @@ internal static class Hx42Lights
         lightsOut.Add(light);
         lensesOut.Add(lens);
         partsOut.Add(anchor.GetComponentInParent<UnitPart>(true));
-    }
-
-    private static Mesh Lens()
-    {
-        if (lensMesh != null) return lensMesh;
-        const int count = 12;
-        var vertices = new Vector3[count + 1];
-        var triangles = new int[count * 3];
-        vertices[0] = new Vector3(0f, 0f, 0.40f);
-        for (int i = 0; i < count; i++)
-        {
-            float a = i * Mathf.PI * 2f / count;
-            vertices[i + 1] = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
-            triangles[i * 3] = 0;
-            triangles[i * 3 + 1] = i + 1;
-            triangles[i * 3 + 2] = (i + 1) % count + 1;
-        }
-        lensMesh = new Mesh { name = "Hx42LightLens", vertices = vertices, triangles = triangles };
-        lensMesh.RecalculateNormals();
-        lensMesh.RecalculateBounds();
-        return lensMesh;
     }
 }
 

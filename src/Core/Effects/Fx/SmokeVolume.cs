@@ -99,23 +99,32 @@ internal static class SmokeVolume
     public static void RestoreNuclearParticles(GameObject blastRoot)
     {
         if (blastRoot == null || baselines.Count == 0) return;
-        ParticleSystemRenderer[] renderers = blastRoot.GetComponentsInChildren<ParticleSystemRenderer>(true);
-        if (renderers == null || renderers.Length == 0) return;
+        foreach (ParticleSystemRenderer psr in blastRoot.GetComponentsInChildren<ParticleSystemRenderer>(true))
+            psr.sharedMaterial = Vanilla(psr.sharedMaterial);
+    }
+
+    // The stock vapour over wings and behind their tips wears smoke materials too, but it is thin mist: as smoke it comes out in solid puffs.
+    private static void RestoreVapour()
+    {
+        foreach (VaporEffect vapour in Resources.FindObjectsOfTypeAll<VaporEffect>())
+            foreach (VaporEmitter emitter in vapour.emitters)
+            {
+                if (emitter.particles == null || !emitter.particles.TryGetComponent(out ParticleSystemRenderer psr)) continue;
+                psr.sharedMaterial = Vanilla(psr.sharedMaterial);
+                if (psr.trailMaterial != null) psr.trailMaterial = Vanilla(psr.trailMaterial);      // setting none would add an empty slot
+            }
+    }
+
+    // The material as the game ships it, or the same one when it is no converted smoke.
+    private static Material Vanilla(Material mat)
+    {
+        if (mat == null) return null;
+        string norm = SmokeVolumeRules.NormalizeMaterialName(mat.name);
+        if (!baselines.TryGetValue(norm, out TrackedMaterial baseline) || baseline.OriginalShader == null) return mat;
         Shader volumeShader = SmokeVolumeShader.Load();
-
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            ParticleSystemRenderer psr = renderers[i];
-            if (psr == null) continue;
-            Material mat = psr.sharedMaterial;
-            if (mat == null) continue;
-            string norm = SmokeVolumeRules.NormalizeMaterialName(mat.name);
-            if (!baselines.TryGetValue(norm, out TrackedMaterial baseline) || baseline.OriginalShader == null) continue;
-            if (volumeShader != null && mat.shader != volumeShader && !trackedById.ContainsKey(mat.GetInstanceID())) continue;
-
-            Material restored = GetOrCreateNuclearMaterial(norm, mat, baseline);
-            if (restored != null) psr.sharedMaterial = restored;
-        }
+        if (volumeShader != null && mat.shader != volumeShader && !trackedById.ContainsKey(mat.GetInstanceID())) return mat;
+        Material restored = GetOrCreateNuclearMaterial(norm, mat, baseline);
+        return restored != null ? restored : mat;
     }
 
     private static Material GetOrCreateNuclearMaterial(string norm, Material source, TrackedMaterial baseline)
@@ -282,9 +291,7 @@ internal static class SmokeVolume
             UploadZeroImpulses();
             globalsSeeded = false;
         }
-        foreach (Material mat in nuclearRestoredMaterials.Values)
-            if (mat != null) UnityEngine.Object.Destroy(mat);
-        nuclearRestoredMaterials.Clear();
+        // nuclearRestoredMaterials stays: the game's own prefabs wear those copies on their vapour.
         tracked.Clear();
         trackedById.Clear();
         baselines.Clear();
@@ -388,6 +395,7 @@ internal static class SmokeVolume
 
             CaptureBaselineAndTrack(mat, id, norm, profile, target);
         }
+        RestoreVapour();
     }
 
     private static void CaptureBaselineAndTrack(Material mat, int id, string norm, SmokeMaterialProfile profile, Shader target)

@@ -344,17 +344,13 @@ internal static class Ch56Tests
             TestRunner.AssertEqual(Ch56PodKind.Bare, Ch56PodRules.DetectActivePod(null, Ch56Domain.SlingRigMountKey), "Bare SlingRig detected on Slot 1");
         });
 
-        TestRunner.Run("Damage model thresholds: 65% scorched skin swap, 75% cracked canopy, OEI nacelle kill, drivetrain degrade & spine pod cascade", () =>
+        TestRunner.Run("Damage model thresholds: 75% cracked canopy, OEI nacelle kill, drivetrain degrade & spine pod cascade", () =>
         {
-            // Progressive scorched CH56_Skin_Dmg swap triggers strictly below 65% HP.
-            TestRunner.Assert(!Ch56DamageRules.ShouldSwapDamageSkin(65.0f), "Intact skin held at >= 65% HP");
-            TestRunner.Assert(Ch56DamageRules.ShouldSwapDamageSkin(64.9f), "Scorched CH56_Skin_Dmg swaps below 65% HP");
-            TestRunner.Assert(Ch56DamageRules.ShouldSwapDamageSkin(0f), "Scorched CH56_Skin_Dmg swaps at 0 HP");
-
             // Cracked Canopy_Dmg overlay triggers below 75% HP on either Canopy_Fwd or Fuselage_Cockpit.
             TestRunner.Assert(!Ch56DamageRules.ShouldActivateCrackedCanopy(80f, 90f), "Canopy stays clear >= 75% HP");
             TestRunner.Assert(Ch56DamageRules.ShouldActivateCrackedCanopy(74f, 100f), "Canopy_Fwd < 75% cracks glass");
             TestRunner.Assert(Ch56DamageRules.ShouldActivateCrackedCanopy(100f, 70f), "Fuselage_Cockpit < 75% cracks glass");
+            TestRunner.Assert(Ch56DamageRules.IsCanopyDamageNodeName("Canopy_Dmg"), "Canopy_Dmg recognized");
 
             // Engine nacelle destruction/detachment kills engine cleanly and engages 5,100 kW OEI.
             TestRunner.Assert(!Ch56DamageRules.ShouldKillEngineForNacelle(35f, false), "Engine survives moderate nacelle damage");
@@ -383,35 +379,6 @@ internal static class Ch56Tests
             TestRunner.Assert(!Ch56DamageRules.ShouldCascadeSpinePodDamage(40f, false), "Moderate spine damage keeps pod attached");
             TestRunner.Assert(Ch56DamageRules.ShouldCascadeSpinePodDamage(15f, false), "Catastrophic spine HP triggers belly pod cascade");
             TestRunner.Assert(Ch56DamageRules.ShouldCascadeSpinePodDamage(80f, true), "Detached spine triggers belly pod cascade");
-        });
-
-        TestRunner.Run("Paired fracture insert parser resolves all 22 breakable CH-56 AeroParts, Break_ prefixes & nacelle/tailcone aliases", () =>
-        {
-            // Every breakable ExteriorPart resolves both <PartName>_Stump/_Piece and Break_<PartName>_Stump/_Piece.
-            for (int i = 1; i < Ch56Domain.ExteriorParts.Length; i++)
-            {
-                string part = Ch56Domain.ExteriorParts[i].Name;
-                string expectedParent = Ch56Domain.ExteriorParts[i].ParentName;
-                TestRunner.AssertEqual(expectedParent, Ch56DamageRules.ResolveParentPartName(part), "Parent lookup for " + part);
-
-                TestRunner.Assert(Ch56DamageRules.TryParseFractureInsertName(part + "_Stump", out string s1, out string p1, out bool isStump1), "Parse " + part + "_Stump");
-                TestRunner.Assert(isStump1 && p1 == part && s1 == part, "Matched stump for " + part);
-
-                TestRunner.Assert(Ch56DamageRules.TryParseFractureInsertName("Break_" + part + "_Piece", out string s2, out string p2, out bool isStump2), "Parse Break_" + part + "_Piece");
-                TestRunner.Assert(!isStump2 && p2 == part && s2 == part, "Matched prefixed piece for " + part);
-            }
-
-            // Nacelle & tailcone aliases map cleanly onto CH-56 AeroParts without losing distinct seam keys.
-            TestRunner.Assert(Ch56DamageRules.TryParseFractureInsertName("EngineNacelle_R_Stump", out string nacKey, out string nacPart, out bool nacStump), "EngineNacelle_R alias");
-            TestRunner.Assert(nacStump && nacPart == "EnginePod_R" && nacKey == "EngineNacelle_R", "EngineNacelle_R -> EnginePod_R");
-
-            TestRunner.Assert(Ch56DamageRules.TryParseFractureInsertName("Tailcone_Aft_Piece", out string tcKey, out string tcPart, out bool tcStump), "Tailcone_Aft alias");
-            TestRunner.Assert(!tcStump && tcPart == "Pylon_Aft" && tcKey == "Tailcone_Aft", "Tailcone_Aft -> Pylon_Aft");
-
-            TestRunner.Assert(Ch56DamageRules.IsCanopyDamageNodeName("Canopy_Dmg"), "Canopy_Dmg recognized");
-            TestRunner.Assert(Ch56DamageRules.IsDamageOrFractureAuxNodeName("StubWing_R_Stump"), "_Stump excluded from intact skin swap");
-            TestRunner.Assert(Ch56DamageRules.IsDamageOrFractureAuxNodeName("Canopy_Dmg"), "_Dmg excluded from intact skin swap");
-            TestRunner.Assert(!Ch56DamageRules.IsDamageOrFractureAuxNodeName("StubWing_R"), "Intact exterior part NOT excluded");
         });
 
         TestRunner.EndSuite();

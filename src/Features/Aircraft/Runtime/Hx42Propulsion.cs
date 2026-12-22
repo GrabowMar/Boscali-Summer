@@ -1113,6 +1113,10 @@ internal sealed class Hx42Propulsion : MonoBehaviour
         JetNozzle nozL = BindNozzle(jetL, engPartL, thrustL, abVisL, templateNozzle, "HX42_Nozzle_L", out Transform fitL, out Renderer flameL, out Renderer linerL);
         JetNozzle nozR = BindNozzle(jetR, engPartR, thrustR, abVisR, templateNozzle, "HX42_Nozzle_R", out Transform fitR, out Renderer flameR, out Renderer linerR);
 
+        // The donor's own pair still belongs to engine parts that are gone, and would throw as the aircraft spawns.
+        foreach (JetNozzle old in aircraft.GetComponentsInChildren<JetNozzle>(true))
+            if (old != nozL && old != nozR) Object.DestroyImmediate(old.gameObject);
+
         ConfigureWs24cTurbojet(jetL, aircraft, engPartL, intakeL, nozL);
         ConfigureWs24cTurbojet(jetR, aircraft, engPartR, intakeR, nozR);
 

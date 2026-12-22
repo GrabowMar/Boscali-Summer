@@ -316,7 +316,6 @@ internal static class Hx42Cockpit
                 MeshRenderer srcMr = renderers[i];
                 if (srcMr == null || !cloned.Add(srcMr)) continue;
                 if (srcMr.name.EndsWith("_LOD", StringComparison.Ordinal) ||
-                    srcMr.name.EndsWith("_Collider", StringComparison.Ordinal) ||
                     srcMr.name == "MissileWarning_Lamp")
                     continue;
 
@@ -397,7 +396,6 @@ internal static class Hx42Cockpit
         {
             if (r == null) return;
             if (r.name.EndsWith("_LOD", StringComparison.Ordinal) ||
-                r.name.EndsWith("_Collider", StringComparison.Ordinal) ||
                 r.name == "MissileWarning_Lamp")
                 return;
             if (proxyTf != null && r.transform.IsChildOf(proxyTf)) return;
@@ -457,8 +455,7 @@ internal static class Hx42Cockpit
             if (IsPilotChild(r.transform)) return;
             if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) return;
             if (r.name.EndsWith("_LOD", StringComparison.Ordinal) ||
-                r.name.EndsWith("_Collider", StringComparison.Ordinal) ||
-                r.name.EndsWith("_Hitbox", StringComparison.Ordinal) ||
+                r.name.EndsWith(AirframeInternals.Structure, StringComparison.Ordinal) ||      // AirframeSkin.Wire lists it with its skin
                 r.name.StartsWith("BS_HX42_ExtPylon_", StringComparison.Ordinal) ||
                 r.name.StartsWith("BS_HX42_Afterburner_", StringComparison.Ordinal) ||
                 r.name.StartsWith("Hx42Strobe_", StringComparison.Ordinal))
@@ -486,15 +483,13 @@ internal static class Hx42Cockpit
                 TryAddExterior(subtree[i], gearLegArt);
         }
 
-        // Also include procedural nose-gear landing lamp & near-field fuselage fracture stumps so 360° × 270° floor look-down stays 100% pure.
+        // Also include near-field fuselage fracture stumps so 360° × 270° floor look-down stays 100% pure.
         Renderer[] allRenderers = aircraft.GetComponentsInChildren<Renderer>(true);
         for (int i = 0; i < allRenderers.Length; i++)
         {
             Renderer r = allRenderers[i];
             if (r == null) continue;
-            if (r.name == "Hx42Lamp_Landing")
-                TryAddExterior(r, isGearStrutOrWheel: false);
-            else if (r.name.StartsWith("Break_", StringComparison.Ordinal) && ShouldHideFractureIn1P(r.name))
+            if (r.name.StartsWith("Break_", StringComparison.Ordinal) && ShouldHideFractureIn1P(r.name))
                 TryAddExterior(r, isGearStrutOrWheel: false);
         }
 

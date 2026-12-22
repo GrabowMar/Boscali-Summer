@@ -313,12 +313,6 @@ internal static class SkylarkExterior
             if (reparentTo != null && pylon.parent != reparentTo)
                 pylon.SetParent(reparentTo, true);
             pylon.position = worldTarget;
-            if (nodes.TryGetValue(pylonName + "_LOD", out Transform lod) && lod != null)
-            {
-                if (reparentTo != null && lod.parent != reparentTo)
-                    lod.SetParent(reparentTo, true);
-                lod.position += delta;
-            }
             if (nodes.TryGetValue(anchorName, out Transform anchor) && anchor != null && !anchor.IsChildOf(pylon))
                 anchor.position += delta;
         }
@@ -450,7 +444,7 @@ internal static class SkylarkExterior
 internal static class SkylarkDucts
 {
     internal const int Blades = 7;
-    private const int Segments = 64, MidSegments = 32, LodSegments = 16, Facets = 16, HubSegments = 20, HubMidSegments = 14, HubLodSegments = 10, Stators = 9;
+    private const int Segments = 64, Facets = 16, HubSegments = 20, Stators = 9;
     private const float Throat = 1.075f, ThroatTop = .05f, ThroatEnd = -.03f, Cowl = 1.15f, ChineZ = .04f, LipZ = .12f, LipR = 1.11f, Nose = .03f;
     private const float AftChineZ = -.14f, AftChineR = 1.138f, FacetTop = .07f;
     private const float TeZ = -.27f, TeIn = 1.10f, TeOut = 1.112f, TipRadius = 1.06f, HubRadius = .16f, RotorZ = .02f, PatchUv = .0002f;
@@ -460,11 +454,8 @@ internal static class SkylarkDucts
 
     internal static void Build(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
-        Mesh shroud = Shroud(Segments), shroudMid = Shroud(MidSegments), shroudLod = Shroud(LodSegments);
+        Mesh shroud = Shroud(Segments), body = CentreBody(HubSegments);
         Mesh liner = Subset(shroud, "BS_Skylark_DuctLiner", Liner, Strip, Exit);
-        Mesh linerMid = Subset(shroudMid, "BS_Skylark_DuctLiner_Mid", Liner, Strip, Exit);
-        Mesh linerLod = Subset(shroudLod, "BS_Skylark_DuctLiner_LOD", Liner, Strip, Exit);
-        Mesh body = CentreBody(HubSegments), bodyMid = CentreBody(HubMidSegments), bodyLod = CentreBody(HubLodSegments);
         Material[] linerMaterials = { SkylarkMeshKit.DuctLiner, SkylarkMeshKit.SatinTitanium, SkylarkMeshKit.DuctExit };
         Material[] bodyMaterials = { SkylarkMeshKit.DuctLiner, SkylarkMeshKit.Graphite };
         string[] suffixes = { "FL", "FR", "RL", "RR" };
@@ -477,34 +468,25 @@ internal static class SkylarkDucts
             if (ring == null || ring.sharedMaterial == null) throw new InvalidOperationException("Skylark Duct_" + suffix + " has no skin renderer.");
             Vector2[] skinUv = RingUv(ReadableMesh(duct), ring.sharedMaterial);
             ClearPrefab(duct);
-            if (nodes.TryGetValue("Duct_" + suffix + "_LOD", out Transform lod)) ClearPrefab(lod);
 
             // The cowl keeps the prefab skin material, so SkylarkMaterials.Refit gives it native damage and the livery colour;
             // every vertex samples a patch a couple of texels wide round one ring texel, so the atlas cannot paint stray panel art
             // over the lathe yet the UVs keep a real gradient (a constant UV leaves the skin shader's tangent frame degenerate).
-            foreach ((Mesh source, string name, bool shadows) in new[]
+            Mesh cowl = Subset(shroud, "BS_Skylark_DuctCowl", Skin);
+            var lathe = new List<Vector2>();
+            cowl.GetUVs(0, lathe);
+            for (int channel = 0; channel < skinUv.Length; channel++)
             {
-                (shroud, "DuctShroud_" + suffix, true),
-                (shroudMid, "LodMid_DuctShroud_" + suffix, false),
-                (shroudLod, "DuctShroud_" + suffix + "_LOD", false)
-            })
-            {
-                Mesh cowl = Subset(source, "BS_Skylark_DuctCowl", Skin);
-                var lathe = new List<Vector2>();
-                cowl.GetUVs(0, lathe);
-                for (int channel = 0; channel < skinUv.Length; channel++)
-                {
-                    var mapped = new Vector2[lathe.Count];
-                    Vector2 baseUv = skinUv[channel];
-                    for (int u = 0; u < lathe.Count; u++)
-                        mapped[u] = baseUv + new Vector2(lathe[u].x / 16f, lathe[u].y / 4f) * PatchUv;
-                    cowl.SetUVs(channel, mapped);
-                }
-                cowl.RecalculateTangents();
-                nodes[name] = Attach(name, duct, cowl, new[] { ring.sharedMaterial }, layer, shadows);
+                var mapped = new Vector2[lathe.Count];
+                Vector2 baseUv = skinUv[channel];
+                for (int u = 0; u < lathe.Count; u++)
+                    mapped[u] = baseUv + new Vector2(lathe[u].x / 16f, lathe[u].y / 4f) * PatchUv;
+                cowl.SetUVs(channel, mapped);
             }
-            AttachLods(nodes, "DuctLiner", suffix, duct, liner, linerMid, linerLod, linerMaterials, layer);
-            AttachLods(nodes, "DuctHub", suffix, duct, body, bodyMid, bodyLod, bodyMaterials, layer);
+            cowl.RecalculateTangents();
+            nodes["DuctShroud_" + suffix] = Attach("DuctShroud_" + suffix, duct, cowl, new[] { ring.sharedMaterial }, layer, true);
+            nodes["DuctLiner_" + suffix] = Attach("DuctLiner_" + suffix, duct, liner, linerMaterials, layer, true);
+            nodes["DuctHub_" + suffix] = Attach("DuctHub_" + suffix, duct, body, bodyMaterials, layer, true);
 
             foreach (string side in new[] { "_A", "_B" })
                 if (nodes.TryGetValue("ExitVane_" + suffix + side, out Transform vane) && vane != null) BuildExitVane(duct, vane);
@@ -529,8 +511,37 @@ internal static class SkylarkDucts
             Attach("Rotor_" + suffix + "_Spinner", rotor, Into(Spinner(), duct, rotor), new[] { SkylarkMeshKit.SpinnerGrey, SkylarkMeshKit.Graphite }, layer, false);
         }
         Object.Destroy(shroud);
-        Object.Destroy(shroudMid);
-        Object.Destroy(shroudLod);
+    }
+
+    // Charred plates on each shroud, hidden until SkylarkDamage finds the duct badly hit: its paint is one plain patch, so the damage map cannot mark it.
+    internal static GameObject[] Scorch(Dictionary<string, Transform> nodes)
+    {
+        var plates = new GameObject[4];
+        string[] suffixes = { "FL", "FR", "RL", "RR" };
+        for (int d = 0; d < suffixes.Length; d++)
+        {
+            Transform duct = nodes["Duct_" + suffixes[d]];
+            plates[d] = SkylarkMeshKit.Part("DuctScorch_" + suffixes[d], duct, SkylarkMeshKit.CharredComposite, duct.gameObject.layer, scorch =>
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    float ang = (k * 1.45f + d * .7f);
+                    float zMid = k % 2 == 0 ? -.02f : -.11f;
+                    float r = SkinRadiusAt(ang, zMid) + .004f;
+                    var radial = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
+                    var tangent = new Vector3(-radial.y, radial.x, 0f);
+                    Vector3 center = radial * r + Vector3.forward * zMid;
+                    scorch.Quad(
+                        center - tangent * .18f + Vector3.forward * .07f,
+                        center + tangent * .18f + Vector3.forward * .06f,
+                        center + tangent * .15f - Vector3.forward * .08f,
+                        center - tangent * .16f - Vector3.forward * .07f,
+                        radial);
+                }
+            }, castShadows: false).gameObject;
+            plates[d].SetActive(false);
+        }
+        return plates;
     }
 
     private static Mesh ReadableMesh(Transform node)
@@ -743,17 +754,6 @@ internal static class SkylarkDucts
         triangles.Add(a);
         triangles.Add(forward ? b : c);
         triangles.Add(forward ? c : b);
-    }
-
-    private static void AttachLods(Dictionary<string, Transform> nodes, string prefix, string suffix, Transform parent,
-        Mesh hi, Mesh mid, Mesh far, Material[] materials, int layer)
-    {
-        string hiName = prefix + "_" + suffix;
-        string midName = "LodMid_" + hiName;
-        string farName = hiName + "_LOD";
-        nodes[hiName] = Attach(hiName, parent, hi, materials, layer, true);
-        nodes[midName] = Attach(midName, parent, mid, materials, layer, false);
-        nodes[farName] = Attach(farName, parent, far, materials, layer, false);
     }
 
     private const float BladeRoot = .11f;
@@ -1093,7 +1093,7 @@ internal static class SkylarkDucts
         }
         Add(Throat, ThroatTop, Liner);
         Add(Throat + .003f, (ThroatTop + LipZ - Nose * .34f) * .5f, Liner);
-        return Lathe("BS_Skylark_DuctShroud", points, material, 4, segments, creases, segments >= MidSegments ? Skin : -1);
+        return Lathe("BS_Skylark_DuctShroud", points, material, 4, segments, creases, Skin);
     }
 
     // Slender fixed tail cone the stators hold, starting just aft of the spinner and running to a point past the exit plane.
@@ -1521,8 +1521,8 @@ internal static class SkylarkInternals
 }
 
 /// <summary>
-/// Replaces Skylark exterior prefab meshes and attaches mid/far LOD meshes from the embedded
-/// <c>BoscaliSummer.Skylark.Airframe</c> archive while preserving original meshes for colliders.
+/// Replaces Skylark exterior prefab meshes from the embedded <c>BoscaliSummer.Skylark.Airframe</c> archive while preserving
+/// original meshes for colliders.
 /// </summary>
 internal static class SkylarkAirframeMeshes
 {
@@ -1642,14 +1642,11 @@ internal static class SkylarkAirframeMeshes
                         indices[k] = reader.ReadInt32();
                 }
 
-                if (!byMeshName.TryGetValue(meshName, out List<MeshFilter> targets)) continue;
-                // The native camera switches the canopy and frame as a pair. Extra LOD children have no
-                // LODGroup here and would stay visible over the profiled glass, including in the pilot view.
-                if (tier != 0 && (meshName == "Canopy" || meshName == "Canopy_Frame")) continue;
+                if (tier != 0 || !byMeshName.TryGetValue(meshName, out List<MeshFilter> targets)) continue;
 
                 var mesh = new Mesh
                 {
-                    name = "BS_Skylark_" + meshName + "_T" + tier,
+                    name = "BS_Skylark_" + meshName + "_T0",
                     hideFlags = HideFlags.DontUnloadUnusedAsset
                 };
                 if (vertexCount > 65535) mesh.indexFormat = IndexFormat.UInt32;
@@ -1661,40 +1658,12 @@ internal static class SkylarkAirframeMeshes
                 mesh.RecalculateBounds();
                 mesh.RecalculateTangents();
 
-                if (tier == 0)
+                foreach (MeshFilter filter in targets)
                 {
-                    for (int t = 0; t < targets.Count; t++)
-                    {
-                        MeshFilter filter = targets[t];
-                        if (!filter.name.EndsWith("_LOD", StringComparison.Ordinal))
-                            OriginalMeshes[filter.transform] = filter.sharedMesh;
-                        filter.sharedMesh = mesh;
-                    }
-                    applied++;
+                    if (!filter.name.EndsWith("_LOD", StringComparison.Ordinal)) OriginalMeshes[filter.transform] = filter.sharedMesh;
+                    filter.sharedMesh = mesh;
                 }
-                else if (tier == 1)
-                {
-                    for (int t = 0; t < targets.Count; t++)
-                    {
-                        Transform parent = targets[t].transform;
-                        string midName = "LodMid_" + parent.name;
-                        if (nodes.ContainsKey(midName)) continue;
-                        nodes[midName] = AttachLodChild(midName, parent, parent, mesh, Vector3.zero, Quaternion.identity, Vector3.one);
-                    }
-                    applied++;
-                }
-                else if (tier == 2)
-                {
-                    for (int t = 0; t < targets.Count; t++)
-                    {
-                        Transform sourceNode = targets[t].transform;
-                        string farName = sourceNode.name == "SkylarkVisuals" ? "BS_Skylark_LOD" : sourceNode.name + "_LOD";
-                        if (nodes.ContainsKey(farName)) continue;
-                        nodes[farName] = AttachLodChild(farName, sourceNode.parent, sourceNode, mesh,
-                            sourceNode.localPosition, sourceNode.localRotation, sourceNode.localScale);
-                    }
-                    applied++;
-                }
+                applied++;
             }
 
             string msg = "[Skylark] airframe meshes applied: " + applied;
@@ -1708,243 +1677,5 @@ internal static class SkylarkAirframeMeshes
             if (AircraftModule.Log != null) AircraftModule.Log.LogWarning(msg);
             else Debug.LogWarning(msg);
         }
-    }
-
-    private static Transform AttachLodChild(string name, Transform parent, Transform styleSource, Mesh mesh,
-        Vector3 localPosition, Quaternion localRotation, Vector3 localScale)
-    {
-        var go = new GameObject(name) { layer = styleSource.gameObject.layer };
-        Transform t = go.transform;
-        t.SetParent(parent, false);
-        t.SetLocalPositionAndRotation(localPosition, localRotation);
-        t.localScale = localScale;
-        go.AddComponent<MeshFilter>().sharedMesh = mesh;
-        MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-        if (styleSource.TryGetComponent(out Renderer srcRenderer) && srcRenderer != null)
-        {
-            renderer.sharedMaterials = srcRenderer.sharedMaterials;
-            renderer.receiveShadows = srcRenderer.receiveShadows;
-        }
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        return t;
-    }
-}
-
-// Builds procedural fracture bulkheads, torn spars, severed HV conduit stubs and per-duct scorch plates.
-// Every piece is initially inactive (zero draw calls while intact) and revealed by SkylarkDamage when a joint
-// separates or a duct takes heavy battle damage.
-internal static class SkylarkWreckArt
-{
-    internal sealed class Result
-    {
-        internal readonly List<SkylarkDamage.SeamCap> Seams = new List<SkylarkDamage.SeamCap>();
-        internal readonly GameObject[] DuctScorch = new GameObject[4];
-    }
-
-    private static void PairX(SkylarkMeshKit.Builder b, float x, float y, float z, Vector3 size) =>
-        b.Box(new Vector3(-x, y, z), size).Box(new Vector3(x, y, z), size);
-
-    private static void BeamAndCable(SkylarkMeshKit.Builder b, Vector3 forePos, Vector3 foreSize,
-        Vector3 aftPos, Vector3 aftSize, float cableHalfX, float cableY, float cableZ, float cableRadius, int cableSides) => b
-        .Box(forePos, foreSize)
-        .Box(aftPos, aftSize)
-        .Cylinder(new Vector3(-cableHalfX, cableY, cableZ), new Vector3(cableHalfX, cableY, cableZ), cableRadius, cableRadius, cableSides);
-
-    internal static Result Build(Aircraft aircraft, Dictionary<string, Transform> nodes)
-    {
-        var result = new Result();
-        Transform root = aircraft.transform;
-        float size = SkylarkTemplate.Scale / 1.15f;
-        AeroPart rootPart = aircraft.GetComponent<AeroPart>();
-
-        AeroPart PartOf(string nodeName) =>
-            nodes.TryGetValue(nodeName, out Transform node) && node != null ? node.GetComponentInParent<AeroPart>(true) : null;
-
-        void AddSeam(string key, AeroPart parentPart, AeroPart childPart, Vector3 aircraftPoint,
-            System.Action<SkylarkMeshKit.Builder> buildCap, System.Action<SkylarkMeshKit.Builder> buildSpar,
-            bool sparOnParent = true, bool sparOnChild = true)
-        {
-            if (parentPart == null || childPart == null || parentPart == childPart) return;
-            Vector3 world = root.TransformPoint(aircraftPoint * size);
-            Transform parentAnchor = AttachGroup("Wreck_" + key + "_Parent", root, parentPart.transform, world, size, buildCap, sparOnParent ? buildSpar : null);
-            Transform childAnchor = AttachGroup("Wreck_" + key + "_Child", root, childPart.transform, world, size, buildCap, sparOnChild ? buildSpar : null);
-            parentAnchor.gameObject.SetActive(false);
-            childAnchor.gameObject.SetActive(false);
-
-            Vector3 parentLocal = parentPart.transform.InverseTransformPoint(world);
-            Vector3 childLocal = childPart.transform.InverseTransformPoint(world);
-            result.Seams.Add(new SkylarkDamage.SeamCap
-            {
-                Visual = parentAnchor.gameObject,
-                Owner = parentPart,
-                Neighbor = childPart,
-                OwnerAnchor = parentLocal,
-                NeighborAnchor = childLocal
-            });
-            result.Seams.Add(new SkylarkDamage.SeamCap
-            {
-                Visual = childAnchor.gameObject,
-                Owner = childPart,
-                Neighbor = parentPart,
-                OwnerAnchor = childLocal,
-                NeighborAnchor = parentLocal
-            });
-        }
-
-        AeroPart cockpit = PartOf("Fuselage_Cockpit");
-        AeroPart nose = PartOf("Fuselage_Nose");
-        AeroPart radome = PartOf("Fuselage_Radome");
-        AeroPart engine = PartOf("Fuselage_Engine");
-        AeroPart tail = PartOf("Fuselage_Tail");
-
-        // 1. Center <-> Cockpit pressure bulkhead and spine harness
-        AddSeam("CockpitCenter", rootPart, cockpit, new Vector3(0f, -.14f, -.29f),
-            cap => cap.Box(new Vector3(0f, .02f, 0f), new Vector3(1.24f, .64f, .05f))
-                .Box(new Vector3(0f, -.22f, 0f), new Vector3(.76f, .24f, .06f)),
-            spar => { PairX(spar, .36f, .08f, 0f, new Vector3(.06f, .22f, .22f)); spar.Box(new Vector3(0f, -.24f, 0f), new Vector3(.42f, .05f, .20f)); });
-
-        // 2. Cockpit <-> Nose forward pressure bulkhead
-        AddSeam("NoseCockpit", cockpit, nose, new Vector3(0f, -.10f, 2.82f),
-            cap => cap.Box(new Vector3(0f, .02f, 0f), new Vector3(1.06f, .54f, .05f))
-                .Box(new Vector3(0f, -.18f, 0f), new Vector3(.64f, .20f, .06f)),
-            spar => PairX(spar, .30f, .05f, 0f, new Vector3(.05f, .18f, .18f)));
-
-        // 3. Nose <-> Radome (Internal_Radar + bulkhead reveal on Nose; charred mounting collar on both faces, torn lugs on the Radome)
-        AddSeam("Radome", nose, radome, new Vector3(0f, -.13f, 4.31f),
-            cap => cap.HollowRing(Vector3.zero, Vector3.forward, .18f, .27f, .05f, 10),
-            spar => PairX(spar, .18f, 0f, -.03f, new Vector3(.04f, .08f, .10f)), sparOnParent: false);
-
-        // Thin joints (LERX root, hinge lines) cap as charred strips along a polyline of aircraft-frame points.
-        void AddStrip(string key, AeroPart parentPart, AeroPart childPart, params Vector3[] line)
-        {
-            Vector3 origin = (line[0] + line[line.Length - 1]) * .5f;
-            AddSeam(key, parentPart, childPart, origin, cap =>
-            {
-                for (int i = 1; i < line.Length; i++)
-                    cap.Box((line[i - 1] + line[i]) * .5f - origin, new Vector3(.05f, .05f, Vector3.Distance(line[i - 1], line[i])),
-                        Quaternion.LookRotation(line[i] - line[i - 1]));
-            }, null);
-        }
-
-        // 4. Center <-> Engine firewall
-        AddSeam("CenterEngine", rootPart, engine, new Vector3(0f, .06f, -1.90f),
-            cap => cap.Box(new Vector3(0f, .04f, 0f), new Vector3(1.20f, .76f, .05f))
-                .HollowRing(new Vector3(0f, .03f, 0f), Vector3.forward, .24f, .36f, .06f, 12),
-            spar => PairX(spar, .44f, .10f, 0f, new Vector3(.06f, .26f, .22f)));
-
-        // 5. Engine <-> Tail exhaust bulkhead
-        AddSeam("EngineTail", engine, tail, new Vector3(0f, .10f, -3.62f),
-            cap => cap.Box(new Vector3(0f, .02f, 0f), new Vector3(.84f, .50f, .05f))
-                .HollowRing(new Vector3(-.22f, -.02f, 0f), Vector3.forward, .07f, .12f, .06f, 10)
-                .HollowRing(new Vector3(.22f, -.02f, 0f), Vector3.forward, .07f, .12f, .06f, 10),
-            spar => PairX(spar, .30f, .06f, 0f, new Vector3(.045f, .16f, .18f)));
-
-        foreach (string side in new[] { "L", "R" })
-        {
-            float sign = side == "L" ? -1f : 1f;
-            AeroPart wing = PartOf("Wing_" + side);
-            AeroPart sidepod = PartOf("Sidepod_" + side);
-            AeroPart canard = PartOf("Canard_" + side);
-            AeroPart arm = PartOf("Arm_R" + side);
-            AeroPart fin = PartOf("Fin_" + side);
-            AeroPart endplate = PartOf("Endplate_" + side);
-            AeroPart intake = PartOf("Intake_" + side);
-
-            // 6-9. Wing, sidepod, canard, and rear arm roots
-            AddSeam("Wing_" + side, rootPart, wing, new Vector3(sign * .88f, .31f, -.69f),
-                cap => cap.Box(Vector3.zero, new Vector3(.05f, .13f, 1.85f)),
-                spar => BeamAndCable(spar, new Vector3(0f, .01f, .42f), new Vector3(.26f, .065f, .07f),
-                    new Vector3(0f, -.01f, -.38f), new Vector3(.26f, .055f, .07f), .11f, .01f, .04f, .018f, 6));
-            AddSeam("Sidepod_" + side, rootPart, sidepod, new Vector3(sign * .78f, -.20f, -.68f),
-                cap => cap.Box(Vector3.zero, new Vector3(.05f, .34f, 2.20f)),
-                spar => BeamAndCable(spar, new Vector3(0f, .06f, .45f), new Vector3(.22f, .08f, .08f),
-                    new Vector3(0f, -.06f, -.45f), new Vector3(.22f, .08f, .08f), .10f, 0f, -.05f, .022f, 6));
-            AddSeam("Canard_" + side, nose, canard, new Vector3(sign * .48f, .14f, 3.04f),
-                cap => cap.Box(Vector3.zero, new Vector3(.05f, .18f, .76f)),
-                spar => BeamAndCable(spar, new Vector3(0f, 0f, .14f), new Vector3(.24f, .09f, .10f),
-                    new Vector3(0f, 0f, -.16f), new Vector3(.22f, .07f, .08f), .12f, .02f, 0f, .024f, 8));
-            AddSeam("Arm_" + side, engine, arm, new Vector3(sign * .48f, .44f, -3.02f),
-                cap => cap.Box(Vector3.zero, new Vector3(.05f, .20f, .74f)),
-                spar => BeamAndCable(spar, new Vector3(0f, 0f, .16f), new Vector3(.24f, .09f, .10f),
-                    new Vector3(0f, 0f, -.14f), new Vector3(.22f, .07f, .08f), .12f, .02f, 0f, .024f, 8));
-
-            // 10. V-Tail fin roots
-            Quaternion finRot = Quaternion.Euler(0f, 0f, -sign * 42f);
-            AddSeam("Fin_" + side, tail, fin, new Vector3(sign * .25f, .34f, -4.18f),
-                cap => cap.Box(Vector3.zero, new Vector3(.07f, .05f, .92f), finRot),
-                spar => spar.Box(new Vector3(0f, .02f, .18f), new Vector3(.03f, .22f, .06f), finRot)
-                    .Box(new Vector3(0f, .02f, -.22f), new Vector3(.03f, .20f, .05f), finRot));
-
-            // 11. Wingtip endplate seams
-            AddSeam("Wingtip_" + side, wing, endplate, new Vector3(sign * 3.88f, .31f, -1.68f),
-                cap => cap.Box(Vector3.zero, new Vector3(.03f, .07f, .76f)),
-                spar => spar.Box(new Vector3(0f, 0f, .16f), new Vector3(.16f, .028f, .04f))
-                    .Box(new Vector3(0f, 0f, -.16f), new Vector3(.16f, .028f, .04f)));
-
-            // 12. Dorsal intake scoops
-            AddSeam("Intake_" + side, rootPart, intake, new Vector3(sign * .65f, .44f, -1.10f),
-                cap => cap.Box(Vector3.zero, new Vector3(.28f, .24f, .05f)),
-                spar => spar.Box(new Vector3(0f, .10f, 0f), new Vector3(.24f, .035f, .18f))
-                    .Box(new Vector3(0f, -.10f, 0f), new Vector3(.24f, .035f, .18f)));
-
-            // 13-16. LERX root along the cockpit side, then the flap, elevon and ruddervator hinge lines (measured on the art).
-            Vector3 P(float x, float y, float z) => new Vector3(sign * x, y, z);
-            AddStrip("LERX_" + side, cockpit, PartOf("LERX_" + side), P(.768f, .27f, .29f), P(.65f, .27f, 1.55f), P(.354f, .272f, 2.81f));
-            AddStrip("Flap_" + side, wing, PartOf("Flap_" + side), P(1.484f, .273f, -1.502f), P(1.036f, .303f, -1.425f));
-            AddStrip("Elevon_" + side, wing, PartOf("Elevon_" + side), P(3.875f, .315f, -1.954f), P(1.529f, .315f, -1.522f));
-            AddStrip("Ruddervator_" + side, fin, PartOf("Ruddervator_" + side), P(.349f, .441f, -4.564f), P(1.045f, 1.565f, -5.096f));
-        }
-
-        // Per-duct battle-damage scorch plates attached to each Duct_<FL|FR|RL|RR> so damaged ducts visibly scar.
-        string[] suffixes = { "FL", "FR", "RL", "RR" };
-        for (int d = 0; d < suffixes.Length; d++)
-        {
-            if (!nodes.TryGetValue("Duct_" + suffixes[d], out Transform duct) || duct == null) continue;
-            Transform plate = SkylarkMeshKit.Part("Wreck_DuctDmg_" + suffixes[d], duct, SkylarkMeshKit.CharredComposite, duct.gameObject.layer, scorch =>
-            {
-                for (int k = 0; k < 4; k++)
-                {
-                    float ang = (k * 1.45f + d * .7f);
-                    float zMid = k % 2 == 0 ? -.02f : -.11f;
-                    float r = SkylarkDucts.SkinRadiusAt(ang, zMid) + .004f;
-                    var radial = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f);
-                    var tangent = new Vector3(-radial.y, radial.x, 0f);
-                    Vector3 center = radial * r + Vector3.forward * zMid;
-                    scorch.Quad(
-                        center - tangent * .18f + Vector3.forward * .07f,
-                        center + tangent * .18f + Vector3.forward * .06f,
-                        center + tangent * .15f - Vector3.forward * .08f,
-                        center - tangent * .16f - Vector3.forward * .07f,
-                        radial);
-                }
-            }, castShadows: false);
-            plate.gameObject.SetActive(false);
-            result.DuctScorch[d] = plate.gameObject;
-        }
-
-        return result;
-    }
-
-    private static Transform AttachGroup(string name, Transform aircraft, Transform parent, Vector3 worldOrigin, float size,
-        System.Action<SkylarkMeshKit.Builder> buildCap, System.Action<SkylarkMeshKit.Builder> buildSpar)
-    {
-        Transform group = SkylarkTemplate.Empty(name, parent, worldOrigin);
-        group.rotation = aircraft.rotation;
-        group.localScale = Vector3.one * size;
-        int layer = group.gameObject.layer = parent.gameObject.layer;
-
-        if (buildCap != null)
-        {
-            var cap = new SkylarkMeshKit.Builder();
-            buildCap(cap);
-            if (!cap.IsEmpty) cap.Attach(name + "_Cap", group, SkylarkMeshKit.CharredComposite, layer, castShadows: false);
-        }
-        if (buildSpar != null)
-        {
-            var spar = new SkylarkMeshKit.Builder();
-            buildSpar(spar);
-            if (!spar.IsEmpty) spar.Attach(name + "_Spar", group, SkylarkMeshKit.TornSpar, layer, castShadows: false);
-        }
-        return group;
     }
 }

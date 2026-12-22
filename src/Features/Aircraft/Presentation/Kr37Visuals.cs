@@ -18,6 +18,7 @@ internal enum Kr37LiveryKind
 
 internal static class Kr37Visuals
 {
+    internal const string InternalsBundle = "BoscaliSummer.KR37Rosomakha.internals.bundle";
     private const string NativeSkinShader = "Shader Graphs/AircraftSkin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
 
@@ -180,8 +181,6 @@ internal static class Kr37Visuals
         Transform root = aircraft.transform;
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             if (r != null) r.enabled = false;
-        foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
         foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
             if (c != null) c.enabled = false;
 
@@ -190,10 +189,6 @@ internal static class Kr37Visuals
         art.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         // Scale the authored meshes and anchors together before the game binds physics and cockpit systems.
         art.transform.localScale = Vector3.one * Kr37Domain.AirframeScale;
-
-        // Destroy root-level LODGroup on KR37Art so per-AeroPart 2-level LODGroups do not trigger duplicate-registration errors.
-        foreach (LODGroup artLod in art.GetComponents<LODGroup>())
-            if (artLod != null) Object.DestroyImmediate(artLod);
 
         foreach (Transform t in art.GetComponentsInChildren<Transform>(true))
         {
@@ -207,76 +202,44 @@ internal static class Kr37Visuals
         {
             art.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         }
+        AirframeInternals.Install(InternalsBundle, "KR37_Skin", art.transform, nodes);
 
         foreach (Collider c in art.GetComponentsInChildren<Collider>(true))
             if (c != null) Object.DestroyImmediate(c);
-
-        foreach (Transform t in nodes.Values)
-        {
-            if (t == null) continue;
-            if (t.name.EndsWith("_Collider", StringComparison.Ordinal) ||
-                t.name.EndsWith("_LOD", StringComparison.Ordinal))
-            {
-                if (t.TryGetComponent(out Renderer r) && r != null) r.enabled = false;
-            }
-        }
 
         return nodes;
     }
 
     internal static void RefitMaterials(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
-        var skinList = new List<Renderer>();
-        var skinSet = new HashSet<Renderer>();
+        var skins = new List<Renderer>();
+        var slots = new List<byte>();
         foreach (Transform t in nodes.Values)
         {
-            if (t == null || t.name.EndsWith("_Collider", StringComparison.Ordinal)) continue;
-            if (!t.TryGetComponent(out Renderer r) || r == null || r.sharedMaterial == null) continue;
-            if (!r.sharedMaterial.name.StartsWith("KR37_Skin", StringComparison.Ordinal)) continue;
-            if (skinSet.Add(r)) skinList.Add(r);
+            if (t == null || !t.TryGetComponent(out Renderer r)) continue;
+            int slot = Array.FindIndex(r.sharedMaterials, m => m != null && m.name.StartsWith("KR37_Skin", StringComparison.Ordinal));
+            if (slot < 0) continue;
+            skins.Add(r);
+            slots.Add((byte)slot);
         }
 
-        if (skinList.Count == 0)
+        if (skins.Count == 0)
         {
             Debug.LogWarning("[KR37] No KR37_Skin renderers found on bundle prefab.");
             return;
         }
 
-        EnsureLiveryMaterials(aircraft, skinList[0].sharedMaterial);
+        EnsureLiveryMaterials(aircraft, skins[0].sharedMaterials[slots[0]]);
 
-        Material defaultSkin = GetLiveryMaterial(Kr37LiveryKind.Default);
-        if (defaultSkin != null)
+        for (int i = 0; i < skins.Count; i++)
         {
-            for (int i = 0; i < skinList.Count; i++)
-                skinList[i].sharedMaterial = defaultSkin;
+            Material[] worn = skins[i].sharedMaterials;
+            worn[slots[i]] = GetLiveryMaterial(Kr37LiveryKind.Default);
+            skins[i].sharedMaterials = worn;
         }
 
-        var ownedByPart = new Dictionary<UnitPart, List<Renderer>>();
-        for (int i = 0; i < skinList.Count; i++)
-        {
-            UnitPart owner = skinList[i].GetComponentInParent<UnitPart>(true);
-            if (owner == null) continue;
-            if (!ownedByPart.TryGetValue(owner, out List<Renderer> list))
-                ownedByPart[owner] = list = new List<Renderer>();
-            list.Add(skinList[i]);
-        }
-
-        foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
-        {
-            if (part == null) continue;
-            List<Renderer> ownedList = ownedByPart.TryGetValue(part, out List<Renderer> found) ? found : new List<Renderer>();
-            part.damageMaterial = new DamageMaterial
-            {
-                threshold = 100f,
-                renderers = ownedList,
-                indices = new byte[ownedList.Count],
-            };
-            Kr37PartMaterials cleanup = part.gameObject.AddComponent<Kr37PartMaterials>();
-            cleanup.Configure(ownedList.ToArray());
-        }
-
-        Kr37LiverySwapper swapper = aircraft.gameObject.AddComponent<Kr37LiverySwapper>();
-        swapper.Configure(skinList.ToArray());
+        AirframeSkin.Wire(aircraft, skins, slots);
+        aircraft.gameObject.AddComponent<Kr37LiverySwapper>();
     }
 
     internal static Material FindDonorAircraftSkin(Aircraft aircraft)
@@ -308,17 +271,6 @@ internal static class Kr37Visuals
         int idx = (int)kind;
         if (liveryTextures != null && idx >= 0 && idx < liveryTextures.Length) return liveryTextures[idx];
         return null;
-    }
-
-    internal static Texture2D GetDistressedPaint(Kr37LiveryKind kind)
-    {
-        string key = kind switch
-        {
-            Kr37LiveryKind.PalaMatteBlack => "KR37_Skin_PALA_BasecolorDmg",
-            Kr37LiveryKind.FactoryTwoTone => "KR37_Skin_Factory_BasecolorDmg",
-            _ => "KR37_Skin_BasecolorDmg",
-        };
-        return FindBundleTexture(key);
     }
 
     internal static Material BuildKrd9SkinMaterial(Aircraft donorAircraft)
@@ -354,7 +306,6 @@ internal static class Kr37Visuals
         bundleMaterials.TryGetValue("KR37_Skin_BDF", out Material bdfMat);
         bundleMaterials.TryGetValue("KR37_Skin_PALA", out Material palaMat);
         bundleMaterials.TryGetValue("KR37_Skin_Factory", out Material factoryMat);
-        bundleMaterials.TryGetValue("KR37_Skin_Dmg", out Material dmgMat);
 
         Texture baseTex = ResolveAuthoredTexture("KR37_Skin_Basecolor", authoredSkin, "_BaseMap");
         if (baseTex == null) baseTex = ResolveAuthoredTexture("KR37_Skin_Basecolor", authoredSkin, "_Basecolor");
@@ -363,10 +314,8 @@ internal static class Kr37Visuals
         Texture metalTex = ResolveAuthoredTexture("KR37_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
         Texture aoTex = ResolveAuthoredTexture("KR37_Skin_AO", authoredSkin, "_OcclusionMap");
 
-        Texture dmgBase = ResolveAuthoredTexture("KR37_Skin_BasecolorDmg", dmgMat, "_BaseMap");
-        if (dmgBase == null) dmgBase = baseTex;
-        Texture dmgNorm = ResolveAuthoredTexture("KR37_Skin_NormalDmg", dmgMat, "_BumpMap");
-        if (dmgNorm == null) dmgNorm = normalTex;
+        Texture scars = AirframeInternals.Map(InternalsBundle, "Damage");
+        Texture dmgNorm = AirframeInternals.Map(InternalsBundle, "NormalDmg");
 
         Texture2D bdfTex = ResolveAuthoredTexture("KR37_Skin_BDF_Basecolor", bdfMat, "_BaseMap") as Texture2D;
         Texture2D palaTex = ResolveAuthoredTexture("KR37_Skin_PALA_Basecolor", palaMat, "_BaseMap") as Texture2D;
@@ -406,9 +355,7 @@ internal static class Kr37Visuals
                 if (normalTex != null) mat.SetTexture("_Normal", normalTex);
                 if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
                 if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                Texture worn = GetDistressedPaint((Kr37LiveryKind)i);
-                if (worn == null) worn = dmgBase;
-                if (worn != null) mat.SetTexture("_BasecolorDmg", worn);
+                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
                 if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
                 ResetSkinScalars(mat);
             }
@@ -460,143 +407,19 @@ internal static class Kr37Visuals
     }
 }
 
-[DefaultExecutionOrder(100)]
-internal sealed class Kr37PartMaterials : MonoBehaviour
-{
-    private const float ExposedSkinHP = 55f;
-    [SerializeField] private Renderer[] renderers;
-    private readonly List<Material> owned = new List<Material>();
-    private UnitPart part;
-    private Texture2D cleanPaint;
-    private Texture2D distressedPaint;
-    private bool exposed;
-
-    internal void Configure(Renderer[] value) => renderers = value;
-
-    private void Awake()
-    {
-        part = GetComponent<UnitPart>();
-        if (part == null || renderers == null) return;
-        DamageMaterial damage = part.damageMaterial;
-        damage.renderers = new List<Renderer>(renderers);
-        damage.indices = new byte[renderers.Length];
-        RebuildOwnedMaterials();
-        part.onApplyDamage += OnDamage;
-        part.OnDetach += OnSeparation;
-        enabled = false;
-    }
-
-    internal void RebuildOwnedMaterials()
-    {
-        ReleaseOwned();
-        if (renderers == null || part == null) return;
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer r = renderers[i];
-            if (r == null) continue;
-            Material material = r.material;
-            if (material != null)
-            {
-                if (material.HasProperty("_HitPoints")) material.SetFloat("_HitPoints", part.hitPoints);
-                owned.Add(material);
-            }
-        }
-        // A livery callback can precede this part's late Awake.
-        if (cleanPaint != null) ApplyFinish();
-    }
-
-    internal void ApplyLiveryTexture(Texture2D tex, Texture2D distressed)
-    {
-        if (tex == null) return;
-        cleanPaint = tex;
-        distressedPaint = distressed;
-        ApplyFinish();
-    }
-
-    // The native shader fades damage under the opaque livery. Once a panel is
-    // badly damaged, put that livery's distressed paint into both paint inputs.
-    // The normal damage response and aircraft HP remain native.
-    private void ApplyFinish()
-    {
-        if (part == null || cleanPaint == null) return;
-        exposed = part.hitPoints <= ExposedSkinHP || part.IsDetached();
-        Texture2D tex = exposed && distressedPaint != null ? distressedPaint : cleanPaint;
-        Texture2D normal = Kr37Visuals.FindBundleTexture(exposed ? "KR37_Skin_NormalDmg" : "KR37_Skin_Normal");
-        for (int i = 0; i < owned.Count; i++)
-        {
-            Material m = owned[i];
-            if (m == null) continue;
-            if (m.HasProperty(ShaderIds.HitPoints)) m.SetFloat(ShaderIds.HitPoints, part.hitPoints);
-            if (normal != null && m.HasProperty("_Normal")) m.SetTexture("_Normal", normal);
-            if (distressedPaint != null && m.HasProperty("_BasecolorDmg")) m.SetTexture("_BasecolorDmg", distressedPaint);
-            if (m.HasProperty("_Basecolor")) m.SetTexture("_Basecolor", tex);
-            if (m.HasProperty(ShaderIds.Livery)) m.SetTexture(ShaderIds.Livery, tex);
-            if (m.HasProperty(ShaderIds.BaseMap)) m.SetTexture(ShaderIds.BaseMap, tex);
-            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0f);
-            if (m.HasProperty("_GlossMapScale")) m.SetFloat("_GlossMapScale", 0f);
-            if (m.HasProperty(ShaderIds.BaseColor)) m.SetColor(ShaderIds.BaseColor, Color.white);
-            if (m.HasProperty(ShaderIds.Color)) m.SetColor(ShaderIds.Color, Color.white);
-        }
-    }
-
-    private void OnDamage(UnitPart.OnApplyDamage hit)
-    {
-        if (!exposed && hit.hitPoints <= ExposedSkinHP) ApplyFinish();
-        enabled = !hit.detached && hit.hitPoints < 100f;
-    }
-
-    private void OnSeparation(UnitPart detached)
-    {
-        // OnDetach also fires when a part further up breaks; only this section's own break scars it.
-        if (!part.attachInfo.Broken) return;
-        if (!exposed) ApplyFinish();
-        enabled = false;
-    }
-
-    // Repair restores HP without firing onApplyDamage. Only damaged, attached
-    // sections need to observe it. The pristine plane has no per-part updates.
-    private void LateUpdate()
-    {
-        if (part == null || part.IsDetached()) { enabled = false; return; }
-        if (part.hitPoints < 100f) return;
-        ApplyFinish();
-        enabled = false;
-    }
-
-    private void ReleaseOwned()
-    {
-        for (int i = 0; i < owned.Count; i++)
-            if (owned[i] != null) Object.Destroy(owned[i]);
-        owned.Clear();
-    }
-
-    private void OnDestroy()
-    {
-        if (part != null)
-        {
-            part.onApplyDamage -= OnDamage;
-            part.OnDetach -= OnSeparation;
-        }
-        ReleaseOwned();
-    }
-}
-
 internal sealed class Kr37LiverySwapper : MonoBehaviour
 {
-    [SerializeField] private Renderer[] skinRenderers;
     private Aircraft aircraft;
-    private Kr37PartMaterials[] partMaterials;
+    private AirframeSkin[] parts;
     private LiveryKey lastAppliedKey;
     private bool hasApplied;
 
     internal Kr37LiveryKind Current { get; private set; } = Kr37LiveryKind.BdfDigitalGrey;
 
-    internal void Configure(Renderer[] renderers) => skinRenderers = renderers;
-
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
-        partMaterials = GetComponentsInChildren<Kr37PartMaterials>(true);
+        parts = GetComponentsInChildren<AirframeSkin>(true);
     }
 
     private void Start() => SyncFromNetworkKey();
@@ -651,120 +474,8 @@ internal sealed class Kr37LiverySwapper : MonoBehaviour
     {
         Current = kind;
         Texture2D tex = Kr37Visuals.GetLiveryTexture(kind);
-        if (tex != null && partMaterials != null && partMaterials.Length > 0)
-        {
-            Texture2D distressed = Kr37Visuals.GetDistressedPaint(kind);
-            for (int i = 0; i < partMaterials.Length; i++)
-                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(tex, distressed);
-            return;
-        }
-
-        Material shared = Kr37Visuals.GetLiveryMaterial(kind);
-        if (shared != null && skinRenderers != null)
-        {
-            for (int i = 0; i < skinRenderers.Length; i++)
-                if (skinRenderers[i] != null) skinRenderers[i].sharedMaterial = shared;
-        }
-    }
-}
-
-// Stock NavLights records on the KR-37's own anchors, in the Sv78Lights pattern: a lens with the
-// donor's materials and a small glow. Each record names its part, so a lost wingtip or boom goes dark.
-internal static class Kr37Lights
-{
-    internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
-    {
-        NavLights manager = aircraft.GetComponentInChildren<NavLights>(true);
-        if (manager == null || manager.navLights == null) return;
-        NavLights.NavLight[] original = manager.navLights;
-        NavLights.NavLight left = Find(original, "navLight_L");
-        NavLights.NavLight right = Find(original, "navLight_R");
-        NavLights.NavLight gear = Find(original, "gearLight_F");
-        // The donor wingtip glows sit inside the KR-37 wing. The gear light already rides the rebound nose leg.
-        foreach (NavLights.NavLight record in original)
-            if (record != null && record != gear && record.objects != null)
-                foreach (GameObject effect in record.objects)
-                    if (effect != null) effect.SetActive(false);
-
-        var records = new List<NavLights.NavLight>(4);
-        if (gear != null)
-        {
-            gear.part = gear.renderer.GetComponentInParent<UnitPart>(true);
-            // InstallModel hid every donor renderer, this glow among them (SkylarkLights does the same).
-            if (gear.objects != null)
-                foreach (GameObject effect in gear.objects)
-                    if (effect != null)
-                        foreach (Renderer r in effect.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
-            records.Add(gear);
-        }
-        Mesh lens = Lens();
-        Add(records, aircraft, nodes, "NavLight_Port", left, lens, new Color(1f, 0.05f, 0.02f));
-        Add(records, aircraft, nodes, "NavLight_Stbd", right, lens, new Color(0.02f, 1f, 0.12f));
-        Add(records, aircraft, nodes, "NavLight_Tail", gear ?? left, lens, new Color(1f, 0.94f, 0.83f));
-        manager.aircraft = aircraft;
-        manager.navLights = records.ToArray();
-    }
-
-    private static NavLights.NavLight Find(NavLights.NavLight[] records, string name)
-    {
-        foreach (NavLights.NavLight record in records)
-            if (record != null && record.renderer != null && string.Equals(record.renderer.name, name, StringComparison.OrdinalIgnoreCase))
-                return record;
-        return null;
-    }
-
-    private static void Add(List<NavLights.NavLight> records, Aircraft aircraft, Dictionary<string, Transform> nodes,
-        string anchorName, NavLights.NavLight donor, Mesh mesh, Color color)
-    {
-        if (donor == null || !nodes.TryGetValue(anchorName, out Transform anchor) || anchor == null) return;
-        var go = new GameObject("Kr37Lamp_" + anchorName) { layer = anchor.gameObject.layer };
-        go.transform.SetParent(anchor, false);
-        go.transform.rotation = Quaternion.LookRotation(aircraft.transform.up, aircraft.transform.forward);
-        go.transform.localScale = Vector3.one * 0.022f;
-        go.AddComponent<MeshFilter>().sharedMesh = mesh;
-        MeshRenderer lens = go.AddComponent<MeshRenderer>();
-        lens.sharedMaterial = donor.renderer.sharedMaterial;
-        lens.shadowCastingMode = ShadowCastingMode.Off;
-        lens.receiveShadows = false;
-
-        var point = new GameObject("Kr37NavGlow_" + anchorName);
-        point.transform.SetParent(anchor, false);
-        Light light = point.AddComponent<Light>();
-        light.type = LightType.Point;
-        light.color = color;
-        light.intensity = 0.45f;
-        light.range = 1.6f;
-        light.shadows = LightShadows.None;
-        point.SetActive(false);
-
-        records.Add(new NavLights.NavLight
-        {
-            renderer = lens,
-            objects = new[] { point },
-            litMaterial = donor.litMaterial,
-            part = anchor.GetComponentInParent<UnitPart>(true),
-            controlState = NavLights.ControlledState.Auto,
-        });
-    }
-
-    // A low cone (apex on +z), the same lens Sv78Lights builds.
-    private static Mesh Lens()
-    {
-        const int count = 12;
-        var vertices = new Vector3[count + 1];
-        var triangles = new int[count * 3];
-        vertices[0] = new Vector3(0f, 0f, 0.42f);
-        for (int i = 0; i < count; i++)
-        {
-            float a = i * Mathf.PI * 2f / count;
-            vertices[i + 1] = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
-            triangles[i * 3] = 0;
-            triangles[i * 3 + 1] = i + 1;
-            triangles[i * 3 + 2] = (i + 1) % count + 1;
-        }
-        var mesh = new Mesh { name = "Kr37LightLens", vertices = vertices, triangles = triangles };
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        return mesh;
+        if (tex == null) return;
+        foreach (AirframeSkin part in parts)
+            if (part != null) part.Paint(tex);
     }
 }

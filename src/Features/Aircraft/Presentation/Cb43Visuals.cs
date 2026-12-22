@@ -18,6 +18,7 @@ internal enum Cb43LiveryKind
 
 internal static class Cb43Visuals
 {
+    internal const string InternalsBundle = "BoscaliSummer.CB43Petrel.internals.bundle";
     private const string NativeSkinShader = "Shader Graphs/AircraftSkin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
     private const int LiveryCount = 5;
@@ -28,7 +29,6 @@ internal static class Cb43Visuals
     private static readonly Dictionary<string, Material> bundleMaterials = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
     private static Material[] liveryMaterials;
     private static Texture2D[] liveryTextures;
-    private static Texture2D[] liveryDamageTextures;
     private static Sprite cachedMapIcon;
     private static Sprite cachedStoresProfile;
     private static Sprite cachedAirframeDiagram;
@@ -53,7 +53,6 @@ internal static class Cb43Visuals
             liveryMaterials = null;
         }
         liveryTextures = null;
-        liveryDamageTextures = null;
         cachedMapIcon = null;
         cachedStoresProfile = null;
         cachedAirframeDiagram = null;
@@ -166,8 +165,6 @@ internal static class Cb43Visuals
         Transform root = aircraft.transform;
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             if (r != null) r.enabled = false;
-        foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
         foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
             if (c != null) c.enabled = false;
 
@@ -176,15 +173,13 @@ internal static class Cb43Visuals
         art.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         art.transform.localScale = Vector3.one;
 
-        foreach (LODGroup artLod in art.GetComponents<LODGroup>())
-            if (artLod != null) Object.DestroyImmediate(artLod);
-
         foreach (Transform t in art.GetComponentsInChildren<Transform>(true))
         {
             if (t == null) continue;
             t.gameObject.layer = root.gameObject.layer;
             if (!nodes.ContainsKey(t.name)) nodes.Add(t.name, t);
         }
+        AirframeInternals.Install(InternalsBundle, "CB43_Skin", art.transform, nodes);
 
         foreach (Collider c in art.GetComponentsInChildren<Collider>(true))
             if (c != null) Object.DestroyImmediate(c);
@@ -195,13 +190,6 @@ internal static class Cb43Visuals
             if (t.name.StartsWith("Break_", StringComparison.Ordinal))
             {
                 t.gameObject.SetActive(false);
-                continue;
-            }
-            if (t.name.EndsWith("_Collider", StringComparison.Ordinal) ||
-                t.name.EndsWith("_LOD", StringComparison.Ordinal) ||
-                t.name.EndsWith("_LOD1", StringComparison.Ordinal))
-            {
-                if (t.TryGetComponent(out Renderer r) && r != null) r.enabled = false;
             }
         }
 
@@ -211,12 +199,12 @@ internal static class Cb43Visuals
     internal static void RefitMaterials(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         var skinList = new List<Renderer>(48);
-        var skinSet = new HashSet<Renderer>();
+        var skinSlots = new List<byte>(48);
         var pbrNonSkinSet = new HashSet<Material>();
 
         foreach (Transform t in nodes.Values)
         {
-            if (t == null || t.name.EndsWith("_Collider", StringComparison.Ordinal)) continue;
+            if (t == null) continue;
             if (!t.TryGetComponent(out Renderer r) || r == null) continue;
             Material[] mats = r.sharedMaterials;
             if (mats == null) continue;
@@ -226,7 +214,8 @@ internal static class Cb43Visuals
                 if (m == null) continue;
                 if (m.name.StartsWith("CB43_Skin", StringComparison.Ordinal))
                 {
-                    if (skinSet.Add(r)) skinList.Add(r);
+                    skinList.Add(r);
+                    skinSlots.Add((byte)i);
                 }
                 else if (m.name.StartsWith("CB43_Cockpit", StringComparison.Ordinal) ||
                          m.name.StartsWith("CB43_Mech", StringComparison.Ordinal))
@@ -255,34 +244,8 @@ internal static class Cb43Visuals
                 ReplaceSkinSlot(skinList[i], defaultSkin);
         }
 
-        var ownedByPart = new Dictionary<UnitPart, List<Renderer>>();
-        for (int i = 0; i < skinList.Count; i++)
-        {
-            UnitPart owner = skinList[i].GetComponentInParent<UnitPart>(true);
-            if (owner == null) continue;
-            if (!ownedByPart.TryGetValue(owner, out List<Renderer> list))
-                ownedByPart[owner] = list = new List<Renderer>();
-            list.Add(skinList[i]);
-        }
-
-        var partMatsList = new List<Cb43PartMaterials>(40);
-        foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
-        {
-            if (part == null) continue;
-            List<Renderer> ownedList = ownedByPart.TryGetValue(part, out List<Renderer> found) ? found : new List<Renderer>();
-            part.damageMaterial = new DamageMaterial
-            {
-                threshold = 100f,
-                renderers = ownedList,
-                indices = new byte[ownedList.Count],
-            };
-            Cb43PartMaterials cleanup = part.gameObject.AddComponent<Cb43PartMaterials>();
-            cleanup.Configure(ownedList.ToArray());
-            partMatsList.Add(cleanup);
-        }
-
-        Cb43LiverySwapper swapper = aircraft.gameObject.AddComponent<Cb43LiverySwapper>();
-        swapper.Configure(skinList.ToArray(), partMatsList.ToArray());
+        AirframeSkin.Wire(aircraft, skinList, skinSlots);
+        aircraft.gameObject.AddComponent<Cb43LiverySwapper>();
     }
 
     private static void ReplaceSkinSlot(Renderer r, Material skinMat)
@@ -350,15 +313,6 @@ internal static class Cb43Visuals
         return null;
     }
 
-    internal static Texture2D GetDistressedPaint(Cb43LiveryKind kind)
-    {
-        int idx = (int)kind;
-        if (liveryDamageTextures != null && idx >= 0 && idx < liveryDamageTextures.Length && liveryDamageTextures[idx] != null)
-            return liveryDamageTextures[idx];
-        Texture2D fall = FindBundleTexture("CB43_Skin_BDF_BasecolorDmg");
-        return fall != null ? fall : FindBundleTexture("CB43_Skin_BasecolorDmg");
-    }
-
     private static Texture2D ResolveTexture(string texName, Material fallbackMat, string fallbackProp)
     {
         Texture2D found = FindBundleTexture(texName);
@@ -376,35 +330,26 @@ internal static class Cb43Visuals
         Material donor = FindDonorAircraftSkin(aircraft);
         bundleMaterials.TryGetValue("CB43_Skin", out Material authoredSkin);
         if (authoredSkin == null && bundleSkin != null && bundleSkin != donor) authoredSkin = bundleSkin;
-        bundleMaterials.TryGetValue("CB43_Skin_Dmg", out Material dmgMat);
 
         Texture2D baseTex = ResolveTexture("CB43_Skin_BDF_Basecolor", authoredSkin, "_BaseMap");
         if (baseTex == null) baseTex = ResolveTexture("CB43_Skin_Basecolor", authoredSkin, "_BaseMap");
         Texture2D normalTex = ResolveTexture("CB43_Skin_Normal", authoredSkin, "_BumpMap");
         Texture2D metalTex = ResolveTexture("CB43_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
         Texture2D aoTex = ResolveTexture("CB43_Skin_AO", authoredSkin, "_OcclusionMap");
-        Texture2D dmgBase = ResolveTexture("CB43_Skin_BDF_BasecolorDmg", dmgMat, "_BaseMap");
-        if (dmgBase == null) dmgBase = ResolveTexture("CB43_Skin_BasecolorDmg", dmgMat, "_BaseMap");
-        if (dmgBase == null) dmgBase = baseTex;
-        Texture2D dmgNorm = ResolveTexture("CB43_Skin_NormalDmg", dmgMat, "_BumpMap");
-        if (dmgNorm == null) dmgNorm = normalTex;
+        Texture2D scars = AirframeInternals.Map(InternalsBundle, "Damage");
+        Texture2D dmgNorm = AirframeInternals.Map(InternalsBundle, "NormalDmg");
 
         liveryTextures = new Texture2D[LiveryCount];
-        liveryDamageTextures = new Texture2D[LiveryCount];
         liveryMaterials = new Material[LiveryCount];
 
         for (int i = 0; i < LiveryCount; i++)
         {
             string key = Cb43Domain.LiveryKeys[i];
             bundleMaterials.TryGetValue("CB43_Skin_" + key, out Material livMat);
-            bundleMaterials.TryGetValue("CB43_Skin_" + key + "_BasecolorDmg", out Material livDmgMat);
 
             Texture2D clean = ResolveTexture("CB43_Skin_" + key + "_Basecolor", livMat, "_BaseMap");
             if (clean == null) clean = baseTex;
-            Texture2D damaged = ResolveTexture("CB43_Skin_" + key + "_BasecolorDmg", livDmgMat, "_BaseMap");
-            if (damaged == null) damaged = dmgBase;
             liveryTextures[i] = clean;
-            liveryDamageTextures[i] = damaged;
 
             Material template = donor != null ? donor : (authoredSkin != null ? authoredSkin : bundleSkin);
             Material mat = template != null
@@ -421,7 +366,7 @@ internal static class Cb43Visuals
                 if (normalTex != null) mat.SetTexture("_Normal", normalTex);
                 if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
                 if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                if (damaged != null) mat.SetTexture("_BasecolorDmg", damaged);
+                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
                 if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
                 ResetSkinScalars(mat);
             }
@@ -470,142 +415,19 @@ internal static class Cb43Visuals
     }
 }
 
-[DefaultExecutionOrder(100)]
-internal sealed class Cb43PartMaterials : MonoBehaviour
-{
-    private const float ExposedSkinHp = 55f;
-    [SerializeField] private Renderer[] renderers;
-    private readonly List<Material> owned = new List<Material>();
-    private UnitPart part;
-    private Texture2D cleanPaint;
-    private Texture2D distressedPaint;
-    private bool exposed;
-
-    internal void Configure(Renderer[] value) => renderers = value;
-
-    private void Awake()
-    {
-        part = GetComponent<UnitPart>();
-        if (part == null || renderers == null) return;
-        DamageMaterial damage = part.damageMaterial;
-        damage.renderers = new List<Renderer>(renderers);
-        damage.indices = new byte[renderers.Length];
-        RebuildOwnedMaterials();
-        part.onApplyDamage += OnDamage;
-        part.OnDetach += OnSeparation;
-        enabled = false;
-    }
-
-    internal void RebuildOwnedMaterials()
-    {
-        ReleaseOwned();
-        if (renderers == null || part == null) return;
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer r = renderers[i];
-            if (r == null) continue;
-            Material[] mats = r.materials;
-            if (mats == null) continue;
-            for (int j = 0; j < mats.Length; j++)
-            {
-                Material m = mats[j];
-                if (m == null || !m.name.StartsWith("CB43_Skin", StringComparison.Ordinal)) continue;
-                if (m.HasProperty(ShaderIds.HitPoints)) m.SetFloat(ShaderIds.HitPoints, part.hitPoints);
-                owned.Add(m);
-            }
-        }
-        if (cleanPaint != null) ApplyFinish();
-    }
-
-    internal void ApplyLiveryTexture(Texture2D clean, Texture2D distressed)
-    {
-        if (clean == null) return;
-        cleanPaint = clean;
-        distressedPaint = distressed;
-        ApplyFinish();
-    }
-
-    private void ApplyFinish()
-    {
-        if (part == null || cleanPaint == null) return;
-        exposed = part.hitPoints <= ExposedSkinHp || part.IsDetached();
-        Texture2D tex = exposed && distressedPaint != null ? distressedPaint : cleanPaint;
-        Texture2D normal = Cb43Visuals.FindBundleTexture(exposed ? "CB43_Skin_NormalDmg" : "CB43_Skin_Normal");
-        for (int i = 0; i < owned.Count; i++)
-        {
-            Material m = owned[i];
-            if (m == null) continue;
-            if (m.HasProperty(ShaderIds.HitPoints)) m.SetFloat(ShaderIds.HitPoints, part.hitPoints);
-            if (normal != null && m.HasProperty("_Normal")) m.SetTexture("_Normal", normal);
-            if (distressedPaint != null && m.HasProperty("_BasecolorDmg")) m.SetTexture("_BasecolorDmg", distressedPaint);
-            if (m.HasProperty("_Basecolor")) m.SetTexture("_Basecolor", tex);
-            if (m.HasProperty(ShaderIds.Livery)) m.SetTexture(ShaderIds.Livery, tex);
-            if (m.HasProperty(ShaderIds.BaseMap)) m.SetTexture(ShaderIds.BaseMap, tex);
-            Cb43Visuals.ResetSkinScalars(m);
-            if (m.HasProperty(ShaderIds.HitPoints)) m.SetFloat(ShaderIds.HitPoints, part.hitPoints);
-        }
-    }
-
-    private void OnDamage(UnitPart.OnApplyDamage hit)
-    {
-        if (!exposed && hit.hitPoints <= ExposedSkinHp) ApplyFinish();
-        enabled = !hit.detached && hit.hitPoints < 100f;
-    }
-
-    private void OnSeparation(UnitPart detached)
-    {
-        if (part == null || !part.attachInfo.Broken) return;
-        if (!exposed) ApplyFinish();
-        enabled = false;
-    }
-
-    private void LateUpdate()
-    {
-        if (part == null || part.IsDetached()) { enabled = false; return; }
-        if (part.hitPoints < 100f) return;
-        ApplyFinish();
-        enabled = false;
-    }
-
-    private void ReleaseOwned()
-    {
-        for (int i = 0; i < owned.Count; i++)
-            if (owned[i] != null) Object.Destroy(owned[i]);
-        owned.Clear();
-    }
-
-    private void OnDestroy()
-    {
-        if (part != null)
-        {
-            part.onApplyDamage -= OnDamage;
-            part.OnDetach -= OnSeparation;
-        }
-        ReleaseOwned();
-    }
-}
-
 internal sealed class Cb43LiverySwapper : MonoBehaviour
 {
-    [SerializeField] private Renderer[] skinRenderers;
-    [SerializeField] private Cb43PartMaterials[] partMaterials;
     private Aircraft aircraft;
+    private AirframeSkin[] parts;
     private LiveryKey lastAppliedKey;
     private bool hasApplied;
 
     internal Cb43LiveryKind Current { get; private set; } = Cb43LiveryKind.BdfTacticalSlate;
 
-    internal void Configure(Renderer[] renderers, Cb43PartMaterials[] parts)
-    {
-        skinRenderers = renderers;
-        partMaterials = parts;
-    }
-
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
-        if (partMaterials == null || partMaterials.Length == 0)
-            partMaterials = GetComponentsInChildren<Cb43PartMaterials>(true);
+        parts = GetComponentsInChildren<AirframeSkin>(true);
     }
 
     private void Start() => SyncFromNetworkKey();
@@ -633,21 +455,9 @@ internal sealed class Cb43LiverySwapper : MonoBehaviour
         Current = kind;
 
         Texture2D clean = Cb43Visuals.GetLiveryTexture(kind);
-        Texture2D damaged = Cb43Visuals.GetDistressedPaint(kind);
-        if (partMaterials != null && partMaterials.Length > 0 && clean != null)
-        {
-            for (int i = 0; i < partMaterials.Length; i++)
-                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(clean, damaged);
-        }
-        else if (skinRenderers != null)
-        {
-            Material mat = Cb43Visuals.GetLiveryMaterial(kind);
-            if (mat != null)
-            {
-                for (int i = 0; i < skinRenderers.Length; i++)
-                    if (skinRenderers[i] != null) skinRenderers[i].sharedMaterial = mat;
-            }
-        }
+        if (clean == null) return;
+        foreach (AirframeSkin part in parts)
+            if (part != null) part.Paint(clean);
     }
 
     private string ResolveSelectedLiveryName(LiveryKey key)

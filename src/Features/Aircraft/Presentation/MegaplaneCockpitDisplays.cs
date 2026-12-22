@@ -1257,16 +1257,14 @@ internal sealed class MegaplaneCrewDisplays : MonoBehaviour
         for (int i = 0; i < faces.Length; i++)
         {
             MeshRenderer mr = faces[i];
-            if (mr == null) continue;
+            if (mr == null || !mr.TryGetComponent(out MeshFilter mf) ||
+                !MegaplaneQuadFrame.TryFromMeshBounds(mf.sharedMesh, out MegaplaneQuadFrame qf)) continue;   // the static picture stays
             // Dim static fallback mesh underneath live animated WorldSpace canvas.
             mr.GetPropertyBlock(block);
             block.SetVector(BaseTransform, Vector4.zero);
             block.SetVector(MainTransform, Vector4.zero);
             block.SetColor(Emission, Color.black);
             mr.SetPropertyBlock(block);
-
-            if (!mr.TryGetComponent(out MeshFilter mf) || !MegaplaneQuadFrame.TryFromMeshBounds(mf.sharedMesh, out MegaplaneQuadFrame qf))
-                continue;
 
             Canvas c = qf.CreateWorldCanvas(mr.transform, "GrozaStationCanvas_" + StationNames[i], 512f, 320f, mr.gameObject.layer, 0.002f, out RectTransform rt);
             var cg = c.gameObject.AddComponent<CanvasGroup>();

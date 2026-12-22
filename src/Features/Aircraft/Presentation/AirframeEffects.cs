@@ -82,54 +82,30 @@ internal static class AirframeEffects
         t.position = world;
     }
 
-    // Root-space bounds of the visible meshes the host part owns itself (child parts excluded).
-    private static bool TryArtBounds(Transform root, AeroPart host, out Bounds bounds)
+    // Root-space bounds of the visible meshes the host part owns itself: child parts and the rotor that turns on it excluded.
+    internal static bool TryArtBounds(Transform root, AeroPart host, out Bounds bounds)
     {
         bounds = default;
         bool any = false;
         foreach (MeshFilter filter in host.GetComponentsInChildren<MeshFilter>(true))
         {
             if (filter.sharedMesh == null || filter.GetComponentInParent<AeroPart>(true) != host) continue;
-            if (!filter.TryGetComponent(out MeshRenderer renderer) || !renderer.enabled) continue;
-            Bounds mesh = filter.sharedMesh.bounds;
-            for (int i = 0; i < 8; i++)
-            {
-                Vector3 corner = mesh.center + Vector3.Scale(mesh.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
-                Vector3 p = root.InverseTransformPoint(filter.transform.TransformPoint(corner));
-                if (any) bounds.Encapsulate(p);
-                else { bounds = new Bounds(p, Vector3.zero); any = true; }
-            }
+            if (!filter.TryGetComponent(out MeshRenderer renderer) || !renderer.enabled || filter.name.Contains("Blade") || filter.name.Contains("Blur")) continue;
+            Grow(ref bounds, ref any, root, filter);
         }
         return any;
     }
-}
 
-// Plays a part's joint tear sound when it separates (see AirframeEffects.PlayBreakSound). Added at template time.
-internal sealed class AirframeBreakSound : MonoBehaviour
-{
-    [SerializeField] private AudioClip clip;
-    private UnitPart part;
-
-    internal static void Bind(AeroPart part)
+    /// <summary>Takes a mesh into bounds measured in the frame of <paramref name="root"/>.</summary>
+    internal static void Grow(ref Bounds bounds, ref bool any, Transform root, MeshFilter filter)
     {
-        AudioClip clip = part.Joints != null && part.Joints.Length > 0 ? part.Joints[0].breakSound : null;
-        if (clip != null) part.gameObject.AddComponent<AirframeBreakSound>().clip = clip;
-    }
-
-    private void Awake()
-    {
-        part = GetComponent<UnitPart>();
-        if (part != null) part.OnDetach += Play;
-    }
-
-    // OnDetach also fires when a part further up breaks; only this joint's own break tears.
-    private void Play(UnitPart _)
-    {
-        if (part.attachInfo.Broken) AirframeEffects.PlayBreakSound(part, clip);
-    }
-
-    private void OnDestroy()
-    {
-        if (part != null) part.OnDetach -= Play;
+        Bounds mesh = filter.sharedMesh.bounds;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = mesh.center + Vector3.Scale(mesh.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+            Vector3 p = root.InverseTransformPoint(filter.transform.TransformPoint(corner));
+            if (any) bounds.Encapsulate(p);
+            else { bounds = new Bounds(p, Vector3.zero); any = true; }
+        }
     }
 }

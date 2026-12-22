@@ -213,12 +213,13 @@ internal static class Hx42Template
 
         Dictionary<string, Transform> nodes = Hx42Visuals.InstallModel(aircraft);
         Dictionary<string, AeroPart> parts = RefitAirframe(aircraft, nodes);
-        Hx42Materials.Refit(aircraft, nodes);
         RefitGear(aircraft, def, nodes);
         Hx42Propulsion.Refit(aircraft, parameters, nodes);
         RefitSensorsAndLights(aircraft, nodes, parts, encyclopedia);
         Hx42Weapons.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts ?? new List<WeaponMount>());
         Hx42Cockpit.Refit(aircraft, parameters, nodes);
+        // Each part owns the skins under it, so assign them after every refit that re-parents art and once the cockpit view's lists are made.
+        Hx42Materials.Refit(aircraft, nodes);
 
         Hx42Systems systems = aircraft.gameObject.AddComponent<Hx42Systems>();
         parts.TryGetValue("BS_HX42_Strake_L", out AeroPart strakeL);
@@ -235,6 +236,7 @@ internal static class Hx42Template
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "BS_HX42_WingOuter_R_Aero", new Vector3(1f, 0.5f, 1f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "BS_HX42_WingSaddle_L_Aero", new Vector3(0.5f, 1f, 0.5f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "BS_HX42_WingSaddle_R_Aero", new Vector3(0.5f, 1f, 0.5f));
+        AirframeDamage.Standard(aircraft, "BS_HX42_Engine_L_Aero", "BS_HX42_Engine_R_Aero");
         AirframeHitboxes.Wire(aircraft);
 
         Hx42CollisionFilter collisionFilter = prefab.AddComponent<Hx42CollisionFilter>();
@@ -244,6 +246,20 @@ internal static class Hx42Template
         foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
             if (part != null) totalMass += part.mass;
         if (totalMass > 1000f) def.mass = totalMass;
+        GameObject beam = AirframeLights.Refit(aircraft, nodes,
+            new Vector3(-7.9f, 1.25f, 2.1f), new Vector3(0f, -.12f, -8f), new Vector3(0f, -1.08f, 8.56f));
+        // The pilot sees through the floor: the glare hangs right below on the nose leg, and that lamp is only 70 cm above the
+        // runway. Level and this narrow, its patch of light begins 5.3 m ahead, where the screens hide it.
+        if (beam != null)
+        {
+            aircraft.exteriorRenderers = new List<Renderer>(aircraft.exteriorRenderers) { beam.GetComponent<Renderer>() }.ToArray();
+            beam.transform.rotation = aircraft.transform.rotation;
+            Light lamp = beam.GetComponent<Light>();
+            lamp.spotAngle = 15f;
+            lamp.innerSpotAngle = 8f;
+        }
+        AirframeInternals.GroupLods(aircraft);
+        AirframeSound.Give(aircraft, "hx42");
     }
 
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
@@ -291,8 +307,6 @@ internal static class Hx42Template
         }
 
         AudioClip breakClip = null;
-        GameObject[] fragMed = Array.Empty<GameObject>();
-        GameObject[] fragSmall = Array.Empty<GameObject>();
         AudioClip canopyHit = null;
         int wingAirfoil = -1;
         int tailAirfoil = -1;
@@ -315,17 +329,8 @@ internal static class Hx42Template
                 for (int j = 0; j < donor.Joints.Length; j++)
                     if (donor.Joints[j].breakSound != null) { breakClip = donor.Joints[j].breakSound; break; }
             }
-            if (donor.name.IndexOf("cockpit", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                if (canopyHit == null) canopyHit = donor.hitSound;
-                if (fragSmall.Length == 0 && donor.disintegrationEffects != null && donor.disintegrationEffects.Length > 0)
-                    fragSmall = donor.disintegrationEffects;
-            }
-            if (fragMed.Length == 0 && donor.name.IndexOf("engine", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                donor.disintegrationEffects != null && donor.disintegrationEffects.Length > 0)
-            {
-                fragMed = donor.disintegrationEffects;
-            }
+            if (canopyHit == null && donor.name.IndexOf("cockpit", StringComparison.OrdinalIgnoreCase) >= 0)
+                canopyHit = donor.hitSound;
         }
 
         var partByName = new Dictionary<string, AeroPart>(Hx42Domain.ExteriorParts.Length, StringComparer.Ordinal);
@@ -343,9 +348,6 @@ internal static class Hx42Template
             AeroPart part = go.AddComponent<AeroPart>();
             part.parentUnit = aircraft;
             part.hitSound = spec.Name == "BS_HX42_Fuselage_Cockpit" && canopyHit != null ? canopyHit : rootAero.hitSound;
-            part.disintegrationEffects = spec.Name.StartsWith("BS_HX42_Engine_", StringComparison.Ordinal) ? fragMed
-                : IsControlSurface(spec.Name) ? Array.Empty<GameObject>()
-                : fragSmall;
             part.disintegrateObjects = Array.Empty<GameObject>();
             partByName[spec.Name] = part;
         }
@@ -409,7 +411,6 @@ internal static class Hx42Template
             part.wingEffectiveness = isMainWingOrStrake ? 1.28f : (isTaileron ? 1.18f : 1.0f);
             part.centerOfLift = Vector3.zero;
             part.airflowChanneling = 0f;
-            part.structuralThreshold = part == rootAero ? 0f : spec.Critical ? 10f : IsControlSurface(spec.Name) ? 28f : 18f;
             part.integrityThreshold = -50f;
             part.collisionExtents = Vector3.one * 0.35f;
 
@@ -503,16 +504,6 @@ internal static class Hx42Template
                 part.liftNormal = CreateAlignedLiftNormal(part, aeroFrame);
             }
 
-            if (isSplitDrag)
-            {
-                if (splitUp != null) AttachCollidersAndLods(part, splitUp, nodes);
-                if (splitLo != null) AttachCollidersAndLods(part, splitLo, nodes);
-            }
-            else if (vis != null)
-            {
-                AttachCollidersAndLods(part, vis, nodes);
-            }
-
             if (part == rootAero)
             {
                 part.Joints = Array.Empty<PartJoint>();
@@ -538,12 +529,11 @@ internal static class Hx42Template
                     },
                 };
                 // Bind paired 3D structural fracture faces (HX42Breaks.fbx) + guaranteed tear audio on separation.
-                Hx42Fracture.Bind(nodes, spec.Name, part, parentPart, breakClip);
+                AirframeFracture.Bind(part, nodes, spec.Name.Substring("BS_HX42_".Length), isSplitDrag ? null : vis);
             }
         }
 
         ParentHelperNodes(partByName, nodes);
-        SanitizeHelperCollidersAndLods(nodes);
 
         foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
             if (hld != null) Object.DestroyImmediate(hld);
@@ -735,14 +725,7 @@ internal static class Hx42Template
     {
         if (part == null) return;
         part.airflowChanneling = 0f;
-        Bounds bounds = new Bounds(part.transform.position, Vector3.one * 0.45f);
-        MeshCollider[] colliders = part.GetComponentsInChildren<MeshCollider>(true);
-        for (int i = 0; i < colliders.Length; i++)
-        {
-            MeshCollider mc = colliders[i];
-            if (mc != null && mc.enabled) bounds.Encapsulate(mc.bounds);
-        }
-        part.collisionExtents = Vector3.Max(bounds.extents, Vector3.one * 0.25f);
+        AirframeHitboxes.Measure(part);
     }
 
     private static void InstallFuelTanks(Dictionary<string, AeroPart> parts, FuelTank templateTank, Aircraft aircraft)
@@ -910,104 +893,6 @@ internal static class Hx42Template
         go.transform.SetParent(part.transform, false);
         go.transform.SetPositionAndRotation(part.transform.position, worldRot);
         return go.transform;
-    }
-
-    private static void AttachCollidersAndLods(AeroPart part, Transform visualRoot, Dictionary<string, Transform> nodes)
-    {
-        Transform colliderNode = nodes.TryGetValue(visualRoot.name + "_Collider", out Transform colTf) ? colTf : null;
-        Mesh colMesh = null;
-        Mesh fallbackBoundsMesh = null;
-        if (colliderNode != null && colliderNode.TryGetComponent(out MeshFilter colFilter) && colFilter != null && colFilter.sharedMesh != null)
-        {
-            if (colFilter.sharedMesh.isReadable) colMesh = colFilter.sharedMesh;
-            else fallbackBoundsMesh = colFilter.sharedMesh;
-        }
-        if (colMesh == null && visualRoot.TryGetComponent(out MeshFilter visFilter) && visFilter != null && visFilter.sharedMesh != null)
-        {
-            if (visFilter.sharedMesh.isReadable) colMesh = visFilter.sharedMesh;
-            else if (fallbackBoundsMesh == null) fallbackBoundsMesh = visFilter.sharedMesh;
-        }
-
-        if (colMesh != null && colMesh.isReadable && colMesh.vertexCount >= 4)
-        {
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot) colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            if (colHost != visualRoot.gameObject)
-            {
-                if (colHost.TryGetComponent(out Renderer colRen) && colRen != null)
-                    Object.DestroyImmediate(colRen);
-                if (colHost.TryGetComponent(out MeshFilter hostMf) && hostMf != null)
-                    Object.DestroyImmediate(hostMf);
-            }
-            MeshCollider mc = colHost.GetComponent<MeshCollider>();
-            if (mc == null) mc = colHost.AddComponent<MeshCollider>();
-            mc.sharedMesh = colMesh;
-            mc.convex = true;
-            mc.enabled = true;
-        }
-        else if (fallbackBoundsMesh != null && fallbackBoundsMesh.vertexCount >= 4)
-        {
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot) colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            if (colHost != visualRoot.gameObject)
-            {
-                if (colHost.TryGetComponent(out Renderer colRen) && colRen != null)
-                    Object.DestroyImmediate(colRen);
-                if (colHost.TryGetComponent(out MeshFilter hostMf) && hostMf != null)
-                    Object.DestroyImmediate(hostMf);
-            }
-            BoxCollider bc = colHost.GetComponent<BoxCollider>();
-            if (bc == null) bc = colHost.AddComponent<BoxCollider>();
-            Bounds b = fallbackBoundsMesh.bounds;
-            bc.center = b.center;
-            bc.size = new Vector3(Mathf.Max(0.05f, b.size.x), Mathf.Max(0.05f, b.size.y), Mathf.Max(0.05f, b.size.z));
-            bc.enabled = true;
-        }
-
-        // Never add per-part LODGroup components on child AeroParts (prevents LOD0/LOD1 popping and 1P exteriorRenderers fights).
-        if (visualRoot.TryGetComponent(out LODGroup strayGroup) && strayGroup != null)
-            Object.DestroyImmediate(strayGroup);
-
-        if (nodes.TryGetValue(visualRoot.name + "_LOD", out Transform lodTf) && lodTf != null)
-        {
-            if (lodTf.parent != visualRoot) lodTf.SetParent(visualRoot, true);
-            if (lodTf.TryGetComponent(out Renderer lodRen) && lodRen != null)
-            {
-                lodRen.enabled = false;
-                lodRen.forceRenderingOff = true;
-                lodRen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
-            lodTf.gameObject.SetActive(false);
-        }
-    }
-
-    private static void SanitizeHelperCollidersAndLods(Dictionary<string, Transform> nodes)
-    {
-        if (nodes == null) return;
-        foreach (Transform t in nodes.Values)
-        {
-            if (t == null) continue;
-            if (t.name.EndsWith("_Collider", StringComparison.Ordinal))
-            {
-                if (t.TryGetComponent(out Renderer colRen) && colRen != null)
-                    Object.DestroyImmediate(colRen);
-                if (t.TryGetComponent(out MeshFilter colMf) && colMf != null)
-                    Object.DestroyImmediate(colMf);
-            }
-            else if (t.name.EndsWith("_LOD", StringComparison.Ordinal))
-            {
-                if (t.TryGetComponent(out LODGroup lg) && lg != null)
-                    Object.DestroyImmediate(lg);
-                if (t.TryGetComponent(out Renderer lodRen) && lodRen != null)
-                {
-                    lodRen.enabled = false;
-                    lodRen.forceRenderingOff = true;
-                }
-                t.gameObject.SetActive(false);
-            }
-        }
     }
 
     private static void RefitGear(Aircraft aircraft, AircraftDefinition def, Dictionary<string, Transform> nodes)
@@ -1289,7 +1174,7 @@ internal static class Hx42Template
         if (rl != null)
             rl.essentialParts = new UnitPart[] { rootPart, radomePart, aftPart };
 
-        Hx42Lights.Refit(aircraft, nodes);
+        Hx42Lights.AddStrobes(aircraft, nodes);
 
         // Twin high-cadence countermeasure flare ejectors at the aft cones of BS_HX42_DorsalPod_L/R
         // oriented aft-outward-downward to stream in a dramatic symmetric twin-boom curtain.
@@ -1354,7 +1239,7 @@ internal sealed class Hx42GearLeg : MonoBehaviour
     [SerializeField] private LandingGear gear;
     [SerializeField] private Renderer[] art;
     [SerializeField] private Transform braceAim;
-    private Quaternion braceRest;
+    [SerializeField] private Quaternion braceRest;
     private bool hidden;
 
     internal void Bind(LandingGear leg, Renderer[] renderers, Transform brace)

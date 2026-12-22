@@ -91,6 +91,8 @@ internal static class NightjarTemplate
         NightjarBooster.Install(aircraft, Definition);
         NightjarCloak.Install(aircraft);
         NightjarHitShapes.Install(aircraft);
+        AirframeDamage.Engines(aircraft, "engine_L", "engine_R");
+        AirframeSound.Give(aircraft, "nightjar");
     }
 
     internal static void IncludeInHangar(Hangar hangar)

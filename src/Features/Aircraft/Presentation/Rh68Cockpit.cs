@@ -36,15 +36,11 @@ internal static class Rh68Cockpit
     private static readonly string[] ExteriorHideNodes =
     {
         "Canopy",
-        "Canopy_LOD",
         "Canopy_Frame",
         "BS_RH68_Radome",
-        "BS_RH68_Radome_LOD",
         "Int_RadarDish",
         "BS_RH68_Fuselage_Nose",
-        "BS_RH68_Fuselage_Nose_LOD",
         "BS_RH68_Fuselage_Cockpit",
-        "BS_RH68_Fuselage_Cockpit_LOD",
         "BS_RH68_ChineLEDs",
         "BS_RH68_DAS_Ports",
         "NoseVlsDoor",
@@ -275,25 +271,6 @@ internal static class Rh68Cockpit
         canopy.canopyHinges = Array.Empty<Canopy.CanopyHinge>();
         canopy.glassRenderers = Array.Empty<Renderer>();
         aircraft.canopies = new[] { canopy };
-
-        if (nodes.TryGetValue("Canopy_LOD", out Transform canLodTf) && canLodTf != null &&
-            canLodTf.TryGetComponent(out Renderer canLodRen) && canLodRen != null && shellList.Count > 0)
-        {
-            if (canLodTf.parent != fssShell)
-                canLodTf.SetParent(fssShell, true);
-            canLodTf.gameObject.layer = fssShell.gameObject.layer;
-            canLodRen.enabled = true;
-            canLodRen.shadowCastingMode = ShadowCastingMode.Off;
-            LODGroup group = fssShell.GetComponent<LODGroup>();
-            if (group == null) group = fssShell.gameObject.AddComponent<LODGroup>();
-            group.SetLODs(new[]
-            {
-                new LOD(0.05f, shellList.ToArray()),
-                new LOD(0.001f, new[] { canLodRen }),
-            });
-            group.RecalculateBounds();
-            group.size = Rh68Specs.LengthHullM;
-        }
     }
 
     private static void BindLighting(Aircraft aircraft, Cockpit cockpit, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
@@ -380,8 +357,7 @@ internal static class Rh68Cockpit
             else
             {
                 Renderer r = tf.GetComponent<Renderer>();
-                if (r != null && (!nodeKey.EndsWith("_LOD", StringComparison.Ordinal) || r.enabled) &&
-                    !insideSet.Contains(r) && exteriorSet.Add(r))
+                if (r != null && !insideSet.Contains(r) && exteriorSet.Add(r))
                     exteriorList.Add(r);
             }
         }

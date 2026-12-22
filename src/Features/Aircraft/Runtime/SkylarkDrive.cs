@@ -501,7 +501,7 @@ internal sealed class SkylarkMast : MonoBehaviour
 // - Tracks the four lift-fan booms/ducts, turbogenerator fuselage, nose/radome, tail and C2 mast.
 // - Exposes fan health, thrust capacity and hover stability to SkylarkDrive / SkylarkFlightMode / SkylarkAnimation.
 // - Shuts down detached fan nozzles, triggers server-side detachment in simplePhysics or overkill hits,
-//   reveals seam fracture bulkheads + enclosed internal hardware, scorches fittings and syncs repairs.
+//   reveals enclosed internal hardware, scorches fittings and re-arms repaired parts.
 // Note: all serialized fields use flat arrays of UnityEngine.Object / primitives so Unity's native Object.Instantiate
 // clones every reference from the template prefab cleanly.
 internal sealed class SkylarkDamage : MonoBehaviour
@@ -509,23 +509,10 @@ internal sealed class SkylarkDamage : MonoBehaviour
     private static readonly int BaseColorId = ShaderIds.BaseColor;
     private static readonly int ColorId = ShaderIds.Color;
 
-    internal sealed class SeamCap
-    {
-        public GameObject Visual;
-        public UnitPart Owner;
-        public UnitPart Neighbor;
-        public Vector3 OwnerAnchor;
-        public Vector3 NeighborAnchor;
-    }
-
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private AeroPart[] parts;
     [SerializeField] private AeroPart[] fanParts;
     [SerializeField] private AeroPart nosePart, enginePart, tailPart, mastPart, radomePart;
-
-    [SerializeField] private GameObject[] seamVisuals;
-    [SerializeField] private UnitPart[] seamOwners, seamNeighbors;
-    [SerializeField] private Vector3[] seamOwnerAnchors, seamNeighborAnchors;
 
     [SerializeField] private GameObject[] internalVisuals;
     [SerializeField] private UnitPart[] internalHosts, internalNeighbors;
@@ -543,7 +530,6 @@ internal sealed class SkylarkDamage : MonoBehaviour
     private readonly float[] baseProportions = new float[4];
     private readonly bool[] failedNozzles = new bool[4];
     private float[] lastHp;
-    private SkylarkPartMaterials[] partMaterials;
     private readonly HashSet<AeroPart> detachedSent = new HashSet<AeroPart>();
     private MaterialPropertyBlock scorchBlock;
     private bool visualsDirty = true;
@@ -554,10 +540,9 @@ internal sealed class SkylarkDamage : MonoBehaviour
     internal bool NoseLost => nosePart == null || nosePart.IsDetached();
     internal bool TailLost => tailPart == null || tailPart.IsDetached();
     internal bool MastLost => mastPart == null || mastPart.IsDetached() || mastPart.hitPoints <= 25f;
-    internal int ActiveFractureCaps { get; private set; }
     internal int RevealedInternals { get; private set; }
 
-    internal void Configure(Aircraft owner, Dictionary<string, Transform> nodes, SkylarkWreckArt.Result wreck)
+    internal void Configure(Aircraft owner, Dictionary<string, Transform> nodes, GameObject[] scorch)
     {
         aircraft = owner;
         AeroPart PartOf(string nodeName) =>
@@ -576,21 +561,7 @@ internal sealed class SkylarkDamage : MonoBehaviour
         AeroPart cockpitPart = PartOf("Fuselage_Cockpit");
         AeroPart rootPart = owner.GetComponent<AeroPart>();
 
-        List<SeamCap> seams = wreck != null ? wreck.Seams : new List<SeamCap>();
-        seamVisuals = new GameObject[seams.Count];
-        seamOwners = new UnitPart[seams.Count];
-        seamNeighbors = new UnitPart[seams.Count];
-        seamOwnerAnchors = new Vector3[seams.Count];
-        seamNeighborAnchors = new Vector3[seams.Count];
-        for (int i = 0; i < seams.Count; i++)
-        {
-            seamVisuals[i] = seams[i].Visual;
-            seamOwners[i] = seams[i].Owner;
-            seamNeighbors[i] = seams[i].Neighbor;
-            seamOwnerAnchors[i] = seams[i].OwnerAnchor;
-            seamNeighborAnchors[i] = seams[i].NeighborAnchor;
-        }
-        ductScorch = wreck != null ? wreck.DuctScorch : Array.Empty<GameObject>();
+        ductScorch = scorch;
 
         var intVis = new List<GameObject>();
         var intHost = new List<UnitPart>();
@@ -660,7 +631,7 @@ internal sealed class SkylarkDamage : MonoBehaviour
         if (mat.name.StartsWith("BS_Skylark_Skin", StringComparison.Ordinal) || mat.shader.name == "Shader Graphs/AircraftSkin")
             return false;
         string n = renderer.name;
-        if (n.StartsWith("Wreck_", StringComparison.Ordinal) || n.StartsWith("Internal_", StringComparison.Ordinal)
+        if (n.StartsWith("Internal_", StringComparison.Ordinal)
             || n.StartsWith("Rotor_", StringComparison.Ordinal) || n.StartsWith("Strobe_", StringComparison.Ordinal)
             || n.StartsWith("SkylarkLamp_", StringComparison.Ordinal) || n.StartsWith("ExhaustGlow_", StringComparison.Ordinal)
             || n.StartsWith("GunCoil", StringComparison.Ordinal) || n == "GunGlow" || n == "C2_Mast_Beacon"
@@ -680,17 +651,13 @@ internal sealed class SkylarkDamage : MonoBehaviour
         if (parts != null)
         {
             lastHp = new float[parts.Length];
-            partMaterials = new SkylarkPartMaterials[parts.Length];
             for (int i = 0; i < parts.Length; i++)
             {
                 AeroPart part = parts[i];
                 if (part == null) continue;
                 lastHp[i] = part.hitPoints;
-                partMaterials[i] = part.GetComponent<SkylarkPartMaterials>();
                 part.onApplyDamage += _ => OnPartDamaged(part);
-                AudioClip tear = part.Joints != null && part.Joints.Length > 0 ? part.Joints[0].breakSound : null;
-                // OnDetach also fires when a part further up breaks; only the part's own break tears.
-                part.OnDetach += _ => { if (part.attachInfo.Broken) AirframeEffects.PlayBreakSound(part, tear); OnPartDetached(); };
+                part.OnDetach += _ => OnPartDetached();
             }
         }
     }
@@ -744,7 +711,6 @@ internal sealed class SkylarkDamage : MonoBehaviour
         if (aircraft == null) return;
         UpdateFans();
         CheckHpChanges();
-        RefreshSeamCaps();
         RefreshInternals();
         if (!visualsDirty) return;
         visualsDirty = false;
@@ -805,48 +771,16 @@ internal sealed class SkylarkDamage : MonoBehaviour
             float hp = part.hitPoints;
             if (Mathf.Abs(hp - lastHp[i]) <= .5f) continue;
 
-            // Heal sync (ARES, FallenAce): stock writes _HitPoints only on damage and never clears server detach tracking.
-            if (hp > lastHp[i])
+            // Healed (ARES, FallenAce): stock never clears server detach tracking.
+            if (hp > lastHp[i] && !part.IsDetached())
             {
-                if (partMaterials[i] != null) partMaterials[i].SyncHitPoints(hp);
-                if (!part.IsDetached())
-                {
-                    detachedSent.Remove(part);
-                    // disintegrateObjects is empty, so SpawnFragments hid nothing; clearing the flag re-arms the debris burst.
-                    if (part.fragmented && hp > part.integrityThreshold) part.fragmented = false;
-                }
+                detachedSent.Remove(part);
+                // disintegrateObjects is empty, so SpawnFragments hid nothing; clearing the flag re-arms the debris burst.
+                if (part.fragmented && hp > part.integrityThreshold) part.fragmented = false;
             }
             lastHp[i] = hp;
             visualsDirty = true;
         }
-    }
-
-    private bool SeamExposed(int i)
-    {
-        GameObject visual = seamVisuals[i];
-        UnitPart owner = seamOwners[i];
-        if (visual == null || owner == null) return false;
-        UnitPart neighbor = seamNeighbors[i];
-        if (neighbor == null) return owner.IsDetached();
-        if (!owner.IsDetached() && !neighbor.IsDetached()) return false;
-        Vector3 a = owner.transform.TransformPoint(seamOwnerAnchors[i]);
-        Vector3 b = neighbor.transform.TransformPoint(seamNeighborAnchors[i]);
-        return (a - b).sqrMagnitude > .025f * .025f;
-    }
-
-    private void RefreshSeamCaps()
-    {
-        if (seamVisuals == null) return;
-        int active = 0;
-        for (int i = 0; i < seamVisuals.Length; i++)
-        {
-            GameObject visual = seamVisuals[i];
-            if (visual == null) continue;
-            bool show = SeamExposed(i);
-            if (visual.activeSelf != show) visual.SetActive(show);
-            if (show) active++;
-        }
-        ActiveFractureCaps = active;
     }
 
     private bool InternalExposed(int i)

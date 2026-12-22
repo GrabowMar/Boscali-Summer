@@ -208,7 +208,6 @@ internal static class Rh68Template
 
         Rh68WeaponStores.EnsureBuilt(encyclopedia, prefabHolder.transform, nodes);
         Rh68WeaponStores.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts != null ? encyclopedia.weaponMounts : new List<WeaponMount>());
-        Rh68Lights.Refit(aircraft, nodes);
         Rh68Cockpit.Refit(aircraft, parameters, nodes);
         // Scorch ownership follows the final part hierarchy, so assign materials after every refit re-parents art.
         Rh68Materials.Refit(aircraft, nodes);
@@ -238,10 +237,15 @@ internal static class Rh68Template
         AirframeEffects.ShowDonorParticles(aircraft);
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "wing1_L", new Vector3(0.5f, 1f, 0.5f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "wing1_R", new Vector3(0.5f, 1f, 0.5f));
-        foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
-            if (part != null && part.gameObject != aircraft.gameObject) AirframeBreakSound.Bind(part);
+        AirframeDamage.Standard(aircraft, "nozzle_main", "wingtip_L", "wingtip_R");
         AirframeHitboxes.Wire(aircraft);
         prefab.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
+        GameObject beam = AirframeLights.Refit(aircraft, nodes,
+            new Vector3(-6.01f, .045f, -.168f), new Vector3(0f, -.48f, -7.05f), new Vector3(0f, -2.35f, 3.36f));
+        Rh68GearRig noseLeg = beam != null ? beam.GetComponentInParent<Rh68GearRig>(true) : null;
+        if (noseLeg != null) noseLeg.BindLandingLight(beam.GetComponent<Renderer>(), beam.GetComponent<Light>());
+        AirframeInternals.GroupLods(aircraft, "BS_RH68_Blade_", "BS_RH68_RotorBlur_");
+        AirframeSound.Give(aircraft, "rh68", rotors: true);
     }
 
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
@@ -308,7 +312,6 @@ internal static class Rh68Template
         {
             centerVis.SetParent(rootAero.transform, true);
             rootAero.liftNormal = CreateAlignedLiftNormal(rootAero, aircraft.transform.rotation);
-            AttachCollidersAndLods(rootAero, centerVis, nodes);
         }
         else
         {
@@ -336,7 +339,6 @@ internal static class Rh68Template
             ("wingtip_R", "wing1_R", "BS_RH68_WingtipStub_R", 95f, 0.35f, 0.12f, 160f, 750000f),
         };
 
-        GameObject nacelleFire = CoinNacelleFire();
         var boundDonors = new HashSet<AeroPart> { rootAero };
         var resolvedVisuals = new Transform[bindings.Length];
         var resolvedParents = new AeroPart[bindings.Length];
@@ -434,7 +436,6 @@ internal static class Rh68Template
                     }
                     part.liftNormal = ln;
                 }
-                AttachCollidersAndLods(part, visualRoot, nodes);
             }
             else
             {
@@ -449,15 +450,12 @@ internal static class Rh68Template
             bool cockpit = part.name == "cockpit_F";
             bool nacelle = part.name == "wingtip_L" || part.name == "wingtip_R";
             if (cockpit) part.criticalPart = true;
-            part.structuralThreshold = cockpit ? 0f : 15f;
             part.integrityThreshold = -50f;
             if ((cockpit || nacelle || part.name == "wing1_L" || part.name == "wing1_R") && rootAero.impactDamage != null)
                 part.impactDamage = new ImpactDamage { threshold = rootAero.impactDamage.threshold, multiplier = rootAero.impactDamage.multiplier };
             if (part.name == "nose" || part.name == "nozzle_main") part.streamlining = 0.28f;
             else if (part.name == "cockpit_R") part.streamlining = 0.14f;
             else if (nacelle) part.streamlining = 0.42f;
-            if ((nacelle || part.name == "nozzle_main") && nacelleFire != null)
-                part.damageEffects = new List<DamageEffect> { new DamageEffect { threshold = 35f, prefab = nacelleFire } };
 
             AudioClip oldSound = part.Joints != null && part.Joints.Length > 0 ? part.Joints[0].breakSound : null;
             if (part == rootAero || parentPart == null)
@@ -483,24 +481,6 @@ internal static class Rh68Template
                     }
                 };
             }
-        }
-
-        // Authored extra hitboxes & LODs: dorsal satcom dome, Shuriken lower stub wings, copper-amber oval diffuser, tilting nacelles.
-        partByDonorName.TryGetValue("wingtip_L", out AeroPart wingtipL);
-        partByDonorName.TryGetValue("wingtip_R", out AeroPart wingtipR);
-        partByDonorName.TryGetValue("nozzle_main", out AeroPart tailAero);
-        foreach ((string nodeName, AeroPart owner) in new[]
-                 {
-                     ("BS_RH68_SatcomDome", rootAero),
-                     ("BS_RH68_StubWing_L", rootAero),
-                     ("BS_RH68_StubWing_R", rootAero),
-                     ("BS_RH68_TailOval", tailAero != null ? tailAero : rootAero),
-                     ("BS_RH68_Nacelle_L", wingtipL),
-                     ("BS_RH68_Nacelle_R", wingtipR),
-                 })
-        {
-            if (owner != null && nodes.TryGetValue(nodeName, out Transform extraVisual) && extraVisual != null)
-                AttachCollidersAndLods(owner, extraVisual, nodes);
         }
 
         if (nodes.TryGetValue("Int_RadarDish", out Transform radarDish) && radarDish != null)
@@ -670,82 +650,6 @@ internal static class Rh68Template
         armor.pierceTolerance *= factor;
         armor.blastTolerance *= factor;
         armor.fireTolerance *= factor;
-    }
-
-    private static GameObject CoinNacelleFire()
-    {
-        if (!Encyclopedia.Lookup.TryGetValue("COIN", out UnitDefinition coin) || coin == null || coin.unitPrefab == null) return null;
-        foreach (UnitPart part in coin.unitPrefab.GetComponentsInChildren<UnitPart>(true))
-        {
-            if (part == null || part.name != "nacelle_L" || part.damageEffects == null) continue;
-            foreach (DamageEffect effect in part.damageEffects)
-                if (effect != null && effect.prefab != null && effect.prefab.GetComponent<DamageParticles>() != null)
-                    return effect.prefab;
-        }
-        return null;
-    }
-
-    private static void AttachCollidersAndLods(AeroPart part, Transform visualRoot, Dictionary<string, Transform> nodes)
-    {
-        if (part == null || visualRoot == null) return;
-        Transform colliderNode = nodes.TryGetValue(visualRoot.name + "_Collider", out Transform colTf) ? colTf : null;
-        Mesh colMesh = null;
-        Mesh fallbackBoundsMesh = null;
-        if (colliderNode != null && colliderNode.TryGetComponent(out MeshFilter colFilter) && colFilter != null && colFilter.sharedMesh != null)
-        {
-            if (colFilter.sharedMesh.isReadable) colMesh = colFilter.sharedMesh;
-            else fallbackBoundsMesh = colFilter.sharedMesh;
-        }
-        if (colMesh == null && visualRoot.TryGetComponent(out MeshFilter visFilter) && visFilter != null && visFilter.sharedMesh != null)
-        {
-            if (visFilter.sharedMesh.isReadable) colMesh = visFilter.sharedMesh;
-            else if (fallbackBoundsMesh == null) fallbackBoundsMesh = visFilter.sharedMesh;
-        }
-
-        if (colMesh != null && colMesh.isReadable && colMesh.vertexCount >= 4)
-        {
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot)
-                colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            MeshCollider mc = colHost.GetComponent<MeshCollider>();
-            if (mc == null) mc = colHost.AddComponent<MeshCollider>();
-            mc.sharedMesh = colMesh;
-            mc.convex = true;
-            mc.enabled = true;
-        }
-        else if (fallbackBoundsMesh != null && fallbackBoundsMesh.vertexCount >= 4)
-        {
-            // Non-readable mesh without a readable _Collider (e.g. BS_RH68_TailOval): attach a BoxCollider from bounds
-            // so PhysX never logs CollisionMeshData bake errors while keeping a valid damage hitbox.
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot)
-                colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            BoxCollider bc = colHost.GetComponent<BoxCollider>();
-            if (bc == null) bc = colHost.AddComponent<BoxCollider>();
-            Bounds b = fallbackBoundsMesh.bounds;
-            bc.center = b.center;
-            bc.size = new Vector3(Mathf.Max(0.05f, b.size.x), Mathf.Max(0.05f, b.size.y), Mathf.Max(0.05f, b.size.z));
-            bc.enabled = true;
-        }
-
-        if (nodes.TryGetValue(visualRoot.name + "_LOD", out Transform lodTf) && lodTf != null &&
-            lodTf.TryGetComponent(out Renderer lodRen) && lodRen != null &&
-            visualRoot.TryGetComponent(out Renderer mainRen) && mainRen != null)
-        {
-            LODGroup group = visualRoot.GetComponent<LODGroup>();
-            if (group == null) group = visualRoot.gameObject.AddComponent<LODGroup>();
-            lodRen.enabled = true;
-            lodRen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            group.SetLODs(new[]
-            {
-                new LOD(0.05f, new[] { mainRen }),
-                new LOD(0.001f, new[] { lodRen }),
-            });
-            group.RecalculateBounds();
-            group.size = Definition != null ? Definition.length : 11.8f;
-        }
     }
 
     private static (Transform rotorL, Transform rotorR) RefitPropulsion(
@@ -1156,14 +1060,7 @@ internal static class Rh68Template
     {
         if (part == null) return;
         part.airflowChanneling = 0f;
-        Bounds bounds = new Bounds(part.transform.position, Vector3.one * 0.5f);
-        MeshCollider[] colliders = part.GetComponentsInChildren<MeshCollider>(true);
-        for (int i = 0; i < colliders.Length; i++)
-        {
-            MeshCollider mc = colliders[i];
-            if (mc != null && mc.enabled && mc.GetComponentInParent<AeroPart>(true) == part) bounds.Encapsulate(mc.bounds);
-        }
-        part.collisionExtents = Vector3.Max(bounds.extents, Vector3.one * 0.25f);
+        AirframeHitboxes.Measure(part);
         if (part.rb != null && part.LiftNormal != null)
         {
             Vector3 center = part.rb.transform.TransformPoint(part.rb.centerOfMass);

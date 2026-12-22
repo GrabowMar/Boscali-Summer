@@ -11,292 +11,85 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 
 internal static class SkylarkMaterials
 {
-    private const string SkinName = "BS_Skylark_Skin";
+    internal const string InternalsBundle = "BoscaliSummer.Skylark.internals.bundle", SkinName = "BS_Skylark_Skin";
     private const string NativeShader = "Shader Graphs/AircraftSkin";
     private static Material nativeSkin;
-    private static Texture damageBase, damageNormal;
-    internal static string DamageSource { get; private set; }
 
     internal static Material Skin => nativeSkin;
 
-    internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
+    /// <summary>Gives the whole airframe one native skin; returns the meshes that show damage on it.</summary>
+    internal static List<Renderer> Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
-        var skinList = new List<Renderer>();
-        var skinSet = new HashSet<Renderer>();
+        var skin = new List<Renderer>();
         foreach (Transform t in nodes.Values)
-        {
-            Renderer r = t.GetComponent<Renderer>();
-            if (r == null || r.sharedMaterial == null ||
-                !r.sharedMaterial.name.StartsWith(SkinName, StringComparison.Ordinal) ||
-                r.name.StartsWith("Fittings_", StringComparison.Ordinal) ||
-                r.name.StartsWith("Rail_", StringComparison.Ordinal) ||
-                r.name.StartsWith("Strobe_", StringComparison.Ordinal) ||
-                r.name.StartsWith("GunCoil", StringComparison.Ordinal) ||
-                r.name.StartsWith("GunGlow", StringComparison.Ordinal)) continue;
-            if (skinSet.Add(r)) skinList.Add(r);
-        }
-        if (skinList.Count == 0) throw new InvalidOperationException("Skylark skin renderers are missing.");
-        for (int i = 0; i < skinList.Count; i++)
-            if (skinList[i].sharedMaterials.Length != 1)
-                throw new InvalidOperationException("Skylark native damage expects one skin material per renderer.");
-        Renderer[] skin = skinList.ToArray();
-        if (nativeSkin == null)
-        {
-            Material source = skin[0].sharedMaterial;
-            bool headless = GameManager.IsHeadless;
-            Texture2D bsaBase = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.Basecolor.png", false, true);
-            Texture2D bsaNorm = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.Normal.png", true, false);
-            Texture2D bsaMetal = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.Metallic.png", true, false);
-            Texture2D bsaAo = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.AO.png", true, true);
-            bool hasBsaBaseSet = bsaBase != null && bsaNorm != null && bsaMetal != null && bsaAo != null;
+            if (t.TryGetComponent(out Renderer r) && r.sharedMaterial != null
+                && r.sharedMaterial.name.StartsWith(SkinName, StringComparison.Ordinal) && !skin.Contains(r)) skin.Add(r);
+        if (skin.Count == 0) throw new InvalidOperationException("Skylark skin renderers are missing.");
+        foreach (Renderer r in skin)
+            if (r.sharedMaterials.Length != 1) throw new InvalidOperationException("Skylark native damage expects one skin material per renderer.");
+        if (nativeSkin == null) nativeSkin = Native(aircraft, skin);
+        foreach (Renderer r in skin) r.sharedMaterial = nativeSkin;
+        // The lamps swap their whole material when they light.
+        skin.RemoveAll(r => r.name.StartsWith("Strobe_", StringComparison.Ordinal) || r.name == "GunGlow");
+        return skin;
+    }
 
-            Texture color = hasBsaBaseSet ? bsaBase : SkylarkWingSkin.Patch(OwnTexture(source, "_BaseMap", "_Basecolor"));
-            Texture normal = hasBsaBaseSet ? bsaNorm : OwnTexture(source, "_BumpMap", "_Normal");
-            Texture metallic = hasBsaBaseSet ? bsaMetal : OwnTexture(source, "_MetallicGlossMap", "_Metallic");
-            Texture ao = hasBsaBaseSet ? bsaAo : OwnTexture(source, "_OcclusionMap", "_AO");
-            Material donor = null;
-            foreach (Renderer r in aircraft.GetComponentsInChildren<Renderer>(true))
+    // The meshes cockpit_finish.py unwraps onto the shared cockpit map; the rest of the interior keeps the prefab's atlas.
+    private static readonly string[] CockpitMeshes = { "Cockpit_Interior", "Stick_Base", "Stick", "Throttle_Base", "Throttle", "Seat_Pedestal", "Canopy_Frame_Int" };
+    private static Material cockpit;
+
+    /// <summary>Puts the baked paint on the cockpit interior.</summary>
+    internal static void RefitCockpit(Dictionary<string, Transform> nodes)
+    {
+        if (GameManager.IsHeadless) return;
+        foreach (string name in CockpitMeshes)
+        {
+            if (!nodes.TryGetValue(name, out Transform part) || !part.TryGetComponent(out Renderer r)) continue;
+            if (cockpit == null)
             {
-                if (skinSet.Contains(r)) continue;
-                Material[] mats = r.sharedMaterials;
-                for (int m = 0; m < mats.Length; m++)
-                {
-                    Material cand = mats[m];
-                    if (cand != null && cand.shader.name == NativeShader) { donor = cand; break; }
-                }
-                if (donor != null) break;
+                Texture2D paint = AirframeInternals.Map(InternalsBundle, "CockpitBase"), mask = AirframeInternals.Map(InternalsBundle, "CockpitMask");
+                if (paint == null || mask == null) { Debug.LogWarning("[Skylark] The cockpit paint is missing from the bundle."); return; }
+                cockpit = new Material(r.sharedMaterial) { name = "BS_Skylark_CockpitPaint", hideFlags = HideFlags.DontUnloadUnusedAsset };
+                cockpit.SetTexture(ShaderIds.BaseMap, paint);
+                cockpit.SetTexture("_MetallicGlossMap", mask);      // r metal, a smoothness
+                cockpit.SetTexture("_OcclusionMap", mask);          // g
+                cockpit.SetTexture("_BumpMap", null);
+                cockpit.SetTexture("_EmissionMap", null);
+                cockpit.SetColor(ShaderIds.EmissionColor, Color.black);
+                cockpit.DisableKeyword("_NORMALMAP");
+                cockpit.DisableKeyword("_EMISSION");
+                cockpit.EnableKeyword("_METALLICSPECGLOSSMAP");
+                cockpit.EnableKeyword("_OCCLUSIONMAP");
             }
-            if (donor == null) throw new InvalidOperationException("Native AircraftSkin material is unavailable on the donor.");
-            nativeSkin = new Material(donor) { name = SkinName + "_Native", hideFlags = HideFlags.DontUnloadUnusedAsset };
-            Texture2D bsaDmgBase = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.BasecolorDmg.png", false, true);
-            Texture2D bsaDmgNorm = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.NormalDmg.png", true, false);
-            Texture2D bsaLivery = headless ? null : LoadSkinTex("BoscaliSummer.Skylark.Skin.Livery.png", false, true);
-            damageBase = bsaDmgBase != null ? bsaDmgBase : SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_b.png");
-            damageNormal = bsaDmgNorm != null ? bsaDmgNorm : SkylarkTemplate.LoadTexture("bs_skylark_skin_dmg_n.png");
-            if (damageNormal == null) damageNormal = normal;
-            DamageSource = bsaDmgBase != null
-                ? "Skylark PBR 7-slot damage atlas"
-                : damageBase != null ? "Skylark authored damage atlas" : "Skylark base atlas GPU fallback";
-            if (damageBase == null) damageBase = FallbackDamage(color);
-            Texture livery = bsaLivery != null ? bsaLivery : color;
-            nativeSkin.SetTexture("_Basecolor", color);
-            nativeSkin.SetTexture("_Normal", normal);
-            nativeSkin.SetTexture("_Metallic", metallic);
-            nativeSkin.SetTexture("_AO", ao);
-            nativeSkin.SetTexture("_BasecolorDmg", damageBase);
-            nativeSkin.SetTexture("_NormalDmg", damageNormal);
-            nativeSkin.SetTexture("_Livery", livery);
-            nativeSkin.SetFloat("_HitPoints", 100f);
-        }
-        foreach (Renderer renderer in skin) renderer.sharedMaterial = nativeSkin;
-
-        foreach (string name in new[] { "Strobe_Top", "Strobe_Bottom", "GunGlow" })
-            if (nodes.TryGetValue(name, out Transform strobe) && strobe.TryGetComponent(out Renderer lens)
-                && lens.sharedMaterial != null && lens.sharedMaterial.name.StartsWith(SkinName, StringComparison.Ordinal))
-                lens.sharedMaterial = nativeSkin;
-        var ownedByPart = new Dictionary<UnitPart, List<Renderer>>();
-        for (int i = 0; i < skin.Length; i++)
-        {
-            UnitPart owner = skin[i].GetComponentInParent<UnitPart>(true);
-            if (owner == null) continue;
-            if (!ownedByPart.TryGetValue(owner, out List<Renderer> list))
-                ownedByPart[owner] = list = new List<Renderer>();
-            list.Add(skin[i]);
-        }
-        foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
-        {
-            List<Renderer> ownedList = ownedByPart.TryGetValue(part, out List<Renderer> found) ? found : new List<Renderer>();
-            part.damageMaterial = new DamageMaterial
-            {
-                threshold = 100f, renderers = ownedList, indices = new byte[ownedList.Count]
-            };
-            SkylarkPartMaterials cleanup = part.gameObject.AddComponent<SkylarkPartMaterials>();
-            cleanup.Configure(ownedList.ToArray());
+            r.sharedMaterial = cockpit;
         }
     }
 
-    private static Texture2D LoadSkinTex(string logicalName, bool linear, bool compress)
+    private static Material Native(Aircraft aircraft, List<Renderer> skin)
     {
-        Texture2D tex = AssetStore.Texture(logicalName, mipChain: true, linear: linear, maxBytes: 48 * 1024 * 1024, compress: compress);
-        if (tex != null)
+        Material donor = null, own = skin[0].sharedMaterial;
+        foreach (Renderer r in aircraft.GetComponentsInChildren<Renderer>(true))
         {
-            tex.wrapMode = TextureWrapMode.Clamp;
-            tex.filterMode = FilterMode.Trilinear;
-            tex.anisoLevel = 8;
+            if (donor != null) break;
+            if (!skin.Contains(r)) donor = Array.Find(r.sharedMaterials, m => m != null && m.shader.name == NativeShader);
         }
-        return tex;
-    }
-
-    private static Texture OwnTexture(Material source, string imported, string native)
-    {
-        Texture texture = source.HasProperty(imported) ? source.GetTexture(imported) : source.GetTexture(native);
-        if (texture == null) throw new InvalidOperationException("Skylark skin is missing " + imported + ".");
-        return texture;
-    }
-
-    private static Texture2D FallbackDamage(Texture original)
-    {
-        const int size = 1024;
-        RenderTexture previous = RenderTexture.active;
-        RenderTexture temporary = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-        Texture2D texture = null;
-        try
+        if (donor == null) throw new InvalidOperationException("Native AircraftSkin material is unavailable on the donor.");
+        var native = new Material(donor) { name = SkinName + "_Native", hideFlags = HideFlags.DontUnloadUnusedAsset };
+        // The prefab's own sheets stand in where the bundle is missing.
+        void Set(string slot, string map, string stand)
         {
-            Graphics.Blit(original, temporary);
-            RenderTexture.active = temporary;
-            texture = new Texture2D(size, size, TextureFormat.RGBA32, true, false)
-            {
-                name = SkinName + "_Dmg_Fallback", hideFlags = HideFlags.DontUnloadUnusedAsset,
-                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear
-            };
-            texture.ReadPixels(new Rect(0, 0, size, size), 0, 0, false);
-            Color32[] pixels = texture.GetPixels32();
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    int i = y * size + x;
-                    Color32 c = pixels[i];
-                    int hi = Math.Max(c.r, Math.Max(c.g, c.b)), lo = Math.Min(c.r, Math.Min(c.g, c.b));
-                    if (hi - lo > 45 || hi < 35) continue;
-                    float broad = Mathf.Sin(x * .019f + y * .008f) * Mathf.Sin(y * .024f - x * .011f);
-                    float scorch = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((broad - .05f) * 2f));
-                    float amount = scorch * .78f;
-                    pixels[i] = new Color32((byte)Mathf.Lerp(c.r, 31, amount),
-                        (byte)Mathf.Lerp(c.g, 24, amount), (byte)Mathf.Lerp(c.b, 20, amount), c.a);
-                }
-            texture.SetPixels32(pixels);
-            texture.Apply(true, true);
-            return texture;
+            Texture texture = AirframeInternals.Map(InternalsBundle, map);
+            native.SetTexture(slot, texture != null ? texture : own.GetTexture(stand));
         }
-        catch
-        {
-            if (texture != null) Object.Destroy(texture);
-            throw;
-        }
-        finally
-        {
-            RenderTexture.active = previous;
-            RenderTexture.ReleaseTemporary(temporary);
-        }
-    }
-}
-[DefaultExecutionOrder(100)]
-
-internal sealed class SkylarkPartMaterials : MonoBehaviour
-{
-    [SerializeField] private Renderer[] renderers;
-    private readonly HashSet<Material> owned = new HashSet<Material>();
-    internal void Configure(Renderer[] value) => renderers = value;
-
-    private void Awake()
-    {
-        UnitPart part = GetComponent<UnitPart>();
-        DamageMaterial damage = part.damageMaterial;
-        damage.renderers = new List<Renderer>(renderers);
-        damage.indices = new byte[renderers.Length];
-        foreach (Renderer renderer in renderers)
-        {
-            Material material = renderer.material;
-            material.SetFloat(ShaderIds.HitPoints, part.hitPoints);
-            owned.Add(material);
-        }
-    }
-
-    internal void SyncHitPoints(float hp)
-    {
-        foreach (Material material in owned)
-            if (material != null) material.SetFloat(ShaderIds.HitPoints, hp);
-    }
-
-    private void OnDestroy()
-    {
-        foreach (Material material in owned) if (material != null) Object.Destroy(material);
-        owned.Clear();
-    }
-}
-
-// The upper wings and cockpit stencils share the colour atlas. Leave the pack's BC5 normal,
-// metal/gloss and AO maps intact, including the baked shadows under the formation lights.
-internal static class SkylarkWingSkin
-{
-    internal static Texture Patch(Texture source)
-    {
-        if (GameManager.IsHeadless || source == null) return source;
-        Texture2D patch = null, mask = null, cheeks = null, result = null;
-        RenderTexture previous = RenderTexture.active;
-        RenderTexture copy = null;
-        try
-        {
-            patch = Load("BoscaliSummer.Skylark.WingBase.png", false);
-            mask = Load("BoscaliSummer.Skylark.WingMask.png", true);
-            if (patch == null || mask == null) return source;
-            int width = patch.width, height = patch.height, stride = source.width;
-            if (mask.width != width || mask.height != height ||
-                width * 4096 != stride * 800 || height * 4096 != source.height * 836)
-                throw new InvalidOperationException("Wing paint and skin atlas scales differ.");
-            copy = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            Graphics.Blit(source, copy);
-            RenderTexture.active = copy;
-            result = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true, false)
-            {
-                name = source.name + "_Wing", hideFlags = HideFlags.DontUnloadUnusedAsset,
-                wrapMode = source.wrapMode, filterMode = FilterMode.Trilinear, anisoLevel = Mathf.Max(1, source.anisoLevel)
-            };
-            result.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
-            // GetPixelData gives a view into the readable atlas. Only the small patch and mask need managed arrays.
-            var pixels = result.GetPixelData<Color32>(0);
-            Color32[] paint = patch.GetPixels32(), coverage = mask.GetPixels32();
-            for (int y = 0; y < height; y++)
-                for (int x = 0; x < width; x++)
-                {
-                    int p = y * width + x;
-                    byte amount = coverage[p].r;
-                    if (amount == 0) continue;
-                    int i = y * stride + x;
-                    pixels[i] = Color32.Lerp(pixels[i], paint[p], amount / 255f);
-                }
-            cheeks = Load("BoscaliSummer.Skylark.Cheeks.png", false);
-            if (cheeks != null && cheeks.width == 384 && cheeks.height == 148 && stride == 4096 && source.height == 4096)
-            {
-                // wing_patch.py stacks two upright charts. The starboard UV island
-                // is rotated clockwise, and Unity's texture rows start at the bottom.
-                Color32[] marks = cheeks.GetPixels32();
-                for (int y = 0; y < 74; y++)
-                    for (int x = 0; x < 384; x++)
-                    {
-                        pixels[(4095 - 2584 - y) * stride + 700 + x] = marks[(147 - y) * 384 + x];
-                        pixels[(4095 - 3696 - x) * stride + 1376 + 73 - y] = marks[(73 - y) * 384 + x];
-                    }
-            }
-            result.Apply(true);
-            result.Compress(true);
-            result.Apply(false, true);
-            return result;
-        }
-        catch (Exception error)
-        {
-            Debug.LogWarning("[Skylark] wing paint skipped: " + error.Message);
-            if (result != null) Object.Destroy(result);
-            return source;
-        }
-        finally
-        {
-            RenderTexture.active = previous;
-            if (copy != null) RenderTexture.ReleaseTemporary(copy);
-            if (patch != null) Object.Destroy(patch);
-            if (mask != null) Object.Destroy(mask);
-            if (cheeks != null) Object.Destroy(cheeks);
-        }
-    }
-
-    private static Texture2D Load(string resource, bool linear)
-    {
-        byte[] png = AssetStore.Bytes(resource, 4 * 1024 * 1024);
-        if (png == null) return null;
-        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false, linear) { wrapMode = TextureWrapMode.Clamp };
-        if (texture.LoadImage(png, false)) return texture;
-        Object.Destroy(texture);
-        return null;
+        Set("_Basecolor", "Livery", "_BaseMap");
+        Set("_Livery", "Livery", "_BaseMap");
+        Set("_Normal", "Normal", "_BumpMap");
+        Set("_NormalDmg", "NormalDmg", "_BumpMap");
+        Set("_Metallic", "Metallic", "_MetallicGlossMap");
+        Set("_AO", "AO", "_OcclusionMap");
+        Set("_BasecolorDmg", "Damage", "_BaseMap");
+        native.SetFloat(ShaderIds.HitPoints, 100f);
+        return native;
     }
 }
 
@@ -309,30 +102,28 @@ internal static class SkylarkMeshKit
     private static readonly int SmoothnessId = ShaderIds.Smoothness;
     private static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
     private static readonly int BaseMapId = ShaderIds.BaseMap;
-    private static readonly int BumpMapId = Shader.PropertyToID("_BumpMap");
-    private static readonly int BumpScaleId = Shader.PropertyToID("_BumpScale");
 
     private static Material graphite, ceramic, darkAlloy, chrome, copperCoil, optical, hazardYellow, hvOrange, primerInterior, consoleDark, switchRed, lampBase;
     private static Material satinTitanium, ductLiner, ductExit, fanComposite, spinnerGrey;
-    private static Material charredComposite, tornSpar;
+    private static Material charredComposite;
     private static Material panelGrey, knobBlack, consoleWhite, dashTrim, dashFrame, handleWhite;
 
     internal static Material Graphite => graphite != null ? graphite : (graphite = Coat("Graphite", new Color(.32f, .34f, .36f), .18f, .36f));
     internal static Material Ceramic => ceramic != null ? ceramic : (ceramic = Coat("Ceramic", new Color(.18f, .20f, .23f), .04f, .32f));
     internal static Material DarkAlloy => darkAlloy != null ? darkAlloy : (darkAlloy = Coat("DarkAlloy", new Color(.23f, .25f, .28f), .65f, .48f));
     internal static Material Chrome => chrome != null ? chrome : (chrome = Coat("Chrome", new Color(.78f, .82f, .86f), .92f, .88f));
-    internal static Material SatinTitanium => satinTitanium != null ? satinTitanium : (satinTitanium = Textured(Coat("SatinTitanium", new Color(.64f, .66f, .70f), .72f, .54f), "BoscaliSummer.Skylark.DuctExit.png", null, true));
-    internal static Material DuctLiner => ductLiner != null ? ductLiner : (ductLiner = Textured(Coat("DuctLiner", new Color(.86f, .88f, .90f), .28f, .44f), "BoscaliSummer.Skylark.DuctLiner.png", null, true));
-    internal static Material DuctExit => ductExit != null ? ductExit : (ductExit = Textured(Coat("DuctExit", new Color(.76f, .78f, .82f), .62f, .48f), "BoscaliSummer.Skylark.DuctExit.png", null, true));
-    internal static Material FanComposite => fanComposite != null ? fanComposite : (fanComposite = Textured(Coat("FanComposite", new Color(.72f, .74f, .78f), .35f, .56f), "BoscaliSummer.Skylark.CarbonWeave.png", null, true));
-    internal static Material SpinnerGrey => spinnerGrey != null ? spinnerGrey : (spinnerGrey = Textured(Coat("SpinnerGrey", new Color(.68f, .71f, .75f), .28f, .50f), "BoscaliSummer.Skylark.CarbonWeave.png", null, true));
+    internal static Material SatinTitanium => satinTitanium != null ? satinTitanium : (satinTitanium = Textured(Coat("SatinTitanium", new Color(.64f, .66f, .70f), .72f, .54f), "DuctExit"));
+    internal static Material DuctLiner => ductLiner != null ? ductLiner : (ductLiner = Textured(Coat("DuctLiner", new Color(.86f, .88f, .90f), .28f, .44f), "DuctLiner"));
+    internal static Material DuctExit => ductExit != null ? ductExit : (ductExit = Textured(Coat("DuctExit", new Color(.76f, .78f, .82f), .62f, .48f), "DuctExit"));
+    internal static Material FanComposite => fanComposite != null ? fanComposite : (fanComposite = Textured(Coat("FanComposite", new Color(.72f, .74f, .78f), .35f, .56f), "CarbonWeave"));
+    internal static Material SpinnerGrey => spinnerGrey != null ? spinnerGrey : (spinnerGrey = Textured(Coat("SpinnerGrey", new Color(.68f, .71f, .75f), .28f, .50f), "CarbonWeave"));
     internal static Material CopperCoil
     {
         get
         {
             if (copperCoil != null) return copperCoil;
             // Never bind _BumpMap / _NORMALMAP alongside _EMISSION (URP stripped shader variant hazard).
-            copperCoil = Textured(Coat("CopperCoil", new Color(.95f, .88f, .82f), .82f, .62f), "BoscaliSummer.Skylark.CopperCoil.png", null, true);
+            copperCoil = Textured(Coat("CopperCoil", new Color(.95f, .88f, .82f), .82f, .62f), "CopperCoil");
             if (copperCoil != null)
             {
                 copperCoil.EnableKeyword("_EMISSION");
@@ -346,7 +137,6 @@ internal static class SkylarkMeshKit
     internal static Material HvOrange => hvOrange != null ? hvOrange : (hvOrange = Coat("HvOrange", new Color(.79f, .32f, .09f), .15f, .40f));
     internal static Material PrimerInterior => primerInterior != null ? primerInterior : (primerInterior = Coat("PrimerInterior", new Color(.20f, .24f, .22f), .10f, .25f));
     internal static Material CharredComposite => charredComposite != null ? charredComposite : (charredComposite = Coat("CharredComposite", new Color(.075f, .072f, .070f), .05f, .14f));
-    internal static Material TornSpar => tornSpar != null ? tornSpar : (tornSpar = Coat("TornSpar", new Color(.46f, .48f, .51f), .78f, .52f));
 
     internal static Material ConsoleDark => consoleDark != null ? consoleDark : (consoleDark = Trimmed(Coat("ConsoleDark", new Color(.185f, .205f, .225f), .16f, .34f)));
     internal static Material PanelGrey => panelGrey != null ? panelGrey : (panelGrey = Trimmed(Coat("PanelGrey", new Color(.265f, .285f, .305f), .12f, .34f)));
@@ -391,38 +181,20 @@ internal static class SkylarkMeshKit
     private static Texture2D trim;
     private static bool trimIsFallback;
 
-    private static Texture2D LoadDetailTile(string logicalName, bool linear, bool repeat)
+    private static Texture2D LoadDetailTile(string tile, TextureWrapMode wrap)
     {
-        if (GameManager.IsHeadless || string.IsNullOrEmpty(logicalName)) return null;
-        Texture2D tex = AssetStore.Texture(logicalName, mipChain: true, linear: linear, maxBytes: 16 * 1024 * 1024, compress: false);
-        if (tex != null)
-        {
-            tex.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
-            tex.filterMode = FilterMode.Trilinear;
-            tex.anisoLevel = 8;
-        }
-        return tex;
+        Texture2D sheet = GameManager.IsHeadless ? null : AirframeInternals.Map(SkylarkMaterials.InternalsBundle, tile);
+        if (sheet != null) sheet.wrapMode = wrap;
+        return sheet;
     }
 
-    private static Material Textured(Material material, string baseLogicalName, string normalLogicalName, bool repeat, float bumpScale = 0.7f)
+    private static Material Textured(Material material, string tile)
     {
         if (material == null) return null;
-        Texture2D baseTex = LoadDetailTile(baseLogicalName, false, repeat);
-        if (baseTex != null)
-        {
-            material.mainTexture = baseTex;
-            if (material.HasProperty(BaseMapId)) material.SetTexture(BaseMapId, baseTex);
-        }
-        if (!string.IsNullOrEmpty(normalLogicalName))
-        {
-            Texture2D normTex = LoadDetailTile(normalLogicalName, true, repeat);
-            if (normTex != null && material.HasProperty(BumpMapId))
-            {
-                material.SetTexture(BumpMapId, normTex);
-                if (material.HasProperty(BumpScaleId)) material.SetFloat(BumpScaleId, bumpScale);
-                material.EnableKeyword("_NORMALMAP");
-            }
-        }
+        Texture2D sheet = LoadDetailTile(tile, TextureWrapMode.Repeat);
+        if (sheet == null) return material;
+        material.mainTexture = sheet;
+        if (material.HasProperty(BaseMapId)) material.SetTexture(BaseMapId, sheet);
         return material;
     }
 
@@ -433,7 +205,7 @@ internal static class SkylarkMeshKit
         if (material == null) return null;
         if (trim == null)
         {
-            trim = LoadDetailTile("BoscaliSummer.Skylark.CockpitTrim.png", false, false);
+            trim = LoadDetailTile("CockpitTrim", TextureWrapMode.Clamp);
             trimIsFallback = false;
         }
         if (trim == null)
@@ -1240,12 +1012,12 @@ internal static class SkylarkLights
                 if (effect != null) effect.SetActive(false);
 
         var records = new NavLights.NavLight[4];
-        records[0] = Bind(manager, aircraft, nodes["NavLight_L"], left, "L", new Color(1f, .04f, .015f), null);
-        records[1] = Bind(manager, aircraft, nodes["NavLight_R"], right, "R", new Color(.02f, 1f, .10f), null);
+        records[0] = Bind(manager, aircraft, nodes["NavLight_L"], left, "L", AirframeLights.RedLens, -aircraft.transform.right, null);
+        records[1] = Bind(manager, aircraft, nodes["NavLight_R"], right, "R", AirframeLights.GreenLens, aircraft.transform.right, null);
         // The small rectangular housing faces aft, just below the exhaust lip.
         Transform tail = nodes["NavLight_Tail"];
         tail.position += aircraft.transform.TransformVector(new Vector3(0f, -.009f, -.027f) * (SkylarkTemplate.Scale / 1.15f));
-        records[2] = Bind(manager, aircraft, tail, landing, "Tail", new Color(1f, .94f, .83f), null, false);
+        records[2] = Bind(manager, aircraft, tail, landing, "Tail", AirframeLights.ClearLens, -aircraft.transform.forward, null, false);
 
         LandingGear gear = null;
         foreach (LandingGear g in aircraft.GetComponentsInChildren<LandingGear>(true))
@@ -1262,7 +1034,7 @@ internal static class SkylarkLights
             lamp.SetPositionAndRotation(nodes["Wheel_F"].position + aircraft.transform.up * .29f
                 + aircraft.transform.forward * .08f, aircraft.transform.rotation);
         }
-        records[3] = Bind(manager, aircraft, lamp, landing, "Landing", Color.white, gear);
+        records[3] = Bind(manager, aircraft, lamp, landing, "Landing", AirframeLights.ClearLens, aircraft.transform.forward, gear);
         manager.aircraft = aircraft;
         manager.navLights = records;
         var strobeList = new List<Renderer>(2);
@@ -1309,7 +1081,7 @@ internal static class SkylarkLights
     }
 
     private static NavLights.NavLight Bind(NavLights manager, Aircraft aircraft, Transform anchor,
-        NavLights.NavLight donor, string suffix, Color color, LandingGear gear, bool reuseEffects = true)
+        NavLights.NavLight donor, string suffix, Material unlit, Vector3 facing, LandingGear gear, bool reuseEffects = true)
     {
         var go = new GameObject("SkylarkLamp_" + suffix);
         go.layer = anchor.gameObject.layer;
@@ -1326,7 +1098,7 @@ internal static class SkylarkLights
         }
         go.AddComponent<MeshFilter>().sharedMesh = Lens();
         MeshRenderer lens = go.AddComponent<MeshRenderer>();
-        lens.sharedMaterial = donor.renderer.sharedMaterial;
+        lens.sharedMaterial = unlit;
         lens.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         lens.receiveShadows = false;
         var effects = new List<GameObject>();
@@ -1337,16 +1109,23 @@ internal static class SkylarkLights
                 if (effect == null) continue;
                 effect.transform.SetParent(anchor, false);
                 effect.transform.localPosition = Vector3.zero;
-                effect.transform.rotation = aircraft.transform.rotation;
+                effect.transform.rotation = Quaternion.LookRotation(facing, aircraft.transform.up);
 
                 foreach (Renderer renderer in effect.GetComponentsInChildren<Renderer>(true)) renderer.enabled = true;
-                foreach (Light light in effect.GetComponentsInChildren<Light>(true))
-                {
-                    light.shadows = LightShadows.None;
-                    light.range = Mathf.Min(light.range, gear == null ? 3f : 70f);
-                }
                 effects.Add(effect);
             }
+        }
+        else
+        {
+            var point = new GameObject("SkylarkNavGlow_" + suffix);
+            point.transform.SetParent(anchor, false);
+            Light light = point.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, .94f, .83f);
+            light.intensity = .45f;
+            light.range = 1.5f;
+            light.shadows = LightShadows.None;
+            effects.Add(point);
         }
         if (gear == null)
         {
@@ -1358,15 +1137,6 @@ internal static class SkylarkLights
                     if (tailLens) b.BevelBox(Vector3.forward * .0035f, new Vector3(.081f, .029f, .007f), .0015f);
                     else b.Cylinder(Vector3.down * .012f, Vector3.zero, .026f, .021f, 16);
                 }, castShadows: false);
-            var point = new GameObject("SkylarkNavGlow_" + suffix);
-            point.transform.SetParent(anchor, false);
-            Light light = point.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = color;
-            light.intensity = .45f;
-            light.range = 1.5f;
-            light.shadows = LightShadows.None;
-            effects.Add(point);
         }
         foreach (GameObject effect in effects) effect.SetActive(false);
         var result = new NavLights.NavLight

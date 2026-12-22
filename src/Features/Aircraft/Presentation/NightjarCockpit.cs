@@ -622,11 +622,12 @@ internal sealed class NightjarCockpitFinish
         }
         string family = label switch
         {
-            "Pressure blue" or "Canopy liner" or "Satin graphite" or "Cap carbon" or "Milled graphite" or "BDF blue" or "Hazard yellow" or "O2 olive" => "coat",
+            "Pressure blue" or "Canopy liner" or "Satin graphite" or "Cap carbon" or "Milled graphite" or "BDF blue" or "Hazard yellow" or "O2 olive" or "Frame composite" => "coat",
             "Dark alloy" or "Titanium" or "Sill titanium" or "Lined edge" or "Muted brass" => "metal",
             "Glare felt" or "Seal rubber" => "rubber",
             "Seat fabric" or "Harness weave" or "Seat olive webbing" => "weave",
             "Seat hide" => "hide",
+            "Cabin lining" => "lining",    // one painted map of walls, roof and floor; its alpha is the absolute smoothness
             _ => null
         };
         if (family == null) return;

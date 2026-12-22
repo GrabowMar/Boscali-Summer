@@ -189,6 +189,7 @@ internal static class Ch56Domain
 
     // Locked shared bundle & asset contract (matches aircraft/ch56/aircraft.toml 100%).
     public const string BundleName = "BoscaliSummer.CH56Condor.ch56.bundle";
+    public const string InternalsBundle = "BoscaliSummer.CH56Condor.internals.bundle";
     public const string MapIconAsset = "BoscaliSummer.CH56Condor.MapIcon";
     public const string StoresProfileAsset = "BoscaliSummer.CH56Condor.StoresProfile";
     public const string AirframePrefabName = "BS_CH56Condor";
@@ -292,8 +293,6 @@ internal static class Ch56Domain
         "UNOMB Typhoon Relief",
         "Daeron Offshore Industrial",
     };
-
-    public const string DamageSkinMaterialName = "CH56_Skin_Dmg";
 
     // Exact 23 AeroParts from spec.json summing strictly to 11,450 kg bare empty mass.
     // Toughened selectively via ArmorProperties (pierce/blast/fire tolerances), NEVER via armorTier.
@@ -970,7 +969,6 @@ internal static class Ch56EwHiveMath
 internal static class Ch56DamageRules
 {
     public const float MaxPartHp = 100f;
-    public const float SkinDamageThresholdRatio = 0.65f;
     public const float CanopyCrackThresholdRatio = 0.75f;
     public const float NacelleKillHp = 20f;
     public const float DrivetrainDegradeStartHp = 60f;
@@ -980,9 +978,6 @@ internal static class Ch56DamageRules
     public const float AftPylonDetachedFactor = 0.0f;
     public const float SpinePodDetachHp = 15f;
     public const string CanopyDamageNodeName = "Canopy_Dmg";
-
-    public static bool ShouldSwapDamageSkin(float hitPoints, float maxHitPoints = MaxPartHp) =>
-        maxHitPoints > 0f && hitPoints < maxHitPoints * SkinDamageThresholdRatio;
 
     public static bool ShouldActivateCrackedCanopy(float canopyFwdHp, float cockpitHp, float maxHitPoints = MaxPartHp) =>
         maxHitPoints > 0f &&
@@ -1040,101 +1035,11 @@ internal static class Ch56DamageRules
         return baseKw * factor;
     }
 
-    /// <summary>
-    /// Parses a fracture insert transform name (supporting both "&lt;PartName&gt;_Stump"/"_Piece" and
-    /// "Break_&lt;PartName&gt;_Stump"/"_Piece", plus nacelle/tailcone aliases) into its raw seam key,
-    /// owning CH-56 AeroPart name, and side flag.
-    /// </summary>
-    public static bool TryParseFractureInsertName(
-        string nodeName,
-        out string seamKey,
-        out string partName,
-        out bool isStump)
-    {
-        seamKey = null;
-        partName = null;
-        isStump = false;
-        if (string.IsNullOrEmpty(nodeName)) return false;
-
-        string stem;
-        if (nodeName.EndsWith("_Stump", StringComparison.OrdinalIgnoreCase))
-        {
-            stem = nodeName.Substring(0, nodeName.Length - "_Stump".Length);
-            isStump = true;
-        }
-        else if (nodeName.EndsWith("_Piece", StringComparison.OrdinalIgnoreCase))
-        {
-            stem = nodeName.Substring(0, nodeName.Length - "_Piece".Length);
-            isStump = false;
-        }
-        else
-        {
-            return false;
-        }
-
-        if (stem.StartsWith("Break_", StringComparison.OrdinalIgnoreCase))
-            stem = stem.Substring("Break_".Length);
-        if (stem.StartsWith("BS_CH56_", StringComparison.OrdinalIgnoreCase))
-            stem = stem.Substring("BS_CH56_".Length);
-        if (string.IsNullOrEmpty(stem)) return false;
-
-        seamKey = stem;
-        partName = ResolvePartNameForFractureStem(stem);
-        return !string.IsNullOrEmpty(partName);
-    }
-
-    public static string ResolvePartNameForFractureStem(string stem)
-    {
-        if (string.IsNullOrEmpty(stem)) return null;
-
-        for (int i = 0; i < Ch56Domain.ExteriorParts.Length; i++)
-        {
-            string candidate = Ch56Domain.ExteriorParts[i].Name;
-            if (string.Equals(candidate, stem, StringComparison.OrdinalIgnoreCase))
-                return candidate;
-        }
-
-        if (string.Equals(stem, "EngineNacelle_L", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(stem, "Nacelle_L", StringComparison.OrdinalIgnoreCase))
-            return "EnginePod_L";
-        if (string.Equals(stem, "EngineNacelle_R", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(stem, "Nacelle_R", StringComparison.OrdinalIgnoreCase))
-            return "EnginePod_R";
-        if (string.Equals(stem, "Tailcone_Aft", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(stem, "Tailcone", StringComparison.OrdinalIgnoreCase))
-            return "Pylon_Aft";
-        if (string.Equals(stem, "Cockpit", StringComparison.OrdinalIgnoreCase))
-            return "Fuselage_Cockpit";
-        if (string.Equals(stem, "Spine", StringComparison.OrdinalIgnoreCase))
-            return "Fuselage_Spine";
-
-        return null;
-    }
-
-    public static string ResolveParentPartName(string childPartName)
-    {
-        if (string.IsNullOrEmpty(childPartName)) return null;
-        for (int i = 0; i < Ch56Domain.ExteriorParts.Length; i++)
-        {
-            if (string.Equals(Ch56Domain.ExteriorParts[i].Name, childPartName, StringComparison.OrdinalIgnoreCase))
-                return Ch56Domain.ExteriorParts[i].ParentName;
-        }
-        return null;
-    }
-
     public static bool IsCanopyDamageNodeName(string nodeName)
     {
         if (string.IsNullOrEmpty(nodeName)) return false;
         return string.Equals(nodeName, CanopyDamageNodeName, StringComparison.OrdinalIgnoreCase) ||
                string.Equals(nodeName, "Canopy_Fwd_Dmg", StringComparison.OrdinalIgnoreCase) ||
                string.Equals(nodeName, "Canopy_Crane_Dmg", StringComparison.OrdinalIgnoreCase);
-    }
-
-    public static bool IsDamageOrFractureAuxNodeName(string nodeName)
-    {
-        if (string.IsNullOrEmpty(nodeName)) return false;
-        return nodeName.EndsWith("_Stump", StringComparison.OrdinalIgnoreCase) ||
-               nodeName.EndsWith("_Piece", StringComparison.OrdinalIgnoreCase) ||
-               nodeName.EndsWith("_Dmg", StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -434,7 +434,7 @@ internal static class ParkedAircraft
 
     private static bool CanToggle(NavLights.NavLight light)
     {
-        if (light == null || light.renderer == null || light.manager == null || light.objects == null) return false;
+        if (light == null || light.manager == null || light.objects == null) return false;
         if (light.part != null && light.part.IsDetached()) return false;
         for (int i = 0; i < light.objects.Length; i++)
             if (light.objects[i] == null) return false;

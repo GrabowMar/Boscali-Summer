@@ -544,6 +544,9 @@ internal sealed class MegaplaneLights : MonoBehaviour
 internal sealed class MegaplaneCabinLights : MonoBehaviour
 {
     private static readonly int Emission = ShaderIds.EmissionColor;
+    private static readonly int LampPower = Shader.PropertyToID("_LampPower");
+    private static readonly int ScreenPower = Shader.PropertyToID("_ScreenPower");
+    private static readonly int PrintGlow = Shader.PropertyToID("_PrintGlow");
     [SerializeField] private Aircraft carrier;
     [SerializeField] private AeroPart bridge;
     [SerializeField] private Light[] lamps;
@@ -551,9 +554,15 @@ internal sealed class MegaplaneCabinLights : MonoBehaviour
     [SerializeField] private MeshRenderer cargoFloor;
     [SerializeField] private int lensSlot = -1;
     private MaterialPropertyBlock lensBlock;
+    private readonly List<(MeshRenderer Part, int Slot)> paint = new List<(MeshRenderer, int)>();
+    private MaterialPropertyBlock paintBlock;
+    private float night;
     private MegaplaneReactor plant;
     private bool lit;
     private float nextCheck;
+
+    // The deck's and the watch room's paint carries the baked light of the lamps and displays (GrozaDeck.shader).
+    private static bool IsBaked(Material finish) => finish != null && finish.shader.name == "Boscali/Groza/Deck";
 
     internal static void InstallHold(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
@@ -586,6 +595,17 @@ internal sealed class MegaplaneCabinLights : MonoBehaviour
         if (nodes.TryGetValue("FlightDeck_CabinLiner", out Transform shell) &&
             shell.TryGetComponent(out cabin.liner))
             cabin.lensSlot = System.Array.FindIndex(cabin.liner.sharedMaterials, m => m.name == "BS_Megaplane_CrewDome_Emit");
+        if (cabin.liner != null && System.Array.Exists(cabin.liner.sharedMaterials, IsBaked) &&
+            nodes.TryGetValue("FlightDeck_LampPanel", out Transform overhead))
+        {
+            // Two weak fills for what the bake leaves out: the crew, their seats, the yokes and the throttles.
+            cabin.lamps = new[]
+            {
+                MakeLamp(front, new Vector3(0f, -1.4f, 1.4f), new Color(1f, .89f, .76f), 2.4f, 4f, 90f, 60f),
+                MakeLamp(overhead, new Vector3(0f, -1.1f, .1f), new Color(1f, .8f, .6f), .95f, 2.6f, 110f, 70f)
+            };
+            return;
+        }
         var fixtures = new List<Light>(8)
         {
             // Instrument flood: thrown forward-down (45 deg) from behind the seats onto the panel faces and glareshield
@@ -638,6 +658,13 @@ internal sealed class MegaplaneCabinLights : MonoBehaviour
     private void Start()
     {
         plant = carrier.GetComponent<MegaplaneReactor>();
+        if (cargoFloor == null)
+            foreach (MeshRenderer part in transform.parent.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Material[] finish = part.sharedMaterials;
+                for (int slot = 0; slot < finish.Length; slot++)
+                    if (IsBaked(finish[slot])) paint.Add((part, slot));
+            }
         if (lensSlot < 0) return;
         lensBlock = new MaterialPropertyBlock();
         SetLens(false);
@@ -664,11 +691,31 @@ internal sealed class MegaplaneCabinLights : MonoBehaviour
 
     private void SetLit(bool value)
     {
+        SetPaint(value);
         if (lit == value) return;
         lit = value;
         foreach (Light lamp in lamps)
             if (lamp != null) lamp.enabled = value;
         SetLens(value);
+    }
+
+    // By day the displays' light and the backlit print drown in the sun: they only come up once it is dark outside.
+    private void SetPaint(bool on)
+    {
+        if (paint.Count == 0) return;
+        float dark = on ? 1f - Sv78CockpitNightLights.Daylight() : 0f;
+        if (on == lit && Mathf.Abs(dark - night) < .01f) return;
+        night = dark;
+        paintBlock ??= new MaterialPropertyBlock();
+        foreach ((MeshRenderer part, int slot) in paint)
+        {
+            if (part == null) continue;
+            part.GetPropertyBlock(paintBlock, slot);
+            paintBlock.SetFloat(LampPower, on ? 1f : 0f);
+            paintBlock.SetFloat(ScreenPower, dark);
+            paintBlock.SetFloat(PrintGlow, dark);
+            part.SetPropertyBlock(paintBlock, slot);
+        }
     }
 
     private void SetLens(bool on)
@@ -1101,11 +1148,10 @@ internal static class MegaplaneGlazing
                 MeshRenderer hullNear = null;
                 if (nodes.TryGetValue("Fuselage_Cockpit", out Transform hull) && hull != null)
                     hull.TryGetComponent(out hullNear);
-                nodes.TryGetValue("BridgeCrown", out Transform crown);
                 Renderer standbyScreens = null;
                 if (nodes.TryGetValue("FlightDeck_StandbyScreens", out Transform standby) && standby != null)
                     standby.TryGetComponent(out standbyScreens);
-                MegaplaneCockpitViewSync.Attach(canopy.gameObject, aircraft, canopyRenderer, interior, hullNear, crown, standbyScreens);
+                MegaplaneCockpitViewSync.Attach(canopy.gameObject, aircraft, canopyRenderer, interior, hullNear, standbyScreens);
             }
         }
 
@@ -1215,13 +1261,11 @@ internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
     [SerializeField] private Renderer extCanopy;
     [SerializeField] private Renderer intCanopy;
     [SerializeField] private Renderer hullNear;
-    [SerializeField] private Transform crown;
     [SerializeField] private Renderer standbyScreens;
-    private readonly List<Renderer> crownParts = new List<Renderer>();
     private bool synced;
     private bool lastInCockpit;
 
-    internal static void Attach(GameObject host, Aircraft aircraft, Renderer extCanopy, Renderer intCanopy, Renderer hullNear, Transform crown, Renderer standbyScreens = null)
+    internal static void Attach(GameObject host, Aircraft aircraft, Renderer extCanopy, Renderer intCanopy, Renderer hullNear, Renderer standbyScreens = null)
     {
         if (host == null) return;
         var sync = host.AddComponent<MegaplaneCockpitViewSync>();
@@ -1229,18 +1273,7 @@ internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
         sync.extCanopy = extCanopy;
         sync.intCanopy = intCanopy;
         sync.hullNear = hullNear;
-        sync.crown = crown;
         sync.standbyScreens = standbyScreens;
-    }
-
-    // The cockpit camera draws the hull's layer within 5 m over the layer-0 cabin, so the crown skin above the deck
-    // (and the damage marks built on its first hit) showed through the cabin roof on a look back.
-    private void ShowCrown(bool show)
-    {
-        if (crown == null) return;
-        crown.GetComponentsInChildren(true, crownParts);
-        for (int i = 0; i < crownParts.Count; i++)
-            if (crownParts[i].enabled != show) crownParts[i].enabled = show;
     }
 
     private void LateUpdate()
@@ -1254,7 +1287,6 @@ internal sealed class MegaplaneCockpitViewSync : MonoBehaviour
         if (standbyScreens != null && standbyScreens.enabled != !inCockpit) standbyScreens.enabled = !inCockpit;
         if (inCockpit && cam.mainCamera != null && cam.mainCamera.nearClipPlane > CockpitNearClip)
             cam.mainCamera.nearClipPlane = CockpitNearClip;
-        if (inCockpit || lastInCockpit) ShowCrown(!inCockpit);   // every cockpit frame: damage marks can appear any time
 
         if (synced && inCockpit == lastInCockpit) return;
         synced = true;

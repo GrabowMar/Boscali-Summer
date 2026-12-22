@@ -21,6 +21,26 @@ internal static class Cb43Template
     private static Encyclopedia catalogue;
     private static bool registered;
 
+    // Torn joints whose two faces the model has as Break_<seam>_Stump and _Piece.
+    private static readonly (string part, string seam)[] Seams =
+    {
+        ("Fuselage_Fwd", "fwd_mid_hull"),
+        ("Fuselage_Aft", "mid_aft_beaver"),
+        ("Beaver_Elevon", "beaver_elevon"),
+        ("WingGlove_L", "glove_l"),
+        ("WingGlove_R", "glove_r"),
+        ("Wing_L", "wing_pivot_l"),
+        ("Wing_R", "wing_pivot_r"),
+        ("Nacelle_L", "nacelle_l"),
+        ("Nacelle_R", "nacelle_r"),
+        ("VFin_L", "vfin_l"),
+        ("VFin_R", "vfin_r"),
+        ("SMCS_Canard_L", "smcs_l"),
+        ("SMCS_Canard_R", "smcs_r"),
+        ("Flap_L", "wing_mid_l"),
+        ("Flap_R", "wing_mid_r"),
+    };
+
     internal static AircraftDefinition Definition { get; private set; }
 
     internal static bool Is(Aircraft aircraft) =>
@@ -118,14 +138,7 @@ internal static class Cb43Template
     {
         if (part == null) return;
         part.airflowChanneling = 0f;
-        Bounds bounds = new Bounds(part.transform.position, Vector3.one * 0.5f);
-        MeshCollider[] colliders = part.GetComponentsInChildren<MeshCollider>(true);
-        for (int i = 0; i < colliders.Length; i++)
-        {
-            MeshCollider mc = colliders[i];
-            if (mc != null && mc.enabled) bounds.Encapsulate(mc.bounds);
-        }
-        part.collisionExtents = Vector3.Max(bounds.extents, Vector3.one * 0.30f);
+        AirframeHitboxes.Measure(part);
     }
 
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
@@ -193,7 +206,6 @@ internal static class Cb43Template
 
         Dictionary<string, Transform> nodes = Cb43Visuals.InstallModel(aircraft);
         Dictionary<string, AeroPart> parts = RefitAirframe(aircraft, nodes);
-        Cb43Visuals.RefitMaterials(aircraft, nodes);
         RefitPropulsion(aircraft, parts, nodes);
         RefitSwingWings(aircraft, parts, nodes);
         RefitGear(aircraft, parts, nodes);
@@ -201,6 +213,8 @@ internal static class Cb43Template
         Cb43Weapons.Refit(encyclopedia, aircraft, parameters, nodes, prefabHolder.transform);
         prefab.AddComponent<Cb43Systems>().Bind(aircraft, nodes);
         Cb43Cockpit.Refit(aircraft, parameters, nodes);
+        // Scorch ownership follows the final part hierarchy, so assign materials after every refit re-parents art.
+        Cb43Visuals.RefitMaterials(aircraft, nodes);
         AirframeEffects.ShowDonorParticles(aircraft);
         AeroPart rootPart = aircraft.GetComponent<AeroPart>();
         if (rootPart != null)
@@ -209,6 +223,9 @@ internal static class Cb43Template
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "Wing_R", new Vector3(0.98f, 0.50f, 0.10f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "WingGlove_L", new Vector3(0.50f, 1.00f, 0.50f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "WingGlove_R", new Vector3(0.50f, 1.00f, 0.50f));
+        AirframeDamage.Standard(aircraft, "Nacelle_L", "Nacelle_R");
+        // The wings had a joint until here for their torn faces and debris; in flight SwingWingController hinges them instead.
+        parts["Wing_L"].Joints = parts["Wing_R"].Joints = Array.Empty<PartJoint>();
         AirframeHitboxes.Wire(aircraft);
 
         Cb43CollisionFilter collisionFilter = prefab.AddComponent<Cb43CollisionFilter>();
@@ -218,6 +235,12 @@ internal static class Cb43Template
         foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
             if (part != null) totalMass += part.mass;
         if (totalMass > 1000f) def.mass = totalMass;
+        // The model has its tail lamp inside the elevon: it goes to the trailing edge.
+        nodes["NavLight_Tail"].SetParent(nodes["Beaver_Elevon"], true);
+        AirframeLights.Refit(aircraft, nodes,
+            new Vector3(-24.82f, .46f, -4.12f), new Vector3(0f, 1.54f, -18.6f), new Vector3(0f, -2.18f, 19.7f));
+        AirframeInternals.GroupLods(aircraft);
+        AirframeSound.Give(aircraft, "cb43");
     }
 
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
@@ -259,8 +282,6 @@ internal static class Cb43Template
         FuelTank templateTank = aircraft.GetComponentInChildren<FuelTank>(true);
         ControlSurface templateSurface = aircraft.GetComponentInChildren<ControlSurface>(true);
         AudioClip breakClip = null;
-        GameObject[] fragMed = Array.Empty<GameObject>();
-        GameObject[] fragSmall = Array.Empty<GameObject>();
         AudioClip canopyHit = null;
         for (int i = 0; i < donorParts.Count; i++)
         {
@@ -271,11 +292,6 @@ internal static class Cb43Template
             {
                 for (int j = 0; j < donor.Joints.Length; j++)
                     if (donor.Joints[j].breakSound != null) { breakClip = donor.Joints[j].breakSound; break; }
-            }
-            if (donor.disintegrationEffects != null && donor.disintegrationEffects.Length > 0)
-            {
-                if (donor.name.IndexOf("engine", StringComparison.OrdinalIgnoreCase) >= 0) fragMed = donor.disintegrationEffects;
-                else if (fragSmall.Length == 0) fragSmall = donor.disintegrationEffects;
             }
         }
 
@@ -293,9 +309,6 @@ internal static class Cb43Template
             AeroPart part = go.AddComponent<AeroPart>();
             part.parentUnit = aircraft;
             part.hitSound = spec.Name == "Fuselage_Fwd" && canopyHit != null ? canopyHit : rootAero.hitSound;
-            part.disintegrationEffects = spec.Name.StartsWith("Nacelle_", StringComparison.Ordinal) ? fragMed
-                : IsControlSurface(spec.Name) ? Array.Empty<GameObject>()
-                : fragSmall;
             part.disintegrateObjects = Array.Empty<GameObject>();
             partByName[spec.Name] = part;
         }
@@ -320,7 +333,6 @@ internal static class Cb43Template
             part.baseMass = spec.MassKg;
             part.centerOfLift = Vector3.zero;
             part.airflowChanneling = 0f;
-            part.structuralThreshold = part == rootAero ? 0f : spec.Critical ? 12f : IsControlSurface(spec.Name) ? 28f : 18f;
             part.integrityThreshold = -50f;
             part.collisionExtents = Vector3.one * 0.45f;
 
@@ -360,14 +372,7 @@ internal static class Cb43Template
                 part.liftNormal = CreateAlignedLiftNormal(part, aeroFrame);
             }
 
-            if (vis != null) AttachCollidersAndLods(part, vis, nodes);
-
-            if (part == rootAero || spec.Name == "Wing_L" || spec.Name == "Wing_R")
-            {
-                // Swing wings use HingeJoints created dynamically by SwingWingController via AeroPart.SetHingeJoint.
-                part.Joints = Array.Empty<PartJoint>();
-            }
-            else
+            if (part != rootAero)
             {
                 AeroPart parentPart = partByName[spec.ParentName];
                 var anchorGo = new GameObject(spec.Name + "_JointAnchor");
@@ -391,11 +396,10 @@ internal static class Cb43Template
         }
 
         ParentHelperNodes(partByName, nodes);
-        for (int i = 0; i < Cb43Domain.ExteriorParts.Length; i++)
+        foreach ((string name, string seam) in Seams)
         {
-            Cb43Domain.PartSpec spec = Cb43Domain.ExteriorParts[i];
-            if (!string.IsNullOrEmpty(spec.ParentName))
-                Cb43Fracture.Bind(nodes, spec.Name, partByName[spec.Name], partByName[spec.ParentName], breakClip);
+            nodes.TryGetValue(name, out Transform art);
+            AirframeFracture.Bind(partByName[name], nodes, seam, art);
         }
 
         foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
@@ -1148,65 +1152,6 @@ internal static class Cb43Template
         go.transform.SetParent(part.transform, false);
         go.transform.SetPositionAndRotation(part.transform.position, worldRot);
         return go.transform;
-    }
-
-    private static void AttachCollidersAndLods(AeroPart part, Transform visualRoot, Dictionary<string, Transform> nodes)
-    {
-        Transform colliderNode = nodes.TryGetValue(visualRoot.name + "_Collider", out Transform colTf) ? colTf : null;
-        Mesh colMesh = null;
-        Mesh fallbackBoundsMesh = null;
-        if (colliderNode != null && colliderNode.TryGetComponent(out MeshFilter colFilter) && colFilter != null && colFilter.sharedMesh != null)
-        {
-            if (colFilter.sharedMesh.isReadable) colMesh = colFilter.sharedMesh;
-            else fallbackBoundsMesh = colFilter.sharedMesh;
-        }
-        if (colMesh == null && visualRoot.TryGetComponent(out MeshFilter visFilter) && visFilter != null && visFilter.sharedMesh != null)
-        {
-            if (visFilter.sharedMesh.isReadable) colMesh = visFilter.sharedMesh;
-            else if (fallbackBoundsMesh == null) fallbackBoundsMesh = visFilter.sharedMesh;
-        }
-
-        if (colMesh != null && colMesh.isReadable && colMesh.vertexCount >= 4)
-        {
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot) colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            MeshCollider mc = colHost.GetComponent<MeshCollider>();
-            if (mc == null) mc = colHost.AddComponent<MeshCollider>();
-            mc.sharedMesh = colMesh;
-            mc.convex = true;
-            mc.enabled = true;
-        }
-        else if (fallbackBoundsMesh != null && fallbackBoundsMesh.vertexCount >= 4)
-        {
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot) colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            BoxCollider bc = colHost.GetComponent<BoxCollider>();
-            if (bc == null) bc = colHost.AddComponent<BoxCollider>();
-            Bounds b = fallbackBoundsMesh.bounds;
-            bc.center = b.center;
-            bc.size = new Vector3(Mathf.Max(0.05f, b.size.x), Mathf.Max(0.05f, b.size.y), Mathf.Max(0.05f, b.size.z));
-            bc.enabled = true;
-        }
-
-        Transform lodTf = nodes.TryGetValue(visualRoot.name + "_LOD", out Transform l0) && l0 != null ? l0
-            : nodes.TryGetValue(visualRoot.name + "_LOD1", out Transform l1) ? l1 : null;
-        if (lodTf != null && lodTf.TryGetComponent(out Renderer lodRen) && lodRen != null &&
-            visualRoot.TryGetComponent(out Renderer mainRen) && mainRen != null)
-        {
-            if (lodTf.parent != visualRoot) lodTf.SetParent(visualRoot, true);
-            lodRen.enabled = true;
-            lodRen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            LODGroup group = visualRoot.GetComponent<LODGroup>();
-            if (group == null) group = visualRoot.gameObject.AddComponent<LODGroup>();
-            group.SetLODs(new[]
-            {
-                new LOD(0.05f, new[] { mainRen }),
-                new LOD(0.002f, new[] { lodRen }),
-            });
-            group.RecalculateBounds();
-        }
     }
 }
 

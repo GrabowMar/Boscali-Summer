@@ -282,7 +282,7 @@ internal static class Sv78Cockpit
             {
                 if (r == null) continue;
                 string n = r.name;
-                if (n.EndsWith("_LOD") || n == "Cockpit_Ext" || n == "MissileWarning_Lamp" ||
+                if (n == "Cockpit_Ext" || n == "MissileWarning_Lamp" ||
                     n == "pilot" || n == "pilot_R" || n.StartsWith("pilot_", StringComparison.Ordinal))
                     continue;
                 bool inCrew = false;
@@ -304,7 +304,7 @@ internal static class Sv78Cockpit
             ivR.enabled = false;
         if (nodes.TryGetValue("Canopy_Frame_Int", out Transform cfInt) && cfInt != null)
             foreach (Renderer r in cfInt.GetComponentsInChildren<Renderer>(true))
-                if (r != null && !r.name.EndsWith("_LOD")) AddInside(r);
+                AddInside(r);
 
         var exteriorList = new List<Renderer>(16);
         AddRenderer(nodes, "Canopy", exteriorList);
@@ -316,11 +316,6 @@ internal static class Sv78Cockpit
         AddRenderer(nodes, "BS_SV78_Fuselage_Nose", exteriorList);
         AddRenderer(nodes, "GearWell_F", exteriorList);
         AddRenderer(nodes, "BS_SV78_Fuselage_Cockpit", exteriorList);
-        // The three registered forward LOD pairs must switch as a unit with
-        // the pilot view, even when changing FOV or orbiting into the cockpit.
-        AddRenderer(nodes, "BS_SV78_Fuselage_Radome_LOD", exteriorList);
-        AddRenderer(nodes, "BS_SV78_Fuselage_Nose_LOD", exteriorList);
-        AddRenderer(nodes, "BS_SV78_Fuselage_Cockpit_LOD", exteriorList);
         AddRenderer(nodes, "BS_SV78_StealthAccents", exteriorList);
         AddRenderer(nodes, "BS_SV78_DAS_Ports", exteriorList);
         AddRenderer(nodes, "BS_SV78_EOIR_Yaw", exteriorList);

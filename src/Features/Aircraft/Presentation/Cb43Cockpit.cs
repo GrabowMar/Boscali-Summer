@@ -397,10 +397,7 @@ internal static class Cb43Cockpit
             {
                 if (r == null) continue;
                 string rName = r.name;
-                if (rName.EndsWith("_LOD", StringComparison.Ordinal) ||
-                    rName.EndsWith("_LOD1", StringComparison.Ordinal) ||
-                    rName.EndsWith("_Collider", StringComparison.Ordinal) ||
-                    rName == "Cockpit_Ext" || rName == "WarningLights" ||
+                if (rName == "Cockpit_Ext" || rName == "WarningLights" ||
                     rName.StartsWith("EjectionSeat_", StringComparison.Ordinal) ||
                     rName.StartsWith("PilotSeat_", StringComparison.Ordinal))
                     continue;
@@ -441,6 +438,7 @@ internal static class Cb43Cockpit
         var exteriorList = new List<Renderer>(4);
         AddRenderer(nodes, "Windscreen_Glass", exteriorList);
         AddRenderer(nodes, "Cockpit_Ext", exteriorList);
+        AddRenderer(nodes, "Fuselage_Fwd_Struct", exteriorList); // a holed nose shows its frames, and they cross the flight deck
 
         int extLayer = cockpitPart.gameObject.layer;
         for (int i = 0; i < insideList.Count; i++)

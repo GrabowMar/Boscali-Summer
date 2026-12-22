@@ -128,14 +128,7 @@ internal static class Ch56Template
     {
         if (part == null) return;
         part.airflowChanneling = 0f;
-        Bounds bounds = new Bounds(part.transform.position, Vector3.one * 0.5f);
-        MeshCollider[] colliders = part.GetComponentsInChildren<MeshCollider>(true);
-        for (int i = 0; i < colliders.Length; i++)
-        {
-            MeshCollider mc = colliders[i];
-            if (mc != null && mc.enabled) bounds.Encapsulate(mc.bounds);
-        }
-        part.collisionExtents = Vector3.Max(bounds.extents, Vector3.one * 0.30f);
+        AirframeHitboxes.Measure(part);
     }
 
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
@@ -209,13 +202,15 @@ internal static class Ch56Template
         Definition = def;
 
         Dictionary<string, Transform> nodes = Ch56BundleAssets.InstallModel(aircraft);
-        Dictionary<string, AeroPart> parts = RefitAirframe(aircraft, nodes, out AudioClip breakClip, out GameObject detachSmokePrefab);
-        Ch56BundleAssets.RefitMaterials(aircraft, nodes);
+        Dictionary<string, AeroPart> parts = RefitAirframe(aircraft, nodes);
+        // Before the rotors move onto the pylons: their blades would count as the pylons' size.
+        AirframeDamage.Standard(aircraft, "EnginePod_L", "EnginePod_R");
         (RotorShaft fwdShaft, RotorShaft aftShaft, Transmission xmsn, TurbineEngine[] engines, Renderer fwdBlur, Renderer aftBlur) =
             RefitTandemPropulsion(aircraft, parts, nodes);
         (LandingGear[] landingGears, Transform[] gearLegs, Transform[] gearCasts, AeroPart[] gearParts) =
             RefitStraddleGear(aircraft, parts, nodes);
         (Transform pilotCam, Transform craneCam) = RefitCockpitAndSensors(aircraft, parameters, parts, nodes);
+        Ch56BundleAssets.RefitMaterials(aircraft, nodes);
 
         Ch56WeaponStores.EnsureBuilt(encyclopedia, prefabHolder.transform);
         Ch56WeaponStores.Refit(encyclopedia, aircraft, parameters, parts, nodes);
@@ -247,7 +242,7 @@ internal static class Ch56Template
         podCtrl.Configure(aircraft, umbilical, lockJaws, podBay, slingHookNode);
 
         Ch56Damage damageCtrl = prefab.AddComponent<Ch56Damage>();
-        damageCtrl.Bind(aircraft, parts, nodes, engines, mixer, podCtrl, breakClip, detachSmokePrefab);
+        damageCtrl.Bind(parts, nodes, engines, mixer, podCtrl);
 
         AirframeEffects.ShowDonorParticles(aircraft);
         AirframeHitboxes.Wire(aircraft);
@@ -257,6 +252,12 @@ internal static class Ch56Template
         foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
             if (part != null) totalMass += part.mass;
         if (totalMass > 1000f) def.mass = totalMass;
+        AirframeLights.Refit(aircraft, nodes, new Vector3(-2.825f, .81f, .8f), new Vector3(0f, 1.77f, -8.2f),
+            new Vector3(0f, -1.4f, 9.85f), parts["Fuselage_Cockpit"].transform);
+        AirframeInternals.GroupLods(aircraft, "Blade_", "Rotor_Fwd_Blur", "Rotor_Aft_Blur");
+        AirframeSound.Give(aircraft, "ch56");
+        // Four blades at 230 rpm pass 15.3 times a second; the recording has 18.3 beats.
+        foreach (RotorShaft shaft in aircraft.GetComponentsInChildren<RotorShaft>(true)) shaft.pitch = .84f;
     }
 
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
@@ -290,9 +291,7 @@ internal static class Ch56Template
 
     private static Dictionary<string, AeroPart> RefitAirframe(
         Aircraft aircraft,
-        Dictionary<string, Transform> nodes,
-        out AudioClip breakClip,
-        out GameObject detachSmokePrefab)
+        Dictionary<string, Transform> nodes)
     {
         var donorParts = new List<AeroPart>(aircraft.GetComponentsInChildren<AeroPart>(true));
         AeroPart rootAero = aircraft.GetComponent<AeroPart>();
@@ -302,10 +301,7 @@ internal static class Ch56Template
         PreserveDonorSubsystems(aircraft, rootAero.transform);
 
         FuelTank donorTank = aircraft.GetComponentInChildren<FuelTank>(true);
-        breakClip = null;
-        detachSmokePrefab = null;
-        GameObject[] fragMed = Array.Empty<GameObject>();
-        GameObject[] fragSmall = Array.Empty<GameObject>();
+        AudioClip breakClip = null;
         AudioClip canopyHit = null;
         for (int i = 0; i < donorParts.Count; i++)
         {
@@ -318,36 +314,9 @@ internal static class Ch56Template
                     if (dp.Joints[j].breakSound != null) { breakClip = dp.Joints[j].breakSound; break; }
                 }
             }
-            if (dp.name.IndexOf("cockpit", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                if (canopyHit == null) canopyHit = dp.hitSound;
-                if (fragSmall.Length == 0 && dp.disintegrationEffects != null && dp.disintegrationEffects.Length > 0)
-                    fragSmall = dp.disintegrationEffects;
-            }
-            if (fragMed.Length == 0 && dp.disintegrationEffects != null && dp.disintegrationEffects.Length > 0 &&
-                (dp.name.IndexOf("engine", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 dp.name.IndexOf("tail", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 dp.name.IndexOf("fuselage", StringComparison.OrdinalIgnoreCase) >= 0))
-            {
-                fragMed = dp.disintegrationEffects;
-            }
-            if (fragSmall.Length == 0 && dp.disintegrationEffects != null && dp.disintegrationEffects.Length > 0)
-                fragSmall = dp.disintegrationEffects;
-
-            if (detachSmokePrefab == null && dp.damageEffects != null)
-            {
-                for (int e = 0; e < dp.damageEffects.Count; e++)
-                {
-                    DamageEffect de = dp.damageEffects[e];
-                    if (de != null && de.prefab != null)
-                    {
-                        detachSmokePrefab = de.prefab;
-                        break;
-                    }
-                }
-            }
+            if (canopyHit == null && dp.name.IndexOf("cockpit", StringComparison.OrdinalIgnoreCase) >= 0)
+                canopyHit = dp.hitSound;
         }
-        if (fragMed.Length == 0) fragMed = fragSmall;
 
         ArmorProperties baselineArmor = rootAero.armorProperties != null
             ? new ArmorProperties
@@ -378,12 +347,6 @@ internal static class Ch56Template
             part.hitSound = (spec.Name == "Fuselage_Cockpit" || spec.Name == "Canopy_Fwd") && canopyHit != null
                 ? canopyHit
                 : rootAero.hitSound;
-            part.disintegrationEffects =
-                spec.Name.StartsWith("EnginePod_", StringComparison.Ordinal) || spec.Name.StartsWith("Pylon_", StringComparison.Ordinal)
-                    ? fragMed
-                    : spec.Name.StartsWith("Gear_", StringComparison.Ordinal)
-                        ? Array.Empty<GameObject>()
-                        : fragSmall;
             part.disintegrateObjects = Array.Empty<GameObject>();
             partByName[spec.Name] = part;
         }
@@ -411,7 +374,6 @@ internal static class Ch56Template
             part.airflowChanneling = 0f;
             part.SetWingArea(spec.WingArea);
             part.dragArea = spec.DragArea;
-            part.structuralThreshold = part == rootAero ? 0f : (spec.Critical ? 12f : 22f);
             part.integrityThreshold = -50f;
             part.collisionExtents = Vector3.one * 0.45f;
 
@@ -440,7 +402,7 @@ internal static class Ch56Template
             else if (vis != null && part == rootAero && vis.parent != rootAero.transform) vis.SetParent(rootAero.transform, true);
 
             part.liftNormal = CreateAlignedLiftNormal(part, aircraft.transform.rotation);
-            if (vis != null) AttachCollidersAndLods(part, vis, nodes, upperStrutColliderOnly: isGearPart);
+            if (vis != null && isGearPart) AddStrutBox(part, vis);
 
             if (part == rootAero)
             {
@@ -467,6 +429,7 @@ internal static class Ch56Template
                         breakSound = breakClip,
                     },
                 };
+                AirframeFracture.Bind(part, nodes, spec.Name, vis);
             }
         }
 
@@ -757,13 +720,15 @@ internal static class Ch56Template
             var srcTemplate = downwash.downwashSources[0];
             if (srcTemplate != null)
             {
-                var fwdCast = new GameObject("DownwashCast_Fwd").transform;
-                fwdCast.SetParent(fwdShaft.transform, false);
-                fwdCast.localRotation = Quaternion.Euler(-90f, 0f, 0f);
-
-                var aftCast = new GameObject("DownwashCast_Aft").transform;
-                aftCast.SetParent(aftShaft.transform, false);
-                aftCast.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                // On the hull, not on the shafts: a rotor torn off is destroyed, and the game goes on asking where it blows.
+                Transform CastBelow(RotorShaft shaft, string name)
+                {
+                    Transform cast = new GameObject(name).transform;
+                    cast.SetParent(downwash.transform, false);
+                    cast.SetPositionAndRotation(shaft.transform.position, shaft.transform.rotation * Quaternion.Euler(-90f, 0f, 0f));
+                    return cast;
+                }
+                Transform fwdCast = CastBelow(fwdShaft, "DownwashCast_Fwd"), aftCast = CastBelow(aftShaft, "DownwashCast_Aft");
 
                 var s0 = new Downwash.DownwashSource
                 {
@@ -1034,7 +999,7 @@ internal static class Ch56Template
         {
             if (mf == null || mf.sharedMesh == null) continue;
             string n = mf.name;
-            if (n.EndsWith("_Collider", StringComparison.Ordinal) || n.EndsWith("_LOD", StringComparison.Ordinal)) continue;
+            if (n.EndsWith("_LOD", StringComparison.Ordinal)) continue;
             Bounds lb = mf.sharedMesh.bounds;
             Vector3 c = lb.center;
             Vector3 e = lb.extents;
@@ -1142,12 +1107,6 @@ internal static class Ch56Template
             foreach (Renderer r in primaryCanopy.GetComponentsInChildren<Renderer>(true))
                 if (r != null) r.enabled = false;
 
-            var glassList = new List<Renderer>(2);
-            if (nodes.TryGetValue("Canopy_Fwd", out Transform cfNode) && cfNode != null && cfNode.TryGetComponent(out Renderer cfRen) && cfRen != null)
-                glassList.Add(cfRen);
-            if (nodes.TryGetValue("Canopy_Crane", out Transform ccNode) && ccNode != null && ccNode.TryGetComponent(out Renderer ccRen) && ccRen != null)
-                glassList.Add(ccRen);
-
             BoxCollider ejectCol = canopyFwdPart.GetComponent<BoxCollider>();
             if (ejectCol == null)
             {
@@ -1160,7 +1119,7 @@ internal static class Ch56Template
             primaryCanopy.ejectionTransform = canopyFwdPart.transform;
             primaryCanopy.ejectionCollider = ejectCol;
             primaryCanopy.canopyHinges = Array.Empty<Canopy.CanopyHinge>();
-            primaryCanopy.glassRenderers = glassList.ToArray();
+            primaryCanopy.glassRenderers = Array.Empty<Renderer>();      // stock glass only; Ch56Damage shows the cracks
             aircraft.canopies = new[] { primaryCanopy };
         }
         else
@@ -1549,99 +1508,19 @@ internal static class Ch56Template
         return list.ToArray();
     }
 
-    private static void AttachCollidersAndLods(
-        AeroPart part, Transform visualRoot, Dictionary<string, Transform> nodes, bool upperStrutColliderOnly = false)
+    // A gear leg can be hit on its upper oleo strut only: the tires ride on LandingGear's suspension ray and must never touch
+    // the tarmac themselves, neither compressed nor in the -0.85 m kneel.
+    private static void AddStrutBox(AeroPart part, Transform leg)
     {
-        if (part == null || visualRoot == null) return;
-        Transform colliderNode = nodes.TryGetValue(visualRoot.name + "_Collider", out Transform colTf) ? colTf : null;
-        Mesh colMesh = null;
-        Mesh fallbackBoundsMesh = null;
-
-        if (colliderNode != null && colliderNode.TryGetComponent(out MeshFilter cf) && cf != null && cf.sharedMesh != null)
-        {
-            if (cf.sharedMesh.isReadable) colMesh = cf.sharedMesh;
-            else fallbackBoundsMesh = cf.sharedMesh;
-        }
-        if (colMesh == null && visualRoot.TryGetComponent(out MeshFilter vf) && vf != null && vf.sharedMesh != null)
-        {
-            if (vf.sharedMesh.isReadable) colMesh = vf.sharedMesh;
-            else if (fallbackBoundsMesh == null) fallbackBoundsMesh = vf.sharedMesh;
-        }
-
-        if (upperStrutColliderOnly)
-        {
-            // Keep gear leg hitboxes confined to the upper oleo strut in Unity +Y-up part space so lower tires
-            // ride strictly on LandingGear's suspension raycast and never hit tarmac during compression or -0.85 m kneel.
-            Mesh boundsSrc = colMesh != null ? colMesh : fallbackBoundsMesh;
-            if (boundsSrc != null && boundsSrc.vertexCount >= 4)
-            {
-                Bounds lb = boundsSrc.bounds;
-                Vector3 c = lb.center;
-                Vector3 e = lb.extents;
-                Vector3 pMin = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
-                Vector3 pMax = new Vector3(float.MinValue, float.MinValue, float.MinValue);
-                for (int sx = -1; sx <= 1; sx += 2)
-                    for (int sy = -1; sy <= 1; sy += 2)
-                        for (int sz = -1; sz <= 1; sz += 2)
-                        {
-                            Vector3 wp = visualRoot.TransformPoint(new Vector3(c.x + sx * e.x, c.y + sy * e.y, c.z + sz * e.z));
-                            Vector3 lp = part.transform.InverseTransformPoint(wp);
-                            pMin = Vector3.Min(pMin, lp);
-                            pMax = Vector3.Max(pMax, lp);
-                        }
-
-                Vector3 pSize = pMax - pMin;
-                Vector3 pCenter = (pMin + pMax) * 0.5f;
-                GameObject colHost = new GameObject(visualRoot.name + "_UpperStrutHitbox") { layer = part.gameObject.layer };
-                colHost.transform.SetParent(part.transform, false);
-                colHost.transform.localScale = Vector3.one;
-                BoxCollider bc = colHost.AddComponent<BoxCollider>();
-                float strutH = Mathf.Min(0.95f, Mathf.Max(0.35f, pSize.y * 0.34f));
-                bc.center = new Vector3(pCenter.x, pMax.y - strutH * 0.5f, pCenter.z);
-                bc.size = new Vector3(Mathf.Max(0.25f, pSize.x * 0.65f), strutH, Mathf.Max(0.30f, pSize.z * 0.65f));
-                bc.enabled = true;
-            }
-        }
-        else if (colMesh != null && colMesh.isReadable && colMesh.vertexCount >= 4)
-        {
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot) colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            MeshCollider mc = colHost.GetComponent<MeshCollider>();
-            if (mc == null) mc = colHost.AddComponent<MeshCollider>();
-            mc.sharedMesh = colMesh;
-            mc.convex = true;
-            mc.enabled = true;
-        }
-        else if (fallbackBoundsMesh != null && fallbackBoundsMesh.vertexCount >= 4)
-        {
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot) colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            BoxCollider bc = colHost.GetComponent<BoxCollider>();
-            if (bc == null) bc = colHost.AddComponent<BoxCollider>();
-            Bounds b = fallbackBoundsMesh.bounds;
-            bc.center = b.center;
-            bc.size = new Vector3(Mathf.Max(0.05f, b.size.x), Mathf.Max(0.05f, b.size.y), Mathf.Max(0.05f, b.size.z));
-            bc.enabled = true;
-        }
-
-        if (nodes.TryGetValue(visualRoot.name + "_LOD", out Transform lodTf) && lodTf != null &&
-            lodTf.TryGetComponent(out Renderer lodRen) && lodRen != null &&
-            visualRoot.TryGetComponent(out Renderer mainRen) && mainRen != null)
-        {
-            if (lodTf.parent != visualRoot) lodTf.SetParent(visualRoot, true);
-            lodRen.enabled = true;
-            lodRen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            LODGroup group = visualRoot.GetComponent<LODGroup>();
-            if (group == null) group = visualRoot.gameObject.AddComponent<LODGroup>();
-            group.SetLODs(new[]
-            {
-                new LOD(0.05f, new[] { mainRen }),
-                new LOD(0.001f, new[] { lodRen }),
-            });
-            group.RecalculateBounds();
-        }
+        Bounds box = default;
+        bool any = false;
+        AirframeEffects.Grow(ref box, ref any, part.transform, leg.GetComponent<MeshFilter>());
+        if (!any) return;
+        BoxCollider strut = new GameObject(leg.name + "_UpperStrutHitbox") { layer = part.gameObject.layer }.AddComponent<BoxCollider>();
+        strut.transform.SetParent(part.transform, false);
+        float height = Mathf.Clamp(box.size.y * 0.34f, 0.35f, 0.95f);
+        strut.center = new Vector3(box.center.x, box.max.y - height * 0.5f, box.center.z);
+        strut.size = new Vector3(Mathf.Max(0.25f, box.size.x * 0.65f), height, Mathf.Max(0.30f, box.size.z * 0.65f));
     }
 }
 
@@ -1669,7 +1548,6 @@ internal static class Ch56BundleAssets
     private static readonly Dictionary<string, Texture2D> bundleTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Material> bundleMaterials = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
     private static Material[] liveryMaterials;
-    private static Material[] damageSkinMaterials;
     private static Texture2D[] liveryTextures;
     private static Sprite cachedMapIcon;
     private static Sprite cachedStoresProfile;
@@ -1696,12 +1574,6 @@ internal static class Ch56BundleAssets
             for (int i = 0; i < liveryMaterials.Length; i++)
                 if (liveryMaterials[i] != null) Object.Destroy(liveryMaterials[i]);
             liveryMaterials = null;
-        }
-        if (damageSkinMaterials != null)
-        {
-            for (int i = 0; i < damageSkinMaterials.Length; i++)
-                if (damageSkinMaterials[i] != null) Object.Destroy(damageSkinMaterials[i]);
-            damageSkinMaterials = null;
         }
         liveryTextures = null;
         cachedMapIcon = null;
@@ -1741,16 +1613,6 @@ internal static class Ch56BundleAssets
         if (liveryMaterials != null && idx >= 0 && idx < liveryMaterials.Length && liveryMaterials[idx] != null)
             return liveryMaterials[idx];
         return liveryMaterials != null && liveryMaterials.Length > 0 ? liveryMaterials[0] : null;
-    }
-
-    internal static Material GetDamageSkinMaterial(Ch56LiveryKind kind)
-    {
-        int idx = (int)kind;
-        if (damageSkinMaterials != null && idx >= 0 && idx < damageSkinMaterials.Length && damageSkinMaterials[idx] != null)
-            return damageSkinMaterials[idx];
-        if (damageSkinMaterials != null && damageSkinMaterials.Length > 0 && damageSkinMaterials[0] != null)
-            return damageSkinMaterials[0];
-        return bundleMaterials.TryGetValue(Ch56Domain.DamageSkinMaterialName, out Material fallback) ? fallback : null;
     }
 
     internal static Texture2D GetLiveryTexture(Ch56LiveryKind kind)
@@ -1826,8 +1688,6 @@ internal static class Ch56BundleAssets
         Transform root = aircraft.transform;
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             if (r != null) r.enabled = false;
-        foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
         foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
             if (c != null) c.enabled = false;
 
@@ -1835,8 +1695,6 @@ internal static class Ch56BundleAssets
         art.name = "Ch56Art";
         art.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         art.transform.localScale = Vector3.one;
-        foreach (LODGroup lod in art.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
         foreach (Collider c in art.GetComponentsInChildren<Collider>(true))
             if (c != null) Object.DestroyImmediate(c);
 
@@ -1844,16 +1702,12 @@ internal static class Ch56BundleAssets
         {
             if (t == null) continue;
             t.gameObject.layer = root.gameObject.layer;
+            // AirframeFracture looks for Break_<part>_Stump and _Piece; this model leaves the prefix out.
+            if (t.name.EndsWith("_Stump", StringComparison.Ordinal) || t.name.EndsWith("_Piece", StringComparison.Ordinal))
+                t.name = "Break_" + t.name;
             if (!nodes.ContainsKey(t.name)) nodes.Add(t.name, t);
         }
-        foreach (Transform t in nodes.Values)
-        {
-            if (t == null) continue;
-            if (t.name.EndsWith("_Collider", StringComparison.Ordinal) || t.name.EndsWith("_LOD", StringComparison.Ordinal))
-            {
-                if (t.TryGetComponent(out Renderer r) && r != null) r.enabled = false;
-            }
-        }
+        AirframeInternals.Install(Ch56Domain.InternalsBundle, SkinMatPrefix, art.transform, nodes);
         return nodes;
     }
 
@@ -1865,10 +1719,7 @@ internal static class Ch56BundleAssets
 
         foreach (Transform t in nodes.Values)
         {
-            if (t == null || t.name.EndsWith("_Collider", StringComparison.Ordinal) ||
-                Ch56DamageRules.IsDamageOrFractureAuxNodeName(t.name))
-                continue;
-            if (!t.TryGetComponent(out Renderer r) || r == null) continue;
+            if (t == null || !t.TryGetComponent(out Renderer r)) continue;
             int slot = FindSkinSlot(r);
             if (slot < 0 || slot > byte.MaxValue) continue;
             if (skinSet.Add(r))
@@ -1892,36 +1743,7 @@ internal static class Ch56BundleAssets
             }
         }
 
-        var ownedByPart = new Dictionary<UnitPart, (List<Renderer> renderers, List<byte> slots)>();
-        for (int i = 0; i < skinList.Count; i++)
-        {
-            UnitPart owner = skinList[i].GetComponentInParent<UnitPart>(true);
-            if (owner == null) continue;
-            if (!ownedByPart.TryGetValue(owner, out var entry))
-                ownedByPart[owner] = entry = (new List<Renderer>(), new List<byte>());
-            entry.renderers.Add(skinList[i]);
-            entry.slots.Add(skinSlots[i]);
-        }
-
-        foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
-        {
-            if (part == null) continue;
-            List<Renderer> list;
-            byte[] slots;
-            if (ownedByPart.TryGetValue(part, out var found))
-            {
-                list = found.renderers;
-                slots = found.slots.ToArray();
-            }
-            else
-            {
-                list = new List<Renderer>();
-                slots = Array.Empty<byte>();
-            }
-            part.damageMaterial = new DamageMaterial { threshold = 100f, renderers = list, indices = slots };
-            part.gameObject.AddComponent<Ch56PartMaterials>().Configure(list.ToArray(), slots);
-        }
-
+        AirframeSkin.Wire(aircraft, skinList, skinSlots);
         aircraft.gameObject.AddComponent<Ch56LiverySwapper>().Configure(skinList.ToArray(), skinSlots.ToArray());
     }
 
@@ -1997,21 +1819,17 @@ internal static class Ch56BundleAssets
         Material donor = FindDonorSkin(aircraft);
         bundleMaterials.TryGetValue(Ch56Domain.LiveryMaterialNames[0], out Material bdfMat);
         Material authoredSkin = bdfMat != null ? bdfMat : seedSkin;
-        bundleMaterials.TryGetValue(Ch56Domain.DamageSkinMaterialName, out Material dmgMat);
 
         Texture baseTex = ResolveTex("CH56_Skin_BDF_Basecolor", authoredSkin, "_BaseMap");
         if (baseTex == null) baseTex = ResolveTex("CH56_Skin_Basecolor", authoredSkin, "_Basecolor");
         Texture normalTex = ResolveTex("CH56_Skin_Normal", authoredSkin, "_BumpMap");
         Texture metalTex = ResolveTex("CH56_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
         Texture aoTex = ResolveTex("CH56_Skin_AO", authoredSkin, "_OcclusionMap");
-        Texture dmgBase = ResolveTex("CH56_Skin_BasecolorDmg", dmgMat, "_BaseMap");
-        if (dmgBase == null) dmgBase = baseTex;
-        Texture dmgNorm = ResolveTex("CH56_Skin_NormalDmg", dmgMat, "_BumpMap");
-        if (dmgNorm == null) dmgNorm = normalTex;
+        Texture scars = AirframeInternals.Map(Ch56Domain.InternalsBundle, "Damage");
+        Texture dmgNorm = AirframeInternals.Map(Ch56Domain.InternalsBundle, "NormalDmg");
 
         liveryTextures = new Texture2D[count];
         liveryMaterials = new Material[count];
-        damageSkinMaterials = new Material[count];
 
         for (int i = 0; i < count; i++)
         {
@@ -2021,12 +1839,6 @@ internal static class Ch56BundleAssets
             if (tex == null) tex = ResolveTex(matName, livMat, "_Basecolor");
             if (tex == null) tex = baseTex;
             liveryTextures[i] = tex as Texture2D;
-
-            // Resolve per-livery battle-damage albedo when authored, falling back cleanly to CH56_Skin_BasecolorDmg.
-            string variantDmgKey = matName + "_BasecolorDmg";
-            bundleMaterials.TryGetValue(variantDmgKey, out Material variantDmgMat);
-            Texture variantDmgTex = ResolveTex(variantDmgKey, variantDmgMat, "_BaseMap");
-            if (variantDmgTex == null) variantDmgTex = dmgBase;
 
             Material template = donor != null ? donor : (livMat != null ? livMat : authoredSkin);
             Material mat = template != null
@@ -2039,7 +1851,7 @@ internal static class Ch56BundleAssets
                 if (normalTex != null) mat.SetTexture("_Normal", normalTex);
                 if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
                 if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                if (variantDmgTex != null) mat.SetTexture("_BasecolorDmg", variantDmgTex);
+                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
                 if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
                 ResetSkinScalars(mat);
             }
@@ -2049,160 +1861,8 @@ internal static class Ch56BundleAssets
                 ResetSkinScalars(mat);
             }
             liveryMaterials[i] = mat;
-
-            // Build dedicated scorched/shrapnel-perforated CH56_Skin_Dmg material using matching lighting shader
-            // so exterior AeroParts dropping below 65% HP visibly swap onto full 2048^2 combat-damage maps.
-            Material dmgTemplate = donor != null ? donor : (dmgMat != null ? dmgMat : template);
-            Material scorched = dmgTemplate != null
-                ? new Material(dmgTemplate) { name = Ch56Domain.DamageSkinMaterialName, hideFlags = HideFlags.DontUnloadUnusedAsset }
-                : new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = Ch56Domain.DamageSkinMaterialName, hideFlags = HideFlags.DontUnloadUnusedAsset };
-            if (donor != null)
-            {
-                Texture scorchedAlbedo = variantDmgTex != null ? variantDmgTex : dmgBase;
-                if (scorchedAlbedo != null)
-                {
-                    scorched.SetTexture("_Basecolor", scorchedAlbedo);
-                    scorched.SetTexture("_Livery", scorchedAlbedo);
-                    scorched.SetTexture("_BasecolorDmg", scorchedAlbedo);
-                }
-                if (dmgNorm != null)
-                {
-                    scorched.SetTexture("_Normal", dmgNorm);
-                    scorched.SetTexture("_NormalDmg", dmgNorm);
-                }
-                if (metalTex != null) scorched.SetTexture("_Metallic", metalTex);
-                if (aoTex != null) scorched.SetTexture("_AO", aoTex);
-                ResetSkinScalars(scorched);
-                if (scorched.HasProperty("_HitPoints")) scorched.SetFloat("_HitPoints", 0f);
-            }
-            else
-            {
-                Texture scorchedAlbedo = variantDmgTex != null ? variantDmgTex : dmgBase;
-                if (scorchedAlbedo != null && scorched.HasProperty("_BaseMap"))
-                    scorched.SetTexture("_BaseMap", scorchedAlbedo);
-                if (dmgNorm != null && scorched.HasProperty("_BumpMap"))
-                    scorched.SetTexture("_BumpMap", dmgNorm);
-                ResetSkinScalars(scorched);
-            }
-            damageSkinMaterials[i] = scorched;
         }
     }
-}
-
-[DefaultExecutionOrder(100)]
-internal sealed class Ch56PartMaterials : MonoBehaviour
-{
-    [SerializeField] private Renderer[] renderers;
-    [SerializeField] private byte[] skinSlots;
-    private readonly List<Material> owned = new List<Material>();
-    private readonly List<Material> skinOwned = new List<Material>();
-    private UnitPart part;
-    private bool damageSkinApplied;
-
-    internal bool IsDamageSkinApplied => damageSkinApplied;
-
-    internal void Configure(Renderer[] value, byte[] slots)
-    {
-        renderers = value;
-        skinSlots = slots;
-    }
-
-    private void Awake()
-    {
-        part = GetComponent<UnitPart>();
-        if (part == null || renderers == null) return;
-        part.damageMaterial.renderers = new List<Renderer>(renderers);
-        part.damageMaterial.indices = skinSlots != null && skinSlots.Length == renderers.Length
-            ? (byte[])skinSlots.Clone()
-            : new byte[renderers.Length];
-        RebuildOwned();
-    }
-
-    private void RebuildOwned()
-    {
-        ReleaseOwned();
-        if (renderers == null || part == null) return;
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer r = renderers[i];
-            if (r == null) continue;
-            Material[] mats = r.materials;
-            if (mats == null || mats.Length == 0) continue;
-            int slot = skinSlots != null && i < skinSlots.Length ? skinSlots[i] : 0;
-            if (slot < 0 || slot >= mats.Length) slot = 0;
-            for (int m = 0; m < mats.Length; m++)
-                if (mats[m] != null) owned.Add(mats[m]);
-            Material skin = mats[slot];
-            if (skin != null)
-            {
-                Ch56BundleAssets.ResetSkinScalars(skin);
-                if (skin.HasProperty("_HitPoints")) skin.SetFloat("_HitPoints", part.hitPoints);
-                skinOwned.Add(skin);
-            }
-        }
-    }
-
-    internal void ApplyLiveryTexture(Texture2D tex, Texture worn)
-    {
-        if (tex == null) return;
-        Texture activeTex = damageSkinApplied && worn != null ? worn : tex;
-        for (int i = 0; i < skinOwned.Count; i++)
-        {
-            Material m = skinOwned[i];
-            if (m == null) continue;
-            if (m.HasProperty("_Basecolor")) m.SetTexture("_Basecolor", activeTex);
-            if (m.HasProperty("_Livery")) m.SetTexture("_Livery", activeTex);
-            if (worn != null && m.HasTexture("_BasecolorDmg")) m.SetTexture("_BasecolorDmg", worn);
-            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", activeTex);
-        }
-    }
-
-    internal bool ApplyDamageSkin(Material damageSkinTemplate)
-    {
-        if (damageSkinTemplate == null || renderers == null || renderers.Length == 0) return false;
-        if (damageSkinApplied) return true;
-
-        bool swappedAny = false;
-        skinOwned.Clear();
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer r = renderers[i];
-            if (r == null) continue;
-            Material[] mats = r.sharedMaterials;
-            if (mats == null || mats.Length == 0) continue;
-            int slot = skinSlots != null && i < skinSlots.Length ? skinSlots[i] : 0;
-            if (slot < 0 || slot >= mats.Length) slot = 0;
-
-            Material instance = new Material(damageSkinTemplate) { name = Ch56Domain.DamageSkinMaterialName };
-            if (part != null && instance.HasProperty("_HitPoints"))
-                instance.SetFloat("_HitPoints", Mathf.Min(part.hitPoints, 25f));
-            owned.Add(instance);
-            skinOwned.Add(instance);
-
-            if (mats.Length == 1 && slot == 0)
-            {
-                r.sharedMaterial = instance;
-            }
-            else
-            {
-                mats[slot] = instance;
-                r.sharedMaterials = mats;
-            }
-            swappedAny = true;
-        }
-        if (swappedAny) damageSkinApplied = true;
-        return swappedAny;
-    }
-
-    private void ReleaseOwned()
-    {
-        for (int i = 0; i < owned.Count; i++)
-            if (owned[i] != null) Object.Destroy(owned[i]);
-        owned.Clear();
-        skinOwned.Clear();
-    }
-
-    private void OnDestroy() => ReleaseOwned();
 }
 
 internal sealed class Ch56LiverySwapper : MonoBehaviour
@@ -2210,7 +1870,7 @@ internal sealed class Ch56LiverySwapper : MonoBehaviour
     [SerializeField] private Renderer[] skinRenderers;
     [SerializeField] private byte[] skinSlots;
     private Aircraft aircraft;
-    private Ch56PartMaterials[] partMaterials;
+    private AirframeSkin[] parts;
     private bool resolved;
     private LiveryKey lastAppliedKey;
 
@@ -2225,7 +1885,7 @@ internal sealed class Ch56LiverySwapper : MonoBehaviour
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
-        partMaterials = GetComponentsInChildren<Ch56PartMaterials>(true);
+        parts = GetComponentsInChildren<AirframeSkin>(true);
     }
 
     private void Start() => SyncFromNetworkKey();
@@ -2261,11 +1921,10 @@ internal sealed class Ch56LiverySwapper : MonoBehaviour
         Current = kind;
         Texture2D tex = Ch56BundleAssets.GetLiveryTexture(kind);
         Material shared = Ch56BundleAssets.GetLiveryMaterial(kind);
-        if (tex != null && partMaterials != null && partMaterials.Length > 0)
+        if (tex != null && parts != null && parts.Length > 0)
         {
-            Texture worn = shared != null && shared.HasTexture("_BasecolorDmg") ? shared.GetTexture("_BasecolorDmg") : null;
-            for (int i = 0; i < partMaterials.Length; i++)
-                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(tex, worn);
+            foreach (AirframeSkin part in parts)
+                if (part != null) part.Paint(tex);
             return;
         }
         if (shared != null && skinRenderers != null)
@@ -2274,12 +1933,7 @@ internal sealed class Ch56LiverySwapper : MonoBehaviour
             {
                 Renderer r = skinRenderers[i];
                 if (r == null) continue;
-                int slot = skinSlots != null && i < skinSlots.Length ? skinSlots[i] : 0;
-                Material[] mats = r.sharedMaterials;
-                if (mats != null && slot >= 0 && slot < mats.Length && mats[slot] != null &&
-                    mats[slot].name.StartsWith(Ch56Domain.DamageSkinMaterialName, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                Ch56BundleAssets.ReplaceSlot(r, slot, shared);
+                Ch56BundleAssets.ReplaceSlot(r, skinSlots != null && i < skinSlots.Length ? skinSlots[i] : 0, shared);
             }
         }
     }

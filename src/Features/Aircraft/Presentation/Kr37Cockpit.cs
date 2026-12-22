@@ -399,13 +399,10 @@ internal static class Kr37Cockpit
             {
                 if (r == null) continue;
                 string rName = r.name;
-                if (rName.EndsWith("_LOD", StringComparison.Ordinal) ||
-                    rName.EndsWith("_Collider", StringComparison.Ordinal) ||
-                    rName == "Int_RadarDish" ||
+                if (rName == "Int_RadarDish" ||
                     rName.StartsWith("Int_RadarDish", StringComparison.Ordinal) ||
                     rName == "Cockpit_Ext" || rName == "MissileWarning_Lamp" ||
-                    rName == "pilot" || rName == "pilot_R" || rName == "EjectionSeat" || rName == "EjectionSeat_R" ||
-                    rName.StartsWith("pilot_LOD", StringComparison.Ordinal))
+                    rName == "pilot" || rName == "pilot_R" || rName == "EjectionSeat" || rName == "EjectionSeat_R")
                     continue;
 
                 bool inCrew = false;
@@ -432,7 +429,7 @@ internal static class Kr37Cockpit
         {
             foreach (Renderer r in cfInt.GetComponentsInChildren<Renderer>(true))
             {
-                if (r != null && !r.name.EndsWith("_LOD")) AddInside(r);
+                AddInside(r);
             }
         }
 

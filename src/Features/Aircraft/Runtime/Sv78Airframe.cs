@@ -209,7 +209,6 @@ internal static class Sv78Template
 
         Sv78TransportStores.EnsureBuilt(encyclopedia, prefabHolder.transform, nodes);
         Sv78TransportStores.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts ?? new List<WeaponMount>());
-        Sv78Lights.Refit(aircraft, nodes);
         Sv78Cockpit.Refit(aircraft, parameters, nodes);
         // Scorch ownership follows the hierarchy, so assign it only once every refit above has re-parented its art.
         Sv78Materials.Refit(aircraft, nodes);
@@ -240,11 +239,16 @@ internal static class Sv78Template
         // The donor wing-vapour points sit on root stubs at the centreline.
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "wing1_L", new Vector3(.5f, 1f, .5f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "wing1_R", new Vector3(.5f, 1f, .5f));
-        foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
-            if (part.gameObject != aircraft.gameObject) AirframeBreakSound.Bind(part);
+        AirframeDamage.Standard(aircraft, "wingtip_L", "wingtip_R");
         AirframeHitboxes.Wire(aircraft);
         // Restores contacts between pieces 1 s after a detach, so shot-off parts no longer pass through the hull.
         prefab.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
+        GameObject beam = AirframeLights.Refit(aircraft, nodes,
+            new Vector3(-6.55f, 0f, -1.344f), new Vector3(0f, 1.552f, -7.45f), new Vector3(0f, -2.39f, 4.48f), strips: "BS_SV78_StealthAccents");
+        Sv78GearRig noseLeg = beam != null ? beam.GetComponentInParent<Sv78GearRig>(true) : null;
+        if (noseLeg != null) noseLeg.BindLandingLight(beam.GetComponent<Renderer>(), beam.GetComponent<Light>());
+        AirframeInternals.GroupLods(aircraft, "BS_SV78_Blade_", "BS_SV78_Cuff_", "Rotor_");
+        AirframeSound.Give(aircraft, "sv78", rotors: true);
     }
 
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
@@ -309,7 +313,6 @@ internal static class Sv78Template
         {
             centerVis.SetParent(rootAero.transform, true);
             rootAero.liftNormal = CreateAlignedLiftNormal(rootAero, aircraft.transform.rotation);
-            AttachCollidersAndLods(rootAero, centerVis, nodes);
         }
         else
         {
@@ -338,7 +341,6 @@ internal static class Sv78Template
             ("wingtip_R", "wing1_R", "BS_SV78_Nacelle_R", 150f, 0.45f, 0.16f, 720f, 850000f),
         };
 
-        GameObject nacelleFire = CoinNacelleFire();
         var boundDonors = new HashSet<AeroPart> { rootAero };
         var resolvedVisuals = new Transform[bindings.Length];
         var resolvedParents = new AeroPart[bindings.Length];
@@ -422,7 +424,6 @@ internal static class Sv78Template
                     }
                     part.liftNormal = ln;
                 }
-                AttachCollidersAndLods(part, visualRoot, nodes);
             }
             else
             {
@@ -436,9 +437,8 @@ internal static class Sv78Template
             part.mass = mass;
             bool cockpit = part.name == "cockpit_F";
             bool nacelle = part.name == "wingtip_L" || part.name == "wingtip_R";
-            // The crew section is critical; its joint holds to 0 hp so it cannot tear off before the kill registers.
+            // The crew section is critical. Like every part it keeps the donor's structural threshold: its joint holds until the kill registers.
             if (cockpit) part.criticalPart = true;
-            part.structuralThreshold = cockpit ? 0f : 15f;
             part.integrityThreshold = -50f;
             // Wings, nacelles and the crew section take crash damage like the donor hull.
             if ((cockpit || nacelle || part.name == "wing1_L" || part.name == "wing1_R") && rootAero.impactDamage != null)
@@ -447,9 +447,6 @@ internal static class Sv78Template
             if (part.name == "nose" || part.name == "nozzle_main") part.streamlining = 0.3f;
             else if (part.name == "cockpit_R") part.streamlining = 0.15f;
             else if (nacelle) part.streamlining = 0.5f;
-            // Engine fire before the nacelle's joint lets go (structural 15).
-            if (nacelle && nacelleFire != null)
-                part.damageEffects = new List<DamageEffect> { new DamageEffect { threshold = 35f, prefab = nacelleFire } };
 
             AudioClip oldSound = part.Joints != null && part.Joints.Length > 0 ? part.Joints[0].breakSound : null;
             if (part == rootAero || parentPart == null)
@@ -475,20 +472,6 @@ internal static class Sv78Template
                     }
                 };
             }
-        }
-
-        // Authored hitboxes and LODs outside the binding visuals: the gear sponsons (hull) and rotor pylons (nacelles).
-        // They must exist before AirframeHitboxes.Wire runs at the end of Build.
-        partByDonorName.TryGetValue("wingtip_L", out AeroPart pylonOwnerL);
-        partByDonorName.TryGetValue("wingtip_R", out AeroPart pylonOwnerR);
-        foreach ((string nodeName, AeroPart owner) in new[]
-                 {
-                     ("BS_SV78_Sponson_L", rootAero), ("BS_SV78_Sponson_R", rootAero),
-                     ("BS_SV78_Pylon_L", pylonOwnerL), ("BS_SV78_Pylon_R", pylonOwnerR),
-                 })
-        {
-            if (nodes.TryGetValue(nodeName, out Transform extraVisual))
-                AttachCollidersAndLods(owner, extraVisual, nodes);
         }
 
         if (nodes.TryGetValue("Int_RadarDish", out Transform radarDish) && radarDish != null)
@@ -656,75 +639,6 @@ internal static class Sv78Template
         armor.pierceTolerance *= factor;
         armor.blastTolerance *= factor;
         armor.fireTolerance *= factor;
-    }
-
-    // The stock COIN's nacelle fire; DamageParticles keeps it on the part instead of dropping it into the world.
-    private static GameObject CoinNacelleFire()
-    {
-        if (!Encyclopedia.Lookup.TryGetValue("COIN", out UnitDefinition coin) || coin == null || coin.unitPrefab == null) return null;
-        foreach (UnitPart part in coin.unitPrefab.GetComponentsInChildren<UnitPart>(true))
-        {
-            if (part.name != "nacelle_L" || part.damageEffects == null) continue;
-            foreach (DamageEffect effect in part.damageEffects)
-                if (effect != null && effect.prefab != null && effect.prefab.GetComponent<DamageParticles>() != null) return effect.prefab;
-        }
-        return null;
-    }
-
-    private static void AttachCollidersAndLods(AeroPart part, Transform visualRoot, Dictionary<string, Transform> nodes)
-    {
-        if (part == null || visualRoot == null) return;
-        Transform colliderNode = nodes.TryGetValue(visualRoot.name + "_Collider", out Transform colTf) ? colTf : null;
-        Mesh colMesh = null;
-        if (colliderNode != null && colliderNode.TryGetComponent(out MeshFilter colFilter) && colFilter != null)
-            colMesh = colFilter.sharedMesh;
-        if (colMesh == null && visualRoot.TryGetComponent(out MeshFilter visFilter) && visFilter != null)
-            colMesh = visFilter.sharedMesh;
-
-        if (colMesh != null && colMesh.vertexCount >= 4)
-        {
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot)
-                colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            if (colMesh.isReadable)
-            {
-                MeshCollider mc = colHost.GetComponent<MeshCollider>();
-                if (mc == null) mc = colHost.AddComponent<MeshCollider>();
-                mc.convex = true;
-                mc.sharedMesh = colMesh;
-                mc.enabled = true;
-            }
-            else
-            {
-                BoxCollider bc = colHost.GetComponent<BoxCollider>();
-                if (bc == null) bc = colHost.AddComponent<BoxCollider>();
-                bc.center = colMesh.bounds.center;
-                bc.size = Vector3.Max(colMesh.bounds.size, new Vector3(0.05f, 0.05f, 0.05f));
-                bc.enabled = true;
-            }
-        }
-
-        if (nodes.TryGetValue(visualRoot.name + "_LOD", out Transform lodTf) && lodTf != null &&
-            lodTf.TryGetComponent(out Renderer lodRen) && lodRen != null &&
-            visualRoot.TryGetComponent(out Renderer mainRen) && mainRen != null)
-        {
-            LODGroup group = visualRoot.GetComponent<LODGroup>();
-            if (group == null) group = visualRoot.gameObject.AddComponent<LODGroup>();
-            // InstallModel hides every proxy. Unity's LOD selection only culls renderers,
-            // so opt this registered pair back in and leave unpaired proxies hidden.
-            lodRen.enabled = true;
-            lodRen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            group.SetLODs(new[]
-            {
-                new LOD(0.05f, new[] { mainRen }),
-                new LOD(0.001f, new[] { lodRen }),
-            });
-            group.RecalculateBounds();
-            // Use the aircraft envelope for the switch distance. A rudder or flap
-            // measured in isolation would disappear long before the rest of the tail.
-            group.size = Definition.length;
-        }
     }
 
     private static (Transform rotorL, Transform rotorR, JetNozzle fanL, JetNozzle fanR) RefitPropulsion(
@@ -1146,15 +1060,7 @@ internal static class Sv78Template
     {
         if (part == null) return;
         part.airflowChanneling = 0f;
-        Bounds bounds = new Bounds(part.transform.position, Vector3.one * 0.5f);
-        MeshCollider[] colliders = part.GetComponentsInChildren<MeshCollider>(true);
-        for (int i = 0; i < colliders.Length; i++)
-        {
-            MeshCollider mc = colliders[i];
-            // Own colliders only: on a remote peer the child parts are still nested under this one.
-            if (mc != null && mc.enabled && mc.GetComponentInParent<AeroPart>(true) == part) bounds.Encapsulate(mc.bounds);
-        }
-        part.collisionExtents = Vector3.Max(bounds.extents, Vector3.one * 0.25f);
+        AirframeHitboxes.Measure(part);
         if (part.rb != null && part.LiftNormal != null)
         {
             Vector3 center = part.rb.transform.TransformPoint(part.rb.centerOfMass);

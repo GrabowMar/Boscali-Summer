@@ -1109,6 +1109,15 @@ visor-*.wav            HMD-9 VISOR SOUND FAMILY, 2026-11-16. Original procedural
 
 
 ======================================================================
+nomodkit mods/boscalisummer/assets/Core/Effects/Assets/Engines/LICENSES.txt
+======================================================================
+Engine recordings of the mod's own aircraft (cb43, ch56, hx42, kr37, megaplane, nightjar, rh68, skylark, sv78): four ElevenLabs
+sound-effects generations each (eleven_text_to_sound_v3, 15 s, loop) made for this mod on 2026-12-22, flow sHW62J7krREpEiL3nt0m.
+tools/Build-EngineLoops.py closes the seam, evens the level out and matches it to the game's clip of the same role (44.1 kHz mono);
+<aircraft>-spool is made there from <aircraft>-whine. Shipped in sfx.bundle, played by Presentation/AirframeSound.cs.
+
+
+======================================================================
 modules/Immersion/Assets/Voice/LICENSES.txt
 ======================================================================
 Recorded pilot voices: sources and licences

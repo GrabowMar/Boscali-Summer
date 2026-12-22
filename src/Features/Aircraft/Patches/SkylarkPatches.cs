@@ -164,7 +164,7 @@ internal static class SkylarkGearSelfContactPatch
             if (!MissionProfile.AllowsModule("skylark")) return true;
             try
             {
-                return __instance == null || __instance.GetComponent<SkylarkPartMaterials>() == null;
+                return __instance == null || !(__instance.parentUnit is Aircraft aircraft) || !aircraft.TryGetComponent(out SkylarkDamage _);
             }
             catch (Exception error)
             {

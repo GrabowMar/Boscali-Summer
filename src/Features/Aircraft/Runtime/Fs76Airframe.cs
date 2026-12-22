@@ -273,7 +273,7 @@ internal static class Fs76Template
                     anchor = part.transform, breakSound = tear,
                 },
             };
-            AirframeBreakSound.Bind(part);
+            AirframeFracture.Bind(part);
         }
 
         foreach (AeroPart old in donorParts)

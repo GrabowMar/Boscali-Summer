@@ -112,6 +112,8 @@ internal static class GigaflyVisuals
             }
         }
 
+        foreach (LODGroup donor in root.GetComponentsInChildren<LODGroup>(true)) Object.DestroyImmediate(donor);
+
         GameObject art = Object.Instantiate(body, root, false);
         art.name = "GigaflyArt";
         art.transform.localPosition = new Vector3(0f, -definition.spawnOffset.y, 0f);

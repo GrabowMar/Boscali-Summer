@@ -34,6 +34,7 @@ internal static class SkylarkCockpit
         aircraft.cockpit = cockpitPart;
         RefitCockpitMesh(aircraft, nodes, canopyFrame: false);
         RefitCockpitMesh(aircraft, nodes, canopyFrame: true);
+        SkylarkMaterials.RefitCockpit(nodes);
 
         Vector3 aft = -aircraft.transform.forward * (SeatAft * SkylarkTemplate.Scale / 1.15f);
         var seatParts = new List<Transform>(4);
@@ -135,8 +136,8 @@ internal static class SkylarkCockpit
 
     // The pack's dash is one mesh. Its display housing (every piece inside PanelBox) rises PanelLift with the screen and warning
     // lamp, the glareshield hood above it is capped just over the raised screen tops instead of standing as a thick band over
-    // them, and the HUD combiner frame on the hood (pieces wholly above HudFloor on the centreline) is dropped. Cockpit frame.
-    private const float PanelLift = .035f, HoodCap = .462f, HoodFrom = 1.88f, HudFloor = .46f, HudHalfWidth = .13f;
+    // them, and the HUD combiner frame on the hood (pieces wholly above HudFloor and ahead of HudFrom on the centreline) is dropped. Cockpit frame.
+    private const float PanelLift = .035f, HoodCap = .462f, HoodFrom = 1.88f, HudFloor = .46f, HudFrom = 1.5f, HudHalfWidth = .13f;
     private static readonly Bounds PanelBox = new Bounds(new Vector3(0f, .295f, 1.905f), new Vector3(1.1f, .29f, .41f));
 
     private static void RefitCockpitMesh(Aircraft aircraft, Dictionary<string, Transform> nodes, bool canopyFrame)
@@ -177,7 +178,7 @@ internal static class SkylarkCockpit
             else extent[root] = new Bounds(local[i], Vector3.zero);
         }
         bool Panel(Bounds b) => PanelBox.Contains(b.min) && PanelBox.Contains(b.max);
-        bool Hud(Bounds b) => b.min.y > HudFloor && b.min.x > -HudHalfWidth && b.max.x < HudHalfWidth;
+        bool Hud(Bounds b) => b.min.y > HudFloor && b.min.z > HudFrom && b.min.x > -HudHalfWidth && b.max.x < HudHalfWidth;
 
         for (int i = 0; i < local.Length; i++)
         {
@@ -553,6 +554,17 @@ internal sealed class SkylarkCockpitDetails : MonoBehaviour
         BuildPedestal(font, root, layer);
         BuildLeftConsole(font, root, layer);
         BuildRightConsole(font, root, layer);
+
+        // Stencils of the aft bulkhead: above the handles of the two avionics boxes and on the service covers.
+        void Stencil(string text, float x, float y, float z, float scale, Color ink) => SkylarkCockpit.CreateLabel(font, "Lbl_" + text,
+            Frame("Stencil_" + text, root, new Vector3(x, y, z), Quaternion.Euler(0f, 180f, 0f), layer), text, Vector3.zero, scale,
+            new Vector2(200f, 18f), 14f, ink, layer);
+        var dark = new Color(.06f, .06f, .065f);
+        var pale = new Color(.62f, .61f, .57f);
+        Stencil("MISSION CMPTR", .238f, .6475f, .634f, .0011f, dark);
+        Stencil("FLT CTRL", -.238f, .6475f, .634f, .0011f, dark);
+        Stencil("ECS FILTER", .428f, .555f, .5700f, .0009f, pale);
+        Stencil("OXY FILL", -.428f, .555f, .5700f, .0009f, pale);
 
         Transform eject = Frame("EjectionHandle", root, new Vector3(0f, -.365f, 1.38f), Quaternion.Euler(-20f, 0f, 0f), layer);
         SkylarkMeshKit.Part("EjectPullLoop", eject, SkylarkMeshKit.HazardYellow, layer,

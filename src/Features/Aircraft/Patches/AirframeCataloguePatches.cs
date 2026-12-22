@@ -46,7 +46,7 @@ internal static class AirframesEncyclopediaPatch
     }
 
     // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
-    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Vanguard 2.0 ground units, ground vehicles, drone airframes. Hardpoint options come last so
+    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes. Hardpoint options come last so
     // the templates clone their donors first. A Blueprinter kept for other mods appends its entries after ours.
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.world")]
@@ -59,21 +59,18 @@ internal static class AirframesEncyclopediaPatch
             ContentPack.Register(__instance, AdaptContentPack);
             GlaiveDispenserStore.RegisterAliases();
             BlackoutStore.RegisterAliases();
-            SkylarkTemplate.Register(__instance);
-            MegaplaneTemplate.Register(__instance);
-            NightjarTemplate.Register(__instance);
-            GigaflyTemplate.Register(__instance);
-            Sv78Template.Register(__instance);
-            Rh68Template.Register(__instance);
-            Kr37Template.Register(__instance);
-            Hx42Template.Register(__instance);
-            Cb43Template.Register(__instance);
-            Ch56Template.Register(__instance);
-            Fs76Template.Register(__instance);
-            PalagliderTemplate.Register(__instance);
-            Vanguard2GroundWiring.Register(__instance);
-            GroundTemplates.Register(__instance);
-            DroneAirframeTemplate.Register(__instance);
+            foreach (Action<Encyclopedia> register in new Action<Encyclopedia>[]
+                     {
+                         SkylarkTemplate.Register, MegaplaneTemplate.Register, NightjarTemplate.Register, GigaflyTemplate.Register,
+                         Sv78Template.Register, Rh68Template.Register, Kr37Template.Register, Hx42Template.Register, Cb43Template.Register,
+                         Ch56Template.Register, Fs76Template.Register, PalagliderTemplate.Register,
+                         Vanguard2GroundWiring.Register, GroundTemplates.Register, DroneAirframeTemplate.Register,
+                     })
+            {
+                // An aircraft that cannot be put together must not take the ones after it along.
+                try { register(__instance); }
+                catch (Exception e) { PatchGuard.Report(register.Method.DeclaringType.Name + ".Register", e); }
+            }
             ContentPack.ApplyHardpoints(StationFitGate.Admits);
             SkywellCargo.Register(__instance);
         }

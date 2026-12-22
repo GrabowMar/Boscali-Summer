@@ -205,6 +205,7 @@ internal static class MegaplaneTemplate
         go.AddComponent<MegaplaneLivery>();
         go.AddComponent<MegaplaneSurfaces>();
         go.AddComponent<MegaplaneLights>();
+        AirframeSound.Give(aircraft, "megaplane");
         return definition;
     }
 
@@ -325,6 +326,7 @@ internal static class MegaplaneTemplate
         Transform under = parent == null ? root : FindPart(parts, parent).transform;
         GameObject go = Object.Instantiate(donor.gameObject, under);
         go.name = name;
+        go.layer = PhysicsLayers.Default;   // the donor's CockpitAndExternal is painted over the cabin by the cockpit camera, up to 5 m ahead of the eye
         for (int i = go.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(go.transform.GetChild(i).gameObject);
         foreach (Component c in go.GetComponents<Component>())
             if (c is Collider || c is Renderer || c is MeshFilter || c is FuelTank || c is AudioSource || c is LODGroup) Object.DestroyImmediate(c);

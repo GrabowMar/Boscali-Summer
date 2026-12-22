@@ -67,7 +67,6 @@ internal sealed partial class AresHost
     // Undoes what damage changed beyond the hit points.
     private static void RestorePart(UnitPart part, UnitPart source)
     {
-        if (source != null && source.damageEffects != null) part.damageEffects = new List<DamageEffect>(source.damageEffects);
         if (part.fragmented && part.disintegrateObjects != null)
         {
             part.fragmented = false;

@@ -212,18 +212,20 @@ internal static class Kr37Template
 
         Dictionary<string, Transform> nodes = Kr37Visuals.InstallModel(aircraft);
         RefitAirframe(aircraft, nodes);
-        Kr37Visuals.RefitMaterials(aircraft, nodes);
         Kr37Propulsion.Refit(aircraft, parameters, nodes);
         RefitGear(aircraft, nodes);
         RefitSensorsAndLights(aircraft, nodes, encyclopedia);
         Kr37Weapons.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts ?? new List<WeaponMount>());
         Kr37Cockpit.Refit(aircraft, parameters, nodes);
+        // After every refit that moves art between parts, and after the cockpit's list of what its view hides.
+        Kr37Visuals.RefitMaterials(aircraft, nodes);
         AirframeEffects.ShowDonorParticles(aircraft);
         // The FS-20 vortex and wing-vapour points sit mid-span on the KR-37's much longer wing.
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_L", "BS_KR37_WingtipRod_L", new Vector3(.5f, .5f, 0f));
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "BS_KR37_WingtipRod_R", new Vector3(.5f, .5f, 0f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "BS_KR37_Wing_In_L", new Vector3(.5f, 1f, .5f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "BS_KR37_Wing_In_R", new Vector3(.5f, 1f, .5f));
+        AirframeDamage.Standard(aircraft, "BS_KR37_Engine_L", "BS_KR37_Engine_R", "BS_KR37_LiftBay");
         AirframeHitboxes.Wire(aircraft);
 
         Kr37CollisionFilter collisionFilter = prefab.AddComponent<Kr37CollisionFilter>();
@@ -234,6 +236,11 @@ internal static class Kr37Template
         foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
             if (part != null) totalMass += part.mass;
         if (totalMass > 1000f) def.mass = totalMass;
+
+        AirframeLights.Refit(aircraft, nodes, new Vector3(-9.51f, -.01f, 3.15f) * Kr37Domain.AirframeScale,
+            new Vector3(-1.95f, .22f, -13.37f) * Kr37Domain.AirframeScale, new Vector3(0f, -1.32f, 9.1f) * Kr37Domain.AirframeScale);
+        AirframeInternals.GroupLods(aircraft);
+        AirframeSound.Give(aircraft, "kr37");
     }
 
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
@@ -282,17 +289,10 @@ internal static class Kr37Template
             if (breakClip != null) break;
         }
 
-        // Debris bursts, the canopy hit sound and tank roles come from the matching FS-20 parts before they are destroyed.
-        GameObject[] fragMed = Array.Empty<GameObject>(), fragSmall = Array.Empty<GameObject>();
+        // The canopy hit sound and tank roles come from the matching FS-20 parts before they are destroyed.
         AudioClip canopyHit = null;
         foreach (AeroPart donor in donorParts)
-        {
-            if (donor == null) continue;
-            if (donor.name == "cockpit") canopyHit = donor.hitSound;
-            if (donor.disintegrationEffects == null || donor.disintegrationEffects.Length == 0) continue;
-            if (donor.name == "liftFan" || donor.name == "engine") fragMed = donor.disintegrationEffects;
-            else if (donor.name == "cockpit") fragSmall = donor.disintegrationEffects;
-        }
+            if (donor != null && donor.name == "cockpit") canopyHit = donor.hitSound;
         FuelTank wingTank = null, boomTank = null;
         foreach (FuelTank tank in aircraft.GetComponentsInChildren<FuelTank>(true))
         {
@@ -318,10 +318,6 @@ internal static class Kr37Template
             AeroPart part = go.AddComponent<AeroPart>();
             part.parentUnit = aircraft;
             part.hitSound = spec.Name == "BS_KR37_Fuselage_Cockpit" && canopyHit != null ? canopyHit : rootAero.hitSound;
-            // As on the FS-20: lift fan and engines throw fragments_med, structure fragments_small, control surfaces nothing.
-            part.disintegrationEffects = spec.Name == "BS_KR37_LiftBay" || spec.Name.StartsWith("BS_KR37_Engine_", StringComparison.Ordinal) ? fragMed
-                : IsControlSurface(spec.Name) || spec.Name.StartsWith("BS_KR37_WingtipRod_", StringComparison.Ordinal) ? Array.Empty<GameObject>()
-                : fragSmall;
             part.disintegrateObjects = Array.Empty<GameObject>();
             partByName[spec.Name] = part;
         }
@@ -349,7 +345,6 @@ internal static class Kr37Template
             part.baseMass = spec.MassKg;
             part.centerOfLift = Vector3.zero;
             part.airflowChanneling = 0f;
-            part.structuralThreshold = part == rootAero ? 0f : spec.Critical ? 10f : IsControlSurface(spec.Name) ? 28f : 18f;
             part.integrityThreshold = -50f;
             part.collisionExtents = Vector3.one * 0.35f;
 
@@ -409,8 +404,6 @@ internal static class Kr37Template
                 part.liftNormal = CreateAlignedLiftNormal(part, aeroFrame);
             }
 
-            if (vis != null) AttachCollidersAndLods(part, vis, nodes);
-
             if (part == rootAero)
             {
                 part.Joints = Array.Empty<PartJoint>();
@@ -441,8 +434,8 @@ internal static class Kr37Template
         // Parent non-AeroPart bundle anchors (slats, gun barrels, nozzle collars, lift fans/doors/louvres, dorsal bay hatches/hardpoints, gear, cockpit) under their owning AeroParts.
         ParentHelperNodes(partByName, nodes);
         foreach (Kr37Domain.PartSpec spec in Kr37Domain.ExteriorParts)
-            if (spec.ParentName != null)
-                Kr37Fracture.Bind(nodes, spec.Name, partByName[spec.Name], partByName[spec.ParentName], breakClip);
+            AirframeFracture.Bind(partByName[spec.Name], nodes, spec.Name.Substring("BS_KR37_".Length),
+                nodes.TryGetValue(spec.Name, out Transform art) ? art : null);
 
         // Strip unused donor HighLiftDevice, Airbrake, ControlSurfaces & AeroPart components so only our 32 AeroParts remain.
         // The donor FuelTanks go in InstallFuelTanks, once they have been copied.
@@ -611,14 +604,7 @@ internal static class Kr37Template
     {
         if (part == null) return;
         part.airflowChanneling = 0f;
-        Bounds bounds = new Bounds(part.transform.position, Vector3.one * 0.5f);
-        MeshCollider[] colliders = part.GetComponentsInChildren<MeshCollider>(true);
-        for (int i = 0; i < colliders.Length; i++)
-        {
-            MeshCollider mc = colliders[i];
-            if (mc != null && mc.enabled) bounds.Encapsulate(mc.bounds);
-        }
-        part.collisionExtents = Vector3.Max(bounds.extents, Vector3.one * 0.25f);
+        AirframeHitboxes.Measure(part);
     }
 
     private static void InstallFuelTanks(Dictionary<string, AeroPart> parts, FuelTank coreTank, FuelTank wingTank, FuelTank boomTank, Aircraft aircraft)
@@ -803,58 +789,6 @@ internal static class Kr37Template
         go.transform.SetParent(part.transform, false);
         go.transform.SetPositionAndRotation(part.transform.position, worldRot);
         return go.transform;
-    }
-
-    private static void AttachCollidersAndLods(AeroPart part, Transform visualRoot, Dictionary<string, Transform> nodes)
-    {
-        Transform colliderNode = nodes.TryGetValue(visualRoot.name + "_Collider", out Transform colTf) ? colTf : null;
-        Mesh colMesh = null;
-        if (colliderNode != null && colliderNode.TryGetComponent(out MeshFilter colFilter) && colFilter != null)
-            colMesh = colFilter.sharedMesh;
-        if (colMesh == null && visualRoot.TryGetComponent(out MeshFilter visFilter) && visFilter != null)
-            colMesh = visFilter.sharedMesh;
-
-        if (colMesh != null && colMesh.vertexCount >= 4)
-        {
-            GameObject colHost = colliderNode != null ? colliderNode.gameObject : new GameObject(visualRoot.name + "_Hitbox");
-            if (colHost.transform.parent != visualRoot) colHost.transform.SetParent(visualRoot, false);
-            colHost.layer = part.gameObject.layer;
-            if (colMesh.isReadable)
-            {
-                MeshCollider mc = colHost.GetComponent<MeshCollider>();
-                if (mc == null) mc = colHost.AddComponent<MeshCollider>();
-                mc.convex = true;
-                mc.sharedMesh = colMesh;
-                mc.enabled = true;
-            }
-            else
-            {
-                BoxCollider bc = colHost.GetComponent<BoxCollider>();
-                if (bc == null) bc = colHost.AddComponent<BoxCollider>();
-                bc.center = colMesh.bounds.center;
-                bc.size = Vector3.Max(colMesh.bounds.size, new Vector3(0.05f, 0.05f, 0.05f));
-                bc.enabled = true;
-            }
-        }
-
-        if (nodes.TryGetValue(visualRoot.name + "_LOD", out Transform lodTf) && lodTf != null &&
-            lodTf.TryGetComponent(out Renderer lodRen) && lodRen != null &&
-            visualRoot.TryGetComponent(out Renderer mainRen) && mainRen != null)
-        {
-            // InstallModel hides all proxies. Unity can cull an enabled renderer
-            // but cannot show a disabled one when the group switches levels.
-            if (lodTf.parent != visualRoot) lodTf.SetParent(visualRoot, true);
-            lodRen.enabled = true;
-            lodRen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            LODGroup group = visualRoot.GetComponent<LODGroup>();
-            if (group == null) group = visualRoot.gameObject.AddComponent<LODGroup>();
-            group.SetLODs(new[]
-            {
-                new LOD(0.06f, new[] { mainRen }),
-                new LOD(0.002f, new[] { lodRen }),
-            });
-            group.RecalculateBounds();
-        }
     }
 
     private static void RefitGear(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -1151,8 +1085,6 @@ internal static class Kr37Template
         {
             rl.essentialParts = new UnitPart[] { rootPart, radomePart, boomRPart };
         }
-
-        Kr37Lights.Refit(aircraft, nodes);
 
         // Keep the controllers on the aircraft. Only the two visual attachment
         // points belong to the independently detachable booms.

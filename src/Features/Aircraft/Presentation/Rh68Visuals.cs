@@ -13,6 +13,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class Rh68Visuals
 {
     internal const string BundleResource = "BoscaliSummer.RH68Sparrowhawk.rh68.bundle";
+    internal const string InternalsBundle = "BoscaliSummer.RH68Sparrowhawk.internals.bundle";
     private const string PrefabAsset = "BS_RH68Sparrowhawk";
     private const string NativeSkinShader = "Shader Graphs/AircraftSkin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
@@ -45,7 +46,6 @@ internal static class Rh68Visuals
         bundleTextures.Clear();
         bundleMaterials.Clear();
         Rh68Materials.Release();
-        Rh68Lights.Release();
         Rh68StatusDisplay.Release();
         Rh68Synoptics.ResetStatic();
     }
@@ -127,8 +127,6 @@ internal static class Rh68Visuals
         Transform root = aircraft.transform;
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             if (r != null) r.enabled = false;
-        foreach (LODGroup lod in root.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
         foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
             if (c != null) c.enabled = false;
 
@@ -136,8 +134,6 @@ internal static class Rh68Visuals
         art.name = "Rh68Art";
         art.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         art.transform.localScale = Vector3.one;
-        foreach (LODGroup lod in art.GetComponentsInChildren<LODGroup>(true))
-            if (lod != null) Object.DestroyImmediate(lod);
 
         foreach (Transform t in art.GetComponentsInChildren<Transform>(true))
         {
@@ -151,6 +147,7 @@ internal static class Rh68Visuals
         {
             art.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         }
+        AirframeInternals.Install(InternalsBundle, "RH68_Skin", art.transform, nodes);
 
         foreach (Collider c in art.GetComponentsInChildren<Collider>(true))
             if (c != null) Object.DestroyImmediate(c);
@@ -158,8 +155,7 @@ internal static class Rh68Visuals
         foreach (Transform t in nodes.Values)
         {
             if (t == null) continue;
-            if (t.name.EndsWith("_Collider", StringComparison.Ordinal) ||
-                t.name.EndsWith("_LOD", StringComparison.Ordinal) ||
+            if (t.name.EndsWith("_LOD", StringComparison.Ordinal) ||
                 t.name == "BS_RH68_RotorBlur_L" ||
                 t.name == "BS_RH68_RotorBlur_R")
             {
@@ -265,7 +261,7 @@ internal static class Rh68Materials
         var skinSet = new HashSet<Renderer>();
         foreach (Transform t in nodes.Values)
         {
-            if (t == null || t.name.EndsWith("_Collider", StringComparison.Ordinal)) continue;
+            if (t == null) continue;
             if (!t.TryGetComponent(out Renderer r) || r == null) continue;
             int slot = FindSkinSlot(r);
             if (slot < 0 || slot > byte.MaxValue) continue;
@@ -291,44 +287,8 @@ internal static class Rh68Materials
 
         RefitSecondaryMaterials(nodes);
 
-        var ownedByPart = new Dictionary<UnitPart, (List<Renderer> renderers, List<byte> slots)>();
-        for (int i = 0; i < skinList.Count; i++)
-        {
-            UnitPart owner = skinList[i].GetComponentInParent<UnitPart>(true);
-            if (owner == null) continue;
-            if (!ownedByPart.TryGetValue(owner, out var entry))
-                ownedByPart[owner] = entry = (new List<Renderer>(), new List<byte>());
-            entry.renderers.Add(skinList[i]);
-            entry.slots.Add(skinSlots[i]);
-        }
-
-        foreach (UnitPart part in aircraft.GetComponentsInChildren<UnitPart>(true))
-        {
-            if (part == null) continue;
-            List<Renderer> ownedList;
-            byte[] ownedSlots;
-            if (ownedByPart.TryGetValue(part, out var found))
-            {
-                ownedList = found.renderers;
-                ownedSlots = found.slots.ToArray();
-            }
-            else
-            {
-                ownedList = new List<Renderer>();
-                ownedSlots = Array.Empty<byte>();
-            }
-            part.damageMaterial = new DamageMaterial
-            {
-                threshold = 100f,
-                renderers = ownedList,
-                indices = ownedSlots,
-            };
-            Rh68PartMaterials cleanup = part.gameObject.AddComponent<Rh68PartMaterials>();
-            cleanup.Configure(ownedList.ToArray(), ownedSlots);
-        }
-
-        Rh68LiverySwapper swapper = aircraft.gameObject.AddComponent<Rh68LiverySwapper>();
-        swapper.Configure(skinList.ToArray(), skinSlots.ToArray());
+        AirframeSkin.Wire(aircraft, skinList, skinSlots);
+        aircraft.gameObject.AddComponent<Rh68LiverySwapper>();
     }
 
     private static Texture ResolveAuthoredTexture(string texName, Material fallbackMat, string fallbackProp)
@@ -370,17 +330,14 @@ internal static class Rh68Materials
         Material palaMat = Rh68Visuals.FindBundleMaterial("RH68_Skin_PALA");
         Material sereMat = Rh68Visuals.FindBundleMaterial("RH68_Skin_PALASere");
         Material halMat = Rh68Visuals.FindBundleMaterial("RH68_Skin_Halyard");
-        Material dmgMat = Rh68Visuals.FindBundleMaterial("RH68_Skin_Dmg");
 
         Texture baseTex = ResolveAuthoredTexture("RH68_Skin_Basecolor", authoredSkin, "_BaseMap");
         if (baseTex == null) baseTex = ResolveAuthoredTexture("RH68_Skin_Basecolor", authoredSkin, "_Basecolor");
         Texture normalTex = ResolveAuthoredTexture("RH68_Skin_Normal", authoredSkin, "_BumpMap");
         Texture metalTex = ResolveAuthoredTexture("RH68_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
         Texture aoTex = ResolveAuthoredTexture("RH68_Skin_AO", authoredSkin, "_OcclusionMap");
-        Texture dmgBase = ResolveAuthoredTexture("RH68_Skin_BasecolorDmg", dmgMat, "_BaseMap");
-        if (dmgBase == null) dmgBase = baseTex;
-        Texture dmgNorm = ResolveAuthoredTexture("RH68_Skin_NormalDmg", dmgMat, "_BumpMap");
-        if (dmgNorm == null) dmgNorm = normalTex;
+        Texture scars = AirframeInternals.Map(Rh68Visuals.InternalsBundle, "Damage");
+        Texture dmgNorm = AirframeInternals.Map(Rh68Visuals.InternalsBundle, "NormalDmg");
 
         if (baseTex == null || normalTex == null || metalTex == null || aoTex == null)
         {
@@ -424,9 +381,7 @@ internal static class Rh68Materials
                 if (normalTex != null) mat.SetTexture("_Normal", normalTex);
                 if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
                 if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                Texture worn = tex != null ? Rh68Visuals.FindBundleTexture(tex.name + "Dmg") : null;
-                if (worn == null) worn = dmgBase;
-                if (worn != null) mat.SetTexture("_BasecolorDmg", worn);
+                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
                 if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
                 ResetSkinScalars(mat);
             }
@@ -484,110 +439,19 @@ internal static class Rh68Materials
     }
 }
 
-[DefaultExecutionOrder(100)]
-internal sealed class Rh68PartMaterials : MonoBehaviour
-{
-    [SerializeField] private Renderer[] renderers;
-    [SerializeField] private byte[] skinSlots;
-    private readonly List<Material> owned = new List<Material>();
-    private readonly List<Material> skinOwned = new List<Material>();
-    private UnitPart part;
-    private Texture2D cleanPaint;
-    private Texture wornPaint;
-
-    internal void Configure(Renderer[] value, byte[] slots)
-    {
-        renderers = value;
-        skinSlots = slots;
-    }
-
-    private void Awake()
-    {
-        part = GetComponent<UnitPart>();
-        if (part == null || renderers == null) return;
-        DamageMaterial dmg = part.damageMaterial;
-        dmg.renderers = new List<Renderer>(renderers);
-        dmg.indices = skinSlots != null && skinSlots.Length == renderers.Length
-            ? (byte[])skinSlots.Clone()
-            : new byte[renderers.Length];
-        RebuildOwnedMaterials();
-    }
-
-    internal void RebuildOwnedMaterials()
-    {
-        ReleaseOwned();
-        if (renderers == null || part == null) return;
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer r = renderers[i];
-            if (r == null) continue;
-            // Accessing r.materials instantiates all material slots on multi-material meshes;
-            // track every slot in owned for clean teardown, and only mutate the skin slot!
-            Material[] mats = r.materials;
-            if (mats == null || mats.Length == 0) continue;
-            int slot = skinSlots != null && i < skinSlots.Length ? skinSlots[i] : 0;
-            if (slot < 0 || slot >= mats.Length) slot = 0;
-            for (int mIdx = 0; mIdx < mats.Length; mIdx++)
-                if (mats[mIdx] != null) owned.Add(mats[mIdx]);
-            Material skin = mats[slot];
-            if (skin != null)
-            {
-                Rh68Materials.ResetSkinScalars(skin);
-                if (skin.HasProperty("_HitPoints")) skin.SetFloat("_HitPoints", part.hitPoints);
-                skinOwned.Add(skin);
-            }
-        }
-        if (cleanPaint != null) ApplyLiveryTexture(cleanPaint, wornPaint);
-    }
-
-    internal void ApplyLiveryTexture(Texture2D tex, Texture worn)
-    {
-        if (tex == null) return;
-        cleanPaint = tex;
-        wornPaint = worn;
-        for (int i = 0; i < skinOwned.Count; i++)
-        {
-            Material m = skinOwned[i];
-            if (m == null) continue;
-            if (m.HasProperty("_Basecolor")) m.SetTexture("_Basecolor", tex);
-            if (m.HasProperty("_Livery")) m.SetTexture("_Livery", tex);
-            if (worn != null && m.HasTexture("_BasecolorDmg")) m.SetTexture("_BasecolorDmg", worn);
-            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
-            if (m.HasProperty(Rh68Materials.GlossinessId)) m.SetFloat(Rh68Materials.GlossinessId, 0f);
-        }
-    }
-
-    private void ReleaseOwned()
-    {
-        for (int i = 0; i < owned.Count; i++)
-            if (owned[i] != null) Object.Destroy(owned[i]);
-        owned.Clear();
-        skinOwned.Clear();
-    }
-
-    private void OnDestroy() => ReleaseOwned();
-}
-
 internal sealed class Rh68LiverySwapper : MonoBehaviour
 {
-    [SerializeField] private Renderer[] skinRenderers;
-    [SerializeField] private byte[] skinSlots;
     private Aircraft aircraft;
-    private Rh68PartMaterials[] partMaterials;
+    private AirframeSkin[] parts;
     private bool resolved;
     private LiveryKey lastAppliedKey;
 
     internal Rh68LiveryKind Current { get; private set; } = Rh68LiveryKind.ColumbianNightSlate;
-    internal void Configure(Renderer[] renderers, byte[] slots)
-    {
-        skinRenderers = renderers;
-        skinSlots = slots;
-    }
 
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
-        partMaterials = GetComponentsInChildren<Rh68PartMaterials>(true);
+        parts = GetComponentsInChildren<AirframeSkin>(true);
     }
 
     private void Start() => SyncFromNetworkKey();
@@ -622,22 +486,9 @@ internal sealed class Rh68LiverySwapper : MonoBehaviour
         }
         Current = kind;
         Texture2D tex = Rh68Materials.GetLiveryTexture(kind);
-        Material shared = Rh68Materials.GetLiveryMaterial(kind);
-        if (tex != null && partMaterials != null && partMaterials.Length > 0)
-        {
-            Texture worn = shared != null && shared.HasTexture("_BasecolorDmg") ? shared.GetTexture("_BasecolorDmg") : null;
-            for (int i = 0; i < partMaterials.Length; i++)
-                if (partMaterials[i] != null) partMaterials[i].ApplyLiveryTexture(tex, worn);
-            return;
-        }
-        if (shared != null && skinRenderers != null)
-        {
-            for (int i = 0; i < skinRenderers.Length; i++)
-            {
-                int slot = skinSlots != null && i < skinSlots.Length ? skinSlots[i] : 0;
-                Rh68Materials.ReplaceSlot(skinRenderers[i], slot, shared);
-            }
-        }
+        if (tex == null) return;
+        foreach (AirframeSkin part in parts)
+            if (part != null) part.Paint(tex);
     }
 }
 
@@ -1545,7 +1396,7 @@ internal sealed class Rh68GearRig : MonoBehaviour
     [SerializeField] private Vector3 braceTip, hingeAxis;
     [SerializeField] private float braceLength;
     [SerializeField] private Light landingBeam;
-    [SerializeField] private Renderer landingLens;
+    [SerializeField] private Renderer landingGlare;
     [SerializeField] private Renderer[] legRenderers;
     [SerializeField] private int side;
     private bool hidden;
@@ -1581,9 +1432,9 @@ internal sealed class Rh68GearRig : MonoBehaviour
         if (isActiveAndEnabled && gear != null) gear.onGearBreak += OnBreak;
     }
 
-    internal void BindLandingLight(Renderer lens, Light beam)
+    internal void BindLandingLight(Renderer glare, Light beam)
     {
-        landingLens = lens;
+        landingGlare = glare;
         landingBeam = beam;
     }
 
@@ -1655,7 +1506,7 @@ internal sealed class Rh68GearRig : MonoBehaviour
             }
         }
         if (landingBeam != null) landingBeam.enabled = !hideLeg && fold < 0.02f;
-        if (landingLens != null) landingLens.forceRenderingOff = hideLeg || fold >= 0.02f;
+        if (landingGlare != null) landingGlare.forceRenderingOff = hideLeg || fold >= 0.02f;
         SetHidden(hideLeg);
     }
 
@@ -1666,130 +1517,5 @@ internal sealed class Rh68GearRig : MonoBehaviour
         if (legRenderers == null) return;
         for (int i = 0; i < legRenderers.Length; i++)
             if (legRenderers[i] != null) legRenderers[i].forceRenderingOff = hidden;
-    }
-}
-
-internal static class Rh68Lights
-{
-    private static Mesh lensMesh;
-
-    internal static void Release()
-    {
-        if (lensMesh != null)
-        {
-            Object.Destroy(lensMesh);
-            lensMesh = null;
-        }
-    }
-
-    internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
-    {
-        NavLights manager = aircraft.GetComponentInChildren<NavLights>(true);
-        if (manager == null || manager.navLights == null || manager.navLights.Length == 0) return;
-
-        NavLights.NavLight[] original = manager.navLights;
-        NavLights.NavLight left = Find(original, "navlight_L") ?? original[0];
-        NavLights.NavLight right = Find(original, "navlight_R") ?? original[0];
-        NavLights.NavLight landing = Find(original, "gearLight") ?? original[0];
-
-        foreach (NavLights.NavLight record in original)
-            if (record != null && record.objects != null)
-                foreach (GameObject effect in record.objects)
-                    if (effect != null) effect.SetActive(false);
-
-        var records = new List<NavLights.NavLight>(4);
-        if (nodes.TryGetValue("NavLight_Port", out Transform navL) && navL != null)
-            records.Add(Bind(aircraft, navL, left, "Port", new Color(1f, 0.05f, 0.02f), null));
-        if (nodes.TryGetValue("NavLight_Stbd", out Transform navR) && navR != null)
-            records.Add(Bind(aircraft, navR, right, "Stbd", new Color(0.02f, 1f, 0.12f), null));
-        if (nodes.TryGetValue("NavLight_Tail", out Transform navTail) && navTail != null)
-            records.Add(Bind(aircraft, navTail, landing, "Tail", new Color(1f, 0.94f, 0.83f), null));
-
-        LandingGear noseGear = null;
-        foreach (LandingGear g in aircraft.GetComponentsInChildren<LandingGear>(true))
-            if (g != null && g.steering) { noseGear = g; break; }
-        if (noseGear != null && noseGear.gearHinge != null)
-        {
-            var lamp = new GameObject("Rh68LandingLight").transform;
-            lamp.SetParent(noseGear.gearHinge, false);
-            lamp.localPosition = new Vector3(0f, -0.16f, 0.08f);
-            lamp.rotation = aircraft.transform.rotation;
-            records.Add(Bind(aircraft, lamp, landing, "Landing", Color.white, noseGear));
-        }
-
-        if (records.Count > 0)
-        {
-            manager.aircraft = aircraft;
-            manager.navLights = records.ToArray();
-        }
-    }
-
-    private static NavLights.NavLight Find(NavLights.NavLight[] records, string name)
-    {
-        for (int i = 0; i < records.Length; i++)
-            if (records[i] != null && records[i].renderer != null && records[i].renderer.name == name) return records[i];
-        return null;
-    }
-
-    private static NavLights.NavLight Bind(Aircraft aircraft, Transform anchor, NavLights.NavLight donor, string suffix, Color color, LandingGear gear)
-    {
-        var go = new GameObject("Rh68Lamp_" + suffix) { layer = anchor.gameObject.layer };
-        go.transform.SetParent(anchor, false);
-        go.transform.rotation = gear == null
-            ? Quaternion.LookRotation(aircraft.transform.up, aircraft.transform.forward)
-            : Quaternion.LookRotation(aircraft.transform.forward - aircraft.transform.up * 0.08f, aircraft.transform.up);
-        go.transform.localScale = Vector3.one * (gear == null ? 0.020f : 0.015f);
-        go.AddComponent<MeshFilter>().sharedMesh = Lens();
-        MeshRenderer lens = go.AddComponent<MeshRenderer>();
-        if (donor != null && donor.renderer != null) lens.sharedMaterial = donor.renderer.sharedMaterial;
-        lens.shadowCastingMode = ShadowCastingMode.Off;
-        lens.receiveShadows = false;
-
-        var point = new GameObject("Rh68NavGlow_" + suffix);
-        point.transform.SetParent(anchor, false);
-        Light light = point.AddComponent<Light>();
-        light.type = gear == null ? LightType.Point : LightType.Spot;
-        if (gear != null)
-        {
-            point.transform.rotation = go.transform.rotation;
-            light.spotAngle = 38f;
-            if (gear.gearHinge != null && gear.gearHinge.TryGetComponent(out Rh68GearRig rig)) rig.BindLandingLight(lens, light);
-        }
-        light.color = color;
-        light.intensity = gear == null ? 0.42f : 1.55f;
-        light.range = gear == null ? 1.5f : 42f;
-        light.shadows = LightShadows.None;
-        point.SetActive(false);
-
-        return new NavLights.NavLight
-        {
-            renderer = lens,
-            objects = new[] { point },
-            litMaterial = donor != null ? donor.litMaterial : null,
-            part = anchor.GetComponentInParent<UnitPart>(true),
-            gear = gear,
-            controlState = gear == null ? NavLights.ControlledState.Auto : NavLights.ControlledState.Never,
-        };
-    }
-
-    private static Mesh Lens()
-    {
-        if (lensMesh != null) return lensMesh;
-        const int count = 12;
-        var vertices = new Vector3[count + 1];
-        var triangles = new int[count * 3];
-        vertices[0] = new Vector3(0f, 0f, 0.42f);
-        for (int i = 0; i < count; i++)
-        {
-            float a = i * Mathf.PI * 2f / count;
-            vertices[i + 1] = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
-            triangles[i * 3] = 0;
-            triangles[i * 3 + 1] = i + 1;
-            triangles[i * 3 + 2] = (i + 1) % count + 1;
-        }
-        lensMesh = new Mesh { name = "Rh68LightLens", vertices = vertices, triangles = triangles };
-        lensMesh.RecalculateNormals();
-        lensMesh.RecalculateBounds();
-        return lensMesh;
     }
 }
