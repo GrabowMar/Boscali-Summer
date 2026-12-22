@@ -224,6 +224,24 @@ internal static class CloudReducedTests
             TestRunner.AssertNear(16030f, CloudCacheAltitude.ResolveSpan(10030f, float.PositiveInfinity, wholeRebuild: false), 1e-3f, "infinite top expands to the full ceiling");
         });
 
+        TestRunner.Run("CloudClearMap gives every cache volume its own rows at each allocation level", () =>
+        {
+            foreach (int level in new[] { 0, 1, 2 })
+            {
+                int next = 0;
+                int[] slices = { 96 >> level, 80 >> level, 64 >> level, 48 >> level };
+                for (int c = 0; c < 4; c++)
+                {
+                    CloudClearMap.RowsOf(c, slices[c], out int first, out int count);
+                    TestRunner.Assert(first >= next, $"volume {c} at level {level} starts after the one before it");
+                    TestRunner.Assert(count * CloudClearMap.TilesAcross >= CloudClearMap.Layers(slices[c]), $"volume {c} has a tile for every layer");
+                    TestRunner.AssertEqual(slices[c], CloudClearMap.Layers(slices[c]) * CloudClearMap.SlicesPerLayer, $"volume {c}: no slice left over");
+                    next = first + count;
+                }
+                TestRunner.Assert(next <= CloudClearMap.Rows, "the map holds all four");
+            }
+        });
+
         TestRunner.Run("CloudShadowCadence debounces blast cookies only inside the light-space footprint", () =>
         {
             // Cookie centred at (1000, -2000), half span 48 km, sun overhead (right = +X, up = +Z). A sphere within the

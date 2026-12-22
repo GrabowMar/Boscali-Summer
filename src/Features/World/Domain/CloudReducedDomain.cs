@@ -193,6 +193,22 @@ internal static class CloudRenderPlan
 // Adaptive vertical ceiling for the 3D cloud caches. Three quantized ceilings (6 km / 10 km / 16 km) paired with the
 // v^1.35 mapping (balanced low-deck sharpness and mid/anvil vertical resolution) keep 500-1200 m storm bases crisp
 // across all three ceilings with zero extra VRAM or flight thrashing. Must stay matched with FlightCloud.shader CacheUvw/CacheTexel.
+// Where the map of free space around the clouds keeps each cache volume (ClearRun in FlightCloud.shader has the same numbers): 32 x 32 cells a layer,
+// 16 layers a row, a layer standing for two slices of the volume.
+internal static class CloudClearMap
+{
+    public const int Tile = 32, TilesAcross = 16, Rows = 10, SlicesPerLayer = 2;
+    private static readonly int[] FirstRow = { 0, 3, 6, 8 };
+
+    public static int Layers(int slices) => slices / SlicesPerLayer;
+
+    public static void RowsOf(int volume, int slices, out int first, out int count)
+    {
+        first = FirstRow[volume];
+        count = (Layers(slices) + TilesAcross - 1) / TilesAcross;
+    }
+}
+
 internal static class CloudCacheAltitude
 {
     public const float FloorY = -30f;

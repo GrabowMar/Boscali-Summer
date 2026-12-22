@@ -141,6 +141,9 @@ internal sealed class CloudCache : IDisposable
     private static readonly int BakeId = Shader.PropertyToID("_CacheBake");
     private static readonly int BillowId = Shader.PropertyToID("_CloudBillowTex"), BillowSliceId = Shader.PropertyToID("_BillowSlice");
 
+    private static readonly int ClearId = Shader.PropertyToID("_CloudClear"), ClearLayersId = Shader.PropertyToID("_CloudClearLayers");
+    private static readonly int ClearSourceId = Shader.PropertyToID("_ClearSource"), ClearBakeId = Shader.PropertyToID("_ClearBake");
+
     private readonly RenderTexture[] shape = new RenderTexture[Volumes], light = new RenderTexture[Volumes];
     private readonly int[] shapeNext = new int[Volumes], lightNext = new int[Volumes];
     private readonly int[] shapeOwed = new int[Volumes], lightOwed = new int[Volumes];
@@ -148,13 +151,14 @@ internal sealed class CloudCache : IDisposable
     private readonly bool[] cutPending = new bool[Volumes];
     private readonly bool[] weatherPending = new bool[Volumes];
     private readonly bool[][] shapeZeroed = new bool[Volumes][], lightZeroed = new bool[Volumes][];
-    private RenderTexture billows;
+    private readonly bool[] shapeDrawn = new bool[Volumes], sweepDone = new bool[Volumes];
+    private RenderTexture billows, clearMap, clearA, clearB;
     private CommandBuffer cmd;
     private Vector3 centre, lastBakeCentre, lastSunDir = Vector3.up;
     private float lastTapeOffset, lastHeroSig, cacheSpan = CloudCacheAltitude.FullSpan;
     private int lastBlastRev = -1;
     private Material passOwner;
-    private int shapePass = -1, lightPass = -1, billowPass = -1;
+    private int shapePass = -1, lightPass = -1, billowPass = -1, clearPass = -1;
     private float nextAllocateAttempt;
     private bool valid;
 
@@ -186,6 +190,7 @@ internal sealed class CloudCache : IDisposable
             shapePass = march.FindPass("CloudCacheShape");
             lightPass = march.FindPass("CloudCacheLight");
             billowPass = march.FindPass("CloudNoiseBake");
+            clearPass = march.FindPass("CloudCacheClear");
             Free(ref billows);
         }
         if (shapePass < 0 || lightPass < 0 || billowPass < 0 || !Ensure() || !EnsureBillows(march)) return;
@@ -289,6 +294,7 @@ internal sealed class CloudCache : IDisposable
         for (int c = 0; c < Volumes; c++)
         {
             bool isCut = cutPending[c];
+            bool wrapped = false;
             if (shapeOwed[c] > 0)
             {
                 // Complete every overlapping slice in the same frame when the vertical ceiling changes so the new
@@ -299,13 +305,14 @@ internal sealed class CloudCache : IDisposable
                 while (shapeOwed[c] > 0 && bakesLeft > 0)
                 {
                     int s = shapeNext[c];
+                    wrapped |= s == depth - 1;
                     if (SliceOverlaps(s, depth, minY, maxY))
                     {
                         shapeZeroed[c][s] = false;
                         shapeNext[c] = Slice(march, shapePass, shape[c], Spans[c], s);
                         shapeOwed[c]--;
                         bakesLeft--;
-                        anyRecorded = true;
+                        anyRecorded = shapeDrawn[c] = true;
                     }
                     else
                     {
@@ -315,13 +322,17 @@ internal sealed class CloudCache : IDisposable
                             ClearSlice(shape[c], s);
                             shapeZeroed[c][s] = true;
                             clearsLeft--;
-                            anyRecorded = true;
+                            anyRecorded = shapeDrawn[c] = true;
                         }
                         shapeNext[c] = (s + 1) % depth;
                         shapeOwed[c]--;
                     }
                 }
             }
+            // A full pass over the slices, not every frame: what a flight draws anew lies in the rim no ray reads, and weather grows by less than the
+            // map's one texel of slack a pass. After a cut nothing old is worth keeping.
+            sweepDone[c] = shapeDrawn[c] && (isCut || wrapped || shapeOwed[c] == 0);
+            if (sweepDone[c]) shapeDrawn[c] = false;
             if (lightOwed[c] > 0 && (!isCut || shapeOwed[c] == 0))
             {
                 int depth = light[c].volumeDepth;
@@ -355,7 +366,24 @@ internal sealed class CloudCache : IDisposable
             }
             if (shapeOwed[c] == 0 && lightOwed[c] == 0) { cutPending[c] = false; weatherPending[c] = false; }
         }
+        if (clearPass >= 0 && clearMap != null)
+            for (int c = 0; c < Volumes; c++)
+                if (sweepDone[c] || (c + 1 < Volumes && sweepDone[c + 1])) MeasureClear(march, c);
         if (anyRecorded) Graphics.ExecuteCommandBuffer(cmd);
+    }
+
+    private void MeasureClear(Material march, int c)
+    {
+        CloudClearMap.RowsOf(c, slices[c], out int first, out int count);
+        var rows = new Rect(0f, first * CloudClearMap.Tile, clearMap.width, count * CloudClearMap.Tile);
+        for (int step = 0; step < 4; step++)
+        {
+            cmd.SetGlobalTexture(ClearSourceId, (step & 1) == 1 ? clearA : clearB);
+            cmd.SetRenderTarget(step == 3 ? clearMap : step == 1 ? clearB : clearA);
+            cmd.SetViewport(rows);
+            cmd.SetGlobalVector(ClearBakeId, new Vector4(c, step, 0f, 0f));
+            cmd.DrawProcedural(Matrix4x4.identity, march, clearPass, MeshTopology.Triangles, 3);
+        }
     }
 
     private bool SliceOverlaps(int slice, int depth, float loY, float hiY)
@@ -412,6 +440,12 @@ internal sealed class CloudCache : IDisposable
                 Shader.SetGlobalTexture(ShapeIds[c], shape[c]);
                 Shader.SetGlobalTexture(LightIds[c], light[c]);
             }
+            clearMap = ClearTarget("Boscali Cloud Clear"); clearA = ClearTarget("Boscali Cloud Clear A"); clearB = ClearTarget("Boscali Cloud Clear B");
+            if (clearMap == null || clearA == null || clearB == null) FreeClear(); // the march then takes every step
+            else bytes += 3L * clearMap.width * clearMap.height * 4;
+            Shader.SetGlobalTexture(ClearId, clearMap);
+            Shader.SetGlobalVector(ClearLayersId, clearMap == null ? Vector4.zero : new Vector4(CloudClearMap.Layers(depths[0]),
+                CloudClearMap.Layers(depths[1]), CloudClearMap.Layers(depths[2]), CloudClearMap.Layers(depths[3])));
             VramBytes = bytes;
             nextAllocateAttempt = 0f;
             return true;
@@ -457,8 +491,24 @@ internal sealed class CloudCache : IDisposable
         return null;
     }
 
+    private static RenderTexture ClearTarget(string name)
+    {
+        var texture = new RenderTexture(CloudClearMap.Tile * CloudClearMap.TilesAcross, CloudClearMap.Tile * CloudClearMap.Rows, 0,
+            RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear) { name = name, filterMode = FilterMode.Point, hideFlags = HideFlags.DontSave };
+        if (texture.Create()) return texture;
+        UnityEngine.Object.Destroy(texture);
+        return null;
+    }
+
+    private void FreeClear()
+    {
+        Free(ref clearMap); Free(ref clearA); Free(ref clearB);
+        Shader.SetGlobalVector(ClearLayersId, Vector4.zero);
+    }
+
     private void ReleaseVolumes()
     {
+        FreeClear();
         for (int c = 0; c < Volumes; c++)
         {
             Free(ref shape[c]); Free(ref light[c]);
@@ -489,11 +539,12 @@ internal sealed class CloudCache : IDisposable
             slices[c] = 0;
         }
         Free(ref billows);
+        FreeClear();
         if (cmd != null) { cmd.Release(); cmd = null; }
         VramBytes = 0;
         nextAllocateAttempt = 0f;
         passOwner = null;
-        shapePass = lightPass = billowPass = -1;
+        shapePass = lightPass = billowPass = clearPass = -1;
         lastBlastRev = -1;
         lastTapeOffset = lastHeroSig = 0f;
         cacheSpan = CloudCacheAltitude.FullSpan;
