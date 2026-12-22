@@ -914,7 +914,7 @@ internal static class WingRequisition
             RankRequired = d.aircraftParameters != null ? d.aircraftParameters.rankRequired : 0,
             Restricted = hq != null && hq.restrictedAircraft != null && hq.restrictedAircraft.Contains(d.jsonKey),
             Vtol = kind == 2,
-            Placeholder = kind == 3 || AirframeCatalogPolicy.IsHiddenFromPanels(d.unitName, d.code, d.jsonKey),
+            Placeholder = kind == 3 || AircraftCapabilityState.PlayersOnly(d) || AirframeCatalogPolicy.IsHiddenFromPanels(d.unitName, d.code, d.jsonKey),
             Jet = kind == 1,
             Declared = hq != null && hq.AircraftSupply != null && hq.AircraftSupply.ContainsKey(d),
             FactionStock = hq != null ? hq.GetUnitSupply(d) : 0,

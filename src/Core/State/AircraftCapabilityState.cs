@@ -39,6 +39,9 @@ internal static class AircraftCapabilityState
     public static Predicate<Aircraft> OrbitalCapableProvider { get; set; }
     public static Predicate<Aircraft> OrbitalBoosterFittedProvider { get; set; }
 
+    // The Palaglider, which no autopilot can fly: factories do not build it, factions do not stock it, wings do not hire it.
+    internal static bool PlayersOnly(UnitDefinition unit) => unit != null && unit.jsonKey == "BS_Palaglider";
+
     internal static class Skylark
     {
         private static Func<bool> active;

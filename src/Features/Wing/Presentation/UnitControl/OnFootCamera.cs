@@ -43,7 +43,8 @@ internal sealed class OnFootCamera : CameraBaseState
         {
             float degrees = 95f * Mathf.Max(.15f, PlayerSettings.viewSensitivity) * dt;
             avatar.Yaw = Mathf.Repeat(avatar.Yaw + GameManager.playerInput.GetAxis("Pan View") * degrees, 360f);
-            avatar.Pitch = Mathf.Clamp(avatar.Pitch + GameManager.playerInput.GetAxis("Tilt View") * degrees * (PlayerSettings.viewInvertPitch ? -1f : 1f), -85f, 85f);
+            // The game's axis looks down when positive; Pitch looks up.
+            avatar.Pitch = Mathf.Clamp(avatar.Pitch + GameManager.playerInput.GetAxis("Tilt View") * degrees * (PlayerSettings.viewInvertPitch ? 1f : -1f), -85f, 85f);
         }
 
         float pace = avatar.Grounded ? Mathf.Clamp01(avatar.Speed / OnFootMotion.SprintSpeed) : 0f;

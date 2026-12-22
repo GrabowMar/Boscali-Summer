@@ -34,6 +34,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("cb43", "CB-43 Petrel"),
             new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
             new ModuleMetadata(Fs76Domain.Subsystem, "FS-76 Black Kite"),
+            new ModuleMetadata(PalagliderDomain.Subsystem, "Palaglider"),
             new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata("vanguard", "Vanguard weapons"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
@@ -51,6 +52,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("cb43", "CB-43 Petrel"),
             new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
             new ModuleMetadata(Fs76Domain.Subsystem, "FS-76 Black Kite"),
+            new ModuleMetadata(PalagliderDomain.Subsystem, "Palaglider"),
             new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         };
@@ -88,6 +90,12 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(MegaplaneShockwaveBreakGuardPatch),
                 typeof(MegaplaneFragTracePatch),
                 typeof(MegaplaneFilterPatch),
+                typeof(PalagliderPhysicsPatch),
+                typeof(PalagliderFilterPatch),
+                typeof(PalagliderSeatPatch),
+                typeof(PalagliderStockPatch),
+                typeof(PalagliderJumpPatch),
+                typeof(PalagliderMapPatch),
                 typeof(MegaplaneMassPatch),
                 typeof(MegaplaneSelfHitPatch),
                 typeof(MegaplaneTurretPatch),
@@ -527,6 +535,9 @@ internal sealed class AircraftModule : FeatureModule
             () => { Cb43Systems s = localCb43(); if (s != null) s.ToggleRampHold(); },
             () => { Cb43Systems s = localCb43(); if (s != null) s.ToggleDircm(); });
 
+        PalagliderJumpNet.Configure(ctx.Net);
+        ctx.AddNetMessage<PalagliderStick>(PalagliderJumpNet.Write, PalagliderJumpNet.Read, onServer: PalagliderJumpNet.Receive);
+
         // CH-56 Condor
         Ch56Settings.Current = new Ch56Settings(ctx.Settings("CH56"));
         Ch56Net.Configure(ctx.Net);
@@ -566,6 +577,8 @@ internal sealed class AircraftModule : FeatureModule
             // SkylarkTemplate, MegaplaneTemplate (Groza) and ContentPack persist by design: Encyclopedia.AfterLoad registers them once.
             NightjarTemplate.Reset();
             GigaflyTemplate.Reset();
+            PalagliderTemplate.Reset();
+            PalagliderJumpNet.Reset();
             SkylarkDrive.ResetStatic();
             SkylarkFlightMode.ResetStatic();
             SkylarkAirframeMeshes.ClearOriginalMeshes();

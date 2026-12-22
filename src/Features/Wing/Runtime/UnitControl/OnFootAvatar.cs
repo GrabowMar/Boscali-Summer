@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Wing.Runtime.UnitControl;
 internal sealed class OnFootAvatar : MonoBehaviour
 {
     private const float Height = 1.8f, CrouchHeight = 1.2f, Radius = .34f, CrouchRate = 6f, LostAfterFalling = 4f;
-    private static readonly string[] SurfaceNames = { "snow", "wood", "metal" };
+    private static readonly string[] SurfaceNames = { "snow", "wood", "metal", "dirt", "concrete" };
 
     private CharacterController body;
     private AudioSource feet, breath;
@@ -204,7 +204,7 @@ internal sealed class OnFootAvatar : MonoBehaviour
         Renderer look = hit.collider.GetComponent<Renderer>();
         string name = look != null && look.sharedMaterial != null ? look.sharedMaterial.name
             : hit.collider.sharedMaterial != null ? hit.collider.sharedMaterial.name : null;
-        floor = OnFootMotion.Surface(name);
+        floor = OnFootMotion.Surface(name, hit.collider.sharedMaterial == GameAssets.i.terrainMaterial);
     }
 
     private bool Headroom() =>

@@ -1607,7 +1607,11 @@ internal static class UnitControlTests
             TestRunner.AssertEqual(OnFootSurface.Wood, OnFootMotion.Surface("Christmas wood-floor"), "wood");
             TestRunner.AssertEqual(OnFootSurface.Metal, OnFootMotion.Surface("Christmas Metal Grating"), "metal, any case");
             TestRunner.AssertEqual(OnFootSurface.Snow, OnFootMotion.Surface("Christmas snow"), "snow");
+            TestRunner.AssertEqual(OnFootSurface.Snow, OnFootMotion.Surface("Christmas rug"), "the North Pole's other floors stay soft");
             TestRunner.AssertEqual(OnFootSurface.Snow, OnFootMotion.Surface(null), "unknown crunches like snow");
+            TestRunner.AssertEqual(OnFootSurface.Concrete, OnFootMotion.Surface("Runway_01"), "whatever people have built elsewhere is hard");
+            TestRunner.AssertEqual(OnFootSurface.Dirt, OnFootMotion.Surface("Terrain_12", true), "open ground");
+            TestRunner.AssertEqual(OnFootSurface.Snow, OnFootMotion.Surface("Christmas snowfield", true), "the North Pole is open ground too");
         });
     }
 }

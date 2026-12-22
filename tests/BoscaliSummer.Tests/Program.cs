@@ -42,6 +42,8 @@ internal static class Program
         Hx42Tests.Run();
         Cb43DomainTests.Run();
         ClauseNineTests.Run();
+        PalagliderTests.Run();
+        WingsuitTests.Run();
         Ch56Tests.Run();
         Fs76Tests.Run();
         MegaplaneDamageTests.Run();

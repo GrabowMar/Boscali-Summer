@@ -6,7 +6,9 @@ internal enum OnFootSurface : byte
 {
     Snow = 0,
     Wood = 1,
-    Metal = 2
+    Metal = 2,
+    Dirt = 3,
+    Concrete = 4
 }
 
 // How walking on foot feels, kept apart from Unity so it can be tested: the speeds and how fast the pilot reaches and
@@ -106,16 +108,16 @@ internal static class OnFootMotion
         x = target + (change + temp) * decay;
     }
 
-    // Which footstep a floor sounds like, from its material's name.
-    // shortcut: every floor that is not wood or metal crunches like snow; add dirt, grass and concrete steps when walks
-    // leave the North Pole.
-    public static OnFootSurface Surface(string materialName)
+    // Which footstep a floor sounds like, from its material's name and whether it is open ground.
+    // shortcut: open ground is dirt everywhere; tell grass, sand and snow apart when a map says which it has.
+    public static OnFootSurface Surface(string materialName, bool openGround = false)
     {
-        if (string.IsNullOrEmpty(materialName)) return OnFootSurface.Snow;
+        if (string.IsNullOrEmpty(materialName)) return openGround ? OnFootSurface.Dirt : OnFootSurface.Snow;
         if (Has(materialName, "wood") || Has(materialName, "plank") || Has(materialName, "timber")) return OnFootSurface.Wood;
         if (Has(materialName, "metal") || Has(materialName, "steel") || Has(materialName, "iron") || Has(materialName, "grat"))
             return OnFootSurface.Metal;
-        return OnFootSurface.Snow;
+        if (Has(materialName, "snow") || Has(materialName, "christmas")) return OnFootSurface.Snow;
+        return openGround ? OnFootSurface.Dirt : OnFootSurface.Concrete;
     }
 
     private static bool Has(string text, string part) => text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;

@@ -35,6 +35,7 @@ internal static class AirframesEncyclopediaPatch
             Cb43Template.Unlist(__instance);
             Ch56Template.Unlist(__instance);
             Fs76Template.Unlist(__instance);
+            PalagliderTemplate.Unlist(__instance);
             Vanguard2GroundWiring.Unlist(__instance);
             GroundTemplates.Unlist(__instance);
         }
@@ -69,6 +70,7 @@ internal static class AirframesEncyclopediaPatch
             Cb43Template.Register(__instance);
             Ch56Template.Register(__instance);
             Fs76Template.Register(__instance);
+            PalagliderTemplate.Register(__instance);
             Vanguard2GroundWiring.Register(__instance);
             GroundTemplates.Register(__instance);
             DroneAirframeTemplate.Register(__instance);
@@ -139,6 +141,7 @@ internal static class AirframesHangarAvailabilityPatch
             Cb43Hangars.Include(__instance);
             Ch56Hangars.Include(__instance);
             Fs76Hangars.Include(__instance);
+            PalagliderTemplate.IncludeInHangar(__instance);
         }
         catch (Exception e)
         {

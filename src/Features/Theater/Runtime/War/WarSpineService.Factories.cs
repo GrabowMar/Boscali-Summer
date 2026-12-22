@@ -1362,7 +1362,7 @@ internal sealed partial class WarSpineService
             return false;
         if (product is AircraftDefinition aircraft)
         {
-            if (aircraft.aircraftParameters == null) return false;
+            if (aircraft.aircraftParameters == null || AircraftCapabilityState.PlayersOnly(aircraft)) return false;
             if (hq.restrictedAircraft != null && hq.restrictedAircraft.Contains(product.jsonKey)) return false;
         }
         else if (product is not VehicleDefinition)

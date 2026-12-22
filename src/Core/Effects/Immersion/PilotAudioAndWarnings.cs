@@ -132,6 +132,7 @@ internal sealed class CockpitWarnings
     private LandingGear.GearState gear;
     private Warning speaking;
     private float lastPullUp = -10f, canopyAt = -1f;
+    private bool openAir;
 
     internal int Said { get; private set; }
     internal int Foley { get; private set; }
@@ -167,7 +168,8 @@ internal sealed class CockpitWarnings
             bound = aircraft;
             rules.Reset();
             gear = aircraft.gearState;
-            canopyAt = aircraft.radarAlt < 3f && aircraft.speed < 5f ? now + CanopyDelay : -1f;
+            openAir = aircraft.cockpitViewPoint != null && aircraft.cockpitViewPoint.TryGetComponent(out CockpitSeatControls seat) && seat.openAir;
+            canopyAt = !openAir && aircraft.radarAlt < 3f && aircraft.speed < 5f ? now + CanopyDelay : -1f;
         }
 
         if (canopyAt > 0f && aircraft.speed > 15f) canopyAt = -1f;
@@ -179,10 +181,10 @@ internal sealed class CockpitWarnings
         if (aircraft.gearState != gear)
         {
             gear = aircraft.gearState;
-            if (foley && cockpit && (gear == LandingGear.GearState.Extending || gear == LandingGear.GearState.Retracting))
+            if (foley && cockpit && !openAir && (gear == LandingGear.GearState.Extending || gear == LandingGear.GearState.Retracting))
                 if (Play(tone, "gear-lever", .8f)) Foley++;
         }
-        if (!warnings) return;
+        if (!warnings || openAir) return;
 
         Pilot pilot = aircraft.pilots != null && aircraft.pilots.Length > 0 ? aircraft.pilots[0] : null;
         var input = new WarningInput

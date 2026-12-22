@@ -19,6 +19,7 @@ internal sealed class CockpitSeatControls : MonoBehaviour
     [SerializeField] internal float stickGripYaw;
     [SerializeField] internal bool shadedSuit;
     [SerializeField] internal bool hasAuthoredBody;
+    [SerializeField] internal bool openAir; // no canopy to close, no gear lever and no warning computer
     [SerializeField] internal MeshRenderer[] cabinControls;
     private int[] cabinLayers;
 

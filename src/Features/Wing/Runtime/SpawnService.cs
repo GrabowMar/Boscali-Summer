@@ -8,6 +8,7 @@ using BoscaliSummer.Core.Ai.Flight.Ground;
 using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Presentation;
@@ -135,7 +136,7 @@ internal sealed class SpawnService : IWingService
         if (encyclopedia == null) return null;
         foreach (AircraftDefinition d in encyclopedia.aircraft)
         {
-            Aircraft a = d != null && d.unitPrefab != null && d.jsonKey != "UFO" ? d.unitPrefab.GetComponent<Aircraft>() : null;
+            Aircraft a = d != null && d.unitPrefab != null && d.jsonKey != "UFO" && !AircraftCapabilityState.PlayersOnly(d) ? d.unitPrefab.GetComponent<Aircraft>() : null;
             Pilot pilot = a != null && a.pilots != null && a.pilots.Length > 0 ? a.pilots[0] : null;
             if (pilot != null && pilot.pilotType != Pilot.PilotType.VTOL && pilot.pilotType != Pilot.PilotType.Helo) return d;
         }
