@@ -206,6 +206,8 @@
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsSkillPerks.cs" Link="Features/Support/Domain/OpsSkillPerks.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsFobStatus.cs" Link="Features/Support/Domain/OpsFobStatus.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/TuningDomain.cs" Link="Features/Aircraft/Domain/TuningDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/HangarRoster.cs" Link="Features/Aircraft/Domain/HangarRoster.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/HangarRules.cs" Link="Features/Aircraft/Domain/HangarRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/AoaLimiterDomain.cs" Link="Features/Aircraft/Domain/AoaLimiterDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74Domain.cs" Link="Features/Aircraft/Domain/Sa74Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sa74EffectsDomain.cs" Link="Features/Aircraft/Domain/Sa74EffectsDomain.cs" />

@@ -511,6 +511,7 @@ internal sealed class BoscaliMod : IDisposable
         Cleanup("state bindings", CoreStateRegistry.ClearAllBindings);
         MiscTabRegistry.Clear();
         RadialPageRegistry.Clear();
+        HangarPageRegistry.Clear();
         services.Clear();
         if (ReferenceEquals(ModuleServices.Active, services)) ModuleServices.Active = null;
         if (runtimeRoot != null) UnityEngine.Object.Destroy(runtimeRoot);

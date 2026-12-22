@@ -35,6 +35,62 @@ internal static class HangarPreviewPatch
     }
 }
 
+// The menu opens, and steps to another airfield, on the aircraft picked last.
+[HarmonyPatch(typeof(AircraftSelectionMenu), nameof(AircraftSelectionMenu.Refresh))]
+internal static class HangarRefreshPatch
+{
+    private static void Prefix(AircraftSelectionMenu __instance)
+    {
+        try { HangarConsole.BeginRefresh(__instance); }
+        catch (Exception e) { PatchGuard.Report("Hangar.Airfield", e); }
+    }
+
+    private static void Finalizer() => HangarConsole.EndRefresh();
+}
+
+// First, because the Groza's preview pad depends on which aircraft is about to spawn.
+[HarmonyPatch]
+internal static class HangarPickPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSelectionMenuSpawnPreview;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPriority(Priority.First)]
+    private static void Prefix(AircraftSelectionMenu __instance)
+    {
+        try { HangarConsole.PickPreview(__instance); }
+        catch (Exception e) { PatchGuard.Report("Hangar.Pick", e); }
+    }
+}
+
+// Keeps the aircraft in the free part of the new screen, and turns it with the mouse.
+[HarmonyPatch(typeof(CameraSelectionState), nameof(CameraSelectionState.UpdateState))]
+internal static class HangarCameraPatch
+{
+    private static void Prefix(CameraStateManager cam)
+    {
+        try { HangarStage.BeforeCamera(cam); }
+        catch (Exception e) { PatchGuard.Report("Hangar.Camera", e); }
+    }
+
+    private static void Postfix(CameraStateManager cam)
+    {
+        try { HangarStage.AfterCamera(cam); }
+        catch (Exception e) { PatchGuard.Report("Hangar.Camera", e); }
+    }
+}
+
+// The game forgets every setup when it closes.
+[HarmonyPatch(typeof(LoadoutSelector), nameof(LoadoutSelector.LoadDefaults))]
+internal static class HangarRecallPatch
+{
+    private static void Prefix(LoadoutSelector __instance)
+    {
+        try { HangarConsole.Recall(__instance); }
+        catch (Exception e) { PatchGuard.Report("Hangar.Recall", e); }
+    }
+}
+
 // CombatHUD binds only the local player's aircraft, right after the game decides who simulates it.
 [HarmonyPatch]
 internal static class TuningSpawnPatch

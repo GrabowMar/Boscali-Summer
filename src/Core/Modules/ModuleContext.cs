@@ -107,6 +107,13 @@ internal sealed class ModuleContext
         OnTeardown(() => RadialPageRegistry.Remove(page));
     }
 
+    public void AddHangarPage(HangarPageEntry page)
+    {
+        if (page == null) return;
+        HangarPageRegistry.Add(page);
+        OnTeardown(() => HangarPageRegistry.Remove(page));
+    }
+
     public void AddClientEffect(IClientEffect effect)
     {
         if (!FxBus.Register(effect))

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Patches;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -122,6 +123,10 @@ internal sealed class AircraftModule : FeatureModule
                 // Native hangar tools & tuning parts (Hx42GlocPatch runs before TuningGlocPatch so CGS scales reclined seat rate)
                 typeof(HangarMenuPatch),
                 typeof(HangarPreviewPatch),
+                typeof(HangarRefreshPatch),
+                typeof(HangarPickPatch),
+                typeof(HangarCameraPatch),
+                typeof(HangarRecallPatch),
                 typeof(TuningSpawnPatch),
                 typeof(Hx42GlocPatch),
                 typeof(TuningGlocPatch),
@@ -300,13 +305,25 @@ internal sealed class AircraftModule : FeatureModule
         // Bind a separate preference for the native menu extension so everyone gets it once.
         SettingsSection hangarSettings = ctx.Settings("Hangar");
         HangarConsole.Enabled = hangarSettings.ClientToggle("LoadoutTools", true,
-            "Show saved setups, tuning and filters, center the aircraft grid, and add livery and fuel shortcuts.",
-            "Loadout tools", "Add saved setups and quick adjustments to the native aircraft menu. Hiding the tools keeps your setups.",
+            "Show the new aircraft screen with saved setups, tuning, livery pictures and the airfield map, and reopen it on your last aircraft and setup. Off brings back the game's own menu.",
+            "New aircraft screen", "Pick aircraft, weapons, liveries, setups, tuning and airfields in one screen. Off brings back the game's own menu and keeps your setups.",
             SettingsTab.Panels);
         AircraftTuning.Configure(hangarSettings.Entry("TuningSetups", "",
             "Tuning parts fitted per aircraft. Edit these in the hangar's Tuning tab."));
         HangarConsole.SavedPresets = hangarSettings.Entry("PlayerPresets", "",
             "Named aircraft setups saved from the hangar, including loadout, fuel, livery and tuning.");
+        HangarConsole.LastAircraft = hangarSettings.Entry("LastAircraft", "",
+            "Aircraft picked last in the hangar. The menu opens on it again.");
+        HangarConsole.LastSetups = hangarSettings.Entry("LastSetups", "",
+            "Last loadout, fuel and livery used on each aircraft, restored after a game restart.");
+        HangarAircraftPage.Favourites = hangarSettings.Entry("Favourites", "",
+            "Aircraft marked with a star in the hangar.");
+        ctx.AddHangarPage(new HangarPageEntry("aircraft", 10, AvIcon.Plane, "Aircraft", "Pick and compare aircraft", () => new HangarAircraftPage()));
+        ctx.AddHangarPage(new HangarPageEntry("weapons", 20, AvIcon.Rocket, "Weapons", "Arm one station at a time", () => new HangarWeaponsPage()));
+        ctx.AddHangarPage(new HangarPageEntry("livery", 30, AvIcon.Sticker, "Livery", "Pick a livery from pictures", () => new HangarLiveryPage()));
+        ctx.AddHangarPage(new HangarPageEntry("tuning", 40, AvIcon.AdjustmentsHorizontal, "Tuning", "Fit tuning parts", () => new HangarTuningPage()));
+        ctx.AddHangarPage(new HangarPageEntry("setups", 50, AvIcon.Bookmark, "Setups", "Save and load complete setups", () => new HangarSetupsPage()));
+        ctx.AddHangarPage(new HangarPageEntry("airfield", 60, AvIcon.Runway, "Airfield", "Start from another airfield", () => new HangarAirfieldPage()));
         BepInEx.Configuration.ConfigEntry<UnityEngine.KeyCode> aoaOverrideKey = hangarSettings.Key(
             "AoaOverrideKey", UnityEngine.KeyCode.LeftAlt,
             "Hold while airborne with the AOA Limiter & Paddle tuning part fitted to override the carefree AoA limiter for post-stall maneuvering.",
@@ -332,6 +349,8 @@ internal sealed class AircraftModule : FeatureModule
             HangarConsole.CloseAll();
             HangarConsole.Enabled = null;
             HangarConsole.SavedPresets = null;
+            HangarConsole.LastAircraft = HangarConsole.LastSetups = HangarAircraftPage.Favourites = null;
+            HangarConsole.ForgetSession();
             AircraftTuning.Reset();
         });
 

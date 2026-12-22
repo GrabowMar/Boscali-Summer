@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
+using Object = UnityEngine.Object;
+
+namespace BoscaliSummer.Features.Airframes.Presentation;
+
+// The aircraft screen in the look of the MFD: a strip across the top, a rail that opens one page at a time, the weapon
+// stations along the bottom and the sortie card in the corner. Everything between them is the aircraft.
+// The native menu stays alive and unseen behind it. Every choice goes through its own controls, so the game and other
+// mods still decide about prices, stores, checks and network calls. When this screen is off, the native one is untouched.
+internal sealed class HangarScreen
+{
+    internal const float Height = 1080f, Edge = 8f, Strip = 48f, Top = Strip + Edge, Bottom = Height - Edge;
+    private const float RailWidth = 76f, KeyPitch = 66f, PanelLeft = Edge + RailWidth + Edge, PanelWidth = 480f;
+
+    private sealed class Page
+    {
+        public HangarPageEntry Entry;
+        public RailKey Key;
+        public IHangarPage View;
+        public AvConsole Console;
+    }
+
+    private sealed class RailKey : HangarCard
+    {
+        private readonly TMP_Text icon, label;
+
+        public RailKey(RectTransform parent, HangarPageEntry entry) : base(parent, entry.Label)
+        {
+            icon = AvIcons.Make(Rect, entry.Icon, 22f, Color.white);
+            label = AvText.Make(Rect, "Label", AvTextRole.Label, entry.Label, TextAlignmentOptions.Center);
+            AvText.Fit(label, false);
+            AvTip.Set(Rect, entry.Help);
+            Restyle();
+        }
+
+        protected override bool Quiet => true;
+
+        public override void Place(AvSlot slot)
+        {
+            base.Place(slot);
+            AvLay.Place(icon, 0f, 8f, slot.W, 26f);
+            AvLay.Place(label, 5f, 36f, slot.W - 8f, 18f);
+        }
+
+        protected override void Ink(Color ink, Color dim)
+        {
+            icon.color = Selected ? AvInk.Select : dim;
+            label.color = Selected ? ink : dim;
+        }
+    }
+
+    // The page the player left open, for the next visit.
+    private static string lastPage = "aircraft";
+
+    private readonly HangarConsole model;
+    private readonly AircraftSelectionMenu menu;
+    private readonly RectTransform native, root;
+    private readonly HangarStage stage;
+    private readonly HangarHeader header;
+    private readonly HangarStations stations;
+    private readonly HangarSortie sortie;
+    private readonly RectTransform rail, panel;
+    private readonly Image railPlate;
+    private readonly AvControl back;
+    private readonly AvTicker ticker;
+    private readonly List<Page> pages = new();
+    private readonly List<AvControl> controls = new();
+    private readonly List<(CanvasGroup Group, Vector2 Home)> lifted = new();
+    private Page open;
+    private CanvasGroup veil;
+    private bool veiled, veilBlocked;
+    private float veilAlpha;
+    private Vector2 area, corner;
+
+    internal RectTransform Root => root;
+    internal bool Shown => root != null && root.gameObject.activeSelf;
+    internal float Width { get; private set; }
+    internal HangarStations Stations => stations;
+
+    // The free part of the screen, between the page and the sortie card.
+    internal float FreeLeft => open != null ? PanelLeft + PanelWidth : Edge + RailWidth;
+    internal float FreeRight => Width - Edge - HangarSortie.Width;
+    // The aircraft stands higher than the card, so on a narrow screen it has the space above the card as well.
+    internal float StageRight => Mathf.Max(FreeRight, Mathf.Min(Width, FreeLeft + 1000f));
+
+    public HangarScreen(HangarConsole model, AircraftSelectionMenu menu)
+    {
+        this.model = model;
+        this.menu = menu;
+        native = (RectTransform)menu.transform;
+        root = AvLay.Child(native, "BS_Hangar");
+        try
+        {
+            root.SetAsFirstSibling();
+            root.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            AvLay.Nest(root, true);
+            root.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+            ticker = root.gameObject.AddComponent<AvTicker>();
+            ticker.Register(new AvRestyleHook(Restyle));
+
+            stage = HangarStage.Create(this, menu);
+            header = new HangarHeader(this, model, menu, ticker);
+            stations = new HangarStations(this, model, ticker);
+            sortie = new HangarSortie(this, model, menu, ticker);
+
+            rail = AvLay.Child(root, "Rail");
+            railPlate = AvLay.Solid(rail, "Plate", Color.clear);
+            AvLay.Fill(railPlate.rectTransform);
+            railPlate.raycastTarget = true;
+            foreach (HangarPageEntry entry in HangarPageRegistry.Pages)
+            {
+                var page = new Page { Entry = entry, Key = new RailKey(rail, entry) };
+                page.Key.Clicked = () => Toggle(page);
+                ticker.Register(page.Key);
+                pages.Add(page);
+            }
+            back = Control(rail, new AvControl.Spec("Back", menu.ReturnToMap, AvButtonStyle.Danger));
+            AvTip.Set(back.Rect, "Back to the map. Your setup is kept.");
+            panel = AvLay.Child(root, "Panel");
+            Restyle();
+            root.gameObject.SetActive(false);
+        }
+        catch
+        {
+            // Nothing half-made stays in the game's menu.
+            Object.Destroy(root.gameObject);
+            throw;
+        }
+    }
+
+    private void Restyle()
+    {
+        railPlate.color = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert).WithAlpha(.96f);
+        foreach (AvControl control in controls) control.Restyle();
+    }
+
+    // A button outside the pages. Nothing else would repaint it when the player changes the theme.
+    internal AvControl Control(RectTransform parent, AvControl.Spec spec)
+    {
+        AvControl made = AvControl.Make(parent, spec);
+        controls.Add(made);
+        return made;
+    }
+
+    // On the map a console lets some of the world through. Over the busy apron that makes its lists hard to read.
+    // The ground also keeps drags and the wheel from reaching the aircraft behind it.
+    internal static void Ground(AvConsole console)
+    {
+        Image ground = AvLay.Solid(console.Root, "Ground", Color.clear);
+        AvLay.Fill(ground.rectTransform);
+        ground.transform.SetAsFirstSibling();
+        ground.raycastTarget = true;
+        void Paint() => ground.color = AvInk.Ground.WithAlpha(.8f);
+        console.Ticker.Register(new AvRestyleHook(Paint));
+        Paint();
+    }
+
+    // ---- showing and hiding ----
+
+    internal void Show(bool on)
+    {
+        if (on == veiled) return;
+        if (on)
+        {
+            Fit();
+            Veil(true);
+            root.gameObject.SetActive(true);
+            if (open == null && lastPage != null) Open(lastPage);
+            Refresh();
+        }
+        else
+        {
+            CloseOpenPage();
+            root.gameObject.SetActive(false);
+            Veil(false);
+        }
+        stage.StepBack(on);
+        PlaceNotice(on);
+    }
+
+    // The native menu keeps running and answering its own controls. It is only not drawn and not clickable.
+    private void Veil(bool on)
+    {
+        veiled = on;
+        if (on)
+        {
+            if (veil == null && !menu.TryGetComponent(out veil)) veil = menu.gameObject.AddComponent<CanvasGroup>();
+            veilAlpha = veil.alpha;
+            veilBlocked = veil.blocksRaycasts;
+            veil.alpha = 0f;
+            veil.blocksRaycasts = false;
+            LiftDialogs();
+            return;
+        }
+        foreach ((CanvasGroup group, Vector2 home) in lifted)
+        {
+            if (group == null) continue;
+            group.ignoreParentGroups = false;
+            ((RectTransform)group.transform).anchoredPosition = home;
+        }
+        lifted.Clear();
+        if (veil == null) return;
+        veil.alpha = veilAlpha;
+        veil.blocksRaycasts = veilBlocked;
+    }
+
+    // The game's note about a granted or refused aircraft goes beside our card, not under it.
+    private void PlaceNotice(bool ours)
+    {
+        ReserveReport report = SceneSingleton<ReserveReport>.i;
+        if (report == null || menu.reserveNoticePosition == null) return;
+        report.SetPosition(ours ? root.TransformPoint(new Vector3(FreeRight - 60f, -Top - 60f)) : menu.reserveNoticePosition.position);
+    }
+
+    // The game's own dialogs stay in use. They come later in the hierarchy, so they draw above this screen.
+    private void LiftDialogs()
+    {
+        lifted.RemoveAll(dialog => dialog.Group == null);
+        Lift(menu.contributePanel);
+        Lift(menu.noHangarsPanel);
+        if (menu.aircraftInventoryMenu != null) Lift(menu.aircraftInventoryMenu.reserveNotice);
+        foreach (WeaponSelector station in model.Selector.weaponSelectors)
+            if (station != null && station.cargoManagerUI != null) Lift(station.cargoManagerUI.gameObject);
+    }
+
+    private void Lift(GameObject dialog)
+    {
+        if (dialog == null) return;
+        if (!dialog.TryGetComponent(out CanvasGroup group)) group = dialog.AddComponent<CanvasGroup>();
+        if (group.ignoreParentGroups) return;
+        group.ignoreParentGroups = true;
+        lifted.Add((group, ((RectTransform)dialog.transform).anchoredPosition));
+    }
+
+    internal void Dispose()
+    {
+        CloseOpenPage();
+        if (veiled) Veil(false);
+        stage.Release();
+        if (root != null) Object.Destroy(root.gameObject);
+    }
+
+    // ---- layout ----
+
+    // One design for every resolution and shape: 1080 units high, as wide as the screen is.
+    private bool Fit()
+    {
+        Canvas canvas = menu.GetComponentInParent<Canvas>(true);
+        if (canvas == null) return false;
+        var screen = (RectTransform)canvas.rootCanvas.transform;
+        Vector2 low = native.InverseTransformPoint(screen.TransformPoint(screen.rect.min));
+        Vector2 high = native.InverseTransformPoint(screen.TransformPoint(screen.rect.max));
+        Vector2 size = high - low, from = new(low.x - native.rect.xMin, native.rect.yMax - high.y);
+        if (size.x < 1f || size.y < 1f || size == area && from == corner) return false;
+        area = size;
+        corner = from;
+        float scale = size.y / Height;
+        Width = size.x / scale;
+        AvLay.Place(root, from.x, from.y, Width, Height);
+        root.localScale = new Vector3(scale, scale, 1f);
+
+        stage.Place(Width, Height);
+        header.Place(Width);
+        AvLay.Place(rail, Edge, Top, RailWidth, Bottom - Top);
+        for (int i = 0; i < pages.Count; i++)
+            pages[i].Key.Place(new AvSlot(4f, 4f + i * KeyPitch, RailWidth - 8f, KeyPitch - 4f));
+        AvLay.Place(back.Rect, 4f, Bottom - Top - 52f, RailWidth - 8f, 48f);
+        AvLay.Place(panel, PanelLeft, Top, PanelWidth, Bottom - Top);
+        sortie.Place();
+        stations.Place(PanelLeft + PanelWidth + Edge, FreeRight - Edge);
+        return true;
+    }
+
+    // Once a frame while the screen shows.
+    internal void Tick()
+    {
+        if (Fit()) stage.StepBack(true);
+    }
+
+    // ---- pages ----
+
+    internal void Open(string id)
+    {
+        Page page = pages.Find(candidate => candidate.Entry.Id == id);
+        if (page != null && page != open) Toggle(page);
+    }
+
+    internal bool IsOpen(string id) => open != null && open.Entry.Id == id;
+
+    private void Toggle(Page page)
+    {
+        bool fold = page == open;
+        CloseOpenPage();
+        lastPage = fold ? null : page.Entry.Id;
+        if (!fold) Unfold(page);
+        stage.StepBack(true);
+        // The strip marks the station the weapons page is on.
+        stations.Refresh();
+    }
+
+    private void Unfold(Page page) =>
+        Try(page, () =>
+        {
+            if (page.View == null)
+            {
+                page.Console = AvConsole.Build(panel, "hangar-" + page.Entry.Id, page.Entry.Label, 1, PanelWidth, Bottom - Top);
+                page.Console.SetTitle(page.Entry.Label);
+                page.Console.Footer.Telemetry = false;
+                Ground(page.Console);
+                IHangarPage view = page.Entry.Create();
+                view.Build(page.Console, menu);
+                page.Console.Finish();
+                page.View = view;
+            }
+            page.Console.Root.gameObject.SetActive(true);
+            page.Key.Selected = true;
+            open = page;
+            page.View.Refresh();
+        });
+
+    private void CloseOpenPage()
+    {
+        if (open == null) return;
+        Page page = open;
+        open = null;
+        page.Key.Selected = false;
+        if (page.Console.Root != null) page.Console.Root.gameObject.SetActive(false);
+        Try(page, page.View.Close);
+        AvPopup.CloseAny();
+    }
+
+    // A page that fails, from this mod or from another one, only takes itself off the screen.
+    private void Try(Page page, Action action)
+    {
+        try { action(); }
+        catch (Exception e)
+        {
+            ModLog.WarnOnce("Hangar.Page." + page.Entry.Id, e);
+            if (open == page) open = null;
+            if (page.Console != null && page.Console.Root != null) page.Console.Root.gameObject.SetActive(false);
+            page.Key.Selected = false;
+            page.Key.Available = false;
+            AvTip.Set(page.Key.Rect, "This page stopped working. The rest of the screen is fine.");
+        }
+    }
+
+    // ---- news ----
+
+    internal void NewAircraft()
+    {
+        stage.NewAircraft();
+        if (!veiled) return;
+        LiftDialogs();
+        PlaceNotice(true);
+        Refresh();
+    }
+
+    internal void Refresh()
+    {
+        if (!Shown) return;
+        header.Refresh();
+        stations.Refresh();
+        sortie.Refresh();
+        if (open != null) Try(open, open.View.Refresh);
+    }
+
+    // Where the game's message log goes: above the stations, beside the panel.
+    internal Vector3 LogCorner => root.TransformPoint(new Vector3(PanelLeft + PanelWidth + Edge, -(stations.TopEdge - 10f)));
+}

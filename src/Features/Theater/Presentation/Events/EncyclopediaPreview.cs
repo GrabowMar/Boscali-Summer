@@ -1,291 +1,13 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.Rendering;
 using UnityEngine.UI;
-using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Theater.Presentation.Events;
-
-/// <summary>
-/// Off-screen orthographic 3D scale model turntable for Encyclopedia unit recognition cards.
-/// Zero physics/colliders, LOD0 only, fog disabled while rendering, drag-to-orbit + preset angles.
-/// </summary>
-internal sealed class EncyclopediaPreview
-{
-    public enum PresetView : byte { ThreeQuarter = 0, Port = 1, Plan = 2, HeadOn = 3 }
-
-    private const int PreviewLayer = 31;
-    private const int MeshLimit = 256;
-    private const float Margin = 1.15f;
-    private static readonly Vector3 Park = new Vector3(0f, -4000f, 0f);
-
-    private readonly RawImage output;
-    private readonly RenderTexture texture;
-    private readonly Camera cam;
-    private readonly Light keyLight;
-    private GameObject model;
-    private GameObject loadedPrefab;
-    private Bounds bounds;
-    private float yaw = 315f, pitch = 22f, aspect = 2f;
-    private PresetView currentPreset = PresetView.ThreeQuarter;
-    private bool usingPreset = true;
-
-    public float SpanMetres { get; private set; }
-    public bool HasModel => model != null;
-    public PresetView? ActivePreset => usingPreset ? currentPreset : null;
-
-    public string AngleReadout => usingPreset
-        ? currentPreset switch
-        {
-            PresetView.Port => "PORT · 270°",
-            PresetView.Plan => "PLAN · +90°",
-            PresetView.HeadOn => "HEAD-ON · 000°",
-            _ => "3-QTR · 315°",
-        }
-        : "BRG " + Mathf.RoundToInt(yaw).ToString("000", CultureInfo.InvariantCulture) + "° · EL " +
-          Mathf.RoundToInt(pitch).ToString("+0;-0;0", CultureInfo.InvariantCulture) + "°";
-
-    public EncyclopediaPreview(RawImage target, int texW = 768, int texH = 384)
-    {
-        output = target;
-        texture = new RenderTexture(texW, texH, 16, RenderTextureFormat.ARGB32)
-        {
-            name = "BoscaliEncyclopediaPreview",
-            antiAliasing = 4,
-            useMipMap = false,
-        };
-        texture.Create();
-        if (!FxRtPool.Own(texture))
-        {
-            texture.Release();
-            UnityEngine.Object.Destroy(texture);
-            texture = null;
-        }
-        if (output != null) output.texture = texture;
-
-        var camGo = new GameObject("EncyclopediaPreviewCamera", typeof(Camera));
-        cam = camGo.GetComponent<Camera>();
-        cam.enabled = false;
-        cam.orthographic = true;
-        cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.cullingMask = 1 << PreviewLayer;
-        cam.targetTexture = texture;
-
-        var lightGo = new GameObject("EncyclopediaPreviewLight", typeof(Light));
-        keyLight = lightGo.GetComponent<Light>();
-        keyLight.type = LightType.Directional;
-        keyLight.intensity = 1.55f;
-        keyLight.color = Color.white;
-        keyLight.cullingMask = 1 << PreviewLayer;
-    }
-
-    public bool Load(GameObject prefab, bool resetAngle = true)
-    {
-        if (ReferenceEquals(prefab, loadedPrefab) && model != null)
-        {
-            if (resetAngle) Look(PresetView.ThreeQuarter);
-            else Render();
-            return true;
-        }
-
-        ClearModel();
-        loadedPrefab = prefab;
-        SpanMetres = 0f;
-        if (prefab == null || texture == null) return false;
-
-        var excluded = new HashSet<Renderer>();
-        foreach (LODGroup group in prefab.GetComponentsInChildren<LODGroup>(true))
-        {
-            LOD[] lods = group.GetLODs();
-            for (int i = 1; i < lods.Length; i++)
-                foreach (Renderer r in lods[i].renderers)
-                    if (r != null) excluded.Add(r);
-        }
-
-        Renderer[] source = prefab.GetComponentsInChildren<Renderer>(true);
-        if (!CopyMeshes(prefab.transform, source, excluded, activeOnly: true) &&
-            !CopyMeshes(prefab.transform, source, excluded, activeOnly: false))
-        {
-            ClearModel();
-            loadedPrefab = null;
-            return false;
-        }
-
-        if (resetAngle) Look(PresetView.ThreeQuarter);
-        else Render();
-        return true;
-    }
-
-    public void Look(PresetView preset)
-    {
-        currentPreset = preset;
-        usingPreset = true;
-        yaw = preset switch
-        {
-            PresetView.HeadOn => 0f,
-            PresetView.ThreeQuarter => 315f,
-            _ => 270f,
-        };
-        pitch = preset switch
-        {
-            PresetView.Plan => 89.5f,
-            PresetView.ThreeQuarter => 22f,
-            _ => 0f,
-        };
-        Render();
-    }
-
-    public void Orbit(float deltaYawDeg, float deltaPitchDeg)
-    {
-        if (model == null) return;
-        usingPreset = false;
-        yaw = Mathf.Repeat(yaw + deltaYawDeg, 360f);
-        pitch = Mathf.Clamp(pitch + deltaPitchDeg, -35f, 89.5f);
-        Render();
-    }
-
-    public void SetAspect(float next)
-    {
-        next = Mathf.Clamp(next, 0.5f, 6f);
-        if (Mathf.Abs(next - aspect) < 0.01f) return;
-        aspect = next;
-        Render();
-    }
-
-    public void Render()
-    {
-        if (texture == null || model == null || cam == null) return;
-        float yawRad = yaw * Mathf.Deg2Rad;
-        float pitchRad = pitch * Mathf.Deg2Rad;
-        var flat = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
-        Vector3 toCam = flat * Mathf.Cos(pitchRad) + Vector3.up * Mathf.Sin(pitchRad);
-        Quaternion look = Quaternion.LookRotation(-toCam, pitch > 88.5f ? -flat : Vector3.up);
-
-        Vector3 right = look * Vector3.right;
-        Vector3 up = look * Vector3.up;
-        Vector3 e = bounds.extents;
-        float halfW = 0f, halfH = 0f;
-        for (int i = 0; i < 8; i++)
-        {
-            var corner = new Vector3((i & 1) == 0 ? -e.x : e.x, (i & 2) == 0 ? -e.y : e.y, (i & 4) == 0 ? -e.z : e.z);
-            halfW = Mathf.Max(halfW, Mathf.Abs(Vector3.Dot(corner, right)));
-            halfH = Mathf.Max(halfH, Mathf.Abs(Vector3.Dot(corner, up)));
-        }
-
-        float size = Mathf.Max(0.05f, Mathf.Max(halfH, halfW / aspect) * Margin);
-        float radius = Mathf.Max(0.05f, e.magnitude);
-        cam.orthographicSize = size;
-        cam.aspect = aspect;
-        cam.transform.SetPositionAndRotation(bounds.center + toCam * (radius + 1f), look);
-        cam.nearClipPlane = 0.01f;
-        cam.farClipPlane = radius * 2f + 2f;
-        cam.backgroundColor = AvInk.Inert.WithAlpha(1f);
-
-        keyLight.transform.rotation = look * Quaternion.Euler(30f, 26f, 0f);
-        keyLight.color = Color.Lerp(Color.white, AvInk.Ink, 0.25f);
-
-        bool prevFog = RenderSettings.fog;
-        RenderSettings.fog = false;
-        try { cam.Render(); }
-        finally { RenderSettings.fog = prevFog; }
-        SpanMetres = size * 2f * aspect;
-    }
-
-    private bool CopyMeshes(Transform root, Renderer[] source, HashSet<Renderer> excluded, bool activeOnly)
-    {
-        ClearModel();
-        model = new GameObject("EncyclopediaMeshCopy");
-        model.layer = PreviewLayer;
-        model.transform.position = Park;
-        bool hasBounds = false;
-        int copied = 0;
-
-        for (int i = 0; i < source.Length; i++)
-        {
-            Renderer r = source[i];
-            if (r == null || !r.enabled || excluded.Contains(r) || copied >= MeshLimit) continue;
-            if (activeOnly && !ActiveUnder(r.transform, root)) continue;
-
-            Mesh mesh = r is SkinnedMeshRenderer skin ? skin.sharedMesh
-                : r.TryGetComponent(out MeshFilter mf) ? mf.sharedMesh : null;
-            if (mesh == null || mesh.vertexCount == 0) continue;
-
-            Material[] mats = r.sharedMaterials;
-            bool anyMat = false;
-            for (int m = 0; m < mats.Length; m++)
-                if (mats[m] != null) { anyMat = true; break; }
-            if (!anyMat) continue;
-
-            var part = new GameObject("Part", typeof(MeshFilter), typeof(MeshRenderer));
-            part.layer = PreviewLayer;
-            part.transform.SetParent(model.transform, false);
-            part.transform.SetLocalPositionAndRotation(
-                root.InverseTransformPoint(r.transform.position),
-                Quaternion.Inverse(root.rotation) * r.transform.rotation);
-
-            Vector3 rScale = root.lossyScale;
-            Vector3 pScale = r.transform.lossyScale;
-            part.transform.localScale = new Vector3(
-                pScale.x / Mathf.Max(0.0001f, Mathf.Abs(rScale.x)),
-                pScale.y / Mathf.Max(0.0001f, Mathf.Abs(rScale.y)),
-                pScale.z / Mathf.Max(0.0001f, Mathf.Abs(rScale.z)));
-
-            part.GetComponent<MeshFilter>().sharedMesh = mesh;
-            MeshRenderer copy = part.GetComponent<MeshRenderer>();
-            copy.sharedMaterials = mats;
-            copy.shadowCastingMode = ShadowCastingMode.Off;
-            copy.receiveShadows = false;
-
-            if (!hasBounds) { bounds = copy.bounds; hasBounds = true; }
-            else bounds.Encapsulate(copy.bounds);
-            copied++;
-        }
-
-        return hasBounds;
-    }
-
-    private static bool ActiveUnder(Transform part, Transform root)
-    {
-        for (Transform t = part; t != null && t != root; t = t.parent)
-            if (!t.gameObject.activeSelf) return false;
-        return true;
-    }
-
-    private void ClearModel()
-    {
-        if (model == null) return;
-        model.SetActive(false);
-        UnityEngine.Object.Destroy(model);
-        model = null;
-    }
-
-    public void Dispose()
-    {
-        ClearModel();
-        loadedPrefab = null;
-        SpanMetres = 0f;
-        if (output != null) output.texture = null;
-        if (cam != null) cam.targetTexture = null;
-        if (texture != null)
-        {
-            FxRtPool.Disown(texture);
-            texture.Release();
-            UnityEngine.Object.Destroy(texture);
-        }
-        if (keyLight != null)
-        {
-            keyLight.enabled = false;
-            UnityEngine.Object.Destroy(keyLight.gameObject);
-        }
-        if (cam != null) UnityEngine.Object.Destroy(cam.gameObject);
-    }
-}
 
 /// <summary>
 /// Interactive Kit v2 3D model turntable plate with mouse-drag orbit, angle &amp; scale readouts,
@@ -302,7 +24,7 @@ internal sealed class EncyclopediaPreviewPlate : AvPart
     private readonly RawImage raw;
     private readonly TMP_Text emptyLabel, angleLabel, spanLabel, dragHint;
     private readonly AvControl[] presetBtns = new AvControl[4];
-    private readonly EncyclopediaPreview preview;
+    private readonly AvModelPreview preview;
 
     public EncyclopediaPreviewPlate(RectTransform parent, string name, float height, int texW = 768, int texH = 384)
     {
@@ -324,7 +46,7 @@ internal sealed class EncyclopediaPreviewPlate : AvPart
         var dragger = rawGo.AddComponent<OrbitDragHandler>();
         dragger.OnOrbit = OnDragOrbit;
 
-        preview = new EncyclopediaPreview(raw, texW, texH);
+        preview = new AvModelPreview(raw, texW, texH);
 
         emptyLabel = AvText.Make(Rect, "Empty", AvTextRole.Micro, "NO 3D PLATE AVAILABLE", TextAlignmentOptions.Center);
         angleLabel = AvText.Make(Rect, "Angle", AvTextRole.Micro, string.Empty, TextAlignmentOptions.TopLeft);
@@ -334,7 +56,7 @@ internal sealed class EncyclopediaPreviewPlate : AvPart
 
         for (int i = 0; i < 4; i++)
         {
-            var view = (EncyclopediaPreview.PresetView)i;
+            var view = (AvModelPreview.PresetView)i;
             presetBtns[i] = AvControl.Make(Rect, new AvControl.Spec(PresetLabels[i], () => SetPreset(view), AvButtonStyle.Quiet));
             presetBtns[i].SingleLine();
             presetBtns[i].Cue = AvUiCue.Press;
@@ -354,7 +76,7 @@ internal sealed class EncyclopediaPreviewPlate : AvPart
 
     public void Dispose() => preview.Dispose();
 
-    private void SetPreset(EncyclopediaPreview.PresetView view)
+    private void SetPreset(AvModelPreview.PresetView view)
     {
         preview.Look(view);
         SyncReadouts();
@@ -375,7 +97,7 @@ internal sealed class EncyclopediaPreviewPlate : AvPart
             ? "FRAME " + preview.SpanMetres.ToString("0.0", CultureInfo.InvariantCulture) + " M"
             : string.Empty);
         AvBind.Active(dragHint, has);
-        EncyclopediaPreview.PresetView? active = preview.ActivePreset;
+        AvModelPreview.PresetView? active = preview.ActivePreset;
         for (int i = 0; i < presetBtns.Length; i++)
         {
             presetBtns[i].Interactable = has;

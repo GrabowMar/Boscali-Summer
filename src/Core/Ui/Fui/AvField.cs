@@ -11,7 +11,6 @@ public sealed class AvField : AvPart
     private readonly TMP_InputField input;
     private readonly TMP_Text text, hint;
     private bool focused, guarded;
-    private AvMenuSkin menuSkin;
 
     public AvField(RectTransform parent, string placeholder, int maxChars, Action<string> submit, Action<string> onChange = null)
     {
@@ -52,28 +51,8 @@ public sealed class AvField : AvPart
 
     public override float Measure(float width) => 32f;
 
-    internal void MatchMenu(AvMenuSkin skin)
-    {
-        menuSkin = skin;
-        skin.Match(text);
-        skin.Match(hint);
-        frame.Recessed = false;
-        frame.SetBottomBar(0f, Color.clear);
-        input.customCaretColor = true;
-        input.caretColor = skin.Ink;
-        input.selectionColor = skin.Fill.WithAlpha(.35f);
-        Restyle();
-    }
-
     public override void Restyle()
     {
-        if (menuSkin != null)
-        {
-            frame.Paint(Color.black.WithAlpha(.55f), focused ? menuSkin.Fill : menuSkin.Rule);
-            text.color = menuSkin.Ink;
-            hint.color = menuSkin.Muted;
-            return;
-        }
         AvStyle f = AvStyleHost.FuiStyle("field", focused ? "focus" : null);
         AvStyle b = AvStyleHost.FuiStyle("field");
         input.customCaretColor = true;

@@ -168,6 +168,35 @@ internal static class TuningCatalog
     }
 }
 
+// Ready-made part sets, so a budget can be spent in one click. Parts that do nothing on an aircraft are left out.
+internal static class TuningKits
+{
+    public static readonly (string Name, string[] Parts)[] All =
+    {
+        ("Dogfight", new[] { "GLM", "RRU", "CGS", TuningCatalog.AoaPartId }),
+        ("Speed", new[] { "HPT", "RHI", "SPG", "CGS" }),
+        ("Range", new[] { "LFS", "CFC" }),
+        ("Stealth", new[] { "RAM", "CFC", "CAP", "LFS" }),
+    };
+
+    public static List<string> For(int kit, Func<TuningPart, bool> applies)
+    {
+        var ids = new List<string>(4);
+        foreach (string id in All[kit].Parts)
+            if (applies(TuningCatalog.Find(id))) ids.Add(id);
+        return ids;
+    }
+
+    // Parts can be fitted in any order.
+    public static bool Same(IReadOnlyList<string> a, IReadOnlyList<string> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+            if (!TuningRules.Contains(b, a[i])) return false;
+        return true;
+    }
+}
+
 internal static class TuningRules
 {
     public static int Cost(IReadOnlyList<string> ids)

@@ -30,6 +30,30 @@ internal interface IRadialMenuPage
     void InvokeEntry(int index);
 }
 
+// A page of the aircraft screen. A new one is made on its first opening in every visit, so nothing is kept between visits.
+internal interface IHangarPage
+{
+    void Build(AvConsole console, AircraftSelectionMenu menu);
+    // The page was opened, or the aircraft, its setup or the airfield changed.
+    void Refresh();
+    // The player left the page. Let go of anything heavy.
+    void Close();
+}
+
+internal sealed class HangarPageEntry
+{
+    public readonly string Id, Label, Help;
+    public readonly AvIcon Icon;
+    public readonly int Order;
+    public readonly Func<IHangarPage> Create;
+
+    // Pages are sorted by order. The built-in ones are ten apart to leave room between them.
+    public HangarPageEntry(string id, int order, AvIcon icon, string label, string help, Func<IHangarPage> create)
+    {
+        Id = id; Order = order; Icon = icon; Label = label; Help = help; Create = create;
+    }
+}
+
 internal interface ICountermeasureCapacity
 {
     int MaxAmmo { get; }
@@ -92,4 +116,22 @@ internal static class RadialPageRegistry
         pages.Clear();
         Revision++;
     }
+}
+
+internal static class HangarPageRegistry
+{
+    private static readonly List<HangarPageEntry> pages = new List<HangarPageEntry>();
+
+    public static IReadOnlyList<HangarPageEntry> Pages => pages;
+
+    internal static void Add(HangarPageEntry page)
+    {
+        if (page == null || pages.Exists(other => other.Id == page.Id)) return;
+        int at = pages.FindIndex(other => other.Order > page.Order);
+        pages.Insert(at < 0 ? pages.Count : at, page);
+    }
+
+    internal static void Remove(HangarPageEntry page) => pages.Remove(page);
+
+    internal static void Clear() => pages.Clear();
 }

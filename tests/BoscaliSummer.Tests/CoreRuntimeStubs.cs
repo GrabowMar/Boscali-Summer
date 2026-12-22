@@ -18,6 +18,7 @@ namespace BoscaliSummer.Core.Contracts
 {
     internal interface IMiscTab { }
     internal interface IRadialMenuPage { }
+    internal sealed class HangarPageEntry { }
 }
 
 namespace BoscaliSummer.Core.Modules
@@ -256,6 +257,14 @@ namespace BoscaliSummer.Core.Ui
         public static readonly List<IMiscTab> Items = new List<IMiscTab>();
         public static void Add(IMiscTab tab) => Items.Add(tab);
         public static void Remove(IMiscTab tab) => Items.Remove(tab);
+        public static void Clear() => Items.Clear();
+    }
+
+    internal static class HangarPageRegistry
+    {
+        public static readonly List<HangarPageEntry> Items = new List<HangarPageEntry>();
+        public static void Add(HangarPageEntry page) => Items.Add(page);
+        public static void Remove(HangarPageEntry page) => Items.Remove(page);
         public static void Clear() => Items.Clear();
     }
 

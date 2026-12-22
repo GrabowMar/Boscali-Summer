@@ -17,8 +17,6 @@ public sealed class AvControl : MonoBehaviour
     }
 
     private AvFrame frame;
-    private AvMenuSkin menuSkin;
-    private UnityEngine.UI.Image menuFace;
     private UnityEngine.UI.Image rail;
     private TMP_Text text, glyph;
     private AvHit hit;
@@ -44,30 +42,22 @@ public sealed class AvControl : MonoBehaviour
     public event Action Clicked;
     internal Action LabelChanged;
 
-    public static AvControl Make(RectTransform parent, Spec spec, string cssClass = "control") =>
-        Make(parent, spec, cssClass, null);
-
-    internal static AvControl Make(RectTransform parent, Spec spec, string cssClass, AvMenuSkin skin)
+    public static AvControl Make(RectTransform parent, Spec spec, string cssClass = "control")
     {
         RectTransform root = AvLay.Child(parent, "Control " + spec.Label);
         var c = root.gameObject.AddComponent<AvControl>();
         c.baseClass = cssClass;
         c.classes = ClassesFor(cssClass, spec.Style);
         bool isTab = cssClass == "tab" || spec.Style == AvButtonStyle.Tab;
-        c.menuSkin = skin;
-        if (skin != null) c.menuFace = skin.ButtonFace(root);
-        else
-        {
-            c.frame = AvFrame.Add(root, "Frame", default);
-            c.frame.Radius = 0f;
-            c.frame.Bracket = 0f;
-            c.frame.Stroke = 1f;
-            AvLay.Fill(c.frame.rectTransform);
-            c.rail = AvLay.Solid(root, "Rail", Color.clear);
-            c.rail.rectTransform.anchorMin = new Vector2(0f, 0f); c.rail.rectTransform.anchorMax = new Vector2(1f, 0f);
-            c.rail.rectTransform.pivot = new Vector2(0.5f, 0f); c.rail.rectTransform.sizeDelta = new Vector2(0f, 2f);
-            c.rail.rectTransform.anchoredPosition = Vector2.zero;
-        }
+        c.frame = AvFrame.Add(root, "Frame", default);
+        c.frame.Radius = 0f;
+        c.frame.Bracket = 0f;
+        c.frame.Stroke = 1f;
+        AvLay.Fill(c.frame.rectTransform);
+        c.rail = AvLay.Solid(root, "Rail", Color.clear);
+        c.rail.rectTransform.anchorMin = new Vector2(0f, 0f); c.rail.rectTransform.anchorMax = new Vector2(1f, 0f);
+        c.rail.rectTransform.pivot = new Vector2(0.5f, 0f); c.rail.rectTransform.sizeDelta = new Vector2(0f, 2f);
+        c.rail.rectTransform.anchoredPosition = Vector2.zero;
         float iconSz = isTab ? 14f : AvGridTokens.IconInline;
         if (spec.Icon != AvIcon.None)
         {
@@ -82,7 +72,6 @@ public sealed class AvControl : MonoBehaviour
             g.anchoredPosition = c.iconOnly ? Vector2.zero : c.iconRight ? new Vector2(-8f, 0f) : new Vector2(8f, 0f);
         }
         c.text = AvText.Make(root, "Label", AvTextRole.Label, spec.Label, TextAlignmentOptions.Center);
-        skin?.Match(c.text);
         AvText.Fit(c.text, !isTab);
         AvLay.Fill(c.text.rectTransform);
         bool hasInlineIcon = c.glyph != null && !c.iconOnly;
@@ -91,7 +80,7 @@ public sealed class AvControl : MonoBehaviour
         c.groupGlyph = hasInlineIcon && !c.iconRight;
         c.SeatGlyph();
         if (spec.OnClick != null) c.Clicked += spec.OnClick;
-        AvHit hit = c.hit = AvHit.On(skin == null ? c.frame : c.menuFace);
+        AvHit hit = c.hit = AvHit.On(c.frame);
         hit.Hover = h => { c.hover = h; c.Restyle(); };
         hit.Press = p => { c.pressed = p; c.Restyle(); };
         hit.Refuses = true;
@@ -169,7 +158,7 @@ public sealed class AvControl : MonoBehaviour
 
     private void OnDisable()
     {
-        if (hasPainted && menuSkin == null && frame != null)
+        if (hasPainted)
         {
             curBack = targetBack; curEdge = targetEdge; curInk = targetInk; curRail = targetRail;
             ApplyPaint(curBack, curEdge, curInk, curRail);
@@ -179,7 +168,6 @@ public sealed class AvControl : MonoBehaviour
 
     private void Update()
     {
-        if (menuSkin != null || frame == null) { enabled = false; return; }
         float dt = Time.unscaledDeltaTime;
         curBack = AvMotion.StepColor(curBack, targetBack, dt, animDuration);
         curEdge = AvMotion.StepColor(curEdge, targetEdge, dt, animDuration);
@@ -275,7 +263,6 @@ public sealed class AvControl : MonoBehaviour
     {
         bool wrap = text.textWrappingMode == TextWrappingModes.Normal;
         AvType.Apply(text, role);
-        menuSkin?.Match(text);
         AvText.Fit(text, wrap);
         hasCachedW = false;
         Restyle();
@@ -330,14 +317,6 @@ public sealed class AvControl : MonoBehaviour
 
     public void Restyle()
     {
-        if (menuSkin != null)
-        {
-            menuSkin.Paint(menuFace, text, interactable, hover, pressed, latched, armed,
-                classes.Contains("primary"), classes.Contains("danger"));
-            if (glyph != null) glyph.color = text.color;
-            enabled = false;
-            return;
-        }
         string state = !interactable ? "disabled" : pressed ? "pressed" : armed ? "armed" : latched ? "latched" : hover ? "hover" : null;
         AvStyle s = AvStyleHost.FuiStyle(classes, state);
         Color back = AvStyleHost.Resolve(s.Background, AvTheme.SurfaceRaised);

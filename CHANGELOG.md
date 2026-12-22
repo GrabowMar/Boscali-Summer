@@ -13,6 +13,16 @@
 - Vanguard's Remora, Manta and Saker drones fly as a Hammerhead-derived airframe while a player holds their link.
 - Multiplayer parity fixes: client handlers bind when the client starts, parked ground vehicles keep the host's pose, and late joins spawn correctly.
 
+### New aircraft screen
+
+- The whole aircraft and loadout menu is remade in the style of the MFD. It opens one page at a time and leaves the aircraft in full view: drag to turn it (not inside a ship), use the wheel to zoom. Click the open page's tab again to put the page away. The weapon stations are still along the bottom, the airfield is on top and **Fly** is in the bottom right corner.
+- **Aircraft:** search by name or number, filter by role, sort by price, rank, speed, payload or stealth, and star your favourites. Point at an aircraft to compare it with the one on the apron. Aircraft that stand at another airfield say which one, with a button that takes you there.
+- **Weapons:** click a station to see what fits on it, sorted by purpose, with pictures, prices and weights. Point at a store to compare it with the fitted one. A line shows where the station is on the aircraft, and stores you cannot have yet say why.
+- **Livery:** every livery is shown as a picture of your own aircraft, from four sides.
+- **Airfield:** a map with all airfields and a close-up of each of yours. You keep your aircraft and its setup when you move.
+- **Setups and tuning:** ten saved setups for each aircraft, the game's own ready-made loadouts, undo and redo, and four ready-made tuning kits. The menu opens on your last aircraft with its last setup, also after you restart the game.
+- The new screen is on by default. To turn it off, switch off **New aircraft screen** under **SET > THIS PILOT > PANELS > HANGAR**. To see the game's own menu just this once, click **Classic** in the top right corner; **New menu** above its Back button returns.
+
 ### Also new since 0.2.17.5
 
 - Contrails are rewritten to run on the GPU: each trail segment is written once and the shader ages, drifts, sinks and spreads it, so every contrail in view is one draw call at almost no CPU cost. Trails form only in cold, high air (moist air from about 7.5 km, dry air from about 9 km), stay short in dry air and persist and spread under overcast. They show twin wingtip-vortex tubes that pinch and merge as they age, are lit by the sun like the clouds (bright on the sun side, blue-grey in their own shadow), drift with the wind, and hide behind the cloud deck when seen from below. Fixes trails that zig-zagged, twisted, popped when humidity changed, or vanished when many aircraft flew at once.

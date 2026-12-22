@@ -28,6 +28,8 @@ public sealed class AvFooter : AvPart
     private AvState state;
     private bool telemetryVisible;
     public float MinHeight { get; set; } = 30f;
+    // The clock line under the message. A screen with several consoles shows it once at most.
+    public bool Telemetry { get; set; } = true;
     private float width = AvTokens.PanelWidth, height;
     internal event Action SizeChanged;
 
@@ -53,7 +55,7 @@ public sealed class AvFooter : AvPart
         Restyle();
     }
 
-    private static bool ShowTelemetry(float w) => AvConsoleLook.Clock && w >= 300f &&
+    private bool ShowTelemetry(float w) => Telemetry && AvConsoleLook.Clock && w >= 300f &&
         !AvConsoleLook.DockedInRail && AvStyleHost.Theme != AvThemeId.Tactical && AvAmbient.Status != null;
 
     private static float MessageWidth(float w) => Mathf.Max(1f, w - 2f * Pad - IconSize - 7f);

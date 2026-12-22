@@ -40,7 +40,7 @@ internal sealed class HangarPreset
 
 internal sealed class HangarPresets
 {
-    public const int Slots = 5;
+    public const int Slots = 10;
     public const int NameLimit = 20;
     private const int MaxAircraft = 256;
     private const int MaxKeys = 128;

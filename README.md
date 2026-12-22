@@ -57,6 +57,8 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 
 Vanguard adds escort drones, cargo gliders, and the Skywell airborne service platform.
 
+On the aircraft screen, drag to turn the aircraft and click a weapon station along the bottom to arm it. To use the game’s own menu instead, switch off **New aircraft screen** under **SET > THIS PILOT > PANELS > HANGAR**, or click **Classic** in the top right corner to see it just once.
+
 ![A flash over the ridge and a rising cloud of dust and ash.](media/readme/sa-74n.webp)
 
 ## Maps

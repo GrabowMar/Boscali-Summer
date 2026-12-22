@@ -28,6 +28,7 @@ internal static class Program
         SkywellDomainTests.Run();
         Rh68DomainTests.Run();
         TuningDomainTests.Run();
+        HangarRosterTests.Run();
         AnomalyDomainTests.Run();
         Sa74DomainTests.Run();
         Kr37DomainTests.Run();
