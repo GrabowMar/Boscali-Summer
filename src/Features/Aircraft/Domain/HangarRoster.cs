@@ -28,6 +28,7 @@ internal static class HangarRoles
         ["Multirole1"] = HangarRole.Fighter | HangarRole.Attack,
         ["BS_Nightjar"] = HangarRole.Fighter,
         ["BS_HX42Lingfeng"] = HangarRole.Fighter,
+        ["BS_FS76BlackKite"] = HangarRole.Fighter | HangarRole.Attack,
         ["Darkreach"] = HangarRole.Bomber,
         ["FastBomber1"] = HangarRole.Bomber,
         ["BS_CB43Petrel"] = HangarRole.Bomber,
@@ -40,6 +41,7 @@ internal static class HangarRoles
         ["EW1"] = HangarRole.Support,
         ["CargoJet1"] = HangarRole.Support,
         ["BS_Megaplane"] = HangarRole.Support,
+        ["BS_Palaglider"] = HangarRole.Support,
     };
 
     // An aircraft added by a later game version is sorted by its figures until it is listed above.
