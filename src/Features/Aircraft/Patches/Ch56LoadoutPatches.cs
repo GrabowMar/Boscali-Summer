@@ -266,9 +266,10 @@ internal static class Ch56PhysicalRpmGaugePatch
 
             __instance.engineSources.Clear();
             __instance.rotorSources.Clear();
-            foreach (RotorShaft shaft in aircraft.GetComponentsInChildren<RotorShaft>(true))
+            // From aircraft.engines: a player's plane has its jointed parts, rotors included, outside the aircraft's own transform.
+            foreach (IEngine engine in aircraft.engines)
             {
-                if (shaft == null) continue;
+                if (engine is not RotorShaft shaft || shaft == null) continue;
                 __instance.engineSources.Add(shaft);
                 __instance.rotorSources.Add(shaft);
             }
@@ -294,9 +295,9 @@ internal static class Ch56LegacyRpmGaugePatch
             if (__instance.sources == null) __instance.sources = new List<IEngine>();
             if (__instance.sources.Count > 0) return;
 
-            foreach (RotorShaft shaft in aircraft.GetComponentsInChildren<RotorShaft>(true))
+            foreach (IEngine engine in aircraft.engines)
             {
-                if (shaft != null) __instance.sources.Add(shaft);
+                if (engine is RotorShaft shaft && shaft != null) __instance.sources.Add(shaft);
             }
             __instance.maxRPM = Ch56Domain.NominalRpm * 1.06f;
             __instance.warningThreshold = Ch56Domain.NominalRpm * 0.85f;
