@@ -14,12 +14,12 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 internal static class NorthPoleNight
 {
     private const float SkyRadius = 4500f;
-    private static readonly Color Horizon = new Color(.05f, .085f, .15f), Zenith = new Color(.004f, .008f, .026f);
-    private static readonly Vector3 MoonAt = new Vector3(-.42f, .5f, .76f).normalized; // toward the moon, root space: over the arena
+    private static readonly Color Horizon = new Color(.115f, .155f, .225f), Zenith = new Color(.012f, .02f, .046f);
+    internal static readonly Vector3 MoonAt = new Vector3(-.42f, .5f, .76f).normalized; // toward the moon, root space: over the arena
     // Ambient sky, equator, ground: moonlit snow outside; inside the workshop a dim lamp-warm fill, so the hall reads even
     // with the game's Max Lights option at None (no point lights at all).
-    private static readonly Color[] Outdoor = { new Color(.08f, .105f, .19f), new Color(.05f, .07f, .12f), new Color(.035f, .04f, .065f) };
-    private static readonly Color[] Indoor = { new Color(.2f, .155f, .12f), new Color(.17f, .13f, .095f), new Color(.1f, .08f, .06f) };
+    private static readonly Color[] Outdoor = { new Color(.15f, .175f, .225f), new Color(.11f, .13f, .17f), new Color(.075f, .085f, .105f) };
+    private static readonly Color[] Indoor = { new Color(.27f, .21f, .165f), new Color(.23f, .18f, .135f), new Color(.14f, .11f, .085f) };
 
     private sealed class Curtain
     {
@@ -53,8 +53,8 @@ internal static class NorthPoleNight
         light.transform.localRotation = Quaternion.LookRotation(-MoonAt, Vector3.up);
         moonlight = light.AddComponent<Light>();
         moonlight.type = LightType.Directional;
-        moonlight.color = new Color(.6f, .72f, 1f);
-        moonlight.intensity = .5f;
+        moonlight.color = new Color(.78f, .86f, 1f);
+        moonlight.intensity = .8f;
         moonlight.shadows = LightShadows.Soft;
         moonlight.shadowStrength = .8f;
 
@@ -124,7 +124,7 @@ internal static class NorthPoleNight
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogColor = Horizon;
-        RenderSettings.fogDensity = .0011f;
+        RenderSettings.fogDensity = .0013f;
     }
 
     internal static void Clear()
@@ -193,7 +193,7 @@ internal static class NorthPoleNight
         profile = ScriptableObject.CreateInstance<VolumeProfile>();
         profile.hideFlags = HideFlags.DontSave;
         ColorAdjustments color = profile.Add<ColorAdjustments>();
-        color.colorFilter.Override(new Color(.9f, .96f, 1.08f));
+        color.colorFilter.Override(new Color(.96f, .99f, 1.05f));
         color.contrast.Override(14f);
         color.saturation.Override(-12f);
         Vignette vignette = profile.Add<Vignette>();

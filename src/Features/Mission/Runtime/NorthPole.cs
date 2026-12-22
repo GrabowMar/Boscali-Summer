@@ -14,6 +14,10 @@ internal static class NorthPole
 {
     // Local metres: the workshop (NorthPoleWorkshop) runs along z with its bay door at +z facing the arena.
     private const float FlatRadius = 340f;
+    // The grounds are drawn in cells this wide: the renderer lights each object with its nearest few lamps only.
+    private const float CellSize = 55f;
+    internal const int FarCell = 1000;
+    private const float SnowRepeat = 30f; // metres per repeat of the snow texture
     internal static readonly Vector3 WalkerStart = new Vector3(0f, NorthPoleWorkshop.FloorTop + .05f, -90f); // the pilot's feet
     internal static readonly Vector3 MechStart = new Vector3(0f, NorthPoleWorkshop.FloorTop, 6f);
     internal static readonly Vector3 ArenaCenter = new Vector3(0f, 0f, 110f);
@@ -25,7 +29,7 @@ internal static class NorthPole
     private static readonly List<Object> owned = new List<Object>();
 
     private static GameObject root;
-    private static ParticleSystem snow;
+    private static ParticleSystem snow, spindrift;
     private static Aircraft traveller;
     private static GlobalPosition returnAt;
     private static Quaternion returnHeading;
@@ -98,7 +102,12 @@ internal static class NorthPole
     {
         if (!Inside) return;
         Camera cam = WorldEffectCamera.Main;
-        if (snow != null && cam != null) snow.transform.position = cam.transform.position + Vector3.up * 22f;
+        if (cam != null)
+        {
+            Vector3 eye = cam.transform.position;
+            if (snow != null) snow.transform.position = eye + Vector3.up * 22f;
+            if (spindrift != null) spindrift.transform.position = new Vector3(eye.x, GroundY(eye) + 1f, eye.z);
+        }
         NorthPoleWorkshop.Frame(now, dt);
         NorthPoleNight.Frame(now);
     }
@@ -127,7 +136,7 @@ internal static class NorthPole
         MechIsStand = false;
         NorthPoleWorkshop.Clear();
         NorthPoleNight.Clear();
-        snow = null;
+        snow = spindrift = null;
         if (root != null) Object.Destroy(root);
         root = null;
         foreach (Object o in owned) if (o != null) Object.Destroy(o);
@@ -146,6 +155,8 @@ internal static class NorthPole
         SpawnMech();
         BuildSnow();
         NorthPoleWorkshop.ShieldSnow(snow);
+        BuildSpindrift();
+        NorthPoleWorkshop.ShieldSnow(spindrift);
     }
 
     private static float Height(float x, float z)
@@ -154,7 +165,10 @@ internal static class NorthPole
         if (d <= FlatRadius) return 0f;
         float n = Mathf.PerlinNoise(x * .0021f + 13f, z * .0021f + 7f);
         float dunes = Smooth(FlatRadius, 900f, d) * (18f + 34f * n);
-        float rim = Smooth(950f, ChristmasRules.PocketRadius, d) * (260f + 260f * Mathf.PerlinNoise(x * .0045f + 3f, z * .0045f + 41f));
+        // Ridged noise: the rim stands up in crests instead of rolling hills.
+        float crest = 1f - Mathf.Abs(2f * Mathf.PerlinNoise(x * .0036f + 3f, z * .0036f + 41f) - 1f);
+        float crag = 1f - Mathf.Abs(2f * Mathf.PerlinNoise(x * .011f + 19f, z * .011f + 5f) - 1f);
+        float rim = Smooth(850f, ChristmasRules.PocketRadius, d) * (180f + 260f * crest * crest + 90f * crag * crest);
         return dunes + rim;
     }
 
@@ -162,7 +176,7 @@ internal static class NorthPole
 
     private static void BuildGround()
     {
-        const int rings = 64, slices = 128;
+        const int rings = 110, slices = 192;
         float R = ChristmasRules.PocketRadius;
         var vertices = new Vector3[1 + rings * slices];
         var uv = new Vector2[vertices.Length];
@@ -177,7 +191,7 @@ internal static class NorthPole
                 float x = Mathf.Cos(angle) * radius, z = Mathf.Sin(angle) * radius;
                 int i = 1 + (r - 1) * slices + s;
                 vertices[i] = new Vector3(x, Height(x, z), z);
-                uv[i] = new Vector2(x * .05f, z * .05f);
+                uv[i] = new Vector2(x, z) / SnowRepeat;
                 int next = 1 + (r - 1) * slices + (s + 1) % slices;
                 if (r == 1) { triangles.Add(0); triangles.Add(next); triangles.Add(i); }
                 else
@@ -196,38 +210,98 @@ internal static class NorthPole
         mesh.RecalculateBounds();
         owned.Add(mesh);
 
-        var floor = new GameObject("Snowfield", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+        var floor = new GameObject("Snowfield", typeof(MeshCollider));
         floor.layer = PhysicsLayers.Statics;
         floor.transform.SetParent(root.transform, false);
-        floor.GetComponent<MeshFilter>().sharedMesh = mesh;
         MeshCollider col = floor.GetComponent<MeshCollider>();
         col.sharedMesh = mesh;
         col.sharedMaterial = GameAssets.i != null ? GameAssets.i.terrainMaterial : null;
-        MeshRenderer renderer = floor.GetComponent<MeshRenderer>();
-        renderer.sharedMaterial = Snowfield();
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = true;
+        DrawGround(mesh, vertices, uv, triangles, floor.transform);
     }
 
-    // Wind-packed snow at one repeat per 20 m (the ground's uv): soft drifts, sastrugi ripples and a scatter of glints.
+    // The yard cell a root-local point is in; everything past the flat ground shares one.
+    internal static int Cell(Vector3 at)
+    {
+        if (at.x * at.x + at.z * at.z > FlatRadius * FlatRadius) return FarCell;
+        return FarCell + 1 + Mathf.FloorToInt((at.x + FlatRadius) / CellSize) + 100 * Mathf.FloorToInt((at.z + FlatRadius) / CellSize);
+    }
+
+    // One renderer per cell, with the whole field's normals so the joins do not show.
+    private static void DrawGround(Mesh whole, Vector3[] vertices, Vector2[] uv, List<int> triangles, Transform parent)
+    {
+        Vector3[] normals = whole.normals;
+        Material material = Snowfield();
+        var cells = new Dictionary<int, List<int>>();
+        for (int t = 0; t < triangles.Count; t += 3)
+        {
+            int cell = Cell((vertices[triangles[t]] + vertices[triangles[t + 1]] + vertices[triangles[t + 2]]) / 3f);
+            if (!cells.TryGetValue(cell, out List<int> list)) cells[cell] = list = new List<int>();
+            for (int k = 0; k < 3; k++) list.Add(triangles[t + k]);
+        }
+        foreach (List<int> corners in cells.Values)
+        {
+            var index = new Dictionary<int, int>();
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var u = new List<Vector2>();
+            var tris = new int[corners.Count];
+            for (int c = 0; c < corners.Count; c++)
+            {
+                int from = corners[c];
+                if (!index.TryGetValue(from, out int to))
+                {
+                    index[from] = to = v.Count;
+                    v.Add(vertices[from]);
+                    n.Add(normals[from]);
+                    u.Add(uv[from]);
+                }
+                tris[c] = to;
+            }
+            var mesh = new Mesh { name = "North Pole Snow" };
+            mesh.SetVertices(v);
+            mesh.SetNormals(n);
+            mesh.SetUVs(0, u);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            owned.Add(mesh);
+            var go = new GameObject("Snow", typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = true;
+        }
+    }
+
+    // Wind-packed snow, one repeat per SnowRepeat: swells and long wind-cut ridges with the moon's light and shade painted in
+    // (the moon never moves here, and the game's shader build may lack the normal-map variant), grain and a scatter of glints.
     private static Material Snowfield()
     {
-        const int size = 256;
-        var px = new Color32[size * size];
-        var rng = new System.Random(1312);
+        const int size = 512;
+        var height = new float[size * size];
         for (int y = 0; y < size; y++)
-        {
             for (int x = 0; x < size; x++)
             {
                 float u = x / (float)size, v = y / (float)size;
-                float drift = Tiled(u, v, 3f, 11f), grain = Tiled(u, v, 17f, 29f);
-                float ripple = Mathf.Sin((6f * u + v + .35f * drift) * Mathf.PI * 2f);
-                float shade = .9f + .07f * (drift - .5f) * 2f + .025f * ripple + .03f * (grain - .5f);
-                if (rng.NextDouble() < .0025) shade = 1.08f;
-                px[y * size + x] = new Color32((byte)Mathf.Clamp(shade * 228f, 0f, 255f), (byte)Mathf.Clamp(shade * 236f, 0f, 255f),
-                    (byte)Mathf.Clamp(shade * 248f, 0f, 255f), 255);
+                float swell = Tiled(u, v, 4f, 4f, 11f), ridge = 1f - Mathf.Abs(2f * Tiled(u, v, 7f, 26f, 29f) - 1f);
+                height[y * size + x] = .55f * swell + .05f * ridge * ridge + .008f * Tiled(u, v, 90f, 90f, 53f);
             }
-        }
+        var px = new Color32[size * size];
+        var rng = new System.Random(1312);
+        Vector3 moon = NorthPoleNight.MoonAt;
+        const float texel = SnowRepeat / size;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = height[y * size + (x + 1) % size] - height[y * size + (x + size - 1) % size];
+                float dz = height[(y + 1) % size * size + x] - height[(y + size - 1) % size * size + x];
+                Vector3 n = new Vector3(-dx, 2f * texel, -dz).normalized;
+                float shade = Mathf.Clamp(.9f * Mathf.Lerp(1f, Vector3.Dot(n, moon) / moon.y, .7f), .5f, 1.02f);
+                if (rng.NextDouble() < .0015) shade = 1.1f;
+                px[y * size + x] = new Color32((byte)Mathf.Clamp(shade * 232f, 0f, 255f), (byte)Mathf.Clamp(shade * 237f, 0f, 255f),
+                    (byte)Mathf.Clamp(shade * 245f, 0f, 255f), 255);
+            }
         var texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
             { name = "Christmas snowfield", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
         texture.SetPixels32(px);
@@ -240,10 +314,10 @@ internal static class NorthPole
     }
 
     // Perlin noise that repeats across the unit square: four offset samples blended by position.
-    private static float Tiled(float u, float v, float scale, float seed)
+    private static float Tiled(float u, float v, float across, float along, float seed)
     {
-        float a = Mathf.PerlinNoise(u * scale + seed, v * scale + seed), b = Mathf.PerlinNoise((u - 1f) * scale + seed, v * scale + seed);
-        float c = Mathf.PerlinNoise(u * scale + seed, (v - 1f) * scale + seed), d = Mathf.PerlinNoise((u - 1f) * scale + seed, (v - 1f) * scale + seed);
+        float a = Mathf.PerlinNoise(u * across + seed, v * along + seed), b = Mathf.PerlinNoise((u - 1f) * across + seed, v * along + seed);
+        float c = Mathf.PerlinNoise(u * across + seed, (v - 1f) * along + seed), d = Mathf.PerlinNoise((u - 1f) * across + seed, (v - 1f) * along + seed);
         return Mathf.Lerp(Mathf.Lerp(a, b, u), Mathf.Lerp(c, d, u), v);
     }
 
@@ -273,6 +347,34 @@ internal static class NorthPole
         ParticleSystem.EmissionModule emission = snow.emission;
         emission.rateOverTime = 320f * FxBus.Scales.Particles;
         snow.Play();
+    }
+
+    // Loose snow the wind drags low over the ground around the camera.
+    private static void BuildSpindrift()
+    {
+        var pale = new Gradient();
+        pale.SetKeys(new[] { new GradientColorKey(new Color(.62f, .7f, .84f), 0f), new GradientColorKey(new Color(.62f, .7f, .84f), 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(.09f, .3f), new GradientAlphaKey(.09f, .65f), new GradientAlphaKey(0f, 1f) });
+        spindrift = RadGhostLook.NewEmbers("North Pole Spindrift", root.transform, 1f, 90, pale);
+        spindrift.Stop();
+        ParticleSystem.MainModule main = spindrift.main;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(4f, 7f);
+        main.startSize = new ParticleSystem.MinMaxCurve(5f, 11f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        ParticleSystem.VelocityOverLifetimeModule wind = spindrift.velocityOverLifetime;
+        wind.x = new ParticleSystem.MinMaxCurve(4.5f, 8f);
+        wind.y = new ParticleSystem.MinMaxCurve(-.1f, .25f);
+        wind.z = new ParticleSystem.MinMaxCurve(1.5f, 3.5f);
+        ParticleSystem.SizeOverLifetimeModule size = spindrift.sizeOverLifetime;
+        size.enabled = false;
+        ParticleSystem.ShapeModule shape = spindrift.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(130f, .5f, 130f);
+        ParticleSystem.EmissionModule emission = spindrift.emission;
+        emission.rateOverTime = 14f * FxBus.Scales.Particles;
+        SmokeFx.Bind(spindrift.GetComponent<ParticleSystemRenderer>(), SmokeFx.Puff);
+        spindrift.Play();
     }
 
     private static void SpawnMech()

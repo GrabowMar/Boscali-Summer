@@ -167,14 +167,25 @@ internal static class AnomalyDomainTests
                 // Pilot flees straight away from a Santa starting at the chase distance; Santa must close within five minutes.
                 float gap = ChristmasRules.ChaseStartDistance, t = 0f;
                 const float dt = 0.1f;
-                while (gap > ChristmasRules.CatchRadius && t < 300f)
+                while (gap > ChristmasRules.LoomDistance && t < 300f)
                 {
                     gap += (jet - ChristmasRules.SantaSpeed(t, jet)) * dt;
                     t += dt;
                 }
+                float loomed = t;
+                while (gap > ChristmasRules.CatchRadius && t < 300f)
+                {
+                    float next = ChristmasRules.Loom(gap, dt);
+                    TestRunner.Assert(gap - next < 100f * dt, "the loom never lunges (" + (gap - next) / dt + " m/s at " + gap + " m)");
+                    gap = next;
+                    t += dt;
+                }
+                TestRunner.Assert((t - loomed) * ChristmasRules.LoomTurn >= 180f, "the face is ahead of the nose before it takes the pilot");
                 TestRunner.Assert(gap <= ChristmasRules.CatchRadius, "Santa catches a pilot fleeing at " + jet + " m/s (gap " + gap + " m after " + t + " s)");
                 TestRunner.Assert(ChristmasRules.SantaSpeed(0f, jet) < Math.Max(jet, 90f), "Santa starts slower than the jet at " + jet + " m/s");
             }
+
+            TestRunner.AssertEqual(ChristmasRules.StopDistance, ChristmasRules.Loom(ChristmasRules.CatchRadius, 60f), "the face stops short of the canopy");
 
             TestRunner.AssertEqual(0, ChristmasRules.ElvesInRound(0), "no elves before round 1");
             for (int r = 1; r < 60; r++)

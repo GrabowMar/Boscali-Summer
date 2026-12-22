@@ -19,7 +19,7 @@ internal static class ChristmasBoss
     internal const string CueBells = "xmas-bells", CueHoHo = "xmas-hoho", CueChase = "xmas-chase", CueScream = "xmas-scream";
     internal const string CueGiggle = "xmas-giggle", CuePop = "xmas-pop", CueBell = "xmas-bell";
     private const string SleighKey = "COIN";
-    // ArtLinger outlasts the farewell overlay (7 s) so its face is not released under it.
+    // ArtLinger outlasts the farewell overlay (7 s).
     private const float WreckSeconds = 8f, LostSeconds = 5f, ArtLinger = 8f;
 
     public static event Action Contained;
@@ -33,7 +33,7 @@ internal static class ChristmasBoss
 
     private static Aircraft wreck;
     private static float wreckGoneAt, stageAt, lostSince;
-    private static bool warped, containedThisRun;
+    private static bool darkening, containedThisRun;
     private static int serial;
     private static GlobalPosition orbitCenter;
     private static float orbitAngle, cruiseAltitude, groundAt, nextGroundProbe, sleighStrength;
@@ -148,7 +148,8 @@ internal static class ChristmasBoss
             if (returnPilot && walked && home != null && !home.disabled) ReturnCamera(home);
             if (overlay != null)
             {
-                overlay.Veil(Color.white, 0f, 1.4f, from: 1f);
+                overlay.Gloom(0f);
+                overlay.Veil(Color.black, 0f, 2.2f, from: 1f);
                 overlay.Prompt("");
                 if (farewell != null) overlay.Banner(Name, farewell, 6f);
                 Object.Destroy(overlay.gameObject, 7f);
@@ -183,7 +184,7 @@ internal static class ChristmasBoss
         {
             case ChristmasStage.Sleigh: SleighFrame(now); break;
             case ChristmasStage.Chase: ChaseFrame(now, dt); break;
-            case ChristmasStage.Caught: CaughtFrame(now); break;
+            case ChristmasStage.Caught: CaughtFrame(now, dt); break;
             case ChristmasStage.Workshop: WorkshopFrame(now); break;
             case ChristmasStage.Defense: DefenseFrame(now, dt); break;
         }
@@ -216,7 +217,7 @@ internal static class ChristmasBoss
         Sleigh = null;
         SleighTeam.BreakFree(sleigh.rb != null ? sleigh.rb.linearVelocity : Vector3.zero, now);
         SantaChase.Begin(sleigh.transform.position + Vector3.up * 20f, now);
-        SpookAudio.Play(CueHoHo, 1f);
+        SpookAudio.Play(CueHoHo, .6f);
         lostSince = -1f;
         SetStage(ChristmasStage.Chase);
     }
@@ -230,27 +231,36 @@ internal static class ChristmasBoss
             return;
         }
         lostSince = -1f;
-        float speed = host.rb != null ? host.rb.linearVelocity.magnitude : 0f;
-        if (!SantaChase.Step(now, dt, host.transform.position, speed, WorldEffectCamera.Main)) return;
-        SantaChase.End();
-        if (overlay == null) overlay = ChristmasOverlay.Create();
-        overlay.Scare(ChristmasArt.SantaFace(), ChristmasRules.JumpscareSeconds);
-        SpookAudio.Play(CueScream, 1f);
-        WorldEffectCamera.Shake(host.transform.position, 500f, 1f);
-        warped = false;
+        bool taken = Approach(now, dt, host);
+        if (!taken) return;
+        darkening = false;
         SetStage(ChristmasStage.Caught);
     }
 
-    private static void CaughtFrame(float now)
+    // One frame of the face coming in, the light at the edge of sight going with it. True once it has the pilot.
+    private static bool Approach(float now, float dt, Aircraft host)
+    {
+        float speed = host.rb != null ? host.rb.linearVelocity.magnitude : 0f;
+        bool taken = SantaChase.Step(now, dt, host.transform, speed, WorldEffectCamera.Main);
+        if (!SantaChase.Looming) return taken;
+        if (overlay == null) overlay = ChristmasOverlay.Create();
+        overlay.Gloom(SantaChase.Nearness * SantaChase.Nearness);
+        return taken;
+    }
+
+    private static void CaughtFrame(float now, float dt)
     {
         float t = now - stageAt;
-        if (!warped && t >= ChristmasRules.JumpscareSeconds - ChristmasRules.WhiteoutSeconds)
+        bool flying = GameManager.GetLocalAircraft(out Aircraft host) && host != null && !host.disabled;
+        if (flying) Approach(now, dt, host);
+        if (!darkening && t >= ChristmasRules.TakenSeconds - ChristmasRules.BlackoutSeconds)
         {
-            warped = true;
-            overlay.Veil(Color.white, 1f, ChristmasRules.WhiteoutSeconds);
+            darkening = true;
+            overlay.Veil(Color.black, 1f, ChristmasRules.BlackoutSeconds);
         }
-        if (t < ChristmasRules.JumpscareSeconds) return;
-        if (!GameManager.GetLocalAircraft(out Aircraft host) || host == null || host.disabled || !NorthPole.Enter(host))
+        if (t < ChristmasRules.TakenSeconds) return;
+        SantaChase.End();
+        if (!flying || !NorthPole.Enter(host))
         {
             EndRun(returnPilot: false, "HE LET YOU GO");
             return;
@@ -263,7 +273,9 @@ internal static class ChristmasBoss
             return;
         }
         DynamicMap.EnableCanvas(false);
-        overlay.Veil(Color.white, 0f, 1.8f);
+        SpookAudio.Play(CueBell, .5f);
+        overlay.Gloom(0f);
+        overlay.Veil(Color.black, 0f, 4f);
         overlay.Banner("NORTH POLE", UnitControlState.Available
             ? "FIND THE " + MechName + " IN THE WORKSHOP BAY"
             : "TURN UNIT CONTROL ON TO BOARD THE " + MechName, 6f);
@@ -316,8 +328,7 @@ internal static class ChristmasBoss
         }
         if (ElfSwarm.Frame(now, dt, mech, walking, OnFootState.Feet))
         {
-            if (overlay != null) overlay.Scare(ChristmasArt.SantaFace(), .6f);
-            SpookAudio.Play(CueScream, 1f);
+            SpookAudio.Play(CueGiggle, .7f);
             EndRun(returnPilot: true, "THE ELVES GOT YOU  ·  " + Held());
             return;
         }
@@ -398,14 +409,10 @@ internal static class ChristmasBoss
                 bar = hull;
                 return true;
             case ChristmasStage.Chase:
-                title = "HE SEES YOU";
-                detail = "RUN" + (float.IsInfinity(SantaChase.Distance) ? "" : " · " + (SantaChase.Distance / 1000f).ToString("0.0") + " KM");
-                bar = float.IsInfinity(SantaChase.Distance) ? 1f : Mathf.Clamp01(SantaChase.Distance / ChristmasRules.ChaseStartDistance);
-                tone = HudTone.Warning;
-                return true;
             case ChristmasStage.Caught:
-                title = Name;
-                detail = "";
+                title = SantaChase.Looming ? "HE IS HERE" : "HE SEES YOU";
+                detail = SantaChase.Looming ? "" : "RUN" + (float.IsInfinity(SantaChase.Distance) ? "" : " · " + (SantaChase.Distance / 1000f).ToString("0.0") + " KM");
+                bar = float.IsInfinity(SantaChase.Distance) ? 1f : Mathf.Clamp01(SantaChase.Distance / ChristmasRules.ChaseStartDistance);
                 tone = HudTone.Warning;
                 return true;
             case ChristmasStage.Workshop:

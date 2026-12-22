@@ -21,7 +21,11 @@ internal static class ChristmasRules
     // The sleigh flies on rails, so it never stalls or crashes like a shot-up aircraft: it goes down at this hull instead.
     public const float SleighDownHull = 0.6f;
     public const float ChaseStartDistance = 3500f, ChaseRampSeconds = 75f, CatchRadius = 45f;
-    public const float JumpscareSeconds = 1.2f, WhiteoutSeconds = 0.3f;
+    // From here the face keeps pace with the pilot, drifts round ahead of the nose (degrees per second) and closes by a share
+    // of the range left each second, so it slows as it nears; at StopDistance it fills the canopy and stops.
+    public const float LoomDistance = 600f, LoomTurn = 12f, LoomShare = 0.12f, StopDistance = 24f;
+    // Caught: the face leans in the last few metres while everything goes dark, then the North Pole.
+    public const float TakenSeconds = 5.5f, BlackoutSeconds = 2.5f;
 
     public const float MechIntegrity = 100f, MechReach = 3.6f, StompSpeed = 1.5f;
     public const float ElfCatch = 1.1f; // an elf this close to the pilot on foot has caught them
@@ -37,6 +41,9 @@ internal static class ChristmasRules
         float t = Clamp01(elapsed / ChaseRampSeconds);
         return Math.Max(50f, Math.Max(targetSpeed, 90f) * (0.55f + 0.85f * t));
     }
+
+    // The looming face's range after dt seconds.
+    public static float Loom(float range, float dt) => Math.Max(StopDistance, range * (float)Math.Exp(-LoomShare * dt));
 
     // Share of the sleigh's part strength left since it spawned (1 until the spawn strength is known).
     public static float Hull(float strength, float strengthAtSpawn) => strengthAtSpawn > 0f ? Clamp01(strength / strengthAtSpawn) : 1f;

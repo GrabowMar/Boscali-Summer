@@ -6,86 +6,108 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
-// What climbs out of the sleigh wreck: a flat, screaming face that always turns to the camera and flies straight at the
-// pilot through anything in the way, slower than the jet at first and faster in the end.
+// What climbs out of the sleigh wreck: a flat face, upright and perfectly still, that always looks at the camera and comes
+// straight through anything in the way. Far off it is only a pale mark gaining on the jet. Once near, it stops chasing:
+// it keeps pace, drifts round until it hangs ahead of the nose whichever way the pilot turns, and leans in ever slower.
 internal static class SantaChase
 {
     private const float Height = 34f;
 
-    // The anchor sits under the floating origin and carries the true position; the face jitters around it.
-    private static GameObject anchor, santa;
+    private static GameObject santa; // under the floating origin
     private static Material material;
-    private static MeshRenderer face;
+    private static AudioSource voice;
     private static float started, aspect = 1f;
+    private static Vector3 bearing; // unit, from the pilot to the face, while it looms
 
     internal static bool Active => santa != null;
+    internal static bool Looming { get; private set; }
     internal static float Distance { get; private set; }
-    internal static float Elapsed(float now) => now - started;
+
+    // 0 when it starts to loom, 1 when it is as close as it comes.
+    internal static float Nearness => !Looming ? 0f
+        : 1f - Mathf.InverseLerp(ChristmasRules.StopDistance, ChristmasRules.LoomDistance, Distance);
 
     internal static void Begin(Vector3 at, float now)
     {
         End();
-        anchor = new GameObject("Santa");
-        if (Datum.origin != null) anchor.transform.SetParent(Datum.origin, true);
-        anchor.transform.position = at;
         santa = GameObject.CreatePrimitive(PrimitiveType.Quad);
         Object.Destroy(santa.GetComponent<Collider>());
         santa.name = "Santa Face";
-        santa.transform.SetParent(anchor.transform, false);
+        if (Datum.origin != null) santa.transform.SetParent(Datum.origin, true);
+        santa.transform.position = at;
         Texture2D picture = ChristmasArt.SantaFace();
         material = new Material(Shader.Find("Sprites/Default")) { name = "Christmas Santa", mainTexture = picture, renderQueue = 3100 };
-        face = santa.GetComponent<MeshRenderer>();
+        MeshRenderer face = santa.GetComponent<MeshRenderer>();
         face.sharedMaterial = material;
         face.shadowCastingMode = ShadowCastingMode.Off;
         face.receiveShadows = false;
         aspect = picture != null && picture.height > 0 ? picture.width / (float)picture.height : 1f;
         santa.transform.localScale = new Vector3(Height * aspect, Height, 1f);
         started = now;
-        Distance = float.PositiveInfinity;
 
         AudioClip clip = SfxClips.Get(ChristmasBoss.CueChase);
         if (clip == null) return;
-        AudioSource loop = anchor.AddComponent<AudioSource>();
-        loop.clip = clip;
-        loop.loop = true;
-        loop.spatialBlend = 1f;
-        loop.rolloffMode = AudioRolloffMode.Linear;
-        loop.minDistance = 120f;
-        loop.maxDistance = 3200f;
-        loop.dopplerLevel = .25f;
-        loop.volume = 1f;
-        if (SoundManager.i != null) loop.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
-        loop.Play();
+        voice = santa.AddComponent<AudioSource>();
+        voice.clip = clip;
+        voice.loop = true;
+        voice.spatialBlend = 1f;
+        voice.rolloffMode = AudioRolloffMode.Linear;
+        voice.minDistance = 120f;
+        voice.maxDistance = 3200f;
+        voice.dopplerLevel = 0f;
+        voice.pitch = .55f; // the frantic carol at half speed is a slow, dragging one
+        if (SoundManager.i != null) voice.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        voice.Play();
     }
 
-    // Moves toward the target; true once it is close enough to take the pilot.
-    internal static bool Step(float now, float dt, Vector3 target, float targetSpeed, Camera view)
+    // Moves the face for this frame; true once it is close enough to take the pilot (it keeps leaning in after that).
+    internal static bool Step(float now, float dt, Transform target, float targetSpeed, Camera view)
     {
         if (santa == null) return false;
-        Vector3 body = anchor.transform.position;
-        Vector3 to = target - body;
-        float distance = to.magnitude;
-        Distance = distance;
-        float speed = ChristmasRules.SantaSpeed(now - started, targetSpeed);
-        if (distance > .001f) anchor.transform.position = body + to / distance * Mathf.Min(distance, speed * dt);
+        Transform face = santa.transform;
+        Vector3 to = target.position - face.position;
+        if (!Looming)
+        {
+            Distance = to.magnitude;
+            if (Distance > .001f)
+                face.position += to / Distance * Mathf.Min(Distance, ChristmasRules.SantaSpeed(now - started, targetSpeed) * dt);
+            if (Distance <= ChristmasRules.LoomDistance)
+            {
+                Looming = true;
+                bearing = Distance > .001f ? -to / Distance : target.forward;
+            }
+        }
+        else
+        {
+            Distance = ChristmasRules.Loom(Distance, dt);
+            Vector3 ahead = (target.forward + Vector3.up * .06f).normalized;
+            bearing = Vector3.RotateTowards(bearing, ahead, ChristmasRules.LoomTurn * Mathf.Deg2Rad * dt, 0f);
+            face.position = target.position + bearing * Distance;
+        }
 
-        float near = 1f - Mathf.Clamp01(distance / 1500f);
-        santa.transform.localPosition = Random.insideUnitSphere * (1f + 5f * near);
-        if (view != null)
-            santa.transform.rotation = Quaternion.LookRotation(santa.transform.position - view.transform.position, view.transform.up);
-        float pulse = Height * (1f + .08f * Mathf.Sin(now * 31f) * near);
-        santa.transform.localScale = new Vector3(pulse * aspect, pulse, 1f);
-        face.enabled = Random.value > .03f + .1f * near;
-        return distance <= ChristmasRules.CatchRadius;
+        // Upright against the horizon, however the jet rolls.
+        if (view != null) face.rotation = Quaternion.LookRotation(face.position - view.transform.position, Vector3.up);
+        float near = Nearness;
+        // Out of the haze, then full bright: as pale as an overexposed photograph while the day darkens around it.
+        material.color = new Color(1f, 1f, 1f, Mathf.Lerp(1f, .45f, Mathf.InverseLerp(LoomFade, ChristmasRules.ChaseStartDistance, Distance)));
+        if (voice != null)
+        {
+            voice.pitch = Mathf.Lerp(.55f, .4f, near);
+            voice.volume = 1f - Mathf.SmoothStep(0f, 1f, (near - .6f) / .35f); // it arrives in silence
+        }
+        return Distance <= ChristmasRules.CatchRadius;
     }
+
+    private const float LoomFade = 900f;
 
     internal static void End()
     {
-        if (anchor != null) Object.Destroy(anchor);
+        if (santa != null) Object.Destroy(santa);
         if (material != null) Object.Destroy(material);
-        anchor = santa = null;
+        santa = null;
         material = null;
-        face = null;
+        voice = null;
+        Looming = false;
         Distance = float.PositiveInfinity;
     }
 }

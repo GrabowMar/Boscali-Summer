@@ -6,16 +6,17 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
-// Screen layer for the Christmas anomaly: the jumpscare face, the whiteout across the warp, the walker's prompt and the
+// Screen layer for the Christmas anomaly: the dark closing in with the face, the blackout across the warp, the walker's prompt and the
 // round banner. It works with the flight HUD off, which the walker and the mech cameras both turn off.
 internal sealed class ChristmasOverlay : MonoBehaviour
 {
     private const int SortingOrder = 32000;
 
-    private RawImage face;
+    private RawImage gloom;
+    private Texture2D gloomTexture;
     private Image veil;
     private TextMeshProUGUI prompt, title, detail;
-    private float scareUntil, scareLength, veilFrom, veilTo, veilStart, veilLength, bannerUntil;
+    private float veilFrom, veilTo, veilStart, veilLength, bannerUntil;
 
     internal static ChristmasOverlay Create()
     {
@@ -36,16 +37,17 @@ internal sealed class ChristmasOverlay : MonoBehaviour
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         var root = (RectTransform)transform;
 
-        veil = AvLay.Solid(root, "Veil", new Color(1f, 1f, 1f, 0f));
+        var gloomGo = new GameObject("Gloom", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+        gloomGo.transform.SetParent(root, false);
+        gloom = gloomGo.GetComponent<RawImage>();
+        gloom.texture = gloomTexture = Edges();
+        gloom.raycastTarget = false;
+        AvLay.Fill(gloom.rectTransform);
+        gloom.enabled = false;
+
+        veil = AvLay.Solid(root, "Veil", new Color(0f, 0f, 0f, 0f));
         AvLay.Fill(veil.rectTransform);
         veil.raycastTarget = false;
-
-        var faceGo = new GameObject("Face", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
-        faceGo.transform.SetParent(root, false);
-        face = faceGo.GetComponent<RawImage>();
-        face.raycastTarget = false;
-        Anchor(face.rectTransform, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(1500f, 1500f));
-        face.enabled = false;
 
         prompt = Text(root, "Prompt", AvTextRole.Head, 30f);
         Anchor(prompt.rectTransform, new Vector2(.5f, 0f), new Vector2(.5f, 0f), new Vector2(0f, 170f), new Vector2(1400f, 60f));
@@ -77,12 +79,33 @@ internal sealed class ChristmasOverlay : MonoBehaviour
         rect.sizeDelta = size;
     }
 
-    internal void Scare(Texture picture, float seconds)
+    // Black at the screen's edges, clear in the middle.
+    private static Texture2D Edges()
     {
-        face.texture = picture;
-        face.enabled = picture != null;
-        scareLength = Mathf.Max(.1f, seconds);
-        scareUntil = Time.unscaledTime + scareLength;
+        const int size = 128;
+        var px = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + .5f) / size * 2f - 1f, v = (y + .5f) / size * 2f - 1f;
+                float edge = Mathf.SmoothStep(0f, 1f, (Mathf.Sqrt(u * u + v * v) - .35f) / .8f);
+                px[y * size + x] = new Color32(0, 0, 0, (byte)(edge * 255f));
+            }
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Christmas gloom", wrapMode = TextureWrapMode.Clamp };
+        texture.SetPixels32(px);
+        texture.Apply(false, true);
+        return texture;
+    }
+
+    private void OnDestroy()
+    {
+        if (gloomTexture != null) Destroy(gloomTexture);
+    }
+
+    internal void Gloom(float strength)
+    {
+        gloom.enabled = strength > .001f;
+        gloom.color = new Color(1f, 1f, 1f, strength);
     }
 
     internal void Veil(Color color, float to, float seconds, float from = -1f)
@@ -106,18 +129,6 @@ internal sealed class ChristmasOverlay : MonoBehaviour
     private void Update()
     {
         float now = Time.unscaledTime;
-        if (face.enabled)
-        {
-            if (now >= scareUntil) face.enabled = false;
-            else
-            {
-                float t = 1f - (scareUntil - now) / scareLength;
-                float jolt = 26f + 60f * t;
-                face.rectTransform.anchoredPosition = new Vector2(Random.Range(-jolt, jolt), Random.Range(-jolt, jolt));
-                face.rectTransform.localScale = Vector3.one * (1f + 1.4f * t * t + Random.Range(-.04f, .04f));
-                face.color = Random.value < .08f ? new Color(1f, .3f, .3f, 1f) : Color.white;
-            }
-        }
         if (veilLength > 0f)
         {
             float k = Mathf.Clamp01((now - veilStart) / veilLength);

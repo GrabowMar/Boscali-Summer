@@ -640,6 +640,7 @@ internal static partial class NorthPoleWorkshop
             Tree(b, at, .9f + (float)rng.NextDouble() * 1.1f, indoor: false);
             placed++;
         }
+        BuildForest(b);
     }
 
     private static void LampPost(Batch b, Vector3 at, float height, float range, float intensity)
@@ -965,7 +966,7 @@ internal static partial class NorthPoleWorkshop
             DrumBlue = ChristmasArt.Plain("drum-blue", new Color(.1f, .2f, .42f), .35f);
             Brick = ChristmasArt.Plain("brick", new Color(.35f, .13f, .1f), .1f);
             Trunk = ChristmasArt.Plain("trunk", new Color(.3f, .18f, .08f), .1f);
-            Needles = ChristmasArt.Plain("needles", new Color(.05f, .22f, .1f), .1f);
+            Needles = ChristmasArt.Plain("needles", new Color(.09f, .27f, .16f), .1f);
             CaneRed = ChristmasArt.Plain("cane-red", new Color(.75f, .05f, .07f), .5f);
             Ribbon = ChristmasArt.Plain("ribbon", new Color(.95f, .78f, .2f), .7f);
             Gifts = new[]
@@ -1130,7 +1131,7 @@ internal static partial class NorthPoleWorkshop
         }
     }
 
-    // Static pieces merged by material and hall slice, in the root's space, UVs box-mapped at one repeat per 2 m.
+    // Static pieces merged by material and hall slice (yard cell outside, so huts and trees keep their own lamps too), in the root's space, UVs box-mapped at one repeat per 2 m.
     private sealed class Batch
     {
         private sealed class Part
@@ -1159,7 +1160,7 @@ internal static partial class NorthPoleWorkshop
         internal void Add(Shape shape, Vector3 at, Vector3 size, Material material, Vector3 euler = default)
         {
             if (material == null) return;
-            int slice = at.z < Back - 12f || at.z > Front + 12f || Mathf.Abs(at.x) > HalfWidth + 12f ? 99 : Mathf.FloorToInt((at.z - Back) / Slice);
+            int slice = at.z < Back - 12f || at.z > Front + 12f || Mathf.Abs(at.x) > HalfWidth + 12f ? NorthPole.Cell(at) : Mathf.FloorToInt((at.z - Back) / Slice);
             if (!parts.TryGetValue((material, slice), out Part p)) parts[(material, slice)] = p = new Part();
             Matrix4x4 m = Matrix4x4.TRS(at, Quaternion.Euler(euler), size);
             int b = p.V.Count;
@@ -1194,7 +1195,7 @@ internal static partial class NorthPoleWorkshop
                 go.GetComponent<MeshFilter>().sharedMesh = mesh;
                 MeshRenderer r = go.GetComponent<MeshRenderer>();
                 r.sharedMaterial = kv.Key.Item1;
-                r.shadowCastingMode = kv.Key.Item2 == 99 || kv.Key.Item1.name.Contains("barn") || kv.Key.Item1.name.Contains("roof") ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                r.shadowCastingMode = kv.Key.Item2 >= NorthPole.FarCell || kv.Key.Item1.name.Contains("barn") || kv.Key.Item1.name.Contains("roof") ? ShadowCastingMode.On : ShadowCastingMode.Off;
             }
         }
     }

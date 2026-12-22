@@ -114,6 +114,8 @@ internal static partial class NorthPoleWorkshop
         BuildCanes(b);
         BuildStringLights(b);
         BuildSpires(b);
+        BuildLanes(b);
+        BuildDrifts(b);
         BuildSnowmen();
     }
 
@@ -513,6 +515,73 @@ internal static partial class NorthPoleWorkshop
                 b.Box((p + last) * .5f, new Vector3(.04f, .04f, span.magnitude), Mats.Iron, Quaternion.LookRotation(span, Vector3.up).eulerAngles);
                 if (k < n) b.Add(Shapes.Ball, p + Vector3.down * .18f, Vector3.one * .34f, bulbs[(i + k) % 3]);
                 last = p;
+            }
+        }
+    }
+
+    // Trodden lanes from the pole to every hut and the stable: low banks of thrown-up snow on either side.
+    private static void BuildLanes(Batch b)
+    {
+        var rng = new System.Random(77);
+        for (int i = 0; i <= huts.Count; i++)
+        {
+            Vector3 from = NorthPole.ArenaCenter, to = i < huts.Count ? huts[i].Out : StableSite;
+            Vector3 along = to - from;
+            along.y = 0f;
+            float length = along.magnitude;
+            along /= length;
+            Vector3 side = new Vector3(along.z, 0f, -along.x);
+            for (float d = 12f; d < length - 10f; d += 3.4f)
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    if (rng.NextDouble() < .18) continue;
+                    Vector3 at = from + along * (d + (float)rng.NextDouble() * 1.5f) + side * (s * (2.3f + (float)rng.NextDouble() * .5f));
+                    at.y = NorthPole.SnowHeight(at.x, at.z);
+                    Mound(b, rng, at, 3f + (float)rng.NextDouble() * 2.5f, .35f + (float)rng.NextDouble() * .3f, 1.3f, Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg);
+                }
+        }
+    }
+
+    // Wind-laid drifts, all lying the way the wind blows, so the open snow is not a flat sheet.
+    private static void BuildDrifts(Batch b)
+    {
+        var rng = new System.Random(505);
+        for (int i = 0; i < 150; i++)
+        {
+            float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = 25f + 270f * Mathf.Sqrt((float)rng.NextDouble());
+            Vector3 at = NorthPole.ArenaCenter + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+            if (KeptOut(at, 5f) || Mathf.Abs(at.x) < HalfWidth + 14f && at.z > Back - 14f && at.z < Front + 40f) continue;
+            at.y = NorthPole.SnowHeight(at.x, at.z);
+            float length = 8f + (float)rng.NextDouble() * 16f;
+            Mound(b, rng, at, length, .5f + length * .035f, length * .35f, 68f);
+        }
+    }
+
+    // A bank of snow sunk to its shoulders: length along yaw, height above the ground (no collider: feet and mech wade it).
+    private static void Mound(Batch b, System.Random rng, Vector3 at, float length, float height, float width, float yaw) =>
+        b.Add(Shapes.Ball, at - Vector3.up * height * .4f, new Vector3(width, height * 2.8f, length), Mats.Snow,
+            new Vector3(0f, yaw + ((float)rng.NextDouble() - .5f) * 16f, 0f));
+
+    // The treeline: a dark belt of snow-laden firs behind the huts that closes the arena in.
+    private static void BuildForest(Batch b)
+    {
+        var rng = new System.Random(3112);
+        for (int i = 0; i < 520; i++)
+        {
+            float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = 222f + 120f * (float)rng.NextDouble();
+            Vector3 at = NorthPole.ArenaCenter + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+            // Clearings, so it reads as woods and not as a hedge.
+            if (Mathf.PerlinNoise(at.x * .017f + 31f, at.z * .017f + 57f) < .42f || KeptOut(at, 5f)) continue;
+            if (Mathf.Abs(at.x) < HalfWidth + 12f && at.z > Back - 12f && at.z < Front) continue;
+            at.y = NorthPole.SnowHeight(at.x, at.z) - .4f;
+            float scale = 1.3f + (float)rng.NextDouble() * 1.7f;
+            b.Add(Shapes.Spike, at + Vector3.up * scale, new Vector3(.8f, 2f, .8f) * scale, Mats.Trunk);
+            for (int k = 0; k < 3; k++)
+            {
+                float w = (4.6f - k * 1.25f) * scale, y = (2.6f + k * 2f) * scale;
+                Vector3 turn = new Vector3(0f, (float)rng.NextDouble() * 60f, 0f);
+                b.Add(Shapes.Spike, at + Vector3.up * y, new Vector3(w, 3.2f * scale, w), Mats.Needles, turn);
+                b.Add(Shapes.Spike, at + Vector3.up * (y + .5f * scale), new Vector3(w * .72f, 2.4f * scale, w * .72f), Mats.Snow, turn);
             }
         }
     }
