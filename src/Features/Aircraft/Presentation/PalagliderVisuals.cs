@@ -4,7 +4,6 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects;
-using BoscaliSummer.Core.Effects.Immersion;
 using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
@@ -67,8 +66,6 @@ internal static class PalagliderVisuals
             return m;
         }
         Material machine = Load("Machine"), suit = Load("Suit"), cloth = Load("Cloth"), line = Load("Line"), blur = Load("Blur"), screen = Load("Screen");
-        if (PilotAssets.GetBodyTextures(true, out _, out Texture2D folds, out _)) suit.SetTexture(ShaderIds.BumpMap, folds);
-        else suit.DisableKeyword("_NORMALMAP");
         Suit = suit;
         Line = line;
         JumpCanopy = Dyed(cloth, "canopy", new Color(.80f, .78f, .71f), new Color(.045f, .20f, .42f), 1.15f);
