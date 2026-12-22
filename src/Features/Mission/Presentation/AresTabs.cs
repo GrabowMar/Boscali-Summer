@@ -22,8 +22,8 @@ internal sealed partial class AresTabs : IMiscTab
     private static readonly AvIcon[] Icons = { AvIcon.MapPin, AvIcon.Bolt, AvIcon.Star };
     private static readonly string[] Helps =
     {
-        "Click a unit to arm placement, then right-click the map. Right-drag to face.",
-        "Pick a map tool, then right-click the map. Esc cancels.",
+        "Pick a unit, then right-click the map, or click the ground in the live editor. Drag to face.",
+        "Pick a tool, then right-click the map, or click the ground in the live editor. Esc cancels.",
         "Pilot cheats apply to your aircraft. World changes can affect other players."
     };
 
@@ -45,19 +45,20 @@ internal sealed partial class AresTabs : IMiscTab
             new List<(int, AvControl, string, string, AvButtonStyle)>(8);
         public bool Registered;
         private bool initialized;
-        private bool wasArmed;
+        private bool wasArmed, wasInWorld;
         private string wasPick;
         private int lastPage = -1;
 
         public void Tick(AresHost host, AvConsole console)
         {
             int page = console.CurrentPage;
-            bool armed = host.Armed;
+            bool armed = host.Armed, inWorld = host.InWorld;
             string pick = armed ? host.PickLabel : null;
-            if (initialized && page == lastPage && armed == wasArmed && pick == wasPick) return;
+            if (initialized && page == lastPage && armed == wasArmed && inWorld == wasInWorld && pick == wasPick) return;
             initialized = true;
             lastPage = page;
             wasArmed = armed;
+            wasInWorld = inWorld;
             wasPick = pick;
             Color caution = AvInk.State(AvState.Caution);
             for (int i = 0; i < Entries.Count; i++)
@@ -68,7 +69,7 @@ internal sealed partial class AresTabs : IMiscTab
                 entry.Control.Armed = on;
                 entry.Control.Accent = on ? caution : (Color?)null;
                 entry.Control.SetStyle(on && entry.IdleStyle == AvButtonStyle.Danger ? AvButtonStyle.Default : entry.IdleStyle);
-                entry.Control.Label = on ? "ARMED · Right-click map" : entry.Idle;
+                entry.Control.Label = !on ? entry.Idle : inWorld ? "ARMED · Click the spot" : "ARMED · Right-click map";
             }
         }
     }
@@ -129,6 +130,9 @@ internal sealed partial class AresTabs : IMiscTab
         Action<bool> refresh = null;
         string searchQuery = "";
 
+        AvButtons live = flow.Buttons(Button("Open the live editor", () => AresEditor.Active.OpenEditor(), AvIcon.Camera, AvButtonStyle.Primary));
+        AvTip.Set(live.Controls[0].Rect, "Fly a free camera through the battle and place, move and command units in it.");
+
         AvSegmented side = flow.Add(new AvSegmented(flow.Content, MfdStrings.Extras.Side, AresHost.SideLabels, () => host.Side,
             AsHost<int>(v => { if (v != host.Side) host.CancelPick(); host.Side = v; refresh?.Invoke(false); })));
         AvTip.Set(side.Rect, "Choose a side for new units.");
@@ -158,7 +162,7 @@ internal sealed partial class AresTabs : IMiscTab
         AvTip.Set(searchBar.Rect, "Type unit name or key to filter the catalog live.");
 
         AvSection listSection = flow.Section(AvIcon.ListDetails, "Catalog");
-        AresScrollCatalog catalog = flow.Add(new AresScrollCatalog(flow.Content, 264f, AsHost<int>(idx =>
+        AresScrollCatalog catalog = flow.Add(new AresScrollCatalog(flow.Content, 8, AsHost<int>(idx =>
         {
             host.Item = idx;
             host.EnsureArmedPlace();
@@ -189,6 +193,7 @@ internal sealed partial class AresTabs : IMiscTab
         void Refresh(bool resetScroll)
         {
             if (host == null || !host.CanUse) return;
+            live.SetShown(!host.EditorOpen);
             side.Refresh();
             kind.Refresh();
             for (int i = 0; i < AresHost.SideLabels.Length; i++)
@@ -202,7 +207,7 @@ internal sealed partial class AresTabs : IMiscTab
             {
                 shownCategory = category;
                 shownQuery = searchQuery;
-                catalog.Bind(host.ItemCount, host.Item, searchQuery, host.ItemKind, host.ItemName, host.ItemDetail, placing, resetScroll);
+                catalog.Bind(host.ItemCount, i => i == host.Item, searchQuery, host.ItemKind, host.ItemName, host.ItemDetail, placing, resetScroll);
                 int total = host.ItemCount;
                 int shown = catalog.FilteredCount;
                 listSection.SetCaption(string.IsNullOrWhiteSpace(searchQuery)
@@ -283,7 +288,7 @@ internal sealed partial class AresTabs : IMiscTab
         for (int i = 0; i < pattern.Options.Length && i < PatternBrief.Length; i++)
             AvTip.Set(pattern.Options[i].Rect, PatternBrief[i]);
 
-        AvButtons strike = sf.Buttons(Button("Strike on map", Pick("STRIKE", host.ArmStrike), AvIcon.Target, AvButtonStyle.Primary));
+        AvButtons strike = sf.Buttons(Button("Strike", Pick("STRIKE", host.ArmStrike), AvIcon.Target, AvButtonStyle.Primary));
         strike.MinHeight = 36f;
         PickButton(console, flow, page, strike.Controls[0], "STRIKE", AvButtonStyle.Primary);
 
@@ -314,7 +319,7 @@ internal sealed partial class AresTabs : IMiscTab
                 host.OpsAction = v;
                 if (host.Armed && host.PickLabel == "CAST") host.ArmCast();
             })));
-        AvButtons cast = flow.Buttons(Button("Cast OPS on map", Pick("CAST", host.ArmCast), AvIcon.CallDown, AvButtonStyle.Primary));
+        AvButtons cast = flow.Buttons(Button("Cast OPS", Pick("CAST", host.ArmCast), AvIcon.CallDown, AvButtonStyle.Primary));
         cast.MinHeight = 36f;
         PickButton(console, flow, page, cast.Controls[0], "CAST", AvButtonStyle.Primary);
 
@@ -383,7 +388,7 @@ internal sealed partial class AresTabs : IMiscTab
         AvButtonGrid quick = flow.Add(new AvButtonGrid(flow.Content, 2, 34f, AvGridTokens.Gap));
         quick.Add(Button("Repair & rearm", () => host.FixMe(), AvIcon.Refresh, AvButtonStyle.Primary));
         quick.Add(Button("+1000 credit", () => host.AddCredit(), AvIcon.Coins));
-        AvControl teleport = quick.Add(Button("Teleport on map", Pick("TELEPORT ME", host.ArmTeleportMe), AvIcon.ArrowUpRight));
+        AvControl teleport = quick.Add(Button("Teleport me", Pick("TELEPORT ME", host.ArmTeleportMe), AvIcon.ArrowUpRight));
         PickButton(console, flow, page, teleport, "TELEPORT ME", AvButtonStyle.Default);
         quick.Add(Button("Become Gigachad", () => host.PlayAsGigachad(), AvIcon.Plane));
 
@@ -474,7 +479,7 @@ internal sealed partial class AresTabs : IMiscTab
         _ => AvIcon.Stack2,
     };
 
-    private sealed class AresSearchBar : AvPart
+    internal sealed class AresSearchBar : AvPart
     {
         private const float BarH = 32f, ClearW = 32f, Gap = 4f;
         private readonly AvField field;
@@ -526,24 +531,26 @@ internal sealed partial class AresTabs : IMiscTab
         }
     }
 
-    private sealed class AresScrollCatalog : AvPart
+    internal sealed class AresScrollCatalog : AvPart
     {
-        private const int PageSize = 8;
         private const float RowH = 28f, PagerH = 28f, PagerGap = 4f, PagerBtnW = 68f;
         private readonly AvFrame box;
         private readonly TMP_Text emptyText, pageLabel;
         private readonly AvControl prevBtn, nextBtn;
-        private readonly CatalogRow[] rows = new CatalogRow[PageSize];
+        private readonly CatalogRow[] rows;
         private readonly List<int> filtered = new List<int>(64);
+        private Func<int, bool> lastSelectedFn;
         private Func<int, AresKind> lastKindFn;
         private Func<int, string> lastNameFn, lastDetailFn;
-        private int lastSelectedIndex = -1, pageIndex;
+        private int pageIndex;
         private bool lastPlacing;
         private float lastWidth = -1f;
 
         public int FilteredCount => filtered.Count;
 
-        public AresScrollCatalog(RectTransform parent, float height, Action<int> onPick)
+        private int PageSize => rows.Length;
+
+        public AresScrollCatalog(RectTransform parent, int pageSize, Action<int> onPick)
         {
             Rect = AvLay.Child(parent, "ScrollCatalog");
             box = AvFrame.Add(Rect, "Box", default);
@@ -552,7 +559,8 @@ internal sealed partial class AresTabs : IMiscTab
             box.Stroke = 1f;
             box.Recessed = true;
 
-            for (int i = 0; i < PageSize; i++)
+            rows = new CatalogRow[pageSize];
+            for (int i = 0; i < pageSize; i++)
                 rows[i] = new CatalogRow(Rect, onPick);
 
             emptyText = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, "", TextAlignmentOptions.Center, true);
@@ -592,22 +600,20 @@ internal sealed partial class AresTabs : IMiscTab
             Changed();
         }
 
-        public void Bind(int totalCount, int selectedIndex, string query, Func<int, AresKind> kindFn,
+        public void Bind(int totalCount, Func<int, bool> selectedFn, string query, Func<int, AresKind> kindFn,
             Func<int, string> nameFn, Func<int, string> detailFn, bool placing, bool resetScroll)
         {
             lastKindFn = kindFn;
             lastNameFn = nameFn;
             lastDetailFn = detailFn;
-            lastSelectedIndex = selectedIndex;
+            lastSelectedFn = selectedFn;
             lastPlacing = placing;
 
             filtered.Clear();
             string[] tokens = SplitTokens(query);
             for (int i = 0; i < totalCount; i++)
             {
-                string name = nameFn != null ? nameFn(i) : "";
-                string detail = detailFn != null ? detailFn(i) : "";
-                if (MatchesAll(name, detail, tokens))
+                if (tokens.Length == 0 || MatchesAll(nameFn(i), detailFn(i), tokens))
                     filtered.Add(i);
             }
 
@@ -639,7 +645,7 @@ internal sealed partial class AresTabs : IMiscTab
                 AresKind kind = lastKindFn != null ? lastKindFn(itemIdx) : AresKind.Ground;
                 string name = lastNameFn != null ? lastNameFn(itemIdx) : "";
                 string detail = lastDetailFn != null ? lastDetailFn(itemIdx) : "";
-                bool isSel = itemIdx == lastSelectedIndex;
+                bool isSel = lastSelectedFn(itemIdx);
                 rows[i].Bind(itemIdx, KindIcon(kind), name, detail, isSel, isSel && lastPlacing, i < visible - 1);
             }
 
@@ -664,7 +670,6 @@ internal sealed partial class AresTabs : IMiscTab
 
         private static bool MatchesAll(string name, string detail, string[] tokens)
         {
-            if (tokens.Length == 0) return true;
             for (int i = 0; i < tokens.Length; i++)
             {
                 string t = tokens[i];

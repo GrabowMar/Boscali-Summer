@@ -28,7 +28,7 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
 
     private void OnEnable() => Active = this;
 
-    private string Say(string line)
+    internal string Say(string line)
     {
         Result = line ?? "";
         return Result;
@@ -68,7 +68,8 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         Result = "";
         confirmClearUntil = 0f;
         lastHeading = 0f;
-        selection.Clear();
+        copies.Clear();
+        ForgetOrders();
         batches.Clear();
         catalogs.Clear();
         munitions = null;
@@ -92,6 +93,7 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         if (!RefreshAccess()) return;
         if (confirmClearUntil > 0f && (!ConfirmingClear || MapTool.CancelPressed())) CancelPick();
         TickPick();
+        TickOrders();
         TickCheats();
     }
 
@@ -109,14 +111,23 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
     public string PickLabel { get; private set; }
 
     public bool Armed => onPick != null;
+    internal float Heading => lastHeading;
+
+    // The live editor is open. Over the world it resolves the clicks itself; with the map up, the map path below runs.
+    internal bool EditorOpen;
+    internal bool InWorld => EditorOpen && !DynamicMap.mapMaximized;
 
     private string Arm(string label, string prompt, bool repeat, Action<GlobalPosition, float> pick)
     {
         if (!Host(out string refusal)) return Say(refusal);
-        var map = SceneSingleton<DynamicMap>.i;
-        if (map == null) return Say("No map.");
-        if (!MapPicker.TryArm(PickOwner, MapPicker.GestureRight, prompt)) return Say("The map is busy with another pick. Finish or cancel it first.");
-        if (!DynamicMap.mapMaximized) map.Maximize();
+        if (InWorld) prompt = prompt.Replace("Right-click", "Click").Replace("right-drag", "drag");
+        else
+        {
+            var map = SceneSingleton<DynamicMap>.i;
+            if (map == null) return Say("No map.");
+            if (!MapPicker.TryArm(PickOwner, MapPicker.GestureRight, prompt)) return Say("The map is busy with another pick. Finish or cancel it first.");
+            if (!DynamicMap.mapMaximized) map.Maximize();
+        }
         confirmClearUntil = 0f;
         onPick = pick;
         pickRepeat = repeat;
@@ -151,6 +162,13 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
     private void TickPick()
     {
         if (onPick == null) return;
+        if (InWorld)
+        {
+            MapPicker.Disarm(PickOwner);
+            return;
+        }
+        // The map came up over the editor: the armed tool goes on there.
+        if (EditorOpen && !MapPicker.IsOwner(PickOwner)) MapPicker.TryArm(PickOwner, MapPicker.GestureRight, Result);
         var map = SceneSingleton<DynamicMap>.i;
         if (map == null || !DynamicMap.mapMaximized || !MapPicker.IsOwner(PickOwner) || MapTool.CancelPressed())
         {
@@ -171,10 +189,17 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         float heading = lastHeading;
         if (Placing && !MapTool.IsClick(downScreen, Input.mousePosition) && map.TryGetCursorCoordinates(out GlobalPosition up))
             heading = AresMath.HeadingFromDrag(up.x - downWorld.x, up.z - downWorld.z, lastHeading);
+        Resolve(downWorld, heading, pickRepeat);
+    }
+
+    // Runs the armed tool at a point. "keep" leaves it armed for the next one.
+    internal void Resolve(GlobalPosition at, float heading, bool keep)
+    {
+        if (onPick == null) return;
         lastHeading = heading;
         Action<GlobalPosition, float> pick = onPick;
-        if (!pickRepeat) Disarm();
-        try { pick(downWorld, heading); }
+        if (!keep) Disarm();
+        try { pick(at, heading); }
         catch (Exception error)
         {
             Say("Failed: " + error.Message);
@@ -213,8 +238,6 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
     }
 
     internal static bool LocalAircraft(out Aircraft aircraft) => GameManager.GetLocalAircraft(out aircraft) && aircraft != null;
-
-    private readonly List<Unit> selection = new List<Unit>();
 
     private static void Remove(Unit unit) => MissionUnitOps.DespawnUnit(unit);
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using BepInEx.Configuration;
 using Mirage;
+using NuclearOption.MissionEditorScripts;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Ui;
@@ -625,7 +626,7 @@ internal static class MegaplaneBayTemplate
             SampleDeckRotation(dt);
             deckSteadyTime = UnsafeDeckReason == null ? Mathf.Min(DeckHoldTime, deckSteadyTime + dt) : 0f;
             KeyboardShortcut key = MegaplaneSettings.Current != null ? MegaplaneSettings.Current.DropFighterKey.Value : KeyboardShortcut.Empty;
-            bool mine = GameManager.GetLocalAircraft(out Aircraft me) && me == carrier;
+            bool mine = !InputFieldChecker.InsideInputField && GameManager.GetLocalAircraft(out Aircraft me) && me == carrier;
             if (mine && key.MainKey != KeyCode.None && key.IsDown())
                 MegaplaneBayControls.Request(carrier, CarrierBayAction.Launch);
             KeyboardShortcut recall = MegaplaneSettings.Current != null ? MegaplaneSettings.Current.RecallFighterKey.Value : KeyboardShortcut.Empty;

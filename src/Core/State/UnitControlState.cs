@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.State;
 
@@ -54,6 +55,7 @@ internal static class UnitControlState
         void NotifyExternalControlEntered(string owner);
         bool TryConsumeFireControlMapClick(GlobalPosition worldPos, Unit clickedUnit);
         bool IsDirectControlKeyActive();
+        void HoldHomeAircraft(bool on);
     }
 
     private static IHandler handler;
@@ -61,6 +63,13 @@ internal static class UnitControlState
     private static bool fireControlMapFlag;
 
     public static event Action<UnitControlKind> LocalPossessionEntered;
+
+    // The host runs the battle from a game-master view: it may take over surface units of any side, and leaving one goes back to
+    // that view instead of the cockpit.
+    public static bool GameMaster;
+
+    // Units under a game master's orders. They count as possessed, so whatever else steers the AI leaves them alone.
+    public static readonly HashSet<PersistentID> Commanded = new HashSet<PersistentID>();
 
     private static IHandler ActiveHandler()
     {
@@ -170,6 +179,7 @@ internal static class UnitControlState
     public static bool IsUnitPossessed(PersistentID id)
     {
         if (!id.IsValid) return false;
+        if (Commanded.Contains(id)) return true;
         IHandler current = ActiveHandler();
         return current != null && current.IsUnitPossessed(id);
     }
@@ -205,6 +215,13 @@ internal static class UnitControlState
         if (current != null) current.ReleaseControl(reason);
     }
 
+    // Parks the local player's own aircraft in an orbit or hover while the player looks elsewhere. Again = from where it is now.
+    public static void HoldHomeAircraft(bool on)
+    {
+        IHandler current = ActiveHandler();
+        if (current != null) current.HoldHomeAircraft(on);
+    }
+
     public static void NotifyExternalControlEntered(string owner)
     {
         IHandler current = ActiveHandler();
@@ -230,14 +247,15 @@ internal static class UnitControlState
     public static void Unbind()
     {
         handler = null;
-        transitioningFlag = false;
-        fireControlMapFlag = false;
+        Reset();
     }
 
     public static void Reset()
     {
         transitioningFlag = false;
         fireControlMapFlag = false;
+        GameMaster = false;
+        Commanded.Clear();
     }
 
     public static void ResetForScene() => Reset();

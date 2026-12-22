@@ -306,7 +306,14 @@ internal sealed class MissionModule : FeatureModule
         if (!AresEnabled) return;
 
         AresHost host = ctx.AddSceneService<AresHost>(79);
-        host.Configure(ctx.Logger, Application.isBatchMode ? null : new AresTabs(host, ctx.Registry));
+        AresTabs tabs = Application.isBatchMode ? null : new AresTabs(host, ctx.Registry);
+        host.Configure(ctx.Logger, tabs);
         ctx.OnTeardown(() => { if (host != null) host.enabled = false; });
+        if (tabs == null) return;
+
+        AresEditor editor = ctx.AddSceneService<AresEditor>(79);
+        editor.Configure(host, tabs, ctx.Settings("Ares").Shortcut("LiveEditorKey", new KeyboardShortcut(KeyCode.Y, KeyCode.LeftControl),
+            "Opens and closes the ARES live editor (host only)."));
+        ctx.OnTeardown(() => { if (editor != null) editor.enabled = false; });
     }
 }

@@ -76,7 +76,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     private float hitDirectionTimer;
     private float hitDirectionBearingDeg;
     private float nextPruneTime;
-    private bool exiting;
+    private bool exiting, gameMasterHold;
 
     // Local session existence tracked independently of unit.disabled so dead/destroyed teardown ALWAYS runs!
     private bool HasLocalSession => localControlledId != 0u || localControlledKind != UnitControlKind.None || localControlledUnit != null;
@@ -247,7 +247,8 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
                         string.Equals(reason, "join-menu", StringComparison.Ordinal) ||
                         string.Equals(reason, "join-faction", StringComparison.Ordinal) ||
                         string.Equals(reason, "switch-to-aircraft", StringComparison.Ordinal) ||
-                        string.Equals(reason, "external-drone", StringComparison.Ordinal);
+                        string.Equals(reason, "external-drone", StringComparison.Ordinal) ||
+                        string.Equals(reason, "game-master", StringComparison.Ordinal);
         if (wreckUntil > 0f)
         {
             EndWreckView(hop: false, skipAnim);
@@ -340,6 +341,12 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     /// <summary>Back to the held aircraft, swooping there when allowed, or to the map when there is none.</summary>
     private void ReturnCamera(bool skipAnim)
     {
+        // The game master's view takes the camera back itself; the aircraft stays held.
+        if (UnitControlState.GameMaster && !skipAnim)
+        {
+            if (UnitControlPresenter.Instance != null) UnitControlPresenter.Instance.DetachSurfaceUnit(null, false, null);
+            return;
+        }
         Aircraft returnAircraft = HomeAircraft.HomeAircraft;
         bool animateBack = !skipAnim && returnAircraft != null &&
                            settings != null && settings.SwitchTransitionAnimation.Value &&
@@ -363,9 +370,16 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     {
         wreckUntil = 0f;
         UnitControlState.SetTransitioning(false);
-        Unit next = hop && HomeAircraft.HomeAircraft == null ? FindOtherUnit(wreckHq, wreckAt, wreckId, nearestArmed: true, 3000f) : null;
+        Unit next = hop && !UnitControlState.GameMaster && HomeAircraft.HomeAircraft == null ? FindOtherUnit(wreckHq, wreckAt, wreckId, nearestArmed: true, 3000f) : null;
         wreckHq = null;
         if (next == null || !RequestPossess(next)) ReturnCamera(skipAnim);
+    }
+
+    public void HoldHomeAircraft(bool on)
+    {
+        gameMasterHold = on && Available;
+        HomeAircraft.End();
+        if (gameMasterHold && GameManager.GetLocalAircraft(out Aircraft mine)) HomeAircraft.Begin(mine);
     }
 
     public void NotifyExternalControlEntered(string owner)
@@ -542,7 +556,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         UnitControlPresenter presenter = !Application.isBatchMode ? UnitControlPresenter.Instance : null;
 
         // On foot the unit is right there: a cut (behind the walker's blink), no aerial swoop.
-        if (!onFoot && presenter != null && settings != null && settings.SwitchTransitionAnimation.Value)
+        if (!onFoot && !UnitControlState.GameMaster && presenter != null && settings != null && settings.SwitchTransitionAnimation.Value)
         {
             pendingTransitionTarget = unit;
             presenter.BeginTransition(
@@ -635,7 +649,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         if (hitDirectionTimer > 0f) hitDirectionTimer = Mathf.Max(0f, hitDirectionTimer - Time.unscaledDeltaTime);
 
         // Watch home aircraft while controlling surface unit OR animating back to it
-        HomeAircraft.TickWatch(HasLocalSurfaceSession || IsTransitioning || wreckUntil > 0f);
+        HomeAircraft.TickWatch(HasLocalSurfaceSession || IsTransitioning || wreckUntil > 0f || gameMasterHold);
 
         if (wreckUntil > 0f)
         {
@@ -1484,7 +1498,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         }
 
         int unitFaction = FactionIdOf(unit.NetworkHQ);
-        int playerFaction = FactionIdOf(player.HQ);
+        int playerFaction = UnitControlState.GameMaster && player.IsLocalPlayer ? unitFaction : FactionIdOf(player.HQ);
         int playerId = PlayerIdOf(player);
         float now = Time.timeSinceLevelLoad;
 
@@ -1640,7 +1654,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             reason = "No local player";
             return false;
         }
-        if (localPlayer.HQ == null || unit.NetworkHQ != localPlayer.HQ)
+        if ((localPlayer.HQ == null || unit.NetworkHQ != localPlayer.HQ) && (!UnitControlState.GameMaster || unit is Aircraft))
         {
             reason = "Must select a friendly unit";
             return false;

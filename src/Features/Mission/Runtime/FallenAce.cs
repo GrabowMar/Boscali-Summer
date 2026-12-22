@@ -594,17 +594,7 @@ internal static class FallenAce
         }
         Unit target = Target;
         TrackingInfo track = target != null && !target.disabled && ace.NetworkHQ != null ? ace.NetworkHQ.GetTrackingData(target.persistentID) : null;
-        if (track == null || stations == null) return;
-        WeaponStation best = null;
-        float opportunity = 0f;
-        foreach (WeaponStation station in stations)
-        {
-            if (station == null || station.Cargo || station.Ammo <= 0 || station.WeaponInfo == null) continue;
-            float value = CombatAI.AnalyzeTarget(station, ace, track, out _, 0f, -1f, 100f).opportunity;
-            if (value <= opportunity) continue;
-            opportunity = value;
-            best = station;
-        }
+        WeaponStation best = MissionUnitOps.BestStation(ace, stations, track, out float opportunity);
         if (best != null)
         {
             if (Rules.Mood == AceMood.Strike) opportunity = Mathf.Max(opportunity * 2.5f, 10f);

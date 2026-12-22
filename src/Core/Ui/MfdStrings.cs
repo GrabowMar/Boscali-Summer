@@ -408,7 +408,7 @@ internal static class MfdStrings
         public const string OneHitKills = "One-hit kills";
         public const string Ops = "Ops";
         public const string PersistentDefeatRecord = "Persistent defeat record";
-        public const string PlaceOnMap = "Place on map";
+        public const string PlaceOnMap = "Place";
         public const string ReplaceActive = "Replace active";
         public const string ResetRecord = "Reset record";
         public const string RevealAll = "Reveal all";

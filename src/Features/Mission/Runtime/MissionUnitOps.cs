@@ -142,6 +142,23 @@ internal static class MissionUnitOps
         return v.sqrMagnitude > 0.001f ? v.normalized : Vector3.forward;
     }
 
+    // The weapon that suits one given target best; null when nothing aboard can hurt it.
+    internal static WeaponStation BestStation(Unit searcher, List<WeaponStation> stations, TrackingInfo track, out float opportunity)
+    {
+        opportunity = 0f;
+        if (track == null || stations == null) return null;
+        WeaponStation best = null;
+        foreach (WeaponStation station in stations)
+        {
+            if (station == null || station.Cargo || station.Ammo <= 0 || station.WeaponInfo == null) continue;
+            float value = CombatAI.AnalyzeTarget(station, searcher, track, out _, 0f, -1f, 100f).opportunity;
+            if (value <= opportunity) continue;
+            opportunity = value;
+            best = station;
+        }
+        return best;
+    }
+
     internal static void FeedTracking(FactionHQ hq, Unit unit)
     {
         if (hq == null || unit == null || unit.disabled || unit.NetworkHQ == hq) return;

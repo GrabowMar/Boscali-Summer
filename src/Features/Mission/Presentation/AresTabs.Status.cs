@@ -92,7 +92,8 @@ internal sealed partial class AresTabs
                 }
                 return;
             }
-            string actionHint = host.ConfirmingClear ? "CLICK CONFIRM CLEAR · ESC CANCEL" : "RIGHT-CLICK MAP · ESC CANCEL";
+            string actionHint = host.ConfirmingClear ? "CLICK CONFIRM CLEAR · ESC CANCEL"
+                : host.InWorld ? "CLICK THE SPOT · ESC CANCEL" : "RIGHT-CLICK MAP · ESC CANCEL";
             string sub = aids.Length > 0 ? actionHint + " · " + aids : actionHint;
             if (band.Shown && !changed && tool == lastTool && sub == lastSub) return;
             lastTool = tool;

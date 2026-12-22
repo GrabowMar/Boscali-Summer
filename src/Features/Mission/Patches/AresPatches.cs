@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using NuclearOption.MissionEditorScripts;
+using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Features.Mission.Runtime;
 
@@ -12,7 +14,8 @@ internal static class AresPatches
     internal static readonly Type[] All =
     {
         typeof(AresUnitDamagePatch), typeof(AresAircraftDamagePatch), typeof(AresShockwavePatch),
-        typeof(AresGForceDamagePatch), typeof(AresWaterDamagePatch), typeof(AresBlackoutPatch), typeof(AresFuelPatch)
+        typeof(AresGForceDamagePatch), typeof(AresWaterDamagePatch), typeof(AresBlackoutPatch), typeof(AresFuelPatch),
+        typeof(AresAircraftOrderPatches), typeof(AresEditorPatches)
     };
 }
 
@@ -110,5 +113,100 @@ internal static class AresFuelPatch
                 fuelDrawn = 0f;
         }
         catch (Exception e) { PatchGuard.Report("Mission.AresFuel", e); }
+    }
+}
+
+// Orders from the live editor, slipped into the AI's own decisions: what to attack, and where to fly with nothing to attack.
+[HarmonyPatch]
+internal static class AresAircraftOrderPatches
+{
+    [HarmonyPrefix, HarmonyPatch(typeof(AIPilotCombatModes), nameof(AIPilotCombatModes.AssessHQTargets))]
+    private static bool PlaneTargets(AIPilotCombatModes __instance)
+    {
+        try
+        {
+            if (!AresHost.EnRoute(__instance.aircraft)) return true;
+            GameAccess.SetAiCurrentTarget(__instance, null);
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.AresPlaneTargets", e); return true; }
+    }
+
+    [HarmonyPrefix, HarmonyPatch(typeof(AIHeloCombatState), nameof(AIHeloCombatState.AssessHQTargets))]
+    private static bool HeloTargets(AIHeloCombatState __instance)
+    {
+        try
+        {
+            if (!AresHost.EnRoute(__instance.aircraft)) return true;
+            GameAccess.SetAiHeloCurrentTarget(__instance, null);
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.AresHeloTargets", e); return true; }
+    }
+
+    [HarmonyPrefix, HarmonyPatch(typeof(AIPilotCombatModes), nameof(AIPilotCombatModes.NoTarget))]
+    private static bool PlaneCourse(AIPilotCombatModes __instance, bool checkMode)
+    {
+        try
+        {
+            if (!AresHost.Steer(__instance.aircraft, true, out GlobalPosition to, out float height)) return true;
+            // Its own code turns to a target it has found, or home on low fuel.
+            if (checkMode && (__instance.currentTarget != null || !__instance.fuelChecker.HasEnoughFuel())) return true;
+            __instance.timeWithoutTarget = 0f;
+            __instance.controlInputs.throttle = __instance.aircraftParameters.cruiseThrottle;
+            __instance.targetVel = Vector3.zero;
+            __instance.aimEffort = 0.4f;
+            __instance.followTerrain = true;
+            __instance.targetHeight = height;
+            __instance.destination = to;
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.AresPlaneCourse", e); return true; }
+    }
+
+    [HarmonyPrefix, HarmonyPatch(typeof(AIHeloCombatState), nameof(AIHeloCombatState.NoTarget))]
+    private static bool HeloCourse(AIHeloCombatState __instance)
+    {
+        try
+        {
+            if (!AresHost.Steer(__instance.aircraft, false, out GlobalPosition to, out float height)) return true;
+            __instance.timeWithoutTarget = 0f;
+            __instance.targetVel = Vector3.zero;
+            __instance.destination = to;
+            __instance.desiredHeight = Mathf.Max(0f, height - __instance.aircraftParameters.minimumRadarAlt);
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.AresHeloCourse", e); return true; }
+    }
+
+    [HarmonyPostfix, HarmonyAfter("com.marci.boscalisummer.module.wing"), HarmonyPatch(typeof(CombatAI), nameof(CombatAI.ChooseHQTarget))]
+    private static void Attack(Unit searcher, List<WeaponStation> stationList, ref CombatAI.TargetSearchResults __result)
+    {
+        try { AresHost.ForceTarget(searcher, stationList, ref __result); }
+        catch (Exception e) { PatchGuard.Report("Mission.AresAttack", e); }
+    }
+}
+
+[HarmonyPatch]
+internal static class AresEditorPatches
+{
+    // The game asks every frame whether somebody is typing. While the editor has the keyboard, its hotkeys must think so.
+    [HarmonyPostfix, HarmonyPatch(typeof(InputFieldChecker), nameof(InputFieldChecker.Update))]
+    private static void Typing()
+    {
+        if (AresEditor.OwnsKeys) InputFieldChecker.InsideInputField = true;
+    }
+
+    // A new aircraft or side means the player leaves the editor; the game moves the camera itself then.
+    [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.SelectAircraft))]
+    private static void SelectAircraft() => Leave();
+
+    [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.ShowJoinMenu))]
+    private static void JoinMenu() => Leave();
+
+    private static void Leave()
+    {
+        try { if (AresEditor.Active != null) AresEditor.Active.Shut(returnCamera: false); }
+        catch (Exception e) { PatchGuard.Report("Mission.AresEditorLeave", e); }
     }
 }

@@ -20,6 +20,9 @@ internal sealed partial class AresHost
     private const int LineRounds = 6, BarrageRounds = 8, CarpetCols = 3, CarpetRows = 4;
     private const float LineSpan = 300f, BarrageRadius = 250f, CarpetColStep = 70f, CarpetRowStep = 90f, LevelRadius = 200f;
 
+    // How far round the click the armed tool reaches; 0 = the point itself.
+    internal float ToolRadius => PickLabel == "LEVEL" ? LevelRadius : PickLabel == "STRIKE" && Pattern == 2 ? BarrageRadius : 0f;
+
     private List<MissileDefinition> munitions;
     private int munition, strikes;
     public int Pattern { get; set; }

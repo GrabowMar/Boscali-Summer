@@ -599,6 +599,23 @@ finish
             TestRunner.AssertNear(l2, l3, 1e-6f, "EAR3 line matches EAR2 exactly");
         });
 
+        TestRunner.Run("AresRoute: waypoints replace, queue and cycle", () =>
+        {
+            var route = new AresRoute<int>();
+            route.Add(1, false, false);
+            route.Add(2, true, false);
+            TestRunner.AssertEqual(1, route.Current, "a queued point waits");
+            TestRunner.Assert(route.Advance() && route.Current == 2, "then comes the next one");
+            TestRunner.Assert(!route.Advance() && route.Done && route.Current == 2, "a finished route stays on its last point");
+            route.Add(3, true, false);
+            TestRunner.Assert(!route.Done && route.Current == 3, "queueing on a finished route goes on");
+            route.Add(4, true, true);
+            route.Advance();
+            TestRunner.Assert(route.Advance() && route.Current == 1, "a cycling route starts over");
+            route.Add(5, false, false);
+            TestRunner.Assert(route.Count == 1 && route.Current == 5 && !route.Cycles, "a plain order drops the old route");
+        });
+
         TestRunner.Run("AresMath.StrikeDropProfile: nuclear airbursts, ballistic fuse, cruise dive & standard drop", () =>
         {
             AresDropProfile nuke250 = AresMath.StrikeDropProfile(true, 16f, 500f, false, 0f, false);

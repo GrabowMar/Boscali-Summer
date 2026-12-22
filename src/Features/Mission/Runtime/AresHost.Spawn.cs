@@ -164,54 +164,72 @@ internal sealed partial class AresHost
         FactionHQ hq = SideHq(Side);
         if (spawner == null) return Say("No spawner in this scene.");
         if (hq == null) return Say("This mission has no " + SideName(Side) + " side.");
-        AresKind targetKind = Kind;
-        int targetItem = Item;
-        if (AllKinds)
-        {
-            List<AllEntry> all = AllCatalog();
-            if (Item < 0 || Item >= all.Count) return Say("Pick a unit first.");
-            targetKind = all[Item].Kind;
-            targetItem = all[Item].Index;
-        }
+        if (!Chosen(out AresKind targetKind, out int targetItem)) return Say("Pick a unit first.");
         var batch = new List<Unit>();
         string problem = null;
+        var slots = new List<Vector3>();
+        Slots(heading, slots);
         if (targetKind == AresKind.Kit)
         {
-            if (targetItem < 0 || targetItem >= AresMath.Kits.Length) return Say("Pick a kit first.");
             AresKit kit = AresMath.Kits[targetItem];
             int missing = 0;
-            foreach (AresKitMember member in kit.Members)
+            for (int i = 0; i < slots.Count; i++)
             {
-                UnitDefinition definition = ResolveKitMember(member, kit.Naval);
+                UnitDefinition definition = ResolveKitMember(kit.Members[i], kit.Naval);
                 if (definition == null) { missing++; continue; }
-                AresMath.Rotate(member.X, member.Z, heading, out float dx, out float dz);
-                problem = SpawnOne(spawner, definition, new GlobalPosition(at.x + dx, at.y, at.z + dz), heading, hq, batch) ?? problem;
+                problem = SpawnOne(spawner, definition, at + slots[i], heading, hq, batch) ?? problem;
             }
             if (missing > 0) problem = missing + (missing == 1 ? " kit member is" : " kit members are") + " not in this game build.";
             return Finish(batch, kit.Name, problem);
         }
-        List<UnitDefinition> list = Catalog(targetKind);
-        if (targetItem < 0 || targetItem >= list.Count) return Say("Pick a unit first.");
-        UnitDefinition chosen = list[targetItem];
-        float spacing = targetKind == AresKind.Air ? 140f : targetKind == AresKind.Naval ? 360f : targetKind == AresKind.Structure ? 45f : 22f;
-        for (int i = 0; i < count; i++)
-        {
-            AresMath.Slot(i, count, spacing, out float right, out float forward);
-            AresMath.Rotate(right, forward, heading, out float dx, out float dz);
-            problem = SpawnOne(spawner, chosen, new GlobalPosition(at.x + dx, at.y, at.z + dz), heading, hq, batch) ?? problem;
-        }
+        UnitDefinition chosen = Catalog(targetKind)[targetItem];
+        foreach (Vector3 slot in slots) problem = SpawnOne(spawner, chosen, at + slot, heading, hq, batch) ?? problem;
         return Finish(batch, (chosen.unitName ?? "unit").ToUpperInvariant() + (count > 1 ? " x" + count : ""), problem);
+    }
+
+    private bool Chosen(out AresKind kind, out int item)
+    {
+        kind = SelectedKind;
+        item = Item;
+        if (AllKinds)
+        {
+            List<AllEntry> all = AllCatalog();
+            if (Item < 0 || Item >= all.Count) return false;
+            item = all[Item].Index;
+        }
+        return item >= 0 && item < (kind == AresKind.Kit ? AresMath.Kits.Length : Catalog(kind).Count);
+    }
+
+    // Where each unit of one placement stands, relative to the click. The editor draws its preview from this too.
+    internal void Slots(float heading, List<Vector3> into)
+    {
+        into.Clear();
+        if (!Chosen(out AresKind kind, out int item)) return;
+        int members = kind == AresKind.Kit ? AresMath.Kits[item].Members.Length : count;
+        for (int i = 0; i < members; i++)
+        {
+            float right, forward;
+            if (kind == AresKind.Kit) { right = AresMath.Kits[item].Members[i].X; forward = AresMath.Kits[item].Members[i].Z; }
+            else AresMath.Slot(i, count, AresMath.Spacing(kind), out right, out forward);
+            AresMath.Rotate(right, forward, heading, out float x, out float z);
+            into.Add(new Vector3(x, 0f, z));
+        }
     }
 
     private string Finish(List<Unit> batch, string what, string problem)
     {
         if (batch.Count == 0) return Say("Nothing spawned" + (problem != null ? ": " + problem : "."));
+        Keep(batch);
+        log?.LogInfo("[Ares] spawned " + what + " for " + SideName(Side) + " (" + batch.Count + " units).");
+        return Say("SPAWNED " + what + " FOR " + SideName(Side) + (problem != null ? " · " + problem : ""));
+    }
+
+    private void Keep(List<Unit> batch)
+    {
         confirmClearUntil = 0f;
         foreach (Unit unit in batch) TrackForLocal(unit);
         batches.Add(batch);
         if (batches.Count > MaxBatches) batches.RemoveAt(0);
-        log?.LogInfo("[Ares] spawned " + what + " for " + SideName(Side) + " (" + batch.Count + " units).");
-        return Say("SPAWNED " + what + " FOR " + SideName(Side) + (problem != null ? " · " + problem : ""));
     }
 
     private UnitDefinition ResolveKitMember(AresKitMember member, bool naval)
@@ -234,7 +252,7 @@ internal sealed partial class AresHost
     private static bool Holds(string text, string keyword) =>
         !string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(keyword) && text.Contains(keyword, StringComparison.OrdinalIgnoreCase);
 
-    private string SpawnOne(Spawner spawner, UnitDefinition definition, GlobalPosition at, float heading, FactionHQ hq, List<Unit> into)
+    private string SpawnOne(Spawner spawner, UnitDefinition definition, GlobalPosition at, float heading, FactionHQ hq, List<Unit> into, float height = 0f)
     {
         Vector3 ground = Ground(at, out bool water);
         Quaternion rotation = Quaternion.Euler(0f, heading, 0f);
@@ -243,7 +261,8 @@ internal sealed partial class AresHost
         switch (definition)
         {
             case AircraftDefinition aircraft:
-                unit = SpawnAircraft(spawner, aircraft, ground, rotation, hq, name, null);
+                float y = Mathf.Max(ground.y + (height > 0f ? height : altitude), Datum.LocalSeaY + 150f);
+                unit = SpawnAircraft(spawner, aircraft, new Vector3(ground.x, y, ground.z), rotation, hq, name, null);
                 break;
             case ShipDefinition _:
                 if (!water) return "ships need open water";
@@ -269,7 +288,7 @@ internal sealed partial class AresHost
         return null;
     }
 
-    private Aircraft SpawnAircraft(Spawner spawner, AircraftDefinition definition, Vector3 ground, Quaternion rotation, FactionHQ hq,
+    private Aircraft SpawnAircraft(Spawner spawner, AircraftDefinition definition, Vector3 position, Quaternion rotation, FactionHQ hq,
         string name, NuclearOption.Networking.Player player, Vector3? velocity = null, Loadout loadout = null, float fuel = -1f)
     {
         if (loadout == null)
@@ -278,7 +297,6 @@ internal sealed partial class AresHost
             if (fuel < 0f) fuel = standardFuel;
         }
         if (fuel < 0f) fuel = 1f;
-        Vector3 position = velocity.HasValue ? ground : new Vector3(ground.x, Mathf.Max(ground.y + altitude, Datum.LocalSeaY + 150f), ground.z);
         Vector3 speed = velocity ?? rotation * Vector3.forward * MissionUnitOps.CruiseSpeed(definition);
         Aircraft aircraft = spawner.SpawnAircraft(player, definition.unitPrefab, loadout, fuel, default, position.ToGlobalPosition(), rotation,
             speed, null, hq, name, 0.75f, 0.75f);

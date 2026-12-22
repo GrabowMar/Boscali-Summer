@@ -225,23 +225,37 @@ internal sealed partial class AresHost
         return true;
     }
 
-    private static bool Teleport(Unit unit, Vector3 to)
+    private static bool Teleport(Aircraft aircraft, Vector3 to)
     {
-        if (unit == null || unit.disabled || unit is Building) return false;
+        if (aircraft == null || aircraft.disabled) return false;
+        Vector3 from = aircraft.transform.position;
+        float agl = Mathf.Max(150f, from.y - GroundY(from));
+        Pose(aircraft, new Vector3(to.x, Mathf.Max(GroundY(to) + agl, Datum.LocalSeaY + 150f), to.z), 0f);
+        return true;
+    }
+
+    // Puts a unit somewhere else, turned by so many degrees about its own centre. An aircraft keeps its speed.
+    private static void Pose(Unit unit, Vector3 to, float turn)
+    {
         Transform root = unit.transform;
         Vector3 from = root.position;
-        Vector3 ground = Ground(to.ToGlobalPosition(), out bool water);
+        Quaternion spin = Quaternion.Euler(0f, turn, 0f);
         if (unit is Aircraft aircraft)
         {
-            float agl = Mathf.Max(150f, from.y - GroundY(from));
-            Vector3 target = new Vector3(to.x, Mathf.Max(ground.y + agl, Datum.LocalSeaY + 150f), to.z);
             foreach (Rigidbody rb in Bodies(aircraft))
             {
-                Vector3 p = target + (rb.position - from);
+                Vector3 p = to + spin * (rb.position - from);
+                Quaternion q = spin * rb.rotation;
+                if (!rb.isKinematic)
+                {
+                    rb.linearVelocity = spin * rb.linearVelocity;
+                    rb.angularVelocity = spin * rb.angularVelocity;
+                }
                 rb.position = p;
-                if (!rb.transform.IsChildOf(root)) rb.transform.position = p;
+                rb.rotation = q;
+                if (!rb.transform.IsChildOf(root)) rb.transform.SetPositionAndRotation(p, q);
             }
-            root.position = target;
+            root.SetPositionAndRotation(to, spin * root.rotation);
             aircraft.velocityPrev = Vector3.zero;
             if (aircraft.pilots != null)
                 foreach (Pilot pilot in aircraft.pilots)
@@ -251,26 +265,21 @@ internal sealed partial class AresHost
                 foreach (UnitPart part in aircraft.partLookup)
                     if (part != null && !part.transform.IsChildOf(root)) MissionUnitOps.ResetPrevVelocity(part.gameObject);
             if (GameManager.IsLocalAircraft(aircraft) && SceneSingleton<CameraStateManager>.i != null) SceneSingleton<CameraStateManager>.i.CheckOriginShift();
-            return true;
+            return;
         }
-        if (unit is Ship)
-        {
-            if (!water) return false;
-            root.position = new Vector3(to.x, Datum.LocalSeaY, to.z);
-        }
-        else
-        {
-            if (water) return false;
-            float lift = unit.definition != null ? unit.definition.spawnOffset.y : 0f;
-            root.position = ground + Vector3.up * lift;
-            if (unit is GroundVehicle vehicle) vehicle.StopImmediately();
-        }
+        root.SetPositionAndRotation(to, spin * root.rotation);
         if (unit.rb != null)
         {
-            unit.rb.position = root.position;
-            unit.rb.linearVelocity = Vector3.zero;
+            if (!unit.rb.isKinematic) unit.rb.linearVelocity = unit.rb.angularVelocity = Vector3.zero;
+            unit.rb.position = to;
+            unit.rb.rotation = root.rotation;
         }
-        return true;
+        if (!(unit is GroundVehicle vehicle)) return;
+        // As when a sling lets go: it wakes up, settles on the new ground and only then parks again.
+        vehicle.StopImmediately();
+        vehicle.anchored = false;
+        vehicle.resetStationary = true;
+        vehicle.NetworknetworkStationary = false;
     }
 
     private static Rigidbody[] Bodies(Aircraft aircraft)

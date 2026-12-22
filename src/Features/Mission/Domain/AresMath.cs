@@ -95,6 +95,18 @@ internal static class AresMath
         return (float)((deg + 360.0) % 360.0);
     }
 
+    // Metres a second for the live editor's camera: slow among units, quick from high up.
+    public static float CameraSpeed(float height, bool fast) => Math.Clamp(height, 20f, 3000f) * (fast ? 4f : 1f);
+
+    // Metres between units placed or sent together.
+    public static float Spacing(AresKind kind) => kind switch
+    {
+        AresKind.Air => 140f,
+        AresKind.Naval => 360f,
+        AresKind.Structure => 45f,
+        _ => 22f,
+    };
+
     public static void Barrage(int seed, int index, float radius, out float x, out float z)
     {
         uint h = Deterministic.Avalanche((uint)seed * 2654435761u ^ (uint)index * 40503u);

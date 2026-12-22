@@ -145,7 +145,8 @@ internal sealed class HomeAircraftHoldController
         {
             lostNotified = true;
             suppressAutoMapUntil = Time.unscaledTime + 15f;
-            HudBus.Notice("unit-control", HudTone.Warning, "HOME AIRCRAFT LOST", "Remaining in surface unit");
+            HudBus.Notice("unit-control", HudTone.Warning, "HOME AIRCRAFT LOST",
+                UnitControlState.GameMaster ? "The live editor stays open" : "Remaining in surface unit");
             try
             {
                 DynamicMap map = SceneSingleton<DynamicMap>.i;

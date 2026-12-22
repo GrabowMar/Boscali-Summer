@@ -177,6 +177,7 @@
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/KaijuRules.cs" Link="Features/Mission/Domain/KaijuRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/AceRules.cs" Link="Features/Mission/Domain/AceRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/AresMath.cs" Link="Features/Mission/Domain/AresMath.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/AresRoute.cs" Link="Features/Mission/Domain/AresRoute.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/SpookModels.cs" Link="Features/Mission/Domain/SpookModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ChristmasRules.cs" Link="Features/Mission/Domain/ChristmasRules.cs" />
 

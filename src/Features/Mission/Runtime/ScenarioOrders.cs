@@ -69,7 +69,7 @@ internal sealed class ScenarioOrders
                 return;
             }
         }
-        else slot = OnCircle(at, order);
+        else slot = OnCircle(at, order.X, order.Z, order.Radius);
 
         if (plane != null)
         {
@@ -87,14 +87,14 @@ internal sealed class ScenarioOrders
         }
     }
 
-    private static GlobalPosition OnCircle(GlobalPosition at, Order order)
+    internal static GlobalPosition OnCircle(GlobalPosition at, float x, float z, float radius)
     {
-        float dx = at.x - order.X, dz = at.z - order.Z;
+        float dx = at.x - x, dz = at.z - z;
         float distance = Mathf.Sqrt(dx * dx + dz * dz);
 
-        if (distance > order.Radius * 2.5f) return new GlobalPosition(order.X, at.y, order.Z);
+        if (distance > radius * 2.5f) return new GlobalPosition(x, at.y, z);
         float angle = Mathf.Atan2(dz, dx) + LeadRadians;
-        return new GlobalPosition(order.X + Mathf.Cos(angle) * order.Radius, at.y, order.Z + Mathf.Sin(angle) * order.Radius);
+        return new GlobalPosition(x + Mathf.Cos(angle) * radius, at.y, z + Mathf.Sin(angle) * radius);
     }
 
     private bool Slot(Aircraft aircraft, Order order, out GlobalPosition slot)
