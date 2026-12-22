@@ -59,6 +59,7 @@ internal static class Program
         MapClickRulesTests.Run();
         RadialMenuDeclutterTests.Run();
         EngineHeapFixTests.Run();
+        EngineJobFixTests.Run();
         return TestRunner.Summary();
     }
 }

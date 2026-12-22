@@ -32,11 +32,11 @@ internal static unsafe class EngineHeapFix
         return "Engine heap fix on.";
     }
 
-    private const uint PageExecuteReadWrite = 0x40;
+    internal const uint PageExecuteReadWrite = 0x40;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr GetModuleHandle(string name);
+    internal static extern IntPtr GetModuleHandle(string name);
 
     [DllImport("kernel32.dll")]
-    private static extern bool VirtualProtect(byte* address, UIntPtr size, uint protection, out uint before);
+    internal static extern bool VirtualProtect(byte* address, UIntPtr size, uint protection, out uint before);
 }

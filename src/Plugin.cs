@@ -57,6 +57,8 @@ public sealed class Plugin : BaseUnityPlugin
 
         try { Logger.LogInfo(BoscaliSummer.Core.Game.EngineHeapFix.Apply()); }
         catch (System.Exception ex) { ModLog.WarnOnce("Plugin.EngineHeapFix", ex); }
+        try { Logger.LogInfo(BoscaliSummer.Core.Game.EngineJobFix.Apply()); }
+        catch (System.Exception ex) { ModLog.WarnOnce("Plugin.EngineJobFix", ex); }
 
         if (!UnityEngine.Application.isBatchMode)
         {
