@@ -312,6 +312,8 @@ namespace HarmonyLib
 
 namespace Mirage
 {
+    public sealed class NetworkMessageAttribute : Attribute { }
+
     public interface INetworkPlayer
     {
         void Send<T>(T message);
@@ -362,8 +364,24 @@ namespace Mirage
 
 namespace Mirage.Serialization
 {
-    public sealed class NetworkWriter { }
-    public sealed class NetworkReader { }
+    // Bytes in, the same bytes out: enough to check that a message is read back in the order it was written.
+    public sealed class NetworkWriter
+    {
+        public readonly List<byte> Bytes = new List<byte>();
+        public void WriteByte(byte value) => Bytes.Add(value);
+        public void WritePackedUInt32(uint value) => Bytes.AddRange(BitConverter.GetBytes(value));
+        public void WriteSingle(float value) => Bytes.AddRange(BitConverter.GetBytes(value));
+    }
+
+    public sealed class NetworkReader
+    {
+        private readonly byte[] bytes;
+        public int Position { get; private set; }
+        public NetworkReader(byte[] bytes) => this.bytes = bytes;
+        public byte ReadByte() => bytes[Position++];
+        public uint ReadPackedUInt32() => BitConverter.ToUInt32(bytes, (Position += 4) - 4);
+        public float ReadSingle() => BitConverter.ToSingle(bytes, (Position += 4) - 4);
+    }
     public static class Writer<T> { public static Action<NetworkWriter, T> Write; }
     public static class Reader<T> { public static Func<NetworkReader, T> Read; }
 }

@@ -36,17 +36,11 @@ internal sealed partial class AresHost
         }
         if (unit.partLookup != null)
         {
-            // shortcut: repair is host-local; clients keep the damage visuals until respawn, add a net message if ARES repair is used in MP.
             Dictionary<string, UnitPart> spawned = unit is Aircraft ? PrefabParts(unit) : null;
             foreach (UnitPart part in unit.partLookup)
             {
                 if (part == null || part.IsDetached()) continue;
-                part.Repair();
-                if (part.damageMaterial != null && part.damageMaterial.renderers != null)
-                {
-                    foreach (Renderer renderer in part.damageMaterial.renderers)
-                        if (renderer != null && renderer.material != null) renderer.material.SetFloat(ShaderIds.HitPoints, 100f);
-                }
+                FieldRepair.Set(part, 100f);
                 if (part.hostedParticles != null)
                 {
                     foreach (DamageParticles fx in part.hostedParticles)
@@ -55,8 +49,10 @@ internal sealed partial class AresHost
                 }
                 UnitPart source = null;
                 if (spawned != null) spawned.TryGetValue(part.gameObject == unit.gameObject ? "" : part.name, out source);
-                RestorePart(unit, part, source);
+                RestorePart(part, source);
             }
+            // shortcut: only the hit points reach the clients; send blown-off pieces, tanks and engines too if ARES repair matters in MP.
+            FieldRepair.Send(unit);
         }
         if (unit.spawnedEffects != null)
         {
@@ -68,9 +64,8 @@ internal sealed partial class AresHost
         return true;
     }
 
-    // Undoes what damage changed beyond HP. No onApplyDamage on purpose: engines read any event as fresh damage (FAULT lamps), and
-    // Kr37PartMaterials stops polling on it before it restores the clean paint.
-    private static void RestorePart(Unit unit, UnitPart part, UnitPart source)
+    // Undoes what damage changed beyond the hit points.
+    private static void RestorePart(UnitPart part, UnitPart source)
     {
         if (source != null && source.damageEffects != null) part.damageEffects = new List<DamageEffect>(source.damageEffects);
         if (part.fragmented && part.disintegrateObjects != null)
@@ -86,16 +81,6 @@ internal sealed partial class AresHost
                 piece.layer = spare != null && spare.name == piece.name ? spare.layer : part.gameObject.layer;
             }
         }
-        // What AeroPart.ApplyDamage sets at full HP: spawn joint strength (x10) and full wing effectiveness.
-        if (!(part is AeroPart aero)) return;
-        aero.wingEffectiveness = 1f;
-        if (!unit.LocalSim || aero.joints == null) return;
-        foreach (PartJoint joint in aero.joints)
-            if (joint != null && joint.joint != null)
-            {
-                joint.joint.breakForce = joint.breakForce * 10f;
-                joint.joint.breakTorque = joint.breakTorque * 10f;
-            }
     }
 
     private static Dictionary<string, UnitPart> PrefabParts(Unit unit)

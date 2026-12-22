@@ -2208,16 +2208,17 @@ internal sealed partial class OpsService
     {
         if (unit == null || unit.disabled || unit.damageables == null) return;
         var parts = unit.damageables;
+        bool repaired = false;
         for (int i = 0; i < parts.Count; i++)
         {
             if (parts[i].Removed) continue;
             if (parts[i].Damageable is UnitPart part && part != null && part.hitPoints > 0f && part.hitPoints < 100f)
             {
-                float next = part.hitPoints + amount;
-                if (next >= 100f) part.Repair();
-                else part.hitPoints = next;
+                FieldRepair.Set(part, part.hitPoints + amount);
+                repaired = true;
             }
         }
+        if (repaired) FieldRepair.Send(unit);
     }
 
     private static void Plots(ServerBase b, List<OpsPlot> into)

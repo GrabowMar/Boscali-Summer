@@ -15,6 +15,9 @@ internal sealed class MissionProfileModule : FeatureModule
         typeof(SandboxAirframe.InventoryReturn)
     ];
 
-    public override void Install(ModuleContext ctx) =>
+    public override void Install(ModuleContext ctx)
+    {
         BoscaliMission.EnsureRegistered(ctx.Registry);
+        FieldRepair.Register(ctx);
+    }
 }

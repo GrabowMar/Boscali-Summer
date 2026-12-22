@@ -499,8 +499,6 @@ internal sealed class Ch56PodController : MonoBehaviour
 /// </summary>
 internal sealed class SkycraneFarpPod : MonoBehaviour
 {
-    private static readonly int HitPointsPropId = Shader.PropertyToID("_HitPoints");
-
     private Aircraft carrier;
     private Hardpoint hardpoint;
     private float fuelPoolKg = Ch56FarpMath.FuelPoolMaxKg;
@@ -689,6 +687,9 @@ internal sealed class SkycraneFarpPod : MonoBehaviour
                     if (repairHp > 0f)
                     {
                         repairable.Repair(carrier, repairHp);
+                        foreach (UnitPart part in unit.partLookup)
+                            if (part != null) FieldRepair.Set(part, part.hitPoints); // Building.Repair leaves the damage paint on
+                        FieldRepair.Send(unit);
                         supplyPoolKg = Mathf.Max(0f, supplyPoolKg - usedKg);
                         servicedRepairHp += repairHp;
                     }
@@ -813,23 +814,13 @@ internal sealed class SkycraneFarpPod : MonoBehaviour
             float grant = Mathf.Min(missing, budgetHp - appliedHp);
             if (grant <= 0f) continue;
 
-            part.hitPoints = Mathf.Min(100f, part.hitPoints + grant);
+            FieldRepair.Set(part, part.hitPoints + grant);
             appliedHp += grant;
-
-            if (part.damageMaterial != null && part.damageMaterial.renderers != null)
-            {
-                List<Renderer> rens = part.damageMaterial.renderers;
-                for (int r = 0; r < rens.Count; r++)
-                {
-                    Renderer ren = rens[r];
-                    if (ren != null && ren.sharedMaterial != null && ren.sharedMaterial.HasProperty(HitPointsPropId))
-                        ren.material.SetFloat(HitPointsPropId, part.hitPoints);
-                }
-            }
         }
 
         if (appliedHp > 0f)
         {
+            FieldRepair.Send(unit);
             float usedKg = appliedHp * Ch56FarpMath.RepairSupplyKgPerHp;
             supplyPoolKg = Mathf.Max(0f, supplyPoolKg - usedKg);
         }

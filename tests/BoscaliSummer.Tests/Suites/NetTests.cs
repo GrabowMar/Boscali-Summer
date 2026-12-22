@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Net;
+using Mirage.Serialization;
 
 namespace BoscaliSummer.Tests.Suites;
 
@@ -8,7 +9,7 @@ internal static class NetTests
 {
     public static void Run()
     {
-        TestRunner.BeginSuite("6. Core.Net (SenderThrottle, NetText)");
+        TestRunner.BeginSuite("6. Core.Net (SenderThrottle, NetText, FieldRepairMessage)");
 
         TestRunner.Run("SenderThrottle.Allow rate-limits per sender with exact expiry boundary", () =>
         {
@@ -101,6 +102,31 @@ internal static class NetTests
             TestRunner.AssertEqual("alpha", NetText.Clip("alpha", 5), "exact-length string preserved");
             TestRunner.AssertEqual("alpha", NetText.Clip("alphabet", 5), "over-limit string clipped");
             TestRunner.AssertEqual("", NetText.Clip("alpha", 0), "max 0 clips to empty");
+        });
+
+        TestRunner.Run("FieldRepairMessage reads back what the host wrote and stops at another protocol", () =>
+        {
+            foreach (int parts in new[] { 0, 5, 255 })
+            {
+                var hitPoints = new float[parts];
+                for (int i = 0; i < parts; i++) hitPoints[i] = i == 1 ? float.NaN : 100f - i * 1.5f;
+                var writer = new NetworkWriter();
+                FieldRepairMessage.Write(writer, new FieldRepairMessage
+                {
+                    Protocol = FieldRepairMessage.ProtocolVersion, Unit = 3_000_000_000u, HitPoints = hitPoints,
+                });
+                var reader = new NetworkReader(writer.Bytes.ToArray());
+                FieldRepairMessage read = FieldRepairMessage.Read(reader);
+
+                TestRunner.AssertEqual(FieldRepairMessage.ProtocolVersion, read.Protocol, "protocol");
+                TestRunner.AssertEqual(3_000_000_000u, read.Unit, "unit");
+                TestRunner.AssertEqual(parts, read.HitPoints.Length, "part count");
+                for (int i = 0; i < parts; i++) TestRunner.AssertEqual(hitPoints[i], read.HitPoints[i], $"part {i} of {parts}");
+                TestRunner.AssertEqual(writer.Bytes.Count, reader.Position, "every byte read");
+            }
+
+            var newer = new NetworkReader(new byte[] { FieldRepairMessage.ProtocolVersion + 1 });
+            TestRunner.AssertEqual(FieldRepairMessage.ProtocolVersion + 1, (int)FieldRepairMessage.Read(newer).Protocol, "other protocol");
         });
 
         TestRunner.EndSuite();

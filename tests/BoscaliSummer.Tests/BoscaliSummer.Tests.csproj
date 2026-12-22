@@ -35,6 +35,7 @@
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleContext.cs" Link="Core/Modules/ModuleContext.cs" />
     <Compile Include="$(RepoSrc)/Core/Services/ServiceRegistry.cs" Link="Core/Services/ServiceRegistry.cs" />
     <Compile Include="$(RepoSrc)/Core/Lifecycle/SceneLifecycle.cs" Link="Core/Lifecycle/SceneLifecycle.cs" />
+    <Compile Include="$(RepoSrc)/Core/Net/FieldRepairMessage.cs" Link="Core/Net/FieldRepairMessage.cs" />
     <Compile Include="$(RepoSrc)/Core/Net/NetHub.cs" Link="Core/Net/NetHub.cs" />
     <Compile Include="$(RepoSrc)/Core/Net/SenderThrottle.cs" Link="Core/Net/SenderThrottle.cs" />
     <Compile Include="$(RepoSrc)/Core/Util/JsonHelp.cs" Link="Core/Util/JsonHelp.cs" />
