@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
@@ -102,8 +103,10 @@ internal static class SkywellCargo
     // What CarriedUnit itself draws: enabled renderers on active objects, never the game's LOD proxy.
     private static bool Drawn(MeshFilter f, Transform root)
     {
+        // Registered before the menu preloads GameAssets: GameAssets.i would log an error per mesh.
+        GameAssets assets = GameAccess.GameAssetsOrNull;
         if (!f.TryGetComponent(out MeshRenderer r) || !r.enabled || r.sharedMaterial == null ||
-            (GameAssets.i != null && r.sharedMaterial == GameAssets.i.LoDMat)) return false;
+            (assets != null && r.sharedMaterial == assets.LoDMat)) return false;
         for (Transform t = f.transform; t != null && t != root; t = t.parent)
             if (!t.gameObject.activeSelf) return false;
         return true;
