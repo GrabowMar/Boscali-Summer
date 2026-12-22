@@ -1,7 +1,9 @@
 using System;
 using BepInEx.Configuration;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Net;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Patches;
 using BoscaliSummer.Features.Support.Presentation;
 using BoscaliSummer.Features.Support.Runtime;
@@ -16,7 +18,6 @@ internal sealed class SupportModule : FeatureModule
     {
         typeof(CyberDetectScopePatch),
         typeof(CyberRadarRangePatch),
-        typeof(CyberLaunchMountPatch),
         typeof(CyberLaunchFirePatch),
         typeof(CyberShareBlockPatch),
         typeof(SofGroundUnitDisabledPatch),
@@ -59,6 +60,8 @@ internal sealed class SupportModule : FeatureModule
         opsService.RegisterHandler(new FiresOpsHandler());
         opsService.RegisterHandler(new SpaceOpsHandler());
         ctx.OnTeardown(opsService.TeardownReset);
+        UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled;
+        ctx.OnTeardown(() => UnitReportKilledPatch.AfterReport -= opsService.OnUnitKilled);
         ctx.OnTeardown(OpsTruckDrivePatch.Clear);
         ctx.OnTeardown(OpsPlacement.ResetFallbackCounter);
         ctx.OnTeardown(SpaceBundleCache.ResetCache);
@@ -88,9 +91,13 @@ internal sealed class SupportModule : FeatureModule
             ctx.OnTeardown(() => SupportMapMode.ReadSatellite = null);
             SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot;
             ctx.OnTeardown(() => SupportMapMode.ReadPlot = null);
-            ctx.AddMfdPage(new OpsSitesPanel(enabled));
+            ConfigEntry<KeyCode> callKey = settings.Key("CallKey", KeyCode.U,
+                "In flight: tap for the best OPS mission on your target, markpoint or contract, tap again for the next one, hold to send it.",
+                MfdStrings.Settings.OpsCallKey, "Tap: best OPS mission for your target, markpoint or contract. Tap again: the next one. Hold: send it.");
+            ctx.AddMfdPage(new OpsSitesPanel(enabled, callKey));
             ctx.AddSceneService<OpsMapLayer>(59);
             ctx.AddSceneService<OpsBaseVisual>(60);
+            ctx.AddSceneService<OpsCallKey>(61).Configure(callKey);
         }
     }
 }

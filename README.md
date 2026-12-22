@@ -93,6 +93,7 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 1. Choose **FOB → Place FOB**. Right-click level ground in friendly territory at least 2.5 km from airfields.
 2. Track trucks on the **FOB** tab. For wing training perks, build an **Aid Station** and then a **Flight School** under **Skill**.
 3. Flying earns you picks. Spend them in **Pilot → Authorizations** to unlock higher tiers of **Space**, **Cyber**, and **SOF**. **Fires** needs no authorization.
+4. In flight, select an enemy vehicle, building or ship and tap <kbd>U</kbd> to see which mission your FOB can send there. Tap again for the next one, or hold to send it. Your kills earn Operation Points for more missions.
 
 ## Misc and controls
 
@@ -104,6 +105,7 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 | Quick map | Hold <kbd>V</kbd>. Scroll to zoom. Press <kbd>N</kbd> for north-up. |
 | Autopilot | **Wing → Route → Draw**. Right-click to add waypoints, then choose **My autopilot → NAV**. |
 | Autoland | <kbd>C</kbd> → **Flight → Autoland** on supported aircraft. |
+| OPS call | Select an enemy vehicle, building or ship, tap <kbd>U</kbd> to choose a mission, and hold it to send. |
 | Target presets | Save up to 12 filter profiles in **Targets → Filter**. Assign favorites to <kbd>F6</kbd>, <kbd>F9</kbd>, and <kbd>F10</kbd>. |
 | Weather | As host, press <kbd>Ctrl</kbd> + <kbd>O</kbd> and try **Supercell day**. |
 | Reduced flashes | **Settings → This Pilot → Visuals → Reduced Flashes** |

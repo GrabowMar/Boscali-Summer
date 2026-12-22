@@ -42,32 +42,32 @@ internal sealed partial class OpsSitesPanel
             ? "Exact aimpoint · 300 m kinetic blast & crater (6s drop)"
             : "3-rod kinetic cluster · severs supply links (6s drop)",
         WarOpsActionId.JamRadar => d.Mode == 0
-            ? "6 km AoE · enemy radar -45%, +4s lock delay (45s)"
-            : "12 km AoE · wide-area radar jam burst (18s)",
+            ? "5 km AoE · enemy radar range -45%, slow tracks (45s)"
+            : "10 km AoE · wide-area radar jam burst (18s)",
         WarOpsActionId.CommsBlackout => d.Mode == 0
-            ? "5.5 km AoE · severs enemy C2 and datalink (35s)"
-            : "5.5 km AoE · cuts target + linked enemy sector (20s)",
+            ? "5 km AoE · severs enemy C2 and datalink (35s)"
+            : "5 km AoE · cuts target + linked enemy sector (20s)",
         WarOpsActionId.AdNetDown => d.Mode == 0
-            ? "6 km AoE · blocks enemy SAM/AAA launches (35s)"
-            : "6 km AoE · blocks SAMs + severs datalink (18s)",
+            ? "5 km AoE · blocks enemy SAM/AAA launches (35s)"
+            : "5 km AoE · blocks SAMs + severs datalink (18s)",
         WarOpsActionId.WatchPost => d.Mode == 0
-            ? "5.5 km AoE · SOF heli drops team, spots units (90s)"
-            : "8.3 km AoE · tracks moving ground patrols (120s)",
+            ? "5 km AoE · SOF heli drops team, spots units (240s)"
+            : "7.5 km AoE · tracks moving ground patrols (300s)",
         WarOpsActionId.Lase => d.Mode == 0
-            ? "4.5 km AoE · SOF laser-designates SAM or radar (40s)"
-            : "4.5 km AoE · SOF laser-designates moving armor (40s)",
+            ? "5 km AoE · SOF lases the top SAM or radar (150s)"
+            : "5 km AoE · SOF lases a moving vehicle first (150s)",
         WarOpsActionId.Sabotage => d.Mode == 0
             ? "5 km AoE · damages enemy site & cuts supply (50s)"
             : "5 km AoE · covert supply route raid (75s)",
         WarOpsActionId.Barrage => d.Mode == 0
-            ? "4 km AoE · 8-shell barrage suppresses zone (25s)"
-            : "3 km AoE · 4-shell rapid fire mission (14s)",
+            ? "5 km AoE · 8 shells at the marker or best group (25s)"
+            : "5 km AoE · 4 shells, short recovery (14s)",
         WarOpsActionId.SmokeEmp => d.Mode == 0
-            ? "6 km AoE · smoke & EMP degrades sensors (30s)"
-            : "3 km AoE · dense long-duration EMP screen (50s)",
+            ? "5 km AoE · blocks enemy sight, slows radar (30s)"
+            : "2.5 km AoE · same screen, holds longer (50s)",
         WarOpsActionId.PrecisionStrike => d.Mode == 0
-            ? "2.5 km AoE · guided round hits top SAM/radar (10s)"
-            : "1.2 km AoE · guided round strikes aimpoint (10s)",
+            ? "5 km AoE · guided round on the top SAM or radar"
+            : "Exact aimpoint · guided round on the marker",
         _ => d.EffectNote,
     };
 
@@ -76,16 +76,7 @@ internal sealed partial class OpsSitesPanel
         WarOpsActionId.ReconPass => d.Mode == 0 ? 9000f : 18000f,
         WarOpsActionId.MoverTracking => 12000f,
         WarOpsActionId.TungstenRod => 6000f,
-        WarOpsActionId.JamRadar => d.Mode == 0 ? 6000f : 12000f,
-        WarOpsActionId.CommsBlackout => 5500f,
-        WarOpsActionId.AdNetDown => 6000f,
-        WarOpsActionId.WatchPost => d.Mode == 0 ? 5500f : 8250f,
-        WarOpsActionId.Lase => 4500f,
-        WarOpsActionId.Sabotage => 5000f,
-        WarOpsActionId.Barrage => d.Mode == 0 ? 4000f : 3000f,
-        WarOpsActionId.SmokeEmp => d.Mode == 0 ? 6000f : 3000f,
-        WarOpsActionId.PrecisionStrike => d.Mode == 0 ? 2500f : 1200f,
-        _ => 5000f,
+        _ => OpsOrders.EffectRadiusM(in d, 0f), // a large sector widens it once the order names one
     };
 
     private void ChangeMode(int tab, int slot)

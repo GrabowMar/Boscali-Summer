@@ -236,7 +236,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             if (!fobTab && OpsDefinitions.FamilyOf(s.Kind) != family) continue;
             Project(factor, s.X, s.Z, out float cx, out float cy);
 
-            bool out_ = ownSite && Rolls(s.Kind) && Far(s.X, s.Z, own.X, own.Z);
+            bool out_ = s.Alive && ownSite && Rolls(s.Kind) && Far(s.X, s.Z, own.X, own.Z);
             if (out_)
             {
                 Project(factor, own.X, own.Z, out float bx, out float by);
@@ -246,6 +246,11 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             {
                 if (out_) DrawAsset(buf, s.Kind, cx, cy, px * 0.85f, Friendly);
                 continue;
+            }
+            if (s.ActiveUntil > gameTime)
+            {
+                hasAnimated = true;
+                DrawActiveMission(map, buf, in s, cx, cy, gameTime, factor, px);
             }
             if (!s.Alive)
             {
@@ -262,12 +267,6 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                     float alpha = s.Family == WarOpsFamily.Fires ? 0.28f : 0.34f;
                     Ring(buf, s.X, s.Z, reach, factor, 1.2f * px, famCol.WithAlpha(alpha), 56);
                 }
-            }
-
-            if (s.ActiveUntil > gameTime)
-            {
-                hasAnimated = true;
-                DrawActiveMission(map, buf, in s, cx, cy, gameTime, factor, px);
             }
 
             DrawAsset(buf, s.Kind, cx, cy, px, s.Phase == WarOpsSiteView.PhaseReady ? famCol : famCol.WithAlpha(0.48f));
@@ -364,7 +363,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
 
     private void DrawCyberMission(DynamicMap map, AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float tx, float ty, float gameTime, float factor, float px)
     {
-        float radiusM = s.ActiveAction == WarOpsActionId.JamRadar && s.Mode == 1 ? 12000f : 6000f;
+        float radiusM = s.TargetRadiusM;
         float rPx = WorldRadiusPx(radiusM, factor);
         Rgba col = s.ActiveAction == WarOpsActionId.AdNetDown ? Hostile : CyberInk;
 
@@ -423,23 +422,24 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             }
         }
 
-        string label = s.ActiveAction == WarOpsActionId.JamRadar ? "JAM"
+        string label = s.Stage == 1 ? "ROLLING" : s.ActiveAction == WarOpsActionId.JamRadar ? "JAM"
             : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD DOWN" : "BLACKOUT";
-        AddCallout(tx + 12f * px, ty + 10f * px, px, label + " · " + Clock(s.ActiveUntil - gameTime), col);
+        AddCallout(tx + 12f * px, ty + 10f * px, px, label + " · " + Left(in s, gameTime), col);
     }
+
+    /// <summary>Until it arrives, then the time left on target.</summary>
+    private static string Left(in WarOpsSiteView s, float gameTime) => Clock((s.EffectAt > gameTime ? s.EffectAt : s.ActiveUntil) - gameTime);
 
     private void DrawFiresMission(AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float tx, float ty, float gameTime, float factor, float px)
     {
-        float cepM = s.ActiveAction == WarOpsActionId.PrecisionStrike ? (s.Mode == 1 ? 1200f : 2500f)
-            : s.ActiveAction == WarOpsActionId.SmokeEmp ? (s.Mode == 1 ? 3000f : 6000f)
-            : (s.Mode == 1 ? 3000f : 4000f);
-        float cepPx = Mathf.Max(8f * px, WorldRadiusPx(cepM, factor));
+        float cepPx = Mathf.Max(8f * px, WorldRadiusPx(s.TargetRadiusM, factor));
+        bool coming = s.EffectAt > gameTime;
 
         if (s.Stage == 1)
         {
             AvStrokes.DashedLine(buf, cx, cy, tx, ty, 6f * px, 5f * px, 1.6f * px, FiresInk);
             AvStrokes.DashedRing(buf, tx, ty, cepPx, 20, 0.55f, 1.5f * px, FiresInk);
-            AddCallout(tx + 12f * px, ty + 10f * px, px, "ROLLING · " + Clock(s.ActiveUntil - gameTime), FiresInk);
+            AddCallout(tx + 12f * px, ty + 10f * px, px, "ROLLING · " + Left(in s, gameTime), FiresInk);
             return;
         }
 
@@ -448,14 +448,18 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             FillDisk(buf, tx, ty, cepPx, 18, Down.WithAlpha(0.18f));
             AvStrokes.DashedRing(buf, tx, ty, cepPx, 24, 0.6f, 1.8f * px, Aim);
             AvStrokes.DashedLine(buf, cx, cy, tx, ty, 7f * px, 5f * px, 1.5f * px, FiresInk.WithAlpha(0.7f));
-            AddCallout(tx + 12f * px, ty + 10f * px, px, "SMOKE/EMP · " + Clock(s.ActiveUntil - gameTime), Aim);
+            AddCallout(tx + 12f * px, ty + 10f * px, px, (coming ? "SPLASH · " : "SMOKE/EMP · ") + Left(in s, gameTime), Aim);
             return;
         }
 
         // Parabolic ballistic salvo arc + moving projectile pips
         float arcLift = Mathf.Clamp(Mathf.Sqrt((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy)) * 0.25f, 24f * px, 96f * px);
         float px0 = cx, py0 = cy;
-        for (int k = 1; k <= 18; k++)
+        int rounds = s.ActiveAction == WarOpsActionId.Barrage ? (s.Mode == 1 ? 4 : 8) : 1;
+        float age = Mathf.Max(0f, gameTime - s.ActiveFrom);
+        float flight = Mathf.Max(1.5f, s.EffectAt - s.ActiveFrom);
+        bool shooting = age < flight + rounds * 1.1f + 2f;
+        for (int k = 1; k <= 18 && shooting; k++)
         {
             float t = k / 18f;
             float x1 = Mathf.Lerp(cx, tx, t);
@@ -465,10 +469,6 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             px0 = x1; py0 = y1;
         }
 
-        int rounds = s.ActiveAction == WarOpsActionId.Barrage ? (s.Mode == 1 ? 4 : 8) : 1;
-        float age = Mathf.Max(0f, gameTime - s.ActiveFrom);
-        float duration = Mathf.Max(2f, s.ActiveUntil - s.ActiveFrom);
-        float flight = Mathf.Max(1.5f, duration - (rounds - 1) * 1.1f - 1.5f);
         for (int r = 0; r < rounds; r++)
         {
             float rt = (age - r * 1.1f) / flight;
@@ -493,15 +493,13 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         AvStrokes.Ring(buf, tx, ty, cepPx, 28, 2.2f * px, Casing);
         AvStrokes.Ring(buf, tx, ty, cepPx, 28, 1.4f * px, FiresInk);
         AvStrokes.Cross(buf, tx, ty, 5f * px, 1.5f * px, Aim);
-        string tag = s.ActiveAction == WarOpsActionId.PrecisionStrike ? "PRECISION · " : "BARRAGE · ";
-        AddCallout(tx + 12f * px, ty + 10f * px, px, tag + Clock(s.ActiveUntil - gameTime), FiresInk);
+        string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "PRECISION · " : "BARRAGE · ";
+        AddCallout(tx + 12f * px, ty + 10f * px, px, tag + Left(in s, gameTime), FiresInk);
     }
 
     private void DrawSofMission(AvQuadBuffer buf, in WarOpsSiteView s, float cx, float cy, float tx, float ty, float gameTime, float factor, float px)
     {
-        float aoeM = s.ActiveAction == WarOpsActionId.WatchPost && s.Mode == 1 ? 8250f
-            : s.ActiveAction == WarOpsActionId.Lase ? 4500f : 5500f;
-        float aoePx = Mathf.Max(10f * px, WorldRadiusPx(aoeM, factor));
+        float aoePx = Mathf.Max(10f * px, WorldRadiusPx(s.TargetRadiusM, factor));
 
         // Dashed stealth infiltration spline with waypoint diamonds
         Vector2 delta = new Vector2(tx - cx, ty - cy);
@@ -545,9 +543,9 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         AvStrokes.Bracket(buf, tx - 11f * px, ty - 11f * px, 22f * px, 22f * px, 6.5f * px, 1.5f * px, Aim);
         AvStrokes.Cross(buf, tx, ty, 4.5f * px, 1.3f * px, SofInk);
 
-        string tag = s.Stage == 1 ? "SOF INBOUND · " + Clock(s.ActiveUntil - gameTime)
-            : (s.ActiveAction == WarOpsActionId.Lase ? "LASE · " : s.ActiveAction == WarOpsActionId.Sabotage ? "SABOTAGE · " : "WATCH · ") + Clock(s.ActiveUntil - gameTime);
-        AddCallout(tx + 12f * px, ty + 10f * px, px, tag, SofInk);
+        string tag = s.Stage == 1 ? "SOF INBOUND · "
+            : s.ActiveAction == WarOpsActionId.Lase ? "LASE · " : s.ActiveAction == WarOpsActionId.Sabotage ? "SABOTAGE · " : "WATCH · ";
+        AddCallout(tx + 12f * px, ty + 10f * px, px, tag + Left(in s, gameTime), SofInk);
     }
 
     private void DrawAimReticle(

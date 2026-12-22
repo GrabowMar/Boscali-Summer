@@ -3,10 +3,9 @@ using NuclearOption.Networking;
 
 namespace BoscaliSummer.Core.State;
 
+/// <summary>An aircraft working as a flying command post: its pilot's OPS reach farther and cost less.</summary>
 internal static class CommandPlatform
 {
-    internal const float RangeFactor = 1.5f, CostFactor = .85f, CooldownFactor = .8f;
-
     internal static Func<Aircraft, bool> Provider;
 
     internal static bool Is(Aircraft aircraft) => aircraft != null && Provider != null && Provider(aircraft);
@@ -54,6 +53,18 @@ internal readonly struct OpsAimPreview
 
 internal static class SupportFrontState
 {
+    /// <summary>How the unique names of FOB vehicles, of a FOB's defenders and of SOF helicopters and teams begin.</summary>
+    internal const string TruckPrefix = "BS_OPS_TRK_", DefenderPrefix = "BS_OPS_DEF_", SofPrefix = "BS_SOF_";
+
+    /// <summary>A working part of a side's OPS: what a contract to hunt OPS is after.</summary>
+    internal static bool IsOpsAsset(Unit unit) => Named(unit, TruckPrefix) || Named(unit, SofPrefix);
+
+    /// <summary>A unit OPS put on the map and gives orders to, a FOB's defenders included. Holds for one whose wreck is gone.</summary>
+    internal static bool IsOpsUnit(Unit unit) => IsOpsAsset(unit) || Named(unit, DefenderPrefix);
+
+    private static bool Named(Unit unit, string prefix) =>
+        !ReferenceEquals(unit, null) && unit.UniqueName != null && unit.UniqueName.StartsWith(prefix, StringComparison.Ordinal);
+
     private static bool opsWithoutFob;
     private static Action<bool> setOpsWithoutFob;
     private static OpsAimPreview aimPreview;
@@ -84,14 +95,24 @@ internal static class SupportFrontState
         private static Func<int, string> perkLabel;
         private static Func<int, bool> perkArmed;
         private static Func<int, int> perkCooldown;
-        private static Action<int> perkPress;
+        private static Func<int, bool> perkPress;
 
         public static bool Available => perkCount != null;
         public static int PerkCount => perkCount != null ? perkCount() : 0;
         public static string PerkLabel(int index) => perkLabel != null ? perkLabel(index) : null;
         public static bool PerkArmed(int index) => perkArmed != null && perkArmed(index);
         public static int PerkCooldown(int index) => perkCooldown != null ? perkCooldown(index) : 0;
-        public static void PerkPress(int index) => perkPress?.Invoke(index);
+        public static bool PerkPress(int index) => perkPress != null && perkPress(index);
+
+        public static void Bind(
+            Func<int> count, Func<int, string> label, Func<int, bool> armed, Func<int, int> cooldown, Func<int, bool> press)
+        {
+            perkCount = count;
+            perkLabel = label;
+            perkArmed = armed;
+            perkCooldown = cooldown;
+            perkPress = press;
+        }
 
         public static void Unbind()
         {

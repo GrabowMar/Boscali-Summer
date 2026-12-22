@@ -374,6 +374,85 @@ internal static class OpsDomainTests
 
         });
 
+        TestRunner.Run("Missions cover at least 5 km, and shells take a time of flight a pilot can use", () =>
+        {
+            OpsDefinitions.TryGetAction(WarOpsActionId.JamRadar, out OpsActionDef jam);
+            TestRunner.AssertNear(OpsOrders.MinRadiusM, OpsOrders.EffectRadiusM(jam, 0f), 1e-3f, "a point with no zone");
+            TestRunner.AssertNear(OpsOrders.MinRadiusM, OpsOrders.EffectRadiusM(jam, 1500f), 1e-3f, "a small town");
+            TestRunner.AssertNear(8000f, OpsOrders.EffectRadiusM(jam, 8000f), 1e-3f, "a wide sector keeps its own size");
+            TestRunner.AssertNear(2f * OpsOrders.MinRadiusM, OpsOrders.EffectRadiusM(OpsOrders.Configure(jam, 1), 0f), 1e-3f, "the jam pulse doubles it");
+
+            foreach (OpsActionDef d in OpsDefinitions.AllActions)
+            {
+                bool shells = d.Family == WarOpsFamily.Fires;
+                foreach (float range in new[] { 0f, 9000f, d.RangeM })
+                {
+                    float s = OpsOrders.FlightSeconds(d.ActionId, range);
+                    TestRunner.Assert(shells ? s >= 8f && s <= 26f : s == 0f, $"{d.ActionId} over {range:0} m flies {s:0.0} s");
+                }
+                if (shells) TestRunner.Assert(OpsOrders.FlightSeconds(d.ActionId, d.RangeM) > OpsOrders.FlightSeconds(d.ActionId, 0f), $"{d.ActionId} takes longer to a far target");
+            }
+        });
+
+        TestRunner.Run("OpsPlanner spends a side's anti-satellite shot on the satellite of another side", () =>
+        {
+            // The service hands the planner each side's own sites, the others' apart.
+            var own = new List<OpsSiteRecord>
+            {
+                new OpsSiteRecord { Id = 4, Side = 1, Kind = WarOpsSiteKind.LaunchPad, Family = WarOpsFamily.Space, ZoneId = 1, Alive = true, Health01 = 1f, Tier = 3 },
+            };
+            var theirs = new List<OpsSiteRecord>
+            {
+                new OpsSiteRecord { Id = 9, Side = 2, Kind = WarOpsSiteKind.Satellite, Family = WarOpsFamily.Space, ZoneId = 2, Alive = true, Health01 = 1f },
+            };
+            var zones = new[]
+            {
+                new WarZoneView(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 0.8f, 1f, 0f),
+                new WarZoneView(2, "Bravo", WarZoneKind.Town, 6000f, 0f, 1500f, 2, 0, 0.7f, 1f, 0f),
+            };
+            var snap = new WarSnapshotView(1, 10f, zones, Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(),
+                Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(), Array.Empty<WarOffensiveView>(), Array.Empty<WarEffectView>());
+            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out _, out _, out _, out _), "no satellite in sight, nothing to shoot");
+            TestRunner.Assert(OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out WarOpsActionId act, out _, out _, out _, enemySites: theirs) &&
+                act == WarOpsActionId.AsatLaunch, "their satellite is a target");
+            theirs[0].Alive = false;
+            TestRunner.Assert(!OpsPlanner.TryPlanForOffensive(own, snap, 1, 1, 2, 100f, 10f, out _, out _, out _, out _, enemySites: theirs), "a dead one is not");
+        });
+
+        TestRunner.Run("OpsCall offers only missions that can hurt the target, and steps through the ones that can go", () =>
+        {
+            foreach (OpsAim aim in (OpsAim[])Enum.GetValues(typeof(OpsAim)))
+            {
+                WarOpsActionId[] missions = OpsCall.Missions(aim);
+                bool ship = aim == OpsAim.Ship || aim == OpsAim.RadarShip, radar = aim == OpsAim.Place || aim == OpsAim.Radar || aim == OpsAim.RadarShip;
+                TestRunner.Assert(missions.Length > 0, $"{aim} has a mission");
+                TestRunner.AssertEqual(missions.Length, new HashSet<WarOpsActionId>(missions).Count, $"{aim} lists each mission once");
+                foreach (WarOpsActionId id in missions)
+                {
+                    TestRunner.Assert(OpsDefinitions.TryGetAction(id, out OpsActionDef d) && d.Enabled, $"{aim}: {id} can be called");
+                    TestRunner.Assert(id != WarOpsActionId.TungstenRod, $"{aim}: the rod is released from the map only");
+                    TestRunner.Assert(!ship || d.Family != WarOpsFamily.Sof && id != WarOpsActionId.AdNetDown, $"{aim}: {id} does nothing to a ship");
+                    TestRunner.Assert(radar || id != WarOpsActionId.JamRadar, $"{aim}: there is no radar to jam");
+                }
+            }
+
+            foreach ((string others, int rounds, string expected) in new[] { ("", 8, "M"), ("ABC", 8, "MAMBMCM"), ("ABCDEFGH", 4, "MAMBCDEFGH") })
+            {
+                var targets = new List<char>(others);
+                OpsCall.FavourMark(targets, 'M', rounds);
+                TestRunner.AssertEqual(expected, new string(targets.ToArray()), $"{rounds} rounds, the mark and {others.Length} round it");
+            }
+
+            OpsQuote Q(string reason) => new OpsQuote(WarOpsActionId.Barrage, "X", 1f, reason);
+            var quotes = new List<OpsQuote> { Q("Cooldown 9s"), Q(null), Q("No FOB"), Q(null) };
+            TestRunner.AssertEqual(1, OpsCall.Next(quotes, -1), "opens on the first that can go");
+            TestRunner.AssertEqual(3, OpsCall.Next(quotes, 1), "steps over the ones that cannot");
+            TestRunner.AssertEqual(1, OpsCall.Next(quotes, 3), "goes round");
+            quotes = new List<OpsQuote> { Q("No FOB"), Q("No FOB") };
+            TestRunner.AssertEqual(0, OpsCall.Next(quotes, -1), "none can go: the best one, with its reason");
+            TestRunner.AssertEqual(0, OpsCall.Next(quotes, 0), "and it stays there");
+        });
+
         TestRunner.EndSuite();
     }
 

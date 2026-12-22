@@ -22,13 +22,16 @@ internal static class FiresMissileStartPatch
         try
         {
             string unique = __instance.UniqueName;
-            if (string.IsNullOrEmpty(unique)) return;
+            if (string.IsNullOrEmpty(unique) || unique.StartsWith(FiresOpsHandler.ChargePrefix, StringComparison.Ordinal)) return;
             if (unique.StartsWith(FiresOpsHandler.RodPrefix, StringComparison.Ordinal))
                 FiresVisuals.AttachRodDescent(__instance);
             else if (unique.StartsWith(FiresOpsHandler.BarragePrefix, StringComparison.Ordinal))
                 FiresVisuals.AttachShellTrail(__instance, isSmokeShell: false);
             else if (unique.StartsWith(FiresOpsHandler.SmokeEmpPrefix, StringComparison.Ordinal))
                 FiresVisuals.AttachShellTrail(__instance, isSmokeShell: true);
+            else return;
+            // The round starts above the gun; every machine sees it leave, not only the host.
+            FiresVisuals.TriggerBatteryFire(__instance.transform.position - Vector3.up * FiresOpsHandler.MuzzleUpM, __instance.transform.forward);
         }
         catch (Exception e) { PatchGuard.Report("Support.FiresMissileStart", e); }
     }
@@ -56,7 +59,12 @@ internal static class FiresMissileRpcDetonatePatch
             Vector3 world = relativeUnit != null ? relativeUnit.transform.TransformPoint(pos) : pos + Datum.origin.position;
             FiresVisuals.MarkDetonated(__instance);
             if (isRod) { armed = false; FiresVisuals.TriggerRodImpact(world); }
-            else if (isSmoke) { armed = false; FiresVisuals.TriggerSmokeEmp(world, __instance.NetworkHQ, FiresOpsHandler.ParseSmokeRadius(unique)); }
+            else if (isSmoke)
+            {
+                armed = false;
+                FiresOpsHandler.ParseSmoke(unique, out float seconds, out float radiusM);
+                FiresVisuals.TriggerSmokeEmp(world, __instance.NetworkHQ, radiusM, seconds);
+            }
             else FiresVisuals.TriggerBarrageImpact(world);
         }
         catch (Exception e) { PatchGuard.Report("Support.FiresRpcDetonate", e); }
@@ -84,8 +92,15 @@ internal static class FiresMissileAuthorityPatch
         if (__state == 0 || __instance == null || !__instance.disabled) return;
         try
         {
-            if (__state == 1) FiresBlast.Apply(__instance.transform.position, __instance.ownerID, 14000f, 85f, 280f);
-            else if (__state == 2) FiresBlast.Apply(__instance.transform.position, __instance.ownerID, 1800f, 35f, 95f);
+            Vector3 at = __instance.transform.position;
+            OpsService ops = OpsService.Active;
+            Func<Unit, float> scale = ops != null ? ops.ShellBlastScale : null;
+            if (__state == 2) FiresBlast.Apply(at, __instance.ownerID, 1800f, 35f, 95f, scale); // its own warhead does the FOB's share
+            else
+            {
+                FiresBlast.Apply(at, __instance.ownerID, 14000f, 85f, 280f, scale);
+                if (ops != null) ops.DamageFobs(at.ToGlobalPosition(), 1000f, __instance.ownerID, opsRound: true, minFortify: 0);
+            }
         }
         catch (Exception e) { PatchGuard.Report("Support.FiresDetonateAuthority", e); }
     }
@@ -122,7 +137,7 @@ internal static class FiresSmokeRadarRangePatch
 }
 internal static class FiresBlast
 {
-    private static readonly Collider[] hits = new Collider[256];
+    private static readonly Collider[] hits = new Collider[4096];
     private static readonly HashSet<IDamageable> damaged = new HashSet<IDamageable>();
     private static readonly HashSet<Rigidbody> pushed = new HashSet<Rigidbody>();
 

@@ -6,11 +6,14 @@ namespace BoscaliSummer.Features.Support.Domain;
 /// <summary>
 /// What a player's authorizations let their OPS base do. Grades 1-3 of a lane clear that lane's branch tier 1-3 to
 /// build and use (the Fires branch has no lane and is never gated); grades 4-6 are mastery upgrades to the lane's
-/// missions. One shared instance exists per grade triple, so two authorities are equal when they are the same object.
+/// missions. One shared instance exists per grade triple (and one more for it with <see cref="C2Up"/>), so two
+/// authorities are equal when they are the same object.
 /// </summary>
 internal sealed class OpsAuthority
 {
     private const int Grades = AuthorizationCatalog.MaximumDepth, Families = 4;
+    /// <summary>What a command aircraft with its mast up is worth. A satellite's footprint is what its camera sees, so Space keeps its reach.</summary>
+    public const float C2Reach = 1.5f, C2Cost = .85f, C2Cooldown = .8f;
     private static readonly OpsAuthority[] Table = BuildTable();
 
     /// <summary>A pilot with no picks: grade 1 everywhere, so tier 1 only.</summary>
@@ -25,18 +28,25 @@ internal sealed class OpsAuthority
     public readonly byte Space, Cyber, Sof;
     /// <summary>Modules the base holds beyond its core track's slots.</summary>
     public readonly int ExtraSlots;
+    /// <summary>The player is flying a command aircraft with its mast up.</summary>
+    public readonly bool C2Up;
 
     private readonly float[] cost = new float[Families], cooldown = new float[Families], range = new float[Families], duration = new float[Families];
     private string mastery;
+    private OpsAuthority withC2;
 
-    private OpsAuthority(int space, int cyber, int sof)
+    private OpsAuthority(int space, int cyber, int sof, bool c2 = false)
     {
+        C2Up = c2;
         Space = (byte)space;
         Cyber = (byte)cyber;
         Sof = (byte)sof;
         for (int family = 0; family < Families; family++)
         {
-            cost[family] = cooldown[family] = range[family] = duration[family] = 1f;
+            cost[family] = c2 ? C2Cost : 1f;
+            cooldown[family] = c2 ? C2Cooldown : 1f;
+            range[family] = c2 && family != (int)WarOpsFamily.Space ? C2Reach : 1f;
+            duration[family] = 1f;
             if (!TryLane((WarOpsFamily)family, out AuthLane lane)) continue;
             for (int grade = 1; grade <= Grade(lane); grade++)
             {
@@ -61,6 +71,9 @@ internal sealed class OpsAuthority
     /// <summary>The shared authority for these lane grades (each clamped to 1-6).</summary>
     public static OpsAuthority Of(int space, int cyber, int sof) =>
         Table[Index(Math.Clamp(space, 1, Grades), Math.Clamp(cyber, 1, Grades), Math.Clamp(sof, 1, Grades))];
+
+    /// <summary>The same grades with the player's command aircraft on the air.</summary>
+    public OpsAuthority WithC2() => C2Up ? this : withC2 ??= new OpsAuthority(Space, Cyber, Sof, c2: true);
 
     public int Grade(AuthLane lane) => lane == AuthLane.Space ? Space : lane == AuthLane.Cyber ? Cyber : Sof;
 

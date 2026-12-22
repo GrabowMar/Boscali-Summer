@@ -132,7 +132,7 @@ internal static class OpsDefinitions
             CommsBlackoutStat, WarEffectOp.Freeze, 0f, CommsBlackoutTag, "C2 and datalink cut", minTier: 2),
         new OpsActionDef(
             WarOpsActionId.Lase, WarOpsFamily.Sof, WarOpsSiteKind.SofCamp,
-            "SOF LASE", 16f, 40f, 45f, SofRangeM,
+            "SOF LASE", 16f, 150f, 45f, SofRangeM,
             StrikeAccuracyStat, WarEffectOp.Add, 0.35f, "sof_lase", "Team lases the best target", minTier: 2),
         new OpsActionDef(
             WarOpsActionId.Sabotage, WarOpsFamily.Sof, WarOpsSiteKind.SofCamp,
@@ -140,7 +140,7 @@ internal static class OpsDefinitions
             "supply", WarEffectOp.Multiply, 0.45f, "sof_sabotage", "Team cuts supply, hits a site", minTier: 3),
         new OpsActionDef(
             WarOpsActionId.WatchPost, WarOpsFamily.Sof, WarOpsSiteKind.SofCamp,
-            "WATCH POST", 12f, 90f, 60f, SofRangeM,
+            "WATCH POST", 12f, 240f, 60f, SofRangeM,
             EarlyWarningStat, WarEffectOp.Add, 1f, "sof_watch", "Team spots ground contacts", minTier: 1),
         new OpsActionDef(
             WarOpsActionId.TungstenRod, WarOpsFamily.Space, WarOpsSiteKind.LaunchPad,

@@ -19,7 +19,7 @@ internal static class CyberDetectScopePatch
     private static bool Prefix(TargetDetector __instance, Unit target, out Unit __state)
     {
         __state = null;
-        if (GameAccess.IsServer() && CyberOpsHandler.HasActiveBlackouts)
+        if (CyberOpsHandler.HasActiveBlackouts && GameAccess.IsServer())
         {
             __state = CyberShareContext.DetectingUnit;
             try
@@ -48,7 +48,7 @@ internal static class CyberDetectScopePatch
 
     private static Exception Finalizer(Exception __exception, Unit __state)
     {
-        if (GameAccess.IsServer() && CyberOpsHandler.HasActiveBlackouts)
+        if (CyberOpsHandler.HasActiveBlackouts && GameAccess.IsServer())
             CyberShareContext.DetectingUnit = __state;
         return __exception;
     }

@@ -61,28 +61,36 @@ internal static class HudBus
         }
     }
 
+    /// <summary>The channel for the answer to a key the pilot just pressed: one line at a time, ahead of every other notice.</summary>
+    public const string Prompt = "prompt";
+
     private const int MaxPending = 16;
     private static readonly Queue<PendingNotice> pending = new Queue<PendingNotice>(MaxPending);
 
     private static LineAcquirer acquirer;
     private static Action<string, HudTone, string, string> noticeSink;
     private static ScreenBoxReader screenBoxReader;
-    private static Func<bool> showsWingReader;
+    private static Func<bool> showsWingReader, showsNoticesReader;
 
     public static bool Bound => noticeSink != null || acquirer != null;
 
     public static bool ShowsWing => showsWingReader != null && showsWingReader();
 
+    /// <summary>Whether the mod's HUD has its notice line up. Otherwise the game's own report line has the word.</summary>
+    public static bool ShowsNotices => showsNoticesReader != null && showsNoticesReader();
+
     public static void Bind(
         LineAcquirer acquire,
         Action<string, HudTone, string, string> notice,
         ScreenBoxReader screenBox = null,
-        Func<bool> showsWing = null)
+        Func<bool> showsWing = null,
+        Func<bool> showsNotices = null)
     {
         acquirer = acquire;
         noticeSink = notice;
         screenBoxReader = screenBox;
         showsWingReader = showsWing;
+        showsNoticesReader = showsNotices;
 
         if (noticeSink != null)
         {
@@ -100,6 +108,7 @@ internal static class HudBus
         noticeSink = null;
         screenBoxReader = null;
         showsWingReader = null;
+        showsNoticesReader = null;
     }
 
     public static void Notice(string channel, HudTone tone, string text, string detail = null)

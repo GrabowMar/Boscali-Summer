@@ -618,7 +618,7 @@ internal sealed partial class WarSpineService
             int pid = (int)gv.persistentID.Id;
             if (ownedGroupPidScratch.Contains(pid)) continue;
             if (supplyLogistics.IsConvoyVehicle(gv.GetInstanceID())) continue;
-            if (generalTransit.IsGeneralUnit(gv)) continue;
+            if (generalTransit.IsGeneralUnit(gv) || SupportFrontState.IsOpsUnit(gv)) continue;
             if (gv.definition != null && WarBrigadeCatalog.IsExcludedVehicle(gv.definition.jsonKey)) continue;
 
             byte side = sideMap.SideOf(gv.NetworkHQ);

@@ -45,6 +45,9 @@ internal sealed partial class StatusPanel
         screenCorners.Find();
     }
 
+    /// <summary>The notice line is up, whatever the board itself shows.</summary>
+    public bool ShowsNotices { get; private set; }
+
     private void CornersFrame(bool alive, bool tick)
     {
         if (!(alive && Options.Corners && !cornersSuppressed && canvasRect != null)) { StandDownCorners(); return; }
@@ -70,6 +73,7 @@ internal sealed partial class StatusPanel
             try { PaintCorners(feedUp, mapUp); }
             catch (System.Exception e) { StandDownCorners(); PatchGuard.Report("Hud.Corners", e); }
         }
+        ShowsNotices = Options.ShowTicker;
         CueFrame(tick);
         PaintLeftShadow();
         PaintMapBackdrop(mapUp);
@@ -82,6 +86,7 @@ internal sealed partial class StatusPanel
 
     private void StandDownCorners()
     {
+        ShowsNotices = false;
         screenCorners.HidePlate(false);
         screenCorners.HideText(false);
         screenCorners.HideMapPlate(false);

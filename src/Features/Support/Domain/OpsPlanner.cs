@@ -27,6 +27,13 @@ internal sealed class OpsSiteRecord
     public float ActiveTargetX;
     public float ActiveTargetZ;
     public float ActiveTargetRadiusM;
+    /// <summary>See <see cref="WarOpsSiteView.EffectAt"/>.</summary>
+    public float EffectAt;
+    /// <summary>See <see cref="WarOpsSiteView.TargetUnit"/>.</summary>
+    public uint TargetUnit;
+    /// <summary>Host only: the OP its running mission cost, and what its guns have destroyed on it.</summary>
+    public float PaidOp;
+    public int Kills;
     /// <summary>Multi-step mission stage, see <see cref="WarOpsSiteView.Stage"/>.</summary>
     public byte Stage;
     /// <summary>The FOB branch's standing level (<see cref="OpsDoctrine"/>). The satellite counts as full tier.</summary>
@@ -41,7 +48,7 @@ internal sealed class OpsSiteRecord
         Id, Side, Kind, Family, ZoneId, X, Z, Health01, Alive, ActiveActionLabel,
         HasActiveAction ? ActiveUntilGameTime : 0f, CooldownUntilGameTime, rebuildAt, rebuildPriority,
         ActiveTargetX, ActiveTargetZ, HasActiveAction ? Stage : (byte)0, Tier, Phase, PhaseUntil,
-        ActiveAction, Mode, ActiveFrom);
+        ActiveAction, Mode, ActiveFrom, ActiveTargetRadiusM, HasActiveAction ? EffectAt : 0f, HasActiveAction ? TargetUnit : 0u);
 }
 
 internal static class OpsPlanner
@@ -272,7 +279,8 @@ internal static class OpsPlanner
         out float targetX,
         out float targetZ,
         float costFactor = 1f,
-        float[] familyCostFactor = null)
+        float[] familyCostFactor = null,
+        IReadOnlyList<OpsSiteRecord> enemySites = null) // when sites holds only the caller's own
     {
         actionId = default;
         resolvedZoneId = targetZoneId;
@@ -283,8 +291,8 @@ internal static class OpsPlanner
         if (!TryResolveTargetZone(snap, side, frontId, ref resolvedZoneId, out targetX, out targetZ, out WarZoneView targetZone))
             return false;
 
-        bool enemyHasSat = HasAliveEnemySiteKind(sites, side, WarOpsSiteKind.Satellite);
-        bool enemyHasOpsNear = HasAliveEnemySiteNear(sites, side, targetX, targetZ, 28000f);
+        bool enemyHasSat = HasAliveEnemySiteKind(enemySites ?? sites, side, WarOpsSiteKind.Satellite);
+        bool enemyHasOpsNear = HasAliveEnemySiteNear(enemySites ?? sites, side, targetX, targetZ, 28000f);
         int busyFamiliesMask = CollectBusyFamiliesMask(sites, side, gameTime);
         bool attackPhase = IsAttackPhaseOnFront(snap.Offensives, side, frontId);
 
@@ -461,7 +469,7 @@ internal static class OpsPlanner
         for (int i = 0; i < sites.Count; i++)
         {
             OpsSiteRecord s = sites[i];
-            if (s == null || s.Side == 0 || s.Side == side || !s.Alive) continue;
+            if (s == null || s.Side == 0 || s.Side == side || !s.Alive || s.Kind == WarOpsSiteKind.Satellite) continue;
             float dx = s.X - x;
             float dz = s.Z - z;
             if (dx * dx + dz * dz <= r2) return true;

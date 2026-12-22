@@ -1663,7 +1663,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             for (int i = 0; i < sites.Count; i++)
             {
                 if (sites[i].Side != localSide) continue;
-                seenSiteActions[sites[i].Id] = sites[i].ActiveActionLabel ?? string.Empty;
+                seenSiteActions[sites[i].Id] = OpsAtWork(sites[i]);
             }
         }
         else
@@ -1735,23 +1735,27 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             {
                 WarEffectView e = effects[i];
                 if (!seenEffectIds.Add(e.Id) || e.UntilGameTime <= snap.GameTime) continue;
-                if (!ShouldReportEffectToSide(in e, zones, localSide)) continue;
-                if (TryOpsChatter(e.Label ?? string.Empty, out string t, out string l))
-                    EmitJuice(now, "war:eff:" + e.Id, "ops", HudTone.Info, t, l, AvUiCue.Engage);
+                if (!ShouldReportEffectToSide(in e, zones, localSide, out bool ours)) continue;
+                if (TryOpsChatter(e.Label ?? string.Empty, ours, out string t, out string l))
+                    EmitJuice(now, "war:eff:" + e.Id, "ops", HudTone.Caution, t, l, ours ? AvUiCue.Engage : AvUiCue.Caution);
             }
             for (int i = 0; i < sites.Count; i++)
             {
                 WarOpsSiteView s = sites[i];
                 // FOW guard: never leak hostile OPS site activations onto friendly radio or HUD.
                 if (s.Side != localSide) continue;
-                string act = s.ActiveActionLabel ?? string.Empty;
-                if (seenSiteActions.TryGetValue(s.Id, out string prevAct) && !string.IsNullOrEmpty(act) && !string.Equals(act, prevAct, StringComparison.Ordinal))
-                    EmitJuice(now, "war:site:" + s.Id + ":" + act, "ops", HudTone.Info, "OPS ACTIVE: " + act.ToUpperInvariant(), s.Family.ToString().ToUpperInvariant() + " executing " + act + ".", AvUiCue.Engage);
+                string act = OpsAtWork(s);
+                // The pilot who called it hears from the FOB itself.
+                if (seenSiteActions.TryGetValue(s.Id, out string prevAct) && act.Length > 0 && !string.Equals(act, prevAct, StringComparison.Ordinal) && !WarState.OwnOpsSite(s.Id))
+                    EmitJuice(now, "war:site:" + s.Id + ":" + act, "ops", HudTone.Info, "OPS ACTIVE: " + act.ToUpperInvariant(), null, AvUiCue.Engage);
                 seenSiteActions[s.Id] = act;
             }
         }
         UpdatePilotZoneChip(in snap, localSide);
     }
+
+    /// <summary>The mission a site is carrying out; empty while its truck or team is still on the way.</summary>
+    private static string OpsAtWork(in WarOpsSiteView s) => s.Stage == 1 ? string.Empty : s.ActiveActionLabel;
 
     private static bool TryParseOpsSourceSide(string sourceId, out byte side)
     {
@@ -1767,12 +1771,14 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         return false;
     }
 
-    private static bool ShouldReportEffectToSide(in WarEffectView e, IReadOnlyList<WarZoneView> zones, byte localSide)
+    private static bool ShouldReportEffectToSide(in WarEffectView e, IReadOnlyList<WarZoneView> zones, byte localSide, out bool ours)
     {
+        ours = false;
         if (localSide == 0) return false;
         if (TryParseOpsSourceSide(e.SourceId, out byte actorSide))
         {
-            if (actorSide == localSide) return true;
+            ours = actorSide == localSide;
+            if (ours) return true;
             // Enemy op: only report overt effects hitting our own zone or side (never covert SOF recon/lase).
             string lbl = e.Label ?? string.Empty;
             if (lbl == "sof_watch" || lbl == "sof_lase" || lbl == "recon_odds" || lbl == "mover_strike")
@@ -1802,8 +1808,8 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
     private void EmitJuice(float now, string key, string channel, HudTone tone, string notice, string radioLine, AvUiCue cue)
     {
-        if (HudBus.Bound) HudBus.Notice(channel, tone, notice, null);
-        if (ChatterBus.Active)
+        if (notice != null && HudBus.Bound) HudBus.Notice(channel, tone, notice, null);
+        if (radioLine != null && ChatterBus.Active)
         {
             ChatterSpeaker spk = ChatterBus.Station(ChatterNet.Command, "COMMAND");
             if (spk != null) ChatterBus.Say(spk, key, radioLine, ChatterPriority.Tactical);
@@ -1811,24 +1817,25 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         if (now >= nextSoundAt) { nextSoundAt = now + 2.0f; AvUiSound.Play(cue); }
     }
 
-    private static bool TryOpsChatter(string tag, out string title, out string line)
+    /// <summary>What COMMAND says of an ability: a radio line for the side that called it, a warning as well for the side under it.</summary>
+    private static bool TryOpsChatter(string tag, bool ours, out string notice, out string line)
     {
-        (title, line) = tag switch
+        (notice, line) = tag switch
         {
-            "barrage" => ("ARTILLERY BARRAGE", "Steel rain inbound on target grid."),
-            "precision_strike" => ("PRECISION STRIKE", "Guided strike inbound on target grid."),
-            "tungsten_rod" => ("ORBITAL ROD STRIKE", "Kinetic penetrator inbound on target grid."),
-            "smoke_emp" => ("SMOKE / EMP BURST", "EMP screen deployed over grid."),
-            "asat_launch" => ("ASAT INTERCEPT LAUNCH", "Anti-satellite interceptor away."),
-            "radar_jam" => ("CYBER RADAR JAMMING", "Hostile search radars degraded."),
-            "ad_net_down" => ("AD NET COMPROMISED", "Enemy SAM datalink disrupted."),
-            "comms_blackout" => ("COMMS BLACKOUT", "Enemy C2 frequencies jammed."),
-            "sof_lase" => ("SOF LASER MARK", "Ground team lasing target."),
-            "sof_sabotage" => ("SOF SABOTAGE", "Special forces hit enemy logistics."),
-            "sof_watch" => ("SOF WATCH POST", "Forward recon team on station."),
-            _ => (string.Empty, string.Empty),
+            "barrage" => ours ? (null, "Steel rain inbound on target grid.") : ("INCOMING ARTILLERY", "Shells inbound on our line. Heads down."),
+            "precision_strike" => ours ? (null, "Guided strike inbound on target grid.") : ("INCOMING GUIDED ROUND", "Guided round inbound on our line."),
+            "orbital_rod" => ours ? (null, "Rod impact on target grid.") : ("ORBITAL ROD IMPACT", "Orbital strike on our line."),
+            "smoke_emp" => ours ? (null, "EMP screen going up over grid.") : ("INCOMING SMOKE / EMP", "EMP round inbound. Sensors are going out."),
+            "asat_launch" => (null, ours ? "Hostile satellite is down." : "We lost the satellite."),
+            "radar_jam" => ours ? (null, "Music on. Hostile radars degraded.") : ("RADARS JAMMED", "Our radars are jammed. Fly on eyes."),
+            "ad_net_down" => ours ? (null, "Enemy SAM net is down.") : ("AIR DEFENSE NET DOWN", "Our SAM net is down. No launches."),
+            "comms_blackout" => ours ? (null, "Enemy C2 is off the air.") : ("COMMS BLACKOUT", "Datalink is out in that sector."),
+            "sof_lase" => (null, "Ground team lasing target."),
+            "sof_sabotage" => ours ? (null, "Special forces hit enemy logistics.") : ("SABOTAGE", "Saboteurs hit our supply."),
+            "sof_watch" => (null, "Forward recon team on station."),
+            _ => ((string)null, (string)null),
         };
-        return title.Length > 0;
+        return line != null;
     }
 
     private void ReleaseZoneChip()

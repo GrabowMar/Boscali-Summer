@@ -78,23 +78,23 @@ internal struct ObjectiveScope
     public AirDefenceRing[] Rings;
 }
 
-internal enum StrikeKind : byte { Rod, Prsm, Cruise, Emp, Decoy }
+internal enum StrikeKind : byte { Rod, Precision, Barrage, Emp }
 
 internal enum PerkFront : byte { Space, Cyber, Sof, Fires }
 
 internal enum PerkPhase : byte { Cooling, Ready, Armed }
 
-internal enum ChainNodeKind : byte { Radar, SamC2, Relay, Uplink, DataCenter }
-
 internal struct StrikeTrack
 {
     public int Id;
     public StrikeKind Kind;
+    /// <summary>Seconds to the first impact; negative once it is down.</summary>
     public float Eta;
+    /// <summary>Seconds from the shot to the impact; 0 while the launcher is still driving out.</summary>
     public float Lead;
+    /// <summary>Seconds the effect lasts after the impact.</summary>
     public float Linger;
     public float RangeM, BearingDeg;
-    public int Legs;
     public float RadiusM;
     public string Target;
 }
@@ -116,23 +116,11 @@ internal struct StrikeScope
 
     public bool SatOpen, SatCamera;
     public float SatLeft, SatTotal;
-    public int SatContacts;
 
-    public bool CyberLive, CyberHopping;
-    public int ChainCount, ChainHeld;
-    public ChainNodeKind[] Chain;
-    public float HopProgress, HopLeft;
-
-    public float Trace;
-
-    public bool HasAlloc;
-    public float Alloc;
-    public int RodCost;
-    public float[] AllocCosts;
-    public int AllocCostCount;
-
-    public bool HasBird;
-    public float BirdFuel;
+    /// <summary>The jam or net attack: seconds until it comes on (0 or less = on), seconds left, and its circle as seen from the aircraft.</summary>
+    public bool CyberLive;
+    public string CyberName;
+    public float CyberEta, CyberLeft, CyberTotal, CyberRadiusM, CyberRangeM, CyberBearingDeg;
 
     public bool HasSof;
     public float SofLeft, SofTotal;

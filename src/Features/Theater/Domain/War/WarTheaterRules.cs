@@ -815,11 +815,12 @@ internal static class WarTheaterRules
         }
     }
 
-    public static void EmitOpsContract(WarModel model, byte emitterSide, int zoneId, string sourceLabel)
+    public static void EmitOpsContract(WarModel model, byte emitterSide, int zoneId, string sourceLabel, float launcherX = float.NaN, float launcherZ = float.NaN)
     {
         if (model == null || !model.HasGraph || !model.TryGetZone(zoneId, out Zone z)) return;
         string lbl = string.IsNullOrWhiteSpace(sourceLabel) ? "EW Site" : sourceLabel;
         bool space = IsSpaceOrSof(lbl);
+        bool located = float.IsFinite(launcherX) && float.IsFinite(launcherZ); // else all anyone has is the sector it hits
         List<byte> sides = tEventSides ??= new List<byte>(4);
         CollectSidesInto(model, sides);
         for (int sIdx = 0; sIdx < sides.Count; sIdx++)
@@ -829,8 +830,8 @@ internal static class WarTheaterRules
             string tag = $"ops_alert:{emitterSide}:{zoneId}:{lbl}";
             if (!HasTag(model, s, tag) && !HasOpsContractForZone(model, s, zoneId))
                 AddContract(model, s, space ? WarContractKind.InterceptAsatSof : WarContractKind.HuntOps, zoneId, 0, 0, tag,
-                    space ? $"Intercept {lbl} ({z.Name})" : $"Hunt {lbl} ({z.Name})", $"Hostile {lbl} active near {z.Name}.",
-                    z.Name, z.X, z.Z, 3500f, 1000, 100, model.GameTime + 360f);
+                    space ? $"Intercept {lbl} ({z.Name})" : $"Hunt {lbl} ({z.Name})", located ? $"Hostile {lbl} striking {z.Name}. Kill it at its firing point." : $"Hostile {lbl} active near {z.Name}.",
+                    z.Name, located ? launcherX : z.X, located ? launcherZ : z.Z, 3500f, 1000, 100, model.GameTime + 360f);
         }
     }
 
@@ -856,7 +857,7 @@ internal static class WarTheaterRules
         text.IndexOf("sof", StringComparison.OrdinalIgnoreCase) >= 0 ||
         text.IndexOf("pad", StringComparison.OrdinalIgnoreCase) >= 0;
 
-    private static bool TryParseOpsEmitterSide(string sourceId, out byte emitterSide)
+    internal static bool TryParseOpsEmitterSide(string sourceId, out byte emitterSide)
     {
         emitterSide = 0;
         if (string.IsNullOrEmpty(sourceId) || !sourceId.StartsWith("ops:", StringComparison.Ordinal)) return false;
@@ -877,6 +878,23 @@ internal static class WarTheaterRules
         }
         return false;
     }
+
+    /// <summary>The side's open hunt for an OPS vehicle nearest to this spot: a launcher's hunt marks its firing point.</summary>
+    internal static WarContract NearestHunt(WarModel m, byte side, float x, float z)
+    {
+        WarContract best = null;
+        float nearest = float.MaxValue;
+        for (int i = 0; i < m.Contracts.Count; i++)
+        {
+            WarContract c = m.Contracts[i];
+            if (c.Side != side || c.Status == WarContractStatus.Completed ||
+                c.Kind != WarContractKind.HuntOps && c.Kind != WarContractKind.InterceptAsatSof) continue;
+            float dx = c.X - x, dz = c.Z - z, d = dx * dx + dz * dz;
+            if (d < nearest) { nearest = d; best = c; }
+        }
+        return best;
+    }
+
     private static void AddContract(WarModel m, byte side, WarContractKind kind, int zid, int fid, int lid, string tag,
         string title, string detail, string tname, float x, float z, float rad, int money, int xp, float exp) =>
         m.UpsertContract(new WarContract(m.AllocateContractId(), side, kind, zid, fid, lid, tag, title, detail, tname,

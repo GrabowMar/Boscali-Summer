@@ -13,19 +13,16 @@ internal sealed partial class StrikePage : ScopePageBase
     private struct Memo
     {
         public int Id;
-        public bool Close, Flying, Landed;
+        public bool Close;
     }
 
     private StrikeScope d;
-    private bool live, strip, primed, danger;
+    private bool live, strip, moving, danger;
     private float now;
     private readonly Memo[] memos = new Memo[Remembered];
     private int memoNext;
-    private float lastTrace, heldAt = float.NegativeInfinity;
-    private int lastHeld;
-    private readonly float[] allocTicks = new float[4];
-    private string headlineText, rodSub;
-    private int headlineKey = -1, rodSubCost = -1;
+    private string headlineText;
+    private int headlineKey = -1;
     private ScopeTone headlineTone;
     private bool headlineFlash;
 
@@ -37,7 +34,8 @@ internal sealed partial class StrikePage : ScopePageBase
 
     public override string IdleHint => MfdStrings.Scope.StrikeIdleHint;
 
-    public override bool Fast => live;
+    // A full repaint costs over a millisecond: only a round in the air needs more than the countdown's own pace.
+    public override bool Fast => live && moving;
 
     public override bool HasStrip => strip;
 
@@ -51,12 +49,15 @@ internal sealed partial class StrikePage : ScopePageBase
         for (int i = 0; i < d.PerkCount; i++) live |= d.Perks[i].State == PerkPhase.Armed;
         if (!live) { Forget(); return false; }
         strip = d.PerkCount > 0;
-        danger = false;
-        for (int i = 0; i < d.TrackCount; i++) danger |= StrikeMath.Close(d.Tracks[i]);
+        danger = moving = false;
+        for (int i = 0; i < d.TrackCount; i++)
+        {
+            danger |= StrikeMath.Close(d.Tracks[i]);
+            moving |= StrikeMath.Moving(d.Tracks[i]);
+        }
 
         Edges(env);
         ReadHeadline();
-        primed = true;
         return true;
     }
 
@@ -74,10 +75,8 @@ internal sealed partial class StrikePage : ScopePageBase
 
     private void Forget()
     {
-        live = strip = primed = danger = false;
+        live = strip = moving = danger = false;
         Array.Clear(memos, 0, memos.Length);
-        lastTrace = 0f;
-        lastHeld = 0;
     }
 
     private ref Memo MemoOf(int id)
@@ -95,31 +94,14 @@ internal sealed partial class StrikePage : ScopePageBase
         {
             StrikeTrack t = d.Tracks[i];
             ref Memo m = ref MemoOf(t.Id);
-            if (StrikeMath.Close(t) && t.Eta <= 15f && !m.Close)
+            if (!StrikeMath.InFlight(t)) m.Close = false; // the same guns may fire again
+            else if (StrikeMath.Close(t) && t.Eta <= 15f && !m.Close)
             {
                 m.Close = true;
                 env.Notice?.Invoke("ops", HudTone.Warning, "DANGER CLOSE. " + OpsScopeWords.Short(t.Kind) + " IMPACT T-" + (int)Math.Ceiling(t.Eta) + "S",
                     ScopeStr.Distance("", t.RangeM, env.Units, 12).ToString());
             }
-            if (StrikeMath.InFlight(t)) m.Flying = true;
-            else if (m.Flying && !m.Landed)
-            {
-                m.Landed = true;
-                env.Notice?.Invoke("ops", HudTone.Info, OpsScopeWords.Short(t.Kind) + " IMPACT", ScopeStr.Distance("", t.RangeM, env.Units, 12).ToString());
-            }
         }
-
-        if (d.CyberLive)
-        {
-            if (primed && lastTrace < StrikeMath.TraceCaution && d.Trace >= StrikeMath.TraceCaution && d.Trace < StrikeMath.TraceWarning)
-                env.Notice?.Invoke("cyber", HudTone.Caution, "TRACE " + (int)d.Trace + "%. HOLD OR BURN AT 100", null);
-            if (primed && lastTrace < StrikeMath.TraceWarning && d.Trace >= StrikeMath.TraceWarning)
-                env.Notice?.Invoke("cyber", HudTone.Warning, "TRACE " + (int)d.Trace + "%. DROP OR BE TRACED", null);
-            if (primed && d.ChainHeld > lastHeld) heldAt = now;
-            lastTrace = d.Trace;
-            lastHeld = d.ChainHeld;
-        }
-        else { lastTrace = 0f; lastHeld = 0; }
     }
 
     private void ReadHeadline()
@@ -163,23 +145,16 @@ internal sealed partial class StrikePage : ScopePageBase
         }
         else if (d.CyberLive)
         {
-            int trace = (int)d.Trace;
-            tone = StrikeMath.TraceTone(d.Trace);
-            if (tone == Ink) tone = Hi;
-            if (tone != Hi) { key = 6000000 + trace; if (key != headlineKey) text = ScopeStr.Cat(MfdStrings.Scope.TracePrefix, trace, "%").ToString(); }
-            else if (d.CyberHopping)
-            {
-                int n = (int)Math.Ceiling(d.HopLeft);
-                key = 7000000 + n;
-                if (key != headlineKey) text = ScopeStr.Cat(MfdStrings.Scope.HopPrefix, n, MfdStrings.Scope.S).ToString();
-            }
-            else { key = 8000000; text = MfdStrings.Scope.Holding; }
+            int n = (int)Math.Ceiling(d.CyberLeft);
+            key = 6000000 + n;
+            if (key != headlineKey) text = ScopeStr.Cat(MfdStrings.Scope.CyberPrefix, n, MfdStrings.Scope.S).ToString();
+            tone = d.CyberEta <= 0f && d.CyberLeft < StrikeMath.CyberLateS ? Amber : Hi;
         }
         else
         {
             key = 9000000;
-            text = MfdStrings.Scope.Armed;
-            for (int i = 0; i < d.PerkCount; i++) if (d.Perks[i].State == PerkPhase.Armed) { key += i + 1; text = key == headlineKey ? null : MfdStrings.Scope.ArmedFormat(d.Perks[i].Name); break; }
+            text = MfdStrings.Scope.Active;
+            for (int i = 0; i < d.PerkCount; i++) if (d.Perks[i].State == PerkPhase.Armed) { key += i + 1; text = key == headlineKey ? null : MfdStrings.Scope.ActiveFormat(d.Perks[i].Name); break; }
         }
 
         headlineText = text ?? headlineText;
@@ -196,19 +171,6 @@ internal sealed partial class StrikePage : ScopePageBase
     {
         if (!live) return 0;
         int n = 0;
-        if (d.HasAlloc)
-        {
-            if (d.RodCost != rodSubCost) { rodSubCost = d.RodCost; rodSub = ScopeStr.Cat(MfdStrings.Scope.RodPrefix, d.RodCost).ToString(); }
-            int ticks = Math.Min(d.AllocCostCount, allocTicks.Length);
-            for (int i = 0; i < ticks; i++) allocTicks[i] = d.AllocCosts[i] / StrikeMath.AllocFull;
-            into[n++] = new GaugeSpec
-            {
-                Id = "alloc", Label = MfdStrings.Scope.Alloc, Kind = GaugeKind.Bar, Value = d.Alloc / StrikeMath.AllocFull, Text = ScopeStr.Int((int)d.Alloc), Sub = d.RodCost > 0 ? rodSub : null,
-                Tone = d.RodCost <= 0 || d.Alloc >= d.RodCost ? Ink : Dim, Ticks = allocTicks, TickCount = ticks, TickTone = Dim,
-            };
-        }
-        if (d.HasBird)
-            into[n++] = new GaugeSpec { Id = "bird", Label = MfdStrings.Scope.Bird, Kind = GaugeKind.Arc, Value = d.BirdFuel, Text = ScopeStr.Pct((int)Math.Round(d.BirdFuel * 100f)), Sub = "KINETIC", Tone = d.BirdFuel <= 0.25f ? Amber : Ink };
         if (d.HasSof)
             into[n++] = new GaugeSpec
             {

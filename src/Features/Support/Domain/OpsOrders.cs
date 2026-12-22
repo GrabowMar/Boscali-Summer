@@ -9,6 +9,8 @@ internal static class OpsOrders
 {
     public const float DropSeconds = 6f;
     public const float ArmSeconds = 1.5f;
+    /// <summary>Least reach of an area mission: a sector is often smaller than what a salvo or a jammer covers.</summary>
+    public const float MinRadiusM = 5000f;
 
     public static bool Valid(WarOpsActionId action, byte mode) =>
         OpsDefinitions.TryGetAction(action, out _) && (mode == 0 || mode == 1 && action != WarOpsActionId.AsatLaunch);
@@ -29,8 +31,8 @@ internal static class OpsOrders
             WarOpsActionId.JamRadar => Alt(12, 18, 30, "Brief pulse with double coverage"),
             WarOpsActionId.CommsBlackout => Alt(34, 20, 75, "Also cut a linked enemy sector"),
             WarOpsActionId.AdNetDown => Alt(48, 18, 85, "Cut both launch and data services"),
-            WarOpsActionId.WatchPost => Alt(15, 120, 80, "Report moving patrols over a wider area"),
-            WarOpsActionId.Lase => Alt(16, 40, 45, "Prioritize moving ground vehicles"),
+            WarOpsActionId.WatchPost => Alt(15, 300, 80, "Report moving patrols over a wider area"),
+            WarOpsActionId.Lase => Alt(16, 150, 45, "Prioritize moving ground vehicles"),
             WarOpsActionId.Sabotage => Alt(24, 75, 80, "Cut supply routes only, spare the site", 0.30f),
             WarOpsActionId.Barrage => Alt(12, 14, 30, "Four rounds with a shorter recovery", -0.10f),
             WarOpsActionId.SmokeEmp => Alt(20, 50, 60, "Smaller, longer lasting screen"),
@@ -50,6 +52,17 @@ internal static class OpsOrders
             _ => radius,
         };
     }
+
+    /// <summary>The area an order works on around its aim point, as the host applies it and the panel draws it.</summary>
+    public static float EffectRadiusM(in OpsActionDef def, float zoneRadiusM) => Radius(def, MathF.Max(zoneRadiusM, MinRadiusM));
+
+    /// <summary>How long a Fires mission's rounds are in the air (mean ground speed 900 m/s, guided 1100); 0 when it fires none.</summary>
+    public static float FlightSeconds(WarOpsActionId action, float rangeM) => action switch
+    {
+        WarOpsActionId.Barrage or WarOpsActionId.SmokeEmp => Math.Clamp(rangeM / 900f, 8f, 26f),
+        WarOpsActionId.PrecisionStrike => Math.Clamp(rangeM / 1100f, 8f, 26f),
+        _ => 0f,
+    };
 
     // The nearest connected enemy sector is the second node in a relay blackout. Stable id breaks distance ties.
     public static bool TryRelay(in WarSnapshotView snap, byte side, in WarZoneView origin, out WarZoneView relay)

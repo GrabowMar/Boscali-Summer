@@ -370,7 +370,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         }
         // The pad owns the paid action, leaving the imager free to track during the drop.
         ctx.Site.Stage = 1;
-        ctx.Site.ActiveUntilGameTime = ctx.GameTime + OpsOrders.DropSeconds + ctx.Def.DurationS;
+        ctx.Site.EffectAt = ctx.GameTime + OpsOrders.DropSeconds;
+        ctx.Site.ActiveUntilGameTime = ctx.Site.EffectAt + ctx.Def.DurationS;
         hasFallingDrop = true;
         string rodLabel = ctx.Def.Mode == 1 ? "Starfall 3-rod salvo" : "Tungsten Rod";
         sentence = $"{rodLabel} released · impact in {OpsOrders.DropSeconds:0}s";
@@ -500,8 +501,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         float peak = isStarfall ? 6500f : 16000f;
         float coreR = isStarfall ? 55f : 95f;
         float maxR = isStarfall ? 175f : 300f;
-        FiresBlast.Apply(localGround, ownerId, peak, coreR, maxR, ops.GetFobDamageMultiplier);
-        ops.ApplyKineticImpactToFobs(globalGround, ownerId, isStarfall);
+        FiresBlast.Apply(localGround, ownerId, peak, coreR, maxR, ops.RodBlastScale);
+        ops.DamageFobs(globalGround, isStarfall ? 400f : 1800f, ownerId, opsRound: true, minFortify: 1);
     }
 
     // ---- Instant Footprint-Bound Recon & GMTI Sweeps ----
@@ -937,7 +938,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             return;
         }
         float denialS = OpsDefinitions.TryGetAction(WarOpsActionId.AsatLaunch, out OpsActionDef def) ? def.DurationS : 45f;
-        KillSatellite(side, sat.Side, "asat79:" + side, denialS, WarState.GameTime);
+        KillSatellite(side, sat.Side, "ops:" + side + ":asat79", denialS, WarState.GameTime);
     }
 
     private void KillSatellite(byte attackerSide, byte enemySide, string sourceId, float denialS, float gameTime)

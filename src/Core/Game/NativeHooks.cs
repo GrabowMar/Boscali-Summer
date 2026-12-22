@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using Cysharp.Threading.Tasks;
+using BoscaliSummer.Core.Diagnostics;
 using HarmonyLib;
 using NuclearOption.SceneLoading;
 using UnityEngine;
@@ -33,7 +34,16 @@ internal static class UnitReportKilledPatch
     private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitReportKilled;
     private static bool Prepare() => TargetMethod() != null;
 
-    private static void Postfix(Unit __instance) => AfterReport?.Invoke(__instance);
+    private static void Postfix(Unit __instance)
+    {
+        if (AfterReport == null) return;
+        // One listener's fault must not cost the others the kill, or the game the rest of its own handling.
+        foreach (Action<Unit> listener in AfterReport.GetInvocationList())
+        {
+            try { listener(__instance); }
+            catch (Exception e) { PatchGuard.Report("Core.UnitReportKilled", e); }
+        }
+    }
 }
 
 [HarmonyPatch(typeof(ThreatItem), nameof(ThreatItem.FoundIcon))]

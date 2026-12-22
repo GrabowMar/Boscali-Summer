@@ -897,7 +897,7 @@ internal static class WarSpineTests
                     model.AddOrUpdateEffect(new Effect(eid, spec.SourceId, spec.TargetKind, spec.TargetId, spec.Stat, spec.Op, spec.Factor, spec.UntilGameTime, spec.Label));
                 },
                 sourceId => model.RemoveEffectsBySource(sourceId),
-                (side, zoneId, label) => { });
+                (side, zoneId, label, x, z) => { });
 
             int aiCalls = 0;
             WarState.RegisterAiOpsPlanner((side, frontId, targetZoneId) =>
@@ -1080,6 +1080,15 @@ internal static class WarSpineTests
             WarTheaterRules.TickContracts(model);
             TestRunner.Assert(model.Contracts.Count > 0, "Contracts generated for fronts and enemy OPS");
 
+            // A kill completes the hunt nearest to it, whichever sector the launcher was firing at.
+            WarTheaterRules.EmitOpsContract(model, 2, 2, "Artillery", 21000f, 500f);
+            WarContract near = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f);
+            TestRunner.Assert(near != null && near.X == 21000f && near.Kind == WarContractKind.HuntOps, "the hunt marked nearest to the kill");
+            near.Status = WarContractStatus.Completed;
+            WarContract next = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f);
+            TestRunner.Assert(next != null && next.Id != near.Id && next.Kind == WarContractKind.InterceptAsatSof, "a hunt already done is passed over");
+            TestRunner.Assert(WarTheaterRules.NearestHunt(model, 2, 20000f, 0f) == null, "the side that called the mission has no hunt for it");
+
             model.EmitBattleFlare(5000f, 0f, 2, 1, 20f);
             TestRunner.AssertEqual(1, model.Flares.Count, "Battle flare emitted");
 
@@ -1192,6 +1201,32 @@ internal static class WarSpineTests
             }
             TestRunner.AssertEqual(1, opsCount, "TickContracts + EmitOpsContract deduplicate per-zone OPS contracts");
             TestRunner.Assert(sawIntercept, "hostile SOF tag classifies as InterceptAsatSof");
+        });
+
+        TestRunner.Run("A hunt contract marks the launcher that gave itself away, else only the sector it hits", () =>
+        {
+            WarContract Hunt(float x, float z)
+            {
+                var model = new WarModel();
+                model.SetGraph(
+                    new[]
+                    {
+                        new Zone(1, "Alpha", WarZoneKind.Airbase, 500f, 700f, owner: 1, strength: 0.70f, supply: 1f),
+                        new Zone(2, "Bravo", WarZoneKind.Town, 6000f, 0f, owner: 2, strength: 0.70f, supply: 1f),
+                    },
+                    new[] { new Link(1, 1, 2) },
+                    gameTime: 10f);
+                WarTheaterRules.EmitOpsContract(model, emitterSide: 2, zoneId: 1, sourceLabel: "ARTILLERY", x, z);
+                WarContract hunt = null;
+                foreach (WarContract c in model.Contracts) if (c.Kind == WarContractKind.HuntOps) hunt = c;
+                TestRunner.Assert(hunt != null && hunt.Side == 1, "the side under fire gets the hunt");
+                return hunt;
+            }
+
+            WarContract seen = Hunt(9000f, -4000f);
+            TestRunner.Assert(seen.X == 9000f && seen.Z == -4000f, "marked where the truck stands");
+            WarContract unseen = Hunt(float.NaN, float.NaN);
+            TestRunner.Assert(unseen.X == 500f && unseen.Z == 700f, "nothing seen: the sector it hits");
         });
 
         TestRunner.Run("WarIntel groups modifiers by source, folds local ones, tallies forces and orders offensives", () =>

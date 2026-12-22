@@ -122,9 +122,7 @@ internal sealed class OpsTerrain : IOpsGround
         float wz = oz - x * s + z * c;
         if (GameAssets.i == null ||
             !PathfindingAgent.RaycastTerrain(new GlobalPosition(wx, 0f, wz), out RaycastHit hit) ||
-            hit.collider == null ||
-            hit.collider.sharedMaterial != GameAssets.i.terrainMaterial ||
-            hit.collider.name == "surface")
+            !IsTerrain(hit.collider))
         {
             y = 0f;
             return false;
@@ -132,6 +130,20 @@ internal sealed class OpsTerrain : IOpsGround
 
         y = hit.point.ToGlobalPosition().y;
         return true;
+    }
+
+    private static Collider lastHit;
+    private static bool lastHitIsTerrain;
+
+    // Reading a collider's name builds a new string every time, and neighbouring rays nearly always hit the same tile.
+    private static bool IsTerrain(Collider collider)
+    {
+        if (!ReferenceEquals(collider, lastHit))
+        {
+            lastHit = collider;
+            lastHitIsTerrain = collider != null && collider.sharedMaterial == GameAssets.i.terrainMaterial && collider.name != "surface";
+        }
+        return lastHitIsTerrain;
     }
 
     private Sample SampleCell(int gx, int gz)
@@ -143,19 +155,11 @@ internal sealed class OpsTerrain : IOpsGround
         float wx = ox + sx * c + sz * s, wz = oz - sx * s + sz * c;
         if (GameAssets.i == null ||
             !PathfindingAgent.RaycastTerrain(new GlobalPosition(wx, 0f, wz), out RaycastHit hit) ||
-            hit.collider == null)
+            !IsTerrain(hit.collider))
         {
             var miss = new Sample(0f, false, false);
             cache[key] = miss;
             return miss;
-        }
-
-        bool isTerrain = hit.collider.sharedMaterial == GameAssets.i.terrainMaterial && hit.collider.name != "surface";
-        if (!isTerrain)
-        {
-            var nonTerrain = new Sample(0f, false, false);
-            cache[key] = nonTerrain;
-            return nonTerrain;
         }
 
         float globalY = hit.point.ToGlobalPosition().y;

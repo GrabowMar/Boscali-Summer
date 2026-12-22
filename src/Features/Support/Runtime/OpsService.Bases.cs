@@ -21,16 +21,18 @@ namespace BoscaliSummer.Features.Support.Runtime;
 /// </summary>
 internal sealed partial class OpsService
 {
-    internal const string TruckUniquePrefix = "BS_OPS_TRK_";
-    internal const string DefenderUniquePrefix = "BS_OPS_DEF_";
+    internal const string TruckUniquePrefix = SupportFrontState.TruckPrefix;
+    internal const string DefenderUniquePrefix = SupportFrontState.DefenderPrefix;
     internal const byte OrderFound = 1, OrderBuild = 2, OrderRelocate = 3, OrderDismantle = 4, OrderReinforce = 5, OrderRepositionSat = 6;
     internal const byte ModuleEnRoute = 0, ModuleStanding = 1, ModuleLost = 2, ModuleOut = 3;
     private const int MaxBasesPerSide = 16;
     private const float BaseSpacingM = 1500f, AirbaseClearM = 2500f, AiGrowEveryS = 20f;
-    private const float SortieOutM = 260f, SortieLingerS = 25f, LeaveDespawnM = 500f;
+    private const float SortieOutM = 260f, SortieLingerS = 90f, LeaveDespawnM = 500f;
     private const float BastionRepairIntervalS = 15f, BastionRepairHp = 6f;
     // Off-road pace assumed for ETAs, and how long past one a truck may take before it is placed at its spot.
-    private const float WaypointM = 12f, ParkM = 16f, TruckPaceMps = 6f, StuckSlackS = 60f;
+    private const float WaypointM = 12f, ParkM = 16f, TruckPaceMps = 12f, StuckSlackS = 90f;
+    // The game drops a waypoint up to 60 m behind a truck that went past it; the truck needs some 20 m more to stop.
+    private const float OverrunM = 80f;
     // A base's trucks set off one at a time, this far apart; new ones wait their turn in a column at the rear staging spot.
     private const float DepartGapS = 12f, ColumnGapM = 22f;
 
@@ -54,7 +56,16 @@ internal sealed partial class OpsService
         public int QueueIndex;
         /// <summary>Leaving the base for good (dismantled): despawned at the end of the route.</summary>
         public bool Leaving;
+        /// <summary>How many times its stock blast tolerance the unit has now (see <see cref="PadCover"/>).</summary>
+        public float Cover = 1f;
     }
+
+    /// <summary>
+    /// How much more blast a truck stands on its pad than on the road, by Fortification level. A shell's 100 kg kills a stock
+    /// truck 21 m away, so one barrage would take most of a base; with these it takes 3.3, 2.3, 1.8 or 1.2 on average, more once they are damaged.
+    /// A bomb still kills the truck it hits.
+    /// </summary>
+    private static readonly float[] PadCover = { 12f, 25f, 45f, 80f };
 
     private sealed class Sortie
     {
@@ -98,6 +109,8 @@ internal sealed partial class OpsService
     {
         public int Id;
         public ulong Owner;
+        /// <summary>The owner while they are in the game: what the base's units kill pays them and counts for their contracts.</summary>
+        public Player Player;
         public string OwnerName = string.Empty;
         public byte Side;
         public float X, Z, Heading;
@@ -110,7 +123,11 @@ internal sealed partial class OpsService
         public float NextRepairAt;
         /// <summary>12-bit mask of damaged localized field-work seats (bits 0..11 of WorkSlots).</summary>
         public ushort BreachedMask;
+        /// <summary>Modules this ground had no plot for, by number: the AI builds something else instead.</summary>
+        public uint NoRoomFor;
         public float LastRaidWarnAt;
+        /// <summary>Game time by which a nuclear shock front has passed; until then the trucks have no cover.</summary>
+        public float ShockUntil;
         public byte BastionRepairTicks;
         public readonly List<BaseModule> Modules = new List<BaseModule>(16);
         public readonly List<BaseDefender> Defenders = new List<BaseDefender>(16);
@@ -176,7 +193,7 @@ internal sealed partial class OpsService
             // The map may show a disclosed opposing position without exposing its construction progress.
             OpsFobStatus status = b.Side == side ? b.Status(fobModules) : default;
             baseViews.Add(new WarOpsBaseView(b.Id, b.Side, own, b.Tracked, b.ZoneId, b.X, b.Z, b.Heading,
-                status.Phase, status.StandingCore, status.Inbound, status.FirstEta, status.LastEta));
+                status.Phase, status.StandingCore, status.Inbound, status.FirstEta, status.LastEta, b.SiteIds));
         }
         return baseViews;
     }
@@ -270,7 +287,13 @@ internal sealed partial class OpsService
         return ok;
     }
 
-    internal float GetFobDamageMultiplier(Unit unit)
+    /// <summary>How much of an orbital rod's open blast a unit takes: a fortified FOB takes it in <see cref="DamageFobs"/> instead.</summary>
+    internal float RodBlastScale(Unit unit) => FobBlastScale(unit, 1);
+
+    /// <summary>The same for a battery's round, which no FOB takes in the open: one shell must not wipe a base out.</summary>
+    internal float ShellBlastScale(Unit unit) => FobBlastScale(unit, 0);
+
+    private float FobBlastScale(Unit unit, byte minFortify)
     {
         if (unit == null) return 1f;
         for (int i = 0; i < serverBases.Count; i++)
@@ -278,18 +301,16 @@ internal sealed partial class OpsService
             ServerBase b = serverBases[i];
             if (b.Moving) continue;
             bool belongs = false;
+            // Only what stands on its plot: a truck out on a mission has no walls round it.
             for (int k = 0; k < b.Modules.Count; k++)
-                if (b.Modules[k].Truck != null && ReferenceEquals(b.Modules[k].Truck.Unit, unit)) { belongs = true; break; }
+                if (ReferenceEquals(b.Modules[k].Truck?.Unit, unit) && OnPad(b, b.Modules[k])) { belongs = true; break; }
             if (!belongs)
             {
                 for (int k = 0; k < b.Defenders.Count; k++)
                     if (ReferenceEquals(b.Defenders[k].Unit, unit)) { belongs = true; break; }
             }
             if (!belongs) continue;
-            byte fort = DoctrineState(b).Fortify;
-            // Fortified FOBs receive their single Fortify-mitigated blast pass in ApplyKineticImpactToFobs
-            // so high-peak FiresBlast never bypasses Fortify or double-damages fortified trucks/defenders.
-            return fort >= 1 ? 0f : 1f;
+            return DoctrineState(b).Fortify >= minFortify ? 0f : 1f;
         }
         return 1f;
     }
@@ -420,24 +441,29 @@ internal sealed partial class OpsService
         if (onSide >= MaxBasesPerSide) return Fail("Every FOB slot on this side is taken", out sentence);
         if (!ForestIndex.SharedCurrent && Time.timeSinceLevelLoad < 30f) return Fail("Surveying the ground. Try again in a moment", out sentence);
 
-        int id = nextBaseId;
-        int seed = (int)(owner * 2654435761UL ^ (ulong)id * 40503UL);
-        // Validate siting, spacing, airbase clearance and terrain before checking/debiting Money.
-        // Ground with room to grow to the true max 16-module roster first; cramped ground only when none is near.
-        if (!TrySiteBase(side, x, z, seed, null, OpsBaseLayout.MaxBase, out float bx, out float bz, out float heading, out int zoneId) &&
-            !TrySiteBase(side, x, z, seed, null, OpsBaseLayout.FullBase, out bx, out bz, out heading, out zoneId) &&
-            !TrySiteBase(side, x, z, seed, null, CommandPostOnly, out bx, out bz, out heading, out zoneId))
-            return Fail(x == 0f && z == 0f ? "No open ground for a FOB behind the front" : "No open ground for a FOB there. Pick flat, open ground in your territory", out sentence);
-
+        // The ground survey is by far the dearest step, so it comes after the check that needs none of it.
         float costM = OpsEconomy.FoundCost;
         if (!CanAffordFobFunds(side, owner, costM, founding: true, out string fundsFail))
             return Fail(fundsFail, out sentence);
+
+        int id = nextBaseId;
+        int seed = (int)(owner * 2654435761UL ^ (ulong)id * 40503UL);
+        // Ground with room to grow to the true max 16-module roster first; cramped ground only when none is near.
+        // The three tries share their survey, so they look round one centre: with none given, a spot behind the front.
+        var surveyed = new Dictionary<int, OpsTerrain>();
+        var centre = new GlobalPosition(x, 0f, z);
+        if (x == 0f && z == 0f && !OpsPlacement.TryPlace(domainSites, side, WarOpsSiteKind.Artillery, 0, out centre, out _, out _) ||
+            !TrySiteBase(side, centre.x, centre.z, seed, null, OpsBaseLayout.MaxBase, surveyed, out float bx, out float bz, out float heading, out int zoneId) &&
+            !TrySiteBase(side, centre.x, centre.z, seed, null, OpsBaseLayout.FullBase, surveyed, out bx, out bz, out heading, out zoneId) &&
+            !TrySiteBase(side, centre.x, centre.z, seed, null, CommandPostOnly, surveyed, out bx, out bz, out heading, out zoneId))
+            return Fail(x == 0f && z == 0f ? "No open ground for a FOB behind the front" : "No open ground for a FOB there. Pick flat, open ground in your territory", out sentence);
 
         nextBaseId++;
         var b = new ServerBase
         {
             Id = id, Owner = owner, OwnerName = string.IsNullOrEmpty(ownerName) ? "COMMAND" : ownerName, Side = side,
             X = bx, Z = bz, Heading = heading, Seed = seed, ZoneId = zoneId, Authority = ResolveAuthority(owner),
+            Player = FindPlayer(side, owner),
         };
         serverBases.Add(b);
         var m = new BaseModule { Module = OpsModule.CommandPost, Plot = plotScratch[0] };
@@ -480,7 +506,10 @@ internal sealed partial class OpsService
         {
             Plots(b, plotScratch);
             if (!OpsBaseLayout.TryPlan(new OpsTerrain(b.X, b.Z, b.Heading), plotScratch, module, b.Seed, out OpsPlot plot))
+            {
+                b.NoRoomFor |= 1u << (int)module;
                 return Fail("No room left at the FOB. Move it to open ground", out sentence);
+            }
             m = new BaseModule { Module = module, Plot = plot };
         }
 
@@ -521,14 +550,14 @@ internal sealed partial class OpsService
         for (int i = 0; i < b.Modules.Count; i++)
         {
             BaseModule bm = b.Modules[i];
-            if (bm.Sortie != null || (bm.State == ModuleOut && bm.ReturnAt > gameNow))
+            if (bm.Sortie != null || (bm.State == ModuleOut && bm.ReturnAt - SortieLingerS > gameNow))
                 return Fail("A mission is under way. Move after it", out sentence);
         }
         int seed = b.Seed * 31 + 7;
         var modules = new OpsModule[b.Modules.Count];
         for (int i = 0; i < modules.Length; i++) modules[i] = b.Modules[i].Module;
         // Validate siting and layout for the whole base before debiting Money.
-        if (!TrySiteBase(b.Side, x, z, seed, b, modules, out float bx, out float bz, out float heading, out int zoneId))
+        if (!TrySiteBase(b.Side, x, z, seed, b, modules, new Dictionary<int, OpsTerrain>(), out float bx, out float bz, out float heading, out int zoneId))
             return Fail("No open ground for the whole FOB there", out sentence);
         if (!TryDebitFobFunds(b.Side, b.Owner, OpsEconomy.RelocateCost, founding: false, out string fundsFail))
             return Fail(fundsFail, out sentence);
@@ -540,6 +569,7 @@ internal sealed partial class OpsService
         b.Seed = seed;
         b.ZoneId = zoneId;
         b.Moving = true;
+        b.NoRoomFor = 0u;
         b.BreachedMask = 0;
         moduleScratch.Clear();
         for (int i = 0; i < b.Modules.Count; i++)
@@ -599,6 +629,7 @@ internal sealed partial class OpsService
         if (m.Truck != null && m.Truck.Unit != null && !m.Truck.Unit.disabled)
         {
             m.Truck.Leaving = true;
+            TakeCover(m.Truck, 1f);
             Route(m.Truck, LeaveRoute(b, m));
             leavingTrucks.Add(m.Truck);
         }
@@ -665,21 +696,15 @@ internal sealed partial class OpsService
     private static readonly OpsModule[] CommandPostOnly = { OpsModule.CommandPost };
 
     /// <summary>
-    /// Finds open ground for a base near (<paramref name="cx"/>, <paramref name="cz"/>), or behind the front when
-    /// none is given: own, quiet territory clear of airfields and other bases, with its lane facing the front and a
-    /// plot for each of <paramref name="modules"/>, which leaves the plan in <c>plotScratch</c>, one plot per module.
+    /// Finds open ground for a base near (<paramref name="cx"/>, <paramref name="cz"/>): own, quiet territory clear of
+    /// airfields and other bases, with its lane facing the front and a plot for each of <paramref name="modules"/>,
+    /// which leaves the plan in <c>plotScratch</c>, one plot per module.
     /// </summary>
     private bool TrySiteBase(byte side, float cx, float cz, int seed, ServerBase self, IReadOnlyList<OpsModule> modules,
-        out float x, out float z, out float heading, out int zoneId)
+        Dictionary<int, OpsTerrain> surveyed, out float x, out float z, out float heading, out int zoneId)
     {
         x = z = heading = 0f;
         zoneId = 0;
-        if (cx == 0f && cz == 0f)
-        {
-            if (!OpsPlacement.TryPlace(domainSites, side, WarOpsSiteKind.Artillery, 0, out GlobalPosition auto, out _, out _)) return false;
-            cx = auto.x;
-            cz = auto.z;
-        }
         IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
         if (zones == null || zones.Count == 0) return false;
         float[] radii = { 0f, 160f, 320f, 520f, 800f, 1150f };
@@ -699,7 +724,8 @@ internal sealed partial class OpsService
                 for (int ho = 0; ho < headingOffsets.Length; ho++)
                 {
                     float hdg = toFront + headingOffsets[ho];
-                    var terrain = new OpsTerrain(px, pz, hdg);
+                    int spot = (r * 12 + k) * headingOffsets.Length + ho;
+                    if (!surveyed.TryGetValue(spot, out OpsTerrain terrain)) surveyed[spot] = terrain = new OpsTerrain(px, pz, hdg);
                     if (!OpsBaseLayout.PlanAll(terrain, modules, seed, plotScratch)) continue;
                     float score = OpsBaseLayout.ScorePlots(terrain, plotScratch, out _) + r * 0.18f + (ho == 0 ? 0f : 0.25f);
                     if (score < bestScore)
@@ -716,6 +742,7 @@ internal sealed partial class OpsService
                     break;
                 }
             }
+            if (r == 0 && validFound > 0) break; // the spot that was asked for will do
         }
         if (validFound == 0) return false;
         plotScratch.Clear();
@@ -773,7 +800,7 @@ internal sealed partial class OpsService
         var dir = new Vector3(route[0].x - from.x, 0f, route[0].z - from.z);
         Quaternion rot = hadRear && dir.sqrMagnitude > 1f ? Quaternion.LookRotation(dir.normalized) : Quaternion.Euler(0f, b.Heading + m.Plot.Yaw, 0f);
         GroundVehicle truck = Spawner.i.SpawnVehicle(vdef.unitPrefab, OnWheels(from, vdef), rot, Vector3.zero, hq,
-            TruckUniquePrefix + b.Side + "_" + b.Id + "_" + (int)m.Module + "_" + (++truckSerial), 1f, true, null);
+            TruckUniquePrefix + b.Side + "_" + b.Id + "_" + (int)m.Module + "_" + (++truckSerial), 1f, true, b.Player);
         if (truck == null) return false;
         TakeOrders(truck);
         OpsTruckDrivePatch.Register(truck);
@@ -817,18 +844,28 @@ internal sealed partial class OpsService
         t.RetryParkingAt = 0f;
         GlobalPosition at = t.Unit.GlobalPosition();
         t.Progress.Begin(at.x, at.z, WarState.GameTime, Dist(at, route[0]));
-        float len = 0f;
-        for (int i = 0; i < route.Length; i++)
-        {
-            len += Dist(at, route[i]);
-            at = route[i];
-        }
-        float eta = len / TruckPaceMps, now = WarState.GameTime, start = MathF.Max(now, startAt);
+        float eta = DriveSeconds(t), now = WarState.GameTime, start = MathF.Max(now, startAt);
         t.StartAt = start > now ? start : 0f;
         t.EtaGameTime = start + eta;
         t.DueAt = start + eta * 1.6f + StuckSlackS;
         if (t.StartAt == 0f) DriveTo(t.Unit, route[0]);
     }
+
+    private static float DriveSeconds(BaseTruck t)
+    {
+        GlobalPosition at = t.Unit.GlobalPosition();
+        float len = 0f;
+        for (int i = t.Leg; i < t.Route.Length; i++)
+        {
+            len += Dist(at, t.Route[i]);
+            at = t.Route[i];
+        }
+        return len / TruckPaceMps;
+    }
+
+    /// <summary>The game deletes a waypoint the truck went past or stopped beside. The truck then stands there with no order.</summary>
+    private static bool WaypointGone(BaseTruck t, float distance) =>
+        distance <= OverrunM && t.Unit.pathfinder != null && t.Unit.pathfinder.waypoints.Count == 0;
 
     private static void DriveTo(GroundVehicle unit, GlobalPosition goal, bool forceStop = false)
     {
@@ -961,7 +998,7 @@ internal sealed partial class OpsService
             DriveTo(t.Unit, goal, forceStop: true);
         if (!last)
         {
-            if (d <= WaypointM || progress == OpsTruckStep.Advance)
+            if (d <= WaypointM || progress == OpsTruckStep.Advance || WaypointGone(t, d))
             {
                 t.Leg++;
                 t.Progress.Begin(at.x, at.z, WarState.GameTime, Dist(at, t.Route[t.Leg]));
@@ -971,7 +1008,7 @@ internal sealed partial class OpsService
             return false;
         }
         bool stopped = MathF.Abs(t.Unit.speed) < 1.2f;
-        if (d <= ParkM && stopped) return true;
+        if (stopped && (d <= ParkM || WaypointGone(t, d))) return true;
         // Honour the 25s correction grace window before calling Place().
         if (t.Corrected && WarState.GameTime < t.DueAt) return false;
         if (WarState.GameTime >= t.DueAt) return GiveUp(b, m, t);
@@ -1034,9 +1071,13 @@ internal sealed partial class OpsService
             if (allDigits) baseName = baseName.Substring(0, pIdx);
         }
         string name = baseName + "_p" + (++truckSerial);
+        // The truck lost here left its wreck, which would throw the new one off the pad.
+        List<Wreckage> wrecks = NetworkSceneSingleton<MissionManager>.i.listWrecks;
+        for (int i = wrecks.Count - 1; i >= 0; i--)
+            if (wrecks[i] != null && Dist(wrecks[i].transform.GlobalPosition(), spot) < 8f) wrecks[i].Disintegrate();
         GroundVehicle oldUnit = t.Unit;
         // Spawn replacement BEFORE destroying oldUnit so a transient spawn failure never loses the truck.
-        GroundVehicle fresh = Spawner.i.SpawnVehicle(t.Def.unitPrefab, OnWheels(spot, t.Def), Quaternion.Euler(0f, b.Heading + syaw, 0f), Vector3.zero, hq, name, 1f, true, null);
+        GroundVehicle fresh = Spawner.i.SpawnVehicle(t.Def.unitPrefab, OnWheels(spot, t.Def), Quaternion.Euler(0f, b.Heading + syaw, 0f), Vector3.zero, hq, name, 1f, true, b.Player);
         if (fresh == null)
         {
             t.RetryParkingAt = t.DueAt = WarState.GameTime + 15f;
@@ -1049,6 +1090,7 @@ internal sealed partial class OpsService
         OpsTruckDrivePatch.Register(fresh);
         logger?.LogInfo($"[Support.Ops] {t.Def.jsonKey} for FOB #{b.Id} {OpsDoctrine.Def(m.Module).Name} {shortM} m off its pad (stopped at base {ax:0}, {az:0}, leg {t.Leg}): placed on it");
         t.Unit = fresh;
+        t.Cover = 1f;
         t.Route = new[] { spot };
         t.Leg = 0;
         t.Corrected = false;
@@ -1070,6 +1112,31 @@ internal sealed partial class OpsService
 
     private readonly List<BaseTruck> leavingTrucks = new List<BaseTruck>(4);
 
+    /// <summary>Whether a module's truck stands on its plot: a player can take the wheel and leave the walls behind.</summary>
+    private static bool OnPad(ServerBase b, BaseModule m)
+    {
+        if (m.State != ModuleStanding || m.Truck == null || m.Truck.Unit == null) return false;
+        GlobalPosition at = m.Truck.Unit.GlobalPosition();
+        ToBase(b, at.x, at.z, out float x, out float z);
+        x -= m.Plot.X;
+        z -= m.Plot.Z;
+        return x * x + z * z < ParkM * ParkM;
+    }
+
+    private static void TakeCover(BaseTruck t, float cover)
+    {
+        if (t.Cover == cover || t.Unit.partLookup == null) return;
+        for (int i = 0; i < t.Unit.partLookup.Count; i++)
+        {
+            UnitPart part = t.Unit.partLookup[i];
+            if (part != null && part.armorProperties != null) part.armorProperties.blastTolerance *= Gain(part, cover) / Gain(part, t.Cover);
+        }
+        t.Cover = cover;
+
+        // Heavy armour takes little of a direct hit already: with all of the cover on top it would survive one.
+        static float Gain(UnitPart part, float cover) => MathF.Min(cover, 4000f / part.armorProperties.blastArmor);
+    }
+
     /// <summary>Moves every base's trucks on, runs sorties, and keeps each base's OPS sites current.</summary>
     private bool StepBases(float now, float gameTime)
     {
@@ -1077,7 +1144,16 @@ internal sealed partial class OpsService
         for (int i = 0; i < serverBases.Count; i++)
         {
             ServerBase b = serverBases[i];
+            Player player = FindPlayer(b.Side, b.Owner);
+            if (player != null && !ReferenceEquals(player, b.Player))
+            {
+                // The owner came back as a new player object: hand them their units again.
+                b.Player = player;
+                for (int k = 0; k < b.Modules.Count; k++) Credit(b.Modules[k].Truck?.Unit, player);
+                for (int k = 0; k < b.Defenders.Count; k++) Credit(b.Defenders[k].Unit, player);
+            }
             bool anyEnRoute = false;
+            float cover = gameTime < b.ShockUntil ? 1f : PadCover[Math.Min(DoctrineState(b).Fortify, (byte)3)];
             for (int k = 0; k < b.Modules.Count; k++)
             {
                 BaseModule m = b.Modules[k];
@@ -1089,6 +1165,7 @@ internal sealed partial class OpsService
                     dirty = true;
                     continue;
                 }
+                TakeCover(t, OnPad(b, m) ? cover : 1f);
                 if (t.Leaving) continue;
                 bool arrived = StepTruck(b, m, t);
                 if (m.Truck == null) { LoseModule(b, m); dirty = true; continue; }
@@ -1122,6 +1199,7 @@ internal sealed partial class OpsService
                         dirty = true;
                     }
                     else if (arrived) m.Truck.Parked = true;
+                    else if (m.Sortie != null && TimeSortie(b, m, gameTime)) dirty = true;
                 }
             }
             if (b.Moving && !anyEnRoute)
@@ -1145,8 +1223,8 @@ internal sealed partial class OpsService
                 leavingTrucks.RemoveAt(i);
                 continue;
             }
-            GlobalPosition at = t.Unit.GlobalPosition();
-            if (Dist(at, t.Route[t.Leg]) > WaypointM) continue;
+            float d = Dist(t.Unit.GlobalPosition(), t.Route[t.Leg]);
+            if (d > WaypointM && !WaypointGone(t, d)) continue;
             if (t.Leg >= t.Route.Length - 1) t.Parked = true;
             else DriveTo(t.Unit, t.Route[++t.Leg]);
         }
@@ -1212,29 +1290,41 @@ internal sealed partial class OpsService
         OpsModule.LogisticsHub or OpsModule.Battery or OpsModule.FireDirection or OpsModule.PrecisionCell or
         OpsModule.LaunchComplex or OpsModule.HardenedBastion or OpsModule.AirCell;
 
+    internal void OnExplosiveImpact(GlobalPosition at, float yield, PersistentID dealer) => DamageFobs(at, yield, dealer, opsRound: false, minFortify: 0);
+
     /// <summary>
-    /// Server-authoritative explosive blast handler for all FOBs: applies Fortification-mitigated collateral splash
-    /// damage to module structures/trucks and damages localized field-work slots (bits 0..11) on heavy hits.
+    /// Host: what one explosion does to the FOBs it reaches, softened by their Fortification: field works, standing trucks
+    /// and, for an OPS round, defenders. An OPS round spares these units in its own blast (see <see cref="FobBlastScale"/>).
     /// </summary>
-    internal void OnExplosiveImpact(GlobalPosition at, float yield)
+    internal void DamageFobs(GlobalPosition at, float yield, PersistentID dealer, bool opsRound, byte minFortify)
     {
         if (!GameAccess.IsServer() || yield < 10f || serverBases.Count == 0) return;
         float now = Time.unscaledTime;
-        bool anyChange = false;
+        bool anyChange = false, nuclear = !opsRound && yield >= 10000f;
+        // Field works stop no nuclear shock front. The game sends it out at 340 m/s to 13 times the cube root of the yield.
+        float front = nuclear ? MathF.Cbrt(yield) * 13f : 0f;
 
         for (int i = 0; i < serverBases.Count; i++)
         {
             ServerBase b = serverBases[i];
-            if (b.Moving || b.Modules.Count == 0) continue;
+            if (b.Modules.Count == 0) continue;
             float ddx = at.x - b.X, ddz = at.z - b.Z;
-            if (ddx * ddx + ddz * ddz > 145f * 145f) continue;
+            if (ddx * ddx + ddz * ddz < front * front)
+            {
+                b.ShockUntil = MathF.Max(b.ShockUntil, WarState.GameTime + front / 340f + 1.5f); // the war clock's own step
+                foreach (BaseModule m in b.Modules)
+                    if (m.Truck != null && m.Truck.Unit != null) TakeCover(m.Truck, 1f);
+            }
+            if (b.Moving || ddx * ddx + ddz * ddz > 145f * 145f) continue;
+            OpsDoctrineState state = DoctrineState(b);
+            byte fort = state.Fortify;
+            if (fort < minFortify) continue;
 
             ToBase(b, at.x, at.z, out float bx, out float bz);
-            bool nuclear = yield >= 10000f;
 
             // Ignore Nuclear Option's own secondary vehicle-death detonation right on a module that just died:
             // StepCookoffs already models controlled localized fuel/ammo cook-offs without wiping the entire fortified base.
-            if (!nuclear)
+            if (!nuclear && !opsRound)
             {
                 bool selfDeathBlast = false;
                 for (int k = 0; k < b.Modules.Count; k++)
@@ -1249,8 +1339,6 @@ internal sealed partial class OpsService
                 if (selfDeathBlast) continue;
             }
 
-            OpsDoctrineState state = DoctrineState(b);
-            byte fort = state.Fortify;
             float mit = nuclear ? 1.00f : fort switch { 0 => 1.00f, 1 => 0.85f, 2 => 0.65f, _ => 0.45f };
             float blastR = nuclear ? 140f : fort switch
             {
@@ -1259,6 +1347,7 @@ internal sealed partial class OpsService
                 2 => Mathf.Clamp(7f + MathF.Cbrt(yield) * 1.9f, 9f, 20f),
                 _ => Mathf.Clamp(7f + MathF.Cbrt(yield) * 1.6f, 9f, 17f),
             };
+            float fullDmg = nuclear ? 200f : MathF.Min(180f, MathF.Sqrt(yield) * 7.8f);
 
             // 1. Localized field-work slot damage on heavy hits near active work seats (bits 0..11).
             if (fort >= 1 && yield >= 35f)
@@ -1286,108 +1375,16 @@ internal sealed partial class OpsService
                 }
             }
 
-            // 2. Collateral blast damage to standing plot structures (transfers Fortification-mitigated damage onto the module's truck).
+            // 2. Blast on the standing plots, taken by each module's truck.
             for (int k = 0; k < b.Modules.Count; k++)
             {
                 BaseModule m = b.Modules[k];
-                if (m.State != ModuleStanding || m.Truck == null || m.Truck.Unit == null || m.Truck.Unit.disabled) continue;
+                if (!OnPad(b, m) || m.Truck.Unit.disabled) continue;
                 OpsBaseLayout.CargoSpot(in m.Plot, out float px, out float pz);
                 float pd = MathF.Sqrt((bx - px) * (bx - px) + (bz - pz) * (bz - pz));
                 float td = MathF.Sqrt((bx - m.Plot.X) * (bx - m.Plot.X) + (bz - m.Plot.Z) * (bz - m.Plot.Z));
-                float d = MathF.Min(pd, td);
-                if (d > blastR * 0.9f) continue;
-
-                float falloff = 1f - d / (blastR * 0.95f);
-                float dmg = nuclear ? 200f : MathF.Min(180f, MathF.Sqrt(yield) * 7.8f) * falloff * mit;
-                if (dmg < 6f) continue;
-                ApplyBlastDamageToUnit(m.Truck.Unit, dmg);
-                if (now - b.LastRaidWarnAt >= 12f)
-                {
-                    b.LastRaidWarnAt = now;
-                    NotifyOwner(b, HudTone.Warning, $"FOB under enemy bombardment near {ResolveZoneName(b.ZoneId)}");
-                }
-                if (m.Truck.Unit.disabled)
-                {
-                    LoseModule(b, m);
-                    anyChange = true;
-                }
-            }
-        }
-
-        if (anyChange) dirtyFlag = true;
-    }
-
-    /// <summary>
-    /// Single Fortify-mitigated kinetic blast pass for standing fortified FOBs (Fortify L1-L3).
-    /// Unfortified camps (Fortify L0) take full FiresBlast damage; fortified camps skip FiresBlast
-    /// via GetFobDamageMultiplier and take one mitigated pass here across field works, modules, and defenders.
-    /// </summary>
-    internal void ApplyKineticImpactToFobs(GlobalPosition at, PersistentID ownerId, bool isStarfall)
-    {
-        if (!GameAccess.IsServer() || serverBases.Count == 0) return;
-        float yield = isStarfall ? 400f : 1800f;
-        float now = Time.unscaledTime;
-        bool anyChange = false;
-
-        for (int i = 0; i < serverBases.Count; i++)
-        {
-            ServerBase b = serverBases[i];
-            if (b.Moving || b.Modules.Count == 0) continue;
-            OpsDoctrineState state = DoctrineState(b);
-            byte fort = state.Fortify;
-            if (fort == 0) continue;
-
-            float ddx = at.x - b.X, ddz = at.z - b.Z;
-            if (ddx * ddx + ddz * ddz > 145f * 145f) continue;
-
-            ToBase(b, at.x, at.z, out float bx, out float bz);
-            float mit = fort switch { 1 => 0.85f, 2 => 0.65f, _ => 0.45f };
-            float blastR = fort switch
-            {
-                1 => Mathf.Clamp(8f + MathF.Cbrt(yield) * 2.3f, 10f, 26f),
-                2 => Mathf.Clamp(7f + MathF.Cbrt(yield) * 1.9f, 9f, 20f),
-                _ => Mathf.Clamp(7f + MathF.Cbrt(yield) * 1.6f, 9f, 17f),
-            };
-            float baseDmg = MathF.Min(180f, MathF.Sqrt(yield) * 7.8f);
-
-            // 1. Localized field-work slot damage (bits 0..11).
-            Plots(b, plotScratch);
-            OpsBaseLayout.WorkSlots(plotScratch, fort, state.Security, b.Seed, workSlotScratch);
-            float hitReach = Mathf.Clamp(8f + MathF.Cbrt(yield) * 2.4f, 10f, 22f);
-            bool damagedNow = false;
-            for (int s = 0; s < workSlotScratch.Count; s++)
-            {
-                int bit = workSlotScratch[s].SlotId;
-                if (bit < 0 || bit >= OpsBaseLayout.WorkSlotCount || ((b.BreachedMask >> bit) & 1) != 0) continue;
-                float dx = bx - workSlotScratch[s].X, dz = bz - workSlotScratch[s].Z;
-                if (dx * dx + dz * dz <= hitReach * hitReach && yield * mit >= 30f)
-                {
-                    b.BreachedMask |= (ushort)(1 << bit);
-                    damagedNow = true;
-                    anyChange = true;
-                }
-            }
-            if (damagedNow && now - b.LastRaidWarnAt >= 12f)
-            {
-                b.LastRaidWarnAt = now;
-                NotifyOwner(b, HudTone.Warning, "FOB field works damaged. Reinforce from OPS to restore");
-            }
-
-            // 2. Fortify-mitigated blast damage to standing plot modules.
-            for (int k = 0; k < b.Modules.Count; k++)
-            {
-                BaseModule m = b.Modules[k];
-                if (m.State != ModuleStanding || m.Truck == null || m.Truck.Unit == null || m.Truck.Unit.disabled) continue;
-                OpsBaseLayout.CargoSpot(in m.Plot, out float px, out float pz);
-                float pd = MathF.Sqrt((bx - px) * (bx - px) + (bz - pz) * (bz - pz));
-                float td = MathF.Sqrt((bx - m.Plot.X) * (bx - m.Plot.X) + (bz - m.Plot.Z) * (bz - m.Plot.Z));
-                float d = MathF.Min(pd, td);
-                if (d > blastR * 0.9f) continue;
-
-                float falloff = 1f - d / (blastR * 0.95f);
-                float dmg = baseDmg * falloff * mit;
-                if (dmg < 6f) continue;
-                ApplyBlastDamageToUnit(m.Truck.Unit, dmg, ownerId);
+                if (!Reaches(MathF.Min(pd, td), blastR, out float dmg)) continue;
+                ApplyBlastDamageToUnit(m.Truck.Unit, dmg, dealer);
                 if (now - b.LastRaidWarnAt >= 12f)
                 {
                     b.LastRaidWarnAt = now;
@@ -1400,19 +1397,20 @@ internal sealed partial class OpsService
                 }
             }
 
-            // 3. Fortify-mitigated blast damage to live perimeter defenders.
-            float defBlastR = blastR * 1.4f;
+            // 3. The perimeter: other explosions already reach these units through the game's own blast.
+            if (!opsRound) continue;
             for (int k = 0; k < b.Defenders.Count; k++)
             {
                 Unit defUnit = b.Defenders[k].Unit;
-                if (defUnit == null || defUnit.disabled) continue;
-                float d = Dist(defUnit.GlobalPosition(), at);
-                if (d > defBlastR * 0.9f) continue;
+                if (defUnit != null && !defUnit.disabled && Reaches(Dist(defUnit.GlobalPosition(), at), blastR * 1.4f, out float dmg))
+                    ApplyBlastDamageToUnit(defUnit, dmg, dealer);
+            }
 
-                float falloff = 1f - d / (defBlastR * 0.95f);
-                float dmg = baseDmg * falloff * mit;
-                if (dmg < 6f) continue;
-                ApplyBlastDamageToUnit(defUnit, dmg, ownerId);
+            // Walls stop splash, not a round that lands on the truck itself.
+            bool Reaches(float d, float radius, out float dmg)
+            {
+                dmg = nuclear || opsRound && d < 8f ? fullDmg : fullDmg * (1f - d / (radius * 0.95f)) * mit;
+                return d <= radius * 0.9f && dmg >= 6f;
             }
         }
 
@@ -1472,7 +1470,9 @@ internal sealed partial class OpsService
         if (unit == null || unit.disabled) return;
         if (damage >= 135f)
         {
+            if (dealerId.IsValid) unit.RecordDamage(dealerId, damage);
             unit.DisableUnit();
+            if (dealerId.IsValid) unit.ReportKilled();
             return;
         }
         if (unit.damageables == null) return;
@@ -1504,8 +1504,15 @@ internal sealed partial class OpsService
             if (ss == null) continue;
             OpsSiteRecord rec = ss.Record;
             BaseModule anchor = FindModule(b, AnchorOf((WarOpsSiteKind)kind));
+            bool inFlight = rec.Family == WarOpsFamily.Fires && rec.HasActiveAction && rec.Stage == 0;
             if (anchor == null)
             {
+                if (inFlight) // packed up: its last mission still ends with its report
+                {
+                    changed |= rec.Alive;
+                    rec.Alive = false;
+                    continue;
+                }
                 RetireSite(b, kind);
                 changed = true;
                 continue;
@@ -1521,8 +1528,11 @@ internal sealed partial class OpsService
                 rec.Alive = true;
                 changed = true;
             }
-            if (!alive) { ss.Unit = null; continue; }
-
+            if (!alive)
+            {
+                if (!rec.HasActiveAction) ss.Unit = null; // its rounds still in the air report their kills under it
+                continue;
+            }
 
             byte tier = StandingLevel(b, rec.Family);
             bool supplying = false;
@@ -1541,19 +1551,13 @@ internal sealed partial class OpsService
             rec.Phase = phase;
             rec.PhaseUntil = phase == WarOpsSiteView.PhaseReady ? 0f : until;
             Unit unit = anchor.Truck != null ? anchor.Truck.Unit : null;
+            bool here = unit != null && !unit.disabled;
+            if (here) rec.Health01 = ComputeHealth01(unit);
+            if (inFlight && !ReferenceEquals(ss.Unit, unit)) continue; // rebuilt: the mission stays with the gun that fired it
             ss.Unit = unit;
-            if (unit != null && !unit.disabled)
-            {
-                GlobalPosition p = unit.GlobalPosition();
-                rec.X = p.x;
-                rec.Z = p.z;
-                rec.Health01 = ComputeHealth01(unit);
-            }
-            else
-            {
-                rec.X = b.X;
-                rec.Z = b.Z;
-            }
+            GlobalPosition p = here ? unit.GlobalPosition() : new GlobalPosition(b.X, 0f, b.Z);
+            rec.X = p.x;
+            rec.Z = p.z;
         }
         return changed;
     }
@@ -1655,18 +1659,39 @@ internal sealed partial class OpsService
         rec.ActiveTargetX = tx;
         rec.ActiveTargetZ = tz;
         rec.ActiveTargetRadiusM = radiusM;
+        rec.TargetUnit = 0;
+        rec.Kills = 0;
         rec.Stage = 1;
         string truck = def.RequiredSite == WarOpsSiteKind.Artillery ? "Battery" : "EW truck";
         if (idleOut)
         {
-            rec.ActiveUntilGameTime = gameTime + def.DurationS;
+            rec.EffectAt = gameTime + OpsOrders.FlightSeconds(def.ActionId, Dist(m.Truck.Unit.GlobalPosition(), new GlobalPosition(tx, 0f, tz)));
+            rec.ActiveUntilGameTime = rec.EffectAt + def.DurationS;
             return new WarOpsResult(true, $"{truck} laying on {targetName}");
         }
         GlobalPosition firePoint = FirePoint(b, tx, tz);
         Route(m.Truck, homeward ? new[] { firePoint } : OutRoute(b, m, firePoint));
         m.ReturnAt = 0f;
-        rec.ActiveUntilGameTime = m.Truck.EtaGameTime + def.DurationS;
+        rec.EffectAt = 0f;
+        TimeSortie(b, m, gameTime);
         return new WarOpsResult(true, $"{truck} rolling out to {targetName} ({(int)MathF.Ceiling(m.Truck.EtaGameTime - gameTime)}s to its firing point)");
+    }
+
+    /// <summary>
+    /// Sets when the mission of a truck on the road takes effect and ends, by the way it still has to go: a late truck's
+    /// mission stays open until it has fired. True when the time moved by enough to tell the clients.
+    /// </summary>
+    private static bool TimeSortie(ServerBase b, BaseModule m, float gameTime)
+    {
+        Sortie s = m.Sortie;
+        OpsSiteRecord rec = b.Sites[(int)s.Def.RequiredSite]?.Record;
+        if (rec == null) return false;
+        GlobalPosition firePoint = m.Truck.Route[m.Truck.Route.Length - 1];
+        float effectAt = gameTime + DriveSeconds(m.Truck) + OpsOrders.FlightSeconds(s.Def.ActionId, Dist(firePoint, new GlobalPosition(s.X, 0f, s.Z)));
+        if (MathF.Abs(effectAt - rec.EffectAt) < 3f) return false;
+        rec.EffectAt = effectAt;
+        rec.ActiveUntilGameTime = effectAt + s.Def.DurationS;
+        return true;
     }
 
     private float RefundPendingSortie(ServerBase b, BaseModule m, string reason)
@@ -1687,8 +1712,8 @@ internal sealed partial class OpsService
         {
             string opStr = OpsEconomy.FormatOp(refunded);
             logger?.LogInfo($"[Support.Ops] Side-{b.Side} refunded {opStr} for aborted {s.Def.Label} ({reason})");
-            if (notifyLocal && !s.IsAi && opOwner != PlayerIdentity.None && opOwner == LocalOwner())
-                Notify(b.Side, HudTone.Info, $"{s.Def.Label} aborted ({reason}) · {opStr} refunded");
+            if (notifyLocal && !s.IsAi)
+                NotifyPlayer(b.Side, opOwner, HudTone.Info, $"{s.Def.Label} aborted ({reason}) · {opStr} refunded");
         }
         return refunded;
     }
@@ -1722,7 +1747,7 @@ internal sealed partial class OpsService
         IOpsFamilyHandler handler = GetHandler(s.Def.Family);
         string sentence = string.Empty;
         site.Stage = 0;
-        site.ActiveFrom = gameTime;
+        site.ActiveFrom = site.EffectAt = site.ActiveUntilGameTime = gameTime; // the estimates made on departure end here
         bool ok = handler != null ? handler.TryExecute(ctx, out sentence) : ApplyDefault(ctx, out sentence);
         if (!ok)
         {
@@ -1732,7 +1757,8 @@ internal sealed partial class OpsService
             m.ReturnAt = gameTime;
             string baseMsg = string.IsNullOrEmpty(sentence) ? $"{s.Def.Label} failed on {s.TargetName}" : sentence;
             string fullMsg = refunded > 0f ? $"{baseMsg} · {OpsEconomy.FormatOp(refunded)} refunded" : baseMsg;
-            BroadcastFeedback(b.Side, s.ZoneId, OpsDefinitions.SiteLabel(site.Kind), fullMsg, s.IsAi, HudTone.Caution);
+            if (b.Side == WarState.LocalSide) BroadcastFeedback(b.Side, s.ZoneId, null, fullMsg, s.IsAi, HudTone.Caution);
+            if (b.Owner != LocalOwner()) NotifyOwner(b, HudTone.Caution, fullMsg);
             return;
         }
         s.PendingOpCost = 0f;
@@ -1741,7 +1767,9 @@ internal sealed partial class OpsService
         site.CooldownUntilGameTime = gameTime + s.Def.CooldownS * OpsDoctrine.CooldownFactor(state);
         m.ReturnAt = site.ActiveUntilGameTime + SortieLingerS;
         RebuildActiveJams(gameTime);
-        BroadcastFeedback(b.Side, s.ZoneId, OpsDefinitions.SiteLabel(site.Kind), sentence, s.IsAi, HudTone.Ready);
+        bool gaveAway = s.Def.Family == WarOpsFamily.Fires || s.Def.ActionId == WarOpsActionId.JamRadar;
+        BroadcastFeedback(b.Side, s.ZoneId, OpsDefinitions.SiteLabel(site.Kind), sentence, s.IsAi, HudTone.Ready, gaveAway ? site : null);
+        if (b.Owner != LocalOwner()) NotifyOwner(b, HudTone.Ready, sentence);
         logger?.LogInfo($"[Support.Ops] Side {b.Side} FOB #{b.Id} {s.Def.Label} on {s.TargetName} from its firing point");
     }
 
@@ -1803,7 +1831,7 @@ internal sealed partial class OpsService
             else
             {
                 byte core = BuiltLevels(b, levelScratch);
-                if (!OpsDoctrine.TryNextAiModule(side, core, levelScratch, out next)) continue;
+                if (!OpsDoctrine.TryNextAiModule(side, core, levelScratch, out next, b.NoRoomFor)) continue;
             }
             float costM = lost != null ? OpsEconomy.RebuildCostM(next) : OpsEconomy.ModuleCostM(next);
             if (!IsBypassActive && !OpsEconomy.CanAiSpendFunds(hq.factionFunds, costM)) continue;
@@ -1920,10 +1948,12 @@ internal sealed partial class OpsService
         {
             ServerBase b = serverBases[i];
             OpsAuthority now = ResolveAuthority(b.Owner);
-            if (ReferenceEquals(now, b.Authority)) continue;
+            OpsAuthority was = b.Authority;
+            if (ReferenceEquals(now, was)) continue;
             b.Authority = now;
             changed = true;
-            if (b.Owner != PlayerIdentity.None) NotifyOwner(b, HudTone.Info, "Authorizations updated: " + now.Summary);
+            bool picked = now.Space != was.Space || now.Cyber != was.Cyber || now.Sof != was.Sof; // a mast going up is the aircraft's to report
+            if (picked && b.Owner != PlayerIdentity.None) NotifyOwner(b, HudTone.Info, "Authorizations updated: " + now.Summary);
         }
         return changed;
     }
@@ -2062,7 +2092,7 @@ internal sealed partial class OpsService
                     SlotId = slot.SlotId, Kind = slot.Kind, SourceModule = slot.SourceModule,
                     PlacedX = slot.X, PlacedZ = slot.Z, Unit = spawned, WasAlive = true,
                 });
-                changed = true;
+                return true; // one a tick: a dozen units at once stall the frame
             }
             else
             {
@@ -2090,6 +2120,7 @@ internal sealed partial class OpsService
             Vector3 offset = rot * bdef.spawnOffset;
             Building bldg = Spawner.i.SpawnBuilding(bdef.unitPrefab, ground + Vector3.up * offset.y, rot,
                 hq, null, unique, false, null);
+            Credit(bldg, b.Player);
             return bldg;
         }
 
@@ -2097,7 +2128,7 @@ internal sealed partial class OpsService
         if (vdef == null || vdef.unitPrefab == null) return null;
         if (!TryFindDefenseGround(b, slot.X, slot.Z, out GlobalPosition vGround)) return null;
         GroundVehicle veh = Spawner.i.SpawnVehicle(vdef.unitPrefab, OnWheels(vGround, vdef), rot, Vector3.zero, hq,
-            unique, 1f, true, null);
+            unique, 1f, true, b.Player);
         if (veh != null) veh.SetHoldPosition(true);
         return veh;
     }
@@ -2310,10 +2341,46 @@ internal sealed partial class OpsService
         if (HudBus.Bound) HudBus.Notice("support", tone, msg, null);
     }
 
-    private static void NotifyOwner(ServerBase b, HudTone tone, string msg)
+    /// <summary>Host: warns whoever owns a FOB that a round is on its way to it.</summary>
+    internal void WarnFobUnder(GlobalPosition at, byte shooter, float seconds)
     {
-        if (b.Owner == PlayerIdentity.None || b.Owner != LocalOwner()) return;
-        Notify(b.Side, tone, msg);
+        float now = Time.unscaledTime;
+        for (int i = 0; i < serverBases.Count; i++)
+        {
+            ServerBase b = serverBases[i];
+            float dx = at.x - b.X, dz = at.z - b.Z;
+            if (b.Side == shooter || b.Moving || now - b.LastRaidWarnAt < 12f || dx * dx + dz * dz > 145f * 145f) continue;
+            b.LastRaidWarnAt = now;
+            NotifyOwner(b, HudTone.Warning, $"INCOMING on your FOB, {(int)MathF.Round(seconds)}s");
+        }
+    }
+
+    private void NotifyOwner(ServerBase b, HudTone tone, string msg) => NotifyPlayer(b.Side, b.Owner, tone, msg);
+
+    /// <summary>Host: tells one player, on this machine or on theirs.</summary>
+    private void NotifyPlayer(byte side, ulong owner, HudTone tone, string msg)
+    {
+        if (owner == PlayerIdentity.None) return;
+        if (owner == LocalOwner()) Notify(side, tone, msg);
+        else if (net != null) net.SendNotice(FindPlayer(side, owner), tone, msg);
+    }
+
+    /// <summary>Host: tells whoever owns the FOB behind a site; a site without one (the host's cheat) reports here.</summary>
+    internal void NotifySiteOwner(int siteId, byte side, HudTone tone, string msg)
+    {
+        ServerBase b = FindServerSite(siteId)?.Base;
+        if (b != null) NotifyOwner(b, tone, msg);
+        else Notify(side, tone, msg);
+    }
+
+    internal Player SitePlayer(int siteId) => FindServerSite(siteId)?.Base?.Player;
+
+    /// <summary>Host: what this unit destroys counts as the player's, as with the vehicles they deliver themselves.</summary>
+    private static void Credit(Unit unit, Player player)
+    {
+        if (unit == null) return;
+        if (unit is GroundVehicle vehicle) vehicle.Networkowner = player;
+        if (UnitRegistry.TryGetPersistentUnit(unit.persistentID, out PersistentUnit record)) record.player = player;
     }
 
     internal static void DespawnServerUnit(Unit unit)

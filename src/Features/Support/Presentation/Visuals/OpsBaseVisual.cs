@@ -26,6 +26,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
 
     private const float PollS = 0.5f, UnpackS = 1.4f, FoldS = 0.7f, StaggerS = 0.045f, MaxStaggerS = 1.2f;
     private const float MaxTiltDeg = 8f, MaxPadTiltDeg = 12f, MaxPadLiftM = 0.24f, SinkM = 0.04f, ForestWaitS = 30f;
+    private const float NearM = 3000f, RetryS = 10f;
     private const int MaxRuinPlumesPerBase = 4;
     private const float RuinPlumeCullDistSq = 4500f * 4500f;
 
@@ -53,17 +54,18 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     private sealed class Dressed
     {
         public int BaseId;
+        public long Pose;
         public long Signature;
         public long GroundSignature;
+        public float RetryAt;
         public Transform Root;
         public GlobalPosition OriginGlobal;
+        public OpsTerrain Terrain;
         public OpsBaseGround.Surface Ground;
         public OpsBaseBatcher.Baked StaticBatch;
         public bool NeedsBake;
-        public bool HasOrigin;
         public bool HasInitializedLostMask;
         public uint KnownLostMask;
-        public float OriginX, OriginZ, OriginHeading;
         public readonly Dictionary<long, OpsBaseBatcher.SettledSpec> Settled = new Dictionary<long, OpsBaseBatcher.SettledSpec>(256);
         public readonly Dictionary<long, Placed> Props = new Dictionary<long, Placed>(64);
         public readonly List<RuinPlume> Plumes = new List<RuinPlume>(MaxRuinPlumesPerBase);
@@ -123,6 +125,12 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         bases.Clear();
         animating.Clear();
         nextPollAt = failedUntil = 0f;
+
+        // Load the kit behind the mission's loading screen: the first base would stall a frame on it.
+        OpsService svc = OpsService.Active;
+        if (isActiveAndEnabled && !GameManager.IsHeadless && svc != null && svc.IsEnabled &&
+            GameManager.gameState is GameState.SinglePlayer or GameState.Multiplayer)
+            SpaceBundleCache.EnsureLoaded();
     }
 
     private void OnDestroy()
@@ -140,38 +148,35 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         nextPollAt = now + PollS;
         try
         {
-            Poll(now);
-            FlushPendingBakes();
+            if (!Poll(now)) FlushPendingBake();
             CullRuinPlumes();
         }
         catch (Exception ex) { failedUntil = now + 5f; ModLog.WarnOnce("OpsBaseVisual.Poll", ex); }
     }
 
-    private void Poll(float now)
+    /// <summary>Dresses one changed base, the nearest first, so several never share a frame. False when none was due.</summary>
+    private bool Poll(float now)
     {
         OpsService svc = OpsService.Active;
         // Props drop out over trees, read from the forest index: wait for it as the host's planner does.
         bool live = svc != null && WarState.Available && Datum.origin != null &&
                     (ForestIndex.SharedCurrent || Time.timeSinceLevelLoad > ForestWaitS);
         IReadOnlyList<OpsBaseWire> wires = live ? svc.Bases : Array.Empty<OpsBaseWire>();
+        bool painterFree = OpsBaseGround.FinishPaint();
+        OpsBaseWire next = null;
+        float nextM = 0f;
         seen.Clear();
         for (int i = 0; i < wires.Count; i++)
         {
             OpsBaseWire w = wires[i];
             seen.Add(w.Id);
             if (!bases.TryGetValue(w.Id, out Dressed d)) bases.Add(w.Id, d = new Dressed { BaseId = w.Id });
-            long sig = Signature(w);
-            if (d.Signature == sig && d.Root != null) continue;
-            // Per-base failure isolation: commit Signature ONLY after Dress succeeds so one exception never poisons a base.
-            try
-            {
-                Dress(w, d, now);
-                d.Signature = sig;
-            }
-            catch (Exception ex)
-            {
-                ModLog.WarnOnce("OpsBaseVisual.Dress." + w.Id, ex);
-            }
+            if (!painterFree || now < d.RetryAt || (d.Signature == Signature(w) && d.Root != null)) continue;
+            GlobalPosition at = d.Root != null ? d.OriginGlobal : new GlobalPosition(w.X, 0f, w.Z);
+            float m = WorldEffectCamera.DistanceTo(at.ToLocalPosition());
+            if (next != null && m >= nextM) continue;
+            next = w;
+            nextM = m;
         }
         goneIds.Clear();
         foreach (KeyValuePair<int, Dressed> kv in bases) if (!seen.Contains(kv.Key)) goneIds.Add(kv.Key);
@@ -182,25 +187,51 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             d.DisposeAll();
             bases.Remove(goneIds[i]);
         }
+        if (next == null) return false;
+
+        // Per-base failure isolation: commit Signature ONLY after Dress succeeds so one exception never poisons a base.
+        Dressed due = bases[next.Id];
+        try
+        {
+            if (Dress(next, due, now)) due.Signature = Signature(next);
+        }
+        catch (Exception ex)
+        {
+            due.RetryAt = now + RetryS;
+            ModLog.WarnOnce("OpsBaseVisual.Dress." + next.Id, ex);
+        }
+        return true;
     }
 
-    /// <summary>Plans the base's kit, updates the FOB-wide terrain ground, animates new/removed kit, and schedules static batching.</summary>
-    private void Dress(OpsBaseWire w, Dressed d, float now)
+    /// <summary>
+    /// Plans the base's kit, updates the FOB-wide terrain ground, animates new/removed kit, and schedules static batching.
+    /// False when striking the old site or sampling the ground took this frame's share: the next poll carries on.
+    /// </summary>
+    private bool Dress(OpsBaseWire w, Dressed d, float now)
     {
         if (d.Root == null)
         {
             d.Root = new GameObject("BoscaliSummer FOB #" + w.Id).transform;
             d.Root.SetParent(Datum.origin, false);
         }
-        bool relocated = d.HasOrigin && (MathF.Abs(d.OriginX - w.X) > 1f || MathF.Abs(d.OriginZ - w.Z) > 1f || MathF.Abs(d.OriginHeading - w.Heading) > 1f);
-        var ground = new OpsTerrain(w.X, w.Z, w.Heading);
-        d.OriginGlobal = ground.TryExactSurfaceHeight(0f, 0f, out float originY)
-            ? new GlobalPosition(w.X, originY, w.Z)
-            : OpsService.World(w.X, w.Z, w.Heading, 0f, 0f);
-        d.OriginX = w.X;
-        d.OriginZ = w.Z;
-        d.OriginHeading = w.Heading;
-        d.HasOrigin = true;
+        long pose = Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed);
+        bool moved = d.Pose != pose;
+        OpsTerrain ground = d.Terrain;
+        if (moved || ground == null)
+        {
+            ground = new OpsTerrain(w.X, w.Z, w.Heading);
+            // Cells sampled before the forest index is ready know nothing of the trees, so those are not kept.
+            d.Terrain = ForestIndex.SharedCurrent ? ground : null;
+        }
+        if (moved)
+        {
+            bool struck = Strike(d, now);
+            d.Pose = pose;
+            d.OriginGlobal = ground.TryExactSurfaceHeight(0f, 0f, out float originY)
+                ? new GlobalPosition(w.X, originY, w.Z)
+                : OpsService.World(w.X, w.Z, w.Heading, 0f, 0f);
+            if (struck) return false;
+        }
 
         Plan(w, ground, plots, pieces);
 
@@ -208,11 +239,12 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         long gSig = GroundSignature(w);
         if (d.Ground == null || d.GroundSignature != gSig)
         {
-            OpsBaseGround.Rebuild(w, plots, ground, d.Root, ref d.Ground);
+            bool sampled = OpsBaseGround.Refresh(w, plots, ground, d.OriginGlobal, d.Root, ref d.Ground);
             d.GroundSignature = gSig;
+            if (sampled) return false;
         }
 
-        long pose = Mix(Mix(Mix(Mix(Seed, w.X), w.Z), w.Heading), w.Seed);
+        bool near = Near(d);
         wanted.Clear();
         int fresh = 0;
         bool hadAny = d.Settled.Count > 0 || d.Props.Count > 0;
@@ -224,8 +256,8 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             long key = Key(pose, in p);
             if (!wanted.Add(key) || d.Settled.ContainsKey(key) || d.Props.ContainsKey(key)) continue;
 
-            // Fast-path: bulk compound init, relocation, or battle-damage rubble bake straight into static batch.
-            if (relocated || (!hadAny && pieces.Count > 30) || p.Prop is OpsProp.RubbleCrater or OpsProp.WreckedWall)
+            // Fast-path: a base nobody is near, bulk compound init, or battle-damage rubble bake straight into static batch.
+            if (!near || (!hadAny && pieces.Count > 30) || p.Prop is OpsProp.RubbleCrater or OpsProp.WreckedWall)
             {
                 Pose(w, ground, in p, out GlobalPosition gPos, out Quaternion rot);
                 d.Settled[key] = new OpsBaseBatcher.SettledSpec(key, p.Prop, gPos, rot);
@@ -255,13 +287,8 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             if (!wanted.Contains(kv.Key)) dropKeys.Add(kv.Key);
         for (int i = 0; i < dropKeys.Count; i++)
         {
-            Placed p = d.Props[dropKeys[i]];
+            Fold(d.Props[dropKeys[i]], now);
             d.Props.Remove(dropKeys[i]);
-            if (p.T == null) continue;
-            p.T.gameObject.SetActive(true);
-            p.Folding = true;
-            p.Start = now;
-            Track(p);
         }
 
         // Immediate rebake when walls/modules were removed or bulk-initialized so gaps/ruins appear cleanly right away.
@@ -269,16 +296,53 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
             BakeBase(d);
 
         SyncRuinFx(w, d, ground);
+        return true;
     }
 
-    private void FlushPendingBakes()
+    private static bool Near(Dressed d) => WorldEffectCamera.DistanceTo(d.OriginGlobal.ToLocalPosition()) < NearM;
+
+    /// <summary>Clears the site a base has left. False when none stood there.</summary>
+    private bool Strike(Dressed d, float now)
+    {
+        bool stood = d.Settled.Count > 0 || d.Props.Count > 0;
+        // The merged kit just goes: folding it would spawn a hundred props in one frame, behind the map the move was ordered on.
+        foreach (Placed p in d.Props.Values) Fold(p, now);
+        d.Settled.Clear();
+        d.Props.Clear();
+        if (d.StaticBatch != null) { d.StaticBatch.Dispose(); d.StaticBatch = null; }
+        if (d.Ground != null) { d.Ground.Dispose(); d.Ground = null; }
+        return stood;
+    }
+
+    private void Fold(Placed p, float now)
+    {
+        if (p.T == null) return;
+        p.T.gameObject.SetActive(true);
+        p.Folding = true;
+        p.Start = now;
+        Track(p);
+    }
+
+    /// <summary>A merged prop as its own object again, where it stands. Null when its prefab is missing.</summary>
+    private static Placed Unmerge(Dressed d, in OpsBaseBatcher.SettledSpec spec)
+    {
+        GameObject go = SpaceBundleCache.Spawn(OpsBaseLayout.PrefabName(spec.Prop), d.Root, null);
+        if (go == null) return null;
+        go.transform.SetPositionAndRotation(spec.GlobalPos.ToLocalPosition(), spec.WorldRot);
+        return new Placed
+        {
+            BaseId = d.BaseId, Key = spec.Key, Prop = spec.Prop, T = go.transform,
+            Scale = go.transform.localScale, GlobalPos = spec.GlobalPos, WorldRot = spec.WorldRot,
+        };
+    }
+
+    private void FlushPendingBake()
     {
         foreach (Dressed d in bases.Values)
         {
-            if (d.Root == null) continue;
-            if (!d.NeedsBake && d.Props.Count == 0) continue;
-            if (HasAnimatingForBase(d.BaseId)) continue;
+            if (d.Root == null || !d.NeedsBake || HasAnimatingForBase(d.BaseId)) continue;
             BakeBase(d);
+            return;
         }
     }
 
@@ -302,6 +366,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         }
 
         OpsBaseBatcher.Baked nextBatch = null;
+        unbatchedScratch.Clear();
         if (d.Settled.Count > 0)
         {
             bakeScratch.Clear();
@@ -317,14 +382,8 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         {
             OpsBaseBatcher.SettledSpec u = unbatchedScratch[i];
             d.Settled.Remove(u.Key);
-            GameObject go = SpaceBundleCache.Spawn(OpsBaseLayout.PrefabName(u.Prop), d.Root, null);
-            if (go == null) continue;
-            go.transform.SetPositionAndRotation(u.GlobalPos.ToLocalPosition(), u.WorldRot);
-            d.Props[u.Key] = new Placed
-            {
-                BaseId = d.BaseId, Key = u.Key, Prop = u.Prop, T = go.transform,
-                Scale = go.transform.localScale, GlobalPos = u.GlobalPos, WorldRot = u.WorldRot,
-            };
+            Placed p = Unmerge(d, in u);
+            if (p != null) d.Props[u.Key] = p;
         }
     }
 

@@ -15,6 +15,7 @@ namespace BoscaliSummer.Features.Support.Runtime;
 /// </summary>
 internal sealed class SofOpsHandler : IOpsFamilyHandler
 {
+    internal const string TeamUniquePrefix = SupportFrontState.SofPrefix + "TEAM_";
     private static readonly string[] TeamKeys = { "HLT-L", "Truck2-L", "Truck2-MRAP", "LightTruck1_AA" };
     private static readonly string[] HeliKeys = { "UH-90", "Ibis", "VL-49", "Tarantula", "SAH-46", "Chicane" };
 
@@ -22,11 +23,14 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
     private const int LzRings = 5;
     private const float DropRadiusM = 150f, DropAltM = 15f, ApproachRadiusM = 400f, ForcedDropAfterS = 25f;
     private const float HomeRadiusM = 300f, LandedAltM = 5f, HomeOffsetM = 90f, ExfilTimeoutS = 900f;
-    private const float LossRecoveryS = 180f, ProvenReachMarginM = 1500f;
+    // After a loss: the AI must not feed helis down a route it has just lost one on; a player has paid enough already.
+    private const float AiLossRecoveryS = 180f, LossRecoveryS = 60f, ProvenReachMarginM = 1500f;
     // Clearance kept from known enemy air defence on the way in (a corvette's SAMs downed a heli from 14.5 km);
     // the dog-leg turns for the LZ this far out from its corner.
     private const float ShipThreatM = 18000f, RadarSamThreatM = 8000f, ShortThreatM = 4000f, ViaTurnM = 1500f, LzHalfM = 20f;
-    private const float WatchPulseIntervalS = 2.0f, SabotageBlastDamage = 55f;
+    // Each pulse refreshes what is due, so a post keeps two pulses' worth of contacts current (a track lasts 4 s).
+    private const float WatchPulseIntervalS = 2.0f, WatchTrackAgeS = 3f;
+    private const int WatchPerPulse = 12;
 
     // Values double as WarOpsSiteView.Stage; names are read by the kit's SOF probe.
     private enum MissionStage : byte { Inserting = 1, OnStation = 2 }
@@ -38,7 +42,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         public FactionHQ OwnerHq;
         public OpsActionDef Def;
         public WarOpsActionId ActionId;
-        public int ZoneId, LinkId;
+        public int ZoneId, LinkId, MarkedUnitId;
         public float TargetX, TargetZ, RadiusM;
         public string TargetName, SourceId;
         public GlobalPosition Lz, Home, Via;
@@ -120,12 +124,12 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             {
                 if (m.Heli == null || m.Heli.disabled)
                 {
-                    AbortMission(i, $"SOF insertion heli shot down near {m.TargetName}, mission aborted");
+                    AbortMission(i, $"SOF heli for {m.TargetName} lost, mission aborted", 0.5f);
                     continue;
                 }
                 if (gameTime >= m.InsertDeadline)
                 {
-                    AbortMission(i, $"SOF heli could not reach the LZ near {m.TargetName}, mission aborted");
+                    AbortMission(i, $"SOF heli could not reach the LZ near {m.TargetName}, mission aborted", 1f);
                     continue;
                 }
                 m.Flight.Keep(m.Heli);
@@ -167,7 +171,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         {
             SofMission m = activeMissions[i];
             if (m.Stage == MissionStage.Inserting && ReferenceEquals(m.Heli, unit))
-                AbortMission(i, $"SOF insertion heli shot down near {m.TargetName}, mission aborted");
+                AbortMission(i, $"SOF heli for {m.TargetName} lost, mission aborted", 0.5f);
             else if (m.TeamUnit != null && ReferenceEquals(m.TeamUnit, unit))
                 AbortMission(i, $"SOF team eliminated near {m.TargetName}, effect lost");
             else if (m.LasedTarget != null && ReferenceEquals(m.LasedTarget, unit))
@@ -204,6 +208,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             ActionId = ctx.Def.ActionId,
             ZoneId = ctx.ZoneId,
             LinkId = ctx.LinkId,
+            MarkedUnitId = ctx.UnitId,
             TargetX = ctx.TargetX,
             TargetZ = ctx.TargetZ,
             RadiusM = ctx.TargetRadiusM,
@@ -227,7 +232,8 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         float routeM = m.ViaPending ? FastMath.Distance(camp, m.Via) + FastMath.Distance(m.Via, lz) : FastMath.Distance(camp, lz);
         float flightS = routeM / CruiseMps + SpinUpS;
         m.InsertDeadline = ctx.GameTime + flightS * 1.5f + InsertSlackS;
-        ctx.Site.ActiveUntilGameTime = ctx.GameTime + flightS + ctx.Def.DurationS;
+        ctx.Site.EffectAt = ctx.GameTime + flightS;
+        ctx.Site.ActiveUntilGameTime = ctx.Site.EffectAt + ctx.Def.DurationS;
         ctx.Site.Stage = (byte)MissionStage.Inserting;
         activeMissions.Add(m);
         NotifyHeliLaunch(m, ctx.IsAi);
@@ -249,7 +255,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
 
         Aircraft heli = Spawner.i.SpawnAircraft(
             null, heliDef.unitPrefab, FirstLoadout(heliDef), 1f, default, from.ToGlobalPosition(), rot, rot * Vector3.forward * 30f,
-            null, m.OwnerHq, "BS_SOF_HELI_" + m.Side + "_" + (++serial), 1f, 0.5f);
+            null, m.OwnerHq, SupportFrontState.SofPrefix + "HELI_" + m.Side + "_" + (++serial), 1f, 0.5f);
         if (heli == null || heli.pilots == null || heli.pilots.Length == 0 || heli.pilots[0] == null)
         {
             OpsService.DespawnServerUnit(heli);
@@ -276,10 +282,11 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
 
     private void KeepBusy(OpsSiteRecord rec, SofMission m, float gameTime)
     {
-        // Still flying: never let the busy window run out before the team has had its time on target.
-        if (rec.ActiveUntilGameTime - gameTime >= m.Def.DurationS + 10f) return;
+        // Still flying: the estimate moves along, so the busy window always holds the team's full time on target.
+        if (rec.EffectAt - gameTime >= 10f) return;
         rec.HasActiveAction = true;
-        rec.ActiveUntilGameTime = gameTime + m.Def.DurationS + 30f;
+        rec.EffectAt = gameTime + 30f;
+        rec.ActiveUntilGameTime = rec.EffectAt + m.Def.DurationS;
         if (ops != null) ops.MarkDirtyAndSync();
     }
 
@@ -294,7 +301,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         {
             GroundVehicle team = Spawner.i.SpawnVehicle(
                 teamDef.unitPrefab, spot, m.Heli.transform.rotation, Vector3.zero, m.OwnerHq,
-                "BS_SOF_TEAM_" + m.Side + "_" + (++serial), 1f, true, null);
+                TeamUniquePrefix + m.Side + "_" + (++serial), 1f, true, ops.SitePlayer(m.SiteId));
             if (team != null)
             {
                 team.SetHoldPosition(true);
@@ -306,12 +313,11 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         SendHome(m, gameTime);
         rec.HasActiveAction = true;
         rec.ActiveUntilGameTime = m.UntilGameTime;
-        rec.ActiveFrom = gameTime;
+        rec.ActiveFrom = rec.EffectAt = gameTime;
         rec.Stage = (byte)MissionStage.OnStation;
         if (ops != null) ops.MarkDirtyAndSync();
 
-        if (m.Side == WarState.LocalSide && !Application.isBatchMode && HudBus.Bound)
-            HudBus.Notice("support", HudTone.Ready, $"SOF team on the ground near {m.TargetName}", null);
+        ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Ready, $"SOF team on the ground near {m.TargetName}");
         StepOnStationEffect(m, now);
     }
 
@@ -378,23 +384,29 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         }
 
         UnlaseTarget(m);
-        Unit best = FindHighestValueEnemyUnit(m, preferRadarOrSam: m.Def.Mode == 0);
+        Unit best = MarkedUnit(m);
+        if (best == null) best = FindHighestValueEnemyUnit(m, preferRadarOrSam: m.Def.Mode == 0);
         if (best == null) return;
 
         m.LasedTarget = best;
+        ShowLased(m, best.persistentID.Id);
+        ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Ready, $"{best.unitName} lased near {m.TargetName}");
         m.OwnerHq.UpdateLasedState(best, true);
         m.OwnerHq.RpcUpdateTrackingInfo(best.persistentID);
     }
 
     private void ExecuteSabotageStrike(SofMission m)
     {
-        Unit targetUnit = FindEnemyOpsSiteUnitNear(m);
-        if (targetUnit == null)
-            targetUnit = FindHighestValueEnemyUnit(m, preferRadarOrSam: false);
+        Unit targetUnit = MarkedUnit(m);
+        if (targetUnit == null) targetUnit = FindEnemyOpsSiteUnitNear(m);
+        if (targetUnit == null) targetUnit = FindHighestValueEnemyUnit(m, preferRadarOrSam: false);
         if (targetUnit == null || targetUnit.disabled) return;
 
         m.OwnerHq.RpcUpdateTrackingInfo(targetUnit.persistentID);
-        ApplySabotageDamage(targetUnit, SabotageBlastDamage);
+        Unit team = m.TeamUnit;
+        if (team == null) ops.TryGetSiteUnit(m.SiteId, out team);
+        // On top of it: a unit's origin is at half its height, and a blast inside a building never reaches its walls.
+        FiresOpsHandler.Active?.DetonateCharge(team, m.OwnerHq, targetUnit.GlobalPosition() + Vector3.up * (targetUnit.definition.height * 0.5f));
         ops.Logger?.LogInfo($"[Support.Sof] Side-{m.Side} sabotaged {targetUnit.unitName} near {m.TargetName}");
     }
 
@@ -405,7 +417,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         float r2 = m.RadiusM * m.RadiusM;
         int revealed = 0;
 
-        for (int i = 0; i < all.Count && revealed < 8; i++)
+        for (int i = 0; i < all.Count && revealed < WatchPerPulse; i++)
         {
             Unit u = all[i];
             if (u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == m.OwnerHq) continue;
@@ -418,19 +430,22 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             float dz = gp.z - m.TargetZ;
             if (dx * dx + dz * dz > r2) continue;
 
-            TrackingInfo existing = m.OwnerHq.GetTrackingData(u.persistentID);
-            if (existing != null) existing.UpdateInfo(gp);
-            else m.OwnerHq.RpcUpdateTrackingInfo(u.persistentID);
+            TrackingInfo track = m.OwnerHq.GetTrackingData(u.persistentID);
+            if (track != null && Time.timeSinceLevelLoad - track.lastSpottedTime < WatchTrackAgeS) continue;
+            m.OwnerHq.RpcUpdateTrackingInfo(u.persistentID); // every player keeps their own copy of the track
             revealed++;
         }
     }
+
+    /// <summary>What the pilot pointed at when they called, if it is still in the team's reach.</summary>
+    private Unit MarkedUnit(SofMission m) =>
+        ops.TryGetMarked(m.MarkedUnitId, m.Side, m.OwnerHq, m.TargetX, m.TargetZ, m.RadiusM, out Unit unit) ? unit : null;
 
     private Unit FindEnemyOpsSiteUnitNear(SofMission m)
     {
         if (ops == null) return null;
         IReadOnlyList<OpsSiteRecord> sites = ops.DomainSites;
-        float r2 = MathF.Max(m.RadiusM, 15000f);
-        r2 *= r2;
+        float r2 = m.RadiusM * m.RadiusM;
         Unit best = null;
         float bestD2 = float.MaxValue;
 
@@ -508,7 +523,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
 
         if (m.ActionId == WarOpsActionId.WatchPost)
             AddEffect(m, WarEffectTargetKind.Zone, m.ZoneId, "recon", WarEffectOp.Add, 1f, until, m.Def.EffectTag + "_recon");
-        if (m.ActionId != WarOpsActionId.Sabotage) return;
+        if (m.ActionId != WarOpsActionId.Sabotage || WarState.TryGetZone(m.ZoneId, out WarZoneView own) && own.Owner == m.Side) return;
 
         if (m.LinkId > 0)
         {
@@ -535,28 +550,10 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             Label = label,
         });
 
-    private static void ApplySabotageDamage(Unit unit, float blastDamage)
-    {
-        var parts = unit.damageables;
-        if (parts == null || parts.Count == 0) return;
-        for (int i = 0; i < parts.Count; i++)
-        {
-            if (parts[i].Removed) continue;
-            if (parts[i].Damageable is UnitPart part && part != null)
-            {
-                part.ApplyDamage(0f, blastDamage, 15f, 0f);
-                return;
-            }
-        }
-    }
-
     private void NotifyHeliLaunch(SofMission m, bool isAi)
     {
-        byte localSide = WarState.LocalSide;
-        if (localSide != 0 && m.Side != localSide)
-            ops.BroadcastFeedback(m.Side, m.ZoneId, "SOF helicopter", null, isAi, HudTone.Caution);
-        else if (!Application.isBatchMode && HudBus.Bound && (!isAi || localSide == 0 || m.Side == localSide))
-            HudBus.Notice("support", HudTone.Info, $"SOF heli departing for {m.TargetName}. Escort it", null);
+        ops.BroadcastFeedback(m.Side, m.ZoneId, "SOF helicopter", null, isAi, HudTone.Caution); // the other sides get a hunt
+        ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF heli departing for {m.TargetName}. Escort it");
     }
 
     /// <summary>Where the insertion heli was when the mission ended and who hit it (no hits = it crashed or stalled), for the log.</summary>
@@ -578,7 +575,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         return $" [{FastMath.Distance(m.Heli.GlobalPosition(), m.Lz):0} m from LZ, radar alt {m.Heli.radarAlt:0} m, {m.Heli.speed:0} m/s, hits: {(hits.Length > 0 ? hits.ToString() : "none")}]";
     }
 
-    private static void AbortMission(int index, string reason)
+    private static void AbortMission(int index, string reason, float refundShare = 0f)
     {
         SofMission m = activeMissions[index];
         activeMissions.RemoveAt(index);
@@ -599,17 +596,18 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
                 rec.ActiveUntilGameTime = 0f;
                 rec.Stage = 0;
             }
-            // A lost heli or team is replaced before the camp sends another; this also stops the AI
-            // feeding helis down a route it has just lost one on.
-            rec.CooldownUntilGameTime = MathF.Max(rec.CooldownUntilGameTime, WarState.GameTime + LossRecoveryS);
+            // A lost heli or team is replaced before the camp sends another.
+            rec.CooldownUntilGameTime = MathF.Max(rec.CooldownUntilGameTime,
+                WarState.GameTime + (staticOps.SitePlayer(m.SiteId) != null ? LossRecoveryS : AiLossRecoveryS));
+            float refunded = staticOps.RefundSiteOp(rec, refundShare);
+            if (refunded > 0f && !string.IsNullOrEmpty(reason)) reason += $" · {OpsEconomy.FormatOp(refunded)} refunded";
             staticOps.MarkDirtyAndSync();
         }
 
-        if (!string.IsNullOrEmpty(reason) && (m.Side == WarState.LocalSide || WarState.LocalSide == 0))
+        if (!string.IsNullOrEmpty(reason) && staticOps != null)
         {
-            WarState.RecordCausalFeedback(reason, WarState.GameTime);
-            if (!Application.isBatchMode) ChatterBus.Chime();
-            if (HudBus.Bound) HudBus.Notice("support", HudTone.Warning, reason, null);
+            if (m.Side == WarState.LocalSide && !Application.isBatchMode) ChatterBus.Chime();
+            staticOps.NotifySiteOwner(m.SiteId, m.Side, HudTone.Warning, reason);
         }
     }
 
@@ -622,6 +620,14 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         if (m.TeamUnit != null && !m.TeamUnit.disabled) OpsService.DespawnServerUnit(m.TeamUnit);
         m.TeamUnit = null;
         if (ops.TryGetSite(m.SiteId, out OpsSiteRecord rec, out _)) rec.Stage = 0;
+        ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF team off station near {m.TargetName}");
+    }
+
+    private static void ShowLased(SofMission m, uint unitId)
+    {
+        if (staticOps == null || !staticOps.TryGetSite(m.SiteId, out OpsSiteRecord rec, out _) || rec.TargetUnit == unitId) return;
+        rec.TargetUnit = unitId;
+        staticOps.MarkDirtyAndSync();
     }
 
     private static void UnlaseTarget(SofMission m)
@@ -630,6 +636,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         // seeker that faction fires afterwards throws on it (FactionHQ.TryGetLasedTargetInView).
         if (!ReferenceEquals(m.LasedTarget, null) && m.OwnerHq != null && m.OwnerHq.IsTargetLased(m.LasedTarget))
             m.OwnerHq.UpdateLasedState(m.LasedTarget, false);
+        if (!ReferenceEquals(m.LasedTarget, null)) ShowLased(m, 0);
         m.LasedTarget = null;
     }
 

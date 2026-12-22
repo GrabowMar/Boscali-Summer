@@ -99,7 +99,8 @@ internal sealed class ThreatMapOverlay : MonoBehaviour, ISceneService
         float best = 0f;
         foreach (TargetDetector detector in unit.GetComponentsInChildren<TargetDetector>())
         {
-            if (detector is Radar && detector.GetRadarRange() > best) best = detector.GetRadarRange();
+            // The radar's own reach: GetRadarRange shrinks under a jam and this is kept for the whole mission.
+            if (detector is Radar radar && radar.RadarParameters.maxRange > best) best = radar.RadarParameters.maxRange;
             else if (detector.GetVisualRange() > best) best = detector.GetVisualRange();
         }
         float result = float.IsFinite(best) ? best : 0f;

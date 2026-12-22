@@ -35,7 +35,7 @@ internal static class SpaceBundleCache
     private static bool loaded;
     private static float nextRetryAt;
 
-    private static void EnsureLoaded()
+    internal static void EnsureLoaded()
     {
         if (loaded) return;
         if (Time.unscaledTime < nextRetryAt) return;

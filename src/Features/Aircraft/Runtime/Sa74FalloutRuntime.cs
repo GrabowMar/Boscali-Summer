@@ -127,6 +127,7 @@ internal sealed class Sa74Fallout : MonoBehaviour, ISceneService
         Sa74Exposure.Begin(site, position);
         Instance.ApplySite(site, true);
         Sa74Net.Broadcast(site);
+        BuildingDamageService.NotifyExplosiveImpact(site.Position, safeYield * 1e6f, new PersistentID { Id = site.Owner });
     }
 
     internal static bool Finite(Vector3 p) => !float.IsNaN(p.x) && !float.IsNaN(p.y) && !float.IsNaN(p.z) &&

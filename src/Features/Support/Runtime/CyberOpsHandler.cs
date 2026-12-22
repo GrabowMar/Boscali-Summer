@@ -29,7 +29,6 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     private OpsService ops;
     private HudLineHandle jamHudHandle;
     private string lastHudText = string.Empty;
-    private float nextHudWarnAt;
 
     public WarOpsFamily Family => WarOpsFamily.Cyber;
 
@@ -52,21 +51,20 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
             jamHudHandle = null;
         }
         lastHudText = string.Empty;
-        nextHudWarnAt = 0f;
     }
 
     public void Tick(float dt, float now)
     {
         if (ops == null) return;
         PruneExpired(WarState.GameTime);
-        UpdateLocalPlayerHud(now);
+        UpdateLocalPlayerHud();
     }
 
     public void OnSiteDestroyed(int siteId)
     {
         RemoveSiteEntries(activeAdNetDown, siteId);
         RemoveSiteEntries(activeBlackouts, siteId);
-        UpdateLocalPlayerHud(Time.unscaledTime);
+        UpdateLocalPlayerHud();
     }
 
     public bool TryExecute(OpsActionContext ctx, out string causalSentence)
@@ -107,7 +105,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
                         causalSentence = "No hostile relay connected to this sector";
                         return false;
                     }
-                    Blackout(ctx, relay.Id, relay.X, relay.Z, MathF.Max(5000, relay.RadiusM));
+                    Blackout(ctx, relay.Id, relay.X, relay.Z, OpsOrders.EffectRadiusM(ctx.Def, relay.RadiusM));
                     sectors += " + " + relay.Name;
                 }
                 Blackout(ctx, ctx.ZoneId, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM);
@@ -142,7 +140,8 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
     internal static bool IsTrackShareBlocked(Unit detector)
     {
         if (detector == null || detector.disabled || detector.NetworkHQ == null || staticOps == null) return false;
-        if (detector is Missile) return false;
+        // A pilot keeps their own radar picture: the blackout takes what others would have sent them.
+        if (detector is Missile || detector is Aircraft aircraft && aircraft.Player != null) return false;
 
         byte victimSide = staticOps.SideOf(detector.NetworkHQ);
         if (victimSide == 0) return false;
@@ -180,7 +179,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         return best;
     }
 
-    internal void UpdateLocalPlayerHud(float now)
+    internal void UpdateLocalPlayerHud()
     {
         if (Application.isBatchMode || !HudBus.Bound) return;
         byte localSide = WarState.LocalSide;
@@ -201,9 +200,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
             msg = "COMMS BLACKOUT. DATALINK SEVERED";
             tone = HudTone.Warning;
         }
-        else if (IsUnitInActiveOp(activeAdNetDown, localSide, p.x, p.z, gt) ||
-            IsZoneEffectActiveForSide(OpsDefinitions.JamRadarTag, localSide, p.x, p.z, gt) ||
-            IsZoneEffectActiveForSide(OpsDefinitions.AdNetDownTag, localSide, p.x, p.z, gt))
+        else if (ops.IsJammed(localSide, p, p))
         {
             msg = "ECM JAMMING. RADAR DEGRADED";
             tone = HudTone.Warning;
@@ -219,10 +216,9 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
             jamHudHandle = HudBus.Acquire(this, "support", "cyber_jam");
         jamHudHandle.Set(tone, msg, null, -1f);
 
-        if (!string.Equals(lastHudText, msg, StringComparison.Ordinal) || now >= nextHudWarnAt)
+        if (!string.Equals(lastHudText, msg, StringComparison.Ordinal))
         {
             lastHudText = msg;
-            nextHudWarnAt = now + 20f;
             HudBus.Notice("support", tone, msg, null);
         }
     }

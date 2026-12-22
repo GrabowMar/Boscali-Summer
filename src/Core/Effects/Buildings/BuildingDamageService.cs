@@ -209,16 +209,17 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
         Hit(building.gameObject, building, null, origin, HitEscalation.ShockDamage(blastEffectScale, blastPower), blastPower, true);
     }
 
-    internal static event System.Action<GlobalPosition, float> ExplosiveImpact;
+    /// <summary>Where, how strong, and the unit that fired it.</summary>
+    internal static event System.Action<GlobalPosition, float, PersistentID> ExplosiveImpact;
 
-    internal static void NotifyExplosiveImpact(GlobalPosition at, float yield)
+    internal static void NotifyExplosiveImpact(GlobalPosition at, float yield, PersistentID dealer)
     {
-        if (yield >= 10f) ExplosiveImpact?.Invoke(at, yield);
+        if (yield >= 10f) ExplosiveImpact?.Invoke(at, yield, dealer);
     }
 
-    internal void Blast(GlobalPosition at, float yield)
+    internal void Blast(GlobalPosition at, float yield, PersistentID dealer = default)
     {
-        NotifyExplosiveImpact(at, yield);
+        NotifyExplosiveImpact(at, yield, dealer);
         if (!Cosmetic) return;
         Vector3 local = at.ToLocalPosition();
         int count = Physics.OverlapSphereNonAlloc(local, HitEscalation.BlastRadius(yield), blast,
@@ -269,9 +270,9 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
         System.Array.Clear(blastUnits, 0, seen);
     }
 
-    internal void ShellImpact(GlobalPosition at, float blastDamage, float pierceDamage)
+    internal void ShellImpact(GlobalPosition at, float blastDamage, float pierceDamage, PersistentID dealer)
     {
-        if (blastDamage >= 18f) NotifyExplosiveImpact(at, blastDamage * 0.65f);
+        if (blastDamage >= 18f) NotifyExplosiveImpact(at, blastDamage * 0.65f, dealer);
         if (!Cosmetic) return;
         Vector3 local = at.ToLocalPosition();
         int count = Physics.OverlapSphereNonAlloc(local, 3.5f, overlap, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);

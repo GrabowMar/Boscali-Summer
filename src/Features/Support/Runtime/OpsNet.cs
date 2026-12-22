@@ -142,6 +142,13 @@ internal readonly struct OpsLedgerWire
         FobPerMin = fobPerMin;
         Rank = rank;
     }
+
+    /// <summary>
+    /// This ledger with its own income run on for a while: how a client keeps the last snapshot current, and how the
+    /// host tells whether clients still show the right balance.
+    /// </summary>
+    public OpsLedgerWire After(float seconds) =>
+        new OpsLedgerWire(Owner, OpsEconomy.AdvanceOp(Balance, Cap, TotalPerMin, seconds), Cap, RankPerMin, FobPerMin, Rank);
 }
 
 [NetworkMessage]
@@ -176,7 +183,12 @@ internal struct OpsCallRequestMessage
 internal struct OpsCallReplyMessage
 {
     public byte Protocol;
+    /// <summary>The answer to the player's own call or order, not news.</summary>
+    public bool Answer;
+    /// <summary>A call went through (its answer chimes); a notice about the player's FOB leaves it false.</summary>
     public bool Accepted;
+    /// <summary><see cref="HudTone"/> of the line.</summary>
+    public byte Tone;
     public string CausalSentence;
 }
 
@@ -196,7 +208,7 @@ internal struct OpsBaseOrderMessage
 
 internal sealed class OpsNet : MonoBehaviour, ISceneService
 {
-    public const byte ProtocolVersion = 12;
+    public const byte ProtocolVersion = 13;
     private const int MaxLaunches = 16;
     private const int MaxSatellites = 16;
     private const int MaxLedgers = 64;
@@ -211,6 +223,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     private const int MaxSentenceLength = 160;
 
     private readonly SenderThrottle callThrottle = new SenderThrottle(64);
+    private readonly Dictionary<byte, OpsSnapshotMessage> sideSnapshots = new Dictionary<byte, OpsSnapshotMessage>(4);
     private OpsService owner;
 
     internal void Configure(OpsService service) => owner = service;
@@ -246,19 +259,24 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
 
     internal void SendSnapshotTo(INetworkPlayer player)
     {
+        if (TryGetPeerSide(player, out byte peerSide)) player.Send(BuildSnapshotForSide(peerSide));
+    }
+
+    /// <summary>The side a remote player may see (0 = none yet). False for the host itself and for peers not ready to receive.</summary>
+    private bool TryGetPeerSide(INetworkPlayer player, out byte peerSide)
+    {
+        peerSide = 0;
         if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null ||
             player == null || !player.IsAuthenticated || !player.IsConnected || player.IsHost)
-            return;
+            return false;
 
         NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
         NetworkServer server = net != null ? net.Server : null;
-        if (server == null || !server.Active || ReferenceEquals(player, server.LocalPlayer)) return;
+        if (server == null || !server.Active || ReferenceEquals(player, server.LocalPlayer)) return false;
 
-        byte peerSide = 0;
         if (player.TryGetPlayer<Player>(out Player p) && p != null && p.HQ != null)
             peerSide = owner.SideOf(p.HQ);
-
-        player.Send(BuildSnapshotForSide(peerSide));
+        return true;
     }
 
     internal void BroadcastSnapshots()
@@ -268,9 +286,17 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         NetworkServer server = net != null ? net.Server : null;
         if (server == null || !server.Active) return;
 
+        // Everyone on a side gets the same picture, so each side's is built once per broadcast.
+        sideSnapshots.Clear();
         IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
         for (int i = 0; i < players.Count; i++)
-            SendSnapshotTo(players[i]);
+        {
+            if (!TryGetPeerSide(players[i], out byte peerSide)) continue;
+            if (!sideSnapshots.TryGetValue(peerSide, out OpsSnapshotMessage msg))
+                sideSnapshots[peerSide] = msg = BuildSnapshotForSide(peerSide);
+            players[i].Send(msg);
+        }
+        sideSnapshots.Clear();
     }
 
     private OpsSnapshotMessage BuildSnapshotForSide(byte peerSide) => new OpsSnapshotMessage
@@ -367,6 +393,12 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         SendReply(sender, res.Accepted, res.CausalSentence);
     }
 
+    /// <summary>Host: a line for one client's HUD, through the message that answers their calls.</summary>
+    internal void SendNotice(Player player, HudTone tone, string msg)
+    {
+        if (player != null && !string.IsNullOrEmpty(msg)) SendReply(player.Owner, false, msg, tone);
+    }
+
     internal void ReceiveBaseOrder(INetworkPlayer sender, OpsBaseOrderMessage msg)
     {
         if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
@@ -403,16 +435,19 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (reply.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender)) return;
-        owner.ApplyRemoteReply(reply.Accepted, NetText.Clip(reply.CausalSentence, MaxSentenceLength));
+        owner.ApplyRemoteReply(reply.Answer, reply.Accepted, reply.Tone <= (byte)HudTone.Warning ? (HudTone)reply.Tone : HudTone.Caution,
+            NetText.Clip(reply.CausalSentence, MaxSentenceLength));
     }
 
-    private static void SendReply(INetworkPlayer peer, bool accepted, string sentence)
+    private static void SendReply(INetworkPlayer peer, bool accepted, string sentence, HudTone? tone = null)
     {
         if (peer == null || !peer.IsAuthenticated) return;
         peer.Send(new OpsCallReplyMessage
         {
             Protocol = ProtocolVersion,
+            Answer = tone == null,
             Accepted = accepted,
+            Tone = (byte)(tone ?? (accepted ? HudTone.Ready : HudTone.Caution)),
             CausalSentence = NetText.Clip(sentence, MaxSentenceLength),
         });
     }
@@ -452,6 +487,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             w.WriteByte((byte)s.ActiveAction);
             w.WriteByte(s.Mode);
             w.WriteSingle(FiniteOrZero(s.ActiveFrom));
+            w.WriteSingle(FiniteOrZero(s.TargetRadiusM));
+            w.WriteSingle(FiniteOrZero(s.EffectAt));
+            w.WritePackedUInt32(s.TargetUnit);
         }
 
         OpsJamWire[] jams = msg.Jams ?? Array.Empty<OpsJamWire>();
@@ -547,6 +585,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         w.WriteByte(auth.Space);
         w.WriteByte(auth.Cyber);
         w.WriteByte(auth.Sof);
+        w.WriteByte((byte)(auth.C2Up ? 1 : 0));
         OpsModuleWire[] modules = b.Modules ?? Array.Empty<OpsModuleWire>();
         int mc = Math.Min(modules.Length, OpsDoctrine.ModuleCount);
         w.WriteByte((byte)mc);
@@ -595,6 +634,7 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         if (b.DefendersAlive > b.DefendersTotal) b.DefendersAlive = b.DefendersTotal;
         b.BreachedMask = (ushort)(r.ReadUInt16() & ((1 << OpsBaseLayout.WorkSlotCount) - 1));
         b.Authority = OpsAuthority.Of(r.ReadByte(), r.ReadByte(), r.ReadByte());
+        if (r.ReadByte() != 0) b.Authority = b.Authority.WithC2();
         int mc = r.ReadByte();
         if (mc > OpsDoctrine.ModuleCount) return false;
         var modules = mc > 0 ? new OpsModuleWire[mc] : Array.Empty<OpsModuleWire>();
@@ -671,6 +711,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
             WarOpsActionId action = (WarOpsActionId)r.ReadByte();
             byte mode = r.ReadByte();
             float activeFrom = Finite(r.ReadSingle());
+            float targetRadius = Finite(r.ReadSingle());
+            float effectAt = Finite(r.ReadSingle());
+            uint targetUnit = r.ReadPackedUInt32();
             sites[i] = new WarOpsSiteView(
                 id,
                 side,
@@ -691,7 +734,8 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
                 stage <= 3 ? stage : (byte)0,
                 Math.Min(tier, (byte)3),
                 phase <= WarOpsSiteView.PhaseMoving ? phase : WarOpsSiteView.PhaseReady,
-                Finite(phaseUntil), action, OpsOrders.Valid(action, mode) ? mode : (byte)0, activeFrom);
+                Finite(phaseUntil), action, OpsOrders.Valid(action, mode) ? mode : (byte)0, activeFrom,
+                targetRadius, effectAt, targetUnit);
         }
 
         int jc = r.ReadPackedInt32();
@@ -800,7 +844,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
     internal static void WriteCallReply(NetworkWriter w, OpsCallReplyMessage m)
     {
         w.WriteByte(m.Protocol);
+        w.WriteBoolean(m.Answer);
         w.WriteBoolean(m.Accepted);
+        w.WriteByte(m.Tone);
         w.WriteString(NetText.Clip(m.CausalSentence, MaxSentenceLength));
     }
 
@@ -811,7 +857,9 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         return new OpsCallReplyMessage
         {
             Protocol = protocol,
+            Answer = r.ReadBoolean(),
             Accepted = r.ReadBoolean(),
+            Tone = r.ReadByte(),
             CausalSentence = NetText.Clip(r.ReadString(), MaxSentenceLength),
         };
     }

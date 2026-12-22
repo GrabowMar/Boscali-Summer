@@ -1369,6 +1369,11 @@ internal readonly struct WarOpsSiteView
     public readonly bool RebuildPriority;
     public readonly float TargetX;
     public readonly float TargetZ;
+    public readonly float TargetRadiusM;
+    /// <summary>Game time the mission starts to tell: the first round lands, the jam comes on, the team is down. 0 = none.</summary>
+    public readonly float EffectAt;
+    /// <summary>Persistent id of the unit the mission is on right now (what the team lases); 0 = none.</summary>
+    public readonly uint TargetUnit;
     /// <summary>Multi-step mission stage (SOF: 1 inbound, 2 on target; satellite: 1 tasked, 2 imaging); 0 = none.</summary>
     public readonly byte Stage;
     /// <summary>Trucks parked at a ground site's camp (0-3); actions unlock by tier.</summary>
@@ -1403,7 +1408,10 @@ internal readonly struct WarOpsSiteView
         float phaseUntil = 0f,
         WarOpsActionId activeAction = default,
         byte mode = 0,
-        float activeFrom = 0f)
+        float activeFrom = 0f,
+        float targetRadiusM = 0f,
+        float effectAt = 0f,
+        uint targetUnit = 0)
     {
         Id = id;
         Side = side;
@@ -1424,6 +1432,9 @@ internal readonly struct WarOpsSiteView
         RebuildPriority = rebuildPriority;
         TargetX = targetX;
         TargetZ = targetZ;
+        TargetRadiusM = targetRadiusM;
+        EffectAt = effectAt;
+        TargetUnit = targetUnit;
         Stage = stage;
         Tier = tier;
         Phase = phase;
@@ -1469,6 +1480,10 @@ internal readonly struct WarOpsBaseView
     /// <summary>Game times (WarState.GameTime) the first and the last inbound truck should park; 0 = none.</summary>
     public readonly float FirstEta;
     public readonly float LastEta;
+    private readonly int[] siteIds;
+
+    /// <summary>One of this base's modules is the site a <see cref="WarOpsSiteView"/> describes.</summary>
+    public bool Runs(int siteId) => siteId != 0 && siteIds != null && Array.IndexOf(siteIds, siteId) >= 0;
 
     public WarOpsBaseView(
         int id,
@@ -1483,7 +1498,8 @@ internal readonly struct WarOpsBaseView
         byte core,
         byte inbound,
         float firstEta,
-        float lastEta)
+        float lastEta,
+        int[] siteIds = null)
     {
         Id = id;
         Side = side;
@@ -1498,6 +1514,7 @@ internal readonly struct WarOpsBaseView
         Inbound = inbound;
         FirstEta = firstEta;
         LastEta = lastEta;
+        this.siteIds = siteIds;
     }
 }
 
@@ -1983,7 +2000,7 @@ internal static class WarState
     private static Func<byte, float, bool> trySpendPool;
     private static Action<WarEffectSpec> addOrUpdateEffect;
     private static Func<string, int> removeEffectsBySource;
-    private static Action<byte, int, string> emitOpsContract;
+    private static Action<byte, int, string, float, float> emitOpsContract;
     private static Func<IReadOnlyList<WarOpsSiteView>> getOpsSites;
     private static Func<IReadOnlyList<WarOpsBaseView>> getOpsBases;
     private static Func<int> getOpsRevision;
@@ -2022,6 +2039,15 @@ internal static class WarState
 
     /// <summary>The FOBs a map should draw: the local player's own, the side's others, and the enemy's once found.</summary>
     public static IReadOnlyList<WarOpsBaseView> OpsBases => getOpsBases != null ? getOpsBases() : Array.Empty<WarOpsBaseView>();
+
+    /// <summary>The site belongs to the local player's own FOB, so its missions are theirs.</summary>
+    public static bool OwnOpsSite(int siteId)
+    {
+        IReadOnlyList<WarOpsBaseView> bases = OpsBases;
+        for (int i = 0; i < bases.Count; i++)
+            if (bases[i].Own) return bases[i].Runs(siteId);
+        return false;
+    }
     public static int OpsRevision => getOpsRevision != null ? getOpsRevision() : 0;
 
     public static WarDoctrine ActiveDoctrine => GetDoctrine(LocalSide);
@@ -2075,8 +2101,9 @@ internal static class WarState
     public static int RemoveEffectsBySource(string sourceId) =>
         removeEffectsBySource != null ? removeEffectsBySource(sourceId) : 0;
 
-    public static void EmitOpsContract(byte side, int zoneId, string sourceLabel) =>
-        emitOpsContract?.Invoke(side, zoneId, sourceLabel);
+    /// <summary>Alerts the other sides to an OPS strike by <paramref name="side"/>. The position is the launcher's when it gave itself away.</summary>
+    public static void EmitOpsContract(byte side, int zoneId, string sourceLabel, float x = float.NaN, float z = float.NaN) =>
+        emitOpsContract?.Invoke(side, zoneId, sourceLabel, x, z);
 
     public static IReadOnlyList<WarOpsActionChoice> GetOpsActionsAt(
         byte side, int zoneId, int linkId, int unitId, float x, float z) =>
@@ -2527,7 +2554,7 @@ internal static class WarState
         Func<byte, float, bool> onTrySpendPool,
         Action<WarEffectSpec> onAddOrUpdateEffect,
         Func<string, int> onRemoveEffectsBySource,
-        Action<byte, int, string> onEmitOpsContract)
+        Action<byte, int, string, float, float> onEmitOpsContract)
     {
         trySpendPool = onTrySpendPool;
         addOrUpdateEffect = onAddOrUpdateEffect;

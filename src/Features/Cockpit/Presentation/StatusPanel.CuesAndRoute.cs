@@ -60,7 +60,7 @@ internal sealed partial class StatusPanel
         int signature = CueLog.Signature(clock, level, charge, cueShown, shown) * 31 + (int)(Mathf.Clamp01(Options.Shade) * 100f);
         Vector2 canvasSize = canvasRect.rect.size;
         signature = (signature * 31 + Mathf.RoundToInt(AdvisoryTop())) * 31 + HudLooks.Version;
-        noticeOn = noticeHas && !minimal && Options.ShowTicker && !(rwrOpen && (noticeLine.Channel == "rwr" || noticeLine.Channel == "missile"));
+        noticeOn = noticeHas && (!minimal || noticeLine.Channel == HudBus.Prompt) && Options.ShowTicker && !(rwrOpen && (noticeLine.Channel == "rwr" || noticeLine.Channel == "missile"));
         signature = signature * 31 + NoticeSignature();
         if (charge != cueCharge || signature != cueSig || canvasSize != seenCueCanvas || (tick && (shown > 0 || noticeOn)))
         {
@@ -107,8 +107,8 @@ internal sealed partial class StatusPanel
         const float pitch = CueLayout.Pitch;
         float top = AdvisoryTop();
         BoardDeclutter level = Options.Declutter;
-        int cap = level == BoardDeclutter.Full ? CueLog.MaxShown : level == BoardDeclutter.Lean ? 1 : 0;
-        int lead = noticeOn && cap > 0 ? (tickerSecond != null && cap > 1 ? 2 : 1) : 0, cues = Mathf.Min(shown, cap - lead), rows = lead + cues;
+        int cap = level == BoardDeclutter.Full ? CueLog.MaxShown : 1;
+        int lead = noticeOn ? (tickerSecond != null && cap > 1 ? 2 : 1) : 0, cues = Mathf.Min(shown, cap - lead), rows = lead + cues;
         ScopeCanvas g = BeginCornerLayer(cueLayer, level == BoardDeclutter.Full, out _, out _);
         float widest = lead > 0 ? NoticeW() : 0f, lit = lead;
         for (int i = 0; i < cues; i++) widest = Mathf.Max(widest, ScopeCanvas.TextW(cueShown[i].Text, HudType.Body));

@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Support.Presentation.Visuals;
 internal static class FiresVisuals
 {
     private const string SpaceBundleName = "BoscaliSummer.Support.space-models.bundle";
-    private const int MaxCraters = 8, MaxScorches = 12, MaxTrails = 12, MaxImpacts = 6, MaxSmokes = 3;
+    private const int MaxCraters = 8, MaxScorches = 12, MaxTrails = 12, MaxImpacts = 16, MaxSmokes = 3;
 
     private static readonly List<FiresTrailFx> trails = new List<FiresTrailFx>(MaxTrails);
     private static readonly Stack<FiresTrailFx> freeTrails = new Stack<FiresTrailFx>(MaxTrails);
@@ -47,11 +47,11 @@ internal static class FiresVisuals
         rodPenetratorPrefab = null; rodSpikePrefab = null; bundleChecked = false;
     }
 
-    public static void TriggerBatteryFire(Vector3 batteryWorld, Vector3 aimWorld)
+    public static void TriggerBatteryFire(Vector3 batteryWorld, Vector3 dir)
     {
         if (GameManager.IsHeadless || Application.isBatchMode || Datum.origin == null) return;
         if (WorldEffectCamera.DistanceTo(batteryWorld) > 26000f || impacts.Count >= MaxImpacts) return;
-        Vector3 dir = aimWorld - batteryWorld; dir.y = Mathf.Max(dir.y, dir.magnitude * 0.45f);
+        dir.y = Mathf.Max(dir.y, dir.magnitude * 0.45f);
         Rent(impacts, freeImpacts, "BoscaliSummer.FiresMuzzle").PlayMuzzle(batteryWorld + Vector3.up * 2.5f, dir.sqrMagnitude < 0.1f ? Vector3.up : dir.normalized);
     }
 
@@ -94,14 +94,13 @@ internal static class FiresVisuals
         StampRodCrater(ground, normal);
     }
 
-    public static void TriggerSmokeEmp(Vector3 burstWorld, FactionHQ emitterHq, float radiusM)
+    public static void TriggerSmokeEmp(Vector3 burstWorld, FactionHQ emitterHq, float r, float seconds)
     {
         if (GameManager.IsHeadless || Application.isBatchMode || Datum.origin == null) return;
-        float r = Mathf.Clamp(radiusM, 1500f, 15000f);
         ParticleFx.Spawn("ops-emp-burst", burstWorld, Quaternion.identity, 1f);
         Vector3 ground = SnapGround(burstWorld, out _);
         if (smokeScreens.Count >= MaxSmokes) Recycle(smokeScreens, freeSmokeScreens, smokeScreens[0]);
-        Rent(smokeScreens, freeSmokeScreens, "BoscaliSummer.FiresSmokeEmp").Begin(burstWorld, ground, r);
+        Rent(smokeScreens, freeSmokeScreens, "BoscaliSummer.FiresSmokeEmp").Begin(burstWorld, ground, r, seconds);
         if (GameManager.GetLocalPlayer<Player>(out Player local) && local != null && local.Aircraft != null && (emitterHq == null || local.HQ != emitterHq))
         {
             Vector3 d = local.Aircraft.transform.position - burstWorld;
@@ -409,7 +408,7 @@ internal sealed class FiresSmokeScreenFx : MonoBehaviour
     private AudioSource audioSource;
     private readonly Vector3[] plumeOffsets = new Vector3[Plumes];
     private GlobalPosition screenCenter;
-    private float born, nextEmit, radius;
+    private float born, nextEmit, radius, standsS;
 
     private void EnsureBuilt()
     {
@@ -420,9 +419,9 @@ internal sealed class FiresSmokeScreenFx : MonoBehaviour
         audioSource = FiresVisuals.Make3dSource(gameObject, 600f, 50000f);
     }
 
-    public void Begin(Vector3 burstWorld, Vector3 groundWorld, float radiusM)
+    public void Begin(Vector3 burstWorld, Vector3 groundWorld, float radiusM, float seconds)
     {
-        EnsureBuilt(); born = Time.time; nextEmit = 0f; radius = Mathf.Clamp(radiusM * 0.14f, 180f, 650f);
+        EnsureBuilt(); born = Time.time; nextEmit = 0f; standsS = seconds; radius = Mathf.Clamp(radiusM * 0.14f, 180f, 650f);
         screenCenter = groundWorld.ToGlobalPosition();
         empFlash.enabled = true; empFlash.transform.position = burstWorld;
         empArcs.Clear(); smokeScreen.Clear(); empArcs.Play(); smokeScreen.Play();
@@ -441,10 +440,10 @@ internal sealed class FiresSmokeScreenFx : MonoBehaviour
     private void Update()
     {
         float age = Time.time - born;
-        if (age >= 26f) { FiresVisuals.Release(this); return; }
+        if (age >= standsS + 4f) { FiresVisuals.Release(this); return; }
         empFlash.intensity = 220f * Mathf.Exp(-age * 9f);
         if (empFlash.intensity < 0.3f) empFlash.enabled = false;
-        if (age < 19f && Time.time >= nextEmit)
+        if (age < standsS - 5f && Time.time >= nextEmit) // the last puffs thin out as the screen's time runs out
         {
             nextEmit = Time.time + 0.45f;
             Vector3 center = screenCenter.ToLocalPosition(), drift = FiresVisuals.Wind() * 0.45f;

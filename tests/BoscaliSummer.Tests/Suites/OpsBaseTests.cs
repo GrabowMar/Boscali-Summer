@@ -638,6 +638,14 @@ internal static class OpsBaseTests
                     MfdStrings.ChartReadout.Trucks(3) + dot + MfdStrings.ChartReadout.Eta(172)), "with progress");
         });
 
+        TestRunner.Run("The AI builds round a module its ground has no room for, and stops when nothing is left", () =>
+        {
+            var levels = new byte[OpsDoctrine.BranchCount];
+            TestRunner.Assert(OpsDoctrine.TryNextAiModule(1, 1, levels, out OpsModule first), "a new base has a next step");
+            TestRunner.Assert(OpsDoctrine.TryNextAiModule(1, 1, levels, out OpsModule second, 1u << (int)first) && second != first, $"without {first} it builds something else");
+            TestRunner.Assert(!OpsDoctrine.TryNextAiModule(1, 1, levels, out _, uint.MaxValue), "no room for anything: it waits");
+        });
+
         TestRunner.Run("OPS map prompts all tell the player to right-click: the button every map tool uses, never a left click or RMB", () =>
         {
             string[] prompts =
@@ -665,16 +673,21 @@ internal static class OpsBaseTests
             TestRunner.AssertEqual(0, WarState.OpsBases.Count, "nothing bound yet");
             var bases = new List<WarOpsBaseView>
             {
-                new WarOpsBaseView(7, 1, true, true, 12, 100f, 200f, 90f, WarOpsBasePhase.SettingUp, 0, 3, 147f, 172f),
+                new WarOpsBaseView(6, 1, false, true, 11, 0f, 0f, 0f, WarOpsBasePhase.Online, 1, 0, 0f, 0f, new[] { 40 }),
+                new WarOpsBaseView(7, 1, true, true, 12, 100f, 200f, 90f, WarOpsBasePhase.SettingUp, 0, 3, 147f, 172f, new[] { 41, 42 }),
             };
             WarState.BindOpsBases(() => bases);
-            TestRunner.AssertEqual(1, WarState.OpsBases.Count, "the bound list");
-            WarOpsBaseView b = WarState.OpsBases[0];
+            TestRunner.AssertEqual(2, WarState.OpsBases.Count, "the bound list");
+            WarOpsBaseView b = WarState.OpsBases[1];
             TestRunner.Assert(b.Id == 7 && b.Side == 1 && b.Own && b.Tracked && b.ZoneId == 12, "identity");
             TestRunner.Assert(b.X == 100f && b.Z == 200f && b.Heading == 90f, "position");
             TestRunner.Assert(b.Phase == WarOpsBasePhase.SettingUp && b.Core == 0 && b.Inbound == 3 && b.FirstEta == 147f && b.LastEta == 172f, "progress");
+            TestRunner.Assert(WarState.OwnOpsSite(42), "a site of the player's own FOB");
+            TestRunner.Assert(!WarState.OwnOpsSite(40), "a teammate's site is not theirs");
+            TestRunner.Assert(!WarState.OwnOpsSite(0), "nor is the satellite, which belongs to no FOB");
             WarState.ClearBindings();
             TestRunner.AssertEqual(0, WarState.OpsBases.Count, "ClearBindings drops the bases with the rest of OPS");
+            TestRunner.Assert(!WarState.OwnOpsSite(42), "no base, no own site");
         });
 
         TestRunner.EndSuite();

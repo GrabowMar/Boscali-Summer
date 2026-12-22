@@ -84,18 +84,18 @@ internal sealed partial class SatelliteInk
             }
         }
         activeOpsCallouts = 0;
-        if (opsCalloutRoot != null)
+        if (opsCalloutRoot != null) AvBind.Active(opsCalloutRoot, true);
+    }
+
+    // Badges stay up from one read to the next: switching a label off and on re-meshes its text.
+    private void EndOpsCallouts()
+    {
+        for (int i = activeOpsCallouts; i < MaxOpsCallouts; i++)
         {
-            AvBind.Active(opsCalloutRoot, true);
-            for (int i = 0; i < MaxOpsCallouts; i++)
-            {
-                OpsCalloutBadge b = opsCallouts[i];
-                if (b != null && b.Active)
-                {
-                    b.Active = false;
-                    AvBind.Active(b.Root, false);
-                }
-            }
+            OpsCalloutBadge b = opsCallouts[i];
+            if (b == null || !b.Active) continue;
+            b.Active = false;
+            AvBind.Active(b.Root, false);
         }
     }
 
@@ -149,7 +149,6 @@ internal sealed partial class SatelliteInk
 
     private void Bases(byte side)
     {
-        BeginOpsCallouts();
         if (plot.Home is WarPoint home && Project(home.X, home.Z, out Vector2 gate))
         {
             for (int i = 0; i < plot.Trucks.Count && i < 10; i++)
@@ -410,6 +409,9 @@ internal sealed partial class SatelliteInk
         float now = WarState.GameTime;
         float age = Mathf.Max(0f, clock - s.ActiveFrom);
         float rem = Mathf.Max(0f, s.ActiveUntil - now);
+        // Arrival first, then the time left on target.
+        bool coming = s.EffectAt > now;
+        string left = OpsClock(coming ? s.EffectAt - now : rem);
 
         if (s.ActiveAction == WarOpsActionId.AsatLaunch)
         {
@@ -464,7 +466,7 @@ internal sealed partial class SatelliteInk
             }
             else if (s.Family == WarOpsFamily.Cyber)
             {
-                float radiusM = s.ActiveAction == WarOpsActionId.JamRadar && s.Mode == 1 ? 12000f : 6000f;
+                float radiusM = s.TargetRadiusM;
                 Color32 cInk = s.ActiveAction == WarOpsActionId.AdNetDown ? HostileRed : ink;
                 if (s.Stage != 1)
                 {
@@ -488,43 +490,38 @@ internal sealed partial class SatelliteInk
                         Add(source, p - perp, 1.0f, Fade(cInk, 120));
                     }
                 }
-                string tag = s.ActiveAction == WarOpsActionId.JamRadar ? "JAM · "
+                string tag = s.Stage == 1 ? "ROLLING · " : s.ActiveAction == WarOpsActionId.JamRadar ? "JAM · "
                     : s.ActiveAction == WarOpsActionId.AdNetDown ? "AD DOWN · " : "BLACKOUT · ";
-                AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + OpsClock(rem), cInk);
+                AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + left, cInk);
             }
             else if (s.Family == WarOpsFamily.Fires)
             {
-                float cepM = s.ActiveAction == WarOpsActionId.PrecisionStrike ? (s.Mode == 1 ? 1200f : 2500f)
-                    : s.ActiveAction == WarOpsActionId.SmokeEmp ? (s.Mode == 1 ? 3000f : 6000f)
-                    : (s.Mode == 1 ? 3000f : 4000f);
-                if (s.Stage != 1 && Project(s.TargetX + cepM, s.TargetZ, out Vector2 east))
+                if (s.Stage != 1 && Project(s.TargetX + s.TargetRadiusM, s.TargetZ, out Vector2 east))
                     FillDisc(p, (east - p).magnitude, Fade(ink, 26));
-                Range(new Vector3(s.TargetX, 0f, s.TargetZ), cepM, s.ActiveAction == WarOpsActionId.SmokeEmp ? SatelliteOverlay.Neutral : ink, s.Stage == 1);
+                Range(new Vector3(s.TargetX, 0f, s.TargetZ), s.TargetRadiusM, s.ActiveAction == WarOpsActionId.SmokeEmp ? SatelliteOverlay.Neutral : ink, s.Stage == 1);
                 if (s.Stage == 1)
                 {
                     if (projected) Dash(source, p, ink);
-                    AddOpsCallout(p + new Vector2(12f, 10f) * pixel, "ROLLING · " + OpsClock(rem), ink);
+                    AddOpsCallout(p + new Vector2(12f, 10f) * pixel, "ROLLING · " + left, ink);
                 }
                 else if (s.ActiveAction == WarOpsActionId.SmokeEmp)
                 {
                     if (projected) Dash(source, p, Fade(ink, 175));
-                    Pulse(p, age * .45f, SatelliteOverlay.Neutral);
-                    AddOpsCallout(p + new Vector2(12f, 10f) * pixel, "SMOKE/EMP · " + OpsClock(rem), SatelliteOverlay.Neutral);
+                    if (!coming) Pulse(p, age * .45f, SatelliteOverlay.Neutral);
+                    AddOpsCallout(p + new Vector2(12f, 10f) * pixel, (coming ? "SPLASH · " : "SMOKE/EMP · ") + left, SatelliteOverlay.Neutral);
                 }
                 else
                 {
-                    if (projected) Strike(source, p, age, s.ActiveUntil - s.ActiveFrom, s.ActiveAction == WarOpsActionId.Barrage ? (s.Mode == 1 ? 4 : 8) : 1, ink);
-                    string tag = s.ActiveAction == WarOpsActionId.PrecisionStrike ? "PRECISION · " : "BARRAGE · ";
-                    AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + OpsClock(rem), ink);
+                    if (projected) Strike(source, p, age, s.EffectAt - s.ActiveFrom, s.ActiveAction == WarOpsActionId.Barrage ? (s.Mode == 1 ? 4 : 8) : 1, ink);
+                    string tag = coming ? "SPLASH · " : s.ActiveAction == WarOpsActionId.PrecisionStrike ? "PRECISION · " : "BARRAGE · ";
+                    AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + left, ink);
                 }
             }
             else // SOF
             {
-                float aoeM = s.ActiveAction == WarOpsActionId.WatchPost && s.Mode == 1 ? 8250f
-                    : s.ActiveAction == WarOpsActionId.Lase ? 4500f : 5500f;
-                if (Project(s.TargetX + aoeM, s.TargetZ, out Vector2 east))
+                if (Project(s.TargetX + s.TargetRadiusM, s.TargetZ, out Vector2 east))
                     FillDisc(p, (east - p).magnitude, Fade(ink, 24));
-                Range(new Vector3(s.TargetX, 0f, s.TargetZ), aoeM, ink, true);
+                Range(new Vector3(s.TargetX, 0f, s.TargetZ), s.TargetRadiusM, ink, true);
                 if (projected)
                 {
                     Vector2 delta = p - source;
@@ -556,7 +553,7 @@ internal sealed partial class SatelliteInk
                 string tag = s.Stage == 1 ? "SOF INBOUND · "
                     : s.ActiveAction == WarOpsActionId.Lase ? "LASE · "
                     : s.ActiveAction == WarOpsActionId.Sabotage ? "SABOTAGE · " : "WATCH · ";
-                AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + OpsClock(rem), ink);
+                AddOpsCallout(p + new Vector2(12f, 10f) * pixel, tag + left, ink);
             }
             Node(p, 5f, SatelliteOverlay.Gold);
         }
@@ -749,12 +746,13 @@ internal sealed partial class SatelliteInk
         return false;
     }
 
-    private void Strike(Vector2 source, Vector2 target, float age, float duration, int rounds, Color32 ink)
+    private void Strike(Vector2 source, Vector2 target, float age, float flight, int rounds, Color32 ink)
     {
+        flight = Mathf.Max(1f, flight);
+        if (age > flight + rounds * 1.1f + 1.5f) return; // every round is down
         float rise = Mathf.Clamp((source - target).magnitude * .24f, 18f * pixel, 78f * pixel);
         Vector2 Arc(float t) => Vector2.Lerp(source, target, t) + Vector2.up * (4f * t * (1f - t) * rise);
         for (int i = 0; i < 16; i++) Add(Arc(i / 16f), Arc((i + 1) / 16f), 1.65f, Fade(ink, 195));
-        float flight = Mathf.Max(1f, duration - (rounds - 1) * 1.1f - 1.5f);
         for (int i = 0; i < rounds; i++)
         {
             float t = (age - i * 1.1f) / flight;

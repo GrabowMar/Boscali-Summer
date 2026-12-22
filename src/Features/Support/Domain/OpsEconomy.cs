@@ -237,29 +237,20 @@ internal static class OpsEconomy
     public static float TotalOpPerMin(int rank, float fobPerMin) =>
         RankOpPerMin(rank) + (float.IsFinite(fobPerMin) && fobPerMin > 0f ? fobPerMin : 0f);
 
-    /// <summary>Advances an OP balance by <paramref name="dtSeconds"/> at <paramref name="perMin"/>, clamped to [0, cap].</summary>
-    public static float AdvanceOp(float current, float cap, float perMin, float dtSeconds)
-    {
-        float maxOp = float.IsFinite(cap) && cap > 0f ? cap : 0f;
-        float cur = float.IsFinite(current) ? Math.Clamp(current, 0f, maxOp) : 0f;
-        if (!float.IsFinite(perMin) || !float.IsFinite(dtSeconds) || dtSeconds <= 0f || perMin <= 0f)
-            return cur;
-        return Math.Clamp(cur + perMin * (dtSeconds / 60f), 0f, maxOp);
-    }
+    /// <summary>Advances an OP balance by <paramref name="dtSeconds"/> at <paramref name="perMin"/>, up to the cap (see <see cref="GrantOp"/>).</summary>
+    public static float AdvanceOp(float current, float cap, float perMin, float dtSeconds) =>
+        GrantOp(current, cap, perMin > 0f && dtSeconds > 0f ? perMin * (dtSeconds / 60f) : 0f, out _);
 
-    /// <summary>Adds an active OP grant, clamping to [0, cap] and reporting the actual <paramref name="granted"/> delta.</summary>
+    /// <summary>
+    /// Adds OP up to the cap and reports the actual <paramref name="granted"/> delta. A cap that fell below the balance, as when
+    /// the command centre is lost, stops the income and leaves what is in the bank.
+    /// </summary>
     public static float GrantOp(float current, float cap, float amount, out float granted)
     {
-        float maxOp = float.IsFinite(cap) && cap > 0f ? cap : 0f;
-        float cur = float.IsFinite(current) ? Math.Clamp(current, 0f, maxOp) : 0f;
-        if (!float.IsFinite(amount) || amount <= 0f)
-        {
-            granted = 0f;
-            return cur;
-        }
-        float next = Math.Clamp(cur + amount, 0f, maxOp);
-        granted = next - cur;
-        return next;
+        float cur = float.IsFinite(current) ? MathF.Max(0f, current) : 0f;
+        float room = float.IsFinite(cap) ? MathF.Max(0f, cap - cur) : 0f;
+        granted = float.IsFinite(amount) ? Math.Clamp(amount, 0f, room) : 0f;
+        return cur + granted;
     }
 
     /// <summary>Baseline rank used for a faction's AI OP ledger, pacing the match's highest human rank within 1..4.</summary>
@@ -281,6 +272,18 @@ internal static class OpsEconomy
         WarContractKind.StrikeHq => 35f,
         _ => 20f,
     };
+
+    public const float MaxKillOp = 25f, OpsCoverBonus = 1.5f;
+
+    /// <summary>
+    /// OP a pilot earns for a kill: twice the score the game gives for it (share × √value in $M), and half as much again
+    /// when the target sat inside one of the side's running OPS missions.
+    /// </summary>
+    public static float KillOpReward(float unitValueM, float share, bool underOps)
+    {
+        if (!float.IsFinite(unitValueM) || !float.IsFinite(share) || unitValueM <= 0f || share <= 0f) return 0f;
+        return MathF.Min(MaxKillOp, 2f * MathF.Sqrt(unitValueM)) * MathF.Min(1f, share) * (underOps ? OpsCoverBonus : 1f);
+    }
 
     /// <summary>Assist OP award for teammates on the same side when a contract completes (30%, min 5 OP).</summary>
     public static float ContractAssistReward(float primaryReward)

@@ -128,7 +128,7 @@ internal sealed class CockpitModule : FeatureModule
         ctx.AddService(board);
 
         TacBoardState.Bind(settings.CreateProfile());
-        HudBus.Bind(board.Acquire, board.Notice, board.TryGetScreenBox, () => board.ShowsWing);
+        HudBus.Bind(board.Acquire, board.Notice, board.TryGetScreenBox, () => board.ShowsWing, () => board.ShowsNotices);
 
         ctx.OnTeardown(() =>
         {

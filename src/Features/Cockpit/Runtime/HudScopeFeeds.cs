@@ -1246,67 +1246,80 @@ internal sealed class StrikeScopeFeed
         Vector3 ownG = ac.transform.position.ToGlobalPosition().AsVector3();
         float now = WarState.GameTime;
         IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
-        int trackCount = 0, perkCount = 0;
-        bool satOpen = false, satCamera = false, cyberLive = false, hasSof = false;
-        float satLeft = 0f, satTotal = 1f, hopLeft = 0f, hopProgress = 0f, sofLeft = 0f, sofTotal = 1f;
+        int trackCount = 0, perkCount = 0, cyberRow = -1;
+        bool satOpen = false, satCamera = false, hasSof = false;
+        float satLeft = 0f, satTotal = 1f, sofLeft = 0f, sofTotal = 1f;
         string sofMission = null;
+        var cyber = new StrikeScope();
 
         for (int i = 0; sites != null && i < sites.Count; i++)
         {
             WarOpsSiteView s = sites[i];
-            if (s.Side != side || !s.Alive) continue;
             bool active = s.ActiveUntil > now;
+            if (s.Side != side || !s.Alive && !active) continue;
+            bool drawn = false; // the page has its own picture of it
             float left = Mathf.Max(0f, s.ActiveUntil - now);
             float dur = Mathf.Max(1f, s.ActiveUntil - s.ActiveFrom);
             bool cooling = !active && s.CooldownUntil > now;
             float coolLeft = Mathf.Max(0f, s.CooldownUntil - now);
+            // The effect starts when the round lands, the jammer is in place or the team is down.
+            float eta = s.EffectAt - now, effect = Mathf.Max(0f, s.ActiveUntil - s.EffectAt);
+            float dx = s.TargetX - ownG.x, dz = s.TargetZ - ownG.z;
+            float range = Mathf.Sqrt(dx * dx + dz * dz);
+            float brg = (Mathf.Atan2(dx, dz) * Mathf.Rad2Deg + 360f) % 360f;
 
             if (active && s.Family == WarOpsFamily.Space &&
                 (s.ActiveAction == WarOpsActionId.ReconPass || s.ActiveAction == WarOpsActionId.MoverTracking))
             {
-                satOpen = true;
+                satOpen = drawn = true;
                 satCamera = s.ActiveAction == WarOpsActionId.ReconPass;
                 satLeft = left;
                 satTotal = dur;
             }
-            if (active && s.Family == WarOpsFamily.Cyber)
+            // Two at once: the one the pilot is nearer to is the one that covers them.
+            if (active && s.Family == WarOpsFamily.Cyber && (!cyber.CyberLive || range < cyber.CyberRangeM))
             {
-                cyberLive = true;
-                hopLeft = left;
-                hopProgress = Mathf.Clamp01(1f - left / dur);
+                cyber.CyberLive = true;
+                cyberRow = perkCount;
+                cyber.CyberName = s.ActiveActionLabel;
+                cyber.CyberEta = eta;
+                cyber.CyberLeft = eta > 0f ? eta : left;
+                cyber.CyberTotal = eta > 0f ? s.EffectAt - s.ActiveFrom : effect;
+                cyber.CyberRadiusM = s.TargetRadiusM;
+                cyber.CyberRangeM = range;
+                cyber.CyberBearingDeg = brg;
             }
             if (active && s.Family == WarOpsFamily.Sof)
             {
                 hasSof = true;
-                sofLeft = left;
-                sofTotal = dur;
-                sofMission = s.ActiveActionLabel;
+                sofLeft = eta > 0f ? eta : left;
+                sofTotal = eta > 0f ? s.EffectAt - s.ActiveFrom : effect;
+                sofMission = eta > 0f ? "INBOUND" : s.ActiveActionLabel;
             }
             if (active && (s.Family == WarOpsFamily.Fires || s.ActiveAction == WarOpsActionId.TungstenRod) && trackCount < tracks.Length)
             {
+                drawn = trackCount < StrikeMath.MaxTracks;
                 StrikeKind kind = s.ActiveAction switch
                 {
                     WarOpsActionId.TungstenRod => StrikeKind.Rod,
                     WarOpsActionId.SmokeEmp => StrikeKind.Emp,
-                    WarOpsActionId.PrecisionStrike => StrikeKind.Prsm,
-                    _ => StrikeKind.Cruise,
+                    WarOpsActionId.PrecisionStrike => StrikeKind.Precision,
+                    _ => StrikeKind.Barrage,
                 };
-                float dx = s.TargetX - ownG.x, dz = s.TargetZ - ownG.z;
-                float range = Mathf.Sqrt(dx * dx + dz * dz);
-                float brg = (Mathf.Atan2(dx, dz) * Mathf.Rad2Deg + 360f) % 360f;
                 tracks[trackCount++] = new StrikeTrack
                 {
                     Id = s.Id,
                     Kind = kind,
-                    Eta = s.Stage == 1 ? left : 0f,
-                    Linger = s.Stage != 1 ? left : 0f,
-                    Lead = dur,
+                    Eta = eta,
+                    Linger = effect,
+                    Lead = s.Stage == 1 && kind != StrikeKind.Rod ? 0f : s.EffectAt - s.ActiveFrom,
                     RangeM = range,
                     BearingDeg = brg,
-                    Target = s.ActiveActionLabel,
+                    Target = s.TargetUnit != 0 && UnitRegistry.TryGetUnit(new PersistentID { Id = s.TargetUnit }, out Unit marked) && marked != null
+                        ? marked.unitName : null,
                 };
             }
-            if ((active || cooling) && perkCount < perks.Length)
+            if ((active && !drawn || cooling) && perkCount < perks.Length)
             {
                 PerkFront front = s.Family == WarOpsFamily.Space ? PerkFront.Space
                     : s.Family == WarOpsFamily.Cyber ? PerkFront.Cyber
@@ -1323,27 +1336,25 @@ internal sealed class StrikeScopeFeed
             }
         }
 
-        if (trackCount == 0 && perkCount == 0 && !satOpen && !cyberLive && !hasSof) return false;
+        // The cyber pane already shows the nearest one; any other keeps its line.
+        if (cyberRow >= 0 && cyberRow < perkCount) Array.Copy(perks, cyberRow + 1, perks, cyberRow, --perkCount - cyberRow);
 
-        data = new StrikeScope
-        {
-            TrackCount = trackCount,
-            Tracks = tracks,
-            PerkCount = perkCount,
-            Perks = perks,
-            SatOpen = satOpen,
-            SatCamera = satCamera,
-            SatLeft = satLeft,
-            SatTotal = satTotal,
-            CyberLive = cyberLive,
-            HopLeft = hopLeft,
-            HopProgress = hopProgress,
-            HasSof = hasSof,
-            SofLeft = sofLeft,
-            SofTotal = sofTotal,
-            SofName = hasSof ? "SOF" : null,
-            SofMission = sofMission,
-        };
+        if (trackCount == 0 && perkCount == 0 && !satOpen && !cyber.CyberLive && !hasSof) return false;
+
+        data = cyber;
+        data.TrackCount = trackCount;
+        data.Tracks = tracks;
+        data.PerkCount = perkCount;
+        data.Perks = perks;
+        data.SatOpen = satOpen;
+        data.SatCamera = satCamera;
+        data.SatLeft = satLeft;
+        data.SatTotal = satTotal;
+        data.HasSof = hasSof;
+        data.SofLeft = sofLeft;
+        data.SofTotal = sofTotal;
+        data.SofName = hasSof ? "SOF" : null;
+        data.SofMission = sofMission;
         return true;
     }
 }

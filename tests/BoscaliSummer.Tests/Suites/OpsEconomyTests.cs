@@ -187,6 +187,14 @@ internal static class OpsEconomyTests
             TestRunner.AssertNear(40f, OpsEconomy.AdvanceOp(40f, 100f, 10f, -5f), 1e-5f, "AdvanceOp dt<0 keeps current");
             TestRunner.AssertNear(40f, OpsEconomy.AdvanceOp(40f, 100f, -10f, 30f), 1e-5f, "AdvanceOp negative rate keeps current");
 
+            // Both ends read a balance as the last snapshot plus the time since, so one long step has to equal many short ones.
+            foreach (float cap in new[] { 1000f, 60f })
+            {
+                float ticked = 25f;
+                for (int i = 0; i < 240; i++) ticked = OpsEconomy.AdvanceOp(ticked, cap, 13f, 1f);
+                TestRunner.AssertNear(ticked, OpsEconomy.AdvanceOp(25f, cap, 13f, 240f), 1e-2f, $"240 s at once equals 240 ticks, cap {cap}");
+            }
+
             // GrantOp
             float next = OpsEconomy.GrantOp(25f, 140f, 20f, out float granted);
             TestRunner.AssertNear(45f, next, 1e-5f, "GrantOp adds full amount below cap");
@@ -199,6 +207,12 @@ internal static class OpsEconomyTests
             next = OpsEconomy.GrantOp(140f, 140f, 25f, out granted);
             TestRunner.AssertNear(140f, next, 1e-5f, "GrantOp at cap stays at cap");
             TestRunner.AssertNear(0f, granted, 1e-5f, "GrantOp at cap reports 0 granted");
+
+            // The command centre is lost and the cap falls below what is in the bank.
+            next = OpsEconomy.GrantOp(200f, 140f, 25f, out granted);
+            TestRunner.AssertNear(200f, next, 1e-5f, "GrantOp leaves a balance above the cap alone");
+            TestRunner.AssertNear(0f, granted, 1e-5f, "GrantOp above the cap reports 0 granted");
+            TestRunner.AssertNear(200f, OpsEconomy.AdvanceOp(200f, 140f, 12f, 60f), 1e-5f, "AdvanceOp keeps the bank and stops the income");
 
             next = OpsEconomy.GrantOp(50f, 100f, -10f, out granted);
             TestRunner.AssertNear(50f, next, 1e-5f, "GrantOp ignores negative amount");
@@ -443,6 +457,25 @@ internal static class OpsEconomyTests
             {
                 WarState.ClearBindings();
             }
+        });
+
+        TestRunner.Run("A kill pays OP by the victim's value, the pilot's share and OPS cover, up to a cap", () =>
+        {
+            float tank = OpsEconomy.KillOpReward(12.25f, 1f, false);
+            TestRunner.AssertNear(7f, tank, 1e-4f, "a $12M tank");
+            TestRunner.AssertNear(tank * 1.5f, OpsEconomy.KillOpReward(12.25f, 1f, true), 1e-4f, "half as much again under OPS");
+            TestRunner.AssertNear(tank * 0.25f, OpsEconomy.KillOpReward(12.25f, 0.25f, false), 1e-4f, "a quarter of the damage, a quarter of the pay");
+            TestRunner.AssertNear(tank, OpsEconomy.KillOpReward(12.25f, 3f, false), 1e-4f, "never more than the whole kill");
+            TestRunner.AssertNear(OpsEconomy.MaxKillOp, OpsEconomy.KillOpReward(390f, 1f, false), 1e-4f, "a bomber stops at the cap");
+            foreach (float bad in new[] { 0f, -5f, float.NaN, float.PositiveInfinity })
+            {
+                TestRunner.AssertNear(0f, OpsEconomy.KillOpReward(bad, 1f, true), 1e-6f, $"value {bad} pays nothing");
+                TestRunner.AssertNear(0f, OpsEconomy.KillOpReward(10f, bad, true), 1e-6f, $"share {bad} pays nothing");
+            }
+            // The loop this is for: a good pass over a ground column buys the next barrage.
+            OpsDefinitions.TryGetAction(WarOpsActionId.Barrage, out OpsActionDef barrage);
+            float pass = 3f * OpsEconomy.KillOpReward(12f, 1f, false);
+            TestRunner.Assert(pass >= barrage.Cost && pass < 2f * barrage.Cost, $"three tanks ({pass:0} OP) pay for one barrage ({barrage.Cost:0} OP), not two");
         });
 
         TestRunner.EndSuite();

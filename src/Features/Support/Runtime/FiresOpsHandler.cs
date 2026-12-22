@@ -12,13 +12,16 @@ namespace BoscaliSummer.Features.Support.Runtime;
 internal sealed class FiresOpsHandler : IOpsFamilyHandler
 {
     internal const string BarragePrefix = "BS_FIRES:BARRAGE:";
+    /// <summary>A charge laid by hand: a barrage round that no gun fired.</summary>
+    internal const string ChargePrefix = BarragePrefix + "0:";
     internal const string RodPrefix = "BS_FIRES:ROD:";
     internal const string SmokeEmpPrefix = "BS_FIRES:SMOKEEMP:";
 
+    internal const float MuzzleUpM = 25f;
     private const int BarrageRounds = 8, MaxDetectEntries = 128;
-    private const float BarrageIntervalS = 1.1f, SmokeAirburstM = 450f;
-    // Arc shape: mean ground speed (m/s) and apex height as a fraction of range.
-    private const float ShellSpeed = 900f, ShellApex = 0.25f, RodSpeed = 1100f, RodApex = 0.35f;
+    private const float BarrageIntervalS = 1.1f, BarrageSpreadM = 38f, BarrageZoneM = 1200f, SmokeAirburstM = 450f;
+    // Arc shape: apex height as a fraction of range.
+    private const float ShellApex = 0.25f, RodApex = 0.35f;
     private const float SmokeDetectDelayS = 5.0f, SmokeVisualCapM = 550f;
 
     private static readonly string[] PreferredWords = { "heavy", "penetrator", "ballistic", "rocket" };
@@ -27,22 +30,22 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
 
     private sealed class ActiveBarrage
     {
-        public int SiteId;
+        public int SiteId, Rounds, FiredCount;
         public FactionHQ OwnerHq;
-        public GlobalPosition[] Targets;
-        public int FiredCount;
-        public float NextRoundAt;
+        /// <summary>What the rounds go for in turn (see <see cref="BarrageTargets"/>).</summary>
+        public Unit[] Targets;
+        public float X, Z, SpreadM, NextRoundAt;
     }
 
     private struct SmokeZoneEntry
     {
-        public int SiteId;
         public byte EmitterSide;
-        public float X, Z, RadiusSq, UntilGameTime;
+        public float X, Z, RadiusSq, FromGameTime, UntilGameTime;
     }
 
     private readonly List<ActiveBarrage> salvos = new List<ActiveBarrage>(4);
-    private readonly List<(int SiteId, Missile Missile)> activeMissiles = new List<(int, Missile)>(24);
+    private readonly List<Unit> targetScratch = new List<Unit>(32);
+    private readonly List<Missile> activeMissiles = new List<Missile>(24);
     private readonly List<SmokeZoneEntry> smokeZones = new List<SmokeZoneEntry>(4);
     private readonly Dictionary<long, float> detectDelays = new Dictionary<long, float>(64);
     private readonly List<long> detectPruneKeys = new List<long>(32);
@@ -66,7 +69,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
 
     public void Reset()
     {
-        DestroyTrackedMissiles(0);
+        DestroyTrackedMissiles();
         salvos.Clear(); activeMissiles.Clear(); smokeZones.Clear();
         detectDelays.Clear(); detectPruneKeys.Clear();
         cachedEncyclopedia = null; ballisticDef = null;
@@ -83,14 +86,13 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         for (int i = smokeZones.Count - 1; i >= 0; i--)
             if (gt >= smokeZones[i].UntilGameTime) smokeZones.RemoveAt(i);
         for (int i = activeMissiles.Count - 1; i >= 0; i--)
-            if (activeMissiles[i].Missile == null || activeMissiles[i].Missile.disabled) activeMissiles.RemoveAt(i);
+            if (activeMissiles[i] == null || activeMissiles[i].disabled) activeMissiles.RemoveAt(i);
     }
 
     public void OnSiteDestroyed(int siteId)
     {
+        // No more rounds from these guns; those in the air land, and a smoke screen stands its time.
         for (int i = salvos.Count - 1; i >= 0; i--) if (salvos[i].SiteId == siteId) salvos.RemoveAt(i);
-        for (int i = smokeZones.Count - 1; i >= 0; i--) if (smokeZones[i].SiteId == siteId) smokeZones.RemoveAt(i);
-        DestroyTrackedMissiles(siteId);
     }
 
     public bool TryExecute(OpsActionContext ctx, out string causalSentence)
@@ -144,67 +146,84 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         for (int i = 0; i < smokeZones.Count; i++)
         {
             SmokeZoneEntry z = smokeZones[i];
-            if (gt < z.UntilGameTime && z.EmitterSide != side &&
+            if (gt >= z.FromGameTime && gt < z.UntilGameTime && z.EmitterSide != side &&
                 (InRadiusSq(detPos.x, detPos.z, z.X, z.Z, z.RadiusSq) || (target != null && InRadiusSq(tgtPos.x, tgtPos.z, z.X, z.Z, z.RadiusSq))))
                 return true;
         }
         return false;
     }
 
-    internal static float ParseSmokeRadius(string uniqueName)
+    /// <summary>What a smoke shell's name says about its screen: SmokeEmpPrefix, site, seconds, radius.</summary>
+    internal static void ParseSmoke(string uniqueName, out float seconds, out float radiusM)
     {
-        if (string.IsNullOrEmpty(uniqueName)) return 6000f;
-        int colon = uniqueName.LastIndexOf(':');
-        return colon >= 0 && colon + 1 < uniqueName.Length && float.TryParse(uniqueName.AsSpan(colon + 1), out float r)
-            ? Mathf.Clamp(r, 2000f, 15000f) : 6000f;
+        string[] parts = uniqueName.Split(':');
+        seconds = parts.Length == 5 && int.TryParse(parts[3], out int s) ? Mathf.Clamp(s, 10, 300) : 30f;
+        radiusM = parts.Length == 5 && int.TryParse(parts[4], out int r) ? Mathf.Clamp(r, 1500, 15000) : 5000f;
     }
 
     private bool ExecuteBarrage(in OpsActionContext ctx, out string causalSentence)
     {
-        OpsService.ApplyDefaultZoneEffect(ctx);
-        ApplyRegimentEffectInZone(ctx, "readiness", WarEffectOp.Multiply, 0.55f, "barrage_suppress");
+        float flightS = TimeImpact(ctx);
+        OpsService.ApplyDefaultZoneEffect(ctx, flightS);
+        ApplyRegimentEffectInZone(ctx, "readiness", WarEffectOp.Multiply, 0.55f, "barrage_suppress", flightS);
+        int rounds = ctx.Def.Mode == 1 ? BarrageRounds / 2 : BarrageRounds;
         var salvo = new ActiveBarrage
         {
-            SiteId = ctx.Site.Id, OwnerHq = ctx.OwnerHq, NextRoundAt = ctx.Now,
-            Targets = new GlobalPosition[ctx.Def.Mode == 1 ? BarrageRounds / 2 : BarrageRounds],
+            SiteId = ctx.Site.Id, OwnerHq = ctx.OwnerHq, Rounds = rounds, Targets = BarrageTargets(ctx, rounds),
+            X = ctx.TargetX, Z = ctx.TargetZ, SpreadM = Mathf.Min(280f, ctx.TargetRadiusM * 0.25f),
         };
-        PopulateBarrageTargets(ctx, salvo.Targets);
         salvos.Add(salvo);
         FireBarrageRound(salvo, ctx.SiteUnit);
         salvo.FiredCount = 1;
         salvo.NextRoundAt = ctx.Now + BarrageIntervalS;
-        causalSentence = $"Artillery barrage hitting {ctx.TargetName} ({salvo.Targets.Length} rounds, {(int)MathF.Round(ctx.Def.DurationS)}s)";
+        causalSentence = $"Shot, {rounds} rounds on {ctx.TargetName}. Splash in {(int)MathF.Round(flightS)}s";
         return true;
     }
 
     private bool ExecutePrecisionStrike(in OpsActionContext ctx, out string causalSentence)
     {
-        OpsService.ApplyDefaultZoneEffect(ctx);
+        float flightS = TimeImpact(ctx);
+        OpsService.ApplyDefaultZoneEffect(ctx, flightS);
         Unit targetUnit = null;
         GlobalPosition impactGlobal;
         string targetDesc = "sector marker";
         if (ctx.Def.Mode == 1) impactGlobal = SnapTerrainLocal(ctx.TargetX, ctx.TargetZ).ToGlobalPosition();
         else ResolvePrecisionTarget(ctx, out targetUnit, out impactGlobal, out targetDesc);
-        FireFromBattery(ctx.Site.Id, ctx.OwnerHq, ctx.SiteUnit, targetUnit, impactGlobal, RodPrefix + ctx.Site.Id, false, 0f, RodSpeed, RodApex);
-        causalSentence = $"Guided round inbound on {targetDesc} in {ctx.TargetName}";
+        FireFromBattery(ctx.OwnerHq, ctx.SiteUnit, targetUnit, impactGlobal, RodPrefix + ctx.Site.Id, WarOpsActionId.PrecisionStrike, false, 0f, RodApex);
+        ctx.Site.TargetUnit = targetUnit != null ? targetUnit.persistentID.Id : 0;
+        ctx.Site.ActiveTargetX = impactGlobal.x; // the maps and the pilot's distance go by where it lands
+        ctx.Site.ActiveTargetZ = impactGlobal.z;
+        causalSentence = $"Shot, guided round on {targetDesc} near {ctx.TargetName}. Splash in {(int)MathF.Round(flightS)}s";
         return true;
     }
 
     private bool ExecuteSmokeEmp(in OpsActionContext ctx, out string causalSentence)
     {
-        OpsService.ApplyDefaultZoneEffect(ctx);
-        ApplyRegimentEffectInZone(ctx, "readiness", WarEffectOp.Freeze, 0f, "smoke_emp");
+        float flightS = TimeImpact(ctx);
+        OpsService.ApplyDefaultZoneEffect(ctx, flightS);
+        ApplyRegimentEffectInZone(ctx, "readiness", WarEffectOp.Freeze, 0f, "smoke_emp", flightS);
         float radius = ctx.Def.Mode == 1 ? Mathf.Clamp(ctx.TargetRadiusM, 1750f, 5000f) : Mathf.Clamp(ctx.TargetRadiusM, 3500f, 10000f);
         smokeZones.Add(new SmokeZoneEntry
         {
-            SiteId = ctx.Site.Id, EmitterSide = ctx.Side, X = ctx.TargetX, Z = ctx.TargetZ,
-            RadiusSq = radius * radius, UntilGameTime = ctx.GameTime + ctx.Def.DurationS,
+            EmitterSide = ctx.Side, X = ctx.TargetX, Z = ctx.TargetZ,
+            RadiusSq = radius * radius, FromGameTime = ctx.GameTime + flightS, UntilGameTime = ctx.GameTime + flightS + ctx.Def.DurationS,
         });
         Vector3 ground = SnapTerrainLocal(ctx.TargetX, ctx.TargetZ);
-        FireFromBattery(ctx.Site.Id, ctx.OwnerHq, ctx.SiteUnit, null, ground.ToGlobalPosition(),
-            SmokeEmpPrefix + ctx.Site.Id + ":" + Mathf.RoundToInt(radius), true, ground.y + SmokeAirburstM, ShellSpeed, ShellApex);
-        causalSentence = $"Smoke/EMP screen deployed over {ctx.TargetName} ({(int)MathF.Round(ctx.Def.DurationS)}s)";
+        FireFromBattery(ctx.OwnerHq, ctx.SiteUnit, null, ground.ToGlobalPosition(),
+            SmokeEmpPrefix + ctx.Site.Id + ":" + Mathf.RoundToInt(ctx.Def.DurationS) + ":" + Mathf.RoundToInt(radius), WarOpsActionId.SmokeEmp, true, ground.y + SmokeAirburstM, ShellApex);
+        causalSentence = $"Shot, smoke/EMP on {ctx.TargetName}. Screen up in {(int)MathF.Round(flightS)}s";
         return true;
+    }
+
+    /// <summary>Marks when the first round lands: a mission's time on target counts from there, not from the shot.</summary>
+    private static float TimeImpact(in OpsActionContext ctx)
+    {
+        GlobalPosition gun = ctx.SiteUnit.GlobalPosition();
+        float dx = ctx.TargetX - gun.x, dz = ctx.TargetZ - gun.z;
+        float flightS = OpsOrders.FlightSeconds(ctx.Def.ActionId, MathF.Sqrt(dx * dx + dz * dz));
+        ctx.Site.EffectAt = ctx.GameTime + flightS;
+        ctx.Site.ActiveUntilGameTime = MathF.Max(ctx.Site.ActiveUntilGameTime, ctx.Site.EffectAt + ctx.Def.DurationS);
+        return flightS;
     }
 
     private void TickSalvos(float now)
@@ -212,35 +231,68 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         for (int i = salvos.Count - 1; i >= 0; i--)
         {
             ActiveBarrage salvo = salvos[i];
-            if (!ops.TryGetSite(salvo.SiteId, out OpsSiteRecord site, out Unit unit) || !site.Alive || unit == null || unit.disabled || salvo.FiredCount >= salvo.Targets.Length)
+            if (!ops.TryGetSite(salvo.SiteId, out OpsSiteRecord site, out Unit unit) || !site.Alive || unit == null || unit.disabled || salvo.FiredCount >= salvo.Rounds)
             { salvos.RemoveAt(i); continue; }
             if (now < salvo.NextRoundAt) continue;
             FireBarrageRound(salvo, unit);
             salvo.FiredCount++;
-            salvo.NextRoundAt = now + BarrageIntervalS;
-            if (salvo.FiredCount >= salvo.Targets.Length) salvos.RemoveAt(i);
+            salvo.NextRoundAt += BarrageIntervalS; // from the last due time: the tick is about as long as the interval
+            if (salvo.FiredCount >= salvo.Rounds) salvos.RemoveAt(i);
         }
     }
 
     private void FireBarrageRound(ActiveBarrage salvo, Unit batteryUnit)
     {
-        int idx = salvo.FiredCount;
-        if ((uint)idx >= (uint)salvo.Targets.Length) return;
-        FireFromBattery(salvo.SiteId, salvo.OwnerHq, batteryUnit, null, salvo.Targets[idx],
-            BarragePrefix + salvo.SiteId + ":" + idx, false, 0f, ShellSpeed, ShellApex);
+        if (batteryUnit == null) return;
+        float x = salvo.X, z = salvo.Z, spread = salvo.SpreadM;
+        for (int i = 0; i < salvo.Targets.Length; i++)
+        {
+            Unit target = salvo.Targets[(salvo.FiredCount + i) % salvo.Targets.Length];
+            if (target == null || target.disabled) continue;
+            // Lead a moving target by the shell's time of flight.
+            GlobalPosition at = target.GlobalPosition();
+            Vector3 lead = target.rb != null ? target.rb.linearVelocity * OpsOrders.FlightSeconds(WarOpsActionId.Barrage, FastMath.Distance(batteryUnit.GlobalPosition(), at)) : Vector3.zero;
+            x = at.x + lead.x;
+            z = at.z + lead.z;
+            spread = BarrageSpreadM;
+            break;
+        }
+        Vector2 off = UnityEngine.Random.insideUnitCircle * spread;
+        FireFromBattery(salvo.OwnerHq, batteryUnit, null, SnapTerrainLocal(x + off.x, z + off.y).ToGlobalPosition(),
+            BarragePrefix + salvo.SiteId + ":" + salvo.FiredCount, WarOpsActionId.Barrage, false, 0f, ShellApex);
+    }
+
+    /// <summary>A demolition charge: one shell's blast on the spot, seen by everyone and credited to whoever laid it.</summary>
+    internal void DetonateCharge(Unit layer, FactionHQ hq, GlobalPosition at)
+    {
+        EnsureDefs();
+        if (Spawner.i == null || ballisticDef == null || ballisticDef.unitPrefab == null) return;
+        Missile m = Spawner.i.SpawnSavedMissile(ballisticDef.unitPrefab, at + Vector3.up * 2f, Quaternion.LookRotation(Vector3.down), hq,
+            string.Empty, string.Empty, 1f, ChargePrefix + "0");
+        if (m == null) return;
+        SetOwner(m, layer);
+        m.Arm();
+        m.Detonate(Vector3.down, false, false);
+    }
+
+    /// <summary>Whoever fired it gets the credit for what a round hits; the spawner leaves it unowned.</summary>
+    private static void SetOwner(Missile m, Unit owner)
+    {
+        if (owner == null) return;
+        m.NetworkownerID = owner.persistentID;
+        m.NetworkstartOffsetFromOwner = m.transform.position - owner.transform.position;
     }
 
     /// <summary>A real round leaves the battery muzzle and flies a ballistic arc to the impact point.</summary>
     private void FireFromBattery(
-        int siteId, FactionHQ ownerHq, Unit battery, Unit targetUnit, GlobalPosition impactGlobal,
-        string uniqueName, bool isAirburst, float burstYLocal, float speedMps, float apexFraction)
+        FactionHQ ownerHq, Unit battery, Unit targetUnit, GlobalPosition impactGlobal,
+        string uniqueName, WarOpsActionId action, bool isAirburst, float burstYLocal, float apexFraction)
     {
         if (battery == null || battery.disabled || Spawner.i == null || ballisticDef == null || ballisticDef.unitPrefab == null) return;
-        Vector3 muzzle = battery.transform.position + Vector3.up * 25f;
+        Vector3 muzzle = battery.transform.position + Vector3.up * MuzzleUpM;
         Vector3 impact = impactGlobal.ToLocalPosition();
-        FiresVisuals.TriggerBatteryFire(battery.transform.position, impact);
         float range = Vector3.Distance(muzzle, impact);
-        float flightS = Mathf.Clamp(range / speedMps, 8f, 26f);
+        float flightS = OpsOrders.FlightSeconds(action, range);
         float apexM = Mathf.Clamp(range * apexFraction, 1500f, 9000f);
         Vector3 velocity = FiresGuidedRound.ArcVelocity(muzzle, impact, 0f, flightS, apexM);
 
@@ -248,64 +300,75 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
             ballisticDef.unitPrefab, muzzle.ToGlobalPosition(), Quaternion.LookRotation(velocity.normalized), ownerHq,
             string.Empty, string.Empty, velocity.magnitude, uniqueName);
         if (m == null) return;
+        SetOwner(m, battery);
         if (targetUnit != null && !targetUnit.disabled) m.SetTarget(targetUnit);
         if (m.seeker is InertialSeekerShell iss) { iss.useDatalink = false; iss.useLaser = false; iss.knownPos = impactGlobal; if (targetUnit != null) iss.targetUnit = targetUnit; }
         else if (m.seeker is BallisticMissileGuidance bmg) { bmg.knownPos = impactGlobal; if (targetUnit != null) bmg.targetUnit = targetUnit; }
         m.SetAimpoint(impactGlobal, Vector3.zero); m.Arm();
+        if (!isAirburst) ops.WarnFobUnder(impactGlobal, ops.SideOf(ownerHq), flightS);
         m.gameObject.AddComponent<FiresGuidedRound>().Configure(targetUnit, muzzle.ToGlobalPosition(), impactGlobal, isAirburst, burstYLocal, flightS, apexM);
-        activeMissiles.Add((siteId, m));
+        activeMissiles.Add(m);
         DispatchedMissiles++;
     }
 
-    private void PopulateBarrageTargets(in OpsActionContext ctx, GlobalPosition[] results)
+    /// <summary>
+    /// The enemies on the ground round the marked unit, or round the aim point, dearest first and one round each. With nothing
+    /// there the guns take the dearest one the mission reaches and what stands round it.
+    /// </summary>
+    private Unit[] BarrageTargets(in OpsActionContext ctx, int rounds)
     {
-        int found = 0;
-        List<Unit> all = UnitRegistry.allUnits;
-        float rSq = ctx.TargetRadiusM * ctx.TargetRadiusM;
-        if (all != null)
-            for (int i = 0; i < all.Count && found < results.Length; i++)
+        var aim = new GlobalPosition(ctx.TargetX, 0f, ctx.TargetZ);
+        if (ops.TryGetMarked(ctx.UnitId, ctx.Side, ctx.OwnerHq, aim.x, aim.z, ctx.TargetRadiusM, out Unit marked)) aim = marked.GlobalPosition();
+        EnemiesRound(aim, BarrageZoneM, ctx.Side);
+        if (targetScratch.Count == 0)
+        {
+            EnemiesRound(aim, ctx.TargetRadiusM, ctx.Side);
+            if (targetScratch.Count > 0)
             {
-                Unit u = all[i];
-                if (u == null || u.disabled || u is Aircraft || u is Missile || u.NetworkHQ == null || ops.SideOf(u.NetworkHQ) == ctx.Side) continue;
-                GlobalPosition gp = u.GlobalPosition();
-                if (!InRadiusSq(gp.x, gp.z, ctx.TargetX, ctx.TargetZ, rSq)) continue;
-                Vector2 jitter = UnityEngine.Random.insideUnitCircle * 38f;
-                results[found++] = SnapTerrainLocal(gp.x + jitter.x, gp.z + jitter.y).ToGlobalPosition();
+                aim = targetScratch[0].GlobalPosition();
+                EnemiesRound(aim, BarrageZoneM, ctx.Side);
             }
-        float spread = Mathf.Min(280f, ctx.TargetRadiusM * 0.25f);
-        while (found < results.Length) { Vector2 off = UnityEngine.Random.insideUnitCircle * spread; results[found++] = SnapTerrainLocal(ctx.TargetX + off.x, ctx.TargetZ + off.y).ToGlobalPosition(); }
+        }
+        if (marked != null)
+        {
+            targetScratch.Remove(marked);
+            OpsCall.FavourMark(targetScratch, marked, rounds);
+        }
+        if (targetScratch.Count > rounds) targetScratch.RemoveRange(rounds, targetScratch.Count - rounds);
+        Unit[] targets = targetScratch.ToArray();
+        targetScratch.Clear();
+        ctx.Site.ActiveTargetX = aim.x; // as for a guided round: the maps and the pilot's distance go by where it lands
+        ctx.Site.ActiveTargetZ = aim.z;
+        return targets;
+    }
+
+    /// <summary>Fills <see cref="targetScratch"/>, dearest first.</summary>
+    private void EnemiesRound(GlobalPosition centre, float radiusM, byte side)
+    {
+        targetScratch.Clear();
+        List<Unit> all = UnitRegistry.allUnits;
+        for (int i = 0; all != null && i < all.Count; i++)
+        {
+            Unit u = all[i];
+            if (u == null || u.disabled || u is Aircraft || u is Missile || u.definition == null || u.NetworkHQ == null || ops.SideOf(u.NetworkHQ) == side) continue;
+            GlobalPosition at = u.GlobalPosition();
+            if (InRadiusSq(at.x, at.z, centre.x, centre.z, radiusM * radiusM)) targetScratch.Add(u);
+        }
+        targetScratch.Sort((a, b) => b.definition.value.CompareTo(a.definition.value));
     }
 
     private void ResolvePrecisionTarget(in OpsActionContext ctx, out Unit targetUnit, out GlobalPosition impactGlobal, out string targetDesc)
     {
         targetUnit = null; targetDesc = "fortified position";
-        if (ctx.UnitId > 0 && UnitRegistry.TryGetUnit(new PersistentID { Id = (uint)ctx.UnitId }, out Unit marked) &&
-            marked != null && !marked.disabled && (marked.NetworkHQ == null || ops.SideOf(marked.NetworkHQ) != ctx.Side))
+        if (ops.TryGetMarked(ctx.UnitId, ctx.Side, ctx.OwnerHq, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM, out Unit marked))
         {
             targetUnit = marked; impactGlobal = marked.GlobalPosition();
             targetDesc = string.IsNullOrEmpty(marked.unitName) ? "marked target" : marked.unitName;
             return;
         }
 
-        IReadOnlyList<OpsSiteRecord> sites = ops.DomainSites;
-        float bestDistSq = float.MaxValue;
-        OpsSiteRecord bestSite = null;
-        for (int i = 0; i < sites.Count; i++)
-        {
-            OpsSiteRecord s = sites[i];
-            if (s == null || !s.Alive || s.Side == ctx.Side || s.Side == 0) continue;
-            float dx = s.X - ctx.TargetX, dz = s.Z - ctx.TargetZ, d2 = dx * dx + dz * dz;
-            if ((s.ZoneId == ctx.ZoneId || d2 <= 36000000f) && d2 < bestDistSq) { bestDistSq = d2; bestSite = s; }
-        }
-        if (bestSite != null && ops.TryGetSiteUnit(bestSite.Id, out Unit siteUnit) && !siteUnit.disabled)
-        {
-            targetUnit = siteUnit; impactGlobal = siteUnit.GlobalPosition();
-            targetDesc = OpsDefinitions.SiteLabel(bestSite.Kind);
-            return;
-        }
-
         List<Unit> all = UnitRegistry.allUnits;
-        float bestScore = -1f, rSq = ctx.TargetRadiusM * ctx.TargetRadiusM;
+        float bestScore = float.NegativeInfinity, rSq = ctx.TargetRadiusM * ctx.TargetRadiusM;
         if (all != null)
             for (int i = 0; i < all.Count; i++)
             {
@@ -313,7 +376,9 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
                 if (u == null || u.disabled || u is Aircraft || u is Missile || u.NetworkHQ == null || ops.SideOf(u.NetworkHQ) == ctx.Side) continue;
                 GlobalPosition gp = u.GlobalPosition();
                 if (!InRadiusSq(gp.x, gp.z, ctx.TargetX, ctx.TargetZ, rSq)) continue;
-                float score = 10f + (u.radar != null ? 40f : 0f);
+                // The most valuable thing near the aim point: 100 points are worth 5 km, the least radius of a call.
+                float dx = gp.x - ctx.TargetX, dz = gp.z - ctx.TargetZ;
+                float score = 100f - MathF.Sqrt(dx * dx + dz * dz) / 50f + (u.radar != null ? 40f : 0f) + (SupportFrontState.IsOpsUnit(u) ? 45f : 0f);
                 if (u is Building b && b.definition is BuildingDefinition bd && (bd.buildingType == BuildingType.DEF || bd.buildingType == BuildingType.FAC)) score += 35f;
                 else if (u is GroundVehicle gv && gv.definition is VehicleDefinition vd &&
                     (vd.vehicleType == VehicleType.R_SAM || vd.vehicleType == VehicleType.IR_SAM || vd.vehicleType == VehicleType.RDR || vd.vehicleType == VehicleType.ART)) score += 30f;
@@ -322,13 +387,13 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         impactGlobal = targetUnit != null ? targetUnit.GlobalPosition() : SnapTerrainLocal(ctx.TargetX, ctx.TargetZ).ToGlobalPosition();
     }
 
-    private static void ApplyRegimentEffectInZone(in OpsActionContext ctx, string stat, WarEffectOp op, float factor, string label)
+    private static void ApplyRegimentEffectInZone(in OpsActionContext ctx, string stat, WarEffectOp op, float factor, string label, float delayS = 0f)
     {
         WarSnapshotView snap = WarState.Snapshot;
         WarGroupView[] groups = snap.Groups;
         if (groups == null || groups.Length == 0) return;
 
-        float until = ctx.GameTime + ctx.Def.DurationS;
+        float until = ctx.GameTime + delayS + ctx.Def.DurationS;
         bool hasZone = WarState.TryGetZone(ctx.ZoneId, out WarZoneView zone);
         float r = hasZone ? MathF.Max(zone.RadiusM, 5000f) : 5000f;
         float rSq = r * r;
@@ -383,13 +448,12 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         return preferred != null ? preferred : (fallback != null ? fallback : anyNonNuke);
     }
 
-    private void DestroyTrackedMissiles(int siteIdFilter)
+    private void DestroyTrackedMissiles()
     {
         Spawner spawner = Spawner.i;
         for (int i = activeMissiles.Count - 1; i >= 0; i--)
         {
-            if (siteIdFilter != 0 && activeMissiles[i].SiteId != siteIdFilter) continue;
-            Missile m = activeMissiles[i].Missile; activeMissiles.RemoveAt(i);
+            Missile m = activeMissiles[i]; activeMissiles.RemoveAt(i);
             if (m == null || m.disabled) continue;
             try { m.Networkdisabled = true; m.gameObject.SetActive(false); if (spawner != null && spawner.IsServer && spawner.ServerObjectManager != null) spawner.ServerObjectManager.Destroy(m.gameObject); }
             catch (Exception ex) { ModLog.WarnOnce("Support.Fires.CancelMissile", ex); }

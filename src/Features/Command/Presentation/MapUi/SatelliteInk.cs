@@ -182,7 +182,9 @@ internal sealed partial class SatelliteInk : MaskableGraphic
                 if (LogisticsMapOverlay.Active != null) LogisticsMapOverlay.Active.DrawSatellite(this, map);
                 break;
             case SatelliteMode.Ops:
+                BeginOpsCallouts();
                 Operations();
+                EndOpsCallouts();
                 break;
         }
         if (SatelliteOverlay.Mode == SatelliteMode.Tactical && map.constructWaypoints != null)
@@ -712,7 +714,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
         for (int i = 0; i < sites.Count && i < 256 && OpsSiteCount < opsMarks.Length; i++)
         {
             WarOpsSiteView s = sites[i];
-            if (s.Side != side || !s.Alive || s.Kind == WarOpsSiteKind.Satellite || !SatelliteOverlay.SupportsOps(s.Family)) continue;
+            if (s.Side != side || !s.Alive && s.ActiveUntil <= now || s.Kind == WarOpsSiteKind.Satellite || !SatelliteOverlay.SupportsOps(s.Family)) continue;
             int before = strokes.Count;
             bool projected = Project(s.X, s.Z, out Vector2 center);
             if (plot.ArmedSiteId == s.Id && plot.ArmedRange > 0f)
@@ -721,7 +723,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
             {
                 Mission(in s, center, projected, clock);
             }
-            if (projected && InView(center))
+            if (s.Alive && projected && InView(center))
             {
                 opsMarks[OpsSiteCount++] = (center, center, s);
                 DrawnOpsMask |= 1 << (int)s.Family;

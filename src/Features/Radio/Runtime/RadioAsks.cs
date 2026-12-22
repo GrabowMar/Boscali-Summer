@@ -6,7 +6,7 @@ namespace BoscaliSummer.Features.Radio.Runtime;
 
 internal sealed class RadioAsks
 {
-    private const float ContractGap = 150f, PerkGap = 60f, DroneGap = 60f, AirborneAlt = 30f;
+    private const float ContractGap = 150f, PerkGap = 150f, DroneGap = 60f, AirborneAlt = 30f;
 
     private readonly HashSet<int> known = new HashSet<int>(), active = new HashSet<int>(), seen = new HashSet<int>();
     private readonly Dictionary<string, bool> ready = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -133,7 +133,6 @@ internal sealed class RadioAsks
         if (!SupportFrontState.Perks.PerkArmed(i)) SupportFrontState.Perks.PerkPress(i);
         if (!SupportFrontState.Perks.PerkArmed(i)) return;
         ChatterSpeaker ops = radio.Station(ChatterNet.Command, "OPS");
-        radio.Raise("command.perkyes", ops, "perkyes:" + perk);
         radio.Ask(ops, "command.askfire", "perkfire:" + perk, () => FirePerk(radio, perk), () => radio.Raise("command.fireno", ops, "fireno:" + perk), ("perk", perk));
     }
 
@@ -143,8 +142,8 @@ internal sealed class RadioAsks
         int i = PerkIndex(perk);
         if (i < 0 || !SupportFrontState.Perks.PerkArmed(i)) return;
 
-        SupportFrontState.Perks.PerkPress(i);
-        radio.Raise("command.fireyes", radio.Station(ChatterNet.Command, "OPS"), "fireyes:" + perk);
+        if (SupportFrontState.Perks.PerkPress(i))
+            radio.Raise("command.fireyes", radio.Station(ChatterNet.Command, "OPS"), "fireyes:" + perk);
     }
 
     private void Drones(ChatterService radio, bool airborne)

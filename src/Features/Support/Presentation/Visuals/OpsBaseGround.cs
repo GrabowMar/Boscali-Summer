@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Support.Domain;
@@ -13,9 +15,9 @@ namespace BoscaliSummer.Features.Support.Visuals;
 /// Terrain-draped temporary wear overlay for the open truck laager: organic noise-modulated compacted earth and
 /// gravel-dusted clearings under the CP, truck pads and kit clusters, sharp twin vehicle tyre ruts with darkened
 /// wheel troughs and dusty track berms, worn desire-path foot trails, and a trampled rear staging turnaround.
-/// Zero concrete slabs, ring roads, painted stalls, curbs or wall-base AO. Uses a pooled 512² CPU mask built once
-/// per site/plot-set (never rebuilt on module arrival, loss, field-work damage or repair), draped cleanly onto
-/// native global terrain height with zero floating-origin cliff spikes.
+/// Zero concrete slabs, ring roads, painted stalls, curbs or wall-base AO. Uses a pooled 512² CPU mask painted on a
+/// worker thread once per site/plot-set (never on module arrival, loss, field-work damage or repair), draped cleanly
+/// onto native global terrain height with zero floating-origin cliff spikes.
 /// </summary>
 internal static class OpsBaseGround
 {
@@ -48,70 +50,133 @@ internal static class OpsBaseGround
     internal sealed class Surface
     {
         public GameObject Go;
-        public Mesh Mesh;
+        public Mesh Mesh, NextMesh;
         public Texture2D Albedo;
         public Material Material;
+        public Color Dirt;
+        public float Cx, Cz, HalfSpan;
 
         public void Dispose()
         {
             if (Go != null) { UnityEngine.Object.Destroy(Go); Go = null; }
             if (Mesh != null) { UnityEngine.Object.Destroy(Mesh); Mesh = null; }
+            if (NextMesh != null) { UnityEngine.Object.Destroy(NextMesh); NextMesh = null; }
             if (Albedo != null) { UnityEngine.Object.Destroy(Albedo); Albedo = null; }
             if (Material != null) { UnityEngine.Object.Destroy(Material); Material = null; }
         }
     }
 
-    internal static void Rebuild(
+    // The painter owns the shared scratch buffers while it runs, so one surface is painted at a time.
+    private static Task painting;
+    private static Surface painted;
+
+    /// <summary>Hands a finished picture to its surface. False while the painter is still at work.</summary>
+    internal static bool FinishPaint()
+    {
+        if (painting == null) return true;
+        if (!painting.IsCompleted) return false;
+        Task done = painting;
+        Surface s = painted;
+        painting = null;
+        painted = null;
+        if (done.IsFaulted) { ModLog.WarnOnce("OpsBaseGround.Paint", done.Exception.GetBaseException()); return true; }
+        if (s.Go == null) return true;
+
+        s.Albedo.SetPixels32(PixelScratch);
+        s.Albedo.Apply(updateMipmaps: true);
+        if (s.NextMesh == null) return true;
+        // A grown mesh waits for the picture painted for it, so the old patch stays up until both can change together.
+        s.Go.GetComponent<MeshFilter>().sharedMesh = s.NextMesh;
+        if (s.Mesh != null) UnityEngine.Object.Destroy(s.Mesh);
+        s.Mesh = s.NextMesh;
+        s.NextMesh = null;
+        s.Go.GetComponent<LODGroup>().RecalculateBounds();
+        return true;
+    }
+
+    /// <summary>
+    /// Starts repainting the wear for <paramref name="plots"/>; call it only when <see cref="FinishPaint"/> is true. The
+    /// draped mesh is sampled again only when a plot falls outside it, which is the costly part: true when that happened.
+    /// </summary>
+    internal static bool Refresh(
         OpsBaseWire w,
-        IReadOnlyList<OpsPlot> plots,
+        List<OpsPlot> plots,
         OpsTerrain terrain,
+        GlobalPosition originGlobal,
         Transform root,
         ref Surface surface)
     {
-        if (surface != null) { surface.Dispose(); surface = null; }
-        if (plots == null || plots.Count == 0 || root == null) return;
+        if (plots.Count == 0)
+        {
+            if (surface != null) { surface.Dispose(); surface = null; }
+            return false;
+        }
 
         OpsBaseLayout.Bounds(plots, out float xl, out float xr, out float zr, out float zf);
         float minX = MathF.Min(xl, -24f) - 10f;
         float maxX = MathF.Max(xr, 24f) + 10f;
         float minZ = MathF.Min(zr, OpsBaseLayout.RearStageZ * 0.68f) - 8f;
         float maxZ = MathF.Max(zf, OpsBaseLayout.FrontExitZ * 0.62f) + 8f;
-        float halfSpan = 0.5f * MathF.Max(maxX - minX, maxZ - minZ);
-        float cx = 0.5f * (minX + maxX);
-        float cz = 0.5f * (minZ + maxZ);
 
-        OpsTerrain activeTerrain = terrain ?? new OpsTerrain(w.X, w.Z, w.Heading);
-        GlobalPosition originGlobal = activeTerrain.TryExactSurfaceHeight(0f, 0f, out float originY)
-            ? new GlobalPosition(w.X, originY, w.Z)
-            : OpsService.World(w.X, w.Z, w.Heading, 0f, 0f);
-        Vector3 originLocal = originGlobal.ToLocalPosition();
+        try
+        {
+            if (surface == null)
+            {
+                surface = new Surface();
+                Create(surface, w.Id, originGlobal.ToLocalPosition(), root);
+            }
+            Surface s = surface;
+            float reach = MathF.Max(MathF.Max(s.Cx - minX, maxX - s.Cx), MathF.Max(s.Cz - minZ, maxZ - s.Cz));
+            bool outgrown = reach > s.HalfSpan + 0.01f;
+            if (outgrown)
+            {
+                s.HalfSpan = 0.5f * MathF.Max(maxX - minX, maxZ - minZ);
+                s.Cx = 0.5f * (minX + maxX);
+                s.Cz = 0.5f * (minZ + maxZ);
+                if (s.NextMesh != null) UnityEngine.Object.Destroy(s.NextMesh);
+                // shortcut: samples the whole grid in one frame; batch it with RaycastCommand if a growing patch still hitches.
+                s.NextMesh = BuildDrapedGrid(w, terrain, s.Cx, s.Cz, s.HalfSpan, originGlobal);
+            }
 
-        Mesh mesh = BuildDrapedGrid(w, activeTerrain, cx, cz, halfSpan, originGlobal);
-        Texture2D albedo = BuildWearTexture(w, plots, cx, cz, halfSpan, originLocal);
-        Material mat = BuildMaterial(albedo);
+            int seed = w.Seed;
+            var site = new List<OpsPlot>(plots);
+            painted = s;
+            painting = Task.Run(() => PaintWear(seed, site, s.Cx, s.Cz, s.HalfSpan, s.Dirt));
+            return outgrown;
+        }
+        catch
+        {
+            if (surface != null) { surface.Dispose(); surface = null; }
+            throw;
+        }
+    }
+
+    private static void Create(Surface surface, int baseId, Vector3 originLocal, Transform root)
+    {
+        // Sample surrounding terrain biome hue softly so compacted earth blends into meadow/desert/ploughed fields.
+        surface.Dirt = SampleDirtTint(originLocal, out bool hasTint);
+        if (!hasTint) surface.Dirt = new Color(0.32f, 0.27f, 0.20f, 1f);
+        surface.Albedo = new Texture2D(TexSize, TexSize, TextureFormat.RGBA32, mipChain: true)
+        {
+            name = "OpsBaseWear_" + baseId,
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+            anisoLevel = 4,
+        };
+        surface.Material = BuildMaterial(surface.Albedo);
 
         var go = new GameObject("FOB_GroundSurface");
+        surface.Go = go;
         Transform t = go.transform;
         t.SetParent(root, false);
         t.SetPositionAndRotation(originLocal, Quaternion.identity);
 
-        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshFilter>();
         MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = mat;
+        renderer.sharedMaterial = surface.Material;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = true;
-
-        LODGroup lod = go.AddComponent<LODGroup>();
-        lod.SetLODs(new[] { new LOD(GroundCullHeight, new Renderer[] { renderer }) });
-        lod.RecalculateBounds();
-
-        surface = new Surface
-        {
-            Go = go,
-            Mesh = mesh,
-            Albedo = albedo,
-            Material = mat,
-        };
+        go.AddComponent<LODGroup>().SetLODs(new[] { new LOD(GroundCullHeight, new Renderer[] { renderer }) });
     }
 
     private static int[] BuildGridTriangles()
@@ -248,13 +313,8 @@ internal static class OpsBaseGround
         return mesh;
     }
 
-    private static Texture2D BuildWearTexture(
-        OpsBaseWire w,
-        IReadOnlyList<OpsPlot> plots,
-        float cx,
-        float cz,
-        float halfSpan,
-        Vector3 originLocal)
+    /// <summary>Paints the wear into <c>PixelScratch</c>. Runs on a worker thread, so no Unity object may be touched here.</summary>
+    private static void PaintWear(int seed, List<OpsPlot> plots, float cx, float cz, float halfSpan, Color dirtBase)
     {
         Array.Clear(WearScratch, 0, WearScratch.Length);
         Array.Clear(ToneScratch, 0, ToneScratch.Length);
@@ -263,7 +323,6 @@ internal static class OpsBaseGround
         float maxZ = cz + halfSpan;
         float span = 2f * halfSpan;
         float invSpan = TexSize / span;
-        int seed = w.Seed;
 
         // 1. Rear staging turnaround + one shared organic main convoy spine feeding into the Command Post hub.
         OpsPlot hub = plots[0];
@@ -334,9 +393,6 @@ internal static class OpsBaseGround
             StampRoundedTwinRuts(ControlScratch, 8.5f, 0.45f, 0.38f, -0.30f, 0.22f, 0.20f, minX, minZ, invSpan, seed + i * 19 + 9);
         }
 
-        // Sample surrounding terrain biome hue softly so compacted earth blends into meadow/desert/ploughed fields.
-        Color dirtBase = SampleDirtTint(originLocal, out bool hasTint);
-        if (!hasTint) dirtBase = new Color(0.32f, 0.27f, 0.20f, 1f);
         Color dirtDark = new Color(dirtBase.r * 0.64f, dirtBase.g * 0.62f, dirtBase.b * 0.58f, 1f);
         Color dirtDust = Color.Lerp(dirtBase, new Color(0.54f, 0.48f, 0.38f, 1f), 0.50f);
 
@@ -372,17 +428,6 @@ internal static class OpsBaseGround
                     (byte)Mathf.Clamp(Mathf.RoundToInt(alpha * 255f), 0, 255));
             }
         }
-
-        var tex = new Texture2D(TexSize, TexSize, TextureFormat.RGBA32, mipChain: true)
-        {
-            name = "OpsBaseWear_" + w.Id,
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear,
-            anisoLevel = 4,
-        };
-        tex.SetPixels32(PixelScratch);
-        tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
-        return tex;
     }
 
     private static void StampOrganicClearing(

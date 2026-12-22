@@ -52,6 +52,7 @@ internal static class Program
         SpeedbrakeTests.Run();
         ExternalHudBridgeTests.Run();
         HudBootTests.Run();
+        HudNoticeTests.Run();
         SmokeVolumeTests.Run();
         UnitControlTests.Run();
         HomeOrbitHoldTests.Run();

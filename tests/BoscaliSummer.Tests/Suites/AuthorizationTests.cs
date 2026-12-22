@@ -183,6 +183,16 @@ internal static class AuthorizationTests
                 "held mastery by lane, then grade");
         });
 
+        TestRunner.Run("OpsAuthority with a command aircraft: X1.5 reach outside Space, cheaper and quicker calls, grades unchanged", () =>
+        {
+            OpsAuthority ground = OpsAuthority.Of(1, 6, 1), up = ground.WithC2();
+            AssertFactors(up, WarOpsFamily.Fires, cost: 0.85f, cooldown: 0.8f, range: 1.5f, duration: 1f);
+            AssertFactors(up, WarOpsFamily.Cyber, cost: 0.85f * 0.8f, cooldown: 0.8f, range: 1.5f * 1.4f, duration: 1.3f);
+            AssertFactors(up, WarOpsFamily.Space, cost: 0.85f, cooldown: 0.8f, range: 1f, duration: 1f);
+            TestRunner.Assert(up.C2Up && !ground.C2Up && up.Summary == ground.Summary && !up.Clears(WarOpsFamily.Space, 2), "the mast grants no tier");
+            TestRunner.Assert(ReferenceEquals(up, ground.WithC2()) && ReferenceEquals(up, up.WithC2()) && !ReferenceEquals(up, ground), "one shared instance per state");
+        });
+
         TestRunner.Run("OpsAuthority.Apply scales only the lane's missions and leaves the rest alone", () =>
         {
             TestRunner.Assert(OpsDefinitions.TryGetAction(WarOpsActionId.JamRadar, out OpsActionDef jam), "jam def");

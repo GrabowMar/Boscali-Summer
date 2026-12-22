@@ -1359,7 +1359,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                     {
                         if (c.Money > 0) TreasuryCredit.Add(killerHq, c.Money);
                         if (killerPlayer != null && c.Xp > 0) killerPlayer.AddAllocation(c.Xp);
-                        if (HudBus.Bound) HudBus.Notice("operations", HudTone.Ready, $"VIP Strike complete: {c.Title}", null);
+                        if (HudBus.Bound && c.Side == GetLocalSide()) HudBus.Notice("operations", HudTone.Ready, $"VIP Strike complete: {c.Title}", null);
                         if (newlyCompleted)
                             WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
                     }
@@ -1386,6 +1386,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             WarEconomyModel.RecordCasualties(model, victimSide, crew);
 
         }
+        // OPS vehicles work from ground of their own, so a hunt ends with the vehicle wherever it is hit.
+        if (killerSide != 0 && victimSide != 0 && victimSide != killerSide && SupportFrontState.IsOpsAsset(victim))
+        {
+            GlobalPosition at = victim.GlobalPosition();
+            WarContract hunt = WarTheaterRules.NearestHunt(model, killerSide, at.x, at.z);
+            if (hunt != null) CompleteContract(hunt, killerHq, killerPlayer);
+        }
         if (killerSide == 0 || !TryFindVictimZone(victim, out Zone z) || z.Owner == killerSide) return;
 
         bool inOffensive = false;
@@ -1404,7 +1411,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             zoneKillPenalties[z.Id] = (MathF.Min(0.45f, prevPen + delta), model.GameTime + 45f);
             model.UpdateZoneMetrics(z.Id, MathF.Max(0.05f, z.Strength - delta), z.Supply);
             if (float.IsFinite(vpos.x) && float.IsFinite(vpos.z)) model.EmitBattleFlare(vpos.x, vpos.z, z.Id, killerSide, 20f);
-            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Ready, $"{z.Name} weakened. Front advancing!", null);
+            if (HudBus.Bound && killerSide == GetLocalSide()) HudBus.Notice("theater", HudTone.Ready, $"{z.Name} weakened. Front advancing!", null);
         }
         for (int i = 0; i < model.Contracts.Count; i++)
         {
@@ -1417,17 +1424,20 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                          ((c.Kind == WarContractKind.HuntOps || c.Kind == WarContractKind.InterceptAsatSof) && c.TargetZoneId == z.Id && (victim is Building || victim is Aircraft));
             if (!match) continue;
             c.Progress = Zone.Clamp01(c.Progress + (c.Kind == WarContractKind.StrikeHq || victim is Building ? 1f : 0.35f));
-            if (c.Progress >= 0.99f)
-            {
-                c.Status = WarContractStatus.Completed; c.Progress = 1f; c.ExpiresAt = model.GameTime + 15f;
-                WarTheaterRules.AdjustMorale(model, killerSide, 4f); SyncSideMoraleEffects();
-                if (killerHq != null && c.Money > 0) TreasuryCredit.Add(killerHq, c.Money);
-                if (killerPlayer != null && c.Xp > 0) killerPlayer.AddAllocation(c.Xp);
-                WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
-                if (HudBus.Bound) HudBus.Notice("operations", HudTone.Ready, $"Contract complete: {c.Title}", null);
-            }
+            if (c.Progress >= 0.99f) CompleteContract(c, killerHq, killerPlayer);
             model.MarkDirty();
         }
+    }
+
+    private void CompleteContract(WarContract c, FactionHQ killerHq, Player killerPlayer)
+    {
+        c.Status = WarContractStatus.Completed; c.Progress = 1f; c.ExpiresAt = model.GameTime + 15f;
+        WarTheaterRules.AdjustMorale(model, c.Side, 4f); SyncSideMoraleEffects();
+        if (killerHq != null && c.Money > 0) TreasuryCredit.Add(killerHq, c.Money);
+        if (killerPlayer != null && c.Xp > 0) killerPlayer.AddAllocation(c.Xp);
+        WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
+        if (HudBus.Bound && c.Side == GetLocalSide()) HudBus.Notice("operations", HudTone.Ready, $"Contract complete: {c.Title}", null);
+        model.MarkDirty();
     }
 
     private byte ResolveKillerSide(Unit victim, out FactionHQ killerHq, out Player killerPlayer)
@@ -2144,6 +2154,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private void AddOrUpdateEffectHost(WarEffectSpec spec)
     {
         if (!GameAccess.IsServer() || !model.HasGraph) return;
+        // On a sector all but early warning counts for whoever attacks it: a mission against an enemy in the caller's own must not weaken it.
+        if (spec.TargetKind == WarEffectTargetKind.Zone && spec.Stat != "early_warning" &&
+            WarTheaterRules.TryParseOpsEmitterSide(spec.SourceId, out byte caller) && model.TryGetZone(spec.TargetId, out Zone own) && own.Owner == caller) return;
         bool isNewSpaceDenial = spec.TargetKind == WarEffectTargetKind.Side &&
             string.Equals(spec.Stat, "space_denial", StringComparison.OrdinalIgnoreCase) &&
             spec.TargetId > 0 && spec.TargetId <= byte.MaxValue &&
@@ -2193,15 +2206,14 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         SyncSideMoraleEffects();
     }
 
-    private void EmitOpsContractHost(byte side, int zoneId, string sourceLabel)
+    private void EmitOpsContractHost(byte side, int zoneId, string sourceLabel, float x, float z)
     {
         if (!GameAccess.IsServer() || !model.HasGraph || !Living) return;
-        WarTheaterRules.EmitOpsContract(model, side, zoneId, sourceLabel);
+        WarTheaterRules.EmitOpsContract(model, side, zoneId, sourceLabel, x, z);
         string label = string.IsNullOrWhiteSpace(sourceLabel) ? "EW truck" : sourceLabel;
-        string zoneName = model.TryGetZone(zoneId, out Zone z) && !string.IsNullOrEmpty(z.Name) ? z.Name : "Zone " + zoneId;
-        string notice = "Enemy " + label + " active near " + zoneName;
+        string notice = "Enemy " + label + " active" + (model.TryGetZone(zoneId, out Zone zone) && !string.IsNullOrEmpty(zone.Name) ? " near " + zone.Name : string.Empty);
         WarState.RecordCausalFeedback(notice, model.GameTime);
-        if (!Application.isBatchMode && HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, notice, null);
+        if (!Application.isBatchMode && HudBus.Bound && GetLocalSide() != 0) HudBus.Notice("theater", HudTone.Caution, notice, null);
         MarkAndBroadcastOpsChange();
     }
 

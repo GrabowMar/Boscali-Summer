@@ -194,6 +194,7 @@
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsDefinitions.cs" Link="Features/Support/Domain/OpsDefinitions.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsOrders.cs" Link="Features/Support/Domain/OpsOrders.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsPlanner.cs" Link="Features/Support/Domain/OpsPlanner.cs" />
+    <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsCall.cs" Link="Features/Support/Domain/OpsCall.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sv78Domain.cs" Link="Features/Aircraft/Domain/Sv78Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Rh68Domain.cs" Link="Features/Aircraft/Domain/Rh68Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsOrbit.cs" Link="Features/Support/Domain/OpsOrbit.cs" />
@@ -252,6 +253,8 @@
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/ExternalHudBridgeDomain.cs" Link="Features/Cockpit/Domain/ExternalHudBridgeDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/SpeedbrakeDomain.cs" Link="Features/Cockpit/Domain/SpeedbrakeDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/HudBootDomain.cs" Link="Features/Cockpit/Domain/HudBootDomain.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/HudBus.cs" Link="Core/State/HudBus.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/NoticeTicker.cs" Link="Features/Cockpit/Domain/NoticeTicker.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuPrimitives.cs" Link="Features/Cockpit/Domain/Menu/MenuPrimitives.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuModel.cs" Link="Features/Cockpit/Domain/Menu/MenuModel.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuWorld.cs" Link="Features/Cockpit/Domain/Menu/MenuWorld.cs" />

@@ -137,14 +137,15 @@ internal static class BulletHitMarkPatch
 
     private static void Prefix(bool ___impacted, out bool __state) => __state = ___impacted;
 
-    private static void Postfix(bool __state, bool ___impacted, GlobalPosition ___position, WeaponInfo info)
+    private static void Postfix(bool __state, bool ___impacted, GlobalPosition ___position, WeaponInfo info, Unit owner)
     {
         try
         {
             if (!__state && ___impacted && info != null && BuildingDamageService.Active != null)
             {
                 if (info.blastDamage >= 5f || info.pierceDamage >= 60f)
-                    BuildingDamageService.Active.ShellImpact(___position, info.blastDamage, info.pierceDamage);
+                    BuildingDamageService.Active.ShellImpact(___position, info.blastDamage, info.pierceDamage,
+                        owner != null ? owner.persistentID : PersistentID.None);
                 else
                     BuildingDamageService.Active.Gun(___position);
             }
@@ -165,7 +166,7 @@ internal static class MissileScorchPatch
 
     private static void Prefix(Missile __instance, Unit relativeUnit, Vector3 pos, bool armed, float ___blastYield)
     {
-        if (!armed || ___blastYield < 10f) return;
+        if (!armed || ___blastYield < 10f || __instance == null) return;
 
         try
         {
@@ -176,16 +177,16 @@ internal static class MissileScorchPatch
             GlobalPosition global = world.ToGlobalPosition();
             if (___blastYield <= 200f || BuildingDamageService.Active == null)
             {
-                BuildingDamageService.NotifyExplosiveImpact(global, ___blastYield);
+                BuildingDamageService.NotifyExplosiveImpact(global, ___blastYield, __instance.ownerID);
                 return;
             }
-            if (__instance != null && __instance.UniqueName != null &&
+            if (__instance.UniqueName != null &&
                 __instance.UniqueName.StartsWith("BoscaliSummer:Support:", StringComparison.Ordinal))
             {
-                BuildingDamageService.NotifyExplosiveImpact(global, ___blastYield);
+                BuildingDamageService.NotifyExplosiveImpact(global, ___blastYield, __instance.ownerID);
                 return;
             }
-            BuildingDamageService.Active.Blast(global, ___blastYield);
+            BuildingDamageService.Active.Blast(global, ___blastYield, __instance.ownerID);
         }
         catch (Exception e)
         {

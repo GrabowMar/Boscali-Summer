@@ -95,7 +95,7 @@ internal sealed partial class OpsSitesPanel
             AvLay.Place(headerTag.rectTransform, 5f, 3f, s.W * 0.45f, 14f);
             AvLay.Place(frontTag.rectTransform, s.W * 0.35f, 2f, s.W * 0.30f, 14f);
             AvLay.Place(footerTag.rectTransform, s.W * 0.35f, s.H - 16f, s.W * 0.60f - 5f, 14f);
-            Redraw(force: true);
+            Redraw(force: false);
         }
 
         public override void Restyle()
@@ -457,10 +457,10 @@ internal sealed partial class OpsSitesPanel
                     ? $"Fortification L{d.Fortify}. Enemy fire damaged {AvNum.CountLabel(damagedCount, "field-work seat", "field-work seats")}. Press REINFORCE to restore."
                     : d.Fortify switch
                     {
-                        0 => "Fortification L0. Open truck camp. Build Field Works L1 for localized sandbags, scrapes and 2× MG hides.",
-                        1 => "Fortification L1 (Perimeter Wire). Localized sandbag arcs, scrap barricades, wire and 2× MG hides (15% blast mitigation).",
-                        2 => "Fortification L2 (HESCO Bastions). Dispersed HESCO clusters, 2× 23mm AAA + ATGM (35% blast mitigation).",
-                        _ => "Fortification L3 (Hardened Bastion). Localized T-wall redoubt, 2× MANPADS + 2× AAA + ATGM (55% blast mitigation, auto repair).",
+                        0 => "Fortification L0. Open truck camp, a barrage takes about three trucks. Build Perimeter Wire for localized sandbags, scrapes and 2× MG hides.",
+                        1 => "Fortification L1 (Perimeter Wire). Localized sandbag arcs, scrap barricades, wire and 2× MG hides. A barrage takes two or three trucks.",
+                        2 => "Fortification L2 (HESCO Bastions). Dispersed HESCO clusters, 2× 23mm AAA + ATGM. A barrage takes about two trucks.",
+                        _ => "Fortification L3 (Hardened Bastion). Localized T-wall redoubt, 2× MANPADS + 2× AAA + ATGM, auto repair. A barrage takes one or two trucks.",
                     });
             SetStat(1, "SEC L" + d.Security.ToString(CultureInfo.InvariantCulture),
                 d.Security >= 3 ? AvState.Ready : d.Security > 0 ? AvState.Info : AvState.Inert,

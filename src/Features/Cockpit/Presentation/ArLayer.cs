@@ -301,6 +301,19 @@ internal sealed class ArLayer
         if (side == 0) return;
 
         Vector3 ownG = own.transform.position.ToGlobalPosition().AsVector3();
+        // The pilot's own missions first: the unit one works on, else its aim point.
+        IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
+        for (int i = 0; i < sites.Count && opsCount < MaxOpsSteerpoints; i++)
+        {
+            WarOpsSiteView s = sites[i];
+            if (s.ActiveUntil <= WarState.GameTime || !WarState.OwnOpsSite(s.Id) ||
+                s.Family == WarOpsFamily.Space && s.ActiveAction != WarOpsActionId.TungstenRod) continue;
+            float x = s.TargetX, z = s.TargetZ, y = float.NaN;
+            if (s.TargetUnit != 0 && own.NetworkHQ != null && UnitRegistry.TryGetUnit(new PersistentID { Id = s.TargetUnit }, out Unit marked) &&
+                own.NetworkHQ.TryGetKnownPosition(marked, out GlobalPosition known)) { x = known.x; y = known.y; z = known.z; }
+            if (!NearOpsPoint(x, z)) AddOpsPoint(3000 + s.Id, s.ActiveActionLabel, x, z, y);
+        }
+
         IReadOnlyList<WarOpsBaseView> bases = WarState.OpsBases;
         for (int pass = 0; pass < 2 && opsCount < MaxOpsSteerpoints; pass++)
         {
@@ -314,23 +327,12 @@ internal sealed class ArLayer
             }
         }
 
-        IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
         int bestSiteIdx = -1;
         float bestDistSq = float.MaxValue;
         for (int i = 0; sites != null && i < sites.Count; i++)
         {
             WarOpsSiteView s = sites[i];
-            if (!s.Alive || s.Side != side || s.Kind != WarOpsSiteKind.SofCamp) continue;
-            bool dup = false;
-            for (int k = 0; k < opsCount; k++)
-            {
-                if (ArHmdDomain.IsWithinDedupDistance(s.X, s.Z, opsPoints[k].X, opsPoints[k].Z))
-                {
-                    dup = true;
-                    break;
-                }
-            }
-            if (dup) continue;
+            if (!s.Alive || s.Side != side || s.Kind != WarOpsSiteKind.SofCamp || NearOpsPoint(s.X, s.Z)) continue;
             float dx = s.X - ownG.x, dz = s.Z - ownG.z;
             float d2 = dx * dx + dz * dz;
             if (d2 < bestDistSq)
@@ -346,10 +348,16 @@ internal sealed class ArLayer
         }
     }
 
-    private void AddOpsPoint(int id, string tag, float x, float z)
+    private bool NearOpsPoint(float x, float z)
     {
-        float y = float.NaN;
-        for (int i = 0; i < opsPoints.Length; i++)
+        for (int k = 0; k < opsCount; k++)
+            if (ArHmdDomain.IsWithinDedupDistance(x, z, opsPoints[k].X, opsPoints[k].Z)) return true;
+        return false;
+    }
+
+    private void AddOpsPoint(int id, string tag, float x, float z, float y = float.NaN)
+    {
+        for (int i = 0; i < opsPoints.Length && float.IsNaN(y); i++)
         {
             if (opsPoints[i].Id == id && ArHmdDomain.IsWithinDedupDistance(x, z, opsPoints[i].X, opsPoints[i].Z, 15f))
             {

@@ -5,7 +5,7 @@ using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Domain.Scope;
 
-internal enum StrikePhase : byte { Warn, Fall, Flight, Impact, Effect, Done }
+internal enum StrikePhase : byte { Fall, Flight, Impact, Effect, Done }
 
 internal static class StrikeMath
 {
@@ -13,24 +13,21 @@ internal static class StrikeMath
 
     public const float Hold = 3.2f;
 
-    public const float RodFall = 8f;
-
     public const float DangerCloseM = 1500f;
 
     public const float ConvergeSeconds = 3.2f;
 
-    public const float TraceCaution = 60f, TraceWarning = 85f;
+    public const float CyberLateS = 10f;
 
     public const float Top = 32f, BasePitch = 46f, LowerH = 100f, LowerRef = 174f, MaxPitch = 150f;
 
     public const float BesideLower = 140f;
 
-    public static bool Kinetic(StrikeKind kind) => kind == StrikeKind.Rod || kind == StrikeKind.Prsm || kind == StrikeKind.Cruise;
+    public static bool Kinetic(StrikeKind kind) => kind != StrikeKind.Emp;
 
     public static StrikePhase Phase(in StrikeTrack t)
     {
-        if (t.Eta > 0f)
-            return t.Kind == StrikeKind.Rod && t.Eta > RodFall ? StrikePhase.Warn : t.Kind == StrikeKind.Rod ? StrikePhase.Fall : StrikePhase.Flight;
+        if (t.Eta > 0f) return t.Kind == StrikeKind.Rod ? StrikePhase.Fall : StrikePhase.Flight;
         float since = -t.Eta;
         if (since < Hold) return StrikePhase.Impact;
         return since < t.Linger ? StrikePhase.Effect : StrikePhase.Done;
@@ -38,12 +35,17 @@ internal static class StrikeMath
 
     public static bool InFlight(in StrikeTrack t) => t.Eta > 0f;
 
+    /// <summary>Ordered, but the launcher is still on its way to the firing point.</summary>
+    public static bool Rolling(in StrikeTrack t) => t.Eta > 0f && t.Lead <= 0f;
+
+    /// <summary>Something on the page moves: a round in the air or its burst.</summary>
+    public static bool Moving(in StrikeTrack t) => InFlight(t) ? !Rolling(t) : Phase(t) == StrikePhase.Impact;
+
     public static bool Live(in StrikeTrack t) => Phase(t) != StrikePhase.Done;
 
     public static float Along(in StrikeTrack t)
     {
         if (t.Eta <= 0f) return 1f;
-        if (t.Kind == StrikeKind.Rod) return t.Eta >= RodFall ? 0f : 1f - t.Eta / RodFall;
         return Scalar.Clamp01(1f - t.Eta / Math.Max(0.1f, t.Lead));
     }
 
@@ -52,12 +54,6 @@ internal static class StrikeMath
         float s = Along(t);
         return t.Kind == StrikeKind.Rod ? (float)Math.Pow(s, 1.7) : s;
     }
-
-    public static float Dwell(in StrikeTrack t) => Scalar.Clamp01((t.Eta - RodFall) / Math.Max(1f, t.Lead - RodFall));
-
-    public static int Leg(in StrikeTrack t) => 1 + Math.Min(Math.Max(0, t.Legs), (int)Math.Floor(Along(t) * (t.Legs + 1)));
-
-    public static int LegCount(in StrikeTrack t) => Math.Max(0, t.Legs) + 1;
 
     public static int Soonest(StrikeTrack[] tracks, int count)
     {
@@ -77,50 +73,31 @@ internal static class StrikeMath
 
     public static float Depth(float pitch) => (pitch - 16f) / 30f;
 
-    public static ScopeTone TraceTone(float trace) => trace >= TraceWarning ? ScopeTone.Red : trace >= TraceCaution ? ScopeTone.Amber : ScopeTone.Ink;
-
     public static float SatFill(float left, float total) => total <= 0f ? 0f : Scalar.Clamp01(left / total);
 
     public static bool SatLate(float left) => left > 0f && left < 4f;
-
-    public const float AllocFull = 60f;
 }
 
 internal static class OpsScopeWords
 {
-    private static readonly string[] Names = { "KINETIC ROD", "PRSM STRIKE", "CRUISE SALVO", "EMP STRIKE", "DECOY BARRAGE" };
-    private static readonly string[] Shorts = { "ROD", "PRSM", "CRUISE", "EMP", "DECOY" };
-    private static readonly string[] Nodes = { "RDR", "C2", "RLY", "UPL", "DC" };
+    private static readonly string[] Names = { "KINETIC ROD", "PRECISION", "BARRAGE", "SMOKE / EMP" };
+    private static readonly string[] Shorts = { "ROD", "PRECISION", "BARRAGE", "EMP" };
     private static readonly string[] Clocks = new string[3600];
-    private static readonly string[,] Legs = new string[8, 8];
 
     public static string Name(StrikeKind kind) => Names[(int)kind];
 
     public static string Short(StrikeKind kind) => Shorts[(int)kind];
 
-    public static string Node(ChainNodeKind kind) => Nodes[(int)kind];
-
-    private static readonly string[] Hops = { "HOP RDR ", "HOP C2 ", "HOP RLY ", "HOP UPL ", "HOP DC " };
-    private static readonly string[] Helds = { "HELD RDR", "HELD C2", "HELD RLY", "HELD UPL", "HELD DC" };
-
-    public static string Hop(ChainNodeKind kind) => Hops[(int)kind];
-
-    public static string Held(ChainNodeKind kind) => Helds[(int)kind];
-
     public static string Phase(in StrikeTrack t, StrikePhase phase)
     {
         switch (phase)
         {
-            case StrikePhase.Warn: return "WARN";
             case StrikePhase.Fall: return "FALL";
-            case StrikePhase.Impact: return t.Kind == StrikeKind.Prsm ? "SPLASH" : "IMPACT";
+            case StrikePhase.Impact: return t.Kind == StrikeKind.Rod ? "IMPACT" : "SPLASH";
             case StrikePhase.Effect: return "ACTIVE";
             case StrikePhase.Done: return "DONE";
         }
-        if (t.Kind != StrikeKind.Cruise || t.Legs <= 0) return "FLIGHT";
-        int leg = StrikeMath.Leg(t), count = StrikeMath.LegCount(t);
-        if (leg >= Legs.GetLength(0) || count >= Legs.GetLength(1)) return "FLIGHT";
-        return Legs[leg, count] ?? (Legs[leg, count] = "LEG " + leg + "/" + count);
+        return StrikeMath.Rolling(t) ? "ROLLING" : "FLIGHT";
     }
 
     public static string Clock(float seconds)
@@ -129,7 +106,7 @@ internal static class OpsScopeWords
         return Clocks[s] ?? (Clocks[s] = (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60));
     }
 
-    public static string Perk(in PerkTile p) => p.State == PerkPhase.Ready ? "RDY" : p.State == PerkPhase.Armed ? "ARMED" : Clock(p.Cooldown);
+    public static string Perk(in PerkTile p) => p.State == PerkPhase.Ready ? "RDY" : Clock(p.Cooldown);
 
     public static string Money(int credits)
     {

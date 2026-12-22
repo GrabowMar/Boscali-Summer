@@ -271,13 +271,13 @@ internal static class OpsDoctrine
         return true;
     }
 
-    /// <summary>The next module of the side's AI doctrine the base can order, if any.</summary>
-    public static bool TryNextAiModule(byte side, byte core, ReadOnlySpan<byte> levels, out OpsModule module)
+    /// <summary>The next module of the side's AI doctrine the base can order, if any; <paramref name="noRoomFor"/> has a bit for each that did not fit.</summary>
+    public static bool TryNextAiModule(byte side, byte core, ReadOnlySpan<byte> levels, out OpsModule module, uint noRoomFor = 0u)
     {
         OpsModule[] plan = (side & 1) == 1 ? DeepPlan : WidePlan;
         for (int i = 0; i < plan.Length; i++)
         {
-            if (!CanBuild(core, levels, plan[i], out _)) continue;
+            if ((noRoomFor >> (int)plan[i] & 1u) != 0u || !CanBuild(core, levels, plan[i], out _)) continue;
             module = plan[i];
             return true;
         }

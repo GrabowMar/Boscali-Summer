@@ -80,7 +80,7 @@ internal sealed class RadioSettings : IChatterSettings
         VoicePackVolume = radio.Entry("VoicePackVolume", 0.8f,
             "Voice pack volume.", new AcceptableValueRange<float>(0f, 1f));
         AnswerYes = radio.Shortcut("AnswerYes", new KeyboardShortcut(KeyCode.Y),
-            "Answer YES to a radio question (a new contract, an OPS perk, drones, the wing asking to engage or to clear your six). Only read while a question is up.");
+            "Answer YES to a radio question (a new contract, an OPS mission, drones, the wing asking to engage or to clear your six). Only read while a question is up.");
         AnswerNo = radio.Shortcut("AnswerNo", new KeyboardShortcut(KeyCode.N),
             "Answer NO to a radio question. No answer within the window also counts as NO.");
 
@@ -92,7 +92,7 @@ internal sealed class RadioSettings : IChatterSettings
         NavalEnabled = chatter.Toggle("NavalEnabled", true,
             "Play naval traffic: carrier evacuation orders and friendly ship loss reports.");
         CommandEnabled = chatter.Toggle("CommandEnabled", true,
-            "Play theater command traffic: world events, operations, OPS perks, contracts, drones and support control.");
+            "Play theater command traffic: world events, operations, OPS missions, contracts, drones and support control.");
         TowerEnabled = chatter.Toggle("TowerEnabled", true,
             "Play airfield tower traffic: startup, taxi, landing clearances, takeoff calls and airfield attack alarms.");
         WingmenEnabled = chatter.Toggle("WingmenEnabled", true,

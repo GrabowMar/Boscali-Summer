@@ -113,6 +113,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
     }
 
     private readonly ConfigEntry<bool> enabled;
+    private readonly ConfigEntry<KeyCode> callKey;
     private readonly List<WarOpsSiteView> sideSites = new List<WarOpsSiteView>(8);
     private readonly List<RaycastResult> raycastScratch = new List<RaycastResult>(16);
 
@@ -152,12 +153,13 @@ internal sealed partial class OpsSitesPanel : MfdPage
     private byte hdrSide;
     private int hdrFundsKey, hdrOpBal, hdrOpCap, hdrIncKey, hdrRankIncKey, hdrFobIncKey, hdrRank, hdrLive, hdrBuilt, hdrSlots;
 
-    public OpsSitesPanel(ConfigEntry<bool> enabled)
+    public OpsSitesPanel(ConfigEntry<bool> enabled, ConfigEntry<KeyCode> callKey)
         : base(MfdSlots.Ops, MfdStrings.Operations.Ops, "BoscaliOperations.Screen", true, MfdMount.Claim,
             (AvIcon.Flag, "FOB"), (AvIcon.Satellite, "SPACE"), (AvIcon.Radar2, "CYBER"), (AvIcon.Crosshair, "SOF"), (AvIcon.Bomb, "FIRES"))
     {
         Rail = new MfdRailInfo(MfdStrings.Operations.OpsUpper, AvIcon.CallDown, MfdRailGroup.War, 2);
         this.enabled = enabled ?? throw new ArgumentNullException(nameof(enabled));
+        this.callKey = callKey ?? throw new ArgumentNullException(nameof(callKey));
     }
 
     protected override float RefreshInterval => 0f;
@@ -292,11 +294,11 @@ internal sealed partial class OpsSitesPanel : MfdPage
         ReadLocalResources(side, out bool hasFunds, out float fundsM, out bool hasOp, out WarOpsOpView opView, out int rank);
         int fundsTenths = hasFunds ? Mathf.RoundToInt(fundsM * 10f) : int.MinValue;
         int opBal = hasOp ? Mathf.FloorToInt(opView.Balance) : int.MinValue;
-        bool dirty = WarState.OpsRevision != lastOpsRev || (warUp ? WarState.Revision : -1) != lastWarRev || side != lastSide ||
+        bool dirty = WarState.OpsRevision != lastOpsRev || side != lastSide ||
                      fundsTenths != lastFundsTenths || opBal != lastOpBal || rank != lastRank || bypass != lastBypass ||
                      (Console != null ? Console.CurrentPage : -1) != lastPage ||
                      armed != lastArmed || armedId != lastArmedId || pick != lastPick || noFob != lastNoFob ||
-                     (ticking && Time.unscaledTime >= nextPeriodicRefresh);
+                     ((ticking || (warUp ? WarState.Revision : -1) != lastWarRev) && Time.unscaledTime >= nextPeriodicRefresh);
         if (dirty || justShown) Refresh();
         if (justShown && Console != null)
         {
@@ -415,8 +417,8 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 hdrInit = true;
                 hdrSide = 0;
                 kpi.Set(0, "--", "FOB", AvState.Inert, "Personal Funds ($M) grow and maintain your FOB. Join a faction to deploy.");
-                kpi.Set(1, "--", MfdStrings.Operations.Op, AvState.Inert, "Operation Points (OP) pay for all OPS abilities and satellite reposition burns.");
-                kpi.Set(2, "--", MfdStrings.Operations.Op, AvState.Inert, "Passive OP/min from player rank and standing FOB buildings, plus +15-35 OP per mission.");
+                kpi.Set(1, "--", MfdStrings.Operations.Op, AvState.Inert, "Operation Points (OP) pay for all OPS missions and satellite reposition burns.");
+                kpi.Set(2, "--", MfdStrings.Operations.Op, AvState.Inert, "Passive OP/min from player rank and standing FOB buildings, plus 15-35 OP per completed contract or objective and up to 25 OP per kill, half as much again inside a running OPS mission.");
                 kpi.Set(3, "--", "0 ACT", AvState.Inert, "FOB branch slot capacity and active OPS missions.");
             }
         }
@@ -461,7 +463,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                     : opBal < 20 ? AvState.Caution
                     : nearCap ? AvState.Info
                     : AvState.Ready;
-                string opTip = $"Operation Points: {opBal} / {opCap} OP\nAll 13 OPS abilities and satellite reposition burns cost OP. Separate from FOB Funds ($M) and Theater War Pool."
+                string opTip = $"Operation Points: {opBal} / {opCap} OP\nAll 13 OPS missions and satellite reposition burns cost OP. Separate from FOB Funds ($M) and Theater War Pool."
                     + (atCap ? "\nAt OP cap: spend OP or upgrade the Command line (140 / 180 / 240 OP cap)." : string.Empty);
                 kpi.Set(1,
                     c.HasOp ? opBal.ToString(CultureInfo.InvariantCulture) : "--",
@@ -480,7 +482,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 hdrFobIncKey = fobIncKey;
                 hdrRank = c.PlayerRank;
                 string incVal = c.HasOp ? OpsEconomy.FormatOpRate(c.OpTotalPerMin) : "--";
-                string incTip = $"OP Income: {incVal} OP\nRank R{c.PlayerRank}: {OpsEconomy.FormatOpRate(c.OpRankPerMin)} · FOB: {OpsEconomy.FormatOpRate(c.OpFobPerMin)}\n+15-35 OP per completed mission or contract.";
+                string incTip = $"OP Income: {incVal} OP\nRank R{c.PlayerRank}: {OpsEconomy.FormatOpRate(c.OpRankPerMin)} · FOB: {OpsEconomy.FormatOpRate(c.OpFobPerMin)}\n+15-35 OP per completed contract or objective\nUp to +25 OP per kill, half as much again inside a running OPS mission";
                 kpi.Set(2, incVal, MfdStrings.Operations.Op, !c.HasOp ? AvState.Inert : c.OpTotalPerMin > 0f ? AvState.Ready : AvState.Info, incTip);
             }
             hdrHasOp = c.HasOp;
@@ -710,7 +712,8 @@ internal sealed partial class OpsSitesPanel : MfdPage
         if (tab == TabFob) { BindFobFooter(in c); return; }
         if (c.NoFob) { Console.Footer.Set("NO-FOB active · Right-click map to aim active mission.", AvState.Caution); return; }
         if (!hasOwnBase) { Console.Footer.Set("FOB required · Open FOB tab to deploy.", AvState.Info); return; }
-        Console.Footer.Set("Right-click map to aim active mission.", AvState.Ready);
+        Console.Footer.Set(callKey.Value == KeyCode.None || tab == TabSpace ? "Right-click map to aim active mission."
+            : "Right-click map to aim · in flight " + callKey.Value + ": tap to pick, hold to send", AvState.Ready);
     }
 
     // ---- evaluation ----
@@ -1574,12 +1577,13 @@ internal sealed partial class OpsSitesPanel : MfdPage
                     + Math.Max(0, a.Cyber - AuthorizationCatalog.ClearedGrades)
                     + Math.Max(0, a.Sof - AuthorizationCatalog.ClearedGrades);
                 bool showAuth = !c.NoFob && !open;
-                string authVal = bypass ? "AUTH MAX" : $"AUTH S{a.Space} C{a.Cyber} O{a.Sof}";
-                AvState authSt = a.Space >= 3 && a.Cyber >= 3 && a.Sof >= 3 ? AvState.Ready : AvState.Info;
+                string authVal = bypass ? "AUTH MAX" : $"{(a.C2Up ? "C2 UP" : "AUTH")} S{a.Space} C{a.Cyber} O{a.Sof}";
+                AvState authSt = a.C2Up || a.Space >= 3 && a.Cyber >= 3 && a.Sof >= 3 ? AvState.Ready : AvState.Info;
                 string masteryTip = mCount > 0
                     ? $"\nMastery ({a.Mastery}): Space OP cost {Pct(a.CostFactor(WarOpsFamily.Space))}, range +{PctPos(a.RangeFactor(WarOpsFamily.Space))} · Cyber CD {Pct(a.CooldownFactor(WarOpsFamily.Cyber))}, dur +{PctPos(a.DurationFactor(WarOpsFamily.Cyber))} · SOF CD {Pct(a.CooldownFactor(WarOpsFamily.Sof))}, +{a.ExtraSlots} slots."
                     : "\nGrades 4-6 grant mastery perks (lower OP cost/CD, extended range/duration/slots).";
-                string authTip = $"Cleared Tiers: Space L{a.Space} · Cyber L{a.Cyber} · SOF L{a.Sof} (Fires always cleared).{masteryTip}";
+                string c2Tip = a.C2Up ? $"\nC2 mast up: OP cost {Pct(OpsAuthority.C2Cost)}, CD {Pct(OpsAuthority.C2Cooldown)}, range +{PctPos(OpsAuthority.C2Reach)} (not Space)." : string.Empty;
+                string authTip = $"Cleared Tiers: Space L{a.Space} · Cyber L{a.Cyber} · SOF L{a.Sof} (Fires always cleared).{masteryTip}{c2Tip}";
                 SetBadge(0, authVal, authSt, authTip, visible: showAuth);
 
                 // 1: Wide Combined Arms (shown once 3+ branches unlock the cooldown bonus)

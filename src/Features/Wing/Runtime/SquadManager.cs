@@ -421,7 +421,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         float now = mission != null ? mission.MissionTime : 0;
         foreach (KeyValuePair<PersistentID, float> entry in credit)
         {
-            if (!UnitRegistry.TryGetPersistentUnit(entry.Key, out PersistentUnit source) || source.player == null) continue;
+            if (!UnitRegistry.TryGetPersistentUnit(entry.Key, out PersistentUnit source) || source.player == null || SupportFrontState.IsOpsUnit(source.unit)) continue;
             Player player = source.player;
             if (!connected.Contains(player) || !Hostile(victimHq, player.HQ) || source.GetHQ() != player.HQ || !Flyable(player.Aircraft)) continue;
             Career career = GetCareer(player);

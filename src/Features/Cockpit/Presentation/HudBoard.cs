@@ -176,6 +176,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     }
 
     public bool ShowsWing => panel != null && panel.ShowsWing;
+    public bool ShowsNotices => panel != null && panel.ShowsNotices;
 
     private static readonly string[] ReadSites =
     {
@@ -234,7 +235,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         catch (Exception e) { aoa?.Fail(); PatchGuard.Report("Hud.Aoa.Frame", e); }
 
         panel?.TickNatives();
-        PhysicalHudEdges.Tick(options.Enabled, options.ArBeacons, options.ArMissiles, booting: !boot.SymbologyUp);
+        PhysicalHudEdges.Tick(options.Enabled && options.Corners, options.ArBeacons, options.ArMissiles, booting: !boot.SymbologyUp);
 
         float swayX = 0f, swayY = 0f;
         if (panel != null && !DynamicMap.mapMaximized)
