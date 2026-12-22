@@ -124,6 +124,9 @@ internal static class AirframesHangarAvailabilityPatch
     {
         try
         {
+            // The mod's own aircraft do not fit this ship's lift (kit docs/design/clause-nine, 4.2).
+            if (__instance != null && __instance.attachedUnit != null && __instance.attachedUnit.definition != null &&
+                __instance.attachedUnit.definition.jsonKey == "BS_ClauseNine") return;
             SkylarkHangars.Include(__instance);
             MegaplaneHangars.Include(__instance);
             NightjarTemplate.IncludeInHangar(__instance);

@@ -2,6 +2,7 @@ using System;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Patches;
@@ -14,7 +15,7 @@ internal static class SeaEncyclopediaPatch
         try
         {
             if (__instance != null && __instance.ships != null)
-                __instance.ships.RemoveAll(d => d != null && (d.jsonKey == "BS_OilRig" || d.jsonKey == "BS_SeaFort"));
+                __instance.ships.RemoveAll(d => d != null && (d.jsonKey == "BS_OilRig" || d.jsonKey == "BS_SeaFort" || d.jsonKey == ClauseNineLayout.Key));
         }
         catch (Exception e) { PatchGuard.Report("SeaStructures.EncyclopediaPrefix", e); }
     }
@@ -24,6 +25,8 @@ internal static class SeaEncyclopediaPatch
     {
         try { SeaTemplates.EnsureDefinitions(__instance); }
         catch (Exception e) { PatchGuard.Report("SeaStructures.Definitions", e); }
+        try { ClauseNine.EnsureDefinitions(__instance); }
+        catch (Exception e) { PatchGuard.Report("ClauseNine.Definitions", e); }
     }
 }
 
@@ -34,6 +37,63 @@ internal static class SeaPrefabPatch
     {
         try { SeaTemplates.EnsureRegistered(force: true); }
         catch (Exception e) { PatchGuard.Report("SeaStructures.RegisterPrefabs", e); }
+        try { ClauseNine.RegisterPrefab(); }
+        catch (Exception e) { PatchGuard.Report("ClauseNine.RegisterPrefab", e); }
+    }
+}
+
+// Clause Nine has one strip for everything and no wires: only a plane that can stop on its brakes is sent there,
+[HarmonyPatch(typeof(Airbase.Runway), nameof(Airbase.Runway.IsSuitable))]
+internal static class ClauseNineStopPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(Airbase.Runway __instance, RunwayQuery query, ref bool __result)
+    {
+        try
+        {
+            if (__result && __instance.Landing && ClauseNine.IsHers(__instance.airbase))
+            {
+                Unit ship = __instance.airbase.attachedUnit;
+                float headwind = -Vector3.Dot(NetworkSceneSingleton<LevelInfo>.i.GetWind(), ship.transform.forward);
+                __result = ClauseNineLayout.Stops(query.LandingSpeed - headwind, ship.speed, __instance.Length);
+            }
+        }
+        catch (Exception e) { PatchGuard.Report("ClauseNine.Stop", e); }
+    }
+}
+
+// it goes round again when somebody stands in its way (the game only looks for other landing planes),
+[HarmonyPatch(typeof(AIPilotLandingState), nameof(AIPilotLandingState.StabilizedApproach))]
+internal static class ClauseNineGoAroundPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(AIPilotLandingState __instance, bool checkMode)
+    {
+        try
+        {
+            if (checkMode && __instance.landingMode == AIPilotLandingState.LandingMode.Stabilized_Approach && ClauseNine.IsHers(__instance.airbase) &&
+                FastMath.InRange(__instance.runwayUsage.GetTouchdownPoint(), __instance.aircraft.GlobalPosition(), 500f) &&
+                ClauseNine.StripTaken(__instance.airbase, __instance.aircraft))
+                __instance.SwitchMode(AIPilotLandingState.LandingMode.Aborting_Landing);
+        }
+        catch (Exception e) { PatchGuard.Report("ClauseNine.GoAround", e); }
+    }
+}
+
+// and no aircraft comes up in front of it.
+[HarmonyPatch(typeof(Hangar), nameof(Hangar.CanSpawnAircraft))]
+internal static class ClauseNineSpawnPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(Hangar __instance, ref bool __result)
+    {
+        try
+        {
+            if (__result && ClauseNine.IsHers(__instance.parentAirbase))
+                __result = !ClauseNine.PlaneLanding(__instance.parentAirbase) &&
+                    (__instance.elevator || !ClauseNine.StripTaken(__instance.parentAirbase));
+        }
+        catch (Exception e) { PatchGuard.Report("ClauseNine.Spawn", e); }
     }
 }
 

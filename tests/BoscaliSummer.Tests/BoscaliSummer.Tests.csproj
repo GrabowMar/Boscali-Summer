@@ -245,6 +245,7 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/VanguardUtilitiesDomain.cs" Link="Features/Aircraft/Domain/VanguardUtilitiesDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/DroneInventoryDomain.cs" Link="Features/Aircraft/Domain/DroneInventoryDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/GroundDomain.cs" Link="Features/Aircraft/Domain/GroundDomain.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNineLayout.cs" Link="Features/World/Domain/ClauseNineLayout.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/SkyParams.cs" Link="Features/World/Domain/SkyParams.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/SkyLibrary.cs" Link="Features/World/Domain/SkyLibrary.cs" />

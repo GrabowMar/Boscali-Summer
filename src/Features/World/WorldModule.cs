@@ -44,6 +44,9 @@ internal sealed class WorldModule : FeatureModule
         typeof(SeaEncyclopediaPatch),
         typeof(SeaPrefabPatch),
         typeof(SeaFacilityCategoryPatch),
+        typeof(ClauseNineStopPatch),
+        typeof(ClauseNineGoAroundPatch),
+        typeof(ClauseNineSpawnPatch),
         typeof(CloudSeekerPatch),
         typeof(RainRadarPatch),
     };

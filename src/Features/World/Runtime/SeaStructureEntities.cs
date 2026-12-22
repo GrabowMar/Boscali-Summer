@@ -101,16 +101,21 @@ internal static class SeaFacility
             if (template == null) continue;
             var definition = (ShipDefinition)template.GetComponent<Ship>().definition;
             if (category.typeSprite != null) definition.mapIcon = category.typeSprite;
-            if (Encyclopedia.Lookup.TryGetValue(definition.jsonKey, out var existing))
-            {
-                if (existing != definition) throw new InvalidOperationException("Duplicate platform definition " + definition.jsonKey);
-                continue;
-            }
-            if (!encyclopedia.ships.Contains(definition)) encyclopedia.ships.Add(definition);
-            ((INetworkDefinition)definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(definition);
-            Encyclopedia.Lookup.Add(definition.jsonKey, definition);
+            List(encyclopedia, definition);
         }
+    }
+
+    internal static void List(Encyclopedia encyclopedia, ShipDefinition definition)
+    {
+        if (Encyclopedia.Lookup.TryGetValue(definition.jsonKey, out var existing))
+        {
+            if (existing != definition) throw new InvalidOperationException("Duplicate ship definition " + definition.jsonKey);
+            return;
+        }
+        if (!encyclopedia.ships.Contains(definition)) encyclopedia.ships.Add(definition);
+        ((INetworkDefinition)definition).LookupIndex = encyclopedia.IndexLookup.Count;
+        encyclopedia.IndexLookup.Add(definition);
+        Encyclopedia.Lookup.Add(definition.jsonKey, definition);
     }
 
     internal static void Disable(GameObject structure)
