@@ -247,7 +247,8 @@ internal sealed partial class AresHost
                 break;
             case ShipDefinition _:
                 if (!water) return "ships need open water";
-                unit = spawner.SpawnShip(definition.unitPrefab, new Vector3(ground.x, Datum.LocalSeaY, ground.z).ToGlobalPosition(), rotation, hq, name, 1f, true);
+                // spawnOffset is the height a ship rides at. Lower, it pops up; the landing craft's air cushion never lifts, so it rears up and counts as sunk.
+                unit = spawner.SpawnShip(definition.unitPrefab, new Vector3(ground.x, Datum.LocalSeaY + definition.spawnOffset.y, ground.z).ToGlobalPosition(), rotation, hq, name, 1f, true);
                 // SpawnShip moves only the transform: unsynced, the next frame pulls the ship back to its body, still at the local origin.
                 Physics.SyncTransforms();
                 break;
