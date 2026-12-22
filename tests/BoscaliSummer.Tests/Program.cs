@@ -58,6 +58,7 @@ internal static class Program
         SunOcclusionTests.Run();
         MapClickRulesTests.Run();
         RadialMenuDeclutterTests.Run();
+        EngineHeapFixTests.Run();
         return TestRunner.Summary();
     }
 }

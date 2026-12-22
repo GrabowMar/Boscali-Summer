@@ -55,6 +55,9 @@ public sealed class Plugin : BaseUnityPlugin
         var bootClock = System.Diagnostics.Stopwatch.StartNew();
         Logger.LogInfo(Banner);
 
+        try { Logger.LogInfo(BoscaliSummer.Core.Game.EngineHeapFix.Apply()); }
+        catch (System.Exception ex) { ModLog.WarnOnce("Plugin.EngineHeapFix", ex); }
+
         if (!UnityEngine.Application.isBatchMode)
         {
             try
