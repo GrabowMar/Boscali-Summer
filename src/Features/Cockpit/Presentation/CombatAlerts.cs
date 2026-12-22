@@ -99,7 +99,7 @@ internal sealed class CombatAlerts
         lineLines = AvVector.CreateHud(line, "Lines", 24);
         kindWord = Word(line, "Kind", TopCentre.WarnPt, true, 0f, NativeType.WarningTracking);
         ttiWord = Word(line, "Tti", TopCentre.NamePt, true, 0f);
-        middle = Word(line, "Detail", TopCentre.DetailPt, false, 0f);
+        middle = Word(line, "Detail", TopCentre.DetailPt, true, 0f);
         middle.overflowMode = TextOverflowModes.Ellipsis;
         call = Word(line, "Call", TopCentre.NamePt, true, 1f);
 

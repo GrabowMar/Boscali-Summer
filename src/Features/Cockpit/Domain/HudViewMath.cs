@@ -48,7 +48,7 @@ internal static class ThirdPersonHudLayout
 
     public const float TargetCardWidth = 264f;
 
-    public const float CardGap = 10f;
+    public const float CardGap = 16f;
     public const float TargetCardAspect = 16f / 9f;
     public const float TargetCardHeaderHeight = 18f;
 

@@ -151,10 +151,10 @@ internal static class TopCentre
 {
     public const float Width = 312f, MaxWidth = 480f, Gap = 12f;
     public const float LineHeight = 52f, CardHeight = 66f, ChipHeight = 28f;
-    // The lane sits above the RANK popup (y 128) and well clear of the heading tape (y 232) in every view; Default keeps it under its top bar.
-    public static float LineTop => HudLooks.Default ? 144f : 48f;
+    // Between the top bar (ends y 94) and the heading tape, whose numbers start at y 197 since game 0.35: the 66 px ace card must fit too.
+    public static float LineTop => HudLooks.Default ? 126f : 48f;
     public const float Pad = 14f, RowTop = 8f, RowHeight = 28f, WordGap = 12f, CallGap = 16f;
-    public static float ExternalLift => HudLooks.Default ? 100f : 0f;
+    public static float ExternalLift => HudLooks.Default ? 82f : 0f;
     public static float Lift;
     public static bool CardUp;
     public static bool LineUp;

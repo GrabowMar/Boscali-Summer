@@ -202,12 +202,12 @@ internal sealed class ThirdPersonHudCluster
         }
 
         // 3 px lower than the 22 px value sat, so the 26 px digits clear the caption rule.
-        TextMeshProUGUI value = Label(rect, "Value", TextAlignmentOptions.Center, NativeType.Emphasis,
-            new Vector2(0f, hasSub ? 0.3f : 0f), new Vector2(1f, 1f), new Vector2(0f, hasSub ? -3f : 0f), new Vector2(0f, hasSub ? -20f : 0f));
+        TextMeshProUGUI value = Label(rect, "Value", hasSub ? TextAlignmentOptions.Left : TextAlignmentOptions.Center, NativeType.Emphasis,
+            new Vector2(0f, hasSub ? 0.3f : 0f), new Vector2(1f, 1f), new Vector2(hasSub ? 7f : 0f, hasSub ? -3f : 0f), new Vector2(0f, hasSub ? -20f : 0f));
 
         // 3 px under its old seat: the 26 px digits above sat on it.
-        TextMeshProUGUI sub = Label(rect, "SubLine", TextAlignmentOptions.Center, HudType.Body,
-            Vector2.zero, new Vector2(1f, 0.34f), Vector2.zero, new Vector2(0f, -3f));
+        TextMeshProUGUI sub = Label(rect, "SubLine", TextAlignmentOptions.Left, HudType.Body,
+            Vector2.zero, new Vector2(1f, 0.34f), new Vector2(7f, 0f), new Vector2(0f, -3f));
         sub.gameObject.SetActive(hasSub);
 
         RectTransform track = null;
@@ -428,6 +428,9 @@ internal sealed class ThirdPersonHudCluster
         box.Shade.color = navy;
         box.Value.fontStyle = weight;
         if (box.Caption != null) box.Caption.fontStyle = weight;
+        // The keyline eats regular strokes at 14 px, so the small readings vanished over cloud.
+        if (box.CaptionRight != null) box.CaptionRight.fontStyle = weight;
+        box.SubLine.fontStyle = weight;
     }
 
     // Default's bank arc and slip ball hang this far under the heading box (see BankAndSlip).

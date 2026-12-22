@@ -215,7 +215,7 @@ internal sealed class KeepOut
         for (int i = 0; i < 6; i++)
         {
             float sx, sy, a = (i == 5 ? bearing : bearing + (i == 0 ? 0f : i == 1 ? 14f : i == 2 ? -14f : i == 3 ? 28f : -28f)) * DegToRad, sin = (float)Math.Sin(a), cos = (float)Math.Cos(a);
-            if (i < 5) { sx = cx + sin * (r + 4f + w / 2f) - w / 2f; sy = cy - cos * (r + 4f + h / 2f) - h / 2f; }
+            if (i < 5) { sx = cx + sin * (r + 4f + w / 2f) - w / 2f; sy = cy - cos * (r + 4f + h / 2f) - h / 2f; Clear(ref sx, ref sy, w, h, cx, cy, rim, sin, cos); }
             else { sx = cx + sin * (r - 22f) - w / 2f; sy = cy - cos * (r - 22f) - h / 2f; }
             float rx = (float)Math.Round(Scalar.Clamp(sx, xMin, xMax - w)), ry = (float)Math.Round(Scalar.Clamp(sy, yMin, yMax - h));
             float cost = i * 2f + (Math.Abs(rx - sx) + Math.Abs(ry - sy)) * 2f + OverlapCost(rx, ry, w, h) * 0.5f + Inside(rx, ry, w, h, cx, cy, rim);
@@ -259,13 +259,24 @@ internal sealed class KeepOut
 
     private const float Dear = 10000f, OnLine = 1000f;
 
-    private const float RimSlack = 12f, InsideCost = 40f;
+    private const float RimSlack = 1f, InsideCost = 40f;
 
     private static float Inside(float x, float y, float w, float h, float cx, float cy, float r)
     {
         if (r <= 0f) return 0f;
         float nx = Scalar.Clamp(cx, x, x + w) - cx, ny = Scalar.Clamp(cy, y, y + h) - cy;
         return Math.Max(0f, r - RimSlack - (float)Math.Sqrt(nx * nx + ny * ny)) * InsideCost;
+    }
+
+    // On a diagonal the tag's near corner starts inside the rim: slide it out along its bearing.
+    private static void Clear(ref float x, ref float y, float w, float h, float cx, float cy, float r, float sin, float cos)
+    {
+        for (int pass = 0; pass < 4 && r > 0f; pass++)
+        {
+            float nx = Scalar.Clamp(cx, x, x + w) - cx, ny = Scalar.Clamp(cy, y, y + h) - cy, depth = r + 2f - (float)Math.Sqrt(nx * nx + ny * ny);
+            if (depth <= 0f) return;
+            x += sin * depth; y -= cos * depth;
+        }
     }
 
     private static int Hits(float x, float y, float w, float h, ReadOnlySpan<float> segs)

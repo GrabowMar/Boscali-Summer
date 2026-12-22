@@ -17,6 +17,7 @@ internal sealed class ArLayer
     // InboundMax matches CombatAlerts' Tracked: the ring leaves every in-ellipse missile to this layer's diamond.
     private const int LabelMax = 20, SpinMax = 6, InboundMax = 8, MaxOpsSteerpoints = 3, MaxLosSlots = 12;
     private const float Wire = HudStroke.Hairline, Standard = HudStroke.Standard, BoxHalf = 14f;
+    private const float PointerGap = 14f, LabelHalfH = TopCentre.LabelPt * 0.75f;
     private const float SteerpointRadius = 8f, RunwayPickIntervalS = 1f;
 
     private sealed class LabelSlot
@@ -628,7 +629,7 @@ internal sealed class ArLayer
             : clamp.OnScreen ? Mathf.Max(0.60f, HudFraming.NavigationOpacity(clamp.X, clamp.Y)) : 0.90f;
         Rgba mark = ranged.WithAlpha(ranged.A * alpha);
 
-        float labelX, labelY;
+        float labelX, labelY, pull = 0f;
         if (clamp.OnScreen)
         {
             DrawDiamond(b, clamp.X, clamp.Y, SteerpointRadius, mark, occluded);
@@ -639,11 +640,12 @@ internal sealed class ArLayer
         {
             AvStrokes.Chevron(b, clamp.X, clamp.Y, 9f, clamp.AngleDeg, Standard, mark);
             float rad = clamp.AngleDeg * Mathf.Deg2Rad;
-            labelX = Mathf.Clamp(clamp.X - Mathf.Cos(rad) * 44f, -halfW + 105f, halfW - 105f);
-            labelY = Mathf.Clamp(clamp.Y - Mathf.Sin(rad) * 22f - 7f, -halfH + 18f, halfH - 22f);
+            pull = Mathf.Cos(rad);
+            labelX = clamp.X - pull * PointerGap;
+            labelY = Mathf.Clamp(clamp.Y - Mathf.Sin(rad) * 22f - LabelHalfH, -halfH + 18f, halfH - 22f);
         }
 
-        LabelSlot slot = NextLabel(labelX, labelY, mark, TopCentre.LabelPt);
+        LabelSlot slot = NextLabel(labelX, labelY, mark, TopCentre.LabelPt, pull);
         if (slot == null || slot.Key == waypointKey) return;
         slot.Key = waypointKey;
         slot.Text.SetText(waypointText, 0, waypointLength);
@@ -678,7 +680,7 @@ internal sealed class ArLayer
             : clamp.OnScreen ? Mathf.Max(0.65f, HudFraming.NavigationOpacity(clamp.X, clamp.Y)) : 0.90f;
         Rgba ink = ranged.WithAlpha(ranged.A * alpha);
 
-        float labelX, labelY;
+        float labelX, labelY, pull = 0f;
         if (clamp.OnScreen)
         {
             DrawDiamond(b, clamp.X, clamp.Y, SteerpointRadius, ink, occluded);
@@ -690,12 +692,13 @@ internal sealed class ArLayer
         {
             AvStrokes.Chevron(b, clamp.X, clamp.Y, 8f, clamp.AngleDeg, Standard, ink);
             float rad = clamp.AngleDeg * Mathf.Deg2Rad;
-            labelX = Mathf.Clamp(clamp.X - Mathf.Cos(rad) * 40f, -halfW + 96f, halfW - 96f);
-            labelY = Mathf.Clamp(clamp.Y - Mathf.Sin(rad) * 20f - 7f, -halfH + 18f, halfH - 22f);
+            pull = Mathf.Cos(rad);
+            labelX = clamp.X - pull * PointerGap;
+            labelY = Mathf.Clamp(clamp.Y - Mathf.Sin(rad) * 20f - LabelHalfH, -halfH + 18f, halfH - 22f);
         }
 
         float airDist = Vector3.Distance(aircraft.transform.position, at);
-        LabelSteerpoint(labelX, labelY, keyBase, ink, tag, airDist);
+        LabelSteerpoint(labelX, labelY, keyBase, ink, tag, airDist, pull: pull);
     }
 
     private static void DrawDiamond(AvQuadBuffer b, float cx, float cy, float r, Rgba ink, bool dashed)
@@ -916,9 +919,9 @@ internal sealed class ArLayer
         s.Text.SetText(buf, 0, n);
     }
 
-    private void LabelSteerpoint(float x, float y, int keyBase, Rgba ink, string tag, float metres, float size = TopCentre.LabelPt)
+    private void LabelSteerpoint(float x, float y, int keyBase, Rgba ink, string tag, float metres, float size = TopCentre.LabelPt, float pull = 0f)
     {
-        LabelSlot s = NextLabel(x, y, ink, size);
+        LabelSlot s = NextLabel(x, y, ink, size, pull);
         if (s == null) return;
         int key = keyBase + Mathf.Clamp(Mathf.RoundToInt(metres / 100f), 0, 49_999) * 2 + (units == AvUnits.Imperial ? 1 : 0);
         if (s.Key == key) return;
@@ -927,12 +930,14 @@ internal sealed class ArLayer
         s.Text.SetText(buf, 0, n);
     }
 
-    private LabelSlot NextLabel(float x, float y, Rgba ink, float size)
+    /// <summary>pull (-1..1) slides the label back from an edge pointer by half its own width, so no word length touches the arrow.</summary>
+    private LabelSlot NextLabel(float x, float y, Rgba ink, float size, float pull = 0f)
     {
         LabelSlot s = labelPool.Rent();
         if (s == null) return null;
         TextMeshProUGUI t = s.Text;
         if (t.fontSize != size) t.fontSize = size;
+        if (pull != 0f) x -= pull * t.preferredWidth * 0.5f;
         if (keepCount > 0) y = KeepOut(t, x, y);
         var at = new Vector2(x, y);
         if (t.rectTransform.anchoredPosition != at) t.rectTransform.anchoredPosition = at;
