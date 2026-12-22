@@ -260,6 +260,8 @@ internal struct CloudDynamicLight
     public float Radius;
     public float R, G, B;
     public float FlashWeight;
+    public float Tightness;
+    public int Index;
     public float Score;
 }
 
@@ -309,6 +311,9 @@ internal static class CloudDynamicLightMath
         }
         if (score > worstScore) slots[worst] = candidate;
     }
+
+    // A light around the camera would fill the whole view (your own burner turned every cloud orange), so it fades out as the camera nears it.
+    public static float NearFade(float distance, float radius) => WeatherMath.Smoothstep(0f, radius, distance);
 
     public static float NightBoost(float sunHeight)
     {

@@ -14,10 +14,14 @@ internal sealed class CloudDynamicLights
 {
     private const float UnitScanRange = 5500f;
     private const float AirbaseScanRangeSq = 18000f * 18000f;
-    // Combat emitters and night airbase glow change slowly; scan the battlefield grid at 10 Hz and reuse the ranked lights
-    // between scans. Explosions, nuclear flashes and rising fireballs are still evaluated every frame.
-    private const float CombatScanSeconds = 0.1f;
+    // Which emitters matter changes slowly, so the battlefield grid is scanned at 4 Hz. The few that won a slot are followed
+    // every frame: their glow hugs the source, and a missile covers over a hundred metres between scans.
+    private const float CombatScanSeconds = 0.25f;
     private const float CombatScanMove = 400f;
+    // Longer burns are the turbojets of cruise missiles and drones: no flame to light a cloud.
+    private const float RocketBurnSeconds = 90f;
+    // How tightly a small source's glow hugs it (FlightCloud.shader, DynGlow); blasts and fireballs keep the broad fall-off.
+    private const float PointTightness = 40f;
 
     private static readonly int DynCountId = Shader.PropertyToID("_CloudDynCount");
     private static readonly int DynPosId = Shader.PropertyToID("_CloudDynPos");
@@ -28,7 +32,11 @@ internal sealed class CloudDynamicLights
     private readonly float[] blastGain = new float[WeatherState.MaxBlastFlashes];
     private readonly CloudDynamicLight[] slots = new CloudDynamicLight[CloudDynamicLightMath.MaxLights];
     private readonly CloudDynamicLight[] combatScan = new CloudDynamicLight[CloudDynamicLightMath.MaxLights];
-    private readonly CloudDynamicLight[] combatCached = new CloudDynamicLight[CloudDynamicLightMath.MaxLights];
+    private readonly Emitter[] combatCached = new Emitter[CloudDynamicLightMath.MaxLights];
+    private readonly List<Emitter> emitters = new List<Emitter>(32);
+    // The nozzle behind each engine's heat source, null for turbines and fans.
+    private readonly Dictionary<IRSource, JetNozzle> nozzles = new Dictionary<IRSource, JetNozzle>();
+    private CloudDynamicLight airbaseLight;
     private readonly Vector4[] gpuPos = new Vector4[CloudDynamicLightMath.MaxLights];
     private readonly Vector4[] gpuCol = new Vector4[CloudDynamicLightMath.MaxLights];
 
@@ -103,7 +111,7 @@ internal sealed class CloudDynamicLights
         }
 
         // 3 & 4. Nearby combat emitters (BattlefieldGrid + Unit.IRSources) and the nearest night airbase glow. The scan is
-        // throttled to 10 Hz or a 400 m camera move; ranked lights are cached and re-merged with the live flashes every frame.
+        // throttled to 4 Hz or a 400 m camera move; the emitters it picked are read again every frame.
         float moveSq = (cameraGlobal - combatCamera).sqrMagnitude;
         float scanNow = Time.unscaledTime;
         bool scanCombat = !combatScanned || scanNow < combatScanTime || scanNow >= nextCombatScan || moveSq > CombatScanMove * CombatScanMove;
@@ -114,68 +122,31 @@ internal sealed class CloudDynamicLights
             nextCombatScan = scanNow + CombatScanSeconds;
             combatCamera = cameraGlobal;
             int scanCount = 0;
+            emitters.Clear();
+            airbaseLight = default;
             if (BattlefieldGrid.gridLookup != null && Datum.origin != null)
             {
                 unitBuffer.Clear();
                 BattlefieldGrid.GetUnitsInRangeNonAlloc(new GlobalPosition(cameraGlobal), UnitScanRange, unitBuffer);
-                int unitCount = Math.Min(unitBuffer.Count, 48);
-                for (int u = 0; u < unitCount; u++)
+                for (int u = 0; u < unitBuffer.Count; u++)
                 {
                     Unit unit = unitBuffer[u];
-                    if (unit == null || unit.disabled) continue;
+                    if (unit == null || unit.disabled || !(unit is Missile || unit is Aircraft)) continue;
                     List<IRSource> sources = unit.IRSources;
-                    if (sources == null || sources.Count == 0) continue;
-
-                    bool isMissile = unit is Missile;
-                    bool isAircraft = !isMissile && unit is Aircraft;
-                    int srcLimit = Math.Min(sources.Count, 6);
-                    for (int s = 0; s < srcLimit; s++)
+                    if (sources == null) continue;
+                    for (int s = 0; s < sources.Count; s++)
                     {
-                        IRSource ir = sources[s];
-                        if (ir == null || ir.transform == null) continue;
-                        float intensity = ir.intensity;
-                        if (intensity <= 0.2f) continue;
-
-                        float radius, r, g, b, fw;
-                        if (ir.flare)
-                        {
-                            float gain = Mathf.Clamp01(intensity * 0.65f) * nightBoost;
-                            radius = 520f;
-                            r = 2.2f * gain; g = 1.65f * gain; b = 0.90f * gain;
-                            fw = 0.35f;
-                        }
-                        else if (isMissile && intensity > 0.30f)
-                        {
-                            float gain = Mathf.Clamp(intensity * 0.55f, 0.25f, 1.5f) * nightBoost;
-                            radius = 820f;
-                            r = 2.45f * gain; g = 1.15f * gain; b = 0.36f * gain;
-                            fw = 0.2f;
-                        }
-                        else if (isAircraft && intensity > 0.85f)
-                        {
-                            // Only hot afterburner/reheat exhaust illuminates surrounding clouds (skip idle/taxi turbines).
-                            float burner = Mathf.Clamp01((intensity - 0.85f) / 1.4f);
-                            if (burner <= 0.04f) continue;
-                            float gain = burner * nightBoost;
-                            radius = 480f;
-                            r = 1.65f * gain; g = 0.80f * gain; b = 0.32f * gain;
-                            fw = 0.1f;
-                        }
-                        else continue;
-
-                        GlobalPosition gp = ir.transform.GlobalPosition();
-                        CloudDynamicLightMath.TryInsert(combatScan, ref scanCount, cameraGlobal.x, cameraGlobal.y, cameraGlobal.z,
-                            new CloudDynamicLight
-                            {
-                                X = gp.x, Y = gp.y, Z = gp.z,
-                                Radius = radius,
-                                R = r, G = g, B = b,
-                                FlashWeight = fw,
-                            });
+                        var emitter = new Emitter { Unit = unit, Source = sources[s] };
+                        if (!TryLight(emitter, cameraGlobal, nightBoost, out CloudDynamicLight light)) continue;
+                        light.Index = emitters.Count;
+                        emitters.Add(emitter);
+                        CloudDynamicLightMath.TryInsert(combatScan, ref scanCount, cameraGlobal.x, cameraGlobal.y, cameraGlobal.z, light);
                     }
                 }
                 unitBuffer.Clear();
             }
+            combatCount = scanCount;
+            for (int i = 0; i < scanCount; i++) combatCached[i] = emitters[combatScan[i].Index];
 
             // Subtle night airfield skyglow warming low cloud ceilings over the nearest active airbase.
             float airbaseGlow = CloudDynamicLightMath.AirbaseGlowWeight(sunHeight);
@@ -200,24 +171,22 @@ internal sealed class CloudDynamicLights
                 }
                 if (foundBase)
                 {
-                    CloudDynamicLightMath.TryInsert(combatScan, ref scanCount, cameraGlobal.x, cameraGlobal.y, cameraGlobal.z,
-                        new CloudDynamicLight
-                        {
-                            X = bestPos.x, Y = bestPos.y, Z = bestPos.z,
-                            Radius = 6200f,
-                            R = 0.16f * airbaseGlow, G = 0.10f * airbaseGlow, B = 0.048f * airbaseGlow,
-                            FlashWeight = 0f,
-                        });
+                    airbaseLight = new CloudDynamicLight
+                    {
+                        X = bestPos.x, Y = bestPos.y, Z = bestPos.z,
+                        Radius = 6200f,
+                        R = 0.16f * airbaseGlow, G = 0.10f * airbaseGlow, B = 0.048f * airbaseGlow,
+                    };
                 }
             }
-            combatCount = scanCount;
-            for (int i = 0; i < scanCount; i++) combatCached[i] = combatScan[i];
         }
         for (int i = 0; i < combatCount; i++)
         {
-            CloudDynamicLight cached = combatCached[i];
-            CloudDynamicLightMath.TryInsert(slots, ref count, cameraGlobal.x, cameraGlobal.y, cameraGlobal.z, cached);
+            if (TryLight(combatCached[i], cameraGlobal, nightBoost, out CloudDynamicLight light))
+                CloudDynamicLightMath.TryInsert(slots, ref count, cameraGlobal.x, cameraGlobal.y, cameraGlobal.z, light);
         }
+        if (airbaseLight.Radius > 0f)
+            CloudDynamicLightMath.TryInsert(slots, ref count, cameraGlobal.x, cameraGlobal.y, cameraGlobal.z, airbaseLight);
 
         float flashPower = 0f;
         for (int i = 0; i < CloudDynamicLightMath.MaxLights; i++)
@@ -227,7 +196,7 @@ internal sealed class CloudDynamicLights
                 CloudDynamicLight l = slots[i];
                 float invR2 = 1f / (l.Radius * l.Radius);
                 gpuPos[i] = new Vector4(l.X, l.Y, l.Z, invR2);
-                gpuCol[i] = new Vector4(l.R, l.G, l.B, l.FlashWeight);
+                gpuCol[i] = new Vector4(l.R, l.G, l.B, l.Tightness);
                 flashPower = Mathf.Max(flashPower, l.FlashWeight);
             }
             else
@@ -250,12 +219,72 @@ internal sealed class CloudDynamicLights
         return deltaFlash;
     }
 
+    // The light a heat source sends into cloud right now; false when nothing there burns brightly enough.
+    private bool TryLight(in Emitter emitter, Vector3 cameraGlobal, float nightBoost, out CloudDynamicLight light)
+    {
+        light = default;
+        IRSource ir = emitter.Source;
+        if (emitter.Unit == null || ir == null || ir.transform == null || ir.intensity <= 0.2f) return false;
+        float gain, radius, r, g, b;
+        if (ir.flare)
+        {
+            gain = Mathf.Clamp01(ir.intensity);
+            radius = 380f; r = 2.3f; g = 1.75f; b = 1.05f;
+        }
+        else if (emitter.Unit is Missile missile)
+        {
+            // Vanilla leaves the heat at full after burnout, so ask the motor.
+            if (!missile.EngineOn() || missile.GetTotalBurnTime() > RocketBurnSeconds) return false;
+            gain = Mathf.Clamp01(ir.intensity);
+            radius = 520f; r = 2.6f; g = 1.55f; b = 0.75f;
+        }
+        else
+        {
+            gain = Burner(emitter.Unit, ir);
+            radius = 300f; r = 1.7f; g = 0.95f; b = 0.50f;
+        }
+        if (gain <= 0.04f) return false;
+        Vector3 at = ir.transform.GlobalPosition().AsVector3();
+        gain *= nightBoost * CloudDynamicLightMath.NearFade((at - cameraGlobal).magnitude, radius);
+        light = new CloudDynamicLight
+        {
+            X = at.x, Y = at.y, Z = at.z, Radius = radius,
+            R = r * gain, G = g * gain, B = b * gain, Tightness = PointTightness,
+        };
+        return true;
+    }
+
+    // Afterburner share of an engine's heat, 0..1. Dry engines report 1 to 6.5 depending on the type, so only the nozzle's own range tells.
+    private float Burner(Unit unit, IRSource ir)
+    {
+        if (!nozzles.TryGetValue(ir, out JetNozzle nozzle))
+        {
+            foreach (JetNozzle candidate in unit.GetComponentsInChildren<JetNozzle>(true))
+                if (candidate.irSource != null) nozzles[candidate.irSource] = candidate;
+            if (!nozzles.TryGetValue(ir, out nozzle)) nozzles[ir] = null;
+        }
+        // Turbines stay under 4; the strap-on booster is the only other source that reaches 5.
+        if (nozzle == null) return Mathf.InverseLerp(4.2f, 5f, ir.intensity);
+        float wet = nozzle.GetIRMax() - nozzle.IRMax;
+        return wet > 0.1f ? Mathf.Clamp01((ir.intensity - nozzle.IRMax) / wet) : 0f;
+    }
+
+    private struct Emitter
+    {
+        public Unit Unit;
+        public IRSource Source;
+    }
+
     internal void Reset(Material material = null)
     {
         unitBuffer.Clear();
         previousFlashPower = 0f;
         lastUploadedCount = -1;
         combatCount = 0;
+        Array.Clear(combatCached, 0, combatCached.Length);
+        emitters.Clear();
+        nozzles.Clear();
+        airbaseLight = default;
         combatScanned = false;
         nextCombatScan = combatScanTime = 0f;
         combatCamera = Vector3.zero;

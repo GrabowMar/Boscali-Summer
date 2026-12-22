@@ -536,6 +536,8 @@ internal static class CloudReducedTests
                 TestRunner.Assert(slots[i].R > 1.5f, $"weak distant light evicted from slot {i} (R={slots[i].R:F2})");
 
             // Invalid/non-finite/negative-channel lights are rejected cleanly.
+            TestRunner.AssertNear(0f, CloudDynamicLightMath.NearFade(20f, 480f), 0.01f, "own exhaust does not light the cloud around the camera");
+            TestRunner.AssertNear(1f, CloudDynamicLightMath.NearFade(480f, 480f), 1e-5f, "a glow seen from outside keeps its light");
             float badScore = CloudDynamicLightMath.EvaluateScore(0f, 0f, 0f,
                 new CloudDynamicLight { X = float.NaN, Y = 0f, Z = 0f, Radius = 1000f, R = 5f, G = 5f, B = 5f });
             TestRunner.AssertNear(0f, badScore, 1e-5f, "NaN dynamic light scores 0");
