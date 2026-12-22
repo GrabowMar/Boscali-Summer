@@ -455,7 +455,7 @@ internal static class UnitControlGameplayUiResumePatch
 {
     private static void Prefix(out bool __state)
     {
-        __state = !DynamicMap.mapMaximized && (UnitControlState.IsPossessingSurfaceUnit || UnitControlState.IsTransitioning);
+        __state = !DynamicMap.mapMaximized && (UnitControlState.IsPossessingSurfaceUnit || UnitControlState.IsTransitioning || OnFootState.Walking);
     }
 
     private static void Postfix(bool __state)
@@ -480,7 +480,7 @@ internal static class UnitControlGameplayUiCloseJoinPatch
 {
     private static void Prefix(out bool __state)
     {
-        __state = !DynamicMap.mapMaximized && (UnitControlState.IsPossessingSurfaceUnit || UnitControlState.IsTransitioning);
+        __state = !DynamicMap.mapMaximized && (UnitControlState.IsPossessingSurfaceUnit || UnitControlState.IsTransitioning || OnFootState.Walking);
     }
 
     private static void Postfix(bool __state)
@@ -509,6 +509,7 @@ internal static class UnitControlGameplayUiSelectAircraftPatch
         {
             if (UnitControlState.IsPossessingSurfaceUnit || UnitControlState.IsTransitioning)
                 UnitControlState.ReleaseControl("select-aircraft");
+            else OnFootState.End();
         }
         catch (Exception ex)
         {
@@ -526,6 +527,7 @@ internal static class UnitControlGameplayUiShowJoinPatch
         {
             if (UnitControlState.IsPossessingSurfaceUnit || UnitControlState.IsTransitioning)
                 UnitControlState.ReleaseControl("join-menu");
+            else OnFootState.End();
         }
         catch (Exception ex)
         {
@@ -586,7 +588,7 @@ internal static class UnitControlPlayerShowMapPatch
     {
         try
         {
-            if (UnitControlState.IsPossessingSurfaceUnit || HomeAircraftHoldController.IsHoldingPlayerLoss)
+            if (UnitControlState.IsPossessingSurfaceUnit || HomeAircraftHoldController.IsHoldingPlayerLoss || OnFootState.Active)
                 return false;
         }
         catch (Exception ex)

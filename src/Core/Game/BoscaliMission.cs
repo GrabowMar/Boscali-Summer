@@ -169,6 +169,9 @@ internal static class BoscaliMission
         catch (Exception e) { PatchGuard.Report("MissionProfile", e); }
     }
 
+    /// <summary>Drops the question which systems run, for a mission that starts without the menu it is asked in.</summary>
+    internal static void DontAsk() => PendingMission = null;
+
     internal static void Confirm(string mission, IEnumerable<string> disabled, bool rememberMission, bool neverAsk)
     {
         var optional = new HashSet<string>(disabled, StringComparer.Ordinal);

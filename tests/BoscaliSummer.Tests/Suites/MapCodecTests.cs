@@ -158,6 +158,21 @@ internal static class MapCodecTests
             TestRunner.Assert(Make(163840f, 81920f, 16, 16, 80000, 80000).Problem() != null, "2:1 on a grid that does not cover it is refused");
         });
 
+        TestRunner.Run("MapManifest.Problem takes no strips only on open sea", () =>
+        {
+            MapManifest Make(int strips, float land) => new MapManifest
+            {
+                id = "t", prefabName = "t", displayName = "T", biome = "tropical", sizeX = 81920f, sizeY = 81920f,
+                gridX = 16, gridY = 16, offsetX = 80000, offsetY = 80000, stats = new MapManifest.Stats { landPercent = land },
+                strips = Enumerable.Range(0, strips).Select(_ => new MapManifest.Strip { surface = "paved" }).ToArray(),
+            };
+            TestRunner.AssertEqual(null, Make(0, 0f).Problem(), "all water, no strips");
+            TestRunner.Assert(Make(0, 0f).OpenSea && !Make(2, 0f).OpenSea && !Make(0, 12f).OpenSea, "only that is open sea");
+            TestRunner.Assert(Make(0, 12f).Problem() != null, "land without strips is a broken bake");
+            TestRunner.Assert(Make(1, 0f).Problem() != null, "one strip is refused");
+            TestRunner.AssertEqual(null, Make(2, 0f).Problem(), "two strips");
+        });
+
         TestRunner.Run("MapManifest.Problem validates water blocks and the tree cap", () =>
         {
             MapManifest.Water Box(float sy = 4f) => new MapManifest.Water { kind = "river", x = 10f, y = 5f, z = -20f, sx = 800f, sy = sy, sz = 90f, yaw = 30f };

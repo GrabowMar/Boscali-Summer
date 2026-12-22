@@ -132,6 +132,7 @@ internal sealed class AircraftModule : FeatureModule
 
                 // Native hangar tools & tuning parts (Hx42GlocPatch runs before TuningGlocPatch so CGS scales reclined seat rate)
                 typeof(HangarMenuPatch),
+                typeof(HiredPaintPatch),
                 typeof(HangarPreviewPatch),
                 typeof(HangarRefreshPatch),
                 typeof(HangarPickPatch),

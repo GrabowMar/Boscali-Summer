@@ -656,18 +656,8 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
             GiveBackJoin("This mission has no " + side + " side to join.");
             return;
         }
-        player.SetFaction(wanted);
-        if (SceneSingleton<DynamicMap>.i != null) SceneSingleton<DynamicMap>.i.SetFaction(wanted);
         hidden = null;
-        GameplayUI ui = SceneSingleton<GameplayUI>.i;
-        NuclearOption.UI.LeaderboardMenu menu = ui != null && ui.menuCanvas != null
-            ? ui.menuCanvas.GetComponentInChildren<NuclearOption.UI.LeaderboardMenu>(true) : null;
-        if (menu == null && ui != null && ui.gameplayCanvas != null)
-            menu = ui.gameplayCanvas.GetComponentInChildren<NuclearOption.UI.LeaderboardMenu>(true);
-        if (menu != null) menu.Close();
-        else if (ui != null) ui.CloseJoinMenu();
-
-        GameManager.flightControlsEnabled = true;
+        SideJoin.Join(player, wanted);
     }
 
     private void GiveBackJoin(string why)

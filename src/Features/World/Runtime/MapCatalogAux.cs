@@ -456,6 +456,7 @@ internal sealed class MapMissions
                 }
 
                 if (entry.Manifest.stats != null && entry.Manifest.stats.landPercent >= 99.9f) root["ships"] = new JArray();
+                if (entry.Manifest.OpenSea) OpenSea(root);
                 if (mode != null)
                 {
                     if (mode.mission != null) root.Merge(mode.mission, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Replace });
@@ -480,6 +481,26 @@ internal sealed class MapMissions
                 Plugin.Logger?.LogWarning("[Maps] Could not make the " + key.Key + " mission: " + error.Message);
                 return false;
             }
+        }
+
+        // The game's free flight stands on its own map's land, so none of its units fit open sea. Meridian gets a side there:
+        // the ship on that sea is theirs.
+        private static void OpenSea(JObject root)
+        {
+            foreach (string list in new[] { "aircraft", "vehicles", "ships", "buildings", "airbases" }) root[list] = new JArray();
+            if (root["factions"] is JArray sides && sides.Count > 0 && sides[0] is JObject first)
+            {
+                var meridian = (JObject)first.DeepClone();
+                meridian["factionName"] = SideNames.Pmc;
+                sides.Add(meridian);
+            }
+            foreach (JToken camera in new List<JToken>(root.SelectTokens("$..cameraStartPosition")))
+                if (camera is JObject start) start["IsOverride"] = false;
+            // At anchor she swings into the wind: over the bow, and as strong as she can sail (15 knots). Planes need it to stop on her deck.
+            if (!(root["environment"] is JObject environment)) root["environment"] = environment = new JObject();
+            environment["windHeading"] = 180f;
+            environment["windSpeed"] = 7.7f;
+            environment["windRandom"] = 0f;
         }
 
         private static void Own(JObject root, MapManifest manifest, MapMode mode)

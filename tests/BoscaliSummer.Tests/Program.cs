@@ -44,6 +44,7 @@ internal static class Program
         ClauseNineTests.Run();
         PalagliderTests.Run();
         WingsuitTests.Run();
+        ClauseNineAboardTests.Run();
         Ch56Tests.Run();
         Fs76Tests.Run();
         MegaplaneDamageTests.Run();

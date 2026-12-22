@@ -19,6 +19,8 @@ internal sealed class OnFootAvatar : MonoBehaviour
     private float vx, vz, vy, coyote, jumpBuffer, rested, airborne, fallPeak, stepPhase, crouchBlend;
     private bool winded, crouched;
     private Collider floorCollider;
+    private Transform ride;
+    private Vector3 rideAt;
     private OnFootSurface floor;
     private Vector3 footing;
     private int lastStep = -1;
@@ -43,7 +45,7 @@ internal sealed class OnFootAvatar : MonoBehaviour
     internal Vector3 Eye => transform.position + Vector3.up * EyeHeight;
     internal Vector3 Look => Quaternion.Euler(-Pitch, Yaw, 0f) * Vector3.forward;
 
-    internal static OnFootAvatar Spawn(Transform parent, Vector3 at, float yaw)
+    internal static OnFootAvatar Spawn(Transform parent, Vector3 at, float yaw, float step)
     {
         var go = new GameObject("BoscaliSummer.OnFoot");
         go.transform.SetParent(parent, false);
@@ -52,7 +54,7 @@ internal sealed class OnFootAvatar : MonoBehaviour
         controller.height = Height;
         controller.radius = Radius;
         controller.center = new Vector3(0f, Height * .5f, 0f);
-        controller.stepOffset = .45f;
+        controller.stepOffset = step;
         controller.slopeLimit = 50f;
         controller.skinWidth = .04f;
         controller.minMoveDistance = 0f;
@@ -169,6 +171,7 @@ internal sealed class OnFootAvatar : MonoBehaviour
         else if (grounded && vy <= 0f) vy = -2f; // pressed onto slopes and down steps
         else vy -= OnFootMotion.Gravity * dt;
 
+        Ride();
         Vector3 before = transform.position;
         CollisionFlags hit = body.Move(new Vector3(vx, vy, vz) * dt);
         if ((hit & CollisionFlags.Above) != 0 && vy > 0f) vy = 0f;
@@ -195,6 +198,16 @@ internal sealed class OnFootAvatar : MonoBehaviour
                 PlayStep(crouched ? .22f : Sprinting ? .6f : .42f);
         }
         Breathe(dt);
+    }
+
+    // Carried along by a floor that moves, such as a lift. Measured beside the walker, so an origin shift moves neither.
+    private void Ride()
+    {
+        Transform on = Grounded && floorCollider != null ? floorCollider.transform : null;
+        Vector3 at = on != null ? transform.parent.InverseTransformPoint(on.position) : default;
+        if (on != null && on == ride && at != rideAt) body.Move(transform.parent.TransformVector(at - rideAt));
+        ride = on;
+        rideAt = at;
     }
 
     private void OnControllerColliderHit(ControllerColliderHit hit)

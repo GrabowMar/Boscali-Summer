@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.State;
@@ -11,14 +12,35 @@ internal readonly struct OnFootStart
     public readonly Transform Parent;   // carries the walker through origin shifts; null = the world origin
     public readonly string LeaveLabel;  // what the release key does on foot, for the key hints
     public readonly Action Leave;       // the release key on foot; null = the key does nothing
+    public readonly Unit Aboard;        // the ship walked on, which is not offered for boarding; null ashore
+    public readonly float Step;         // metres the walker steps up; it lifts itself by as much at every move, so a low lintel wants a small one
 
-    public OnFootStart(Vector3 position, float yaw, Transform parent, string leaveLabel, Action leave)
+    public OnFootStart(Vector3 position, float yaw, Transform parent, string leaveLabel, Action leave, Unit aboard = null, float step = .45f)
     {
         Position = position;
         Yaw = yaw;
         Parent = parent;
         LeaveLabel = leaveLabel ?? string.Empty;
         Leave = leave;
+        Aboard = aboard;
+        Step = step;
+    }
+}
+
+// Something the use key works on foot: a door, a switch, a cockpit to climb into.
+internal sealed class OnFootThing
+{
+    public readonly Transform At;
+    public readonly float Reach;        // metres from the eye
+    public readonly Func<string> Label; // shown behind the use key; more than one line is something to read; null = nothing to do with it now
+    public readonly Action Use;
+
+    public OnFootThing(Transform at, float reach, Func<string> label, Action use)
+    {
+        At = at;
+        Reach = reach;
+        Label = label;
+        Use = use;
     }
 }
 
@@ -36,6 +58,9 @@ internal static class OnFootState
     }
 
     private static IHandler handler;
+
+    // What can be used; owners add theirs and take them out again.
+    internal static readonly List<OnFootThing> Things = new List<OnFootThing>();
 
     internal static void Bind(IHandler service) => handler = service;
 

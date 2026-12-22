@@ -124,10 +124,7 @@ internal static class MissionUnitOps
             foreach (Pilot pilot in aircraft.pilots)
                 if (pilot != null) pilot.SwitchState(null);
         }
-        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
-        ServerObjectManager objects = network != null ? network.ServerObjectManager : null;
-        if (objects != null && unit.Identity != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject);
-        else UnityEngine.Object.Destroy(unit.gameObject);
+        GameAccess.Despawn(unit);
     }
 
     internal static void ResetPrevVelocity(GameObject root)

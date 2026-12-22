@@ -15,7 +15,7 @@ internal sealed class OnFootHud : MonoBehaviour
     private static readonly Color Ink = new Color(.95f, .94f, .9f, 1f);
     private static readonly Color Winded = new Color(1f, .42f, .32f, 1f);
 
-    private Image dot, staminaBack, staminaFill, blink;
+    private Image dot, page, staminaBack, staminaFill, blink;
     private TextMeshProUGUI prompt, hints;
     private string useKey = "E", shownFocus;
     private float shownAt, blinkAt = -10f, staminaAlpha;
@@ -44,8 +44,12 @@ internal sealed class OnFootHud : MonoBehaviour
         string leaveKey = settings != null ? Key(settings.ReleaseControlKey.Value) : "BKSP";
 
         dot = Panel(root, "Dot", new Color(Ink.r, Ink.g, Ink.b, .6f), Vector2.zero, new Vector2(5f, 5f));
-        prompt = Text(root, "Prompt", AvTextRole.Head, 23f, TextAlignmentOptions.Center);
-        Anchor(prompt.rectTransform, new Vector2(.5f, .5f), new Vector2(0f, -62f), new Vector2(900f, 40f));
+        page = Panel(root, "Page", new Color(.04f, .05f, .05f, .78f), Vector2.zero, Vector2.zero);
+        prompt = Text(root, "Prompt", AvTextRole.Head, 23f, TextAlignmentOptions.Top);
+        Anchor(prompt.rectTransform, new Vector2(.5f, .5f), new Vector2(0f, -50f), new Vector2(720f, 0f));
+        prompt.rectTransform.pivot = new Vector2(.5f, 1f);
+        prompt.textWrappingMode = TextWrappingModes.Normal;
+        prompt.overflowMode = TextOverflowModes.Overflow;
         staminaBack = Panel(root, "Stamina", new Color(0f, 0f, 0f, .35f), new Vector2(0f, -96f), new Vector2(150f, 3f));
         staminaFill = Panel(staminaBack.rectTransform, "Fill", Ink, Vector2.zero, Vector2.zero);
         RectTransform fill = staminaFill.rectTransform;
@@ -59,7 +63,7 @@ internal sealed class OnFootHud : MonoBehaviour
         hints.rectTransform.anchoredPosition = new Vector2(48f, 44f);
         hints.rectTransform.sizeDelta = new Vector2(1400f, 30f);
         hints.characterSpacing = 4f;
-        hints.text = "WASD  MOVE     SHIFT  SPRINT     CTRL  CROUCH     SPACE  JUMP     " + useKey + "  BOARD"
+        hints.text = "WASD  MOVE     SHIFT  SPRINT     CTRL  CROUCH     SPACE  JUMP     " + useKey + "  USE"
             + (string.IsNullOrEmpty(leaveLabel) ? "" : "     " + leaveKey + "  " + leaveLabel);
 
         blink = AvLay.Solid(root, "Blink", new Color(0f, 0f, 0f, 0f));
@@ -115,10 +119,17 @@ internal sealed class OnFootHud : MonoBehaviour
         bool show = walking && !DynamicMap.mapMaximized;
         dot.enabled = show;
         string wanted = show ? focus : null;
-        if (!ReferenceEquals(wanted, shownFocus))
+        if (wanted != shownFocus)
         {
             shownFocus = wanted;
-            prompt.text = string.IsNullOrEmpty(wanted) ? "" : useKey + "   " + wanted;
+            bool read = wanted != null && wanted.IndexOf('\n') >= 0;
+            prompt.text = string.IsNullOrEmpty(wanted) ? "" : read ? wanted : useKey + "   " + wanted;
+            page.enabled = read;
+            if (read)
+            {
+                Vector2 size = prompt.GetPreferredValues(wanted, 720f, 0f);
+                Anchor(page.rectTransform, new Vector2(.5f, .5f), new Vector2(0f, -50f - size.y * .5f), size + new Vector2(56f, 36f));
+            }
         }
 
         staminaAlpha = Mathf.MoveTowards(staminaAlpha, show && stamina < .99f ? 1f : 0f, Time.unscaledDeltaTime * 3f);

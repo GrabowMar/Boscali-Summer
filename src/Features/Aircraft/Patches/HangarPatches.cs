@@ -130,3 +130,15 @@ internal static class TuningGlocPatch
         catch (Exception e) { PatchGuard.Report("Tuning.Gloc", e); }
     }
 }
+
+// Meridian has no paint of its own on the stock aircraft, and the aircraft menu breaks on an empty list: a hired company flies in
+// whatever paint the aircraft came with.
+[HarmonyPatch(typeof(LoadoutSelector), nameof(LoadoutSelector.GetLiveryOptions))]
+internal static class HiredPaintPatch
+{
+    private static void Prefix(ref string aircraftFaction)
+    {
+        try { if (aircraftFaction == SideNames.Pmc) aircraftFaction = null; }
+        catch (Exception e) { PatchGuard.Report("Hangar.HiredPaint", e); }
+    }
+}

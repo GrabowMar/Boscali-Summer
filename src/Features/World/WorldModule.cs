@@ -48,6 +48,8 @@ internal sealed class WorldModule : FeatureModule
         typeof(ClauseNineStopPatch),
         typeof(ClauseNineGoAroundPatch),
         typeof(ClauseNineSpawnPatch),
+        typeof(ClimbOutPatch),
+        typeof(ParkedAircraftPatch),
         typeof(CloudSeekerPatch),
         typeof(RainRadarPatch),
     };
@@ -90,6 +92,7 @@ internal sealed class WorldModule : FeatureModule
         SeaStructureService seaService = ctx.AddSceneService<SeaStructureService>(20);
         seaService.Configure(seaSettings);
         ctx.AddService(seaService);
+        ctx.AddSceneService<ClauseNineAboard>(20);
 
         // Weather
         var weatherSettings = new WeatherSettings(ctx.Settings("Weather"));

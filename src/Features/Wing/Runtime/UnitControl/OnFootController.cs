@@ -5,12 +5,12 @@ using BoscaliSummer.Features.Wing.Presentation.UnitControl;
 
 namespace BoscaliSummer.Features.Wing.Runtime.UnitControl;
 
-// Runs a walk on foot for UnitControlService: the avatar, its camera and HUD; the unit in reach the use key would board;
-// boarding hides the avatar, and releasing that unit puts the pilot back on foot beside it.
+// Runs a walk on foot for UnitControlService: the avatar, its camera and HUD; the thing in reach the use key would work or the
+// unit it would board; boarding hides the avatar, and releasing that unit puts the pilot back on foot beside it.
 // shortcut: local only, the avatar is no networked unit; make it one when walks run in multiplayer.
 internal sealed class OnFootController : OnFootState.IHandler
 {
-    private const float Reach = 3.2f, ScanSeconds = .1f;
+    private const float Reach = 3.2f, ScanSeconds = .1f, ThingCone = .8f, WallSlack = .35f;
     private static readonly Collider[] nearby = new Collider[96];
     private readonly List<Unit> seen = new List<Unit>(8);
 
@@ -18,6 +18,7 @@ internal sealed class OnFootController : OnFootState.IHandler
     private OnFootAvatar avatar;
     private OnFootCamera view;
     private OnFootHud hud;
+    private OnFootThing thing;
     private Unit boarded;
     private Vector3 boardedAt;
     private float boardedYaw, nextScan;
@@ -37,10 +38,11 @@ internal sealed class OnFootController : OnFootState.IHandler
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
         if (cam == null) return false;
         start = walk;
-        avatar = OnFootAvatar.Spawn(walk.Parent != null ? walk.Parent : Datum.origin, walk.Position, walk.Yaw);
+        avatar = OnFootAvatar.Spawn(walk.Parent != null ? walk.Parent : Datum.origin, walk.Position, walk.Yaw, walk.Step);
         view = new OnFootCamera(avatar);
         hud = OnFootHud.Create(walk.LeaveLabel);
         cam.SwitchState(view);
+        CameraStateManager.onFollowingUnitSet.Invoke(null);     // shuts the read-out of the unit an outside camera followed
         hud.Blink();
         return true;
     }
@@ -53,6 +55,7 @@ internal sealed class OnFootController : OnFootState.IHandler
         avatar = null;
         view = null;
         boarded = null;
+        thing = null;
         Focus = null;
         FocusPrompt = string.Empty;
         start = default;
@@ -90,9 +93,15 @@ internal sealed class OnFootController : OnFootState.IHandler
     // The leave key: whatever the walk's owner does to end it.
     internal void Leave() => start.Leave?.Invoke();
 
-    // The use key: board the unit in focus.
+    // The use key: work the thing in focus, or board the unit.
     internal bool Use(UnitControlService service)
     {
+        if (thing != null)
+        {
+            nextScan = 0f;
+            thing.Use();
+            return true;
+        }
         Unit unit = Focus;
         return unit != null && !unit.disabled && service.RequestPossess(unit);
     }
@@ -104,6 +113,7 @@ internal sealed class OnFootController : OnFootState.IHandler
         boarded = unit;
         boardedAt = avatar.transform.localPosition;
         boardedYaw = avatar.Yaw;
+        thing = null;
         Focus = null;
         FocusPrompt = string.Empty;
         avatar.Park();
@@ -159,7 +169,7 @@ internal sealed class OnFootController : OnFootState.IHandler
         }
     }
 
-    // The unit in reach the pilot faces most squarely and could take over.
+    // What the pilot in reach of it faces most squarely: a thing to use, or a unit to take over.
     private void Scan(UnitControlService service)
     {
         Unit was = Focus;
@@ -174,7 +184,7 @@ internal sealed class OnFootController : OnFootState.IHandler
             Collider c = nearby[i];
             if (c == null) continue;
             Unit unit = c.GetComponentInParent<Unit>();
-            if (unit == null || unit.disabled || seen.Contains(unit)) continue;
+            if (unit == null || unit.disabled || unit == start.Aboard || seen.Contains(unit)) continue;
             seen.Add(unit);
             Vector3 to = unit.transform.position - eye;
             to.y *= .25f; // tall units: the bearing counts, not how far up their middle is
@@ -185,7 +195,27 @@ internal sealed class OnFootController : OnFootState.IHandler
             Focus = unit;
             kind = action.Kind;
         }
-        if (Focus == was) return;
+        OnFootThing before = thing;
+        thing = null;
+        foreach (OnFootThing t in OnFootState.Things)
+        {
+            if (t.At == null) continue;
+            Vector3 to = t.At.position - eye;
+            float facing = Vector3.Dot(look, to.normalized);
+            if (to.magnitude > t.Reach || facing <= Mathf.Max(best, ThingCone)) continue;
+            if (Physics.Linecast(eye, t.At.position - to.normalized * WallSlack, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore)) continue;
+            string label = t.Label();
+            if (label == null) continue;
+            best = facing;
+            thing = t;
+            FocusPrompt = label;
+        }
+        if (thing != null)
+        {
+            Focus = null;
+            return;
+        }
+        if (Focus == was && before == null) return;
         FocusPrompt = Focus == null ? string.Empty
             : (kind == UnitControlKind.Emplacement ? "MAN  " : "BOARD  ") + (string.IsNullOrEmpty(Focus.unitName) ? "UNIT" : Focus.unitName.ToUpperInvariant());
     }

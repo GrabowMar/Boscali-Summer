@@ -109,6 +109,15 @@ namespace BoscaliSummer.Core.Game
         public static NetworkManagerNuclearOption NetworkManagerOrNull =>
             NetworkManagerNuclearOption.IsLoaded ? NetworkManagerNuclearOption.i : null;
 
+        // Takes a unit out of the game on every machine, without a wreck. Host only.
+        public static void Despawn(Unit unit)
+        {
+            NetworkManagerNuclearOption network = NetworkManagerOrNull;
+            Mirage.ServerObjectManager objects = network != null ? network.ServerObjectManager : null;
+            if (objects != null && unit.Identity != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject);
+            else Object.Destroy(unit.gameObject);
+        }
+
         public static Encyclopedia EncyclopediaOrNull => Encyclopedia.loader.IsLoaded ? Encyclopedia.i : null;
 
         public static GameAssets GameAssetsOrNull => GameAssets.loader.IsLoaded ? GameAssets.i : null;

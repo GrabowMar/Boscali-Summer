@@ -154,3 +154,24 @@ internal static class RainRadarPatch
         catch (Exception e) { PatchGuard.Report("Weather.RainRadar", e); }
     }
 }
+
+// Stopped on the deck of the ship the pilot lives on, the eject key climbs out.
+[HarmonyPatch(typeof(Aircraft), nameof(Aircraft.StartEjectionSequence))]
+internal static class ClimbOutPatch
+{
+    private static bool Prefix(Aircraft __instance)
+    {
+        try { return !ClauseNineAboard.ClimbsOut(__instance); }
+        catch (Exception e) { PatchGuard.Report("ClauseNine.ClimbOut", e); return true; }
+    }
+}
+
+[HarmonyPatch(typeof(Aircraft), nameof(Aircraft.SetComplexPhysics))]
+internal static class ParkedAircraftPatch
+{
+    private static bool Prefix(Aircraft __instance)
+    {
+        try { return !ClauseNineAboard.IsParked(__instance); }
+        catch (Exception e) { PatchGuard.Report("ClauseNine.Parked", e); return true; }
+    }
+}
