@@ -114,7 +114,7 @@ internal static class Fs76Template
         AirframeEffects.RehomeVapour(aircraft, "wingtipvortex_R", "Wing_R", new Vector3(.98f, .5f, .15f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "Wing_L", new Vector3(.6f, .9f, .6f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "Wing_R", new Vector3(.4f, .9f, .6f));
-        AirframeHitboxes.Wire(aircraft);
+        AirframeHitboxes.Wire(aircraft, balance: false);
         prefab.AddComponent<Cb43CollisionFilter>().Configure(aircraft);
 
         definition.mass = 0f;

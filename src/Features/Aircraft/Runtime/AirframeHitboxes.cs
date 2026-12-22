@@ -27,7 +27,8 @@ internal static class AirframeHitboxes
     // Template time, once no refit moves art between parts any more. Makes the hit shapes AirframeInternals hung on the art solid,
     // gives each enabled solid collider with no IDamageable a SkylarkHitbox for the AeroPart above it, then splits area damage between an owner's hitboxes (one blast traces every collider in range).
     // Gear debris colliders, pilots and store colliders keep stock behaviour. Returns how many proxies it added.
-    internal static int Wire(Aircraft aircraft)
+    // Pass balance: false for an airframe that gives its parts their centres of mass itself.
+    internal static int Wire(Aircraft aircraft, bool balance = true)
     {
         foreach (MeshFilter shape in aircraft.GetComponentsInChildren<MeshFilter>(true))
         {
@@ -70,7 +71,7 @@ internal static class AirframeHitboxes
                 hitbox.BlastShare = share;
             }
         }
-        Balance(aircraft);
+        if (balance) Balance(aircraft);
         return count;
     }
 
