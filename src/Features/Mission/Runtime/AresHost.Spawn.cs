@@ -248,6 +248,8 @@ internal sealed partial class AresHost
             case ShipDefinition _:
                 if (!water) return "ships need open water";
                 unit = spawner.SpawnShip(definition.unitPrefab, new Vector3(ground.x, Datum.LocalSeaY, ground.z).ToGlobalPosition(), rotation, hq, name, 1f, true);
+                // SpawnShip moves only the transform: unsynced, the next frame pulls the ship back to its body, still at the local origin.
+                Physics.SyncTransforms();
                 break;
             case BuildingDefinition _:
                 if (water) return "buildings need land";
