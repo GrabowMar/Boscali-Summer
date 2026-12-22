@@ -127,6 +127,10 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
     private readonly List<RuntimePackage> packages = new List<RuntimePackage>(16);
     private readonly Dictionary<PersistentID, RuntimePackage> packageByUnit = new Dictionary<PersistentID, RuntimePackage>(128);
     private readonly Queue<PendingAirborneSpawn> pendingAirborneSpawns = new Queue<PendingAirborneSpawn>(16);
+    // At most one aircraft spawn per frame across sides, packages and queues: each costs 7-15 ms, and two sides
+    // launching in one tick, or a launch beside a staggered wingman, made 30-55 ms frames. Player orders still spawn at once.
+    private int lastSpawnFrame = -1;
+    private bool SpawnedThisFrame => lastSpawnFrame == Time.frameCount;
     private readonly Dictionary<byte, float> nextAutoSortieAt = new Dictionary<byte, float>(8);
     private readonly Dictionary<byte, int> sideRotationCounter = new Dictionary<byte, int>(8);
     private readonly Dictionary<byte, FactionHQ> hqCache = new Dictionary<byte, FactionHQ>(8);
@@ -307,7 +311,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             return;
 
         // Drain at most 1 Path B airborne wingman per frame so 4/6-ship launches never hitch a single frame.
-        if (pendingAirborneSpawns.Count > 0)
+        if (pendingAirborneSpawns.Count > 0 && !SpawnedThisFrame)
             StepOnePendingAirborneSpawn();
 
         if (packages.Count == 0)
@@ -347,6 +351,8 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         foreach (byte side in model.SideStates.Keys)
         {
             if (side == 0) continue;
+            // One launch per frame, and none after a staggered spawn this frame; the other sides launch next tick.
+            if (SpawnedThisFrame) break;
             // Seed a brief settle delay when a side first becomes active so mission/scenario initial air
             // units and airbase hangars finish initializing before auto-sorties check airspace headroom.
             if (!nextAutoSortieAt.TryGetValue(side, out float due))
@@ -666,6 +672,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
 
         assaultTransportsScratch.Clear();
         assaultEscortsScratch.Clear();
+        lastSpawnFrame = Time.frameCount;
 
         AirStationPolicy.ComputeIngressWaypoint(homeX, homeZ, targetX, targetZ, 1200f, out float launchX, out float launchZ);
         Vector3 launchLocal = new GlobalPosition(launchX, 0f, launchZ).ToLocalPosition();
@@ -850,6 +857,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
 
         // Path A: Airbase.TrySpawnAircraft -> Hangar.TrySpawnAircraft ALREADY decrements FactionHQ AircraftSupply.
         // Never call hq.ModifyUnitSupply(def, -1) here to avoid double-decrementing!
+        lastSpawnFrame = Time.frameCount;
         Airbase.TrySpawnResult res = airbase.TrySpawnAircraft(null, def, livery, loadout, null, fuelLevel);
         if (!res.Allowed)
             return false;
@@ -928,6 +936,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             ? AirStart.RotaryVelocity(leadVel, ComputeCruiseSpeed(primaryDef, isRotary: true))
             : AirStart.Velocity(leadVel, ComputeMinAirspeed(primaryDef));
 
+        lastSpawnFrame = Time.frameCount;
         Aircraft leader = spawner.SpawnAircraft(
             null,
             primaryDef.unitPrefab,
@@ -1027,6 +1036,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             : AirStart.Velocity(leadVel, ComputeMinAirspeed(item.Definition));
         Quaternion rot = Quaternion.LookRotation((pkg.Shape.IsRotary ? AirStart.Heading(shipVel) : AirStart.Direction(shipVel)).ToUnity(), Vector3.up);
 
+        lastSpawnFrame = Time.frameCount;
         Aircraft aircraft = spawner.SpawnAircraft(
             null,
             item.Definition.unitPrefab,
@@ -1163,7 +1173,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
 
     private void StepStaggeredSpawns(RuntimePackage pkg, float nowReal)
     {
-        if (pkg.PendingSpawns.Count == 0 || nowReal < pkg.NextStaggerAt || pkg.OwnerHq == null)
+        if (pkg.PendingSpawns.Count == 0 || nowReal < pkg.NextStaggerAt || pkg.OwnerHq == null || SpawnedThisFrame)
             return;
 
         // Drain at most 1 Path A hangar spawn per step (FIFO so primary ships precede escorts)

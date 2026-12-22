@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Mirage;
 using NuclearOption.Networking;
@@ -31,6 +32,7 @@ internal sealed class SeaStructureService : MonoBehaviour, ISceneService
 
     public void ResetForScene()
     {
+        StopAllCoroutines();
         seeded = false;
         waitingForPlayer = false;
         runningSince = -1f;
@@ -56,8 +58,7 @@ internal sealed class SeaStructureService : MonoBehaviour, ISceneService
         }
         waitingForPlayer = false;
         seeded = true;
-        try { Seed(); }
-        catch (Exception error) { Debug.LogError("[SeaStructures] seeding failed: " + error); }
+        StartCoroutine(Seed());
     }
 
     private static bool LocalPlayerReady()
@@ -68,32 +69,36 @@ internal sealed class SeaStructureService : MonoBehaviour, ISceneService
         return player.Aircraft != null || player.UnitID.HasValue;
     }
 
-    private void Seed()
+    // A coroutine: each structure is an Instantiate plus a network spawn (6-13 ms), and building all of them in one
+    // frame hitched 40-80 ms. Errors end it and Unity logs them.
+    private IEnumerator Seed()
     {
         var bases = new List<Airbase>();
         if (FactionRegistry.airbaseLookup != null)
             foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
                 if (airbase != null && airbase.CurrentHQ != null && airbase.GetComponent<Unit>() == null) bases.Add(airbase);
-        if (bases.Count == 0) return;
+        if (bases.Count == 0) yield break;
         bases.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
         var taken = new List<Vector3>();
-        int forts = Build(SeaKind.SeaFort, settings.SeaForts.Value, 3500f, 9000f, bases, taken, 0);
-        int rigs = Build(SeaKind.OilRig, settings.OilRigs.Value, 8000f, 16000f, bases, taken, bases.Count / 2);
-        Debug.Log("[SeaStructures] built " + forts + " sea forts and " + rigs + " oil platforms");
+        yield return StartCoroutine(Build(SeaKind.SeaFort, settings.SeaForts.Value, 3500f, 9000f, bases, taken, 0));
+        int forts = taken.Count;
+        yield return StartCoroutine(Build(SeaKind.OilRig, settings.OilRigs.Value, 8000f, 16000f, bases, taken, bases.Count / 2));
+        Debug.Log("[SeaStructures] built " + forts + " sea forts and " + (taken.Count - forts) + " oil platforms");
     }
 
-    private int Build(SeaKind kind, int count, float near, float far, List<Airbase> bases, List<Vector3> taken, int first)
+    // One structure per frame.
+    private IEnumerator Build(SeaKind kind, int count, float near, float far, List<Airbase> bases, List<Vector3> taken, int first)
     {
         int built = 0;
         for (int i = 0; i < bases.Count && built < count; i++)
         {
             Airbase airbase = bases[(first + i) % bases.Count];
-            if (!FindSite(airbase.transform.position, near, far, taken, out Vector3 site)) continue;
-            if (Spawn(kind, site.ToGlobalPosition(), UnityEngine.Random.Range(0, 8) * 45f, airbase.CurrentHQ) == null) break;
+            if (airbase == null || !FindSite(airbase.transform.position, near, far, taken, out Vector3 site)) continue;
+            if (Spawn(kind, site.ToGlobalPosition(), UnityEngine.Random.Range(0, 8) * 45f, airbase.CurrentHQ) == null) yield break;
             taken.Add(site);
             built++;
+            yield return null;
         }
-        return built;
     }
 
     public static bool FindSite(Vector3 centre, float near, float far, List<Vector3> taken, out Vector3 site)
@@ -104,7 +109,8 @@ internal sealed class SeaStructureService : MonoBehaviour, ISceneService
             {
                 float a = (start + b * 30f) * Mathf.Deg2Rad;
                 var p = new Vector3(centre.x + Mathf.Sin(a) * r, Datum.LocalSeaY, centre.z + Mathf.Cos(a) * r);
-                if (!Clear(p, taken) || !ClearOfUnits(p) || !OpenWater(p, 12f)) continue;
+                // One raycast before the scan of every unit (0.2-0.7 ms): candidates near a base are mostly land.
+                if (!Clear(p, taken) || !OpenWater(p, 12f) || !ClearOfUnits(p)) continue;
                 bool open = true;
                 for (int k = 0; k < 8 && open; k++)
                 {
