@@ -18,13 +18,16 @@ internal static class WarRules
     public const float StrengthChangeEpsilon = 0.002f;
     public const int MaxFrontControlPoints = 20;
     public const int MaxBrigadesPerSide = 32; // PHASE-2C-REMOVE
-    public const int MaxGroupsPerSide = 20;
-    public const int MaxVehiclesPerGroup = 16;
+    public const int MaxGroupsPerSide = 48;
+    public const int MaxVehiclesPerGroup = 24;
     public const int MinAutoAdoptClusterSize = 4;
     public const float AutoAdoptClusterRadiusM = 2400f;
     public const float FrontRatioEmaAlpha = 0.20f;
     public const float FrontRatioDeadband = 0.08f;
     public const float FrontAnchorMinShiftM = 120f;
+    /// <summary>Troops that hold a line stand this far behind it, so two holding sides face each other at twice that.</summary>
+    public const float FrontStandoffM = 900f;
+    public const float FrontReachM = 3000f;
     public const float LeaderRepathShiftM = 80f;
     public const float LeaderStallTimeoutS = 18f;
 }
@@ -78,6 +81,8 @@ internal sealed class Link
     public float EntrenchProgress { get; set; }
     public float SmoothedFrontRatio { get; set; } = 0.5f;
     public float CommittedFrontRatio { get; set; } = 0.5f;
+    /// <summary>Host only: where the battle groups on the road put the line; NaN until the first look.</summary>
+    public float HeldRatio { get; set; } = float.NaN;
 
     public Link(int id, int zoneA, int zoneB, (float X, float Z)[] roadPath = null, float lengthM = 0f,
         float supplyFlow = 1f, bool isSeaOrAirFallback = false, float entrenchProgress = 0f)
@@ -234,6 +239,9 @@ internal sealed class Offensive
     public float Progress { get; set; }
     public float BuildUpRemainingS { get; set; }
     public bool IsAirAssault { get; set; }
+    public WarAttackWait Wait { get; set; }
+    /// <summary>Share of the committed strength that stands at its start line, 0-1.</summary>
+    public float Assembled { get; set; }
 
     public Offensive(int id, byte side, int frontId, int[] pathZoneIds, WarOffensivePhase phase = WarOffensivePhase.BuildUp,
         float progress = 0f, float buildUpRemainingS = 0f, bool isAirAssault = false)
@@ -459,12 +467,31 @@ internal sealed class BattleGroup
     public float Z { get; set; }
     public float HeadingDeg { get; set; }
     public int LeaderUnitId { get; set; }
+    /// <summary>The staff's to move, merge or drop. False for a group that a player raised or gave a task.</summary>
     public bool IsAutoAdopted { get; set; }
+    /// <summary>Host only: came out of a save and has to find its vehicles again.</summary>
+    public bool Restored { get; set; }
     public bool IsSettledHold { get; set; }
     public byte SpottedByMask { get; set; }
     public float EmptySinceGameTime { get; set; } = -1f;
     public int[] UnitIds { get; set; }
     public string[] NeededVehicleKeys { get; set; }
+
+    /// <summary>What the group is doing now; set by the steerer on the host.</summary>
+    public WarGroupActivity Activity { get; set; }
+    /// <summary>Where the group is heading; (0, 0) = nowhere.</summary>
+    public float DestX { get; set; }
+    public float DestZ { get; set; }
+
+    // Host only, refreshed by the steerer for the general.
+    /// <summary>Weighted strength of the living vehicles, on the same scale as known enemy strength.</summary>
+    public float Power { get; set; }
+    /// <summary>Known hostile ground strength around the group.</summary>
+    public float EnemyPower { get; set; }
+    /// <summary>Metres left to the ordered position.</summary>
+    public float ToGoM { get; set; }
+    /// <summary>Vehicles ordered for the group that are not on the map yet; a group with any is not empty.</summary>
+    public int PendingSpawns { get; set; }
 
     public BattleGroup(
         int id,
@@ -550,7 +577,10 @@ internal sealed class BattleGroup
             IsAutoAdopted,
             IsSettledHold,
             SpottedByMask,
-            ids);
+            ids,
+            redactEnemy ? WarGroupActivity.Hold : Activity,
+            redactEnemy ? 0f : DestX,
+            redactEnemy ? 0f : DestZ);
     }
 }
 

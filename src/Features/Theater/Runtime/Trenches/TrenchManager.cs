@@ -298,7 +298,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
             : GameAccess.IsServer();
         if (!isServer) return;
 
-        float unscaledNow = Time.unscaledTime;
+        float now = Time.time, unscaledNow = Time.unscaledTime;
         if (unscaledNow >= nextConfigRefresh)
         {
             nextConfigRefresh = unscaledNow + ConfigRefreshSeconds;
@@ -354,14 +354,13 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
                 RefreshAirfields();
             }
             int maximum = cachedMaxPositions;
-            if (lines.Count < maximum && unscaledNow >= nextBuildAttempt)
+            if (lines.Count < maximum && now >= nextBuildAttempt)
             {
-                nextBuildAttempt = unscaledNow + BuildAttemptSeconds;
+                nextBuildAttempt = now + BuildAttemptSeconds;
                 TryBuildOne(maximum);
             }
         }
 
-        float now = Time.time;
         if (now >= nextSimulationTick)
         {
             nextSimulationTick = now + SimulationSeconds;

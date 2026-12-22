@@ -63,7 +63,6 @@ internal enum WarOrderAction : byte
     AssignGeneral = 15,
     DrawFrontLine = 16,
     DeleteFrontLine = 17,
-    SetFrontExecute = 18,
     FortifyZone = 19,
     LaunchAirPackage = 20,
     SetAirDoctrine = 21,
@@ -96,11 +95,11 @@ internal struct WarOrderMessage
     public byte Category;
     public int FocusId;
 
-    // Protocol v10 group, air, economy-preset, general & drawn-front payload fields
+    // Group, air, economy-preset, general & drawn-front payload fields
     public byte Template;
     public byte Mission;
     public byte Stance;
-    public int GroupId;
+    public int[] GroupIds;
     public int BrigadeId; // PHASE-2C-REMOVE
     public int BaseZoneId;
     public byte AirPackageKind;
@@ -131,7 +130,10 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
     // v10 splits static WarGraphMessage (sent once per GraphId w/ 2m delta-coded road paths),
     // replaces Regiments/Brigades with BattleGroups + WarAirPackages + WarAirDoctrines,
     // quantizes deltas, and applies full per-side (including side 0) FOW redaction.
-    internal const byte ProtocolVersion = 10;
+    // v11: one order carries several battle groups; groups carry their activity and destination.
+    internal const byte ProtocolVersion = 11;
+    /// <summary>Mission or stance byte that leaves the group's own unchanged.</summary>
+    internal const byte KeepOwn = byte.MaxValue;
     private const int MaxCategories = 6;
     private const int MaxHistory = 24;
     private const int MaxBreakdownLength = 128;
@@ -145,7 +147,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
     private const int MaxRoadPoints = 512;
     private const int MaxFronts = 64;
     private const int MaxFrontControlPoints = WarRules.MaxFrontControlPoints;
-    private const int MaxGroups = 64;
+    private const int MaxGroups = 128;
     private const int MaxGroupUnits = WarRules.MaxVehiclesPerGroup;
     private const int MaxAirPackages = 32;
     private const int MaxAirDoctrines = 16;
@@ -761,6 +763,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             w.WritePackedInt32(ld.LinkId);
             w.WriteByte(Quantize01(ld.SupplyFlow));
             w.WriteByte(Quantize01(ld.EntrenchProgress));
+            w.WriteByte(Quantize01(ld.FrontRatio));
         }
 
         WritePools(w, d.Pools);
@@ -778,6 +781,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             w.WriteByte((byte)Math.Clamp(gd.AliveCount, 0, byte.MaxValue));
             w.WriteBooleanExtension(gd.IsSettledHold);
             w.WriteByte(gd.SpottedByMask);
+            WriteActivity(w, gd.Activity, gd.DestX, gd.DestZ);
         }
 
         int airCount = d.AirPackageDeltas != null ? Math.Min(d.AirPackageDeltas.Length, MaxAirPackages) : 0;
@@ -811,6 +815,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             WarOffensiveDelta od = d.OffensiveDeltas[i];
             w.WritePackedInt32(od.OffensiveId); w.WriteByte((byte)od.Phase);
             w.WriteByte(Quantize01(od.Progress)); w.WriteSingle(FiniteOrZero(od.BuildUpRemainingS));
+            w.WriteByte((byte)od.Wait); w.WriteByte(Quantize01(od.Assembled));
         }
 
         w.WriteBooleanExtension(d.EffectsChanged); if (d.EffectsChanged) WriteEffects(w, d.Effects);
@@ -861,7 +866,10 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             int id = r.ReadPackedInt32();
             float flow = Dequantize01(r.ReadByte());
             float entrench = Dequantize01(r.ReadByte());
-            linkDeltas[i] = new WarLinkDelta { LinkId = id, SupplyFlow = flow, EntrenchProgress = entrench };
+            linkDeltas[i] = new WarLinkDelta
+            {
+                LinkId = id, SupplyFlow = flow, EntrenchProgress = entrench, FrontRatio = Dequantize01(r.ReadByte()),
+            };
         }
 
         WarPoolSnapshot[] pools = ReadPools(r); if (pools == null) return drop;
@@ -879,10 +887,12 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             int galive = r.ReadByte();
             bool settled = r.ReadBooleanExtension();
             byte mask = r.ReadByte();
+            WarGroupActivity activity = ReadActivity(r, out float destX, out float destZ);
             groupDeltas[i] = new WarGroupDelta
             {
                 GroupId = gid, X = gx, Z = gz, Readiness = gread, HeadingDeg = ghdg,
                 AliveCount = galive, IsSettledHold = settled, SpottedByMask = mask,
+                Activity = activity, DestX = destX, DestZ = destZ,
             };
         }
 
@@ -930,12 +940,13 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         {
             int offId = r.ReadPackedInt32(); byte phase = r.ReadByte();
             float progress = Dequantize01(r.ReadByte()); float buildUp = r.ReadSingle();
+            WarAttackWait wait = ReadAttackWait(r); float assembled = Dequantize01(r.ReadByte());
             if (!float.IsFinite(buildUp)) return drop;
             offDeltas[i] = new WarOffensiveDelta
             {
                 OffensiveId = offId,
                 Phase = phase <= (byte)WarOffensivePhase.Cooldown ? (WarOffensivePhase)phase : WarOffensivePhase.BuildUp,
-                Progress = progress, BuildUpRemainingS = buildUp,
+                Progress = progress, BuildUpRemainingS = buildUp, Wait = wait, Assembled = assembled,
             };
         }
 
@@ -1019,7 +1030,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         {
             w.WritePackedInt32(m.FocusId);
         }
-        else if (m.Action == (byte)WarOrderAction.LockSeat || m.Action == (byte)WarOrderAction.SetFrontExecute)
+        else if (m.Action == (byte)WarOrderAction.LockSeat)
         {
             w.WriteBooleanExtension(m.Flag);
         }
@@ -1030,9 +1041,13 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         }
         else if (m.Action == (byte)WarOrderAction.CommandGroup)
         {
-            w.WritePackedInt32(m.GroupId > 0 ? m.GroupId : m.BrigadeId);
+            WriteInts(w, m.GroupIds, WarRules.MaxGroupsPerSide);
             w.WriteByte(m.Mission);
             w.WriteByte(m.Stance);
+        }
+        else if (m.Action == (byte)WarOrderAction.ExecuteOrder)
+        {
+            WriteInts(w, m.GroupIds, WarRules.MaxGroupsPerSide);
         }
         else if (m.Action == (byte)WarOrderAction.RejoinFront)
         {
@@ -1094,7 +1109,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         {
             order.FocusId = r.ReadPackedInt32();
         }
-        else if (order.Action == (byte)WarOrderAction.LockSeat || order.Action == (byte)WarOrderAction.SetFrontExecute)
+        else if (order.Action == (byte)WarOrderAction.LockSeat)
         {
             order.Flag = r.ReadBooleanExtension();
         }
@@ -1105,10 +1120,13 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         }
         else if (order.Action == (byte)WarOrderAction.CommandGroup)
         {
-            order.GroupId = r.ReadPackedInt32();
-            order.BrigadeId = order.GroupId;
+            order.GroupIds = ReadInts(r, WarRules.MaxGroupsPerSide) ?? Array.Empty<int>();
             order.Mission = r.ReadByte();
             order.Stance = r.ReadByte();
+        }
+        else if (order.Action == (byte)WarOrderAction.ExecuteOrder)
+        {
+            order.GroupIds = ReadInts(r, WarRules.MaxGroupsPerSide) ?? Array.Empty<int>();
         }
         else if (order.Action == (byte)WarOrderAction.RejoinFront)
         {
@@ -1260,6 +1278,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             w.WritePackedInt32(l.Id);
             w.WriteByte(Quantize01(l.SupplyFlow));
             w.WriteByte(Quantize01(l.EntrenchProgress));
+            w.WriteByte(Quantize01(l.FrontRatio));
         }
     }
 
@@ -1275,7 +1294,8 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             float entrench = Dequantize01(r.ReadByte());
             list[i] = new WarLinkSnapshot
             {
-                Id = id, SupplyFlow = flow, EntrenchProgress = entrench, RoadPath = Array.Empty<WarPoint>(),
+                Id = id, SupplyFlow = flow, EntrenchProgress = entrench, FrontRatio = Dequantize01(r.ReadByte()),
+                RoadPath = Array.Empty<WarPoint>(),
             };
         }
         return list;
@@ -1412,7 +1432,23 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             w.WriteBooleanExtension(g.IsSettledHold);
             w.WriteByte(g.SpottedByMask);
             WriteInts(w, g.UnitIds, MaxGroupUnits);
+            WriteActivity(w, g.Activity, g.DestX, g.DestZ);
         }
+    }
+
+    private static void WriteActivity(NetworkWriter w, WarGroupActivity activity, float destX, float destZ)
+    {
+        w.WriteByte((byte)activity);
+        w.WritePackedInt32(Quantize2m(destX));
+        w.WritePackedInt32(Quantize2m(destZ));
+    }
+
+    private static WarGroupActivity ReadActivity(NetworkReader r, out float destX, out float destZ)
+    {
+        byte activity = r.ReadByte();
+        destX = Dequantize2m(r.ReadPackedInt32());
+        destZ = Dequantize2m(r.ReadPackedInt32());
+        return activity <= (byte)WarGroupActivity.Withdraw ? (WarGroupActivity)activity : WarGroupActivity.Hold;
     }
 
     private static WarGroupSnapshot[] ReadGroups(NetworkReader r)
@@ -1443,6 +1479,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             byte mask = r.ReadByte();
             int[] unitIds = ReadInts(r, MaxGroupUnits);
             if (unitIds == null) return null;
+            WarGroupActivity activity = ReadActivity(r, out float destX, out float destZ);
             list[i] = new WarGroupSnapshot
             {
                 Id = id, Side = side, Name = name,
@@ -1453,7 +1490,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
                 Readiness = readiness, AliveCount = alive, MaxCount = Math.Max(alive, max),
                 X = x, Z = z, HeadingDeg = heading, LeaderUnitId = leaderId,
                 IsAutoAdopted = autoAdopted, IsSettledHold = settledHold, SpottedByMask = mask,
-                UnitIds = unitIds,
+                UnitIds = unitIds, Activity = activity, DestX = destX, DestZ = destZ,
             };
         }
         return list;
@@ -1737,8 +1774,14 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             WarOffensiveSnapshot o = offensives[i];
             w.WritePackedInt32(o.Id); w.WriteByte(o.Side); w.WritePackedInt32(o.FrontId); WriteInts(w, o.PathZoneIds, 3);
             w.WriteByte((byte)o.Phase); w.WriteByte(Quantize01(o.Progress)); w.WriteSingle(FiniteOrZero(o.BuildUpRemainingS));
-            w.WriteBooleanExtension(o.IsAirAssault);
+            w.WriteBooleanExtension(o.IsAirAssault); w.WriteByte((byte)o.Wait); w.WriteByte(Quantize01(o.Assembled));
         }
+    }
+
+    private static WarAttackWait ReadAttackWait(NetworkReader r)
+    {
+        byte wait = r.ReadByte();
+        return wait <= (byte)WarAttackWait.HqFrozen ? (WarAttackWait)wait : WarAttackWait.None;
     }
 
     private static WarOffensiveSnapshot[] ReadOffensives(NetworkReader r)
@@ -1751,12 +1794,13 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
             int id = r.ReadPackedInt32(); byte side = r.ReadByte(); int frontId = r.ReadPackedInt32();
             int[] path = ReadInts(r, 3); byte phase = r.ReadByte(); float progress = Dequantize01(r.ReadByte());
             float buildup = r.ReadSingle(); bool air = r.ReadBooleanExtension();
+            WarAttackWait wait = ReadAttackWait(r); float assembled = Dequantize01(r.ReadByte());
             if (path == null || !float.IsFinite(buildup)) return null;
             list[i] = new WarOffensiveSnapshot
             {
                 Id = id, Side = side, FrontId = frontId, PathZoneIds = path,
                 Phase = phase <= (byte)WarOffensivePhase.Cooldown ? (WarOffensivePhase)phase : WarOffensivePhase.BuildUp,
-                Progress = progress, BuildUpRemainingS = buildup, IsAirAssault = air,
+                Progress = progress, BuildUpRemainingS = buildup, IsAirAssault = air, Wait = wait, Assembled = assembled,
             };
         }
         return list;

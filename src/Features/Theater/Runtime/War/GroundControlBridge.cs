@@ -36,10 +36,15 @@ internal struct GroundUnitControlEntry
     public int GroupId;
     public WarGroupStance GroupStance;
     public GroundLobotomyFlags Flags;
-    public PersistentID LeaderId;
+    /// <summary>Movement shared by the whole group; null outside a battle group.</summary>
+    public GroundColumn Column;
+    public GroundFollow Follow;
+    /// <summary>Column: metres behind the leader. Line: metres right of the leader.</summary>
+    public float PlaceA;
+    /// <summary>Line: metres ahead of the leader.</summary>
+    public float PlaceB;
+    public int Rank;
     public Vector3 SlotWorldTarget;
-    public float SlotUpdatedAt;
-    public bool IsOnBridgeOrRoad;
     public bool ManagedSupport;
     public float DamageWeightMult;
     public bool DirectWaypointActive;
@@ -488,39 +493,6 @@ internal static class GroundControlBridge
         }
     }
 
-    internal static void SetGroupUnitControl(
-        PersistentID id,
-        int groupId,
-        WarGroupStance stance,
-        GroundLobotomyFlags flags,
-        float damageWeightMult,
-        PersistentID leaderId,
-        Vector3 slotWorldTarget,
-        float slotUpdatedAt,
-        bool isOnBridgeOrRoad,
-        bool directWaypointActive,
-        Vector3 directDestGlobalPos)
-    {
-        if (!id.IsValid) return;
-
-        bool suppressSidecar = (flags & GroundLobotomyFlags.SuppressSidecar) != 0;
-        var entry = new GroundUnitControlEntry
-        {
-            GroupId = groupId,
-            GroupStance = stance,
-            Flags = flags,
-            LeaderId = leaderId,
-            SlotWorldTarget = slotWorldTarget,
-            SlotUpdatedAt = slotUpdatedAt,
-            IsOnBridgeOrRoad = isOnBridgeOrRoad,
-            ManagedSupport = suppressSidecar,
-            DamageWeightMult = NormalizeWeight(damageWeightMult),
-            DirectWaypointActive = directWaypointActive,
-            DirectDestPos = directDestGlobalPos,
-        };
-        SetUnitControl(id, in entry);
-    }
-
     internal static void SetUnitControl(PersistentID id, in GroundUnitControlEntry entry)
     {
         if (!id.IsValid) return;
@@ -535,33 +507,6 @@ internal static class GroundControlBridge
         units[id] = sanitized;
         if (suppress) managedSupport.Add(id);
         else managedSupport.Remove(id);
-    }
-
-    internal static void SetLobotomyFlags(PersistentID id, GroundLobotomyFlags flags)
-    {
-        if (!id.IsValid) return;
-        GroundUnitControlEntry entry = GetOrDefault(id);
-        entry.Flags = flags;
-        bool suppress = (flags & GroundLobotomyFlags.SuppressSidecar) != 0;
-        entry.ManagedSupport = suppress;
-        units[id] = entry;
-        if (suppress) managedSupport.Add(id);
-        else managedSupport.Remove(id);
-    }
-
-    internal static void SetFollowerSlot(
-        PersistentID id,
-        PersistentID leaderId,
-        Vector3 slotWorldTarget,
-        float now,
-        bool isOnBridgeOrRoad)
-    {
-        if (!id.IsValid || !units.TryGetValue(id, out GroundUnitControlEntry entry)) return;
-        entry.LeaderId = leaderId;
-        entry.SlotWorldTarget = slotWorldTarget;
-        entry.SlotUpdatedAt = now;
-        entry.IsOnBridgeOrRoad = isOnBridgeOrRoad;
-        units[id] = entry;
     }
 
     private static readonly AccessTools.FieldRef<object, bool> TargetDetectorActivatedRef =
@@ -588,7 +533,7 @@ internal static class GroundControlBridge
             if (gv.JobFields.IsCreated)
             {
                 ref GroundVehicleFields fields = ref gv.JobFields.Ref();
-                if (!fields.monoBehaviourEnabled)
+                if (!fields.monoBehaviourEnabled && !GroundGlide.IsGliding(in fields))
                 {
                     fields.monoBehaviourEnabled = true;
                     woke = true;
@@ -602,6 +547,7 @@ internal static class GroundControlBridge
 
             if (clearHoldPosition)
             {
+                WeighAnchor(gv);
                 TargetDetector detector = gv.GetComponent<TargetDetector>();
                 if (detector != null && TargetDetectorActivatedRef != null)
                     TargetDetectorActivatedRef(detector) = true;
@@ -609,6 +555,16 @@ internal static class GroundControlBridge
         }
 
         return woke;
+    }
+
+    /// <summary>
+    /// A vehicle that parks while on hold is anchored, and the game frees it only when it gets a new destination.
+    /// Followers never get one.
+    /// </summary>
+    internal static void WeighAnchor(GroundVehicle gv)
+    {
+        gv.anchored = false;
+        gv.resetStationary = true;
     }
 
     internal static void WakeAndRelease(PersistentID id)
@@ -633,22 +589,6 @@ internal static class GroundControlBridge
         for (int i = 0; i < wakeScratch.Count; i++)
             TryWakeUnit(wakeScratch[i], clearHoldPosition);
         wakeScratch.Clear();
-    }
-
-    internal static void SetClusteredGroundUnits(IReadOnlyList<WarGroupView> groups)
-    {
-        clusteredGroundIds.Clear();
-        if (groups == null) return;
-        for (int i = 0; i < groups.Count; i++)
-        {
-            int[] unitIds = groups[i].UnitIds;
-            if (unitIds == null || unitIds.Length == 0) continue;
-            for (int j = 0; j < unitIds.Length; j++)
-            {
-                int raw = unitIds[j];
-                if (raw > 0) clusteredGroundIds.Add((uint)raw);
-            }
-        }
     }
 
     internal static void SetClusteredGroundUnitIds(IReadOnlyCollection<int> unitIds)
@@ -707,10 +647,11 @@ internal static class GroundControlBridge
         managedSupport.Remove(id);
     }
 
+    /// <summary>Drops battle group vehicles that are no longer steered; null drops every entry.</summary>
     internal static void PruneMissing(HashSet<PersistentID> activeIds)
     {
         if (units.Count == 0) return;
-        if (activeIds == null || activeIds.Count == 0)
+        if (activeIds == null)
         {
             units.Clear();
             managedSupport.Clear();
@@ -718,9 +659,9 @@ internal static class GroundControlBridge
         }
 
         pruneScratch.Clear();
-        foreach (PersistentID id in units.Keys)
-            if (!activeIds.Contains(id))
-                pruneScratch.Add(id);
+        foreach (KeyValuePair<PersistentID, GroundUnitControlEntry> kv in units)
+            if (kv.Value.Column != null && !activeIds.Contains(kv.Key))
+                pruneScratch.Add(kv.Key);
 
         for (int i = 0; i < pruneScratch.Count; i++)
         {

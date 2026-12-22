@@ -64,7 +64,7 @@ internal sealed class TheaterModule : FeatureModule
         typeof(GroundObstaclesJobLobotomyPatch),
         typeof(GroundVehicleSleepPatch),
         typeof(GroundVehicleDamageWakePatch),
-        typeof(GroundFarLodPathfinderPatch),
+        typeof(GroundSettledPathfinderPatch),
         typeof(GroundFarLodNetSyncPatch),
         typeof(GroupSharedSensorPatch),
         typeof(MobileArtilleryDriveLobotomyPatch),
@@ -79,6 +79,7 @@ internal sealed class TheaterModule : FeatureModule
         typeof(AirHeloOn5sLobotomyPatch),
         typeof(AirHeloOn1sLobotomyPatch),
         typeof(AirHeloFixedUpdateLobotomyPatch),
+        typeof(AirPackageTargetPatch),
         typeof(AirSimplePhysicsSetModePatch),
         typeof(AirSimplePhysicsCheckRadarAltPatch),
         typeof(TurretStancePriorityPatch),
@@ -92,7 +93,6 @@ internal sealed class TheaterModule : FeatureModule
         typeof(FactionHqTrackingDedupPatch),
         typeof(NavalFrontChooseTargetPatch),
         typeof(AirMissionStationPatch),
-        typeof(AirMissileFlarePatch),
         typeof(WarAirDeployPatch),
         typeof(CombatDetectScopePatch),
         typeof(CombatShareGatePatch),
@@ -224,6 +224,8 @@ internal sealed class TheaterModule : FeatureModule
             ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= warNet.OnServerAuthenticated);
         }
         ctx.OnTeardown(BattleSaves.Register("war", warSpine.CaptureSaveStub, warSpine.RestoreSaveStub));
+        BattleSaves.Saving += warSpine.FlushSpawnQueue;
+        ctx.OnTeardown(() => BattleSaves.Saving -= warSpine.FlushSpawnQueue);
         UnitReportKilledPatch.AfterReport += warSpine.OnUnitKilled;
         ctx.OnTeardown(() => UnitReportKilledPatch.AfterReport -= warSpine.OnUnitKilled);
         if (!Application.isBatchMode)
@@ -261,7 +263,6 @@ internal sealed class TheaterModule : FeatureModule
             if (warSpine != null) warSpine.TeardownReset();
             if (lobotomyRuntime != null) lobotomyRuntime.ResetForScene();
             SiegeFloorPatch.Reset();
-            AirMissileFlarePatch.Reset();
             AirLobotomyBridge.Reset();
             GroundControlBridge.Reset();
             TheaterState.ClearBindings();

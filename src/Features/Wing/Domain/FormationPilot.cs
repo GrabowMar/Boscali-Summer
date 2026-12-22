@@ -22,6 +22,7 @@ internal sealed class FormationPilot
     public float Precision = 1f, Aggression = 0.5f, Clearance = 60f;
     public float ReactionDelta, BreakRange;
     public bool GuardOff, Pressing;
+    public PilotTier Tier = PilotTier.Pilot;
     public bool AfterburnerAllowed = true;
     public FlightIntent LastIntent;
     public GuidanceCommand LastGuidance;
@@ -172,7 +173,7 @@ internal sealed class FormationPilot
     private SpeedLimits Limits(AirframeProfile p) => new SpeedLimits(p.MinimumSpeed(1f), p.MaxSpeed, AfterburnerAllowed, true);
 
     private void UpdateDefence(in AircraftState state, in RefState home, float dt) =>
-        LastDefence = Defence.Step(Threat, state, home, Precision, dt, ReactionDelta, BreakRange, GuardOff, Pressing);
+        LastDefence = Defence.Step(Threat, state, home, Precision, dt, ReactionDelta, BreakRange, GuardOff, Pressing, Tier);
 
     private ControlOutput Apply(in FlightIntent intent, WingFrame frame, float floor, in AircraftState s, AirframeProfile p, float dt)
     {

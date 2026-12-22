@@ -133,7 +133,6 @@ internal static class TacticalAiTests
 
             TestRunner.Assert(StandingFire.Saturated(1, 1, 2f), "1 committed + 1 in flight saturates 2");
             TestRunner.Assert(!StandingFire.Saturated(1, 0, 2f), "1 committed does not saturate 2");
-            TestRunner.Assert(AirTactics.BreakNow(new Vec3(0f, 0f, 500f), new Vec3(0f, 0f, 400f)), "impact in 1.25s triggers BreakNow");
             TestRunner.Assert(CombatSupervisor.TakeBack(new CombatSituation { Ammo = 0f }, out TacticalExitReason exitReason) && exitReason == TacticalExitReason.Winchester, "Winchester exit reason");
         });
 
@@ -156,13 +155,15 @@ internal static class TacticalAiTests
             TestRunner.AssertFinite(nx0 + nz0, "zero-distance notch finite");
 
             var md = new MissileDefence();
-            var threat = new MissileThreat { Present = true, Id = 7, Pos = new Vec3(0f, 1000f, 3000f), Vel = new Vec3(0f, 0f, -600f), Seeker = WingMissileSeeker.Radar };
+            var threat = new MissileThreat { Present = true, Id = 7, Pos = new Vec3(0f, 1000f, 3000f), Eye = new Vec3(0f, 1000f, 3000f), Vel = new Vec3(0f, 0f, -600f), Seeker = WingMissileSeeker.Radar };
             var self = new AircraftState { Pos = new Vec3(0f, 1000f, 0f), Vel = new Vec3(0f, 0f, 200f), Fwd = Vec3.Forward };
             var home = new RefState(new Vec3(5000f, 1000f, 5000f), new Vec3(0f, 0f, 200f), Vec3.Zero);
             TestRunner.Assert(!md.Step(threat, self, home, 1f, 0.5f).Active, "waits during reaction delay");
             DefenceCommand dc = md.Step(threat, self, home, 1f, 0.6f);
             TestRunner.Assert(dc.Active && dc.Full, "activates radar notch defence after reaction delay");
             TestRunner.AssertFinite(dc.Ref.Pos.X + dc.Ref.Pos.Y + dc.Ref.Pos.Z, "defence ref pos finite");
+            TestRunner.Assert(Math.Abs(dc.Ref.Pos.X) > 900f && dc.Ref.Pos.Y < 1000f, "notches across the missile's path, going down");
+            TestRunner.Assert(new MissileDefence().Step(threat, self, home, 1f, 0.15f, tier: PilotTier.Legend).Active, "a legend reacts almost at once");
         });
 
         TestRunner.Run("FormationCatalog parses & validates real formations.json and rejects colliding slots", () =>

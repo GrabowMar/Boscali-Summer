@@ -728,7 +728,7 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(playerOffId, side1OffId, "player offensive preserved");
             TestRunner.AssertEqual(northFront.Id, WarOrders.FindSideRegiment(model, 1, southLineRegId).FrontId, "pinned regiment stayed on north front");
 
-            // Release seat: active player offensive & FallBack posture remain intact; AI resumes seamlessly on next tick
+            // Release seat: the player's offensive goes on; what was stopped goes back to the staff on the next tick
             TestRunner.Assert(WarState.ReleaseSeat().Accepted, "ReleaseSeat succeeds");
             TestRunner.AssertEqual(WarSeatMode.AiControlled, WarState.GetSeat(1).Mode, "seat returned to AI");
             ai.Tick(model, units, dtSeconds: 2f, applyDomainCombat: false);
@@ -736,7 +736,8 @@ internal static class WarSpineTests
             for (int i = 0; i < model.Offensives.Count; i++)
                 if (model.Offensives[i].Side == 1) afterReleaseOffId = model.Offensives[i].Id;
             TestRunner.AssertEqual(playerOffId, afterReleaseOffId, "AI continues active player offensive without overwriting");
-            TestRunner.AssertEqual(WarPosture.FallBack, southFront.Posture, "AI respects player-set FallBack posture");
+            TestRunner.AssertEqual(WarPosture.Hold, southFront.Posture, "the staff ends the retreat the player had ordered");
+            TestRunner.Assert(southFront.Directive.Intent == WarIntent.Auto && southFront.ExecutePlan, "the staff plans for the front again");
 
             // Host AppointSeat in MP
             TestRunner.Assert(WarState.AppointSeat(3003UL).Accepted && WarState.GetSeat(1).HolderPlayerId == 3003UL, "host AppointSeat assigns seat");
@@ -818,7 +819,7 @@ internal static class WarSpineTests
             ai.Tick(model, units, dtSeconds: 5f);
             TestRunner.Assert(zHq.Supply < WarSupplyLogic.StallSupplyThreshold, "interdicted feeding link drops HQ supply below stall threshold");
             TestRunner.AssertNear(remBeforeCut, off.BuildUpRemainingS, 1e-4f, "stalled offensive BuildUpRemainingS does not advance");
-            TestRunner.Assert(front1.PlanSentence.Contains("stalled", StringComparison.OrdinalIgnoreCase), "PlanSentence reports supply stall");
+            TestRunner.Assert(front1.PlanSentence.EndsWith("LOW SUPPLY", StringComparison.Ordinal), "PlanSentence reports supply stall");
 
             // Restore convoy flow after Effect expires
             model.UpdateLinkSupplyFlow(1, 1f);
@@ -1424,9 +1425,8 @@ internal static class WarSpineTests
             TestRunner.Assert(autoFront != null, "auto border front survives RebuildFronts");
             TestRunner.Assert(!cmd.DeleteFrontLine(model, 1, 100UL, false, autoFront.Id, ai).Accepted, "cannot delete automatic border front");
 
-            // ExecutePlan pause prevents autoFront from launching offensives
-            TestRunner.Assert(cmd.SetFrontExecute(model, 1, 100UL, false, autoFront.Id, execute: false).Accepted, "SetFrontExecute(false) succeeds");
-            TestRunner.Assert(!autoFront.ExecutePlan, "ExecutePlan is false");
+            // A front whose plan does not run launches no offensive.
+            autoFront.ExecutePlan = false;
             ai.Tick(model, new[] { new WarUnitInput(1, 1, WarRegimentRole.Strike, 3000f, 0f) }, dtSeconds: 2f);
             int side1OffsPaused = 0;
             for (int i = 0; i < model.Offensives.Count; i++) if (model.Offensives[i].Side == 1) side1OffsPaused++;

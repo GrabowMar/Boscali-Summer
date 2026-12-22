@@ -100,15 +100,12 @@ internal sealed class UnitProfiles
 
 internal static class PreWarSeeder
 {
-    public const int MaximumUnitScan = 4096;
-
-    public static int Seed(FactionPicture[] pictures, int pictureCount, UnitProfiles profiles, float level)
+    /// <summary>Looks at the units from one list index up to another.</summary>
+    public static int Seed(FactionPicture[] pictures, int pictureCount, UnitProfiles profiles, float level, int from, int to)
     {
         List<Unit> all = UnitRegistry.allUnits;
-        if (all == null) return 0;
         int seeded = 0;
-        int limit = all.Count < MaximumUnitScan ? all.Count : MaximumUnitScan;
-        for (int i = 0; i < limit; i++)
+        for (int i = from; i < to; i++)
         {
             Unit unit = all[i];
             if (unit == null || unit.disabled) continue;
@@ -263,6 +260,7 @@ internal sealed class FactionPicture
             if (database != null && KnownHostileFilter.NeedsReseed(expectedTracking, database.Count)) Reseed(level);
 
             int n = 0;
+            known.MarkMoved();
             for (int i = known.Count - 1; i >= 0; i--)
             {
                 ref KnownHostile entry = ref known[i];
@@ -510,7 +508,8 @@ internal sealed class ThreatPictureService : MonoBehaviour, ISceneService
     private const float DemandWindowSeconds = 2f;
     private const float RebuildStaggerSeconds = 0.25f;
     private const int MaximumObservationUnits = 4096;
-    private const int ObservationUnitsPerFrame = 512;
+    private const int ObservationUnitsPerFrame = 128;
+    private const int PreWarUnitsPerFrame = 32;
 
     public static ThreatPictureService Active { get; private set; }
 
@@ -526,6 +525,10 @@ internal sealed class ThreatPictureService : MonoBehaviour, ISceneService
     private float nextObservation;
     private int observationCursor;
     private float observationLevel;
+    // The pre-war pass walks the unit list from this index down; -1 = no pass is running.
+    private int preWarCursor = -1;
+    private int preWarPictures;
+    private int preWarFound;
     private float missionStart = float.NaN;
     private float lastDemand = float.NegativeInfinity;
 
@@ -624,6 +627,15 @@ internal sealed class ThreatPictureService : MonoBehaviour, ISceneService
         return true;
     }
 
+    public bool TryGetNearestThreat(
+        int observer, float x, float z, float radius, out float atX, out float atZ, out float power)
+    {
+        atX = atZ = power = 0f;
+        FactionPicture picture = Find(observer);
+        return picture != null && picture.Ready &&
+            AreaIntelReader.TryNearestThreat(picture.Known, x, z, radius, Time.timeSinceLevelLoad, out atX, out atZ, out power);
+    }
+
     private FactionPicture Find(int observer)
     {
         if (!server) lastDemand = Time.unscaledTime;
@@ -667,6 +679,7 @@ internal sealed class ThreatPictureService : MonoBehaviour, ISceneService
         for (int i = 0; i < pictures.Length; i++) pictures[i]?.Detach();
         pictureCount = 0;
         rebuildCursor = 0;
+        preWarCursor = -1;
     }
 
     private int IndexOf(FactionHQ hq)
@@ -700,13 +713,26 @@ internal sealed class ThreatPictureService : MonoBehaviour, ISceneService
 
     private void SeedPreWar(float level)
     {
-        if (settings.PreWarIntel.Value)
+        List<Unit> all = UnitRegistry.allUnits;
+        int count = settings.PreWarIntel.Value && all != null ? all.Count : 0;
+        if (preWarCursor < 0)
         {
-            int seeded = PreWarSeeder.Seed(pictures, pictureCount, profiles, level);
-            Plugin.Logger?.LogInfo("Intel: pre-war intel gave " + seeded + " fixed air-defence entries to " +
-                            pictureCount + " faction picture(s).");
+            // A picture that is attached while this pass runs gets a pass of its own.
+            preWarPictures = pictureCount;
+            preWarFound = 0;
+            preWarCursor = count;
         }
-        for (int p = 0; p < pictureCount; p++) pictures[p].PreWarSeeded = true;
+        // Down the list: a unit that leaves it between two frames then never moves another one past the cursor unseen.
+        int to = System.Math.Min(preWarCursor, count);
+        preWarCursor = System.Math.Max(0, to - PreWarUnitsPerFrame);
+        preWarFound += PreWarSeeder.Seed(pictures, preWarPictures, profiles, level, preWarCursor, to);
+        if (preWarCursor > 0) return;
+
+        preWarCursor = -1;
+        for (int p = 0; p < preWarPictures; p++) pictures[p].PreWarSeeded = true;
+        if (settings.PreWarIntel.Value)
+            Plugin.Logger?.LogInfo("Intel: pre-war intel gave " + preWarFound + " fixed air-defence entries to " +
+                            preWarPictures + " faction picture(s).");
     }
 
     private void ObservationPass(float level)

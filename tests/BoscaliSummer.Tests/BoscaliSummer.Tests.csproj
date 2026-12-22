@@ -65,6 +65,7 @@
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvTypeScale.cs" Link="Core/Ui/Pure/AvTypeScale.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvionicsTokens.cs" Link="Core/Ui/Pure/AvionicsTokens.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/BezelRegistry.cs" Link="Core/Ui/Pure/BezelRegistry.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/CounterStack.cs" Link="Core/Ui/Pure/CounterStack.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/MapPicker.cs" Link="Core/Ui/Pure/MapPicker.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/ScopeBus.cs" Link="Core/Ui/ScopeBus.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/LogTag.cs" Link="Core/Diagnostics/LogTag.cs" />
@@ -109,6 +110,7 @@
 
     <Compile Include="$(RepoSrc)/Core/Ai/Tactical/TargetAllocator.cs" Link="Core/Ai/Tactical/TargetAllocator.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Tactical/EngagementDoctrine.cs" Link="Core/Ai/Tactical/EngagementDoctrine.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ai/Tactical/PilotTier.cs" Link="Core/Ai/Tactical/PilotTier.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Tactical/ThreatAssessor.cs" Link="Core/Ai/Tactical/ThreatAssessor.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Tactical/FormationCatalog.cs" Link="Core/Ai/Tactical/FormationCatalog.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Tactical/FormationSolver.cs" Link="Core/Ai/Tactical/FormationSolver.cs" />
@@ -132,10 +134,13 @@
   <ItemGroup Label="Real Feature Domain Sources">
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/AirSurvival/AirStationPolicy.cs" Link="Features/Theater/Domain/AirSurvival/AirStationPolicy.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/TheaterOps/RoadPathfinderAStar.cs" Link="Features/Theater/Domain/TheaterOps/RoadPathfinderAStar.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/TheaterOps/GroundGlidePolicy.cs" Link="Features/Theater/Domain/TheaterOps/GroundGlidePolicy.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/UrbanCombat/GarrisonMath.cs" Link="Features/Theater/Domain/UrbanCombat/GarrisonMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarTypes.cs" Link="Features/Theater/Domain/War/WarTypes.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarAirTypes.cs" Link="Features/Theater/Domain/War/WarAirTypes.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarAirDoctrine.cs" Link="Features/Theater/Domain/War/WarAirDoctrine.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/AirFlightPath.cs" Link="Features/Theater/Domain/War/AirFlightPath.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/AirCommander.cs" Link="Features/Theater/Domain/War/AirCommander.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarEventCatalog.cs" Link="Features/Theater/Domain/War/WarEventCatalog.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarBrigadeCatalog.cs" Link="Features/Theater/Domain/War/WarBrigadeCatalog.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarGeneralCatalog.cs" Link="Features/Theater/Domain/War/WarGeneralCatalog.cs" />
@@ -148,11 +153,21 @@
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/ZoneCaptureRules.cs" Link="Features/Theater/Domain/War/ZoneCaptureRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarSnapshotData.cs" Link="Features/Theater/Domain/War/WarSnapshotData.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarModel.cs" Link="Features/Theater/Domain/War/WarModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarAttackRules.cs" Link="Features/Theater/Domain/War/WarAttackRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarGeneralAi.cs" Link="Features/Theater/Domain/War/WarGeneralAi.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarGeneralAi.Groups.cs" Link="Features/Theater/Domain/War/WarGeneralAi.Groups.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarGeneralAi.Operations.cs" Link="Features/Theater/Domain/War/WarGeneralAi.Operations.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarOrders.cs" Link="Features/Theater/Domain/War/WarOrders.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarSupplyLogic.cs" Link="Features/Theater/Domain/War/WarSupplyLogic.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarTheaterRules.cs" Link="Features/Theater/Domain/War/WarTheaterRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarRouteQueue.cs" Link="Features/Theater/Domain/War/WarRouteQueue.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/ColumnTrail.cs" Link="Features/Theater/Domain/War/ColumnTrail.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/GroupTactics.cs" Link="Features/Theater/Domain/War/GroupTactics.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/GroupLifecycle.cs" Link="Features/Theater/Domain/War/GroupLifecycle.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/GroupReports.cs" Link="Features/Theater/Domain/War/GroupReports.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/WarIntel.cs" Link="Features/Command/Domain/WarIntel.cs" />
+    <Compile Include="$(RepoSrc)/Features/Command/Domain/StrGeneralSeatModel.cs" Link="Features/Command/Domain/StrGeneralSeatModel.cs" />
+    <Compile Include="$(RepoSrc)/Features/Command/Domain/StrStaffReport.cs" Link="Features/Command/Domain/StrStaffReport.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/MapMath.cs" Link="Features/Command/Domain/MapMath.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioModels.cs" Link="Features/Mission/Domain/ScenarioModels.cs" />

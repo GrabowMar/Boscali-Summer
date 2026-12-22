@@ -36,9 +36,6 @@ internal static class PatchManifest
         "Aircraft.UserCode_RpcJettisonCanopy_1196305304",
         "GameManager.FinishGame",
         "CombatAI.ChooseHQTarget",
-        "AIPilotCombatModes.UseMissiles",
-        "AIPilotCombatModes.FlyToTarget",
-        "AIPilotCombatModes.RunEvadeMode",
         "DynamicMap.MapControls",
         "UnitMapIcon.ClickIcon",
         "MapIcon.UpdateColor",
@@ -320,7 +317,7 @@ internal static class WingLuckPatch
     {
         try
         {
-            if (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad"))
+            if (PilotTierState.Any || MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad"))
                 WingSurvivalPerks.BiasGuidance(__instance, ref aimPoint);
         }
         catch (Exception e) { PatchGuard.Report("Wing.Luck", e); }
@@ -548,43 +545,4 @@ internal static class WingTargetPatch
         }
         catch (Exception e) { PatchGuard.Report("Wing.TargetPostfix", e); }
     }
-}
-
-[HarmonyPatch]
-internal static class WingShotDisciplinePatch
-{
-    [HarmonyPrepare]
-    private static bool Prepare() => TargetMethod() != null;
-
-    [HarmonyTargetMethod]
-    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotCombatUseMissiles;
-
-    private static void Prefix(AIPilotCombatModes __instance, bool checkMode)
-    { if (MissionProfile.AllowsModule("wing") && !checkMode) try { WingService.HoldLongShot(__instance); } catch (Exception e) { PatchGuard.Report("Wing.HoldLongShot", e); } }
-}
-
-[HarmonyPatch]
-internal static class WingFlyOffNosePatch
-{
-    [HarmonyPrepare]
-    private static bool Prepare() => TargetMethod() != null;
-
-    [HarmonyTargetMethod]
-    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotCombatFlyToTarget;
-
-    private static void Postfix(AIPilotCombatModes __instance, bool checkMode)
-    { if (MissionProfile.AllowsModule("wing") && checkMode) try { WingService.FlyOffNose(__instance); } catch (Exception e) { PatchGuard.Report("Wing.FlyOffNose", e); } }
-}
-
-[HarmonyPatch]
-internal static class WingLastDitchPatch
-{
-    [HarmonyPrepare]
-    private static bool Prepare() => TargetMethod() != null;
-
-    [HarmonyTargetMethod]
-    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.AiPilotCombatRunEvadeMode;
-
-    private static void Postfix(AIPilotCombatModes __instance, ref GlobalPosition evadeDestination)
-    { if (MissionProfile.AllowsModule("wing")) try { WingService.LastDitch(__instance, ref evadeDestination); } catch (Exception e) { PatchGuard.Report("Wing.LastDitch", e); } }
 }

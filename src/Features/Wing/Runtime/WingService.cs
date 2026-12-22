@@ -271,6 +271,8 @@ internal sealed partial class WingService : IWingService
         m.Brain.Clearance = Math.Max(MinClearance, Clearance + m.Perks.ClearanceDelta);
         m.Brain.ReactionDelta = m.Perks.ReactionDelta;
         m.Brain.BreakRange = m.Perks.BreakRange;
+        m.Brain.Tier = effect > 0f ? PilotTiers.Of((int)pilot.Rank) : PilotTier.Pilot;
+        PilotTierState.Set(m.Aircraft, m.Brain.Tier);
         m.BasePerkRevision = BaseBenefitState.Revision;
     }
 

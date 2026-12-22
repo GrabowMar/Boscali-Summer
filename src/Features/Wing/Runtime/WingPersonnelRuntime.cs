@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using Random = UnityEngine.Random;
 using BoscaliSummer.Core.Ai.Chatter;
+using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
@@ -996,13 +997,15 @@ internal static class WingSurvivalPerks
 
     internal static void BiasGuidance(Missile missile, ref GlobalPosition aimPoint)
     {
-        if (aces.Count == 0 && !WingPilotRoster.AnyAssigned && !BaseBenefitState.AnyPerks) return;
+        if (aces.Count == 0 && !WingPilotRoster.AnyAssigned && !BaseBenefitState.AnyPerks && !PilotTierState.Any) return;
         if (missile == null || !missile.IsServer || !missile.LocalSim || missile.disabled ||
             !UnitRegistry.TryGetUnit(missile.targetID, out Unit target) || !(target is Aircraft aircraft) ||
             aircraft.disabled) return;
         WingPilot owned = PilotOf(aircraft);
         object flyer = owned != null ? owned : (object)aircraft;
-        if (!Has(aircraft, PilotPerk.Ghost) && !Has(aircraft, PilotPerk.NotchExpert)) return;
+        TierPilot tier = PilotTierState.Of(aircraft);
+        float miss = tier != null ? PilotTiers.Profile(tier.Tier).GuidanceMiss : 0f;
+        if (miss <= 0f && !Has(aircraft, PilotPerk.Ghost) && !Has(aircraft, PilotPerk.NotchExpert)) return;
         MissileRolls perMissile = rolls.GetValue(missile, _ => new MissileRolls());
         if (!perMissile.Offsets.TryGetValue(flyer, out Vector3 offset))
         {
@@ -1014,6 +1017,7 @@ internal static class WingSurvivalPerks
                 Math.Abs(Vector3.Dot(aircraft.rb.linearVelocity.normalized, direction.normalized)) < 0.258819f;
             float chance = PilotPerks.MissileErrorChance(Has(aircraft, PilotPerk.Ghost),
                 radar && beaming && Has(aircraft, PilotPerk.NotchExpert));
+            chance = 1f - (1f - chance) * (1f - miss);
             if (chance > 0f && Random.value < chance)
             {
                 Vector3 sideways = Vector3.Cross(direction.normalized, Vector3.up);

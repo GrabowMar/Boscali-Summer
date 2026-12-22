@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 using HarmonyLib;
+using NuclearOption.SavedMission;
+using RoadPathfinding;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
@@ -14,6 +16,9 @@ internal sealed partial class WarSpineService
 {
     private const int FactoryKeyLimit = 128;
     private const float CatalogScanIntervalSeconds = 4.0f;
+    private const int RoadSpots = 40;
+    private const float RoadSpacingM = 16f;
+    private const float RoadShoulderM = 8f;
 
     private readonly HashSet<int> idleFactories = new();
     private readonly Dictionary<string, float> factoryIntervals = new(StringComparer.Ordinal);
@@ -26,15 +31,24 @@ internal sealed partial class WarSpineService
     private readonly Dictionary<string, int> stockByKeyScratch = new Dictionary<string, int>(32, StringComparer.OrdinalIgnoreCase);
     private readonly List<string> candidateKeyScratch = new List<string>(32);
     private readonly Dictionary<int, Unit> liveUnitByPidScratch = new Dictionary<int, Unit>(256);
-    private readonly HashSet<int> ownedGroupPidScratch = new HashSet<int>();
-    private readonly Dictionary<byte, List<GroundVehicle>> strayBySideScratch = new Dictionary<byte, List<GroundVehicle>>(4);
-    private readonly List<GroundVehicle> clusterScratch = new List<GroundVehicle>(16);
+    /// <summary>Living vehicles in battle groups, by the last look at them and by the one before.</summary>
+    private HashSet<int> ownedPids = new HashSet<int>(256), lastOwnedPids = new HashSet<int>(256);
+    private readonly List<Stray> strays = new List<Stray>(256);
+    private readonly List<GroundVehicle> strayVehicles = new List<GroundVehicle>(256);
+    private readonly Dictionary<int, float> straySince = new Dictionary<int, float>(256);
+    private readonly List<int> clusterScratch = new List<int>(16);
     private readonly List<string> clusterKeyScratch = new List<string>(16);
-    private readonly List<bool> strayUsedScratch = new List<bool>(64);
-    private readonly Dictionary<byte, float> nextTrickleReinforceAt = new Dictionary<byte, float>(4);
+    private readonly int[] sideGroups = new int[MaxTrackedSides], sideVehicles = new int[MaxTrackedSides];
+    private readonly float[] nextPacketAt = new float[MaxTrackedSides], nextDeployAt = new float[MaxTrackedSides];
+    /// <summary>Since when the stock of a side covers a whole group; 0 when it does not.</summary>
+    private readonly float[] stockSince = new float[MaxTrackedSides];
+    /// <summary>Vehicles that are paid for and not on the map yet.</summary>
+    private readonly Queue<(BattleGroup Group, VehicleDefinition Def, FactionHQ Hq, float X, float Z, int Seed)> spawnQueue =
+        new Queue<(BattleGroup Group, VehicleDefinition Def, FactionHQ Hq, float X, float Z, int Seed)>(32);
     private float nextStrayAdoptAt;
     private float loadGroupRebindUntil;
     private int groupVehicleSerial = 1;
+    private NuclearOption.SavedMission.Mission stockScaledFor;
     private bool? hasProductionGate;
 
     private bool FactoryOrdersEnabled() =>
@@ -54,12 +68,16 @@ internal sealed partial class WarSpineService
         stockByKeyScratch.Clear();
         candidateKeyScratch.Clear();
         liveUnitByPidScratch.Clear();
-        ownedGroupPidScratch.Clear();
-        strayBySideScratch.Clear();
-        clusterScratch.Clear();
+        ownedPids.Clear();
+        lastOwnedPids.Clear();
+        strays.Clear();
+        strayVehicles.Clear();
+        straySince.Clear();
         clusterKeyScratch.Clear();
-        strayUsedScratch.Clear();
-        nextTrickleReinforceAt.Clear();
+        Array.Clear(nextPacketAt, 0, MaxTrackedSides);
+        Array.Clear(nextDeployAt, 0, MaxTrackedSides);
+        Array.Clear(stockSince, 0, MaxTrackedSides);
+        spawnQueue.Clear();
         nextStrayAdoptAt = 0f;
         loadGroupRebindUntil = 0f;
         groupVehicleSerial = 1;
@@ -259,6 +277,9 @@ internal sealed partial class WarSpineService
         if (totalMissing > 0 && hq.factionFunds < rushCostTotal)
             return new WarOrderResult(false, $"Need ${rushCostTotal:0.0}M funds for Rush Buy (have ${hq.factionFunds:0.0}M)");
 
+        if (!TryFindGroupSpawnPosition(resolvedDefs[0].Def, spawnZone.X, spawnZone.Z, 0, 0, out _, out _))
+            return new WarOrderResult(false, $"No clear terrain around {spawnZone.Name} to deploy {defTemplate.Label}");
+
         // Commit stockpile & emergency funds debit.
         for (int i = 0; i < resolvedDefs.Count; i++)
         {
@@ -269,42 +290,7 @@ internal sealed partial class WarSpineService
             hq.AddFunds(-rushCostTotal);
 
         int groupId = model.AllocateGroupId();
-        string groupName = WarBrigadeCatalog.BuildDefaultGroupName(template, sideCount + 1);
-
-        var spawnedPids = new List<int>(totalUnits);
-        float sumX = 0f, sumZ = 0f;
-        int slotIdx = 0;
-
-        for (int i = 0; i < resolvedDefs.Count; i++)
-        {
-            var entry = resolvedDefs[i];
-            for (int k = 0; k < entry.Count; k++)
-            {
-                if (!TryFindGroupSpawnPosition(spawnZone.X, spawnZone.Z, groupId * 17 + slotIdx, out GlobalPosition spawnPos))
-                {
-                    slotIdx++;
-                    continue;
-                }
-                string unitName = $"{groupName} #{++groupVehicleSerial}";
-                GroundVehicle gv = spawner.SpawnVehicle(
-                    entry.Def.unitPrefab, spawnPos, Quaternion.identity, Vector3.zero, hq, unitName, 1f, false, null);
-                if (gv != null && gv.persistentID.IsValid)
-                {
-                    spawnedPids.Add((int)gv.persistentID.Id);
-                    sumX += spawnPos.x;
-                    sumZ += spawnPos.z;
-                }
-                slotIdx++;
-            }
-        }
-
-        if (spawnedPids.Count == 0)
-        {
-            for (int i = 0; i < resolvedDefs.Count; i++)
-                if (resolvedDefs[i].FromStock > 0) hq.ModifyUnitSupply(resolvedDefs[i].Def, resolvedDefs[i].FromStock);
-            if (rushCostTotal > 0f) hq.AddFunds(rushCostTotal);
-            return new WarOrderResult(false, $"No clear terrain around {spawnZone.Name} to deploy {defTemplate.Label}");
-        }
+        string groupName = model.NewGroupName(side, template);
 
         Front assignedFront = assignFrontId > 0 ? WarOrders.FindSideFront(model, side, assignFrontId) : null;
         WarGroupMission mission = assignedFront != null
@@ -314,9 +300,6 @@ internal sealed partial class WarSpineService
             mission = WarGroupMission.Reserve;
 
         int frontSlotIndex = assignedFront != null ? model.AssignStickyFrontSlot(assignedFront.Id, side, groupId) : -1;
-        float cx = sumX / spawnedPids.Count;
-        float cz = sumZ / spawnedPids.Count;
-
         var group = new BattleGroup(
             groupId,
             side,
@@ -328,20 +311,28 @@ internal sealed partial class WarSpineService
             mission: mission,
             stance: WarGroupStance.Balanced,
             readiness: 1f,
-            aliveCount: spawnedPids.Count,
+            aliveCount: 0,
             maxCount: totalUnits,
-            x: cx,
-            z: cz,
+            x: spawnZone.X,
+            z: spawnZone.Z,
             headingDeg: 0f,
-            leaderUnitId: spawnedPids[0],
+            leaderUnitId: 0,
             isAutoAdopted: false,
             isSettledHold: false,
             spottedByMask: 0,
-            unitIds: spawnedPids.ToArray());
+            unitIds: Array.Empty<int>())
+        {
+            PendingSpawns = totalUnits,
+        };
         model.UpsertGroup(group, topologyChange: assignedFront != null);
 
+        int seed = groupId * 17;
+        for (int i = 0; i < resolvedDefs.Count; i++)
+            for (int k = 0; k < resolvedDefs[i].Count; k++)
+                spawnQueue.Enqueue((group, resolvedDefs[i].Def, hq, spawnZone.X, spawnZone.Z, seed++));
+
         string costNote = rushCostTotal > 0f ? $" (Rush ${rushCostTotal:0.0}M)" : " (from stockpile)";
-        return new WarOrderResult(true, $"Deployed {groupName} ({spawnedPids.Count}/{totalUnits}) at {spawnZone.Name}{costNote}");
+        return new WarOrderResult(true, $"Deploying {groupName} ({totalUnits} vehicles) at {spawnZone.Name}{costNote}");
     }
 
     // PHASE-2C-REMOVE: legacy brigade template reader kept for Phase 2b parallel compilation.
@@ -391,12 +382,68 @@ internal sealed partial class WarSpineService
         byte side, WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) =>
         DeployGroupHost(side, WarBrigadeCatalog.MapLegacyTemplate(template), spawnZoneId, assignFrontId, allowEmergencyBuy);
 
+    /// <summary>Puts at most one ordered vehicle on the map per frame.</summary>
+    private void StepSpawnQueue()
+    {
+        if (spawnQueue.Count > 0) PlaceOrderedVehicle();
+    }
+
+    /// <summary>Puts all of them on the map at once: a save knows only what stands there.</summary>
+    internal void FlushSpawnQueue()
+    {
+        while (spawnQueue.Count > 0) PlaceOrderedVehicle();
+    }
+
+    /// <summary>Goes back to stock when its group is gone or there is no room.</summary>
+    private void PlaceOrderedVehicle()
+    {
+        (BattleGroup g, VehicleDefinition def, FactionHQ hq, float x, float z, int seed) = spawnQueue.Dequeue();
+        if (--g.PendingSpawns == 0) model.MarkCountersDirty(); // not for each vehicle: an open STR panel redraws every time
+        if (hq == null) return;
+        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+        if (spawner != null && spawner.IsServer && ReferenceEquals(model.FindGroup(g.Id), g) &&
+            TryFindGroupSpawnPosition(def, x, z, seed, g.UnitIds.Length, out GlobalPosition pos, out Quaternion facing))
+        {
+            GroundVehicle gv = spawner.SpawnVehicle(
+                def.unitPrefab, pos, facing, Vector3.zero, hq, $"{g.Name} #{++groupVehicleSerial}", 1f, false, null);
+            if (gv != null && gv.persistentID.IsValid)
+            {
+                AddToGroup(g, (int)gv.persistentID.Id);
+                return;
+            }
+        }
+        hq.ModifyUnitSupply(def, 1);
+    }
+
+    private void AddToGroup(BattleGroup g, int pid)
+    {
+        var grown = new int[g.UnitIds.Length + 1];
+        Array.Copy(g.UnitIds, grown, g.UnitIds.Length);
+        grown[g.UnitIds.Length] = pid;
+        g.UnitIds = grown;
+        g.AliveCount++;
+        g.MaxCount = Math.Max(g.MaxCount, grown.Length);
+        g.EmptySinceGameTime = -1f;
+        if (g.LeaderUnitId == 0) g.LeaderUnitId = pid;
+        ownedPids.Add(pid);
+        straySince.Remove(pid);
+    }
+
     private void TickGroupLifecycle(float now, IReadOnlyList<Unit> sharedUnits)
     {
         if (!GameAccess.IsServer() || !model.HasGraph) return;
 
+        ScaleStockToArmySize();
+        if (nextStrayAdoptAt == 0f && loadGroupRebindUntil > 0f)
+        {
+            // A save has just brought its groups back: let go of the vehicles that had formed new ones before that.
+            for (int i = model.Groups.Count - 1; i >= 0; i--)
+                if (model.Groups[i].IsAutoAdopted && !model.Groups[i].Restored) model.RemoveGroup(model.Groups[i].Id);
+        }
+
         liveUnitByPidScratch.Clear();
-        ownedGroupPidScratch.Clear();
+        (ownedPids, lastOwnedPids) = (lastOwnedPids, ownedPids);
+        ownedPids.Clear();
         IReadOnlyList<Unit> all = sharedUnits ?? UnitRegistry.allUnits;
         if (all != null)
         {
@@ -409,6 +456,7 @@ internal sealed partial class WarSpineService
         }
 
         // 1. Reconcile alive units, centroids, empty-dissolve timers, and needed replacement keys for all Battle Groups.
+        bool steered = steerer != null && steerer.SteeringEnabled;
         bool anyGroupCountChanged = false;
         for (int i = model.Groups.Count - 1; i >= 0; i--)
         {
@@ -424,7 +472,7 @@ internal sealed partial class WarSpineService
                 if (liveUnitByPidScratch.TryGetValue(pid, out Unit u) && u != null && !u.disabled)
                 {
                     alive++;
-                    ownedGroupPidScratch.Add(pid);
+                    ownedPids.Add(pid);
                     GlobalPosition pos = u.GlobalPosition();
                     if (float.IsFinite(pos.x) && float.IsFinite(pos.z))
                     {
@@ -457,16 +505,16 @@ internal sealed partial class WarSpineService
                 }
             }
 
-            if (alive == 0)
+            if (alive == 0 && g.PendingSpawns == 0)
             {
-                if (g.IsAutoAdopted)
+                if (g.Restored && now <= loadGroupRebindUntil)
+                {
+                    g.EmptySinceGameTime = -1f;
+                }
+                else if (g.IsAutoAdopted)
                 {
                     model.RemoveGroup(g.Id);
                     continue;
-                }
-                if (now <= loadGroupRebindUntil)
-                {
-                    g.EmptySinceGameTime = -1f;
                 }
                 else if (g.EmptySinceGameTime < 0f)
                 {
@@ -488,27 +536,76 @@ internal sealed partial class WarSpineService
                 g.AliveCount = alive;
                 anyGroupCountChanged = true;
             }
-            if (alive > 0)
+            if (alive > 0 && !steered) // else the steerer says where the group is: without those still on their way to it
             {
                 g.X = sumX / alive;
                 g.Z = sumZ / alive;
             }
 
-            UpdateGroupNeededKeys(g);
+            if (model.StandsAtPosts(g)) g.MaxCount = Math.Max(1, alive); // nobody takes the place of a base defence
+            else if (model.LeftPosts(g)) ReleasePosts(g);
+            if (g.PendingSpawns == 0) UpdateGroupNeededKeys(g);
         }
 
         if (anyGroupCountChanged)
             model.MarkCountersDirty();
 
-        // 2. Trickle-reinforce damaged persistent Battle Groups from faction vehicle stockpile.
-        TrickleReinforceGroups(now);
+        foreach (int pid in lastOwnedPids)
+            if (!ownedPids.Contains(pid) && liveUnitByPidScratch.TryGetValue(pid, out Unit u) && u is GroundVehicle gv)
+                LetGo(gv);
 
-        // 3. Periodically spatially-cluster stray friendly ground vehicles (<= 2.4 km) into Battle Groups.
+        // 2. Reinforce the neediest Battle Group of each side from its vehicle stockpile.
+        SendPackets(now);
+
+        // 3. Periodically bring stray vehicles into Battle Groups, join up remnants and raise new groups from stock.
         if (now >= nextStrayAdoptAt && all != null)
         {
             nextStrayAdoptAt = now + 6f;
-            AutoAdoptStrayGroundUnits(all, now);
+            AdoptStrays(all, now);
+            MergeRemnants();
+            DeployFromStock(now);
         }
+    }
+
+    /// <summary>Once per mission, right after its stock is loaded; a save holds what was left of it. Not in the mission file: the
+    /// built missions are kept until the game closes, and would keep the size with them.</summary>
+    private void ScaleStockToArmySize()
+    {
+        if (MissionManager.CurrentMission == null || ReferenceEquals(MissionManager.CurrentMission, stockScaledFor)) return;
+        stockScaledFor = MissionManager.CurrentMission;
+        float extra = TheaterOpsSettings.ArmySize - 1f;
+        var headquarters = FactionRegistry.GetAllHQs();
+        if (extra == 0f || headquarters == null || BattleSaves.IsSave(MissionManager.CurrentMission)) return;
+        foreach (FactionHQ hq in headquarters)
+        {
+            if (hq == null) continue;
+            foreach (KeyValuePair<VehicleDefinition, FactionHQ.RuntimeSupply> stock in
+                new List<KeyValuePair<VehicleDefinition, FactionHQ.RuntimeSupply>>(hq.VehicleSupply))
+                hq.ModifyUnitSupply(stock.Key, Mathf.RoundToInt(stock.Value.Count * extra));
+        }
+    }
+
+    /// <summary>The mission put it on hold to guard this place. Its scripted columns are on hold too, but have a way to go.</summary>
+    private static bool IsMissionPost(GroundVehicle gv) =>
+        gv.GetHoldPosition() && gv.SavedUnit is SavedVehicle { holdPosition: true } saved &&
+        (saved.waypoints == null || saved.waypoints.Count == 0);
+
+    /// <summary>A garrison that has a new task or has lost its town: from now on it gets replacements, and its vehicles
+    /// are not taken for base defences again, wherever they halt.</summary>
+    private void ReleasePosts(BattleGroup g)
+    {
+        g.MaxCount = Math.Max(g.AliveCount, WarBrigadeCatalog.GetGroupTotalUnitCount(
+            g.Template, g.Side, IsPrimevaFaction(g.Side, FindHqForSide(g.Side))));
+        for (int i = 0; i < g.UnitIds.Length; i++)
+            if (liveUnitByPidScratch.TryGetValue(g.UnitIds[i], out Unit u) && u.SavedUnit is SavedVehicle saved)
+                saved.holdPosition = false;
+    }
+
+    /// <summary>The steerer puts vehicles in place on hold. One that leaves its group has to be able to drive again.</summary>
+    private static void LetGo(GroundVehicle gv)
+    {
+        if (gv.GetHoldPosition() && !gv.GetHoldOrderedByPlayer() && !IsMissionPost(gv))
+            GroundControlBridge.TryWakeUnit(gv.persistentID, clearHoldPosition: true);
     }
 
     private void UpdateGroupNeededKeys(BattleGroup g)
@@ -543,223 +640,246 @@ internal sealed partial class WarSpineService
             for (int n = 0; n < need && candidateKeyScratch.Count < missing; n++)
                 candidateKeyScratch.Add(slots[s].JsonKey);
         }
-        g.NeededVehicleKeys = candidateKeyScratch.Count > 0 ? candidateKeyScratch.ToArray() : Array.Empty<string>();
+        bool same = candidateKeyScratch.Count == g.NeededVehicleKeys.Length;
+        for (int i = 0; i < candidateKeyScratch.Count && same; i++)
+            same = ReferenceEquals(candidateKeyScratch[i], g.NeededVehicleKeys[i]);
+        if (!same) g.NeededVehicleKeys = candidateKeyScratch.ToArray();
     }
 
-    private void TrickleReinforceGroups(float now)
+    /// <summary>Sends each side's neediest group a few vehicles at once, out of the stock and by way of the nearest own town.</summary>
+    private void SendPackets(float now)
     {
-        Spawner spawner = NetworkSceneSingleton<Spawner>.i;
-        if (spawner == null || !spawner.IsServer) return;
-
-        for (int i = 0; i < model.Groups.Count; i++)
+        for (byte side = 1; side < MaxTrackedSides; side++)
         {
-            BattleGroup g = model.Groups[i];
-            if (g.AliveCount >= g.MaxCount || g.UnitIds.Length >= WarRules.MaxVehiclesPerGroup || g.NeededVehicleKeys.Length == 0)
-                continue;
-            if (nextTrickleReinforceAt.TryGetValue(g.Side, out float due) && now < due)
-                continue;
-
-            FactionHQ hq = FindHqForSide(g.Side);
-            if (hq == null) continue;
-
-            VehicleDefinition chosenDef = null;
-            for (int k = 0; k < g.NeededVehicleKeys.Length; k++)
+            if (now < nextPacketAt[side]) continue;
+            FactionHQ hq = null;
+            BattleGroup neediest = null;
+            Zone from = null;
+            for (int i = 0; i < model.Groups.Count; i++)
             {
-                VehicleDefinition cand = FindVehicleDefByKey(g.NeededVehicleKeys[k]);
-                if (cand != null && !cand.disabled && cand.unitPrefab != null && hq.GetUnitSupply(cand) > 0)
-                {
-                    chosenDef = cand;
-                    break;
-                }
+                BattleGroup g = model.Groups[i];
+                if (g.Side != side || !GroupLifecycle.WantsPacket(g) ||
+                    (neediest != null && !GroupLifecycle.GoesFirst(g, neediest, generalAi.IsPlayerSeated(side)))) continue;
+                if (hq == null) hq = FindHqForSide(side);
+                if (hq == null) break;
+                Zone town = OwnZoneWithin(side, g.X, g.Z, GroupLifecycle.PacketReachM, quiet: true);
+                if (town == null || !AnyNeededInStock(g, hq)) continue;
+                neediest = g;
+                from = town;
             }
-            if (chosenDef == null) continue;
+            if (neediest == null) continue;
 
-            Zone staging = FindGroupReinforceZone(g);
-            if (staging == null || !TryFindGroupSpawnPosition(staging.X, staging.Z, g.Id * 31 + g.AliveCount, out GlobalPosition pos))
-                continue;
-
-            hq.ModifyUnitSupply(chosenDef, -1);
-            GroundVehicle gv = spawner.SpawnVehicle(
-                chosenDef.unitPrefab, pos, Quaternion.identity, Vector3.zero, hq, $"{g.Name} #{++groupVehicleSerial}", 1f, false, null);
-            if (gv == null || !gv.persistentID.IsValid)
+            nextPacketAt[side] = now + GroupLifecycle.PacketEveryS;
+            string[] keys = neediest.NeededVehicleKeys;
+            int room = Math.Min(GroupLifecycle.PacketSize, WarRules.MaxVehiclesPerGroup - neediest.UnitIds.Length);
+            for (int k = 0; k < keys.Length && neediest.PendingSpawns < room; k++)
             {
-                hq.ModifyUnitSupply(chosenDef, 1);
-                continue;
+                VehicleDefinition def = StockedVehicle(keys[k], hq);
+                if (def == null) continue;
+                hq.ModifyUnitSupply(def, -1);
+                spawnQueue.Enqueue((neediest, def, hq, from.X, from.Z, neediest.Id * 31 + neediest.UnitIds.Length + neediest.PendingSpawns));
+                neediest.PendingSpawns++;
             }
-
-            int pid = (int)gv.persistentID.Id;
-            var grown = new int[g.UnitIds.Length + 1];
-            Array.Copy(g.UnitIds, grown, g.UnitIds.Length);
-            grown[g.UnitIds.Length] = pid;
-            g.UnitIds = grown;
-            g.AliveCount = grown.Length;
-            g.EmptySinceGameTime = -1f;
-            if (g.LeaderUnitId == 0) g.LeaderUnitId = pid;
-            ownedGroupPidScratch.Add(pid);
-            nextTrickleReinforceAt[g.Side] = now + 15f;
-            model.MarkCountersDirty();
         }
     }
 
-    private void AutoAdoptStrayGroundUnits(IReadOnlyList<Unit> allUnits, float now)
+    private static bool AnyNeededInStock(BattleGroup g, FactionHQ hq)
     {
-        foreach (List<GroundVehicle> list in strayBySideScratch.Values)
-            list.Clear();
+        string[] keys = g.NeededVehicleKeys;
+        for (int k = 0; k < keys.Length; k++)
+            if ((k == 0 || !ReferenceEquals(keys[k], keys[k - 1])) && StockedVehicle(keys[k], hq) != null) return true;
+        return false;
+    }
 
-        float clusterRadiusSq = WarRules.AutoAdoptClusterRadiusM * WarRules.AutoAdoptClusterRadiusM;
-        bool allowEmptyRestoreMerge = now <= loadGroupRebindUntil;
-        bool anyMerged = false;
+    private static VehicleDefinition StockedVehicle(string key, FactionHQ hq)
+    {
+        VehicleDefinition def = FindVehicleDefByKey(key);
+        return def != null && !def.disabled && def.unitPrefab != null && hq.GetUnitSupply(def) > 0 ? def : null;
+    }
 
+    private void AdoptStrays(IReadOnlyList<Unit> allUnits, float now)
+    {
+        strays.Clear();
+        strayVehicles.Clear();
+        Array.Clear(sideVehicles, 0, MaxTrackedSides);
         for (int i = 0; i < allUnits.Count; i++)
         {
             if (allUnits[i] is not GroundVehicle gv || gv == null || gv.disabled || gv.NetworkHQ == null) continue;
+            byte side = sideMap.SideOf(gv.NetworkHQ);
+            if (side == 0 || side >= MaxTrackedSides) continue;
+            sideVehicles[side]++;
             if (gv.UnitCommand == null || !gv.persistentID.IsValid || gv.IsSlung()) continue;
             if (UnitControlState.IsUnitPossessed(gv.persistentID)) continue;
-            int pid = (int)gv.persistentID.Id;
-            if (ownedGroupPidScratch.Contains(pid)) continue;
+            if (ownedPids.Contains((int)gv.persistentID.Id)) continue;
             if (supplyLogistics.IsConvoyVehicle(gv.GetInstanceID())) continue;
             if (generalTransit.IsGeneralUnit(gv) || SupportFrontState.IsOpsUnit(gv)) continue;
             if (gv.definition != null && WarBrigadeCatalog.IsExcludedVehicle(gv.definition.jsonKey)) continue;
-
-            byte side = sideMap.SideOf(gv.NetworkHQ);
-            if (side == 0) continue;
-
-            // 1. Prefer merging strays into an existing same-side Battle Group within 2.4 km that has room (< 16 vehicles).
-            // During post-load grace window, also allow rebinding live vehicles into restored empty Battle Groups.
             GlobalPosition pos = gv.GlobalPosition();
             if (!float.IsFinite(pos.x) || !float.IsFinite(pos.z)) continue;
 
-            BattleGroup mergeTarget = null;
-            float bestD2 = clusterRadiusSq;
-            for (int gIdx = 0; gIdx < model.Groups.Count; gIdx++)
+            int post = 0;
+            if (IsMissionPost(gv))
             {
-                BattleGroup existing = model.Groups[gIdx];
-                if (existing.Side != side || existing.UnitIds.Length >= WarRules.MaxVehiclesPerGroup)
-                    continue;
-                if (existing.AliveCount <= 0 && (!allowEmptyRestoreMerge || existing.IsAutoAdopted))
-                    continue;
-                float dx = existing.X - pos.x;
-                float dz = existing.Z - pos.z;
-                float d2 = dx * dx + dz * dz;
-                if (d2 <= bestD2)
-                {
-                    bestD2 = d2;
-                    mergeTarget = existing;
-                }
+                Zone town = OwnZoneWithin(side, pos.x, pos.z, GroupLifecycle.PostToTownM);
+                if (town == null) continue;
+                post = town.Id;
             }
-
-            if (mergeTarget != null)
-            {
-                var grown = new int[mergeTarget.UnitIds.Length + 1];
-                Array.Copy(mergeTarget.UnitIds, grown, mergeTarget.UnitIds.Length);
-                grown[mergeTarget.UnitIds.Length] = pid;
-                mergeTarget.UnitIds = grown;
-                mergeTarget.AliveCount = grown.Length;
-                mergeTarget.EmptySinceGameTime = -1f;
-                if (mergeTarget.LeaderUnitId == 0) mergeTarget.LeaderUnitId = pid;
-                if (mergeTarget.MaxCount < grown.Length) mergeTarget.MaxCount = grown.Length;
-                ownedGroupPidScratch.Add(pid);
-                anyMerged = true;
-                continue;
-            }
-
-            if (!strayBySideScratch.TryGetValue(side, out List<GroundVehicle> bucket))
-            {
-                bucket = new List<GroundVehicle>(16);
-                strayBySideScratch[side] = bucket;
-            }
-            bucket.Add(gv);
+            // Anything else on hold belongs to a player or to another system, such as event units.
+            else if (gv.GetHoldPosition() && gv.SavedUnit is not SavedVehicle { holdPosition: true }) continue;
+            strays.Add(new Stray { X = pos.x, Z = pos.z, Side = side, Post = post });
+            strayVehicles.Add(gv);
         }
 
-        if (anyMerged)
+        Array.Clear(sideGroups, 0, MaxTrackedSides);
+        for (int i = 0; i < model.Groups.Count; i++)
+            if (model.Groups[i].Side < MaxTrackedSides) sideGroups[model.Groups[i].Side]++;
+
+        // 1. Join a Battle Group close by. After a load, the groups of the save take back what stood around them.
+        bool anyJoined = false;
+        for (int i = 0; i < strays.Count; i++)
+            if (strays[i].Post == 0) anyJoined |= TryJoinGroup(i, GroupLifecycle.JoinM, now);
+
+        // 2. Form new Battle Groups. Base defences form garrisons that stay at their posts.
+        for (int seed = 0; seed < strays.Count; seed++)
+        {
+            Stray first = strays[seed];
+            if (first.Taken || sideGroups[first.Side] >= WarRules.MaxGroupsPerSide) continue;
+            GroupLifecycle.Cluster(strays, seed, clusterScratch);
+            if (clusterScratch.Count < (sideGroups[first.Side] == 0 && first.Post == 0 ? 2 : WarRules.MinAutoAdoptClusterSize)) continue;
+
+            var ids = new int[clusterScratch.Count];
+            float x = 0f, z = 0f;
+            clusterKeyScratch.Clear();
+            for (int k = 0; k < ids.Length; k++)
+            {
+                Stray s = strays[clusterScratch[k]];
+                GroundVehicle gv = strayVehicles[clusterScratch[k]];
+                ids[k] = (int)gv.persistentID.Id;
+                x += s.X / ids.Length;
+                z += s.Z / ids.Length;
+                if (gv.definition != null) clusterKeyScratch.Add(gv.definition.jsonKey);
+            }
+            int zoneId = first.Post != 0 ? first.Post : FindNearestFriendlyZoneId(first.Side, x, z);
+            WarGroupTemplate template = WarBrigadeCatalog.ClassifyGroupTemplateFromKeys(clusterKeyScratch);
+            if (model.AutoAdoptCluster(first.Side, ids, x, z, zoneId, template, atPosts: first.Post != 0) == null) continue;
+            sideGroups[first.Side]++;
+            for (int k = 0; k < ids.Length; k++)
+            {
+                Take(clusterScratch[k]);
+                ownedPids.Add(ids[k]);
+                straySince.Remove(ids[k]);
+            }
+        }
+
+        // 3. Who has been alone for long joins a group further away.
+        for (int i = 0; i < strays.Count; i++)
+        {
+            if (strays[i].Taken || strays[i].Post != 0) continue;
+            int pid = (int)strayVehicles[i].persistentID.Id;
+            if (!straySince.TryGetValue(pid, out float since)) straySince[pid] = now;
+            else if (now - since > GroupLifecycle.LoneStrayS) anyJoined |= TryJoinGroup(i, GroupLifecycle.LoneStrayReachM, now);
+        }
+
+        if (anyJoined)
         {
             model.SyncGroupLinksToFronts();
             model.MarkCountersDirty();
         }
+    }
 
-        // 2. Greedily cluster remaining unassigned strays within <= 2.4 km into 4-16 vehicle macro Battle Groups.
-        foreach (KeyValuePair<byte, List<GroundVehicle>> kv in strayBySideScratch)
+    private bool TryJoinGroup(int stray, float reachM, float now)
+    {
+        Stray s = strays[stray];
+        int upTo = sideGroups[s.Side] >= WarRules.MaxGroupsPerSide ? WarRules.MaxVehiclesPerGroup : GroupLifecycle.JoinUpTo;
+        BattleGroup g = GroupLifecycle.NearestWithRoom(model, s.Side, s.X, s.Z, reachM, upTo, rebinding: now <= loadGroupRebindUntil);
+        if (g == null) return false;
+        AddToGroup(g, (int)strayVehicles[stray].persistentID.Id);
+        Take(stray);
+        return true;
+    }
+
+    private void Take(int stray)
+    {
+        Stray s = strays[stray];
+        s.Taken = true;
+        strays[stray] = s;
+    }
+
+    /// <summary>Two worn-down groups of a side that stand close together go on as one.</summary>
+    private void MergeRemnants()
+    {
+        for (byte side = 1; side < MaxTrackedSides; side++)
         {
-            byte side = kv.Key;
-            List<GroundVehicle> bucket = kv.Value;
-            int n = bucket.Count;
-            if (n == 0) continue;
-
-            int sideGroupCount = 0;
-            for (int gIdx = 0; gIdx < model.Groups.Count; gIdx++)
-                if (model.Groups[gIdx].Side == side) sideGroupCount++;
-            if (sideGroupCount >= WarRules.MaxGroupsPerSide) continue;
-
-            strayUsedScratch.Clear();
-            for (int i = 0; i < n; i++) strayUsedScratch.Add(false);
-
-            for (int seed = 0; seed < n && sideGroupCount < WarRules.MaxGroupsPerSide; seed++)
-            {
-                if (strayUsedScratch[seed]) continue;
-                GroundVehicle seedGv = bucket[seed];
-                GlobalPosition seedPos = seedGv.GlobalPosition();
-
-                clusterScratch.Clear();
-                clusterKeyScratch.Clear();
-                clusterScratch.Add(seedGv);
-                if (seedGv.definition != null && !string.IsNullOrEmpty(seedGv.definition.jsonKey))
-                    clusterKeyScratch.Add(seedGv.definition.jsonKey);
-                strayUsedScratch[seed] = true;
-
-                for (int cand = seed + 1; cand < n && clusterScratch.Count < WarRules.MaxVehiclesPerGroup; cand++)
-                {
-                    if (strayUsedScratch[cand]) continue;
-                    GroundVehicle other = bucket[cand];
-                    GlobalPosition opos = other.GlobalPosition();
-                    float dx = opos.x - seedPos.x;
-                    float dz = opos.z - seedPos.z;
-                    if (dx * dx + dz * dz <= clusterRadiusSq)
-                    {
-                        clusterScratch.Add(other);
-                        if (other.definition != null && !string.IsNullOrEmpty(other.definition.jsonKey))
-                            clusterKeyScratch.Add(other.definition.jsonKey);
-                        strayUsedScratch[cand] = true;
-                    }
-                }
-
-                int minSize = sideGroupCount == 0 ? 2 : WarRules.MinAutoAdoptClusterSize;
-                if (clusterScratch.Count < minSize) continue;
-
-                var ids = new int[clusterScratch.Count];
-                float sumX = 0f, sumZ = 0f;
-                for (int k = 0; k < clusterScratch.Count; k++)
-                {
-                    GroundVehicle gv = clusterScratch[k];
-                    int pid = (int)gv.persistentID.Id;
-                    ids[k] = pid;
-                    ownedGroupPidScratch.Add(pid);
-                    GlobalPosition gp = gv.GlobalPosition();
-                    sumX += gp.x;
-                    sumZ += gp.z;
-                }
-
-                float cx = sumX / clusterScratch.Count;
-                float cz = sumZ / clusterScratch.Count;
-                int zoneId = FindNearestFriendlyZoneId(side, cx, cz);
-                WarGroupTemplate template = WarBrigadeCatalog.ClassifyGroupTemplateFromKeys(clusterKeyScratch);
-                if (model.AutoAdoptCluster(side, ids, cx, cz, zoneId, template) != null)
-                    sideGroupCount++;
-            }
+            if (!GroupLifecycle.FindRemnants(model, side, generalAi.IsPlayerSeated(side), out BattleGroup into, out BattleGroup from)) continue;
+            for (int i = 0; i < from.UnitIds.Length; i++) // on hold, they would count as base defences in their new group
+                if (liveUnitByPidScratch.TryGetValue(from.UnitIds[i], out Unit u) && u is GroundVehicle gv) LetGo(gv);
+            GroupLifecycle.Merge(model, into, from);
         }
     }
 
-    private Zone FindGroupReinforceZone(BattleGroup g)
+    /// <summary>A side without a player in command raises a group behind its neediest front when the stock has covered one for a while.</summary>
+    private void DeployFromStock(float now)
     {
-        if (g.FrontId > 0)
+        for (byte side = 1; side < MaxTrackedSides; side++)
         {
-            Front fr = WarOrders.FindSideFront(model, g.Side, g.FrontId);
-            if (fr != null && model.TryGetZone(fr.HqZoneId, out Zone hqZ) && hqZ.Owner == g.Side)
-                return hqZ;
+            Front front = generalAi.IsPlayerSeated(side) ? null : GroupLifecycle.NeediestFront(model, side);
+            FactionHQ hq = front != null ? FindHqForSide(side) : null;
+            WarGroupTemplate? next = hq != null ? GroupLifecycle.NextTemplate(model, side, TemplatesInStock(side, hq)) : null;
+            if (next == null) stockSince[side] = 0f;
+            else if (stockSince[side] == 0f) stockSince[side] = now;
+            if (next == null || now - stockSince[side] < GroupLifecycle.StockReadyS || now < nextDeployAt[side]) continue;
+
+            int size = WarBrigadeCatalog.GetGroupTotalUnitCount(next.Value, side, IsPrimevaFaction(side, hq));
+            if (sideGroups[side] >= WarRules.MaxGroupsPerSide ||
+                sideVehicles[side] + size > GroupLifecycle.VehiclesPerSide * TheaterOpsSettings.ArmySize) continue;
+            nextDeployAt[side] = now + GroupLifecycle.DeployEveryS;
+            WarOrderResult result = DeployGroupHost(
+                side, next.Value, GroupLifecycle.RearZone(model, front), assignFrontId: 0, allowEmergencyBuy: false);
+            if (result.Accepted)
+            {
+                BattleGroup raised = model.Groups[model.Groups.Count - 1];
+                // Air defence too waits for the general to give it a place; on a front it would count as part of the attack there.
+                raised.Mission = WarGroupMission.Reserve;
+                raised.IsAutoAdopted = true;
+            }
+            logger?.LogInfo("[War] " + result.CausalSentence);
         }
-        if (g.TargetZoneId > 0 && model.TryGetZone(g.TargetZoneId, out Zone tz) && tz.Owner == g.Side)
-            return tz;
-        int nearest = FindNearestFriendlyZoneId(g.Side, g.X, g.Z);
-        return nearest != 0 && model.TryGetZone(nearest, out Zone nz) ? nz : null;
+    }
+
+    /// <summary>The kinds of group, a bit for each, that the stock covers in full.</summary>
+    private int TemplatesInStock(byte side, FactionHQ hq)
+    {
+        bool isPrimeva = IsPrimevaFaction(side, hq);
+        int covered = 0;
+        for (int t = 0; t < WarBrigadeCatalog.GroupTemplateCount; t++)
+        {
+            WarBrigadeSlotDef[] slots = WarBrigadeCatalog.GetGroupSlots((WarGroupTemplate)t, side, isPrimeva);
+            bool all = true;
+            for (int i = 0; i < slots.Length && all; i++)
+            {
+                VehicleDefinition def = ResolveGroupVehicleDef(slots[i], (WarGroupTemplate)t, side, isPrimeva);
+                all = def == null || hq.GetUnitSupply(def) >= slots[i].Count;
+            }
+            if (all) covered |= 1 << t;
+        }
+        return covered;
+    }
+
+    /// <summary>The nearest own town within reach; <paramref name="quiet"/> leaves out those the enemy is at.</summary>
+    private Zone OwnZoneWithin(byte side, float x, float z, float reachM, bool quiet = false)
+    {
+        Zone nearest = null;
+        float best = reachM * reachM;
+        for (int i = 0; i < model.Zones.Count; i++)
+        {
+            Zone zone = model.Zones[i];
+            float dx = zone.X - x, dz = zone.Z - z, d2 = dx * dx + dz * dz;
+            if (zone.Owner != side || d2 > best) continue;
+            if (quiet && (zone.CandidateOwner != 0 || KnownEnemyPower(side, zone.X, zone.Z, GroupLifecycle.QuietM) > 0f)) continue;
+            best = d2;
+            nearest = zone;
+        }
+        return nearest;
     }
 
     private int FindNearestFriendlyZoneId(byte side, float x, float z)
@@ -828,16 +948,22 @@ internal sealed partial class WarSpineService
         return null;
     }
 
-    private static bool TryFindGroupSpawnPosition(float centerX, float centerZ, int seed, out GlobalPosition pos)
+    /// <summary>
+    /// The first clear spot on the shoulders of the road nearest to the centre, where a group forms up nose to tail;
+    /// then a clear one around that place, or else a dry one.
+    /// </summary>
+    private static bool TryFindGroupSpawnPosition(
+        VehicleDefinition def, float centerX, float centerZ, int seed, int placed, out GlobalPosition pos, out Quaternion facing)
     {
         pos = default;
+        facing = Quaternion.identity;
         if (!float.IsFinite(centerX) || !float.IsFinite(centerZ)) return false;
 
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
         float anchorX = centerX;
         float anchorZ = centerZ;
         if (level != null && level.roadNetwork != null &&
-            level.roadNetwork.TryGetNearestPoint(new GlobalPosition(centerX, 0f, centerZ), out GlobalPosition roadPt, out _, out _))
+            level.roadNetwork.TryGetNearestPoint(new GlobalPosition(centerX, 0f, centerZ), out GlobalPosition roadPt, out _, out Road road))
         {
             float rdx = roadPt.x - centerX;
             float rdz = roadPt.z - centerZ;
@@ -845,21 +971,87 @@ internal sealed partial class WarSpineService
             {
                 anchorX = roadPt.x;
                 anchorZ = roadPt.z;
+                int from = road.points.IndexOf(roadPt);
+                for (int spot = placed; spot < placed + RoadSpots; spot++)
+                {
+                    bool back = (spot & 2) != 0;
+                    if (!TryAlongRoad(road, from, (8f + spot / 4 * RoadSpacingM) * (back ? -1f : 1f), out Vector3 at, out Vector3 along)) continue;
+                    if (back) along = -along;
+                    Vector3 side = new Vector3(along.z, 0f, -along.x) * (RoadShoulderM + 0.5f * def.width);
+                    if (!GroundPlacement.TryStand(def, (spot & 1) == 0 ? at + side : at - side, along, out Vector3 free, out facing)) continue;
+                    pos = free.ToGlobalPosition();
+                    return true;
+                }
             }
         }
 
+        bool dry = false;
         for (int attempt = 0; attempt < 10; attempt++)
         {
             float angle = ((seed * 2.39996f) + attempt * 0.6283f);
             float radius = 32f + (seed % 5) * 18f + attempt * 26f;
             float tx = anchorX + Mathf.Cos(angle) * radius;
             float tz = anchorZ + Mathf.Sin(angle) * radius;
-            if (PathfindingAgent.RaycastTerrain(new GlobalPosition(tx, 0f, tz), out RaycastHit hit) &&
-                hit.point.y > Datum.LocalSeaY + 0.5f && hit.normal.y >= 0.55f)
+            if (!PathfindingAgent.RaycastTerrain(new GlobalPosition(tx, 0f, tz), out RaycastHit hit) ||
+                hit.point.y <= Datum.LocalSeaY + 0.5f || hit.normal.y < 0.55f) continue;
+            if (GroundPlacement.TryStand(def, hit.point, Vector3.forward, out Vector3 clear, out facing))
             {
-                pos = hit.point.ToGlobalPosition();
+                pos = clear.ToGlobalPosition();
                 return true;
             }
+            if (!dry) pos = (hit.point + Vector3.up * (def.spawnOffset.y + 0.2f)).ToGlobalPosition();
+            dry = true;
+        }
+        facing = Quaternion.identity; // the last try leaves its slope behind
+        return dry;
+    }
+
+    /// <summary>
+    /// The place this many metres along a road from one of its points, negative = the other way, straight on at junctions;
+    /// false where there is no way on.
+    /// </summary>
+    private static bool TryAlongRoad(Road road, int from, float metres, out Vector3 at, out Vector3 along)
+    {
+        int step = metres < 0f ? -1 : 1;
+        metres = Mathf.Abs(metres);
+        at = along = default;
+        for (int roads = 0; roads < 8; roads++)
+        {
+            for (int i = from; i + step >= 0 && i + step < road.points.Count; i += step)
+            {
+                at = road.points[i].ToLocalPosition();
+                Vector3 leg = road.points[i + step] - road.points[i];
+                leg.y = 0f;
+                float length = leg.magnitude;
+                if (length < 0.1f) continue;
+                along = leg / length;
+                if (metres <= length)
+                {
+                    at += along * metres;
+                    return true;
+                }
+                metres -= length;
+            }
+
+            Node end = step > 0 ? road.endNode : road.startNode;
+            if (end == null) return false;
+            Road next = null;
+            float straightest = 0.3f;
+            foreach (Road way in end.connectionsLookup.Keys)
+            {
+                int count = way.points.Count;
+                if (way == road || count < 2) continue;
+                Vector3 leg = way.startNode == end ? way.points[1] - way.points[0] : way.points[count - 2] - way.points[count - 1];
+                leg.y = 0f;
+                float straight = Vector3.Dot(leg.normalized, along);
+                if (straight <= straightest) continue;
+                straightest = straight;
+                next = way;
+            }
+            if (next == null) return false;
+            from = next.startNode == end ? 0 : next.points.Count - 1;
+            step = from == 0 ? 1 : -1;
+            road = next;
         }
         return false;
     }

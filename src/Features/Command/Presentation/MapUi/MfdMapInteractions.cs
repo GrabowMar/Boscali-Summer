@@ -47,6 +47,7 @@ internal static class MfdMapInteractions
     private static bool rightPress;
     private static bool rightStrOrder;
     private static Vector2 rightStart;
+    private static bool clearPress;
     private static float flatClickTime = -1f;
     private static Vector2 flatClickScreen;
     private const string PauseOwner = "command.map";
@@ -101,10 +102,12 @@ internal static class MfdMapInteractions
     }
 
     internal static bool BlockIconClick() => DynamicMap.mapMaximized &&
-        (StrCommanderController.BlocksUnitClick() || SelectionArea.BlockClick ||
-         fireControlConsumedFrame == Time.frameCount ||
-         (boxPress && (boxDragged || !MapTool.IsClick(boxStart, Input.mousePosition))) ||
-         boxReleaseFrame == Time.frameCount);
+        (StrCommanderController.BlocksUnitClick() || fireControlConsumedFrame == Time.frameCount || EndsRegion());
+
+    // The release that ends a box or a circle is no click, even back at the point where it began.
+    internal static bool EndsRegion() => SelectionArea.BlockClick ||
+        (boxPress && (boxDragged || !MapTool.IsClick(boxStart, Input.mousePosition))) ||
+        boxReleaseFrame == Time.frameCount;
 
     internal static bool HandleUnitClick(UnitMapIcon icon, bool pointerEvent = false, Vector2? screenPoint = null)
     {
@@ -273,10 +276,10 @@ internal static class MfdMapInteractions
                     MapTool.IsClick(rightStart, Input.mousePosition))
                 {
                     if (CommandOverlayState.ActiveStrTool != StrMapTool.None || StrCommanderController.IsDragging)
-                        StrCommanderController.HandleRightClick(map, default, Input.mousePosition);
+                        StrCommanderController.HandleRightClick(map, default, rightStart);
                     else if (!StrCommanderController.IsOverUiChrome(Input.mousePosition) &&
                              StrCommanderController.TryGetWorldAtCursor(map, out point))
-                        StrCommanderController.HandleRightClick(map, point, Input.mousePosition);
+                        StrCommanderController.HandleRightClick(map, point, rightStart);
                 }
             }
             else
@@ -305,20 +308,22 @@ internal static class MfdMapInteractions
         bool doubleClick = false;
         if (Input.GetMouseButtonDown(0))
         {
+            bool closesCard = MapContextCard.Visible;
             if (!ContainsMenu(Input.mousePosition)) HideMenu();
             boxMode = BoxModeNow();
             boxPress = boxMode != MapBoxMode.None && !BoxBlocked() && !MapUiPointer.OverControls() &&
                 !MapTool.Typing() && map.TryGetCursorCoordinates(out _);
             boxDragged = false;
-            if (boxPress) boxStart = Input.mousePosition;
-            else if (!MfdTerrainRelief.IsDrawing && !BoxBlocked() && !MapUiPointer.OverControls() &&
+            boxStart = Input.mousePosition;
+            clearPress = StrCommanderController.CommanderUiActive && !ControlHeld() && !ShiftHeld() && !closesCard &&
+                !MapPicker.IsBusy && !BoxBlocked() && !MapUiPointer.OverControls() && !MapTool.Typing() &&
+                map.TryGetCursorCoordinates(out _) && !OverMark(map, boxStart);
+            if (!boxPress && !MfdTerrainRelief.IsDrawing && !BoxBlocked() && !MapUiPointer.OverControls() &&
                 !MapTool.Typing() && CommandSettings.Current?.MapDoubleClickZoom?.Value != false &&
                 map.TryGetCursorCoordinates(out GlobalPosition dblGround))
             {
                 Vector2 clickPos = Input.mousePosition;
-                bool overIcon = ContactAt(map, clickPos) != null || AirbaseAt(map, clickPos) != null ||
-                    StrMapHitLayer.HoveredKind != StrMapHitKind.None ||
-                    CommandOverlayState.ActiveStrTool != StrMapTool.None;
+                bool overIcon = OverMark(map, clickPos);
                 if (!overIcon && Time.unscaledTime - flatClickTime < .3f &&
                     MapTool.IsClick(flatClickScreen, clickPos))
                 {
@@ -336,6 +341,11 @@ internal static class MfdMapInteractions
             }
         }
         SelectionArea.Tick(map, doubleClick);
+        if (clearPress && Input.GetMouseButtonUp(0))
+        {
+            clearPress = false;
+            if (MapTool.IsClick(boxStart, Input.mousePosition) && !EndsRegion()) StrCommanderController.ClearSelection();
+        }
         if (!MfdTerrainRelief.IsDrawing || SelectionArea.Tracking) MapCursorCue.Tick(map);
         else MapCursorCue.Hide();
 
@@ -361,8 +371,14 @@ internal static class MfdMapInteractions
         else if (boxDragged) DrawBox(map.maximizedMapCanvas, boxStart, current, boxMode);
     }
 
+    private static bool OverMark(DynamicMap map, Vector2 screen) =>
+        ContactAt(map, screen) != null || AirbaseAt(map, screen) != null ||
+        StrMapHitLayer.HoveredKind != StrMapHitKind.None ||
+        CommandOverlayState.ActiveStrTool != StrMapTool.None;
+
     internal static void SelectRegion(DynamicMap map, Rect region, MapBoxMode mode, SelectionGesture? area = null)
     {
+        if (StrCommanderController.SelectGroups(mode, region, area)) return;
         candidates.Clear();
         if (map.mapIcons == null) return;
         GameManager.GetLocalAircraft(out Aircraft localAircraft);
@@ -1446,7 +1462,7 @@ internal static class MfdMapInteractions
     private static bool BoxBlocked() => CommsState.BlocksBoxSelection ||
         UnitControlState.IsFireControlMapActive ||
         StrCommanderController.IsDragging ||
-        (StrCommanderController.CommanderUiActive && StrCommanderController.LocalSeated &&
+        (StrCommanderController.CommanderUiActive && StrCommanderController.LocalCanCommand &&
          CommandOverlayState.ActiveStrTool != StrMapTool.None);
 
     internal static void Echo(string value)
@@ -1506,6 +1522,7 @@ internal static class MfdMapInteractions
         wingRows.Clear();
         rightPress = false;
         rightStrOrder = false;
+        clearPress = false;
         fireControlPress = false;
         fireControlButton = -1;
         fireControlConsumedFrame = -1;

@@ -64,10 +64,10 @@ internal static class MapContextCard
             dest.Add(new MapMenuAction
             {
                 Label = label,
-                Group = "COMMAND",
+                Group = spec.Section ?? "COMMAND",
                 Icon = ResolveSpecIcon(spec.Label, spec.Accent),
                 Invoke = wrap != null ? wrap(spec.OnClick) : spec.OnClick,
-                Half = false,
+                Half = spec.Section != null,
             });
         }
         specScratch.Clear();
@@ -76,6 +76,8 @@ internal static class MapContextCard
     private static AvIcon ResolveSpecIcon(string label, bool accent)
     {
         if (label.StartsWith("Set Objective", StringComparison.OrdinalIgnoreCase)) return AvIcon.Target;
+        if (label.StartsWith("Call ", StringComparison.OrdinalIgnoreCase)) return AvIcon.Burst;
+        if (label.StartsWith("Let Staff", StringComparison.OrdinalIgnoreCase)) return AvIcon.UsersGroup;
         if (label.StartsWith("Posture: Hold", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
         if (label.StartsWith("Posture: Advance", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowUpRight;
         if (label.StartsWith("Posture: Breakthrough", StringComparison.OrdinalIgnoreCase)) return AvIcon.Swords;
@@ -93,7 +95,10 @@ internal static class MapContextCard
         if (label.StartsWith("Assign Officer", StringComparison.OrdinalIgnoreCase) ||
             label.StartsWith("Assign General", StringComparison.OrdinalIgnoreCase)) return AvIcon.Star;
         if (label.StartsWith("Deploy", StringComparison.OrdinalIgnoreCase)) return AvIcon.BuildingFactory;
-        if (label.StartsWith("Pull to Reserve", StringComparison.OrdinalIgnoreCase)) return AvIcon.Clock;
+        if (label.StartsWith("To Reserve", StringComparison.OrdinalIgnoreCase)) return AvIcon.Clock;
+        if (label.StartsWith("Aggressive", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowUpRight;
+        if (label.StartsWith("Defensive", StringComparison.OrdinalIgnoreCase)) return AvIcon.Shield;
+        if (label.StartsWith("Balanced", StringComparison.OrdinalIgnoreCase)) return AvIcon.Scale;
         if (label.StartsWith("Weapons Free", StringComparison.OrdinalIgnoreCase)) return AvIcon.Crosshair;
         if (label.StartsWith("Rejoin", StringComparison.OrdinalIgnoreCase)) return AvIcon.ArrowBackUp;
         if (label.StartsWith("Delete", StringComparison.OrdinalIgnoreCase)) return AvIcon.Trash;

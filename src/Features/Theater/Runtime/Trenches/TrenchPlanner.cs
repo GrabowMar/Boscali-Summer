@@ -203,6 +203,7 @@ internal static class TrenchPlanner
         bool anySide = false, anyGround = false;
         for (int s = 0; s < count; s++)
         {
+            yield return false;
             valid[s] = false;
             TrenchTraceMath.Normal(stationX, stationZ, count, s, out float nx, out float nz);
             if (!TryInward(territory, owner, stationX[s], stationZ[s], nx, nz,
@@ -250,7 +251,6 @@ internal static class TrenchPlanner
                     cost[s, k] += TrenchTraceMath.RoadCost(roadDistanceAt(groundX, groundZ));
                 anyGround = true;
             }
-            yield return false;
         }
         if (!anySide)
         {

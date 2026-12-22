@@ -26,6 +26,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     private const int TabHqIntel = 2;
     private const int TabCount = 3;
     private const float OrderFeedbackSeconds = 6f;
+    private const string SeatLockedTip = "Command seat is locked by the host.";
 
     private readonly CommandSettings settings;
     private readonly StrGeneralSeatScratch scratch = new StrGeneralSeatScratch();
@@ -45,12 +46,13 @@ internal sealed partial class StrMfdPanel : MfdPage
     private StrHostSeatBand hostBand;
 
     private int selectedFrontId;
-    private int selectedGroupId;
     private bool liveShown = true;
     private string lastOfflineNote = string.Empty;
     private bool lastOrderAccepted = true;
     private string localOrderMessage = string.Empty;
+    private string lastSentenceAtOrder = string.Empty;
     private float localOrderUntil;
+    private string holderName, holderTitle, holderTip;
     private bool overlayDirty;
     private int lastWarRev = -1;
     private int lastTopoRev = -1;
@@ -124,7 +126,6 @@ internal sealed partial class StrMfdPanel : MfdPage
         ClearHqIntelParts();
 
         selectedFrontId = 0;
-        selectedGroupId = 0;
         CommandOverlayState.SetSelectedFrontId(0);
         CommandOverlayState.ClearSelectedGroups();
         CommandOverlayState.SetSelectedAirPackage(0);
@@ -304,7 +305,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     {
         if (currentPage == TabAirOps)
         {
-            TickAirOpsClock(side);
+            BindOpsStrip(side);
         }
         else if (currentPage == TabHqIntel)
         {
@@ -324,7 +325,6 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (lastSide != side)
         {
             selectedFrontId = 0;
-            selectedGroupId = 0;
             appointExpanded = false;
             localOrderMessage = string.Empty;
             StrGeneralSeatModel.ResetMomentumTrend();
@@ -364,14 +364,6 @@ internal sealed partial class StrMfdPanel : MfdPage
         CommandOverlayState.SetSelectedFrontId(selectedFrontId);
 
         StrGeneralSeatModel.CollectSideGroups(in snap, side, selectedFrontId, scratch.Groups);
-        StrGeneralSeatModel.CollectSideAirPackages(in snap, side, scratch.AirPackages);
-        StrGeneralSeatModel.CollectSideGenerals(WarState.ReadGenerals(side), in snap, side, scratch.Generals);
-
-        int mapGroupId = CommandOverlayState.PrimarySelectedGroupId;
-        if (mapGroupId > 0 && FindGroup(mapGroupId).Id != 0)
-            selectedGroupId = mapGroupId;
-        else if (selectedGroupId != 0 && FindGroup(selectedGroupId).Id == 0)
-            selectedGroupId = 0;
 
         if (!canCommand && CommandOverlayState.ActiveStrTool != StrMapTool.None)
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
@@ -382,9 +374,11 @@ internal sealed partial class StrMfdPanel : MfdPage
                 RenderTheaterPage(in snap, seat, side, canCommand);
                 break;
             case TabAirOps:
+                StrGeneralSeatModel.CollectSideAirPackages(in snap, side, scratch.AirPackages);
                 RenderAirOpsPage(in snap, seat, side, canCommand);
                 break;
             case TabHqIntel:
+                StrGeneralSeatModel.CollectSideGenerals(WarState.ReadGenerals(side), in snap, side, scratch.Generals);
                 RenderHqIntelPage(in snap, seat, side, canCommand);
                 break;
         }
@@ -396,18 +390,15 @@ internal sealed partial class StrMfdPanel : MfdPage
     private void RenderInactive(bool warUp)
     {
         selectedFrontId = 0;
-        selectedGroupId = 0;
         CommandOverlayState.SetSelectedFrontId(0);
         CommandOverlayState.ClearSelectedGroups();
         CommandOverlayState.SetSelectedAirPackage(0);
         CommandOverlayState.ProductionVisible = false;
         if (CommandOverlayState.CommanderMode) CommandOverlayState.SetCommanderMode(false);
 
-        seatBand.Set(warUp ? MfdStrings.Theater.NoFaction : MfdStrings.Theater.TheaterOffline, AvState.Inert);
-        seatButton.Label = MfdStrings.Theater.TakeSeat;
-        seatButton.Interactable = false;
-        seatButton.SetStyle(AvButtonStyle.Quiet);
-        AvTip.Set(seatButton.Rect, warUp ? MfdStrings.Theater.JoinAFactionToCommand : MfdStrings.Theater.TheaterInactive);
+        seatBand.Set(
+            warUp ? MfdStrings.Theater.NoFaction : MfdStrings.Theater.TheaterOffline, AvState.Inert, null,
+            warUp ? MfdStrings.Theater.JoinAFactionToCommand : MfdStrings.Theater.TheaterInactive);
 
         SetHostBandShown(false);
         ShowLive(false, warUp ? MfdStrings.Theater.JoinAFactionToCommandItsWar : MfdStrings.Theater.TheaterWarNotActive);
@@ -418,11 +409,7 @@ internal sealed partial class StrMfdPanel : MfdPage
     {
         if (!MissionProfile.AllowsModule("living-war"))
         {
-            seatBand.Set(MfdStrings.Theater.ReadOnly, AvState.Inert);
-            seatButton.Label = MfdStrings.Theater.TakeSeat;
-            seatButton.SetStyle(AvButtonStyle.Quiet);
-            seatButton.Interactable = false;
-            AvTip.Set(seatButton.Rect, MfdStrings.Theater.LivingWarOffStrWatches);
+            seatBand.Set(MfdStrings.Theater.ReadOnly, AvState.Inert, null, MfdStrings.Theater.LivingWarOffStrWatches);
             return;
         }
 
@@ -431,69 +418,39 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (IsSingleplayerDirect())
         {
             if (seated)
-            {
-                seatBand.Set("You command", AvState.Ready);
-                seatButton.Label = "AI AUTO";
-                seatButton.SetStyle(AvButtonStyle.Quiet);
-                seatButton.Cue = AvUiCue.Release;
-                seatButton.Interactable = true;
-                AvTip.Set(seatButton.Rect, "Hand theater command back to the AI General.");
-            }
+                seatBand.Set("You command", AvState.Ready, "AI AUTO", "Hand theater command back to the AI General.", AvUiCue.Release);
             else
+                seatBand.Set("AI Auto", AvState.Info, seat.LocalCanTake ? "COMMAND" : null,
+                    "AI General is active. Issuing any order automatically takes command.");
+            return;
+        }
+
+        if (seat.HasPlayerSeat && !seated)
+        {
+            if (holderName != seat.HolderName)
             {
-                seatBand.Set("AI Auto", AvState.Info);
-                seatButton.Label = "COMMAND";
-                seatButton.SetStyle(AvButtonStyle.Quiet);
-                seatButton.Cue = AvUiCue.Engage;
-                seatButton.Interactable = seat.LocalCanTake;
-                AvTip.Set(seatButton.Rect, "AI General is active. Issuing any order automatically takes command.");
+                holderName = seat.HolderName;
+                holderTitle = string.IsNullOrWhiteSpace(holderName) ? MfdStrings.Theater.Commander : StrUiKit.MixedTitle(holderName);
+                holderTip = MfdStrings.Theater.SeatHeldByOrdersLocked(holderTitle);
             }
-            return;
-        }
-
-        if (seat.SeatLocked && !seat.HasPlayerSeat)
-        {
-            seatBand.Set("Seat locked", AvState.Caution);
-            seatButton.Label = seat.CanAppointSeat ? MfdStrings.Theater.TakeSeat : "LOCKED";
-            seatButton.Interactable = seat.CanAppointSeat && seat.LocalCanTake;
-            seatButton.SetStyle(AvButtonStyle.Quiet);
-            seatButton.Cue = AvUiCue.Engage;
-            AvTip.Set(seatButton.Rect, seat.CanAppointSeat
-                ? "Seat is locked to host appointment. Click to take command or unlock below."
-                : "Command seat is locked by the host.");
-            return;
-        }
-
-        if (!seat.HasPlayerSeat)
-        {
-            seatButton.Label = MfdStrings.Theater.TakeSeat;
-            seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Inert);
-            AvTip.Set(seatButton.Rect, "Take theater command. The AI General runs the war when the seat is released.");
-            seatButton.SetStyle(AvButtonStyle.Primary);
-            seatButton.Cue = AvUiCue.Engage;
-            seatButton.Interactable = seat.LocalCanTake;
+            seatBand.Set(holderTitle, AvState.Caution, null, holderTip);
         }
         else if (seated)
-        {
-            seatButton.Label = MfdStrings.Theater.Release;
-            seatBand.Set(seat.SeatLocked ? "You cmd (Locked)" : "You command", AvState.Ready);
-            AvTip.Set(seatButton.Rect, "Release theater command to the AI General.");
-            seatButton.SetStyle(AvButtonStyle.Quiet);
-            seatButton.Cue = AvUiCue.Release;
-            seatButton.Interactable = true;
-        }
+            seatBand.Set(seat.SeatLocked ? "You cmd (Locked)" : "You command", AvState.Ready, MfdStrings.Theater.Release,
+                "Release theater command to the AI General.", AvUiCue.Release);
+        else if (seat.SeatLocked && !seat.CanAppointSeat)
+            seatBand.Set("Seat locked", AvState.Caution, null, SeatLockedTip);
+        else if (seat.SeatLocked)
+            seatBand.Set("Seat locked", AvState.Caution, MfdStrings.Theater.TakeSeat,
+                "Seat is locked to host appointment. Click to take command or unlock below.");
         else
-        {
-            string holder = string.IsNullOrWhiteSpace(seat.HolderName)
-                ? MfdStrings.Theater.Commander
-                : StrUiKit.MixedTitle(seat.HolderName);
-            seatButton.Label = MfdStrings.Theater.Held;
-            seatBand.Set(holder, AvState.Caution);
-            AvTip.Set(seatButton.Rect, MfdStrings.Theater.SeatHeldByOrdersLocked(holder));
-            seatButton.SetStyle(AvButtonStyle.Quiet);
-            seatButton.Interactable = false;
-        }
+            seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Inert, MfdStrings.Theater.TakeSeat,
+                "Take theater command. The AI General runs the war when the seat is released.", style: AvButtonStyle.Primary);
     }
+
+    // Without the seat the pages have nothing to press: say who has it.
+    private string ReadOnlyFooter(WarSeatView seat, string open) =>
+        seat.HasPlayerSeat ? holderTip : seat.LocalCanTake ? open : SeatLockedTip;
 
     private void BindHostBand(WarSeatView seat)
     {
@@ -544,7 +501,7 @@ internal sealed partial class StrMfdPanel : MfdPage
             if (id == PlayerIdentity.None) continue;
             string name = p.GetDisplayName(PlayerNameContext.Other);
             scratch.PlayerIds.Add(id);
-            scratch.PlayerNames.Add(string.IsNullOrWhiteSpace(name) ? "PLAYER" : name.Trim());
+            scratch.PlayerNames.Add(string.IsNullOrWhiteSpace(name) ? "Player" : StrUiKit.MixedTitle(name));
         }
     }
 
@@ -561,7 +518,11 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (Console == null) return;
         if (!string.IsNullOrEmpty(localOrderMessage) && Time.unscaledTime < localOrderUntil)
         {
-            Console.Footer.Set(localOrderMessage, lastOrderAccepted ? AvState.Ready : AvState.Caution);
+            // On a client the order only says that it was sent; the host's answer follows and takes its place.
+            bool answered = !GameAccess.IsServer() && !ReferenceEquals(WarState.LastCausalSentence, lastSentenceAtOrder);
+            Console.Footer.Set(
+                answered ? WarState.LastCausalSentence : localOrderMessage,
+                answered ? AvState.Info : lastOrderAccepted ? AvState.Ready : AvState.Caution);
             return;
         }
         Console.Footer.Set(fallback ?? string.Empty, fallbackState);
@@ -573,6 +534,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         if (!string.IsNullOrEmpty(result.CausalSentence))
         {
             localOrderMessage = result.CausalSentence;
+            lastSentenceAtOrder = WarState.LastCausalSentence;
             localOrderUntil = Time.unscaledTime + OrderFeedbackSeconds;
         }
         AvUiSound.Play(result.Accepted ? success : AvUiCue.Caution);
@@ -676,7 +638,6 @@ internal sealed partial class StrMfdPanel : MfdPage
     private void SelectGroup(int groupId, bool toggleMulti, bool focusMap = true)
     {
         if (groupId <= 0) return;
-        selectedGroupId = groupId;
         CommandOverlayState.SetSelectedAirPackage(0);
         if (toggleMulti) CommandOverlayState.ToggleSelectedGroup(groupId);
         else CommandOverlayState.SetSelectedGroup(groupId);
@@ -699,8 +660,6 @@ internal sealed partial class StrMfdPanel : MfdPage
             int id = sel[i];
             if (FindGroup(id).Id != 0) dest.Add(id);
         }
-        if (dest.Count == 0 && selectedGroupId > 0 && FindGroup(selectedGroupId).Id != 0)
-            dest.Add(selectedGroupId);
     }
 
     private void ToggleMapTool(StrMapTool tool)
@@ -753,6 +712,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         private readonly StrPill pill;
         private readonly AvControl button;
         private readonly AvControl foldBtn;
+        private (string Status, AvState State, string Action, string Tip) shown;
         private float placedW = -1f;
 
         public StrSeatHeaderBand(RectTransform parent, AvControl seatBtn, AvControl fold)
@@ -765,8 +725,22 @@ internal sealed partial class StrMfdPanel : MfdPage
             foldBtn.Rect.SetParent(Rect, false);
         }
 
-        public void Set(string status, AvState state)
+        /// <param name="action">What the button does, or null when the player has nothing to press; the pill then carries the tip.</param>
+        public void Set(string status, AvState state, string action, string tip,
+            AvUiCue cue = AvUiCue.Engage, AvButtonStyle style = AvButtonStyle.Quiet)
         {
+            var next = (status, state, action, tip);
+            if (shown == next) return;
+            shown = next;
+            AvBind.Active(button, action != null);
+            if (action != null)
+            {
+                button.Label = action;
+                button.SetStyle(style);
+                button.Cue = cue;
+                AvTip.Set(button.Rect, tip);
+            }
+            AvTip.Set(pill.Rect, action == null ? tip : null);
             pill.Set(status, state);
             if (placedW > 0f) Layout(placedW, 28f);
         }
@@ -784,7 +758,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         {
             float foldX = Mathf.Max(0f, w - FoldW);
             float btnW = Mathf.Clamp(button.PreferredWidth + 8f, 60f, 88f);
-            float btnX = Mathf.Max(0f, foldX - Gap - btnW);
+            float btnX = shown.Action != null ? Mathf.Max(0f, foldX - Gap - btnW) : foldX;
             float maxPillW = Mathf.Max(62f, btnX - Gap);
             float pillW = Mathf.Min(Mathf.Max(68f, pill.PreferredWidth), maxPillW);
             float pillX = Mathf.Max(0f, btnX - Gap - pillW);
@@ -817,6 +791,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         private readonly ulong[] candIds = new ulong[MaxCandidates];
         private int visibleCandidates;
         private bool expanded;
+        private float placedW = -1f;
 
         public StrHostSeatBand(
             RectTransform parent,
@@ -868,7 +843,7 @@ internal sealed partial class StrMfdPanel : MfdPage
             lockBtn.SetIcon(seat.SeatLocked ? AvIcon.LockOpen : AvIcon.Lock);
             lockBtn.Latched = seat.SeatLocked;
 
-            kickBtn.Interactable = seat.HasPlayerSeat;
+            if (AvBind.Active(kickBtn, seat.HasPlayerSeat) && placedW > 0f) PlaceBar(placedW);
             appointBtn.Latched = showCandidates;
 
             visibleCandidates = showCandidates && playerIds != null ? Mathf.Min(playerIds.Count, MaxCandidates) : 0;
@@ -884,11 +859,8 @@ internal sealed partial class StrMfdPanel : MfdPage
                 ulong pid = playerIds[i];
                 candIds[i] = pid;
                 bool isHolder = seat.HasPlayerSeat && seat.HolderPlayerId == pid;
-                string display = i < playerNames.Count ? StrUiKit.MixedTitle(playerNames[i]) : "Player";
-                AvText.Set(candNames[i], isHolder ? display + " (Current)" : display);
-                candBtns[i].Label = isHolder ? "SEATED" : MfdStrings.Theater.Appoint;
-                candBtns[i].Interactable = !isHolder;
-                candBtns[i].SetStyle(isHolder ? AvButtonStyle.Quiet : AvButtonStyle.Default);
+                AvText.Set(candNames[i], isHolder ? playerNames[i] + " (Current)" : playerNames[i]);
+                AvBind.Active(candBtns[i], !isHolder);
             }
         }
 
@@ -898,22 +870,30 @@ internal sealed partial class StrMfdPanel : MfdPage
             return BarH + 6f + visibleCandidates * (CandidateH + 2f) + 4f;
         }
 
-        public override void Place(AvSlot s)
+        private void PlaceBar(float width)
         {
-            base.Place(s);
             float btnH = 22f;
             float yBtn = (BarH - btnH) * 0.5f + 2f;
             float wLock = 84f, wKick = 96f, wApp = 90f;
-            float rightX = s.W - Pad;
+            float rightX = width - Pad;
 
             AvLay.Place(appointBtn.Rect, rightX - wApp, yBtn, wApp, btnH);
             rightX -= wApp + Gap;
-            AvLay.Place(kickBtn.Rect, rightX - wKick, yBtn, wKick, btnH);
-            rightX -= wKick + Gap;
+            if (kickBtn.gameObject.activeSelf)
+            {
+                AvLay.Place(kickBtn.Rect, rightX - wKick, yBtn, wKick, btnH);
+                rightX -= wKick + Gap;
+            }
             AvLay.Place(lockBtn.Rect, rightX - wLock, yBtn, wLock, btnH);
             rightX -= wLock + Gap;
             AvLay.Place(label.rectTransform, Pad, 2f, Mathf.Max(40f, rightX - Pad), BarH);
+        }
 
+        public override void Place(AvSlot s)
+        {
+            base.Place(s);
+            placedW = s.W;
+            PlaceBar(s.W);
             float cy = BarH + 4f;
             for (int i = 0; i < visibleCandidates; i++)
             {

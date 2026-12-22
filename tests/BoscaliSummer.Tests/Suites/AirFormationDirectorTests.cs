@@ -66,50 +66,8 @@ internal static class AirFormationDirectorTests
                         usedKeys.Add(spec.EscortFormationId);
                     }
 
-                    // Verify every ship slot computes finite, non-colliding poses respecting terrain clearance.
-                    float groundY = 1200f;
-                    Vec3 leadPos = new Vec3(1000f, spec.IsRotary ? groundY + 120f : groundY + 1500f, 2000f);
-                    Vec3 leadVel = new Vec3(0f, 0f, spec.IsRotary ? 60f : 210f);
-                    Vec3 leadFwd = Vec3.Forward;
-
-                    var poses = new Vec3[spec.TotalCount];
-                    for (int shipIdx = 0; shipIdx < spec.TotalCount; shipIdx++)
-                    {
-                        WarAirDoctrine.ComputeFormationSlotPose(
-                            shippedCatalog,
-                            spec,
-                            shipIdx,
-                            leadPos,
-                            leadVel,
-                            leadFwd,
-                            leaderBankDeg: 25f,
-                            groundY: groundY,
-                            out Vec3 pos,
-                            out Vec3 vel,
-                            out float tgtAlt);
-
-                        TestRunner.AssertFinite(pos.X + pos.Y + pos.Z, $"{kinds[k]}/{sizes[s]} ship {shipIdx} pos");
-                        TestRunner.AssertFinite(vel.X + vel.Y + vel.Z, $"{kinds[k]}/{sizes[s]} ship {shipIdx} vel");
-                        TestRunner.AssertFinite(tgtAlt, $"{kinds[k]}/{sizes[s]} ship {shipIdx} alt");
-
-                        float minClear = spec.IsRotary
-                            ? WarAirDoctrine.RotaryTerrainClearanceM
-                            : WarAirDoctrine.FixedWingTerrainClearanceM;
-                        TestRunner.Assert(pos.Y >= groundY + minClear - 1e-2f,
-                            $"{kinds[k]}/{sizes[s]} ship {shipIdx} terrain floor Y={pos.Y} >= {groundY + minClear}");
-
-                        poses[shipIdx] = pos;
-                    }
-
-                    for (int a = 0; a < poses.Length; a++)
-                    {
-                        for (int b = a + 1; b < poses.Length; b++)
-                        {
-                            float sep = (poses[a] - poses[b]).Length;
-                            TestRunner.Assert(sep >= 20f,
-                                $"{kinds[k]}/{sizes[s]} ship {a}-{b} 3D separation {sep:F1}m >= 20m");
-                        }
-                    }
+                    for (int spread = 0; spread < 2; spread++)
+                        CheckShape(WarAirDoctrine.FlightShape(shippedCatalog, spec, spread == 1, 8f), spec, $"{kinds[k]}/{sizes[s]}/{(spread == 1 ? "spread" : "transit")}");
                 }
             }
 
@@ -127,72 +85,54 @@ internal static class AirFormationDirectorTests
 
             // Still waiting on staggered hangar launches -> stays Launching.
             p = WarAirDoctrine.StepPackagePhase(p, allAirborneAboveFloor: false, hasPendingSpawns: true,
-                distToTargetM: 18000f, engageZoneRadiusM: 6500f, anyShipEngaging: false, anyTargetInArea: false,
+                distToTargetM: 18000f, engageZoneRadiusM: 6500f, anyShipEngaging: false,
                 shouldRtb: false, allInFormation: false, elapsedSinceCreateS: 8f);
             TestRunner.AssertEqual(WarAirPhase.Launching, p, "stays Launching while pending & climbing");
 
             // All spawned and airborne above floor -> transitions to Ingress.
             p = WarAirDoctrine.StepPackagePhase(p, allAirborneAboveFloor: true, hasPendingSpawns: false,
-                distToTargetM: 18000f, engageZoneRadiusM: 6500f, anyShipEngaging: false, anyTargetInArea: false,
+                distToTargetM: 18000f, engageZoneRadiusM: 6500f, anyShipEngaging: false,
                 shouldRtb: false, allInFormation: true, elapsedSinceCreateS: 14f);
             TestRunner.AssertEqual(WarAirPhase.Ingress, p, "Launching -> Ingress once airborne");
 
             // Arrives near target with no contacts yet -> OnStation.
             p = WarAirDoctrine.StepPackagePhase(p, allAirborneAboveFloor: true, hasPendingSpawns: false,
-                distToTargetM: 5200f, engageZoneRadiusM: 6500f, anyShipEngaging: false, anyTargetInArea: false,
+                distToTargetM: 5200f, engageZoneRadiusM: 6500f, anyShipEngaging: false,
                 shouldRtb: false, allInFormation: true, elapsedSinceCreateS: 90f);
             TestRunner.AssertEqual(WarAirPhase.OnStation, p, "Ingress -> OnStation at target zone");
 
             // Contacts appear on station -> Engaging.
             p = WarAirDoctrine.StepPackagePhase(p, allAirborneAboveFloor: true, hasPendingSpawns: false,
-                distToTargetM: 5000f, engageZoneRadiusM: 6500f, anyShipEngaging: true, anyTargetInArea: true,
+                distToTargetM: 5000f, engageZoneRadiusM: 6500f, anyShipEngaging: true,
                 shouldRtb: false, allInFormation: false, elapsedSinceCreateS: 110f);
             TestRunner.AssertEqual(WarAirPhase.Engaging, p, "OnStation -> Engaging when contacts present");
 
             // Area cleared -> Rejoining until wingmen reform.
             p = WarAirDoctrine.StepPackagePhase(p, allAirborneAboveFloor: true, hasPendingSpawns: false,
-                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: false, anyTargetInArea: false,
+                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: false,
                 shouldRtb: false, allInFormation: false, elapsedSinceCreateS: 160f);
             TestRunner.AssertEqual(WarAirPhase.Rejoining, p, "Engaging -> Rejoining once area clear");
 
             p = WarAirDoctrine.StepPackagePhase(p, allAirborneAboveFloor: true, hasPendingSpawns: false,
-                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: false, anyTargetInArea: false,
+                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: false,
                 shouldRtb: false, allInFormation: false, elapsedSinceCreateS: 165f);
             TestRunner.AssertEqual(WarAirPhase.Rejoining, p, "stays Rejoining while scattered");
 
             p = WarAirDoctrine.StepPackagePhase(p, allAirborneAboveFloor: true, hasPendingSpawns: false,
-                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: false, anyTargetInArea: false,
+                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: false,
                 shouldRtb: false, allInFormation: true, elapsedSinceCreateS: 178f);
             TestRunner.AssertEqual(WarAirPhase.OnStation, p, "Rejoining -> OnStation once reformed near zone");
 
             // Bingo/winchester/deadline -> Rtb immediately and sticky.
             p = WarAirDoctrine.StepPackagePhase(p, allAirborneAboveFloor: true, hasPendingSpawns: false,
-                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: true, anyTargetInArea: true,
+                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: true,
                 shouldRtb: true, allInFormation: false, elapsedSinceCreateS: 300f);
             TestRunner.AssertEqual(WarAirPhase.Rtb, p, "shouldRtb -> Rtb");
 
             p = WarAirDoctrine.StepPackagePhase(p, allAirborneAboveFloor: true, hasPendingSpawns: false,
-                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: true, anyTargetInArea: true,
+                distToTargetM: 5400f, engageZoneRadiusM: 6500f, anyShipEngaging: true,
                 shouldRtb: false, allInFormation: true, elapsedSinceCreateS: 310f);
             TestRunner.AssertEqual(WarAirPhase.Rtb, p, "Rtb stays sticky");
-
-            // Wingman wake hysteresis & instant missile evasion wake.
-            TestRunner.Assert(WarAirDoctrine.ShouldWakeWingmanToEngage(
-                hasMissileWarning: true, hasValidTarget: false, distanceToTargetM: 50000f,
-                maxWeaponRangeM: 4000f, isRotary: false, isCurrentlyEngaging: false, now: 10f, wakeUntilTime: 0f),
-                "missile warning wakes wingman immediately");
-            TestRunner.Assert(!WarAirDoctrine.ShouldWakeWingmanToEngage(
-                hasMissileWarning: false, hasValidTarget: true, distanceToTargetM: 12000f,
-                maxWeaponRangeM: 8000f, isRotary: false, isCurrentlyEngaging: false, now: 10f, wakeUntilTime: 0f),
-                "out of 1.15x range stays lobotomized");
-            TestRunner.Assert(WarAirDoctrine.ShouldWakeWingmanToEngage(
-                hasMissileWarning: false, hasValidTarget: true, distanceToTargetM: 9000f,
-                maxWeaponRangeM: 8000f, isRotary: false, isCurrentlyEngaging: false, now: 10f, wakeUntilTime: 0f),
-                "within 1.15x weapon range wakes wingman");
-            TestRunner.Assert(WarAirDoctrine.ShouldWakeWingmanToEngage(
-                hasMissileWarning: false, hasValidTarget: false, distanceToTargetM: 30000f,
-                maxWeaponRangeM: 8000f, isRotary: false, isCurrentlyEngaging: true, now: 15f, wakeUntilTime: 22f),
-                "wake hold hysteresis retains engagement until wakeUntilTime");
         });
 
         TestRunner.Run("Leader failover on death/ejection and UnitControl possession detach", () =>
@@ -245,10 +185,10 @@ internal static class AirFormationDirectorTests
             // 4 CAS jets vs 4 enemy armor vehicles -> each jet gets a distinct target.
             var casShips = new[]
             {
-                new WarAirShipQuery(1, 0f, 1500f, 0f, 12000f, isEscort: false, canEngageAir: false, canEngageGround: true, canEngageRadar: true),
-                new WarAirShipQuery(2, 200f, 1500f, -100f, 12000f, isEscort: false, canEngageAir: false, canEngageGround: true, canEngageRadar: true),
-                new WarAirShipQuery(3, 400f, 1500f, -200f, 12000f, isEscort: false, canEngageAir: false, canEngageGround: true, canEngageRadar: true),
-                new WarAirShipQuery(4, 600f, 1500f, -300f, 12000f, isEscort: false, canEngageAir: false, canEngageGround: true, canEngageRadar: true),
+                new WarAirShipQuery(0f, 1500f, 0f, false),
+                new WarAirShipQuery(200f, 1500f, -100f, false),
+                new WarAirShipQuery(400f, 1500f, -200f, false),
+                new WarAirShipQuery(600f, 1500f, -300f, false),
             };
             var armorTargets = new[]
             {
@@ -261,7 +201,7 @@ internal static class AirFormationDirectorTests
             int[] current = new int[4];
             float[] lost = new float[4];
             int[] assigned = new int[4];
-            int count = WarAirDoctrine.PlanTargetSpread(WarAirPackageKind.CasStrike, casShips, armorTargets, current, lost, 2.5f, assigned);
+            int count = WarAirDoctrine.PlanTargetSpread(WarAirPackageKind.CasStrike, casShips, armorTargets, current, lost, 2.5f, assigned, Reach(20000f));
             TestRunner.AssertEqual(4, count, "all 4 CAS ships assigned");
 
             var distinct = new HashSet<int>(assigned);
@@ -270,12 +210,12 @@ internal static class AirFormationDirectorTests
             // 6-ship package vs 2 targets -> respects TargetAllocator.PerTarget cap (<= 2 per target in first pass, evenly balanced).
             var sixShips = new[]
             {
-                new WarAirShipQuery(11, 0f, 1500f, 0f, 12000f, false, false, true, true),
-                new WarAirShipQuery(12, 100f, 1500f, 0f, 12000f, false, false, true, true),
-                new WarAirShipQuery(13, 200f, 1500f, 0f, 12000f, false, false, true, true),
-                new WarAirShipQuery(14, 300f, 1500f, 0f, 12000f, false, false, true, true),
-                new WarAirShipQuery(15, 400f, 1500f, 0f, 12000f, false, false, true, true),
-                new WarAirShipQuery(16, 500f, 1500f, 0f, 12000f, false, false, true, true),
+                new WarAirShipQuery(0f, 1500f, 0f, false),
+                new WarAirShipQuery(100f, 1500f, 0f, false),
+                new WarAirShipQuery(200f, 1500f, 0f, false),
+                new WarAirShipQuery(300f, 1500f, 0f, false),
+                new WarAirShipQuery(400f, 1500f, 0f, false),
+                new WarAirShipQuery(500f, 1500f, 0f, false),
             };
             var twoTargets = new[]
             {
@@ -283,7 +223,7 @@ internal static class AirFormationDirectorTests
                 new WarAirTargetCandidate(602, 450f, 10f, 4100f, false, false, true, false, 1f),
             };
             int[] assignedSix = new int[6];
-            WarAirDoctrine.PlanTargetSpread(WarAirPackageKind.CasStrike, sixShips, twoTargets, new int[6], new float[6], 2.5f, assignedSix);
+            WarAirDoctrine.PlanTargetSpread(WarAirPackageKind.CasStrike, sixShips, twoTargets, new int[6], new float[6], 2.5f, assignedSix, Reach(20000f));
             int hits601 = 0, hits602 = 0;
             for (int i = 0; i < 6; i++)
             {
@@ -295,10 +235,10 @@ internal static class AirFormationDirectorTests
             // EscortedStrike: 2 strike jets hit ground/radar while 2 escort fighters take hostile aircraft.
             var mixedShips = new[]
             {
-                new WarAirShipQuery(21, 0f, 3000f, 0f, 15000f, isEscort: false, canEngageAir: true, canEngageGround: true, canEngageRadar: true),
-                new WarAirShipQuery(22, 150f, 3000f, 0f, 15000f, isEscort: false, canEngageAir: true, canEngageGround: true, canEngageRadar: true),
-                new WarAirShipQuery(23, -200f, 3600f, -200f, 25000f, isEscort: true, canEngageAir: true, canEngageGround: false, canEngageRadar: false),
-                new WarAirShipQuery(24, 200f, 3600f, -200f, 25000f, isEscort: true, canEngageAir: true, canEngageGround: false, canEngageRadar: false),
+                new WarAirShipQuery(0f, 3000f, 0f, false),
+                new WarAirShipQuery(150f, 3000f, 0f, false),
+                new WarAirShipQuery(-200f, 3600f, -200f, true),
+                new WarAirShipQuery(200f, 3600f, -200f, true),
             };
             var mixedTargets = new[]
             {
@@ -308,7 +248,7 @@ internal static class AirFormationDirectorTests
                 new WarAirTargetCandidate(802, 100f, 3500f, 7100f, isAir: true, isRadarOrSam: false, isGround: false, isShip: false, threatScore: 2f),
             };
             int[] assignedMixed = new int[4];
-            WarAirDoctrine.PlanTargetSpread(WarAirPackageKind.EscortedStrike, mixedShips, mixedTargets, new int[4], new float[4], 2.5f, assignedMixed);
+            WarAirDoctrine.PlanTargetSpread(WarAirPackageKind.EscortedStrike, mixedShips, mixedTargets, new int[4], new float[4], 2.5f, assignedMixed, Reach(20000f));
             TestRunner.Assert(assignedMixed[0] == 701 || assignedMixed[0] == 702, "strike lead engages ground/radar");
             TestRunner.Assert(assignedMixed[1] == 701 || assignedMixed[1] == 702, "strike wingman engages ground/radar");
             TestRunner.Assert(assignedMixed[0] != assignedMixed[1], "strike pair splits ground targets");
@@ -317,14 +257,14 @@ internal static class AirFormationDirectorTests
             TestRunner.Assert(assignedMixed[2] != assignedMixed[3], "escort pair splits air threats");
 
             // CAP Sweep refuses ground targets.
-            var capOnly = new[] { new WarAirShipQuery(31, 0f, 4500f, 0f, 28000f, false, true, true, true) };
+            var capOnly = new[] { new WarAirShipQuery(0f, 4500f, 0f, false) };
             var groundOnly = new[] { new WarAirTargetCandidate(901, 0f, 10f, 4000f, false, true, true, false, 3f) };
             int[] capAssigned = new int[1];
-            int capHits = WarAirDoctrine.PlanTargetSpread(WarAirPackageKind.CapSweep, capOnly, groundOnly, new int[1], new float[1], 2.5f, capAssigned);
+            int capHits = WarAirDoctrine.PlanTargetSpread(WarAirPackageKind.CapSweep, capOnly, groundOnly, new int[1], new float[1], 2.5f, capAssigned, Reach(20000f));
             TestRunner.AssertEqual(0, capHits, "CAP sweep ignores ground-only targets");
         });
 
-        TestRunner.Run("Role-to-airframe scoring, callsigns, and auto-sortie planning", () =>
+        TestRunner.Run("Role-to-airframe scoring and callsigns", () =>
         {
             var candidates = new[]
             {
@@ -347,39 +287,6 @@ internal static class AirFormationDirectorTests
             string cs2 = WarAirDoctrine.BuildCallsign(2, WarAirPackageKind.CapSweep, 1);
             TestRunner.Assert(!string.IsNullOrWhiteSpace(cs1) && !string.IsNullOrWhiteSpace(cs2), "callsigns non-empty");
             TestRunner.Assert(cs1 != cs2, "side 1 and side 2 use distinct callsign pools");
-
-            // Synthetic WarModel with active front between side 1 and side 2.
-            var model = new WarModel();
-            var z1 = new Zone(1, "Boscali Base", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.8f);
-            var z2 = new Zone(2, "Primeva Town", WarZoneKind.Town, 18000f, 0f, owner: 2, strength: 0.4f);
-            var link = new Link(1, 1, 2);
-            model.SetGraph(new[] { z1, z2 }, new[] { link }, gameTime: 100f);
-
-            var doctrine = new WarAirDoctrineState(1)
-            {
-                Priority = WarAirPriority.AirAssault,
-                FormationSize = WarFormationSize.Package6,
-            };
-
-            // Headroom of 3 clamps Package6 down to Pair2 (never a solo 1-ship).
-            WarAutoSortiePlan plan = WarAirDoctrine.PlanAutoSortie(
-                model, side: 1, doctrine,
-                activeSidePackages: 0, activeSideAircraft: 17,
-                maxPackages: 6, maxAircraft: 20,
-                readyFixed: 8, readyRotary: 8,
-                enemyAirCount: 0, activeFriendlyCapCount: 0, rotationSeed: 0);
-            TestRunner.Assert(plan.Valid, "auto-sortie plan valid with headroom 3");
-            TestRunner.AssertEqual(WarAirPackageKind.HeloAirAssault, plan.Kind, "AirAssault priority chooses HeloAirAssault");
-            TestRunner.AssertEqual(WarFormationSize.Pair2, plan.Size, "headroom 3 clamps Package6 to Pair2");
-
-            // Headroom of 1 refuses solo spawn.
-            WarAutoSortiePlan blocked = WarAirDoctrine.PlanAutoSortie(
-                model, side: 1, doctrine,
-                activeSidePackages: 0, activeSideAircraft: 19,
-                maxPackages: 6, maxAircraft: 20,
-                readyFixed: 8, readyRotary: 8,
-                enemyAirCount: 0, activeFriendlyCapCount: 0, rotationSeed: 0);
-            TestRunner.Assert(!blocked.Valid, "auto-sortie never spawns a 1-ship solo");
         });
 
         TestRunner.Run("AirStationPolicy removes 50%-drop odd-identity scatter hack and computes clean waypoints", () =>
@@ -391,140 +298,58 @@ internal static class AirFormationDirectorTests
                 TestRunner.AssertFinite(sx + sz, $"TryOperationFix finite for identity {id}");
             }
 
-            TestRunner.Assert(AirStationPolicy.ComputeOrbitWaypoint(1000f, 2000f, 3500f, 20f, 0.05f, 0f, out float ox, out float oz),
-                "ComputeOrbitWaypoint succeeds");
-            float orbitDist = MathF.Sqrt((ox - 1000f) * (ox - 1000f) + (oz - 2000f) * (oz - 2000f));
-            TestRunner.AssertNear(3500f, orbitDist, 1e-2f, "orbit waypoint lies on orbit radius");
-
             TestRunner.Assert(AirStationPolicy.ComputeIngressWaypoint(0f, 0f, 20000f, 0f, 4000f, out float ix, out float iz),
                 "ComputeIngressWaypoint succeeds");
             TestRunner.AssertNear(4000f, ix, 1e-2f, "ingress X standoff from base");
             TestRunner.AssertNear(0f, iz, 1e-2f, "ingress Z along axis");
         });
 
-        TestRunner.Run("Path A Launching timeout (45s) & near-base rally orbit prevent permanent stall and runaway", () =>
+        TestRunner.Run("Path A Launching timeout prevents a permanent stall", () =>
         {
-            // Blocked hangar: 1 ship airborne, others still grounded -> stays Launching at 30s.
-            WarAirPhase p30 = WarAirDoctrine.StepPackagePhase(
+            // Blocked hangar: 1 ship airborne, others still grounded -> waits for them for two minutes.
+            WarAirPhase p120 = WarAirDoctrine.StepPackagePhase(
                 WarAirPhase.Launching,
                 allAirborneAboveFloor: false,
                 hasPendingSpawns: true,
                 distToTargetM: 18000f,
                 engageZoneRadiusM: 6500f,
                 anyShipEngaging: false,
-                anyTargetInArea: false,
+               
                 shouldRtb: false,
                 allInFormation: false,
-                elapsedSinceCreateS: 30f,
+                elapsedSinceCreateS: 120f,
                 anyAirborneAboveFloor: true);
-            TestRunner.AssertEqual(WarAirPhase.Launching, p30, "stays Launching at 30s with straggler");
+            TestRunner.AssertEqual(WarAirPhase.Launching, p120, "waits two minutes for a straggler");
 
-            // At 45s with >=1 airborne ship -> forces transition to Ingress.
-            WarAirPhase p45 = WarAirDoctrine.StepPackagePhase(
+            // At the timeout with >=1 airborne ship -> forces transition to Ingress.
+            WarAirPhase late = WarAirDoctrine.StepPackagePhase(
                 WarAirPhase.Launching,
                 allAirborneAboveFloor: false,
                 hasPendingSpawns: true,
                 distToTargetM: 18000f,
                 engageZoneRadiusM: 6500f,
                 anyShipEngaging: false,
-                anyTargetInArea: false,
+               
                 shouldRtb: false,
                 allInFormation: false,
                 elapsedSinceCreateS: WarAirDoctrine.LaunchingTimeoutSeconds,
                 anyAirborneAboveFloor: true);
-            TestRunner.AssertEqual(WarAirPhase.Ingress, p45, "45s timeout forces Launching -> Ingress when >=1 airborne");
+            TestRunner.AssertEqual(WarAirPhase.Ingress, late, "the timeout forces Launching -> Ingress when >=1 airborne");
 
-            // At 50s with 0 ships airborne -> stays Launching (never Ingres with grounded-only package).
-            WarAirPhase p50Grounded = WarAirDoctrine.StepPackagePhase(
+            // Later still with 0 ships airborne -> stays Launching (never Ingress with grounded-only package).
+            WarAirPhase grounded = WarAirDoctrine.StepPackagePhase(
                 WarAirPhase.Launching,
                 allAirborneAboveFloor: false,
                 hasPendingSpawns: true,
                 distToTargetM: 18000f,
                 engageZoneRadiusM: 6500f,
                 anyShipEngaging: false,
-                anyTargetInArea: false,
+               
                 shouldRtb: false,
                 allInFormation: false,
-                elapsedSinceCreateS: 50f,
+                elapsedSinceCreateS: WarAirDoctrine.LaunchingTimeoutSeconds + 5f,
                 anyAirborneAboveFloor: false);
-            TestRunner.AssertEqual(WarAirPhase.Launching, p50Grounded, "stays Launching when 0 ships airborne");
-
-            // Rally orbit stays near home base (~1.4..4.6 km from home, never 20 km away at target).
-            TestRunner.Assert(WarAirDoctrine.ComputeRallyOrbitWaypoint(
-                homeX: 0f, homeZ: 0f, targetX: 25000f, targetZ: 0f,
-                isRotary: false, gameTime: 10f, phaseOffsetRad: 0f, out float rx, out float rz),
-                "ComputeRallyOrbitWaypoint fixed-wing succeeds");
-            float distFromHome = MathF.Sqrt(rx * rx + rz * rz);
-            TestRunner.Assert(distFromHome >= 1200f && distFromHome <= 5000f,
-                $"fixed-wing rally orbit stays near home base ({distFromHome:F0}m)");
-
-            TestRunner.Assert(WarAirDoctrine.ComputeRallyOrbitWaypoint(
-                homeX: 0f, homeZ: 0f, targetX: 12000f, targetZ: 0f,
-                isRotary: true, gameTime: 10f, phaseOffsetRad: 0f, out float hrx, out float hrz),
-                "ComputeRallyOrbitWaypoint rotary succeeds");
-            float heloDistFromHome = MathF.Sqrt(hrx * hrx + hrz * hrz);
-            TestRunner.Assert(heloDistFromHome >= 600f && heloDistFromHome <= 2500f,
-                $"rotary rally orbit stays near home base ({heloDistFromHome:F0}m)");
-        });
-
-        TestRunner.Run("Balanced rotation exercises all 7 kinds (incl. HeloGunshipEscort) and CAP override preserves rotary slot", () =>
-        {
-            var model = new WarModel();
-            var z1 = new Zone(1, "Boscali Base", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.8f);
-            var z2 = new Zone(2, "Primeva Town", WarZoneKind.Town, 18000f, 0f, owner: 2, strength: 0.7f);
-            var link = new Link(1, 1, 2);
-            model.SetGraph(new[] { z1, z2 }, new[] { link }, gameTime: 100f);
-
-            var balanced = new WarAirDoctrineState(1)
-            {
-                Priority = WarAirPriority.Balanced,
-                FormationSize = WarFormationSize.Flight4,
-            };
-
-            // Full 7-slot cycle covers ALL 7 fixed-wing & rotary kinds including HeloGunshipEscort.
-            var seen = new HashSet<WarAirPackageKind>();
-            for (int seed = 0; seed < 7; seed++)
-            {
-                WarAutoSortiePlan p = WarAirDoctrine.PlanAutoSortie(
-                    model, side: 1, balanced,
-                    activeSidePackages: 0, activeSideAircraft: 0,
-                    maxPackages: 6, maxAircraft: 20,
-                    readyFixed: 16, readyRotary: 16,
-                    enemyAirCount: 0, activeFriendlyCapCount: 1, rotationSeed: seed);
-                TestRunner.Assert(p.Valid, $"balanced slot {seed} valid");
-                TestRunner.Assert(p.ConsumedRotationSlot, $"normal balanced slot {seed} consumes rotation slot");
-                seen.Add(p.Kind);
-            }
-            TestRunner.Assert(seen.Contains(WarAirPackageKind.CapSweep), "Balanced includes CapSweep");
-            TestRunner.Assert(seen.Contains(WarAirPackageKind.CasStrike), "Balanced includes CasStrike");
-            TestRunner.Assert(seen.Contains(WarAirPackageKind.Sead), "Balanced includes Sead");
-            TestRunner.Assert(seen.Contains(WarAirPackageKind.EscortedStrike), "Balanced includes EscortedStrike");
-            TestRunner.Assert(seen.Contains(WarAirPackageKind.HeloAttack), "Balanced includes HeloAttack");
-            TestRunner.Assert(seen.Contains(WarAirPackageKind.HeloGunshipEscort), "Balanced includes HeloGunshipEscort");
-            TestRunner.Assert(seen.Contains(WarAirPackageKind.HeloAirAssault), "Balanced includes HeloAirAssault");
-
-            // When enemyAirCount >= 2 and activeFriendlyCapCount == 0 on rotary slot 1 (HeloAttack):
-            // CAP override fires with ConsumedRotationSlot == false so slot 1 is NOT skipped next sortie!
-            WarAutoSortiePlan capPreempt = WarAirDoctrine.PlanAutoSortie(
-                model, side: 1, balanced,
-                activeSidePackages: 0, activeSideAircraft: 0,
-                maxPackages: 6, maxAircraft: 20,
-                readyFixed: 16, readyRotary: 16,
-                enemyAirCount: 4, activeFriendlyCapCount: 0, rotationSeed: 1);
-            TestRunner.Assert(capPreempt.Valid, "CAP override valid");
-            TestRunner.AssertEqual(WarAirPackageKind.CapSweep, capPreempt.Kind, "CAP override dispatches CapSweep");
-            TestRunner.Assert(!capPreempt.ConsumedRotationSlot, "CAP override does NOT consume rotary rotation slot");
-
-            // Next call with unincremented rotationSeed == 1 and activeFriendlyCapCount == 1 dispatches HeloAttack.
-            WarAutoSortiePlan nextHelo = WarAirDoctrine.PlanAutoSortie(
-                model, side: 1, balanced,
-                activeSidePackages: 1, activeSideAircraft: 4,
-                maxPackages: 6, maxAircraft: 20,
-                readyFixed: 16, readyRotary: 16,
-                enemyAirCount: 4, activeFriendlyCapCount: 1, rotationSeed: 1);
-            TestRunner.Assert(nextHelo.Valid, "preserved rotary slot valid");
-            TestRunner.AssertEqual(WarAirPackageKind.HeloAttack, nextHelo.Kind, "rotary slot 1 still spawns HeloAttack");
-            TestRunner.Assert(nextHelo.ConsumedRotationSlot, "rotary sortie consumes rotation slot");
+            TestRunner.AssertEqual(WarAirPhase.Launching, grounded, "stays Launching when 0 ships airborne");
         });
 
         TestRunner.Run("HeloAirAssault LZ escort wake, 350m LZ orbit, and post-drop RTB lifecycle", () =>
@@ -574,4 +399,33 @@ internal static class AirFormationDirectorTests
 
         TestRunner.EndSuite();
     }
+
+    private static float[] Reach(float metres)
+    {
+        var reach = new float[6 * TargetAllocator.MaxTargets];
+        Array.Fill(reach, metres);
+        return reach;
+    }
+
+    private static void CheckShape(FormationDefinition shape, in WarAirShapeSpec spec, string name)
+    {
+        // An air assault's escorts form on the transports, which AirAssaultController flies.
+        int places = spec.Kind == WarAirPackageKind.HeloAirAssault ? spec.EscortCount : spec.TotalCount;
+        TestRunner.AssertEqual(Math.Max(1, places), shape.Slots.Length, name + " has a place for everyone");
+        if (spec.Kind != WarAirPackageKind.HeloAirAssault)
+            TestRunner.Assert(shape.Slots[0].Right == 0f && shape.Slots[0].Aft == 0f && shape.Slots[0].Up == 0f, name + " has its leader in front");
+        for (int a = 0; a < shape.Slots.Length; a++)
+        {
+            Vec3 at = Metres(shape, a);
+            TestRunner.AssertFinite(at.X + at.Y + at.Z, name + " place " + a);
+            for (int b = a + 1; b < shape.Slots.Length; b++)
+            {
+                float apart = (at - Metres(shape, b)).Length;
+                TestRunner.Assert(apart >= 0.6f * shape.SpacingDefault, $"{name}: places {a} and {b} are {apart:F0} m apart");
+            }
+        }
+    }
+
+    private static Vec3 Metres(FormationDefinition shape, int i) => new Vec3(shape.Slots[i].Right * shape.SpacingDefault,
+        shape.Slots[i].Up * FormationCatalog.StackMetres, -shape.Slots[i].Aft * shape.SpacingDefault);
 }

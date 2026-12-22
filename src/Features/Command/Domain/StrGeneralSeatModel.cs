@@ -8,10 +8,11 @@ namespace BoscaliSummer.Features.Command.Domain;
 internal sealed class StrGeneralSeatScratch
 {
     public readonly List<WarFrontView> Fronts = new List<WarFrontView>(8);
-    public readonly List<WarGroupView> Groups = new List<WarGroupView>(16);
+    public readonly List<WarGroupView> Groups = new List<WarGroupView>(48);
     public readonly List<WarAirPackageView> AirPackages = new List<WarAirPackageView>(12);
     public readonly List<WarGeneralView> Generals = new List<WarGeneralView>(12);
     public readonly List<WarZoneView> SpawnZones = new List<WarZoneView>(16);
+    public readonly List<StrReportLine> Report = new List<StrReportLine>(8);
     public readonly List<ulong> PlayerIds = new List<ulong>(8);
     public readonly List<string> PlayerNames = new List<string>(8);
 }
@@ -22,6 +23,9 @@ internal static class StrGeneralSeatModel
     private static byte momentumEmaSide;
     private static float momentumEmaValue = -1f;
     private static float momentumEmaTime = -1f;
+
+    private static readonly Comparison<WarGroupView> ByContactThenFront = CompareGroups;
+    private static int sortFrontId;
 
     public static void ResetMomentumTrend()
     {
@@ -42,8 +46,7 @@ internal static class StrGeneralSeatModel
         into.Sort((a, b) => a.Id.CompareTo(b.Id));
     }
 
-    // Sort active-frontline combat groups for selectedFrontId FIRST, other frontline groups next,
-    // and FrontId == 0 rear garrisons / reserves LAST so combat formations are always above the fold.
+    // Groups in contact first, then the selected front, the other fronts and the rear.
     public static void CollectSideGroups(in WarSnapshotView snap, byte side, int selectedFrontId, List<WarGroupView> into)
     {
         into.Clear();
@@ -53,27 +56,29 @@ internal static class StrGeneralSeatModel
             WarGroupView g = snap.Groups[i];
             if (g.Side == side && g.AliveCount > 0) into.Add(g);
         }
-        into.Sort((a, b) =>
-        {
-            int ra = GroupSortBucket(a, selectedFrontId);
-            int rb = GroupSortBucket(b, selectedFrontId);
-            int c = ra.CompareTo(rb);
-            if (c != 0) return c;
-            c = TemplateCombatRank(a.Template).CompareTo(TemplateCombatRank(b.Template));
-            if (c != 0) return c;
-            c = a.FrontId.CompareTo(b.FrontId);
-            return c != 0 ? c : a.Id.CompareTo(b.Id);
-        });
+        sortFrontId = selectedFrontId;
+        into.Sort(ByContactThenFront);
     }
 
-    private static int GroupSortBucket(in WarGroupView g, int selectedFrontId)
+    private static int CompareGroups(WarGroupView a, WarGroupView b)
     {
-        if (selectedFrontId > 0 && g.FrontId == selectedFrontId) return 0;
-        if (g.FrontId > 0 && g.Mission != WarGroupMission.Reserve && g.Mission != WarGroupMission.Garrison) return 1;
-        if (g.FrontId > 0) return 2;
-        if (g.Mission == WarGroupMission.Reserve) return 3;
-        return 4; // Rear AirDefense / Garrison (FrontId == 0)
+        int c = InContact(b.Activity).CompareTo(InContact(a.Activity));
+        if (c == 0) c = FrontRank(in a).CompareTo(FrontRank(in b));
+        if (c == 0) c = TemplateCombatRank(a.Template).CompareTo(TemplateCombatRank(b.Template));
+        return c != 0 ? c : a.Id.CompareTo(b.Id);
     }
+
+    private static int FrontRank(in WarGroupView g) =>
+        g.FrontId <= 0 ? (g.Mission == WarGroupMission.Reserve ? int.MaxValue - 1 : int.MaxValue)
+        : g.FrontId == sortFrontId ? 0 : g.FrontId;
+
+    /// <summary>Fighting, or getting away from a fight.</summary>
+    public static bool InContact(WarGroupActivity activity) =>
+        activity is WarGroupActivity.Fight or WarGroupActivity.Assault or WarGroupActivity.Withdraw;
+
+    public static bool HeavyLosses(in WarGroupView g) => g.AliveCount * 2 <= g.MaxCount;
+
+    public static bool IsCombatGroup(WarGroupTemplate t) => TemplateCombatRank(t) <= 2;
 
     private static int TemplateCombatRank(WarGroupTemplate t) => t switch
     {
@@ -339,6 +344,57 @@ internal static class StrGeneralSeatModel
         _ => "Reserve",
     };
 
+    public static string GroupActivityLabel(WarGroupActivity activity) => activity switch
+    {
+        WarGroupActivity.March => "MARCH",
+        WarGroupActivity.Deploy => "DEPLOYING",
+        WarGroupActivity.Fight => "IN CONTACT",
+        WarGroupActivity.Assault => "ASSAULT",
+        WarGroupActivity.Withdraw => "FALLING BACK",
+        _ => "HOLDING",
+    };
+
+    /// <summary>Whole kilometres a moving group still has to go, at least 1; 0 when it is not going anywhere.</summary>
+    public static int KmToGo(in WarGroupView g)
+    {
+        if (!g.HasDestination || g.Activity is not (WarGroupActivity.March or WarGroupActivity.Assault or WarGroupActivity.Withdraw)) return 0;
+        float dx = g.DestX - g.X, dz = g.DestZ - g.Z;
+        return Math.Max(1, (int)MathF.Round(MathF.Sqrt(dx * dx + dz * dz) / 1000f));
+    }
+
+    /// <summary>Where a group belongs, what it does and where it is heading: "FRONT #3 · MARCH → AGRAPOL 4 KM".</summary>
+    public static string GroupLine(in WarSnapshotView snap, in WarGroupView g, int kmToGo)
+    {
+        string number = g.FrontId > 0 ? " #" + g.FrontId.ToString(CultureInfo.InvariantCulture) : string.Empty;
+        string line = g.Mission switch
+        {
+            WarGroupMission.Frontline => "FRONT" + number,
+            WarGroupMission.Fallback => "FALLBACK" + number,
+            WarGroupMission.Garrison => ("GARRISON " + ZoneName(in snap, g.TargetZoneId).ToUpperInvariant()).TrimEnd(),
+            _ => "RESERVE",
+        };
+        line += " · " + (g.IsSettledHold && g.Activity == WarGroupActivity.Hold ? "DUG IN" : GroupActivityLabel(g.Activity));
+        if (kmToGo <= 0) return line;
+        int destination = NearestZoneId(in snap, g.DestX, g.DestZ);
+        if (destination != 0 && (g.Mission != WarGroupMission.Garrison || destination != g.TargetZoneId))
+            line += " → " + ZoneName(in snap, destination).ToUpperInvariant();
+        return line + " " + kmToGo.ToString(CultureInfo.InvariantCulture) + " KM";
+    }
+
+    private static int NearestZoneId(in WarSnapshotView snap, float x, float z)
+    {
+        int bestId = 0;
+        float best = float.MaxValue;
+        if (snap.Zones == null) return 0;
+        for (int i = 0; i < snap.Zones.Count; i++)
+        {
+            WarZoneView zone = snap.Zones[i];
+            float dx = zone.X - x, dz = zone.Z - z, d = dx * dx + dz * dz;
+            if (d < best) { best = d; bestId = zone.Id; }
+        }
+        return bestId;
+    }
+
     public static string GroupStanceShort(WarGroupStance s) => s switch
     {
         WarGroupStance.Aggressive => "AGG",
@@ -503,37 +559,6 @@ internal static class StrGeneralSeatModel
             if (w > bestWeight) { bestWeight = w; bestId = f.Id; }
         }
         return bestId;
-    }
-
-    public static string FindActivePlanSentence(in WarSnapshotView snap, byte side)
-    {
-        if (side == 0 || snap.Fronts == null) return string.Empty;
-
-        int activeFrontId = 0;
-        if (snap.Offensives != null)
-        {
-            for (int i = 0; i < snap.Offensives.Count; i++)
-            {
-                WarOffensiveView off = snap.Offensives[i];
-                if (off.Side == side && off.Phase != WarOffensivePhase.Cooldown)
-                {
-                    activeFrontId = off.FrontId;
-                    break;
-                }
-            }
-        }
-
-        string best = string.Empty;
-        int bestWeight = -1;
-        for (int i = 0; i < snap.Fronts.Count; i++)
-        {
-            WarFrontView f = snap.Fronts[i];
-            if (f.Side != side || string.IsNullOrWhiteSpace(f.PlanSentence)) continue;
-            if (f.Directive.Priority == WarPriority.Main) return f.PlanSentence;
-            int w = f.Id == activeFrontId ? int.MaxValue : f.GroupCount * 16 + f.LinkCount;
-            if (w > bestWeight) { bestWeight = w; best = f.PlanSentence; }
-        }
-        return best;
     }
 
     public static string DoctrineLabel(WarDoctrine doc) => doc switch

@@ -379,6 +379,8 @@ internal static class WarReconIntel
             g.Stance = WarGroupStance.Balanced;
             g.LeaderUnitId = 0;
             g.UnitIds = Array.Empty<int>();
+            g.Activity = WarGroupActivity.Hold;
+            g.DestX = g.DestZ = 0f;
             g.X = QuantizeIntelCoord(g.X);
             g.Z = QuantizeIntelCoord(g.Z);
             list.Add(g);
@@ -401,6 +403,8 @@ internal static class WarReconIntel
                 continue;
             }
             if (side == 0 || viewerBit == 0 || (gd.SpottedByMask & viewerBit) == 0) continue;
+            gd.Activity = WarGroupActivity.Hold;
+            gd.DestX = gd.DestZ = 0f;
             gd.X = QuantizeIntelCoord(gd.X);
             gd.Z = QuantizeIntelCoord(gd.Z);
             list.Add(gd);

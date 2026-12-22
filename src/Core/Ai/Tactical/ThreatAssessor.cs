@@ -104,13 +104,14 @@ internal static class RadarDefenceGeometry
     }
 }
 
-internal enum WingMissileSeeker : byte { Radar, Infrared }
+internal enum WingMissileSeeker : byte { Radar, Infrared, Other }
 
 internal struct MissileThreat
 {
     public bool Present;
     public int Id;
-    public Vec3 Pos, Vel;
+    /// <summary><see cref="Eye"/> is where the missile is guided from: itself, or the radar that lights us up for it.</summary>
+    public Vec3 Pos, Vel, Eye;
     public WingMissileSeeker Seeker;
 }
 
@@ -124,8 +125,8 @@ internal struct DefenceCommand
 internal sealed class MissileDefence
 {
     public static float MinReaction = 1f, MaxReaction = 4f, ClearSeconds = 1f;
-    public static float NotchDistance = 1000f, NotchDescent = 300f, EarlyImpactSeconds = 7f, EarlyBlend = 0.3f;
-    public static float ChaffImpactSeconds = 8f, ChaffAlignDeg = 20f, PullUpImpactSeconds = 2f, PullUpHeight = 1000f;
+    public static float NotchDistance = 1000f, NotchDescent = 300f;
+    public static float ChaffImpactSeconds = 8f;
     public static float DefendAggression = 1f;
     public static float IdleMinSpeedFactor = 1.3f;
     public static float SwitchCloserFraction = 0.8f;
@@ -154,8 +155,10 @@ internal sealed class MissileDefence
         guardOff || pressing && seeker == WingMissileSeeker.Radar && impactSeconds > PressBreakSeconds;
 
     public DefenceCommand Step(in MissileThreat t, in AircraftState s, in RefState home, float precision, float dt,
-        float reactionDelta = 0f, float breakRange = 0f, bool guardOff = false, bool pressing = false)
+        float reactionDelta = 0f, float breakRange = 0f, bool guardOff = false, bool pressing = false,
+        PilotTier tier = PilotTier.Pilot)
     {
+        ref readonly TierProfile skill = ref PilotTiers.Profile(tier);
         if (!t.Present)
         {
             seen = 0f;
@@ -173,43 +176,31 @@ internal sealed class MissileDefence
         if (!Active)
         {
             seen += dt;
-            float reaction = System.Math.Max(0f, ReactionFor(precision) + reactionDelta);
+            float reaction = System.Math.Max(0f, System.Math.Min(ReactionFor(precision), skill.Reaction) + reactionDelta);
             if (breakRange > 0f && (s.Pos - t.Pos).Length < breakRange) reaction = 0f;
             if (seen < reaction - 1e-4f) return default;
             Active = true;
         }
         Vec3 los = s.Pos - t.Pos;
-        float range = System.Math.Max(los.Length, 1f);
-        float closing = System.Math.Max(Vec3.Dot(los / range, t.Vel - s.Vel), 1f);
-        float impact = range / closing;
+        float impact = MissileEvasion.Impact(los, t.Vel - s.Vel);
         if (HoldsCourse(guardOff, pressing, t.Seeker, impact))
             return new DefenceCommand
             {
                 Active = true, Ref = home, ImpactSeconds = impact,
                 Countermeasures = t.Seeker == WingMissileSeeker.Infrared || impact < ChaffImpactSeconds,
             };
-        if (t.Seeker == WingMissileSeeker.Infrared)
-            return new DefenceCommand { Active = true, Idle = true, Countermeasures = true, Ref = home, ImpactSeconds = impact };
 
-        Vec3 heading = s.Vel.Horizontal.SqrLength > 1f ? s.Vel.Horizontal.Normalized : s.Fwd.Horizontal.Normalized;
-        Vec3 toHome = home.Pos - s.Pos;
-        (float nx, float nz, int side) = RadarDefenceGeometry.Notch(los.X, los.Z, heading.X, heading.Z, toHome.X, toHome.Z, true, Side);
-        Side = side;
-        var notch = new Vec3(nx, 0f, nz);
-        float speed = System.Math.Max(home.Vel.Length, s.Vel.Length);
-        Vec3 point, vel = notch * speed;
-        if (impact < PullUpImpactSeconds) point = s.Pos + notch * NotchDistance + Vec3.Up * PullUpHeight;
-        else
+        EvadeOrder order = MissileEvasion.Plan(skill, new EvadeInput
         {
-            point = s.Pos + notch * NotchDistance - Vec3.Up * NotchDescent;
-            if (impact > EarlyImpactSeconds)
-            {
-                point = Vec3.Lerp(home.Pos, point, EarlyBlend);
-                vel = Vec3.Lerp(home.Vel, vel, EarlyBlend);
-            }
-        }
-        float aligned = s.Vel.Horizontal.SqrLength > 1f ? Vec3.Dot(s.Vel.Horizontal.Normalized, notch) : -1f;
-        bool chaff = impact < ChaffImpactSeconds && aligned >= (float)System.Math.Cos(ChaffAlignDeg * Scalar.Deg2Rad);
-        return new DefenceCommand { Active = true, Full = true, Countermeasures = chaff, Ref = new RefState(point, vel, Vec3.Zero), ImpactSeconds = impact };
+            Seeker = t.Seeker, FromMissile = los, FromEye = s.Pos - t.Eye, OwnVel = s.Vel, MissileVel = t.Vel, Home = home.Pos - s.Pos,
+        }, Side);
+        Side = order.Side;
+        Vec3 point = s.Pos + order.Dir * NotchDistance - Vec3.Up * (order.Low ? NotchDescent : 0f);
+        Vec3 vel = order.Dir * System.Math.Max(home.Vel.Length, s.Vel.Length);
+        return new DefenceCommand
+        {
+            Active = true, Idle = order.Idle, Full = !order.Idle, Countermeasures = order.Countermeasures, ImpactSeconds = impact,
+            Ref = new RefState(Vec3.Lerp(home.Pos, point, order.Weight), Vec3.Lerp(home.Vel, vel, order.Weight), Vec3.Zero),
+        };
     }
 }

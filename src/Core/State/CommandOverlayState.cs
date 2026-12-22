@@ -20,14 +20,17 @@ public readonly struct MapContextActionSpec
     public readonly Action OnClick;
     public readonly bool Enabled;
     public readonly bool Accent;
+    /// <summary>Actions with a section stand two abreast under its name.</summary>
+    public readonly string Section;
 
-    public MapContextActionSpec(string label, string subtitle, Action onClick, bool enabled = true, bool accent = false)
+    public MapContextActionSpec(string label, string subtitle, Action onClick, bool enabled = true, bool accent = false, string section = null)
     {
         Label = label ?? string.Empty;
         Subtitle = subtitle ?? string.Empty;
         OnClick = onClick;
         Enabled = enabled;
         Accent = accent;
+        Section = section;
     }
 }
 

@@ -42,6 +42,18 @@ internal enum WarOffensivePhase : byte
     Cooldown = 3,
 }
 
+/// <summary>Why an operation has not crossed its start line yet, or stands still in its attack.</summary>
+internal enum WarAttackWait : byte
+{
+    None = 0,
+    Assembling = 1,
+    Odds = 2,
+    Readiness = 3,
+    Supply = 4,
+    Paused = 5,
+    HqFrozen = 6,
+}
+
 internal enum WarEffectTargetKind : byte
 {
     Side = 0,
@@ -148,6 +160,17 @@ internal enum WarGroupStance : byte
     Aggressive = 1,
     Defensive = 2,
     HoldFire = 3,
+}
+
+/// <summary>What a battle group is doing right now, as opposed to its ordered mission.</summary>
+internal enum WarGroupActivity : byte
+{
+    Hold = 0,
+    March = 1,
+    Deploy = 2,
+    Fight = 3,
+    Assault = 4,
+    Withdraw = 5,
 }
 
 internal enum WarAirPackageKind : byte
@@ -502,6 +525,12 @@ internal readonly struct WarGroupView
     public readonly byte SpottedByMask;
     public readonly int[] UnitIds;
 
+    // Own side only: hostile groups always read as holding with no destination.
+    public readonly WarGroupActivity Activity;
+    public readonly float DestX;
+    public readonly float DestZ;
+    public bool HasDestination => DestX != 0f || DestZ != 0f;
+
     public bool IsSpottedBy(byte viewerSide)
     {
         if (viewerSide == 0 || viewerSide == Side) return true;
@@ -528,7 +557,10 @@ internal readonly struct WarGroupView
         bool isAutoAdopted = false,
         bool isSettledHold = false,
         byte spottedByMask = 0,
-        int[] unitIds = null)
+        int[] unitIds = null,
+        WarGroupActivity activity = WarGroupActivity.Hold,
+        float destX = 0f,
+        float destZ = 0f)
     {
         Id = id;
         Side = side;
@@ -550,6 +582,9 @@ internal readonly struct WarGroupView
         IsSettledHold = isSettledHold;
         SpottedByMask = spottedByMask;
         UnitIds = unitIds ?? Array.Empty<int>();
+        Activity = activity;
+        DestX = destX;
+        DestZ = destZ;
     }
 }
 
@@ -969,6 +1004,9 @@ internal readonly struct WarOffensiveView
     public readonly float BuildUpRemainingS;
     public readonly bool IsAirAssault;
     public readonly int[] PathZoneIds;
+    public readonly WarAttackWait Wait;
+    /// <summary>Share of the committed strength that stands at its start line, 0-1.</summary>
+    public readonly float Assembled;
 
     public WarOffensiveView(
         int id,
@@ -978,7 +1016,9 @@ internal readonly struct WarOffensiveView
         float progress,
         float buildUpRemainingS,
         bool isAirAssault,
-        int[] pathZoneIds)
+        int[] pathZoneIds,
+        WarAttackWait wait = WarAttackWait.None,
+        float assembled = 0f)
     {
         Id = id;
         Side = side;
@@ -988,7 +1028,43 @@ internal readonly struct WarOffensiveView
         BuildUpRemainingS = buildUpRemainingS;
         IsAirAssault = isAirAssault;
         PathZoneIds = pathZoneIds ?? Array.Empty<int>();
+        Wait = wait;
+        Assembled = assembled;
     }
+}
+
+/// <summary>One wording for how an attack stands: order answers, the STR panel and the map.</summary>
+internal static class WarAttackText
+{
+    public const string NoSlot = "NO ATTACK SLOT FREE";
+    public const string NoPool = "WAITING: WAR POOL";
+    public const string NoGroup = "WAITING: NO BATTLE GROUP";
+    public const string LowSupply = "WAITING: LOW SUPPLY";
+    public const string HqFrozen = "WAITING: HQ FROZEN";
+    public const string Paused = "PLAN PAUSED";
+    public const string Regrouping = "REGROUPING";
+
+    private static readonly string[] Staging =
+    {
+        "STAGING", "STAGING 10%", "STAGING 20%", "STAGING 30%", "STAGING 40%", "STAGING 50%",
+        "STAGING 60%", "STAGING 70%", "STAGING 80%", "STAGING 90%", "STAGING 100%",
+    };
+
+    public static string Describe(WarOffensivePhase phase, WarAttackWait wait, float assembled) => phase switch
+    {
+        WarOffensivePhase.Attack when wait is not (WarAttackWait.Supply or WarAttackWait.Paused or WarAttackWait.HqFrozen) => "ATTACKING",
+        WarOffensivePhase.BuildUp or WarOffensivePhase.Attack => wait switch
+        {
+            WarAttackWait.Odds => "WAITING: ODDS",
+            WarAttackWait.Readiness => "WAITING: READINESS",
+            WarAttackWait.Supply => LowSupply,
+            WarAttackWait.Paused => Paused,
+            WarAttackWait.HqFrozen => HqFrozen,
+            // The margin keeps a share that travelled as a byte on its step of 10 %.
+            _ => Staging[System.Math.Clamp((int)(assembled * 10f + 0.05f), 0, Staging.Length - 1)],
+        },
+        _ => Regrouping,
+    };
 }
 
 internal struct WarPoolView
@@ -1139,6 +1215,8 @@ internal struct WarOrder
     public WarPosture Posture;
     public WarAggressiveness Aggressiveness;
     public bool IsAirAssault;
+    /// <summary>Battle groups to move to <see cref="FrontId"/> with this order; null = leave them where they are.</summary>
+    public int[] GroupIds;
 }
 
 internal readonly struct WarContractView
@@ -1948,8 +2026,8 @@ internal static class WarState
     public delegate WarOrderResult AssignGeneralHandler(int generalId, WarGeneralAttachmentKind kind, int targetId);
     public delegate WarOrderResult DeployGroupHandler(
         WarGroupTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy);
-    public delegate WarOrderResult CommandGroupHandler(
-        int groupId, WarGroupMission mission, int targetId, WarGroupStance stance);
+    public delegate WarOrderResult CommandGroupsHandler(
+        int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance);
     public delegate WarOrderResult LaunchAirPackageHandler(
         WarAirPackageKind kind, int targetFrontId, int targetZoneId, int baseZoneId, WarFormationSize size);
     public delegate WarOrderResult SetAirDoctrineHandler(
@@ -1985,13 +2063,12 @@ internal static class WarState
     private static Func<int, WarOrderResult> rejoinFront;
     private static DrawFrontLineHandler drawFrontLine;
     private static Func<int, WarOrderResult> deleteFrontLine;
-    private static Func<int, bool, WarOrderResult> setFrontExecute;
     private static AssignGeneralHandler assignGeneral;
     private static Func<int, WarOrderResult> fortifyZone;
 
     private static Func<byte, WarGroupTemplateStatusView[]> readGroupTemplates;
     private static DeployGroupHandler deployGroup;
-    private static CommandGroupHandler commandGroup;
+    private static CommandGroupsHandler commandGroups;
     private static Func<byte, WarAirDoctrineView> readAirDoctrine;
     private static LaunchAirPackageHandler launchAirPackage;
     private static SetAirDoctrineHandler setAirDoctrine;
@@ -2260,16 +2337,6 @@ internal static class WarState
         return res;
     }
 
-    public static WarOrderResult SetFrontExecute(int frontId, bool execute)
-    {
-        if (setFrontExecute == null)
-            return new WarOrderResult(false, "War Spine not active");
-        WarOrderResult res = setFrontExecute(frontId, execute);
-        if (!string.IsNullOrEmpty(res.CausalSentence))
-            RecordCausalFeedback(res.CausalSentence, GameTime);
-        return res;
-    }
-
     public static WarOrderResult AssignGeneral(int generalId, WarGeneralAttachmentKind kind, int targetId)
     {
         if (assignGeneral == null)
@@ -2307,11 +2374,16 @@ internal static class WarState
     }
 
     public static WarOrderResult CommandGroup(
-        int groupId, WarGroupMission mission, int targetId = 0, WarGroupStance stance = WarGroupStance.Balanced)
+        int groupId, WarGroupMission mission, int targetId = 0, WarGroupStance stance = WarGroupStance.Balanced) =>
+        CommandGroups(new[] { groupId }, mission, targetId, stance);
+
+    /// <summary>One order for several groups. A null mission or stance leaves each group's own unchanged.</summary>
+    public static WarOrderResult CommandGroups(
+        int[] groupIds, WarGroupMission? mission, int targetId = 0, WarGroupStance? stance = null)
     {
-        if (commandGroup == null)
+        if (commandGroups == null)
             return new WarOrderResult(false, "War Spine not active");
-        WarOrderResult res = commandGroup(groupId, mission, targetId, stance);
+        WarOrderResult res = commandGroups(groupIds, mission, targetId, stance);
         if (!string.IsNullOrEmpty(res.CausalSentence))
             RecordCausalFeedback(res.CausalSentence, GameTime);
         if (res.Accepted)
@@ -2452,7 +2524,6 @@ internal static class WarState
         Func<int, WarOrderResult> onRejoinFront,
         DrawFrontLineHandler onDrawFrontLine,
         Func<int, WarOrderResult> onDeleteFrontLine,
-        Func<int, bool, WarOrderResult> onSetFrontExecute,
         AssignGeneralHandler onAssignGeneral,
         Func<int, WarOrderResult> onFortifyZone)
     {
@@ -2465,7 +2536,6 @@ internal static class WarState
         rejoinFront = onRejoinFront;
         drawFrontLine = onDrawFrontLine;
         deleteFrontLine = onDeleteFrontLine;
-        setFrontExecute = onSetFrontExecute;
         assignGeneral = onAssignGeneral;
         fortifyZone = onFortifyZone;
     }
@@ -2485,7 +2555,7 @@ internal static class WarState
     public static void BindGroupsAndAir(
         Func<byte, WarGroupTemplateStatusView[]> onReadGroupTemplates,
         DeployGroupHandler onDeployGroup,
-        CommandGroupHandler onCommandGroup,
+        CommandGroupsHandler onCommandGroups,
         Func<byte, WarAirDoctrineView> onReadAirDoctrine,
         LaunchAirPackageHandler onLaunchAirPackage,
         SetAirDoctrineHandler onSetAirDoctrine,
@@ -2493,7 +2563,7 @@ internal static class WarState
     {
         readGroupTemplates = onReadGroupTemplates;
         deployGroup = onDeployGroup;
-        commandGroup = onCommandGroup;
+        commandGroups = onCommandGroups;
         readAirDoctrine = onReadAirDoctrine;
         launchAirPackage = onLaunchAirPackage;
         setAirDoctrine = onSetAirDoctrine;
@@ -2504,7 +2574,7 @@ internal static class WarState
     {
         readGroupTemplates = null;
         deployGroup = null;
-        commandGroup = null;
+        commandGroups = null;
         readAirDoctrine = null;
         launchAirPackage = null;
         setAirDoctrine = null;
@@ -2522,7 +2592,6 @@ internal static class WarState
         rejoinFront = null;
         drawFrontLine = null;
         deleteFrontLine = null;
-        setFrontExecute = null;
         assignGeneral = null;
         fortifyZone = null;
     }

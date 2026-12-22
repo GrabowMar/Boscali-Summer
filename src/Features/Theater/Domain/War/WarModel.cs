@@ -16,6 +16,7 @@ internal sealed class WarModel
     private readonly List<Regiment> regiments = new List<Regiment>(32); // PHASE-2C-REMOVE
     private readonly List<Brigade> brigades = new List<Brigade>(32); // PHASE-2C-REMOVE
     private readonly List<BattleGroup> groups = new List<BattleGroup>(32);
+    private readonly Dictionary<BattleGroup, int> postTowns = new Dictionary<BattleGroup, int>(16);
     private readonly List<WarAirPackage> airPackages = new List<WarAirPackage>(16);
     private readonly List<WarAirDoctrineState> airDoctrines = new List<WarAirDoctrineState>(4);
     private readonly List<WarGeneral> generals = new List<WarGeneral>(16);
@@ -122,6 +123,7 @@ internal sealed class WarModel
         regiments.Clear();
         brigades.Clear();
         groups.Clear();
+        postTowns.Clear();
         airPackages.Clear();
         airDoctrines.Clear();
         generals.Clear();
@@ -258,6 +260,46 @@ internal sealed class WarModel
 
     public void MarkZoneMetricsChanged() => frontMetricsDirty = true;
 
+    /// <summary>Host only: lets the front line follow the battle groups on the roads, not just the towns behind them.</summary>
+    public void UpdateHeldLines()
+    {
+        for (int i = 0; i < links.Count; i++)
+        {
+            Link link = links[i];
+            if (!zoneById.TryGetValue(link.ZoneA, out Zone za) || !zoneById.TryGetValue(link.ZoneB, out Zone zb)) continue;
+            float held = float.NaN;
+            if (za.Owner != zb.Owner)
+            {
+                float foremostA = float.NaN, foremostB = float.NaN;
+                float reach = 0.5f * link.LengthM + WarRules.FrontReachM;
+                for (int g = 0; g < groups.Count; g++)
+                {
+                    BattleGroup group = groups[g];
+                    bool sideA = group.Side == za.Owner;
+                    if ((!sideA && group.Side != zb.Owner) || !HoldsFrontLine(group)) continue;
+                    float dx = group.X - 0.5f * (za.X + zb.X), dz = group.Z - 0.5f * (za.Z + zb.Z);
+                    if (dx * dx + dz * dz > reach * reach) continue;
+                    float at = FrontLineGeometry.ProjectOnRoad(link.RoadPath, za.X, za.Z, zb.X, zb.Z, group.X, group.Z, out float off);
+                    if (off > WarRules.FrontReachM) continue;
+                    if (sideA) foremostA = float.IsNaN(foremostA) ? at : MathF.Max(foremostA, at);
+                    else foremostB = float.IsNaN(foremostB) ? at : MathF.Min(foremostB, at);
+                }
+                held = FrontLineGeometry.HeldRatio(foremostA, foremostB,
+                    FrontLineGeometry.ComputeStrengthRatio(za.Strength, zb.Strength), link.LengthM);
+            }
+            if (float.IsNaN(held) != float.IsNaN(link.HeldRatio) || MathF.Abs(held - link.HeldRatio) > 0.01f)
+            {
+                link.HeldRatio = held;
+                frontMetricsDirty = true;
+            }
+        }
+    }
+
+    private static bool HoldsFrontLine(BattleGroup group) =>
+        group.AliveCount >= 3 && group.Activity != WarGroupActivity.Withdraw &&
+        group.Mission is WarGroupMission.Frontline or WarGroupMission.Fallback &&
+        group.Template is not (WarGroupTemplate.FireSupport or WarGroupTemplate.Logistics);
+
     /// <summary>
     /// Rebuilds frontline geometry ONCE at the end of a tick ONLY when EMA + deadband hysteresis commits a real shift.
     /// </summary>
@@ -382,6 +424,7 @@ internal sealed class WarModel
         {
             if (groups[i].Id == groupId)
             {
+                postTowns.Remove(groups[i]);
                 groups.RemoveAt(i);
                 SyncGroupLinksToFronts();
                 BumpRevision(counters: true);
@@ -390,6 +433,14 @@ internal sealed class WarModel
         }
         return false;
     }
+
+    /// <summary>Host only: a garrison of base defences that the mission put on hold. They stay where they stand, and nobody joins them.</summary>
+    public bool StandsAtPosts(BattleGroup group) =>
+        postTowns.TryGetValue(group, out int town) && group.Mission == WarGroupMission.Garrison && group.TargetZoneId == town &&
+        zoneById.TryGetValue(town, out Zone zone) && zone.Owner == group.Side;
+
+    /// <summary>True once, when a garrison that stood at its posts has a new task or has lost its town: an ordinary group from now on.</summary>
+    public bool LeftPosts(BattleGroup group) => !StandsAtPosts(group) && postTowns.Remove(group);
 
     /// <summary>
     /// Allocates the lowest non-negative sticky slot index unused by any other BattleGroup on the same front,
@@ -424,6 +475,20 @@ internal sealed class WarModel
         return false;
     }
 
+    /// <summary>A name with the lowest number that no group of the side goes by.</summary>
+    public string NewGroupName(byte side, WarGroupTemplate template)
+    {
+        for (int n = 1; ; n++)
+        {
+            string name = WarBrigadeCatalog.BuildDefaultGroupName(template, n);
+            string number = name.Substring(0, name.IndexOf(' ') + 1);
+            bool taken = false;
+            for (int i = 0; i < groups.Count && !taken; i++)
+                taken = groups[i].Side == side && groups[i].Name.StartsWith(number, StringComparison.Ordinal);
+            if (!taken) return name;
+        }
+    }
+
     public BattleGroup AutoAdoptCluster(
         byte side,
         int[] clusterUnitIds,
@@ -431,7 +496,8 @@ internal sealed class WarModel
         float z,
         int nearestZoneId,
         WarGroupTemplate template = WarGroupTemplate.Mechanized,
-        int frontId = 0)
+        int frontId = 0,
+        bool atPosts = false)
     {
         if (side == 0 || clusterUnitIds == null || clusterUnitIds.Length == 0) return null;
 
@@ -451,7 +517,9 @@ internal sealed class WarModel
 
         int id = AllocateGroupId();
         int[] ids = unassigned.ToArray();
-        WarGroupMission defaultMission = WarBrigadeCatalog.GetGroupTemplate(template).DefaultMission;
+        WarGroupMission defaultMission = atPosts
+            ? WarGroupMission.Garrison
+            : WarBrigadeCatalog.GetGroupTemplate(template).DefaultMission;
         int assignedFront = frontId;
         if (assignedFront == 0 && defaultMission == WarGroupMission.Frontline)
             assignedFront = PickBestFrontForCluster(side, x, z);
@@ -466,7 +534,7 @@ internal sealed class WarModel
         var group = new BattleGroup(
             id,
             side,
-            WarBrigadeCatalog.BuildDefaultGroupName(template, sideGroupCount + 1),
+            NewGroupName(side, template),
             template,
             frontId: assignedFront,
             frontSlotIndex: slotIdx,
@@ -475,12 +543,13 @@ internal sealed class WarModel
             stance: WarGroupStance.Balanced,
             readiness: 0.90f,
             aliveCount: ids.Length,
-            maxCount: Math.Max(ids.Length, WarBrigadeCatalog.GetGroupTotalUnitCount(template, side)),
+            maxCount: atPosts ? ids.Length : Math.Max(ids.Length, WarBrigadeCatalog.GetGroupTotalUnitCount(template, side)),
             x: x,
             z: z,
             leaderUnitId: ids[0],
             isAutoAdopted: true,
             unitIds: ids);
+        if (atPosts) postTowns[group] = nearestZoneId;
         UpsertGroup(group, topologyChange: false);
         return group;
     }
@@ -1116,7 +1185,37 @@ internal sealed class WarModel
 
         RefreshFrontFacingNormals();
         SyncRegimentLinksToFronts();
+        MoveGroupsOffLostFronts();
         SyncGroupLinksToFronts();
+    }
+
+    /// <summary>A group whose front is gone keeps its task on the nearest front of its side; with none left it goes into reserve.</summary>
+    private void MoveGroupsOffLostFronts()
+    {
+        for (int g = 0; g < groups.Count; g++)
+        {
+            BattleGroup group = groups[g];
+            if (group.FrontId <= 0 || WarOrders.FindSideFront(this, group.Side, group.FrontId) != null) continue;
+
+            Front nearest = null;
+            float best = float.MaxValue;
+            for (int i = 0; i < fronts.Count; i++)
+            {
+                Front f = fronts[i];
+                if (f.Side != group.Side || (f.IsFallbackLine && group.Mission != WarGroupMission.Fallback) ||
+                    !TryGetFrontAnchor(f, out float fx, out float fz)) continue;
+                float d2 = (fx - group.X) * (fx - group.X) + (fz - group.Z) * (fz - group.Z);
+                if (d2 >= best) continue;
+                best = d2;
+                nearest = f;
+            }
+
+            bool onFront = group.Mission is WarGroupMission.Frontline or WarGroupMission.Fallback;
+            group.FrontId = nearest?.Id ?? 0;
+            group.FrontSlotIndex = AssignStickyFrontSlot(group.FrontId, group.Side, group.Id);
+            if (onFront && nearest == null) group.Mission = WarGroupMission.Reserve;
+            else if (onFront && nearest.HqZoneId != 0) group.TargetZoneId = nearest.HqZoneId;
+        }
     }
 
     private void RefreshFrontFacingNormals()
@@ -1288,6 +1387,7 @@ internal sealed class WarModel
                 SupplyFlow = l.SupplyFlow,
                 IsSeaOrAirFallback = l.IsSeaOrAirFallback,
                 EntrenchProgress = l.EntrenchProgress,
+                FrontRatio = l.CommittedFrontRatio,
             };
         }
 
@@ -1316,6 +1416,7 @@ internal sealed class WarModel
             {
                 Id = o.Id, Side = o.Side, FrontId = o.FrontId, PathZoneIds = CloneInts(o.PathZoneIds),
                 Phase = o.Phase, Progress = o.Progress, BuildUpRemainingS = o.BuildUpRemainingS, IsAirAssault = o.IsAirAssault,
+                Wait = o.Wait, Assembled = o.Assembled,
             };
         }
 
@@ -1389,12 +1490,16 @@ internal sealed class WarModel
         Readiness = g.Readiness, AliveCount = g.AliveCount, MaxCount = g.MaxCount, X = g.X, Z = g.Z,
         HeadingDeg = g.HeadingDeg, LeaderUnitId = g.LeaderUnitId, IsAutoAdopted = g.IsAutoAdopted,
         IsSettledHold = g.IsSettledHold, SpottedByMask = g.SpottedByMask, UnitIds = CloneInts(g.UnitIds),
+        Activity = g.Activity, DestX = g.DestX, DestZ = g.DestZ,
     };
 
     private static BattleGroup ImportGroup(WarGroupSnapshot gs) => new(
         gs.Id, gs.Side, gs.Name, gs.Template, gs.FrontId, gs.FrontSlotIndex, gs.TargetZoneId,
         gs.Mission, gs.Stance, gs.Readiness, gs.AliveCount, gs.MaxCount, gs.X, gs.Z,
-        gs.HeadingDeg, gs.LeaderUnitId, gs.IsAutoAdopted, gs.IsSettledHold, gs.SpottedByMask, CloneInts(gs.UnitIds));
+        gs.HeadingDeg, gs.LeaderUnitId, gs.IsAutoAdopted, gs.IsSettledHold, gs.SpottedByMask, CloneInts(gs.UnitIds))
+    {
+        Activity = gs.Activity, DestX = gs.DestX, DestZ = gs.DestZ,
+    };
 
     internal static WarAirPackageSnapshot ExportAirPackage(WarAirPackage p) => new()
     {
@@ -1747,7 +1852,7 @@ internal sealed class WarModel
             for (int i = 0; i < snap.Offensives.Length; i++)
             {
                 WarOffensiveSnapshot os = snap.Offensives[i];
-                offensives.Add(new Offensive(os.Id, os.Side, os.FrontId, CloneInts(os.PathZoneIds), os.Phase, os.Progress, os.BuildUpRemainingS, os.IsAirAssault));
+                offensives.Add(new Offensive(os.Id, os.Side, os.FrontId, CloneInts(os.PathZoneIds), os.Phase, os.Progress, os.BuildUpRemainingS, os.IsAirAssault) { Wait = os.Wait, Assembled = os.Assembled });
             }
 
         if (snap.Pools != null)
@@ -1772,6 +1877,8 @@ internal sealed class WarModel
             for (int i = 0; i < snap.Flares.Length; i++) flares.Add(snap.Flares[i]);
 
         FrontLineGeometry.UpdateSmoothedFrontRatios(zoneById, links, snapInitial: true);
+        if (snap.Links != null)
+            for (int i = 0; i < snap.Links.Length; i++) TakeHostFrontLine(snap.Links[i].Id, snap.Links[i].FrontRatio);
         RebuildFrontGeometry();
         if (snap.Fronts != null && snap.Fronts.Length > 0)
         {
@@ -1792,6 +1899,14 @@ internal sealed class WarModel
         cachedViewerRevision = -1;
     }
 
+    private bool TakeHostFrontLine(int linkId, float ratio)
+    {
+        if (!(ratio > 0f) || !linkById.TryGetValue(linkId, out Link link)) return false;
+        bool moved = MathF.Abs(link.CommittedFrontRatio - ratio) > WarRules.StrengthChangeEpsilon;
+        link.SmoothedFrontRatio = link.CommittedFrontRatio = Zone.Clamp01(ratio);
+        return moved;
+    }
+
     public bool ApplyDelta(WarModelDelta delta)
     {
         if (delta == null) return false;
@@ -1801,7 +1916,7 @@ internal sealed class WarModel
             return false;
 
         bool ownerChanged = false;
-        bool geometryDirty = false;
+        bool lineMoved = false;
         bool topologyDirty = delta.FrontsChanged;
         bool countersDirty = false;
 
@@ -1819,11 +1934,7 @@ internal sealed class WarModel
                     ownerChanged = true;
                 }
                 float nextStr = Zone.Clamp01(zd.Strength);
-                if (MathF.Abs(z.Strength - nextStr) > WarRules.StrengthChangeEpsilon)
-                {
-                    z.Strength = nextStr;
-                    geometryDirty = true;
-                }
+                if (MathF.Abs(z.Strength - nextStr) > WarRules.StrengthChangeEpsilon) z.Strength = nextStr;
                 float nextSup = Zone.Clamp01(zd.Supply);
                 if (MathF.Abs(z.Supply - nextSup) > WarRules.StrengthChangeEpsilon)
                     topologyDirty = true;
@@ -1850,6 +1961,7 @@ internal sealed class WarModel
                         topologyDirty = true;
                     l.SupplyFlow = nextFlow;
                     l.EntrenchProgress = nextEntrench;
+                    lineMoved |= TakeHostFrontLine(ld.LinkId, ld.FrontRatio);
                 }
             }
         }
@@ -1911,6 +2023,9 @@ internal sealed class WarModel
                 g.AliveCount = Math.Max(0, gd.AliveCount);
                 g.IsSettledHold = gd.IsSettledHold;
                 g.SpottedByMask = gd.SpottedByMask;
+                g.Activity = gd.Activity;
+                g.DestX = gd.DestX;
+                g.DestZ = gd.DestZ;
                 countersDirty = true;
             }
         }
@@ -1957,11 +2072,15 @@ internal sealed class WarModel
                     if (offensives[o].Id == od.OffensiveId)
                     {
                         float nextProg = Zone.Clamp01(od.Progress);
-                        if (offensives[o].Phase != od.Phase || MathF.Abs(offensives[o].Progress - nextProg) > WarRules.StrengthChangeEpsilon)
+                        if (offensives[o].Phase != od.Phase || offensives[o].Wait != od.Wait ||
+                            (int)(offensives[o].Assembled * 10f) != (int)(od.Assembled * 10f) ||
+                            MathF.Abs(offensives[o].Progress - nextProg) > WarRules.StrengthChangeEpsilon)
                             topologyDirty = true;
                         offensives[o].Phase = od.Phase;
                         offensives[o].Progress = nextProg;
                         offensives[o].BuildUpRemainingS = od.BuildUpRemainingS >= 0f ? od.BuildUpRemainingS : 0f;
+                        offensives[o].Wait = od.Wait;
+                        offensives[o].Assembled = od.Assembled;
                         break;
                     }
                 }
@@ -1983,8 +2102,6 @@ internal sealed class WarModel
 
         if (delta.FrontsChanged)
         {
-            if (ownerChanged || geometryDirty)
-                FrontLineGeometry.UpdateSmoothedFrontRatios(zoneById, links, snapInitial: ownerChanged);
             RebuildFrontGeometry();
             fronts.Clear();
             if (delta.Fronts != null)
@@ -1994,18 +2111,14 @@ internal sealed class WarModel
         }
         else if (ownerChanged)
         {
-            FrontLineGeometry.UpdateSmoothedFrontRatios(zoneById, links, snapInitial: true);
             RebuildFronts(preserveExistingFrontMeta: true);
             topologyDirty = true;
         }
-        else if (geometryDirty)
+        else if (lineMoved)
         {
-            if (FrontLineGeometry.UpdateSmoothedFrontRatios(zoneById, links, snapInitial: false))
-            {
-                RebuildFrontGeometry();
-                RefreshFrontFacingNormals();
-                topologyDirty = true;
-            }
+            RebuildFrontGeometry();
+            RefreshFrontFacingNormals();
+            topologyDirty = true;
         }
 
         if (delta.BrigadesChanged)
@@ -2418,7 +2531,7 @@ internal sealed class WarModel
         for (int i = 0; i < offensives.Count; i++)
         {
             Offensive o = offensives[i];
-            offensiveViews.Add(new WarOffensiveView(o.Id, o.Side, o.FrontId, o.Phase, o.Progress, o.BuildUpRemainingS, o.IsAirAssault, o.GetSnapshotPathZoneIds()));
+            offensiveViews.Add(new WarOffensiveView(o.Id, o.Side, o.FrontId, o.Phase, o.Progress, o.BuildUpRemainingS, o.IsAirAssault, o.GetSnapshotPathZoneIds(), o.Wait, o.Assembled));
         }
 
         effectViews.Clear();
@@ -2626,12 +2739,13 @@ internal sealed class WarModel
             for (int g = 0; g < groups.Count; g++)
             {
                 BattleGroup grp = groups[g];
-                if (grp.FrontId == f.Id && grp.Side == f.Side && grp.AliveCount > 0)
+                int strength = grp.AliveCount + grp.PendingSpawns;
+                if (grp.FrontId == f.Id && grp.Side == f.Side && strength > 0)
                 {
                     if (grp.FrontSlotIndex < 0)
                         grp.FrontSlotIndex = AssignStickyFrontSlot(f.Id, f.Side, grp.Id);
                     grpIds.Add(grp.Id);
-                    units += grp.AliveCount;
+                    units += strength;
                 }
             }
             f.GroupIds = grpIds.Count > 0 ? grpIds.ToArray() : Array.Empty<int>();

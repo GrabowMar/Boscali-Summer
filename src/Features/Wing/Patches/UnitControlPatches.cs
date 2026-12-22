@@ -16,13 +16,23 @@ namespace BoscaliSummer.Features.Wing.Patches;
 [HarmonyPatch]
 internal static class UnitControlGroundUpdateJobPatch
 {
+    // A vehicle released while the jobs run is restored at its next call here, so the last release leaves the patch
+    // open for one more round over all vehicles.
+    private const int CallsAfterRelease = 8192;
+
+    private static int openCalls;
+
     private static MethodBase TargetMethod() => GameRefs.GroundPathingRefs.GroundVehicleUpdateJobFields;
     private static bool Prepare() => TargetMethod() != null;
 
+    // Runs for every vehicle on every physics step, so no Unity null check: that one asks the engine.
     private static void Postfix(GroundVehicle __instance)
     {
         UnitControlService svc = UnitControlService.Instance;
-        if (svc == null || __instance == null) return;
+        if (ReferenceEquals(svc, null)) return;
+        if (svc.Ground.ActiveCount > 0) openCalls = CallsAfterRelease;
+        else if (openCalls == 0) return;
+        else openCalls--;
         try { svc.Ground.OnUpdateJobFieldsPostfix(__instance); }
         catch (Exception ex) { PatchGuard.Report(nameof(UnitControlGroundUpdateJobPatch), ex); }
     }
@@ -37,7 +47,8 @@ internal static class UnitControlGroundApplyJobPatch
     private static void Postfix(GroundVehicle __instance)
     {
         UnitControlService svc = UnitControlService.Instance;
-        if (svc == null || __instance == null) return;
+        if (ReferenceEquals(svc, null) || svc.Ground.ActiveCount == 0 ||
+            !svc.Ground.IsControlledId(__instance.persistentID.Id)) return;
         try { svc.Ground.OnApplyJobFieldsPostfix(__instance); }
         catch (Exception ex) { PatchGuard.Report(nameof(UnitControlGroundApplyJobPatch), ex); }
     }

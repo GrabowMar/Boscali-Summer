@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
@@ -664,7 +665,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
                 : h.Outcome == HuntOutcome.TargetLost ? "NORMAL OPERATIONS" : "DISENGAGED";
             if (h.Owner == career && h.Outcome == HuntOutcome.Hunting) { result.ActiveIndex = rows.Count; result.HuntId = h.Id; }
             rows.Add(new EnemyWingView(h.Symbol, h.Wing, h.AceName, h.Tier,
-                h.Tier == 1 ? "Veteran" : h.Tier < 4 ? "Elite" : "Ace", state, h.Alive,
+                PilotTiers.Name(PilotTiers.Of(h.Tier - 1)), state, h.Alive,
                 h.SpawnedCount, h.Outcome == HuntOutcome.Hunting ? h.Owner == career ? "YOU" : h.Owner.Callsign : "", h.Returns,
                 h.Aircraft != null && h.Aircraft.Length > 0 ? WingSurvivalPerks.AceAbilityMask(h.Aircraft[0]) : 0));
         }

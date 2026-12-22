@@ -341,25 +341,7 @@ internal static class AirTactics
     public static float HotShare = 0.8f, ColdShare = 0.4f;
     public static float CrankMinRange = 4500f, BracketMinRange = 6000f, HotAspectDeg = 60f, CrankDeg = 45f, BracketDeg = 30f;
     public static float MenaceRange = 3000f, MenaceConeDeg = 40f, CoverBonus = 2f, KeepBonus = 1.15f, PairBonus = 1.5f;
-    public static float BreakSeconds = 3f, BreakDistance = 1000f, BreakClimb = 0.2f;
     public static float SwapMarginDeg = 15f, SupportRange = 20000f;
-
-    public static bool BreakNow(Vec3 missileToUs, Vec3 missileVelMinusOurs)
-    {
-        float range = missileToUs.Length;
-        if (range < 1f) return false;
-        float closing = Vec3.Dot(missileToUs / range, missileVelMinusOurs);
-        return closing > 1f && range / closing < BreakSeconds;
-    }
-
-    public static Vec3 Beam(Vec3 missileToUs, Vec3 ownVel)
-    {
-        Vec3 h = missileToUs.Horizontal;
-        if (h.SqrLength < 1f) h = ownVel.Horizontal;
-        if (h.SqrLength < 1e-6f) return Vec3.Right;
-        var side = new Vec3(h.Z, 0f, -h.X).Normalized;
-        return Vec3.Dot(side, ownVel) < 0f ? -side : side;
-    }
 
     public static float AspectDeg(Vec3 toTarget, Vec3 targetVel)
     {

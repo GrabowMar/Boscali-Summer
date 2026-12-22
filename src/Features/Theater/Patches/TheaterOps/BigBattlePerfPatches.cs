@@ -136,15 +136,28 @@ internal static class TurretConeScanThrottlePatch
     private const float NearIntervalS = 3.0f;
     private const float FarIntervalS = 6.0f;
     private const float UnengagedIntervalS = 1.5f;
-    private const int MaxTrackedTurrets = 1024;
+    private const int PruneFrom = 1024;
 
-    private static readonly Dictionary<int, float> nextScanAt = new Dictionary<int, float>(256);
+    private static readonly Dictionary<int, float> nextScanAt = new Dictionary<int, float>(PruneFrom);
+    private static readonly List<int> expired = new List<int>(PruneFrom);
+    private static int pruneAt = PruneFrom;
     private static float lastNow;
 
     internal static void Reset()
     {
         nextScanAt.Clear();
+        pruneAt = PruneFrom;
         lastNow = 0f;
+    }
+
+    // An entry whose time has come says the same as no entry. The dead never renew theirs, so this is where they go.
+    private static void Prune(float now)
+    {
+        expired.Clear();
+        foreach (KeyValuePair<int, float> kv in nextScanAt)
+            if (kv.Value <= now) expired.Add(kv.Key);
+        for (int i = 0; i < expired.Count; i++) nextScanAt.Remove(expired[i]);
+        pruneAt = Math.Max(PruneFrom, nextScanAt.Count * 2);
     }
 
     private static bool Prepare() =>
@@ -192,8 +205,8 @@ internal static class TurretConeScanThrottlePatch
                 isFar = UnitLobotomyRuntime.IsGroundFarLod(owner.GlobalPosition());
 
             float now = Time.timeSinceLevelLoad;
-            if (now < lastNow || nextScanAt.Count >= MaxTrackedTurrets)
-                nextScanAt.Clear();
+            if (now < lastNow) nextScanAt.Clear();
+            else if (nextScanAt.Count >= pruneAt) Prune(now);
             lastNow = now;
 
             int key = __instance.GetInstanceID();

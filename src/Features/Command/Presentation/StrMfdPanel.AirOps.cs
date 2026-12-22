@@ -20,6 +20,7 @@ namespace BoscaliSummer.Features.Command.Presentation;
 //   2. FORMATION DISPATCH: Crisp Target Bar (TARGET: #7 · ... [MAP]) + 6 single LAUNCH buttons (click row to arm map pick)
 //   3. LIVE AIR PACKAGES: Active friendly formations with phase, aircraft count, target, click-to-focus + tooltip
 //   4. OPS QUICK LINK: Live OP points balance + 1-click OPEN OPS button (clears ActiveStrTool synchronously)
+// Without the seat the doctrine is one line of text and the dispatch card is gone.
 internal sealed partial class StrMfdPanel
 {
     private static readonly string[] AirPriorityChoices = { "BAL", "CAP", "CAS", "SEAD", "HELO" };
@@ -56,7 +57,12 @@ internal sealed partial class StrMfdPanel
 
     private StrOpsLinkStrip airOpsStrip;
     private WarAirDoctrineView cachedAirDoctrine;
-    private int lastOpsBalanceWhole = -1;
+
+    // What the texts were last built from; the leading true tells them from "never built".
+    private (bool Set, int Flying, int Max, int Packages, int Fixed, int Rotary, WarAirPriority Priority, WarFormationSize Size, bool Seated) airLineShown;
+    private (bool Set, int Topology, int FrontId, bool Armed, WarAirPackageKind Kind) airTargetShown;
+    private (bool Set, bool Known, int Balance, int Cap, int RateTenths) opsShown;
+    private int airHiddenShown;
 
     private void ComposeAirOpsTab(AvConsole console)
     {
@@ -123,91 +129,93 @@ internal sealed partial class StrMfdPanel
         airLiveOverflowNote = null;
         airOpsStrip = null;
         cachedAirDoctrine = default;
-        lastOpsBalanceWhole = -1;
+        airLineShown = default;
+        airTargetShown = default;
+        opsShown = default;
+        airHiddenShown = 0;
     }
 
     private void RenderAirOpsPage(in WarSnapshotView snap, WarSeatView seat, byte side, bool canCommand)
     {
         cachedAirDoctrine = WarState.ReadAirDoctrine(side);
-        int activePkgs = Math.Max(cachedAirDoctrine.ActivePackages, scratch.AirPackages.Count);
+        WarAirDoctrineView air = cachedAirDoctrine;
+        var line = (true, air.ActiveAircraft, Math.Max(air.ActiveAircraft, air.MaxAircraft), Math.Max(air.ActivePackages, scratch.AirPackages.Count),
+            air.ReadyAirframesFixed, air.ReadyAirframesRotary, air.Priority, air.FormationSize, canCommand);
+        if (airLineShown != line)
+        {
+            airLineShown = line;
+            airReadinessNote.Set(
+                "AIRBORNE " + airLineShown.Flying.ToString(CultureInfo.InvariantCulture) + "/" + airLineShown.Max.ToString(CultureInfo.InvariantCulture) +
+                " · " + airLineShown.Packages.ToString(CultureInfo.InvariantCulture) +
+                " PKG · FIXED " + airLineShown.Fixed.ToString(CultureInfo.InvariantCulture) +
+                " RDY · ROTARY " + airLineShown.Rotary.ToString(CultureInfo.InvariantCulture) + " RDY" +
+                (canCommand ? string.Empty : "\nPRIORITY " + AirPriorityChoices[GetAirPriorityIndex()] + " · " + AirSizeChoices[GetAirSizeIndex()]),
+                air.ActiveAircraft > 0 ? AvState.Ready : AvState.Info);
+        }
 
-        string rdyLine =
-            "AIRBORNE " + cachedAirDoctrine.ActiveAircraft.ToString(CultureInfo.InvariantCulture) + "/" +
-            Math.Max(cachedAirDoctrine.ActiveAircraft, cachedAirDoctrine.MaxAircraft).ToString(CultureInfo.InvariantCulture) +
-            " · " + activePkgs.ToString(CultureInfo.InvariantCulture) + " PKG · FIXED " +
-            cachedAirDoctrine.ReadyAirframesFixed.ToString(CultureInfo.InvariantCulture) + " RDY · ROTARY " +
-            cachedAirDoctrine.ReadyAirframesRotary.ToString(CultureInfo.InvariantCulture) + " RDY";
-        airReadinessNote.Set(rdyLine, cachedAirDoctrine.ActiveAircraft > 0 ? AvState.Ready : AvState.Info);
-
-        airPriorityStrip.Refresh();
-        for (int i = 0; i < airPriorityStrip.Options.Length; i++)
-            airPriorityStrip.Options[i].Interactable = canCommand;
-
-        airSizeStrip.Refresh();
-        for (int i = 0; i < airSizeStrip.Options.Length; i++)
-            airSizeStrip.Options[i].Interactable = canCommand;
-
-        // Dispatch target header + 6 single LAUNCH buttons.
+        airPriorityStrip.SetShown(canCommand);
+        airSizeStrip.SetShown(canCommand);
+        airDispatchCard.SetShown(canCommand);
         bool airToolArmed = CommandOverlayState.ActiveStrTool == StrMapTool.AirPackage;
-        WarAirPackageKind pendingKind = CommandOverlayState.PendingAirPackageKind;
-        WarFrontView selFront = FindFront(selectedFrontId);
-        bool hasFront = selFront.Id != 0;
+        if (canCommand)
+        {
+            airPriorityStrip.Refresh();
+            airSizeStrip.Refresh();
 
-        string targetLabel = airToolArmed
-            ? "MAP PICK: CLICK FRONT/ZONE FOR " + StrGeneralSeatModel.AirPackageKindShort(pendingKind)
-            : hasFront
-                ? "TARGET: " + StrGeneralSeatModel.FrontLabel(in snap, selFront)
-                : "TARGET: CLICK MAP OR ANY PACKAGE TO PICK";
-        airTargetBar.Bind(targetLabel, canCommand, airToolArmed);
-        airDispatchDeck.Bind(canCommand, hasFront, airToolArmed, pendingKind);
+            // Dispatch target header + 6 single LAUNCH buttons.
+            WarAirPackageKind pendingKind = CommandOverlayState.PendingAirPackageKind;
+            WarFrontView selFront = FindFront(selectedFrontId);
+            bool hasFront = selFront.Id != 0;
+            var target = (true, WarState.TopologyRevision, selFront.Id, airToolArmed, pendingKind);
+            if (airTargetShown != target)
+            {
+                airTargetShown = target;
+                airTargetBar.Bind(
+                    airToolArmed
+                        ? "MAP PICK: CLICK FRONT/ZONE FOR " + StrGeneralSeatModel.AirPackageKindShort(pendingKind)
+                        : hasFront
+                            ? "TARGET: " + StrGeneralSeatModel.FrontLabel(in snap, selFront)
+                            : "TARGET: CLICK MAP OR ANY PACKAGE TO PICK",
+                    airToolArmed);
+                airDispatchDeck.Bind(hasFront, airToolArmed, pendingKind);
+            }
+        }
 
         // Live Air Packages card.
         int selAirId = CommandOverlayState.SelectedAirPackageId;
         int hiddenAir = airLiveDeck.Bind(in snap, scratch.AirPackages, selAirId);
-        airLiveOverflowNote.Set(
-            hiddenAir > 0 ? "+" + hiddenAir.ToString(CultureInfo.InvariantCulture) + " more airborne packages on map" : string.Empty,
-            AvState.Inert);
+        if (hiddenAir != airHiddenShown)
+        {
+            airHiddenShown = hiddenAir;
+            airLiveOverflowNote.Set(
+                hiddenAir > 0 ? "+" + hiddenAir.ToString(CultureInfo.InvariantCulture) + " more airborne packages on map" : string.Empty,
+                AvState.Inert);
+        }
 
         // OPS Quick Link bar.
         BindOpsStrip(side);
 
         string footer = !canCommand
-            ? "Air doctrine & dispatch read-only until Commander Seat is taken."
+            ? ReadOnlyFooter(seat, "Air doctrine & dispatch read-only until Commander Seat is taken.")
             : airToolArmed
                 ? "Click any front or zone on the map to launch · Right-click or Esc cancels."
                 : "Click LAUNCH to dispatch to active front · Click any package row to pick a target on the map.";
         SetFooterWithFeedback(footer, airToolArmed ? AvState.Caution : canCommand ? AvState.Ready : AvState.Inert);
-        _ = seat;
-    }
-
-    private void TickAirOpsClock(byte side)
-    {
-        if (airOpsStrip == null) return;
-        ulong pid = ResolveLocalPlayerId();
-        if (WarState.TryGetOpsPoints(side, pid, out WarOpsOpView op))
-        {
-            int whole = Mathf.FloorToInt(op.Balance);
-            if (whole != lastOpsBalanceWhole)
-                BindOpsStrip(side);
-        }
     }
 
     private void BindOpsStrip(byte side)
     {
         if (airOpsStrip == null) return;
-        ulong pid = ResolveLocalPlayerId();
-        if (WarState.TryGetOpsPoints(side, pid, out WarOpsOpView op))
-        {
-            lastOpsBalanceWhole = Mathf.FloorToInt(op.Balance);
-            string summary = "OP " + AvNum.Fixed(op.Balance, 0) + " / " + AvNum.Fixed(op.Cap, 0) +
-                             "  (+" + AvNum.Fixed(op.TotalPerMin, 1) + "/m)";
-            airOpsStrip.Bind(summary, true);
-        }
-        else
-        {
-            lastOpsBalanceWhole = -1;
-            airOpsStrip.Bind("Tactical fires, recon satellites, EW & SOF strikes", false);
-        }
+        bool known = WarState.TryGetOpsPoints(side, ResolveLocalPlayerId(), out WarOpsOpView op);
+        var next = (true, known, Mathf.FloorToInt(op.Balance), Mathf.RoundToInt(op.Cap), Mathf.RoundToInt(op.TotalPerMin * 10f));
+        if (opsShown == next) return;
+        opsShown = next;
+        airOpsStrip.Bind(
+            known
+                ? "OP " + opsShown.Balance.ToString(CultureInfo.InvariantCulture) + " / " + opsShown.Cap.ToString(CultureInfo.InvariantCulture) +
+                  "  (+" + AvNum.Fixed(op.TotalPerMin, 1) + "/m)"
+                : "Tactical fires, recon satellites, EW & SOF strikes",
+            known);
     }
 
     private int GetAirPriorityIndex() => Math.Clamp((int)cachedAirDoctrine.Priority, 0, AirPriorityChoices.Length - 1);
@@ -345,12 +353,11 @@ internal sealed partial class StrMfdPanel
             Restyle();
         }
 
-        public void Bind(string text, bool canCommand, bool isArmed)
+        public void Bind(string text, bool isArmed)
         {
             armed = isArmed;
             AvText.Set(label, text ?? string.Empty);
-            pickBtn.Interactable = canCommand;
-            pickBtn.Latched = canCommand && isArmed;
+            pickBtn.Latched = isArmed;
             Paint();
         }
 
@@ -453,16 +460,14 @@ internal sealed partial class StrMfdPanel
             Restyle();
         }
 
-        public void Bind(bool canCommand, bool hasFront, bool airToolArmed, WarAirPackageKind pendingKind)
+        public void Bind(bool hasFront, bool airToolArmed, WarAirPackageKind pendingKind)
         {
-            bool canLaunch = canCommand && hasFront;
             for (int i = 0; i < rows.Length; i++)
             {
                 Row r = rows[i];
                 r.SelectedKind = r.Kind == pendingKind;
-                r.Armed = canCommand && airToolArmed && r.SelectedKind;
-                r.LaunchBtn.SetStyle(canLaunch ? AvButtonStyle.Primary : AvButtonStyle.Default);
-                r.LaunchBtn.Interactable = canLaunch;
+                r.Armed = airToolArmed && r.SelectedKind;
+                AvBind.Active(r.LaunchBtn, hasFront);
                 PaintRow(r);
             }
         }
@@ -523,10 +528,9 @@ internal sealed partial class StrMfdPanel
             public TMP_Text Icon;
             public TMP_Text Title;
             public TMP_Text Phase;
-            public int PackageId;
+            public WarAirPackageView Package;
             public bool Selected;
             public bool Hover;
-            public WarAirPhase AirPhase;
         }
 
         private readonly Row[] rows = new Row[MaxRows];
@@ -568,8 +572,8 @@ internal sealed partial class StrMfdPanel
                 hit.Hover = h => { row.Hover = h; PaintRow(row); };
                 hit.Click = e =>
                 {
-                    if (e.button == PointerEventData.InputButton.Left && row.PackageId > 0)
-                        onSelect?.Invoke(row.PackageId);
+                    if (e.button == PointerEventData.InputButton.Left && row.Package.Id > 0)
+                        onSelect?.Invoke(row.Package.Id);
                 };
 
                 rt.gameObject.SetActive(false);
@@ -590,16 +594,13 @@ internal sealed partial class StrMfdPanel
                 Row r = rows[i];
                 bool active = i < count;
                 AvBind.Active(r.Rect, active);
-                if (!active)
-                {
-                    r.PackageId = 0;
-                    continue;
-                }
+                if (!active) continue;
 
                 WarAirPackageView p = packages[i];
-                r.PackageId = p.Id;
-                r.Selected = p.Id == selectedAirId;
-                r.AirPhase = p.Phase;
+                bool selected = p.Id == selectedAirId;
+                if (selected == r.Selected && SameRow(in p, in r.Package)) continue;
+                r.Package = p;
+                r.Selected = selected;
 
                 AvIcons.Set(r.Icon, p.IsRotary ? AvIcon.Helicopter : AvIcon.Plane, 14f);
                 string tgt = p.TargetZoneId > 0
@@ -617,6 +618,10 @@ internal sealed partial class StrMfdPanel
             if (count != prevCount) Changed();
             return Math.Max(0, total - count);
         }
+
+        private static bool SameRow(in WarAirPackageView a, in WarAirPackageView b) =>
+            a.Id == b.Id && a.Phase == b.Phase && a.AliveCount == b.AliveCount && a.PlannedCount == b.PlannedCount && a.Kind == b.Kind &&
+            a.IsRotary == b.IsRotary && a.TargetZoneId == b.TargetZoneId && a.TargetFrontId == b.TargetFrontId && a.Callsign == b.Callsign;
 
         public override float Measure(float width)
         {
@@ -660,9 +665,9 @@ internal sealed partial class StrMfdPanel
             r.Frame.SetLeftBar(r.Selected ? 3f : 0f, sel);
             r.Icon.color = r.Selected ? sel : AvInk.Friendly;
             r.Title.color = r.Selected ? sel : AvInk.Ink;
-            r.Phase.color = r.AirPhase == WarAirPhase.Engaging ? AvInk.Hostile
-                : r.AirPhase == WarAirPhase.OnStation ? AvInk.Friendly
-                : r.AirPhase == WarAirPhase.Rtb ? AvInk.Dim : AvInk.State(AvState.Caution);
+            r.Phase.color = r.Package.Phase == WarAirPhase.Engaging ? AvInk.Hostile
+                : r.Package.Phase == WarAirPhase.OnStation ? AvInk.Friendly
+                : r.Package.Phase == WarAirPhase.Rtb ? AvInk.Dim : AvInk.State(AvState.Caution);
         }
     }
 
@@ -673,6 +678,7 @@ internal sealed partial class StrMfdPanel
         private readonly AvFrame frame;
         private readonly TMP_Text icon, title, summary;
         private readonly AvControl openBtn;
+        private bool hasOp;
 
         public StrOpsLinkStrip(RectTransform parent, Action onOpenOps)
         {
@@ -696,8 +702,9 @@ internal sealed partial class StrMfdPanel
             Restyle();
         }
 
-        public void Bind(string text, bool hasOp)
+        public void Bind(string text, bool known)
         {
+            hasOp = known;
             AvText.Set(summary, text ?? string.Empty);
             summary.color = hasOp ? AvInk.Friendly : AvInk.Dim;
         }
@@ -722,6 +729,7 @@ internal sealed partial class StrMfdPanel
             frame.SetLeftBar(2f, AvInk.Select);
             icon.color = AvInk.Select;
             title.color = AvInk.Ink;
+            summary.color = hasOp ? AvInk.Friendly : AvInk.Dim;
             openBtn.Restyle();
         }
     }

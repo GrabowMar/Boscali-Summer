@@ -121,6 +121,8 @@ internal readonly struct WarAirTargetCandidate
     public readonly bool IsShip;
     public readonly float ThreatScore;
     public readonly bool Alive;
+    /// <summary>An enemy aircraft shooting at the flight, or close enough to: anyone armed for it may turn on it.</summary>
+    public readonly bool Attacking;
 
     public WarAirTargetCandidate(
         int targetId,
@@ -132,7 +134,8 @@ internal readonly struct WarAirTargetCandidate
         bool isGround,
         bool isShip,
         float threatScore,
-        bool alive = true)
+        bool alive = true,
+        bool attacking = false)
     {
         TargetId = targetId;
         X = x;
@@ -144,41 +147,21 @@ internal readonly struct WarAirTargetCandidate
         IsShip = isShip;
         ThreatScore = threatScore;
         Alive = alive;
+        Attacking = attacking;
     }
 }
 
 internal readonly struct WarAirShipQuery
 {
-    public readonly int UnitId;
-    public readonly float X;
-    public readonly float Y;
-    public readonly float Z;
-    public readonly float MaxWeaponRangeM;
+    public readonly float X, Y, Z;
     public readonly bool IsEscort;
-    public readonly bool CanEngageAir;
-    public readonly bool CanEngageGround;
-    public readonly bool CanEngageRadar;
 
-    public WarAirShipQuery(
-        int unitId,
-        float x,
-        float y,
-        float z,
-        float maxWeaponRangeM,
-        bool isEscort,
-        bool canEngageAir,
-        bool canEngageGround,
-        bool canEngageRadar)
+    public WarAirShipQuery(float x, float y, float z, bool isEscort)
     {
-        UnitId = unitId;
         X = x;
         Y = y;
         Z = z;
-        MaxWeaponRangeM = maxWeaponRangeM;
         IsEscort = isEscort;
-        CanEngageAir = canEngageAir;
-        CanEngageGround = canEngageGround;
-        CanEngageRadar = canEngageRadar;
     }
 }
 
@@ -191,7 +174,6 @@ internal readonly struct WarAutoSortiePlan
     public readonly int TargetZoneId;
     public readonly float TargetX;
     public readonly float TargetZ;
-    public readonly bool ConsumedRotationSlot;
 
     public WarAutoSortiePlan(
         bool valid,
@@ -200,8 +182,7 @@ internal readonly struct WarAutoSortiePlan
         int targetFrontId,
         int targetZoneId,
         float targetX,
-        float targetZ,
-        bool consumedRotationSlot = true)
+        float targetZ)
     {
         Valid = valid;
         Kind = kind;
@@ -210,28 +191,28 @@ internal readonly struct WarAutoSortiePlan
         TargetZoneId = targetZoneId;
         TargetX = targetX;
         TargetZ = targetZ;
-        ConsumedRotationSlot = consumedRotationSlot;
     }
 }
 
 /// <summary>
 /// Pure C# Air &amp; Helicopter Formation doctrine: FormationCatalog shape mapping, callsign
-/// generation, role-to-airframe scoring, auto-sortie planning, TargetAllocator spread,
+/// generation, role-to-airframe scoring, TargetAllocator spread,
 /// state-machine transitions, and leader failover. Zero Unity/Mirage dependencies.
 /// </summary>
 internal static class WarAirDoctrine
 {
-    public const float WeaponWakeRangeMultiplier = 1.15f;
-    public const float WingmanWakeHoldSeconds = 12f;
+    /// <summary>Once in the fight, a flight stays in it until the enemy is this much further away than when it went in.</summary>
+    public const float LetGo = 1.35f;
+    private const float JetCommitFloorM = 4800f, HeloCommitFloorM = 2800f, AirCommitFloorM = 14000f, AirCommitCeilingM = 45000f;
+    private const float SamThreatScore = 0.45f;
     public const float BingoFuelRatio = 0.25f;
     public const float LaunchAirborneMinAglM = 60f;
-    public const float LaunchingTimeoutSeconds = 45f;
+    /// <summary>A flight waits this long over its base for the last one to take off; six planes from three hangars need about two minutes.</summary>
+    public const float LaunchingTimeoutSeconds = 150f;
     public const float RallyStandoffFixedM = 3000f;
     public const float RallyStandoffRotaryM = 1400f;
     public const float RallyOrbitRadiusFixedM = 1600f;
     public const float RallyOrbitRadiusRotaryM = 650f;
-    public const float FixedWingTerrainClearanceM = 220f;
-    public const float RotaryTerrainClearanceM = 55f;
     public const float AssaultLzEscortWakeRadiusM = 3000f;
     public const float AssaultLzTransportSlowMps = 18f;
     public const float AssaultLzEscortOrbitRadiusM = 350f;
@@ -509,48 +490,34 @@ internal static class WarAirDoctrine
         spacingM = primaryDef.ClampSpacing(spec.SpacingM);
     }
 
-    public static void ComputeFormationSlotPose(
-        List<FormationDefinition> catalog,
-        in WarAirShapeSpec spec,
-        int shipIndex,
-        Vec3 leaderPos,
-        Vec3 leaderVel,
-        Vec3 leaderFwd,
-        float leaderBankDeg,
-        float groundY,
-        out Vec3 slotPos,
-        out Vec3 slotVel,
-        out float targetAltitudeM)
+    /// <summary>
+    /// The whole flight as one formation with the leader in the first place, so that it holds without him. Tight and
+    /// tidy on the way, spread out into the mission's own shape near the enemy. An air assault's escorts form on its
+    /// transports, so theirs starts with the first escort.
+    /// </summary>
+    public static FormationDefinition FlightShape(List<FormationDefinition> catalog, in WarAirShapeSpec spec, bool spread, float largestRadiusM)
     {
-        ResolveSlotForShip(catalog, spec, shipIndex, out SlotDef slot, out float spacingM, out _);
-
-        Vec3 track = leaderVel.Horizontal;
-        if (track.SqrLength > 1f) track = track.Normalized;
-        else
+        int first = spec.Kind == WarAirPackageKind.HeloAirAssault ? spec.PrimaryCount : 0;
+        float close = MathF.Max(spec.IsRotary ? 60f : 70f, 3.5f * largestRadiusM);
+        float spacing = spread ? MathF.Max(spec.SpacingM, close) : close;
+        FormationDefinition transit = ResolveDefinition(catalog, spec.TotalCount > 2 ? "finger-four-right" : "echelon-right");
+        var slots = new SlotDef[Math.Max(1, spec.TotalCount - first)];
+        for (int i = 0; i < slots.Length; i++)
         {
-            Vec3 fwdH = leaderFwd.Horizontal;
-            track = fwdH.SqrLength > 1e-4f ? fwdH.Normalized : Vec3.Forward;
+            int ship = first + i;
+            if (!spread && !spec.IsRotary)
+            {
+                slots[i] = ship == 0 ? new SlotDef(0f, 0f, 0f) : SlotSolver.SlotFor(transit, ship - 1);
+                continue;
+            }
+            ResolveSlotForShip(catalog, spec, ship, out SlotDef slot, out float own, out _);
+            float scale = own / spec.SpacingM;
+            slots[i] = new SlotDef(slot.Right * scale, slot.Aft * scale, slot.Up, slot.RollFollow);
         }
-
-        float rightM = slot.Right * spacingM;
-        float aftM = slot.Aft * spacingM;
-        float upM = slot.Up * FormationCatalog.StackMetres;
-        float clampedBank = Scalar.Clamp(leaderBankDeg, -45f, 45f);
-        float rollWeight = spec.IsRotary
-            ? 0f
-            : TurnFrame.RollFollowWeight(TurnFrame.Reach(rightM, aftM, upM), slot.RollFollow);
-
-        Vec3 offset = TurnFrame.Offset(leaderVel, track, clampedBank, rightM, aftM, upM, rollWeight);
-        Vec3 rawPos = leaderPos + offset;
-
-        float minClearance = spec.IsRotary ? RotaryTerrainClearanceM : FixedWingTerrainClearanceM;
-        float floorY = (Scalar.IsFinite(groundY) ? MathF.Max(0f, groundY) : 0f) + minClearance;
-        float finalY = MathF.Max(rawPos.Y, floorY);
-
-        slotPos = new Vec3(rawPos.X, finalY, rawPos.Z);
-        slotVel = leaderVel;
-        float agl = MathF.Max(minClearance, finalY - (Scalar.IsFinite(groundY) ? MathF.Max(0f, groundY) : 0f));
-        targetAltitudeM = Scalar.Clamp(agl, minClearance, spec.IsRotary ? 450f : 9000f);
+        FormationModifiers modifiers = spec.IsRotary ? FormationModifiers.TerrainFlatten
+            : FormationModifiers.TurnCompress | FormationModifiers.TerrainFlatten;
+        return MakeDef(spread || spec.IsRotary ? spec.PrimaryFormationId : transit.Id, "flight", spacing, spacing, spacing, modifiers,
+            spec.IsRotary ? FormationUse.Rotary : FormationUse.Jet, slots);
     }
 
     public static float ScoreAirframeForRole(
@@ -664,89 +631,6 @@ internal static class WarAirDoctrine
         return bestIdx;
     }
 
-    public static WarAutoSortiePlan PlanAutoSortie(
-        WarModel model,
-        byte side,
-        WarAirDoctrineState doctrine,
-        int activeSidePackages,
-        int activeSideAircraft,
-        int maxPackages,
-        int maxAircraft,
-        int readyFixed,
-        int readyRotary,
-        int enemyAirCount,
-        int activeFriendlyCapCount,
-        int rotationSeed)
-    {
-        if (model == null || !model.HasGraph || side == 0)
-            return default;
-        if (activeSidePackages >= maxPackages)
-            return default;
-
-        int headroom = maxAircraft - activeSideAircraft;
-        if (headroom < 2)
-            return default;
-
-        WarAirPriority priority = doctrine != null ? doctrine.Priority : WarAirPriority.Balanced;
-        WarFormationSize preferredSize = NormalizeSize(doctrine != null ? doctrine.FormationSize : WarFormationSize.Flight4);
-        WarFormationSize chosenSize = ClampSizeToHeadroom(preferredSize, headroom);
-
-        bool canFixed = readyFixed >= 2;
-        bool canRotary = readyRotary >= 2;
-        if (!canFixed && !canRotary)
-            return default;
-
-        Front mainFront = SelectBestTargetFront(model, side);
-        Zone enemyZone = SelectBestEnemyZone(model, side, mainFront);
-        if (mainFront == null && enemyZone == null)
-            return default;
-
-        bool hasOffensivePush = mainFront != null &&
-            (mainFront.Posture == WarPosture.Advance || mainFront.Posture == WarPosture.Breakthrough);
-        bool hasEnemyZone = enemyZone != null;
-        bool hasWeakEnemyZone = enemyZone != null && enemyZone.Strength <= 0.55f;
-
-        WarAirPackageKind kind = SelectAutoKind(
-            priority,
-            canFixed,
-            canRotary,
-            enemyAirCount,
-            activeFriendlyCapCount,
-            hasOffensivePush,
-            hasEnemyZone,
-            hasWeakEnemyZone,
-            rotationSeed,
-            out bool capOverride);
-
-        // Clamp again against stock for the chosen airframe class.
-        int classStock = IsRotaryKind(kind) ? readyRotary : readyFixed;
-        if (classStock < 2)
-        {
-            if (IsRotaryKind(kind) && canFixed)
-            {
-                kind = enemyAirCount >= 2 ? WarAirPackageKind.CapSweep : WarAirPackageKind.CasStrike;
-                classStock = readyFixed;
-            }
-            else if (!IsRotaryKind(kind) && canRotary)
-            {
-                kind = hasWeakEnemyZone ? WarAirPackageKind.HeloAirAssault : WarAirPackageKind.HeloAttack;
-                classStock = readyRotary;
-            }
-            else
-            {
-                return default;
-            }
-        }
-
-        chosenSize = ClampSizeToHeadroom(chosenSize, Math.Min(headroom, classStock));
-
-        int targetFrontId = mainFront != null ? mainFront.Id : 0;
-        int targetZoneId = enemyZone != null ? enemyZone.Id : 0;
-        ResolveTargetCoordinates(model, side, targetFrontId, targetZoneId, out float tx, out float tz);
-
-        return new WarAutoSortiePlan(true, kind, chosenSize, targetFrontId, targetZoneId, tx, tz, consumedRotationSlot: !capOverride);
-    }
-
     public static WarFormationSize ClampSizeToHeadroom(WarFormationSize desired, int availableSlots)
     {
         int cap = Math.Min((int)NormalizeSize(desired), availableSlots);
@@ -810,7 +694,8 @@ internal static class WarAirDoctrine
         int[] currentTargetIds,
         float[] lostTimers,
         float dt,
-        int[] assignedTargetIdsOut)
+        int[] assignedTargetIdsOut,
+        float[] reach)
     {
         if (ships == null || assignedTargetIdsOut == null) return 0;
         int memberCount = Math.Min(Math.Min(ships.Count, assignedTargetIdsOut.Length), MaxSpreadMembers);
@@ -866,7 +751,8 @@ internal static class WarAirDoctrine
                 float dist = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
                 float priorityBias = ComputeTargetBias(kind, ship.IsEscort, tgt);
                 distance[m * targetCount + t] = dist * priorityBias;
-                canAttack[m * targetCount + t] = alive[t] && CanShipEngageTarget(kind, ship, tgt);
+                canAttack[m * targetCount + t] = alive[t] && CanShipEngageTarget(kind, ship, tgt) &&
+                    dist <= reach[m * targets.Count + t];
             }
         }
 
@@ -892,52 +778,6 @@ internal static class WarAirDoctrine
             }
         }
         return assignedCount;
-    }
-
-    public static bool ComputeRallyOrbitWaypoint(
-        float homeX,
-        float homeZ,
-        float targetX,
-        float targetZ,
-        bool isRotary,
-        float gameTime,
-        float phaseOffsetRad,
-        out float outX,
-        out float outZ)
-    {
-        outX = homeX;
-        outZ = homeZ;
-        if (!float.IsFinite(homeX) || !float.IsFinite(homeZ) ||
-            !float.IsFinite(targetX) || !float.IsFinite(targetZ))
-            return false;
-
-        float dx = targetX - homeX;
-        float dz = targetZ - homeZ;
-        float dist = MathF.Sqrt(dx * dx + dz * dz);
-        float standoff = isRotary ? RallyStandoffRotaryM : RallyStandoffFixedM;
-        float cx;
-        float cz;
-        if (dist >= 100f)
-        {
-            float step = MathF.Min(standoff, dist * 0.45f);
-            float inv = 1f / dist;
-            cx = homeX + dx * inv * step;
-            cz = homeZ + dz * inv * step;
-        }
-        else
-        {
-            cx = homeX;
-            cz = homeZ + standoff;
-        }
-
-        float orbitRadius = isRotary ? RallyOrbitRadiusRotaryM : RallyOrbitRadiusFixedM;
-        float angSpeed = isRotary ? 0.055f : 0.075f;
-        float t = float.IsFinite(gameTime) ? gameTime : 0f;
-        float p = float.IsFinite(phaseOffsetRad) ? phaseOffsetRad : 0f;
-        float theta = t * angSpeed + p;
-        outX = cx + MathF.Cos(theta) * orbitRadius;
-        outZ = cz + MathF.Sin(theta) * orbitRadius;
-        return float.IsFinite(outX) && float.IsFinite(outZ);
     }
 
     public static bool ShouldAssaultEscortCoverLz(
@@ -993,27 +833,6 @@ internal static class WarAirDoctrine
         return false;
     }
 
-    public static bool ShouldWakeWingmanToEngage(
-        bool hasMissileWarning,
-        bool hasValidTarget,
-        float distanceToTargetM,
-        float maxWeaponRangeM,
-        bool isRotary,
-        bool isCurrentlyEngaging,
-        float now,
-        float wakeUntilTime)
-    {
-        if (hasMissileWarning)
-            return true;
-
-        float minRangeFloor = isRotary ? 2800f : 4800f;
-        float effectiveRange = MathF.Max(minRangeFloor, maxWeaponRangeM) * WeaponWakeRangeMultiplier;
-        if (hasValidTarget && float.IsFinite(distanceToTargetM) && distanceToTargetM <= effectiveRange)
-            return true;
-
-        return isCurrentlyEngaging && now < wakeUntilTime;
-    }
-
     public static WarAirPhase StepPackagePhase(
         WarAirPhase current,
         bool allAirborneAboveFloor,
@@ -1021,7 +840,6 @@ internal static class WarAirDoctrine
         float distToTargetM,
         float engageZoneRadiusM,
         bool anyShipEngaging,
-        bool anyTargetInArea,
         bool shouldRtb,
         bool allInFormation,
         float elapsedSinceCreateS,
@@ -1046,25 +864,10 @@ internal static class WarAirDoctrine
             return WarAirPhase.Engaging;
 
         if (current == WarAirPhase.Ingress)
-        {
-            if (distToTargetM <= engageZoneRadiusM)
-                return anyTargetInArea ? WarAirPhase.Engaging : WarAirPhase.OnStation;
-            return WarAirPhase.Ingress;
-        }
-
-        if (current == WarAirPhase.OnStation)
-        {
-            if (anyTargetInArea)
-                return WarAirPhase.Engaging;
-            return WarAirPhase.OnStation;
-        }
+            return distToTargetM <= engageZoneRadiusM ? WarAirPhase.OnStation : WarAirPhase.Ingress;
 
         if (current == WarAirPhase.Engaging)
-        {
-            if (!anyTargetInArea)
-                return WarAirPhase.Rejoining;
-            return WarAirPhase.Engaging;
-        }
+            return WarAirPhase.Rejoining;
 
         if (current == WarAirPhase.Rejoining)
         {
@@ -1152,30 +955,66 @@ internal static class WarAirDoctrine
         return newLeaderId != prevLeader;
     }
 
+    /// <summary>
+    /// How near an enemy comes before a flight breaks formation for it: well outside its missiles' reach against
+    /// aircraft, just inside our weapons' range against anything on the ground.
+    /// </summary>
+    public static float CommitRange(bool air, bool rotary, float weaponRangeM)
+    {
+        if (rotary) return MathF.Max(HeloCommitFloorM, weaponRangeM) * 1.15f;
+        return air ? Math.Clamp(weaponRangeM * 1.6f, AirCommitFloorM, AirCommitCeilingM) : MathF.Max(JetCommitFloorM, weaponRangeM) * 1.15f;
+    }
+
+    /// <summary>
+    /// The strikers, or their escorts, go in together as soon as one of them is near enough to an enemy, and come out
+    /// together. <paramref name="reach"/> holds each ship's commit range to each target, 0 where it has nothing for it;
+    /// the rows of those who stay in formation are cleared.
+    /// </summary>
+    public static bool CommitElement(WarAirPackageKind kind, IReadOnlyList<WarAirShipQuery> ships,
+        IReadOnlyList<WarAirTargetCandidate> targets, float[] reach, bool escorts, bool committed)
+    {
+        float nearest = float.PositiveInfinity;
+        for (int m = 0; m < ships.Count; m++)
+            for (int t = 0; t < targets.Count && ships[m].IsEscort == escorts; t++)
+            {
+                float within = reach[m * targets.Count + t];
+                if (!(within > 0f) || !CanShipEngageTarget(kind, ships[m], targets[t])) continue;
+                float dx = targets[t].X - ships[m].X, dy = targets[t].Y - ships[m].Y, dz = targets[t].Z - ships[m].Z;
+                nearest = MathF.Min(nearest, MathF.Sqrt(dx * dx + dy * dy + dz * dz) / within);
+            }
+        committed = nearest <= (committed ? LetGo : 1f);
+        for (int m = 0; m < ships.Count; m++)
+            for (int t = 0; t < targets.Count && ships[m].IsEscort == escorts; t++)
+                reach[m * targets.Count + t] *= committed ? LetGo : 0f;
+        return committed;
+    }
+
+    /// <summary>Half the flight is gone and the enemy still has twice as many fighters near: live to fly again.</summary>
+    public static bool GivesUp(int sent, int alive, int enemyAircraft) =>
+        sent >= 2 && alive * 2 <= sent && enemyAircraft >= alive * 2;
+
+    /// <summary>What the flight was sent for, rather than something its members deal with on the way.</summary>
+    public static bool IsMissionTarget(WarAirPackageKind kind, in WarAirTargetCandidate tgt) => kind switch
+    {
+        WarAirPackageKind.CapSweep => tgt.IsAir,
+        WarAirPackageKind.Sead => !tgt.IsAir && (tgt.IsRadarOrSam || tgt.ThreatScore >= SamThreatScore),
+        _ => !tgt.IsAir,
+    };
+
+    /// <summary>Whether an enemy is this ship's business. What its weapons can do to it is in the reach table.</summary>
     private static bool CanShipEngageTarget(WarAirPackageKind kind, in WarAirShipQuery ship, in WarAirTargetCandidate tgt)
     {
         if (tgt.IsAir)
-        {
-            if (!ship.CanEngageAir) return false;
-            return kind == WarAirPackageKind.CapSweep || ship.IsEscort || kind == WarAirPackageKind.HeloGunshipEscort;
-        }
-
-        if (kind == WarAirPackageKind.CapSweep)
-            return false;
-
-        if (tgt.IsRadarOrSam)
-            return ship.CanEngageRadar || ship.CanEngageGround;
-
-        if (tgt.IsGround || tgt.IsShip)
-            return ship.CanEngageGround;
-
-        return false;
+            return tgt.Attacking || kind == WarAirPackageKind.CapSweep || ship.IsEscort || kind == WarAirPackageKind.HeloGunshipEscort;
+        // Fighters leave the ground alone, and a flight sent against air defences does not chase trucks.
+        return !(ship.IsEscort && !IsRotaryKind(kind)) && IsMissionTarget(kind, tgt);
     }
 
-    private static float ComputeTargetBias(WarAirPackageKind kind, bool isEscort, in WarAirTargetCandidate tgt)
+    public static float ComputeTargetBias(WarAirPackageKind kind, bool isEscort, in WarAirTargetCandidate tgt)
     {
         // Lower multiplier = preferred in TargetAllocator nearest-distance ranking.
         float threatFactor = 1f / (1f + MathF.Max(0f, tgt.ThreatScore) * 0.25f);
+        if (tgt.Attacking) return 0.25f * threatFactor;
         if (isEscort && tgt.IsAir) return 0.55f * threatFactor;
         if (kind == WarAirPackageKind.Sead && tgt.IsRadarOrSam) return 0.50f * threatFactor;
         if (kind == WarAirPackageKind.CapSweep && tgt.IsAir) return 0.65f * threatFactor;
@@ -1183,135 +1022,6 @@ internal static class WarAirDoctrine
             (tgt.IsGround || tgt.IsRadarOrSam))
             return 0.75f * threatFactor;
         return 1.0f * threatFactor;
-    }
-
-    private static WarAirPackageKind SelectAutoKind(
-        WarAirPriority priority,
-        bool canFixed,
-        bool canRotary,
-        int enemyAirCount,
-        int activeFriendlyCapCount,
-        bool hasOffensivePush,
-        bool hasEnemyZone,
-        bool hasWeakEnemyZone,
-        int rotationSeed,
-        out bool capOverride)
-    {
-        capOverride = false;
-        int slot5 = Math.Abs(rotationSeed) % 5;
-        switch (priority)
-        {
-            case WarAirPriority.AirSuperiority:
-                if (canFixed)
-                    return slot5 < 3 ? WarAirPackageKind.CapSweep : (slot5 == 3 ? WarAirPackageKind.Sead : WarAirPackageKind.EscortedStrike);
-                return WarAirPackageKind.HeloAttack;
-
-            case WarAirPriority.CloseAirSupport:
-                if (slot5 == 0 || slot5 == 2) return canFixed ? WarAirPackageKind.CasStrike : WarAirPackageKind.HeloAttack;
-                if (slot5 == 1) return canRotary ? WarAirPackageKind.HeloAttack : WarAirPackageKind.CasStrike;
-                if (slot5 == 3) return canRotary ? WarAirPackageKind.HeloGunshipEscort : WarAirPackageKind.CasStrike;
-                return canFixed ? WarAirPackageKind.EscortedStrike : WarAirPackageKind.HeloAttack;
-
-            case WarAirPriority.Sead:
-                if (canFixed)
-                    return slot5 < 3 ? WarAirPackageKind.Sead : WarAirPackageKind.EscortedStrike;
-                return WarAirPackageKind.HeloAttack;
-
-            case WarAirPriority.AirAssault:
-                if (canRotary)
-                    return slot5 < 3 ? WarAirPackageKind.HeloAirAssault : WarAirPackageKind.HeloGunshipEscort;
-                return WarAirPackageKind.CasStrike;
-
-            default: // Balanced: 7-slot cycle exercising ALL 7 fixed-wing & rotary formation kinds naturally.
-                if (canFixed && enemyAirCount >= 2 && activeFriendlyCapCount == 0)
-                {
-                    capOverride = true;
-                    return WarAirPackageKind.CapSweep;
-                }
-
-                int slot7 = Math.Abs(rotationSeed) % 7;
-                if (hasOffensivePush)
-                {
-                    return slot7 switch
-                    {
-                        0 => canFixed ? WarAirPackageKind.Sead : WarAirPackageKind.HeloAttack,
-                        1 => canRotary ? WarAirPackageKind.HeloAttack : WarAirPackageKind.CasStrike,
-                        2 => canFixed ? WarAirPackageKind.CasStrike : WarAirPackageKind.HeloGunshipEscort,
-                        3 => canRotary && hasEnemyZone ? WarAirPackageKind.HeloAirAssault : (canRotary ? WarAirPackageKind.HeloAttack : WarAirPackageKind.EscortedStrike),
-                        4 => canFixed ? WarAirPackageKind.EscortedStrike : WarAirPackageKind.HeloAttack,
-                        5 => canRotary ? WarAirPackageKind.HeloGunshipEscort : WarAirPackageKind.CapSweep,
-                        _ => canFixed ? WarAirPackageKind.CapSweep : WarAirPackageKind.HeloAttack,
-                    };
-                }
-
-                return slot7 switch
-                {
-                    0 => canFixed ? WarAirPackageKind.CapSweep : WarAirPackageKind.HeloAttack,
-                    1 => canRotary ? WarAirPackageKind.HeloAttack : WarAirPackageKind.CasStrike,
-                    2 => canFixed ? WarAirPackageKind.CasStrike : WarAirPackageKind.HeloGunshipEscort,
-                    3 => canRotary ? WarAirPackageKind.HeloGunshipEscort : WarAirPackageKind.Sead,
-                    4 => canFixed ? WarAirPackageKind.Sead : WarAirPackageKind.HeloAttack,
-                    5 => canRotary && (hasWeakEnemyZone || hasEnemyZone) ? WarAirPackageKind.HeloAirAssault : (canRotary ? WarAirPackageKind.HeloAttack : WarAirPackageKind.EscortedStrike),
-                    _ => canFixed ? WarAirPackageKind.EscortedStrike : WarAirPackageKind.HeloGunshipEscort,
-                };
-        }
-    }
-
-    private static Front SelectBestTargetFront(WarModel model, byte side)
-    {
-        Front best = null;
-        int bestScore = int.MinValue;
-        for (int i = 0; i < model.Fronts.Count; i++)
-        {
-            Front f = model.Fronts[i];
-            if (f.Side != side || f.IsFallbackLine) continue;
-            int score = 0;
-            if (f.Directive.Priority == WarPriority.Main) score += 100;
-            if (f.Posture == WarPosture.Breakthrough) score += 60;
-            else if (f.Posture == WarPosture.Advance) score += 35;
-            else if (f.Posture == WarPosture.Hold) score += 10;
-            score += f.LinkIds.Length * 5;
-            if (score > bestScore)
-            {
-                bestScore = score;
-                best = f;
-            }
-        }
-        return best;
-    }
-
-    private static Zone SelectBestEnemyZone(WarModel model, byte side, Front preferredFront)
-    {
-        if (preferredFront != null)
-        {
-            if (preferredFront.Directive.ObjectiveId > 0 &&
-                model.TryGetZone(preferredFront.Directive.ObjectiveId, out Zone objZone) &&
-                objZone.Owner != side)
-            {
-                return objZone;
-            }
-
-            for (int i = 0; i < preferredFront.LinkIds.Length; i++)
-            {
-                if (!model.TryGetLink(preferredFront.LinkIds[i], out Link link)) continue;
-                if (model.TryGetZone(link.ZoneA, out Zone za) && za.Owner != side) return za;
-                if (model.TryGetZone(link.ZoneB, out Zone zb) && zb.Owner != side) return zb;
-            }
-        }
-
-        Zone best = null;
-        float bestStr = float.MaxValue;
-        for (int i = 0; i < model.Zones.Count; i++)
-        {
-            Zone z = model.Zones[i];
-            if (z.Owner == side) continue;
-            if (z.Strength < bestStr)
-            {
-                bestStr = z.Strength;
-                best = z;
-            }
-        }
-        return best;
     }
 
     private static Front FindFront(WarModel model, byte side, int frontId)

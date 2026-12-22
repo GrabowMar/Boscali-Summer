@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -93,6 +92,8 @@ internal static class StrMapToolbar
     private static bool lastCanCommand;
     private static bool lastHasSeat;
     private static string lastSeatText = string.Empty;
+    private static bool toolsShown;
+    private static int lastPreviewRev = -1;
     private static string lastAirBtnText = "AIR: CAP";
     private static string lastHint = string.Empty;
 
@@ -156,6 +157,7 @@ internal static class StrMapToolbar
         int selGroups = CommandOverlayState.SelectedGroupIds.Count;
         int selAirPkg = CommandOverlayState.SelectedAirPackageId;
         int selFront = CommandOverlayState.SelectedFrontId;
+        int previewRev = WarState.PreviewRevision;
         WarAirPackageKind pendingAirKind = CommandOverlayState.PendingAirPackageKind;
         WarGroupTemplate pendingGroupTpl = CommandOverlayState.PendingGroupTemplate;
         bool seated = StrCommanderController.LocalSeated;
@@ -175,6 +177,7 @@ internal static class StrMapToolbar
             selGroups != lastSelectedGroups ||
             selAirPkg != lastSelectedAirPkg ||
             selFront != lastSelectedFront ||
+            previewRev != lastPreviewRev ||
             pendingAirKind != lastPendingAirKind ||
             pendingGroupTpl != lastPendingGroupTpl ||
             seated != lastSeated ||
@@ -192,6 +195,7 @@ internal static class StrMapToolbar
             lastSelectedGroups = selGroups;
             lastSelectedAirPkg = selAirPkg;
             lastSelectedFront = selFront;
+            lastPreviewRev = previewRev;
             lastPendingAirKind = pendingAirKind;
             lastPendingGroupTpl = pendingGroupTpl;
             lastSeated = seated;
@@ -364,32 +368,23 @@ internal static class StrMapToolbar
 
     private static float EstimateTotalWidth(bool slim, bool compactTabs, bool compactTools, bool showStatus, float statusW)
     {
-        float w = PadX + 26f;
-        if (slim)
+        float w = PadX + 26f, tools = 0f;
+        for (int i = 0; toolsShown && i < toolBtns.Length; i++)
         {
-            w += SepPad + SepW + SepPad;
-            for (int i = 0; i < toolBtns.Length; i++)
-            {
-                toolBtns[i].Label = compactTools ? "" : ToolLabelFor(i);
-                w += MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 66f) + Gap;
-            }
-            w += SepPad - Gap + SepW + SepPad + 24f + PadX;
-            return w;
+            toolBtns[i].Label = compactTools ? "" : ToolLabelFor(i);
+            tools += MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 66f) + Gap;
         }
+        if (toolsShown) tools += SepPad - Gap + SepW + SepPad;
+        if (slim) return w + SepPad + SepW + SepPad + tools + 24f + PadX;
 
-        w += Gap + MeasureButtonWidth(seatBtn, iconOnly: false, minWidth: 60f) + SepPad + SepW + SepPad;
+        if (lastSeatText.Length > 0) w += Gap + MeasureButtonWidth(seatBtn, iconOnly: false, minWidth: 60f);
+        w += SepPad + SepW + SepPad;
         for (int i = 0; i < tabBtns.Length; i++)
         {
             tabBtns[i].Label = compactTabs ? "" : TabSpecs[i].Full;
             w += MeasureButtonWidth(tabBtns[i], compactTabs, minWidth: 58f) + Gap;
         }
-        w += SepPad - Gap + SepW + SepPad;
-        for (int i = 0; i < toolBtns.Length; i++)
-        {
-            toolBtns[i].Label = compactTools ? "" : ToolLabelFor(i);
-            w += MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 66f) + Gap;
-        }
-        w += SepPad - Gap;
+        w += SepPad - Gap + tools;
         if (showStatus)
             w += SepW + SepPad + MomentumW + 6f + statusW + Gap;
         w += 24f + PadX;
@@ -426,9 +421,12 @@ internal static class StrMapToolbar
         MfdChromeLay.Place(drawerBtn.Rect, new Rect(x, btnY, 26f, BtnHeight));
         x += 26f;
 
-        AvBind.Active(seatBtn.Rect, !slim);
+        bool showSeat = !slim && lastSeatText.Length > 0;
+        AvBind.Active(seatBtn.Rect, showSeat);
         for (int i = 0; i < tabBtns.Length; i++)
             AvBind.Active(tabBtns[i].Rect, !slim);
+        for (int i = 0; i < toolBtns.Length; i++)
+            AvBind.Active(toolBtns[i].Rect, toolsShown);
 
         if (slim)
         {
@@ -436,27 +434,25 @@ internal static class StrMapToolbar
             AvBind.Active(seps[0], true);
             PlaceSep(0, ref x, sepY);
             AvBind.Active(seps[1], false);
-
-            for (int i = 0; i < toolBtns.Length; i++)
+            AvBind.Active(seps[2], toolsShown);
+            if (toolsShown)
             {
-                toolBtns[i].Label = compactTools ? "" : ToolLabelFor(i);
-                float toolW = MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 66f);
-                MfdChromeLay.Place(toolBtns[i].Rect, new Rect(x, btnY, toolW, BtnHeight));
-                x += toolW + Gap;
+                PlaceTools(ref x, btnY, compactTools);
+                PlaceSep(2, ref x, sepY);
             }
-            x += SepPad - Gap;
-
-            AvBind.Active(seps[2], true);
-            PlaceSep(2, ref x, sepY);
             AvBind.Active(momentumBar, false);
             AvBind.Active(statusText, false);
         }
         else
         {
-            x += Gap;
-            float seatW = MeasureButtonWidth(seatBtn, iconOnly: false, minWidth: 60f);
-            MfdChromeLay.Place(seatBtn.Rect, new Rect(x, btnY, seatW, BtnHeight));
-            x += seatW + SepPad;
+            if (showSeat)
+            {
+                x += Gap;
+                float seatW = MeasureButtonWidth(seatBtn, iconOnly: false, minWidth: 60f);
+                MfdChromeLay.Place(seatBtn.Rect, new Rect(x, btnY, seatW, BtnHeight));
+                x += seatW;
+            }
+            x += SepPad;
 
             AvBind.Active(seps[0], true);
             PlaceSep(0, ref x, sepY);
@@ -470,17 +466,12 @@ internal static class StrMapToolbar
             }
             x += SepPad - Gap;
 
-            AvBind.Active(seps[1], true);
-            PlaceSep(1, ref x, sepY);
-
-            for (int i = 0; i < toolBtns.Length; i++)
+            AvBind.Active(seps[1], toolsShown);
+            if (toolsShown)
             {
-                toolBtns[i].Label = compactTools ? "" : ToolLabelFor(i);
-                float toolW = MeasureButtonWidth(toolBtns[i], compactTools, minWidth: 66f);
-                MfdChromeLay.Place(toolBtns[i].Rect, new Rect(x, btnY, toolW, BtnHeight));
-                x += toolW + Gap;
+                PlaceSep(1, ref x, sepY);
+                PlaceTools(ref x, btnY, compactTools);
             }
-            x += SepPad - Gap;
 
             AvBind.Active(seps[2], showStatus);
             AvBind.Active(momentumBar, showStatus);
@@ -501,6 +492,18 @@ internal static class StrMapToolbar
         float totalW = Mathf.Min(x, maxBarW);
         barRoot.sizeDelta = new Vector2(totalW, BarHeight);
         barRoot.anchoredPosition = new Vector2(0f, topY);
+    }
+
+    private static void PlaceTools(ref float x, float btnY, bool compact)
+    {
+        for (int i = 0; i < toolBtns.Length; i++)
+        {
+            toolBtns[i].Label = compact ? "" : ToolLabelFor(i);
+            float toolW = MeasureButtonWidth(toolBtns[i], compact, minWidth: 66f);
+            MfdChromeLay.Place(toolBtns[i].Rect, new Rect(x, btnY, toolW, BtnHeight));
+            x += toolW + Gap;
+        }
+        x += SepPad - Gap;
     }
 
     private static void PlaceSep(int index, ref float x, float sepY)
@@ -527,31 +530,10 @@ internal static class StrMapToolbar
         drawerBtn.SetIcon(strOpen ? AvIcon.ChevronLeft : AvIcon.ChevronRight);
         drawerBtn.Latched = strOpen;
 
-        string nextSeatText;
-        if (seated)
-        {
-            nextSeatText = "SEAT";
-            seatBtn.Latched = true;
-            seatBtn.Interactable = true;
-        }
-        else if (canCommand)
-        {
-            nextSeatText = "AI AUTO";
-            seatBtn.Latched = false;
-            seatBtn.Interactable = true;
-        }
-        else if (!seat.HasPlayerSeat)
-        {
-            nextSeatText = seat.SeatLocked && !seat.CanAppointSeat ? "LOCK" : "TAKE";
-            seatBtn.Latched = false;
-            seatBtn.Interactable = seat.LocalCanTake && (!seat.SeatLocked || seat.CanAppointSeat) && MissionProfile.AllowsModule("living-war");
-        }
-        else
-        {
-            nextSeatText = "BUSY";
-            seatBtn.Latched = false;
-            seatBtn.Interactable = false;
-        }
+        // No text = no button: the seat is taken, locked or not for this player.
+        bool canTake = !seat.HasPlayerSeat && seat.LocalCanTake && (!seat.SeatLocked || seat.CanAppointSeat) && MissionProfile.AllowsModule("living-war");
+        string nextSeatText = seated ? "SEAT" : canCommand ? "AI AUTO" : canTake ? "TAKE" : string.Empty;
+        seatBtn.Latched = seated;
         bool labelsChanged = !string.Equals(nextSeatText, lastSeatText, StringComparison.Ordinal);
         if (labelsChanged)
         {
@@ -569,11 +551,10 @@ internal static class StrMapToolbar
         for (int i = 0; i < tabBtns.Length; i++)
             tabBtns[i].Latched = strOpen && activeTab == i;
 
+        labelsChanged |= toolsShown != canCommand;
+        toolsShown = canCommand;
         for (int i = 0; i < toolBtns.Length; i++)
-        {
-            toolBtns[i].Interactable = canCommand;
-            toolBtns[i].Latched = canCommand && armed == ToolSpecs[i].Tool;
-        }
+            toolBtns[i].Latched = armed == ToolSpecs[i].Tool;
 
         WarSnapshotView snap = WarState.ViewerSnapshot;
 
@@ -583,12 +564,7 @@ internal static class StrMapToolbar
 
         if (statusText != null)
         {
-            if (selectedGroups > 0)
-            {
-                AvText.Set(statusText, selectedGroups.ToString(CultureInfo.InvariantCulture) + " GRP");
-                statusText.color = AvStyleHost.FuiColor("picked", AvTheme.Picked);
-            }
-            else if (selectedAirPkg > 0)
+            if (selectedAirPkg > 0)
             {
                 AvText.Set(statusText, "AIR PKG");
                 statusText.color = AvInk.Select;
@@ -652,7 +628,10 @@ internal static class StrMapToolbar
         switch (armed)
         {
             case StrMapTool.Attack:
-                return "DRAG FROM A FRONT ONTO A HOSTILE OBJECTIVE · RMB OR ESC CANCELS";
+                WarOrderPreview draft = WarState.ActivePreview;
+                return StrCommanderController.IsDragging && !draft.Valid && !string.IsNullOrEmpty(draft.SummaryLine)
+                    ? draft.SummaryLine.ToUpperInvariant()
+                    : "DRAG FROM A FRONT ONTO A HOSTILE OBJECTIVE · RMB OR ESC CANCELS";
             case StrMapTool.Defend:
                 return "CLICK FRIENDLY ZONE TO GARRISON/FORTIFY · OR DRAG FALLBACK LINE · RMB/ESC CANCELS";
             case StrMapTool.AirPackage:
@@ -663,9 +642,8 @@ internal static class StrMapToolbar
                 return "CLICK A FRIENDLY FRONT, FACTORY OR CITY TO ASSIGN OFFICER · RMB OR ESC CANCELS";
             default:
                 if (selectedGroups > 0)
-                    return selectedGroups.ToString(CultureInfo.InvariantCulture) +
-                           (selectedGroups == 1 ? " BATTLE GROUP SELECTED" : " BATTLE GROUPS SELECTED") +
-                           " · RMB FRONT/ZONE TO ASSIGN · RMB OPEN MAP FOR MENU · ESC CLEARS";
+                    return (toolsShown ? "RMB TOWN: ATTACK OR HOLD · RMB FRONT: JOIN · ALT+RMB: MENU · CTRL+1-9: SAVE · " : "") +
+                           "ESC CLEARS SELECTION";
                 return string.Empty;
         }
     }

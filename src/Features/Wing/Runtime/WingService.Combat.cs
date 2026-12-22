@@ -295,12 +295,13 @@ internal sealed partial class WingService
                 m.ThreatSeekerType = seeker;
                 m.ThreatChoice = a.countermeasureManager != null ? a.countermeasureManager.ChooseCountermeasure(missile) : "";
             }
-            m.ThreatSeeker = m.ThreatChoice == "IR" ? WingMissileSeeker.Infrared : WingMissileSeeker.Radar;
+            m.ThreatSeeker = MissileEvasion.SeekerOf(seeker);
             WingLog.Verbose($"[Wing] #{m.Number} missile inbound ({seeker}; {m.ThreatSeeker})");
         }
         return new MissileThreat
         {
             Present = true, Id = m.ThreatSerial, Pos = missile.GlobalPosition().ToVec3(), Seeker = m.ThreatSeeker,
+            Eye = missile.GetEvasionPoint().ToVec3(),
             Vel = missile.rb != null ? missile.rb.linearVelocity.ToVec3() : Vec3.Zero,
         };
     }

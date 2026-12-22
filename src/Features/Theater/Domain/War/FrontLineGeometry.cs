@@ -72,7 +72,9 @@ internal static class FrontLineGeometry
                 continue;
             }
 
-            float raw = ComputeStrengthRatio(za.Strength, zb.Strength);
+            float raw = float.IsFinite(link.HeldRatio)
+                ? Math.Clamp(link.HeldRatio, WarRules.MinFrontRatioOneZero, WarRules.MaxFrontRatioOneZero)
+                : ComputeStrengthRatio(za.Strength, zb.Strength);
             if (snapInitial || !float.IsFinite(link.SmoothedFrontRatio) || !float.IsFinite(link.CommittedFrontRatio))
             {
                 if (MathF.Abs(link.CommittedFrontRatio - raw) > 1e-4f)
@@ -99,6 +101,19 @@ internal static class FrontLineGeometry
             }
         }
         return committedAny;
+    }
+
+    /// <summary>
+    /// Where the troops on a contested road put the front. Their strength in the towns decides it inside
+    /// no-man's-land, a stand-off ahead of the foremost group of each side; groups closer than that share the gap.
+    /// The foremost places are NaN for a side without troops there.
+    /// </summary>
+    public static float HeldRatio(float foremostA, float foremostB, float strengthRatio, float lengthM)
+    {
+        float standoff = lengthM > 1f ? WarRules.FrontStandoffM / lengthM : 0f;
+        float low = float.IsNaN(foremostA) ? 0f : foremostA + standoff;
+        float high = float.IsNaN(foremostB) ? 1f : foremostB - standoff;
+        return low <= high ? Math.Clamp(strengthRatio, low, high) : 0.5f * (low + high);
     }
 
     /// <summary>
@@ -351,6 +366,83 @@ internal static class FrontLineGeometry
         tangentX = 1f;
         tangentZ = 0f;
         return (fx, fz);
+    }
+
+    /// <summary>
+    /// The first other town a road leads through, as an index into the list; -1 = none. A town that is nearer to one of
+    /// the two ends than to the road is beside it, not on the way.
+    /// </summary>
+    public static int TownOnTheWay(IReadOnlyList<Zone> towns, IReadOnlyList<(float X, float Z)> roadPath, Zone a, Zone b)
+    {
+        float length = ComputePathLength(roadPath, a.X, a.Z, b.X, b.Z);
+        float nearestM = float.PositiveInfinity;
+        int first = -1;
+        for (int i = 0; i < towns.Count; i++)
+        {
+            Zone town = towns[i];
+            if (town.Id == a.Id || town.Id == b.Id) continue;
+            float along = length * ProjectOnRoad(roadPath, a.X, a.Z, b.X, b.Z, town.X, town.Z, out float off);
+            if (off <= town.RadiusM && off < MathF.Min(along, length - along) && along < nearestM) (first, nearestM) = (i, along);
+        }
+        return first;
+    }
+
+    /// <summary>
+    /// True when a road through a third town only joins two others that end there. Both must be shorter, so of a few
+    /// towns close together none loses its way to the rest. Lengths are infinite where there is no road, and
+    /// <paramref name="via"/> is the town on the way, -1 = none.
+    /// </summary>
+    public static bool IsThroughRoad(
+        IReadOnlyList<(int A, int B)> edges, IReadOnlyList<float> roadM, IReadOnlyList<int> via, int edge)
+    {
+        int town = via[edge];
+        if (town < 0) return false;
+        int shorter = 0;
+        for (int i = 0; i < edges.Count; i++)
+        {
+            if (roadM[i] >= roadM[edge] || (edges[i].A != town && edges[i].B != town)) continue;
+            int other = edges[i].A == town ? edges[i].B : edges[i].A;
+            if (other == edges[edge].A || other == edges[edge].B) shorter++;
+        }
+        return shorter == 2;
+    }
+
+    /// <summary>Nearest place on a road: its share of the length from the start, and how far off the road the point is.</summary>
+    public static float ProjectOnRoad(
+        IReadOnlyList<(float X, float Z)> roadPath,
+        float fallbackAx,
+        float fallbackAz,
+        float fallbackBx,
+        float fallbackBz,
+        float x,
+        float z,
+        out float offM)
+    {
+        bool hasPath = roadPath != null && roadPath.Count >= 2;
+        int count = hasPath ? roadPath.Count : 2;
+        float walked = 0f;
+        float along = 0f;
+        float bestSq = float.PositiveInfinity;
+        for (int i = 1; i < count; i++)
+        {
+            (float x0, float z0) = hasPath ? roadPath[i - 1] : (fallbackAx, fallbackAz);
+            (float x1, float z1) = hasPath ? roadPath[i] : (fallbackBx, fallbackBz);
+            float dx = x1 - x0;
+            float dz = z1 - z0;
+            float segLen = MathF.Sqrt(dx * dx + dz * dz);
+            float t = segLen > 1e-3f ? Math.Clamp(((x - x0) * dx + (z - z0) * dz) / (segLen * segLen), 0f, 1f) : 0f;
+            float ox = x0 + dx * t - x;
+            float oz = z0 + dz * t - z;
+            float sq = ox * ox + oz * oz;
+            if (sq < bestSq)
+            {
+                bestSq = sq;
+                along = walked + segLen * t;
+            }
+            walked += segLen;
+        }
+        offM = MathF.Sqrt(bestSq);
+        return walked > 1e-3f ? along / walked : 0f;
     }
 
     public static void BuildFrontComponents(

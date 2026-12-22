@@ -34,9 +34,29 @@ namespace BoscaliSummer.Core.Game
             return Finite(position);
         }
 
-        public static bool DryGround(Vector3 desired, out Vector3 point)
+        /// <summary>
+        /// Room for a vehicle that has just driven up: on the slope of the ground, where TryPlace asks for level building ground.
+        /// </summary>
+        internal static bool TryStand(UnitDefinition definition, Vector3 desired, Vector3 heading, out Vector3 position, out Quaternion rotation)
+        {
+            position = default;
+            rotation = Quaternion.identity;
+            if (!DryGround(desired, out Vector3 ground, out Vector3 up)) return false;
+            if (ObstructsAirfield(ground, Mathf.Max(definition.width, definition.length) * 0.5f + 16f)) return false;
+            rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(heading, up), up);
+            Vector3 half = new Vector3(definition.width * 0.5f + 1f, definition.height * 0.5f, definition.length * 0.5f + 1f);
+            // Clear of bumps: the ground is not level over the length of a vehicle.
+            if (Physics.CheckBox(ground + up * (half.y + 0.7f), half, rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+            position = ground + up * (definition.spawnOffset.y + 0.2f);
+            return Finite(position);
+        }
+
+        public static bool DryGround(Vector3 desired, out Vector3 point) => DryGround(desired, out point, out _);
+
+        private static bool DryGround(Vector3 desired, out Vector3 point, out Vector3 up)
         {
             point = default;
+            up = Vector3.up;
             if (!Finite(desired) || GameAssets.i == null || GameAssets.i.terrainMaterial == null) return false;
 
             Vector3 from = desired + Vector3.up * 500f;
@@ -51,6 +71,7 @@ namespace BoscaliSummer.Core.Game
                 hit.normal.y < 0.96f || hit.point.y <= Datum.LocalSeaY + 1f) return false;
             if (hit.collider.name == "surface") return false;
             point = hit.point;
+            up = hit.normal;
             return Finite(point);
         }
 

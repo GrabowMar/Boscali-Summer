@@ -7,6 +7,7 @@ using Cysharp.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
+using NuclearOption.SavedMission.Outcomes;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.State;
@@ -79,12 +80,16 @@ namespace BoscaliSummer.Core.Game
             return () => parts.Remove(key);
         }
 
+        /// <summary>Raised on the host just before a save looks at the units on the map.</summary>
+        internal static event Action Saving;
+
         internal static bool Save(out string message)
         {
             message = Blocked;
             if (message != null) return false;
             try
             {
+                Saving?.Invoke();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 Mission live = MissionManager.CurrentMission;
                 // One pass over the mission into a JSON tree that is then edited in place: no typed deep copy, no re-parse.
@@ -140,6 +145,12 @@ namespace BoscaliSummer.Core.Game
                     if (hq == null || hq.faction == null) continue;
                     funds[hq.faction.factionName] = hq.factionFunds;
                     scores[hq.faction.factionName] = hq.factionScore;
+                    // The mission still lists its opening stock: the depots would put that army on the field a second time.
+                    foreach (JObject side in List(root, "factions").Children<JObject>())
+                        if ((string)side["factionName"] == hq.faction.factionName)
+                            side["supplies"] = JArray.FromObject(
+                                hq.AircraftSupply.Select(s => new UnitCount(s.Key.jsonKey, s.Value.Count)).Concat(
+                                hq.VehicleSupply.Select(s => new UnitCount(s.Key.jsonKey, s.Value.Count))), Json);
                 }
                 var bases = new JObject();
                 foreach (KeyValuePair<string, Airbase> pair in FactionRegistry.airbaseLookup)
@@ -214,7 +225,11 @@ namespace BoscaliSummer.Core.Game
                 string name = live[i].UniqueName;
                 if (string.IsNullOrEmpty(name)) continue;
                 names.Add(name);
-                if (!UnitRegistry.TryGetUnit(name, out Unit unit, includeDestroyed: true)) continue;
+                if (!UnitRegistry.TryGetUnit(name, out Unit unit, includeDestroyed: true))
+                {
+                    if (LeftOut(live[i])) { saved.RemoveAt(i); gone.Add(name); }
+                    continue;
+                }
                 if (unit != null && !unit.disabled)
                 {
                     seen.Add(unit);
@@ -228,6 +243,20 @@ namespace BoscaliSummer.Core.Game
                     gone.Add(name);
                 }
             }
+        }
+
+        /// <summary>An objective can pick one of several spawns at random, and loading runs all spawns of a finished one. True for a
+        /// unit that was not picked and that no unfinished objective can still bring in.</summary>
+        private static bool LeftOut(SavedUnit unit)
+        {
+            bool finished = false;
+            if (MissionManager.Objectives == null) return false;
+            foreach (Objective objective in MissionManager.Objectives.AllObjectives)
+                foreach (Outcome outcome in objective.Outcomes)
+                    if (outcome is SpawnUnitOutcome spawn && spawn.UnitsToSpawn.Contains(unit))
+                        if (objective.Status == ObjectiveStatus.Complete) finished = true;
+                        else return false;
+            return finished;
         }
 
         // Units a Boscali module (or a boss side that will not exist on load) raises and tracks itself: saved as plain
@@ -518,7 +547,7 @@ namespace BoscaliSummer.Core.Game
 
         /// <summary>The mission starts its objectives from the top. This moves them to where the save left them: finished ones are
         /// closed without their rewards and messages running twice, except that the units they brought in (those that
-        /// survived, which the save holds) are spawned.</summary>
+        /// survived, which the save holds) are spawned, also when one has already finished again with another random pick.</summary>
         private static void Objectives(JObject state)
         {
             MissionRunner runner = MissionManager.Runner;
@@ -529,14 +558,14 @@ namespace BoscaliSummer.Core.Game
             {
                 string name = objective?.SavedObjective?.UniqueName;
                 if (name == null) continue;
-                if (finished.Contains(name) && objective.Status != ObjectiveStatus.Complete)
+                if (finished.Contains(name))
                 {
                     // StopObjective looks the objective up among the active ones, so only a running one may go through it.
                     if (objective.Status == ObjectiveStatus.Running) runner.StopObjective(objective);
                     else objective.Status = ObjectiveStatus.Complete;
                     if (objective.Outcomes != null)
                         foreach (Outcome outcome in objective.Outcomes)
-                            if (outcome != null && outcome.GetType().Name == "SpawnUnitOutcome") outcome.Complete(objective);
+                            if (outcome is SpawnUnitOutcome) outcome.Complete(objective);
                 }
                 else if (started.Contains(name) && objective.Status == ObjectiveStatus.NotStarted) runner.StartObjective(objective);
             }

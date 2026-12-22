@@ -4,6 +4,7 @@ using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Chatter;
+using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
@@ -110,7 +111,7 @@ internal static class WingSquad
                     rotation: Quaternion.LookRotation(forward, Vector3.up),
                     startingVel: forward * speed, spawningHangar: null, HQ: enemyHq,
                     uniqueName: Limit(callsign, 24) + "-" + (i + 1) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8),
-                    skill: Mathf.Clamp01(0.40f + Mathf.Clamp(tier, 0, 8) * 0.065f - i * 0.025f),
+                    skill: 1f,
                     bravery: Mathf.Clamp01(0.65f + Mathf.Clamp(tier, 0, 8) * 0.04f));
                 if (aircraft == null) throw new InvalidOperationException("Native ace spawn returned no aircraft.");
                 owned.Add(aircraft, target);
@@ -118,6 +119,7 @@ internal static class WingSquad
                 if (aircraft.disabled || aircraft.HasEjected())
                     throw new InvalidOperationException("Native ace spawn returned an unflyable aircraft.");
                 if (i == 0) WingSurvivalPerks.RegisterAce(aircraft, tier);
+                PilotTierState.Set(aircraft, PilotTiers.Of(i == 0 ? tier - 1 : tier - 2));
                 SurvivorStatus(aircraft.persistentID);
                 WakeCombat(aircraft, target);
             }
@@ -261,16 +263,6 @@ internal static class WingSquad
         }
         if (best == null) return false;
         result = new CombatAI.TargetSearchResults(target, best, opportunity, result.outOfAmmo, result.waitingForAlliedAttacks);
-        return true;
-    }
-
-    internal static bool Hunters(Aircraft self, Unit target, List<Aircraft> into)
-    {
-        if (owned.Count == 0 || !owned.TryGetValue(self, out Aircraft marked) || marked == null) return false;
-        if (into != null)
-            foreach (KeyValuePair<Aircraft, Aircraft> pair in owned)
-                if (!ReferenceEquals(pair.Key, self) && pair.Key != null && !pair.Key.disabled && ReferenceEquals(pair.Value, target))
-                    into.Add(pair.Key);
         return true;
     }
 

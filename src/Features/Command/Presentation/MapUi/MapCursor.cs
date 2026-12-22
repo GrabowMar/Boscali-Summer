@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command;
 using BoscaliSummer.Features.Command.Domain;
@@ -89,7 +90,8 @@ internal static class MapCursor
         if (contact != null) return map.selectedIcons != null && map.selectedIcons.Contains(contact) ? CursorShape.Drop : CursorShape.Select;
         if (HoveredAirbase != null) return CursorShape.Select;
         MapRightClick right = MfdMapInteractions.RightRule(map);
-        return right == MapRightClick.Wing || right == MapRightClick.Native ? CursorShape.Move : CursorShape.Ground;
+        bool sends = right == MapRightClick.StrOrder && CommandOverlayState.ActiveStrTool == StrMapTool.None;
+        return sends || right == MapRightClick.Wing || right == MapRightClick.Native ? CursorShape.Move : CursorShape.Ground;
     }
 
     private static void RefreshHover(DynamicMap map, Vector2 mouse)

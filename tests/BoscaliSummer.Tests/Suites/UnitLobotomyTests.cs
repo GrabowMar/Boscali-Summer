@@ -105,6 +105,9 @@ internal static class UnitLobotomyTests
             TestRunner.Assert(solver.FindPath(graph, 0, 2, path), "warmup");
             TestRunner.Assert(!solver.FindPath(graph, 0, 3, path), "disconnected returns false");
             TestRunner.AssertEqual(0, path.Count, "disconnected clears path");
+            TestRunner.AssertEqual(2, solver.NearestReached(graph, 3), "as near to it as the roads lead");
+            TestRunner.Assert(!solver.FindPath(graph, 3, 0, path), "nor the other way");
+            TestRunner.AssertEqual(3, solver.NearestReached(graph, 0), "nothing but itself");
 
             // Force generation rollover across int.MaxValue
             solver.SetGenerationForTest(int.MaxValue);
@@ -159,7 +162,7 @@ internal static class UnitLobotomyTests
             TestRunner.AssertEqual(1, wakeWindows, "exactly 1 of 16 12-tick windows wakes idle mobile vehicle");
         });
 
-        TestRunner.Run("UnitLobotomyPolicy Far-LOD tiers, net intervals and 1-in-4 pathfinder stagger", () =>
+        TestRunner.Run("UnitLobotomyPolicy Far-LOD tiers and net intervals", () =>
         {
             TestRunner.AssertEqual(0, UnitLobotomyPolicy.GetGroundFarLodTier(2000f, 3500f), "near tier");
             TestRunner.AssertEqual(1, UnitLobotomyPolicy.GetGroundFarLodTier(3500f, 3500f), "mid tier boundary");
@@ -169,12 +172,6 @@ internal static class UnitLobotomyTests
             TestRunner.AssertNear(0f, (float)UnitLobotomyPolicy.ExtraNetIntervalSeconds(0), 0.0001f, "tier 0 extra");
             TestRunner.AssertNear(0.35f, (float)UnitLobotomyPolicy.ExtraNetIntervalSeconds(1), 0.0001f, "tier 1 extra");
             TestRunner.AssertNear(0.75f, (float)UnitLobotomyPolicy.ExtraNetIntervalSeconds(2), 0.0001f, "tier 2 extra");
-
-            int active = 0;
-            for (int tick = 0; tick < 4; tick++)
-                if (UnitLobotomyPolicy.ShouldRunFarPathfinderTick(12345, tick * 12))
-                    active++;
-            TestRunner.AssertEqual(1, active, "exactly 1 of 4 5Hz ticks runs for Far-LOD follower");
         });
 
         TestRunner.Run("UnitLobotomyPolicy.EvaluateAirPhysicsMode one-way simple->complex safety & no complex->simple revert", () =>
@@ -272,89 +269,6 @@ internal static class UnitLobotomyTests
                 lobotomyEnabled: true, isServer: true, isPossessed: true,
                 hasTurrets: false, isUnarmedGroundFollower: true, isNonTurretAirWingman: false),
                 "possessed unit must never suppress VisualCheck");
-        });
-
-        TestRunner.Run("UnitLobotomyPolicy bridge centerline trail preserves staggered spacing without pileup", () =>
-        {
-            float leadFollower = UnitLobotomyPolicy.ComputeBridgeCenterlineTrailMeters(22f);
-            float midFollower = UnitLobotomyPolicy.ComputeBridgeCenterlineTrailMeters(100f);
-            float rearFollower = UnitLobotomyPolicy.ComputeBridgeCenterlineTrailMeters(240f);
-            TestRunner.Assert(leadFollower >= UnitLobotomyPolicy.BridgeMinTrailMeters, "never closer than 18m");
-            TestRunner.Assert(midFollower > leadFollower + 40f, "mid follower preserves spacing behind front follower");
-            TestRunner.Assert(rearFollower > midFollower + 100f, "rear follower preserves spacing instead of piling onto 18m");
-            TestRunner.AssertNear(UnitLobotomyPolicy.BridgeMinTrailMeters,
-                UnitLobotomyPolicy.ComputeBridgeCenterlineTrailMeters(float.NaN), 0.001f, "NaN falls back safely");
-        });
-
-        TestRunner.Run("UnitLobotomyPolicy fixed-wing slot extrapolation, stall floor & throttle range", () =>
-        {
-            // Extrapolate 0.5 s at 200 m/s (+Z) -> curZ = 100, lead 2.0 s -> aimZ = 500
-            UnitLobotomyPolicy.ComputeFixedWingSlotGuidance(
-                slotX: 0f, slotY: 1500f, slotZ: 0f,
-                velX: 0f, velY: 0f, velZ: 200f,
-                dtSinceSlotUpdate: 0.5f,
-                acX: 0f, acY: 1500f, acZ: 100f,
-                fwdX: 0f, fwdY: 0f, fwdZ: 1f,
-                acSpeed: 200f, cornerSpeed: 220f, landingSpeed: 90f,
-                out float aimX, out float aimY, out float aimZ, out float throttle);
-            TestRunner.AssertNear(0f, aimX, 0.01f, "aimX aligned");
-            TestRunner.AssertNear(1500f, aimY, 0.01f, "aimY aligned");
-            TestRunner.AssertNear(500f, aimZ, 0.01f, "aimZ extrapolates 0.5s + 2.0s lead");
-            TestRunner.Assert(throttle >= 0.70f && throttle <= 0.80f, "steady cruise throttle on slot");
-
-            // Overshooting far ahead of slot allows low throttle down to 0.05 to bleed speed cleanly
-            UnitLobotomyPolicy.ComputeFixedWingSlotGuidance(
-                slotX: 0f, slotY: 1500f, slotZ: 0f,
-                velX: 0f, velY: 0f, velZ: 180f,
-                dtSinceSlotUpdate: 0f,
-                acX: 0f, acY: 1500f, acZ: 400f,
-                fwdX: 0f, fwdY: 0f, fwdZ: 1f,
-                acSpeed: 260f, cornerSpeed: 200f, landingSpeed: 80f,
-                out _, out _, out _, out float decelThrottle);
-            TestRunner.Assert(decelThrottle < 0.25f && decelThrottle >= UnitLobotomyPolicy.AirFixedWingMinThrottle,
-                "overshoot cuts throttle smoothly down toward 0.05");
-
-            // Slow near stall speed commands high throttle even when slightly ahead of slot (stall floor >= landing*1.35)
-            UnitLobotomyPolicy.ComputeFixedWingSlotGuidance(
-                slotX: 0f, slotY: 1500f, slotZ: 0f,
-                velX: 0f, velY: 0f, velZ: 90f,
-                dtSinceSlotUpdate: 0f,
-                acX: 0f, acY: 1500f, acZ: 300f,
-                fwdX: 0f, fwdY: 0f, fwdZ: 1f,
-                acSpeed: 95f, cornerSpeed: 180f, landingSpeed: 90f, // stall floor = 121.5 m/s!
-                out _, out _, out _, out float stallRecoveryThrottle);
-            TestRunner.Assert(stallRecoveryThrottle > 0.90f, "stall floor forces throttle recovery above 1.35x landingSpeed");
-        });
-
-        TestRunner.Run("UnitLobotomyPolicy tiltwing/VTOL aim lead stays >= 400m ahead to prevent altitudeHold collapse", () =>
-        {
-            // Tiltwing hovering right at/past slot -> must still aim >= 400 m horizontally ahead!
-            UnitLobotomyPolicy.ComputeRotarySlotAimPoint(
-                isTiltwingOrVtol: true,
-                slotX: 100f, slotY: 180f, slotZ: 100f,
-                velX: 0f, velY: 0f, velZ: 5f,
-                dtSinceSlotUpdate: 0.25f,
-                acX: 100f, acZ: 120f,
-                fwdX: 0f, fwdZ: 1f,
-                out float aimX, out float aimY, out float aimZ);
-            float dx = aimX - 100f;
-            float dz = aimZ - 120f;
-            float horizDist = MathF.Sqrt(dx * dx + dz * dz);
-            TestRunner.Assert(horizDist >= UnitLobotomyPolicy.AirTiltwingMinLeadMeters - 0.5f,
-                "tiltwing horizontal aim lead must stay >= 400m so AutopilotTiltwing.altitudeHold never collapses");
-            TestRunner.AssertNear(180f, aimY, 0.01f, "tiltwing altitude preserved");
-
-            // Pure helo at hover holds exact extrapolated slot without overshooting 400m
-            UnitLobotomyPolicy.ComputeRotarySlotAimPoint(
-                isTiltwingOrVtol: false,
-                slotX: 100f, slotY: 120f, slotZ: 100f,
-                velX: 0f, velY: 0f, velZ: 0f,
-                dtSinceSlotUpdate: 0.25f,
-                acX: 100f, acZ: 100f,
-                fwdX: 0f, fwdZ: 1f,
-                out float hAimX, out _, out float hAimZ);
-            TestRunner.AssertNear(100f, hAimX, 0.01f, "hovering helo holds slot X");
-            TestRunner.AssertNear(100f, hAimZ, 0.01f, "hovering helo holds slot Z");
         });
 
         TestRunner.EndSuite();

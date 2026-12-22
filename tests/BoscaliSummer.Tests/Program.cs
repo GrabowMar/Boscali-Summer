@@ -10,6 +10,7 @@ internal static class Program
         SettingsTests.Run();
         FlightAiTests.Run();
         TacticalAiTests.Run();
+        PilotTierTests.Run();
         StrategicAiTests.Run();
         NetTests.Run();
         ArchitectureGuardTests.Run();
@@ -17,8 +18,14 @@ internal static class Program
         ContentManifestTests.Run();
         WarSpineTests.Run();
         WarOverhaulDomainTests.Run();
+        GroupLifecycleTests.Run();
+        GeneralAiTests.Run();
         AirFormationDirectorTests.Run();
+        AirFlightTests.Run();
+        AirCommanderTests.Run();
         UnitLobotomyTests.Run();
+        BattlefieldTests.Run();
+        WarTickTests.Run();
         OpsDomainTests.Run();
         OpsBaseTests.Run();
         AuthorizationTests.Run();
@@ -62,6 +69,8 @@ internal static class Program
         RadialMenuDeclutterTests.Run();
         EngineHeapFixTests.Run();
         EngineJobFixTests.Run();
+        StrOrdersTests.Run();
+        StrMapTests.Run();
         return TestRunner.Summary();
     }
 }

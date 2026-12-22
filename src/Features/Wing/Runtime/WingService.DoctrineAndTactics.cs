@@ -14,7 +14,6 @@ namespace BoscaliSummer.Features.Wing.Runtime;
 internal sealed partial class WingService
 {
     public static float FireAccuracyMetres = 100f, BeamRangeMetres = 60000f;
-    private const float NativeFireGap = 2.5f, HoldRecheck = 0.5f;
 
     public WingDoctrine Doctrine { get; private set; } = WingDoctrine.Reserve;
     public int StandingShots { get; private set; }
@@ -26,7 +25,6 @@ internal sealed partial class WingService
     private static readonly Dictionary<WeaponInfo, StoreClass> storeClass = new Dictionary<WeaponInfo, StoreClass>();
     private readonly Vec3[] splitSum = new Vec3[ElementRoster.MaxElements];
     private readonly int[] splitCount = new int[ElementRoster.MaxElements];
-    private static readonly List<Aircraft> mates = new List<Aircraft>(FormationCatalog.MaxSlots);
     private readonly Vec3[] friendPos = new Vec3[FormationCatalog.MaxSlots + 1], friendFwd = new Vec3[FormationCatalog.MaxSlots + 1];
 
     private void LoadDoctrine()
@@ -378,72 +376,6 @@ internal sealed partial class WingService
 
     private static string CannotReact(WingMember m) =>
         WingDutyRules.MemberCannotReactReason(m.OnGround, m.Settle != null, m.Recovery != null, m.Engaged, ReferenceEquals(m.Pilot.currentState, m.State));
-
-    private static bool Team(AIPilotCombatModes ai, Unit target, bool wantMates)
-    {
-        mates.Clear();
-        Aircraft a = ai.aircraft;
-        WingService wing = Instance;
-        WingMember m = wing != null ? wing.MemberOf(a) : null;
-        if (m == null) return WingSquad.Hunters(a, target, wantMates ? mates : null);
-        if (!m.Engaged) return false;
-        if (wantMates)
-            foreach (WingMember o in wing.Members)
-                if (!ReferenceEquals(o, m) && o.Engaged && o.Alive && ReferenceEquals(NativeTarget(o), target)) mates.Add(o.Aircraft);
-        return true;
-    }
-
-    public static void HoldLongShot(AIPilotCombatModes ai)
-    {
-        float now = Time.timeSinceLevelLoad;
-        if (now - ai.lastFiredTime <= NativeFireGap || ai.currentWeaponInfo == null) return;
-        if (!(ai.currentTarget is Aircraft target) || target == null || !Team(ai, target, false)) return;
-        Vec3 vel = target.rb != null ? target.rb.linearVelocity.ToVec3() : Vec3.Zero;
-        float aspect = AirTactics.AspectDeg(ai.targetVector.ToVec3(), vel);
-        if (ai.targetDist <= AirTactics.ShotRange(ai.currentWeaponInfo.targetRequirements.maxRange, aspect)) return;
-        ai.lastFiredTime = now - NativeFireGap + HoldRecheck;
-    }
-
-    public static void FlyOffNose(AIPilotCombatModes ai)
-    {
-        if (ai.attackMode != AIPilotCombatModes.AttackMode.FlyingToTarget || ai.currentTargetTracking == null) return;
-        if (!(ai.currentTarget is Aircraft target) || target == null || !Team(ai, target, true)) return;
-        Aircraft a = ai.aircraft;
-        Vec3 vel = target.rb != null ? target.rb.linearVelocity.ToVec3() : Vec3.Zero;
-        GlobalPosition own = a.GlobalPosition();
-        bool paired = false;
-        float otherAspect = float.MaxValue;
-        Vec3 fromOther = default;
-        foreach (Aircraft o in mates)
-        {
-            GlobalPosition at = o.GlobalPosition();
-            Vec3 toBandit = (ai.targetKnownPosition - at).ToVec3();
-            if (toBandit.SqrLength > AirTactics.SupportRange * AirTactics.SupportRange) continue;
-            float aspect = AirTactics.AspectDeg(toBandit, vel);
-            if (aspect >= otherAspect) continue;
-            paired = true; otherAspect = aspect; fromOther = (own - at).ToVec3();
-        }
-        float mine = AirTactics.AspectDeg(ai.targetVector.ToVec3(), vel);
-        float deg = AirTactics.OffsetDeg(ai.targetDist, mine, ai.currentTargetTracking.missileAttacks > 0, paired,
-            paired ? AirTactics.Role(mine, otherAspect) : 0);
-        if (deg <= 0f) return;
-        Vec3 line = (ai.destination - own).ToVec3();
-        Vec3 off = AirTactics.OffsetToward(line, deg, paired ? fromOther : a.transform.forward.ToVec3());
-        ai.destination = own + off.ToUnity();
-    }
-
-    public static void LastDitch(AIPilotCombatModes ai, ref GlobalPosition evadeDestination)
-    {
-        if (ai.evadeMode != AIPilotCombatModes.EvadeMode.IR || ai.missileAlerts.Count == 0) return;
-        Missile x = ai.missileAlerts[0];
-        Aircraft a = ai.aircraft;
-        if (x == null || x.rb == null || a.rb == null) return;
-        GlobalPosition own = a.GlobalPosition();
-        Vec3 los = (own - x.GlobalPosition()).ToVec3(), vel = a.rb.linearVelocity.ToVec3();
-        if (!AirTactics.BreakNow(los, x.rb.linearVelocity.ToVec3() - vel) || !Team(ai, ai.currentTarget, false)) return;
-        evadeDestination = own + ((AirTactics.Beam(los, vel) + Vec3.Up * AirTactics.BreakClimb) * AirTactics.BreakDistance).ToUnity();
-        ai.aimEffort = 1f;
-    }
 
     private int Friends(WingMember self)
     {

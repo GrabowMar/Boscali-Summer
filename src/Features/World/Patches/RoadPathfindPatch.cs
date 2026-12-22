@@ -11,6 +11,7 @@ namespace BoscaliSummer.Features.World.Patches;
 /// Our maps make each two-point road leg its own road, so the atlas maps' 2,700-4,400-node networks stalled the main
 /// thread for 0.4-0.9 s on every ground route. This is the same Dijkstra over road length with the same start and target
 /// choice, results and node dist/parent writes, on a binary heap: O((N + E) log N).
+/// The theater's search answers first; this one takes the routes it leaves, and all of them when that module is off.
 /// </summary>
 [HarmonyPatch(typeof(RoadPathfinder), nameof(RoadPathfinder.TryPathfind))]
 internal static class RoadPathfindPatch
@@ -19,8 +20,9 @@ internal static class RoadPathfindPatch
     private static readonly MinHeap<Node> open = new MinHeap<Node>();
 
     private static bool Prefix(RoadNetwork network, GlobalPosition startPos, GlobalPosition targetPos, List<Node> results,
-        ref RoadPathfinder.PathfindResult result)
+        ref RoadPathfinder.PathfindResult result, bool __runOriginal)
     {
+        if (!__runOriginal) return false;
         try
         {
             return !Search(network, startPos, targetPos, results, ref result);

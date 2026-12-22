@@ -78,6 +78,8 @@ internal static class GamemodeMissionBuilder
     {
         Scale(settings, "nuclearEscalationThreshold", GamemodeRules.WarBoxEscalationScale);
         Scale(settings, "strategicEscalationThreshold", GamemodeRules.WarBoxEscalationScale);
+        settings["wrecksMaxNumber"] = 80;
+        settings["wrecksDecayTime"] = 10;
         foreach (JObject faction in factions.Children<JObject>())
         {
             if (!IsTeam(faction)) continue;

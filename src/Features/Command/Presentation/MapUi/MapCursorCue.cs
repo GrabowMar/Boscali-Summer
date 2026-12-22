@@ -2,6 +2,7 @@ using TMPro;
 using UnityEngine;
 using BoscaliSummer.Features.Command;
 using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Runtime;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 
@@ -220,8 +221,11 @@ internal static class MapCursorCue
         MapBoxMode dragging = MfdMapInteractions.BoxDragging;
         if (dragging != MapBoxMode.None)
         {
-            int n = MfdMapInteractions.PreviewBoxCount(map, MfdMapInteractions.CurrentBoxScreenRect, dragging);
             tone = dragging == MapBoxMode.Drop ? warn : accent;
+            int groups = StrCommanderController.GroupsInBox(dragging, MfdMapInteractions.CurrentBoxScreenRect);
+            if (groups > 0)
+                return (dragging == MapBoxMode.Drop ? "-" : StrCommanderController.BoxAdds ? "+" : "") + groups + (groups == 1 ? " GROUP" : " GROUPS");
+            int n = MfdMapInteractions.PreviewBoxCount(map, MfdMapInteractions.CurrentBoxScreenRect, dragging);
             return dragging == MapBoxMode.Drop ? "-" + n + " DROP" : "+" + n + " ADD";
         }
         if (ReliefNavigator.Turning)
@@ -249,6 +253,8 @@ internal static class MapCursorCue
             return box == MapBoxMode.Drop ? "DRAG: BOX DROP" : "DRAG: BOX ADD";
         }
 
+        MapRightClick right = MfdMapInteractions.RightRule(map);
+        if (right == MapRightClick.StrOrder) return null; // the readout at the town or front says it
         UnitMapIcon contact = MapCursor.HoveredContact;
         if (contact != null)
         {
@@ -259,7 +265,6 @@ internal static class MapCursorCue
             return adds ? "LMB: +ADD · RMB: MENU" : "LMB: ONLY · RMB: MENU";
         }
         if (MapCursor.HoveredAirbase != null) return "LMB: BASE · RMB: MENU";
-        MapRightClick right = MfdMapInteractions.RightRule(map);
         if (right == MapRightClick.Wing) { tone = friendly; return "RMB: MOVE WING"; }
         if (right == MapRightClick.Native) { tone = friendly; return "RMB: WAYPOINT"; }
         return null;

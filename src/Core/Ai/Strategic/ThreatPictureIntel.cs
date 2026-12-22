@@ -93,7 +93,7 @@ internal static class KnownHostileFilter
     public const byte PriorityMobile = 1;
     public const byte PriorityAirDefence = 2;
     public const int ReseedDrift = 16;
-    public const int MaximumSeedEnumeration = 1024;
+    public const int MaximumSeedEnumeration = 4096;
 
     public static bool Admits(UnitClass unitClass, bool hasWeaponOrRadar)
     {
@@ -138,11 +138,18 @@ internal struct KnownHostile
 
 internal sealed class KnownHostileTable
 {
-    public const int DefaultCapacity = 768;
+    // Two hostile armies of 900 vehicles plus their ships, aircraft and armed buildings.
+    public const int DefaultCapacity = 2048;
 
     private readonly KnownHostile[] entries;
     private readonly int[] touched;
     private readonly Dictionary<uint, int> slots;
+    // The ground entries by map cell (cell -> a slot, slot -> the next one), rebuilt by the first question after a change.
+    private readonly Dictionary<int, int> cells = new Dictionary<int, int>(256);
+    private readonly int[] nextInCell;
+    private readonly int[] near;
+    private bool cellsStale = true;
+    private float minX, maxX, minZ, maxZ;
     private int count;
     private int generation;
 
@@ -152,6 +159,8 @@ internal sealed class KnownHostileTable
         entries = new KnownHostile[capacity];
         touched = new int[capacity];
         slots = new Dictionary<uint, int>(capacity);
+        nextInCell = new int[capacity];
+        near = new int[capacity];
     }
 
     public int Count => count;
@@ -159,8 +168,54 @@ internal sealed class KnownHostileTable
     public ref KnownHostile this[int index] => ref entries[index];
     public bool TryFind(uint id, out int slot) => slots.TryGetValue(id, out slot);
 
+    /// <summary>Call after writing positions through the indexer.</summary>
+    public void MarkMoved() => cellsStale = true;
+
+    /// <summary>
+    /// Slots of the known vehicles and buildings in the map cells a circle touches. The caller checks the exact distance.
+    /// The buffer is good until the next call.
+    /// </summary>
+    public int[] NearGround(float x, float z, float radius, out int found)
+    {
+        if (cellsStale) IndexCells();
+        found = 0;
+        int lastX = ObservationGrid.CellOf(MathF.Min(x + radius, maxX)), lastZ = ObservationGrid.CellOf(MathF.Min(z + radius, maxZ));
+        int firstZ = ObservationGrid.CellOf(MathF.Max(z - radius, minZ));
+        for (int cx = ObservationGrid.CellOf(MathF.Max(x - radius, minX)); cx <= lastX; cx++)
+        {
+            for (int cz = firstZ; cz <= lastZ; cz++)
+            {
+                if (!cells.TryGetValue(ObservationGrid.Key(cx, cz), out int slot)) continue;
+                for (; slot >= 0; slot = nextInCell[slot]) near[found++] = slot;
+            }
+        }
+        return near;
+    }
+
+    private void IndexCells()
+    {
+        cellsStale = false;
+        cells.Clear();
+        minX = minZ = float.PositiveInfinity;
+        maxX = maxZ = float.NegativeInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            ref KnownHostile entry = ref entries[i];
+            if (entry.Class != UnitClass.GroundVehicle && entry.Class != UnitClass.Building) continue;
+            if (!float.IsFinite(entry.X) || !float.IsFinite(entry.Z)) continue;
+            int key = ObservationGrid.Key(ObservationGrid.CellOf(entry.X), ObservationGrid.CellOf(entry.Z));
+            nextInCell[i] = cells.TryGetValue(key, out int first) ? first : -1;
+            cells[key] = i;
+            minX = MathF.Min(minX, entry.X);
+            maxX = MathF.Max(maxX, entry.X);
+            minZ = MathF.Min(minZ, entry.Z);
+            maxZ = MathF.Max(maxZ, entry.Z);
+        }
+    }
+
     public UpsertResult Upsert(in KnownHostile incoming)
     {
+        cellsStale = true;
         if (slots.TryGetValue(incoming.Id, out int slot))
         {
             touched[slot] = generation;
@@ -192,6 +247,7 @@ internal sealed class KnownHostileTable
     public bool Remove(uint id)
     {
         if (!slots.TryGetValue(id, out int slot)) return false;
+        cellsStale = true;
         slots.Remove(id);
         int last = --count;
         if (slot != last)
@@ -223,6 +279,7 @@ internal sealed class KnownHostileTable
         Array.Clear(entries, 0, count);
         slots.Clear();
         count = 0;
+        cellsStale = true;
     }
 
     private void Place(int slot, in KnownHostile entry)
@@ -340,22 +397,23 @@ internal sealed class ObservationGrid
         Overflowed = false;
     }
 
-    private static int Key(int cx, int cz) => ((cx & 0xFFFF) << 16) | (cz & 0xFFFF);
+    public static int Key(int cx, int cz) => ((cx & 0xFFFF) << 16) | (cz & 0xFFFF);
 }
 
 internal static class AreaIntelReader
 {
     public const float MobileMemorySeconds = 600f;
+    public const float ContactMemorySeconds = 120f;
 
     public static AreaIntel Read(KnownHostileTable table, ObservationGrid grid, float x, float z, float radius, float now)
     {
         grid.Read(x, z, radius, now, out bool scouted, out float age);
         float power = 0f, antiTank = 0f, airDefence = 0f, artillery = 0f;
         float limit = radius * radius;
-        for (int i = 0; i < table.Count; i++)
+        int[] near = table.NearGround(x, z, radius, out int found);
+        for (int i = 0; i < found; i++)
         {
-            ref KnownHostile entry = ref table[i];
-            if (entry.Class != UnitClass.GroundVehicle && entry.Class != UnitClass.Building) continue;
+            ref KnownHostile entry = ref table[near[i]];
             if (!entry.Static && now - entry.SpottedAt > MobileMemorySeconds) continue;
             float dx = entry.X - x, dz = entry.Z - z;
             if (dx * dx + dz * dz > limit) continue;
@@ -369,6 +427,32 @@ internal static class AreaIntelReader
             }
         }
         return new AreaIntel(scouted, age, power, antiTank, airDefence, artillery);
+    }
+
+    /// <summary>
+    /// Nearest hostile ground unit known to be around a point (trucks and radars do not count), and the known ground
+    /// strength within the radius. Mobile units not seen for two minutes are taken to have moved on.
+    /// </summary>
+    public static bool TryNearestThreat(
+        KnownHostileTable table, float x, float z, float radius, float now, out float atX, out float atZ, out float power)
+    {
+        atX = atZ = power = 0f;
+        float limit = radius * radius;
+        float best = float.PositiveInfinity;
+        int[] near = table.NearGround(x, z, radius, out int found);
+        for (int i = 0; i < found; i++)
+        {
+            ref KnownHostile entry = ref table[near[i]];
+            float dx = entry.X - x, dz = entry.Z - z;
+            float sq = dx * dx + dz * dz;
+            if (!(sq <= limit) || (!entry.Static && now - entry.SpottedAt > ContactMemorySeconds)) continue;
+            power += ForceRoles.GroundWeight(entry.Role);
+            if (sq >= best || entry.Class != UnitClass.GroundVehicle || entry.Role == ForceRole.Truck) continue;
+            best = sq;
+            atX = entry.X;
+            atZ = entry.Z;
+        }
+        return best < float.PositiveInfinity;
     }
 }
 

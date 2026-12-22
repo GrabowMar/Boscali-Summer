@@ -33,6 +33,10 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         public Vector2 Local;
         public float Radius;
         public bool Friendly;
+        // Battle groups only: the first group of the drawn stack, where that stack stands, and the kind of this one.
+        public int Stack;
+        public float WorldX, WorldZ;
+        public WarGroupTemplate Template;
     }
 
     private struct FrontSegment
@@ -48,6 +52,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     private readonly List<HitTarget> targets = new List<HitTarget>(160);
     private readonly List<FrontSegment> frontSegments = new List<FrontSegment>(256);
     private readonly List<Vector2> polyScratch = new List<Vector2>(MaxFrontPolyPts);
+    private readonly CounterStack counters = new CounterStack();
+    private static readonly List<int> stackScratch = new List<int>(16);
 
     private DynamicMap boundMap;
     private Transform cachedTerrain;
@@ -58,10 +64,14 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     private int hoveredId;
     private Vector2 hoveredCenter;
     private float hoveredRadius;
+    private HitTarget orderTarget;
+    private string orderHint;
+    private (StrMapHitKind Kind, int Id) lastClick;
     private int lastTopoRev = -1;
     private int lastCountersRev = -1;
     private int lastProjRev = -1;
     private bool lastProjected;
+    private bool lastCountersShown;
     private float lastZoom = -1f;
     private Vector2 lastMapPos;
     private Vector2 lastVpSize;
@@ -85,6 +95,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     private TMP_Text hoverTipText;
     private StrMapHitKind lastTipKind;
     private int lastTipId;
+    private string lastTipHint;
     private int lastTipTopoRev = -1;
     private int lastTipCountersRev = -1;
     private int lastTipStyleGen = -1;
@@ -121,6 +132,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         instance.pointerInside = false;
         instance.hoveredKind = StrMapHitKind.None;
         instance.hoveredId = 0;
+        instance.orderHint = null;
         instance.cachedPickFrame = -1;
         AvBind.Active(instance.hoverTipRoot, false);
         if (instance.gameObject.activeSelf) instance.gameObject.SetActive(false);
@@ -141,12 +153,47 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     {
         kind = StrMapHitKind.None;
         id = 0;
-        if (instance == null || !instance.activeUi || !instance.isActiveAndEnabled) return false;
-        if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy) return false;
+        return TryLocal(screenPoint, out Vector2 local) &&
+               instance.PickLocalCached(local, includeZones: true, out kind, out id, out _);
+    }
+
+    /// <summary>The town or own front under the pointer, even below the counter of its garrison.</summary>
+    internal static bool TryPickOrderTarget(Vector2 screenPoint, out StrMapHitKind kind, out int id)
+    {
+        HitTarget target = default;
+        bool hit = TryLocal(screenPoint, out Vector2 local) && instance.PickOrderTarget(local, out target);
+        kind = target.Kind;
+        id = target.Id;
+        return hit;
+    }
+
+    private static bool TryLocal(Vector2 screenPoint, out Vector2 local)
+    {
+        local = default;
+        return instance != null && instance.activeUi && instance.isActiveAndEnabled &&
+               !UnitControlState.IsFireControlMapActive && !MapPicker.IsBusy &&
+               RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                   instance.rectTransform, screenPoint, MapUiPointer.UiCamera(instance.canvas), out local);
+    }
+
+    /// <summary>Own groups by their counter: one stack, or those in view, narrowed to a screen box, a map circle or a kind.</summary>
+    internal static void CollectGroups(
+        List<int> into, Rect? box = null, SelectionGesture? area = null, WarGroupTemplate? kind = null, int stack = 0)
+    {
+        into.Clear();
+        if (instance == null || !instance.activeUi) return;
+        RectTransform rt = instance.rectTransform;
         Camera cam = MapUiPointer.UiCamera(instance.canvas);
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(instance.rectTransform, screenPoint, cam, out Vector2 local))
-            return false;
-        return instance.PickLocalCached(local, includeZones: true, out kind, out id, out _);
+        for (int i = 0; i < instance.targets.Count; i++)
+        {
+            HitTarget t = instance.targets[i];
+            if (t.Kind != StrMapHitKind.Group || !t.Friendly) continue;
+            if (stack != 0 ? t.Stack != stack : !rt.rect.Contains(t.Local)) continue;
+            if (kind.HasValue && t.Template != kind.Value) continue;
+            if (area.HasValue && !area.Value.Contains(t.WorldX, t.WorldZ)) continue;
+            if (box.HasValue && !box.Value.Contains(RectTransformUtility.WorldToScreenPoint(cam, rt.TransformPoint(t.Local)))) continue;
+            into.Add(t.Id);
+        }
     }
 
     internal static float EstimateMetersPerPixel(DynamicMap map)
@@ -239,12 +286,15 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         Vector2 mapPos = map.mapImage != null ? (Vector2)map.mapImage.transform.localPosition : Vector2.zero;
         Vector2 vpSize = rectTransform.rect.size;
         int styleGen = AvStyleHost.FuiGeneration;
+        bool countersShown = CommandOverlayState.WarLayerEnabled && CommandOverlayState.WarLayerOperation &&
+            !(projected && CommandOverlayState.MapProjection.ReliefMode == (byte)SatelliteMode.Ops);
 
         bool layoutChanged =
             topoRev != lastTopoRev ||
             countersRev != lastCountersRev ||
             projRev != lastProjRev ||
             projected != lastProjected ||
+            countersShown != lastCountersShown ||
             side != lastSide ||
             styleGen != lastStyleGen ||
             Mathf.Abs(zoom - lastZoom) > 1e-3f ||
@@ -257,19 +307,21 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
             lastCountersRev = countersRev;
             lastProjRev = projRev;
             lastProjected = projected;
+            lastCountersShown = countersShown;
             lastSide = side;
             lastStyleGen = styleGen;
             lastZoom = zoom;
             lastMapPos = mapPos;
             lastVpSize = vpSize;
             cachedPickFrame = -1;
-            RebuildHitCache(map, side, projected);
+            RebuildHitCache(map, side, projected, countersShown);
             meshDirty = true;
         }
 
         StrMapHitKind prevKind = hoveredKind;
         int prevId = hoveredId;
         Vector2 prevHover = hoverLocal;
+        orderHint = null;
 
         if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy)
         {
@@ -301,6 +353,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                     hoveredKind = StrMapHitKind.None;
                     hoveredId = 0;
                 }
+                if (StrCommanderController.CanOrderGroups && PickOrderTarget(local, out orderTarget))
+                    orderHint = StrCommanderController.Active.OrderHint(orderTarget.Kind, orderTarget.Id);
             }
             else
             {
@@ -355,8 +409,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
 
     private void UpdateHoverTooltip(byte side, int topoRev, int countersRev, int styleGen)
     {
-        bool show = hoveredKind != StrMapHitKind.None &&
-                    hoveredId > 0 &&
+        bool show = ((hoveredKind != StrMapHitKind.None && hoveredId > 0) || orderHint != null) &&
                     !StrCommanderController.IsDragging &&
                     !UnitControlState.IsFireControlMapActive &&
                     !MapPicker.IsBusy &&
@@ -379,6 +432,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         bool textDirty =
             hoveredKind != lastTipKind ||
             hoveredId != lastTipId ||
+            !ReferenceEquals(orderHint, lastTipHint) ||
             topoRev != lastTipTopoRev ||
             countersRev != lastTipCountersRev ||
             !hoverTipRoot.gameObject.activeSelf;
@@ -387,10 +441,16 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         {
             lastTipKind = hoveredKind;
             lastTipId = hoveredId;
+            lastTipHint = orderHint;
             lastTipTopoRev = topoRev;
             lastTipCountersRev = countersRev;
 
             string text = FormatHoverReadout(side, hoveredKind, hoveredId, out Color accent);
+            if (orderHint != null)
+            {
+                text = string.IsNullOrEmpty(text) ? orderHint : orderHint + " · " + text;
+                accent = orderTarget.Friendly ? AvInk.Friendly : AvInk.Hostile;
+            }
             if (string.IsNullOrEmpty(text))
             {
                 AvBind.Active(hoverTipRoot, false);
@@ -410,10 +470,13 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
 
         Rect vp = rectTransform.rect;
         Vector2 size = hoverTipRoot.sizeDelta;
-        float tx = hoveredCenter.x + 12f;
-        float ty = hoveredCenter.y + hoveredRadius + 6f;
-        if (tx + size.x > vp.xMax - 8f) tx = hoveredCenter.x - size.x - 12f;
-        if (ty + size.y > vp.yMax - 8f) ty = hoveredCenter.y - hoveredRadius - size.y - 6f;
+        bool hovering = hoveredKind != StrMapHitKind.None;
+        Vector2 at = hovering ? hoveredCenter : orderTarget.Local;
+        float reach = hovering ? hoveredRadius : orderTarget.Radius;
+        float tx = at.x + 12f;
+        float ty = at.y + reach + 6f;
+        if (tx + size.x > vp.xMax - 8f) tx = at.x - size.x - 12f;
+        if (ty + size.y > vp.yMax - 8f) ty = at.y - reach - size.y - 6f;
         tx = Mathf.Clamp(tx, vp.xMin + 8f, Mathf.Max(vp.xMin + 8f, vp.xMax - size.x - 8f));
         ty = Mathf.Clamp(ty, vp.yMin + 8f, Mathf.Max(vp.yMin + 8f, vp.yMax - size.y - 8f));
         hoverTipRoot.anchoredPosition = new Vector2(tx, ty);
@@ -445,6 +508,20 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                 return string.Empty;
 
             case StrMapHitKind.Group:
+                CollectGroups(stackScratch, stack: id);
+                if (stackScratch.Count > 1)
+                {
+                    int alive = 0, max = 0;
+                    for (int i = 0; i < snap.Groups.Length; i++)
+                    {
+                        if (!stackScratch.Contains(snap.Groups[i].Id)) continue;
+                        alive += snap.Groups[i].AliveCount;
+                        max += snap.Groups[i].MaxCount;
+                    }
+                    accent = AvInk.Friendly;
+                    return stackScratch.Count.ToString(CultureInfo.InvariantCulture) + " GROUPS · " +
+                           alive.ToString(CultureInfo.InvariantCulture) + "/" + max.ToString(CultureInfo.InvariantCulture);
+                }
                 if (snap.Groups != null)
                 {
                     for (int i = 0; i < snap.Groups.Length; i++)
@@ -514,7 +591,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         }
     }
 
-    private void RebuildHitCache(DynamicMap map, byte localSide, bool projected)
+    private void RebuildHitCache(DynamicMap map, byte localSide, bool projected, bool countersShown)
     {
         targets.Clear();
         frontSegments.Clear();
@@ -524,24 +601,32 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         float factor = map.mapDisplayFactor;
         WarSnapshotView snap = WarState.ViewerSnapshot;
 
-        // 1. Friendly Battle Groups (highest pick priority).
+        // 1. Friendly Battle Groups (highest pick priority), stacked the way the war layer draws them.
         WarGroupView[] groups = snap.Groups;
-        if (groups != null)
+        counters.Begin(CounterStack.GapPx / Mathf.Max(0.01f, Mathf.Abs(rectTransform.lossyScale.x)));
+        for (int i = 0; countersShown && i < groups.Length; i++)
         {
-            for (int i = 0; i < groups.Length; i++)
+            WarGroupView g = groups[i];
+            if (g.Side != localSide || g.AliveCount <= 0 || !TryStand(in g, out float gx, out float gz)) continue;
+            if (TryProjectToLocal(gx, gz, projected, factor, in toSurface, out Vector2 pt)) counters.Add(i, g.Side, pt.x, pt.y);
+        }
+        for (int i = 0; i < counters.Count; i++)
+        {
+            CounterStack.Counter shown = counters[counters[i].Head];
+            WarGroupView g = groups[counters[i].Item], first = groups[shown.Item];
+            TryStand(in first, out float worldX, out float worldZ);
+            targets.Add(new HitTarget
             {
-                WarGroupView g = groups[i];
-                if (g.Side != localSide || g.AliveCount <= 0) continue;
-                if (!TryProjectToLocal(g.X, g.Z, projected, factor, in toSurface, out Vector2 pt)) continue;
-                targets.Add(new HitTarget
-                {
-                    Kind = StrMapHitKind.Group,
-                    Id = g.Id,
-                    Local = pt,
-                    Radius = CounterHitRadiusPx,
-                    Friendly = true,
-                });
-            }
+                Kind = StrMapHitKind.Group,
+                Id = g.Id,
+                Local = new Vector2(shown.X, shown.Y),
+                Radius = CounterHitRadiusPx,
+                Friendly = true,
+                Stack = first.Id,
+                WorldX = worldX,
+                WorldZ = worldZ,
+                Template = g.Template,
+            });
         }
 
         // 2. Friendly Air Packages.
@@ -638,6 +723,18 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         }
     }
 
+    // A group without a position yet is shown at its town.
+    private static bool TryStand(in WarGroupView g, out float x, out float z)
+    {
+        x = g.X;
+        z = g.Z;
+        if (x != 0f || z != 0f) return true;
+        if (!WarState.TryGetZone(g.TargetZoneId, out WarZoneView town)) return false;
+        x = town.X;
+        z = town.Z;
+        return true;
+    }
+
     private void AppendFrontSegments(
         int frontId,
         WarPoint[] pts,
@@ -694,73 +791,41 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
 
     private bool PickLocal(Vector2 local, bool includeZones, out StrMapHitKind kind, out int id, out HitTarget best)
     {
-        kind = StrMapHitKind.None;
-        id = 0;
-        best = default;
-
         // Priority order: Group > AirPackage > General > Front (anchor or segment) > Zone.
-        if (PickByKind(local, StrMapHitKind.Group, out best))
-        {
-            kind = best.Kind;
-            id = best.Id;
-            return true;
-        }
-        if (PickByKind(local, StrMapHitKind.AirPackage, out best))
-        {
-            kind = best.Kind;
-            id = best.Id;
-            return true;
-        }
-        if (PickByKind(local, StrMapHitKind.General, out best))
-        {
-            kind = best.Kind;
-            id = best.Id;
-            return true;
-        }
-        if (PickByKind(local, StrMapHitKind.Front, out best))
-        {
-            kind = best.Kind;
-            id = best.Id;
-            return true;
-        }
+        bool hit = PickByKind(local, StrMapHitKind.Group, out best) ||
+                   PickByKind(local, StrMapHitKind.AirPackage, out best) ||
+                   PickByKind(local, StrMapHitKind.General, out best) ||
+                   PickFront(local, out best) ||
+                   (includeZones && PickByKind(local, StrMapHitKind.Zone, out best));
+        kind = best.Kind;
+        id = best.Id;
+        return hit;
+    }
+
+    private bool PickOrderTarget(Vector2 local, out HitTarget best) =>
+        PickByKind(local, StrMapHitKind.Zone, out best) || PickFront(local, out best);
+
+    private bool PickFront(Vector2 local, out HitTarget best)
+    {
+        if (PickByKind(local, StrMapHitKind.Front, out best)) return true;
 
         float bestSegSq = FrontHitRadiusPx * FrontHitRadiusPx;
-        int hitFrontId = 0;
-        Vector2 hitSegPt = default;
         for (int i = 0; i < frontSegments.Count; i++)
         {
             FrontSegment seg = frontSegments[i];
             float dSq = DistPointToSegmentSq(local, seg.A, seg.B, out Vector2 closest);
-            if (dSq < bestSegSq)
-            {
-                bestSegSq = dSq;
-                hitFrontId = seg.FrontId;
-                hitSegPt = closest;
-            }
-        }
-        if (hitFrontId > 0)
-        {
-            kind = StrMapHitKind.Front;
-            id = hitFrontId;
+            if (dSq >= bestSegSq) continue;
+            bestSegSq = dSq;
             best = new HitTarget
             {
                 Kind = StrMapHitKind.Front,
-                Id = hitFrontId,
-                Local = hitSegPt,
+                Id = seg.FrontId,
+                Local = closest,
                 Radius = CounterHitRadiusPx,
                 Friendly = true,
             };
-            return true;
         }
-
-        if (includeZones && PickByKind(local, StrMapHitKind.Zone, out best))
-        {
-            kind = best.Kind;
-            id = best.Id;
-            return true;
-        }
-
-        return false;
+        return best.Id > 0;
     }
 
     private bool PickByKind(Vector2 local, StrMapHitKind wantKind, out HitTarget match)
@@ -808,6 +873,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         if (eventData == null || eventData.button != PointerEventData.InputButton.Left) return;
         if (!activeUi || boundMap == null) return;
         if (UnitControlState.IsFireControlMapActive || MapPicker.IsBusy) return;
+        // The end of a box or of a dragged map is no click on what lies there.
+        if (MfdMapInteractions.EndsRegion() || !MapTool.IsClick(eventData.pressPosition, eventData.position)) return;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, eventData.position, eventData.pressEventCamera, out Vector2 local))
             return;
 
@@ -824,7 +891,9 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
 
         consumedClickFrame = Time.frameCount;
         bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-        StrCommanderController.HandleMapClick(kind, id, wx, wz, shift);
+        bool again = eventData.clickCount > 1 && lastClick == (kind, id);
+        lastClick = (kind, id);
+        StrCommanderController.HandleMapClick(kind, id, wx, wz, shift, doubleClick: again);
         meshDirty = true;
     }
 

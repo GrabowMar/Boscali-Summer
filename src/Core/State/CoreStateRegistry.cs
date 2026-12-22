@@ -7,6 +7,7 @@ internal static class CoreStateRegistry
         HudBus.ResetForScene();
         WeatherState.ResetForScene();
         WingRosterState.ResetForScene();
+        PilotTierState.ResetForScene();
         TheaterState.ResetForScene();
         JobBoardState.ResetForScene();
         SupportFrontState.ResetForScene();

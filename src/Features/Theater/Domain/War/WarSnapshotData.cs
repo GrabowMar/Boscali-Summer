@@ -29,6 +29,8 @@ internal struct WarLinkSnapshot
     public float SupplyFlow;
     public bool IsSeaOrAirFallback;
     public float EntrenchProgress;
+    /// <summary>The host's front line on this road; 0 = not sent.</summary>
+    public float FrontRatio;
 }
 
 internal struct WarFrontSnapshot
@@ -107,6 +109,9 @@ internal struct WarGroupSnapshot
     public bool IsSettledHold;
     public byte SpottedByMask;
     public int[] UnitIds;
+    public WarGroupActivity Activity;
+    public float DestX;
+    public float DestZ;
 }
 
 internal struct WarAirPackageSnapshot
@@ -242,6 +247,8 @@ internal struct WarOffensiveSnapshot
     public float Progress;
     public float BuildUpRemainingS;
     public bool IsAirAssault;
+    public WarAttackWait Wait;
+    public float Assembled;
 }
 
 internal struct WarPoolSnapshot
@@ -351,7 +358,7 @@ internal struct WarZoneDelta
     public float Strength, Supply, CaptureHoldSeconds;
 }
 
-internal struct WarLinkDelta { public int LinkId; public float SupplyFlow, EntrenchProgress; }
+internal struct WarLinkDelta { public int LinkId; public float SupplyFlow, EntrenchProgress, FrontRatio; }
 internal struct WarRegimentDelta { public int RegimentId; public float Readiness, EtaSeconds; }
 internal struct WarBrigadeDelta
 {
@@ -366,6 +373,8 @@ internal struct WarGroupDelta
     public int AliveCount;
     public bool IsSettledHold;
     public byte SpottedByMask;
+    public WarGroupActivity Activity;
+    public float DestX, DestZ;
 }
 internal struct WarAirPackageDelta
 {
@@ -382,7 +391,7 @@ internal struct WarGeneralDelta
     public float X, Z, TransitEtaS;
     public byte SpottedByMask;
 }
-internal struct WarOffensiveDelta { public int OffensiveId; public WarOffensivePhase Phase; public float Progress, BuildUpRemainingS; }
+internal struct WarOffensiveDelta { public int OffensiveId; public WarOffensivePhase Phase; public float Progress, BuildUpRemainingS; public WarAttackWait Wait; public float Assembled; }
 
 internal sealed class WarModelDelta
 {

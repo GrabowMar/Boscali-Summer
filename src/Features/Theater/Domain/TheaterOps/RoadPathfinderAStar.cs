@@ -232,6 +232,22 @@ internal sealed class RoadPathfinderAStar
         return true;
     }
 
+    /// <summary>After a search that found no way: the node nearest to this one among all that can be reached from its start.</summary>
+    public int NearestReached(RoadGraphCsr graph, int toIdx)
+    {
+        int nearest = -1;
+        float best = float.MaxValue;
+        for (int i = 0; i < graph.NodeCount; i++)
+        {
+            if (closedGen[i] != generation) continue;
+            float d = Heuristic(graph.X[i], graph.Y[i], graph.Z[i], graph.X[toIdx], graph.Y[toIdx], graph.Z[toIdx]);
+            if (d >= best) continue;
+            best = d;
+            nearest = i;
+        }
+        return nearest;
+    }
+
     private static float Heuristic(float x, float y, float z, float gx, float gy, float gz)
     {
         float dx = gx - x;
@@ -331,14 +347,6 @@ internal static class UnitLobotomyPolicy
     public const double FarLodTier2ExtraNetS = 0.75;
     public const float AirPhysicsToggleCooldownS = 2.0f;
     public const float AirPhysicsMaxGForce = 2.0f;
-    public const float AirSlotMaxExtrapolationS = 0.75f;
-    public const float AirFixedWingLeadSeconds = 2.0f;
-    public const float AirFixedWingMinThrottle = 0.05f;
-    public const float AirFixedWingStallFloorMult = 1.35f;
-    public const float AirTiltwingMinLeadMeters = 400f;
-    public const float BridgeMinTrailMeters = 18f;
-    public const float BridgeMaxTrailMeters = 260f;
-    public const float BridgeStepLookaheadMeters = 12f;
 
     /// <summary>
     /// Combat safety gate for GroupSharedSensorPatch:
@@ -357,157 +365,6 @@ internal static class UnitLobotomyPolicy
         if (!lobotomyEnabled || !isServer || isPossessed || hasTurrets)
             return false;
         return isUnarmedGroundFollower || isNonTurretAirWingman;
-    }
-
-    /// <summary>
-    /// Computes per-follower longitudinal trail distance behind a bridge-crossing group leader so
-    /// followers align onto the bridge centerline without piling 15 vehicles onto a single 18 m point.
-    /// </summary>
-    public static float ComputeBridgeCenterlineTrailMeters(
-        float currentBehindMeters,
-        float minTrailMeters = BridgeMinTrailMeters,
-        float maxTrailMeters = BridgeMaxTrailMeters,
-        float lookaheadMeters = BridgeStepLookaheadMeters)
-    {
-        if (!float.IsFinite(currentBehindMeters))
-            return minTrailMeters;
-        float clamped = Math.Clamp(currentBehindMeters, minTrailMeters, maxTrailMeters);
-        return MathF.Max(minTrailMeters, clamped - MathF.Max(0f, lookaheadMeters));
-    }
-
-    /// <summary>
-    /// Fixed-wing formation follower guidance: extrapolates 2 Hz slot velocity up to 0.75 s, aims
-    /// 2.0 s ahead of the extrapolated slot to prevent AutopilotPlane's >60 deg pitch-up wobble,
-    /// enforces stall-safe minimum speed (Max(corner*0.55, landing*1.35)), and allows low throttle (0.05)
-    /// to bleed overshoot cleanly.
-    /// </summary>
-    public static void ComputeFixedWingSlotGuidance(
-        float slotX, float slotY, float slotZ,
-        float velX, float velY, float velZ,
-        float dtSinceSlotUpdate,
-        float acX, float acY, float acZ,
-        float fwdX, float fwdY, float fwdZ,
-        float acSpeed,
-        float cornerSpeed,
-        float landingSpeed,
-        out float aimX, out float aimY, out float aimZ,
-        out float throttle)
-    {
-        float dt = float.IsFinite(dtSinceSlotUpdate)
-            ? Math.Clamp(dtSinceSlotUpdate, 0f, AirSlotMaxExtrapolationS)
-            : 0f;
-
-        float curX = slotX + velX * dt;
-        float curY = slotY + velY * dt;
-        float curZ = slotZ + velZ * dt;
-
-        float velSq = velX * velX + velY * velY + velZ * velZ;
-        float leaderSpd = velSq > 0.0001f ? MathF.Sqrt(velSq) : 0f;
-
-        float leadVx = velX;
-        float leadVy = velY;
-        float leadVz = velZ;
-        if (velSq <= 400f)
-        {
-            float fallbackSpd = MathF.Max(acSpeed, 120f);
-            leadVx = fwdX * fallbackSpd;
-            leadVy = fwdY * fallbackSpd;
-            leadVz = fwdZ * fallbackSpd;
-        }
-
-        aimX = curX + leadVx * AirFixedWingLeadSeconds;
-        aimY = curY + leadVy * AirFixedWingLeadSeconds;
-        aimZ = curZ + leadVz * AirFixedWingLeadSeconds;
-
-        float safeCorner = cornerSpeed > 40f ? cornerSpeed : 180f;
-        float safeLanding = landingSpeed > 20f ? landingSpeed : 65f;
-        float minSafeSpd = MathF.Max(safeCorner * 0.55f, safeLanding * AirFixedWingStallFloorMult);
-        float maxSafeSpd = MathF.Max(minSafeSpd + 30f, safeCorner * 1.45f);
-        float baseSpd = leaderSpd > 40f ? leaderSpd : safeCorner * 0.85f;
-
-        float toX = curX - acX;
-        float toY = curY - acY;
-        float toZ = curZ - acZ;
-        float ahead = toX * fwdX + toY * fwdY + toZ * fwdZ;
-        float wantSpd = Math.Clamp(baseSpd + Math.Clamp(ahead * 0.15f, -45f, 65f), minSafeSpd, maxSafeSpd);
-        float spdErr = wantSpd - acSpeed;
-        throttle = Math.Clamp(0.75f + spdErr * 0.012f, AirFixedWingMinThrottle, 1f);
-    }
-
-    /// <summary>
-    /// Rotary / Tiltwing formation aim point: extrapolates slot velocity and ensures tiltwing/VTOL
-    /// aircraft always aim at least 400 m horizontally ahead so AutopilotTiltwing.AutoAim's
-    /// distance-based altitudeHold scaling (Clamp01(dist*0.005 + speed*0.01 - 1)) never collapses to 0.
-    /// </summary>
-    public static void ComputeRotarySlotAimPoint(
-        bool isTiltwingOrVtol,
-        float slotX, float slotY, float slotZ,
-        float velX, float velY, float velZ,
-        float dtSinceSlotUpdate,
-        float acX, float acZ,
-        float fwdX, float fwdZ,
-        out float aimX, out float aimY, out float aimZ)
-    {
-        float dt = float.IsFinite(dtSinceSlotUpdate)
-            ? Math.Clamp(dtSinceSlotUpdate, 0f, AirSlotMaxExtrapolationS)
-            : 0f;
-
-        float curX = slotX + velX * dt;
-        float curY = slotY + velY * dt;
-        float curZ = slotZ + velZ * dt;
-
-        float horizVelSq = velX * velX + velZ * velZ;
-        if (isTiltwingOrVtol)
-        {
-            float dirX;
-            float dirZ;
-            if (horizVelSq > 25f)
-            {
-                float inv = 1f / MathF.Sqrt(horizVelSq);
-                dirX = velX * inv;
-                dirZ = velZ * inv;
-            }
-            else
-            {
-                float fwdSq = fwdX * fwdX + fwdZ * fwdZ;
-                if (fwdSq > 0.0001f)
-                {
-                    float inv = 1f / MathF.Sqrt(fwdSq);
-                    dirX = fwdX * inv;
-                    dirZ = fwdZ * inv;
-                }
-                else
-                {
-                    dirX = 0f;
-                    dirZ = 1f;
-                }
-            }
-
-            float leadDist = MathF.Max(AirTiltwingMinLeadMeters, MathF.Sqrt(horizVelSq) * 2.0f);
-            float candX = curX + dirX * leadDist;
-            float candZ = curZ + dirZ * leadDist;
-
-            // Guarantee horizontal distance from aircraft >= 400 m even when overtaking the slot.
-            float dx = candX - acX;
-            float dz = candZ - acZ;
-            float distSq = dx * dx + dz * dz;
-            if (distSq < AirTiltwingMinLeadMeters * AirTiltwingMinLeadMeters)
-            {
-                candX = acX + dirX * AirTiltwingMinLeadMeters;
-                candZ = acZ + dirZ * AirTiltwingMinLeadMeters;
-            }
-
-            aimX = candX;
-            aimY = curY;
-            aimZ = candZ;
-            return;
-        }
-
-        // Pure helicopter: add gentle 1.25 s velocity lead while cruising; hold slot tightly near hover.
-        float heloLead = horizVelSq > 225f ? 1.25f : 0f;
-        aimX = curX + velX * heloLead;
-        aimY = curY;
-        aimZ = curZ + velZ * heloLead;
     }
 
     /// <summary>
@@ -568,15 +425,6 @@ internal static class UnitLobotomyPolicy
         2 => FarLodTier2ExtraNetS,
         _ => 0.0,
     };
-
-    /// <summary>
-    /// Drops vanilla 5 Hz (every 12 FixedUpdates) ground pathfinder updates to 1.25 Hz for Far-LOD followers.
-    /// </summary>
-    public static bool ShouldRunFarPathfinderTick(int unitHash, int frameCount)
-    {
-        int bucket = ((unitHash & 0x7FFFFFFF) + (Math.Max(0, frameCount) / 12)) & 3;
-        return bucket == 0;
-    }
 
     /// <summary>
     /// Safe one-way AI aircraft physics policy:

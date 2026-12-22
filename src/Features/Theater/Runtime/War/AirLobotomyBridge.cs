@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.War;
 
@@ -12,26 +11,19 @@ namespace BoscaliSummer.Features.Theater.Runtime.War;
 internal enum AirWingmanMode : byte
 {
     None              = 0,
-    PackageLead       = 1,
+    /// <summary>In formation, flown by its <see cref="AirFlight"/> instead of the game's AI.</summary>
     LobotomizedFollow = 2,
+    /// <summary>The game's combat AI flies it, against the target its flight gave it.</summary>
     Engaging          = 3,
+    /// <summary>Going home on its own, short of fuel.</summary>
     Rtb               = 4,
 }
 
-/// <summary>
-/// Server-side formation slot and lobotomy entry for a live aircraft in a WarAirPackage.
-/// SlotWorldPos is stored in GlobalPosition coordinates (GlobalPosition.AsVector3()).
-/// </summary>
+/// <summary>What a live aircraft of a WarAirPackage is doing, on the server.</summary>
 internal struct AirUnitLobotomyEntry
 {
-    public int PackageId;
     public AirWingmanMode Mode;
-    public bool IsRotary;
-    public PersistentID LeaderId;
-    public Vector3 SlotWorldPos;
-    public Vector3 SlotVelocity;
-    public float SlotUpdatedAt;
-    public float TargetAltitudeM;
+    public AirFlight Flight;
     public PersistentID AssignedTargetId;
     public float WakeUntilTime;
 }

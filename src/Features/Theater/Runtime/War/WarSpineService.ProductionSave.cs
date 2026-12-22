@@ -58,7 +58,6 @@ internal sealed partial class WarSpineService
                 ["id"] = f.Id,
                 ["side"] = f.Side,
                 ["fallback"] = f.IsFallbackLine,
-                ["execute"] = f.ExecutePlan,
                 ["posture"] = (int)f.Posture,
                 ["tempo"] = (int)f.Aggressiveness,
                 ["intent"] = (int)d.Intent,
@@ -109,7 +108,6 @@ internal sealed partial class WarSpineService
             int id = SavedInt(row, "id");
             if (id <= 0 || id == int.MaxValue) id = model.AllocateFrontId();
             bool isFallback = row["fallback"]?.Type == JTokenType.Boolean && (bool)row["fallback"];
-            bool execute = row["execute"]?.Type == JTokenType.Boolean ? (bool)row["execute"] : !isFallback;
             int posture = SavedInt(row, "posture"), tempo = SavedInt(row, "tempo");
             WarPosture resolvedPosture = (uint)posture <= (uint)WarPosture.Breakthrough
                 ? (WarPosture)posture
@@ -156,7 +154,7 @@ internal sealed partial class WarSpineService
                 isPlayerDrawn: true,
                 isFallbackLine: isFallback,
                 controlPoints: pts,
-                executePlan: execute)
+                executePlan: !isFallback)
             {
                 Directive = directive,
             };
@@ -379,13 +377,13 @@ internal sealed partial class WarSpineService
                 z: gz,
                 headingDeg: heading,
                 leaderUnitId: 0,
-                isAutoAdopted: false,
+                isAutoAdopted: (bool?)row["auto"] ?? false,
                 isSettledHold: false,
                 spottedByMask: 0,
-                unitIds: Array.Empty<int>());
+                unitIds: Array.Empty<int>()) { Restored = true };
             model.UpsertGroup(group, topologyChange: true);
         }
-        loadGroupRebindUntil = Time.unscaledTime + 25f;
+        loadGroupRebindUntil = Time.time + 25f;
         nextStrayAdoptAt = 0f;
     }
 

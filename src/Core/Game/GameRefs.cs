@@ -1060,6 +1060,16 @@ internal static class GameRefs
         public static readonly MethodInfo AutopilotHeloAutoAim = Reflect.TryMethod(
             typeof(AutopilotHelo), nameof(AutopilotHelo.AutoAim),
             new[] { typeof(GlobalPosition), typeof(float), typeof(Vector3), typeof(Vector3), typeof(bool) });
+
+        /// <summary>FixedUpdateState of the airborne AI pilot states that only fly somewhere.</summary>
+        public static readonly MethodInfo[] AiFlightStates =
+        {
+            AiHeloCombatFixedUpdate, FlightState(typeof(AIHeloTransportState)), FlightState(typeof(AIHeloLandingState)),
+            FlightState(typeof(AIPilotTransportState)), FlightState(typeof(AIPilotLandingState)), FlightState(typeof(AIPilotShortLandingState))
+        };
+
+        private static MethodInfo FlightState(Type state) =>
+            Reflect.TryMethod(state, nameof(PilotBaseState.FixedUpdateState), new[] { typeof(Pilot) });
     }
 
     internal static class UiRefs
@@ -1771,6 +1781,7 @@ internal static class GameRefs
             CheckFieldType(LobotomyRefs.AiHeloCombatDesiredHeight, typeof(float), "AIHeloCombatState.desiredHeight", missing);
             CheckFieldType(LobotomyRefs.AiHeloCombatTargetVel, typeof(Vector3), "AIHeloCombatState.targetVel", missing);
             Check(LobotomyRefs.AutopilotHeloAutoAim, "AutopilotHelo.AutoAim", missing);
+            foreach (MethodInfo step in LobotomyRefs.AiFlightStates) Check(step, "AI pilot state FixedUpdateState", missing);
         }
         catch (TypeLoadException ex)
         {

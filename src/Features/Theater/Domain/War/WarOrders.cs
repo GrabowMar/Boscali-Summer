@@ -39,9 +39,10 @@ internal static class WarOrders
     private static WarOrderPreview PreviewDirective(WarModel model, WarGeneralAi ai, WarOrder order)
     {
         Front front = FindSideFront(model, order.Side, order.FrontId);
-        if (front == null) return Invalid(order, "Select a valid front");
+        if (front == null) return Invalid(order, NoFront(order.FrontId));
         WarDirective plan = order.Directive;
-        if (!plan.IsValid) return Invalid(order, "Check the front orders and objective");
+        if (!plan.IsValid) return Invalid(order, plan.Intent == WarIntent.Secure ? "Select an objective to attack" : "Invalid front order");
+        if (front.IsFallbackLine && plan.Intent is WarIntent.Advance or WarIntent.Secure) return Invalid(order, FallbackLineHolds);
         Offensive active = ActiveOperation(model, front);
         string line = plan.Intent switch
         {
@@ -55,10 +56,10 @@ internal static class WarOrders
         float odds = ComputeFrontOdds(model, front), eta = 0f;
         if (plan.Intent == WarIntent.Secure)
         {
-            if (!model.TryGetZone(plan.ObjectiveId, out Zone target) || target.Owner == order.Side)
-                return Invalid(order, "Choose an enemy or neutral objective");
+            if (!model.TryGetZone(plan.ObjectiveId, out Zone target)) return Invalid(order, "That objective does not exist");
+            if (target.Owner == order.Side) return Invalid(order, $"{target.Name} is already ours");
             path = BuildPathToZone(model, order.Side, front, target.Id);
-            if (path.Length == 0) return Invalid(order, "No route within 3 zones");
+            if (path.Length == 0) return Invalid(order, $"{target.Name} is out of reach for this front. An attack goes 3 objectives deep");
             model.TryGetZone(path[0], out Zone first);
             odds = ComputeTargetOdds(model, front, first);
             eta = ai?.BuildUpDurationFor(order.Aggressiveness) ?? WarGeneralAi.DefaultBuildUpDurationS;
@@ -99,23 +100,59 @@ internal static class WarOrders
 
     internal static string LaunchStatus(WarModel model, Front front, Offensive active, float buildup)
     {
-        if (WarTheaterRules.IsFrontPlanFrozen(model, front.Id)) return "waiting for HQ";
-        if (active == null)
-        {
-            if (!WarGeneralAi.HasCapacity(model, front.Side)) return "queued for a free operation slot";
-            if (model.TryGetPool(front.Side, out Pool pool) && pool.Balance < WarSupplyLogic.OffensiveLaunchCost)
-                return $"queued for {WarSupplyLogic.OffensiveLaunchCost:0} pool";
-        }
-        else if (active.Phase == WarOffensivePhase.Cooldown || active.Phase == WarOffensivePhase.Exhausted)
-            return "queued until regrouped";
-        string cost = active != null ? "funded" : $"{WarSupplyLogic.OffensiveLaunchCost:0} pool";
-        return buildup > 0f ? $"{cost} · {WarGeneralAi.FormatEta(buildup)} buildup" : cost;
+        string block = LaunchBlock(model, front, active);
+        if (block.Length > 0) return block;
+        string cost = active != null ? "funded"
+            : WarGeneralAi.HasCapacity(model, front.Side) ? $"{WarSupplyLogic.OffensiveLaunchCost:0} pool"
+            : "replaces a staff attack";
+        return buildup > 0f ? $"{cost} · at least {WarGeneralAi.FormatEta(buildup)} to build up" : cost;
     }
+
+    /// <summary>How the front's attack stands or why it has not begun; empty when it begins with the next plan.</summary>
+    internal static string AttackStatus(WarModel model, Front front, Offensive active)
+    {
+        if (!front.ExecutePlan) return WarAttackText.Paused;
+        if (active == null && !HasCombatGroup(model, front.Id)) return WarAttackText.NoGroup;
+        string block = LaunchBlock(model, front, active);
+        if (block.Length > 0 || active == null) return block;
+        // A new operation has no Wait before the general's next tick, but a cut supply line is known at once.
+        bool cutOff = active.Wait is WarAttackWait.None or WarAttackWait.Assembling && active.Phase == WarOffensivePhase.BuildUp &&
+            WarSupplyLogic.GetOffensiveSupplyFactor(model, active, front) < WarSupplyLogic.StallSupplyThreshold;
+        return WarAttackText.Describe(active.Phase, cutOff ? WarAttackWait.Supply : active.Wait, active.Assembled);
+    }
+
+    private static string LaunchBlock(WarModel model, Front front, Offensive active)
+    {
+        if (WarTheaterRules.IsFrontPlanFrozen(model, front.Id)) return WarAttackText.HqFrozen;
+        if (active != null)
+            return active.Phase is WarOffensivePhase.Exhausted or WarOffensivePhase.Cooldown ? WarAttackText.Regrouping : string.Empty;
+        if (!WarGeneralAi.HasCapacity(model, front.Side))
+            return WarGeneralAi.StaffAttackInWaiting(model, front.Side) == null ? WarAttackText.NoSlot : string.Empty;
+        return model.TryGetPool(front.Side, out Pool pool) && pool.Balance < WarSupplyLogic.OffensiveLaunchCost
+            ? WarAttackText.NoPool
+            : string.Empty;
+    }
+
+    private static bool HasCombatGroup(WarModel model, int frontId)
+    {
+        for (int i = 0; i < model.Groups.Count; i++)
+        {
+            BattleGroup g = model.Groups[i];
+            if (g.FrontId == frontId && g.AliveCount > 0 &&
+                g.Template is WarGroupTemplate.Armor or WarGroupTemplate.Mechanized or WarGroupTemplate.AssaultRecon) return true;
+        }
+        return false;
+    }
+
+    private const string FallbackLineHolds = "A fallback line only holds. Attack from another front";
+
+    internal static string NoFront(int frontId) => frontId > 0 ? "That front no longer exists" : "Select a front first";
 
     private static WarOrderPreview PreviewPosture(WarModel model, WarOrder order)
     {
         Front front = FindSideFront(model, order.Side, order.FrontId);
-        if (front == null) return Invalid(order, "Select a valid front");
+        if (front == null) return Invalid(order, NoFront(order.FrontId));
+        if (front.IsFallbackLine && order.Posture is WarPosture.Advance or WarPosture.Breakthrough) return Invalid(order, FallbackLineHolds);
         string label = WarGeneralAi.FormatFrontLabel(model, front, front.Id);
         string line = order.Posture switch
         {
@@ -131,7 +168,7 @@ internal static class WarOrders
     private static WarOrderPreview PreviewOffensive(WarModel model, WarGeneralAi ai, WarOrder order)
     {
         Front front = FindSideFront(model, order.Side, order.FrontId);
-        if (front == null) return Invalid(order, "Select a valid front");
+        if (front == null) return Invalid(order, NoFront(order.FrontId));
         order.Directive = front.Directive;
         order.Directive.Intent = WarIntent.Secure;
         order.Directive.ObjectiveId = order.ZoneId;
@@ -156,7 +193,7 @@ internal static class WarOrders
     private static WarOrderPreview PreviewAggressiveness(WarModel model, WarGeneralAi ai, WarOrder order)
     {
         Front front = FindSideFront(model, order.Side, order.FrontId);
-        if (front == null) return Invalid(order, "Select a valid front");
+        if (front == null) return Invalid(order, NoFront(order.FrontId));
         float buildupS = ai != null ? ai.BuildUpDurationFor(order.Aggressiveness) : WarGeneralAi.DefaultBuildUpDurationS;
         string summary = order.Aggressiveness + " · " + TempoEffect(order.Aggressiveness);
         return new WarOrderPreview(true, WarVerbKind.Aggressiveness, front.Id, 0, 0, 0, front.Posture, order.Aggressiveness, ComputeFrontOdds(model, front), buildupS, summary);
@@ -394,53 +431,57 @@ internal sealed class WarCommandController
         if (!preview.Valid) return new WarOrderResult(false, preview.SummaryLine);
         return order.Verb switch
         {
-            WarVerbKind.Directive or WarVerbKind.Posture or WarVerbKind.Offensive => ApplyDirective(model, ai, order, preview),
+            WarVerbKind.Directive or WarVerbKind.Posture or WarVerbKind.Offensive =>
+                ApplyDirective(model, ai, actorId, isSingleplayer, order, preview),
             WarVerbKind.Reassign => ApplyReassign(model, ai, order, preview),
             WarVerbKind.Aggressiveness => ApplyAggressiveness(model, ai, order),
             _ => new WarOrderResult(false, "Unknown order"),
         };
     }
 
-    private static WarOrderResult ApplyDirective(WarModel model, WarGeneralAi ai, WarOrder order, WarOrderPreview preview)
+    private WarOrderResult ApplyDirective(
+        WarModel model, WarGeneralAi ai, ulong actorId, bool isSingleplayer, WarOrder order, WarOrderPreview preview)
     {
+        if (ai == null) return new WarOrderResult(false, "Staff unavailable");
         Front front = WarOrders.FindSideFront(model, order.Side, order.FrontId);
-        WarDirective plan = order.Directive;
-        // The cockpit/STR posture shortcuts change intent & derived tempo cleanly.
-        bool postureOrder = order.Verb == WarVerbKind.Posture;
-        if (order.Verb != WarVerbKind.Directive)
+        Offensive active = WarOrders.ActiveOperation(model, front);
+        WarDirective before = front.Directive, plan = order.Verb == WarVerbKind.Directive ? order.Directive : before;
+        WarPosture posture = order.Posture;
+        if (order.Verb == WarVerbKind.Posture)
         {
-            plan = front.Directive;
-            plan.Intent = order.Verb == WarVerbKind.Offensive ? WarIntent.Secure : order.Posture switch
+            bool attacks = posture is WarPosture.Advance or WarPosture.Breakthrough;
+            // A change of pace keeps the objective the front was given.
+            if (!attacks || plan.Intent != WarIntent.Secure ||
+                WarOrders.BuildPathToZone(model, front.Side, front, plan.ObjectiveId).Length == 0)
             {
-                WarPosture.Advance => WarIntent.Advance,
-                WarPosture.Breakthrough => WarIntent.Advance,
-                WarPosture.FallBack => WarIntent.Withdraw,
-                _ => WarIntent.Hold,
-            };
-            if (postureOrder)
-            {
-                if (order.Posture == WarPosture.Breakthrough)
-                {
-                    plan.Priority = WarPriority.Main;
-                    order.Aggressiveness = WarAggressiveness.Rush;
-                }
-                else if (order.Posture == WarPosture.Advance)
-                {
-                    order.Aggressiveness = WarAggressiveness.Balanced;
-                }
-                else
-                {
-                    order.Aggressiveness = front.Aggressiveness;
-                }
+                plan.Intent = attacks ? WarIntent.Advance : posture == WarPosture.FallBack ? WarIntent.Withdraw : WarIntent.Hold;
+                plan.ObjectiveId = 0;
+                plan.AirAssault = false;
             }
-            else
+            if (posture == WarPosture.Breakthrough) plan.Priority = WarPriority.Main;
+            order.Aggressiveness = posture == WarPosture.Breakthrough ? WarAggressiveness.Rush : front.Aggressiveness;
+        }
+        else
+        {
+            if (order.Verb == WarVerbKind.Offensive)
             {
+                plan.Intent = WarIntent.Secure;
+                plan.ObjectiveId = order.ZoneId;
+                plan.AirAssault = order.IsAirAssault;
                 order.Aggressiveness = front.Aggressiveness;
             }
-            plan.ObjectiveId = plan.Intent == WarIntent.Secure ? order.ZoneId : 0;
-            plan.AirAssault = plan.Intent == WarIntent.Secure && order.IsAirAssault;
+            posture = front.Posture == WarPosture.Breakthrough && plan.Intent is WarIntent.Secure or WarIntent.Advance
+                ? WarPosture.Breakthrough
+                : plan.Intent == WarIntent.Auto && active != null ? WarPosture.Advance : plan.Posture;
         }
-        if (ai == null) return new WarOrderResult(false, "Staff unavailable");
+        // Rush comes with a breakthrough and ends with it.
+        if (front.Posture == WarPosture.Breakthrough && posture != WarPosture.Breakthrough && order.Aggressiveness == WarAggressiveness.Rush)
+            order.Aggressiveness = WarAggressiveness.Balanced;
+
+        // Groups sent along stand on the front before the attack counts its strength.
+        int sent = 0, toSend = order.GroupIds?.Length ?? 0;
+        if (toSend > 0)
+            CommandGroups(model, front.Side, actorId, isSingleplayer, order.GroupIds, WarGroupMission.Frontline, front.Id, null, _ => sent++);
         if (plan.Priority == WarPriority.Main)
             for (int i = 0; i < model.Fronts.Count; i++)
             {
@@ -451,36 +492,40 @@ internal sealed class WarCommandController
                 other.Directive = demoted;
             }
 
-        Offensive active = WarOrders.ActiveOperation(model, front);
         bool continuing = WarOrders.SameObjective(front, plan, active);
         front.Directive = plan;
         ai.ChangeTempo(front, active, order.Aggressiveness);
-        front.Posture = postureOrder
-            ? order.Posture
-            : (plan.Intent == WarIntent.Auto && active != null ? WarPosture.Advance : plan.Posture);
-        if (front.Posture == WarPosture.Advance || front.Posture == WarPosture.Breakthrough ||
-            plan.Intent == WarIntent.Secure || plan.Intent == WarIntent.Advance)
-            front.ExecutePlan = true;
+        front.Posture = posture;
+        if (plan.AllowsOffensive) front.ExecutePlan = true;
         if (!plan.AllowsOffensive && active != null)
             ai.CancelOperation(model, active);
-        else if (plan.Intent == WarIntent.Secure && !continuing)
+        else if (plan.Intent == WarIntent.Secure && order.Verb != WarVerbKind.Posture && !continuing)
             ai.RequestObjective(model, front, active, preview.PathZoneIds);
         ai.RequestReview(front.Side);
-        string label = WarGeneralAi.FormatFrontLabel(model, front);
-        string feedback = front.Posture == WarPosture.Breakthrough
-            ? $"{label} · BREAKTHROUGH"
-            : plan.Intent switch
-            {
-                WarIntent.Secure when model.TryGetZone(plan.ObjectiveId, out Zone goal) =>
-                    $"{label} · ADVANCE -> {goal.Name}",
-                WarIntent.Advance => $"{label} · ADVANCE",
-                WarIntent.Withdraw => $"{label} · FALL BACK",
-                WarIntent.Hold => $"{label} · HOLD",
-                _ => $"{label} · AUTO",
-            };
-        front.PlanSentence = feedback;
+
+        string answer = WarGeneralAi.FormatFrontLabel(model, front);
+        if (plan.Priority != before.Priority)
+            answer += plan.Priority == WarPriority.Main ? " · MAIN EFFORT" : before.Priority == WarPriority.Main ? " · MAIN EFFORT OFF" : string.Empty;
+        if (toSend > 0)
+            answer += (sent == toSend ? $" · {sent} GROUP" : $" · {sent} OF {toSend} GROUP") + (toSend == 1 ? string.Empty : "S");
+        string sentence = plan.Intent switch
+        {
+            WarIntent.Withdraw => "FALL BACK",
+            WarIntent.Hold => "HOLD",
+            WarIntent.Auto => "AUTO",
+            _ => posture == WarPosture.Breakthrough ? "BREAKTHROUGH" : "ADVANCE",
+        };
+        if (plan.Intent is WarIntent.Secure or WarIntent.Advance)
+        {
+            active = WarOrders.ActiveOperation(model, front);
+            int goalId = plan.Intent == WarIntent.Secure ? plan.ObjectiveId : active != null ? WarGeneralAi.GetCurrentTargetZoneId(model, active) : 0;
+            if (model.TryGetZone(goalId, out Zone goal)) sentence += " -> " + goal.Name;
+            string status = WarOrders.AttackStatus(model, front, active);
+            if (status.Length > 0) sentence += " · " + status;
+        }
+        front.PlanSentence = sentence;
         model.MarkTopologyDirty();
-        return new WarOrderResult(true, feedback);
+        return new WarOrderResult(true, $"{answer} · {sentence}");
     }
 
     private static WarOrderResult ApplyReassign(WarModel model, WarGeneralAi ai, WarOrder order, WarOrderPreview preview)
@@ -622,7 +667,7 @@ internal sealed class WarCommandController
         WarGroupTemplateDef def = WarBrigadeCatalog.GetGroupTemplate(template);
         int totalUnits = WarBrigadeCatalog.GetGroupTotalUnitCount(template, side);
         int id = model.AllocateGroupId();
-        string name = WarBrigadeCatalog.BuildDefaultGroupName(template, sideCount + 1);
+        string name = model.NewGroupName(side, template);
         Front assignedFront = assignFrontId != 0 ? WarOrders.FindSideFront(model, side, assignFrontId) : null;
         WarGroupMission mission = assignedFront != null
             ? (assignedFront.IsFallbackLine ? WarGroupMission.Fallback : WarGroupMission.Frontline)
@@ -648,26 +693,68 @@ internal sealed class WarCommandController
         return new WarOrderResult(true, $"Deployed {name} ({def.Label}) at {spawnZone.Name}");
     }
 
+    /// <summary>One order for several groups. A null mission or stance leaves each group's own unchanged.</summary>
+    public WarOrderResult CommandGroups(
+        WarModel model, byte side, ulong actorId, bool isSingleplayer,
+        int[] groupIds, WarGroupMission? mission, int targetId, WarGroupStance? stance, Action<int> onAccepted = null)
+    {
+        var last = new WarOrderResult(false, "Select a battle group");
+        string refusal = string.Empty;
+        int total = groupIds?.Length ?? 0, accepted = 0, toldId = 0;
+        for (int i = 0; i < total; i++)
+        {
+            WarOrderResult r = CommandGroup(model, side, actorId, isSingleplayer, groupIds[i], mission, targetId, stance);
+            if (r.Accepted)
+            {
+                accepted++;
+                toldId = groupIds[i];
+                onAccepted?.Invoke(toldId);
+            }
+            else if (refusal.Length == 0) refusal = r.CausalSentence;
+            if (r.Accepted || accepted == 0) last = r;
+        }
+        if (accepted == 0 || total == 1) return last;
+        string order = OrderText(model, model.FindGroup(toldId), mission.HasValue);
+        return new WarOrderResult(true, accepted == total ? $"{total} groups: {order}" : $"{accepted} of {total} groups: {order}. {refusal}");
+    }
+
+    private static string OrderText(WarModel model, BattleGroup g, bool mission)
+    {
+        if (!mission) return g.Stance == WarGroupStance.HoldFire ? "hold fire" : g.Stance.ToString().ToLowerInvariant() + " stance";
+        if (g.Mission is WarGroupMission.Frontline or WarGroupMission.Fallback)
+            return "to " + WarGeneralAi.FormatFrontLabel(model, WarOrders.FindSideFront(model, g.Side, g.FrontId), g.FrontId);
+        string place = g.Mission == WarGroupMission.Garrison ? "garrison" : "reserve";
+        return model.TryGetZone(g.TargetZoneId, out Zone zone) && zone.Owner == g.Side ? $"{place} at {zone.Name}" : place;
+    }
+
     public WarOrderResult CommandGroup(
         WarModel model,
         byte side,
         ulong actorId,
         bool isSingleplayer,
         int groupId,
-        WarGroupMission mission,
+        WarGroupMission? newMission,
         int targetId,
-        WarGroupStance stance)
+        WarGroupStance? newStance)
     {
         if (model == null || !model.HasGraph)
             return new WarOrderResult(false, "Theater not active");
         if (!CheckSeatAuthority(side, actorId, isSingleplayer, out WarOrderResult denied))
             return denied;
-        if (mission > WarGroupMission.Reserve || stance > WarGroupStance.HoldFire)
+        if (newMission > WarGroupMission.Reserve || newStance > WarGroupStance.HoldFire)
             return new WarOrderResult(false, "Invalid battle group order");
 
         BattleGroup g = model.FindGroup(groupId);
         if (g == null || g.Side != side)
-            return new WarOrderResult(false, "Battle group not found");
+            return new WarOrderResult(false, "That battle group no longer exists");
+
+        WarGroupStance stance = newStance ?? g.Stance;
+        if (newMission is not WarGroupMission mission)
+        {
+            g.Stance = stance;
+            model.MarkCountersDirty();
+            return new WarOrderResult(true, $"{g.Name}: {OrderText(model, g, mission: false)}");
+        }
 
         Front validatedFront = null;
         Zone validatedZone = null;
@@ -675,11 +762,9 @@ internal sealed class WarCommandController
         {
             case WarGroupMission.Frontline:
             case WarGroupMission.Fallback:
-                if (targetId > 0)
-                {
-                    validatedFront = WarOrders.FindSideFront(model, side, targetId);
-                    if (validatedFront == null) return new WarOrderResult(false, "Select a valid front");
-                }
+                validatedFront = WarOrders.FindSideFront(model, side, targetId > 0 ? targetId : g.FrontId);
+                if (validatedFront == null)
+                    return new WarOrderResult(false, targetId > 0 ? WarOrders.NoFront(targetId) : $"Select a front for {g.Name}");
                 break;
 
             case WarGroupMission.Garrison:
@@ -687,7 +772,7 @@ internal sealed class WarCommandController
                 if (targetId > 0)
                 {
                     if (!model.TryGetZone(targetId, out validatedZone) || validatedZone.Owner != side)
-                        return new WarOrderResult(false, "Select a friendly zone");
+                        return new WarOrderResult(false, validatedZone != null ? $"{validatedZone.Name} is not ours" : "Select a friendly zone");
                 }
                 break;
         }
@@ -695,32 +780,19 @@ internal sealed class WarCommandController
         int prevFrontId = g.FrontId;
         g.Stance = stance;
         g.IsSettledHold = false;
+        // Adopted groups are the staff's to merge, borrow or drop; one the player gave a place is not.
+        g.IsAutoAdopted = false;
 
         switch (mission)
         {
             case WarGroupMission.Frontline:
             case WarGroupMission.Fallback:
-                if (validatedFront != null)
-                {
-                    bool changedFront = g.FrontId != validatedFront.Id;
-                    g.FrontId = validatedFront.Id;
-                    g.TargetZoneId = validatedFront.HqZoneId != 0 ? validatedFront.HqZoneId : 0;
-                    g.Mission = validatedFront.IsFallbackLine ? WarGroupMission.Fallback : WarGroupMission.Frontline;
-                    if (changedFront || g.FrontSlotIndex < 0)
-                        g.FrontSlotIndex = model.AssignStickyFrontSlot(validatedFront.Id, side, g.Id);
-                }
-                else
-                {
-                    g.Mission = mission;
-                    if (g.FrontId > 0)
-                    {
-                        Front curFront = WarOrders.FindSideFront(model, side, g.FrontId);
-                        if (curFront != null && curFront.HqZoneId != 0)
-                            g.TargetZoneId = curFront.HqZoneId;
-                        if (g.FrontSlotIndex < 0)
-                            g.FrontSlotIndex = model.AssignStickyFrontSlot(g.FrontId, side, g.Id);
-                    }
-                }
+                bool changedFront = g.FrontId != validatedFront.Id;
+                g.FrontId = validatedFront.Id;
+                g.TargetZoneId = validatedFront.HqZoneId;
+                g.Mission = validatedFront.IsFallbackLine ? WarGroupMission.Fallback : targetId > 0 ? WarGroupMission.Frontline : mission;
+                if (changedFront || g.FrontSlotIndex < 0)
+                    g.FrontSlotIndex = model.AssignStickyFrontSlot(validatedFront.Id, side, g.Id);
                 break;
 
             case WarGroupMission.Garrison:
@@ -736,7 +808,7 @@ internal sealed class WarCommandController
         model.SyncGroupLinksToFronts();
         if (g.FrontId != prevFrontId) model.MarkTopologyDirty();
         else model.MarkCountersDirty();
-        return new WarOrderResult(true, $"{g.Name}: {g.Mission} ({g.Stance})");
+        return new WarOrderResult(true, $"{g.Name}: {OrderText(model, g, mission: true)}");
     }
 
     public WarOrderResult DeployBrigade(
@@ -1012,7 +1084,7 @@ internal sealed class WarCommandController
         if (fr == null)
             return new WarOrderResult(false, "Front not found");
         if (!fr.IsPlayerDrawn)
-            return new WarOrderResult(false, "Cannot delete automatic border front");
+            return new WarOrderResult(false, "Only a line you drew can be deleted");
 
         if (fr.AssignedGeneralId > 0)
             WarTheaterRules.AssignGeneral(model, side, fr.AssignedGeneralId, WarGeneralAttachmentKind.Unassigned, 0, instant: true);
@@ -1058,24 +1130,6 @@ internal sealed class WarCommandController
 
         model.RemovePlayerFront(frontId);
         return new WarOrderResult(true, $"Deleted drawn front #{frontId}");
-    }
-
-    public WarOrderResult SetFrontExecute(WarModel model, byte side, ulong actorId, bool isSingleplayer, int frontId, bool execute)
-    {
-        if (model == null || !model.HasGraph)
-            return new WarOrderResult(false, "Theater not active");
-        if (!CheckSeatAuthority(side, actorId, isSingleplayer, out WarOrderResult denied))
-            return denied;
-
-        Front fr = WarOrders.FindSideFront(model, side, frontId);
-        if (fr == null)
-            return new WarOrderResult(false, "Front not found");
-
-        fr.ExecutePlan = execute;
-        string label = WarGeneralAi.FormatFrontLabel(model, fr, fr.Id);
-        fr.PlanSentence = execute ? $"{label} · executing plan" : $"{label} · plan paused (standby)";
-        model.MarkGeometryDirty();
-        return new WarOrderResult(true, execute ? $"{label}: Execute Plan ON" : $"{label}: Execute Plan PAUSED");
     }
 
     public WarOrderResult AssignGeneral(

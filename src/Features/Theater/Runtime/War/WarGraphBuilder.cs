@@ -203,11 +203,29 @@ internal static class WarGraphBuilder
         }
         RoadNetwork roads = level.roadNetwork, seaLanes = level.seaLanes;
         var nodeBuffer = new List<Node>(128); var pathBuffer = new List<(float X, float Z)>(128);
+        int neighbours = edges.Count;
+        var paths = new List<(float X, float Z)[]>(n * 2); var roadM = new List<float>(n * 2); var via = new List<int>(n * 2);
         for (int e = 0; e < edges.Count; e++)
         {
             Zone za = zones[edges[e].A], zb = zones[edges[e].B];
-            (float X, float Z)[] roadPath = ResolveLinkPath(roads, seaLanes, za, zb, nodeBuffer, pathBuffer, out bool fallback);
-            links.Add(new Link(e + 1, za.Id, zb.Id, roadPath, FrontLineGeometry.ComputePathLength(roadPath, za.X, za.Z, zb.X, zb.Z), 1f, fallback));
+            paths.Add(ResolveLinkPath(roads, seaLanes, za, zb, nodeBuffer, pathBuffer, out bool fallback));
+            roadM.Add(fallback ? float.PositiveInfinity : FrontLineGeometry.ComputePathLength(paths[e], za.X, za.Z, zb.X, zb.Z));
+            via.Add(fallback ? -1 : FrontLineGeometry.TownOnTheWay(zones, paths[e], za, zb));
+            if (via[e] < 0) continue;
+            AddEdge(edges[e].A, via[e], edges, edgeSet, uf);
+            AddEdge(via[e], edges[e].B, edges, edgeSet, uf);
+        }
+        for (int e = 0; e < edges.Count; e++)
+        {
+            Zone za = zones[edges[e].A], zb = zones[edges[e].B];
+            bool fallback = float.IsPositiveInfinity(roadM[e]);
+            if (FrontLineGeometry.IsThroughRoad(edges, roadM, via, e))
+            {
+                // Nobody drives past a third town: it is the neighbour of both, and these two only meet by air.
+                (paths[e], fallback) = (new[] { (za.X, za.Z), (zb.X, zb.Z) }, true);
+            }
+            if (fallback && e >= neighbours) continue; // added for its road only
+            links.Add(new Link(e + 1, za.Id, zb.Id, paths[e], FrontLineGeometry.ComputePathLength(paths[e], za.X, za.Z, zb.X, zb.Z), 1f, fallback));
         }
     }
 
@@ -243,30 +261,29 @@ internal static class WarGraphBuilder
     private static void BuildPolylineFromNodes(Zone za, Zone zb, List<Node> nodes, List<(float X, float Z)> output)
     {
         output.Clear(); output.Add((za.X, za.Z));
-        for (int i = 0; i < nodes.Count - 1; i++)
+        // The same way the vehicles drive: a town is seldom at a junction, so it starts and ends somewhere along a road.
+        RoadPoint from = RoadPathfinder.GetStartingRoadPoint(new GlobalPosition(za.X, 0f, za.Z), nodes);
+        RoadPoint to = RoadPathfinder.GetNearestRoadPoint(new GlobalPosition(zb.X, 0f, zb.Z), nodes[nodes.Count - 1]);
+        if (from.road == to.road)
         {
-            Node cur = nodes[i], nxt = nodes[i + 1]; Road road = FindRoadBetween(cur, nxt);
-            if (road != null && road.points != null && road.points.Count >= 2)
-            {
-                if (road.startNode == cur && road.endNode == nxt)
-                    for (int p = 0; p < road.points.Count; p++) AppendSimplified(output, road.points[p].x, road.points[p].z);
-                else
-                    for (int p = road.points.Count - 1; p >= 0; p--) AppendSimplified(output, road.points[p].x, road.points[p].z);
-            }
-            else AppendSimplified(output, cur.position.x, cur.position.z);
+            var between = new List<GlobalPosition>();
+            RoadPathfinder.GetRoadFragment(between, from.road, from.index, to.index, out _);
+            AppendSimplified(output, between);
         }
-        if (nodes.Count > 0) { Node last = nodes[nodes.Count - 1]; AppendSimplified(output, last.position.x, last.position.z); }
+        else
+        {
+            AppendSimplified(output, RoadPathfinder.GetWaypointsToStartNode(from, nodes, false, out _));
+            for (; nodes.Count > 2; nodes.RemoveAt(0))
+                AppendSimplified(output, RoadPathfinder.GetWaypointsBetweenNodes(nodes[0], nodes[1], out _));
+            AppendSimplified(output, RoadPathfinder.GetWaypointsFromEndNode(to, nodes));
+        }
         AppendPoint(output, zb.X, zb.Z);
         DownsampleInPlace(output, MaximumLinkWaypoints);
     }
 
-    private static Road FindRoadBetween(Node a, Node b)
+    private static void AppendSimplified(List<(float X, float Z)> list, List<GlobalPosition> way)
     {
-        if (a == null || b == null || a.connectionsLookup == null) return null;
-        Road best = null; float bestLen = float.MaxValue;
-        foreach (KeyValuePair<Road, Node> kvp in a.connectionsLookup)
-            if (kvp.Value == b && kvp.Key != null && kvp.Key.length < bestLen) { bestLen = kvp.Key.length; best = kvp.Key; }
-        return best;
+        for (int i = 0; i < way.Count; i++) AppendSimplified(list, way[i].x, way[i].z);
     }
 
     private static void AppendSimplified(List<(float X, float Z)> list, float x, float z)

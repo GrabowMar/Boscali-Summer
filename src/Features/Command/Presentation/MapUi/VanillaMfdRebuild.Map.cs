@@ -54,7 +54,7 @@ internal static partial class VanillaMfdRebuild
         };
 
         private static readonly string[] RuleNames =
-            { MfdStrings.Map.ArmedTool, MfdStrings.Map.MoveWing, MfdStrings.Map.Waypoint, MfdStrings.Map.ACardOnTheSpot };
+            { MfdStrings.Map.ArmedTool, "Order groups", MfdStrings.Map.MoveWing, MfdStrings.Map.Waypoint, MfdStrings.Map.ACardOnTheSpot };
 
         private readonly MapOptions options;
         private AvSection viewSection, modeSection, selectSection, markSection, displaySection;

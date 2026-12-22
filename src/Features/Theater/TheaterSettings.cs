@@ -99,6 +99,9 @@ internal sealed class TheaterOpsSettings
     public ConfigEntry<bool> Enabled { get; }
     public ConfigEntry<bool> FrontlineTacticsEnabled { get; }
 
+    private static ConfigEntry<float> armySize;
+    internal static float ArmySize => armySize != null ? armySize.Value : 1f;
+
     public TheaterOpsSettings(ModuleContext ctx, Func<bool> rtsOwnsOrders)
     {
         SettingsSection s = ctx.Settings("TheaterOps");
@@ -110,6 +113,12 @@ internal sealed class TheaterOpsSettings
             "AI ground groups follow the staff's operation. They form up behind the line, then advance. When off, vehicles keep the game's own orders and the staff still plans.",
             unavailable: () => rtsOwnsOrders() ? "GROUND CONTROL RTS OWNS GROUND ORDERS" :
                 MissionProfile.AllowsModule("living-war") ? null : "LIVING WAR IS OFF IN THIS MISSION",
+            tableSection: "THEATER OPS");
+        armySize = s.HostNumber(2, "ArmySize", 1f, 0.5f, 3f, 0.25f,
+            "Size of both armies in WarBox: scales the ground vehicles each side has in stock when a mission starts, and how many it keeps in the field. Bigger armies need a faster computer.",
+            "ARMY SIZE",
+            "Ground vehicles in stock at the start of a WarBox mission, and how many each side keeps in the field. Bigger armies cost performance.",
+            v => "X" + v.ToString("0.00", CultureInfo.InvariantCulture),
             tableSection: "THEATER OPS");
     }
 }
@@ -283,6 +292,7 @@ internal sealed class UnitLobotomySettings
     public ConfigEntry<bool> AStarRoadPathfinder { get; }
     public ConfigEntry<bool> GroundFollowerLobotomy { get; }
     public ConfigEntry<bool> GroundSettledSleep { get; }
+    public ConfigEntry<bool> GroundFarGlide { get; }
     public ConfigEntry<float> GroundFarLodMeters { get; }
     public ConfigEntry<int> TurretThrottleMinUnits { get; }
     public ConfigEntry<bool> AirWingmanLobotomy { get; }
@@ -300,6 +310,8 @@ internal sealed class UnitLobotomySettings
             "Route only one Battle Group leader along roads; followers steer directly to formation slots and share leader/radar sensors.");
         GroundSettledSleep = s.HostOnly("GroundSettledSleep", true,
             "Put settled, holding ground vehicles into low-cost Burst job sleep (monoBehaviourEnabled=false) while keeping turrets, damage and Mirage sync live.");
+        GroundFarGlide = s.HostOnly("GroundFarGlide", true,
+            "Drive ground vehicles far from every player along the ground without suspension physics or ground contacts, so the map can hold many more of them.");
         GroundFarLodMeters = s.HostOnly("GroundFarLodMeters", 3500f,
             "Distance from players/camera (meters) beyond which ground followers stagger pathfinder ticks and server transform updates.",
             new AcceptableValueRange<float>(1500f, 15000f));

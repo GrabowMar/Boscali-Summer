@@ -1933,7 +1933,6 @@ internal static class MfdStrings
         public const string Commander = "Commander";
         public const string DoctrineUpper = "DOCTRINE";
         public const string Enact = "ENACT";
-        public const string Held = "HELD";
         public const string JoinAFactionToCommand = "JOIN A FACTION TO COMMAND";
         public const string JoinAFactionToCommandItsWar = "JOIN A FACTION TO COMMAND ITS WAR";
         public const string NoFaction = "No faction";

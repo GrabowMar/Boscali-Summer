@@ -37,31 +37,6 @@ internal static class AirStationPolicy
         return float.IsFinite(stationX) && float.IsFinite(stationZ);
     }
 
-    internal static bool ComputeOrbitWaypoint(
-        float centerX,
-        float centerZ,
-        float orbitRadiusM,
-        float gameTime,
-        float angularSpeedRadPerSec,
-        float phaseOffsetRad,
-        out float outX,
-        out float outZ)
-    {
-        outX = centerX;
-        outZ = centerZ;
-        if (!float.IsFinite(centerX) || !float.IsFinite(centerZ) || !float.IsFinite(orbitRadiusM))
-            return false;
-
-        float r = Math.Clamp(orbitRadiusM, 600f, 15000f);
-        float t = float.IsFinite(gameTime) ? gameTime : 0f;
-        float w = float.IsFinite(angularSpeedRadPerSec) ? angularSpeedRadPerSec : 0.045f;
-        float p = float.IsFinite(phaseOffsetRad) ? phaseOffsetRad : 0f;
-        float theta = t * w + p;
-        outX = centerX + MathF.Cos(theta) * r;
-        outZ = centerZ + MathF.Sin(theta) * r;
-        return float.IsFinite(outX) && float.IsFinite(outZ);
-    }
-
     internal static bool ComputeIngressWaypoint(
         float baseX,
         float baseZ,
@@ -92,24 +67,5 @@ internal static class AirStationPolicy
         outX = baseX + dx * inv * step;
         outZ = baseZ + dz * inv * step;
         return float.IsFinite(outX) && float.IsFinite(outZ);
-    }
-}
-
-internal static class AirFlarePolicy
-{
-    internal const int MaximumTrackedAircraft = 64;
-    internal const int MaximumMissilesPerCheck = 8;
-    internal const float CheckSeconds = .2f;
-
-    internal static bool ShouldPop(float distanceMeters, float closingMetersPerSecond,
-        float flareProportion, bool alreadyFiring, float secondsSinceFlare)
-    {
-        if (alreadyFiring || !float.IsFinite(distanceMeters) || !float.IsFinite(closingMetersPerSecond) ||
-            !float.IsFinite(flareProportion) || !float.IsFinite(secondsSinceFlare) ||
-            distanceMeters <= 0f || closingMetersPerSecond < 50f ||
-            flareProportion <= .05f || secondsSinceFlare < 3f)
-            return false;
-        float timeToImpact = distanceMeters / closingMetersPerSecond;
-        return timeToImpact >= .15f && timeToImpact <= 3.5f;
     }
 }

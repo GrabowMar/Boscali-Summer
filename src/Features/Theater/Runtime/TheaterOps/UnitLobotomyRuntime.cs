@@ -30,6 +30,7 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
     private static bool cachedAStarEnabled = true;
     private static bool cachedGroundFollowerEnabled = true;
     private static bool cachedGroundSleepEnabled = true;
+    private static bool cachedGroundGlideEnabled = true;
     private static float cachedGroundFarLodMeters = 3500f;
     private static int cachedTurretThrottleMinUnits = 80;
     private static bool cachedAirWingmanEnabled = true;
@@ -61,6 +62,7 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
     public static bool GroundFollowerEnabled => cachedEnabled && cachedGroundFollowerEnabled;
     public static bool GroundSleepEnabled => cachedEnabled && cachedGroundSleepEnabled;
     public static bool GroundSettledSleep => cachedEnabled && cachedGroundSleepEnabled;
+    private static bool GroundGlideEnabled => GroundSettledSleep && cachedGroundGlideEnabled && cachedIsServer;
     public static float GroundFarLodMeters => cachedGroundFarLodMeters;
     public static int TurretThrottleMinUnits => cachedTurretThrottleMinUnits;
     public static bool AirWingmanEnabled => cachedEnabled && cachedAirWingmanEnabled;
@@ -80,6 +82,7 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
     }
 
     public int SleepingGroundUnits => sleepingGroundUnitsCount;
+    public int GlidingGroundUnits => GroundGlide.Count;
     public int LobotomizedFollowers => GroundControlBridge.FollowerCount;
     public int SimplePhysicsAiAircraft => simplePhysicsAiAircraftCount;
     public int AStarCalls => aStarCalls;
@@ -123,11 +126,11 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
         aStarCalls = 0;
         aStarMaxMs = 0f;
         cachedRemotePossessedIds.Clear();
+        GroundGlide.ReleaseAll();
         RoadPathfinderAStarPatch.Reset();
         GroundLobotomyState.Reset();
         AirSimplePhysicsState.Reset();
         TurretConeScanThrottlePatch.Reset();
-        AirMissileFlarePatch.Reset();
         RefreshCachedSettings();
         RefreshNetworkAndPossessionCache();
     }
@@ -150,6 +153,10 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
             nextObserverRefresh = now + ObserverRefreshIntervalS;
             RefreshObserversAndTelemetry();
         }
+
+        if (GroundGlide.Count == 0) return;
+        if (GroundGlideEnabled) GroundGlide.Tick(now);
+        else GroundGlide.ReleaseAll();
     }
 
     private void RefreshCachedSettings()
@@ -159,6 +166,7 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
         cachedAStarEnabled = settings.AStarRoadPathfinder == null || settings.AStarRoadPathfinder.Value;
         cachedGroundFollowerEnabled = settings.GroundFollowerLobotomy == null || settings.GroundFollowerLobotomy.Value;
         cachedGroundSleepEnabled = settings.GroundSettledSleep == null || settings.GroundSettledSleep.Value;
+        cachedGroundGlideEnabled = settings.GroundFarGlide == null || settings.GroundFarGlide.Value;
         cachedGroundFarLodMeters = settings.GroundFarLodMeters != null
             ? Mathf.Clamp(settings.GroundFarLodMeters.Value, 1500f, 15000f)
             : 3500f;
@@ -247,6 +255,7 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
         cachedRemotePossessedIds.Clear();
         bool checkRemoteLeases = cachedIsServer && cachedIsMultiplayer;
         bool countSleeping = cachedIsServer && cachedEnabled && cachedGroundSleepEnabled;
+        bool glide = GroundGlideEnabled;
         if (countSleeping || checkRemoteLeases)
         {
             List<Unit> allUnits = UnitRegistry.allUnits;
@@ -257,10 +266,13 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
                     Unit u = allUnits[i];
                     if (u == null || u.disabled) continue;
 
-                    if (countSleeping && u is GroundVehicle gv &&
-                        gv.enabled && gv.JobFields.IsCreated && !gv.JobFields.Ref().monoBehaviourEnabled)
+                    if (countSleeping && u is GroundVehicle gv && gv.enabled && gv.JobFields.IsCreated)
                     {
-                        sleeping++;
+                        if (!gv.JobFields.Ref().monoBehaviourEnabled)
+                        {
+                            if (!GroundGlide.IsGliding(gv)) sleeping++;
+                        }
+                        else if (glide) GroundGlide.TryEnter(gv, lastNow);
                     }
 
                     if (checkRemoteLeases && u.persistentID.IsValid && u.persistentID != cachedLocalPossessedId &&
@@ -306,6 +318,7 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
             Unit unit = UnitControlState.ControlledUnit;
             if (unit is GroundVehicle gv && gv != null && !gv.disabled && cachedIsServer)
             {
+                GroundGlide.Release(gv);
                 GroundLobotomyState.WakeGroundVehicle(gv);
             }
             else if (unit is Aircraft ac && ac != null && !ac.disabled && ac.simplePhysics && cachedIsServer)

@@ -10,6 +10,7 @@ internal sealed class MissionProfileModule : FeatureModule
     public override Type[] PatchTypes =>
     [
         .. BoscaliMission.PatchTypes,
+        .. AiPilotPatches.PatchTypes,
         typeof(MapLoadPatch),
         typeof(UnitReportKilledPatch),
         typeof(SandboxAirframe.InventoryReturn)

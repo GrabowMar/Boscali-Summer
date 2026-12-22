@@ -19,6 +19,7 @@ namespace BoscaliSummer.Features.Command.Presentation;
 //      (6 HOI4 category +/- stepper rows DELETED!)
 //   3. DEPLOY BATTLE GROUP: 6 macro Group template cards (proper Primary/Default contrast + ellipsis, NO flat-on-primary!)
 //   4. THEATER DIGEST (FOW-safe read-only): 5-row Force Balance + World Event banner (duplicate Event log DELETED!)
+// Doctrine, presets and deployment are only there for whoever commands.
 internal sealed partial class StrMfdPanel
 {
     private const int HqBalanceRowCount = 5;
@@ -66,7 +67,12 @@ internal sealed partial class StrMfdPanel
     private readonly StrDigestBalanceRow[] hqBalanceRows = new StrDigestBalanceRow[HqBalanceRowCount];
     private StrCardBanner hqWorldEventBanner;
 
-    private int lastWorldEventSec = -1;
+    // What the texts were last built from; the leading true tells them from "never built".
+    private (bool Set, WarDoctrine Doctrine, bool Seated) hqDoctrineShown;
+    private (int Active, int Posted, int Lost) hqStaffShown;
+    private (bool Set, bool Enabled, int Funds, int Income, int Factories, int SyntheticTenths, int EfficiencyPct) hqEconShown;
+    private (bool Set, bool Armed, WarGroupTemplate Template, bool HasSpawn, int FrontId) hqDeployShown;
+    private (string EventId, int Seconds) worldEventShown;
 
     private void ComposeHqIntelTab(AvConsole console)
     {
@@ -141,23 +147,29 @@ internal sealed partial class StrMfdPanel
         hqDigestCard = null;
         for (int i = 0; i < hqBalanceRows.Length; i++) hqBalanceRows[i] = null;
         hqWorldEventBanner = null;
-        lastWorldEventSec = -1;
+        hqDoctrineShown = default;
+        hqStaffShown = default;
+        hqEconShown = default;
+        hqDeployShown = default;
+        worldEventShown = default;
     }
 
     private void RenderHqIntelPage(in WarSnapshotView snap, WarSeatView seat, byte side, bool canCommand)
     {
         // 1. Theater Doctrine + compact Staff summary.
         WarDoctrine activeDoc = WarState.GetDoctrine(side);
+        hqDoctrineBar.SetShown(canCommand);
         for (int i = 0; i < HqDoctrineOrder.Length; i++)
-        {
-            hqDoctrineBar.Controls[i].Interactable = canCommand;
             hqDoctrineBar.Controls[i].Latched = activeDoc == HqDoctrineOrder[i];
+        if (hqDoctrineShown != (true, activeDoc, canCommand))
+        {
+            hqDoctrineShown = (true, activeDoc, canCommand);
+            hqDoctrineNote.Set(
+                activeDoc == WarDoctrine.None
+                    ? (canCommand ? "Select a theater doctrine for faction-wide bonuses." : "No theater doctrine enacted.")
+                    : StrGeneralSeatModel.DoctrineLabel(activeDoc) + " · " + StrGeneralSeatModel.DoctrineEffect(activeDoc),
+                activeDoc == WarDoctrine.None ? AvState.Inert : AvState.Ready);
         }
-        hqDoctrineNote.Set(
-            activeDoc == WarDoctrine.None
-                ? (canCommand ? "Select a theater doctrine for faction-wide bonuses." : "No theater doctrine enacted.")
-                : StrGeneralSeatModel.DoctrineLabel(activeDoc) + " · " + StrGeneralSeatModel.DoctrineEffect(activeDoc),
-            activeDoc == WarDoctrine.None ? AvState.Inert : AvState.Ready);
 
         int aliveStaff = 0, assignedStaff = 0, kiaStaff = 0;
         for (int i = 0; i < scratch.Generals.Count; i++)
@@ -167,78 +179,79 @@ internal sealed partial class StrMfdPanel
             aliveStaff++;
             if (g.AttachmentKind != WarGeneralAttachmentKind.Unassigned) assignedStaff++;
         }
-        string staffLine = aliveStaff > 0
-            ? "COMMAND STAFF: " + aliveStaff.ToString(CultureInfo.InvariantCulture) + " active (" +
-              assignedStaff.ToString(CultureInfo.InvariantCulture) + " posted" +
-              (kiaStaff > 0 ? ", " + kiaStaff.ToString(CultureInfo.InvariantCulture) + " KIA" : string.Empty) +
-              ") · Auto-assigned to HQ & fronts"
-            : string.Empty;
-        hqStaffNote.Set(staffLine, kiaStaff > 0 ? AvState.Caution : AvState.Inert);
+        if (hqStaffShown != (aliveStaff, assignedStaff, kiaStaff))
+        {
+            hqStaffShown = (aliveStaff, assignedStaff, kiaStaff);
+            string staffLine = aliveStaff > 0
+                ? "COMMAND STAFF: " + aliveStaff.ToString(CultureInfo.InvariantCulture) + " active (" +
+                  assignedStaff.ToString(CultureInfo.InvariantCulture) + " posted" +
+                  (kiaStaff > 0 ? ", " + kiaStaff.ToString(CultureInfo.InvariantCulture) + " KIA" : string.Empty) +
+                  ") · Auto-assigned to HQ & fronts"
+                : string.Empty;
+            hqStaffNote.Set(staffLine, kiaStaff > 0 ? AvState.Caution : AvState.Inert);
+        }
 
         // 2. Economy Presets & Strategic Resources.
         WarCategoryProductionView prod = WarState.ReadCategoryProduction(side);
         WarEconomyTelemetryView econ = WarState.ReadEconomyTelemetry(side);
         bool prodEnabled = prod.Enabled;
 
-        hqPresetBar.SetShown(prodEnabled);
+        hqPresetBar.SetShown(prodEnabled && canCommand);
         hqResources.SetShown(prodEnabled);
 
-        bool shortage = false;
-        if (prodEnabled)
+        bool shortage = prodEnabled && hqResources.Bind(in econ);
+        bool hasPool = WarState.TryGetPool(side, out WarPoolView pool);
+        var economy = !prodEnabled ? (true, false, 0, 0, 0, 0, 0)
+            : (true, true, Mathf.RoundToInt(hasPool ? pool.Balance : econ.Funds), hasPool ? Mathf.RoundToInt(pool.IncomePerMin) : -1,
+                prod.IntactFactories, Mathf.RoundToInt(prod.SyntheticCapacity * 10f), Mathf.RoundToInt(prod.IndustrialEfficiencyPct));
+        if (hqEconShown != economy)
         {
-            string poolStr = WarState.TryGetPool(side, out WarPoolView pool)
-                ? "$" + AvNum.Fixed(pool.Balance, 0) + "M (+" + AvNum.Fixed(pool.IncomePerMin, 0) + "M/m)"
-                : "$" + AvNum.Fixed(econ.Funds, 0) + "M";
-            string facStr = prod.IntactFactories.ToString(CultureInfo.InvariantCulture) + " factories" +
-                            (prod.SyntheticCapacity >= 0.05f ? " +" + AvNum.Fixed(prod.SyntheticCapacity, 1) + " synth" : string.Empty) +
-                            " · " + Mathf.RoundToInt(prod.IndustrialEfficiencyPct).ToString(CultureInfo.InvariantCulture) + "% eff";
-            hqEconSummary.Set(poolStr + " · " + facStr, AvState.Info);
-
-            for (int i = 0; i < hqPresetBar.Controls.Length; i++)
-                hqPresetBar.Controls[i].Interactable = canCommand;
-
-            shortage = hqResources.Bind(in econ);
-        }
-        else
-        {
-            hqEconSummary.Set("Factory production is disabled for this mission.", AvState.Inert);
+            hqEconShown = economy;
+            hqEconSummary.Set(
+                !prodEnabled
+                    ? "Factory production is disabled for this mission."
+                    : "$" + hqEconShown.Funds.ToString(CultureInfo.InvariantCulture) + "M" +
+                      (hasPool ? " (+" + hqEconShown.Income.ToString(CultureInfo.InvariantCulture) + "M/m)" : string.Empty) +
+                      " · " + prod.IntactFactories.ToString(CultureInfo.InvariantCulture) + " factories" +
+                      (hqEconShown.SyntheticTenths > 0 ? " +" + AvNum.Fixed(prod.SyntheticCapacity, 1) + " synth" : string.Empty) +
+                      " · " + hqEconShown.EfficiencyPct.ToString(CultureInfo.InvariantCulture) + "% eff",
+                prodEnabled ? AvState.Info : AvState.Inert);
         }
 
         // 3. Deploy Battle Group (6 macro templates) — never hijacked by global causal toast!
-        StrGeneralSeatModel.CollectSpawnZones(in snap, side, scratch.SpawnZones);
-        bool deployToolArmed = CommandOverlayState.ActiveStrTool == StrMapTool.DeployGroup;
-        WarGroupTemplate pendingTpl = CommandOverlayState.PendingGroupTemplate;
-        bool hasSpawn = scratch.SpawnZones.Count > 0;
-
-        if (deployToolArmed)
+        hqDeployCard.SetShown(canCommand);
+        if (canCommand)
         {
-            hqDeployNote.Set(
-                "CLICK A FRIENDLY BASE OR FACTORY ON MAP TO DEPLOY " + StrGeneralSeatModel.GroupTemplateLabel(pendingTpl).ToUpperInvariant() + ".",
-                AvState.Caution);
+            StrGeneralSeatModel.CollectSpawnZones(in snap, side, scratch.SpawnZones);
+            bool hasSpawn = scratch.SpawnZones.Count > 0;
+            var deploy = (true, CommandOverlayState.ActiveStrTool == StrMapTool.DeployGroup, CommandOverlayState.PendingGroupTemplate, hasSpawn, selectedFrontId);
+            if (hqDeployShown != deploy)
+            {
+                hqDeployShown = deploy;
+                hqDeployNote.Set(
+                    hqDeployShown.Armed
+                        ? "CLICK A FRIENDLY BASE OR FACTORY ON MAP TO DEPLOY " +
+                          StrGeneralSeatModel.GroupTemplateLabel(hqDeployShown.Template).ToUpperInvariant() + "."
+                        : !hasSpawn
+                            ? "No friendly airbase or factory available for deployment."
+                            : "DEPLOY spawns at your nearest base" +
+                              (selectedFrontId > 0 ? " for Front #" + selectedFrontId.ToString(CultureInfo.InvariantCulture) : string.Empty) +
+                              ", or click BASE to pick on map.",
+                    hqDeployShown.Armed ? AvState.Caution : hasSpawn ? AvState.Info : AvState.Inert);
+            }
+            hqDeployDeck.SetShown(hasSpawn);
+            if (hasSpawn) hqDeployDeck.Bind(WarState.ReadGroupTemplates(side), hqDeployShown.Armed, hqDeployShown.Template);
         }
-        else
-        {
-            string note = !canCommand
-                ? "Take Commander Seat to deploy Battle Groups."
-                : !hasSpawn
-                    ? "No friendly airbase or factory available for deployment."
-                    : "DEPLOY spawns at your nearest base for Front #" + Math.Max(1, selectedFrontId).ToString(CultureInfo.InvariantCulture) + ", or click BASE to pick on map.";
-            hqDeployNote.Set(note, canCommand && hasSpawn ? AvState.Info : AvState.Inert);
-        }
-
-        WarGroupTemplateStatusView[] templates = WarState.ReadGroupTemplates(side);
-        hqDeployDeck.Bind(templates, canCommand, hasSpawn, deployToolArmed, pendingTpl);
 
         // 4. FOW-Safe Theater Digest.
         RenderTheaterDigest(in snap, side);
 
         string footer = !canCommand
-            ? "HQ controls read-only until Commander Seat is taken."
+            ? ReadOnlyFooter(seat, "HQ controls read-only until Commander Seat is taken.")
             : shortage
                 ? "Resource deficit slowing factory output · Click OIL/MTL/RARE/URAN to highlight plants."
                 : "Set doctrine, apply an economy preset, or deploy Battle Groups in 1 click.";
         SetFooterWithFeedback(footer, shortage ? AvState.Caution : canCommand ? AvState.Ready : AvState.Inert);
-        _ = seat;
     }
 
     private void RenderTheaterDigest(in WarSnapshotView snap, byte side)
@@ -248,43 +261,31 @@ internal sealed partial class StrMfdPanel
 
         WarSideTally us = WarIntel.Tally(in snap, side);
         WarSideTally them = known ? WarIntel.Tally(in snap, enemy) : default;
-        float moraleUs = WarState.GetMorale(side);
-        float moraleThem = known ? WarState.GetMorale(enemy) : 0f;
 
-        int activeSieges = CountUrbanSieges(in snap);
-        string moraleLabel = AvNum.PercentWhole(moraleUs / 100f) +
-                             (activeSieges > 0 ? " · " + activeSieges.ToString(CultureInfo.InvariantCulture) + " SG" : string.Empty);
-
-        BindDigestRow(0, us.Zones, them.Zones, us.Zones.ToString(CultureInfo.InvariantCulture), them.Zones.ToString(CultureInfo.InvariantCulture), known);
-        BindDigestRow(1, us.Groups, them.Groups, us.Groups.ToString(CultureInfo.InvariantCulture), them.Groups.ToString(CultureInfo.InvariantCulture), known);
-        BindDigestRow(2, us.AirPackages, them.AirPackages, us.AirPackages.ToString(CultureInfo.InvariantCulture), them.AirPackages.ToString(CultureInfo.InvariantCulture), known);
-        BindDigestRow(3, us.Supply01, them.Supply01, AvNum.PercentWhole(us.Supply01), AvNum.PercentWhole(them.Supply01), known);
-        BindDigestRow(4, moraleUs, moraleThem, moraleLabel, AvNum.PercentWhole(moraleThem / 100f), known);
+        hqBalanceRows[0].Bind(us.Zones, known ? them.Zones : -1);
+        hqBalanceRows[1].Bind(us.Groups, known ? them.Groups : -1);
+        hqBalanceRows[2].Bind(us.AirPackages, known ? them.AirPackages : -1);
+        hqBalanceRows[3].Bind(Percent(us.Supply01), known ? Percent(them.Supply01) : -1, "%");
+        hqBalanceRows[4].Bind(Percent(WarState.GetMorale(side) / 100f), known ? Percent(WarState.GetMorale(enemy) / 100f) : -1, "%", CountUrbanSieges(in snap));
 
         BindWorldEventBanner(in snap, side);
     }
 
+    private static int Percent(float share) => Mathf.RoundToInt(Mathf.Clamp01(share) * 100f);
+
     private void TickHqIntelClocks(in WarSnapshotView snap, byte side)
     {
-        if (hqWorldEventBanner != null && snap.ActiveWorldEvent.Active)
-        {
-            int remSec = Mathf.CeilToInt(Mathf.Max(0f, snap.ActiveWorldEvent.EndsAt - snap.GameTime));
-            if (remSec != lastWorldEventSec)
-                BindWorldEventBanner(in snap, side);
-        }
+        if (hqWorldEventBanner != null) BindWorldEventBanner(in snap, side);
     }
 
     private void BindWorldEventBanner(in WarSnapshotView snap, byte side)
     {
         WarWorldEventView ev = snap.ActiveWorldEvent;
         hqWorldEventBanner.SetShown(ev.Active);
-        if (!ev.Active)
-        {
-            lastWorldEventSec = -1;
-            return;
-        }
+        if (!ev.Active) return;
         int remSec = Mathf.CeilToInt(Mathf.Max(0f, ev.EndsAt - snap.GameTime));
-        lastWorldEventSec = remSec;
+        if (worldEventShown == (ev.Id, remSec)) return;
+        worldEventShown = (ev.Id, remSec);
         string target = ev.TargetSide == 0 ? "Whole theater" : ev.TargetSide == side ? "Our side" : "Enemy side";
         hqWorldEventBanner.Bind(
             ev.PosterId,
@@ -293,14 +294,6 @@ internal sealed partial class StrMfdPanel
             AvNum.Clock(remSec),
             AvState.Info,
             AvIcon.AlertTriangle);
-    }
-
-    private void BindDigestRow(int index, float ours, float theirs, string oursText, string theirsText, bool known)
-    {
-        float sum = ours + theirs;
-        float share = !known ? 0.5f : sum > 0.001f ? ours / sum : 0.5f;
-        bool trailing = known && ours + 0.001f < theirs;
-        hqBalanceRows[index].Bind(oursText, known ? theirsText : "--", share, trailing);
     }
 
     private static int CountUrbanSieges(in WarSnapshotView snap)
@@ -403,6 +396,7 @@ internal sealed partial class StrMfdPanel
             public AvGaugeGraphic Bar;
             public WarResource Kind;
             public bool Shortage, ActiveFilter, Hover;
+            public (bool Set, int Supply, int Demand, bool ActiveFilter) Shown;
         }
 
         private readonly Tile[] tiles = new Tile[4];
@@ -465,12 +459,14 @@ internal sealed partial class StrMfdPanel
                 }
                 int sup = found ? bal.TotalSupply : 0;
                 int dem = found ? bal.Demand : 0;
-                // Plot supply fulfillment (sup / dem): 100% when covered, drops visibly when in deficit.
-                float fulfillment = dem > 0 ? Mathf.Clamp01((float)sup / dem) : 1f;
                 t.Shortage = dem > 0 && sup < dem * 0.90f;
                 t.ActiveFilter = CommandOverlayState.ResourcesVisible && CommandOverlayState.ResourceFilter == t.Kind;
                 anyShortage |= t.Shortage;
+                if (t.Shown == (true, sup, dem, t.ActiveFilter)) continue;
+                t.Shown = (true, sup, dem, t.ActiveFilter);
 
+                // Plot supply fulfillment (sup / dem): 100% when covered, drops visibly when in deficit.
+                float fulfillment = dem > 0 ? Mathf.Clamp01((float)sup / dem) : 1f;
                 AvText.Set(t.Ratio, sup.ToString(CultureInfo.InvariantCulture) + "/" + dem.ToString(CultureInfo.InvariantCulture));
                 SetGaugeValue(t.Bar, fulfillment);
                 AvTip.Set(t.Frame.rectTransform, WarResources.Label(t.Kind) + " · Supply " + sup + " / Demand " + dem + " · Click to highlight map plants.");
@@ -545,6 +541,7 @@ internal sealed partial class StrMfdPanel
             public WarGroupTemplate Template;
             public bool RushBuy;
             public bool Armed;
+            public (bool Set, WarGroupTemplate Template, bool FromStock, int Cost, int Units, string Composition, string Missing, bool Armed) Shown;
         }
 
         private readonly Card[] cards = new Card[MaxCards];
@@ -602,12 +599,11 @@ internal sealed partial class StrMfdPanel
             Restyle();
         }
 
-        public void Bind(WarGroupTemplateStatusView[] templates, bool canCommand, bool hasSpawn, bool deployArmed, WarGroupTemplate pendingTpl)
+        public void Bind(WarGroupTemplateStatusView[] templates, bool deployArmed, WarGroupTemplate pendingTpl)
         {
             int n = templates != null ? Math.Min(templates.Length, MaxCards) : 0;
             int prev = count;
             count = n;
-            bool canDeploy = canCommand && hasSpawn;
 
             for (int i = 0; i < MaxCards; i++)
             {
@@ -617,9 +613,13 @@ internal sealed partial class StrMfdPanel
                 if (!active) continue;
 
                 WarGroupTemplateStatusView t = templates[i];
+                var next = (true, t.Template, t.CanDeployFromStock, Mathf.RoundToInt(t.EmergencyCost), t.UnitCount, t.CompositionSummary, t.MissingSummary,
+                    deployArmed && t.Template == pendingTpl);
+                if (c.Shown == next) continue;
+                c.Shown = next;
                 c.Template = t.Template;
                 c.RushBuy = !t.CanDeployFromStock;
-                c.Armed = canCommand && deployArmed && t.Template == pendingTpl;
+                c.Armed = c.Shown.Armed;
 
                 AvText.Set(c.TagText, string.IsNullOrEmpty(t.ShortTag) ? StrGeneralSeatModel.GroupTemplateShort(t.Template) : t.ShortTag);
                 AvText.Set(c.Title, string.IsNullOrEmpty(t.Label) ? StrGeneralSeatModel.GroupTemplateLabel(t.Template) : t.Label);
@@ -631,14 +631,12 @@ internal sealed partial class StrMfdPanel
                     subLine += " · " + t.MissingSummary;
                 AvText.Set(c.Sub, subLine);
 
-                c.DeployBtn.Label = t.CanDeployFromStock ? "DEPLOY" : "$" + AvNum.Fixed(t.EmergencyCost, 0) + "M";
-                c.DeployBtn.SetStyle(canDeploy && t.CanDeployFromStock ? AvButtonStyle.Primary : AvButtonStyle.Default);
-                c.DeployBtn.Interactable = canDeploy;
+                string cost = "$" + c.Shown.Cost.ToString(CultureInfo.InvariantCulture) + "M";
+                c.DeployBtn.Label = t.CanDeployFromStock ? "DEPLOY" : cost;
+                c.DeployBtn.SetStyle(t.CanDeployFromStock ? AvButtonStyle.Primary : AvButtonStyle.Default);
                 AvTip.Set(c.DeployBtn.Rect, t.CanDeployFromStock
                     ? "Deploy from reserve stockpile at the nearest base."
-                    : "Emergency fund purchase ($" + AvNum.Fixed(t.EmergencyCost, 0) + "M from War Pool) at the nearest base.");
-
-                c.MapBtn.Interactable = canDeploy;
+                    : "Emergency fund purchase (" + cost + " from War Pool) at the nearest base.");
                 c.MapBtn.Latched = c.Armed;
                 PaintCard(c);
             }
@@ -698,6 +696,7 @@ internal sealed partial class StrMfdPanel
         private const float RowH = 22f;
         private readonly TMP_Text icon, keyText, usText, themText;
         private readonly AvGaugeGraphic bar;
+        private (bool Set, int Ours, int Theirs, int Sieges) shown;
 
         public StrDigestBalanceRow(RectTransform parent, string key, AvIcon leading)
         {
@@ -718,13 +717,20 @@ internal sealed partial class StrMfdPanel
             Restyle();
         }
 
-        public void Bind(string ours, string theirs, float share01, bool trailing)
+        /// <param name="theirs">-1 when there is no enemy to compare with.</param>
+        public void Bind(int ours, int theirs, string unit = "", int sieges = 0)
         {
-            AvText.Set(usText, ours ?? "--");
-            AvText.Set(themText, theirs ?? "--");
-            SetGaugeValue(bar, share01);
-            usText.color = trailing ? AvInk.State(AvState.Caution) : AvInk.Friendly;
+            var next = (true, ours, theirs, sieges);
+            if (shown == next) return;
+            shown = next;
+            AvText.Set(usText, ours.ToString(CultureInfo.InvariantCulture) + unit +
+                               (sieges > 0 ? " · " + sieges.ToString(CultureInfo.InvariantCulture) + " SG" : string.Empty));
+            AvText.Set(themText, theirs < 0 ? "--" : theirs.ToString(CultureInfo.InvariantCulture) + unit);
+            SetGaugeValue(bar, theirs < 0 || ours + theirs == 0 ? 0.5f : (float)ours / (ours + theirs));
+            PaintOurs();
         }
+
+        private void PaintOurs() => usText.color = shown.Ours < shown.Theirs ? AvInk.State(AvState.Caution) : AvInk.Friendly;
 
         public override float Measure(float width) => RowH;
 
@@ -746,7 +752,7 @@ internal sealed partial class StrMfdPanel
         {
             icon.color = AvInk.Select.WithAlpha(0.85f);
             keyText.color = AvInk.Dim;
-            usText.color = AvInk.Friendly;
+            PaintOurs();
             themText.color = AvInk.Hostile;
             bar.Track = AvInk.Hostile.WithAlpha(0.85f);
             bar.FillColor = bar.FillEnd = AvInk.Friendly;

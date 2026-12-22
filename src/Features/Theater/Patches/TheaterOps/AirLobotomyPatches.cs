@@ -22,22 +22,13 @@ internal static class AirLobotomyGuard
 
     private static readonly AccessTools.FieldRef<object, Aircraft> PilotStateAircraftRef =
         Reflect.FieldRef<Aircraft>(typeof(PilotBaseState), "aircraft");
-    private static readonly AccessTools.FieldRef<object, GlobalPosition> PilotStateDestinationRef =
-        Reflect.FieldRef<GlobalPosition>(typeof(PilotBaseState), "destination");
     private static readonly AccessTools.FieldRef<object, MissileWarning> PilotStateMissileWarningRef =
         Reflect.FieldRef<MissileWarning>(typeof(PilotBaseState), "missileWarningSystem");
     private static readonly AccessTools.FieldRef<object, PilotBaseState.FuelChecker> PilotStateFuelCheckerRef =
         Reflect.FieldRef<PilotBaseState.FuelChecker>(typeof(PilotBaseState), "fuelChecker");
 
-    private static readonly AccessTools.FieldRef<object, float> FixedWingTargetHeightRef =
-        Reflect.FieldRef<float>(typeof(AIPilotCombatModes), "targetHeight");
     private static readonly AccessTools.FieldRef<object, List<Missile>> FixedWingMissileAlertsRef =
         Reflect.FieldRef<List<Missile>>(typeof(AIPilotCombatModes), "missileAlerts");
-
-    private static readonly AccessTools.FieldRef<object, float> HeloDesiredHeightRef =
-        Reflect.FieldRef<float>(typeof(AIHeloCombatState), "desiredHeight");
-    private static readonly AccessTools.FieldRef<object, Vector3> HeloTargetVelRef =
-        Reflect.FieldRef<Vector3>(typeof(AIHeloCombatState), "targetVel");
 
     private static readonly Action<AIPilotCombatModes> FixedWingEjectionCheckDelegate =
         BuildAction<AIPilotCombatModes>(GameRefs.LobotomyRefs.AiPilotCombatEjectionCheck, "AirLobotomy.FwEject");
@@ -99,7 +90,7 @@ internal static class AirLobotomyGuard
         ac = ReadAircraft(state);
         if (ac == null || ac.disabled) return false;
         // Check AirLobotomyBridge FIRST to fast-reject non-package aircraft before IsExcluded checks (#77 P1 #4).
-        if (!AirLobotomyBridge.TryGet(ac.persistentID, out entry) || entry.Mode != AirWingmanMode.LobotomizedFollow)
+        if (!AirLobotomyBridge.TryGet(ac.persistentID, out entry) || entry.Mode != AirWingmanMode.LobotomizedFollow || entry.Flight == null)
             return false;
         return !IsExcluded(ac);
     }
@@ -115,7 +106,7 @@ internal static class AirLobotomyGuard
 
         ac = pilot.aircraft;
         if (ac == null || ac.disabled) return false;
-        if (!AirLobotomyBridge.TryGet(ac.persistentID, out entry) || entry.Mode != AirWingmanMode.LobotomizedFollow)
+        if (!AirLobotomyBridge.TryGet(ac.persistentID, out entry) || entry.Mode != AirWingmanMode.LobotomizedFollow || entry.Flight == null)
             return false;
         return !IsExcluded(ac);
     }
@@ -196,25 +187,13 @@ internal static class AirLobotomyGuard
         return checker == null || FuelCheckerHasEnoughFuelDelegate(checker);
     }
 
-    internal static void SetDestination(PilotBaseState state, GlobalPosition dest)
+    /// <summary>One physics step in formation: out of a missile's way first, then to its place. False leaves the step to the game.</summary>
+    internal static bool FlyInFormation(PilotBaseState state, Aircraft ac, AirFlight flight, bool rotary)
     {
-        if (state != null && PilotStateDestinationRef != null)
-            PilotStateDestinationRef(state) = dest;
-    }
-
-    internal static void SetFixedWingHeight(AIPilotCombatModes state, float height)
-    {
-        if (state != null && FixedWingTargetHeightRef != null)
-            FixedWingTargetHeightRef(state) = height;
-    }
-
-    internal static void SetHeloSlotState(AIHeloCombatState state, float desiredHeight, Vector3 targetVel)
-    {
-        if (state == null) return;
-        if (HeloDesiredHeightRef != null)
-            HeloDesiredHeightRef(state) = desiredHeight;
-        if (HeloTargetVelRef != null)
-            HeloTargetVelRef(state) = targetVel;
+        TierPilot p = PilotTierState.Of(ac);
+        if (p == null && WakeIfMissileThreat(state, ac, checkFixedWingAlerts: !rotary)) return false;
+        if (!ac.airborne || ac.autopilot == null || !flight.TryPlace(ac, out GlobalPosition place)) return false;
+        return p != null && AiEvasion.Fly(ac, p, rotary, place) || flight.Fly(ac);
     }
 }
 
@@ -313,8 +292,8 @@ internal static class AirFixedWingOn5sLobotomyPatch
 }
 
 /// <summary>
-/// L10 Fixed-Wing: Skips ManageTarget / ThreatVector / ChooseCombatMode every 1s in LobotomizedFollow,
-/// waking immediately to Engaging if a missile alert appears.
+/// L10 Fixed-Wing: Skips ManageTarget / ThreatVector / ChooseCombatMode every 1s in LobotomizedFollow. A missile sends
+/// a pilot without a tier back to the game's own evasion; the others dodge it from their place in the formation.
 /// </summary>
 [HarmonyPatch]
 internal static class AirFixedWingOn1sLobotomyPatch
@@ -330,10 +309,8 @@ internal static class AirFixedWingOn1sLobotomyPatch
             if (!AirLobotomyGuard.TryGetLobotomizedFollow(__instance, out Aircraft ac, out _))
                 return true;
 
-            if (AirLobotomyGuard.WakeIfMissileThreat(__instance, ac, checkFixedWingAlerts: true))
-                return true;
-
-            return false;
+            return PilotTierState.Of(ac) == null &&
+                AirLobotomyGuard.WakeIfMissileThreat(__instance, ac, checkFixedWingAlerts: true);
         }
         catch (Exception ex)
         {
@@ -343,10 +320,7 @@ internal static class AirFixedWingOn1sLobotomyPatch
     }
 }
 
-/// <summary>
-/// L10 Fixed-Wing: Drives lobotomized wingmen smoothly along their FormationCatalog slot via
-/// Autopilot.AutoAim with 0-frame missile-evasion wake directly in FixedUpdateState.
-/// </summary>
+/// <summary>L10 Fixed-Wing: a plane in formation is flown by its <see cref="AirFlight"/>.</summary>
 [HarmonyPatch]
 internal static class AirFixedWingFixedUpdateLobotomyPatch
 {
@@ -358,64 +332,8 @@ internal static class AirFixedWingFixedUpdateLobotomyPatch
     {
         try
         {
-            if (!AirLobotomyGuard.TryGetLobotomizedFollow(pilot, out Aircraft ac, out AirUnitLobotomyEntry entry))
-                return true;
-
-            // 0-frame missile-evasion wake (#13): never wait for 0.5s director tick on incoming missile!
-            if (AirLobotomyGuard.WakeIfMissileThreat(__instance, ac, checkFixedWingAlerts: true))
-                return true;
-
-            if (!ac.airborne || ac.radarAlt < 1f || ac.autopilot == null)
-                return true;
-
-            float minAlt = Mathf.Max(ac.maxRadius + 30f, 80f);
-            float targetAlt = Mathf.Clamp(entry.TargetAltitudeM > 0f ? entry.TargetAltitudeM : ac.radarAlt, minAlt, 8000f);
-            float dtSlot = entry.SlotUpdatedAt > 0f ? Time.timeSinceLevelLoad - entry.SlotUpdatedAt : 0f;
-
-            GlobalPosition acPos = ac.GlobalPosition();
-            Vector3 fwd = ac.transform.forward;
-            float corner = 180f;
-            float landingSpd = 65f;
-            if (ac.definition != null && ac.definition.aircraftParameters != null)
-            {
-                corner = ac.definition.aircraftParameters.cornerSpeed;
-                landingSpd = ac.definition.aircraftParameters.landingSpeed;
-            }
-
-            UnitLobotomyPolicy.ComputeFixedWingSlotGuidance(
-                entry.SlotWorldPos.x, entry.SlotWorldPos.y, entry.SlotWorldPos.z,
-                entry.SlotVelocity.x, entry.SlotVelocity.y, entry.SlotVelocity.z,
-                dtSlot,
-                acPos.x, acPos.y, acPos.z,
-                fwd.x, fwd.y, fwd.z,
-                ac.speed,
-                corner,
-                landingSpd,
-                out float aimX, out float aimY, out float aimZ,
-                out float throttle);
-
-            GlobalPosition aimPoint = new GlobalPosition(aimX, aimY, aimZ);
-            AirLobotomyGuard.SetDestination(__instance, aimPoint);
-            AirLobotomyGuard.SetFixedWingHeight(__instance, targetAlt);
-
-            ControlInputs inputs = ac.GetInputs();
-            if (inputs != null)
-                inputs.throttle = throttle;
-
-            // Always pass followTerrain: true (prevents mountain CFIT), aimVelocity: true (avoids gun-offset skew),
-            // and targetVelocity: Vector3.zero (preserves wings-level upright bias in AutopilotPlane.cs:106-122).
-            ac.autopilot.AutoAim(
-                aimPoint,
-                aimVelocity: true,
-                ignoreCollisions: false,
-                runwayAlign: false,
-                effort: 0.35f,
-                bankAllowed: 75f,
-                followTerrain: true,
-                altitudeHold: targetAlt,
-                targetVelocity: Vector3.zero);
-
-            return false;
+            return !AirLobotomyGuard.TryGetLobotomizedFollow(pilot, out Aircraft ac, out AirUnitLobotomyEntry entry) ||
+                !AirLobotomyGuard.FlyInFormation(__instance, ac, entry.Flight, rotary: false);
         }
         catch (Exception ex)
         {
@@ -493,10 +411,8 @@ internal static class AirHeloOn1sLobotomyPatch
             if (!AirLobotomyGuard.TryGetLobotomizedFollow(__instance, out Aircraft ac, out _))
                 return true;
 
-            if (AirLobotomyGuard.WakeIfMissileThreat(__instance, ac, checkFixedWingAlerts: false))
-                return true;
-
-            return false;
+            return PilotTierState.Of(ac) == null &&
+                AirLobotomyGuard.WakeIfMissileThreat(__instance, ac, checkFixedWingAlerts: false);
         }
         catch (Exception ex)
         {
@@ -506,10 +422,7 @@ internal static class AirHeloOn1sLobotomyPatch
     }
 }
 
-/// <summary>
-/// L10 Rotary: Drives lobotomized helicopter wingmen smoothly along their FormationCatalog slot
-/// via AutopilotHelo.AutoAim with velocity matching and 0-frame missile-evasion wake.
-/// </summary>
+/// <summary>L10 Rotary: a helicopter in formation is flown by its <see cref="AirFlight"/>.</summary>
 [HarmonyPatch]
 internal static class AirHeloFixedUpdateLobotomyPatch
 {
@@ -521,46 +434,76 @@ internal static class AirHeloFixedUpdateLobotomyPatch
     {
         try
         {
-            if (!AirLobotomyGuard.TryGetLobotomizedFollow(pilot, out Aircraft ac, out AirUnitLobotomyEntry entry))
-                return true;
-
-            // 0-frame missile-evasion wake (#13)
-            if (AirLobotomyGuard.WakeIfMissileThreat(__instance, ac, checkFixedWingAlerts: false))
-                return true;
-
-            if (!ac.airborne || ac.radarAlt < 2f || ac.autopilot == null)
-                return true;
-
-            float minRadarAlt = ac.definition != null && ac.definition.aircraftParameters != null
-                ? ac.definition.aircraftParameters.minimumRadarAlt
-                : 30f;
-            float desiredAlt = Mathf.Clamp(entry.TargetAltitudeM > 0f ? entry.TargetAltitudeM : 120f, minRadarAlt + 15f, 1000f);
-            float dtSlot = entry.SlotUpdatedAt > 0f ? Time.timeSinceLevelLoad - entry.SlotUpdatedAt : 0f;
-            bool isTiltwingOrVtol = ac.autopilot is AutopilotTiltwing ||
-                pilot.pilotType == Pilot.PilotType.Tiltwing ||
-                pilot.pilotType == Pilot.PilotType.VTOL;
-
-            GlobalPosition acPos = ac.GlobalPosition();
-            Vector3 fwd = ac.transform.forward;
-            UnitLobotomyPolicy.ComputeRotarySlotAimPoint(
-                isTiltwingOrVtol,
-                entry.SlotWorldPos.x, entry.SlotWorldPos.y, entry.SlotWorldPos.z,
-                entry.SlotVelocity.x, entry.SlotVelocity.y, entry.SlotVelocity.z,
-                dtSlot,
-                acPos.x, acPos.z,
-                fwd.x, fwd.z,
-                out float aimX, out float aimY, out float aimZ);
-
-            GlobalPosition dest = new GlobalPosition(aimX, aimY, aimZ);
-            AirLobotomyGuard.SetDestination(__instance, dest);
-            AirLobotomyGuard.SetHeloSlotState(__instance, Mathf.Max(0f, desiredAlt - minRadarAlt), entry.SlotVelocity);
-
-            ac.autopilot.AutoAim(dest, desiredAlt, Vector3.zero, entry.SlotVelocity, followTerrain: true);
-            return false;
+            return !AirLobotomyGuard.TryGetLobotomizedFollow(pilot, out Aircraft ac, out AirUnitLobotomyEntry entry) ||
+                !AirLobotomyGuard.FlyInFormation(__instance, ac, entry.Flight, rotary: true);
         }
         catch (Exception ex)
         {
             PatchGuard.Report("TheaterOps.AirHeloFixedUpdate", ex);
+            return true;
+        }
+    }
+}
+
+/// <summary>
+/// A package member in a fight goes for the target its flight gave it. The game would swap it every five seconds for
+/// whatever scores best on the whole map.
+/// </summary>
+[HarmonyPatch]
+internal static class AirPackageTargetPatch
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        yield return GameRefs.LobotomyRefs.AiPilotCombatAssessHqTargets;
+        yield return GameRefs.LobotomyRefs.AiHeloCombatAssessHqTargets;
+    }
+
+    [HarmonyPrefix]
+    private static bool Prefix(PilotBaseState __instance)
+    {
+        try
+        {
+            Aircraft a = __instance.aircraft;
+            if (!AirLobotomyBridge.HasAny || !AirLobotomyBridge.TryGet(a.persistentID, out AirUnitLobotomyEntry entry) ||
+                entry.Mode != AirWingmanMode.Engaging || !entry.AssignedTargetId.IsValid)
+                return true;
+            if (!UnitRegistry.TryGetUnit(entry.AssignedTargetId, out Unit target) || target == null || target.disabled)
+                return false;   // the flight hands out the next one within half a second
+
+            TrackingInfo seen = a.NetworkHQ.GetTrackingData(entry.AssignedTargetId);
+            WeaponManager weapons = a.weaponManager;
+            if (seen == null || weapons.currentWeaponStation != null && weapons.currentWeaponStation.SalvoInProgress) return false;
+            WeaponStation station = TheaterAirDirector.BestStation(a, seen, out float opportunity, out bool waiting);
+            if (station != null) weapons.currentWeaponStation = station;
+            bool addToList = true;
+            if (__instance is AIPilotCombatModes plane)
+            {
+                if (!plane.allowTargetAssessment) return false;
+                plane.targetSearchResults = new CombatAI.TargetSearchResults(target, station, opportunity, station == null && !waiting, waiting);
+                if (station != null) plane.currentWeaponInfo = station.WeaponInfo;
+                plane.timeWithoutTarget = 0f;
+                if (plane.currentTarget == target) return false;
+                plane.currentTarget = target;
+                plane.currentTargetTracking = seen;
+            }
+            else if (__instance is AIHeloCombatState helo)
+            {
+                if (station != null) helo.currentWeaponInfo = station.WeaponInfo;
+                helo.timeWithoutTarget = 0f;
+                if (helo.currentTarget == target) return false;
+                helo.currentTarget = target;
+                helo.targetDist = float.MaxValue;
+                helo.targetAngle = 180f;
+                addToList = helo.combatMode != AIHeloCombatState.CombatMode.GunshipMode;
+            }
+            __instance.pilot.flightInfo.EnemyContact = true;
+            weapons.ClearTargetList();
+            if (addToList) weapons.AddTargetList(target);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            PatchGuard.Report("TheaterOps.AirPackageTarget", ex);
             return true;
         }
     }

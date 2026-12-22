@@ -631,6 +631,7 @@ internal static class ArchitectureGuardTests
             ["Core/Modules/MissionProfileModule.cs"] = "Core.MissionProfile",
             ["Core/Game/BoscaliMission.cs"] = "Core.MissionProfile",
             ["Core/Game/MissionContentPatches.cs"] = "Core.MissionProfile",
+            ["Core/Game/AiPilotPatches.cs"] = "Core.MissionProfile",
             ["Features/Mission/Patches/GamemodePatches.cs"] = "Mission",
             ["Features/Mission/Patches/PmcPatches.cs"] = "Mission",
             ["Features/Mission/Patches/SpooktoberPatches.cs"] = "Mission",

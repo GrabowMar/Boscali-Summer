@@ -374,7 +374,9 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     private sealed class DistantAudioCuller
     {
         private const int ChecksPerFrame = 24;
-        private const int MaxTrackedUnits = 1024;
+        // However many units there are, a round takes about this long: a closing jet has to wake before it is in earshot.
+        private const int MaxRoundFrames = 40;
+        private const int PruneFrom = 768;
         private const float GroundCullDist = AudioCullingRules.GroundCullDistM;
         private const float GroundWakeDist = AudioCullingRules.GroundWakeDistM;
         private const float AirCullDist = AudioCullingRules.AirCullDistM;
@@ -392,6 +394,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         private readonly Dictionary<int, Entry> tracked = new Dictionary<int, Entry>(256);
         private readonly Stack<Entry> pool = new Stack<Entry>(128);
         private readonly List<int> pruneIds = new List<int>(16);
+        private int pruneAt = PruneFrom;
         private int cursor;
         private int camFrame = -1;
         private bool hasCam;
@@ -413,6 +416,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             }
             tracked.Clear();
             pruneIds.Clear();
+            pruneAt = PruneFrom;
             cursor = 0;
             camFrame = -1;
             hasCam = false;
@@ -520,7 +524,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             if (units == null || units.Count == 0) return;
 
             int total = units.Count;
-            int checks = total < ChecksPerFrame ? total : ChecksPerFrame;
+            int checks = Math.Min(total, Math.Max(ChecksPerFrame, total / MaxRoundFrames));
 
             for (int i = 0; i < checks; i++)
             {
@@ -529,8 +533,11 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                 if (unit != null) EvaluateUnit(unit);
             }
 
-            if (tracked.Count > 768)
+            if (tracked.Count >= pruneAt)
+            {
                 PruneDeadEntries();
+                pruneAt = Math.Max(PruneFrom, tracked.Count * 2);
+            }
         }
 
         private Entry GetOrCreateEntry(Unit unit)
@@ -549,7 +556,6 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                 return entry;
             }
 
-            if (tracked.Count >= MaxTrackedUnits) return null;
             AudioSource[] sources = unit.GetComponentsInChildren<AudioSource>(true);
             if (sources == null || sources.Length == 0) return null;
 

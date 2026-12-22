@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Reflection;
 using HarmonyLib;
 using RoadPathfinding;
+using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Theater.Domain.TheaterOps;
@@ -21,16 +22,21 @@ internal static class RoadPathfinderAStarPatch
 {
     private const float SpatialGridCellSizeM = 2000f;
     private const float SpatialGridInvCell = 1f / SpatialGridCellSizeM;
+    private const float GapM = 3000f;
 
     private static readonly double TicksToMs = 1000.0 / Stopwatch.Frequency;
 
-    private static RoadNetwork cachedNetwork;
-    private static int cachedNodeCount;
-    private static int cachedRoadCount;
-    private static RoadGraphCsr cachedGraph;
-    private static Node[] cachedNodes = Array.Empty<Node>();
-    private static readonly Dictionary<Node, int> nodeToIndex = new Dictionary<Node, int>(512);
-    private static readonly Dictionary<long, List<int>> spatialGrid = new Dictionary<long, List<int>>(256);
+    private sealed class NetworkGraph
+    {
+        public double RoadLength;
+        public Node[] Nodes;
+        public RoadGraphCsr Csr;
+        public Dictionary<Node, int> NodeToIndex;
+        public Dictionary<long, List<int>> SpatialGrid;
+    }
+
+    // The roads, the sea lanes and the taxiways of every airbase take turns, so each network keeps its graph.
+    private static readonly Dictionary<RoadNetwork, NetworkGraph> graphs = new Dictionary<RoadNetwork, NetworkGraph>();
     private static readonly RoadPathfinderAStar solver = new RoadPathfinderAStar();
     private static readonly List<int> pathIndices = new List<int>(128);
     private static bool ilSupported;
@@ -50,17 +56,13 @@ internal static class RoadPathfinderAStarPatch
 
     internal static void Reset()
     {
-        cachedNetwork = null;
-        cachedNodeCount = 0;
-        cachedRoadCount = 0;
-        cachedGraph = null;
-        cachedNodes = Array.Empty<Node>();
-        nodeToIndex.Clear();
-        spatialGrid.Clear();
+        graphs.Clear();
         pathIndices.Clear();
     }
 
+    // First, so that the map module's own search (RoadPathfindPatch) only runs for what this one leaves to the game.
     [HarmonyPrefix]
+    [HarmonyPriority(Priority.High)]
     private static bool Prefix(
         RoadNetwork network,
         GlobalPosition startPos,
@@ -84,7 +86,8 @@ internal static class RoadPathfinderAStarPatch
             long startTicks = Stopwatch.GetTimestamp();
             try
             {
-                if (!EnsureGraph(network))
+                NetworkGraph graph = GraphOf(network);
+                if (graph == null)
                     return true;
 
                 Node startNode = null;
@@ -95,7 +98,7 @@ internal static class RoadPathfinderAStarPatch
                     float dEnd = FastMath.SquareDistance(startPos, startRoad.endNode.position);
                     startNode = dStart < dEnd ? startRoad.startNode : startRoad.endNode;
                 }
-                else if (!TryFindNearestNodeFast(startPos, out startNode))
+                else if (!TryFindNearestNodeFast(graph, startPos, out startNode))
                 {
                     return true;
                 }
@@ -119,7 +122,7 @@ internal static class RoadPathfinderAStarPatch
                         }
                     }
                 }
-                else if (TryFindNearestNodeFast(targetPos, out goalNode) && goalNode != null)
+                else if (TryFindNearestNodeFast(graph, targetPos, out goalNode) && goalNode != null)
                 {
                     range = FastMath.Distance(goalNode.position, targetPos);
                 }
@@ -131,13 +134,14 @@ internal static class RoadPathfinderAStarPatch
                 }
 
                 if (startNode == null || goalNode == null ||
-                    !nodeToIndex.TryGetValue(startNode, out int startIdx) ||
-                    !nodeToIndex.TryGetValue(goalNode, out int goalIdx))
+                    !graph.NodeToIndex.TryGetValue(startNode, out int startIdx) ||
+                    !graph.NodeToIndex.TryGetValue(goalNode, out int goalIdx))
                 {
                     return true;
                 }
 
-                if (!solver.FindPath(cachedGraph, startIdx, goalIdx, pathIndices))
+                if (!solver.FindPath(graph.Csr, startIdx, goalIdx, pathIndices) &&
+                    !(IsRoads(network) && TryBridgeGap(graph.Csr, startIdx, goalIdx)))
                 {
                     results.Clear();
                     result = RoadPathfinder.PathfindResult.NoConnection;
@@ -146,7 +150,7 @@ internal static class RoadPathfinderAStarPatch
 
                 results.Clear();
                 for (int i = 0; i < pathIndices.Count; i++)
-                    results.Add(cachedNodes[pathIndices[i]]);
+                    results.Add(graph.Nodes[pathIndices[i]]);
                 result = RoadPathfinder.PathfindResult.Success;
                 return false;
             }
@@ -165,22 +169,58 @@ internal static class RoadPathfinderAStarPatch
         }
     }
 
-    private static bool EnsureGraph(RoadNetwork network)
+    /// <summary>Sea lanes and taxiways are road networks too.</summary>
+    private static bool IsRoads(RoadNetwork network)
+    {
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        return level != null && network == level.roadNetwork;
+    }
+
+    /// <summary>
+    /// Start and goal are on roads that do not meet, as in some towns. The route leaves the roads of the one as near to the
+    /// other as they lead, if the open country between them is short and dry; without a route nobody would move at all.
+    /// </summary>
+    private static bool TryBridgeGap(RoadGraphCsr csr, int start, int goal)
+    {
+        int near = solver.NearestReached(csr, goal);
+        if (IsShortAndDry(csr, near, goal)) return solver.FindPath(csr, start, near, pathIndices);
+        solver.FindPath(csr, goal, start, pathIndices);
+        near = solver.NearestReached(csr, start);
+        if (!IsShortAndDry(csr, near, start) || !solver.FindPath(csr, goal, near, pathIndices)) return false;
+        pathIndices.Reverse();
+        return true;
+    }
+
+    private static bool IsShortAndDry(RoadGraphCsr csr, int a, int b)
+    {
+        if (a < 0) return false;
+        float dx = csr.X[b] - csr.X[a], dz = csr.Z[b] - csr.Z[a], metres = MathF.Sqrt(dx * dx + dz * dz);
+        if (metres > GapM) return false;
+        for (float at = 0f; at < metres; at += 100f)
+            if (!PathfindingAgent.RaycastTerrain(new GlobalPosition(csr.X[a] + dx * at / metres, 0f, csr.Z[a] + dz * at / metres), out RaycastHit hit) ||
+                hit.point.y <= Datum.LocalSeaY) return false;
+        return true;
+    }
+
+    /// <summary>The network's flat graph, built again when the network has changed; null hands the call back.</summary>
+    private static NetworkGraph GraphOf(RoadNetwork network)
     {
         int nodeCount = network.nodes.Count;
-        int roadCount = network.roads.Count;
-        if (ReferenceEquals(cachedNetwork, network) &&
-            cachedGraph != null &&
-            cachedNodeCount == nodeCount &&
-            cachedRoadCount == roadCount &&
-            (nodeCount == 0 || (cachedNodes.Length > 0 && ReferenceEquals(cachedNodes[0], network.nodes[0]))))
+        // The game takes a destroyed bridge out by making its road 1000 km long: nothing else about the network changes.
+        double roadLength = 0;
+        List<Road> roads = network.roads;
+        for (int i = 0; i < roads.Count; i++) roadLength += roads[i].length;
+        if (graphs.TryGetValue(network, out NetworkGraph graph) &&
+            graph.Nodes.Length == nodeCount &&
+            graph.RoadLength == roadLength &&
+            ReferenceEquals(graph.Nodes[0], network.nodes[0]))
         {
-            return true;
+            return graph;
         }
 
-        nodeToIndex.Clear();
-        spatialGrid.Clear();
-        cachedNodes = new Node[nodeCount];
+        var nodeToIndex = new Dictionary<Node, int>(nodeCount);
+        var spatialGrid = new Dictionary<long, List<int>>();
+        var nodes = new Node[nodeCount];
         float[] xs = new float[nodeCount];
         float[] ys = new float[nodeCount];
         float[] zs = new float[nodeCount];
@@ -188,8 +228,8 @@ internal static class RoadPathfinderAStarPatch
         for (int i = 0; i < nodeCount; i++)
         {
             Node n = network.nodes[i];
-            if (n == null) return false;
-            cachedNodes[i] = n;
+            if (n == null) return null;
+            nodes[i] = n;
             nodeToIndex[n] = i;
             GlobalPosition p = n.position;
             xs[i] = p.x;
@@ -210,7 +250,7 @@ internal static class RoadPathfinderAStarPatch
         for (int i = 0; i < nodeCount; i++)
         {
             offsets[i] = totalEdges;
-            Dictionary<Road, Node> conn = cachedNodes[i].connectionsLookup;
+            Dictionary<Road, Node> conn = nodes[i].connectionsLookup;
             if (conn != null) totalEdges += conn.Count;
         }
         offsets[nodeCount] = totalEdges;
@@ -221,7 +261,7 @@ internal static class RoadPathfinderAStarPatch
         for (int i = 0; i < nodeCount; i++)
         {
             offsets[i] = cursor;
-            Dictionary<Road, Node> conn = cachedNodes[i].connectionsLookup;
+            Dictionary<Road, Node> conn = nodes[i].connectionsLookup;
             if (conn != null)
             {
                 foreach (KeyValuePair<Road, Node> kv in conn)
@@ -243,32 +283,35 @@ internal static class RoadPathfinderAStarPatch
         }
 
         bool admissible = RoadGraphCsr.ComputeAdmissible(nodeCount, xs, ys, zs, offsets, edgeTo, edgeLen);
-        cachedGraph = new RoadGraphCsr(nodeCount, xs, ys, zs, offsets, edgeTo, edgeLen, admissible);
-        cachedNetwork = network;
-        cachedNodeCount = nodeCount;
-        cachedRoadCount = roadCount;
         solver.EnsureCapacity(nodeCount);
-        return true;
+        return graphs[network] = new NetworkGraph
+        {
+            RoadLength = roadLength,
+            Nodes = nodes,
+            Csr = new RoadGraphCsr(nodeCount, xs, ys, zs, offsets, edgeTo, edgeLen, admissible),
+            NodeToIndex = nodeToIndex,
+            SpatialGrid = spatialGrid,
+        };
     }
 
     private static int CellCoord(float v) => (int)MathF.Floor(v * SpatialGridInvCell);
 
     private static long PackCell(int cx, int cz) => ((long)cx << 32) | (uint)cz;
 
-    private static bool TryFindNearestNodeFast(GlobalPosition pos, out Node closest)
+    private static bool TryFindNearestNodeFast(NetworkGraph graph, GlobalPosition pos, out Node closest)
     {
         closest = null;
         float bestSq = float.MaxValue;
         float px = pos.x;
         float py = pos.y;
         float pz = pos.z;
-        float[] xs = cachedGraph.X;
-        float[] ys = cachedGraph.Y;
-        float[] zs = cachedGraph.Z;
+        float[] xs = graph.Csr.X;
+        float[] ys = graph.Csr.Y;
+        float[] zs = graph.Csr.Z;
         int bestIdx = -1;
 
         // Probe the 3x3 coarse spatial grid neighborhood (~5-20 nodes) before falling back to full scan.
-        if (spatialGrid.Count > 0)
+        if (graph.SpatialGrid.Count > 0)
         {
             int cx0 = CellCoord(px);
             int cz0 = CellCoord(pz);
@@ -276,7 +319,7 @@ internal static class RoadPathfinderAStarPatch
             {
                 for (int dxCell = -1; dxCell <= 1; dxCell++)
                 {
-                    if (!spatialGrid.TryGetValue(PackCell(cx0 + dxCell, cz0 + dzCell), out List<int> bucket))
+                    if (!graph.SpatialGrid.TryGetValue(PackCell(cx0 + dxCell, cz0 + dzCell), out List<int> bucket))
                         continue;
                     int bCount = bucket.Count;
                     for (int b = 0; b < bCount; b++)
@@ -298,12 +341,12 @@ internal static class RoadPathfinderAStarPatch
             // Guarantee exactness: if best node is closer than 1 cell width, no node outside the 3x3 ring can beat it.
             if (bestIdx >= 0 && bestSq <= SpatialGridCellSizeM * SpatialGridCellSizeM)
             {
-                closest = cachedNodes[bestIdx];
+                closest = graph.Nodes[bestIdx];
                 return true;
             }
         }
 
-        int n = cachedGraph.NodeCount;
+        int n = graph.Csr.NodeCount;
         for (int i = 0; i < n; i++)
         {
             float dx = xs[i] - px;
@@ -317,7 +360,7 @@ internal static class RoadPathfinderAStarPatch
             }
         }
         if (bestIdx < 0) return false;
-        closest = cachedNodes[bestIdx];
+        closest = graph.Nodes[bestIdx];
         return true;
     }
 

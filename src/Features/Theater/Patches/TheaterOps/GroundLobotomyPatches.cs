@@ -11,6 +11,7 @@ using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.TheaterOps;
+using BoscaliSummer.Features.Theater.Domain.War;
 using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 using BoscaliSummer.Features.Theater.Runtime.War;
 
@@ -93,6 +94,7 @@ internal static class GroundLobotomyState
         if (gv.JobFields.IsCreated)
         {
             ref GroundVehicleFields fields = ref gv.JobFields.Ref();
+            if (GroundGlide.IsGliding(in fields)) return; // already driving
             if (!fields.monoBehaviourEnabled || fields.stationary)
             {
                 fields.monoBehaviourEnabled = gv.enabled;
@@ -146,15 +148,14 @@ internal static class GroundLobotomyState
 }
 
 /// <summary>
-/// L2: Lobotomized ground Battle Group followers steer directly to their precomputed formation
-/// slot target (or leader column trail on bridges), skipping RoadPathfinder.TryPathfind and
-/// vanilla's 4-second synchronous 2x Physics.Raycast water checks.
+/// L2: Battle group vehicles take their speed and direction from their group. The leader drives its road route at
+/// the group's pace; followers steer along the road it has driven or to their place in the line, without road
+/// searches of their own and without vanilla's 4-second double raycast for water.
 /// </summary>
 [HarmonyPatch]
 internal static class GroundFollowerSteeringPatch
 {
-    private const float SlotArriveDistSq = 14f * 14f;
-    private const float SlotSlowTurnDistSq = 32f * 32f;
+    private const float TurnMps = 5f;
 
     private static MethodBase TargetMethod() => GameRefs.GroundPathingRefs.PathfindingAgentGetSteerpoint;
     private static bool Prepare() => TargetMethod() != null;
@@ -175,15 +176,25 @@ internal static class GroundFollowerSteeringPatch
 
             if (__instance.movingTarget != null) return true;
             if (!(__instance.unit is GroundVehicle gv) || gv == null || gv.disabled) return true;
-            if (UnitLobotomyRuntime.IsPossessedFast(gv.persistentID)) return true;
 
-            // Never override an explicit player right-click move order on a group follower.
+            // Never override an explicit player right-click move order.
             if (GroundLobotomyState.ReadCommandedDestination(gv))
                 return true;
 
             if (!GroundControlBridge.TryGetControl(gv.persistentID, out GroundUnitControlEntry entry) ||
-                (entry.Flags & GroundLobotomyFlags.IsGroupFollower) == 0)
+                entry.Column == null)
                 return true;
+
+            if ((entry.Flags & GroundLobotomyFlags.IsGroupFollower) == 0)
+            {
+                if (entry.Column.Halted)
+                {
+                    __result = SteeringInfo.None;
+                    return false;
+                }
+                if (entry.Column.PaceKmh > 0f) GroundColumn.LimitSpeed(gv, entry.Column.PaceKmh);
+                return true;
+            }
 
             // Honor Hold Position and SettledHold immediately so holding followers decelerate cleanly and sleep.
             if (GroundLobotomyState.ReadHoldPosition(gv) || (entry.Flags & GroundLobotomyFlags.SettledHold) != 0)
@@ -192,58 +203,23 @@ internal static class GroundFollowerSteeringPatch
                 return false;
             }
 
-            if (entry.SlotUpdatedAt <= 0f)
-                return true;
-
             // If this follower itself is mid-bridge on existing road waypoints, finish the crossing cleanly.
             if (__instance.IsOnBridge() && __instance.waypoints != null && __instance.waypoints.Count > 0)
                 return true;
 
-            GlobalPosition target = new GlobalPosition(entry.SlotWorldTarget);
+            if (!GroundColumn.TrySteer(in entry, position, speed, Time.timeSinceLevelLoad, out Vector3 to, out float wanted))
+                return true;
 
-            // Bridge drowning guard (#13, #78): when WarRegimentSteerer already set IsOnBridgeOrRoad,
-            // entry.SlotWorldTarget holds this follower's distinct per-rank breadcrumb along the road/bridge.
-            // Only during the sub-1.5s transient before the next group sync sees the leader enter a bridge,
-            // project onto the bridge centerline while preserving each follower's longitudinal spacing.
-            if (!entry.IsOnBridgeOrRoad &&
-                entry.LeaderId.IsValid &&
-                UnitRegistry.TryGetUnit(entry.LeaderId, out Unit leaderUnit) &&
-                leaderUnit is GroundVehicle leaderGv && leaderGv != null && !leaderGv.disabled &&
-                leaderGv.pathfinder != null && leaderGv.pathfinder.IsOnBridge())
-            {
-                GlobalPosition leaderPos = leaderGv.GlobalPosition();
-                Vector3 lf = leaderGv.transform.forward;
-                lf.y = 0f;
-                float lMag = lf.magnitude;
-                if (lMag > 0.01f)
-                    lf /= lMag;
-                else
-                {
-                    Vector3 toLeader = leaderPos - position;
-                    toLeader.y = 0f;
-                    float d = toLeader.magnitude;
-                    lf = d > 0.01f ? toLeader / d : Vector3.forward;
-                }
-                Vector3 behindVec = leaderPos - position;
-                behindVec.y = 0f;
-                float curBehind = Vector3.Dot(behindVec, lf);
-                float trailM = UnitLobotomyPolicy.ComputeBridgeCenterlineTrailMeters(curBehind);
-                target = leaderPos - lf * trailM;
-            }
-
-            Vector3 dir = target - position;
-            dir.y = 0f;
-            float distSq = dir.x * dir.x + dir.z * dir.z;
-            if (!float.IsFinite(distSq)) return true;
-
-            if (distSq <= SlotArriveDistSq)
+            if (wanted < 0.3f)
             {
                 __result = SteeringInfo.None;
                 return false;
             }
 
-            float turnAngle = speed > 4f && distSq < SlotSlowTurnDistSq ? 60f : 0f;
-            __result = new SteeringInfo(dir, turnAngle);
+            float ahead = to.x * forward.x + to.z * forward.z;
+            if (ahead < 0.5f * Mathf.Sqrt(to.x * to.x + to.z * to.z)) wanted = Mathf.Min(wanted, TurnMps);
+            GroundColumn.LimitSpeed(gv, GroupMarch.LimitForSpeed(wanted));
+            __result = new SteeringInfo(to, GroupMarch.BendForSpeed(wanted + 1.5f));
             return false;
         }
         catch (Exception ex)
@@ -257,7 +233,7 @@ internal static class GroundFollowerSteeringPatch
 /// <summary>
 /// L2: Suppresses vanilla GroundVehicle.CheckObstacles autonomous 4s repathing
 /// (MissionPosition + TryGetNearestGroundEnemy + UnitCommand.SetDestination) for War-managed vehicles,
-/// preserving local UpdateObstacles() only for moving near-camera Battle Group leaders.
+/// preserving local UpdateObstacles() only for moving near-camera Battle Group vehicles.
 /// </summary>
 [HarmonyPatch]
 internal static class GroundCheckObstaclesLobotomyPatch
@@ -281,12 +257,12 @@ internal static class GroundCheckObstaclesLobotomyPatch
                 (entry.Flags & GroundLobotomyFlags.ManagedByWar) == 0)
                 return true;
 
-            bool isNearMovingLeader =
-                (entry.Flags & (GroundLobotomyFlags.IsGroupFollower | GroundLobotomyFlags.SettledHold | GroundLobotomyFlags.FarLod)) == 0 &&
+            bool isNearAndMoving =
+                (entry.Flags & (GroundLobotomyFlags.SettledHold | GroundLobotomyFlags.FarLod)) == 0 &&
                 __instance.speed > 1f &&
                 !UnitLobotomyRuntime.IsGroundFarLod(__instance.GlobalPosition());
 
-            if (isNearMovingLeader)
+            if (isNearAndMoving)
                 GroundLobotomyState.InvokeUpdateObstacles(__instance);
 
             return false;
@@ -394,6 +370,8 @@ internal static class GroundVehicleSleepPatch
                 if (ptr.IsCreated)
                 {
                     ref GroundVehicleFields fields = ref ptr.Ref();
+                    if (GroundGlide.IsGliding(in fields))
+                        continue;
                     if (fields.stationary && !fields.unitDisabled && !gv.disabled &&
                         GroundLobotomyState.ReadNetworkStationary(gv) &&
                         !GroundLobotomyState.ReadResetStationary(gv) &&
@@ -482,7 +460,11 @@ internal static class GroundVehicleDamageWakePatch
             {
                 GroundLobotomyState.WakeGroundVehicle(gv);
                 if (GroundControlBridge.HasAnyControl)
+                {
                     GroundControlBridge.TryWakeUnit(gv.persistentID, clearHoldPosition: false);
+                    if (GroundControlBridge.TryGetControl(gv.persistentID, out GroundUnitControlEntry entry) && entry.Column != null)
+                        entry.Column.HitAt = Time.timeSinceLevelLoad;
+                }
                 return;
             }
 
@@ -503,11 +485,11 @@ internal static class GroundVehicleDamageWakePatch
 }
 
 /// <summary>
-/// L4: Staggers GroundVehicle.UpdateJobFields_Pathfinder for Far-LOD group followers (5 Hz -> 1.25 Hz)
-/// and skips it cleanly for sleeping/settled vehicles while guaranteeing zero extra delay on idle-mobile wake windows.
+/// L4: Skips GroundVehicle.UpdateJobFields_Pathfinder for sleeping/settled vehicles while guaranteeing zero extra
+/// delay on idle-mobile wake windows.
 /// </summary>
 [HarmonyPatch]
-internal static class GroundFarLodPathfinderPatch
+internal static class GroundSettledPathfinderPatch
 {
     private static MethodBase TargetMethod() => GameRefs.GroundPathingRefs.GroundVehicleUpdateJobFieldsPathfinder;
     private static bool Prepare() => TargetMethod() != null;
@@ -520,7 +502,6 @@ internal static class GroundFarLodPathfinderPatch
             if (!UnitLobotomyRuntime.IsServerCached || !UnitLobotomyRuntime.Enabled || __instance == null)
                 return true;
 
-            bool inIdleMobileWakeWindow = false;
             if (__instance.JobFields.IsCreated)
             {
                 ref GroundVehicleFields fields = ref __instance.JobFields.Ref();
@@ -530,32 +511,18 @@ internal static class GroundFarLodPathfinderPatch
                 {
                     if (!fields.mobile || GroundLobotomyState.ReadHoldPosition(__instance))
                         return false;
-                    // Never intersect 1-in-4 Far-LOD stagger with the 1-in-16 idle-mobile wake window (#78 #13).
                     if (UnitLobotomyPolicy.ShouldRunIdleMobileWakeWindow(__instance.GetInstanceID(), Time.frameCount))
-                        inIdleMobileWakeWindow = true;
+                        return true;
                 }
             }
 
-            if (inIdleMobileWakeWindow || __instance.disabled || !GroundControlBridge.HasAnyControl)
+            if (__instance.disabled || !GroundControlBridge.HasAnyControl)
                 return true;
 
-            PersistentID pid = __instance.persistentID;
-            if (UnitLobotomyRuntime.IsPossessedFast(pid))
-                return true;
-
-            if (!GroundControlBridge.TryGetControl(pid, out GroundUnitControlEntry entry))
-                return true;
-
-            if ((entry.Flags & GroundLobotomyFlags.SettledHold) != 0 &&
+            if (GroundControlBridge.TryGetControl(__instance.persistentID, out GroundUnitControlEntry entry) &&
+                (entry.Flags & GroundLobotomyFlags.SettledHold) != 0 &&
                 GroundLobotomyState.ReadNetworkStationary(__instance))
                 return false;
-
-            if (UnitLobotomyRuntime.GroundFollowerEnabled &&
-                (entry.Flags & GroundLobotomyFlags.IsGroupFollower) != 0 &&
-                ((entry.Flags & GroundLobotomyFlags.FarLod) != 0 || UnitLobotomyRuntime.IsGroundFarLod(__instance.GlobalPosition())))
-            {
-                return UnitLobotomyPolicy.ShouldRunFarPathfinderTick(__instance.GetInstanceID(), Time.frameCount);
-            }
         }
         catch (Exception ex)
         {

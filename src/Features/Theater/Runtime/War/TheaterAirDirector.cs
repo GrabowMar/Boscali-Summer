@@ -5,6 +5,7 @@ using Cysharp.Threading.Tasks;
 using NuclearOption.SavedMission;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Game;
+using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Effects;
@@ -21,24 +22,25 @@ namespace BoscaliSummer.Features.Theater.Runtime.War;
 /// <summary>
 /// Server-authoritative Air &amp; Helicopter Formation director.
 /// Spawns cohesive 2/4/6-ship fixed-wing and rotary packages via Path A (multi-hangar + staggered
-/// airbase takeoff) or Path B (Core.Ai.Tactical.AirStart airborne ingress), drives wingman
-/// formation slots directly via AirLobotomyBridge (no networked UnitGroups), distributes targets
+/// airbase takeoff) or Path B (Core.Ai.Tactical.AirStart airborne ingress), flies them in formation
+/// (<see cref="AirFlight"/>), sends them into a fight and out of it together, distributes targets
 /// via TargetAllocator every 2.5s, handles leader failover and UnitControl possession detach,
 /// and runs autonomous WarAirDoctrine-driven sorties.
 /// </summary>
 [DefaultExecutionOrder(62)]
-internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAirDirector
+internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAirDirector
 {
     internal static TheaterAirDirector Active { get; private set; }
 
     private const float FastSlotTickSeconds = 0.5f;
     private const float TargetAllocIntervalSeconds = 2.5f;
+    private const float EngageHoldSeconds = 6f, LzCoverSeconds = 8f;
+    private const float FighterAntiAir = 0.4f, GunRunAntiAir = 0.3f, LastFlares = 0.15f, JetHeightM = 2500f, HeloHeightM = 100f, EnemyPowerM = 4000f, LossMemorySeconds = 600f, WaitForSeadSeconds = 300f, DivertM = 60000f, ClimbOutM = 150f, SeadAntiRadar = 0.15f, RegroupSeconds = 60f, HeloRunInM = 60f;
+    private const float FighterCloseM = 10000f, FighterNearM = 30000f, RingMargin = 1.1f, LowRunInM = 10000f, LowRunAltitudeM = 150f;
     private const float InitialAutoSortieDelaySeconds = 8.0f;
     private const float PathASpawnPacingSeconds = 0.25f;
     private const float HangarStaggerSeconds = 5.0f;
     private const float PendingBindTimeoutSeconds = 18.0f;
-    private const float DefaultJetWeaponRangeM = 12000f;
-    private const float DefaultHeloWeaponRangeM = 4500f;
     private const float FormationInSlotToleranceM = 650f;
     private const float RtbJetLandingSwitchDistM = 18000f;
     private const float RtbHeloLandingSwitchDistM = 8000f;
@@ -50,7 +52,6 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         public Aircraft Aircraft;
         public bool IsEscort;
         public bool IsAssaultTransport;
-        public float MaxWeaponRangeM;
         public bool AirborneConfirmed;
     }
 
@@ -96,7 +97,22 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         public float CreatedAtRealtime;
         public float NextStaggerAt;
         public float NextTargetAllocAt;
-        public float OrbitPhaseRad;
+        public AirFlight Flight;
+        /// <summary>Near the enemy: spread out into the mission's own shape.</summary>
+        public bool Spread;
+        /// <summary>Which way round the air defences it chose to go; 0 when nothing is in the way.</summary>
+        public int WaySide;
+        /// <summary>Where the enemy it goes for is; null while it knows of none near its target.</summary>
+        public Vec3? Quarry;
+        /// <summary>Where the flight waits while its members fight, and until when it waits for them afterwards.</summary>
+        public Vec3 Hold;
+        public float RegroupUntil;
+        public bool StrikersIn, EscortsIn, GaveUp;
+        /// <summary>The most of them that were ever in the air together.</summary>
+        public int Sent;
+        /// <summary>Joined up by itself: not one of the war's packages, so the war model does not know it.</summary>
+        public bool Stray;
+        public float NextWorkAt;
         public int PendingAirborneCount;
         public int PendingAssaultCount;
         public bool HadAssaultTransports;
@@ -132,7 +148,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
     private int lastSpawnFrame = -1;
     private bool SpawnedThisFrame => lastSpawnFrame == Time.frameCount;
     private readonly Dictionary<byte, float> nextAutoSortieAt = new Dictionary<byte, float>(8);
-    private readonly Dictionary<byte, int> sideRotationCounter = new Dictionary<byte, int>(8);
+    private readonly Dictionary<byte, int> sideSortieCounter = new Dictionary<byte, int>(8);
     private readonly Dictionary<byte, FactionHQ> hqCache = new Dictionary<byte, FactionHQ>(8);
 
     private Encyclopedia cachedEncyclopedia;
@@ -147,6 +163,13 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
     private readonly List<Aircraft> assaultTransportsScratch = new List<Aircraft>(4);
     private readonly List<Aircraft> assaultEscortsScratch = new List<Aircraft>(4);
     private readonly List<int> unitIdScratch = new List<int>(6);
+    private readonly HashSet<Unit> attackersScratch = new HashSet<Unit>();
+    private readonly AirSituation situation = new AirSituation();
+    private readonly List<(byte Side, float X, float Z, float At)> losses = new List<(byte, float, float, float)>();
+    private readonly float[] targetRankScratch = new float[TargetAllocator.MaxTargets];
+    private readonly float[] reachScratch = new float[6 * TargetAllocator.MaxTargets];
+    private readonly AirDefenceRing[] ringScratch = new AirDefenceRing[ThreatPictureLimits.MaximumRings];
+    private readonly DangerCircle[] dangerScratch = new DangerCircle[ThreatPictureLimits.MaximumRings];
     private readonly List<FactionHQ> enemyHqsScratch = new List<FactionHQ>(4);
 
     private float nextFastTickAt;
@@ -206,7 +229,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         packageByUnit.Clear();
         pendingAirborneSpawns.Clear();
         nextAutoSortieAt.Clear();
-        sideRotationCounter.Clear();
+        sideSortieCounter.Clear();
         hqCache.Clear();
         cachedEncyclopedia = null;
         cachedAirframes.Clear();
@@ -218,6 +241,11 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         assaultTransportsScratch.Clear();
         assaultEscortsScratch.Clear();
         unitIdScratch.Clear();
+        attackersScratch.Clear();
+        situation.Clear();
+        losses.Clear();
+        strays.Clear();
+        nextGatherAt = 0f;
         enemyHqsScratch.Clear();
         lastModel = null;
         lastSideMap = null;
@@ -260,20 +288,6 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             return true;
         }
 
-        // While Path A ships are still taking off and forming up, orbit a near-base rally point
-        // so Ship 0 doesn't bolt 5-8 km ahead while wingmen #2..#6 are still taxiing.
-        if (m.Phase == WarAirPhase.Launching)
-        {
-            float rx = pkg.HomeX;
-            float rz = pkg.HomeZ;
-            WarAirDoctrine.ComputeRallyOrbitWaypoint(
-                pkg.HomeX, pkg.HomeZ, m.TargetX, m.TargetZ, m.IsRotary,
-                Time.timeSinceLevelLoad, pkg.OrbitPhaseRad, out rx, out rz);
-            float rallyGroundY = TerrainProbe.GroundY(new Vec3(rx, 0f, rz));
-            destination = new GlobalPosition(rx, rallyGroundY + m.AltitudeM, rz);
-            return true;
-        }
-
         // HeloAirAssault escort gunships orbit 350 m overhead at 140 m AGL while covering the LZ drop.
         if (pkg.Shape.Kind == WarAirPackageKind.HeloAirAssault &&
             TryGetAssaultEscortIndex(pkg, aircraft.persistentID, out int escortIndex) &&
@@ -286,22 +300,9 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             return true;
         }
 
-        float destX = m.TargetX;
-        float destZ = m.TargetZ;
-        if (m.Phase == WarAirPhase.OnStation || m.Phase == WarAirPhase.Rejoining)
-        {
-            float angSpeed = m.IsRotary ? 0.032f : 0.048f;
-            if (AirStationPolicy.ComputeOrbitWaypoint(
-                m.TargetX, m.TargetZ, pkg.Shape.OrbitRadiusM, Time.timeSinceLevelLoad, angSpeed, pkg.OrbitPhaseRad,
-                out float ox, out float oz))
-            {
-                destX = ox;
-                destZ = oz;
-            }
-        }
-
-        float targetGroundY = TerrainProbe.GroundY(new Vec3(destX, 0f, destZ));
-        destination = new GlobalPosition(destX, targetGroundY + m.AltitudeM, destZ);
+        // Anyone else flying on the game's AI without a target heads back to its flight.
+        Vec3 back = pkg.Flight != null ? pkg.Flight.Order.Point : new Vec3(m.TargetX, 0f, m.TargetZ);
+        destination = new GlobalPosition(back.X, TerrainProbe.GroundY(back) + m.AltitudeM, back.Z);
         return true;
     }
 
@@ -314,10 +315,11 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         if (pendingAirborneSpawns.Count > 0 && !SpawnedThisFrame)
             StepOnePendingAirborneSpawn();
 
+        float now = Time.timeSinceLevelLoad;
+        GatherStrays(now);
         if (packages.Count == 0)
             return;
 
-        float now = Time.timeSinceLevelLoad;
         if (now < nextFastTickAt)
             return;
         nextFastTickAt = now + FastSlotTickSeconds;
@@ -337,8 +339,8 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
 
         float now = Time.timeSinceLevelLoad;
 
-        // 1. Reconcile active packages, leader failover, phase transitions, FOW spotting, and model sync.
-        SyncPackagesWithModel(model, gameTime, now, sideMap);
+        // 1. Reconcile active packages, leader failover, FOW spotting, and model sync.
+        SyncPackagesWithModel(model, now, sideMap);
 
         // 2. Auto-launch cohesive 2/4/6-ship packages when mission is running and AirFormations + living-war are active.
         if (!MissionManager.IsRunning || !IsEnabled || !WarSpineService.Living)
@@ -370,7 +372,9 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
                 continue;
             }
 
-            CountSideActiveAiAircraft(side, sideMap, liveUnits, out int sidePkgs, out int sideShips, out int sideCapPkgs);
+            ReadSituation(hq, side, now);
+            Divert(model, side);
+            CountSideActiveAiAircraft(side, sideMap, liveUnits, out int sidePkgs, out int sideShips);
             if (sidePkgs >= maxPkgs || sideShips + 2 > maxAir)
             {
                 nextAutoSortieAt[side] = now + 10f;
@@ -384,26 +388,14 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
                 continue;
             }
 
-            int enemyAirCount = CountTrackedEnemyAircraft(hq);
-            WarAirDoctrineState doctrine = model.GetOrCreateAirDoctrine(side);
-            int rotSeed = sideRotationCounter.TryGetValue(side, out int r) ? r : 0;
-
-            WarAutoSortiePlan plan = WarAirDoctrine.PlanAutoSortie(
-                model,
-                side,
-                doctrine,
-                sidePkgs,
-                sideShips,
-                maxPkgs,
-                maxAir,
-                readyFixed,
-                readyRotary,
-                enemyAirCount,
-                sideCapPkgs,
-                rotSeed);
-
-            if (plan.ConsumedRotationSlot)
-                sideRotationCounter[side] = rotSeed + 1;
+            int sorties = sideSortieCounter.TryGetValue(side, out int r) ? r : 0;
+            sideSortieCounter[side] = sorties + 1;
+            situation.ReadyFixed = readyFixed;
+            situation.ReadyRotary = readyRotary;
+            situation.CanFly = kind => CanFly(hq, kind);
+            situation.Aircraft = sideShips;
+            situation.MaxAircraft = maxAir;
+            WarAutoSortiePlan plan = AirCommander.Plan(model, side, model.GetOrCreateAirDoctrine(side), situation, sorties);
             if (!plan.Valid)
             {
                 nextAutoSortieAt[side] = now + interval;
@@ -443,7 +435,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         if (hq == null)
             return new WarOrderResult(false, "Faction HQ unavailable");
 
-        CountSideActiveAiAircraft(side, sideMap, liveUnits: null, out int activePkgs, out int activeShips, out _);
+        CountSideActiveAiAircraft(side, sideMap, liveUnits: null, out int activePkgs, out int activeShips);
         int maxPkgs = MaxActivePackagesPerSide;
         int maxAir = MaxAiAircraftPerSide;
         if (activePkgs >= maxPkgs)
@@ -547,7 +539,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             spottedByMask: 0,
             playerOrdered: playerOrdered,
             createdAtGameTime: nowGame,
-            missionDeadlineGameTime: nowGame + spec.MissionDurationS);
+            missionDeadlineGameTime: nowGame + spec.MissionDurationS + WayThere(spec, homeX, homeZ, targetX, targetZ));
 
         var rtPkg = new RuntimePackage
         {
@@ -560,7 +552,6 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             CreatedAtRealtime = nowReal,
             NextStaggerAt = nowReal + HangarStaggerSeconds,
             NextTargetAllocAt = nowReal + TargetAllocIntervalSeconds,
-            OrbitPhaseRad = (pkgId * 1.13f) % (MathF.PI * 2f),
         };
 
         bool usePathA = homeAirbase != null && !homeAirbase.disabled && homeAirbase.CanSpawnAircraft(primaryDef);
@@ -586,6 +577,9 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         return new WarOrderResult(true, $"{callsign} ({rtPkg.Model.PlannedCount}x {WarAirDoctrine.ShortKindLabel(kind)}) launching");
     }
 
+    private static float WayThere(in WarAirShapeSpec spec, float homeX, float homeZ, float targetX, float targetZ) =>
+        1.3f * Scalar.Distance2D(homeX, homeZ, targetX, targetZ) / (spec.IsRotary ? 45f : 180f);
+
     public WarOrderResult SetDoctrine(WarModel model, byte side, WarAirPriority priority, WarFormationSize size)
     {
         if (model == null || !model.HasGraph || side == 0)
@@ -609,7 +603,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             fSize = WarAirDoctrine.NormalizeSize(st.FormationSize);
         }
 
-        CountSideActiveAiAircraft(side, sideMap, liveUnits: null, out int activePkgs, out int activeShips, out _);
+        CountSideActiveAiAircraft(side, sideMap, liveUnits: null, out int activePkgs, out int activeShips);
         int readyFixed = 0;
         int readyRotary = 0;
         FactionHQ hq = FindHqForSide(side, sideMap ?? lastSideMap);
@@ -722,7 +716,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             spottedByMask: 0,
             playerOrdered: playerOrdered,
             createdAtGameTime: nowGame,
-            missionDeadlineGameTime: nowGame + spec.MissionDurationS);
+            missionDeadlineGameTime: nowGame + spec.MissionDurationS + WayThere(spec, homeX, homeZ, targetX, targetZ));
 
         rtPkg = new RuntimePackage
         {
@@ -735,7 +729,6 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             CreatedAtRealtime = nowReal,
             NextStaggerAt = float.PositiveInfinity,
             NextTargetAllocAt = nowReal + TargetAllocIntervalSeconds,
-            OrbitPhaseRad = (pkgId * 1.13f) % (MathF.PI * 2f),
             PendingAssaultCount = queuedCount,
             HadAssaultTransports = true,
         };
@@ -1100,21 +1093,29 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
                 continue;
             }
 
-            // 3. TargetAllocator spread every 2.5s when near target area.
-            if (nowReal >= pkg.NextTargetAllocAt && pkg.Model.Phase != WarAirPhase.Launching && pkg.Model.Phase != WarAirPhase.Rtb)
+            if (pkg.Stray && !HasWork(pkg, nowReal))
+            {
+                packages.RemoveAt(i);
+                continue;
+            }
+
+            // 3. Who goes for whom: every 2.5 s, and at once when someone has lost its target.
+            if (pkg.Model.Phase != WarAirPhase.Launching && pkg.Model.Phase != WarAirPhase.Rtb &&
+                (nowReal >= pkg.NextTargetAllocAt || AnyTargetGone(pkg)))
             {
                 pkg.NextTargetAllocAt = nowReal + TargetAllocIntervalSeconds;
                 RunTargetAllocation(pkg, nowReal, TargetAllocIntervalSeconds);
             }
 
-            // 4. Write formation slot poses & modes to AirLobotomyBridge.
+            // 4. What the package does next, then everyone's place and mode.
+            EvaluatePackagePhaseAndRtb(pkg, lastModel != null ? lastModel.GameTime : 0f, nowReal);
             UpdateBridgeEntriesForPackage(pkg, nowReal);
         }
 
         AirLobotomyBridge.PruneMissing(liveBridgeIdsScratch);
     }
 
-    private void SyncPackagesWithModel(WarModel model, float gameTime, float nowReal, WarSideMap sideMap)
+    private void SyncPackagesWithModel(WarModel model, float nowReal, WarSideMap sideMap)
     {
         liveBridgeIdsScratch.Clear();
 
@@ -1140,10 +1141,9 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
                 continue;
             }
 
-            EvaluatePackagePhaseAndRtb(pkg, gameTime, nowReal);
             UpdatePackageSpottedMask(pkg, sideMap);
             UpdateBridgeEntriesForPackage(pkg, nowReal);
-            model.UpsertAirPackage(pkg.Model);
+            if (!pkg.Stray) model.UpsertAirPackage(pkg.Model);
         }
 
         AirLobotomyBridge.PruneMissing(liveBridgeIdsScratch);
@@ -1247,6 +1247,8 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             bool possessed = slot.Id.IsValid && UnitControlState.IsUnitPossessed(slot.Id);
             if (possessed || IsExcludedAircraft(a) || (pkg.OwnerHq != null && a.NetworkHQ != pkg.OwnerHq))
             {
+                if (!possessed && slot.AirborneConfirmed && pkg.Model.Phase != WarAirPhase.Rtb)
+                    losses.Add((pkg.Model.Side, pkg.Model.X, pkg.Model.Z, nowReal));
                 if (slot.Id.IsValid)
                 {
                     AirLobotomyBridge.Release(slot.Id);
@@ -1335,7 +1337,7 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         bool anyEngaging = false;
         bool allCombatWinchester = true;
         bool anyCombatShip = false;
-        bool leadBingo = false;
+        bool anyBingo = false;
         bool escortsBingo = false;
         bool allInFormation = true;
         int activeTransportCount = 0;
@@ -1363,9 +1365,10 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
                 if (elapsedReal < MinSortieAgeForWinchesterS || HasCombatAmmo(a))
                     allCombatWinchester = false;
 
-                if (elapsedReal >= MinSortieAgeForWinchesterS && a.GetFuelLevel() < WarAirDoctrine.BingoFuelRatio)
+                if (elapsedReal >= MinSortieAgeForWinchesterS && (a.GetFuelLevel() < WarAirDoctrine.BingoFuelRatio ||
+                    PilotTierState.Of(a) is { Tier: >= PilotTier.Master } && AiEvasion.FlaresLeft(a) < LastFlares))
                 {
-                    if (i == 0) leadBingo = true;
+                    anyBingo = true;   // they came together, they go home together
                     if (s.IsEscort) escortsBingo = true;
                 }
             }
@@ -1373,12 +1376,8 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             if (AirLobotomyBridge.TryGet(s.Id, out AirUnitLobotomyEntry entry))
             {
                 if (entry.Mode == AirWingmanMode.Engaging) anyEngaging = true;
-                if (i > 0 && !s.IsAssaultTransport)
-                {
-                    GlobalPosition pos = a.GlobalPosition();
-                    float gap = Scalar.Distance2D(pos.x, pos.z, entry.SlotWorldPos.x, entry.SlotWorldPos.z);
-                    if (gap > FormationInSlotToleranceM) allInFormation = false;
-                }
+                else if (entry.Mode == AirWingmanMode.LobotomizedFollow && pkg.Flight.OffPlace(a) > FormationInSlotToleranceM)
+                    allInFormation = false;
             }
         }
 
@@ -1400,13 +1399,10 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         {
             shouldRtb = m.Phase == WarAirPhase.Rtb ||
                 missionExpired ||
-                leadBingo ||
+                anyBingo ||
+                pkg.GaveUp ||
                 (anyCombatShip && allCombatWinchester);
         }
-
-        bool anyTargetInArea = false;
-        if (pkg.OwnerHq != null && distToTarget <= pkg.Shape.TargetScanRangeM)
-            anyTargetInArea = HasTrackedHostileNear(pkg.OwnerHq, m.TargetX, m.TargetZ, pkg.Shape.EngageZoneRadiusM * 1.4f, pkg.Shape.Kind);
 
         bool hasPending = pkg.PendingSpawns.Count > 0 || pkg.PendingBinds.Count > 0 ||
             pkg.PendingAirborneCount > 0 || pkg.PendingAssaultCount > 0;
@@ -1418,7 +1414,6 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
             distToTarget,
             pkg.Shape.EngageZoneRadiusM,
             anyEngaging,
-            anyTargetInArea,
             shouldRtb,
             allInFormation,
             elapsedReal,
@@ -1463,264 +1458,334 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         }
     }
 
+    private static bool AnyTargetGone(RuntimePackage pkg)
+    {
+        for (int i = 0; i < pkg.Ships.Count; i++)
+            if (AirLobotomyBridge.TryGet(pkg.Ships[i].Id, out AirUnitLobotomyEntry entry) &&
+                entry.Mode == AirWingmanMode.Engaging && entry.AssignedTargetId.IsValid && !HasLiveAssignedTarget(entry.AssignedTargetId))
+                return true;
+        return false;
+    }
+
+    /// <summary>Decides whether the flight fights, and who goes for whom. Everyone without a target stays in formation.</summary>
     private void RunTargetAllocation(RuntimePackage pkg, float nowReal, float dt)
     {
-        if (pkg.Ships.Count == 0 || pkg.OwnerHq == null) return;
+        if (pkg.OwnerHq == null) return;
+        CollectAttackers(pkg);
+        int fighters = CollectTargets(pkg);
 
-        WarAirPackage m = pkg.Model;
-        float distLeadToTarget = Scalar.Distance2D(m.X, m.Z, m.TargetX, m.TargetZ);
-        if (distLeadToTarget > pkg.Shape.TargetScanRangeM && m.Phase != WarAirPhase.Engaging)
-            return;
-
-        // 1. Collect up to 16 HQ-tracked enemy units near target area / package lead.
-        targetCandScratch.Clear();
-        targetUnitScratch.Clear();
-        Dictionary<PersistentID, TrackingInfo> db = pkg.OwnerHq.trackingDatabase;
-        if (db == null || db.Count == 0) return;
-
-        float searchRad = pkg.Shape.TargetScanRangeM;
-        float searchRadSq = searchRad * searchRad;
-
-        foreach (KeyValuePair<PersistentID, TrackingInfo> kv in db)
-        {
-            if (targetCandScratch.Count >= TargetAllocator.MaxTargets) break;
-            TrackingInfo ti = kv.Value;
-            if (ti == null || !ti.TryGetUnit(out Unit u) || u == null || u.disabled || u.NetworkHQ == pkg.OwnerHq)
-                continue;
-            if (u is Missile) continue;
-
-            GlobalPosition up = ti.lastKnownPosition;
-            if (!float.IsFinite(up.x) || !float.IsFinite(up.z)) continue;
-
-            float dLeadSq = Scalar.Distance2DSquared(up.x, up.z, m.X, m.Z);
-            float dTgtSq = Scalar.Distance2DSquared(up.x, up.z, m.TargetX, m.TargetZ);
-            if (dLeadSq > searchRadSq && dTgtSq > searchRadSq) continue;
-
-            bool isAir = u is Aircraft;
-            bool isShip = u is Ship;
-            bool isRadarOrSam = u.HasRadarEmission() || (u.definition != null && (u.definition.typeIdentity.radar >= 0.4f || u.definition.roleIdentity.antiAir >= 0.45f));
-            bool isGround = u is GroundVehicle || u is Building;
-            float threat = u.definition != null ? u.definition.roleIdentity.antiAir + u.definition.typeIdentity.strategic : 0.2f;
-
-            // Quick role pre-filter so CAP slots don't fill with trucks and CAS slots don't fill with distant fighters.
-            if (pkg.Shape.Kind == WarAirPackageKind.CapSweep && !isAir) continue;
-            if ((pkg.Shape.Kind == WarAirPackageKind.CasStrike || pkg.Shape.Kind == WarAirPackageKind.HeloAttack) &&
-                !pkg.Shape.HasSplitEscort && isAir)
-                continue;
-
-            targetUnitScratch.Add(u);
-            targetCandScratch.Add(new WarAirTargetCandidate(
-                unchecked((int)u.persistentID.Id),
-                up.x, up.y, up.z,
-                isAir, isRadarOrSam, isGround, isShip, threat, alive: true));
-        }
-
-        if (targetCandScratch.Count == 0)
-            return;
-
-        // 2. Build ship queries for alive non-transport combat ships.
         shipQueryScratch.Clear();
+        int targets = targetCandScratch.Count;
         for (int i = 0; i < pkg.Ships.Count && shipQueryScratch.Count < 6; i++)
         {
             ShipSlot s = pkg.Ships[i];
-            if (s.IsAssaultTransport || s.Aircraft == null || s.Aircraft.disabled) continue;
-            GlobalPosition sp = s.Aircraft.GlobalPosition();
-            AircraftDefinition def = s.Aircraft.definition;
-            bool canAir = def != null && def.roleIdentity.antiAir >= 0.25f;
-            bool canGround = def == null || def.roleIdentity.antiSurface >= 0.20f || !canAir;
-            bool canRadar = def != null && (def.roleIdentity.antiRadar >= 0.20f || def.roleIdentity.antiSurface >= 0.25f);
-            shipQueryScratch.Add(new WarAirShipQuery(
-                unchecked((int)s.Id.Id),
-                sp.x, sp.y, sp.z,
-                s.MaxWeaponRangeM,
-                s.IsEscort,
-                canAir,
-                canGround,
-                canRadar));
+            if (!CanFight(s)) continue;
+            GlobalPosition at = s.Aircraft.GlobalPosition();
+            for (int t = 0; t < targets; t++)
+                reachScratch[shipQueryScratch.Count * targets + t] = Reach(s.Aircraft, targetUnitScratch[t], targetCandScratch[t].IsAir, pkg.Shape.IsRotary);
+            shipQueryScratch.Add(new WarAirShipQuery(at.x, at.y, at.z, s.IsEscort));
         }
 
-        if (shipQueryScratch.Count == 0) return;
+        WarAirPackageKind kind = pkg.Shape.Kind;
+        pkg.Sent = Math.Max(pkg.Sent, shipQueryScratch.Count);
+        pkg.GaveUp |= WarAirDoctrine.GivesUp(pkg.Sent, shipQueryScratch.Count, fighters);
+        pkg.StrikersIn = !pkg.GaveUp && WarAirDoctrine.CommitElement(kind, shipQueryScratch, targetCandScratch, reachScratch, escorts: false, pkg.StrikersIn);
+        pkg.EscortsIn = !pkg.GaveUp && WarAirDoctrine.CommitElement(kind, shipQueryScratch, targetCandScratch, reachScratch, escorts: true, pkg.EscortsIn);
+        bool fight = pkg.StrikersIn || pkg.EscortsIn;
+        if (fight)
+            WarAirDoctrine.PlanTargetSpread(kind, shipQueryScratch, targetCandScratch, pkg.AllocCurrentIds, pkg.AllocLostTimers, dt, pkg.AllocResultIds, reachScratch);
 
-        WarAirDoctrine.PlanTargetSpread(
-            pkg.Shape.Kind,
-            shipQueryScratch,
-            targetCandScratch,
-            pkg.AllocCurrentIds,
-            pkg.AllocLostTimers,
-            dt,
-            pkg.AllocResultIds);
-
-        // 3. Apply spread targets to AirLobotomyBridge and wake wingmen within 1.15x weapon range.
-        int queryIdx = 0;
-        for (int i = 0; i < pkg.Ships.Count && queryIdx < shipQueryScratch.Count; i++)
+        for (int i = 0, q = 0; i < pkg.Ships.Count && q < shipQueryScratch.Count; i++)
         {
             ShipSlot s = pkg.Ships[i];
-            if (s.IsAssaultTransport || s.Aircraft == null || s.Aircraft.disabled) continue;
-
-            int assignedIntId = pkg.AllocResultIds[queryIdx];
-            pkg.AllocCurrentIds[queryIdx] = assignedIntId;
-            queryIdx++;
-
-            Unit targetUnit = FindTargetByIntId(targetUnitScratch, assignedIntId);
-            PersistentID assignedPid = targetUnit != null ? targetUnit.persistentID : PersistentID.None;
-
-            bool hasMissileWarn = HasMissileAlert(s.Aircraft);
-            float distToAssigned = targetUnit != null
-                ? FastMath.Distance(s.Aircraft.GlobalPosition(), targetUnit.GlobalPosition())
-                : float.PositiveInfinity;
-
-            if (i == 0)
+            if (!CanFight(s)) continue;
+            int id = fight ? pkg.AllocResultIds[q] : 0;
+            pkg.AllocCurrentIds[q++] = id;
+            if (!AirLobotomyBridge.TryGet(s.Id, out AirUnitLobotomyEntry entry)) continue;
+            Unit target = FindTargetByIntId(targetUnitScratch, id);
+            if (target == null)
             {
-                // PackageLead: push spread target if idle so lead also cooperates with flight spread.
-                if (targetUnit != null)
-                    PushTargetToCombatState(s.Aircraft, pkg.OwnerHq, targetUnit, onlyIfIdle: true);
+                if (!entry.AssignedTargetId.IsValid) continue;
+                entry.AssignedTargetId = PersistentID.None;
+                entry.WakeUntilTime = nowReal;
+                AirLobotomyBridge.SetEntry(s.Id, entry);
                 continue;
             }
-
-            if (!s.AirborneConfirmed) continue;
-
-            bool alreadyEngaging = AirLobotomyBridge.TryGet(s.Id, out AirUnitLobotomyEntry existing) &&
-                existing.Mode == AirWingmanMode.Engaging;
-            float wakeUntil = alreadyEngaging ? existing.WakeUntilTime : 0f;
-
-            bool shouldEngage = WarAirDoctrine.ShouldWakeWingmanToEngage(
-                hasMissileWarn,
-                targetUnit != null && !targetUnit.disabled,
-                distToAssigned,
-                s.MaxWeaponRangeM,
-                pkg.Shape.IsRotary,
-                alreadyEngaging,
-                nowReal,
-                wakeUntil);
-
-            if (shouldEngage)
-            {
-                AirLobotomyBridge.WakeToEngage(s.Id, WarAirDoctrine.WingmanWakeHoldSeconds, nowReal, assignedPid);
-                if (targetUnit != null)
-                    PushTargetToCombatState(s.Aircraft, pkg.OwnerHq, targetUnit, onlyIfIdle: false);
-            }
-            else if (alreadyEngaging && nowReal >= wakeUntil && !hasMissileWarn)
-            {
-                // Keep HeloAirAssault escort gunships awake in LZ orbit while covering an active drop.
-                if (pkg.Shape.Kind == WarAirPackageKind.HeloAirAssault && s.IsEscort && IsAssaultPackageCoveringLz(pkg))
-                    continue;
-                existing.Mode = AirWingmanMode.LobotomizedFollow;
-                existing.AssignedTargetId = assignedPid;
-                AirLobotomyBridge.SetEntry(s.Id, existing);
-            }
+            bool changed = entry.Mode != AirWingmanMode.Engaging || entry.AssignedTargetId != target.persistentID;
+            entry.Mode = AirWingmanMode.Engaging;
+            entry.AssignedTargetId = target.persistentID;
+            entry.WakeUntilTime = nowReal + EngageHoldSeconds;
+            AirLobotomyBridge.SetEntry(s.Id, entry);
+            if (changed) TakeTarget(s.Aircraft);
         }
     }
 
-    private void UpdateBridgeEntriesForPackage(RuntimePackage pkg, float nowReal)
+    private static bool CanFight(in ShipSlot s) =>
+        !s.IsAssaultTransport && s.AirborneConfirmed && s.Aircraft != null && !s.Aircraft.disabled && InCombatState(s.Aircraft) &&
+        !(AirLobotomyBridge.TryGet(s.Id, out AirUnitLobotomyEntry entry) && entry.Mode == AirWingmanMode.Rtb);
+
+    private static bool InCombatState(Aircraft a) =>
+        a.pilots.Length > 0 && a.pilots[0] != null && (a.pilots[0].currentState is AIPilotCombatModes || a.pilots[0].currentState is AIHeloCombatState);
+
+    /// <summary>The game looks for a target every five seconds; one the flight hands out counts at once.</summary>
+    private static void TakeTarget(Aircraft a)
     {
-        if (pkg.Ships.Count == 0) return;
+        if (a.pilots[0].currentState is AIPilotCombatModes plane) plane.AssessHQTargets();
+        else if (a.pilots[0].currentState is AIHeloCombatState helo) helo.AssessHQTargets();
+    }
 
-        ShipSlot leadSlot = pkg.Ships[0];
-        Aircraft lead = leadSlot.Aircraft;
-        if (lead == null || lead.disabled) return;
-
-        Vec3 leadPos = lead.GlobalPosition().ToVec3();
-        Rigidbody leadRb = lead.CockpitRB();
-        Vec3 leadVel = leadRb != null ? leadRb.linearVelocity.ToVec3() : lead.transform.forward.ToVec3() * ComputeCruiseSpeed(lead.definition, pkg.Shape.IsRotary);
-        Vec3 leadFwd = lead.transform.forward.ToVec3();
-        float leadBankDeg = ComputeBankDeg(lead);
-        bool packageRtb = pkg.Model.Phase == WarAirPhase.Rtb;
-        bool assaultCoveringLz = pkg.Shape.Kind == WarAirPackageKind.HeloAirAssault &&
-            !packageRtb && IsAssaultPackageCoveringLz(pkg);
-
+    /// <summary>Whoever has a missile on the way to one of us, or sits behind one of us.</summary>
+    private void CollectAttackers(RuntimePackage pkg)
+    {
+        attackersScratch.Clear();
         for (int i = 0; i < pkg.Ships.Count; i++)
         {
-            ShipSlot s = pkg.Ships[i];
-            Aircraft a = s.Aircraft;
-            if (a == null || a.disabled || !s.Id.IsValid) continue;
+            Aircraft a = pkg.Ships[i].Aircraft;
+            foreach (Missile m in a.GetMissileWarningSystem().knownMissiles)
+                if (m != null && m.owner != null) attackersScratch.Add(m.owner);
+            Aircraft gunner = PilotTierState.Of(a)?.Gunner;
+            if (gunner != null) attackersScratch.Add(gunner);
+        }
+    }
 
-            // Assault transports are driven by AirAssaultController's WarAssaultPilotState, never lobotomized.
-            if (s.IsAssaultTransport)
-                continue;
+    /// <summary>The sixteen most worthwhile enemies the side knows of near the flight or its target. Returns how many fighters are near.</summary>
+    private int CollectTargets(RuntimePackage pkg)
+    {
+        targetCandScratch.Clear();
+        targetUnitScratch.Clear();
+        WarAirPackage m = pkg.Model;
+        WarAirPackageKind kind = pkg.Shape.Kind;
+        bool sweep = kind == WarAirPackageKind.CapSweep;
+        // Fighters look round themselves as well; everyone else keeps their mind on the target until they are there.
+        bool lookAround = sweep || m.Phase != WarAirPhase.Ingress;
+        // A fight stays where it began: who runs is let go, so that the flight keeps together.
+        Vec3 area = m.Phase == WarAirPhase.Engaging && kind != WarAirPackageKind.HeloAirAssault ? pkg.Hold : new Vec3(m.X, 0f, m.Z);
+        float scan = pkg.Shape.TargetScanRangeM, best = float.MaxValue;
+        float zone = lookAround || kind == WarAirPackageKind.Sead ? scan : pkg.Shape.EngageZoneRadiusM * 1.6f;
+        int danger = DangerFor(pkg), fighters = 0;
+        pkg.Quarry = null;
+        foreach (TrackingInfo seen in pkg.OwnerHq.trackingDatabase.Values)
+        {
+            if (seen == null || !seen.TryGetUnit(out Unit u) || u == null || u.disabled || u is Missile ||
+                u.NetworkHQ == null || u.NetworkHQ == pkg.OwnerHq) continue;
+            GlobalPosition at = seen.lastKnownPosition;
+            float away = Scalar.Distance2D(at.x, at.z, area.X, area.Z);
+            bool air = u is Aircraft && u.radarAlt > 10f;
+            float antiAir = u.definition.roleIdentity.antiAir;
+            bool fighter = air && antiAir >= FighterAntiAir;
+            if (fighter && away < FighterNearM) fighters++;
+            bool attacking = attackersScratch.Contains(u) || fighter && Scalar.Distance2D(at.x, at.z, m.X, m.Z) < FighterCloseM;
+            if (sweep && !air) continue;
+            if (!attacking && !(lookAround && away < scan) && Scalar.Distance2D(at.x, at.z, m.TargetX, m.TargetZ) > zone) continue;
 
-            bool hasPrev = AirLobotomyBridge.TryGet(s.Id, out AirUnitLobotomyEntry entry);
-            entry.PackageId = pkg.Model.Id;
-            entry.IsRotary = pkg.Shape.IsRotary;
-            entry.LeaderId = leadSlot.Id;
+            bool covered = false;
+            for (int i = 0; i < danger && !covered; i++) covered = dangerScratch[i].Holds(new Vec3(at.x, 0f, at.z));
+            if (covered && air && !attacking) continue;   // no chase into their air defences
 
-            if (i == 0)
-            {
-                entry.Mode = packageRtb ? AirWingmanMode.Rtb : AirWingmanMode.PackageLead;
-                entry.SlotWorldPos = leadPos.ToUnity();
-                entry.SlotVelocity = leadVel.ToUnity();
-                entry.SlotUpdatedAt = nowReal;
-                entry.TargetAltitudeM = pkg.Model.AltitudeM;
-                AirLobotomyBridge.SetEntry(s.Id, entry);
-                liveBridgeIdsScratch.Add(s.Id);
-                continue;
-            }
+            var candidate = new WarAirTargetCandidate(unchecked((int)u.persistentID.Id), at.x, at.y, at.z, air,
+                isRadarOrSam: u.HasRadarEmission(), isGround: !air && !(u is Ship), isShip: u is Ship,
+                threatScore: antiAir + u.definition.typeIdentity.strategic, alive: true, attacking: attacking);
+            float rank = away * WarAirDoctrine.ComputeTargetBias(kind, isEscort: false, candidate) *
+                (covered && kind != WarAirPackageKind.Sead ? 2f : 1f);
 
-            // Wingmen still taking off from airbase stay completely in native taxi/takeoff until > 60m AGL.
-            if (!s.AirborneConfirmed)
-                continue;
-
-            bool missileWarn = HasMissileAlert(a);
-            if (missileWarn)
+            int place = targetCandScratch.Count;
+            if (place < TargetAllocator.MaxTargets)
             {
-                entry.Mode = AirWingmanMode.Engaging;
-                entry.WakeUntilTime = MathF.Max(entry.WakeUntilTime, nowReal + WarAirDoctrine.WingmanWakeHoldSeconds);
-            }
-            else if (packageRtb || (hasPrev && entry.Mode == AirWingmanMode.Rtb))
-            {
-                entry.Mode = AirWingmanMode.Rtb;
-            }
-            else if (assaultCoveringLz && s.IsEscort)
-            {
-                // Wake escort gunships out of LobotomizedFollow into Engaging/overhead LZ orbit when
-                // within 3 km of the LZ or while transports slow to hover/land.
-                entry.Mode = AirWingmanMode.Engaging;
-                entry.WakeUntilTime = MathF.Max(entry.WakeUntilTime, nowReal + 8f);
-            }
-            else if (hasPrev && entry.Mode == AirWingmanMode.Engaging)
-            {
-                if (nowReal >= entry.WakeUntilTime && !HasLiveAssignedTarget(entry.AssignedTargetId))
-                    entry.Mode = AirWingmanMode.LobotomizedFollow;
+                targetCandScratch.Add(candidate);
+                targetUnitScratch.Add(u);
             }
             else
             {
-                entry.Mode = AirWingmanMode.LobotomizedFollow;
+                place = 0;
+                for (int i = 1; i < TargetAllocator.MaxTargets; i++)
+                    if (targetRankScratch[i] > targetRankScratch[place]) place = i;
+                if (rank >= targetRankScratch[place]) continue;
+                targetCandScratch[place] = candidate;
+                targetUnitScratch[place] = u;
             }
-
-            WarAirDoctrine.ComputeFormationSlotPose(
-                formationCatalog,
-                pkg.Shape,
-                i,
-                leadPos,
-                leadVel,
-                leadFwd,
-                leadBankDeg,
-                groundY: 0f,
-                out Vec3 probePos,
-                out _,
-                out _);
-
-            float slotGroundY = TerrainProbe.GroundY(probePos);
-            WarAirDoctrine.ComputeFormationSlotPose(
-                formationCatalog,
-                pkg.Shape,
-                i,
-                leadPos,
-                leadVel,
-                leadFwd,
-                leadBankDeg,
-                slotGroundY,
-                out Vec3 slotPos,
-                out Vec3 slotVel,
-                out float targetAltM);
-
-            entry.SlotWorldPos = slotPos.ToUnity();
-            entry.SlotVelocity = slotVel.ToUnity();
-            entry.SlotUpdatedAt = nowReal;
-            entry.TargetAltitudeM = targetAltM;
-
-            AirLobotomyBridge.SetEntry(s.Id, entry);
-            liveBridgeIdsScratch.Add(s.Id);
+            targetRankScratch[place] = rank;
+            if (rank >= best || !WarAirDoctrine.IsMissionTarget(kind, candidate)) continue;
+            best = rank;
+            pkg.Quarry = new Vec3(at.x, at.y, at.z);
         }
+        return fighters;
+    }
+
+    /// <summary>The air defences the side knows of, as circles at the flight's own height.</summary>
+    private int DangerFor(RuntimePackage pkg)
+    {
+        ThreatPictureService picture = ThreatPictureService.Active;
+        if (picture == null || pkg.OwnerHq == null) return 0;
+        int rings = picture.CopyAirDefence(pkg.OwnerHq.GetInstanceID(), ringScratch), count = 0;
+        for (int i = 0; i < rings; i++)
+        {
+            if (ringScratch[i].Kind == AirDefenceKind.Sensor) continue;
+            float radius = ringScratch[i].EffectiveRadius(pkg.Model.AltitudeM) * RingMargin;
+            if (radius > 0f) dangerScratch[count++] = new DangerCircle(ringScratch[i].X, ringScratch[i].Z, radius);
+        }
+        return count;
+    }
+
+    /// <summary>How near this enemy has to come before the aircraft goes for it; 0 when it carries nothing that hurts it.</summary>
+    private static float Reach(Aircraft a, Unit target, bool air, bool rotary)
+    {
+        TrackingInfo seen = a.NetworkHQ.GetTrackingData(target.persistentID);
+        if (seen == null) return 0f;
+        WeaponStation station = BestStation(a, seen, out _, out bool waiting);
+        // Enough missiles are on their way to it already: whoever is near stays on it, but nobody has to be sent.
+        if (station == null) return waiting ? WarAirDoctrine.CommitRange(air, rotary, 0f) : 0f;
+        // A helicopter out of missiles does not circle something that shoots back.
+        if (rotary && station.WeaponInfo.gun && target.definition.roleIdentity.antiAir > GunRunAntiAir) return 0f;
+        return WarAirDoctrine.CommitRange(air, rotary, station.WeaponInfo.targetRequirements.maxRange);
+    }
+
+    /// <summary>The game's own judgement of which weapon suits a target, whatever the distance.</summary>
+    internal static WeaponStation BestStation(Aircraft a, TrackingInfo seen, out float opportunity, out bool waiting)
+    {
+        WeaponStation best = null;
+        opportunity = 0f;
+        waiting = false;
+        for (int i = 0; i < a.weaponStations.Count; i++)
+        {
+            WeaponStation station = a.weaponStations[i];
+            if (station == null || station.Ammo <= 0 || station.Cargo || station.WeaponInfo == null ||
+                station.WeaponInfo.energy && a.GetPowerSupply().GetCharge() < 0.6f) continue;
+            float score = CombatAI.AnalyzeTarget(station, a, seen, out bool enough, 0f, -1f, 100f).opportunity;
+            waiting |= enough;
+            if (score <= opportunity) continue;
+            opportunity = score;
+            best = station;
+        }
+        return best;
+    }
+
+    /// <summary>Everyone's place and mode, and where the formation goes.</summary>
+    private void UpdateBridgeEntriesForPackage(RuntimePackage pkg, float nowReal)
+    {
+        if (pkg.Ships.Count == 0) return;
+        WarAirPackage m = pkg.Model;
+        float widest = 0f;
+        Aircraft transport = null;
+        for (int i = 0; i < pkg.Ships.Count; i++)
+        {
+            Aircraft a = pkg.Ships[i].Aircraft;
+            widest = MathF.Max(widest, a.maxRadius);
+            if (transport == null && pkg.Ships[i].IsAssaultTransport) transport = a;
+        }
+
+        bool home = m.Phase == WarAirPhase.Rtb;
+        bool spread = !home && m.Phase != WarAirPhase.Launching &&
+            Scalar.Distance2D(m.X, m.Z, m.TargetX, m.TargetZ) < pkg.Shape.TargetScanRangeM;
+        if (pkg.Flight == null)
+            pkg.Flight = new AirFlight(WarAirDoctrine.FlightShape(formationCatalog, pkg.Shape, spread, widest), pkg.Shape.IsRotary);
+        else if (spread != pkg.Spread)
+            pkg.Flight.SetShape(WarAirDoctrine.FlightShape(formationCatalog, pkg.Shape, spread, widest));
+        pkg.Spread = spread;
+        AirFlight flight = pkg.Flight;
+        flight.FormOn(transport);
+
+        bool cover = transport != null && !home && IsAssaultPackageCoveringLz(pkg);
+        int place = 0;
+        for (int i = 0; i < pkg.Ships.Count; i++)
+        {
+            ShipSlot s = pkg.Ships[i];
+            // AirAssaultController flies the transports.
+            if (s.IsAssaultTransport || !s.Id.IsValid) continue;
+            bool flying = false;
+            // Whoever is still taking off is left to the game until it is clear of the ground.
+            if (s.AirborneConfirmed)
+            {
+                AirLobotomyBridge.TryGet(s.Id, out AirUnitLobotomyEntry entry);
+                entry.Flight = flight;
+                if (cover)
+                {
+                    entry.Mode = AirWingmanMode.Engaging;
+                    entry.WakeUntilTime = MathF.Max(entry.WakeUntilTime, nowReal + LzCoverSeconds);
+                }
+                else if (entry.Mode != AirWingmanMode.Rtb && (entry.Mode != AirWingmanMode.Engaging || nowReal >= entry.WakeUntilTime))
+                {
+                    entry.Mode = AirWingmanMode.LobotomizedFollow;
+                    entry.AssignedTargetId = PersistentID.None;
+                }
+                AirLobotomyBridge.SetEntry(s.Id, entry);
+                liveBridgeIdsScratch.Add(s.Id);
+                flying = entry.Mode == AirWingmanMode.LobotomizedFollow && InCombatState(s.Aircraft) &&
+                    (pkg.Shape.IsRotary || s.Aircraft.radarAlt > ClimbOutM || !float.IsInfinity(flight.OffPlace(s.Aircraft)));
+            }
+            flight.Seat(place++, s.Aircraft, flying);
+        }
+        flight.Trim(place);
+        if (place > 0 && transport == null) OrderFlight(pkg);
+    }
+
+    private bool WaitsForSead(RuntimePackage pkg)
+    {
+        if (Time.timeSinceLevelLoad - pkg.CreatedAtRealtime > WaitForSeadSeconds) return false;
+        for (int i = 0; i < packages.Count; i++)
+        {
+            WarAirPackage other = packages[i].Model;
+            if (other.Kind == WarAirPackageKind.Sead && packages[i].OwnerHq == pkg.OwnerHq && other.Phase != WarAirPhase.Rtb && other.AliveCount > 0 &&
+                Scalar.Distance2D(other.TargetX, other.TargetZ, pkg.Model.TargetX, pkg.Model.TargetZ) < pkg.Shape.EngageZoneRadiusM) return true;
+        }
+        return false;
+    }
+
+    private void OrderFlight(RuntimePackage pkg)
+    {
+        WarAirPackage m = pkg.Model;
+        AirFlight flight = pkg.Flight;
+        bool rotary = pkg.Shape.IsRotary;
+        Aircraft lead = pkg.Ships[0].Aircraft;
+        Vec3 at = flight.Formed ? flight.At : lead.GlobalPosition().ToVec3();
+        var home = new Vec3(pkg.HomeX, 0f, pkg.HomeZ);
+        var order = new FlightOrder { AltitudeM = m.AltitudeM, PaceMps = flight.Pace(), RadiusM = pkg.Shape.OrbitRadiusM };
+        if (m.Phase == WarAirPhase.Engaging) pkg.RegroupUntil = Time.timeSinceLevelLoad + RegroupSeconds;
+        bool regroup = m.Phase == WarAirPhase.Rejoining && Time.timeSinceLevelLoad < pkg.RegroupUntil;
+        if (m.Phase != WarAirPhase.Engaging && !regroup) pkg.Hold = at;
+        switch (m.Phase)
+        {
+            case WarAirPhase.Launching:
+                AirStationPolicy.ComputeIngressWaypoint(pkg.HomeX, pkg.HomeZ, m.TargetX, m.TargetZ,
+                    rotary ? WarAirDoctrine.RallyStandoffRotaryM : WarAirDoctrine.RallyStandoffFixedM, out float rallyX, out float rallyZ);
+                order.Point = new Vec3(rallyX, 0f, rallyZ);
+                order.RadiusM = rotary ? WarAirDoctrine.RallyOrbitRadiusRotaryM : WarAirDoctrine.RallyOrbitRadiusFixedM;
+                break;
+            case WarAirPhase.Rtb:
+                Airbase nearest = pkg.OwnerHq != null ? pkg.OwnerHq.GetNearestAirbase(lead.transform.position) : null;
+                order.Point = nearest != null && nearest.center != null ? nearest.center.GlobalPosition().ToVec3() : home;
+                order.RadiusM = rotary ? WarAirDoctrine.RallyOrbitRadiusRotaryM : WarAirDoctrine.RallyOrbitRadiusFixedM;
+                break;
+            case WarAirPhase.Engaging:
+            case WarAirPhase.Rejoining when regroup:
+                order.Point = pkg.Hold;
+                break;
+            default:
+                order.Point = pkg.Quarry ?? new Vec3(m.TargetX, 0f, m.TargetZ);
+                if (m.Phase == WarAirPhase.Ingress || pkg.Quarry.HasValue) order.RadiusM = 0f;
+                break;
+        }
+
+        if (rotary && pkg.Spread) order.AltitudeM = HeloRunInM;   // hugs the ground where somebody may shoot
+        int danger = DangerFor(pkg);
+        if (m.Phase == WarAirPhase.Ingress || m.Phase == WarAirPhase.OnStation || m.Phase == WarAirPhase.Rejoining)
+        {
+            // Fighters and SAM hunters stay out of the enemy's air defences, and strikers do as long as somebody is
+            // hunting there. Strikers that have to go in go in low.
+            if (pkg.Shape.Kind == WarAirPackageKind.CapSweep || pkg.Shape.Kind == WarAirPackageKind.Sead || WaitsForSead(pkg))
+            {
+                Vec3 outside = FlightPath.Outside(order.Point, home, dangerScratch, danger);
+                if (outside.X != order.Point.X || outside.Z != order.Point.Z) order.RadiusM = pkg.Shape.OrbitRadiusM;
+                order.Point = outside;
+            }
+            else if (!rotary)
+                for (int i = 0; i < danger; i++)
+                    if (dangerScratch[i].Holds(order.Point) &&
+                        Scalar.Distance2D(at.X, at.Z, dangerScratch[i].X, dangerScratch[i].Z) < dangerScratch[i].Radius + LowRunInM)
+                        order.AltitudeM = LowRunAltitudeM;
+        }
+        order.Point = FlightPath.Around(at, order.Point, dangerScratch, danger, ref pkg.WaySide);
+        if (pkg.WaySide != 0) order.RadiusM = 0f;
+        flight.Order = order;
     }
 
     private static bool TryGetAssaultEscortIndex(RuntimePackage pkg, PersistentID shipId, out int escortIndex)
@@ -1852,14 +1917,13 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         if (aircraft == null || aircraft.disabled || !aircraft.persistentID.IsValid) return;
         if (packageByUnit.ContainsKey(aircraft.persistentID)) return;
 
-        float maxRange = ComputeMaxWeaponRange(aircraft, pkg.Shape.IsRotary);
+        PilotTierState.Set(aircraft, PilotTiers.Roll(aircraft.persistentID.Id, leader: pkg.Ships.Count == 0, aircraft.skill), always: false);
         pkg.Ships.Add(new ShipSlot
         {
             Id = aircraft.persistentID,
             Aircraft = aircraft,
             IsEscort = isEscort,
             IsAssaultTransport = isAssaultTransport,
-            MaxWeaponRangeM = maxRange,
             AirborneConfirmed = airborneConfirmed || IsAirborneAboveFloor(aircraft),
         });
         packageByUnit[aircraft.persistentID] = pkg;
@@ -2018,6 +2082,14 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         return bestIdx >= 0 && bestIdx < cachedAirframes.Count ? cachedAirframes[bestIdx].Def : null;
     }
 
+    /// <summary>What the side's own commander sends out. A player may still order SEAD flown with whatever there is.</summary>
+    private bool CanFly(FactionHQ hq, WarAirPackageKind kind)
+    {
+        AircraftDefinition def = SelectAirframeForPackage(hq, null, kind, escortRole: false, 2, playerOrdered: false);
+        if (def == null || GetSpendableSupply(hq, def, playerOrdered: false) < 2) return false;
+        return kind != WarAirPackageKind.Sead || cachedAirframes.Exists(m => m.Def == def && m.HasJammerOrArm) || def.roleIdentity.antiRadar >= SeadAntiRadar;
+    }
+
     private void CountReadyAirframes(FactionHQ hq, bool reserveForPlayers, out int fixedReady, out int rotaryReady)
     {
         fixedReady = 0;
@@ -2056,21 +2128,18 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         WarSideMap sideMap,
         IReadOnlyList<Unit> liveUnits,
         out int activePackages,
-        out int totalActiveAiAircraft,
-        out int activeCapPackages)
+        out int totalActiveAiAircraft)
     {
         activePackages = 0;
-        activeCapPackages = 0;
         int packageLiveShips = 0;
         int pendingPackageShips = 0;
         for (int i = 0; i < packages.Count; i++)
         {
             RuntimePackage p = packages[i];
-            if (p == null || p.Model == null || p.Model.Side != side) continue;
+            if (p == null || p.Model == null || p.Stray || p.Model.Side != side) continue;
             activePackages++;
             packageLiveShips += p.Ships.Count;
             pendingPackageShips += p.PendingSpawns.Count + p.PendingBinds.Count + p.PendingAirborneCount + p.PendingAssaultCount;
-            if (p.Model.Kind == WarAirPackageKind.CapSweep) activeCapPackages++;
         }
 
         int liveSideAiAircraft = 0;
@@ -2280,120 +2349,27 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         return st is AIPilotCombatModes || st is AIHeloCombatState;
     }
 
-    private static bool HasMissileAlert(Aircraft a)
-    {
-        if (a == null) return false;
-        MissileWarning mw = a.GetMissileWarningSystem();
-        if (mw == null) return false;
-        return mw.IsWarning() || (mw.knownMissiles != null && mw.knownMissiles.Count > 0);
-    }
-
+    /// <summary>Anything left worth staying for. A gun alone is not, unless that is all it came with.</summary>
     private static bool HasCombatAmmo(Aircraft a)
     {
-        if (a == null || a.weaponStations == null || a.weaponStations.Count == 0)
-            return true;
-        for (int i = 0; i < a.weaponStations.Count; i++)
+        if (a.weaponStations.Count == 0) return true;
+        bool onlyGuns = true, gunRounds = false;
+        foreach (WeaponStation ws in a.weaponStations)
         {
-            WeaponStation ws = a.weaponStations[i];
             if (ws == null || ws.Cargo || ws.WeaponInfo == null) continue;
-            if (ws.WeaponInfo.troops || ws.WeaponInfo.cargo || ws.WeaponInfo.rearmGround ||
-                ws.WeaponInfo.rearmShip || ws.WeaponInfo.sling || ws.WeaponInfo.mountedUnit)
-                continue;
-            if (ws.Ammo > 0) return true;
+            WeaponInfo info = ws.WeaponInfo;
+            if (info.troops || info.cargo || info.rearmGround || info.rearmShip || info.sling || info.mountedUnit || info.jammer) continue;
+            if (info.gun) gunRounds |= ws.Ammo > 0;
+            else if (ws.Ammo > 0) return true;
+            else onlyGuns = false;
         }
-        return false;
+        return onlyGuns && gunRounds;
     }
 
     private static bool HasLiveAssignedTarget(PersistentID targetId)
     {
         if (!targetId.IsValid) return false;
         return UnitRegistry.TryGetUnit(targetId, out Unit u) && u != null && !u.disabled;
-    }
-
-    private static void PushTargetToCombatState(Aircraft a, FactionHQ hq, Unit target, bool onlyIfIdle)
-    {
-        if (a == null || target == null || target.disabled || a.pilots == null || a.pilots.Length == 0)
-            return;
-        Pilot pilot = a.pilots[0];
-        if (pilot == null || pilot.dead || pilot.playerControlled) return;
-
-        if (pilot.currentState is AIPilotCombatModes fw)
-        {
-            if (onlyIfIdle && fw.currentTarget != null && !fw.currentTarget.disabled)
-                return;
-            fw.currentTarget = target;
-            if (hq != null) fw.currentTargetTracking = hq.GetTrackingData(target.persistentID);
-            WeaponStation bestWs = SelectArmedStationForTarget(a, target);
-            if (bestWs != null && bestWs.WeaponInfo != null)
-            {
-                if (a.weaponManager != null) a.weaponManager.currentWeaponStation = bestWs;
-                fw.currentWeaponInfo = bestWs.WeaponInfo;
-            }
-            pilot.flightInfo.EnemyContact = true;
-            if (a.weaponManager != null)
-            {
-                a.weaponManager.ClearTargetList();
-                a.weaponManager.AddTargetList(target);
-            }
-        }
-        else if (pilot.currentState is AIHeloCombatState helo)
-        {
-            if (onlyIfIdle && helo.currentTarget != null && !helo.currentTarget.disabled)
-                return;
-            helo.currentTarget = target;
-            WeaponStation bestWs = SelectArmedStationForTarget(a, target);
-            if (bestWs != null && bestWs.WeaponInfo != null)
-            {
-                if (a.weaponManager != null) a.weaponManager.currentWeaponStation = bestWs;
-                helo.currentWeaponInfo = bestWs.WeaponInfo;
-            }
-            pilot.flightInfo.EnemyContact = true;
-            if (a.weaponManager != null)
-            {
-                a.weaponManager.ClearTargetList();
-                a.weaponManager.AddTargetList(target);
-            }
-        }
-    }
-
-    private static WeaponStation SelectArmedStationForTarget(Aircraft a, Unit target)
-    {
-        if (a == null || a.weaponStations == null || a.weaponStations.Count == 0) return null;
-        WeaponStation best = null;
-        float bestScore = -1f;
-        for (int i = 0; i < a.weaponStations.Count; i++)
-        {
-            WeaponStation ws = a.weaponStations[i];
-            if (ws == null || ws.Ammo <= 0 || ws.Cargo || ws.WeaponInfo == null) continue;
-            WeaponInfo info = ws.WeaponInfo;
-            if (info.troops || info.cargo || info.rearmGround || info.rearmShip || info.sling || info.mountedUnit)
-                continue;
-            float opp = target != null && target.definition != null
-                ? info.effectiveness.OpportunityAgainst(target.definition.typeIdentity)
-                : 0.5f;
-            if (info.missile) opp += 0.15f;
-            if (opp > bestScore)
-            {
-                bestScore = opp;
-                best = ws;
-            }
-        }
-        return best;
-    }
-
-    private static float ComputeMaxWeaponRange(Aircraft a, bool isRotary)
-    {
-        float best = isRotary ? DefaultHeloWeaponRangeM : DefaultJetWeaponRangeM;
-        if (a == null || a.weaponStations == null) return best;
-        float maxFound = 0f;
-        for (int i = 0; i < a.weaponStations.Count; i++)
-        {
-            WeaponStation ws = a.weaponStations[i];
-            if (ws == null || ws.Cargo || ws.WeaponInfo == null || ws.Ammo <= 0) continue;
-            float r = ws.WeaponInfo.targetRequirements.maxRange;
-            if (r > maxFound && r < 120000f) maxFound = r;
-        }
-        return maxFound > 500f ? maxFound : best;
     }
 
     private static Loadout PickRoleLoadout(
@@ -2523,38 +2499,49 @@ internal sealed class TheaterAirDirector : MonoBehaviour, ISceneService, IWarAir
         return 100f;
     }
 
-    private static float ComputeBankDeg(Aircraft a)
+    /// <summary>The nearest free fighters turn back for a raid on an own place; the next to take off come on top.</summary>
+    private void Divert(WarModel model, byte side)
     {
-        if (a == null) return 0f;
-        Vector3 right = a.transform.right;
-        Vector3 up = a.transform.up;
-        return Mathf.Atan2(right.y, up.y) * Mathf.Rad2Deg;
-    }
-
-    private static int CountTrackedEnemyAircraft(FactionHQ hq)
-    {
-        if (hq == null || hq.trackingDatabase == null) return 0;
-        int count = 0;
-        foreach (TrackingInfo ti in hq.trackingDatabase.Values)
-            if (ti != null && ti.TryGetUnit(out Unit u) && u is Aircraft && !u.disabled)
-                count++;
-        return count;
-    }
-
-    private static bool HasTrackedHostileNear(FactionHQ hq, float x, float z, float radiusM, WarAirPackageKind kind)
-    {
-        if (hq == null || hq.trackingDatabase == null) return false;
-        float rSq = radiusM * radiusM;
-        foreach (TrackingInfo ti in hq.trackingDatabase.Values)
+        Zone raided = AirCommander.Raided(model, side, situation, out _);
+        if (raided == null) return;
+        WarAirPackage nearest = null;
+        float best = DivertM;
+        foreach (RuntimePackage p in packages)
         {
-            if (ti == null || !ti.TryGetUnit(out Unit u) || u == null || u.disabled || u.NetworkHQ == hq || u is Missile)
-                continue;
-            if (kind == WarAirPackageKind.CapSweep && !(u is Aircraft)) continue;
-            GlobalPosition pos = ti.lastKnownPosition;
-            if (Scalar.Distance2DSquared(pos.x, pos.z, x, z) <= rSq)
-                return true;
+            WarAirPackage m = p.Model;
+            if (p.Stray || m.Side != side || m.Kind != WarAirPackageKind.CapSweep || m.PlayerOrdered || p.Quarry.HasValue || m.TargetZoneId == raided.Id ||
+                m.Phase == WarAirPhase.Launching || m.Phase == WarAirPhase.Engaging || m.Phase == WarAirPhase.Rtb) continue;
+            float away = Scalar.Distance2D(m.X, m.Z, raided.X, raided.Z);
+            if (away >= best) continue;
+            best = away;
+            nearest = m;
         }
-        return false;
+        if (nearest == null) return;
+        nearest.TargetZoneId = raided.Id;
+        nearest.TargetX = raided.X;
+        nearest.TargetZ = raided.Z;
+        nearest.Phase = WarAirPhase.Ingress;
+    }
+
+    /// <summary>What the side's air commander can know: its trackers, its picture of the air defences, its army and its losses.</summary>
+    private void ReadSituation(FactionHQ hq, byte side, float now)
+    {
+        situation.Clear();
+        foreach (TrackingInfo seen in hq.trackingDatabase.Values)
+            if (seen != null && seen.TryGetUnit(out Unit u) && u is Aircraft && !u.disabled && u.radarAlt > 10f)
+                situation.Contacts.Add(new AirContact(seen.lastKnownPosition.x, seen.lastKnownPosition.z, u.definition.roleIdentity.antiAir >= FighterAntiAir));
+
+        ThreatPictureService picture = ThreatPictureService.Active;
+        int rings = picture != null ? picture.CopyAirDefence(hq.GetInstanceID(), ringScratch) : 0;
+        for (int i = 0; i < rings; i++)
+            if (ringScratch[i].Kind == AirDefenceKind.RadarSam || ringScratch[i].Kind == AirDefenceKind.IrSam)
+                situation.Defences.Add(new AirDefenceSite(ringScratch[i].X, ringScratch[i].Z, ringScratch[i].EffectiveRadius(JetHeightM), ringScratch[i].EffectiveRadius(HeloHeightM)));
+
+        losses.RemoveAll(l => now - l.At > LossMemorySeconds);
+        foreach ((byte lostBy, float x, float z, _) in losses)
+            if (lostBy == side) situation.Losses.Add((x, z));
+        WarSpineService war = WarSpineService.Active;
+        situation.EnemyPower = war == null ? null : (x, z) => war.KnownEnemyPower(side, x, z, EnemyPowerM);
     }
 
     private static Unit FindTargetByIntId(List<Unit> list, int intId)

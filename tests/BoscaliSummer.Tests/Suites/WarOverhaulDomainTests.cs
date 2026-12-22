@@ -602,7 +602,7 @@ internal static class WarOverhaulDomainTests
                     WarGroupTemplateStatusView st = statuses[i];
                     TestRunner.Assert(!string.IsNullOrWhiteSpace(st.CompositionSummary), "composition non-empty");
                     TestRunner.Assert(st.MissingSummary.StartsWith("Need ", StringComparison.Ordinal) &&
-                        st.MissingSummary.Contains("vehicle", StringComparison.Ordinal),
+                        st.MissingSummary.EndsWith(" more", StringComparison.Ordinal),
                         $"readable missing summary: {st.MissingSummary}");
                     for (int k = 0; k < rawKeys.Length; k++)
                     {

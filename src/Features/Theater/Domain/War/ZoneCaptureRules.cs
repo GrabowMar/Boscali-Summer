@@ -6,6 +6,16 @@ namespace BoscaliSummer.Features.Theater.Domain.War;
 
 internal static class ZoneCaptureRules
 {
+    // About 1.5 to 1, whatever the size of the battle.
+    public const float CaptureShareLead = 0.2f;
+    // A badly damaged truck takes nothing, not even an empty town.
+    public const float MinCapturePower = 1.4f;
+
+    /// <summary>Does the attacker outweigh the defenders enough to be taking the zone? Powers are the sums of unit power in it.</summary>
+    public static bool HasCaptureLead(float attackPower, float defencePower) =>
+        attackPower >= MinCapturePower &&
+        attackPower - defencePower > CaptureShareLead * (attackPower + defencePower);
+
     public static bool StepCapture(
         Zone zone,
         byte contenderOwner,

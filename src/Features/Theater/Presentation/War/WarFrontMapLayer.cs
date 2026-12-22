@@ -9,6 +9,7 @@ using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Theater.Domain.War;
 
 namespace BoscaliSummer.Features.Theater.Presentation.War;
 
@@ -22,14 +23,16 @@ namespace BoscaliSummer.Features.Theater.Presentation.War;
 [DefaultExecutionOrder(1002)]
 internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 {
-    private const int StaticQuadCapacity = 8192;
-    private const int CountersQuadCapacity = 4096;
+    private const int StaticQuadCapacity = 14336; // 16-bit mesh indices end at 16,383 quads
+    private const int LinkQuadCapacity = 9216; // the rest stays free for what is drawn over the roads
+    private const int CountersQuadCapacity = 9216;
     private const int AnimQuadCapacity = 512;
     private const int MaxPolylinePoints = 2048;
     private const int MaxFrontLinks = 64;
     private const int MaxClusterAnchors = 96;
     private const int ArrowCurvePoints = 13;
     private const int MaxCallouts = 10;
+    private const float MaxLinkDashes = 96f;
     private const float CalloutPadX = 56f;
     private const float CalloutPadY = 54f;
     private const float CalloutTopPad = 88f;
@@ -111,6 +114,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private bool feedbackSeeded;
     private float nextFeedbackAt, nextSoundAt;
     private HudLineHandle zoneChipHandle;
+
+    private readonly CounterStack counters = new CounterStack();
+    private readonly GroupReports reports = new GroupReports();
+    private byte reportSide;
 
     private readonly WarMapPins planPins = new WarMapPins();
     private readonly CalloutBadge[] calloutPool = new CalloutBadge[MaxCallouts];
@@ -204,6 +211,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         seenEffectIds.Clear();
         seenSiteActions.Clear();
         feedbackSeeded = false;
+        reports.Reset();
         nextFeedbackAt = nextSoundAt = 0f;
         ReleaseZoneChip();
     }
@@ -600,7 +608,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private void DrawLinks(AvQuadBuffer buf, IReadOnlyList<WarZoneView> zones, IReadOnlyList<WarLinkView> links, bool projected, float factor, float px, byte localSide)
     {
         float minStepSq = (3.5f * px) * (3.5f * px);
-        for (int i = 0; i < links.Count && !buf.Overflowed; i++)
+        for (int i = 0; i < links.Count && buf.Count < LinkQuadCapacity; i++)
         {
             WarLinkView link = links[i];
             bool hasA = zoneIndexById.TryGetValue(link.ZoneA, out int idxA), hasB = zoneIndexById.TryGetValue(link.ZoneB, out int idxB);
@@ -620,13 +628,27 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
             if (interdicted || link.IsSeaOrAirFallback)
             {
-                float dash = (interdicted ? 4.2f : 6f) * px, gap = (interdicted ? 5.8f : 5f) * px;
-                for (int p = 0; p + 1 < count; p++) DrawCappedDash(buf, polyX[p], polyY[p], polyX[p + 1], polyY[p + 1], dash, gap, width, color);
+                DrawDashedPolyline(buf, count, (interdicted ? 4.2f : 6f) * px, (interdicted ? 5.8f : 5f) * px, width, color);
                 continue;
             }
             for (int p = 0; p + 1 < count; p++) AvStrokes.Line(buf, polyX[p], polyY[p], polyX[p + 1], polyY[p + 1], width, color);
         }
     }
+
+    private void DrawDashedPolyline(AvQuadBuffer buf, int count, float dash, float gap, float width, Rgba color)
+    {
+        float length = 0f;
+        for (int p = 0; p + 1 < count; p++) length += SegmentLength(p);
+        float stretch = Mathf.Max(1f, length / (MaxLinkDashes * (dash + gap))), along = 0f;
+        for (int p = 0; p + 1 < count; p++)
+        {
+            AvStrokes.DashedLine(buf, polyX[p], polyY[p], polyX[p + 1], polyY[p + 1], dash * stretch, gap * stretch, width, color, along);
+            along += SegmentLength(p);
+        }
+    }
+
+    private float SegmentLength(int p) =>
+        Vector2.Distance(new Vector2(polyX[p], polyY[p]), new Vector2(polyX[p + 1], polyY[p + 1]));
 
     private int BuildLinkPolyline(in WarLinkView link, bool hasA, bool hasB, IReadOnlyList<WarZoneView> zones, int idxA, int idxB, bool projected, float factor, float minStepSq)
     {
@@ -1315,13 +1337,14 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     }
 
     // Canvas 2: NATO APP-6 Battle Group counters (FOW-safe via ViewerSnapshot + IsSpottedBy double-check).
+    // Counters that would cover each other are drawn as one with the number of groups on it.
     private void DrawGroups(
         AvQuadBuffer buf, IReadOnlyList<WarGroupView> groups, IReadOnlyList<WarZoneView> zones,
         bool projected, float factor, float px, byte localSide)
     {
         if (groups == null || groups.Count == 0) return;
-        float halfW = 7.2f * px, halfH = 4.8f * px, barH = 2.0f * px;
-        for (int i = 0; i < groups.Count && !buf.Overflowed; i++)
+        counters.Begin(CounterStack.GapPx * px);
+        for (int i = 0; i < groups.Count; i++)
         {
             WarGroupView g = groups[i];
             if (g.AliveCount <= 0) continue;
@@ -1334,19 +1357,60 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 wx = zones[zi].X;
                 wz = zones[zi].Z;
             }
-            if (!TryProject(projected, factor, wx, wz, out float cx, out float cy)) continue;
+            if (TryProject(projected, factor, wx, wz, out float cx, out float cy)) counters.Add(i, g.Side, cx, cy);
+        }
 
-            bool selected = g.Side == localSide && CommandOverlayState.IsGroupSelected(g.Id);
-            Rgba sideColor = SideColor(g.Side, localSide);
-            Rgba borderColor = selected ? AvTheme.Picked.ToRgba() : sideColor;
+        for (int i = 0; i < counters.Count && !buf.Overflowed; i++)
+        {
+            WarGroupView g = groups[counters[i].Item];
+            if (g.Side != localSide || !g.HasDestination || !CommandOverlayState.IsGroupSelected(g.Id) ||
+                !TryProject(projected, factor, g.DestX, g.DestZ, out float tx, out float ty)) continue;
+            CounterStack.Counter shown = counters[counters[i].Head];
+            DrawCappedDash(buf, shown.X, shown.Y, tx, ty, 5f * px, 4f * px, 1.1f * px, AvTheme.Picked.ToRgba().WithAlpha(0.80f));
+            AvStrokes.Ring(buf, tx, ty, 4.5f * px, 12, 1.2f * px, AvTheme.Picked.ToRgba());
+        }
+        for (int i = 0; i < counters.Count && !buf.Overflowed; i++)
+            if (counters[i].Head == i) DrawCounter(buf, groups, i, projected, factor, px, localSide);
+    }
 
-            if (selected)
-                DrawRectOutline(buf, cx, cy, halfW + 2.6f * px, halfH + 2.6f * px, 1.4f * px, AvTheme.Picked.ToRgba());
+    private void DrawCounter(
+        AvQuadBuffer buf, IReadOnlyList<WarGroupView> groups, int head,
+        bool projected, float factor, float px, byte localSide)
+    {
+        WarGroupView g = groups[counters[head].Item];
+        float cx = counters[head].X, cy = counters[head].Y, halfW = 7.2f * px, halfH = 4.8f * px, barH = 2.0f * px;
+        bool own = g.Side == localSide, selected = false;
+        int size = 0, alive = 0, max = 0;
+        WarGroupActivity activity = WarGroupActivity.Hold;
+        for (int i = head; i < counters.Count; i++)
+        {
+            if (counters[i].Head != head) continue;
+            WarGroupView member = groups[counters[i].Item];
+            size++;
+            alive += member.AliveCount;
+            max += member.MaxCount;
+            selected |= own && CommandOverlayState.IsGroupSelected(member.Id);
+            if (member.Activity > activity) activity = member.Activity;
+        }
+        Rgba sideColor = SideColor(g.Side, localSide);
+        Rgba borderColor = selected ? AvTheme.Picked.ToRgba() : sideColor;
 
-            AvStrokes.Fill(buf, cx - halfW - px, cy - halfH - px, (halfW + px) * 2f, (halfH + px) * 2f, CasingColor);
-            AvStrokes.Fill(buf, cx - halfW, cy - halfH, halfW * 2f, halfH * 2f, sideColor.WithAlpha(selected ? 0.46f : 0.30f));
-            DrawRectOutline(buf, cx, cy, halfW, halfH, (selected ? 1.5f : 1.15f) * px, borderColor);
+        if (selected)
+            DrawRectOutline(buf, cx, cy, halfW + 2.6f * px, halfH + 2.6f * px, 1.4f * px, AvTheme.Picked.ToRgba());
+        if (size > 1)
+        {
+            float right = cx + halfW + 2.4f * px, top = cy + halfH + 2.4f * px;
+            AvStrokes.Line(buf, right - halfW * 2f, top, right, top, 1.15f * px, sideColor);
+            AvStrokes.Line(buf, right, top, right, top - halfH * 2f, 1.15f * px, sideColor);
+        }
 
+        AvStrokes.Fill(buf, cx - halfW - px, cy - halfH - px, (halfW + px) * 2f, (halfH + px) * 2f, CasingColor);
+        AvStrokes.Fill(buf, cx - halfW, cy - halfH, halfW * 2f, halfH * 2f, sideColor.WithAlpha(selected ? 0.46f : 0.30f));
+        DrawRectOutline(buf, cx, cy, halfW, halfH, (selected ? 1.5f : 1.15f) * px, borderColor);
+
+        if (size > 1) DrawNumber(buf, size, cx, cy, px, FrontCoreColor);
+        else
+        {
             DrawGroupTemplateGlyph(buf, g.Template, cx, cy, halfW, halfH, px, FrontCoreColor);
 
             // Mission / settled-hold corner pip (top-right).
@@ -1356,11 +1420,80 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                     : g.Mission == WarGroupMission.Fallback ? BuildUpBarColor : TrenchColor;
                 AvStrokes.Fill(buf, cx + halfW - 2.6f * px, cy + halfH - 2.6f * px, 2.6f * px, 2.6f * px, pipCol);
             }
-
-            float ratio = g.MaxCount > 0 ? Mathf.Clamp01((float)g.AliveCount / g.MaxCount) : Mathf.Clamp01(g.Readiness);
-            Rgba barCol = ratio >= 0.55f ? ReadyGoodColor : ratio >= 0.25f ? BuildUpBarColor : ReadyLowColor;
-            DrawProgressBar(buf, cx, cy - halfH - 2.8f * px, halfW * 2f, barH, ratio, barCol, px);
         }
+
+        float ratio = max > 0 ? Mathf.Clamp01((float)alive / max) : Mathf.Clamp01(g.Readiness);
+        Rgba barCol = ratio >= 0.55f ? ReadyGoodColor : ratio >= 0.25f ? BuildUpBarColor : ReadyLowColor;
+        DrawProgressBar(buf, cx, cy - halfH - 2.8f * px, halfW * 2f, barH, ratio, barCol, px);
+
+        if (!own) return;
+        if (size == 1) DrawHeadingTick(buf, in g, cx, cy, halfW, halfH, projected, factor, px, borderColor);
+        if (activity >= WarGroupActivity.Fight) DrawActivityMark(buf, activity, cx - halfW + 2.2f * px, cy + halfH + 3.6f * px, px);
+    }
+
+    // Long towards the destination of a group on the move, short where a standing one faces.
+    private void DrawHeadingTick(
+        AvQuadBuffer buf, in WarGroupView g, float cx, float cy, float halfW, float halfH,
+        bool projected, float factor, float px, Rgba ink)
+    {
+        float wx = g.DestX, wz = g.DestZ, length = 6f * px;
+        if (!g.HasDestination)
+        {
+            if (g.X == 0f && g.Z == 0f) return;
+            float heading = g.HeadingDeg * Mathf.Deg2Rad;
+            wx = g.X + Mathf.Sin(heading) * 500f;
+            wz = g.Z + Mathf.Cos(heading) * 500f;
+            length = 2.6f * px;
+        }
+        if (!TryProject(projected, factor, wx, wz, out float tx, out float ty)) return;
+        float dx = tx - cx, dy = ty - cy, d = Mathf.Sqrt(dx * dx + dy * dy);
+        if (d < 1e-4f) return;
+        dx /= d; dy /= d;
+        // From the edge of the box; the strength bar lies below it.
+        float edgeX = halfW + 1.2f * px, edgeY = halfH + (dy < 0f ? 4.8f : 1.2f) * px;
+        float edge = Mathf.Min(edgeX / Mathf.Max(1e-4f, Mathf.Abs(dx)), edgeY / Mathf.Max(1e-4f, Mathf.Abs(dy)));
+        float ax = cx + dx * edge, ay = cy + dy * edge, bx = ax + dx * length, by = ay + dy * length;
+        AvStrokes.Line(buf, ax, ay, bx + dx * px, by + dy * px, 3.4f * px, CasingColor);
+        AvStrokes.Line(buf, ax, ay, bx, by, 1.6f * px, ink);
+    }
+
+    private static void DrawActivityMark(AvQuadBuffer buf, WarGroupActivity activity, float cx, float cy, float px)
+    {
+        float r = 1.9f * px, w = 1.25f * px;
+        AvStrokes.Fill(buf, cx - 3.2f * px, cy - 3.2f * px, 6.4f * px, 6.4f * px, CasingColor);
+        if (activity == WarGroupActivity.Withdraw) AvStrokes.Chevron(buf, cx, cy, 2f * r, -90f, w, ReadyLowColor);
+        else if (activity == WarGroupActivity.Assault) AvStrokes.Chevron(buf, cx, cy, 2f * r, 90f, w, BreakthroughCoreColor);
+        else
+        {
+            AvStrokes.Line(buf, cx - r, cy - r, cx + r, cy + r, w, AttackCoreColor);
+            AvStrokes.Line(buf, cx - r, cy + r, cx + r, cy - r, w, AttackCoreColor);
+        }
+    }
+
+    // Bits: top, upper right, lower right, bottom, lower left, upper left, middle.
+    private static readonly byte[] DigitStrokes = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
+
+    private static void DrawNumber(AvQuadBuffer buf, int value, float cx, float cy, float px, Rgba ink)
+    {
+        if (value > 9)
+        {
+            DrawDigit(buf, value / 10 % 10, cx - 2.9f * px, cy, px, ink);
+            cx += 2.9f * px;
+        }
+        DrawDigit(buf, value % 10, cx, cy, px, ink);
+    }
+
+    private static void DrawDigit(AvQuadBuffer buf, int digit, float cx, float cy, float px, Rgba ink)
+    {
+        float w = 1.9f * px, h = 3.2f * px, t = 1.2f * px;
+        int on = DigitStrokes[digit];
+        if ((on & 1) != 0) AvStrokes.Line(buf, cx - w, cy + h, cx + w, cy + h, t, ink);
+        if ((on & 2) != 0) AvStrokes.Line(buf, cx + w, cy + h, cx + w, cy, t, ink);
+        if ((on & 4) != 0) AvStrokes.Line(buf, cx + w, cy, cx + w, cy - h, t, ink);
+        if ((on & 8) != 0) AvStrokes.Line(buf, cx - w, cy - h, cx + w, cy - h, t, ink);
+        if ((on & 16) != 0) AvStrokes.Line(buf, cx - w, cy, cx - w, cy - h, t, ink);
+        if ((on & 32) != 0) AvStrokes.Line(buf, cx - w, cy + h, cx - w, cy, t, ink);
+        if ((on & 64) != 0) AvStrokes.Line(buf, cx - w, cy, cx + w, cy, t, ink);
     }
 
     private static void DrawGroupTemplateGlyph(AvQuadBuffer buf, WarGroupTemplate template, float cx, float cy, float halfW, float halfH, float px, Rgba ink)
@@ -1648,6 +1781,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         WarAirPackageView[] airPackages = snap.AirPackages;
 
         byte localSide = WarState.LocalSide;
+        if (localSide != reportSide) { reports.Reset(); reportSide = localSide; }
         if (localSide == 0) { ReleaseZoneChip(); feedbackSeeded = false; return; }
 
         if (!feedbackSeeded)
@@ -1751,6 +1885,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 seenSiteActions[s.Id] = act;
             }
         }
+        ReportGroups(snap.Groups, zones, localSide, now);
         UpdatePilotZoneChip(in snap, localSide);
     }
 
@@ -1836,6 +1971,25 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             _ => ((string)null, (string)null),
         };
         return line != null;
+    }
+
+    private void ReportGroups(WarGroupView[] groups, IReadOnlyList<WarZoneView> zones, byte localSide, float now)
+    {
+        for (int i = 0; i < groups.Length; i++)
+            if (groups[i].Side == localSide) reports.Group(in groups[i]);
+        for (int i = 0; i < zones.Count; i++)
+            if (zones[i].Owner == localSide) reports.Town(zones[i]);
+        if (!reports.TryTake(now, out GroupReport report) || zones.Count == 0) return;
+
+        int near = 0;
+        float best = float.MaxValue;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            float dx = zones[i].X - report.X, dz = zones[i].Z - report.Z, d2 = dx * dx + dz * dz;
+            if (d2 < best) { best = d2; near = i; }
+        }
+        CommandOverlayState.TacticalLog.Radio(report.Line(ZoneName(zones[near])));
+        CommandOverlayState.EmitOrderPing(report.X, report.Z, 2);
     }
 
     private void ReleaseZoneChip()
@@ -2359,7 +2513,8 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                     bool isLocal = localSide != 0 ? off.Side == localSide : off.Side == 1;
                     if (isLocal != wantLocal) continue;
                     if (!WarMapRoute.TryNext(in snapshot, off.Side, off.PathZoneIds, out int step, out WarZoneView z) || calledOutZoneIds.Contains(z.Id)) continue;
-                    string phase = off.Phase == WarOffensivePhase.BuildUp ? "Staging" : off.Phase == WarOffensivePhase.Attack ? "Attack" : "Exhausted";
+                    string phase = isLocal ? WarAttackText.Describe(off.Phase, off.Wait, off.Assembled)
+                        : off.Phase == WarOffensivePhase.BuildUp ? "Staging" : off.Phase == WarOffensivePhase.Attack ? "Attack" : "Exhausted";
                     if (isLocal && off.PathZoneIds.Length > 1) phase += " " + (step + 1) + "/" + off.PathZoneIds.Length;
                     string text = "#" + off.FrontId.ToString(CultureInfo.InvariantCulture) + "  " + ZoneName(in z) + " · " + phase;
                     Rgba sideRgba = SideColor(off.Side, localSide);

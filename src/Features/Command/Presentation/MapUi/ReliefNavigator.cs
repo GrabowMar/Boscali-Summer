@@ -90,8 +90,7 @@ internal static class ReliefNavigator
                 Press(rig, 2, true, mouse, vx, vy);
             }
 
-            else if (Input.GetMouseButtonDown(1) &&
-                MfdMapInteractions.RightRule(SceneSingleton<DynamicMap>.i) == MapRightClick.Card &&
+            else if (Input.GetMouseButtonDown(1) && RightDragFree() &&
                 CommandSettings.Current?.MapRightDragTurns?.Value != false)
                 Press(rig, 1, true, mouse, vx, vy);
         }
@@ -108,6 +107,14 @@ internal static class ReliefNavigator
         ReadAxes(rig, free, vx, vy, dt);
         Ease(rig, dt);
         lastMouse = mouse;
+    }
+
+    // The card and an order to battle groups wait for a click; a drag turns the view.
+    private static bool RightDragFree()
+    {
+        MapRightClick rule = MfdMapInteractions.RightRule(SceneSingleton<DynamicMap>.i);
+        return rule == MapRightClick.Card ||
+            (rule == MapRightClick.StrOrder && CommandOverlayState.ActiveStrTool == StrMapTool.None);
     }
 
     private static void Press(ReliefRig rig, int button, bool orbit, Vector2 mouse, float vx, float vy)
