@@ -170,8 +170,7 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
             if (!warned) { warned = true; Plugin.Logger?.LogWarning("[Immersion] PilotBody shader unavailable; cockpit pilot disabled."); }
             return false;
         }
-        bool pala = aircraft.NetworkHQ != null && aircraft.NetworkHQ.faction != null && aircraft.NetworkHQ.faction.factionName == SideNames.Pala;
-        if (!rig.Bind(source, animator, shader, CockpitCamera(SceneSingleton<CameraStateManager>.i, camera), pala)) return false;
+        if (!rig.Bind(source, animator, shader, CockpitCamera(SceneSingleton<CameraStateManager>.i, camera), PilotOutfit.IsPala(aircraft.NetworkHQ))) return false;
         bound = aircraft;
         inputs = aircraft.GetInputs();
         cockpit = aircraft.cockpit != null ? aircraft.cockpit.transform : aircraft.transform;
@@ -193,19 +192,21 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         internal Transform Pivot;
         internal Vector3 Palm;
         internal float Range;
-        internal bool Rotation, Motion;
+        internal bool Rotation, Motion, Tube;
+        internal readonly bool Level => Rotation && Mathf.Abs(Range) > 30f;
 
         internal readonly float MaximumReach(Vector3 wrist, Vector3 shoulder, bool stick)
         {
-            float maximum = Vector3.Distance(shoulder, Pivot.TransformPoint(wrist));
-            if (Range == 0f || !float.IsFinite(Range)) return maximum;
-            Vector3 offset = Vector3.Scale(wrist, Pivot.localScale);
+            if (Range == 0f || !float.IsFinite(Range)) return Vector3.Distance(shoulder, Pivot.TransformPoint(wrist));
+            float maximum = 0f;
+            Vector3 offset = Vector3.Scale(Level ? Palm : wrist, Pivot.localScale);
+            Vector3 level = Vector3.Scale(wrist, Pivot.localScale) - offset;
             for (int i = 0; i < (stick ? 9 : 3); i++)
             {
                 float travel = Range * i * .5f;
                 Quaternion turn = stick ? Quaternion.Euler((i / 3 - 1) * Range, 0, (i % 3 - 1) * Range)
                     : Rotation ? Quaternion.Euler(travel, 0, 0) : Pivot.localRotation;
-                Vector3 point = (Motion ? Vector3.forward * travel : Pivot.localPosition) + turn * offset;
+                Vector3 point = (Motion ? Vector3.forward * travel : Pivot.localPosition) + turn * offset + level;
                 Vector3 world = Pivot.parent != null ? Pivot.parent.TransformPoint(point) : point;
                 maximum = Mathf.Max(maximum, Vector3.Distance(shoulder, world));
             }
@@ -281,7 +282,8 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
             (closest.Pivot.TransformPoint(closest.Palm) - rig.Chest.position).sqrMagnitude) return;
         closest = new Control
         {
-            Pivot = pivot, Palm = pivot.InverseTransformPoint(point), Range = range, Rotation = rotation, Motion = motion
+            Pivot = pivot, Palm = pivot.InverseTransformPoint(point), Range = range, Rotation = rotation, Motion = motion,
+            Tube = handle.sharedMesh.name == "utilityHelo1_collective"
         };
     }
 
@@ -291,13 +293,16 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         Transform shoulder = rig.Bone(right ? "upperarm_R" : "upperarm_L");
         if (shoulder == null) return;
         // Control axes come from the animated pivot. Imported child meshes may be Z-up.
-        Quaternion rotation = Quaternion.LookRotation(stick ? Vector3.up : right ? Vector3.left : Vector3.right, Vector3.forward);
+        // A collective's grip runs fore and aft: thumb ahead, fingers round it, the fist leaning towards the forearm.
+        Quaternion rotation = control.Tube
+            ? Quaternion.LookRotation(new Vector3(0f, .5f, .866f), new Vector3(right ? .12f : -.12f, -.866f, .5f))
+            : Quaternion.LookRotation(stick ? Vector3.up : right ? Vector3.left : Vector3.right, Vector3.forward);
         if (stick && seat != null && seat.stickGripYaw != 0f)
             rotation = Quaternion.AngleAxis(seat.stickGripYaw, Vector3.up) * rotation;
         Vector3 offset = rotation * CockpitPilotRig.PalmOffset(stick, right);
         Vector3 wrist = control.Palm - control.Pivot.InverseTransformVector(control.Pivot.rotation * offset);
         float reach = control.MaximumReach(wrist, shoulder.position, stick);
-        rig.BindGrip(stick, control.Pivot, wrist, rotation, reach);
+        rig.BindGrip(stick, control.Pivot, control.Palm, wrist, rotation, reach, control.Level);
     }
 
     private void AttachKneeboard()

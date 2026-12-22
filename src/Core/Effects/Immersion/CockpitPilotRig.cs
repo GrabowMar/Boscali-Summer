@@ -6,128 +6,81 @@ namespace BoscaliSummer.Core.Effects.Immersion;
 
 internal static class PilotAssets
 {
+    // One pilot: a mesh and the maps baked on its own UVs. Used whole or not at all.
+    internal sealed class Suit
+    {
+        internal Mesh Mesh;
+        internal Texture2D Albedo, Normal, Mask;
+    }
+
     private const string Resource = "BoscaliSummer.Immersion.pilot.bundle";
     private const string ModelsResource = "BoscaliSummer.Immersion.pilot-models.bundle";
-    private static Mesh firstPerson, palaPerson;
-    private static Texture2D bodyAlbedo, bodyNormal, bodyMask;
-    private static Texture2D palaAlbedo, palaNormal, palaMask;
-    private static Texture2D boardAlbedo, boardNormal, boardMask;
-    private static Shader ink;
-    private static bool artAttempted;
+    private const string Folder = "assets/pilotshader/";
+    private const int ModelsLimit = 24 * 1024 * 1024;
+    private static readonly Suit[] outside = new Suit[2];
+    private static Suit cockpit;
+    private static bool cockpitPala;
 
     internal static Shader GetBody() => AssetStore.Shader(Resource, "Boscali/PilotBody", 4 * 1024 * 1024);
     internal static Shader GetReflection() => AssetStore.Shader(Resource, "Boscali/PilotCanopyReflection", 4 * 1024 * 1024);
     internal static Shader GetVisor() => AssetStore.Shader(Resource, "Boscali/VisorOverlay", 4 * 1024 * 1024);
+    internal static Shader GetKneeboardInk() => AssetStore.Shader(ModelsResource, Folder + "kneeboardink.shader", ModelsLimit);
 
-    internal static Shader GetKneeboardInk()
+    // The body seen from the pilot's own eyes. Only the side being flown stays in memory.
+    internal static Suit Cockpit(bool pala)
     {
-        LoadArt();
-        return ink;
+        if (cockpit != null && cockpitPala == pala) return cockpit;
+        if (cockpit != null)
+        {
+            Resources.UnloadAsset(cockpit.Mesh);
+            Resources.UnloadAsset(cockpit.Albedo);
+            Resources.UnloadAsset(cockpit.Normal);
+            Resources.UnloadAsset(cockpit.Mask);
+        }
+        cockpitPala = pala;
+        return cockpit = Load("pilot-first-person", "pilot", pala);
     }
 
-    // PALA pilots wear their own suit; its maps follow its own UVs, so the set is used whole or not at all.
-    private static bool HasPala => palaPerson != null && palaAlbedo != null && palaNormal != null && palaMask != null;
-
-    internal static Mesh GetFirstPersonMesh(bool pala = false)
-    {
-        LoadArt();
-        return pala && HasPala ? palaPerson : firstPerson;
-    }
-
-    internal static bool GetBodyTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask) =>
-        GetBodyTextures(false, out albedo, out normal, out mask);
-
-    internal static bool GetBodyTextures(bool pala, out Texture2D albedo, out Texture2D normal, out Texture2D mask)
-    {
-        LoadArt();
-        pala &= HasPala;
-        albedo = pala ? palaAlbedo : bodyAlbedo;
-        normal = pala ? palaNormal : bodyNormal;
-        mask = pala ? palaMask : bodyMask;
-        return albedo != null && normal != null && mask != null;
-    }
+    // The pilot everybody else sees, on the game's own skeleton.
+    internal static Suit Outside(bool pala) => outside[pala ? 1 : 0] ??= Load("pilot-outside", "pilot_outside", pala);
 
     internal static bool GetKneeboardTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask)
     {
-        LoadArt();
-        albedo = boardAlbedo;
-        normal = boardNormal;
-        mask = boardMask;
-        return albedo != null && normal != null && mask != null;
+        Suit board = Maps("kneeboard");
+        albedo = board?.Albedo;
+        normal = board?.Normal;
+        mask = board?.Mask;
+        return board != null;
+    }
+
+    private static Suit Load(string mesh, string maps, bool pala)
+    {
+        Suit suit = Maps(pala ? maps + "_pala" : maps);
+        if (suit == null) return null;
+        suit.Mesh = AssetStore.Bundle(ModelsResource, ModelsLimit).LoadAsset<Mesh>(Folder + mesh + (pala ? "-pala.asset" : ".asset"));
+        return suit.Mesh != null ? suit : null;
+    }
+
+    private static Suit Maps(string name)
+    {
+        AssetBundle art = AssetStore.Bundle(ModelsResource, ModelsLimit);
+        if (art == null) return null;
+        string stem = Folder + "body/" + name;
+        var maps = new Suit
+        {
+            Albedo = art.LoadAsset<Texture2D>(stem + "_albedo.png"),
+            Normal = art.LoadAsset<Texture2D>(stem + "_normal.png"),
+            Mask = art.LoadAsset<Texture2D>(stem + "_mask.png")
+        };
+        return maps.Albedo != null && maps.Normal != null && maps.Mask != null ? maps : null;
     }
 
     internal static void Release()
     {
+        PilotOutfit.Release();
         AssetStore.ReleaseBundle(Resource, true);
         AssetStore.ReleaseBundle(ModelsResource, true);
-        ClearArt();
-        artAttempted = false;
-    }
-
-    private static void ClearArt()
-    {
-        firstPerson = palaPerson = null;
-        bodyAlbedo = bodyNormal = bodyMask = null;
-        palaAlbedo = palaNormal = palaMask = null;
-        boardAlbedo = boardNormal = boardMask = null;
-        ink = null;
-    }
-
-    private static void LoadArt()
-    {
-        if (artAttempted) return;
-        artAttempted = true;
-        try
-        {
-            AssetBundle bundle = AssetStore.Bundle(Resource, 4 * 1024 * 1024);
-            AssetBundle models = null;
-            try
-            {
-                models = AssetStore.Bundle(ModelsResource, 24 * 1024 * 1024);
-                if (models != null) ReadArt(models);
-            }
-            catch (Exception ex)
-            {
-                ModLog.WarnOnce("CockpitPilotRig.ModelsArt", ex);
-                ClearArt();
-                AssetStore.ReleaseBundle(ModelsResource, true);
-                models = null;
-            }
-            if (models == null && bundle != null)
-            {
-                try { ReadArt(bundle); }
-                catch (Exception ex) { ModLog.WarnOnce("CockpitPilotRig.FallbackArt", ex); ClearArt(); }
-            }
-        }
-        catch (Exception ex)
-        {
-            ModLog.WarnOnce("CockpitPilotRig.LoadArt", ex);
-            Release();
-            artAttempted = true;
-        }
-    }
-
-    private static void ReadArt(AssetBundle art)
-    {
-        firstPerson = Body(art, "");
-        bodyAlbedo = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_albedo.png");
-        bodyNormal = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_normal.png");
-        bodyMask = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_mask.png");
-        palaPerson = Body(art, "-pala");
-        palaAlbedo = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_pala_albedo.png");
-        palaNormal = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_pala_normal.png");
-        palaMask = art.LoadAsset<Texture2D>("assets/pilotshader/body/pilot_pala_mask.png");
-        boardAlbedo = art.LoadAsset<Texture2D>("assets/pilotshader/body/kneeboard_albedo.png");
-        boardNormal = art.LoadAsset<Texture2D>("assets/pilotshader/body/kneeboard_normal.png");
-        boardMask = art.LoadAsset<Texture2D>("assets/pilotshader/body/kneeboard_mask.png");
-        Shader cardInk = art.LoadAsset<Shader>("assets/pilotshader/kneeboardink.shader");
-        if (cardInk != null && cardInk.isSupported) ink = cardInk;
-    }
-
-    private static Mesh Body(AssetBundle art, string suffix)
-    {
-        Mesh mesh = art.LoadAsset<Mesh>("assets/pilotshader/pilot-first-person" + suffix + ".asset");
-        return mesh != null && mesh.vertexCount <= 50000 && mesh.subMeshCount == 1 ? mesh : null;
+        cockpit = outside[0] = outside[1] = null;
     }
 }
 
@@ -137,6 +90,8 @@ internal sealed class CockpitPilotRig
     internal const float GripReachAllowance = .08f;
     internal const float GripShoulderAllowance = .05f;
     internal const float GripRestAllowance = .20f;
+    // The straightest an arm gets, as a share of its length: 152 degrees at the elbow.
+    private const float GripStraightest = .97f;
     private readonly Transform[] sources = new Transform[MaxNodes];
     private readonly Transform[] copies = new Transform[MaxNodes];
     private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
@@ -153,15 +108,16 @@ internal sealed class CockpitPilotRig
     private Renderer companion;
     private Camera camera;
     private Transform frame, neck, headEnd, rightUpper, rightLower, rightHand, leftUpper, leftLower, leftHand;
+    private Sleeve rightSleeve, leftSleeve;
     private Transform leftFoot, rightFoot, stick, throttle;
     private Transform pedalFrame;
     private Vector3 kneeRest, ankleRest, stickElbow;
-    private Vector3 stickGrip, throttleGrip;
+    private Vector3 stickGrip, throttleGrip, throttleHandle;
     private Quaternion stickRotation, throttleRotation;
     private int count;
     private float lean, pitchLean, headPitch, headYaw, pedals;
     private float rightArmLength, leftArmLength, stickRestFit, throttleRestFit;
-    private bool bodyVisible, hooked, sideStickSeat, stickOnRight = true;
+    private bool bodyVisible, hooked, sideStickSeat, throttleLevel, stickOnRight = true;
     internal SkinnedMeshRenderer Renderer { get; private set; }
     internal SkinnedMeshRenderer BodyRenderer => firstPerson != null ? firstPerson : Renderer;
     internal Transform Head { get; private set; }
@@ -177,7 +133,10 @@ internal sealed class CockpitPilotRig
     internal bool StickBound => stick != null && StickHand != null && (stickOnRight ? rightUpper != null && rightLower != null : leftUpper != null && leftLower != null);
     internal bool ThrottleBound => throttle != null && ThrottleHand != null && (stickOnRight ? leftUpper != null && leftLower != null : rightUpper != null && rightLower != null);
     internal float StickGripError => StickBound ? Vector3.Distance(StickHand.position, stick.TransformPoint(stickGrip)) : -1f;
-    internal float ThrottleGripError => ThrottleBound ? Vector3.Distance(ThrottleHand.position, throttle.TransformPoint(throttleGrip)) : -1f;
+    internal float ThrottleGripError => ThrottleBound ? Vector3.Distance(ThrottleHand.position, ThrottleWrist) : -1f;
+    // A quadrant lever swings too far for the wrist to follow: the hand stays level and turns about the handle.
+    private Quaternion ThrottleTurn => throttleLevel ? Quaternion.Inverse(throttle.localRotation) : Quaternion.identity;
+    private Vector3 ThrottleWrist => throttle.TransformPoint(throttleHandle + ThrottleTurn * (throttleGrip - throttleHandle));
     internal bool Valid
     {
         get
@@ -187,6 +146,71 @@ internal sealed class CockpitPilotRig
             if (bodyMaterial != null && (firstPerson == null || firstPerson.sharedMesh == null)) return false;
             for (int i = 0; i < count; i++) if (sources[i] == null || copies[i] == null) return false;
             return true;
+        }
+    }
+
+    // The close-up body has arms of real length and eight bones more than the game's skeleton: per upper arm one that ignores the arm's roll
+    // and one that takes half of it, per forearm the same for the wrist's twist. Cloth weighted across them turns along the limb.
+    private sealed class Sleeve
+    {
+        private readonly Transform chest, upper, lower, hand, swing, upperMid, root, lowerMid;
+        private readonly Quaternion rest;
+        private readonly float upperScale, lowerScale, bent;
+        private SkinnedMeshRenderer body;
+        private int straight = -1;
+
+        // arm: index of the upper arm in both bind poses; the forearm and the hand follow it. bent: elbow angle the cloth was draped at.
+        internal Sleeve(Transform chest, Transform[] bones, int arm, float bent, Matrix4x4[] native, Matrix4x4[] own)
+        {
+            this.bent = bent;
+            this.chest = chest; upper = bones[arm]; lower = bones[arm + 1]; hand = bones[arm + 2];
+            swing = Helper(upper, "swing"); upperMid = Helper(upper, "mid");
+            root = Helper(lower, "root"); lowerMid = Helper(lower, "mid");
+            rest = Quaternion.Inverse(own[1].inverse.rotation) * own[arm].inverse.rotation;
+            upperScale = Length(own, arm) / Length(native, arm);
+            lowerScale = Length(own, arm + 1) / Length(native, arm + 1);
+        }
+
+        private static float Length(Matrix4x4[] bind, int bone) =>
+            Vector3.Distance(bind[bone].inverse.GetColumn(3), bind[bone + 1].inverse.GetColumn(3));
+
+        private static Transform Helper(Transform parent, string name)
+        {
+            Transform helper = new GameObject(parent.name + "_" + name).transform;
+            helper.SetParent(parent, false);
+            return helper;
+        }
+
+        // Order of tools/pilots/geom.py BONES.
+        internal void AddTo(Transform[] bones, int forearm, int upperArm)
+        {
+            bones[forearm] = root; bones[forearm + 1] = lowerMid;
+            bones[upperArm] = swing; bones[upperArm + 1] = upperMid;
+        }
+
+        internal void Drape(SkinnedMeshRenderer renderer, string shape)
+        {
+            body = renderer;
+            straight = renderer.sharedMesh.GetBlendShapeIndex(shape);
+        }
+
+        internal void Lengthen()
+        {
+            lower.localPosition *= upperScale;
+            hand.localPosition *= lowerScale;
+        }
+
+        internal void Pose(float twist)
+        {
+            Vector3 forearm = hand.localPosition.normalized, arm = lower.localPosition.normalized;
+            root.localRotation = Quaternion.AngleAxis(-twist, forearm);
+            lowerMid.localRotation = Quaternion.AngleAxis(twist * -.5f, forearm);
+            Quaternion still = chest.rotation * rest;
+            swing.rotation = Quaternion.FromToRotation(still * arm, upper.rotation * arm) * still;
+            upperMid.localRotation = Quaternion.Slerp(swing.localRotation, Quaternion.identity, .5f);
+            // The folds inside the elbow open up as the arm straightens.
+            if (straight >= 0) body.SetBlendShapeWeight(straight, 100f * Mathf.InverseLerp(bent, 160f,
+                Vector3.Angle(upper.position - lower.position, hand.position - lower.position)));
         }
     }
 
@@ -230,16 +254,24 @@ internal sealed class CockpitPilotRig
         Material native = source.sharedMaterial;
         BorrowMaterial(native, material);
         Renderer.sharedMaterial = material;
-        Mesh closeMesh = PilotAssets.GetFirstPersonMesh(pala);
+        PilotAssets.Suit suit = PilotAssets.Cockpit(pala);
         // A fixed cockpit eye (Groza) can live outside the pilot hierarchy.
         // The skin contract is the skeleton and its bind poses.
-        if (headEnd != null && CompatibleMesh(source.sharedMesh, closeMesh, bones))
+        if (headEnd != null && suit != null && CompatibleMesh(source.sharedMesh, suit.Mesh, bones))
         {
+            Matrix4x4[] native16 = source.sharedMesh.bindposes, own = suit.Mesh.bindposes;
+            leftSleeve = new Sleeve(Chest, copiedBones, 4, 83f, native16, own);
+            rightSleeve = new Sleeve(Chest, copiedBones, 7, 113f, native16, own);
+            Array.Resize(ref copiedBones, own.Length);
+            leftSleeve.AddTo(copiedBones, 16, 20);
+            rightSleeve.AddTo(copiedBones, 18, 22);
             var node = new GameObject("FirstPersonBody");
             node.layer = 3;
             node.transform.SetParent(rendererNode, false);
             firstPerson = node.AddComponent<SkinnedMeshRenderer>();
-            firstPerson.sharedMesh = closeMesh;
+            firstPerson.sharedMesh = suit.Mesh;
+            leftSleeve.Drape(firstPerson, "Straight_L");
+            rightSleeve.Drape(firstPerson, "Straight_R");
             firstPerson.bones = copiedBones;
             firstPerson.rootBone = Renderer.rootBone;
             firstPerson.localBounds = source.localBounds;
@@ -251,8 +283,9 @@ internal sealed class CockpitPilotRig
             firstPerson.reflectionProbeUsage = ReflectionProbeUsage.Off;
             bodyMaterial = new Material(shader) { name = "Boscali.FirstPersonBody", hideFlags = HideFlags.HideAndDontSave };
             BorrowMaterial(native, bodyMaterial);
-            if (PilotAssets.GetBodyTextures(pala, out Texture2D albedo, out Texture2D normalMap, out Texture2D maskMap))
-                OwnMaterial(bodyMaterial, albedo, normalMap, maskMap);
+            OwnMaterial(bodyMaterial, suit.Albedo, suit.Normal, suit.Mask);
+            // In full sun the usual sheen would make black panels brighter than the cloth beside them.
+            bodyMaterial.SetFloat(ShaderIds.SpecularHighlights, .5f);
             bodyMaterial.SetFloat(ShaderIds.HeadMaskMode, 0);
             firstPerson.sharedMaterial = bodyMaterial;
         }
@@ -280,15 +313,18 @@ internal sealed class CockpitPilotRig
 
     private static bool CompatibleMesh(Mesh source, Mesh replacement, Transform[] bones)
     {
-        if (source == null || replacement == null || source.name != "pilot" || source.vertexCount != 3814 ||
-            replacement.subMeshCount != 1 || bones.Length != NativeBoneNames.Length) return false;
+        if (replacement.subMeshCount != 1 || bones.Length != NativeBoneNames.Length) return false;
         for (int i = 0; i < bones.Length; i++) if (bones[i].name != NativeBoneNames[i]) return false;
 
         Matrix4x4[] original = source.bindposes, derived = replacement.bindposes;
-        if (original.Length != 16 || derived.Length != 16) return false;
+        if (original.Length != 16 || derived.Length != 24) return false;
         for (int i = 0; i < 16; i++)
-            for (int element = 0; element < 16; element++)
+        {
+            // Its elbows and wrists sit further out, so those four joints agree in direction only.
+            int compared = i is 5 or 6 or 8 or 9 ? 12 : 16;
+            for (int element = 0; element < compared; element++)
                 if (Mathf.Abs(original[i][element] - derived[i][element]) > .00001f) return false;
+        }
         return true;
     }
 
@@ -394,7 +430,16 @@ internal sealed class CockpitPilotRig
             if (depth > .20f) root.transform.position += frame.forward * Mathf.Min(.30f, depth - .045f);
         }
         if (bodySetback != 0f) root.transform.position -= frame.forward * bodySetback;
-        if (!sideStick) return;
+        if (!sideStick)
+        {
+            // Some stock seats hold the eye right above the chest, which would then fill the view: the copy sits
+            // back and down until the eye is 4.5 cm ahead of the shoulders and 20.5 cm above them.
+            if (leftUpper == null || rightUpper == null) return;
+            Vector3 gap = seatEye.position - (leftUpper.position + rightUpper.position) * .5f;
+            root.transform.position -= frame.forward * Mathf.Clamp(.045f - Vector3.Dot(gap, frame.forward), 0f, .10f)
+                + frame.up * Mathf.Clamp(.205f - Vector3.Dot(gap, frame.up), 0f, .08f);
+            return;
+        }
         // The donor's helmet eye sits about 6 cm above the SV-78 eye mount.
         // Lower only the visual copy. Track the mount rather than the moving
         // free-look camera so turning one's head cannot move the shoulders.
@@ -455,7 +500,7 @@ internal sealed class CockpitPilotRig
             "Multirole1_throttle" when Match(643, .396508f) => new(.067f, .359f, -.038f),
             "COIN_throttle" when Match(643, .102585f) => new(.056f, .070f, .013f),
             "attackhelo1_throttle" when Match(643, 1.084173f) => new(.512f, 1.041f, .139f),
-            "utilityHelo1_collective" when Match(830, .321787f) => new(0f, .289f, .570f),
+            "utilityHelo1_collective" when Match(830, .321787f) => new(0f, .2895f, .527f),
             "quadVTOL1_throttle" when Match(643, 1.996111f) => new(.067f, 1.932f, -.194f),
             "VTOLTrainer1_throttle" when Match(643, .176398f) => new(.035f, .128f, .009f),
             "trainer_throttle" when Match(643, 1.117888f) => new(.040f, 1.072f, .053f),
@@ -475,13 +520,14 @@ internal sealed class CockpitPilotRig
         };
     }
 
-    // Hand-local metres from the wrist to the centre of the curled glove.
-    // The hand's +Y points along the fingers and +Z towards the thumb.
-    internal static Vector3 PalmOffset(bool stick, bool right) => stick
-        ? new Vector3(right ? .003f : -.003f, .106f, -.008f)
-        : new Vector3(right ? .012f : -.012f, .112f, -.008f);
+    // Hand-local metres from the wrist to the middle of the handle the glove is closed around: +X out of the palm, +Y along the fingers.
+    internal static Vector3 PalmOffset(bool stick, bool right)
+    {
+        float palm = stick ? .041f : .047f;
+        return new Vector3(right ? palm : -palm, .071f, 0f);
+    }
 
-    internal void BindGrip(bool joystick, Transform pivot, Vector3 wrist, Quaternion rotation, float reach)
+    internal void BindGrip(bool joystick, Transform pivot, Vector3 handle, Vector3 wrist, Quaternion rotation, float reach, bool level)
     {
         float nativeLength = joystick == stickOnRight ? rightArmLength : leftArmLength;
         if (!float.IsFinite(reach) || nativeLength <= .001f ||
@@ -494,7 +540,7 @@ internal sealed class CockpitPilotRig
         }
         else
         {
-            throttle = pivot; throttleGrip = wrist; throttleRotation = rotation; throttleRestFit = fit;
+            throttle = pivot; throttleHandle = handle; throttleGrip = wrist; throttleRotation = rotation; throttleRestFit = fit; throttleLevel = level;
         }
     }
 
@@ -522,6 +568,8 @@ internal sealed class CockpitPilotRig
             copy.SetLocalPositionAndRotation(source.localPosition, source.localRotation);
             copy.localScale = source.localScale;
         }
+        rightSleeve?.Lengthen();
+        leftSleeve?.Lengthen();
         if (stick == null) stickRestFit = 0f;
         if (throttle == null) throttleRestFit = 0f;
         FitArm(rightUpper, rightLower, rightHand, stickOnRight ? stickRestFit : throttleRestFit);
@@ -603,10 +651,13 @@ internal sealed class CockpitPilotRig
             ? -frame.up - frame.forward * .15f + frame.right * (stickOnRight ? -.12f : .12f)
             : Vector3.zero;
         if (sideStickSeat && stickElbow != Vector3.zero) stickPole = frame.TransformDirection(stickElbow);
-        if (StickBound) SolveArm(stickOnRight ? rightUpper : leftUpper, stickOnRight ? rightLower : leftLower,
+        float stickTwist = 0f, throttleTwist = 0f;
+        if (StickBound) stickTwist = SolveArm(stickOnRight ? rightUpper : leftUpper, stickOnRight ? rightLower : leftLower,
             StickHand, stick.TransformPoint(stickGrip), stick.rotation * stickRotation, stickPole, stickRestFit);
-        if (ThrottleBound) SolveArm(stickOnRight ? leftUpper : rightUpper, stickOnRight ? leftLower : rightLower,
-            ThrottleHand, throttle.TransformPoint(throttleGrip), throttle.rotation * throttleRotation, -frame.up, throttleRestFit);
+        if (ThrottleBound) throttleTwist = SolveArm(stickOnRight ? leftUpper : rightUpper, stickOnRight ? leftLower : rightLower,
+            ThrottleHand, ThrottleWrist, throttle.rotation * ThrottleTurn * throttleRotation, -frame.up, throttleRestFit);
+        rightSleeve?.Pose(stickOnRight ? stickTwist : throttleTwist);
+        leftSleeve?.Pose(stickOnRight ? throttleTwist : stickTwist);
         float neckYaw = headYaw * .15f - glance;
         neck.rotation = FrameRotation(Quaternion.Euler(headPitch * .15f, neckYaw, 0)) * neck.rotation;
         Head.rotation = FrameRotation(Quaternion.Euler(headPitch * .85f, headYaw * .85f, 0)) * Head.rotation;
@@ -624,9 +675,10 @@ internal sealed class CockpitPilotRig
         foot.rotation = Quaternion.AngleAxis(5f * travel, frame.right) * foot.rotation;
     }
 
-    private static void SolveArm(Transform upper, Transform lower, Transform hand, Vector3 target, Quaternion gripRotation, Vector3 elbowDown, float restFit)
+    // Degrees the forearm turned about itself for the grip; 0 when the handle is out of reach and the arm stays in the seated pose.
+    private static float SolveArm(Transform upper, Transform lower, Transform hand, Vector3 target, Quaternion gripRotation, Vector3 elbowDown, float restFit)
     {
-        if (upper == null || lower == null || hand == null) return;
+        if (upper == null || lower == null || hand == null) return 0f;
         Vector3 origin = upper.position, elbow = lower.position, end = hand.position;
         float a = Vector3.Distance(origin, elbow), b = Vector3.Distance(elbow, end);
         Vector3 reach = target - origin;
@@ -635,9 +687,11 @@ internal sealed class CockpitPilotRig
         // position. Use the remaining fit budget before giving up contact.
         float remaining = GripRestAllowance - restFit;
         if (a <= .001f || b <= .001f || distance <= .001f || distance > a + b + remaining + GripReachAllowance + GripShoulderAllowance ||
-            distance < Mathf.Abs(a - b) - GripReachAllowance || !float.IsFinite(distance)) return;
+            distance < Mathf.Abs(a - b) - GripReachAllowance || !float.IsFinite(distance)) return 0f;
 
-        float shoulderReach = Mathf.Clamp(distance - (a + b + GripReachAllowance) + .001f, 0f, GripShoulderAllowance);
+        // The shoulder leans in first and the bones stretch last. A straight arm would lie between the eye and the lever.
+        float reachable = (a + b) * GripStraightest;
+        float shoulderReach = Mathf.Clamp(distance - reachable, 0f, GripShoulderAllowance);
         if (shoulderReach > 0f)
         {
             upper.position += reach.normalized * shoulderReach;
@@ -645,7 +699,7 @@ internal sealed class CockpitPilotRig
             reach = target - origin; distance = reach.magnitude;
         }
 
-        float reachScale = Mathf.Max(1f, distance / (a + b));
+        float reachScale = Mathf.Max(1f, distance / reachable);
         a *= reachScale; b *= reachScale;
         distance = Mathf.Clamp(distance, Mathf.Abs(a - b) + .001f, a + b - .001f);
         Vector3 direction = reach.normalized;
@@ -658,7 +712,7 @@ internal sealed class CockpitPilotRig
             if (down.sqrMagnitude > .000001f) pole = down;
         }
         if (pole.sqrMagnitude < .000001f) pole = Vector3.Cross(direction, upper.right);
-        if (pole.sqrMagnitude < .000001f) return;
+        if (pole.sqrMagnitude < .000001f) return 0f;
         Vector3 axis = hand.localPosition.normalized;
         Vector3 bend = Vector3.Cross(elbow - origin, end - elbow);
         Vector3 nextElbow;
@@ -706,8 +760,10 @@ internal sealed class CockpitPilotRig
         }
 
         float pronation = lowElbow ? 135f : 90f;
-        lower.rotation *= Quaternion.AngleAxis(Mathf.Clamp(twist, -pronation, pronation), axis);
+        twist = Mathf.Clamp(twist, -pronation, pronation);
+        lower.rotation *= Quaternion.AngleAxis(twist, axis);
         hand.SetPositionAndRotation(target, gripRotation);
+        return twist;
     }
 
     private static Quaternion PlaceForearm(Vector3 origin, Vector3 direction, Vector3 pole, float a, float b, float distance, Vector3 target,
@@ -799,6 +855,7 @@ internal sealed class CockpitPilotRig
         for (int i = 0; i < count; i++) { sources[i] = null; copies[i] = null; }
         count = 0; root = null; material = null; camera = null; frame = null; nativeAnimator = null; nativeRenderer = null;
         Head = Chest = neck = headEnd = rightUpper = rightLower = rightHand = leftUpper = leftLower = leftHand = null;
+        rightSleeve = leftSleeve = null;
         bodyMaterial = null; firstPerson = null; companion = null;
         leftFoot = rightFoot = stick = throttle = pedalFrame = null; Renderer = null;
         lean = pitchLean = headPitch = headYaw = pedals = 0f;

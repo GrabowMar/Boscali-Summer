@@ -619,7 +619,7 @@ internal sealed class Hx42Couch : MonoBehaviour
         StickPalm = new Vector3(0f, .118f, .012f), ThrottlePalm = new Vector3(0f, .100f, 0f), Elbow = new Vector3(.50f, -.80f, -.25f);
     // neck (base to skull) and head (skull to crown) brought forward off the laid back, so that the eyes look ahead
     private static readonly Vector3 NeckAxis = new Vector3(0f, .799f, -.602f), HeadAxis = new Vector3(0f, .978f, -.208f);
-    // the stock hand bone is the wrist: a hand's breadth behind the palm and a little above it (CockpitPilotRig.PalmOffset)
+    // the stock hand bone is the wrist: a hand's breadth behind the palm and a little above it
     private static readonly Vector3 WristFromPalm = new Vector3(0f, .008f, -.106f);
     // the toes rest 50° above the line of sight, the ankle relaxed: low boots under a low leg tunnel
     private static readonly Vector3 ToeAxis = new Vector3(0f, .766f, .643f);

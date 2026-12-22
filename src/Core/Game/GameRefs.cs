@@ -345,6 +345,12 @@ internal static class GameRefs
             Reflect.TryMethod(typeof(Aircraft), "UnitDisabled", new[] { typeof(bool), typeof(bool) })
             ?? Reflect.TryMethod(typeof(Aircraft), "UnitDisabled");
 
+        public static readonly MethodInfo PilotOnInitialize = Reflect.TryMethod(
+            typeof(Pilot), "Pilot_OnInitialize", Type.EmptyTypes);
+
+        public static readonly MethodInfo PilotDismountedOnStartClient = Reflect.TryMethod(
+            typeof(PilotDismounted), "OnStartClient", Type.EmptyTypes);
+
         public static readonly MethodInfo AircraftSetComplexPhysics = Reflect.TryMethod(
             typeof(Aircraft), nameof(Aircraft.SetComplexPhysics), Type.EmptyTypes);
 
@@ -1420,6 +1426,8 @@ internal static class GameRefs
         Check(AircraftRefs.AircraftRpcDamage, "Aircraft.UserCode_RpcDamage_*", missing);
         Check(AircraftRefs.AircraftRpcJettisonCanopy, "Aircraft.UserCode_RpcJettisonCanopy_*", missing);
         Check(AircraftRefs.AircraftUnitDisabled, "Aircraft.UnitDisabled", missing);
+        Check(AircraftRefs.PilotOnInitialize, "Pilot.Pilot_OnInitialize", missing);
+        Check(AircraftRefs.PilotDismountedOnStartClient, "PilotDismounted.OnStartClient", missing);
         Check(AircraftRefs.AircraftSetComplexPhysics, "Aircraft.SetComplexPhysics", missing);
         Check(AircraftRefs.AircraftUseFuel, "Aircraft.UseFuel", missing);
         Check(AircraftRefs.AircraftSetTurretVector, "Aircraft.SetTurretVector", missing);

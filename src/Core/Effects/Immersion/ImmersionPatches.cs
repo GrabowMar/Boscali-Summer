@@ -448,6 +448,32 @@ internal static class ParkedAircraft
     }
 }
 
+[HarmonyPatch]
+internal static class SeatedPilotOutfitPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.PilotOnInitialize;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(Pilot __instance)
+    {
+        try { PilotOutfit.Dress(__instance, __instance.aircraft != null ? __instance.aircraft.NetworkHQ : null); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.SeatedPilotOutfit", ex); }
+    }
+}
+
+[HarmonyPatch]
+internal static class EjectedPilotOutfitPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.PilotDismountedOnStartClient;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Postfix(PilotDismounted __instance)
+    {
+        try { PilotOutfit.Dress(__instance, __instance.NetworkHQ); }
+        catch (Exception ex) { PatchGuard.Report("Immersion.EjectedPilotOutfit", ex); }
+    }
+}
+
 [HarmonyPatch(typeof(PilotParkedState), nameof(PilotParkedState.EnterState))]
 internal static class ParkedEnterPatch
 {
