@@ -43,6 +43,7 @@ internal static class Program
         Cb43DomainTests.Run();
         ClauseNineTests.Run();
         Ch56Tests.Run();
+        Fs76Tests.Run();
         MegaplaneDamageTests.Run();
         AircraftThrustTests.Run();
         AircraftUiBootTests.Run();

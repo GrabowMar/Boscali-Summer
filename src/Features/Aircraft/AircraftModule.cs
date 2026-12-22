@@ -33,6 +33,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("hx42", "HX-42 Lingfeng"),
             new ModuleMetadata("cb43", "CB-43 Petrel"),
             new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
+            new ModuleMetadata(Fs76Domain.Subsystem, "FS-76 Black Kite"),
             new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata("vanguard", "Vanguard weapons"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
@@ -49,6 +50,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("hx42", "HX-42 Lingfeng"),
             new ModuleMetadata("cb43", "CB-43 Petrel"),
             new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
+            new ModuleMetadata(Fs76Domain.Subsystem, "FS-76 Black Kite"),
             new ModuleMetadata(GroundSpecs.Subsystem, "Ground vehicles"),
             new ModuleMetadata(AircraftTuning.ModuleId, "Aircraft tuning parts"),
         };
@@ -217,6 +219,9 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Ch56PhysicalRpmGaugePatch),
                 typeof(Ch56LegacyRpmGaugePatch),
                 typeof(Ch56SwashRotorCheckCollisionsPatch),
+                typeof(Fs76SetComplexPhysicsPatch),
+                typeof(Fs76SpawnWeaponsPatch),
+                typeof(Fs76LiveryPatch),
             };
 
             if (HasVanguard)
@@ -580,6 +585,7 @@ internal sealed class AircraftModule : FeatureModule
             Cb43Net.ResetStatic();
             Ch56Settings.Current = null;
             Ch56Template.Reset();
+            Fs76Template.Reset();
             Ch56Net.ResetStatic();
             AircraftThrustFx.ReleaseCachedAssets();
             CockpitScreenTextures.DisposeAll();

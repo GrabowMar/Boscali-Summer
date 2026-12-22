@@ -34,6 +34,7 @@ internal static class AirframesEncyclopediaPatch
             Hx42Template.Unlist(__instance);
             Cb43Template.Unlist(__instance);
             Ch56Template.Unlist(__instance);
+            Fs76Template.Unlist(__instance);
             Vanguard2GroundWiring.Unlist(__instance);
             GroundTemplates.Unlist(__instance);
         }
@@ -44,7 +45,7 @@ internal static class AirframesEncyclopediaPatch
     }
 
     // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
-    // Nightjar, Gigafly, SV-78, KR-37, Vanguard 2.0 ground units, ground vehicles, drone airframes. Hardpoint options come last so
+    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Vanguard 2.0 ground units, ground vehicles, drone airframes. Hardpoint options come last so
     // the templates clone their donors first. A Blueprinter kept for other mods appends its entries after ours.
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.world")]
@@ -67,6 +68,7 @@ internal static class AirframesEncyclopediaPatch
             Hx42Template.Register(__instance);
             Cb43Template.Register(__instance);
             Ch56Template.Register(__instance);
+            Fs76Template.Register(__instance);
             Vanguard2GroundWiring.Register(__instance);
             GroundTemplates.Register(__instance);
             DroneAirframeTemplate.Register(__instance);
@@ -136,6 +138,7 @@ internal static class AirframesHangarAvailabilityPatch
             Hx42Hangars.Include(__instance);
             Cb43Hangars.Include(__instance);
             Ch56Hangars.Include(__instance);
+            Fs76Hangars.Include(__instance);
         }
         catch (Exception e)
         {
@@ -166,6 +169,7 @@ internal static class AirframesSupplyPatch
             Hx42Hangars.MatchSupply(__instance);
             Cb43Hangars.MatchSupply(__instance);
             Ch56Hangars.MatchSupply(__instance);
+            Fs76Hangars.MatchSupply(__instance);
         }
         catch (Exception e)
         {
