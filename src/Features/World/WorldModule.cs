@@ -38,6 +38,7 @@ internal sealed class WorldModule : FeatureModule
         typeof(MapTaxiTiltPatch),
         typeof(MapTaxiRunwayExitPatch),
         typeof(MapGridPatch),
+        typeof(MapFreeCameraDivePatch),
         typeof(MapTerrainHeightBakePatch),
         typeof(MapScatterLoadPatch),
         typeof(RoadPathfindPatch),

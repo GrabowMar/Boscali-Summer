@@ -553,8 +553,6 @@ internal sealed class MapMissions
 
 internal static class MapHorizon
 {
-    private static readonly int Far = Shader.PropertyToID("_HorizonFar");
-
     internal static void Attach(Transform root)
     {
         Transform horizon = root != null ? root.Find("Horizon") : null;
@@ -567,50 +565,157 @@ internal static class MapHorizon
             drawn.receiveShadows = false;
             drawn.lightProbeUsage = LightProbeUsage.Off;
         }
-        Camera main = Camera.main;
-        float far = main != null ? main.farClipPlane : 0f;
-        Shader.SetGlobalFloat(Far, far);
-        MapCatalog.Log?.LogInfo("[Maps] horizon attached: far plane " + far.ToString("F0") + " m");
+        MapCatalog.Log?.LogInfo("[Maps] horizon attached: " + horizon.childCount + " sectors");
     }
 }
 
 internal static class MapVault
 {
-    [Serializable] private class VaultFile { public VaultInfo[] vaults = new VaultInfo[0]; }
-    [Serializable] private class VaultInfo { public string name = ""; public float width = 60f, height = 45f; public float[] line = new float[0]; }
-
-    public static void Attach(Transform root)
+    /// <summary>The vault comes in a bundle of its own beside the map's: the prefab "Vault", already in its place on the map.</summary>
+    public static void Attach(Transform root, string mapId)
     {
-        Transform vault = root != null ? root.Find("Vault") : null;
-        if (vault == null) return;
+        AssetBundle bundle = AssetStore.Bundle(MapCatalog.Prefix + mapId + ".vault.bundle");
+        GameObject prefab = bundle != null ? bundle.LoadAsset<GameObject>("Vault") : null;
+        if (prefab == null) return;
+        GameObject vault = UnityEngine.Object.Instantiate(prefab, root, false);
+        vault.name = "Vault";
         foreach (Transform part in vault.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = PhysicsLayers.Statics;
-        foreach (MeshCollider wall in vault.GetComponentsInChildren<MeshCollider>(true)) wall.sharedMaterial = null;
-        foreach (Renderer drawn in vault.GetComponentsInChildren<Renderer>(true)) drawn.shadowCastingMode = ShadowCastingMode.Off;
-        MapCatalog.Log?.LogInfo("[Maps] vault attached: " + vault.childCount + " parts");
+        vault.AddComponent<VaultView>();
+        MapCatalog.Log?.LogInfo("[Maps] vault attached: " + vault.transform.childCount + " parts");
     }
 
+    /// <summary>Walks the bore's axis: a floor over the game's -50 m limit under every point, and no wall nearer than the bore's own.</summary>
     public static string Probe()
     {
-        MapEntry entry = MapCatalog.Loaded();
-        TextAsset text = entry != null && entry.Bundle != null ? entry.Bundle.LoadAsset<TextAsset>("vault") : null;
-        VaultFile file = text != null ? JsonUtility.FromJson<VaultFile>(text.text) : null;
-        if (file == null || file.vaults == null || file.vaults.Length == 0) return "vault probe: no vault on this map";
+        VaultView vault = UnityEngine.Object.FindFirstObjectByType<VaultView>();
+        if (vault == null) return "vault probe: no vault on this map";
+        string where = "";
         int points = 0, under = 0, blocked = 0, mask = PhysicsLayers.StaticsMask;
-        foreach (VaultInfo v in file.vaults)
-            for (int k = 0; k + 2 < v.line.Length; k += 3)
-            {
-                int before = Mathf.Max(k - 3, 0), after = Mathf.Min(k + 3, v.line.Length - 3);
-                Vector3 right = new Vector3(v.line[after + 2] - v.line[before + 2], 0f, v.line[before] - v.line[after]).normalized;
-                Vector3 at = new GlobalPosition(v.line[k], v.line[k + 1] + v.height * .5f, v.line[k + 2]).ToLocalPosition();
-                points++;
-                if (!Physics.Linecast(at, new GlobalPosition(v.line[k], -51f, v.line[k + 2]).ToLocalPosition(), mask)) under++;
-                float side = v.width * .5f - 9f, rise = v.height * .5f - 9f;
-                if (Physics.CheckSphere(at, 5f, mask, QueryTriggerInteraction.Ignore) ||
-                    Physics.SphereCast(at, 5f, right, out _, side, mask, QueryTriggerInteraction.Ignore) ||
-                    Physics.SphereCast(at, 5f, -right, out _, side, mask, QueryTriggerInteraction.Ignore) ||
-                    Physics.SphereCast(at, 5f, Vector3.up, out _, rise, mask, QueryTriggerInteraction.Ignore) ||
-                    Physics.SphereCast(at, 5f, Vector3.down, out _, rise, mask, QueryTriggerInteraction.Ignore)) blocked++;
-            }
-        return "vault probe: " + points + " points, " + under + " under terrain, " + blocked + " blocked";
+        for (float z = 20f; z < vault.Length; z += 20f)
+        {
+            Vector3 at = vault.transform.TransformPoint(0f, 45f, z), right = vault.transform.right;
+            points++;
+            if (!Physics.Linecast(at, new Vector3(at.x, Datum.LocalSeaY - 51f, at.z), mask)) under++;
+            RaycastHit hit = default;
+            bool Hits(Vector3 way, float reach) => Physics.SphereCast(at, 5f, way, out hit, reach, mask, QueryTriggerInteraction.Ignore);
+            if (!Physics.CheckSphere(at, 25f, mask, QueryTriggerInteraction.Ignore) &&
+                !Hits(right, 100f) && !Hits(-right, 100f) && !Hits(Vector3.up, 55f) && !Hits(Vector3.down, 35f)) continue;
+            blocked++;
+            where += " | " + (hit.collider == null ? "sphere at " + z : hit.collider.name + " " + vault.transform.InverseTransformPoint(hit.point));
+        }
+        return "vault probe: " + points + " points, " + under + " under terrain, " + blocked + " blocked" + where;
+    }
+}
+
+/// <summary>What a vault costs and how it looks to each camera: nothing is drawn from far outside, close detail only close up,
+/// and while a camera renders from deep inside, the sun, the sky's light and the fog are out. This client only.</summary>
+internal sealed class VaultView : MonoBehaviour
+{
+    private const float HalfWidth = 270f, Height = 122f, Seen = 9000f, MouthSeen = 25000f, Near = 1100f;   // the bore, its deepest hangar
+    private static readonly int From = Shader.PropertyToID("_BS_VaultFrom"), Along = Shader.PropertyToID("_BS_VaultAlong");
+    private Renderer[] far, near;
+    private bool[] mouth;
+    private float length;
+    internal float Length => length;
+    private bool dimmed, sunOn, clouds;
+    private float sun, moon, ambient, reflection, fog;
+    private Color sky, equator, ground, fogColour;
+
+    private void OnEnable()
+    {
+        int n = transform.childCount;
+        far = new Renderer[n];
+        near = new Renderer[n];
+        mouth = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            Transform part = transform.GetChild(i), detail = part.Find("near");
+            far[i] = part.GetComponent<Renderer>();
+            near[i] = detail != null ? detail.GetComponent<Renderer>() : null;
+            mouth[i] = part.name == "north" || part.name == "south";
+            length = Mathf.Max(length, part.localPosition.z);
+        }
+        RenderPipelineManager.beginCameraRendering += Begin;
+        RenderPipelineManager.endCameraRendering += End;
+        WeatherState.AddCameraExclusion(Sheltered);
+    }
+
+    private void OnDisable()
+    {
+        WeatherState.RemoveCameraExclusion(Sheltered);
+        RenderPipelineManager.beginCameraRendering -= Begin;
+        RenderPipelineManager.endCameraRendering -= End;
+        Restore();
+    }
+
+    private void LateUpdate()
+    {
+        Camera view = WorldEffectCamera.Main;
+        if (view == null) return;
+        Vector3 at = transform.InverseTransformPoint(view.transform.position);
+        bool inside = Deep(at) > 0f;
+        // From outside the bore shows only through a mouth, so only to a camera out in front of one.
+        float north = at.magnitude, south = new Vector3(at.x, at.y, at.z - length).magnitude;
+        bool bore = inside || (at.z < 0f && north < Seen) || (at.z > length && south < Seen);
+        for (int i = 0; i < far.Length; i++)
+        {
+            float gap = Mathf.Abs(at.z - far[i].transform.localPosition.z - (mouth[i] ? 0f : 120f));
+            if (mouth[i]) gap = far[i].transform.localPosition.z > 0f ? south : north;
+            bool shown = mouth[i] ? gap < MouthSeen : bore;
+            if (far[i].enabled != shown) far[i].enabled = shown;
+            if (near[i] == null) continue;
+            shown &= gap < Near;
+            if (near[i].enabled != shown) near[i].enabled = shown;
+        }
+    }
+
+    /// <summary>Metres in from the nearer mouth of a point in the vault's own space; 0 outside.</summary>
+    private float Deep(Vector3 at) =>
+        Mathf.Abs(at.x) < HalfWidth && at.y > -5f && at.y < Height ? Mathf.Max(0f, Mathf.Min(at.z, length - at.z)) : 0f;
+
+    // Far enough in that cloud would only be drawn over the walls.
+    private bool Sheltered(Camera view) => Deep(transform.InverseTransformPoint(view.transform.position)) > 200f;
+
+    // Around one camera's rendering, not per frame: the game and the weather keep writing these, each from what it last read.
+    private void Begin(ScriptableRenderContext context, Camera view)
+    {
+        Restore();
+        float dark = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 650f, Deep(transform.InverseTransformPoint(view.transform.position))));
+        Vector3 from = transform.position, way = transform.forward;
+        Shader.SetGlobalVector(From, new Vector4(from.x, from.y, from.z, length));
+        Shader.SetGlobalVector(Along, new Vector4(way.x, way.y, way.z, dark));
+        LevelInfo level = LevelInfo.i;
+        if (dark <= 0f || level == null) return;
+        dimmed = true;
+        clouds = level.useVolumetricClouds;
+        if (Sheltered(view)) level.useVolumetricClouds = false;
+        sunOn = level.sun != null;
+        if (sunOn) { sun = level.sun.intensity; level.sun.intensity = sun * (1f - dark); }
+        if (level.moon != null) { moon = level.moon.intensity; level.moon.intensity = moon * (1f - dark); }
+        sky = RenderSettings.ambientSkyColor; equator = RenderSettings.ambientEquatorColor; ground = RenderSettings.ambientGroundColor;
+        ambient = RenderSettings.ambientIntensity; reflection = RenderSettings.reflectionIntensity;
+        fog = RenderSettings.fogDensity; fogColour = RenderSettings.fogColor;
+        RenderSettings.ambientSkyColor = Color.Lerp(sky, new Color(.95f, .86f, .72f), dark);
+        RenderSettings.ambientEquatorColor = Color.Lerp(equator, new Color(.62f, .57f, .49f), dark);
+        RenderSettings.ambientGroundColor = Color.Lerp(ground, new Color(.42f, .39f, .35f), dark);
+        RenderSettings.ambientIntensity = Mathf.Lerp(ambient, 1f, dark);
+        RenderSettings.reflectionIntensity = Mathf.Lerp(reflection, .15f, dark);
+        RenderSettings.fogDensity = Mathf.Lerp(fog, 3e-5f, dark);
+        RenderSettings.fogColor = Color.Lerp(fogColour, new Color(.42f, .4f, .37f), dark);
+    }
+
+    private void End(ScriptableRenderContext context, Camera view) => Restore();
+
+    private void Restore()
+    {
+        if (!dimmed) return;
+        dimmed = false;
+        LevelInfo level = LevelInfo.i;
+        if (level != null) level.useVolumetricClouds = clouds;
+        if (level != null && sunOn && level.sun != null) level.sun.intensity = sun;
+        if (level != null && level.moon != null) level.moon.intensity = moon;
+        RenderSettings.ambientSkyColor = sky; RenderSettings.ambientEquatorColor = equator; RenderSettings.ambientGroundColor = ground;
+        RenderSettings.ambientIntensity = ambient; RenderSettings.reflectionIntensity = reflection;
+        RenderSettings.fogDensity = fog; RenderSettings.fogColor = fogColour;
     }
 }

@@ -125,7 +125,7 @@ public sealed class TerrainField
                 for (int i = i0; i <= i1; i++)
                 {
                     float dx = Origin + (i + .5f) * cell - cx, dz = Origin + (j + .5f) * cell - cz;
-                    float u = dx * cos - dz * sin, v = dx * sin + dz * cos;   // into the box's frame (yaw clockwise from north)
+                    float u = dx * cos + dz * sin, v = dz * cos - dx * sin;   // into the box's frame, turned as TerrainLook.hlsl BS_ClipHoles turns it (yaw counter-clockwise)
                     surface[j - j0, i - i0] = !(Math.Abs(u) <= hx && Math.Abs(v) <= hz);
                 }
             found.Add((i0, j0, surface));

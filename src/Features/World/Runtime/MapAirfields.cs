@@ -167,13 +167,9 @@ internal static class MapAirfields
         Material src = renderer.sharedMaterial;
         if (src == null || !src.HasProperty("_Airstrip")) return null;
 
-        // Use the same fine grain and normals as the surrounding terrain. Only the local clone changes.
-        Material ground = entry.GroundMaterial;
-        var skin = MapGround.SkinSlots["sand"];
-        Texture Tile(string id) => MapGround.GroundTexture(entry, ground, MapGround.Sample + id + MapGround.SampleEnd);
-        Texture detail = Tile(skin.albedo[0]), normal = Tile(skin.normal[0]);
-        Texture macro = MapGround.GroundTexture(entry, ground, "_macro_basecolor");
-        if (detail == null || normal == null || macro == null) return null;
+        // The strip's Overlay is balanced for the map's own mid-grey sand skin; the game's sand tile is far darker.
+        if (!MapGround.Skin(entry, "sand", out Texture2D detail, out Texture2D normal) || normal == null ||
+            !entry.GroundTextures.TryGetValue("_BS_Macro", out Texture macro)) return null;
 
         bool ice = strip.surface == "ice";
         var surface = new Material(src) { name = ice ? "MapIceStrip" : "MapGravelStrip", hideFlags = HideFlags.DontUnloadUnusedAsset };
@@ -182,12 +178,12 @@ internal static class MapAirfields
         surface.SetTexture("_DetailNormal", normal);
         surface.SetTexture("_StripGround", macro);
         surface.SetVector("_Airstrip", new Vector4(strip.width * .5f, strip.length * .5f, ice ? 1f : 0f, 0f));
-        // Approximate TerrainLook's soil grade at the lip without resampling the terrain layers.
+        // What TerrainLook makes of the map's colour, tiles included, at the lip.
         surface.SetVector("_StripTint", entry.Manifest.biome switch
         {
-            "desert" => new Vector4(.634f, .577f, .628f, .94f),
-            "tropical" => new Vector4(.86f, .955f, 1.18f, 0f),
-            "arctic" => ice ? new Vector4(.37f, .42f, .48f, 0f) : new Vector4(.80f, .90f, 1.02f, 0f),
+            "desert" => new Vector4(.655f, .71f, .955f, 0f),
+            "tropical" => new Vector4(.775f, .65f, 1.07f, 0f),
+            "arctic" => ice ? new Vector4(.37f, .42f, .48f, 0f) : new Vector4(.73f, .69f, .66f, 0f),
             _ => new Vector4(1f, 1f, 1f, 0f)
         });
         return surface;

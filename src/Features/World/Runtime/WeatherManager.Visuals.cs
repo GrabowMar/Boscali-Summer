@@ -197,7 +197,7 @@ internal sealed partial class WeatherManager
         {
             nextShelterCheck = Time.unscaledTime + 0.25f;
             int hits = Physics.RaycastNonAlloc(currentCam.transform.position, Vector3.up, shelterHits,
-                80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                130f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             sheltered = HasShelter(shelterHits, hits, localAircraft != null ? localAircraft.transform : null, cockpitRoot);
             seaAltitudeM = currentCam.transform.position.y - Datum.LocalSeaY;
             heightAboveGround = Mathf.Max(0f, seaAltitudeM);

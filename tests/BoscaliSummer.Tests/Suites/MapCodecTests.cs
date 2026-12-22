@@ -139,7 +139,7 @@ internal static class MapCodecTests
             TestRunner.AssertEqual(field.BuildRelief513().Length, grid.Length, "same grid size as the square map");
         });
 
-        TestRunner.Run("MapManifest.Problem takes 2:1 and the two squares, refuses other shapes", () =>
+        TestRunner.Run("MapManifest.Problem takes 2:1 and the three squares, refuses other shapes", () =>
         {
             MapManifest Make(float x, float y, int gx, int gy, int ox, int oy) => new MapManifest
             {
@@ -148,10 +148,12 @@ internal static class MapCodecTests
                 strips = new[] { new MapManifest.Strip { surface = "paved" }, new MapManifest.Strip { surface = "paved" } },
             };
             TestRunner.AssertEqual(null, Make(81920f, 81920f, 16, 16, 80000, 80000).Problem(), "square 82 km");
+            TestRunner.AssertEqual(null, Make(102400f, 102400f, 18, 18, 90000, 90000).Problem(), "square 102 km");
             TestRunner.AssertEqual(null, Make(163840f, 163840f, 24, 24, 120000, 120000).Problem(), "square 164 km");
             TestRunner.AssertEqual(null, Make(163840f, 81920f, 24, 16, 120000, 80000).Problem(), "2:1 like Ignus");
             TestRunner.Assert(Make(81920f, 163840f, 16, 24, 80000, 120000).Problem() != null, "tall 1:2 is refused");
             TestRunner.Assert(Make(163840f, 40960f, 24, 16, 120000, 80000).Problem() != null, "4:1 is refused");
+            TestRunner.Assert(Make(102400f, 81920f, 18, 18, 90000, 90000).Problem() != null, "a mix of two sizes is refused");
             TestRunner.Assert(Make(81920f, 40960f, 16, 16, 80000, 80000).Problem() != null, "small 2:1 is refused");
             TestRunner.Assert(Make(163840f, 81920f, 16, 16, 80000, 80000).Problem() != null, "2:1 on a grid that does not cover it is refused");
         });

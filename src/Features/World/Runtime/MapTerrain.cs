@@ -17,21 +17,36 @@ internal sealed class MapTerrain : MonoBehaviour
 {
     private const string BundleFile = "terrain-gpu.bundle";
     private static readonly int HeightId = Shader.PropertyToID("_BS_Height"), GridId = Shader.PropertyToID("_BS_Grid"),
-        RangeId = Shader.PropertyToID("_BS_HeightRange"), TreeId = Shader.PropertyToID("_BS_Tree"), NodesId = Shader.PropertyToID("_BS_Nodes");
+        RangeId = Shader.PropertyToID("_BS_HeightRange"), TreeId = Shader.PropertyToID("_BS_Tree"), NodesId = Shader.PropertyToID("_BS_Nodes"),
+        SeaId = Shader.PropertyToID("_BS_Sea"), SkyId = Shader.PropertyToID("_BS_Sky");
     private static AssetBundle bundle;
-    private static Shader shader;
+    private static Shader shader, seaShader, marginShader;
     private static ComputeShader kernels;
     private static string loadProblem;
     private static ConfigEntry<string> mode;
 
     internal static bool LateDraw;
+    internal static Vector3 WaterColour = new Vector3(.012f, .30f, .52f);   // linear, seen sideways just under the surface at noon
+    internal static float WaterDensity = .0065f;
+    internal static float SeeDepth = 21f;   // metres of water that let the floor show from above: BS_SEE_FLOOR in Underwater.hlsl
+    private static MeshRenderer sheet;
+    private static Transform knownSheet;
+    private static Vector3 sheetHome;
+    internal static bool HoldsSheet => sheet != null;
+
+    /// <summary>Where the game laid its sheet. This class and the sea shader both move it, so whichever sees it first notes the place for both.</summary>
+    internal static Vector3 SheetHome(Transform found)
+    {
+        if (found != knownSheet) (knownSheet, sheetHome) = (found, found.localPosition);
+        return sheetHome;
+    }
 
     private readonly Dictionary<Camera, MapTerrainCull> cameras = new Dictionary<Camera, MapTerrainCull>();
     private readonly List<Camera> evictKeys = new List<Camera>();
     private MapEntry ownerEntry;
     private Texture2D height;
     private bool ownsHeight;
-    private Material material, margin;
+    private Material material, margin, sea;
     private Vector4 grid, range;
     private Light sun;
 
@@ -71,6 +86,8 @@ internal sealed class MapTerrain : MonoBehaviour
         {
             bundle = AssetStore.OpenBundle(MapCatalog.Prefix + BundleFile, 16 * 1024 * 1024);
             shader = bundle != null ? bundle.LoadAsset<Shader>("Assets/Map/Terrain/BoscaliTerrain.shader") : null;
+            seaShader = bundle != null ? bundle.LoadAsset<Shader>("Assets/Map/Terrain/SeaFromBelow.shader") : null;
+            marginShader = bundle != null ? bundle.LoadAsset<Shader>("Assets/Map/Terrain/Margin.shader") : null;
             kernels = bundle != null ? bundle.LoadAsset<ComputeShader>("Assets/Map/Terrain/TerrainCull.compute") : null;
             if (bundle == null) loadProblem = BundleFile + " is missing";
             else if (shader == null || !shader.isSupported) loadProblem = "BoscaliTerrain.shader is unsupported";
@@ -171,7 +188,8 @@ internal sealed class MapTerrain : MonoBehaviour
         {
             ms = terrain.Configure(entry.HeightTexture, entry.Nodes, info.res, info.cell, info.floor, info.span);
             terrain.Dress(groundMat, info);
-            terrain.DressMargin(map);
+            if (map.Find("Horizon") is Transform horizon)
+                terrain.DressMargin(horizon, entry.Bundle.LoadAsset<Texture2D>("horizon_colour"), entry.Bundle.LoadAsset<Texture2D>("horizon_normal"), entry.Manifest.sizeX, entry.Manifest.sizeY);
         }
         catch (Exception error)
         {
@@ -274,52 +292,31 @@ internal sealed class MapTerrain : MonoBehaviour
     internal void Dress(Material ground, MapManifest.TerrainInfo info)
     {
         if (ground == null) throw new InvalidOperationException("the fallback chunks carry no dressed ground material");
-        Texture Copy(string from, string to, Texture fallback)
-        {
-            Texture texture = MapGround.GroundTexture(ownerEntry, ground, from);
-            material.SetTexture(to, texture != null ? texture : fallback);
-            return texture;
-        }
-        Texture macroTex = Copy("_macro_basecolor", "_BS_Macro", Texture2D.grayTexture);
+        foreach (KeyValuePair<string, Texture> layer in ownerEntry.GroundTextures) material.SetTexture(layer.Key, layer.Value);
+        ownerEntry.GroundTextures.TryGetValue("_BS_Macro", out Texture macroTex);
         // Use the map's own sampler for repeating ground detail at shallow viewing angles.
         // TerrainLook clamps the whole-map colour separately. Leave all stock assets alone.
-        if (macroTex != null && ownerEntry?.GroundMaterial == ground &&
-            macroTex == ownerEntry.Bundle.LoadAsset<Texture2D>("macro"))
+        if (macroTex != null)
         {
             macroTex.wrapMode = TextureWrapMode.Repeat;
             macroTex.filterMode = FilterMode.Trilinear;
             macroTex.anisoLevel = 8;
         }
-        if (material.HasProperty("_BS_HasIce"))
-            material.SetFloat("_BS_HasIce", MacroHasIceAlpha(macroTex) ? 1f : 0f);
-        // Optional for compatibility with the earlier shared terrain bundle and the isolated shader probes.
-        if (material.HasProperty("_BS_Climate"))
-        {
-            string biome = ownerEntry?.Manifest?.biome;
-            material.SetVector("_BS_Climate", new Vector4(biome == "desert" ? 1f : 0f,
-                biome == "tropical" ? 1f : 0f, biome == "arctic" ? 1f : 0f, 0f));
-        }
-        Texture macroNormal = Copy("_macro_normal", "_BS_MacroNormal", Texture2D.normalTexture);
+        material.SetFloat("_BS_HasIce", MacroHasIceAlpha(macroTex) ? 1f : 0f);
+        material.SetFloat("_BS_Native", ownerEntry.GroundNative ? 1f : 0f);
+        if (ownerEntry.Manifest.detailScale > 0f) material.SetFloat("_BS_DetailScale", ownerEntry.Manifest.detailScale);
+        string biome = ownerEntry.Manifest.biome;
+        material.SetVector("_BS_Climate", new Vector4(biome == "desert" ? 1f : 0f,
+            biome == "tropical" ? 1f : 0f, biome == "arctic" ? 1f : 0f, 0f));
+        ownerEntry.GroundTextures.TryGetValue("_BS_MacroNormal", out Texture macroNormal);
         // The terrain masks span a whole map. They need a clamped anisotropic sampler
         // so their detail survives grazing angles without wrapping a coastline.
-        if (macroNormal != null && ownerEntry?.GroundMaterial == ground &&
-            macroNormal == ownerEntry.Bundle.LoadAsset<Texture2D>("macro_normal"))
+        if (macroNormal != null && macroNormal != Texture2D.normalTexture)
         {
             macroNormal.wrapMode = TextureWrapMode.Clamp;
             macroNormal.filterMode = FilterMode.Trilinear;
             macroNormal.anisoLevel = 8;
         }
-        Copy("_macro_ao", "_BS_MacroAO", Texture2D.whiteTexture);
-        foreach (string cover in new[] { "grass", "rock", "lush", "fields" })
-            Copy("_splat_" + cover, "_BS_Splat" + char.ToUpperInvariant(cover[0]) + cover.Substring(1), Texture2D.blackTexture);
-        foreach (KeyValuePair<string, (string[] albedo, string[] normal)> slot in MapGround.SkinSlots)
-        {
-            string name = "_BS_" + char.ToUpperInvariant(slot.Key[0]) + slot.Key.Substring(1);
-            Copy(MapGround.Sample + slot.Value.albedo[0] + MapGround.SampleEnd, name, Texture2D.grayTexture);
-            Copy(MapGround.Sample + slot.Value.normal[0] + MapGround.SampleEnd, name + "N", Texture2D.normalTexture);
-        }
-        if (ownerEntry != null && ownerEntry.GroundDetailScale > 0f) material.SetFloat("_BS_DetailScale", ownerEntry.GroundDetailScale);
-        else if (ground.HasProperty("_detail_scale")) material.SetFloat("_BS_DetailScale", ground.GetVector("_detail_scale").x);
         float[] holes = info.holes ?? new float[0];
         var boxes = new Vector4[16];
         int count = Math.Min(8, holes.Length / 5);
@@ -333,19 +330,23 @@ internal sealed class MapTerrain : MonoBehaviour
         material.SetFloat("_BS_HoleCount", count);
     }
 
-    // An ice cap's margin past the map edge (BuildMapBundle.BuildIceMargin: UV1 holds the mirrored survey position)
-    // takes the terrain's own look, so the ice runs on without a seam. Other maps keep their plain far mesh.
-    private void DressMargin(Transform map)
+    // The country beyond the border (mapgen/backdrop.py) has a cheap shader and two pictures of its own; without them it keeps its plain material.
+    internal void DressMargin(Transform horizon, Texture2D colour, Texture2D normal, float sizeX, float sizeZ)
     {
-        Transform far = map.Find("Far");
-        if (far == null || !far.TryGetComponent(out MeshFilter filter) || !far.TryGetComponent(out MeshRenderer renderer) ||
-            filter.sharedMesh == null || !filter.sharedMesh.HasVertexAttribute(VertexAttribute.TexCoord1)) return;
-        margin = new Material(material) { name = "BoscaliTerrainMargin" };
-        margin.EnableKeyword("BS_ICE_MARGIN");
+        if (marginShader == null || colour == null || normal == null) return;
+        if (margin != null) Object.Destroy(margin);
+        margin = new Material(marginShader) { name = "BoscaliTerrainMargin" };
         margin.SetTexture(HeightId, height);
         margin.SetVector(GridId, grid);
         margin.SetVector(RangeId, range);
-        renderer.sharedMaterial = margin;
+        margin.SetVector("_BS_Half", new Vector4(sizeX * .5f, sizeZ * .5f));
+        margin.SetTexture("_BS_FarColour", colour);
+        margin.SetTexture("_BS_FarNormal", normal);
+        foreach (Renderer part in horizon.GetComponentsInChildren<Renderer>(true))
+        {
+            part.sharedMaterial = margin;
+            part.renderingLayerMask |= 3;
+        }
     }
 
     private static bool MacroHasIceAlpha(Texture macro)
@@ -389,6 +390,7 @@ internal sealed class MapTerrain : MonoBehaviour
             float shadowDistance = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp ? urp.shadowDistance : 0f;
             cull.Cull(context, Datum.originPosition, sun != null ? sun.transform.forward : Vector3.down, shadowDistance);
             if (!LateDraw) cull.Draw();
+            DrawSeaFromBelow(camera);
             cull.LastFrame = Time.frameCount;
             double ms = (Stopwatch.GetTimestamp() - startTicks) * (1000.0 / Stopwatch.Frequency);
             cull.Frames++;
@@ -404,8 +406,63 @@ internal sealed class MapTerrain : MonoBehaviour
         }
     }
 
+    private static float Day()
+    {
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        return level != null && level.sun != null ? Mathf.Clamp(.1f - 3f * level.sun.transform.forward.y, .02f, 1f) : 1f;
+    }
+
+    /// <summary>The game fogs out everything past 30 m under water. These maps have reefs, blue holes and a fault trench down there, so a
+    /// camera below the surface sees about 250 m, bluer and darker with the depth. The game takes its own fog back when the camera surfaces.</summary>
+    private static void ClearWater(CameraStateManager view)
+    {
+        float depth = Datum.LocalSeaY - view.transform.position.y, day = Day();
+        depth /= 1f + .004f * depth;   // the fade is BS_Daylight's (Underwater.hlsl)
+        RenderSettings.fogDensity = WaterDensity;
+        RenderSettings.fogColor = new Color(WaterColour.x * Mathf.Exp(-.11f * depth) * day, WaterColour.y * Mathf.Exp(-.018f * depth) * day,
+            WaterColour.z * Mathf.Exp(-.006f * depth) * day).gamma;
+    }
+
+    /// <summary>The game lays an opaque sheet 2 m under its waves, so no deeper floor ever shows. On these maps it lies where the water turns
+    /// opaque, as dark as the deep, and out of a diver's sight.</summary>
+    private static void SinkSheet(bool diving)
+    {
+        if (sheet == null)
+        {
+            LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+            Transform found = level != null && level.ocean != null ? level.ocean.transform.Find("oceanUnderlay") : null;
+            if (found == null || !found.TryGetComponent(out sheet)) return;
+            SheetHome(found);
+            var deep = new MaterialPropertyBlock();
+            deep.SetColor("_BaseColor", new Color(.02f, .12f, .19f));
+            deep.SetFloat("_Smoothness", 0f);
+            sheet.SetPropertyBlock(deep);
+        }
+        if (sheet.transform.localPosition.y != -SeeDepth) sheet.transform.localPosition = new Vector3(sheetHome.x, -SeeDepth, sheetHome.z);
+        sheet.forceRenderingOff = diving;
+    }
+
+    // The game draws no water from below: its sky, the clouds and the islands above would show straight through.
+    private void DrawSeaFromBelow(Camera camera)
+    {
+        if (seaShader == null || camera.transform.position.y >= Datum.LocalSeaY) return;
+        if (sea == null) sea = new Material(seaShader) { name = "BoscaliSeaFromBelow" };
+        sea.SetVector(SeaId, new Vector4(Datum.originPosition.x, Datum.LocalSeaY, Datum.originPosition.z, 0f));
+        sea.SetVector(SkyId, new Vector4(.55f, .85f, 1f, 1f) * (1.4f * Day()));
+        var render = new RenderParams(sea)
+        {
+            camera = camera, layer = PhysicsLayers.Statics, renderingLayerMask = 3, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false,
+            worldBounds = new Bounds(camera.transform.position, Vector3.one * 1000f),
+        };
+        Graphics.RenderPrimitives(in render, MeshTopology.Triangles, 3);
+    }
+
     private void LateUpdate()
     {
+        CameraStateManager view = SceneSingleton<CameraStateManager>.i;
+        bool diving = view != null && view.IsUnderwater();
+        if (diving) ClearWater(view);
+        SinkSheet(diving);
         if (LateDraw)
             foreach (MapTerrainCull cull in cameras.Values)
                 if (cull.Camera != null && cull.Camera.isActiveAndEnabled && Time.frameCount - cull.LastFrame <= 2) cull.Draw();
@@ -450,5 +507,11 @@ internal sealed class MapTerrain : MonoBehaviour
         if (height != null && ownsHeight) Object.Destroy(height);
         if (material != null) Object.Destroy(material);
         if (margin != null) Object.Destroy(margin);
+        if (sea != null) Object.Destroy(sea);
+        if (sheet == null) return;
+        sheet.transform.localPosition = sheetHome;
+        sheet.SetPropertyBlock(null);
+        sheet.forceRenderingOff = false;
+        sheet = null;
     }
 }

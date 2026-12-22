@@ -285,6 +285,29 @@ internal static class MapTaxiRunwayExitPatch
     }
 }
 
+// The game holds the free camera above the water. Our maps have reefs, blue holes and a fault trench down there, so on them it may dive.
+[HarmonyPatch(typeof(CameraFreeState), nameof(CameraFreeState.UpdateState))]
+internal static class MapFreeCameraDivePatch
+{
+    private static void Prefix(CameraStateManager cam, out Vector3 __state) => __state = cam.transform.position;
+
+    private static void Postfix(CameraStateManager cam, Vector3 __state)
+    {
+        try
+        {
+            Vector3 held = cam.transform.position;
+            float y = __state.y + cam.cameraVelocity.y * Time.unscaledDeltaTime;
+            if (y >= held.y - .01f || MapCatalog.Loaded() == null) return;
+            if (__state.y >= Datum.LocalSeaY && cam.cameraVelocity.y >= 0f) return;   // above the water it rides the waves as ever, until it heads down
+            if (AircraftCrashLogger.HasLogged && Input.GetKeyDown(KeyCode.C)) return;   // the game's jump to the last crash
+            var top = new Vector3(held.x, held.y + 1f, held.z);
+            if (Physics.Linecast(top, top + Vector3.down * 5000f, out RaycastHit floor, PhysicsLayers.StaticsMask)) y = Mathf.Max(y, floor.point.y + 1.7f);
+            cam.transform.position = new Vector3(held.x, y, held.z);
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.FreeCameraDive", e); }
+    }
+}
+
 [HarmonyPatch(typeof(TerrainHeightMap), nameof(TerrainHeightMap.BakeWindow))]
 internal static class MapTerrainHeightBakePatch
 {

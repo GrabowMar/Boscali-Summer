@@ -35,7 +35,7 @@ internal sealed class KitManifest
 [Serializable]
 internal sealed class MapManifest
 {
-    public const float SupportedSize = 81920f, LargeSize = 163840f;
+    public const float SupportedSize = 81920f, WideSize = 102400f, LargeSize = 163840f;
     public const int MaxWaterBlocks = 254, MaxTreesPer82Km = 500000;
     private static readonly string[] Biomes = { "tropical", "desert", "alpine", "arctic" };
 
@@ -46,7 +46,6 @@ internal sealed class MapManifest
     public int gridX, gridY, offsetX, offsetY, res, tile;
     public Pose camera = new Pose();
     public float[] tagColor;
-    public Breakup breakup = new Breakup();
     public ClimateProfile climate;
     public MissionWeather mission;
     public Dictionary<string, string> skins = new Dictionary<string, string>();
@@ -81,7 +80,6 @@ internal sealed class MapManifest
     }
 
     [Serializable] internal sealed class Pose { public float x, y, z, pitch, yaw, roll; }
-    [Serializable] internal sealed class Breakup { public float terrain = -1f, normal = -1f, splat = -1f; }
     [Serializable] internal sealed class MissionWeather { public float conditions, cloudBaseM = 1800f, windScale = 1f; }
     [Serializable] internal sealed class Grass { public float density = 1f; public float[][] tints; }
 
@@ -178,7 +176,7 @@ internal sealed class MapManifest
         if (string.IsNullOrEmpty(prefabName)) return "prefabName is missing";
         if (string.IsNullOrEmpty(displayName)) return "displayName is missing";
         if (!SizeSupported(sizeX, sizeY))
-            return "size is " + sizeX + " x " + sizeY + "; only squares of " + SupportedSize + " or " + LargeSize + ", or " + LargeSize + " x " + SupportedSize + ", are supported";
+            return "size is " + sizeX + " x " + sizeY + "; only squares of " + SupportedSize + ", " + WideSize + " or " + LargeSize + ", or " + LargeSize + " x " + SupportedSize + ", are supported";
         if (gridX <= 0 || gridY <= 0 || !GridFits(offsetX, sizeX, gridX) || !GridFits(offsetY, sizeY, gridY))
             return "the grid (" + gridX + " x " + gridY + ", offset " + offsetX + ", " + offsetY + ") does not cover the map";
         if (Array.IndexOf(Biomes, biome) < 0) return "biome '" + biome + "' is not tropical, desert, alpine or arctic";
@@ -200,9 +198,9 @@ internal sealed class MapManifest
         return null;
     }
 
-    /// <summary>A square of 81920 or 163840 m, or the base game's Ignus shape, 163840 x 81920.</summary>
+    /// <summary>A square of 81920, 102400 or 163840 m, or the base game's Ignus shape, 163840 x 81920.</summary>
     public static bool SizeSupported(float x, float y) =>
-        Near(x, SupportedSize) ? Near(y, SupportedSize) : Near(x, LargeSize) && (Near(y, LargeSize) || Near(y, SupportedSize));
+        Near(x, y) ? Near(x, SupportedSize) || Near(x, WideSize) || Near(x, LargeSize) : Near(x, LargeSize) && Near(y, SupportedSize);
 
     private static bool Near(float a, float b) => Math.Abs(a - b) <= 1f;
 

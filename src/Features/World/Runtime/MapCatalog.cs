@@ -47,9 +47,10 @@ internal sealed class MapEntry
     public Texture2D HeightTexture;
     public float[] Nodes;
     public Material GroundMaterial;
-    /// <summary>The dressed ground layers by game-0.34 terrain property name, whether or not the donor's shader has them.</summary>
+    /// <summary>The dressed ground layers and tiles by the GPU terrain shader's name for them.</summary>
     public readonly Dictionary<string, Texture> GroundTextures = new Dictionary<string, Texture>(StringComparer.Ordinal);
-    public float GroundDetailScale;
+    /// <summary>The tiles are the game's own (cover in alpha), not the map's skins.</summary>
+    public bool GroundNative;
     public double ColliderMs;
     public long ColliderWorkingSetMiB;
 }

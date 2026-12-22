@@ -42,7 +42,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         WakeSegId = Shader.PropertyToID("_OceanWakeSeg"), WakeMetaId = Shader.PropertyToID("_OceanWakeMeta"), WakeCountId = Shader.PropertyToID("_OceanWakeCount"),
         StormMetaId = Shader.PropertyToID("_OceanStormMeta"), StormDeepId = Shader.PropertyToID("_OceanStormDeep"), StormCoreId = Shader.PropertyToID("_OceanStormCore"),
         FoamFieldId = Shader.PropertyToID("_OceanFoamField"), FoamFieldTexId = Shader.PropertyToID("_OceanFoamFieldTex"),
-        SkyId = Shader.PropertyToID("_OceanSky");
+        SkyId = Shader.PropertyToID("_OceanSky"), PaintedId = Shader.PropertyToID("_OceanPainted"), MacroId = Shader.PropertyToID("_macro_basecolor");
 
     private static readonly int[] LayerIds =
     {
@@ -301,7 +301,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         }
         water.SetTexture(FoamFieldTexId, foamTexture);
         underlay = level.ocean.transform.Find("oceanUnderlay");
-        if (underlay != null) underlayHome = underlay.localPosition;
+        if (underlay != null) underlayHome = MapTerrain.SheetHome(underlay);
         attached = true;
         failed = false;
         loggedAttachFailure = false;
@@ -832,7 +832,10 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         water.SetVector(Sea2Id, new Vector4(SeaState.Streaks(uploadWind), Mathf.Lerp(0.25f, 1f, uploadStorm), probeMips, ReflectionGain));
         for (int t = 0; t < Tile.Length; t++)
             water.SetVector(LayerIds[t], new Vector4((float)offsetU[t], (float)offsetV[t], 1f / Tile[t], Weight[t]));
-        water.SetVector(ShoreId, new Vector4(0.55f, 0.92f, 0.6f, 0.35f));
+        MapEntry own = MapCatalog.Loaded();
+        Texture picture = own != null ? water.GetTexture(MacroId) : null;
+        water.SetVector(ShoreId, picture != null ? new Vector4(0.55f, 0.92f, 0.2f, 0.2f) : new Vector4(0.55f, 0.92f, 0.6f, 0.35f));
+        water.SetVector(PaintedId, picture != null ? new Vector4(1f, picture.width / own.Manifest.sizeX, 0f, 0f) : Vector4.zero);
         water.SetColor(DeepId, Color.Lerp(CalmDeep, StormDeep, turbidity));
         water.SetColor(DeepGrazingId, Color.Lerp(CalmGrazing, StormGrazing, turbidity));
         water.SetColor(ShadowTintId, Color.Lerp(CalmShadow, StormShadow, turbidity));
@@ -872,6 +875,6 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         }
         else water.SetFloat(WeatherSpanId, 0f);
 
-        if (underlay != null) underlay.localPosition = underlayHome + Vector3.down * Mathf.Min(crest + 0.5f, 14f);
+        if (underlay != null && !MapTerrain.HoldsSheet) underlay.localPosition = underlayHome + Vector3.down * Mathf.Min(crest + 0.5f, 14f);
     }
 }

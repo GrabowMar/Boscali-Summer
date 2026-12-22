@@ -60,7 +60,7 @@ internal static class MapBuilder
             root.AddComponent<MapNetworkObjects>().Objects = identities.Where(i => i != null).ToArray();
             int lakes = Water(root.transform, manifest);
             MapHorizon.Attach(root.transform);
-            MapVault.Attach(root.transform);
+            MapVault.Attach(root.transform, manifest.id);
             MapTowns.DressRoads(root.transform.Find("Roads"), vanilla);
             MapTowns.DressPlots(root.transform.Find("Plots"), vanilla);
             MapSharedTextures.BindPlotMaterials(root.transform, entry);

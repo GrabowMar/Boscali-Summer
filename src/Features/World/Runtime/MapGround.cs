@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using NuclearOption.Effects;
 using UnityEngine;
-using UnityEngine.Rendering;
 using BoscaliSummer.Features.World.Domain;
 using Object = UnityEngine.Object;
 
@@ -12,30 +11,32 @@ namespace BoscaliSummer.Features.World.Runtime;
 
 internal static class MapGround
 {
-    internal const string Sample = "_SampleTexture2D_", SampleEnd = "_Texture_1_Texture2D";
-    private const string FieldCover = "_splat_fields";
-    private const string BreakupTerrain = "Vector1_8215e5f818784b058d0f93c84222a604", BreakupNormal = "_normalBreakup",
-        BreakupSplat = "Vector1_1d51f5d8cc7b4687b932a5b404890ae6";
-    internal const string FieldsAngle = "3bd9a1d970ff4fbc9888fa54a498dd5f";
-
-    private static readonly (string texture, string property, int fallback)[] Layers =
+    /// <summary>The game's ground tiles, the same set on every shipped map: our shader's name, the game's property without its _b (colour,
+    /// cover in alpha) and _n (normal), and the map skin that stands in when the game lacks one.</summary>
+    private static readonly (string name, string property, string skin)[] Tiles =
     {
-        ("macro_normal", "_macro_normal", 2), ("macro_ao", "_macro_ao", 1), ("splat_grass", "_splat_grass", 0),
-        ("splat_rock", "_splat_rock", 0), ("splat_lush", "_splat_lush", 0), ("splat_extra", FieldCover, 0),
+        ("Dunes", "_layer0_macro", "dunes"), ("Sand", "_layer0_micro", "sand"), ("Grass", "_grass_macro", "grass"),
+        ("GrassDetail", "_grass_micro", "grassDetail"), ("Lush", "_layer1_macro", "lush"), ("LushDetail", "_layer1_micro", "lush"),
+        ("Rock", "_rocky_macro", "rock"), ("RockDetail", "_rocky_micro", "rock"), ("Cliff", "_cliff_macro", "rock"),
+    };
+    private const string EdgeNoise = "_SampleTexture2D_3bd9a1d970ff4fbc9888fa54a498dd5f_Texture_1_Texture2D",
+        SnowTile = "_SampleTexture2D_2078a60cd77b4fe5ac255f456ca2afc8_Texture_1_Texture2D";
+
+    /// <summary>The textures of the game's farmland material, which it drapes over its terrain as separate meshes.</summary>
+    private const string FarmMaterial = "fields1";
+    private static readonly (string name, string property)[] Farm =
+    {
+        ("Parcels", "_Macro_basecolor"), ("ParcelsN", "_Macro_normal"), ("Crops", "_Crops_basecolor"), ("CropsN", "_Crops_normal"),
+        ("CropRows", "_Crops_mask"), ("Dirt", "_Dirt_basecolor"), ("DirtN", "_Dirt_normal"),
     };
 
-    internal static readonly Dictionary<string, (string[] albedo, string[] normal)> SkinSlots = new Dictionary<string, (string[], string[])>
+    // The map's own layers: the bundle's texture, our shader's name, the game's property (the fallback ground mesh wears it).
+    private static readonly (string texture, string name, string property)[] Layers =
     {
-        ["sand"] = (new[] { "8fd7ac9820c240c383887165ff5b5476" }, new[] { "aea52007ac564f6fbe5b78277e135f0b" }),
-        ["dunes"] = (new[] { "dacba2ee34424733acff4f8c92baea27" }, new[] { "a4670c2df1194ad9a22c4dbe817ab097" }),
-        ["grass"] = (new[] { "674f68b33e3644b4acf5cea7b75e681f" }, new[] { "838acaebc3fd4aa599cb97870fc87e14" }),
-        ["grassDetail"] = (new[] { "92633bd0becc4b749d681a31beaffbaa" }, new[] { "0c6460df7d7a4405aff8c488bbffc050" }),
-        ["rock"] = (new[] { "5a49beebfe604041acd648420add582f" }, new[] { "3f967dd12e9c49af9fa80c834d7c5a19", "959d2f3a5ff8423b93bfc1fd0a56dd49" }),
-        ["lush"] = (new[] { "f43950d91c9a4f2ea1cfb2f7a9ed314b" }, new[] { "5ed7e9e7492147fe9dbd547a9ad528c1" }),
-        ["fields"] = (new[] { "1a4f7e08675c47d2a231a6bf2eacea9b" }, new[] { "a867fd84b3f5415caa454567fa1e5506" }),
+        ("macro_normal", "MacroNormal", "_tile_normal"), ("macro_ao", "MacroAO", "_tile_ao"), ("splat_grass", "SplatGrass", "_grass_splat"),
+        ("splat_rock", "SplatRock", "_rocky_splat"), ("splat_lush", "SplatLush", "_layer1_splat"), ("splat_extra", "SplatFields", null),
     };
 
-    private static readonly HashSet<string> reported = new HashSet<string>(StringComparer.Ordinal);
     private static bool listed;
 
     public static bool Dress(Transform terrain, MapEntry entry, MapSettings[] vanilla)
@@ -58,76 +59,56 @@ internal static class MapGround
         entry.GroundTextures.Clear();
         entry.Owned.Add(material);
         entry.GroundMaterial = material;
-        if (!listed)
+        if (!listed && donor != null)
         {
             listed = true;
-            Plugin.Logger?.LogInfo("[Maps] Ground uses the game's " + donor.shader.name + ": textures " + string.Join(", ", donor.GetTexturePropertyNames()) +
-                "; breakup terrain " + Float(donor, BreakupTerrain) + ", normal " + Float(donor, BreakupNormal) + ", splat " + Float(donor, BreakupSplat) + ".");
-            var scalars = new List<string>();
-            for (int i = 0; i < donor.shader.GetPropertyCount(); i++)
-            {
-                ShaderPropertyType type = donor.shader.GetPropertyType(i);
-                string one = donor.shader.GetPropertyName(i);
-                if (type == ShaderPropertyType.Float || type == ShaderPropertyType.Range)
-                    scalars.Add(one + "=" + donor.GetFloat(one).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture));
-                else if (type == ShaderPropertyType.Vector)
-                    scalars.Add(one + "=" + donor.GetVector(one).ToString("F3"));
-            }
-            Plugin.Logger?.LogInfo("[Maps] Terrain material scalars: " + string.Join(", ", scalars) + "; keywords: " + string.Join(",", donor.shaderKeywords) + ".");
+            Plugin.Logger?.LogInfo("[Maps] Ground uses the game's " + donor.shader.name + ": textures " + string.Join(", ", donor.GetTexturePropertyNames()) + ".");
         }
-        Put(material, entry, "_macro_basecolor", colour);
-        // The stock pairs are calibrated for the terrain graph's linear Overlay blend.
-        // Keep them on the clone and load a bundled pair only when the game lacks one.
-        int nativePairs = 0;
-        bool hasFieldSkin = false;
-        foreach (var slot in SkinSlots)
-        {
-            bool ready = slot.Value.albedo.All(HasTile) && slot.Value.normal.All(HasTile);
-            if (ready)
-            {
-                nativePairs++;
-                foreach (string id in slot.Value.albedo.Concat(slot.Value.normal)) entry.GroundTextures[Sample + id + SampleEnd] = material.GetTexture(Sample + id + SampleEnd);
-            }
-            else if (manifest.skins != null && manifest.skins.TryGetValue(slot.Key, out string name))
-                ready = Skin(material, entry, slot.Key, name);
-            // Game 0.35's terrain shader has none of 0.34's tiles: a slot the map does not skin takes the shared skin of its name.
-            else if (donor == null || !material.HasProperty(Sample + slot.Value.albedo[0] + SampleEnd))
-                ready = Skin(material, entry, slot.Key, slot.Key.ToLowerInvariant());
-            if (slot.Key == "fields") hasFieldSkin = ready;
-        }
-        bool HasTile(string id)
-        {
-            string property = Sample + id + SampleEnd;
-            return material.HasProperty(property) && material.GetTexture(property) is Texture2D tile && tile.width > 2 && tile.height > 2;
-        }
-        // The donor's field direction map is specific to its own landscape.
-        if (hasFieldSkin && Has(material, Sample + FieldsAngle + SampleEnd))
-            material.SetTexture(Sample + FieldsAngle + SampleEnd, Texture2D.grayTexture);
-        Plugin.Logger?.LogInfo($"[Maps] {manifest.displayName} uses {nativePairs}/{SkinSlots.Count} native terrain texture pairs.");
 
-        foreach ((string texture, string property, int fallback) in Layers)
+        void Put(string name, string property, Texture texture)
         {
-            var layer = property != FieldCover || hasFieldSkin ? entry.Bundle.LoadAsset<Texture2D>(texture) : null;
-            Put(material, entry, property, layer != null ? layer : fallback == 2 ? Texture2D.normalTexture : fallback == 1 ? Texture2D.whiteTexture : Texture2D.blackTexture);
+            entry.GroundTextures["_BS_" + name] = texture;
+            if (property != null && material.HasProperty(property)) material.SetTexture(property, texture);
         }
-        entry.GroundDetailScale = manifest.detailScale > 0f ? manifest.detailScale : material.HasProperty("_detail_scale") ? material.GetVector("_detail_scale").x : 0f;
-        if (manifest.detailScale > 0f && material.HasProperty("_detail_scale"))
+        Put("Macro", "_tile_basecolor", colour);
+        if (material.HasProperty("_veg_color")) material.SetTexture("_veg_color", colour);
+        if (material.HasProperty("_snowmask")) material.SetTexture("_snowmask", Texture2D.blackTexture);
+        foreach ((string texture, string name, string property) in Layers)
         {
-            Vector4 scale = material.GetVector("_detail_scale");
-            scale.x = scale.y = manifest.detailScale;
-            material.SetVector("_detail_scale", scale);
+            var layer = entry.Bundle.LoadAsset<Texture2D>(texture);
+            Put(name, property, layer != null ? layer : name == "MacroNormal" ? Texture2D.normalTexture : name == "MacroAO" ? Texture2D.whiteTexture : Texture2D.blackTexture);
         }
-        MapManifest.Breakup breakup = manifest.breakup ?? new MapManifest.Breakup();
-        SetBreakup(material, BreakupTerrain, breakup.terrain);
-        SetBreakup(material, BreakupNormal, breakup.normal);
-        SetBreakup(material, BreakupSplat, breakup.splat);
-        if (SkinSlots.TryGetValue("sand", out (string[] albedo, string[] normal) sandIds) && reported.Add("readback"))
-            foreach (string id in sandIds.albedo)
+
+        // All of the game's tiles or none: their alpha weighs the covers, which a map skin's does not.
+        string missing = Tiles.SelectMany(t => new[] { t.property + "_b", t.property + "_n" }).Concat(new[] { EdgeNoise, SnowTile })
+            .FirstOrDefault(p => Tile(donor, p) == null);
+        entry.GroundNative = missing == null;
+        foreach ((string name, string property, string skin) in Tiles)
+        {
+            Texture albedo = Tile(donor, property + "_b"), normal = Tile(donor, property + "_n");
+            if (missing != null)
             {
-                string property = Sample + id + SampleEnd;
-                if (Has(material, property) && material.GetTexture(property) is Texture dressed)
-                    Plugin.Logger?.LogInfo("[Maps] The sand ground detail is " + dressed.name + " (" + dressed.width + "x" + dressed.height + ").");
+                string worn = manifest.skins != null && manifest.skins.TryGetValue(skin, out string own) ? own : skin.ToLowerInvariant();
+                Skin(entry, worn, out Texture2D skinAlbedo, out Texture2D skinNormal);
+                albedo = skinAlbedo;
+                normal = skinNormal;
             }
+            Put(name, property + "_b", albedo != null ? albedo : Texture2D.grayTexture);
+            Put(name + "N", property + "_n", normal != null ? normal : Texture2D.normalTexture);
+        }
+        Put("Noise", null, missing == null ? Tile(donor, EdgeNoise) : Texture2D.blackTexture);
+        Put("Snow", null, missing == null ? Tile(donor, SnowTile) : Texture2D.whiteTexture);
+        if (missing != null) Plugin.Logger?.LogWarning("[Maps] The game's terrain has no " + missing + "; " + manifest.displayName + " wears its own ground skins.");
+
+        Material farm = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name == FarmMaterial && Farm.All(f => Tile(m, f.property) != null));
+        if (farm != null) foreach ((string name, string property) in Farm) Put(name, null, farm.GetTexture(property));
+        else
+        {
+            Put("SplatFields", null, Texture2D.blackTexture);
+            Plugin.Logger?.LogWarning("[Maps] The game's " + FarmMaterial + " farmland was not found; " + manifest.displayName + " only paints its fields.");
+        }
+        Plugin.Logger?.LogInfo("[Maps] " + manifest.displayName + " wears " + (missing == null ? "the game's ground tiles" : "its own ground skins") +
+            (farm != null ? " and farmland." : "."));
         if (terrain != null)
             foreach (MeshRenderer renderer in terrain.GetComponentsInChildren<MeshRenderer>(true))
             {
@@ -138,53 +119,20 @@ internal static class MapGround
         return true;
     }
 
-    private static bool Skin(Material material, MapEntry entry, string slot, string name)
+    private static Texture Tile(Material material, string property) =>
+        material != null && material.HasProperty(property) && material.GetTexture(property) is Texture2D tile && tile.width > 4 ? tile : null;
+
+    /// <summary>A generated ground skin: the map's own, else the shared one of that name.</summary>
+    internal static bool Skin(MapEntry entry, string name, out Texture2D albedo, out Texture2D normal)
     {
-        if (string.IsNullOrEmpty(name)) return false;
-        var ids = SkinSlots[slot];
-        var albedo = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_b");
-        var normal = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_n");
+        albedo = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_b");
+        normal = entry.Bundle.LoadAsset<Texture2D>("skin_" + name + "_n");
         if (albedo == null && MapSharedTextures.LoadSkin(entry.Manifest.biome, name, out Texture2D sharedAlbedo, out Texture2D sharedNormal))
         {
             albedo = sharedAlbedo;
             if (normal == null) normal = sharedNormal;
         }
-        if (albedo == null)
-        {
-            Plugin.Logger?.LogWarning("[Maps] " + entry.Manifest.displayName + " has no skin_" + name + "_b for the " + slot + " ground slot.");
-            return false;
-        }
-        foreach (string id in ids.albedo) Put(material, entry, Sample + id + SampleEnd, albedo);
-        foreach (string id in ids.normal) Put(material, entry, Sample + id + SampleEnd, normal != null ? normal : Texture2D.normalTexture);
-
-        return true;
-    }
-
-    // Every ground layer goes into entry.GroundTextures, which the GPU terrain reads; the donor's material gets the ones its shader has.
-    private static void Put(Material material, MapEntry entry, string property, Texture texture)
-    {
-        entry.GroundTextures[property] = texture;
-        if (material.HasProperty(property)) material.SetTexture(property, texture);
-    }
-
-    internal static Texture GroundTexture(MapEntry entry, Material ground, string property) =>
-        entry != null && entry.GroundTextures.TryGetValue(property, out Texture texture) ? texture
-        : ground != null && ground.HasProperty(property) ? ground.GetTexture(property) : null;
-
-    private static void SetBreakup(Material material, string property, float value)
-    {
-        if (value >= 0f && Has(material, property)) material.SetFloat(property, value);
-    }
-
-    private static string Float(Material material, string property) =>
-        material.HasProperty(property) ? material.GetFloat(property).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture) : "none";
-
-    private static bool Has(Material material, string property)
-    {
-        if (material.HasProperty(property)) return true;
-        if (reported.Add(material.shader.name + "." + property))
-            Plugin.Logger?.LogWarning("[Maps] The game's " + material.shader.name + " has no " + property + "; that part of the map's look is skipped.");
-        return false;
+        return albedo != null;
     }
 
     private static Material DonorMaterial(MapSettings[] vanilla)
