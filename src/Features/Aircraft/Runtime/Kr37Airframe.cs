@@ -461,17 +461,10 @@ internal static class Kr37Template
         foreach (AeroPart p in partByName.Values)
         {
             if (p == rootAero) continue;
-            p.centerOfMass = null;
             if (p.name == "BS_KR37_Wing_In_L" || p.name == "BS_KR37_Wing_In_R")
                 p.centerOfLift = new Vector3(0f, 0f, -0.65f * Kr37Domain.AirframeScale);
         }
-        if (nodes.TryGetValue("CenterOfMass", out Transform com) && com != null)
-        {
-            com.SetParent(rootAero.transform, true);
-            rootAero.centerOfMass = com;
-            Rigidbody rb = rootAero.GetComponent<Rigidbody>();
-            if (rb != null) rb.centerOfMass = rootAero.transform.InverseTransformPoint(com.position);
-        }
+        if (nodes.TryGetValue("CenterOfMass", out Transform com) && com != null) com.SetParent(rootAero.transform, true);
     }
 
     private static void PreserveSubsystemsOnRoot(Aircraft aircraft, Transform root)

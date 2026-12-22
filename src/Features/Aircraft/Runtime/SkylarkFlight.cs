@@ -492,8 +492,7 @@ internal sealed class SkylarkAerodynamics : MonoBehaviour
 
     internal void Prepare(AeroPart part)
     {
-        Vector3 center = part.rb.transform.TransformPoint(part.rb.centerOfMass);
-        part.centerOfLift = part.LiftNormal.InverseTransformDirection(part.LiftNormal.position - center);
+        if (AirframeHitboxes.Marked(part)) part.centerOfLift = part.LiftNormal.InverseTransformDirection(part.LiftNormal.position - AirframeHitboxes.Centre(part));
 
         Bounds bounds = new Bounds(part.transform.position, Vector3.one * .02f);
         for (int i = 0; i < skins.Length; i++)

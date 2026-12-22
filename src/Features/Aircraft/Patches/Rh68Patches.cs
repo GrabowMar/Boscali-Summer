@@ -33,17 +33,6 @@ internal static class Rh68AeroInitializePatch
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Rh68AeroInitializePatch), ex); }
     }
-
-    [HarmonyPostfix]
-    private static void Postfix(AeroPart __instance)
-    {
-        try
-        {
-            if (__instance != null && __instance.parentUnit is Aircraft ac && Rh68PatchHelpers.IsRh68(ac))
-                __instance.centerOfLift = Vector3.zero;
-        }
-        catch (Exception ex) { PatchGuard.Report(nameof(Rh68AeroInitializePatch) + ".Postfix", ex); }
-    }
 }
 
 [HarmonyPatch]

@@ -73,6 +73,8 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(PowerSupplySetFullyChargedPatch),
                 typeof(PowerSupplySpawnChargePatch),
                 typeof(LostNozzleDownwashPatch),
+                typeof(PartBodyCentrePatch),
+                typeof(MergedLiftPointPatch),
 
                 // XF-72 Nightjar
                 typeof(NightjarTaxiSteeringPatch),

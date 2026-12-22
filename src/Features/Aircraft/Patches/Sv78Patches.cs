@@ -34,15 +34,6 @@ internal static class Sv78AeroInitializePatch
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Sv78AeroInitializePatch), ex); }
     }
-
-    // Game 0.35 applies an AI (simplified-physics) part's lift at LiftNormal.TransformPoint(centerOfLift), where 0.34 applied it
-    // at the centre of mass plus a torque from the lever arm set above. The job has copied that lever arm by now (it still
-    // turns jointed physics), so the part's own field goes back to the lift node: the force lands where 0.34 put it.
-    [HarmonyPostfix]
-    private static void Postfix(AeroPart __instance)
-    {
-        if (__instance != null && __instance.parentUnit is Aircraft ac && Sv78PatchHelpers.IsSv78(ac)) __instance.centerOfLift = Vector3.zero;
-    }
 }
 
 [HarmonyPatch]

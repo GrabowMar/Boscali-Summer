@@ -658,7 +658,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         if (Time.timeSinceLevelLoad - lastCoMTime >= 0.2f && aircraft.rb != null)
         {
             lastCoMTime = Time.timeSinceLevelLoad;
-            centerOfMassLocal = aircraft.transform.InverseTransformPoint(aircraft.GetCenterOfMass());
+            // The game's sum over the parts adds their pivots to the centre when they are all one body.
+            centerOfMassLocal = aircraft.transform.InverseTransformPoint(aircraft.simplePhysics ? aircraft.rb.worldCenterOfMass : aircraft.GetCenterOfMass());
         }
 
         float totalRearThrust = 0f;

@@ -557,7 +557,6 @@ internal static class Hx42Template
         foreach (AeroPart p in partByName.Values)
         {
             if (p == rootAero) continue;
-            p.centerOfMass = null;
             // Relaxed-static-stability aerodynamic center tuning for razor-instant 6th/7th-gen pitch onset with deadbeat cruise damping.
             if (p.name == "BS_HX42_WingSaddle_L_Aero" || p.name == "BS_HX42_WingSaddle_R_Aero")
                 p.centerOfLift = new Vector3(0f, 0f, -0.10f);
@@ -565,13 +564,7 @@ internal static class Hx42Template
                 p.centerOfLift = new Vector3(0f, 0f, -0.04f);
         }
 
-        if (nodes.TryGetValue("CenterOfMass", out Transform com) && com != null)
-        {
-            com.SetParent(rootAero.transform, true);
-            rootAero.centerOfMass = com;
-            Rigidbody rb = rootAero.GetComponent<Rigidbody>();
-            if (rb != null) rb.centerOfMass = rootAero.transform.InverseTransformPoint(com.position);
-        }
+        if (nodes.TryGetValue("CenterOfMass", out Transform com) && com != null) com.SetParent(rootAero.transform, true);
 
         return partByName;
     }

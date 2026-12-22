@@ -58,6 +58,7 @@ internal sealed class Cb43Systems : MonoBehaviour
     private float liveRcs = Cb43Domain.RcsUnsweptClean;
     private float sweepAngleDeg = Cb43Domain.WingSweepMinDeg;
     private float sweepFraction;
+    private float balancedSweepDeg = Cb43Domain.WingSweepMinDeg;
     private bool bay1Open;
     private bool bay2Open;
     private bool bay3Open;
@@ -282,6 +283,11 @@ internal sealed class Cb43Systems : MonoBehaviour
     {
         sweepAngleDeg = swingController != null ? swingController.GetWingAngle() : Cb43Domain.WingSweepMinDeg;
         sweepFraction = Mathf.Clamp01((sweepAngleDeg - Cb43Domain.WingSweepMinDeg) / Cb43Domain.WingSweepDeltaDeg);
+        if (aircraft.simplePhysics && Mathf.Abs(sweepAngleDeg - balancedSweepDeg) > 4f)
+        {
+            balancedSweepDeg = sweepAngleDeg;
+            aircraft.RecalcInertiaTensor();           // the wings are 15 % of the mass, and a merged body keeps the centre it was given
+        }
 
         bool gearDown = aircraft.gearDeployed || aircraft.gearState == LandingGear.GearState.LockedExtended;
         float targetRcs = Cb43Domain.ComputeLiveRcs(sweepFraction, AnyBayOpen, rampOpen, gearDown);

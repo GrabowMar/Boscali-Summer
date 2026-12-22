@@ -70,6 +70,44 @@ internal static class AirframeHitboxes
                 hitbox.BlastShare = share;
             }
         }
+        Balance(aircraft);
         return count;
     }
+
+    private const string Mark = "MassCentre";
+
+    // Template time, last of all. Marks the middle of each part's hit shapes as its centre of mass, for the one merged body that remote copies and AI planes
+    // far from the camera are. Without a mark the game balances it on the parts' pivots, and ours are hinges and joints, up to 20 m off. See MassCentrePatches.
+    internal static void Balance(Aircraft aircraft)
+    {
+        foreach (AeroPart part in aircraft.GetComponentsInChildren<AeroPart>(true))
+        {
+            var scale = new GameObject();           // nothing under the inactive template holder has a physics shape, so Unity weighs copies
+            scale.transform.position = part.transform.position;           // where a part without shapes balances
+            foreach (Collider shape in part.GetComponentsInChildren<Collider>(true))
+            {
+                if (!shape.enabled || shape.isTrigger || shape.GetComponentInParent<AeroPart>(true) != part) continue;
+                var copy = new GameObject();
+                copy.transform.SetParent(scale.transform, false);
+                copy.transform.SetPositionAndRotation(shape.transform.position, shape.transform.rotation);
+                copy.transform.localScale = shape.transform.lossyScale;
+                switch (shape)
+                {
+                    case MeshCollider from: { MeshCollider to = copy.AddComponent<MeshCollider>(); to.convex = true; to.sharedMesh = from.sharedMesh; break; }
+                    case BoxCollider from: { BoxCollider to = copy.AddComponent<BoxCollider>(); to.center = from.center; to.size = from.size; break; }
+                    case SphereCollider from: { SphereCollider to = copy.AddComponent<SphereCollider>(); to.center = from.center; to.radius = from.radius; break; }
+                    case CapsuleCollider from: { CapsuleCollider to = copy.AddComponent<CapsuleCollider>(); to.center = from.center; to.radius = from.radius; to.height = from.height; to.direction = from.direction; break; }
+                }
+            }
+            part.centerOfMass = new GameObject(Mark).transform;
+            part.centerOfMass.SetParent(part.transform, false);
+            part.centerOfMass.position = scale.AddComponent<Rigidbody>().worldCenterOfMass;
+            Object.DestroyImmediate(scale);
+        }
+    }
+
+    internal static bool Marked(AeroPart part) => part.centerOfMass != null && part.centerOfMass.name == Mark;
+
+    // Where a marked part balances. A merged one has no body of its own to ask.
+    internal static Vector3 Centre(AeroPart part) => part.simplePhysics ? part.centerOfMass.position : part.rb.transform.TransformPoint(part.rb.centerOfMass);
 }

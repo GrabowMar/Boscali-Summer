@@ -26,14 +26,6 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             }
             catch (Exception error) { PatchGuard.Report(nameof(SkylarkAeroInitializePatch), error); }
         }
-
-        // As Sv78AeroInitializePatch.Postfix: the job keeps Prepare's lever arm, and game 0.35's simplified physics gets the lift node.
-        private static void Postfix(AeroPart __instance)
-        {
-            if (__instance != null && __instance.parentUnit != null && __instance.parentUnit.definition != null
-                && __instance.parentUnit.definition.jsonKey == SkylarkTemplate.Key)
-                __instance.centerOfLift = Vector3.zero;
-        }
     }
 
 [HarmonyPatch]

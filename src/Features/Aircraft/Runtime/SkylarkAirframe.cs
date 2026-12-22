@@ -171,6 +171,7 @@ internal static class SkylarkTemplate
         AirframeDamage.Standard(aircraft, "fuselage_R", "intake_L", "intake_R", "wing2_L", "wing2_R");
         go.AddComponent<SkylarkDamage>().Configure(aircraft, nodes, SkylarkDucts.Scorch(nodes));
         go.AddComponent<SkylarkCollisionFilter>().Configure(aircraft);
+        AirframeHitboxes.Balance(aircraft);
         AirframeInternals.GroupLods(aircraft);
         AirframeSound.Give(aircraft, "skylark", rotors: true);
         var absentList = new List<string>();
@@ -276,7 +277,6 @@ internal static class SkylarkTemplate
             part.dragArea *= 0.55f * Scale * Scale;
 
             part.centerOfLift = Vector3.zero;
-            part.centerOfMass = null;
             if (part.name == "elevator_R" || part.name == "nozzle_main") part.SetWingArea(0);
             rawPartMass += part.mass;
 
@@ -316,7 +316,6 @@ internal static class SkylarkTemplate
             if (node.name.EndsWith("_Blur") && node.TryGetComponent(out Renderer blur)) blur.enabled = false;
 
         SkylarkAirframeMeshes.Apply(model, nodes);
-        rootPart.centerOfMass = nodes["CenterOfMass"];
         SkylarkExterior.Refit(root, nodes);
         SkylarkDucts.Build(aircraft, nodes);
         SkylarkGeometry.Refit(aircraft, nodes);

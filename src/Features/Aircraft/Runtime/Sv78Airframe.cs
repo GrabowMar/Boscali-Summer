@@ -569,18 +569,7 @@ internal static class Sv78Template
             }
         }
 
-        foreach (AeroPart p in partByDonorName.Values)
-        {
-            if (p != null && p != rootAero) p.centerOfMass = null;
-        }
-        if (nodes.TryGetValue("CenterOfMass", out Transform com) && com != null)
-        {
-            com.SetParent(rootAero.transform, true);
-            rootAero.centerOfMass = com;
-            Rigidbody rb = rootAero.GetComponent<Rigidbody>();
-            if (rb != null)
-                rb.centerOfMass = rootAero.transform.InverseTransformPoint(com.position);
-        }
+        if (nodes.TryGetValue("CenterOfMass", out Transform com) && com != null) com.SetParent(rootAero.transform, true);
         return rootAero;
     }
 
@@ -1061,10 +1050,9 @@ internal static class Sv78Template
         if (part == null) return;
         part.airflowChanneling = 0f;
         AirframeHitboxes.Measure(part);
-        if (part.rb != null && part.LiftNormal != null)
+        if (part.rb != null && part.LiftNormal != null && AirframeHitboxes.Marked(part))
         {
-            Vector3 center = part.rb.transform.TransformPoint(part.rb.centerOfMass);
-            part.centerOfLift = part.LiftNormal.InverseTransformDirection(part.LiftNormal.position - center);
+            part.centerOfLift = part.LiftNormal.InverseTransformDirection(part.LiftNormal.position - AirframeHitboxes.Centre(part));
         }
     }
 }
