@@ -20,7 +20,7 @@ internal enum CaveLeg { Free, ToGate, Follow }
 /// finds the top of the mountain, and over a window a pit; this gives it the next point on the caves' middle lines instead. Map metres.</summary>
 internal sealed class CaveRoutes
 {
-    private const float Low = 30f, Over = 60f, Glide = .35f, SideAccel = 3.5f, MaxPace = 45f, MinPace = 12f;
+    private const float Low = 30f, Over = 60f, Glide = .35f, SideAccel = 3.5f, MaxPace = 45f, MinPace = 12f, MaxTilt = .45f, Slow = 60f;
 
     private readonly Vec3[] at;
     private readonly float[] half, high, lids;
@@ -165,6 +165,10 @@ internal sealed class CaveRoutes
         float room = high[q.A] + (high[q.B] - high[q.A]) * q.T;
         return high[q.A] > 0f && high[q.B] > 0f ? Math.Max(Low, .5f * room) : float.MaxValue;
     }
+
+    /// <summary>How far the hover law may lean the rotor at a speed, as a tangent. The game's autopilot hands over a helicopter that has dived down a cliff at 130 m/s;
+    /// braked with a hover's lean it stands on its tail and falls.</summary>
+    internal static float Tilt(float speed) => MaxTilt * Math.Min(1f, Slow / Math.Max(speed, 1f));
 
     /// <summary>The speed the circle through three points of the way allows.</summary>
     private static float Bend(Vec3 a, Vec3 b, Vec3 c)

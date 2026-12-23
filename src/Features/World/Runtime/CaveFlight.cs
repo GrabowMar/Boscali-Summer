@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.World.Runtime;
 /// Everywhere else the game's own autopilot flies.</summary>
 internal static class CaveFlight
 {
-    private const float Every = .2f, Sight = 3000f, MaxTilt = .45f, MaxSink = 9f, MaxClimb = 7f;
+    private const float Every = .2f, Sight = 3000f, MaxSink = 9f, MaxClimb = 7f;
 
     private sealed class Way
     {
@@ -83,7 +83,7 @@ internal static class CaveFlight
         Vector3 v = a.rb.linearVelocity, flat = new Vector3(off.X, 0f, off.Z), level = new Vector3(v.x, 0f, v.z);
         float far = flat.magnitude;
         Vector3 want = far > .5f ? flat / far * Mathf.Min(pace, far) : Vector3.zero;
-        Vector3 up = Vector3.up + Vector3.ClampMagnitude((want - level) * .1f, MaxTilt);
+        Vector3 up = Vector3.up + Vector3.ClampMagnitude((want - level) * .1f, CaveRoutes.Tilt(v.magnitude));
         Vector3 nose = level.magnitude > 8f ? level : far > 5f ? flat : a.transform.forward;
         float climb = Mathf.Clamp(off.Y * Mathf.Max(level.magnitude, 8f) / Mathf.Max(far, 20f), -MaxSink, MaxClimb);
         var error = new Vector3(TargetCalc.GetAngleOnAxis(a.transform.up, up, a.transform.right),

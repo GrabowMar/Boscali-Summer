@@ -98,6 +98,14 @@ internal static class CaveRouteTests
             TestRunner.Assert(pace > 40f, "fast on the straight: " + pace);
         });
 
+        TestRunner.Run("a helicopter handed over at 133 m/s is braked gently, and slow enough before the way in", () =>
+        {
+            float speed = 133f, gone = 0f;
+            for (; speed > 45f && gone < 9000f; gone += speed * .1f) speed -= 9.81f * CaveRoutes.Tilt(speed) * .1f;   // the lean's own braking, no drag counted
+            TestRunner.Assert(CaveRoutes.Tilt(133f) < .21f && CaveRoutes.Tilt(45f) > .44f, "lean " + CaveRoutes.Tilt(133f));
+            TestRunner.Assert(gone < 3000f, "within sight of the way in: " + gone);
+        });
+
         TestRunner.Run("slows for a bend and near the goal", () =>
         {
             r.Next(new Vec3(200f, 700f, 0f), 200f, new Vec3(0f, 200f, 0f), 200f, 40f, 120f, out _, out float bend);
