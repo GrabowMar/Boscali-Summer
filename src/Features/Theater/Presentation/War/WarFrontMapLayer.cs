@@ -1637,10 +1637,12 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private void EmitJuice(float now, string key, string channel, HudTone tone, string notice, string radioLine, AvUiCue cue)
     {
         if (notice != null && HudBus.Bound) HudBus.Notice(channel, tone, notice, null);
-        if (radioLine != null && ChatterBus.Active)
+        if (radioLine != null)
         {
+            // The radio takes one COMMAND line in 30 s and logs what it airs. What it turns away goes to the log here.
             ChatterSpeaker spk = ChatterBus.Station(ChatterNet.Command, "COMMAND");
-            if (spk != null) ChatterBus.Say(spk, key, radioLine, ChatterPriority.Tactical);
+            if (!ChatterBus.Say(spk, key, radioLine, ChatterPriority.Tactical))
+                CommandOverlayState.TacticalLog.Radio("COMMAND: " + radioLine);
         }
         if (now >= nextSoundAt) { nextSoundAt = now + 2.0f; AvUiSound.Play(cue); }
     }
