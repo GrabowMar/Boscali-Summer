@@ -12,6 +12,7 @@ namespace BoscaliSummer.Core.Game
 
         private ConfigEntry<int> minutes;
         private Mission mission;
+        private int interval;
         private float due;
 
         internal void Configure(ConfigEntry<int> every) => minutes = every;
@@ -22,10 +23,11 @@ namespace BoscaliSummer.Core.Game
             // A decided battle is not saved: flying on after victory or defeat would push the useful autosaves out.
             Mission running = every > 0 && BattleSaves.Blocked == null && GameManager.gameResolution == GameResolution.Ongoing
                 ? MissionManager.CurrentMission : null;
-            // A new mission (or a load, or switching autosave on) starts the clock again.
-            if (running == null || !ReferenceEquals(running, mission))
+            // A new mission (or a load, or another interval) starts the clock again.
+            if (running == null || !ReferenceEquals(running, mission) || every != interval)
             {
                 mission = running;
+                interval = every;
                 due = Time.time + every * 60f;
                 return;
             }
