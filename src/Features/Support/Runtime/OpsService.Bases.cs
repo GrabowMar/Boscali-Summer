@@ -1062,7 +1062,11 @@ internal sealed partial class OpsService
         {
             t.Corrected = true;
             t.DueAt = WarState.GameTime + 25f;
-            DriveTo(t.Unit, t.Route[t.Route.Length - 1], forceStop: true);
+            // The game counts a goal as reached from 5 m away, so a truck that stopped short is sent a little past its pad.
+            float r = m.Plot.Yaw * Mathf.Deg2Rad;
+            bool isShort = (x - sx) * Mathf.Sin(r) + (z - sz) * Mathf.Cos(r) < 0f;
+            OpsBaseLayout.ToBase(in m.Plot, 0f, isShort ? 4f : 0f, 0f, out float ax, out float az, out _);
+            DriveTo(t.Unit, World(b, ax, az), forceStop: true);
             return false;
         }
         if (WarState.GameTime < t.DueAt) return false;
