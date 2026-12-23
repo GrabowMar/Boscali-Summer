@@ -142,6 +142,7 @@
 
 - Many of the smaller fixes for aircraft, the war and multiplayer were only tested briefly, and no long war has been played to its end.
 - **Long wars get slower:** with every system switched on, the frame rate can fall to about half after 40 minutes. The cause is not found yet.
+- **Groza in multiplayer:** when a joined player flies the carrier Groza and calls its fighters home, they may not get back aboard.
 - The CB-43's ejection goes through the closed roof, and so does the Nightjar's seat.
 - The AI general never attacks across a sea, so sides split by water can stand still.
 - Multiplayer: only the host can command wingmen. Story mission joiners cannot join a side, and joiners cannot walk the ship on Clause Nine.
