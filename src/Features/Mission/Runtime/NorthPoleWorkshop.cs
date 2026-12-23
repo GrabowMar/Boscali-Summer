@@ -154,6 +154,7 @@ internal static partial class NorthPoleWorkshop
         ClearYard();
         root = shutter = null;
         belt = warnOn = warnOff = null;
+        healthPickup = ammoPickup = null; // children of the pocket, gone with it
         quota = neon = null;
         shutterVoice = null;
         beacon = null;

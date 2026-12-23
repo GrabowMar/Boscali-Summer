@@ -52,7 +52,7 @@ internal sealed class ChristmasElf : MonoBehaviour, IDamageable
     public Transform GetTransform() => transform;
 }
 
-// Santa himself, out of the snow every ContainRound rounds: a 9 m angry old man who walks at the mech and swipes at it. His health
+// Santa himself, out of the snow every GiantEvery rounds: a 9 m angry old man who walks at the mech and swipes at it. His health
 // counts weighted hits (ChristmasRules.HitWeight), so bullets, cannon splash and missiles all tell.
 internal sealed class ChristmasGiant : MonoBehaviour, IDamageable
 {
@@ -93,10 +93,12 @@ internal sealed class ChristmasGiant : MonoBehaviour, IDamageable
 // The endless rounds at the North Pole, host only. Elves pour out of the huts round the arena (or the workshop door, or up
 // through the snow) in bursts and go for the mech: workers chew at its legs, bombers burst on contact (or on whatever is near
 // when shot), throwers lob ornaments from range, brutes hammer; the mech stomps the small ones it walks into. Every
-// ContainRound rounds Santa climbs out of the snow himself. Each round cleared rearms the mech and patches some integrity.
+// GiantEvery rounds Santa climbs out of the snow himself. A cleared round gives back a little; the fallen leave the rest.
 internal static class ElfSwarm
 {
-    private const float RoundRepair = 15f, StompKillCap = 4f, FadeSeconds = .2f, BurstGap = .28f;
+    private const float StompKillCap = 4f, FadeSeconds = .2f, BurstGap = .28f, SurroundedGap = .8f;
+    // A crate is not dropped by a dry mech while one already lies this close, nor more often than this.
+    private const float CrateReach = 60f, CrateRest = 8f;
     // Across open snow they sprint (the huts are 200 m out), then slow to a creep for the last stretch so they can be picked off.
     private const float SprintFrom = 45f, SprintShare = 2.1f, SprintCap = 9f;
     private const float ThrowPlay = 1.6f, ThrowRelease = .73f, BlowAt = .89f, SwipeAt = .63f, RiseSeconds = 2.8f, RiseDepth = 9.5f;
@@ -123,12 +125,14 @@ internal static class ElfSwarm
     private static ArtClip run, attack, work, toss, walk, swipe, roar;
     private static Material bomberSkin, throwerSkin, bruteSkin;
     private static Material[] baubles;
-    private static Gradient popColour, bomberColour, snowColour, sparkleColour;
+    private static Gradient popColour, bomberColour, snowColour, sparkleColour, healColour, ammoColour;
     private static ChristmasGiant giant;
     private static int toSpawn, bombersLeft, throwersLeft, brutesLeft, burstLeft;
     private static Vector3 burstAt, burstFacing;
     private static bool burstUnder;
-    private static float breakUntil, nextSpawn, nextGiggle, nextPop, giantDueAt = -1f;
+    private static float breakUntil, nextSpawn, nextGiggle, nextPop, giantDueAt = -1f, nextCrate, lastHealthDrop;
+    private static int ringStep;
+    private static Unit lastMech;
     private static Vector3 lastMechAt;
     private static bool lastOnFoot;
 
@@ -177,6 +181,12 @@ internal static class ElfSwarm
         bomberColour ??= Fade(new Color(1f, .3f, .2f), new Color(1f, .85f, .4f));
         snowColour ??= Fade(new Color(.95f, .97f, 1f), new Color(.8f, .86f, .95f));
         sparkleColour ??= Fade(new Color(1f, .9f, .5f), new Color(1f, .2f, .15f));
+        healColour ??= Fade(new Color(.5f, 1f, .6f), new Color(.1f, .8f, .3f));
+        ammoColour ??= Fade(new Color(1f, .85f, .4f), new Color(1f, .55f, .1f));
+        ElfPickups.Reset();
+        lastMech = null;
+        nextCrate = 0f;
+        lastHealthDrop = float.NegativeInfinity;
         Round = Cleared = Thrown = 0;
         Integrity = ChristmasRules.MechIntegrity;
         breakUntil = now + ChristmasRules.FirstBreakSeconds;
@@ -188,6 +198,7 @@ internal static class ElfSwarm
         foreach (ChristmasElf elf in elves) if (elf != null) Object.Destroy(elf.gameObject);
         elves.Clear();
         ClearOrnaments();
+        ElfPickups.Clear();
         if (giant != null) Object.Destroy(giant.gameObject);
         giant = null;
         giantDueAt = -1f;
@@ -202,6 +213,8 @@ internal static class ElfSwarm
     internal static bool Frame(float now, float dt, Unit mech, bool onFoot, Vector3 feet)
     {
         if (!Running || mech == null || mech.disabled) return false;
+        lastMech = mech;
+        Supplies(now, mech, onFoot);
         if (breakUntil > 0f)
         {
             if (now < breakUntil) return false;
@@ -219,7 +232,8 @@ internal static class ElfSwarm
             else
             {
                 Spawn(mechAt, now);
-                nextSpawn = now + (burstLeft > 0 ? BurstGap : Mathf.Max(.6f, 2.4f - .15f * Round));
+                nextSpawn = now + (burstLeft > 0 ? BurstGap
+                    : ChristmasRules.Surrounded(Round) ? SurroundedGap : Mathf.Max(.6f, 2.4f - .15f * Round));
             }
         }
         if (giantDueAt >= 0f && now >= giantDueAt) RaiseGiant(mech, mechAt, now);
@@ -231,10 +245,11 @@ internal static class ElfSwarm
         if (toSpawn == 0 && elves.Count == 0 && giant == null && giantDueAt < 0f)
         {
             Cleared = Round;
-            Integrity = Mathf.Min(ChristmasRules.MechIntegrity, Integrity + RoundRepair);
+            Integrity = Mathf.Min(ChristmasRules.MechIntegrity, Integrity + ChristmasRules.RoundRepair);
             breakUntil = now + ChristmasRules.BreakSeconds;
             ClearOrnaments();
-            Rearm(mech);
+            Rearm(mech, ChristmasRules.FreeRearm);
+            LayOut(mech, now);
             ChristmasBoss.OnRoundCleared(Round);
         }
         return false;
@@ -244,6 +259,7 @@ internal static class ElfSwarm
     {
         if (elf == null || !elf.Alive) return;
         elf.Alive = false;
+        bool earned = !silent; // shot or stomped; a bomber going off on the mech leaves nothing
         Vector3 at = elf.transform.position + Vector3.up * (.7f * elf.transform.localScale.y);
         if (elf.Bomber && shot)
         {
@@ -258,6 +274,7 @@ internal static class ElfSwarm
             nextPop = now + .12f;
             SpookAudio.Play(ChristmasBoss.CuePop, .45f);
         }
+        if (earned && Running) LeaveBehind(elf.transform.position, elf.Kind == ElfKind.Brute, now);
         Object.Destroy(elf.gameObject);
     }
 
@@ -285,7 +302,7 @@ internal static class ElfSwarm
         bombersLeft = ChristmasRules.BombersInRound(round);
         throwersLeft = ChristmasRules.ThrowersInRound(round);
         brutesLeft = ChristmasRules.BrutesInRound(round);
-        burstLeft = 0;
+        burstLeft = ringStep = 0;
         nextSpawn = now + .5f;
         giantDueAt = ChristmasRules.GiantInRound(round) ? now + 3.5f : -1f;
         ChristmasBoss.OnRoundStarted(round, toSpawn);
@@ -299,7 +316,15 @@ internal static class ElfSwarm
         int hut = PickHut(mechAt);
         Vector3 door = NorthPole.World(new Vector3(0f, 0f, NorthPoleWorkshop.Front + 4f));
         burstUnder = false;
-        if (roll < .16 || hut < 0)
+        if (ChristmasRules.Surrounded(Round))
+        {
+            burstUnder = true;
+            burstLeft = Mathf.Min(burstLeft, 3);
+            burstAt = Circle(mechAt, ringStep++);
+            Shout(ChristmasBoss.CueGiggle, burstAt, .9f);
+            nextSpawn = now + .15f;
+        }
+        else if (roll < .16 || hut < 0)
         {
             burstUnder = true;
             burstLeft = Mathf.Min(burstLeft, 3);
@@ -347,6 +372,15 @@ internal static class ElfSwarm
             return NorthPole.World(new Vector3(p.x, 0f, p.z));
         }
         return NorthPole.World(NorthPole.ArenaCenter);
+    }
+
+    // The next spot on a ring round the mech, a golden angle on from the last, so no side is left alone.
+    private static Vector3 Circle(Vector3 mechAt, int step)
+    {
+        Vector3 local = NorthPole.Local(mechAt);
+        float a = step * 2.39996f, r = 38f + (float)rng.NextDouble() * 10f;
+        Vector3 p = local + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+        return new Vector2(p.x, p.z).magnitude > 320f || NorthPoleWorkshop.InHall(p) ? Burrow(mechAt) : NorthPole.World(new Vector3(p.x, 0f, p.z));
     }
 
     // Each kind is drawn by its share of what is left, so every bomber, thrower and brute of the round comes out.
@@ -901,11 +935,89 @@ internal static class ElfSwarm
         return most;
     }
 
-    private static void Rearm(Unit mech)
+    // Tops every rack up by this share of its full load (1: full).
+    private static void Rearm(Unit mech, float share = 1f)
     {
         if (mech.weaponStations == null) return;
         foreach (WeaponStation station in mech.weaponStations)
-            if (station != null && station.Ammo < station.FullAmmo) station.Rearm(station.FullAmmo - station.Ammo);
+        {
+            if (station == null) continue;
+            int add = Mathf.Min(station.FullAmmo - station.Ammo, Mathf.CeilToInt(station.FullAmmo * share));
+            if (add > 0) station.Rearm(add);
+        }
+    }
+
+    // What is left of the guns' load: the racks holding at least half as much as the fullest (the cannons, not the missiles).
+    private static float GunShare(Unit mech)
+    {
+        int most = GunRounds(mech), have = 0, full = 0;
+        if (most > 0)
+            foreach (WeaponStation station in mech.weaponStations)
+                if (station != null && station.FullAmmo * 2 >= most)
+                {
+                    have += station.Ammo;
+                    full += station.FullAmmo;
+                }
+        return full > 0 ? (float)have / full : 1f;
+    }
+
+    private static bool Loaded(Unit mech)
+    {
+        if (mech.weaponStations != null)
+            foreach (WeaponStation station in mech.weaponStations)
+                if (station != null && station.Ammo < station.FullAmmo) return false;
+        return true;
+    }
+
+    // ---------------------------------------------------------------- supplies
+
+    // The mech takes what it walks over (only what helps it); a mech with its guns all but dry gets a crate by it.
+    private static void Supplies(float now, Unit mech, bool onFoot)
+    {
+        Vector3 at = mech.transform.position;
+        PickupKind? taken = ElfPickups.Frame(now, at, !onFoot && Integrity < ChristmasRules.MechIntegrity, !onFoot && !Loaded(mech), out Vector3 was);
+        if (taken != null)
+        {
+            bool health = taken == PickupKind.Health;
+            if (health) Integrity = Mathf.Min(ChristmasRules.MechIntegrity, Integrity + ChristmasRules.HealthPickup);
+            else Rearm(mech, ChristmasRules.AmmoPickup);
+            Puff(was + Vector3.up * 2f, health ? healColour : ammoColour, 1.6f, 60);
+            ChristmasBoss.OnPickup(taken.Value);
+        }
+        if (!onFoot && now >= nextCrate && GunShare(mech) < ChristmasRules.DryShare && !ElfPickups.Near(PickupKind.Ammo, at, CrateReach))
+        {
+            nextCrate = now + CrateRest;
+            ElfPickups.Drop(PickupKind.Ammo, Ahead(mech, 16f), at, now);
+        }
+    }
+
+    private static void LeaveBehind(Vector3 at, bool brute, float now)
+    {
+        Unit mech = lastMech;
+        if (mech == null || mech.disabled) return;
+        PickupKind? kind = ChristmasRules.Drop(brute, Integrity / ChristmasRules.MechIntegrity, GunShare(mech),
+            ElfPickups.Waiting(PickupKind.Health) || now - lastHealthDrop < ChristmasRules.HealthDropRest, ElfPickups.Waiting(PickupKind.Ammo), rng.NextDouble());
+        if (kind == null) return;
+        if (kind == PickupKind.Health) lastHealthDrop = now;
+        ElfPickups.Drop(kind.Value, at, mech.transform.position, now);
+    }
+
+    // One or two lie ready ahead of the pilot as a break starts.
+    private static void LayOut(Unit mech, float now)
+    {
+        float health = Integrity / ChristmasRules.MechIntegrity, ammo = GunShare(mech);
+        PickupKind first = ChristmasRules.Shortest(health, ammo);
+        ElfPickups.Drop(first, Ahead(mech, 18f, -18f), mech.transform.position, now);
+        if (ChristmasRules.SecondReady(health, ammo))
+            ElfPickups.Drop(first == PickupKind.Health ? PickupKind.Ammo : PickupKind.Health, Ahead(mech, 24f, 18f), mech.transform.position, now);
+    }
+
+    // A spot so far out, so many degrees off where the pilot is looking.
+    private static Vector3 Ahead(Unit mech, float far, float turn = 0f)
+    {
+        CameraStateManager view = SceneSingleton<CameraStateManager>.i;
+        Vector3 look = MissionUnitOps.Flat(view != null ? view.transform.forward : mech.transform.forward);
+        return mech.transform.position + Quaternion.Euler(0f, turn, 0f) * look * far;
     }
 
     // ---------------------------------------------------------------- effects

@@ -18,6 +18,7 @@ internal static class ChristmasBoss
     internal const string Name = ChristmasRules.Title;
     internal const string CueBells = "xmas-bells", CueHoHo = "xmas-hoho", CueChase = "xmas-chase";
     internal const string CueGiggle = "xmas-giggle", CuePop = "xmas-pop", CueBell = "xmas-bell";
+    internal const string CueHeal = "xmas-heal", CueAmmo = "xmas-ammo";
     private const string SleighKey = "COIN";
     // ArtLinger outlasts the farewell overlay (7 s).
     private const float WreckSeconds = 8f, LostSeconds = 5f, ArtLinger = 8f;
@@ -355,14 +356,24 @@ internal static class ChristmasBoss
         if (round == ChristmasRules.ContainRound) Taunt("round", "STILL HERE? THE NICE LIST IS SHORTER THAN YOU THINK.");
     }
 
-    // What is new about this round, in the order the player first meets it.
-    private static string RoundWarning(int round)
+    // What each written round brings; later rounds only say when he is on his way.
+    private static string RoundWarning(int round) => round switch
     {
-        if (ChristmasRules.GiantInRound(round)) return "HE IS COMING";
-        if (ChristmasRules.BombersInRound(round) > 0 && ChristmasRules.BombersInRound(round - 1) == 0) return "WATCH THE RED ONES";
-        if (ChristmasRules.BrutesInRound(round) > 0 && ChristmasRules.BrutesInRound(round - 1) == 0) return "SOME OF THEM GREW";
-        if (ChristmasRules.ThrowersInRound(round) > 0 && ChristmasRules.ThrowersInRound(round - 1) == 0) return "THE BLUE ONES THROW";
-        return "HOLD THE WORKSHOP";
+        2 => "THE BLUE ONES THROW",
+        3 => "SOME OF THEM GREW",
+        4 => "HE IS COMING",
+        5 => "WATCH THE RED ONES",
+        6 => "THE BIG ONES SKIPPED BREAKFAST",
+        7 => "THEY ARE BEHIND YOU TOO",
+        8 => "HE IS BACK, AND CROSS",
+        _ => ChristmasRules.GiantInRound(round) ? "HE IS COMING" : "HOLD THE WORKSHOP"
+    };
+
+    internal static void OnPickup(PickupKind kind)
+    {
+        bool health = kind == PickupKind.Health;
+        SpookAudio.Play(health ? CueHeal : CueAmmo, .8f);
+        if (overlay != null) overlay.Flash(health ? new Color(.2f, 1f, .4f, .5f) : new Color(1f, .68f, .12f, .5f));
     }
 
     internal static void OnGiantRises()
@@ -374,7 +385,8 @@ internal static class ChristmasBoss
     internal static void OnGiantFell()
     {
         Banner(Name + " IS DOWN", "THE ELVES ARE STILL COMING", 4f);
-        Taunt("fell", "I'LL BE BACK NEXT YEAR.");
+        if (ElfSwarm.Round < ChristmasRules.ContainRound) Taunt("warmup", "THAT WAS MY WARM-UP.");
+        else Taunt("fell", "I'LL BE BACK NEXT YEAR.");
     }
 
     internal static void OnRoundCleared(int round)
@@ -390,7 +402,7 @@ internal static class ChristmasBoss
             catch (Exception e) { Plugin.Logger.LogError("[Christmas] contained listener: " + e); }
             return;
         }
-        Banner("ROUND " + round + " CLEARED", "GUNS REARMED", 4f);
+        Banner("ROUND " + round + " CLEARED", "ELF COFFEE BREAK", 4f);
     }
 
     internal static bool TryReadHud(out string title, out string detail, out float bar, out HudTone tone)

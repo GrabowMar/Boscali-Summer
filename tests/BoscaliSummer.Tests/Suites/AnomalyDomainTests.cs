@@ -160,7 +160,48 @@ internal static class AnomalyDomainTests
             TestRunner.AssertEqual(5, loaded.ChainLevel, "all 5 anomalies beaten");
         });
 
-        TestRunner.Run("ChristmasRules: Santa always catches, rounds only grow, bombers from round 4", () =>
+        TestRunner.Run("ChristmasRules: old wins at round 5 stay won, a new round 5 is not a win", () =>
+        {
+            TestRunner.Assert(ChristmasRules.SavedWin(-1, 5) && ChristmasRules.SavedWin(-1, 12), "a best round of 5 or more, never worked out, is a win");
+            TestRunner.Assert(!ChristmasRules.SavedWin(-1, 4) && !ChristmasRules.SavedWin(-1, 0), "short of round 5 it is not");
+            TestRunner.Assert(!ChristmasRules.SavedWin(0, 5) && !ChristmasRules.SavedWin(0, ChristmasRules.ContainRound - 1),
+                "once worked out as not won, holding round 5 to 7 does not win");
+            TestRunner.Assert(ChristmasRules.SavedWin(1, 0), "a saved win stays whatever the best round says");
+            TestRunner.Assert(!ChristmasRules.Contained(5) && ChristmasRules.Contained(8), "winning takes round 8 now");
+        });
+
+        TestRunner.Run("ChristmasRules: eight rounds that differ, Santa in 4 and 8, endless after", () =>
+        {
+            TestRunner.AssertEqual(8, ChristmasRules.ContainRound, "win after round 8");
+            TestRunner.Assert(ChristmasRules.GiantInRound(4) && ChristmasRules.GiantInRound(ChristmasRules.ContainRound) && !ChristmasRules.GiantInRound(5),
+                "Santa in round 4 and as the finale");
+            TestRunner.Assert(ChristmasRules.BombersInRound(5) > ChristmasRules.ElvesInRound(5) / 3 && ChristmasRules.BrutesInRound(5) == 0, "round 5 is the bombers");
+            TestRunner.Assert(ChristmasRules.BrutesInRound(6) >= 6 && ChristmasRules.BombersInRound(6) == 0, "round 6 is the brutes");
+            for (int r = 1; r < 20; r++) TestRunner.Assert(ChristmasRules.Surrounded(r) == (r == 7), "only round 7 comes from all sides");
+            int before = 0;
+            for (int r = 1; r <= 5; r++) before += ChristmasRules.ElvesInRound(r);
+            TestRunner.Assert(before <= 6 + 11 + 16 + 22 + 28, "rounds 1 to 5 send no more elves than they did before (" + before + ")");
+            TestRunner.Assert(ChristmasRules.ElvesInRound(ChristmasRules.ContainRound + 1) == 58 && ChristmasRules.BombersInRound(9) == 3,
+                "the endless rounds keep their old numbers");
+        });
+
+        TestRunner.Run("ChristmasRules: pickups answer what the mech is short of", () =>
+        {
+            TestRunner.AssertEqual(PickupKind.Health, ChristmasRules.Drop(true, .2f, .8f, false, false, .99).GetValueOrDefault(), "a brute leaves what is shorter");
+            TestRunner.AssertEqual(PickupKind.Ammo, ChristmasRules.Drop(true, .9f, .4f, false, false, .99).GetValueOrDefault(), "a brute leaves ammo to a mech short of it");
+            TestRunner.Assert(ChristmasRules.Drop(false, .9f, .9f, false, false, .99) == null, "a full mech gets nothing from an unlucky kill");
+            TestRunner.Assert(ChristmasRules.Drop(false, .9f, .9f, false, false, .01) != null, "a lucky kill leaves something");
+            TestRunner.AssertEqual(PickupKind.Ammo, ChristmasRules.Drop(false, .9f, .2f, false, false, .99).GetValueOrDefault(), "low ammo is answered without luck");
+            TestRunner.Assert(ChristmasRules.Drop(false, .9f, .2f, false, true, .99) == null, "but not twice while one lies waiting");
+            TestRunner.AssertEqual(PickupKind.Health, ChristmasRules.Drop(false, .1f, .2f, false, false, .99).GetValueOrDefault(), "both low: the shorter");
+            TestRunner.AssertEqual(PickupKind.Ammo, ChristmasRules.Drop(false, .1f, .2f, true, false, .99).GetValueOrDefault(), "health waiting: the other");
+            TestRunner.Assert(ChristmasRules.Drop(false, .1f, .9f, true, false, .99) == null, "a waiting health pickup is enough");
+            TestRunner.Assert(ChristmasRules.SecondReady(.5f, .2f) && !ChristmasRules.SecondReady(.2f, .95f), "the second ready pickup only when not nearly full");
+            TestRunner.Assert(ChristmasRules.FreeRearm < 1f && ChristmasRules.RoundRepair < 15f && ChristmasRules.DryShare < ChristmasRules.LowShare,
+                "the free supply is smaller, and the last-resort crate comes before the guns are empty");
+        });
+
+        TestRunner.Run("ChristmasRules: Santa always catches, the endless rounds only grow", () =>
         {
             foreach (float jet in new[] { 0f, 120f, 250f, 340f })
             {
@@ -190,12 +231,12 @@ internal static class AnomalyDomainTests
             TestRunner.AssertEqual(0, ChristmasRules.ElvesInRound(0), "no elves before round 1");
             for (int r = 1; r < 60; r++)
             {
-                TestRunner.Assert(ChristmasRules.ElvesInRound(r + 1) >= ChristmasRules.ElvesInRound(r), "round " + (r + 1) + " has no fewer elves");
+                TestRunner.Assert(r < ChristmasRules.ContainRound || ChristmasRules.ElvesInRound(r + 1) >= ChristmasRules.ElvesInRound(r),
+                    "endless round " + (r + 1) + " has no fewer elves");
                 TestRunner.Assert(ChristmasRules.ElfHits(r) >= 1 && ChristmasRules.ElfSpeed(r) <= 7.5f, "round " + r + " elves stay killable and catchable");
                 TestRunner.Assert(ChristmasRules.BombersInRound(r) <= ChristmasRules.ElvesInRound(r), "round " + r + " bombers fit in the round");
-                TestRunner.Assert(r >= 4 || ChristmasRules.BombersInRound(r) == 0, "no bombers before round 4");
+                TestRunner.Assert(r >= 5 || ChristmasRules.BombersInRound(r) == 0, "no bombers before round 5");
             }
-            TestRunner.Assert(ChristmasRules.BombersInRound(4) > 0, "bombers arrive in round 4");
             TestRunner.Assert(!ChristmasRules.Contained(ChristmasRules.ContainRound - 1) && ChristmasRules.Contained(ChristmasRules.ContainRound),
                 "Santa is contained at round " + ChristmasRules.ContainRound);
         });
@@ -209,16 +250,15 @@ internal static class AnomalyDomainTests
                 TestRunner.Assert(r >= 2 || ChristmasRules.ThrowersInRound(r) == 0, "no throwers in round 1");
                 TestRunner.Assert(r >= 3 || ChristmasRules.BrutesInRound(r) == 0, "no brutes before round 3");
                 TestRunner.Assert(ChristmasRules.BruteHits(r) > ChristmasRules.ElfHits(r), "round " + r + " brutes outlast elves");
-                TestRunner.Assert(ChristmasRules.GiantInRound(r) == (r % ChristmasRules.ContainRound == 0), "Santa comes every " + ChristmasRules.ContainRound + " rounds");
+                TestRunner.Assert(ChristmasRules.GiantInRound(r) == (r % ChristmasRules.GiantEvery == 0), "Santa comes every " + ChristmasRules.GiantEvery + " rounds");
             }
             TestRunner.Assert(ChristmasRules.ThrowersInRound(2) > 0 && ChristmasRules.BrutesInRound(3) > 0, "throwers from round 2, brutes from round 3");
-            TestRunner.Assert(ChristmasRules.GiantInRound(ChristmasRules.ContainRound), "Santa guards the containment round");
             foreach (int gun in new[] { 0, 150, 400, 1200, 5000 })
             {
-                int first = ChristmasRules.GiantHits(ChristmasRules.ContainRound, gun);
+                int first = ChristmasRules.GiantHits(ChristmasRules.GiantEvery, gun);
                 TestRunner.Assert(first >= 120 && first <= 500, "first Santa (" + first + " hits) stays in range for a " + gun + "-round gun");
                 TestRunner.Assert(gun == 0 || first <= Math.Max(gun * 0.4f, 120f) + 0.5f, "a full " + gun + "-round load kills him");
-                TestRunner.Assert(ChristmasRules.GiantHits(ChristmasRules.ContainRound * 2, gun) > first, "the second Santa is tougher");
+                TestRunner.Assert(ChristmasRules.GiantHits(ChristmasRules.ContainRound, gun) > first, "the finale Santa is tougher");
             }
             TestRunner.AssertEqual(1f, ChristmasRules.HitWeight(35f, 0f, 1f), "a bullet counts one");
             TestRunner.AssertEqual(0f, ChristmasRules.HitWeight(0f, 0f, 1f), "nothing counts nothing");

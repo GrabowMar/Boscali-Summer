@@ -6,14 +6,18 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
-// Screen layer for the Christmas anomaly: the dark closing in with the face, the blackout across the warp, the walker's prompt and the
-// round banner. It works with the flight HUD off, which the walker and the mech cameras both turn off.
+// Screen layer for the Christmas anomaly: the dark closing in with the face, the blackout across the warp, the walker's prompt, the
+// round banner and the flash of a pickup. It works with the flight HUD off, which the walker and the mech cameras both turn off.
 internal sealed class ChristmasOverlay : MonoBehaviour
 {
     private const int SortingOrder = 32000;
 
-    private RawImage gloom;
+    private const float FlashSeconds = .7f;
+
+    private RawImage gloom, flash;
     private Texture2D gloomTexture;
+    private Color flashColour;
+    private float flashAt;
     private Image veil;
     private TextMeshProUGUI prompt, title, detail;
     private float veilFrom, veilTo, veilStart, veilLength, bannerUntil;
@@ -44,6 +48,14 @@ internal sealed class ChristmasOverlay : MonoBehaviour
         gloom.raycastTarget = false;
         AvLay.Fill(gloom.rectTransform);
         gloom.enabled = false;
+
+        var flashGo = new GameObject("Flash", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+        flashGo.transform.SetParent(root, false);
+        flash = flashGo.GetComponent<RawImage>();
+        flash.texture = gloomTexture;
+        flash.raycastTarget = false;
+        AvLay.Fill(flash.rectTransform);
+        flash.enabled = false;
 
         veil = AvLay.Solid(root, "Veil", new Color(0f, 0f, 0f, 0f));
         AvLay.Fill(veil.rectTransform);
@@ -79,7 +91,7 @@ internal sealed class ChristmasOverlay : MonoBehaviour
         rect.sizeDelta = size;
     }
 
-    // Black at the screen's edges, clear in the middle.
+    // Opaque at the screen's edges, clear in the middle; white, so each image tints it.
     private static Texture2D Edges()
     {
         const int size = 128;
@@ -89,7 +101,7 @@ internal sealed class ChristmasOverlay : MonoBehaviour
             {
                 float u = (x + .5f) / size * 2f - 1f, v = (y + .5f) / size * 2f - 1f;
                 float edge = Mathf.SmoothStep(0f, 1f, (Mathf.Sqrt(u * u + v * v) - .35f) / .8f);
-                px[y * size + x] = new Color32(0, 0, 0, (byte)(edge * 255f));
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(edge * 255f));
             }
         var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Christmas gloom", wrapMode = TextureWrapMode.Clamp };
         texture.SetPixels32(px);
@@ -105,7 +117,16 @@ internal sealed class ChristmasOverlay : MonoBehaviour
     internal void Gloom(float strength)
     {
         gloom.enabled = strength > .001f;
-        gloom.color = new Color(1f, 1f, 1f, strength);
+        gloom.color = new Color(0f, 0f, 0f, strength);
+    }
+
+    // A quick tint of the screen's edges that fades out.
+    internal void Flash(Color colour)
+    {
+        flashColour = colour;
+        flashAt = Time.unscaledTime;
+        flash.color = colour;
+        flash.enabled = true;
     }
 
     internal void Veil(Color color, float to, float seconds, float from = -1f)
@@ -129,6 +150,12 @@ internal sealed class ChristmasOverlay : MonoBehaviour
     private void Update()
     {
         float now = Time.unscaledTime;
+        if (flash.enabled)
+        {
+            float k = 1f - (now - flashAt) / FlashSeconds;
+            if (k <= 0f) flash.enabled = false;
+            else flash.color = new Color(flashColour.r, flashColour.g, flashColour.b, flashColour.a * k);
+        }
         if (veilLength > 0f)
         {
             float k = Mathf.Clamp01((now - veilStart) / veilLength);

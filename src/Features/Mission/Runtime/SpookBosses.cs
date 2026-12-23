@@ -11,7 +11,7 @@ internal sealed class SpookConfig
     public ConfigEntry<bool> Enabled;
     public ConfigEntry<string> Progress;
     public ConfigEntry<bool> GigaflyBeaten;
-    public ConfigEntry<int> ChristmasBestRound;
+    public ConfigEntry<int> ChristmasBestRound, ChristmasWon;
     public ConfigEntry<float> AceDamageScale, AcePhantomRangeKm, AceBlinkCooldown, AceRepairPerSecond, AceGunDamageScale;
 
     public AceTuning Tuning()
@@ -34,9 +34,15 @@ internal static class SpookStore
     public static void Init(SpookConfig settings)
     {
         config = settings;
+        bool santa = false;
+        if (settings?.ChristmasWon != null)
+        {
+            // Older builds only kept the best round, so the first run after the rounds grew works the win out from it, once.
+            santa = ChristmasRules.SavedWin(settings.ChristmasWon.Value, settings.ChristmasBestRound?.Value ?? 0);
+            settings.ChristmasWon.Value = santa ? 1 : 0;
+        }
         Current = settings != null
-            ? SpookProgress.Load(settings.Progress.Value, settings.GigaflyBeaten.Value,
-                settings.ChristmasBestRound != null && ChristmasRules.Contained(settings.ChristmasBestRound.Value))
+            ? SpookProgress.Load(settings.Progress.Value, settings.GigaflyBeaten.Value, santa)
             : new SpookProgress();
     }
 
@@ -45,9 +51,7 @@ internal static class SpookStore
         if (config == null) return;
         config.Progress.Value = Current.Save();
         config.GigaflyBeaten.Value = Current.Beaten(SpookBoss.Gigafly);
-        // Santa's record is the best round held; a cleared record has to clear that too or the next load restores it.
-        if (config.ChristmasBestRound != null && !Current.Beaten(SpookBoss.Christmas) && ChristmasRules.Contained(config.ChristmasBestRound.Value))
-            config.ChristmasBestRound.Value = 0;
+        if (config.ChristmasWon != null) config.ChristmasWon.Value = Current.Beaten(SpookBoss.Christmas) ? 1 : 0;
     }
 
     public static void Reset()
