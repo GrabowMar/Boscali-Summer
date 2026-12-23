@@ -21,13 +21,11 @@ internal static class Kr37ShelterSpawnPatch
         try
         {
             AircraftDefinition definition = Kr37Template.Definition;
-            if (definition == null || prefab != definition.unitPrefab || spawningHangar == null ||
-                !spawningHangar.name.StartsWith("shelter", StringComparison.OrdinalIgnoreCase)) return;
+            if (definition == null || prefab != definition.unitPrefab || !Kr37Propulsion.IsShelter(spawningHangar)) return;
 
             // Clear the open door and the tail before the first physics step.
-            const float apronDistance = 42f;
             Vector3 forward = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up).normalized;
-            globalPosition += forward * apronDistance;
+            globalPosition += forward * Kr37Propulsion.ShelterApronM;
         }
         catch (Exception e)
         {

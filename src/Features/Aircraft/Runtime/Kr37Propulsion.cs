@@ -162,6 +162,23 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         CacheBearingRest(seg1Bearings, seg1Rest);
         CacheBearingRest(seg2Bearings, seg2Rest);
         CacheBearingRest(seg3Bearings, seg3Rest);
+        if (aircraft != null) aircraft.onSpawnedInPosition += ClearTheShelter;
+    }
+
+    /// <summary>How far past a small shelter's exit this long airframe starts.</summary>
+    internal const float ShelterApronM = 42f;
+
+    internal static bool IsShelter(Hangar hangar) =>
+        hangar != null && hangar.name.StartsWith("shelter", StringComparison.OrdinalIgnoreCase);
+
+    // The game puts a joined pilot's aircraft back at the hangar's own spawn point, undoing the host's apron start.
+    private void ClearTheShelter()
+    {
+        if (GameAccess.IsServer() || !IsShelter(aircraft.NetworkspawningHangar) || aircraft.rb == null) return;
+        Vector3 at = transform.position + Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized * ShelterApronM;
+        transform.position = at;
+        aircraft.rb.position = at;
+        aircraft.rb.MovePosition(at);
     }
 
     private void Start()
