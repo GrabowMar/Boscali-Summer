@@ -53,7 +53,7 @@
 - **Forests** reach about three times farther (12 km instead of 4 km at the default tree range, at most 20 km) and thin out instead of ending in a line. From high up they stay on the ground; before, they disappeared. Blasts, burn marks and fallout work on the far forest too.
 - **Clouds** now hold still instead of drifting and boiling.
 - **Clouds stay out of the aircraft:** flying through one no longer fills a large cabin or flight deck with fog.
-- **Smoke:** the game's own smoke is back. The volumetric look that 0.3.0.1 put on all smoke is gone, and the mod's effects now use the game's smoke too.
+- **Smoke:** the game's own smoke is back. The volumetric look that 0.3.0.1 put on all smoke is gone, from the game's effects and the mod's.
 - **Northern lights** fade in all together; they used to start as a few lone streaks that looked like falling flares.
 - **Christmas anomaly:** Santa is a normal, angry man now. The North Pole battle has eight rounds instead of five, with Santa in rounds 4 and 8, and fallen elves drop health and ammo. The free refill between rounds is smaller. If you already beat him, that stays.
 - **Pilots on foot:** pilots who eject or climb out stand in a proper suit of their side, with arms that hang at their sides.
@@ -91,7 +91,7 @@
 - **V map:** it is now wide, see-through and bigger, with the flight view slightly blurred behind it. It reaches the edges of large maps.
 - **V map markers:** unit symbols are larger, and the landing zone, range mark, return field and nearest airfield show distance and bearing.
 - **War map:** no more texts lying on it. The key along the top, the front tags and the standing names are gone; point at an airfield to read its name.
-- **Front lines** are drawn only where the two sides meet on land. The stray bars over open water and on far beaches are gone, and a coast behind the enemy's ground no longer shows in your colour.
+- **Front lines** are drawn only where the two sides meet on land. The stray bars over open water and on far beaches are gone, and a coast behind the enemy's ground no longer shows in your colour. Sea supply routes show under **Logistics** only.
 - **Airfields** are plain circles on every screen that lets you pick one.
 - **Plainer wording:** war, OPS and other pages use full words and much less how-to text. The command button now reads **TAKE COMMAND** or **HAND TO AI**.
 

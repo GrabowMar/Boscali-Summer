@@ -82,7 +82,7 @@ The four land maps support **Free Flight** and **WarBox**. The fifth, **Clause N
 | **Ashkara** | **WarBox** for the desert island and its Helios Array. |
 | **Tassara** | **Fuzzball** dogfights over the desert. |
 | **Kaizen [WIP]** | **Fuzzball** round a space elevator, or **WarBox** for the floating city's only airport. |
-| **Hollin [WIP]** | **Free Flight** by helicopter: follow the great river into the mountain. |
+| **Hollin [WIP]** | **WarBox**: Boscali holds the mountain, Primeva comes up from the river. Or follow the river inside by helicopter in **Free Flight**. |
 
 ## Wing and command
 
