@@ -21,7 +21,7 @@ internal readonly struct FirstStep
 /// Features are read through Core: their key rows on the settings board and their Core.State bindings.</summary>
 internal sealed class KeyHints : MonoBehaviour, ISceneService
 {
-    private const float TickSeconds = 0.5f, SaveSeconds = 15f, RowPt = NativeType.Body, RowStep = 22f;
+    private const float TickSeconds = 0.5f, NamesSeconds = 5f, SaveSeconds = 15f, RowPt = NativeType.Body, RowStep = 22f;
     private const string RadialAction = "Radial Menu", MapAction = "Map";
     private const int Menu = 0, QuickMap = 1, Map = 2, Panel = 3, Wingman = 4, Autopilot = 5, Support = 6, Mark = 7, TakeControl = 8;
 
@@ -40,7 +40,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     private ConfigEntry<KeyCode> dismiss;
 
     private readonly List<KeyHint> candidates = new List<KeyHint>(12), rows = new List<KeyHint>(KeyHintRules.MaxRows);
-    private float flown, nextTick, lastTick;
+    private float flown, nextTick, lastTick, nextNames;
     private KeyCode menuKey, supportKey;
     private bool padMenu, flying, visible, gameHud;
 
@@ -130,9 +130,15 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     {
         flying = !Application.isBatchMode && GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled;
         gameHud = TacBoardState.Look == 0; // MOD HUD set to GAME: nothing of the mod's on the glass
-        menuKey = ModKey("AceRadialKey");
-        supportKey = ModKey("CallKey");
-        padMenu = menuKey == KeyCode.None && PadMenu() != null;
+        // Looking all the bindings up makes 60 KB of garbage, so not on every tick.
+        bool names = Time.unscaledTime >= nextNames;
+        if (names)
+        {
+            nextNames = Time.unscaledTime + NamesSeconds;
+            menuKey = ModKey("AceRadialKey");
+            supportKey = ModKey("CallKey");
+            padMenu = menuKey == KeyCode.None && PadMenu() != null;
+        }
 
         if (flying && !GameplayUI.GameIsPaused && flown < KeyHintRules.AutoSeconds)
         {
@@ -140,7 +146,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
             if (flown - flownSaved.Value >= SaveSeconds || flown >= KeyHintRules.AutoSeconds) Save();
         }
         WatchState();
-        if (flying && Wanted && HudLayer.Ensure()) Draw();
+        if (flying && Wanted && HudLayer.Ensure()) Draw(names);
     }
 
     private void WatchState()
@@ -267,12 +273,22 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
 
     // ---- HUD ----
 
-    private void Draw()
+    private void Draw(bool names)
     {
-        Candidates();
         if (!VanillaHudStyle.TryHudFont(out TMP_FontAsset font, out Material material)) return;
         if (panel == null) Build(font, material);
 
+        Vector2 canvas = ((RectTransform)HudLayer.HudCanvas.transform).rect.size;
+        ZoneRect zone = HudZones.Of(HudZone.Keys, canvas.x, canvas.y);
+        panel.anchoredPosition = new Vector2(zone.X, -zone.Y);
+        panel.localScale = Vector3.one * (canvas.y / HudZones.RefHeight);
+        group.alpha = KeyHintRules.Alpha(mode.Value, flown);
+
+        Color ink = VanillaHudStyle.Colours.AllClear;
+        head.color = keys.color = texts.color = ink;
+        if (!names && drawnKeys != null) return;
+
+        Candidates();
         var keyText = new System.Text.StringBuilder(128);
         var actionText = new System.Text.StringBuilder(192);
         foreach (KeyHint row in rows)
@@ -285,15 +301,6 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
             keyText.Append(KeyBindControl.Name(dismiss.Value));
             actionText.Append("Hide this list");
         }
-
-        Vector2 canvas = ((RectTransform)HudLayer.HudCanvas.transform).rect.size;
-        ZoneRect zone = HudZones.Of(HudZone.Keys, canvas.x, canvas.y);
-        panel.anchoredPosition = new Vector2(zone.X, -zone.Y);
-        panel.localScale = Vector3.one * (canvas.y / HudZones.RefHeight);
-        group.alpha = KeyHintRules.Alpha(mode.Value, flown);
-
-        Color ink = VanillaHudStyle.Colours.AllClear;
-        head.color = keys.color = texts.color = ink;
 
         string nextKeys = keyText.ToString().TrimEnd(), nextTexts = actionText.ToString().TrimEnd();
         if (nextKeys == drawnKeys && nextTexts == drawnTexts) return;
