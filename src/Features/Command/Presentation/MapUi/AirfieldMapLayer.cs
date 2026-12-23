@@ -7,8 +7,9 @@ using BoscaliSummer.Core.Ui.Pure;
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
 /// <summary>
-/// The airfield circles over the game's own map pictures: the big map when the 3D chart is off, and the quick map.
-/// The native airport pictures stay where they are but unseen, so a click on one still does what the game does.
+/// The airfield circles over one of the game's own map pictures (the big map when the 3D chart is off; any other map
+/// frame can use it). The native airport pictures stay where they are but unseen, so a click on one still does what the
+/// game does.
 /// </summary>
 internal sealed class AirfieldMapLayer
 {

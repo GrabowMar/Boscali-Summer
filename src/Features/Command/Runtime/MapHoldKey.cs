@@ -79,7 +79,6 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         input.Tick();
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (shown == null && !ReferenceEquals(shown, null)) Close(); // the mission took the map: give the mouse back
-        MarkFlatMap(map);
         HandleKey(map);
         if (shown == null) return;
         bool cancelled = MapTool.CancelPressed();
@@ -232,27 +231,6 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
     {
         if (Live == this) Live = null;
         ResetForScene();
-    }
-
-    /// <summary>The flat map's airfield circle or name under a screen point.</summary>
-    internal AirbaseMapIcon AirfieldAt(DynamicMap map, Vector2 screenPoint) =>
-        airfields.At(screenPoint, MapUiPointer.UiCamera(map.maximizedMapCanvas));
-
-    // The 3D chart draws its own airfields; the flat big map gets the same circles here.
-    private void MarkFlatMap(DynamicMap map)
-    {
-        if (map == null || !DynamicMap.mapMaximized || map.mapBackground == null || MfdTerrainRelief.IsDrawing ||
-            GameManager.gameState == GameState.Editor)
-        {
-            if (shown == null) airfields.Hide();
-            return;
-        }
-        RectTransform frame = map.mapBackground.rectTransform;
-        bool pointed = RectTransformUtility.ScreenPointToLocalPointInRectangle(frame, Input.mousePosition,
-            MapUiPointer.UiCamera(map.maximizedMapCanvas), out Vector2 mouse);
-        Vector2 at = mouse - frame.rect.center; // the layer's origin is the middle of the frame
-        GameplayUI ui = Choosing(map) ? SceneSingleton<GameplayUI>.i : null;
-        airfields.Show(map, frame, ui != null ? ui.homeAirbase : null, false, pointed ? at : (Vector2?)null);
     }
 
     internal bool HandlesKeys()

@@ -128,7 +128,7 @@ internal static class MfdMapInteractions
             Excluded(icon.unit) || !MapUiPointer.Contains(map.mapBackground.rectTransform,
                 screenPoint ?? (Vector2)Input.mousePosition)) return true;
         // Choosing where to spawn, the airfield circle under the pointer takes the click from whatever is parked on it.
-        if (pointerEvent && map.ShouldShowAirbase() && FlatAirfield(map, screenPoint ?? (Vector2)Input.mousePosition) != null)
+        if (pointerEvent && map.ShouldShowAirbase() && MapAirfields.FlatAt(map, screenPoint ?? (Vector2)Input.mousePosition) != null)
             return true;
         if (GameManager.GetLocalAircraft(out Aircraft localAircraft) && icon.unit == localAircraft)
             return true;
@@ -187,6 +187,7 @@ internal static class MfdMapInteractions
             return;
         }
         HoldPause();
+        MapAirfields.TickFlat(map);
         if (MfdTerrainRelief.IsDrawing)
         {
             AvBind.Active(markGlyph, false);
@@ -355,7 +356,7 @@ internal static class MfdMapInteractions
             !BlockIconClick() && !BoxBlocked() && !MapPicker.IsBusy && !MapTool.Typing() && !MapUiPointer.OverControls() &&
             !ContainsMenu(Input.mousePosition) && map.TryGetCursorCoordinates(out _))
         {
-            AirbaseMapIcon field = FlatAirfield(map, Input.mousePosition);
+            AirbaseMapIcon field = MapAirfields.FlatAt(map, Input.mousePosition);
             if (field != null) field.ClickIcon(MapIcon.ClickSource.Mouse);
         }
         if (clearPress && Input.GetMouseButtonUp(0))
@@ -1216,13 +1217,10 @@ internal static class MfdMapInteractions
         Echo(MfdStrings.Map.NearbyTracksSelected(candidates.Count));
     }
 
-    private static AirbaseMapIcon FlatAirfield(DynamicMap map, Vector2 screen) =>
-        !MfdTerrainRelief.IsDrawing && MapHoldKey.Live != null ? MapHoldKey.Live.AirfieldAt(map, screen) : null;
-
     private static AirbaseMapIcon AirbaseAt(DynamicMap map, Vector2 screen)
     {
         if (MfdTerrainRelief.IsDrawing) return SatelliteOverlay.TargetAt(map, screen) as AirbaseMapIcon;
-        AirbaseMapIcon marked = FlatAirfield(map, screen);
+        AirbaseMapIcon marked = MapAirfields.FlatAt(map, screen);
         if (marked != null) return marked;
         AirbaseMapIcon nearest = null;
         float best = 22f * 22f;
@@ -1508,6 +1506,7 @@ internal static class MfdMapInteractions
     internal static void Reset()
     {
         Restore();
+        MapAirfields.DestroyFlat();
         DroneMapTracks.Reset();
         MapContextCard.Destroy();
         if (banner != null) Object.Destroy(banner.gameObject);
@@ -1534,6 +1533,7 @@ internal static class MfdMapInteractions
         ReliefMapHud.Hide();
         MapCursorCue.Hide();
         DroneMapTracks.Hide();
+        MapAirfields.HideFlat();
         AvBind.Active(banner, false);
         if (markGlyph != null) Object.Destroy(markGlyph.gameObject);
         markGlyph = null;
