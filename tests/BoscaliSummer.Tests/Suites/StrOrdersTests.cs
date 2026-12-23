@@ -154,6 +154,26 @@ internal static class StrOrdersTests
             TestRunner.Assert(front.Directive.Intent == WarIntent.Auto && told != null && told.Contains("Echo"), "released: " + told);
         });
 
+        TestRunner.Run("a front that splits keeps the order to hold on both parts", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[]
+                {
+                    new Zone(1, "North", WarZoneKind.Town, 0f, 0f, owner: 1), new Zone(2, "North over", WarZoneKind.Town, 6000f, 0f, owner: 2),
+                    new Zone(3, "Middle", WarZoneKind.Town, 0f, 20000f, owner: 1),
+                    new Zone(4, "South", WarZoneKind.Town, 0f, 40000f, owner: 1), new Zone(5, "South over", WarZoneKind.Town, 6000f, 40000f, owner: 2),
+                },
+                new[] { new Link(1, 1, 2), new Link(2, 3, 2), new Link(3, 3, 5), new Link(4, 4, 5) },
+                gameTime: 10f);
+            List<Front> Ours() { var own = new List<Front>(); foreach (Front f in model.Fronts) if (f.Side == 1) own.Add(f); return own; }
+            TestRunner.AssertEqual(1, Ours().Count, "one front");
+            Ours()[0].Directive = new WarDirective { Intent = WarIntent.Withdraw };
+            model.SetZoneOwner(3, 2);
+            TestRunner.AssertEqual(2, Ours().Count, "split");
+            foreach (Front f in Ours()) TestRunner.AssertEqual(WarIntent.Withdraw, f.Directive.Intent, "both fall back");
+        });
+
         TestRunner.Run("attack wording moves in steps of 10 % and survives the trip as a byte", () =>
         {
             string Say(WarAttackWait wait, float assembled = 0f) => WarAttackText.Describe(WarOffensivePhase.BuildUp, wait, assembled);

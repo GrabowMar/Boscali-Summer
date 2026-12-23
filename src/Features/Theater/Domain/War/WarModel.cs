@@ -1160,14 +1160,22 @@ internal sealed class WarModel
             for (int i = 0; i < previous.Count; i++)
                 nextFrontId = Math.Max(nextFrontId, previous[i].Id + 1);
 
+        var wanted = new List<(byte Side, FrontLineComponent Comp)>(frontLines.Count * 2);
         for (int i = 0; i < frontLines.Count; i++)
         {
             FrontLineComponent comp = frontLines[i];
-            if (comp.SideA != 0)
-                fronts.Add(BuildSideFront(comp.SideA, comp, previous));
-            if (comp.SideB != 0 && comp.SideB != comp.SideA)
-                fronts.Add(BuildSideFront(comp.SideB, comp, previous));
+            if (comp.SideA != 0) wanted.Add((comp.SideA, comp));
+            if (comp.SideB != 0 && comp.SideB != comp.SideA) wanted.Add((comp.SideB, comp));
         }
+
+        Front[] earlier = previous?.ToArray();
+        var matched = new Front[wanted.Count];
+        // Every front that shares a road with an old one takes it over before any goes by a shared town.
+        foreach (int least in new[] { 100, 1 })
+            for (int i = 0; i < wanted.Count; i++)
+                matched[i] ??= FindPreviousFront(previous, wanted[i].Side, wanted[i].Comp.LinkIds, least);
+        for (int i = 0; i < wanted.Count; i++)
+            fronts.Add(BuildSideFront(wanted[i].Side, wanted[i].Comp, matched[i], earlier));
 
         // Preserve player-drawn front/fallback lines (ComponentId == 0) across border rebuilds without duplicating auto fronts.
         if (preserveExistingFrontMeta && previous != null)
@@ -2642,7 +2650,7 @@ internal sealed class WarModel
         }
     }
 
-    private Front BuildSideFront(byte side, FrontLineComponent comp, List<Front> previous)
+    private Front BuildSideFront(byte side, FrontLineComponent comp, Front matched, Front[] earlier)
     {
         int hqZoneId = 0;
         for (int i = 0; i < comp.LinkIds.Length; i++)
@@ -2658,14 +2666,14 @@ internal sealed class WarModel
             }
         }
 
-        Front matched = FindPreviousFront(previous, side, comp.LinkIds);
+        WarDirective directive = matched?.Directive ?? StandingOrder(earlier, side, comp.LinkIds);
         return new Front(
             matched?.Id ?? AllocateFrontId(),
             side,
             comp.ComponentId,
             CloneInts(comp.LinkIds),
             Array.Empty<int>(),
-            matched != null ? matched.Posture : WarPosture.Hold,
+            matched != null ? matched.Posture : directive.Posture,
             matched != null ? matched.CommanderId : 0,
             hqZoneId,
             matched != null ? matched.Aggressiveness : WarAggressiveness.Balanced,
@@ -2680,10 +2688,44 @@ internal sealed class WarModel
             assignedGeneralId: matched != null ? matched.AssignedGeneralId : 0,
             entrenchAvg01: matched != null ? matched.EntrenchAvg01 : 0f,
             executePlan: matched == null || matched.ExecutePlan)
-        { Directive = matched?.Directive ?? default };
+        { Directive = directive };
     }
 
-    private Front FindPreviousFront(List<Front> previous, byte side, int[] linkIds)
+    /// <summary>A part that splits off keeps the order to hold or fall back of the old front it has most in common with.</summary>
+    private WarDirective StandingOrder(Front[] earlier, byte side, int[] linkIds)
+    {
+        Front closest = null;
+        int most = 0;
+        for (int i = 0; earlier != null && i < earlier.Length; i++)
+        {
+            if (earlier[i].Side != side || earlier[i].IsPlayerDrawn) continue;
+            int score = Overlap(earlier[i], linkIds);
+            if (score > most) { most = score; closest = earlier[i]; }
+        }
+        return closest?.Directive.Intent is WarIntent.Hold or WarIntent.Withdraw
+            ? new WarDirective { Intent = closest.Directive.Intent }
+            : default;
+    }
+
+    /// <summary>100 a shared road, 1 a pair of roads that only share a town.</summary>
+    private int Overlap(Front front, int[] linkIds)
+    {
+        int score = 0;
+        for (int a = 0; a < front.LinkIds.Length; a++)
+        {
+            if (!TryGetLink(front.LinkIds[a], out Link old)) continue;
+            for (int b = 0; b < linkIds.Length; b++)
+            {
+                if (!TryGetLink(linkIds[b], out Link current)) continue;
+                if (old.Id == current.Id) score += 100;
+                else if (old.ZoneA == current.ZoneA || old.ZoneA == current.ZoneB ||
+                         old.ZoneB == current.ZoneA || old.ZoneB == current.ZoneB) score++;
+            }
+        }
+        return score;
+    }
+
+    private Front FindPreviousFront(List<Front> previous, byte side, int[] linkIds, int least)
     {
         if (previous == null || previous.Count == 0) return null;
         // A capture can move every link on a front. Match shared endpoints as well as
@@ -2693,19 +2735,8 @@ internal sealed class WarModel
         {
             Front f = previous[i];
             if (f.Side != side || f.IsPlayerDrawn) continue;
-            int score = 0;
-            for (int a = 0; a < f.LinkIds.Length; a++)
-            {
-                if (!TryGetLink(f.LinkIds[a], out Link old)) continue;
-                for (int b = 0; b < linkIds.Length; b++)
-                {
-                    if (!TryGetLink(linkIds[b], out Link current)) continue;
-                    if (old.Id == current.Id) score += 100;
-                    else if (old.ZoneA == current.ZoneA || old.ZoneA == current.ZoneB ||
-                             old.ZoneB == current.ZoneA || old.ZoneB == current.ZoneB) score++;
-                }
-            }
-            if (score == 0) continue;
+            int score = Overlap(f, linkIds);
+            if (score < least) continue;
             if (f.Directive.Priority == WarPriority.Main) score += 10000;
             if (score > bestScore) { bestScore = score; best = i; }
         }
