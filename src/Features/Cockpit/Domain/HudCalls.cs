@@ -25,6 +25,10 @@ internal static class HudCalls
         return "RTB " + name + " " + new string(scratch, 0, n).ToUpperInvariant();
     }
 
+    /// <summary>The call when a countermeasure runs dry, from the station's tag (HudCm.TagOf).</summary>
+    public static string CountermeasureOut(string tag) =>
+        (tag == "IR" ? "FLARES" : tag == "RDR" ? "CHAFF" : tag == "SMK" ? "SMOKE" : tag) + " OUT";
+
     /// <summary>Folds one weapon station into "is there anything left to shoot?". Kit (cargo, jammer, boosters, tanks) does not count;
     /// an energy weapon or a reload keeps the aircraft armed.</summary>
     public static ArmsState Arms(ArmsState soFar, bool kit, bool energy, int ammo, int max, bool reloading)

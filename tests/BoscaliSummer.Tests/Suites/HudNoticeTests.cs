@@ -77,6 +77,14 @@ internal static class HudNoticeTests
             TestRunner.AssertEqual(ArmsState.None, HudCalls.Arms(ArmsState.None, true, false, 1, 1, false), "kit alone is not a weapon");
         });
 
+        TestRunner.Run("A dry countermeasure is named for what it throws", () =>
+        {
+            TestRunner.AssertEqual("FLARES OUT", HudCalls.CountermeasureOut("IR"), "flares");
+            TestRunner.AssertEqual("CHAFF OUT", HudCalls.CountermeasureOut("RDR"), "chaff");
+            TestRunner.AssertEqual("SMOKE OUT", HudCalls.CountermeasureOut("SMK"), "smoke");
+            TestRunner.AssertEqual("CM OUT", HudCalls.CountermeasureOut("CM"), "anything else keeps its tag");
+        });
+
         TestRunner.EndSuite();
     }
 }

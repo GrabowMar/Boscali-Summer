@@ -924,6 +924,8 @@ internal sealed class SystemsFeed
         cache.Damage = frame.Damage;
         cache.Fuel = frame.Fuel;
         cache.Arms = frame.Arms = Arms(aircraft);
+        cache.Cm = frame.Cm;
+        cache.CmCount = frame.CmCount;
         cache.HeadingDeg = aircraft.transform.eulerAngles.y;
         cache.Units = frame.Units;
         cache.G = AircraftReadout.LoadFactor(aircraft);
