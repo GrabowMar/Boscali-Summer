@@ -51,7 +51,6 @@ internal sealed class TheaterModule : FeatureModule
         typeof(WarProductionCyclePatch),
         typeof(TrenchNestClientPatch),
         typeof(TrenchNestServerPatch),
-        typeof(TrenchWorksDetectionPatch),
         typeof(MissionPositionAdvancePriorityPatch),
         typeof(MissionPositionDeliveryPriorityPatch),
         typeof(GroundFrontDepotPatch),
