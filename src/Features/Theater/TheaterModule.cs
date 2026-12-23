@@ -215,6 +215,7 @@ internal sealed class TheaterModule : FeatureModule
         ctx.AddNetMessage<WarDeltaMessage>(WarNet.WriteDelta, WarNet.ReadDelta, onClient: warNet.ReceiveDelta);
         ctx.AddNetMessage<WarOrderMessage>(WarNet.WriteOrder, WarNet.ReadOrder, onServer: warNet.ReceiveOrder);
         ctx.AddNetMessage<WarOrderReplyMessage>(WarNet.WriteOrderReply, WarNet.ReadOrderReply, onClient: warNet.ReceiveOrderReply);
+            ctx.AddNetMessage<WarNoticeMessage>(WarNet.WriteNotice, WarNet.ReadNotice, onClient: warNet.ReceiveNotice);
         NetHub.ClientStateChanged += warNet.OnClientState;
         ctx.OnTeardown(() => NetHub.ClientStateChanged -= warNet.OnClientState);
         if (ctx.Net != null)

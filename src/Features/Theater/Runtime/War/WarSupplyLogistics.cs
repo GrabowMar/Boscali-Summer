@@ -254,6 +254,7 @@ internal sealed class WarSupplyLogistics
             ? $"Supply convoy cut between {za.Name} and {zb.Name}" : $"Supply convoy cut on link {linkId}";
         WarState.RecordCausalFeedback(label, model.GameTime);
         if (HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, label, null);
+        WarSpineService.NotifyPeers(s => s != 0, HudTone.Caution, label);
     }
 
     private void SpawnMissingConvoys(
