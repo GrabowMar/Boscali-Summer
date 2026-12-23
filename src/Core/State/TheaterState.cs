@@ -210,7 +210,8 @@ internal static class TheaterState
         bool TryGetZoneAt(GlobalPosition point, FactionHQ viewer, out UrbanZoneSummary summary);
         bool TryGetApproachStatus(out UrbanZoneSummary summary);
         void CopyVisibleStrongpoints(FactionHQ viewer, List<StrongpointPip> buffer);
-        event Action<UrbanSiegeEventKind, string, int> OnSiegeEvent;
+        /// <summary>Kind, zone, nests left, and the side whose strongpoints they are.</summary>
+        event Action<UrbanSiegeEventKind, string, int, FactionHQ> OnSiegeEvent;
     }
 
     internal interface IActiveEventsHandler

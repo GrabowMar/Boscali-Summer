@@ -115,10 +115,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     }
 
     public static ZoneGarrisonManager Instance { get; private set; }
-    internal static event Action<UrbanSiegeEventKind, string, int> SiegeEvent;
+    /// <summary>The last argument is the side whose strongpoints the news is about.</summary>
+    internal static event Action<UrbanSiegeEventKind, string, int, FactionHQ> SiegeEvent;
 
-    internal static void NotifyFloorHeld(string zoneName, int intactNests) =>
-        SiegeEvent?.Invoke(UrbanSiegeEventKind.FloorHeld, zoneName, intactNests);
+    internal static void NotifyFloorHeld(string zoneName, int intactNests, FactionHQ defender) =>
+        SiegeEvent?.Invoke(UrbanSiegeEventKind.FloorHeld, zoneName, intactNests, defender);
 
     private UrbanCombatSettings urban;
     private DiagnosticSettings diagnostics;
@@ -679,7 +680,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             hasTrackedZone = false;
         }
         SiegeEvent?.Invoke(remaining == 0 && hasTrackedZone ? UrbanSiegeEventKind.CityCleared : UrbanSiegeEventKind.StrongpointCollapsed,
-            zoneName, remaining);
+            zoneName, remaining, record.Owner);
         if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
             Plugin.Logger.LogInfo("[GARRISON] Nest lost with destroyed shell " + go.name + ".");
     }
@@ -1059,7 +1060,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking))
             marking.SetBreaching(true);
         string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
-        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachStarted, zoneName, IntactNestsFor(zone));
+        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachStarted, zoneName, IntactNestsFor(zone), state.Defense.NetworkHQ);
         Plugin.Logger.LogInfo($"[AIR ASSAULT] Breach team ({troops} troops) assaulting strongpoint {shell.name}.");
         return true;
     }
@@ -1112,8 +1113,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         GameObject shell = breach.Shell;
         if (shell == null || !shell.activeInHierarchy) return;
         Airbase zone = state.Airbase != null ? state.Airbase : breach.Airbase;
+        FactionHQ defender = state.Defense != null ? state.Defense.NetworkHQ : null;
         if (records.TryGetValue(state.Key, out GarrisonRecord oldRecord))
         {
+            defender = oldRecord.Owner;
             int idx = oldRecord.Shells.IndexOf(shell);
             if (idx >= 0) DetachShellAt(oldRecord, idx, shell, state, restoreHp: true);
         }
@@ -1125,9 +1128,9 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
 
         string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
         int remainingEnemy = zone != null ? IntactNestsFor(zone) : 0;
-        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachCleared, zoneName, remainingEnemy);
+        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachCleared, zoneName, remainingEnemy, defender);
         if (zone != null && remainingEnemy == 0)
-            SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zoneName, 0);
+            SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zoneName, 0, defender);
 
         // Only re-occupy intact building for attacker if it's an assault outpost (not under an enemy airbase).
         if (GarrisonMath.ShouldReoccupyAfterBreach(zone != null, zone != null && zone.CurrentHQ == breach.Attacker, zone != null && zone.CurrentHQ == null))
@@ -1581,8 +1584,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
                 ShellState lastState = lastShell != null && shellStates.TryGetValue(lastShell, out ShellState lst) ? lst : null;
                 DetachShellAt(record, 0, lastShell, lastState, restoreHp: lastShell != null);
                 string zName = GetAirbaseName(zoneAirbase);
-                SiegeEvent?.Invoke(UrbanSiegeEventKind.StrongpointSurrendered, zName, 0);
-                SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zName, 0);
+                SiegeEvent?.Invoke(UrbanSiegeEventKind.StrongpointSurrendered, zName, 0, record.Owner);
+                SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zName, 0, record.Owner);
                 Plugin.Logger.LogInfo($"[SIEGE] Isolated strongpoint at {zName} surrendered under armor encirclement.");
             }
 

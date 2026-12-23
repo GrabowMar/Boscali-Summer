@@ -27,7 +27,7 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
 
     public string ActiveAlertTicker { get; private set; } = string.Empty;
     public bool IsBaseUnderAttack { get; private set; }
-    public event Action<UrbanSiegeEventKind, string, int> OnSiegeEvent;
+    public event Action<UrbanSiegeEventKind, string, int, FactionHQ> OnSiegeEvent;
 
     private void Awake() => Active = this;
     private void OnDestroy()
@@ -40,32 +40,36 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
     private void OnEnable() => ZoneGarrisonManager.SiegeEvent += HandleSiegeEvent;
     private void OnDisable() => ZoneGarrisonManager.SiegeEvent -= HandleSiegeEvent;
 
-    private void HandleSiegeEvent(UrbanSiegeEventKind kind, string zoneName, int intact)
+    private void HandleSiegeEvent(UrbanSiegeEventKind kind, string zoneName, int intact, FactionHQ defender)
     {
-        OnSiegeEvent?.Invoke(kind, zoneName, intact);
-        if (!Application.isBatchMode && HudBus.Bound)
+        OnSiegeEvent?.Invoke(kind, zoneName, intact, defender);
+        // shortcut: two sides fight, so strongpoints that are not ours are the enemy's; a third faction needs the attacker too.
+        if (Application.isBatchMode || !HudBus.Bound || !GameManager.GetLocalHQ(out FactionHQ local) || local == null) return;
+        bool ours = defender == local;
+        string zone = CleanName(zoneName);
+        string left = ours
+            ? intact > 0 ? intact + " OF OURS " + (intact == 1 ? "HOLDS" : "HOLD") : "NONE OF OURS LEFT"
+            : intact > 0 ? intact + (intact == 1 ? " ENEMY NEST REMAINS" : " ENEMY NESTS REMAIN") : "ENEMY STRONGPOINTS CLEARED";
+        HudTone tone = ours ? HudTone.Caution : HudTone.Info;
+        switch (kind)
         {
-            string zone = CleanName(zoneName);
-            switch (kind)
-            {
-                case UrbanSiegeEventKind.StrongpointCollapsed:
-                    HudBus.Notice("urban.siege", HudTone.Info, zone + " STRONGPOINT DESTROYED",
-                        intact > 0 ? intact + (intact == 1 ? " NEST REMAINS" : " NESTS REMAIN") : "STRONGPOINTS CLEARED");
-                    break;
-                case UrbanSiegeEventKind.BreachStarted:
-                    HudBus.Notice("urban.siege", HudTone.Info, zone + " BREACH UNDERWAY", "ASSAULT TEAM ON ROOFTOP");
-                    break;
-                case UrbanSiegeEventKind.BreachCleared:
-                    HudBus.Notice("urban.siege", HudTone.Info, zone + " STRONGPOINT CAPTURED",
-                        intact > 0 ? intact + " ENEMY REMAINING" : "CITY STRONGPOINTS CLEARED");
-                    break;
-                case UrbanSiegeEventKind.StrongpointSurrendered:
-                    HudBus.Notice("urban.siege", HudTone.Info, zone + " POCKET SURRENDERED", "GARRISON COLLAPSED");
-                    break;
-                case UrbanSiegeEventKind.CityCleared:
-                    HudBus.Notice("urban.siege", HudTone.Info, zone + " SECTOR OPEN", "ALL URBAN STRONGPOINTS CLEARED");
-                    break;
-            }
+            case UrbanSiegeEventKind.StrongpointCollapsed:
+                HudBus.Notice("urban.siege", tone, zone + (ours ? ": OUR" : ": ENEMY") + " STRONGPOINT DESTROYED", left);
+                break;
+            case UrbanSiegeEventKind.BreachStarted:
+                HudBus.Notice("urban.siege", tone, zone + (ours ? ": ENEMY BREACHING US" : ": OUR BREACH UNDERWAY"),
+                    ours ? "ENEMY TEAM ON OUR ROOFTOP" : "OUR TEAM ON THE ROOFTOP");
+                break;
+            case UrbanSiegeEventKind.BreachCleared:
+                HudBus.Notice("urban.siege", tone, zone + (ours ? ": WE LOST A STRONGPOINT" : ": ENEMY STRONGPOINT CAPTURED"), left);
+                break;
+            case UrbanSiegeEventKind.StrongpointSurrendered:
+                HudBus.Notice("urban.siege", tone, zone + (ours ? ": OUR" : ": ENEMY") + " POCKET SURRENDERED", "GARRISON COLLAPSED");
+                break;
+            case UrbanSiegeEventKind.CityCleared:
+                HudBus.Notice("urban.siege", tone, zone + (ours ? ": OUR STRONGPOINTS LOST" : ": SECTOR OPEN"),
+                    ours ? "THE ENEMY CAN TAKE IT" : "ALL ENEMY STRONGPOINTS CLEARED");
+                break;
         }
     }
 

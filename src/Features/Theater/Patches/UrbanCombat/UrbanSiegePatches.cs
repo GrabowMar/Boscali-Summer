@@ -73,7 +73,7 @@ internal static class SiegeFloorPatch
             string stronghold = !string.IsNullOrEmpty(airbase.NetworknetworkUniqueName)
                 ? airbase.NetworknetworkUniqueName
                 : airbase.name;
-            ZoneGarrisonManager.NotifyFloorHeld(stronghold, nests);
+            ZoneGarrisonManager.NotifyFloorHeld(stronghold, nests, airbase.CurrentHQ);
             Plugin.Logger.LogInfo($"[SIEGE] Strongpoints hold {stronghold} at {balance:P0} ({nests} nests stand).");
         }
         catch (Exception e) { PatchGuard.Report("UrbanCombat.SiegeFloor", e); }
