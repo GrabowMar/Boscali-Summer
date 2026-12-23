@@ -140,6 +140,7 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
 
     internal void ApplyRemoteEmcon(Rh68EmconMode mode)
     {
+        if (state.EmconMode == mode) return; // the periodic resend must not undo the stock radar key
         state.SetEmcon(mode);
         ApplyRadarEmcon();
     }

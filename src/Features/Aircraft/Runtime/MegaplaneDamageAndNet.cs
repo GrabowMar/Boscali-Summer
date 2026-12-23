@@ -374,7 +374,7 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
         if (Restoring || !part.attachInfo.Broken) return;
         Collider[] piece = part.GetComponentsInChildren<Collider>(true);
         var set = new HashSet<Collider>(piece);
-        foreach (Collider hull in aircraft.GetComponentsInChildren<Collider>(true))
+        foreach (Collider hull in AircraftParts.Find<Collider>(aircraft))
             if (!set.Contains(hull))
                 foreach (Collider c in piece) Physics.IgnoreCollision(c, hull);
         ScaleEffects(part.transform);

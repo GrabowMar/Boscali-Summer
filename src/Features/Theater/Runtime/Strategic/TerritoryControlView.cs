@@ -6,6 +6,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Features.Theater.Domain.War;
 
 namespace BoscaliSummer.Features.Theater.Runtime.Strategic;
 
@@ -24,19 +25,7 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         internal bool Evaluated;
         internal bool SeaMasked;
         internal bool WarSeeded;
-        internal readonly List<WarZoneSeed> ZoneSeeds = new List<WarZoneSeed>(96);
         internal readonly List<Observation> Observations = new List<Observation>(4096);
-    }
-
-    private struct WarZoneSeed
-    {
-        public int Id;
-        public string Name;
-        public float X;
-        public float Z;
-        public float MaxRadius;
-        public SectorControl Faction;
-        public bool IsAirbase;
     }
 
     private struct Observation
@@ -114,9 +103,9 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         }
         float now = Time.timeSinceLevelLoad;
         bool warAvailable = WarState.Available;
-        IReadOnlyList<WarZoneView> warZones = warAvailable ? WarState.Snapshot.Zones : null;
+        WarSnapshotView war = warAvailable ? WarState.Snapshot : WarSnapshotView.Empty;
         byte hqSide = warAvailable ? ResolveSide(hq) : (byte)0;
-        bool useWarZones = warAvailable && hqSide != 0 && warZones != null && warZones.Count > 0;
+        bool useWarZones = hqSide != 0 && war.Zones.Count > 0;
         bool forceWarSeed = useWarZones && !field.WarSeeded;
         float minInterval = warAvailable ? WarActiveScanIntervalS : LegacyScanIntervalS;
         if (!forceWarSeed && field.Updated >= 0 && now >= field.Updated && now - field.Updated < minInterval) return field.Grid;
@@ -128,17 +117,9 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
             field.Grid.SetSeaMask(isLand);
         }
         field.Back.Clear();
-        ulong snapshot;
-        if (useWarZones)
-        {
-            CollectWarZoneSeeds(field.ZoneSeeds, warZones, hqSide);
-            snapshot = ComputeSeedHash(field.ZoneSeeds) ^ (field.SeaMasked ? 0x5EAUL : 0UL);
-        }
-        else
-        {
-            ReconcileMissionNodes(field.Back, hq);
-            snapshot = field.Back.ComputeNodeHash() ^ (field.SeaMasked ? 0x5EAUL : 0UL);
-        }
+        if (useWarZones) FrontTraces.Seed(field.Back, in war, hqSide);
+        else ReconcileMissionNodes(field.Back, hq);
+        ulong snapshot = field.Back.ComputeNodeHash() ^ (field.SeaMasked ? 0x5EAUL : 0UL);
         field.Observations.Clear();
         ScanShared(now);
         int hqId = hq.GetInstanceID();
@@ -160,7 +141,6 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         field.Snapshot = snapshot;
 
         field.WarSeeded = useWarZones;
-        if (useWarZones) ApplyWarZoneSeeds(field.Back, field.ZoneSeeds);
         float evalElapsed = forceWarSeed ? ControlFieldCore.MaxResponseElapsedSeconds : elapsed;
         bool first = !field.Evaluated;
         field.Evaluated = true;
@@ -218,7 +198,7 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         }
     }
 
-    private static byte ResolveSide(FactionHQ hq)
+    internal static byte ResolveSide(FactionHQ hq)
     {
         if (hq == null) return 0;
         int pf = PortraitFactions.Of(hq);
@@ -227,57 +207,6 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
         if (GameAccess.TryGetLocalFaction(out FactionHQ localHq) && hq == localHq)
             return WarState.LocalSide;
         return 0;
-    }
-
-    private static void CollectWarZoneSeeds(List<WarZoneSeed> seeds, IReadOnlyList<WarZoneView> zones, byte hqSide)
-    {
-        seeds.Clear();
-        int count = Math.Min(zones.Count, TacticalSectorGrid.MaximumNodes);
-        for (int i = 0; i < count; i++)
-        {
-            WarZoneView z = zones[i];
-            if (!float.IsFinite(z.X) || !float.IsFinite(z.Z)) continue;
-            bool isAirbase = z.Kind == WarZoneKind.Airbase;
-            SectorControl faction = z.Owner == 0
-                ? SectorControl.Neutral
-                : (z.Owner == hqSide ? SectorControl.Friendly : SectorControl.Hostile);
-            float maxRadius = isAirbase ? 0f : Mathf.Clamp(Mathf.Max(z.RadiusM * 4.5f, 9000f), 6000f, 20000f);
-            seeds.Add(new WarZoneSeed
-            {
-                Id = z.Id,
-                Name = z.Name,
-                X = z.X,
-                Z = z.Z,
-                MaxRadius = maxRadius,
-                Faction = faction,
-                IsAirbase = isAirbase
-            });
-        }
-    }
-
-    private static void ApplyWarZoneSeeds(TacticalSectorGrid grid, List<WarZoneSeed> seeds)
-    {
-        for (int i = 0; i < seeds.Count; i++)
-        {
-            WarZoneSeed seed = seeds[i];
-            grid.RegisterNode(seed.Id, seed.Name, seed.X, seed.Z, seed.Faction, seed.MaxRadius, seed.IsAirbase);
-        }
-    }
-
-    private static ulong ComputeSeedHash(List<WarZoneSeed> seeds)
-    {
-        ulong hash = 1469598103934665603UL;
-        for (int i = 0; i < seeds.Count; i++)
-        {
-            WarZoneSeed seed = seeds[i];
-            hash = (hash ^ (uint)seed.Id) * 1099511628211UL;
-            hash = (hash ^ (uint)seed.X.GetHashCode()) * 1099511628211UL;
-            hash = (hash ^ (uint)seed.Z.GetHashCode()) * 1099511628211UL;
-            hash = (hash ^ (byte)seed.Faction) * 1099511628211UL;
-            hash = (hash ^ (uint)seed.MaxRadius.GetHashCode()) * 1099511628211UL;
-            hash = (hash ^ (seed.IsAirbase ? 1u : 0u)) * 1099511628211UL;
-        }
-        return hash ^ (uint)seeds.Count;
     }
 
     private static bool TryGetGroundObservation(Unit unit, out Vector3 position, out float weight, out FactionHQ owner)

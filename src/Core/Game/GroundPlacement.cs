@@ -64,7 +64,7 @@ namespace BoscaliSummer.Core.Game
             bool landed = false;
             for (int i = 0; i < 4 && Physics.Raycast(from, Vector3.down, out hit, 2000f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore); i++)
             {
-                if (hit.collider == null || hit.collider.GetComponentInParent<Aircraft>() == null) { landed = true; break; }
+                if (hit.collider == null || !(AircraftParts.OwnerOf(hit.collider) is Aircraft)) { landed = true; break; }
                 from = hit.point + Vector3.down * 0.05f;
             }
             if (!landed || hit.collider == null || hit.collider.sharedMaterial != GameAssets.i.terrainMaterial ||

@@ -190,6 +190,10 @@ internal sealed partial class AresHost
         float now = Time.unscaledTime;
         if (now < nextCheatTick) return;
         nextCheatTick = now + 0.5f;
+        // Closing the pause menu or a dialogue box puts the game back to x1.
+        float wanted = AresCheats.BulletTime ? BulletTimeScale : Speeds[SpeedIndex];
+        if (wanted != 1f && TimeScaleManager.Scale == 1f && GameManager.gameState == GameState.SinglePlayer &&
+            !NuclearOption.UI.LeaderboardMenu.IsOpen()) TimeScaleManager.Scale = wanted;
         if ((AresCheats.Ammo || AresCheats.Flares) && LocalAircraft(out Aircraft me) && !me.disabled)
         {
             if (AresCheats.Ammo) RearmUnit(me, false);

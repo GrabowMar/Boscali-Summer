@@ -58,6 +58,9 @@ public sealed class AvFlow
         return part;
     }
 
+    // A stepper's label starts at its left edge, so beside another stepper it needs a wider gap than a button does.
+    private static float ColumnGap(AvPart[] line) => line.Length > 1 && line[1] is AvStepper ? 12f : AvGridTokens.Gap;
+
     public void Row(params AvPart[] parts)
     {
         lines.Add(parts); lineColumns.Add(parts.Length);
@@ -208,7 +211,7 @@ public sealed class AvFlow
             {
                 AvPart[] line = lines[i];
                 int cols = lineColumns[i];
-                float w = cols == 1 ? math.Inner : AvFlowMath.ColumnWidth(math.Inner, cols, AvGridTokens.Gap);
+                float w = cols == 1 ? math.Inner : AvFlowMath.ColumnWidth(math.Inner, cols, ColumnGap(line));
                 float h = 0f;
                 bool any = false;
                 grow[i] = 0f;
@@ -241,9 +244,9 @@ public sealed class AvFlow
                 else
                 {
                     AvSlot row = math.Take(h);
-                    float columnWidth = AvFlowMath.ColumnWidth(row.W, cols, AvGridTokens.Gap);
+                    float gap = ColumnGap(line), columnWidth = AvFlowMath.ColumnWidth(row.W, cols, gap);
                     for (int c = 0; c < line.Length; c++)
-                        if (line[c].PlacedShown) line[c].Place(new AvSlot(row.X + c * (columnWidth + AvGridTokens.Gap), row.Y, columnWidth, row.H));
+                        if (line[c].PlacedShown) line[c].Place(new AvSlot(row.X + c * (columnWidth + gap), row.Y, columnWidth, row.H));
                 }
             }
             ContentHeight = math.ContentHeight;

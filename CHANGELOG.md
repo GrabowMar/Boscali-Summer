@@ -1,17 +1,18 @@
 # Changelog
 
-## 0.3.0.0 — Nuclear Option 0.35 test pre-release
+## 0.3.0.1 — Nuclear Option 0.35 second test pre-release
 
-**Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** This is a test pre-release of the 0.35 port, not the finished 0.35 update: expect rough edges, and it will not load on 0.34.
+**Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** This is the second test pre-release for 0.35. It is much bigger than the first one and much of it is freshly merged: expect rough edges, and it will not load on 0.34.
 
-### 0.35 port
+### New aircraft
 
-- Boscali Summer compiles and runs on Nuclear Option 0.35: updated game bindings, the new scene-based map loading, 0.35 cargo and loadout handling, and URP 17 RenderGraph passes.
-- The centre of the HUD now comes from the game's physical HUD; the mod keeps the edge HUD and styles it in the game's visor green. The Vanilla+ HUD style has been removed.
-- The mod's weather owns the clouds, terrain snow drives the game's own snow on the mod's maps, and "Basegame Radio" hands over to the game's dynamic music.
-- Custom maps load as scenes again with 8192-texel bakes and a collider stride fix. The 0.35 **Inland** map has a new 3D relief chart and heightfield.
-- Vanguard's Remora, Manta and Saker drones fly as a Hammerhead-derived airframe while a player holds their link.
-- Multiplayer parity fixes: client handlers bind when the client starts, parked ground vehicles keep the host's pose, and late joins spawn correctly.
+- **CB-43 Petrel** — heavy swing-wing bomber with three internal bays.
+- **CH-56 Condor** — tandem-rotor heavy skycrane that carries mission pods.
+- **HX-42 Lingfeng** — forward-swept stealth fighter with a sealed cockpit.
+- **RH-68 Sparrowhawk** — hybrid-electric stealth attack tiltrotor.
+- **FS-76 Black Kite** — faceted stealth fighter with internal bays.
+- **Palaglider** — a slow paramotor trike for sightseeing. The pilot can jump off, fly a wingsuit, open a canopy and walk away. Players only.
+- Every aircraft of the mod now shares one standard for interiors, damage, lights, hit shapes and engine sound. The **Skylark** and **Nightjar** have new cockpits, the **Shearwater** a new flight deck, and the **Groza** a railgun and a laser.
 
 ### New aircraft screen
 
@@ -23,20 +24,80 @@
 - **Setups and tuning:** ten saved setups for each aircraft, the game's own ready-made loadouts, undo and redo, and four ready-made tuning kits. The menu opens on your last aircraft with its last setup, also after you restart the game.
 - The new screen is on by default. To turn it off, switch off **New aircraft screen** under **SET > THIS PILOT > PANELS > HANGAR**. To see the game's own menu just this once, click **Classic** in the top right corner; **New menu** above its Back button returns.
 
-### Also new since 0.2.17.5
+### Maps and world
 
-- Contrails are rewritten to run on the GPU: each trail segment is written once and the shader ages, drifts, sinks and spreads it, so every contrail in view is one draw call at almost no CPU cost. Trails form only in cold, high air (moist air from about 7.5 km, dry air from about 9 km), stay short in dry air and persist and spread under overcast. They show twin wingtip-vortex tubes that pinch and merge as they age, are lit by the sun like the clouds (bright on the sun side, blue-grey in their own shadow), drift with the wind, and hide behind the cloud deck when seen from below. Fixes trails that zig-zagged, twisted, popped when humidity changed, or vanished when many aircraft flew at once.
-- Aircraft vapour is rebuilt as one batched condensation field: a humidity-driven transonic vapour cloud, wingtip vortex ropes and over-wing sheets that also work for AI, remote and pilot-less aircraft.
-- Weather separates snow from rain for rainbows and runway spray, wing vapour respects dry air, dust wakes skip disabled aircraft, and airfield lights no longer build hidden geometry in daylight.
-- Vanguard 2.0 equipment, including new electronic-warfare, drone, ordnance and utility systems, plus Fenrir and Hadrian updates.
-- New ground vehicles and a reworked **HUD**, **MFD** panels (lighter and more stable), **Mission Control**, politics and resource plants, and weather, sea and cloud polish.
+- **Marisol Islands**, **Ashkara**, **Tassara** and **Hvitsund** are redrawn, with clear water, views below the sea and country beyond the border. Hvitsund is bigger and has an aircraft tunnel.
+- **Clause Nine** — a new map: open sea and one ship, with rooms to walk through, things to use aboard and a deck to fly from.
+- **Christmas anomaly** on the <kbd>F7</kbd> page: chase the sleigh, then fight on foot at the North Pole.
+- Clouds are reworked and cost less. Lights glow in cloud only for real flames. All smoke, the game's own too, uses one new volumetric look.
+- **Contrails** are rewritten and cost almost no frame time. They form only in cold, high air (from about 7.5 km when it is moist, 9 km when it is dry), stay short in dry air and spread under overcast. They drift with the wind, are lit by the sun like the clouds and hide behind them. They no longer zig-zag, twist, pop or vanish when many aircraft fly at once.
+- **Vapour** is rebuilt: a cloud around the aircraft near the speed of sound, twisting trails at the wingtips and sheets over the wings, now also on AI and other players' aircraft.
+- Rainbows and runway spray come from rain, not from snow, and wings make no vapour in dry air.
+
+### War, OPS and wing
+
+- **Bigger ground war:** larger armies that drive in columns, a new AI general and clearer orders. Loading a save no longer brings in a second army.
+- **AI pilots** fly by tier, from Novice to Legend, and keep formation under an air commander.
 - **OPS from the cockpit:** select an enemy vehicle, building or ship and tap <kbd>U</kbd> to see which mission your FOB can send there. Tap again for the next one, or hold to send it. OPS may also offer it by radio: answer YES to arm it and YES again to send it. Your kills earn Operation Points, half as much again inside one of your side's running missions. Kills by your FOB's own vehicles pay you score and money and count for your contracts.
 - **OPS missions you can plan around:** a mission shows the time to impact from the moment its truck sets off, and the HUD, map and AR marker follow it until the last round. Rounds in the air land even if the battery is lost. Fortification now decides how much of a FOB a barrage destroys, and a FOB warns its owner of an incoming barrage or guided round.
 - **OPS fixes:** the war no longer drafts FOB trucks and guards for its own battles, trucks no longer stall on the way to their firing point, and founding a FOB, joining a game with finished FOBs and an open OPS page cost far less frame time.
-- The **Glaive-2D** swarm dispenser replaces the earlier Glaive models; aircraft and Vanguard meshes were optimized and the atlas maps reworked.
-- **Map generator:** grid-plan cities with functional trunk roads separated from decorative streets, richer ground cover, rock and farmland masks, and all four maps re-baked with zero audit findings.
+- **SKYWELL** is reworked: the drone does all the fuelling, and the C-75 carries the kit as hold cargo.
+- **ARES live editor:** as host, press <kbd>Ctrl</kbd> + <kbd>Y</kbd> for a free camera over the battle, where you can pick, move and edit units.
+
+### Cockpit, HUD and sound
+
 - **QoL — separate speedbrake:** enable **SEPARATE SPEEDBRAKE** under **SET > THIS PILOT > HUD > FLIGHT AIDS** to hold the real speedbrake/split surfaces with **SPEEDBRAKE KEY**, the **QoL > SpeedbrakeHotas** button, or both controller triggers while keeping the throttle wherever it is; throttle 0 no longer opens the speedbrake when enabled.
 - **New pilots:** Boscali and Primeva each have their own pilot, with a closed full-face helmet and a sleek flight suit in their side's look. You see yours in the cockpit, and everyone's through the canopy and after an ejection.
+- HUD warnings stay clear of the compass, and **Mission Control** is smaller, calmer and quieter.
+- Nine new instrumental radio songs.
+
+### Fixes
+
+- **Map:** the front line is now the border of the control zones, so the two always show the same ground.
+- **HUD:** labels no longer turn into solid blocks after the start-up. The HUD and the map come back after a video in the middle of a mission; the prologue's helicopter flight started without them. In the 3D HUD, the nozzle gauge now moves in the mod's VTOL aircraft, chaff and the countermeasure pods show their own name and rounds, and the soft warning tones work. The Lingfeng's status line sits at the bottom edge, clear of the compass.
+- **MFD:** money reads in the same units everywhere, long labels end cleanly, and the FAC page always updates. The map no longer warns about a missing map while it is still loading, and leaving a mission with the map open no longer upsets the next one.
+- **War:** a loaded save no longer doubles the war's units. Convoys and generals that got stuck move on, and paradrops look for better ground. Escorts that lose their transport fly on instead of heading for the middle of the map. Units lost to a flood count as losses, and a mission's own formations keep their speed.
+- **OPS:** a base tries again after a building could not be placed. Building one no longer freezes the game. Smoke screens, EMP and impacts show at the target instead of kilometres away. Special forces helicopters keep out of the real reach of radar SAMs.
+- **Aircraft:** AI pilots take off, fly a proper approach and land in the Shearwater, Sparrowhawk and Skylark. The Black Kite's stores wait for the bay to open instead of flying through the hull. Autoland keeps its throttle and brakes. **JETTISON STORES** in the C menu now really empties the pylons, every player sees it, and the stores can be loaded again. In multiplayer only the host can use it. The Groza's guns aim at where your side last saw the target, like every other gun.
+- **Aircraft parts:** in flight the game keeps wings, doors and pylons as separate objects, and several functions could not find them. The C menu works the sling hook and the bay doors again, troops board and leave through the right doors, the Shearwater opens its own for them, Skywell can fuel the Petrel, the Viper can be aimed by hand, the Groza's turrets hold their fire behind friendly aircraft, and wingtip trails start at the wingtips.
+- **Nightjar:** its engines show their flames, and the weapons screen shows its own outline.
+- **Kneeboard:** it shows the new weapons after every rearm, on slower computers too.
+- **Drones and walking:** the Manta's pilot looks out from the nose, not from inside the weapon bay. Taking over an aircraft from the map while on foot puts you in its cockpit.
+- **ARES:** Cast OPS flies its missions again, and the live editor keeps working after the map, a pause or the results screen.
+- **Weather and effects:** rain stops while the game is paused, burnt patches stay on the building they belong to, and the game's **Camera auto NVG** option works again.
+- **Performance:** weather, sea foam, smoke and the map's news line cost less each frame, and the map opens faster. The sky's reflection, which caused a small stutter every second, is drawn only every third second.
+- Works around two crashes in the game's own engine: one while a map loads, one while a frame is drawn.
+- Field repairs reach every player. Ships placed from ARES stay where you put them. The CH-56 rotor gauge reads correctly.
+
+### Known issues
+
+- The newest aircraft, cockpit and cloud changes have only had light testing. The FS-76's landing is untested.
+- AI pilots of the Shearwater, Sparrowhawk and Skylark still lose or damage an aircraft now and then: near mountains on the way in, while taxiing or while taking off.
+- Snow and wet ground show on the game's own maps only, not on the mod's.
+- Some wing radio and Tassara prologue lines still play as text only.
+- Multiplayer is experimental. Only the host can call and command wingmen. Everyone in the lobby needs **0.3.0.1**.
+
+Replace `BoscaliSummer.dll` with the release download. Players joining the same multiplayer lobby should all use **0.3.0.1**.
+
+## 0.3.0.0 — Nuclear Option 0.35 test pre-release
+
+**Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** This is a test pre-release of the 0.35 port, not the finished 0.35 update: expect rough edges, and it will not load on 0.34.
+
+### 0.35 port
+
+- Boscali Summer compiles and runs on Nuclear Option 0.35: updated game bindings, the new scene-based map loading, 0.35 cargo and loadout handling, and URP 17 RenderGraph passes.
+- The centre of the HUD now comes from the game's physical HUD; the mod keeps the edge HUD and styles it in the game's visor green. The Vanilla+ HUD style has been removed.
+- The mod's weather owns the clouds, terrain snow drives the game's own snow on the game's maps, and "Basegame Radio" hands over to the game's dynamic music.
+- Custom maps load as scenes again with 8192-texel bakes and a collider stride fix. The 0.35 **Inland** map has a new 3D relief chart and heightfield.
+- Vanguard's Remora, Manta and Saker drones fly as a Hammerhead-derived airframe while a player holds their link.
+- Multiplayer parity fixes: client handlers bind when the client starts, parked ground vehicles keep the host's pose, and late joins spawn correctly.
+
+### Also new since 0.2.17.5
+
+- Vanguard 2.0 equipment, including new electronic-warfare, drone, ordnance and utility systems, plus Fenrir and Hadrian updates.
+- New ground vehicles and a reworked **HUD**, **MFD** panels (lighter and more stable), **Mission Control**, politics and resource plants, and weather, sea and cloud polish.
+- The **Glaive-2D** swarm dispenser replaces the earlier Glaive models; aircraft and Vanguard meshes were optimized and the atlas maps reworked.
+- **Map generator:** grid-plan cities with functional trunk roads separated from decorative streets, richer ground cover, rock and farmland masks, and all four maps re-baked with zero audit findings.
 - **Polish and fixes:** aircraft/Vanguard 0.35 capacitance and recharge-rate fixes, proxy-fuse handling, collision-mask fixes and Glaive mini-drone terminal steering; Encyclopedia, Weather, Str and Drone MFD performance fixes.
 
 ### Known issues

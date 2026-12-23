@@ -44,7 +44,7 @@ internal static class FlightAccess
         LandingGear steer = null;
         float brakedZ = 0f;
         int braked = 0;
-        foreach (LandingGear g in a.GetComponentsInChildren<LandingGear>(true))
+        foreach (LandingGear g in AircraftParts.Find<LandingGear>(a))
         {
             float z = a.transform.InverseTransformPoint(g.transform.position).z;
             if (steer == null && g.steering) steer = g;

@@ -75,6 +75,9 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(LostNozzleDownwashPatch),
                 typeof(PartBodyCentrePatch),
                 typeof(MergedLiftPointPatch),
+                typeof(VtolLandingAimPatch),
+                typeof(VtolFinalPatch),
+                typeof(VtolLandingPowerPatch),
 
                 // XF-72 Nightjar
                 typeof(NightjarTaxiSteeringPatch),
@@ -145,6 +148,8 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Hx42GlocPatch),
                 typeof(TuningGlocPatch),
                 typeof(AoaFlyByWirePatch),
+
+                typeof(NozzleGauge3dPatch),
 
                 // VS-4 Skylark
                 typeof(SkylarkAeroInitializePatch),
@@ -234,6 +239,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Ch56SwashRotorCheckCollisionsPatch),
                 typeof(Fs76SetComplexPhysicsPatch),
                 typeof(Fs76SpawnWeaponsPatch),
+                typeof(Fs76BayLaunchPatch),
                 typeof(Fs76LiveryPatch),
             };
 
@@ -280,6 +286,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(AegisCountermeasureRemovalPatch),
                 typeof(AegisCountermeasureRearmPatch),
                 typeof(AegisIndicatorPatch),
+                typeof(Countermeasure3dPatch),
                 typeof(AegisCombatHudPatch),
                 typeof(AegisFinsPatch),
                 typeof(AlexRegisterPatch),

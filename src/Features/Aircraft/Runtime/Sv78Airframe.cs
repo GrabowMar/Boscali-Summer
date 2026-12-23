@@ -876,6 +876,8 @@ internal static class Sv78Template
         gear.springRate = nose ? 220000f : 510000f;
         gear.dampingRate = nose ? 22000f : 51000f;
         gear.maxCompression = travel * 0.84f;
+        // The donor trainer's tyres are 0.01 m2: at this weight they sink in on grass until the drag breaks the leg.
+        gear.contactArea = nose ? 0.035f : 0.075f;
         gear.gearCollider = breakCol;
         gear.steering = nose;
         gear.braked = !nose;

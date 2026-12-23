@@ -86,6 +86,7 @@ internal static class OpsEconomyTests
             TestRunner.AssertEqual("$1M", OpsEconomy.FormatMoney(0.9999f), "FormatMoney(0.9999 rounds to $1M)");
             TestRunner.AssertEqual("$7.5M", OpsEconomy.FormatMoney(7.5f), "FormatMoney(7.5)");
             TestRunner.AssertEqual("$15M", OpsEconomy.FormatMoney(15f), "FormatMoney(15)");
+            TestRunner.AssertEqual("$9.99B", OpsEconomy.FormatMoney(9994.3f), "FormatMoney(9994.3 reads in billions)");
             TestRunner.AssertEqual("20 OP", OpsEconomy.FormatOp(20f), "FormatOp(20)");
             TestRunner.AssertEqual("8 OP", OpsEconomy.FormatOpShort(8f), "FormatOpShort(8)");
             TestRunner.AssertEqual("+15.5/m", OpsEconomy.FormatOpRate(15.5f), "FormatOpRate(15.5)");

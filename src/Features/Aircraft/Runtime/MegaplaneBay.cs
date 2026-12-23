@@ -1033,16 +1033,16 @@ internal static class MegaplaneBayTemplate
             {
                 if (self == null || bay == null || bay.Carrier == null) return;
                 corridorActive = true;
-                Collider[] fighterColliders = self.GetComponentsInChildren<Collider>(true);
-                Collider[] carrierColliders = bay.Carrier.GetComponentsInChildren<Collider>(true);
+                List<Collider> fighterColliders = AircraftParts.Find<Collider>(self);
+                List<Collider> carrierColliders = AircraftParts.Find<Collider>(bay.Carrier);
                 Transform carrierRoot = bay.Carrier.transform;
-                for (int c = 0; c < carrierColliders.Length; c++)
+                for (int c = 0; c < carrierColliders.Count; c++)
                 {
                     Collider cc = carrierColliders[c];
                     if (cc == null || !cc.enabled || cc.isTrigger) continue;
                     Vector3 local = carrierRoot.InverseTransformPoint(cc.bounds.center);
                     if (Mathf.Abs(local.x) > 42f || local.y > 10f || Mathf.Abs(local.z) > 75f) continue;
-                    for (int f = 0; f < fighterColliders.Length; f++)
+                    for (int f = 0; f < fighterColliders.Count; f++)
                     {
                         Collider fc = fighterColliders[f];
                         if (fc == null || !fc.enabled || fc.isTrigger) continue;

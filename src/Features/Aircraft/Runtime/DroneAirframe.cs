@@ -242,6 +242,7 @@ internal sealed class DroneAirframe : MonoBehaviour
         art.SetParent(transform, false);
         Matrix4x4 toDrone = missile.transform.worldToLocalMatrix;
         int layer = gameObject.layer;
+        float nose = 0f;
         foreach (MeshFilter filter in visual.GetComponentsInChildren<MeshFilter>(true))
         {
             if (filter.sharedMesh == null || !filter.TryGetComponent(out MeshRenderer source) || !source.enabled ||
@@ -255,7 +256,15 @@ internal sealed class DroneAirframe : MonoBehaviour
             MeshRenderer look = piece.AddComponent<MeshRenderer>();
             look.sharedMaterials = source.sharedMaterials;
             look.shadowCastingMode = source.shadowCastingMode;
+            Bounds box = filter.sharedMesh.bounds;
+            nose = Mathf.Max(nose, local.MultiplyPoint3x4(box.center).z +
+                Mathf.Abs(local.m20) * box.extents.x + Mathf.Abs(local.m21) * box.extents.y + Mathf.Abs(local.m22) * box.extents.z);
         }
+        // The pilot looks out from ahead of the nose: from the donor's seat the Manta's own bay covered half of the view.
+        Transform eye = Aircraft.cockpitViewPoint;
+        if (eye == null) return;
+        Vector3 seat = transform.InverseTransformPoint(eye.position);
+        if (seat.z < nose) eye.position = transform.TransformPoint(new Vector3(seat.x, seat.y, nose + .2f));
     }
 
     // Shown within the drone's art, whether or not the art itself is parked away right now.

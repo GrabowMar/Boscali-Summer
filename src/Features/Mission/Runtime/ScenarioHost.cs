@@ -140,6 +140,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
             HideGameUi();
             if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Escape)) view.StopVideo();
         }
+        else if (joined || !ownJoin) ShowGameUi();
         if (replying)
         {
             if (Input.GetKeyDown(KeyCode.Y) || Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1) || now >= replyUntil) Answered(true);

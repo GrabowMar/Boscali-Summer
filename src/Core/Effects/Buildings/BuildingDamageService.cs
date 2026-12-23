@@ -304,7 +304,7 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
     internal void BuildingUnitDestroyed(Building building)
     {
         if (building == null) return;
-        int ownerId = building.GetInstanceID();
+        int ownerId = building.gameObject.GetInstanceID();
         decals.ReleaseOwner(ownerId);
         int stage = 0;
         int idx = Find(building.gameObject);
@@ -351,7 +351,7 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
     internal void BuildingUnitRepaired(Building building)
     {
         if (building == null) return;
-        int ownerId = building.GetInstanceID();
+        int ownerId = building.gameObject.GetInstanceID();
         decals.ReleaseOwner(ownerId);
         debris.ReleaseOwnerRubble(ownerId);
         for (int i = ruinCount - 1; i >= 0; i--)
@@ -803,7 +803,7 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
             Valid = true,
             Live = live,
             Record = -1,
-            OwnerId = building.GetInstanceID(),
+            OwnerId = building.gameObject.GetInstanceID(),
             HasDestroyedPrefab = building.destroyedPrefab != null,
             LastHit = -999f
         };

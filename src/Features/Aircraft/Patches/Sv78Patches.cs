@@ -195,7 +195,7 @@ internal static class Sv78DoorAutoOpenPatch
         try
         {
             if (__instance == null) return;
-            Aircraft ac = __instance.GetComponentInParent<Aircraft>(true);
+            Aircraft ac = AircraftParts.OwnerOf(__instance) as Aircraft;
             if (Sv78PatchHelpers.IsSv78(ac) && ac.TryGetComponent(out Sv78DoorAndHoistOps ops))
                 ops.EnsureDoorsOpenForInsertion();
         }

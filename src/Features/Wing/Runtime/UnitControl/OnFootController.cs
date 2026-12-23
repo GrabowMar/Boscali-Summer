@@ -158,7 +158,7 @@ internal sealed class OnFootController : OnFootState.IHandler
             {
                 Vector3 spot = t.position + flat * d;
                 if (!Physics.Raycast(spot + Vector3.up * 2.5f, Vector3.down, out RaycastHit ground, 8f, ~0, QueryTriggerInteraction.Ignore)) continue;
-                if (ground.collider.GetComponentInParent<Unit>() == unit) continue;
+                if (AircraftParts.OwnerOf(ground.collider) == unit) continue;
                 Vector3 feet = ground.point + Vector3.up * .05f;
                 if (Physics.CheckCapsule(feet + Vector3.up * .45f, feet + Vector3.up * 1.4f, .36f, ~0, QueryTriggerInteraction.Ignore)) continue;
                 at = feet;

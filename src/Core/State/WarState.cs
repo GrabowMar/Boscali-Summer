@@ -306,6 +306,8 @@ internal readonly struct WarLinkView
     public readonly bool IsContested;
     public readonly WarPoint[] RoadPath;
     public readonly float EntrenchProgress;
+    /// <summary>Contested roads only: where each end's owner stands, the same way either side of the front line.</summary>
+    public readonly WarPoint HoldA, HoldB;
 
     public WarLinkView(
         int id,
@@ -316,7 +318,9 @@ internal readonly struct WarLinkView
         bool isSeaOrAirFallback,
         bool isContested,
         WarPoint[] roadPath,
-        float entrenchProgress = 0f)
+        float entrenchProgress = 0f,
+        WarPoint holdA = default,
+        WarPoint holdB = default)
     {
         Id = id;
         ZoneA = zoneA;
@@ -327,6 +331,8 @@ internal readonly struct WarLinkView
         IsContested = isContested;
         RoadPath = roadPath ?? Array.Empty<WarPoint>();
         EntrenchProgress = entrenchProgress;
+        HoldA = holdA;
+        HoldB = holdB;
     }
 }
 

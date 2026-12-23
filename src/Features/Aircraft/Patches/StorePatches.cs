@@ -10,6 +10,7 @@ using BoscaliSummer.Features.Airframes.Runtime;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.Networking;
+using NuclearOption.PhysicalHUD;
 using NuclearOption.SavedMission;
 using TMPro;
 
@@ -131,8 +132,7 @@ internal static class AegisIndicatorPatch
         {
             if (__instance == null || PlayerSettings.hudWeapons != 1 || ___counterImage == null || ___counterName == null || ___counterAmmo == null) return true;
             Countermeasure active = AircraftReadout.ActiveCountermeasure(___aircraft);
-            bool powered = active is ICountermeasureActivity;
-            if (!powered && !(active is AegisCountermeasure) && !(active is AlexCountermeasure) && !(active is VeilCountermeasure))
+            if (!Read(___aircraft, active, out string label, out string amount, out Color color))
             {
                 if (active != null && (___counterName.text == AegisIntercept.DisplayName ||
                     ___counterName.text == AlexScreenProfile.DisplayName ||
@@ -140,24 +140,6 @@ internal static class AegisIndicatorPatch
                 return true;
             }
 
-            string label = active.displayName, amount;
-            Color color;
-            if (active is ICountermeasureActivity system)
-            {
-                PowerSupply supply = ___aircraft.GetPowerSupply();
-                float charge = supply != null ? Mathf.Clamp01(supply.GetCharge()) : 0f;
-                label += system.Engaged ? " ON" : " OFF";
-                amount = Mathf.RoundToInt(charge * 100f) + "%";
-                color = charge < .01f ? Color.red : Color.green;
-            }
-            else
-            {
-                int ammo = active is AlexCountermeasure ? AlexService.TotalAmmo(___aircraft)
-                    : active is VeilCountermeasure ? VeilPodService.TotalAmmo(___aircraft)
-                    : AegisTrigger.TotalAmmo(___aircraft);
-                amount = ammo.ToString();
-                color = ammo > 0 ? Color.green : Color.grey;
-            }
             if (!__instance.gameObject.activeSelf) __instance.gameObject.SetActive(true);
             ___counterImage.enabled = active.displayImage != null;
             ___counterImage.sprite = active.displayImage;
@@ -173,6 +155,51 @@ internal static class AegisIndicatorPatch
             PatchGuard.Report("Vanguard.AegisIndicator", error);
             return true;
         }
+    }
+
+    /// <summary>What the mod's own countermeasures show. The game calls everything but flares a jammer and shows the battery.</summary>
+    internal static bool Read(Aircraft aircraft, Countermeasure active, out string label, out string amount, out Color color)
+    {
+        label = amount = null;
+        color = Color.green;
+        if (active is ICountermeasureActivity system)
+        {
+            PowerSupply supply = aircraft.GetPowerSupply();
+            float charge = supply != null ? Mathf.Clamp01(supply.GetCharge()) : 0f;
+            label = active.displayName + (system.Engaged ? " ON" : " OFF");
+            amount = Mathf.RoundToInt(charge * 100f) + "%";
+            if (charge < .01f) color = Color.red;
+            return true;
+        }
+        int ammo;
+        if (active is AlexCountermeasure) ammo = AlexService.TotalAmmo(aircraft);
+        else if (active is VeilCountermeasure) ammo = VeilPodService.TotalAmmo(aircraft);
+        else if (active is AegisCountermeasure) ammo = AegisTrigger.TotalAmmo(aircraft);
+        else if (active is ChaffEjector) ammo = active.ammo;
+        else return false;
+        label = active.displayName;
+        amount = ammo.ToString();
+        if (ammo <= 0) color = Color.grey;
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(PhysicalCounterMeasureIndicator), nameof(PhysicalCounterMeasureIndicator.Refresh))]
+internal static class Countermeasure3dPatch
+{
+    private static void Postfix(Aircraft ___aircraft, MeshRenderer ___counterImage, TextMeshPro ___counterName, TextMeshPro ___counterAmmo)
+    {
+        try
+        {
+            if (___counterName == null || !___counterName.enabled || ___counterAmmo == null ||
+                !AegisIndicatorPatch.Read(___aircraft, AircraftReadout.ActiveCountermeasure(___aircraft), out string label, out string amount, out Color color)) return;
+            ___counterName.text = label;
+            ___counterName.color = color;
+            ___counterAmmo.text = amount;
+            ___counterAmmo.color = color;
+            if (___counterImage != null) ___counterImage.SetColor(PhysicalHUDApp.BaseColorId, color);
+        }
+        catch (Exception error) { PatchGuard.Report("Vanguard.Countermeasure3d", error); }
     }
 }
 

@@ -1,7 +1,6 @@
 using System;
 using System.Reflection;
 using HarmonyLib;
-using NuclearOption.Jobs;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Theater.Runtime.Trenches;
 using BoscaliSummer.Features.Theater.Visuals.Trenches;
@@ -30,13 +29,4 @@ internal static class TrenchNestServerPatch
     {
         if (MissionProfile.AllowsModule("trenches")) TrenchNestVisual.Strip(__instance);
     }
-}
-
-[HarmonyPatch(typeof(DetectorManager), nameof(DetectorManager.RequestLoSCheck))]
-internal static class TrenchWorksDetectionPatch
-{
-    private static bool Prefix(Unit target) =>
-        !(MissionProfile.AllowsModule("trenches") &&
-          target is Scenery scenery && scenery.UniqueName != null &&
-          scenery.UniqueName.StartsWith(TrenchWorks.Prefix, StringComparison.Ordinal));
 }

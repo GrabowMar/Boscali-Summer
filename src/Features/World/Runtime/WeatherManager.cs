@@ -265,6 +265,8 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         fieldKey = null;
         fieldReady = false;
         fieldUpdated = false;
+        radarRain.Clear();
+        radarRainKey = null;
         localRainIntensity = 0f;
         localWeather = default;
         nextLocalSample = 0f;
@@ -635,7 +637,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
     {
         fieldUpdated = false;
         if (!fieldReady || fieldKey == null || Time.unscaledTime < nextFieldUpdate) return;
-        if (GameplayUI.GameIsPaused && Field != null) return;
+        if (Time.timeScale == 0f && Field != null) return;
         nextFieldUpdate = Time.unscaledTime + 1f;
 
         LevelInfo level = LevelInfo.i;

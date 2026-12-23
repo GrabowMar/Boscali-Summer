@@ -60,8 +60,9 @@ internal static class GameRefs
         public static readonly MethodInfo MessageManagerRpcKillMessage = FindMethodByPrefix(
             typeof(MessageManager), "UserCode_RpcKillMessage_");
 
+        // The version without a cause only calls this one; the game reports flooded units here directly.
         public static readonly MethodInfo UnitReportKilled = AccessTools.DeclaredMethod(
-            typeof(Unit), "ReportKilled", Type.EmptyTypes);
+            typeof(Unit), "ReportKilled", new[] { typeof(KillCause) });
 
         public static readonly MethodInfo UnitHasIRSignature = Reflect.TryMethod(
             typeof(Unit), nameof(Unit.HasIRSignature));

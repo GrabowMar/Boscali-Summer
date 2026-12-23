@@ -24,7 +24,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     private const float CounterHitRadiusPx = 15f;
     private const float FrontHitRadiusPx = 11f;
     private const float ZoneHitRadiusPx = 18f;
-    private const int MaxFrontPolyPts = 32;
+    private const int MaxFrontPolyPts = 96;
 
     private struct HitTarget
     {
@@ -67,7 +67,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
     private HitTarget orderTarget;
     private string orderHint;
     private (StrMapHitKind Kind, int Id) lastClick;
-    private int lastTopoRev = -1;
+    private int lastTopoRev = -1, lastFrontsRev = -1;
     private int lastCountersRev = -1;
     private int lastProjRev = -1;
     private bool lastProjected;
@@ -291,6 +291,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
 
         bool layoutChanged =
             topoRev != lastTopoRev ||
+            CommandOverlayState.DrawnFrontsRevision != lastFrontsRev ||
             countersRev != lastCountersRev ||
             projRev != lastProjRev ||
             projected != lastProjected ||
@@ -304,6 +305,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         if (layoutChanged)
         {
             lastTopoRev = topoRev;
+            lastFrontsRev = CommandOverlayState.DrawnFrontsRevision;
             lastCountersRev = countersRev;
             lastProjRev = projRev;
             lastProjected = projected;
@@ -675,7 +677,7 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
         {
             WarFrontView f = fronts[i];
             if (f.Side != localSide) continue;
-            if (StrCommanderController.TryFrontAnchor(in snap, in f, out float fx, out float fz) &&
+            if (CommandOverlayState.TryFrontAnchor(in snap, in f, out float fx, out float fz) &&
                 TryProjectToLocal(fx, fz, projected, factor, in toSurface, out Vector2 anchor))
             {
                 targets.Add(new HitTarget
@@ -694,14 +696,11 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
             }
             else
             {
-                IReadOnlyList<WarFrontLineView> lines = snap.FrontLines;
+                IReadOnlyList<WarFrontLineView> lines = CommandOverlayState.DrawnFronts;
                 for (int j = 0; j < lines.Count; j++)
                 {
-                    if (lines[j].ComponentId == f.ComponentId && lines[j].Points != null && lines[j].Points.Length >= 2)
-                    {
+                    if (lines[j].ComponentId == f.ComponentId)
                         AppendFrontSegments(f.Id, lines[j].Points, projected, factor, in toSurface);
-                        break;
-                    }
                 }
             }
         }

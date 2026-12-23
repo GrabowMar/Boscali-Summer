@@ -182,7 +182,8 @@ internal static class KneeboardCard
 
 internal sealed class KneeboardSchedule
 {
-    public const float WarmBudgetMs = 2f;
+    // Cards are drawn only on a rearm: one slow frame is unseen, a card that keeps the old weapons is not.
+    public const float WarmBudgetMs = 12f;
     private int aircraft, renders;
     private bool attempted, dirty;
 

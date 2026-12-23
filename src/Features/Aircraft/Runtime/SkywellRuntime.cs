@@ -675,7 +675,7 @@ internal static class SkywellBoard
             Weapon weapon = s.Weapons[0];
             if (!weapon.IsAttached()) continue;
             Transform exterior = ExteriorAnchor(weapon.transform);
-            if (exterior != null && !exterior.IsChildOf(a.transform)) continue;
+            if (exterior != null && AircraftParts.OwnerOf(exterior) != a) continue;
             return s;
         }
         return null;
@@ -829,7 +829,7 @@ internal static class SkywellBoard
         bool any = false;
         var b = new Bounds();
 
-        foreach (Renderer rd in a.GetComponentsInChildren<Renderer>())
+        foreach (Renderer rd in AircraftParts.Find<Renderer>(a, false))
         {
             if (!(rd is MeshRenderer) && !(rd is SkinnedMeshRenderer)) continue;
             if (rd.GetComponentInParent<Weapon>() != null) continue;
@@ -838,7 +838,7 @@ internal static class SkywellBoard
         if (!any || b.size.magnitude < 8f)
         {
             any = false;
-            foreach (Collider c in a.GetComponentsInChildren<Collider>())
+            foreach (Collider c in AircraftParts.Find<Collider>(a, false))
                 if (c is BoxCollider box) Add(root, c.transform, new Bounds(box.center, box.size), 80f, ref b, ref any);
                 else if (c is MeshCollider mc && mc.sharedMesh != null && !c.isTrigger) Add(root, c.transform, mc.sharedMesh.bounds, 80f, ref b, ref any);
         }

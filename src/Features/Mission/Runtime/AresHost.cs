@@ -72,6 +72,7 @@ internal sealed partial class AresHost : MonoBehaviour, ISceneService
         ForgetOrders();
         batches.Clear();
         catalogs.Clear();
+        allCatalog = null;
         munitions = null;
         ResetCheats();
     }

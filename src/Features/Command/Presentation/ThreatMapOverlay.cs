@@ -97,7 +97,7 @@ internal sealed class ThreatMapOverlay : MonoBehaviour, ISceneService
         int id = unit.GetInstanceID();
         if (sensorRangeCache.TryGetValue(id, out float cached)) return cached;
         float best = 0f;
-        foreach (TargetDetector detector in unit.GetComponentsInChildren<TargetDetector>())
+        foreach (TargetDetector detector in AircraftParts.Find<TargetDetector>(unit, false))
         {
             // The radar's own reach: GetRadarRange shrinks under a jam and this is kept for the whole mission.
             if (detector is Radar radar && radar.RadarParameters.maxRange > best) best = radar.RadarParameters.maxRange;

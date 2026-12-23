@@ -267,7 +267,7 @@ internal sealed class DamageWatch
             partX = new float[parts != null ? parts.Count : 0];
             for (int i = 0; i < partX.Length; i++)
                 partX[i] = parts[i] != null ? aircraft.transform.InverseTransformPoint(parts[i].transform.position).x : 0f;
-            Rotary = aircraft.GetComponentInChildren<RotorShaft>(true) != null;
+            Rotary = AircraftParts.First<RotorShaft>(aircraft) != null;
         }
     }
 

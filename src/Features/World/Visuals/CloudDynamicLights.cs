@@ -259,7 +259,7 @@ internal sealed class CloudDynamicLights
     {
         if (!nozzles.TryGetValue(ir, out JetNozzle nozzle))
         {
-            foreach (JetNozzle candidate in unit.GetComponentsInChildren<JetNozzle>(true))
+            foreach (JetNozzle candidate in AircraftParts.Find<JetNozzle>(unit))
                 if (candidate.irSource != null) nozzles[candidate.irSource] = candidate;
             if (!nozzles.TryGetValue(ir, out nozzle)) nozzles[ir] = null;
         }

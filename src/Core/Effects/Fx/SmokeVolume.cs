@@ -76,6 +76,8 @@ internal static class SmokeVolume
     private static readonly Dictionary<int, TrackedMaterial> trackedById =
         new Dictionary<int, TrackedMaterial>(32);
     private static readonly List<TrackedMaterial> tracked = new List<TrackedMaterial>(32);
+    // Every Material.name read allocates, so a rescan skips the ids already found not to be smoke.
+    private static readonly HashSet<int> notSmoke = new HashSet<int>();
     private static readonly PulseSlot[] pulses = new PulseSlot[ImpulseSlots];
     private static readonly Vector4[] impulseVectors = new Vector4[ImpulseSlots];
     private static readonly Vector4[] impulseHeat = new Vector4[ImpulseSlots];
@@ -278,6 +280,7 @@ internal static class SmokeVolume
         ClearPulses();
         UploadZeroImpulses();
         PruneDestroyed();
+        notSmoke.Clear();
         scanCount = 0;
         needScanReset = true;
     }
@@ -295,6 +298,7 @@ internal static class SmokeVolume
         tracked.Clear();
         trackedById.Clear();
         baselines.Clear();
+        notSmoke.Clear();
         active = false;
         softDepthAvailable = false;
         needScanReset = false;
@@ -351,10 +355,15 @@ internal static class SmokeVolume
         {
             Material mat = materials[i];
             if (mat == null) continue;
-            string norm = SmokeVolumeRules.NormalizeMaterialName(mat.name);
-            if (!SmokeVolumeRules.TryGetProfile(norm, out SmokeMaterialProfile profile)) continue;
-
             int id = mat.GetInstanceID();
+            if (notSmoke.Contains(id)) continue;
+            string norm = SmokeVolumeRules.NormalizeMaterialName(mat.name);
+            if (!SmokeVolumeRules.TryGetProfile(norm, out SmokeMaterialProfile profile))
+            {
+                notSmoke.Add(id);
+                continue;
+            }
+
             if (trackedById.TryGetValue(id, out TrackedMaterial existing))
             {
                 if (!existing.Converted && mat.shader != target)

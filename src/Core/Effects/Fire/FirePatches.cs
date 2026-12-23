@@ -143,10 +143,18 @@ internal static class AircraftWreckPersistencePatch
 
             if (isThirtyLiteral && nextCallsWaitRemoveAircraft)
             {
-                codes[i] = new CodeInstruction(OpCodes.Ldc_R4, ExtendedDelaySeconds);
+                // Rewritten in place so the instruction keeps its labels: ldarg.0, call WreckDelay.
+                codes[i].opcode = OpCodes.Ldarg_0;
+                codes[i].operand = null;
+                codes.Insert(++i, new CodeInstruction(OpCodes.Call,
+                    AccessTools.Method(typeof(AircraftWreckPersistencePatch), nameof(WreckDelay))));
             }
         }
 
         return codes;
     }
+
+    // A landed escape capsule destroys the cockpit part, and a wreck outliving it throws in Aircraft.FixedUpdate.
+    private static float WreckDelay(Aircraft aircraft) =>
+        aircraft.cockpit == null || aircraft.cockpit.GetComponent<EscapeCapsule>() != null ? 30f : ExtendedDelaySeconds;
 }

@@ -306,6 +306,11 @@ internal sealed class TurretWeaponController
         return st.FireControlHighArc;
     }
 
+    public void SetFireControlArc(uint unitId, bool high)
+    {
+        if (states.TryGetValue(unitId, out UnitCombatState st)) st.FireControlHighArc = high;
+    }
+
     public bool SetFireControlTarget(uint unitId, GlobalPosition worldPos, Unit clickedUnit, out string feedback)
     {
         feedback = string.Empty;
@@ -345,6 +350,20 @@ internal sealed class TurretWeaponController
         float dist = FastMath.Distance(st.Unit.GlobalPosition(), resolvedPos);
         feedback = "FC TARGET SET (" + UnitConverter.DistanceReading(dist) + ") — CLOSE MAP [B] & FIRE";
         return true;
+    }
+
+    // A mission set on a unit follows it, as far as the faction still knows where it is.
+    private static Unit RefreshFireControlTarget(UnitCombatState st)
+    {
+        if (!st.HasFireControlTarget || st.FireControlTargetUnitId == 0u ||
+            !UnitRegistry.TryGetUnit(new PersistentID { Id = st.FireControlTargetUnitId }, out Unit target) ||
+            target == null || target.disabled)
+            return null;
+
+        FactionHQ hq = st.Unit.NetworkHQ;
+        if (hq == null) st.FireControlTargetPos = target.GlobalPosition();
+        else if (hq.TryGetKnownPosition(target, out GlobalPosition known)) st.FireControlTargetPos = known;
+        return target;
     }
 
     public bool HasFireControlTarget(uint unitId) =>
@@ -599,6 +618,7 @@ internal sealed class TurretWeaponController
         }
 
         // Resolve locked target (hard lock, FireControl map target, or SPAAG 15-deg proximity-fuse soft assist)
+        Unit fcUnit = RefreshFireControlTarget(st);
         Unit lockedTarget = null;
         if (input.TargetPersistentId != 0u &&
             UnitRegistry.TryGetUnit(new PersistentID { Id = input.TargetPersistentId }, out Unit resolved) &&
@@ -606,9 +626,7 @@ internal sealed class TurretWeaponController
         {
             lockedTarget = resolved;
         }
-        else if (st.HasFireControlTarget && st.FireControlTargetUnitId != 0u &&
-            UnitRegistry.TryGetUnit(new PersistentID { Id = st.FireControlTargetUnitId }, out Unit fcUnit) &&
-            fcUnit != null && !fcUnit.disabled)
+        else
         {
             lockedTarget = fcUnit;
         }
@@ -636,8 +654,10 @@ internal sealed class TurretWeaponController
         if (usingFireControl)
         {
             targetPointWorld = st.FireControlTargetPos.ToLocalPosition();
-            if (lockedTarget != null && lockedTarget.rb != null)
-                targetVelWorld = lockedTarget.rb.linearVelocity;
+            // A lost contact is a fixed last-known point: no lead from where it really goes.
+            if (fcUnit != null && fcUnit.rb != null &&
+                (unit.NetworkHQ == null || unit.NetworkHQ.IsTargetBeingTracked(fcUnit)))
+                targetVelWorld = fcUnit.rb.linearVelocity;
             hasWorldTarget = true;
         }
         else if (lockedTarget != null && ballisticLeadAssist)
@@ -1064,6 +1084,8 @@ internal sealed class TurretWeaponController
                 }
             }
         }
+        // Clients never run TickServerFixed, so the map marker is refreshed here too.
+        RefreshFireControlTarget(st);
         if (st.HasFireControlTarget)
         {
             Vector3 lp = st.FireControlTargetPos.ToLocalPosition();

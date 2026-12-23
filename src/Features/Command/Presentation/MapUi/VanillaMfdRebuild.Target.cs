@@ -1098,7 +1098,7 @@ internal static partial class VanillaMfdRebuild
                 {
                     FilterChip c = chips[i];
                     if (!c.Active) continue;
-                    float w = Mathf.Clamp(22f + AvText.Width(c.Label) + 8f, 44f, 88f);
+                    float w = Mathf.Clamp(22f + AvText.Width(c.Label) + (isVehicleBar ? 8f : 6f), 44f, 88f); // 6: LASER and ALL still fit the first row
                     if (x > 0f && x + w > width) { x = 0f; y += ChipH + Gap; }
                     if (apply)
                     {

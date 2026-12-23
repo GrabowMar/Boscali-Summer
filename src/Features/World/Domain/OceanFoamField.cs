@@ -97,7 +97,7 @@ internal sealed class OceanFoamField
         if (!_anchored || !Scalar.IsFinite(worldX) || !Scalar.IsFinite(worldZ)) return 0f;
         double u = ((double)worldX - _originX) / _cellMetres - 0.5;
         double v = ((double)worldZ - _originZ) / _cellMetres - 0.5;
-        return SampleCellCoordinates(_cells, _size, u, v);
+        return OceanFoamMath.SampleCellCoordinates(_cells, _size, u, v);
     }
 
     internal void BindAnchor(double anchorX, double anchorZ, float cellMetres = 0f)
@@ -282,15 +282,7 @@ internal sealed class OceanFoamField
             return;
         }
 
-        double shiftX = dx / _cellMetres;
-        double shiftZ = dz / _cellMetres;
-        for (int z = 0; z < _size; z++)
-        {
-            double v = z + shiftZ;
-            int row = z * _size;
-            for (int x = 0; x < _size; x++)
-                _scratch[row + x] = SampleCellCoordinates(_cells, _size, x + shiftX, v);
-        }
+        OceanFoamMath.AdvectBilinear(_cells, _scratch, _size, (float)(-dx / _cellMetres), (float)(-dz / _cellMetres));
         _originX = newOriginX;
         _originZ = newOriginZ;
         float[] tmp = _cells;
@@ -325,25 +317,6 @@ internal sealed class OceanFoamField
 
     private static double SafeAnchor(double value) =>
         double.IsNaN(value) || double.IsInfinity(value) ? 0.0 : value;
-
-    private static float SampleCellCoordinates(float[] grid, int size, double u, double v)
-    {
-        if (!(u >= -0.5 && u <= size - 0.5 && v >= -0.5 && v <= size - 0.5)) return 0f;
-        if (u < 0.0) u = 0.0; else if (u > size - 1) u = size - 1;
-        if (v < 0.0) v = 0.0; else if (v > size - 1) v = size - 1;
-        int x0 = (int)u;
-        int z0 = (int)v;
-        int x1 = x0 + 1 < size ? x0 + 1 : size - 1;
-        int z1 = z0 + 1 < size ? z0 + 1 : size - 1;
-        float fx = (float)(u - x0);
-        float fz = (float)(v - z0);
-        int row0 = z0 * size;
-        int row1 = z1 * size;
-        float a = grid[row0 + x0] + (grid[row0 + x1] - grid[row0 + x0]) * fx;
-        float b = grid[row1 + x0] + (grid[row1 + x1] - grid[row1 + x0]) * fx;
-        float result = a + (b - a) * fz;
-        return Scalar.IsFinite(result) ? Scalar.Clamp01(result) : 0f;
-    }
 }
 
 internal static class OceanFoamMath
@@ -416,12 +389,28 @@ internal static class OceanFoamMath
         if (src.Length < count || dst.Length < count || ReferenceEquals(src, dst)) return;
         if (!Scalar.IsFinite(dxCells)) dxCells = 0f;
         if (!Scalar.IsFinite(dzCells)) dzCells = 0f;
+        // The shift is the same everywhere, so away from the rim every cell uses one set of weights.
+        int stepX = (int)Math.Floor(-dxCells), stepZ = (int)Math.Floor(-dzCells);
+        float fx = -dxCells - stepX, fz = -dzCells - stepZ;
+        int firstX = Math.Max(0, -stepX), endX = Math.Min(size, size - 1 - stepX);
         for (int z = 0; z < size; z++)
         {
-            double v = z - (double)dzCells;
-            int row = z * size;
+            int row = z * size, fromZ = z + stepZ;
+            bool inside = fromZ >= 0 && fromZ < size - 1 && firstX < endX;
             for (int x = 0; x < size; x++)
-                dst[row + x] = SampleCellCoordinates(src, size, x - (double)dxCells, v);
+            {
+                if (inside && x == firstX)
+                {
+                    for (int from = fromZ * size + x + stepX; x < endX; x++, from++)
+                    {
+                        float a = src[from] + (src[from + 1] - src[from]) * fx;
+                        float b = src[from + size] + (src[from + size + 1] - src[from + size]) * fx;
+                        dst[row + x] = a + (b - a) * fz;
+                    }
+                    if (x == size) break;
+                }
+                dst[row + x] = SampleCellCoordinates(src, size, x - (double)dxCells, z - (double)dzCells);
+            }
         }
     }
 
@@ -442,7 +431,7 @@ internal static class OceanFoamMath
         return ys[n - 1];
     }
 
-    private static float SampleCellCoordinates(float[] grid, int size, double u, double v)
+    internal static float SampleCellCoordinates(float[] grid, int size, double u, double v)
     {
         if (!(u >= -0.5 && u <= size - 0.5 && v >= -0.5 && v <= size - 0.5)) return 0f;
         if (u < 0.0) u = 0.0; else if (u > size - 1) u = size - 1;

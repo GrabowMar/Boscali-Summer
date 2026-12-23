@@ -23,6 +23,7 @@ internal sealed class AresMarks
     private readonly TMP_Text result, hint;
     private readonly List<Image> icons = new List<Image>(128);
     private readonly List<TMP_Text> names = new List<TMP_Text>(MaxNames);
+    private readonly Rect[] taken = new Rect[MaxNames];
     private readonly List<Vector3> slots = new List<Vector3>(16);
     private HudView view;
     private Vector2 half;
@@ -212,8 +213,17 @@ internal sealed class AresMarks
         AvText.Set(label, text);
         label.color = ink;
         float w = AvText.Width(label);
-        AvHudHost.Place(label.rectTransform, at.x, at.y - 10f, w, 20f);
-        AvStrokes.Fill(lines.Buffer, at.x - 5f, at.y - 10f, w + 10f, 20f, AvInk.Ground.WithAlpha(0.7f).ToRgba());
+        var box = new Rect(at.x - 5f, at.y - 10f, w + 10f, 20f);
+        // Units that stand close together get their names stacked, not printed over each other.
+        for (int i = 0; i < named - 1; i++)
+            if (taken[i].Overlaps(box))
+            {
+                box.y = taken[i].y - 21f;
+                i = -1;
+            }
+        taken[named - 1] = box;
+        AvHudHost.Place(label.rectTransform, box.x + 5f, box.y, w, 20f);
+        AvStrokes.Fill(lines.Buffer, box.x, box.y, box.width, box.height, AvInk.Ground.WithAlpha(0.7f).ToRgba());
     }
 
     private bool At(Vector3 world, out Vector2 p)

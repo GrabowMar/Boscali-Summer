@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
@@ -70,6 +72,9 @@ internal sealed partial class WeatherManager
     }
 
     internal const float RadarRangeFloor = 0.6f;
+    private const float RadarCellMetres = 2000f, RadarSampleSeconds = 5f;
+    private readonly Dictionary<long, (float Until, WeatherPoint Point)> radarRain = new Dictionary<long, (float, WeatherPoint)>();
+    private WeatherKey radarRainKey;
 
     internal bool CloudBetween(GlobalPosition from, GlobalPosition to)
     {
@@ -90,13 +95,29 @@ internal sealed partial class WeatherManager
         float length = Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
         if (!IsEnabled || built == null || !(length > 2000f)) return 1f;
         int taps = Mathf.Clamp((int)(length / 5000f), 2, 8);
+        if (!ReferenceEquals(radarRainKey, built.Key) || radarRain.Count > 4096)
+        {
+            radarRain.Clear();
+            radarRainKey = built.Key;
+        }
         float rain = 0f;
         for (int i = 0; i < taps; i++)
         {
             float t = (i + 0.5f) / taps;
-            WeatherPoint point = built.Sample(from.x + dx * t, from.z + dz * t);
+            WeatherPoint point = RadarSample(built, from.x + dx * t, from.z + dz * t);
             rain += point.RainRate * FlightWeatherAirMass.VerticalRain(point, from.y + dy * t);
         }
         return Mathf.Max(RadarRangeFloor, Mathf.Exp(-0.0005f * (rain / taps) * (length / 1000f)));
+    }
+
+    // A full field sample per tap costs thousands a second in a battle, so returns share one per cell for a few seconds.
+    private WeatherPoint RadarSample(WeatherField built, float x, float z)
+    {
+        long cell = Deterministic.CellKey(x, z, RadarCellMetres);
+        if (radarRain.TryGetValue(cell, out var held) && Time.time < held.Until) return held.Point;
+        WeatherPoint point = built.Sample((Mathf.Floor(x / RadarCellMetres) + 0.5f) * RadarCellMetres,
+            (Mathf.Floor(z / RadarCellMetres) + 0.5f) * RadarCellMetres);
+        radarRain[cell] = (Time.time + RadarSampleSeconds, point);
+        return point;
     }
 }

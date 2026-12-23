@@ -90,7 +90,7 @@ internal static class Hx42GunStore
         if (gunInfo != null)
         {
             gunInfo.name = "Info_" + Hx42Domain.GunMountJsonKey;
-            gunInfo.weaponName = "EM-42 «Tempest» 35mm Guided Coilgun";
+            gunInfo.weaponName = "EM-42 «Tempest» 35mm Coilgun";
             gunInfo.shortName = "EM-42 35MM";
             gunInfo.description =
                 "Twin conformal 35mm electromagnetic linear-induction coilguns firing 1,950 m/s mid-course ProNav steerable darts " +

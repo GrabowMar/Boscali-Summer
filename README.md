@@ -1,10 +1,10 @@
 # Boscali Summer
 
-**[Download BoscaliSummer.dll](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.3.0.0/BoscaliSummer.dll)** · [0.3.0.0 pre-release notes](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.3.0.0) · [Changelog](CHANGELOG.md)
+**[Download BoscaliSummer.dll](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.3.0.1/BoscaliSummer.dll)** · [0.3.0.1 pre-release notes](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.3.0.1) · [Changelog](CHANGELOG.md)
 
-Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds five aircraft, four maps, and a moving front line to *Nuclear Option*.
+Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds eleven aircraft, five maps, and a moving front line to *Nuclear Option*.
 
-**0.3.0.0** is a test pre-release for **Nuclear Option 0.35** ("Cold Front"); expect rough edges.
+**0.3.0.1** is the second test pre-release for **Nuclear Option 0.35** ("Cold Front"); expect rough edges.
 
 ![Two FS-20 Vortex jets break through storm clouds at dusk.](media/readme/cover.webp)
 
@@ -15,7 +15,7 @@ Lead your wing through a storm, haul cargo across the desert, or take the genera
 Tested on **Windows** with **Nuclear Option 0.35** and **BepInEx 5.4.23.x**.
 
 1. Extract [BepInEx 5 for Windows x64](https://github.com/BepInEx/BepInEx/releases) beside `NuclearOption.exe`. Launch the game once, then close it.
-2. Create the `BoscaliSummer` folder and place the [DLL](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.3.0.0/BoscaliSummer.dll) here.
+2. Create the `BoscaliSummer` folder and place the [DLL](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.3.0.1/BoscaliSummer.dll) here.
 
    ```text
    Nuclear Option/BepInEx/plugins/BoscaliSummer/BoscaliSummer.dll
@@ -52,6 +52,12 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 - **VS-4 Skylark** — Four lift fans let you hover in place.
 - **SV-78 Shearwater** — Lift off as a tiltrotor, then fold the rotors for jet cruise.
 - **KY-44 Groza** — Eight engines for hauling freight or serving as a flying carrier.
+- **CB-43 Petrel** — Heavy swing-wing bomber with three internal bays.
+- **CH-56 Condor** — Heavy skycrane that carries mission pods.
+- **HX-42 Lingfeng** — Forward-swept stealth fighter with a sealed cockpit.
+- **RH-68 Sparrowhawk** — Hybrid-electric stealth attack tiltrotor.
+- **FS-76 Black Kite** — Faceted stealth fighter with internal bays.
+- **Palaglider** — Paramotor trike. Jump off, fly a wingsuit, and walk away.
 
 ![The eight-engine Groza and a staged display of Vanguard equipment.](media/readme/vanguard.webp)
 
@@ -63,7 +69,7 @@ On the aircraft screen, drag to turn the aircraft and click a weapon station alo
 
 ## Maps
 
-All four maps support **Free Flight** and **WarBox**.
+The four land maps support **Free Flight** and **WarBox**. The fifth, **Clause Nine**, is open sea and one ship: walk through its rooms and fly from its deck.
 
 ![Marisol’s volcanic harbor, Hvitsund’s Polaris Station, Ashkara’s Helios Array, and the coast of Tassara.](media/readme/maps.webp)
 

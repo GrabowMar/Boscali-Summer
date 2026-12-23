@@ -78,6 +78,7 @@ internal static class MfdStrings
         "FLIGHT AIDS" => "Flight aids",
         "FRAME BUDGET" => "Frame budget",
         "HIGH COMMAND" => "High command",
+        "HX42" => "HX-42",
         "IMMERSION" => "Immersion",
         "MAP" => "Map",
         "MAP CONSOLE" => "Map console",

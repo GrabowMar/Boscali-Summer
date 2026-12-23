@@ -59,20 +59,29 @@ public sealed class AvSegmented : AvPart
         return Mathf.Clamp(standard, required, available);
     }
 
-    private int Columns(float groupWidth)
+    /// <param name="spare">Room each option gets on top of its own width when equal columns would wrap a row that fits; else below 0.</param>
+    private int Columns(float groupWidth, out float spare)
     {
-        float preferred = 30f;
+        float preferred = 30f, sum = 0f;
         foreach (AvControl option in options)
+        {
             preferred = Mathf.Max(preferred, Mathf.Min(112f, option.PreferredWidth));
-        return Mathf.Clamp(Mathf.FloorToInt((groupWidth - 2f * WellPad + 2f) / (preferred + 2f)), 1, Mathf.Max(1, options.Length));
+            sum += option.PreferredWidth;
+        }
+        spare = -1f;
+        int columns = Mathf.Clamp(Mathf.FloorToInt((groupWidth - 2f * WellPad + 2f) / (preferred + 2f)), 1, Mathf.Max(1, options.Length));
+        if (columns == options.Length) return columns;
+        spare = (groupWidth - 2f * WellPad - (options.Length - 1) * 2f - sum) / options.Length;
+        return spare >= 0f ? options.Length : columns;
     }
 
     private float ControlsHeight(float width)
     {
-        int columns = Columns(width), rows = Mathf.Max(1, (options.Length + columns - 1) / columns);
+        int columns = Columns(width, out float spare), rows = Mathf.Max(1, (options.Length + columns - 1) / columns);
         float inner = Mathf.Max(1f, width - 2f * WellPad);
         float column = AvFlowMath.ColumnWidth(inner, columns, 2f), rowHeight = 28f;
-        foreach (AvControl option in options) rowHeight = Mathf.Max(rowHeight, option.PreferredHeight(column));
+        foreach (AvControl option in options)
+            rowHeight = Mathf.Max(rowHeight, option.PreferredHeight(spare >= 0f ? option.PreferredWidth + spare : column));
         return rows * rowHeight + (rows - 1) * 2f + 2f * WellPad;
     }
 
@@ -87,7 +96,7 @@ public sealed class AvSegmented : AvPart
     {
         base.Place(s);
         float gw = GroupWidth(s.W, out bool stacked), innerW = Mathf.Max(0f, gw - 2f * WellPad);
-        int columns = Columns(gw), rows = Mathf.Max(1, (options.Length + columns - 1) / columns);
+        int columns = Columns(gw, out float spare), rows = Mathf.Max(1, (options.Length + columns - 1) / columns);
         float ow = AvFlowMath.ColumnWidth(innerW, columns, 2f), height = ControlsHeight(gw);
         float labelH = stacked ? AvText.Height(label, s.W) : s.H, y = stacked ? labelH + 4f : (s.H - height) * 0.5f;
         AvBind.Active(label, label.text.Length > 0);
@@ -95,8 +104,14 @@ public sealed class AvSegmented : AvPart
         float gx = s.W - gw;
         AvLay.Place(well.rectTransform, gx, y, gw, height);
         float optH = (height - 2f * WellPad - (rows - 1) * 2f) / rows;
+        float ox = gx + WellPad;
         for (int i = 0; i < options.Length; i++)
-            AvLay.Place(options[i].Rect, gx + WellPad + (i % columns) * (ow + 2f), y + WellPad + (i / columns) * (optH + 2f), ow, optH);
+        {
+            if (i % columns == 0) ox = gx + WellPad;
+            float w = spare >= 0f ? options[i].PreferredWidth + spare : ow;
+            AvLay.Place(options[i].Rect, ox, y + WellPad + (i / columns) * (optH + 2f), w, optH);
+            ox += w + 2f;
+        }
     }
 
     public override void Restyle()
