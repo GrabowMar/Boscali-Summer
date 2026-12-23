@@ -271,6 +271,18 @@ internal static class Rh68DomainTests
             TestRunner.Assert(pullUp > 0.3f && pushDn < -0.2f, "NOE TFR commands climb/descent cleanly");
         });
 
+        TestRunner.Run("EMCON follows the stock radar key and leaves a silent, radar-off aircraft alone", () =>
+        {
+            var st = new Rh68StealthSuiteState();
+            st.FollowRadar(true);
+            TestRunner.AssertEqual(Rh68EmconMode.ActiveAesa, st.EmconMode, "radar switched on reads ACTIVE");
+            st.FollowRadar(false);
+            TestRunner.AssertEqual(Rh68EmconMode.PassiveLo, st.EmconMode, "radar switched off reads PASSIVE");
+            st.SetEmcon(Rh68EmconMode.EmconSilent);
+            st.FollowRadar(false);
+            TestRunner.AssertEqual(Rh68EmconMode.EmconSilent, st.EmconMode, "a radar-off resend keeps EMCON silent");
+        });
+
         TestRunner.Run("Scissor torque-link math and all 5 clean Summer-2070 liveries", () =>
         {
             var u = new Rh68Vec3(0f, 0.35f, 0f);

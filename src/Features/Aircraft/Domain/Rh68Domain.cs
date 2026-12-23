@@ -947,6 +947,14 @@ internal sealed class Rh68StealthSuiteState
     public bool RadarAllowed => EmconMode == Rh68EmconMode.ActiveAesa;
 
     public void SetEmcon(Rh68EmconMode mode) => EmconMode = mode;
+
+    /// <summary>The stock radar key switches the transmitter directly, so the mode follows what the radar does.</summary>
+    public void FollowRadar(bool transmitting)
+    {
+        if (transmitting != RadarAllowed)
+            EmconMode = transmitting ? Rh68EmconMode.ActiveAesa : Rh68EmconMode.PassiveLo;
+    }
+
     public void SetTfrNoe(bool on) => TfrNoeEnabled = on;
     public void SetCcaLink(bool on) => CcaAutonomousLink = on;
 

@@ -155,6 +155,7 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
     private void FixedUpdate()
     {
         if (aircraft == null) return;
+        if (noseRadar != null) state.FollowRadar(noseRadar.activated); // on every peer: the key's RPC reaches them all
         float dt = Time.fixedDeltaTime;
         bool powered = !aircraft.disabled && aircraft.Ignition;
         float tiltDeg = propulsion != null ? propulsion.TiltDeg : 0f;
