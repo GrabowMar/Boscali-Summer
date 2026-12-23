@@ -644,6 +644,9 @@ internal sealed partial class OpsService
             return Fail($"Dismantle the {OpsDoctrine.Def(OpsDoctrine.BranchModule(def.Branch, def.Level + 1)).Name} first", out sentence);
         if (b.Moving) return Fail("Wait until the FOB finishes moving", out sentence);
         if (m.Sortie != null || m.State == ModuleOut) return Fail(def.Name + " is out on a mission", out sentence);
+        // A SOF mission has no sortie: packing up the hide would cancel it without a word and keep the OP.
+        if (module == OpsModule.TeamHide && b.Sites[(int)WarOpsSiteKind.SofCamp]?.Record.HasActiveAction == true)
+            return Fail($"Your SOF team is on a mission. Dismantle the {def.Name} after it", out sentence);
         b.Modules.Remove(m);
         RemoveDefendersForModule(b, module);
         if (m.Truck != null && m.Truck.Unit != null && !m.Truck.Unit.disabled)
