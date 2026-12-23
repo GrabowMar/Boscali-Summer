@@ -506,8 +506,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
 
         StabilizeVtolAttitude(inputs, swivelPos, out float effPitch, out float effRoll, out float effYaw);
         ApplyLiftFans(effPitch, doorPos, swivelPos);
-        if (aircraft.LocalSim) ApplyRcsThrusters(effPitch, effRoll, effYaw, swivelPos);
-        else hasRcsActive = false;
+        ApplyRcsThrusters(effPitch, effRoll, effYaw, swivelPos);
     }
 
     private void StabilizeVtolAttitude(ControlInputs inputs, float swivelAmount, out float effPitch, out float effRoll, out float effYaw)
@@ -766,6 +765,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         lastRcsRoll = rollCmd;
         lastRcsYaw = yawCmd;
         hasRcsActive = scale > 0.02f;
+        if (!aircraft.LocalSim) return; // another player's copy only shows the puffs; its owner flies it
         // The wing pair pushes in opposite directions so roll corrections don't add vertical lift.
         ApplyBidirectionalRcs(0, -pitchCmd * 22000f * scale);
         ApplyBidirectionalRcs(1, rollCmd * 16000f * scale);
