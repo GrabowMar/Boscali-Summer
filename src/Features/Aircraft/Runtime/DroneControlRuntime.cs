@@ -353,6 +353,10 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
         nextSend = nextLock = 0f;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         if (map != null) map.Minimize();
+        // A drone flying as an airframe has no on-screen way back, so name it.
+        if (DroneAirframeTemplate.IndexOf(Current) >= 0)
+            HudBus.Notice("vanguard-drone", HudTone.Info, "DRONE LINK", input.ReleaseKey == KeyCode.None
+                ? "EJECT TO RETURN" : input.ReleaseKey.ToString().ToUpperInvariant() + " TO RETURN");
     }
 
     internal void Release()
@@ -444,6 +448,7 @@ internal sealed class DronePilotInput
     private bool fireArmed;
 
     internal DronePilotInput(DroneControlSettings settings) => this.settings = settings;
+    internal KeyCode ReleaseKey => settings.Release.Value;
 
     private static bool RadialOpen => SceneSingleton<RadialMenuMain>.i != null && RadialMenuMain.IsInUse();
     internal static bool CanReturn => !InputFieldChecker.InsideInputField && !RadialOpen;
