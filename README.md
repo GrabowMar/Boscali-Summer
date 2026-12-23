@@ -69,7 +69,7 @@ On the aircraft screen, drag to turn the aircraft and click a weapon station alo
 
 ## Maps
 
-All four maps support **Free Flight** and **WarBox**.
+The four land maps support **Free Flight** and **WarBox**. The fifth, **Clause Nine**, is open sea and one ship: walk through its rooms and fly from its deck.
 
 ![Marisol’s volcanic harbor, Hvitsund’s Polaris Station, Ashkara’s Helios Array, and the coast of Tassara.](media/readme/maps.webp)
 

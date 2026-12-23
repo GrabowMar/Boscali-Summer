@@ -73,7 +73,7 @@ Replace `BoscaliSummer.dll` with the release download. Players joining the same 
 
 - Boscali Summer compiles and runs on Nuclear Option 0.35: updated game bindings, the new scene-based map loading, 0.35 cargo and loadout handling, and URP 17 RenderGraph passes.
 - The centre of the HUD now comes from the game's physical HUD; the mod keeps the edge HUD and styles it in the game's visor green. The Vanilla+ HUD style has been removed.
-- The mod's weather owns the clouds, terrain snow drives the game's own snow on the mod's maps, and "Basegame Radio" hands over to the game's dynamic music.
+- The mod's weather owns the clouds, terrain snow drives the game's own snow on the game's maps, and "Basegame Radio" hands over to the game's dynamic music.
 - Custom maps load as scenes again with 8192-texel bakes and a collider stride fix. The 0.35 **Inland** map has a new 3D relief chart and heightfield.
 - Vanguard's Remora, Manta and Saker drones fly as a Hammerhead-derived airframe while a player holds their link.
 - Multiplayer parity fixes: client handlers bind when the client starts, parked ground vehicles keep the host's pose, and late joins spawn correctly.

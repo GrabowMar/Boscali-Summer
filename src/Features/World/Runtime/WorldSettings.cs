@@ -133,15 +133,14 @@ internal sealed class WeatherSettings
             "Wet darkening, puddles and sun glints on nearby native terrain, with gradual drying. " +
             "At most eight visible terrain submeshes receive an extra texture-free pass.",
             MfdStrings.Settings.TerrainWetPass,
-            "Wet, darker ground near you in rain. Adds draw passes on nearby terrain. Applies now.",
+            "Wet, darker ground near you in rain, on the game's own maps. Adds draw passes on nearby terrain. Applies now.",
             SettingsTab.Visuals, "RAIN", ClientPreset.Heavy);
 
         TerrainSnowEnabled = weather.ClientToggle("TerrainSnowEnabled", true,
-            "Snow cover on cold terrain across the whole map: builds up in snowfall, melts above freezing, and maps cold enough " +
-            "start snow-covered. On the game's own maps it moves their built-in snow with the weather. Independent of " +
-            "TerrainRainEnabled; adds no draw passes. Client-local; applies now.",
+            "On the game's own maps, moves their built-in snow with the weather: it builds up in snowfall and melts above freezing. " +
+            "The mod's maps keep their painted ice. Independent of TerrainRainEnabled; adds no draw passes. Client-local; applies now.",
             MfdStrings.Settings.TerrainSnow,
-            "Snow settling on cold ground and melting above freezing; the game's own maps move their snow with the weather. Applies now.",
+            "On the game's own maps, snow settles on cold ground and melts above freezing. Applies now.",
             SettingsTab.Visuals, "RAIN");
 
         RainDensity = weather.ClientLevel("RainDensity", 1.0f,
