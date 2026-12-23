@@ -406,14 +406,6 @@ internal sealed class WingSquadService : WingRosterState.ISquadHandler
         return true;
     }
 
-    public string[] SavedPilotCallsigns()
-    {
-        IReadOnlyList<CustomPilotRecord> records = WingSavedPilots.Store.Records;
-        var names = new string[records.Count];
-        for (int i = 0; i < names.Length; i++) names[i] = records[i].Callsign;
-        return names;
-    }
-
     public void BuildSquadron(int page, AvFlow flow, AvConsole console, Action<AvFlow> buildInsignia = null)
     {
         var s = squadron = new WmcWing();

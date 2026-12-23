@@ -140,7 +140,6 @@ internal sealed class Hx42Propulsion : MonoBehaviour
     public Hx42AdaptivePropulsionState StreamState => streamState;
     public bool VanesOpen => vaneOpen01 > 0.08f;
     public float VaneOpen01 => vaneOpen01;
-    public float VentralFinDeployed01 => ventralFinDeployed01;
     /// <summary>One engine's condition 0..1 for the cockpit screens: 0 is shot away or shut down.</summary>
     public float EngineHealth01(int i)
     {
