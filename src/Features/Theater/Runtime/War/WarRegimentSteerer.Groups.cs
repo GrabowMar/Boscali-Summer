@@ -25,6 +25,7 @@ internal sealed partial class WarRegimentSteerer
     private const int MaxStalls = 3;
     private const float StallClearedM = 300f;
     private const float RetryS = 90f;
+    private const float StuckLeaderS = 300f;
 
     private const int LanesAbreast = 5;
     private const float LaneWidthM = 500f;
@@ -81,6 +82,8 @@ internal sealed partial class WarRegimentSteerer
         public bool Settled;
         public float SettledX, SettledZ;
         public float StuckSince;
+        /// <summary>It led the group and could not get on: another leads until then.</summary>
+        public float NoLeadUntil;
         public float X, Z;
         public float Distance;
         public bool Seen;
@@ -277,7 +280,7 @@ internal sealed partial class WarRegimentSteerer
         centerX /= Math.Max(1, together);
         centerZ /= Math.Max(1, together);
 
-        Member leader = ChooseLeader(group, members, centerX, centerZ);
+        Member leader = ChooseLeader(group, members, centerX, centerZ, now);
         if (leader == null) return; // players drive all of them
         if (together == 0)
         {
@@ -483,7 +486,8 @@ internal sealed partial class WarRegimentSteerer
     /// starts from the one in its middle. A vehicle a player has moved gets no route from the war, so it leads only
     /// when there is no other.
     /// </summary>
-    private static Member ChooseLeader(BattleGroup group, List<Member> members, float centerX, float centerZ)
+    private static Member ChooseLeader(
+        BattleGroup group, List<Member> members, float centerX, float centerZ, float now)
     {
         for (int i = 0; i < members.Count; i++)
             if (members[i].Id == group.LeaderUnitId && !PlayerOwned(members[i].Vehicle))
@@ -498,7 +502,7 @@ internal sealed partial class WarRegimentSteerer
             float away = Distance(m.X, m.Z, centerX, centerZ);
             float value = (away < GroupMarch.JoinM ? 10000f : 0f) + 1000f * LeaderScore(m.Class, group.Template) +
                 (m.Id == group.LeaderUnitId ? 500f : group.LeaderUnitId > 0 ? -i : -0.01f * away) -
-                (PlayerOwned(m.Vehicle) ? 100000f : 0f);
+                (PlayerOwned(m.Vehicle) ? 100000f : 0f) - (now < m.NoLeadUntil ? 5000f : 0f);
             if (value <= best) continue;
             pick = m;
             best = value;
@@ -704,7 +708,8 @@ internal sealed partial class WarRegimentSteerer
         if (stalled) (st.StallX, st.StallZ) = (leader.X, leader.Z);
         if (stalled && (++st.Stalls >= MaxStalls || closeEnough))
         {
-            // There is no way there now. Stand here, and if it is far off, try again later.
+            // There is no way there now. Stand here, and if it is far off, try again later with another leader.
+            if (!closeEnough) leader.NoLeadUntil = now + StuckLeaderS;
             st.DestX = leader.X;
             st.DestZ = leader.Z;
             st.RetryAt = closeEnough ? 0f : now + RetryS;
