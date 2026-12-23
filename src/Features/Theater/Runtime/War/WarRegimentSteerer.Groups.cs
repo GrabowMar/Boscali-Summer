@@ -23,6 +23,7 @@ internal sealed partial class WarRegimentSteerer
     private const float SettleM = 30f;
     private const float StuckS = 20f;
     private const int MaxStalls = 3;
+    private const float StallClearedM = 300f;
     private const float RetryS = 90f;
 
     private const int LanesAbreast = 5;
@@ -100,6 +101,7 @@ internal sealed partial class WarRegimentSteerer
         public bool Arrived;
         public float ArrivedAt;
         public int Stalls;
+        public float StallX, StallZ;
         /// <summary>No way through: try again then.</summary>
         public float RetryAt;
         public float ActivitySince;
@@ -691,12 +693,15 @@ internal sealed partial class WarRegimentSteerer
             state.LastProgressZ = leader.Z;
             state.LastProgressAt = now;
         }
+        // Stalls far apart are not one dead end.
+        if (st.Stalls > 0 && Distance(leader.X, leader.Z, st.StallX, st.StallZ) > StallClearedM) st.Stalls = 0;
         if (!halted && IsVehicleSleeping(gv))
             GroundControlBridge.TryWakeUnit(gv.persistentID, clearHoldPosition: true);
 
         bool stalled = (state.HasIssued || HasRoute(gv)) && now - state.LastProgressAt >= WarRules.LeaderStallTimeoutS &&
             now - state.LastIssuedAt >= WarRules.LeaderStallTimeoutS;
         bool closeEnough = Distance(leader.X, leader.Z, st.DestX, st.DestZ) < CloseEnoughM;
+        if (stalled) (st.StallX, st.StallZ) = (leader.X, leader.Z);
         if (stalled && (++st.Stalls >= MaxStalls || closeEnough))
         {
             // There is no way there now. Stand here, and if it is far off, try again later.
