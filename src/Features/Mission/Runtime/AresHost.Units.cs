@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
@@ -176,15 +177,27 @@ internal sealed partial class AresHost
         }
         if (unit is Aircraft aircraft)
         {
+            // Another player's flares are refilled on their own machine, by the game's rearm call.
+            bool theirs = aircraft.Player != null && !GameManager.IsLocalAircraft(aircraft);
+            if (!any && theirs && unit.weaponStations != null && unit.NetworkHQ != null)
+                unit.RpcRearm(new RearmEventArgs { Rearmer = unit, Stations = new int[unit.weaponStations.Count] });
             if (!any && aircraft.countermeasureManager != null)
                 aircraft.countermeasureManager.Rearm(new RearmEventArgs { Rearmer = aircraft });
             if (refuel)
             {
                 aircraft.NetworkfuelLevel = 1f;
-                aircraft.Refuel(aircraft);
+                // Their game gets the new level at the next sync, after a refuel called right now.
+                if (theirs && Active != null) Active.StartCoroutine(RefuelSoon(aircraft));
+                else aircraft.Refuel(aircraft);
             }
         }
         return true;
+    }
+
+    private static IEnumerator RefuelSoon(Aircraft aircraft)
+    {
+        yield return new WaitForSecondsRealtime(0.3f);
+        if (aircraft != null && !aircraft.disabled) aircraft.Refuel(aircraft);
     }
 
     private bool Freeze(Unit unit)
