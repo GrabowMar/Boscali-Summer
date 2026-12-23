@@ -337,7 +337,7 @@ internal sealed partial class SettingsMfdPanel
                 r.DeleteBtn.Label = confirmDel ? MfdStrings.Settings.ConfirmLabel : MfdStrings.Settings.Delete;
                 r.Row.Armed = confirmLoad || confirmDel;
                 r.Row.Set(BattleSaves.Title(key), BattleSaves.When(key),
-                    confirmDel ? MfdStrings.Settings.Delete : confirmLoad ? MfdStrings.Settings.Load : "",
+                    confirmDel ? MfdStrings.Settings.Delete : confirmLoad ? MfdStrings.Settings.Load : BattleSaveFiles.IsAuto(key) ? "Auto" : "",
                     confirmDel ? AvState.Danger : confirmLoad ? AvState.Caution : AvState.Info);
             }
             if (placedWidth > 0f) Arrange(placedWidth);
@@ -388,6 +388,18 @@ internal sealed partial class SettingsMfdPanel
         string lastBlocked = null;
         DateTime lastDirWriteUtc = DateTime.MinValue;
         float nextFolderCheck = 0f;
+        AvControl autoButton = null;
+
+        string AutosaveLabel() => registry.Core.AutosaveMinutes.Value > 0
+            ? "Autosave: every " + registry.Core.AutosaveMinutes.Value + " min" : "Autosave: off";
+
+        void CycleAutosave()
+        {
+            savesArmed = null;
+            int minutes = registry.Core.AutosaveMinutes.Value;
+            registry.Core.AutosaveMinutes.Value = minutes <= 0 ? 5 : minutes < 10 ? 10 : minutes < 20 ? 20 : 0;
+            RefreshSaves();
+        }
 
         void RefreshSaves()
         {
@@ -416,6 +428,7 @@ internal sealed partial class SettingsMfdPanel
                 status.SetShown(status.Text.Length != 0);
             }
             if (feedback != null) feedback.SetShown(feedback.Text.Length != 0);
+            if (autoButton != null) autoButton.Label = AutosaveLabel();
             list?.SetItems(keys, savesArmed, blocked);
         }
 
@@ -448,7 +461,14 @@ internal sealed partial class SettingsMfdPanel
 
         void LoadKey(string key)
         {
-            if (savesArmed != key) { savesArmed = key; RefreshSaves(); return; }
+            if (savesArmed != key)
+            {
+                // Says what a load would lose before the player confirms it; a save that cannot load is never armed.
+                savesArmed = BattleSaves.Check(key, out string note) ? key : null;
+                feedback?.Set(note ?? "", AvState.Caution);
+                RefreshSaves();
+                return;
+            }
             savesArmed = null;
             bool ok = BattleSaves.Load(key, out string message);
             feedback?.Set(message, ok ? AvState.Ready : AvState.Caution);
@@ -469,6 +489,8 @@ internal sealed partial class SettingsMfdPanel
             new AvControl.Spec(MfdStrings.Settings.Refresh, () => { savesArmed = null; RefreshSaves(); }, AvButtonStyle.Default, AvIcon.Refresh));
         saveButton = actions.Controls[0];
         AvTip.Set(actions.Controls[1].Rect, "Check the saves folder for changes.");
+        autoButton = flow.Buttons(new AvControl.Spec(AutosaveLabel(), CycleAutosave, AvButtonStyle.Default, AvIcon.Clock)).Controls[0];
+        AvTip.Set(autoButton.Rect, "Saves the battle by itself, keeping the newest 6 autosaves of each mission. Click to change: 5, 10, 20 minutes or off.");
         feedback = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
         status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
 

@@ -8,6 +8,7 @@ using Newtonsoft.Json.Linq;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using NuclearOption.SavedMission.Outcomes;
+using NuclearOption.SceneLoading;
 using UnityEngine;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.State;
@@ -83,7 +84,17 @@ namespace BoscaliSummer.Core.Game
         /// <summary>Raised on the host just before a save looks at the units on the map.</summary>
         internal static event Action Saving;
 
-        internal static bool Save(out string message)
+        internal static bool Save(out string message) => Save(false, out message);
+
+        /// <summary>The autosave timer's save: the newest <paramref name="keep"/> autosaves of each mission stay.</summary>
+        internal static bool Autosave(int keep, out string message)
+        {
+            if (!Save(true, out message)) return false;
+            foreach (string old in BattleSaveFiles.Expired(List(), keep)) Delete(old);
+            return true;
+        }
+
+        private static bool Save(bool auto, out string message)
         {
             message = Blocked;
             if (message != null) return false;
@@ -192,13 +203,16 @@ namespace BoscaliSummer.Core.Game
                     ["mission"] = live.Name, ["funds"] = funds, ["scores"] = scores, ["bases"] = bases, ["dead"] = dead,
                     ["done"] = done, ["running"] = running, ["pilot"] = pilot, ["modules"] = modules,
                     ["off"] = MissionProfile.DisabledList, ["units"] = worn,
+                    ["version"] = BattleSaveFiles.VersionStamp(Plugin.PluginVersion, Application.version),
                 };
 
-                string path = Files.Publish(Folder, DateTime.Now, live.Name, root);
+                long built = clock.ElapsedMilliseconds;
+                string path = Files.Publish(Folder, DateTime.Now, live.Name, root, auto);
                 int units = aircraft.Count + vehicles.Count + ships.Count;
                 message = "Battle saved: " + units + " units, " + dead.Count + " map buildings down.";
                 Plugin.Logger?.LogInfo("[Saves] " + path + ": " + units + " units (" + added + " raised in play), " + dead.Count +
-                    " map units down, " + worn.Count + " damaged or spent, " + modules.Count + " module states, " + clock.ElapsedMilliseconds + " ms.");
+                    " map units down, " + worn.Count + " damaged or spent, " + modules.Count + " module states, " + clock.ElapsedMilliseconds +
+                    " ms (" + (clock.ElapsedMilliseconds - built) + " ms writing).");
                 return true;
             }
             catch (Exception error)
@@ -400,19 +414,53 @@ namespace BoscaliSummer.Core.Game
         internal static bool Load(string key, out string message)
         {
             message = Blocked;
-            if (message != null) return false;
-            JObject state = State(key, refresh: true);
-            if (state == null) { message = "That save cannot be read."; return false; }
-            group = group ?? new Group();
-            var missionKey = new MissionKey(key, (string)state["mission"] ?? Title(key), null, group);
-            if (!MissionSaveLoad.TryLoad(missionKey, out Mission mission, out string error))
-            {
-                Plugin.Logger?.LogWarning("[Saves] Could not load " + key + ": " + error);
-                message = "That save cannot be loaded. See the BepInEx log.";
-                return false;
-            }
+            if (message != null || !TryRead(key, out Mission mission, out message)) return false;
             Start(mission).Forget();
             message = "Loading " + Title(key) + "...";
+            return true;
+        }
+
+        /// <summary>Asked before a load is confirmed. False with the reason when it cannot load; true with what the load
+        /// would lose or change, or null.</summary>
+        internal static bool Check(string key, out string note)
+        {
+            note = Blocked;
+            if (note != null || !TryRead(key, out _, out note)) return false;
+            try
+            {
+                note = BattleSaveFiles.Warning(JObject.Parse(File.ReadAllText(FileOf(key))), Encyclopedia.Lookup.ContainsKey,
+                    Plugin.PluginVersion, Application.version);
+                return true;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is Newtonsoft.Json.JsonException)
+            {
+                Plugin.Logger?.LogWarning("[Saves] Could not read " + key + ": " + error.Message);
+                note = "That save cannot be read.";
+                return false;
+            }
+        }
+
+        // The mission of a save, checked as far as it can be while the running battle still stands.
+        private static bool TryRead(string key, out Mission mission, out string reason)
+        {
+            mission = null;
+            JObject state = State(key, refresh: true);
+            if (state == null) { reason = "That save cannot be read."; return false; }
+            group = group ?? new Group();
+            var missionKey = new MissionKey(key, (string)state["mission"] ?? Title(key), null, group);
+            if (!MissionSaveLoad.TryLoad(missionKey, out mission, out string error))
+            {
+                Plugin.Logger?.LogWarning("[Saves] Could not load " + key + ": " + error);
+                reason = "That save cannot be loaded. See the BepInEx log.";
+                return false;
+            }
+            // The game finds out only after it has stopped the running battle, and then drops to the main menu.
+            if (MapLoader.i != null && !MapLoader.i.TryResolveKey(mission.MapKey, out _))
+            {
+                reason = "That save's map (" + mission.MapKey.Path + ") is not installed.";
+                return false;
+            }
+            reason = null;
             return true;
         }
 
@@ -587,91 +635,6 @@ namespace BoscaliSummer.Core.Game
 
             public override UniTask<Sprite> GetPreview(string key, System.Threading.CancellationToken token = default) =>
                 UniTask.FromResult<Sprite>(null);
-        }
-    }
-
-    internal sealed class BattleSaveFiles
-    {
-        internal const string StateKey = "boscaliSave";
-        internal const string Stamp = "yyyy-MM-dd HH.mm.ss";
-
-        // The prompt and delayed restore read the same block. An explicit load always starts a fresh read.
-        private FileInfo cachedFile;
-        private JObject cachedState;
-
-        internal string Publish(string folder, DateTime savedAt, string missionName, JObject root)
-        {
-            char[] invalid = Path.GetInvalidFileNameChars();
-            string title = string.Concat((missionName ?? "Battle").Select(c => Array.IndexOf(invalid, c) >= 0 ? '_' : c)).Trim();
-            if (title.Length > 60) title = title.Substring(0, char.IsHighSurrogate(title[59]) ? 59 : 60).Trim();
-            string key = savedAt.ToString(Stamp, System.Globalization.CultureInfo.InvariantCulture) + " " + title;
-            Directory.CreateDirectory(folder);
-            string temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
-            bool staged = false;
-            try
-            {
-                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    staged = true;
-                    using (var text = new StreamWriter(stream, new System.Text.UTF8Encoding(false, true), 4096, leaveOpen: true))
-                    using (var writer = new Newtonsoft.Json.JsonTextWriter(text))
-                        root.WriteTo(writer);
-                    stream.Flush(flushToDisk: true);
-                }
-
-                // Move within the same directory without replacing an earlier save. Let the move
-                // decide collisions, including another writer finishing in the same second.
-                for (int copy = 1; ; copy++)
-                {
-                    string suffix = copy == 1 ? "" : " (" + copy.ToString("D4", System.Globalization.CultureInfo.InvariantCulture) + ")";
-                    string path = Path.Combine(folder, key + suffix + ".json");
-                    try { File.Move(temp, path); }
-                    catch (IOException) when (File.Exists(path)) { continue; }
-                    staged = false;
-                    Invalidate();
-                    return path;
-                }
-            }
-            finally
-            {
-                if (staged)
-                {
-                    try { File.Delete(temp); }
-                    catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-                    {
-                        ModLog.WarnOnce("BattleSaves.RemoveStagingFile", error);
-                    }
-                }
-            }
-        }
-
-        internal bool Delete(string path)
-        {
-            if (path == null || !File.Exists(path)) return false;
-            File.Delete(path);
-            Invalidate();
-            return true;
-        }
-
-        internal JObject ReadState(string path, bool refresh = false)
-        {
-            var file = path == null ? null : new FileInfo(path);
-            if (!refresh && file != null && file.Exists && cachedFile != null && cachedFile.FullName == file.FullName &&
-                cachedFile.LastWriteTimeUtc == file.LastWriteTimeUtc && cachedFile.Length == file.Length)
-                return cachedState;
-
-            Invalidate();
-            if (file == null || !file.Exists) return null;
-            // Keep only the block, not the mission tree that owns it.
-            cachedState = (JObject.Parse(File.ReadAllText(path))[StateKey] as JObject)?.DeepClone() as JObject;
-            cachedFile = file;
-            return cachedState;
-        }
-
-        private void Invalidate()
-        {
-            cachedFile = null;
-            cachedState = null;
         }
     }
 }

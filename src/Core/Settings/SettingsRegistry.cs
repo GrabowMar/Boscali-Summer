@@ -14,6 +14,7 @@ internal sealed class CoreSettings
     public ConfigEntry<string> MissionDisabledModules { get; }
     public ConfigEntry<string> MissionRemembered { get; }
     public ConfigEntry<KeyCode> MiscMenuKey { get; }
+    public ConfigEntry<int> AutosaveMinutes { get; }
 
     public CoreSettings(ConfigFile config)
     {
@@ -41,6 +42,9 @@ internal sealed class CoreSettings
         }
         MiscMenuKey = config.Bind("Keys", "MiscMenuKey", KeyCode.F7,
             "Toggle the standalone MISC (ARES / EXTRAS) window, including when the tactical map extension (AVIONICS) is turned off. None disables the shortcut.");
+        AutosaveMinutes = config.Bind("Saves", "AutosaveMinutes", 5, new ConfigDescription(
+            "Save a running single-player battle every this many minutes of game time, keeping the newest 6 autosaves of each mission. 0 turns it off.",
+            new AcceptableValueRange<int>(0, 60)));
     }
 
     // A remembered answer predates the living-war switch and its mission never asks again, so it takes the read-only war.

@@ -8,6 +8,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core;
@@ -99,6 +100,8 @@ internal sealed class BoscaliMod : IDisposable
                 MiscWindow miscWindow = mod.runtimeRoot.AddComponent<MiscWindow>();
                 miscWindow.Configure(settings.Core.MiscMenuKey);
                 mod.sceneLifecycle.Register("core", miscWindow, 59);
+                // Battle saves are single player, so never on a dedicated server.
+                mod.runtimeRoot.AddComponent<BattleAutosave>().Configure(settings.Core.AutosaveMinutes);
 
                 var offered = new List<ModuleMetadata>();
                 var seenIds = new HashSet<string>(StringComparer.Ordinal);
