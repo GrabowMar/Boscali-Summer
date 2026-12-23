@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Theater.Domain.War;
 
@@ -21,6 +23,36 @@ internal static class WarNoticeTests
             TestRunner.AssertEqual("Alpha LOST!", Text(us, them), "a base taken in one step is still lost");
         });
 
+        TestRunner.Run("Our attack that fails or is struck off says so; the enemy's and a remounted one do not", () =>
+        {
+            const byte us = 1, them = 2;
+            var news = new OffensiveNews();
+            var lines = new List<WarNotice>();
+            string Look(params WarOffensiveView[] attacks)
+            {
+                lines.Clear();
+                news.Look(Snapshot(attacks), us, lines);
+                return string.Join("|", lines.ConvertAll(n => n.Text));
+            }
+
+            Look(Attack(1, us, WarOffensivePhase.Attack), Attack(2, them, WarOffensivePhase.Attack));
+            TestRunner.AssertEqual("OUR ATTACK ON Bravo FAILED",
+                Look(Attack(1, us, WarOffensivePhase.Exhausted), Attack(2, them, WarOffensivePhase.Exhausted)), "only our failure is ours to report");
+            TestRunner.AssertEqual("", Look(), "and it is reported once");
+
+            TestRunner.AssertEqual("OUR BUILDUP: Bravo", Look(Attack(3, us, WarOffensivePhase.BuildUp)), "a new build-up");
+            TestRunner.AssertEqual("OUR BUILDUP: Bravo", Look(Attack(4, us, WarOffensivePhase.BuildUp)), "mounted anew on the same town");
+            TestRunner.AssertEqual("OUR ATTACK ON Bravo CALLED OFF", Look(), "struck off before it went in");
+        });
+
         TestRunner.EndSuite();
     }
+
+    private static WarOffensiveView Attack(int id, byte side, WarOffensivePhase phase) =>
+        new WarOffensiveView(id, side, 1, phase, 0f, 0f, false, new[] { 2 });
+
+    private static WarSnapshotView Snapshot(WarOffensiveView[] attacks) => new WarSnapshotView(1, 0f,
+        new[] { new WarZoneView(2, "Bravo", WarZoneKind.Town, 0f, 0f, 100f, 0, 0, 1f, 1f, 0f) },
+        Array.Empty<WarLinkView>(), Array.Empty<WarFrontLineView>(), Array.Empty<WarFrontView>(), Array.Empty<WarRegimentView>(),
+        attacks, Array.Empty<WarEffectView>());
 }
