@@ -22,7 +22,7 @@ internal static class Tw7Rig
     public const float ThighRest = 37.8f, ShinRest = -57.93f, TarsusRest = 23.36f; // from straight down
 
     // What the model takes before its own parts cut into each other (Blender sweep, SPEC.md), degrees from rest.
-    public const float HipMin = -52f, HipMax = 55f, KneeMin = -32f, KneeMax = 50f;
+    public const float HipMin = -52f, HipMax = 55f, KneeMin = -30f, KneeMax = 50f;
     public const float AnkleMin = -50f, AnkleMax = 34f, ToeMin = -30f, ToeMax = 65f;
     public const float KneeReachMin = 1.085f, KneeReachMax = 2.15f; // hip to rear ankle at KneeMin and KneeMax
 }
