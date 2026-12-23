@@ -15,6 +15,12 @@
     },
     "2f3541043197": {
       "dll_sha256": "2f35410431970162bfc3eeae54557242d51698ab32a0c748eed44a431102ea88"
+    },
+    "1e3b83c2af5e": {
+      "dll_sha256": "1e3b83c2af5e6196069a815137239a5ed8b41b32f893bb0bc82311d661d16678"
+    },
+    "3acfc16727f3": {
+      "dll_sha256": "3acfc16727f391e52c1b1be3e08cf9626ef515e8120f1fcb01972f3636d8ea44"
     }
   },
   "files": [
@@ -143,6 +149,24 @@
           "run": "20261212-130747-19e8-sim-readme-tassara",
           "capture": "tassara-haddar.png",
           "build": "d34b211191dc"
+        }
+      ]
+    },
+    {
+      "file": "maps-wip.webp",
+      "width": 2568,
+      "height": 814,
+      "sha256": "9067a0cf8a198461d7fbfaa09fb6fad3ed06da8817f6494530ae026e1896c0ab",
+      "frames": [
+        {
+          "run": "20261223-215142-be54-sim-kaizen-beauty",
+          "capture": "low-07-avenue.png",
+          "build": "1e3b83c2af5e"
+        },
+        {
+          "run": "20261223-223422-1ed2-sim-hollin-beauty",
+          "capture": "05-nave-to-daylight.png",
+          "build": "3acfc16727f3"
         }
       ]
     },
