@@ -2343,6 +2343,7 @@ internal sealed partial class OpsService
     {
         if (string.IsNullOrEmpty(msg) || side == 0 || side != WarState.LocalSide) return;
         WarState.RecordCausalFeedback(msg, WarState.GameTime);
+        CommandOverlayState.TacticalLog.Radio(msg); // the HUD ticker is not drawn while the map is open
         if (HudBus.Bound) HudBus.Notice("support", tone, msg, null);
     }
 

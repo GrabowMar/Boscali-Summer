@@ -371,6 +371,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || string.IsNullOrEmpty(causalSentence)) return;
         WarState.RecordCausalFeedback(causalSentence, WarState.GameTime);
+        CommandOverlayState.TacticalLog.Radio(causalSentence);
         if (accepted && !Application.isBatchMode) ChatterBus.Chime();
         if (answer) Answer(tone, causalSentence);
         else if (HudBus.Bound) HudBus.Notice("support", tone, causalSentence, null);
@@ -680,6 +681,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         if (rec.Side == WarState.LocalSide || hadAction || removed > 0)
         {
             WarState.RecordCausalFeedback(msg, gameTime);
+            CommandOverlayState.TacticalLog.Radio(msg);
             if (!Application.isBatchMode) ChatterBus.Chime();
             if (HudBus.Bound) HudBus.Notice("support", HudTone.Warning, msg, null);
         }
@@ -1105,6 +1107,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         if (!string.IsNullOrEmpty(sentence) && (!isAi || localSide == 0 || emitterSide == localSide))
         {
             WarState.RecordCausalFeedback(sentence, WarState.GameTime);
+            if (tone == HudTone.Caution) CommandOverlayState.TacticalLog.Radio(sentence); // a mission that failed
             if (!Application.isBatchMode) ChatterBus.Chime();
             if (HudBus.Bound) HudBus.Notice("support", tone, sentence, null);
         }
