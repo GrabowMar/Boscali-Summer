@@ -12,6 +12,7 @@ using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Theater.Domain.War;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
+using BoscaliSummer.Features.Theater.Runtime.War;
 
 namespace BoscaliSummer.Features.Theater.Presentation.War;
 
@@ -100,6 +101,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private readonly HashSet<int> seenEffectIds = new HashSet<int>();
     private readonly Dictionary<int, string> seenSiteActions = new Dictionary<int, string>(16);
     private bool feedbackSeeded;
+    private int restoresSeen;
     private float nextFeedbackAt, nextSoundAt;
     private HudLineHandle zoneChipHandle;
 
@@ -197,6 +199,15 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         lastFrontTopoRev = -1;
         lastFrontHq = null;
         calledOutZoneIds.Clear();
+        ForgetSeen();
+        nextFeedbackAt = nextSoundAt = 0f;
+        ReleaseZoneChip();
+    }
+
+    private void OnDestroy() => ResetForScene();
+
+    private void ForgetSeen()
+    {
         seenZoneOwners.Clear();
         seenFrontHqAlive.Clear();
         offensiveNews.Reset();
@@ -205,11 +216,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         seenSiteActions.Clear();
         feedbackSeeded = false;
         reports.Reset();
-        nextFeedbackAt = nextSoundAt = 0f;
-        ReleaseZoneChip();
     }
-
-    private void OnDestroy() => ResetForScene();
 
     private void LateUpdate()
     {
@@ -1473,6 +1480,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         WarAirPackageView[] airPackages = snap.AirPackages;
 
         byte localSide = WarState.LocalSide;
+        if (restoresSeen != WarSpineService.Restores) { restoresSeen = WarSpineService.Restores; ForgetSeen(); }
         if (localSide != reportSide) { reports.Reset(); reportSide = localSide; }
         if (localSide == 0) { ReleaseZoneChip(); feedbackSeeded = false; return; }
 

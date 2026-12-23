@@ -101,6 +101,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private WarEffectSnapshot[] prevEffects = Array.Empty<WarEffectSnapshot>();
     private bool remoteSynced;
     private JObject pendingRestore;
+    /// <summary>Counts applied save loads: whoever announces changes takes the loaded war as already seen.</summary>
+    internal static int Restores { get; private set; }
     private int nextOpsEffectId = 900000;
     private int sweepCursor;
     private bool hasCommittedSweep;
@@ -1255,6 +1257,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         // Last, once the fronts and groups are back as the player left them. A refusal shows its own notice.
         byte local = GetLocalSide();
         if (local != 0 && SavedInt(obj, "seat") == local) TakeSeatLocal();
+        // What the save changed is not news.
+        seenFocusMasks.Clear();
+        Restores++;
     }
 
     // Front IDs are allocated as ownership changes. Reattach only to the same side, HQ and boundary.
