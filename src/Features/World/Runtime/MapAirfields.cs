@@ -140,19 +140,23 @@ internal static class MapAirfields
         if (airbase.servicePoints.Length == 0) airbase.servicePoints = Array.ConvertAll(landings, landing => landing.point);
     }
 
-    /// <summary>With no runway to taxi to, a hangar puts its aircraft straight on a pad, and only those that can lift off from one.</summary>
+    /// <summary>With no runway to taxi to, a hangar puts its aircraft straight on a pad, and only those that can lift off from one. Nobody lands on that pad: the game does not see an aircraft
+    /// parked there, and the next one came down on top of it.</summary>
     private static void OpenOntoPads(Transform root, Airbase airbase)
     {
         Hangar[] hangars = root.GetComponentsInChildren<Hangar>(true);
+        Airbase.VerticalLandingPoint[] pads = airbase.verticalLandingPoints;
         for (int i = 0; i < hangars.Length; i++)
         {
-            Airbase.VerticalLandingPoint pad = airbase.verticalLandingPoints[i * airbase.verticalLandingPoints.Length / hangars.Length];
+            Airbase.VerticalLandingPoint pad = pads[i * pads.Length / hangars.Length];
             hangars[i].spawnTransform = pad.point;
             hangars[i].waitForOpenBeforeSpawn = false;
             hangars[i].availableAircraft = Encyclopedia.i.aircraft
                 .Where(a => a != null && a.aircraftParameters != null && a.aircraftParameters.verticalLanding && Mathf.Max(a.length, a.width) * .5f < pad.size)
                 .OrderBy(a => a.jsonKey, StringComparer.Ordinal).ToArray();
         }
+        Airbase.VerticalLandingPoint[] free = pads.Where(pad => hangars.All(hangar => hangar.spawnTransform != pad.point)).ToArray();
+        if (free.Length > 0) airbase.verticalLandingPoints = free;
     }
 
     private static PhysicsMaterial tarmac;
