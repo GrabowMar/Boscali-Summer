@@ -34,6 +34,7 @@ internal static class GroundDomainTests
             TestRunner.AssertEqual("BoscaliSummer.Ground.CpHlt.model", GroundSpecs.HltCommandPost.Model, "HLT CP model");
             TestRunner.AssertEqual("BoscaliSummer.Ground.CpMsv.model", GroundSpecs.MsvCommandPost.Model, "MSV CP model");
             TestRunner.AssertNear(3.4f, GroundSpecs.Tw7.RideHeightM, 1e-4f, "TW-7 hip ride height");
+            TestRunner.AssertNear(GroundSpecs.Tw7.RideHeightM, Tw7Rig.HipHeight, 1e-4f, "the gait's hip height == ride height");
 
             // ComputeMaxRadius scales properly from small IFV through 7 m walker to 42 m land cruiser
             TestRunner.AssertNear(0f, GroundSpecs.HltCommandPost.ComputeMaxRadius(), 1e-5f, "CP keeps donor radius");
@@ -99,6 +100,16 @@ internal static class GroundDomainTests
                 TestRunner.Assert(speed < 4f == (hull.Flight == 0), $"{speed} m/s: {hull.Flight} frames with both feet up");
                 last = cycle;
             }
+        });
+
+        TestRunner.Run("TW-7 gait: after a jump of the hull a run carries on as a run", () =>
+        {
+            var walker = new Tw7Walker();
+            Tw7Pose before = default;
+            for (int i = 0; i < 180; i++) before = walker.Step(1f / 60f, 12.5f, 0f, 0f, 12.5f / 60f, 0f);
+            Tw7Pose after = walker.Step(1f / 60f, 12.5f, 0f, 0f, 40f, 0f); // back inside 1 km, or a long frame
+            TestRunner.Assert(walker.Stepping && walker.Pace > 12f, $"still running, pace {walker.Pace:0.0}");
+            TestRunner.AssertNear(before.Lean, after.Lean, 0.5f, "keeps its lean");
         });
 
         TestRunner.Run("TW-7 gait: after a run the feet settle back to where they stand", () =>
