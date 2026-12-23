@@ -14,14 +14,19 @@ internal static class VtolLandingAimPatch
     internal static bool Flies(Aircraft aircraft) => aircraft.definition.jsonKey is SkylarkTemplate.Key or Sv78Template.Key or Rh68Template.Key
         && aircraft.Player == null && aircraft.pilots.Length > 0;
 
-    private static void Prefix(Aircraft ___aircraft, ref GlobalPosition toDestination, ref bool aimVelocity, ref bool followTerrain, ref float altitudeHold, float ___bankLimit, bool ___engineDamage)
+    private static void Prefix(Aircraft ___aircraft, ref GlobalPosition toDestination, ref bool aimVelocity, ref float bankAllowed, ref bool followTerrain, ref float altitudeHold, bool ___engineDamage)
     {
         if (!Flies(___aircraft)) return;
+
+        // Banked further the wing does not carry them, and the Skylark rolls so fast that it would fly on its back at treetop height.
+        float bank = ___aircraft.definition.jsonKey switch { Sv78Template.Key => Sv78Propulsion.AiBankLimit, Rh68Template.Key => Rh68Propulsion.AiBankLimit, _ => 60f };
+        bankAllowed = Mathf.Min(bankAllowed, bank);
 
         // What the wing cannot stop near the ground the rotors and fans catch, so that nobody lands at more than 3 m/s down.
         Vector3 velocity = ___aircraft.rb.linearVelocity;
         float height = ___aircraft.radarAlt, maxSink = 3f + height * .2f, tooFast = -velocity.y - maxSink;
-        if (tooFast > 0f && height is > .5f and < 100f && !___engineDamage && ___aircraft.GetFuelLevel() > 0f)
+        bool power = !___engineDamage && ___aircraft.GetFuelLevel() > 0f;
+        if (tooFast > 0f && height is > .5f and < 100f && power)
             ___aircraft.rb.AddForce(Vector3.up * (Mathf.Min(tooFast * 1.2f, 14f) * ___aircraft.GetMass()));
 
         if (___aircraft.pilots[0].currentState is not AIPilotLandingState landing || landing.landingMode == AIPilotLandingState.LandingMode.Aborting_Landing) return;
@@ -47,7 +52,7 @@ internal static class VtolLandingAimPatch
         {
             Vector3 line = landing.runwayUsage.GetDirection(), along = new Vector3(line.x, 0f, line.z).normalized, right = Vector3.Cross(Vector3.up, along);
             float toGo = Vector3.Dot(left, along), side = -Vector3.Dot(left, right), off = Mathf.Abs(side);
-            float circle = Mathf.Max(heading.sqrMagnitude, 8000f) / (9.81f * Mathf.Tan(___bankLimit * Mathf.Deg2Rad));
+            float circle = Mathf.Max(heading.sqrMagnitude, 8000f) / (9.81f * Mathf.Tan(bank * Mathf.Deg2Rad));
             float room = off * 1.2f + 1500f;
             // Out beside the runway's line until there is room, round, and in along it. The way it flies already decides in between.
             bool inbound = toGo > (Vector3.Dot(heading, along) > 0f ? room : Mathf.Max(FinalLength, room) + 2f * circle);
@@ -68,10 +73,10 @@ internal static class VtolLandingAimPatch
             // but never below the speed the wing needs, nor while the stick is already at the stop.
             float wingSpeed = ___aircraft.definition.jsonKey switch { Sv78Template.Key => 92f, Rh68Template.Key => 85f, _ => 78f };
             if (inputs.customAxis1 < .1f && ___aircraft.speed > wingSpeed && inputs.pitch > -.8f) inputs.throttle = 0f;
-            // Past the touchdown point the game turns back at it or floats off. Go around, or set down straight ahead when already low.
+            // Past the touchdown point the game turns back at it or floats off. Go around, or set down straight ahead when already low or without power.
             if (Vector3.Dot(heading, left) < 0f)
             {
-                if (height > 40f) landing.SwitchMode(AIPilotLandingState.LandingMode.Aborting_Landing);
+                if (height > 40f && power) landing.SwitchMode(AIPilotLandingState.LandingMode.Aborting_Landing);
                 way = heading - Vector3.up * heading.magnitude;
             }
             way.y = Mathf.Max(way.y, -new Vector2(way.x, way.z).magnitude * slope);

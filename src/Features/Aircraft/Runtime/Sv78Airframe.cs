@@ -515,7 +515,6 @@ internal static class Sv78Template
         global::Autopilot ap = aircraft.GetComponentInChildren<global::Autopilot>(true);
         if (ap != null && ap.hoverController != null)
             ap.hoverController.hoverThrottle = 0.72f;
-        if (ap is AutopilotPlane plane) plane.bankLimit = Sv78Propulsion.AiBankLimit;
 
         foreach (AeroPart part in partByDonorName.Values)
         {

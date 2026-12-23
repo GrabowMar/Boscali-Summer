@@ -436,9 +436,7 @@ internal static class SkylarkTemplate
         hover.customAxis1Position = 0f;
         hover.customAxisSlowDown = 0f;
 
-        global::Autopilot autopilot = aircraft.GetComponentInChildren<global::Autopilot>(true);
-        autopilot.hoverController.hoverThrottle = .76f;
-        if (autopilot is AutopilotPlane plane) plane.bankLimit = 60f; // it rolls so fast that the AI would fly on its back at treetop height
+        aircraft.GetComponentInChildren<global::Autopilot>(true).hoverController.hoverThrottle = .76f;
     }
 
     private static void RefitPropulsion(Aircraft aircraft, Dictionary<string, Transform> nodes)

@@ -72,7 +72,7 @@
 ### Known issues
 
 - The newest aircraft, cockpit and cloud changes have only had light testing. The FS-76's landing is untested.
-- AI pilots of the Shearwater, Sparrowhawk and Skylark still damage an aircraft now and then while taxiing or taking off.
+- AI pilots of the Shearwater, Sparrowhawk and Skylark still lose or damage an aircraft now and then: near mountains on the way in, while taxiing or while taking off.
 - Snow and wet ground show on the game's own maps only, not on the mod's.
 - Some wing radio and Tassara prologue lines still play as text only.
 - Multiplayer is experimental. Only the host can call and command wingmen. Everyone in the lobby needs **0.3.0.1**.
