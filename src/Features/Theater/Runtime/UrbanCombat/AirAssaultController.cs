@@ -81,6 +81,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         public WarAssaultStage Stage;
         public float Deadline;
         public float NearLzSince;
+        public AircraftDefinition FromStock;
     }
 
     private struct PendingWarAssaultSpawn
@@ -390,7 +391,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             return null;
         }
 
-        if (hq.GetUnitSupply(transportDef) > 0)
+        bool tookFromStock = hq.GetUnitSupply(transportDef) > 0;
+        if (tookFromStock)
             hq.ModifyUnitSupply(transportDef, -1);
 
         var flight = new WarAssaultPilotState(heli.pilots[0]);
@@ -408,6 +410,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             Stage = WarAssaultStage.Inserting,
             Deadline = deadline,
             NearLzSince = 0f,
+            FromStock = tookFromStock ? transportDef : null,
         });
 
         return heli;
@@ -556,6 +559,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             bool landedHome = hx * hx + hz * hz <= WarAssaultRtbRadiusM * WarAssaultRtbRadiusM && m.Heli.radarAlt <= 8f;
             if (landedHome || now >= m.Deadline)
             {
+                // The game's own return credit; a free airframe must not turn into stock.
+                if (m.FromStock != null && m.OwnerHq != null) m.OwnerHq.AddSupplyUnit(m.FromStock, 1);
                 DespawnWarAssaultHeli(m.Heli);
                 warAssaults.RemoveAt(i);
             }

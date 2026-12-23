@@ -264,6 +264,7 @@ namespace BoscaliSummer.Core.Game
         private static readonly string[] ModuleOwned =
         {
             "BoscaliSummer:", "SEA#", "HELL:", "FALLEN-ACE", "GIGAFLY-",
+            "HQ - Gen. ", "HQ Air - Gen. ", "BS_WAR_CONVOY_",
             SupportFrontState.TruckPrefix, SupportFrontState.DefenderPrefix, SupportFrontState.SofPrefix,
         };
 

@@ -393,6 +393,16 @@ internal static class InfantryEncampmentBuilder
             Type = seeded ? EncampmentType.AANest : rappel ? EncampmentType.MGNest
                 : (EncampmentType)GarrisonComposition.EncampmentTypeIndex(groundCenter.x, groundCenter.z)
         };
+
+        // The first emplacement decides the site: a full slot search on every rejected paradrop point stalls the frame.
+        if (!rappel && !seeded)
+        {
+            SlotSpec first = GetSlotsForType(site.Type)[0];
+            BuildingDefinition def = Resolve(first.PrefKey, first.Fallback);
+            if (def == null || !TryPlaceNear(def, groundCenter, Quaternion.LookRotation(forward, Vector3.up), out _))
+                return false;
+        }
+
         nextSiteId++;
         site.Tier = site.Rappel || site.Seeded ? 4 : Math.Max(minTier, TroopDeploymentMath.ComputeTier(site.Troops));
 
