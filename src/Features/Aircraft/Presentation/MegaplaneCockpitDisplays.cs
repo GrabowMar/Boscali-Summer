@@ -331,8 +331,6 @@ internal sealed class MegaplanePilotControls : MonoBehaviour
 internal sealed class MegaplanePilotReadouts : MonoBehaviour
 {
     private static readonly string[] Fields = { "speed", "heading", "altitude", "vertical" };
-    private static readonly string[] Units = { " KM/H", "°", " M", " M/S" };
-    private static readonly string[] Formats = { "0", "000", "0", "+0.0;-0.0;0.0" };
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private AeroPart bridge;
@@ -341,6 +339,7 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
     [SerializeField] private AeroPart[] pods;
     private readonly int[] last = new int[Fields.Length];
     private readonly int[] podStates = new int[8];
+    private PlayerSettings.UnitSystem shownUnits;
     private readonly string[] podLabels = { "1", "2", "3", "4", "1", "2", "3", "4" };
     private MegaplaneReactor reactor;
     private MegaplaneBootHost bootHost;
@@ -440,6 +439,11 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
             for (int i = 0; i < readouts.Length; i++)
                 if (readouts[i] != null) readouts[i].color = readoutInk;
 
+            if (shownUnits != PlayerSettings.unitSystem)
+            {
+                shownUnits = PlayerSettings.unitSystem;
+                powered = false; // rewrite the cached text in the new units
+            }
             Write(0, Mathf.RoundToInt(aircraft.speed * 3.6f));
             Write(1, Mathf.RoundToInt(aircraft.transform.eulerAngles.y) % 360);
             Write(2, Mathf.RoundToInt(aircraft.GlobalPosition().y));
@@ -482,8 +486,10 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
     {
         if (powered && sample == last[index]) return;
         last[index] = sample;
-        float value = index == 3 ? sample / 10f : sample;
-        readouts[index].text = value.ToString(Formats[index], CultureInfo.InvariantCulture) + Units[index];
+        readouts[index].text = index == 0 ? UnitConverter.SpeedReading(sample / 3.6f)
+            : index == 1 ? sample.ToString("000", CultureInfo.InvariantCulture) + "°"
+            : index == 2 ? UnitConverter.AltitudeReading(sample)
+            : UnitConverter.ClimbRateReading(sample / 10f);
     }
 }
 
@@ -527,6 +533,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
     private int lastFaultVersion = -1;
     private int lastSpeed = int.MinValue, lastAltitude = int.MinValue, lastHeading = int.MinValue;
     private int lastClimb = int.MinValue, lastAgl = int.MinValue, lastThrottle = int.MinValue;
+    private PlayerSettings.UnitSystem shownUnits;
     private float nextTextRefresh;
 
     internal static void Install(Aircraft aircraft, Dictionary<string, Transform> nodes, List<Renderer> cockpit, int layer)
@@ -606,7 +613,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
         float horizonW = cw - (tapeW + 6f) * 2f;
 
         // Top VS / THR strip
-        TMP_Text vsTag = AircraftCockpitUiKit.MakeLabel(ct, "VsTag", AvTextRole.Micro, "VS M/S", pal.Dim);
+        TMP_Text vsTag = AircraftCockpitUiKit.MakeLabel(ct, "VsTag", AvTextRole.Micro, "VS", pal.Dim);
         AvLay.Place(vsTag.rectTransform, 8f, 4f, 68f, topBarH - 6f);
         TMP_Text vsVal = AircraftCockpitUiKit.MakeLabel(ct, "VsVal", AvTextRole.Title, "0.0", pal.Ink);
         AvText.Fit(vsVal, false);
@@ -628,7 +635,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
         spdTape.PixelsPerStep = 28f;
         spdTape.ClampZero = true;
         AvLay.Place(spdTape.rectTransform, 0f, innerY, tapeW, innerH);
-        TMP_Text spdTag = AircraftCockpitUiKit.MakeLabel(ct, "SpdTag", AvTextRole.Micro, "KM/H", pal.Accent, TextAlignmentOptions.Center);
+        TMP_Text spdTag = AircraftCockpitUiKit.MakeLabel(ct, "SpdTag", AvTextRole.Micro, "SPD", pal.Accent, TextAlignmentOptions.Center);
         AvLay.Place(spdTag.rectTransform, 0f, innerY + 6f, tapeW, 18f);
         TMP_Text spdVal = AircraftCockpitUiKit.MakeLabel(ct, "SpdVal", AvTextRole.Title, "0", pal.Ink, TextAlignmentOptions.Center);
         AvText.Fit(spdVal, false);
@@ -640,7 +647,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
         altTape.PixelsPerStep = 28f;
         altTape.ClampZero = false;
         AvLay.Place(altTape.rectTransform, cw - tapeW, innerY, tapeW, innerH);
-        TMP_Text altTag = AircraftCockpitUiKit.MakeLabel(ct, "AltTag", AvTextRole.Micro, "MSL M", pal.Accent, TextAlignmentOptions.Center);
+        TMP_Text altTag = AircraftCockpitUiKit.MakeLabel(ct, "AltTag", AvTextRole.Micro, "MSL", pal.Accent, TextAlignmentOptions.Center);
         AvLay.Place(altTag.rectTransform, cw - tapeW, innerY + 6f, tapeW, 18f);
         TMP_Text altVal = AircraftCockpitUiKit.MakeLabel(ct, "AltVal", AvTextRole.Title, "0", pal.Ink, TextAlignmentOptions.Center);
         AvText.Fit(altVal, false);
@@ -654,7 +661,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
         AvText.Fit(hdgVal, false);
         AvLay.Place(hdgVal.rectTransform, 64f, botY, 110f, botBarH - 8f);
 
-        TMP_Text aglTag = AircraftCockpitUiKit.MakeLabel(ct, "AglTag", AvTextRole.Micro, "AGL M", pal.Accent, TextAlignmentOptions.MidlineRight);
+        TMP_Text aglTag = AircraftCockpitUiKit.MakeLabel(ct, "AglTag", AvTextRole.Micro, "AGL", pal.Accent, TextAlignmentOptions.MidlineRight);
         AvLay.Place(aglTag.rectTransform, cw - 208f, botY, 72f, botBarH - 8f);
         TMP_Text aglVal = AircraftCockpitUiKit.MakeLabel(ct, "AglVal", AvTextRole.Display, "0", pal.Ink, TextAlignmentOptions.MidlineRight);
         AvText.Fit(aglVal, false);
@@ -714,9 +721,8 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
         Vector3 velocity = aircraft.rb.linearVelocity;
         float bankRad = Mathf.Atan2(up.x, up.y);
         float pitchDeg = Mathf.Asin(Mathf.Clamp(up.z, -1f, 1f)) * Mathf.Rad2Deg;
-        float speedKmh = aircraft.speed * 3.6f;
         float altM = aircraft.GlobalPosition().y;
-        int speed = Mathf.RoundToInt(speedKmh);
+        int speed = Mathf.RoundToInt(aircraft.speed * 3.6f);
         int altitude = Mathf.RoundToInt(altM);
         int agl = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
         int heading = Mathf.RoundToInt(aircraft.transform.eulerAngles.y) % 360;
@@ -727,6 +733,15 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
         bool limited = reactor != null && reactor.AvailablePower < .99f;
         bool lowPower = flight != null && flight.Thrust < .5f;
         AlertSeverity sevState = lowPower ? AlertSeverity.Danger : (limited ? AlertSeverity.Caution : AlertSeverity.Nominal);
+
+        if (shownUnits != PlayerSettings.unitSystem)
+        {
+            // Cached readouts still hold the old units.
+            shownUnits = PlayerSettings.unitSystem;
+            lastSpeed = lastAltitude = lastAgl = lastClimb = int.MinValue;
+            if (auxDeck != null) auxDeck.LastSpd = auxDeck.LastGs = auxDeck.LastAgl = auxDeck.LastClimbTenth = int.MinValue;
+        }
+        AvUnits units = shownUnits == PlayerSettings.UnitSystem.Metric ? AvUnits.Metric : AvUnits.Imperial;
 
         if (pfds != null)
         {
@@ -739,8 +754,8 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
                 if (!show) continue;
                 if (Mathf.Abs(p.Group.alpha - alpha) > 0.01f) p.Group.alpha = alpha;
                 p.Horizon.Step(bankRad, pitchDeg, dt);
-                p.SpeedTape.Step(speedKmh, dt);
-                p.AltTape.Step(altM, dt);
+                p.SpeedTape.Step(AvUnitTable.Speed(aircraft.speed, units), dt);
+                p.AltTape.Step(AvUnitTable.Altitude(altM, units), dt);
                 p.Shell.StepAmbient(dt);
                 p.Glitch.Step(dt);
                 p.Alert.SetSeverity(sevState);
@@ -752,11 +767,11 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
             if (inCockpit && alpha > 0.01f && Time.unscaledTime >= nextTextRefresh)
             {
                 nextTextRefresh = Time.unscaledTime + 0.08f;
-                string sSpeed = speed != lastSpeed ? speed.ToString(CultureInfo.InvariantCulture) : null;
-                string sAlt = altitude != lastAltitude ? altitude.ToString(CultureInfo.InvariantCulture) : null;
+                string sSpeed = speed != lastSpeed ? UnitConverter.SpeedReading(aircraft.speed) : null;
+                string sAlt = altitude != lastAltitude ? UnitConverter.AltitudeReading(altitude) : null;
                 string sHdg = heading != lastHeading ? heading.ToString("000", CultureInfo.InvariantCulture) : null;
-                string sAgl = agl != lastAgl ? agl.ToString(CultureInfo.InvariantCulture) : null;
-                string sVs = climb != lastClimb ? (climb * 0.1f).ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) : null;
+                string sAgl = agl != lastAgl ? UnitConverter.AltitudeReading(agl) : null;
+                string sVs = climb != lastClimb ? UnitConverter.ClimbRateReading(climb * 0.1f) : null;
                 string sThr = throttlePct != lastThrottle ? throttlePct.ToString(CultureInfo.InvariantCulture) + "%" : null;
 
                 for (int i = 0; i < pfds.Length; i++)
@@ -1372,11 +1387,9 @@ internal sealed class MegaplaneCrewDisplays : MonoBehaviour
         if (navMetrics != null)
         {
             int hdg = Mathf.RoundToInt(carrier.transform.eulerAngles.y) % 360;
-            int gs = Mathf.RoundToInt(carrier.speed * 3.6f);
-            int agl = Mathf.Max(0, Mathf.RoundToInt(carrier.radarAlt));
             AvText.Set(navMetrics, "HDG " + hdg.ToString("000", CultureInfo.InvariantCulture) +
-                "\nGS  " + gs.ToString(CultureInfo.InvariantCulture) + " KM/H" +
-                "\nAGL " + agl.ToString(CultureInfo.InvariantCulture) + " M");
+                "\nGS  " + UnitConverter.SpeedReading(carrier.speed) +
+                "\nAGL " + UnitConverter.AltitudeReading(Mathf.Max(0, Mathf.RoundToInt(carrier.radarAlt))));
         }
         if (commsMetrics != null)
         {
