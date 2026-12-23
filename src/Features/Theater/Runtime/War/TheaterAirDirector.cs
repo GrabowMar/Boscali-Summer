@@ -143,6 +143,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
     private readonly List<RuntimePackage> packages = new List<RuntimePackage>(16);
     private readonly Dictionary<PersistentID, RuntimePackage> packageByUnit = new Dictionary<PersistentID, RuntimePackage>(128);
     private readonly Queue<PendingAirborneSpawn> pendingAirborneSpawns = new Queue<PendingAirborneSpawn>(16);
+    private int airSerial;
     // At most one aircraft spawn per frame across sides, packages and queues: each costs 7-15 ms, and two sides
     // launching in one tick, or a launch beside a staggered wingman, made 30-55 ms frames. Player orders still spawn at once.
     private int lastSpawnFrame = -1;
@@ -941,7 +942,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             leadShipVel.ToUnity(),
             null,
             hq,
-            $"BS_WAR_AIR_{pkg.Model.Id}_1",
+            $"BS_WAR_AIR_{pkg.Model.Id}_{++airSerial}",
             1f,
             0.7f);
 
@@ -1041,7 +1042,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             shipVel.ToUnity(),
             null,
             pkg.OwnerHq,
-            $"BS_WAR_AIR_{pkg.Model.Id}_{slotIndex + 1}",
+            $"BS_WAR_AIR_{pkg.Model.Id}_{++airSerial}",
             1f,
             0.7f);
 
