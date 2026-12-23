@@ -301,7 +301,8 @@ internal static class StudioWords
     public const string NotSaved = "NOT SAVED · SAVE keeps this pilot for every mission";
     public const string ClientRecord = "THE HOST KEEPS THIS MISSION'S ROSTER · your saved pilots are this machine's";
     public const string UnsavedAsk = "UNSAVED EDITS · press again to drop them";
-    public const string Hint = "PILOT › or ‹ › opens a pilot; SAVE keeps identity and look for every mission. Every pilot starts a mission a ROOKIE.";
+    public const string Hint = "PILOT › or ‹ › opens a pilot; SAVE keeps identity, look and service record for every mission. Every pilot starts a mission a ROOKIE.";
+    public const string YouFlyThisOne = "You fly this pilot, so they do not join as a wingman.";
     public const string NoPilot = "NO PILOT · NEW makes one";
 
     public static string Chip(DraftState s, out string rail)
