@@ -352,7 +352,7 @@ internal static class OpsEconomy
 
     // ---- Formatting (Invariant Culture) ----
 
-    /// <summary>Formats a Nuclear Option money value in millions (e.g. 15 -> "$15M", 7.5 -> "$7.5M", 0.5 -> "$500k", 0 -> "$0").</summary>
+    /// <summary>Formats a Nuclear Option money value in millions (e.g. 9994.3 -> "$9.99B", 15 -> "$15M", 7.5 -> "$7.5M", 0.5 -> "$500k", 0 -> "$0").</summary>
     public static string FormatMoney(float millions)
     {
         if (!float.IsFinite(millions) || millions <= 0f) return "$0";
@@ -364,6 +364,7 @@ internal static class OpsEconomy
             return "$" + k.ToString(CultureInfo.InvariantCulture) + "k";
         }
         float rounded = MathF.Round(millions * 10f) / 10f;
+        if (rounded >= 1000f) return "$" + (millions / 1000f).ToString("0.##", CultureInfo.InvariantCulture) + "B";
         return "$" + rounded.ToString("0.#", CultureInfo.InvariantCulture) + "M";
     }
 
