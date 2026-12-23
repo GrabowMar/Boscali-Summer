@@ -25,6 +25,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     private const float ServerTickSeconds = 1.0f;
     // A track counts as current for 4 s, so a jammed radar loses its target for a moment between two looks.
     private const float JamDetectDelayS = 5.5f;
+    private const float AiRefusedRestS = 90f;
     private const int MaxDetectDelayEntries = 256;
 
     private sealed class ServerSite
@@ -1009,6 +1010,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
                 // The other sides hear of it when it opens fire, not when the truck leaves.
                 if (side == WarState.LocalSide) BroadcastFeedback(side, rZoneId, null, rolled.CausalSentence, isAi, HudTone.Info);
             }
+            else if (isAi) RestRefusedSite(site, gameTime);
             return rolled;
         }
         Unit siteUnit = ss != null ? ss.Unit : null;
@@ -1046,6 +1048,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         {
             if (!handler.TryExecute(ctx, out sentence))
             {
+                if (isAi) RestRefusedSite(site, gameTime);
                 string failMsg = string.IsNullOrEmpty(sentence) ? $"{def.Label} failed on {targetName}" : sentence;
                 return new WarOpsResult(false, failMsg);
             }
@@ -1119,6 +1122,9 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             if (HudBus.Bound) HudBus.Notice("support", tone, sentence, null);
         }
     }
+
+    /// <summary>The AI planner takes only its best mission: a refused one must step aside, or it is picked every time.</summary>
+    private static void RestRefusedSite(OpsSiteRecord site, float gameTime) => site.CooldownUntilGameTime = gameTime + AiRefusedRestS;
 
     private void OnAiOpsPlanner(byte side, int frontId, int targetZoneId)
     {

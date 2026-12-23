@@ -1756,6 +1756,7 @@ internal sealed partial class OpsService
             site.HasActiveAction = false;
             site.ActiveActionLabel = string.Empty;
             m.ReturnAt = gameTime;
+            if (s.IsAi) RestRefusedSite(site, gameTime);
             string baseMsg = string.IsNullOrEmpty(sentence) ? $"{s.Def.Label} failed on {s.TargetName}" : sentence;
             string fullMsg = refunded > 0f ? $"{baseMsg} · {OpsEconomy.FormatOp(refunded)} refunded" : baseMsg;
             if (b.Side == WarState.LocalSide) BroadcastFeedback(b.Side, s.ZoneId, null, fullMsg, s.IsAi, HudTone.Caution);
