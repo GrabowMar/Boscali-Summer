@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0.0 — Nuclear Option 0.35 third test pre-release
 
-A new gunship, a missile submarine, a drone truck, a remade Fuzzball, autosave, a wider V map and many fixes to aircraft, airfields, the war and multiplayer. Much of it has only had light testing, so expect rough edges.
+**Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** The biggest update so far: the Groza is rebuilt from the inside out, and there are a new gunship, a missile submarine, a drone truck, two unfinished maps to try, a remade Fuzzball, autosave, a wider V map and many fixes to aircraft, airfields, the war and multiplayer. Much of it has only had light testing, so expect rough edges.
 
 ### New aircraft, ship and truck
 
