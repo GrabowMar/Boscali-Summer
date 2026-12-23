@@ -561,7 +561,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                 continue;
             }
 
-            if (UnitControlState.IsUnitPossessed(m.Heli.persistentID))
+            // A taken-over helicopter is the player's: no autopilot, no return credit, no despawn.
+            if (m.Heli.Player != null || UnitControlState.IsUnitPossessed(m.Heli.persistentID))
                 continue;
 
             m.Flight.Keep(m.Heli);
@@ -784,7 +785,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private static void DespawnWarAssaultHeli(Aircraft heli)
     {
-        if (heli == null || !GameAccess.IsServer()) return;
+        if (heli == null || heli.Player != null || !GameAccess.IsServer()) return;
         if (NetworkManagerNuclearOption.i == null || NetworkManagerNuclearOption.i.ServerObjectManager == null) return;
         NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(heli.Identity, true);
     }
@@ -814,7 +815,9 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
         internal void Keep(Aircraft heli)
         {
-            Pilot p = heli != null && heli.pilots != null && heli.pilots.Length > 0 ? heli.pilots[0] : null;
+            // A takeover puts a player on the aircraft; it takes no unit control lease.
+            if (heli == null || heli.Player != null) return;
+            Pilot p = heli.pilots != null && heli.pilots.Length > 0 ? heli.pilots[0] : null;
             if (p != null && !ReferenceEquals(p.currentState, this))
                 p.SwitchState(this);
         }
