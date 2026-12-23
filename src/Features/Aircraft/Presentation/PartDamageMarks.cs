@@ -9,7 +9,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class PartDamageMarks
 {
     private const float MinSpan = .07f; // small parts still need a visible mark
-    private static Sprite spot;
+    private static Sprite spot, schematic, schematicOf;
 
     internal static List<PartStatusDisplay> Build(Aircraft aircraft, Image silhouette, bool fromFront)
     {
@@ -63,7 +63,7 @@ internal static class PartDamageMarks
         Vector2 min = default, max = default;
         foreach (Collider shape in part.GetComponentsInChildren<Collider>(true))
         {
-            if (shape.isTrigger || shape.GetComponentInParent<UnitPart>(true) != part || !LocalBounds(shape, out Bounds b)) continue;
+            if (!shape.enabled || shape.isTrigger || shape.GetComponentInParent<UnitPart>(true) != part || !LocalBounds(shape, out Bounds b)) continue;
             for (int i = 0; i < 8; i++)
             {
                 Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1));
@@ -97,6 +97,7 @@ internal static class PartDamageMarks
     // A faint fill with a bright edge, drawn from a solid top-down icon, for an airframe with no schematic of its own.
     internal static Sprite Schematic(Sprite icon)
     {
+        if (schematic != null && schematicOf == icon) return schematic;
         const int N = 256, Edge = 3;
         Color32[] solid = ReadBack(icon, N);
         bool Inside(int x, int y) => x >= 0 && y >= 0 && x < N && y < N && solid[y * N + x].a >= 128;
@@ -113,7 +114,8 @@ internal static class PartDamageMarks
         texture.Apply();
         Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, N, N), new Vector2(.5f, .5f), 100f);
         sprite.hideFlags = HideFlags.DontUnloadUnusedAsset;
-        return sprite;
+        schematicOf = icon;
+        return schematic = sprite;
     }
 
     // Where the silhouette is drawn within its sprite, 0..1.
