@@ -1157,7 +1157,7 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
     [SerializeField] private Quaternion rest, fold, turn, camber, nativeWheelRest;
     [SerializeField] private Vector3 slideRest, up, spinAxis, steeringAxis;
     [SerializeField] private bool nose;
-    [SerializeField] private float pull, hand;
+    [SerializeField] private float pull, hand, rotationArm;
 
     internal static void Install(Aircraft aircraft, Dictionary<string, (Vector3 Position, Vector3 Scale)> markers,
         Dictionary<string, Transform> nodes)
@@ -1195,6 +1195,7 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
             var leg = trunnion.gameObject.AddComponent<NightjarUndercarriage>();
             leg.gear = gear;
             leg.nose = isNose;
+            if (!isNose && x < 0f) leg.rotationArm = Mathf.Max(0f, old.z - contact.z); // one leg carries the assist
             if (leg.nose)
             {
                 gear.steering = true;
@@ -1254,9 +1255,27 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
         enabled = false;
     }
 
+    // The main wheels sit 2.2 m further back than the donor's, so the elevators alone raise the nose only from about
+    // 570 km/h. While the pilot pulls on the ground this gives back that extra weight moment, fading as the nose rises.
+    private void AssistRotation()
+    {
+        Aircraft aircraft = gear.aircraft;
+        float pullUp = aircraft != null ? -aircraft.GetInputs().pitch : 0f;
+        if (pullUp <= 0f || gear.foldAmount > 0f || aircraft.radarAlt > 1f || (aircraft.remoteSim && aircraft.NetId != 0)) return;
+        float noseUp = Mathf.Asin(Mathf.Clamp(aircraft.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+        float moment = pullUp * Mathf.Clamp01((10f - noseUp) / 4f) * Mathf.InverseLerp(40f, 70f, aircraft.speed) *
+            aircraft.GetMass() * 9.81f * rotationArm;
+        aircraft.rb.AddTorque(-aircraft.transform.right * moment);
+    }
+
     private void FixedUpdate()
     {
-        if (!nose || gear == null || !gear.enabled) return;
+        if (gear == null || !gear.enabled) return;
+        if (!nose)
+        {
+            if (rotationArm > 0f) AssistRotation();
+            return;
+        }
         // Limit cornering to about 0.5 g (as on the KR-37) on the Nightjar's 9.3 m wheelbase, with full travel at walking speed.
         gear.steeringLock = Mathf.Min(58f, Mathf.Atan2(4.9f * 9.3f, gear.groundSpeed * gear.groundSpeed) * Mathf.Rad2Deg);
     }
