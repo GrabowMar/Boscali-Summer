@@ -57,7 +57,6 @@ internal static partial class VanillaMfdRebuild
                     align: TextAlignmentOptions.MidlineRight, state: r => r.Ink),
             }));
             fieldTable.RowClicked += PickField;
-            AvTip.Set(fieldTable.Rect, "Select an airfield to ring it on the map. Ready means a hangar is free.");
             fieldDetail = page.Add(new AvNote(page.Content, AvTextRole.Prose) { CollapseEmpty = true });
             AvButtons buttons = page.Buttons(
                 new AvControl.Spec("LOCATE", () => FocusField(true), AvButtonStyle.Default, AvIcon.Focus2),
@@ -66,7 +65,6 @@ internal static partial class VanillaMfdRebuild
             fieldFocus = buttons.Controls[0];
             fieldPin = buttons.Controls[1];
             fieldEnter = buttons.Controls[2];
-            AvTip.Set(fieldFocus.Rect, "Center the map on the selected airfield.");
             fieldFocus.Interactable = fieldPin.Interactable = fieldEnter.Interactable = false;
         }
 
@@ -140,7 +138,7 @@ internal static partial class VanillaMfdRebuild
                 if (fieldRows[i].Base == selectedField) { selected = i; break; }
             if (selected < 0) selectedField = null;
             fieldHeader.SetCaption(ready + " READY  ·  " + fieldCache.Count + " FIELDS");
-            fieldTable.EmptyText = fieldCache.Count == 0 ? "Waiting for friendly airfields" : "No airfield matches. Select ALL to see every one.";
+            fieldTable.EmptyText = fieldCache.Count == 0 ? "Waiting for friendly airfields" : "No airfield matches";
             fieldTable.SetItems(fieldRows);
             fieldTable.SelectedIndex = selected;
             ShowField(map, selected < 0 ? null : fieldRows[selected]);
@@ -177,14 +175,9 @@ internal static partial class VanillaMfdRebuild
             (hud.aircraft == null || hud.aircraft.disabled) &&
             FieldDirectory.CanEnter(use, map.ShouldShowAirbase(), MapPicker.IsBusy || GameManager.gameResolution != GameResolution.Ongoing);
 
-        // Why OPEN HANGAR is greyed out, in the order a player can do something about it.
-        private static string EnterTip(DynamicMap map, FieldRow row)
-        {
-            if (row == null) return "Select an airfield first.";
-            if (!AirfieldLook.Usable(row.Use)) return "You cannot start here: " + AirfieldLook.Why(row.Use) + ".";
-            if (map == null || !map.ShouldShowAirbase()) return "You are flying. Pick a new airfield after you land or eject.";
-            return "Choose an aircraft at this airfield.";
-        }
+        // Why OPEN HANGAR is greyed out, when the page does not already show it.
+        private static string EnterTip(DynamicMap map, FieldRow row) =>
+            row != null && AirfieldLook.Usable(row.Use) && (map == null || !map.ShouldShowAirbase()) ? "Not while flying." : "";
 
         private void ShowField(DynamicMap map, FieldRow row)
         {
@@ -215,12 +208,11 @@ internal static partial class VanillaMfdRebuild
                 fix += "  ·  " + QuickMapMath.BearingDeg(to.x, to.z).ToString("000") + "°  " +
                     QuickMapMath.FormatRange(new Vector2(to.x, to.z).magnitude, imperial);
             }
-            fieldDetail.Set(row.Name + "  ·  " + fix + "\n" + (AirfieldLook.Usable(row.Use)
-                ? row.Runways + (row.Runways == 1 ? " RUNWAY  ·  " : " RUNWAYS  ·  ") + row.Pads + (row.Pads == 1 ? " PAD  ·  " : " PADS  ·  ") +
+            fieldDetail.Set(row.Name + "  ·  " + fix + (AirfieldLook.Usable(row.Use)
+                ? "\n" + row.Runways + (row.Runways == 1 ? " RUNWAY  ·  " : " RUNWAYS  ·  ") + row.Pads + (row.Pads == 1 ? " PAD  ·  " : " PADS  ·  ") +
                     row.Vacant + " OF " + row.Open + " HANGARS FREE"
-                : "You cannot start here: " + AirfieldLook.Why(row.Use) + "."), row.Ink);
-            fieldHint = chosen ? "Pinned on Quick Map" : row.Use == AirfieldUse.Busy
-                ? "All hangars are busy: you wait in line for one." : "";
+                : ""), row.Ink);
+            fieldHint = chosen ? "Pinned on Quick Map" : "";
         }
 
         private void PinReturn()
