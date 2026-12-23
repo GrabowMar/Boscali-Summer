@@ -235,7 +235,7 @@ internal static class MapBuilder
             var heights = new float[samples.Length];
             float invScale = info.span / 65535f;
             for (int i = 0; i < heights.Length; i++) heights[i] = samples[i] * invScale + info.floor;
-            floats = TerrainQuadtree.BuildNodes(heights, info.res, maxDepth);
+            floats = TerrainQuadtree.BuildNodes(heights, info.res, maxDepth, info.cell);
         }
         double nodesMs = nodesClock.Elapsed.TotalMilliseconds;
 
