@@ -310,7 +310,9 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         }
 
         // Anyone else flying on the game's AI without a target heads back to its flight.
-        Vec3 back = pkg.Flight != null ? pkg.Flight.Order.Point : new Vec3(m.TargetX, 0f, m.TargetZ);
+        // An assault escorting its transports has no flight order yet: its point is the map's centre.
+        Vec3 back = pkg.Flight == null ? new Vec3(m.TargetX, 0f, m.TargetZ)
+            : pkg.Flight.Order.PaceMps > 0f ? pkg.Flight.Order.Point : new Vec3(m.X, 0f, m.Z);
         destination = new GlobalPosition(back.X, TerrainProbe.GroundY(back) + m.AltitudeM, back.Z);
         return true;
     }
