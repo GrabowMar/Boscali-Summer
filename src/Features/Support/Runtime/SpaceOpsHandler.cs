@@ -885,7 +885,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
                     activeSweeps.RemoveAt(i);
                     if (!s.IsAi && s.Side == WarState.LocalSide)
                         ops.BroadcastFeedback(s.Side, 0, null,
-                            $"Our satellite left the area, {(s.MoversOnly ? "GMTI track" : "orbital scan")} ended", isAi: false, HudTone.Caution);
+                            // Not "the satellite left": a followed convoy can also drive out from under it.
+                            $"Our {(s.MoversOnly ? "GMTI track" : "orbital scan")} ended, the area is out of satellite coverage", isAi: false, HudTone.Caution);
                     continue;
                 }
             }
