@@ -594,7 +594,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             }
             if (!deployed && garrisons.TryOccupyNearbyBuilding(dropLocal, 120f, m.OwnerHq))
                 deployed = true;
-            if (garrisons.TryDeployEncampment(dropLocal, m.OwnerHq, nearestAny, TroopDeploymentMath.DefaultSquadSize, 1))
+            if (!deployed && garrisons.TryDeployEncampment(dropLocal, m.OwnerHq, nearestAny, TroopDeploymentMath.DefaultSquadSize, 1))
                 deployed = true;
         }
         else
