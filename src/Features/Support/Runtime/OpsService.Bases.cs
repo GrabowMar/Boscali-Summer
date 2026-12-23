@@ -1845,7 +1845,8 @@ internal sealed partial class OpsService
             // Nothing is bought on lost ground; a base with nothing left standing there goes, to be founded again.
             if (OpsPlanner.EnemyHeld(zones, side, b.X, b.Z))
             {
-                if (!b.Modules.Exists(m => m.State == ModuleStanding)) { AbandonAiBase(b); changed = true; }
+                // A truck out on a mission or driving home still counts: only one not yet built does not.
+                if (!b.Modules.Exists(m => m.State != ModuleLost && (m.State != ModuleEnRoute || m.ReturnAt > 0f))) { AbandonAiBase(b); changed = true; }
                 continue;
             }
             bool busy = false;
