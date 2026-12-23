@@ -330,6 +330,8 @@ internal sealed class WarContract
     public WarContractStatus Status { get; set; }
     public ulong AcceptedByPlayerId { get; set; }
     public string AcceptedByName { get; set; }
+    /// <summary>Server only: a convoy drove this escort's road. Not saved, a load waits for the next one.</summary>
+    public bool Escorted { get; set; }
 
     public WarContract(int id, byte side, WarContractKind kind, int targetZoneId, int targetFrontId, int targetLinkId,
         string sourceTag, string title, string detail, string targetName, float x, float z, float radiusM,

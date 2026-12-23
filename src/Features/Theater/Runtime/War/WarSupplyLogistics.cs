@@ -156,6 +156,8 @@ internal sealed class WarSupplyLogistics
                 continue;
             }
 
+            MarkEscorted(model, c.LinkId, c.Side);
+
             int targetIdx = Math.Clamp(c.WaypointIndex, 0, c.Path.Length - 1);
             (float tx, float tz) = c.Path[targetIdx]; GlobalPosition pos = lead.GlobalPosition();
             float movedX = pos.x - c.ProgressX, movedZ = pos.z - c.ProgressZ;
@@ -203,6 +205,18 @@ internal sealed class WarSupplyLogistics
                     else gv.UnitCommand.SetDestination(snapped, false);
                 }
             }
+        }
+    }
+
+    // An escort pays only if a convoy really drove its road.
+    private static void MarkEscorted(WarModel model, int linkId, byte side)
+    {
+        for (int i = 0; i < model.Contracts.Count; i++)
+        {
+            WarContract c = model.Contracts[i];
+            if (c.Status != WarContractStatus.Active || c.Kind != WarContractKind.ConvoyEscort ||
+                c.TargetLinkId != linkId || c.Side != side) continue;
+            c.Escorted = true;
         }
     }
 

@@ -687,8 +687,8 @@ internal static class WarTheaterRules
     /// <summary>The least time a pilot has on a contract from the moment of accepting it.</summary>
     public const float AcceptedContractSeconds = 480f;
 
-    /// <summary>Both ends of the contract's road are still its side's.</summary>
-    public static bool IsRoadHeld(WarModel m, WarContract c) => m.TryGetLink(c.TargetLinkId, out Link l) &&
+    /// <summary>An escort pays when a convoy drove its road and both ends are still its side's.</summary>
+    public static bool IsEscortEarned(WarModel m, WarContract c) => c.Escorted && m.TryGetLink(c.TargetLinkId, out Link l) &&
         m.TryGetZone(l.ZoneA, out Zone a) && a.Owner == c.Side && m.TryGetZone(l.ZoneB, out Zone b) && b.Owner == c.Side;
 
     public static void TickContracts(WarModel model)

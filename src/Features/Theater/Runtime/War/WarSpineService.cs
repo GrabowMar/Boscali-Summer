@@ -1568,13 +1568,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         model.MarkDirty();
     }
 
-    // Accepted contracts whose time ran out: an escort whose road was left alone pays, the rest just end.
+    // Accepted contracts whose time ran out: an escort that saw its convoy through pays, the rest just end.
     private void SettleLapsedContracts()
     {
         for (int i = 0; i < model.LapsedContracts.Count; i++)
         {
             WarContract c = model.LapsedContracts[i];
-            if (c.Kind == WarContractKind.ConvoyEscort && WarTheaterRules.IsRoadHeld(model, c))
+            if (c.Kind == WarContractKind.ConvoyEscort && WarTheaterRules.IsEscortEarned(model, c))
             {
                 model.UpsertContract(c); // back on the board for the few seconds a finished contract shows
                 PayAcceptedContract(c);
