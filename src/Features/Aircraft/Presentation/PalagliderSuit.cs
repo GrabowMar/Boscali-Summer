@@ -74,7 +74,7 @@ internal sealed class PalagliderSuit : MonoBehaviour
     private Mesh pack;
     private AudioSource wind, roar, flutter, lines, once, vario;
     private float seat, tilt, steps, beepAt;
-    private bool inside, cracked;
+    private bool inside, cracked, dead;
 
     internal static PalagliderSuit Build(PalagliderJumper jumper, Aircraft trike)
     {
@@ -135,6 +135,12 @@ internal sealed class PalagliderSuit : MonoBehaviour
         float dt = Time.deltaTime;
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
         if (dt <= 0f || cam == null) return;
+        if (!dead && jumper.Pilot.animationState == PilotDismounted.PilotState.dead)
+        {
+            dead = true;
+            frame.gameObject.SetActive(false); // the game's death animation lays its pilot down, this figure cannot
+            jumper.ShowVanillaPilot();
+        }
         WingsuitFlight flight = jumper.Flight;
         Vector3 air = jumper.Air;
         bool down = jumper.DownFor >= 0f, own = jumper.Inside;
@@ -148,16 +154,21 @@ internal sealed class PalagliderSuit : MonoBehaviour
         if (away > Detail && Time.frameCount % 8 != 0) return;
 
         float t = flight.Airborne, open = flight.Open;
-        float belly = Mathf.Lerp(seat, 90f - flight.Nose(air) * Mathf.Rad2Deg, WingsuitFlight.Smooth(.25f, 1.4f, t));
-        float turned = Mathf.Lerp(belly, 0f, down ? 1f : WingsuitFlight.Smooth(.25f, .65f, open));
-        tilt = t < .1f ? turned : Mathf.Lerp(tilt, turned, 1f - Mathf.Exp(-dt / .08f));
-        frame.localRotation = Quaternion.Euler(tilt, 0f, 0f);
-        Head(own ? cam.transform.rotation : transform.rotation * Quaternion.Euler(12f, 0f, 0f));
-        for (int k = 0; k < 2; k++) Limbs(k, flight, t, open, down, air.sqrMagnitude, dt);
-        Wings(Mathf.Clamp01(air.magnitude / 24f) * flight.Spread, down ? 0f : air.magnitude, open);
+        if (!dead)
+        {
+            float belly = Mathf.Lerp(seat, 90f - flight.Nose(air) * Mathf.Rad2Deg, WingsuitFlight.Smooth(.25f, 1.4f, t));
+            float turned = Mathf.Lerp(belly, 0f, down ? 1f : WingsuitFlight.Smooth(.25f, .65f, open));
+            tilt = t < .1f ? turned : Mathf.Lerp(tilt, turned, 1f - Mathf.Exp(-dt / .08f));
+            frame.localRotation = Quaternion.Euler(tilt, 0f, 0f);
+            Head(own ? cam.transform.rotation : transform.rotation * Quaternion.Euler(12f, 0f, 0f));
+            for (int k = 0; k < 2; k++) Limbs(k, flight, t, open, down, air.sqrMagnitude, dt);
+            Wings(Mathf.Clamp01(air.magnitude / 24f) * flight.Spread, down ? 0f : air.magnitude, open);
+        }
 
         if (canopy == null) return;
-        if (down)
+        // Killed in the air, the canopy stays: a rag streaming above the falling body until it is down.
+        if (dead) open = Mathf.Min(open, .45f);
+        if (down && !(dead && open > 0f && jumper.Pilot.radarAlt >= 20f))
         {
             if (open > .3f && jumper.Pilot.radarAlt < 20f) canopy.Drop(Under());
             else Destroy(canopy.gameObject);
