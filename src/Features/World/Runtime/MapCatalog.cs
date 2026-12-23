@@ -11,6 +11,7 @@ using NuclearOption.SceneLoading;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.World.Domain;
 using Object = UnityEngine.Object;
 
@@ -351,7 +352,7 @@ internal static class MapCatalog
             {
                 Plugin.Logger?.LogError("[Maps] The modes of " + manifest.displayName + " could not be read: " + error.Message);
             }
-        return new MapEntry { Manifest = manifest, Hash = manifest.bundleHash, Details = details, Card = card, Modes = modes.Where(m => m != null && !string.IsNullOrEmpty(m.name)).ToArray() };
+        return new MapEntry { Manifest = manifest, Hash = manifest.bundleHash, Details = details, Card = card, Modes = modes.Where(m => m != null && GameModes.Offers(m.name)).ToArray() };
     }
 
     private static Sprite ChartSprite(MapEntry entry)

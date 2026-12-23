@@ -35,7 +35,6 @@ Choose **Boscali Summer** in the mission picker. Start with **Free Flight** over
 | --- | --- |
 | **WarBox** | Fly sorties as the front moves and factories replace losses. |
 | **Fuzzball** | Race to 75 kills in 20 minutes. Both teams fly the same aircraft. |
-| **Heavyweight** | Deliver cargo, then swap sides and intercept the next run. |
 
 If prompted, choose **Enable Available Systems** for the full experience or **Battlefield Off / Immersion Only** to keep the original battlefield.
 
@@ -75,10 +74,10 @@ The four land maps support **Free Flight** and **WarBox**. The fifth, **Clause N
 
 | Map | Mission to try |
 | --- | --- |
-| **Marisol Islands** | **Naval War** brings two fleets into the channel between islands. |
-| **Hvitsund** | Defend Breen’s ice runway in **Slippery Slope**. |
-| **Ashkara** | Hold the Helios Array for eight minutes in **King of the Hill**. |
-| **Tassara** | Fly the desert cargo routes in **Heavyweight**. |
+| **Marisol Islands** | **WarBox** across the channel between the islands. |
+| **Hvitsund** | **WarBox** on the Arctic coast around Polaris Station. |
+| **Ashkara** | **WarBox** for the desert island and its Helios Array. |
+| **Tassara** | **Fuzzball** dogfights over the desert. |
 
 ## Wing and command
 
