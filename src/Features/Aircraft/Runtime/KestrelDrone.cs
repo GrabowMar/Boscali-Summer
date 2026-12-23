@@ -364,7 +364,8 @@ internal sealed class KestrelDrone : MonoBehaviour
     public void TickPiloted(bool parked = false)
     {
         if (!configured || !missile.IsServer || missile.disabled) return;
-        if (missile.timeSinceSpawn >= KestrelProfile.HardCap) { Remove(); return; }
+        // Not while parked: removing it would take the airframe out from under the pilot. It goes once handed back.
+        if (!parked && missile.timeSinceSpawn >= KestrelProfile.HardCap) { Remove(); return; }
         // Plan does not run under a pilot, so keep the HUD countdown moving.
         if (Phase == KestrelPhase.Station) StationLeft = KestrelProfile.StationLeft(Phase, Time.time - enteredOrbit, missile.timeSinceSpawn);
 
