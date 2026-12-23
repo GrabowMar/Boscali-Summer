@@ -98,13 +98,14 @@ internal sealed class GroundTw7Gait : MonoBehaviour
 
     [SerializeField] private GroundVehicle vehicle;
     [SerializeField] private Rigidbody body;
-    [SerializeField] private Transform pelvis, waist, head;
+    [SerializeField] private Transform pelvis, waist, head, sensor;
     [SerializeField] private Transform turret, shell, gun, launcher; // the donor's traverse pivot; our torso, arms, box
     [SerializeField] private Transform[] thighs, shins, feet, toes;  // [0] left, [1] right
     [SerializeField] private Transform[] cylinders, rods;            // knee L, knee R, lower leg L, lower leg R
     [SerializeField] private Vector3[] cylinderAxes, rodAxes;        // rest axis of each half toward the other, parent space
     [SerializeField] private Vector3 pelvisRest, waistRest;
     [SerializeField] private Vector3 gunRest, launcherRest;          // our arms and box in the turret's space
+    [SerializeField] private Vector3 sensorRest;                     // the eye on its head
     [SerializeField] private Quaternion[] toeRest;                   // toe plates against the hull
 
     private readonly Tw7Walker walker = new Tw7Walker();
@@ -117,7 +118,7 @@ internal sealed class GroundTw7Gait : MonoBehaviour
     internal static void Attach(GroundBuild build)
     {
         if (!build.HasArt) return;
-        Transform pelvis = build.Node("pelvis"), head = build.Node("sensor_head");
+        Transform pelvis = build.Node("pelvis"), head = build.Node("sensor_head"), sensor = build.Node("sensor");
         Transform shell = build.Node("turret"), gun = build.Node("gun"), launcher = build.Node("launcher");
         Transform turret = shell != null ? shell.parent : null; // the donor's pivot, on the waist BindArt made
         Transform[] thighs = Nodes(build, "thigh_L", "thigh_R"), shins = Nodes(build, "shin_L", "shin_R");
@@ -125,7 +126,7 @@ internal sealed class GroundTw7Gait : MonoBehaviour
         Transform[] cylinders = Nodes(build, "piston_knee_L", "piston_knee_R", "piston_toe_L", "piston_toe_R");
         Transform[] rods = Nodes(build, "piston_knee_L_rod", "piston_knee_R_rod", "piston_toe_L_rod", "piston_toe_R_rod");
         Rigidbody body = build.Prefab.GetComponent<Rigidbody>();
-        if (pelvis == null || head == null || turret == null || turret.GetComponent<Turret>() == null || gun == null ||
+        if (pelvis == null || head == null || sensor == null || turret == null || turret.GetComponent<Turret>() == null || gun == null ||
             launcher == null || thighs == null || shins == null || feet == null || toes == null || cylinders == null ||
             rods == null || body == null)
         {
@@ -147,6 +148,8 @@ internal sealed class GroundTw7Gait : MonoBehaviour
         gait.pelvis = pelvis;
         gait.waist = turret.parent;
         gait.head = head;
+        gait.sensor = sensor;
+        gait.sensorRest = sensor.localPosition;
         gait.turret = turret;
         gait.shell = shell;
         gait.gun = gun;
@@ -210,14 +213,13 @@ internal sealed class GroundTw7Gait : MonoBehaviour
         PoseLeg(1, pose.Right);
         for (int i = 0; i < cylinders.Length; i++) AimRam(i);
         PoseTorso(pose);
-        if (head != null)
-        {
-            // Keep the sensor head centered while player-controlled so the Gunner Optic on `sensor` stays steady.
-            if (UnitControlState.ControlledUnit == vehicle)
-                head.localRotation = Quaternion.RotateTowards(head.localRotation, Quaternion.identity, 180f * dt);
-            else
-                head.localRotation = Quaternion.Euler(0f, ScanDeg * Mathf.Sin(clock * Tau / ScanPeriod), 0f);
-        }
+        // Keep the sensor head centered while player-controlled so the Gunner Optic on `sensor` stays steady.
+        if (UnitControlState.ControlledUnit == vehicle)
+            head.localRotation = Quaternion.RotateTowards(head.localRotation, Quaternion.identity, 180f * dt);
+        else
+            head.localRotation = Quaternion.Euler(0f, ScanDeg * Mathf.Sin(clock * Tau / ScanPeriod), 0f);
+        // The gunner's sight and the detector look from `sensor`: it stays put on the turret while the head leans.
+        sensor.position = turret.TransformPoint(head.localPosition + head.localRotation * sensorRest);
     }
 
     private void PoseLeg(int side, in Tw7Leg leg)
