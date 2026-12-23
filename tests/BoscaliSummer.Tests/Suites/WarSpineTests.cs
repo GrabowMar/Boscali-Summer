@@ -1321,6 +1321,21 @@ internal static class WarSpineTests
             TestRunner.AssertNear(side.Economy.IncomePerMin, side.Economy.NetCashflowPerMin, 1e-5f, "net is what comes in");
         });
 
+        TestRunner.Run("Destroying a side's last factory building never raises its production", () =>
+        {
+            var prod = new WarSideCategoryState();
+            WarCategoryProduction.CountFactories(prod, intact: 0, damaged: 0, factoryZones: 5);
+            TestRunner.AssertEqual(5, prod.IntactFactories, "no factory buildings on the map: the zones produce");
+            WarCategoryProduction.CountFactories(prod, intact: 2, damaged: 0, factoryZones: 5);
+            WarCategoryProduction.CountFactories(prod, intact: 1, damaged: 0, factoryZones: 5);
+            TestRunner.AssertEqual(1, prod.DamagedFactories, "a destroyed building counts as damaged");
+            WarCategoryProduction.CountFactories(prod, intact: 0, damaged: 0, factoryZones: 5);
+            TestRunner.AssertEqual(1, prod.IntactFactories, "one line survives, not one per zone");
+            TestRunner.AssertEqual(2, prod.DamagedFactories, "both are down");
+            WarCategoryProduction.CountFactories(prod, intact: 0, damaged: 0, factoryZones: 0);
+            TestRunner.AssertEqual(0, prod.IntactFactories, "nothing left to produce with");
+        });
+
         TestRunner.Run("A hunt contract marks the launcher that gave itself away, else only the sector it hits", () =>
         {
             WarContract Hunt(float x, float z)

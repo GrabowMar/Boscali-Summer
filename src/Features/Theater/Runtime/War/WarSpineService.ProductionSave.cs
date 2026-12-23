@@ -269,6 +269,7 @@ internal sealed partial class WarSpineService
                 ["side"] = st.Side,
                 ["points"] = pts,
                 ["synthetic"] = st.Production.SyntheticCapacity,
+                ["factories"] = st.Production.PeakFactories,
                 ["activeFocus"] = st.Focus.ActiveFocusId,
                 ["activeElapsed"] = st.Focus.ActiveElapsedSec,
                 ["completedMask"] = st.Focus.CompletedMask.ToString(CultureInfo.InvariantCulture),
@@ -306,6 +307,7 @@ internal sealed partial class WarSpineService
 
             if (TryCycleNumber(row["synthetic"], out float synth) && synth >= 0f)
                 st.Production.SyntheticCapacity = synth;
+            st.Production.PeakFactories = Math.Max(0, (int?)row["factories"] ?? 0);
 
             st.Focus.ActiveFocusId = Math.Clamp((int?)row["activeFocus"] ?? 0, 0, WarFocusTree.FocusCountPerSide);
             if (TryCycleNumber(row["activeElapsed"], out float elapsed) && elapsed >= 0f)

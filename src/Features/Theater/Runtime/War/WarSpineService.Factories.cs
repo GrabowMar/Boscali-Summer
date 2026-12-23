@@ -1080,17 +1080,8 @@ internal sealed partial class WarSpineService
             WarSideCategoryState prod = sideState.Production;
             WarSideEconomyState econ = sideState.Economy;
 
-            if (factoryCountScratch.TryGetValue(side, out var counts))
-            {
-                prod.IntactFactories = counts.Intact;
-                prod.DamagedFactories = counts.Damaged;
-            }
-            else
-            {
-                int zoneFacs = CountSideFactoryZones(side);
-                prod.IntactFactories = zoneFacs;
-                prod.DamagedFactories = 0;
-            }
+            factoryCountScratch.TryGetValue(side, out var counts);
+            WarCategoryProduction.CountFactories(prod, counts.Intact, counts.Damaged, CountSideFactoryZones(side));
 
             List<UnitDefinition>[] buckets;
             if (!nextCatalogScanAtBySide.TryGetValue(side, out float dueAt) || now >= dueAt || !unlockedBySide.ContainsKey(side))
