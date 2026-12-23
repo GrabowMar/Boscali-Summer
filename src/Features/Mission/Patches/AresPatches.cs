@@ -204,6 +204,15 @@ internal static class AresEditorPatches
     [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.ShowJoinMenu))]
     private static void JoinMenu() => Leave();
 
+    // Pause menu and mission result. A prefix, so the game minimizes the map that ReturnCamera opens.
+    // Not while the host drives a unit: pausing then must not drop the editor and the orbit of their aircraft.
+    [HarmonyPrefix, HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.PauseGame))]
+    private static void Pause()
+    {
+        try { if (AresEditor.Active != null && !AresEditor.Active.Away) AresEditor.Active.Shut(returnCamera: true); }
+        catch (Exception e) { PatchGuard.Report("Mission.AresEditorPause", e); }
+    }
+
     private static void Leave()
     {
         try { if (AresEditor.Active != null) AresEditor.Active.Shut(returnCamera: false); }

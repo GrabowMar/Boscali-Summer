@@ -117,6 +117,9 @@ internal sealed class AresEditor : MonoBehaviour, ISceneService
         if (!host.CanUse || cam == null || (GameManager.gameState != GameState.SinglePlayer && GameManager.gameState != GameState.Multiplayer))
             return host.Say("The live editor needs a running mission on the host.");
         if (OnFootState.Active) return host.Say("You are on foot. Get back into an aircraft first.");
+        if (NuclearOption.UI.LeaderboardMenu.IsOpen() || cam.currentState == cam.selectionState) return host.Say("Close the menu first.");
+        if (!UnitControlState.Available && AresHost.LocalAircraft(out Aircraft flown) && !flown.disabled && !flown.IsLanded())
+            return host.Say("Land first: unit control is off, so nothing would fly your aircraft.");
         screen ??= new AresScreen(this, host, tabs, transform);
         if (host.Armed) host.CancelPick();
         if (MiscWindow.Active != null) MiscWindow.Active.Close();
@@ -134,7 +137,7 @@ internal sealed class AresEditor : MonoBehaviour, ISceneService
             Vector3 ahead = MissionUnitOps.Flat(mine.transform.forward);
             view.Put(cam.transform, mine.transform.position - ahead * 160f + Vector3.up * 70f, Quaternion.LookRotation(ahead).eulerAngles.y, 18f);
         }
-        return host.Say("LIVE EDITOR. " + (mine != null ? "Your aircraft holds an orbit meanwhile." : ""));
+        return host.Say("LIVE EDITOR. " + (mine != null && UnitControlState.Available ? "Your aircraft holds an orbit meanwhile." : ""));
     }
 
     internal void Shut(bool returnCamera)
@@ -148,7 +151,9 @@ internal sealed class AresEditor : MonoBehaviour, ISceneService
         Hover = null;
         UnitControlState.HoldHomeAircraft(false);
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
-        if (returnCamera && cam != null && cam.currentState == view) ReturnCamera(cam);
+        if (cam == null || cam.currentState != view) return;
+        if (returnCamera) ReturnCamera(cam);
+        else cam.SwitchState(cam.freeState);   // nobody steers the editor camera any more
     }
 
     private static void ReturnCamera(CameraStateManager cam)
@@ -198,6 +203,12 @@ internal sealed class AresEditor : MonoBehaviour, ISceneService
         {
             if (cam.followingUnit != null) cam.SetFollowingUnit(null);
             cam.SwitchState(view);
+        }
+        // The mission ended while a unit was driven: the result screen must not get the editor back.
+        if (NuclearOption.UI.LeaderboardMenu.IsOpen())
+        {
+            Shut(returnCamera: true);
+            return;
         }
         GameManager.flightControlsEnabled = false;
         PauseKey.Hold(Owner, true);

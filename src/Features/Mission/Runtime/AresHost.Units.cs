@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
@@ -11,6 +13,7 @@ internal sealed partial class AresHost
     {
         public Rigidbody[] Bodies;
         public bool[] Kinematic;
+        public bool Held, HeldByPlayer;
     }
 
     private readonly Dictionary<Unit, Frozen> frozen = new Dictionary<Unit, Frozen>();
@@ -25,6 +28,9 @@ internal sealed partial class AresHost
         Aircraft mine = spawner == null ? null : SpawnAircraft(spawner, definition, position, rotation, hq,
             "ARES:pilot:" + Guid.NewGuid().ToString("N").Substring(0, 8), player, velocity, loadout, fuel);
         Say(mine != null ? "YOU HAVE CONTROL of the " + (definition.unitName ?? "aircraft").ToUpperInvariant() + "." : "The game refused the seat.");
+        if (mine == null || !EditorOpen) yield break;
+        yield return null;   // the player gets the new aircraft, then the editor's orbit hold moves to it
+        if (EditorOpen) UnitControlState.HoldHomeAircraft(true);
     }
 
     private static bool RepairUnit(Unit unit)
@@ -200,10 +206,16 @@ internal sealed partial class AresHost
         }
         else if (unit is GroundVehicle vehicle)
         {
+            state.Held = vehicle.GetHoldPosition();
+            state.HeldByPlayer = vehicle.GetHoldOrderedByPlayer();
             vehicle.StopImmediately();
             vehicle.SetHoldPosition(true);
         }
-        else if (unit is Ship ship) ship.SetHoldPosition(true);
+        else if (unit is Ship ship)
+        {
+            state.Held = ship.holdPosition;
+            ship.SetHoldPosition(true);
+        }
         else return false;
         frozen[unit] = state;
         return true;
@@ -220,8 +232,15 @@ internal sealed partial class AresHost
                     if (state.Bodies[i] != null) state.Bodies[i].isKinematic = state.Kinematic[i];
             if (!aircraft.disabled && aircraft.Player == null) MissionUnitOps.WakeAi(aircraft);
         }
-        else if (unit is GroundVehicle vehicle) vehicle.SetHoldPosition(false);
-        else if (unit is Ship ship) ship.SetHoldPosition(false);
+        else
+        {
+            // Back to how it was, unless an order given during the stop has changed it since.
+            AresRoute<Leg> route = RouteOf(unit);
+            bool hold = state.Held || (route != null && route.Done);
+            if (unit is GroundVehicle vehicle && vehicle.GetHoldPosition()) vehicle.SetHoldPosition(hold, state.HeldByPlayer);
+            else if (unit is Ship ship && ship.holdPosition) ship.SetHoldPosition(hold);
+            Resend(unit);   // the freeze dropped the path of an order still under way
+        }
         return true;
     }
 
