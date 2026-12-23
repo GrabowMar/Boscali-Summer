@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using UnityEngine;
-using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -166,7 +165,6 @@ internal static class AircraftTuning
     {
         var r = new TuningReadout { Burn = 1f, PowerChargeRate = 1f };
         if (aircraft == null) return r;
-        ids = TuningRules.ForPilot(ids, GameAccess.IsServer());
 
         float thrust = TuningRules.Multiplier(ids, TuningChannel.Thrust);
         float reheat = TuningRules.Multiplier(ids, TuningChannel.Reheat);

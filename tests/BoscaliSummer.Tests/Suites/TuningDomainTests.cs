@@ -96,8 +96,6 @@ internal static class TuningDomainTests
             TestRunner.AssertNear(0.70f, TuningRules.Multiplier(stealthEw, TuningChannel.Rcs), 1e-5f, "rcs");
             TestRunner.AssertNear(1.35f, TuningRules.Multiplier(stealthEw, TuningChannel.PowerCap), 1e-5f, "power cap");
             TestRunner.AssertNear(1.24f, TuningRules.Multiplier(stealthEw, TuningChannel.AoaLimiter), 1e-5f, "aoa");
-            TestRunner.Assert(TuningRules.ForPilot(stealthEw, true) == stealthEw, "the host keeps the coating");
-            TestRunner.AssertEqual("CAP+AOA", string.Join("+", TuningRules.ForPilot(stealthEw, false)), "a joined pilot flies without it");
         });
 
         TestRunner.Run("Setups round-trip legacy 6-pt and new 8-pt config strings and reject bad entries", () =>

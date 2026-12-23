@@ -92,10 +92,9 @@ internal sealed class CockpitControlsSettings
             "Opens the Boscali interaction menu. Rebindable in F1 (Autopilot > AceRadialKey).",
             onPrompt: true);
         ChaffKey = autopilot.Key("ChaffKey", KeyCode.None,
-            "Keyboard key that pops one chaff salvo (default None; use the countermeasure button or the interaction menu instead). " +
-            "Host only: a pilot who joins a server has no chaff.",
+            "Keyboard key that pops one chaff salvo (default None; use the countermeasure button or the interaction menu instead).",
             MfdStrings.Settings.ChaffKey,
-            "Pops chaff directly, whatever countermeasure is selected. Leave unbound to share the flare key. Host only: joined pilots have no chaff.",
+            "Pops chaff directly, whatever countermeasure is selected. Leave unbound to share the flare key.",
             onPrompt: true);
         CinematicCamera = autopilot.Toggle("CinematicCamera", true,
             "When on (default), Switch View cycles cockpit, external, cinematic. When off, the cinematic camera is skipped and external returns to the cockpit. " +
