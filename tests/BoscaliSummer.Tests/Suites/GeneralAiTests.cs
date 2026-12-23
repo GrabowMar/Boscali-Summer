@@ -260,6 +260,23 @@ internal static class GeneralAiTests
             }
         });
 
+        TestRunner.Run("a player who leaves the seat leaves no group in a garrison or holding its fire", () =>
+        {
+            var war = new Skirmish();
+            war.Staff.SetPlayerSeated(1, true);
+            BattleGroup garrison = war.Raise(1, -900f, 0f), mute = war.Raise(1, -900f, 500f), post = war.Raise(1, -900f, 1000f);
+            (garrison.IsAutoAdopted, mute.IsAutoAdopted, post.IsAutoAdopted) = (false, false, true);
+            (garrison.Mission, garrison.FrontId, garrison.FrontSlotIndex, garrison.TargetZoneId) = (WarGroupMission.Garrison, 0, -1, 1);
+            (post.Mission, post.FrontId, post.FrontSlotIndex, post.TargetZoneId) = (WarGroupMission.Garrison, 0, -1, 1);
+            mute.Stance = WarGroupStance.HoldFire;
+            war.Pass(3f);
+            war.Staff.SetPlayerSeated(1, false);
+            war.Pass(3f);
+            TestRunner.Assert(garrison.Mission != WarGroupMission.Garrison, "the garrison is the staff's again");
+            TestRunner.AssertEqual(WarGroupStance.Balanced, mute.Stance, "fire is free");
+            TestRunner.AssertEqual(WarGroupMission.Garrison, post.Mission, "a mission's own garrison stays");
+        });
+
         TestRunner.Run("a breakthrough goes on past its town, any other front holds it", () =>
         {
             foreach (bool through in new[] { true, false })

@@ -611,8 +611,8 @@ internal sealed partial class WarGeneralAi
         return false;
     }
 
-    /// <summary>The player has left the seat: the stopped fronts go on.</summary>
-    private static void TakeOver(WarModel model, byte side)
+    /// <summary>The player has left the seat: the stopped fronts go on, and so do the groups the player had placed.</summary>
+    private void TakeOver(WarModel model, byte side)
     {
         for (int i = 0; i < model.Fronts.Count; i++)
         {
@@ -624,6 +624,15 @@ internal sealed partial class WarGeneralAi
             plan.Intent = WarIntent.Auto;
             front.Directive = plan;
             front.Posture = WarPosture.Hold;
+        }
+        for (int i = 0; i < model.Groups.Count; i++)
+        {
+            BattleGroup g = model.Groups[i];
+            if (g.Side != side || g.IsAutoAdopted) continue;
+            g.Stance = WarGroupStance.Balanced;
+            // The staff never calls a garrison out of a town of ours: from the reserve it can.
+            if (g.Mission == WarGroupMission.Garrison && WarAttackRules.IsCombat(g.Template))
+                Order(g, WarGroupMission.Reserve, 0, -1, g.TargetZoneId);
         }
     }
 }
