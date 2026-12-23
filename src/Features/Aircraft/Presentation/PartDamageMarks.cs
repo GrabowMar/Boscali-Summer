@@ -94,23 +94,33 @@ internal static class PartDamageMarks
         }
     }
 
-    // Where the silhouette is drawn within its sprite, 0..1. Bundle textures cannot be read directly, so read back a copy.
+    // A faint fill with a bright edge, drawn from a solid top-down icon, for an airframe with no schematic of its own.
+    internal static Sprite Schematic(Sprite icon)
+    {
+        const int N = 256, Edge = 3;
+        Color32[] solid = ReadBack(icon, N);
+        bool Inside(int x, int y) => x >= 0 && y >= 0 && x < N && y < N && solid[y * N + x].a >= 128;
+        var pixels = new Color32[N * N];
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            int x = i % N, y = i / N;
+            if (!Inside(x, y)) continue;
+            bool edge = !Inside(x - Edge, y) || !Inside(x + Edge, y) || !Inside(x, y - Edge) || !Inside(x, y + Edge);
+            pixels[i] = new Color32(255, 255, 255, (byte)(edge ? 230 : 45));
+        }
+        var texture = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontUnloadUnusedAsset };
+        texture.SetPixels32(pixels);
+        texture.Apply();
+        Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, N, N), new Vector2(.5f, .5f), 100f);
+        sprite.hideFlags = HideFlags.DontUnloadUnusedAsset;
+        return sprite;
+    }
+
+    // Where the silhouette is drawn within its sprite, 0..1.
     private static Rect Drawn(Sprite sprite)
     {
         const int N = 128;
-        Texture2D texture = sprite.texture;
-        Rect source = sprite.textureRect;
-        RenderTexture target = RenderTexture.GetTemporary(N, N, 0, RenderTextureFormat.ARGB32);
-        RenderTexture previous = RenderTexture.active;
-        Graphics.Blit(texture, target, new Vector2(source.width / texture.width, source.height / texture.height),
-            new Vector2(source.x / texture.width, source.y / texture.height));
-        RenderTexture.active = target;
-        var copy = new Texture2D(N, N, TextureFormat.RGBA32, false);
-        copy.ReadPixels(new Rect(0f, 0f, N, N), 0, 0);
-        RenderTexture.active = previous;
-        RenderTexture.ReleaseTemporary(target);
-        Color32[] pixels = copy.GetPixels32();
-        Object.Destroy(copy);
+        Color32[] pixels = ReadBack(sprite, N);
         int x0 = N, y0 = N, x1 = -1, y1 = -1;
         for (int i = 0; i < pixels.Length; i++)
         {
@@ -119,6 +129,25 @@ internal static class PartDamageMarks
             y0 = Mathf.Min(y0, i / N); y1 = Mathf.Max(y1, i / N);
         }
         return x1 < x0 ? new Rect(0f, 0f, 1f, 1f) : Rect.MinMaxRect(x0 / (float)N, y0 / (float)N, (x1 + 1) / (float)N, (y1 + 1) / (float)N);
+    }
+
+    // Bundle textures cannot be read directly: draw the sprite into a target and read that.
+    private static Color32[] ReadBack(Sprite sprite, int size)
+    {
+        Texture2D texture = sprite.texture;
+        Rect source = sprite.textureRect;
+        RenderTexture target = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32);
+        RenderTexture previous = RenderTexture.active;
+        Graphics.Blit(texture, target, new Vector2(source.width / texture.width, source.height / texture.height),
+            new Vector2(source.x / texture.width, source.y / texture.height));
+        RenderTexture.active = target;
+        var copy = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        copy.ReadPixels(new Rect(0f, 0f, size, size), 0, 0);
+        RenderTexture.active = previous;
+        RenderTexture.ReleaseTemporary(target);
+        Color32[] pixels = copy.GetPixels32();
+        Object.Destroy(copy);
+        return pixels;
     }
 
     private static Sprite Spot()
