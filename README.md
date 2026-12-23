@@ -61,7 +61,7 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 
 ![The eight-engine Groza and a staged display of Vanguard equipment.](media/readme/vanguard.webp)
 
-Vanguard adds escort drones, cargo gliders, and the Skywell airborne service platform.
+Vanguard adds escort drones, cargo gliders, and the Skywell airborne service platform. The **DLV-2 Sokolnik** truck launches the drones from a sealed box, and you fly them from the first moment. At sea, the **Fathom** submarine dives by herself and fires ballistic missiles from under water.
 
 On the aircraft screen, drag to turn the aircraft and click a weapon station along the bottom to arm it. To use the game’s own menu instead, switch off **New aircraft screen** under **SET > THIS PILOT > PANELS > HANGAR**, or click **Classic** in the top right corner to see it just once.
 
@@ -121,7 +121,7 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 
 ![A supercell and a storm at sunset.](media/readme/weather.webp)
 
-**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends or take on Fallen Ace, Hell’s Army, and Gigafly solo. Hosts can also spawn units with **ARES** when the mission allows it.
+**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends, take on Fallen Ace, Hell’s Army, and Gigafly solo, or chase a sleigh to the North Pole and hold out for eight rounds. Hosts can also spawn units with **ARES** when the mission allows it.
 
 ![Kaiju, Fallen Ace, Hell’s Army, and Gigafly in four separate encounters.](media/readme/anomalies.webp)
 
