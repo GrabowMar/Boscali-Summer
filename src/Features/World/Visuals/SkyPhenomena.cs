@@ -43,7 +43,7 @@ internal sealed class SkyPhenomena
         root.transform.SetPositionAndRotation(camera.transform.position, Quaternion.identity);
 
         float shimmer = 0.92f + 0.08f * Mathf.Sin(realTime * 0.13f) * Mathf.Sin(realTime * 0.31f + 1.3f);
-        auroraMaterial.SetFloat(IntensityId, 2f * AuroraLevel * shimmer);
+        auroraMaterial.SetFloat(IntensityId, 0.9f * AuroraLevel * shimmer);
         spriteMaterial.SetFloat(IntensityId, 2.5f * night);
         if (AuroraLevel > 0.001f) EmitAurora(AuroraMax); // the whole curtain, faint at first: a few lone rays look like falling flares
     }
@@ -112,7 +112,7 @@ internal sealed class SkyPhenomena
 
             Vector3 dir = new Vector3(Mathf.Sin(az) * Mathf.Cos(midEl), Mathf.Sin(midEl), Mathf.Cos(az) * Mathf.Cos(midEl));
             float height = 2f * Shell * Mathf.Tan(tallDeg * 0.5f * Mathf.Deg2Rad);
-            float width = Shell * WeatherMath.HashRange(seed, 44, n, 0, 0.03f, 0.065f); // wide enough to overlap into a curtain
+            float width = Shell * WeatherMath.HashRange(seed, 44, n, 0, 0.012f, 0.028f);
             float green = WeatherMath.HashRange(seed, 45, n, 0, 0.75f, 1f);
             var p = new ParticleSystem.EmitParams
             {
