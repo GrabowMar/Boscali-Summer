@@ -2974,8 +2974,14 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             GeneralSeatState seat = commands.GetOrCreateSeat(side);
             if (!seat.HasPlayerSeat || FindFactionPlayer(side, seat.HolderPlayerId) != null) continue;
-            commands.ReleaseSeat(side, seat.HolderPlayerId, true, generalAi);
+            string holder = seat.HolderName; // releasing the seat clears it
+            WarOrderResult released = commands.ReleaseSeat(side, seat.HolderPlayerId, true, generalAi);
             model.MarkDirty();
+            if (!released.Accepted || side != GetLocalSide()) continue;
+            // Held fronts start moving again now, so say why.
+            string news = holder + " left the command seat. Our AI general resumes command.";
+            WarState.RecordCausalFeedback(news, model.GameTime);
+            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, news, null);
         }
     }
 
