@@ -390,9 +390,14 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
             propulsion.swivelLimit = remoteSwivelLimit;
     }
 
+    // What the host last reported to a joined player.
+    internal int HostMode = -1, HostDrive = -1;
+
+    internal bool CanFoldDeck => OnGround && (aircraft == null || aircraft.speed <= 2.5f);
+
     internal void SetRequestMode(Rh68FlightRequestMode mode, bool announce = true)
     {
-        if (mode == Rh68FlightRequestMode.DeckFold && (!OnGround || (aircraft != null && aircraft.speed > 2.5f)))
+        if (mode == Rh68FlightRequestMode.DeckFold && !CanFoldDeck)
         {
             if (announce && GameManager.IsLocalAircraft(aircraft))
                 Rh68Control.Say("BLADE FOLD BLOCKED: GROUND ONLY (STOPPED)");
