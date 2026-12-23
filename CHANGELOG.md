@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to aircraft, airfields, the war and multiplayer. Much of it has only had light testing, so expect rough edges.
+A new gunship, a missile submarine, a drone truck, a remade Fuzzball, autosave, a wider V map and many fixes to aircraft, airfields, the war and multiplayer. Much of it has only had light testing, so expect rough edges.
 
-### New aircraft
+### New aircraft, ship and truck
 
 - **VX-77 Stargazer** — a two-seat tilt-pod gunship with vertical take-off and landing, about 225 m/s, a 30 mm chin gun, weapon bays and a belly railgun that drops once the wheels are up. Players only for now: AI pilots and factions do not use it.
+- **Fathom class submarine** — a new ship for the mission editor and ARES. She dives by herself where the sea is deep enough, cannot be seen there, and fires ten Piledriver ballistic missiles from under water once a mission has escalated far enough for strategic strikes. Hit her and she has to come up.
+- **DLV-2 Sokolnik** — a six-axle truck with one sealed launch box. It holds one **Hammerhead**, one **Manta**, two **Sakers** or four **Remoras**. Take control of the truck, stop on open ground and pick **LAUNCH** in the unit menu. You start in the dark: the box rises, the seal opens and you leave on rails, then you fly the drone. **LOAD** changes the drone; an empty box takes two minutes to refill. Call one to your FOB in **OPS**, or place it like any other ground vehicle.
 
 ### Aircraft
 
@@ -33,7 +35,8 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 
 - **Clouds** now hold still instead of drifting and boiling.
 - **Northern lights** fade in all together; they used to start as a few lone streaks that looked like falling flares.
-- **Christmas anomaly:** Santa is a normal, angry man now.
+- **Christmas anomaly:** Santa is a normal, angry man now. The North Pole battle has eight rounds instead of five, with Santa in rounds 4 and 8, and fallen elves drop health and ammo. The free refill between rounds is smaller. If you already beat him, that stays.
+- **Pilots on foot:** pilots who eject or climb out stand in a proper suit of their side, with arms that hang at their sides.
 - **Airfields:** AI planes slow for taxi corners, keep their distance in the queue, stay on the paving after landing and take off in the right direction.
 - **Mod maps:** planes no longer break their gear leaving shelters or on outer taxi corners, and blast fences and landing pads are clear of the taxi lanes.
 - **Helicopters** no longer land on or appear inside one standing on the pad.
@@ -135,12 +138,6 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 - **Palaglider** — a slow paramotor trike for sightseeing. The pilot can jump off, fly a wingsuit, open a canopy and walk away. Players only.
 - Every aircraft of the mod now shares one standard for interiors, damage, lights, hit shapes and engine sound. The **Skylark** and **Nightjar** have new cockpits, the **Shearwater** a new flight deck, and the **Groza** a railgun and a laser.
 
-### Drone launcher truck
-
-- **DLV-2 Sokolnik** — a six-axle truck with one sealed launch box. It holds one **Hammerhead**, one **Manta**, two **Sakers** or four **Remoras**.
-- Take control of the truck, stop on open ground and pick **LAUNCH** in the unit menu. You start in the dark: the box rises, the seal opens and you leave on rails, then you fly the drone. **LOAD** changes the drone; an empty box takes two minutes to refill.
-- Call one to your FOB in **OPS**, or place it like any other ground vehicle.
-
 ### New aircraft screen
 
 - The whole aircraft and loadout menu is remade in the style of the MFD. It opens one page at a time and leaves the aircraft in full view: drag to turn it (not inside a ship), use the wheel to zoom. Click the open page's tab again to put the page away. The weapon stations are still along the bottom, the airfield is on top and **Fly** is in the bottom right corner.
@@ -155,7 +152,6 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 
 - **Marisol Islands**, **Ashkara**, **Tassara** and **Hvitsund** are redrawn, with clear water, views below the sea and country beyond the border. Hvitsund is bigger and has an aircraft tunnel.
 - **Clause Nine** — a new map: open sea and one ship, with rooms to walk through, things to use aboard and a deck to fly from.
-- **Fathom class submarine** — a new ship for the mission editor and ARES. She dives by herself where the sea is deep enough, cannot be seen there, and fires ten Piledriver ballistic missiles from under water once a mission has escalated far enough for strategic strikes. Hit her and she has to come up.
 - **Christmas anomaly** on the <kbd>F7</kbd> page: chase the sleigh, then fight on foot at the North Pole.
 - Clouds are reworked and cost less. Lights glow in cloud only for real flames. All smoke, the game's own too, uses one new volumetric look.
 - **Contrails** are rewritten and cost almost no frame time. They form only in cold, high air (from about 7.5 km when it is moist, 9 km when it is dry), stay short in dry air and spread under overcast. They drift with the wind, are lit by the sun like the clouds and hide behind them. They no longer zig-zag, twist, pop or vanish when many aircraft fly at once.
