@@ -638,6 +638,8 @@ internal static class GameRefs
             typeof(NuclearOption.PhysicalHUD.PhysicalRPMGauge), nameof(NuclearOption.PhysicalHUD.PhysicalRPMGauge.Initialize), new[] { typeof(Aircraft) });
         public static readonly MethodInfo RpmGaugeInitialize = Reflect.TryMethod(
             typeof(RPMGauge), nameof(RPMGauge.Initialize), new[] { typeof(Aircraft) });
+        public static readonly MethodInfo EngineTelemetryStart = Reflect.TryMethod(
+            typeof(EngineTelemetry), "Start", Type.EmptyTypes);
         public static readonly MethodInfo SwashRotorCheckCollisions = Reflect.TryMethod(
             typeof(SwashRotor), nameof(SwashRotor.CheckCollisions), Type.EmptyTypes);
 
@@ -1631,6 +1633,7 @@ internal static class GameRefs
         Check(AircraftRefs.WeaponManagerSelectAiAircraftWeapons, "WeaponManager.SelectAIAircraftWeapons", missing);
         Check(AircraftRefs.PhysicalRpmGaugeInitialize, "PhysicalRPMGauge.Initialize", missing);
         Check(AircraftRefs.RpmGaugeInitialize, "RPMGauge.Initialize", missing);
+        Check(AircraftRefs.EngineTelemetryStart, "EngineTelemetry.Start", missing);
         Check(AircraftRefs.SwashRotorCheckCollisions, "SwashRotor.CheckCollisions", missing);
 
         CheckFieldType(GroundRefs.VehicleMobile, typeof(bool), "GroundVehicle.mobile", missing);

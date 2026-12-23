@@ -230,6 +230,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Ch56PresetDropdownPatch),
                 typeof(Ch56PhysicalRpmGaugePatch),
                 typeof(Ch56LegacyRpmGaugePatch),
+                typeof(Ch56EngineTelemetryPatch),
                 typeof(Ch56SwashRotorCheckCollisionsPatch),
                 typeof(Fs76SetComplexPhysicsPatch),
                 typeof(Fs76SpawnWeaponsPatch),
