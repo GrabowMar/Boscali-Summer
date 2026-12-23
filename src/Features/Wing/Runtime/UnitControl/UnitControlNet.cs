@@ -324,7 +324,11 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (!sender.TryGetPlayer<Player>(out Player player) || player == null) return;
 
         ulong senderId = PlayerIdentity.Of(player);
-        if (!requestThrottle.Allow(senderId, Time.unscaledTime, RequestThrottleSeconds))
+        // The pilot's game has already applied these, so a dropped one leaves host and pilot apart.
+        var action = (UnitControlNetAction)msg.Action;
+        bool applied = action == UnitControlNetAction.Release || action == UnitControlNetAction.SetFireControlTarget ||
+            action == UnitControlNetAction.ClearFireControlTarget || action == UnitControlNetAction.SetFireControlArc;
+        if (!requestThrottle.Allow(senderId, Time.unscaledTime, RequestThrottleSeconds, enforce: !applied))
             return;
 
         bool newlyRegistered = knownBoscaliPeers.Add(sender);
