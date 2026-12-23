@@ -14,12 +14,14 @@ internal enum UnitMenuItem : byte
     Cargo,
     Radar,
     FireMap,
+    Launch,
+    Load,
 }
 
 /// <summary>The unit radial: one ring holding only what this unit can do, clockwise from the top.</summary>
 internal static class UnitMenu
 {
-    public const int MaxItems = 9;
+    public const int MaxItems = 11;
 
     public static int Build(UnitHudSnapshot s, bool hasNextUnit, UnitMenuItem[] into)
     {
@@ -33,6 +35,11 @@ internal static class UnitMenu
         else if (s.CanDeployCargo) into[n++] = UnitMenuItem.Cargo;
         if (s.HasOnboardRadar) into[n++] = UnitMenuItem.Radar;
         if (s.FireControlMap.Supported) into[n++] = UnitMenuItem.FireMap;
+        if (s.CanLaunchDrone)
+        {
+            into[n++] = UnitMenuItem.Launch;
+            into[n++] = UnitMenuItem.Load;
+        }
 
         // Leaving always sits at the bottom, so it keeps its place and never neighbours VIEW.
         int bottom = (n + 1) / 2;

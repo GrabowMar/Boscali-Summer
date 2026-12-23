@@ -382,6 +382,16 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         if (gameMasterHold && GameManager.GetLocalAircraft(out Aircraft mine)) HomeAircraft.Begin(mine);
     }
 
+    public bool IsHeldBy(PersistentID id, NuclearOption.Networking.Player player) =>
+        id.IsValid && leaseBook.TryGetLeaseByUnit(id.Id, out UnitControlLease lease) && lease.PlayerId == PlayerIdOf(player);
+
+    public void ReturnHomeAircraft()
+    {
+        HoldHomeAircraft(false);
+        if (GameAccess.IsServer() && GameManager.GetLocalPlayer<NuclearOption.Networking.Player>(out NuclearOption.Networking.Player player) && player != null)
+            AircraftPossessionBridge.DetachAndReturnAircraftToAi(player.Aircraft, player);
+    }
+
     public void NotifyExternalControlEntered(string owner)
     {
         // Mutual exclusion with DronePilot: cleanly release surface possession without fighting cameras
@@ -998,6 +1008,8 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             case UnitMenuItem.Cargo: HandleDeployOrCargoAction(); break;
             case UnitMenuItem.Radar: HandleRadarEmconAction(); break;
             case UnitMenuItem.FireMap: ToggleFireControlMap(); break;
+            case UnitMenuItem.Launch: DroneRailState.Launch(localControlledUnit); break;
+            case UnitMenuItem.Load: DroneRailState.NextLoad(localControlledUnit); break;
             case UnitMenuItem.Leave: ReleaseControl("user"); break;
         }
     }
@@ -1787,6 +1799,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             Array deployables = GameRefs.GroundRefs.VehicleDeployableParts != null
                 ? GameRefs.GroundRefs.VehicleDeployableParts.GetValue(gv) as Array : null;
             snap.CanDeploy = deployables != null && deployables.Length > 0;
+            snap.CanLaunchDrone = DroneRailState.IsLauncher(gv);
         }
         else if (kind == UnitControlKind.Emplacement)
         {

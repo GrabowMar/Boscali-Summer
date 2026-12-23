@@ -174,7 +174,7 @@ internal static class AircraftPossessionBridge
         }
     }
 
-    private static void DetachAndReturnAircraftToAi(Aircraft oldAc, Player localPlayer)
+    internal static void DetachAndReturnAircraftToAi(Aircraft oldAc, Player localPlayer)
     {
         if (oldAc == null) return;
 

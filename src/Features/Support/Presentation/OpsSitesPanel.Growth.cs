@@ -309,9 +309,9 @@ internal sealed partial class OpsSitesPanel
         private readonly TMP_Text[] statIcons = new TMP_Text[3];
         private readonly TMP_Text[] statTexts = new TMP_Text[3];
         private readonly AvState[] statStates = new AvState[3];
-        private readonly AvControl focusBtn, siteBtn, reinforceBtn;
+        private readonly AvControl focusBtn, siteBtn, reinforceBtn, truckBtn;
         private AvState headerState = AvState.Inert;
-        private bool showDeployedLayout, showReinforce, armed;
+        private bool showDeployedLayout, showReinforce, showTruck, armed;
         private AvSlot lastSlot;
 
         public FobHeroOverview(RectTransform parent, OpsSitesPanel panel)
@@ -351,6 +351,10 @@ internal sealed partial class OpsSitesPanel
             reinforceBtn = AvControl.Make(Rect, new AvControl.Spec("REINFORCE", panel.OnReinforce, AvButtonStyle.Quiet, AvIcon.Refresh));
             reinforceBtn.SingleLine();
             reinforceBtn.gameObject.SetActive(false);
+            truckBtn = AvControl.Make(Rect, new AvControl.Spec("DLV-2", panel.OnDroneTruck, AvButtonStyle.Quiet, AvIcon.Drone));
+            truckBtn.SingleLine();
+            truckBtn.gameObject.SetActive(false);
+            AvTip.Set(truckBtn.Rect, "DLV-2 Sokolnik drone launcher: placed beside the FOB, one at a time. Take control of it and pick LAUNCH in the unit menu to fly its drone.");
 
             AvTip.Set(focusBtn.Rect, "Center the map on your deployed FOB.");
             Restyle();
@@ -385,6 +389,8 @@ internal sealed partial class OpsSitesPanel
             {
                 showReinforce = false;
                 reinforceBtn.gameObject.SetActive(false);
+                showTruck = false;
+                truckBtn.gameObject.SetActive(false);
                 btnChanged |= SetButton(focusBtn, MfdStrings.Operations.Focus, AvButtonStyle.Quiet, false);
                 btnChanged |= SetButton(siteBtn, MfdStrings.Operations.PlaceFob, AvButtonStyle.Quiet, false, AvIcon.MapPin);
                 SetHeader(MfdStrings.Operations.FobStandby, MfdStrings.Operations.JoinAFactionToFoundYourForward, "--", AvState.Inert);
@@ -397,6 +403,8 @@ internal sealed partial class OpsSitesPanel
             {
                 showReinforce = false;
                 reinforceBtn.gameObject.SetActive(false);
+                showTruck = false;
+                truckBtn.gameObject.SetActive(false);
                 btnChanged |= SetButton(focusBtn, MfdStrings.Operations.Focus, AvButtonStyle.Quiet, false);
                 bool placing = panel.pick == Pick.Found;
                 btnChanged |= placing
@@ -443,6 +451,17 @@ internal sealed partial class OpsSitesPanel
                         ? $"Restore {AvNum.CountLabel(b.DefendersTotal - b.DefendersAlive, "destroyed defense position", "destroyed defense positions")} and repair surviving trucks ({reinforceText})."
                         : $"Repair damaged FOB trucks and field defenses to full strength ({reinforceText}).");
             }
+
+            bool hasTruck = OpsService.DroneTruckAvailable;
+            if (showTruck != hasTruck)
+            {
+                showTruck = hasTruck;
+                truckBtn.gameObject.SetActive(hasTruck);
+                btnChanged = true;
+            }
+            if (hasTruck)
+                btnChanged |= SetButton(truckBtn, MfdStrings.Operations.DroneTruck(OpsEconomy.FormatMoney(OpsEconomy.DroneTruckCost)), AvButtonStyle.Default,
+                    !b.Moving && c.CanAffordFunds(OpsEconomy.DroneTruckCost), AvIcon.Drone);
 
             // 3 defense telemetry pills: Fortify (+ damaged work-slot alert), Security, Live Garrison.
             string fortVal = damagedCount > 0
@@ -563,13 +582,15 @@ internal sealed partial class OpsSitesPanel
             }
 
             float btnY = s.H - BtnH;
-            int btnCount = showReinforce ? 3 : 2;
+            int btnCount = 2 + (showReinforce ? 1 : 0) + (showTruck ? 1 : 0);
             const float bGap = 5f;
             float bw = AvFlowMath.ColumnWidth(rw, btnCount, bGap);
             AvLay.Place(focusBtn.Rect, rx, btnY, bw, BtnH);
             AvLay.Place(siteBtn.Rect, rx + bw + bGap, btnY, bw, BtnH);
             if (showReinforce)
                 AvLay.Place(reinforceBtn.Rect, rx + 2f * (bw + bGap), btnY, bw, BtnH);
+            if (showTruck)
+                AvLay.Place(truckBtn.Rect, rx + (btnCount - 1) * (bw + bGap), btnY, bw, BtnH);
         }
 
         public override void Restyle()
@@ -580,6 +601,7 @@ internal sealed partial class OpsSitesPanel
             focusBtn.Restyle();
             siteBtn.Restyle();
             reinforceBtn.Restyle();
+            truckBtn.Restyle();
         }
 
         private void PaintHeader()

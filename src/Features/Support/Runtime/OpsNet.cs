@@ -198,7 +198,7 @@ internal struct OpsBaseOrderMessage
 {
     public byte Protocol;
     public byte Side;
-    /// <summary>OpsService.OrderFound, OrderBuild, OrderRelocate, OrderDismantle or OrderReinforce.</summary>
+    /// <summary>OpsService.OrderFound, OrderBuild, OrderRelocate, OrderDismantle, OrderReinforce, OrderRepositionSat or OrderDroneTruck.</summary>
     public byte Order;
     public byte Module;
     /// <summary>Where to found or move the base; 0,0 = let the host pick.</summary>

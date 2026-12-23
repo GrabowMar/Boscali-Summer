@@ -1227,6 +1227,7 @@ internal static class MfdStrings
         public static string LiveFormat(string value) => "Live " + value;
         public static string Move(string value) => "MOVE FOB " + value;
         public static string Reinforce(string value) => "REINFORCE " + value;
+        public static string DroneTruck(string value) => "DLV-2 " + value;
         public static string Over(string value) => "Over " + value;
         public static string Ready(string value) => value + " READY";
         public static string Rebuild(string value) => "REBUILD " + value;

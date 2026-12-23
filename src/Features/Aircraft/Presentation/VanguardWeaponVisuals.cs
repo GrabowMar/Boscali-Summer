@@ -32,7 +32,7 @@ internal sealed class WeaponArticulation : MonoBehaviour
 
     // Resolve the complete chain in its rest pose before turning any parent.
     // Older store bundles and Remora have only the two original wing joints.
-    private static RigJoint[] CompactPanels(Transform[] parts, Vector3 axis)
+    internal static RigJoint[] CompactPanels(Transform[] parts, Vector3 axis)
     {
         RigJoint[] hinges = new RigJoint[MantaPanels.Length];
         string missing = null;
@@ -44,7 +44,7 @@ internal sealed class WeaponArticulation : MonoBehaviour
         return hinges;
     }
 
-    private static void TurnPanels(RigJoint[] hinges, float degrees)
+    internal static void TurnPanels(RigJoint[] hinges, float degrees)
     {
         if (hinges == null) return;
         for (int i = 0; i < hinges.Length; i += 2)

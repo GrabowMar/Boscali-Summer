@@ -969,6 +969,8 @@ internal sealed partial class OpsSitesPanel : MfdPage
         Order(OpsService.OrderDismantle, ModuleAt(tab, level), 0f, 0f);
     }
 
+    private void OnDroneTruck() => Order(OpsService.OrderDroneTruck, default, 0f, 0f);
+
     private void OnReinforce()
     {
         if (!hasOwnBase) { AvUiSound.Play(AvUiCue.Caution); return; }

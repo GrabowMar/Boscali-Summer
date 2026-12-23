@@ -116,8 +116,18 @@ internal static class GroundSpecs
         ArtPrefix = "BoscaliSummer.Ground.Kolos", Model = "BoscaliSummer.Ground.Kolos.model", PrefabHash = 0x42534736, // 'BSG6'
     };
 
+    public static readonly GroundSpec Dlv2 = new GroundSpec
+    {
+        Id = "dlv2", JsonKey = "BS_DLV2Sokolnik", DonorKey = "Truck2-L", UnitName = "DLV-2 Sokolnik", Code = "DLV-2",
+        Description = "Armoured 6-axle drone launcher. One sealed box holds a Hammerhead, a Manta, two Sakers or four " +
+            "Remoras. Take control of the truck and launch: the box rises, the seal opens and you leave on rails.",
+        LengthM = 15f, WidthM = 3.6f, HeightM = 4.0f, MassKg = 36000f, Value = 18f, ArmorTier = 2f,
+        RoadKph = 80f, OffroadKph = 40f, Acceleration = 1f, RideHeightM = 1.25f,
+        ArtPrefix = "BoscaliSummer.Ground.Dlv2", Model = "BoscaliSummer.Ground.Dlv2.model", PrefabHash = 0x42534737, // 'BSG7'
+    };
+
     // Registration order = network index order, identical on host and clients.
-    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Tw7, Ldc8, Kolos };
+    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Tw7, Ldc8, Kolos, Dlv2 };
 }
 
 // Stock GroundVehicleJob suspension: one ray from the unit root along its down axis finds radarAlt (root height above

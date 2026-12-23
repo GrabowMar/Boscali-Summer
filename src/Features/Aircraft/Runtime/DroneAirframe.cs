@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
 using NuclearOption.Networking;
 using NuclearOption.PhysicalHUD;
@@ -171,7 +172,11 @@ internal sealed class DroneAirframe : MonoBehaviour
     private readonly List<Collider> disabledColliders = new List<Collider>();
     private readonly List<GameObject> stowed = new List<GameObject>();
 
-    internal static bool Is(Aircraft aircraft) => aircraft != null && aircraft.TryGetComponent(out DroneAirframe _);
+    // Off a launch rail (GroundDlv2): no missile inside and no link to go back to, a plain aircraft in the drone's skin.
+    internal const string RailTag = "BSRL:";
+    private bool railborne;
+
+    internal static bool Is(Aircraft aircraft) => aircraft != null && aircraft.TryGetComponent(out DroneAirframe frame) && !frame.railborne;
 
     internal static bool Parked(Missile missile) => ParkedMissiles.Count != 0 && ParkedMissiles.Contains(missile);
 
@@ -203,6 +208,12 @@ internal sealed class DroneAirframe : MonoBehaviour
         if (missileId == 0)
         {
             string name = Aircraft.UniqueName;
+            if (name != null && name.StartsWith(RailTag, StringComparison.Ordinal))
+            {
+                WearRailArt(name);
+                enabled = false;
+                return;
+            }
             if (name == null || !name.StartsWith(NameTag, StringComparison.Ordinal) ||
                 !uint.TryParse(name.Substring(NameTag.Length), out missileId) || missileId == 0)
             {
@@ -231,6 +242,20 @@ internal sealed class DroneAirframe : MonoBehaviour
     {
         All.Remove(this);
         if (missileId != 0 && ByMissile.TryGetValue(missileId, out DroneAirframe frame) && frame == this) ByMissile.Remove(missileId);
+    }
+
+    // "BSRL:<load>:<serial>": the drone's own art, wings out.
+    private void WearRailArt(string name)
+    {
+        if (railborne) return;
+        railborne = true;
+        if (name.Length <= RailTag.Length) return;
+        var load = (RailLoad)(name[RailTag.Length] - '0');
+        if (load <= RailLoad.Hammerhead || load > RailLoad.Saker) return;
+        RailDroneArt art = RailDroneArt.Spawn(load, transform);
+        if (art == null) return;
+        art.Open(1f);
+        if (Aircraft.cockpitViewPoint != null) Aircraft.cockpitViewPoint.position = transform.TransformPoint(RailDroneArt.Seat(load, art));
     }
 
     // The visible meshes of the drone in flight, copied over as plain renderers, nothing that runs.

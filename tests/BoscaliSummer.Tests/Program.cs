@@ -70,6 +70,7 @@ internal static class Program
         UnitControlTests.Run();
         HomeOrbitHoldTests.Run();
         GroundDomainTests.Run();
+        DroneRailTests.Run();
         SunOcclusionTests.Run();
         MapClickRulesTests.Run();
         RadialMenuDeclutterTests.Run();

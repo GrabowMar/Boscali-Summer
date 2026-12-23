@@ -89,14 +89,14 @@ internal static class UnitControlTests
             TestRunner.AssertEqual(UnitMenuItem.View, items[0], "view is at the top");
             TestRunner.AssertEqual(UnitMenuItem.Leave, items[2], "leave is opposite the top");
 
-            var full = new UnitHudSnapshot { WeaponSlotCount = 3, CanDeploy = true, CanDeployCargo = true, HasOnboardRadar = true };
+            var full = new UnitHudSnapshot { WeaponSlotCount = 3, CanDeploy = true, CanDeployCargo = true, HasOnboardRadar = true, CanLaunchDrone = true };
             full.FireControlMap.Supported = true;
             n = UnitMenu.Build(full, hasNextUnit: true, items);
             TestRunner.AssertEqual(UnitMenu.MaxItems, n, "a unit with everything fills the ring and no more");
             for (int i = 0; i < n; i++)
                 for (int j = i + 1; j < n; j++)
                     TestRunner.Assert(items[i] != items[j], "no entry twice");
-            TestRunner.AssertEqual(UnitMenuItem.Leave, items[4], "leave stays in the lower half");
+            TestRunner.AssertEqual(UnitMenuItem.Leave, items[5], "leave stays in the lower half");
 
             TestRunner.AssertEqual(-1, UnitMenu.Pick(0.2f, 0.1f, 8, 0.35f), "a small nudge picks nothing");
             TestRunner.AssertEqual(0, UnitMenu.Pick(-0.05f, 1f, 8, 0.35f), "just left of the top is still the top");

@@ -23,7 +23,7 @@ internal sealed partial class OpsService
 {
     internal const string TruckUniquePrefix = SupportFrontState.TruckPrefix;
     internal const string DefenderUniquePrefix = SupportFrontState.DefenderPrefix;
-    internal const byte OrderFound = 1, OrderBuild = 2, OrderRelocate = 3, OrderDismantle = 4, OrderReinforce = 5, OrderRepositionSat = 6;
+    internal const byte OrderFound = 1, OrderBuild = 2, OrderRelocate = 3, OrderDismantle = 4, OrderReinforce = 5, OrderRepositionSat = 6, OrderDroneTruck = 7;
     internal const byte ModuleEnRoute = 0, ModuleStanding = 1, ModuleLost = 2, ModuleOut = 3;
     private const int MaxBasesPerSide = 16;
     private const float BaseSpacingM = 1500f, AirbaseClearM = 2500f, AiGrowEveryS = 20f, AiFoundRetryS = 300f;
@@ -126,6 +126,8 @@ internal sealed partial class OpsService
         /// <summary>Modules this ground had no plot for, by number: the AI builds something else instead.</summary>
         public uint NoRoomFor;
         public float LastRaidWarnAt;
+        /// <summary>The base's drone launcher; it is a free unit, not a module.</summary>
+        public GroundVehicle DroneTruck;
         /// <summary>Game time by which a nuclear shock front has passed; until then the trucks have no cover.</summary>
         public float ShockUntil;
         public byte BastionRepairTicks;
@@ -268,6 +270,10 @@ internal sealed partial class OpsService
             case OrderReinforce:
                 ok = b == null ? Fail("Found a FOB first", out sentence)
                     : TryReinforceDefenses(b, out sentence);
+                break;
+            case OrderDroneTruck:
+                ok = b == null ? Fail("Found a FOB first", out sentence)
+                    : TryCallDroneTruck(b, out sentence);
                 break;
             case OrderRepositionSat:
                 ok = SpaceOpsHandler.Active != null
@@ -689,6 +695,30 @@ internal sealed partial class OpsService
                     ? $"FOB field works rebuilt, {breached} damaged seat{(breached == 1 ? "" : "s")} restored"
                     : "FOB garrison and trucks repaired to full strength";
         logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} reinforced ({dead} restored, {damaged} repaired, {breached} works restored)");
+        return true;
+    }
+
+    /// <summary>Is the launcher in this game at all (the ground vehicles can be switched off)?</summary>
+    internal static bool DroneTruckAvailable => FindVehicleDef(DroneTruckKeys) != null;
+
+    private static readonly string[] DroneTruckKeys = { "BS_DLV2Sokolnik" };
+
+    private bool TryCallDroneTruck(ServerBase b, out string sentence)
+    {
+        if (b.Moving) return Fail("The FOB is on the move", out sentence);
+        if (b.DroneTruck != null && !b.DroneTruck.disabled) return Fail("Your Sokolnik is still in service", out sentence);
+        VehicleDefinition def = FindVehicleDef(DroneTruckKeys);
+        FactionHQ hq = FindHqForSide(b.Side);
+        if (def == null || hq == null || Spawner.i == null) return Fail("No drone launcher available", out sentence);
+        if (!TryFindSpawnSpot(b.X, b.Z, out GlobalPosition spot, 90f, 40f)) return Fail("No open ground near the FOB", out sentence);
+        if (!CanAffordFobFunds(b.Side, b.Owner, OpsEconomy.DroneTruckCost, founding: false, out string fundsFail)) return Fail(fundsFail, out sentence);
+        GroundVehicle truck = Spawner.i.SpawnVehicle(def.unitPrefab, OnWheels(spot, def), Quaternion.Euler(0f, b.Heading, 0f), Vector3.zero, hq,
+            "BSOPS_DLV2_" + b.Side + "_" + b.Id + "_" + (++truckSerial), 1f, true, b.Player);
+        if (truck == null) return Fail("The Sokolnik could not be placed", out sentence);
+        TryDebitFobFunds(b.Side, b.Owner, OpsEconomy.DroneTruckCost, founding: false, out _);
+        truck.SetHoldPosition(true);
+        b.DroneTruck = truck;
+        sentence = "Sokolnik drone launcher standing by at the FOB";
         return true;
     }
 

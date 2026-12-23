@@ -237,6 +237,7 @@ internal sealed class UnitHudSnapshot
     public bool CanDeployCargo;
     public int CargoCount;
     public bool CargoDeploying;
+    public bool CanLaunchDrone;
 
     // Camera & ballistics
     public UnitCameraTelemetry Camera;
@@ -326,6 +327,7 @@ internal sealed class UnitHudSnapshot
         CanDeployCargo = false;
         CargoCount = 0;
         CargoDeploying = false;
+        CanLaunchDrone = false;
 
         Camera = default;
         BallisticStatus = BallisticStatus.None;

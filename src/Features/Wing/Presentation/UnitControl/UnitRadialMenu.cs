@@ -100,6 +100,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 UnitMenuItem.Cargo => ("UNLOAD", s.CargoDeploying ? "UNLOADING" : "READY", AvIcon.Stack2),
                 UnitMenuItem.Radar => ("RADAR", s.RadarActive ? "ON" : "SILENT", AvIcon.RadarDish),
                 UnitMenuItem.FireMap => ("FIRE MAP", "PICK ON MAP", AvIcon.Map2),
+                UnitMenuItem.Launch => ("LAUNCH", DroneRailState.LaunchWord(UnitControlState.ControlledUnit), AvIcon.Flame),
+                UnitMenuItem.Load => ("LOAD", DroneRailState.LoadWord(UnitControlState.ControlledUnit), AvIcon.Drone),
                 _ => ("LEAVE", s.HomeAircraft == HomeAircraftStatus.Orbiting || s.HomeAircraft == HomeAircraftStatus.Hovering ? "TO AIRCRAFT" : "TO MAP", AvIcon.ArrowBackUp),
             };
         }
