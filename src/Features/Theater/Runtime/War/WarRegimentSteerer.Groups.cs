@@ -351,7 +351,8 @@ internal sealed partial class WarRegimentSteerer
         // Before a long road, wait for those who are close by. The others catch up.
         int coming = 0;
         for (int i = 0; i < alive; i++)
-            if (members[i].Follow == GroundFollow.Route && Distance(members[i].X, members[i].Z, leader.X, leader.Z) < GatherWithinM)
+            if (members[i].Follow == GroundFollow.Route && !PlayerOwned(members[i].Vehicle) &&
+                Distance(members[i].X, members[i].Z, leader.X, leader.Z) < GatherWithinM)
                 coming++;
         if (coming <= GatherShare * alive) st.GatherSince = 0f;
         else if (st.GatherSince == 0f) st.GatherSince = now;
@@ -386,7 +387,7 @@ internal sealed partial class WarRegimentSteerer
             if (!isLeader)
             {
                 PlaceFollower(group, st, m, leader, deployed, scatter, now, out place, out float behind);
-                if (m.Follow == GroundFollow.Column)
+                if (m.Follow == GroundFollow.Column && !PlayerOwned(m.Vehicle))
                 {
                     lag += GroupMarch.Lag(behind);
                     marching++;
@@ -477,12 +478,14 @@ internal sealed partial class WarRegimentSteerer
     /// <summary>
     /// Only a vehicle that is with the group leads it, not a replacement at the other end of the map. The leader stays
     /// until it dies or a better one is there. Then the next suitable vehicle in the column takes over; a new group
-    /// starts from the one in its middle.
+    /// starts from the one in its middle. A vehicle a player has moved gets no route from the war, so it leads only
+    /// when there is no other.
     /// </summary>
     private static Member ChooseLeader(BattleGroup group, List<Member> members, float centerX, float centerZ)
     {
         for (int i = 0; i < members.Count; i++)
-            if (members[i].Id == group.LeaderUnitId) (centerX, centerZ) = (members[i].X, members[i].Z);
+            if (members[i].Id == group.LeaderUnitId && !PlayerOwned(members[i].Vehicle))
+                (centerX, centerZ) = (members[i].X, members[i].Z);
 
         Member pick = null;
         float best = float.NegativeInfinity;
@@ -492,7 +495,8 @@ internal sealed partial class WarRegimentSteerer
             if (m.Possessed) continue;
             float away = Distance(m.X, m.Z, centerX, centerZ);
             float value = (away < GroupMarch.JoinM ? 10000f : 0f) + 1000f * LeaderScore(m.Class, group.Template) +
-                (m.Id == group.LeaderUnitId ? 500f : group.LeaderUnitId > 0 ? -i : -0.01f * away);
+                (m.Id == group.LeaderUnitId ? 500f : group.LeaderUnitId > 0 ? -i : -0.01f * away) -
+                (PlayerOwned(m.Vehicle) ? 100000f : 0f);
             if (value <= best) continue;
             pick = m;
             best = value;

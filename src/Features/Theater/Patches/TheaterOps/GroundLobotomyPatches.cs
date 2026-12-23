@@ -253,6 +253,10 @@ internal static class GroundCheckObstaclesLobotomyPatch
             if (UnitLobotomyRuntime.IsPossessedFast(__instance.persistentID))
                 return true;
 
+            // A move order stays vanilla's: it skips the autonomous repath then, and only it can end the order.
+            if (GroundLobotomyState.ReadCommandedDestination(__instance))
+                return true;
+
             if (!GroundControlBridge.TryGetControl(__instance.persistentID, out GroundUnitControlEntry entry) ||
                 (entry.Flags & GroundLobotomyFlags.ManagedByWar) == 0)
                 return true;
