@@ -15,7 +15,7 @@ internal static class MapScenery
     private const int MinimumInstanceBatch = 16;
     private const int SolidMinimumInstanceBatch = 16;
     private const int SolidThreeLodMinimumBatch = 48;
-    private const float SolidNearBand = 450f, SolidMidBand = 1300f;
+    private const float SolidNearBand = 450f, SolidMidBand = 1300f, HorizonBand = 4000f;
 
     private sealed class Part { public Mesh Mesh; public int SubMesh; public Matrix4x4 Pose; public Material Material; }
     private sealed class Shape
@@ -24,6 +24,7 @@ internal static class MapScenery
         public readonly List<Part> NearParts = new List<Part>();
         public readonly List<Part> Parts = new List<Part>();
         public readonly List<Part> FarParts = new List<Part>();
+        public readonly List<Part> HorizonParts = new List<Part>();
         public KitManifest.Kind Kind;
         public List<SceneryRecord> Instances;
         public Mesh ColliderMesh;
@@ -41,6 +42,8 @@ internal static class MapScenery
         public Bounds Bounds;
         public bool CastShadows;
         public float NearRange, MidRange;
+        public float Horizon;      // from here on the shape's fourth level stands in, drawn by a second batch of the same places
+        public bool Beyond;        // that second batch
     }
 
     private static ManualLogSource logger;
@@ -195,7 +198,7 @@ internal static class MapScenery
             int count = shape.Instances.Count;
             if (count == 0) continue;
             int minBatch = shape.Solid ? SolidMinimumInstanceBatch : MinimumInstanceBatch;
-            if (count < minBatch && !IsFoliage(shape.Kind.name))
+            if (count < minBatch && shape.HorizonParts.Count == 0 && !IsFoliage(shape.Kind.name))
             {
                 foreach (SceneryRecord record in shape.Instances) AddCombined(shape, record, combined, combinedMaterials);
                 continue;
@@ -214,7 +217,7 @@ internal static class MapScenery
                 entry.Owned.Add(material);
             }
 
-            Part mid = (streetTree || (shape.Solid && count >= SolidThreeLodMinimumBatch)) && shape.NearParts.Count == 1 && shape.Parts.Count == 1
+            Part mid = (streetTree || (shape.Solid && (count >= SolidThreeLodMinimumBatch || shape.HorizonParts.Count > 0))) && shape.NearParts.Count == 1 && shape.Parts.Count == 1
                 && shape.Parts[0].Mesh.subMeshCount == 1 && shape.Parts[0].Material == primary.Material ? shape.Parts[0] : null;
             Part far = shape.FarParts.Count == 1 && shape.FarParts[0].Mesh.subMeshCount == 1
                 && shape.FarParts[0].Material == primary.Material ? shape.FarParts[0] : null;
@@ -244,6 +247,16 @@ internal static class MapScenery
             }
             entry.SceneryInstances.Add(batch);
             placements += count;
+            if (shape.HorizonParts.Count == 1 && shape.HorizonParts[0].Mesh.subMeshCount == 1 && shape.HorizonParts[0].Material == primary.Material && batch.Distance > HorizonBand)
+            {
+                batch.Horizon = HorizonBand;
+                Mesh horizon = Posed(shape.HorizonParts[0], entry);
+                entry.SceneryInstances.Add(new PlacementBatch
+                {
+                    Mesh = horizon, FarMesh = horizon, Material = material, Positions = batch.Positions, Poses = batch.Poses,
+                    Radius = batch.Radius, Distance = batch.Distance, Bounds = batch.Bounds, Horizon = HorizonBand, Beyond = true,
+                });
+            }
         }
         if (placements > 0)
             logger?.LogInfo($"[Maps] {entry.Manifest.displayName}: {placements} scenery placements use native GPU culling in {entry.SceneryInstances.Count} indirect batches.");
@@ -319,14 +332,14 @@ internal static class MapScenery
         bool levels = template.GetComponent<LODGroup>() != null;
         foreach (MeshFilter filter in template.GetComponentsInChildren<MeshFilter>(true))
         {
-            List<Part> level = !levels || filter.name == "lod1" ? shape.Parts : filter.name == "lod2" ? shape.FarParts
+            List<Part> level = !levels || filter.name == "lod1" ? shape.Parts : filter.name == "lod2" ? shape.FarParts : filter.name == "lod3" ? shape.HorizonParts
                 : (shape.Solid || IsTreeProp(kind.name)) && filter.name == "lod0" ? shape.NearParts : null;
             if (level == null) continue;
             Mesh mesh = filter.sharedMesh;
             var renderer = filter.GetComponent<MeshRenderer>();
             Material[] materials = renderer != null ? renderer.sharedMaterials : null;
             if (mesh == null || materials == null || materials.Length == 0) continue;
-            if (!mesh.isReadable && (level == shape.FarParts || level == shape.NearParts)) continue;
+            if (!mesh.isReadable && (level == shape.FarParts || level == shape.NearParts || level == shape.HorizonParts)) continue;
             if (!mesh.isReadable)
             {
                 if (shape.Solid) return shape;

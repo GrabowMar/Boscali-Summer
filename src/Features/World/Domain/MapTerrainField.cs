@@ -921,6 +921,10 @@ internal static class ForestVisibilityBudget
 internal static class SceneryCells
 {
     public const float Size = 2560f, NearBand = 950f;
+
+    /// <summary>How much farther each distance level reaches in a camera that is zoomed in: the levels go by size on the screen. Never below 1.</summary>
+    public static float Zoom(float fieldOfView) => (float)Math.Max(1.0, Math.Tan(Math.PI / 6.0) / Math.Tan(Math.Max(1f, fieldOfView) * Math.PI / 360.0));
+
     public const int MinInstances = 64;
 
     /// <summary>Instance indices grouped by cell, in first-seen order; every index lands in exactly one group.</summary>

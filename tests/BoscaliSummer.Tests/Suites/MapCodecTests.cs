@@ -12,6 +12,12 @@ internal static class MapCodecTests
     {
         TestRunner.BeginSuite("22. Map & Relief Lossless Codecs");
 
+        TestRunner.Run("Scenery_ALevelReachesFartherInAZoomedCamera", () =>
+        {
+            TestRunner.Assert(Math.Abs(SceneryCells.Zoom(60f) - 1f) < .001f && SceneryCells.Zoom(90f) == 1f, "a wide camera changes nothing");
+            TestRunner.Assert(Math.Abs(SceneryCells.Zoom(20f) - 3.274f) < .01f, "at 20 degrees a house is 3.3 times as large");
+            TestRunner.Assert(!float.IsInfinity(SceneryCells.Zoom(0f)), "a camera without a lens yet");
+        });
         TestRunner.Run("A ring train stands at its stops, never jumps and is back after a lap", () =>
         {
             TestRunner.Assert(MapMotion.Turned(0, 1440, 12) == 0f && MapMotion.Turned(19.9, 1440, 12) == 0f, "it stands at the first stop");
