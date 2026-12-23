@@ -19,7 +19,7 @@ internal sealed class WarSupplyLogistics
         public byte Side;
         public int LinkId, WaypointIndex, InitialCount;
         public int SnappedWaypointIndex = -1;
-        public bool Forward, LeadHeld;
+        public bool Forward, LeadHeld, Interdicted;
         public float ProgressX, ProgressZ, ProgressAt;
         public (float X, float Z)[] Path;
         public readonly List<GroundVehicle> Vehicles = new List<GroundVehicle>(2);
@@ -136,7 +136,8 @@ internal sealed class WarSupplyLogistics
                 }
                 alive++; if (lead == null) lead = gv;
             }
-            if (alive < c.InitialCount) { ApplyInterdiction(model, c.LinkId, c.Side, payContract); c.InitialCount = alive; }
+            // Once a convoy: the second truck is the same cut road, not a second one.
+            if (!c.Interdicted && alive < c.InitialCount) { c.Interdicted = true; ApplyInterdiction(model, c.LinkId, c.Side, payContract); }
             if (alive == 0 || c.Path == null || c.Path.Length == 0)
             {
                 ReleaseConvoyVehicles(c, despawnArrived: false);
@@ -254,10 +255,13 @@ internal sealed class WarSupplyLogistics
             if (c.Status == WarContractStatus.Active && c.Kind == WarContractKind.ConvoyInterdict && c.TargetLinkId == linkId && c.Side != victimSide)
                 payContract(c);
         }
+        byte local = model.LocalViewerSide;
+        bool enemy = local != 0 && victimSide != local;
+        string whose = local == 0 ? "Supply" : enemy ? "Enemy supply" : "Our supply";
         string label = model.TryGetZone(link.ZoneA, out Zone za) && model.TryGetZone(link.ZoneB, out Zone zb)
-            ? $"Supply convoy cut between {za.Name} and {zb.Name}" : $"Supply convoy cut on link {linkId}";
+            ? $"{whose} convoy cut between {za.Name} and {zb.Name}" : $"{whose} convoy cut on link {linkId}";
         WarState.RecordCausalFeedback(label, model.GameTime);
-        if (HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, label, null);
+        if (HudBus.Bound) HudBus.Notice("theater", enemy ? HudTone.Ready : HudTone.Caution, label, null);
     }
 
     private void SpawnMissingConvoys(
