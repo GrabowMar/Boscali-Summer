@@ -1533,7 +1533,9 @@ internal static class Kr37StatusDisplay
         if (profileSprite != null)
         {
             PylonIndicator indicator = display.GetComponentInChildren<PylonIndicator>(true);
-            Image profile = indicator != null ? indicator.GetComponent<Image>() : null;
+            // The donor's outline is a child picture; the page's own image is the panel behind it.
+            Transform outline = indicator != null ? indicator.transform.Find("frontProfile") : null;
+            Image profile = outline != null ? outline.GetComponent<Image>() : null;
             PylonIndicator.PylonElementSet[] oldSets = indicator != null ? indicator.pylonElementSets : null;
             HardpointSet[] stations = aircraft.weaponManager != null ? aircraft.weaponManager.hardpointSets : null;
             if (profile != null && oldSets != null && stations != null)
@@ -1541,6 +1543,8 @@ internal static class Kr37StatusDisplay
                 profile.sprite = profileSprite;
                 profile.color = Color.white;
                 profile.preserveAspect = true;
+                // The marks below sit at 16 units a metre, which is the KR-37 drawn as wide as the panel.
+                profile.rectTransform.sizeDelta = new Vector2(440f, profile.rectTransform.sizeDelta.y);
 
                 int mappedCount = Math.Min(oldSets.Length, stations.Length);
                 var sets = new PylonIndicator.PylonElementSet[mappedCount];
