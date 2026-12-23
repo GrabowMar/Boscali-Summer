@@ -20,6 +20,7 @@ internal sealed class SystemsPage : ScopePageBase
     private float headlineAt = float.NegativeInfinity;
     private DamageState prev;
     private bool prevBingo, prevJoker;
+    private ArmsState prevArms;
     private int gaugeKey = -1;
     private string gaugeText, gaugeSub;
 
@@ -55,6 +56,7 @@ internal sealed class SystemsPage : ScopePageBase
         prev = d.Damage;
         prevBingo = d.Fuel.Bingo;
         prevJoker = d.Fuel.Joker;
+        prevArms = d.Arms;
         primed = true;
 
         abnormal = h != SystemsHeadline.Nominal;
@@ -76,6 +78,8 @@ internal sealed class SystemsPage : ScopePageBase
             env.Notice?.Invoke("fuel", HudTone.Caution, HudCalls.WithMinutes("BINGO", d.Fuel.EnduranceS), HudCalls.Home(d.Fuel.Field, d.Fuel.FieldM, env.Units));
         else if (d.Fuel.Joker && !prevJoker && !d.Fuel.Bingo)
             env.Notice?.Invoke("fuel", HudTone.Caution, "JOKER " + SystemsMath.Percent(d.Fuel.Level) + "%", null);
+        if (prevArms == ArmsState.Armed && d.Arms == ArmsState.Empty)
+            env.Notice?.Invoke("arms", HudTone.Caution, "WINCHESTER - WEAPONS EMPTY", HudCalls.Home(d.Fuel.Field, d.Fuel.FieldM, env.Units));
     }
 
     private static string SideWord(byte mask) => (mask & (byte)ZoneSide.Left) != 0 ? MfdStrings.Scope.Left : (mask & (byte)ZoneSide.Right) != 0 ? MfdStrings.Scope.Right : MfdStrings.Scope.Centre;

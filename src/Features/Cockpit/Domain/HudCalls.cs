@@ -3,6 +3,8 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 
+internal enum ArmsState : byte { None, Armed, Empty }
+
 /// <summary>The words of the short HUD calls and the rules behind them. Pure, so the offline suite can read them.</summary>
 internal static class HudCalls
 {
@@ -21,5 +23,14 @@ internal static class HudCalls
         if (!float.IsFinite(metres)) return "RTB " + name;
         int n = AvUnitTable.DistanceReading(scratch, 0, metres, units);
         return "RTB " + name + " " + new string(scratch, 0, n).ToUpperInvariant();
+    }
+
+    /// <summary>Folds one weapon station into "is there anything left to shoot?". Kit (cargo, jammer, boosters, tanks) does not count;
+    /// an energy weapon or a reload keeps the aircraft armed.</summary>
+    public static ArmsState Arms(ArmsState soFar, bool kit, bool energy, int ammo, int max, bool reloading)
+    {
+        if (soFar == ArmsState.Armed || kit) return soFar;
+        if (energy || reloading || ammo > 0) return ArmsState.Armed;
+        return max > 0 ? ArmsState.Empty : soFar;
     }
 }

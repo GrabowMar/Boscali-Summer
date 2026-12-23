@@ -199,6 +199,7 @@ internal sealed class BoardFrame
     public int CmCount;
 
     public FuelState Fuel;
+    public ArmsState Arms;
 
     public DamageState Damage;
 

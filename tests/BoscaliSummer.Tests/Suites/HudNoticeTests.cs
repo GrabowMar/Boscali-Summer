@@ -66,6 +66,17 @@ internal static class HudNoticeTests
             TestRunner.AssertEqual(null, HudCalls.Home(null, 34000f, AvUnits.Metric), "no field, no line");
         });
 
+        TestRunner.Run("Weapons are empty only when nothing left can be fired", () =>
+        {
+            ArmsState empty = HudCalls.Arms(ArmsState.None, false, false, 0, 4, false);
+            TestRunner.AssertEqual(ArmsState.Empty, empty, "a fired-out rack");
+            TestRunner.AssertEqual(ArmsState.Armed, HudCalls.Arms(empty, false, false, 200, 600, false), "the gun still has rounds");
+            TestRunner.AssertEqual(ArmsState.Armed, HudCalls.Arms(empty, false, false, 0, 2, true), "a rack that is reloading");
+            TestRunner.AssertEqual(ArmsState.Armed, HudCalls.Arms(empty, false, true, 0, 0, false), "an energy weapon needs no rounds");
+            TestRunner.AssertEqual(ArmsState.Empty, HudCalls.Arms(empty, true, false, 4, 4, false), "a full cargo bay does not count");
+            TestRunner.AssertEqual(ArmsState.None, HudCalls.Arms(ArmsState.None, true, false, 1, 1, false), "kit alone is not a weapon");
+        });
+
         TestRunner.EndSuite();
     }
 }

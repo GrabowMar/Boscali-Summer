@@ -9,6 +9,7 @@ internal struct SystemsScope
 {
     public DamageState Damage;
     public FuelState Fuel;
+    public ArmsState Arms;
 
     public float HeadingDeg;
 

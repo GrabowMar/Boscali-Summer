@@ -386,6 +386,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         frame.ContactCount = 0;
         frame.CmCount = 0;
         frame.Fuel = default;
+        frame.Arms = ArmsState.None;
         frame.Damage = default;
 
         bool boardOn = options.Enabled;

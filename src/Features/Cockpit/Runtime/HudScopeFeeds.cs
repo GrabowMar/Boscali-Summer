@@ -923,6 +923,7 @@ internal sealed class SystemsFeed
         if (aircraft == null || !frame.Fuel.Valid) return;
         cache.Damage = frame.Damage;
         cache.Fuel = frame.Fuel;
+        cache.Arms = frame.Arms = Arms(aircraft);
         cache.HeadingDeg = aircraft.transform.eulerAngles.y;
         cache.Units = frame.Units;
         cache.G = AircraftReadout.LoadFactor(aircraft);
@@ -963,6 +964,25 @@ internal sealed class SystemsFeed
     }
 
     public void Clear() => valid = false;
+
+    private static ArmsState Arms(Aircraft aircraft)
+    {
+        var arms = ArmsState.None;
+        List<WeaponStation> list = aircraft.weaponStations;
+        for (int i = 0; list != null && i < list.Count; i++)
+        {
+            WeaponStation s = list[i];
+            WeaponInfo info = s != null ? s.WeaponInfo : null;
+            if (info == null) continue;
+            RoleIdentity use = info.effectiveness;
+            // Cargo, jammers, boosters and tanks hit nothing, so they never keep the guns "loaded".
+            bool kit = info.jammer || info.cargo || info.troops || info.sling || info.jato || info.mountedUnit
+                || !info.energy && use.antiAir + use.antiSurface + use.antiMissile + use.antiRadar <= 0f;
+            CargoStationRead.ReadAmmo(s, out int ammo, out int max);
+            arms = HudCalls.Arms(arms, kit, info.energy, ammo, max, s.Reloading);
+        }
+        return arms;
+    }
 }
 
 internal sealed class ThreatScopeFeed

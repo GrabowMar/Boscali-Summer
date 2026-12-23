@@ -282,8 +282,8 @@ internal static class ArRules
 
     public const float SpinS = 0.35f, SpinFadeS = 0.12f, SpinStartPx = 64f, SpinGapPx = 6f;
 
-    public static bool HomeWanted(bool joker, bool bingo, DamageFlags damage, int enginesOut, float detached) =>
-        joker || bingo || damage != DamageFlags.None || enginesOut > 0 || detached > 0.02f;
+    public static bool HomeWanted(bool joker, bool bingo, bool winchester, DamageFlags damage, int enginesOut, float detached) =>
+        joker || bingo || winchester || damage != DamageFlags.None || enginesOut > 0 || detached > 0.02f;
 
     public static bool Spin(float age, bool calm, out float close, out float angleDeg, out float alpha)
     {
