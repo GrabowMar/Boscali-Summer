@@ -167,7 +167,7 @@ internal sealed class WmcTactical : IWmcPage
             }
         }
         queue = f.Add(new WmcQueueLane(f.Content, RunQueue, ClearQueue));
-        queue.SetHint(MfdStrings.Wing.ShiftMapOrderAdds); queue.Rect.gameObject.SetActive(false);
+        queue.Rect.gameObject.SetActive(false);
         card.SetShown(false); reactRow.SetShown(false);
     }
 
@@ -448,7 +448,6 @@ internal sealed class WmcTactical : IWmcPage
             lineText.Append(" → ").Append(PlanWords.Kind(plans.Plan.Steps[e][s].Kind)); shown++;
         }
         if (hidden > 0) lineText.Append(" +").Append(hidden);
-        if (shown == 0) lineText.Append(" · nothing queued");
         return lineText.ToString();
     }
 
@@ -956,7 +955,7 @@ internal sealed class WmcWingTable : AvPart
         // Only the reason: a heading that says so adds nothing, and the player knows when they are not flying.
         bool walking = c.Wing?.Player == null && c.Wing?.Leader == null;
         seats.Set(c.Client ? (c.Stale ? MfdStrings.Wing.AwaitingHost : MfdStrings.Wing.NoWingmen) : "", "",
-            c.Client ? MfdStrings.Wing.TheHostManagesTheWing : walking ? "" : reason, null, false);
+            c.Client || walking ? "" : reason, null, false);
     }
 
     private void FillHead(Cell h, int e, WmcContext c)
@@ -1327,7 +1326,7 @@ internal sealed class WmcQueueLane : AvPart
     public const int Lines = ElementRoster.MaxElements;
     private const float HeadH = 22f, BarPad = 6f, LineH = 20f;
     private readonly AvFrame frame;
-    private readonly TMP_Text title, hint;
+    private readonly TMP_Text title;
     private readonly TMP_Text[] lines = new TMP_Text[Lines];
     public readonly AvControl Run, Clear;
     private int shownLines;
@@ -1336,7 +1335,6 @@ internal sealed class WmcQueueLane : AvPart
     {
         Rect = AvLay.Child(parent, "QueueLane");
         TextMeshProUGUI tt = AvText.Make(Rect, "Title", AvTextRole.Head, MfdStrings.Wing.Queue, TextAlignmentOptions.MidlineLeft); AvText.Fit(tt, false); tt.overflowMode = TextOverflowModes.Ellipsis; title = tt;
-        TextMeshProUGUI ht = AvText.Make(Rect, "Hint", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight); AvText.Fit(ht, false); ht.overflowMode = TextOverflowModes.Ellipsis; hint = ht;
         frame = AvFrame.Add(Rect, "Frame", default(AvChamfer)); frame.Radius = 0f; frame.Stroke = 0f;
         Run = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.Run, run, AvButtonStyle.Quiet)); Run.SingleLine(); Run.Bracket = 0f;
         Clear = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.ClearLabel, clear, AvButtonStyle.Quiet)); Clear.SingleLine(); Clear.Bracket = 0f;
@@ -1353,8 +1351,7 @@ internal sealed class WmcQueueLane : AvPart
     public override void Place(AvSlot s)
     {
         base.Place(s);
-        AvLay.Place(title.rectTransform, 0f, 0f, 120f, HeadH);
-        AvLay.Place(hint.rectTransform, 120f, 0f, Mathf.Max(0f, s.W - 120f), HeadH);
+        AvLay.Place(title.rectTransform, 0f, 0f, s.W, HeadH);
         float barY = HeadH + 6f, barH = Mathf.Max(32f, s.H - barY);
         AvLay.Place(frame.rectTransform, 0f, barY, s.W, barH);
         const float runW = 44f, clearW = 48f;
@@ -1366,14 +1363,13 @@ internal sealed class WmcQueueLane : AvPart
         for (int i = 0; i < Lines; i++) AvLay.Place(lines[i].rectTransform, 10f, ly + i * LineH, textW, LineH);
     }
 
-    public void SetHint(string text) => AvText.Set(hint, text);
     public void SetLine(int i, string text) { bool on = text != null; AvBind.Active(lines[i], on); if (on) AvBind.Text(lines[i], text); }
     public void SetCount(int n) { if (n == shownLines) return; shownLines = n; Changed(); }
 
     public override void Restyle()
     {
         frame.Paint(AvStyleHost.FuiColor("surface", AvTheme.Surface), AvInk.Hairline.WithAlpha(0.45f));
-        title.color = AvInk.Ink; hint.color = AvInk.Dim;
+        title.color = AvInk.Ink;
         foreach (TMP_Text t in lines) t.color = AvInk.Dim;
         Run.Restyle(); Clear.Restyle();
     }

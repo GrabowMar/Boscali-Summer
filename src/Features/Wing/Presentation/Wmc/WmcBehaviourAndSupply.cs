@@ -175,7 +175,6 @@ internal sealed class WmcBehaviour : IWmcPage
     private readonly ConfirmGate gate = new ConfirmGate();
     private AvFlow flow, tuning;
     private AvSection nowSection, tuneSection, overrideSection;
-    private AvNote says;
     private WmcStanceSlots plates;
     private AvControl saveButton, updateButton, deleteButton;
     private WmcTuneRow keyRow;
@@ -184,7 +183,7 @@ internal sealed class WmcBehaviour : IWmcPage
     private WmcContext last;
     private int serial = 1, version = 1, nearMask;
     private long plateKey = long.MinValue, overrideKey = long.MinValue, stateKey = long.MinValue;
-    private string saysShown, delLitId, delKey;
+    private string delLitId, delKey;
     private Stance lit, nearest;
     private byte[] live;
     private readonly string[] ovName = new string[MaxOverrides], ovSub = new string[MaxOverrides];
@@ -195,7 +194,7 @@ internal sealed class WmcBehaviour : IWmcPage
 
     public void Build(AvFlow pageFlow, AvTicker ticker, int pageIndex)
     {
-        flow = pageFlow; nowSection = flow.Section(AvIcon.Activity, MfdStrings.Wing.WingProfile, ""); says = flow.Add(new AvNote(flow.Content) { CollapseEmpty = true });
+        flow = pageFlow; nowSection = flow.Section(AvIcon.Activity, MfdStrings.Wing.WingProfile, ""); 
         AvFlow profiles = flow; tuning = flow;
         profiles.Section(AvIcon.Bookmark, MfdStrings.Wing.SavedProfiles, MfdStrings.Wing.WingKey16);
         plates = profiles.Add(new WmcStanceSlots(profiles.Content, PickPreset, StanceBook.MaxStances));
@@ -230,7 +229,7 @@ internal sealed class WmcBehaviour : IWmcPage
         rows.Add(row);
     }
 
-    public void Shown(WmcContext c) { plateKey = overrideKey = stateKey = long.MinValue; saysShown = null; }
+    public void Shown(WmcContext c) { plateKey = overrideKey = stateKey = long.MinValue; }
 
     public void Refresh(WmcContext c)
     {
@@ -245,16 +244,11 @@ internal sealed class WmcBehaviour : IWmcPage
         live = uniform ? StanceDoctrine.Axes(d) : null;
         lit = live != null ? WmcStanceActions.Matching(live) : null;
         nearMask = 0; nearest = lit ?? (live != null ? StanceWords.Closest(Book.All, live, out nearMask) : null);
-        string now = c.Count == 0 ? "No aircraft assigned to the wing."
-            : !host ? (c.Client ? "The host tunes the wing." : "Wing Command is not ready.")
-            : live == null ? "The aircraft in scope fly different settings. Tap a profile or a TUNE setting to make them match."
-            : StanceWords.Says(live, fb, win, bng);
-        if (!string.Equals(now, saysShown, StringComparison.Ordinal)) { saysShown = now; says.Set(now); changed = true; }
         int diff = StanceDiff.Count(nearMask);
         nowSection.SetCaption(c.Count == 0 ? MfdStrings.Wing.Unassigned : !host ? "" : live == null ? MfdStrings.Wing.Mixed(c.ScopeLabel)
             : lit != null ? c.ScopeLabel + " · " + lit.Name
             : nearest != null ? c.ScopeLabel + " · " + nearest.Name + " +" + diff + (diff == 1 ? " CHANGE" : " CHANGES") : MfdStrings.Wing.Custom(c.ScopeLabel));
-        tuneSection.SetCaption(host && c.Count > 0 ? MfdStrings.Wing.ChangesFlyAtOnce(c.ScopeLabel) : "");
+        tuneSection.SetCaption(host && c.Count > 0 ? c.ScopeLabel : "");
         RefreshPresets(c, delArmed, ref changed); RefreshRows(c, cfg); RefreshOverrides(c);
         if (changed) flow.RequestRelayout();
     }
@@ -713,9 +707,10 @@ internal sealed class WmcSupply : IWmcPage
         if (selected == null)
         {
             WingBlock b = client ? WingBlock.Client : ShopRules.WingBlocker(wing);
-            blocker = b != WingBlock.None ? "BLOCKED · " + ShopRules.WingReason(b, wing) : null;
-            dispatch.Set(word, WmcState.Of(cls), MfdStrings.Wing.NoAirframe, null, MfdStrings.Wing.ChooseAnAircraftUnderAirframes, blocker, blocker != null ? "warn" : "");
-            dispatch.SetMeta(client ? MfdStrings.Wing.TheHostRequisitions : "");
+            string why = b != WingBlock.None ? ShopRules.WingReason(b, wing) : "";
+            blocker = why.Length > 0 ? "BLOCKED · " + why : null;
+            dispatch.Set(word, WmcState.Of(cls), MfdStrings.Wing.NoAirframe, null, "", blocker, blocker != null ? "warn" : "");
+            dispatch.SetMeta("");
         }
         else
         {
@@ -725,7 +720,7 @@ internal sealed class WmcSupply : IWmcPage
             string runway = field != null ? SupplyWords.ShortRunway(selected.unitName, SupplyWords.Code(selected.code, selected.unitName), WingRequisition.RunwayOf(field), WingRequisition.FuelPercent) : null;
             string level = blocker != null || runway != null ? "warn" : quote.OverLimit ? "info" : "ok";
             dispatch.Set(word, WmcState.Of(cls), selected.unitName + " · " + Credits.Price(quote.Price), IconFactory.Aircraft(selected), line, blocker ?? runway ?? (quote.OverLimit ? ShopRules.OverLimitNote(wing) : null), level);
-            dispatch.SetMeta(client ? MfdStrings.Wing.TheHostRequisitions : SupplyWords.FundsAfter(wing.Sandbox, quote.Price, wing.Funds, air.FactionStock));
+            dispatch.SetMeta(client ? "" : SupplyWords.FundsAfter(wing.Sandbox, quote.Price, wing.Funds, air.FactionStock));
         }
         bool go = !client && selected != null && quote.Allowed;
         requisition.Label = selected != null ? SupplyWords.Requisition(quote.Price) : MfdStrings.Wing.Requisition;
@@ -757,7 +752,7 @@ internal sealed class WmcSupply : IWmcPage
     {
         List<AircraftDefinition> cat = WingRequisition.Catalogue;
         if (cat.Count != airCountShown) { airCountShown = cat.Count; airHead.SetCaption(StepCaption(cat.Count > 0 ? WmcText.N(cat.Count) : MfdStrings.Wing.NoneListed, cat.Count > 0 ? "live" : "warn")); relayout = true; }
-        tiles.ShowEmpty(cat.Count > 0 ? null : caller == null ? SupplyWords.NotFlyingTiles : SupplyWords.NoneOffered);
+        tiles.ShowEmpty(cat.Count > 0 || caller == null ? null : SupplyWords.NoneOffered);
         for (int s = 0; s < WmcAirGrid.Capacity; s++)
         {
             if (s >= cat.Count) { tileDef[s] = null; tiles.Hide(s); continue; }
@@ -812,7 +807,11 @@ internal sealed class WmcSupply : IWmcPage
     }
 
     private static string AirReason(in ShopQuote q, in ShopAirframe a) => q.Tile == TileBlock.Funds ? MfdStrings.Wing.Funds : ShopRules.TileFoot(q, a, false);
-    private string TileTip(AircraftDefinition d, in ShopQuote q, in ShopAirframe a) => d.unitName + " · " + (q.Tile == TileBlock.None && q.Wing != WingBlock.None ? ShopRules.WingReason(q.Wing, wing) : ShopRules.TileFoot(q, a, wing.Sandbox));
+    private string TileTip(AircraftDefinition d, in ShopQuote q, in ShopAirframe a)
+    {
+        string why = q.Tile == TileBlock.None && q.Wing != WingBlock.None ? ShopRules.WingReason(q.Wing, wing) : ShopRules.TileFoot(q, a, wing.Sandbox);
+        return why.Length > 0 ? d.unitName + " · " + why : d.unitName;
+    }
     private void PickTile(int slot) { AircraftDefinition d = slot >= 0 && slot < tileDef.Length ? tileDef[slot] : null; if (d != null) { WingRequisition.Selected = d; WmcPanel.Instance?.Refresh(); } }
 
     private void BuildFit(AvFlow f)
@@ -887,7 +886,7 @@ internal sealed class WmcSupply : IWmcPage
         if (chip != baseChipKey)
         {
             baseChipKey = chip; baseHead.SetCaption(StepCaption(SupplyWords.BaseChip(on, fields.Count), on > 0 ? "live" : "warn"));
-            baseEmpty.Set(fields.Count == 0 ? (caller == null ? SupplyWords.NotFlyingBases : SupplyWords.NoField) : ""); relayout = true;
+            baseEmpty.Set(fields.Count == 0 && caller != null ? SupplyWords.NoField : ""); relayout = true;
         }
         if (key == baseKey) return;
         baseKey = key; int first = basePage * per;
@@ -1178,7 +1177,7 @@ internal sealed class WmcLoadout
         string name = LoadoutWords.Livery(liveries.Count > 0 ? liveries[i].Label : LoadoutWords.Standard);
         liveryValue = liveries.Count > 0 ? name + " · " + (i + 1) + "/" + liveries.Count : name;
         liveryRow.Refresh();
-        string tip = client ? LoadoutWords.ClientWhy : offered ? "The livery this airframe's wingmen wear. STANDARD is the faction's own."
+        string tip = client ? LoadoutWords.ClientWhy : offered ? "STANDARD is the faction's own."
             : airframe == null ? "Pick an airframe first." : "This faction offers no other livery for it.";
         WmcCtrl.SetControl(liveryRow.Minus, offered && !client);
         AvTip.Set(liveryRow.Rect, tip);
@@ -1571,18 +1570,19 @@ internal sealed class WmcDispatchCard : AvPart
     }
 
     private float LineW(float w) => Mathf.Max(1f, w - 2f * Pad - 4f);
+    private float LineH(float w) => line.text.Length > 0 ? AvText.Height(line, LineW(w)) + 4f : 0f;
     private float ButtonW(float w) => Mathf.Min(w * 0.5f, Mathf.Max(150f, Mathf.Max(44f, (Button.Label ?? "").Length * 7.2f + 14f) + 8f));
     private float MetaW(float w) => Mathf.Max(1f, LineW(w) - ButtonW(w) - 8f);
     private float RowC(float w) => Mathf.Max(ButtonH, AvText.Height(meta, MetaW(w)));
 
     public override float Measure(float w) =>
-        Pad + TopH + 4f + AvText.Height(line, LineW(w)) + 4f + RowC(w) + (blocker.text.Length > 0 ? 2f + AvText.Height(blocker, LineW(w)) : 0f) + Pad;
+        Pad + TopH + 4f + LineH(w) + RowC(w) + (blocker.text.Length > 0 ? 2f + AvText.Height(blocker, LineW(w)) : 0f) + Pad;
 
     public override void Place(AvSlot s)
     {
         base.Place(s); width = s.W; chrome.Place(s.H, railWidth: 3f);
         chip.Place(new AvSlot(Pad, Pad + 1f, ChipW, AvGridTokens.ChipStrip)); AvBind.Place(icon.rectTransform, s.W - Pad - 20f, Pad, 20f, 20f); Fit();
-        float y = Pad + TopH + 4f, lh = AvText.Height(line, LineW(s.W)); AvBind.Place(line.rectTransform, Pad + 4f, y, LineW(s.W), lh); y += lh + 4f;
+        float y = Pad + TopH + 4f; AvBind.Place(line.rectTransform, Pad + 4f, y, LineW(s.W), AvText.Height(line, LineW(s.W))); y += LineH(s.W);
         float rc = RowC(s.W), bw = ButtonW(s.W); AvBind.Place(meta.rectTransform, Pad + 4f, y, MetaW(s.W), rc);
         AvBind.Place(Button.Rect, s.W - Pad - bw, y + (rc - ButtonH) * 0.5f, bw, ButtonH); y += rc;
         AvBind.Place(blocker.rectTransform, Pad + 4f, y + 2f, LineW(s.W), AvText.Height(blocker, LineW(s.W)));

@@ -306,8 +306,8 @@ internal static class ShopRules
     {
         switch (b)
         {
-            case WingBlock.Client: return "HOST ONLY · the host requisitions";
-            case WingBlock.NotFlying: return "Not flying";
+            case WingBlock.Client: return "HOST ONLY";
+            case WingBlock.NotFlying: return "";
             case WingBlock.NoFaction: return "No faction";
             case WingBlock.WingFull:
                 return "Wing is full (" + WmcText.N(w.Members) + "/" + WmcText.N(w.MaxMembers) +
@@ -333,7 +333,7 @@ internal static class ShopRules
 
     public static string Blocker(in ShopQuote q, in ShopWing w, in ShopAirframe a)
     {
-        if (q.Wing != WingBlock.None) return "BLOCKED · " + WingReason(q.Wing, w);
+        if (q.Wing != WingBlock.None) { string why = WingReason(q.Wing, w); return why.Length > 0 ? "BLOCKED · " + why : null; }
         switch (q.Tile)
         {
             case TileBlock.Rank: return "BLOCKED · needs rank " + WmcText.N(a.RankRequired) + " (you are " + WmcText.N(w.PlayerRank) + ")";

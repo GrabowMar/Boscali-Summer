@@ -2086,7 +2086,6 @@ internal static class MfdStrings
         public const string Air = "AIR";
         public const string AirSar = "AIR SAR";
         public const string AircraftUpper = "AIRCRAFT";
-        public const string AircrewIdentificationNotTransferable = "AIRCREW IDENTIFICATION · NOT TRANSFERABLE";
         public const string Airframes = "AIRFRAMES";
         public const string All = "ALL";
         public const string AllClear = "ALL CLEAR";
@@ -2113,7 +2112,6 @@ internal static class MfdStrings
         public const string Buster = "BUSTER";
         public const string Callsign = "CALLSIGN";
         public const string Cancel = "CANCEL";
-        public const string ChooseAnAircraftUnderAirframes = "Choose an aircraft under AIRFRAMES.";
         public const string Clear = "CLEAR";
         public const string ClearAgainToStopTheRunningPlan = "CLEAR again to stop the running plan and drop it";
         public const string ClearLabel = "Clear";
@@ -2131,7 +2129,7 @@ internal static class MfdStrings
         public const string Dmg = "DMG";
         public const string Draw = "DRAW";
         public const string EditLoadout = "EDIT LOADOUT";
-        public const string EditedSaveKeepsItRevertDropsIt = "EDITED · SAVE keeps it, REVERT drops it";
+        public const string EditedMark = "EDITED";
         public const string Empty = "EMPTY";
         public const string EngagementTune = "Engagement tune";
         public const string Equipment = "EQUIPMENT";
@@ -2202,7 +2200,7 @@ internal static class MfdStrings
         public const string PilotUpper = "PILOT";
         public const string PingPong = "PING-PONG";
         public const string PlanRunning = "Plan running";
-        public const string PngPortraitClearPngToStep = "PNG PORTRAIT · CLEAR PNG TO STEP";
+        public const string PngPortrait = "PNG PORTRAIT";
         public const string PngPortraitDroppedTheSteppedLookIs = "PNG portrait dropped. The stepped look is back";
         public const string Press = "PRESS";
         public const string Problem = "PROBLEM";
@@ -2233,12 +2231,10 @@ internal static class MfdStrings
         public const string SavedProfiles = "Saved profiles";
         public const string Scope = "SCOPE";
         public const string SelectTheWingmenToDetach = "Select the wingmen to detach";
-        public const string SelectedOrNewPoints = "Selected or new points";
         public const string SendToWing = "SEND TO WING";
         public const string ServiceBio = "Service bio";
         public const string Shape = "Shape";
         public const string Shapes = "Shapes";
-        public const string ShiftMapOrderAdds = "Shift + map order adds";
         public const string ShowCommandReference = "SHOW COMMAND REFERENCE";
         public const string Silent = "SILENT";
         public const string SkipLeg = "SKIP LEG";
@@ -2250,18 +2246,14 @@ internal static class MfdStrings
         public const string Standby = "Standby";
         public const string Station = "Station";
         public const string Status = "STATUS";
-        public const string StepsThePortrait = "Steps the portrait";
-        public const string StepsThePortraitUpper = "STEPS THE PORTRAIT";
         public const string Stores = "STORES";
         public const string Studio = "STUDIO";
         public const string Tgt = "TGT";
         public const string TheDraftIsEmpty = "The draft is empty";
-        public const string TheHostManagesTheWing = "The host manages the wing.";
-        public const string TheHostRequisitions = "THE HOST REQUISITIONS";
-        public const string ThePlanIsRunningClearOnOrders = "The plan is running. CLEAR on ORDERS · QUEUE stops it before you add steps";
+        public const string ThePlanIsRunningClearOnOrders = "The plan is running.";
         public const string TheRouteIsFull16Points = "The route is full (16 points)";
         public const string TheScopeHasNoRouteLegTo = "The scope has no route leg to skip";
-        public const string TheWmcCouldNotInstallOnThe = "The WMC could not install on the map's bezel. See the log. Orders stay on the radial menu";
+        public const string TheWmcCouldNotInstallOnThe = "The WMC could not install on the map's bezel. See the log.";
         public const string Title = "Wing";
         public const string TitleUpper = "WING";
         public const string Unassigned = "UNASSIGNED";
@@ -2284,7 +2276,6 @@ internal static class MfdStrings
         public static string AdoptAircraftForPressAdoptAgain(string value1, string value2) => "Adopt " + value1 + " aircraft for " + value2 + "? Press ADOPT again";
         public static string Aircraft(string value) => value + " AIRCRAFT";
         public static string Armed(string value) => "Armed: " + value;
-        public static string ChangesFlyAtOnce(string scopeLabel) => scopeLabel + " · CHANGES FLY AT ONCE";
         public static string CouldNotDischarge(string callsign) => "Could not discharge " + callsign;
         public static string CouldNotRecruit(string callsign) => "Could not recruit " + callsign;
         public static string Custom(string scopeLabel) => scopeLabel + " · CUSTOM";
@@ -2309,7 +2300,7 @@ internal static class MfdStrings
         public static string PortraitFor(string callsign) => "Portrait for " + callsign;
         public static string PortraitLoadedFor(string callsign) => "Portrait loaded for " + callsign;
         public static string PortraitSaved(string value) => "Portrait saved: " + value;
-        public static string QueuedOnRunStartsTheQueue(string value1, string value2, int count) => "Queued " + value1 + " on " + value2 + " (" + count + "). RUN starts the queue";
+        public static string QueuedOnRunStartsTheQueue(string value1, string value2, int count) => "Queued " + value1 + " on " + value2 + " (" + count + ")";
         public static string RecruitedForThisMission(string callsign) => "Recruited " + callsign + " for this mission";
         public static string S(int value) => "S" + value;
         public static string SaveThePortraitOf(string callsign) => "Save the portrait of " + callsign;
