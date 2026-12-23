@@ -15,8 +15,9 @@ internal static class TerrainAhead
         if (flat.sqrMagnitude < 0.01f) return aircraft.radarAlt;
         flat.Normalize();
         float speed = Mathf.Max(aircraft.speed, 60f), clearance = float.MaxValue;
-        for (float seconds = 1f; seconds <= 5f; seconds += 0.8f)
+        for (int step = 0; step <= 5; step++)
         {
+            float seconds = 1f + 0.8f * step;
             Vector3 top = pos + flat * (speed * seconds) + Vector3.up * 3000f;
             float groundY = Datum.LocalSeaY;
             if (Physics.Raycast(top, Vector3.down, out RaycastHit hit, 3400f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
