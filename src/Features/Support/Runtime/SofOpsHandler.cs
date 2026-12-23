@@ -615,7 +615,6 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
 
         if (!string.IsNullOrEmpty(reason) && staticOps != null)
         {
-            if (m.Side == WarState.LocalSide && !Application.isBatchMode) ChatterBus.Chime();
             staticOps.NotifySiteOwner(m.SiteId, m.Side, HudTone.Warning, reason);
         }
     }
