@@ -834,6 +834,8 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         else if (IsFireControlMapActive && Input.GetKeyDown(KeyCode.Tab))
         {
             bool high = Weapons.ToggleFireControlArc(localControlledId);
+            if (!GameAccess.IsServer() && net != null)
+                net.SendRequest(UnitControlNetAction.SetFireControlArc, localControlledId, default, high ? 1u : 0u);
             ShowStatusBanner(high ? "FIRE CONTROL: HIGH ARC" : "FIRE CONTROL: LOW ARC", 1.8f);
         }
 
@@ -1398,6 +1400,12 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
                     Weapons.ClearFireControlTarget(msg.UnitId);
                 break;
             }
+            case UnitControlNetAction.SetFireControlArc:
+            {
+                if (leaseBook.TryGetLeaseByUnit(msg.UnitId, out UnitControlLease lease) && lease.PlayerId == playerId)
+                    Weapons.SetFireControlArc(msg.UnitId, msg.TargetId != 0u);
+                break;
+            }
             case UnitControlNetAction.TriggerCountermeasure:
             {
                 if (leaseBook.TryGetLeaseByUnit(msg.UnitId, out UnitControlLease lease) && lease.PlayerId == playerId)
@@ -1512,7 +1520,11 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         }
 
         if (prevUnitId != 0u)
+        {
             TearDownServerDriversForUnit(prevUnitId, playerId, now);
+            if (net != null)
+                net.BroadcastLeaseStateToModdedPeers(UnitControlStateMsgKind.LeaseReleased, prevUnitId, playerId, string.Empty);
+        }
 
         bool driverStarted = false;
         if (unit is GroundVehicle groundVehicle)
