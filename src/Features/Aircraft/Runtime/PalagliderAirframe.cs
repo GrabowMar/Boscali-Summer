@@ -157,6 +157,12 @@ internal static class PalagliderTemplate
             part.dragArea = 0f;
             part.centerOfLift = Vector3.zero;
         }
+        // The one collider left is the hull on the root, and no Cricket part is critical: without this nothing downs it.
+        if (root.TryGetComponent(out AeroPart frame))
+        {
+            frame.criticalPart = true;
+            frame.impactDamage = new ImpactDamage(); // a hard landing still costs nothing
+        }
         // Gone, not disabled: a leg switches itself back on at spawn, 0.7 m deep in the runway, and throws the frame into the sky.
         foreach (LandingGear leg in root.GetComponentsInChildren<LandingGear>(true)) Object.DestroyImmediate(leg);
         // The donor's cockpit screen would start up with its jingle, and its lamps would shout about the ground.
