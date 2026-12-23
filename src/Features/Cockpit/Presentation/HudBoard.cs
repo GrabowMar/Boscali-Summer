@@ -535,6 +535,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
                     BankDeg = Attitude.Bank(t.right.y, t.up.y), SlipDeg = Attitude.Slip(localVelocity.x, localVelocity.z),
                     AoaDeg = AircraftReadout.AngleOfAttack(ownAircraft),
                     FuelBingo = frame.Fuel.Bingo, FuelJoker = frame.Fuel.Joker,
+                    GearDown = ownAircraft.gearState == LandingGear.GearState.LockedExtended,
                 },
                 cameraTexture, cameraCode, range, closure, ThirdPersonHudLayout.TextScale(PlayerSettings.hudTextSize));
             flightNumberHider.Tick(cluster.FlightVisible, ownAircraft);
