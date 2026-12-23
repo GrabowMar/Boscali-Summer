@@ -336,7 +336,7 @@ internal static class MapCatalog
         details.hideFlags = HideFlags.DontUnloadUnusedAsset;
         details.JsonKey = MapKey.GameWorldPrefab(manifest.prefabName);  // missions name our maps by prefab
         details.WorkshopTag = manifest.workshopTag;
-        details.MapName = manifest.displayName;
+        details.MapName = manifest.MenuName;
         details.TagColor = tag;
         Sprite card = CardSprite(manifest.id, tag);
         details.MapImage = card;

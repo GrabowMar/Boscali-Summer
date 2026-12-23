@@ -40,6 +40,7 @@ internal sealed class MapManifest
     private static readonly string[] Biomes = { "tropical", "desert", "alpine", "arctic" };
 
     public string id, displayName, prefabName, workshopTag, hash, generator, biome, description;
+    public bool wip;                                      // released unfinished
     public string bundleHash = "";
     public long bundleBytes, seed;
     public float sizeX, sizeY, latitude, cell, heightFloor, heightSpan, detailScale = 1f;
@@ -222,6 +223,9 @@ internal sealed class MapManifest
 
     /// <summary>A map of nothing but water: no land, so no airfields either.</summary>
     [JsonIgnore] public bool OpenSea => strips != null && strips.Length == 0 && stats != null && stats.landPercent <= 0f && terrain == null;
+
+    /// <summary>What a menu shows. Missions, airfields and server lists go by displayName, so they keep working when the tag goes.</summary>
+    [JsonIgnore] public string MenuName => wip ? displayName + " [WIP]" : displayName;
 
     public string Problem()
     {

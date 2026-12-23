@@ -244,6 +244,7 @@ internal static class MapGround
         {
             grass.detailRenderer = detail;
             grass.terrainHeightMap = heights;
+            if (density <= 0f) grass.EnabledSetting = DetailEnabled.Disable;   // a city: the game looks for blades to draw even where none can grow
             if (mask != null && grass.lushMaps != null) grass.lushMaps = grass.lushMaps.Select(_ => mask).ToArray();
             GrassRenderer.GrassConfig[] blades = grass.config ?? Array.Empty<GrassRenderer.GrassConfig>();
             for (int i = 0; i < blades.Length; i++)

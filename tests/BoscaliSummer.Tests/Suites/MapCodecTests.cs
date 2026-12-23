@@ -216,6 +216,14 @@ internal static class MapCodecTests
             TestRunner.Assert(map.Problem()?.StartsWith("base Float") == true, "a pad short of a number");
         });
 
+        TestRunner.Run("an unfinished map says so in menus and keeps its name for missions", () =>
+        {
+            MapManifest map = MapManifest.Parse("{\"displayName\":\"Kaizen\",\"wip\":true}");
+            TestRunner.AssertEqual("Kaizen [WIP]", map.MenuName, "in a menu");
+            TestRunner.AssertEqual("Kaizen", map.displayName, "in a mission");
+            TestRunner.AssertEqual("Kaizen", MapManifest.Parse("{\"displayName\":\"Kaizen\"}").MenuName, "a finished map");
+        });
+
         TestRunner.Run("MapManifest.Problem takes no strips only on open sea", () =>
         {
             MapManifest Make(int strips, float land) => new MapManifest

@@ -387,7 +387,7 @@ internal sealed class MapMissions
 
     internal string Label(MissionKey key) =>
         ReferenceEquals(key.Group, group) && Find(key.Key, out MapEntry entry, out MapMode mode)
-            ? (mode != null ? mode.name.ToUpperInvariant() : "FREE FLIGHT") + " / " + entry.Manifest.displayName : null;
+            ? (mode != null ? mode.name.ToUpperInvariant() : "FREE FLIGHT") + " / " + entry.Manifest.MenuName : null;
 
     private static string Title(MapEntry entry, MapMode mode) => entry.Manifest.displayName + " - " + mode.name;
 
