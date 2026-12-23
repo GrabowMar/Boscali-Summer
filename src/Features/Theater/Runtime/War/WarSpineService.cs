@@ -2835,7 +2835,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             WarSeatView seat = GetSeatView(side);
             if (!seat.HasPlayerSeat || !seat.LocalCanTake)
-                return new WarOrderResult(false, "Take the command seat to change output");
+                return new WarOrderResult(false, "Take command to change output");
         }
         if (!GameAccess.IsServer())
             return SendRemoteOrder(new WarOrderMessage
@@ -2863,7 +2863,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             WarSeatView seat = GetSeatView(side);
             if (!seat.HasPlayerSeat || !seat.LocalCanTake)
-                return new WarOrderResult(false, "Take the command seat first");
+                return new WarOrderResult(false, "Take command first");
         }
         if (!GameAccess.IsServer())
             return SendRemoteOrder(new WarOrderMessage

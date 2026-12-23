@@ -252,7 +252,7 @@ internal sealed partial class StrMfdPanel
         RenderTheaterDigest(in snap, side);
 
         string footer = !canCommand
-            ? ReadOnlyFooter(seat, "HQ controls read-only until Commander Seat is taken.")
+            ? ReadOnlyFooter(seat, "Read only until you take command.")
             : shortage
                 ? "Resource deficit slowing factory output · Click a resource to highlight its plants."
                 : "Set doctrine, apply an economy preset, or deploy Battle Groups in 1 click.";

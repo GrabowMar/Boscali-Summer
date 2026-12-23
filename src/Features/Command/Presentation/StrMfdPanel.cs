@@ -670,7 +670,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         bool seated = seat.HasPlayerSeat && seat.LocalCanTake;
         if (!CanCommandNow(seat, seated))
         {
-            Feedback(new WarOrderResult(false, "Take Commander Seat to use map tools."), AvUiCue.Caution);
+            Feedback(new WarOrderResult(false, "Take command to use map tools."), AvUiCue.Caution);
             Refresh();
             return;
         }

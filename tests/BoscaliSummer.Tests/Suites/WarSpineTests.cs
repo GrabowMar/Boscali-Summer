@@ -709,8 +709,8 @@ internal static class WarSpineTests
             {
                 Side = 1, Verb = WarVerbKind.Posture, FrontId = northFront.Id, Posture = WarPosture.Hold,
             });
-            TestRunner.Assert(!unseatedRes.Accepted && unseatedRes.CausalSentence.Contains("seat", StringComparison.OrdinalIgnoreCase),
-                "unseated order requires taking seat");
+            TestRunner.Assert(!unseatedRes.Accepted && unseatedRes.CausalSentence.Contains("command", StringComparison.OrdinalIgnoreCase),
+                "unseated order requires taking command");
 
             // Non-host AppointSeat rejected, host AppointSeat works, playerTake works
             WarOrderResult nonHostAppoint = cmd.AppointSeat(1, 2002UL, "PlayerTwo", isHost: false, ai);

@@ -614,7 +614,7 @@ internal static class FactionPoliticsUi
             {
                 action.Label = canTake ? MfdStrings.Theater.TakeSeat : "START";
                 action.SetStyle(canTake ? AvButtonStyle.Default : AvButtonStyle.Primary);
-                AvTip.Set(action.Rect, canTake ? "The AI general picks focuses until you take the theater command seat." : null);
+                AvTip.Set(action.Rect, canTake ? "The AI General picks focuses until you take command." : null);
             }
             AvText.Set(decider, seated || canTake || canStart ? ""
                 : seat.HasPlayerSeat ? (string.IsNullOrEmpty(seat.HolderName) ? "Commander" : seat.HolderName) + " decides"

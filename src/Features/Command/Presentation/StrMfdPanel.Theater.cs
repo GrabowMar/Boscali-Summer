@@ -173,7 +173,7 @@ internal sealed partial class StrMfdPanel
         string hint = tool != StrMapTool.None ? TheaterToolHint(tool)
             : !MissionProfile.AllowsModule("living-war") ? MfdStrings.Theater.LivingWarOffStrWatches
             : canCommand || seat.HasPlayerSeat || !seat.LocalCanTake ? string.Empty
-            : "Take the Commander Seat above to issue orders.";
+            : "Press TAKE COMMAND above to give orders.";
         theaterPlanNote.Set(hint, tool != StrMapTool.None ? AvState.Caution : AvState.Inert);
         theaterPlanNote.SetShown(hint.Length > 0);
         BindReport(in snap, side);
@@ -244,7 +244,7 @@ internal sealed partial class StrMfdPanel
         }
 
         string footer = !canCommand
-            ? ReadOnlyFooter(seat, "Theater read-only until Commander Seat is taken.")
+            ? ReadOnlyFooter(seat, "Read only until you take command.")
             : tool != StrMapTool.None
                 ? "Map tool armed · Right-click or Esc cancels."
                 : "Shift+drag on the map boxes groups · Double-click takes all of a kind in view.";

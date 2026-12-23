@@ -196,7 +196,7 @@ internal sealed partial class StrMfdPanel
         BindOpsStrip(side);
 
         string footer = !canCommand
-            ? ReadOnlyFooter(seat, "Air doctrine & dispatch read-only until Commander Seat is taken.")
+            ? ReadOnlyFooter(seat, "Read only until you take command.")
             : airToolArmed
                 ? "Click any front or zone on the map to launch · Right-click or Esc cancels."
                 : "Click LAUNCH to dispatch to active front · Click any package row to pick a target on the map.";
@@ -283,7 +283,7 @@ internal sealed partial class StrMfdPanel
         bool seated = seat.HasPlayerSeat && seat.LocalCanTake;
         if (!CanCommandNow(seat, seated))
         {
-            Feedback(new WarOrderResult(false, "Take Commander Seat to launch air packages."), AvUiCue.Caution);
+            Feedback(new WarOrderResult(false, "Take command to launch air packages."), AvUiCue.Caution);
             Refresh();
             return;
         }

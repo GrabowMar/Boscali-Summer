@@ -378,7 +378,7 @@ internal sealed class WarCommandController
             }
             else
             {
-                denied = new WarOrderResult(false, SeatsClosed ? SeatsClosedReason : "Take the command seat first");
+                denied = new WarOrderResult(false, SeatsClosed ? SeatsClosedReason : "Take command first");
                 return false;
             }
         }
