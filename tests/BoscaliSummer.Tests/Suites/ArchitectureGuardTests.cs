@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace BoscaliSummer.Tests.Suites;
 
@@ -70,6 +72,7 @@ internal static class ArchitectureGuardTests
         string[] allCsFiles = Directory.GetFiles(srcRoot, "*.cs", SearchOption.AllDirectories)
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToArray();
+        Parallel.ForEach(allCsFiles, file => Clean(file));
 
         TestRunner.Run("Repo root resolution locates BoscaliSummer.csproj and src tree", () =>
         {
@@ -85,7 +88,7 @@ internal static class ArchitectureGuardTests
             foreach (string file in allCsFiles)
             {
                 if (!IsUnderDirectory(file, coreRoot)) continue;
-                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                string stripped = Clean(file);
                 string[] lines = stripped.Split('\n');
                 for (int i = 0; i < lines.Length; i++)
                 {
@@ -116,7 +119,7 @@ internal static class ArchitectureGuardTests
                 foreach (string file in allCsFiles)
                 {
                     if (!IsUnderDirectory(file, dirPath)) continue;
-                    string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                    string stripped = Clean(file);
                     foreach (Match m in Regex.Matches(stripped, @"(?m)^\s*namespace\s+BoscaliSummer\.Features\.([A-Za-z0-9_]+)"))
                         segments.Add(m.Groups[1].Value);
                 }
@@ -132,7 +135,7 @@ internal static class ArchitectureGuardTests
                 foreach (string file in allCsFiles)
                 {
                     if (!IsUnderDirectory(file, dirPath)) continue;
-                    string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                    string stripped = Clean(file);
                     string[] lines = stripped.Split('\n');
                     for (int i = 0; i < lines.Length; i++)
                     {
@@ -163,7 +166,7 @@ internal static class ArchitectureGuardTests
             foreach (string file in allCsFiles)
             {
                 string rel = Rel(srcRoot, file);
-                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                string stripped = Clean(file);
                 foreach (ParsedPatchClass pc in ExtractHarmonyPatchClasses(stripped, rel))
                 {
                     if (patchClasses.ContainsKey(pc.FullName))
@@ -231,7 +234,7 @@ internal static class ArchitectureGuardTests
             foreach (string file in allCsFiles)
             {
                 string rel = Rel(srcRoot, file);
-                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                string stripped = Clean(file);
                 foreach (var (methodName, line, body) in ExtractUnityHotLoopMethods(stripped))
                 {
                     hotLoopMethodsSeen++;
@@ -255,7 +258,7 @@ internal static class ArchitectureGuardTests
             foreach (string file in allCsFiles)
             {
                 string rel = Rel(srcRoot, file);
-                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                string stripped = Clean(file);
                 foreach (var (line, body) in ExtractCatchBodies(stripped))
                 {
                     totalCatchBlocks++;
@@ -327,7 +330,7 @@ internal static class ArchitectureGuardTests
             {
                 if (!IsUiPresentationFile(srcRoot, file)) continue;
                 string rel = Rel(srcRoot, file);
-                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                string stripped = Clean(file);
                 foreach (var (methodName, line, body) in ExtractUnityHotLoopMethods(stripped, includeUiRenderCallbacks: true))
                 {
                     uiHotMethodsSeen++;
@@ -352,7 +355,7 @@ internal static class ArchitectureGuardTests
             {
                 if (!IsUiPresentationFile(srcRoot, file)) continue;
                 string rel = Rel(srcRoot, file);
-                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                string stripped = Clean(file);
                 bool hasLinq = UsingSystemLinqRegex.IsMatch(stripped);
 
                 foreach (var (methodName, line, body) in ExtractUnityHotLoopMethods(stripped))
@@ -387,7 +390,7 @@ internal static class ArchitectureGuardTests
                 if (!IsUiPresentationFile(srcRoot, file)) continue;
                 uiFilesScanned++;
                 string rel = Rel(srcRoot, file);
-                string stripped = StripCommentsAndStrings(File.ReadAllText(file));
+                string stripped = Clean(file);
                 string[] lines = stripped.Split('\n');
                 for (int i = 0; i < lines.Length; i++)
                 {
@@ -438,6 +441,11 @@ internal static class ArchitectureGuardTests
 
     private static string Rel(string root, string path) =>
         Path.GetRelativePath(root, path).Replace('\\', '/');
+
+    private static readonly ConcurrentDictionary<string, string> CleanSources = new();
+
+    /// <summary>A source file without its comments and strings, read and cleaned once for all rules.</summary>
+    private static string Clean(string file) => CleanSources.GetOrAdd(file, f => StripCommentsAndStrings(File.ReadAllText(f)));
 
     private static string StripCommentsAndStrings(string txt)
     {
