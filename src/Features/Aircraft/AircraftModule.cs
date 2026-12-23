@@ -404,6 +404,10 @@ internal sealed class AircraftModule : FeatureModule
         AircraftCapabilityState.OrbitalCapableProvider = orbitalCapable;
         AircraftCapabilityState.OrbitalBoosterFittedProvider = orbitalBooster;
         AircraftCapabilityState.IsOrbitalSortie = orbitalBooster;
+        Func<Aircraft, UnityEngine.KeyCode> craneView = a => a != null && a.definition != null &&
+            a.definition.jsonKey == Ch56Domain.JsonKey && Ch56Settings.Current != null
+                ? Ch56Settings.Current.CraneViewKey.Value : UnityEngine.KeyCode.None;
+        AircraftCapabilityState.OwnViewKey = craneView;
         ctx.AddNetMessage<NightjarCloakState>(NightjarCloakNet.Write, NightjarCloakNet.Read, onClient: NightjarCloakNet.Receive);
 
         // GIGAFLY
@@ -576,6 +580,7 @@ internal sealed class AircraftModule : FeatureModule
             if (AircraftCapabilityState.OrbitalCapableProvider == orbitalCapable) AircraftCapabilityState.OrbitalCapableProvider = null;
             if (AircraftCapabilityState.OrbitalBoosterFittedProvider == orbitalBooster) AircraftCapabilityState.OrbitalBoosterFittedProvider = null;
             if (AircraftCapabilityState.IsOrbitalSortie == orbitalBooster) AircraftCapabilityState.IsOrbitalSortie = null;
+            if (AircraftCapabilityState.OwnViewKey == craneView) AircraftCapabilityState.OwnViewKey = null;
             AircraftCapabilityState.Skylark.Unbind();
             AircraftCapabilityState.Sv78.Unbind();
             AircraftCapabilityState.Rh68.Unbind();

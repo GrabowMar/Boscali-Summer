@@ -133,8 +133,16 @@ internal static class MfdMapInteractions
         if (GameManager.GetLocalAircraft(out Aircraft localAircraft) && icon.unit == localAircraft)
             return true;
         ConsumeClick();
+        int selectedCount = ClickSelect(map, icon);
+        Echo(selectedCount == 1 ? "1 TRACK SELECTED" : selectedCount + " TRACKS SELECTED");
+        return true;
+    }
 
+    /// <summary>One click on a contact: the rule the big map and the quick map share. Returns how many are selected.</summary>
+    internal static int ClickSelect(DynamicMap map, UnitMapIcon icon)
+    {
         bool selected = map.selectedIcons.Contains(icon);
+        if (!selected && Excluded(icon.unit)) return map.selectedIcons.Count; // filtered out: not even "replace" clears for it
         if (CommandSettings.Current?.MapClickAdds?.Value != false || ShiftHeld() || ControlHeld())
         {
             if (selected) Deselect(map, icon.unit);
@@ -146,9 +154,7 @@ internal static class MfdMapInteractions
             ClearSelection(map);
             if (!only) Select(map, icon.unit);
         }
-        int selectedCount = map.selectedIcons?.Count ?? 0;
-        Echo(selectedCount == 1 ? "1 TRACK SELECTED" : selectedCount + " TRACKS SELECTED");
-        return true;
+        return map.selectedIcons?.Count ?? 0;
     }
 
     internal static void HandleAirbaseClick(AirbaseMapIcon icon)
