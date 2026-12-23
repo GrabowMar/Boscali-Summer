@@ -366,7 +366,7 @@ internal static class FuzzballFlight
         return true;
     }
 
-    // Both sides walk the same list in the same order: fixed-wing types, each with its best air-to-air standard loadout.
+    // Both sides walk the same list in the same order: fixed-wing types, each with a dogfight fit.
     private static bool TryNext(FactionHQ hq, int team, out Choice choice)
     {
         List<Choice> list = choices[team];
@@ -380,33 +380,50 @@ internal static class FuzzballFlight
         foreach (KeyValuePair<AircraftDefinition, FactionHQ.RuntimeSupply> entry in hq.AircraftSupply)
         {
             AircraftDefinition definition = entry.Key;
-            if (!Allowed(hq, definition) || definition.aircraftParameters == null || definition.aircraftParameters.StandardLoadouts == null) continue;
+            if (!Allowed(hq, definition)) continue;
             Aircraft prefab = definition.unitPrefab.GetComponent<Aircraft>();
             if (prefab == null || prefab.weaponManager == null) continue;
             Pilot pilot = prefab.GetComponentInChildren<Pilot>(true);
             if (pilot != null && pilot.pilotType != Pilot.PilotType.Plane) continue;   // helicopters only get in the way here
-            Loadout loadout = null;
-            float best = 0f;
-            foreach (StandardLoadout standard in definition.aircraftParameters.StandardLoadouts)
-            {
-                if (standard == null || standard.disabled || standard.loadout == null ||
-                    !standard.AllowedByHQ(prefab.weaponManager, hq)) continue;
-                float score = 0f;
-                bool suitable = true;
-                foreach (Loadout.Mount slot in standard.loadout.mounts)
-                {
-                    WeaponMount mount = slot.WeaponMount;
-                    WeaponInfo info = mount != null ? mount.info : null;
-                    if (info == null) continue;
-                    if (info.nuclear || info.cargo || info.troops) { suitable = false; break; }
-                    score += info.effectiveness.antiAir * Mathf.Max(1, mount.ammo);
-                }
-                if (!suitable || score <= best) continue;
-                best = score; loadout = standard.loadout;
-            }
+            StandardLoadout[] presets = definition.aircraftParameters != null ? definition.aircraftParameters.StandardLoadouts : null;
+            if (presets != null && presets.Length > 0 && System.Array.TrueForAll(presets, Hauls)) continue;   // a transport
+            Loadout loadout = DogfightFit(prefab.weaponManager, hq);
             if (loadout != null) list.Add(new Choice { Definition = definition, Loadout = loadout });
         }
         list.Sort((a, b) => string.CompareOrdinal(a.Definition.jsonKey, b.Definition.jsonKey));
+    }
+
+    private static bool Hauls(StandardLoadout preset) =>
+        preset.loadout != null && preset.loadout.mounts.Exists(m =>
+            m.WeaponMount != null && m.WeaponMount.info != null && (m.WeaponMount.info.troops || m.WeaponMount.info.cargo));
+
+    // Built from the hardpoints, not the presets: the main fighters have none, and a preset's gun rounds or AGMs
+    // outweigh its missiles. Each hardpoint takes its most air-to-air missiles, else a gun, else stays empty.
+    private static Loadout DogfightFit(WeaponManager weapons, FactionHQ hq)
+    {
+        var loadout = new Loadout(new List<Loadout.Mount>());
+        bool armed = false;
+        foreach (HardpointSet set in weapons.hardpointSets)
+        {
+            WeaponMount best = null;
+            float bestWorth = 0f;
+            if (!set.BlockedByOtherHardpoint(loadout))
+                foreach (WeaponMount option in set.weaponOptions)
+                {
+                    WeaponInfo info = option != null ? option.info : null;
+                    // The mod's Vanguard devices (anti-missile pod, decoys) rate themselves anti-air; they are no missiles.
+                    if (info == null || info.nuclear || info.cargo || info.troops || option.Cargo || option.Troops ||
+                        option.name.StartsWith("WM_VG_", System.StringComparison.Ordinal) || hq.restrictedWeapons.Contains(option.name)) continue;
+                    float air = info.effectiveness.antiAir;
+                    float worth = info.gun ? air * option.ammo * 0.001f : air > 0.7f ? 1f + air * Mathf.Max(1, option.ammo) : 0f;
+                    if (worth <= bestWorth) continue;
+                    best = option;
+                    bestWorth = worth;
+                }
+            loadout.mounts.Add(best != null ? new Loadout.Mount(best) : Loadout.Mount.Empty);
+            armed |= bestWorth > 1f;
+        }
+        return armed ? loadout : null;
     }
 
     // Every enemy on both radar pictures: there is always something to turn to, and every bot has someone to fight.
@@ -495,6 +512,13 @@ internal static class FuzzballFlight
         return x * x + z * z > FuzzballRules.ArenaRadiusM * FuzzballRules.ArenaRadiusM;
     }
 
+    private static float GroundAt(Vector3 point)
+    {
+        point.y = Datum.LocalSeaY + 10000f;
+        return Physics.Raycast(point, Vector3.down, out RaycastHit hit, 20000f,
+            PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ? Mathf.Max(Datum.LocalSeaY, hit.point.y) : Datum.LocalSeaY;
+    }
+
     private static bool TrySpawnPose(FactionHQ hq, out GlobalPosition position, out Quaternion rotation)
     {
         position = default;
@@ -511,11 +535,8 @@ internal static class FuzzballFlight
         for (int attempt = 0; attempt < 8; attempt++)
         {
             Vector3 point = anchor - forward * (attempt * 500f) + lateral * ((slot - 3.5f) * 450f);
-            point.y = Datum.LocalSeaY + 10000f;
-            float ground = Datum.LocalSeaY;
-            if (Physics.Raycast(point, Vector3.down, out RaycastHit hit, 20000f,
-                PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore)) ground = Mathf.Max(ground, hit.point.y);
-            point.y = ground + 2500f + slot * 50f;
+            // The same height on both lines: the higher of the ground here and at the mirrored spot on the other line.
+            point.y = Mathf.Max(GroundAt(point), GroundAt(2f * center - point)) + 2500f + slot * 50f;
             float nearest = float.MaxValue;
             bool clear = true;
             foreach (Unit unit in UnitRegistry.allUnits)
