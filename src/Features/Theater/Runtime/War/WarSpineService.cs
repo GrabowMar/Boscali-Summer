@@ -2313,8 +2313,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private void EmitOpsContractHost(byte side, int zoneId, string sourceLabel, float x, float z)
     {
         if (!GameAccess.IsServer() || !model.HasGraph || !Living) return;
+        int hunts = model.Contracts.Count;
         WarTheaterRules.EmitOpsContract(model, side, zoneId, sourceLabel, x, z);
-        if (side != GetLocalSide())
+        // Said once for a new hunt: further missions from a zone already on the list are no news.
+        if (side != GetLocalSide() && model.Contracts.Count > hunts)
         {
             string label = string.IsNullOrWhiteSpace(sourceLabel) ? "EW truck" : sourceLabel;
             string notice = "Enemy " + label + " active" + (model.TryGetZone(zoneId, out Zone zone) && !string.IsNullOrEmpty(zone.Name) ? " near " + zone.Name : string.Empty);
