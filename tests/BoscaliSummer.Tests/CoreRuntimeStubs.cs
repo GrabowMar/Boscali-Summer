@@ -323,6 +323,7 @@ namespace HarmonyLib
         public IEnumerable<Patch> Postfixes => Array.Empty<Patch>();
         public IEnumerable<Patch> Transpilers => Array.Empty<Patch>();
         public IEnumerable<Patch> Finalizers => Array.Empty<Patch>();
+        public IEnumerable<string> Owners => Array.Empty<string>();
     }
 
     public sealed class Harmony
@@ -331,7 +332,7 @@ namespace HarmonyLib
         public Harmony(string id) => Id = id;
         public void PatchAll(Type type) { }
         public void UnpatchSelf() { }
-        public IEnumerable<MethodBase> GetPatchedMethods() => Array.Empty<MethodBase>();
+        public static IEnumerable<MethodBase> GetAllPatchedMethods() => Array.Empty<MethodBase>();
         public static Patches GetPatchInfo(MethodBase method) => null;
     }
 }

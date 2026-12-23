@@ -437,45 +437,41 @@ internal sealed class BoscaliMod : IDisposable
         return true;
     }
 
+    // One pass over the patches: Harmony.GetPatchedMethods looks every method up again for each owner it is asked for.
     private void ReportPatches()
     {
+        var landed = new Dictionary<string, HashSet<Type>>(StringComparer.Ordinal);
+        foreach (LoadedModule loaded in loadedModules) landed[loaded.Harmony.Id] = new HashSet<Type>();
         var names = new List<string>();
-        for (int i = 0; i < loadedModules.Count; i++)
+        foreach (MethodBase method in Harmony.GetAllPatchedMethods())
         {
-            foreach (MethodBase method in loadedModules[i].Harmony.GetPatchedMethods())
-                names.Add(method.DeclaringType?.Name + "." + method.Name);
+            Patches info = Harmony.GetPatchInfo(method);
+            if (info == null) continue;
+            foreach (string owner in info.Owners)
+                if (landed.ContainsKey(owner)) names.Add(method.DeclaringType?.Name + "." + method.Name);
+            Note(info.Prefixes, landed);
+            Note(info.Postfixes, landed);
+            Note(info.Transpilers, landed);
+            Note(info.Finalizers, landed);
         }
         names.Sort(StringComparer.Ordinal);
         logger.LogInfo("Harmony patched " + names.Count + " method(s): " +
             string.Join(", ", names.ToArray()));
 
-        var landed = new HashSet<Type>();
         var idle = new List<string>();
-        for (int i = 0; i < loadedModules.Count; i++)
-        {
-            Harmony harmony = loadedModules[i].Harmony;
-            landed.Clear();
-            foreach (MethodBase method in harmony.GetPatchedMethods())
-            {
-                Patches info = Harmony.GetPatchInfo(method);
-                if (info == null) continue;
-                Note(info.Prefixes, harmony.Id, landed);
-                Note(info.Postfixes, harmony.Id, landed);
-                Note(info.Transpilers, harmony.Id, landed);
-                Note(info.Finalizers, harmony.Id, landed);
-            }
-            foreach (Type patchType in loadedModules[i].Module.PatchTypes ?? Array.Empty<Type>())
-                if (!landed.Contains(patchType)) idle.Add(loadedModules[i].Metadata.Id + ":" + patchType.Name);
-        }
+        foreach (LoadedModule loaded in loadedModules)
+            foreach (Type patchType in loaded.Module.PatchTypes ?? Array.Empty<Type>())
+                if (!landed[loaded.Harmony.Id].Contains(patchType)) idle.Add(loaded.Metadata.Id + ":" + patchType.Name);
         if (idle.Count > 0)
             logger.LogInfo(idle.Count + " patch class(es) applied nothing (setting off, or the game no longer has the target): " +
                 string.Join(", ", idle.ToArray()));
     }
 
-    private static void Note(IEnumerable<Patch> patches, string owner, HashSet<Type> landed)
+    private static void Note(IEnumerable<Patch> patches, Dictionary<string, HashSet<Type>> landed)
     {
         foreach (Patch patch in patches)
-            if (patch.owner == owner && patch.PatchMethod?.DeclaringType != null) landed.Add(patch.PatchMethod.DeclaringType);
+            if (patch.PatchMethod?.DeclaringType != null && landed.TryGetValue(patch.owner, out HashSet<Type> types))
+                types.Add(patch.PatchMethod.DeclaringType);
     }
 
     // A destroyed screen or failing subscriber must not leave the remaining
