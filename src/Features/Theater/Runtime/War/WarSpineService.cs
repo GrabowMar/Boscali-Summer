@@ -510,9 +510,12 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 ["objectiveName"] = model.TryGetZone(d.ObjectiveId, out Zone objective) ? objective.Name : string.Empty,
             });
         }
+        byte local = GetLocalSide();
         return new JObject
         {
             ["revision"] = model.Revision, ["gameTime"] = model.GameTime,
+            // Saves are single player: a seat held on the local side is the player's own.
+            ["seat"] = local != 0 && commands.GetOrCreateSeat(local).HasPlayerSeat ? local : (byte)0,
             ["zones"] = zones, ["sides"] = sidesArr, ["links"] = linksArr, ["directives"] = directives,
             ["idleFactories"] = JArray.FromObject(ExportIdleFactories()),
             ["pools"] = SavePools(),
@@ -1249,6 +1252,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (obj["generals"] is JArray savedGens) RestoreGenerals(savedGens);
         if (obj["groups"] is JArray savedGroups) RestoreBattleGroups(savedGroups);
         if (obj["airDoctrines"] is JArray savedAirDocs) RestoreAirDoctrines(savedAirDocs);
+        // Last, once the fronts and groups are back as the player left them. A refusal shows its own notice.
+        byte local = GetLocalSide();
+        if (local != 0 && SavedInt(obj, "seat") == local) TakeSeatLocal();
     }
 
     // Front IDs are allocated as ownership changes. Reattach only to the same side, HQ and boundary.
