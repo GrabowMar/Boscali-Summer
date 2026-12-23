@@ -73,6 +73,8 @@ The four land maps support **Free Flight** and **WarBox**. The fifth, **Clause N
 
 ![Marisol’s volcanic harbor, Hvitsund’s Polaris Station, Ashkara’s Helios Array, and the coast of Tassara.](media/readme/maps.webp)
 
+![Unfinished: Kaizen’s avenue to the space elevator, and the river that leaves Hollin’s mountain.](media/readme/maps-wip.webp)
+
 | Map | Mission to try |
 | --- | --- |
 | **Marisol Islands** | **WarBox** across the channel between the islands. |

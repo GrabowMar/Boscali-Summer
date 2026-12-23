@@ -83,11 +83,13 @@ internal static class CaveFlight
         Vector3 v = a.rb.linearVelocity, flat = new Vector3(off.X, 0f, off.Z), level = new Vector3(v.x, 0f, v.z);
         float far = flat.magnitude;
         Vector3 want = far > .5f ? flat / far * Mathf.Min(pace, far) : Vector3.zero;
-        Vector3 up = Vector3.up + Vector3.ClampMagnitude((want - level) * .1f, CaveRoutes.Tilt(v.magnitude));
-        Vector3 nose = level.magnitude > 8f ? level : far > 5f ? flat : a.transform.forward;
-        float climb = Mathf.Clamp(off.Y * Mathf.Max(level.magnitude, 8f) / Mathf.Max(far, 20f), -MaxSink, MaxClimb);
+        float sink = Mathf.Min(MaxSink, 3f + .4f * level.magnitude);   // faster, and the rotor sinks in its own downwash (RotorShaft.VRSThreshold)
+        float climb = Mathf.Clamp(off.Y * Mathf.Max(level.magnitude, 8f) / Mathf.Max(far, 20f), -sink, MaxClimb);
+        float lean = CaveRoutes.Tilt(v.magnitude) * (1f - .7f * Mathf.Clamp01((climb - v.y) / 6f));   // height first: at 2 km a heavy one has no thrust left to climb with when it leans
+        Vector3 up = Vector3.up + Vector3.ClampMagnitude((want - level) * .1f, lean);
+        Vector3 nose = level.magnitude > 8f ? level : a.transform.forward;   // slow, it flies sideways: a light one that turns fast while it leans falls over
         var error = new Vector3(TargetCalc.GetAngleOnAxis(a.transform.up, up, a.transform.right),
-            -.25f * TargetCalc.GetAngleOnAxis(nose, a.transform.forward, a.transform.up),
+            -.25f * Mathf.Clamp(TargetCalc.GetAngleOnAxis(nose, a.transform.forward, a.transform.up), -20f, 20f),
             TargetCalc.GetAngleOnAxis(up, a.transform.up, a.transform.forward));
         stick.throttle = Mathf.Clamp01(pilot.hoverController.hoverThrottle + Mathf.Clamp((climb - v.y) * .25f, -1f, 1f));
         stick.brake = 0f;
