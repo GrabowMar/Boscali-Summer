@@ -288,7 +288,7 @@ internal sealed class TrenchMapGraphic : MaskableGraphic
 
     private Color32 InkFor(TrenchLine line)
     {
-        if (line.Overrun) return NeutralizedInk;
+        if (line.Overrun && line.DefenderCount <= 0) return NeutralizedInk; // cut off, but still held
         if (line.Suppressed) return SuppressedInk;
         if (line.OwnerHq != null) return line.OwnerHq == map.HQ ? FriendlyInk : HostileInk;
         if (map.HQ != null && line.OwnerHash != 0 && line.OwnerHash == TrenchWire.OwnerHashFor(map.HQ.name))
@@ -311,7 +311,6 @@ internal sealed class TrenchMapGraphic : MaskableGraphic
             Mark(vh, line.Anchors, 0.5f, factor, pixel, ink);
             Mark(vh, line.Anchors, 0.85f, factor, pixel, ink);
         }
-        Mark(vh, line.SupportAnchors, 0.5f, factor, pixel, ink);
     }
 
     private static void Mark(VertexHelper vh, Vector3[] anchors, float fraction, float factor,

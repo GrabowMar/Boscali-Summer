@@ -51,7 +51,6 @@ internal sealed class TrenchLine
     public Vector3[] Nodes { get; private set; }
 
     public Vector3[] Support { get; set; }
-    public Vector3[] SupportAnchors { get; set; }
     public Vector3[] Redoubt { get; set; }
     public Vector3[][] Links { get; set; }
     public Vector3[][] Spurs { get; set; }
@@ -120,7 +119,6 @@ internal sealed class TrenchLine
         line.Links = links;
         line.Spurs = spurs;
         line.Anchors = TrenchPlanner.SampleAnchors(curve, TrenchPlanner.AnchorSpacing);
-        line.SupportAnchors = TrenchPlanner.SampleAnchors(support, TrenchPlanner.AnchorSpacing);
         line.Validate();
         return line;
     }
