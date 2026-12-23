@@ -85,6 +85,23 @@ internal static class HudNoticeTests
             TestRunner.AssertEqual("CM OUT", HudCalls.CountermeasureOut("CM"), "anything else keeps its tag");
         });
 
+        TestRunner.Run("A landing reports the flight once, when the aircraft has stopped", () =>
+        {
+            var log = new SortieLog();
+            TestRunner.Assert(!log.Landed(0f, 0f, 0f, 3, 100f, 20f, out _), "standing before the first take-off");
+            log.Landed(10f, 300f, 200f, 3, 100f, 20f, out _);
+            log.Landed(50f, 4f, 70f, 4, 106f, 22f, out _); // a touch-and-go
+            log.Landed(55f, 100f, 90f, 5, 112f, 23f, out _);
+            TestRunner.Assert(!log.Landed(90f, 1f, 65f, 5, 112f, 23f, out _), "still rolling");
+            TestRunner.Assert(log.Landed(100f, 0f, 1f, 5, 112f, 23f, out Sortie s), "stopped");
+            TestRunner.AssertEqual("65.0 2 12.0 3.0", System.FormattableString.Invariant($"{s.TouchMps:0.0} {s.Kills} {s.Score:0.0} {s.Funds:0.0}"), "the last touch, and what was earned since take-off");
+            TestRunner.Assert(!log.Landed(101f, 0f, 0f, 5, 112f, 23f, out _), "only once");
+            log.Landed(120f, 30f, 10f, 5, 112f, 23f, out _);
+            TestRunner.Assert(!log.Landed(130f, 0f, 0f, 5, 112f, 23f, out _), "a ten-second hop is not a sortie");
+            TestRunner.AssertEqual("LANDED 234KM/H - 1 KILL", SortieLog.Title(new Sortie(65f, 1, 0f, 0f), AvUnits.Metric), "title");
+            TestRunner.AssertEqual("SCORE +12.4 · FUNDS +$4.2m", SortieLog.Detail(new Sortie(0f, 0, 12.4f, 4.2f), "+$4.2m"), "detail");
+        });
+
         TestRunner.EndSuite();
     }
 }
