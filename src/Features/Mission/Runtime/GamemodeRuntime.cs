@@ -50,17 +50,19 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
 
     public static GamemodeRuntime Active { get; private set; }
     private static string kindSource;
-    private static GameModeKind kindCache;
-
-    // Asked every frame and from patches the game calls often: read the mission text once, not every time.
+    private static GameModeKind cachedKind;
+    // Asked several times a frame and on every part hit: the description is split only when it is another string.
     public static GameModeKind Kind
     {
         get
         {
             string description = MissionManager.CurrentMission?.missionSettings?.description;
-            if (ReferenceEquals(description, kindSource)) return kindCache;
-            kindSource = description;
-            return kindCache = GamemodeRules.DetectMode(description);
+            if (!ReferenceEquals(description, kindSource))
+            {
+                cachedKind = GamemodeRules.DetectMode(description);
+                kindSource = description;
+            }
+            return cachedKind;
         }
     }
     public static bool Competitive => Kind == GameModeKind.Fuzzball || Kind == GameModeKind.Heavyweight;
