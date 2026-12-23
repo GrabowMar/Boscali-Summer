@@ -318,7 +318,7 @@ internal static class FactionPoliticsUi
             for (int i = 0; i < ticks.Length; i++)
                 ticks[i] = AvLay.Solid(Rect, "Tick " + i, Color.clear);
             emptyNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 24f };
-            emptyNote.Set("Focus tree offline. The theater war is not running.");
+            emptyNote.Set("Focus tree offline");
             emptyNote.SetShown(false);
             Restyle();
         }
@@ -552,10 +552,10 @@ internal static class FactionPoliticsUi
     /// <summary>The selected focus: what it gives, why it can or cannot start, and the one action that applies.</summary>
     internal sealed class FocusInspector : AvPart
     {
-        private const float PanelH = 108f, PadX = 10f, PadY = 7f, MetaW = 110f, SideW = 160f, FootH = 24f;
+        private const float PanelH = 80f, PadX = 10f, PadY = 7f, MetaW = 110f, SideW = 160f, FootH = 24f;
 
         private readonly AvFrame frame;
-        private readonly TMP_Text title, meta, effects, lore, rule, decider;
+        private readonly TMP_Text title, meta, effects, rule, decider;
         private readonly AvControl action;
         private int nodeId, shownId = -1, shownActive = -1;
         private byte shownSide;
@@ -570,13 +570,11 @@ internal static class FactionPoliticsUi
             title = AvText.Make(Rect, "Title", AvTextRole.Head);
             meta = AvText.Make(Rect, "Meta", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
             effects = AvText.Make(Rect, "Effects", AvTextRole.ProseSmall);
-            lore = AvText.Make(Rect, "Lore", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
             rule = AvText.Make(Rect, "Rule", AvTextRole.ProseSmall);
             decider = AvText.Make(Rect, "Decider", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineRight);
             AvText.Fit(title, false);
             AvText.Fit(meta, false);
             AvText.Fit(effects, false);
-            AvText.Fit(lore, true);
             AvText.Fit(rule, false);
             AvText.Fit(decider, false);
             action = AvControl.Make(Rect, new AvControl.Spec("", () =>
@@ -601,7 +599,6 @@ internal static class FactionPoliticsUi
                 AvText.Set(title, node.Title);
                 AvText.Set(meta, node.Status == WarFocusStatus.Completed ? lane : lane + " · " + node.DurationSec + " s");
                 AvText.Set(effects, node.Effects);
-                AvText.Set(lore, node.Lore);
                 AvText.Set(rule, Rule(in tree, in node, out tone));
             }
 
@@ -635,7 +632,7 @@ internal static class FactionPoliticsUi
                     return "In progress.";
                 case WarFocusStatus.MutuallyExcluded:
                     tone = AvState.Inert;
-                    return "Closed. " + Titles(nodes, in node, node.Tier, true, " and ") + " was chosen.";
+                    return Titles(nodes, in node, node.Tier, true, " and ") + " was chosen.";
                 case WarFocusStatus.Locked:
                     tone = AvState.Inert;
                     return "Opens after " + Titles(nodes, in node, node.Tier - 1, false, " or ") + ".";
@@ -676,7 +673,6 @@ internal static class FactionPoliticsUi
             AvLay.Place(title, PadX, PadY, Mathf.Max(40f, iw - MetaW - 6f), 18f);
             AvLay.Place(meta, s.W - PadX - MetaW, PadY, MetaW, 18f);
             AvLay.Place(effects, PadX, PadY + 20f, iw, 16f);
-            AvLay.Place(lore, PadX, PadY + 38f, iw, 32f);
             float footY = s.H - PadY - FootH;
             AvLay.Place(rule, PadX, footY, Mathf.Max(40f, iw - SideW - 8f), FootH);
             AvLay.Place(decider, s.W - PadX - SideW, footY, SideW, FootH);
@@ -690,7 +686,6 @@ internal static class FactionPoliticsUi
             title.color = AvInk.Ink;
             meta.color = AvInk.Dim;
             effects.color = AvInk.Select;
-            lore.color = AvInk.Dim;
             rule.color = tone == AvState.Inert ? AvInk.Dim : AvInk.State(tone);
             decider.color = AvInk.Muted;
             action.Restyle();

@@ -657,7 +657,7 @@ internal static class FactionEconomyUi
                 SetControlsShown(false);
                 statusNote.SetShown(true);
                 statusNote.Set(!ownFaction
-                    ? "Viewing opposition. Treasury donations are locked."
+                    ? "Treasury donations are locked."
                     : "Join this faction to donate personal allocation.", AvState.Inert);
                 return;
             }

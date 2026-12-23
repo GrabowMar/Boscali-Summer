@@ -282,7 +282,7 @@ internal static class StrMapToolbar
         barPlate.raycastTarget = true;
 
         drawerBtn = MakeButton(barRoot, "", AvIcon.ChevronLeft, MfdColumnFold.ToggleStrDrawer, AvButtonStyle.Quiet);
-        AvTip.Set(drawerBtn.Rect, "Fold or expand STR drawer. Commander Mode and map tools stay active.");
+        AvTip.Set(drawerBtn.Rect, "Fold or expand STR drawer.");
 
         seatBtn = MakeButton(barRoot, "TAKE COMMAND", AvIcon.Crown, OnSeatClicked, AvButtonStyle.Quiet);
 

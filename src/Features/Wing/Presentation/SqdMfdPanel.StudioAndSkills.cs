@@ -189,16 +189,13 @@ internal sealed partial class SqdMfdPanel
         int count = pilots.Length + 1;
         at = ((at + direction) % count + count) % count;
         settings.PilotProfile.Value = at == 0 ? string.Empty : pilots[at - 1];
-        NextMessage(at == 0 ? MfdStrings.Squadron.YouFlyAsTheSquadronRecord : MfdStrings.Squadron.YouFlyAs(pilots[at - 1]), StudioTone.Ok);
         RefreshSoon();
     }
 
     private void StepLayer(EmblemLayer layer, int delta)
     {
         SetEmblem(emblem.With(layer, delta));
-        string set = LayerLabels[(int)layer] + ": " + emblem.Name(layer) + ".";
-        NextMessage(emblem.Legible ? set : MfdStrings.Squadron.TheMarkIsCloseInToneTo(set),
-            emblem.Legible ? StudioTone.Ok : StudioTone.Warn);
+        if (!emblem.Legible) NextMessage(MfdStrings.Squadron.TheMarkIsCloseInToneTo(LayerLabels[(int)layer] + ": " + emblem.Name(layer) + "."), StudioTone.Warn);
     }
 
     private void SetEmblem(EmblemDesign design) { emblem = design; settings.Emblem.Value = emblem.Encode(); RefreshSoon(); }
@@ -207,7 +204,7 @@ internal sealed partial class SqdMfdPanel
     {
         int seed = NextSeed();
         for (int i = 0; i < ProofCount; i++) proofDesigns[i] = EmblemDesign.Random(seed + i * 7919);
-        NextMessage(MfdStrings.Squadron.FourFreshProofsPrintedTapOneTo, StudioTone.Ok); RefreshSoon();
+        RefreshSoon();
     }
 
     private void AdoptProof(int index)
@@ -216,7 +213,6 @@ internal sealed partial class SqdMfdPanel
         EmblemDesign previous = emblem;
         SetEmblem(proofDesigns[index]); proofDesigns[index] = previous;
         settings.EmblemFile.Value = string.Empty;
-        NextMessage(MfdStrings.Squadron.AdoptedTheInsigniaYouHadIsOn, StudioTone.Ok);
     }
 
     private void CyclePaint(int direction)
@@ -224,8 +220,6 @@ internal sealed partial class SqdMfdPanel
         int count = PaintNames.Length;
         var next = (EmblemPaint)((((int)settings.EmblemPaint.Value + direction) % count + count) % count);
         settings.EmblemPaint.Value = next;
-        NextMessage(next == EmblemPaint.Off ? MfdStrings.Squadron.TailFinPaintOff
-            : MfdStrings.Squadron.TailFinPaintOnlyYouSeeIt(PaintNames[(int)next]), StudioTone.Ok);
         RefreshSoon();
     }
 
@@ -236,11 +230,10 @@ internal sealed partial class SqdMfdPanel
         if (index < 0) index = direction > 0 ? 0 : emblemFiles.Length - 1;
         else index = ((index + direction) % emblemFiles.Length + emblemFiles.Length) % emblemFiles.Length;
         settings.EmblemFile.Value = emblemFiles[index];
-        NextMessage(MfdStrings.Squadron.CustomEmblemArt(System.IO.Path.GetFileName(emblemFiles[index])), StudioTone.Ok);
         RefreshSoon();
     }
 
-    private void ClearArtFile() { settings.EmblemFile.Value = string.Empty; NextMessage(MfdStrings.Squadron.UsingTheGeneratedInsignia, StudioTone.Ok); RefreshSoon(); }
+    private void ClearArtFile() { settings.EmblemFile.Value = string.Empty; RefreshSoon(); }
     private void NextMessage(string message, StudioTone tone) { studioMessage = message ?? string.Empty; studioMessageTone = tone; studioMessageUntil = Time.unscaledTime + 8f; }
     private bool StudioMessageLive => !string.IsNullOrEmpty(studioMessage) && Time.unscaledTime < studioMessageUntil;
 
@@ -249,7 +242,7 @@ internal sealed partial class SqdMfdPanel
         if (StudioMessageLive) return studioMessage;
         bool onInsignia = studioEmblem != null && studioEmblem.Rect != null && studioEmblem.Rect.gameObject.activeInHierarchy;
         if (onInsignia && settings != null && settings.EmblemPaint.Value != EmblemPaint.Off && TailPaint.Status.Length > 0)
-            return MfdStrings.Squadron.OnlyYouSeeIt(TailPaint.Status);
+            return TailPaint.Status;
         return MissionProfile.AllowsModule("wing") ? WingRosterState.SquadronLine ?? string.Empty : string.Empty;
     }
 
@@ -273,7 +266,7 @@ internal sealed partial class SqdMfdPanel
         if (perks.Length == 0)
         {
             AvRow empty = p.Add(new AvRow(p.Content));
-            empty.Set(MfdStrings.Squadron.NoAuthorizations, MfdStrings.Squadron.ThisHostHasNotConfiguredOpsAuthorizations, "", AvState.Inert);
+            empty.Set(MfdStrings.Squadron.NoAuthorizations, "", "", AvState.Inert);
             return;
         }
         var lanes = new List<SkillLane>(4);
@@ -354,12 +347,12 @@ internal sealed partial class SqdMfdPanel
             skillDetailCard?.SetHighlight(Color.clear, AvTheme.RailCaution);
             skillStripTitle.Set(MfdStrings.Squadron.WaitingForTheHost); skillStripTitle.Color = AvTheme.RailCaution;
             skillStripEffect.Set(MfdStrings.Squadron.PickSent); skillStripEffect.Color = AvTheme.RailCaution;
-            skillStripDetail.Set(MfdStrings.Squadron.TheBoardUpdatesWhenTheHostConfirms);
+            skillStripDetail.Set("");
         }
         else if (hasSelection)
         {
             AuthorizationDef definition = AuthorizationOf(selected);
-            string grade = MfdStrings.Squadron.AuthorizationGrade(definition.Lane, AvNum.Thousands(definition.Grade), definition.Tag);
+            string grade = definition.Tag;
             if (selected.Unlocked)
             {
                 Color ready = AvInk.State(AvState.Ready);

@@ -173,7 +173,7 @@ internal static class MfdStrings
         public const string MapFree = "map free";
         public const string MarkChannel = "MARK CHANNEL (1×)";
         public const string MarksFadeHint = "Marks fade on their own; the host sets how long they last.";
-        public const string MeasureTip = "Right-drag to measure distance and bearing. Only you see this line.";
+        public const string MeasureTip = "Right-drag to measure distance and bearing.";
         public const string MiddleMouse = "MIDDLE MOUSE";
         public const string Mouse4 = "MOUSE 4";
         public const string Mouse5 = "MOUSE 5";
@@ -288,7 +288,6 @@ internal static class MfdStrings
         public const string Ready = "Ready";
         public const string ReadyUpper = "READY";
         public const string RemoteFlight = "Remote flight";
-        public const string RemoteFlightActive = "Remote flight active";
         public const string ReturnToAircraft = "Return to aircraft";
         public const string SelectADroneTrack = "Select a drone track";
         public const string Sensor = "Sensor";
@@ -299,7 +298,6 @@ internal static class MfdStrings
         public const string TakeControl = "Take control";
         public const string Team = "Team";
         public const string TeamSharedAirborneDronesStillAppearHere = "Drones shared by your team will appear here.";
-        public const string TeammatesSeeThisDroneInTheirList = "Teammates see this drone in their list";
         public const string Title = "Drones";
         public const string ViewTv = "View · TV";
         public const string Zoom1 = "Zoom · 1×";
@@ -307,7 +305,6 @@ internal static class MfdStrings
         public static string Altitude(string meters) => meters + " m";
         public static string RangeAndAltitude(string km, string meters) => km + " km · " + meters + " m";
         public static string TelemetryState(string telemetry, string state) => telemetry + " · " + state;
-        public static string TeammatesSeeInTheirList(string name) => "Teammates see " + name + " in their list";
         public static string View(string lookWord) => "View · " + lookWord;
         public static string Zoom(string zoomWord) => "Zoom · " + zoomWord;
     }
@@ -321,8 +318,8 @@ internal static class MfdStrings
         public const string FieldNotes = "FIELD NOTES";
         public const string FileBadge = "FILE";
         public const string FilterPlaceholder = "Filter name, code, role...";
-        public const string FooterDoc = "ESC or × to close · Field Encyclopedia.";
-        public const string FooterUnit = "ESC or × to close · Drag 3D recognition plate to orbit · Live Nuclear Option encyclopedia.";
+        public const string FooterDoc = "";
+        public const string FooterUnit = "Drag 3D recognition plate to orbit.";
         public const string FullView = "FULL VIEW";
         public const string FullViewTip = "Open the full-screen Field Encyclopedia with a wide 3D turntable.";
         public const string Index = "INDEX";
@@ -438,7 +435,6 @@ internal static class MfdStrings
         public const string YourAircraft = "your aircraft";
         public static string Contained(int chain) => "Contained " + chain + " / 5";
         public static string DossierImageUnavailable(string name) => name + " · DOSSIER IMAGE UNAVAILABLE";
-        public static string MiscExtrasFormat(string closeHint) => "MISC / EXTRAS  ·  " + closeHint;
         public static string Types(int itemCount) => itemCount + " types";
     }
 
@@ -462,7 +458,6 @@ internal static class MfdStrings
         public const string Directory = "Directory";
         public const string Funds = "FUNDS";
         public const string Live = "Live";
-        public const string LiveTheaterOrderOfBattle = "LIVE THEATER ORDER OF BATTLE";
         public const string Losses = "LOSSES";
         public const string Lost = "Lost";
         public const string Manpower = "MANPOWER";
@@ -583,7 +578,7 @@ internal static class MfdStrings
         public const string LandingZone = "LANDING ZONE";
         public const string LandingZoneCleared = "LANDING ZONE CLEARED";
         public const string LandingZoneLabel = "Landing zone";
-        public const string LandingZoneSetParatroopersAndGlidersAim = "LANDING ZONE SET · PARATROOPERS AND GLIDERS AIM THERE";
+        public const string LandingZoneSetParatroopersAndGlidersAim = "LANDING ZONE SET";
         public const string Large = "Large";
         public const string Layers = "Layers";
         public const string Light = "Light";
@@ -614,9 +609,9 @@ internal static class MfdStrings
         public const string RangeMarkAndLandingZoneCleared = "RANGE MARK AND LANDING ZONE CLEARED";
         public const string RangeMarkLzSet = "range mark · LZ set";
         public const string RangeMarkSet = "range mark set";
-        public const string RangeMarkSetCursorLineReadsFrom = "RANGE MARK SET · CURSOR LINE READS FROM IT";
+        public const string RangeMarkSetCursorLineReadsFrom = "RANGE MARK SET";
         public const string RenderPipelineCannotRenderTheTerrainUsing = "Render pipeline cannot render the terrain; using the native map.";
-        public const string RightClickPlacesEscCancelsLeftButton = "RIGHT CLICK PLACES  ·  ESC CANCELS  ·  LEFT BUTTON STILL PANS AND SELECTS";
+        public const string RightClickPlacesEscCancelsLeftButton = "RIGHT CLICK PLACES  ·  ESC CANCELS";
         public const string Roads = "Roads";
         public const string Sam = "SAM";
         public const string SameType = "SAME TYPE";
@@ -1759,7 +1754,6 @@ internal static class MfdStrings
         public const string Ace = "ACE";
         public const string AceBonus = "ACE BONUS";
         public const string AceWatch = "Ace watch";
-        public const string AdoptedTheInsigniaYouHadIsOn = "Adopted. The insignia you had is on the sheet in its place.";
         public const string Airborne = "AIRBORNE";
         public const string Airframe = "AIRFRAME";
         public const string All = "ALL";
@@ -1780,7 +1774,6 @@ internal static class MfdStrings
         public const string FitToFly = "Fit to fly";
         public const string FlightLog = "Flight log";
         public const string FlyAs = "FLY AS";
-        public const string FourFreshProofsPrintedTapOneTo = "Four fresh proofs printed. Tap one to adopt it.";
         public const string FreeEarned = "FREE / EARNED";
         public const string Fuel = "FUEL";
         public const string Generated = "GENERATED";
@@ -1808,9 +1801,9 @@ internal static class MfdStrings
         public const string NoGradeSelected = "NO AUTHORIZATION SELECTED";
         public const string NoPickInHand = "NO PICK IN HAND";
         public const string NoPngFilesInTheBoscalisummerEmblems = "No PNG files in the BoscaliSummer\\Emblems config folder.";
-        public const string NoSavedPilotsYetOpenStudioIn = "No saved pilots yet. Open STUDIO in SQUADRON above and write one.";
+        public const string NoSavedPilotsYetOpenStudioIn = "No saved pilots yet.";
         public const string NoAuthorizations = "NO AUTHORIZATIONS";
-        public const string NoUnspentPickFlyCaptureOrRescue = "No unspent pick. Fly, capture or rescue to earn the next authorization.";
+        public const string NoUnspentPickFlyCaptureOrRescue = "No unspent pick.";
         public const string NoVisual = "NO VISUAL";
         public const string Number = "NUMBER";
         public const string Off = "OFF";
@@ -1835,30 +1828,20 @@ internal static class MfdStrings
         public const string SquadronName = "SQUADRON NAME";
         public const string SquadronRecord = "SQUADRON RECORD";
         public const string SquadronTheWingModuleIsOff = "SQUADRON · THE WING MODULE IS OFF";
-        public const string TailFinPaintOff = "Tail-fin paint off.";
         public const string TargetNormalOperations = "Target: Normal operations";
-        public const string TheBoardUpdatesWhenTheHostConfirms = "The board updates when the host confirms it.";
         public const string TheGradeBeforeItIsNotCommitted = "The grade before it is not committed yet.";
-        public const string ThisHostHasNotConfiguredOpsAuthorizations = "This host has not configured OPS authorizations, so there is nothing to unlock.";
         public const string Trim = "TRIM";
-        public const string UsingTheGeneratedInsignia = "Using the generated insignia.";
         public const string WaitingForTheHost = "WAITING FOR THE HOST";
         public const string WingNoLongerActive = "Wing no longer active";
         public const string Written = "WRITTEN";
-        public const string YouFlyAsTheSquadronRecord = "You fly as the squadron record.";
         public const string YourPilot = "Your pilot";
         public static string Alive(string value1, string value2) => value1 + " / " + value2 + " alive";
-        public static string CustomEmblemArt(string value) => "Custom emblem art: " + value;
         public static string G(string lane, string value2, string value3) => lane + " · G" + value2 + " · " + value3;
         public static string Grade(string value) => "GRADE " + value;
         public static string HuntActive(string aceSummary) => "Hunt active · " + aceSummary;
-        public static string OnlyYouSeeIt(string status) => status + ". Only you see it.";
         public static string R(string pilotTitle, string value2) => pilotTitle + " · R" + value2;
-        public static string AuthorizationGrade(string lane, string grade, string tag) => lane + " AUTHORIZATION · GRADE " + grade + " · " + tag;
-        public static string TailFinPaintOnlyYouSeeIt(string value) => "Tail-fin paint: " + value + ". Only you see it, on your own aircraft.";
         public static string Target(string targetName) => "Target: " + targetName;
         public static string TheMarkIsCloseInToneTo(string set) => set + " The mark is close in tone to its field and may not read at distance.";
-        public static string YouFlyAs(string value) => "You fly as " + value + ".";
     }
 
     internal static class Targets
@@ -1903,13 +1886,13 @@ internal static class MfdStrings
         public static string DeletePressDeleteAgain(string name) => "DELETE " + name + "? PRESS DELETE AGAIN";
         public static string Deleted(string name) => "DELETED " + name;
         public static string Dropped(string value) => "DROPPED " + value;
-        public static string ExistsUseOverwriteToReplaceIt(string name) => name + " EXISTS. USE OVERWRITE TO REPLACE IT";
+        public static string ExistsUseOverwriteToReplaceIt(string name) => name + " EXISTS";
         public static string GroupTheFilterAllowsNoneOfIts(int value) => "GROUP " + value + ": THE FILTER ALLOWS NONE OF ITS TARGETS";
         public static string IsABuiltInProfileName(string name) => name + " IS A BUILT-IN PROFILE NAME";
         public static string KeyFreed(string key) => "KEY " + key + " FREED";
-        public static string KeyIsUnassignedAssignOnFilterTab(int value) => "Key " + value + " is unassigned. Assign it on the Filter tab";
+        public static string KeyIsUnassignedAssignOnFilterTab(int value) => "Key " + value + " is unassigned";
         public static string Km(string value) => value + " km";
-        public static string LibraryFullMaxDeleteOneFirst(int maxCustomPresets) => "LIBRARY FULL (" + maxCustomPresets + " MAX). DELETE ONE FIRST";
+        public static string LibraryFullMaxDeleteOneFirst(int maxCustomPresets) => "LIBRARY FULL (" + maxCustomPresets + " MAX)";
         public static string OnKey(string selectedPreset, string key) => selectedPreset + " ON KEY " + key;
         public static string Overwrote(string name) => "OVERWROTE " + name;
         public static string RecalledTargetsFromGroup(int recalled, int value2) => "RECALLED " + recalled + " TARGETS FROM GROUP " + value2;
@@ -1938,7 +1921,7 @@ internal static class MfdStrings
         public const string NoFaction = "No faction";
         public const string ReadOnly = "Read only";
         public const string ReadOnlyLivingWarOff = "Read only · living war is off in this mission";
-        public const string LivingWarOffStrWatches = "Living war is off in this mission. The base game runs the battle and STR only watches it. Turn on LIVING WAR in Mission Control, or play WarBox, to command.";
+        public const string LivingWarOffStrWatches = "Living war is off in this mission. Turn on LIVING WAR in Mission Control, or play WarBox, to command.";
         public const string Release = "HAND TO AI";
         public const string Rush = "RUSH";
         public const string TakeSeat = "TAKE COMMAND";
@@ -1952,7 +1935,6 @@ internal static class MfdStrings
         public const string Us = "Us";
         public const string War = "WAR";
         public static string SeatHeldBy(string value) => "Seat held by " + value + ".";
-        public static string SeatHeldByOrdersLocked(string value) => "Seat held by " + value + ". Orders locked.";
     }
 
     internal static class Weather

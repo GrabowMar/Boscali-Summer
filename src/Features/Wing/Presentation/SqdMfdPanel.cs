@@ -148,7 +148,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
             : bypass ? "DEBUG BYPASS · EVERY GRADE OPEN" : progression != null ? progression.LastResult : string.Empty;
         bool hunted = SquadActive && squad != null && squad.HuntActive;
         if (hunted && (!string.Equals(baseLine, huntBase, StringComparison.Ordinal) || huntLine == null))
-        { huntBase = baseLine; huntLine = "ACE HUNT ACTIVE · " + (string.IsNullOrEmpty(baseLine) ? "an ace is after you." : baseLine); }
+        { huntBase = baseLine; huntLine = string.IsNullOrEmpty(baseLine) ? "ACE HUNT ACTIVE" : "ACE HUNT ACTIVE · " + baseLine; }
         AvState state = hunted ? AvState.Danger : bypass ? AvState.Caution : AvState.Inert;
         if (!hunted && console.CurrentPage == TabStudio && StudioMessageLive)
             state = studioMessageTone == StudioTone.Ok ? AvState.Ready
@@ -427,7 +427,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
         }
         engineMapRow.Refresh();
         string effect = active == PlaneEngineMap.Range ? "10% less fuel; 85% throttle ceiling." : "Full throttle; normal fuel draw.";
-        string note = feedback ? feedbackText : (landed ? "ACTIVE · " : "LAND TO CHANGE · ") + effect;
+        string note = feedback ? feedbackText : (landed ? "" : "LAND TO CHANGE · ") + effect;
         AvState tone = feedback ? AvState.Info : active == PlaneEngineMap.Range ? AvState.Ready : AvState.Inert;
         engineMapNote.Set(note, tone);
     }

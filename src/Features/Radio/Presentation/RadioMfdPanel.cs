@@ -116,7 +116,7 @@ internal sealed class RadioMfdPanel : MfdPage
         console.SetEyebrow(MfdStrings.Radio.System);
         chips = console.Chips(1);
         console.SetChipsShown(false);
-        console.SetTabTip(TabReceiver, "Tune a broadcast or basegame station. Use the Music tab for your local library.");
+        console.SetTabTip(TabReceiver, "Tune a broadcast or basegame station.");
         console.SetTabTip(TabChannels, "Mix radio chatter and adjust how often you hear it.");
         console.SetTabTip(TabDeck, "Browse folders and play tracks from your local MP3/OGG/WAV library.");
         BuildReceiver(Console.Page(TabReceiver));

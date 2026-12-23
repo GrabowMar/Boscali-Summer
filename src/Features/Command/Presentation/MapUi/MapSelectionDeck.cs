@@ -223,7 +223,7 @@ internal static class MapSelectionDeck
     private static string Line()
     {
         if (MfdMapInteractions.Feedback != null) return MfdMapInteractions.Feedback;
-        if (ReliefNavigator.Turning) return "TURNING  ·  DRAG SIDEWAYS TO TURN, UP OR DOWN TO TILT";
+        if (ReliefNavigator.Turning) return "TURNING";
         if (MfdTerrainRelief.IsDrawing && MfdTerrainRelief.TryInspectCursor(out GlobalPosition point, out float elevation))
         {
             string leg = MfdMapInteractions.FromMark(point);

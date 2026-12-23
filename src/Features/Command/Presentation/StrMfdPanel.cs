@@ -431,7 +431,7 @@ internal sealed partial class StrMfdPanel : MfdPage
             {
                 holderName = seat.HolderName;
                 holderTitle = string.IsNullOrWhiteSpace(holderName) ? MfdStrings.Theater.Commander : StrUiKit.MixedTitle(holderName);
-                holderTip = MfdStrings.Theater.SeatHeldByOrdersLocked(holderTitle);
+                holderTip = MfdStrings.Theater.SeatHeldBy(holderTitle);
             }
             seatBand.Set(holderTitle, AvState.Caution, null, holderTip);
         }

@@ -204,9 +204,9 @@ internal sealed class DroneMfdPanel : MfdPage
         rosterSection.SetShown(linkable > 0);
         if (airframeCard != null)
         {
-            bool showAirframe = !linked;
+            bool showAirframe = !linked && linkable == 0;
             airframeCard.SetShown(showAirframe);
-            if (showAirframe) airframeCard.Set(linkable, airframeHasDrones);
+            if (showAirframe) airframeCard.Set(airframeHasDrones);
         }
 
         feedSection.SetShown(linked);
@@ -231,15 +231,12 @@ internal sealed class DroneMfdPanel : MfdPage
             string summary = AircraftCapabilityState.Drones.PilotCanTarget
                 ? MfdStrings.Drones.RemoteArmament(armament, aimed.Length > 0 ? aimed : MfdStrings.Drones.NoAutoTarget)
                 : armament;
-            remoteStatus.Set(summary + "\nClose map to fly · weapons & view hotkeys shown on flight HUD.");
+            remoteStatus.Set(summary);
         }
 
         if (linked)
         {
-            string name = AircraftCapabilityState.Drones.Name(selected);
-            string shareSub = !own ? MfdStrings.Drones.SharedByTeammate
-                : string.IsNullOrEmpty(name) ? MfdStrings.Drones.TeammatesSeeThisDroneInTheirList
-                : MfdStrings.Drones.TeammatesSeeInTheirList(name);
+            string shareSub = !own ? MfdStrings.Drones.SharedByTeammate : "";
             shareRow.Set(MfdStrings.Drones.ShareWithTeam, shareSub, "", own ? (shared ? AvState.Ready : AvState.Inert) : AvState.Info);
             shareToggle.Interactable = own;
             shareToggle.Latched = shared;
@@ -284,8 +281,7 @@ internal sealed class DroneMfdPanel : MfdPage
         roster.Bind(linkable, selected, lastSelection != selected);
         lastSelection = selected;
 
-        console.Footer.Set(piloting ? MfdStrings.Drones.RemoteFlightActive
-            : blocked != null ? MfdStrings.Drones.CannotTakeControl(blocked)
+        console.Footer.Set(blocked != null ? MfdStrings.Drones.CannotTakeControl(blocked)
             : linked ? AircraftCapabilityState.Drones.State(selected)
             : "");
     }
@@ -684,21 +680,16 @@ internal sealed class DroneMfdPanel : MfdPage
             Restyle();
         }
 
-        public void Set(int linkable, bool airframeHasDrones)
+        public void Set(bool airframeHasDrones)
         {
-            int nextMode = linkable > 0 ? 2 : airframeHasDrones ? 1 : 0;
+            int nextMode = airframeHasDrones ? 1 : 0;
             if (mode == nextMode) return;
             mode = nextMode;
 
-            if (nextMode == 2)
+            if (nextMode == 1)
             {
                 AvIcons.Set(icon, AvIcon.Drone, IconSize);
-                AvText.Set(headline, "Select a drone above");
-            }
-            else if (nextMode == 1)
-            {
-                AvIcons.Set(icon, AvIcon.Drone, IconSize);
-                AvText.Set(headline, "Drone bays ready · 0 airborne");
+                AvText.Set(headline, "Drone bays ready");
             }
             else
             {
@@ -742,8 +733,7 @@ internal sealed class DroneMfdPanel : MfdPage
 
             radioArt.color = MfdPlates.Tint(background: true);
             frame.Paint(mode == 0 ? AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert) : AvInk.Surface, Color.clear);
-            Color iconCol = mode == 2 ? AvInk.State(AvState.Ready)
-                : mode == 1 ? AvInk.State(AvState.Info)
+            Color iconCol = mode == 1 ? AvInk.State(AvState.Info)
                 : AvInk.Muted;
             frame.SetLeftBar(2f, iconCol);
             icon.color = iconCol;
