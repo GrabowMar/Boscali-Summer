@@ -81,7 +81,7 @@ internal sealed class FuzzballHud : MonoBehaviour, ISceneService
             ink = AvInk.Hostile;
         }
         else if (local == null || local.disabled)
-            text = plane == null ? "PICK A PLANE AT YOUR AIRFIELD" : "NEXT PLANE ...";
+            text = ReferenceEquals(plane, null) ? "PICK A PLANE AT YOUR AIRFIELD" : "NEXT PLANE ...";   // a plane the game has removed is still not null
         else if (callout != null && Time.unscaledTime < calloutUntil) { text = callout; ink = Gold; }
         else if (left > GamemodeRules.FuzzballSeconds - GoalSeconds)
             text = "FIRST TO " + GamemodeRules.FuzzballKillTarget + " KILLS   -   SHOOT DOWN EVERY ENEMY";

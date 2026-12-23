@@ -245,7 +245,11 @@ internal static class FuzzballFlight
             livery, position, rotation, rotation * Vector3.forward * Speed, null, hq, null, 1f, 0.5f);
         if (aircraft == null) return default;
 
-        if (player != null) player.FlyOwnedAirframe(definition);
+        if (player != null)
+        {
+            player.FlyOwnedAirframe(definition);
+            flyers.TryAdd(player, new Flyer());   // from here on they get the next plane, even if this one is lost at once
+        }
         return new Airbase.TrySpawnResult(true, null, false);
     }
 
@@ -256,7 +260,11 @@ internal static class FuzzballFlight
         if (old != null)
         {
             // Parked or out of the arena: the game's own way home, which also clears the pilot's HUD and says nothing.
-            if (Flying(old)) old.ReturnToInventory();
+            if (Flying(old))
+            {
+                Concede(old);
+                old.ReturnToInventory();
+            }
             player.RemoveAircraft(old);
         }
         if (TakeBot(spawner, player, hq, team) || SpawnAtLine(spawner, player, hq, team)) flyer.Watch.Reset();
@@ -319,6 +327,7 @@ internal static class FuzzballFlight
             if (Flying(aircraft))
             {
                 if (!Outside(aircraft.transform.position) && !Spent(aircraft)) continue;
+                Concede(aircraft);
                 spawner.ServerObjectManager.Destroy(aircraft.gameObject);
             }
             bots.RemoveAt(i);
@@ -337,6 +346,12 @@ internal static class FuzzballFlight
             for (int added = 0; have < wanted && added < 2; added++, have++)
                 if (!SpawnBot(spawner, hq, team)) break;
         }
+    }
+
+    // A plane taken out of the fight with hits on it goes to whoever hit it, as if it had crashed.
+    private static void Concede(Aircraft aircraft)
+    {
+        if (aircraft.damageCredit != null && aircraft.damageCredit.Count > 0) aircraft.ReportKilled();
     }
 
     private static void RemoveFarthest(Spawner spawner, FactionHQ hq, int team)
