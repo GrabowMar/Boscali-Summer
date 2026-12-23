@@ -14,6 +14,7 @@ internal sealed class OceanFoamField
     internal const float MinCellMetres = 8f;
     internal const float MaxCellMetres = 128f;
     internal const int AnchorStepCells = 8;
+    internal const float MaxStepS = 0.3f;
 
     private readonly int _size;
     private float _cellMetres;
@@ -22,6 +23,8 @@ internal sealed class OceanFoamField
     private double _originX;
     private double _originZ;
     private bool _anchored;
+    // No cell holds foam, the usual case in a calm sea: nothing to move, fade or upload.
+    private bool _empty = true;
     private int _version;
 
     internal OceanFoamField(int size = DefaultSize, float cellMetres = DefaultCellMetres)
@@ -120,6 +123,7 @@ internal sealed class OceanFoamField
             ComputeOrigin(ax, az, _size, _cellMetres, out _originX, out _originZ);
             Array.Clear(_cells, 0, _cells.Length);
             Array.Clear(_scratch, 0, _scratch.Length);
+            _empty = true;
             _anchored = true;
             _version++;
             return;
@@ -136,6 +140,7 @@ internal sealed class OceanFoamField
             ComputeOrigin(ax, az, _size, _cellMetres, out _originX, out _originZ);
             Array.Clear(_cells, 0, _cells.Length);
             Array.Clear(_scratch, 0, _scratch.Length);
+            _empty = true;
             _anchored = true;
             _version++;
             return;
@@ -214,8 +219,8 @@ internal sealed class OceanFoamField
 
     internal void Advance(float dt, float windX, float windZ, float decayPerSecond = 0.1f)
     {
-        if (!Scalar.IsFinite(dt)) return;
-        float step = Scalar.Clamp(dt, 0f, 0.1f);
+        if (_empty || !Scalar.IsFinite(dt)) return;
+        float step = Scalar.Clamp(dt, 0f, MaxStepS);
         if (step <= 0f) return;
 
         float wx = Scalar.IsFinite(windX) ? windX : 0f;
@@ -240,20 +245,19 @@ internal sealed class OceanFoamField
         if (anyDrift)
         {
             OceanFoamMath.AdvectBilinear(_cells, _scratch, _size, dxCells, dzCells);
-            if (anyDecay)
-            {
-                for (int i = 0; i < _scratch.Length; i++)
-                    _scratch[i] = Scalar.Clamp01(_scratch[i] * keep);
-            }
             float[] tmp = _cells;
             _cells = _scratch;
             _scratch = tmp;
         }
-        else
+        float most = 0f;
+        for (int i = 0; i < _cells.Length; i++)
         {
-            for (int i = 0; i < _cells.Length; i++)
-                _cells[i] = Scalar.Clamp01(_cells[i] * keep);
+            float cell = Scalar.Clamp01(_cells[i] * keep);
+            _cells[i] = cell;
+            if (cell > most) most = cell;
         }
+        // Below half a step of the 8-bit texture.
+        if (most < 1f / 512f) { Clear(); return; }
         _version++;
     }
 
@@ -261,6 +265,7 @@ internal sealed class OceanFoamField
     {
         Array.Clear(_cells, 0, _cells.Length);
         Array.Clear(_scratch, 0, _scratch.Length);
+        _empty = true;
         _version++;
     }
 
@@ -268,6 +273,13 @@ internal sealed class OceanFoamField
     {
         ComputeOrigin(anchorX, anchorZ, _size, _cellMetres, out double newOriginX, out double newOriginZ);
         if (Math.Abs(newOriginX - _originX) < 1e-6 && Math.Abs(newOriginZ - _originZ) < 1e-6) return;
+
+        if (_empty)
+        {
+            _originX = newOriginX;
+            _originZ = newOriginZ;
+            return;
+        }
 
         double span = _size * (double)_cellMetres;
         double dx = newOriginX - _originX;
@@ -278,6 +290,7 @@ internal sealed class OceanFoamField
             _originZ = newOriginZ;
             Array.Clear(_cells, 0, _cells.Length);
             Array.Clear(_scratch, 0, _scratch.Length);
+            _empty = true;
             _version++;
             return;
         }
@@ -303,6 +316,7 @@ internal sealed class OceanFoamField
         if (next > 1f) next = 1f;
         if (next <= prev) return false;
         _cells[index] = next;
+        _empty = false;
         return true;
     }
 

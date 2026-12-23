@@ -103,7 +103,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private float rainMaximum;
     private bool halfResolution, temporalBlend;
     private Vector3 lightDirection = Vector3.up;
-    private const int SightTaps = 96, SightTapsPerCall = 12;
+    private const int SightTaps = 96, SightTapsPerCall = 6;
     private const float SightReach = 30000f, SightCeiling = 14000f;
     private float sightDepth, sightOpen = 1f, nextSight;
     private int sightTap;

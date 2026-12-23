@@ -89,8 +89,8 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
     private float lastCloudShade;
     private Texture2D foamTexture;
     private byte[] foamBytes;
-    private int foamCursor, foamUploadedVersion = -1;
-    private float foamTimer, sampleStormBlend, lastForcedWind = -1f;
+    private int foamCursor, foamTick, foamUploadedVersion = -1;
+    private float foamTimer, foamDrift, sampleStormBlend, lastForcedWind = -1f;
     private readonly Vector4[] calm = new Vector4[CalmSlots], calmGlobal = new Vector4[CalmSlots];
     private readonly Ship[] calmShips = new Ship[CalmSlots];
     private readonly float[] calmDistance = new float[CalmSlots];
@@ -145,7 +145,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         wakeSegCount = 0;
         lastCloudShade = 0f;
         foamCursor = 0;
-        foamTimer = 0f;
+        foamTimer = foamDrift = 0f;
         foamUploadedVersion = -1;
         sampleStormBlend = 0f;
         lastForcedWind = -1f;
@@ -330,7 +330,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         wakeSegCount = 0;
         lastCloudShade = 0f;
         foamCursor = 0;
-        foamTimer = 0f;
+        foamTimer = foamDrift = 0f;
         foamUploadedVersion = -1;
         if (water != null && vanillaShader != null)
         {
@@ -596,7 +596,14 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         Vector2 windDir = Along(0);
         float driftSpeed = Mathf.Max(seaWind, 2f);
         foamField.BindAnchor(anchorX, anchorZ);
-        foamField.Advance(step, windDir.x * driftSpeed, windDir.y * driftSpeed, OceanFoamMath.DecayForWind(seaWind));
+        // Foam drifts under a metre a second over 36 m cells: five steps a second look the same as fifteen. The upload has a turn of its own.
+        int turn = foamTick++ % 3;
+        foamDrift += step;
+        if (turn == 0)
+        {
+            foamField.Advance(foamDrift, windDir.x * driftSpeed, windDir.y * driftSpeed, OceanFoamMath.DecayForWind(seaWind));
+            foamDrift = 0f;
+        }
 
         int size = foamField.Size;
         int cellCount = foamField.CellCount;
@@ -646,7 +653,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
             }
         }
 
-        if (foamField.Version == foamUploadedVersion) return;
+        if (turn != 1 || foamField.Version == foamUploadedVersion) return;
         foamField.CopyTo(foamBytes);
         foamTexture.LoadRawTextureData(foamBytes);
         foamTexture.Apply(false, false);
