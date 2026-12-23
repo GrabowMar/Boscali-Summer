@@ -195,7 +195,7 @@ internal sealed class ArLayer
         }
 
         DamageState d = frame.Damage;
-        if (field != null && field.center != null && ArRules.HomeWanted(frame.Fuel.Joker, frame.Fuel.Bingo, d.Flags, d.EnginesOut, d.DetachedRatio))
+        if (field != null && field.center != null && ArRules.HomeWanted(frame.Fuel.Joker, frame.Fuel.Bingo, frame.Arms == ArmsState.Empty, d.Flags, d.EnginesOut, d.DetachedRatio))
             home = field;
 
         ReadWarObjective(own);

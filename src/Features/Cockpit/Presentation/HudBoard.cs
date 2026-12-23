@@ -8,6 +8,7 @@ using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Runtime;
 using BoscaliSummer.Features.Cockpit;
+using NuclearOption.Networking;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
@@ -36,6 +37,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private ScopeProvider<CargoScope> cargoProvider;
     private readonly MissileTracker missileTracker = new MissileTracker();
     private readonly ShotBook shotBook = new ShotBook(ShotFeed.Ledger);
+    private readonly SortieLog sortie = new SortieLog();
     private ThreatScopeFeed threatFeed;
     private ShotScopeFeed shotFeed;
     private readonly ObjectiveScopeFeed objectiveFeed = new ObjectiveScopeFeed();
@@ -278,6 +280,20 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         return CockpitOverlayGate.Open();
     }
 
+    // After a landing: one line with the touchdown speed and what the flight earned.
+    private void TickSortie(Aircraft aircraft, float now)
+    {
+        try
+        {
+            if (aircraft == null || aircraft.disabled || aircraft.HasEjected() ||
+                !GameManager.GetLocalPlayer(out Player player) || aircraft.Player != player) return;
+            if (!sortie.Landed(now, aircraft.radarAlt, aircraft.speed, CueScorePatch.Kills, player.PlayerScore, player.Allocation, out Sortie flown)) return;
+            string funds = (flown.Funds < 0f ? "-" : "+") + UnitConverter.ValueReading(Mathf.Abs(flown.Funds));
+            Notice("sortie", HudTone.Ready, SortieLog.Title(flown, frame.Units), SortieLog.Detail(flown, funds));
+        }
+        catch (Exception e) { PatchGuard.Report("Hud.Sortie", e); }
+    }
+
     private void TakeOptions()
     {
         settings?.Snapshot(ref options);
@@ -375,7 +391,9 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
             bootAircraft = hudAircraft;
             ShotFeed.Ledger.Clear();
             shotBook.Clear();
+            sortie.Reset();
         }
+        if (options.Enabled) TickSortie(hudAircraft, now);
         visorG = hudAircraft != null ? AircraftReadout.LoadFactor(hudAircraft) : 1f;
         visorGLimit = hudAircraft != null ? AircraftReadout.GLimit(hudAircraft) : 9f;
         frame.Now = now;
@@ -387,6 +405,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         frame.ContactCount = 0;
         frame.CmCount = 0;
         frame.Fuel = default;
+        frame.Arms = ArmsState.None;
         frame.Damage = default;
 
         bool boardOn = options.Enabled;

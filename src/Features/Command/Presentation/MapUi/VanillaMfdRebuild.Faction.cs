@@ -307,19 +307,39 @@ internal static partial class VanillaMfdRebuild
             if (selectedFaction != 0 || share < 1 || share > 100) return;
             if (!TryGetLocalDonor(observedHq, out Player player)) return;
 
+            if (float.IsNaN(donateReadyAt) || Time.unscaledTime < donateReadyAt) return;
+
+            donateReadyAt = float.NaN; // Blocks a second press while the server is asked.
+            nextDonatePoll = Time.unscaledTime + 5f;
+            DonateAsync(player, share, ++donateEpoch).Forget();
+        }
+
+        // The server drops a donation inside its own 60 s cooldown without a word (the hangar screen may have started it),
+        // so ask first and only report what went through.
+        private async UniTaskVoid DonateAsync(Player player, int share, int epoch)
+        {
+            float left;
+            try { left = await player.CmdGetDelayContribute(); }
+            catch (Exception ex) { ModLog.WarnOnce("Command.FactionDonate", ex); return; }
+            if (Screen == null || epoch != donateEpoch || !float.IsFinite(left)) return;
+
             float now = Time.unscaledTime;
-            if (float.IsNaN(donateReadyAt) || now < donateReadyAt) return;
-
             float alloc = player.Allocation;
-            if (!(alloc > 0f) || !float.IsFinite(alloc)) return;
-
             float amount = Mathf.Min(alloc * (share / 100f), alloc);
-            if (!(amount > 0f) || !float.IsFinite(amount)) return;
-
-            player.CmdDonateFactionFunds(amount);
-            donateReadyAt = now + DonateCooldownSeconds;
-            AvUiSound.Play(AvUiCue.Confirm);
-            economyNotice = "Donated " + UnitConverter.ValueReading(amount) + " to faction treasury.";
+            if (left > 0f)
+            {
+                donateReadyAt = now + left;
+                AvUiSound.Play(AvUiCue.Caution);
+                economyNotice = "Not donated: the next one is possible in " + Mathf.CeilToInt(left) + " s.";
+            }
+            else
+            {
+                if (!(amount > 0f) || !float.IsFinite(amount)) return;
+                player.CmdDonateFactionFunds(amount);
+                donateReadyAt = now + DonateCooldownSeconds;
+                AvUiSound.Play(AvUiCue.Confirm);
+                economyNotice = "Donated " + UnitConverter.ValueReading(amount) + " to faction treasury.";
+            }
             economyNoticeUntil = now + 4f;
             RequestRefresh();
         }

@@ -27,8 +27,21 @@ namespace BoscaliSummer.Core.Game
         private static readonly BattleSaveFiles Files = new BattleSaveFiles();
 
         private static Group group;
+        private static Mission savedMission;
+        private static float savedAt;
 
         internal static string Folder => Path.Combine(Paths.ConfigPath, "BoscaliSummer", "saves");
+
+        /// <summary>Seconds of the running battle that no save holds. Single player, where mission time is level time and
+        /// stops while paused.</summary>
+        internal static float Unsaved
+        {
+            get
+            {
+                float now = Time.timeSinceLevelLoad;
+                return ReferenceEquals(savedMission, MissionManager.CurrentMission) && now >= savedAt ? now - savedAt : now;
+            }
+        }
 
         /// <summary>Null when a battle can be saved or loaded now, else why not.</summary>
         internal static string Blocked =>
@@ -208,6 +221,8 @@ namespace BoscaliSummer.Core.Game
 
                 long built = clock.ElapsedMilliseconds;
                 string path = Files.Publish(Folder, DateTime.Now, live.Name, root, auto);
+                savedMission = live;
+                savedAt = Time.timeSinceLevelLoad;
                 int units = aircraft.Count + vehicles.Count + ships.Count;
                 message = "Battle saved: " + units + " units, " + dead.Count + " map buildings down.";
                 Plugin.Logger?.LogInfo("[Saves] " + path + ": " + units + " units (" + added + " raised in play), " + dead.Count +
