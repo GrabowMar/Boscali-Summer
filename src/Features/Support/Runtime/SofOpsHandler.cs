@@ -319,6 +319,8 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
 
         ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Ready, $"SOF team on the ground near {m.TargetName}");
         StepOnStationEffect(m, now);
+        if (m.ActionId == WarOpsActionId.Lase && m.LasedTarget == null)
+            ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF team has no target to lase near {m.TargetName} yet");
     }
 
     /// <summary>Hands the heli back to a "fly home and land" leg; it is stood down once it is down at the camp.</summary>
@@ -400,13 +402,18 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         Unit targetUnit = MarkedUnit(m);
         if (targetUnit == null) targetUnit = FindEnemyOpsSiteUnitNear(m);
         if (targetUnit == null) targetUnit = FindHighestValueEnemyUnit(m, preferRadarOrSam: false);
-        if (targetUnit == null || targetUnit.disabled) return;
+        if (targetUnit == null || targetUnit.disabled)
+        {
+            ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF team found nothing to sabotage near {m.TargetName}");
+            return;
+        }
 
         m.OwnerHq.RpcUpdateTrackingInfo(targetUnit.persistentID);
         Unit team = m.TeamUnit;
         if (team == null) ops.TryGetSiteUnit(m.SiteId, out team);
         // On top of it: a unit's origin is at half its height, and a blast inside a building never reaches its walls.
         FiresOpsHandler.Active?.DetonateCharge(team, m.OwnerHq, targetUnit.GlobalPosition() + Vector3.up * (targetUnit.definition.height * 0.5f));
+        ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Ready, $"SOF charge set at {targetUnit.unitName} near {m.TargetName}");
         ops.Logger?.LogInfo($"[Support.Sof] Side-{m.Side} sabotaged {targetUnit.unitName} near {m.TargetName}");
     }
 
