@@ -17,7 +17,6 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 internal sealed class Rh68StealthSystems : MonoBehaviour
 {
     private const float ScanIntervalSeconds = 0.20f;
-    private const float TfrLookaheadM = 200f;
 
     private static readonly string[] EmconLabels = { "PASSIVE LO", "ACTIVE AESA", "EMCON SILENT" };
     // Crisp cool ice-white / pale-cyan (#D8F4FF) stealth formation glow (contrasts brushed-gold nose chine; cuts dark in EMCON Silent).
@@ -288,20 +287,7 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
     {
         if (aircraft == null) return;
         Vector3 pos = transform.position;
-        Vector3 horizFwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-        if (horizFwd.sqrMagnitude > 0.01f)
-        {
-            horizFwd.Normalize();
-            Vector3 probeTop = pos + horizFwd * Mathf.Clamp(aircraft.speed * 1.35f, 80f, TfrLookaheadM) + Vector3.up * 3000f;
-            float groundY = Datum.LocalSeaY;
-            if (Physics.Raycast(probeTop, Vector3.down, out RaycastHit fHit, 3220f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
-                groundY = Mathf.Max(groundY, fHit.point.y);
-            TerrainAheadClearanceM = pos.y - groundY;
-        }
-        else
-        {
-            TerrainAheadClearanceM = aircraft.radarAlt;
-        }
+        TerrainAheadClearanceM = TerrainAhead.Clearance(aircraft, pos);
     }
 
     private void BuildDircmBeamRenderer()

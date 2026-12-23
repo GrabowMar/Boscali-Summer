@@ -19,7 +19,6 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 internal sealed class Sv78StealthSystems : MonoBehaviour
 {
     private const float ScanIntervalSeconds = 0.20f;
-    private const float TfrLookaheadM = 220f;
 
     private static readonly string[] EmconLabels = { "PASSIVE LO", "DRFM CANCEL", "DRFM GHOST" };
 
@@ -319,20 +318,7 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         LzStatusText = Sv78StealthSuiteState.ClassifyLz(LzSurface, LzClearanceM, LzSlopeDeg);
 
         // 2) Forward lookahead contour scan for 35 m AGL Nap-of-Earth TFR
-        Vector3 horizFwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-        if (horizFwd.sqrMagnitude > 0.01f)
-        {
-            horizFwd.Normalize();
-            Vector3 probeTop = pos + horizFwd * Mathf.Clamp(aircraft.speed * 1.4f, 90f, TfrLookaheadM) + Vector3.up * 3000f;
-            float groundY = Datum.LocalSeaY;
-            if (Physics.Raycast(probeTop, Vector3.down, out RaycastHit fHit, 3240f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
-                groundY = Mathf.Max(groundY, fHit.point.y);
-            TerrainAheadClearanceM = pos.y - groundY;
-        }
-        else
-        {
-            TerrainAheadClearanceM = aircraft.radarAlt;
-        }
+        TerrainAheadClearanceM = TerrainAhead.Clearance(aircraft, pos);
     }
 
     private void BuildQclBeamRenderer()
