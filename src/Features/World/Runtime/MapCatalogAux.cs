@@ -24,6 +24,8 @@ internal static class MapKitCatalog
     private static AssetBundle instanceBundle;
     private static Shader instanceShader;
     private static ComputeShader instanceCullShader;
+    private static ComputeShader treeBands;
+    private static Shader treeImpostor, treeImpostorBake;
     private static GameObject root;
     private static KitManifest manifest;
     private static bool tried, dressed;
@@ -41,6 +43,22 @@ internal static class MapKitCatalog
         if (cull != null && SystemInfo.supportsComputeShaders
             && cull.HasKernel("CSCullSingle") && cull.HasKernel("CSCullSplit") && cull.HasKernel("CSCullLod3"))
             instanceCullShader = cull;
+        ComputeShader bands = instanceBundle.LoadAsset<ComputeShader>("Assets/Map/TreeLod/TreeBands.compute");
+        if (bands != null && SystemInfo.supportsComputeShaders && bands.HasKernel("Split")) treeBands = bands;
+        Shader card = instanceBundle.LoadAsset<Shader>("Assets/Map/TreeLod/TreeImpostor.shader");
+        treeImpostor = card != null && card.isSupported ? card : null;
+        Shader bake = instanceBundle.LoadAsset<Shader>("Assets/Map/TreeLod/TreeImpostorBake.shader");
+        treeImpostorBake = bake != null && bake.isSupported ? bake : null;
+    }
+
+    /// <summary>The far forest's shaders (TreeLod); false when this graphics card or bundle cannot run them.</summary>
+    public static bool TreeShaders(out ComputeShader bands, out Shader card, out Shader bake)
+    {
+        LoadInstanceBundle();
+        bands = treeBands;
+        card = treeImpostor;
+        bake = treeImpostorBake;
+        return bands != null && card != null && bake != null;
     }
 
     public static Shader InstanceShader
@@ -155,6 +173,8 @@ internal static class MapKitCatalog
         instanceBundle = null;
         instanceShader = null;
         instanceCullShader = null;
+        treeBands = null;
+        treeImpostor = treeImpostorBake = null;
         triedInstanceShader = false;
         root = null;
         manifest = null;
