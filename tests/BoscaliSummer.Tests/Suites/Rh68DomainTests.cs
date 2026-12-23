@@ -269,6 +269,7 @@ internal static class Rh68DomainTests
             float pullUp = Rh68StealthSuiteState.ComputeTfrPitchCommand(15f, 10f, -2f);
             float pushDn = Rh68StealthSuiteState.ComputeTfrPitchCommand(75f, 75f, 2f);
             TestRunner.Assert(pullUp > 0.3f && pushDn < -0.2f, "NOE TFR commands climb/descent cleanly");
+            TestRunner.Assert(Rh68StealthSuiteState.ComputeTfrPitchCommand(75f, 75f, -10f) > 0f, "NOE TFR arrests a fast dive from height");
         });
 
         TestRunner.Run("EMCON follows the stock radar key and leaves a silent, radar-off aircraft alone", () =>

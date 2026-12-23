@@ -189,6 +189,7 @@ internal static class Sv78DomainTests
             float pushDown = Sv78StealthSuiteState.ComputeTfrPitchCommand(currentAglM: 85f, aheadClearanceM: 85f, verticalVelMs: 3f);
             TestRunner.Assert(pullUp > 0.3f, $"TFR commands climb when low/ridge ahead (cmd={pullUp:F2})");
             TestRunner.Assert(pushDown < -0.2f, $"TFR commands gentle descent when high above 35 m (cmd={pushDown:F2})");
+            TestRunner.Assert(Sv78StealthSuiteState.ComputeTfrPitchCommand(85f, 85f, -10f) > 0f, "TFR arrests a fast dive from height");
         });
 
         TestRunner.Run("Plug door (120 kt) and rescue hoist (87 kt) speed/damage safety interlocks", () =>

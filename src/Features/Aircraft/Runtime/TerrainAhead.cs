@@ -6,7 +6,7 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 /// <summary>Height over the ground the flight path crosses in the next seconds, for the helicopters' terrain follow.</summary>
 internal static class TerrainAhead
 {
-    private const float ClimbAllowanceMs = 15f; // ground further ahead counts less: there is still time to climb over it
+    private const float ClimbAllowanceMs = 5f; // ground further ahead counts less: there is still time to climb over it
 
     public static float Clearance(Aircraft aircraft, Vector3 pos)
     {

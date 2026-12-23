@@ -1035,7 +1035,7 @@ internal sealed class Rh68StealthSuiteState
     {
         float effectiveAgl = Math.Min(currentAglM, aheadClearanceM);
         float altError = targetAglM - effectiveAgl;
-        float desiredVy = Math.Max(-14f, Math.Min(26f, altError * 0.55f));
+        float desiredVy = Math.Max(-6f, Math.Min(26f, altError * 0.55f)); // a steeper dive cannot be pulled out of in time
         float vyError = desiredVy - verticalVelMs;
         return Math.Max(-0.55f, Math.Min(0.85f, vyError * 0.055f));
     }
