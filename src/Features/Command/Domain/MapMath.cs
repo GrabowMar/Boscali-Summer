@@ -46,16 +46,24 @@ internal static class MapClickRules
 
 internal enum OrderRoute { EnRoute, Stuck, Arrived }
 
-/// <summary>How a sent vehicle's line reads on the map.</summary>
-internal static class OrderRouteRules
+/// <summary>How far a sent vehicle has got, which is how its line reads on the map.</summary>
+internal struct OrderProgress
 {
-    // The game counts a vehicle as arrived 50 m out; one that has stood this long further off cannot get there.
-    public const float ArrivedMeters = 60f, StuckSeconds = 8f;
+    // The game counts a vehicle as arrived 50 m out. A blocked one is never still: it pushes for 2 s, backs off for 3 s and
+    // tries again, so what tells is that it does not get away from one spot.
+    public const float ArrivedMeters = 60f, StuckMeters = 30f, StuckSeconds = 20f;
 
-    public static OrderRoute State(float dx, float dz, float stillSeconds) =>
-        dx * dx + dz * dz < ArrivedMeters * ArrivedMeters ? OrderRoute.Arrived
-        : stillSeconds >= StuckSeconds ? OrderRoute.Stuck
-        : OrderRoute.EnRoute;
+    private float x, z, toX, toZ, since;
+
+    public OrderRoute Step(float atX, float atZ, float goalX, float goalZ, float now)
+    {
+        if (goalX != toX || goalZ != toZ || !Within(atX - x, atZ - z, StuckMeters)) (x, z, toX, toZ, since) = (atX, atZ, goalX, goalZ, now);
+        return Within(goalX - atX, goalZ - atZ, ArrivedMeters) ? OrderRoute.Arrived
+            : now - since >= StuckSeconds ? OrderRoute.Stuck
+            : OrderRoute.EnRoute;
+    }
+
+    private static bool Within(float dx, float dz, float meters) => dx * dx + dz * dz < meters * meters;
 }
 
 internal static class FlatFocus

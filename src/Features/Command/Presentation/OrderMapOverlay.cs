@@ -11,8 +11,8 @@ using UnityEngine.UI;
 namespace BoscaliSummer.Features.Command.Presentation;
 
 /// <summary>
-/// A line from each selected own vehicle or ship to where a player sent it, gone on arrival, amber once it has stopped
-/// short. The game shows this only while the pointer rests on one unit.
+/// A line from each selected own vehicle or ship to where a player sent it, gone on arrival, yellow while it does not get
+/// on. The game shows this only while the pointer rests on one unit.
 /// </summary>
 internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraphic>
 {
@@ -21,7 +21,7 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
 
     private readonly (float X, float Z, float ToX, float ToZ, bool Stuck)[] routes =
         new (float, float, float, float, bool)[MaxShown];
-    private readonly Dictionary<Unit, float> stillSince = new Dictionary<Unit, float>(MaxShown);
+    private readonly Dictionary<Unit, OrderProgress> progress = new Dictionary<Unit, OrderProgress>(MaxShown);
     private int count, asked;
     private float nextSample;
 
@@ -35,7 +35,7 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
     public override void ResetForScene()
     {
         base.ResetForScene();
-        stillSince.Clear();
+        progress.Clear();
         count = 0;
     }
 
@@ -74,10 +74,9 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
             }
 
             GlobalPosition at = unit.GlobalPosition();
-            bool still = Mathf.Abs(unit.speed) < 0.5f;
-            if (!still) stillSince.Remove(unit);
-            else if (!stillSince.ContainsKey(unit)) stillSince[unit] = Time.timeSinceLevelLoad;
-            OrderRoute state = OrderRouteRules.State(to.x - at.x, to.z - at.z, still ? Time.timeSinceLevelLoad - stillSince[unit] : 0f);
+            progress.TryGetValue(unit, out OrderProgress way);
+            OrderRoute state = way.Step(at.x, at.z, to.x, to.z, Time.timeSinceLevelLoad);
+            progress[unit] = way;
             if (state == OrderRoute.Arrived) continue;
             routes[count++] = (at.x, at.z, to.x, to.z, state == OrderRoute.Stuck);
         }
