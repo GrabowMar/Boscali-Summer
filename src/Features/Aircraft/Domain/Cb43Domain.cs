@@ -49,6 +49,8 @@ internal static class Cb43Domain
     public const float MaxSpeedMs = 442.5f;
     public const float StallSpeedKmh = 226.6f;    // MLW 122.4 kt unswept
     public const float TakeoffSpeedMs = 74f;
+    // Share of the nose weight the take-off help carries. The tail alone lifts the nose at 137 m/s, after 2.2 km.
+    public const float RotationAssistShare = 0.6f;
     public const float ApproachSpeedMs = 72f;
     public const float LandingSpeedMs = 62f;
     public const float AircraftGLimit = 4.0f;

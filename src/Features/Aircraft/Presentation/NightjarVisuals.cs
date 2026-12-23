@@ -1255,25 +1255,13 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
         enabled = false;
     }
 
-    // The main wheels sit 2.2 m further back than the donor's, so the elevators alone raise the nose only from about
-    // 570 km/h. While the pilot pulls on the ground this gives back that extra weight moment, fading as the nose rises.
-    private void AssistRotation()
-    {
-        Aircraft aircraft = gear.aircraft;
-        float pullUp = aircraft != null ? -aircraft.GetInputs().pitch : 0f;
-        if (pullUp <= 0f || gear.foldAmount > 0f || aircraft.radarAlt > 1f || (aircraft.remoteSim && aircraft.NetId != 0)) return;
-        float noseUp = Mathf.Asin(Mathf.Clamp(aircraft.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
-        float moment = pullUp * Mathf.Clamp01((10f - noseUp) / 4f) * Mathf.InverseLerp(40f, 70f, aircraft.speed) *
-            aircraft.GetMass() * 9.81f * rotationArm;
-        aircraft.rb.AddTorque(-aircraft.transform.right * moment);
-    }
-
     private void FixedUpdate()
     {
         if (gear == null || !gear.enabled) return;
         if (!nose)
         {
-            if (rotationArm > 0f) AssistRotation();
+            // The main wheels sit 2.2 m further back than the donor's: without help the nose rises only from about 570 km/h.
+            if (rotationArm > 0f) RotationAssist.LiftNose(gear, rotationArm, 40f, 70f);
             return;
         }
         // Limit cornering to about 0.5 g (as on the KR-37) on the Nightjar's 9.3 m wheelbase, with full travel at walking speed.

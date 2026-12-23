@@ -834,7 +834,11 @@ internal static class Cb43Template
         }
 
         if (isNose)
-            mount.gameObject.AddComponent<Cb43NoseSteerLimiter>().Bind(lg);
+        {
+            float wheelbase = nodes.TryGetValue("Wheel_Main_Fwd_L", out Transform fwd) && nodes.TryGetValue("Wheel_Main_Aft_L", out Transform aft)
+                ? root.InverseTransformPoint(axle).z - root.InverseTransformPoint((fwd.position + aft.position) * 0.5f).z : 0f;
+            mount.gameObject.AddComponent<Cb43NoseSteerLimiter>().Bind(lg, wheelbase);
+        }
     }
 
     private static T EnsureEquipment<T>(Aircraft aircraft, Encyclopedia encyclopedia) where T : Component
@@ -1267,12 +1271,18 @@ internal sealed class Cb43SpoilerUpOnly : MonoBehaviour
 internal sealed class Cb43NoseSteerLimiter : MonoBehaviour
 {
     [SerializeField] private LandingGear gear;
+    [SerializeField] private float rotationArm;
 
-    internal void Bind(LandingGear leg) => gear = leg;
+    internal void Bind(LandingGear leg, float wheelbaseM)
+    {
+        gear = leg;
+        rotationArm = Cb43Domain.RotationAssistShare * Cb43Domain.NoseGear.LoadShare * wheelbaseM;
+    }
 
     private void FixedUpdate()
     {
         if (gear == null || !gear.enabled || !gear.steering) return;
+        RotationAssist.LiftNose(gear, rotationArm, 45f, 70f);
         gear.steeringLock = gear.compressionDistance > 0f && gear.foldAmount <= 0f
             ? Cb43Domain.NoseSteerLockDeg(gear.groundSpeed)
             : 0f;
