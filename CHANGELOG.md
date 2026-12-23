@@ -51,6 +51,7 @@
 
 - **Forests** reach about three times farther (12 km instead of 4 km at the default tree range, at most 20 km) and thin out instead of ending in a line. From high up they stay on the ground; before, they disappeared. Blasts, burn marks and fallout work on the far forest too.
 - **Clouds** now hold still instead of drifting and boiling.
+- **Clouds stay out of the aircraft:** flying through one no longer fills a large cabin or flight deck with fog.
 - **Northern lights** fade in all together; they used to start as a few lone streaks that looked like falling flares.
 - **Christmas anomaly:** Santa is a normal, angry man now. The North Pole battle has eight rounds instead of five, with Santa in rounds 4 and 8, and fallen elves drop health and ammo. The free refill between rounds is smaller. If you already beat him, that stays.
 - **Pilots on foot:** pilots who eject or climb out stand in a proper suit of their side, with arms that hang at their sides.

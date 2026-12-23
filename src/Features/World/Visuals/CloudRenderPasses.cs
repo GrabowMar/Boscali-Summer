@@ -10,6 +10,7 @@ namespace BoscaliSummer.Features.World.Visuals;
 internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass, IDisposable
 {
     private static readonly int SizeId = Shader.PropertyToID("_CloudProbeSize");
+    private static readonly int CabinClearId = Shader.PropertyToID("_CloudCabinClear");
     private static readonly int FrustumId = Shader.PropertyToID("_CloudFrustum");
     private static readonly int CameraPosId = Shader.PropertyToID("_CloudCameraPos");
     private static readonly int StepsId = Shader.PropertyToID("_CloudSteps");
@@ -106,6 +107,7 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
             copiedFrame = Time.frameCount;
             copiedReflection = reflection;
             probe.CopyPropertiesFromMaterial(source);
+            probe.SetFloat(CabinClearId, 0f); // reflections and sensor feeds are outside views
             float factor = reflection ? ReflectionStepScale : LensStepScale;
             probe.SetFloat(StepsId, ScaledProbeSteps(source.GetFloat(StepsId), factor));
             probe.SetFloat(FarStepsId, ScaledProbeSteps(source.GetFloat(FarStepsId), factor));

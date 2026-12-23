@@ -83,6 +83,7 @@ internal sealed class CloudVolumeUniforms
     private static readonly int FarSpanId = Shader.PropertyToID("_WeatherFarSpan");
     private static readonly int BaseId = Shader.PropertyToID("_CloudBase");
     private static readonly int OffsetId = Shader.PropertyToID("_CloudWorldOffset");
+    private static readonly int CabinClearId = Shader.PropertyToID("_CloudCabinClear");
     private static readonly int CameraPosId = Shader.PropertyToID("_CloudCameraPos");
     private static readonly int CameraGlobalId = Shader.PropertyToID("_CloudCameraGlobal");
     private static readonly int FogBankId = Shader.PropertyToID("_FogBank");
@@ -319,7 +320,16 @@ internal sealed class CloudVolumeUniforms
         if (material != null)
         {
             material.SetVector(OffsetId, worldOffset);
+            material.SetFloat(CabinClearId, CabinClear());
         }
         return renderedGlobalPosition;
+    }
+
+    // From a cockpit seat no cloud is marched closer than the aircraft is long, which no room of it reaches past.
+    private static float CabinClear()
+    {
+        CameraStateManager view = SceneSingleton<CameraStateManager>.i;
+        return view != null && view.currentState == view.cockpitState && view.followingUnit is Aircraft aircraft &&
+            aircraft != null && !aircraft.HasEjected() ? aircraft.definition.length : 0f;
     }
 }
