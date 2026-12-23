@@ -1304,6 +1304,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             generalAi.CancelOperation(model, provisional);
             WarSupplyLogic.RefundPool(model, provisional.Side, WarSupplyLogic.OffensiveLaunchCost);
         }
+        // The load leaves the AI general in command: a seat handed back turns HOLD and FALL BACK into AUTO.
+        foreach (byte side in restoredSides)
+        {
+            if (generalAi.IsPlayerSeated(side)) continue;
+            generalAi.SetPlayerSeated(side, true);
+            generalAi.SetPlayerSeated(side, false);
+        }
         model.MarkGeometryDirty();
     }
 
