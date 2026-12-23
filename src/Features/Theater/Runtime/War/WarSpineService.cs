@@ -526,6 +526,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             ["generals"] = SaveGenerals(),
             ["groups"] = SaveBattleGroups(),
             ["airDoctrines"] = SaveAirDoctrines(),
+            ["contracts"] = SaveContracts(),
             ["plants"] = plantService != null ? plantService.CaptureSave() : null,
         };
     }
@@ -1255,6 +1256,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (obj["generals"] is JArray savedGens) RestoreGenerals(savedGens);
         if (obj["groups"] is JArray savedGroups) RestoreBattleGroups(savedGroups);
         if (obj["airDoctrines"] is JArray savedAirDocs) RestoreAirDoctrines(savedAirDocs);
+        if (obj["contracts"] is JArray savedContracts) RestoreContracts(savedContracts);
         if (plantService != null && obj["plants"] is JArray savedPlants) plantService.RestoreSave(savedPlants);
         // Last, once the fronts and groups are back as the player left them. A refusal shows its own notice.
         byte local = GetLocalSide();
