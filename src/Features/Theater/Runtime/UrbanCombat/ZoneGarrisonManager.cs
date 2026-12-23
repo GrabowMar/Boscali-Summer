@@ -120,6 +120,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     internal static void NotifyFloorHeld(string zoneName, int intactNests) =>
         SiegeEvent?.Invoke(UrbanSiegeEventKind.FloorHeld, zoneName, intactNests);
 
+    /// <summary>Client: an event the host raised.</summary>
+    internal static void RaiseRemote(UrbanSiegeEventKind kind, string zoneName, int remaining) =>
+        SiegeEvent?.Invoke(kind, zoneName, remaining);
+
     private UrbanCombatSettings urban;
     private DiagnosticSettings diagnostics;
     private static UrbanCombatSettings Urban => Instance != null ? Instance.urban : null;
