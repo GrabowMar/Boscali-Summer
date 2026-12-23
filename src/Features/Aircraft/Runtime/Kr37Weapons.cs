@@ -332,6 +332,9 @@ internal static class Kr37Krd9Store
                 gun30Info.name = "Info_" + GunMountJsonKey;
                 gun30Info.weaponName = "30mm GSh-6-30 Rotary Cannon";
                 gun30Info.shortName = "30mm";
+                gun30Info.description =
+                    "Internal six-barrel 30 mm rotary cannon in the starboard keel. 1800 rounds per minute, " +
+                    "500 rounds (420 kg).";
                 gun30Info.massPerRound = 0.84f;
                 gun30Info.boresight = true;
                 gun30Info.missile = false;
