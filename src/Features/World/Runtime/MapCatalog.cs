@@ -149,6 +149,7 @@ internal static class MapCatalog
             live.name = entry.Manifest.prefabName;
             SceneManager.MoveGameObjectToScene(live, scene);
             live.SetActive(true);
+            MapTownMerge.Build(live.transform.Find("Towns"));
             return (true, scene);
         }
         catch (Exception error)

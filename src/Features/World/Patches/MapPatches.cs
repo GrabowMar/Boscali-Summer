@@ -113,6 +113,17 @@ internal static class NewMissionTilesPatch
     }
 }
 
+[HarmonyPatch(typeof(MapBuilding), nameof(MapBuilding.Destruct))]
+internal static class MapTownFallPatch
+{
+    [HarmonyPriority(Priority.First)]   // the collapse and the ruin copy what the building shows
+    private static void Prefix(MapBuilding __instance)
+    {
+        try { MapTownMerge.Release(__instance); }
+        catch (Exception e) { PatchGuard.Report("Maps.TownFall", e); }
+    }
+}
+
 [HarmonyPatch(typeof(Mission), "SetupAirbase")]
 internal static class MapForeignAirbasePatch
 {

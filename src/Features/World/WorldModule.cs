@@ -32,6 +32,7 @@ internal sealed class WorldModule : FeatureModule
         typeof(MapLaunchPatch),
         typeof(MapGroundPatch),
         typeof(MapScenePatch),
+        typeof(MapTownFallPatch),
         typeof(MapForeignAirbasePatch),
         typeof(MapAirfieldGroundPatch),
         typeof(MapAirfieldGroundClientPatch),
