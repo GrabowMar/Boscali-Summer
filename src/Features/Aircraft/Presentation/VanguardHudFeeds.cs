@@ -119,7 +119,7 @@ internal sealed class VanguardScopeGauges
         int ready = drones != null ? drones.Ready : 0;
         if (ready <= 0) return false;
         if (ready != droneKey) { droneKey = ready; droneSub = ready + " UP"; }
-        gauge = new GaugeSpec { Id = "remora", Label = "REMORA", Kind = GaugeKind.Mode, Text = drones.Striking ? "STRIKE" : "SCREEN", Sub = droneSub, Value = 0f, Tone = ScopeTone.Ink, Rank = 48 };
+        gauge = new GaugeSpec { Id = "remora", Label = "DRONES", Kind = GaugeKind.Mode, Text = drones.Striking ? "STRIKE" : "SCREEN", Sub = droneSub, Value = 0f, Tone = ScopeTone.Ink, Rank = 48 };
         return true;
     }
 
