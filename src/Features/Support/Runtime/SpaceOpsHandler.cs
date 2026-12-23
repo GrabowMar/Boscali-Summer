@@ -123,7 +123,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         TickPendingRodImpacts(gameTime);
         TickPassiveOverwatch(gameTime);
         TickAiManeuvering(gameTime);
-        TickAsatFlights(now, gameTime);
+        TickAsatFlights(gameTime);
     }
 
     internal void TickRodImpactsFast(float gameTime)
@@ -145,7 +145,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         for (int i = activeSweeps.Count - 1; i >= 0; i--) if (activeSweeps[i].SiteId == siteId) activeSweeps.RemoveAt(i);
         if (ops == null || !ops.TryGetSite(siteId, out OpsSiteRecord destroyed, out _) || destroyed.Kind != WarOpsSiteKind.LaunchPad) return;
 
-        float now = Time.unscaledTime;
+        float now = Time.time;
         for (int i = activeAsats.Count - 1; i >= 0; i--)
             if (activeAsats[i].PadSiteId == siteId && now < activeAsats[i].LiftOffNow)
             { if (activeAsats[i].Rocket != null) SpaceAsatRocket.Remove(activeAsats[i].Rocket); activeAsats.RemoveAt(i); }
@@ -807,8 +807,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         flight = new AsatFlight
         {
             PadSiteId = ctx.Site.Id, AttackerSide = ctx.Side, EnemySide = enemySide, EnemyHq = enemyHq,
-            Rocket = rocket, SourceId = ctx.SourceId, LiftOffNow = ctx.Now + AsatLiftOffDelayS,
-            ImpactNow = ctx.Now + AsatAscentDurationS, DenialDurationS = ctx.Def.DurationS,
+            Rocket = rocket, SourceId = ctx.SourceId, LiftOffNow = Time.time + AsatLiftOffDelayS,
+            ImpactNow = Time.time + AsatAscentDurationS, DenialDurationS = ctx.Def.DurationS,
         };
         return true;
     }
@@ -891,8 +891,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         }
     }
 
-    private void TickAsatFlights(float now, float gameTime)
+    private void TickAsatFlights(float gameTime)
     {
+        float now = Time.time; // the rocket climbs on the game clock, so a pause has to hold the timer too
         for (int i = activeAsats.Count - 1; i >= 0; i--)
         {
             AsatFlight f = activeAsats[i];

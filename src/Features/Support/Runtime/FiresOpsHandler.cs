@@ -81,7 +81,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         if (ops == null || !GameAccess.IsServer() || !WarState.Available) return;
         EnsureDefs();
-        TickSalvos(now);
+        TickSalvos(Time.time); // the game clock: no rounds pile up while a solo game is paused
         float gt = WarState.GameTime;
         for (int i = smokeZones.Count - 1; i >= 0; i--)
             if (gt >= smokeZones[i].UntilGameTime) smokeZones.RemoveAt(i);
@@ -175,7 +175,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         salvos.Add(salvo);
         FireBarrageRound(salvo, ctx.SiteUnit);
         salvo.FiredCount = 1;
-        salvo.NextRoundAt = ctx.Now + BarrageIntervalS;
+        salvo.NextRoundAt = Time.time + BarrageIntervalS;
         causalSentence = $"Shot, {rounds} rounds on {ctx.TargetName}. Splash in {(int)MathF.Round(flightS)}s";
         return true;
     }
