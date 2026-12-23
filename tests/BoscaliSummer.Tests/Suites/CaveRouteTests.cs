@@ -136,7 +136,7 @@ internal static class CaveRouteTests
         TestRunner.Assert(sight.At(320, 50, 50, out _, out _) == -1 && sight.At(50, 900, 50, out _, out _) == -1, "nothing in the rock or far above");
         TestRunner.Assert(sight.Sees(0, 0) && sight.Sees(0, 1) && !sight.Sees(0, 2) && !sight.Sees(1, 0) && sight.Sees(1, 2), "the parts of each cube");
         TestRunner.Assert(sight.Has(0, CaveSight.Daylight) && !sight.Has(1, CaveSight.Daylight) && sight.Has(1, CaveSight.Sea | CaveSight.Trees), "what shows of the outside");
-        TestRunner.Assert(sight.Faces(0, -500, 50, 50, 900) && !sight.Faces(0, 500, 50, 50, 900) && !sight.Faces(0, -5000, 50, 50, 900), "an opening is looked into from its open side, near by");
+        TestRunner.Assert(sight.Faces(0, -500, 50, 50, 900) && !sight.Faces(0, 500, 50, 50, 900) && !sight.Faces(0, -5000, 50, 50, 900) && sight.Faces(0, -500, 5000, 50, 900), "an opening is looked into from its open side, near by over the ground");
         TestRunner.Assert(sight.SeenThrough(0, 0) && !sight.SeenThrough(0, 1), "what shows through it");
         TestRunner.Assert(sight.Opening(0) == (0f, 50f, 50f), "where it is");
         bool threw = false;

@@ -34,7 +34,7 @@ internal sealed class CaveView : MonoBehaviour
     private const float Close = 700f, FromOutside = 9000f, Step = 40f, Adapted = 5f, AdaptedSky = 10f;
     private static readonly int From = Shader.PropertyToID("_BS_CaveFrom"), Sky = Shader.PropertyToID("_BS_CaveSky"),
         Sun = Shader.PropertyToID("_BS_CaveSun"), Lamp = Shader.PropertyToID("_BS_CaveLamp"),
-        Fill = Shader.PropertyToID("_BS_CaveFill"), Doors = Shader.PropertyToID("_BS_CaveDoors"), DoorCount = Shader.PropertyToID("_BS_CaveDoorCount");
+        Fill = Shader.PropertyToID("_BS_CaveFill"), Doors = Shader.PropertyToID("_BS_CaveDoors"), DoorCount = Shader.PropertyToID("_BS_CaveDoorCount"), LandLight = Shader.PropertyToID("_BS_LandLight");
     private static CaveView loaded;
     /// <summary>Off, all rock is drawn and all of the outside: what a test compares with.</summary>
     internal static bool Sparing = true;
@@ -94,6 +94,7 @@ internal sealed class CaveView : MonoBehaviour
         RenderPipelineManager.beginCameraRendering -= Begin;
         RenderPipelineManager.endCameraRendering -= End;
         dark.Restore();
+        Shader.SetGlobalVector(LandLight, Vector4.zero);
         outside.Show();
         sea.Show();
     }
@@ -172,6 +173,7 @@ internal sealed class CaveView : MonoBehaviour
         Shader.SetGlobalVector(Lamp, new Vector4(1f, .78f, .52f, 0f) * eyes);
         Color fill = new Color(.15f, .15f, .16f) * within;
         Shader.SetGlobalVector(Fill, fill);
+        Shader.SetGlobalVector(LandLight, RenderSettings.ambientEquatorColor.linear * (within * (1f - day)));
         if (within <= .001f) return;
         // What flies in here is lit by what lights the rock: a little lamp light, and the daylight that reaches the place.
         Color lit = sky * (day * .8f) + new Color(.10f, .085f, .065f) * (eyes / Adapted) + fill;

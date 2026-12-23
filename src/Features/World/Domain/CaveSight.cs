@@ -59,12 +59,12 @@ public sealed class CaveSight
 
     public bool Sees(int cube, int part) => (bits[cube * wide + (part >> 3)] >> (part & 7) & 1) != 0;
 
-    /// <summary>Whether a camera outside is on the open side of an opening, near enough to look in.</summary>
+    /// <summary>Whether a camera outside is on the open side of an opening, near enough to look in, measured over the ground like the hole in it (TerrainLook.hlsl).</summary>
     public bool Faces(int opening, float x, float y, float z, float range)
     {
         int o = opening * 6;
         float dx = x - ways[o], dy = y - ways[o + 1], dz = z - ways[o + 2];
-        return dx * ways[o + 3] + dy * ways[o + 4] + dz * ways[o + 5] > -60f && dx * dx + dy * dy + dz * dz < range * range;
+        return dx * ways[o + 3] + dy * ways[o + 4] + dz * ways[o + 5] > -60f && dx * dx + dz * dz < range * range;
     }
 
     /// <summary>The middle of an opening, in metres from the map's.</summary>
