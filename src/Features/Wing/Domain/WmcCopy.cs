@@ -298,6 +298,7 @@ internal static class StudioWords
     public const string ClientRecord = "THE HOST KEEPS THIS MISSION'S ROSTER · your saved pilots are this machine's";
     public const string UnsavedAsk = "UNSAVED EDITS · press again to drop them";
     public const string YouFlyThisOne = "You fly this pilot, so they do not join as a wingman.";
+    public const string YouFlyThisOneNext = "You fly this pilot in the next war, so they do not join as a wingman.";
     public const string NoPilot = "NO PILOT";
 
     public static string Chip(DraftState s, out string rail)

@@ -763,13 +763,13 @@ internal sealed class WmcStudio
         WingPilot live = draftNew || client ? null : draftLive; int n = 0; PilotStatus s = live != null ? WmcPilots.StatusOf(live, wing, out n) : PilotStatus.Free;
         bool asking = live != null && dischargeGate.IsArmed(live.Callsign, Time.unscaledTime); int key;
         // The pilot the player flies (or picked) is not also a wingman.
-        bool mine = live == null && stored != null && (WingSavedPilots.IsMe(stored.Callsign) ||
-            (WingPilotRoster.PlayerTaken != null && WingPilotRoster.PlayerTaken(stored.Callsign)));
-        unchecked { key = storeVersion * 31 + rosterVersion * 17 + draftSerial * 7 + (int)s * 131 + n * 1009 + (asking ? 3 : 0) + (client ? 5 : 0) + (draftNew ? 11 : 0) + (stored != null ? 13 : 0) + (mine ? 17 : 0); }
+        bool flown = live == null && stored != null && WingPilotRoster.PlayerTaken != null && WingPilotRoster.PlayerTaken(stored.Callsign);
+        bool next = live == null && stored != null && WingSavedPilots.IsMe(stored.Callsign);
+        unchecked { key = storeVersion * 31 + rosterVersion * 17 + draftSerial * 7 + (int)s * 131 + n * 1009 + (asking ? 3 : 0) + (client ? 5 : 0) + (draftNew ? 11 : 0) + (stored != null ? 13 : 0) + (flown ? 17 : 0) + (next ? 37 : 0); }
         if (key == recordKey) return; recordKey = key; layout = true;
         recruitReason = client ? StudioWords.ClientRecord : draft == null ? StudioWords.NoPilot
             : live == null && stored == null ? "Save the pilot first. RECRUIT adds a saved pilot to this mission."
-            : mine ? StudioWords.YouFlyThisOne : live != null ? StudioWords.DischargeWhy(s) : null;
+            : flown ? StudioWords.YouFlyThisOne : next ? StudioWords.YouFlyThisOneNext : live != null ? StudioWords.DischargeWhy(s) : null;
         recruitButton.Label = StudioWords.RecruitLabel(live != null, asking); recruitButton.Latched = asking; Enable(recruitButton, recruitReason == null);
         serviceLines.Set(stored != null ? StudioWords.Service(stored.Missions, stored.Sorties, stored.Kills) + " · " + StudioWords.BestRank(stored.Missions, stored.Xp)
             : draft == null ? "" : live != null ? SquadronWords.Row(s, ReferenceEquals(live, WingPilotRoster.Upcoming), n) + " · " + StudioWords.NotSaved : StudioWords.NotSaved);

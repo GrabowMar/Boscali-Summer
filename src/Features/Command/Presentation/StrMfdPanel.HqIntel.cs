@@ -215,7 +215,7 @@ internal sealed partial class StrMfdPanel
             hqEconSummary.Set(
                 !prodEnabled
                     ? "Factory production is disabled for this mission."
-                    : "$" + hqEconShown.Funds.ToString(CultureInfo.InvariantCulture) + "M" +
+                    : (hasPool ? "War pool $" : "$") + hqEconShown.Funds.ToString(CultureInfo.InvariantCulture) + "M" +
                       (hasPool ? " (+$" + hqEconShown.Income.ToString(CultureInfo.InvariantCulture) + "M per min)" : string.Empty) +
                       " · " + prod.IntactFactories.ToString(CultureInfo.InvariantCulture) + " factories" +
                       (hqEconShown.SyntheticTenths > 0 ? " +" + AvNum.Fixed(prod.SyntheticCapacity, 1) + " synthetic" : string.Empty) +

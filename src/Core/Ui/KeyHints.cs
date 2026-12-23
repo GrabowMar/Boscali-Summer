@@ -42,7 +42,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     private readonly List<KeyHint> candidates = new List<KeyHint>(12), rows = new List<KeyHint>(KeyHintRules.MaxRows);
     private float flown, nextTick, lastTick;
     private KeyCode menuKey, supportKey;
-    private bool padMenu, flying, visible;
+    private bool padMenu, flying, visible, gameHud;
 
     private RectTransform panel;
     private CanvasGroup group;
@@ -110,7 +110,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
             Tick(Mathf.Clamp(now - lastTick, 0f, 1f));
             lastTick = now;
         }
-        bool show = panel != null && flying && rows.Count > 0 && Wanted && CockpitOverlayGate.Open() &&
+        bool show = panel != null && flying && !gameHud && rows.Count > 0 && Wanted && CockpitOverlayGate.Open() &&
             !MapTool.QuickMapActive && !UnitControlState.IsPossessing;
         if (panel != null && panel.gameObject.activeSelf != show) panel.gameObject.SetActive(show);
         visible = show;
@@ -129,6 +129,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     private void Tick(float elapsed)
     {
         flying = !Application.isBatchMode && GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled;
+        gameHud = TacBoardState.Look == 0; // MOD HUD set to GAME: nothing of the mod's on the glass
         menuKey = ModKey("AceRadialKey");
         supportKey = ModKey("CallKey");
         padMenu = menuKey == KeyCode.None && PadMenu() != null;
@@ -247,7 +248,9 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
             into.Add(new FirstStep(Panel, map, "Open a mod panel on the map"));
         }
         if (WingRosterState.WingOrders.Available && map != null)
-            into.Add(new FirstStep(Wingman, Shortcut("CallWingman") ?? map, "Call a wingman: open the map, then Wing"));
+            into.Add(Shortcut("CallWingman") is string call
+                ? new FirstStep(Wingman, call, "Call a wingman")
+                : new FirstStep(Wingman, map, "Call a wingman: open the map, then Wing"));
         if (CockpitState.Autopilot.Available && map != null)
             into.Add(WingRosterState.WingOrders.Available
                 ? new FirstStep(Autopilot, map, "Let the autopilot fly: map, Wing, Route, then NAV")
