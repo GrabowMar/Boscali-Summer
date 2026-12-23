@@ -190,7 +190,8 @@ internal sealed class GroundTw7Gait : MonoBehaviour
             yawRate = Vector3.Dot(body.angularVelocity, root.up) * Mathf.Rad2Deg;
         }
         // What the hull did since the last frame carries the planted feet back, so they keep their spot on the ground.
-        GlobalPosition ground = (root.position - root.up * Tw7Rig.HipHeight).ToGlobalPosition();
+        // Measured at the foot pivots' height, so a hull that tips on a slope does not drag them.
+        GlobalPosition ground = (root.position - root.up * (Tw7Rig.HipHeight - Tw7Rig.PivotHeight)).ToGlobalPosition();
         Vector3 moved = Vector3.zero, heading = Vector3.forward;
         if (seen)
         {
