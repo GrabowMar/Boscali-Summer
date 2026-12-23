@@ -1499,10 +1499,8 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 WarZoneView z = zones[i];
                 if (seenZoneOwners.TryGetValue(z.Id, out byte prev) && prev != z.Owner)
                 {
-                    bool ours = z.Owner == localSide;
                     string zn = string.IsNullOrEmpty(z.Name) ? "Sector " + z.Id : z.Name;
-                    EmitJuice(now, "war:cap:" + z.Id + ":" + z.Owner, "theater", ours ? HudTone.Ready : HudTone.Warning, ours ? zn + " SECURED!" : zn + " LOST!",
-                        ours ? zn + " captured by our ground forces." : "Hostile forces captured " + zn + ".", ours ? AvUiCue.Confirm : AvUiCue.Caution);
+                    Emit(now, WarNotices.Capture(z.Id, zn, prev, z.Owner, localSide));
                 }
                 seenZoneOwners[z.Id] = z.Owner;
             }
@@ -1632,6 +1630,9 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         WarAirPackageKind.HeloAirAssault => "AIR ASSAULT",
         _ => "AIR",
     };
+
+    private void Emit(float now, in WarNotice n) => EmitJuice(now, n.Key, "theater", n.Tone, n.Text, n.Radio,
+        n.Tone == HudTone.Ready ? AvUiCue.Confirm : n.Tone == HudTone.Info ? AvUiCue.Engage : AvUiCue.Caution);
 
     private void EmitJuice(float now, string key, string channel, HudTone tone, string notice, string radioLine, AvUiCue cue)
     {
