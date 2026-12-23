@@ -88,6 +88,7 @@ internal sealed class TheaterModule : FeatureModule
         typeof(CaptureScaledTimePatch),
         typeof(TurretEngagedRescanThrottlePatch),
         typeof(TurretConeScanThrottlePatch),
+        typeof(TurretOutOfReachPatch),
         typeof(ThreatTrackerDeadLoopPatch),
         typeof(FactionHqTrackingDedupPatch),
         typeof(NavalFrontChooseTargetPatch),

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
@@ -160,18 +161,10 @@ internal static class TurretConeScanThrottlePatch
         pruneAt = Math.Max(PruneFrom, nextScanAt.Count * 2);
     }
 
-    private static bool Prepare() =>
-        GameRefs.UnitControlRefs.TurretDatalinkTargetSearch != null ||
-        GameRefs.LobotomyRefs.TurretFireSupportTargetSearch != null;
+    private static bool Prepare() => TurretConeScanTargets.Any();
 
     [HarmonyTargetMethods]
-    private static IEnumerable<MethodBase> TargetMethods()
-    {
-        if (GameRefs.UnitControlRefs.TurretDatalinkTargetSearch != null)
-            yield return GameRefs.UnitControlRefs.TurretDatalinkTargetSearch;
-        if (GameRefs.LobotomyRefs.TurretFireSupportTargetSearch != null)
-            yield return GameRefs.LobotomyRefs.TurretFireSupportTargetSearch;
-    }
+    private static IEnumerable<MethodBase> TargetMethods() => TurretConeScanTargets.All();
 
     [HarmonyPrefix]
     private static bool Prefix(Turret __instance)
@@ -228,6 +221,94 @@ internal static class TurretConeScanThrottlePatch
             PatchGuard.Report("TheaterOps.TurretConeScanThrottle", e);
             return true;
         }
+    }
+}
+
+/// <summary>
+/// A datalink or fire-support search ray casts every tracked target in the turret's cones for line of sight, and the pick
+/// that follows drops whatever no weapon on the turret can reach. Those are no longer ray cast; the pick is the same.
+/// </summary>
+[HarmonyPatch]
+internal static class TurretOutOfReachPatch
+{
+    private static bool Prepare() => TurretConeScanTargets.Any();
+
+    [HarmonyTargetMethods]
+    private static IEnumerable<MethodBase> TargetMethods() => TurretConeScanTargets.All();
+
+    [HarmonyTranspiler]
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
+    {
+        MethodInfo game = AccessTools.Method(typeof(FactionHQ), nameof(FactionHQ.GetTargetsWithinCone));
+        var codes = new List<CodeInstruction>(instructions);
+        int at = game == null ? -1 : codes.FindIndex(code => code.Calls(game));
+        if (at < 0)
+        {
+            ModLog.WarnOnce("TheaterOps.TurretOutOfReach." + original.Name,
+                "Turret sight rays are left as the game casts them: " + original.Name + " changed.");
+            return codes;
+        }
+        // The turret goes in as one more argument; jumps to the old call now land on the load before it.
+        codes[at].opcode = OpCodes.Ldarg_0;
+        codes[at].operand = null;
+        codes.Insert(at + 1, new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(TurretOutOfReachPatch), nameof(Targets))));
+        return codes;
+    }
+
+    /// <summary>The faction's targets in the turret's cones as the game lists them, without those out of every station's
+    /// reach.</summary>
+    internal static List<Unit> Targets(FactionHQ hq, List<Unit> list, Transform from, FiringCone[] cones, bool lineOfSight,
+        Turret turret)
+    {
+        // With no faction the game's own call throws, before anything is touched.
+        if (!lineOfSight || hq == null) return hq.GetTargetsWithinCone(list, from, cones, lineOfSight);
+        try
+        {
+            list.Clear();
+            GlobalPosition origin = from.GlobalPosition();
+            Vector3 seat = turret.transform.position;
+            foreach (KeyValuePair<PersistentID, TrackingInfo> item in hq.trackingDatabase)
+            {
+                TrackingInfo info = item.Value;
+                GlobalPosition position = info.GetPosition();
+                if (!FiringConeChecker.VectorWithinFiringCones(cones, position - origin, out _) || !info.TryGetUnit(out Unit unit) ||
+                    !hq.IsTargetPositionAccurate(unit, 10f)) continue;
+                // An aircraft and a dismounted pilot read the ray's hit later, so their ray is still cast.
+                if (unit is not Aircraft && unit is not PilotDismounted &&
+                    OutOfReach(turret.weaponStations, unit.transform.position - seat)) continue;
+                if (unit.LineOfSight(from.position, 1000f)) list.Add(unit);
+            }
+            return list;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("TheaterOps.TurretOutOfReach", e);
+            return hq.GetTargetsWithinCone(list, from, cones, lineOfSight);
+        }
+    }
+
+    // The range test of Turret.AssessTargetPriority, which passes over a station before looking at anything else.
+    private static bool OutOfReach(WeaponStation[] stations, Vector3 to)
+    {
+        float distance = to.magnitude;
+        foreach (WeaponStation station in stations)
+            if (!(station.WeaponInfo.targetRequirements.maxRange / distance < 0.7f)) return false;
+        return true;
+    }
+}
+
+/// <summary>The two turret searches that walk the faction's tracked targets.</summary>
+internal static class TurretConeScanTargets
+{
+    public static bool Any() => GameRefs.UnitControlRefs.TurretDatalinkTargetSearch != null ||
+        GameRefs.LobotomyRefs.TurretFireSupportTargetSearch != null;
+
+    public static IEnumerable<MethodBase> All()
+    {
+        if (GameRefs.UnitControlRefs.TurretDatalinkTargetSearch != null)
+            yield return GameRefs.UnitControlRefs.TurretDatalinkTargetSearch;
+        if (GameRefs.LobotomyRefs.TurretFireSupportTargetSearch != null)
+            yield return GameRefs.LobotomyRefs.TurretFireSupportTargetSearch;
     }
 }
 
