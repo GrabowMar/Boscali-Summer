@@ -114,8 +114,8 @@ internal static class TuningCatalog
         new TuningPart("CGS", "ANTI-G PRESSURE SUIT", TuningSlot.FlightControl, 1,
             "Full-coverage pneumatic G-suit raises sustained G-LOC floor +20% and speeds stamina recovery.",
             new[] { TuningChannel.GTolerance }, new[] { 1.20f }),
-        new TuningPart("RAM", "RAM SURFACE COATING", TuningSlot.Airframe, 3,
-            "Ferrite-composite skin treatment cuts base airframe RCS 30% with added weight and fuel burn.",
+        new TuningPart("RAM", "RAM COATING (HOST ONLY)", TuningSlot.Airframe, 3,
+            "Ferrite skin cuts airframe RCS 30% for more fuel burn. Host only: a joined pilot gets no stealth and pays no fuel.",
             new[] { TuningChannel.Rcs, TuningChannel.FuelBurn }, new[] { 0.70f, 1.05f }),
         new TuningPart("CAP", "HIGH-DENSITY CAPACITOR", TuningSlot.Airframe, 2,
             "Solid-state power bus expands EW/radar capacitance and alternator recharge rate +35%.",
@@ -286,4 +286,14 @@ internal static class TuningRules
 
     public static bool HasAoaLimiter(IReadOnlyList<string> ids) =>
         Contains(ids, TuningCatalog.AoaPartId);
+
+    // Radar detection runs on the host and RCS changes are not sent there, so a joined pilot's coating is left off.
+    public static IReadOnlyList<string> ForPilot(IReadOnlyList<string> ids, bool host)
+    {
+        if (host || !Contains(ids, "RAM")) return ids;
+        var kept = new List<string>(ids.Count);
+        for (int i = 0; i < ids.Count; i++)
+            if (ids[i] != "RAM") kept.Add(ids[i]);
+        return kept;
+    }
 }
