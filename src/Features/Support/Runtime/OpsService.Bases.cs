@@ -484,7 +484,10 @@ internal sealed partial class OpsService
         }
         float snapped = MathF.Sqrt((bx - x) * (bx - x) + (bz - z) * (bz - z));
         string shifted = (x != 0f || z != 0f) && snapped > 150f ? $", shifted {(int)snapped} m to open ground" : string.Empty;
-        sentence = $"FOB site marked near {ResolveZoneName(zoneId)}, building the command post ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s){shifted}";
+        // With no ground behind the site the truck is set straight on its pad and has no arrival time.
+        string progress = m.State == ModuleStanding ? "command post in place"
+            : $"building the command post ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s)";
+        sentence = $"FOB site marked near {ResolveZoneName(zoneId)}, {progress}{shifted}";
         logger?.LogInfo($"[Support.Ops] Side-{side} FOB #{id} ({b.OwnerName}) at ({bx:0}, {bz:0}) facing {heading:0}");
         return true;
     }
@@ -543,7 +546,9 @@ internal sealed partial class OpsService
         }
         if (rebuild && def.IsDefense) ClearDeadDefendersForModule(b, module);
         EnsureSites(b);
-        sentence = $"{def.Name} {(rebuild ? "replacement" : "truck")} on its way ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s)";
+        string arrival = m.State == ModuleStanding ? "in place"
+            : $"on its way ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s)";
+        sentence = $"{def.Name} {(rebuild ? "replacement" : "truck")} {arrival}";
         return true;
     }
 
@@ -573,7 +578,7 @@ internal sealed partial class OpsService
         b.Heading = heading;
         b.Seed = seed;
         b.ZoneId = zoneId;
-        b.Moving = true;
+        b.Moving = b.Modules.Exists(m => m.State != ModuleLost); // a wrecked base has nothing to drive over
         b.NoRoomFor = 0u;
         b.BreachedMask = 0;
         moduleScratch.Clear();
@@ -622,7 +627,9 @@ internal sealed partial class OpsService
             if (!t.Unit.disabled && !t.Parked) t.Unit.StopImmediately();
             Route(t, InboundFrom(b, moduleScratch[i], t.Unit.GlobalPosition()), TakeDepartSlot(b));
         }
-        sentence = $"FOB packing up, moving to {ResolveZoneName(zoneId)}";
+        sentence = b.Moving
+            ? $"FOB packing up, moving to {ResolveZoneName(zoneId)}"
+            : $"FOB site moved to {ResolveZoneName(zoneId)}. Rebuild the Command Post from OPS";
         logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} moving to ({bx:0}, {bz:0})");
         return true;
     }
@@ -1219,7 +1226,8 @@ internal sealed partial class OpsService
             {
                 b.Moving = false;
                 dirty = true;
-                NotifyOwner(b, HudTone.Ready, "FOB set up at " + ResolveZoneName(b.ZoneId));
+                if (b.Modules.Exists(m => m.State != ModuleLost)) // every truck may have died on the way
+                    NotifyOwner(b, HudTone.Ready, "FOB set up at " + ResolveZoneName(b.ZoneId));
             }
             if (SyncBaseSites(b, now, gameTime)) dirty = true;
             if (SyncBaseDefenders(b)) dirty = true;
