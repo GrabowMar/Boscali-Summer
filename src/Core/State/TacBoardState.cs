@@ -64,6 +64,8 @@ internal sealed class TacBoardProfile
     public Action<float> SetVisorSound;
     public Func<float> GetTextEdge;
     public Action<float> SetTextEdge;
+    public Func<int> GetLook;
+    public Action<int> SetLook;
     public Action OnResetToDefaults;
 }
 
@@ -101,6 +103,8 @@ internal static class TacBoardState
     public static bool Reactive { get => bound?.GetReactive != null && bound.GetReactive(); set => bound?.SetReactive?.Invoke(value); }
     public static float VisorSound { get => bound?.GetVisorSound != null ? bound.GetVisorSound() : 0f; set => bound?.SetVisorSound?.Invoke(value); }
     public static float TextEdge { get => bound?.GetTextEdge != null ? bound.GetTextEdge() : 0f; set => bound?.SetTextEdge?.Invoke(value); }
+
+    public static int Look { get => bound?.GetLook != null ? bound.GetLook() : -1; set => bound?.SetLook?.Invoke(value); }
 
     public static void ResetToDefaults() => bound?.OnResetToDefaults?.Invoke();
 }

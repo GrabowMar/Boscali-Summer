@@ -490,6 +490,15 @@ internal sealed partial class SettingsMfdPanel
         Func<bool> on = () => TacBoardState.Enabled;
         Func<string> off = () => "Turn on TAC BOARD first.";
 
+        BoardStrip(flow, page, "MOD HUD", new[] { "GAME", "LIGHT", "FULL" },
+            new[]
+            {
+                "The game's own HUD: no mod board, markers, alerts or visor extras.",
+                "The board in its combat form, with markers and alerts, without visor extras.",
+                "Everything the mod draws in the cockpit.",
+            },
+            () => TacBoardState.Look, i => { TacBoardState.Look = i; flow.Ticker.TickNow(); }, () => true, off);
+
         flow.Section(AvIcon.Target, MfdStrings.Settings.TacBoard, null);
         ToggleCell(flow, page, MfdStrings.Settings.TacBoardUpper,
             "Off hides the board and restores the game's own weapon, countermeasure and power panels.",
@@ -571,7 +580,7 @@ internal sealed partial class SettingsMfdPanel
     private AvSegmented BoardStrip(AvFlow flow, int page, string label, string[] names, string[] briefs, Func<int> get, Action<int> set,
         Func<bool> enabled, Func<string> reason)
     {
-        Func<int> current = () => Mathf.Clamp(get(), 0, names.Length - 1);
+        Func<int> current = () => Mathf.Clamp(get(), -1, names.Length - 1); // -1 lights no segment
         var strip = flow.Add(new AvSegmented(flow.Content, label, names, current, i =>
         {
             if (!enabled()) return;
