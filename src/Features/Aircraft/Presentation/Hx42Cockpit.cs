@@ -1456,9 +1456,11 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         if (centerGlitch != null) centerGlitch.TriggerGlitch(severity, faultClearTimer, seed);
         if (leftGlitch != null) leftGlitch.TriggerGlitch(severity, faultClearTimer, seed ^ 0x55AA3311u);
         if (rightGlitch != null) rightGlitch.TriggerGlitch(severity, faultClearTimer, seed ^ 0x99CC7733u);
-        if (centerBoot != null && lastPowered) centerBoot.TriggerFault(severity);
-        if (leftBoot != null && lastPowered) leftBoot.TriggerFault(severity);
-        if (rightBoot != null && lastPowered) rightBoot.TriggerFault(severity);
+        // the fault page covers the screens: only a part torn off or a gutted cockpit earns it, any hit tears the picture
+        if (!lastPowered || severity < 0.9f) return;
+        if (centerBoot != null) centerBoot.TriggerFault(severity);
+        if (leftBoot != null) leftBoot.TriggerFault(severity);
+        if (rightBoot != null) rightBoot.TriggerFault(severity);
     }
 
     // ------------------------------------------------------------------ building
