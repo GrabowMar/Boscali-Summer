@@ -34,7 +34,7 @@ Choose **Boscali Summer** in the mission picker. Start with **Free Flight** over
 | Mode | What you’ll do |
 | --- | --- |
 | **WarBox** | Fly sorties as the front moves and factories replace losses. |
-| **Fuzzball** | Race to 75 kills in 20 minutes. Both teams fly the same aircraft. |
+| **Fuzzball** | Arcade dogfights, six a side: first to 75 kills or the most after 20 minutes. Lose your plane and you are flying another two seconds later; after the winner the next round starts by itself. |
 
 If prompted, choose **Enable Available Systems** for the full experience or **Battlefield Off / Immersion Only** to keep the original battlefield.
 
