@@ -146,11 +146,8 @@ internal static class NightjarBooster
         }
         var climb = new Loadout(new List<Loadout.Mount>(patrol.mounts));
         climb.mounts[native.Length] = Loadout.Mount.FromWeaponMountSafe(mount);
-        parameters.StandardLoadouts = new[]
-        {
-            new StandardLoadout { Name = "Air patrol", FuelRatio = .8f, loadout = patrol },
-            new StandardLoadout { Name = "Stratospheric intercept", FuelRatio = .9f, loadout = climb }
-        };
+        // AI pilots draw from these at random and never light the booster, so only the player's default carries it.
+        parameters.StandardLoadouts = new[] { new StandardLoadout { Name = "Air patrol", FuelRatio = .8f, loadout = patrol } };
         // 0.34 read loadouts[1] as the player default.
         parameters.DefaultPlayerLoadout = climb;
     }
