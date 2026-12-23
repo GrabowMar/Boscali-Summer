@@ -138,7 +138,7 @@ internal sealed class CloudCache : IDisposable
     private static readonly int SpanId = Shader.PropertyToID("_CloudCacheSpan");
     private static readonly int CentreId = Shader.PropertyToID("_CloudCacheCentre");
     private static readonly int CacheYId = Shader.PropertyToID("_CloudCacheY");
-    private static readonly int BakeId = Shader.PropertyToID("_CacheBake");
+    private static readonly int BakeId = Shader.PropertyToID("_CacheBake"), KeepId = Shader.PropertyToID("_CacheKeep");
     private static readonly int BillowId = Shader.PropertyToID("_CloudBillowTex"), BillowSliceId = Shader.PropertyToID("_BillowSlice");
 
     private static readonly int ClearId = Shader.PropertyToID("_CloudClear"), ClearLayersId = Shader.PropertyToID("_CloudClearLayers");
@@ -152,6 +152,12 @@ internal sealed class CloudCache : IDisposable
     private readonly bool[] weatherPending = new bool[Volumes];
     private readonly bool[][] shapeZeroed = new bool[Volumes][], lightZeroed = new bool[Volumes][];
     private readonly bool[] shapeDrawn = new bool[Volumes], sweepDone = new bool[Volumes];
+    // The clouds hold still, so a re-bake after a move draws only what a slice does not already hold: where each shape slice was last
+    // drawn, and when it was last drawn whole. Every RefreshSeconds it is drawn whole, for whatever the content stamp misses.
+    private const float RefreshSeconds = 10f;
+    private readonly Vector2[][] sliceAt = new Vector2[Volumes][];
+    private readonly float[][] sliceWhole = new float[Volumes][]; // negative infinity: nothing held
+    private int lastContent;
     private RenderTexture billows, clearMap, clearA, clearB;
     private CommandBuffer cmd;
     private Vector3 centre, lastBakeCentre, lastSunDir = Vector3.up;
@@ -185,7 +191,7 @@ internal sealed class CloudCache : IDisposable
     }
 
     internal void Bake(Material march, Vector3 cameraGlobal, bool rebuild, Vector3 sunDirection,
-        float tapeOffset, int blastRevision, float heroSignature, Vector2 altitudeBounds, Vector2 heroBounds, bool fogActive)
+        float tapeOffset, int blastRevision, float heroSignature, Vector2 altitudeBounds, Vector2 heroBounds, float fog, int maps)
     {
         Drew = false;
         if (march == null) return;
@@ -207,7 +213,7 @@ internal sealed class CloudCache : IDisposable
 
         float minY = heroBounds.y > heroBounds.x ? Mathf.Min(altitudeBounds.x, heroBounds.x) : altitudeBounds.x;
         float rawMaxY = heroBounds.y > heroBounds.x ? Mathf.Max(altitudeBounds.y, heroBounds.y) : altitudeBounds.y;
-        if (fogActive) { minY = Mathf.Min(minY, -30f); rawMaxY = Mathf.Max(rawMaxY, 360f); }
+        if (fog > 0.005f) { minY = Mathf.Min(minY, -30f); rawMaxY = Mathf.Max(rawMaxY, 360f); }
         float nextSpan = CloudCacheAltitude.ResolveSpan(cacheSpan, rawMaxY, whole);
         bool spanChanged = Mathf.Abs(nextSpan - cacheSpan) > 1f;
         if (spanChanged)
@@ -281,6 +287,14 @@ internal sealed class CloudCache : IDisposable
             }
         }
 
+        // What the shape is made of beside the weather map: a change in it, or in the weather, leaves no slice worth keeping.
+        int content = HashCode.Combine(maps, Mathf.RoundToInt(fog * 100f), Mathf.RoundToInt(minY * 0.1f), Mathf.RoundToInt(maxY * 0.1f));
+        if (whole || weatherChanged || content != lastContent)
+        {
+            lastContent = content;
+            for (int c = 0; c < Volumes; c++) Array.Fill(sliceWhole[c], float.NegativeInfinity);
+        }
+
         valid = true;
         lastBakeCentre = cameraGlobal;
         if (whole || sunTurned) lastSunDir = sunDirection;
@@ -314,7 +328,7 @@ internal sealed class CloudCache : IDisposable
                     if (SliceOverlaps(s, depth, minY, maxY))
                     {
                         shapeZeroed[c][s] = false;
-                        shapeNext[c] = Slice(march, shapePass, shape[c], Spans[c], s);
+                        shapeNext[c] = ShapeSlice(march, c, s);
                         shapeOwed[c]--;
                         bakesLeft--;
                         anyRecorded = shapeDrawn[c] = true;
@@ -325,6 +339,7 @@ internal sealed class CloudCache : IDisposable
                         {
                             if (clearsLeft <= 0) break;
                             ClearSlice(shape[c], s);
+                            sliceWhole[c][s] = float.NegativeInfinity;
                             shapeZeroed[c][s] = true;
                             clearsLeft--;
                             anyRecorded = shapeDrawn[c] = true;
@@ -404,6 +419,17 @@ internal sealed class CloudCache : IDisposable
         cmd.ClearRenderTarget(false, true, Color.clear);
     }
 
+    // Skips the texels the slice already holds for the same place (two texels short of the old edge).
+    private int ShapeSlice(Material march, int c, int s)
+    {
+        float now = Time.unscaledTime;
+        bool keep = now - sliceWhole[c][s] < RefreshSeconds;
+        cmd.SetGlobalVector(KeepId, new Vector4(sliceAt[c][s].x, sliceAt[c][s].y, keep ? Spans[c] * (0.5f - 2f / Across) : 0f, 0f));
+        if (!keep) sliceWhole[c][s] = now;
+        sliceAt[c][s] = new Vector2(centre.x, centre.z);
+        return Slice(march, shapePass, shape[c], Spans[c], s);
+    }
+
     private int Slice(Material march, int pass, RenderTexture target, float span, int slice)
     {
         cmd.SetRenderTarget(target, 0, CubemapFace.Unknown, slice);
@@ -442,6 +468,9 @@ internal sealed class CloudCache : IDisposable
             {
                 slices[c] = depths[c];
                 shapeZeroed[c] = new bool[depths[c]];
+                sliceAt[c] = new Vector2[depths[c]];
+                sliceWhole[c] = new float[depths[c]];
+                Array.Fill(sliceWhole[c], float.NegativeInfinity);
                 lightZeroed[c] = new bool[light[c].volumeDepth];
                 Shader.SetGlobalTexture(ShapeIds[c], shape[c]);
                 Shader.SetGlobalTexture(LightIds[c], light[c]);
