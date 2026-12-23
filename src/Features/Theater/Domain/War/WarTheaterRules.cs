@@ -879,8 +879,9 @@ internal static class WarTheaterRules
         return false;
     }
 
-    /// <summary>The side's open hunt for an OPS vehicle nearest to this spot: a launcher's hunt marks its firing point.</summary>
-    internal static WarContract NearestHunt(WarModel m, byte side, float x, float z)
+    /// <summary>The side's open hunt for an OPS vehicle nearest to this spot: a launcher's hunt marks its firing point.
+    /// <paramref name="offeredToo"/> is for a pilot's own kill; anyone else only finishes an accepted hunt.</summary>
+    internal static WarContract NearestHunt(WarModel m, byte side, float x, float z, bool offeredToo)
     {
         WarContract best = null;
         float nearest = float.MaxValue;
@@ -888,6 +889,7 @@ internal static class WarTheaterRules
         {
             WarContract c = m.Contracts[i];
             if (c.Side != side || c.Status == WarContractStatus.Completed ||
+                !offeredToo && c.Status != WarContractStatus.Active ||
                 c.Kind != WarContractKind.HuntOps && c.Kind != WarContractKind.InterceptAsatSof) continue;
             float dx = c.X - x, dz = c.Z - z, d = dx * dx + dz * dz;
             if (d < nearest) { nearest = d; best = c; }

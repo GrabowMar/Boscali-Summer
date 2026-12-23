@@ -1433,10 +1433,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         byte killerSide = ResolveKillerSide(victim, out FactionHQ killerHq, out Player killerPlayer);
 
         // Check physical General Command Truck / Helo death first (permanent KIA).
-        ulong completedBeforeKill = 0UL;
+        ulong completedBeforeKill = 0UL, activeBeforeKill = 0UL;
         int contractCountBeforeKill = model.Contracts.Count;
         for (int i = 0; i < contractCountBeforeKill && i < 64; i++)
+        {
             if (model.Contracts[i].Status == WarContractStatus.Completed) completedBeforeKill |= 1UL << i;
+            else if (model.Contracts[i].Status == WarContractStatus.Active) activeBeforeKill |= 1UL << i;
+        }
         if (generalTransit.HandleUnitKilled(model, victim, killerSide, out WarGeneral killedGen))
         {
             SyncSideMoraleEffects();
@@ -1447,6 +1450,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 {
                     WarContract c = model.Contracts[i];
                     bool newlyCompleted = c.Status == WarContractStatus.Completed && (i >= 64 || (completedBeforeKill & (1UL << i)) == 0UL);
+                    // An offer nobody took pays only a pilot who did the job.
+                    if (killerPlayer == null && (i >= 64 || (activeBeforeKill & (1UL << i)) == 0UL)) continue;
                     if (c.Side == killerSide && c.Kind == WarContractKind.VipStrike &&
                         string.Equals(c.SourceTag, vipTag, StringComparison.Ordinal))
                     {
@@ -1482,7 +1487,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (killerSide != 0 && victimSide != 0 && victimSide != killerSide && SupportFrontState.IsOpsAsset(victim))
         {
             GlobalPosition at = victim.GlobalPosition();
-            WarContract hunt = WarTheaterRules.NearestHunt(model, killerSide, at.x, at.z);
+            WarContract hunt = WarTheaterRules.NearestHunt(model, killerSide, at.x, at.z, offeredToo: killerPlayer != null);
             if (hunt != null) CompleteContract(hunt, killerHq, killerPlayer);
         }
         if (killerSide == 0 || !TryFindVictimZone(victim, out Zone z) || z.Owner == killerSide) return;
@@ -1513,6 +1518,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             WarContract c = model.Contracts[i];
             if (c.Side != killerSide || c.Status == WarContractStatus.Completed) continue;
+            // AI kills only count towards a contract someone accepted.
+            if (killerPlayer == null && c.Status != WarContractStatus.Active) continue;
             bool match = (c.Kind == WarContractKind.StrikeHq && hqFrontId > 0 && c.TargetFrontId == hqFrontId) ||
                          (c.Kind == WarContractKind.Sead && c.TargetZoneId == z.Id) ||
                          (c.Kind == WarContractKind.Cas && c.TargetZoneId == z.Id && victim is GroundVehicle) ||

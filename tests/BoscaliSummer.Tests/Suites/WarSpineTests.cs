@@ -1152,12 +1152,13 @@ internal static class WarSpineTests
 
             // A kill completes the hunt nearest to it, whichever sector the launcher was firing at.
             WarTheaterRules.EmitOpsContract(model, 2, 2, "Artillery", 21000f, 500f);
-            WarContract near = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f);
+            WarContract near = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f, offeredToo: true);
+            TestRunner.Assert(WarTheaterRules.NearestHunt(model, 1, 20000f, 0f, offeredToo: false) == null, "an AI kill finishes no hunt nobody accepted");
             TestRunner.Assert(near != null && near.X == 21000f && near.Kind == WarContractKind.HuntOps, "the hunt marked nearest to the kill");
             near.Status = WarContractStatus.Completed;
-            WarContract next = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f);
+            WarContract next = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f, offeredToo: true);
             TestRunner.Assert(next != null && next.Id != near.Id && next.Kind == WarContractKind.InterceptAsatSof, "a hunt already done is passed over");
-            TestRunner.Assert(WarTheaterRules.NearestHunt(model, 2, 20000f, 0f) == null, "the side that called the mission has no hunt for it");
+            TestRunner.Assert(WarTheaterRules.NearestHunt(model, 2, 20000f, 0f, offeredToo: true) == null, "the side that called the mission has no hunt for it");
 
             model.EmitBattleFlare(5000f, 0f, 2, 1, 20f);
             TestRunner.AssertEqual(1, model.Flares.Count, "Battle flare emitted");
