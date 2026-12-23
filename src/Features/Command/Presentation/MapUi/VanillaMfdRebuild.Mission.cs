@@ -333,14 +333,15 @@ internal static partial class VanillaMfdRebuild
 
             float progress = 0f;
             AvState holding = AvState.Ready;
-            if (model.HasEscalation)
+            bool gated = model.HasEscalation && (model.Tactical > 0f || model.Strategic > 0f);
+            if (gated)
             {
                 int stage = MfdMissionOverview.Stage(model.Current, model.Tactical, model.Strategic);
                 holding = stage == 2 ? AvState.Danger : stage == 1 ? AvState.Caution : AvState.Ready;
                 progress = MfdMissionOverview.NextGateProgress(model.Current, model.Tactical, model.Strategic);
             }
             if (!model.HasHq) scoreTile.Set("—", "", 0f, AvState.Inert);
-            else scoreTile.Set(AvNum.Fixed(model.Score, 1), "", progress, model.HasEscalation ? holding : AvState.Ready);
+            else scoreTile.Set(AvNum.Fixed(model.Score, 1), "", progress, holding);
             int total = model.Objectives.Count;
             taskTile.Set(total > 0 ? model.ObjectivesDone + "/" + total : "—", "",
                 total > 0 ? model.ObjectivesDone / (float)total : 0f,
@@ -369,14 +370,16 @@ internal static partial class VanillaMfdRebuild
 
         private void RenderLadder()
         {
+            bool gated = model.Tactical > 0f || model.Strategic > 0f;
             ladderSection.SetShown(model.HasEscalation);
-            ladder.SetShown(model.HasEscalation);
+            ladder.SetShown(model.HasEscalation && gated);
             if (!model.HasEscalation) return;
 
             float current = Mathf.Max(0f, model.Current);
             float tactical = model.Tactical, strategic = model.Strategic;
             int stage = MfdMissionOverview.Stage(current, tactical, strategic);
             ladderSection.SetCaption(MfdMissionOverview.Caption(current, tactical, strategic));
+            if (!gated) return;
             AvState holding = stage == 2 ? AvState.Danger : stage == 1 ? AvState.Caution : AvState.Ready;
             for (int i = 0; i < 3; i++)
             {
@@ -496,7 +499,10 @@ internal static partial class VanillaMfdRebuild
             completed.Clear();
             model.ObjectivesDone = model.ObjectivesActive = 0;
 
-            GlobalPosition from = Datum.originPosition.ToGlobalPosition();
+            // No aircraft, no distance: the rows then show completion instead.
+            GlobalPosition? from = null;
+            if (GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled)
+                from = aircraft.transform.position.ToGlobalPosition();
             if (GameAccess.TryGetActiveObjectives(hq, out List<Objective> active))
             {
                 for (int i = 0; i < active.Count; i++)
@@ -540,7 +546,7 @@ internal static partial class VanillaMfdRebuild
             }
         }
 
-        private void AddObjectiveLine(Objective objective, bool complete, GlobalPosition from)
+        private void AddObjectiveLine(Objective objective, bool complete, GlobalPosition? from)
         {
             SavedObjective saved = objective.SavedObjective;
             string type = saved.ObjectiveTypeEnum.ToString();
@@ -548,8 +554,8 @@ internal static partial class VanillaMfdRebuild
             string title = MfdSecondaryObjectives.Humanize(MfdSecondaryObjectives.PlainObjective(saved.DisplayName));
             string source = MfdSecondaryObjectives.Humanize(MfdSecondaryObjectives.PlainObjective(saved.UniqueName));
             float distance = -1f;
-            if (!complete && !saved.Hidden &&
-                MissionPosition.DistanceTo(objective, from, out MissionPosition.PositionResult result))
+            if (!complete && !saved.Hidden && from.HasValue &&
+                MissionPosition.DistanceTo(objective, from.Value, out MissionPosition.PositionResult result))
                 distance = result.Distance;
             model.Objectives.Add(new ObjectiveLine
             {

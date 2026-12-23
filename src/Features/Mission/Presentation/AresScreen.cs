@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Mission.Presentation;
 // The live editor's windows: the ARES tabs on the right, the units in the mission on the left, and what one can do to the selection.
 internal sealed class AresScreen
 {
-    private const int Order = 250, ListRows = 18;
+    private const int Order = 250, ListRows = 14;
     private const float Pad = 8f, TitleBar = 30f, CreateWidth = 440f, CreateHeight = 1010f, SideWidth = 330f;
 
     private static readonly string[] Sides = { "All", AresHost.SideLabels[0], AresHost.SideLabels[1], AresHost.SideLabels[2], AresHost.SideLabels[3] };
@@ -162,10 +162,11 @@ internal sealed class AresScreen
         return c != 0 ? c : a.persistentID.Id.CompareTo(b.persistentID.Id);
     };
 
-    private static string Tag(Unit unit) => unit.NetworkHQ != null && unit.NetworkHQ.faction != null ? unit.NetworkHQ.faction.factionTag : "–";
+    private static string Tag(Unit unit) => unit != null && unit.NetworkHQ != null && unit.NetworkHQ.faction != null ? unit.NetworkHQ.faction.factionTag : "–";
 
     private static string Range(Unit unit)
     {
+        if (unit == null) return "";   // paged to before the slow refresh dropped it
         float metres = Vector3.Distance(SceneSingleton<CameraStateManager>.i.transform.position, unit.transform.position);
         return metres < 1000f ? Mathf.RoundToInt(metres / 10f) * 10 + " m" : (metres / 1000f).ToString(metres < 10000f ? "0.0" : "0") + " km";
     }

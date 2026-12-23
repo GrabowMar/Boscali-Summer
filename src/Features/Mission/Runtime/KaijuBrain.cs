@@ -414,9 +414,8 @@ internal sealed class KaijuBrain
         Unit unit = hitTarget != null ? hitTarget.GetUnit() : null;
         if (unit is Aircraft && !unit.disabled)
         {
-            unit.GetComponentsInChildren(false, ScratchParts);
-            for (int p = 0; p < ScratchParts.Count; p++) ScratchParts[p].TakeDamage(0f, 0f, 1f, 0f, 20f, dealer);
-            ScratchParts.Clear();
+            foreach (UnitPart part in AircraftParts.Find<UnitPart>(unit, false))
+                if (part != null) part.TakeDamage(0f, 0f, 1f, 0f, 20f, dealer);
         }
         else Burn(Hits[best].point, 90f, 30f, dealer);
     }
@@ -477,9 +476,8 @@ internal sealed class KaijuBrain
             if (a == null || a.disabled) continue;
             Vector3 p = a.transform.position;
             if (Mathf.Min(Segment(p, elbow, wrist), Segment(p, wrist, claw)) > 160f) continue;
-            a.GetComponentsInChildren(false, ScratchParts);
-            for (int k = 0; k < ScratchParts.Count; k++) ScratchParts[k].TakeDamage(0f, 0f, 1f, 0f, 400f, dealer);
-            ScratchParts.Clear();
+            foreach (UnitPart part in AircraftParts.Find<UnitPart>(a, false))
+                if (part != null) part.TakeDamage(0f, 0f, 1f, 0f, 400f, dealer);
         }
         ScratchAircraft.Clear();
         Burn(claw, 180f, 250f, dealer);

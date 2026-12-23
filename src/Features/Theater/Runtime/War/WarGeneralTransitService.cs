@@ -28,6 +28,8 @@ internal sealed class WarGeneralTransitService
     private const float HeloCruiseMps = 55f;
     private const float RoadOrderIntervalS = 6f;
     private const float RoadDestShiftM = 45f;
+    private const float RoadStallSeconds = 180f;
+    private const float RoadProgressM = 25f;
 
     private sealed class GeneralUnitRecord
     {
@@ -44,6 +46,9 @@ internal sealed class WarGeneralTransitService
         public float LastOrderX;
         public float LastOrderZ;
         public float NearLzSince;
+        public float ProgressX;
+        public float ProgressZ;
+        public float ProgressAt;
     }
 
     private readonly Dictionary<int, GeneralUnitRecord> records = new Dictionary<int, GeneralUnitRecord>(16);
@@ -294,6 +299,7 @@ internal sealed class WarGeneralTransitService
             else if (rec.PhysicalUnit is GroundVehicle gv && gv != null)
             {
                 if (!gv.GetHoldPosition()) gv.SetHoldPosition(true);
+                rec.ProgressAt = 0f; // the next transfer times its own stall
                 GlobalPosition pos = gv.GlobalPosition();
                 if (float.IsFinite(pos.x) && float.IsFinite(pos.z))
                 {
@@ -339,7 +345,11 @@ internal sealed class WarGeneralTransitService
         }
 
         // Game 0.35: a hold the player orders from the map stops the general's truck until the player lifts it.
-        if (gv.GetHoldOrderedByPlayer() || UnitControlState.IsUnitPossessed(gv.persistentID)) return;
+        if (gv.GetHoldOrderedByPlayer() || UnitControlState.IsUnitPossessed(gv.persistentID))
+        {
+            rec.ProgressAt = 0f;
+            return;
+        }
         if (gv.GetHoldPosition()) gv.SetHoldPosition(false);
         if (gv.persistentID.IsValid)
             GroundControlBridge.SetManagedSupport(gv.persistentID, true);
@@ -364,6 +374,22 @@ internal sealed class WarGeneralTransitService
         }
 
         g.TransitEtaS = MathF.Max(2f, dist / WarGeneralCatalog.RoadTransitSpeedMps);
+
+        float movedX = g.X - rec.ProgressX, movedZ = g.Z - rec.ProgressZ;
+        if (rec.ProgressAt <= 0f || movedX * movedX + movedZ * movedZ > RoadProgressM * RoadProgressM)
+        {
+            rec.ProgressX = g.X;
+            rec.ProgressZ = g.Z;
+            rec.ProgressAt = now;
+        }
+        else if (now - rec.ProgressAt > RoadStallSeconds)
+        {
+            // The ETA is rewritten from the distance every tick, so a jammed truck would never arrive by itself.
+            CleanupRecord(g.Id, despawn: true);
+            g.PhysicalUnitId = 0;
+            WarTheaterRules.CompleteGeneralTransit(model, g.Id);
+            return;
+        }
 
         bool destMoved = MathF.Abs(rec.LastOrderX - g.DestX) > RoadDestShiftM ||
             MathF.Abs(rec.LastOrderZ - g.DestZ) > RoadDestShiftM;
@@ -614,10 +640,11 @@ internal sealed class WarGeneralTransitService
     {
         if (float.IsFinite(g.X) && float.IsFinite(g.Z))
             model.EmitBattleFlare(g.X, g.Z, g.AttachmentTargetId, g.Side, 30f);
-        string msg = $"{g.RankTitle} {g.Name} KIA. Permanently lost!";
+        bool enemy = WarState.LocalSide != 0 && g.Side != WarState.LocalSide;
+        string msg = enemy ? $"Enemy {g.RankTitle} {g.Name} killed" : $"{g.RankTitle} {g.Name} KIA. Permanently lost!";
         WarState.RecordCausalFeedback(msg, model.GameTime);
         if (HudBus.Bound)
-            HudBus.Notice("theater", HudTone.Warning, msg, null);
+            HudBus.Notice("theater", enemy ? HudTone.Ready : HudTone.Warning, msg, null);
     }
 
     private VehicleDefinition ResolveCommandTruckDef(byte side, bool isPrimeva)

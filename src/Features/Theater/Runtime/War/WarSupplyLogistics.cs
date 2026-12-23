@@ -11,6 +11,7 @@ internal sealed class WarSupplyLogistics
 {
     private const int MaxConvoysPerSide = 2;
     private const float ConvoySpawnIntervalS = 16f, WaypointReachSq = 240f * 240f;
+    private const float ConvoyStallS = 300f, ConvoyProgressSq = 30f * 30f;
     private const float InterdictionFlow = 0.20f, InterdictionDurationS = 90f, InterdictionMult = 0.25f;
 
     internal sealed class ActiveConvoy
@@ -18,7 +19,8 @@ internal sealed class WarSupplyLogistics
         public byte Side;
         public int LinkId, WaypointIndex, InitialCount;
         public int SnappedWaypointIndex = -1;
-        public bool Forward;
+        public bool Forward, LeadHeld;
+        public float ProgressX, ProgressZ, ProgressAt;
         public (float X, float Z)[] Path;
         public readonly List<GroundVehicle> Vehicles = new List<GroundVehicle>(2);
         public readonly List<int> VehicleInstanceIds = new List<int>(2);
@@ -108,11 +110,11 @@ internal sealed class WarSupplyLogistics
     {
         if (model == null || !model.HasGraph || !GameAccess.IsServer()) return;
         EnsureDefinitions();
-        StepActiveConvoys(model, scheduleRoadRoute);
+        StepActiveConvoys(model, now, scheduleRoadRoute);
         SpawnMissingConvoys(model, sideMap, now, scheduleRoadRoute);
     }
 
-    private void StepActiveConvoys(WarModel model, Action<GroundVehicle, GlobalPosition> scheduleRoadRoute)
+    private void StepActiveConvoys(WarModel model, float now, Action<GroundVehicle, GlobalPosition> scheduleRoadRoute)
     {
         for (int i = convoys.Count - 1; i >= 0; i--)
         {
@@ -152,20 +154,41 @@ internal sealed class WarSupplyLogistics
 
             int targetIdx = Math.Clamp(c.WaypointIndex, 0, c.Path.Length - 1);
             (float tx, float tz) = c.Path[targetIdx]; GlobalPosition pos = lead.GlobalPosition();
+            float movedX = pos.x - c.ProgressX, movedZ = pos.z - c.ProgressZ;
+            bool held = lead.GetHoldOrderedByPlayer() || UnitControlState.IsUnitPossessed(lead.persistentID);
+            if (held || c.LeadHeld || movedX * movedX + movedZ * movedZ > ConvoyProgressSq)
+            {
+                // A released truck got no order while it was held: send it again.
+                if (c.LeadHeld && !held) c.SnappedWaypointIndex = -1;
+                c.LeadHeld = held; c.ProgressX = pos.x; c.ProgressZ = pos.z; c.ProgressAt = now;
+            }
+            else if (now - c.ProgressAt > ConvoyStallS)
+            {
+                ReleaseConvoyVehicles(c, despawnArrived: true);
+                convoys.RemoveAt(i);
+                continue;
+            }
             if ((tx - pos.x) * (tx - pos.x) + (tz - pos.z) * (tz - pos.z) <= WaypointReachSq)
             {
                 int nextIdx = c.Forward ? targetIdx + 1 : targetIdx - 1;
                 if (nextIdx < 0 || nextIdx >= c.Path.Length)
                 {
-                    if (model.TryGetLink(c.LinkId, out Link link)) model.UpdateLinkSupplyFlow(c.LinkId, Math.Min(1f, link.SupplyFlow + 0.45f));
-                    ReleaseConvoyVehicles(c, despawnArrived: true);
+                    Deliver(model, c);
                     convoys.RemoveAt(i);
                     continue;
                 }
                 c.WaypointIndex = targetIdx = nextIdx; (tx, tz) = c.Path[nextIdx];
             }
-            if (c.SnappedWaypointIndex != targetIdx && TrySnap(tx, tz, out GlobalPosition snapped))
+            if (c.SnappedWaypointIndex != targetIdx)
             {
+                if (!TrySnap(tx, tz, out GlobalPosition snapped))
+                {
+                    // A point over water or a steep cutting is never ordered, so never reached: skip it.
+                    int skipIdx = c.Forward ? targetIdx + 1 : targetIdx - 1;
+                    if (skipIdx >= 0 && skipIdx < c.Path.Length) c.WaypointIndex = skipIdx;
+                    else { Deliver(model, c); convoys.RemoveAt(i); }
+                    continue;
+                }
                 c.SnappedWaypointIndex = targetIdx; c.SnappedDest = snapped;
                 for (int v = 0; v < c.Vehicles.Count; v++)
                 {
@@ -177,6 +200,12 @@ internal sealed class WarSupplyLogistics
                 }
             }
         }
+    }
+
+    private void Deliver(WarModel model, ActiveConvoy c)
+    {
+        if (model.TryGetLink(c.LinkId, out Link link)) model.UpdateLinkSupplyFlow(c.LinkId, Math.Min(1f, link.SupplyFlow + 0.45f));
+        ReleaseConvoyVehicles(c, despawnArrived: true);
     }
 
     private void ReleaseConvoyVehicles(ActiveConvoy c, bool despawnArrived)
@@ -243,13 +272,15 @@ internal sealed class WarSupplyLogistics
             if (side == 0 || CountSideConvoys(side) >= MaxConvoysPerSide || (nextConvoyAt.TryGetValue(side, out float due) && now < due)) continue;
             VehicleDefinition sideTruck = ResolveTruckDefForSide(side, hq);
             if (sideTruck == null) continue;
-            if (!TryPickConvoyLink(model, side, out Link link, out bool forward) || link.RoadPath == null || link.RoadPath.Length < 2) continue;
-            int startIdx = forward ? 0 : link.RoadPath.Length - 1, firstTargetIdx = forward ? 1 : link.RoadPath.Length - 2;
-            (float sx, float sz) = link.RoadPath[startIdx]; (float tx, float tz) = link.RoadPath[firstTargetIdx];
-            if (!TrySnap(sx, sz, out GlobalPosition spawnPos) || !TrySnap(tx, tz, out GlobalPosition destPos)) { nextConvoyAt[side] = now + 4f; continue; }
+            if (!TryPickConvoyLink(model, side, out Link link, out bool forward, out GlobalPosition spawnPos,
+                    out int firstTargetIdx, out GlobalPosition destPos)) { nextConvoyAt[side] = now + 4f; continue; }
 
-            var convoy = new ActiveConvoy { Side = side, LinkId = link.Id, Forward = forward, WaypointIndex = firstTargetIdx, Path = link.RoadPath };
-            Vector3 dir = new Vector3(tx - sx, 0f, tz - sz);
+            var convoy = new ActiveConvoy
+            {
+                Side = side, LinkId = link.Id, Forward = forward, WaypointIndex = firstTargetIdx, Path = link.RoadPath,
+                ProgressX = spawnPos.x, ProgressZ = spawnPos.z, ProgressAt = now,
+            };
+            Vector3 dir = new Vector3(destPos.x - spawnPos.x, 0f, destPos.z - spawnPos.z);
             Quaternion rot = Quaternion.LookRotation(dir.sqrMagnitude > 1f ? dir.normalized : Vector3.forward);
             for (int k = 0; k < 2; k++)
             {
@@ -271,9 +302,10 @@ internal sealed class WarSupplyLogistics
         }
     }
 
-    private bool TryPickConvoyLink(WarModel model, byte side, out Link chosen, out bool forward)
+    private bool TryPickConvoyLink(WarModel model, byte side, out Link chosen, out bool forward,
+        out GlobalPosition start, out int targetIdx, out GlobalPosition dest)
     {
-        chosen = null; forward = true;
+        chosen = null; forward = true; start = dest = default; targetIdx = 0;
         // ONLY pick safe friendly-to-friendly supply links (never route unarmed trucks onto contested links into enemy zones!).
         // Prioritize friendly rear links feeding a front HQ zone with an active offensive or low supply flow.
         float bestScore = float.NegativeInfinity;
@@ -293,14 +325,16 @@ internal sealed class WarSupplyLogistics
 
             if (score > bestScore)
             {
-                bestScore = score;
-                chosen = link;
                 // Drive from factory/higher-supply rear toward front-adjacent or lower-supply zone.
-                if (za.Kind == WarZoneKind.Factory && zb.Kind != WarZoneKind.Factory) forward = true;
-                else if (zb.Kind == WarZoneKind.Factory && za.Kind != WarZoneKind.Factory) forward = false;
-                else if (bFront && !aFront) forward = true;
-                else if (aFront && !bFront) forward = false;
-                else forward = za.Supply >= zb.Supply;
+                bool along;
+                if (za.Kind == WarZoneKind.Factory && zb.Kind != WarZoneKind.Factory) along = true;
+                else if (zb.Kind == WarZoneKind.Factory && za.Kind != WarZoneKind.Factory) along = false;
+                else if (bFront && !aFront) along = true;
+                else if (aFront && !bFront) along = false;
+                else along = za.Supply >= zb.Supply;
+                // A link no truck can start on must not stay the best pick: it would starve every other link.
+                if (!TrySnapRoute(link.RoadPath, along, out GlobalPosition from, out int firstIdx, out GlobalPosition to)) continue;
+                bestScore = score; chosen = link; forward = along; start = from; targetIdx = firstIdx; dest = to;
             }
         }
         return chosen != null;
@@ -331,6 +365,18 @@ internal sealed class WarSupplyLogistics
             primeva = true;
         VehicleDefinition chosen = primeva ? palaTruckDef : bdfTruckDef;
         return chosen != null ? chosen : fallbackTruckDef;
+    }
+
+    private static bool TrySnapRoute((float X, float Z)[] path, bool forward,
+        out GlobalPosition start, out int targetIdx, out GlobalPosition dest)
+    {
+        start = dest = default; targetIdx = 0;
+        if (path == null || path.Length < 2) return false;
+        int step = forward ? 1 : -1, first = forward ? 0 : path.Length - 1;
+        if (!TrySnap(path[first].X, path[first].Z, out start)) return false;
+        for (targetIdx = first + step; targetIdx >= 0 && targetIdx < path.Length; targetIdx += step)
+            if (TrySnap(path[targetIdx].X, path[targetIdx].Z, out dest)) return true;
+        return false;
     }
 
     private static bool TrySnap(float x, float z, out GlobalPosition pos)

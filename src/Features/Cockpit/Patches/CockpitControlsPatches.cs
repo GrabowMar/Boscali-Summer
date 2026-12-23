@@ -70,6 +70,21 @@ internal static class ChaffActivePatch
     }
 }
 
+// The 3D HUD asks this way first.
+[HarmonyPatch(typeof(CountermeasureManager), nameof(CountermeasureManager.TryGetActiveCountermeasure))]
+internal static class ChaffActive3dPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(CountermeasureManager __instance, ref Countermeasure countermeasure, ref bool __result)
+    {
+        if (!ModuleServices.TryGet(out ChaffDispenser dispenser) || dispenser == null || !dispenser.isActiveAndEnabled) return;
+        Countermeasure chaff = dispenser.SelectedFor(__instance);
+        if (chaff == null) return;
+        countermeasure = chaff;
+        __result = true;
+    }
+}
+
 [HarmonyPatch(typeof(CameraStateManager), nameof(CameraStateManager.SwitchState))]
 internal static class CinematicViewPatch
 {

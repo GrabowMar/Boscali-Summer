@@ -38,6 +38,9 @@ internal static class SettingsTests
     {
         TestRunner.BeginSuite("2. SettingsRegistry, SettingsSection & SettingsMaintenance");
 
+        TestRunner.Run("The HX42 config section is titled HX-42", () =>
+            TestRunner.AssertEqual("HX-42", BoscaliSummer.Core.Ui.MfdStrings.SectionCaption("HX42"), "caption"));
+
         TestRunner.Run("SettingsSection binds Entry, Toggle, Switch, Client*, Host* and TryGet<T>", () =>
         {
             string path = TempConfigPath();

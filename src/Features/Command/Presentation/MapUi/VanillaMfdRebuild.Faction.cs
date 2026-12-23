@@ -47,6 +47,7 @@ internal static partial class VanillaMfdRebuild
         private FactionEconomyUi.EconomyBottomActionBar economyBottomBar;
         private float donateReadyAt = float.NaN;
         private float nextDonatePoll;
+        private float nextEconomyBind;
         private int donateEpoch;
         private string economyNotice = "";
         private float economyNoticeUntil;
@@ -115,6 +116,7 @@ internal static partial class VanillaMfdRebuild
         {
             selectedPage = index;
             slowNext = 0f;
+            nextEconomyBind = 0f;
             RequestRefresh();
         }
 
@@ -239,19 +241,23 @@ internal static partial class VanillaMfdRebuild
 
         private void RefreshEconomy(FactionHQ hq)
         {
-            byte side = SelectedSide();
-            bool hasWar = WarState.Available && side != 0;
-            WarEconomyTelemetryView econ = hasWar ? WarState.ReadEconomyTelemetry(side) : default;
-            WarCategoryProductionView catProd = hasWar ? WarState.ReadCategoryProduction(side) : default;
+            float now = Time.unscaledTime;
+            if (now >= nextEconomyBind)
+            {
+                nextEconomyBind = now + 1f;
+                byte side = SelectedSide();
+                bool hasWar = WarState.Available && side != 0;
+                WarEconomyTelemetryView econ = hasWar ? WarState.ReadEconomyTelemetry(side) : default;
+                WarCategoryProductionView catProd = hasWar ? WarState.ReadCategoryProduction(side) : default;
 
-            economyMacro.Bind(hq, in econ, hasWar);
-            economyLedger.Bind(in econ, in catProd, hasWar);
+                economyMacro.Bind(hq, in econ, hasWar);
+                economyLedger.Bind(in econ, in catProd, hasWar);
+            }
 
             bool own = selectedFaction == 0;
             if (own && TryGetLocalDonor(hq, out Player donor))
             {
-                float now = Time.unscaledTime;
-                if (now >= nextDonatePoll)
+                if (float.IsNaN(donateReadyAt) && now >= nextDonatePoll)
                 {
                     nextDonatePoll = now + 1f;
                     PollDonateCooldownAsync(donor, donateEpoch).Forget();
@@ -273,6 +279,7 @@ internal static partial class VanillaMfdRebuild
             donateEpoch++;
             donateReadyAt = float.NaN;
             nextDonatePoll = 0f;
+            nextEconomyBind = 0f;
         }
 
         private static bool TryGetLocalDonor(FactionHQ viewedHq, out Player player)
@@ -312,7 +319,7 @@ internal static partial class VanillaMfdRebuild
             player.CmdDonateFactionFunds(amount);
             donateReadyAt = now + DonateCooldownSeconds;
             AvUiSound.Play(AvUiCue.Confirm);
-            economyNotice = "Donated " + AvNum.Money(Math.Floor(amount)) + " to faction treasury.";
+            economyNotice = "Donated " + UnitConverter.ValueReading(amount) + " to faction treasury.";
             economyNoticeUntil = now + 4f;
             RequestRefresh();
         }
@@ -461,7 +468,7 @@ internal static partial class VanillaMfdRebuild
                 float val = Current(t.value);
                 float lost = Lost(t.units);
                 float crew = Current(t.manpower);
-                effortStats.Set(0, AvNum.Money(val), "ALIVE", AvState.Ready, val > 0f ? 1f : 0f);
+                effortStats.Set(0, UnitConverter.ValueReading(val), "ALIVE", AvState.Ready, val > 0f ? 1f : 0f);
                 effortStats.Set(1, AvNum.Fixed(lost, 0), "UNITS", lost > 0f ? AvState.Caution : AvState.Inert, lost > 0f ? Mathf.Clamp01(lost / 40f) : 0f);
                 effortStats.Set(2, AvNum.Fixed(crew, 0), "CREW", AvState.Ready, crew > 0f ? Mathf.Clamp01(crew / 200f) : 0f);
             }

@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using HarmonyLib;
 using NuclearOption.Effects;
+using NuclearOption.PhysicalHUD;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
 
@@ -293,9 +294,16 @@ internal static class InterfaceSoftPatch
     }
 }
 
-[HarmonyPatch(typeof(AoADisplay), nameof(AoADisplay.Initialize))]
+[HarmonyPatch]
 internal static class StallHornPatch
 {
+    // The flat HUD and the 3D HUD each have their own horn.
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        yield return AccessTools.DeclaredMethod(typeof(AoADisplay), nameof(AoADisplay.Initialize));
+        yield return AccessTools.DeclaredMethod(typeof(PhysicalAoADisplay), nameof(PhysicalAoADisplay.Initialize));
+    }
+
     private static void Postfix(AudioSource ___hornSource, ref AudioClip ___stallVoice)
     {
         try
@@ -332,6 +340,22 @@ internal static class VrsWarningSoftPatch
             if (SoftTones.On && ___warningSource != null) ___warningSource.clip = SoftTones.Soften(___warningSource.clip);
         }
         catch (Exception ex) { PatchGuard.Report("Immersion.VrsWarningSoft", ex); }
+    }
+}
+
+// Both of the warnings above, as the 3D HUD sounds them.
+[HarmonyPatch(typeof(PhysicalRPMGauge), nameof(PhysicalRPMGauge.Initialize))]
+internal static class RotorWarning3dSoftPatch
+{
+    private static void Postfix(AudioSource ___rpmWarningSource, AudioSource ___vrsWarningSource)
+    {
+        try
+        {
+            if (!SoftTones.On) return;
+            if (___rpmWarningSource != null) ___rpmWarningSource.clip = SoftTones.Soften(___rpmWarningSource.clip);
+            if (___vrsWarningSource != null) ___vrsWarningSource.clip = SoftTones.Soften(___vrsWarningSource.clip);
+        }
+        catch (Exception ex) { PatchGuard.Report("Immersion.RotorWarning3dSoft", ex); }
     }
 }
 

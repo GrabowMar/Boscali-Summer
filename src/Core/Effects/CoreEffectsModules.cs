@@ -57,7 +57,6 @@ internal static class CoreEffectsModules
             typeof(UnitBuildingDestructPatch),
             typeof(BulletHitMarkPatch),
             typeof(MissileScorchPatch),
-            typeof(NightVisionChoicePatch),
             typeof(NightVisionGainPatch),
         };
 
@@ -111,6 +110,7 @@ internal static class CoreEffectsModules
             typeof(StallHornPatch),
             typeof(RpmWarningSoftPatch),
             typeof(VrsWarningSoftPatch),
+            typeof(RotorWarning3dSoftPatch),
             typeof(NearMissCrackPatch),
             typeof(ExplosionMufflePatch),
             typeof(SeatedPilotOutfitPatch),

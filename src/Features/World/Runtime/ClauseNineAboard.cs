@@ -186,7 +186,7 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ISceneService
     {
         aircraft.NetworkIgnition = false;
         var p = new Parked { Aircraft = aircraft, Since = Time.time };
-        p.Nose = aircraft.GetComponentsInChildren<LandingGear>().SelectMany(g => g.wheels)
+        p.Nose = AircraftParts.Find<LandingGear>(aircraft, false).SelectMany(g => g.wheels)
             .OrderByDescending(w => aircraft.transform.InverseTransformPoint(w.position).z).First();
         string climb = "CLIMB IN  " + aircraft.definition.unitName.ToUpperInvariant();
         p.Climb = new OnFootThing(aircraft.pilots[0].transform, Reach, () => tow.Load == aircraft || At(aircraft).y < DeckLevel ? null : climb, () => ClimbIn(p));

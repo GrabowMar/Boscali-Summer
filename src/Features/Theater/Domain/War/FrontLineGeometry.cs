@@ -512,9 +512,7 @@ internal static class FrontLineGeometry
                 linkIds[k] = link.Id;
                 Zone za = zones[link.ZoneA];
                 Zone zb = zones[link.ZoneB];
-                float ratio = useCommittedRatio && float.IsFinite(link.CommittedFrontRatio)
-                    ? Math.Clamp(link.CommittedFrontRatio, WarRules.MinFrontRatioOneZero, WarRules.MaxFrontRatioOneZero)
-                    : ComputeStrengthRatio(za.Strength, zb.Strength);
+                float ratio = useCommittedRatio ? CommittedRatio(link, za, zb) : ComputeStrengthRatio(za.Strength, zb.Strength);
                 (float px, float pz) = SampleRoadPath(link.RoadPath, za.X, za.Z, zb.X, zb.Z, ratio, out float tx, out float tz);
                 anchors.Add(new LinkAnchor(link, px, pz, tx, tz));
             }
@@ -547,6 +545,21 @@ internal static class FrontLineGeometry
             byte sideB = pairLo != 0 ? pairHi : (byte)0;
             output.Add(new FrontLineComponent(nextComponentId++, sideA, sideB, linkIds, polyline));
         }
+    }
+
+    private static float CommittedRatio(Link link, Zone a, Zone b) => float.IsFinite(link.CommittedFrontRatio)
+        ? Math.Clamp(link.CommittedFrontRatio, WarRules.MinFrontRatioOneZero, WarRules.MaxFrontRatioOneZero)
+        : ComputeStrengthRatio(a.Strength, b.Strength);
+
+    /// <summary>Two points on a contested road, one on each owner's side and equally far from its front line.</summary>
+    public static (WarPoint A, WarPoint B) HoldPoints(Link link, Zone a, Zone b)
+    {
+        float ratio = CommittedRatio(link, a, b);
+        float length = MathF.Max(1f, ComputePathLength(link.RoadPath, a.X, a.Z, b.X, b.Z));
+        float off = MathF.Min(1500f / length, MathF.Min(ratio, 1f - ratio));
+        (float ax, float az) = SampleRoadPath(link.RoadPath, a.X, a.Z, b.X, b.Z, ratio - off, out _, out _);
+        (float bx, float bz) = SampleRoadPath(link.RoadPath, a.X, a.Z, b.X, b.Z, ratio + off, out _, out _);
+        return (new WarPoint(ax, az), new WarPoint(bx, bz));
     }
 
     private static int CompareLinksCanonical(Link a, Link b)

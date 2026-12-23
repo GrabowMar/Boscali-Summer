@@ -46,12 +46,6 @@ internal struct NvgGain
     }
 }
 
-[HarmonyPatch(typeof(global::NightVision), "NightVis_OnSwitchCam")]
-internal static class NightVisionChoicePatch
-{
-    private static bool Prefix() => false;
-}
-
 [HarmonyPatch(typeof(global::NightVision), "UpdateGain")]
 internal static class NightVisionGainPatch
 {

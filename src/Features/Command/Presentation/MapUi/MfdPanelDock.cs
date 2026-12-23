@@ -129,8 +129,7 @@ internal static class MfdPanelDock
                 if (docked[i].Screen == screen) { captured = true; break; }
             if (captured)
             {
-                if (IsStockScreen(screen) && !VanillaMfdRebuild.IsHosted(screen))
-                    VanillaMfdRebuild.TryApply(screen);
+                if (IsStockScreen(screen) && !VanillaMfdRebuild.IsHosted(screen)) RebuildStock(screen);
                 return;
             }
 
@@ -174,7 +173,7 @@ internal static class MfdPanelDock
         rt.anchoredPosition = Vector2.zero;
         rt.localScale = Vector3.one;
 
-        if (IsStockScreen(screen)) VanillaMfdRebuild.TryApply(screen);
+        if (IsStockScreen(screen)) RebuildStock(screen);
 
         AvConsoleLook.SetDockedInRail(true);
         MfdScreenChromePatch.SyncDockedState(screen);
@@ -182,6 +181,15 @@ internal static class MfdPanelDock
         FitConsoles(screen);
         AlignToBottom(screen, slot);
     }
+
+    // All pages rebuilt in the frame the map opens cost it 140 ms. A closed page waits its turn, one per pass; showing it rebuilds it at once.
+    private static void RebuildStock(MFDScreen screen)
+    {
+        if (!screen.isActive && rebuiltAt == Time.frameCount) return;
+        if (VanillaMfdRebuild.TryApply(screen) && !screen.isActive) rebuiltAt = Time.frameCount;
+    }
+
+    private static int rebuiltAt = -1;
 
     public const float MaxColumnWidth = 520f;
 

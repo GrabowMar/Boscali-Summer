@@ -136,7 +136,9 @@ internal static class FiresVisuals
 
     internal static AudioSource Make3dSource(GameObject go, float min, float max, bool loop = false)
     {
-        var s = go.AddComponent<AudioSource>();
+        // A child of its own: a one-shot moves the source to where it sounds, and the effect must stay where it is.
+        var child = new GameObject("Audio"); child.transform.SetParent(go.transform, false);
+        var s = child.AddComponent<AudioSource>();
         s.spatialBlend = 1f; s.minDistance = min; s.maxDistance = max;
         s.rolloffMode = AudioRolloffMode.Logarithmic; s.loop = loop; s.playOnAwake = false;
         return s;

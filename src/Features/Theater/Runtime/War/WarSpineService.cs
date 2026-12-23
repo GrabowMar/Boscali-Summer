@@ -36,6 +36,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private readonly WarGeneralAi generalAi = new WarGeneralAi();
     private readonly WarCommandController commands = new WarCommandController();
     private readonly WarSupplyLogistics supplyLogistics = new WarSupplyLogistics();
+    private Func<int, bool> isConvoyVehicle; // cached: the sweep passes it once per vehicle, every frame
     private readonly WarGeneralTransitService generalTransit = new WarGeneralTransitService();
     private readonly WarSideMap sideMap = new WarSideMap();
     private readonly Dictionary<int, Airbase> zoneAirbases = new Dictionary<int, Airbase>(16);
@@ -587,7 +588,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                         }
                 }
             }
-            if (steerer != null && unit is GroundVehicle gv) steerer.CollectSlicedVehicle(gv, sideMap, stagingUnitInputs, supplyLogistics.IsConvoyVehicle);
+            if (steerer != null && unit is GroundVehicle gv) steerer.CollectSlicedVehicle(gv, sideMap, stagingUnitInputs, isConvoyVehicle ??= supplyLogistics.IsConvoyVehicle);
         }
         sweepCursor = end;
         if (sweepCursor >= total)
@@ -2309,10 +2310,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     {
         if (!GameAccess.IsServer() || !model.HasGraph || !Living) return;
         WarTheaterRules.EmitOpsContract(model, side, zoneId, sourceLabel, x, z);
-        string label = string.IsNullOrWhiteSpace(sourceLabel) ? "EW truck" : sourceLabel;
-        string notice = "Enemy " + label + " active" + (model.TryGetZone(zoneId, out Zone zone) && !string.IsNullOrEmpty(zone.Name) ? " near " + zone.Name : string.Empty);
-        WarState.RecordCausalFeedback(notice, model.GameTime);
-        if (!Application.isBatchMode && HudBus.Bound && GetLocalSide() != 0) HudBus.Notice("theater", HudTone.Caution, notice, null);
+        if (side != GetLocalSide())
+        {
+            string label = string.IsNullOrWhiteSpace(sourceLabel) ? "EW truck" : sourceLabel;
+            string notice = "Enemy " + label + " active" + (model.TryGetZone(zoneId, out Zone zone) && !string.IsNullOrEmpty(zone.Name) ? " near " + zone.Name : string.Empty);
+            WarState.RecordCausalFeedback(notice, model.GameTime);
+            if (!Application.isBatchMode && HudBus.Bound && GetLocalSide() != 0) HudBus.Notice("theater", HudTone.Caution, notice, null);
+        }
         MarkAndBroadcastOpsChange();
     }
 

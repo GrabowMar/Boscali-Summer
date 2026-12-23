@@ -82,14 +82,19 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             try
             {
                 if (___aircraft != null && ___aircraft.definition != null && ___aircraft.definition.jsonKey == SkylarkTemplate.Key
-                    && GameManager.IsLocalAircraft(___aircraft) && ___aircraft.TryGetComponent(out __state)) __state.CaptureCommand(__1);
+                    && ___aircraft.TryGetComponent(out __state) && GameManager.IsLocalAircraft(___aircraft)) __state.CaptureCommand(__1);
             }
             catch (Exception error) { PatchGuard.Report(nameof(SkylarkDroneCommandPatch), error); }
         }
 
         private static void Postfix(SkylarkFlightMode __state)
         {
-            try { if (__state != null) __state.ApplyDroneMix(); }
+            try
+            {
+                if (__state == null) return;
+                __state.ApplyDroneMix();
+                __state.HoldAiFans();
+            }
             catch (Exception error) { PatchGuard.Report(nameof(SkylarkDroneCommandPatch), error); }
         }
     }

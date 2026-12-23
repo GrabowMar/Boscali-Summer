@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
@@ -173,5 +174,24 @@ internal static class ParkedAircraftPatch
     {
         try { return !ClauseNineAboard.IsParked(__instance); }
         catch (Exception e) { PatchGuard.Report("ClauseNine.Parked", e); return true; }
+    }
+}
+
+// The game redraws its sky reflection every second: about 1,100 objects around one fixed point of the map, six faces, five slow frames
+// each time. Only the light and the clouds change in it, so every third second is enough.
+[HarmonyPatch(typeof(NuclearOption.ReflectionProbeManager), nameof(NuclearOption.ReflectionProbeManager.UpdateReflectionProbe))]
+internal static class SkyReflectionPatch
+{
+    private const int EverySeconds = 3;
+    private static ReflectionProbe drawn;
+    private static int calls;
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => instructions.MethodReplacer(
+        AccessTools.Method(typeof(ReflectionProbe), nameof(ReflectionProbe.RenderProbe), Type.EmptyTypes), AccessTools.Method(typeof(SkyReflectionPatch), nameof(Render)));
+
+    private static int Render(ReflectionProbe probe)
+    {
+        if (probe != drawn) { drawn = probe; calls = 0; }
+        return calls++ % EverySeconds == 0 ? probe.RenderProbe() : 0;
     }
 }

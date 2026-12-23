@@ -38,6 +38,36 @@ internal sealed partial class WarSpineService
         }
     }
 
+    // Saved drawn front id to the id it has after the load.
+    private readonly Dictionary<int, int> drawnFrontIds = new Dictionary<int, int>(4);
+
+    private void SaveFrontKey(JObject row, int frontId)
+    {
+        for (int i = 0; i < model.Fronts.Count; i++)
+        {
+            Front f = model.Fronts[i];
+            if (f.Id != frontId || f.LinkIds.Length == 0) continue;
+            row["frontHq"] = f.HqZoneId;
+            row["frontLink"] = f.LinkIds[0];
+            return;
+        }
+    }
+
+    // Automatic fronts are renumbered while a save is applied: find them again by side, HQ and boundary.
+    private int ResolveSavedFront(JObject row, byte side, int savedId)
+    {
+        if (savedId <= 0) return savedId;
+        if (drawnFrontIds.TryGetValue(savedId, out int drawnId)) return drawnId;
+        int hq = SavedInt(row, "frontHq"), link = SavedInt(row, "frontLink");
+        if (hq < 0 || link < 0) return savedId; // older save
+        for (int i = 0; i < model.Fronts.Count; i++)
+        {
+            Front f = model.Fronts[i];
+            if (!f.IsPlayerDrawn && f.Side == side && f.HqZoneId == hq && Array.IndexOf(f.LinkIds, link) >= 0) return f.Id;
+        }
+        return 0;
+    }
+
     private JArray SaveDrawnFronts()
     {
         var arr = new JArray();
@@ -74,6 +104,7 @@ internal sealed partial class WarSpineService
 
     private void RestoreDrawnFronts(JArray saved)
     {
+        drawnFrontIds.Clear();
         if (saved == null) return;
         foreach (JToken token in saved)
         {
@@ -105,8 +136,13 @@ internal sealed partial class WarSpineService
                 if (validLinks.Count > 0) restoredLinks = validLinks.ToArray();
             }
 
-            int id = SavedInt(row, "id");
-            if (id <= 0 || id == int.MaxValue) id = model.AllocateFrontId();
+            int savedId = SavedInt(row, "id");
+            bool taken = false;
+            for (int f = 0; f < model.Fronts.Count; f++)
+                taken |= model.Fronts[f].Id == savedId &&
+                    (!model.Fronts[f].IsPlayerDrawn || drawnFrontIds.ContainsValue(savedId));
+            int id = savedId <= 0 || savedId == int.MaxValue || taken ? model.AllocateFrontId() : savedId;
+            if (savedId > 0) drawnFrontIds[savedId] = id;
             bool isFallback = row["fallback"]?.Type == JTokenType.Boolean && (bool)row["fallback"];
             int posture = SavedInt(row, "posture"), tempo = SavedInt(row, "tempo");
             WarPosture resolvedPosture = (uint)posture <= (uint)WarPosture.Breakthrough
@@ -168,7 +204,7 @@ internal sealed partial class WarSpineService
         for (int i = 0; i < model.Generals.Count; i++)
         {
             WarGeneral g = model.Generals[i];
-            arr.Add(new JObject
+            var row = new JObject
             {
                 ["id"] = g.Id,
                 ["side"] = g.Side,
@@ -177,7 +213,9 @@ internal sealed partial class WarSpineService
                 ["attachTarget"] = g.AttachmentTargetId,
                 ["x"] = g.X,
                 ["z"] = g.Z,
-            });
+            };
+            if (g.AttachmentKind == WarGeneralAttachmentKind.Front) SaveFrontKey(row, g.AttachmentTargetId);
+            arr.Add(row);
         }
         return arr;
     }
@@ -209,6 +247,7 @@ internal sealed partial class WarSpineService
             }
             int kindVal = (int?)row["attachKind"] ?? 0;
             int targetId = (int?)row["attachTarget"] ?? 0;
+            if (kindVal == (int)WarGeneralAttachmentKind.Front) targetId = ResolveSavedFront(row, g.Side, targetId);
             if (kindVal > 0 && kindVal <= (int)WarGeneralAttachmentKind.TheaterHq)
                 WarTheaterRules.AssignGeneral(model, g.Side, g.Id, (WarGeneralAttachmentKind)kindVal, targetId, instant: true);
         }
@@ -297,7 +336,7 @@ internal sealed partial class WarSpineService
         {
             BattleGroup g = model.Groups[i];
             if (g.IsAutoAdopted && g.FrontId <= 0) continue;
-            arr.Add(new JObject
+            var row = new JObject
             {
                 ["id"] = g.Id,
                 ["side"] = g.Side,
@@ -314,7 +353,9 @@ internal sealed partial class WarSpineService
                 ["z"] = g.Z,
                 ["heading"] = g.HeadingDeg,
                 ["auto"] = g.IsAutoAdopted,
-            });
+            };
+            SaveFrontKey(row, g.FrontId);
+            arr.Add(row);
         }
         return arr;
     }
@@ -330,7 +371,7 @@ internal sealed partial class WarSpineService
             int id = SavedInt(row, "id");
             if (id <= 0) id = model.AllocateGroupId();
             int tmpl = SavedInt(row, "template");
-            int frontId = SavedInt(row, "frontId");
+            int frontId = ResolveSavedFront(row, (byte)side, SavedInt(row, "frontId"));
             int slot = SavedInt(row, "slot");
             int targetZone = SavedInt(row, "targetZone");
             int mission = SavedInt(row, "mission");
@@ -342,7 +383,7 @@ internal sealed partial class WarSpineService
             float heading = TryCycleNumber(row["heading"], out float h) ? h : 0f;
             string name = row["name"]?.ToString() ?? string.Empty;
 
-            if (frontId > 0 && WarOrders.FindSideFront(model, (byte)side, frontId) == null)
+            if (frontId >= 0 && WarOrders.FindSideFront(model, (byte)side, frontId) == null)
             {
                 frontId = 0;
                 slot = -1;
@@ -383,6 +424,7 @@ internal sealed partial class WarSpineService
                 unitIds: Array.Empty<int>()) { Restored = true };
             model.UpsertGroup(group, topologyChange: true);
         }
+        drawnFrontIds.Clear();
         loadGroupRebindUntil = Time.time + 25f;
         nextStrayAdoptAt = 0f;
     }

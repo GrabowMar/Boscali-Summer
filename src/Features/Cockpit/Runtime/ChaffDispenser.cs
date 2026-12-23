@@ -196,7 +196,7 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         if (!aircraft.IsServer || !MissionProfile.AllowsModule("vanguard")) return;
         try
         {
-            flares = aircraft.GetComponentsInChildren<FlareEjector>(true);
+            flares = AircraftParts.Find<FlareEjector>(aircraft).ToArray();
             if (flares.Length == 0) return;
             FlareEjector flare = flares[0];
             flareIcon = flare.displayImage;

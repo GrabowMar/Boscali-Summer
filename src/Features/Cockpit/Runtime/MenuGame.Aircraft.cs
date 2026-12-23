@@ -157,22 +157,9 @@ internal static partial class MenuGame
             w.SlingloadDeployed = sling.deployState != SlingloadHook.DeployState.Retracted;
             w.SlingloadState = MenuText.Upper(sling.deployState.ToString(), 16);
         }
-        HardpointSet[] hsets = wm.hardpointSets;
-        if (hsets != null)
-        {
-            int extCount = 0;
-            for (int i = 0; i < hsets.Length; i++)
-            {
-                HardpointSet hs = hsets[i];
-                if (hs != null && IsExternalStore(hs.mount.WeaponMount)) extCount++;
-            }
-            if (extCount > 0)
-            {
-                w.HasJettisonStores = true;
-                w.JettisonStoreCount = extCount;
-                w.JettisonHostAllowed = GameAccess.IsServer();
-            }
-        }
+        for (int i = 0; i < count; i++) w.JettisonStoreCount += StoresOutside(a.weaponStations[i]);
+        w.HasJettisonStores = w.JettisonStoreCount > 0;
+        w.JettisonHostAllowed = GameAccess.IsServer();
         if (AircraftCapabilityState.CarrierBay.Available && AircraftCapabilityState.CarrierBay.TryRead(out CarrierBayStatus status))
         {
             w.HasFighterBay = true;
@@ -321,10 +308,10 @@ internal static partial class MenuGame
         {
             vtolOwner = a;
             hasVanillaVtol = a != null &&
-                (a.GetComponentInChildren<SwivelDuctSystem>(true) != null ||
-                 a.GetComponentInChildren<DuctedThrustSystem>(true) != null ||
-                 a.GetComponentInChildren<SwingWingController>(true) != null ||
-                 a.GetComponentInChildren<CompoundHeloController>(true) != null);
+                (AircraftParts.First<SwivelDuctSystem>(a) != null ||
+                 AircraftParts.First<DuctedThrustSystem>(a) != null ||
+                 AircraftParts.First<SwingWingController>(a) != null ||
+                 AircraftParts.First<CompoundHeloController>(a) != null);
         }
         return hasVanillaVtol;
     }
@@ -334,7 +321,7 @@ internal static partial class MenuGame
         if (slingOwner != a)
         {
             slingOwner = a;
-            slingHook = a != null ? a.GetComponentInChildren<SlingloadHook>(true) : null;
+            slingHook = AircraftParts.First<SlingloadHook>(a);
         }
         return slingHook;
     }
@@ -343,22 +330,34 @@ internal static partial class MenuGame
         m != null && !m.turret && !m.missileBay && !m.radar && !m.tailHook && !m.slingloadHook &&
         !m.countermeasure && !m.Cargo && !m.Troops && !m.GunAmmo && (m.info == null || !m.info.gun);
 
+    // Loaded missiles, bombs and rocket pods of a station that hang in the open. The others of its kind may sit in a bay.
+    private static int StoresOutside(WeaponStation s)
+    {
+        int n = 0;
+        if (s == null) return n;
+        foreach (Weapon w in s.Weapons)
+            if (w != null && (w is MountedMissile || w is MissileLauncher) && w.GetAmmoTotal() > 0 && IsExternalStore(w.mount) &&
+                (w.hardpoint?.bayDoors == null || w.hardpoint.bayDoors.Length == 0)) n++;
+        return n;
+    }
+
+    // Empties the stations the way the game's own missions do: every peer hears of it, and the aircraft can be rearmed.
     private static void JettisonExternalStores(Aircraft a)
     {
-        if (a == null || a.disabled || a.weaponManager == null) return;
-        if (!GameAccess.IsServer()) return;
-        HardpointSet[] hsets = a.weaponManager.hardpointSets;
-        if (hsets == null) return;
-        bool removed = false;
-        for (int i = 0; i < hsets.Length; i++)
+        if (a == null || a.disabled || !GameAccess.IsServer()) return;
+        for (int i = 0; i < a.weaponStations.Count; i++)
         {
-            HardpointSet hs = hsets[i];
-            if (hs == null || !IsExternalStore(hs.mount.WeaponMount)) continue;
-            hs.RemoveMounts();
-            if (a.loadout != null && i < a.loadout.mounts.Count) a.loadout.mounts[i] = NuclearOption.SavedMission.Loadout.Mount.Empty;
-            removed = true;
+            WeaponStation s = a.weaponStations[i];
+            int outside = StoresOutside(s);
+            if (outside == 0) continue;
+            s.Weapons.RemoveAll(w => w == null); // went down with a wing
+            s.AccountAmmo();
+            // The game takes missiles from the outermost in, so the ones left are those in the bays.
+            float left = s.Weapons[0] is MountedMissile ? Mathf.Clamp01((s.Ammo - outside) / (float)s.Weapons.Count) : 0f;
+            s.SetAmmoLevel(left);
+            a.RpcSetStationAmmoLevel((byte)i, left);
         }
-        if (removed && a.weaponStations != null && a.weaponStations.Count > 0) a.SetActiveStation(0);
+        a.RequestRearm();
     }
 
     private static void ToggleLaser(Aircraft a)
@@ -469,7 +468,7 @@ internal static partial class MenuGame
 
     private static BayDoor[] BayDoorsOf(Aircraft a)
     {
-        if (bayDoorOwner != a) { bayDoorOwner = a; bayDoors = a.GetComponentsInChildren<BayDoor>(true); }
+        if (bayDoorOwner != a) { bayDoorOwner = a; bayDoors = AircraftParts.Find<BayDoor>(a).ToArray(); }
         return bayDoors;
     }
 

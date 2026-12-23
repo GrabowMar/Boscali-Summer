@@ -85,7 +85,8 @@ internal static partial class VanillaMfdRebuild
     {
         foreach (Binding binding in bindings.Values)
         {
-            binding.Presenter?.OnParked();
+            // Leaving a mission with the map open destroys the page first; what it would tidy up is gone as well.
+            if (binding.View != null) binding.Presenter?.OnParked();
             binding.Restore(keepView: true);
             if (binding.Screen != null && binding.View != null)
             {

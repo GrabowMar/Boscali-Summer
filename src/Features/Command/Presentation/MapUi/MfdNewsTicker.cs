@@ -180,16 +180,17 @@ internal static class MfdNewsTicker
 
     public static void Restore(bool park = false)
     {
-        if (subscribedToLog)
-        {
-            TacticalLog.GameLine -= OnLogLineAdded;
-            subscribedToLog = false;
-        }
-
+        // Parked (map closed) keeps the subscription, so headlines from flight are on the wire when the map reopens.
         if (park)
         {
             AvBind.Active(root, false);
             return;
+        }
+
+        if (subscribedToLog)
+        {
+            TacticalLog.GameLine -= OnLogLineAdded;
+            subscribedToLog = false;
         }
 
         if (root != null)
@@ -402,7 +403,7 @@ internal static class MfdNewsTicker
     private static void OnLogLineAdded(string line)
     {
         float now = Time.unscaledTime;
-        if (!feed.IngestGameEvent(line, now)) return;
+        if (!feed.IngestGameEvent(line, now) || !DynamicMap.mapMaximized) return;
         HandleFreshUrgent(now);
     }
 

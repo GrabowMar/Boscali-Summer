@@ -50,14 +50,6 @@ public static class AvNum
         return sign + Fixed(a / 1e9, 2) + "B";
     }
 
-    public static string Money(double v)
-    {
-        if (double.IsNaN(v) || double.IsInfinity(v)) return "--";
-        string body = Compact(System.Math.Abs(v));
-        if (System.Math.Abs(v) >= 1e3 && System.Math.Abs(v) < 1e4) body = Fixed(System.Math.Abs(v) / 1e3, 1) + "K";
-        return (v < 0 ? "-$" : "$") + body;
-    }
-
     public static string Percent(double fraction, int decimals = 0) =>
         double.IsNaN(fraction) ? "--%" : Fixed(fraction * 100.0, decimals) + "%";
 

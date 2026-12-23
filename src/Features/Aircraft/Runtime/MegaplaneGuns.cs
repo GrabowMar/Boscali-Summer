@@ -584,7 +584,7 @@ internal static class MegaplaneGuns
     internal static void Register(Aircraft aircraft)
     {
         var battery = new Dictionary<WeaponInfo, WeaponStation>();
-        foreach (MegaplaneBatteryMount mount in aircraft.GetComponentsInChildren<MegaplaneBatteryMount>(true))
+        foreach (MegaplaneBatteryMount mount in AircraftParts.Find<MegaplaneBatteryMount>(aircraft))
         {
             Turret turret = mount.Turret;
             // A battery the loadout left out (a belly gun, an unloaded VLS type) is switched off and gets no station.
@@ -826,7 +826,7 @@ internal sealed class MegaplaneBatteryMount : MonoBehaviour
             if (obstacleCheckDistance > 1f && dist > 2f && dist < obstacleCheckDistance)
             {
                 if (col.gameObject.layer == PhysicsLayers.Statics) return true;
-                Unit hitUnit = col.GetComponentInParent<Unit>();
+                Unit hitUnit = AircraftParts.OwnerOf(col);
                 if (hitUnit != null && hitUnit != owner && owner.NetworkHQ != null && hitUnit.NetworkHQ == owner.NetworkHQ)
                     return true;
             }

@@ -144,15 +144,34 @@ internal static class CombatAimPatch
     }
 }
 
-[HarmonyPatch(typeof(DetectorManager), nameof(DetectorManager.RequestLoSCheck))]
+// VisualCheck queues its requests itself (DetectorManager.RequestLoSCheck has no callers): drop the smoked ones after it.
+[HarmonyPatch]
 internal static class CombatSmokeLosPatch
 {
-    private static bool Prefix(TargetDetector detector, Unit target)
+    private static MethodBase TargetMethod() => GameRefs.LobotomyRefs.TargetDetectorVisualCheck;
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static void Prefix(out int __state)
     {
+        __state = int.MaxValue;
         CombatAdjustService s = CombatAdjustService.Active;
-        if (s == null || !s.SmokeOn || !s.AnySmoke) return true;
-        try { return !s.SmokeBlocksSight(detector, target); }
-        catch (Exception e) { PatchGuard.Report("CombatAdjust.SmokeLoS", e); return true; }
+        if (s == null || !s.SmokeOn || !s.AnySmoke) return;
+        try { __state = DetectorManager.GetLoSRequests().Count; }
+        catch (Exception e) { PatchGuard.Report("CombatAdjust.SmokeLoS", e); }
+    }
+
+    private static void Postfix(int __state)
+    {
+        if (__state == int.MaxValue) return;
+        CombatAdjustService s = CombatAdjustService.Active;
+        if (s == null) return;
+        try
+        {
+            List<DetectionRequest> requests = DetectorManager.GetLoSRequests();
+            for (int i = requests.Count - 1; i >= __state; i--)
+                if (s.SmokeBlocksSight(requests[i].Detector, requests[i].target)) requests.RemoveAt(i);
+        }
+        catch (Exception e) { PatchGuard.Report("CombatAdjust.SmokeLoS", e); }
     }
 }
 

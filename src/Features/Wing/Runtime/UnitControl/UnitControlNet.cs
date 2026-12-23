@@ -18,6 +18,7 @@ internal enum UnitControlNetAction : byte
     SetFireControlTarget = 5,
     ClearFireControlTarget = 6,
     TriggerCountermeasure = 7,
+    SetFireControlArc = 8,
 }
 
 internal enum UnitControlStateMsgKind : byte
@@ -330,7 +331,8 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (!sender.TryGetPlayer<Player>(out Player player) || player == null) return;
 
         ulong senderId = PlayerIdentity.Of(player);
-        if (!inputThrottle.Allow(senderId, Time.unscaledTime, InputThrottleSeconds))
+        // A cruise press travels in this one packet only, so the spacing rule must not drop it.
+        if (!inputThrottle.Allow(senderId, Time.unscaledTime, InputThrottleSeconds, enforce: (msg.Flags & FlagCruiseToggle) == 0))
             return;
 
         knownBoscaliPeers.Add(sender);

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
@@ -11,11 +12,12 @@ internal sealed partial class AresHost
 {
     private static readonly WaitForSeconds Wait02 = new WaitForSeconds(0.2f);
     public static readonly string[] Patterns = { "Single", "Line", "Salvo", "Carpet" };
-    public static readonly string[] OpsNames = { "ROD", "EMP", "DECOY", "SALVO" };
+    public static readonly string[] OpsNames = { "ROD", "BARRAGE", "PRECISION", "EMP" };
     public static readonly string[] Sa74ModeNames = { "FULL ARC", "TERMINAL", "INSTANT" };
     public static readonly string[] Sa74BurstNames = { "AIRBURST", "LOW AIR", "SURFACE" };
     public static readonly string[] Sa74YieldNames = { "15 MT", "50 MT", "74 MT" };
-    private static readonly byte[] OpsIds = { 6, 7, 9, 31 };
+    private static readonly WarOpsActionId[] OpsIds =
+        { WarOpsActionId.TungstenRod, WarOpsActionId.Barrage, WarOpsActionId.PrecisionStrike, WarOpsActionId.SmokeEmp };
 
     private const int LineRounds = 6, BarrageRounds = 8, CarpetCols = 3, CarpetRows = 4;
     private const float LineSpan = 300f, BarrageRadius = 250f, CarpetColStep = 70f, CarpetRowStep = 90f, LevelRadius = 200f;
@@ -216,8 +218,7 @@ internal sealed partial class AresHost
     {
         if (!Host(out string refusal)) return Say(refusal);
         if (SupportFrontState.CastHandler == null) return Say("The Support module is off.");
-        string status = SupportFrontState.CastAt(OpsIds[Mathf.Clamp(OpsAction, 0, OpsIds.Length - 1)], at);
-        return Say(OpsNames[OpsAction] + ": " + (string.IsNullOrEmpty(status) ? "requested." : status));
+        return Say(OpsNames[OpsAction] + ": " + SupportFrontState.CastHandler(SideHq(Side), OpsIds[OpsAction], at));
     }
 
     public string ArmFire() => Arm("FIRE", "FIRE. Right-click where it should burn.", false, (at, heading) => FireAt(at));

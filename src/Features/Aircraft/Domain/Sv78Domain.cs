@@ -432,6 +432,11 @@ internal static class Sv78AutoModeScheduler
     public const float ExitJetCruiseSpeedMs = 68f;    // 132 kt hysteresis
     public const float GearHoverAltM = 15f;
 
+    // AI pilots only know ducted nozzles, so the tiltrotors pick for them: taxi (throttle at most 0.5) rolls forward,
+    // a full-throttle lift-off stays upright, and once airborne the rotors lean forward or it never leaves the hover.
+    public static float AiHoverTiltDeg(bool onGround, float throttle) =>
+        !onGround ? 65f : throttle > 0.6f ? 90f : 45f;
+
     public static float ResolveTransitionTiltFloorDeg(float speedMs)
     {
         if (speedMs <= 18f) return 60f;

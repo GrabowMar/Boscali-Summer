@@ -509,7 +509,7 @@ internal sealed partial class SettingsMfdPanel
             "How big the whole board is.", on, off);
         BoardRing(flow, look, page, MfdStrings.Settings.Backdrops, () => TacBoardState.Shade, v => TacBoardState.Shade = v, 0f, 1f, .05f, v => AvNum.Percent(v),
             "The soft backdrop behind every block of the HUD. 0% draws none.", () => true, off);
-        BoardRing(flow, look, page, MfdStrings.Settings.TextEdge, () => TacBoardState.TextEdge, v => TacBoardState.TextEdge = v, 0f, 0.25f, .01f, v => v < .005f ? MfdStrings.Settings.Off : v.ToString("0.00"),
+        BoardRing(flow, look, page, MfdStrings.Settings.TextEdge, () => TacBoardState.TextEdge, v => TacBoardState.TextEdge = v, 0f, 0.25f, .01f, v => v < .005f ? MfdStrings.Settings.Off : AvNum.Fixed(v, 2),
             "Thin dark edge around every HUD letter. Keeps small text readable on bright sky.", () => true, off);
 
         flow.Section(AvIcon.ListDetails, MfdStrings.Settings.TacBoardParts, null);

@@ -224,7 +224,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             if (w.HasJettisonStores)
             {
                 MenuRow jett = MenuRow.Danger("weapons/jettison", "bomb", "warning", "JETTISON STORES",
-                    w.JettisonStoreCount + " EXT PYLONS", "DROP ALL EXTERNAL PYLON STORES", "HOLD OR CLICK AGAIN", "STORES JETTISONED");
+                    w.JettisonStoreCount + " ON PYLONS", "DROP ALL EXTERNAL PYLON STORES", "HOLD OR CLICK AGAIN", "STORES JETTISONED");
                 jett.Pinned = true;
                 jett.CloseOnRun = true;
                 jett.Pill = "DROP";

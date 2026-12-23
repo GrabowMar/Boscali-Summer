@@ -288,6 +288,7 @@ internal static class Rh68InternalBayGate
         if (zone < 1 || zone > 3) return true; // Zone 0 handled by Rh68ChinGunSafetyPatch; Zone 4 is external stub wing.
 
         bays.NotifyZoneFired(zone);
+        if (!ac.LocalSim) return true; // Replay: refusing it loses the round; the peer flying it already passed this gate.
         if (!bays.IsZoneReadyToFire(zone))
         {
             bays.ReportFireBlocked(zone);

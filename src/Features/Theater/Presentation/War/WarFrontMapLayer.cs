@@ -4,18 +4,20 @@ using System.Globalization;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Chatter;
+using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Theater.Domain.War;
+using BoscaliSummer.Features.Theater.Runtime.Strategic;
 
 namespace BoscaliSummer.Features.Theater.Presentation.War;
 
 // Layered 3-Canvas War Map Renderer:
-//   Canvas 1 (StaticTheaterCanvas):   Zones, links, ONE canonical frontline, drawn fallback lines, trenches, offensives, HQ stars, callouts
-//                                     -> rebuilds ONLY on TopologyRevision / PreviewRevision / SelectedFront / host / proj / debounced zoom.
+//   Canvas 1 (StaticTheaterCanvas):   Zones, links, the control zones' border as the front line, drawn fallback lines, trenches, offensives, HQ stars, callouts
+//                                     -> rebuilds ONLY on TopologyRevision / the zones' border / PreviewRevision / SelectedFront / host / proj / debounced zoom.
 //   Canvas 2 (DynamicCountersCanvas): NATO Battle Groups, Air Formation Packages + flight vectors, Officers
 //                                     -> rebuilds ONLY on CountersRevision / selection / proj / zoom (capped at 4 Hz for position ticks).
 //   Canvas 3 (AnimCanvas):            Order pings, battle flares, timed OPS zone effects ONLY (NO road pulse churn)
@@ -28,8 +30,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private const int CountersQuadCapacity = 9216;
     private const int AnimQuadCapacity = 512;
     private const int MaxPolylinePoints = 2048;
-    private const int MaxFrontLinks = 64;
-    private const int MaxClusterAnchors = 96;
     private const int ArrowCurvePoints = 13;
     private const int MaxCallouts = 10;
     private const float MaxLinkDashes = 96f;
@@ -44,7 +44,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private const float PingAnimIntervalSeconds = 0.016f;
     private const float PingDurationSeconds = 0.85f;
     private const float FeedbackIntervalSeconds = 0.50f;
-    private const float FrontMergeDistSqM = 26000f * 26000f;
 
     private struct OrderPing
     {
@@ -82,28 +81,16 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private static readonly Rgba TrenchColor = new Rgba(0.88f, 0.80f, 0.56f, 0.88f);
 
     private readonly Dictionary<int, int> zoneIndexById = new Dictionary<int, int>(64);
-    private readonly Dictionary<int, int> linkIndexById = new Dictionary<int, int>(128);
     private readonly HashSet<int> jammedZoneIds = new HashSet<int>();
     private readonly HashSet<int> calledOutZoneIds = new HashSet<int>(32);
-    private readonly HashSet<int> zoneVisitedA = new HashSet<int>();
-    private readonly HashSet<int> zoneVisitedB = new HashSet<int>();
 
     private readonly float[] polyX = new float[MaxPolylinePoints], polyY = new float[MaxPolylinePoints];
     private readonly float[] normX = new float[MaxPolylinePoints], normY = new float[MaxPolylinePoints];
-    private readonly float[] linkMidX = new float[MaxFrontLinks], linkMidY = new float[MaxFrontLinks];
-    private readonly float[] linkDirX = new float[MaxFrontLinks], linkDirY = new float[MaxFrontLinks];
-
-    private readonly bool[] clusterVisited = new bool[MaxFrontLinks];
-    private readonly List<int> clusterIndices = new List<int>(16);
-    private readonly List<int> clusterLinkIds = new List<int>(MaxFrontLinks);
-    private readonly Queue<int> clusterQueue = new Queue<int>(16);
-    private readonly float[] worldAnchorX = new float[MaxClusterAnchors], worldAnchorZ = new float[MaxClusterAnchors];
-    private readonly float[] smoothX = new float[MaxPolylinePoints], smoothZ = new float[MaxPolylinePoints];
-    private readonly int[] chainOrder = new int[MaxClusterAnchors];
-    private readonly bool[] chainUsed = new bool[MaxClusterAnchors];
-    private readonly float[] canonicalWorldX = new float[MaxPolylinePoints];
-    private readonly float[] canonicalWorldZ = new float[MaxPolylinePoints];
-    private readonly float[] canonicalWorldArc = new float[MaxPolylinePoints];
+    private readonly FrontTraces frontTraces = new FrontTraces();
+    private readonly List<WarFrontLineView> drawnFronts = new List<WarFrontLineView>(16);
+    private readonly float[] frontX = new float[MaxPolylinePoints];
+    private readonly float[] frontZ = new float[MaxPolylinePoints];
+    private readonly float[] frontArc = new float[MaxPolylinePoints];
 
     private readonly Dictionary<int, byte> seenZoneOwners = new Dictionary<int, byte>(64);
     private readonly Dictionary<int, bool> seenFrontHqAlive = new Dictionary<int, bool>(16);
@@ -138,7 +125,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private byte lastReliefMode;
     private static bool HideStaffLabels => CommandOverlayState.IsCommanderActive || CommandOverlayState.ProductionVisible;
 
-    private int lastTopoRev = -1;
+    private int lastTopoRev = -1, lastFrontTopoRev = -1;
+    private FactionHQ lastFrontHq;
+    private ulong lastFrontHash;
+    private float nextFrontReadAt;
     private int lastCountersRev = -1;
     private int lastPreviewRevision = -1;
     private int lastProjectionRevision = -1;
@@ -202,7 +192,9 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         nextCountersRebuildAt = nextAnimRebuildAt = 0f;
         lastHq = null;
         zoneIndexById.Clear();
-        linkIndexById.Clear();
+        drawnFronts.Clear();
+        lastFrontTopoRev = -1;
+        lastFrontHq = null;
         calledOutZoneIds.Clear();
         seenZoneOwners.Clear();
         seenFrontHqAlive.Clear();
@@ -310,7 +302,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                                layerEnabled != lastLayerEnabled || showFronts != lastShowFronts ||
                                showOperation != lastShowOperation || showSorties != lastShowSorties;
 
-        bool staticDirty = sharedViewDirty ||
+        bool staticDirty = RefreshFronts(hq, topoRev, now) || sharedViewDirty ||
                            topoRev != lastTopoRev ||
                            previewRev != lastPreviewRevision ||
                            selectedFrontId != lastSelectedFrontId ||
@@ -330,7 +322,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         {
             snapshot = WarState.ViewerSnapshot;
             snapshotLoaded = true;
-            RebuildZoneLinkLookup(in snapshot);
+            RebuildZoneLookup(in snapshot);
 
             wasVisible = true;
             lastProjected = projected;
@@ -387,7 +379,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 if (now >= nextAnimRebuildAt || staticDirty)
                 {
                     nextAnimRebuildAt = now + (activePings.Count > 0 ? PingAnimIntervalSeconds : AnimEffectIntervalSeconds);
-                    if (!snapshotLoaded) RebuildZoneLinkLookup(in snapshot);
+                    if (!snapshotLoaded) RebuildZoneLookup(in snapshot);
                     RebuildAnim(in snapshot, localSide, layerEnabled, showSorties, projected, effectiveFactor, px, now);
                 }
             }
@@ -405,7 +397,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         }
     }
 
-    private void RebuildZoneLinkLookup(in WarSnapshotView snapshot)
+    private void RebuildZoneLookup(in WarSnapshotView snapshot)
     {
         zoneIndexById.Clear();
         IReadOnlyList<WarZoneView> zones = snapshot.Zones;
@@ -413,13 +405,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         {
             for (int i = 0; i < zones.Count; i++)
                 zoneIndexById[zones[i].Id] = i;
-        }
-        linkIndexById.Clear();
-        IReadOnlyList<WarLinkView> links = snapshot.Links;
-        if (links != null)
-        {
-            for (int i = 0; i < links.Count; i++)
-                linkIndexById[links[i].Id] = i;
         }
     }
 
@@ -526,9 +511,9 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             if (showOperation) DrawLinks(buf, zones, links, projected, factor, px, localSide);
             if (showFronts)
             {
-                DrawCanonicalFrontLines(buf, snapshot.Fronts, zones, links, snapshot.FrontLines, in preview, projected, factor, px, localSide);
+                DrawFrontLines(buf, snapshot.Fronts, in preview, projected, factor, px, localSide);
                 DrawPlayerDrawnFronts(buf, snapshot.Fronts, projected, factor, px, localSide);
-                DrawTrenches(buf, zones, links, projected, factor, px);
+                DrawTrenches(buf, links, projected, factor, px);
             }
             if (showOperation)
             {
@@ -660,144 +645,111 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         return 2;
     }
 
-    // ONE canonical frontline renderer driven exclusively by WarState.ViewerSnapshot.FrontLines (no TacticalSectorGrid trace duplication).
-    private void DrawCanonicalFrontLines(
-        AvQuadBuffer buf, IReadOnlyList<WarFrontView> sideFronts, IReadOnlyList<WarZoneView> zones,
-        IReadOnlyList<WarLinkView> links, IReadOnlyList<WarFrontLineView> fronts,
+    // The control zones settle for some seconds after the war changes, so their border is read again once a second.
+    private bool RefreshFronts(FactionHQ hq, int topoRev, float now)
+    {
+        bool warChanged = topoRev != lastFrontTopoRev || hq != lastFrontHq;
+        if (!warChanged && now < nextFrontReadAt) return false;
+        nextFrontReadAt = now + 1f;
+        TacticalSectorGrid grid = TheaterState.TerritoryRead(hq);
+        ulong hash = grid?.FrontlineHash ?? 0UL;
+        if (!warChanged && hash == lastFrontHash) return false;
+        lastFrontTopoRev = topoRev;
+        lastFrontHq = hq;
+        lastFrontHash = hash;
+        WarSnapshotView snapshot = WarState.ViewerSnapshot;
+        if (grid != null) frontTraces.Build(in snapshot, grid, TerritoryControlView.ResolveSide(hq), drawnFronts);
+        else
+        {
+            // Zones are drawn for a faction. A spectator has none and sees the war's own lines.
+            drawnFronts.Clear();
+            drawnFronts.AddRange(snapshot.FrontLines);
+        }
+        CommandOverlayState.PublishFronts(drawnFronts);
+        return true;
+    }
+
+    private void DrawFrontLines(
+        AvQuadBuffer buf, IReadOnlyList<WarFrontView> sideFronts,
         in WarOrderPreview preview, bool projected, float factor, float px, byte localSide)
     {
-        if (fronts == null || fronts.Count == 0) return;
-        float minStepSq = (0.35f * px) * (0.35f * px);
+        float minStepSq = (1.2f * px) * (1.2f * px);
         float flankOffset = 2.6f * px, flankHalfW = 1.15f * px, casingHalfW = 1.45f * px;
         byte viewerSide = localSide != 0 ? localSide : (byte)1;
 
-        int frontCount = Math.Min(fronts.Count, MaxFrontLinks);
-        for (int i = 0; i < frontCount; i++) clusterVisited[i] = false;
-
-        for (int seed = 0; seed < frontCount && !buf.Overflowed; seed++)
+        for (int l = 0; l < drawnFronts.Count && !buf.Overflowed; l++)
         {
-            if (clusterVisited[seed]) continue;
-            clusterVisited[seed] = true;
-            clusterIndices.Clear();
-            clusterQueue.Clear();
-            clusterQueue.Enqueue(seed);
-            WarFrontLineView baseFl = fronts[seed];
-            while (clusterQueue.Count > 0)
+            WarFrontLineView line = drawnFronts[l];
+            int points = Math.Min(line.Points.Length, MaxPolylinePoints);
+            for (int i = 0; i < points; i++)
             {
-                int cur = clusterQueue.Dequeue();
-                clusterIndices.Add(cur);
-                for (int cand = 0; cand < frontCount; cand++)
-                {
-                    if (!clusterVisited[cand] && SameSidePair(fronts[cur], fronts[cand]) && AreComponentsAdjacent(fronts[cur], fronts[cand], zones, links))
-                    {
-                        clusterVisited[cand] = true;
-                        clusterQueue.Enqueue(cand);
-                    }
-                }
+                frontX[i] = line.Points[i].X;
+                frontZ[i] = line.Points[i].Z;
+                frontArc[i] = i == 0 ? 0f : frontArc[i - 1] + Vector2.Distance(
+                    new Vector2(frontX[i], frontZ[i]), new Vector2(frontX[i - 1], frontZ[i - 1]));
             }
 
-            int worldCount;
-            int count = clusterIndices.Count == 1
-                ? ProjectSingleCanonicalWorld(baseFl.Points, projected, factor, minStepSq, out worldCount)
-                : BuildMergedFrontPolyline(fronts, projected, factor, minStepSq, out worldCount);
-            if (count < 2) continue;
-
-            clusterLinkIds.Clear();
-            for (int c = 0; c < clusterIndices.Count; c++)
-            {
-                int[] ids = fronts[clusterIndices[c]].LinkIds;
-                if (ids != null)
-                    for (int k = 0; k < ids.Length && clusterLinkIds.Count < MaxFrontLinks; k++)
-                        clusterLinkIds.Add(ids[k]);
-            }
-
-            int refCount = CollectFrontLinkDirs(baseFl.SideA, baseFl.SideB, clusterLinkIds, zones, links, projected, factor);
-            ComputeJointNormals(count, refCount);
-
-            bool hasFront = TryFindFrontForCluster(sideFronts, fronts, viewerSide, in preview, out WarFrontView fv, out bool previewPosture);
+            WarFrontView fv = default;
+            bool hasFront = line.ComponentId != 0 && TryFindFrontForComponent(sideFronts, line.ComponentId, viewerSide, out fv);
+            bool previewPosture = hasFront && preview.Valid && preview.FrontId == fv.Id &&
+                preview.Verb is WarVerbKind.Posture or WarVerbKind.Directive;
             WarPosture posture = previewPosture ? preview.Posture : hasFront ? fv.Posture : WarPosture.Hold;
+            bool selected = hasFront && lastSelectedFrontId != 0 && fv.Id == lastSelectedFrontId;
 
-            if (hasFront && lastSelectedFrontId != 0 && fv.Id == lastSelectedFrontId)
-                EmitRibbon(buf, count, 0f, 4.6f * px, AvTheme.Picked.ToRgba().WithAlpha(0.30f));
-
-            if (previewPosture)
-                EmitRibbon(buf, count, 0f, 4.4f * px, PreviewColor.WithAlpha(0.38f));
-
-            Rgba sideAColor = SideColor(baseFl.SideA, localSide).WithAlpha(0.88f);
-            Rgba sideBColor = baseFl.SideB != 0 ? SideColor(baseFl.SideB, localSide).WithAlpha(0.88f) : NeutralColor.WithAlpha(0.55f);
+            Rgba sideAColor = SideColor(line.SideA, localSide).WithAlpha(0.88f);
+            Rgba sideBColor = line.SideB != 0 ? SideColor(line.SideB, localSide).WithAlpha(0.88f) : NeutralColor.WithAlpha(0.55f);
             if (posture == WarPosture.FallBack)
             {
-                if (baseFl.SideA == viewerSide) sideAColor = sideAColor.WithAlpha(0.52f);
-                else if (baseFl.SideB == viewerSide) sideBColor = sideBColor.WithAlpha(0.52f);
+                if (line.SideA == viewerSide) sideAColor = sideAColor.WithAlpha(0.52f);
+                else if (line.SideB == viewerSide) sideBColor = sideBColor.WithAlpha(0.52f);
+            }
+            float entrench = hasFront ? Mathf.Clamp01(fv.EntrenchAvg01) : 0f;
+            Rgba core = posture == WarPosture.Breakthrough ? BreakthroughCoreColor
+                : posture == WarPosture.Advance ? AttackCoreColor
+                : posture == WarPosture.FallBack ? NeutralFrontCoreColor
+                : entrench >= 0.35f ? MixRgb(FrontCoreColor, TrenchColor, 0.45f * entrench) : FrontCoreColor;
+            float coreHalfW = posture == WarPosture.Breakthrough ? 1.05f : posture == WarPosture.Advance ? 0.90f
+                : entrench >= 0.35f ? 0.80f : 0.65f;
+            bool dashed = line.SideB == 0 || posture == WarPosture.FallBack;
+
+            // The part of a line behind a tilted camera is left out, not bridged.
+            for (int at = 0; at < points;)
+            {
+                int count = ProjectRun(ref at, points, projected, factor, minStepSq);
+                if (count < 2) continue;
+                ComputeJointNormals(count);
+                if (selected) EmitRibbon(buf, count, 0f, 4.6f * px, AvTheme.Picked.ToRgba().WithAlpha(0.30f));
+                if (previewPosture) EmitRibbon(buf, count, 0f, 4.4f * px, PreviewColor.WithAlpha(0.38f));
+                if (projected)
+                {
+                    EmitRibbon(buf, count, -0.95f * px, 0.95f * px, sideAColor);
+                    EmitRibbon(buf, count, 0.95f * px, 0.95f * px, sideBColor);
+                    continue;
+                }
+                EmitRibbon(buf, count, -flankOffset, flankHalfW, sideAColor);
+                EmitRibbon(buf, count, flankOffset, flankHalfW, sideBColor);
+                EmitRibbon(buf, count, 0f, casingHalfW, CasingColor);
+                if (dashed) DrawDashedPolyline(buf, count, 6f * px, 5f * px, 1.3f * px, core);
+                else EmitRibbon(buf, count, 0f, coreHalfW * px, core);
             }
 
-            float enemySign = baseFl.SideB == viewerSide ? -1f : 1f;
-            if (projected)
-            {
-                DrawReliefBoundary(buf, count, canonicalWorldX, canonicalWorldZ, canonicalWorldArc, 0, worldCount, -1f, sideAColor, sideBColor, posture, enemySign, projected, factor, px);
-                continue;
-            }
-
-            EmitRibbon(buf, count, -flankOffset, flankHalfW, sideAColor);
-            EmitRibbon(buf, count, flankOffset, flankHalfW, sideBColor);
-            EmitRibbon(buf, count, 0f, casingHalfW, CasingColor);
-
-            if (baseFl.SideB == 0 || posture == WarPosture.FallBack)
-            {
-                Rgba dashCol = posture == WarPosture.FallBack ? NeutralFrontCoreColor : FrontCoreColor.WithAlpha(0.82f);
-                for (int i = 0; i + 1 < count; i++) DrawCappedDash(buf, polyX[i], polyY[i], polyX[i + 1], polyY[i + 1], 6f * px, 5f * px, 1.3f * px, dashCol);
-                if (posture == WarPosture.FallBack)
-                    DrawPostureMarks(buf, canonicalWorldX, canonicalWorldZ, canonicalWorldArc, 0, worldCount, WarPosture.FallBack, -enemySign, projected, factor, px, dashCol);
-            }
-            else if (posture == WarPosture.Breakthrough)
-            {
-                EmitRibbon(buf, count, 0f, 1.05f * px, BreakthroughCoreColor);
-                DrawPostureMarks(buf, canonicalWorldX, canonicalWorldZ, canonicalWorldArc, 0, worldCount, WarPosture.Breakthrough, enemySign, projected, factor, px, BreakthroughCoreColor);
-            }
-            else if (posture == WarPosture.Advance)
-            {
-                EmitRibbon(buf, count, 0f, 0.90f * px, AttackCoreColor);
-                DrawPostureMarks(buf, canonicalWorldX, canonicalWorldZ, canonicalWorldArc, 0, worldCount, WarPosture.Advance, enemySign, projected, factor, px, AttackCoreColor);
-            }
-            else
-            {
-                float entrench = hasFront ? Mathf.Clamp01(fv.EntrenchAvg01) : 0f;
-                Rgba coreCol = entrench >= 0.35f ? MixRgb(FrontCoreColor, TrenchColor, 0.45f * entrench) : FrontCoreColor;
-                EmitRibbon(buf, count, 0f, (entrench >= 0.35f ? 0.80f : 0.65f) * px, coreCol);
-                DrawPostureMarks(buf, canonicalWorldX, canonicalWorldZ, canonicalWorldArc, 0, worldCount, WarPosture.Hold, enemySign, projected, factor, px, coreCol.WithAlpha(0.88f));
-            }
+            float enemySign = line.SideB == viewerSide ? -1f : 1f;
+            DrawPostureMarks(buf, frontX, frontZ, frontArc, 0, points, posture, posture == WarPosture.FallBack ? -enemySign : enemySign,
+                projected, factor, px, projected && posture == WarPosture.Hold ? NeutralFrontCoreColor : core);
         }
     }
 
-    private int ProjectSingleCanonicalWorld(WarPoint[] points, bool projected, float factor, float minStepSq, out int worldCount)
-    {
-        worldCount = 0;
-        if (points == null || points.Length == 0) return 0;
-        int n = Math.Min(points.Length, MaxPolylinePoints);
-        float arc = 0f;
-        for (int i = 0; i < n; i++)
-        {
-            canonicalWorldX[i] = points[i].X;
-            canonicalWorldZ[i] = points[i].Z;
-            if (i > 0)
-            {
-                float dx = canonicalWorldX[i] - canonicalWorldX[i - 1];
-                float dz = canonicalWorldZ[i] - canonicalWorldZ[i - 1];
-                arc += Mathf.Sqrt(dx * dx + dz * dz);
-            }
-            canonicalWorldArc[i] = arc;
-        }
-        worldCount = n;
-        return ProjectWorldArrays(canonicalWorldX, canonicalWorldZ, 0, n, projected, factor, minStepSq);
-    }
-
-    private int ProjectWorldArrays(float[] wx, float[] wz, int start, int len, bool projected, float factor, float minStepSq)
+    private int ProjectRun(ref int at, int points, bool projected, float factor, float minStepSq)
     {
         int count = 0;
-        for (int i = 0; i < len && count < MaxPolylinePoints; i++)
+        for (; at < points; at++)
         {
-            if (!TryProject(projected, factor, wx[start + i], wz[start + i], out float x, out float y)) continue;
-            if (count > 0 && i < len - 1)
+            if (!TryProject(projected, factor, frontX[at], frontZ[at], out float x, out float y))
+            {
+                if (count > 0) break;
+                continue;
+            }
+            if (count > 0 && at < points - 1)
             {
                 float dx = x - polyX[count - 1], dy = y - polyY[count - 1];
                 if (dx * dx + dy * dy < minStepSq) continue;
@@ -806,227 +758,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             polyY[count++] = y;
         }
         return count;
-    }
-
-    private void DrawReliefBoundary(
-        AvQuadBuffer buf, int count, float[] wx, float[] wz, float[] wArc, int wStart, int wLen,
-        float firstSide, Rgba first, Rgba second, WarPosture posture, float enemySign, bool projected, float factor, float px)
-    {
-        EmitRibbon(buf, count, firstSide * 0.95f * px, 0.95f * px, first);
-        EmitRibbon(buf, count, -firstSide * 0.95f * px, 0.95f * px, second);
-        float direction = posture == WarPosture.FallBack ? -enemySign : enemySign;
-        Rgba marks = posture == WarPosture.Breakthrough ? BreakthroughCoreColor
-            : posture == WarPosture.Advance ? AttackCoreColor : NeutralFrontCoreColor;
-        DrawPostureMarks(buf, wx, wz, wArc, wStart, wLen, posture, direction, projected, factor, px, marks);
-    }
-
-    private static bool SameSidePair(in WarFrontLineView a, in WarFrontLineView b) =>
-        Math.Min(a.SideA, a.SideB) == Math.Min(b.SideA, b.SideB) && Math.Max(a.SideA, a.SideB) == Math.Max(b.SideA, b.SideB);
-
-    private bool AreComponentsAdjacent(in WarFrontLineView a, in WarFrontLineView b, IReadOnlyList<WarZoneView> zones, IReadOnlyList<WarLinkView> links)
-    {
-        zoneVisitedA.Clear();
-        zoneVisitedB.Clear();
-        CollectComponentZones(in a, links, zoneVisitedA);
-        CollectComponentZones(in b, links, zoneVisitedB);
-        for (int i = 0; i < links.Count; i++)
-        {
-            WarLinkView l = links[i];
-            if (!zoneIndexById.TryGetValue(l.ZoneA, out int ia) || !zoneIndexById.TryGetValue(l.ZoneB, out int ib)) continue;
-            if (zones[ia].Owner != 0 && zones[ia].Owner == zones[ib].Owner &&
-                ((zoneVisitedA.Contains(l.ZoneA) && zoneVisitedB.Contains(l.ZoneB)) || (zoneVisitedA.Contains(l.ZoneB) && zoneVisitedB.Contains(l.ZoneA))))
-                return true;
-        }
-        if (a.Points != null && b.Points != null)
-            for (int i = 0; i < a.Points.Length; i++)
-                for (int j = 0; j < b.Points.Length; j++)
-                {
-                    float dx = a.Points[i].X - b.Points[j].X, dz = a.Points[i].Z - b.Points[j].Z;
-                    if (dx * dx + dz * dz <= FrontMergeDistSqM) return true;
-                }
-        return false;
-    }
-
-    private void CollectComponentZones(in WarFrontLineView fl, IReadOnlyList<WarLinkView> links, HashSet<int> into)
-    {
-        if (fl.LinkIds == null) return;
-        for (int i = 0; i < fl.LinkIds.Length; i++)
-            if (linkIndexById.TryGetValue(fl.LinkIds[i], out int li))
-            {
-                into.Add(links[li].ZoneA);
-                into.Add(links[li].ZoneB);
-            }
-    }
-
-    private int BuildMergedFrontPolyline(IReadOnlyList<WarFrontLineView> fronts, bool projected, float factor, float minStepSq, out int worldCount)
-    {
-        worldCount = 0;
-        int n = 0;
-        for (int c = 0; c < clusterIndices.Count && n < MaxClusterAnchors; c++)
-        {
-            WarFrontLineView fl = fronts[clusterIndices[c]];
-            WarPoint[] pts = fl.Points;
-            if (pts == null || pts.Length == 0) continue;
-            if (pts.Length == 3 && fl.LinkIds != null && fl.LinkIds.Length == 1)
-            {
-                worldAnchorX[n] = pts[1].X;
-                worldAnchorZ[n] = pts[1].Z;
-                n++;
-            }
-            else
-            {
-                int step = pts.Length > 8 ? Math.Max(1, pts.Length / 6) : 1;
-                for (int p = 0; p < pts.Length && n < MaxClusterAnchors; p += step)
-                {
-                    worldAnchorX[n] = pts[p].X;
-                    worldAnchorZ[n] = pts[p].Z;
-                    n++;
-                }
-            }
-        }
-        if (n < 2) return 0;
-
-        int start = 0;
-        float bestD2 = -1f;
-        for (int i = 0; i < n; i++)
-            for (int j = i + 1; j < n; j++)
-            {
-                float dx = worldAnchorX[i] - worldAnchorX[j], dz = worldAnchorZ[i] - worldAnchorZ[j], d2 = dx * dx + dz * dz;
-                if (d2 > bestD2) { bestD2 = d2; start = worldAnchorX[i] <= worldAnchorX[j] ? i : j; }
-            }
-
-        for (int i = 0; i < n; i++) chainUsed[i] = false;
-        chainOrder[0] = start;
-        chainUsed[start] = true;
-        for (int s = 1; s < n; s++)
-        {
-            int prev = chainOrder[s - 1], pick = -1;
-            float minD2 = float.MaxValue;
-            for (int j = 0; j < n; j++)
-            {
-                if (chainUsed[j]) continue;
-                float dx = worldAnchorX[prev] - worldAnchorX[j], dz = worldAnchorZ[prev] - worldAnchorZ[j], d2 = dx * dx + dz * dz;
-                if (d2 < minD2) { minD2 = d2; pick = j; }
-            }
-            chainOrder[s] = pick;
-            chainUsed[pick] = true;
-        }
-        if (n >= 4)
-        {
-            bool improved = true;
-            int guard = 0;
-            while (improved && guard++ < 16)
-            {
-                improved = false;
-                for (int i = 0; i < n - 3; i++)
-                {
-                    int a = chainOrder[i], b = chainOrder[i + 1];
-                    float ab = WorldDist(a, b);
-                    for (int j = i + 2; j < n - 1; j++)
-                    {
-                        if (WorldDist(a, chainOrder[j]) + WorldDist(b, chainOrder[j + 1]) + 1f < ab + WorldDist(chainOrder[j], chainOrder[j + 1]))
-                        {
-                            Array.Reverse(chainOrder, i + 1, j - i);
-                            b = chainOrder[i + 1];
-                            ab = WorldDist(a, b);
-                            improved = true;
-                        }
-                    }
-                }
-            }
-        }
-
-        int sCount = n;
-        for (int i = 0; i < n; i++) { smoothX[i] = worldAnchorX[chainOrder[i]]; smoothZ[i] = worldAnchorZ[chainOrder[i]]; }
-        if (sCount == 2)
-        {
-            float dx = smoothX[1] - smoothX[0], dz = smoothZ[1] - smoothZ[0], len = Mathf.Sqrt(dx * dx + dz * dz);
-            if (len > 1f)
-            {
-                float ext = Mathf.Min(2500f, len * 0.15f) / len;
-                smoothX[2] = smoothX[1] + dx * ext;
-                smoothZ[2] = smoothZ[1] + dz * ext;
-                smoothX[1] = (smoothX[0] + smoothX[1]) * 0.5f;
-                smoothZ[1] = (smoothZ[0] + smoothZ[1]) * 0.5f;
-                sCount = 3;
-            }
-        }
-        for (int pass = 0; pass < 2 && sCount >= 3 && sCount * 2 < MaxPolylinePoints; pass++)
-        {
-            int next = 0;
-            polyX[next] = smoothX[0];
-            polyY[next++] = smoothZ[0];
-            for (int i = 0; i < sCount - 1 && next + 2 < MaxPolylinePoints; i++)
-            {
-                float x0 = smoothX[i], z0 = smoothZ[i], x1 = smoothX[i + 1], z1 = smoothZ[i + 1];
-                if (i > 0) { polyX[next] = 0.75f * x0 + 0.25f * x1; polyY[next++] = 0.75f * z0 + 0.25f * z1; }
-                if (i + 1 < sCount - 1) { polyX[next] = 0.25f * x0 + 0.75f * x1; polyY[next++] = 0.25f * z0 + 0.75f * z1; }
-            }
-            polyX[next] = smoothX[sCount - 1];
-            polyY[next++] = smoothZ[sCount - 1];
-            sCount = next;
-            for (int i = 0; i < sCount; i++) { smoothX[i] = polyX[i]; smoothZ[i] = polyY[i]; }
-        }
-
-        int outCount = 0;
-        float arc = 0f;
-        worldCount = Math.Min(sCount, MaxPolylinePoints);
-        for (int i = 0; i < worldCount; i++)
-        {
-            canonicalWorldX[i] = smoothX[i];
-            canonicalWorldZ[i] = smoothZ[i];
-            if (i > 0)
-            {
-                float dx = canonicalWorldX[i] - canonicalWorldX[i - 1], dz = canonicalWorldZ[i] - canonicalWorldZ[i - 1];
-                arc += Mathf.Sqrt(dx * dx + dz * dz);
-            }
-            canonicalWorldArc[i] = arc;
-        }
-        for (int i = 0; i < sCount && outCount < MaxPolylinePoints; i++)
-        {
-            if (!TryProject(projected, factor, smoothX[i], smoothZ[i], out float x, out float y)) continue;
-            if (outCount > 0 && i < sCount - 1)
-            {
-                float dx = x - polyX[outCount - 1], dy = y - polyY[outCount - 1];
-                if (dx * dx + dy * dy < minStepSq) continue;
-            }
-            polyX[outCount] = x;
-            polyY[outCount++] = y;
-        }
-        return outCount;
-    }
-
-    private float WorldDist(int a, int b)
-    {
-        float dx = worldAnchorX[a] - worldAnchorX[b], dz = worldAnchorZ[a] - worldAnchorZ[b];
-        return Mathf.Sqrt(dx * dx + dz * dz);
-    }
-
-    private bool TryFindFrontForCluster(
-        IReadOnlyList<WarFrontView> fronts, IReadOnlyList<WarFrontLineView> lines,
-        byte preferredSide, in WarOrderPreview preview,
-        out WarFrontView match, out bool previewPosture)
-    {
-        match = default;
-        previewPosture = false;
-        bool found = false;
-        for (int c = 0; c < clusterIndices.Count; c++)
-        {
-            if (!TryFindFrontForComponent(fronts, lines[clusterIndices[c]].ComponentId, preferredSide, out WarFrontView cand)) continue;
-            if (!found || ((cand.Posture == WarPosture.Advance || cand.Posture == WarPosture.Breakthrough) &&
-                           match.Posture != WarPosture.Advance && match.Posture != WarPosture.Breakthrough))
-            {
-                match = cand;
-                found = true;
-            }
-            if (preview.Valid && preview.FrontId == cand.Id)
-            {
-                previewPosture = preview.Verb is WarVerbKind.Posture or WarVerbKind.Directive;
-                match = cand;
-                return true;
-            }
-        }
-        return found;
     }
 
     private static bool TryFindFrontForComponent(IReadOnlyList<WarFrontView> fronts, int componentId, byte preferredSide, out WarFrontView match)
@@ -1042,20 +773,20 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         return foundAny;
     }
 
-    private void DrawTrenches(AvQuadBuffer buf, IReadOnlyList<WarZoneView> zones, IReadOnlyList<WarLinkView> links, bool projected, float factor, float px)
+    private void DrawTrenches(AvQuadBuffer buf, IReadOnlyList<WarLinkView> links, bool projected, float factor, float px)
     {
         for (int i = 0; i < links.Count && !buf.Overflowed; i++)
         {
             WarLinkView link = links[i];
             if (link.IsSeaOrAirFallback || link.EntrenchProgress <= 0.10f) continue;
-            if (!zoneIndexById.TryGetValue(link.ZoneA, out int ia) || !zoneIndexById.TryGetValue(link.ZoneB, out int ib)) continue;
-            int ptCount = BuildLinkPolyline(in link, true, true, zones, ia, ib, projected, factor, 0f);
-            if (ptCount < 2) continue;
-
-            float ratio = zones[ia].Strength + zones[ib].Strength > 0.01f
-                ? Mathf.Clamp(zones[ia].Strength / (zones[ia].Strength + zones[ib].Strength), 0.15f, 0.85f)
-                : 0.5f;
-            SamplePolyline(ptCount, ratio, out float cx, out float cy, out float tx, out float ty);
+            if (!link.IsContested ||
+                !TryProject(projected, factor, link.HoldA.X, link.HoldA.Z, out float ownX, out float ownY) ||
+                !TryProject(projected, factor, link.HoldB.X, link.HoldB.Z, out float farX, out float farY)) continue;
+            float cx = (ownX + farX) * 0.5f, cy = (ownY + farY) * 0.5f, tx = farX - ownX, ty = farY - ownY;
+            float length = Mathf.Sqrt(tx * tx + ty * ty);
+            if (length < 1e-4f) continue;
+            tx /= length;
+            ty /= length;
             float nx = -ty, ny = tx, span = 6.5f * px;
             int teeth = link.EntrenchProgress >= 0.70f ? 5 : link.EntrenchProgress >= 0.40f ? 4 : 3;
             for (int t = 0; t < teeth; t++)
@@ -1171,31 +902,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         return count;
     }
 
-    private int CollectFrontLinkDirs(byte sideA, byte sideB, List<int> linkIds, IReadOnlyList<WarZoneView> zones, IReadOnlyList<WarLinkView> links, bool projected, float factor)
-    {
-        int refCount = 0;
-        for (int i = 0; i < linkIds.Count && refCount < MaxFrontLinks; i++)
-        {
-            if (!linkIndexById.TryGetValue(linkIds[i], out int li)) continue;
-            WarLinkView link = links[li];
-            if (!zoneIndexById.TryGetValue(link.ZoneA, out int ia) || !zoneIndexById.TryGetValue(link.ZoneB, out int ib)) continue;
-            WarZoneView za = zones[ia], zb = zones[ib], fromZone, toZone;
-            if (za.Owner == sideA && zb.Owner == sideB) { fromZone = za; toZone = zb; }
-            else if (zb.Owner == sideA && za.Owner == sideB) { fromZone = zb; toZone = za; }
-            else continue;
-            if (!TryProject(projected, factor, fromZone.X, fromZone.Z, out float fx, out float fy) ||
-                !TryProject(projected, factor, toZone.X, toZone.Z, out float tx, out float ty)) continue;
-            float dx = tx - fx, dy = ty - fy, len = Mathf.Sqrt(dx * dx + dy * dy);
-            if (len < 1e-4f) continue;
-            linkMidX[refCount] = (fx + tx) * 0.5f;
-            linkMidY[refCount] = (fy + ty) * 0.5f;
-            linkDirX[refCount] = dx / len;
-            linkDirY[refCount++] = dy / len;
-        }
-        return refCount;
-    }
-
-    private void ComputeJointNormals(int count, int refCount)
+    private void ComputeJointNormals(int count)
     {
         for (int i = 0; i < count; i++)
         {
@@ -1210,21 +917,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             normX[i] = nx * miter;
             normY[i] = ny * miter;
         }
-        if (refCount <= 0) return;
-
-        float vote = 0f;
-        for (int i = 0; i < count; i++)
-        {
-            int best = 0;
-            float bestD2 = float.MaxValue;
-            for (int r = 0; r < refCount; r++)
-            {
-                float dx = polyX[i] - linkMidX[r], dy = polyY[i] - linkMidY[r], d2 = dx * dx + dy * dy;
-                if (d2 < bestD2) { bestD2 = d2; best = r; }
-            }
-            vote += normX[i] * linkDirX[best] + normY[i] * linkDirY[best];
-        }
-        if (vote < 0f) for (int i = 0; i < count; i++) { normX[i] = -normX[i]; normY[i] = -normY[i]; }
     }
 
     private void EmitRibbon(AvQuadBuffer buf, int count, float centerOffset, float halfWidth, Rgba color)
@@ -1298,7 +990,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             Rgba sideCol = SideColor(f.Side, localSide);
             Rgba lineCol = f.IsFallbackLine ? MixRgb(sideCol, BuildUpBarColor, 0.45f).WithAlpha(0.92f) : sideCol.WithAlpha(0.95f);
 
-            ComputeJointNormals(count, 0);
+            ComputeJointNormals(count);
             if (selected) EmitRibbon(buf, count, 0f, 5.0f * px, AvTheme.Picked.ToRgba().WithAlpha(0.32f));
             EmitRibbon(buf, count, 0f, (f.IsFallbackLine ? 2.2f : 2.8f) * px, CasingColor.WithAlpha(0.86f));
 
@@ -2071,30 +1763,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         return false;
     }
 
-    private void SamplePolyline(int count, float t01, out float x, out float y, out float tx, out float ty)
-    {
-        float t = Mathf.Clamp01(t01), total = 0f;
-        for (int i = 0; i + 1 < count; i++) { float dx = polyX[i + 1] - polyX[i], dy = polyY[i + 1] - polyY[i]; total += Mathf.Sqrt(dx * dx + dy * dy); }
-        if (total < 1e-4f) { x = polyX[0]; y = polyY[0]; tx = 1f; ty = 0f; return; }
-        float target = t * total, walked = 0f;
-        for (int i = 0; i + 1 < count; i++)
-        {
-            float dx = polyX[i + 1] - polyX[i], dy = polyY[i + 1] - polyY[i], len = Mathf.Sqrt(dx * dx + dy * dy);
-            if (len < 1e-5f) continue;
-            if (walked + len >= target || i + 2 >= count)
-            {
-                float lt = Mathf.Clamp01((target - walked) / len);
-                x = polyX[i] + dx * lt;
-                y = polyY[i] + dy * lt;
-                tx = dx / len;
-                ty = dy / len;
-                return;
-            }
-            walked += len;
-        }
-        x = polyX[count - 1]; y = polyY[count - 1]; tx = 1f; ty = 0f;
-    }
-
     private bool TryBuildCurvedArrow(float sx, float sy, float ex, float ey, float bowFactor, float px, out float bx, out float by, out float tipDx, out float tipDy)
     {
         bx = by = tipDx = tipDy = 0f;
@@ -2244,7 +1912,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
     private void DrawStaffMapArrow(AvQuadBuffer buf, bool isAttack, float bx, float by, float tipDx, float tipDy, Rgba sideColor, float px)
     {
-        ComputeJointNormals(ArrowCurvePoints, 0);
+        ComputeJointNormals(ArrowCurvePoints);
         if (isAttack)
         {
             EmitRibbon(buf, ArrowCurvePoints, 0f, 3.6f * px, CasingColor.WithAlpha(0.88f));
@@ -2365,7 +2033,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 if (f.Side != wantSide) continue;
                 bool isSel = selectedFrontId != 0 && f.Id == selectedFrontId;
                 if ((pass == 0) != isSel) continue;
-                if (!TryResolveFrontTagWorld(in snapshot, in f, out float wx, out float wz)) continue;
+                if (!CommandOverlayState.TryFrontAnchor(in snapshot, in f, out float wx, out float wz)) continue;
                 string tag = "#" + f.Id.ToString(CultureInfo.InvariantCulture);
                 Color accent = isSel ? AvTheme.Picked : AvTheme.Unity(SideColor(f.Side, localSide));
                 TryPlaceCompactTag(viewport, wx, wz, tag, accent, isSel, projected, factor);
@@ -2377,37 +2045,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         AvBind.Active(calloutRoot, activeCalloutCount > 0);
         _ = buf;
         _ = px;
-    }
-
-    private bool TryResolveFrontTagWorld(in WarSnapshotView snapshot, in WarFrontView f, out float wx, out float wz)
-    {
-        if (f.IsPlayerDrawn && f.ControlPoints != null && f.ControlPoints.Length > 0)
-        {
-            WarPoint mid = f.ControlPoints[f.ControlPoints.Length / 2];
-            wx = mid.X; wz = mid.Z;
-            return true;
-        }
-        IReadOnlyList<WarFrontLineView> lines = snapshot.FrontLines;
-        if (lines != null)
-        {
-            for (int i = 0; i < lines.Count; i++)
-            {
-                if (lines[i].ComponentId == f.ComponentId && lines[i].Points != null && lines[i].Points.Length > 0)
-                {
-                    WarPoint mid = lines[i].Points[lines[i].Points.Length / 2];
-                    wx = mid.X; wz = mid.Z;
-                    return true;
-                }
-            }
-        }
-        if (f.HqZoneId != 0 && zoneIndexById.TryGetValue(f.HqZoneId, out int zi))
-        {
-            wx = snapshot.Zones[zi].X;
-            wz = snapshot.Zones[zi].Z;
-            return true;
-        }
-        wx = wz = 0f;
-        return false;
     }
 
     private bool TryPlaceCompactTag(

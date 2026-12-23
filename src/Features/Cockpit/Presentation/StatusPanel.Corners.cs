@@ -182,8 +182,7 @@ internal sealed partial class StatusPanel
         }
         // CornerRoot stretches with zero sizeDelta. Moving both edges separately briefly resizes every child.
         layer.Root.anchoredPosition = offset;
-        var scale = new Vector3(s, s, 1f);
-        if (layer.Root.localScale != scale) layer.Root.localScale = scale;
+        Grow(layer.Root, s);
     }
 
     private bool CanvasBox(RectTransform native, out float l, out float t, out float r, out float b)

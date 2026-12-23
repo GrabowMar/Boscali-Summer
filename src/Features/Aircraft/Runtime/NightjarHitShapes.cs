@@ -224,7 +224,7 @@ internal sealed class NightjarFireAnchor : MonoBehaviour
         {
             float radius = tank.part.GetAverageRadius() * 1.5f;
             int count = Physics.OverlapSphereNonAlloc(tank.transform.TransformPoint(Local), radius, FuelTank.fireColliders);
-            if (tank.transform.position.y < Datum.LocalSeaY && tank.fireParticles != null) tank.fireParticles.ParentObjectCulled();
+            if (WaterManager.IsUnderWater(tank.transform.position) && tank.fireParticles != null) tank.fireParticles.ParentObjectCulled();
             for (int i = 0; i < count; i++)
                 if (FuelTank.fireColliders[i].TryGetComponent(out IDamageable damageable))
                     damageable.TakeDamage(0f, 0f, 1f, tank.fireIntensity, 0f, PersistentID.None);

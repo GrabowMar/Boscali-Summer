@@ -10,6 +10,8 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 [DefaultExecutionOrder(-100)]
 internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
 {
+    /// <summary>The game's landing pattern banks up to 100 degrees at 90 m/s, where this wing holds height to about 50.</summary>
+    internal const float AiBankLimit = 50f;
     private const float HoverAlt = 1.5f;
     private const float CruiseSeedSpeed = 72f;
     private const float HoverMaxTilt = 40f;
@@ -546,10 +548,13 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
             RequestMode, tiltState.Phase, forwardSpeed, aircraft.radarAlt, gearDown, onGround);
 
         float hoverTiltTarget = Rh68TiltRotorState.HoverTiltDeg;
+        bool aiFlown = !local && aircraft.LocalSim && aircraft.Player == null && aircraft.Ignition && !aircraft.IsAutoHoverEnabled();
         if (targetPhase == Rh68TiltPhase.VtolHover && tiltState.Phase == Rh68TiltPhase.VtolHover && manual)
             hoverTiltTarget = ComputeHoverTiltTarget();
         else if (targetPhase == Rh68TiltPhase.VtolHover && forwardSpeed > 38f)
             hoverTiltTarget = BrakeSwivelLimit;
+        else if (aiFlown && inputs != null)
+            hoverTiltTarget = Sv78AutoModeScheduler.AiHoverTiltDeg(onGround, inputs.throttle);
         if (targetPhase == Rh68TiltPhase.VtolHover && aircraft.IsAutoHoverEnabled() && aircraft.speed > 4f && aircraft.radarAlt > 2f)
             hoverTiltTarget = Mathf.Max(hoverTiltTarget, Mathf.Lerp(Rh68TiltRotorState.HoverTiltDeg, BrakeSwivelLimit, Mathf.InverseLerp(4f, 30f, aircraft.speed)));
 
@@ -621,7 +626,7 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
                 }
                 else
                 {
-                    StabilizeTransitionFlight(body, compositeComWorld, forwardSpeed, manual);
+                    StabilizeTransitionFlight(body, compositeComWorld, forwardSpeed, manual, aiFlown);
                 }
             }
         }
@@ -836,7 +841,7 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
         ApplyCompositeTorque(body, compositeComWorld, (tiltAccel + up * yawAccel) * authority);
     }
 
-    private void StabilizeTransitionFlight(Rigidbody body, Vector3 compositeComWorld, float forwardSpeed, bool manual)
+    private void StabilizeTransitionFlight(Rigidbody body, Vector3 compositeComWorld, float forwardSpeed, bool manual, bool aiFlown)
     {
         if (body == null || engine == null || forwardSpeed >= 78f) return;
         float speedFade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(54f, 78f, forwardSpeed));
@@ -851,13 +856,24 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
         heading.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, heading);
         float pitchDeg = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg, -8f, 14f);
+        float incidence = 6.5f * Mathf.InverseLerp(22f, 54f, forwardSpeed);
         if (manual)
         {
-            float incidence = 6.5f * Mathf.InverseLerp(22f, 54f, forwardSpeed);
             pitchDeg = Mathf.Clamp(incidence - stick.z * 11f - body.linearVelocity.y * 0.4f, -12f, 16f);
+        }
+        else if (aiFlown && inputs != null && inputs.throttle > 0.9f)
+        {
+            // The autopilot leaves the nose flat after a lift-off: too little for the wing, and it sinks back onto the runway.
+            pitchDeg = Mathf.Clamp(Mathf.Max(pitchDeg, incidence - body.linearVelocity.y * 0.4f), -8f, 14f);
         }
         Vector3 safeUp = Vector3.Cross((heading + Vector3.up * Mathf.Tan(pitchDeg * Mathf.Deg2Rad)).normalized, right).normalized;
         if (manual) safeUp = Quaternion.AngleAxis(-stick.x * 32f, heading) * safeUp;
+        else if (aiFlown)
+        {
+            // As with the pitch: the bank the autopilot flies stands, up to its limit. Levelling the wings kept it from turning.
+            float bank = Vector3.SignedAngle(right, transform.right, heading);
+            safeUp = Quaternion.AngleAxis(Mathf.Clamp(bank, -AiBankLimit, AiBankLimit), heading) * safeUp;
+        }
         float currentYaw = Vector3.Dot(body.angularVelocity, up);
         Vector3 tiltOmega = body.angularVelocity - up * currentYaw;
         Vector3 tiltAccel = Vector3.ClampMagnitude(Vector3.Cross(up, safeUp) * 16f - tiltOmega * 6.0f, 22f);

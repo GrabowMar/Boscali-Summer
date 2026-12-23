@@ -794,7 +794,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         if (hitKind == StrMapHitKind.Front && hitId > 0 && TryFindFront(in snap, hitId, out WarFrontView clickedFront))
         {
             frontId = clickedFront.Id;
-            if (TryFrontAnchor(in snap, in clickedFront, out float fx, out float fz)) { pingX = fx; pingZ = fz; }
+            if (CommandOverlayState.TryFrontAnchor(in snap, in clickedFront, out float fx, out float fz)) { pingX = fx; pingZ = fz; }
         }
         else if (hitKind == StrMapHitKind.Zone && hitId > 0 && TryFindZone(in snap, hitId, out WarZoneView clickedZone))
         {
@@ -817,7 +817,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                 if (nearFront > 0 && TryFindFront(in snap, nearFront, out WarFrontView nf))
                 {
                     frontId = nf.Id;
-                    if (TryFrontAnchor(in snap, in nf, out float fx, out float fz)) { pingX = fx; pingZ = fz; }
+                    if (CommandOverlayState.TryFrontAnchor(in snap, in nf, out float fx, out float fz)) { pingX = fx; pingZ = fz; }
                 }
             }
         }
@@ -1140,7 +1140,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             string frontTag = "Front #" + capturedFront.Id;
             float pingX = worldX;
             float pingZ = worldZ;
-            if (TryFrontAnchor(in snap, in capturedFront, out float fx, out float fz)) { pingX = fx; pingZ = fz; }
+            if (CommandOverlayState.TryFrontAnchor(in snap, in capturedFront, out float fx, out float fz)) { pingX = fx; pingZ = fz; }
 
             if (capturedFront.Posture != WarPosture.Hold)
             {
@@ -1450,9 +1450,9 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
 
     private static float FrontDistanceSq(in WarSnapshotView snap, in WarFrontView f, float wx, float wz)
     {
-        IReadOnlyList<WarFrontLineView> lines = snap.FrontLines;
+        IReadOnlyList<WarFrontLineView> lines = CommandOverlayState.DrawnFronts;
         float dSq = float.MaxValue;
-        if (TryFrontAnchor(in snap, in f, out float fx, out float fz))
+        if (CommandOverlayState.TryFrontAnchor(in snap, in f, out float fx, out float fz))
         {
             float dx = fx - wx;
             float dz = fz - wz;
@@ -1469,7 +1469,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                 if (segSq < dSq) dSq = segSq;
             }
         }
-        else if (lines != null)
+        else
         {
             for (int l = 0; l < lines.Count; l++)
             {
@@ -1483,7 +1483,6 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
                         fl.Points[p + 1].X, fl.Points[p + 1].Z);
                     if (segSq < dSq) dSq = segSq;
                 }
-                break;
             }
         }
         return dSq;
@@ -1545,36 +1544,6 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             }
         }
         return bestId;
-    }
-
-    internal static bool TryFrontAnchor(in WarSnapshotView snap, in WarFrontView front, out float x, out float z)
-    {
-        if (front.IsPlayerDrawn && front.ControlPoints != null && front.ControlPoints.Length > 0)
-        {
-            WarPoint mid = front.ControlPoints[front.ControlPoints.Length / 2];
-            x = mid.X;
-            z = mid.Z;
-            return true;
-        }
-        IReadOnlyList<WarFrontLineView> lines = snap.FrontLines;
-        for (int i = 0; i < lines.Count; i++)
-        {
-            if (lines[i].ComponentId == front.ComponentId && lines[i].Points != null && lines[i].Points.Length > 0)
-            {
-                WarPoint mid = lines[i].Points[lines[i].Points.Length / 2];
-                x = mid.X;
-                z = mid.Z;
-                return true;
-            }
-        }
-        if (front.HqZoneId > 0 && TryFindZone(in snap, front.HqZoneId, out WarZoneView hq))
-        {
-            x = hq.X;
-            z = hq.Z;
-            return true;
-        }
-        x = z = 0f;
-        return false;
     }
 
     private static bool TryFindFront(in WarSnapshotView snap, int frontId, out WarFrontView front)

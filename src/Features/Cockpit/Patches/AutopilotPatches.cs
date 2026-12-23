@@ -20,6 +20,27 @@ internal static class AutopilotLandInputPatch
 [HarmonyPatch(typeof(PilotPlayerState))]
 internal static class PlayerAutopilotPatches
 {
+    // Autoland skips only the fixed step; the per-frame pass would still write the lever over its throttle and brake.
+    [HarmonyPatch("UpdateState")]
+    [HarmonyPrefix]
+    private static void LeverPrefix(Pilot pilot, out (ControlInputs inputs, float throttle, float brake) __state)
+    {
+        __state = default;
+        if (!ModuleServices.TryGet(out AutopilotLandController land) || land == null || !land.isActiveAndEnabled ||
+            pilot == null || !land.IsEngagedOn(pilot.aircraft)) return;
+        ControlInputs inputs = pilot.aircraft.GetInputs();
+        __state = (inputs, inputs.throttle, inputs.brake);
+    }
+
+    [HarmonyPatch("UpdateState")]
+    [HarmonyPostfix]
+    private static void LeverPostfix((ControlInputs inputs, float throttle, float brake) __state)
+    {
+        if (__state.inputs == null) return;
+        __state.inputs.throttle = __state.throttle;
+        __state.inputs.brake = __state.brake;
+    }
+
     [HarmonyPatch("PlayerAxisControls")]
     [HarmonyPostfix]
     [HarmonyPriority(Priority.High)]

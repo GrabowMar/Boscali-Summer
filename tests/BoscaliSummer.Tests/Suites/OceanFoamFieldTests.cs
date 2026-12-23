@@ -108,6 +108,25 @@ internal static class OceanFoamFieldTests
             TestRunner.AssertNear(0f, OceanFoamMath.BreakerThreshold(0f, 0f, 0f), 1e-6f, "flat calm yields no breaker");
         });
 
+        TestRunner.Run("OceanFoamMath.AdvectBilinear matches a cell by cell sample for every shift", () =>
+        {
+            const int n = 17;
+            var random = new Random(7);
+            var src = new float[n * n];
+            var dst = new float[n * n];
+            for (int i = 0; i < src.Length; i++) src[i] = (float)random.NextDouble();
+            float[] shifts = { 0f, 0.0026f, -0.0026f, 0.49f, -0.7f, 1f, -8f, 3.25f, 16.4f, -40f };
+            foreach (float dx in shifts)
+                foreach (float dz in shifts)
+                {
+                    OceanFoamMath.AdvectBilinear(src, dst, n, dx, dz);
+                    for (int z = 0; z < n; z++)
+                        for (int x = 0; x < n; x++)
+                            TestRunner.AssertNear(OceanFoamMath.SampleCellCoordinates(src, n, x - (double)dx, z - (double)dz),
+                                dst[z * n + x], 1e-5f, $"cell {x},{z} shifted by {dx},{dz}");
+                }
+        });
+
         TestRunner.Run("OceanFoamMath.AdvectBilinear moves a peak along the wind and guards bad input", () =>
         {
             const int n = 32;

@@ -814,7 +814,7 @@ internal sealed class NightjarSlotPlume : MonoBehaviour
         thrustFx = aircraft.GetComponent<AircraftThrustFx>();
         if (thrustFx != null) return;
 
-        NightjarSlotPlume[] all = aircraft.GetComponentsInChildren<NightjarSlotPlume>(true);
+        NightjarSlotPlume[] all = AircraftParts.Find<NightjarSlotPlume>(aircraft).ToArray();
         Array.Sort(all, (a, b) => a.emitterIndex.CompareTo(b.emitterIndex));
         AircraftThrustProfile baseSlot = AircraftThrustProfile.ForPreset(AircraftThrustPreset.StealthSupersonic);
         float diam = baseSlot.Radius * 2f;
@@ -1035,7 +1035,7 @@ internal sealed class NightjarPlumes : MonoBehaviour
     private void BindOwner()
     {
         refsBound = true;
-        owner = GetComponentInParent<Aircraft>();
+        owner = AircraftParts.OwnerOf(this) as Aircraft;
         cloak = owner != null ? owner.GetComponent<NightjarCloakSkin>() : null;
         if (profile == null) profile = AircraftThrustProfile.ForPreset(AircraftThrustPreset.OrbitalBooster);
         if (jets != null && (states == null || states.Length != jets.Length))

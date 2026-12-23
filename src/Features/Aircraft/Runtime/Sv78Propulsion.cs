@@ -31,6 +31,8 @@ internal sealed class Sv78Propulsion : MonoBehaviour
     private const float HoldLatchSpeed = 0.65f;
     private const float HoldLatchClimb = 0.65f;
     private const float HoldPosGain = 0.7f;
+    /// <summary>The game's landing pattern banks up to 100 degrees at 90 m/s, where this wing holds height to about 40.</summary>
+    internal const float AiBankLimit = 40f;
     private const float HoldPosMaxSpeed = 3f;
     private const float HoldAltGain = 0.5f;
     private const float HoldAltMaxSpeed = 2f;
@@ -347,10 +349,13 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             RequestMode, stopFold.Phase, forwardSpeed, aircraft.radarAlt, gearDown);
 
         float hoverTiltTarget = Sv78StopFoldState.HoverTiltDeg;
+        bool aiFlown = !local && aircraft.LocalSim && aircraft.Player == null && aircraft.Ignition && !aircraft.IsAutoHoverEnabled();
         if (targetPhase == Sv78StopFoldPhase.VtolHover && stopFold.Phase == Sv78StopFoldPhase.VtolHover && manual)
             hoverTiltTarget = ComputeHoverTiltTarget();
         else if (targetPhase == Sv78StopFoldPhase.VtolHover && forwardSpeed > 40f)
             hoverTiltTarget = BrakeSwivelLimit;
+        else if (aiFlown && inputs != null)
+            hoverTiltTarget = Sv78AutoModeScheduler.AiHoverTiltDeg(aircraft.radarAlt < HoverAlt, inputs.throttle);
         if (targetPhase == Sv78StopFoldPhase.VtolHover && aircraft.IsAutoHoverEnabled() && aircraft.speed > 4f && aircraft.radarAlt > 2f)
             hoverTiltTarget = Mathf.Max(hoverTiltTarget, Mathf.Lerp(Sv78StopFoldState.HoverTiltDeg, BrakeSwivelLimit, Mathf.InverseLerp(4f, 32f, aircraft.speed)));
 
@@ -379,12 +384,12 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         if (inputs != null)
             inputs.customAxis1 = 1f - Mathf.Clamp01(stopFold.TiltDeg / Mathf.Max(1f, propulsion.swivelLimit));
 
-        if (!local)
+        if (local) SyncSwivelLimit(propulsion.swivelLimit);
+        else if (!aircraft.LocalSim)
         {
             propulsion.swivelLimit = remoteSwivelLimit;
             return;
         }
-        SyncSwivelLimit(propulsion.swivelLimit);
 
         if (stopFold.Phase == Sv78StopFoldPhase.VtolHover && aircraft.LocalSim && !aircraft.disabled && aircraft.Ignition)
         {
@@ -419,7 +424,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
                 }
                 else
                 {
-                    StabilizeTransitionFlight(body, compositeComWorld, forwardSpeed, manual);
+                    StabilizeTransitionFlight(body, compositeComWorld, forwardSpeed, manual, aiFlown);
                 }
             }
         }
@@ -428,7 +433,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             collectiveTrim = 0f;
             attitudeTrim = Vector2.zero;
             // DVEPS 35 m AGL Nap-of-Earth Terrain-Following Auto-Hold in high-speed jet cruise!
-            if (stealth != null && stealth.TfrNoe && aircraft.speed >= Sv78StealthSuiteState.TfrMinSpeedMs &&
+            if (local && stealth != null && stealth.TfrNoe && aircraft.speed >= Sv78StealthSuiteState.TfrMinSpeedMs &&
                 aircraft.LocalSim && !aircraft.disabled && aircraft.Ignition && inputs != null && Mathf.Abs(stick.z) < 0.12f)
             {
                 Rigidbody body = aircraft.rb != null ? aircraft.rb : aircraft.CockpitRB();
@@ -552,7 +557,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         ApplyCompositeTorque(body, compositeComWorld, (tiltAccel + up * yawAccel) * authority);
     }
 
-    private void StabilizeTransitionFlight(Rigidbody body, Vector3 compositeComWorld, float forwardSpeed, bool manual)
+    private void StabilizeTransitionFlight(Rigidbody body, Vector3 compositeComWorld, float forwardSpeed, bool manual, bool aiFlown)
     {
         if (body == null || engine == null || forwardSpeed >= 82f) return;
         float speedFade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(58f, 82f, forwardSpeed));
@@ -567,16 +572,26 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         heading.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, heading);
         float pitchDeg = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg, -8f, 14f);
+        // Carry a little incidence as the wing takes the load, then fade out and let native flight controls take over.
+        float incidence = 7f * Mathf.InverseLerp(22f, 58f, forwardSpeed);
         if (manual)
         {
-            // Cyclic remains effective at low dynamic pressure. Carry a little incidence as
-            // the wing takes the load, then fade out and let native flight controls take over.
-            float incidence = 7f * Mathf.InverseLerp(22f, 58f, forwardSpeed);
+            // Cyclic remains effective at low dynamic pressure.
             pitchDeg = Mathf.Clamp(incidence - stick.z * 11f - body.linearVelocity.y * 0.4f, -12f, 16f);
         }
+        else if (aiFlown && inputs != null && inputs.throttle > 0.9f)
+        {
+            // The autopilot leaves the nose flat after a lift-off: too little for the wing, and it sinks back onto the runway.
+            pitchDeg = Mathf.Clamp(Mathf.Max(pitchDeg, incidence - body.linearVelocity.y * 0.4f), -8f, 14f);
+        }
         Vector3 safeUp = Vector3.Cross((heading + Vector3.up * Mathf.Tan(pitchDeg * Mathf.Deg2Rad)).normalized, right).normalized;
-        if (manual)
-            safeUp = Quaternion.AngleAxis(-stick.x * 32f, heading) * safeUp;
+        if (manual) safeUp = Quaternion.AngleAxis(-stick.x * 32f, heading) * safeUp;
+        else if (aiFlown)
+        {
+            // As with the pitch: the bank the autopilot flies stands, up to its limit. Levelling the wings kept it from turning.
+            float bank = Vector3.SignedAngle(right, transform.right, heading);
+            safeUp = Quaternion.AngleAxis(Mathf.Clamp(bank, -AiBankLimit, AiBankLimit), heading) * safeUp;
+        }
         float currentYaw = Vector3.Dot(body.angularVelocity, up);
         Vector3 tiltOmega = body.angularVelocity - up * currentYaw;
         Vector3 tiltAccel = Vector3.ClampMagnitude(Vector3.Cross(up, safeUp) * 16f - tiltOmega * 6.0f, 22f);

@@ -7,11 +7,6 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Theater.Runtime.Trenches;
 
-internal static class TrenchWorks
-{
-    internal const string Prefix = "BoscaliSummer:TrenchWork:";
-}
-
 internal static class TrenchTerrain
 {
     public static bool TryGround(Vector3 global, out Vector3 ground)

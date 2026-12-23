@@ -136,10 +136,8 @@ internal static class SupportFrontState
         public static void Unbind() => strike = null;
     }
 
-    public static Func<byte, GlobalPosition, string> CastHandler;
-
-    public static string CastAt(byte actionId, GlobalPosition target) =>
-        CastHandler != null ? CastHandler(actionId, target) : null;
+    /// <summary>Host: runs an OPS mission at a point for a side at once and for free, and says how it went.</summary>
+    public static Func<FactionHQ, WarOpsActionId, GlobalPosition, string> CastHandler;
 
     public static void ResetForScene()
     {

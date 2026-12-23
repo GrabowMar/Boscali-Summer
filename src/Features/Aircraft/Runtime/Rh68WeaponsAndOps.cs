@@ -839,6 +839,9 @@ internal sealed class Rh68WeaponBays : MonoBehaviour
     private float nextBlockSayTime;
     private int[] lastAmmo;
     private int lastTotalAmmo = -1;
+    // A weapon never moves to another anchor, so each is classified once.
+    private readonly Dictionary<Weapon, int> zoneByWeapon = new Dictionary<Weapon, int>();
+    private static readonly List<Renderer> StoreRenderers = new List<Renderer>();
     private int activeStubStoreCount;
     private bool lastFlankVis = true;
     private bool lastBellyVis = true;
@@ -1046,6 +1049,7 @@ internal sealed class Rh68WeaponBays : MonoBehaviour
         {
             lastTotalAmmo = totalAmmo;
             visInitialized = false; // Immediately re-sync renderers on rearm / loadout change
+            zoneByWeapon.Clear();
         }
 
         bool alive = !aircraft.disabled && aircraft.Ignition;
@@ -1203,6 +1207,12 @@ internal sealed class Rh68WeaponBays : MonoBehaviour
     internal int ClassifyWeaponZone(Weapon w)
     {
         if (w == null) return -1;
+        if (!zoneByWeapon.TryGetValue(w, out int zone)) zoneByWeapon[w] = zone = FindWeaponZone(w);
+        return zone;
+    }
+
+    private int FindWeaponZone(Weapon w)
+    {
         Transform wt = w.transform;
         if ((stubInL != null && wt.IsChildOf(stubInL)) ||
             (stubInR != null && wt.IsChildOf(stubInR)) ||
@@ -1299,7 +1309,8 @@ internal sealed class Rh68WeaponBays : MonoBehaviour
         {
             Transform child = anchor.GetChild(c);
             if (child == null) continue;
-            foreach (Renderer r in child.GetComponentsInChildren<Renderer>(true))
+            child.GetComponentsInChildren(true, StoreRenderers);
+            foreach (Renderer r in StoreRenderers)
                 if (r != null) r.forceRenderingOff = !visible;
         }
     }

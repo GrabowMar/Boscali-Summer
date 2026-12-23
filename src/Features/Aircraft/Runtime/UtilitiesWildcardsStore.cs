@@ -1557,7 +1557,7 @@ internal sealed class ViperManualTracker : MonoBehaviour
     private void Awake()
     {
         turret = GetComponentInChildren<Turret>(true);
-        aircraft = GetComponentInParent<Aircraft>();
+        aircraft = AircraftParts.OwnerOf(this) as Aircraft;
     }
 
     private void Update()

@@ -967,7 +967,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             Urban == null || !Urban.GarrisonsEnabled.Value)
             return false;
         float rSq = radius * radius;
-        GarrisonMath.ShellGridBounds(pos.x, pos.z, radius, GarrisonMath.ShellGridCellSize,
+        GlobalPosition at = pos.ToGlobalPosition();
+        GarrisonMath.ShellGridBounds(at.x, at.z, radius, GarrisonMath.ShellGridCellSize,
             out int minCx, out int maxCx, out int minCz, out int maxCz);
         for (int cx = minCx; cx <= maxCx; cx++)
         for (int cz = minCz; cz <= maxCz; cz++)
@@ -1724,7 +1725,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         Scene targetScene, Vector3 center, float radius, HashSet<int> seen, List<GameObject> result)
     {
         float reach = radius + GarrisonMath.ZoneSearchPadding;
-        GarrisonMath.ShellGridBounds(center.x, center.z, reach, GarrisonMath.ShellGridCellSize,
+        GlobalPosition at = center.ToGlobalPosition();
+        GarrisonMath.ShellGridBounds(at.x, at.z, reach, GarrisonMath.ShellGridCellSize,
             out int minCx, out int maxCx, out int minCz, out int maxCz);
         for (int cx = minCx; cx <= maxCx; cx++)
         for (int cz = minCz; cz <= maxCz; cz++)
@@ -1754,9 +1756,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         id = 0; roofX = roofZ = 0f;
         if (!BoscaliMission.FortificationsAllowed || !GameAccess.IsServer()) return false;
         float best = GarrisonMath.FallbackZoneSearchRadius * GarrisonMath.FallbackZoneSearchRadius;
-        Vector3 localCenter = new GlobalPosition(x, 0f, z).ToLocalPosition();
         float reach = GarrisonMath.FallbackZoneSearchRadius + GarrisonMath.ZoneSearchPadding;
-        GarrisonMath.ShellGridBounds(localCenter.x, localCenter.z, reach, GarrisonMath.ShellGridCellSize,
+        GarrisonMath.ShellGridBounds(x, z, reach, GarrisonMath.ShellGridCellSize,
             out int minCx, out int maxCx, out int minCz, out int maxCz);
         for (int cx = minCx; cx <= maxCx; cx++)
         for (int cz = minCz; cz <= maxCz; cz++)
@@ -1833,7 +1834,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             GameObject go = building.gameObject;
             if (!seenShells.Add(go.GetInstanceID())) continue;
             shellCatalogue.Add(go);
-            Vector3 pos = go.transform.position;
+            // Keyed in global space: the floating origin moves every building, the grid is built once.
+            GlobalPosition pos = go.transform.position.ToGlobalPosition();
             long cellKey = Deterministic.CellKey(pos.x, pos.z, GarrisonMath.ShellGridCellSize);
             if (!shellGrid.TryGetValue(cellKey, out List<GameObject> cell))
             {

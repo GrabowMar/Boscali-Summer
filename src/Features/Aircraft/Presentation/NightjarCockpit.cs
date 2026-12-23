@@ -457,12 +457,15 @@ internal sealed class NightjarCockpit : MonoBehaviour
         storesOutline = null;
         profileScreen = screen;
         if (screen == null || !screen.transform.IsChildOf(nativeCockpit.transform)) return;
-        Transform diagram = screen.transform.Find("Canvas/WeaponPanel/frontProfile");
-        if (diagram == null || !diagram.TryGetComponent(out Image outline) ||
-            outline.sprite == null || outline.sprite.name != "multirole1_frontProfile" ||
-            (outline.overrideSprite != null && outline.overrideSprite != outline.sprite)) return;
-        storesOutline = outline;
-        outline.overrideSprite = StoresProfile;
+        // By its picture: the game has already moved it to another panel once.
+        foreach (Image outline in screen.GetComponentsInChildren<Image>(true))
+        {
+            if (outline.sprite == null || outline.sprite.name != "multirole1_frontProfile" ||
+                (outline.overrideSprite != null && outline.overrideSprite != outline.sprite)) continue;
+            storesOutline = outline;
+            outline.overrideSprite = StoresProfile;
+            return;
+        }
     }
 
     // Include a stopped aircraft with weight on the nose wheel.

@@ -9,6 +9,13 @@ internal static class Sv78DomainTests
     {
         TestRunner.BeginSuite("13. SV-78 Shearwater Stop-Fold, Stealth & Ops Domain");
 
+        TestRunner.Run("AI tiltrotor tilt: forward to taxi and fly on, upright to lift off", () =>
+        {
+            TestRunner.AssertEqual(45f, Sv78AutoModeScheduler.AiHoverTiltDeg(true, 0.5f), "taxi rolls forward");
+            TestRunner.AssertEqual(90f, Sv78AutoModeScheduler.AiHoverTiltDeg(true, 1f), "full throttle lifts off");
+            TestRunner.AssertEqual(65f, Sv78AutoModeScheduler.AiHoverTiltDeg(false, 1f), "airborne gathers speed");
+        });
+
         TestRunner.Run("4-blade diagonal indexing locks cleanly to 45 / 135 / 225 / 315 deg slots", () =>
         {
             TestRunner.AssertEqual(4, Sv78StopFoldState.BladeCount, "4 proprotor blades");

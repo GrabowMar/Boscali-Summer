@@ -123,6 +123,7 @@
     <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ThreatPictureIntel.cs" Link="Core/Ai/Strategic/ThreatPictureIntel.cs" />
     <Compile Include="$(RepoSrc)/Core/State/TheaterState.cs" Link="Core/State/TheaterState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/SecondaryObjectivesState.cs" Link="Core/State/SecondaryObjectivesState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/WarMapRoute.cs" Link="Core/State/WarMapRoute.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WarState.cs" Link="Core/State/WarState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WarResources.cs" Link="Core/State/WarResources.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Authorizations.cs" Link="Core/State/Authorizations.cs" />
@@ -151,6 +152,7 @@
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarPlantSites.cs" Link="Features/Theater/Domain/War/WarPlantSites.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarFocusTree.cs" Link="Features/Theater/Domain/War/WarFocusTree.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/FrontLineGeometry.cs" Link="Features/Theater/Domain/War/FrontLineGeometry.cs" />
+    <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/FrontTraces.cs" Link="Features/Theater/Domain/War/FrontTraces.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/ZoneCaptureRules.cs" Link="Features/Theater/Domain/War/ZoneCaptureRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarSnapshotData.cs" Link="Features/Theater/Domain/War/WarSnapshotData.cs" />
     <Compile Include="$(RepoSrc)/Features/Theater/Domain/War/WarModel.cs" Link="Features/Theater/Domain/War/WarModel.cs" />

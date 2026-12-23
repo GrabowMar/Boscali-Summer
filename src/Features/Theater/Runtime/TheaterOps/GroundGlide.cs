@@ -187,7 +187,8 @@ internal static class GroundGlide
         float headingX = flat > 0.01f ? forward.x / flat : 0f;
         float headingZ = flat > 0.01f ? forward.z / flat : 1f;
 
-        f.speedLimit = f.topSpeedOnroad; // battle groups lower it again while steering
+        // A mission's formation keeps to its own pace; battle groups lower it again while steering.
+        f.speedLimit = gv.TryGetUnitGroup(out UnitGroup group) && group.unitGroupType != UnitGroupType.None ? group.unitGroupSpeedLimit : f.topSpeedOnroad;
         SteeringInfo? steer = gv.pathfinder.GetSteerpoint(pos, forward, g.Speed, useLane: true);
         float target = 0f;
         if (steer.HasValue)

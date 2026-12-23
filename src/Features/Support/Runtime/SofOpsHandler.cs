@@ -25,9 +25,9 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
     private const float HomeRadiusM = 300f, LandedAltM = 5f, HomeOffsetM = 90f, ExfilTimeoutS = 900f;
     // After a loss: the AI must not feed helis down a route it has just lost one on; a player has paid enough already.
     private const float AiLossRecoveryS = 180f, LossRecoveryS = 60f, ProvenReachMarginM = 1500f;
-    // Clearance kept from known enemy air defence on the way in (a corvette's SAMs downed a heli from 14.5 km);
+    // Clearance kept from known enemy air defence on the way in (a corvette's SAMs downed a heli from 14.5 km, Boltstrikes one after the other from 10.7 km);
     // the dog-leg turns for the LZ this far out from its corner.
-    private const float ShipThreatM = 18000f, RadarSamThreatM = 8000f, ShortThreatM = 4000f, ViaTurnM = 1500f, LzHalfM = 20f;
+    private const float ShipThreatM = 18000f, RadarSamThreatM = 12000f, ShortThreatM = 4000f, ViaTurnM = 1500f, LzHalfM = 20f;
     // Each pulse refreshes what is due, so a post keeps two pulses' worth of contacts current (a track lasts 4 s).
     private const float WatchPulseIntervalS = 2.0f, WatchTrackAgeS = 3f;
     private const int WatchPerPulse = 12;

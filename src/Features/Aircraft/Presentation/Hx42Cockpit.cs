@@ -1113,7 +1113,7 @@ internal sealed class Hx42CoffinController : MonoBehaviour
         {
             Pilot p = aircraft.pilots[i];
             if (p == null) continue;
-            if (!p.ejected && p.transform.IsChildOf(aircraft.transform)) anySeated = true;
+            if (!p.ejected && AircraftParts.OwnerOf(p) == aircraft) anySeated = true;
             else if (p.ejected) anyEjected = true;
         }
 
@@ -2771,7 +2771,8 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
         gazeTelemetryLabel = CreateLabel(font, "GazeText", gazeReticleRoot, new Vector2(0f, -32f), new Vector2(340f, 16f), 11.5f, HorizonCyan, TextAlignmentOptions.Center);
         gazeGo.SetActive(false);
 
-        Image strip = AddBar(hudRootRt, "TelemetryStrip", new Vector2(0.5f, 0.955f), new Vector2(0.5f, 0.955f), Vector2.zero, new Vector2(1120f, 28f), StripBg);
+        // At the bottom edge: the top left belongs to the message and kill feed, which runs into a centred strip.
+        Image strip = AddBar(hudRootRt, "TelemetryStrip", new Vector2(0.5f, 0.045f), new Vector2(0.5f, 0.045f), Vector2.zero, new Vector2(1120f, 28f), StripBg);
         AddBar(strip.rectTransform, "TelemetryBotRule", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(1120f, 1.5f), CyanAccent);
         telemetryLabel = CreateLabel(font, "TelemetryText", strip.rectTransform, Vector2.zero, new Vector2(1090f, 24f), 13.0f, CyanAccent, TextAlignmentOptions.Center);
 

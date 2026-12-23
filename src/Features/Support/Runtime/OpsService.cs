@@ -107,7 +107,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     private float nextDetectPruneAt;
     private bool dirtyFlag;
 
-    private bool IsBypassActive => bypassEntry != null && bypassEntry.Value;
+    private bool freeCast;
+    private bool IsBypassActive => freeCast || (bypassEntry != null && bypassEntry.Value);
 
     internal int OpsRevision => opsRevision;
     internal int BlockedDetections { get; private set; }
@@ -213,6 +214,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         truckSerial = 0;
         defenderSerial = 0;
         nextAiGrowAt = 0f;
+        aiFoundRetryAt.Clear();
         nextAiCounterAt = 0f;
         detectNextAllowed.Clear();
         detectPruneList.Clear();
@@ -246,6 +248,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         WarState.UnbindOps();
         SupportFrontState.BindOpsWithoutFob(null);
         SupportFrontState.AirAsat.Unbind();
+        SupportFrontState.CastHandler = null;
         BaseBenefitState.ClearBindings();
         Active = null;
     }
@@ -1094,11 +1097,11 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         OpsSiteRecord exposed = null)
     {
         byte localSide = WarState.LocalSide;
-        if (emitterSide != localSide)
-        {
+        bool hostile = emitterSide != localSide;
+        // A label marks something the other sides can hunt, the host's own included.
+        if (hostile || !string.IsNullOrEmpty(contractSourceLabel))
             WarState.EmitOpsContract(emitterSide, targetZoneId, contractSourceLabel, exposed?.X ?? float.NaN, exposed?.Z ?? float.NaN);
-            if (localSide != 0) return; // a dedicated server is on no side, and only logs it
-        }
+        if (hostile && localSide != 0) return; // a dedicated server is on no side, and only logs it
         if (!string.IsNullOrEmpty(sentence) && (!isAi || localSide == 0 || emitterSide == localSide))
         {
             WarState.RecordCausalFeedback(sentence, WarState.GameTime);
@@ -1999,7 +2002,30 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         BaseBenefitState.PerkMaskProvider = PerkMaskOf;
         SupportFrontState.AirAsat.Bind(attacker => { if (IsEnabled) SpaceOpsHandler.Active?.AirStrike(attacker); });
         SupportFrontState.BindOpsWithoutFob(OnOpsWithoutFobChanged);
+        SupportFrontState.CastHandler = CastFree;
         EnsureObjectiveListener();
+    }
+
+    // ARES on the host: flies as with OPS WITHOUT FOB on, whatever the cheat says, and costs nothing.
+    private string CastFree(FactionHQ hq, WarOpsActionId action, GlobalPosition at)
+    {
+        byte side = SideOf(hq);
+        if (!WarState.Available) return "No war in this mission. OPS strike its sectors.";
+        if (side == 0) return "Only BDF and PALA run OPS.";
+        bool cheat = SupportFrontState.OpsWithoutFob;
+        SupportFrontState.SyncOpsWithoutFob(true);
+        freeCast = true;
+        try
+        {
+            ulong owner = side == WarState.LocalSide ? LocalOwner() : PlayerIdentity.None;
+            return ExecuteActionServer(side, owner, action, 0, 0, 0, at.x, at.z, isAi: false).CausalSentence;
+        }
+        finally
+        {
+            freeCast = false;
+            SupportFrontState.SyncOpsWithoutFob(cheat);
+            dirtyFlag = true;   // the cast has just told every client that OPS need no FOB
+        }
     }
 
     private void OnOpsWithoutFobChanged(bool enabled)
