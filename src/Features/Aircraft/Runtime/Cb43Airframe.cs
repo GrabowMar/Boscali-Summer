@@ -927,6 +927,10 @@ internal static class Cb43Template
                 flare.ammo = 120;
                 Transform lRoot = nodes.TryGetValue("VFin_Root_L", out Transform vl) && vl != null ? vl : aftPart.transform;
                 Transform rRoot = nodes.TryGetValue("VFin_Root_R", out Transform vr) && vr != null ? vr : aftPart.transform;
+                // The fin roots are empties facing the nose, and a flare leaves along its transform's forward.
+                Quaternion Aim(float side) => Quaternion.LookRotation(aircraft.transform.TransformDirection(new Vector3(side * .45f, -.75f, -.5f)), aircraft.transform.up);
+                if (lRoot != aftPart.transform) lRoot.rotation = Aim(-1f);
+                if (rRoot != aftPart.transform) rRoot.rotation = Aim(1f);
                 flare.ejectionPoints = new[]
                 {
                     new FlareEjector.EjectionPoint { part = aftPart, transform = lRoot },
