@@ -52,6 +52,7 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
     private WarSpineService spine;
     private ManualLogSource log;
     private float nextPoll;
+    private int restoredFrame = -1;
     private float lastSharedSweepAt = -10f;
     private int serial;
 
@@ -105,6 +106,8 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
             if (all[i] is Building b && b != null && IsPlant(b) && spawner != null && spawner.IsServer && spawner.ServerObjectManager != null)
                 spawner.ServerObjectManager.Destroy(b.gameObject);
         ResetForScene();
+        // Destroyed objects stay listed, with colliders, to the end of this frame: no scan or spawn until then.
+        restoredFrame = Time.frameCount;
         foreach (JToken row in saved)
         {
             if (row is not JObject item || item.Value<int?>("kind") is not int k || (uint)k >= WarResources.Count) continue;
@@ -127,6 +130,7 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
     /// </summary>
     internal void ConsumeSharedSweep(IReadOnlyList<Unit> sharedUnits)
     {
+        if (Time.frameCount == restoredFrame) return;
         lastSharedSweepAt = Time.time;
         Scan(sharedUnits);
         if (GameAccess.IsServer() && WarSpineService.Living) Host();
@@ -134,7 +138,7 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        if (Time.time < nextPoll) return;
+        if (Time.time < nextPoll || Time.frameCount == restoredFrame) return;
         nextPoll = Time.time + PollS;
         // Skip duplicate scan on server when WarSpineService is feeding shared sweeps.
         if (GameAccess.IsServer() && (Time.time - lastSharedSweepAt) < 3.5f) return;
