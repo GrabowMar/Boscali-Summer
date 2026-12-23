@@ -248,7 +248,7 @@ internal static class SkylarkWeapons
         var texture = new Texture2D(Width, Height, TextureFormat.RGBA32, true) { name = "BS_Skylark_Halberd_Icon", hideFlags = HideFlags.HideAndDontSave };
         texture.SetPixels32(pixels);
         texture.Apply(true, true);
-        Sprite made = Sprite.Create(texture, new Rect(0f, 0f, Width, Height), new Vector2(.5f, .5f), 100f);
+        Sprite made = Sprite.Create(texture, new Rect(0f, 0f, Width, Height), new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect); // unreadable texture
         made.name = texture.name;
         made.hideFlags = HideFlags.HideAndDontSave;
         return made;
