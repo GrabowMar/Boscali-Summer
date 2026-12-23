@@ -53,8 +53,8 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 - **OPS:** orbital scans show air defences and radars first, and you are told when your satellite is jammed or a scan ends.
 - **SOF and air assault:** you can fly their helicopters yourself without the mission taking them back.
 - **Your own pilot:** each war gives you a different pilot, and you can save one and choose who flies next.
-- **Direct control:** shots from a moving vehicle land where you aim, the gun ring shows where the shell will fall and the outside view starts flatter. A vehicle told to hold stays where you leave it, and vehicles without a radar keep their other turrets shooting.
-- **Vehicles and ships you sent somewhere** show a line to their destination on the map while selected. It turns amber when one has stopped short.
+- **Direct control:** shots from a moving vehicle land where you aim, the gun ring shows where the shell will fall and the outside view starts flatter. Wheeled vehicles turn tighter at speed, and trees between you and the vehicle no longer fill the view. A vehicle told to hold stays where you leave it, and vehicles without a radar keep their other turrets shooting.
+- **Vehicles and ships you sent somewhere** show a line to their destination on the map while selected. It turns amber when one has stopped short. A group sent to one spot parks side by side instead of ramming into a heap.
 
 ### Game modes
 

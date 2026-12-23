@@ -696,7 +696,8 @@ internal sealed class TurretWeaponController
                 allowArcFallback: !usingFireControl,
                 hasAmmo: hasAmmo,
                 reloading: anyReloading,
-                stowed: isStowed);
+                stowed: isStowed,
+                shooterVel: OwnVelocity(unit));
 
             st.LastSolution = sol;
             st.HasLastSolution = true;
@@ -995,6 +996,7 @@ internal sealed class TurretWeaponController
             Vector3 muzzle = elevTf != null ? elevTf.position : activeTurret.transform.position;
             float projRange = st.HasLastSolution && st.LastSolution.RangeMeters > 5f ? st.LastSolution.RangeMeters : 1500f;
             Vector3 borePt = muzzle + boreWorld.normalized * projRange;
+            if (TryShellPoint(st, unit, activeTurret, boreWorld, out Vector3 shellPt)) borePt = shellPt;
             snap.BorePoint = new Vec3(borePt.x, borePt.y, borePt.z);
             snap.HasBorePoint = true;
         }
@@ -1214,7 +1216,8 @@ internal sealed class TurretWeaponController
                 allowArcFallback: !usingFireControl,
                 hasAmmo: hasAmmo,
                 reloading: anyReloading,
-                stowed: stowed);
+                stowed: stowed,
+                shooterVel: OwnVelocity(unit));
             stationSolution = sol;
             if (sol.AimDirection.SqrLength > 1e-6f)
             {
@@ -1542,6 +1545,37 @@ internal sealed class TurretWeaponController
         if (turret == null || GameRefs.GroundRefs.TurretElevationTransform == null)
             return null;
         return GameRefs.GroundRefs.TurretElevationTransform.GetValue(turret) as Transform;
+    }
+
+    // The game gives every bullet the firing unit's own velocity.
+    private static Vec3 OwnVelocity(Unit unit)
+    {
+        Vector3 v = unit != null && unit.rb != null ? unit.rb.linearVelocity : Vector3.zero;
+        return new Vec3(v.x, v.y, v.z);
+    }
+
+    // For the gun ring: where a shell fired now passes the aim point's distance. A barrel laid on target sits above the
+    // aim point by the shell's drop, so its straight line would show the ring off a correct shot.
+    private static bool TryShellPoint(UnitCombatState st, Unit unit, Turret turret, Vector3 boreDir, out Vector3 point)
+    {
+        point = default;
+        if (!st.HasLastSolution || !st.HasLastAimWorldPoint || st.SelectedGroupIndex < 0 || st.SelectedGroupIndex >= st.Groups.Count)
+            return false;
+        WeaponGroup group = st.Groups[st.SelectedGroupIndex];
+        WeaponStation station = FindStation(unit, group.StationIndices[0]);
+        WeaponInfo info = station?.WeaponInfo;
+        if (info == null || !(info.gun || group.Category == WeaponGroupCategory.Artillery) || info.muzzleVelocity <= 10f)
+            return false;
+
+        Vector3 muzzle = GetStationMuzzlePosition(unit, station, turret);
+        Vec3 aim = st.LastSolution.LeadPoint;
+        float flat = new Vector2(aim.X - muzzle.x, aim.Z - muzzle.z).magnitude;
+        if (!BallisticSolver.TryPointAtDistance(new Vec3(muzzle.x, muzzle.y, muzzle.z), new Vec3(boreDir.x, boreDir.y, boreDir.z),
+                info.muzzleVelocity, OwnVelocity(unit), flat, BallisticSolver.DefaultGravity * MathF.Max(info.gravMult, 0f),
+                MathF.Max(info.dragCoef, 0f), out Vec3 p))
+            return false;
+        point = new Vector3(p.X, p.Y, p.Z);
+        return true;
     }
 
     private static Vector3 GetStationMuzzlePosition(Unit unit, WeaponStation ws, Turret turret)

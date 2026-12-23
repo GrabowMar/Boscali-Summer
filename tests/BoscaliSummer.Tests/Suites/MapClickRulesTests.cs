@@ -8,6 +8,14 @@ internal static class MapClickRulesTests
     {
         TestRunner.BeginSuite("Map Click & Right-Click Context Menu Rules");
 
+        TestRunner.Run("OrderRouteRules: a sent vehicle's line goes on arrival and turns amber when it stops short", () =>
+        {
+            TestRunner.AssertEqual(OrderRoute.EnRoute, OrderRouteRules.State(300f, 400f, 0f), "driving");
+            TestRunner.AssertEqual(OrderRoute.EnRoute, OrderRouteRules.State(300f, 400f, 5f), "a short stop is no fault");
+            TestRunner.AssertEqual(OrderRoute.Stuck, OrderRouteRules.State(300f, 400f, 9f), "stood well short");
+            TestRunner.AssertEqual(OrderRoute.Arrived, OrderRouteRules.State(30f, -40f, 60f), "parked at the mark");
+        });
+
         TestRunner.Run("MapClickRules.NativeCommandApplies: empty ground vs unit contact & Shift queue", () =>
         {
             TestRunner.Assert(!MapClickRules.NativeCommandApplies(isEditor: true, hasFriendlyCommandableSelection: true, shiftHeld: false, overContact: false),

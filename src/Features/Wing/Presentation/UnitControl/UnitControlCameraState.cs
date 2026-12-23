@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Domain.UnitControl;
 
@@ -56,6 +57,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         }
 
         private readonly RaycastHit[] sphereHits = new RaycastHit[16];
+        private readonly float[] trees = new float[96 * 3];
         private readonly List<Renderer> scratchRenderers = new List<Renderer>(64);
         private readonly List<CachedUnitRenderer> unitRenderers = new List<CachedUnitRenderer>(64);
         private readonly List<CachedUnitRenderer> hiddenRenderers = new List<CachedUnitRenderer>(32);
@@ -247,7 +249,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                     ? Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg
                     : 0f;
                 lookYawDeg = Scalar.Wrap360(unitHeading);
-                lookPitchDeg = kind == SurfaceUnitKind.Ship ? -12f : -15f;
+                lookPitchDeg = UnitCameraFraming.DefaultOrbitPitchDeg(kind, unitRadius);
                 smoothedYawDeg = lookYawDeg;
                 smoothedPitchDeg = lookPitchDeg;
                 activeFovCurrent = defaultExternalFov;
@@ -859,7 +861,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             }
             else
             {
-                targetPitchDeg = kind == SurfaceUnitKind.Ship || r > 10f ? -12f : -15f;
+                targetPitchDeg = UnitCameraFraming.DefaultOrbitPitchDeg(kind, r);
                 float dist = UnitCameraFraming.BaseOrbitDistance(kind, r);
                 float pivotH = UnitCameraFraming.BaseOrbitPivotHeight(kind, h, rideH, len);
                 Quaternion rot = Quaternion.Euler(-targetPitchDeg, targetYawDeg, 0f);
@@ -1007,7 +1009,39 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             float targetFov = Mathf.Clamp(defaultExternalFov + speedFovBoost, 35f, 100f);
             activeFovCurrent = Mathf.Lerp(activeFovCurrent, targetFov, 1f - Mathf.Exp(-8f * dt));
 
+            SeeThroughTrees(cam, camPos, safeDist);
             ApplyCameraTransform(cam, camPos, rot, activeFovCurrent);
+        }
+
+        /// <summary>
+        /// Trees have no colliders, so the boom cannot dodge them: where one stands between the lens and the vehicle, what is
+        /// right in front of the lens is not drawn, or the view goes black among the crowns.
+        /// </summary>
+        private void SeeThroughTrees(CameraStateManager cam, Vector3 camPos, float boom)
+        {
+            if (cam.mainCamera == null) return;
+            float near = savedNearClip > 0.05f ? savedNearClip : DefaultNearClipFallback;
+            if (TreeInTheWay(camPos, smoothedPivotWorld) && Physics.Raycast(camPos, Vector3.down, out RaycastHit ground, 40f,
+                    PhysicsLayers.StaticsMask | PhysicsLayers.DefaultMask, QueryTriggerInteraction.Ignore))
+                near = Mathf.Max(near, UnitCameraFraming.WoodlandNearClip(boom, ground.distance, -smoothedPitchDeg, activeFovCurrent * 0.5f));
+            cam.mainCamera.nearClipPlane = near;
+        }
+
+        private bool TreeInTheWay(Vector3 eye, Vector3 pivot)
+        {
+            const float Crown = 6f;
+            if (!ForestIndex.SharedCurrent) return false;
+            GlobalPosition a = eye.ToGlobalPosition(), b = pivot.ToGlobalPosition();
+            float dx = b.x - a.x, dz = b.z - a.z, length2 = Mathf.Max(dx * dx + dz * dz, 0.01f);
+            int count = ForestIndex.Shared.CopyNear((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f, Mathf.Sqrt(length2) * 0.5f + Crown, trees);
+            for (int i = 0; i < count; i++)
+            {
+                float tx = trees[i * 3] - a.x, tz = trees[i * 3 + 2] - a.z;
+                float t = Mathf.Clamp01((tx * dx + tz * dz) / length2);
+                float ox = tx - dx * t, oz = tz - dz * t;
+                if (ox * ox + oz * oz < Crown * Crown) return true;
+            }
+            return false;
         }
 
         private void UpdateOpticCamera(CameraStateManager cam, float dt)

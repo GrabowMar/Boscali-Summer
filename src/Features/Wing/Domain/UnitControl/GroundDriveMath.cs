@@ -65,7 +65,7 @@ internal struct GroundDriveConfig
         ThrottleRampRate = 3.4f,
         BrakeRampRate = 7.0f,
         LowSpeedSteerAuthority = 0.92f,
-        HighSpeedSteerAuthority = 0.28f,
+        HighSpeedSteerAuthority = 0.4f,   // with the grip below, as tight as a tank at full speed
         WheeledFullSteerSpeedMps = 3.5f,
         WheeledStandstillSteerFloor = 0.28f,
         OffRoadGripScale = 0.78f,

@@ -64,6 +64,7 @@ internal sealed class WingModule : FeatureModule
         typeof(UnitControlGroundLeaveRoadPatch),
         typeof(UnitControlGroundReturnToRoadPatch),
         typeof(UnitControlUnitCommandDestinationPatch),
+        typeof(GroundOrderSpreadPatch),
         typeof(UnitControlShipAiSteerPatch),
         typeof(UnitControlShipAiChooseTargetPatch),
         typeof(UnitControlShipAiHoldPositionPatch),
