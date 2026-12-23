@@ -228,10 +228,14 @@ internal static partial class MenuGame
 
     private static void ReadView(MenuWorld w)
     {
-        if (!TryAircraft(out _)) return;
+        if (!TryAircraft(out Aircraft own)) return;
         w.MapAvailable = !DynamicMap.mapMaximized && SceneSingleton<DynamicMap>.i != null;
         HudBoard missiles = ActiveService<HudBoard>();
         if (missiles == null) return;
+        w.CameraViewsReady = true;
+        w.CameraView = missiles.CameraView;
+        w.EnemyViewBlock = CameraViews.EnemyBlock(own);
+        w.WeaponInFlight = CameraViews.NewestWeapon(own) != null;
         w.MissileViewAvailable = true;
         w.MissileViewActive = missiles.MissileViewActive;
         w.CanEnterMissileView = missiles.MissileViewCanEnter;

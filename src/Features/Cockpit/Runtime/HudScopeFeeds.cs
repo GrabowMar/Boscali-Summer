@@ -250,7 +250,8 @@ internal sealed class MissileView
 
     public void Exit()
     {
-        if (exiting) return;
+        // Never taken: leave whoever has the camera alone. A destroyed missile is not null here and still gives it back.
+        if (exiting || ReferenceEquals(current, null)) return;
         exiting = true;
         try
         {

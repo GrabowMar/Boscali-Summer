@@ -45,6 +45,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     private ScopeProvider<ObjectiveScope> objectiveProvider;
     private ScopeProvider<StrikeScope> strikeProvider;
     private readonly MissileView missileView = new MissileView();
+    private readonly CameraViews cameraViews = new CameraViews();
     private readonly MissileFeedCamera missileFeed = new MissileFeedCamera();
     private readonly List<MissileTrack> missileTracks = new List<MissileTrack>(MissileTracks.MaxShown);
 
@@ -619,9 +620,18 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
     internal void PrevMissileView() => missileView.Prev(missileTracker.Missiles);
     internal void ExitMissileView() => missileView.Exit();
 
+    internal CameraViewKind CameraView => cameraViews.Active;
+
+    internal void ToggleCameraView(CameraViewKind kind)
+    {
+        missileView.Exit();
+        cameraViews.Toggle(kind);
+    }
+
     public void ResetForScene()
     {
         missileView.Exit();
+        cameraViews.Reset();
         missileFeed.Release();
         missileTracker.Release();
         missileTracks.Clear();
@@ -718,6 +728,7 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
         missileTracker.Launched -= OnOwnLaunch;
         missileTracker.Release();
         missileView.Exit();
+        cameraViews.Reset();
         StandDownHud();
         wingview.Reset();
         ThirdPersonHudCenter.Uninstall();

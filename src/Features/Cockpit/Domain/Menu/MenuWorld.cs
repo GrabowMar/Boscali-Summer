@@ -165,6 +165,12 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public string MissileStatus = "";
         public string MissileCurrent = "";
 
+        // The camera presets of the FLIGHT page's VIEWS list.
+        public bool CameraViewsReady;
+        public CameraViewKind CameraView;
+        public string EnemyViewBlock = "NO TARGET";
+        public bool WeaponInFlight;
+
         public bool TerrainAvailable;
 
         public int TerrainGhost;
