@@ -129,7 +129,7 @@ internal static class AirframeLights
         effect.SetActive(false);
     }
 
-    private static void Darken(Material glass)
+    internal static void Darken(Material glass)
     {
         glass.SetTexture(ShaderIds.BaseMap, glass.GetTexture(ShaderIds.EmissionMap));
         glass.SetColor(ShaderIds.BaseColor, new Color(.35f, .35f, .35f));

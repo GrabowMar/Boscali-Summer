@@ -248,7 +248,8 @@ internal sealed class Rh68TiltRotorState
         float hoverTiltTargetDeg = HoverTiltDeg,
         float minForwardTiltDeg = 0f,
         bool evSilent = false,
-        bool onGround = false)
+        bool onGround = false,
+        bool powered = true)
     {
         if (dt <= 0f) return;
 
@@ -261,8 +262,8 @@ internal sealed class Rh68TiltRotorState
         float groundTiltFloor = onGround && targetPhase != Rh68TiltPhase.DeckFolded ? Rh68Specs.MinStoTiltDeg : 0f;
         float forwardTiltFloor = Clamp(Math.Max(minForwardTiltDeg, groundTiltFloor), 0f, HoverTiltDeg);
 
-        float targetHoverRpm = evSilent ? QuietHoverRpmRatio : HoverRpmRatio;
-        float targetCruiseRpm = evSilent ? EvNoeRpmRatio : CruiseRpmRatio;
+        float targetHoverRpm = !powered ? 0f : evSilent ? QuietHoverRpmRatio : HoverRpmRatio;
+        float targetCruiseRpm = !powered ? 0f : evSilent ? EvNoeRpmRatio : CruiseRpmRatio;
 
         if (targetPhase == Rh68TiltPhase.DeckFolded)
         {
@@ -318,7 +319,9 @@ internal sealed class Rh68TiltRotorState
             StowDeg = MoveTowards(StowDeg, 0f, StowSlewDegPerSec * dt);
         if (FoldDeg <= 0.1f && StowDeg <= 0.1f)
         {
-            RotorRpmRatio = MoveTowards(RotorRpmRatio, targetRpm, RpmSpoolPerSec * dt);
+            // Winding down uses the brake rate, as the rotor visuals do, so both stop together.
+            float slew = targetRpm > 0f ? RpmSpoolPerSec : RpmBrakePerSec;
+            RotorRpmRatio = MoveTowards(RotorRpmRatio, targetRpm, slew * dt);
             RotorPhaseDeg = NormalizeAngle(RotorPhaseDeg + RotorRpmRatio * NominalSpinDegPerSec * dt);
         }
     }
@@ -944,6 +947,14 @@ internal sealed class Rh68StealthSuiteState
     public bool RadarAllowed => EmconMode == Rh68EmconMode.ActiveAesa;
 
     public void SetEmcon(Rh68EmconMode mode) => EmconMode = mode;
+
+    /// <summary>The stock radar key switches the transmitter directly, so the mode follows what the radar does.</summary>
+    public void FollowRadar(bool transmitting)
+    {
+        if (transmitting != RadarAllowed)
+            EmconMode = transmitting ? Rh68EmconMode.ActiveAesa : Rh68EmconMode.PassiveLo;
+    }
+
     public void SetTfrNoe(bool on) => TfrNoeEnabled = on;
     public void SetCcaLink(bool on) => CcaAutonomousLink = on;
 
@@ -1024,7 +1035,7 @@ internal sealed class Rh68StealthSuiteState
     {
         float effectiveAgl = Math.Min(currentAglM, aheadClearanceM);
         float altError = targetAglM - effectiveAgl;
-        float desiredVy = Math.Max(-14f, Math.Min(26f, altError * 0.55f));
+        float desiredVy = Math.Max(-6f, Math.Min(26f, altError * 0.55f)); // a steeper dive cannot be pulled out of in time
         float vyError = desiredVy - verticalVelMs;
         return Math.Max(-0.55f, Math.Min(0.85f, vyError * 0.055f));
     }

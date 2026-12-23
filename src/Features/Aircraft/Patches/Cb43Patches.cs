@@ -5,6 +5,7 @@ using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using BoscaliSummer.Features.Airframes.Runtime;
 using HarmonyLib;
+using NuclearOption.SavedMission;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
 
@@ -120,12 +121,47 @@ internal static class Cb43StatusReportPatch
     {
         try
         {
-            if (__instance != null && __instance.statusDisplays.Count == 0 && Cb43Template.Is(__instance.aircraft))
+            if (__instance != null && Cb43Template.Is(__instance.aircraft))
                 __instance.DisplayDamage();
         }
         catch (Exception e)
         {
             PatchGuard.Report(nameof(Cb43StatusReportPatch), e);
+        }
+    }
+}
+
+// The game's AI picker fills every bay at once: the Bay 1/2 racks with the combined rack, bombs inside the Skywell tender.
+[HarmonyPatch]
+internal static class Cb43AiLoadoutPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerSelectAiAircraftWeapons;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(WeaponManager __instance, ref Loadout __result)
+    {
+        try
+        {
+            Aircraft aircraft = __instance.aircraft;
+            if (aircraft == null || !Cb43Template.Is(aircraft)) return;
+            StandardLoadout preset = aircraft.definition.aircraftParameters.GetRandomStandardLoadout(aircraft.definition, aircraft.NetworkHQ);
+            if (preset == null)
+            {
+                // Every preset refused by the mission's weapon rules: keep the random picks that have room for each other.
+                StationFitGate.DropBlocked(__instance.hardpointSets, __result, stockToo: true);
+                return;
+            }
+            __result = preset.loadout.Clone();
+            // Like the game's own picker, an AI aircraft takes no cargo.
+            for (int i = 0; i < __result.mounts.Count; i++)
+                if (__result.mounts[i].MountType == MountType.Cargo) __result.mounts[i] = Loadout.Mount.Empty;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Cb43AiLoadoutPatch), e);
         }
     }
 }

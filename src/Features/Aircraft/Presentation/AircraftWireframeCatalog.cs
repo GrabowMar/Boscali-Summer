@@ -11,7 +11,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 ///  - Nightjar (XF-72):  11.82 m span x 20.80 m length, cranked-delta waverider, twin canted fins, 2D TVC slots
 ///  - Skylark (VS-4):    7.30 m span x 10.12 m length, canard quad-ducted-fan VTOL, twin canted rear fins
 ///  - Sv78 (SV-78):      12.26 m folded / 18.70 m turning x 13.78 m length, tiltrotor w/ 4-blade proprotors & T-tail
-///  - Kr37 (KR-37):      18.80 m span x 24.00 m length, forward-swept wing, canards, twin booms, lift-jet bay
+///  - Kr37 (KR-37):      22.82 m span x 32.04 m length (drawn from the unscaled blueprint), forward-swept wing
 ///  - Gigafly (GF-01):   12.60 m span x 11.80 m length, Diptera housefly w/ compound eyes, 6 legs, boombox & JSID-500
 /// </summary>
 internal static class AircraftWireframeCatalog
@@ -495,7 +495,7 @@ internal static class AircraftWireframeCatalog
         };
 
         return new AircraftWireframeSpec(
-            AircraftId.Kr37, "KR-37", "KR-37 ROSOMAKHA", "18.80 m", "24.00 m", 0.78f,
+            AircraftId.Kr37, "KR-37", "KR-37 ROSOMAKHA", "22.82 m", "32.04 m", 0.78f,
             top.ToArray(), side.ToArray(), front.ToArray(), callouts);
     }
 

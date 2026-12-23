@@ -11,6 +11,7 @@ internal static class NightjarBooster
 {
     internal const string Key = "BS_Nightjar_Apogee";
     internal const string Name = "ARP-7 Apogee";
+    internal const float TopSpeed = 2300f; // the rocket stops pushing here
     private static WeaponMount mount;
     private static Encyclopedia catalog;
 
@@ -26,6 +27,7 @@ internal static class NightjarBooster
         info.name = Key + "_Info";
         info.weaponName = Name;
         info.shortName = "APOGEE";
+        info.jato = true; // a booster, not a store: keeps the HUD in NAV instead of logistics
         info.description = "Twin conformal rocket packs for a stratospheric climb. Select APOGEE and hold fire to burn. Release to coast. The count shows seconds of boost remaining. Attitude jets respond to flight controls in thin air. Ground crews replenish the pack on rearm.";
         info.targetRequirements = new TargetRequirements { maxRange = 1f };
         info.massPerRound = 9f;
@@ -137,7 +139,8 @@ internal static class NightjarBooster
                 for (int wIdx = 0; wIdx < row.weaponOptions.Count; wIdx++)
                 {
                     WeaponMount w = row.weaponOptions[wIdx];
-                    if (w != null && w.GunAmmo) { patrol.mounts[i] = Loadout.Mount.FromWeaponMountSafe(w); break; }
+                    // The internal cannon mount is not flagged GunAmmo, only its WeaponInfo says gun.
+                    if (w != null && (w.GunAmmo || (w.info != null && w.info.gun))) { patrol.mounts[i] = Loadout.Mount.FromWeaponMountSafe(w); break; }
                 }
             }
         }
@@ -279,7 +282,7 @@ internal sealed class NightjarRocket : Weapon
         if (aircraft.LocalSim && aircraft.rb != null && Burning)
         {
             float speed = aircraft.rb.linearVelocity.magnitude;
-            float acceleration = 33f * (1f - Mathf.InverseLerp(1800f, 2300f, speed));
+            float acceleration = 33f * (1f - Mathf.InverseLerp(1800f, NightjarBooster.TopSpeed, speed));
             aircraft.rb.AddForce(aircraft.transform.forward * (acceleration * throttle * aircraft.GetMass()));
         }
 

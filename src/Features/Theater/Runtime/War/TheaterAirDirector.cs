@@ -2407,7 +2407,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         {
             if (ws == null || ws.Cargo || ws.WeaponInfo == null) continue;
             WeaponInfo info = ws.WeaponInfo;
-            if (info.troops || info.cargo || info.rearmGround || info.rearmShip || info.sling || info.mountedUnit || info.jammer) continue;
+            if (info.troops || info.cargo || info.rearmGround || info.rearmShip || info.sling || info.mountedUnit || info.jammer || info.jato) continue;
             if (info.gun) gunRounds |= ws.Ammo > 0;
             else if (ws.Ammo > 0) return true;
             else onlyGuns = false;

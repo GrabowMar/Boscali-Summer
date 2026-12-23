@@ -106,6 +106,7 @@ internal sealed class TheaterModule : FeatureModule
         typeof(AirbaseCapturePatch),
         typeof(GarrisonClientVisualPatch),
         typeof(MountedTroopsFirePatch),
+        typeof(TroopRearmPatch),
         typeof(ShellDamagePatch),
         typeof(StrongpointClientGuardPatch),
         typeof(DestroyCommandGuardPatch),

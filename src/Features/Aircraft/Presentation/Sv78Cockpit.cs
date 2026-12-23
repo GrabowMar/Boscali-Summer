@@ -772,7 +772,8 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
             UpdateInstruments();
             if (copilotAlert != null)
             {
-                AlertSeverity sev = lasing || (stealth != null && (stealth.DaircmOverheated || stealth.DrfmOverheated))
+                // Not DrfmOverheated: CANCEL, the default, runs its capacitor flat every ~9 s by design; the COOL label says so.
+                AlertSeverity sev = lasing || (stealth != null && stealth.DaircmOverheated)
                     ? AlertSeverity.Danger
                     : ((drive != null && (drive.Phase == Sv78StopFoldPhase.TiltTransition || drive.Phase == Sv78StopFoldPhase.FeatherAndIndexStop)) ||
                        (aircraft.gearState == LandingGear.GearState.Extending || aircraft.gearState == LandingGear.GearState.Retracting)
@@ -1326,6 +1327,7 @@ internal static class Sv78StatusDisplay
                 }
             }
             indicator.pylonElementSets = kept;
+            AircraftCockpitUiKit.NumberStations(aircraft.weaponManager != null ? aircraft.weaponManager.hardpointSets : null, kept.Length);
         }
 
         Sv78TacticalVector.Install(display);

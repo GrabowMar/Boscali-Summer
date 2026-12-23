@@ -81,6 +81,7 @@ internal sealed class AircraftModule : FeatureModule
 
                 // XF-72 Nightjar
                 typeof(NightjarTaxiSteeringPatch),
+                typeof(NightjarHookStrutPatch),
                 typeof(NightjarSimplePhysicsPatch),
                 typeof(NightjarComplexPhysicsPatch),
                 typeof(NightjarTankEffectsPatch),
@@ -167,6 +168,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Sv78AeroInitializePatch),
                 typeof(Sv78FlightCommandPatch),
                 typeof(Sv78ModeButtonPatch),
+                typeof(Sv78GhostHudPatch),
                 typeof(Sv78GearSelfContactPatch),
                 typeof(Sv78LiveryPatch),
                 typeof(Sv78NozzleGaugePatch),
@@ -198,9 +200,10 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Kr37SwivelDuctFixedUpdatePatch),
                 typeof(Kr37TakeoffButtonPatch),
                 typeof(Kr37TurbojetFixedUpdatePatch),
-                typeof(Kr37WeaponStationFirePatch),
+                typeof(Kr37DorsalLaunchPatch),
                 typeof(Kr37MissileFixedUpdatePatch),
                 typeof(Kr37StatusInitializePatch),
+                typeof(PartDamageMarksPatch),
                 typeof(Kr37StatusReportPatch),
 
                 // HX-42 Lingfeng
@@ -221,6 +224,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Cb43SpawnWeaponsPatch),
                 typeof(Cb43LiveryPatch),
                 typeof(Cb43StatusReportPatch),
+                typeof(Cb43AiLoadoutPatch),
 
                 // CH-56 Condor
                 typeof(Ch56AeroInitializePatch),

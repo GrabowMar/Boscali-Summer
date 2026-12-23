@@ -534,6 +534,9 @@ internal static class Fs76Template
             nozzle.thrustProportion = 1f;
             nozzle.vectorTransforms = Array.Empty<Transform>();
             nozzle.afterburners = Array.Empty<JetNozzle.Afterburner>();
+            // The donor's heat shimmer rode along with its nozzle, but was hidden with the rest of the donor's art.
+            if (nozzle.heatHaze.system != null && nozzle.heatHaze.system.TryGetComponent(out ParticleSystemRenderer haze))
+                haze.enabled = true;
             // The slot mixes the exhaust with cold bypass air over a wide, flat mouth.
             nozzle.IRMin *= .4f;
             nozzle.IRMax *= .4f;
@@ -621,13 +624,28 @@ internal static class Fs76Template
             foreach (GameObject shine in old.objects)
                 if (shine != null) shine.SetActive(false);
         lamps.aircraft = aircraft;
-        lamps.navLights = new[]
+        var lit = new List<NavLights.NavLight>
         {
             Lamp(nodes["NavLight_L"], parts["Wing_L"], new Color(1f, .08f, .04f), null),
             Lamp(nodes["NavLight_R"], parts["Wing_R"], new Color(.04f, 1f, .16f), null),
             Lamp(nodes["NavLight_Tail"], tail, new Color(1f, .94f, .84f), null),
             Lamp(At("LandingLight", nose.transform, new Vector3(0f, -.95f, 3.85f), 6f), front, Color.white, nose),
         };
+        // The lenses in the skin go dark with the nav lights. Skin meshes only: the cockpit's lamps are lit by other things.
+        foreach (Transform node in nodes.Values)
+        {
+            if (!node.TryGetComponent(out MeshRenderer art)) continue;
+            Material[] worn = art.sharedMaterials;
+            int slot = Array.FindIndex(worn, m => m != null && m.name == "FS76_Lamp");
+            if (slot < 0 || !Array.Exists(worn, m => m != null && m.name == "FS76_Skin")) continue;
+            lit.Add(new NavLights.NavLight
+            {
+                objects = new[] { AirframeLampGlass.Fit(art, slot, Fs76Visuals.DarkLens(worn[slot])) },
+                part = art.GetComponentInParent<UnitPart>(true),
+                controlState = NavLights.ControlledState.Auto,
+            });
+        }
+        lamps.navLights = lit.ToArray();
 
         foreach (GameObject prop in aircraft.groundEquipment)
             if (prop != null) prop.SetActive(false);
@@ -672,7 +690,8 @@ internal static class Fs76Hangars
         AircraftDefinition aircraft = Fs76Template.Definition;
         AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
         if (aircraft == null || available == null) return;
-        bool allowed = MissionProfile.AllowsModule(Fs76Domain.Subsystem) &&
+        // No tail hook: an FS-76 launched from a ship could never land on it again.
+        bool allowed = MissionProfile.AllowsModule(Fs76Domain.Subsystem) && !(hangar.attachedUnit is Ship) &&
             Array.Exists(available, d => d != null && d.jsonKey == Fs76Domain.DonorKey);
         hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
     }

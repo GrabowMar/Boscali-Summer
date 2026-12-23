@@ -17,7 +17,7 @@ internal sealed class ThirdPersonHudCluster
 
         public float AoaDeg;
 
-        public bool FuelBingo, FuelJoker;
+        public bool FuelBingo, FuelJoker, GearDown;
     }
 
     private readonly char[] buf = new char[48];
@@ -362,6 +362,9 @@ internal sealed class ThirdPersonHudCluster
 
             bool overG = float.IsFinite(f.G) && Mathf.Abs(f.G) >= FlightLoad.CautionAt(f.GLimit);
             TerrainCue terrain = HudCues.Terrain(f.RadarAltM, f.ClimbMps);
+            // Parked or landing on the gear is not a pull-up: the same rule as the cockpit alert.
+            if (terrain == TerrainCue.PullUp && !AlertBoard.PullUp(terrain, f.ClimbMps, f.GearDown))
+                terrain = -f.ClimbMps > HudCues.LowSinkMps ? TerrainCue.Low : TerrainCue.None;
             HudTone fuelTone = FuelEndurance.Tone(f.Fuel, f.FuelBingo, f.FuelJoker);
             fuelColor = fuelTone == HudTone.Info ? ink : caution;
             spdLit = overG ? caution : (Color?)null;

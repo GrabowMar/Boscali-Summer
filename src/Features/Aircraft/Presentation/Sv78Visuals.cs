@@ -993,7 +993,8 @@ internal sealed class Sv78Animator : MonoBehaviour
             Transform elev = liveChinTurret.elevationTransform != null ? liveChinTurret.elevationTransform : liveChinTurret.transform;
             Vector3 localAim = transform.InverseTransformDirection(elev.forward);
             float yawDeg = Mathf.Clamp(Mathf.Atan2(localAim.x, localAim.z) * Mathf.Rad2Deg, -110f, 110f);
-            float pitchDeg = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localAim.y, -1f, 1f)) * Mathf.Rad2Deg, -60f, 8f);
+            // Positive is nose down, so the turret's -60..8 deg elevation is -8..60 here.
+            float pitchDeg = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localAim.y, -1f, 1f)) * Mathf.Rad2Deg, -8f, 60f);
             gunYaw.localRotation = Quaternion.AngleAxis(yawDeg, gunYawAxis) * gunYawRest;
             gunPitch.localRotation = Quaternion.AngleAxis(pitchDeg, gunPitchAxis) * gunPitchRest;
 

@@ -68,6 +68,16 @@ internal static class Rh68DomainTests
                 $"EV NOE RPM={r.RotorRpmRatio:F3} == 0.65");
         });
 
+        TestRunner.Run("Rotors wind down to a stop with the engine off and spool back up on restart", () =>
+        {
+            var r = new Rh68TiltRotorState();
+            for (int i = 0; i < 60; i++) r.Step(Rh68TiltPhase.VtolHover, 0.05f, 0f, onGround: true, powered: false);
+            TestRunner.Assert(Rh68WeaponBaysState.CanOpenCockpitHatch(true, r.RotorRpmRatio, 0f), $"stopped rotors free the hatch (rpm={r.RotorRpmRatio:F3})");
+
+            for (int i = 0; i < 60; i++) r.Step(Rh68TiltPhase.VtolHover, 0.05f, 0f, onGround: true);
+            TestRunner.Assert(r.RotorRpmRatio >= 0.99f, $"restart spools back to hover RPM (rpm={r.RotorRpmRatio:F3})");
+        });
+
         TestRunner.Run("Deck fold is strictly ground-only, indexes before tilting below 45 deg, and maintains stow-leads-fold", () =>
         {
             var r = new Rh68TiltRotorState();
@@ -259,6 +269,19 @@ internal static class Rh68DomainTests
             float pullUp = Rh68StealthSuiteState.ComputeTfrPitchCommand(15f, 10f, -2f);
             float pushDn = Rh68StealthSuiteState.ComputeTfrPitchCommand(75f, 75f, 2f);
             TestRunner.Assert(pullUp > 0.3f && pushDn < -0.2f, "NOE TFR commands climb/descent cleanly");
+            TestRunner.Assert(Rh68StealthSuiteState.ComputeTfrPitchCommand(75f, 75f, -10f) > 0f, "NOE TFR arrests a fast dive from height");
+        });
+
+        TestRunner.Run("EMCON follows the stock radar key and leaves a silent, radar-off aircraft alone", () =>
+        {
+            var st = new Rh68StealthSuiteState();
+            st.FollowRadar(true);
+            TestRunner.AssertEqual(Rh68EmconMode.ActiveAesa, st.EmconMode, "radar switched on reads ACTIVE");
+            st.FollowRadar(false);
+            TestRunner.AssertEqual(Rh68EmconMode.PassiveLo, st.EmconMode, "radar switched off reads PASSIVE");
+            st.SetEmcon(Rh68EmconMode.EmconSilent);
+            st.FollowRadar(false);
+            TestRunner.AssertEqual(Rh68EmconMode.EmconSilent, st.EmconMode, "a radar-off resend keeps EMCON silent");
         });
 
         TestRunner.Run("Scissor torque-link math and all 5 clean Summer-2070 liveries", () =>

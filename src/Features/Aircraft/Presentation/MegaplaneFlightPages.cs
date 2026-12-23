@@ -783,7 +783,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay
                     float colW = cw / 3f;
                     deck.NavHdg = BuildMetricCell(ct, "HDG", 0f, y, colW, in pal);
                     deck.NavTrk = BuildMetricCell(ct, "TRK", colW, y, colW, in pal);
-                    deck.NavGs = BuildMetricCell(ct, "GS KM/H", colW * 2f, y, colW, in pal);
+                    deck.NavGs = BuildMetricCell(ct, "GS", colW * 2f, y, colW, in pal);
                     break;
                 }
                 case 1: // 8-POD PROPULSION
@@ -832,8 +832,8 @@ internal sealed partial class MegaplanePrimaryFlightDisplay
                 {
                     deck.ClimbTrace = GrozaTraceGraphic.Create(ct, "ClimbTrace", in pal);
                     AvLay.Place(deck.ClimbTrace.rectTransform, 10f, 12f, cw - 20f, ch - 110f);
-                    deck.ClimbVs = BuildMetricCell(ct, "VS M/S", 8f, ch - 78f, cw * 0.48f, in pal);
-                    deck.ClimbSpd = BuildMetricCell(ct, "SPD KM/H", cw * 0.50f, ch - 78f, cw * 0.48f, in pal);
+                    deck.ClimbVs = BuildMetricCell(ct, "VS", 8f, ch - 78f, cw * 0.48f, in pal);
+                    deck.ClimbSpd = BuildMetricCell(ct, "SPD", cw * 0.50f, ch - 78f, cw * 0.48f, in pal);
                     break;
                 }
                 case 4: // FLIGHT CONTROLS
@@ -846,8 +846,8 @@ internal sealed partial class MegaplanePrimaryFlightDisplay
                 case 5: // APPROACH / SMS
                 {
                     float rowH = 50f;
-                    deck.AppAgl = BuildMetricCell(ct, "AGL M", 8f, 12f, cw * 0.48f, in pal);
-                    deck.AppVs = BuildMetricCell(ct, "VS M/S", cw * 0.50f, 12f, cw * 0.48f, in pal);
+                    deck.AppAgl = BuildMetricCell(ct, "AGL", 8f, 12f, cw * 0.48f, in pal);
+                    deck.AppVs = BuildMetricCell(ct, "VS", cw * 0.50f, 12f, cw * 0.48f, in pal);
                     deck.AppPath = BuildMetricCell(ct, "PATH DEG", 8f, 12f + rowH + 14f, cw * 0.48f, in pal);
                     deck.AppGear = BuildMetricCell(ct, "GEAR", cw * 0.50f, 12f + rowH + 14f, cw * 0.48f, in pal);
                     deck.AppBay = BuildMetricCell(ct, "FIGHTER BAY", 8f, 12f + (rowH + 14f) * 2f, cw - 16f, in pal);
@@ -954,7 +954,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay
         if (gsKmh != auxDeck.LastGs)
         {
             auxDeck.LastGs = gsKmh;
-            AvText.Set(auxDeck.NavGs, gsKmh.ToString(CultureInfo.InvariantCulture));
+            AvText.Set(auxDeck.NavGs, UnitConverter.SpeedReading(groundSpeed));
         }
 
         UpdateRadarBlips(auxDeck.Radar, aircraft, 9000f);
@@ -987,19 +987,19 @@ internal sealed partial class MegaplanePrimaryFlightDisplay
         if (climb != auxDeck.LastClimbTenth)
         {
             auxDeck.LastClimbTenth = climb;
-            string climbText = (climb * 0.1f).ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture);
+            string climbText = UnitConverter.ClimbRateReading(climb * 0.1f);
             AvText.Set(auxDeck.ClimbVs, climbText);
             AvText.Set(auxDeck.AppVs, climbText);
         }
         if (speed != auxDeck.LastSpd)
         {
             auxDeck.LastSpd = speed;
-            AvText.Set(auxDeck.ClimbSpd, speed.ToString(CultureInfo.InvariantCulture));
+            AvText.Set(auxDeck.ClimbSpd, UnitConverter.SpeedReading(aircraft.speed));
         }
         if (agl != auxDeck.LastAgl)
         {
             auxDeck.LastAgl = agl;
-            AvText.Set(auxDeck.AppAgl, agl.ToString(CultureInfo.InvariantCulture));
+            AvText.Set(auxDeck.AppAgl, UnitConverter.AltitudeReading(agl));
         }
         int pathTenth = groundSpeed > 1f
             ? Mathf.RoundToInt(Mathf.Atan2(velocity.y, groundSpeed) * Mathf.Rad2Deg * 10f)

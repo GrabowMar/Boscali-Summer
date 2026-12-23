@@ -2063,6 +2063,7 @@ internal static class SkylarkStatusDisplay
             foreach (TextMeshProUGUI label in oldSets[i].pylonTexts) label.gameObject.SetActive(false);
         }
         indicator.pylonElementSets = sets;
+        AircraftCockpitUiKit.NumberStations(stations, sets.Length);
         SkylarkTacticalVector.Install(display);
         cockpit.tacScreenUIPrefab = display;
     }

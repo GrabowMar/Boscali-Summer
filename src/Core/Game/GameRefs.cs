@@ -264,6 +264,11 @@ internal static class GameRefs
         public static readonly MethodInfo RearmerOnChangeFaction = Reflect.TryMethod(
             typeof(Rearmer), "Rearmer_OnChangeFaction");
 
+        // A rearm, seen on the server (the send, so dedicated too) and on each client (the RPC body).
+        public static readonly MethodInfo UnitRpcRearm = Reflect.TryMethod(typeof(Unit), nameof(Unit.RpcRearm));
+
+        public static readonly MethodInfo UnitRearmReceived = FindMethodByPrefix(typeof(Unit), "UserCode_RpcRearm_");
+
         public static readonly MethodInfo TargetDetectorDetectTarget = Reflect.TryMethod(
             typeof(TargetDetector), nameof(TargetDetector.DetectTarget), new[] { typeof(Unit) });
 
@@ -1406,6 +1411,8 @@ internal static class GameRefs
         Check(NativeCore.RearmerOnInitialize, "Rearmer.Rearmer_OnInitialize", missing);
         Check(NativeCore.RearmerOnUnitDisabled, "Rearmer.Rearmer_OnUnitDisabled", missing);
         Check(NativeCore.RearmerOnChangeFaction, "Rearmer.Rearmer_OnChangeFaction", missing);
+        Check(NativeCore.UnitRpcRearm, "Unit.RpcRearm", missing);
+        Check(NativeCore.UnitRearmReceived, "Unit.UserCode_RpcRearm_*", missing);
         Check(NativeCore.TargetDetectorDetectTarget, "TargetDetector.DetectTarget", missing);
         Check(NativeCore.RadarGetRadarRange, "Radar.GetRadarRange", missing);
         Check(NativeCore.UnitAwake, "Unit.Awake", missing);

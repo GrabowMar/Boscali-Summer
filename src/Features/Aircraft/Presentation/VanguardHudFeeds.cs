@@ -119,7 +119,7 @@ internal sealed class VanguardScopeGauges
         int ready = drones != null ? drones.Ready : 0;
         if (ready <= 0) return false;
         if (ready != droneKey) { droneKey = ready; droneSub = ready + " UP"; }
-        gauge = new GaugeSpec { Id = "remora", Label = "REMORA", Kind = GaugeKind.Mode, Text = drones.Striking ? "STRIKE" : "SCREEN", Sub = droneSub, Value = 0f, Tone = ScopeTone.Ink, Rank = 48 };
+        gauge = new GaugeSpec { Id = "remora", Label = "DRONES", Kind = GaugeKind.Mode, Text = drones.Striking ? "STRIKE" : "SCREEN", Sub = droneSub, Value = 0f, Tone = ScopeTone.Ink, Rank = 48 };
         return true;
     }
 
@@ -207,7 +207,7 @@ internal static class KestrelHud
     public static void Show(string droneKey, KestrelPhase phase, float stationLeft, string detail)
     {
         if (!HudBus.Bound) return;
-        VanguardHudFeeds.DeclareChannel(Channel, "KESTREL");
+        VanguardHudFeeds.DeclareChannel(Channel, "SAKER");
         VanguardHudFeeds.Acquire( Owner, Channel, droneKey)?.Set(phase == KestrelPhase.Depart ? HudTone.Caution : HudTone.Info,
             KestrelProfile.HudText(phase, stationLeft), phase == KestrelPhase.Transit ? "TO RECON ORBIT"
                 : phase == KestrelPhase.Depart ? "LASER OFF" : detail, stationLeft / KestrelProfile.StationSeconds);
@@ -298,6 +298,12 @@ internal sealed class RemoraHud : MonoBehaviour, ISceneService
         foreach (RemoraView view in RemoraBoard.Views.Values)
         {
             if (view.Launcher != me.persistentID.Id) continue;
+            // Flown as an airframe, its weapon panel counts the rounds; this view only catches up on the way back.
+            if (UnitRegistry.TryGetUnit(new PersistentID { Id = view.Drone }, out Unit unit) && DroneAirframe.FrameOf(unit as Missile) != null)
+            {
+                seen.Remove(view.Drone);
+                continue;
+            }
             bool big = RemoraBoard.IsManta(view.Drone);
             int left = big ? MantaRules.Left(view.Fired) : RemoraArcher.Left(view.Fired);
             ref FlightSummary summary = ref (big ? ref manta : ref remora);

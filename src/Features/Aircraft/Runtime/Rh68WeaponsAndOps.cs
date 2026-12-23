@@ -1084,7 +1084,8 @@ internal sealed class Rh68WeaponBays : MonoBehaviour
 
         state.Step(
             dt,
-            aircraft.speed,
+            // The AI attacks at full throttle, past every door limit: with the limits applied it never fired.
+            aircraft.Player == null ? 0f : aircraft.speed,
             HullIntact,
             NoseIntact,
             wantFlank,

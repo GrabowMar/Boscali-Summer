@@ -73,7 +73,7 @@ internal sealed partial class WingService
             serviceSpeed = Skywell.ServiceSpeed(tanker);
             float clearance = Math.Max(55f, 0.5f * m.Profile.SpanM + Player.maxRadius + 25f);
             passLane = Player.transform.InverseTransformPoint(tanker.transform.position).x < 0f ? -clearance : clearance;
-            return OrderResult.Acked($"#{m.Number} Skywell joining ahead. Fly level below {serviceSpeed:0} m/s");
+            return OrderResult.Acked($"#{m.Number} Skywell joining ahead. Fly level below {UnitConverter.SpeedReading(serviceSpeed)}");
         }
         return OrderResult.Refused(refusal);
     }

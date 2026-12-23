@@ -560,7 +560,7 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
 
         float transitionFloorDeg = ComputeTransitionTiltFloorDeg(forwardSpeed, onGround);
         bool wasHovering = tiltState.Phase == Rh68TiltPhase.VtolHover;
-        tiltState.Step(targetPhase, dt, forwardSpeed, hoverTiltTarget, transitionFloorDeg, powertrain.EvActive, onGround);
+        tiltState.Step(targetPhase, dt, forwardSpeed, hoverTiltTarget, transitionFloorDeg, powertrain.EvActive, onGround, aircraft.Ignition);
 
         if (!manual || targetPhase == Rh68TiltPhase.VtolHover || forwardSpeed >= 138f)
             convertingForward = false;
@@ -642,7 +642,8 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
                 float vy = body != null ? body.linearVelocity.y : 0f;
                 float tfrPitch = Rh68StealthSuiteState.ComputeTfrPitchCommand(
                     aircraft.radarAlt, stealth.TerrainAheadClearanceM, vy);
-                inputs.pitch = Mathf.Lerp(inputs.pitch, tfrPitch, 0.65f);
+                // The command is positive for climb, while positive inputs.pitch is nose down.
+                inputs.pitch = Mathf.Lerp(inputs.pitch, -tfrPitch, 0.65f);
             }
         }
     }

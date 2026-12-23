@@ -251,10 +251,11 @@ internal static class Kr37TurbojetFixedUpdatePatch
     }
 }
 
+// Missiles leave through LaunchMount; WeaponStation.Fire only serves guns and stores with no fire interval.
 [HarmonyPatch]
-internal static class Kr37WeaponStationFirePatch
+internal static class Kr37DorsalLaunchPatch
 {
-    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationFire;
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponStationLaunchMount;
 
     [HarmonyPrepare]
     private static bool Prepare() => TargetMethod() != null;
@@ -264,14 +265,17 @@ internal static class Kr37WeaponStationFirePatch
     {
         try
         {
-            if (__instance == null || !(owner is Aircraft aircraft) || !Kr37Template.Is(aircraft))
+            // Only for the player at the controls: other peers replay a launch its pilot already passed, and the AI
+            // knows nothing of the limits and would silently lose its shots.
+            if (__instance == null || !(owner is Aircraft aircraft) || !aircraft.LocalSim || aircraft.Player == null ||
+                !Kr37Template.Is(aircraft))
                 return true;
             if (__instance.WeaponInfo == null || __instance.WeaponInfo.shortName != "KRD-9")
                 return true;
 
             float soundSpeed = Mathf.Max(295f, LevelInfo.GetSpeedOfSound(aircraft.transform.position.GlobalY()));
             float mach = aircraft.speed / soundSpeed;
-            float gLoad = Vector3.Dot(aircraft.accel - Physics.gravity, aircraft.transform.up) / 9.80665f;
+            float gLoad = Vector3.Dot(aircraft.accel + Vector3.up, aircraft.transform.up); // accel is already in G
             Kr37Propulsion prop = aircraft.GetComponent<Kr37Propulsion>();
             bool hovering = aircraft.IsAutoHoverEnabled() || (prop != null && prop.NozzleAngleDeg >= 65f && aircraft.speed < 45f);
 
@@ -286,7 +290,7 @@ internal static class Kr37WeaponStationFirePatch
         }
         catch (Exception e)
         {
-            PatchGuard.Report(nameof(Kr37WeaponStationFirePatch), e);
+            PatchGuard.Report(nameof(Kr37DorsalLaunchPatch), e);
             return true;
         }
     }
@@ -346,8 +350,8 @@ internal static class Kr37StatusInitializePatch
     }
 }
 
-// With no part tiles the display switches itself off 10 s after spawn, which strands queued audio callouts. Keep it up after a
-// failure report, as stock does after the first part damage (DisplayDamage).
+// The display switches itself off 10 s after spawn, which strands queued audio callouts, and a failure inside an engine
+// need not damage any part. Bring it up on a failure report, as stock does after the first part damage (DisplayDamage).
 [HarmonyPatch(typeof(StatusDisplay), nameof(StatusDisplay.StatusDisplay_OnReportDamage))]
 internal static class Kr37StatusReportPatch
 {
@@ -356,7 +360,7 @@ internal static class Kr37StatusReportPatch
     {
         try
         {
-            if (__instance.statusDisplays.Count == 0 && Kr37Template.Is(__instance.aircraft)) __instance.DisplayDamage();
+            if (Kr37Template.Is(__instance.aircraft)) __instance.DisplayDamage();
         }
         catch (Exception e)
         {

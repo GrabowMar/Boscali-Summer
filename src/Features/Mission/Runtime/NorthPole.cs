@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Mission.Domain;
 using Object = UnityEngine.Object;
 
@@ -410,20 +411,21 @@ internal static class NorthPole
         // High above the pocket: nothing up there to touch the frozen airframe.
         FallenAce.Relocate(aircraft, World(new Vector3(0f, 2600f, 0f)), Quaternion.identity, Vector3.zero);
         Physics.SyncTransforms();
+        // A flown aircraft's parts are scene roots of their own: find them through the damage parts.
         heldBodies.Clear();
-        foreach (Rigidbody body in aircraft.GetComponentsInChildren<Rigidbody>(true))
+        foreach (Rigidbody body in AircraftParts.Find<Rigidbody>(aircraft))
         {
             heldBodies.Add((body, body.isKinematic));
             body.isKinematic = true;
         }
         hiddenRenderers.Clear();
-        foreach (Renderer r in aircraft.GetComponentsInChildren<Renderer>(true))
+        foreach (Renderer r in AircraftParts.Find<Renderer>(aircraft))
         {
             hiddenRenderers.Add((r, r.forceRenderingOff));
             r.forceRenderingOff = true;
         }
         mutedAudio.Clear();
-        foreach (AudioSource source in aircraft.GetComponentsInChildren<AudioSource>(true))
+        foreach (AudioSource source in AircraftParts.Find<AudioSource>(aircraft))
         {
             mutedAudio.Add((source, source.mute));
             source.mute = true;

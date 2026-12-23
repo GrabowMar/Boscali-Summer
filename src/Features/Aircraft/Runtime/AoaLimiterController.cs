@@ -263,8 +263,12 @@ internal sealed class AoaLimiterController : MonoBehaviour, ISceneService
             float sqr = vel.sqrMagnitude;
             if (sqr > 1f)
             {
-                Vector3 dragDir = -vel / Mathf.Sqrt(sqr);
-                aircraft.rb.AddForce(dragDir * sol.InducedDragDecelMps2, ForceMode.Acceleration);
+                Vector3 drag = -vel / Mathf.Sqrt(sqr) * sol.InducedDragDecelMps2;
+                aircraft.rb.AddForce(drag, ForceMode.Acceleration);
+                // A flown jet gives each part its own body: the same deceleration on each slows the whole aircraft.
+                foreach (UnitPart part in aircraft.GetAllParts())
+                    if (part != null && part.rb != null && part.rb != aircraft.rb && !part.IsDetached())
+                        part.rb.AddForce(drag, ForceMode.Acceleration);
             }
         }
 

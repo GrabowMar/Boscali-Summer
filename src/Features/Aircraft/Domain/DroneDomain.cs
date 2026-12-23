@@ -178,7 +178,7 @@ internal static class KestrelProfile
     public const string Name = "MQ-14 Saker";
     public const string ShortName = "MQ-14";
     public const string Description =
-        "Cargo-deployable hunter-killer UCAV. Unfolds after ramp exit to orbit for 12 minutes, spotting and laser-designating ground targets out to 8.5 km while carrying 4 MGR-40 Wasp precision micro-rockets for autonomous or piloted strikes.";
+        "Cargo-deployable hunter-killer UCAV. Unfolds after ramp exit to orbit for 12 minutes, spotting and laser-designating ground targets out to 8.5 km while carrying 4 MGR-40 Wasp precision micro-rockets for autonomous or piloted strikes. Flown by link, it carries AGM-48s in place of the Wasps.";
 
     public const float Mass = 280f;
     public const float Thrust = 1850f;
@@ -256,7 +256,7 @@ internal static class KestrelProfile
         if (phase == KestrelPhase.Transit) return "SAKER INBOUND";
         if (phase == KestrelPhase.Depart) return "SAKER OFF STATION";
         int seconds = Mathf.Clamp(Mathf.CeilToInt(stationLeft), 0, OnStation.Length - 1);
-        return OnStation[seconds] ??= "SAKER ON STATION " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
+        return OnStation[seconds] ??= "SAKER STA " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
     }
 
     public static string HudDetail(int spotted, string lased, int ammo)
@@ -277,7 +277,8 @@ internal static partial class RemoraArcher
     public const string Description =
         "High-agility stealth loyal-wingman CCA fighter drone (18 G, Mach 0.95+ dash, 10 min endurance). " +
         "Carries four AAM-2 radar missiles (26 km / 24 deg), two under the wings and two in the belly bay. " +
-        "Also carries a 220-round 20 mm nose cannon, an internal warhead, 8 flare bursts and 4 radar-jam bursts.";
+        "Also carries a 220-round 20 mm nose cannon, an internal warhead, 8 flare bursts and 4 radar-jam bursts. " +
+        "The cannon fires on autopilot only: flown by link, the Remora has its missiles.";
 
     public const float Mass = 480f;
     public const float Thrust = 6600f;
@@ -375,7 +376,7 @@ internal enum GroundCue : byte { Designated, Shooter, Area }
 internal static class MantaRules
 {
     public const string Description =
-        "Folds onto a single hardpoint. Heavy stealth flying-wing bomber UCAV (12.8 m span, 20 min endurance, 0.015 RCS with bays closed). Dual internal bays carry 4x 250 kg glide bombs and 4x AGM-48 missiles auto-matched to target class; transitions to 22 km passive stealth recon when Winchester.";
+        "Folds onto a single hardpoint. Heavy stealth flying-wing bomber UCAV (12.8 m span, 20 min endurance, 0.015 RCS with bays closed). Dual internal bays carry 4x 250 kg glide bombs and 4x AGM-48 missiles auto-matched to target class; transitions to 22 km passive stealth recon when Winchester. Flown by link, its bays hold AGM-48s only, without glide bombs.";
 
     public const float Scale = 2.3f;
     public const float Length = 8.2f;

@@ -399,7 +399,8 @@ internal static class Kr37Visuals
         }
         if (!string.IsNullOrEmpty(factionName))
         {
-            if (factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0) return Kr37LiveryKind.PalaMatteBlack;
+            if (factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) return Kr37LiveryKind.PalaMatteBlack;
             if (factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) return Kr37LiveryKind.BdfDigitalGrey;
         }

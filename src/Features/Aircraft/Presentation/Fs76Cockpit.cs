@@ -295,12 +295,13 @@ internal static class Fs76Cockpit
             profile.preserveAspect = true;
         }
 
-        // One marker for each set: the bay in the middle, the rails beside it.
+        // One marker for each set: the bay in the middle, the rails beside it. The donor's boxes go.
         for (int i = 0; i < stock.Length; i++)
         {
             foreach (Image image in stock[i].pylonImages)
             {
-                if (i >= 2) { image.gameObject.SetActive(false); continue; }
+                bool mark = profile != null && image.transform.parent == profile.transform;
+                if (i >= 2 || !mark) { image.gameObject.SetActive(false); continue; }
                 image.rectTransform.anchoredPosition = new Vector2(i == Fs76Domain.BaySet ? 0f : 26f, -6f);
                 image.rectTransform.sizeDelta = new Vector2(9f, 8f);
             }
@@ -310,6 +311,7 @@ internal static class Fs76Cockpit
         }
         Array.Resize(ref stock, 2);
         pylons.pylonElementSets = stock;
+        AircraftCockpitUiKit.NumberStations(aircraft.weaponManager != null ? aircraft.weaponManager.hardpointSets : null, stock.Length);
     }
 }
 

@@ -318,19 +318,10 @@ internal sealed partial class VanguardFlight
             DroneOrders.Tactical(missile, out _) != DroneTacticalOrder.RadarDecoy)) RestoreDroneRadarSignature();
         if (pilotInControl)
         {
-            if (!piloted)
-            {
-                piloted = true;
-                DroneOrders.Claim(missile, null);
-                missile.SetTarget(null);
-            }
+            TakeOver();
             TickPilotWeapons();
             if (role == VanguardRole.Scout && scout != null) scout.TickPiloted();
-            if (role == VanguardRole.Drone && Time.timeSinceLevelLoad >= nextEffect)
-            {
-                nextEffect = Time.timeSinceLevelLoad + EffectInterval;
-                Effects();
-            }
+            if (role == VanguardRole.Drone) EffectsWhenDue();
             return;
         }
         if (piloted)
@@ -378,11 +369,33 @@ internal sealed partial class VanguardFlight
             nextPlan = now + PlanInterval;
             Plan(missile.timeSinceSpawn);
         }
-        if (now >= nextEffect)
-        {
-            nextEffect = now + EffectInterval;
-            Effects();
-        }
+        EffectsWhenDue();
+    }
+
+    // Flown as an airframe, the parked missile skips its seeker and Tick with it: keep its eyes, laser and
+    // countermeasures working. It never steers or fires here; the airframe carries the weapons.
+    internal void TickParked()
+    {
+        if (missile.disabled) return;
+        TakeOver();
+        RestoreDroneRadarSignature();
+        if (scout != null) scout.TickPiloted(parked: true);
+        if (role == VanguardRole.Drone) EffectsWhenDue();
+    }
+
+    private void TakeOver()
+    {
+        if (piloted) return;
+        piloted = true;
+        DroneOrders.Claim(missile, null);
+        missile.SetTarget(null);
+    }
+
+    private void EffectsWhenDue()
+    {
+        if (Time.timeSinceLevelLoad < nextEffect) return;
+        nextEffect = Time.timeSinceLevelLoad + EffectInterval;
+        Effects();
     }
 
     public void SlowCheck()
