@@ -474,6 +474,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
                 ? (zoneAffected ? $"Starfall impact · {zoneName} · supply severed" : "Starfall kinetic cluster impact")
                 : (zoneAffected ? $"Orbital impact · {zoneName} · strength reduced" : "Tungsten Rod kinetic impact");
             ops.BroadcastFeedback(pad.Side, zoneAffected ? pad.ActiveTargetZoneId : 0, "Orbit", msg, false);
+            ops.TellJoined(pad.Side, HudTone.Ready, msg);
             ops.MarkDirtyAndSync();
         }
         hasFallingDrop = anyStillFalling;
@@ -777,6 +778,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         ctx.Site.ActiveUntilGameTime = ctx.GameTime + AsatAscentDurationS + ctx.Def.DurationS;
         if (ctx.Side != WarState.LocalSide && !Application.isBatchMode && HudBus.Bound)
             HudBus.Notice("support", HudTone.Warning, "HOSTILE ASAT LAUNCH. INTERCEPT ASCENDING ROCKET", null);
+        byte launching = ctx.Side;
+        ops.TellJoined(s => s != launching, HudTone.Warning, "HOSTILE ASAT LAUNCH. INTERCEPT ASCENDING ROCKET", chime: false);
         causalSentence = $"ASAT interceptor launching from {OpsService.ResolveZoneName(ctx.Site.ZoneId)} ({(int)AsatAscentDurationS}s to orbit)";
         return true;
     }
@@ -901,8 +904,10 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
                 ResolveAscent(f, gameTime, false);
                 if (f.AttackerSide == WarState.LocalSide)
                     ops.BroadcastFeedback(f.AttackerSide, 0, "ASAT", "ASAT interceptor shot down before reaching orbit", isAi: false, HudTone.Caution);
+                ops.TellJoined(f.AttackerSide, HudTone.Caution, "ASAT interceptor shot down before reaching orbit");
                 if (f.EnemySide == WarState.LocalSide && !Application.isBatchMode && HudBus.Bound)
                     HudBus.Notice("support", HudTone.Ready, "Hostile ASAT intercepted, satellite safe", null);
+                ops.TellJoined(f.EnemySide, HudTone.Ready, "Hostile ASAT intercepted, satellite safe", chime: false);
                 ops.MarkDirtyAndSync();
                 continue;
             }
@@ -937,6 +942,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         {
             if (side == WarState.LocalSide)
                 ops.BroadcastFeedback(side, 0, "ASAT", "ASAT-79 reached orbit, no hostile satellite", isAi: false, HudTone.Caution);
+            ops.TellJoined(side, HudTone.Caution, "ASAT-79 reached orbit, no hostile satellite");
             return;
         }
         float denialS = OpsDefinitions.TryGetAction(WarOpsActionId.AsatLaunch, out OpsActionDef def) ? def.DurationS : 45f;
@@ -959,8 +965,10 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             Stat = "space_denial", Op = WarEffectOp.Freeze, Factor = 0f,
             UntilGameTime = gameTime + denialS, Label = "asat_launch",
         });
+        string impact = $"ASAT impact. Hostile satellite destroyed ({(int)denialS}s space denial)";
         if (attackerSide == WarState.LocalSide)
-            ops.BroadcastFeedback(attackerSide, 0, "ASAT", $"ASAT impact. Hostile satellite destroyed ({(int)denialS}s space denial)", isAi: false, HudTone.Ready);
+            ops.BroadcastFeedback(attackerSide, 0, "ASAT", impact, isAi: false, HudTone.Ready);
+        ops.TellJoined(attackerSide, HudTone.Ready, impact);
         ops.MarkDirtyAndSync();
     }
 
@@ -980,7 +988,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
                 orbitAtBySide.Remove(side);
                 ops.SetLaunch(side);
                 sidesInOrbit.Add(side);
-                if (station) ops.BroadcastFeedback(side, 0, "Satellite", "SA-74K payload in orbit, stationary satellite link up", isAi: false, HudTone.Ready);
+                const string inOrbit = "SA-74K payload in orbit, stationary satellite link up";
+                if (station) ops.BroadcastFeedback(side, 0, "Satellite", inOrbit, isAi: false, HudTone.Ready);
+                if (station) ops.TellJoined(side, HudTone.Ready, inOrbit);
             }
             if (!station || ops.HasSiteOfKind(side, WarOpsSiteKind.Satellite) || IsSpaceDenied(side, gameTime)) continue;
             if (sidesInOrbit.Contains(side) || !TryLaunchSatellite(side)) TrySpawnSatelliteForSite(side, 0);
@@ -996,7 +1006,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         if (toOrbit <= 0f) return false;
         orbitAtBySide[side] = Time.time + toOrbit;
         ops.SetLaunch(side, silo.x, silo.z, toOrbit);
-        ops.BroadcastFeedback(side, station.ZoneId, "Satellite", $"SA-74K satellite launch, orbit in {Mathf.CeilToInt(toOrbit)}s", isAi: false, HudTone.Info);
+        string launch = $"SA-74K satellite launch, orbit in {Mathf.CeilToInt(toOrbit)}s";
+        ops.BroadcastFeedback(side, station.ZoneId, "Satellite", launch, isAi: false, HudTone.Info);
+        ops.TellJoined(side, HudTone.Info, launch);
         ops.Logger?.LogInfo($"[Support.Space] SA-74K launch for side-{side} from ({silo.x:F0}, {silo.z:F0})");
         return true;
     }

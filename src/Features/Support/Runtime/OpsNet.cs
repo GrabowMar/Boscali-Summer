@@ -399,6 +399,22 @@ internal sealed class OpsNet : MonoBehaviour, ISceneService
         if (player != null && !string.IsNullOrEmpty(msg)) SendReply(player.Owner, false, msg, tone);
     }
 
+    /// <summary>Host: the same line for every joined player on the sides <paramref name="to"/> picks, but <paramref name="told"/>.</summary>
+    internal void SendSideNotice(Func<byte, bool> to, HudTone tone, string msg, ulong told, bool chime)
+    {
+        if (!GameAccess.IsServer() || string.IsNullOrEmpty(msg)) return;
+        NetworkManagerNuclearOption net = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = net != null ? net.Server : null;
+        if (server == null || !server.Active) return;
+        IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
+        for (int i = 0; i < players.Count; i++)
+        {
+            if (!TryGetPeerSide(players[i], out byte side) || side == 0 || !to(side)) continue;
+            if (told != PlayerIdentity.None && players[i].TryGetPlayer<Player>(out Player p) && PlayerIdentity.Of(p) == told) continue;
+            SendReply(players[i], chime, msg, tone);
+        }
+    }
+
     internal void ReceiveBaseOrder(INetworkPlayer sender, OpsBaseOrderMessage msg)
     {
         if (!GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
