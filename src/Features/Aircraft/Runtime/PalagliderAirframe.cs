@@ -161,6 +161,7 @@ internal static class PalagliderTemplate
         if (root.TryGetComponent(out AeroPart frame))
         {
             frame.criticalPart = true;
+            frame.armorProperties = new ArmorProperties(); // cloth, tubes and a pilot: none of the Cricket's armour
             frame.impactDamage = new ImpactDamage(); // a hard landing still costs nothing
         }
         // Gone, not disabled: a leg switches itself back on at spawn, 0.7 m deep in the runway, and throws the frame into the sky.
