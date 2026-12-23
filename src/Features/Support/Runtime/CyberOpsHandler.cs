@@ -97,6 +97,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
 
             case WarOpsActionId.CommsBlackout:
                 string sectors = ctx.TargetName;
+                var penalised = new HashSet<int>(); // the two sectors can share a group: one readiness penalty each
                 if (ctx.Def.Mode == 1)
                 {
                     if (!WarState.TryGetZone(ctx.ZoneId, out WarZoneView origin) ||
@@ -105,10 +106,10 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
                         causalSentence = "No hostile relay connected to this sector";
                         return false;
                     }
-                    Blackout(ctx, relay.Id, relay.X, relay.Z, OpsOrders.EffectRadiusM(ctx.Def, relay.RadiusM));
+                    Blackout(ctx, relay.Id, relay.X, relay.Z, OpsOrders.EffectRadiusM(ctx.Def, relay.RadiusM), penalised);
                     sectors += " + " + relay.Name;
                 }
-                Blackout(ctx, ctx.ZoneId, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM);
+                Blackout(ctx, ctx.ZoneId, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM, penalised);
                 causalSentence = $"Comms blackout over {sectors} · {(int)MathF.Round(ctx.Def.DurationS)}s";
                 return true;
 
@@ -230,7 +231,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
         lastHudText = string.Empty;
     }
 
-    private static void Blackout(in OpsActionContext ctx, int zoneId, float x, float z, float radius)
+    private static void Blackout(in OpsActionContext ctx, int zoneId, float x, float z, float radius, HashSet<int> penalised = null)
     {
         WarSnapshotView snap = WarState.Snapshot;
         float until = ctx.GameTime + ctx.Def.DurationS;
@@ -256,6 +257,7 @@ internal sealed class CyberOpsHandler : IOpsFamilyHandler
             float dx = g.X - x;
             float dz = g.Z - z;
             if (g.TargetZoneId != zoneId && dx * dx + dz * dz > rSq) continue;
+            if (penalised != null && !penalised.Add(g.Id)) continue;
             WarState.AddOrUpdateEffect(new WarEffectSpec
             {
                 SourceId = ctx.SourceId,
