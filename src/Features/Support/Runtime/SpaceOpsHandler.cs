@@ -559,9 +559,11 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             UntilGameTime = ctx.GameTime + ctx.Def.DurationS, NextRefreshNow = ctx.Now + SweepRefreshIntervalS,
         });
         if (SpaceVisuals.Active != null) SpaceVisuals.Active.TriggerSweepPulse(ctx.TargetX, ctx.TargetZ, radius, moversOnly);
+        // The war spine drops a side's zone effects over its own sector, so no bonus is promised there.
+        bool bonus = WarState.TryGetZone(ctx.ZoneId, out WarZoneView swept) && swept.Owner != ctx.Side;
         return moversOnly
-            ? $"GMTI sweep on {ctx.TargetName}, {revealed} convoy target{(revealed == 1 ? "" : "s")} tagged for strike"
-            : $"Orbital scan over {ctx.TargetName}, {revealed} contact{(revealed == 1 ? "" : "s")} and {samCount} SAM threat{(samCount == 1 ? "" : "s")} revealed (+20% odds)";
+            ? $"GMTI sweep on {ctx.TargetName}, {revealed} convoy target{(revealed == 1 ? "" : "s")} {(bonus ? "tagged for strike" : "tracked")}"
+            : $"Orbital scan over {ctx.TargetName}, {revealed} contact{(revealed == 1 ? "" : "s")} and {samCount} SAM threat{(samCount == 1 ? "" : "s")} revealed{(bonus ? " (+20% odds)" : "")}";
     }
 
     // ---- Passive Orbital Overwatch & Cyber Dazzle ----
