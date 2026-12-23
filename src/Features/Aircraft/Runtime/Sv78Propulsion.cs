@@ -347,10 +347,13 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             RequestMode, stopFold.Phase, forwardSpeed, aircraft.radarAlt, gearDown);
 
         float hoverTiltTarget = Sv78StopFoldState.HoverTiltDeg;
+        bool aiFlown = !local && aircraft.LocalSim && aircraft.Player == null && aircraft.Ignition && !aircraft.IsAutoHoverEnabled();
         if (targetPhase == Sv78StopFoldPhase.VtolHover && stopFold.Phase == Sv78StopFoldPhase.VtolHover && manual)
             hoverTiltTarget = ComputeHoverTiltTarget();
         else if (targetPhase == Sv78StopFoldPhase.VtolHover && forwardSpeed > 40f)
             hoverTiltTarget = BrakeSwivelLimit;
+        else if (aiFlown && inputs != null)
+            hoverTiltTarget = Sv78AutoModeScheduler.AiHoverTiltDeg(aircraft.radarAlt < HoverAlt, inputs.throttle);
         if (targetPhase == Sv78StopFoldPhase.VtolHover && aircraft.IsAutoHoverEnabled() && aircraft.speed > 4f && aircraft.radarAlt > 2f)
             hoverTiltTarget = Mathf.Max(hoverTiltTarget, Mathf.Lerp(Sv78StopFoldState.HoverTiltDeg, BrakeSwivelLimit, Mathf.InverseLerp(4f, 32f, aircraft.speed)));
 
@@ -379,12 +382,12 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         if (inputs != null)
             inputs.customAxis1 = 1f - Mathf.Clamp01(stopFold.TiltDeg / Mathf.Max(1f, propulsion.swivelLimit));
 
-        if (!local)
+        if (local) SyncSwivelLimit(propulsion.swivelLimit);
+        else if (!aircraft.LocalSim)
         {
             propulsion.swivelLimit = remoteSwivelLimit;
             return;
         }
-        SyncSwivelLimit(propulsion.swivelLimit);
 
         if (stopFold.Phase == Sv78StopFoldPhase.VtolHover && aircraft.LocalSim && !aircraft.disabled && aircraft.Ignition)
         {
@@ -428,7 +431,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             collectiveTrim = 0f;
             attitudeTrim = Vector2.zero;
             // DVEPS 35 m AGL Nap-of-Earth Terrain-Following Auto-Hold in high-speed jet cruise!
-            if (stealth != null && stealth.TfrNoe && aircraft.speed >= Sv78StealthSuiteState.TfrMinSpeedMs &&
+            if (local && stealth != null && stealth.TfrNoe && aircraft.speed >= Sv78StealthSuiteState.TfrMinSpeedMs &&
                 aircraft.LocalSim && !aircraft.disabled && aircraft.Ignition && inputs != null && Mathf.Abs(stick.z) < 0.12f)
             {
                 Rigidbody body = aircraft.rb != null ? aircraft.rb : aircraft.CockpitRB();

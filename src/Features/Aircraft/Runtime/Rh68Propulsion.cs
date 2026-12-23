@@ -546,10 +546,13 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
             RequestMode, tiltState.Phase, forwardSpeed, aircraft.radarAlt, gearDown, onGround);
 
         float hoverTiltTarget = Rh68TiltRotorState.HoverTiltDeg;
+        bool aiFlown = !local && aircraft.LocalSim && aircraft.Player == null && aircraft.Ignition && !aircraft.IsAutoHoverEnabled();
         if (targetPhase == Rh68TiltPhase.VtolHover && tiltState.Phase == Rh68TiltPhase.VtolHover && manual)
             hoverTiltTarget = ComputeHoverTiltTarget();
         else if (targetPhase == Rh68TiltPhase.VtolHover && forwardSpeed > 38f)
             hoverTiltTarget = BrakeSwivelLimit;
+        else if (aiFlown && inputs != null)
+            hoverTiltTarget = Sv78AutoModeScheduler.AiHoverTiltDeg(onGround, inputs.throttle);
         if (targetPhase == Rh68TiltPhase.VtolHover && aircraft.IsAutoHoverEnabled() && aircraft.speed > 4f && aircraft.radarAlt > 2f)
             hoverTiltTarget = Mathf.Max(hoverTiltTarget, Mathf.Lerp(Rh68TiltRotorState.HoverTiltDeg, BrakeSwivelLimit, Mathf.InverseLerp(4f, 30f, aircraft.speed)));
 

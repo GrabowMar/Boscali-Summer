@@ -360,6 +360,18 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
         inputs.throttle = collectiveCommand;
     }
 
+    private float aiAxis = 1f, heldAxis = float.NaN;
+
+    // AI pilots fly the fans by the game's nozzle axis alone and put them flat long before the wing carries. Runs after
+    // the AI's autopilot has filtered its inputs and only ever raises the fans. In combat the AI never writes the axis
+    // again, so its own last value is kept apart from the raised one.
+    internal void HoldAiFans()
+    {
+        if (aircraft.disabled || !aircraft.LocalSim || aircraft.Player != null || aircraft.IsAutoHoverEnabled()) return;
+        if (inputs.customAxis1 != heldAxis) aiAxis = inputs.customAxis1;
+        inputs.customAxis1 = heldAxis = Mathf.Min(aiAxis, 1f - PlaneAngle() / propulsion.swivelLimit);
+    }
+
     internal Vector3 SurfaceVelocity(float altitude)
     {
         if (altitude > 18f) return Vector3.zero;
