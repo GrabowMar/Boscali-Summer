@@ -250,7 +250,7 @@ internal sealed class HangarAirfieldPage : HangarPage
         title = Flow.Section(AvIcon.Runway, "Your airfields");
         grid = Flow.Add(new HangarCards(Flow.Content, 1, 76f));
         Console.Ticker.Add(0, AvTickRate.Slow, () => { if (Time.unscaledTime >= next) Refresh(); });
-        Console.Footer.Set("Click an airfield circle or its row to start from there.");
+        Console.Footer.Set("");
     }
 
     public override void Refresh()

@@ -254,8 +254,8 @@ internal sealed partial class StrMfdPanel
         string footer = !canCommand
             ? ReadOnlyFooter(seat, "Read only until you take command.")
             : shortage
-                ? "Resource deficit slowing factory output · Click a resource to highlight its plants."
-                : "Set doctrine, apply an economy preset, or deploy Battle Groups in 1 click.";
+                ? "Resource shortage is slowing the factories"
+                : "";
         SetFooterWithFeedback(footer, shortage ? AvState.Caution : canCommand ? AvState.Ready : AvState.Inert);
     }
 

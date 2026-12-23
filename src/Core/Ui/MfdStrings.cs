@@ -161,7 +161,7 @@ internal static class MfdStrings
         public const string LAlt = "L-ALT";
         public const string LCtrl = "L-CTRL";
         public const string LShift = "L-SHIFT";
-        public const string LabelFarpHereCapEast = "Label: land here, patrol east…";
+        public const string LabelFarpHereCapEast = "Label…";
         public const string Line = "Line";
         public const string LineEmpty = "Line · —";
         public const string LineTip = "Right-drag from the start to the end of the line.";
