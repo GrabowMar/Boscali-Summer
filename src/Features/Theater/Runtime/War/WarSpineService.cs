@@ -1488,12 +1488,15 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         }
         if (killerSide == 0 || !TryFindVictimZone(victim, out Zone z) || z.Owner == killerSide) return;
 
-        bool inOffensive = false;
+        bool inOffensive = false, attackingHere = false;
         for (int i = 0; i < model.Offensives.Count; i++)
         {
             Offensive o = model.Offensives[i];
             if (o.Side == killerSide && (o.Phase == WarOffensivePhase.BuildUp || o.Phase == WarOffensivePhase.Attack) && Array.IndexOf(o.PathZoneIds, z.Id) >= 0)
-            { inOffensive = true; break; }
+            {
+                inOffensive = true;
+                attackingHere |= o.Phase == WarOffensivePhase.Attack && WarGeneralAi.GetCurrentTargetZoneId(model, o) == z.Id;
+            }
         }
         GlobalPosition vpos = victim.GlobalPosition();
         if (inOffensive && killerPlayer != null)
@@ -1504,7 +1507,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             zoneKillPenalties[z.Id] = (MathF.Min(0.45f, prevPen + delta), model.GameTime + 45f);
             model.UpdateZoneMetrics(z.Id, MathF.Max(0.05f, z.Strength - delta), z.Supply);
             if (float.IsFinite(vpos.x) && float.IsFinite(vpos.z)) model.EmitBattleFlare(vpos.x, vpos.z, z.Id, killerSide, 20f);
-            if (HudBus.Bound && killerSide == GetLocalSide()) HudBus.Notice("theater", HudTone.Ready, $"{z.Name} weakened. Front advancing!", null);
+            if (HudBus.Bound && killerSide == GetLocalSide()) HudBus.Notice("theater", HudTone.Ready,
+                attackingHere ? $"Enemy at {z.Name} weakened. Our attack is on it!" : $"Enemy at {z.Name} weakened.", null);
         }
         for (int i = 0; i < model.Contracts.Count; i++)
         {
