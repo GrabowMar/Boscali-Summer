@@ -27,6 +27,8 @@ internal enum UnitControlStateMsgKind : byte
     LeaseReleased = 1,
     LeaseDenied = 2,
     ResetAll = 3,
+    /// <summary>The answer to the requester's own action: status text in PlayerName, radar state in Reason.</summary>
+    ActionResult = 4,
 }
 
 [NetworkMessage]

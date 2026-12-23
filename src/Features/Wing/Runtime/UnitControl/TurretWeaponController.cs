@@ -405,6 +405,21 @@ internal sealed class TurretWeaponController
         return false;
     }
 
+    /// <summary>The unit's own radar as a wire byte: 0 none, 1 standby, 2 active.</summary>
+    internal byte RadarState(uint unitId)
+    {
+        Radar onboard = states.TryGetValue(unitId, out UnitCombatState st) && st.Unit != null ? GetCachedOnboardRadar(st) : null;
+        return onboard == null ? (byte)0 : onboard.activated ? (byte)2 : (byte)1;
+    }
+
+    // The game syncs radar on/off for aircraft only, so a joined pilot's copy takes the host's word.
+    internal void SetRadarState(uint unitId, byte state)
+    {
+        if (state == 0 || !states.TryGetValue(unitId, out UnitCombatState st) || st.Unit == null) return;
+        Radar onboard = GetCachedOnboardRadar(st);
+        if (onboard != null) onboard.activated = state == 2;
+    }
+
     public bool TryTriggerCountermeasures(uint unitId, float now, out string statusMessage)
     {
         statusMessage = string.Empty;

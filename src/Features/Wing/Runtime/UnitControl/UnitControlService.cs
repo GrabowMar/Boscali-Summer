@@ -1355,7 +1355,8 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
                 {
                     if (net != null)
                     {
-                        net.NotifyPeerLeaseState(sender, UnitControlStateMsgKind.LeaseGranted, msg.UnitId, playerId, playerName);
+                        net.NotifyPeerLeaseState(sender, UnitControlStateMsgKind.LeaseGranted, msg.UnitId, playerId, playerName,
+                            Weapons.RadarState(msg.UnitId));
                         net.BroadcastLeaseStateToModdedPeers(UnitControlStateMsgKind.LeaseGranted, msg.UnitId, playerId, playerName, excludePeer: sender);
                     }
                 }
@@ -1374,19 +1375,28 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             case UnitControlNetAction.ToggleDeploy:
             {
                 if (leaseBook.TryGetLeaseByUnit(msg.UnitId, out UnitControlLease lease) && lease.PlayerId == playerId)
-                    Ground.TryToggleDeploy(msg.UnitId, out _, out _);
+                {
+                    Ground.TryToggleDeploy(msg.UnitId, out _, out string status);
+                    Answer(sender, msg.UnitId, status);
+                }
                 break;
             }
             case UnitControlNetAction.ToggleRadar:
             {
                 if (leaseBook.TryGetLeaseByUnit(msg.UnitId, out UnitControlLease lease) && lease.PlayerId == playerId)
-                    Weapons.TryToggleRadarEmcon(msg.UnitId, out _, out _);
+                {
+                    Weapons.TryToggleRadarEmcon(msg.UnitId, out _, out string status);
+                    Answer(sender, msg.UnitId, status);
+                }
                 break;
             }
             case UnitControlNetAction.DeployCargo:
             {
                 if (leaseBook.TryGetLeaseByUnit(msg.UnitId, out UnitControlLease lease) && lease.PlayerId == playerId)
-                    Ships.TryDeployCargo(msg.UnitId, out _);
+                {
+                    Ships.TryDeployCargo(msg.UnitId, out string status);
+                    Answer(sender, msg.UnitId, status);
+                }
                 break;
             }
             case UnitControlNetAction.SetFireControlTarget:
@@ -1414,10 +1424,20 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             case UnitControlNetAction.TriggerCountermeasure:
             {
                 if (leaseBook.TryGetLeaseByUnit(msg.UnitId, out UnitControlLease lease) && lease.PlayerId == playerId)
-                    Weapons.TryTriggerCountermeasures(msg.UnitId, Time.timeSinceLevelLoad, out _);
+                {
+                    if (Weapons.TryTriggerCountermeasures(msg.UnitId, Time.timeSinceLevelLoad, out string status))
+                        Answer(sender, msg.UnitId, status);
+                }
                 break;
             }
         }
+    }
+
+    // A joined pilot's action answers like the host's own: the status line, and the radar lamp.
+    private void Answer(INetworkPlayer sender, uint unitId, string status)
+    {
+        if (net != null)
+            net.NotifyPeerLeaseState(sender, UnitControlStateMsgKind.ActionResult, unitId, 0, status, Weapons.RadarState(unitId));
     }
 
     public void HandleServerNetInput(
@@ -1465,7 +1485,16 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             case UnitControlStateMsgKind.LeaseGranted:
                 remoteMirrorPossessors[msg.UnitId] = msg.PlayerName ?? string.Empty;
                 if (msg.UnitId == localControlledId)
+                {
                     localLeaseConfirmed = true;
+                    Weapons.SetRadarState(msg.UnitId, msg.Reason);
+                }
+                break;
+
+            case UnitControlStateMsgKind.ActionResult:
+                if (msg.UnitId != localControlledId) break;
+                Weapons.SetRadarState(msg.UnitId, msg.Reason);
+                if (!string.IsNullOrEmpty(msg.PlayerName)) ShowStatusBanner(msg.PlayerName, 2.0f);
                 break;
 
             case UnitControlStateMsgKind.LeaseReleased:
