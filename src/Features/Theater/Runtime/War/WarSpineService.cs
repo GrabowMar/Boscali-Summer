@@ -693,7 +693,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 break;
             case 3:
                 commands.SeatsClosed = !living;
-                if (living) supplyLogistics.Tick(model, sideMap, tickNow, routeScheduler);
+                if (living) supplyLogistics.Tick(model, sideMap, tickNow, PayAcceptedContract, routeScheduler);
                 break;
             case 4:
                 if (steerer == null) unitInputs.Clear();
