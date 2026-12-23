@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using BoscaliSummer.Core.Diagnostics;
@@ -27,6 +28,25 @@ internal static class MountedTroopsFirePatch
                 controller.DeployFromWeaponStation(aircraft, __instance, weaponStation, target, aimpoint);
         }
         catch (Exception e) { PatchGuard.Report("UrbanCombat.MountedTroopsFire", e); }
+    }
+}
+
+[HarmonyPatch]
+internal static class TroopRearmPatch
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        yield return GameRefs.NativeCore.UnitRpcRearm;
+        yield return GameRefs.NativeCore.UnitRearmReceived;
+    }
+
+    private static bool Prepare() => GameRefs.NativeCore.UnitRpcRearm != null && GameRefs.NativeCore.UnitRearmReceived != null;
+
+    // A host runs both targets; the second finds the squad full.
+    private static void Postfix(Unit __instance)
+    {
+        try { AirAssaultController.RefillOnRearm(__instance); }
+        catch (Exception e) { PatchGuard.Report("UrbanCombat.TroopRearm", e); }
     }
 }
 

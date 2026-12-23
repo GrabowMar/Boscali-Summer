@@ -1390,9 +1390,10 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             if (troops.captureActive) aircraft.ModifyCaptureStrength(-count);
         }
 
+        // forceRenderingOff, not enabled: the SV-78 and CH-56 mounts keep their donor soldiers disabled, and a refill must not show them.
         if (troops.ammo == 0)
             foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
-                renderer.enabled = false;
+                renderer.forceRenderingOff = true;
         station?.AccountAmmo();
     }
 
@@ -1409,8 +1410,25 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             if (troops.captureActive) aircraft.ModifyCaptureStrength(count);
         }
         foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
-            renderer.enabled = true;
+            renderer.forceRenderingOff = false;
         troops.weaponStation?.AccountAmmo();
+    }
+
+    // MountedTroops has no Rearm of its own, so a rearm on the ground puts the squad back here.
+    internal static void RefillOnRearm(Unit unit)
+    {
+        // The game rearms on the ground only; an airborne rearm (SKYWELL) must not board troops.
+        if (!(unit is Aircraft aircraft) || aircraft.radarAlt > 1f) return;
+        foreach (WeaponStation station in aircraft.weaponStations)
+            foreach (Weapon weapon in station.Weapons)
+            {
+                if (!(weapon is MountedTroops troops) || troops == null || !troops.IsAttached()) continue;
+                WeaponMount mount = CargoStationRead.Mount(troops);
+                MountedTroops full = mount != null && mount.prefab != null ? mount.prefab.GetComponentInChildren<MountedTroops>(true) : null;
+                if (full == null || troops.ammo >= (int)full.captureStrength) continue;
+                RefillTroops(aircraft, troops, (int)full.captureStrength - troops.ammo);
+                station.Updated();
+            }
     }
 
     private static Vector3 ComputeCargoDropExitPosition(Aircraft aircraft, int dropCount)
