@@ -12,6 +12,29 @@ internal static class MapCodecTests
     {
         TestRunner.BeginSuite("22. Map & Relief Lossless Codecs");
 
+        TestRunner.Run("A ring train stands at its stops, never jumps and is back after a lap", () =>
+        {
+            TestRunner.Assert(MapMotion.Turned(0, 1440, 12) == 0f && MapMotion.Turned(19.9, 1440, 12) == 0f, "it stands at the first stop");
+            TestRunner.Assert(Math.Abs(MapMotion.Turned(5 * 120 + 10, 1440, 12) - 150f) < .001f, "ten minutes on it stands at the sixth");
+            TestRunner.Assert(Math.Abs(MapMotion.Turned(1440 * 7 + 10, 1440, 12)) < .001f, "after seven laps it stands where it began");
+            TestRunner.Assert(Math.Abs(MapMotion.Turned(237.6 / 4, -237.6f, 0) - 270f) < .001f, "a lap below 0 runs the other way");
+            foreach (var (lap, stops) in new[] { (1440f, 12), (-1440f, 12), (-237.6f, 0) })
+                for (double t = 0; t < 1500; t += .02)
+                {
+                    float step = Math.Abs(MapMotion.Turned(t + .02, lap, stops) - MapMotion.Turned(t, lap, stops));
+                    TestRunner.Assert(Math.Min(step, 360 - step) < .0305f, "no more than 500 km/h at " + t);   // .0303 degrees of a ring of 5,250 m in 20 ms
+                }
+        });
+
+        TestRunner.Run("A goods train comes out again at the start of its line, a lift goes there and back", () =>
+        {
+            TestRunner.Assert(MapMotion.Along(0, 36, 16800, -54, false) == 16746f, "the last wagon is still in the shed at the end");
+            TestRunner.Assert(Math.Abs(MapMotion.Along(100, 36, 16800, 1500, false) - 5100f) < .01f, "100 s at 36 m/s");
+            TestRunner.Assert(MapMotion.Along(0, 14, 630, 0, true) == 0f && Math.Abs(MapMotion.Along(45, 14, 630, 0, true) - 630f) < .01f && Math.Abs(MapMotion.Along(90, 14, 630, 0, true)) < .01f, "up in 45 s, down in 45 s");
+            for (double t = 0; t < 200; t += .02)
+                TestRunner.Assert(Math.Abs(MapMotion.Along(t + .02, 14, 630, 400, true) - MapMotion.Along(t, 14, 630, 400, true)) < 1.5f * 14 * .02f + .001f, "a lift never jumps at " + t);
+        });
+
         TestRunner.Run("MapHeightCodec BSHG round-trips R16 edges, wraparound and ridges bit-exact", () =>
         {
             const int res = 64;

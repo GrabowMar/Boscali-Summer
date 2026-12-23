@@ -15,6 +15,7 @@ internal static class MapBuilt
         GameObject built = Object.Instantiate(prefab, root, false);
         built.name = "Built";
         foreach (Transform part in built.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = PhysicsLayers.Statics;
+        built.AddComponent<MapMoves>();
         MapCatalog.Log?.LogInfo("[Maps] structures attached: " + built.transform.childCount + " parts");
     }
 }
