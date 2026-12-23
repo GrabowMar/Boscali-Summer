@@ -346,7 +346,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
             else { career.Player = player; career.Restored = false; return career; }
         }
         if (careers.Count >= AceCareer.MaximumPlayers) return null;
-        if (war == 0) war = UnityEngine.Random.Range(1, int.MaxValue);
+        if (war == 0) war = FreshSeed();
         career = new Career(generation, origin) { Player = player, Hq = player.HQ };
         GeneratePilot(career);
         careers.Add(id, career);
@@ -355,13 +355,16 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         return career;
     }
 
+    // Not UnityEngine.Random: every map load reseeds it with a constant (TerrainScatter), so it would deal the same pilot again.
+    private static int FreshSeed() => (Guid.NewGuid().GetHashCode() & int.MaxValue) | 1;
+
     // A new random pilot, everything from one fresh seed, under a callsign nobody else flies or has saved here.
     private void GeneratePilot(Career career)
     {
         career.Saved = false;
         for (int attempt = 0; attempt < 16; attempt++)
         {
-            if (!WingRosterState.TryCreatePilot(UnityEngine.Random.Range(1, int.MaxValue), out career.Name, out career.Callsign,
+            if (!WingRosterState.TryCreatePilot(FreshSeed(), out career.Name, out career.Callsign,
                 out career.Background, out career.Persona))
             { career.Name = "Pilot generator unavailable"; career.Callsign = "--"; career.Background = WingRosterState.SquadUnavailableReason; return; }
             if (!PlayerCallsign(career.Callsign, career) && !WingPilotRoster.ContainsCallsign(career.Callsign) &&
