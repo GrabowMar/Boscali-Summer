@@ -233,6 +233,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Ch56SwashRotorCheckCollisionsPatch),
                 typeof(Fs76SetComplexPhysicsPatch),
                 typeof(Fs76SpawnWeaponsPatch),
+                typeof(Fs76BayLaunchPatch),
                 typeof(Fs76LiveryPatch),
             };
 
