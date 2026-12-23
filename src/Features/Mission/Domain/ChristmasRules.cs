@@ -69,7 +69,10 @@ internal static class ChristmasRules
     public static bool SleighDown(float hull) => hull <= SleighDownHull;
 
     public static int ElvesInRound(int round) => round < 1 ? 0 : round <= ContainRound ? Written[round - 1].Elves
-        : Math.Min(6 + 4 * (round - 1) + round * round / 4, 240);
+        : Math.Min(6 + 4 * (Endless(round) - 1) + Endless(round) * Endless(round) / 4, 240);
+
+    // The endless rounds count on from the old finale, so the first one after this finale is no jump.
+    private static int Endless(int round) => round - (ContainRound - OldContainRound);
 
     // Any hit takes one off; splash from the 30 mm HE rounds counts, so crowds go down together.
     public static int ElfHits(int round) => 1 + Math.Max(0, round - 1) / 3;
@@ -80,7 +83,7 @@ internal static class ChristmasRules
     public static float ElfBite(int round) => 1.5f + 0.2f * round;
 
     public static int BombersInRound(int round) => round < 1 ? 0 : round <= ContainRound ? Written[round - 1].Bombers
-        : Math.Min((round - 2) / 2, ElvesInRound(round) / 4);
+        : Math.Min((Endless(round) - 2) / 2, ElvesInRound(round) / 4);
 
     // The elves come up out of the snow all round the mech.
     public static bool Surrounded(int round) => round == 7;
@@ -88,12 +91,12 @@ internal static class ChristmasRules
     // Throwers stop at ThrowRange and lob an ornament every ThrowSeconds; one landing within OrnamentRadius of the mech hurts.
     public const float ThrowRange = 32f, ThrowSeconds = 3.5f, OrnamentFlight = 1.3f, OrnamentRadius = 4f, OrnamentHit = 4f;
     public static int ThrowersInRound(int round) => round < 1 ? 0 : round <= ContainRound ? Written[round - 1].Throwers
-        : Math.Min(round, ElvesInRound(round) / 5);
+        : Math.Min(Endless(round), ElvesInRound(round) / 5);
 
     // Brutes are big, slow and can't be stomped; each hammer blow at the mech's legs takes BruteBlow.
     public const float BruteScale = 1.9f, BruteBlow = 6f, BruteSpeedShare = 0.65f;
     public static int BrutesInRound(int round) => round < 1 ? 0 : round <= ContainRound ? Written[round - 1].Brutes
-        : Math.Min(1 + (round - 3) / 2, 8);
+        : Math.Min(1 + (Endless(round) - 3) / 2, 8);
     public static int BruteHits(int round) => 10 + 2 * Math.Max(1, round);
 
     // A shot bomber still bursts: the mech takes this share of the blast when it was within BomberShotRadius.
@@ -149,7 +152,8 @@ internal static class ChristmasRules
         if (wantHealth && wantAmmo) return Shortest(health, ammo);
         if (wantHealth) return PickupKind.Health;
         if (wantAmmo) return PickupKind.Ammo;
-        return brute || roll < DropChance ? Shortest(health, ammo) : (PickupKind?)null;
+        if (!brute && roll >= DropChance) return null;
+        return healthWaiting ? PickupKind.Ammo : Shortest(health, ammo);
     }
 
     // As a break starts one pickup lies ready (the shorter); the other too unless the mech is nearly full of it.

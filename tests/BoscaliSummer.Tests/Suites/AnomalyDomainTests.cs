@@ -181,8 +181,8 @@ internal static class AnomalyDomainTests
             int before = 0;
             for (int r = 1; r <= 5; r++) before += ChristmasRules.ElvesInRound(r);
             TestRunner.Assert(before <= 6 + 11 + 16 + 22 + 28, "rounds 1 to 5 send no more elves than they did before (" + before + ")");
-            TestRunner.Assert(ChristmasRules.ElvesInRound(ChristmasRules.ContainRound + 1) == 58 && ChristmasRules.BombersInRound(9) == 3,
-                "the endless rounds keep their old numbers");
+            TestRunner.Assert(ChristmasRules.ElvesInRound(ChristmasRules.ContainRound + 1) == 35 && ChristmasRules.BombersInRound(9) == 2,
+                "the endless rounds go on where the old finale left off");
         });
 
         TestRunner.Run("ChristmasRules: pickups answer what the mech is short of", () =>
@@ -196,6 +196,7 @@ internal static class AnomalyDomainTests
             TestRunner.AssertEqual(PickupKind.Health, ChristmasRules.Drop(false, .1f, .2f, false, false, .99).GetValueOrDefault(), "both low: the shorter");
             TestRunner.AssertEqual(PickupKind.Ammo, ChristmasRules.Drop(false, .1f, .2f, true, false, .99).GetValueOrDefault(), "health waiting: the other");
             TestRunner.Assert(ChristmasRules.Drop(false, .1f, .9f, true, false, .99) == null, "a waiting health pickup is enough");
+            TestRunner.AssertEqual(PickupKind.Ammo, ChristmasRules.Drop(true, .1f, .9f, true, false, .99).GetValueOrDefault(), "not even brutes leave one health after another");
             TestRunner.Assert(ChristmasRules.SecondReady(.5f, .2f) && !ChristmasRules.SecondReady(.2f, .95f), "the second ready pickup only when not nearly full");
             TestRunner.Assert(ChristmasRules.FreeRearm < 1f && ChristmasRules.RoundRepair < 15f && ChristmasRules.DryShare < ChristmasRules.LowShare,
                 "the free supply is smaller, and the last-resort crate comes before the guns are empty");

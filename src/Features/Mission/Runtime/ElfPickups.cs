@@ -26,8 +26,6 @@ internal static class ElfPickups
     internal static int Collected { get; private set; }
     internal static int Count => list.Count;
 
-    internal static bool Waiting(PickupKind kind) => Near(kind, Vector3.zero, float.PositiveInfinity);
-
     // Whether one of this kind lies within so many metres of a point, measured flat.
     internal static bool Near(PickupKind kind, Vector3 at, float within)
     {

@@ -995,8 +995,10 @@ internal static class ElfSwarm
     {
         Unit mech = lastMech;
         if (mech == null || mech.disabled) return;
+        Vector3 near = mech.transform.position; // one lying at the far huts helps nobody
         PickupKind? kind = ChristmasRules.Drop(brute, Integrity / ChristmasRules.MechIntegrity, GunShare(mech),
-            ElfPickups.Waiting(PickupKind.Health) || now - lastHealthDrop < ChristmasRules.HealthDropRest, ElfPickups.Waiting(PickupKind.Ammo), rng.NextDouble());
+            ElfPickups.Near(PickupKind.Health, near, CrateReach) || now - lastHealthDrop < ChristmasRules.HealthDropRest,
+            ElfPickups.Near(PickupKind.Ammo, near, CrateReach), rng.NextDouble());
         if (kind == null) return;
         if (kind == PickupKind.Health) lastHealthDrop = now;
         ElfPickups.Drop(kind.Value, at, mech.transform.position, now);
