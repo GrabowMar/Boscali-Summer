@@ -8,7 +8,7 @@ namespace BoscaliSummer.Features.World.Runtime;
 
 internal sealed class MapTerrainCull : IDisposable
 {
-    internal const int VisibleCap = 16384, WorkCap = 65536, Budget = 1800;
+    internal const int VisibleCap = 16384, WorkCap = 65536, Budget = 3000;   // with what only throws a shadow into the picture: up to 80 % more than one sees
     private static readonly int StateId = Shader.PropertyToID("_State"), DispatchId = Shader.PropertyToID("_Dispatch"),
         ArgsId = Shader.PropertyToID("_Args"), WorkInId = Shader.PropertyToID("_WorkIn"), WorkOutId = Shader.PropertyToID("_WorkOut"),
         VisibleId = Shader.PropertyToID("_Visible"), SplitId = Shader.PropertyToID("_Split"), LodMapId = Shader.PropertyToID("_LodMap"),
@@ -26,7 +26,6 @@ internal sealed class MapTerrainCull : IDisposable
     private readonly Vector4[] planeVectors = new Vector4[6];
     private readonly Action<AsyncGPUReadbackRequest> feedbackHandler;
     private readonly bool isReflection;
-    private readonly MapTerrainCull casters;   // the same ground once more for the shadow passes, only as far as shadows go
     private RenderParams render;
     internal readonly Camera Camera;
     internal int LastFrame;
@@ -34,7 +33,7 @@ internal sealed class MapTerrainCull : IDisposable
     internal int Visible = -1, Overflow, Frames;
     internal double CullMs, CullMaxMs;
 
-    internal MapTerrainCull(MapTerrain terrain, Camera camera, Material material, bool shadowsOnly = false)
+    internal MapTerrainCull(MapTerrain terrain, Camera camera, Material material)
     {
         this.terrain = terrain;
         Camera = camera;
@@ -61,11 +60,10 @@ internal sealed class MapTerrainCull : IDisposable
             camera = camera,
             layer = PhysicsLayers.Statics,
             renderingLayerMask = 3,
-            shadowCastingMode = shadowsOnly ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off,
+            shadowCastingMode = isReflection ? ShadowCastingMode.Off : ShadowCastingMode.On,
             receiveShadows = true,
             matProps = props,
         };
-        if (!isReflection && !shadowsOnly) casters = new MapTerrainCull(terrain, camera, material, true);
     }
 
     internal void Cull(ScriptableRenderContext context, Vector3 origin, Vector3 sun, float shadowDistance)
@@ -73,14 +71,12 @@ internal sealed class MapTerrainCull : IDisposable
         ComputeShader cs = terrain.Kernels;
         Vector3 camera = Camera.transform.position - origin;
         GeometryUtility.CalculateFrustumPlanes(Camera, planes);
-        if (render.shadowCastingMode == ShadowCastingMode.ShadowsOnly)
-            planes[5] = new Plane(-Camera.transform.forward, Camera.transform.position + Camera.transform.forward * shadowDistance);
         for (int i = 0; i < 6; i++)
         {
             Vector3 n = planes[i].normal;
             planeVectors[i] = new Vector4(n.x, n.y, n.z, planes[i].distance + Vector3.Dot(n, origin));
         }
-        float sinSun = render.shadowCastingMode == ShadowCastingMode.Off ? 0f : -sun.y;   // what only throws a shadow into the picture is not drawn in it
+        float sinSun = -sun.y;
         float splitK = TerrainQuadtree.SplitFactor(Camera.pixelHeight, Camera.fieldOfView, PixelError);
 
         commands.Clear();
@@ -127,23 +123,16 @@ internal sealed class MapTerrainCull : IDisposable
         commands.SetComputeBufferParam(cs, k, LodMapId, lodMap);
         commands.SetComputeBufferParam(cs, k, SeamsId, seams);
         commands.DispatchCompute(cs, k, dispatch, 12);
-        if (casters != null) commands.RequestAsyncReadback(state, feedbackHandler);
+        if (!isReflection) commands.RequestAsyncReadback(state, feedbackHandler);
         context.ExecuteCommandBuffer(commands);
 
         render.matProps.SetVector(OriginId, origin);
         render.matProps.SetVector(CullCameraId, new Vector4(camera.x, camera.y, camera.z, shadowDistance));
         render.worldBounds = new Bounds(origin + new Vector3(0f, terrain.MidHeight, 0f),
             new Vector3(terrain.MapMetres, terrain.HeightExtent, terrain.MapMetres));
-        if (casters == null) return;
-        casters.PixelError = PixelError;   // the shadow of the very triangles that are drawn
-        casters.Cull(context, origin, sun, shadowDistance);
     }
 
-    internal void Draw()
-    {
-        Graphics.RenderPrimitivesIndexedIndirect(in render, MeshTopology.Triangles, terrain.Indices, args);
-        casters?.Draw();
-    }
+    internal void Draw() => Graphics.RenderPrimitivesIndexedIndirect(in render, MeshTopology.Triangles, terrain.Indices, args);
 
     private void Feedback(AsyncGPUReadbackRequest request)
     {
@@ -160,7 +149,6 @@ internal sealed class MapTerrainCull : IDisposable
 
     public void Dispose()
     {
-        casters?.Dispose();
         commands.Dispose();
         foreach (GraphicsBuffer buffer in new[] { state, dispatch, args, workA, workB, visible, split, lodMap, seams }) buffer?.Dispose();
     }
