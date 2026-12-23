@@ -19,6 +19,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
     private const float SiloSetbackM = 28000f, SiloEdgeMarginM = 3000f, SiloStepBackM = 2500f;
     private const float AiRepositionIntervalS = 50f, AiHysteresisMarginM = 5000f;
     private const int MaxRevealPerPass = 48;
+    private const float DazzleNoticeGapS = 90f; // jamming flickers as trucks come and go
 
     private static readonly string[] PreferredAsatDonorKeys = { "CruiseMissile", "AGM_heavy", "SAM_Radar1" };
 
@@ -28,6 +29,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         public byte Tier;
         public float NextPassiveScanAt;
         public float NextAiMoveAt;
+        public float NextDazzleNoticeAt;
     }
 
     private sealed class ActiveSweep
@@ -593,6 +595,11 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             bool isDazzled = rt.Orbit.IsDazzled(gameTime);
             if (isDazzled != wasDazzled || (isDazzled && MathF.Abs(rt.Orbit.DazzledUntil - prevDazzledUntil) > 1.5f))
                 ops.MarkDirtyAndSync();
+            if (isDazzled && !wasDazzled && side == WarState.LocalSide && gameTime >= rt.NextDazzleNoticeAt)
+            {
+                rt.NextDazzleNoticeAt = gameTime + DazzleNoticeGapS;
+                ops.BroadcastFeedback(side, 0, null, "Our satellite is jammed, coverage halved", isAi: false, HudTone.Caution);
+            }
 
             if (burning || gameTime < rt.NextPassiveScanAt) continue;
             rt.NextPassiveScanAt = gameTime + (isDazzled ? OpsOrbit.DazzledScanIntervalS : OpsOrbit.PassiveScanIntervalS);
