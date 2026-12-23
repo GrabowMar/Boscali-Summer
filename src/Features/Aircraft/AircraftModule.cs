@@ -198,7 +198,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Kr37SwivelDuctFixedUpdatePatch),
                 typeof(Kr37TakeoffButtonPatch),
                 typeof(Kr37TurbojetFixedUpdatePatch),
-                typeof(Kr37WeaponStationFirePatch),
+                typeof(Kr37DorsalLaunchPatch),
                 typeof(Kr37MissileFixedUpdatePatch),
                 typeof(Kr37StatusInitializePatch),
                 typeof(PartDamageMarksPatch),
