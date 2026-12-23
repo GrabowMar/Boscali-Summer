@@ -553,14 +553,16 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             if (r.Alive && r.Kind != WarOpsSiteKind.Satellite) // both ends work an orbit out for themselves
                 hash = HashCode.Combine(hash, r.Id, (int)(r.X / 100f), (int)(r.Z / 100f), (int)(r.Health01 * 20f));
         }
-        if (serverBases.Count > 0)
-            foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
-            {
-                byte side = SideOf(hq);
-                if (side == 0) continue;
-                for (int i = 0; i < serverBases.Count; i++)
-                    if (serverBases[i].Side != side && IsTrackedBy(hq, serverBases[i])) hash = HashCode.Combine(hash, side, serverBases[i].Id);
-            }
+        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+        {
+            byte side = SideOf(hq);
+            if (side == 0) continue;
+            // A player taking this side may find a ledger that has not moved, so nothing else would send it.
+            for (int i = 0; hq.factionPlayers != null && i < hq.factionPlayers.Count; i++)
+                hash = HashCode.Combine(hash, side, PlayerIdentity.Of(hq.factionPlayers[i].Player));
+            for (int i = 0; i < serverBases.Count; i++)
+                if (serverBases[i].Side != side && IsTrackedBy(hq, serverBases[i])) hash = HashCode.Combine(hash, side, serverBases[i].Id);
+        }
         if (hash == pictureHash) return false;
         pictureHash = hash;
         return true;
