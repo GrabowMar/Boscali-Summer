@@ -110,7 +110,7 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 - Autoland no longer leaves your screen stuck in a grey-out.
 - A donation the server refuses is no longer reported as sent.
 - Primeva's KR-37, CB-43 and SV-78 wear their side's paint.
-- FOB trucks stop on their pads now; many used to roll past and jump back.
+- Most FOB trucks now stop on their pads; before, many rolled past and jumped back.
 
 ### Known issues
 
