@@ -169,7 +169,6 @@ namespace BoscaliSummer.Core.Ui
             BuildSystems(systems.Left);
             BuildSide(systems.Right, title);
             systems.SetShown(false);
-            window.Footer.Set(MfdStrings.Mission.DeployHint);
             RefreshCells();
             window.Show();
             MissionProfile.Changed -= OnProfileChanged;
@@ -217,8 +216,8 @@ namespace BoscaliSummer.Core.Ui
             infoHead = info.Flow.Add(new InfoHead(info.Flow.Content));
             infoBody = info.Flow.Add(new AvNote(info.Flow.Content));
             infoEffect = info.Flow.Add(new AvNote(info.Flow.Content, AvTextRole.DataSmall));
-            infoHead.Set(AvIcon.InfoCircle, title, MfdStrings.Mission.HoverASystem, false);
-            infoBody.Set(MfdStrings.Mission.HoverAnySystemOnTheLeftTo);
+            infoHead.Set(AvIcon.InfoCircle, title, "", false);
+            infoBody.Set("");
             infoEffect.Set("");
 
             bool promptKeys = false;
@@ -259,7 +258,7 @@ namespace BoscaliSummer.Core.Ui
             bool on = !off.Contains(id);
             infoHead.Set(icon, title, on ? MfdStrings.Mission.OnInThisMission : MfdStrings.Mission.OffInThisMission, on);
             bool battlefield = MissionProfile.IsBattlefield(id);
-            infoBody.Set(info + (battlefield ? " Switched on mid-mission, it joins the fight under way." : "") + Links(id));
+            infoBody.Set(info + Links(id));
             infoEffect.Set(battlefield ? MfdStrings.Mission.ChangesTheMission : MfdStrings.Mission.LeavesTheMissionAlone,
                 battlefield ? AvState.Caution : AvState.Ready);
         }

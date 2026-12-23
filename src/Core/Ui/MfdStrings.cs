@@ -768,8 +768,6 @@ internal static class MfdStrings
         public const string HostReportStalePositionWithheld = "HOST REPORT STALE / POSITION WITHHELD";
         public const string HostReportStaleTaskPositionIsWithheld = "HOST REPORT STALE\nTask position is withheld.";
         public const string HostReportUnavailableJobActionsAreDisabled = "Host report unavailable. Job actions are disabled.";
-        public const string HoverASystem = "HOVER A SYSTEM";
-        public const string HoverAnySystemOnTheLeftTo = "Hover any system on the left to read what it does and whether it changes the mission.";
         public const string HumanPlayersGetHangarSlotsAheadOf = "Human players get hangar slots ahead of the AI.";
         public const string Immersion = "IMMERSION";
         public const string LeadObjective = "Lead objective";
@@ -878,12 +876,8 @@ internal static class MfdStrings
         public const string Aircraft = "AIRCRAFT";
         public const string AiFleetsTakeNavalTasks = "AI fleets take naval tasks: patrol the sea lanes, screen the coast, support the fight ashore or withdraw.";
         public const string CyberFiresSofSpace = "Cyber, fires, SOF, space";
-        public const string DeployHint = "Tab / Enter: navigate";
-        public const string QuickTitle = "How much of Boscali Summer?";
         public const string EverythingOn = "EVERYTHING ON";
-        public const string EverythingOnHelp = "Every system, including the ones that change the mission: a commanded war, fortified towns, weather, events and more.";
         public const string FlyingExtrasOnly = "JUST THE FLYING EXTRAS";
-        public const string FlyingExtrasOnlyHelp = "Cockpit, autopilot, radio, wingmen, new weapons and the Skylark. The battle itself stays as the base game made it.";
         public const string ChooseSystems = "CHOOSE SYSTEMS";
         public const string FleetsWorkTheSeaLanes = "Fleets work the sea lanes";
         public const string Gigafly = "GIGAFLY";
@@ -894,7 +888,6 @@ internal static class MfdStrings
         public const string OpsLaunchedFromSitesYourSideHolds = "OPS: cyber, fires, special forces and space operations, launched from sites your side holds.";
         public const string QuadFanVtolScout = "Quad-fan VTOL scout";
         public const string Skylark = "SKYLARK";
-        public const string SystemsHint = "Changes apply on APPLY or DEPLOY. Esc: back.";
         public const string ObjectiveLabel = "OBJECTIVE";
         // Each side's national motto, carried on its poster's banner (world bible: boscali-republic.md, primeva-pala.md).
         public const string MottoBoscali = "LIBRE · LOI · BOSC";
@@ -1107,7 +1100,7 @@ internal static class MfdStrings
         public const string Cancel = "CANCEL";
         public const string RightClickNewGroundForTheWholeBase = "Right-click new ground for the whole base";
         public const string RightClickOpenLevelGroundInYourTerritory = "Right-click level friendly ground at least 2.5 km from airfields";
-        public const string PlaceFobHint = "Forward base (FOB): select PLACE FOB, then right-click friendly ground 2.5 km or more from airfields";
+        public const string PlaceFobHint = "Select PLACE FOB, then right-click friendly ground 2.5 km or more from airfields";
         public const string PackedUpDrivingToNewGround = "Packed up, driving to new ground";
         public const string EveryModuleLost = "Every module was lost. Rebuild them below.";
         public const string RightClickAZoneOnTheMap = "Right-click a zone on the map";
@@ -1116,7 +1109,7 @@ internal static class MfdStrings
         public const string RightClickAnotherZone = " · right-click another zone";
         public const string FooterPlaceFob = "Place FOB · right-click open, level ground in your territory · Esc cancels";
         public const string FooterMoveFob = "Move FOB · right-click new ground for the whole base · Esc cancels";
-        public const string FooterNoFob = "Start a forward base (FOB): press PLACE FOB, then right-click open ground";
+        public const string FooterNoFob = "Press PLACE FOB, then right-click open ground on the map";
         public const string FooterSettingUp = "Trucks are driving in · order more modules below while you wait";
         public const string FooterMoving = "FOB is moving · modules come back online as their trucks park";
         public const string PromptPlaceFob = "PLACE FOB · RIGHT-CLICK OPEN GROUND";

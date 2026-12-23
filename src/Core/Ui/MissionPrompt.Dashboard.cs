@@ -153,7 +153,6 @@ namespace BoscaliSummer.Core.Ui
             var scroll = window.Body.Content.GetComponentInParent<ScrollRect>(true);
             scroll.StopMovement();
             scroll.verticalNormalizedPosition = 1;
-            window.Footer.Set(features && !first ? MfdStrings.Mission.SystemsHint : MfdStrings.Mission.DeployHint);
         }
 
         private void MoveFocus(int direction)
