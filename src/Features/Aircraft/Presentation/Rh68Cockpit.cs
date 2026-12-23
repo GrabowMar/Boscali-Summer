@@ -426,6 +426,14 @@ internal sealed class Rh68LiveTacScreenBinder : MonoBehaviour
         Rh68LiveTacScreenBinder binder = cockpit.gameObject.AddComponent<Rh68LiveTacScreenBinder>();
         binder.aircraft = aircraft;
         binder.cockpit = cockpit;
+
+        // The live refit draws a mark for every station, so all of them can be numbered. It has to happen here, on the
+        // template: weapons register their station number as they spawn.
+        GameObject page = cockpit.tacScreenUIPrefab;
+        PylonIndicator donor = page != null ? page.GetComponentInChildren<PylonIndicator>(true) : null;
+        HardpointSet[] stations = aircraft.weaponManager != null ? aircraft.weaponManager.hardpointSets : null;
+        if (donor != null && donor.pylonElementSets != null && stations != null)
+            AircraftCockpitUiKit.NumberStations(stations, stations.Length);
     }
 
     private void Awake()
@@ -1852,7 +1860,9 @@ internal static class Rh68StatusDisplay
         var kept = new PylonIndicator.PylonElementSet[count];
         for (int i = 0; i < count; i++)
         {
-            PylonIndicator.PylonElementSet set = i < oldSets.Length ? oldSets[i] : NewStationMarker(profile, markerStyle, i);
+            PylonIndicator.PylonElementSet set = i < oldSets.Length
+                ? oldSets[i]
+                : AircraftCockpitUiKit.NewStationMarker(profile, markerStyle, "Rh68Station" + (i + 1));
             kept[i] = set;
             Vector2 pos = i < positions.Length ? positions[i] : new Vector2(0f, -26f);
             Image[] imgs = set.pylonImages;
@@ -1879,27 +1889,6 @@ internal static class Rh68StatusDisplay
                     if (txts[m] != null) txts[m].gameObject.SetActive(false);
         }
         indicator.pylonElementSets = kept;
-    }
-
-    private static PylonIndicator.PylonElementSet NewStationMarker(Image profile, Image style, int index)
-    {
-        var go = new GameObject("Rh68Station" + (index + 1), typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        Image marker = go.GetComponent<Image>();
-        go.layer = style != null ? style.gameObject.layer : (profile != null ? profile.gameObject.layer : 0);
-        Transform parent = style != null ? style.transform.parent : (profile != null ? profile.rectTransform : null);
-        if (parent != null) marker.rectTransform.SetParent(parent, false);
-        if (style != null)
-        {
-            marker.rectTransform.anchorMin = style.rectTransform.anchorMin;
-            marker.rectTransform.anchorMax = style.rectTransform.anchorMax;
-            marker.rectTransform.pivot = style.rectTransform.pivot;
-            marker.sprite = style.sprite;
-            marker.type = style.type;
-            marker.color = style.color;
-            marker.material = style.material;
-        }
-        marker.raycastTarget = false;
-        return new PylonIndicator.PylonElementSet { pylonImages = new[] { marker }, pylonTexts = Array.Empty<TextMeshProUGUI>() };
     }
 
     internal static void RefitMapAndStatus(Aircraft aircraft, AircraftParameters parameters)
