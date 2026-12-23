@@ -18,10 +18,18 @@ internal sealed partial class WarSpineService
     {
         var saved = new JArray();
         foreach (KeyValuePair<byte, Pool> entry in model.Pools)
+        {
+            // Offensives are not saved: give a running one's launch cost back, so ordering it again is not paid twice.
+            float back = 0f;
+            for (int i = 0; i < model.Offensives.Count; i++)
+                if (model.Offensives[i].Side == entry.Key &&
+                    model.Offensives[i].Phase is WarOffensivePhase.BuildUp or WarOffensivePhase.Attack)
+                    back += WarSupplyLogic.OffensiveLaunchCost;
             saved.Add(new JObject
             {
-                ["side"] = entry.Key, ["balance"] = entry.Value.Balance, ["spent"] = entry.Value.SpentTotal,
+                ["side"] = entry.Key, ["balance"] = entry.Value.Balance + back, ["spent"] = Math.Max(0f, entry.Value.SpentTotal - back),
             });
+        }
         return saved;
     }
 
