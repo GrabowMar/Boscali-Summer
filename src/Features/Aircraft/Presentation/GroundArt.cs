@@ -22,6 +22,8 @@ internal static class GroundArt
     private const string LitShader = "Universal Render Pipeline/Lit";
     private const int MaxModelBytes = 32 * 1024 * 1024;
     private const int MaxTextureBytes = 32 * 1024 * 1024;
+    private const int ReadyMagic = 0x33435342; // "BSC3"
+    private const int ReadyHeader = 16;
     private const float CharredShade = 0.22f; // wreck paint and gloss, as a share of the live vehicle's
 
     private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>(StringComparer.Ordinal);
@@ -223,7 +225,8 @@ internal static class GroundArt
         if (textures.TryGetValue(logicalName, out Texture2D cached)) return cached;
         Texture2D texture = null;
         byte[] png = AssetStore.Bytes(logicalName, MaxTextureBytes);
-        if (png != null)
+        if (png != null && png.Length > ReadyHeader && BitConverter.ToInt32(png, 0) == ReadyMagic) texture = Ready(logicalName, png, linear);
+        else if (png != null)
         {
             texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear)
             {
@@ -247,6 +250,28 @@ internal static class GroundArt
             }
         }
         textures[logicalName] = texture;
+        return texture;
+    }
+
+    // The pack step's finished DXT5 mip chain (nomodkit bsa "bc3"): copied as it is. Decoding and compressing the seven
+    // vehicles' PNGs took 2.4 s of every start.
+    private static Texture2D Ready(string logicalName, byte[] data, bool linear)
+    {
+        int width = BitConverter.ToInt32(data, 4), height = BitConverter.ToInt32(data, 8), mips = BitConverter.ToInt32(data, 12);
+        var texture = new Texture2D(width, height, TextureFormat.DXT5, mips, linear)
+        {
+            name = logicalName,
+            wrapMode = TextureWrapMode.Repeat,
+            filterMode = FilterMode.Trilinear,
+            anisoLevel = 4,
+        };
+        owned.Add(texture);
+        for (int mip = 0, at = ReadyHeader; mip < mips; mip++)
+        {
+            texture.SetPixelData(data, mip, at);
+            at += Math.Max(1, (width >> mip) / 4) * Math.Max(1, (height >> mip) / 4) * 16;
+        }
+        texture.Apply(false, true);
         return texture;
     }
 
