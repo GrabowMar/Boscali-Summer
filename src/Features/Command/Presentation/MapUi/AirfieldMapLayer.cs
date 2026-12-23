@@ -49,7 +49,7 @@ internal sealed class AirfieldMapLayer
             if (!bounds.Contains(at)) continue;
             bool ring = MapAirfields.Ringed(field, icon.isSelected, chosen, out bool home);
             marks.Add(at, AirfieldState.Name(field, map.HQ), AirfieldState.Use(field, map.HQ),
-                field.CurrentHQ == map.HQ ? AvInk.Friendly : AvInk.Hostile, icon == pointed, ring, home: home);
+                field.CurrentHQ == map.HQ ? AvInk.Friendly : AvInk.Hostile, icon == pointed, ring, named: false, home: home);
             drawn.Add(icon);
         }
         marks.Layout(bounds, 1f);

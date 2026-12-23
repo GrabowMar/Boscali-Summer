@@ -194,16 +194,10 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                 if (!mine && (!fobTab || b.Side != side && !b.Tracked)) continue;
                 Rgba col = b.Side != side ? Hostile : mine ? Friendly : Friendly.WithAlpha(0.60f);
                 DrawBase(buf, b, factor, px, mine ? 1f : 0.78f, b.Moving ? col.WithAlpha(0.55f) : col);
-                if (mine)
+                if (mine && fobTab && !b.Moving && b.Doctrine.Security > 0)
                 {
-                    Project(factor, b.X, b.Z, out float fbx, out float fby);
-                    string fobTag = FormatFobTag(b);
-                    AddCallout(fbx + 14f * px, fby + 12f * px, px, fobTag, col);
-                    if (fobTab && !b.Moving && b.Doctrine.Security > 0)
-                    {
-                        float adRangeM = b.Doctrine.Security >= 3 ? 8500f : b.Doctrine.Security == 2 ? 6000f : 2500f;
-                        Ring(buf, b.X, b.Z, adRangeM, factor, 1.3f * px, Ready.WithAlpha(0.38f), 48);
-                    }
+                    float adRangeM = b.Doctrine.Security >= 3 ? 8500f : b.Doctrine.Security == 2 ? 6000f : 2500f;
+                    Ring(buf, b.X, b.Z, adRangeM, factor, 1.3f * px, Ready.WithAlpha(0.38f), 48);
                 }
             }
         }
@@ -737,15 +731,6 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         }
     }
 
-    private static string FormatFobTag(OpsBaseWire b)
-    {
-        if (b.Moving) return "FOB · MOVING";
-        string tag = "FOB · L" + b.Doctrine.Core;
-        if (b.Doctrine.Fortify > 0 || b.Doctrine.Security > 0)
-            tag += " · F" + b.Doctrine.Fortify + " S" + b.Doctrine.Security;
-        return tag;
-    }
-
     /// <summary>Open truck-laager FOB glyph + heading arrow + zoomed dispersed pads and dirt branch lanes.</summary>
     private static void DrawBase(AvQuadBuffer buf, OpsBaseWire b, float factor, float px, float size, Rgba col)
     {
@@ -960,11 +945,8 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
         AvStrokes.Line(buf, p.x - sxDir.x * 3.0f - syDir.x * 4.6f, p.y - sxDir.y * 3.0f - syDir.y * 4.6f, dishTip.x, dishTip.y, 1.4f * px, col);
         AvStrokes.Line(buf, p.x + sxDir.x * 3.0f - syDir.x * 4.6f, p.y + sxDir.y * 3.0f - syDir.y * 4.6f, dishTip.x, dishTip.y, 1.4f * px, col);
 
-        bool friendly = side == WarState.LocalSide;
-        string satTag = friendly
-            ? (sat.Burning ? "SAT BURN · " + Clock(sat.BurnRemainingS) : sat.Dazzled ? "SAT · DAZZLED" : "ORBITAL SAT")
-            : (sat.Burning ? "ENEMY SAT · BURN" : sat.Dazzled ? "ENEMY SAT · DAZZLED" : "ENEMY SAT · OVERWATCH");
-        AddCallout(cx + 18f * px, raised + 8f * px, px, satTag, sat.Burning || sat.Dazzled ? Mission : col);
+        if (sat.Burning && side == WarState.LocalSide)
+            AddCallout(cx + 18f * px, raised + 8f * px, px, "SAT BURN · " + Clock(sat.BurnRemainingS), Mission);
     }
 
     private static void Launch(AvQuadBuffer buf, float x, float y, float px, float progress)

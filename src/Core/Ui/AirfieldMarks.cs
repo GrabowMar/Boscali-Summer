@@ -71,7 +71,7 @@ public sealed class AirfieldMarks
         // The chosen field is named first and the rest in a fixed order, so no name moves under the pointer. The
         // pointed field gets a name last if it has none.
         int used = 0;
-        for (int i = 0; i < marks.Count; i++) if (marks[i].Chosen) used = PlaceName(i, used, true, map);
+        for (int i = 0; i < marks.Count; i++) if (marks[i].Chosen && marks[i].Named) used = PlaceName(i, used, true, map);
         for (int i = 0; i < marks.Count; i++) if (!marks[i].Chosen && marks[i].Named) used = PlaceName(i, used, false, map);
         for (int i = 0; i < marks.Count; i++)
             if (marks[i].Hovered && marks[i].Name.W <= 0f) used = PlaceName(i, used, true, map);

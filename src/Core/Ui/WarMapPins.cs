@@ -11,8 +11,6 @@ internal sealed class WarMapPins
     private const int Capacity = 12;
     private const float Height = 24f;
     private readonly Rect[] occupied = new Rect[2 * Capacity + WarResourceMarkers.Capacity];
-    private Rect[] callouts;
-    private int calloutCount;
     private WarResourceMarkers resources;
     private RectTransform root;
     private Matrix4x4 toSurface;
@@ -34,15 +32,6 @@ internal sealed class WarMapPins
         if (root != null) UnityEngine.Object.Destroy(root.gameObject);
         root = null;
         resources = null;
-    }
-
-    // The flat map also draws its own staff callouts in viewport coordinates.
-    internal void SetCallouts(Rect[] placed, int visible)
-    {
-        if (visible == 0 && calloutCount == 0) return;
-        callouts = placed;
-        calloutCount = visible;
-        previous = default;
     }
 
     public void Refresh(DynamicMap map, RectTransform surface, bool relief, byte side, bool logistics = false)
@@ -139,13 +128,6 @@ internal sealed class WarMapPins
             bool free = true;
             for (int k = 0; k < occupiedCount; k++)
                 if (rect.Overlaps(occupied[k])) { free = false; break; }
-            if (free && calloutCount != 0)
-            {
-                Rect candidate = rect;
-                candidate.position += root.rect.min;
-                for (int k = 0; k < calloutCount; k++)
-                    if (candidate.Overlaps(callouts[k])) { free = false; break; }
-            }
             if (free) return true;
         }
         return false;

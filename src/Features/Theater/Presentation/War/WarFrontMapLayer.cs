@@ -17,7 +17,7 @@ using BoscaliSummer.Features.Theater.Runtime.War;
 namespace BoscaliSummer.Features.Theater.Presentation.War;
 
 // Layered 3-Canvas War Map Renderer:
-//   Canvas 1 (StaticTheaterCanvas):   Zones, links, the control zones' border as the front line, drawn fallback lines, trenches, offensives, HQ stars, callouts
+//   Canvas 1 (StaticTheaterCanvas):   Zones, links, the control zones' border as the front line, drawn fallback lines, trenches, offensives, HQ stars
 //                                     -> rebuilds ONLY on TopologyRevision / the zones' border / PreviewRevision / SelectedFront / host / proj / debounced zoom.
 //   Canvas 2 (DynamicCountersCanvas): NATO Battle Groups, Air Formation Packages + flight vectors, Officers
 //                                     -> rebuilds ONLY on CountersRevision / selection / proj / zoom (capped at 4 Hz for position ticks).
@@ -32,13 +32,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private const int AnimQuadCapacity = 512;
     private const int MaxPolylinePoints = 2048;
     private const int ArrowCurvePoints = 13;
-    private const int MaxCallouts = 10;
     private const float MaxLinkDashes = 96f;
-    private const float CalloutPadX = 56f;
-    private const float CalloutPadY = 54f;
-    private const float CalloutTopPad = 88f;
-    private const float CalloutHeightPrimary = 21f;
-    private const float CalloutHeightSecondary = 19f;
     private const float CountersMinIntervalSeconds = 0.25f;
     private const float ZoomDebounceSeconds = 0.08f;
     private const float AnimEffectIntervalSeconds = 0.10f;
@@ -83,7 +77,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
     private readonly Dictionary<int, int> zoneIndexById = new Dictionary<int, int>(64);
     private readonly HashSet<int> jammedZoneIds = new HashSet<int>();
-    private readonly HashSet<int> calledOutZoneIds = new HashSet<int>(32);
 
     private readonly float[] polyX = new float[MaxPolylinePoints], polyY = new float[MaxPolylinePoints];
     private readonly float[] normX = new float[MaxPolylinePoints], normY = new float[MaxPolylinePoints];
@@ -110,26 +103,18 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private byte reportSide;
 
     private readonly WarMapPins planPins = new WarMapPins();
-    private readonly CalloutBadge[] calloutPool = new CalloutBadge[MaxCallouts];
-    private readonly Rect[] placedCalloutRects = new Rect[MaxCallouts];
 
     private RectTransform mapRoot;
     private RectTransform staticLayer;
     private RectTransform countersLayer;
     private RectTransform animLayer;
-    private RectTransform calloutRoot;
     private AvVector staticVector;
     private AvVector countersVector;
     private AvVector animVector;
 
     private bool wasVisible, lastProjected, animWasNonEmpty;
     private bool lastLayerEnabled = true, lastShowFronts = true, lastShowOperation = true, lastShowSorties = true;
-    private bool lastHideCallouts;
     private byte lastReliefMode;
-    // Where the map stood in its viewport, and the viewport's size, when the front tags were last placed.
-    private Vector4 placedSeat;
-    private readonly Dictionary<int, string> frontTags = new Dictionary<int, string>(8);
-    private static bool HideStaffLabels => CommandOverlayState.IsCommanderActive || CommandOverlayState.ProductionVisible;
 
     private int lastTopoRev = -1, lastFrontTopoRev = -1;
     private FactionHQ lastFrontHq;
@@ -144,7 +129,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
     private bool useSurface;
     private Matrix4x4 imageToSurface = Matrix4x4.identity;
-    private int activeCalloutCount;
     private float lastScreenScale = -1f, lastFactor = -1f;
     private float zoomPendingAt = -1f;
     private float nextCountersRebuildAt;
@@ -180,7 +164,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         planPins.Dispose();
-        DisposeCallouts();
         if (mapRoot != null) Destroy(mapRoot.gameObject);
         mapRoot = null;
         staticLayer = countersLayer = animLayer = null;
@@ -201,7 +184,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         drawnFronts.Clear();
         lastFrontTopoRev = -1;
         lastFrontHq = null;
-        calledOutZoneIds.Clear();
         ForgetSeen();
         nextFeedbackAt = nextSoundAt = 0f;
         ReleaseZoneChip();
@@ -316,8 +298,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         bool staticDirty = RefreshFronts(hq, topoRev, now) || sharedViewDirty ||
                            topoRev != lastTopoRev ||
                            previewRev != lastPreviewRevision ||
-                           selectedFrontId != lastSelectedFrontId ||
-                           HideStaffLabels != lastHideCallouts;
+                           selectedFrontId != lastSelectedFrontId;
 
         bool selectionDirty = selectionDirtyCount != lastSelectionDirtyCount;
         bool countersRevDirty = countersRev != lastCountersRev;
@@ -355,26 +336,13 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         float effectiveFactor = lastFactor > 0f ? lastFactor : factor;
         float px = 1f / effectiveScale;
 
-        // Canvas 1: Static theater topology, canonical frontlines, offensives, trenches, callouts.
+        // Canvas 1: Static theater topology, canonical frontlines, offensives, trenches.
         if (staticDirty)
         {
             lastTopoRev = topoRev;
             lastPreviewRevision = previewRev;
             lastSelectedFrontId = selectedFrontId;
-            lastHideCallouts = HideStaffLabels;
-            placedSeat = Seat(viewport);
-            RebuildStatic(in snapshot, WarState.ActivePreview, viewport, localSide, layerEnabled && !opsLensQuiet, showFronts, showOperation, projected, effectiveFactor, px);
-            planPins.SetCallouts(placedCalloutRects, activeCalloutCount);
-        }
-        // The front tags sit in the viewport, not on the map: move them when the map moves under them (a pan, the side
-        // column opening or closing). No war revision or zoom change shows that.
-        else if ((projected || HideStaffLabels) && showFronts && layerEnabled && !opsLensQuiet &&
-                 (Seat(viewport) - placedSeat).sqrMagnitude > 1f)
-        {
-            placedSeat = Seat(viewport);
-            WarSnapshotView current = WarState.ViewerSnapshot;
-            UpdateCompactFrontTags(in current, viewport, projected, effectiveFactor, localSide, lastSelectedFrontId);
-            planPins.SetCallouts(placedCalloutRects, activeCalloutCount);
+            RebuildStatic(in snapshot, WarState.ActivePreview, localSide, layerEnabled && !opsLensQuiet, showFronts, showOperation, projected, effectiveFactor, px);
         }
 
         // Canvas 2: Dynamic counters (Battle Groups, Air Formations, Generals) — updates on CountersRevision (4 Hz cap) or immediate on selection/camera.
@@ -453,7 +421,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     {
         wasVisible = false;
         planPins.Hide();
-        HideCallouts();
         AvBind.Active(mapRoot, false);
     }
 
@@ -516,8 +483,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     }
 
     private void RebuildStatic(
-        in WarSnapshotView snapshot, WarOrderPreview preview,
-        RectTransform viewport, byte localSide,
+        in WarSnapshotView snapshot, WarOrderPreview preview, byte localSide,
         bool layerEnabled, bool showFronts, bool showOperation,
         bool projected, float factor, float px)
     {
@@ -547,19 +513,6 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 DrawZones(buf, zones, projected, factor, px, localSide);
                 DrawFrontHqStars(buf, snapshot.Fronts, zones, snapshot.GameTime, projected, factor, px, localSide);
             }
-            if (projected || HideStaffLabels)
-            {
-                if (showFronts) UpdateCompactFrontTags(in snapshot, viewport, projected, factor, localSide, lastSelectedFrontId);
-                else HideCallouts();
-            }
-            else
-            {
-                UpdateCallouts(buf, in snapshot, viewport, true, showFronts, showOperation, false, factor, px, localSide, lastSelectedFrontId);
-            }
-        }
-        else
-        {
-            HideCallouts();
         }
         staticVector.Commit();
     }
@@ -1964,436 +1917,4 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         if (dx * dx + dy * dy < 1e-6f) return;
         AvStrokes.Chevron(buf, polyX[idx], polyY[idx], size, Mathf.Atan2(dy, dx) * Mathf.Rad2Deg, width, color);
     }
-
-    private sealed class CalloutBadge
-    {
-        public RectTransform Root;
-        public AvFrame Frame;
-        public TMP_Text Label;
-    }
-
-    private void EnsureCallouts(RectTransform viewport)
-    {
-        if (viewport == null) return;
-        if (calloutRoot != null && calloutRoot.parent == viewport) return;
-        DisposeCallouts();
-
-        calloutRoot = AvLay.Child(viewport, "Boscali War Callouts");
-        AvLay.Fill(calloutRoot);
-        AvLay.Nest(calloutRoot, interactive: false);
-        CanvasGroup group = calloutRoot.gameObject.AddComponent<CanvasGroup>();
-        group.blocksRaycasts = false;
-        group.interactable = false;
-
-        for (int i = 0; i < MaxCallouts; i++)
-        {
-            RectTransform rt = AvLay.Child(calloutRoot, "WarCallout" + i.ToString(CultureInfo.InvariantCulture));
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.localScale = Vector3.one;
-
-            AvFrame frame = AvFrame.Add(rt, "Frame", default);
-            frame.TacticalCut = 0f;
-            frame.Radius = 0f;
-            frame.Stroke = 1f;
-            AvLay.Fill(frame.rectTransform);
-
-            TMP_Text label = AvText.Make(rt, "Label", AvTextRole.ProseSmall, string.Empty, TextAlignmentOptions.MidlineLeft, false);
-            label.raycastTarget = false;
-            label.overflowMode = TextOverflowModes.Ellipsis;
-            RectTransform lr = label.rectTransform;
-            lr.anchorMin = Vector2.zero;
-            lr.anchorMax = Vector2.one;
-            lr.pivot = new Vector2(0f, 0.5f);
-            lr.offsetMin = new Vector2(8f, 0f);
-            lr.offsetMax = new Vector2(-7f, 0f);
-
-            AvBind.Active(rt, false);
-            calloutPool[i] = new CalloutBadge { Root = rt, Frame = frame, Label = label };
-        }
-    }
-
-    private void HideCallouts()
-    {
-        activeCalloutCount = 0;
-        if (calloutRoot != null) AvBind.Active(calloutRoot, false);
-    }
-
-    private void DisposeCallouts()
-    {
-        if (calloutRoot != null) Destroy(calloutRoot.gameObject);
-        calloutRoot = null;
-        for (int i = 0; i < MaxCallouts; i++) calloutPool[i] = null;
-        activeCalloutCount = 0;
-    }
-
-    // Compact "FRONT N" sector tags shown in Commander Mode & 3D Relief so fronts match STR card IDs without clutter.
-    private void UpdateCompactFrontTags(
-        in WarSnapshotView snapshot, RectTransform viewport,
-        bool projected, float factor, byte localSide, int selectedFrontId)
-    {
-        if (viewport == null || mapRoot == null || snapshot.Fronts == null || snapshot.Fronts.Count == 0)
-        {
-            HideCallouts();
-            return;
-        }
-        EnsureCallouts(viewport);
-        if (calloutRoot == null) return;
-
-        // The 3D chart adds its picture to the same viewport, at times after the tags' layer: keep the tags above it.
-        Transform chart = CommandOverlayState.MapProjection.TheaterVectorHost;
-        while (chart != null && chart.parent != viewport) chart = chart.parent;
-        if (chart != null && calloutRoot.GetSiblingIndex() < chart.GetSiblingIndex())
-            calloutRoot.SetSiblingIndex(chart.GetSiblingIndex());
-
-        activeCalloutCount = 0;
-        const int maxTags = 8;
-        IReadOnlyList<WarFrontView> fronts = snapshot.Fronts;
-        byte wantSide = localSide != 0 ? localSide : (byte)1;
-
-        for (int pass = 0; pass < 2 && activeCalloutCount < maxTags; pass++)
-        {
-            for (int i = 0; i < fronts.Count && activeCalloutCount < maxTags; i++)
-            {
-                WarFrontView f = fronts[i];
-                if (f.Side != wantSide) continue;
-                bool isSel = selectedFrontId != 0 && f.Id == selectedFrontId;
-                if ((pass == 0) != isSel) continue;
-                if (!CommandOverlayState.TryFrontAnchor(in snapshot, in f, out float wx, out float wz)) continue;
-                if (!frontTags.TryGetValue(f.Id, out string tag)) frontTags[f.Id] = tag = "FRONT " + f.Id.ToString(CultureInfo.InvariantCulture);
-                Color accent = isSel ? AvTheme.Picked : AvTheme.Unity(SideColor(f.Side, localSide));
-                TryPlaceCompactTag(viewport, wx, wz, tag, accent, isSel, projected, factor);
-            }
-        }
-
-        for (int i = activeCalloutCount; i < MaxCallouts; i++)
-            if (calloutPool[i] != null) AvBind.Active(calloutPool[i].Root, false);
-        AvBind.Active(calloutRoot, activeCalloutCount > 0);
-    }
-
-    private Vector4 Seat(RectTransform viewport)
-    {
-        if (viewport == null) return default;
-        Vector2 at = viewport.InverseTransformPoint(mapRoot.position);
-        return new Vector4(at.x, at.y, viewport.rect.width, viewport.rect.height);
-    }
-
-    private bool TryPlaceCompactTag(
-        RectTransform viewport, float worldX, float worldZ,
-        string text, Color accentColor, bool isSelected,
-        bool projected, float factor)
-    {
-        if (activeCalloutCount >= MaxCallouts) return false;
-        if (!TryProject(projected, factor, worldX, worldZ, out float mapX, out float mapY)) return false;
-
-        Vector3 uiWorld = mapRoot.TransformPoint(new Vector3(mapX, mapY, 0f));
-        Vector3 vpPos = viewport.InverseTransformPoint(uiWorld);
-        Rect vpRect = viewport.rect;
-        if (vpPos.x < vpRect.xMin + 16f || vpPos.x > vpRect.xMax - 16f ||
-            vpPos.y < vpRect.yMin + 16f || vpPos.y > vpRect.yMax - 48f)
-            return false;
-
-        CalloutBadge badge = calloutPool[activeCalloutCount];
-        if (badge == null || badge.Root == null || badge.Frame == null || badge.Label == null) return false;
-
-        AvText.Set(badge.Label, text);
-        float badgeH = isSelected ? 19f : 17f;
-        float badgeW = Mathf.Clamp(AvText.Width(badge.Label) + 15f, 30f, 76f);
-        float halfW = badgeW * 0.5f;
-        float halfH = badgeH * 0.5f;
-
-        float cx = Mathf.Clamp(vpPos.x, vpRect.xMin + halfW + 10f, vpRect.xMax - halfW - 10f);
-        float cy = Mathf.Clamp(vpPos.y + 14f, vpRect.yMin + halfH + 10f, vpRect.yMax - halfH - 56f);
-        Rect cand = new Rect(cx - halfW - 3f, cy - halfH - 3f, badgeW + 6f, badgeH + 6f);
-        for (int k = 0; k < activeCalloutCount; k++)
-        {
-            if (cand.Overlaps(placedCalloutRects[k]))
-            {
-                cy = Mathf.Clamp(vpPos.y - 16f, vpRect.yMin + halfH + 10f, vpRect.yMax - halfH - 56f);
-                cand = new Rect(cx - halfW - 3f, cy - halfH - 3f, badgeW + 6f, badgeH + 6f);
-                for (int m = 0; m < activeCalloutCount; m++)
-                    if (cand.Overlaps(placedCalloutRects[m])) return false;
-                break;
-            }
-        }
-
-        placedCalloutRects[activeCalloutCount++] = cand;
-        AvBind.Active(badge.Root, true);
-        badge.Root.anchoredPosition = new Vector2(cx - vpRect.center.x, cy - vpRect.center.y);
-        badge.Root.sizeDelta = new Vector2(badgeW, badgeH);
-
-        Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(0.90f);
-        Color rim = isSelected ? AvTheme.Picked.WithAlpha(0.86f) : accentColor.WithAlpha(0.45f);
-        badge.Frame.Paint(ground, rim);
-        badge.Frame.SetLeftBar(2.5f, accentColor);
-        badge.Label.color = isSelected ? AvTheme.Picked : AvInk.Ink;
-        return true;
-    }
-
-    private void UpdateCallouts(
-        AvQuadBuffer buf, in WarSnapshotView snapshot, RectTransform viewport,
-        bool layerEnabled, bool showFronts, bool showOperation,
-        bool projected, float factor, float px, byte localSide, int selectedFrontId)
-    {
-        if (!layerEnabled || viewport == null || mapRoot == null)
-        {
-            HideCallouts();
-            return;
-        }
-        EnsureCallouts(viewport);
-        if (calloutRoot == null) return;
-
-        calledOutZoneIds.Clear();
-        activeCalloutCount = 0;
-
-        IReadOnlyList<WarFrontView> fronts = snapshot.Fronts;
-        IReadOnlyList<WarOffensiveView> offs = snapshot.Offensives;
-        IReadOnlyList<WarZoneView> zones = snapshot.Zones;
-
-        if (showFronts && selectedFrontId != 0)
-        {
-            for (int i = 0; i < fronts.Count; i++)
-            {
-                WarFrontView f = fronts[i];
-                if (f.Id != selectedFrontId || f.Side != localSide) continue;
-                if (f.HqZoneId != 0 && zoneIndexById.TryGetValue(f.HqZoneId, out int zi))
-                {
-                    WarZoneView z = zones[zi];
-                    string zName = string.IsNullOrEmpty(z.Name) ? "Front " + f.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
-                    string text = "#" + f.Id.ToString(CultureInfo.InvariantCulture) + "  " + DirectiveLabel(in f) + " · " + zName;
-                    Color accent = AvTheme.Picked;
-                    if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, accent, accent.ToRgba(), true, projected, factor, px))
-                        calledOutZoneIds.Add(z.Id);
-                }
-                break;
-            }
-        }
-
-        if (showOperation && activeCalloutCount < MaxCallouts)
-        {
-            for (int pass = 0; pass < 2 && activeCalloutCount < MaxCallouts; pass++)
-            {
-                bool wantLocal = pass == 0;
-                for (int i = 0; i < offs.Count && activeCalloutCount < MaxCallouts; i++)
-                {
-                    WarOffensiveView off = offs[i];
-                    if (off.Phase == WarOffensivePhase.Cooldown || off.PathZoneIds == null || off.PathZoneIds.Length == 0) continue;
-                    bool isLocal = localSide != 0 ? off.Side == localSide : off.Side == 1;
-                    if (isLocal != wantLocal) continue;
-                    if (!WarMapRoute.TryNext(in snapshot, off.Side, off.PathZoneIds, out int step, out WarZoneView z) || calledOutZoneIds.Contains(z.Id)) continue;
-                    string phase = isLocal ? WarAttackText.Describe(off.Phase, off.Wait, off.Assembled)
-                        : off.Phase == WarOffensivePhase.BuildUp ? "Staging" : off.Phase == WarOffensivePhase.Attack ? "Attack" : "Exhausted";
-                    if (isLocal && off.PathZoneIds.Length > 1) phase += " " + (step + 1) + "/" + off.PathZoneIds.Length;
-                    string text = "#" + off.FrontId.ToString(CultureInfo.InvariantCulture) + "  " + ZoneName(in z) + " · " + phase;
-                    Rgba sideRgba = SideColor(off.Side, localSide);
-                    if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
-                        calledOutZoneIds.Add(z.Id);
-                }
-            }
-        }
-
-        if (showFronts && activeCalloutCount < MaxCallouts)
-        {
-            for (int pass = 0; pass < 2 && activeCalloutCount < MaxCallouts; pass++)
-            {
-                bool wantLocal = pass == 0;
-                for (int i = 0; i < fronts.Count && activeCalloutCount < MaxCallouts; i++)
-                {
-                    WarFrontView f = fronts[i];
-                    if (f.Id == selectedFrontId || f.HqZoneId == 0) continue;
-                    bool isLocal = localSide != 0 ? f.Side == localSide : f.Side == 1;
-                    if (isLocal != wantLocal) continue;
-                    if (calledOutZoneIds.Contains(f.HqZoneId) || !zoneIndexById.TryGetValue(f.HqZoneId, out int zi)) continue;
-                    WarZoneView z = zones[zi];
-                    string zName = string.IsNullOrEmpty(z.Name) ? "Front " + f.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
-                    string status = f.Side == localSide ? DirectiveLabel(in f) : PostureShort(f.Posture);
-                    string text = "#" + f.Id.ToString(CultureInfo.InvariantCulture) + "  " + status + " · " + zName;
-                    Rgba sideRgba = SideColor(f.Side, localSide);
-                    if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
-                        calledOutZoneIds.Add(z.Id);
-                }
-            }
-        }
-
-        if (activeCalloutCount < MaxCallouts)
-        {
-            for (int i = 0; i < zones.Count && activeCalloutCount < MaxCallouts; i++)
-            {
-                WarZoneView z = zones[i];
-                if (calledOutZoneIds.Contains(z.Id)) continue;
-                bool contested = z.CandidateOwner != z.Owner && z.CaptureHoldSeconds > 0f;
-                if (!contested) continue;
-                string zName = string.IsNullOrEmpty(z.Name) ? "Sector " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
-                string text = zName + " · Contested";
-                Rgba sideRgba = z.CandidateOwner != 0 ? SideColor(z.CandidateOwner, localSide) : SideColor(z.Owner, localSide);
-                if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
-                    calledOutZoneIds.Add(z.Id);
-            }
-            // While a spawn airfield is being picked, the player's own ones carry their names beside their circles.
-            bool airfieldsNamed = AirfieldState.Picking(SceneSingleton<DynamicMap>.i);
-            for (int i = 0; i < zones.Count && activeCalloutCount < MaxCallouts; i++)
-            {
-                WarZoneView z = zones[i];
-                if (z.Kind != WarZoneKind.Airbase || calledOutZoneIds.Contains(z.Id)) continue;
-                if (airfieldsNamed && localSide != 0 && z.Owner == localSide) continue;
-                string zName = string.IsNullOrEmpty(z.Name) ? "Airbase " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
-                string text = zName.IndexOf("airbase", StringComparison.OrdinalIgnoreCase) >= 0 ? zName : zName + " · Airbase";
-                Rgba sideRgba = SideColor(z.Owner, localSide);
-                if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
-                    calledOutZoneIds.Add(z.Id);
-            }
-        }
-
-        for (int i = activeCalloutCount; i < MaxCallouts; i++)
-            if (calloutPool[i] != null) AvBind.Active(calloutPool[i].Root, false);
-        AvBind.Active(calloutRoot, activeCalloutCount > 0);
-    }
-
-    private bool TryPlaceCallout(
-        AvQuadBuffer buf, RectTransform viewport, float worldX, float worldZ,
-        string text, Color accentColor, Rgba accentRgba, bool isPrimary,
-        bool projected, float factor, float px)
-    {
-        if (activeCalloutCount >= MaxCallouts || buf.Overflowed) return false;
-        if (!TryProject(projected, factor, worldX, worldZ, out float mapX, out float mapY)) return false;
-
-        Vector3 uiWorld = mapRoot.TransformPoint(new Vector3(mapX, mapY, 0f));
-        Vector3 vpPos = viewport.InverseTransformPoint(uiWorld);
-        Rect vpRect = viewport.rect;
-        if (vpPos.x < vpRect.xMin + 12f || vpPos.x > vpRect.xMax - 12f ||
-            vpPos.y < vpRect.yMin + 12f || vpPos.y > vpRect.yMax - 12f)
-            return false;
-
-        CalloutBadge badge = calloutPool[activeCalloutCount];
-        if (badge == null || badge.Root == null || badge.Frame == null || badge.Label == null) return false;
-
-        AvText.Set(badge.Label, text);
-        float badgeH = isPrimary ? CalloutHeightPrimary : CalloutHeightSecondary;
-        float maxW = isPrimary ? 300f : 280f;
-        float minW = isPrimary ? 96f : 76f;
-        float badgeW = Mathf.Clamp(AvText.Width(badge.Label) + 16f, minW, maxW);
-
-        float safeMinX = vpRect.xMin + CalloutPadX;
-        float safeMaxX = vpRect.xMax - CalloutPadX;
-        float safeMinY = vpRect.yMin + CalloutPadY;
-        float safeMaxY = vpRect.yMax - CalloutTopPad;
-        if (safeMaxX - safeMinX < badgeW || safeMaxY - safeMinY < badgeH) return false;
-
-        float halfW = badgeW * 0.5f;
-        float halfH = badgeH * 0.5f;
-        float clampMinX = safeMinX + halfW;
-        float clampMaxX = safeMaxX - halfW;
-        float clampMinY = safeMinY + halfH;
-        float clampMaxY = safeMaxY - halfH;
-
-        float chosenX = 0f, chosenY = 0f;
-        Rect chosenRect = default;
-        bool placed = false;
-
-        for (int c = 0; c < 8; c++)
-        {
-            float ox = c switch
-            {
-                0 or 1 => 14f + halfW,
-                2 or 3 => -(14f + halfW),
-                4 or 5 => 0f,
-                6 => 18f + halfW,
-                _ => -(18f + halfW),
-            };
-            float oy = c switch
-            {
-                0 or 2 => 14f + halfH,
-                1 or 3 => -(14f + halfH),
-                4 => 20f + halfH,
-                5 => -(20f + halfH),
-                _ => 0f,
-            };
-
-            float cx = Mathf.Clamp(vpPos.x + ox, clampMinX, clampMaxX);
-            float cy = Mathf.Clamp(vpPos.y + oy, clampMinY, clampMaxY);
-
-            if (Mathf.Abs(vpPos.x - cx) < halfW + 5f && Mathf.Abs(vpPos.y - cy) < halfH + 5f)
-                continue;
-
-            float edgeX = Mathf.Clamp(vpPos.x, cx - halfW, cx + halfW);
-            float edgeY = Mathf.Clamp(vpPos.y, cy - halfH, cy + halfH);
-            float edx = edgeX - vpPos.x, edy = edgeY - vpPos.y;
-            if (edx * edx + edy * edy > 96f * 96f)
-                continue;
-
-            Rect cand = new Rect(cx - halfW - 4f, cy - halfH - 4f, badgeW + 8f, badgeH + 8f);
-            bool overlaps = false;
-            for (int k = 0; k < activeCalloutCount; k++)
-            {
-                if (cand.Overlaps(placedCalloutRects[k])) { overlaps = true; break; }
-            }
-            if (!overlaps)
-            {
-                chosenX = cx;
-                chosenY = cy;
-                chosenRect = cand;
-                placed = true;
-                break;
-            }
-        }
-
-        if (!placed) return false;
-
-        placedCalloutRects[activeCalloutCount++] = chosenRect;
-        AvBind.Active(badge.Root, true);
-        badge.Root.anchoredPosition = new Vector2(chosenX - vpRect.center.x, chosenY - vpRect.center.y);
-        badge.Root.sizeDelta = new Vector2(badgeW, badgeH);
-
-        Color ground = AvStyleHost.FuiColor("ground", AvTheme.Ground).WithAlpha(0.92f);
-        Color rim = isPrimary ? AvTheme.Picked.WithAlpha(0.76f) : AvStyleHost.FuiColor("ink", AvTheme.TextPrimary).WithAlpha(0.16f);
-        badge.Frame.Paint(ground, rim);
-        badge.Frame.SetLeftBar(2.5f, accentColor);
-        badge.Label.color = AvInk.Ink;
-
-        float anchorEdgeVpX = Mathf.Clamp(vpPos.x, chosenX - halfW, chosenX + halfW);
-        float anchorEdgeVpY = Mathf.Clamp(vpPos.y, chosenY - halfH, chosenY + halfH);
-        Vector3 edgeWorld = viewport.TransformPoint(new Vector3(anchorEdgeVpX, anchorEdgeVpY, 0f));
-        Vector3 edgeMap = mapRoot.InverseTransformPoint(edgeWorld);
-
-        float ringR = (isPrimary ? 5.4f : 4.4f) * px;
-        AvStrokes.Ring(buf, mapX, mapY, ringR, 12, 2.0f * px, CasingColor);
-        AvStrokes.Ring(buf, mapX, mapY, ringR, 12, 1.15f * px, accentRgba);
-
-        float ldx = edgeMap.x - mapX, ldy = edgeMap.y - mapY;
-        float dist = Mathf.Sqrt(ldx * ldx + ldy * ldy);
-        if (dist > ringR + 0.5f * px)
-        {
-            float ux = ldx / dist, uy = ldy / dist;
-            float rx = mapX + ux * ringR, ry = mapY + uy * ringR;
-            AvStrokes.Line(buf, rx, ry, edgeMap.x, edgeMap.y, 2.0f * px, CasingColor);
-            AvStrokes.Line(buf, rx, ry, edgeMap.x, edgeMap.y, 1.05f * px, accentRgba.WithAlpha(0.90f));
-        }
-
-        return true;
-    }
-
-    private static string DirectiveLabel(in WarFrontView front)
-    {
-        string intent = front.Directive.Intent switch
-        {
-            WarIntent.Auto => "Auto " + PostureShort(front.Posture),
-            WarIntent.Withdraw => "Withdraw",
-            WarIntent.Advance => "Advance",
-            WarIntent.Secure => "Secure",
-            _ => "Hold",
-        };
-        return front.Directive.Priority switch
-        {
-            WarPriority.Main => "Main · " + intent,
-            WarPriority.Economy => "Economy · " + intent,
-            _ => intent,
-        };
-    }
-
-    private static string PostureShort(WarPosture posture) => posture switch
-    {
-        WarPosture.Breakthrough => "Breakthrough",
-        WarPosture.Advance => "Advance",
-        WarPosture.FallBack => "Fall back",
-        _ => "Hold",
-    };
 }

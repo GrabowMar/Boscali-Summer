@@ -175,8 +175,6 @@ internal sealed partial class SatelliteInk
             {
                 DrawBaseFootprint(in b, p, ink);
                 if (transit) Pulse(p, Time.time * .65f, ink);
-                AddOpsCallout(p + new Vector2(14f, 12f) * pixel,
-                    b.Phase == WarOpsBasePhase.Moving ? "FOB · MOVING" : "FOB · L" + b.Core, ink);
             }
             DrawBaseGlyph(p, b.Heading, hostile ? -1 : b.Core, ink);
             baseMarks[OpsBaseCount++] = (p, b);
@@ -330,10 +328,8 @@ internal sealed partial class SatelliteInk
                 {
                     if (friendly && OpsSiteCount < opsMarks.Length) opsMarks[OpsSiteCount++] = (raised, raised, s);
                     else Orbiter(raised, ink);
-                    string satTag = friendly
-                        ? (sat.Burning ? "SAT BURN · " + OpsClock(sat.BurnRemainingS) : sat.Dazzled ? "SAT · DAZZLED" : "ORBITAL SAT")
-                        : (sat.Burning ? "ENEMY SAT · BURN" : sat.Dazzled ? "ENEMY SAT · DAZZLED" : "ENEMY SAT · OVERWATCH");
-                    AddOpsCallout(raised + new Vector2(18f, 8f) * pixel, satTag, sat.Burning || sat.Dazzled ? SatelliteOverlay.Gold : ink);
+                    if (friendly && sat.Burning)
+                        AddOpsCallout(raised + new Vector2(18f, 8f) * pixel, "SAT BURN · " + OpsClock(sat.BurnRemainingS), SatelliteOverlay.Gold);
                 }
             }
             if (strokes.Count != beforeStrokes || fills.Count != beforeFills) { OpsEffectCount++; DrawnOpsMask |= 1 << (int)s.Family; }

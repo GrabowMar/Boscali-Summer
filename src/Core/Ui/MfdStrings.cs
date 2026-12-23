@@ -501,7 +501,6 @@ internal static class MfdStrings
         public const string Airfield = "Airfield";
         public const string Site = "Site";
         public const string SymbolScale = "Symbol scale";
-        public const string HighPressure = "High pressure";
         public const string NeutralGround = "Neutral ground";
         public const string OpenWater = "Open water";
         public const string ContestedGround = "Contested ground";
@@ -543,7 +542,6 @@ internal static class MfdStrings
         public const string ClearLz = "CLEAR LZ";
         public const string ClearUpper = "CLEAR";
         public const string CmdSeated = "CMD SEATED";
-        public const string Contested = "Contested";
         public const string Control = "Control";
         public const string ControlField = "Control field";
         public const string Convoys = "Convoys";

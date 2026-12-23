@@ -86,7 +86,6 @@ internal static class MfdMapControls
         if (next != satelliteChrome) PlaceMode(next);
         if (next) SatelliteConsole.Sync();
         else ReliefMapHud.Tick(map);
-        TopMapLegend.Sync(mapCanvas, layout.Map, next);
     }
 
     private static void PlaceMode(bool satellite)
@@ -99,7 +98,6 @@ internal static class MfdMapControls
             CommandOverlayState.AvionicsTakeControlVisible = false;
             ReliefMapHud.Hide();
             SatelliteConsole.Layout(mapCanvas, layout.Controls);
-            TopMapLegend.Sync(mapCanvas, layout.Map, true);
             PlacePrompt(layout.Map);
             return;
         }
@@ -107,7 +105,6 @@ internal static class MfdMapControls
         PlaceSelect(layout.Map);
         PlacePrompt(layout.Map);
         ReliefMapHud.SyncLayout(mapCanvas, layout.Map);
-        TopMapLegend.Sync(mapCanvas, layout.Map, false);
         SyncTakeControlFlag();
     }
 
@@ -412,7 +409,7 @@ internal static class MfdMapControls
         }
         float available = Mathf.Max(40f, map.width - 2f * Inset);
         float w = Mathf.Clamp(AvText.Width(promptText) + 44f, Mathf.Min(200f, available), available);
-        float top = TopMapLegend.Shown ? Inset + TopMapLegend.ReservedHeight : Inset;
+        float top = Inset;
         if (StrMapToolbar.Visible)
             top = Mathf.Max(top, StrMapToolbar.BottomOffsetFromTop + 8f);
         float x = map.x + map.width * .5f;
@@ -692,7 +689,6 @@ internal static class MfdMapControls
         satelliteChrome = false;
         CommandOverlayState.AvionicsTakeControlVisible = false;
         SatelliteConsole.Hide();
-        TopMapLegend.Hide();
         CloseSelectMenu();
         if (root != null) root.gameObject.SetActive(false);
         if (selectRoot != null) selectRoot.gameObject.SetActive(false);
@@ -706,7 +702,6 @@ internal static class MfdMapControls
         CommandOverlayState.AvionicsTakeControlVisible = false;
         mapCanvas = null;
         SatelliteConsole.Reset();
-        TopMapLegend.Reset();
         CloseSelectMenu();
         if (selectRoot != null) { MapUiPointer.Unregister(selectRoot); UnityEngine.Object.Destroy(selectRoot.gameObject); }
         if (selectMenu != null) { MapUiPointer.Unregister(selectMenu); UnityEngine.Object.Destroy(selectMenu.gameObject); }

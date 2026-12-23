@@ -425,7 +425,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
                 if (!bounds.Contains(point)) continue;
                 bool ring = MapAirfields.Ringed(field, icon.isSelected, chosen, out bool home);
                 fields.Add(point, AirfieldState.Name(field, map.HQ), AirfieldState.Use(field, map.HQ), AvInk.Friendly,
-                    hover == icon, ring, home: home);
+                    hover == icon, ring, named: false, home: home);
                 fieldIcons.Add(icon);
                 if (icon.isSelected) selectedCount++;
             }
