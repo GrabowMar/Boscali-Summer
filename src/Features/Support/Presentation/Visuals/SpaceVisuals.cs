@@ -190,6 +190,7 @@ internal sealed class SpaceVisuals : MonoBehaviour
     private readonly List<KillFlash> flashes = new List<KillFlash>(4);
     private readonly List<SweepPulse> sweepPulses = new List<SweepPulse>(4);
     private readonly Dictionary<int, bool> lastSatAlive = new Dictionary<int, bool>(4);
+    private readonly Dictionary<int, float> sweptAt = new Dictionary<int, float>(4);
     private readonly Dictionary<int, Vector3> lastSatDir = new Dictionary<int, Vector3>(4);
     private readonly HashSet<int> seenIds = new HashSet<int>();
     private Mesh glintMesh;
@@ -276,7 +277,7 @@ internal sealed class SpaceVisuals : MonoBehaviour
         for (int i = 0; i < orbiters.Count; i++) if (orbiters[i].Root != null) Destroy(orbiters[i].Root.gameObject);
         for (int i = 0; i < flashes.Count; i++) if (flashes[i].Renderer != null) Destroy(flashes[i].Renderer.gameObject);
         for (int i = 0; i < sweepPulses.Count; i++) if (sweepPulses[i].Renderer != null) Destroy(sweepPulses[i].Renderer.gameObject);
-        orbiters.Clear(); flashes.Clear(); sweepPulses.Clear(); lastSatAlive.Clear(); lastSatDir.Clear(); seenIds.Clear(); failedUntil = 0f;
+        orbiters.Clear(); flashes.Clear(); sweepPulses.Clear(); sweptAt.Clear(); lastSatAlive.Clear(); lastSatDir.Clear(); seenIds.Clear(); failedUntil = 0f;
     }
 
     private static void DestroyDrop(DropGlint d)
@@ -345,6 +346,17 @@ internal sealed class SpaceVisuals : MonoBehaviour
                 }
                 RemoveOrbiter(site.Id);
                 continue;
+            }
+
+            // The sweep's ground pulse, on the screens of the side that ordered it: every player works it out from the synced pass.
+            if (site.Side == localSide && site.ActiveUntil > gameTime && gameTime - site.ActiveFrom < SweepPulseSeconds &&
+                (site.ActiveAction == WarOpsActionId.ReconPass || site.ActiveAction == WarOpsActionId.MoverTracking) &&
+                (!sweptAt.TryGetValue(site.Id, out float swept) || swept != site.ActiveFrom))
+            {
+                sweptAt[site.Id] = site.ActiveFrom;
+                bool mti = site.ActiveAction == WarOpsActionId.MoverTracking;
+                TriggerSweepPulse(site.TargetX, site.TargetZ,
+                    Mathf.Max(site.TargetRadiusM, mti ? 12000f : site.Mode == 1 ? 18000f : 9000f), mti);
             }
 
             bool hostile = localSide != 0 && site.Side != localSide;

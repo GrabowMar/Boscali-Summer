@@ -554,7 +554,6 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             TargetX = ctx.TargetX, TargetZ = ctx.TargetZ, RadiusM = radius,
             UntilGameTime = ctx.GameTime + ctx.Def.DurationS, NextRefreshNow = ctx.Now + SweepRefreshIntervalS,
         });
-        if (SpaceVisuals.Active != null) SpaceVisuals.Active.TriggerSweepPulse(ctx.TargetX, ctx.TargetZ, radius, moversOnly);
         return moversOnly
             ? $"GMTI sweep on {ctx.TargetName}, {revealed} convoy target{(revealed == 1 ? "" : "s")} tagged for strike"
             : $"Orbital scan over {ctx.TargetName}, {revealed} contact{(revealed == 1 ? "" : "s")} and {samCount} SAM threat{(samCount == 1 ? "" : "s")} revealed (+20% odds)";
