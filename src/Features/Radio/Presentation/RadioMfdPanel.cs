@@ -460,7 +460,7 @@ internal sealed class RadioMfdPanel : MfdPage
         }
         else if (trackCount == 0)
         {
-            emptyCard.Set(MfdStrings.Radio.FolderEmpty, "Choose another folder or add tracks.");
+            emptyCard.Set(MfdStrings.Radio.FolderEmpty, "");
             emptyCard.SetShown(true);
             AvTip.Set(emptyCard.Rect, MfdStrings.Radio.ChooseAnotherFolderOrAddMp3Ogg);
         }
