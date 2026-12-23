@@ -278,6 +278,12 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
             if (frame != null) DroneAirframeView.Attach(frame, home);
             else DroneAirframeView.Detach();
         }
+        // The airframe has no gun: a client kept the parked missile's and sent CANNON, which the host ignores.
+        if (frame != null && hasGun)
+        {
+            hasGun = false;
+            Weapon = DroneWeapon.Guided;
+        }
         if (input.ReturnPressed && RequestReturn()) return;
         if (frame != null && now >= nextSend) CheckAirframeLinkWarning(now);
         // The host simulates the airframe, so its own pilot flies it on the game's controls; clients send theirs.
