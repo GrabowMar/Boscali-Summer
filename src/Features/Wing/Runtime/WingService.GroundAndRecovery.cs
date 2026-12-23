@@ -297,7 +297,7 @@ internal sealed partial class WingService
         int total = 0, full = 0;
         if (a.weaponStations != null)
             foreach (WeaponStation w in a.weaponStations)
-                if (w != null && !w.Cargo && w.FullAmmo > 0 &&
+                if (w != null && !w.Cargo && w.FullAmmo > 0 && (w.WeaponInfo == null || !w.WeaponInfo.jato) && // a booster is not ammo
                     (weapons == WeaponsPolicy.Auto || WeaponsFilter.AllowsStation(weapons, StoreOf(w.WeaponInfo), false, true)))
                 { total += w.GetAmmoTotal(); full += w.FullAmmo; }
         return full > 0 ? (float)total / full : 1f;
