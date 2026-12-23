@@ -40,13 +40,9 @@ internal static class Kr37ShelterSpawnPatch
 [HarmonyPatch(typeof(Hangar), nameof(Hangar.TrySpawnAircraft))]
 internal static class Kr37PadSpawnPatch
 {
-    private static bool Prefix(Hangar __instance, Player player, AircraftDefinition definition)
-    {
-        if (player != null || definition != Kr37Template.Definition || definition == null || __instance.parentAirbase == null) return true;
-        foreach (Airbase.VerticalLandingPoint spot in __instance.parentAirbase.verticalLandingPoints)
-            if (FastMath.InRange(spot.point.position, __instance.spawnTransform.position, 20f)) return false;
-        return true;
-    }
+    private static bool Prefix(Hangar __instance, Player player, AircraftDefinition definition) =>
+        player != null || definition == null || definition != Kr37Template.Definition || !(__instance.attachedUnit is Building pad) ||
+        pad.definition == null || pad.definition.jsonKey != "Helipad";
 }
 
 [HarmonyPatch]
