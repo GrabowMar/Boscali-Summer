@@ -899,7 +899,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             {
                 activeAsats.RemoveAt(i);
                 ResolveAscent(f, gameTime, false);
-                ops.BroadcastFeedback(f.AttackerSide, 0, "ASAT", "ASAT interceptor shot down before reaching orbit", isAi: false, HudTone.Caution);
+                if (f.AttackerSide == WarState.LocalSide)
+                    ops.BroadcastFeedback(f.AttackerSide, 0, "ASAT", "ASAT interceptor shot down before reaching orbit", isAi: false, HudTone.Caution);
                 if (f.EnemySide == WarState.LocalSide && !Application.isBatchMode && HudBus.Bound)
                     HudBus.Notice("support", HudTone.Ready, "Hostile ASAT intercepted, satellite safe", null);
                 ops.MarkDirtyAndSync();
@@ -934,7 +935,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         OpsSiteRecord sat = FindEnemySatellite(side);
         if (sat == null)
         {
-            ops.BroadcastFeedback(side, 0, "ASAT", "ASAT-79 reached orbit, no hostile satellite", isAi: false, HudTone.Caution);
+            if (side == WarState.LocalSide)
+                ops.BroadcastFeedback(side, 0, "ASAT", "ASAT-79 reached orbit, no hostile satellite", isAi: false, HudTone.Caution);
             return;
         }
         float denialS = OpsDefinitions.TryGetAction(WarOpsActionId.AsatLaunch, out OpsActionDef def) ? def.DurationS : 45f;
@@ -957,7 +959,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             Stat = "space_denial", Op = WarEffectOp.Freeze, Factor = 0f,
             UntilGameTime = gameTime + denialS, Label = "asat_launch",
         });
-        ops.BroadcastFeedback(attackerSide, 0, "ASAT", $"ASAT impact. Hostile satellite destroyed ({(int)denialS}s space denial)", isAi: false, HudTone.Ready);
+        if (attackerSide == WarState.LocalSide)
+            ops.BroadcastFeedback(attackerSide, 0, "ASAT", $"ASAT impact. Hostile satellite destroyed ({(int)denialS}s space denial)", isAi: false, HudTone.Ready);
         ops.MarkDirtyAndSync();
     }
 

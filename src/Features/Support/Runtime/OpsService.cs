@@ -213,6 +213,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         truckSerial = 0;
         defenderSerial = 0;
         nextAiGrowAt = 0f;
+        aiFoundRetryAt.Clear();
         nextAiCounterAt = 0f;
         detectNextAllowed.Clear();
         detectPruneList.Clear();
@@ -1094,11 +1095,11 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         OpsSiteRecord exposed = null)
     {
         byte localSide = WarState.LocalSide;
-        if (emitterSide != localSide)
-        {
+        bool hostile = emitterSide != localSide;
+        // A label marks something the other sides can hunt, the host's own included.
+        if (hostile || !string.IsNullOrEmpty(contractSourceLabel))
             WarState.EmitOpsContract(emitterSide, targetZoneId, contractSourceLabel, exposed?.X ?? float.NaN, exposed?.Z ?? float.NaN);
-            if (localSide != 0) return; // a dedicated server is on no side, and only logs it
-        }
+        if (hostile && localSide != 0) return; // a dedicated server is on no side, and only logs it
         if (!string.IsNullOrEmpty(sentence) && (!isAi || localSide == 0 || emitterSide == localSide))
         {
             WarState.RecordCausalFeedback(sentence, WarState.GameTime);

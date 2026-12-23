@@ -26,7 +26,7 @@ internal sealed partial class OpsService
     internal const byte OrderFound = 1, OrderBuild = 2, OrderRelocate = 3, OrderDismantle = 4, OrderReinforce = 5, OrderRepositionSat = 6;
     internal const byte ModuleEnRoute = 0, ModuleStanding = 1, ModuleLost = 2, ModuleOut = 3;
     private const int MaxBasesPerSide = 16;
-    private const float BaseSpacingM = 1500f, AirbaseClearM = 2500f, AiGrowEveryS = 20f;
+    private const float BaseSpacingM = 1500f, AirbaseClearM = 2500f, AiGrowEveryS = 20f, AiFoundRetryS = 300f;
     private const float SortieOutM = 260f, SortieLingerS = 90f, LeaveDespawnM = 500f;
     private const float BastionRepairIntervalS = 15f, BastionRepairHp = 6f;
     // Off-road pace assumed for ETAs, and how long past one a truck may take before it is placed at its spot.
@@ -159,6 +159,7 @@ internal sealed partial class OpsService
 
     private readonly List<PendingCookoff> pendingCookoffs = new List<PendingCookoff>(8);
     private float nextAiGrowAt, nextAiCounterAt;
+    private readonly Dictionary<byte, float> aiFoundRetryAt = new Dictionary<byte, float>(2);
 
     /// <summary>Every base the local machine knows (own side's, and the enemy's for the world art; see Tracked).</summary>
     internal IReadOnlyList<OpsBaseWire> Bases => baseCache;
@@ -1804,9 +1805,13 @@ internal sealed partial class OpsService
             ServerBase b = FindBase(side, PlayerIdentity.None);
             if (b == null)
             {
-                if ((IsBypassActive || OpsEconomy.CanAiSpendFunds(hq.factionFunds, OpsEconomy.FoundCost)) &&
-                    TryFoundBase(side, PlayerIdentity.None, "AI COMMAND", 0f, 0f, out _))
-                    changed = true;
+                if (aiFoundRetryAt.TryGetValue(side, out float retryAt) && now < retryAt) continue;
+                if (IsBypassActive || OpsEconomy.CanAiSpendFunds(hq.factionFunds, OpsEconomy.FoundCost))
+                {
+                    if (TryFoundBase(side, PlayerIdentity.None, "AI COMMAND", 0f, 0f, out _)) changed = true;
+                    // A failed site survey is costly; refusals while the forest index still loads are not held against the side.
+                    else if (ForestIndex.SharedCurrent || Time.timeSinceLevelLoad >= 30f) aiFoundRetryAt[side] = now + AiFoundRetryS;
+                }
                 continue;
             }
             if (b.Moving) continue;
