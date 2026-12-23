@@ -655,7 +655,7 @@ internal sealed partial class StrMfdPanel
         {
             base.Place(s);
             float y = 0f;
-            float depW = 78f, mapW = 58f, gap = 4f;
+            float depW = 70f, mapW = 58f, gap = 4f;
             float btnsW = depW + gap + mapW;
             for (int i = 0; i < count; i++)
             {
@@ -664,7 +664,7 @@ internal sealed partial class StrMfdPanel
                 AvLay.Place(c.TagPlate.rectTransform, 6f, 9f, 38f, 24f);
                 AvLay.Place(c.TagText.rectTransform, 6f, 9f, 38f, 24f);
                 float tx = 50f;
-                float tw = Mathf.Max(40f, s.W - tx - btnsW - 14f);
+                float tw = Mathf.Max(40f, s.W - tx - btnsW - 10f);
                 AvLay.Place(c.Title.rectTransform, tx, 4f, tw, 17f);
                 AvLay.Place(c.Sub.rectTransform, tx, 21f, tw, 15f);
                 AvLay.Place(c.DeployBtn.Rect, s.W - btnsW - 6f, (RowH - 24f) * 0.5f, depW, 24f);

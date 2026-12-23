@@ -45,7 +45,7 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildFields(AvFlow page)
         {
-            fieldHeader = page.Section(AvIcon.Runway, "FLIGHT LINE", "FRIENDLY FIELDS");
+            fieldHeader = page.Section(AvIcon.Runway, "FLIGHT LINE", "FRIENDLY AIRFIELDS");
             fieldTabs = page.Add(AvSegmented.Strip(page.Content,
                 new[] { "ALL", "READY", "RUNWAY", "PAD", "DECK" }, () => (int)fieldFilter, SelectFieldFilter));
             fieldTable = page.Add(new AvTable<FieldRow>(page.Content, page.Ticker, 7, new[]
@@ -137,7 +137,7 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < fieldRows.Count; i++)
                 if (fieldRows[i].Base == selectedField) { selected = i; break; }
             if (selected < 0) selectedField = null;
-            fieldHeader.SetCaption(ready + " READY  ·  " + fieldCache.Count + " FIELDS");
+            fieldHeader.SetCaption(ready + " READY  ·  " + fieldCache.Count + " AIRFIELDS");
             fieldTable.EmptyText = fieldCache.Count == 0 ? "Waiting for friendly airfields" : "No airfield matches";
             fieldTable.SetItems(fieldRows);
             fieldTable.SelectedIndex = selected;
