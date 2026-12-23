@@ -46,7 +46,7 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
         // shortcut: two sides fight, so strongpoints that are not ours are the enemy's; a third faction needs the attacker too.
         if (Application.isBatchMode || !HudBus.Bound || !GameManager.GetLocalHQ(out FactionHQ local) || local == null) return;
         bool ours = defender == local;
-        string zone = CleanName(zoneName);
+        string zone = MapName(zoneName);
         string left = ours
             ? intact > 0 ? intact + " OF OURS " + (intact == 1 ? "HOLDS" : "HOLD") : "NONE OF OURS LEFT"
             : intact > 0 ? intact + (intact == 1 ? " ENEMY NEST REMAINS" : " ENEMY NESTS REMAIN") : "ENEMY STRONGPOINTS CLEARED";
@@ -134,12 +134,15 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
         int breaches = ZoneGarrisonManager.ActiveBreachesFor(ab);
         bool hostile = viewer != null && ab.CurrentHQ != null && ab.CurrentHQ != viewer;
         bool contested = ab.capture != null && ab.capture.controlBalance < 0.99f;
-        return new UrbanZoneSummary(CleanName(ab.NetworknetworkUniqueName ?? ab.name), tier, intact, initial,
+        return new UrbanZoneSummary(MapName(ab), tier, intact, initial,
             floor, def, armor, breaches, hostile, contested);
     }
 
-    private static string CleanName(string raw) =>
-        string.IsNullOrEmpty(raw) ? "AIRFIELD" : raw.Replace("(Clone)", "").Trim().ToUpperInvariant();
+    private static string MapName(Airbase field) => MfdAirbaseFormatter.Format(field).ToUpperInvariant();
+
+    // Siege events carry the airfield's internal name.
+    private static string MapName(string key) => key != null && FactionRegistry.airbaseLookup.TryGetValue(key, out Airbase field)
+        ? MapName(field) : MfdAirbaseFormatter.FormatRaw(key).ToUpperInvariant();
 
     private void Update()
     {
@@ -215,9 +218,8 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
 
             if (!threatened) continue;
             if (threatenedBase == null) threatenedBase = airbase;
-            string name = CleanName(airbase.name);
-            if (alarms.Threatened(name, Time.timeSinceLevelLoad) && HudBus.Bound)
-                HudBus.Notice("base", HudTone.Warning, "BASE UNDER ATTACK · " + name, "SCRAMBLE SQUADRON");
+            if (alarms.Threatened(airbase.name, Time.timeSinceLevelLoad) && HudBus.Bound)
+                HudBus.Notice("base", HudTone.Warning, "BASE UNDER ATTACK · " + MapName(airbase), "SCRAMBLE SQUADRON");
         }
 
         // Always compute nearest garrisoned enemy/contested urban zone independently of friendly base alarms.
@@ -256,7 +258,7 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
 
         if (threatenedBase != null)
         {
-            string baseName = CleanName(threatenedBase.name);
+            string baseName = MapName(threatenedBase);
             ActiveAlertTicker = $"[BASE ALERT // {baseName} UNDER INGRESS THREAT · SCRAMBLE SQUADRON]";
             IsBaseUnderAttack = true;
             return;

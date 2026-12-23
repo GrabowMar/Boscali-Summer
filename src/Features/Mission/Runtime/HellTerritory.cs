@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using UnityEngine;
 using UnityEngine.Rendering;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
@@ -80,7 +81,7 @@ internal static class HellTerritory
                 {
                     Base = airbase,
                     Original = original,
-                    Label = airbase.name,
+                    Label = MfdAirbaseFormatter.Format(airbase),
                     Radius = radius,
                     Center = airbase.center.position.ToGlobalPosition(),
                     LastGarrison = now

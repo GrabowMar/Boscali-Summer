@@ -107,6 +107,7 @@ namespace BoscaliSummer.Core.Game
     internal static class MfdAirbaseFormatter
     {
         public static string FormatRaw(string raw) => string.IsNullOrWhiteSpace(raw) ? "AIRBASE" : raw.Trim();
+        public static string Format(Airbase airbase) => airbase == null ? "AIRBASE" : FormatRaw(airbase.name);
     }
 
     internal static class GameRefs
