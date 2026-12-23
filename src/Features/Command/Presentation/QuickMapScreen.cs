@@ -16,31 +16,32 @@ internal struct QuickMapActions
 }
 
 /// <summary>
-/// The V map's frame: the square the game's map sits in, a header above it, buttons below it, an info column each
-/// side and the card that follows the pointer. Laid out by hand, only when the screen or the content changes.
+/// The V map's frame: the rectangle the game's map sits in, nearly the height of the screen and wider than tall, a slim
+/// row of buttons on its bottom edge (with the spawn note above it while you are not flying) and the card that follows
+/// the pointer. Laid out by hand, only when the screen or the buttons change.
 /// </summary>
-internal sealed partial class QuickMapScreen
+internal sealed class QuickMapScreen
 {
     private const int SortOrder = 150; // above the flight HUD, below the mod's windows
-    private const float Gap = 12f, CardGap = 8f, Margin = 8f, HeaderH = 34f, FooterH = 42f;
-    private const float MinColumn = 240f, MaxColumn = 420f, MinScale = .92f, HoverW = 280f;
+    private const float Margin = 8f, Aspect = 1.8f, ButtonH = 28f, Space = 4f, MinScale = .92f;
+    private const float HoverW = 280f, NoteW = 440f, NoteH = 24f;
+    /// <summary>How much of the map's bottom edge the button row takes.</summary>
+    internal const float Foot = ButtonH + 2f * Space + Margin;
 
     private GameObject host;
     private Canvas canvas;
     private CanvasGroup group;
-    private RectTransform root, header, footer, left, right, hover;
-    private AvFrame leftBack, rightBack;
-    private TMP_Text facts, hint, hoverName, hoverLine, hoverMore;
-    private AvControl recentre, north, zoomOut, zoomIn, close;
-    private float columnW, columnMax, shownAt;
-    private int laidW, laidH;
-    private float laidSize = -1f;
+    private RectTransform root, bar, note, hover;
+    private TMP_Text noteText, hoverName, hoverLine, hoverMore;
+    private AvControl choose, clear, recentre, north, zoomOut, zoomIn, close;
+    private int laidW, laidH, barShows;
+    private float laidSize = -1f, shownAt, barMiddle, barTop;
 
     internal RectTransform MapHost { get; private set; }
     internal RectTransform OverlayHost { get; private set; }
     internal RectTransform Root => root;
-    /// <summary>The map square's side, in canvas units.</summary>
-    internal float Side { get; private set; }
+    /// <summary>The map's width and height, in canvas units.</summary>
+    internal Vector2 Size { get; private set; }
     /// <summary>Screen pixels per canvas unit.</summary>
     internal float Scale => canvas != null ? canvas.scaleFactor : 1f;
     internal bool Visible => host != null && host.activeSelf;
@@ -88,49 +89,65 @@ internal sealed partial class QuickMapScreen
         float scale = Mathf.Max(MinScale, screenH / 1080f);
         canvas.scaleFactor = scale;
         float width = screenW / scale, height = screenH / scale;
-        float side = Mathf.Min(height * sizeSetting, height - HeaderH - FooterH - 2f * Margin,
-            width - 2f * (MinColumn + 2f * Gap));
-        Side = Mathf.Floor(Mathf.Max(200f, side));
-        columnW = Mathf.Floor(Mathf.Clamp((width - Side) * .5f - 2f * Gap, MinColumn, MaxColumn));
-        float mapLeft = Mathf.Floor((width - Side) * .5f);
-        float top = Mathf.Floor(Mathf.Max(Margin, (height - HeaderH - Side - FooterH) * .5f));
+        float tall = Mathf.Floor(Mathf.Max(200f, Mathf.Min(height * sizeSetting, height - 2f * Margin)));
+        float wide = Mathf.Floor(Mathf.Min(width - 2f * Margin, tall * Aspect));
+        Size = new Vector2(wide, tall);
+        float left = Mathf.Floor((width - wide) * .5f), top = Mathf.Floor(Mathf.Max(0f, (height - tall) * .5f));
 
-        AvLay.Place(header, mapLeft, top, Side, HeaderH);
-        AvLay.Place(facts.rectTransform, 130f, 0f, Side - 140f, HeaderH);
-        Square(MapHost, mapLeft, top + HeaderH);
-        Square(OverlayHost, mapLeft, top + HeaderH);
-        AvLay.Place(footer, mapLeft, top + HeaderH + Side, Side, FooterH);
-        LayoutFooter();
-
-        columnMax = height - top - Margin;
-        AvLay.Place(left, mapLeft - Gap - columnW, top, columnW, columnMax);
-        AvLay.Place(right, mapLeft + Side + Gap, top, columnW, columnMax);
+        Place(MapHost, left, top);
+        Place(OverlayHost, left, top);
+        barMiddle = left + wide * .5f;
+        barTop = top + tall - Foot;
+        barShows = -1;
+        LayoutBar();
     }
 
-    private void Square(RectTransform t, float x, float y)
+    /// <summary>What the buttons and the note say. <paramref name="spawnNote"/> is null while you fly.</summary>
+    internal void Present(bool northUp, string spawnNote, bool canChoose, bool canClear)
     {
-        t.sizeDelta = new Vector2(Side, Side);
-        t.anchoredPosition = new Vector2(x + Side * .5f, -(y + Side * .5f));
+        north.Latched = northUp;
+        AvBind.Active(choose.Rect, canChoose);
+        AvBind.Active(clear.Rect, canClear);
+        AvBind.Active(note, spawnNote != null);
+        if (spawnNote != null) AvText.Set(noteText, spawnNote);
+        LayoutBar();
     }
 
-    private void LayoutFooter()
+    // The buttons in a row, centred; the two that are not always there move the others only when they appear.
+    private void LayoutBar()
     {
-        float x = 6f;
-        x = Button(recentre, x, 122f);
-        x = Button(north, x, 90f);
-        x = Button(zoomOut, x, 34f);
-        x = Button(zoomIn, x, 34f);
-        x = Button(close, x, 100f);
-        float room = Side - x - 6f;
-        AvBind.Active(hint, room > 120f);
-        AvLay.Place(hint.rectTransform, x, 0f, Mathf.Max(0f, room), FooterH);
+        int shows = (choose.Rect.gameObject.activeSelf ? 1 : 0) | (clear.Rect.gameObject.activeSelf ? 2 : 0);
+        if (shows == barShows) return;
+        barShows = shows;
+        float x = Space;
+        x = Put(choose, x, 160f);
+        x = Put(clear, x, 130f);
+        x = Put(recentre, x, 120f);
+        x = Put(north, x, 90f);
+        x = Put(zoomOut, x, 40f);
+        x = Put(zoomIn, x, 40f);
+        x = Put(close, x, 100f);
+        AvLay.Place(bar, barMiddle - x * .5f, barTop, x, ButtonH + 2f * Space);
+        AvLay.Place(note, barMiddle - NoteW * .5f, barTop - NoteH - Space, NoteW, NoteH);
     }
 
-    private static float Button(AvControl button, float x, float width)
+    private static float Put(AvControl button, float x, float width)
     {
-        AvLay.Place(button.Rect, x, 5f, width, FooterH - 10f);
-        return x + width + 6f;
+        if (!button.Rect.gameObject.activeSelf) return x;
+        AvLay.Place(button.Rect, x, Space, width, ButtonH);
+        return x + width + Space;
     }
+
+    private void Place(RectTransform t, float x, float y)
+    {
+        t.sizeDelta = Size;
+        t.anchoredPosition = new Vector2(x + Size.x * .5f, -(y + Size.y * .5f));
+    }
+
+    /// <summary>Whether a screen point is on the buttons or the note, which sit over the map.</summary>
+    internal bool Covers(Vector2 point) =>
+        bar != null && (RectTransformUtility.RectangleContainsScreenPoint(bar, point, null) ||
+        note.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(note, point, null));
 
     internal void ShowHover(string name, string line, string more, Color tone)
     {
@@ -170,12 +187,6 @@ internal sealed partial class QuickMapScreen
         group = host.AddComponent<CanvasGroup>();
         root = (RectTransform)host.transform;
 
-        header = Panel(root, "Header");
-        TMP_Text title = AvText.Make(header, "Title", AvTextRole.Title, "Quick map");
-        AvLay.Place(title.rectTransform, 10f, 0f, 120f, HeaderH);
-        facts = AvText.Make(header, "Facts", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
-        AvText.Fit(facts, false);
-
         MapHost = Hosted("Map");
         MapHost.gameObject.AddComponent<RectMask2D>();
         // The game's icons must not answer the pointer themselves: the quick map does the clicking.
@@ -184,24 +195,24 @@ internal sealed partial class QuickMapScreen
         AvLay.Nest(MapHost, false); // the map moves every frame: only its own mesh is rebuilt
         OverlayHost = Hosted("Overlay");
 
-        footer = Panel(root, "Footer");
+        note = Panel("Note", .86f);
+        noteText = AvText.Make(note, "Line", AvTextRole.DataStrong, "", TextAlignmentOptions.Center);
+        AvText.Fit(noteText, false);
+        AvLay.Fill(noteText.rectTransform);
+        note.gameObject.SetActive(false);
+
+        bar = Panel("Bar", .9f); // over cockpit screens and sky alike
+        choose = AvControl.Make(bar, new AvControl.Spec("Choose aircraft", actions.ChooseAircraft, AvButtonStyle.Primary));
+        clear = Key("Clear selection", actions.ClearSelection);
         recentre = Key("Centre on me", actions.Recentre);
         north = Key("North up", actions.ToggleNorth);
         zoomOut = Key("−", actions.ZoomOut);
         zoomIn = Key("+", actions.ZoomIn);
         close = Key("Close", actions.Close);
-        hint = AvText.Make(footer, "Hint", AvTextRole.ProseSmall,
-            "Drag to move · wheel to zoom · click to select", TextAlignmentOptions.MidlineRight, true);
-        AvText.Fit(hint, true);
-        hint.color = AvInk.Dim;
+        choose.Rect.gameObject.SetActive(false);
+        clear.Rect.gameObject.SetActive(false);
 
-        left = AvLay.Child(root, "Left");
-        right = AvLay.Child(root, "Right");
-        leftBack = Back(left);
-        rightBack = Back(right);
-        BuildCards(actions);
-
-        hover = Panel(root, "Hover");
+        hover = Panel("Hover", .94f); // over the map: it has to read
         AvLay.Nest(hover, false); // follows the pointer
         hoverName = AvText.Make(hover, "Name", AvTextRole.Head, "");
         AvText.Fit(hoverName, false);
@@ -223,28 +234,21 @@ internal sealed partial class QuickMapScreen
         return t;
     }
 
-    private static RectTransform Panel(RectTransform parent, string name)
+    private RectTransform Panel(string name, float alpha)
     {
-        RectTransform t = AvLay.Child(parent, name);
-        t.anchorMin = t.anchorMax = t.pivot = new Vector2(0f, 1f);
-        AvFrame frame = Back(t);
-        AvLay.Fill(frame.rectTransform);
-        return t;
-    }
-
-    private static AvFrame Back(RectTransform parent)
-    {
-        AvFrame frame = AvFrame.Add(parent, "Back", default);
+        RectTransform t = AvLay.Child(root, name);
+        AvFrame frame = AvFrame.Add(t, "Back", default);
         frame.Radius = 0f;
         frame.Bracket = 0f;
         frame.Stroke = 1f;
         Color fill = AvInk.Ground;
-        fill.a = .93f;
+        fill.a = alpha;
         frame.Paint(fill, AvInk.Hairline);
         frame.raycastTarget = false;
-        return frame;
+        AvLay.Fill(frame.rectTransform);
+        return t;
     }
 
     private AvControl Key(string label, Action act) =>
-        AvControl.Make(footer, new AvControl.Spec(label, act, AvButtonStyle.Quiet));
+        AvControl.Make(bar, new AvControl.Spec(label, act, AvButtonStyle.Quiet));
 }

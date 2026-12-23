@@ -182,10 +182,10 @@ internal sealed class CommandSettings
         MapBoxSide = s.Entry("MapBoxSide", Domain.MapBoxSide.All,
             "Expanded map: which contacts a selection box picks up: All, Hostile or Friendly. The BOX tool on the map corner cycles it.");
 
-        QuickMapSize = s.ClientLevel("QuickMapSize", 0.85f,
-            "Size of the square quick map as a share of screen height.",
-            0.50f, 0.90f, 0.04f, MfdStrings.Settings.QuickMapSize,
-            "Size of the square quick map as a share of screen height.",
+        QuickMapSize = s.ClientLevel("QuickMapSize", 0.95f,
+            "Height of the quick map as a share of screen height; it is wider than tall.",
+            0.50f, 1.00f, 0.05f, MfdStrings.Settings.QuickMapSize,
+            "Height of the quick map as a share of screen height; it is wider than tall.",
             SettingsTab.Map, "QUICK MAP", v => AvNum.Percent(v), ringGroup: "quick");
         QuickMapOpacity = s.ClientLevel("QuickMapOpacity", 0.58f,
             "How solid the quick map picture is; lower values show more of the world behind it.",
@@ -207,13 +207,13 @@ internal sealed class CommandSettings
             "Trace terrain and coasts. High ground uses the caution color. Set to 0% to hide the grid.",
             SettingsTab.Hud, "TERRAIN", v => AvNum.Percent(v));
 
-        // The quick map got fields either side and a bigger square: move players who never chose a size off the old one.
+        // The quick map got much bigger: move players who never chose a size off the old default.
         ConfigEntry<int> quickMapDefaults = s.Entry("QuickMapDefaults", 0,
             "Internal marker, leave as it is: 1 once a config with the old quick map size has been given the new default.",
             new AcceptableValueRange<int>(0, 1));
         if (quickMapDefaults.Value < 1)
         {
-            if (Mathf.Approximately(QuickMapSize.Value, .70f)) QuickMapSize.Value = .85f;
+            if (Mathf.Approximately(QuickMapSize.Value, .70f)) QuickMapSize.Value = .95f;
             quickMapDefaults.Value = 1;
         }
 

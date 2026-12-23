@@ -9,24 +9,27 @@ using BoscaliSummer.Features.Command.Domain;
 namespace BoscaliSummer.Features.Command.Presentation;
 
 /// <summary>
-/// The lines the quick map draws over the game's own map: range rings and a heading line from the player, north,
+/// The lines the quick map draws over the game's own map: range rings, a ring and a heading line on the player, north,
 /// an arrow to the landing zone, mark or return field, and the grid letters and numbers when north is up.
-/// All positions are frame units from the middle of the map square.
+/// All positions are frame units from the middle of the map.
 /// </summary>
 internal sealed class QuickMapOverlay
 {
     private const int MaxRings = 3, MaxGridLabels = 24;
-    private const float EdgeInset = 26f;
+    private const float EdgeInset = 26f, OwnRing = 16f;
 
     internal struct Scene
     {
-        public float Side, Rotation, Heading, PxPerMetre;
+        public Vector2 Size;
+        public float Rotation, Heading, PxPerMetre;
+        /// <summary>Height at the bottom the buttons cover: nothing is pinned there.</summary>
+        public float Foot;
         public bool Imperial, Flying, Extras;
         public Vector2 Own;
-        /// <summary>Label of the cue, or null. <see cref="CueWhenOffMap"/> draws it only when the point is off the square.</summary>
+        /// <summary>Label of the cue, or null. <see cref="CueCircled"/>: a circle already marks the point.</summary>
         public string Cue;
         public Vector2 CueAt;
-        public bool CueWhenOffMap;
+        public bool CueCircled;
         /// <summary>Frame x of the first grid column's middle, frame y of the first grid row's middle, and one square's width.</summary>
         public float GridX, GridY, GridStep;
         public int Columns, Rows;
@@ -67,7 +70,7 @@ internal sealed class QuickMapOverlay
             columnText[i].text = i.ToString(CultureInfo.InvariantCulture);
             rowText[i].text = ((char)('A' + i)).ToString();
         }
-        cueText = Label("Cue", AvTextRole.Label, new Vector2(150f, 20f));
+        cueText = Label("Cue", AvTextRole.Label, new Vector2(260f, 20f));
         northText = Label("North", AvTextRole.Head, new Vector2(24f, 20f));
         northText.text = "N";
         drawn = int.MinValue;
@@ -79,7 +82,7 @@ internal sealed class QuickMapOverlay
         float step = 0f, ringPx = 0f;
         int rings = 0;
         if (s.Extras && s.Flying)
-            step = QuickMapMath.RingStepMetres(s.Side, s.PxPerMetre, 1f, s.Rotation == 0f, s.Imperial, out rings, out ringPx);
+            step = QuickMapMath.RingStepMetres(s.Size.y, s.PxPerMetre, 1f, s.Rotation == 0f, s.Imperial, out rings, out ringPx);
         LastRingStepMetres = step;
 
         // The picture only changes when the view moves by something a player can see.
@@ -87,7 +90,7 @@ internal sealed class QuickMapOverlay
         unchecked
         {
             void Mix(float v) => hash = hash * 31 + Mathf.RoundToInt(v * 2f);
-            Mix(s.Side); Mix(s.Own.x); Mix(s.Own.y); Mix(s.Rotation * 2f); Mix(s.Heading); Mix(ringPx); Mix(step / 100f);
+            Mix(s.Size.x); Mix(s.Size.y); Mix(s.Own.x); Mix(s.Own.y); Mix(s.Rotation * 2f); Mix(s.Heading); Mix(ringPx); Mix(step / 100f);
             Mix(s.CueAt.x); Mix(s.CueAt.y); Mix(s.Cue == null ? 0f : s.Cue.GetHashCode() % 4096);
             Mix(s.GridX); Mix(s.GridY); Mix(s.GridStep);
             Mix(s.Columns * 100 + s.Rows + (s.Flying ? 1000 : 0) + (s.Extras ? 2000 : 0) + (s.Imperial ? 4000 : 0));
@@ -97,7 +100,7 @@ internal sealed class QuickMapOverlay
 
         AvQuadBuffer b = ink.Buffer;
         b.Clear();
-        float half = s.Side * .5f;
+        Vector2 half = s.Size * .5f;
         Rgba line = AvInk.Ink.ToRgba();
         Rgba faint = line.WithAlpha(.35f), mid = line.WithAlpha(.65f);
 
@@ -116,7 +119,7 @@ internal sealed class QuickMapOverlay
             bool on = i < rings;
             var at = s.Own + new Vector2(r * .7071f + 4f, r * .7071f + 4f);
             if (on) AvStrokes.DashedRing(b, s.Own.x, s.Own.y, r, Mathf.Clamp((int)(r * .25f), 28, 90), .5f, HudStroke.Hairline, faint);
-            on &= Mathf.Abs(at.x) < half - 40f && Mathf.Abs(at.y) < half - 20f;
+            on &= Mathf.Abs(at.x) < half.x - 40f && Mathf.Abs(at.y) < half.y - 20f;
             if (on) Show(ringText[i], at, ringNames[i], AvInk.Dim);
             else AvBind.Active(ringText[i], false);
         }
@@ -125,15 +128,17 @@ internal sealed class QuickMapOverlay
         {
             float a = (s.Heading - s.Rotation) * Mathf.Deg2Rad;
             var dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
-            Vector2 from = s.Own + dir * 18f, to = s.Own + dir * s.Side * 1.5f;
-            AvStrokes.Line(b, from.x, from.y, to.x, to.y, HudStroke.Hairline, mid);
+            AvStrokes.Ring(b, s.Own.x, s.Own.y, OwnRing, 28, HudStroke.Standard, line); // finds you at a glance
+            Vector2 from = s.Own + dir * OwnRing, to = s.Own + dir * s.Size.y * .18f;
+            AvStrokes.Line(b, from.x, from.y, to.x, to.y, HudStroke.Standard, mid);
         }
 
         bool north = Mathf.Abs(Mathf.DeltaAngle(s.Rotation, 0f)) > 1f;
         AvBind.Active(northText, north);
         if (north)
         {
-            QuickMapMath.NorthEdgePoint(half, s.Rotation, 24f, out float ex, out float ey, out float inX, out float inY, out float lx, out float ly);
+            QuickMapMath.NorthEdgePoint(half.x, half.y, s.Rotation, 24f, out float ex, out float ey, out float inX, out float inY, out float lx, out float ly);
+            if (ey < 1f - half.y) { ey += s.Foot; inY += s.Foot; ly += s.Foot; }
             AvStrokes.Line(b, ex, ey, inX, inY, HudStroke.Heavy, line);
             northText.rectTransform.anchoredPosition = new Vector2(lx, ly);
             northText.color = AvInk.Ink;
@@ -144,37 +149,38 @@ internal sealed class QuickMapOverlay
         ink.Commit();
     }
 
-    private void DrawCue(in Scene s, AvQuadBuffer b, float half)
+    private void DrawCue(in Scene s, AvQuadBuffer b, Vector2 half)
     {
-        float limit = half - EdgeInset;
-        bool off = Mathf.Abs(s.CueAt.x) > limit || Mathf.Abs(s.CueAt.y) > limit;
-        bool show = s.Cue != null && (off || !s.CueWhenOffMap);
-        AvBind.Active(cueText, show);
-        if (!show) return;
+        Vector2 limit = half - Vector2.one * EdgeInset;
+        if (s.CueAt.y < 0f) limit.y -= s.Foot;
+        bool off = Mathf.Abs(s.CueAt.x) > limit.x || Mathf.Abs(s.CueAt.y) > limit.y;
+        AvBind.Active(cueText, s.Cue != null);
+        if (s.Cue == null) return;
         Rgba hi = AvInk.Select.ToRgba();
         Vector2 at = s.CueAt;
         if (off)
         {
-            at *= limit / Mathf.Max(Mathf.Abs(at.x), Mathf.Abs(at.y));
+            at /= Mathf.Max(Mathf.Abs(at.x) / limit.x, Mathf.Abs(at.y) / limit.y);
             AvStrokes.Chevron(b, at.x, at.y, 12f, Mathf.Atan2(s.CueAt.y, s.CueAt.x) * Mathf.Rad2Deg, HudStroke.Heavy, hi);
         }
-        else AvStrokes.Diamond(b, at.x, at.y, 8f, HudStroke.Standard, hi);
-        var label = new Vector2(Mathf.Clamp(at.x, 80f - half, half - 80f), at.y + (at.y > 0f ? -20f : 20f));
+        else if (!s.CueCircled) AvStrokes.Diamond(b, at.x, at.y, 8f, HudStroke.Standard, hi);
+        float below = s.CueCircled && !off ? 28f : 20f; // clear of the circle and its ring
+        var label = new Vector2(Mathf.Clamp(at.x, 130f - half.x, half.x - 130f), at.y + (at.y > 0f ? -below : below));
         Show(cueText, label, s.Cue, AvInk.Select);
     }
 
-    private void DrawGrid(in Scene s, float half)
+    private void DrawGrid(in Scene s, Vector2 half)
     {
         bool on = s.GridStep > 30f && Mathf.Abs(Mathf.DeltaAngle(s.Rotation, 0f)) <= 1f;
         for (int i = 0; i < MaxGridLabels; i++)
         {
             float x = s.GridX + i * s.GridStep, y = s.GridY - i * s.GridStep;
-            bool column = on && i < s.Columns && Mathf.Abs(x) < half - 14f;
-            bool row = on && i < s.Rows && Mathf.Abs(y) < half - 14f;
+            bool column = on && i < s.Columns && Mathf.Abs(x) < half.x - 14f;
+            bool row = on && i < s.Rows && Mathf.Abs(y) < half.y - 14f;
             AvBind.Active(columnText[i], column);
             AvBind.Active(rowText[i], row);
-            if (column) Show(columnText[i], new Vector2(x, half - 12f), null, AvInk.Ink);
-            if (row) Show(rowText[i], new Vector2(12f - half, y), null, AvInk.Ink);
+            if (column) Show(columnText[i], new Vector2(x, half.y - 12f), null, AvInk.Ink);
+            if (row) Show(rowText[i], new Vector2(12f - half.x, y), null, AvInk.Ink);
         }
     }
 

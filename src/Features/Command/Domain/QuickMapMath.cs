@@ -64,27 +64,26 @@ internal static class QuickMapMath
         return chosen;
     }
 
-    public static void NorthEdgePoint(float halfSide, float turnedCcwDeg, float cornerClear,
+    public static void NorthEdgePoint(float halfWidth, float halfHeight, float turnedCcwDeg, float cornerClear,
         out float ex, out float ey, out float inX, out float inY, out float lblX, out float lblY)
     {
         float rad = (float.IsFinite(turnedCcwDeg) ? turnedCcwDeg : 0f) * (MathF.PI / 180f);
         float dx = -MathF.Sin(rad), dy = MathF.Cos(rad);
-        float tx = MathF.Abs(dx) > 1e-4f ? halfSide / MathF.Abs(dx) : float.MaxValue;
-        float ty = MathF.Abs(dy) > 1e-4f ? halfSide / MathF.Abs(dy) : float.MaxValue;
-        float limit = Math.Max(0f, halfSide - Math.Max(0f, cornerClear));
+        float tx = MathF.Abs(dx) > 1e-4f ? halfWidth / MathF.Abs(dx) : float.MaxValue;
+        float ty = MathF.Abs(dy) > 1e-4f ? halfHeight / MathF.Abs(dy) : float.MaxValue;
         if (tx < ty)
         {
-            float sx = dx >= 0f ? 1f : -1f;
-            ex = sx * halfSide;
+            float sx = dx >= 0f ? 1f : -1f, limit = Math.Max(0f, halfHeight - Math.Max(0f, cornerClear));
+            ex = sx * halfWidth;
             ey = Clamp(dy * tx, -limit, limit);
             inX = ex - sx * NorthTickPx; inY = ey;
             lblX = ex - sx * NorthLabelInsetPx; lblY = ey;
         }
         else
         {
-            float sy = dy >= 0f ? 1f : -1f;
+            float sy = dy >= 0f ? 1f : -1f, limit = Math.Max(0f, halfWidth - Math.Max(0f, cornerClear));
             ex = Clamp(dx * ty, -limit, limit);
-            ey = sy * halfSide;
+            ey = sy * halfHeight;
             inX = ex; inY = ey - sy * NorthTickPx;
             lblX = ex; lblY = ey - sy * NorthLabelInsetPx;
         }
@@ -98,6 +97,9 @@ internal static class QuickMapMath
         return ((rounded % 360) + 360) % 360;
     }
 
+    public static string Bearing(float eastMetres, float northMetres) =>
+        BearingDeg(eastMetres, northMetres).ToString("000") + "°";
+
     public static string FormatRange(float metres, bool imperial)
     {
         if (!float.IsFinite(metres) || metres < 0f) return "--";
@@ -110,9 +112,6 @@ internal static class QuickMapMath
         float km = metres / 1000f;
         return km >= 10f ? ((int)MathF.Round(km)) + " KM" : km.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " KM";
     }
-
-    public static string FormatZoom(float zoom) =>
-        (float.IsFinite(zoom) && zoom > 0f ? zoom : DefaultZoom).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "×";
 
     private static bool ValidPositive(float v) => float.IsFinite(v) && v > 0f;
     private static float Clamp(float v, float lo, float hi) => !float.IsFinite(v) ? lo : v < lo ? lo : v > hi ? hi : v;

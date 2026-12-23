@@ -10,8 +10,8 @@ using BoscaliSummer.Features.Command.Presentation.MapUi;
 namespace BoscaliSummer.Features.Command.Runtime;
 
 /// <summary>
-/// The V map: the game's own map, square, over the flight view, with the state of the game beside it. A tap opens
-/// and closes it, a hold shows it until the key is let go. While it is open the game's map is moved into the screen, so
+/// The V map: the game's own map, wide and see-through, over the flight view. A tap opens and closes it, a hold shows
+/// it until the key is let go. While it is open the game's map is moved into the screen, so
 /// symbols, selection, fog of war and front lines are the game's; closing puts it back as it was.
 /// </summary>
 [DefaultExecutionOrder(120)]
@@ -33,7 +33,8 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
 
     private CommandSettings settings;
     private DynamicMap shown;
-    private float zoom = QuickMapMath.DefaultZoom, openedAt, waitingSince, nextStatus;
+    private float zoom, openedAt, waitingSince, nextStatus, nextCue; // zoom 0: not opened yet
+    private string cueWhat, cueLabel;
     private bool peeking, backToBigMap;
     private Airbase returnField;
     private QuickMapActions? actions;
@@ -47,7 +48,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
     internal float ActiveZoom => view.Zoom;
     internal bool ActiveNorthUp => view.NorthUp;
     internal bool ActiveOverlays => OverlaysOverride ?? settings?.QuickMapOverlays.Value ?? true;
-    internal float LastSidePx => shown != null ? screen.Side * screen.Scale : 0f;
+    internal Vector2 LastSizePx => shown != null ? screen.Size * screen.Scale : Vector2.zero;
     internal float LastRingStepMetres => overlay.LastRingStepMetres;
     internal QuickMapView View => view;
     internal QuickMapScreen Screen => screen;
@@ -157,9 +158,10 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         KeyCode key = settings.MapHoldKey.Value;
         screen.Ensure(map.gameObject.scene, Actions(), key == KeyCode.None ? "" : key.ToString());
         screen.Show(settings.Ui.AvionicsReducedMotion.Value);
+        screen.Layout(settings.QuickMapSize.Value); // the map's size decides the opening zoom
         Take(map);
         input.Take();
-        view.Open(ZoomOverride ?? zoom, NorthUpOverride ?? settings.QuickMapNorthUp.Value);
+        view.Open(ZoomOverride ?? OpenZoom(map), NorthUpOverride ?? settings.QuickMapNorthUp.Value);
         shown = map;
         MapTool.QuickMapActive = true;
         nextStatus = 0f;
@@ -168,6 +170,22 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         if (shown == null) return false;
         RefreshIcons(map);
         return true;
+    }
+
+    // The zoom at which the whole map is as tall as the window.
+    private float WholeZoom(DynamicMap map)
+    {
+        float span = map.mapDimension * map.mapDisplayFactor * map.mapBackground.transform.localScale.x;
+        return span > 0f ? screen.Size.y / span : 0f;
+    }
+
+    // In flight the ground around you fills the wide window (then the zoom you left it at). Without an aircraft the
+    // whole map shows, which is what picking where to start needs.
+    private float OpenZoom(DynamicMap map)
+    {
+        float whole = WholeZoom(map);
+        if (Flown() == null) return whole > 0f ? whole : QuickMapMath.DefaultZoom;
+        return zoom > 0f ? zoom : Mathf.Max(QuickMapMath.DefaultZoom, whole * screen.Size.x / screen.Size.y);
     }
 
     private QuickMapActions Actions() => actions ??= new QuickMapActions
@@ -188,7 +206,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         shown = null;
         peeking = false;
         waitingSince = 0f;
-        zoom = view.Zoom;
+        if (Flown() != null) zoom = view.Zoom;
         MapTool.QuickMapActive = false;
         ShowOverlays = ShowAirfields = false;
         pressed = dragging = false;
@@ -213,7 +231,7 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         NorthUpOverride = null;
         OverlaysOverride = null;
         PointerAt = null;
-        zoom = QuickMapMath.DefaultZoom;
+        zoom = 0f;
         returnField = null;
         ForgetNearestField();
         airfields.Destroy();

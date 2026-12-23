@@ -40,7 +40,7 @@ internal sealed partial class MapHoldKey
     {
         DynamicMap map = shown;
         if (map == null) return;
-        bool over = RectTransformUtility.RectangleContainsScreenPoint(screen.MapHost, p.Position, null);
+        bool over = OnMap(p.Position);
         if (p.Down)
         {
             pressed = over;
@@ -78,6 +78,9 @@ internal sealed partial class MapHoldKey
         Hover(map);
     }
 
+    private bool OnMap(Vector2 point) =>
+        RectTransformUtility.RectangleContainsScreenPoint(screen.MapHost, point, null) && !screen.Covers(point);
+
     private void Hover(DynamicMap map)
     {
         UnitMapIcon unit = null;
@@ -105,7 +108,7 @@ internal sealed partial class MapHoldKey
     {
         unit = null;
         field = null;
-        if (!RectTransformUtility.RectangleContainsScreenPoint(screen.MapHost, at, null)) return;
+        if (!OnMap(at)) return;
         if (ShowAirfields) field = airfields.At(at, null);
         if (field != null && Choosing(map)) return;
 

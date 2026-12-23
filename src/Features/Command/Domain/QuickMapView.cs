@@ -9,7 +9,7 @@ namespace BoscaliSummer.Features.Command.Domain;
 /// </summary>
 internal sealed class QuickMapView
 {
-    private float offsetX, offsetZ, heading;
+    private float baseX, baseZ, offsetX, offsetZ, heading;
 
     public float X { get; private set; }
     public float Z { get; private set; }
@@ -40,8 +40,10 @@ internal sealed class QuickMapView
         Rotation = NorthUp ? 0f : heading;
         float ahead = NorthUp ? 0f : lookAheadMetres;
         float radians = heading * (MathF.PI / 180f);
-        X = anchorX + offsetX + MathF.Sin(radians) * ahead;
-        Z = anchorZ + offsetZ + MathF.Cos(radians) * ahead;
+        baseX = anchorX + MathF.Sin(radians) * ahead;
+        baseZ = anchorZ + MathF.Cos(radians) * ahead;
+        X = baseX + offsetX;
+        Z = baseZ + offsetZ;
     }
 
     public void SetNorthUp(bool northUp)
@@ -59,6 +61,9 @@ internal sealed class QuickMapView
         Z -= northMetres;
     }
 
+    /// <summary>Buttons and keys zoom about the middle: centred on you stays centred on you.</summary>
+    public void ZoomMiddle(float newZoom) => Zoom = QuickMapMath.StepZoom(newZoom, 0f);
+
     /// <summary>Zooms so that the ground under the pointer stays under it.</summary>
     public void ZoomAt(float pointX, float pointZ, float newZoom)
     {
@@ -66,18 +71,35 @@ internal sealed class QuickMapView
         if (!float.IsFinite(pointX) || !float.IsFinite(pointZ)) { Zoom = newZoom; return; }
         float keep = Zoom / newZoom;
         float x = pointX - (pointX - X) * keep, z = pointZ - (pointZ - Z) * keep;
-        offsetX += x - X;
-        offsetZ += z - Z;
+        offsetX = x - baseX; // not "+=": the drawn centre may have been clamped away from base plus offset
+        offsetZ = z - baseZ;
         X = x;
         Z = z;
         Zoom = newZoom;
     }
 
-    /// <summary>Keeps a dragged view from leaving the map.</summary>
-    public void Clamp(float halfSpanMetres)
+    /// <summary>North up, the window stays on the map (the map in the middle along an axis it fits in), and goes past
+    /// its edge only to keep you in it while following. Turned, only a dragged view is held on the map.</summary>
+    public void Clamp(float halfSpanMetres, float halfViewX, float halfViewZ)
     {
-        if (Following || !float.IsFinite(halfSpanMetres) || halfSpanMetres <= 0f) return;
-        X = X < -halfSpanMetres ? -halfSpanMetres : X > halfSpanMetres ? halfSpanMetres : X;
-        Z = Z < -halfSpanMetres ? -halfSpanMetres : Z > halfSpanMetres ? halfSpanMetres : Z;
+        if (!float.IsFinite(halfSpanMetres) || halfSpanMetres <= 0f) return;
+        X = Axis(X, baseX, ref offsetX, halfSpanMetres, halfViewX);
+        Z = Axis(Z, baseZ, ref offsetZ, halfSpanMetres, halfViewZ);
+    }
+
+    private float Axis(float at, float you, ref float offset, float halfSpan, float halfView)
+    {
+        if (Rotation == 0f && halfView >= halfSpan) offset = 0f; // the whole axis shows: the next zoom in is on you
+        float limit = halfSpan;
+        if (Rotation != 0f)
+        {
+            if (Following) return at;
+        }
+        else if (float.IsFinite(halfView))
+        {
+            limit = MathF.Max(0f, halfSpan - halfView);
+            if (Following) limit = MathF.Max(limit, MathF.Abs(you) - halfView * .9f);
+        }
+        return at < -limit ? -limit : at > limit ? limit : at;
     }
 }

@@ -173,7 +173,6 @@
     <Compile Include="$(RepoSrc)/Features/Command/Domain/StrStaffReport.cs" Link="Features/Command/Domain/StrStaffReport.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/MapMath.cs" Link="Features/Command/Domain/MapMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/QuickMapMath.cs" Link="Features/Command/Domain/QuickMapMath.cs" />
-    <Compile Include="$(RepoSrc)/Features/Command/Domain/QuickMapText.cs" Link="Features/Command/Domain/QuickMapText.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/QuickMapView.cs" Link="Features/Command/Domain/QuickMapView.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioModels.cs" Link="Features/Mission/Domain/ScenarioModels.cs" />

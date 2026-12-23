@@ -131,13 +131,14 @@ internal sealed partial class MapHoldKey
         Draw(map, aircraft, choosing);
         if (Time.unscaledTime < nextStatus) return;
         nextStatus = Time.unscaledTime + StatusInterval;
-        screen.Present(Collect(map, aircraft, choosing));
+        bool canChoose = false;
+        string note = aircraft != null ? null : Grounded(map, choosing, out canChoose);
+        screen.Present(view.NorthUp, note, canChoose, HasSelection(map, aircraft));
     }
 
     private void Arrange(DynamicMap map)
     {
-        float side = screen.Side;
-        Vector2 inner = Vector2.one * (side - 20f), outer = Vector2.one * side;
+        Vector2 outer = screen.Size, inner = outer - Vector2.one * 20f;
         if (map.mapRectTransform.sizeDelta != inner) map.mapRectTransform.sizeDelta = inner;
         if (map.backgroundRectTransform.sizeDelta != outer) map.backgroundRectTransform.sizeDelta = outer;
         if (!map.gameObject.activeSelf) // the game hid it (a view switch, the aircraft gone): what it was no longer counts
@@ -147,15 +148,18 @@ internal sealed partial class MapHoldKey
         }
         if (!map.mapBackground.enabled) map.mapBackground.enabled = true;
 
-        // The setting runs 20..90; a map you read needs to stay mostly solid.
-        float alpha = Mathf.Lerp(.6f, 1f, Mathf.InverseLerp(.2f, .9f, settings.QuickMapOpacity.Value));
+        // The setting runs 20..90 %. The terrain picture carries the map, the backing under it only dims; symbols stay
+        // solid. The game blends in linear space, where low alphas look far more see-through than they sound: at the
+        // default the two hide about 90 % of the world, at the old .82 each they hid 97 %.
+        float solid = Mathf.InverseLerp(.2f, .9f, settings.QuickMapOpacity.Value);
+        float terrain = Mathf.Lerp(.55f, .95f, solid);
         Color back = map.backgroundMaximized;
-        back.a = alpha;
+        back.a = Mathf.Lerp(.3f, .8f, solid);
         if (map.mapBackground.color != back) map.mapBackground.color = back;
         if (map.mapImage.TryGetComponent(out Image image))
         {
             Color picture = held.PictureColor;
-            picture.a = alpha;
+            picture.a = terrain;
             if (image.color != picture) image.color = picture;
         }
     }
@@ -166,10 +170,13 @@ internal sealed partial class MapHoldKey
         Vector3 anchor = aircraft != null ? aircraft.GlobalPosition().AsVector3()
             : cameras != null ? cameras.transform.position.ToGlobalPosition().AsVector3() : Vector3.zero;
         float heading = aircraft != null ? aircraft.transform.eulerAngles.y : 0f;
+        float whole = WholeZoom(map); // further out would only show more nothing around the map
+        if (view.Zoom < whole) view.ZoomMiddle(whole);
         float ahead = aircraft != null
-            ? QuickMapMath.LookAheadMetres(screen.Side, map.mapDisplayFactor, view.Zoom, view.NorthUp) : 0f;
+            ? QuickMapMath.LookAheadMetres(screen.Size.y, map.mapDisplayFactor, view.Zoom, view.NorthUp) : 0f;
         view.Track(anchor.x, anchor.z, heading, ahead);
-        view.Clamp(map.mapDimension * .5f);
+        float pxPerMetre = Mathf.Max(1e-6f, map.mapDisplayFactor * view.Zoom * map.mapBackground.transform.localScale.x);
+        view.Clamp(map.mapDimension * .5f, screen.Size.x * .5f / pxPerMetre, screen.Size.y * .5f / pxPerMetre);
         Apply(map);
     }
 
@@ -221,7 +228,8 @@ internal sealed partial class MapHoldKey
         overlay.Ensure(host);
         var scene = new QuickMapOverlay.Scene
         {
-            Side = screen.Side,
+            Size = screen.Size,
+            Foot = QuickMapScreen.Foot,
             Rotation = view.Rotation,
             PxPerMetre = map.mapDisplayFactor * view.Zoom * map.mapBackground.transform.localScale.x,
             Imperial = PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial,
@@ -233,11 +241,11 @@ internal sealed partial class MapHoldKey
             GlobalPosition own = aircraft.GlobalPosition();
             scene.Own = OnSquare(map, own.x, own.z);
             scene.Heading = aircraft.transform.eulerAngles.y;
-            if (ShowOverlays && TryCue(out GlobalPosition fix, out string label, out bool offOnly))
+            if (ShowOverlays && TryCue(aircraft, out GlobalPosition fix, out string label, out bool circled))
             {
                 scene.Cue = label;
                 scene.CueAt = OnSquare(map, fix.x, fix.z);
-                scene.CueWhenOffMap = offOnly;
+                scene.CueCircled = circled;
             }
         }
         GridLabels grid = map.gridLabels;
@@ -258,23 +266,30 @@ internal sealed partial class MapHoldKey
         airfields.Show(map, host, ui != null ? ui.homeAirbase : NearestField, true, pointer);
     }
 
-    // The player's own fix first: the landing zone, then a range mark, then the return field.
-    private bool TryCue(out GlobalPosition fix, out string label, out bool offOnly)
+    // The player's own fix first: the landing zone, then a range mark, then the return field, each with how far and
+    // which way it is. Written 4 times a second, so the frame makes no garbage.
+    private bool TryCue(Aircraft own, out GlobalPosition fix, out string label, out bool circled)
     {
-        offOnly = false;
-        if (LandingZoneState.TryGetLocal(out fix)) { label = "Landing zone"; return true; }
-        if (MfdMapInteractions.Mark is GlobalPosition mark) { fix = mark; label = "Range mark"; return true; }
-        Airbase field = NearestField;
-        if (field != null && field.center != null)
-        {
-            fix = field.center.GlobalPosition();
-            bool pinned = field == returnField;
-            label = pinned ? "Return field" : "Nearest airfield";
-            offOnly = !pinned; // the circle already marks it when it is on the map
-            return true;
-        }
+        circled = false;
         label = null;
-        return false;
+        string what;
+        if (LandingZoneState.TryGetLocal(out fix)) what = "Landing zone";
+        else if (MfdMapInteractions.Mark is GlobalPosition mark) { fix = mark; what = "Range mark"; }
+        else if (NearestField != null && NearestField.center != null)
+        {
+            fix = NearestField.center.GlobalPosition();
+            circled = true; // the airfield's circle marks the spot
+            what = NearestField == returnField ? "Return field" : "Nearest airfield";
+        }
+        else return false;
+        if (what != cueWhat || Time.unscaledTime >= nextCue)
+        {
+            cueWhat = what;
+            nextCue = Time.unscaledTime + StatusInterval;
+            cueLabel = what + " · " + Away(Me(own), fix.x, fix.z);
+        }
+        label = cueLabel;
+        return true;
     }
 
     private void HandleMapKeys(DynamicMap map)
@@ -296,6 +311,5 @@ internal sealed partial class MapHoldKey
         if (!NorthUpOverride.HasValue) settings.QuickMapNorthUp.Value = view.NorthUp;
     }
 
-    internal void ZoomStep(float notches) =>
-        view.ZoomAt(view.X, view.Z, QuickMapMath.StepZoom(view.Zoom, notches));
+    internal void ZoomStep(float notches) => view.ZoomMiddle(QuickMapMath.StepZoom(view.Zoom, notches));
 }
