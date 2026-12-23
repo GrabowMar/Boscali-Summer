@@ -19,6 +19,7 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
     internal static bool ShowOverlays { get; private set; }
 
     private readonly QuickMapOverlay overlay = new QuickMapOverlay();
+    private readonly AirfieldMapLayer airfields = new AirfieldMapLayer();
 
     private CommandSettings settings;
     private DynamicMap grown;
@@ -83,6 +84,7 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
     {
         if (settings == null) return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
+        MarkFlatMap(map);
         Aircraft aircraft = null;
         bool want = map != null && Wanted(map, out aircraft);
 
@@ -120,6 +122,27 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
         }
 
         PresentFrame(grown, aircraft, want);
+    }
+
+    /// <summary>The flat map's airfield circle or name under a screen point.</summary>
+    internal AirbaseMapIcon AirfieldAt(DynamicMap map, Vector2 screen) =>
+        airfields.At(screen, MapUiPointer.UiCamera(map.maximizedMapCanvas));
+
+    // The 3D chart draws its own airfields; the flat big map gets the same circles here.
+    private void MarkFlatMap(DynamicMap map)
+    {
+        if (map == null || !DynamicMap.mapMaximized || map.mapBackground == null || MfdTerrainRelief.IsDrawing ||
+            GameManager.gameState == GameState.Editor)
+        {
+            if (grown == null) airfields.Hide();
+            return;
+        }
+        RectTransform frame = map.mapBackground.rectTransform;
+        bool pointed = RectTransformUtility.ScreenPointToLocalPointInRectangle(frame, Input.mousePosition,
+            MapUiPointer.UiCamera(map.maximizedMapCanvas), out Vector2 mouse);
+        Vector2 at = mouse - frame.rect.center; // the layer's origin is the middle of the frame
+        GameplayUI ui = map.ShouldShowAirbase() ? SceneSingleton<GameplayUI>.i : null;
+        airfields.Show(map, frame, ui != null ? ui.homeAirbase : null, false, pointed ? at : (Vector2?)null);
     }
 
     internal bool HandlesKeys()
@@ -303,6 +326,9 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
         bool imperial = PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial;
         overlay.Present(mapRect, eased, curSide, appliedScale, map.mapDisplayFactor,
             useNorth, imperial, heading, cachedGrid, cachedBaseName, cachedBaseDist, cachedBaseBearing, navigation);
+        // The ringed circle is the field the RTB line below names.
+        if (ShowOverlays && overlay.Layer != null) airfields.Show(map, overlay.Layer, cachedBase, true, null);
+        else airfields.Hide();
     }
 
     // The local pilot's chosen fix takes precedence over the return field. Only a single
@@ -393,6 +419,7 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
         settledEased = settledSide = settledOpacity = settledScale = float.NaN;
         settledLiftPos = Vector3.zero;
         overlay.Hide();
+        airfields.Hide();
 
         if (image != null)
         {
@@ -430,6 +457,7 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
         returnField = null;
         cachedBase = null;
         cachedBaseName = cachedGrid = "";
+        airfields.Destroy();
         overlay.Destroy();
     }
 

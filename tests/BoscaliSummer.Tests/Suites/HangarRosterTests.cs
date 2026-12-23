@@ -55,19 +55,6 @@ internal static class HangarRosterTests
             finally { CultureInfo.CurrentCulture = before; }
         });
 
-        TestRunner.Run("Map labels stay on the map and cover no dot and no other label", () =>
-        {
-            var taken = new System.Collections.Generic.List<(float X, float Y, float W, float H)> { (191f, 91f, 18f, 18f), (211f, 91f, 18f, 18f) };
-            TestRunner.Assert(HangarMap.Label(100f, 50f, 60f, 16f, 300f, 200f, taken, out float x, out float y), "room beside the dot");
-            TestRunner.AssertNear(114f, x, .01f, "right of the dot");
-            TestRunner.AssertNear(42f, y, .01f, "level with the dot");
-            TestRunner.Assert(HangarMap.Label(200f, 100f, 60f, 16f, 300f, 200f, taken, out x, out _), "a neighbour on the right");
-            TestRunner.AssertNear(126f, x, .01f, "goes to the left");
-            TestRunner.Assert(HangarMap.Label(290f, 20f, 60f, 16f, 300f, 200f, taken, out x, out _) && x + 60f <= 300f, "stays on the map at its edge");
-            TestRunner.Assert(!HangarMap.Label(150f, 150f, 400f, 16f, 300f, 200f, taken, out _, out _), "wider than the map");
-            TestRunner.AssertEqual(5, taken.Count, "every placed label is taken into account, a dropped one is not");
-        });
-
         TestRunner.Run("One-click saves are named after what the setup carries", () =>
         {
             TestRunner.AssertEqual("Clean", new HangarStores().Purpose);

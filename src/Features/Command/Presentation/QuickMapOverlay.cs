@@ -46,6 +46,7 @@ internal sealed class QuickMapOverlay
     private float nextTelemetryUpdate, lastTelemetryScale;
     private string lastTopLeft = "", lastTopRight = "", lastBottomLeft = "", lastBottomRight = "";
 
+    internal RectTransform Layer => root;
     public float LastRingStepMetres { get; private set; }
     public string LastNearestBase { get; private set; } = "";
     public string LastGrid { get; private set; } = "";

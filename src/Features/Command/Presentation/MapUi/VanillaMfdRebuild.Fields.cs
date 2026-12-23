@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
@@ -18,21 +19,14 @@ internal static partial class VanillaMfdRebuild
             public Airbase Base;
             public string Name, Grid, Facility;
             public int Runways, Pads, Open, Vacant;
-            public FieldStatus Status;
-            public string Label => Status switch
-            {
-                FieldStatus.Ready => "READY",
-                FieldStatus.Busy => "BUSY",
-                FieldStatus.Closed => "CLOSED",
-                _ => "OFFLINE"
-            };
+            public AirfieldUse Use;
 
-            public AvState Ink => Status switch
+            public AvState Ink => Use switch
             {
-                FieldStatus.Ready => AvState.Ready,
-                FieldStatus.Busy => AvState.Caution,
-                FieldStatus.Closed => AvState.Inert,
-                _ => AvState.Danger
+                AirfieldUse.Open => AvState.Ready,
+                AirfieldUse.Busy => AvState.Caution,
+                AirfieldUse.OutOfAction => AvState.Danger,
+                _ => AvState.Inert
             };
         }
 
@@ -57,13 +51,13 @@ internal static partial class VanillaMfdRebuild
             fieldTable = page.Add(new AvTable<FieldRow>(page.Content, page.Ticker, 7, new[]
             {
                 new AvColumn<FieldRow>("GRID", r => r.Grid, fixedWidth: 48f),
-                new AvColumn<FieldRow>("STATION", r => r.Name),
-                new AvColumn<FieldRow>("SITE", r => r.Facility, fixedWidth: 76f),
-                new AvColumn<FieldRow>("HANGAR", r => r.Label, fixedWidth: 82f,
+                new AvColumn<FieldRow>("AIRFIELD", r => r.Name),
+                new AvColumn<FieldRow>("SITE", r => r.Facility, fixedWidth: 60f),
+                new AvColumn<FieldRow>("HANGAR", r => FieldDirectory.Label(r.Use), fixedWidth: 98f,
                     align: TextAlignmentOptions.MidlineRight, state: r => r.Ink),
             }));
             fieldTable.RowClicked += PickField;
-            AvTip.Set(fieldTable.Rect, "Select a field to see its facilities. Ready means a bay is free.");
+            AvTip.Set(fieldTable.Rect, "Select an airfield to ring it on the map. Ready means a bay is free.");
             fieldDetail = page.Add(new AvNote(page.Content, AvTextRole.Prose) { CollapseEmpty = true });
             AvButtons buttons = page.Buttons(
                 new AvControl.Spec("LOCATE", () => FocusField(true), AvButtonStyle.Default, AvIcon.Focus2),
@@ -72,8 +66,7 @@ internal static partial class VanillaMfdRebuild
             fieldFocus = buttons.Controls[0];
             fieldPin = buttons.Controls[1];
             fieldEnter = buttons.Controls[2];
-            AvTip.Set(fieldFocus.Rect, "Center the map on the selected station.");
-            AvTip.Set(fieldEnter.Rect, "Choose an aircraft in the hangar. Availability depends on the station.");
+            AvTip.Set(fieldFocus.Rect, "Center the map on the selected airfield.");
             fieldFocus.Interactable = fieldPin.Interactable = fieldEnter.Interactable = false;
         }
 
@@ -94,7 +87,7 @@ internal static partial class VanillaMfdRebuild
                 map.airbaseIconLookup.TryGetValue(field, out icon) && icon != null && icon.airbase == field;
         }
 
-        private static FieldStatus ReadStatus(Airbase field, out int open, out int vacant)
+        private static void CountBays(Airbase field, out int open, out int vacant)
         {
             open = vacant = 0;
             if (field.hangars != null)
@@ -104,11 +97,11 @@ internal static partial class VanillaMfdRebuild
                     open++;
                     if (bay.Available) vacant++;
                 }
-            return FieldDirectory.Status(field.disabled, field.hangars != null && field.AnyHangarsAvailable(), vacant);
         }
 
         private void RefreshFields(DynamicMap map)
         {
+            MapAirfields.List(selectedField);
             // A bay can open while the pointer is down. Keep the row under that
             // pointer stable until release, even if its status would reorder it.
             if (Time.unscaledTime < nextFieldRefresh || (nextFieldRefresh > 0f && Input.GetMouseButton(0))) return;
@@ -133,9 +126,10 @@ internal static partial class VanillaMfdRebuild
                     row.Pads = field.verticalLandingPoints?.Length ?? 0;
                     row.Facility = field.AttachedAirbase ? "DECK" : row.Runways > 0
                         ? (row.Pads > 0 ? "MIXED" : "RWY") : row.Pads > 0 ? "PAD" : "STRIP";
-                    row.Status = ReadStatus(field, out row.Open, out row.Vacant);
-                    if (row.Status == FieldStatus.Ready) ready++;
-                    if (!FieldDirectory.Matches(fieldFilter, row.Status, row.Runways, row.Pads, field.AttachedAirbase)) continue;
+                    CountBays(field, out row.Open, out row.Vacant);
+                    row.Use = AirfieldState.Use(field, map.HQ);
+                    if (row.Use == AirfieldUse.Open) ready++;
+                    if (!FieldDirectory.Matches(fieldFilter, row.Use, row.Runways, row.Pads, field.AttachedAirbase)) continue;
                     row.Grid = GlassKit.FormatGridCell(map, field.center.GlobalPosition());
                     fieldRows.Add(row);
                 }
@@ -146,7 +140,7 @@ internal static partial class VanillaMfdRebuild
                 if (fieldRows[i].Base == selectedField) { selected = i; break; }
             if (selected < 0) selectedField = null;
             fieldHeader.SetCaption(ready + " READY  ·  " + fieldCache.Count + " FIELDS");
-            fieldTable.EmptyText = fieldCache.Count == 0 ? "Waiting for friendly airfields" : "No matching stations. Select ALL to see every field.";
+            fieldTable.EmptyText = fieldCache.Count == 0 ? "Waiting for friendly airfields" : "No airfield matches. Select ALL to see every one.";
             fieldTable.SetItems(fieldRows);
             fieldTable.SelectedIndex = selected;
             ShowField(map, selected < 0 ? null : fieldRows[selected]);
@@ -154,7 +148,7 @@ internal static partial class VanillaMfdRebuild
 
         private static int CompareFields(FieldRow a, FieldRow b)
         {
-            int status = a.Status.CompareTo(b.Status);
+            int status = a.Use.CompareTo(b.Use);
             if (status != 0) return status;
             int byName = StringComparer.Ordinal.Compare(a.Name, b.Name);
             return byName != 0 ? byName : a.Base.GetInstanceID().CompareTo(b.Base.GetInstanceID());
@@ -163,6 +157,7 @@ internal static partial class VanillaMfdRebuild
         private void PickField(int index, FieldRow row)
         {
             selectedField = row.Base;
+            MapAirfields.List(selectedField);
             FocusField(false);
             nextFieldRefresh = 0f;
             RequestRefresh();
@@ -176,11 +171,20 @@ internal static partial class VanillaMfdRebuild
             MapFocus.To(p.x, p.z, zoom);
         }
 
-        private static bool MayEnter(DynamicMap map, FieldStatus status) =>
+        private static bool MayEnter(DynamicMap map, AirfieldUse use) =>
             DynamicMap.mapMaximized && !GameplayUI.GameIsPaused && map != null &&
             SceneSingleton<GameplayUI>.i != null && SceneSingleton<CombatHUD>.i is CombatHUD hud && hud != null &&
             (hud.aircraft == null || hud.aircraft.disabled) &&
-            FieldDirectory.CanEnter(status, map.ShouldShowAirbase(), MapPicker.IsBusy || GameManager.gameResolution != GameResolution.Ongoing);
+            FieldDirectory.CanEnter(use, map.ShouldShowAirbase(), MapPicker.IsBusy || GameManager.gameResolution != GameResolution.Ongoing);
+
+        // Why OPEN HANGAR is greyed out, in the order a player can do something about it.
+        private static string EnterTip(DynamicMap map, FieldRow row)
+        {
+            if (row == null) return "Select an airfield first.";
+            if (!AirfieldLook.Usable(row.Use)) return "You cannot start here: " + AirfieldLook.Why(row.Use) + ".";
+            if (map == null || !map.ShouldShowAirbase()) return "You are flying. Pick a new airfield after you land or eject.";
+            return "Choose an aircraft at this airfield.";
+        }
 
         private void ShowField(DynamicMap map, FieldRow row)
         {
@@ -194,7 +198,8 @@ internal static partial class VanillaMfdRebuild
                 quick != null && !quick.ActiveOverlays ? "Enable Quick Map overlays to pin a return field." :
                 "Keep this return field on Quick Map instead of the nearest one.");
             fieldFocus.Interactable = row != null && !MapPicker.IsBusy;
-            fieldEnter.Interactable = row != null && MayEnter(map, row.Status);
+            fieldEnter.Interactable = row != null && MayEnter(map, row.Use);
+            AvTip.Set(fieldEnter.Rect, EnterTip(map, row));
             if (row == null)
             {
                 fieldDetail.Set("", AvState.Inert);
@@ -210,15 +215,11 @@ internal static partial class VanillaMfdRebuild
                 fix += "  ·  " + QuickMapMath.BearingDeg(to.x, to.z).ToString("000") + "°  " +
                     QuickMapMath.FormatRange(new Vector2(to.x, to.z).magnitude, imperial);
             }
-            fieldDetail.Set(row.Name + "  ·  " + fix + "\n" + row.Runways + " RWY  ·  " + row.Pads +
-                " PAD  ·  " + row.Vacant + " / " + row.Open + " BAYS FREE", row.Ink);
-            fieldHint = chosen ? "Pinned on Quick Map" : row.Status switch
-            {
-                FieldStatus.Offline => "Station offline. Chart position only.",
-                FieldStatus.Closed => "No active hangars at this station.",
-                FieldStatus.Busy => "All bays occupied. The host checks priority on departure.",
-                _ => ""
-            };
+            fieldDetail.Set(row.Name + "  ·  " + fix + "\n" + (AirfieldLook.Usable(row.Use)
+                ? row.Runways + " RWY  ·  " + row.Pads + " PAD  ·  " + row.Vacant + " / " + row.Open + " BAYS FREE"
+                : "You cannot start here: " + AirfieldLook.Why(row.Use) + "."), row.Ink);
+            fieldHint = chosen ? "Pinned on Quick Map" : row.Use == AirfieldUse.Busy
+                ? "All bays are busy: you wait in line for one." : "";
         }
 
         private void PinReturn()
@@ -235,7 +236,7 @@ internal static partial class VanillaMfdRebuild
         {
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             if (Published(map, selectedField, out AirbaseMapIcon icon) &&
-                MayEnter(map, ReadStatus(selectedField, out _, out _)))
+                MayEnter(map, AirfieldState.Use(selectedField, map.HQ)))
             {
                 // The native icon chooses a field. Its separate aircraft button opens
                 // the inventory. Never open a previous selection after a refused click.

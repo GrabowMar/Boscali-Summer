@@ -3,6 +3,7 @@ using UnityEngine;
 using BoscaliSummer.Features.Command;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Runtime;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 
@@ -63,7 +64,6 @@ internal static class MapCursorCue
         Color accent = AvStyleHost.FuiColor("select", AvTheme.Accent);
         Color warn = AvStyleHost.FuiColor("caution", AvTheme.Warning);
         Color friendly = AvStyleHost.FuiColor("friendly", AvTheme.Friendly);
-        Color hostile = AvStyleHost.FuiColor("danger", AvTheme.Alert);
         Color ink = AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
 
         if (SelectionArea.Tracking)
@@ -90,25 +90,13 @@ internal static class MapCursorCue
         if (showCue && MapCursor.OverMap && !ReliefNavigator.Turning && !ReliefNavigator.Grabbing &&
             MfdMapInteractions.BoxDragging == MapBoxMode.None && !MapPicker.IsBusy)
         {
-            UnitMapIcon contact = MapCursor.HoveredContact;
-            AirbaseMapIcon airbase = contact == null ? MapCursor.HoveredAirbase : null;
+            UnitMapIcon contact = MapCursor.HoveredContact; // airfields ring themselves
             if (contact != null && contact.iconImage != null &&
                 ToHost(viewport, uiCam, contact.iconImage.transform.position, out Vector2 iconPos))
             {
                 bool selected = map.selectedIcons != null && map.selectedIcons.Contains(contact);
                 Color bracketInk = selected ? warn : accent;
                 DrawBrackets(b, bounds, iconPos, 15f, 5.5f, 1.8f, bracketInk);
-            }
-            else if (airbase != null && airbase.iconImage != null)
-            {
-                Vector3 world = airbase.iconImage.transform.position;
-                if ((!MfdTerrainRelief.IsDrawing || SatelliteOverlay.TryAirfieldPosition(airbase, out world)) &&
-                    ToHost(viewport, uiCam, world, out Vector2 basePos))
-                {
-                    FactionMode side = airbase.airbase != null ? DynamicMap.GetFactionMode(airbase.airbase.CurrentHQ, false) : default;
-                    Color baseInk = side == FactionMode.Friendly ? friendly : side == FactionMode.Enemy ? hostile : accent;
-                    DrawBrackets(b, bounds, basePos, 18f, 6.5f, 1.8f, baseInk);
-                }
             }
         }
 
@@ -264,10 +252,25 @@ internal static class MapCursorCue
             if (selected && adds) { tone = warn; return "LMB: DROP · RMB: MENU"; }
             return adds ? "LMB: +ADD · RMB: MENU" : "LMB: ONLY · RMB: MENU";
         }
-        if (MapCursor.HoveredAirbase != null) return "LMB: BASE · RMB: MENU";
+        AirbaseMapIcon airfield = MapCursor.HoveredAirbase;
+        if (airfield != null) return AirfieldPill(map, airfield.airbase, warn, ref tone);
         if (right == MapRightClick.Wing) { tone = friendly; return "RMB: MOVE WING"; }
         if (right == MapRightClick.Native) { tone = friendly; return "RMB: WAYPOINT"; }
         return null;
+    }
+
+    private static string AirfieldPill(DynamicMap map, Airbase field, Color warn, ref Color tone)
+    {
+        if (!map.ShouldShowAirbase()) return "LMB: SELECT · RMB: MENU";
+        AirfieldUse use = AirfieldState.Use(field, map.HQ);
+        if (AirfieldLook.Usable(use)) return "LMB: FLY FROM HERE · RMB: MENU";
+        tone = warn;
+        return use switch
+        {
+            AirfieldUse.NoAircraft => "NO AIRCRAFT HERE · RMB: MENU",
+            AirfieldUse.NoHangars => "NO HANGARS LEFT · RMB: MENU",
+            _ => "OUT OF ACTION · RMB: MENU"
+        };
     }
 
     private static void DrawBrackets(AvQuadBuffer b, Rect bounds, Vector2 local, float half, float arm, float stroke, Color color)
