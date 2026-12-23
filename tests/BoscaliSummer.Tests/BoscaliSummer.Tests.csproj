@@ -172,6 +172,8 @@
     <Compile Include="$(RepoSrc)/Features/Command/Domain/StrGeneralSeatModel.cs" Link="Features/Command/Domain/StrGeneralSeatModel.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/StrStaffReport.cs" Link="Features/Command/Domain/StrStaffReport.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/MapMath.cs" Link="Features/Command/Domain/MapMath.cs" />
+    <Compile Include="$(RepoSrc)/Features/Command/Domain/MfdNewsFeed.cs" Link="Features/Command/Domain/MfdNewsFeed.cs" />
+    <Compile Include="$(RepoSrc)/Core/Util/TextClean.cs" Link="Core/Util/TextClean.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioModels.cs" Link="Features/Mission/Domain/ScenarioModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioParser.cs" Link="Features/Mission/Domain/ScenarioParser.cs" />

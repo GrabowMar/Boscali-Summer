@@ -77,6 +77,7 @@ internal sealed class MfdNewsFeed
 
     private int larpPoolIndex;
     private int theaterIndex;
+    private bool alertHigh;
     private float lastTheaterHeadlineTime = -60f;
     private float lastUrgentTime = -60f;
     private float lastLogisticsTime = -60f;
@@ -293,7 +294,12 @@ internal sealed class MfdNewsFeed
         if (now - lastTheaterHeadlineTime < TheaterHeadlineSeconds) return null;
         lastTheaterHeadlineTime = now;
 
-        if (contestedAirbases > 0 || (defcon >= 1 && defcon <= 2))
+        // The alert is news when it goes up, not for as long as it holds.
+        bool high = defcon >= 1 && defcon <= 2;
+        bool raised = high && !alertHigh;
+        alertHigh = high;
+
+        if (contestedAirbases > 0 || raised)
         {
             HeadlineItem breaking = contestedAirbases > 0
                 ? new HeadlineItem("SITREP", "#FF5533",
@@ -385,6 +391,7 @@ internal sealed class MfdNewsFeed
         seenOrder.Clear();
         larpPoolIndex = 42 % MfdStrings.News.Bulletins.Length;
         theaterIndex = 0;
+        alertHigh = false;
         lastTheaterHeadlineTime = -60f;
         lastUrgentTime = -60f;
         lastLogisticsTime = -60f;

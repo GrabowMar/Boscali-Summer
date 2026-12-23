@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Theater.Domain.UrbanCombat;
 using BoscaliSummer.Features.Theater.Domain.War;
 
@@ -56,6 +57,19 @@ internal static class WarNoticeTests
             TestRunner.Assert(alarms.Threatened("BRAVO", 200f), "a quiet base is news again");
             alarms.Reset();
             TestRunner.Assert(alarms.Threatened("ALPHA", 101f), "a new scene starts clean");
+        });
+
+        TestRunner.Run("The news wire raises the alert when it goes up, not while it holds", () =>
+        {
+            var feed = new MfdNewsFeed();
+            bool Alert(float now, int defcon) => feed.UpdateTheaterStatus(now, defcon, 0.5f, float.NaN, 0, 0) != null;
+
+            TestRunner.Assert(Alert(100f, 2), "the alert goes up");
+            TestRunner.Assert(!Alert(200f, 2) && !Alert(300f, 1), "and holds without news");
+            TestRunner.Assert(!Alert(400f, 4), "standing down is not an alert");
+            TestRunner.Assert(Alert(500f, 2), "the next rise is news again");
+            feed.Clear();
+            TestRunner.Assert(Alert(100f, 2), "a new mission starts clean");
         });
 
         TestRunner.EndSuite();

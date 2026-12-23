@@ -389,7 +389,10 @@ internal sealed class WarStateAdapters :
         census.BasesFriendly = (short)ownBases; census.BasesHostile = (short)enemyBases; census.BasesNeutral = (short)neutralBases;
         census.SectorsFriendly = (short)ownSectors; census.SectorsHostile = (short)enemySectors;
         bool activeAir = spine.Model.AirPackages.Count > 0;
-        bool activeOps = spine.Model.Offensives.Count > 0;
+        // A spent or resting attack stays on the books for minutes; it is no ground contact.
+        bool activeOps = false;
+        for (int i = 0; i < spine.Model.Offensives.Count; i++)
+            activeOps |= spine.Model.Offensives[i].Phase is WarOffensivePhase.BuildUp or WarOffensivePhase.Attack;
         census.Threat = (byte)(activeOps ? 2 : activeAir ? 3 : 4);
         census.ThreatWhy = activeOps ? TheaterThreatWhy.GroundContact : TheaterThreatWhy.Nominal;
         return true;
