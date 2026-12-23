@@ -35,7 +35,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         public int SiteId;
         public byte Side;
         public FactionHQ OwnerHq;
-        public bool MoversOnly;
+        public bool MoversOnly, IsAi;
         public GroundVehicle Lead;
         public float TargetX, TargetZ, RadiusM, UntilGameTime, NextRefreshNow;
     }
@@ -553,7 +553,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
 
         if (!still) activeSweeps.Add(new ActiveSweep
         {
-            SiteId = ctx.Site.Id, Side = ctx.Side, OwnerHq = ctx.OwnerHq, MoversOnly = moversOnly,
+            SiteId = ctx.Site.Id, Side = ctx.Side, OwnerHq = ctx.OwnerHq, MoversOnly = moversOnly, IsAi = ctx.IsAi,
             Lead = moversOnly && ctx.Def.Mode == 1 ? FindMover(ctx, radius) : null,
             TargetX = ctx.TargetX, TargetZ = ctx.TargetZ, RadiusM = radius,
             UntilGameTime = ctx.GameTime + ctx.Def.DurationS, NextRefreshNow = ctx.Now + SweepRefreshIntervalS,
@@ -876,6 +876,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
                         ops.MarkDirtyAndSync();
                     }
                     activeSweeps.RemoveAt(i);
+                    if (!s.IsAi && s.Side == WarState.LocalSide)
+                        ops.BroadcastFeedback(s.Side, 0, null,
+                            $"Our satellite left the area, {(s.MoversOnly ? "GMTI track" : "orbital scan")} ended", isAi: false, HudTone.Caution);
                     continue;
                 }
             }
