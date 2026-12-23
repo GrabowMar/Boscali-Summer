@@ -29,6 +29,10 @@ internal enum UnitControlStateMsgKind : byte
     ResetAll = 3,
     /// <summary>The answer to the requester's own action: status text in PlayerName, radar state in Reason.</summary>
     ActionResult = 4,
+    /// <summary>The requester's unit hit something; Reason 1 is a kill.</summary>
+    Hit = 5,
+    /// <summary>The requester's unit was hit; PlayerId is the bearing it came from, in degrees.</summary>
+    HitFrom = 6,
 }
 
 [NetworkMessage]

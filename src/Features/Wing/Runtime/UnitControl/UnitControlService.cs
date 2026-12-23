@@ -29,6 +29,9 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     private readonly UnitControlLeaseBook leaseBook = new UnitControlLeaseBook();
     private readonly Dictionary<uint, string> remoteMirrorPossessors = new Dictionary<uint, string>(16);
     private readonly Dictionary<uint, SurfaceControlInput> serverRemoteInputs = new Dictionary<uint, SurfaceControlInput>(16);
+    // Who to tell about hits: the host runs them for a joined pilot's possessed unit.
+    private readonly Dictionary<uint, INetworkPlayer> remoteHolders = new Dictionary<uint, INetworkPlayer>(8);
+    private readonly Core.Net.SenderThrottle hitThrottle = new Core.Net.SenderThrottle();
     private readonly List<UnitControlLease> scratchExpiredLeases = new List<UnitControlLease>(8);
     private readonly List<uint> scratchLeaseUnitIds = new List<uint>(16);
     private readonly List<uint> scratchRemoteInputIds = new List<uint>(16);
@@ -642,6 +645,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         {
             nextPruneTime = now + 0.25f;
             TickServerMaintenance(now);
+            hitThrottle.Prune(Time.unscaledTime);
         }
 
         // Decay hitmarker / hit-direction feedback timers
@@ -1289,6 +1293,11 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         if (!IsPossessingSurfaceUnit || targetUnit == null || targetUnit == localControlledUnit)
             return;
 
+        ShowHit(isKill);
+    }
+
+    private void ShowHit(bool isKill)
+    {
         hitmarkerTimer = isKill ? 0.45f : 0.22f;
         hitmarkerIsKill = isKill;
 
@@ -1309,11 +1318,32 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         if (GameAccess.IsServer() && victim.persistentID.IsValid)
             KillCredit.OnUnitDestroyed(victim.persistentID);
 
+        if (GameAccess.IsServer() && remoteHolders.Count > 0 && net != null)
+            foreach (KeyValuePair<uint, INetworkPlayer> holder in remoteHolders)
+                if (serverRemoteInputs.TryGetValue(holder.Key, out SurfaceControlInput held) &&
+                    held.TargetPersistentId == victim.persistentID.Id)
+                    net.NotifyPeerLeaseState(holder.Value, UnitControlStateMsgKind.Hit, holder.Key, 0, string.Empty, 1);
+
         if (IsPossessingSurfaceUnit && victim != localControlledUnit && victim.persistentID.Id == lockedTargetId)
         {
             lockedTargetId = 0u;
             NotifyLocalHit(victim, isKill: true);
         }
+    }
+
+    /// <summary>Host: a hit that concerns a joined pilot's possessed unit, as shooter or as target.</summary>
+    public void ForwardHit(Unit shooter, Unit victim, Vector3 hitDirWorld)
+    {
+        if (!GameAccess.IsServer() || remoteHolders.Count == 0 || net == null || shooter == victim) return;
+        float now = Time.unscaledTime;
+        uint from = shooter.persistentID.Id, to = victim.persistentID.Id;
+        // Keys per unit: hits, kills and incoming fire are spaced apart, so a burst never swallows a kill.
+        ulong kill = victim.disabled ? 1UL : 0UL;
+        if (remoteHolders.TryGetValue(from, out INetworkPlayer gunner) && hitThrottle.Allow(from * 4UL + kill, now, 0.1f))
+            net.NotifyPeerLeaseState(gunner, UnitControlStateMsgKind.Hit, from, 0, string.Empty, (byte)kill);
+        if (remoteHolders.TryGetValue(to, out INetworkPlayer target) && hitThrottle.Allow(to * 4UL + 2UL, now, 0.2f))
+            net.NotifyPeerLeaseState(target, UnitControlStateMsgKind.HitFrom, to,
+                (int)Vec3.HeadingDeg(new Vec3(-hitDirWorld.x, 0f, -hitDirWorld.z)), string.Empty);
     }
 
     public void NotifyIncomingHitDirection(Unit victim, Vector3 hitDirWorld)
@@ -1353,6 +1383,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
                 }
                 if (TryAcquireServerLease(unit, player, exemptFromDeadman: false, out _))
                 {
+                    remoteHolders[msg.UnitId] = sender;
                     if (net != null)
                     {
                         net.NotifyPeerLeaseState(sender, UnitControlStateMsgKind.LeaseGranted, msg.UnitId, playerId, playerName,
@@ -1491,6 +1522,16 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
                 }
                 break;
 
+            case UnitControlStateMsgKind.Hit:
+                if (msg.UnitId == localControlledId) ShowHit(msg.Reason != 0);
+                break;
+
+            case UnitControlStateMsgKind.HitFrom:
+                if (msg.UnitId != localControlledId) break;
+                hitDirectionTimer = 1.2f;
+                hitDirectionBearingDeg = msg.PlayerId;
+                break;
+
             case UnitControlStateMsgKind.ActionResult:
                 if (msg.UnitId != localControlledId) break;
                 Weapons.SetRadarState(msg.UnitId, msg.Reason);
@@ -1603,6 +1644,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     private void TearDownServerDriversForUnit(uint unitId, int playerId, float now)
     {
         serverRemoteInputs.Remove(unitId);
+        remoteHolders.Remove(unitId);
         Ground.End(unitId);
         Ships.End(unitId);
         Emplacements.End(unitId);
@@ -1668,6 +1710,8 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             ReleaseControl(reason);
 
         serverRemoteInputs.Clear();
+        remoteHolders.Clear();
+        hitThrottle.Clear();
         Ground.Clear();
         Ships.Clear();
         Emplacements.Clear();
