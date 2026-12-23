@@ -177,6 +177,19 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         AirAssaultVisuals.ResetForScene();
     }
 
+    /// <summary>What a war air assault flies, so the caller can hold it against the side's stock.</summary>
+    internal AircraftDefinition WarTransport => ResolveWarHeliDefinition();
+    internal AircraftDefinition WarGunship => ResolveWarGunshipDefinition();
+
+    /// <summary>Ships still waiting to spawn: they are taken from stock only then.</summary>
+    internal int QueuedWarAirframes(FactionHQ hq, AircraftDefinition def)
+    {
+        int queued = 0;
+        foreach (PendingWarAssaultSpawn p in pendingWarAssaultSpawns)
+            if (p.OwnerHq == hq && p.Definition == def) queued++;
+        return queued;
+    }
+
     /// <summary>
     /// Server-side War Spine air assault: launches a cohesive multi-ship transport + gunship escort wave
     /// instead of a lone unescorted helicopter.
@@ -548,7 +561,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                 continue;
             }
 
-            if (UnitControlState.IsUnitPossessed(m.Heli.persistentID))
+            // A taken-over helicopter is the player's: no autopilot, no return credit, no despawn.
+            if (m.Heli.Player != null || UnitControlState.IsUnitPossessed(m.Heli.persistentID))
                 continue;
 
             m.Flight.Keep(m.Heli);
@@ -584,13 +598,13 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (garrisons != null)
         {
             if (garrisons.TryFindEnemyStrongpointNear(dropLocal, 120f, m.OwnerHq, out GameObject enemyShell) &&
-                garrisons.TryStartBreach(enemyShell, m.OwnerHq, nearestAny, TroopDeploymentMath.DefaultSquadSize))
+                garrisons.TryStartBreach(enemyShell, m.OwnerHq, TroopDeploymentMath.DefaultSquadSize))
             {
                 deployed = true;
             }
             if (!deployed && garrisons.TryOccupyNearbyBuilding(dropLocal, 120f, m.OwnerHq))
                 deployed = true;
-            if (garrisons.TryDeployEncampment(dropLocal, m.OwnerHq, nearestAny, TroopDeploymentMath.DefaultSquadSize, 1))
+            if (!deployed && garrisons.TryDeployEncampment(dropLocal, m.OwnerHq, nearestAny, TroopDeploymentMath.DefaultSquadSize, 1))
                 deployed = true;
         }
         else
@@ -771,7 +785,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private static void DespawnWarAssaultHeli(Aircraft heli)
     {
-        if (heli == null || !GameAccess.IsServer()) return;
+        if (heli == null || heli.Player != null || !GameAccess.IsServer()) return;
         if (NetworkManagerNuclearOption.i == null || NetworkManagerNuclearOption.i.ServerObjectManager == null) return;
         NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(heli.Identity, true);
     }
@@ -801,7 +815,9 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
         internal void Keep(Aircraft heli)
         {
-            Pilot p = heli != null && heli.pilots != null && heli.pilots.Length > 0 ? heli.pilots[0] : null;
+            // A takeover puts a player on the aircraft; it takes no unit control lease.
+            if (heli == null || heli.Player != null) return;
+            Pilot p = heli.pilots != null && heli.pilots.Length > 0 ? heli.pilots[0] : null;
             if (p != null && !ReferenceEquals(p.currentState, this))
                 p.SwitchState(this);
         }
@@ -1028,7 +1044,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         Landed?.Invoke(owner.GetInstanceID(), landing.x, landing.z, shellId);
 
         if (garrisons.TryFindEnemyStrongpointNear(hit.point, 90f, owner, out GameObject enemyShell) &&
-            garrisons.TryStartBreach(enemyShell, owner, airbase, troopCount))
+            garrisons.TryStartBreach(enemyShell, owner, troopCount))
         {
             NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", "ASSAULTING ENEMY STRONGPOINT");
             return;
@@ -1116,7 +1132,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             FactionHQ owner = aircraft.NetworkHQ;
             Airbase airbase = FindNearestAirbase(origin, owner);
             int landingShellId = shell != null ? shell.GetInstanceID() : 0;
-            Schedule(descent, () => ResolveFastRope(aircraft, owner, airbase, landing, shell, landingShellId));
+            Schedule(descent, () => ResolveFastRope(aircraft, owner, airbase, landing, shell, landingShellId, troops, dropCount));
         }
 
         if (GameManager.IsHeadless) return;
@@ -1281,7 +1297,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         return horizSq <= maxHorizontal * maxHorizontal && delta.y >= -5f && delta.y <= MaxTetherHeight;
     }
 
-    private void ResolveFastRope(Aircraft aircraft, FactionHQ owner, Airbase airbase, GlobalPosition landing, GameObject shell, int landingShellId)
+    private void ResolveFastRope(Aircraft aircraft, FactionHQ owner, Airbase airbase, GlobalPosition landing, GameObject shell, int landingShellId,
+        MountedTroops troops, int dropCount)
     {
         if (owner == null) return;
         if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != owner)
@@ -1292,6 +1309,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         Vector3 landingLocal = landing.ToLocalPosition();
         if (!WithinTether(aircraft, landingLocal, 45f))
         {
+            // The squad never let go of the ropes, so it is still aboard.
+            if (troops != null && troops.IsAttached()) RefillTroops(aircraft, troops, dropCount);
             NotifyDropOutcome(aircraft, HudTone.Warning, "FAST-ROPE ABORTED", "HELICOPTER LEFT HOVER ZONE");
             Plugin.Logger.LogInfo("[AIR ASSAULT] Fast-rope insertion aborted: helicopter departed hover zone.");
             return;
@@ -1309,7 +1328,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
         ZoneGarrisonManager garrisons = ZoneGarrisonManager.Instance;
         if (garrisons != null && garrisons.TryFindEnemyStrongpointNear(landingLocal, 90f, owner, out GameObject enemyShell) &&
-            garrisons.TryStartBreach(enemyShell, owner, airbase, TroopDeploymentMath.DefaultSquadSize))
+            garrisons.TryStartBreach(enemyShell, owner, TroopDeploymentMath.DefaultSquadSize))
         {
             NotifyDropOutcome(aircraft, HudTone.Info, "IBIS ASSAULT", "BREACHING ENEMY STRONGPOINT");
             return;
@@ -1338,12 +1357,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     private IEnumerator ResolveRappelCamps(Aircraft aircraft, Vector3 position, FactionHQ owner, Airbase airbase)
     {
         InfantryEncampmentBuilder.PruneFallenSites();
-        bool placed = false;
-        if (InfantryEncampmentBuilder.ActiveSiteCount < InfantryEncampmentBuilder.MaximumSites)
-        {
-            placed = InfantryEncampmentBuilder.TryCreateRappelCamp(position, owner, airbase);
-            yield return null;
-        }
+        bool placed = InfantryEncampmentBuilder.TryCreateRappelCamp(position, owner, airbase);
+        yield return null;
         rappelWaves--;
         NotifyDropOutcome(aircraft, placed ? HudTone.Info : HudTone.Caution, "IBIS INSERTION",
             placed ? "FIREBASE ESTABLISHED" : "NO POSITION AVAILABLE");

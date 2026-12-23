@@ -12,6 +12,7 @@ using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Theater.Domain.War;
 using BoscaliSummer.Features.Theater.Runtime.Strategic;
+using BoscaliSummer.Features.Theater.Runtime.War;
 
 namespace BoscaliSummer.Features.Theater.Presentation.War;
 
@@ -94,11 +95,13 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
     private readonly Dictionary<int, byte> seenZoneOwners = new Dictionary<int, byte>(64);
     private readonly Dictionary<int, bool> seenFrontHqAlive = new Dictionary<int, bool>(16);
-    private readonly Dictionary<int, WarOffensivePhase> seenOffPhases = new Dictionary<int, WarOffensivePhase>(8);
+    private readonly OffensiveNews offensiveNews = new OffensiveNews();
+    private readonly List<WarNotice> offensiveLines = new List<WarNotice>(8);
     private readonly Dictionary<int, WarAirPhase> seenAirPhases = new Dictionary<int, WarAirPhase>(16);
     private readonly HashSet<int> seenEffectIds = new HashSet<int>();
     private readonly Dictionary<int, string> seenSiteActions = new Dictionary<int, string>(16);
     private bool feedbackSeeded;
+    private int restoresSeen;
     private float nextFeedbackAt, nextSoundAt;
     private HudLineHandle zoneChipHandle;
 
@@ -196,19 +199,24 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         lastFrontTopoRev = -1;
         lastFrontHq = null;
         calledOutZoneIds.Clear();
-        seenZoneOwners.Clear();
-        seenFrontHqAlive.Clear();
-        seenOffPhases.Clear();
-        seenAirPhases.Clear();
-        seenEffectIds.Clear();
-        seenSiteActions.Clear();
-        feedbackSeeded = false;
-        reports.Reset();
+        ForgetSeen();
         nextFeedbackAt = nextSoundAt = 0f;
         ReleaseZoneChip();
     }
 
     private void OnDestroy() => ResetForScene();
+
+    private void ForgetSeen()
+    {
+        seenZoneOwners.Clear();
+        seenFrontHqAlive.Clear();
+        offensiveNews.Reset();
+        seenAirPhases.Clear();
+        seenEffectIds.Clear();
+        seenSiteActions.Clear();
+        feedbackSeeded = false;
+        reports.Reset();
+    }
 
     private void LateUpdate()
     {
@@ -1466,13 +1474,13 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         WarSnapshotView snap = WarState.ViewerSnapshot;
         IReadOnlyList<WarZoneView> zones = snap.Zones;
         IReadOnlyList<WarFrontView> fronts = snap.Fronts;
-        IReadOnlyList<WarOffensiveView> offs = snap.Offensives;
         IReadOnlyList<WarEffectView> effects = snap.Effects;
         IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
 
         WarAirPackageView[] airPackages = snap.AirPackages;
 
         byte localSide = WarState.LocalSide;
+        if (restoresSeen != WarSpineService.Restores) { restoresSeen = WarSpineService.Restores; ForgetSeen(); }
         if (localSide != reportSide) { reports.Reset(); reportSide = localSide; }
         if (localSide == 0) { ReleaseZoneChip(); feedbackSeeded = false; return; }
 
@@ -1481,7 +1489,9 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             feedbackSeeded = true;
             for (int i = 0; i < zones.Count; i++) seenZoneOwners[zones[i].Id] = zones[i].Owner;
             for (int i = 0; i < fronts.Count; i++) seenFrontHqAlive[fronts[i].Id] = fronts[i].HqAlive;
-            for (int i = 0; i < offs.Count; i++) seenOffPhases[offs[i].Id] = offs[i].Phase;
+            offensiveNews.Reset();
+            offensiveNews.Look(in snap, localSide, offensiveLines);
+            offensiveLines.Clear();
             if (airPackages != null)
                 for (int i = 0; i < airPackages.Length; i++)
                     if (airPackages[i].Side == localSide) seenAirPhases[airPackages[i].Id] = airPackages[i].Phase;
@@ -1499,10 +1509,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 WarZoneView z = zones[i];
                 if (seenZoneOwners.TryGetValue(z.Id, out byte prev) && prev != z.Owner)
                 {
-                    bool ours = z.Owner == localSide;
-                    string zn = string.IsNullOrEmpty(z.Name) ? "Sector " + z.Id : z.Name;
-                    EmitJuice(now, "war:cap:" + z.Id + ":" + z.Owner, "theater", ours ? HudTone.Ready : HudTone.Warning, ours ? zn + " SECURED!" : zn + " LOST!",
-                        ours ? zn + " captured by our ground forces." : "Hostile forces captured " + zn + ".", ours ? AvUiCue.Confirm : AvUiCue.Caution);
+                    Emit(now, WarNotices.Capture(z.Id, ZoneName(in z), prev, z.Owner, localSide));
                 }
                 seenZoneOwners[z.Id] = z.Owner;
             }
@@ -1513,26 +1520,20 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 {
                     bool ours = f.Side == localSide;
                     string who = string.IsNullOrEmpty(f.CommanderName) ? "Front " + f.Id : f.CommanderName;
-                    EmitJuice(now, "war:hq:" + f.Id, "theater", ours ? HudTone.Warning : HudTone.Ready, ours ? "FRIENDLY HQ DESTROYED!" : "ENEMY HQ DESTROYED!",
-                        (ours ? "Command lost contact with " : "Confirmed kill on ") + who + " HQ.", ours ? AvUiCue.Caution : AvUiCue.Confirm);
+                    // A destroyed HQ and a commander killed elsewhere both end here, so the words fit both.
+                    EmitJuice(now, "war:hq:" + f.Id, "theater", ours ? HudTone.Warning : HudTone.Ready, ours ? "OUR FRONT COMMAND LOST!" : "ENEMY FRONT COMMAND DOWN!",
+                        ours ? "We lost " + who + "'s command. Our plan there is frozen for 2 minutes."
+                            : who + "'s command is down. The enemy plan there is frozen for 2 minutes.", ours ? AvUiCue.Caution : AvUiCue.Confirm);
                 }
                 seenFrontHqAlive[f.Id] = f.HqAlive;
             }
-            for (int i = 0; i < offs.Count; i++)
+            offensiveNews.Look(in snap, localSide, offensiveLines);
+            for (int i = 0; i < offensiveLines.Count; i++)
             {
-                WarOffensiveView o = offs[i];
-                bool had = seenOffPhases.TryGetValue(o.Id, out WarOffensivePhase prevPhase);
-                if ((o.Phase == WarOffensivePhase.BuildUp || o.Phase == WarOffensivePhase.Attack) && (!had || prevPhase != o.Phase) &&
-                    WarMapRoute.TryNext(in snap, o.Side, o.PathZoneIds, out _, out WarZoneView target))
-                {
-                    string tgt = ZoneName(in target);
-                    string kind = o.IsAirAssault ? "AIR ASSAULT" : o.Phase == WarOffensivePhase.Attack ? "OFFENSIVE" : "BUILDUP";
-                    bool ours = o.Side == localSide;
-                    EmitJuice(now, "war:off:" + o.Id + ":" + o.Phase, "theater", ours ? HudTone.Ready : HudTone.Caution,
-                        (ours ? "OUR " : "HOSTILE ") + kind + ": " + tgt, (ours ? "Friendly " : "Enemy ") + kind.ToLowerInvariant() + " targeting " + tgt + ".", AvUiCue.Engage);
-                }
-                seenOffPhases[o.Id] = o.Phase;
+                WarNotice n = offensiveLines[i];
+                EmitJuice(now, n.Key, "theater", n.Tone, n.Text, n.Radio, AvUiCue.Engage);
             }
+            offensiveLines.Clear();
             if (airPackages != null)
             {
                 for (int i = 0; i < airPackages.Length; i++)
@@ -1633,13 +1634,18 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         _ => "AIR",
     };
 
+    private void Emit(float now, in WarNotice n) => EmitJuice(now, n.Key, "theater", n.Tone, n.Text, n.Radio,
+        n.Tone == HudTone.Ready ? AvUiCue.Confirm : n.Tone == HudTone.Info ? AvUiCue.Engage : AvUiCue.Caution);
+
     private void EmitJuice(float now, string key, string channel, HudTone tone, string notice, string radioLine, AvUiCue cue)
     {
         if (notice != null && HudBus.Bound) HudBus.Notice(channel, tone, notice, null);
-        if (radioLine != null && ChatterBus.Active)
+        if (radioLine != null)
         {
+            // The radio takes one COMMAND line in 30 s and logs what it airs. What it turns away goes to the log here.
             ChatterSpeaker spk = ChatterBus.Station(ChatterNet.Command, "COMMAND");
-            if (spk != null) ChatterBus.Say(spk, key, radioLine, ChatterPriority.Tactical);
+            if (!ChatterBus.Say(spk, key, radioLine, ChatterPriority.Tactical))
+                CommandOverlayState.TacticalLog.Radio("COMMAND: " + radioLine);
         }
         if (now >= nextSoundAt) { nextSoundAt = now + 2.0f; AvUiSound.Play(cue); }
     }
@@ -1742,8 +1748,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         return string.Empty;
     }
 
-    private static string ZoneName(in WarZoneView zone) =>
-        string.IsNullOrEmpty(zone.Name) ? "Sector " + zone.Id.ToString(CultureInfo.InvariantCulture) : zone.Name;
+    private static string ZoneName(in WarZoneView zone) => WarNotices.ZoneName(in zone);
 
     private static bool IsMainEffortZone(in WarSnapshotView snapshot, byte side, int zoneId)
     {

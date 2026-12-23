@@ -76,6 +76,9 @@ internal sealed partial class WarGeneralAi
     /// <summary>What a side knows of enemy ground strength around a point (side, x, z, radius), in the units of BattleGroup.Power; NaN = nobody has looked.</summary>
     internal Func<byte, float, float, float, float> KnownEnemyPower;
 
+    /// <summary>What the staff has to tell a side (side, sentence).</summary>
+    internal Action<byte, string> Notify;
+
     public float PlanIntervalS { get; set; } = DefaultPlanIntervalS;
     public float BuildUpDurationS { get; set; } = DefaultBuildUpDurationS;
     public float AttackMaxDurationS { get; set; } = DefaultAttackMaxDurationS;
@@ -88,7 +91,7 @@ internal sealed partial class WarGeneralAi
         operations.Clear();
         failedAt.Clear();
         sentences.Clear();
-        unmanned.Clear();
+        heldBack.Clear();
         records.Clear();
         playerSeatedSides.Clear();
         pinnedRegiments.Clear();
@@ -498,8 +501,21 @@ internal sealed partial class WarGeneralAi
                 front.Posture = WarPosture.Hold;
                 changed = true;
             }
-            if (plan.Intent != WarIntent.Secure ||
-                (model.TryGetZone(plan.ObjectiveId, out Zone zone) && zone.Owner != front.Side)) continue;
+            if (plan.Intent != WarIntent.Secure) continue;
+            if (model.TryGetZone(plan.ObjectiveId, out Zone zone) && zone.Owner != front.Side)
+            {
+                // Out of reach, it would keep the front queued for good: with nobody in the seat the staff takes it back.
+                if (active != null || IsPlayerSeated(front.Side) ||
+                    WarOrders.BuildPathToZone(model, front.Side, front, zone.Id).Length > 0) continue;
+                plan.Intent = WarIntent.Auto;
+                plan.ObjectiveId = 0;
+                plan.AirAssault = false;
+                front.Directive = plan;
+                Notify?.Invoke(front.Side,
+                    $"Our attack on {zone.Name} is dropped: out of reach. The staff takes back {FormatFrontLabel(model, front)}");
+                changed = true;
+                continue;
+            }
             if (active != null && active.Phase != WarOffensivePhase.Cooldown) CancelOperation(model, active);
             // A breakthrough goes on past its town, a player holds it, and the staff thinks of something new.
             bool goesOn = front.Posture == WarPosture.Breakthrough;
@@ -690,10 +706,13 @@ internal sealed partial class WarGeneralAi
         WarProductionCategory desiredIncrease;
         if (minEff < 0.85f && prod.Points[(int)WarProductionCategory.Resources] < 6)
             desiredIncrease = WarProductionCategory.Resources;
-        else if (prod.DamagedFactories > 0 || econ.NetCashflowPerMin < 5f)
+        else if (econ.BudgetMarginPerMin < 5f)
             desiredIncrease = WarProductionCategory.Economy;
         else if (armorDeficit > 0 || samDeficit > 0)
             desiredIncrease = armorDeficit >= samDeficit ? WarProductionCategory.ArmorMech : WarProductionCategory.SamSupport;
+        // A destroyed factory stays destroyed: it must not outrank the losses for the rest of the war.
+        else if (prod.DamagedFactories > 0)
+            desiredIncrease = WarProductionCategory.Economy;
         else if (CountSideOffensives(model, side) > 0)
             desiredIncrease = prod.Points[(int)WarProductionCategory.ArmorMech] <= prod.Points[(int)WarProductionCategory.LightAir]
                 ? WarProductionCategory.ArmorMech

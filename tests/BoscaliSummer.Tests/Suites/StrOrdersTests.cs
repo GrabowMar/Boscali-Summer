@@ -128,6 +128,52 @@ internal static class StrOrdersTests
             TestRunner.AssertEqual("Only a line you drew can be deleted", war.Cmd.DeleteFrontLine(war.Model, 1, 1UL, true, front.Id).CausalSentence, "border");
         });
 
+        TestRunner.Run("a refused front order takes no seat; the order that takes it says so once", () =>
+        {
+            var war = new War();
+            war.Refused(war.Front(1).Id, 5);
+            TestRunner.Assert(!war.Cmd.GetOrCreateSeat(1).HasPlayerSeat && !war.Ai.IsPlayerSeated(1), "refused");
+            WarOrderResult took = war.Cmd.NoteSeatTaken(war.Cmd.ExecuteOrder(war.Model, war.Ai, 1UL, isSingleplayer: true,
+                new WarOrder { Side = 1, Verb = WarVerbKind.Posture, FrontId = war.Front(1).Id, Posture = WarPosture.Hold }));
+            TestRunner.Assert(took.CausalSentence.StartsWith("You now command your side (AI AUTO hands back) · ", StringComparison.Ordinal), took.CausalSentence);
+            TestRunner.AssertEqual("next", war.Cmd.NoteSeatTaken(new WarOrderResult(true, "next")).CausalSentence, "once");
+        });
+
+        TestRunner.Run("an objective out of reach stays queued for a seated player and goes back to the staff without one", () =>
+        {
+            var war = new War();
+            Front front = war.Front(1);
+            string told = null;
+            war.Ai.Notify = (side, text) => told = text;
+            war.Ai.SetPlayerSeated(1, true);
+            front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = 5 };
+            war.Ai.Tick(war.Model, null, 1.5f);
+            TestRunner.AssertEqual("QUEUED -> Echo: OUT OF REACH", front.PlanSentence, "seated");
+            war.Ai.SetPlayerSeated(1, false);
+            war.Ai.Tick(war.Model, null, 1.5f);
+            TestRunner.Assert(front.Directive.Intent == WarIntent.Auto && told != null && told.Contains("Echo"), "released: " + told);
+        });
+
+        TestRunner.Run("a front that splits keeps the order to hold on both parts", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[]
+                {
+                    new Zone(1, "North", WarZoneKind.Town, 0f, 0f, owner: 1), new Zone(2, "North over", WarZoneKind.Town, 6000f, 0f, owner: 2),
+                    new Zone(3, "Middle", WarZoneKind.Town, 0f, 20000f, owner: 1),
+                    new Zone(4, "South", WarZoneKind.Town, 0f, 40000f, owner: 1), new Zone(5, "South over", WarZoneKind.Town, 6000f, 40000f, owner: 2),
+                },
+                new[] { new Link(1, 1, 2), new Link(2, 3, 2), new Link(3, 3, 5), new Link(4, 4, 5) },
+                gameTime: 10f);
+            List<Front> Ours() { var own = new List<Front>(); foreach (Front f in model.Fronts) if (f.Side == 1) own.Add(f); return own; }
+            TestRunner.AssertEqual(1, Ours().Count, "one front");
+            Ours()[0].Directive = new WarDirective { Intent = WarIntent.Withdraw };
+            model.SetZoneOwner(3, 2);
+            TestRunner.AssertEqual(2, Ours().Count, "split");
+            foreach (Front f in Ours()) TestRunner.AssertEqual(WarIntent.Withdraw, f.Directive.Intent, "both fall back");
+        });
+
         TestRunner.Run("attack wording moves in steps of 10 % and survives the trip as a byte", () =>
         {
             string Say(WarAttackWait wait, float assembled = 0f) => WarAttackText.Describe(WarOffensivePhase.BuildUp, wait, assembled);

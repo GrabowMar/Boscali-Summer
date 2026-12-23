@@ -19,7 +19,7 @@ internal sealed class WarSupplyLogistics
         public byte Side;
         public int LinkId, WaypointIndex, InitialCount;
         public int SnappedWaypointIndex = -1;
-        public bool Forward, LeadHeld;
+        public bool Forward, LeadHeld, Interdicted;
         public float ProgressX, ProgressZ, ProgressAt;
         public (float X, float Z)[] Path;
         public readonly List<GroundVehicle> Vehicles = new List<GroundVehicle>(2);
@@ -106,15 +106,17 @@ internal sealed class WarSupplyLogistics
         WarModel model,
         WarSideMap sideMap,
         float now,
+        Action<WarContract> payContract,
         Action<GroundVehicle, GlobalPosition> scheduleRoadRoute = null)
     {
         if (model == null || !model.HasGraph || !GameAccess.IsServer()) return;
         EnsureDefinitions();
-        StepActiveConvoys(model, now, scheduleRoadRoute);
+        StepActiveConvoys(model, now, payContract, scheduleRoadRoute);
         SpawnMissingConvoys(model, sideMap, now, scheduleRoadRoute);
     }
 
-    private void StepActiveConvoys(WarModel model, float now, Action<GroundVehicle, GlobalPosition> scheduleRoadRoute)
+    private void StepActiveConvoys(WarModel model, float now, Action<WarContract> payContract,
+        Action<GroundVehicle, GlobalPosition> scheduleRoadRoute)
     {
         for (int i = convoys.Count - 1; i >= 0; i--)
         {
@@ -134,7 +136,8 @@ internal sealed class WarSupplyLogistics
                 }
                 alive++; if (lead == null) lead = gv;
             }
-            if (alive < c.InitialCount) { ApplyInterdiction(model, c.LinkId, c.Side); c.InitialCount = alive; }
+            // Once a convoy: the second truck is the same cut road, not a second one.
+            if (!c.Interdicted && alive < c.InitialCount) { c.Interdicted = true; ApplyInterdiction(model, c.LinkId, c.Side, payContract); }
             if (alive == 0 || c.Path == null || c.Path.Length == 0)
             {
                 ReleaseConvoyVehicles(c, despawnArrived: false);
@@ -147,10 +150,13 @@ internal sealed class WarSupplyLogistics
                 model.TryGetZone(curLink.ZoneA, out Zone lza) && model.TryGetZone(curLink.ZoneB, out Zone lzb) &&
                 (lza.Owner != c.Side || lzb.Owner != c.Side))
             {
-                ReleaseConvoyVehicles(c, despawnArrived: false);
+                // Despawned: trucks cost no stock or funds, and left behind they join battle groups.
+                ReleaseConvoyVehicles(c, despawnArrived: true);
                 convoys.RemoveAt(i);
                 continue;
             }
+
+            MarkEscorted(model, c.LinkId, c.Side);
 
             int targetIdx = Math.Clamp(c.WaypointIndex, 0, c.Path.Length - 1);
             (float tx, float tz) = c.Path[targetIdx]; GlobalPosition pos = lead.GlobalPosition();
@@ -202,6 +208,18 @@ internal sealed class WarSupplyLogistics
         }
     }
 
+    // An escort pays only if a convoy really drove its road.
+    private static void MarkEscorted(WarModel model, int linkId, byte side)
+    {
+        for (int i = 0; i < model.Contracts.Count; i++)
+        {
+            WarContract c = model.Contracts[i];
+            if (c.Status != WarContractStatus.Active || c.Kind != WarContractKind.ConvoyEscort ||
+                c.TargetLinkId != linkId || c.Side != side) continue;
+            c.Escorted = true;
+        }
+    }
+
     private void Deliver(WarModel model, ActiveConvoy c)
     {
         if (model.TryGetLink(c.LinkId, out Link link)) model.UpdateLinkSupplyFlow(c.LinkId, Math.Min(1f, link.SupplyFlow + 0.45f));
@@ -231,29 +249,33 @@ internal sealed class WarSupplyLogistics
         c.Vehicles.Clear();
     }
 
-    private void ApplyInterdiction(WarModel model, int linkId, byte victimSide)
+    private void ApplyInterdiction(WarModel model, int linkId, byte victimSide, Action<WarContract> payContract)
     {
         if (!model.TryGetLink(linkId, out Link link)) return;
         model.UpdateLinkSupplyFlow(linkId, Math.Min(link.SupplyFlow, InterdictionFlow));
         model.AddOrUpdateEffect(new Effect(nextEffectId++, "convoy_interdiction", WarEffectTargetKind.Link, linkId, "supply",
             WarEffectOp.Multiply, InterdictionMult, model.GameTime + InterdictionDurationS, "Convoy interdicted"));
         WarTheaterRules.AdjustMorale(model, victimSide, -4f);
-        for (int i = 0; i < model.Contracts.Count; i++)
+        for (int i = model.Contracts.Count - 1; i >= 0; i--)
         {
             WarContract c = model.Contracts[i];
-            if (c.Status == WarContractStatus.Active && c.Kind == WarContractKind.ConvoyInterdict && c.TargetLinkId == linkId)
+            if (c.Status == WarContractStatus.Active && c.Kind == WarContractKind.ConvoyEscort && c.TargetLinkId == linkId && c.Side == victimSide)
             {
-                c.Progress = 1f;
-                c.Status = WarContractStatus.Completed;
-                c.ExpiresAt = model.GameTime + 20f;
-                WarTheaterRules.AdjustMorale(model, c.Side, 3f);
-                WarState.NotifyContractCompleted(c.Side, c.AcceptedByPlayerId, c.Kind);
+                model.RemoveContract(c.Id);
+                if (HudBus.Bound && c.Side == model.LocalViewerSide) HudBus.Notice("operations", HudTone.Caution, $"Contract failed: {c.Title}", null);
+                continue;
             }
+            // Never for a side losing its own convoy.
+            if (c.Status == WarContractStatus.Active && c.Kind == WarContractKind.ConvoyInterdict && c.TargetLinkId == linkId && c.Side != victimSide)
+                payContract(c);
         }
+        byte local = model.LocalViewerSide;
+        bool enemy = local != 0 && victimSide != local;
+        string whose = local == 0 ? "Supply" : enemy ? "Enemy supply" : "Our supply";
         string label = model.TryGetZone(link.ZoneA, out Zone za) && model.TryGetZone(link.ZoneB, out Zone zb)
-            ? $"Supply convoy cut between {za.Name} and {zb.Name}" : $"Supply convoy cut on link {linkId}";
+            ? $"{whose} convoy cut between {za.Name} and {zb.Name}" : $"{whose} convoy cut on link {linkId}";
         WarState.RecordCausalFeedback(label, model.GameTime);
-        if (HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, label, null);
+        if (HudBus.Bound) HudBus.Notice("theater", enemy ? HudTone.Ready : HudTone.Caution, label, null);
     }
 
     private void SpawnMissingConvoys(
@@ -322,6 +344,8 @@ internal sealed class WarSupplyLogistics
             if (aFront != bFront) score += 30f;
             else if (aFront && bFront) score += 10f;
             if (za.Kind == WarZoneKind.Factory || zb.Kind == WarZoneKind.Factory) score += 15f;
+            // An accepted escort or interdiction needs a convoy on its road.
+            if (HasConvoyContract(model, link.Id)) score += 100f;
 
             if (score > bestScore)
             {
@@ -349,6 +373,17 @@ internal sealed class WarSupplyLogistics
             int otherId = l.ZoneA == zoneId ? l.ZoneB : l.ZoneA;
             if (model.TryGetZone(otherId, out Zone other) && other.Owner != side)
                 return true;
+        }
+        return false;
+    }
+
+    private static bool HasConvoyContract(WarModel model, int linkId)
+    {
+        for (int i = 0; i < model.Contracts.Count; i++)
+        {
+            WarContract c = model.Contracts[i];
+            if (c.Status == WarContractStatus.Active && c.TargetLinkId == linkId &&
+                (c.Kind == WarContractKind.ConvoyEscort || c.Kind == WarContractKind.ConvoyInterdict)) return true;
         }
         return false;
     }

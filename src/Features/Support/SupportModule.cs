@@ -60,6 +60,7 @@ internal sealed class SupportModule : FeatureModule
         opsService.RegisterHandler(new FiresOpsHandler());
         opsService.RegisterHandler(new SpaceOpsHandler());
         ctx.OnTeardown(opsService.TeardownReset);
+        ctx.OnTeardown(BattleSaves.Register("ops", opsService.CaptureSave, opsService.RestoreSave));
         UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled;
         ctx.OnTeardown(() => UnitReportKilledPatch.AfterReport -= opsService.OnUnitKilled);
         ctx.OnTeardown(OpsTruckDrivePatch.Clear);

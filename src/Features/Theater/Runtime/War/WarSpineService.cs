@@ -101,6 +101,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private WarEffectSnapshot[] prevEffects = Array.Empty<WarEffectSnapshot>();
     private bool remoteSynced;
     private JObject pendingRestore;
+    /// <summary>Counts applied save loads: whoever announces changes takes the loaded war as already seen.</summary>
+    internal static int Restores { get; private set; }
     private int nextOpsEffectId = 900000;
     private int sweepCursor;
     private bool hasCommittedSweep;
@@ -109,6 +111,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private readonly Dictionary<int, int> frontHqUnitToFront = new Dictionary<int, int>(8);
     private readonly Dictionary<int, (float Penalty, float Until)> zoneKillPenalties = new Dictionary<int, (float, float)>(16);
     private readonly HashSet<int> launchedAirAssaultIds = new HashSet<int>();
+    private readonly HashSet<int> refusedAirAssaultIds = new HashSet<int>();
     private readonly Dictionary<int, string> urbanEffectSources = new Dictionary<int, string>(16);
     private readonly Dictionary<byte, FactionHQ> sideHqCache = new Dictionary<byte, FactionHQ>(8);
     private readonly byte[] intelSideScratch = new byte[MaxTrackedSides];
@@ -151,6 +154,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         Active = this;
         commands.BindAi(generalAi);
         generalAi.KnownEnemyPower = KnownEnemyPower;
+        generalAi.Notify = TellSide;
         adapters ??= new WarStateAdapters(this);
         BindWarState();
     }
@@ -232,6 +236,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         frontHqUnitToFront.Clear();
         zoneKillPenalties.Clear();
         launchedAirAssaultIds.Clear();
+        refusedAirAssaultIds.Clear();
         sideHqCache.Clear();
         Array.Clear(intelHqScratch, 0, intelHqScratch.Length);
         prevSidesHash = prevContractsHash = prevWorldEventHash = prevFlaresHash = prevFrontMetaHash = 0;
@@ -507,9 +512,12 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 ["objectiveName"] = model.TryGetZone(d.ObjectiveId, out Zone objective) ? objective.Name : string.Empty,
             });
         }
+        byte local = GetLocalSide();
         return new JObject
         {
             ["revision"] = model.Revision, ["gameTime"] = model.GameTime,
+            // Saves are single player: a seat held on the local side is the player's own.
+            ["seat"] = local != 0 && commands.GetOrCreateSeat(local).HasPlayerSeat ? local : (byte)0,
             ["zones"] = zones, ["sides"] = sidesArr, ["links"] = linksArr, ["directives"] = directives,
             ["idleFactories"] = JArray.FromObject(ExportIdleFactories()),
             ["pools"] = SavePools(),
@@ -518,14 +526,18 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             ["generals"] = SaveGenerals(),
             ["groups"] = SaveBattleGroups(),
             ["airDoctrines"] = SaveAirDoctrines(),
+            ["contracts"] = SaveContracts(),
+            ["plants"] = plantService != null ? plantService.CaptureSave() : null,
         };
     }
 
     internal void RestoreSaveStub(JToken token)
     {
         if (!(token is JObject obj)) return;
-        if (model.HasGraph) ApplySaveStub(obj);
-        else pendingRestore = obj;
+        if (!model.HasGraph) { pendingRestore = obj; return; }
+        // A tick spread over frames holds the model batch open: the map would take the war from before the load as seen.
+        if (tickStage != 0) RunTick(long.MaxValue);
+        ApplySaveStub(obj);
     }
 
     private void Update()
@@ -584,6 +596,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                         for (int zi = 0; zi < zoneCount; zi++)
                         {
                             Zone z = zones[zi]; float dx = pos.x - z.X, dz = pos.z - z.Z;
+                            if (unit is Building && side != z.Owner) continue; // buildings defend, they never take
                             if (dx * dx + dz * dz <= zoneSearchRadiusSq[zi]) stagingZoneSidePower[zi * MaxTrackedSides + side] += power;
                         }
                 }
@@ -689,12 +702,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 break;
             case 3:
                 commands.SeatsClosed = !living;
-                if (living) supplyLogistics.Tick(model, sideMap, tickNow, routeScheduler);
+                if (living) supplyLogistics.Tick(model, sideMap, tickNow, PayAcceptedContract, routeScheduler);
                 break;
             case 4:
                 if (steerer == null) unitInputs.Clear();
                 SyncEventConfig();
                 generalAi.Tick(model, steerer != null ? committedUnitInputs : unitInputs, tickDt, applyDomainCombat: false, living: living);
+                SettleLapsedContracts();
                 break;
             case 5:
                 TickFactories(tickDt, tickNow, units);
@@ -838,6 +852,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                     for (int zi = 0; zi < zoneCount; zi++)
                     {
                         Zone z = zones[zi];
+                        if (unit is Building && side != z.Owner) continue; // buildings defend, they never take
                         float dx = pos.x - z.X;
                         float dz = pos.z - z.Z;
                         if (dx * dx + dz * dz <= zoneSearchRadiusSq[zi])
@@ -1243,6 +1258,14 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (obj["generals"] is JArray savedGens) RestoreGenerals(savedGens);
         if (obj["groups"] is JArray savedGroups) RestoreBattleGroups(savedGroups);
         if (obj["airDoctrines"] is JArray savedAirDocs) RestoreAirDoctrines(savedAirDocs);
+        if (obj["contracts"] is JArray savedContracts) RestoreContracts(savedContracts);
+        if (plantService != null && obj["plants"] is JArray savedPlants) plantService.RestoreSave(savedPlants);
+        // Last, once the fronts and groups are back as the player left them. A refusal shows its own notice.
+        byte local = GetLocalSide();
+        if (local != 0 && SavedInt(obj, "seat") == local) TakeSeatLocal();
+        // What the save changed is not news.
+        seenFocusMasks.Clear();
+        Restores++;
     }
 
     // Front IDs are allocated as ownership changes. Reattach only to the same side, HQ and boundary.
@@ -1296,11 +1319,14 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             Offensive provisional = model.Offensives[i];
             if (!restoredSides.Contains(provisional.Side)) continue;
             generalAi.CancelOperation(model, provisional);
-            if (!model.TryGetPool(provisional.Side, out Pool pool)) continue;
-            float refund = Math.Min(pool.SpentTotal, WarSupplyLogic.OffensiveLaunchCost);
-            pool.Balance += refund;
-            pool.SpentTotal -= refund;
-            model.SetPool(provisional.Side, pool);
+            WarSupplyLogic.RefundPool(model, provisional.Side, WarSupplyLogic.OffensiveLaunchCost);
+        }
+        // The load leaves the AI general in command: a seat handed back turns HOLD and FALL BACK into AUTO.
+        foreach (byte side in restoredSides)
+        {
+            if (generalAi.IsPlayerSeated(side)) continue;
+            generalAi.SetPlayerSeated(side, true);
+            generalAi.SetPlayerSeated(side, false);
         }
         model.MarkGeometryDirty();
     }
@@ -1432,10 +1458,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         byte killerSide = ResolveKillerSide(victim, out FactionHQ killerHq, out Player killerPlayer);
 
         // Check physical General Command Truck / Helo death first (permanent KIA).
-        ulong completedBeforeKill = 0UL;
+        ulong completedBeforeKill = 0UL, activeBeforeKill = 0UL;
         int contractCountBeforeKill = model.Contracts.Count;
         for (int i = 0; i < contractCountBeforeKill && i < 64; i++)
+        {
             if (model.Contracts[i].Status == WarContractStatus.Completed) completedBeforeKill |= 1UL << i;
+            else if (model.Contracts[i].Status == WarContractStatus.Active) activeBeforeKill |= 1UL << i;
+        }
         if (generalTransit.HandleUnitKilled(model, victim, killerSide, out WarGeneral killedGen))
         {
             SyncSideMoraleEffects();
@@ -1446,6 +1475,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 {
                     WarContract c = model.Contracts[i];
                     bool newlyCompleted = c.Status == WarContractStatus.Completed && (i >= 64 || (completedBeforeKill & (1UL << i)) == 0UL);
+                    // An offer nobody took pays only a pilot who did the job.
+                    if (killerPlayer == null && (i >= 64 || (activeBeforeKill & (1UL << i)) == 0UL)) continue;
                     if (c.Side == killerSide && c.Kind == WarContractKind.VipStrike &&
                         string.Equals(c.SourceTag, vipTag, StringComparison.Ordinal))
                     {
@@ -1467,7 +1498,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             frontHqUnitToFront.Remove(vid); frontHqUnits.Remove(hqFrontId);
             WarTheaterRules.FreezeFrontHq(model, hqFrontId, killerSide); SyncSideMoraleEffects();
-            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Warning, "Front HQ destroyed. Plan frozen 120s!", null);
         }
         byte victimSide = victim.NetworkHQ != null ? sideMap.SideOf(victim.NetworkHQ) : (byte)0;
         if (victimSide != 0)
@@ -1482,17 +1512,20 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (killerSide != 0 && victimSide != 0 && victimSide != killerSide && SupportFrontState.IsOpsAsset(victim))
         {
             GlobalPosition at = victim.GlobalPosition();
-            WarContract hunt = WarTheaterRules.NearestHunt(model, killerSide, at.x, at.z);
+            WarContract hunt = WarTheaterRules.NearestHunt(model, killerSide, at.x, at.z, offeredToo: killerPlayer != null);
             if (hunt != null) CompleteContract(hunt, killerHq, killerPlayer);
         }
         if (killerSide == 0 || !TryFindVictimZone(victim, out Zone z) || z.Owner == killerSide) return;
 
-        bool inOffensive = false;
+        bool inOffensive = false, attackingHere = false;
         for (int i = 0; i < model.Offensives.Count; i++)
         {
             Offensive o = model.Offensives[i];
             if (o.Side == killerSide && (o.Phase == WarOffensivePhase.BuildUp || o.Phase == WarOffensivePhase.Attack) && Array.IndexOf(o.PathZoneIds, z.Id) >= 0)
-            { inOffensive = true; break; }
+            {
+                inOffensive = true;
+                attackingHere |= o.Phase == WarOffensivePhase.Attack && WarGeneralAi.GetCurrentTargetZoneId(model, o) == z.Id;
+            }
         }
         GlobalPosition vpos = victim.GlobalPosition();
         if (inOffensive && killerPlayer != null)
@@ -1503,12 +1536,15 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             zoneKillPenalties[z.Id] = (MathF.Min(0.45f, prevPen + delta), model.GameTime + 45f);
             model.UpdateZoneMetrics(z.Id, MathF.Max(0.05f, z.Strength - delta), z.Supply);
             if (float.IsFinite(vpos.x) && float.IsFinite(vpos.z)) model.EmitBattleFlare(vpos.x, vpos.z, z.Id, killerSide, 20f);
-            if (HudBus.Bound && killerSide == GetLocalSide()) HudBus.Notice("theater", HudTone.Ready, $"{z.Name} weakened. Front advancing!", null);
+            if (HudBus.Bound && killerSide == GetLocalSide()) HudBus.Notice("theater", HudTone.Ready,
+                attackingHere ? $"Enemy at {z.Name} weakened. Our attack is on it!" : $"Enemy at {z.Name} weakened.", null);
         }
         for (int i = 0; i < model.Contracts.Count; i++)
         {
             WarContract c = model.Contracts[i];
             if (c.Side != killerSide || c.Status == WarContractStatus.Completed) continue;
+            // AI kills only count towards a contract someone accepted.
+            if (killerPlayer == null && c.Status != WarContractStatus.Active) continue;
             bool match = (c.Kind == WarContractKind.StrikeHq && hqFrontId > 0 && c.TargetFrontId == hqFrontId) ||
                          (c.Kind == WarContractKind.Sead && c.TargetZoneId == z.Id) ||
                          (c.Kind == WarContractKind.Cas && c.TargetZoneId == z.Id && victim is GroundVehicle) ||
@@ -1530,6 +1566,33 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
         if (HudBus.Bound && c.Side == GetLocalSide()) HudBus.Notice("operations", HudTone.Ready, $"Contract complete: {c.Title}", null);
         model.MarkDirty();
+    }
+
+    // Accepted contracts whose time ran out: an escort that saw its convoy through pays, the rest just end.
+    private void SettleLapsedContracts()
+    {
+        for (int i = 0; i < model.LapsedContracts.Count; i++)
+        {
+            WarContract c = model.LapsedContracts[i];
+            if (c.Kind == WarContractKind.ConvoyEscort && WarTheaterRules.IsEscortEarned(model, c))
+            {
+                model.UpsertContract(c); // back on the board for the few seconds a finished contract shows
+                PayAcceptedContract(c);
+            }
+            else if (HudBus.Bound && c.Side == GetLocalSide())
+                HudBus.Notice("operations", HudTone.Caution, $"Contract expired: {c.Title}", null);
+        }
+        model.LapsedContracts.Clear();
+    }
+
+    private void PayAcceptedContract(WarContract c) => CompleteContract(c, FindHqForSide(c.Side), FindPlayer(c.Side, c.AcceptedByPlayerId));
+
+    private Player FindPlayer(byte side, ulong id)
+    {
+        if (id == PlayerIdentity.None || UnitRegistry.playerLookup == null) return null;
+        foreach (Player player in UnitRegistry.playerLookup.Values)
+            if (player != null && PlayerIdentity.Of(player) == id && player.HQ != null && sideMap.SideOf(player.HQ) == side) return player;
+        return null;
     }
 
     private byte ResolveKillerSide(Unit victim, out FactionHQ killerHq, out Player killerPlayer)
@@ -1756,6 +1819,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 launchedAirAssaultIds.Add(off.Id);
                 model.EmitBattleFlare(tz.X, tz.Z, tz.Id, off.Side, 25f);
             }
+            // It is tried again, but the side hears once why no helicopters are coming.
+            else if (refusedAirAssaultIds.Add(off.Id))
+                TellSide(off.Side, $"Our air assault on {tz.Name} is waiting. {res.CausalSentence}");
         }
     }
 
@@ -2309,8 +2375,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private void EmitOpsContractHost(byte side, int zoneId, string sourceLabel, float x, float z)
     {
         if (!GameAccess.IsServer() || !model.HasGraph || !Living) return;
+        int hunts = model.Contracts.Count;
         WarTheaterRules.EmitOpsContract(model, side, zoneId, sourceLabel, x, z);
-        if (side != GetLocalSide())
+        // Said once for a new hunt: further missions from a zone already on the list are no news.
+        if (side != GetLocalSide() && model.Contracts.Count > hunts)
         {
             string label = string.IsNullOrWhiteSpace(sourceLabel) ? "EW truck" : sourceLabel;
             string notice = "Enemy " + label + " active" + (model.TryGetZone(zoneId, out Zone zone) && !string.IsNullOrEmpty(zone.Name) ? " near " + zone.Name : string.Empty);
@@ -2318,6 +2386,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             if (!Application.isBatchMode && HudBus.Bound && GetLocalSide() != 0) HudBus.Notice("theater", HudTone.Caution, notice, null);
         }
         MarkAndBroadcastOpsChange();
+    }
+
+    private void TellSide(byte side, string sentence)
+    {
+        if (side != GetLocalSide()) return;
+        WarState.RecordCausalFeedback(sentence, model.GameTime);
+        if (HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, sentence, null);
     }
 
     private void MarkAndBroadcastOpsChange()
@@ -2354,7 +2429,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0) return new WarOrderResult(false, "Join a faction to claim the command seat");
         if (!GameAccess.IsServer()) return SendRemoteOrder(new WarOrderMessage { Action = (byte)WarOrderAction.TakeSeat, Side = side }, "Command seat requested");
         (ulong id, string name) = LocalIdentity();
-        WarOrderResult r = commands.TakeSeat(side, id, name, generalAi, isHost: true); FinishLocalAction(r); return r;
+        WarOrderResult r = commands.TakeSeat(side, id, name, generalAi, isHost: true); FinishLocalAction(ref r); return r;
     }
 
     private WarOrderResult SetSeatLockedLocal(bool locked)
@@ -2364,7 +2439,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer()) return new WarOrderResult(false, "Only the host can lock or unlock the command seat");
         (ulong id, _) = LocalIdentity();
         WarOrderResult r = commands.SetSeatLocked(side, id, isHost: true, locked);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2374,7 +2449,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0) return new WarOrderResult(false, "No faction selected");
         if (!GameAccess.IsServer()) return SendRemoteOrder(new WarOrderMessage { Action = (byte)WarOrderAction.ReleaseSeat, Side = side }, "Seat release requested");
         (ulong id, _) = LocalIdentity();
-        WarOrderResult r = commands.ReleaseSeat(side, id, isHost: true, generalAi); FinishLocalAction(r); return r;
+        WarOrderResult r = commands.ReleaseSeat(side, id, isHost: true, generalAi); FinishLocalAction(ref r); return r;
     }
 
     private WarOrderResult AppointSeatLocal(ulong targetPlayerId)
@@ -2383,7 +2458,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0) return new WarOrderResult(false, "No faction selected");
         if (!GameAccess.IsServer()) return new WarOrderResult(false, "Only the host can appoint the command seat");
         WarOrderResult r = AppointSeatHost(side, targetPlayerId, true);
-        FinishLocalAction(r); return r;
+        FinishLocalAction(ref r); return r;
     }
 
     private WarOrderPreview PreviewOrderLocal(WarOrder order) => WarOrders.PreviewOrder(model, generalAi, order);
@@ -2408,7 +2483,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         }
         (ulong id, _) = LocalIdentity();
         WarOrderResult r = ExecuteOrderHost(id, GameManager.gameState == GameState.SinglePlayer, order);
-        FinishLocalAction(r); return r;
+        FinishLocalAction(ref r); return r;
     }
 
     private WarOrderResult ExecuteOrderHost(ulong actorId, bool isSingleplayer, WarOrder order)
@@ -2427,7 +2502,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer()) return SendRemoteOrder(new WarOrderMessage { Action = (byte)WarOrderAction.SetDoctrine, Side = side, Doctrine = (byte)doctrine }, "Doctrine order sent");
         WarOrderResult res = commands.SetDoctrine(model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, doctrine);
         if (res.Accepted) sideEconomyForceSync = true;
-        FinishLocalAction(res);
+        FinishLocalAction(ref res);
         return res;
     }
 
@@ -2455,7 +2530,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         WarOrderResult r = commands.DeployGroup(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer,
             template, spawnZoneId, assignFrontId, allowEmergencyBuy, DeployGroupHost);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2475,7 +2550,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }, "Sending battle group order");
         WarOrderResult r = CommandGroupsHost(
             side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, groupIds, mission, targetId, stance);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2536,7 +2611,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }, "Launching air package");
         WarOrderResult r = LaunchAirPackageHost(
             side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, kind, targetFrontId, targetZoneId, baseZoneId, size);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2582,7 +2657,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }, "Updating air doctrine");
         WarOrderResult r = commands.SetAirDoctrine(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, priority, size, SetAirDoctrineHost);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2616,7 +2691,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         WarOrderResult r = commands.ApplyEconomyPreset(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, preset);
         if (r.Accepted) sideEconomyForceSync = true;
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2664,7 +2739,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 BrigadeId = brigadeId,
             }, "Returning brigade to front");
         WarOrderResult r = commands.RejoinFront(model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, brigadeId);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2683,7 +2758,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }, "Drawing front line");
         WarOrderResult r = commands.DrawFrontLine(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, frontIdOrZero, isFallback, points);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2700,7 +2775,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             }, "Deleting front line");
         WarOrderResult r = commands.DeleteFrontLine(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, frontId, generalAi);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2718,7 +2793,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 AttachmentTargetId = targetId,
             }, "Assigning commander");
         WarOrderResult r = AssignGeneralHost(side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, generalId, kind, targetId);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2773,7 +2848,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 ZoneId = zoneId,
             }, "Fortifying sector");
         WarOrderResult r = FortifyZoneHost(side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, zoneId);
-        FinishLocalAction(r);
+        FinishLocalAction(ref r);
         return r;
     }
 
@@ -2848,7 +2923,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         WarOrderResult result = commands.AdjustCategoryAllocation(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, category, delta);
         if (result.Accepted) sideEconomyForceSync = true;
-        FinishLocalAction(result);
+        FinishLocalAction(ref result);
         return result;
     }
 
@@ -2875,7 +2950,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         WarOrderResult result = commands.StartFocus(
             model, side, LocalPlayerId(), GameManager.gameState == GameState.SinglePlayer, focusId);
         if (result.Accepted) sideEconomyForceSync = true;
-        FinishLocalAction(result);
+        FinishLocalAction(ref result);
         return result;
     }
 
@@ -2885,7 +2960,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0) return new WarOrderResult(false, "Join a faction first");
         if (!GameAccess.IsServer()) return SendRemoteOrder(new WarOrderMessage { Action = (byte)WarOrderAction.AcceptContract, Side = side, ContractId = contractId }, "Contract accept sent");
         (ulong id, string name) = LocalIdentity();
-        WarOrderResult res = commands.AcceptContract(model, side, contractId, id, name); FinishLocalAction(res); return res;
+        WarOrderResult res = commands.AcceptContract(model, side, contractId, id, name); FinishLocalAction(ref res); return res;
     }
 
     private WarOrderResult CancelContractLocal(int contractId)
@@ -2894,7 +2969,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0) return new WarOrderResult(false, "Join a faction first");
         if (!GameAccess.IsServer()) return SendRemoteOrder(new WarOrderMessage { Action = (byte)WarOrderAction.CancelContract, Side = side, ContractId = contractId }, "Contract cancel sent");
         (ulong id, _) = LocalIdentity();
-        WarOrderResult res = commands.CancelContract(model, side, contractId, id, isHost: true); FinishLocalAction(res); return res;
+        WarOrderResult res = commands.CancelContract(model, side, contractId, id, isHost: true); FinishLocalAction(ref res); return res;
     }
 
     private WarOrderResult SendRemoteOrder(WarOrderMessage msg, string pendingText)
@@ -2903,8 +2978,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         return new WarOrderResult(sent, sent ? pendingText : "Not connected to host");
     }
 
-    private void FinishLocalAction(WarOrderResult result)
+    private void FinishLocalAction(ref WarOrderResult result)
     {
+        // Every order verb ends here, so whichever one took the seat tells the pilot.
+        result = commands.NoteSeatTaken(result);
         if (!string.IsNullOrEmpty(result.CausalSentence)) WarState.RecordCausalFeedback(result.CausalSentence, model.GameTime);
         if (result.Accepted)
         {
@@ -2956,8 +3033,14 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             GeneralSeatState seat = commands.GetOrCreateSeat(side);
             if (!seat.HasPlayerSeat || FindFactionPlayer(side, seat.HolderPlayerId) != null) continue;
-            commands.ReleaseSeat(side, seat.HolderPlayerId, true, generalAi);
+            string holder = seat.HolderName; // releasing the seat clears it
+            WarOrderResult released = commands.ReleaseSeat(side, seat.HolderPlayerId, true, generalAi);
             model.MarkDirty();
+            if (!released.Accepted || side != GetLocalSide()) continue;
+            // Held fronts start moving again now, so say why.
+            string news = holder + " left the command seat. Our AI general resumes command.";
+            WarState.RecordCausalFeedback(news, model.GameTime);
+            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, news, null);
         }
     }
 

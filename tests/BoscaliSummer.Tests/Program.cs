@@ -80,6 +80,7 @@ internal static class Program
         StrMapTests.Run();
         BattleSaveTests.Run();
         AirfieldLookTests.Run();
+        WarNoticeTests.Run();
         return TestRunner.Summary();
     }
 }

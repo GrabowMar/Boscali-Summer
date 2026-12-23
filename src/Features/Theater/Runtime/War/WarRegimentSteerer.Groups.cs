@@ -23,7 +23,9 @@ internal sealed partial class WarRegimentSteerer
     private const float SettleM = 30f;
     private const float StuckS = 20f;
     private const int MaxStalls = 3;
+    private const float StallClearedM = 300f;
     private const float RetryS = 90f;
+    private const float StuckLeaderS = 300f;
 
     private const int LanesAbreast = 5;
     private const float LaneWidthM = 500f;
@@ -80,6 +82,8 @@ internal sealed partial class WarRegimentSteerer
         public bool Settled;
         public float SettledX, SettledZ;
         public float StuckSince;
+        /// <summary>It led the group and could not get on: another leads until then.</summary>
+        public float NoLeadUntil;
         public float X, Z;
         public float Distance;
         public bool Seen;
@@ -100,6 +104,7 @@ internal sealed partial class WarRegimentSteerer
         public bool Arrived;
         public float ArrivedAt;
         public int Stalls;
+        public float StallX, StallZ;
         /// <summary>No way through: try again then.</summary>
         public float RetryAt;
         public float ActivitySince;
@@ -275,7 +280,7 @@ internal sealed partial class WarRegimentSteerer
         centerX /= Math.Max(1, together);
         centerZ /= Math.Max(1, together);
 
-        Member leader = ChooseLeader(group, members, centerX, centerZ);
+        Member leader = ChooseLeader(group, members, centerX, centerZ, now);
         if (leader == null) return; // players drive all of them
         if (together == 0)
         {
@@ -351,7 +356,8 @@ internal sealed partial class WarRegimentSteerer
         // Before a long road, wait for those who are close by. The others catch up.
         int coming = 0;
         for (int i = 0; i < alive; i++)
-            if (members[i].Follow == GroundFollow.Route && Distance(members[i].X, members[i].Z, leader.X, leader.Z) < GatherWithinM)
+            if (members[i].Follow == GroundFollow.Route && !PlayerOwned(members[i].Vehicle) &&
+                Distance(members[i].X, members[i].Z, leader.X, leader.Z) < GatherWithinM)
                 coming++;
         if (coming <= GatherShare * alive) st.GatherSince = 0f;
         else if (st.GatherSince == 0f) st.GatherSince = now;
@@ -386,7 +392,7 @@ internal sealed partial class WarRegimentSteerer
             if (!isLeader)
             {
                 PlaceFollower(group, st, m, leader, deployed, scatter, now, out place, out float behind);
-                if (m.Follow == GroundFollow.Column)
+                if (m.Follow == GroundFollow.Column && !PlayerOwned(m.Vehicle))
                 {
                     lag += GroupMarch.Lag(behind);
                     marching++;
@@ -477,12 +483,15 @@ internal sealed partial class WarRegimentSteerer
     /// <summary>
     /// Only a vehicle that is with the group leads it, not a replacement at the other end of the map. The leader stays
     /// until it dies or a better one is there. Then the next suitable vehicle in the column takes over; a new group
-    /// starts from the one in its middle.
+    /// starts from the one in its middle. A vehicle a player has moved gets no route from the war, so it leads only
+    /// when there is no other.
     /// </summary>
-    private static Member ChooseLeader(BattleGroup group, List<Member> members, float centerX, float centerZ)
+    private static Member ChooseLeader(
+        BattleGroup group, List<Member> members, float centerX, float centerZ, float now)
     {
         for (int i = 0; i < members.Count; i++)
-            if (members[i].Id == group.LeaderUnitId) (centerX, centerZ) = (members[i].X, members[i].Z);
+            if (members[i].Id == group.LeaderUnitId && !PlayerOwned(members[i].Vehicle))
+                (centerX, centerZ) = (members[i].X, members[i].Z);
 
         Member pick = null;
         float best = float.NegativeInfinity;
@@ -492,7 +501,8 @@ internal sealed partial class WarRegimentSteerer
             if (m.Possessed) continue;
             float away = Distance(m.X, m.Z, centerX, centerZ);
             float value = (away < GroupMarch.JoinM ? 10000f : 0f) + 1000f * LeaderScore(m.Class, group.Template) +
-                (m.Id == group.LeaderUnitId ? 500f : group.LeaderUnitId > 0 ? -i : -0.01f * away);
+                (m.Id == group.LeaderUnitId ? 500f : group.LeaderUnitId > 0 ? -i : -0.01f * away) -
+                (PlayerOwned(m.Vehicle) ? 100000f : 0f) - (now < m.NoLeadUntil ? 5000f : 0f);
             if (value <= best) continue;
             pick = m;
             best = value;
@@ -687,15 +697,19 @@ internal sealed partial class WarRegimentSteerer
             state.LastProgressZ = leader.Z;
             state.LastProgressAt = now;
         }
+        // Stalls far apart are not one dead end.
+        if (st.Stalls > 0 && Distance(leader.X, leader.Z, st.StallX, st.StallZ) > StallClearedM) st.Stalls = 0;
         if (!halted && IsVehicleSleeping(gv))
             GroundControlBridge.TryWakeUnit(gv.persistentID, clearHoldPosition: true);
 
         bool stalled = (state.HasIssued || HasRoute(gv)) && now - state.LastProgressAt >= WarRules.LeaderStallTimeoutS &&
             now - state.LastIssuedAt >= WarRules.LeaderStallTimeoutS;
         bool closeEnough = Distance(leader.X, leader.Z, st.DestX, st.DestZ) < CloseEnoughM;
+        if (stalled) (st.StallX, st.StallZ) = (leader.X, leader.Z);
         if (stalled && (++st.Stalls >= MaxStalls || closeEnough))
         {
-            // There is no way there now. Stand here, and if it is far off, try again later.
+            // There is no way there now. Stand here, and if it is far off, try again later with another leader.
+            if (!closeEnough) leader.NoLeadUntil = now + StuckLeaderS;
             st.DestX = leader.X;
             st.DestZ = leader.Z;
             st.RetryAt = closeEnough ? 0f : now + RetryS;

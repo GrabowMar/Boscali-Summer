@@ -322,7 +322,17 @@ internal sealed class WarCommandController
     private readonly Dictionary<byte, GeneralSeatState> seats = new Dictionary<byte, GeneralSeatState>(4);
     private WarGeneralAi boundAi;
     public void BindAi(WarGeneralAi ai) => boundAi = ai;
-    public void Reset() => seats.Clear();
+    public void Reset() { seats.Clear(); seatAutoTaken = false; }
+
+    private bool seatAutoTaken;
+
+    /// <summary>An order that took the seat for a single-player pilot says so in its reply, once.</summary>
+    public WarOrderResult NoteSeatTaken(WarOrderResult result)
+    {
+        if (!seatAutoTaken) return result;
+        seatAutoTaken = false;
+        return new WarOrderResult(result.Accepted, "You now command your side (AI AUTO hands back) · " + result.CausalSentence);
+    }
 
     /// <summary>Read-only war (living-war off): nobody takes or is given the seat, so no order runs.</summary>
     public bool SeatsClosed { get; set; }
@@ -371,7 +381,7 @@ internal sealed class WarCommandController
         {
             if (isSingleplayer && !SeatsClosed)
             {
-                seat.HasPlayerSeat = true;
+                seat.HasPlayerSeat = seatAutoTaken = true;
                 seat.HolderPlayerId = actorId != 0UL ? actorId : 1UL;
                 seat.HolderName = "Commander";
                 (ai ?? boundAi)?.SetPlayerSeated(side, true);
@@ -426,8 +436,10 @@ internal sealed class WarCommandController
     public WarOrderResult ExecuteOrder(WarModel model, WarGeneralAi ai, ulong actorId, bool isSingleplayer, WarOrder order)
     {
         if (model == null || !model.HasGraph) return new WarOrderResult(false, "Theater not active");
-        if (!EnsureSeatAuthority(order.Side, actorId, isSingleplayer, ai, out WarOrderResult denied)) return denied;
         WarOrderPreview preview = WarOrders.PreviewOrder(model, ai, order);
+        // A refused front order does not take the seat from the staff.
+        if (!preview.Valid && isSingleplayer) return new WarOrderResult(false, preview.SummaryLine);
+        if (!EnsureSeatAuthority(order.Side, actorId, isSingleplayer, ai, out WarOrderResult denied)) return denied;
         if (!preview.Valid) return new WarOrderResult(false, preview.SummaryLine);
         return order.Verb switch
         {
@@ -1233,6 +1245,7 @@ internal sealed class WarCommandController
         for (int i = 0; i < model.Contracts.Count; i++) if (model.Contracts[i].Side == side && model.Contracts[i].Status == WarContractStatus.Active) activeCount++;
         if (activeCount >= 2) return new WarOrderResult(false, "Active contract limit (2) reached");
         c.Status = WarContractStatus.Active; c.AcceptedByPlayerId = playerId;
+        c.ExpiresAt = MathF.Max(c.ExpiresAt, model.GameTime + WarTheaterRules.AcceptedContractSeconds);
         c.AcceptedByName = string.IsNullOrWhiteSpace(playerName) ? "Pilot" : playerName.Trim();
         model.MarkDirty();
         return new WarOrderResult(true, $"Contract accepted: {c.Title}");

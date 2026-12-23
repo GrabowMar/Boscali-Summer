@@ -87,7 +87,6 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     {
         public GameObject Shell;
         public FactionHQ Attacker;
-        public Airbase Airbase;
         public int Troops;
         public float CompleteAt;
     }
@@ -115,10 +114,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     }
 
     public static ZoneGarrisonManager Instance { get; private set; }
-    internal static event Action<UrbanSiegeEventKind, string, int> SiegeEvent;
+    /// <summary>The last argument is the side whose strongpoints the news is about.</summary>
+    internal static event Action<UrbanSiegeEventKind, string, int, FactionHQ> SiegeEvent;
 
-    internal static void NotifyFloorHeld(string zoneName, int intactNests) =>
-        SiegeEvent?.Invoke(UrbanSiegeEventKind.FloorHeld, zoneName, intactNests);
+    internal static void NotifyFloorHeld(string zoneName, int intactNests, FactionHQ defender) =>
+        SiegeEvent?.Invoke(UrbanSiegeEventKind.FloorHeld, zoneName, intactNests, defender);
 
     private UrbanCombatSettings urban;
     private DiagnosticSettings diagnostics;
@@ -461,6 +461,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (candidates.Count == 0) return false;
 
         int key = info.Key;
+        if (NoRoomForNests(key)) return false;
         if (!urbanTiers.ContainsKey(key))
         {
             urbanTiers[key] = SiegeActive ? SiegeMath.ComputeTier(candidates.Count) : 0;
@@ -657,31 +658,34 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             return;
         }
         Instance.DetachShellAt(record, index, go, state, restoreHp: false);
-        string zoneName;
-        int remaining;
-        bool hasTrackedZone;
-        if (state.Airbase != null)
-        {
-            zoneName = GetAirbaseName(state.Airbase);
-            remaining = IntactNestsFor(state.Airbase);
-            hasTrackedZone = true;
-        }
-        else if (Instance.townZonesByKey.TryGetValue(state.Key, out TownZoneInfo town))
-        {
-            zoneName = town.Name;
-            remaining = IntactNestsForZone(town.ZoneId);
-            hasTrackedZone = true;
-        }
-        else
-        {
-            zoneName = go.name;
-            remaining = 0;
-            hasTrackedZone = false;
-        }
+        bool hasTrackedZone = Instance.TryNestZone(state, out string zoneName, out int remaining);
         SiegeEvent?.Invoke(remaining == 0 && hasTrackedZone ? UrbanSiegeEventKind.CityCleared : UrbanSiegeEventKind.StrongpointCollapsed,
-            zoneName, remaining);
+            zoneName, remaining, record.Owner);
         if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
             Plugin.Logger.LogInfo("[GARRISON] Nest lost with destroyed shell " + go.name + ".");
+    }
+
+    /// <summary>
+    /// The town or base a nest belongs to and how many still stand there. The attacker's home base is neither.
+    /// False for an outpost of its own, such as a retaken town rooftop: the news calls it that, not by its building.
+    /// </summary>
+    private bool TryNestZone(ShellState state, out string name, out int intact)
+    {
+        if (state.Airbase != null)
+        {
+            name = GetAirbaseName(state.Airbase);
+            intact = IntactNestsFor(state.Airbase);
+            return true;
+        }
+        if (townZonesByKey.TryGetValue(state.Key, out TownZoneInfo town))
+        {
+            name = town.Name;
+            intact = IntactNestsForZone(town.ZoneId);
+            return true;
+        }
+        name = "the outpost";
+        intact = 0;
+        return false;
     }
 
     private void SeedShellState(GameObject shell, Building defense, int key,
@@ -912,7 +916,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (!BoscaliMission.FortificationsAllowed || !MissionProfile.AllowsModule("urban-combat") ||
             !GameAccess.IsServer() || airbase == null || owner == null ||
             airbase.AttachedAirbase || airbase.CurrentHQ != owner ||
-            Urban == null || !Urban.GarrisonsEnabled.Value || NetworkSceneSingleton<Spawner>.i == null)
+            Urban == null || !Urban.GarrisonsEnabled.Value || NetworkSceneSingleton<Spawner>.i == null ||
+            NoRoomForNests(airbase.GetInstanceID()))
             return false;
 
         BuildingDefinition defense = RooftopPlacement.ResolveDefinition(0, 0, 0);
@@ -1040,26 +1045,24 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         return shell != null;
     }
 
-    internal bool TryStartBreach(GameObject shell, FactionHQ attackerHq, Airbase airbase, int troops)
+    internal bool TryStartBreach(GameObject shell, FactionHQ attackerHq, int troops)
     {
         if (!GameAccess.IsServer() || shell == null || attackerHq == null) return false;
         if (!shellStates.TryGetValue(shell, out ShellState state) || state.Defense == null || state.Defense.disabled)
             return false;
         if (state.Defense.NetworkHQ == attackerHq || IsBreaching(shell)) return false;
 
-        Airbase zone = state.Airbase != null ? state.Airbase : airbase;
         activeBreaches.Add(new BreachState
         {
             Shell = shell,
             Attacker = attackerHq,
-            Airbase = zone,
             Troops = Mathf.Max(1, troops),
             CompleteAt = Time.timeSinceLevelLoad + GarrisonMath.BreachDurationSeconds
         });
         if (state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking))
             marking.SetBreaching(true);
-        string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
-        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachStarted, zoneName, IntactNestsFor(zone));
+        TryNestZone(state, out string zoneName, out int intact);
+        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachStarted, zoneName, intact, state.Defense.NetworkHQ);
         Plugin.Logger.LogInfo($"[AIR ASSAULT] Breach team ({troops} troops) assaulting strongpoint {shell.name}.");
         return true;
     }
@@ -1111,9 +1114,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     {
         GameObject shell = breach.Shell;
         if (shell == null || !shell.activeInHierarchy) return;
-        Airbase zone = state.Airbase != null ? state.Airbase : breach.Airbase;
+        Airbase zone = state.Airbase;
+        FactionHQ defender = state.Defense != null ? state.Defense.NetworkHQ : null;
         if (records.TryGetValue(state.Key, out GarrisonRecord oldRecord))
         {
+            defender = oldRecord.Owner;
             int idx = oldRecord.Shells.IndexOf(shell);
             if (idx >= 0) DetachShellAt(oldRecord, idx, shell, state, restoreHp: true);
         }
@@ -1123,11 +1128,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             DetachShellTracking(shell, state);
         }
 
-        string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
-        int remainingEnemy = zone != null ? IntactNestsFor(zone) : 0;
-        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachCleared, zoneName, remainingEnemy);
-        if (zone != null && remainingEnemy == 0)
-            SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zoneName, 0);
+        bool hasTrackedZone = TryNestZone(state, out string zoneName, out int remainingEnemy);
+        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachCleared, zoneName, remainingEnemy, defender);
+        if (hasTrackedZone && remainingEnemy == 0)
+            SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zoneName, 0, defender);
 
         // Only re-occupy intact building for attacker if it's an assault outpost (not under an enemy airbase).
         if (GarrisonMath.ShouldReoccupyAfterBreach(zone != null, zone != null && zone.CurrentHQ == breach.Attacker, zone != null && zone.CurrentHQ == null))
@@ -1533,6 +1537,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         Plugin.Logger.LogInfo($"Occupied {job.Record.Defenses.Count} building(s) around {job.ZoneName} for {job.OwnerName} with visible MG/AT/AA rooftop nests (requested {job.Count}, urban tier {job.Tier}){rejectionSuffix}.");
     }
 
+    // A full zone or map takes no more nests; a fortify order must say no then, so the caller's defence bonus applies instead.
+    private bool NoRoomForNests(int key) =>
+        CountDefenses() >= RooftopPlacement.MaxBuildings ||
+        records.TryGetValue(key, out GarrisonRecord record) && record.Defenses.Count >= RooftopPlacement.MaxPerZone;
+
     private int CountDefenses()
     {
         int count = 0;
@@ -1581,8 +1590,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
                 ShellState lastState = lastShell != null && shellStates.TryGetValue(lastShell, out ShellState lst) ? lst : null;
                 DetachShellAt(record, 0, lastShell, lastState, restoreHp: lastShell != null);
                 string zName = GetAirbaseName(zoneAirbase);
-                SiegeEvent?.Invoke(UrbanSiegeEventKind.StrongpointSurrendered, zName, 0);
-                SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zName, 0);
+                SiegeEvent?.Invoke(UrbanSiegeEventKind.StrongpointSurrendered, zName, 0, record.Owner);
+                SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zName, 0, record.Owner);
                 Plugin.Logger.LogInfo($"[SIEGE] Isolated strongpoint at {zName} surrendered under armor encirclement.");
             }
 

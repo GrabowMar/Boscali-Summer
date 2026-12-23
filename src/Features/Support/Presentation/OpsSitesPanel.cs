@@ -928,8 +928,11 @@ internal sealed partial class OpsSitesPanel : MfdPage
         }
         WarOpsResult res = service.RequestAction(side, id, zoneId, 0, satId, x, z, modes[(int)id]);
         AvUiSound.Play(res.Accepted ? AvUiCue.Confirm : AvUiCue.Caution);
-        if (!res.Accepted && HudBus.Bound && !string.IsNullOrEmpty(res.CausalSentence))
-            HudBus.Notice("support", HudTone.Caution, res.CausalSentence, null);
+        if (!res.Accepted && !string.IsNullOrEmpty(res.CausalSentence))
+        {
+            CommandOverlayState.TacticalLog.Radio(res.CausalSentence);
+            if (HudBus.Bound) HudBus.Notice("support", HudTone.Caution, res.CausalSentence, null);
+        }
         if (res.Accepted) CancelArmedAndPick(playSound: false);
         lastOpsRev = -1;
         Refresh();
