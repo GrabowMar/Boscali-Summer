@@ -375,6 +375,8 @@ internal static class Kr37Template
                 }
                 if (vis != null)
                 {
+                    bool surfaceBehindWing = spec.Name.StartsWith("BS_KR37_Flap_", StringComparison.Ordinal) ||
+                        spec.Name.StartsWith("BS_KR37_Aileron_", StringComparison.Ordinal);
                     var hinge = new GameObject(spec.Name + "_Hinge");
                     hinge.transform.SetParent(part.transform, false);
                     if (isFin)
@@ -386,8 +388,7 @@ internal static class Kr37Template
                         aeroFrame = Quaternion.LookRotation(Vector3.ProjectOnPlane(aircraft.transform.forward, down),
                             Vector3.Cross(aircraft.transform.forward, down));
                     }
-                    else if (spec.Name.StartsWith("BS_KR37_Flap_", StringComparison.Ordinal) ||
-                        spec.Name.StartsWith("BS_KR37_Aileron_", StringComparison.Ordinal))
+                    else if (surfaceBehindWing)
                     {
                         Vector3 axis = vis.right;
                         if (Vector3.Dot(axis, aircraft.transform.right) < 0f) axis = -axis;
@@ -398,6 +399,8 @@ internal static class Kr37Template
                     vis.SetParent(spec.Name.StartsWith("BS_KR37_Rudder_", StringComparison.Ordinal)
                         ? Cb43Template.FitAirbrake(hinge.transform, rootAero, aircraft, Kr37Domain.AirbrakeDrag / 2f, spec.Name.EndsWith("_R", StringComparison.Ordinal) ? 30f : -30f)
                         : hinge.transform, true);
+                    if (spec.Name.StartsWith("BS_KR37_Rudder_", StringComparison.Ordinal)) CloseHingeGap(vis, aircraft.transform.forward, 1.045f);
+                    else if (surfaceBehindWing) CloseHingeGap(vis, aircraft.transform.forward, 1.06f);
                     existingSurf.visibleMesh = hinge;
                     existingSurf.attachedSurface = part;
                     part.liftNormal = hinge.transform;
@@ -723,6 +726,21 @@ internal static class Kr37Template
         name == "BS_KR37_Aileron_L" || name == "BS_KR37_Aileron_R" ||
         name == "BS_KR37_Tailplane_L" || name == "BS_KR37_Tailplane_R" ||
         name == "BS_KR37_Rudder_L" || name == "BS_KR37_Rudder_R";
+
+    // The surfaces were modelled one percent of the chord behind the edge they hang on and the sky showed through: stretched forward to meet it.
+    private static void CloseHingeGap(Transform surface, Vector3 forward, float stretch)
+    {
+        if (!surface.TryGetComponent(out MeshFilter mesh) || mesh.sharedMesh == null) return;
+        Vector3 ahead = surface.InverseTransformDirection(forward);
+        int chord = Mathf.Abs(ahead.x) > Mathf.Abs(ahead.y) ? 0 : 1;
+        if (Mathf.Abs(ahead.z) > Mathf.Abs(ahead[chord])) chord = 2;
+        Bounds shape = mesh.sharedMesh.bounds;
+        Vector3 rear = Vector3.zero, scale = surface.localScale;
+        rear[chord] = shape.center[chord] - Mathf.Sign(ahead[chord]) * shape.extents[chord];
+        surface.position += surface.TransformVector(rear * (1f - stretch));
+        scale[chord] *= stretch;
+        surface.localScale = scale;
+    }
 
     private static void ConfigureControlSurface(string name, ControlSurface surf)
     {
