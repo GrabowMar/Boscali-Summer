@@ -261,7 +261,7 @@ internal static class MapCursorCue
 
     private static string AirfieldPill(DynamicMap map, Airbase field, Color warn, ref Color tone)
     {
-        if (!map.ShouldShowAirbase()) return "LMB: SELECT · RMB: MENU";
+        if (!AirfieldState.Picking(map)) return "LMB: SELECT · RMB: MENU";
         AirfieldUse use = AirfieldState.Use(field, map.HQ);
         if (AirfieldLook.Usable(use)) return "LMB: FLY FROM HERE · RMB: MENU";
         tone = warn;

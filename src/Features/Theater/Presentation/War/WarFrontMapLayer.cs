@@ -126,6 +126,9 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
     private bool lastLayerEnabled = true, lastShowFronts = true, lastShowOperation = true, lastShowSorties = true;
     private bool lastHideCallouts;
     private byte lastReliefMode;
+    // Where the map stood in its viewport, and the viewport's size, when the front tags were last placed.
+    private Vector4 placedSeat;
+    private readonly Dictionary<int, string> frontTags = new Dictionary<int, string>(8);
     private static bool HideStaffLabels => CommandOverlayState.IsCommanderActive || CommandOverlayState.ProductionVisible;
 
     private int lastTopoRev = -1, lastFrontTopoRev = -1;
@@ -359,7 +362,18 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             lastPreviewRevision = previewRev;
             lastSelectedFrontId = selectedFrontId;
             lastHideCallouts = HideStaffLabels;
+            placedSeat = Seat(viewport);
             RebuildStatic(in snapshot, WarState.ActivePreview, viewport, localSide, layerEnabled && !opsLensQuiet, showFronts, showOperation, projected, effectiveFactor, px);
+            planPins.SetCallouts(placedCalloutRects, activeCalloutCount);
+        }
+        // The front tags sit in the viewport, not on the map: move them when the map moves under them (a pan, the side
+        // column opening or closing). No war revision or zoom change shows that.
+        else if ((projected || HideStaffLabels) && showFronts && layerEnabled && !opsLensQuiet &&
+                 (Seat(viewport) - placedSeat).sqrMagnitude > 1f)
+        {
+            placedSeat = Seat(viewport);
+            WarSnapshotView current = WarState.ViewerSnapshot;
+            UpdateCompactFrontTags(in current, viewport, projected, effectiveFactor, localSide, lastSelectedFrontId);
             planPins.SetCallouts(placedCalloutRects, activeCalloutCount);
         }
 
@@ -535,7 +549,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             }
             if (projected || HideStaffLabels)
             {
-                if (showFronts) UpdateCompactFrontTags(buf, in snapshot, viewport, projected, factor, px, localSide, lastSelectedFrontId);
+                if (showFronts) UpdateCompactFrontTags(in snapshot, viewport, projected, factor, localSide, lastSelectedFrontId);
                 else HideCallouts();
             }
             else
@@ -2012,10 +2026,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         activeCalloutCount = 0;
     }
 
-    // Compact #N front sector tags shown in Commander Mode & 3D Relief so fronts match STR card IDs without clutter.
+    // Compact "FRONT N" sector tags shown in Commander Mode & 3D Relief so fronts match STR card IDs without clutter.
     private void UpdateCompactFrontTags(
-        AvQuadBuffer buf, in WarSnapshotView snapshot, RectTransform viewport,
-        bool projected, float factor, float px, byte localSide, int selectedFrontId)
+        in WarSnapshotView snapshot, RectTransform viewport,
+        bool projected, float factor, byte localSide, int selectedFrontId)
     {
         if (viewport == null || mapRoot == null || snapshot.Fronts == null || snapshot.Fronts.Count == 0)
         {
@@ -2039,7 +2053,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 bool isSel = selectedFrontId != 0 && f.Id == selectedFrontId;
                 if ((pass == 0) != isSel) continue;
                 if (!CommandOverlayState.TryFrontAnchor(in snapshot, in f, out float wx, out float wz)) continue;
-                string tag = "FRONT " + f.Id.ToString(CultureInfo.InvariantCulture);
+                if (!frontTags.TryGetValue(f.Id, out string tag)) frontTags[f.Id] = tag = "FRONT " + f.Id.ToString(CultureInfo.InvariantCulture);
                 Color accent = isSel ? AvTheme.Picked : AvTheme.Unity(SideColor(f.Side, localSide));
                 TryPlaceCompactTag(viewport, wx, wz, tag, accent, isSel, projected, factor);
             }
@@ -2048,8 +2062,13 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         for (int i = activeCalloutCount; i < MaxCallouts; i++)
             if (calloutPool[i] != null) AvBind.Active(calloutPool[i].Root, false);
         AvBind.Active(calloutRoot, activeCalloutCount > 0);
-        _ = buf;
-        _ = px;
+    }
+
+    private Vector4 Seat(RectTransform viewport)
+    {
+        if (viewport == null) return default;
+        Vector2 at = viewport.InverseTransformPoint(mapRoot.position);
+        return new Vector4(at.x, at.y, viewport.rect.width, viewport.rect.height);
     }
 
     private bool TryPlaceCompactTag(
@@ -2204,8 +2223,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                     calledOutZoneIds.Add(z.Id);
             }
             // While a spawn airfield is being picked, the player's own ones carry their names beside their circles.
-            DynamicMap owner = SceneSingleton<DynamicMap>.i;
-            bool airfieldsNamed = owner != null && owner.ShouldShowAirbase();
+            bool airfieldsNamed = AirfieldState.Picking(SceneSingleton<DynamicMap>.i);
             for (int i = 0; i < zones.Count && activeCalloutCount < MaxCallouts; i++)
             {
                 WarZoneView z = zones[i];

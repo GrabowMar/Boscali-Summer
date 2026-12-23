@@ -410,7 +410,8 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         fieldIcons.Clear();
         if (shown && ShowAirfields(map))
         {
-            bool choosing = map.ShouldShowAirbase();
+            GameplayUI picker = AirfieldState.Picking(map) ? SceneSingleton<GameplayUI>.i : null;
+            Airbase chosen = picker != null ? picker.homeAirbase : null;
             // Vanilla publishes the viewer's airports apart from its unit tracks. The image is a spawn picker and
             // can be disabled in flight while its airport remains a valid navigation landmark.
             foreach (var entry in map.airbaseIconLookup)
@@ -422,8 +423,9 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
                 if (!MfdTerrainRelief.TryProject(center.x, center.z, default, out Vector2 projected)) continue;
                 Vector2 point = toSurface.MultiplyPoint3x4(projected);
                 if (!bounds.Contains(point)) continue;
+                bool ring = MapAirfields.Ringed(field, icon.isSelected, chosen, out bool home);
                 fields.Add(point, AirfieldState.Name(field, map.HQ), AirfieldState.Use(field, map.HQ), AvInk.Friendly,
-                    hover == icon, icon.isSelected || MapAirfields.Chosen(field, choosing));
+                    hover == icon, ring, home: home);
                 fieldIcons.Add(icon);
                 if (icon.isSelected) selectedCount++;
             }
@@ -573,7 +575,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         int field = fields.Hit(point);
         AirbaseMapIcon airfield = field >= 0 && IsChartAirfield(map, fieldIcons[field]) ? fieldIcons[field] : null;
         // Picking where to spawn: an airfield wins over whatever stands on it.
-        if (airfield != null && map.ShouldShowAirbase()) return airfield;
+        if (airfield != null && AirfieldState.Picking(map)) return airfield;
         float maxRadius = 18f * pixel;
         float maxSq = maxRadius * maxRadius;
         float tieSlack = 3f * pixel;

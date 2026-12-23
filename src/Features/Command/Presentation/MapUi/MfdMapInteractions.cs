@@ -128,7 +128,7 @@ internal static class MfdMapInteractions
             Excluded(icon.unit) || !MapUiPointer.Contains(map.mapBackground.rectTransform,
                 screenPoint ?? (Vector2)Input.mousePosition)) return true;
         // Choosing where to spawn, the airfield circle under the pointer takes the click from whatever is parked on it.
-        if (pointerEvent && map.ShouldShowAirbase() && MapAirfields.FlatAt(map, screenPoint ?? (Vector2)Input.mousePosition) != null)
+        if (pointerEvent && AirfieldState.Picking(map) && MapAirfields.FlatAt(map, screenPoint ?? (Vector2)Input.mousePosition) != null)
             return true;
         if (GameManager.GetLocalAircraft(out Aircraft localAircraft) && icon.unit == localAircraft)
             return true;
@@ -170,7 +170,7 @@ internal static class MfdMapInteractions
             if (!map.selectedIcons.Contains(icon)) map.SelectIcon(icon.airbase);
             Echo((map.selectedIcons?.Count ?? 0) + " MAP MARKERS SELECTED");
         }
-        else if (map.ShouldShowAirbase()) icon.ClickIcon(MapIcon.ClickSource.Mouse);
+        else if (AirfieldState.Picking(map)) icon.ClickIcon(MapIcon.ClickSource.Mouse);
         else
         {
             ClearSelection(map);
@@ -352,7 +352,7 @@ internal static class MfdMapInteractions
         }
         SelectionArea.Tick(map, doubleClick);
         // The circle and the name are a bigger target than the game's own airport picture underneath.
-        if (Input.GetMouseButtonUp(0) && map.ShouldShowAirbase() && MapTool.IsClick(boxStart, Input.mousePosition) &&
+        if (Input.GetMouseButtonUp(0) && AirfieldState.Picking(map) && MapTool.IsClick(boxStart, Input.mousePosition) &&
             !BlockIconClick() && !BoxBlocked() && !MapPicker.IsBusy && !MapTool.Typing() && !MapUiPointer.OverControls() &&
             !ContainsMenu(Input.mousePosition) && map.TryGetCursorCoordinates(out _))
         {

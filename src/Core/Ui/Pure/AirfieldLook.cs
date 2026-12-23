@@ -22,8 +22,8 @@ public readonly struct AirfieldInks
 
 /// <summary>
 /// The one look of an airfield a player can pick, shared by the big map, the quick map and the hangar: a disc in the
-/// side's colour, a white ring under the pointer, a gold ring round the chosen one and the name beside it. Sizes are
-/// in the drawing map's units before its own symbol scale.
+/// side's colour, a white ring under the pointer, a gold ring round the chosen one and the name beside it. A gold centre
+/// marks the home field while the ring is on another. Sizes are in the drawing map's units before its own symbol scale.
 /// </summary>
 public static class AirfieldLook
 {
@@ -59,7 +59,7 @@ public static class AirfieldLook
     }
 
     public static void Paint(AvQuadBuffer b, float x, float y, float scale, bool usable, bool hovered, bool chosen,
-        in AirfieldInks inks)
+        in AirfieldInks inks, bool home = false)
     {
         float soft = Soft * scale;
         if (chosen) Ring(b, x, y, ChosenRadius * scale, 3f * scale, inks.Chosen, inks.Casing, soft);
@@ -68,6 +68,9 @@ public static class AirfieldLook
         Disc(b, x, y, r + 1.8f * scale, usable ? inks.Casing : inks.Casing.WithAlpha(inks.Casing.A * .6f), soft);
         if (usable) Disc(b, x, y, r, inks.Side, soft);
         else AvStrokes.Arc(b, x, y, r - scale, 0f, 360f, Segments, 2f * scale, inks.Side.WithAlpha(inks.Side.A * .65f), soft);
+        if (!home || chosen) return;
+        Disc(b, x, y, r * .7f, inks.Casing, soft);
+        Disc(b, x, y, r * .5f, inks.Chosen, soft);
     }
 
     private static void Ring(AvQuadBuffer b, float x, float y, float radius, float width, Rgba ink, Rgba casing, float soft)

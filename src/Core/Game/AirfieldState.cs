@@ -18,6 +18,12 @@ internal static class AirfieldState
 
     private static readonly ConditionalWeakTable<Airbase, Known> known = new();
 
+    /// <summary>Whether the player is choosing a field to spawn at. <c>ShouldShowAirbase</c> alone is not that: the Wing
+    /// page and a returning wingman turn it on in flight, where the game ignores a click on an airfield.</summary>
+    internal static bool Picking(DynamicMap map) =>
+        map != null && map.ShouldShowAirbase() &&
+        !(GameManager.GetLocalAircraft(out Aircraft own) && own != null && !own.disabled);
+
     internal static string Name(Airbase field, FactionHQ hq) => Ask(field, hq).Name;
 
     internal static AirfieldUse Use(Airbase field, FactionHQ hq) => Ask(field, hq).Use;
