@@ -1345,12 +1345,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     private IEnumerator ResolveRappelCamps(Aircraft aircraft, Vector3 position, FactionHQ owner, Airbase airbase)
     {
         InfantryEncampmentBuilder.PruneFallenSites();
-        bool placed = false;
-        if (InfantryEncampmentBuilder.ActiveSiteCount < InfantryEncampmentBuilder.MaximumSites)
-        {
-            placed = InfantryEncampmentBuilder.TryCreateRappelCamp(position, owner, airbase);
-            yield return null;
-        }
+        bool placed = InfantryEncampmentBuilder.TryCreateRappelCamp(position, owner, airbase);
+        yield return null;
         rappelWaves--;
         NotifyDropOutcome(aircraft, placed ? HudTone.Info : HudTone.Caution, "IBIS INSERTION",
             placed ? "FIREBASE ESTABLISHED" : "NO POSITION AVAILABLE");

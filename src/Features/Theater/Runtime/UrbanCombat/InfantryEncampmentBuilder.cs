@@ -14,6 +14,7 @@ internal static class InfantryEncampmentBuilder
 
     internal const int MaximumSeededSites = 24;
     private const int MaxSeededCampsPerZone = 2;
+    private const float ExfilHoldSeconds = 120f;
     private const float EnemyBaseClearanceSq = 1800f * 1800f;
 
     public enum EncampmentType
@@ -36,6 +37,8 @@ internal static class InfantryEncampmentBuilder
         public EncampmentType Type;
         public bool Rappel;
         public bool Seeded;
+        /// <summary>Time.time until which a helicopter is lifting this squad out, so it is not given up meanwhile.</summary>
+        public float ExfilUntil;
 
         public readonly Building[] Slots = new Building[4];
 
@@ -86,6 +89,14 @@ internal static class InfantryEncampmentBuilder
     }
 
     private static bool IsStanding(Building building) => building != null && !building.disabled;
+
+    private static bool DestroyEmplacements(EncampmentSite site)
+    {
+        if (NetworkManagerNuclearOption.i == null || NetworkManagerNuclearOption.i.ServerObjectManager == null) return false;
+        foreach (Building slot in site.Slots)
+            if (IsStanding(slot)) NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(slot.Identity, true);
+        return true;
+    }
 
     internal static void PruneFallenSites()
     {
@@ -153,9 +164,7 @@ internal static class InfantryEncampmentBuilder
             d.y = 0f;
             if (d.sqrMagnitude <= bestSq) { bestSq = d.sqrMagnitude; best = site; }
         }
-        if (best == null || !GameAccess.IsServer() || NetworkManagerNuclearOption.i == null || NetworkManagerNuclearOption.i.ServerObjectManager == null) return false;
-        foreach (Building slot in best.Slots)
-            if (IsStanding(slot)) NetworkManagerNuclearOption.i.ServerObjectManager.Destroy(slot.Identity, true);
+        if (best == null || !GameAccess.IsServer() || !DestroyEmplacements(best)) return false;
         ActiveSites.Remove(best);
         centre = best.Center;
         troops = Math.Max(best.Troops, TroopDeploymentMath.DefaultSquadSize);
@@ -178,6 +187,7 @@ internal static class InfantryEncampmentBuilder
             if (d.sqrMagnitude <= bestSq) { bestSq = d.sqrMagnitude; best = site; }
         }
         if (best == null) return false;
+        best.ExfilUntil = Time.time + ExfilHoldSeconds;
         centre = best.Center;
         troops = Math.Max(best.Troops, TroopDeploymentMath.DefaultSquadSize);
         return true;
@@ -205,7 +215,6 @@ internal static class InfantryEncampmentBuilder
             ReinforceSite(existing, troopCount);
             return true;
         }
-        if (ActiveSiteCount >= MaximumSites) return false;
         return CreateNewSite(dropPos, owner, airbase, troopCount, false, false, minTier);
     }
 
@@ -213,7 +222,6 @@ internal static class InfantryEncampmentBuilder
     {
         if (!GameAccess.IsServer() || owner == null) return false;
         if (DeployOrReinforce(position, owner, airbase, troopCount, minTier)) return true;
-        if (ActiveSiteCount >= MaximumSites) return false;
         float[] radii = { 14f, 30f, 55f, 90f };
         for (int r = 0; r < radii.Length; r++)
             for (int k = 0; k < 8; k++)
@@ -227,8 +235,6 @@ internal static class InfantryEncampmentBuilder
             }
         return false;
     }
-
-    internal static int ActiveSiteCount => CountSites(false);
 
     private static int CountSites(bool seeded)
     {
@@ -303,7 +309,7 @@ internal static class InfantryEncampmentBuilder
         if (!BoscaliSummer.Core.Game.GameAccess.IsServer() || owner == null) return false;
 
         PruneFallenSites();
-        return ActiveSiteCount < MaximumSites && TryCreateRappelCamp(position, owner, airbase);
+        return TryCreateRappelCamp(position, owner, airbase);
     }
 
     internal static bool TryCreateRappelCamp(Vector3 position, FactionHQ owner, Airbase airbase)
@@ -409,9 +415,27 @@ internal static class InfantryEncampmentBuilder
         SpawnEmplacements(site, spawner);
         if (!site.Standing) return false;
 
+        if (!seeded) MakeRoom(owner);
         ActiveSites.Add(site);
         Plugin.Logger.LogInfo($"[ENCAMPMENT] Established Tier {site.Tier} {site.Type} with {site.Troops} infantry committed at ({groundCenter.x:0}, {groundCenter.z:0}).");
         return true;
+    }
+
+    // Each side holds at most MaximumSites camps of its own: a new one past that gives up the oldest, so late drops still land.
+    private static void MakeRoom(FactionHQ owner)
+    {
+        int own = 0;
+        EncampmentSite oldest = null;
+        foreach (EncampmentSite site in ActiveSites)
+        {
+            if (site.Seeded || site.Owner != owner) continue;
+            own++;
+            if (Time.time >= site.ExfilUntil && (oldest == null || site.Id < oldest.Id)) oldest = site;
+        }
+        if (own < MaximumSites || oldest == null) return;
+        DestroyEmplacements(oldest);
+        ActiveSites.Remove(oldest);
+        Plugin.Logger.LogInfo($"[ENCAMPMENT] Gave up the oldest {oldest.Type} outpost to keep the side at {MaximumSites} camps.");
     }
 
     private static void ReinforceSite(EncampmentSite site, int troopCount)
