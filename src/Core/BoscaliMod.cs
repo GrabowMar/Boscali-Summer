@@ -341,6 +341,7 @@ internal sealed class BoscaliMod : IDisposable
 
         var started = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (string id in existing) started[id] = true;
+        long patching = 0;
         for (int i = 0; i < candidates.Count; i++)
         {
             LoadedModule candidate = candidates[i];
@@ -359,6 +360,7 @@ internal sealed class BoscaliMod : IDisposable
                 int skipped = InstallPatches(candidate.Module, candidate.Harmony);
                 bootMs.TryGetValue(candidate.Metadata.Id, out long installMs);
                 bootMs[candidate.Metadata.Id] = installMs + clock.ElapsedMilliseconds;
+                patching += clock.ElapsedMilliseconds;
                 loadedModules.Add(candidate);
                 started[candidate.Metadata.Id] = true;
                 if (skipped == 0) logger.LogInfo("Module loaded: " + candidate.Metadata.DisplayName + ".");
@@ -381,7 +383,7 @@ internal sealed class BoscaliMod : IDisposable
         foreach (var t in slow) total += t.Value;
         var top = new StringBuilder();
         for (int i = 0; i < slow.Count && i < 10; i++) top.Append(i == 0 ? "" : ", ").Append(slow[i].Key).Append(' ').Append(slow[i].Value);
-        logger.LogInfo("Module startup " + total + " ms; slowest (install+patch ms): " + top);
+        logger.LogInfo("Module startup " + total + " ms, of it patching " + patching + " ms; slowest (install+patch ms): " + top);
     }
 
     private static void ValidatePatchOwnership(IReadOnlyList<FeatureModule> modules)
