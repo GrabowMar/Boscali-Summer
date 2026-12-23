@@ -159,6 +159,7 @@ internal static class SkylarkWeapons
         Halberd.blastDamage = Blast;
         Halberd.visibilityWhenFired = Visibility;
         Halberd.maxSpeed = Muzzle;
+        Halberd.weaponIcon = coilgunIcon != null ? coilgunIcon : coilgunIcon = CoilgunIcon(); // the donor's is a rotary cannon
         mount.info = Halberd;
         mount.prefab = Object.Instantiate(mount.prefab, holder);
         mount.prefab.name = TurretKey;
@@ -225,6 +226,32 @@ internal static class SkylarkWeapons
         mount.mass = mount.emptyMass + mount.ammo * mount.info.massPerRound;
         mount.drag = mount.emptyDrag;
         return mount;
+    }
+
+    private static Sprite coilgunIcon;
+
+    // A side view in the 512x256 of the game's store icons: breech, rail and five coil rings, white on clear.
+    private static Sprite CoilgunIcon()
+    {
+        const int Width = 512, Height = 256;
+        var pixels = new Color32[Width * Height];
+        void Box(int left, int bottom, int right, int top)
+        {
+            for (int y = bottom; y < top; y++)
+                for (int x = left; x < right; x++) pixels[y * Width + x] = new Color32(255, 255, 255, 255);
+        }
+        Box(30, 104, 150, 168); // breech
+        Box(56, 70, 116, 104); // its cells underneath
+        Box(150, 124, 470, 140); // rail
+        for (int i = 0; i < 5; i++) Box(176 + 56 * i, 92, 208 + 56 * i, 172); // coils
+        Box(470, 116, 492, 148); // muzzle
+        var texture = new Texture2D(Width, Height, TextureFormat.RGBA32, true) { name = "BS_Skylark_Halberd_Icon", hideFlags = HideFlags.HideAndDontSave };
+        texture.SetPixels32(pixels);
+        texture.Apply(true, true);
+        Sprite made = Sprite.Create(texture, new Rect(0f, 0f, Width, Height), new Vector2(.5f, .5f), 100f);
+        made.name = texture.name;
+        made.hideFlags = HideFlags.HideAndDontSave;
+        return made;
     }
 }
 
