@@ -1327,6 +1327,7 @@ internal static class Sv78StatusDisplay
                 }
             }
             indicator.pylonElementSets = kept;
+            AircraftCockpitUiKit.NumberStations(aircraft.weaponManager != null ? aircraft.weaponManager.hardpointSets : null, kept.Length);
         }
 
         Sv78TacticalVector.Install(display);
