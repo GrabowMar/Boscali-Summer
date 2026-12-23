@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 
 /// <summary>
 /// Near-future stealth special-operations avionics suite for SV-78 Â«ShearwaterÂ»:
-///  1. DAIRCM: Dual-head Quantum Cascade Laser (AN/AAQ-45 / CIRCM) blinding inbound IR seekers via Unit.onRegisterMissile
+///  1. DAIRCM: Dual-head Quantum Cascade Laser (AN/AAQ-45 / CIRCM) blinding inbound IR seekers (found with ThreatScan)
 ///  2. DRFM-ACS: Active phase cancellation stealth (dynamic Unit.ModifyRCS) & coherent RadarJammer ghosting
 ///  3. Q-Rotor: Active acoustic flap quiet-hover mode (attenuates rotor/engine AudioSources & IR intensity)
 ///  4. AURA-1 Adaptive IR Shelf Suppression: dynamically scales the engine nozzles' IR output
@@ -108,38 +108,11 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         if (qclMaterial != null) Destroy(qclMaterial);
     }
 
-    private void OnEnable()
-    {
-        if (aircraft != null)
-        {
-            aircraft.onRegisterMissile += OnMissileRegistered;
-            aircraft.onDeregisterMissile += OnMissileDeregistered;
-        }
-    }
-
     private void OnDisable()
     {
-        if (aircraft != null)
-        {
-            aircraft.onRegisterMissile -= OnMissileRegistered;
-            aircraft.onDeregisterMissile -= OnMissileDeregistered;
-        }
         if (qclBeam != null) qclBeam.enabled = false;
         trackedMissiles.Clear();
         laseTimers.Clear();
-    }
-
-    private void OnMissileRegistered(Missile missile)
-    {
-        if (missile == null || trackedMissiles.Contains(missile)) return;
-        trackedMissiles.Add(missile);
-    }
-
-    private void OnMissileDeregistered(Missile missile)
-    {
-        if (missile == null) return;
-        trackedMissiles.Remove(missile);
-        laseTimers.Remove(missile.GetInstanceID());
     }
 
     internal void SetEmconMode(Sv78EmconMode mode, bool announce = true)
@@ -234,6 +207,7 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         bestDist = Sv78StealthSuiteState.DaircmRangeM;
         Missile best = null;
         Vector3 myPos = transform.position;
+        ThreatScan.Inbound(aircraft, trackedMissiles); // the missiles aimed at us; onRegisterMissile reports our own launches
         for (int i = trackedMissiles.Count - 1; i >= 0; i--)
         {
             Missile m = trackedMissiles[i];

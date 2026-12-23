@@ -97,8 +97,6 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         if (aircraft != null)
         {
             aircraft.onInitialize += ApplyRadarEmcon;
-            aircraft.onRegisterMissile += OnMissileRegistered;
-            aircraft.onDeregisterMissile += OnMissileDeregistered;
         }
         ApplyRadarEmcon();
     }
@@ -108,25 +106,10 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         if (aircraft != null)
         {
             aircraft.onInitialize -= ApplyRadarEmcon;
-            aircraft.onRegisterMissile -= OnMissileRegistered;
-            aircraft.onDeregisterMissile -= OnMissileDeregistered;
         }
         if (qclBeam != null) qclBeam.enabled = false;
         trackedMissiles.Clear();
         laseTimers.Clear();
-    }
-
-    private void OnMissileRegistered(Missile missile)
-    {
-        if (missile == null || trackedMissiles.Contains(missile)) return;
-        trackedMissiles.Add(missile);
-    }
-
-    private void OnMissileDeregistered(Missile missile)
-    {
-        if (missile == null) return;
-        trackedMissiles.Remove(missile);
-        laseTimers.Remove(missile.GetInstanceID());
     }
 
     internal void SetEmconMode(Rh68EmconMode mode, bool announce = true)
@@ -231,6 +214,7 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         bestDist = Rh68StealthSuiteState.DircmRangeM;
         Missile best = null;
         Vector3 myPos = transform.position;
+        ThreatScan.Inbound(aircraft, trackedMissiles); // the missiles aimed at us; onRegisterMissile reports our own launches
         for (int i = trackedMissiles.Count - 1; i >= 0; i--)
         {
             Missile m = trackedMissiles[i];

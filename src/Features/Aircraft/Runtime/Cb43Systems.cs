@@ -66,7 +66,6 @@ internal sealed class Cb43Systems : MonoBehaviour
     private int dircmDefeatedCount;
     private LineRenderer qclBeam;
     private Material qclMaterial;
-    private bool subscribedMissiles;
     private float lastAppliedFuelScale = -1f;
     private float lastAppliedIrScale = -1f;
 
@@ -190,23 +189,11 @@ internal sealed class Cb43Systems : MonoBehaviour
     {
         if (aircraft == null) aircraft = GetComponent<Aircraft>();
         if (!Cb43Net.Active.Contains(this)) Cb43Net.Active.Add(this);
-        if (aircraft != null && !subscribedMissiles)
-        {
-            aircraft.onRegisterMissile += OnMissileRegistered;
-            aircraft.onDeregisterMissile += OnMissileDeregistered;
-            subscribedMissiles = true;
-        }
     }
 
     private void OnDisable()
     {
         Cb43Net.Active.Remove(this);
-        if (subscribedMissiles && aircraft != null)
-        {
-            aircraft.onRegisterMissile -= OnMissileRegistered;
-            aircraft.onDeregisterMissile -= OnMissileDeregistered;
-        }
-        subscribedMissiles = false;
         ResetRcsDelta();
         SetLightEnabled(bay1Light, false);
         SetLightEnabled(bay2Light, false);
@@ -229,19 +216,6 @@ internal sealed class Cb43Systems : MonoBehaviour
             Destroy(qclBeam.gameObject);
             qclBeam = null;
         }
-    }
-
-    private void OnMissileRegistered(Missile m)
-    {
-        if (m == null || trackedMissiles.Contains(m)) return;
-        trackedMissiles.Add(m);
-    }
-
-    private void OnMissileDeregistered(Missile m)
-    {
-        if (m == null) return;
-        trackedMissiles.Remove(m);
-        laseTimers.Remove(m.GetInstanceID());
     }
 
     private void FixedUpdate()
@@ -343,6 +317,7 @@ internal sealed class Cb43Systems : MonoBehaviour
         bestDist = Cb43Domain.DircmRangeM;
         Missile best = null;
         Vector3 selfPos = transform.position;
+        ThreatScan.Inbound(aircraft, trackedMissiles); // the missiles aimed at us; onRegisterMissile reports our own launches
         for (int i = trackedMissiles.Count - 1; i >= 0; i--)
         {
             Missile m = trackedMissiles[i];
