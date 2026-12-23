@@ -25,6 +25,7 @@
 - **Kaizen [WIP]** — a free city on floats round a drowned volcano, with a space elevator 2,400 m high in the middle. Fly between its towers and through the arches at the elevator's foot, and land on pads high on its tower. **WarBox**: two carrier groups fight over the city's only airport. **Fuzzball**: dogfights round the elevator.
 - **Hollin [WIP]** — a jungle mountain with a world of rivers and halls inside it, wide enough for helicopters. **WarBox**: Boscali holds the mountain, Primeva comes up from the river.
 - Both carry **[WIP]** beside their names in the menu: you can play them, but they are unfinished and will still change a lot.
+- Known so far: their missions are only lightly tested and none has been played to its end, neither map has been tried in multiplayer, AI helicopters can crash when they land at Hollin's two high camps, and Kaizen loads a few seconds longer than the other maps.
 
 ### Aircraft
 
