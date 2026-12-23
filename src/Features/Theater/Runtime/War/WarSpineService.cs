@@ -534,8 +534,10 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     internal void RestoreSaveStub(JToken token)
     {
         if (!(token is JObject obj)) return;
-        if (model.HasGraph) ApplySaveStub(obj);
-        else pendingRestore = obj;
+        if (!model.HasGraph) { pendingRestore = obj; return; }
+        // A tick spread over frames holds the model batch open: the map would take the war from before the load as seen.
+        if (tickStage != 0) RunTick(long.MaxValue);
+        ApplySaveStub(obj);
     }
 
     private void Update()
