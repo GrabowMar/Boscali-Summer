@@ -280,7 +280,7 @@ internal sealed class Cb43Systems : MonoBehaviour
     {
         ControlInputs inp = aircraft.GetInputs();
         float throttle = inp != null ? Mathf.Clamp01(inp.throttle) : 0f;
-        float mach = aircraft.speed / 340.29f;
+        float mach = aircraft.speed / LevelInfo.GetSpeedOfSound(aircraft.GlobalPosition().y);
         propState = Cb43Domain.ComputeAdaptivePropulsion(engineMode, throttle, mach, sweepFraction);
 
         bool fuelScaleChanged = Mathf.Abs(propState.FuelBurnScale - lastAppliedFuelScale) > 0.0005f;

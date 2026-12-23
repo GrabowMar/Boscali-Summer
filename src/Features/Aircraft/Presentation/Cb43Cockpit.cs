@@ -1330,7 +1330,7 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         {
             int iasKmh = Mathf.Clamp(Mathf.RoundToInt(aircraft.speed * 3.6f), 0, IasCache.Length - 1);
             if (pfdIasText != null) pfdIasText.text = IasCache[iasKmh];
-            int machIdx = Mathf.Clamp(Mathf.RoundToInt((aircraft.speed / 340.29f) * 100f), 0, MachCache.Length - 1);
+            int machIdx = Mathf.Clamp(Mathf.RoundToInt(aircraft.speed / LevelInfo.GetSpeedOfSound(aircraft.GlobalPosition().y) * 100f), 0, MachCache.Length - 1);
             if (pfdMachText != null) pfdMachText.text = MachCache[machIdx];
 
             Vector3 localVel = aircraft.rb != null ? aircraft.transform.InverseTransformDirection(aircraft.rb.linearVelocity) : Vector3.forward;
