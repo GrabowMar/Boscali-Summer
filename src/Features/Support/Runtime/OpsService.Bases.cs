@@ -1790,6 +1790,9 @@ internal sealed partial class OpsService
     private bool GrowAiBases(float now)
     {
         if (now < nextAiGrowAt) return false;
+        // A side has no players until the host has picked one, and the AI must not found a FOB for that side.
+        // shortcut: a spectating host gets no AI FOBs either; tell the two apart if spectator hosting is ever played.
+        if (!GameManager.IsHeadless && WarState.LocalSide == 0) return false;
         nextAiGrowAt = now + AiGrowEveryS;
         bool changed = false;
         IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
