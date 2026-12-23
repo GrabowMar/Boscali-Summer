@@ -140,7 +140,9 @@ internal static class RoadPathfinderAStarPatch
                     return true;
                 }
 
-                if (!solver.FindPath(graph.Csr, startIdx, goalIdx, pathIndices) &&
+                // Roads that never meet: the search would only walk the whole island to say so.
+                bool apart = graph.Csr.Island != null && graph.Csr.Island[startIdx] != graph.Csr.Island[goalIdx];
+                if ((apart || !solver.FindPath(graph.Csr, startIdx, goalIdx, pathIndices)) &&
                     !(IsRoads(network) && TryBridgeGap(graph.Csr, startIdx, goalIdx)))
                 {
                     results.Clear();
@@ -182,13 +184,22 @@ internal static class RoadPathfinderAStarPatch
     /// </summary>
     private static bool TryBridgeGap(RoadGraphCsr csr, int start, int goal)
     {
-        int near = solver.NearestReached(csr, goal);
+        int near = NearestByRoad(csr, start, goal);
         if (IsShortAndDry(csr, near, goal)) return solver.FindPath(csr, start, near, pathIndices);
-        solver.FindPath(csr, goal, start, pathIndices);
-        near = solver.NearestReached(csr, start);
+        near = NearestByRoad(csr, goal, start);
         if (!IsShortAndDry(csr, near, start) || !solver.FindPath(csr, goal, near, pathIndices)) return false;
         pathIndices.Reverse();
         return true;
+    }
+
+    /// <summary>The node nearest to <paramref name="to"/> that the roads lead to from <paramref name="from"/>, when they do
+    /// not lead all the way.</summary>
+    private static int NearestByRoad(RoadGraphCsr csr, int from, int to)
+    {
+        if (csr.Island != null) return RoadPathfinderAStar.Nearest(csr, csr.IslandNodes[csr.Island[from]], to);
+        // Only a search knows how far one-way roads lead.
+        solver.FindPath(csr, from, to, pathIndices);
+        return solver.NearestReached(csr, to);
     }
 
     private static bool IsShortAndDry(RoadGraphCsr csr, int a, int b)
