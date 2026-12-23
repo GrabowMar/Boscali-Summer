@@ -31,7 +31,7 @@ internal sealed class Cb43Systems : MonoBehaviour
     [SerializeField] private Light bay2Light;
     [SerializeField] private Light bay3Light;
 
-    private readonly List<Missile> trackedMissiles = new List<Missile>(8);
+    private readonly HashSet<int> blinded = new HashSet<int>();
     private readonly Dictionary<int, float> laseTimers = new Dictionary<int, float>(8);
 
     private SwingWingController swingController;
@@ -66,7 +66,6 @@ internal sealed class Cb43Systems : MonoBehaviour
     private int dircmDefeatedCount;
     private LineRenderer qclBeam;
     private Material qclMaterial;
-    private bool subscribedMissiles;
     private float lastAppliedFuelScale = -1f;
     private float lastAppliedIrScale = -1f;
 
@@ -190,29 +189,17 @@ internal sealed class Cb43Systems : MonoBehaviour
     {
         if (aircraft == null) aircraft = GetComponent<Aircraft>();
         if (!Cb43Net.Active.Contains(this)) Cb43Net.Active.Add(this);
-        if (aircraft != null && !subscribedMissiles)
-        {
-            aircraft.onRegisterMissile += OnMissileRegistered;
-            aircraft.onDeregisterMissile += OnMissileDeregistered;
-            subscribedMissiles = true;
-        }
     }
 
     private void OnDisable()
     {
         Cb43Net.Active.Remove(this);
-        if (subscribedMissiles && aircraft != null)
-        {
-            aircraft.onRegisterMissile -= OnMissileRegistered;
-            aircraft.onDeregisterMissile -= OnMissileDeregistered;
-        }
-        subscribedMissiles = false;
         ResetRcsDelta();
         SetLightEnabled(bay1Light, false);
         SetLightEnabled(bay2Light, false);
         SetLightEnabled(bay3Light, false);
         if (qclBeam != null) qclBeam.enabled = false;
-        trackedMissiles.Clear();
+        blinded.Clear();
         laseTimers.Clear();
     }
 
@@ -229,19 +216,6 @@ internal sealed class Cb43Systems : MonoBehaviour
             Destroy(qclBeam.gameObject);
             qclBeam = null;
         }
-    }
-
-    private void OnMissileRegistered(Missile m)
-    {
-        if (m == null || trackedMissiles.Contains(m)) return;
-        trackedMissiles.Add(m);
-    }
-
-    private void OnMissileDeregistered(Missile m)
-    {
-        if (m == null) return;
-        trackedMissiles.Remove(m);
-        laseTimers.Remove(m.GetInstanceID());
     }
 
     private void FixedUpdate()
@@ -261,7 +235,7 @@ internal sealed class Cb43Systems : MonoBehaviour
         UpdateAdaptivePropulsion(powered);
 
         float threatDist = Cb43Domain.DircmRangeM;
-        Missile irThreat = powered && dircmEnabled ? FindNearestIrThreat(out threatDist) : null;
+        Missile irThreat = powered && dircmEnabled ? IrThreats.Nearest(aircraft, transform.position, Cb43Domain.DircmRangeM, blinded, out threatDist) : null;
         dircmState = Cb43Domain.StepDircm(dircmState.Charge01, dircmState.Overheated, dircmEnabled, irThreat != null, powered, dt);
         UpdateDircmEngagement(irThreat, threatDist, dt);
     }
@@ -338,47 +312,6 @@ internal sealed class Cb43Systems : MonoBehaviour
         }
     }
 
-    private Missile FindNearestIrThreat(out float bestDist)
-    {
-        bestDist = Cb43Domain.DircmRangeM;
-        Missile best = null;
-        Vector3 selfPos = transform.position;
-        for (int i = trackedMissiles.Count - 1; i >= 0; i--)
-        {
-            Missile m = trackedMissiles[i];
-            if (m == null || m.disabled || !m.gameObject.activeInHierarchy)
-            {
-                trackedMissiles.RemoveAt(i);
-                continue;
-            }
-            if (!IsIrSeekerMissile(m, out _)) continue;
-            float dist = Vector3.Distance(selfPos, m.transform.position);
-            if (dist < bestDist)
-            {
-                bestDist = dist;
-                best = m;
-            }
-        }
-        return best;
-    }
-
-    private static bool IsIrSeekerMissile(Missile m, out IRSeeker irSeeker)
-    {
-        irSeeker = null;
-        if (m == null) return false;
-        if (GameRefs.NativeCore.MissileSeekerField != null)
-        {
-            object raw = GameRefs.NativeCore.MissileSeekerField.GetValue(m);
-            if (raw is IRSeeker found)
-            {
-                irSeeker = found;
-                return true;
-            }
-        }
-        string seekerType = m.GetSeekerType();
-        return !string.IsNullOrEmpty(seekerType) && seekerType.IndexOf("IR", StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-
     private void UpdateDircmEngagement(Missile threat, float dist, float dt)
     {
         if (!dircmState.Lasing || threat == null)
@@ -412,7 +345,7 @@ internal sealed class Cb43Systems : MonoBehaviour
         bool simulatesMissile = threat.LocalSim || GameAccess.IsServer();
         try
         {
-            if (IsIrSeekerMissile(threat, out IRSeeker ir) && ir != null)
+            if (IrThreats.IsIrSeeker(threat, out IRSeeker ir) && ir != null)
             {
                 if (simulatesMissile && GameRefs.NativeCore.IrSeekerDazzleAmount != null)
                 {
@@ -433,7 +366,7 @@ internal sealed class Cb43Systems : MonoBehaviour
                             threat.SetTarget(null);
                     }
 
-                    trackedMissiles.Remove(threat);
+                    blinded.Add(id);
                     laseTimers.Remove(id);
                     dircmDefeatedCount++;
                     if (GameManager.IsLocalAircraft(aircraft))
@@ -444,7 +377,7 @@ internal sealed class Cb43Systems : MonoBehaviour
             {
                 if (simulatesMissile)
                     threat.SetTarget(null);
-                trackedMissiles.Remove(threat);
+                blinded.Add(id);
                 laseTimers.Remove(id);
                 dircmDefeatedCount++;
                 if (GameManager.IsLocalAircraft(aircraft))
