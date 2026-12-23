@@ -262,6 +262,41 @@ internal static class MapTaxiTiltPatch
     }
 }
 
+// The game's taxi pilot slows down for the turn after the next waypoint, never for the next one. Off a runway, or through the square corners of
+// our lanes, it turned at 15 m/s and swung up to 19 m wide: off the paving, or into whatever stood there.
+[HarmonyPatch(typeof(PathfindingAgent), nameof(PathfindingAgent.GetSteerpoint))]
+internal static class TaxiCornerPatch
+{
+    private static void Postfix(PathfindingAgent __instance, GlobalPosition position, Vector3 forward, float speed, bool useLane, ref SteeringInfo? __result)
+    {
+        if (useLane || __result is not { } steer || __instance.waypoints.Count < 2 || __instance.unit is not Aircraft) return;
+        if (speed * speed * .2f < FastMath.Distance(position, __instance.waypoints[0])) return;
+        float turn = Vector3.Angle(forward, __instance.waypoints[1] - __instance.waypoints[0]);
+        if (turn > steer.nextWaypointAngle) __result = new SteeringInfo(steer.steerVector, turn);
+    }
+}
+
+// The game asks for the take-off direction again once the pilot stands at the runway's end. If another plane has turned the field around
+// meanwhile, the pilot sets off the wrong way: from the end of the runway out onto the grass.
+[HarmonyPatch(typeof(AIPilotTaxiState), "WaitingForTakeoffClearance")]
+internal static class TakeoffDirectionPatch
+{
+    private static void Prefix(float destinationDist, Aircraft ___aircraft, Airbase.Runway.RunwayUsage? ___takeoffRunwayUsage)
+    {
+        if (destinationDist < 12f + ___aircraft.maxRadius && ___takeoffRunwayUsage is { } use) use.Runway.SetUsageDirection(use.Reverse);
+    }
+}
+
+// The game looks for planes ahead once a second. At taxi speed that is 18 m of blind rolling: pilots ran into the tail of the queue at the runway.
+[HarmonyPatch(typeof(AIPilotTaxiState), "CheckObstacles")]
+internal static class TaxiQueuePatch
+{
+    private static void Prefix(ref float ___lastObstacleCheck)
+    {
+        if (Time.timeSinceLevelLoad - ___lastObstacleCheck >= .2f) ___lastObstacleCheck = float.MinValue;
+    }
+}
+
 [HarmonyPatch]
 internal static class MapTaxiRunwayExitPatch
 {

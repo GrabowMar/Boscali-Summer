@@ -105,6 +105,21 @@ internal sealed class MapManifest
         public float[] pave = Array.Empty<float>();
 
         public bool HasAirfieldPlan => length > 0f && width > 0f && taxi != null && taxi.Length >= 6 && taxi.Length % 6 == 0;
+
+        /// <summary>The way from the middle of the nearest taxi lane to this place, and how long it is (endless without lanes).</summary>
+        public (float dx, float dz, float metres) OffLane(float px, float pz)
+        {
+            (float dx, float dz, float metres) nearest = (0f, 0f, float.PositiveInfinity);
+            for (int i = 0; taxi != null && i + 5 < taxi.Length; i += 6)
+            {
+                float ax = taxi[i], az = taxi[i + 2], dx = taxi[i + 3] - ax, dz = taxi[i + 5] - az, span = dx * dx + dz * dz;
+                float t = span > 0f ? Math.Max(0f, Math.Min(1f, ((px - ax) * dx + (pz - az) * dz) / span)) : 0f;
+                float ox = px - ax - dx * t, oz = pz - az - dz * t;
+                float metres = (float)Math.Sqrt(ox * ox + oz * oz);
+                if (metres < nearest.metres) nearest = (ox, oz, metres);
+            }
+            return nearest;
+        }
     }
 
     [Serializable] internal sealed class Structure { public string type = "", side = ""; public float x, y, z, yaw; public int airbase = -1; public bool scenery; }
@@ -142,7 +157,29 @@ internal sealed class MapManifest
     {
         var settings = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore, DateParseHandling = DateParseHandling.None };
         settings.Converters.Add(new WholeNumbers());
-        return JsonConvert.DeserializeObject<MapManifest>((json ?? "").TrimStart('\uFEFF'), settings);
+        MapManifest map = JsonConvert.DeserializeObject<MapManifest>((json ?? "").TrimStart('\uFEFF'), settings);
+        map?.ClearHelipads();
+        return map;
+    }
+
+    // Two baked fields have a helipad so close to a taxi lane that its rim, 2 m high, stands in the lane. mapgen/airport.py (CLEAR) keeps them apart by now.
+    private void ClearHelipads()
+    {
+        foreach (Structure pad in structures ?? Array.Empty<Structure>())
+        {
+            if (pad == null || pad.type != "Helipad" || strips == null || pad.airbase < 0 || pad.airbase >= strips.Length) continue;
+            Strip strip = strips[pad.airbase];
+            (float dx, float dz, float metres) = strip.OffLane(pad.x, pad.z);
+            if (metres is < 1f or > 32f) continue;
+            dx *= 33f / metres - 1f;
+            dz *= 33f / metres - 1f;
+            pad.x += dx;
+            pad.z += dz;
+            // The spot where helicopters land is its middle.
+            if (strip.pad is not { Length: >= 3 }) continue;
+            strip.pad[0] += dx;
+            strip.pad[2] += dz;
+        }
     }
 
     private sealed class WholeNumbers : JsonConverter

@@ -139,6 +139,22 @@ internal static class MapCodecTests
             TestRunner.AssertEqual(field.BuildRelief513().Length, grid.Length, "same grid size as the square map");
         });
 
+        TestRunner.Run("Strip.OffLane measures to the lane, not to its ends or its line", () =>
+        {
+            var strip = new MapManifest.Strip { taxi = new[] { 0f, 5f, 0f, 100f, 5f, 0f, 100f, 5f, 0f, 100f, 5f, 0f } };
+            TestRunner.AssertEqual((0f, 19f, 19f), strip.OffLane(50f, 19f), "19 m beside the middle of the lane");
+            TestRunner.AssertEqual((21f, 0f, 21f), strip.OffLane(121f, 0f), "21 m past its end");
+            TestRunner.Assert(new MapManifest.Strip().OffLane(0f, 0f).metres > 1e6f, "a strip without lanes");
+        });
+
+        TestRunner.Run("A helipad that reaches into a taxi lane is moved clear of it, any other stays", () =>
+        {
+            MapManifest map = MapManifest.Parse("{\"strips\":[{\"taxi\":[0,5,0,0,5,100],\"pad\":[-20,5,50,90]}],\"structures\":[{\"type\":\"Helipad\",\"x\":-20,\"z\":50,\"airbase\":0},"
+                + "{\"type\":\"Helipad\",\"x\":42,\"z\":50,\"airbase\":0},{\"type\":\"shelter1\",\"x\":20,\"z\":50,\"airbase\":0},{\"type\":\"Helipad\",\"x\":20,\"z\":50}]}");
+            TestRunner.AssertEqual("-33 42 20 20", string.Join(" ", map.structures.Select(s => Math.Round(s.x, 2))), "only the pad 20 m from its field's lane moves");
+            TestRunner.AssertEqual("-33 5 50 90", string.Join(" ", map.strips[0].pad.Select(v => Math.Round(v, 2))), "the landing point moves with its pad");
+        });
+
         TestRunner.Run("MapManifest.Problem takes 2:1 and the three squares, refuses other shapes", () =>
         {
             MapManifest Make(float x, float y, int gx, int gy, int ox, int oy) => new MapManifest
