@@ -18,9 +18,9 @@ internal static class GroundDomainTests
         TestRunner.Run("GroundSpecs: Network order, donors, prefab hashes, models, and bounding radii", () =>
         {
             TestRunner.AssertEqual("ground", GroundSpecs.Subsystem, "One Aircraft subsystem gates every ground vehicle");
-            string[] order = { "BS_HLTCommandPost", "BS_MSVCommandPost", "BS_RK6Lasica", "BS_TW7Volot", "BS_LDC8Roj", "BS_KolosCruiser" };
-            string[] donors = { "HLT-R", "Truck2-R", "AFV8_IFV", "AFV8_IFV", "Truck2-MLRS", "MBT" };
-            TestRunner.AssertEqual(order.Length, GroundSpecs.All.Length, "Six templates registered");
+            string[] order = { "BS_HLTCommandPost", "BS_MSVCommandPost", "BS_RK6Lasica", "BS_TW7Volot", "BS_LDC8Roj", "BS_KolosCruiser", "BS_DLV2Sokolnik" };
+            string[] donors = { "HLT-R", "Truck2-R", "AFV8_IFV", "AFV8_IFV", "Truck2-MLRS", "MBT", "Truck2-L" };
+            TestRunner.AssertEqual(order.Length, GroundSpecs.All.Length, "Seven templates registered");
 
             var hashes = new HashSet<int>();
             for (int i = 0; i < order.Length; i++)
@@ -52,7 +52,7 @@ internal static class GroundDomainTests
             TestRunner.Assert(kolosR >= 22.0f && kolosR <= 24.5f, $"Kolos cruiser radius {kolosR:0.##}m");
         });
 
-        TestRunner.Run("GroundSuspension: Vanilla sag, spring/damper scaling across all 6 ground vehicles", () =>
+        TestRunner.Run("GroundSuspension: Vanilla sag, spring/damper scaling across all ground vehicles", () =>
         {
             TestRunner.AssertNear(0.1962f, GroundSuspension.Sag, 1e-3f, "stock sag g/50");
             GroundSuspension afv8 = GroundSuspension.Size(1.6f, 30000f);

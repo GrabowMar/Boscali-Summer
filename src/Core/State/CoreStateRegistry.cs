@@ -49,6 +49,7 @@ internal static class CoreStateRegistry
         WarState.ClearBindings();
         Sa74ControlState.ClearBindings();
         UnitControlState.ClearBindings();
+        DroneRailState.Unbind();
         NuclearCloudPlumes.Clear();
     }
 }

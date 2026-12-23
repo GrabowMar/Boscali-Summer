@@ -706,7 +706,7 @@ internal static class UnitControlUnitDebugFollowPatch
     private static void Postfix(UnitDebug __instance)
     {
         if (__instance == null) return;
-        if (!UnitControlState.IsPossessingSurfaceUnit && !UnitControlState.IsTransitioning) return;
+        if (!UnitControlState.IsPossessingSurfaceUnit && !UnitControlState.IsTransitioning && !DroneRailState.Riding) return;
         try { UnitControlUnitDebugHelper.SuppressPanels(__instance); }
         catch (Exception ex) { PatchGuard.Report(nameof(UnitControlUnitDebugFollowPatch), ex); }
     }
@@ -721,7 +721,7 @@ internal static class UnitControlUnitDebugUpdatePatch
     private static bool Prefix(UnitDebug __instance)
     {
         if (__instance == null) return true;
-        if (!UnitControlState.IsPossessingSurfaceUnit && !UnitControlState.IsTransitioning) return true;
+        if (!UnitControlState.IsPossessingSurfaceUnit && !UnitControlState.IsTransitioning && !DroneRailState.Riding) return true;
         try
         {
             UnitControlUnitDebugHelper.SuppressPanels(__instance);

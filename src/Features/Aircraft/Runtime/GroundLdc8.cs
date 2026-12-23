@@ -73,7 +73,7 @@ internal sealed class GroundLdc8 : GroundTemplate
 
     // Raises the underside of root hull BoxColliders (col_cab, col_body) to minLocalY while preserving their top face,
     // doubling slope breakover clearance on the 16.5 m single-ray chassis without shrinking the upper hull hitbox.
-    private static void LiftHullColliders(GameObject hull, float minLocalY)
+    internal static void LiftHullColliders(GameObject hull, float minLocalY)
     {
         foreach (BoxCollider box in hull.GetComponents<BoxCollider>())
         {
@@ -88,10 +88,10 @@ internal sealed class GroundLdc8 : GroundTemplate
         }
     }
 
-    protected override void AddBehaviour(GroundBuild build) => GroundLdc8Rams.Attach(build, build.Find<MissileLauncher>(LauncherPath));
+    protected override void AddBehaviour(GroundBuild build) => GroundLdc8Rams.Attach(build, build.Find<Transform>(LauncherPath));
 }
 
-// The two hydraulic rams under the box (SPEC "Rams"): the cylinder `ram` on the turret and the rod `ram_rod` on the box
+// The two hydraulic rams under an elevating box, the LDC-8's and the DLV-2's (SPEC "Rams"): the cylinder `ram` on the turret and the rod `ram_rod` on the box
 // both look from the cylinder's eye to the rod's eye (aiming +z of each at the other would flip the rod). Re-aimed
 // whenever the Turret moves the box, on the host and on every client alike (each peer poses its own box); traverse
 // carries both, so only the elevation changes their line.
@@ -100,17 +100,17 @@ internal sealed class GroundLdc8Rams : MonoBehaviour
     [SerializeField] private Transform box, cylinder, rod;
     private Quaternion aimedFor; // the box pose the rams were last aimed for; the default (0,0,0,0) matches none
 
-    internal static void Attach(GroundBuild build, MissileLauncher launcher)
+    internal static void Attach(GroundBuild build, Transform box)
     {
         if (!build.HasArt) return;
         Transform cylinder = build.Node("ram"), rod = build.Node("ram_rod");
-        if (cylinder == null || rod == null || launcher == null)
+        if (cylinder == null || rod == null || box == null)
         {
-            ModLog.WarnOnce("ground.ldc8.rams", "LDC-8 art lacks ram or ram_rod (SPEC.md); its rams stay in the rest pose");
+            ModLog.WarnOnce("ground.rams." + build.Spec.Id, build.Spec.Code + " art lacks ram or ram_rod (SPEC.md); its rams stay in the rest pose");
             return;
         }
         GroundLdc8Rams rams = build.Prefab.AddComponent<GroundLdc8Rams>();
-        rams.box = launcher.transform; // the elevation pivot the Turret turns; our launcher node rides on it
+        rams.box = box; // the elevation pivot
         rams.cylinder = cylinder;
         rams.rod = rod;
     }

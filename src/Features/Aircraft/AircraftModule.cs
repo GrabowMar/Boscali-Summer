@@ -577,6 +577,12 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddNetMessage<Ch56State>(Ch56Net.WriteState, Ch56Net.ReadState, onClient: Ch56Net.ReceiveState);
         if (ctx.Net != null) ctx.Net.ClientAuthenticated += Ch56Net.OnClientAuthenticated;
 
+        // DLV-2 Sokolnik drone launcher
+        ctx.AddSceneService<DroneRailNet>(87);
+        ctx.AddNetMessage<DroneRailOrder>(DroneRailNet.WriteOrder, DroneRailNet.ReadOrder, onServer: DroneRailNet.ReceiveOrder);
+        ctx.AddNetMessage<DroneLauncherSync>(DroneRailNet.WriteState, DroneRailNet.ReadState, onClient: DroneRailNet.ReceiveState);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += DroneRailNet.OnClientAuthenticated;
+
         ctx.OnTeardown(() =>
         {
             if (ctx.Net != null)
@@ -590,7 +596,9 @@ internal sealed class AircraftModule : FeatureModule
                 ctx.Net.ClientAuthenticated -= Hx42Net.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Cb43Net.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Ch56Net.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= DroneRailNet.OnClientAuthenticated;
             }
+            DroneRailState.Unbind();
             AircraftCapabilityState.CarrierBay.Unbind();
             AircraftCapabilityState.Groza.Unbind();
             AircraftCapabilityState.TargetCycle.Unbind();

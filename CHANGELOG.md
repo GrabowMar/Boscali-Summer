@@ -135,6 +135,12 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 - **Palaglider** — a slow paramotor trike for sightseeing. The pilot can jump off, fly a wingsuit, open a canopy and walk away. Players only.
 - Every aircraft of the mod now shares one standard for interiors, damage, lights, hit shapes and engine sound. The **Skylark** and **Nightjar** have new cockpits, the **Shearwater** a new flight deck, and the **Groza** a railgun and a laser.
 
+### Drone launcher truck
+
+- **DLV-2 Sokolnik** — a six-axle truck with one sealed launch box. It holds one **Hammerhead**, one **Manta**, two **Sakers** or four **Remoras**.
+- Take control of the truck, stop on open ground and pick **LAUNCH** in the unit menu. You start in the dark: the box rises, the seal opens and you leave on rails, then you fly the drone. **LOAD** changes the drone; an empty box takes two minutes to refill.
+- Call one to your FOB in **OPS**, or place it like any other ground vehicle.
+
 ### New aircraft screen
 
 - The whole aircraft and loadout menu is remade in the style of the MFD. It opens one page at a time and leaves the aircraft in full view: drag to turn it (not inside a ship), use the wheel to zoom. Click the open page's tab again to put the page away. The weapon stations are still along the bottom, the airfield is on top and **Fly** is in the bottom right corner.

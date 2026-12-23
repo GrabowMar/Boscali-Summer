@@ -42,6 +42,8 @@ internal static class OpsEconomy
     public const float RelocateCost = 5f;
     /// <summary>Reinforcing lost perimeter defenders and repairing damaged field works, in $M.</summary>
     public const float ReinforceCost = 5f;
+    /// <summary>A DLV-2 Sokolnik drone launcher driven up to the FOB, in $M.</summary>
+    public const float DroneTruckCost = 20f;
     /// <summary>Fraction of a module's build cost paid to rebuild a destroyed truck/module.</summary>
     public const float RebuildFactor = 0.5f;
 

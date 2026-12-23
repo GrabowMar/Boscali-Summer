@@ -56,6 +56,8 @@ internal static class UnitControlState
         bool TryConsumeFireControlMapClick(GlobalPosition worldPos, Unit clickedUnit);
         bool IsDirectControlKeyActive();
         void HoldHomeAircraft(bool on);
+        bool IsHeldBy(PersistentID id, NuclearOption.Networking.Player player);
+        void ReturnHomeAircraft();
     }
 
     private static IHandler handler;
@@ -220,6 +222,20 @@ internal static class UnitControlState
     {
         IHandler current = ActiveHandler();
         if (current != null) current.HoldHomeAircraft(on);
+    }
+
+    // Host: this player, and no other, drives the unit.
+    public static bool IsHeldBy(PersistentID id, NuclearOption.Networking.Player player)
+    {
+        IHandler current = ActiveHandler();
+        return current != null && player != null && current.IsHeldBy(id, player);
+    }
+
+    // Host: hands the local player's aircraft to the AI, so that they can be given another one.
+    public static void ReturnHomeAircraft()
+    {
+        IHandler current = ActiveHandler();
+        if (current != null) current.ReturnHomeAircraft();
     }
 
     public static void NotifyExternalControlEntered(string owner)

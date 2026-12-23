@@ -406,7 +406,7 @@ internal static class Vanguard2EwWiring
     // StoreArt.Saker carries the full stowed cargo sled (Deck, LatchL/R, roller tracks) for the hold mount.
     // In flight, lift Kite onto VanguardVisual, center Kite's pivot on the missile origin, drop the sled, and
     // rebuild the LODGroup so no destroyed sled renderers remain referenced.
-    private static void StripSakerLaunchSled(GameObject art)
+    internal static void StripSakerLaunchSled(GameObject art)
     {
         Transform kite = StoreArt.Joint(art.transform, "Kite");
         if (kite == null) return;

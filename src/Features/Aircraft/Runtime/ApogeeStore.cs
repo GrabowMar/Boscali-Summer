@@ -162,28 +162,12 @@ internal static class ApogeeStore
     // The game's VLS booster plume, driven by the round's own motor: lit at ignition, out at burnout.
     private static void AddPlume(Missile missile, Transform art)
     {
-        VLSBooster source = GameAccess.VlsBoosterOrNull();
-        if (source == null)
+        GameObject plume = PlumeCopy(art);
+        if (plume == null)
         {
             Debug.LogWarning("[Vanguard] ASAT-79 has no VLS booster to borrow a plume from; it flies without one");
             return;
         }
-        GameObject plume = UnityEngine.Object.Instantiate(source.gameObject, art);
-        plume.name = Plume;
-        foreach (MonoBehaviour part in plume.GetComponentsInChildren<MonoBehaviour>(true))
-            if (part != null && !(part is TrailEmitter)) UnityEngine.Object.DestroyImmediate(part);
-        foreach (Collider collider in plume.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(collider);
-        MeshFilter shape = plume.GetComponent<MeshFilter>();
-        Vector3 size = Vector3.Scale(shape != null && shape.sharedMesh != null ? shape.sharedMesh.bounds.size : Vector3.forward, plume.transform.localScale);
-        int axis = size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2);
-        Vector3 along = axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward;
-        plume.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.FromToRotation(along, Vector3.forward));
-        StoreArt.Bounds(art, plume.transform, out Bounds casing);
-        StoreArt.Bounds(art, art, out Bounds round, f => f.transform.IsChildOf(plume.transform));
-        plume.transform.localPosition = Vector3.forward * (round.min.z - casing.min.z);
-        if (plume.TryGetComponent(out MeshRenderer drum)) UnityEngine.Object.DestroyImmediate(drum);
-        if (plume.TryGetComponent(out MeshFilter drumShape)) UnityEngine.Object.DestroyImmediate(drumShape);
-        TorchFx.Quiet(plume);
 
         ParticleSystem[] smoke = plume.GetComponentsInChildren<ParticleSystem>(true);
         foreach (ParticleSystem system in smoke)
@@ -204,6 +188,30 @@ internal static class ApogeeStore
             motor.lights = plume.GetComponentsInChildren<Light>(true);
             motor.audioSources = plume.GetComponentsInChildren<AudioSource>(true);
         }
+    }
+
+    // A quiet copy of that plume alone, set at the tail of art; null when the game has none.
+    internal static GameObject PlumeCopy(Transform art)
+    {
+        VLSBooster source = GameAccess.VlsBoosterOrNull();
+        if (source == null) return null;
+        GameObject plume = UnityEngine.Object.Instantiate(source.gameObject, art);
+        plume.name = Plume;
+        foreach (MonoBehaviour part in plume.GetComponentsInChildren<MonoBehaviour>(true))
+            if (part != null && !(part is TrailEmitter)) UnityEngine.Object.DestroyImmediate(part);
+        foreach (Collider collider in plume.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(collider);
+        MeshFilter shape = plume.GetComponent<MeshFilter>();
+        Vector3 size = Vector3.Scale(shape != null && shape.sharedMesh != null ? shape.sharedMesh.bounds.size : Vector3.forward, plume.transform.localScale);
+        int axis = size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2);
+        Vector3 along = axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward;
+        plume.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.FromToRotation(along, Vector3.forward));
+        StoreArt.Bounds(art, plume.transform, out Bounds casing);
+        StoreArt.Bounds(art, art, out Bounds round, f => f.transform.IsChildOf(plume.transform));
+        plume.transform.localPosition = Vector3.forward * (round.min.z - casing.min.z);
+        if (plume.TryGetComponent(out MeshRenderer drum)) UnityEngine.Object.DestroyImmediate(drum);
+        if (plume.TryGetComponent(out MeshFilter drumShape)) UnityEngine.Object.DestroyImmediate(drumShape);
+        TorchFx.Quiet(plume);
+        return plume;
     }
 }
 
