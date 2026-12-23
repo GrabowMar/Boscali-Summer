@@ -174,6 +174,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool TerrainAvailable;
 
         public int TerrainGhost;
+        public bool KeyHintsAvailable, KeyHintsOn;
 
         public bool BoardAvailable;
         public bool BoardOn;

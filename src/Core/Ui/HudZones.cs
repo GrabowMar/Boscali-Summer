@@ -4,7 +4,7 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
-internal enum HudZone { Log, Comms, Cue, Notice, Route, TargetCam, Map, Lane, Callout, BoardTop, BoardSpine, Feeds, Centre }
+internal enum HudZone { Log, Comms, Cue, Notice, Route, TargetCam, Map, Lane, Callout, BoardTop, BoardSpine, Feeds, Centre, Keys }
 
 internal readonly struct ZoneRect
 {
@@ -35,6 +35,7 @@ internal static class HudZones
             case HudZone.Cue: side = Side.Left; x = 12; y = 299; w = 281; h = 96; break;
             case HudZone.Notice: side = Side.Left; x = 12; y = 411; w = 562; h = 16; break;
             case HudZone.Route: side = Side.Left; x = 12; y = 443; w = 281; h = 133; break;
+            case HudZone.Keys: side = Side.Left; x = 12; y = 588; w = 281; h = 216; break;
             case HudZone.TargetCam: side = Side.Right; x = 1370; y = 889; w = 264; h = 167; break;
             case HudZone.Map: side = Side.Left; x = 12; y = 808; w = 281; h = 260; break;
             case HudZone.Lane: side = Side.Centre; x = 960f - TopCentre.Width * 0.5f; y = TopCentre.LineTop; w = TopCentre.Width; h = TopCentre.CardHeight; break;

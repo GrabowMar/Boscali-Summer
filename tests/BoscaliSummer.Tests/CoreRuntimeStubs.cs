@@ -236,6 +236,17 @@ namespace BoscaliSummer.Core.Ui
         public void ResetForScene() { }
     }
 
+    internal sealed class KeyHints : MonoBehaviour, ISceneService
+    {
+        public void Configure(BoscaliSummer.Core.Settings.SettingsRegistry settings, BoscaliSummer.Core.Settings.ClientSettingsBoard board) { }
+        public void ResetForScene() { }
+    }
+
+    internal sealed class HelpMiscTab : BoscaliSummer.Core.Contracts.IMiscTab
+    {
+        public HelpMiscTab(KeyHints hints) { }
+    }
+
     internal sealed class MiscWindow : MonoBehaviour, ISceneService
     {
         public void Configure(ConfigEntry<KeyCode> key) { }

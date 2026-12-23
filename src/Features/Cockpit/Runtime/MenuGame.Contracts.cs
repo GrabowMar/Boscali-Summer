@@ -92,6 +92,11 @@ internal static partial class MenuGame
 
     private static void ReadCabin(MenuWorld w)
     {
+        if (KeyHints.Live != null)
+        {
+            w.KeyHintsAvailable = true;
+            w.KeyHintsOn = KeyHints.Live.Wanted;
+        }
         if (CommandOverlayState.GetTerrainGhost != null)
         {
             w.TerrainAvailable = true;
@@ -214,6 +219,7 @@ internal static partial class MenuGame
             case "comms/ping/defend": return () => SendPing("DEFEND");
             case "comms/ping/watch": return () => SendPing("WATCH");
             case "comms/ping/sead": return () => SendPing("SEAD");
+            case "hud/keys": return () => { if (KeyHints.Live != null) KeyHints.Live.Toggle(); };
             case "hud/grid": return () => { if (CommandOverlayState.GetTerrainGhost != null) CommandOverlayState.TerrainGhost = Next(MenuCatalog.GhostSteps, CommandOverlayState.TerrainGhost); };
             case "flight/sk/drive": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetDrive((AircraftCapabilityState.Skylark.Drive + 1) % MenuCatalog.SkylarkDrives.Length); };
             case "flight/sk/vector": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetVector((AircraftCapabilityState.Skylark.Vector + 1) % MenuCatalog.SkylarkVectors.Length); };
