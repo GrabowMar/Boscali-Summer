@@ -23,7 +23,7 @@ namespace BoscaliSummer.Features.Command.Presentation;
 // Without the seat the doctrine is one line of text and the dispatch card is gone.
 internal sealed partial class StrMfdPanel
 {
-    private static readonly string[] AirPriorityChoices = { "BAL", "CAP", "CAS", "SEAD", "HELO" };
+    private static readonly string[] AirPriorityChoices = { "BALANCED", "CAP", "CAS", "SEAD", "HELO" };
     private static readonly string[] AirSizeChoices = { "2x PAIR", "4x FLIGHT", "6x WING" };
     private static readonly WarFormationSize[] AirSizeOrder =
     {
@@ -145,10 +145,10 @@ internal sealed partial class StrMfdPanel
         {
             airLineShown = line;
             airReadinessNote.Set(
-                "AIRBORNE " + airLineShown.Flying.ToString(CultureInfo.InvariantCulture) + "/" + airLineShown.Max.ToString(CultureInfo.InvariantCulture) +
-                " · " + airLineShown.Packages.ToString(CultureInfo.InvariantCulture) +
-                " PKG · FIXED " + airLineShown.Fixed.ToString(CultureInfo.InvariantCulture) +
-                " RDY · ROTARY " + airLineShown.Rotary.ToString(CultureInfo.InvariantCulture) + " RDY" +
+                airLineShown.Flying.ToString(CultureInfo.InvariantCulture) + " OF " + airLineShown.Max.ToString(CultureInfo.InvariantCulture) +
+                " AIRBORNE · " + airLineShown.Packages.ToString(CultureInfo.InvariantCulture) + (airLineShown.Packages == 1 ? " PACKAGE" : " PACKAGES") +
+                "\nREADY: " + airLineShown.Fixed.ToString(CultureInfo.InvariantCulture) + " PLANES · " +
+                airLineShown.Rotary.ToString(CultureInfo.InvariantCulture) + " HELICOPTERS" +
                 (canCommand ? string.Empty : "\nPRIORITY " + AirPriorityChoices[GetAirPriorityIndex()] + " · " + AirSizeChoices[GetAirSizeIndex()]),
                 air.ActiveAircraft > 0 ? AvState.Ready : AvState.Info);
         }
@@ -212,8 +212,8 @@ internal sealed partial class StrMfdPanel
         opsShown = next;
         airOpsStrip.Bind(
             known
-                ? "OP " + opsShown.Balance.ToString(CultureInfo.InvariantCulture) + " / " + opsShown.Cap.ToString(CultureInfo.InvariantCulture) +
-                  "  (+" + AvNum.Fixed(op.TotalPerMin, 1) + "/m)"
+                ? "OPS POINTS " + opsShown.Balance.ToString(CultureInfo.InvariantCulture) + " / " + opsShown.Cap.ToString(CultureInfo.InvariantCulture) +
+                  "  (+" + AvNum.Fixed(op.TotalPerMin, 1) + " per min)"
                 : "Tactical fires, recon satellites, EW & SOF strikes",
             known);
     }

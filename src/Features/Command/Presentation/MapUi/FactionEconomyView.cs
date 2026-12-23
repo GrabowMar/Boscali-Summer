@@ -168,7 +168,7 @@ internal static class FactionEconomyUi
         public MacroSparklineDeck(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "EconomyMacroDeck");
-            string[] names = { "GDP", "TREASURY", "INDUSTRIAL OUTPUT", "MANPOWER POOL" };
+            string[] names = { "GDP", "TREASURY", "FACTORIES", "MANPOWER POOL" };
             for (int i = 0; i < 4; i++)
             {
                 var t = new Tile();
@@ -222,12 +222,13 @@ internal static class FactionEconomyUi
 
             // 2: Industrial Output
             float cap = econ.IntactFactories + econ.SyntheticFactories;
-            string capText = cap.ToString("0.0", CultureInfo.InvariantCulture) + " CAP";
-            string effText = Mathf.RoundToInt(econ.IndustrialEfficiencyPct).ToString(CultureInfo.InvariantCulture) + "% EFF";
+            string capText = cap.ToString("0.#", CultureInfo.InvariantCulture);
+            string effPct = Mathf.RoundToInt(econ.IndustrialEfficiencyPct).ToString(CultureInfo.InvariantCulture) + "%";
+            string effText = "AT " + effPct;
             AvState effSt = econ.IndustrialEfficiencyPct >= 85f ? AvState.Ready
                 : econ.IndustrialEfficiencyPct >= 55f ? AvState.Caution : AvState.Danger;
             SetTile(2, capText, effText, effSt, effSt, econ.IndustryHistory,
-                $"Intact factories: {econ.IntactFactories} / {econ.TotalFactories}\nDamaged: {econ.DamagedFactories}\nSynthetic capacity: +{econ.SyntheticFactories:0.0}\nEfficiency: {effText}");
+                $"Intact factories: {econ.IntactFactories} / {econ.TotalFactories}\nDamaged: {econ.DamagedFactories}\nSynthetic capacity: +{econ.SyntheticFactories:0.0}\nEfficiency: {effPct}");
 
             // 3: Manpower Pool
             string mpText = AvNum.Compact(econ.ManpowerReserve);

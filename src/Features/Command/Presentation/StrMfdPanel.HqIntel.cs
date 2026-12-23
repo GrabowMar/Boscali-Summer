@@ -56,6 +56,7 @@ internal sealed partial class StrMfdPanel
 
     private AvCard hqEconomyCard;
     private AvNote hqEconSummary;
+    private AvNote hqPresetHead;
     private AvButtons hqPresetBar;
     private StrHqResourceStrip hqResources;
 
@@ -100,6 +101,8 @@ internal sealed partial class StrMfdPanel
 
         hqEconSummary = ef.Add(new AvNote(ef.Content, AvTextRole.DataSmall, emphasize: true) { CollapseEmpty = true });
 
+        hqPresetHead = ef.Add(new AvNote(ef.Content, AvTextRole.Micro));
+        hqPresetHead.Set("FACTORY PRIORITY");
         hqPresetBar = ef.Buttons(
             new AvControl.Spec("BALANCED", () => OnApplyEconomyPreset(WarEconomyPreset.Balanced), AvButtonStyle.Quiet),
             new AvControl.Spec("ARMOR", () => OnApplyEconomyPreset(WarEconomyPreset.ArmorSurge), AvButtonStyle.Quiet),
@@ -139,6 +142,7 @@ internal sealed partial class StrMfdPanel
         hqStaffNote = null;
         hqEconomyCard = null;
         hqEconSummary = null;
+        hqPresetHead = null;
         hqPresetBar = null;
         hqResources = null;
         hqDeployCard = null;
@@ -196,6 +200,7 @@ internal sealed partial class StrMfdPanel
         WarEconomyTelemetryView econ = WarState.ReadEconomyTelemetry(side);
         bool prodEnabled = prod.Enabled;
 
+        hqPresetHead.SetShown(prodEnabled && canCommand);
         hqPresetBar.SetShown(prodEnabled && canCommand);
         hqResources.SetShown(prodEnabled);
 
@@ -211,10 +216,10 @@ internal sealed partial class StrMfdPanel
                 !prodEnabled
                     ? "Factory production is disabled for this mission."
                     : "$" + hqEconShown.Funds.ToString(CultureInfo.InvariantCulture) + "M" +
-                      (hasPool ? " (+" + hqEconShown.Income.ToString(CultureInfo.InvariantCulture) + "M/m)" : string.Empty) +
+                      (hasPool ? " (+$" + hqEconShown.Income.ToString(CultureInfo.InvariantCulture) + "M per min)" : string.Empty) +
                       " · " + prod.IntactFactories.ToString(CultureInfo.InvariantCulture) + " factories" +
-                      (hqEconShown.SyntheticTenths > 0 ? " +" + AvNum.Fixed(prod.SyntheticCapacity, 1) + " synth" : string.Empty) +
-                      " · " + hqEconShown.EfficiencyPct.ToString(CultureInfo.InvariantCulture) + "% eff",
+                      (hqEconShown.SyntheticTenths > 0 ? " +" + AvNum.Fixed(prod.SyntheticCapacity, 1) + " synthetic" : string.Empty) +
+                      " · " + hqEconShown.EfficiencyPct.ToString(CultureInfo.InvariantCulture) + "% efficiency",
                 prodEnabled ? AvState.Info : AvState.Inert);
         }
 
@@ -249,7 +254,7 @@ internal sealed partial class StrMfdPanel
         string footer = !canCommand
             ? ReadOnlyFooter(seat, "HQ controls read-only until Commander Seat is taken.")
             : shortage
-                ? "Resource deficit slowing factory output · Click OIL/MTL/RARE/URAN to highlight plants."
+                ? "Resource deficit slowing factory output · Click a resource to highlight its plants."
                 : "Set doctrine, apply an economy preset, or deploy Battle Groups in 1 click.";
         SetFooterWithFeedback(footer, shortage ? AvState.Caution : canCommand ? AvState.Ready : AvState.Inert);
     }
@@ -418,9 +423,9 @@ internal sealed partial class StrMfdPanel
                 string shortName = kind switch
                 {
                     WarResource.Oil => "OIL",
-                    WarResource.Metals => "MTL",
+                    WarResource.Metals => "METAL",
                     WarResource.RareEarths => "RARE",
-                    _ => "URAN",
+                    _ => "URANIUM",
                 };
                 TMP_Text lbl = AvText.Make(rt, "Lbl", AvTextRole.Micro, shortName, TextAlignmentOptions.MidlineLeft);
                 TMP_Text ratio = AvText.Make(rt, "Ratio", AvTextRole.Micro, "0/0", TextAlignmentOptions.MidlineRight);
@@ -632,7 +637,7 @@ internal sealed partial class StrMfdPanel
                 AvText.Set(c.Sub, subLine);
 
                 string cost = "$" + c.Shown.Cost.ToString(CultureInfo.InvariantCulture) + "M";
-                c.DeployBtn.Label = t.CanDeployFromStock ? "DEPLOY" : cost;
+                c.DeployBtn.Label = t.CanDeployFromStock ? "DEPLOY" : "BUY " + cost;
                 c.DeployBtn.SetStyle(t.CanDeployFromStock ? AvButtonStyle.Primary : AvButtonStyle.Default);
                 AvTip.Set(c.DeployBtn.Rect, t.CanDeployFromStock
                     ? "Deploy from reserve stockpile at the nearest base."
@@ -650,7 +655,7 @@ internal sealed partial class StrMfdPanel
         {
             base.Place(s);
             float y = 0f;
-            float depW = 64f, mapW = 58f, gap = 4f;
+            float depW = 78f, mapW = 58f, gap = 4f;
             float btnsW = depW + gap + mapW;
             for (int i = 0; i < count; i++)
             {

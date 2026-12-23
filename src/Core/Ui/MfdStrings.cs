@@ -1107,7 +1107,7 @@ internal static class MfdStrings
         public const string RequisitionIncome = "Income";
         public const string Funds = "Funds";
         public const string OpsPoints = "Ops Points";
-        public const string OpIncome = "OP Income";
+        public const string OpIncome = "Points income";
         public const string BaseCapacity = "FOB slots";
         public const string ActiveTasks = "Tasks";
         public const string PlaceFob = "PLACE FOB";

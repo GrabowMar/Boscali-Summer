@@ -416,10 +416,10 @@ internal sealed partial class OpsSitesPanel : MfdPage
             {
                 hdrInit = true;
                 hdrSide = 0;
-                kpi.Set(0, "--", "FOB", AvState.Inert, "Personal Funds ($M) grow and maintain your FOB. Join a faction to deploy.");
-                kpi.Set(1, "--", MfdStrings.Operations.Op, AvState.Inert, "Operation Points (OP) pay for all OPS missions and satellite reposition burns.");
-                kpi.Set(2, "--", MfdStrings.Operations.Op, AvState.Inert, "Passive OP/min from player rank and standing FOB buildings, plus 15-35 OP per completed contract or objective and up to 25 OP per kill, half as much again inside a running OPS mission.");
-                kpi.Set(3, "--", "0 ACT", AvState.Inert, "FOB branch slot capacity and active OPS missions.");
+                kpi.Set(0, "--", "", AvState.Inert, "Personal Funds ($M) grow and maintain your FOB. Join a faction to deploy.");
+                kpi.Set(1, "--", "", AvState.Inert, "Operation Points (OP) pay for all OPS missions and satellite reposition burns.");
+                kpi.Set(2, "--", "", AvState.Inert, "Passive OP/min from player rank and standing FOB buildings, plus 15-35 OP per completed contract or objective and up to 25 OP per kill, half as much again inside a running OPS mission.");
+                kpi.Set(3, "--", "", AvState.Inert, "FOB branch slot capacity and active OPS missions.");
             }
         }
         else
@@ -443,7 +443,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                     : AvState.Ready;
                 string fundsTip = $"FOB Funds: {fundsVal}\nPersonal money ($M) grows and maintains your FOB: Found ({OpsEconomy.FormatMoney(OpsEconomy.FoundCost)}), build modules, relocate ({OpsEconomy.FormatMoney(OpsEconomy.RelocateCost)}), reinforce ({OpsEconomy.FormatMoney(OpsEconomy.ReinforceCost)}), and rebuilds."
                     + (c.BypassCosts ? "\nBypass Requirements active: FOB builds cost $0." : string.Empty);
-                kpi.Set(0, fundsVal, c.BypassCosts ? "FREE" : "FOB", fundsSt, fundsTip);
+                kpi.Set(0, fundsVal, c.BypassCosts ? "FREE" : "", fundsSt, fundsTip);
             }
 
             // 1: Ops Points (balance / cap OP)
@@ -467,7 +467,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                     + (atCap ? "\nAt OP cap: spend OP or upgrade the Command line (140 / 180 / 240 OP cap)." : string.Empty);
                 kpi.Set(1,
                     c.HasOp ? opBal.ToString(CultureInfo.InvariantCulture) : "--",
-                    c.HasOp ? "/" + opCap.ToString(CultureInfo.InvariantCulture) + " " + MfdStrings.Operations.Op : MfdStrings.Operations.Op,
+                    c.HasOp ? "of " + opCap.ToString(CultureInfo.InvariantCulture) : "",
                     opSt, opTip);
             }
 
@@ -483,7 +483,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 hdrRank = c.PlayerRank;
                 string incVal = c.HasOp ? OpsEconomy.FormatOpRate(c.OpTotalPerMin) : "--";
                 string incTip = $"OP Income: {incVal} OP\nRank R{c.PlayerRank}: {OpsEconomy.FormatOpRate(c.OpRankPerMin)} · FOB: {OpsEconomy.FormatOpRate(c.OpFobPerMin)}\n+15-35 OP per completed contract or objective\nUp to +25 OP per kill, half as much again inside a running OPS mission";
-                kpi.Set(2, incVal, MfdStrings.Operations.Op, !c.HasOp ? AvState.Inert : c.OpTotalPerMin > 0f ? AvState.Ready : AvState.Info, incTip);
+                kpi.Set(2, incVal, "", !c.HasOp ? AvState.Inert : c.OpTotalPerMin > 0f ? AvState.Ready : AvState.Info, incTip);
             }
             hdrHasOp = c.HasOp;
 
@@ -505,7 +505,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 hdrBuilt = built;
                 hdrSlots = slots;
                 hdrMoving = moving;
-                string actTag = live.ToString(CultureInfo.InvariantCulture) + " ACT";
+                string actTag = live > 0 ? live.ToString(CultureInfo.InvariantCulture) + " live" : "";
                 if (!hasOwnBase)
                 {
                     string baseVal = c.NoFob ? "BYPASS" : MfdStrings.Operations.NoFob;
@@ -1590,7 +1590,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                 OpsDoctrineState d = ownBase != null ? ownBase.Doctrine : default;
                 int branches = d.Branches;
                 float cdPct = Mathf.RoundToInt((1f - OpsDoctrine.CooldownFactor(d)) * 100f);
-                SetBadge(1, $"WIDE -{cdPct:0}%", AvState.Ready,
+                SetBadge(1, $"COOLDOWN -{cdPct:0}%", AvState.Ready,
                     $"{branches}/4 branches standing. Mission cooldown -{cdPct:0}%.", visible: cdPct > 0f);
 
                 // 2: NO-FOB Cheat Pill
@@ -1678,7 +1678,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         {
             Rect = AvLay.Child(parent, "Operations ledger");
             string[] labels = { MfdStrings.Operations.Funds, MfdStrings.Operations.OpsPoints,
-                MfdStrings.Operations.OpIncome, "Base / Active" };
+                MfdStrings.Operations.OpIncome, "Base slots" };
             for (int i = 0; i < labels.Length; i++)
             {
                 cells[i] = AvLay.Child(Rect, "Cell" + i);
