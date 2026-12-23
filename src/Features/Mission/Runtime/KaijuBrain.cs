@@ -55,7 +55,7 @@ internal sealed class KaijuBrain
         for (int i = 0; i < KaijuRig.Spots.Length; i++)
             if (i != KaijuRig.HeartIndex) SpawnNode(i);
         Announce("WARNING: KAIJU EMERGING. HIT THE GLOWING WEAK SPOTS.");
-        SayTactical("wake", "SEISMIC CONTACT! MASSIVE BIOLOGICAL EMERGING. TARGET THE GLOWING WEAK SPOTS!");
+        RadioCall("wake");
     }
 
     internal static void ReleaseCaches()
@@ -83,7 +83,7 @@ internal sealed class KaijuBrain
             enraged = true;
             Body.SetEnraged(true);
             Announce("KAIJU ENRAGED!");
-            SayTactical("rage", "IT'S GOING BERSERK! ATTACK FREQUENCY INCREASING!");
+            RadioCall("rage");
             if (Body.Action == KaijuAction.Walk || Body.Action == KaijuAction.Idle)
                 Start(KaijuAction.Roar, now, d);
         }
@@ -92,7 +92,7 @@ internal sealed class KaijuBrain
             heartOpen = true;
             SpawnNode(KaijuRig.HeartIndex);
             Announce("KAIJU HEART EXPOSED (12/12). HIT THE CHEST.");
-            SayTactical("heart", "CHEST ARMOR BREACHED! CORE EXPOSED. ALL UNITS ENGAGE THE CHEST!");
+            RadioCall("heart");
         }
         if (heartOpen && Body.Dead(KaijuRig.HeartIndex))
         {
@@ -104,7 +104,7 @@ internal sealed class KaijuBrain
             if (throatSeen && !d.Throat)
             {
                 Announce("KAIJU THROAT DESTROYED (" + Math.Min(d.Broken, KaijuRules.HeartGuard) + "/" + KaijuRules.HeartGuard + "). THE BEAM IS DOWN.");
-                SayTactical("throat", "THROAT SAC DESTROYED! THERMAL BEAM IS OFFLINE!");
+                RadioCall("throat");
             }
             else if (!d.HeartExposed)
             {
@@ -208,8 +208,8 @@ internal sealed class KaijuBrain
         rules.Commit(action, now, d);
         if (action == KaijuAction.LaserCharge)
         {
-            SayTactical("laser", "HIGH THERMAL SIGNATURE IN THE MOUTH. BREAK LINE OF SIGHT!");
-            Announce("KAIJU CHARGING ITS BEAM. BREAK LINE OF SIGHT!"); // the radio line above is the host's alone
+            RadioCall("laser");
+            Announce("KAIJU CHARGING ITS BEAM. BREAK LINE OF SIGHT!");
         }
         if (action == KaijuAction.LaserFire)
         {
@@ -519,7 +519,7 @@ internal sealed class KaijuBrain
         Body.ClearHeartHide();
         Despawn();
         Announce("KAIJU DOWN.");
-        SayTactical("death", "BIOLOGICAL NEUTRALIZED! TITAN GOING DOWN!");
+        RadioCall("death");
         try { settings.Defeated?.Invoke(); } catch (Exception e) { PatchGuard.Report("Kaiju.Defeated", e); }
     }
 
@@ -619,9 +619,19 @@ internal sealed class KaijuBrain
         if (NetworkSceneSingleton<MessageManager>.i != null) NetworkSceneSingleton<MessageManager>.i.RpcAllHQMessage(text);
     }
 
-    private static void SayTactical(string key, string text)
+    /// <summary>The radio call for a moment of the fight; the host's brain and a joined game's copy both raise them.</summary>
+    internal static void RadioCall(string key)
     {
         if (!ChatterBus.Active) return;
+        string text = key switch
+        {
+            "wake" => "SEISMIC CONTACT! MASSIVE BIOLOGICAL EMERGING. TARGET THE GLOWING WEAK SPOTS!",
+            "rage" => "IT'S GOING BERSERK! ATTACK FREQUENCY INCREASING!",
+            "heart" => "CHEST ARMOR BREACHED! CORE EXPOSED. ALL UNITS ENGAGE THE CHEST!",
+            "throat" => "THROAT SAC DESTROYED! THERMAL BEAM IS OFFLINE!",
+            "laser" => "HIGH THERMAL SIGNATURE IN THE MOUTH. BREAK LINE OF SIGHT!",
+            _ => "BIOLOGICAL NEUTRALIZED! TITAN GOING DOWN!",
+        };
         ChatterSpeaker awacs = ChatterBus.Station(ChatterNet.Awacs, ChatterStations.Awacs);
         if (awacs != null) ChatterBus.Say(awacs, "spook:kaiju:" + key, text, ChatterPriority.Tactical);
     }

@@ -40,6 +40,8 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
     private KaijuBrain brain;
     private KaijuBody remote;
     private byte gen, lastAction = KaijuNet.Gone;
+    private int replicaBroken;
+    private bool replicaThroat;
     private float nextSend, lastElapsed;
 
     public KaijuBrain Brain => brain;
@@ -96,6 +98,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         remote = null;
         KaijuNet.ClearPendingSpikes();
         lastAction = KaijuNet.Gone;
+        replicaThroat = false;
         lastElapsed = 0f;
     }
 
@@ -109,7 +112,11 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         }
         KaijuAssets.EnsureRegistered();
         KaijuNet.FlushPendingSpikes();
-        if (brain == null) return;
+        if (brain == null)
+        {
+            if (remote != null) ReplicaRadio();
+            return;
+        }
         if (!GameAccess.IsServer() || !MissionManager.IsRunning)
         {
             Dismiss();
@@ -124,6 +131,21 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         if (Time.time < nextSend) return;
         nextSend = Time.time + 0.1f;
         Broadcast();
+    }
+
+    // The host's brain raises the calls for the host alone, so a joined game raises them from what its copy shows.
+    private void ReplicaRadio()
+    {
+        bool throat = false;
+        for (int i = 0; i < KaijuRig.Spots.Length; i++)
+            throat |= KaijuRig.Spots[i].Kind == Weakspot.Throat && remote.Alive(i);
+        if (replicaThroat && !throat) KaijuBrain.RadioCall("throat");
+        replicaThroat = throat;
+        int broken = remote.Broken, total = KaijuRig.Spots.Length - 1;
+        if (broken <= replicaBroken) return; // only ever rises; a new copy counts its spots a frame late
+        if (replicaBroken * 2 < total && broken * 2 >= total) KaijuBrain.RadioCall("rage");
+        if (replicaBroken < KaijuRules.HeartGuard && broken >= KaijuRules.HeartGuard) KaijuBrain.RadioCall("heart");
+        replicaBroken = broken;
     }
 
     internal static bool TryReadHud(out string title, out string detail, out float bar, out HudTone tone)
@@ -256,9 +278,17 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
             remote = KaijuBody.Create(s.Gen, at, s.Yaw);
             if (remote == null) return;
             remote.MarkDestroyed(s.Destroyed);
+            replicaBroken = 0;
+            for (int i = 0; i < KaijuRig.Spots.Length; i++)
+                if (i != KaijuRig.HeartIndex && (s.Destroyed & (1u << i)) != 0) replicaBroken++;
+            replicaThroat = false;
             remote.Smooth = true;
             lastAction = KaijuNet.Gone;
-            if (s.Action == (byte)KaijuAction.Rise) SpookAudio.Play(SpookAudio.Wake, 1f);
+            if (s.Action == (byte)KaijuAction.Rise)
+            {
+                SpookAudio.Play(SpookAudio.Wake, 1f);
+                KaijuBrain.RadioCall("wake");
+            }
         }
         remote.Position = at;
         remote.Yaw = s.Yaw;
@@ -271,6 +301,8 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
             remote.Action = (KaijuAction)s.Action;
             remote.ActionStart = Time.time - s.Elapsed;
         }
+        if (s.Action != lastAction && s.Action == (byte)KaijuAction.LaserCharge) KaijuBrain.RadioCall("laser");
+        if (s.Action != lastAction && s.Action == (byte)KaijuAction.Death) KaijuBrain.RadioCall("death");
         lastAction = s.Action;
         lastElapsed = s.Elapsed;
     }
