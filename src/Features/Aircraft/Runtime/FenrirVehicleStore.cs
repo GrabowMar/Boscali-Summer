@@ -630,6 +630,7 @@ internal sealed class FenrirScoutService : MonoBehaviour, ISceneService
     {
         public FactionHQ LasedHq;
         public Unit LasedTarget;
+        public uint Source;
         public int AtgmAmmo = RobodogGaitDomain.AtgmCapacity;
         public float LastAtgmAt = -99f;
     }
@@ -760,6 +761,7 @@ internal sealed class FenrirScoutService : MonoBehaviour, ISceneService
             }
         }
 
+        state.Source = dog.persistentID.Id;
         UpdateLase(state, hq, bestLase);
 
         if (bestAtgm != null && spawner != null && spawner.IsServer && FenrirVehicleStore.AtgmDefinition != null)
@@ -794,6 +796,7 @@ internal sealed class FenrirScoutService : MonoBehaviour, ISceneService
         LaseRefCounts.TryGetValue(key, out int count);
         LaseRefCounts[key] = count + 1;
         if (count == 0) hq.UpdateLasedState(next, true);
+        SensorLases.Publish(state.Source, new[] { next });
     }
 
     private static void ReleaseLase(DogState state)
@@ -820,6 +823,7 @@ internal sealed class FenrirScoutService : MonoBehaviour, ISceneService
         }
         state.LasedHq = null;
         state.LasedTarget = null;
+        SensorLases.Publish(state.Source, null);
     }
 
     private static void ReleaseAllLases()
