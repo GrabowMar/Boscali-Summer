@@ -157,9 +157,8 @@ internal static partial class MenuGame
             w.SlingloadDeployed = sling.deployState != SlingloadHook.DeployState.Retracted;
             w.SlingloadState = MenuText.Upper(sling.deployState.ToString(), 16);
         }
-        for (int i = 0; i < count; i++) w.JettisonStoreCount += StoresOutside(a.weaponStations[i]);
+        for (int i = 0; i < count; i++) w.JettisonStoreCount += ExternalStores.Outside(a.weaponStations[i]);
         w.HasJettisonStores = w.JettisonStoreCount > 0;
-        w.JettisonHostAllowed = GameAccess.IsServer();
         if (AircraftCapabilityState.CarrierBay.Available && AircraftCapabilityState.CarrierBay.TryRead(out CarrierBayStatus status))
         {
             w.HasFighterBay = true;
@@ -268,7 +267,7 @@ internal static partial class MenuGame
         int index = row.Index;
         switch (row.Id)
         {
-            case "weapons/jettison": return With(JettisonExternalStores);
+            case "weapons/jettison": return With(ExternalStores.Jettison);
             case "weapons/slingload": return With(a => { SlingloadHook h = SlingOf(a); if (h != null) h.SetState(); });
             case "weapons/link": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.LinkGuns, a)) a.weaponManager.ToggleGunsLinked(); });
             case "weapons/turret": return With(a => { if (!ExternalRadialBridge.TryTriggerVanilla(RadialMenuAction.ActionType.TurretAuto, a) && CombatHUD.i != null) CombatHUD.i.ToggleAutoControl(); });
@@ -324,40 +323,6 @@ internal static partial class MenuGame
             slingHook = AircraftParts.First<SlingloadHook>(a);
         }
         return slingHook;
-    }
-
-    private static bool IsExternalStore(WeaponMount m) =>
-        m != null && !m.turret && !m.missileBay && !m.radar && !m.tailHook && !m.slingloadHook &&
-        !m.countermeasure && !m.Cargo && !m.Troops && !m.GunAmmo && (m.info == null || !m.info.gun);
-
-    // Loaded missiles, bombs and rocket pods of a station that hang in the open. The others of its kind may sit in a bay.
-    private static int StoresOutside(WeaponStation s)
-    {
-        int n = 0;
-        if (s == null) return n;
-        foreach (Weapon w in s.Weapons)
-            if (w != null && (w is MountedMissile || w is MissileLauncher) && w.GetAmmoTotal() > 0 && IsExternalStore(w.mount) &&
-                (w.hardpoint?.bayDoors == null || w.hardpoint.bayDoors.Length == 0)) n++;
-        return n;
-    }
-
-    // Empties the stations the way the game's own missions do: every peer hears of it, and the aircraft can be rearmed.
-    private static void JettisonExternalStores(Aircraft a)
-    {
-        if (a == null || a.disabled || !GameAccess.IsServer()) return;
-        for (int i = 0; i < a.weaponStations.Count; i++)
-        {
-            WeaponStation s = a.weaponStations[i];
-            int outside = StoresOutside(s);
-            if (outside == 0) continue;
-            s.Weapons.RemoveAll(w => w == null); // went down with a wing
-            s.AccountAmmo();
-            // The game takes missiles from the outermost in, so the ones left are those in the bays.
-            float left = s.Weapons[0] is MountedMissile ? Mathf.Clamp01((s.Ammo - outside) / (float)s.Weapons.Count) : 0f;
-            s.SetAmmoLevel(left);
-            a.RpcSetStationAmmoLevel((byte)i, left);
-        }
-        a.RequestRearm();
     }
 
     private static void ToggleLaser(Aircraft a)

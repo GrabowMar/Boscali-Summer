@@ -228,8 +228,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 jett.Pinned = true;
                 jett.CloseOnRun = true;
                 jett.Pill = "DROP";
-                if (!w.JettisonHostAllowed) jett.Blocked = "HOST ONLY";
-                else if (!w.Airborne) jett.Blocked = "ON GROUND";
+                if (!w.Airborne) jett.Blocked = "ON GROUND";
                 c.Rows.Add(b.Reg(In("EMERGENCY", jett)));
             }
 
