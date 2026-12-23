@@ -57,7 +57,6 @@ internal static class CoreEffectsModules
             typeof(UnitBuildingDestructPatch),
             typeof(BulletHitMarkPatch),
             typeof(MissileScorchPatch),
-            typeof(NightVisionChoicePatch),
             typeof(NightVisionGainPatch),
         };
 

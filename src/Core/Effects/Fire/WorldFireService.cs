@@ -201,10 +201,7 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
         float now = Time.timeSinceLevelLoad;
         if (cellCooldowns.TryGetValue(cell, out float retryAt) && now < retryAt) return;
 
-        BuildingFootprint.FindBuildings(local, colliderBuffer, out Building networkBuilding, out MapBuilding mapBuilding);
-        bool eligible = mapBuilding != null || networkBuilding != null || forestIndex.Contains(impact.Position);
-        if (!eligible) return;
-
+        // Roll first: the building query below is the expensive part and almost every impact fails the roll.
         float chance = impact.Explosive
             ? Fire.ExplosiveIgnitionChance
             : Fire.BulletIgnitionChance;
@@ -214,6 +211,10 @@ internal sealed class WorldFireService : MonoBehaviour, ISceneService
         uint hash = Deterministic.Hash(x, y, z,
             impact.Salt ^ (impact.Explosive ? 0x51f15e : 0x18b7) ^ impactSequence++);
         if (Deterministic.UnitFloat(hash) >= chance) return;
+
+        BuildingFootprint.FindBuildings(local, colliderBuffer, out Building networkBuilding, out MapBuilding mapBuilding);
+        bool eligible = mapBuilding != null || networkBuilding != null || forestIndex.Contains(impact.Position);
+        if (!eligible) return;
 
         bool forest = mapBuilding == null && networkBuilding == null;
         GlobalPosition anchor;
