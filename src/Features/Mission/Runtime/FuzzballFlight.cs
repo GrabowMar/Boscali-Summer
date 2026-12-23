@@ -293,6 +293,7 @@ internal static class FuzzballFlight
         Quaternion rotation = plane.transform.rotation;
         Vector3 velocity = plane.rb.linearVelocity;
         bots.RemoveAt(best);
+        Concede(plane);
         spawner.ServerObjectManager.Destroy(plane.gameObject);
         return SpawnFor(spawner, player, hq, definition, taken.Loadout, position, rotation, velocity);
     }
@@ -367,6 +368,7 @@ internal static class FuzzballFlight
             distance = d;
         }
         if (farthest < 0) return;
+        Concede(bots[farthest].Aircraft);
         spawner.ServerObjectManager.Destroy(bots[farthest].Aircraft.gameObject);
         bots.RemoveAt(farthest);
     }

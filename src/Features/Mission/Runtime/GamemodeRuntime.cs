@@ -424,7 +424,8 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
             FuzzballFlight.Tally(player, out status.Kills, out status.Streak);
             if (match.Phase == GamemodePhase.Finished)
             {
-                status.Remaining = Mathf.Max(0f, nextRoundAt - clock);
+                // The last kill ends the round between two ticks; the next tick starts the countdown.
+                status.Remaining = nextRoundAt < 0f ? FuzzballRules.IntermissionSeconds : Mathf.Max(0f, nextRoundAt - clock);
                 status.Instruction = (match.Winner < 0 ? "DRAW." : (match.Winner == 0 ? "BDF" : "PALA") + " WINS.") + " The next round starts in a moment.";
             }
         }

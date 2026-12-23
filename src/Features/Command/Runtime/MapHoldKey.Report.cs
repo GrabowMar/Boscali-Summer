@@ -121,24 +121,21 @@ internal sealed partial class MapHoldKey
         if (map.HQ == null) return "";
         AirfieldUse use = AirfieldState.Use(field, map.HQ);
         if (Choosing(map))
-            return AirfieldLook.Usable(use) ? "Click to start here" : "No start here: " + AirfieldLook.Why(use);
-        if (own == null || field.CurrentHQ != own.NetworkHQ) return "";
-        return field == returnField ? "Return field · click to clear" : "Click to set as return field";
+            return AirfieldLook.Usable(use) ? "" : "No start here: " + AirfieldLook.Why(use);
+        return own != null && field == returnField ? "Return field" : "";
     }
 
     private static string Grounded(DynamicMap map, bool choosing, out bool canChoose)
     {
         canChoose = false;
-        if (GameManager.GetLocalPilotDismounted(out _)) return "You have ejected.";
-        if (OnFootState.Walking) return "You are on foot.";
-        if (map.HQ == null) return "Spectating. Click a unit to follow it.";
+        if (GameManager.GetLocalPilotDismounted(out _) || OnFootState.Walking || map.HQ == null) return null;
         if (GameManager.gameResolution == GameResolution.Defeat) return "Mission failed: no spawn points.";
-        if (!choosing) return "Waiting for your aircraft.";
+        if (!choosing) return null;
         GameplayUI ui = SceneSingleton<GameplayUI>.i;
         Airbase home = ui != null ? ui.homeAirbase : null;
         // The game's spawn panel drops such a field, so Choose aircraft must not offer it.
         if (home == null || home.CurrentHQ != map.HQ || home.UnitDestroyed() || home.GetAvailableAircraft().Count == 0)
-            return "Click one of your airfields to choose where to start.";
+            return null;
         canChoose = true;
         return "Starting at " + MfdAirbaseFormatter.Format(home) + ".";
     }

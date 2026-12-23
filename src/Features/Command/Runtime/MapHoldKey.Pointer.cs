@@ -20,7 +20,7 @@ internal sealed partial class MapHoldKey
     private Vector2? hoverAt;
     private MapIcon hovered;
     private float nextHoverText;
-    private bool pressed, dragging;
+    private bool pressed, dragging, overWindow;
 
     /// <summary>Where the pointer is, instead of the mouse (tests).</summary>
     internal Vector2? PointerAt { get; set; }
@@ -40,10 +40,13 @@ internal sealed partial class MapHoldKey
     {
         DynamicMap map = shown;
         if (map == null) return;
+        // A window that this very click closes is gone by now, so where it stood last frame counts too.
+        bool wasOverWindow = overWindow;
+        overWindow = MapControlRects.OverRects(p.Position);
         bool over = OnMap(p.Position);
         if (p.Down)
         {
-            pressed = over;
+            pressed = over && !wasOverWindow;
             dragging = false;
             pressAt = lastPointer = p.Position;
         }
@@ -79,7 +82,8 @@ internal sealed partial class MapHoldKey
     }
 
     private bool OnMap(Vector2 point) =>
-        RectTransformUtility.RectangleContainsScreenPoint(screen.MapHost, point, null) && !screen.Covers(point);
+        RectTransformUtility.RectangleContainsScreenPoint(screen.MapHost, point, null) && !screen.Covers(point) &&
+        !MapControlRects.OverRects(point);
 
     private void Hover(DynamicMap map)
     {
