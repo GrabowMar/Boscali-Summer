@@ -16,7 +16,7 @@ internal static class SeaEncyclopediaPatch
         try
         {
             if (__instance != null && __instance.ships != null)
-                __instance.ships.RemoveAll(d => d != null && (d.jsonKey == "BS_OilRig" || d.jsonKey == "BS_SeaFort" || d.jsonKey == ClauseNineLayout.Key));
+                __instance.ships.RemoveAll(d => d != null && (d.jsonKey == "BS_OilRig" || d.jsonKey == "BS_SeaFort" || d.jsonKey == ClauseNineLayout.Key || d.jsonKey == FathomLayout.Key));
         }
         catch (Exception e) { PatchGuard.Report("SeaStructures.EncyclopediaPrefix", e); }
     }
@@ -28,6 +28,8 @@ internal static class SeaEncyclopediaPatch
         catch (Exception e) { PatchGuard.Report("SeaStructures.Definitions", e); }
         try { ClauseNine.EnsureDefinitions(__instance); }
         catch (Exception e) { PatchGuard.Report("ClauseNine.Definitions", e); }
+        try { Fathom.EnsureDefinitions(__instance); }
+        catch (Exception e) { PatchGuard.Report("Fathom.Definitions", e); }
     }
 }
 
@@ -40,7 +42,48 @@ internal static class SeaPrefabPatch
         catch (Exception e) { PatchGuard.Report("SeaStructures.RegisterPrefabs", e); }
         try { ClauseNine.RegisterPrefab(); }
         catch (Exception e) { PatchGuard.Report("ClauseNine.RegisterPrefab", e); }
+        try { Fathom.RegisterPrefab(); }
+        catch (Exception e) { PatchGuard.Report("Fathom.RegisterPrefab", e); }
     }
+}
+
+// The game takes a ship that is under water for sunk. A Fathom has her own rule.
+[HarmonyPatch(typeof(Ship), "CheckShipBuoyancy")]
+internal static class FathomAfloatPatch
+{
+    [HarmonyPrefix]
+    private static bool Prefix(Ship __instance)
+    {
+        try
+        {
+            if (!__instance.TryGetComponent(out FathomRig rig)) return true;
+            if (__instance.disabled || GameManager.gameState == GameState.Encyclopedia || !rig.Lost) return false;
+            __instance.Networkdisabled = true;
+            __instance.ReportKilled();
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Fathom.Afloat", e); return true; }
+    }
+}
+
+// Her missiles start under water, with the motor off,
+[HarmonyPatch(typeof(Missile), "StartMissile")]
+internal static class FathomMissilePatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(Missile __instance)
+    {
+        try { ColdLaunch.Begin(__instance); }
+        catch (Exception e) { PatchGuard.Report("Fathom.Missile", e); }
+    }
+}
+
+// where the game would brake any other missile and put its motor out.
+[HarmonyPatch(typeof(Missile), "DetectCollisions")]
+internal static class FathomWaterPatch
+{
+    [HarmonyPrefix]
+    private static bool Prefix(Missile __instance) => ColdLaunch.Rising.Count == 0 || !ColdLaunch.Rising.Contains(__instance);
 }
 
 // Clause Nine has one strip for everything and no wires: only a plane that can stop on its brakes is sent there,

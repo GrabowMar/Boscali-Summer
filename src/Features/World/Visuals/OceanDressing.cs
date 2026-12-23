@@ -676,7 +676,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         Vector3 eye = camera.transform.position;
         for (int i = 0; i < units.Count; i++)
         {
-            if (!(units[i] is Ship ship) || ship == null) continue;
+            if (!(units[i] is Ship ship) || ship == null || WaterManager.IsUnderWaterBy(ship.transform.position, ship.definition.spawnOffset.y)) continue; // no wake from under water
             Vector3 at = ship.transform.position;
             float d2 = (at - eye).sqrMagnitude;
             if (d2 > 4000f * 4000f) continue;

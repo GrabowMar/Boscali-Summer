@@ -28,6 +28,7 @@
 
 - **Marisol Islands**, **Ashkara**, **Tassara** and **Hvitsund** are redrawn, with clear water, views below the sea and country beyond the border. Hvitsund is bigger and has an aircraft tunnel.
 - **Clause Nine** — a new map: open sea and one ship, with rooms to walk through, things to use aboard and a deck to fly from.
+- **Fathom class submarine** — a new ship for the mission editor and ARES. She dives by herself where the sea is deep enough, cannot be seen there, and fires ten Piledriver ballistic missiles from under water once a mission has escalated far enough for strategic strikes. Hit her and she has to come up.
 - **Christmas anomaly** on the <kbd>F7</kbd> page: chase the sleigh, then fight on foot at the North Pole.
 - Clouds are reworked and cost less. Lights glow in cloud only for real flames. All smoke, the game's own too, uses one new volumetric look.
 - **Contrails** are rewritten and cost almost no frame time. They form only in cold, high air (from about 7.5 km when it is moist, 9 km when it is dry), stay short in dry air and spread under overcast. They drift with the wind, are lit by the sun like the clouds and hide behind them. They no longer zig-zag, twist, pop or vanish when many aircraft fly at once.
