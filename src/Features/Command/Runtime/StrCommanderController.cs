@@ -272,7 +272,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
         }
         if (!Active.localCanCommand)
         {
-            MfdMapInteractions.Echo("TAKE COMMAND SEAT FIRST");
+            MfdMapInteractions.Echo("TAKE COMMAND FIRST");
             return;
         }
         Active.CancelDrag();
@@ -765,7 +765,7 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
 
         if (!localCanCommand)
         {
-            MfdMapInteractions.Echo("TAKE COMMAND SEAT FIRST");
+            MfdMapInteractions.Echo("TAKE COMMAND FIRST");
             CommandOverlayState.SetActiveStrTool(StrMapTool.None);
             return;
         }
@@ -1016,9 +1016,9 @@ internal sealed class StrCommanderController : MonoBehaviour, ISceneService
             if (!seat.HasPlayerSeat && seat.LocalCanTake && (!seat.SeatLocked || seat.CanAppointSeat))
             {
                 output.Add(new MapContextActionSpec(
-                    "Take Command Seat",
+                    "Take command",
                     "STR",
-                    () => EchoResult(WarState.TakeSeat(), "COMMAND SEAT TAKEN"),
+                    () => EchoResult(WarState.TakeSeat(), "YOU ARE IN COMMAND"),
                     enabled: true,
                     accent: true));
             }

@@ -119,7 +119,7 @@ internal sealed class KeyBindingReview : MonoBehaviour
         string hint = view == View.Unbound && unbound == 0 ? "All controls have a key."
             : view == View.Shared && shared == 0 ? "No shared keys found."
             : "";
-        if (!gameReady) hint = "Game controls unavailable. Checking Boscali keys only.";
+        if (!gameReady) hint = "Game controls unavailable.";
         status.Set(hint, gameReady ? AvState.Inert : AvState.Caution);
     }
 

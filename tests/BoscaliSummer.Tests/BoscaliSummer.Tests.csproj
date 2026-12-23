@@ -54,6 +54,7 @@
     <Compile Include="$(RepoSrc)/Core/Settings/ConfigMenu.cs" Link="Core/Settings/ConfigMenu.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/UiSettings.cs" Link="Core/Ui/UiSettings.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.cs" Link="Core/Ui/MfdStrings.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/AirfieldLook.cs" Link="Core/Ui/Pure/AirfieldLook.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvBindMath.cs" Link="Core/Ui/Pure/AvBindMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvGeomMath.cs" Link="Core/Ui/Pure/AvGeomMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvIconTable.cs" Link="Core/Ui/Pure/AvIconTable.cs" />

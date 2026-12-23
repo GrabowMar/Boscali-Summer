@@ -10,8 +10,8 @@ internal static class LoadoutWords
     public const int BuildChars = 60, CaptionChars = 22, StationChars = 40, StoreChars = 48, LiveryChars = 36;
     public const string EmptyStore = "EMPTY", Standard = "STANDARD (FACTION)";
     public const string Unreadable = "This airframe's hardpoints cannot be read here";
-    public const string NoAirframe = "NO AIRFRAME · pick one above";
-    public const string ClientWhy = "HOST ONLY · the host launches the wing, so only the host edits loadouts and liveries";
+    public const string NoAirframe = "NO AIRFRAME";
+    public const string ClientWhy = "HOST ONLY";
 
     public static string Title(string code, bool custom) => code + " · " + (custom ? "CUSTOM LOADOUT" : "STANDARD FIT");
 
@@ -88,13 +88,12 @@ internal static class SquadronWords
     public const int SlotChars = 90;
     public const string ClientWhy = "THE HOST KEEPS THE SQUADRON ROSTER";
     public const string Empty = "NO PILOTS IN SQUADRON";
-    public const string EmptyDetail = "Recruit below or requisition in Wing > Supply.";
     public const string StudioTip = "Open this pilot in Pilot Studio. Save them for every mission, edit the look and bio.";
     public const string RecruitTip = "Recruit a pilot into the squadron for free. A new pilot starts at 0 XP.";
     public const string AirTip = "Send the nearest helicopter able to pick this pilot up. It is free, and the rescue pays a bounty.";
 
     public static string LocalTip(string cost) =>
-        "Press twice to search for this pilot locally. Costs " + cost + ", back in 5:00. Not refunded if the pilot is lost meanwhile.";
+        "Costs " + cost + ", back in 5:00. Not refunded if the pilot is lost meanwhile.";
 
     public static string Row(PilotStatus s, bool next, int number)
     {
@@ -157,10 +156,10 @@ internal static class SquadronWords
 
     public static string FlyingSlot(int number, string element, string duty) => Cap("#" + WmcText.N(number) + " · " + element + " · " + duty);
     public static string InboundSlot(string phase, string field) => Cap(phase + (string.IsNullOrEmpty(field) ? "" : " · FROM " + field));
-    public static string FreeSlot(bool next) => next ? "NEXT UP · FLIES THE NEXT LAUNCH" : "FREE · WING > SUPPLY SEATS THE NEXT UP FIRST";
+    public static string FreeSlot(bool next) => next ? "NEXT UP" : "FREE";
 
     public static string DownedSlot(string localCost, bool air) =>
-        Cap((air ? "DOWNED · AIR SAR SENDS A HELICOPTER · LOCAL SAR " : "DOWNED · NO HELICOPTER CAN GO · LOCAL SAR ") + localCost);
+        Cap((air ? "DOWNED · LOCAL SAR " : "DOWNED · NO HELICOPTER CAN GO · LOCAL SAR ") + localCost);
 
     public static string RescueSlot(int rescuer) => "SAR #" + WmcText.N(rescuer) + " EN ROUTE";
     public static string MissingSlot(string localCost, string duration) => Cap("MIA · NO SIGNAL · LOCAL SAR " + localCost + " SEARCHES " + duration);
@@ -186,7 +185,7 @@ internal static class SquadronWords
     {
         if (client) return ClientWhy;
         if (s == PilotStatus.Downed) return null;
-        if (s == PilotStatus.Missing) return "No survivor signal. LOCAL SAR searches";
+        if (s == PilotStatus.Missing) return "No survivor signal";
         if (s == PilotStatus.Rescue) return "A helicopter is already on the way";
         if (s == PilotStatus.LocalSar) return "A local search is already under way";
         return "Only a pilot down on land can be picked up";
@@ -204,7 +203,7 @@ internal static class SquadronWords
         return "Only a missing or downed pilot can be searched for";
     }
 
-    public const string LocalPending = "Checking for an ejection. Wait for the survivor's signal";
+    public const string LocalPending = "Checking for an ejection";
     public const string LocalGone = "The survivor can no longer be reached";
     public const string NoFunds = "No funds to draw on";
 
@@ -216,10 +215,7 @@ internal static class SquadronWords
     public static string Alert(PilotStatus s, string callsign) =>
         s == PilotStatus.Downed ? callsign + " DOWNED · SAR NEEDED" : s == PilotStatus.Missing ? callsign + " MIA · NO SIGNAL" : null;
 
-    public static string Hint(bool client, int pilots) =>
-        client ? "The host keeps the squadron roster; you can look."
-        : pilots == 0 ? "Recruit a pilot, or requisition on Wing > Supply. A new pilot is drafted at launch."
-        : "A row opens the dossier; Wing > Supply's pilot card picks who flies next.";
+    public static string Hint(bool client) => client ? "The host keeps the squadron roster" : "";
 
     public static string Recruited(string callsign, string name) => "Recruited " + callsign + (string.IsNullOrEmpty(name) ? "" : " (" + name + ")");
     private static string Cap(string s) => WmcText.Cut(s, SlotChars);
@@ -298,11 +294,10 @@ internal enum DraftState : byte { New, Saved, Edited, NotSaved }
 
 internal static class StudioWords
 {
-    public const string NotSaved = "NOT SAVED · SAVE keeps this pilot for every mission";
+    public const string NotSaved = "NOT SAVED";
     public const string ClientRecord = "THE HOST KEEPS THIS MISSION'S ROSTER · your saved pilots are this machine's";
     public const string UnsavedAsk = "UNSAVED EDITS · press again to drop them";
-    public const string Hint = "PILOT › or ‹ › opens a pilot; SAVE keeps identity and look for every mission. Every pilot starts a mission a ROOKIE.";
-    public const string NoPilot = "NO PILOT · NEW makes one";
+    public const string NoPilot = "NO PILOT";
 
     public static string Chip(DraftState s, out string rail)
     {
@@ -346,24 +341,22 @@ internal static class StudioWords
     public static string Scene(int s) => PilotPortraitGenerator.BackdropLabel(s);
     public static string BioCounter(int n) => WmcText.N(n) + "/" + WmcText.N(PilotText.BioChars);
     public static string Radio(ChatterPersona p) => p.ToString().ToUpperInvariant();
-    public static string DeleteAsk(string callsign) => "Delete " + callsign + " from the saved pilots? This mission keeps them. Press DELETE again";
+    public static string DeleteAsk(string callsign) => "Delete " + callsign + " from the saved pilots? Press DELETE again";
 
     public static string ImportToast(int added, int skipped, int files) =>
         "IMPORT · " + WmcText.N(added) + " added, " + WmcText.N(skipped) + " skipped from " + Count(files, "file", "files");
 
     public static string ExportToast(int pilots) => "EXPORT · " + Count(pilots, "pilot", "pilots") + " to Pilots/exported_pilots.json";
     public static string Saved(string callsign) => "Saved " + callsign;
-    public static string SaveFailed => "Could not write pilots.user.json. The pilot is not saved";
+    public static string SaveFailed => "Could not write pilots.user.json";
     private static string Count(int n, string one, string many) => WmcText.N(n) + " " + (n == 1 ? one : many);
 }
 
 internal static class SupplyWords
 {
     public const int CodeChars = 12, NameChars = 20;
-    public const string NotFlyingTiles = "NOT FLYING · take off to see what your faction offers.";
-    public const string NoneOffered = "NO AIRFRAME OFFERED · your faction's supply lists none here (Squadron/SandboxFreeCalls lists every one).";
-    public const string NotFlyingBases = "Not flying. Take off to see the fields in reach.";
-    public const string NoField = "No friendly or unowned field in reach to launch from.";
+    public const string NoneOffered = "NO AIRFRAME OFFERED";
+    public const string NoField = "No friendly or unowned field in reach";
 
     public static string Code(string code, string unitName)
     {
@@ -403,10 +396,8 @@ internal static class SupplyWords
 
     public static string ShortRunway(string unitName, string code, float runwayMetres, int fuelPercent) =>
         TakeoffRuns.Short(unitName, runwayMetres, fuelPercent)
-            ? "SHORT RUNWAY · " + WmcText.N((int)Math.Round(runwayMetres)) + " M HERE · "
-              + (fuelPercent >= 100 ? "A FULLY FUELLED " + code : code + " AT " + WmcText.N(fuelPercent) + "% FUEL") + " NEEDS ABOUT "
-              + (TakeoffRuns.NeedMetres(unitName, fuelPercent) / 1000f).ToString("0.0", CultureInfo.InvariantCulture)
-              + " KM AND MAY NOT GET AIRBORNE · " + (fuelPercent > FuelSteps[0] ? "LESS FUEL OR " : "") + "A LONGER FIELD"
+            ? "SHORT RUNWAY · " + WmcText.N((int)Math.Round(runwayMetres)) + " M HERE · " + code + " NEEDS ABOUT "
+              + (TakeoffRuns.NeedMetres(unitName, fuelPercent) / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " KM"
             : null;
 
     public static float InboundProgress(InboundPhase p) => 0.1f + 0.2f * (int)p;
@@ -414,7 +405,7 @@ internal static class SupplyWords
 
     public static string Hint(bool client, int inbound)
     {
-        if (client) return "The host runs SUPPLY; you can look, the host requisitions.";
-        return inbound > 0 ? WmcText.N(inbound) + " inbound · they join as they take off" : null;
+        if (client) return "The host runs SUPPLY";
+        return inbound > 0 ? WmcText.N(inbound) + " inbound" : null;
     }
 }

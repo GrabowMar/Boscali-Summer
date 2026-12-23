@@ -503,8 +503,8 @@ internal sealed class StrMapHitLayer : MaskableGraphic, IPointerClickHandler, IP
                             : f.Posture == WarPosture.Advance ? AvInk.State(AvState.Caution)
                             : AvInk.Friendly;
                         return StrGeneralSeatModel.FrontLabel(in snap, f) + " · " +
-                               StrGeneralSeatModel.PostureShort(f.Posture) + " · " +
-                               f.GroupCount.ToString(CultureInfo.InvariantCulture) + " GRP";
+                               StrGeneralSeatModel.PostureLabel(f.Posture) + " · " +
+                               StrGeneralSeatModel.FrontForces(f.GroupCount, -1, 0);
                     }
                 }
                 return string.Empty;

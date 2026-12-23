@@ -44,12 +44,7 @@ internal sealed partial class SettingsMfdPanel
     {
         flow.Section(AvIcon.UsersGroup, "Session", "Boscali Summer " + Plugin.PluginVersion);
         AvStatRow stats = flow.Add(new AvStatRow(flow.Content, "ROLE", "PEERS", "VERSION", "SHARED"));
-        AvNote status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { MinHeight = 18f });
-
-        flow.Section(AvIcon.Flag, "Who decides what");
-        flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall)).Set(
-            "SYSTEMS and RULES belong to the host. Every player in the session runs them, and a joining player gets " +
-            "their own values back on leaving. THIS PILOT settings stay each player's own: display, HUD, controls, sound.");
+        AvNote status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
 
         bool init = false, lastServer = false, lastOnline = false, lastSilent = false;
         int lastPeers = -1, lastOdd = -1, lastShared = -1, lastSysCount = -1;
@@ -82,9 +77,7 @@ internal sealed partial class SettingsMfdPanel
                 stats.SetKey(1, "PEERS"); stats.Set(1, online ? peers.ToString(CultureInfo.InvariantCulture) : "—");
                 stats.SetKey(2, "MISMATCH"); stats.Set(2, online ? odd.ToString(CultureInfo.InvariantCulture) : "—", null, odd > 0 ? AvState.Caution : AvState.Ready);
                 stats.SetKey(3, "SHARED"); stats.Set(3, shared.ToString(CultureInfo.InvariantCulture), "rules");
-                status.Set(!online ? "Single player. You are the host. " + off
-                    : odd > 0 ? odd + (odd == 1 ? " player runs" : " players run") + " another Boscali Summer version, so what they see can differ. " + off
-                    : "Players with Boscali Summer follow your SYSTEMS and RULES. " + off,
+                status.Set(online && odd > 0 ? odd + (odd == 1 ? " player runs" : " players run") + " another Boscali Summer version. " + off : off,
                     odd > 0 ? AvState.Caution : AvState.Inert);
                 return;
             }
@@ -93,9 +86,7 @@ internal sealed partial class SettingsMfdPanel
             stats.SetKey(2, "MATCH"); stats.Set(2, !online || silent || hostVersion.Length == 0 ? "—" : hostVersion == Plugin.PluginVersion ? "YES" : "NO",
                 null, online && hostVersion.Length > 0 && hostVersion != Plugin.PluginVersion ? AvState.Caution : AvState.Ready);
             stats.SetKey(3, "SHARED"); stats.Set(3, shared.ToString(CultureInfo.InvariantCulture), "rules");
-            status.Set(!online ? "Not in a session." + (off.Length > 0 ? " " + off : "")
-                : silent ? "The host runs no Boscali Summer, or one too old to answer. Features that need the host stay off."
-                : "You follow the host's SYSTEMS and RULES. " + off,
+            status.Set(online && silent ? "The host runs no Boscali Summer, or one too old to answer." : off,
                 silent ? AvState.Caution : AvState.Inert);
         }
         Refresh();
@@ -109,7 +100,7 @@ internal sealed partial class SettingsMfdPanel
         if (systems != null)
             for (int i = 0; i < systems.Length; i++)
                 if (MissionProfile.IsBattlefield(systems[i].Id) && !MissionProfile.AllowsModule(systems[i].Id)) names.Add(systems[i].DisplayName);
-        return names.Count == 0 ? "Every system is on." : "Off: " + string.Join(", ", names) + ".";
+        return names.Count == 0 ? "" : "Off: " + string.Join(", ", names) + ".";
     }
 
     /// <summary>The host-owned systems (the battlefield mask every client follows), staged and applied in one go.</summary>
@@ -152,11 +143,11 @@ internal sealed partial class SettingsMfdPanel
                 if (!HostAuthority() || MissionProfile.RequiredOff(system.Id)) return;
                 if (!stagedOff.Remove(system.Id)) stagedOff.Add(system.Id);
                 stagedVersion++;
-                Echo(label + ": " + (stagedOff.Contains(system.Id) ? "OFF" : "ON") + ". Apply to take effect.");
+                Echo(label + ": " + (stagedOff.Contains(system.Id) ? "OFF" : "ON"));
             }));
         }
 
-        AvNote note = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { MinHeight = 18f });
+        AvNote note = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
         AvButtons row = flow.Buttons(
             new AvControl.Spec("APPLY", () => ApplySystems(shown, stagedOff), AvButtonStyle.Default, AvIcon.Check),
             new AvControl.Spec("REVERT", () =>
@@ -215,9 +206,7 @@ internal sealed partial class SettingsMfdPanel
             row.Controls[0].Interactable = dirty;
             row.Controls[1].Interactable = dirty;
             row.SetShown(host);
-            note.Set(!host ? "Set by the host. Your own choice comes back when you leave the session."
-                : dirty ? "Changes are staged. APPLY switches them for every player now."
-                : "Switch a system off to stop it for every player in this session.", dirty ? AvState.Info : AvState.Inert);
+            note.Set(!host ? "Set by the host" : dirty ? "Changes are staged" : "", dirty ? AvState.Info : AvState.Inert);
         }
         Refresh();
         flow.Ticker.Add(page, AvTickRate.Slow, Refresh);

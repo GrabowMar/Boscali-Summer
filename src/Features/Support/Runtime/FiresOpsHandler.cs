@@ -359,7 +359,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
 
     private void ResolvePrecisionTarget(in OpsActionContext ctx, out Unit targetUnit, out GlobalPosition impactGlobal, out string targetDesc)
     {
-        targetUnit = null; targetDesc = "fortified position";
+        targetUnit = null; targetDesc = "the aim point";
         if (ops.TryGetMarked(ctx.UnitId, ctx.Side, ctx.OwnerHq, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM, out Unit marked))
         {
             targetUnit = marked; impactGlobal = marked.GlobalPosition();

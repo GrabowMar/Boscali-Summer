@@ -168,7 +168,7 @@ internal static class FactionEconomyUi
         public MacroSparklineDeck(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "EconomyMacroDeck");
-            string[] names = { "GDP", "TREASURY", "INDUSTRIAL OUTPUT", "MANPOWER POOL" };
+            string[] names = { "GDP", "TREASURY", "FACTORIES", "MANPOWER POOL" };
             for (int i = 0; i < 4; i++)
             {
                 var t = new Tile();
@@ -222,12 +222,13 @@ internal static class FactionEconomyUi
 
             // 2: Industrial Output
             float cap = econ.IntactFactories + econ.SyntheticFactories;
-            string capText = cap.ToString("0.0", CultureInfo.InvariantCulture) + " CAP";
-            string effText = Mathf.RoundToInt(econ.IndustrialEfficiencyPct).ToString(CultureInfo.InvariantCulture) + "% EFF";
+            string capText = cap.ToString("0.#", CultureInfo.InvariantCulture);
+            string effPct = Mathf.RoundToInt(econ.IndustrialEfficiencyPct).ToString(CultureInfo.InvariantCulture) + "%";
+            string effText = "AT " + effPct;
             AvState effSt = econ.IndustrialEfficiencyPct >= 85f ? AvState.Ready
                 : econ.IndustrialEfficiencyPct >= 55f ? AvState.Caution : AvState.Danger;
             SetTile(2, capText, effText, effSt, effSt, econ.IndustryHistory,
-                $"Intact factories: {econ.IntactFactories} / {econ.TotalFactories}\nDamaged: {econ.DamagedFactories}\nSynthetic capacity: +{econ.SyntheticFactories:0.0}\nEfficiency: {effText}");
+                $"Intact factories: {econ.IntactFactories} / {econ.TotalFactories}\nDamaged: {econ.DamagedFactories}\nSynthetic capacity: +{econ.SyntheticFactories:0.0}\nEfficiency: {effPct}");
 
             // 3: Manpower Pool
             string mpText = AvNum.Compact(econ.ManpowerReserve);
@@ -436,16 +437,16 @@ internal static class FactionEconomyUi
                 econ.IntactFactories > 0 ? AvState.Ready : AvState.Caution);
             SetKv(industryRows[1], econ.DamagedFactories.ToString(CultureInfo.InvariantCulture),
                 econ.DamagedFactories > 0 ? AvState.Caution : AvState.Inert);
-            SetKv(industryRows[2], "+" + econ.SyntheticFactories.ToString("0.0", CultureInfo.InvariantCulture) + " fac",
+            SetKv(industryRows[2], "+" + econ.SyntheticFactories.ToString("0.0", CultureInfo.InvariantCulture) + " factories",
                 econ.SyntheticFactories > 0.05f ? AvState.Info : AvState.Inert);
             float totalCap = econ.IntactFactories + econ.SyntheticFactories;
-            SetKv(industryRows[3], totalCap.ToString("0.0", CultureInfo.InvariantCulture) + " cap",
+            SetKv(industryRows[3], totalCap.ToString("0.0", CultureInfo.InvariantCulture) + " factories",
                 totalCap > 0f ? AvState.Ready : AvState.Caution);
             SetKv(industryRows[4], Mathf.RoundToInt(econ.IndustrialEfficiencyPct).ToString(CultureInfo.InvariantCulture) + "%",
                 econ.IndustrialEfficiencyPct >= 85f ? AvState.Ready : econ.IndustrialEfficiencyPct >= 55f ? AvState.Caution : AvState.Danger);
             float econGrowth = catProd.Enabled ? catProd.EconomyGrowthPerMin : econ.GdpGrowthPctPerMin;
-            string reinvest = (econGrowth >= 0f ? "+" : "") + econGrowth.ToString("0.00", CultureInfo.InvariantCulture) + " fac/m" +
-                (catProd.ResourceBoostPct > 0.5f ? $" · +{catProd.ResourceBoostPct:0}% res" : "");
+            string reinvest = (econGrowth >= 0f ? "+" : "") + econGrowth.ToString("0.00", CultureInfo.InvariantCulture) + " factories per min" +
+                (catProd.ResourceBoostPct > 0.5f ? $" · +{catProd.ResourceBoostPct:0}% resources" : "");
             SetKv(industryRows[5], reinvest, econGrowth > 0.01f ? AvState.Ready : AvState.Info);
 
             SetKv(manpowerRows[0], AvNum.Thousands(econ.ManpowerTotal), AvState.Info);
@@ -656,7 +657,7 @@ internal static class FactionEconomyUi
                 SetControlsShown(false);
                 statusNote.SetShown(true);
                 statusNote.Set(!ownFaction
-                    ? "Viewing opposition. Treasury donations are locked."
+                    ? "Treasury donations are locked."
                     : "Join this faction to donate personal allocation.", AvState.Inert);
                 return;
             }

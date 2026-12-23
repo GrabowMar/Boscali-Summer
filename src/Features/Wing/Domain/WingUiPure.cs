@@ -376,51 +376,8 @@ internal static class StanceWords
         new[] { "HOLD", "AIR", "GND", "BOTH", "COVER" }, new[] { "6 KM", "12 KM" }, new[] { "AUTO", "MSL", "GUN", "NO A-G" },
         new[] { "ON", "SILENT", "OFF" },
     };
-    private static readonly string[] FallBackWords = { "never", "1.5 : 1", "2 : 1", "3 : 1" };
-
     public static string AxisWord(int axis, int value) =>
         axis >= 0 && axis < Short.Length && value >= 0 && value < Short[axis].Length ? Short[axis][value] : "?";
-
-    public static string Says(byte[] axes, int fallBack, int winchester, int bingo)
-    {
-        if (axes == null || axes.Length < 8) return "";
-        string reach = axes[Reach] == 1 ? "12 km" : "6 km";
-        var sb = new StringBuilder();
-        switch (axes[Targets])
-        {
-            case 0: sb.Append("Hold fire unless ordered"); break;
-            case 1: sb.Append("Hunt enemy aircraft out to ").Append(reach); break;
-            case 2: sb.Append("Hunt ground targets out to ").Append(reach); break;
-            case 3: sb.Append("Hunt air and ground targets out to ").Append(reach); break;
-            case 4: sb.Append("Cover the protected aircraft against the nearest air threat"); break;
-            default: sb.Append("Fly the standing orders"); break;
-        }
-        if (axes[Targets] != 0)
-            switch (axes[Weapons])
-            {
-                case 1: sb.Append(", missiles only"); break;
-                case 2: sb.Append(", guns only"); break;
-                case 3: sb.Append(", air targets only, no bombs"); break;
-            }
-        switch (axes[Radar])
-        {
-            case 0: sb.Append(", radar on"); break;
-            case 1: sb.Append(", radar silent until we engage"); break;
-            default: sb.Append(", radar off"); break;
-        }
-        sb.Append('.');
-        if (axes[Guard] == 0) sb.Append(" Hold the slot against missiles, countermeasures only.");
-        else sb.Append(axes[Response] == 1 ? " Press on against radar missiles while ours fly." : " Break from missiles.");
-        sb.Append(axes[Interval] == 0 ? " Fly close." : axes[Interval] == 2 ? " Fly open." : " Fly standard spacing.");
-        if (fallBack >= 0 && fallBack < FallBackWords.Length)
-            sb.Append(fallBack == 0 ? " Never fall back." : " Fall back at " + FallBackWords[fallBack] + ".");
-        if (winchester == 0) sb.Append(" Rejoin at winchester.");
-        else if (winchester == 1) sb.Append(" RTB at winchester.");
-        else if (winchester == 2) sb.Append(" Refit at winchester.");
-        if (bingo == 0) sb.Append(" RTB at bingo.");
-        else if (bingo == 1) sb.Append(" Refit at bingo.");
-        return sb.ToString();
-    }
 
     public static Stance Closest(IReadOnlyList<Stance> all, byte[] live, out int mask)
     {
@@ -575,17 +532,17 @@ internal static class WingSortieRules
     public const float CoverRadius = 15000f;
     public const float ReachShare = 0.9f;
 
-    public const string HostOnly = "Wing orders are host-only. Ask the host to send theirs, or fly this sortie yourself.";
-    public const string NoTask = "No wing task fits this sortie. Fly it yourself.";
-    public const string NotReady = "Wing Command is not ready. Wait for the mission to start.";
-    public const string NotFlying = "You are not flying. The wing follows your aircraft.";
-    public const string NoWing = "No wing. Recruit wingmen first (C-key, WING).";
-    public const string NoneFlying = "Your wingmen are on the ground or going home. Take off or rejoin first.";
-    public const string NotAccepted = "Accept this sortie first. The wing counts only on a sortie you hold.";
-    public const string NoPosition = "This sortie has no marked position, contact lost. Get eyes on it first.";
+    public const string HostOnly = "Wing orders are host-only.";
+    public const string NoTask = "No wing task fits this sortie.";
+    public const string NotReady = "Wing Command is not ready.";
+    public const string NotFlying = "You are not flying.";
+    public const string NoWing = "No wing. Recruit wingmen first.";
+    public const string NoneFlying = "Your wingmen are on the ground or going home.";
+    public const string NotAccepted = "Accept this sortie first.";
+    public const string NoPosition = "This sortie has no marked position, contact lost.";
     public const string TargetDown = "Its target is already down.";
-    public const string NotHostile = "Its target is not hostile any more. The card will end.";
-    public const string NoWeapon = "No wingman has a weapon that fits it from here. Check the wing's stores and doctrine.";
+    public const string NotHostile = "Its target is not hostile any more.";
+    public const string NoWeapon = "No wingman has a weapon that fits it from here.";
     public const string NotTracked = "NOT TRACKED YET, WING SCOUTING. SEND AGAIN WHEN IT SHOWS.";
 
     private const float MaximumKm = 99999f;

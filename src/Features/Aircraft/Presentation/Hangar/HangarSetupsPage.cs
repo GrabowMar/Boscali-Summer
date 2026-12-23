@@ -96,7 +96,6 @@ internal sealed class HangarSetupsPage : HangarPage
         savedGrid = Flow.Add(new HangarCards(Flow.Content, 1, 50f));
         readyTitle = Flow.Section(AvIcon.Clipboard, "Ready-made", "keeps your livery and tuning");
         readyGrid = Flow.Add(new HangarCards(Flow.Content, 1, 50f));
-        Console.Footer.Set("Click a setup to load it. Undo takes it back.");
     }
 
     public override void Refresh()

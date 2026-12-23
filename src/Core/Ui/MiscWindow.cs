@@ -85,7 +85,6 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
         if (window == null) return;
         if (console == null || builtRevision != MiscTabRegistry.Revision)
             RebuildConsole();
-        UpdateCloseHint();
         window.Show();
         MapControlRects.Register(window.Root);
         input.Take();
@@ -120,14 +119,6 @@ internal sealed class MiscWindow : MonoBehaviour, ISceneService
 
         console = MiscConsoleBuilder.Build(consoleHost, "", ConsoleHeight, finish: true);
         builtRevision = MiscTabRegistry.Revision;
-    }
-
-    private void UpdateCloseHint()
-    {
-        if (window == null) return;
-        KeyCode key = toggleKey != null ? toggleKey.Value : KeyCode.None;
-        string closeHint = key != KeyCode.None ? "Press Esc or " + key + " to close." : "Press Esc to close.";
-        window.SetTitle(MfdStrings.Extras.MiscExtrasFormat(closeHint));
     }
 
     private void OnWindowClosed()

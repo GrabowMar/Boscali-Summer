@@ -2034,7 +2034,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 bool isSel = selectedFrontId != 0 && f.Id == selectedFrontId;
                 if ((pass == 0) != isSel) continue;
                 if (!CommandOverlayState.TryFrontAnchor(in snapshot, in f, out float wx, out float wz)) continue;
-                string tag = "#" + f.Id.ToString(CultureInfo.InvariantCulture);
+                string tag = "FRONT " + f.Id.ToString(CultureInfo.InvariantCulture);
                 Color accent = isSel ? AvTheme.Picked : AvTheme.Unity(SideColor(f.Side, localSide));
                 TryPlaceCompactTag(viewport, wx, wz, tag, accent, isSel, projected, factor);
             }
@@ -2067,7 +2067,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
 
         AvText.Set(badge.Label, text);
         float badgeH = isSelected ? 19f : 17f;
-        float badgeW = Mathf.Clamp(AvText.Width(badge.Label) + 15f, 30f, 56f);
+        float badgeW = Mathf.Clamp(AvText.Width(badge.Label) + 15f, 30f, 76f);
         float halfW = badgeW * 0.5f;
         float halfH = badgeH * 0.5f;
 
@@ -2198,7 +2198,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
                     calledOutZoneIds.Add(z.Id);
             }
-            for (int i = 0; i < zones.Count && activeCalloutCount < MaxCallouts; i++)
+            // While a spawn airfield is being picked, every airfield carries its name beside its circle.
+            DynamicMap owner = SceneSingleton<DynamicMap>.i;
+            bool airfieldsNamed = owner != null && owner.ShouldShowAirbase();
+            for (int i = 0; !airfieldsNamed && i < zones.Count && activeCalloutCount < MaxCallouts; i++)
             {
                 WarZoneView z = zones[i];
                 if (z.Kind != WarZoneKind.Airbase || calledOutZoneIds.Contains(z.Id)) continue;

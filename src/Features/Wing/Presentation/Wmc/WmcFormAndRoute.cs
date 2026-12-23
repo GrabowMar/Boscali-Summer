@@ -302,7 +302,7 @@ internal sealed class WmcRoute : IWmcPage
         AvTip.Set(draw.Rect, "Start drawing, then right-click the map to add waypoints.");
         statusStrip = flow.Add(new WmcRouteStatusStrip(flow.Content));
         legs = flow.Add(new WmcLegTable(flow.Content, PickPoint));
-        flow.Section(AvIcon.Pencil, MfdStrings.Wing.Waypoint, MfdStrings.Wing.SelectedOrNewPoints);
+        flow.Section(AvIcon.Pencil, MfdStrings.Wing.Waypoint, "");
         altStepper = new AvStepper(flow.Content, MfdStrings.Wing.Altitude, () => altText, () => EditDraft(d => d.StepAltitude(-1)), () => EditDraft(d => d.StepAltitude(+1)));
         spdStepper = new AvStepper(flow.Content, MfdStrings.Wing.Speed, () => spdText, () => EditDraft(d => d.StepSpeed(-1)), () => EditDraft(d => d.StepSpeed(+1)));
         flow.Row(altStepper, spdStepper);
@@ -458,7 +458,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
     private readonly AvFrame frame;
     private readonly Image rail;
     private readonly AvVector tape;
-    private readonly TMP_Text leftText, rightText, standbyText;
+    private readonly TMP_Text leftText, rightText;
     private readonly TMP_Text[] nodeLabels = new TMP_Text[MaxTapeNodes];
     private AvState state = AvState.Inert;
     private string lastLeft = "", lastRight = "";
@@ -477,8 +477,6 @@ internal sealed class WmcRouteStatusStrip : AvPart
         leftText = AvText.Make(Rect, "Left", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft, true);
         rightText = AvText.Make(Rect, "Right", AvTextRole.DataSmall, "", TextAlignmentOptions.MidlineRight);
         AvText.Fit(rightText, false);
-        standbyText = AvText.Make(Rect, "Standby", AvTextRole.Micro, "", TextAlignmentOptions.Center);
-        AvText.Fit(standbyText, false);
         for (int i = 0; i < MaxTapeNodes; i++)
         {
             nodeLabels[i] = AvText.Make(Rect, "WpNode" + i, AvTextRole.Micro, "", TextAlignmentOptions.Center);
@@ -500,9 +498,7 @@ internal sealed class WmcRouteStatusStrip : AvPart
 
         if (cnt == 0)
         {
-            left = drawing
-                ? "Drawing active. Right-click the map to drop waypoints."
-                : "No waypoints plotted";
+            left = drawing ? "Right-click the map to drop waypoints" : "";
             right = "0 WPT";
             next = drawing ? AvState.Caution : AvState.Inert;
         }
@@ -582,13 +578,6 @@ internal sealed class WmcRouteStatusStrip : AvPart
         if (count == 0)
         {
             for (int i = 0; i < MaxTapeNodes; i++) AvBind.Active(nodeLabels[i], false);
-            AvBind.Active(standbyText, lastDrawing);
-            if (lastDrawing)
-            {
-                AvText.Set(standbyText, "RMB MAP TO ADD POINTS");
-                AvBind.Color(standbyText, cautionC);
-                AvLay.Place(standbyText.rectTransform, x0, tapeTop, tw, TapeH);
-            }
             Rgba railC = (lastDrawing ? cautionC : hair).WithAlpha(lastDrawing ? 0.65f : 0.40f).ToRgba();
             Rgba endC = (lastDrawing ? cautionC : frameC).WithAlpha(lastDrawing ? 0.65f : 0.45f).ToRgba();
             AvStrokes.DashedLine(b, x0, vyMid + 8f, x1, vyMid + 8f, 6f, 5f, 0.9f, railC);
@@ -601,7 +590,6 @@ internal sealed class WmcRouteStatusStrip : AvPart
             return;
         }
 
-        AvBind.Active(standbyText, false);
         int shown = Mathf.Min(count, MaxTapeNodes);
         const float nodeR = 8f;
         float startX = x0 + 14f;

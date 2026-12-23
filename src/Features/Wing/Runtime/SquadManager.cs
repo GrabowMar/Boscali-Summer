@@ -28,7 +28,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         public bool SeatDeathObserved;
         public string Name, Callsign, Background;
         public uint Event;
-        public string Notice = "Kills raise enemy HEAT. At full heat they send an ace wing after you.", Speaker = "SQUAD", Chatter = "";
+        public string Notice = "Kills raise enemy HEAT.", Speaker = "SQUAD", Chatter = "";
         public float NextSpawnAttempt;
         public bool HeatWarned;
     }
