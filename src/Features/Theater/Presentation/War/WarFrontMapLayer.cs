@@ -2198,7 +2198,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
                     calledOutZoneIds.Add(z.Id);
             }
-            for (int i = 0; i < zones.Count && activeCalloutCount < MaxCallouts; i++)
+            // While a spawn airfield is being picked, every airfield carries its name beside its circle.
+            DynamicMap owner = SceneSingleton<DynamicMap>.i;
+            bool airfieldsNamed = owner != null && owner.ShouldShowAirbase();
+            for (int i = 0; !airfieldsNamed && i < zones.Count && activeCalloutCount < MaxCallouts; i++)
             {
                 WarZoneView z = zones[i];
                 if (z.Kind != WarZoneKind.Airbase || calledOutZoneIds.Contains(z.Id)) continue;
