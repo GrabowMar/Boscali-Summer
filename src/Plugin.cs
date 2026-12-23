@@ -86,7 +86,12 @@ public sealed class Plugin : BaseUnityPlugin
         AvStyleHost.Configure(Paths.ConfigPath, Logger.LogInfo, Logger.LogWarning);
         AvBundle.Load(Logger.LogInfo);
 
-        mod = BoscaliMod.Start(Logger, Settings, FeatureRegistry.Compose);
+        // BepInEx rewrites the whole settings file for every setting a module registers, some 400 times: save once, after them.
+        bool saveOnSet = Config.SaveOnConfigSet;
+        Config.SaveOnConfigSet = false;
+        try { mod = BoscaliMod.Start(Logger, Settings, FeatureRegistry.Compose); }
+        finally { Config.SaveOnConfigSet = saveOnSet; }
+        Config.Save();
         Logger.LogInfo($"{PluginName} {PluginVersion} loaded in {bootClock.ElapsedMilliseconds} ms. All world changes remain host authoritative.");
     }
 
