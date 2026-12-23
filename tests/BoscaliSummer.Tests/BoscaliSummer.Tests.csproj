@@ -71,6 +71,7 @@
     <Compile Include="$(RepoSrc)/Core/Ui/ScopeBus.cs" Link="Core/Ui/ScopeBus.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/LogTag.cs" Link="Core/Diagnostics/LogTag.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/Diagnostics.cs" Link="Core/Diagnostics/Diagnostics.cs" />
+    <Compile Include="$(RepoSrc)/Core/Game/BattleSaveFiles.cs" Link="Core/Game/BattleSaveFiles.cs" />
 
     <Compile Include="$(RepoSrc)/Core/Math/Scalar.cs" Link="Core/Math/Scalar.cs" />
     <Compile Include="$(RepoSrc)/Core/Math/Vec3.cs" Link="Core/Math/Vec3.cs" />

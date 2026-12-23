@@ -128,6 +128,11 @@ namespace BoscaliSummer.Core.Game
         public static void Unregister() { }
     }
 
+    internal sealed class BattleAutosave : MonoBehaviour
+    {
+        public void Configure(ConfigEntry<int> minutes) { }
+    }
+
     internal static class GameAccess
     {
         public static bool MapBuildingHitPointsAvailable => true;
