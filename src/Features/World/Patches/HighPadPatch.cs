@@ -3,6 +3,7 @@ using HarmonyLib;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.World.Domain;
+using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Patches;
 
@@ -25,7 +26,8 @@ internal static class HighPadPatch
         catch (Exception e) { PatchGuard.Report("Maps.HighPad", e); }
     }
 
-    internal static bool Landing(Aircraft aircraft) => aircraft.pilots.Length > 0 && aircraft.pilots[0].currentState is AIHeloLandingState;
+    // Only on a map with bases off the ground: elsewhere a pad on a hill, seen from the sea, would count as a tower.
+    internal static bool Landing(Aircraft aircraft) => MapCatalog.Loaded()?.Manifest.bases?.Length > 0 && aircraft.pilots.Length > 0 && aircraft.pilots[0].currentState is AIHeloLandingState;
 }
 
 /// <summary>

@@ -290,6 +290,7 @@ internal static class MapCatalog
         MapForestCache.Remove(entry.Bundle);
         if (entry.Bundle != null) entry.Bundle.Unload(true);
         entry.Bundle = null;
+        foreach (string part in new[] { ".built.bundle", ".caves.bundle", ".vault.bundle" }) AssetStore.ReleaseBundle(Prefix + entry.Manifest.id + part);
         Plugin.Logger?.LogInfo("[Maps] " + entry.Manifest.displayName + " closed.");
     }
 
