@@ -1254,7 +1254,8 @@ internal sealed class Rh68Animator : MonoBehaviour
             Transform elev = liveChinTurret.elevationTransform != null ? liveChinTurret.elevationTransform : liveChinTurret.transform;
             Vector3 localAim = transform.InverseTransformDirection(elev.forward);
             targetYaw = Mathf.Clamp(Mathf.Atan2(localAim.x, localAim.z) * Mathf.Rad2Deg, -110f, 110f);
-            targetPitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localAim.y, -1f, 1f)) * Mathf.Rad2Deg, -55f, 12f);
+            // Positive is nose down, so the turret's -55..10 deg elevation is -10..55 here.
+            targetPitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localAim.y, -1f, 1f)) * Mathf.Rad2Deg, -10f, 55f);
         }
 
         // Stowed Comanche 180 deg aft rotation blends smoothly to live firing yaw once dropped below belly.
