@@ -1109,8 +1109,7 @@ internal sealed partial class WarSpineService
             // Read-only war: the counts above still feed STR, but no cash or units reach the faction.
             if (dt > 0f && living)
             {
-                float econShare = WarCategoryProduction.ComputeShare(prod, WarProductionCategory.Economy);
-                float cashIn = econ.IncomePerMin * (0.35f + 0.65f * econShare) * (dt / 60f);
+                float cashIn = econ.IncomePerMin * (dt / 60f);
                 if (cashIn > 0f)
                     TreasuryCredit.Add(hq, cashIn);
 
@@ -1119,6 +1118,7 @@ internal sealed partial class WarSpineService
             }
 
             econ.Funds = hq.factionFunds;
+            if (!living) econ.IncomePerMin = econ.UpkeepPerMin = econ.NetCashflowPerMin = 0f;
         }
     }
 

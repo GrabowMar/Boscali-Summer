@@ -218,7 +218,7 @@ internal static class FactionEconomyUi
             AvState fundsSt = funds < 0f ? AvState.Caution : AvState.Ready;
             AvState netSt = net > 0.5f ? AvState.Ready : net < -0.5f ? AvState.Danger : AvState.Inert;
             SetTile(1, UnitConverter.ValueReading(funds), netText, fundsSt, netSt, econ.FundsHistory,
-                $"Treasury: {UnitConverter.ValueReading(funds)}\nIncome: +{UnitConverter.ValueReading(econ.IncomePerMin)}/m\nUpkeep: -{UnitConverter.ValueReading(econ.UpkeepPerMin)}/m\nNet cashflow: {netText}");
+                $"Treasury: {UnitConverter.ValueReading(funds)}\nIncome: +{UnitConverter.ValueReading(econ.IncomePerMin)}/m");
 
             // 2: Industrial Output
             float cap = econ.IntactFactories + econ.SyntheticFactories;

@@ -706,7 +706,7 @@ internal sealed partial class WarGeneralAi
         WarProductionCategory desiredIncrease;
         if (minEff < 0.85f && prod.Points[(int)WarProductionCategory.Resources] < 6)
             desiredIncrease = WarProductionCategory.Resources;
-        else if (prod.DamagedFactories > 0 || econ.NetCashflowPerMin < 5f)
+        else if (prod.DamagedFactories > 0 || econ.BudgetMarginPerMin < 5f)
             desiredIncrease = WarProductionCategory.Economy;
         else if (armorDeficit > 0 || samDeficit > 0)
             desiredIncrease = armorDeficit >= samDeficit ? WarProductionCategory.ArmorMech : WarProductionCategory.SamSupport;

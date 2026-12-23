@@ -331,7 +331,8 @@ internal static class WarCategoryProduction
             string breakdown = prod.CategoryBreakdowns[i];
             if (cat == WarProductionCategory.Economy)
             {
-                float fundsPerMin = (econ.IncomePerMin > 0f ? econ.IncomePerMin * share : effCapacity * share * 60f) * model.SideStat(side, "income");
+                // What these points add to the treasury's income.
+                float fundsPerMin = econ.IncomePerMin * (1f - WarEconomyModel.TreasuryShare(0f) / WarEconomyModel.TreasuryShare(share));
                 outputSummary = $"+${fundsPerMin:0}K/min · +{prod.EconomyGrowthPerMin:0.00} fac/min";
                 if (string.IsNullOrEmpty(breakdown))
                     breakdown = "Treasury cashflow, GDP growth & synthetic plants";

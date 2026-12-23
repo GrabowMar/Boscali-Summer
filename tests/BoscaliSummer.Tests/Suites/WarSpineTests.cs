@@ -1305,6 +1305,22 @@ internal static class WarSpineTests
             TestRunner.Assert(model.LapsedContracts.Contains(escort), "and is handed over to be settled");
         });
 
+        TestRunner.Run("The treasury income shown is the income paid, and upkeep that is never charged is not shown", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[] { new Zone(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, owner: 1), new Zone(2, "Bravo", WarZoneKind.Town, 6000f, 0f, owner: 2) },
+                new[] { new Link(1, 1, 2) },
+                gameTime: 10f);
+            WarEconomyModel.TickSide(model, 1, 0f, advanceFundsLocally: false);
+            WarSideState side = model.GetOrCreateSideState(1);
+            float gross = side.Economy.IncomePerMin / WarEconomyModel.TreasuryShare(
+                WarCategoryProduction.ComputeShare(side.Production, WarProductionCategory.Economy));
+            TestRunner.Assert(side.Economy.IncomePerMin > 0f && side.Economy.IncomePerMin < gross, "only part of the gross income is paid");
+            TestRunner.AssertNear(0f, side.Economy.UpkeepPerMin, 1e-5f, "no upkeep is shown");
+            TestRunner.AssertNear(side.Economy.IncomePerMin, side.Economy.NetCashflowPerMin, 1e-5f, "net is what comes in");
+        });
+
         TestRunner.Run("A hunt contract marks the launcher that gave itself away, else only the sector it hits", () =>
         {
             WarContract Hunt(float x, float z)
