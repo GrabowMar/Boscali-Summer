@@ -46,6 +46,8 @@ internal static class PlayerSpawnPriorityPatch
                 return;
 
             __instance.ServerObjectManager.Destroy(occupant.gameObject);
+            // It is only gone at the end of the frame; LandingPadSpawnPatch must not count it.
+            UnitRegistry.allAircraft.Remove(occupant);
             __instance.Networkavailable = true;
         }
         catch (Exception error)

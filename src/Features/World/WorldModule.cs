@@ -39,6 +39,8 @@ internal sealed class WorldModule : FeatureModule
         typeof(TaxiCornerPatch),
         typeof(TakeoffDirectionPatch),
         typeof(TaxiQueuePatch),
+        typeof(LandingSpotTakenPatch),
+        typeof(LandingPadSpawnPatch),
         typeof(MapTaxiRunwayExitPatch),
         typeof(MapGridPatch),
         typeof(MapFreeCameraDivePatch),
