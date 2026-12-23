@@ -300,7 +300,6 @@ internal sealed class KaijuBrain
         Building node = go.GetComponent<Building>();
         node.NetworkHQ = hq;
         node.NetworkUniqueName = KaijuBody.NodePrefix + gen + ":" + i;
-        // shortcut: 0.35 stopped syncing Unit.unitName, so only the host shows this label; send it over NetHub if clients need it.
         node.unitName = "KAIJU " + spot.Name;
         spawner.ServerObjectManager.Spawn(go.GetComponent<Mirage.NetworkIdentity>());
 

@@ -237,6 +237,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
             WalkPlayback = (byte)Mathf.Clamp(Mathf.RoundToInt(body.WalkPlayback * 100f), 0, 255),
             X = p.x, Y = p.y, Z = p.z, Yaw = body.Yaw,
             Elapsed = Time.time - body.ActionStart, AimX = aim.x, AimY = aim.y, AimZ = aim.z, HasAim = body.HasAim,
+            Destroyed = body.DestroyedMask,
         };
     }
 
@@ -254,6 +255,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
             if (remote != null) Destroy(remote.gameObject);
             remote = KaijuBody.Create(s.Gen, at, s.Yaw);
             if (remote == null) return;
+            remote.MarkDestroyed(s.Destroyed);
             remote.Smooth = true;
             lastAction = KaijuNet.Gone;
             if (s.Action == (byte)KaijuAction.Rise) SpookAudio.Play(SpookAudio.Wake, 1f);
