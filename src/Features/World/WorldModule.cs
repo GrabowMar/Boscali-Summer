@@ -52,6 +52,7 @@ internal sealed class WorldModule : FeatureModule
         typeof(ParkedAircraftPatch),
         typeof(CloudSeekerPatch),
         typeof(RainRadarPatch),
+        typeof(SkyReflectionPatch),
     };
 
     private static string Entry(MapEntry entry) => entry.Manifest.prefabName + ":" + entry.Hash + "." + MapLayoutVersion;
