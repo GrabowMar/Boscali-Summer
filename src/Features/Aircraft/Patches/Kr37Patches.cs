@@ -346,8 +346,8 @@ internal static class Kr37StatusInitializePatch
     }
 }
 
-// With no part tiles the display switches itself off 10 s after spawn, which strands queued audio callouts. Keep it up after a
-// failure report, as stock does after the first part damage (DisplayDamage).
+// The display switches itself off 10 s after spawn, which strands queued audio callouts, and a failure inside an engine
+// need not damage any part. Bring it up on a failure report, as stock does after the first part damage (DisplayDamage).
 [HarmonyPatch(typeof(StatusDisplay), nameof(StatusDisplay.StatusDisplay_OnReportDamage))]
 internal static class Kr37StatusReportPatch
 {
@@ -356,7 +356,7 @@ internal static class Kr37StatusReportPatch
     {
         try
         {
-            if (__instance.statusDisplays.Count == 0 && Kr37Template.Is(__instance.aircraft)) __instance.DisplayDamage();
+            if (Kr37Template.Is(__instance.aircraft)) __instance.DisplayDamage();
         }
         catch (Exception e)
         {

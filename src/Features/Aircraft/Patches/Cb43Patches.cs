@@ -120,7 +120,7 @@ internal static class Cb43StatusReportPatch
     {
         try
         {
-            if (__instance != null && __instance.statusDisplays.Count == 0 && Cb43Template.Is(__instance.aircraft))
+            if (__instance != null && Cb43Template.Is(__instance.aircraft))
                 __instance.DisplayDamage();
         }
         catch (Exception e)

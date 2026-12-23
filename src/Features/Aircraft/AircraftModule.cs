@@ -201,6 +201,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Kr37WeaponStationFirePatch),
                 typeof(Kr37MissileFixedUpdatePatch),
                 typeof(Kr37StatusInitializePatch),
+                typeof(PartDamageMarksPatch),
                 typeof(Kr37StatusReportPatch),
 
                 // HX-42 Lingfeng

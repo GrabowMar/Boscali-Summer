@@ -374,7 +374,7 @@ internal static class Rh68StatusReportPatch
     {
         try
         {
-            if (__instance != null && __instance.statusDisplays.Count == 0 && Rh68PatchHelpers.IsRh68(__instance.aircraft))
+            if (__instance != null && Rh68PatchHelpers.IsRh68(__instance.aircraft))
                 __instance.DisplayDamage();
         }
         catch (Exception ex)
