@@ -1,5 +1,70 @@
 # Changelog
 
+## 0.3.0.1 — Nuclear Option 0.35 second test pre-release
+
+**Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** This is the second test pre-release for 0.35. It is much bigger than the first one and much of it is freshly merged: expect rough edges, and it will not load on 0.34.
+
+### New aircraft
+
+- **CB-43 Petrel** — heavy swing-wing bomber with three internal bays.
+- **CH-56 Condor** — tandem-rotor heavy skycrane that carries mission pods.
+- **HX-42 Lingfeng** — forward-swept stealth fighter with a sealed cockpit.
+- **RH-68 Sparrowhawk** — hybrid-electric stealth attack tiltrotor.
+- **FS-76 Black Kite** — faceted stealth fighter with internal bays.
+- **Palaglider** — a slow paramotor trike for sightseeing. The pilot can jump off, fly a wingsuit, open a canopy and walk away. Players only.
+- Every aircraft of the mod now shares one standard for interiors, damage, lights, hit shapes and engine sound. The **Skylark** and **Nightjar** have new cockpits, the **Shearwater** a new flight deck, and the **Groza** a railgun and a laser.
+
+### New aircraft screen
+
+- The whole aircraft and loadout menu is remade in the style of the MFD. It opens one page at a time and leaves the aircraft in full view: drag to turn it (not inside a ship), use the wheel to zoom. Click the open page's tab again to put the page away. The weapon stations are still along the bottom, the airfield is on top and **Fly** is in the bottom right corner.
+- **Aircraft:** search by name or number, filter by role, sort by price, rank, speed, payload or stealth, and star your favourites. Point at an aircraft to compare it with the one on the apron. Aircraft that stand at another airfield say which one, with a button that takes you there.
+- **Weapons:** click a station to see what fits on it, sorted by purpose, with pictures, prices and weights. Point at a store to compare it with the fitted one. A line shows where the station is on the aircraft, and stores you cannot have yet say why.
+- **Livery:** every livery is shown as a picture of your own aircraft, from four sides.
+- **Airfield:** a map with all airfields and a close-up of each of yours. You keep your aircraft and its setup when you move.
+- **Setups and tuning:** ten saved setups for each aircraft, the game's own ready-made loadouts, undo and redo, and four ready-made tuning kits. The menu opens on your last aircraft with its last setup, also after you restart the game.
+- The new screen is on by default. To turn it off, switch off **New aircraft screen** under **SET > THIS PILOT > PANELS > HANGAR**. To see the game's own menu just this once, click **Classic** in the top right corner; **New menu** above its Back button returns.
+
+### Maps and world
+
+- **Marisol Islands**, **Ashkara**, **Tassara** and **Hvitsund** are redrawn, with clear water, views below the sea and country beyond the border. Hvitsund is bigger and has an aircraft tunnel.
+- **Clause Nine** — a new map: open sea and one ship, with rooms to walk through, things to use aboard and a deck to fly from.
+- **Christmas anomaly** on the <kbd>F7</kbd> page: chase the sleigh, then fight on foot at the North Pole.
+- Clouds are reworked and cost less. Lights glow in cloud only for real flames. All smoke, the game's own too, uses one new volumetric look.
+- Contrails are rewritten to run on the GPU: each trail segment is written once and the shader ages, drifts, sinks and spreads it, so every contrail in view is one draw call at almost no CPU cost. Trails form only in cold, high air (moist air from about 7.5 km, dry air from about 9 km), stay short in dry air and persist and spread under overcast. They show twin wingtip-vortex tubes that pinch and merge as they age, are lit by the sun like the clouds (bright on the sun side, blue-grey in their own shadow), drift with the wind, and hide behind the cloud deck when seen from below. Fixes trails that zig-zagged, twisted, popped when humidity changed, or vanished when many aircraft flew at once.
+- Aircraft vapour is rebuilt as one batched condensation field: a humidity-driven transonic vapour cloud, wingtip vortex ropes and over-wing sheets that also work for AI, remote and pilot-less aircraft.
+- Weather separates snow from rain for rainbows and runway spray, wing vapour respects dry air, dust wakes skip disabled aircraft, and airfield lights no longer build hidden geometry in daylight.
+
+### War, OPS and wing
+
+- **Bigger ground war:** larger armies that drive in columns, a new AI general and clearer orders. Loading a save no longer brings in a second army.
+- **AI pilots** fly by tier, from Novice to Legend, and keep formation under an air commander.
+- **OPS from the cockpit:** select an enemy vehicle, building or ship and tap <kbd>U</kbd> to see which mission your FOB can send there. Tap again for the next one, or hold to send it. OPS may also offer it by radio: answer YES to arm it and YES again to send it. Your kills earn Operation Points, half as much again inside one of your side's running missions. Kills by your FOB's own vehicles pay you score and money and count for your contracts.
+- **OPS missions you can plan around:** a mission shows the time to impact from the moment its truck sets off, and the HUD, map and AR marker follow it until the last round. Rounds in the air land even if the battery is lost. Fortification now decides how much of a FOB a barrage destroys, and a FOB warns its owner of an incoming barrage or guided round.
+- **OPS fixes:** the war no longer drafts FOB trucks and guards for its own battles, trucks no longer stall on the way to their firing point, and founding a FOB, joining a game with finished FOBs and an open OPS page cost far less frame time.
+- **SKYWELL** is reworked: the drone does all the fuelling, and the C-75 carries the kit as hold cargo.
+- **ARES live editor (untested):** as host, press <kbd>Ctrl</kbd> + <kbd>Y</kbd> for a free camera over the battle, where you can pick, move and edit units.
+
+### Cockpit, HUD and sound
+
+- **QoL — separate speedbrake:** enable **SEPARATE SPEEDBRAKE** under **SET > THIS PILOT > HUD > FLIGHT AIDS** to hold the real speedbrake/split surfaces with **SPEEDBRAKE KEY**, the **QoL > SpeedbrakeHotas** button, or both controller triggers while keeping the throttle wherever it is; throttle 0 no longer opens the speedbrake when enabled.
+- **New pilots:** Boscali and Primeva each have their own pilot, with a closed full-face helmet and a sleek flight suit in their side's look. You see yours in the cockpit, and everyone's through the canopy and after an ejection.
+- HUD warnings stay clear of the compass, and **Mission Control** is smaller, calmer and quieter.
+- Nine new instrumental radio songs.
+
+### Fixes
+
+- Works around two crashes in the game's own engine: one while a map loads, one while a frame is drawn.
+- Field repairs reach every player. Ships placed from ARES stay where you put them. The CH-56 rotor gauge reads correctly.
+
+### Known issues
+
+- The ARES live editor has never been run in the game, and the newest aircraft, cockpit, HUD and cloud changes have only had light testing.
+- The FS-76 and the Palaglider have not been tested in multiplayer. The FS-76's weapon release and landing are untested too.
+- Some wing radio and Tassara prologue lines still play as text only.
+- Multiplayer is experimental. Everyone in the lobby needs **0.3.0.1**.
+
+Replace `BoscaliSummer.dll` with the release download. Players joining the same multiplayer lobby should all use **0.3.0.1**.
+
 ## 0.3.0.0 — Nuclear Option 0.35 test pre-release
 
 **Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** This is a test pre-release of the 0.35 port, not the finished 0.35 update: expect rough edges, and it will not load on 0.34.
@@ -13,30 +78,12 @@
 - Vanguard's Remora, Manta and Saker drones fly as a Hammerhead-derived airframe while a player holds their link.
 - Multiplayer parity fixes: client handlers bind when the client starts, parked ground vehicles keep the host's pose, and late joins spawn correctly.
 
-### New aircraft screen
-
-- The whole aircraft and loadout menu is remade in the style of the MFD. It opens one page at a time and leaves the aircraft in full view: drag to turn it (not inside a ship), use the wheel to zoom. Click the open page's tab again to put the page away. The weapon stations are still along the bottom, the airfield is on top and **Fly** is in the bottom right corner.
-- **Aircraft:** search by name or number, filter by role, sort by price, rank, speed, payload or stealth, and star your favourites. Point at an aircraft to compare it with the one on the apron. Aircraft that stand at another airfield say which one, with a button that takes you there.
-- **Weapons:** click a station to see what fits on it, sorted by purpose, with pictures, prices and weights. Point at a store to compare it with the fitted one. A line shows where the station is on the aircraft, and stores you cannot have yet say why.
-- **Livery:** every livery is shown as a picture of your own aircraft, from four sides.
-- **Airfield:** a map with all airfields and a close-up of each of yours. You keep your aircraft and its setup when you move.
-- **Setups and tuning:** ten saved setups for each aircraft, the game's own ready-made loadouts, undo and redo, and four ready-made tuning kits. The menu opens on your last aircraft with its last setup, also after you restart the game.
-- The new screen is on by default. To turn it off, switch off **New aircraft screen** under **SET > THIS PILOT > PANELS > HANGAR**. To see the game's own menu just this once, click **Classic** in the top right corner; **New menu** above its Back button returns.
-
 ### Also new since 0.2.17.5
 
-- Contrails are rewritten to run on the GPU: each trail segment is written once and the shader ages, drifts, sinks and spreads it, so every contrail in view is one draw call at almost no CPU cost. Trails form only in cold, high air (moist air from about 7.5 km, dry air from about 9 km), stay short in dry air and persist and spread under overcast. They show twin wingtip-vortex tubes that pinch and merge as they age, are lit by the sun like the clouds (bright on the sun side, blue-grey in their own shadow), drift with the wind, and hide behind the cloud deck when seen from below. Fixes trails that zig-zagged, twisted, popped when humidity changed, or vanished when many aircraft flew at once.
-- Aircraft vapour is rebuilt as one batched condensation field: a humidity-driven transonic vapour cloud, wingtip vortex ropes and over-wing sheets that also work for AI, remote and pilot-less aircraft.
-- Weather separates snow from rain for rainbows and runway spray, wing vapour respects dry air, dust wakes skip disabled aircraft, and airfield lights no longer build hidden geometry in daylight.
 - Vanguard 2.0 equipment, including new electronic-warfare, drone, ordnance and utility systems, plus Fenrir and Hadrian updates.
 - New ground vehicles and a reworked **HUD**, **MFD** panels (lighter and more stable), **Mission Control**, politics and resource plants, and weather, sea and cloud polish.
-- **OPS from the cockpit:** select an enemy vehicle, building or ship and tap <kbd>U</kbd> to see which mission your FOB can send there. Tap again for the next one, or hold to send it. OPS may also offer it by radio: answer YES to arm it and YES again to send it. Your kills earn Operation Points, half as much again inside one of your side's running missions. Kills by your FOB's own vehicles pay you score and money and count for your contracts.
-- **OPS missions you can plan around:** a mission shows the time to impact from the moment its truck sets off, and the HUD, map and AR marker follow it until the last round. Rounds in the air land even if the battery is lost. Fortification now decides how much of a FOB a barrage destroys, and a FOB warns its owner of an incoming barrage or guided round.
-- **OPS fixes:** the war no longer drafts FOB trucks and guards for its own battles, trucks no longer stall on the way to their firing point, and founding a FOB, joining a game with finished FOBs and an open OPS page cost far less frame time.
 - The **Glaive-2D** swarm dispenser replaces the earlier Glaive models; aircraft and Vanguard meshes were optimized and the atlas maps reworked.
 - **Map generator:** grid-plan cities with functional trunk roads separated from decorative streets, richer ground cover, rock and farmland masks, and all four maps re-baked with zero audit findings.
-- **QoL — separate speedbrake:** enable **SEPARATE SPEEDBRAKE** under **SET > THIS PILOT > HUD > FLIGHT AIDS** to hold the real speedbrake/split surfaces with **SPEEDBRAKE KEY**, the **QoL > SpeedbrakeHotas** button, or both controller triggers while keeping the throttle wherever it is; throttle 0 no longer opens the speedbrake when enabled.
-- **New pilots:** Boscali and Primeva each have their own pilot, with a closed full-face helmet and a sleek flight suit in their side's look. You see yours in the cockpit, and everyone's through the canopy and after an ejection.
 - **Polish and fixes:** aircraft/Vanguard 0.35 capacitance and recharge-rate fixes, proxy-fuse handling, collision-mask fixes and Glaive mini-drone terminal steering; Encyclopedia, Weather, Str and Drone MFD performance fixes.
 
 ### Known issues
