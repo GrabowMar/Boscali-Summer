@@ -628,10 +628,11 @@ internal sealed partial class WarGeneralAi
         for (int i = 0; i < model.Groups.Count; i++)
         {
             BattleGroup g = model.Groups[i];
-            if (g.Side != side || g.IsAutoAdopted) continue;
+            if (g.Side != side) continue;
+            // Only a player's order sets a stance, and a stance order alone leaves a staff group the staff's.
             g.Stance = WarGroupStance.Balanced;
             // The staff never calls a garrison out of a town of ours: from the reserve it can.
-            if (g.Mission == WarGroupMission.Garrison && WarAttackRules.IsCombat(g.Template))
+            if (!g.IsAutoAdopted && g.Mission == WarGroupMission.Garrison && WarAttackRules.IsCombat(g.Template))
                 Order(g, WarGroupMission.Reserve, 0, -1, g.TargetZoneId);
         }
     }

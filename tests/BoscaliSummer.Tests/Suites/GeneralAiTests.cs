@@ -268,12 +268,13 @@ internal static class GeneralAiTests
             (garrison.IsAutoAdopted, mute.IsAutoAdopted, post.IsAutoAdopted) = (false, false, true);
             (garrison.Mission, garrison.FrontId, garrison.FrontSlotIndex, garrison.TargetZoneId) = (WarGroupMission.Garrison, 0, -1, 1);
             (post.Mission, post.FrontId, post.FrontSlotIndex, post.TargetZoneId) = (WarGroupMission.Garrison, 0, -1, 1);
-            mute.Stance = WarGroupStance.HoldFire;
+            mute.Stance = post.Stance = WarGroupStance.HoldFire;
             war.Pass(3f);
             war.Staff.SetPlayerSeated(1, false);
             war.Pass(3f);
             TestRunner.Assert(garrison.Mission != WarGroupMission.Garrison, "the garrison is the staff's again");
             TestRunner.AssertEqual(WarGroupStance.Balanced, mute.Stance, "fire is free");
+            TestRunner.AssertEqual(WarGroupStance.Balanced, post.Stance, "also for a group that stayed the staff's");
             TestRunner.AssertEqual(WarGroupMission.Garrison, post.Mission, "a mission's own garrison stays");
         });
 
