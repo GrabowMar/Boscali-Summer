@@ -1124,6 +1124,11 @@ internal sealed partial class WarSpineService
         int totalPts = Math.Max(1, prod.TotalPoints());
         bool isPrimeva = IsPrimevaFaction(side, hq);
         WarBrigadeCatalog.ComputeGroupDeficits(model, side, groupDeficitScratch, isPrimeva);
+        // What is already in stock covers part of the gap: build only the rest.
+        for (int c = (int)WarProductionCategory.ArmorMech; c <= (int)WarProductionCategory.SamSupport; c++)
+            foreach (UnitDefinition def in buckets[c])
+                if (!string.IsNullOrEmpty(def.jsonKey) && groupDeficitScratch.TryGetValue(def.jsonKey, out int need))
+                    groupDeficitScratch[def.jsonKey] = need - hq.GetUnitSupply(def);
 
         for (int c = (int)WarProductionCategory.LightAir; c <= (int)WarProductionCategory.SamSupport; c++)
         {
@@ -1147,6 +1152,8 @@ internal sealed partial class WarSpineService
 
                 prod.Progress[c] -= cycleSeconds;
                 hq.AddSupplyUnit(target, 1);
+                if (!string.IsNullOrEmpty(target.jsonKey) && groupDeficitScratch.TryGetValue(target.jsonKey, out int missing))
+                    groupDeficitScratch[target.jsonKey] = missing - 1;
                 deliveries++;
             }
         }
