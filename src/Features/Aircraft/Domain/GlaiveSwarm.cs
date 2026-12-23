@@ -6,9 +6,11 @@ internal static class GlaiveSwarm
 {
     internal const string Name = "Glaive";
     internal const string Description =
-        "Launch at a surface contact or a marked landing zone. The Glaive opens over the mark and releases 32 mini-drones. " +
-        "They split up among nearby hostile surface units and switch targets if a lock is lost. Each drone is fragile and deals light damage.";
+        "Launch at a surface contact or a marked landing zone; with neither, the mark is 3 km ahead. The Glaive opens over " +
+        "the mark and releases 32 mini-drones. They split up among nearby hostile surface units and switch targets if a lock " +
+        "is lost. Each drone is fragile and deals light damage.";
 
+    internal const float FallbackRange = 3000f;
     internal const int Count = 32;
     internal const float OpenSeconds = .45f, Interval = .06f, Lifetime = 20f;
     internal const float SearchRadius = 850f, ReleaseRadius = 240f;
