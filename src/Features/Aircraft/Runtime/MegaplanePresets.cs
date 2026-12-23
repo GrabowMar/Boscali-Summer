@@ -13,7 +13,8 @@ internal enum MegaplaneRole : byte
 {
     Cargo = 0,
     Carrier = 1,
-    Destroyer = 2
+    Destroyer = 2,
+    Awacs = 3
 }
 
 internal enum MegaplaneFighterKit : byte
@@ -24,7 +25,7 @@ internal enum MegaplaneFighterKit : byte
 }
 
 // Selectable KY-44 Groza role presets inside the native LoadoutSelector, as copies of its own station dropdowns.
-// Selecting a role applies its curated armament and hides the other gun/pylon rows. All 11 native
+// Selecting a role applies its curated armament and hides the other gun/pylon rows. All 12 native
 // WeaponSelectors stay alive so native cost, mass, and sync work.
 internal static class MegaplanePresets
 {
@@ -45,6 +46,7 @@ internal static class MegaplanePresets
     private static readonly int[] CarrierEditable =
     {
         MegaplaneStores.BaySlot,
+        MegaplaneStores.CargoSlot,
         MegaplaneStores.DroneBaySlot,
         MegaplaneStores.VlsAftSlot,
         MegaplaneStores.TenderSlot,
@@ -56,6 +58,15 @@ internal static class MegaplanePresets
         MegaplaneStores.VlsForwardSlot,
         MegaplaneStores.VlsAftSlot,
         MegaplaneStores.Inboard,
+        MegaplaneStores.DroneBaySlot,
+    };
+
+    private static readonly int[] AwacsEditable =
+    {
+        MegaplaneStores.RadarSlot,
+        MegaplaneStores.Inboard,
+        MegaplaneStores.BaySlot,
+        MegaplaneStores.TenderSlot,
     };
 
     private static Action<LoadoutSelector, bool> BuildUpdateWeaponsDelegate()
@@ -90,6 +101,7 @@ internal static class MegaplanePresets
     {
         if (weapons != null && weapons.Count > MegaplaneStores.BaySlot)
         {
+            if (weapons.Count > MegaplaneStores.RadarSlot && weapons[MegaplaneStores.RadarSlot] != null) return MegaplaneRole.Awacs;
             WeaponMount bay = weapons[MegaplaneStores.BaySlot];
             if (bay != null && bay.jsonKey != null)
             {
@@ -97,7 +109,9 @@ internal static class MegaplanePresets
                 if (bay.jsonKey.StartsWith(MegaplaneOutfits.KeyPrefix + "Bay_", StringComparison.Ordinal))
                     return MegaplaneRole.Carrier;
             }
-            bool hasCargo = weapons.Count > MegaplaneStores.CargoSlot && weapons[MegaplaneStores.CargoSlot] != null;
+            WeaponMount hold = weapons[MegaplaneStores.CargoSlot];
+            if (MegaplaneOutfits.IsOutfit(hold)) return MegaplaneRole.Carrier;
+            bool hasCargo = hold != null;
             bool hasBothVls = weapons.Count > MegaplaneStores.VlsAftSlot &&
                 weapons[MegaplaneStores.VlsForwardSlot] != null && weapons[MegaplaneStores.VlsAftSlot] != null;
             if (!hasCargo && hasBothVls) return MegaplaneRole.Destroyer;
@@ -117,7 +131,7 @@ internal static class MegaplanePresets
     private static MegaplaneRole SavedRole()
     {
         int raw = MegaplaneSettings.Current != null ? MegaplaneSettings.Current.DefaultPreset.Value : 0;
-        return (MegaplaneRole)Mathf.Clamp(raw, 0, 2);
+        return (MegaplaneRole)Mathf.Clamp(raw, 0, 3);
     }
 
     private static void SaveRole(MegaplaneRole role)
@@ -130,6 +144,7 @@ internal static class MegaplanePresets
     {
         MegaplaneRole.Carrier => CarrierEditable,
         MegaplaneRole.Destroyer => DestroyerEditable,
+        MegaplaneRole.Awacs => AwacsEditable,
         _ => CargoEditable,
     };
 
@@ -159,7 +174,7 @@ internal static class MegaplanePresets
         holder.transform.SetParent(strip, false);
 
         (GameObject cell, TMP_Dropdown role) = CloneCell(weaponSelectors[0], holder.transform, strip, StripObjectName,
-            "PRESET", "Cargo", "Carrier", "Destroyer");
+            "PRESET", "Cargo", "Carrier", "Destroyer", "AWACS");
         (GameObject kitCell, TMP_Dropdown kit) = CloneCell(weaponSelectors[0], holder.transform, strip, StripObjectName + "_Kit",
             "FIGHTER FIT", FighterKitLabel(MegaplaneFighterKit.Standard), FighterKitLabel(MegaplaneFighterKit.Cap),
             FighterKitLabel(MegaplaneFighterKit.Strike));

@@ -10,6 +10,16 @@ A new gunship, a missile submarine, a drone truck, a remade Fuzzball, autosave, 
 - **Fathom class submarine** — a new ship for the mission editor and ARES. She dives by herself where the sea is deep enough, cannot be seen there, and fires ten Piledriver ballistic missiles from under water once a mission has escalated far enough for strategic strikes. Hit her and she has to come up.
 - **DLV-2 Sokolnik** — a six-axle truck with one sealed launch box. It holds one **Hammerhead**, one **Manta**, two **Sakers** or four **Remoras**. Take control of the truck, stop on open ground and pick **LAUNCH** in the unit menu. You start in the dark: the box rises, the seal opens and you leave on rails, then you fly the drone. **LOAD** changes the drone; an empty box takes two minutes to refill. Call one to your FOB in **OPS**, or place it like any other ground vehicle.
 
+### KY-44 Groza, overhauled
+
+- **Bigger and new inside:** 279 m long. The hold, the stern air deck, the fighter bay and the gun halls are rebuilt with real frames, rails, hoists and lamps that light the rooms.
+- **Command bridge:** behind the pilots eleven crew sit at their desks and two more stand at a live map table. White lamps by day, amber strips at night, red light and a horn when missiles come in or the ship is hit. Tap **V** to look from the commander's chair, deck control, the belly gun or the ramp while you keep flying; hold it for the quick map.
+- **Stern air deck:** two more fighters ride in the tail. A crane carries each one over a floor hatch and lowers it through the belly. To come home, a fighter flies onto a car on rails behind the open ramp, and the car pulls it in. You can call one home from up to 25 km away.
+- **Unload on the ground:** parked, she lowers the ramp to the runway and her vehicles roll down it and drive clear. In the air they still leave under parachutes.
+- **AWACS Groza:** a new role with a 34 m radar on the back. Its operator also sees ships and moving vehicles on the map.
+- **More weapons in the wing cells:** eight AGM-68 or AAM-36, six AShM-300 or glide bombs, four cruise missiles, ARAD-116 or bunker busters, or two ballistic or boost-glide missiles in each cell. The strike pylons take anti-ship missiles, radar decoys, gliding torpedoes and blackout bombs, the outer ones jammers and self-defence pods.
+- **Landing gear** on twenty legs that come down in a wave, hull windows that shine after dusk, and a lighter far view.
+
 ### Aircraft
 
 - **New cockpits:** the **KR-37 Rosomakha** and **CH-56 Condor** have new flight decks, and in the Condor you see your pilot's arms and legs. The **HX-42 Lingfeng** has large, easy-to-read screens and a new surround view.

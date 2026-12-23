@@ -634,7 +634,7 @@ internal sealed class MegaplaneWingBay : MonoBehaviour
 {
     internal const string HardpointPrefix = "Hardpoint_WingBay_";
     internal const float DoorHold = 4f;
-    private const float RailDelay = 1.15f, RailLength = 6.4f, RailSpeed = 9f;
+    private const float RailDelay = 1.15f, RailLength = 6.4f, RailSpeed = 9f, RackDrop = .9f;
     [SerializeField] private Transform[] points;
     private Aircraft aircraft;
     private WeaponManager manager;
@@ -689,15 +689,20 @@ internal sealed class MegaplaneWingBay : MonoBehaviour
         for (int i = 0; i < points.Length; i++)
         {
             if (points[i] == null) continue;
-            foreach (MountedMissile round in points[i].GetComponentsInChildren<MountedMissile>(true))
+            MountedMissile[] rounds = points[i].GetComponentsInChildren<MountedMissile>(true);
+            // A many-round rack hangs clear of the cell's own shoe and empties from its lowest row up, one round a cell in turn.
+            if (rounds.Length > 2) rounds[0].transform.parent.localPosition = RackDrop * Vector3.down;
+            Array.Sort(rounds, (a, b) => a.transform.localPosition.y.CompareTo(b.transform.localPosition.y));
+            for (int k = 0; k < rounds.Length; k++)
             {
+                MountedMissile round = rounds[k];
                 round.railDirection = MountedMissile.RailDirection.Down;
                 round.railDelay = RailDelay;
                 round.railLength = RailLength;
                 round.railSpeed = RailSpeed;
 
                 round.bayDoors = Array.Empty<BayDoor>();
-                round.priority = i;
+                round.priority = k * points.Length + i;
                 byRail.Add(round);
             }
         }

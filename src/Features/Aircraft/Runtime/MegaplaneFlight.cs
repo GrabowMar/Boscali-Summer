@@ -28,6 +28,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
     private MegaplaneNoseFan[] noseFans;
     private Transform[] liftDoors, liftVanes, liftGlows;
     private Quaternion[] doorRest, vaneRest;
+    private float doorsAt = -1f;
     private MegaplaneDamage damage;
     private MegaplaneReactor reactor;
     private bool holding;
@@ -115,8 +116,12 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         bool on = aircraft.NetworkgearDeployed && !aircraft.disabled && LiftBanks > 0;
         Lift = Mathf.MoveTowards(Lift, on ? 1f : 0f, LiftSpool * Time.deltaTime);
         float open = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(Lift * 3f));
-        for (int i = 0; i < liftDoors.Length; i++) if (liftDoors[i] != null) liftDoors[i].localRotation = doorRest[i] * Quaternion.AngleAxis(DoorOpen * open, Vector3.right);
-        for (int i = 0; i < liftVanes.Length; i++) if (liftVanes[i] != null) liftVanes[i].localRotation = vaneRest[i] * Quaternion.AngleAxis(VaneOpen * open, Vector3.right);
+        if (open != doorsAt)
+        {
+            doorsAt = open;
+            for (int i = 0; i < liftDoors.Length; i++) if (liftDoors[i] != null) liftDoors[i].localRotation = doorRest[i] * Quaternion.AngleAxis(DoorOpen * open, Vector3.right);
+            for (int i = 0; i < liftVanes.Length; i++) if (liftVanes[i] != null) liftVanes[i].localRotation = vaneRest[i] * Quaternion.AngleAxis(VaneOpen * open, Vector3.right);
+        }
 
         Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
         ForwardSpeed = Vector3.Dot(rb.linearVelocity, forward);
@@ -255,14 +260,19 @@ internal sealed class MegaplaneFlight : MonoBehaviour
     private static float Sway(float seed) => (Mathf.PerlinNoise(Time.time * .07f + seed, seed * 3.1f) - .5f) * 2f;
 }
 
+// Every leg rides straight up into its well as one rigid piece (nomodkit mods/boscalisummer/aircraft/megaplane/tools/gear.py):
+// the doors open, then the legs come down in a wave from the nose aft.
 internal sealed class MegaplaneGear : MonoBehaviour
 {
-    private const float LegRate = 1f / 9f, DoorRate = 1f / 3f;
+    private const float LegRate = 1f / 9f, DoorRate = 1f / 3f, Stroke = 5.47f;
+    private const float Wave = .4f;   // the last leg starts this share of the whole time after the first
     private Aircraft aircraft;
     private Transform[] legs, doors;
-    private Quaternion[] legRest, doorRest;
-    private float[] legSign, doorSign;
-    private bool initialized;
+    private Vector3[] legDown, doorAxis;
+    private float[] legStart, doorSign;
+    private Quaternion[] doorRest;
+    private Renderer[] behindDoors;
+    private bool posed;
 
     internal float Leg { get; private set; }
     internal float Door { get; private set; }
@@ -271,28 +281,39 @@ internal sealed class MegaplaneGear : MonoBehaviour
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
-        var legList = new List<Transform>(4);
-        var doorList = new List<Transform>(4);
+        var legList = new List<Transform>(20);
+        var doorList = new List<Transform>(8);
+        var hidden = new List<Renderer>(64);
         foreach (Transform t in GetComponentsInChildren<Transform>(true))
         {
             if (t.name.StartsWith("Gear_")) legList.Add(t);
-            else if (t.name.StartsWith("GearDoor_") && (t.name.EndsWith("_L") || t.name.EndsWith("_R"))) doorList.Add(t);
+            else if (t.name.StartsWith("GearDoor_")) doorList.Add(t);
+            else if (!t.name.StartsWith("GearWell_")) continue;
+            if (!t.name.StartsWith("GearDoor_")) hidden.AddRange(t.GetComponentsInChildren<Renderer>(true));
         }
         legs = legList.ToArray();
         doors = doorList.ToArray();
-        legRest = new Quaternion[legs.Length];
-        legSign = new float[legs.Length];
+        behindDoors = hidden.ToArray();
+        legDown = new Vector3[legs.Length];
+        legStart = new float[legs.Length];
+        float fore = float.MinValue, aft = float.MaxValue;
         for (int i = 0; i < legs.Length; i++)
         {
-            legRest[i] = legs[i].localRotation;
-            legSign[i] = legs[i].name.EndsWith("_Aft") ? 1f : -1f;
+            legDown[i] = legs[i].localPosition;
+            legStart[i] = transform.InverseTransformPoint(legs[i].position).z;
+            fore = Mathf.Max(fore, legStart[i]);
+            aft = Mathf.Min(aft, legStart[i]);
         }
+        for (int i = 0; i < legs.Length; i++) legStart[i] = Wave * Mathf.InverseLerp(fore, aft, legStart[i]);
         doorRest = new Quaternion[doors.Length];
+        doorAxis = new Vector3[doors.Length];
         doorSign = new float[doors.Length];
         for (int i = 0; i < doors.Length; i++)
         {
             doorRest[i] = doors[i].localRotation;
-            doorSign[i] = doors[i].name.EndsWith("_L") ? -1f : 1f;
+            doorAxis[i] = MegaplaneSurfaces.Hinge(doors[i], Vector3.forward);
+            // GearDoor_<row><O or I>_<side>: outer leaves drop outboard, inner ones towards the keel.
+            doorSign[i] = (doors[i].name.EndsWith("_L") ? -1f : 1f) * (doors[i].name.Contains("I_") ? -1f : 1f);
         }
     }
 
@@ -300,13 +321,9 @@ internal sealed class MegaplaneGear : MonoBehaviour
     {
         if (aircraft == null || legs.Length == 0) return;
         bool down = aircraft.NetworkgearDeployed;
-        if (!initialized)
-        {
-            Leg = Door = down ? 1f : 0f;
-            initialized = true;
-        }
-        float dt = Time.deltaTime;
-        if (down)
+        float leg = Leg, door = Door, dt = Time.deltaTime;
+        if (!posed) Leg = Door = down ? 1f : 0f;
+        else if (down)
         {
             Door = Mathf.MoveTowards(Door, 1f, DoorRate * dt);
             if (Door >= 1f) Leg = Mathf.MoveTowards(Leg, 1f, LegRate * dt);
@@ -316,12 +333,16 @@ internal sealed class MegaplaneGear : MonoBehaviour
             Leg = Mathf.MoveTowards(Leg, 0f, LegRate * dt);
             if (Leg <= 0f) Door = Mathf.MoveTowards(Door, 0f, DoorRate * dt);
         }
-        float stow = 90f * (1f - Mathf.SmoothStep(0f, 1f, Leg));
+        if (posed && leg == Leg && door == Door) return;
+        bool shut = Door <= 0f;
+        if (!posed || shut != door <= 0f)
+            foreach (Renderer r in behindDoors) if (r != null) r.forceRenderingOff = shut;
+        posed = true;
         for (int i = 0; i < legs.Length; i++)
-            if (legs[i] != null) legs[i].localRotation = legRest[i] * Quaternion.AngleAxis(legSign[i] * stow, Vector3.right);
+            if (legs[i] != null) legs[i].localPosition = legDown[i] + Vector3.up * (Stroke * (1f - Mathf.SmoothStep(0f, 1f, (Leg - legStart[i]) / (1f - Wave))));
         float open = 90f * Mathf.SmoothStep(0f, 1f, Door);
         for (int i = 0; i < doors.Length; i++)
-            if (doors[i] != null) doors[i].localRotation = doorRest[i] * Quaternion.AngleAxis(doorSign[i] * open, Vector3.forward);
+            if (doors[i] != null) doors[i].localRotation = doorRest[i] * Quaternion.AngleAxis(doorSign[i] * open, doorAxis[i]);
     }
 }
 
@@ -347,21 +368,21 @@ internal sealed class MegaplaneSurfaces : MonoBehaviour
         {
             string n = t.name;
             float side = n.EndsWith("_L") ? -1f : n.EndsWith("_R") ? 1f : 0f;
-            if (n.StartsWith("Aileron_")) ailerons.Add((t, t.localRotation, Hinge(t), side));
-            else if (n.StartsWith("Spoilers_") || n.StartsWith("Spoiler_")) spoilers.Add((t, t.localRotation, Hinge(t), side));
+            if (n.StartsWith("Aileron_")) ailerons.Add((t, t.localRotation, Hinge(t, Vector3.right), side));
+            else if (n.StartsWith("Spoilers_") || n.StartsWith("Spoiler_")) spoilers.Add((t, t.localRotation, Hinge(t, Vector3.right), side));
             else if (n.StartsWith("Rudder_")) rudders.Add((t, t.localRotation, side));
-            else if (n.StartsWith("Flap_Inner_")) flapsInner.Add((t, t.localRotation, Hinge(t)));
-            else if (n.StartsWith("Flap_Outer_")) flapsOuter.Add((t, t.localRotation, Hinge(t)));
+            else if (n.StartsWith("Flap_Inner_")) flapsInner.Add((t, t.localRotation, Hinge(t, Vector3.right)));
+            else if (n.StartsWith("Flap_Outer_")) flapsOuter.Add((t, t.localRotation, Hinge(t, Vector3.right)));
             else if (n == "Elevator") elevators.Add((t, t.localRotation, 1f));
             else continue;
             actuatorOwners.Add(t, t.GetComponentInParent<AeroPart>(true));
         }
     }
 
-    private static Vector3 Hinge(Transform surface)
+    internal static Vector3 Hinge(Transform surface, Vector3 straight)
     {
         Transform marker = surface.Find("Axis_" + surface.name);
-        return marker != null && marker.localPosition.sqrMagnitude > .0001f ? marker.localPosition.normalized : Vector3.right;
+        return marker != null && marker.localPosition.sqrMagnitude > .0001f ? marker.localPosition.normalized : straight;
     }
 
     private void Update()

@@ -51,10 +51,10 @@ internal sealed partial class MegaplaneDamage : MonoBehaviour
 
     // Ground impact: terrain contacts reach only the root body (not a critical part), so the simulating peer kills explicitly.
     private static readonly (string mesh, Vector3 point)[] Keel = {
-        ("Fuselage_Center", new Vector3(0, -11.8f, 0)), ("Fuselage_Forward", new Vector3(0, -11.8f, 37)),
-        ("Fuselage_Aft", new Vector3(0, -10, -35)), ("Fuselage_TailCone", new Vector3(0, 6, -88)),
+        ("Fuselage_Center", new Vector3(0, -11.8f, 0)), ("Fuselage_Forward", new Vector3(0, -11.8f, 37)), ("Fuselage_Cockpit", new Vector3(0, -12.5f, 84)),
+        ("Fuselage_Aft", new Vector3(0, -10, -46.2f)), ("Fuselage_TailCone", new Vector3(0, 6, -99.2f)),
         ("Wing_Tip_L", new Vector3(-167, 6, -51)), ("Wing_Tip_R", new Vector3(167, 6, -51)),
-        ("Boom_L", new Vector3(-30, 10, -114)), ("Boom_R", new Vector3(30, 10, -114)),
+        ("Boom_L", new Vector3(-30, 10, -125.2f)), ("Boom_R", new Vector3(30, 10, -125.2f)),
         ("Pod_L1", new Vector3(-30, -13.2f, 20)), ("Pod_R1", new Vector3(30, -13.2f, 20)),
         ("Pod_L2", new Vector3(-53, -12.2f, 13)), ("Pod_R2", new Vector3(53, -12.2f, 13)),
         ("Pod_L3", new Vector3(-111, -5.8f, -15)), ("Pod_R3", new Vector3(111, -5.8f, -15)),
@@ -875,7 +875,7 @@ internal struct MegaplaneAskMessage
 
 internal static class MegaplaneWire
 {
-    public const byte ProtocolVersion = 10;
+    public const byte ProtocolVersion = 11;
 
     internal const byte DropVerb = 0, RecallVerb = 1, InitialDamageVerb = 2, WaveOffVerb = 3;
     internal const byte SelectRailVerb = 4, DeselectRailVerb = 5;
@@ -884,6 +884,11 @@ internal static class MegaplaneWire
     internal const byte RailAutoVerb = 11, RailDeployVerb = 12, RailStowVerb = 13;
     internal const byte RailgunIndex = 2, ReactorIndex = 3, OperationsIndex = 4, OperationsLastIndex = 5;
     internal const byte FireModeIndex = 6, RailModeIndex = 7;
+    internal const byte SternStateIndex = 8, SternOperationsIndex = 10, LastIndex = 11;
+
+    // The bay's four berths: state and phase of the belly cells, then of the stern berths.
+    internal static byte StateIndex(int slot) => (byte)(slot < MegaplaneBay.Cells ? slot : SternStateIndex + slot - MegaplaneBay.Cells);
+    internal static byte PhaseIndex(int slot) => (byte)(slot < MegaplaneBay.Cells ? OperationsIndex + slot : SternOperationsIndex + slot - MegaplaneBay.Cells);
 
     public static void WriteState(NetworkWriter w, MegaplaneStateMessage v)
     {
@@ -904,12 +909,12 @@ internal static class MegaplaneWire
         {
             ReactorIndex => MegaplaneReactor.Spent,
             RailgunIndex => 1,
-            OperationsIndex or OperationsLastIndex => (int)FighterBayPhase.Stowing,
+            OperationsIndex or OperationsLastIndex or SternOperationsIndex or LastIndex => (int)FighterBayPhase.Stowing,
             FireModeIndex => (int)GrozaFireMode.HoldFire,
             RailModeIndex => (int)GrozaRailMode.Stow,
             _ => 4,
         };
-        if (m.Index > RailModeIndex || m.Value > max) m.Protocol = 0;
+        if (m.Index > LastIndex || m.Value > max) m.Protocol = 0;
         return m;
     }
 
@@ -1007,15 +1012,16 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         if (GameAccess.IsServer() || message.Protocol != MegaplaneWire.ProtocolVersion) return;
         var unit = new PersistentID { Id = message.Unit };
         if (!unit.TryGetUnit(out Unit u) || !(u is Aircraft carrier)) return;
-        if (message.Index <= 1 && carrier.TryGetComponent(out MegaplaneBay bay)) bay.RemoteState(message.Index, message.Value);
-        else if (message.Index == MegaplaneWire.RailgunIndex && carrier.TryGetComponent(out MegaplaneBellyGun gun)) gun.RemoteWant(message.Value != 0);
+        for (int slot = 0; slot < MegaplaneBay.Count; slot++)
+        {
+            if (message.Index == MegaplaneWire.StateIndex(slot) && carrier.TryGetComponent(out MegaplaneBay bay)) bay.RemoteState(slot, message.Value);
+            else if (message.Index == MegaplaneWire.PhaseIndex(slot) && carrier.TryGetComponent(out MegaplaneBayOperations operations)) operations.Remote(slot, message.Value);
+        }
+        if (message.Index == MegaplaneWire.RailgunIndex && carrier.TryGetComponent(out MegaplaneBellyGun gun)) gun.RemoteWant(message.Value != 0);
         else if (message.Index == MegaplaneWire.ReactorIndex)
         {
             if (carrier.TryGetComponent<MegaplaneReactor>(out var reactor)) reactor.RemoteState(message.Value);
         }
-        else if (message.Index >= MegaplaneWire.OperationsIndex && message.Index <= MegaplaneWire.OperationsLastIndex &&
-            carrier.TryGetComponent(out MegaplaneBayOperations operations))
-            operations.Remote(message.Index - MegaplaneWire.OperationsIndex, message.Value);
         else if (message.Index == MegaplaneWire.FireModeIndex && carrier.TryGetComponent(out MegaplaneFireControl fcFire))
             fcFire.RemoteFireMode(message.Value);
         else if (message.Index == MegaplaneWire.RailModeIndex && carrier.TryGetComponent(out MegaplaneFireControl fcRail))
@@ -1104,8 +1110,8 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             if (bay == null || bay.Carrier == null || !bay.Carrier.persistentID.IsValid) continue;
             uint unit = bay.Carrier.persistentID.Id;
             if (bay.TryGetComponent(out MegaplaneBayOperations operations)) operations.SendTo(player, bay);
-            if (bay.State[0] != 0) SendTo(player, unit, 0, (byte)bay.State[0]);
-            if (bay.State[1] != 0) SendTo(player, unit, 1, (byte)bay.State[1]);
+            for (int slot = 0; slot < MegaplaneBay.Count; slot++)
+                if (bay.State[slot] != 0) SendTo(player, unit, MegaplaneWire.StateIndex(slot), (byte)bay.State[slot]);
         }
         for (int i = 0; i < bellyGuns.Count; i++)
         {
@@ -1161,10 +1167,9 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         {
             if (bay == null || bay.Carrier == null || !bay.Carrier.persistentID.IsValid) continue;
             if (bay.TryGetComponent(out MegaplaneBayOperations operations)) operations.Publish(bay, refresh);
-            if (!refresh || (bay.State[0] == 0 && bay.State[1] == 0)) continue;
+            if (!refresh || Array.TrueForAll(bay.State, state => state == 0)) continue;
             uint unit = bay.Carrier.persistentID.Id;
-            Broadcast(unit, 0, (byte)bay.State[0]);
-            Broadcast(unit, 1, (byte)bay.State[1]);
+            for (int slot = 0; slot < MegaplaneBay.Count; slot++) Broadcast(unit, MegaplaneWire.StateIndex(slot), (byte)bay.State[slot]);
         }
         if (!refresh) return;
         foreach (MegaplaneBellyGun gun in bellyGuns)

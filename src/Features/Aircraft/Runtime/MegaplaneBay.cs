@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using BepInEx.Configuration;
+using Cysharp.Threading.Tasks;
 using Mirage;
 using NuclearOption.MissionEditorScripts;
 using NuclearOption.SavedMission;
@@ -13,7 +14,7 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 
 internal static class MegaplaneBayTemplate
     {
-        internal static readonly string[] Slots = { "F", "A" };
+        internal static readonly string[] Slots = { "F", "A" }, SternSlots = { "S1", "S2" };
         private static readonly Regex Hidden = new Regex("gear|wheel|strut|lg_|tyre|tire|damage|destroy|broken|debris|pilot|ladder|chock", RegexOptions.IgnoreCase);
 
         // Parasite fighters the trapezes are fitted for (FS-12 Revoker, FS-20 Vortex); the loadout picks one per sortie.
@@ -36,8 +37,21 @@ internal static class MegaplaneBayTemplate
                 Fighters.Add(fighter);
                 foreach (string key in Slots)
                     if (nodes.TryGetValue("FighterSlot_" + key, out Transform slot)) Visual(fighter.unitPrefab, slot, fighter.jsonKey + "_" + key);
+                for (int i = 0; i < SternSlots.Length; i++)
+                {
+                    if (!nodes.TryGetValue("AirDeck_Line_" + (i + 1), out Transform crane)) continue;
+                    string name = "FighterSlot_" + SternSlots[i];
+                    if (!nodes.TryGetValue(name, out Transform berth))
+                    {
+                        berth = nodes[name] = new GameObject(name).transform;
+                        berth.SetParent(crane.parent, false);
+                        berth.localPosition = crane.localPosition;
+                    }
+                    Visual(fighter.unitPrefab, berth, fighter.jsonKey + "_" + SternSlots[i]);
+                }
             }
             if (Fighters.Count == 0) Debug.LogWarning("[Megaplane] no bay fighter found");
+            aircraft.gameObject.AddComponent<MegaplaneAirDeck>();
             aircraft.gameObject.AddComponent<MegaplaneBay>();
         }
 
@@ -206,14 +220,17 @@ internal static class MegaplaneBayTemplate
 
     internal sealed class MegaplaneBay : MonoBehaviour
     {
-        [SerializeField] internal string FighterKey;
+        // Berths 0 and 1 are the belly cells with their trapezes, 2 and 3 hang in the stern bay and go by the air deck.
+        internal const int Cells = 2, Count = 4;
+        [SerializeField] internal string FighterKey, SternKey;
         /// <summary>A joined carrier pilot's fighter fit; null uses the host's own choice.</summary>
         internal MegaplaneFighterKit? AskedKit;
         private const float DoorOpen = 100f;
         private const float DoorRate = 35f, ArmRate = 22f;
-        private const float DeckHoldTime = 1.25f, LaunchWait = 20f;
+        private const float DeckHoldTime = 1.25f, LaunchWait = 20f, SternLaunchWait = 45f;
         private const float FighterVisualRange = 240f;
-        private MeshFilter liner;
+        private MeshFilter liner, sternLiner;
+        private MegaplaneAirDeck airDeck;
         private Aircraft carrier;
         private int arrivingSlot = -1;
         private float deckSteadyTime, launchDeadline;
@@ -225,20 +242,20 @@ internal static class MegaplaneBayTemplate
         private Quaternion predictedDeckRotation;
         private Vector3 predictedDeckVelocity, positionCorrection, predictedTurnRate;
         private readonly List<(Transform t, Quaternion rest, float sign)> doors = new List<(Transform, Quaternion, float)>();
-        private readonly Transform[] arms = new Transform[2], yokes = new Transform[2], visuals = new Transform[2];
-        private readonly float[] armL = new float[2];
-        internal readonly float[] Arm = new float[2];
-        internal readonly int[] State = new int[2];
-        internal readonly float[] ReadyAt = new float[2];
-        internal readonly string[] SlotFighterKey = new string[2];
+        private readonly Transform[] arms = new Transform[Cells], yokes = new Transform[Cells], visuals = new Transform[Count];
+        private readonly float[] armL = new float[Cells];
+        internal readonly float[] Arm = new float[Cells];
+        internal readonly int[] State = new int[Count];
+        internal readonly float[] ReadyAt = new float[Count];
+        internal readonly string[] SlotFighterKey = new string[Count];
         internal const float RearmSeconds = 90f;
         private bool launchBothPending;
         internal Aircraft Carrier => carrier;
         internal float Door { get; private set; }
-        internal Aircraft[] Released { get; } = new Aircraft[2];
+        internal Aircraft[] Released { get; } = new Aircraft[Count];
         internal string DeckHoldReason => UnsafeDeckReason ?? (deckSteadyTime < DeckHoldTime ? "HOLD COURSE AND SPEED" : null);
         internal bool DeckReady => DeckHoldReason == null;
-        internal bool CanDrop => DeckReady && BayClearForLaunch && (LaunchReady(0) || LaunchReady(1));
+        internal bool CanDrop => DeckReady && BayClearForLaunch && NextReady() >= 0;
 
         private string UnsafeDeckReason
         {
@@ -328,23 +345,50 @@ internal static class MegaplaneBayTemplate
             return Mathf.Abs(delta) > .001f ? axis * (delta * Mathf.Deg2Rad / dt) : Vector3.zero;
         }
 
-        private bool BayClearForLaunch => State[0] != 1 && State[1] != 1 && State[0] < 3 && State[1] < 3;
+        private bool BayClearForLaunch
+        {
+            get
+            {
+                foreach (int state in State) if (state == 1 || state >= 3) return false;
+                return true;
+            }
+        }
+
+        private bool Launching
+        {
+            get
+            {
+                foreach (int state in State) if (state == 1) return true;
+                return false;
+            }
+        }
+
+        private int NextReady()
+        {
+            for (int i = 0; i < Count; i++) if (LaunchReady(i)) return i;
+            return -1;
+        }
+
+        internal bool Fitted(int slot) => slot < Cells ? FighterKey != null && arms[slot] != null && yokes[slot] != null : SternKey != null && airDeck != null;
         private bool LaunchReady(int slot) => State[slot] == 0 && Time.time >= ReadyAt[slot] && HasMount(slot);
-        internal bool HasMount(int slot) => arms[slot] != null && yokes[slot] != null && visuals[slot] != null &&
+        internal bool HasMount(int slot) => Fitted(slot) && visuals[slot] != null &&
             visuals[slot].IsChildOf(transform);
 
         internal bool CanRecall(int slot)
         {
             if (carrier == null || !carrier.IsServer || carrier.disabled || carrier.rb == null ||
-                State[0] == 1 || State[1] == 1 || State[slot] != 2 || !HasMount(slot)) return false;
+                Launching || State[slot] != 2 || !HasMount(slot)) return false;
             Aircraft fighter = Released[slot];
 
             return MegaplaneCapture.CanGuide(fighter) && fighter.NetworkHQ == carrier.NetworkHQ &&
-                !fighter.TryGetComponent(out MegaplaneCapture _);
+                !fighter.TryGetComponent(out MegaplaneCapture _) && !MegaplaneCapture.OutOfReach(this, fighter);
         }
 
-        // Every fitted fighter type per slot (BayFighter_<unit key>_<slot>); the loadout's BELLY BAY row picks one.
-        private readonly Dictionary<string, Transform>[] fleet = { new Dictionary<string, Transform>(), new Dictionary<string, Transform>() };
+        // Every fitted fighter type per slot (BayFighter_<unit key>_<slot>); the loadout's BELLY BAY and CARGO HOLD rows pick one each.
+        private readonly Dictionary<string, Transform>[] fleet =
+        {
+            new Dictionary<string, Transform>(), new Dictionary<string, Transform>(), new Dictionary<string, Transform>(), new Dictionary<string, Transform>(),
+        };
         private bool cached, configured;
 
         private void Cache()
@@ -359,16 +403,19 @@ internal static class MegaplaneBayTemplate
                 if (t.name.StartsWith("FighterDoor_"))
                     doors.Add((t, t.localRotation, t.name.EndsWith("_L") ? -1f : 1f));
             }
+            airDeck = GetComponent<MegaplaneAirDeck>();
             if (all.TryGetValue("FighterBay_Liner", out Transform hangar)) liner = hangar.GetComponent<MeshFilter>();
-            for (int i = 0; i < 2; i++)
+            if (all.TryGetValue("Hold_Liner", out Transform stern)) sternLiner = stern.GetComponent<MeshFilter>();
+            for (int i = 0; i < Count; i++)
             {
-                string k = MegaplaneBayTemplate.Slots[i];
-                all.TryGetValue("TrapezeArm_" + k, out arms[i]);
-                all.TryGetValue("TrapezeYoke_" + k, out yokes[i]);
+                string k = i < Cells ? MegaplaneBayTemplate.Slots[i] : MegaplaneBayTemplate.SternSlots[i - Cells];
                 string suffix = "_" + k;
                 foreach (KeyValuePair<string, Transform> kv in all)
                     if (kv.Key.StartsWith("BayFighter_") && kv.Key.EndsWith(suffix))
                         fleet[i][kv.Key.Substring("BayFighter_".Length, kv.Key.Length - "BayFighter_".Length - suffix.Length)] = kv.Value;
+                if (i >= Cells) continue;
+                all.TryGetValue("TrapezeArm_" + k, out arms[i]);
+                all.TryGetValue("TrapezeYoke_" + k, out yokes[i]);
                 armL[i] = arms[i] != null && yokes[i] != null ? Vector3.Distance(yokes[i].localPosition, arms[i].localPosition) : 9f;
             }
         }
@@ -376,43 +423,56 @@ internal static class MegaplaneBayTemplate
         private void Awake()
         {
             Cache();
-            if (!configured) Configure(null);
+            if (!configured)
+            {
+                Configure(null);
+                ConfigureStern(null);
+            }
             MegaplaneNet.Register(this);
         }
 
-        // Fits the trapezes with a pair of this fighter type, or empties the bay (null): an empty bay switches itself off.
-        internal void Configure(string fighterKey)
+        // Fits the trapezes, or the stern berths, with a pair of this fighter type, or empties them (null): an empty bay switches itself off.
+        internal void Configure(string fighterKey) => Fit(ref FighterKey, 0, Cells, fighterKey);
+
+        internal void ConfigureStern(string fighterKey) => Fit(ref SternKey, Cells, Count, fighterKey);
+
+        private void Fit(ref string fitted, int from, int to, string fighterKey)
         {
             Cache();
             configured = true;
-            if (FighterKey != null)
+            if (fitted != null)
             {
-                Door = 0f;
                 arrivingSlot = -1;
-                foreach ((Transform leaf, Quaternion rest, float _) in doors)
-                    if (leaf != null) leaf.localRotation = rest;
-                for (int i = 0; i < Arm.Length; i++)
+                if (from == 0)
+                {
+                    Door = 0f;
+                    foreach ((Transform leaf, Quaternion rest, float _) in doors)
+                        if (leaf != null) leaf.localRotation = rest;
+                }
+                for (int i = from; i < to; i++)
                 {
                     // This native refit supersedes any approach. Its loadout update carries the new bay state.
                     State[i] = 2;
                     if (Released[i] != null && Released[i].TryGetComponent(out MegaplaneCapture approach)) approach.Cancel();
                     Released[i] = null;
+                    if (i >= Cells) continue;
                     Arm[i] = 0f;
                     if (arms[i] == null || yokes[i] == null) continue;
                     arms[i].localRotation = Quaternion.identity;
                     yokes[i].localPosition = arms[i].localPosition + Vector3.back * armL[i];
                 }
             }
-            FighterKey = fighterKey != null && fleet[0].ContainsKey(fighterKey) ? fighterKey : null;
-            for (int i = 0; i < 2; i++)
+            fitted = fighterKey != null && fleet[from].ContainsKey(fighterKey) ? fighterKey : null;
+            for (int i = from; i < to; i++)
             {
                 foreach (Transform v in fleet[i].Values) if (v != null) v.gameObject.SetActive(false);
-                SlotFighterKey[i] = FighterKey;
-                visuals[i] = FighterKey != null && fleet[i].TryGetValue(FighterKey, out Transform fit) ? fit : null;
+                SlotFighterKey[i] = fitted;
+                visuals[i] = fitted != null && fleet[i].TryGetValue(fitted, out Transform fit) ? fit : null;
                 State[i] = visuals[i] != null ? 0 : 2;
                 ReadyAt[i] = 0f;
             }
-            enabled = FighterKey != null;
+            if (from == Cells && airDeck != null) airDeck.Stow();
+            enabled = FighterKey != null || SternKey != null;
             if (enabled) RefreshVisuals();
         }
 
@@ -428,12 +488,12 @@ internal static class MegaplaneBayTemplate
             State[slot] = value;
             RefreshVisuals();
             if (carrier != null && carrier.IsServer)
-                MegaplaneNet.Broadcast(carrier.persistentID.Id, slot, (byte)value);
+                MegaplaneNet.Broadcast(carrier.persistentID.Id, MegaplaneWire.StateIndex(slot), (byte)value);
         }
 
         internal void RemoteState(int slot, byte value)
         {
-            if (carrier != null && carrier.IsServer || slot < 0 || slot > 1 || value > 4) return;
+            if (carrier != null && carrier.IsServer || slot < 0 || slot >= Count || value > 4) return;
             if (State[slot] == value) return;
             State[slot] = value;
             RefreshVisuals();
@@ -445,24 +505,27 @@ internal static class MegaplaneBayTemplate
             CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
             Camera camera = cameras != null && cameras.mainCamera != null ? cameras.mainCamera : Camera.main;
             Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
-            bool canSeeBay = camera != null && (Door > .05f || liner != null && liner.sharedMesh != null &&
-                liner.sharedMesh.bounds.Contains(liner.transform.InverseTransformPoint(eye)));
+            bool canSeeBay = camera != null && (Door > .05f || Within(liner, eye));
+            bool canSeeStern = camera != null && (airDeck != null && airDeck.Open || Within(sternLiner, eye));
             for (int i = 0; i < visuals.Length; i++)
             {
                 Transform visual = visuals[i];
                 if (visual == null) continue;
-                bool visible = canSeeBay && State[i] != 2 && State[i] != 3 &&
+                bool visible = (i < Cells ? canSeeBay : canSeeStern) && State[i] != 2 && State[i] != 3 &&
                     (visual.position - eye).sqrMagnitude <= FighterVisualRange * FighterVisualRange;
                 if (visual.gameObject.activeSelf != visible) visual.gameObject.SetActive(visible);
             }
         }
 
+        private static bool Within(MeshFilter room, Vector3 eye) => room != null && room.sharedMesh != null &&
+            room.sharedMesh.bounds.Contains(room.transform.InverseTransformPoint(eye));
+
         internal bool Drop(int slot = -1)
         {
             if (carrier == null || !carrier.IsServer || !CanDrop) return false;
-            if (slot < 0) slot = LaunchReady(0) ? 0 : 1;
-            if (slot > 1 || !LaunchReady(slot)) return false;
-            launchDeadline = Time.time + LaunchWait;
+            if (slot < 0) slot = NextReady();
+            if (slot < 0 || slot >= Count || !LaunchReady(slot)) return false;
+            launchDeadline = Time.time + (slot < Cells ? LaunchWait : SternLaunchWait);
             SetSlot(slot, 1);
             return true;
         }
@@ -470,8 +533,8 @@ internal static class MegaplaneBayTemplate
         internal bool DropBoth()
         {
             if (carrier == null || !carrier.IsServer || !CanDrop) return false;
-            if (!Drop(LaunchReady(0) ? 0 : 1)) return false;
-            launchBothPending = LaunchReady(0) || LaunchReady(1);
+            if (!Drop()) return false;
+            launchBothPending = NextReady() >= 0;
             return true;
         }
 
@@ -512,31 +575,29 @@ internal static class MegaplaneBayTemplate
 
         internal int OpenDockSlots()
         {
-            if (carrier == null || !carrier.IsServer || carrier.disabled || carrier.rb == null || !enabled ||
-                State[0] == 1 || State[1] == 1) return 0;
+            if (carrier == null || !carrier.IsServer || carrier.disabled || carrier.rb == null || !enabled || Launching) return 0;
             int open = 0;
-            for (int i = 0; i < 2; i++)
-                if (State[i] == 2 && arms[i] != null && yokes[i] != null) open++;
+            for (int i = 0; i < Count; i++)
+                if (State[i] == 2 && Fitted(i)) open++;
             return open;
         }
 
         internal int FindDockSlot(Aircraft fighter)
         {
-            if (carrier == null || !carrier.IsServer || carrier.disabled || carrier.rb == null || !enabled ||
-                State[0] == 1 || State[1] == 1) return -1;
+            if (carrier == null || !carrier.IsServer || carrier.disabled || carrier.rb == null || !enabled || Launching) return -1;
             if (!MegaplaneCapture.CanGuide(fighter) || fighter.NetworkHQ != carrier.NetworkHQ ||
                 fighter.TryGetComponent(out MegaplaneCapture _)) return -1;
             string key = fighter.definition != null ? fighter.definition.jsonKey : null;
             if (string.IsNullOrEmpty(key)) return -1;
 
-            for (int i = 0; i < 2; i++)
-                if (State[i] == 2 && Released[i] == fighter && arms[i] != null && yokes[i] != null && fleet[i].ContainsKey(key))
+            for (int i = 0; i < Count; i++)
+                if (State[i] == 2 && Released[i] == fighter && Fitted(i) && fleet[i].ContainsKey(key))
                     return i;
-            for (int i = 0; i < 2; i++)
-                if (State[i] == 2 && (Released[i] == null || Released[i].disabled) && arms[i] != null && yokes[i] != null && fleet[i].ContainsKey(key))
+            for (int i = 0; i < Count; i++)
+                if (State[i] == 2 && (Released[i] == null || Released[i].disabled) && Fitted(i) && fleet[i].ContainsKey(key))
                     return i;
-            for (int i = 0; i < 2; i++)
-                if (State[i] == 2 && arms[i] != null && yokes[i] != null && fleet[i].ContainsKey(key))
+            for (int i = 0; i < Count; i++)
+                if (State[i] == 2 && Fitted(i) && fleet[i].ContainsKey(key))
                     return i;
             return -1;
         }
@@ -564,7 +625,7 @@ internal static class MegaplaneBayTemplate
         {
             launchBothPending = false;
             int n = 0;
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < Count; i++)
             {
                 if (!CanRecall(i) || !Released[i].gameObject.AddComponent<MegaplaneCapture>().Begin(this, i, false, returnToWingOnAbort: false)) continue;
                 SetSlot(i, 3);
@@ -586,16 +647,20 @@ internal static class MegaplaneBayTemplate
 
         private bool LaunchLaneClear(int slot)
         {
-            Aircraft fighter = Released[1 - slot];
-            return fighter == null || fighter.disabled || !fighter.TryGetComponent(out MegaplaneCapture departure) ||
-                !departure.Departing || departure.BelowLaunchLane;
+            for (int i = 0; i < Count; i++)
+            {
+                Aircraft fighter = Released[i];
+                if (i != slot && fighter != null && !fighter.disabled && fighter.TryGetComponent(out MegaplaneCapture departure) &&
+                    departure.Departing && !departure.BelowLaunchLane) return false;
+            }
+            return true;
         }
 
         internal Vector3 HookPoint(int slot) => visuals[slot].position;
 
         internal bool CanEnter(int slot)
         {
-            if (!DeckReady || Door < DoorOpen - .5f || Arm[slot] < 89.5f) return false;
+            if (!DeckReady || !(slot < Cells ? Door >= DoorOpen - .5f && Arm[slot] >= 89.5f : airDeck.Waiting(slot))) return false;
             if (arrivingSlot < 0) arrivingSlot = slot;
             return arrivingSlot == slot;
         }
@@ -656,37 +721,47 @@ internal static class MegaplaneBayTemplate
                 }
                 if (launchBothPending && CanDrop)
                 {
-                    int next = LaunchReady(0) ? 0 : LaunchReady(1) ? 1 : -1;
-                    if (next < 0) launchBothPending = false;
-                    else if (LaunchLaneClear(next))
+                    int next = NextReady();
+                    if (LaunchLaneClear(next))
                     {
-                        launchBothPending = false;
                         Drop(next);
+                        launchBothPending = NextReady() >= 0;
                     }
                 }
                 // Nobody presses the launch key on an AI carrier, so it scrambles once it has a hostile target.
                 if (carrier.Player == null && CanDrop && MegaplaneBayControls.HasHostileTarget(carrier)) DropBoth();
             }
-            bool busy = launchBothPending || State[0] == 1 || State[1] == 1 || State[0] >= 3 || State[1] >= 3 || Arm[0] > 0.5f || Arm[1] > 0.5f;
+            bool busy = launchBothPending && (LaunchReady(0) || LaunchReady(1)) || State[0] == 1 || State[1] == 1 || State[0] >= 3 || State[1] >= 3 || Arm[0] > 0.5f || Arm[1] > 0.5f;
             Door = Mathf.MoveTowards(Door, busy ? DoorOpen : 0f, DoorRate * dt);
             foreach ((Transform t, Quaternion rest, float sign) in doors) t.localRotation = rest * Quaternion.AngleAxis(sign * Door, Vector3.forward);
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < Cells; i++)
             {
-                if (arms[i] == null || yokes[i] == null) continue;
+                if (!Fitted(i)) continue;
                 float target = (State[i] == 1 || State[i] == 3) && Door >= DoorOpen - 0.5f ? 90f : 0f;
                 Arm[i] = Mathf.MoveTowards(Arm[i], target, ArmRate * dt);
                 Quaternion swing = Quaternion.AngleAxis(-Arm[i], Vector3.right);
                 arms[i].localRotation = swing;
                 yokes[i].localPosition = arms[i].localPosition + swing * (Vector3.back * armL[i]);
                 if (State[i] == 1 && Arm[i] >= 90f && carrier.IsServer && DeckReady && LaunchLaneClear(i)) Release(i);
-                if (State[i] == 4 && Arm[i] <= 0f && carrier.IsServer)
+                if (State[i] == 4 && Arm[i] <= 0f && carrier.IsServer) Rearm(i);
+            }
+            if (SternKey != null && airDeck != null && !carrier.disabled)
+            {
+                airDeck.Step(dt);
+                for (int i = Cells; i < Count && carrier.IsServer; i++)
                 {
-                    ReadyAt[i] = Time.time + RearmSeconds;
-                    ClearApproach(i);
-                    SetSlot(i, 0);
+                    if (State[i] == 1 && airDeck.Hanging(i) && DeckReady && LaunchLaneClear(i)) Release(i);
+                    else if (State[i] == 4 && airDeck.Stowed(i)) Rearm(i);
                 }
             }
             RefreshVisuals();
+        }
+
+        private void Rearm(int slot)
+        {
+            ReadyAt[slot] = Time.time + RearmSeconds;
+            ClearApproach(slot);
+            SetSlot(slot, 0);
         }
 
         private void Release(int i)
@@ -838,9 +913,11 @@ internal static class MegaplaneBayTemplate
     {
         private const int Marshal = 0, Lineup = 1, Rise = 2, Settle = 3, Clear = 4;
         private const float GateBack = 340f, GateBelow = 82f, Under = 29f;
-        private const float MaxRecoveryTime = 175f, DeckGraceTime = .85f;
+        // The stern car catches from behind: a level run in between the booms, over the cushions, then down on them.
+        private static readonly Vector3 SternRun = new Vector3(0f, 2.2f, -34f), SternOver = new Vector3(0f, .9f, 0f);
+        private const float MaxRecoveryTime = 400f, DeckGraceTime = .85f, Reach = 25000f;
         private MegaplaneBay bay;
-        private int slot;
+        private int slot, simplifiedFrame;
         private Aircraft self;
         private Pilot pilot;
         private DatalinkPilot datalink;
@@ -850,6 +927,7 @@ internal static class MegaplaneBayTemplate
         private float started, phaseStarted, settled, deckUnsteadyTime;
         private readonly List<(Collider Fighter, Collider Carrier)> ignoredColliders = new List<(Collider, Collider)>();
         internal int Phase { get; private set; }
+        private bool Stern => slot >= MegaplaneBay.Cells;
         internal bool Departing => launch && !finished;
         internal bool BelowLaunchLane => departed;
 
@@ -861,6 +939,10 @@ internal static class MegaplaneBayTemplate
 
         internal static bool CanGuide(Aircraft fighter) => fighter != null && fighter.rb != null && !fighter.rb.isKinematic &&
             fighter.IsServer && fighter.LocalSim && !fighter.disabled && fighter.Player == null;
+
+        // Too far off or too low to be flown home by datalink.
+        internal static bool OutOfReach(MegaplaneBay bay, Aircraft fighter) =>
+            fighter.radarAlt < 95f || bay.DeckLocal(fighter.rb.position).sqrMagnitude > Reach * Reach;
 
         internal bool Begin(MegaplaneBay owner, int index, bool departing, bool returnToWingOnAbort = false)
         {
@@ -936,7 +1018,7 @@ internal static class MegaplaneBayTemplate
             }
 
             float elapsed = Time.time - started;
-            if (self.radarAlt < 95f || (Phase == Marshal && (elapsed > MaxRecoveryTime || actual.sqrMagnitude > 15000f * 15000f)))
+            if (self.radarAlt < 95f || (Phase == Marshal && (elapsed > MaxRecoveryTime || OutOfReach(bay, self))))
             {
                 Cancel();
                 return;
@@ -945,37 +1027,37 @@ internal static class MegaplaneBayTemplate
             {
                 deckUnsteadyTime = bay.DeckReady ? 0f : deckUnsteadyTime + Time.fixedDeltaTime;
                 if (deckUnsteadyTime > DeckGraceTime || Time.time - phaseStarted > 45f ||
-                    (Phase >= Rise && new Vector2(actual.x - hook.x, actual.z - hook.z).sqrMagnitude > 7f * 7f))
+                    (Phase >= (Stern ? Settle : Rise) && new Vector2(actual.x - hook.x, actual.z - hook.z).sqrMagnitude > 7f * 7f))
                     ChangePhase(Clear);
             }
             else deckUnsteadyTime = 0f;
 
             // Keep bay/keel collisions suppressed during final rise, capture, and immediate wave-off exit.
-            bool needCorridor = Phase == Rise || Phase == Settle || (Phase == Clear && actual.y > hook.y - 25f);
+            bool needCorridor = Phase == Rise || Phase == Settle || (Phase == Clear && (Stern ? actual.z > hook.z - 40f : actual.y > hook.y - 25f));
             SetBayCollisionIgnored(needCorridor);
 
-            Vector3 gate = new Vector3(slot == 0 ? -84f : 84f, hook.y - GateBelow, -GateBack);
+            Vector3 gate = Stern ? new Vector3(0f, hook.y + SternRun.y, hook.z - GateBack) : new Vector3(slot == 0 ? -84f : 84f, hook.y - GateBelow, -GateBack);
             switch (Phase)
             {
                 case Marshal:
                     Vector3 aim = gate;
 
-                    if (actual.z > -145f && actual.z < 145f && Mathf.Abs(actual.x) < 180f && actual.y > -60f)
+                    if (actual.z > -156f && actual.z < 164f && Mathf.Abs(actual.x) < 180f && actual.y > -60f)
                         aim = new Vector3(Mathf.Sign(gate.x) * 190f, actual.y > 22f ? Mathf.Max(actual.y, 55f) : -76f, actual.z);
-                    Guide(body, aim - actual, .12f, 105f, 15f, false);
+                    Guide(body, aim - actual, .12f, Mathf.Clamp((aim - actual).magnitude * .04f, 105f, 220f), 15f, false);
                     if ((gate - actual).sqrMagnitude < 15f * 15f && relativeSpeedSquared < 12f * 12f &&
                         Quaternion.Angle(body.rotation, deckRotation) < 14f && bay.CanEnter(slot))
                         ChangePhase(Lineup);
                     break;
                 case Lineup:
-                    Vector3 under = hook - Vector3.up * Under - actual;
+                    Vector3 under = hook + (Stern ? SternRun : Vector3.down * Under) - actual;
                     Guide(body, under, .32f, 23f, 8f, true);
                     if (under.sqrMagnitude < 2.5f * 2.5f && relativeSpeedSquared < 4f * 4f &&
                         Quaternion.Angle(body.rotation, deckRotation) < 7f)
                         ChangePhase(Rise);
                     break;
                 case Rise:
-                    Vector3 rise = hook - Vector3.up * 1.3f - actual;
+                    Vector3 rise = hook + (Stern ? SternOver : Vector3.down * 1.3f) - actual;
                     Guide(body, rise, .65f, 3.8f, 3.2f, true);
                     if (rise.sqrMagnitude < 1.4f * 1.4f && relativeSpeedSquared < 2.6f * 2.6f)
                         ChangePhase(Settle);
@@ -997,11 +1079,11 @@ internal static class MegaplaneBayTemplate
                     }
                     break;
                 case Clear:
-                    Vector3 clear = actual.y > hook.y - 27f
+                    Vector3 clear = Stern ? (actual.z > hook.z - 60f ? new Vector3(0f, hook.y + SternRun.y, hook.z - 90f) : gate) : actual.y > hook.y - 27f
                         ? new Vector3(actual.x, hook.y - 38f, Mathf.Min(actual.z, hook.z - 10f))
                         : gate;
                     Guide(body, clear - actual, .32f, 29f, 8f, false);
-                    if (actual.y < hook.y - 34f && actual.z < -205f)
+                    if (Stern ? actual.z < hook.z - 115f : actual.y < hook.y - 34f && actual.z < -216f)
                     {
                         bay.ClearApproach(slot);
                         if (wavedOff || elapsed > MaxRecoveryTime) Cancel();
@@ -1015,10 +1097,10 @@ internal static class MegaplaneBayTemplate
         {
             departed |= actual.y <= launchPoint.y - 22f;
             SetBayCollisionIgnored(!departed);
-            float outboard = slot == 0 ? -60f : 60f;
-            Vector3 aim = launchPoint + (departed ? new Vector3(outboard, -42f, 195f) : new Vector3(0f, -30f, 12f));
+            float outboard = slot % 2 == 0 ? -60f : 60f;
+            Vector3 aim = launchPoint + (departed ? new Vector3(outboard, -42f, 226f) : new Vector3(0f, -30f, 12f));
             Guide(body, aim - actual, .45f, departed ? 39f : 12f, 9f, false);
-            if (departed && (actual.z > launchPoint.z + 150f || Time.time - started > 16f))
+            if (departed && (actual.z > launchPoint.z + 181f || Time.time - started > 17f))
             {
                 Aircraft launched = self;
                 Aircraft carrierAc = bay != null ? bay.Carrier : null;
@@ -1046,7 +1128,7 @@ internal static class MegaplaneBayTemplate
                     Collider cc = carrierColliders[c];
                     if (cc == null || !cc.enabled || cc.isTrigger) continue;
                     Vector3 local = carrierRoot.InverseTransformPoint(cc.bounds.center);
-                    if (Mathf.Abs(local.x) > 42f || local.y > 10f || Mathf.Abs(local.z) > 75f) continue;
+                    if (Mathf.Abs(local.x) > 42f || local.z > 106f || (Stern ? local.y > 26f || local.z < -142f : local.y > 10f || local.z < -86f)) continue;
                     for (int f = 0; f < fighterColliders.Count; f++)
                     {
                         Collider fc = fighterColliders[f];
@@ -1124,6 +1206,7 @@ internal static class MegaplaneBayTemplate
             guiding = true;
             wasComplex = !self.simplePhysics;
             if (wasComplex) self.SetSimplePhysics();
+            simplifiedFrame = Time.frameCount;
             relativeVelocity = Quaternion.Inverse(bay.DeckRotation) * (body.linearVelocity - bay.DeckVelocity(body.position));
             return true;
         }
@@ -1134,8 +1217,19 @@ internal static class MegaplaneBayTemplate
             if (!guiding) return;
             guiding = false;
             if (latched || !CanGuide(self)) return;
-            if (wasComplex && self.simplePhysics) self.SetComplexPhysics();
+            if (wasComplex && self.simplePhysics)
+            {
+                // The game removes a part's body at the end of the frame and cannot add a new one before that.
+                if (Time.frameCount > simplifiedFrame) self.SetComplexPhysics();
+                else ComplexNextFrame(self).Forget();
+            }
             if (pilot != null && !pilot.dead && pilot.currentState == datalink) pilot.SwitchState(previous);
+        }
+
+        private static async UniTask ComplexNextFrame(Aircraft fighter)
+        {
+            await UniTask.NextFrame();
+            if (CanGuide(fighter) && fighter.simplePhysics) fighter.SetComplexPhysics();
         }
 
         private sealed class DatalinkPilot : PilotBaseState
@@ -1162,7 +1256,7 @@ internal static class MegaplaneBayTemplate
 
 internal sealed class MegaplaneBayOperations : MonoBehaviour
 {
-    private readonly byte[] phases = { byte.MaxValue, byte.MaxValue };
+    private readonly byte[] phases = { byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue };
 
     internal FighterBayPhase Phase(MegaplaneBay bay, int slot)
     {
@@ -1216,7 +1310,7 @@ internal sealed class MegaplaneBayOperations : MonoBehaviour
             byte value = (byte)ReadHost(bay, slot);
             if (!refresh && phases[slot] == value) continue;
             phases[slot] = value;
-            MegaplaneNet.Broadcast(bay.Carrier.persistentID.Id, MegaplaneWire.OperationsIndex + slot, value);
+            MegaplaneNet.Broadcast(bay.Carrier.persistentID.Id, MegaplaneWire.PhaseIndex(slot), value);
         }
     }
 
@@ -1227,7 +1321,7 @@ internal sealed class MegaplaneBayOperations : MonoBehaviour
         {
             byte value = (byte)ReadHost(bay, slot);
             phases[slot] = value;
-            MegaplaneNet.SendTo(player, bay.Carrier.persistentID.Id, MegaplaneWire.OperationsIndex + slot, value);
+            MegaplaneNet.SendTo(player, bay.Carrier.persistentID.Id, MegaplaneWire.PhaseIndex(slot), value);
         }
     }
 }
@@ -1292,7 +1386,7 @@ internal static class MegaplaneBayControls
             _ => MegaplaneWire.WaveOffVerb,
         });
         if (!sent) Notice(HudTone.Caution, "BAY COMMAND UNAVAILABLE");
-        else if (action == CarrierBayAction.LaunchBoth) Notice(HudTone.Ready, "SCRAMBLING BOTH FIGHTERS");
+        else if (action == CarrierBayAction.LaunchBoth) Notice(HudTone.Ready, "SCRAMBLING ALL FIGHTERS");
         else if (action == CarrierBayAction.TaskTargets) Notice(HudTone.Info, "FIGHTERS TASKED TO TARGETS");
         else if (action == CarrierBayAction.WaveOff) Notice(HudTone.Info, "WAVE OFF REQUESTED");
         return sent;
@@ -1317,28 +1411,48 @@ internal static class MegaplaneBayControls
 
     internal static CarrierBayStatus Read(MegaplaneBay bay, MegaplaneBayOperations operations)
     {
-        FighterBayPhase front = operations.Phase(bay, 0), aft = operations.Phase(bay, 1);
-        bool approaching = Approaching(front) || Approaching(aft);
-        bool launching = front == FighterBayPhase.Launching || aft == FighterBayPhase.Launching;
-        bool cycle = launching ||
-            front == FighterBayPhase.Stowing || aft == FighterBayPhase.Stowing;
-        bool ready = front == FighterBayPhase.Ready || aft == FighterBayPhase.Ready;
-        bool bothReady = front == FighterBayPhase.Ready && aft == FighterBayPhase.Ready;
-        bool anyAirborne = front == FighterBayPhase.Airborne || aft == FighterBayPhase.Airborne;
+        int ready = 0;
+        bool approaching = false, launching = false, stowing = false, anyAirborne = false, recallable = false;
+        var slots = new System.Text.StringBuilder();
+        for (int i = 0; i < MegaplaneBay.Count; i++)
+        {
+            if (!bay.Fitted(i)) continue;
+            FighterBayPhase phase = operations.Phase(bay, i);
+            approaching |= Approaching(phase);
+            launching |= phase == FighterBayPhase.Launching;
+            stowing |= phase == FighterBayPhase.Stowing;
+            anyAirborne |= phase == FighterBayPhase.Airborne;
+            recallable |= bay.CanRecall(i);
+            if (phase == FighterBayPhase.Ready) ready++;
+            if (slots.Length > 0) slots.Append(" / ");
+            slots.Append(SlotName(i)).Append(' ').Append(SlotLabel(bay, i, phase));
+        }
+        bool cycle = launching || stowing;
         string launchBlocked = cycle || approaching ? "BAY CYCLE IN PROGRESS" : bay.DeckHoldReason;
         bool hasHostileTarget = HasHostileTarget(bay.Carrier);
         return new CarrierBayStatus
         {
-            Slots = "FWD " + SlotLabel(bay, 0, front) + " / AFT " + SlotLabel(bay, 1, aft),
-            LaunchBlocked = ready ? launchBlocked : "NO SERVICED FIGHTER",
-            LaunchBothBlocked = bothReady ? launchBlocked : ready ? "ONLY ONE FIGHTER READY" : "NO SERVICED FIGHTER",
+            Slots = slots.ToString(),
+            LaunchBlocked = ready > 0 ? launchBlocked : "NO SERVICED FIGHTER",
+            LaunchBothBlocked = ready > 1 ? launchBlocked : ready > 0 ? "ONLY ONE FIGHTER READY" : "NO SERVICED FIGHTER",
             RecallBlocked = launching ? "FIGHTER CLEARING BAY" :
-                !anyAirborne ||
-                (bay.Carrier.IsServer && !bay.CanRecall(0) && !bay.CanRecall(1)) ? "NO FIGHTERS TO RECALL" : null,
+                !anyAirborne ? "NO FIGHTERS TO RECALL" :
+                bay.Carrier.IsServer && !recallable ? "FIGHTERS OUT OF REACH" : null,
             WaveOffBlocked = approaching ? null : "NO ACTIVE APPROACH",
             TaskBlocked = !anyAirborne ? "NO AIRBORNE FIGHTER" : !hasHostileTarget ? "NO HOSTILE TARGET" : null,
         };
     }
+
+    // One line for a small cockpit page: F, A and the two stern berths, whichever are fitted.
+    internal static string Short(MegaplaneBay bay, MegaplaneBayOperations operations)
+    {
+        string text = "";
+        for (int i = 0; i < MegaplaneBay.Count; i++)
+            if (bay.Fitted(i)) text += (text.Length > 0 ? " " : "") + (i == 0 ? "F:" : i == 1 ? "A:" : i == 2 ? "S1:" : "S2:") + Label(operations.Phase(bay, i));
+        return text;
+    }
+
+    internal static string SlotName(int slot) => slot switch { 0 => "FWD", 1 => "AFT", 2 => "STERN 1", _ => "STERN 2" };
 
     internal static bool HasHostileTarget(Aircraft carrier)
     {

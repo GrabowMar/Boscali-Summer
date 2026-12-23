@@ -50,7 +50,7 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 - **KR-37 Rosomakha** — Two seats, short takeoffs, vertical landings.
 - **VS-4 Skylark** — Four lift fans let you hover in place.
 - **SV-78 Shearwater** — Lift off as a tiltrotor, then fold the rotors for jet cruise.
-- **KY-44 Groza** — Eight engines for hauling freight or serving as a flying carrier.
+- **KY-44 Groza** — Eight engines for hauling freight, or for serving as a flying carrier, destroyer or radar ship.
 - **CB-43 Petrel** — Heavy swing-wing bomber with three internal bays.
 - **CH-56 Condor** — Heavy skycrane that carries mission pods.
 - **HX-42 Lingfeng** — Forward-swept stealth fighter with a sealed cockpit.

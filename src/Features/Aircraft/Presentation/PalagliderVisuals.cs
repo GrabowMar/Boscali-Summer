@@ -149,7 +149,7 @@ internal static class PalagliderVisuals
     }
 
     // The mod's own cockpit body without the jet harness, on sixteen bones of its own, all side by side, so PalagliderRig can put each where it belongs.
-    private static SkinnedMeshRenderer Dress(Transform parent, Material suit, Mesh mesh)
+    internal static SkinnedMeshRenderer Dress(Transform parent, Material suit, Mesh mesh)
     {
         if (mesh == null) { ModLog.WarnOnce("Palaglider.Pilot", "no pilot body in the pack; the seat stays empty"); return null; }
         Transform root = Child("Palaglider_pilot", parent, Vector3.zero);

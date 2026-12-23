@@ -275,7 +275,7 @@ internal sealed class HangarWeaponsPage : HangarPage
 
         // The aircraft that are more than a set of pylons. Their own pickers do the work.
         configuration = Flow.Section(AvIcon.Settings, "Configuration");
-        rolesStrip = Flow.Add(AvSegmented.Strip(Flow.Content, new[] { "Cargo", "Carrier", "Destroyer" }, () => Model.Groza != null ? (int)Model.Groza.Role : -1,
+        rolesStrip = Flow.Add(AvSegmented.Strip(Flow.Content, new[] { "Cargo", "Carrier", "Destroyer", "AWACS" }, () => Model.Groza != null ? (int)Model.Groza.Role : -1,
             next => Model.Act(() => { if (Model.Groza != null) Model.Groza.SelectRole((MegaplaneRole)next, true); })));
         kitsStrip = Flow.Add(AvSegmented.Strip(Flow.Content, new[] { "Standard", "Air to air", "Strike" }, () => (int)MegaplanePresets.CurrentFighterKit,
             next => Model.Act(() =>

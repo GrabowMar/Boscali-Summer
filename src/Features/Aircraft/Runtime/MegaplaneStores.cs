@@ -17,15 +17,17 @@ internal static class MegaplaneStores
     internal const string GrozaTenderMount = "VG_Skywell_Groza", WingRemoraMount = "VG_Remora_GrozaWingBay";
     // The game's one cargo mount (a UnitCargo hold) and the hardpoint Build adds for it.
     private const string CargoMount = "UnitCargo", CargoHardpoint = "Hardpoint_Hold_Cargo";
-    private const string Remora = "VG_Remora_ARM1_single", Manta = "VG_Manta_Wing", Scythe = "AAM2_double", GunPod = "gunpod_20mm";
+    private const string Remora = "VG_Remora_ARM1_single", Manta = "VG_Manta_Wing", Scythe = "AAM2_double", GunPod = "gunpod_20mm", Jammer = "JammingPod1",
+        AntiShipRack = "AShM1_internalx6", CruiseRack = "CruiseMissile1_internalx4";
+    internal const string BigRadar = "Radar_CJ1";
     // Rows 0-5 keep their old meaning (saved loadouts and mission files list mounts by row); 6+ were appended.
     internal const int Inboard = 0, Outboard = 1, CargoSlot = 2, TenderSlot = 3, TroopSlot = 4, DroneBaySlot = 5,
-        BaySlot = 6, InboardAft = 7, OutboardAft = 8, VlsForwardSlot = 9, VlsAftSlot = 10, SlotCount = 11;
+        BaySlot = 6, InboardAft = 7, OutboardAft = 8, VlsForwardSlot = 9, VlsAftSlot = 10, RadarSlot = 11, SlotCount = 12;
     internal static string Summary { get; private set; } = "not built";
     internal const float DoorSeconds = 8f;
-    // The clear deck between the ramp hinge and the reactor bulkhead, and where its middle lies along the hull.
-    private static readonly Vector3 HoldSize = new Vector3(13f, 6f, 26.4f);
-    private const float HoldMiddle = -33.6f, HoldLimit = 300000f;
+    // The level deck between the slope down to the ramp hinge and the reactor's shield wall, and where its middle lies along the hull.
+    private static readonly Vector3 HoldSize = new Vector3(13f, 6f, 32f);
+    private const float HoldMiddle = -33.1f, HoldLimit = 400000f;
     private const float LaserCost = 40f, LaserMass = 60000f;
     private const float DoorHold = 25f;
     private static WeaponMount grozaTender, wingRemora;
@@ -39,11 +41,14 @@ internal static class MegaplaneStores
         "bomb_250_glide_double", "bomb_500_glide_single", "bomb_penetrator1_mount", "AAM4_single",
         // No new laser-guided stores: the Groza carries no designator.
         "AGM_heavy_triple", "AGM2_6Pod", "bomb_cluster1_single", "bomb_500_double", "bomb_250_triple", GunPod,
+        "AShM1_single", "AShM2_double", Jammer, "ECMPod1",
+        // The mod's own: radar decoys, the blackout bomb, the gliding torpedo.
+        "VG_MaldX_AGM_heavy_triple", "VG_Blackout_Single", "VG_Orca_AGM_heavy_triple",
     };
     private static readonly string[] EscortMounts =
     {
         Manta, Remora, Scythe, "AAM1_double", "AAM3_double", "AAM4_double",
-        "RocketPod1_single", "AGM1_single", GunPod,
+        "RocketPod1_single", "AGM1_single", GunPod, "AAM2_triple", Jammer, "ECMPod1", "VG_Aegis_Pod", "VG_AleX_Pod",
     };
     // Wing cells drop single rounds on a rail (MegaplaneWingBay.SetDropRails), so only MountedMissile stores fit:
     // no rocket pods or launchers, which would fire inside the closed cell.
@@ -51,6 +56,10 @@ internal static class MegaplaneStores
     {
         WingRemoraMount, "AGM_heavy_single", "ARM1_single", "bomb_500_single", "bomb_250_glide_double",
         "bomb_cluster1_single", "bomb_penetrator1_mount",
+        // The bombers' own racks: measured, each fits a cell of 8.8 x 5.7 x 3.6 m.
+        "AGM_heavy_internalx8", AntiShipRack, CruiseRack, "BallisticMissile1_internalx2",
+        "AAM4x8", "ARM1_internalx4", "bomb_500_glide_internalx6", "bomb_penetrator1_internalx4",
+        "VG_Blackout_Single", "VG_HawcX_BallisticMissile1_internalx2",
     };
 
     internal static WeaponMount Mount(Encyclopedia e, string key)
@@ -112,11 +121,11 @@ internal static class MegaplaneStores
         holdPoint.SetParent(holdPart.transform, false);
         holdPoint.SetPositionAndRotation(root.TransformPoint(new Vector3(0f, root.InverseTransformPoint(nodes["Hardpoint_Hold_C_1"].position).y, HoldMiddle)), root.rotation);
         nodes[CargoHardpoint] = holdPoint;
-        // Where the game's cargo screen puts the camera: over the ramp hinge, looking in.
+        // Where the game's cargo screen puts the camera: over the slope to the ramp, looking in.
         var holdView = new GameObject("HoldView").transform;
         holdView.SetParent(holdPoint, false);
-        holdView.localPosition = new Vector3(5.8f, 6.8f, -12.9f);
-        holdView.LookAt(holdPoint.TransformPoint(new Vector3(-1.5f, 1.2f, 2.5f)), root.up);
+        holdView.localPosition = new Vector3(6.4f, 7.6f, -21.5f);
+        holdView.LookAt(holdPoint.TransformPoint(new Vector3(-1.2f, .8f, 0f)), root.up);
         var doorGo = new GameObject("BS_HoldDoor");
         doorGo.transform.SetParent(holdPart.transform, false);
         doorGo.transform.SetPositionAndRotation(exit.position, aircraft.transform.rotation);
@@ -137,11 +146,14 @@ internal static class MegaplaneStores
             return list;
         }
 
+        // Vehicles and boxes, or two more fighters on the stern air deck: both fill the same room.
+        List<WeaponMount> holdOptions = Options(CargoMount);
+        holdOptions.AddRange(Outfits(MegaplaneOutfit.Stern));
         manager.hardpointSets = new[]
         {
             Set(nodes, "INBOARD STRIKE FWD", "Hardpoint_I_", Options(StrikeMounts), null, "_0"),
             Set(nodes, "OUTBOARD ESCORT FWD", "Hardpoint_O_", Options(EscortMounts), null, "_0"),
-            Set(nodes, "CARGO HOLD", CargoHardpoint, Options(CargoMount), door),
+            Set(nodes, "CARGO HOLD", CargoHardpoint, holdOptions, door),
             Set(nodes, "SKYWELL TENDER", "Hardpoint_Skywell", Mounted(grozaTender), null),
             Set(nodes, "PARATROOP STICK", "Hardpoint_Hold_C_1", Options(HaloMount), door),
             Set(nodes, "WING DRONE BAY", MegaplaneWingBay.HardpointPrefix, WingBay(e), null),
@@ -150,6 +162,7 @@ internal static class MegaplaneStores
             Set(nodes, "OUTBOARD ESCORT AFT", "Hardpoint_O_", Options(EscortMounts), null, "_3"),
             Set(nodes, "VLS FORWARD", Anchor(aircraft, nodes, "Hardpoint_VLS_F", "SiloMount_0"), Outfits(MegaplaneOutfit.VlsForward), null),
             Set(nodes, "VLS AFT", Anchor(aircraft, nodes, "Hardpoint_VLS_A", "SiloMount_2"), Outfits(MegaplaneOutfit.VlsAft), null),
+            Set(nodes, "CROWN RADAR", Anchor(aircraft, nodes, "Hardpoint_Radar", "Fuselage_Forward", new Vector3(0f, 11.2f, 58f)), Options(BigRadar, "Radome1"), null),
         };
 
         HardpointSet cargoRow = manager.hardpointSets[CargoSlot];
@@ -166,13 +179,13 @@ internal static class MegaplaneStores
             (Inboard, new[] { "AGM1_double", "AGM_heavy_single" }), (Outboard, new[] { Scythe }),
             (DroneBaySlot, new[] { WingRemoraMount, "ARM1_single" }), (VlsForwardSlot, vlsForward));
         Loadout carrier = Fit(manager,
-            (BaySlot, new[] { vortex, revoker }), (DroneBaySlot, new[] { WingRemoraMount, "ARM1_single" }), (TenderSlot, new[] { GrozaTenderMount }),
+            (BaySlot, new[] { vortex, revoker }), (CargoSlot, new[] { SternKey("Fighter1"), SternKey("SmallFighter1") }), (DroneBaySlot, new[] { WingRemoraMount, "ARM1_single" }), (TenderSlot, new[] { GrozaTenderMount }),
             (Inboard, new[] { Remora, "ARM1_double" }), (InboardAft, new[] { Remora, "AAM4_single" }),
             (Outboard, new[] { Manta, Scythe }), (OutboardAft, new[] { Manta, "AAM3_double", Scythe }), (VlsAftSlot, vlsAft));
         Loadout destroyer = Fit(manager,
             (BaySlot, new[] { railgun }), (Inboard, new[] { "AGM_heavy_triple", "AGM_heavy_single" }),
             (InboardAft, new[] { "AGM_heavy_triple", "bomb_500_glide_single", "AGM_heavy_single" }), (Outboard, new[] { "AAM4_double", Scythe }),
-            (OutboardAft, new[] { GunPod, "RocketPod1_single" }), (DroneBaySlot, new[] { "AGM_heavy_single" }),
+            (OutboardAft, new[] { GunPod, "RocketPod1_single" }), (DroneBaySlot, new[] { AntiShipRack, "AGM_heavy_single" }),
             (VlsForwardSlot, vlsForward), (VlsAftSlot, vlsAft));
         Loadout shield = Fit(manager,
             (BaySlot, new[] { BayKey(MegaplaneOutfit.Laser) }), (Inboard, new[] { "AAM4_single" }), (InboardAft, new[] { "AAM4_single" }),
@@ -181,18 +194,24 @@ internal static class MegaplaneStores
         Loadout arsenal = Fit(manager,
             (BaySlot, new[] { MegaplaneCruiseBank.Key }), (Inboard, new[] { "bomb_500_glide_single", "AGM_heavy_single" }),
             (InboardAft, new[] { "ARM1_double", "AGM_heavy_single" }), (Outboard, new[] { Scythe }), (OutboardAft, new[] { Scythe }),
-            (DroneBaySlot, new[] { "bomb_penetrator1_mount", "AGM_heavy_single" }), (VlsForwardSlot, vlsForward), (VlsAftSlot, JoinArrays(nl98, r9)));
+            (DroneBaySlot, new[] { CruiseRack, "bomb_penetrator1_mount", "AGM_heavy_single" }), (VlsForwardSlot, vlsForward), (VlsAftSlot, JoinArrays(nl98, r9)));
+        Loadout awacs = Fit(manager,
+            (RadarSlot, new[] { BigRadar, "Radome1" }), (Inboard, new[] { Jammer }), (InboardAft, new[] { "ARM1_double" }), (Outboard, new[] { "AAM4_double", Scythe }),
+            (OutboardAft, new[] { "AAM3_double", Scythe }), (DroneBaySlot, new[] { WingRemoraMount, "ARM1_single" }), (BaySlot, new[] { vortex, revoker }),
+            (TenderSlot, new[] { GrozaTenderMount }), (VlsAftSlot, vlsAft));
         invasion.mounts[CargoSlot] = Cargo(manager, "6x6_1_APC", "6x6_1_AA");
         parameters.DefaultPlayerLoadout = invasion;
-        parameters.StandardLoadouts = new[] // the first three are MegaplaneRole's, in its order
+        parameters.StandardLoadouts = new[] // the first four are MegaplaneRole's, in its order
         {
             new StandardLoadout { Name = "CARGO GROZA", loadout = Copy(invasion), FuelRatio = 1f },
             new StandardLoadout { Name = "CARRIER GROZA", loadout = carrier, FuelRatio = 1f },
             new StandardLoadout { Name = "DESTROYER GROZA", loadout = destroyer, FuelRatio = 1f },
+            new StandardLoadout { Name = "AWACS GROZA", loadout = awacs, FuelRatio = 1f },
             new StandardLoadout { Name = "SHIELD GROZA", loadout = shield, FuelRatio = 1f },
             new StandardLoadout { Name = "ARSENAL GROZA", loadout = arsenal, FuelRatio = 1f },
         };
         aircraft.gameObject.AddComponent<MegaplaneRamp>();
+        if (nodes.TryGetValue("Hardpoint_Radar", out Transform crown)) aircraft.gameObject.AddComponent<MegaplaneSurfaceRadar>().Bind(crown, nodes["CrownArray"].gameObject);
         var sb = new StringBuilder();
         for (int i = 0; i < manager.hardpointSets.Length; i++)
         {
@@ -221,19 +240,24 @@ internal static class MegaplaneStores
             if (type == null || type.jsonKey != "CargoJet1" || type.unitPrefab == null) continue;
             CargoRamp ramp = type.unitPrefab.GetComponentInChildren<CargoRamp>(true);
             if (ramp == null || ramp.doorAudioSource == null) return;
-            AudioSource stock = ramp.doorAudioSource, sound = door.gameObject.AddComponent<AudioSource>();
-            sound.playOnAwake = false;
-            sound.outputAudioMixerGroup = stock.outputAudioMixerGroup;
-            sound.volume = stock.volume;
-            sound.spatialBlend = stock.spatialBlend;
-            sound.rolloffMode = stock.rolloffMode;
-            sound.minDistance = 2f * stock.minDistance;
-            sound.maxDistance = 2f * stock.maxDistance;
-            door.doorAudioSource = sound;
+            door.doorAudioSource = CopySound(ramp.doorAudioSource, door.gameObject, 2f);
             door.openStartSound = ramp.openStartSound;
             door.closeStartSound = ramp.closeStartSound;
             return;
         }
+    }
+
+    internal static AudioSource CopySound(AudioSource stock, GameObject on, float reach)
+    {
+        AudioSource sound = on.AddComponent<AudioSource>();
+        sound.playOnAwake = false;
+        sound.outputAudioMixerGroup = stock.outputAudioMixerGroup;
+        sound.volume = stock.volume;
+        sound.spatialBlend = stock.spatialBlend;
+        sound.rolloffMode = stock.rolloffMode;
+        sound.minDistance = reach * stock.minDistance;
+        sound.maxDistance = reach * stock.maxDistance;
+        return sound;
     }
 
     private static string[] JoinArrays(string[] first, string[] second)
@@ -247,6 +271,7 @@ internal static class MegaplaneStores
     private static List<WeaponMount> Mounted(WeaponMount mount) => mount != null ? new List<WeaponMount> { mount } : new List<WeaponMount>();
 
     internal static string BayKey(string kind) => MegaplaneOutfits.KeyPrefix + "Bay_" + kind;
+    private static string SternKey(string kind) => MegaplaneOutfits.KeyPrefix + "Stern_" + kind;
     private static string VlsKey(string group, int kind) => kind < MegaplaneGuns.SiloKinds.Count
         ? MegaplaneOutfits.KeyPrefix + group + "_" + MegaplaneGuns.SiloKinds[kind].Kind : null;
     private static string[] Vls(int kind) => new[] { VlsKey(MegaplaneOutfit.VlsForward, kind), VlsKey(MegaplaneOutfit.VlsAft, kind) };
@@ -264,8 +289,12 @@ internal static class MegaplaneStores
     private static void BuildOutfits(Transform holder)
     {
         foreach (AircraftDefinition fighter in MegaplaneBayTemplate.Fighters)
+        {
             outfits.Add(MegaplaneOutfits.Marker(holder, BayKey(fighter.jsonKey), fighter.unitName + " x2 (parasite)", MegaplaneOutfit.Bay,
                 fighter.jsonKey, cost: 2f * fighter.value, mass: 2f * fighter.mass));
+            outfits.Add(MegaplaneOutfits.Marker(holder, SternKey(fighter.jsonKey), fighter.unitName + " x2 (stern air deck)", MegaplaneOutfit.Stern,
+                fighter.jsonKey, cost: 2f * fighter.value, mass: 2f * fighter.mass));
+        }
         if (MegaplaneGuns.Perun != null)
             outfits.Add(MegaplaneOutfits.Marker(holder, BayKey(MegaplaneOutfit.Railgun), MegaplaneGuns.Perun.weaponName + " railgun",
                 MegaplaneOutfit.Bay, MegaplaneOutfit.Railgun, MegaplaneGuns.Perun, MegaplaneGuns.RailRounds));
@@ -278,14 +307,14 @@ internal static class MegaplaneStores
                     info.weaponName + " VLS x" + 2 * rounds, group, kind, info, 2 * rounds));
     }
 
-    // A one-off hardpoint for an outfit row, on the section that holds the equipment it switches.
-    private static string Anchor(Aircraft aircraft, Dictionary<string, Transform> nodes, string name, string near)
+    // A one-off hardpoint for an outfit row, on the section that holds the equipment it switches, or at a point of the hull on it.
+    private static string Anchor(Aircraft aircraft, Dictionary<string, Transform> nodes, string name, string near, Vector3? hull = null)
     {
         if (!nodes.TryGetValue(near, out Transform at)) return name;
         UnitPart part = at.GetComponentInParent<UnitPart>(true);
         var anchor = new GameObject(name).transform;
         anchor.SetParent(part != null ? part.transform : aircraft.transform, false);
-        anchor.SetPositionAndRotation(at.position, aircraft.transform.rotation);
+        anchor.SetPositionAndRotation(hull.HasValue ? aircraft.transform.TransformPoint(hull.Value) : at.position, aircraft.transform.rotation);
         nodes[name] = anchor;
         return name;
     }
@@ -337,7 +366,7 @@ internal static class MegaplaneStores
         if (part == null) return;
         var anchor = new GameObject("Hardpoint_Skywell").transform;
         anchor.SetParent(part.transform, false);
-        anchor.SetPositionAndRotation(aircraft.transform.TransformPoint(new Vector3(0f, 3.41f, -81.95f)), aircraft.transform.rotation);
+        anchor.SetPositionAndRotation(aircraft.transform.TransformPoint(new Vector3(0f, 3.41f, -93.15f)), aircraft.transform.rotation);
         // The keel sits where the tail bumper was and takes its job.
         if (nodes.TryGetValue("TailBumper", out Transform bumper)) bumper.gameObject.SetActive(false);
         anchor.gameObject.AddComponent<SkywellDeckAnchor>();
@@ -505,16 +534,20 @@ internal static class MegaplaneStores
 
 internal sealed class MegaplaneRamp : MonoBehaviour
 {
-    internal const float RampOpen = -23.6f, PetalOpen = 95f, BayDoorOpen = 60f;
+    internal const float RampOpen = -23.6f, PetalOpen = 95f;
+    private const float ToRunway = 32.5f; // further down than level: under the parked ship the lip stands on the runway
     private Aircraft aircraft;
+    private MegaplaneAirDeck airDeck;
     private BayDoor door;
     private WeaponManager manager;
-    private float nextDrop;
+    private float nextDrop, holdUntil, lowered;
     private bool dropping, holdOpen;
+    private Transform ramp;
     private readonly List<(Transform t, Quaternion rest, Vector3 axis, float angle, float start, float end)> parts =
         new List<(Transform, Quaternion, Vector3, float, float, float)>();
 
     internal float Open => door != null ? door.openAmount : 0f;
+    internal BayDoor Door => door;
     internal bool HoldOpen => holdOpen;
     internal int QueuedDrops => dropping ? RemainingCargo : 0;
     internal bool HasCargo => RemainingCargo > 0;
@@ -537,14 +570,13 @@ internal sealed class MegaplaneRamp : MonoBehaviour
     private void Awake()
     {
         aircraft = GetComponent<Aircraft>();
+        airDeck = GetComponent<MegaplaneAirDeck>();
         foreach (Transform t in GetComponentsInChildren<Transform>(true))
         {
             if (t.name == "BS_HoldDoor") door = t.GetComponent<BayDoor>();
-            else if (t.name == "Ramp") parts.Add((t, t.localRotation, Vector3.right, RampOpen, .48f, 1f));
+            else if (t.name == "Ramp") parts.Add((ramp = t, t.localRotation, Vector3.right, RampOpen, .48f, 1f));
             else if (t.name == "AftDoor_L") parts.Add((t, t.localRotation, Vector3.forward, -PetalOpen, 0f, .55f));
             else if (t.name == "AftDoor_R") parts.Add((t, t.localRotation, Vector3.forward, PetalOpen, 0f, .55f));
-            else if (t.name == "BayDoor_L") parts.Add((t, t.localRotation, Vector3.forward, -BayDoorOpen, 0f, 1f));
-            else if (t.name == "BayDoor_R") parts.Add((t, t.localRotation, Vector3.forward, BayDoorOpen, 0f, 1f));
         }
         manager = aircraft != null ? aircraft.weaponManager : null;
         if (manager != null) manager.OnWeaponsLoaded += FitCargo;
@@ -586,20 +618,42 @@ internal sealed class MegaplaneRamp : MonoBehaviour
     }
 
     // The game snaps a load to the centre line at the rear edge of the hold and lets go a few metres on. Here that edge is
-    // the ramp hinge, 20 m inside the hull: each load rolls out along its own lane and leaves past the ramp lip. The Groza
-    // never lands, so every load goes out under parachutes.
+    // the ramp hinge, 20 m inside the hull: each load rolls out along its own lane and leaves past the ramp lip. In the air
+    // it goes out under parachutes; on the ground it waits for her to stop, and the winch lets it down the ramp.
     internal static async UniTask RollOut(CarriedUnit load)
     {
         CancellationToken cancel = load.destroyCancellationToken;
-        Transform t = load.transform;
-        Unit carrier = load.attachedUnit;
+        Transform t = load.transform, deck = t.parent;
+        var carrier = (Aircraft)load.attachedUnit;
         UnitDefinition unit = load.definition;
-        float lip = t.parent.InverseTransformPoint(carrier.GetComponent<MegaplaneRamp>().door.transform.position).z - unit.length * .5f - 1f;
-        float speed = 0f;
+        MegaplaneRamp own = carrier.GetComponent<MegaplaneRamp>();
+        while (!cancel.IsCancellationRequested && carrier.radarAlt < 5f && own.lowered < 1f)
+        {
+            own.holdUntil = Time.time + 3f;
+            await UniTask.Yield();
+        }
+        if (cancel.IsCancellationRequested) return;
+        bool ground = own.lowered >= 1f;
+        Vector3 lane = t.localPosition;
+        Quaternion level = t.localRotation;
+        float half = unit.length * .5f, speed = 0f, slope = 0f, drop = 0f;
+        float hinge = deck.InverseTransformPoint(own.ramp.position).z;
+        float lip = deck.InverseTransformPoint(own.door.transform.position).z - half - 1f;
+        if (ground)
+        {
+            slope = Mathf.Tan(ToRunway * Mathf.Deg2Rad);
+            Vector3 foot = deck.TransformPoint(new Vector3(lane.x, lane.y - unit.spawnOffset.y, hinge - 17f));
+            drop = Physics.Raycast(foot, Vector3.down, out RaycastHit hit, 40f, (int)PhysicsLayers.StaticsMask) ? hit.distance : 12f;
+            lip = hinge - drop / slope - half - 1f;
+        }
+        float Floor(float z) => -Mathf.Min(drop, slope * Mathf.Max(0f, hinge - z));
         while (!cancel.IsCancellationRequested && t.localPosition.z > lip)
         {
-            speed += 9.81f * Time.deltaTime;
-            t.localPosition -= speed * Time.deltaTime * Vector3.forward;
+            speed = ground ? Mathf.Min(speed + 2f * Time.deltaTime, 4f) : speed + 9.81f * Time.deltaTime;
+            if (ground) own.holdUntil = Time.time + 3f;
+            float z = t.localPosition.z - speed * Time.deltaTime, front = Floor(z + half), rear = Floor(z - half);
+            t.localPosition = new Vector3(lane.x, lane.y + (front + rear) * .5f, z);
+            t.localRotation = Quaternion.AngleAxis(Mathf.Atan2(rear - front, unit.length) * Mathf.Rad2Deg, Vector3.right) * level;
             await UniTask.Yield();
         }
         await UniTask.WaitForFixedUpdate();
@@ -610,11 +664,33 @@ internal sealed class MegaplaneRamp : MonoBehaviour
             load.gameObject.SetActive(false);
             Unit dropped = NetworkSceneSingleton<Spawner>.i.SpawnUnit(unit, t.position, t.rotation, velocity, carrier, carrier.GetPlayer());
             if (dropped.TryGetComponent(out Rigidbody body)) body.linearVelocity = velocity;
-            if (dropped is GroundVehicle vehicle) vehicle.RpcAirdrop(carrier);
-            else if (dropped is Container box) box.RpcAirdrop(carrier);
+            if (dropped is GroundVehicle vehicle)
+            {
+                if (ground) vehicle.DeployFromRamp(carrier);
+                else vehicle.RpcAirdrop(carrier);
+            }
+            else if (dropped is Container box)
+            {
+                if (ground) box.DeployFromRamp(carrier);
+                else box.RpcAirdrop(carrier);
+            }
             dropped.gameObject.AddComponent<ImpactDetector>().Initialize(unit.impactTolerance, removeWhenSlow: true);
+            if (ground) RollClear(body, carrier, dropped is GroundVehicle ? carrier.maxRadius + 45f : 125f).Forget();
         }
         Object.Destroy(load.gameObject);
+    }
+
+    // A vehicle wakes up only once it is maxRadius + 40 m from the ship that brought it, and the next load needs the room.
+    private static async UniTask RollClear(Rigidbody body, Aircraft carrier, float clear)
+    {
+        float spread = UnityEngine.Random.Range(-.35f, .35f);
+        while (body != null && carrier != null && carrier.radarAlt < 1f && (body.position - carrier.transform.position).sqrMagnitude < clear * clear)
+        {
+            Vector3 push = ((carrier.transform.right * spread - carrier.transform.forward) * 8f - body.linearVelocity) * 3f;
+            push.y = 0f;
+            body.AddForce(push, ForceMode.Acceleration);
+            await UniTask.WaitForFixedUpdate();
+        }
     }
 
     internal static void BeginExitCorridor(Aircraft carrier, Unit spawned)
@@ -622,13 +698,18 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         if (carrier == null || spawned == null || spawned.gameObject.GetComponent<MegaplaneCargoCorridor>() != null) return;
         if (spawned is not GroundVehicle && spawned is not Container) return;
         if ((spawned.transform.position - carrier.transform.position).sqrMagnitude > 140f * 140f) return;
-        spawned.gameObject.AddComponent<MegaplaneCargoCorridor>().Bind(carrier);
+        MegaplaneRamp ramp = carrier.GetComponent<MegaplaneRamp>();
+        if (ramp != null && ramp.door != null) spawned.gameObject.AddComponent<MegaplaneCargoCorridor>().Bind(carrier, ramp.door.transform);
     }
 
     private void Update()
     {
         if (aircraft == null || aircraft.disabled) dropping = holdOpen = false;
-        if (door != null && (holdOpen || dropping) && door.openTimer < 1.5f)
+        bool inUse = holdOpen || dropping || Time.time < holdUntil;
+        bool parked = aircraft != null && aircraft.networked && aircraft.radarAlt < .5f && aircraft.speed < 3f;
+        lowered = Mathf.MoveTowards(lowered, inUse && parked && Open > .99f ? 1f : 0f, Time.deltaTime / 5f);
+        // The tail doors wait until the ramp is up from the runway.
+        if (door != null && (inUse || lowered > 0f || airDeck != null && airDeck.WantsRamp) && door.openTimer < 1.5f)
             door.OpenDoor(2.5f);
 
         if (dropping && aircraft.LocalSim && Time.time >= nextDrop)
@@ -649,8 +730,9 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         foreach ((Transform t, Quaternion rest, Vector3 axis, float angle, float start, float end) in parts)
             if (t != null && t.IsChildOf(transform))
             {
-                float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, open));
-                t.localRotation = rest * Quaternion.AngleAxis(angle * k, axis);
+                float turn = angle * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, open));
+                if (t == ramp) turn -= ToRunway * Mathf.SmoothStep(0f, 1f, lowered);
+                t.localRotation = rest * Quaternion.AngleAxis(turn, axis);
             }
     }
 
@@ -671,13 +753,13 @@ internal sealed class MegaplaneRamp : MonoBehaviour
 internal sealed class MegaplaneCargoCorridor : MonoBehaviour
 {
     private const float Duration = 2.6f, ClearDistance = 42f;
-    private Aircraft carrier;
+    private Transform exit;
     private List<Collider> ours, theirs;
     private float expiresAt;
 
-    internal void Bind(Aircraft host)
+    internal void Bind(Aircraft host, Transform holdExit)
     {
-        carrier = host;
+        exit = holdExit;
         expiresAt = Time.time + Duration;
         theirs = GatherColliders(gameObject, null, 0f);
         ours = GatherColliders(host.gameObject, transform, ClearDistance);
@@ -686,8 +768,7 @@ internal sealed class MegaplaneCargoCorridor : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (carrier == null || Time.time >= expiresAt ||
-            (transform.position - carrier.transform.position).sqrMagnitude > ClearDistance * ClearDistance)
+        if (exit == null || Time.time >= expiresAt || (transform.position - exit.position).sqrMagnitude > ClearDistance * ClearDistance)
         {
             SetIgnore(false);
             Destroy(this);
@@ -730,14 +811,14 @@ internal sealed class MegaplaneCargoCorridor : MonoBehaviour
 // SpawnWeapons fits the markers before OrganizeWeaponStations, where only switched-on batteries get a station.
 internal sealed class MegaplaneOutfit : MonoBehaviour
 {
-    internal const string Bay = "bay", VlsForward = "vlsF", VlsAft = "vlsA", Laser = "laser", Cruise = "cruise";
+    internal const string Bay = "bay", Stern = "stern", VlsForward = "vlsF", VlsAft = "vlsA", Laser = "laser", Cruise = "cruise";
     internal const string Railgun = "trident"; // the gun it replaced; saved loadouts hold this key
-    private static readonly string[] Groups = { Bay, VlsForward, VlsAft };
+    private static readonly string[] Groups = { Bay, Stern, VlsForward, VlsAft };
 
     private readonly Dictionary<string, MegaplaneOutfitMount> fitted = new Dictionary<string, MegaplaneOutfitMount>();
     private MegaplaneBay bay;
     private MegaplaneBellyGun gun;
-    private GameObject[] hoistArt, railArt, laserArt, trapezeArt;
+    private GameObject[] hoistArt, railArt, laserArt, trapezeArt, sternArt;
     private MegaplaneCruiseDoor[] cruiseDoors;
     private MeshFilter liner;
     private MegaplaneOutfitPart[] parts;
@@ -757,7 +838,7 @@ internal sealed class MegaplaneOutfit : MonoBehaviour
         cached = true;
         bay = GetComponent<MegaplaneBay>();
         gun = GetComponent<MegaplaneBellyGun>();
-        List<GameObject> hoist = new(), rail = new(), laser = new(), trapeze = new();
+        List<GameObject> hoist = new(), rail = new(), laser = new(), trapeze = new(), stern = new();
         foreach (Transform t in GetComponentsInChildren<Transform>(true))
         {
             // The hoist serves both belly guns; each gun brings its own art, machinery and turret.
@@ -767,6 +848,7 @@ internal sealed class MegaplaneOutfit : MonoBehaviour
             if (Is("BellyGun_")) hoist.Add(t.gameObject);
             else if (Is("Railgun_")) rail.Add(t.gameObject);
             else if (Is("Laser_")) laser.Add(t.gameObject);
+            else if (name == "AirDeck_Car" || name.StartsWith("AirDeck_Boom_") || name.StartsWith("FighterSlot_S")) stern.Add(t.gameObject);
             else if (name.StartsWith("Trapeze") || name.StartsWith("FighterSlot_")) trapeze.Add(t.gameObject);
             else if (liner == null && name == "FighterBay_Liner") liner = t.GetComponent<MeshFilter>();
         }
@@ -774,6 +856,7 @@ internal sealed class MegaplaneOutfit : MonoBehaviour
         railArt = rail.ToArray();
         laserArt = laser.ToArray();
         trapezeArt = trapeze.ToArray();
+        sternArt = stern.ToArray();
         parts = GetComponentsInChildren<MegaplaneOutfitPart>(true);
         cruiseDoors = GetComponentsInChildren<MegaplaneCruiseDoor>(true);
     }
@@ -840,6 +923,11 @@ internal sealed class MegaplaneOutfit : MonoBehaviour
                 Transform pallet = fitted[group].transform.Find("CruisePallet_" + rack.name.Substring("CruiseRack_".Length));
                 if (pallet != null) pallet.GetComponent<MegaplaneCruisePallet>().Bind(door, liner);
             }
+        }
+        else if (group == Stern)
+        {
+            Show(sternArt, kind != null);
+            if (bay != null) bay.ConfigureStern(kind);
         }
         foreach (MegaplaneOutfitPart part in parts)
             if (part != null && part.Group == group) part.gameObject.SetActive(part.Kind == kind);

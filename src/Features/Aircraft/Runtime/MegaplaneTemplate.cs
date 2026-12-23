@@ -17,7 +17,7 @@ internal static class MegaplaneTemplate
     internal static bool Is(Unit unit) => unit != null && unit.definition != null && unit.definition.jsonKey == Key;
 
     // Bumped when the prefab's networked shape changes (damageable parts, hardpoint sets): old and new peers never pair up.
-    private const int NativeLayout = 9; // the belly hoist with its railgun and laser
+    private const int NativeLayout = 10; // the longer hull with its stern air deck
     internal const int PrefabHash = 0x42534D50 + 4 * NativeLayout;
     internal const float Mass = 6500000f;
     internal static AircraftDefinition Definition { get; private set; }
@@ -177,15 +177,16 @@ internal static class MegaplaneTemplate
         foreach (string side in new[] { "L", "R" })
             if (nodes.TryGetValue("NoseAssist_" + side, out Transform housing))
                 housing.gameObject.AddComponent<MegaplaneNoseFan>().Bind(nodes, side);
-        MegaplaneCabinLights.InstallHold(aircraft, nodes);
-        MegaplaneCabinLights.Install(aircraft, bridge, nodes);
+        MegaplaneHoldLights.Install(aircraft, nodes);
         FitCockpit(aircraft, nodes);
+        MegaplaneBridge.Install(aircraft, bridge, nodes);
         MegaplaneGlazing.Install(aircraft, donor.unitPrefab, nodes);
         var cockpitFittings = new List<Renderer>();
         if (!GameManager.IsHeadless) MegaplaneCrewSeats.Fit(encyclopedia, aircraft, nodes, cockpitFittings);
         MegaplaneLod.Install(nodes, cockpitFittings);
         definition.description = $"A fission-powered heavy aircraft with a {definition.width:0} m span, flown as a cargo lifter, " +
-            "fighter carrier or destroyer. Starts airborne; at low speed lower the gear, add throttle and pull back.";
+            "fighter carrier or destroyer. Fighters drop from the belly bay and the stern deck and come home in flight. " +
+            "Starts airborne; at low speed lower the gear, add throttle and pull back.";
         MegaplaneGuns.Graft(encyclopedia, aircraft, nodes);
         MegaplaneBayTemplate.Build(encyclopedia, aircraft, nodes);
         go.AddComponent<MegaplaneBayOperations>();
@@ -275,22 +276,6 @@ internal static class MegaplaneTemplate
         aircraft.cockpitRenderers = displays.ToArray();
         MegaplaneCrewDisplays.Install(aircraft, nodes);
         MegaplanePilotControls.Install(aircraft, nodes);
-        DimGallerySills(nodes);
-    }
-
-    // The side galleries' light grey panelling runs up to the main panel under the side glass, where the sun blows
-    // it out into a blank white slab. They get their own copy of it at glareshield grey.
-    private static void DimGallerySills(Dictionary<string, Transform> nodes)
-    {
-        if (!nodes.TryGetValue("FlightDeck_SideGalleries", out Transform galleries) || !galleries.TryGetComponent(out MeshRenderer walls)) return;
-        Material[] materials = walls.sharedMaterials;
-        int slot = Array.FindIndex(materials, m => m != null && m.name == "BS_Megaplane_CrewPanel");
-        if (slot < 0) return;
-        var finish = new Material(materials[slot]) { name = "BS_Megaplane_GalleryPanel" };
-        foreach (string colour in new[] { "_BaseColor", "_Color" })
-            if (finish.HasProperty(colour)) finish.SetColor(colour, finish.GetColor(colour) * new Color(.3f, .3f, .3f, 1f));
-        materials[slot] = finish;
-        walls.sharedMaterials = materials;
     }
 
     private static Renderer BuildTacticalDisplay(Renderer donor, Transform pilot, Dictionary<string, Transform> nodes)
@@ -421,10 +406,11 @@ internal static class MegaplaneTemplate
             // The bundle gives every mesh a disabled collider on a small convex hull (MegaplaneAuthor.Hull): cooking the
             // render mesh instead hitched the first spawn and left PhysX with partial hulls past its 256-polygon limit.
             MeshCollider collider = mesh.GetComponent<MeshCollider>();
-            if (owner == null || mesh.name == "Antennas" || mesh.name == "Dorsal_ServiceTrunks" ||
+            if (owner == null || mesh.name == "Antennas" || mesh.name == "Dorsal_ServiceTrunks" || mesh.name == "CrownArray" ||
                 mesh.name.Contains("Canopy") || mesh.name.StartsWith("Int_") || mesh.name.StartsWith("FlightDeck_") ||
                 mesh.name.StartsWith("Detail_") || mesh.name.StartsWith("Det_lights_") || mesh.name.StartsWith("CruiseRack_") ||
-                mesh.name.StartsWith("GrozaWingBay_") || mesh.name.StartsWith("WingBayDoor_") || mesh.name.StartsWith("WingBayIndicator_"))
+                mesh.name.StartsWith("GrozaWingBay_") || mesh.name.StartsWith("WingBayDoor_") || mesh.name.StartsWith("WingBayIndicator_") ||
+                mesh.name.StartsWith("AirDeck_") || mesh.name.StartsWith("Hold_") && mesh.name != "Hold_Floor")
             {
                 if (collider != null) Object.DestroyImmediate(collider);
                 continue;
@@ -725,6 +711,8 @@ internal static class MegaplaneLod
     private static bool Inside(string name)
     {
         if (name == "ReactorCore" || name == "Detail_ReactorWell") return true;
+        // The recovery car and its boom work outside the hull; the rest of the air deck stays in its room.
+        if (name.StartsWith("AirDeck_", StringComparison.Ordinal)) return !name.StartsWith("AirDeck_Car", StringComparison.Ordinal) && !name.StartsWith("AirDeck_Boom", StringComparison.Ordinal);
         for (int i = 0; i < InteriorPrefixes.Length; i++)
             if (name.StartsWith(InteriorPrefixes[i], StringComparison.Ordinal)) return true;
         return false;
@@ -812,6 +800,7 @@ internal static class MegaplaneLod
         }
         var interiorList = new List<Renderer>();
         var shellList = new List<Renderer>();
+        int joined = 0;
         foreach (KeyValuePair<AeroPart, Levels> island in islands)
         {
             Transform pivot = island.Key.transform;
@@ -825,7 +814,11 @@ internal static class MegaplaneLod
                 if (Inside(r.name) || cockpitFittings.Contains(r)) interiorList.Add(r);
                 else shellList.Add(r);
             }
-            group.SetLODs(new[] { new LOD(.065f, shellList.ToArray()), new LOD(.0001f, levels.Far.ToArray()) });
+            MeshRenderer whole = Join(pivot, levels.Far);
+            if (whole != null) joined++;
+            group.SetLODs(whole == null
+                ? new[] { new LOD(.14f, shellList.ToArray()), new LOD(.0001f, levels.Far.ToArray()) }
+                : new[] { new LOD(.14f, shellList.ToArray()), new LOD(.07f, levels.Far.ToArray()), new LOD(.0001f, new Renderer[] { whole }) });
             group.RecalculateBounds();
             group.size = 342f;
             if (interiorList.Count == 0) continue;
@@ -837,6 +830,39 @@ internal static class MegaplaneLod
             room.localReferencePoint = group.localReferencePoint;
             room.size = 130f;
         }
+        Debug.Log("[Megaplane] farthest view: " + joined + " joined meshes");
+    }
+
+    // Past a few kilometres nothing on the ship is seen to move, so each section becomes one mesh in one paint: a draw a section
+    // instead of one for every door, flap and leg.
+    private static MeshRenderer Join(Transform pivot, List<Renderer> far)
+    {
+        var pieces = new List<CombineInstance>();
+        Material paint = null;
+        foreach (Renderer r in far)
+        {
+            if (r.name == "GrozaLOD_CrownArray") continue;   // only there while the big radar is fitted
+            Material[] mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (mats[i] == null || mats[i].name != "BS_Megaplane_Skin") continue;
+                paint = mats[i];
+                pieces.Add(new CombineInstance
+                {
+                    mesh = r.GetComponent<MeshFilter>().sharedMesh, subMeshIndex = i, transform = pivot.worldToLocalMatrix * r.transform.localToWorldMatrix,
+                });
+            }
+        }
+        if (paint == null) return null;
+        var mesh = new Mesh { name = "GrozaFar_" + pivot.name };
+        mesh.CombineMeshes(pieces.ToArray(), true, true);
+        mesh.UploadMeshData(true);
+        var go = new GameObject(mesh.name) { layer = pivot.gameObject.layer };
+        go.transform.SetParent(pivot, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var renderer = go.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = paint;
+        return renderer;
     }
 }
 
@@ -883,8 +909,8 @@ internal static class MegaplaneCountermeasures
         AeroPart bow = nodes["Fuselage_Forward"].GetComponentInParent<AeroPart>(true);
         AeroPart stern = nodes["Fuselage_Aft"].GetComponentInParent<AeroPart>(true);
 
-        Vector3 bowPosition = new Vector3(15f, -8.1f, 40f);
-        Vector3 sternPosition = new Vector3(14f, -6.85f, -42f);
+        Vector3 bowPosition = new Vector3(16f, -8.4f, 40f);   // on the side of the gear housing
+        Vector3 sternPosition = new Vector3(14f, -6.85f, -53.2f);
         Vector3 bowDirection = new Vector3(.84f, -.48f, -.25f);
         Vector3 sternDirection = new Vector3(.43f, -.35f, -.83f);
         Transform bowLeft = Outlet(aircraft.transform, bow, "Bow", -1, bowPosition, bowDirection);
