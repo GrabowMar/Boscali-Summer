@@ -482,7 +482,14 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             WeaponInfo info = __instance.weaponInfo;
             Unit target = __instance.currentTarget, owner = __instance.attachedUnit;
             if (!MegaplaneGuns.IsBattery(info) || target == null || owner == null) return true;
-            Vector3 way = target.GlobalPosition() - __instance.firingTransform.GlobalPosition();
+            // Like every gun of the game: at where the side last saw it, and not at all when it lost it.
+            if (target.disabled || owner.NetworkHQ == null || !owner.NetworkHQ.TryGetKnownPosition(target, out GlobalPosition known))
+            {
+                __0 = 0f;
+                __result = Vector3.zero;
+                return false;
+            }
+            Vector3 way = known - __instance.firingTransform.GlobalPosition();
             Vector3 pace = target.speed < 1f ? Vector3.zero : target.rb.linearVelocity;
             if (__instance.lastSim < 0f) // a new target: the last one's speed is no sign of a turn
             {
