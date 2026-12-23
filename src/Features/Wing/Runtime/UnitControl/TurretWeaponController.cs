@@ -678,7 +678,7 @@ internal sealed class TurretWeaponController
         st.TurretByStation.TryGetValue(leadStation.Number, out Turret leadTurret);
         Vector3 muzzlePos = GetStationMuzzlePosition(unit, leadStation, leadTurret);
         bool hasAmmo = GetGroupAmmo(unit, group, out _, out bool anyReloading) > 0;
-        bool isStowed = leadTurret != null && ReadBool(GameRefs.UnitControlRefs.TurretStowed, leadTurret, false);
+        bool isStowed = IsStowed(unit, leadTurret);
 
         if ((leadStation.WeaponInfo.gun || group.Category == WeaponGroupCategory.Artillery) &&
             ballisticLeadAssist && leadStation.WeaponInfo.muzzleVelocity > 10f && hasWorldTarget)
@@ -779,7 +779,7 @@ internal sealed class TurretWeaponController
                 out BallisticSolution stSol);
             aimArg[0] = stationAimVec;
 
-            bool stowed = ReadBool(GameRefs.UnitControlRefs.TurretStowed, turret, false);
+            bool stowed = IsStowed(unit, turret);
             if (!stowed && !group.FiresWithoutAiming && GameRefs.AircraftRefs.TurretAimTurretPos != null)
             {
                 try
@@ -1203,7 +1203,7 @@ internal sealed class TurretWeaponController
             ballisticLeadAssist && info.muzzleVelocity > 10f)
         {
             TurretEnvelope env = BuildTurretEnvelope(unit, turret, info);
-            bool stowed = ReadBool(GameRefs.UnitControlRefs.TurretStowed, turret, false);
+            bool stowed = IsStowed(unit, turret);
             BallisticSolution sol = BallisticSolver.Solve(
                 new Vec3(stMuzzle.x, stMuzzle.y, stMuzzle.z),
                 info.muzzleVelocity,
@@ -1614,11 +1614,12 @@ internal sealed class TurretWeaponController
             return false;
         if (st.OutOfArcStations.TryGetValue(stationNumber, out bool outOfArc) && outOfArc)
             return false;
-        if (st.TurretByStation.TryGetValue(stationNumber, out Turret t) && t != null &&
-            ReadBool(GameRefs.UnitControlRefs.TurretStowed, t, false))
-            return false;
-        return true;
+        return !(st.TurretByStation.TryGetValue(stationNumber, out Turret t) && IsStowed(unit, t));
     }
+
+    // Only ground vehicles fold their turrets away. The Fathom's always reads as folded: her rig opens the hatch, not the game.
+    private static bool IsStowed(Unit unit, Turret turret) =>
+        turret != null && unit is GroundVehicle && ReadBool(GameRefs.UnitControlRefs.TurretStowed, turret, false);
 
     private static bool AnyStationReady(Unit unit, WeaponGroup g)
     {

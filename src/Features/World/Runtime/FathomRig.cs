@@ -86,6 +86,7 @@ internal sealed class FathomRig : MonoBehaviour
         foreach (ShipPart part in ship.parts)
             part.onApplyDamage += hit => part.leakRate = Mathf.Lerp(part.leakRateMax, part.leakRateMin, (hit.hitPoints + 1000f) / (part.leakThreshold + 1000f));
         driving = ship.LocalSim && GameManager.gameState != GameState.Editor && GameManager.gameState != GameState.Encyclopedia;
+        if (Depth > 0f) { tanks = 1f; target = Mathf.Min(Depth, FathomLayout.LaunchDepth); } // a saved battle brings her back under water
         if (driving) InvokeRepeating(nameof(Look), 1f, 1f);
         Hatches(0f, force: true);
     }
@@ -121,6 +122,10 @@ internal sealed class FathomRig : MonoBehaviour
         // Dead, her tanks stay as they are and the water that comes in takes her down. Going up she keeps them until she breaks the surface; hurt she blows them.
         if (!ship.disabled) tanks = Mathf.MoveTowards(tanks, target > 0f || (depth > 0f && !hurt) ? 1f : 0f, dt / TankTime);
         if (screw.enabled && screw.thrust > 0f) screw.thrust = Mathf.Lerp(SurfacedThrust, DivedThrust, tanks);
+        // From launch depth, or lying on top where the sea is too shallow to dive.
+        int next = FathomLayout.NextCell(open.Length, tubes.ammo);
+        bool settled = Mathf.Abs(depth - target) < 1.5f && Mathf.Abs(sinking) < 0.3f && rb.linearVelocity.sqrMagnitude < 9f;
+        if (!ship.disabled && tubes.Waiting && settled && next < open.Length && open[next] >= 1f) tubes.Launch(next);
         if (tanks <= 0f) return;
 
         float lift = 0f, under = 0f;
@@ -143,10 +148,6 @@ internal sealed class FathomRig : MonoBehaviour
         // Fire control waits until she lies still, and water alone takes minutes to stop her.
         if (Mathf.Abs(ship.GetInputs().throttle) < 0.05f)
             rb.AddForce(Vector3.ClampMagnitude(Vector3.ProjectOnPlane(-rb.linearVelocity, Vector3.up) * 0.1f, 0.1f), ForceMode.Acceleration);
-
-        int next = FathomLayout.NextCell(open.Length, tubes.ammo);
-        bool settled = Mathf.Abs(depth - target) < 1.5f && Mathf.Abs(sinking) < 0.3f && rb.linearVelocity.sqrMagnitude < 9f;
-        if (tubes.Waiting && settled && next < open.Length && open[next] >= 1f) tubes.Launch(next);
     }
 
     private void Update()
