@@ -287,7 +287,7 @@ internal sealed class WarStateAdapters :
                 c.Detail, string.Empty, c.Detail, Array.Empty<ObjectivePhase>(),
                 complete ? ObjectiveLifecycle.Completed : active ? ObjectiveLifecycle.Active : ObjectiveLifecycle.Offered);
             objectives.Add(new SecondaryObjectiveView(c.Id, c.Title, c.Detail, c.TargetName,
-                c.Status.ToString().ToUpperInvariant(), $"+{c.Money} / +{c.Xp} XP", c.Progress,
+                c.Status.ToString().ToUpperInvariant(), $"+{c.Xp} allocation", c.Progress,
                 Math.Max(0f, c.ExpiresAt - now), c.Money, c.Xp, complete, offered, active, true,
                 c.X, c.Z, c.RadiusM, c.AcceptedByName, tasking));
         }
@@ -313,7 +313,7 @@ internal sealed class WarStateAdapters :
                 Kind = JobKind.Contract, Id = c.Id, Title = c.Title, Detail = c.Target,
                 State = c.IsOffered ? "OFFER " + clock : "ACTIVE " + clock,
                 Act = c.IsOffered ? "ACCEPT" : mine ? "" : "SELECT",
-                ActLive = !c.IsOffered || room, Mine = mine, Pay = c.Money, Currency = "ALLOCATION",
+                ActLive = !c.IsOffered || room, Mine = mine, Pay = c.Xp, Currency = "ALLOCATION",
                 HasSite = c.HasMarker, X = c.X, Z = c.Z,
             });
         }
