@@ -869,11 +869,13 @@ internal struct MegaplaneAskMessage
     public byte Protocol;
     public uint Unit;
     public byte Verb;
+    /// <summary>The asker's own fighter fit; the host launches the fighters.</summary>
+    public byte Kit;
 }
 
 internal static class MegaplaneWire
 {
-    public const byte ProtocolVersion = 9;
+    public const byte ProtocolVersion = 10;
 
     internal const byte DropVerb = 0, RecallVerb = 1, InitialDamageVerb = 2, WaveOffVerb = 3;
     internal const byte SelectRailVerb = 4, DeselectRailVerb = 5;
@@ -916,6 +918,7 @@ internal static class MegaplaneWire
         w.WriteByte(v.Protocol);
         w.WritePackedUInt32(v.Unit);
         w.WriteByte(v.Verb);
+        w.WriteByte(v.Kit);
     }
 
     public static MegaplaneAskMessage ReadAsk(NetworkReader r)
@@ -924,7 +927,8 @@ internal static class MegaplaneWire
         if (m.Protocol != ProtocolVersion) return m;
         m.Unit = r.ReadPackedUInt32();
         m.Verb = r.ReadByte();
-        if (m.Verb > RailStowVerb) m.Protocol = 0;
+        m.Kit = r.ReadByte();
+        if (m.Verb > RailStowVerb || m.Kit > (byte)MegaplaneFighterKit.Strike) m.Protocol = 0;
         return m;
     }
 }
@@ -990,7 +994,11 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         try { NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull; client = manager != null ? manager.Client : null; }
         catch (Exception ex) { ModLog.WarnOnce("MegaplaneNet.AskClient", ex); return false; }
         if (NetHub.ServerSilent || client == null || !client.Active || !client.IsConnected || client.Player == null || !client.Player.IsAuthenticated) return false;
-        client.Send(new MegaplaneAskMessage { Protocol = MegaplaneWire.ProtocolVersion, Unit = carrier.persistentID.Id, Verb = verb });
+        client.Send(new MegaplaneAskMessage
+        {
+            Protocol = MegaplaneWire.ProtocolVersion, Unit = carrier.persistentID.Id, Verb = verb,
+            Kit = (byte)MegaplanePresets.CurrentFighterKit,
+        });
         return true;
     }
 
@@ -1072,6 +1080,7 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
             return;
         }
         if (!carrier.TryGetComponent<MegaplaneBay>(out var bay)) return;
+        if (message.Verb is MegaplaneWire.DropVerb or MegaplaneWire.LaunchBothVerb) bay.AskedKit = (MegaplaneFighterKit)message.Kit;
         switch (message.Verb)
         {
             case MegaplaneWire.DropVerb: MegaplaneBayControls.Execute(bay, CarrierBayAction.Launch); break;
