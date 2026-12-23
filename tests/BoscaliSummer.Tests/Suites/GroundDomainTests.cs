@@ -6,14 +6,9 @@ namespace BoscaliSummer.Tests.Suites;
 
 internal static class GroundDomainTests
 {
-    private const double Deg = Math.PI / 180.0;
-
-    // General reverse-knee leg fixture for solver invariants.
-    private static readonly WalkerLegs Walker = new(3.4f, 1.6f, 0.3f, 2.0f, 2.0f, 0.5f, 1.8f, 0.4f, 0.6f, 0.08f);
-
     public static void Run()
     {
-        TestRunner.BeginSuite("Ground Vehicle Domain (Specs, Suspension, Walker Legs, TW-7 Gait)");
+        TestRunner.BeginSuite("Ground Vehicle Domain (Specs, Suspension, TW-7 Gait)");
 
         TestRunner.Run("GroundSpecs: Network order, donors, prefab hashes, models, and bounding radii", () =>
         {
@@ -74,90 +69,118 @@ internal static class GroundDomainTests
             TestRunner.AssertThrows<ArgumentOutOfRangeException>(() => GroundSuspension.Size(1f, -5f), "negative mass rejected");
         });
 
-        TestRunner.Run("GroundGait: Two-bone leg solver, shares, phase advance, and gait invariants", () =>
+        TestRunner.Run("TW-7 gait: planted feet stay put and every joint stays in the model, whatever the hull does", () =>
         {
-            foreach (var (reach, lift, bob) in new[] { (0f, 0f, 0f), (0.9f, 0f, 0.05f), (-0.9f, 0f, 0f), (0.3f, 0.4f, -0.05f) })
+            // m/s, deg/s, seconds: stand, walk, run, stop, turn on the spot, reverse, run and turn, fast walk and turn, stop
+            (float Speed, float Yaw, float Seconds)[] drive =
             {
-                LegPose pose = GroundGait.Leg(Walker, reach, lift, bob);
-                float drop = Walker.HipHeight + bob - Walker.AnkleHeight - lift;
-                double down = Math.Sqrt(drop * drop + Walker.FootOutset * Walker.FootOutset);
-                (double forward, double depth) = Ankle(Walker, pose);
-                TestRunner.Assert(pose.Reached, "target reachable");
-                TestRunner.AssertNear(reach, (float)forward, 1e-3f, "ankle forward reach");
-                TestRunner.AssertNear((float)down, (float)depth, 1e-3f, "ankle vertical drop");
-                TestRunner.AssertNear(0f, pose.Hip + pose.Knee + pose.Ankle, 1e-4f, "sole stays level");
-                TestRunner.Assert(pose.Knee > 0f, "reverse knee bends forward");
+                (0f, 0f, 1f), (2f, 0f, 4f), (13.9f, 0f, 6f), (0f, 0f, 5f), (0f, 40f, 4f), (-3f, 0f, 4f), (12.5f, 25f, 5f),
+                (3.5f, -30f, 4f), (0f, 0f, 3f),
+            };
+            foreach (float dt in new[] { 1f / 60f, 1f / 30f })
+            {
+                var hull = new Hull();
+                foreach (var (speed, yaw, seconds) in drive) hull.Drive(seconds, dt, speed, yaw);
             }
-
-            LegPose far = GroundGait.Leg(Walker, 6f, 0f, 0f);
-            TestRunner.Assert(!far.Reached && float.IsFinite(far.Hip) && float.IsFinite(far.Knee), "out-of-reach clamps finite");
-
-            GroundGait.Shares(0f, 0.5f, Walker.HalfSpan, out float left, out float right);
-            TestRunner.AssertNear(1f, left, 1e-5f, "pivot right -> left forward");
-            TestRunner.AssertNear(-1f, right, 1e-5f, "pivot right -> right back");
-
-            float metresPerCycle = Walker.Stride / Walker.Duty;
-            TestRunner.AssertNear(0.15f, GroundGait.Advance(0.9f, metresPerCycle * 0.25f, 0f, Walker), 1e-4f, "phase wraps [0,1)");
         });
 
-        TestRunner.Run("TW-7 Volot: Rig geometry, joint limits across all paces/turns, and planted foot contact", () =>
+        TestRunner.Run("TW-7 gait: longer strides with speed at under two steps a second, both feet off the ground only running", () =>
         {
-            WalkerLegs legs = GroundSpecs.Tw7Legs;
-            TestRunner.AssertNear(GroundSpecs.Tw7.RideHeightM, legs.HipHeight, 1e-4f, "hip height == ride height");
-            TestRunner.AssertNear((float)Math.Sqrt(0.83 * 0.83 + 1.07 * 1.07), legs.Thigh, 1e-3f, "thigh length");
-            TestRunner.AssertNear((float)Math.Sqrt(0.83 * 0.83 + 0.52 * 0.52), legs.Shin, 1e-3f, "shin length");
-            TestRunner.Assert(!legs.ReverseKnee, "TW-7 forward knee + rear ankle");
-
-            LegPose rest = GroundGait.Leg(legs, 0f, 0f, 0f);
-            TestRunner.Assert(rest.Reached, "TW-7 rest reachable");
-            TestRunner.AssertNear(0.83f, (float)(legs.Thigh * Math.Sin(rest.Hip)), 1e-2f, "rest knee forward");
-            TestRunner.AssertNear(1.07f, (float)(legs.Thigh * Math.Cos(rest.Hip)), 1e-2f, "rest knee drop");
-
-            float[] paces = { 0f, 0.3f, 1f, 2.5f, 5f, 8f, 12.5f, 14f };
-            (float L, float R)[] turns = { (1f, 1f), (1f, -1f), (-1f, 1f), (-1f, -1f), (1f, 0.4f) };
-            foreach (float pace in paces)
+            float last = 0f;
+            foreach (float speed in new[] { 2f, 3.5f, 5f, 8f, 12.5f, 13.9f })
             {
-                foreach ((float shareL, float shareR) in turns)
-                {
-                    foreach (float idleSign in new[] { 0f, 1f, -1f })
-                    {
-                        float idle = idleSign * (1f - Math.Min(pace / legs.WalkSpeed, 1f));
-                        WalkerLegs paced = GroundGait.Pace(legs, pace);
-                        for (float phase = 0f; phase < 1f; phase += 0.02f)
-                        {
-                            WalkerPose pose = GroundGait.Solve(paced, phase, shareL, shareR, 0.035f * idle, 0.02f * idle);
-                            foreach (LegPose leg in new[] { pose.Left, pose.Right })
-                            {
-                                double hip = (leg.Hip - rest.Hip) / Deg;
-                                double knee = (leg.Knee - rest.Knee) / Deg;
-                                double ankle = (leg.Ankle - rest.Ankle) / Deg;
-                                TestRunner.Assert(leg.Reached, "TW-7 gait pose reachable");
-                                TestRunner.Assert(Math.Abs(knee) <= 30.0, $"TW-7 knee {knee:0.##} deg within +-30");
-                                TestRunner.Assert(hip >= -40.0 && hip <= 25.0, $"TW-7 hip {hip:0.##} deg within -40..+25");
-                                if (leg.Lift == 0f)
-                                    TestRunner.Assert(Math.Abs(ankle) <= 30.0, $"TW-7 planted ankle {ankle:0.##} deg within +-30");
-                            }
-                        }
-                    }
-                }
+                var hull = new Hull();
+                hull.Drive(6f, 1f / 60f, speed, 0f);
+                hull.Flight = hull.Steps = 0;
+                hull.Drive(10f, 1f / 60f, speed, 0f);
+                float rate = hull.Steps / 10f, cycle = speed * 2f / rate;
+                TestRunner.Assert(rate <= 2f, $"{speed} m/s: {rate:0.00} steps a second");
+                TestRunner.Assert(cycle > last + 0.5f, $"{speed} m/s: {cycle:0.0} m a cycle, after {last:0.0}");
+                TestRunner.Assert(speed < 4f == (hull.Flight == 0), $"{speed} m/s: {hull.Flight} frames with both feet up");
+                last = cycle;
             }
+        });
 
-            // Planted stance foot tracks ground speed without sliding
-            foreach (float v in new[] { 0.8f, 2.5f, 6f, 12.5f })
+        TestRunner.Run("TW-7 gait: after a run the feet settle back to where they stand", () =>
+        {
+            var hull = new Hull();
+            hull.Drive(5f, 1f / 60f, 12.5f, 0f);
+            hull.Drive(3.2f + 2.5f, 1f / 60f, 0f, 0f); // 3.2 s to brake, then 2.5 s to settle
+            TestRunner.Assert(!hull.Stepping, "stands");
+            foreach ((Tw7Leg leg, float side) in new[] { (hull.Pose.Left, -1f), (hull.Pose.Right, 1f) })
             {
-                WalkerLegs paced = GroundGait.Pace(legs, v);
-                const float dt = 0.01f, phase = 0.05f;
-                float next = GroundGait.Advance(phase, v * dt, 0f, paced);
-                float slide = (GroundGait.Solve(paced, phase, 1f, 1f).Left.Reach -
-                               GroundGait.Solve(paced, next, 1f, 1f).Left.Reach) / dt;
-                TestRunner.Assert(Math.Abs(slide - v) < 0.002f * v, $"planted stance foot at {v} m/s");
+                TestRunner.Assert(leg.Planted, "foot down");
+                TestRunner.AssertNear(side * Tw7Rig.HalfSpan, leg.X, 0.2f, "under its hip");
+                TestRunner.AssertNear(Tw7Rig.RestReach, leg.Z, 0.2f, "where the model stands");
             }
         });
 
         TestRunner.EndSuite();
     }
 
-    private static (double Forward, double Down) Ankle(in WalkerLegs legs, LegPose pose) =>
-        (legs.Thigh * Math.Sin(pose.Hip) + legs.Shin * Math.Sin(pose.Hip + pose.Knee),
-         legs.Thigh * Math.Cos(pose.Hip) + legs.Shin * Math.Cos(pose.Hip + pose.Knee));
+    // A hull driving the walker as the game does: speed and turn rate ramp to what is asked, and the walker hears what
+    // the hull moved. Every frame checks that planted feet have not moved on the ground and that the joint angles, which
+    // the model takes, put the foot where the gait says.
+    private sealed class Hull
+    {
+        private readonly Tw7Walker walker = new();
+        private readonly (double X, double Z, double Yaw, bool Planted)[] feet = new (double, double, double, bool)[2];
+        private double x, z, heading; // in the world; heading in degrees, right positive
+        private float speed, yaw, movedZ, turned;
+
+        public Tw7Pose Pose;
+        public int Flight, Steps;
+        public bool Stepping => walker.Stepping;
+
+        public void Drive(float seconds, float dt, float toSpeed, float toYaw)
+        {
+            for (float t = 0f; t < seconds; t += dt)
+            {
+                speed += Math.Clamp(toSpeed - speed, -4f * dt, 4f * dt);
+                yaw += Math.Clamp(toYaw - yaw, -90f * dt, 90f * dt);
+                x += movedZ * Math.Sin(heading * Math.PI / 180.0);
+                z += movedZ * Math.Cos(heading * Math.PI / 180.0);
+                heading += turned;
+                Pose = walker.Step(dt, speed, yaw, 0f, movedZ, turned);
+                movedZ = speed * dt;
+                turned = yaw * dt;
+                Check(0, Pose.Left, -1f);
+                Check(1, Pose.Right, 1f);
+                if (!Pose.Left.Planted && !Pose.Right.Planted) Flight++;
+            }
+        }
+
+        private void Check(int i, in Tw7Leg leg, float side)
+        {
+            TestRunner.Assert(leg.Within, $"joints at {speed:0.0} m/s: hip {leg.Hip:0} knee {leg.Knee:0} ankle {leg.Ankle:0} toe {leg.Toe:0}");
+            var (fx, fy, fz) = Foot(Pose, leg, side);
+            TestRunner.Assert(Math.Abs(fx - leg.X) < 0.01f && Math.Abs(fy - leg.Y) < 0.01f && Math.Abs(fz - leg.Z) < 0.01f,
+                $"angles put the foot at ({fx:0.00}, {fy:0.00}, {fz:0.00}), gait at ({leg.X:0.00}, {leg.Y:0.00}, {leg.Z:0.00})");
+
+            double c = Math.Cos(heading * Math.PI / 180.0), s = Math.Sin(heading * Math.PI / 180.0);
+            var now = (X: x + leg.X * c + leg.Z * s, Z: z - leg.X * s + leg.Z * c, Yaw: heading + leg.ToeYaw, leg.Planted);
+            if (now.Planted && feet[i].Planted)
+                TestRunner.Assert(Math.Abs(now.X - feet[i].X) < 0.005 && Math.Abs(now.Z - feet[i].Z) < 0.005 &&
+                    Math.Abs(now.Yaw - feet[i].Yaw) < 0.1, $"planted foot slid at {speed:0.0} m/s, {yaw:0} deg/s");
+            if (!now.Planted && feet[i].Planted) Steps++;
+            feet[i] = now;
+        }
+
+        // The foot pivot from the joint angles, as the scene's transforms compose them.
+        private static (float X, float Y, float Z) Foot(in Tw7Pose pose, in Tw7Leg leg, float side)
+        {
+            float a = Tw7Rig.ThighRest + leg.Hip, b = Tw7Rig.ShinRest + leg.Hip + leg.Knee;
+            float c = Tw7Rig.TarsusRest + leg.Hip + leg.Knee + leg.Ankle;
+            float down = Tw7Rig.Thigh * Cos(a) + Tw7Rig.Shin * Cos(b) + Tw7Rig.Tarsus * Cos(c);
+            float x = side * Tw7Rig.HalfSpan + down * Sin(leg.Splay), y = -down * Cos(leg.Splay);
+            float z = Tw7Rig.Thigh * Sin(a) + Tw7Rig.Shin * Sin(b) + Tw7Rig.Tarsus * Sin(c);
+            (x, y) = (x * Cos(pose.Roll) - y * Sin(pose.Roll), x * Sin(pose.Roll) + y * Cos(pose.Roll));
+            (y, z) = (y * Cos(pose.Pitch) - z * Sin(pose.Pitch), y * Sin(pose.Pitch) + z * Cos(pose.Pitch));
+            (x, z) = (x * Cos(pose.Yaw) + z * Sin(pose.Yaw), z * Cos(pose.Yaw) - x * Sin(pose.Yaw));
+            return (x + pose.X, y + pose.Y, z + pose.Z);
+        }
+
+        private static float Sin(float degrees) => MathF.Sin(degrees * MathF.PI / 180f);
+        private static float Cos(float degrees) => MathF.Cos(degrees * MathF.PI / 180f);
+    }
 }
