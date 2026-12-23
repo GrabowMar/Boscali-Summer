@@ -2,7 +2,7 @@
 
 **[Download BoscaliSummer.dll](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.3.0.1/BoscaliSummer.dll)** · [0.3.0.1 pre-release notes](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.3.0.1) · [Changelog](CHANGELOG.md)
 
-Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds eleven aircraft, five maps, and a moving front line to *Nuclear Option*.
+Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds twelve aircraft, five maps, and a moving front line to *Nuclear Option*.
 
 **0.3.0.1** is the second test pre-release for **Nuclear Option 0.35** ("Cold Front"); expect rough edges.
 
@@ -56,6 +56,7 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 - **HX-42 Lingfeng** — Forward-swept stealth fighter with a sealed cockpit.
 - **RH-68 Sparrowhawk** — Hybrid-electric stealth attack tiltrotor.
 - **FS-76 Black Kite** — Faceted stealth fighter with internal bays.
+- **VX-77 Stargazer** — Two-seat gunship that lifts off on tilting engine pods and carries a belly railgun.
 - **Palaglider** — Paramotor trike. Jump off, fly a wingsuit, and walk away.
 
 ![The eight-engine Groza and a staged display of Vanguard equipment.](media/readme/vanguard.webp)

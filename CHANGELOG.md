@@ -32,7 +32,7 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 ### Maps and world
 
 - **Clouds** now hold still instead of drifting and boiling.
-- **Northern lights** fade in as a whole curtain; the first minutes used to look like a few falling flares.
+- **Northern lights** are a glowing curtain now; they used to look like a few falling flares.
 - **Christmas anomaly:** Santa is a normal, angry man now.
 - **Airfields:** AI planes slow for taxi corners, keep their distance in the queue, stay on the paving after landing and take off in the right direction.
 - **Mod maps:** planes no longer break their gear leaving shelters or on outer taxi corners, and blast fences and landing pads are clear of the taxi lanes.
@@ -53,7 +53,8 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 - **OPS:** orbital scans show air defences and radars first, and you are told when your satellite is jammed or a scan ends.
 - **SOF and air assault:** you can fly their helicopters yourself without the mission taking them back.
 - **Your own pilot:** each war gives you a different pilot, and you can save one and choose who flies next.
-- **Direct control:** vehicles without a radar keep their other turrets shooting.
+- **Direct control:** shots from a moving vehicle land where you aim, the gun ring shows where the shell will fall and the outside view starts flatter. A vehicle told to hold stays where you leave it, and vehicles without a radar keep their other turrets shooting.
+- **Vehicles and ships you sent somewhere** show a line to their destination on the map while selected. It turns amber when one has stopped short.
 
 ### Game modes
 
