@@ -57,6 +57,7 @@ internal static class UnitControlState
         bool IsDirectControlKeyActive();
         void HoldHomeAircraft(bool on);
         bool IsHeldBy(PersistentID id, NuclearOption.Networking.Player player);
+        bool HoldsAnother(PersistentID id, NuclearOption.Networking.Player player);
         void ReturnHomeAircraft();
     }
 
@@ -229,6 +230,13 @@ internal static class UnitControlState
     {
         IHandler current = ActiveHandler();
         return current != null && player != null && current.IsHeldBy(id, player);
+    }
+
+    // Host: this player drives a unit other than this one.
+    public static bool HoldsAnother(PersistentID id, NuclearOption.Networking.Player player)
+    {
+        IHandler current = ActiveHandler();
+        return current != null && player != null && current.HoldsAnother(id, player);
     }
 
     // Host: hands the local player's aircraft to the AI, so that they can be given another one.

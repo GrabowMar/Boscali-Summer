@@ -382,12 +382,16 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     public void HoldHomeAircraft(bool on)
     {
         gameMasterHold = on && Available;
+        if (!on && (HasLocalSurfaceSession || IsTransitioning)) return; // the unit they drive by now needs it held
         HomeAircraft.End();
         if (gameMasterHold && GameManager.GetLocalAircraft(out Aircraft mine)) HomeAircraft.Begin(mine);
     }
 
     public bool IsHeldBy(PersistentID id, NuclearOption.Networking.Player player) =>
         id.IsValid && leaseBook.TryGetLeaseByUnit(id.Id, out UnitControlLease lease) && lease.PlayerId == PlayerIdOf(player);
+
+    public bool HoldsAnother(PersistentID id, NuclearOption.Networking.Player player) =>
+        leaseBook.TryGetLeaseByPlayer(PlayerIdOf(player), out UnitControlLease lease) && lease.UnitId != id.Id;
 
     public void ReturnHomeAircraft()
     {

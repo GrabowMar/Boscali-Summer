@@ -66,6 +66,7 @@ internal sealed class GroundDlv2Launcher : MonoBehaviour
     private RailMagazine magazine = RailMagazine.Full(RailLoad.Hammerhead);
     private RailLoad load;
     private int slot;
+    private Transform rail; // the slot the running launch leaves from
     private float started = -1f, shown, run;
     private uint pilotId;
     private bool fired, handed;
@@ -206,6 +207,7 @@ internal sealed class GroundDlv2Launcher : MonoBehaviour
         if (rail == null) return;
         load = kind;
         slot = from;
+        this.rail = rail;
         pilotId = player;
         run = RunFrom(kind, rail);
         started = Time.time - age;
@@ -270,7 +272,6 @@ internal sealed class GroundDlv2Launcher : MonoBehaviour
             position = railAt.ToLocalPosition() + turn * Vector3.forward * distance;
             return true;
         }
-        Transform rail = SlotAt(load, slot);
         position = rail != null ? rail.position : box.position;
         turn = box.rotation;
         return rail != null;
@@ -418,6 +419,7 @@ internal sealed class GroundDlv2Launcher : MonoBehaviour
         if (drone == null || drone.unitPrefab == null || spawner == null || vehicle.NetworkHQ == null) return;
         (float distance, float speed) = DroneRail.Flight(DroneRail.HandOver(run), run);
         Vector3 ahead = railTurn * Vector3.forward;
+        if (UnitControlState.HoldsAnother(vehicle.persistentID, pilot)) pilot = null; // drives something else by now: the drone flies itself
         // Free them first: with the AI at the stick for even a moment the drone can tear itself apart at this speed.
         if (pilot != null && pilot.Aircraft != null && !pilot.Aircraft.disabled)
             if (pilot.IsLocalPlayer) UnitControlState.ReturnHomeAircraft();
