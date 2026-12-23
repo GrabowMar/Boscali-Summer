@@ -473,6 +473,8 @@ internal static class Sv78TransportStores
             foreach (MountedTroops mt in prefabCopy.GetComponentsInChildren<MountedTroops>(true))
             {
                 if (mt == null) continue;
+                // MountedTroops.Awake refills ammo from captureStrength, so the donor's size must be overwritten too.
+                mt.captureStrength = count;
                 mt.ammo = count;
                 mt.mass = massKg;
             }
