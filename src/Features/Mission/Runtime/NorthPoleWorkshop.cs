@@ -216,6 +216,14 @@ internal static partial class NorthPoleWorkshop
         b.Box(new Vector3(0f, Height + Ridge + .55f, mid), new Vector3(.9f, .5f, length + 2.4f), Mats.Snow);
         b.Add(Shapes.Gable, new Vector3(0f, Height + .2f, Front), new Vector3(HalfWidth * 2f + .8f, Ridge, .8f), Mats.Barn);
         b.Add(Shapes.Gable, new Vector3(0f, Height + .2f, Back), new Vector3(HalfWidth * 2f + .8f, Ridge, .8f), Mats.Barn);
+        // Solid as well, or the view behind a mech at the door ends up inside it.
+        var roof = new GameObject("Workshop Solid", typeof(MeshCollider)) { layer = PhysicsLayers.Statics };
+        roof.transform.SetParent(root, false);
+        roof.transform.localPosition = new Vector3(0f, Height, mid);
+        roof.transform.localScale = new Vector3(HalfWidth * 2f + 2f, Ridge + 1f, length + 2.4f);
+        MeshCollider roofSolid = roof.GetComponent<MeshCollider>();
+        roofSolid.convex = true;
+        roofSolid.sharedMesh = Own(new Mesh { name = "Workshop Roof", vertices = Shapes.Gable.V, triangles = Shapes.Gable.T });
 
         // Posts and trusses: the rhythm down the hall.
         for (float z = Back + 4f; z < Front - 2f; z += 8f)

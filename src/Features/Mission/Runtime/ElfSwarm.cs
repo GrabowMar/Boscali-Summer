@@ -943,7 +943,10 @@ internal static class ElfSwarm
         {
             if (station == null) continue;
             int add = Mathf.Min(station.FullAmmo - station.Ammo, Mathf.CeilToInt(station.FullAmmo * share));
-            if (add > 0) station.Rearm(add);
+            if (add <= 0) continue;
+            // The game's Rearm leaves a gun's magazines out of step with its counter unless it fills it up; setting the level does not.
+            if (station.Weapons.Count > 0 && station.Weapons[0] is Gun) station.SetAmmoLevel((station.Ammo + add) / (float)station.FullAmmo);
+            else station.Rearm(add);
         }
     }
 

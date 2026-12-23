@@ -55,7 +55,7 @@ internal static class ElfPickups
     // Lays one where the mech can walk onto it: never inside a hut or a wall, never off the flat snow.
     internal static void Drop(PickupKind kind, Vector3 at, Vector3 mechAt, float now)
     {
-        if (list.Count >= ChristmasRules.MaxPickups) Remove(0); // the oldest makes way
+        if (list.Count >= ChristmasRules.MaxPickups) Remove(Farthest(mechAt)); // never the one the pilot is walking to
         GameObject go = NorthPoleWorkshop.PickupCopy(kind);
         if (go == null) return;
         go.transform.position = Reachable(at, mechAt);
@@ -102,6 +102,20 @@ internal static class ElfPickups
             p.Icon.localRotation = Quaternion.Euler(0f, age * 70f, 0f);
         }
         return taken;
+    }
+
+    private static int Farthest(Vector3 from)
+    {
+        int found = 0;
+        float most = -1f;
+        for (int i = 0; i < list.Count; i++)
+        {
+            float d = list[i].Body != null ? (list[i].Body.position - from).sqrMagnitude : float.MaxValue;
+            if (d <= most) continue;
+            most = d;
+            found = i;
+        }
+        return found;
     }
 
     private static void Remove(int i)
