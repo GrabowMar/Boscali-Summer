@@ -82,7 +82,7 @@ internal sealed class MapManifest
     }
 
     [Serializable] internal sealed class Pose { public float x, y, z, pitch, yaw, roll; }
-    [Serializable] internal sealed class MissionWeather { public float conditions, cloudBaseM = 1800f, windScale = 1f; }
+    [Serializable] internal sealed class MissionWeather { public float conditions, cloudBaseM = 1800f, windScale = 1f, haze = 1f; public float[] air; }   // haze, air: MapAir
     [Serializable] internal sealed class Grass { public float density = 1f; public float[][] tints; }
 
     [Serializable]

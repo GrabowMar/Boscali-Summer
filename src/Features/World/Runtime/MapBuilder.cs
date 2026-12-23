@@ -61,6 +61,8 @@ internal static class MapBuilder
             int lakes = Water(root.transform, manifest);
             MapHorizon.Attach(root.transform);
             MapVault.Attach(root.transform, manifest.id);
+            MapBuilt.Attach(root.transform, manifest.id);
+            MapAir.Attach(root, manifest.mission);
             MapTowns.DressRoads(root.transform.Find("Roads"), vanilla);
             MapTowns.DressPlots(root.transform.Find("Plots"), vanilla);
             MapSharedTextures.BindPlotMaterials(root.transform, entry);
