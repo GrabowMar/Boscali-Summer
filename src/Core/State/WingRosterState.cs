@@ -18,10 +18,10 @@ internal readonly struct PilotView
 {
     public readonly string Name, Callsign, Status, Background;
     public readonly bool Respawns;
-    public readonly int Deaths, Generation;
+    public readonly int Deaths, Generation, Persona;
 
     public PilotView(string name, string callsign, string status, bool respawns,
-        int deaths, int generation, string background = "")
+        int deaths, int generation, string background = "", int persona = 0)
     {
         Name = name;
         Callsign = callsign;
@@ -30,6 +30,7 @@ internal readonly struct PilotView
         Deaths = deaths;
         Generation = generation;
         Background = background;
+        Persona = persona;
     }
 }
 
