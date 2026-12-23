@@ -11,6 +11,7 @@ internal static class Program
         FlightAiTests.Run();
         TacticalAiTests.Run();
         PilotTierTests.Run();
+        PlayerPilotTests.Run();
         StrategicAiTests.Run();
         NetTests.Run();
         ArchitectureGuardTests.Run();

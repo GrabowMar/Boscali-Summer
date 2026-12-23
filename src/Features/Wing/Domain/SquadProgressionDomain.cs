@@ -39,6 +39,15 @@ internal sealed class AceCareer
         ScoreOrigin = Math.Max(0, scoreOrigin);
     }
 
+    /// <summary>Puts a career back as a battle save left it; heat and hunts are not saved.</summary>
+    public void Restore(int generation, int scoreOrigin, int deaths, bool replacementPending)
+    {
+        Generation = Math.Max(1, generation);
+        ScoreOrigin = Math.Max(0, scoreOrigin);
+        Deaths = Math.Max(0, Math.Min(10000, deaths));
+        ReplacementPending = replacementPending;
+    }
+
     public float Threshold(float initial) => initial * Math.Min(5f, 1f + Defeats * 0.35f);
 
     public bool AddHeat(float amount, float now, float threshold)
