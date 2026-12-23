@@ -167,7 +167,7 @@ internal sealed class MapSceneryInstances : MonoBehaviour
         CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
         Camera camera = cameraState != null ? cameraState.mainCamera : null;
         if (camera == null) camera = Camera.main;
-        if (camera == null) return;
+        if (camera == null || CaveView.Buried(camera)) return;
 
         try
         {

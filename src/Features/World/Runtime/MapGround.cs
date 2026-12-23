@@ -293,6 +293,9 @@ internal static class MapGround
                     AddForest(entry.Bundle.LoadAsset<TextAsset>("forest_" + i), new MinMax(forest.altitudeMin, forest.altitudeMax), lush, forest.mesh);
                 }
             }
+            // What grows on the fallen rock under the windows of a map's caves: with heights of its own, since the ground lies far above.
+            AssetBundle caves = MapCaves.Rock(entry.Manifest.id);
+            if (caves != null) AddForest(caves.LoadAsset<TextAsset>("trees"), first.AltitudeRange, lush, NativePrefix + "TreeClump1");
         }
         foreach (TreeRenderer spare in donors)
             if (spare != null && !kept.Contains(spare)) Object.Destroy(spare);

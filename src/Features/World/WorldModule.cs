@@ -48,7 +48,7 @@ internal sealed class WorldModule : FeatureModule
         typeof(MapTerrainHeightBakePatch),
         typeof(MapScatterLoadPatch),
         typeof(CaveAutoAimPatch),
-        typeof(CaveHoverPatch),
+        typeof(CaveHoverPatch), typeof(CaveForestPatch),
         typeof(CaveBoresightPatch),
         typeof(CaveWindowPatch),
         typeof(HighPadPatch),

@@ -36,7 +36,7 @@ internal sealed class KitManifest
 internal sealed class MapManifest
 {
     public const float SmallSize = 40960f, SupportedSize = 81920f, WideSize = 102400f, LargeSize = 163840f;
-    public const int MaxWaterBlocks = 254, MaxTreesPer82Km = 500000;
+    public const int MaxWaterBlocks = 254, MaxTreesPer82Km = 500000, MaxNativeTrees = 720000;
     private static readonly string[] Biomes = { "tropical", "desert", "alpine", "arctic" };
 
     public string id, displayName, prefabName, workshopTag, hash, generator, biome, description;
@@ -247,9 +247,16 @@ internal sealed class MapManifest
         for (int n = 0; water != null && n < water.Length; n++)
             if (water[n] == null || !water[n].Valid) return "water block " + n + " has a non-finite number or a size that is not above zero";
         long trees = 0;
-        foreach (Forest forest in forests ?? Array.Empty<Forest>()) trees += forest != null ? forest.count : 0;
-        if (trees > MaxTreesPer82Km * (double)sizeX * sizeY / ((double)SupportedSize * SupportedSize))
-            return "the forests hold " + trees + " trees; the limit is " + MaxTreesPer82Km + " per 82 km square";
+        bool native = forests != null && forests.Length > 0;
+        foreach (Forest forest in forests ?? Array.Empty<Forest>())
+        {
+            trees += forest != null ? forest.count : 0;
+            native &= forest?.mesh != null && forest.mesh.StartsWith("native:", StringComparison.Ordinal);
+        }
+        // The game's own clump costs what it costs on the game's maps: as many as its fullest map, whatever the size.
+        double most = MaxTreesPer82Km * (double)sizeX * sizeY / ((double)SupportedSize * SupportedSize);
+        if (native && most < MaxNativeTrees) most = MaxNativeTrees;
+        if (trees > most) return "the forests hold " + trees + " trees; the limit is " + (long)most;
         return null;
     }
 

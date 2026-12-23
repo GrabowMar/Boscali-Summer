@@ -265,6 +265,12 @@ internal static class MapCodecTests
             TestRunner.Assert(Make(null, 500001).Problem() != null, "500,001 trees on an 82 km map");
             TestRunner.AssertEqual(null, Make(null, 1000000, 163840f, 81920f).Problem(), "1,000,000 trees on a 2:1 map");
             TestRunner.AssertEqual(null, Make(null, 0).Problem(), "forests without counts (old manifests)");
+            MapManifest small = Make(null, 720000, 40960f, 40960f);
+            TestRunner.Assert(small.Problem() != null, "720,000 trees of our own on a 41 km map");
+            small.forests[0].mesh = "native:TreeClump1";
+            TestRunner.AssertEqual(null, small.Problem(), "720,000 of the game's own clumps on a 41 km map");
+            small.forests[0].count++;
+            TestRunner.Assert(small.Problem() != null, "720,001 of the game's own clumps");
         });
 
         TestRunner.Run("ReliefCodec BMZ1 and BDX2 round-trip bit-exact", () =>
