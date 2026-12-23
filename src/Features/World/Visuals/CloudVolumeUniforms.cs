@@ -123,7 +123,6 @@ internal sealed class CloudVolumeUniforms
         Shader.PropertyToID("_NoiseXf3"), Shader.PropertyToID("_NoiseXf4"), Shader.PropertyToID("_NoiseXf5"),
     };
     private static readonly int WindDirId = Shader.PropertyToID("_CloudWindDir");
-    private static readonly int AnimId = Shader.PropertyToID("_CloudAnim");
     private static readonly int HorizonDeckId = Shader.PropertyToID("_HorizonDeck");
     private static readonly int PixelAngleId = Shader.PropertyToID("_CloudPixelAngle");
     private static readonly int StepsId = Shader.PropertyToID("_CloudSteps");
@@ -138,7 +137,6 @@ internal sealed class CloudVolumeUniforms
     private readonly Vector2[] heroSite = new Vector2[Superstructures.MaxCount];
     private float fogShown;
     private float previousFlash;
-    private Vector3 cloudAnim;
 
     internal float[] HeroStrengths => heroShown;
     internal float FogShown => fogShown;
@@ -152,7 +150,6 @@ internal sealed class CloudVolumeUniforms
         for (int i = 0; i < heroShown.Length; i++) { heroShown[i] = 0f; heroSite[i] = Vector2.zero; }
         fogShown = 0f;
         previousFlash = 0f;
-        cloudAnim = Vector3.zero;
     }
 
     internal void Settle(WeatherField field)
@@ -281,13 +278,6 @@ internal sealed class CloudVolumeUniforms
 
         WeatherMath.HeadingToVector(field.PrevailingHeading, out float windX, out float windZ);
         material.SetVector(WindDirId, new Vector2(windX, windZ));
-        // Gentle fine-detail advection + convective boil wrapped on a multi-hour tile multiple so floats stay crisp
-        // while CloudCache silhouettes (and CPU CloudBodies parity) remain untouched.
-        float animDt = Mathf.Clamp(frame.DeltaTime, 0f, 0.25f);
-        cloudAnim.x = Mathf.Repeat(cloudAnim.x + windX * 6f * animDt, 147200f);
-        cloudAnim.y = Mathf.Repeat(cloudAnim.y + windZ * 6f * animDt, 147200f);
-        cloudAnim.z = Mathf.Repeat(cloudAnim.z + 2.6f * animDt, 70800f);
-        material.SetVector(AnimId, new Vector4(cloudAnim.x, cloudAnim.y, cloudAnim.z, 0f));
         material.SetFloat(HorizonDeckId, field.Tape.Tape.DeckAltitude);
         material.SetFloat(PixelAngleId,
             2f * Mathf.Tan(frame.FieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, frame.PixelHeight));

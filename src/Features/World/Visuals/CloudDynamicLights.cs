@@ -42,6 +42,9 @@ internal sealed class CloudDynamicLights
 
     private int lastUploadedCount = -1;
     private float previousFlashPower;
+
+    // Changes when a light the march reads does.
+    internal int Stamp { get; private set; }
     private Vector3 combatCamera;
     private float nextCombatScan, combatScanTime;
     private int combatCount;
@@ -189,6 +192,7 @@ internal sealed class CloudDynamicLights
             CloudDynamicLightMath.TryInsert(slots, ref count, cameraGlobal.x, cameraGlobal.y, cameraGlobal.z, airbaseLight);
 
         float flashPower = 0f;
+        int stamp = count;
         for (int i = 0; i < CloudDynamicLightMath.MaxLights; i++)
         {
             if (i < count)
@@ -198,6 +202,9 @@ internal sealed class CloudDynamicLights
                 gpuPos[i] = new Vector4(l.X, l.Y, l.Z, invR2);
                 gpuCol[i] = new Vector4(l.R, l.G, l.B, l.Tightness);
                 flashPower = Mathf.Max(flashPower, l.FlashWeight);
+                // Half a metre and a 256th of light: finer than the picture shows.
+                stamp = HashCode.Combine(stamp, Mathf.RoundToInt(l.X * 2f), Mathf.RoundToInt(l.Y * 2f), Mathf.RoundToInt(l.Z * 2f),
+                    Mathf.RoundToInt(l.R * 256f), Mathf.RoundToInt(l.G * 256f), Mathf.RoundToInt(l.B * 256f));
             }
             else
             {
@@ -206,6 +213,7 @@ internal sealed class CloudDynamicLights
             }
         }
 
+        Stamp = stamp;
         if (count > 0 || lastUploadedCount != 0)
         {
             material.SetFloat(DynCountId, count);
