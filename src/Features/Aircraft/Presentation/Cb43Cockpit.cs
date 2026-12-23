@@ -1551,13 +1551,20 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
             : (string.IsNullOrEmpty(mount.mountName) ? "STORES" : mount.mountName);
         if (shortName.Length > 10) shortName = shortName.Substring(0, 10);
 
-        if (aircraft.weaponStations != null && info != null)
+        HardpointSet[] sets = aircraft.weaponManager != null ? aircraft.weaponManager.hardpointSets : null;
+        if (aircraft.weaponStations != null && info != null && sets != null && slotIdx < sets.Length && sets[slotIdx] != null)
         {
+            // The game makes one station per weapon type: count only the weapons hung in this bay.
             for (int i = 0; i < aircraft.weaponStations.Count; i++)
             {
                 WeaponStation st = aircraft.weaponStations[i];
-                if (st != null && st.WeaponInfo == info)
-                    ammo += Mathf.Max(0, st.Ammo);
+                if (st == null || st.WeaponInfo != info) continue;
+                for (int w = 0; w < st.Weapons.Count; w++)
+                {
+                    Weapon weapon = st.Weapons[w];
+                    if (weapon != null && sets[slotIdx].hardpoints.Contains(weapon.hardpoint))
+                        ammo += Mathf.Max(0, weapon.GetAmmoTotal());
+                }
             }
         }
         return true;
