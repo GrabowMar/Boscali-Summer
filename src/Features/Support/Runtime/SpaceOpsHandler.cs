@@ -158,7 +158,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         if (sat == null || !sat.Alive) return;
         WarState.RemoveEffectsBySource(OpsService.SourceIdFor(sat));
         for (int i = activeSweeps.Count - 1; i >= 0; i--) if (activeSweeps[i].SiteId == sat.Id) activeSweeps.RemoveAt(i);
-        ops.NotifySiteDestroyed(sat.Id, $"Last ground station lost, {OpsDefinitions.SiteLabel(sat.Kind)} link lost");
+        ops.NotifySiteDestroyed(sat.Id, sat.Side == WarState.LocalSide
+            ? $"Last ground station lost, {OpsDefinitions.SiteLabel(sat.Kind)} link lost"
+            : "Enemy satellite link lost, their last ground station is gone");
     }
 
     public bool TryExecute(OpsActionContext ctx, out string causalSentence)
@@ -833,7 +835,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             if (!ops.HasSiteOfKind(rec.Side, WarOpsSiteKind.LaunchPad))
             {
                 WarState.RemoveEffectsBySource(OpsService.SourceIdFor(rec));
-                ops.NotifySiteDestroyed(rec.Id, "Satellite link lost, launch site offline");
+                ops.NotifySiteDestroyed(rec.Id, rec.Side == WarState.LocalSide
+                    ? "Satellite link lost, launch site offline"
+                    : "Enemy satellite link lost, their launch site is offline");
                 continue;
             }
             if (satRuntimes.TryGetValue(rec.Side, out SatRuntime rt))
