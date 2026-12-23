@@ -8,7 +8,7 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
-/// <summary>Fuzzball's scoreboard at the top centre: both scores and the clock, and below the warnings one line when something needs saying.</summary>
+/// <summary>Fuzzball's scoreboard at the top centre: both scores and the clock, and one line when something needs saying.</summary>
 internal sealed class FuzzballHud : MonoBehaviour, ISceneService
 {
     private const int Order = 230;   // over the game HUD, under the live editor
@@ -128,13 +128,12 @@ internal sealed class FuzzballHud : MonoBehaviour, ISceneService
         line = AvText.Make(layer.Data, "Line", AvTextRole.Head, "", TextAlignmentOptions.Center);
     }
 
-    // The score sits above the warning banners' lane, the line below it: neither ever covers a missile warning.
+    // Both rows sit above the warning banners' lane: they cover neither a missile warning nor the heading tape.
     private void Place()
     {
         Vector2 canvas = new Vector2(Screen.width, Screen.height) / layer.ScaleFactor;
         float x = (canvas.x - Width) * 0.5f;
-        float scoreY = canvas.y - (TopCentre.LineTop - 40f) - ScoreHeight;
-        float lineY = canvas.y - (TopCentre.LineTop + TopCentre.CardHeight + 8f) - LineHeight;
+        float lineY = canvas.y - TopCentre.LineTop + 6f, scoreY = lineY + LineHeight + 4f;
         AvHudHost.Place(plate, x, scoreY, Width, ScoreHeight);
         AvHudHost.Place(score.rectTransform, x, scoreY, Width, ScoreHeight);
         AvHudHost.Place(linePlate, x, lineY, Width, LineHeight);
