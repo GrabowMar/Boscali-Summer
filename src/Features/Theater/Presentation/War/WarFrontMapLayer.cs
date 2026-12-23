@@ -658,7 +658,13 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         lastFrontHq = hq;
         lastFrontHash = hash;
         WarSnapshotView snapshot = WarState.ViewerSnapshot;
-        frontTraces.Build(in snapshot, grid, TerritoryControlView.ResolveSide(hq), drawnFronts);
+        if (grid != null) frontTraces.Build(in snapshot, grid, TerritoryControlView.ResolveSide(hq), drawnFronts);
+        else
+        {
+            // Zones are drawn for a faction. A spectator has none and sees the war's own lines.
+            drawnFronts.Clear();
+            drawnFronts.AddRange(snapshot.FrontLines);
+        }
         CommandOverlayState.PublishFronts(drawnFronts);
         return true;
     }

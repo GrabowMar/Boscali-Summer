@@ -173,8 +173,7 @@ internal sealed class WarSupplyLogistics
                 int nextIdx = c.Forward ? targetIdx + 1 : targetIdx - 1;
                 if (nextIdx < 0 || nextIdx >= c.Path.Length)
                 {
-                    if (model.TryGetLink(c.LinkId, out Link link)) model.UpdateLinkSupplyFlow(c.LinkId, Math.Min(1f, link.SupplyFlow + 0.45f));
-                    ReleaseConvoyVehicles(c, despawnArrived: true);
+                    Deliver(model, c);
                     convoys.RemoveAt(i);
                     continue;
                 }
@@ -187,7 +186,7 @@ internal sealed class WarSupplyLogistics
                     // A point over water or a steep cutting is never ordered, so never reached: skip it.
                     int skipIdx = c.Forward ? targetIdx + 1 : targetIdx - 1;
                     if (skipIdx >= 0 && skipIdx < c.Path.Length) c.WaypointIndex = skipIdx;
-                    else { ReleaseConvoyVehicles(c, despawnArrived: true); convoys.RemoveAt(i); }
+                    else { Deliver(model, c); convoys.RemoveAt(i); }
                     continue;
                 }
                 c.SnappedWaypointIndex = targetIdx; c.SnappedDest = snapped;
@@ -201,6 +200,12 @@ internal sealed class WarSupplyLogistics
                 }
             }
         }
+    }
+
+    private void Deliver(WarModel model, ActiveConvoy c)
+    {
+        if (model.TryGetLink(c.LinkId, out Link link)) model.UpdateLinkSupplyFlow(c.LinkId, Math.Min(1f, link.SupplyFlow + 0.45f));
+        ReleaseConvoyVehicles(c, despawnArrived: true);
     }
 
     private void ReleaseConvoyVehicles(ActiveConvoy c, bool despawnArrived)
