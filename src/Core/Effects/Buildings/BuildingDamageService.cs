@@ -979,11 +979,11 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
             debris.AddRuinRubble(at, clampedHalf, ruins[slot].Height, seed, ownerId, Budget);
     }
 
+    // Only the same building (both machines anchor on its footprint): a wider radius eats a neighbour's rubble.
     private bool RubbleFromHost(GlobalPosition at)
     {
-        float dedupeSq = BuildingFxBudget.RuinDedupeSq(ruinCount);
         for (int i = 0; i < ruinCount; i++)
-            if (ruins[i].Remote && Now - ruins[i].Born < 30f && (ruins[i].At - at).sqrMagnitude < dedupeSq) return true;
+            if (ruins[i].Remote && Now - ruins[i].Born < 30f && (ruins[i].At - at).sqrMagnitude < 9f) return true;
         return false;
     }
 
