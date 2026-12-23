@@ -31,6 +31,7 @@ internal sealed class CockpitModule : FeatureModule
         typeof(ChaffNextPatch),
         typeof(ChaffTriggerPatch),
         typeof(ChaffActivePatch),
+        typeof(ChaffActive3dPatch),
         typeof(FlareLookPatch),
         typeof(CinematicViewPatch),
         typeof(WingviewCameraPatch),

@@ -146,6 +146,8 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(TuningGlocPatch),
                 typeof(AoaFlyByWirePatch),
 
+                typeof(NozzleGauge3dPatch),
+
                 // VS-4 Skylark
                 typeof(SkylarkAeroInitializePatch),
                 typeof(SkylarkSilentRunningPatch),
@@ -280,6 +282,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(AegisCountermeasureRemovalPatch),
                 typeof(AegisCountermeasureRearmPatch),
                 typeof(AegisIndicatorPatch),
+                typeof(Countermeasure3dPatch),
                 typeof(AegisCombatHudPatch),
                 typeof(AegisFinsPatch),
                 typeof(AlexRegisterPatch),

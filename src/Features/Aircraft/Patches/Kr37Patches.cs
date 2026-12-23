@@ -5,6 +5,7 @@ using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using BoscaliSummer.Features.Airframes.Runtime;
 using HarmonyLib;
+using NuclearOption.PhysicalHUD;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
@@ -122,6 +123,18 @@ internal static class Kr37NozzleGaugePatch
         {
             PatchGuard.Report(nameof(Kr37NozzleGaugePatch), e);
         }
+    }
+}
+
+// The 3D HUD's gauge looks for the donor's part name and stood still at "NOZZLE 0" on every VTOL of the mod.
+[HarmonyPatch(typeof(PhysicalNozzleGauge), nameof(PhysicalNozzleGauge.Initialize))]
+internal static class NozzleGauge3dPatch
+{
+    private static void Postfix(Aircraft aircraft, ref INozzleGauge ___system, ref float ___inputRange)
+    {
+        if (___system != null || aircraft == null || !aircraft.TryGetComponent(out INozzleGauge nozzles)) return;
+        ___system = nozzles;
+        if (!Kr37Template.Is(aircraft)) ___inputRange = -90f; // the Rosomakha keeps its donor's nozzles
     }
 }
 
