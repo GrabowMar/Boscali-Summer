@@ -923,8 +923,10 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         ExecuteActionServer(side, owner, actionId, x == 0f && z == 0f ? zoneId : 0, 0, unitId, x, z, isAi: false, mode); // the host names the point's sector
 
     /// <summary>Runs an OPS action through <paramref name="owner"/>'s FOB (0 = the side's AI command) and the side's satellite.</summary>
+    /// <param name="restRefused">False for a caller that goes on to another target: the refusal was this target's.</param>
     private WarOpsResult ExecuteActionServer(
-        byte side, ulong owner, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, bool isAi, byte mode = 0)
+        byte side, ulong owner, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, bool isAi, byte mode = 0,
+        bool restRefused = true)
     {
         if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available)
             return new WarOpsResult(false, "OPS server not ready");
@@ -1010,7 +1012,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
                 // The other sides hear of it when it opens fire, not when the truck leaves.
                 if (side == WarState.LocalSide) BroadcastFeedback(side, rZoneId, null, rolled.CausalSentence, isAi, HudTone.Info);
             }
-            else if (isAi) RestRefusedSite(site, gameTime);
+            else if (isAi && restRefused) RestRefusedSite(site, gameTime);
             return rolled;
         }
         Unit siteUnit = ss != null ? ss.Unit : null;
@@ -1048,7 +1050,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         {
             if (!handler.TryExecute(ctx, out sentence))
             {
-                if (isAi) RestRefusedSite(site, gameTime);
+                if (isAi && restRefused) RestRefusedSite(site, gameTime);
                 string failMsg = string.IsNullOrEmpty(sentence) ? $"{def.Label} failed on {targetName}" : sentence;
                 return new WarOpsResult(false, failMsg);
             }

@@ -1903,8 +1903,7 @@ internal sealed partial class OpsService
             float effOp = OpsEconomy.EffectiveOpCost(ad.Cost, 1f, WarState.GetOpsCostFactor(aiSide));
             if (!IsBypassActive && GetOpBalance(aiSide, PlayerIdentity.None) < effOp + 10f) continue;
 
-            // Find a tracked hostile FOB with at least one standing module.
-            ServerBase target = null;
+            // Strike the first tracked hostile FOB with a standing module that the call can be made on.
             for (int t = 0; t < serverBases.Count; t++)
             {
                 ServerBase cand = serverBases[t];
@@ -1913,17 +1912,13 @@ internal sealed partial class OpsService
                 for (int m = 0; m < cand.Modules.Count; m++)
                     if (cand.Modules[m].State == ModuleStanding) { hasUp = true; break; }
                 if (!hasUp || !IsTrackedBy(aiHq, cand)) continue;
-                target = cand;
-                break;
-            }
-            if (target == null) continue;
 
-            WarOpsResult res = ExecuteActionServer(aiSide, PlayerIdentity.None, pick.Value, target.ZoneId, 0, 0, target.X, target.Z, isAi: true);
-            if (res.Accepted)
-            {
+                WarOpsResult res = ExecuteActionServer(aiSide, PlayerIdentity.None, pick.Value, cand.ZoneId, 0, 0, cand.X, cand.Z, isAi: true, restRefused: false);
+                if (!res.Accepted) continue; // out of range or no way in: try the next one
                 // No warning here: the truck has only set off. "INCOMING on your FOB" goes out with the first round.
                 changed = true;
-                logger?.LogInfo($"[Support.Ops] AI Side-{aiSide} counter-FOB {pick.Value} -> Side-{target.Side} FOB #{target.Id} ({target.X:0}, {target.Z:0})");
+                logger?.LogInfo($"[Support.Ops] AI Side-{aiSide} counter-FOB {pick.Value} -> Side-{cand.Side} FOB #{cand.Id} ({cand.X:0}, {cand.Z:0})");
+                break;
             }
         }
         return changed;
