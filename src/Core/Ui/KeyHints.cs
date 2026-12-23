@@ -37,6 +37,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
     private ConfigEntry<KeyHintMode> mode;
     private ConfigEntry<float> flownSaved;
     private ConfigEntry<int> done;
+    private ConfigEntry<KeyCode> dismiss;
 
     private readonly List<KeyHint> candidates = new List<KeyHint>(12), rows = new List<KeyHint>(KeyHintRules.MaxRows);
     private float flown, nextTick, lastTick;
@@ -45,8 +46,8 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
 
     private RectTransform panel;
     private CanvasGroup group;
-    private TextMeshProUGUI head, keys, texts, foot;
-    private string drawnKeys, drawnTexts, drawnFoot;
+    private TextMeshProUGUI head, keys, texts;
+    private string drawnKeys, drawnTexts;
 
     internal void Configure(SettingsRegistry settings, ClientSettingsBoard clientBoard)
     {
@@ -58,6 +59,9 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         flownSaved = settings.File.Bind("KeyHints", "FlownSeconds", 0f,
             "Seconds flown with the Auto key hints so far. Set to 0 to see them again.");
         done = settings.File.Bind("KeyHints", "StepsDone", 0, "First steps of the HELP page already done (bit mask).");
+        dismiss = settings.File.Bind("Keys", "KeyHintsDismissKey", KeyCode.F11,
+            "Press while the HUD key list shows to turn it off. None disables the key.");
+        clientBoard.AddKey("HIDE KEY HINTS", "Press while the key list shows to turn it off. SET > HUD brings it back.", dismiss, false);
         flown = flownSaved.Value;
         clientBoard.Add(new ClientSettingChoice("FLIGHT AIDS", "KEY HINTS",
             "Keys for the mod, listed on the left of the flight HUD. AUTO: your first 10 minutes of flying. ON: always. OFF: never.",
@@ -112,13 +116,14 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         visible = show;
     }
 
-    // Key taps are too short for the slow tick. Only steps still open are watched.
+    // Key taps are too short for the slow tick. Only steps still open and a shown list are watched.
     private void WatchKeys()
     {
         if (GameplayUI.GameIsPaused || InputFieldChecker.InsideInputField) return;
         if (!IsDone(Menu) && (menuKey != KeyCode.None && Input.GetKeyDown(menuKey) ||
             padMenu && GameManager.playerInput != null && GameManager.playerInput.GetButtonDown(RadialAction))) Complete(Menu);
         if (!IsDone(Support) && supportKey != KeyCode.None && Input.GetKeyDown(supportKey)) Complete(Support);
+        if (visible && dismiss.Value != KeyCode.None && Input.GetKeyDown(dismiss.Value)) Mode = KeyHintMode.Off;
     }
 
     private void Tick(float elapsed)
@@ -279,9 +284,11 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
             keyText.Append(row.Key).Append('\n');
             actionText.Append(row.Text).Append('\n');
         }
-        string menu = MenuName();
-        string hide = menu != null ? menu + " menu > SYSTEMS: hide" : "Hide in SET > HUD";
-        if (mode.Value == KeyHintMode.Auto) hide += " · 10 min only";
+        if (dismiss.Value != KeyCode.None)
+        {
+            keyText.Append(KeyBindControl.Name(dismiss.Value));
+            actionText.Append("Hide this list");
+        }
 
         Vector2 canvas = ((RectTransform)HudLayer.HudCanvas.transform).rect.size;
         ZoneRect zone = HudZones.Of(HudZone.Keys, canvas.x, canvas.y);
@@ -290,19 +297,16 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         group.alpha = KeyHintRules.Alpha(mode.Value, flown);
 
         Color ink = VanillaHudStyle.Colours.AllClear;
-        head.color = keys.color = texts.color = foot.color = ink;
+        head.color = keys.color = texts.color = ink;
 
         string nextKeys = keyText.ToString().TrimEnd(), nextTexts = actionText.ToString().TrimEnd();
-        if (nextKeys == drawnKeys && nextTexts == drawnTexts && hide == drawnFoot) return;
+        if (nextKeys == drawnKeys && nextTexts == drawnTexts) return;
         drawnKeys = keys.text = nextKeys;
         drawnTexts = texts.text = nextTexts;
-        drawnFoot = foot.text = hide;
 
         // The longest key sets the second column.
         float column = Mathf.Ceil(keys.GetPreferredValues(nextKeys).x) + 14f;
         texts.rectTransform.anchoredPosition = new Vector2(column, -RowStep);
-        float body = texts.GetPreferredValues(nextTexts).y;
-        foot.rectTransform.anchoredPosition = new Vector2(0f, -RowStep - body - 4f);
     }
 
     private void Build(TMP_FontAsset font, Material material)
@@ -319,8 +323,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         keys = Line("Keys", font, material, RowPt, RowStep);
         keys.fontStyle = FontStyles.Bold;
         texts = Line("Texts", font, material, RowPt, RowStep);
-        foot = Line("Foot", font, material, 16f, 0f); // Label is unreadable at 720p, Body overruns the zone
-        drawnKeys = drawnTexts = drawnFoot = null;
+        drawnKeys = drawnTexts = null;
     }
 
     private TextMeshProUGUI Line(string name, TMP_FontAsset font, Material material, float size, float top)
