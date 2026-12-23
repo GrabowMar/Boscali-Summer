@@ -1,4 +1,6 @@
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Airframes.Domain;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -25,5 +27,19 @@ internal static class TerrainAhead
             clearance = Mathf.Min(clearance, pos.y - groundY + ClimbAllowanceMs * (seconds - 1f));
         }
         return clearance;
+    }
+
+    /// <summary>Flies the height through the stick, ahead of the fly-by-wire: behind it, the fly-by-wire holds the nose still against the pull-up.</summary>
+    public static void Fly(Aircraft aircraft, ControlInputs inputs, float targetAgl, float clearanceAhead)
+    {
+        ControlsFilter filter = aircraft.GetControlsFilter();
+        ControlsFilter.FlyByWire fbw = filter != null ? filter.GetFlyByWire() : null;
+        if (fbw == null || !fbw.Enabled || aircraft.rb == null || aircraft.gearDeployed ||
+            CockpitState.Autopilot.Engaged || CockpitState.Autopilot.LandingEngaged) return;
+        float speed = Mathf.Max(aircraft.speed, 1f);
+        float pull = TerrainFollowDomain.Pull(aircraft.radarAlt, clearanceAhead, aircraft.rb.linearVelocity.y, targetAgl, aircraft.transform.up.y);
+        // The turn rate a full stick asks for; without flight assist it is several times higher.
+        float full = Mathf.Lerp(fbw.maxPitchAngularVel, fbw.gLimitPositive * 9.81f / Mathf.Max(speed, fbw.cornerSpeed * 0.75f), fbw.limitFactorSmoothed);
+        inputs.pitch = Mathf.Clamp(-pull * 9.81f / speed / full, -0.9f, 0.35f); // positive is nose down
     }
 }

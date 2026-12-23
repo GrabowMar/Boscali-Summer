@@ -635,16 +635,6 @@ internal sealed class Sv78StealthSuiteState
         if (slopeDeg <= LzMaxMarginalSlopeDeg) return "SLOPE CAUTION";
         return "UNSAFE SLOPE";
     }
-
-    /// <summary>Computes normalized pitch command [-1, +1] for 35 m AGL Nap-of-Earth Terrain Following.</summary>
-    public static float ComputeTfrPitchCommand(float currentAglM, float aheadClearanceM, float verticalVelMs, float targetAglM = TfrTargetAglM)
-    {
-        float effectiveAgl = Math.Min(currentAglM, aheadClearanceM);
-        float altError = targetAglM - effectiveAgl;
-        float desiredVy = Math.Max(-6f, Math.Min(26f, altError * 0.55f)); // a steeper dive cannot be pulled out of in time
-        float vyError = desiredVy - verticalVelMs;
-        return Math.Max(-0.55f, Math.Min(0.85f, vyError * 0.055f));
-    }
 }
 
 internal static class Sv78OpsSafety

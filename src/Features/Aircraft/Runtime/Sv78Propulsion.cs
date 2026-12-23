@@ -288,6 +288,11 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             filter.flyByWire.i = 0f;
             filter.flyByWire.rollTrim = 0f;
         }
+        else if (stealth != null && stealth.TfrNoe && Mathf.Abs(stick.z) < 0.12f &&
+                 stopFold.Phase >= Sv78StopFoldPhase.FeatherAndIndexStop && aircraft.speed >= Sv78StealthSuiteState.TfrMinSpeedMs)
+        {
+            TerrainAhead.Fly(aircraft, inputs, Sv78StealthSuiteState.TfrTargetAglM, stealth.TerrainAheadClearanceM);
+        }
         else if (convertingForward && aircraft.flightAssist && aircraft.rb != null &&
                  pilotThrottle >= 0.5f && stick.z == 0f && transform.up.y > 0.7f)
         {
@@ -436,17 +441,6 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         {
             collectiveTrim = 0f;
             attitudeTrim = Vector2.zero;
-            // DVEPS 35 m AGL Nap-of-Earth Terrain-Following Auto-Hold in high-speed jet cruise!
-            if (local && stealth != null && stealth.TfrNoe && aircraft.speed >= Sv78StealthSuiteState.TfrMinSpeedMs &&
-                aircraft.LocalSim && !aircraft.disabled && aircraft.Ignition && inputs != null && Mathf.Abs(stick.z) < 0.12f)
-            {
-                Rigidbody body = aircraft.rb != null ? aircraft.rb : aircraft.CockpitRB();
-                float vy = body != null ? body.linearVelocity.y : 0f;
-                float tfrPitch = Sv78StealthSuiteState.ComputeTfrPitchCommand(
-                    aircraft.radarAlt, stealth.TerrainAheadClearanceM, vy);
-                // The command is positive for climb, while positive inputs.pitch is nose down.
-                inputs.pitch = Mathf.Lerp(inputs.pitch, -tfrPitch, 0.65f);
-            }
         }
     }
 

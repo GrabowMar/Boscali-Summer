@@ -222,6 +222,7 @@
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsCall.cs" Link="Features/Support/Domain/OpsCall.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Sv78Domain.cs" Link="Features/Aircraft/Domain/Sv78Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Rh68Domain.cs" Link="Features/Aircraft/Domain/Rh68Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/TerrainFollowDomain.cs" Link="Features/Aircraft/Domain/TerrainFollowDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsOrbit.cs" Link="Features/Support/Domain/OpsOrbit.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsRoute.cs" Link="Features/Support/Domain/OpsRoute.cs" />
     <Compile Include="$(RepoSrc)/Features/Support/Domain/OpsEconomy.cs" Link="Features/Support/Domain/OpsEconomy.cs" />

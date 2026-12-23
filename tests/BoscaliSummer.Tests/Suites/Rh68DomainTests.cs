@@ -265,11 +265,18 @@ internal static class Rh68DomainTests
                 st.Step(0.1f, powered: true, tiltDeg: 0f, rotorRpmRatio: 0.76f,
                     flankOpen: false, bellyOpen: false, noseVlsOpen: false, chinGunOut: false, gearDown: false, eoirDeployed: false, irThreatPresent: false);
             TestRunner.Assert(!st.DircmOverheated && st.DircmCharge >= Rh68StealthSuiteState.DircmRecoverThreshold, "DIRCM recovers after cooling");
+        });
 
-            float pullUp = Rh68StealthSuiteState.ComputeTfrPitchCommand(15f, 10f, -2f);
-            float pushDn = Rh68StealthSuiteState.ComputeTfrPitchCommand(75f, 75f, 2f);
-            TestRunner.Assert(pullUp > 0.3f && pushDn < -0.2f, "NOE TFR commands climb/descent cleanly");
-            TestRunner.Assert(Rh68StealthSuiteState.ComputeTfrPitchCommand(75f, 75f, -10f) > 0f, "NOE TFR arrests a fast dive from height");
+        TestRunner.Run("Terrain follow pulls up early, dives gently and holds its height in a turn", () =>
+        {
+            float target = Rh68StealthSuiteState.TfrTargetAglM, banked = (float)Math.Cos(35.0 * Math.PI / 180.0);
+            TestRunner.Assert(TerrainFollowDomain.Pull(15f, 10f, -2f, target, 1f) > 1f, "climbs when low");
+            TestRunner.Assert(TerrainFollowDomain.Pull(80f, -40f, 0f, target, 1f) > 1.5f, "climbs for a ridge ahead");
+            float down = TerrainFollowDomain.Pull(75f, 75f, 2f, target, 1f);
+            TestRunner.Assert(down < 0f && down > -0.5f, "goes down gently from height");
+            TestRunner.Assert(TerrainFollowDomain.Pull(75f, 75f, -14f, target, 1f) > 0.5f, "stops a fast dive from height");
+            TestRunner.Assert(Math.Abs(TerrainFollowDomain.Pull(target, target, 0f, target, 1f)) < 0.001f, "leaves level flight alone");
+            TestRunner.Assert(TerrainFollowDomain.Pull(target, target, 0f, target, banked) > 0.3f, "a turn needs some pull to stay level");
         });
 
         TestRunner.Run("EMCON follows the stock radar key and leaves a silent, radar-off aircraft alone", () =>

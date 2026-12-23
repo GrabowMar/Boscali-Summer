@@ -456,6 +456,11 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
             filter.flyByWire.i = 0f;
             filter.flyByWire.rollTrim = 0f;
         }
+        else if (stealth != null && stealth.TfrNoe && Mathf.Abs(stick.z) < 0.12f &&
+                 tiltState.Phase == Rh68TiltPhase.AirplaneCruise && aircraft.speed >= Rh68StealthSuiteState.TfrMinSpeedMs)
+        {
+            TerrainAhead.Fly(aircraft, inputs, Rh68StealthSuiteState.TfrTargetAglM, stealth.TerrainAheadClearanceM);
+        }
         else if (convertingForward && aircraft.flightAssist && aircraft.rb != null &&
                  pilotThrottle >= 0.45f && stick.z == 0f && transform.up.y > 0.7f)
         {
@@ -643,17 +648,6 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
         {
             collectiveTrim = 0f;
             attitudeTrim = Vector2.zero;
-            // 30 m AGL Nap-of-Earth Terrain-Following Auto-Hold in clean airplane cruise
-            if (local && stealth != null && stealth.TfrNoe && aircraft.speed >= Rh68StealthSuiteState.TfrMinSpeedMs &&
-                aircraft.LocalSim && !aircraft.disabled && aircraft.Ignition && inputs != null && Mathf.Abs(stick.z) < 0.12f)
-            {
-                Rigidbody body = aircraft.rb != null ? aircraft.rb : aircraft.CockpitRB();
-                float vy = body != null ? body.linearVelocity.y : 0f;
-                float tfrPitch = Rh68StealthSuiteState.ComputeTfrPitchCommand(
-                    aircraft.radarAlt, stealth.TerrainAheadClearanceM, vy);
-                // The command is positive for climb, while positive inputs.pitch is nose down.
-                inputs.pitch = Mathf.Lerp(inputs.pitch, -tfrPitch, 0.65f);
-            }
         }
     }
 
