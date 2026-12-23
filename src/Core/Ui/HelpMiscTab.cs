@@ -16,8 +16,8 @@ internal sealed class HelpMiscTab : IMiscTab
     public int Count => 1;
     public AvIcon Icon(int tab) => AvIcon.QuestionMark;
     public string Label(int tab) => "Help";
-    public string Title(int tab) => "NEW PILOT";
-    public string Help(int tab) => "First steps with the mod, with your own keys.";
+    public string Title(int tab) => "HELP";
+    public string Help(int tab) => "";
 
     public void Build(int tab, int page, AvFlow flow, AvConsole console)
     {
@@ -38,7 +38,7 @@ internal sealed class HelpMiscTab : IMiscTab
                 FirstStep s = steps[i];
                 bool ok = hints.IsDone(s.Bit);
                 if (ok) finished++;
-                rows[i].Set((s.Key != null ? "[" + s.Key + "]  " : "") + s.Do, s.Why, ok ? "DONE" : "TO DO",
+                rows[i].Set((s.Key != null ? "[" + s.Key + "]  " : "") + s.Do, "", ok ? "DONE" : "TO DO",
                     ok ? AvState.Ready : AvState.Info);
             }
             head.SetCaption(finished + " OF " + steps.Count + " DONE");

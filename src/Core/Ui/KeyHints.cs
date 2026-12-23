@@ -13,8 +13,8 @@ namespace BoscaliSummer.Core.Ui;
 internal readonly struct FirstStep
 {
     public readonly int Bit;
-    public readonly string Key, Do, Why;
-    public FirstStep(int bit, string key, string act, string why) { Bit = bit; Key = key; Do = act; Why = why; }
+    public readonly string Key, Do;
+    public FirstStep(int bit, string key, string act) { Bit = bit; Key = key; Do = act; }
 }
 
 /// <summary>New-player help: the key list on the flight HUD and the progress of the HELP page's first steps.
@@ -61,10 +61,10 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         done = settings.File.Bind("KeyHints", "StepsDone", 0, "First steps of the HELP page already done (bit mask).");
         dismiss = settings.File.Bind("Keys", "KeyHintsDismissKey", KeyCode.F11,
             "Press while the HUD key list shows to turn it off. None disables the key.");
-        clientBoard.AddKey("HIDE KEY HINTS", "Press while the key list shows to turn it off. SET > HUD brings it back.", dismiss, false);
+        clientBoard.AddKey("HIDE KEY HINTS", "Turns the key list off while it shows.", dismiss, false);
         flown = flownSaved.Value;
         clientBoard.Add(new ClientSettingChoice("FLIGHT AIDS", "KEY HINTS",
-            "Keys for the mod, listed on the left of the flight HUD. AUTO: your first 10 minutes of flying. ON: always. OFF: never.",
+            "AUTO lists the mod's keys on the HUD for your first 10 minutes of flying.",
             mode, new[] { "AUTO", "ON", "OFF" }, null, tab: SettingsTab.Hud));
     }
 
@@ -237,36 +237,29 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         into.Clear();
         string menu = MenuName(), map = Game(MapAction);
         if (menu != null)
-            into.Add(new FirstStep(Menu, menu, "In flight, open the mod menu",
-                "Wingman orders, radio, sensors and aircraft switches in one place. Tap to keep it open, or hold and release on a row."));
+            into.Add(new FirstStep(Menu, menu, "In flight, open the mod menu"));
         string quick = ModName("MapHoldKey");
         if (quick != null)
-            into.Add(new FirstStep(QuickMap, quick, "Hold it for the quick map", "See friends, enemies and airfields without leaving the cockpit."));
+            into.Add(new FirstStep(QuickMap, quick, "Hold it for the quick map"));
         if (map != null)
         {
-            into.Add(new FirstStep(Map, map, "Open the big map", "Its panels open from the edges. Flying goes on meanwhile, so level off first."));
-            into.Add(new FirstStep(Panel, map, "Open a mod panel on the map",
-                "Buttons down the sides open them: Wing for wingmen, Ops for support, Theater for the war."));
+            into.Add(new FirstStep(Map, map, "Open the big map"));
+            into.Add(new FirstStep(Panel, map, "Open a mod panel on the map"));
         }
         if (WingRosterState.WingOrders.Available && map != null)
-            into.Add(new FirstStep(Wingman, Shortcut("CallWingman") ?? map, "Call a wingman: open the map, then Wing",
-                "An AI pilot who flies with you, attacks your target and covers you."));
+            into.Add(new FirstStep(Wingman, Shortcut("CallWingman") ?? map, "Call a wingman: open the map, then Wing"));
         if (CockpitState.Autopilot.Available && map != null)
             into.Add(WingRosterState.WingOrders.Available
-                ? new FirstStep(Autopilot, map, "Let the autopilot fly: map, Wing, Route, then NAV",
-                    "Right-click to draw waypoints. It flies them while you read the map; move the stick to take control back.")
-                : new FirstStep(Autopilot, menu, "Try AUTOLAND (FLIGHT in the mod menu) near an airfield",
-                    "The autopilot lands for you. Move the stick to take control back."));
+                ? new FirstStep(Autopilot, map, "Let the autopilot fly: map, Wing, Route, then NAV")
+                : new FirstStep(Autopilot, menu, "Try AUTOLAND (FLIGHT in the mod menu) near an airfield"));
         string support = ModName("CallKey");
         if (support != null)
-            into.Add(new FirstStep(Support, support, "Tap the support key with a target locked",
-                "Needs a forward base (built on the Ops page): then it offers artillery, recon and more on your target. Hold to send."));
+            into.Add(new FirstStep(Support, support, "Call support on a locked target (needs a forward base)"));
         string mark = ModName("MarkCameraKey");
         if (mark != null)
-            into.Add(new FirstStep(Mark, mark, "Mark the point under your sight", "Leaves a marker on the ground that support calls can aim at."));
+            into.Add(new FirstStep(Mark, mark, "Mark the point under your sight"));
         if (UnitControlState.Available)
-            into.Add(new FirstStep(TakeControl, map, "Pick a friendly unit on the map, press TAKE CONTROL",
-                "Drive a tank, a ship or a gun yourself, then jump back to your aircraft."));
+            into.Add(new FirstStep(TakeControl, map, "Pick a friendly unit on the map, press TAKE CONTROL"));
     }
 
     // ---- HUD ----
