@@ -297,7 +297,7 @@ internal sealed class Tw7Walker
         if (f.Swinging)
         {
             float rise = (float)Math.Sin(Math.PI * Math.Pow(f.U, 0.7)), droop = (float)Math.Sin(Math.PI * f.U);
-            lift = swingHeight * rise * rise; // high behind, low reaching ahead
+            lift = swingHeight * (f.U < 0.3715f ? rise * rise : rise); // eases off the ground, comes down firmly
             toePitch = -12f * droop * droop;
             tuck = 36f * Math.Max(swingHeight - 0.2f, 0f) * droop * droop; // the heel comes forward so the leg can pass under
         }

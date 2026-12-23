@@ -125,6 +125,7 @@ internal static class GroundDomainTests
     {
         private readonly Tw7Walker walker = new();
         private readonly (double X, double Z, double Yaw, bool Planted)[] feet = new (double, double, double, bool)[2];
+        private readonly double[] brush = new double[2]; // m a swinging foot has travelled just off the ground
         private double x, z, heading; // in the world; heading in degrees, right positive
         private float speed, yaw, movedZ, turned;
 
@@ -163,6 +164,13 @@ internal static class GroundDomainTests
                 TestRunner.Assert(Math.Abs(now.X - feet[i].X) < 0.005 && Math.Abs(now.Z - feet[i].Z) < 0.005 &&
                     Math.Abs(now.Yaw - feet[i].Yaw) < 0.1, $"planted foot slid at {speed:0.0} m/s, {yaw:0} deg/s");
             if (!now.Planted && feet[i].Planted) Steps++;
+            if (!now.Planted && leg.Y < -Tw7Rig.HipHeight + Tw7Rig.PivotHeight + 0.05f)
+                brush[i] += Math.Sqrt((now.X - feet[i].X) * (now.X - feet[i].X) + (now.Z - feet[i].Z) * (now.Z - feet[i].Z));
+            if (now.Planted && !feet[i].Planted)
+            {
+                TestRunner.Assert(brush[i] < 0.6, $"foot brushed {brush[i]:0.00} m over the ground at {speed:0.0} m/s before landing");
+                brush[i] = 0.0;
+            }
             feet[i] = now;
         }
 
