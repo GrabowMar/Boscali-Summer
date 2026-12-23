@@ -1,10 +1,14 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Mirage;
+using Mirage.Serialization;
 using NuclearOption.MissionEditorScripts;
+using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Net;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
@@ -42,26 +46,58 @@ internal static class ChaffRules
         (wasPending && !pending) || flaresNow > flaresBefore;
 }
 
+/// <summary>One bundle dropped: a joined pilot tells the host, and the host tells the others.</summary>
+[NetworkMessage]
+internal struct ChaffFireMessage
+{
+    public byte Protocol;
+    public uint Unit;
+}
+
 internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
 {
     private const string DisplayName = "Chaff";
     private const float ServiceSeconds = 0.5f, BundleDrag = 0.02f;
 
+    private const byte Version = 1;
+
+    // A dispenser bolted to one aircraft: the local pilot's, or this machine's copy of another player's.
+    private sealed class Mounted
+    {
+        internal Aircraft Owner;
+        internal ChaffEjector Ejector;
+        internal FlareEjector[] Flares;
+        internal float Next;
+        private int flaresBefore;
+        private bool rearmPending;
+
+        internal void Service()
+        {
+            int flaresNow = 0;
+            foreach (FlareEjector flare in Flares) if (flare != null) flaresNow += flare.GetAmmo();
+            bool pending = Owner.HasRequestedRearm;
+            if (Ejector.ammo < Ejector.maxAmmo && ChaffRules.Refilled(rearmPending, pending, flaresBefore, flaresNow)) Ejector.ammo = Ejector.maxAmmo;
+            rearmPending = pending;
+            flaresBefore = flaresNow;
+        }
+    }
+
+    private static readonly List<Missile> incoming = new List<Missile>();
     private CockpitControlsSettings settings;
     private Aircraft owner;
-    private ChaffEjector ejector;
-    private FlareEjector[] flares = Array.Empty<FlareEjector>();
+    private Mounted mine;
+    private readonly Dictionary<uint, Mounted> theirs = new Dictionary<uint, Mounted>();
     private GameObject bundleHolder, bundle;
     private readonly ChaffVisuals visuals = new ChaffVisuals();
-    private int load, flaresBefore;
-    private bool rearmPending;
     private float salvoUntil, nextFire, nextService;
     private Sprite flareIcon;
     private int heldFrame = -10;
 
+    private ChaffEjector ejector => mine?.Ejector;
+
     public bool Fitted => ejector != null;
     public int Ammo => ejector != null ? ejector.ammo : 0;
-    public int MaxAmmo => load;
+    public int MaxAmmo => ejector != null ? ejector.maxAmmo : 0;
 
     public static int Seduced { get; private set; }
 
@@ -109,6 +145,8 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         Drop();
+        foreach (Mounted other in theirs.Values) if (other.Ejector != null) Destroy(other.Ejector.gameObject);
+        theirs.Clear();
         if (bundleHolder != null) Destroy(bundleHolder);
         bundleHolder = null;
         bundle = null;
@@ -125,24 +163,101 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
     private void Update()
     {
         if (settings == null) return;
+        float now = Time.timeSinceLevelLoad;
+        if (now >= nextService) { nextService = now + ServiceSeconds; ServiceAll(); }
         if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
         if (aircraft != owner) Fit(aircraft);
         if (ejector == null) return;
 
-        float now = Time.timeSinceLevelLoad;
-        if (now >= nextService) { nextService = now + ServiceSeconds; Service(aircraft); }
         if (KeyPressed()) Pop();
 
         bool chosen = Selected && Time.frameCount - heldFrame <= 1;
         if (!ChaffRules.ShouldRun(now < salvoUntil, chosen, ejector.ammo) || now < nextFire) return;
         nextFire = now + ChaffRules.Interval;
         ejector.Fire();
-        Seduce(aircraft);
-        if (GameAccess.IsServer()) aircraft.RequestRearm();
+        Tell(aircraft);
+        if (GameAccess.IsServer())
+        {
+            Seduce(aircraft, false);
+            aircraft.RequestRearm();
+        }
 
         CountermeasureManager manager = aircraft.countermeasureManager;
         if (Selected) ShowSelected();
         else if (manager != null && manager.activeIndex.HasValue) manager.UpdateHUD();
+    }
+
+    private void ServiceAll()
+    {
+        if (ejector != null && owner != null)
+        {
+            mine.Service();
+            if (Selected) ShowSelected();
+        }
+        if (!GameAccess.IsServer()) return;
+        foreach (Mounted other in theirs.Values) if (other.Ejector != null && other.Owner != null) other.Service();
+    }
+
+    // Missiles are the host's to steer, so it hears of every bundle a joined pilot drops; the others only see it.
+    private static void Tell(Aircraft aircraft)
+    {
+        NetHub net = NetHub.Live;
+        if (net == null || !aircraft.persistentID.IsValid) return;
+        var message = new ChaffFireMessage { Protocol = Version, Unit = aircraft.persistentID.Id };
+        if (GameAccess.IsServer()) net.Broadcast(message);
+        else net.SendToServer(message);
+    }
+
+    public static void Write(NetworkWriter w, ChaffFireMessage m)
+    {
+        w.WriteByte(m.Protocol);
+        w.WritePackedUInt32(m.Unit);
+    }
+
+    public static ChaffFireMessage Read(NetworkReader r)
+    {
+        var m = new ChaffFireMessage { Protocol = r.ReadByte() };
+        if (m.Protocol == Version) m.Unit = r.ReadPackedUInt32();
+        return m;
+    }
+
+    // Only for the aircraft the sender flies; the host counts its own load, so a client cannot drop more than it carries.
+    internal void FromPilot(INetworkPlayer sender, ChaffFireMessage m)
+    {
+        if (!GameAccess.IsServer() || m.Protocol != Version || sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
+            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+        Aircraft aircraft = player.Aircraft;
+        if (aircraft == null || aircraft.persistentID.Id != m.Unit || aircraft.Owner != sender || aircraft.disabled ||
+            aircraft.radarAlt < 0.2f) return;
+        Mounted other = Theirs(aircraft);
+        if (other == null || other.Ejector.ammo <= 0 || Time.timeSinceLevelLoad < other.Next) return;
+        other.Next = Time.timeSinceLevelLoad + ChaffRules.Interval * 0.5f;
+        other.Ejector.Fire();
+        Seduce(aircraft, true);
+        aircraft.RequestRearm();
+        NetHub net = NetHub.Live;
+        if (net != null) net.Broadcast(m);
+    }
+
+    internal void FromHost(INetworkPlayer sender, ChaffFireMessage m)
+    {
+        if (GameAccess.IsServer() || m.Protocol != Version || !NetHub.IsCurrentServerPeer(sender) ||
+            !new PersistentID { Id = m.Unit }.TryGetUnit(out Unit unit) || !(unit is Aircraft aircraft) ||
+            GameManager.IsLocalAircraft(aircraft)) return;
+        Mounted other = Theirs(aircraft);
+        if (other == null) return;
+        other.Ejector.ammo = other.Ejector.maxAmmo;
+        other.Ejector.Fire();
+    }
+
+    private Mounted Theirs(Aircraft aircraft)
+    {
+        uint id = aircraft.persistentID.Id;
+        if (theirs.TryGetValue(id, out Mounted other) && other.Ejector != null && other.Owner == aircraft) return other;
+        other = Mount(aircraft);
+        if (other == null) theirs.Remove(id);
+        else theirs[id] = other;
+        return other;
     }
 
     private bool KeyPressed()
@@ -151,10 +266,21 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         return key != KeyCode.None && Input.GetKeyDown(key) && !GameplayUI.GameIsPaused && !InputFieldChecker.InsideInputField;
     }
 
-    private static void Seduce(Aircraft aircraft)
+    private static void Seduce(Aircraft aircraft, bool remote)
     {
-        MissileWarning warning = aircraft.GetMissileWarningSystem();
-        List<Missile> known = warning != null ? warning.knownMissiles : null;
+        List<Missile> known = null;
+        if (remote)
+        {
+            incoming.Clear();
+            foreach (Unit unit in UnitRegistry.allUnits)
+                if (unit is Missile missile && missile.targetID == aircraft.persistentID) incoming.Add(missile);
+            known = incoming;
+        }
+        else
+        {
+            MissileWarning warning = aircraft.GetMissileWarningSystem();
+            if (warning != null) known = warning.knownMissiles;
+        }
         Vector3 track = aircraft.rb != null ? aircraft.rb.linearVelocity.normalized : aircraft.transform.forward;
         for (int i = 0; known != null && i < known.Count; i++)
         {
@@ -177,45 +303,41 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         }
     }
 
-    private void Service(Aircraft aircraft)
-    {
-        int flaresNow = 0;
-        foreach (FlareEjector flare in flares) if (flare != null) flaresNow += flare.GetAmmo();
-        bool pending = aircraft.HasRequestedRearm;
-        if (ejector.ammo < load && ChaffRules.Refilled(rearmPending, pending, flaresBefore, flaresNow)) ejector.ammo = load;
-        rearmPending = pending;
-        flaresBefore = flaresNow;
-        if (Selected) ShowSelected();
-    }
-
     private void Fit(Aircraft aircraft)
     {
         Drop();
         owner = aircraft;
+        if (!aircraft.LocalSim) return;
+        mine = Mount(aircraft);
+        if (mine != null) flareIcon = mine.Ejector.displayImage;
+    }
+
+    private Mounted Mount(Aircraft aircraft)
+    {
         // The fitted chaff is extra kit, so it rides with the Vanguard switch.
-        if (!aircraft.IsServer || !MissionProfile.AllowsModule("vanguard")) return;
+        if (!MissionProfile.AllowsModule("vanguard")) return null;
+        GameObject go = null;
         try
         {
-            flares = AircraftParts.Find<FlareEjector>(aircraft).ToArray();
-            if (flares.Length == 0) return;
+            FlareEjector[] flares = AircraftParts.Find<FlareEjector>(aircraft).ToArray();
+            if (flares.Length == 0) return null;
             FlareEjector flare = flares[0];
-            flareIcon = flare.displayImage;
             FlareEjector.EjectionPoint[] ports = flare.ejectionPoints;
             GameObject round = Bundle();
-            if (ports == null || ports.Length == 0 || round == null) return;
+            if (ports == null || ports.Length == 0 || round == null) return null;
 
             var chaffPorts = new ChaffEjector.EjectionPoint[ports.Length];
             for (int i = 0; i < ports.Length; i++) chaffPorts[i] = new ChaffEjector.EjectionPoint { part = ports[i].part, transform = ports[i].transform };
             int flaresMax = 0;
-            foreach (FlareEjector f in flares) if (f != null) { flaresMax += f.GetMaxAmmo(); flaresBefore += f.GetAmmo(); }
-            load = ChaffRules.Load(flaresMax);
+            foreach (FlareEjector f in flares) if (f != null) flaresMax += f.GetMaxAmmo();
+            int load = ChaffRules.Load(flaresMax);
 
-            var go = new GameObject("Boscali / Chaff");
+            go = new GameObject("Boscali / Chaff");
             go.transform.SetParent(aircraft.transform, false);
 
             ChaffEjector fitted = go.AddComponent<ChaffEjector>();
             fitted.displayName = DisplayName;
-            fitted.displayImage = flareIcon;
+            fitted.displayImage = flare.displayImage;
             fitted.ammo = load;
             fitted.maxAmmo = load;
             fitted.ejectionPoints = chaffPorts;
@@ -228,14 +350,15 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
             fitted.ejectionInterval = ChaffRules.Interval * 0.5f;
             fitted.ejectionGrouping = ChaffRules.Grouping;
             fitted.aircraft = aircraft;
-            ejector = fitted;
-            rearmPending = aircraft.HasRequestedRearm;
+            var mounted = new Mounted { Owner = aircraft, Ejector = fitted, Flares = flares };
+            mounted.Service();
+            return mounted;
         }
         catch (Exception e)
         {
             Plugin.Logger?.LogWarning("Autopilot: chaff dispenser not fitted (" + e.Message + ")");
-            Drop();
-            owner = aircraft;
+            if (go != null) Destroy(go);
+            return null;
         }
     }
 
@@ -265,14 +388,10 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
     private void Drop()
     {
         if (ejector != null) Destroy(ejector.gameObject);
-        ejector = null;
+        mine = null;
         owner = null;
         Selected = false;
         flareIcon = null;
-        flares = Array.Empty<FlareEjector>();
-        load = 0;
-        flaresBefore = 0;
-        rearmPending = false;
         salvoUntil = nextFire = nextService = 0f;
     }
 }

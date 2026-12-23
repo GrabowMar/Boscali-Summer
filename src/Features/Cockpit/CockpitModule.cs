@@ -107,6 +107,7 @@ internal sealed class CockpitModule : FeatureModule
         LandingLight light = ctx.AddSceneService<LandingLight>(51);
         ChaffDispenser chaff = ctx.AddSceneService<ChaffDispenser>(51);
         chaff.Configure(settings);
+        ctx.AddNetMessage<ChaffFireMessage>(ChaffDispenser.Write, ChaffDispenser.Read, onServer: chaff.FromPilot, onClient: chaff.FromHost);
         ctx.AddService(light);
         ctx.AddService(chaff);
 
