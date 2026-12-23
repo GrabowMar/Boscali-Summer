@@ -33,6 +33,7 @@ internal static class TopMapLegend
         WarGroup,
         WarAirPkg,
         WarOffensive,
+        WarSupply,
         LogisticsSite,
         LogisticsDepot,
         LogisticsRoute,
@@ -65,6 +66,7 @@ internal static class TopMapLegend
         new ItemSpec { Swatch = SwatchKind.WarGroup, Label = "BATTLE GROUP" },
         new ItemSpec { Swatch = SwatchKind.WarAirPkg, Label = "AIR PACKAGE" },
         new ItemSpec { Swatch = SwatchKind.WarOffensive, Label = "OFFENSIVE" },
+        new ItemSpec { Swatch = SwatchKind.WarSupply, Label = "SUPPLY LINE" },
     };
 
     private static readonly ItemSpec[] LogisticsItems =
@@ -389,6 +391,11 @@ internal static class TopMapLegend
                     SatelliteOverlay.Line(vh, a, b, shadow ? 3.2f : 2.0f, offInk);
                     SatelliteOverlay.Line(vh, b + new Vector2(-4f, 3f), b, shadow ? 2.8f : 1.7f, offInk);
                     SatelliteOverlay.Line(vh, b + new Vector2(-4f, -3f), b, shadow ? 2.8f : 1.7f, offInk);
+                    break;
+                case SwatchKind.WarSupply:
+                    Color32 supplyInk = shadow ? ShadowInk : (Color32)AvInk.Dim;
+                    SatelliteOverlay.Line(vh, a, mid + new Vector2(1f, 0f), shadow ? 2.6f : 1.4f, supplyInk);
+                    SatelliteOverlay.Line(vh, mid + new Vector2(4f, 0f), b, shadow ? 2.6f : 1.4f, supplyInk);
                     break;
                 case SwatchKind.LogisticsSite:
                     Color32 siteInk = shadow ? ShadowInk : SatelliteOverlay.Friendly;
