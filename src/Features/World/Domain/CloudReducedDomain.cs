@@ -168,6 +168,17 @@ internal static class CloudBlend
     }
 }
 
+// When the sky reflection is drawn again. Nothing in it moves, so only changed light or weather asks for it, after a settling
+// time in which a new sky's clouds are still being baked.
+internal static class SkyReflectionCadence
+{
+    public const int LeastSeconds = 3, SettleSeconds = 15, MostSeconds = 60;
+
+    // seen: seconds this probe has been around; since: seconds since it was last drawn; changed: light or weather differ from then.
+    public static bool Due(int seen, int since, bool changed) =>
+        since >= MostSeconds || since >= LeastSeconds && (changed || seen <= SettleSeconds);
+}
+
 internal enum CloudRenderMode
 {
     Hidden,

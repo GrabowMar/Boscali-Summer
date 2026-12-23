@@ -153,6 +153,15 @@ internal static class CloudReducedTests
             TestRunner.Assert(CloudJitter.Next(7.9f, true) < 1f, "large phase wraps");
         });
 
+        TestRunner.Run("The sky reflection is redrawn for a change, while a new sky settles, and once a minute", () =>
+        {
+            TestRunner.Assert(!SkyReflectionCadence.Due(100, 2, true), "never more often than the least time");
+            TestRunner.Assert(SkyReflectionCadence.Due(100, 3, true), "changed light");
+            TestRunner.Assert(!SkyReflectionCadence.Due(100, 59, false), "unchanged: kept");
+            TestRunner.Assert(SkyReflectionCadence.Due(100, 60, false), "once a minute anyway");
+            TestRunner.Assert(SkyReflectionCadence.Due(12, 3, false), "settling: every third second");
+        });
+
         TestRunner.Run("A set the composite reads is only ever rebuilt behind the full-resolution march", () =>
         {
             TestRunner.AssertEqual(CloudTargetStep.Keep, CloudTargetPlan.Decide(true, true, true), "fits: keep it");
