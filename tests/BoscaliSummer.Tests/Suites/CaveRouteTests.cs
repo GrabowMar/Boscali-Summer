@@ -45,6 +45,7 @@ internal static class CaveRouteTests
     public static void Run()
     {
         TestRunner.BeginSuite("22b. Cave routes");
+        TestRunner.Run("Cave sight: the cube of a camera, what it sees, and in through an opening", Sight);
         CaveRoutes r = CaveRoutes.From(Info());
 
         TestRunner.Run("a malformed or missing table gives no routes", () =>
@@ -112,5 +113,34 @@ internal static class CaveRouteTests
             r.Next(new Vec3(-30f, 240f, 1070f), Land, new Vec3(0f, 200f, 1100f), Land, 40f, 120f, out _, out float close);
             TestRunner.Assert(bend < 40f && close < 15f, bend + " " + close);
         });
+    }
+
+    // Two cubes of 100 m side by side from x 0, with rock beyond; three parts; one opening at the west end that faces west.
+    private static void Sight()
+    {
+        using var file = new System.IO.MemoryStream();
+        using var to = new System.IO.BinaryWriter(file);
+        foreach (int v in new[] { 3, 1, 1, 2, 1, 3 }) to.Write(v);
+        foreach (float v in new[] { 0f, 0f, 0f, 100f }) to.Write(v);
+        foreach (ushort v in new ushort[] { 1, 2, 0 }) to.Write(v);
+        to.Write(new byte[] { CaveSight.Daylight, CaveSight.Sea, 0, 255, 255, 0 });
+        foreach (float v in new[] { 0f, 50f, 50f, -1f, 0f, 0f }) to.Write(v);
+        to.Write(new byte[] { 0b011, 0b110, 0b001 });
+        byte[] data = file.ToArray();
+        var sight = new CaveSight(data);
+
+        TestRunner.Assert(sight.At(50, 50, 50, out float depth, out float light) == 0 && depth == 0f && light == 1f, "the middle of the first cube");
+        TestRunner.Assert(sight.At(100.1f, 50, 50, out depth, out light) == 1, "just over the border");
+        TestRunner.AssertNear(.5f, depth, .01f, "depth runs smoothly from cube to cube");
+        TestRunner.Assert(sight.At(205, 95, 5, out depth, out _) == 1 && depth > .99f, "a camera at the very wall takes the cube beside it");
+        TestRunner.Assert(sight.At(320, 50, 50, out _, out _) == -1 && sight.At(50, 900, 50, out _, out _) == -1, "nothing in the rock or far above");
+        TestRunner.Assert(sight.Sees(0, 0) && sight.Sees(0, 1) && !sight.Sees(0, 2) && !sight.Sees(1, 0) && sight.Sees(1, 2), "the parts of each cube");
+        TestRunner.Assert(sight.Has(0, CaveSight.Daylight) && !sight.Has(1, CaveSight.Daylight) && sight.Has(1, CaveSight.Sea | CaveSight.Trees), "what shows of the outside");
+        TestRunner.Assert(sight.Faces(0, -500, 50, 50, 900) && !sight.Faces(0, 500, 50, 50, 900) && !sight.Faces(0, -5000, 50, 50, 900), "an opening is looked into from its open side, near by");
+        TestRunner.Assert(sight.SeenThrough(0, 0) && !sight.SeenThrough(0, 1), "what shows through it");
+        TestRunner.Assert(sight.Opening(0) == (0f, 50f, 50f), "where it is");
+        bool threw = false;
+        try { _ = new CaveSight(data[..^1]); } catch (System.IO.InvalidDataException) { threw = true; }
+        TestRunner.Assert(threw, "a table cut short is refused");
     }
 }

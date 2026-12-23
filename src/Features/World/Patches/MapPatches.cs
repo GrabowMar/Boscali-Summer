@@ -386,6 +386,21 @@ internal static class CaveAutoAimPatch
     }
 }
 
+// Deep in a cave no tree and no grass shows, but for those on the fallen rock under a window. Blasts wait their turn.
+[HarmonyPatch(typeof(DetailRenderer), "LateUpdate")]
+internal static class CaveForestPatch
+{
+    private static bool Prefix()
+    {
+        try { return !CaveView.Buried(WorldEffectCamera.Main, CaveSight.Trees); }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Maps.CaveForest", e);
+            return true;
+        }
+    }
+}
+
 // Within 500 m of its pad a helicopter hovers straight to it: round the corner of a cave that is through rock.
 [HarmonyPatch(typeof(Autopilot), nameof(Autopilot.Hover))]
 internal static class CaveHoverPatch

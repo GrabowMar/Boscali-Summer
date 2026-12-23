@@ -272,6 +272,7 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/WeatherAudioModel.cs" Link="Features/World/Domain/WeatherAudioModel.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Visuals/CloudNoise3D.cs" Link="Features/World/Visuals/CloudNoise3D.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapTerrainField.cs" Link="Features/World/Domain/MapTerrainField.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/CaveSight.cs" Link="Features/World/Domain/CaveSight.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CaveRoutes.cs" Link="Features/World/Domain/CaveRoutes.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapCatalogDomain.cs" Link="Features/World/Domain/MapCatalogDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MinHeap.cs" Link="Features/World/Domain/MinHeap.cs" />

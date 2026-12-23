@@ -705,7 +705,7 @@ internal sealed class VaultView : MonoBehaviour
         Shader.SetGlobalVector(Along, new Vector4(way.x, way.y, way.z, dark));
         LevelInfo level = LevelInfo.i;
         if (dark <= 0f || level == null) return;
-        camera.Apply(level, dark, Sheltered(view), new Color(.95f, .86f, .72f), new Color(.62f, .57f, .49f), new Color(.42f, .39f, .35f), .15f, 3e-5f, new Color(.42f, .4f, .37f));
+        camera.Apply(level, dark, dark, Sheltered(view), new Color(.95f, .86f, .72f), new Color(.62f, .57f, .49f), new Color(.42f, .39f, .35f), .15f, 3e-5f, new Color(.42f, .4f, .37f));
     }
 
     private void End(ScriptableRenderContext context, Camera view) => camera.Restore();
