@@ -1030,6 +1030,21 @@ internal static class Ch56Template
         return aircraft.transform.TransformPoint(new Vector3(sumX / samples, minY + wheelRadius, sumZ / samples));
     }
 
+    /// <summary>Where a palm holds a lever: just under its top, at the middle or the front end, in its own space.</summary>
+    private static Vector3 GripPoint(Transform lever, Transform craft, bool atFrontEnd)
+    {
+        Bounds own = lever.GetComponent<MeshFilter>().sharedMesh.bounds;
+        var held = new Bounds(craft.InverseTransformPoint(lever.TransformPoint(own.center)), Vector3.zero);
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = own.center + Vector3.Scale(own.extents,
+                new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+            held.Encapsulate(craft.InverseTransformPoint(lever.TransformPoint(corner)));
+        }
+        var palm = new Vector3(held.center.x, held.max.y - 0.07f, atFrontEnd ? held.max.z - 0.07f : held.center.z);
+        return lever.InverseTransformPoint(craft.TransformPoint(palm));
+    }
+
     private static (Transform pilotCam, Transform craneCam) RefitCockpitAndSensors(
         Aircraft aircraft, AircraftParameters parameters, Dictionary<string, AeroPart> parts, Dictionary<string, Transform> nodes)
     {
@@ -1043,10 +1058,18 @@ internal static class Ch56Template
         {
             // Preserve exact authored CamPoint_Pilot position & sightline rotation from BS_CH56Condor.
             aircraft.cockpitViewPoint = pilotCam;
-            // Suppress Immersion's foreground 1st-person PilotBody overlay in cockpit view so TacScreen is 100% unobstructed.
-            if (!pilotCam.TryGetComponent(out CockpitSeatControls pilotSeat) || pilotSeat == null)
-                pilotSeat = pilotCam.gameObject.AddComponent<CockpitSeatControls>();
-            pilotSeat.hasAuthoredBody = true;
+            // The pilot's arms and legs, as in the game's own cockpits: hands on the cyclic and collective.
+            if (nodes.TryGetValue("Stick", out Transform cyclic) && nodes.TryGetValue("Throttle", out Transform collective))
+            {
+                if (!pilotCam.TryGetComponent(out CockpitSeatControls pilotSeat))
+                    pilotSeat = pilotCam.gameObject.AddComponent<CockpitSeatControls>();
+                pilotSeat.occupant = aircraft.pilots[0];
+                pilotSeat.stick = cyclic;
+                pilotSeat.throttle = collective;
+                pilotSeat.stickOnRight = pilotSeat.centreStick = true;
+                pilotSeat.stickPalm = GripPoint(cyclic, aircraft.transform, atFrontEnd: false);
+                pilotSeat.throttlePalm = GripPoint(collective, aircraft.transform, atFrontEnd: true);
+            }
         }
         Transform craneCam = nodes.TryGetValue("CamPoint_Crane", out Transform cc) && cc != null ? cc : null;
         if (craneCam != null)

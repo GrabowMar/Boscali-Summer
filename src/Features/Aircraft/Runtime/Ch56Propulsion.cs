@@ -71,8 +71,9 @@ internal sealed class TandemRotorMixer : MonoBehaviour
     private const float CraneStickMaxDeg = 10f;
     private const float CraneHoistMinDeg = 8f;
     private const float CraneHoistMaxDeg = -24f;
-    private const float PowerLeverIdleDeg = -18f;
-    private const float PowerLeverMaxDeg = 18f;
+    // The levers hang from the roof console, so forward (more power) is the negative turn.
+    private const float PowerLeverIdleDeg = 18f;
+    private const float PowerLeverMaxDeg = -18f;
     private const float KneelSwingAftDeg = 47f;
     private const float TuckSwingAftDeg = 52f;
 
