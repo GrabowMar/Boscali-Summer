@@ -68,7 +68,12 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
     private readonly List<PendingRodImpact> pendingRodImpacts = new List<PendingRodImpact>(8);
     private readonly List<AsatFlight> activeAsats = new List<AsatFlight>(4);
     private readonly List<byte> activeSidesScratch = new List<byte>(8);
-    private readonly List<(Unit Unit, int Priority, float DistSq)> passiveCandidates = new List<(Unit, int, float)>(64);
+    private readonly List<(Unit Unit, int Priority, float DistSq)> revealCandidates = new List<(Unit, int, float)>(64);
+    private static readonly Comparison<(Unit Unit, int Priority, float DistSq)> ByPriorityThenRange = (a, b) =>
+    {
+        int c = a.Priority.CompareTo(b.Priority);
+        return c != 0 ? c : a.DistSq.CompareTo(b.DistSq);
+    };
     private readonly Dictionary<byte, float> spaceDeniedUntilBySide = new Dictionary<byte, float>(4);
     // SA-74K launches in flight (Time.time at orbit) and sides whose satellite is up, linked or not.
     private readonly Dictionary<byte, float> orbitAtBySide = new Dictionary<byte, float>(4);
@@ -95,7 +100,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         activeSweeps.Clear();
         pendingRodImpacts.Clear();
         activeSidesScratch.Clear();
-        passiveCandidates.Clear();
+        revealCandidates.Clear();
         satRuntimes.Clear();
         spaceDeniedUntilBySide.Clear();
         orbitAtBySide.Clear();
@@ -654,7 +659,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         List<Unit> all = UnitRegistry.allUnits;
         if (all == null || all.Count == 0) return;
         float rSq = radiusM * radiusM;
-        passiveCandidates.Clear();
+        revealCandidates.Clear();
         for (int i = 0; i < all.Count; i++)
         {
             Unit u = all[i];
@@ -670,18 +675,14 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             if (IsSamOrRadarThreat(u)) prio = 0;
             else if (!string.IsNullOrEmpty(u.UniqueName) && u.UniqueName.StartsWith(OpsService.TruckUniquePrefix, StringComparison.Ordinal)) prio = 1;
             else if (u is GroundVehicle && MathF.Abs(u.speed) >= 1.5f) prio = 2;
-            passiveCandidates.Add((u, prio, d2));
+            revealCandidates.Add((u, prio, d2));
         }
-        if (passiveCandidates.Count == 0) return;
-        passiveCandidates.Sort((a, b) =>
-        {
-            int c = a.Priority.CompareTo(b.Priority);
-            return c != 0 ? c : a.DistSq.CompareTo(b.DistSq);
-        });
-        int count = Math.Min(passiveCandidates.Count, OpsOrbit.PassiveRevealCap);
+        if (revealCandidates.Count == 0) return;
+        revealCandidates.Sort(ByPriorityThenRange);
+        int count = Math.Min(revealCandidates.Count, OpsOrbit.PassiveRevealCap);
         for (int i = 0; i < count; i++)
         {
-            try { hq.RpcUpdateTrackingInfo(passiveCandidates[i].Unit.persistentID); }
+            try { hq.RpcUpdateTrackingInfo(revealCandidates[i].Unit.persistentID); }
             catch (Exception ex) { ModLog.WarnOnce("SpaceOps.PassiveReveal", ex); }
         }
     }
@@ -1026,7 +1027,7 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         return true;
     }
 
-    private static int RevealUnits(FactionHQ hq, float targetX, float targetZ, float radiusM, bool moversOnly, out int samCount)
+    private int RevealUnits(FactionHQ hq, float targetX, float targetZ, float radiusM, bool moversOnly, out int samCount)
     {
         samCount = 0;
         List<Unit> all = hq != null ? UnitRegistry.allUnits : null;
@@ -1038,10 +1039,11 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         return revealed;
     }
 
-    private static int RevealPass(FactionHQ hq, List<Unit> all, float targetX, float targetZ, float rSq, bool groundOnly, bool requireMoving, ref int samCount)
+    private int RevealPass(FactionHQ hq, List<Unit> all, float targetX, float targetZ, float rSq, bool groundOnly, bool requireMoving, ref int samCount)
     {
-        int revealed = 0;
-        for (int i = 0; i < all.Count && revealed < MaxRevealPerPass; i++)
+        // Collect everything first: the cap must cut the far and harmless, not whatever registered last.
+        revealCandidates.Clear();
+        for (int i = 0; i < all.Count; i++)
         {
             Unit u = all[i];
             if (u == null || u.disabled || u.NetworkHQ == null || u.NetworkHQ == hq || u is Missile) continue;
@@ -1049,7 +1051,16 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             if (requireMoving && MathF.Abs(u.speed) < 1.5f) continue;
             GlobalPosition p = u.GlobalPosition();
             float dx = p.x - targetX, dz = p.z - targetZ;
-            if (dx * dx + dz * dz > rSq) continue;
+            float d2 = dx * dx + dz * dz;
+            if (d2 > rSq) continue;
+            revealCandidates.Add((u, IsSamOrRadarThreat(u) ? 0 : 1, d2));
+        }
+        revealCandidates.Sort(ByPriorityThenRange);
+
+        int revealed = 0;
+        for (int i = 0; i < revealCandidates.Count && revealed < MaxRevealPerPass; i++)
+        {
+            Unit u = revealCandidates[i].Unit;
             try
             {
                 hq.RpcUpdateTrackingInfo(u.persistentID);
