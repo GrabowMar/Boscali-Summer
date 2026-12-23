@@ -166,6 +166,9 @@ internal sealed class QuickMapOverlay
         float below = s.CueCircled && !off ? 28f : 20f; // clear of the circle and its ring
         var label = new Vector2(Mathf.Clamp(at.x, 130f - half.x, half.x - 130f), at.y + (at.y > 0f ? -below : below));
         Show(cueText, label, s.Cue, AvInk.Select);
+        // On a plate like the airfields' names: the field's buildings lie right under it.
+        float wide = cueText.preferredWidth + 10f;
+        AvStrokes.Fill(b, label.x - wide / 2f, label.y - 9f, wide, 18f, AvInk.Ground.ToRgba().WithAlpha(.8f));
     }
 
     private void DrawGrid(in Scene s, Vector2 half)

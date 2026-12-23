@@ -405,7 +405,6 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         return career;
     }
 
-    // Not UnityEngine.Random: every map load reseeds it with a constant (TerrainScatter), so it would deal the same pilot again.
     private static int FreshSeed() => (Guid.NewGuid().GetHashCode() & int.MaxValue) | 1;
 
     // A new random pilot, everything from one fresh seed, under a callsign nobody else flies or has saved here.
