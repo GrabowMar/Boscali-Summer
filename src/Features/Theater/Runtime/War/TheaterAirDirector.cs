@@ -1762,7 +1762,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 order.RadiusM = rotary ? WarAirDoctrine.RallyOrbitRadiusRotaryM : WarAirDoctrine.RallyOrbitRadiusFixedM;
                 break;
             case WarAirPhase.Rtb:
-                Airbase nearest = pkg.OwnerHq != null ? pkg.OwnerHq.GetNearestAirbase(lead.transform.position) : null;
+                // Wait over a base the flight can land at, or it circles a ship or helipad until the fuel runs out.
+                Airbase nearest = LandingBaseFor(pkg.OwnerHq, lead, rotary, out _);
                 order.Point = nearest != null && nearest.center != null ? nearest.center.GlobalPosition().ToVec3() : home;
                 order.RadiusM = rotary ? WarAirDoctrine.RallyOrbitRadiusRotaryM : WarAirDoctrine.RallyOrbitRadiusFixedM;
                 break;
@@ -1838,6 +1839,27 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         return WarAirDoctrine.ShouldAssaultEscortCoverLz(leadDist, float.PositiveInfinity, transportLandedOrHovering: false);
     }
 
+    /// <summary>The side's nearest base where this aircraft can come down; null when there is none.</summary>
+    private static Airbase LandingBaseFor(FactionHQ hq, Aircraft a, bool rotary, out RunwayQuery query)
+    {
+        query = default;
+        if (hq == null || a.definition == null) return null;
+        if (rotary) query = new RunwayQuery { RunwayType = RunwayQueryType.Vertical, MinSize = a.maxRadius };
+        else
+        {
+            AircraftParameters ap = a.GetAircraftParameters();
+            if (ap == null) return null;
+            query = new RunwayQuery
+            {
+                RunwayType = RunwayQueryType.Landing,
+                MinSize = ap.verticalLanding ? a.definition.length : ap.takeoffDistance,
+                LandingSpeed = ap.verticalLanding ? 0f : ap.takeoffSpeed,
+                TailHook = a.weaponManager != null && a.weaponManager.HasTailHook(),
+            };
+        }
+        return hq.GetNearestAirbase(a.transform.position, query);
+    }
+
     private void CommandShipsRtb(RuntimePackage pkg, bool allShips)
     {
         if (pkg.OwnerHq == null) return;
@@ -1855,16 +1877,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
 
             if (p.currentState is AIPilotCombatModes)
             {
-                AircraftParameters ap = a.GetAircraftParameters();
-                if (ap == null || a.definition == null) continue;
-                var query = new RunwayQuery
-                {
-                    RunwayType = RunwayQueryType.Landing,
-                    MinSize = ap.verticalLanding ? a.definition.length : ap.takeoffDistance,
-                    LandingSpeed = ap.verticalLanding ? 0f : ap.takeoffSpeed,
-                    TailHook = a.weaponManager != null && a.weaponManager.HasTailHook(),
-                };
-                Airbase landingBase = pkg.OwnerHq.GetNearestAirbase(a.transform.position, query);
+                Airbase landingBase = LandingBaseFor(pkg.OwnerHq, a, rotary: false, out _);
                 if (landingBase != null && landingBase.center != null &&
                     FastMath.InRange(a.transform.position, landingBase.center.position, RtbJetLandingSwitchDistM))
                 {
@@ -1874,13 +1887,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             }
             else if (p.currentState is AIHeloCombatState)
             {
-                var query = new RunwayQuery
-                {
-                    RunwayType = RunwayQueryType.Vertical,
-                    MinSize = a.maxRadius,
-                };
-                if (pkg.OwnerHq.TryGetNearestAirbase(a.transform.position, out Airbase landingBase, query) &&
-                    landingBase != null && landingBase.center != null &&
+                Airbase landingBase = LandingBaseFor(pkg.OwnerHq, a, rotary: true, out RunwayQuery query);
+                if (landingBase != null && landingBase.center != null &&
                     FastMath.InRange(a.transform.position, landingBase.center.position, RtbHeloLandingSwitchDistM) &&
                     landingBase.TryRequestVerticalLanding(a, query, out _))
                 {
