@@ -2039,6 +2039,12 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         EnsureCallouts(viewport);
         if (calloutRoot == null) return;
 
+        // The 3D chart adds its picture to the same viewport, at times after the tags' layer: keep the tags above it.
+        Transform chart = CommandOverlayState.MapProjection.TheaterVectorHost;
+        while (chart != null && chart.parent != viewport) chart = chart.parent;
+        if (chart != null && calloutRoot.GetSiblingIndex() < chart.GetSiblingIndex())
+            calloutRoot.SetSiblingIndex(chart.GetSiblingIndex());
+
         activeCalloutCount = 0;
         const int maxTags = 8;
         IReadOnlyList<WarFrontView> fronts = snapshot.Fronts;
