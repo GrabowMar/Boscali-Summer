@@ -17,6 +17,29 @@ internal static class UiPureTests
     {
         TestRunner.BeginSuite("12. Core.Ui.Pure (Palette, StyleSheet, Layout, BindMath)");
 
+        TestRunner.Run("key hints: Auto ends after ten minutes of flying, On and Off ignore the time", () =>
+        {
+            float limit = KeyHintRules.AutoSeconds;
+            TestRunner.Assert(limit == 600f);
+            TestRunner.Assert(KeyHintRules.Alpha(KeyHintMode.Auto, 0f) == 1f);
+            TestRunner.Assert(KeyHintRules.Alpha(KeyHintMode.Auto, limit - KeyHintRules.FadeSeconds / 2f) == 0.5f);
+            TestRunner.Assert(KeyHintRules.Alpha(KeyHintMode.Auto, limit) == 0f);
+            TestRunner.Assert(KeyHintRules.Alpha(KeyHintMode.On, limit * 2f) == 1f);
+            TestRunner.Assert(KeyHintRules.Alpha(KeyHintMode.Off, 0f) == 0f);
+            TestRunner.Assert(KeyHintRules.Toggle(KeyHintMode.Auto, 0f) == KeyHintMode.Off);
+            TestRunner.Assert(KeyHintRules.Toggle(KeyHintMode.Auto, limit) == KeyHintMode.On);
+        });
+
+        TestRunner.Run("key hints: rows without a key drop out, the rest keep their order, at most eight", () =>
+        {
+            var from = new System.Collections.Generic.List<KeyHint> { new("C", "menu"), new(null, "wing"), new("", "none") };
+            for (int i = 0; i < 10; i++) from.Add(new KeyHint("F" + i, "row " + i));
+            var rows = new System.Collections.Generic.List<KeyHint>();
+            KeyHintRules.Select(from, rows);
+            TestRunner.Assert(rows.Count == KeyHintRules.MaxRows);
+            TestRunner.Assert(rows[0].Key == "C" && rows[1].Key == "F0" && rows[7].Key == "F6");
+        });
+
         TestRunner.Run("AvStyleSheet parses :root vars, chaining, theme refs, state precedence & ignores legacy props", () =>
         {
             const string css = @"

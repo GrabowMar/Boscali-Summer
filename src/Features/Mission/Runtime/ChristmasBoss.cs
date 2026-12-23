@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 internal static class ChristmasBoss
 {
     internal const string Name = ChristmasRules.Title;
-    internal const string CueBells = "xmas-bells", CueHoHo = "xmas-hoho", CueChase = "xmas-chase", CueScream = "xmas-scream";
+    internal const string CueBells = "xmas-bells", CueHoHo = "xmas-hoho", CueChase = "xmas-chase";
     internal const string CueGiggle = "xmas-giggle", CuePop = "xmas-pop", CueBell = "xmas-bell";
     private const string SleighKey = "COIN";
     // ArtLinger outlasts the farewell overlay (7 s).

@@ -73,4 +73,7 @@ internal static class PlayerIdentity
         player == null ? None :
         player.SteamID != 0UL && player.SteamID != Reserved ? player.SteamID :
         0x8000000000000000UL | (uint)System.Math.Max(0, player.PlayerIndex);
+
+    /// <summary>An id made from the seat number alone: that player can't be recognised again after they leave.</summary>
+    public static bool SeatOnly(ulong id) => (id & 0x8000000000000000UL) != 0;
 }

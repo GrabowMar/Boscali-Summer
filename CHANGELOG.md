@@ -1,5 +1,126 @@
 # Changelog
 
+## Unreleased
+
+A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to aircraft, airfields, the war and multiplayer. Much of it has only had light testing, so expect rough edges.
+
+### New aircraft
+
+- **VX-77 Stargazer** — a two-seat tilt-pod gunship with vertical take-off and landing, about 225 m/s, a 30 mm chin gun, weapon bays and a belly railgun that drops once the wheels are up. Players only for now: AI pilots and factions do not use it.
+
+### Aircraft
+
+- **New cockpits:** the **KR-37 Rosomakha** and **CH-56 Condor** have new flight decks, and in the Condor you see your pilot's arms and legs. The **HX-42 Lingfeng** has large, easy-to-read screens and a new surround view.
+- **CH-56 Condor:** it hovers still with hands off and is simpler to steer. The power levers move the right way and the engine gauges work.
+- **Jet landings:** AI pilots now usually bring the FS-76, KR-37, CB-43 and Nightjar down on their wheels instead of wrecking them.
+- **Nightjar take-off:** the nose comes up at about 270 km/h instead of 570. The nose leg is stronger, and the false OVERSPEED warning is gone.
+- **CB-43 Petrel:** it takes off after about 1.4 km instead of 2.2 km, holds its nose up better at landing speed and has a working air brake.
+- **KR-37 Rosomakha:** the rudders open as an air brake at idle and open lift doors slow it down. The see-through slits at its control surfaces are gone, and AI pilots no longer take it from landing pads, where most of them lost their weapons on the edge.
+- **SV-78 Shearwater:** radar cancellation now runs 25 seconds at a stretch instead of flickering, GHOST jams for its whole charge and the HALO team is 8 paratroopers.
+- **Terrain follow** on the SV-78 and RH-68 climbs over ridges and holds its height in turns instead of flying into the ground.
+- **RH-68 Sparrowhawk:** AI pilots fire its weapons, and the rotors wind down with the engine off.
+- **Missile-defence lasers** on the CB-43, RH-68 and SV-78 now go after incoming heat missiles, not your own.
+- **HX-42 Lingfeng:** hangars offer it again; in 0.3.0.1 no airfield did. Roll and yaw no longer jump at the edge of the stick dead zone.
+- **FS-76 Black Kite:** stronger landing gear, and it is no longer offered on carriers.
+- **Stores and damage pictures:** they now show which stations are loaded or spent and which parts are hit on several of the mod's aircraft.
+- **Drones flown by link** keep their spotting, laser, flares and jamming, and the screen tells you which key brings you back.
+- **Glaive:** fired with nothing marked, it now opens ahead of you instead of being lost.
+- **Skylark:** switching from drone to plane mode no longer throws the nose up.
+- **Groza:** with the throttle closed on the ground it brakes to a stop, and AI carrier Grozas launch their small fighters.
+- **Palaglider:** gunfire and blasts can bring it down now, and it no longer drops flares or chaff.
+
+### Maps and world
+
+- **Clouds** now hold still instead of drifting and boiling.
+- **Northern lights** fade in all together; they used to start as a few lone streaks that looked like falling flares.
+- **Christmas anomaly:** Santa is a normal, angry man now.
+- **Airfields:** AI planes slow for taxi corners, keep their distance in the queue, stay on the paving after landing and take off in the right direction.
+- **Mod maps:** planes no longer break their gear leaving shelters or on outer taxi corners, and blast fences and landing pads are clear of the taxi lanes.
+- **Helicopters** no longer land on or appear inside one standing on the pad.
+- AI planes no longer start from sea platforms, where they rolled off the edge.
+
+### War, OPS and wing
+
+- **Front lines:** a town you take stays on your side and is no longer retaken by the old owner's empty buildings.
+- **Columns** no longer freeze behind a moved, stuck or lost vehicle.
+- **Supply and trenches:** one cut-off factory no longer starves your whole army, and trenches keep being dug at the current front.
+- **Orders:** the game now tells you when an order makes you the general, how to hand command back, and why an attack is waiting or has failed.
+- **Aircraft in the war:** air assaults use only helicopters your side has in stock. Flights against air defences carry anti-radar weapons.
+- **Contracts:** offers you did not accept no longer pay out, accepted ones run out, convoy jobs can be won and the card shows what you are really paid.
+- **Production:** bombing factories now slows a side down, and vehicle types no longer pile up while others are never built.
+- **War messages** repeat far less, say whose loss it was and are kept in the field log.
+- **FOBs:** long moves take minutes instead of up to 25, and you can no longer rebuild one on enemy ground.
+- **OPS:** orbital scans show air defences and radars first, and you are told when your satellite is jammed or a scan ends.
+- **SOF and air assault:** you can fly their helicopters yourself without the mission taking them back.
+- **Your own pilot:** each war gives you a different pilot, and you can save one and choose who flies next.
+- **Direct control:** shots from a moving vehicle land where you aim, the gun ring shows where the shell will fall and the outside view starts flatter. Wheeled vehicles turn tighter at speed. Among trees the gunner sight and binoculars look past the leaves around you, and the outside view keeps your vehicle in sight. NEXT UNIT steps to the nearest vehicle you have not been in yet. A vehicle told to hold stays where you leave it, and vehicles without a radar keep their other turrets shooting.
+- **Vehicles and ships you sent somewhere** show a line to their destination on the map while selected. It turns yellow when one is not getting anywhere. A group sent to one spot parks side by side instead of ramming into a heap.
+
+### Game modes
+
+- Only **WarBox** and **Fuzzball** are offered now. The other modes are switched off until they are reworked.
+- **Fuzzball** is now an arcade mode: at least six a side in twelve kinds of fighters, and a lost plane is replaced in about two seconds. If your last hit brings a plane down later, the kill is still yours.
+- **Fuzzball rounds:** AI pilots stay in the fight, a scoreboard shows the clock and kill calls, and the next round starts by itself.
+
+### Map and MFD
+
+- **V map:** it is now wide, see-through and bigger, with the flight view slightly blurred behind it. It reaches the edges of large maps.
+- **V map markers:** unit symbols are larger, and the landing zone, range mark, return field and nearest airfield show distance and bearing.
+- **Airfields** are plain circles with names on every screen that lets you pick one.
+- **Plainer wording:** war, OPS and other pages use full words and much less how-to text. The command button now reads **TAKE COMMAND** or **HAND TO AI**.
+
+### Cockpit, HUD and sound
+
+- **MOD HUD** under **SET > HUD** switches between **GAME**, **LIGHT** and **FULL**.
+- **BINGO** now says how many minutes of fuel you have at cruise and how far home is.
+- **New calls:** **WINCHESTER** when your last weapon is gone, and **FLARES OUT** or **CHAFF OUT** when you run dry.
+- **Landing line:** after a flight it shows touchdown speed, kills, score and funds.
+- **Camera views:** **VIEWS** on the C menu's FLIGHT page offers pilot, tail, wingtip, belly, fly-by, enemy and last-weapon cameras.
+- Third person no longer shouts **PULL UP** on the ground or during a normal landing.
+
+### New players
+
+- **Key hints** show the mod's main keys for the first ten minutes of flying. **F11** hides them.
+- **HELP** page: a short list of first things to try.
+- **First mission screens** are shorter, with much less text.
+
+### Saves
+
+- **Autosave** every 5 minutes in single-player battles, keeping the newest six per mission. You can change the interval.
+- **SAVE BATTLE** is in the pause menu, and quitting or restarting with more than five minutes unsaved asks twice.
+- **Loading** warns you about saves that would not load properly, before the running battle is stopped.
+- **Kept after loading:** your FOBs and OPS points, accepted contracts, the general's seat and destroyed war plants.
+
+### Multiplayer
+
+- **Messages:** joined players now get the war, OPS, siege and kaiju warnings that only the host saw before.
+- **Joined pilots** now have chaff, can jettison stores and get their FOB perks, and their guns can start fires and damage garrisoned buildings.
+- **Direct control** for joined players now aims, shows its sight and reports hits, kills and incoming fire.
+- **Stealth and jamming:** RAM coating, Nightjar camo, laser inhibit, smoke screens and Blackout now work for joined players.
+- **Seeing each other:** tilting engines, thruster puffs, laser marks, parked vehicles and rubble now look right for joined players.
+- **Fixes:** joined players are no longer kicked for dropping chaff on a dedicated server or for flying the Nightjar fast.
+
+### Performance
+
+- Calm seas, the map, road routes, turrets and key hints cost less, and the key hints no longer cause a short stall every 15 seconds.
+- A parked view with clouds costs less, and the sky reflection is redrawn only when light or weather changes.
+
+### Fixes
+
+- Autoland no longer leaves your screen stuck in a grey-out.
+- A donation the server refuses is no longer reported as sent.
+- Primeva's KR-37, CB-43 and SV-78 wear their side's paint.
+- Most FOB trucks now stop on their pads; before, many rolled past and jumped back.
+
+### Known issues
+
+- Many of the smaller fixes for aircraft, the war and multiplayer were only tested briefly, and no long war has been played to its end.
+- The CB-43's ejection goes through the closed roof, and so does the Nightjar's seat.
+- The AI general never attacks across a sea, so sides split by water can stand still.
+- Multiplayer: only the host can command wingmen. Story mission joiners cannot join a side, and joiners cannot walk the ship on Clause Nine.
+- On a dedicated server, mission scripts never run.
+- Everyone in a multiplayer lobby needs the same version of the mod.
+
 ## 0.3.0.1 — Nuclear Option 0.35 second test pre-release
 
 **Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** This is the second test pre-release for 0.35. It is much bigger than the first one and much of it is freshly merged: expect rough edges, and it will not load on 0.34.

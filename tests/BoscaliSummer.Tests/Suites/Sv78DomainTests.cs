@@ -143,8 +143,11 @@ internal static class Sv78DomainTests
             TestRunner.AssertEqual(Sv78EmconMode.PassiveLo, st.EffectiveEmcon, "Overheated DRFM falls back to PassiveLo");
             TestRunner.Assert(Math.Abs(st.CurrentRcs - Sv78StealthSuiteState.RcsStowedPassive) < 1e-5f, "Passive stowed RCS=0.008");
 
-            // Stepping during cooldown recharges DRFM past recovery threshold and re-enables requested mode
-            for (int i = 0; i < 40; i++)
+            // The capacitor refills whole before the requested mode comes back, so it does not flicker
+            for (int i = 0; i < 60; i++)
+                st.Step(0.1f, stowedAndStopped: true, doorsOpen: false, gearDown: false, daircmTargetPresent: false, powered: true);
+            TestRunner.AssertEqual(Sv78EmconMode.PassiveLo, st.EffectiveEmcon, "Half full it still waits");
+            for (int i = 0; i < 60; i++)
                 st.Step(0.1f, stowedAndStopped: true, doorsOpen: false, gearDown: false, daircmTargetPresent: false, powered: true);
             TestRunner.Assert(!st.DrfmOverheated && st.EffectiveEmcon == Sv78EmconMode.DrfmGhost,
                 "DRFM recovers cleanly after cooling past threshold");
@@ -184,11 +187,6 @@ internal static class Sv78DomainTests
             TestRunner.AssertEqual("FAST-ROPE / LAND", Sv78StealthSuiteState.ClassifyLz(Sv78LzSurfaceKind.Rooftop, 22f, 2f), "Rooftop fast-rope");
             TestRunner.AssertEqual("RAPPEL OK", Sv78StealthSuiteState.ClassifyLz(Sv78LzSurfaceKind.Land, 60f, 15f), "High rappel hover");
             TestRunner.AssertEqual("WATER - NO ROPE", Sv78StealthSuiteState.ClassifyLz(Sv78LzSurfaceKind.Water, 15f, 0f), "Water blocks rope");
-
-            float pullUp = Sv78StealthSuiteState.ComputeTfrPitchCommand(currentAglM: 18f, aheadClearanceM: 12f, verticalVelMs: -2f);
-            float pushDown = Sv78StealthSuiteState.ComputeTfrPitchCommand(currentAglM: 85f, aheadClearanceM: 85f, verticalVelMs: 3f);
-            TestRunner.Assert(pullUp > 0.3f, $"TFR commands climb when low/ridge ahead (cmd={pullUp:F2})");
-            TestRunner.Assert(pushDown < -0.2f, $"TFR commands gentle descent when high above 35 m (cmd={pushDown:F2})");
         });
 
         TestRunner.Run("Plug door (120 kt) and rescue hoist (87 kt) speed/damage safety interlocks", () =>

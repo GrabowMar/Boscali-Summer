@@ -1157,7 +1157,7 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
     [SerializeField] private Quaternion rest, fold, turn, camber, nativeWheelRest;
     [SerializeField] private Vector3 slideRest, up, spinAxis, steeringAxis;
     [SerializeField] private bool nose;
-    [SerializeField] private float pull, hand;
+    [SerializeField] private float pull, hand, rotationArm;
 
     internal static void Install(Aircraft aircraft, Dictionary<string, (Vector3 Position, Vector3 Scale)> markers,
         Dictionary<string, Transform> nodes)
@@ -1172,7 +1172,13 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
                 !markers.TryGetValue(key + "axle", out var axle) || !markers.TryGetValue(key + "wheel", out var wheel) ||
                 gear.wheels == null || gear.wheels.Length == 0)
                 throw new InvalidDataException("Missing Nightjar undercarriage for " + key);
-            if (isNose) gear.wheelRadius = .325f; // Twin tyres in landing_gear.LEGS.
+            if (isNose)
+            {
+                gear.wheelRadius = .325f; // Twin tyres in landing_gear.LEGS.
+                // The main wheels stand 2.2 m further back than the donor's: this leg carries three times the weight, and broke as the nose came down.
+                gear.springRate = 600000f;
+                gear.dampingRate = 80000f;
+            }
             // The nose strut also slopes. Its contact must travel forward with the axle under load.
             Vector3 contact = wheel.Position - Vector3.up * gear.wheelRadius;
             Vector3 up = (pivot.Position - end.Position).normalized;
@@ -1195,6 +1201,7 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
             var leg = trunnion.gameObject.AddComponent<NightjarUndercarriage>();
             leg.gear = gear;
             leg.nose = isNose;
+            if (!isNose && x < 0f) leg.rotationArm = Mathf.Max(0f, old.z - contact.z); // one leg carries the assist
             if (leg.nose)
             {
                 gear.steering = true;
@@ -1256,7 +1263,13 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (!nose || gear == null || !gear.enabled) return;
+        if (gear == null || !gear.enabled) return;
+        if (!nose)
+        {
+            // The main wheels sit 2.2 m further back than the donor's: without help the nose rises only from about 570 km/h.
+            if (rotationArm > 0f) RotationAssist.LiftNose(gear, rotationArm, 40f, 70f);
+            return;
+        }
         // Limit cornering to about 0.5 g (as on the KR-37) on the Nightjar's 9.3 m wheelbase, with full travel at walking speed.
         gear.steeringLock = Mathf.Min(58f, Mathf.Atan2(4.9f * 9.3f, gear.groundSpeed * gear.groundSpeed) * Mathf.Rad2Deg);
     }

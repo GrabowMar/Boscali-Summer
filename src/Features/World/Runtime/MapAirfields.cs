@@ -34,6 +34,18 @@ internal static class MapAirfields
         if (surfacePad != null && surfacePad.TryGetComponent(out MeshCollider meshCol) && meshCol.sharedMesh != null)
         {
             Bounds b = meshCol.sharedMesh.bounds;
+            // The bake's paving ends 7 m beside the outer lanes, where planes swing wide, and inside the shelters at its far side. Wheels that drop off
+            // its edge break their legs, so the solid ground reaches 20 m past all of these.
+            void Reach(Vector3 point)
+            {
+                point = surfacePad.InverseTransformPoint(point);
+                point.y = b.center.y;
+                if (b.SqrDistance(point) < 30f * 30f) b.Encapsulate(new Bounds(point, Vector3.one * 40f));
+            }
+            for (int i = 0; i + 2 < strip.taxi.Length; i += 3) Reach(ReadPoint(strip.taxi, i));
+            foreach ((MapManifest.Structure structure, _) in Facilities(map, index))
+                if (!structure.scenery && Encyclopedia.i.TryGetPrefab(structure.type, out GameObject prefab) && IsHangar(prefab))
+                    Reach(new Vector3(structure.x, structure.y, structure.z));
             Object.DestroyImmediate(meshCol);
             BoxCollider box = surfacePad.gameObject.AddComponent<BoxCollider>();
             box.center = new Vector3(b.center.x, PavingHeight - 0.5f, b.center.z);
@@ -433,7 +445,9 @@ internal static class MapAirfields
                 continue;
             }
             GameObject made = Object.Instantiate(prefab, root);
-            made.transform.SetPositionAndRotation(new Vector3(structure.x, structure.y, structure.z), Quaternion.Euler(0f, structure.yaw, 0f));
+            // Planes roll out of these: their floor belongs on the paving, not under it, as the generator has it by now (civil.PAVE_UP + 0.03).
+            float floor = IsHangar(prefab) ? Mathf.Max(structure.y, map.strips[index].y + PavingHeight + .03f) : structure.y;
+            made.transform.SetPositionAndRotation(new Vector3(structure.x, floor, structure.z), Quaternion.Euler(0f, structure.yaw, 0f));
             var building = made.GetComponent<Building>();
             building.MapHQ = null;
             building.MapAirbase = baseAt;
@@ -454,6 +468,8 @@ internal static class MapAirfields
         }
         return pens;
     }
+
+    private static bool IsHangar(GameObject prefab) => prefab != null && prefab.GetComponentInChildren<Hangar>(true) != null;
 
     internal static string TowerName(MapManifest map, int index) => Facilities(map, index)
         .Where(item => !item.structure.scenery && item.structure.type == "controlTower1")

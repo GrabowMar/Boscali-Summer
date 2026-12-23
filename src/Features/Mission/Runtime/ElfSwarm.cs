@@ -52,7 +52,7 @@ internal sealed class ChristmasElf : MonoBehaviour, IDamageable
     public Transform GetTransform() => transform;
 }
 
-// Santa himself, out of the snow every ContainRound rounds: a 9 m horror that walks at the mech and swipes at it. His health
+// Santa himself, out of the snow every ContainRound rounds: a 9 m angry old man who walks at the mech and swipes at it. His health
 // counts weighted hits (ChristmasRules.HitWeight), so bullets, cannon splash and missiles all tell.
 internal sealed class ChristmasGiant : MonoBehaviour, IDamageable
 {
@@ -269,7 +269,7 @@ internal static class ElfSwarm
         for (int i = 0; i < 4; i++) RadGhostLook.Burst(at + Vector3.up * (1.5f + i * 2.4f) + Random.insideUnitSphere, fire: true);
         Puff(at + Vector3.up, snowColour, 4f, 120);
         WorldEffectCamera.Shake(at, 500f, 1.2f);
-        SpookAudio.Play(ChristmasBoss.CueScream, 1f);
+        SpookAudio.Play(ChristmasBoss.CueHoHo, 1f);
         Object.Destroy(fallen.gameObject);
         if (giant == fallen) giant = null;
         NorthPoleWorkshop.Spotlight(null);
@@ -785,16 +785,16 @@ internal static class ElfSwarm
 
         giant = go.AddComponent<ChristmasGiant>();
         giant.Player = ChristmasArt.Dress(go, giantModel, shadows: true);
-        // A dim red light before his chest, so he never stands as a plain black shape in the night.
+        // A soft warm light before his chest, so he never stands as a plain black shape in the night.
         var glow = new GameObject("Santa Glow");
         glow.transform.SetParent(go.transform, false);
         glow.transform.localPosition = new Vector3(0f, 1.75f, .7f);
-        Light red = glow.AddComponent<Light>();
-        red.type = LightType.Point;
-        red.color = new Color(1f, .16f, .1f);
-        red.range = 16f;
-        red.intensity = 30f;
-        red.shadows = LightShadows.None;
+        Light fill = glow.AddComponent<Light>();
+        fill.type = LightType.Point;
+        fill.color = new Color(1f, .86f, .7f);
+        fill.range = 16f;
+        fill.intensity = 6f;
+        fill.shadows = LightShadows.None;
         giant.Full = giant.Health = ChristmasRules.GiantHits(Round, GunRounds(mech));
         giant.Ground = ground;
         giant.Yaw = yaw;
@@ -803,13 +803,12 @@ internal static class ElfSwarm
         Puff(new Vector3(at.x, ground + 1f, at.z), snowColour, 4f, 120);
         WorldEffectCamera.Shake(at, 500f, .9f);
         Shout(ChristmasBoss.CueHoHo, at, 1f, 900f);
-        SpookAudio.Play(ChristmasBoss.CueScream, .8f);
         Rearm(mech);
         Plugin.Logger.LogInfo("[Christmas] Santa rises in round " + Round + " with " + Mathf.RoundToInt(giant.Full) + " hits of health.");
         ChristmasBoss.OnGiantRises();
     }
 
-    // Rise out of the snow roaring, walk at the mech, swipe when in reach, breathe, swipe again. True when he caught the pilot.
+    // Rise out of the snow stamping, walk at the mech, swipe when in reach, breathe, swipe again. True when he caught the pilot.
     private static bool GiantFrame(float now, float dt, Vector3 mechAt, bool onFoot)
     {
         ChristmasGiant g = giant;

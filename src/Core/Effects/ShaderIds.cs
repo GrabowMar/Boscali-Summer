@@ -70,4 +70,9 @@ internal static class ShaderIds
     public static readonly int NvgHeat = Shader.PropertyToID("_NvgHeat");
     public static readonly int NvgHeatColor = Shader.PropertyToID("_NvgHeatColor");
     public static readonly int BoscaliNvgHeatMask = Shader.PropertyToID("_BoscaliNvgHeatMask");
+
+    // Backdrop blur
+    public static readonly int BoscaliBlurHalf = Shader.PropertyToID("_BoscaliBlurHalf");
+    public static readonly int BoscaliBlurQuarter = Shader.PropertyToID("_BoscaliBlurQuarter");
+    public static readonly int BoscaliBlurEighth = Shader.PropertyToID("_BoscaliBlurEighth");
 }

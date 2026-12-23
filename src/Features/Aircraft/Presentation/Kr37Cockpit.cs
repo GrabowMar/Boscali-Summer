@@ -501,6 +501,7 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
     [SerializeField] private Light[] lights;
     [SerializeField] private LandingGear[] legs;
     [SerializeField] private Renderer[] gearLamps;
+    [SerializeField] private Renderer legends;
     private bool currentOn, nightMode;
     private bool bootLedOverride;
     private int bootLedLit;
@@ -523,6 +524,7 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
         BindLamp(0, "LG_Front_Mount", "Cockpit_GearLock_F");
         BindLamp(1, "LG_Main_Mount_L", "Cockpit_GearLock_L");
         BindLamp(2, "LG_Main_Mount_R", "Cockpit_GearLock_R");
+        if (nodes.TryGetValue("Cockpit_Legends", out Transform print) && print != null) legends = print.GetComponent<Renderer>();
         Apply(false);
 
         void BindLamp(int index, string mountKey, string lampKey)
@@ -546,6 +548,9 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
         bool wantOn = insideVisible && powered;
         if (wantOn != currentOn || (wantOn && night != nightMode)) Apply(wantOn, night);
         if (!insideVisible) return;
+
+        // The print of the switch panels lights up at night.
+        if (legends != null) legends.forceRenderingOff = !(powered && night);
 
         if (bootLedOverride)
         {
@@ -597,10 +602,10 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
 {
     private const float CenterCanvasW = 512f;
     private const float CenterCanvasH = 372f;
-    private const float CenterPanelWorldW = 0.22f;
+    private const float CenterPanelWorldW = 0.247f;
     private const float WsoCanvasW = 512f;
     private const float WsoCanvasH = 354f;
-    private const float WsoPanelWorldW = 0.26f;
+    private const float WsoPanelWorldW = 0.30f;
 
     private static readonly int FlightId = Shader.PropertyToID("_Flight");
     private static readonly int AttitudeId = Shader.PropertyToID("_Attitude");
@@ -1520,6 +1525,13 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
 
 internal static class Kr37StatusDisplay
 {
+    // The mounts the donor page's seven boxes now stand for, in its own order (R. TIP, R.PYLON, R.BAY, GUN, L.BAY,
+    // L.PYLON, L.TIP). The other stations have a mark on the aircraft picture only.
+    private static readonly string[] BoxMounts =
+    {
+        "Hardpoint_ST10", "Hardpoint_ST9", "Hardpoint_ST8", "GunPosition", "Hardpoint_ST3", "Hardpoint_ST2", "Hardpoint_ST1",
+    };
+
     internal static void RefitStores(Aircraft aircraft, Cockpit cockpit)
     {
         if (GameManager.IsHeadless || aircraft == null || cockpit == null) return;
@@ -1533,49 +1545,53 @@ internal static class Kr37StatusDisplay
         if (profileSprite != null)
         {
             PylonIndicator indicator = display.GetComponentInChildren<PylonIndicator>(true);
-            Image profile = indicator != null ? indicator.GetComponent<Image>() : null;
+            // The donor's outline is a child picture; the page's own image is the panel behind it.
+            Transform outline = indicator != null ? indicator.transform.Find("frontProfile") : null;
+            Image profile = outline != null ? outline.GetComponent<Image>() : null;
             PylonIndicator.PylonElementSet[] oldSets = indicator != null ? indicator.pylonElementSets : null;
             HardpointSet[] stations = aircraft.weaponManager != null ? aircraft.weaponManager.hardpointSets : null;
-            if (profile != null && oldSets != null && stations != null)
+            if (profile != null && oldSets != null && oldSets.Length > 0 && stations != null)
             {
                 profile.sprite = profileSprite;
                 profile.color = Color.white;
                 profile.preserveAspect = true;
+                // The marks below sit at 16 units a metre, which is the KR-37 drawn as wide as the panel.
+                profile.rectTransform.sizeDelta = new Vector2(440f, profile.rectTransform.sizeDelta.y);
 
-                int mappedCount = Math.Min(oldSets.Length, stations.Length);
-                var sets = new PylonIndicator.PylonElementSet[mappedCount];
-                for (int i = 0; i < oldSets.Length; i++)
+                Image style = Array.Find(oldSets[0].pylonImages, image => image.transform.parent == profile.transform);
+                var sets = new PylonIndicator.PylonElementSet[stations.Length];
+                for (int i = 0; i < stations.Length; i++)
                 {
-                    PylonIndicator.PylonElementSet set = oldSets[i];
-                    Image[] markers = set.pylonImages;
-                    if (i >= mappedCount)
-                    {
-                        if (markers != null)
-                        {
-                            for (int m = 0; m < markers.Length; m++)
-                                if (markers[m] != null) markers[m].gameObject.SetActive(false);
-                        }
-                        continue;
-                    }
+                    Hardpoint point = stations[i].hardpoints != null && stations[i].hardpoints.Count > 0 ? stations[i].hardpoints[0] : null;
+                    Transform mount = point != null ? point.transform : null;
+                    int box = mount != null ? Array.IndexOf(BoxMounts, mount.name) : -1;
+                    PylonIndicator.PylonElementSet set = box >= 0 && box < oldSets.Length
+                        ? oldSets[box]
+                        : AircraftCockpitUiKit.NewStationMarker(profile, style, "BS_KR37_Station" + i);
                     sets[i] = set;
-                    if (stations[i].hardpoints == null || stations[i].hardpoints.Count == 0 || stations[i].hardpoints[0] == null) continue;
-                    Vector3 localPos = aircraft.transform.InverseTransformPoint(stations[i].hardpoints[0].transform.position);
-                    float x = -localPos.x * 16f;
-                    float y = -46f;
-                    if (Mathf.Abs(x) < 6f)
+                    if (mount == null) continue;
+                    Vector3 localPos = aircraft.transform.InverseTransformPoint(mount.position);
+                    // The dorsal bay sits on the spine; its first cell's own place would cover ST5.
+                    bool bay = stations[i].hardpoints.Count > 1;
+                    var place = new Vector2(bay ? 0f : -localPos.x * 16f, bay ? 9f : -46f);
+                    foreach (Image image in set.pylonImages)
                     {
-                        x = localPos.x >= 0f ? 8f : -8f;
-                        y = -38f;
+                        // Only the station's mark moves; its box and frame stay where the page lays them out.
+                        if (image.transform.parent != profile.transform) continue;
+                        image.rectTransform.anchoredPosition = place;
+                        image.rectTransform.sizeDelta = new Vector2(10f, 8f);
                     }
-                    if (markers == null) continue;
-                    for (int m = 0; m < markers.Length; m++)
-                    {
-                        if (markers[m] == null) continue;
-                        markers[m].rectTransform.anchoredPosition = new Vector2(x, y);
-                        markers[m].rectTransform.sizeDelta = new Vector2(10f, 8f);
-                    }
+                    if (box < 0 || mount.name == "GunPosition") continue;
+                    foreach (TextMeshProUGUI label in set.pylonTexts)
+                        if (label.name == "Title") label.text = mount.name.Substring("Hardpoint_".Length);
                 }
+                // A box whose mount this airframe lacks would keep the donor's claim.
+                foreach (PylonIndicator.PylonElementSet set in oldSets)
+                    if (Array.IndexOf(sets, set) < 0)
+                        foreach (Image image in set.pylonImages)
+                            image.gameObject.SetActive(false);
                 indicator.pylonElementSets = sets;
+                AircraftCockpitUiKit.NumberStations(stations, sets.Length);
             }
         }
         cockpit.tacScreenUIPrefab = display;

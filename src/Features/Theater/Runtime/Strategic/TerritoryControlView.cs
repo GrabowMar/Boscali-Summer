@@ -222,6 +222,8 @@ internal sealed class TerritoryControlView : MonoBehaviour, ISceneService, Theat
 
         bool defensive = unit is Building &&
             unit.definition is BuildingDefinition building && building.buildingType == BuildingType.DEF;
+        // In a war a taken town's factories keep their old side, so only its defences still hold ground.
+        if (unit is Building && !defensive && WarState.Available) return false;
         weight = TacticalSectorGrid.GroundObservationWeight(defensive);
         return true;
     }

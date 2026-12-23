@@ -500,8 +500,6 @@ internal sealed partial class WarSpineService
                     for (int k = 0; k < oldIds.Length; k++)
                         if (liveUnitByPidScratch.ContainsKey(oldIds[k])) nextIds[w++] = oldIds[k];
                     g.UnitIds = nextIds;
-                    if (!liveUnitByPidScratch.ContainsKey(g.LeaderUnitId))
-                        g.LeaderUnitId = nextIds[0];
                 }
             }
 
@@ -1082,17 +1080,8 @@ internal sealed partial class WarSpineService
             WarSideCategoryState prod = sideState.Production;
             WarSideEconomyState econ = sideState.Economy;
 
-            if (factoryCountScratch.TryGetValue(side, out var counts))
-            {
-                prod.IntactFactories = counts.Intact;
-                prod.DamagedFactories = counts.Damaged;
-            }
-            else
-            {
-                int zoneFacs = CountSideFactoryZones(side);
-                prod.IntactFactories = zoneFacs;
-                prod.DamagedFactories = 0;
-            }
+            factoryCountScratch.TryGetValue(side, out var counts);
+            WarCategoryProduction.CountFactories(prod, counts.Intact, counts.Damaged, CountSideFactoryZones(side));
 
             List<UnitDefinition>[] buckets;
             if (!nextCatalogScanAtBySide.TryGetValue(side, out float dueAt) || now >= dueAt || !unlockedBySide.ContainsKey(side))
@@ -1111,8 +1100,7 @@ internal sealed partial class WarSpineService
             // Read-only war: the counts above still feed STR, but no cash or units reach the faction.
             if (dt > 0f && living)
             {
-                float econShare = WarCategoryProduction.ComputeShare(prod, WarProductionCategory.Economy);
-                float cashIn = econ.IncomePerMin * (0.35f + 0.65f * econShare) * (dt / 60f);
+                float cashIn = econ.IncomePerMin * (dt / 60f);
                 if (cashIn > 0f)
                     TreasuryCredit.Add(hq, cashIn);
 
@@ -1121,6 +1109,7 @@ internal sealed partial class WarSpineService
             }
 
             econ.Funds = hq.factionFunds;
+            if (!living) econ.IncomePerMin = econ.UpkeepPerMin = econ.NetCashflowPerMin = 0f;
         }
     }
 
@@ -1135,6 +1124,11 @@ internal sealed partial class WarSpineService
         int totalPts = Math.Max(1, prod.TotalPoints());
         bool isPrimeva = IsPrimevaFaction(side, hq);
         WarBrigadeCatalog.ComputeGroupDeficits(model, side, groupDeficitScratch, isPrimeva);
+        // What is already in stock covers part of the gap: build only the rest.
+        for (int c = (int)WarProductionCategory.ArmorMech; c <= (int)WarProductionCategory.SamSupport; c++)
+            foreach (UnitDefinition def in buckets[c])
+                if (!string.IsNullOrEmpty(def.jsonKey) && groupDeficitScratch.TryGetValue(def.jsonKey, out int need))
+                    groupDeficitScratch[def.jsonKey] = need - hq.GetUnitSupply(def);
 
         for (int c = (int)WarProductionCategory.LightAir; c <= (int)WarProductionCategory.SamSupport; c++)
         {
@@ -1158,6 +1152,8 @@ internal sealed partial class WarSpineService
 
                 prod.Progress[c] -= cycleSeconds;
                 hq.AddSupplyUnit(target, 1);
+                if (!string.IsNullOrEmpty(target.jsonKey) && groupDeficitScratch.TryGetValue(target.jsonKey, out int missing))
+                    groupDeficitScratch[target.jsonKey] = missing - 1;
                 deliveries++;
             }
         }

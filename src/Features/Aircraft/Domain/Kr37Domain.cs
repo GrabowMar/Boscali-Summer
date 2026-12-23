@@ -21,6 +21,7 @@ internal static class Kr37Domain
 
     public const float EmptyMassKg = 23000f;
     public const float OewKg = 23700f;
+    public const float AirbrakeDrag = 2.4f;      // for its weight as much as the FS-12's
     public const float FuelInternalKg = 9800f;
     public const float VtoMtowKg = 28100f;
     public const float StoMtowKg = 42000f;

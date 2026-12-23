@@ -246,6 +246,7 @@ internal static class WingNet
     private static uint snapshotTick;
     private static readonly SnapshotMember[] snapshotMembers = new SnapshotMember[WcSnapshot.MaxMembers];
     private static readonly byte[] buffer = new byte[Protocol.MaxMessage];
+    private static readonly byte[] emptyBuffer = new byte[Protocol.MaxMessage];
     private static readonly Dictionary<INetworkPlayer, WingGreeting> hellos = new Dictionary<INetworkPlayer, WingGreeting>();
     private static readonly HashSet<INetworkPlayer> answered = new HashSet<INetworkPlayer>();
     private static readonly HashSet<INetworkPlayer> silent = new HashSet<INetworkPlayer>();
@@ -453,18 +454,28 @@ internal static class WingNet
     {
         WingService wing = WingService.Instance;
         if (wing == null || answered.Count == 0) return;
-        int length = -1;
+        // The host's wingmen are for the host's side: another side gets an empty table, which also clears an old one.
+        GameManager.GetLocalHQ(out FactionHQ side);
+        uint tick = ++snapshotTick;
+        int length = -1, emptyLength = -1;
         foreach (INetworkPlayer p in answered)
         {
             if (p == null || !p.IsConnected || !p.IsAuthenticated || p.IsHost) continue;
-            if (length < 0)
+            bool own = side != null && p.TryGetPlayer<Player>(out Player pilot) && pilot != null && pilot.HQ == side;
+            if (own && length < 0)
             {
                 int n = wing.FillSnapshot(snapshotMembers);
                 var w = new ByteWriter(buffer);
-                new WcSnapshot { Tick = ++snapshotTick, Owner = HostWing, Count = n, Members = snapshotMembers }.Encode(w);
+                new WcSnapshot { Tick = tick, Owner = HostWing, Count = n, Members = snapshotMembers }.Encode(w);
                 length = w.Length;
             }
-            p.Send(new WcToClient { Payload = buffer, Count = length }, Channel.Unreliable);
+            if (!own && emptyLength < 0)
+            {
+                var w = new ByteWriter(emptyBuffer);
+                new WcSnapshot { Tick = tick, Owner = HostWing, Count = 0, Members = snapshotMembers }.Encode(w);
+                emptyLength = w.Length;
+            }
+            p.Send(new WcToClient { Payload = own ? buffer : emptyBuffer, Count = own ? length : emptyLength }, Channel.Unreliable);
             Out++;
         }
     }

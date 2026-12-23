@@ -157,6 +157,13 @@ internal static class PalagliderTemplate
             part.dragArea = 0f;
             part.centerOfLift = Vector3.zero;
         }
+        // The one collider left is the hull on the root, and no Cricket part is critical: without this nothing downs it.
+        if (root.TryGetComponent(out AeroPart frame))
+        {
+            frame.criticalPart = true;
+            frame.armorProperties = new ArmorProperties(); // cloth, tubes and a pilot: none of the Cricket's armour
+            frame.impactDamage = new ImpactDamage(); // a hard landing still costs nothing
+        }
         // Gone, not disabled: a leg switches itself back on at spawn, 0.7 m deep in the runway, and throws the frame into the sky.
         foreach (LandingGear leg in root.GetComponentsInChildren<LandingGear>(true)) Object.DestroyImmediate(leg);
         // The donor's cockpit screen would start up with its jingle, and its lamps would shout about the ground.
@@ -164,7 +171,8 @@ internal static class PalagliderTemplate
         foreach (CockpitWarningLights lamps in root.GetComponentsInChildren<CockpitWarningLights>(true)) Object.DestroyImmediate(lamps);
         foreach (Behaviour part in root.GetComponentsInChildren<Behaviour>(true))
             if (part is ConstantSpeedProp || part is TurbineEngine || part is Transmission || part is ControlSurface ||
-                part is HighLiftDevice || part is Animator || part is VaporEffect || part is NavLights || part is FlareEjector) part.enabled = false;
+                part is HighLiftDevice || part is Animator || part is VaporEffect || part is NavLights) part.enabled = false;
+        foreach (FlareEjector flare in root.GetComponentsInChildren<FlareEjector>(true)) flare.ammo = 0; // disabling it does not stop Fire
         FuelTank[] tanks = root.GetComponentsInChildren<FuelTank>(true);
         foreach (FuelTank tank in tanks) tank.fuelCapacity = PalagliderDomain.FuelMass / tanks.Length;
         GroundBinding.SetMass(root, PalagliderDomain.Mass - PalagliderDomain.FuelMass); // what the selection screen adds up

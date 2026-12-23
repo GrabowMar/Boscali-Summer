@@ -116,6 +116,17 @@ internal struct WarOrderMessage
     public WarPoint[] ControlPoints;
 }
 
+/// <summary>A war notice the host shows itself, for one joined player.</summary>
+[NetworkMessage]
+internal struct WarNoticeMessage
+{
+    public byte Protocol;
+    public byte Tone;
+    public string Channel;
+    public string Title;
+    public string Detail;
+}
+
 [NetworkMessage]
 internal struct WarOrderReplyMessage
 {
@@ -131,7 +142,8 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
     // replaces Regiments/Brigades with BattleGroups + WarAirPackages + WarAirDoctrines,
     // quantizes deltas, and applies full per-side (including side 0) FOW redaction.
     // v11: one order carries several battle groups; groups carry their activity and destination.
-    internal const byte ProtocolVersion = 11;
+    // v12: the host sends joined players its war notices.
+    internal const byte ProtocolVersion = 12;
     /// <summary>Mission or stance byte that leaves the group's own unchanged.</summary>
     internal const byte KeepOwn = byte.MaxValue;
     private const int MaxCategories = 6;
@@ -160,6 +172,7 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
     private const int MaxIds = 64;
     private const int MaxNameLength = 64;
     private const int MaxSentenceLength = 160;
+    private const int MaxChannelLength = 24;
 
     private readonly SenderThrottle orderThrottle = new SenderThrottle(64);
     private readonly SenderThrottle resyncThrottle = new SenderThrottle(64);
@@ -527,6 +540,67 @@ internal sealed class WarNet : MonoBehaviour, ISceneService
         if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
         if (reply.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender)) return;
         owner.ApplyRemoteOrderReply(reply.Accepted, NetText.Clip(reply.CausalSentence, MaxSentenceLength));
+    }
+
+    /// <summary>Host: the joined players whose war side <paramref name="to"/> accepts get the notice.</summary>
+    internal void SendNotice(Func<byte, bool> to, HudTone tone, string title, string detail = null, string channel = "theater")
+    {
+        NetworkManagerNuclearOption network = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = network != null ? network.Server : null;
+        if (server == null || !server.Active || string.IsNullOrEmpty(title)) return;
+        IReadOnlyList<INetworkPlayer> players = server.AuthenticatedPlayers;
+        for (int i = 0; i < players.Count; i++)
+            if (IsRemote(players[i], server) && to(ResolvePeerSide(players[i])))
+                players[i].Send(Notice(tone, title, detail, channel));
+    }
+
+    /// <summary>Host: a notice for one joined player, the pilot it is about. Nothing for the host's own pilot.</summary>
+    internal void SendNotice(Player pilot, HudTone tone, string title, string detail = null, string channel = "theater")
+    {
+        INetworkPlayer peer = pilot != null ? pilot.Owner : null;
+        if (!GameAccess.IsServer() || peer == null || peer.IsHost || !NetHub.SceneReady(peer) || string.IsNullOrEmpty(title)) return;
+        peer.Send(Notice(tone, title, detail, channel));
+    }
+
+    private static WarNoticeMessage Notice(HudTone tone, string title, string detail, string channel) => new WarNoticeMessage
+    {
+        Protocol = ProtocolVersion,
+        Tone = (byte)tone,
+        Channel = channel,
+        Title = NetText.Clip(title, MaxSentenceLength),
+        Detail = NetText.Clip(detail, MaxSentenceLength),
+    };
+
+    internal void ReceiveNotice(INetworkPlayer sender, WarNoticeMessage notice)
+    {
+        if (GameAccess.IsServer() || !MissionManager.IsRunning || owner == null) return;
+        if (notice.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender)) return;
+        owner.ApplyRemoteNotice(notice.Tone <= (byte)HudTone.Warning ? (HudTone)notice.Tone : HudTone.Caution,
+            NetText.Clip(notice.Channel, MaxChannelLength), NetText.Clip(notice.Title, MaxSentenceLength),
+            NetText.Clip(notice.Detail, MaxSentenceLength));
+    }
+
+    internal static void WriteNotice(NetworkWriter w, WarNoticeMessage m)
+    {
+        w.WriteByte(m.Protocol);
+        w.WriteByte(m.Tone);
+        w.WriteString(NetText.Clip(m.Channel, MaxChannelLength));
+        w.WriteString(NetText.Clip(m.Title, MaxSentenceLength));
+        w.WriteString(NetText.Clip(m.Detail, MaxSentenceLength));
+    }
+
+    internal static WarNoticeMessage ReadNotice(NetworkReader r)
+    {
+        byte protocol = r.ReadByte();
+        if (protocol != ProtocolVersion) return new WarNoticeMessage { Protocol = protocol };
+        return new WarNoticeMessage
+        {
+            Protocol = protocol,
+            Tone = r.ReadByte(),
+            Channel = r.ReadString(),
+            Title = r.ReadString(),
+            Detail = r.ReadString(),
+        };
     }
 
     private static void SendReply(INetworkPlayer target, int requestId, bool accepted, string sentence)

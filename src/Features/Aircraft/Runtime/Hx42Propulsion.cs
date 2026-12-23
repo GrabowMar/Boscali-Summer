@@ -140,7 +140,13 @@ internal sealed class Hx42Propulsion : MonoBehaviour
     public Hx42AdaptivePropulsionState StreamState => streamState;
     public bool VanesOpen => vaneOpen01 > 0.08f;
     public float VaneOpen01 => vaneOpen01;
-    public float VentralFinDeployed01 => ventralFinDeployed01;
+    /// <summary>One engine's condition 0..1 for the cockpit screens: 0 is shot away or shut down.</summary>
+    public float EngineHealth01(int i)
+    {
+        if (engines == null || i < 0 || i >= engines.Length || engines[i] == null
+            || !engines[i].isActiveAndEnabled || PartDetached(engineParts[i])) return 0f;
+        return engineParts[i] != null ? Mathf.Clamp01(engineParts[i].hitPoints / 100f) : 1f;
+    }
     public float TvcPitchDeg => 0.5f * (tvcPitchDeg[0] + tvcPitchDeg[1]);
     public float TvcYawDeg => 0.5f * (tvcYawDeg[0] + tvcYawDeg[1]);
     public float AoADeg => currentAoaDeg;
@@ -895,7 +901,8 @@ internal sealed class Hx42Propulsion : MonoBehaviour
                 if (Mathf.Abs(capturedRollCmd) >= 0.06f && aircraft.speed > 42f)
                 {
                     float rollSpdEnv = Mathf.Clamp01((aircraft.speed - 42f) / 70f) * (1f - 0.32f * Mathf.Clamp01(currentMach - 1.35f));
-                    float targetRollRad = -capturedRollCmd * 6.45f * rollSpdEnv * regimeScale; // 369 deg/s crisp snap-roll!
+                    float rollCmd = Hx42Domain.ShapeStick(capturedRollCmd, 0.06f);
+                    float targetRollRad = -rollCmd * 6.45f * rollSpdEnv * regimeScale; // 369 deg/s crisp snap-roll!
                     rollTorque = Mathf.Clamp((targetRollRad - localAngVel.z) * 7.2f, -26.0f, 26.0f) * totalMass;
                 }
                 else
@@ -906,7 +913,7 @@ internal sealed class Hx42Propulsion : MonoBehaviour
                 float yawTorque = 0f;
                 if (Mathf.Abs(capturedYawCmd) >= 0.08f)
                 {
-                    float targetYawRad = capturedYawCmd * 1.85f * regimeScale;
+                    float targetYawRad = Hx42Domain.ShapeStick(capturedYawCmd, 0.08f) * 1.85f * regimeScale;
                     yawTorque = Mathf.Clamp((targetYawRad - localAngVel.y) * 7.5f, -15.0f, 15.0f) * thrustFactor * totalMass;
                 }
                 else if (Mathf.Abs(capturedPitchCmd) < 0.08f)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -97,6 +98,8 @@ internal static class MapScenery
             char draw = Range(kind);
             if (shape.Solid)
             {
+                // Tassara's bake put two of these 22 m wide fences beside a taxi lane, where they catch a passing wing.
+                if (kind.name == "jet_blast_deflector" && entry.Manifest.strips.Any(strip => strip.OffLane(record.x, record.z).metres < 20f)) continue;
                 solids++;
                 if (shape.ColliderMesh != null && shape.Instances != null)
                 {

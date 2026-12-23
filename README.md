@@ -2,7 +2,7 @@
 
 **[Download BoscaliSummer.dll](https://github.com/GrabowMar/Boscali-Summer/releases/download/v0.3.0.1/BoscaliSummer.dll)** · [0.3.0.1 pre-release notes](https://github.com/GrabowMar/Boscali-Summer/releases/tag/v0.3.0.1) · [Changelog](CHANGELOG.md)
 
-Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds eleven aircraft, five maps, and a moving front line to *Nuclear Option*.
+Lead your wing through a storm, haul cargo across the desert, or take the general’s seat. Boscali Summer adds twelve aircraft, five maps, and a moving front line to *Nuclear Option*.
 
 **0.3.0.1** is the second test pre-release for **Nuclear Option 0.35** ("Cold Front"); expect rough edges.
 
@@ -34,8 +34,7 @@ Choose **Boscali Summer** in the mission picker. Start with **Free Flight** over
 | Mode | What you’ll do |
 | --- | --- |
 | **WarBox** | Fly sorties as the front moves and factories replace losses. |
-| **Fuzzball** | Race to 75 kills in 20 minutes. Both teams fly the same aircraft. |
-| **Heavyweight** | Deliver cargo, then swap sides and intercept the next run. |
+| **Fuzzball** | Arcade dogfights, six a side: first to 75 kills or the most after 20 minutes. Lose your plane and you are flying another two seconds later; after the winner the next round starts by itself. |
 
 If prompted, choose **Enable Available Systems** for the full experience or **Battlefield Off / Immersion Only** to keep the original battlefield.
 
@@ -57,6 +56,7 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 - **HX-42 Lingfeng** — Forward-swept stealth fighter with a sealed cockpit.
 - **RH-68 Sparrowhawk** — Hybrid-electric stealth attack tiltrotor.
 - **FS-76 Black Kite** — Faceted stealth fighter with internal bays.
+- **VX-77 Stargazer** — Two-seat gunship that lifts off on tilting engine pods and carries a belly railgun.
 - **Palaglider** — Paramotor trike. Jump off, fly a wingsuit, and walk away.
 
 ![The eight-engine Groza and a staged display of Vanguard equipment.](media/readme/vanguard.webp)
@@ -75,10 +75,10 @@ The four land maps support **Free Flight** and **WarBox**. The fifth, **Clause N
 
 | Map | Mission to try |
 | --- | --- |
-| **Marisol Islands** | **Naval War** brings two fleets into the channel between islands. |
-| **Hvitsund** | Defend Breen’s ice runway in **Slippery Slope**. |
-| **Ashkara** | Hold the Helios Array for eight minutes in **King of the Hill**. |
-| **Tassara** | Fly the desert cargo routes in **Heavyweight**. |
+| **Marisol Islands** | **WarBox** across the channel between the islands. |
+| **Hvitsund** | **WarBox** on the Arctic coast around Polaris Station. |
+| **Ashkara** | **WarBox** for the desert island and its Helios Array. |
+| **Tassara** | **Fuzzball** dogfights over the desert. |
 
 ## Wing and command
 
@@ -86,7 +86,7 @@ Use the left sidebar on the full map.
 
 - **Missions → Jobs** — Pick a sortie and leave command to the AI.
 - **Wing** — Solo pilots and hosts can call up to three AI wingmen. If you eject, take over a surviving wingman’s aircraft.
-- **Theater → Take Seat** — Lead the war effort. Assign factories in **Faction → Production** and check resource deposits in **Logistics**.
+- **Theater → Take Command** — Lead the war effort. Assign factories in **Faction → Production** and check resource deposits in **Logistics**.
 
 ![Three wingmen in Finger Four with 80 metres of spacing.](media/readme/wing.webp)
 
@@ -108,7 +108,7 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 | In flight | Default keys and menus |
 | --- | --- |
 | Cockpit menu | Tap <kbd>C</kbd>, or hold it, point, and release. |
-| Quick map | Hold <kbd>V</kbd>. Scroll to zoom. Press <kbd>N</kbd> for north-up. |
+| Quick map | Tap <kbd>V</kbd> to open or close it, or hold to peek. Click selects, drag moves, scroll zooms, <kbd>N</kbd> turns north-up on or off, <kbd>Esc</kbd> closes. |
 | Autopilot | **Wing → Route → Draw**. Right-click to add waypoints, then choose **My autopilot → NAV**. |
 | Autoland | <kbd>C</kbd> → **Flight → Autoland** on supported aircraft. |
 | OPS call | Select an enemy vehicle, building or ship, tap <kbd>U</kbd> to choose a mission, and hold it to send. |

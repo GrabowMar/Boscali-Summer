@@ -272,8 +272,24 @@ internal static class AiEvasion
     {
         bool low = p.Order.Low || p.Hiding;
         followTerrain = low || !p.Order.Break && a.radarAlt < TurnRoom;
-        height = low ? Descent(a, PilotTiers.Profile(p.Tier)) : Mathf.Max(a.radarAlt, 80f);
+        height = low ? LowHeight(a, p, followTerrain) : Mathf.Max(a.radarAlt, 80f);
         throttle = !p.Order.Idle ? 1f : a.speed > a.GetAircraftParameters().cornerSpeed * 0.85f ? 0f : 0.5f;
+    }
+
+    /// <summary>
+    /// The height to hold while going down, which costs three long rays over the ground. An aeroplane's autopilot reads it
+    /// only when one of its two half-second clocks has run out: the terrain waypoint or the collision check. Between those
+    /// ticks the last value goes to it unread.
+    /// </summary>
+    private static float LowHeight(Aircraft a, TierPilot p, bool followTerrain)
+    {
+        if (p.LowHeight is float last && a.autopilot is AutopilotPlane plane &&
+            !(followTerrain && Time.timeSinceLevelLoad - plane.lastTerrainWaypoint > 0.5f) &&
+            Time.timeSinceLevelLoad - plane.terrainWarning.lastCheck < 0.5f)
+            return last;
+        float height = Descent(a, PilotTiers.Profile(p.Tier));
+        p.LowHeight = height;
+        return height;
     }
 
     private static float Descent(Aircraft a, in TierProfile tier)

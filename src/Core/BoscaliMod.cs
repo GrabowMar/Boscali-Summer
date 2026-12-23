@@ -8,6 +8,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core;
@@ -80,6 +81,14 @@ internal sealed class BoscaliMod : IDisposable
         var mod = new BoscaliMod(logger, settings, compose);
         try
         {
+            if (!Application.isBatchMode)
+            {
+                // Before the features load, so HELP is the first tab of the MISC window.
+                KeyHints hints = mod.runtimeRoot.AddComponent<KeyHints>();
+                hints.Configure(settings, mod.clientSettings);
+                mod.sceneLifecycle.Register("core", hints, 60);
+                MiscTabRegistry.Add(new HelpMiscTab(hints));
+            }
             mod.Load(mod.ModulesForProfile());
             if (!Application.isBatchMode)
             {
@@ -99,6 +108,8 @@ internal sealed class BoscaliMod : IDisposable
                 MiscWindow miscWindow = mod.runtimeRoot.AddComponent<MiscWindow>();
                 miscWindow.Configure(settings.Core.MiscMenuKey);
                 mod.sceneLifecycle.Register("core", miscWindow, 59);
+                // Battle saves are single player, so never on a dedicated server.
+                mod.runtimeRoot.AddComponent<BattleAutosave>().Configure(settings.Core.AutosaveMinutes);
 
                 var offered = new List<ModuleMetadata>();
                 var seenIds = new HashSet<string>(StringComparer.Ordinal);

@@ -35,7 +35,6 @@ internal sealed class TurretWeaponController
         public GlobalPosition FireControlTargetPos;
         public uint FireControlTargetUnitId;
         public string FireControlTargetLabel = string.Empty;
-        public float LastRadarLinkCheckTime;
         public bool LastShotBlocked;
         public float LastBlockedDistance;
         public BallisticSolution LastSolution;
@@ -405,6 +404,21 @@ internal sealed class TurretWeaponController
         return false;
     }
 
+    /// <summary>The unit's own radar as a wire byte: 0 none, 1 standby, 2 active.</summary>
+    internal byte RadarState(uint unitId)
+    {
+        Radar onboard = states.TryGetValue(unitId, out UnitCombatState st) && st.Unit != null ? GetCachedOnboardRadar(st) : null;
+        return onboard == null ? (byte)0 : onboard.activated ? (byte)2 : (byte)1;
+    }
+
+    // The game syncs radar on/off for aircraft only, so a joined pilot's copy takes the host's word.
+    internal void SetRadarState(uint unitId, byte state)
+    {
+        if (state == 0 || !states.TryGetValue(unitId, out UnitCombatState st) || st.Unit == null) return;
+        Radar onboard = GetCachedOnboardRadar(st);
+        if (onboard != null) onboard.activated = state == 2;
+    }
+
     public bool TryTriggerCountermeasures(uint unitId, float now, out string statusMessage)
     {
         statusMessage = string.Empty;
@@ -554,40 +568,23 @@ internal sealed class TurretWeaponController
     }
 
     /// <summary>
-    /// Server-side physics-rate weapon aiming, ballistic solver, SPAAG proximity-fuse assist, SAM radar-link watchdog,
-    /// and simultaneous/ripple firing for a possessed unit.
+    /// Physics-rate weapon aiming, ballistic solver, SPAAG proximity-fuse assist,
+    /// and simultaneous/ripple firing for a possessed unit. Only the machine that simulates the unit fires; a joined
+    /// pilot's machine runs it too, to aim its own copy of the turret and fill the sight.
     /// </summary>
-    public void TickServerFixed(uint unitId, in SurfaceControlInput input, float now, bool ballisticLeadAssist, bool autonomousPdEnabled)
+    public void TickFixed(uint unitId, in SurfaceControlInput input, float now, bool ballisticLeadAssist, bool autonomousPdEnabled)
     {
         if (!states.TryGetValue(unitId, out UnitCombatState st))
             return;
 
         Unit unit = st.Unit;
-        if (unit == null || unit.disabled || !unit.LocalSim)
+        if (unit == null || unit.disabled)
             return;
 
         if (input.SelectedGroupIndex != st.SelectedGroupIndex && input.SelectedGroupIndex >= -1 && input.SelectedGroupIndex < st.Groups.Count)
             SelectGroup(unitId, input.SelectedGroupIndex);
 
         st.UnselectedStance = input.TurretStance;
-
-        // Periodic SAM 300m radar-link watchdog
-        if (now - st.LastRadarLinkCheckTime >= 3.0f)
-        {
-            st.LastRadarLinkCheckTime = now;
-            if (unit.radar == null && GameRefs.UnitControlRefs.TurretSearchForRadar != null)
-            {
-                for (int i = 0; i < st.AllTurrets.Count; i++)
-                {
-                    Turret t = st.AllTurrets[i];
-                    if (t != null)
-                    {
-                        try { GameRefs.UnitControlRefs.TurretSearchForRadar.Invoke(t, null); }
-                        catch (Exception ex) { ModLog.WarnOnce("UnitControl.SearchForRadar", ex); }
-                    }
-                }
-            }
-        }
 
         // Keep unselected autonomous turrets out of manual mode (and never in manual+null NRE state!)
         for (int i = 0; i < st.AllTurrets.Count; i++)
@@ -634,14 +631,6 @@ internal sealed class TurretWeaponController
         Vector3 aimRayDir = input.HasAimDir
             ? new Vector3(input.AimDirX, input.AimDirY, input.AimDirZ).normalized
             : unit.transform.forward;
-
-        // SPAAG 15-degree proximity-fuse soft-assist when aiming AA guns without a hard lock
-        Unit fireTarget = lockedTarget;
-        if (fireTarget == null && group.Category == WeaponGroupCategory.Autocannon &&
-            leadStation.WeaponInfo.effectiveness.antiAir > 0f)
-        {
-            fireTarget = FindSpaagProximityAssistTarget(unit, aimRayDir, leadStation.WeaponInfo.targetRequirements.maxRange);
-        }
 
         st.LastLockedTarget = lockedTarget;
 
@@ -707,7 +696,8 @@ internal sealed class TurretWeaponController
                 allowArcFallback: !usingFireControl,
                 hasAmmo: hasAmmo,
                 reloading: anyReloading,
-                stowed: isStowed);
+                stowed: isStowed,
+                shooterVel: OwnVelocity(unit));
 
             st.LastSolution = sol;
             st.HasLastSolution = true;
@@ -748,17 +738,6 @@ internal sealed class TurretWeaponController
         float leadRange = st.HasLastSolution && st.LastSolution.RangeMeters > 10f
             ? Mathf.Clamp(st.LastSolution.RangeMeters, 25f, 45000f)
             : Mathf.Clamp((targetPointWorld - muzzlePos).magnitude, 25f, 45000f);
-
-        // Soft target fallback for guided missiles/drones when the player aims directly at a hostile unit without pressing Select
-        if (fireTarget == null && !leadStation.WeaponInfo.gun && !leadStation.WeaponInfo.energy)
-        {
-            fireTarget = FindMissileSoftLockTarget(
-                unit,
-                aimRayDir,
-                usingFireControl,
-                targetPointWorld,
-                leadStation.WeaponInfo.targetRequirements.maxRange);
-        }
 
         int totalStations = group.StationIndices.Length;
         int blockedCount = 0;
@@ -865,6 +844,8 @@ internal sealed class TurretWeaponController
         st.LastShotBlocked = allBlocked;
         st.LastBlockedDistance = allBlocked ? blockedDist : 0f;
 
+        if (!unit.LocalSim) return;
+
         // Fire scheduling via WeaponGroupPlanner (simultaneous guns OR 0.40s VLS/SAM ripple fire!)
         bool allowFire = input.FireHeld && !allBlocked && !isStowed;
         if (!allowFire)
@@ -881,6 +862,26 @@ internal sealed class TurretWeaponController
             input.RippleFire || group.RippleIntervalSeconds > 0f,
             stNum => IsStationReadyToFire(unit, st, stNum),
             scratchFireStations);
+        if (fireCount <= 0) return;
+
+        // Who the shot is for, looked up only now that something fires: both searches walk every tracked unit.
+        Unit fireTarget = lockedTarget;
+        // SPAAG 15-degree proximity-fuse soft-assist when aiming AA guns without a hard lock
+        if (fireTarget == null && group.Category == WeaponGroupCategory.Autocannon &&
+            leadStation.WeaponInfo.effectiveness.antiAir > 0f)
+        {
+            fireTarget = FindSpaagProximityAssistTarget(unit, aimRayDir, leadStation.WeaponInfo.targetRequirements.maxRange);
+        }
+        // Soft target fallback for guided missiles/drones when the player aims directly at a hostile unit without pressing Select
+        if (fireTarget == null && !leadStation.WeaponInfo.gun && !leadStation.WeaponInfo.energy)
+        {
+            fireTarget = FindMissileSoftLockTarget(
+                unit,
+                aimRayDir,
+                usingFireControl,
+                targetPointWorld,
+                leadStation.WeaponInfo.targetRequirements.maxRange);
+        }
 
         for (int i = 0; i < fireCount; i++)
         {
@@ -995,6 +996,7 @@ internal sealed class TurretWeaponController
             Vector3 muzzle = elevTf != null ? elevTf.position : activeTurret.transform.position;
             float projRange = st.HasLastSolution && st.LastSolution.RangeMeters > 5f ? st.LastSolution.RangeMeters : 1500f;
             Vector3 borePt = muzzle + boreWorld.normalized * projRange;
+            if (TryShellPoint(st, unit, activeTurret, boreWorld, out Vector3 shellPt)) borePt = shellPt;
             snap.BorePoint = new Vec3(borePt.x, borePt.y, borePt.z);
             snap.HasBorePoint = true;
         }
@@ -1084,7 +1086,7 @@ internal sealed class TurretWeaponController
                 }
             }
         }
-        // Clients never run TickServerFixed, so the map marker is refreshed here too.
+        // Also here: TickFixed stops early with no weapon group selected.
         RefreshFireControlTarget(st);
         if (st.HasFireControlTarget)
         {
@@ -1214,7 +1216,8 @@ internal sealed class TurretWeaponController
                 allowArcFallback: !usingFireControl,
                 hasAmmo: hasAmmo,
                 reloading: anyReloading,
-                stowed: stowed);
+                stowed: stowed,
+                shooterVel: OwnVelocity(unit));
             stationSolution = sol;
             if (sol.AimDirection.SqrLength > 1e-6f)
             {
@@ -1542,6 +1545,37 @@ internal sealed class TurretWeaponController
         if (turret == null || GameRefs.GroundRefs.TurretElevationTransform == null)
             return null;
         return GameRefs.GroundRefs.TurretElevationTransform.GetValue(turret) as Transform;
+    }
+
+    // The game gives every bullet the firing unit's own velocity.
+    private static Vec3 OwnVelocity(Unit unit)
+    {
+        Vector3 v = unit != null && unit.rb != null ? unit.rb.linearVelocity : Vector3.zero;
+        return new Vec3(v.x, v.y, v.z);
+    }
+
+    // For the gun ring: where a shell fired now passes the aim point's distance. A barrel laid on target sits above the
+    // aim point by the shell's drop, so its straight line would show the ring off a correct shot.
+    private static bool TryShellPoint(UnitCombatState st, Unit unit, Turret turret, Vector3 boreDir, out Vector3 point)
+    {
+        point = default;
+        if (!st.HasLastSolution || !st.HasLastAimWorldPoint || st.SelectedGroupIndex < 0 || st.SelectedGroupIndex >= st.Groups.Count)
+            return false;
+        WeaponGroup group = st.Groups[st.SelectedGroupIndex];
+        WeaponStation station = FindStation(unit, group.StationIndices[0]);
+        WeaponInfo info = station?.WeaponInfo;
+        if (info == null || !(info.gun || group.Category == WeaponGroupCategory.Artillery) || info.muzzleVelocity <= 10f)
+            return false;
+
+        Vector3 muzzle = GetStationMuzzlePosition(unit, station, turret);
+        Vec3 aim = st.LastSolution.LeadPoint;
+        float flat = new Vector2(aim.X - muzzle.x, aim.Z - muzzle.z).magnitude;
+        if (!BallisticSolver.TryPointAtDistance(new Vec3(muzzle.x, muzzle.y, muzzle.z), new Vec3(boreDir.x, boreDir.y, boreDir.z),
+                info.muzzleVelocity, OwnVelocity(unit), flat, BallisticSolver.DefaultGravity * MathF.Max(info.gravMult, 0f),
+                MathF.Max(info.dragCoef, 0f), out Vec3 p))
+            return false;
+        point = new Vector3(p.X, p.Y, p.Z);
+        return true;
     }
 
     private static Vector3 GetStationMuzzlePosition(Unit unit, WeaponStation ws, Turret turret)

@@ -353,7 +353,6 @@ internal static class TrenchPlanner
                     line.Support = support.Trace;
                 }
                 if (line.Links == null) BuildLinks(line);
-                line.SupportAnchors = SampleAnchors(line.Support, AnchorSpacing);
                 line.BeltRefusals = 0;
                 line.Stage = TrenchStage.Support;
                 job.Planned = true;

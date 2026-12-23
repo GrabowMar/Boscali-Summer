@@ -221,11 +221,11 @@ internal static class MfdSecondaryObjectives
         switch (reason)
         {
             case BoardEmptyReason.Unavailable:
-                return "CONTRACT BOARD UNAVAILABLE\nDynamic operations are not running in this mission.";
+                return "CONTRACT BOARD UNAVAILABLE";
             case BoardEmptyReason.LinkLost:
-                return "WAITING FOR THE HOST BOARD\nThe host has not sent contract data yet.";
+                return "WAITING FOR THE HOST BOARD";
             default:
-                return "NO JOBS ON THE BOARD\nContracts are drawn from the live battlefield as the front moves.";
+                return "NO JOBS ON THE BOARD";
         }
     }
 }

@@ -103,7 +103,7 @@ internal sealed class WeatherVolumeDressing : IClientEffect
     private float rainMaximum;
     private bool halfResolution, temporalBlend;
     private Vector3 lightDirection = Vector3.up;
-    private const int SightTaps = 96, SightTapsPerCall = 12;
+    private const int SightTaps = 96, SightTapsPerCall = 6;
     private const float SightReach = 30000f, SightCeiling = 14000f;
     private float sightDepth, sightOpen = 1f, nextSight;
     private int sightTap;
@@ -349,8 +349,19 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
         SyncCloudBlasts();
         SyncNuclearPlumes();
-        if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.LowBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown > 0.005f);
+        if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.LowBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown,
+            HashCode.Combine(mapUpdates, CloudClearance.GpuRevision));
         else cache.Invalidate();
+        pass.Scene = new CloudStillScene
+        {
+            Sun = sunDirection, SunColor = sunColor, Ambient = ambient, Ground = ground, Fog = frame.Fog,
+            Extinction = frame.Extinction, Flash = flash, FlashA = flashA, FlashB = flashB,
+            Stamp = HashCode.Combine(
+                HashCode.Combine(mapUpdates, CloudClearance.GpuRevision, NuclearCloudPlumes.Version, heroSig, uniforms.FogShown),
+                HashCode.Combine(nearSteps, farSteps, fuzz, RainCurtainsEnabled, dynamicLights.Stamp),
+                uniforms.LowBounds, uniforms.HeroAltitudeBounds),
+            Moving = cache.Drew || NuclearCloudPlumes.HasYoungPlume,
+        };
         displayedTape = field.Tape;
         displayedFrame = field.Frame;
         displayedHeading = field.PrevailingHeading;
@@ -469,7 +480,8 @@ internal sealed class WeatherVolumeDressing : IClientEffect
                 uniforms.FogShown, activeField, uniforms.HeroStrengths, true, displayedWeather);
             bodiesFrame = Time.frameCount;
         }
-        return Mathf.Clamp01(bodies.Density(SampleDisplayedWeather(x, z), x, y, z));
+        // No point is passed in: near detail samples the displayed weather itself, at the warped position.
+        return Mathf.Clamp01(bodies.Density(default, x, y, z));
     }
 
     internal WeatherPoint SampleDisplayedWeather(float x, float z)

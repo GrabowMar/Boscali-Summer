@@ -25,6 +25,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     private const float ServerTickSeconds = 1.0f;
     // A track counts as current for 4 s, so a jammed radar loses its target for a moment between two looks.
     private const float JamDetectDelayS = 5.5f;
+    private const float AiRefusedRestS = 90f;
     private const int MaxDetectDelayEntries = 256;
 
     private sealed class ServerSite
@@ -273,6 +274,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         baseCache.Clear();
         baseViews.Clear();
         baseViewsRevision = -1;
+        RefreshRemoteBenefits();
         SupportFrontState.SyncOpsWithoutFob(false);
         SupportFrontState.ClearAimPreview();
         opsRevision++;
@@ -297,6 +299,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         baseViewsRevision = -1;
         baseCache.Clear();
         if (bases != null) baseCache.AddRange(bases);
+        RefreshRemoteBenefits();
         viewCache.Clear();
         if (sites != null)
         {
@@ -371,6 +374,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     {
         if (GameAccess.IsServer() || string.IsNullOrEmpty(causalSentence)) return;
         WarState.RecordCausalFeedback(causalSentence, WarState.GameTime);
+        CommandOverlayState.TacticalLog.Radio(causalSentence);
         if (accepted && !Application.isBatchMode) ChatterBus.Chime();
         if (answer) Answer(tone, causalSentence);
         else if (HudBus.Bound) HudBus.Notice("support", tone, causalSentence, null);
@@ -485,7 +489,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             {
                 if (ss.Unit == null || ss.Unit.disabled)
                 {
-                    HandleSiteDestroyed(ss, now, gameTime, null);
+                    HandleSiteDestroyed(ss, now, gameTime);
                     dirty = true;
                     continue;
                 }
@@ -551,14 +555,16 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             if (r.Alive && r.Kind != WarOpsSiteKind.Satellite) // both ends work an orbit out for themselves
                 hash = HashCode.Combine(hash, r.Id, (int)(r.X / 100f), (int)(r.Z / 100f), (int)(r.Health01 * 20f));
         }
-        if (serverBases.Count > 0)
-            foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
-            {
-                byte side = SideOf(hq);
-                if (side == 0) continue;
-                for (int i = 0; i < serverBases.Count; i++)
-                    if (serverBases[i].Side != side && IsTrackedBy(hq, serverBases[i])) hash = HashCode.Combine(hash, side, serverBases[i].Id);
-            }
+        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+        {
+            byte side = SideOf(hq);
+            if (side == 0) continue;
+            // A player taking this side may find a ledger that has not moved, so nothing else would send it.
+            for (int i = 0; hq.factionPlayers != null && i < hq.factionPlayers.Count; i++)
+                hash = HashCode.Combine(hash, side, PlayerIdentity.Of(hq.factionPlayers[i].Player));
+            for (int i = 0; i < serverBases.Count; i++)
+                if (serverBases[i].Side != side && IsTrackedBy(hq, serverBases[i])) hash = HashCode.Combine(hash, side, serverBases[i].Id);
+        }
         if (hash == pictureHash) return false;
         pictureHash = hash;
         return true;
@@ -620,11 +626,12 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         return unit != null;
     }
 
-    internal void NotifySiteDestroyed(int siteId, string customSentence = null)
+    /// <summary>Host: a site is gone, told in each side's own words. An empty sentence tells that side nothing.</summary>
+    internal void NotifySiteDestroyed(int siteId, string own = null, string enemy = null)
     {
         ServerSite ss = FindServerSite(siteId);
         if (ss == null || !ss.Record.Alive) return;
-        HandleSiteDestroyed(ss, Time.unscaledTime, WarState.GameTime, customSentence);
+        HandleSiteDestroyed(ss, Time.unscaledTime, WarState.GameTime, own, enemy);
         dirtyFlag = true;
     }
 
@@ -650,7 +657,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         return null;
     }
 
-    private void HandleSiteDestroyed(ServerSite ss, float now, float gameTime, string customSentence)
+    private void HandleSiteDestroyed(ServerSite ss, float now, float gameTime, string own = null, string enemy = null)
     {
         OpsSiteRecord rec = ss.Record;
         // What the guns have fired lands without them, and does there what it was sent for: that mission runs its time.
@@ -671,20 +678,28 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
         string label = OpsDefinitions.SiteLabel(rec.Kind);
         string zoneName = ResolveZoneName(rec.ZoneId);
-        string msg = !string.IsNullOrEmpty(customSentence)
-            ? customSentence
-            : (hadAction || removed > 0
-                ? $"{label} destroyed near {zoneName}, active OPS lost"
-                : $"{label} destroyed near {zoneName}");
+        bool cut = hadAction || removed > 0;
+        own ??= $"{label} destroyed near {zoneName}" + (cut ? ", active OPS lost" : string.Empty);
+        // The other side's loss is this player's success, and must not read as their own.
+        enemy ??= $"Enemy {label} destroyed near {zoneName}, its mission is broken off";
 
-        if (rec.Side == WarState.LocalSide || hadAction || removed > 0)
+        // The owner of a FOB has just heard which truck they lost; a third line is only for a mission cut with it.
+        ulong owner = ss.Base != null ? ss.Base.Owner : PlayerIdentity.None;
+        bool told = !cut && ss.Base != null && owner == LocalOwner();
+        bool hostile = WarState.LocalSide != 0 && rec.Side != WarState.LocalSide;
+        string shown = hostile ? enemy : own;
+        if (!told && shown.Length > 0 && (rec.Side == WarState.LocalSide || cut))
         {
-            WarState.RecordCausalFeedback(msg, gameTime);
+            WarState.RecordCausalFeedback(shown, gameTime);
+            CommandOverlayState.TacticalLog.Radio(shown);
             if (!Application.isBatchMode) ChatterBus.Chime();
-            if (HudBus.Bound) HudBus.Notice("support", HudTone.Warning, msg, null);
+            if (HudBus.Bound) HudBus.Notice("support", hostile ? HudTone.Ready : HudTone.Warning, shown, null);
         }
-        if ((hadAction || removed > 0) && ss.Base != null && ss.Base.Owner != LocalOwner()) NotifyOwner(ss.Base, HudTone.Warning, msg); // the loss itself they know
-        logger?.LogInfo("[Support.Ops] " + msg);
+        if (cut && ss.Base != null && owner != LocalOwner()) NotifyOwner(ss.Base, HudTone.Warning, own);
+        byte lost = rec.Side;
+        TellJoined(lost, HudTone.Warning, own, owner);
+        if (cut) TellJoined(s => s != lost, HudTone.Ready, enemy);
+        logger?.LogInfo("[Support.Ops] " + own);
     }
 
     private bool RebuildActiveJams(float gameTime)
@@ -878,7 +893,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             if (!noFob && baseId == 0) reason = "No FOB";
             else if (!authority.Clears(def.Family, def.MinTier)) reason = authority.LockReason(def.Family, def.MinTier);
             else if (noFob || OpsPlanner.TrySelectSite(sites, side, authority.Apply(def), x, z, WarState.GameTime, out _, out reason))
-                reason = balance < cost ? MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(cost), OpsEconomy.FormatOp(balance)) : null;
+                reason = balance < cost ? MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(cost), OpsEconomy.FormatOp(MathF.Floor(balance))) : null;
             into.Add(new OpsQuote(def.ActionId, def.Label, cost, reason));
         }
     }
@@ -913,8 +928,10 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         ExecuteActionServer(side, owner, actionId, x == 0f && z == 0f ? zoneId : 0, 0, unitId, x, z, isAi: false, mode); // the host names the point's sector
 
     /// <summary>Runs an OPS action through <paramref name="owner"/>'s FOB (0 = the side's AI command) and the side's satellite.</summary>
+    /// <param name="restRefused">False for a caller that goes on to another target: the refusal was this target's.</param>
     private WarOpsResult ExecuteActionServer(
-        byte side, ulong owner, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, bool isAi, byte mode = 0)
+        byte side, ulong owner, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z, bool isAi, byte mode = 0,
+        bool restRefused = true)
     {
         if (!GameAccess.IsServer() || !IsEnabled || !WarState.Available)
             return new WarOpsResult(false, "OPS server not ready");
@@ -999,7 +1016,9 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
                 if (net != null) net.BroadcastSnapshots();
                 // The other sides hear of it when it opens fire, not when the truck leaves.
                 if (side == WarState.LocalSide) BroadcastFeedback(side, rZoneId, null, rolled.CausalSentence, isAi, HudTone.Info);
+                TellJoined(side, HudTone.Info, rolled.CausalSentence, owner);
             }
+            else if (isAi && restRefused) RestRefusedSite(site, gameTime);
             return rolled;
         }
         Unit siteUnit = ss != null ? ss.Unit : null;
@@ -1037,6 +1056,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         {
             if (!handler.TryExecute(ctx, out sentence))
             {
+                if (isAi && restRefused) RestRefusedSite(site, gameTime);
                 string failMsg = string.IsNullOrEmpty(sentence) ? $"{def.Label} failed on {targetName}" : sentence;
                 return new WarOpsResult(false, failMsg);
             }
@@ -1072,6 +1092,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         if (net != null) net.BroadcastSnapshots();
 
         BroadcastFeedback(side, rZoneId, OpsDefinitions.SiteLabel(site.Kind), sentence, isAi, HudTone.Ready);
+        TellJoined(side, HudTone.Ready, sentence, owner);
         logger?.LogInfo($"[Support.Ops] Side {side} {def.Label} on {targetName} (site #{site.Id})");
         return new WarOpsResult(true, sentence);
     }
@@ -1092,6 +1113,18 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         });
     }
 
+    /// <summary>
+    /// Host: a report for the joined players of the sides <paramref name="to"/> picks. The host's own HUD is written by the
+    /// caller, and <paramref name="told"/> has the line already (their own answer, or their FOB's).
+    /// </summary>
+    internal void TellJoined(Func<byte, bool> to, HudTone tone, string sentence, ulong told = PlayerIdentity.None, bool chime = true)
+    {
+        if (net != null) net.SendSideNotice(to, tone, sentence, told, chime);
+    }
+
+    internal void TellJoined(byte side, HudTone tone, string sentence, ulong told = PlayerIdentity.None, bool chime = true) =>
+        TellJoined(s => s == side, tone, sentence, told, chime);
+
     internal void BroadcastFeedback(
         byte emitterSide, int targetZoneId, string contractSourceLabel, string sentence, bool isAi, HudTone tone = HudTone.Ready,
         OpsSiteRecord exposed = null)
@@ -1105,10 +1138,14 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         if (!string.IsNullOrEmpty(sentence) && (!isAi || localSide == 0 || emitterSide == localSide))
         {
             WarState.RecordCausalFeedback(sentence, WarState.GameTime);
+            if (tone == HudTone.Caution) CommandOverlayState.TacticalLog.Radio(sentence); // a mission that failed
             if (!Application.isBatchMode) ChatterBus.Chime();
             if (HudBus.Bound) HudBus.Notice("support", tone, sentence, null);
         }
     }
+
+    /// <summary>The AI planner takes only its best mission: a refused one must step aside, or it is picked every time.</summary>
+    private static void RestRefusedSite(OpsSiteRecord site, float gameTime) => site.CooldownUntilGameTime = gameTime + AiRefusedRestS;
 
     private void OnAiOpsPlanner(byte side, int frontId, int targetZoneId)
     {
@@ -1220,7 +1257,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         float have = GetOpBalance(side, owner);
         if (have < effectiveOpCost)
         {
-            failReason = MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(effectiveOpCost), OpsEconomy.FormatOp(have));
+            failReason = MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(effectiveOpCost), OpsEconomy.FormatOp(MathF.Floor(have)));
             return false;
         }
         return true;
@@ -1240,7 +1277,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         ServerOpLedger ledger = GetOrCreateLedger(side, owner);
         if (ledger.Balance < effectiveOpCost)
         {
-            failReason = MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(effectiveOpCost), OpsEconomy.FormatOp(ledger.Balance));
+            failReason = MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(effectiveOpCost), OpsEconomy.FormatOp(MathF.Floor(ledger.Balance)));
             return false;
         }
         ledger.Balance = MathF.Max(0f, ledger.Balance - effectiveOpCost);

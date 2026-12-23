@@ -27,7 +27,8 @@ internal sealed class Hx42NeuralLink : MonoBehaviour
         DownId = Shader.PropertyToID("_HxDown"), SunId = Shader.PropertyToID("_HxSunEye"), StripId = Shader.PropertyToID("_HxStrip"),
         PanelId = Shader.PropertyToID("_HxPanel"), AmberId = Shader.PropertyToID("_HxAmber"), FlowId = Shader.PropertyToID("_HxFlow"),
         BeamId = Shader.PropertyToID("_Beam"), HoloColorId = Shader.PropertyToID("_HoloColor"), HeartId = Shader.PropertyToID("_HxHeart"),
-        HatchId = Shader.PropertyToID("_HxHatch"), FluidId = Shader.PropertyToID("_HxFluid"), DriftId = Shader.PropertyToID("_HxDrift");
+        HatchId = Shader.PropertyToID("_HxHatch"), FluidId = Shader.PropertyToID("_HxFluid"), DriftId = Shader.PropertyToID("_HxDrift"),
+        NearId = Shader.PropertyToID("_HxNear");
 
     // The breathing fluid (COFFIN.md, "Fluid"): its surface rises from under the floor to over the crown, motes in it settle
     // along the felt g and ride the circulation aft from the iris to the core.
@@ -79,6 +80,7 @@ internal sealed class Hx42NeuralLink : MonoBehaviour
     private MeshRenderer[] holoRen;
     private bool[] holoHurtNow;
     private Material holoMat, holoHurt, beamMat;
+    private readonly Material[] wornMats = new Material[2];   // the harness and its glow, see-through near the eye
     private Mesh beamMesh;
     private Vector3 holoCentre;
     private Quaternion holoAttitude = Quaternion.identity;
@@ -165,6 +167,8 @@ internal sealed class Hx42NeuralLink : MonoBehaviour
         if (holoHurt != null) Destroy(holoHurt);
         if (beamMat != null) Destroy(beamMat);
         if (beamMesh != null) Destroy(beamMesh);
+        foreach (Material m in wornMats)
+            if (m != null) Destroy(m);
     }
 
     private void LateUpdate()
@@ -470,6 +474,7 @@ internal sealed class Hx42NeuralLink : MonoBehaviour
                 if (template == null || chest == null) continue;
                 if (cuffs[i] != null) Destroy(cuffs[i].gameObject);
                 cuffs[i] = Wear(template, chest, true);
+                SeeThrough(cuffs[i], i - 4);
                 continue;
             }
             bool left = i < 2;
@@ -497,6 +502,19 @@ internal sealed class Hx42NeuralLink : MonoBehaviour
             r.receiveShadows = false;
         }
         return c;
+    }
+
+    // What the pilot wears gives way close to the eye, so the shoulder bars do not wall off the screens: its own copy of the
+    // material, drawn after the screens (they write no depth), so they show through it.
+    private void SeeThrough(Transform worn, int k)
+    {
+        if (!worn.TryGetComponent(out Renderer r) || r.sharedMaterial == null) return;
+        if (wornMats[k] == null)
+        {
+            wornMats[k] = new Material(r.sharedMaterial) { name = r.sharedMaterial.name + "_Worn", renderQueue = 3100 };
+            wornMats[k].SetFloat(NearId, 1f);
+        }
+        r.sharedMaterial = wornMats[k];
     }
 
     private static bool InBody(Transform t)

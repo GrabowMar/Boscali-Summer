@@ -46,7 +46,7 @@ namespace BoscaliSummer.Core.Ui
                 nativeQuit = join ? menu.GetComponentInChildren<QuitMissionButton>(true) : null;
                 nativeQuitPanel = nativeQuit != null ? nativeQuit.confirmLeavePanel : null;
                 Open(name);
-                if (!join) SelectPage(true);
+                if (!join || QuickWanted) SelectPage(true);
                 if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             }
             if (window == null) return;
@@ -137,6 +137,7 @@ namespace BoscaliSummer.Core.Ui
             stage.SetSiblingIndex(scroll.transform.GetSiblingIndex() + 1);
             AvLay.Place(stage, 0, DashboardDeck.Top, Width, DashboardDeck.H);
             deck = new DashboardDeck(this, stage);
+            BuildQuick();
         }
 
         private void SelectPage(bool features)
@@ -145,12 +146,13 @@ namespace BoscaliSummer.Core.Ui
             if (keyboardFocus != null) keyboardFocus.Hover?.Invoke(false);
             keyboardFocus = null;
             deployTab.Latched = !features; systemsTab.Latched = features;
-            deck.Shown = !features; systems.SetShown(features);
+            bool first = features && QuickWanted;
+            deck.Shown = !features; systems.SetShown(features && !first);
+            quick.gameObject.SetActive(first);
             window.Body.Relayout();
             var scroll = window.Body.Content.GetComponentInParent<ScrollRect>(true);
             scroll.StopMovement();
             scroll.verticalNormalizedPosition = 1;
-            window.Footer.Set(features ? MfdStrings.Mission.SystemsHint : MfdStrings.Mission.DeployHint);
         }
 
         private void MoveFocus(int direction)

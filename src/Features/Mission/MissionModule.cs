@@ -159,6 +159,7 @@ internal sealed class MissionModule : FeatureModule
         GamemodeRuntime runtime = ctx.AddSceneService<GamemodeRuntime>(94);
         var network = new GamemodeNet(runtime);
         runtime.Configure(network);
+        if (!Application.isBatchMode) ctx.AddSceneService<FuzzballHud>(96).Configure(runtime);
         ctx.AddNetMessage<GamemodeQuery>(GamemodeNet.WriteQuery, GamemodeNet.ReadQuery, onServer: network.ReceiveQuery);
         ctx.AddNetMessage<GamemodeReply>(GamemodeNet.WriteReply, GamemodeNet.ReadReply, onClient: network.ReceiveReply);
         if (ctx.Net != null)
@@ -306,6 +307,7 @@ internal sealed class MissionModule : FeatureModule
         if (!AresEnabled) return;
 
         AresHost host = ctx.AddSceneService<AresHost>(79);
+        FieldRepair.SystemsRepair = AresHost.RepairAircraftSystems;
         AresTabs tabs = Application.isBatchMode ? null : new AresTabs(host, ctx.Registry);
         host.Configure(ctx.Logger, tabs);
         ctx.OnTeardown(() => { if (host != null) host.enabled = false; });

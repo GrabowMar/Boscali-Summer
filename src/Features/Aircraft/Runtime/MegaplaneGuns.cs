@@ -27,7 +27,7 @@ internal static class MegaplaneGuns
 
     // Every Groza gun is a coil/rail weapon: a private copy of the donor info (ship assets stay untouched), flat
     // fast rounds, and targeting that accepts ground units (minAltitude 0, antiSurface) at the given range.
-    private static WeaponInfo Railify(WeaponInfo donor, string key, string name, string shortName, string description,
+    internal static WeaponInfo Railify(WeaponInfo donor, string key, string name, string shortName, string description,
         float velocity, float pierce, float blast, float interval, float range, float antiSurface)
     {
         WeaponInfo info = Object.Instantiate(donor);
@@ -49,7 +49,7 @@ internal static class MegaplaneGuns
         return info;
     }
 
-    private static void LoadRails(Gun gun, WeaponInfo info)
+    internal static void LoadRails(Gun gun, WeaponInfo info)
     {
         gun.info = info;
         gun.muzzleVelocity = info.muzzleVelocity;

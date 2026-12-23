@@ -40,7 +40,8 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
     private NuclearOption.SavedMission.Mission mission;
     private GamemodeMatch match;
     private GamemodeNet network;
-    private float nextTick, nextHudRefresh;
+    private float nextTick, nextHudRefresh, nextPilotTick, clock;
+    private float nextRoundAt = -1f;   // Fuzzball only: when the banner ends and the next round starts
     private string lastHudNotice;
     private int appliedLeg = -1;
     private GamemodePhase appliedPhase;
@@ -48,9 +49,26 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
     private string problem;
 
     public static GamemodeRuntime Active { get; private set; }
-    public static GameModeKind Kind => GamemodeRules.DetectMode(MissionManager.CurrentMission?.missionSettings?.description);
+    private static string kindSource;
+    private static GameModeKind cachedKind;
+    // Asked several times a frame and on every part hit: the description is split only when it is another string.
+    public static GameModeKind Kind
+    {
+        get
+        {
+            string description = MissionManager.CurrentMission?.missionSettings?.description;
+            if (!ReferenceEquals(description, kindSource))
+            {
+                cachedKind = GamemodeRules.DetectMode(description);
+                kindSource = description;
+            }
+            return cachedKind;
+        }
+    }
     public static bool Competitive => Kind == GameModeKind.Fuzzball || Kind == GameModeKind.Heavyweight;
-    public static bool CanFly => !Competitive || Active != null && Active.match?.Phase == GamemodePhase.Running;
+    // Fuzzball's banner between rounds is still flying time.
+    public static bool CanFly => !Competitive || Active != null && Active.match != null &&
+        (Active.match.Phase == GamemodePhase.Running || Active.match.Mode == GameModeKind.Fuzzball);
     public GamemodeStatus Current { get; private set; }
     public void Configure(GamemodeNet net) { network = net; Active = this; }
     public void Apply(GamemodeStatus status) => Current = status;
@@ -98,6 +116,7 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         teams[0] = teams[1] = null; destinations[0] = destinations[1] = null;
         loads.Clear(); deliveries.Clear(); originalOwners.Clear();
         appliedLeg = -1; resultSent = false; nextTick = 0; nextHudRefresh = 0f; lastHudNotice = null; Current = default;
+        nextPilotTick = 0f; nextRoundAt = -1f;
         network?.ResetScene();
         FuzzballFlight.Reset();
     }
@@ -118,6 +137,13 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         {
             if (mission != null) ResetForScene();
             return;
+        }
+        // A pilot waits two seconds for the next plane, so look for them more often than once a second.
+        if (match != null && Time.unscaledTime >= nextPilotTick && Kind == GameModeKind.Fuzzball &&
+            ReferenceEquals(mission, MissionManager.CurrentMission) && GameAccess.IsServer() && MissionTimeSource.TryNow(out float time))
+        {
+            nextPilotTick = Time.unscaledTime + 0.25f;
+            FuzzballFlight.TickPilots(time);
         }
         if (Time.unscaledTime < nextTick) return;
         nextTick = Time.unscaledTime + 1f;
@@ -140,9 +166,14 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
             match.Resume(now, resume);
             resume = null;
         }
+        clock = now;
         match.Tick(now);
-        ApplyTransitions();
-        if (Kind == GameModeKind.Fuzzball) FuzzballFlight.Enforce();
+        ApplyTransitions(now);
+        if (Kind == GameModeKind.Fuzzball)
+        {
+            if (nextRoundAt >= 0f && now >= nextRoundAt) StartRound(now);
+            FuzzballFlight.Enforce();
+        }
         else if (Kind == GameModeKind.Heavyweight && match.Phase == GamemodePhase.Running)
         {
             FuzzballFlight.GrantAircraft();
@@ -203,12 +234,21 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         Vector2.Distance(new Vector2(unit.transform.position.x, unit.transform.position.z),
             new Vector2(airbase.center.position.x, airbase.center.position.z)) <= radius;
 
-    private void ApplyTransitions()
+    private void StartRound(float now)
+    {
+        ClearSorties();
+        match = new GamemodeMatch(Kind, now);
+        appliedLeg = -1; resultSent = false; nextRoundAt = -1f;
+        FuzzballFlight.NewRound();
+    }
+
+    private void ApplyTransitions(float now)
     {
         if (match == null || appliedLeg == match.Leg && appliedPhase == match.Phase) return;
         bool first = appliedLeg < 0;
         appliedLeg = match.Leg; appliedPhase = match.Phase;
-        if (Kind == GameModeKind.Fuzzball && match.Phase == GamemodePhase.Finished) ClearSorties();
+        if (Kind == GameModeKind.Fuzzball && match.Phase == GamemodePhase.Finished)
+            nextRoundAt = now + FuzzballRules.IntermissionSeconds;
         if (Kind == GameModeKind.Heavyweight)
         {
             if (!first) ClearSorties();
@@ -230,7 +270,8 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         if (match.Phase != GamemodePhase.Finished || resultSent) return;
         resultSent = true;
 
-        if (match.Winner >= 0 && teams[match.Winner] != null) teams[match.Winner].DeclareEndGame(EndType.Victory);
+        // Fuzzball never ends the mission: the banner runs and the next round follows.
+        if (Kind != GameModeKind.Fuzzball && match.Winner >= 0 && teams[match.Winner] != null) teams[match.Winner].DeclareEndGame(EndType.Victory);
     }
 
     private void ClearSorties()
@@ -245,7 +286,14 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         foreach (Unit unit in units)
             if (unit != null && (unit is Aircraft || unit is Missile || unit is Container || unit is PilotDismounted))
             {
-                if (unit is Aircraft aircraft && aircraft.Player != null && aircraft.Player.Aircraft == aircraft) aircraft.Player.RemoveAircraft(aircraft);
+                if (unit is Aircraft aircraft && aircraft.Player != null && aircraft.Player.Aircraft == aircraft)
+                {
+                    bool flying = !aircraft.disabled;
+                    // The game's own "sortie over" clears the pilot's HUD; it removes the plane itself two seconds later.
+                    if (flying) aircraft.ReturnToInventory();
+                    aircraft.Player.RemoveAircraft(aircraft);
+                    if (flying) continue;
+                }
                 spawner.ServerObjectManager.Destroy(unit.gameObject);
             }
     }
@@ -327,8 +375,9 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer() || Kind != GameModeKind.Fuzzball || match == null ||
             !UnitRegistry.TryGetPersistentUnit(killer, out PersistentUnit attacking) ||
             !UnitRegistry.TryGetPersistentUnit(victim, out PersistentUnit killed)) return;
-        match.TryCreditKill(MissionTimeSource.Now(), victim.ToString(), Team(attacking.GetHQ()), Team(killed.GetHQ()),
-            killed.definition is AircraftDefinition);
+        if (match.TryCreditKill(MissionTimeSource.Now(), victim.ToString(), Team(attacking.GetHQ()), Team(killed.GetHQ()),
+            killed.definition is AircraftDefinition))
+            FuzzballFlight.Credit(attacking.player, killed.player);
     }
 
     public bool AllowsHeavyweightSpawn(Airbase at, Player player)
@@ -355,7 +404,7 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         status.Route = "";
         status.Instruction = Kind == GameModeKind.WarBox ?
             "Sustained war. Brief at MIS; choose a role, complete contracts, return and resupply. Native strategic victory." :
-            Kind == GameModeKind.Fuzzball ? "Enemy plane kills only. First to 75, or highest score after 20 minutes. Unlimited airborne respawns." :
+            Kind == GameModeKind.Fuzzball ? "Shoot down every enemy plane. First to 75, or most after 20 minutes. Lose your plane and you are flying another in seconds." :
             "Load container cargo at the source field. Fly to the assigned field and release it on the ground; 1 point per delivered crate. Interceptors score by denying deliveries.";
         if (Kind == GameModeKind.Heavyweight)
         {
@@ -370,6 +419,16 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         }
         if (match.Phase == GamemodePhase.Finished) status.Instruction = match.Winner < 0 ? "DRAW. Match complete. Host: restart or return through the pause menu." :
             (match.Winner == 0 ? "BDF" : "PALA") + " WINS. Match complete.";
+        if (Kind == GameModeKind.Fuzzball)
+        {
+            FuzzballFlight.Tally(player, out status.Kills, out status.Streak);
+            if (match.Phase == GamemodePhase.Finished)
+            {
+                // The last kill ends the round between two ticks; the next tick starts the countdown.
+                status.Remaining = nextRoundAt < 0f ? FuzzballRules.IntermissionSeconds : Mathf.Max(0f, nextRoundAt - clock);
+                status.Instruction = (match.Winner < 0 ? "DRAW." : (match.Winner == 0 ? "BDF" : "PALA") + " WINS.") + " The next round starts in a moment.";
+            }
+        }
         return status;
     }
 
@@ -382,7 +441,7 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
             lastHudNotice = null;
             return;
         }
-        if (!state.Ready || !HudBus.Bound) return;
+        if (!state.Ready || !HudBus.Bound || Kind == GameModeKind.Fuzzball) return;   // Fuzzball has its own scoreboard
         string score = state.HasScores ? "BDF " + state.Score0 + " : " + state.Score1 + " PALA" : state.Detail;
         string detail = score + (state.HasScores && !string.IsNullOrEmpty(state.Detail) ? " / " + state.Detail : "") +
             (string.IsNullOrEmpty(state.Route) ? "" : " / " + state.Route);

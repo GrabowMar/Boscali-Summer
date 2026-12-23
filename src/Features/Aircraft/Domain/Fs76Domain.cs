@@ -24,8 +24,10 @@ internal static class Fs76Domain
     public const float ChineHeight = 1.90f; // of the aircraft's origin above the ground, on loaded wheels
     public const float EmptyKg = 13500f, FuelKg = 6060f, MaxKg = 22400f;
     public const float MaxSpeedMs = 333f, StallKmh = 270f;
-    public const float TakeoffSpeed = 95f, TakeoffDistance = 653f, ApproachSpeed = 90f, LandingSpeed = 81f;
-    public const float CornerSpeed = 156f, TurningRadius = 900f, Maneuverability = 7f;
+    // Approach and landing at full weight. Measured: 20.7 t fly level at 100 m/s only with the nose 15 degrees up.
+    public const float TakeoffSpeed = 95f, TakeoffDistance = 653f, ApproachSpeed = 120f, LandingSpeed = 110f;
+    // The controls are tuned to the corner speed. AI pilots fight and circle at theirs, which is that of the game's fighters.
+    public const float CornerSpeed = 156f, AiCornerSpeed = 180f, TurningRadius = 1500f, Maneuverability = 7f;
     public const float ValueM = 168f;
     public const int Flares = 64;
 
@@ -140,8 +142,9 @@ internal static class Fs76Domain
     }
 
     // Sag: how far the leg is already compressed in the modelled pose. The nose leg swings forward, the main legs aft.
-    public static readonly GearSpec NoseGear = new(.27f, .20f, .32f, .09f, 390000f, 40000f, .30f, .03f, -95f);
-    public static readonly GearSpec MainGear = new(.36f, .28f, .40f, .12f, 670000f, 70000f, .38f, .05f, 96.5f);
+    // A leg pressed past MaxCompression breaks: the damping lets these short legs take a landing as hard as the FS-12's.
+    public static readonly GearSpec NoseGear = new(.27f, .20f, .32f, .09f, 390000f, 70000f, .30f, .03f, -95f);
+    public static readonly GearSpec MainGear = new(.36f, .28f, .40f, .12f, 800000f, 120000f, .38f, .05f, 96.5f);
     public const float GearSeconds = 5f;
 
     /// <summary>Nose wheel lock that keeps a turn under 0.35 g.</summary>

@@ -2,6 +2,7 @@ using System;
 using BepInEx.Logging;
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Wing.Domain.UnitControl;
 
 namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
@@ -173,6 +174,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 transitionCompletedFrame == Time.frameCount;
 
             cameraState.AttachUnit(unit, kind, preferredOpticMount, preserveOrientation);
+            // The views ask where the trees are; a no-op once another feature has indexed this scene.
+            if (kind != SurfaceUnitKind.Ship) StartCoroutine(ForestIndex.EnsureShared(32f));
 
             if (!enterImmediately || unit == null || unit.disabled) return;
 

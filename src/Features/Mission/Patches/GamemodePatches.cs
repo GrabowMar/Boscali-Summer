@@ -19,7 +19,8 @@ internal static class GamemodePatches
         typeof(FuzzballAircraftListPatch), typeof(FuzzballCanSpawnPatch), typeof(FuzzballHangarsPatch),
         typeof(FuzzballDefinitionPatch), typeof(FuzzballSavedSpawnPatch),
         typeof(FuzzballCargoPatch), typeof(FuzzballUnitCargoPatch), typeof(FuzzballTroopsPatch), typeof(FuzzballDepotPatch),
-        typeof(FuzzballPilotPatch), typeof(FuzzballSceneReadyPatch), typeof(CompetitiveFactoryPatch)
+        typeof(FuzzballPilotPatch), typeof(FuzzballSceneReadyPatch), typeof(CompetitiveFactoryPatch),
+        typeof(FuzzballNoDeathMapPatch), typeof(FuzzballNoMoneyPatch), typeof(FuzzballNoAirbasePatch), typeof(FuzzballHuntPatch)
     };
 }
 
@@ -261,5 +262,54 @@ internal static class CompetitiveFactoryPatch
     {
         try { return !GamemodeRuntime.Competitive; }
         catch (Exception e) { PatchGuard.Report("Mission.CompetitiveFactory", e); return true; }
+    }
+}
+
+// The next plane comes by itself, so the game's map pop-up after a death or an ejection would only cover it.
+[HarmonyPatch(typeof(Player), nameof(Player.ShowMap))]
+internal static class FuzzballNoDeathMapPatch
+{
+    private static bool Prefix()
+    {
+        try { return !FuzzballFlight.Active; }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballDeathMap", e); return true; }
+    }
+}
+
+// Planes are free in this mode: the money line at the top only told how it pays for them behind the scenes.
+[HarmonyPatch(typeof(AllocationDisplay), nameof(AllocationDisplay.Show))]
+internal static class FuzzballNoMoneyPatch
+{
+    private static bool Prefix()
+    {
+        try { return !FuzzballFlight.Active; }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballNoMoney", e); return true; }
+    }
+}
+
+// Nobody lands or rearms here: without a home field the game's own low-fuel and break-off rules never send a bot back.
+[HarmonyPatch(typeof(AIPilotCombatModes), nameof(AIPilotCombatModes.FindNearestAirbase))]
+internal static class FuzzballNoAirbasePatch
+{
+    private static bool Prefix(AIPilotCombatModes __instance)
+    {
+        try
+        {
+            if (!FuzzballFlight.Active) return true;
+            __instance.nearestAirbase = null;
+            return false;
+        }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballNoAirbase", e); return true; }
+    }
+}
+
+// With nothing to shoot, the game waits 15 s and then flies the bot home (or ejects it). Here it goes looking instead.
+[HarmonyPatch(typeof(AIPilotCombatModes), nameof(AIPilotCombatModes.NoTarget))]
+internal static class FuzzballHuntPatch
+{
+    private static bool Prefix(AIPilotCombatModes __instance, bool enterMode, bool checkMode)
+    {
+        try { return enterMode || !checkMode || !FuzzballFlight.Hunt(__instance); }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballHunt", e); return true; }
     }
 }

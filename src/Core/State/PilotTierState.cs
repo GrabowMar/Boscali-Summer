@@ -16,6 +16,8 @@ internal sealed class TierPilot
     public bool Evading;
     public EvadeOrder Order;
     public float HeightBefore;
+    /// <summary>The height last worked out while going down for a missile.</summary>
+    public float? LowHeight;
     public GlobalPosition Home;
 
     public Missile Threat;

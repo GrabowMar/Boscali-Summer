@@ -1,5 +1,6 @@
 using System;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Domain.Menu;
 using BoscaliSummer.Features.Cockpit.Presentation;
 
@@ -91,6 +92,11 @@ internal static partial class MenuGame
 
     private static void ReadCabin(MenuWorld w)
     {
+        if (KeyHints.Live != null)
+        {
+            w.KeyHintsAvailable = true;
+            w.KeyHintsOn = KeyHints.Live.Wanted;
+        }
         if (CommandOverlayState.GetTerrainGhost != null)
         {
             w.TerrainAvailable = true;
@@ -213,6 +219,7 @@ internal static partial class MenuGame
             case "comms/ping/defend": return () => SendPing("DEFEND");
             case "comms/ping/watch": return () => SendPing("WATCH");
             case "comms/ping/sead": return () => SendPing("SEAD");
+            case "hud/keys": return () => { if (KeyHints.Live != null) KeyHints.Live.Toggle(); };
             case "hud/grid": return () => { if (CommandOverlayState.GetTerrainGhost != null) CommandOverlayState.TerrainGhost = Next(MenuCatalog.GhostSteps, CommandOverlayState.TerrainGhost); };
             case "flight/sk/drive": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetDrive((AircraftCapabilityState.Skylark.Drive + 1) % MenuCatalog.SkylarkDrives.Length); };
             case "flight/sk/vector": return () => { if (AircraftCapabilityState.Skylark.Available) AircraftCapabilityState.Skylark.SetVector((AircraftCapabilityState.Skylark.Vector + 1) % MenuCatalog.SkylarkVectors.Length); };
@@ -242,6 +249,13 @@ internal static partial class MenuGame
             case "view/mslnext": return () => { if (ModuleServices.TryGet(out HudBoard b) && b != null && b.isActiveAndEnabled) b.NextMissileView(); };
             case "view/mslprev": return () => { if (ModuleServices.TryGet(out HudBoard b) && b != null && b.isActiveAndEnabled) b.PrevMissileView(); };
             case "view/mslexit": return () => { if (ModuleServices.TryGet(out HudBoard b) && b != null && b.isActiveAndEnabled) b.ExitMissileView(); };
+            case "view/cam/pilot": return CameraPreset(CameraViewKind.Pilot);
+            case "view/cam/tail": return CameraPreset(CameraViewKind.Tail);
+            case "view/cam/wingtip": return CameraPreset(CameraViewKind.Wingtip);
+            case "view/cam/belly": return CameraPreset(CameraViewKind.Belly);
+            case "view/cam/ground": return CameraPreset(CameraViewKind.Ground);
+            case "view/cam/enemy": return CameraPreset(CameraViewKind.Enemy);
+            case "view/cam/weapon": return CameraPreset(CameraViewKind.Weapon);
             case "weapons/drones/targeted-assault": return DroneOrder(DroneTacticalOrder.TargetedAssault);
             case "weapons/drones/dispersed-assault": return DroneOrder(DroneTacticalOrder.DispersedAssault);
             case "weapons/drones/follow": return DroneOrder(DroneTacticalOrder.Follow);
@@ -266,6 +280,12 @@ internal static partial class MenuGame
     private static float Next(float[] steps, float value) => steps[(MenuCatalog.Nearest(steps, value) + 1) % steps.Length];
 
     private static Action DroneOrder(DroneTacticalOrder order) => () => AircraftCapabilityState.Drones.IssueTacticalOrder(order);
+
+    private static Action CameraPreset(CameraViewKind kind) => () =>
+    {
+        HudBoard board = ActiveService<HudBoard>();
+        if (board != null) board.ToggleCameraView(kind);
+    };
 
     private static void ToggleRadio()
     {

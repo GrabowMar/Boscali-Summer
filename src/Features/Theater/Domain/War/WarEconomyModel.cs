@@ -12,6 +12,8 @@ internal sealed class WarSideEconomyState
     public float IncomePerMin;
     public float UpkeepPerMin;
     public float NetCashflowPerMin;
+    /// <summary>Host only, for the planner: gross income less the upkeep of what is fielded. Never charged.</summary>
+    public float BudgetMarginPerMin;
     public float GdpMillions;
     public float GdpGrowthPctPerMin;
     public int ManpowerTotal;
@@ -41,9 +43,10 @@ internal sealed class WarSideEconomyState
         GdpMillions = baseGdp;
         GdpGrowthPctPerMin = 1.2f;
         Funds = baseFunds;
-        IncomePerMin = 42f;
-        UpkeepPerMin = 18f;
-        NetCashflowPerMin = 24f;
+        IncomePerMin = 18f;
+        UpkeepPerMin = 0f;
+        NetCashflowPerMin = 18f;
+        BudgetMarginPerMin = 24f;
         ManpowerTotal = baseManpower;
         ManpowerFielded = 3600;
         ManpowerCasualties = 0;
@@ -108,6 +111,9 @@ internal static class WarEconomyModel
         if (!st.Economy.Initialized) st.Economy.InitializeDefaults(side);
         st.Economy.ManpowerCasualties += casualties;
     }
+
+    /// <summary>The part of gross income that reaches the treasury, by the share of points on Economy.</summary>
+    public static float TreasuryShare(float economyShare) => 0.35f + 0.65f * economyShare;
 
     public static void TickSide(WarModel model, byte side, float dtSeconds, bool advanceFundsLocally = true)
     {
@@ -232,9 +238,11 @@ internal static class WarEconomyModel
 
         float baseIncome = (econ.GdpMillions * 0.08f + effCapacity * 14f) * (0.65f + econShare * 1.6f) * incomeMult;
         float upkeep = fieldedUnits * 0.65f + effCapacity * 4.5f + activeOffs * 12f;
-        econ.IncomePerMin = MathF.Max(0f, baseIncome);
-        econ.UpkeepPerMin = MathF.Max(0f, upkeep);
-        econ.NetCashflowPerMin = econ.IncomePerMin - econ.UpkeepPerMin;
+        // Publish what the treasury is really paid. Upkeep is never charged, so none is shown.
+        econ.BudgetMarginPerMin = MathF.Max(0f, baseIncome) - MathF.Max(0f, upkeep);
+        econ.IncomePerMin = MathF.Max(0f, baseIncome) * TreasuryShare(econShare);
+        econ.UpkeepPerMin = 0f;
+        econ.NetCashflowPerMin = econ.IncomePerMin;
 
         // Manpower ledger
         int regFielded = fieldedUnits * 18 + (towns + airbases + ports) * 140;

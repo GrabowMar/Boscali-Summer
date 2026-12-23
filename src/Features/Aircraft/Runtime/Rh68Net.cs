@@ -123,7 +123,17 @@ internal sealed class Rh68Net : MonoBehaviour, ISceneService
     internal static void Request(Aircraft aircraft, byte action, byte value)
     {
         if (aircraft == null) return;
-        if (GameAccess.IsServer()) Apply(aircraft, action, value);
+        if (GameAccess.IsServer())
+        {
+            Apply(aircraft, action, value);
+            return;
+        }
+        // The host refuses these without a word to the pilot, whose own game knows the same rules and says why.
+        if (action == FlightModeAction && value == (byte)Rh68FlightRequestMode.DeckFold &&
+            aircraft.TryGetComponent(out Rh68Propulsion prop) && !prop.CanFoldDeck)
+            prop.SetRequestMode(Rh68FlightRequestMode.DeckFold);
+        else if (action == HatchAction && value == 1 && aircraft.TryGetComponent(out Rh68WeaponBays bays) && !bays.CanOpenHatch)
+            bays.SetHatchRequested(true);
         else if (NetHub.Live != null)
             NetHub.Live.SendToServer(new Rh68Intent { Protocol = ProtocolVersion, Action = action, Value = value });
     }
@@ -273,10 +283,14 @@ internal sealed class Rh68Net : MonoBehaviour, ISceneService
 
         if (aircraft.TryGetComponent(out Rh68Propulsion prop))
         {
-            if (message.FlightMode <= (byte)Rh68FlightRequestMode.DeckFold)
-                prop.SetRequestMode((Rh68FlightRequestMode)message.FlightMode, announce: false);
+            // Only a change on the host is news: the pilot's own game also switches modes by itself.
+            var mode = (Rh68FlightRequestMode)message.FlightMode;
+            if (message.FlightMode <= (byte)Rh68FlightRequestMode.DeckFold && prop.RequestMode != mode)
+                prop.SetRequestMode(mode, announce: prop.HostMode != message.FlightMode);
             if (message.DriveMode <= (byte)Rh68DriveMode.Boost)
-                prop.SetDriveMode((Rh68DriveMode)message.DriveMode, announce: false);
+                prop.SetDriveMode((Rh68DriveMode)message.DriveMode, announce: prop.HostDrive != message.DriveMode);
+            prop.HostMode = message.FlightMode;
+            prop.HostDrive = message.DriveMode;
             if (message.BatteryPct <= 100)
                 prop.SyncRemoteBattery(message.BatteryPct * 0.01f);
             if (!GameManager.IsLocalAircraft(aircraft) && message.BrakeTilt >= 90 && message.BrakeTilt <= 98)
@@ -284,15 +298,15 @@ internal sealed class Rh68Net : MonoBehaviour, ISceneService
         }
         if (aircraft.TryGetComponent(out Rh68WeaponBays bays))
         {
-            bays.ApplyRemoteAlphaStrike((message.Flags & 1) != 0);
+            bays.SetAlphaStrikeHold((message.Flags & 1) != 0);
             bays.ApplyRemoteHatch((message.Flags & 8) != 0);
         }
         if (aircraft.TryGetComponent(out Rh68StealthSystems stealth))
         {
             if (message.EmconMode <= (byte)Rh68EmconMode.EmconSilent)
-                stealth.ApplyRemoteEmcon((Rh68EmconMode)message.EmconMode);
-            stealth.ApplyRemoteTfrNoe((message.Flags & 2) != 0);
-            stealth.ApplyRemoteCcaLink((message.Flags & 4) != 0);
+                stealth.SetEmconMode((Rh68EmconMode)message.EmconMode); // quiet on the periodic resend, as the stock radar key needs
+            stealth.SetTfrNoe((message.Flags & 2) != 0);
+            stealth.SetCcaLink((message.Flags & 4) != 0);
         }
         if (message.Livery <= (byte)Rh68LiveryKind.HalyardOchreCharcoal && aircraft.TryGetComponent(out Rh68LiverySwapper liv))
             liv.Apply((Rh68LiveryKind)message.Livery);

@@ -1346,10 +1346,8 @@ internal static class Hx42Hangars
             {
                 AircraftDefinition d = available[i];
                 if (d == null || d == aircraft) continue;
-                // Exclude modded Boscali Summer / custom airframes (e.g. KR-37 24 m injected into Multirole1 shelters)
-                // so the shelter-length gate measures true vanilla hangar capacity.
+                // Only the game's own aircraft tell how long the hangar is: ours are listed in shelters shorter than they are.
                 if (!string.IsNullOrEmpty(d.jsonKey) && d.jsonKey.StartsWith("BS_", StringComparison.Ordinal)) continue;
-                if (!string.IsNullOrEmpty(d.WorkshopTag)) continue;
                 if (d.length > maxHostLen) maxHostLen = d.length;
             }
             if (!Hx42Domain.FitsHangarLength(maxHostLen)) allowed = false;

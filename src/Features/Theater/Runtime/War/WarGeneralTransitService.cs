@@ -641,10 +641,14 @@ internal sealed class WarGeneralTransitService
         if (float.IsFinite(g.X) && float.IsFinite(g.Z))
             model.EmitBattleFlare(g.X, g.Z, g.AttachmentTargetId, g.Side, 30f);
         bool enemy = WarState.LocalSide != 0 && g.Side != WarState.LocalSide;
-        string msg = enemy ? $"Enemy {g.RankTitle} {g.Name} killed" : $"{g.RankTitle} {g.Name} KIA. Permanently lost!";
+        string lost = $"{g.RankTitle} {g.Name} KIA. Permanently lost!", taken = $"Enemy {g.RankTitle} {g.Name} killed";
+        string msg = enemy ? taken : lost;
         WarState.RecordCausalFeedback(msg, model.GameTime);
         if (HudBus.Bound)
             HudBus.Notice("theater", enemy ? HudTone.Ready : HudTone.Warning, msg, null);
+        byte side = g.Side;
+        WarSpineService.NotifyPeers(s => s == side, HudTone.Warning, lost);
+        WarSpineService.NotifyPeers(s => s != 0 && s != side, HudTone.Ready, taken);
     }
 
     private VehicleDefinition ResolveCommandTruckDef(byte side, bool isPrimeva)
@@ -791,7 +795,7 @@ internal sealed class WarGeneralTransitService
 
     private static void DespawnUnit(Unit unit)
     {
-        if (unit == null || !GameAccess.IsServer()) return;
+        if (unit == null || !GameAccess.IsServer() || (unit is Aircraft flown && flown.Player != null)) return;
         if (NetworkManagerNuclearOption.i == null || NetworkManagerNuclearOption.i.ServerObjectManager == null) return;
         try
         {
@@ -860,7 +864,9 @@ internal sealed class WarGeneralTransitService
 
         internal void Keep(Aircraft heli)
         {
-            Pilot p = heli != null && heli.pilots != null && heli.pilots.Length > 0 ? heli.pilots[0] : null;
+            // A takeover puts a player on the aircraft; it takes no unit control lease.
+            if (heli == null || heli.Player != null) return;
+            Pilot p = heli.pilots != null && heli.pilots.Length > 0 ? heli.pilots[0] : null;
             if (p != null && !ReferenceEquals(p.currentState, this))
                 p.SwitchState(this);
         }

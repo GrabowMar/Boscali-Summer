@@ -10,10 +10,13 @@ namespace BoscaliSummer.Features.Cockpit.Patches;
 internal static class AutopilotLandInputPatch
 {
     [HarmonyPrefix]
-    private static bool Prefix(Pilot pilot)
+    private static bool Prefix(PilotPlayerState __instance, Pilot pilot)
     {
-        return !(ModuleServices.TryGet(out AutopilotLandController land) && land != null &&
-            land.isActiveAndEnabled && land.TakeOver(pilot));
+        if (!(ModuleServices.TryGet(out AutopilotLandController land) && land != null &&
+            land.isActiveAndEnabled && land.TakeOver(pilot))) return true;
+        // The skipped step also runs the G model: without it a grey-out stays frozen until the autoland ends.
+        if (pilot.category == Pilot.Category.Living && __instance.gloc != null) __instance.gloc.SimulateGLOC(pilot.gForce);
+        return false;
     }
 }
 

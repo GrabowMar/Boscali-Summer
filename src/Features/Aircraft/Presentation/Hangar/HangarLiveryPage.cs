@@ -102,7 +102,6 @@ internal sealed class HangarLiveryPage : HangarPage
         }));
         title = Flow.Section(AvIcon.Sticker, "Liveries");
         grid = Flow.Add(new HangarCards(Flow.Content, 2, CardHeight));
-        Console.Footer.Set("The aircraft wears the livery as soon as you click it.");
     }
 
     public override void Refresh()

@@ -221,6 +221,12 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         nextPoll = 0f;
     }
 
+    // A restored battle brings back pilot generations; the picks loaded for them stay with their pilot.
+    internal void KeepPicks()
+    {
+        foreach (ulong id in new List<ulong>(generations.Keys)) generations[id] = GetGeneration(id);
+    }
+
     private AuthorizationState GetOrCreate(ulong id)
     {
         RefreshGeneration(id);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Domain.Menu;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -38,6 +39,17 @@ internal static class RadialMenuDeclutterTests
             TestRunner.AssertEqual("7", view.Key, "VIEW key");
             TestRunner.AssertEqual(3, view.Rows.Count, "Back + Next + Prev missile");
             TestRunner.AssertEqual("view/mslexit", view.Rows[0].Id, "exit row");
+        });
+
+        TestRunner.Run("FLIGHT carries one VIEWS row of camera presets, greyed with their reasons", () =>
+        {
+            var w = new MenuWorld { CameraViewsReady = true, CameraView = CameraViewKind.Tail };
+            MenuRow views = MenuCatalog.Build(w).Category("flight").Rows.Find(r => r.Id == "flight/views");
+            TestRunner.AssertEqual(7, views.Children.Count, "seven presets");
+            TestRunner.AssertEqual("TAIL VIEW", views.Face.State, "the row names the view that is up");
+            TestRunner.AssertEqual("NO TARGET", views.Children.Find(r => r.Id == "view/cam/enemy").Blocked, "enemy needs a target");
+            TestRunner.AssertEqual("NOTHING IN FLIGHT", views.Children.Find(r => r.Id == "view/cam/weapon").Blocked, "weapon needs a release");
+            TestRunner.Assert(!views.Children.Find(r => r.Id == "view/cam/tail").IsBlocked, "the view that is up can be left");
         });
 
         TestRunner.Run("PAYLOAD declutter: unified DRONES menu, Launch-only Fighter Bay, no Pit rows", () =>

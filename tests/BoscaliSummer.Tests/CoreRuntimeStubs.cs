@@ -107,6 +107,7 @@ namespace BoscaliSummer.Core.Game
     internal static class MfdAirbaseFormatter
     {
         public static string FormatRaw(string raw) => string.IsNullOrWhiteSpace(raw) ? "AIRBASE" : raw.Trim();
+        public static string Format(Airbase airbase) => airbase == null ? "AIRBASE" : FormatRaw(airbase.name);
     }
 
     internal static class GameRefs
@@ -126,6 +127,11 @@ namespace BoscaliSummer.Core.Game
     internal static class BoscaliMission
     {
         public static void Unregister() { }
+    }
+
+    internal sealed class BattleAutosave : MonoBehaviour
+    {
+        public void Configure(ConfigEntry<int> minutes) { }
     }
 
     internal static class GameAccess
@@ -229,6 +235,17 @@ namespace BoscaliSummer.Core.Ui
     {
         public void Configure(UiSettings settings) { }
         public void ResetForScene() { }
+    }
+
+    internal sealed class KeyHints : MonoBehaviour, ISceneService
+    {
+        public void Configure(BoscaliSummer.Core.Settings.SettingsRegistry settings, BoscaliSummer.Core.Settings.ClientSettingsBoard board) { }
+        public void ResetForScene() { }
+    }
+
+    internal sealed class HelpMiscTab : BoscaliSummer.Core.Contracts.IMiscTab
+    {
+        public HelpMiscTab(KeyHints hints) { }
     }
 
     internal sealed class MiscWindow : MonoBehaviour, ISceneService

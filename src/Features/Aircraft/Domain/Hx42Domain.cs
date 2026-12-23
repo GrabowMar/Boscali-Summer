@@ -590,6 +590,14 @@ internal static class Hx42Domain
         return LeFlapMaxDeg * schedule * machFade;
     }
 
+    // Stick deadzone without a step: nothing inside it, then from zero up to the full command at full stick.
+    public static float ShapeStick(float cmd, float deadzone)
+    {
+        float c = Clamp(Finite(cmd) ? cmd : 0f, -1f, 1f);
+        float over = Math.Abs(c) - deadzone;
+        return over <= 0f ? 0f : Math.Sign(c) * over / (1f - deadzone);
+    }
+
     public static float EvaluateCantedRudderToeInDeg(float throttle01, float brake01, bool airborne, float speedMps)
     {
         if (!airborne) return 0f;

@@ -40,7 +40,6 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
 
         private TMP_FontAsset font;
         private float builtTextScale, nextFontTry, nextReadout;
-        private uint hintUnitId;
         private float hintUntil, missileSince;
         private bool missileShown, boardMenuOpen;
 
@@ -126,6 +125,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             host = null;
             font = null;
             nextFontTry = 0f;
+            hintUntil = 0f;
         }
 
         // ---- Build -------------------------------------------------------------------------------------------------
@@ -521,11 +521,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             }
             else noticeTag.Hide();
 
-            if (hintUnitId != s.UnitPersistentId)
-            {
-                hintUnitId = s.UnitPersistentId;
-                hintUntil = now + HintSeconds;
-            }
+            // The keys are said once a mission, not again on every hop to the next unit.
+            if (hintUntil == 0f) hintUntil = now + HintSeconds;
             if (now < hintUntil && settings != null && settings.ShowControlHints.Value)
             {
                 Write(settings.MenuKey.ToString());

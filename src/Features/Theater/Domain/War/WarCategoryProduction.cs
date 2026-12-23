@@ -15,6 +15,8 @@ internal sealed class WarSideCategoryState
 
     public int IntactFactories;
     public int DamagedFactories;
+    /// <summary>Host only: the most factory buildings the side has had. Zero on a map that gave it none.</summary>
+    public int PeakFactories;
     public float SyntheticCapacity;
     public float IndustrialEfficiencyPct = 100f;
     public bool HasSyncedIndustrialEfficiency;
@@ -40,6 +42,7 @@ internal sealed class WarSideCategoryState
         }
         IntactFactories = 0;
         DamagedFactories = 0;
+        PeakFactories = 0;
         SyntheticCapacity = 0f;
         IndustrialEfficiencyPct = 100f;
         HasSyncedIndustrialEfficiency = false;
@@ -231,6 +234,18 @@ internal static class WarCategoryProduction
     private static readonly int[] AirBlitzPresetPoints = { 1, 1, 5, 5, 1, 1 };
     private static readonly int[] FortressPresetPoints = { 2, 2, 2, 2, 2, 4 };
 
+    // A destroyed building leaves the unit list, so the damage is what is missing from the most the side had.
+    // Owned industrial zones keep one line running, so production slows but never stops; a side that never had a
+    // factory building produces from its zones.
+    // shortcut: a captured factory reads as damaged to the side that lost it; count buildings by id if that matters.
+    public static void CountFactories(WarSideCategoryState prod, int intact, int damaged, int factoryZones)
+    {
+        prod.PeakFactories = Math.Max(prod.PeakFactories, intact + damaged);
+        bool buildings = prod.PeakFactories > 0;
+        prod.IntactFactories = !buildings ? factoryZones : intact > 0 ? intact : Math.Min(1, factoryZones);
+        prod.DamagedFactories = buildings ? prod.PeakFactories - intact : 0;
+    }
+
     public static void RecomputeDerivedMetrics(WarModel model, byte side)
     {
         if (model == null || side == 0) return;
@@ -331,7 +346,8 @@ internal static class WarCategoryProduction
             string breakdown = prod.CategoryBreakdowns[i];
             if (cat == WarProductionCategory.Economy)
             {
-                float fundsPerMin = (econ.IncomePerMin > 0f ? econ.IncomePerMin * share : effCapacity * share * 60f) * model.SideStat(side, "income");
+                // What these points add to the treasury's income.
+                float fundsPerMin = econ.IncomePerMin * (1f - WarEconomyModel.TreasuryShare(0f) / WarEconomyModel.TreasuryShare(share));
                 outputSummary = $"+${fundsPerMin:0}K/min · +{prod.EconomyGrowthPerMin:0.00} fac/min";
                 if (string.IsNullOrEmpty(breakdown))
                     breakdown = "Treasury cashflow, GDP growth & synthetic plants";

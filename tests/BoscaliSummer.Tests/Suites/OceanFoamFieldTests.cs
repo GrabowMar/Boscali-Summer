@@ -141,7 +141,7 @@ internal static class OceanFoamFieldTests
             OceanFoamMath.AdvectBilinear(src, src, n, 1f, 1f);
         });
 
-        TestRunner.Run("OceanFoamField clamps dt > 0.1 and applies radial InjectAt kernel within bounds", () =>
+        TestRunner.Run("OceanFoamField clamps long steps and applies radial InjectAt kernel within bounds", () =>
         {
             var a = new OceanFoamField(32, 20f);
             var b = new OceanFoamField(32, 20f);
@@ -160,8 +160,24 @@ internal static class OceanFoamFieldTests
             a.InjectAt(float.NaN, cz, 1f, 40f);
 
             a.Advance(5f, 18f, 0f, 0.2f);
-            b.Advance(0.1f, 18f, 0f, 0.2f);
-            TestRunner.AssertNear(b.Sample(cx, cz), a.Sample(cx, cz), 1e-6f, "dt > 0.1 clamps identically to 0.1");
+            b.Advance(OceanFoamField.MaxStepS, 18f, 0f, 0.2f);
+            TestRunner.AssertNear(b.Sample(cx, cz), a.Sample(cx, cz), 1e-6f, "a longer step counts as the longest allowed one");
+        });
+
+        TestRunner.Run("OceanFoamField rests while it holds no foam", () =>
+        {
+            var field = new OceanFoamField(32, 20f);
+            field.BindAnchor(0, 0);
+            float mid = field.OriginX + field.Size * field.CellMetres * 0.5f;
+            int version = field.Version;
+            field.Advance(0.2f, 18f, 0f, 0.3f);
+            TestRunner.AssertEqual(version, field.Version, "an empty grid is not stepped");
+            field.InjectAt(mid, mid, 1f, 80f);
+            for (int i = 0; i < 100; i++) field.Advance(0.3f, 18f, 0f, 0.3f);
+            TestRunner.AssertNear(0f, field.Sample(mid, mid), 0f, "foam fades to nothing");
+            version = field.Version;
+            field.Advance(0.2f, 18f, 0f, 0.3f);
+            TestRunner.AssertEqual(version, field.Version, "a faded grid rests again");
         });
 
         TestRunner.Run("OceanFoamField preserves world space on negative rebase and guards non-finite cells", () =>

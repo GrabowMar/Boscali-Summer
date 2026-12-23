@@ -275,6 +275,87 @@ internal static class MapTaxiTiltPatch
     }
 }
 
+// The game's taxi pilot slows down for the turn after the next waypoint, never for the next one. Off a runway, or through the square corners of
+// our lanes, it turned at 15 m/s and swung up to 19 m wide: off the paving, or into whatever stood there.
+[HarmonyPatch(typeof(PathfindingAgent), nameof(PathfindingAgent.GetSteerpoint))]
+internal static class TaxiCornerPatch
+{
+    private static void Postfix(PathfindingAgent __instance, GlobalPosition position, Vector3 forward, float speed, bool useLane, ref SteeringInfo? __result)
+    {
+        if (useLane || __result is not { } steer || __instance.waypoints.Count < 2 || __instance.unit is not Aircraft) return;
+        if (speed * speed * .2f < FastMath.Distance(position, __instance.waypoints[0])) return;
+        float turn = Vector3.Angle(forward, __instance.waypoints[1] - __instance.waypoints[0]);
+        if (turn > steer.nextWaypointAngle) __result = new SteeringInfo(steer.steerVector, turn);
+    }
+}
+
+// The game asks for the take-off direction again once the pilot stands at the runway's end. If another plane has turned the field around
+// meanwhile, the pilot sets off the wrong way: from the end of the runway out onto the grass.
+[HarmonyPatch(typeof(AIPilotTaxiState), "WaitingForTakeoffClearance")]
+internal static class TakeoffDirectionPatch
+{
+    private static void Prefix(float destinationDist, Aircraft ___aircraft, Airbase.Runway.RunwayUsage? ___takeoffRunwayUsage)
+    {
+        if (destinationDist < 12f + ___aircraft.maxRadius && ___takeoffRunwayUsage is { } use) use.Runway.SetUsageDirection(use.Reverse);
+    }
+}
+
+// The game looks for planes ahead once a second. At taxi speed that is 18 m of blind rolling: pilots ran into the tail of the queue at the runway.
+[HarmonyPatch(typeof(AIPilotTaxiState), "CheckObstacles")]
+internal static class TaxiQueuePatch
+{
+    private static void Prefix(ref float ___lastObstacleCheck)
+    {
+        if (Time.timeSinceLevelLoad - ___lastObstacleCheck >= .2f) ___lastObstacleCheck = float.MinValue;
+    }
+}
+
+// The game only knows the helicopters that queue for a landing spot, not the one standing on it: a player's, or one that has just appeared on the
+// same pad. Two of them wrecked each other there.
+// shortcut: on a field with one pad the AI waits for as long as somebody stays on it; give it a second choice if that ever shows.
+[HarmonyPatch(typeof(Airbase.VerticalLandingPoint), nameof(Airbase.VerticalLandingPoint.IsOccupied))]
+internal static class LandingSpotTakenPatch
+{
+    // Whoever was shot down or flown away no longer holds the head of the queue.
+    private static void Prefix(Airbase.VerticalLandingPoint __instance)
+    {
+        Queue<Aircraft> queue = __instance.GetLandingQueue();
+        while (queue.TryPeek(out Aircraft first) &&
+               (first == null || first.disabled || !FastMath.InRange(first.transform.position, __instance.point.position, 2000f)))
+            queue.Dequeue();
+    }
+
+    private static void Postfix(Airbase.VerticalLandingPoint __instance, Aircraft querier, ref bool __result) =>
+        __result = __result || Taken(__instance, querier, 10f);
+
+    internal static bool Taken(Airbase.VerticalLandingPoint spot, Aircraft querier, float height)
+    {
+        foreach (Aircraft other in UnitRegistry.allAircraft)
+        {
+            if (other == null || other == querier) continue;
+            Vector3 away = other.transform.position - spot.point.position;
+            float reach = other.maxRadius + (querier != null ? querier.maxRadius : 10f);
+            if (Mathf.Abs(away.y) < height && away.x * away.x + away.z * away.z < reach * reach) return true;
+        }
+        return false;
+    }
+}
+
+// And no new one appears on a pad with somebody on it or right above it: the next hangar gets the order.
+[HarmonyPatch(typeof(Hangar), nameof(Hangar.TrySpawnAircraft))]
+internal static class LandingPadSpawnPatch
+{
+    // After PlayerSpawnPriorityPatch, which clears an AI helicopter away for a player.
+    [HarmonyPriority(Priority.Last)]
+    private static bool Prefix(Hangar __instance)
+    {
+        if (__instance.parentAirbase == null) return true;
+        foreach (Airbase.VerticalLandingPoint spot in __instance.parentAirbase.verticalLandingPoints)
+            if (FastMath.InRange(spot.point.position, __instance.spawnTransform.position, 20f) && LandingSpotTakenPatch.Taken(spot, null, 30f)) return false;
+        return true;
+    }
+}
+
 [HarmonyPatch]
 internal static class MapTaxiRunwayExitPatch
 {

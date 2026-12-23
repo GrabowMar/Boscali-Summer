@@ -141,6 +141,53 @@ internal static class UnitControlTests
             TestRunner.Assert(UnitCameraFraming.SupportsBridgeView(SurfaceUnitKind.GroundVehicle, kL, kH), "Kolos enables Bridge view");
         });
 
+        TestRunner.Run("OrderFormation: vehicles sent to one spot park apart, abreast of the way they came", () =>
+        {
+            var taken = new System.Collections.Generic.List<(float X, float Z)>();
+            for (int i = 0; i < 12; i++)
+            {
+                OrderFormation.FreeSlot(0f, 500f, taken, out float x, out float z);
+                foreach (var other in taken)
+                    TestRunner.Assert(MathF.Sqrt((x - other.X) * (x - other.X) + (z - other.Z) * (z - other.Z)) >= 12f, $"vehicle {i} crowds another at {x:0},{z:0}");
+                taken.Add((x, z));
+            }
+            TestRunner.AssertEqual(0f, taken[0].X, "the first keeps the clicked point");
+            TestRunner.AssertEqual(0f, taken[0].Z, "the first keeps the clicked point");
+            for (int i = 1; i < 5; i++) TestRunner.Assert(MathF.Abs(taken[i].Z) < 0.01f, "the first row is abreast");
+            TestRunner.Assert(taken[5].Z < -10f, "further rows wait behind, not beyond");
+        });
+
+        TestRunner.Run("UnitCameraFraming: among trees the near cut stops short of the ground", () =>
+        {
+            // A tank's outside view: 4.7 m up, 6° down, 50° lens, 16 m boom. The picture's foot meets the ground 8 m in.
+            float near = UnitCameraFraming.WoodlandNearClip(16f, 4f, 4.7f, 6f, 25f);
+            float footDepth = 4.7f * MathF.Cos(25f * MathF.PI / 180f) / MathF.Sin(31f * MathF.PI / 180f);
+            TestRunner.Assert(near > 5f && near < footDepth, $"cuts foliage, keeps the ground (cut {near:0.0}, ground {footDepth:0.0})");
+            TestRunner.Assert(UnitCameraFraming.WoodlandNearClip(16f, 4f, 0.6f, -12f, 25f) < 2.4f, "low and looking up: hardly any cut");
+            TestRunner.AssertNear(9.6f, UnitCameraFraming.WoodlandNearClip(16f, 4f, 20f, -40f, 25f), 0.01f, "sky only: bound by the boom");
+            TestRunner.AssertNear(3f, UnitCameraFraming.WoodlandNearClip(7f, 4f, 20f, -40f, 25f), 0.01f, "close camera: never into the vehicle");
+        });
+
+        TestRunner.Run("UnitCameraFraming: from the sight a grove is cut, a wall or the ground is not", () =>
+        {
+            float open = UnitCameraFraming.SightCutMetres * 2f;
+            TestRunner.AssertNear(UnitCameraFraming.SightCutMetres, UnitCameraFraming.SightNearClip(open, open, 6f), 0.01f, "nothing solid near");
+            TestRunner.AssertNear(7.2f, UnitCameraFraming.SightNearClip(8f, open, 6f), 0.01f, "a wall 8 m ahead stays");
+            TestRunner.Assert(UnitCameraFraming.SightNearClip(open, 5f, 6f) < 5f, "the ground at the foot stays");
+        });
+
+        TestRunner.Run("UnitCameraFraming: a unit just taken over aims where its gun can follow", () =>
+        {
+            // A main battle tank (8 x 3.6 x 3, ride 1.2) on flat ground, its gun about 2.3 m up.
+            UnitCameraFraming.ComputeDimensions(SurfaceUnitKind.GroundVehicle, 5f, 8f, 3.6f, 3f, out float r, out float h, out float l);
+            float pivot = 1.2f + UnitCameraFraming.BaseOrbitPivotHeight(SurfaceUnitKind.GroundVehicle, h, 1.2f, l);
+            float pitch = -UnitCameraFraming.DefaultOrbitPitchDeg(SurfaceUnitKind.GroundVehicle, r);
+            float reach = pivot / MathF.Tan(pitch * Scalar.Deg2Rad);
+            float depression = MathF.Atan(2.3f / reach) / Scalar.Deg2Rad;
+            TestRunner.Assert(reach > 30f && depression < 5f, $"crosshair {reach:0}m out, gun {depression:0.#} deg down");
+            TestRunner.AssertEqual(-12f, UnitCameraFraming.DefaultOrbitPitchDeg(SurfaceUnitKind.Ship, 60f), "ships keep their view");
+        });
+
         TestRunner.Run("UnitCameraFraming: sight powers narrow the view like real optics; shots kick by momentum", () =>
         {
             TestRunner.AssertNear(60f, UnitCameraFraming.ZoomedFov(60f, 1f), 1e-3f, "1x is the plain view");
@@ -717,6 +764,39 @@ internal static class UnitControlTests
             Vec3 draggedImpact = SimulateBulletSim3D(muzzle, dragged.AimDirection * v0, target, g, drag);
             float dragErr = (draggedImpact - target).Length;
             TestRunner.Assert(dragErr < 0.5f, $"quadratic-drag impact error {dragErr:0.###}m expected < 0.5m");
+        });
+
+        TestRunner.Run("BallisticSolver: shells carry the firing unit's speed, and the gun ring lands where they do", () =>
+        {
+            TurretEnvelope env = TurretEnvelope.Unrestricted(maxRangeMeters: 25000f);
+            Vec3 muzzle = new Vec3(0f, 3f, 0f);
+            float g = BallisticSolver.DefaultGravity, drag = 0.03f;
+            // Tank gun and light autocannon, the unit driving across, towards and backing off at 54 km/h.
+            foreach (float v0 in new[] { 1700f, 850f })
+            foreach (Vec3 own in new[] { new Vec3(15f, 0f, 0f), new Vec3(0f, 0f, 15f), new Vec3(6f, 1f, -12f) })
+            foreach (float range in new[] { 1000f, 2500f })
+            {
+                Vec3 target = new Vec3(0f, 5f, range);
+                BallisticSolution still = BallisticSolver.Solve(muzzle, v0, target, Vec3.Zero, env, gravity: g, dragCoef: drag);
+                float ignored = (SimulateBulletSim3D(muzzle, still.AimDirection * v0 + own, target, g, drag, v0) - target).Length;
+                BallisticSolution moving = BallisticSolver.Solve(muzzle, v0, target, Vec3.Zero, env, gravity: g,
+                    dragCoef: drag, shooterVel: own);
+                float miss = (SimulateBulletSim3D(muzzle, moving.AimDirection * v0 + own, target, g, drag, v0) - target).Length;
+                TestRunner.Assert(miss < 0.6f, $"v0 {v0} own {own.X},{own.Z} at {range}: miss {miss:0.##}m");
+                if (own.X > 10f)
+                    TestRunner.Assert(ignored > 8f, $"ignoring own speed must miss, got {ignored:0.##}m at {range}");
+
+                TestRunner.Assert(BallisticSolver.TryPointAtDistance(muzzle, moving.AimDirection, v0, own, range, g, drag,
+                    out Vec3 ring), "shell reaches the target distance");
+                TestRunner.Assert((ring - target).Length < 0.6f, $"gun ring off the target by {(ring - target).Length:0.##}m");
+            }
+
+            // Barrel laid on a still target sits above it by the drop: a straight line would put the ring well high.
+            Vec3 far = new Vec3(0f, 3f, 3000f);
+            BallisticSolution laid = BallisticSolver.Solve(muzzle, 850f, far, Vec3.Zero, env, gravity: g, dragCoef: drag);
+            TestRunner.Assert((muzzle + laid.AimDirection * 3000f - far).Length > 30f, "straight bore line is off at 3 km");
+            TestRunner.Assert(!BallisticSolver.TryPointAtDistance(muzzle, new Vec3(0f, 0f, 1f), 100f, Vec3.Zero, 9000f, g, drag, out _),
+                "a shell that never gets there has no point");
         });
 
         TestRunner.Run("BallisticSolver: Moving-target iterative lead aims ahead & intercepts moving target", () =>
@@ -1492,10 +1572,10 @@ internal static class UnitControlTests
     /// Independent 3D forward simulation of Nuclear Option 0.35's BulletSim Euler drag law
     /// (<c>dv/dt = -g*up - |v|*v*(dragCoef / v0)</c>) used to verify ballistic solver solutions.
     /// </summary>
-    private static Vec3 SimulateBulletSim3D(Vec3 startPos, Vec3 startVel, Vec3 targetPos, float gravity, float dragCoef)
+    private static Vec3 SimulateBulletSim3D(Vec3 startPos, Vec3 startVel, Vec3 targetPos, float gravity, float dragCoef, float muzzleVelocity = 0f)
     {
-        float v0 = startVel.Length;
-        float dragScale = dragCoef / v0;
+        // The game scales drag by the weapon's muzzle velocity, not by the speed the shell leaves at.
+        float dragScale = dragCoef / (muzzleVelocity > 0f ? muzzleVelocity : startVel.Length);
         Vec3 toTargetHoriz = new Vec3(targetPos.X - startPos.X, 0f, targetPos.Z - startPos.Z);
         float targetDx = toTargetHoriz.Length;
         Vec3 horizDir = targetDx > 1e-5f ? toTargetHoriz / targetDx : Vec3.Forward;

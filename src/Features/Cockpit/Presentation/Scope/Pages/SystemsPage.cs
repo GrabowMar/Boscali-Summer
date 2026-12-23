@@ -20,6 +20,9 @@ internal sealed class SystemsPage : ScopePageBase
     private float headlineAt = float.NegativeInfinity;
     private DamageState prev;
     private bool prevBingo, prevJoker;
+    private ArmsState prevArms;
+    // Tag of each countermeasure station that still had rounds, else null.
+    private readonly string[] cmLoaded = new string[HudCm.MaxStations];
     private int gaugeKey = -1;
     private string gaugeText, gaugeSub;
 
@@ -55,6 +58,9 @@ internal sealed class SystemsPage : ScopePageBase
         prev = d.Damage;
         prevBingo = d.Fuel.Bingo;
         prevJoker = d.Fuel.Joker;
+        prevArms = d.Arms;
+        for (int i = 0; i < cmLoaded.Length; i++)
+            cmLoaded[i] = i < d.CmCount && !d.Cm[i].Chargeable && d.Cm[i].Ammo > 0 ? d.Cm[i].Tag : null;
         primed = true;
 
         abnormal = h != SystemsHeadline.Nominal;
@@ -73,9 +79,14 @@ internal sealed class SystemsPage : ScopePageBase
         if ((c.Flags & DamageFlags.FuelLeak) != 0 && (prev.Flags & DamageFlags.FuelLeak) == 0)
             env.Notice?.Invoke("dmg", HudTone.Caution, SideWord(c.Leak) + " TANK FUEL LEAK", null);
         if (d.Fuel.Bingo && !prevBingo)
-            env.Notice?.Invoke("fuel", HudTone.Caution, "BINGO", d.Fuel.Field != null ? "RTB " + d.Fuel.Field.Trim().ToUpperInvariant() : null);
+            env.Notice?.Invoke("fuel", HudTone.Caution, HudCalls.WithMinutes("BINGO", d.Fuel.EnduranceS), HudCalls.Home(d.Fuel.Field, d.Fuel.FieldM, env.Units));
         else if (d.Fuel.Joker && !prevJoker && !d.Fuel.Bingo)
             env.Notice?.Invoke("fuel", HudTone.Caution, "JOKER " + SystemsMath.Percent(d.Fuel.Level) + "%", null);
+        if (prevArms == ArmsState.Armed && d.Arms == ArmsState.Empty)
+            env.Notice?.Invoke("arms", HudTone.Caution, "WINCHESTER - WEAPONS EMPTY", HudCalls.Home(d.Fuel.Field, d.Fuel.FieldM, env.Units));
+        for (int i = 0; i < d.CmCount; i++)
+            if (cmLoaded[i] != null && cmLoaded[i] == d.Cm[i].Tag && d.Cm[i].Ammo <= 0)
+                env.Notice?.Invoke("cm", HudTone.Caution, HudCalls.CountermeasureOut(cmLoaded[i]), null);
     }
 
     private static string SideWord(byte mask) => (mask & (byte)ZoneSide.Left) != 0 ? MfdStrings.Scope.Left : (mask & (byte)ZoneSide.Right) != 0 ? MfdStrings.Scope.Right : MfdStrings.Scope.Centre;

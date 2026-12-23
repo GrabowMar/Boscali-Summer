@@ -264,7 +264,8 @@ internal static class Rh68ChinGunSafetyPatch
             if (ac.TryGetComponent(out Rh68WeaponBays bays))
             {
                 bays.NotifyZoneFired(0);
-                if (!bays.ChinGunReadyToFire)
+                // Another peer's burst is a replay: refusing it only hides the tracers, its flier already passed this gate.
+                if (ac.LocalSim && !bays.ChinGunReadyToFire)
                 {
                     bays.ReportFireBlocked(0);
                     return false;
@@ -374,7 +375,7 @@ internal static class Rh68StatusReportPatch
     {
         try
         {
-            if (__instance != null && __instance.statusDisplays.Count == 0 && Rh68PatchHelpers.IsRh68(__instance.aircraft))
+            if (__instance != null && Rh68PatchHelpers.IsRh68(__instance.aircraft))
                 __instance.DisplayDamage();
         }
         catch (Exception ex)

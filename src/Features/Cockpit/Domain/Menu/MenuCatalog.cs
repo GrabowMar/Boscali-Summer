@@ -228,8 +228,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 jett.Pinned = true;
                 jett.CloseOnRun = true;
                 jett.Pill = "DROP";
-                if (!w.JettisonHostAllowed) jett.Blocked = "HOST ONLY";
-                else if (!w.Airborne) jett.Blocked = "ON GROUND";
+                if (!w.Airborne) jett.Blocked = "ON GROUND";
                 c.Rows.Add(b.Reg(In("EMERGENCY", jett)));
             }
 
@@ -323,6 +322,11 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 c.Rows.Add(b.Reg(grid));
             }
 
+            if (w.KeyHintsAvailable)
+                c.Rows.Add(b.Reg(In(senGrp, MenuRow.Toggle("hud/keys", "terrain-grid", w.KeyHintsOn,
+                    F("SHOW KEY HINTS", "KEY HINTS: OFF", "LIST THE MOD'S KEYS ON THE HUD", "KEY HINTS ON"),
+                    F("HIDE KEY HINTS", "KEY HINTS: ON", "REMOVE THE KEY LIST FROM THE HUD", "KEY HINTS OFF")),
+                    w.KeyHintsOn ? "ON" : "OFF")));
             bool hasLights = w.HasNav || w.HasLandingLight || w.HasCockpitLights;
             if (hasLights)
             {
@@ -813,6 +817,8 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 c.Rows.Add(b.Reg(In("AIRCRAFT", aoa, ovrd ? "OVRD" : "LIM")));
             }
 
+            if (w.CameraViewsReady) c.Rows.Add(In("AIRCRAFT", Views(w, b)));
+
             MenuRow engine = MenuRow.Toggle("flight/engine", "engine", w.Ignition,
                 F("START ENGINE", "ENGINE: SHUT DOWN", "RELIGHT AIRCRAFT ENGINES", "ENGINE STARTING", MenuTone.Caution),
                 F("STOP ENGINE", "ENGINE: RUNNING", "CUT FUEL TO ENGINES", "ENGINE STOPPED"), checkbox: false);
@@ -840,6 +846,32 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
             else if (w.HasAssist) Badge(c, w.Assist ? "ASSIST" : "FA OFF", show: !w.Assist, alert: !w.Assist);
             else Badge(c, w.HasHover ? "HOVER OFF" : "");
             return c;
+        }
+
+        private static MenuRow Views(MenuWorld w, Builder b)
+        {
+            var views = new List<MenuRow>();
+            string up = "NORMAL VIEW";
+            void Add(CameraViewKind kind, string name, string icon, string label, string hint, string desc, string block = null)
+            {
+                bool on = w.CameraView == kind;
+                MenuRow row = MenuRow.Toggle("view/cam/" + name, icon, on,
+                    F(label, hint, desc, label),
+                    F(label, "ON: PRESS FOR NORMAL", "BACK TO THE NORMAL VIEW", "NORMAL VIEW", MenuTone.Active), checkbox: false);
+                if (block != null && !on) row.Blocked = block;
+                row.CloseOnRun = true;
+                if (on) up = label;
+                views.Add(b.Reg(row));
+            }
+            Add(CameraViewKind.Pilot, "pilot", "cockpit-view", "PILOT VIEW", "FACING THE HELMET", "CAMERA AHEAD OF THE CANOPY");
+            Add(CameraViewKind.Tail, "tail", "external-view", "TAIL VIEW", "FROM THE TAIL", "LOOK FORWARD OVER THE AIRCRAFT");
+            Add(CameraViewKind.Wingtip, "wingtip", "external-view", "WINGTIP VIEW", "LOOKING INWARD", "CAMERA PAST THE RIGHT WINGTIP");
+            Add(CameraViewKind.Belly, "belly", "bay-doors", "BELLY VIEW", "BAYS AND GEAR", "LOOK UP FROM BELOW");
+            Add(CameraViewKind.Ground, "ground", "camera-mark", "GROUND VIEW", "CAMERA ON THE GROUND", "WATCH YOUR PASS WITH A ZOOM LENS");
+            Add(CameraViewKind.Enemy, "enemy", "target-keep", "ENEMY VIEW", "FROM YOUR TARGET", "SEE YOURSELF FROM YOUR TARGET", w.EnemyViewBlock);
+            Add(CameraViewKind.Weapon, "weapon", "missile-view", "WEAPON VIEW", "LAST RELEASE", "FOLLOW THE LAST WEAPON YOU RELEASED",
+                w.WeaponInFlight ? null : "NOTHING IN FLIGHT");
+            return MenuRow.Submenu("flight/views", "view", "VIEWS", up, "MORE CAMERAS ON YOUR AIRCRAFT", "CAMERA VIEWS", "VIEWS", views);
         }
 
         private static MenuCategory Mods(MenuWorld w, Builder b, float angle, string key)

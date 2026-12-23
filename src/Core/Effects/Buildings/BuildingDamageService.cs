@@ -40,7 +40,7 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
         internal float Height, Born, Accum;
         internal int OwnerId;
         internal uint Seed;
-        internal bool Replay;
+        internal bool Replay, Remote;
     }
 
     private struct Cluster { internal GlobalPosition Center; internal GameObject Owner; internal float Last; internal int Rounds, Record; internal bool Open; }
@@ -926,7 +926,8 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
     {
         BeginFrameCounters();
         BuildingFxBudget budget = Budget;
-        if (rubbleSpawnsThisFrame < MaxRubbleSpawnsPerFrame)
+        // The host's ruin message can beat a joined player's own collapse, and that already laid the rubble.
+        if (rubbleSpawnsThisFrame < MaxRubbleSpawnsPerFrame && !RubbleFromHost(center))
         {
             rubbleSpawnsThisFrame++;
             debris.AddRuinRubble(center, half, height, seed, ownerId, budget);
@@ -972,9 +973,18 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
             OwnerId = ownerId,
             Seed = seed,
             Replay = replay,
+            Remote = network,
         };
         if (network)
             debris.AddRuinRubble(at, clampedHalf, ruins[slot].Height, seed, ownerId, Budget);
+    }
+
+    // Only the same building (both machines anchor on its footprint): a wider radius eats a neighbour's rubble.
+    private bool RubbleFromHost(GlobalPosition at)
+    {
+        for (int i = 0; i < ruinCount; i++)
+            if (ruins[i].Remote && Now - ruins[i].Born < 30f && (ruins[i].At - at).sqrMagnitude < 9f) return true;
+        return false;
     }
 
     private int Oldest()

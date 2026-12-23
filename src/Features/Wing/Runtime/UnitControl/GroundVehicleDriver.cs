@@ -24,6 +24,7 @@ internal sealed class GroundVehicleDriver
         public SurfaceControlInput Input;
         public bool OrigMobile;
         public bool OrigHoldPosition;
+        public bool OrigHoldByPlayer;
         public bool OrigAnchored;
         public bool OrigCommandedDestination;
         public bool OrigNavigateToObjectives;
@@ -84,6 +85,7 @@ internal sealed class GroundVehicleDriver
 
         bool origMobile = ReadBoolField(GameRefs.GroundRefs.VehicleMobile, vehicle, true);
         bool origHold = vehicle.NetworkholdPosition;
+        bool origHoldByPlayer = vehicle.GetHoldOrderedByPlayer();
         bool origAnchored = ReadBoolField(GameRefs.UnitControlRefs.GroundVehicleAnchored, vehicle, false);
         bool origCommanded = ReadBoolField(GameRefs.UnitControlRefs.GroundVehicleCommandedDestination, vehicle, false);
         bool origNavObj = ReadBoolField(GameRefs.UnitControlRefs.GroundVehicleNavigateToObjectives, vehicle, true);
@@ -115,6 +117,7 @@ internal sealed class GroundVehicleDriver
                 : GroundDriveConfig.WheeledDefault(onRoadKmh, offRoadKmh),
             OrigMobile = origMobile,
             OrigHoldPosition = origHold,
+            OrigHoldByPlayer = origHoldByPlayer,
             OrigAnchored = origAnchored,
             OrigCommandedDestination = origCommanded,
             OrigNavigateToObjectives = origNavObj,
@@ -253,6 +256,9 @@ internal sealed class GroundVehicleDriver
                     if (GameRefs.NativeCore.GroundVehiclePathfinder.GetValue(v) is PathfindingAgent pf)
                         pf.ClearDestination();
                 }
+
+                // A vehicle that was told to stay, stays where the player leaves it.
+                if (s.OrigHoldPosition) v.SetHoldPosition(true, s.OrigHoldByPlayer);
 
                 // Restart MobileArtilleryAI only after its max 10s wait expires so we never duplicate running UniTasks
                 if (s.ArtilleryAi != null && GameRefs.UnitControlRefs.MobileArtilleryTargetSearch != null)

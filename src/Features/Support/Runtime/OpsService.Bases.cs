@@ -35,6 +35,7 @@ internal sealed partial class OpsService
     private const float OverrunM = 80f;
     // A base's trucks set off one at a time, this far apart; new ones wait their turn in a column at the rear staging spot.
     private const float DepartGapS = 12f, ColumnGapM = 22f;
+    private const float LongMoveM = 1500f; // past this a moved module comes in by a fresh truck
 
     private sealed class BaseTruck
     {
@@ -483,7 +484,10 @@ internal sealed partial class OpsService
         }
         float snapped = MathF.Sqrt((bx - x) * (bx - x) + (bz - z) * (bz - z));
         string shifted = (x != 0f || z != 0f) && snapped > 150f ? $", shifted {(int)snapped} m to open ground" : string.Empty;
-        sentence = $"FOB site marked near {ResolveZoneName(zoneId)}, building the command post ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s){shifted}";
+        // With no ground behind the site the truck is set straight on its pad and has no arrival time.
+        string progress = m.State == ModuleStanding ? "command post in place"
+            : $"building the command post ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s)";
+        sentence = $"FOB site marked near {ResolveZoneName(zoneId)}, {progress}{shifted}";
         logger?.LogInfo($"[Support.Ops] Side-{side} FOB #{id} ({b.OwnerName}) at ({bx:0}, {bz:0}) facing {heading:0}");
         return true;
     }
@@ -492,6 +496,8 @@ internal sealed partial class OpsService
     {
         ref readonly OpsModuleDef def = ref OpsDoctrine.Def(module);
         if (b.Moving) return Fail("The FOB is on the move", out sentence);
+        if (OpsPlanner.EnemyHeld(WarState.Snapshot.Zones, b.Side, b.X, b.Z))
+            return Fail("The enemy holds your FOB ground. Move the FOB first", out sentence);
         BaseModule existing = FindModule(b, module);
         bool rebuild = existing != null && existing.State == ModuleLost;
         if (existing != null && !rebuild) return Fail(def.Name + " is built", out sentence);
@@ -540,7 +546,9 @@ internal sealed partial class OpsService
         }
         if (rebuild && def.IsDefense) ClearDeadDefendersForModule(b, module);
         EnsureSites(b);
-        sentence = $"{def.Name} {(rebuild ? "replacement" : "truck")} on its way ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s)";
+        string arrival = m.State == ModuleStanding ? "in place"
+            : $"on its way ({(int)MathF.Ceiling(m.Truck.EtaGameTime - WarState.GameTime)}s)";
+        sentence = $"{def.Name} {(rebuild ? "replacement" : "truck")} {arrival}";
         return true;
     }
 
@@ -564,12 +572,13 @@ internal sealed partial class OpsService
             return Fail(fundsFail, out sentence);
 
         DespawnAllDefenders(b);
+        bool far = (bx - b.X) * (bx - b.X) + (bz - b.Z) * (bz - b.Z) > LongMoveM * LongMoveM;
         b.X = bx;
         b.Z = bz;
         b.Heading = heading;
         b.Seed = seed;
         b.ZoneId = zoneId;
-        b.Moving = true;
+        b.Moving = b.Modules.Exists(m => m.State != ModuleLost); // a wrecked base has nothing to drive over
         b.NoRoomFor = 0u;
         b.BreachedMask = 0;
         moduleScratch.Clear();
@@ -606,11 +615,21 @@ internal sealed partial class OpsService
         for (int i = 0; i < moduleScratch.Count; i++)
         {
             BaseTruck t = moduleScratch[i].Truck;
+            // Trucks drive straight across country: a long haul takes a quarter of an hour and more. A fresh truck
+            // comes in from the new site's rear instead, and the old one goes only once it has spawned.
+            if (far && SendTruck(b, moduleScratch[i]))
+            {
+                OpsTruckDrivePatch.Unregister(t.Unit);
+                DespawnServerUnit(t.Unit);
+                continue;
+            }
             // Cancel any old inbound route before the truck waits for its new departure slot.
             if (!t.Unit.disabled && !t.Parked) t.Unit.StopImmediately();
             Route(t, InboundFrom(b, moduleScratch[i], t.Unit.GlobalPosition()), TakeDepartSlot(b));
         }
-        sentence = $"FOB packing up, moving to {ResolveZoneName(zoneId)}";
+        sentence = b.Moving
+            ? $"FOB packing up, moving to {ResolveZoneName(zoneId)}"
+            : $"FOB site moved to {ResolveZoneName(zoneId)}. Rebuild the Command Post from OPS";
         logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} moving to ({bx:0}, {bz:0})");
         return true;
     }
@@ -625,6 +644,9 @@ internal sealed partial class OpsService
             return Fail($"Dismantle the {OpsDoctrine.Def(OpsDoctrine.BranchModule(def.Branch, def.Level + 1)).Name} first", out sentence);
         if (b.Moving) return Fail("Wait until the FOB finishes moving", out sentence);
         if (m.Sortie != null || m.State == ModuleOut) return Fail(def.Name + " is out on a mission", out sentence);
+        // A SOF mission has no sortie: packing up the hide would cancel it without a word and keep the OP.
+        if (module == OpsModule.TeamHide && b.Sites[(int)WarOpsSiteKind.SofCamp]?.Record.HasActiveAction == true)
+            return Fail($"Your SOF team is on a mission. Dismantle the {def.Name} after it", out sentence);
         b.Modules.Remove(m);
         RemoveDefendersForModule(b, module);
         if (m.Truck != null && m.Truck.Unit != null && !m.Truck.Unit.disabled)
@@ -795,7 +817,7 @@ internal sealed partial class OpsService
         GlobalPosition[] route = InboundRoute(b, m);
         // Monotonic queue index with staggered 2-file spacing guarantees spawned trucks never overlap on bulk orders.
         int qIdx = b.NextQueueIndex++;
-        float back = (qIdx % 6) * ColumnGapM + ((qIdx / 6) % 2) * 11f;
+        float back = (qIdx % 6) * ColumnGapM + ((qIdx / 6) % 2) * 11f + ((qIdx / 12) % 2) * 132f; // a whole base spawns at once
         bool hadRear = TryRearSpot(b.Side, b.X, b.Z, back, out GlobalPosition from);
         if (!hadRear) from = route[route.Length - 1];
         var dir = new Vector3(route[0].x - from.x, 0f, route[0].z - from.z);
@@ -912,6 +934,9 @@ internal sealed partial class OpsService
         var route = new GlobalPosition[waypointScratch.Count];
         for (int i = 0; i < waypointScratch.Count; i++)
             route[i] = World(b, waypointScratch[i].X, waypointScratch[i].Z);
+        // The heavy trucks roll on for about 4 m: stop them early. A lighter one that stops short gets a second go in TryPark.
+        OpsBaseLayout.DriveAim(m.Plot, -4f, out float ax, out float az);
+        route[route.Length - 1] = World(b, ax, az);
         return route;
     }
 
@@ -1040,7 +1065,11 @@ internal sealed partial class OpsService
         {
             t.Corrected = true;
             t.DueAt = WarState.GameTime + 25f;
-            DriveTo(t.Unit, t.Route[t.Route.Length - 1], forceStop: true);
+            // The game counts a goal as reached from 5 m away, so a truck that stopped short is sent a little past its pad.
+            float r = m.Plot.Yaw * Mathf.Deg2Rad;
+            bool isShort = (x - sx) * Mathf.Sin(r) + (z - sz) * Mathf.Cos(r) < 0f;
+            OpsBaseLayout.DriveAim(in m.Plot, isShort ? 4f : 0f, out float ax, out float az);
+            DriveTo(t.Unit, World(b, ax, az), forceStop: true);
             return false;
         }
         if (WarState.GameTime < t.DueAt) return false;
@@ -1207,7 +1236,8 @@ internal sealed partial class OpsService
             {
                 b.Moving = false;
                 dirty = true;
-                NotifyOwner(b, HudTone.Ready, "FOB set up at " + ResolveZoneName(b.ZoneId));
+                if (b.Modules.Exists(m => m.State != ModuleLost)) // every truck may have died on the way
+                    NotifyOwner(b, HudTone.Ready, "FOB set up at " + ResolveZoneName(b.ZoneId));
             }
             if (SyncBaseSites(b, now, gameTime)) dirty = true;
             if (SyncBaseDefenders(b)) dirty = true;
@@ -1275,6 +1305,7 @@ internal sealed partial class OpsService
             NotifyOwner(b, HudTone.Warning, $"FOB at {zoneName} neutralized, all modules destroyed");
             byte otherSide = b.Side == 1 ? (byte)2 : (byte)1;
             Notify(otherSide, HudTone.Ready, $"Enemy FOB near {zoneName} neutralized");
+            TellJoined(otherSide, HudTone.Ready, $"Enemy FOB near {zoneName} neutralized", chime: false);
         }
         else if (m.Module == OpsModule.CommandPost && wasUp)
         {
@@ -1521,7 +1552,7 @@ internal sealed partial class OpsService
             bool alive = anchor.State != ModuleLost;
             if (rec.Alive && !alive)
             {
-                HandleSiteDestroyed(ss, now, gameTime, null);
+                HandleSiteDestroyed(ss, now, gameTime);
                 changed = true;
             }
             else if (!rec.Alive && alive)
@@ -1756,10 +1787,12 @@ internal sealed partial class OpsService
             site.HasActiveAction = false;
             site.ActiveActionLabel = string.Empty;
             m.ReturnAt = gameTime;
+            if (s.IsAi) RestRefusedSite(site, gameTime);
             string baseMsg = string.IsNullOrEmpty(sentence) ? $"{s.Def.Label} failed on {s.TargetName}" : sentence;
             string fullMsg = refunded > 0f ? $"{baseMsg} · {OpsEconomy.FormatOp(refunded)} refunded" : baseMsg;
             if (b.Side == WarState.LocalSide) BroadcastFeedback(b.Side, s.ZoneId, null, fullMsg, s.IsAi, HudTone.Caution);
             if (b.Owner != LocalOwner()) NotifyOwner(b, HudTone.Caution, fullMsg);
+            TellJoined(b.Side, HudTone.Caution, fullMsg, b.Owner);
             return;
         }
         s.PendingOpCost = 0f;
@@ -1771,6 +1804,7 @@ internal sealed partial class OpsService
         bool gaveAway = s.Def.Family == WarOpsFamily.Fires || s.Def.ActionId == WarOpsActionId.JamRadar;
         BroadcastFeedback(b.Side, s.ZoneId, OpsDefinitions.SiteLabel(site.Kind), sentence, s.IsAi, HudTone.Ready, gaveAway ? site : null);
         if (b.Owner != LocalOwner()) NotifyOwner(b, HudTone.Ready, sentence);
+        TellJoined(b.Side, HudTone.Ready, sentence, b.Owner);
         logger?.LogInfo($"[Support.Ops] Side {b.Side} FOB #{b.Id} {s.Def.Label} on {s.TargetName} from its firing point");
     }
 
@@ -1790,6 +1824,9 @@ internal sealed partial class OpsService
     private bool GrowAiBases(float now)
     {
         if (now < nextAiGrowAt) return false;
+        // A side has no players until the host has picked one, and the AI must not found a FOB for that side.
+        // shortcut: a spectating host gets no AI FOBs either; tell the two apart if spectator hosting is ever played.
+        if (!GameManager.IsHeadless && WarState.LocalSide == 0) return false;
         nextAiGrowAt = now + AiGrowEveryS;
         bool changed = false;
         IReadOnlyList<WarZoneView> zones = WarState.Snapshot.Zones;
@@ -1815,6 +1852,13 @@ internal sealed partial class OpsService
                 continue;
             }
             if (b.Moving) continue;
+            // Nothing is bought on lost ground; a base with nothing left standing there goes, to be founded again.
+            if (OpsPlanner.EnemyHeld(zones, side, b.X, b.Z))
+            {
+                // A truck out on a mission or driving home still counts: only one not yet built does not.
+                if (!b.Modules.Exists(m => m.State != ModuleLost && (m.State != ModuleEnRoute || m.ReturnAt > 0f))) { AbandonAiBase(b); changed = true; }
+                continue;
+            }
             bool busy = false;
             BaseModule lost = null;
             for (int k = 0; k < b.Modules.Count; k++)
@@ -1831,6 +1875,7 @@ internal sealed partial class OpsService
             {
                 if (TryReinforceDefenses(b, out _)) { changed = true; continue; }
             }
+            if (!OwnQuietGround(zones, side, b.X, b.Z, out _, out _)) continue; // no rebuilding under a fight
             OpsModule next;
             if (lost != null) next = lost.Module;
             else
@@ -1845,8 +1890,25 @@ internal sealed partial class OpsService
         return changed;
     }
 
+    /// <summary>Host, AI only: takes a base off the map with its sorties refunded, its sites, trucks and defenders.</summary>
+    private void AbandonAiBase(ServerBase b)
+    {
+        foreach (BaseModule m in b.Modules)
+        {
+            if (m.Sortie == null) continue;
+            RefundPendingSortie(b, m, "FOB abandoned");
+            m.Sortie = null;
+        }
+        for (int kind = 0; kind < b.Sites.Length; kind++)
+            if (b.Sites[kind] != null) RetireSite(b, kind);
+        foreach (BaseModule m in b.Modules) Despawn(m);
+        DespawnAllDefenders(b);
+        serverBases.Remove(b);
+        logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} abandoned on enemy ground");
+    }
+
     /// <summary>
-    /// AI commanders actively hunt and counter-strike discovered enemy FOBs using their standing Fires, SOF, or Cyber
+    /// AI commanders actively hunt and counter-strike discovered enemy FOBs using their standing Fires or SOF
     /// OPS capabilities, forcing players to defend their FOBs with Security/Fortification or relocate under fire.
     /// </summary>
     private bool StepAiCounterFob(float now, float gameTime)
@@ -1867,15 +1929,13 @@ internal sealed partial class OpsService
             WarOpsActionId? pick = doc.Fires >= 3 ? WarOpsActionId.PrecisionStrike
                 : doc.Fires >= 1 ? WarOpsActionId.Barrage
                 : doc.Sof >= 3 ? WarOpsActionId.Sabotage
-                : doc.Cyber >= 1 ? WarOpsActionId.JamRadar
-                : (WarOpsActionId?)null;
+                : (WarOpsActionId?)null; // no jamming: it cannot hurt a FOB
             if (!pick.HasValue || !OpsDefinitions.TryGetAction(pick.Value, out OpsActionDef ad)) continue;
 
             float effOp = OpsEconomy.EffectiveOpCost(ad.Cost, 1f, WarState.GetOpsCostFactor(aiSide));
             if (!IsBypassActive && GetOpBalance(aiSide, PlayerIdentity.None) < effOp + 10f) continue;
 
-            // Find a tracked hostile FOB with at least one standing module.
-            ServerBase target = null;
+            // Strike the first tracked hostile FOB with a standing module that the call can be made on.
             for (int t = 0; t < serverBases.Count; t++)
             {
                 ServerBase cand = serverBases[t];
@@ -1884,17 +1944,13 @@ internal sealed partial class OpsService
                 for (int m = 0; m < cand.Modules.Count; m++)
                     if (cand.Modules[m].State == ModuleStanding) { hasUp = true; break; }
                 if (!hasUp || !IsTrackedBy(aiHq, cand)) continue;
-                target = cand;
-                break;
-            }
-            if (target == null) continue;
 
-            WarOpsResult res = ExecuteActionServer(aiSide, PlayerIdentity.None, pick.Value, target.ZoneId, 0, 0, target.X, target.Z, isAi: true);
-            if (res.Accepted)
-            {
+                WarOpsResult res = ExecuteActionServer(aiSide, PlayerIdentity.None, pick.Value, cand.ZoneId, 0, 0, cand.X, cand.Z, isAi: true, restRefused: false);
+                if (!res.Accepted) continue; // out of range or no way in: try the next one
+                // No warning here: the truck has only set off. "INCOMING on your FOB" goes out with the first round.
                 changed = true;
-                NotifyOwner(target, HudTone.Warning, $"Enemy counter-FOB strike on your FOB ({ad.Label})");
-                logger?.LogInfo($"[Support.Ops] AI Side-{aiSide} counter-FOB {pick.Value} -> Side-{target.Side} FOB #{target.Id} ({target.X:0}, {target.Z:0})");
+                logger?.LogInfo($"[Support.Ops] AI Side-{aiSide} counter-FOB {pick.Value} -> Side-{cand.Side} FOB #{cand.Id} ({cand.X:0}, {cand.Z:0})");
+                break;
             }
         }
         return changed;
@@ -1981,6 +2037,29 @@ internal sealed partial class OpsService
             perkScratch.TryGetValue(b.Owner, out uint have);
             perkScratch[b.Owner] = have | mask;
         }
+        PublishBenefits();
+    }
+
+    // A joined game builds the same table from the bases the host sent: their aircraft flies on it too.
+    private void RefreshRemoteBenefits()
+    {
+        perkScratch.Clear();
+        for (int i = 0; i < baseCache.Count; i++)
+        {
+            OpsBaseWire b = baseCache[i];
+            if (b.Owner == PlayerIdentity.None || b.Moving) continue;
+            uint mask = 0u;
+            for (int k = 0; k < b.Modules.Length; k++)
+                if (b.Modules[k].State == ModuleStanding) mask |= OpsSkillPerks.Grants((OpsModule)b.Modules[k].Module);
+            if (mask == 0u) continue;
+            perkScratch.TryGetValue(b.Owner, out uint have);
+            perkScratch[b.Owner] = have | mask;
+        }
+        PublishBenefits();
+    }
+
+    private void PublishBenefits()
+    {
         bool changed = perkScratch.Count != perkMasks.Count;
         if (!changed)
         {
@@ -2331,7 +2410,7 @@ internal sealed partial class OpsService
 
     /// <summary>A ground point raised by the vehicle's spawn offset, as the stock VehicleDepot spawns: at the bare
     /// ground point the wheels start inside the terrain and the truck can sink or stick.</summary>
-    private static GlobalPosition OnWheels(GlobalPosition ground, VehicleDefinition def) => ground + Vector3.up * (def.spawnOffset.y + 0.2f);
+    internal static GlobalPosition OnWheels(GlobalPosition ground, VehicleDefinition def) => ground + Vector3.up * (def.spawnOffset.y + 0.2f);
 
     private static float Dist(GlobalPosition a, GlobalPosition b)
     {
@@ -2343,6 +2422,7 @@ internal sealed partial class OpsService
     {
         if (string.IsNullOrEmpty(msg) || side == 0 || side != WarState.LocalSide) return;
         WarState.RecordCausalFeedback(msg, WarState.GameTime);
+        CommandOverlayState.TacticalLog.Radio(msg); // the HUD ticker is not drawn while the map is open
         if (HudBus.Bound) HudBus.Notice("support", tone, msg, null);
     }
 

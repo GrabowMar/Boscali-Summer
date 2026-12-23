@@ -377,6 +377,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         // However many units there are, a round takes about this long: a closing jet has to wake before it is in earshot.
         private const int MaxRoundFrames = 40;
         private const int PruneFrom = 768;
+        private const float SilentRetrySeconds = 10f;
         private const float GroundCullDist = AudioCullingRules.GroundCullDistM;
         private const float GroundWakeDist = AudioCullingRules.GroundWakeDistM;
         private const float AirCullDist = AudioCullingRules.AirCullDistM;
@@ -392,6 +393,8 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         }
 
         private readonly Dictionary<int, Entry> tracked = new Dictionary<int, Entry>(256);
+        // Far units with no looping source, and when to look again: walking a hierarchy every round finds nothing new.
+        private readonly Dictionary<int, float> silentUntil = new Dictionary<int, float>(256);
         private readonly Stack<Entry> pool = new Stack<Entry>(128);
         private readonly List<int> pruneIds = new List<int>(16);
         private int pruneAt = PruneFrom;
@@ -415,6 +418,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                 if (pool.Count < 256) pool.Push(entry);
             }
             tracked.Clear();
+            silentUntil.Clear();
             pruneIds.Clear();
             pruneAt = PruneFrom;
             cursor = 0;
@@ -491,6 +495,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         {
             if (unit == null) return;
             int id = unit.GetInstanceID();
+            silentUntil.Remove(id); // a unit that just initialised may only now have its sources
             if (!tracked.TryGetValue(id, out Entry entry) || !entry.IsCulled) return;
 
             RefreshCamera();
@@ -600,8 +605,14 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             if (!tracked.TryGetValue(id, out Entry entry))
             {
                 if (distSq < cullDist * cullDist) return;
+                float now = Time.unscaledTime;
+                if (silentUntil.TryGetValue(id, out float until) && now < until) return;
                 entry = GetOrCreateEntry(unit);
-                if (entry == null) return;
+                if (entry == null)
+                {
+                    silentUntil[id] = now + SilentRetrySeconds;
+                    return;
+                }
             }
             else if (entry.Unit != unit)
             {

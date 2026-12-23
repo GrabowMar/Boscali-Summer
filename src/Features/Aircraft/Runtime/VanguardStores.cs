@@ -713,6 +713,8 @@ internal sealed class TorchPod : Weapon
             if (craft.LocalSim) return;
             flight.HeldUntil = now + TorchProfile.ReplayHold;
             if (station == null) return;
+            // The host passes a joined pilot's burn on to the other players; the pilot's own machine ignores it.
+            if (craft.IsServer) craft.RpcLaunchMissile(station.Number, target, aimpoint);
             station.weaponIndex = -1;
             station.Ammo += 1;
             return;

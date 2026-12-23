@@ -11,6 +11,20 @@ internal static class OpsDomainTests
     {
         TestRunner.BeginSuite("11. Support OPS Domain (Definitions, Planner & AI)");
 
+        TestRunner.Run("FOB ground is enemy held only when the nearest zone is another side's", () =>
+        {
+            var zones = new[]
+            {
+                new WarZoneView(1, "Own", WarZoneKind.Airbase, 0f, 0f, 1500f, 1, 0, 1f, 1f, 0f),
+                new WarZoneView(2, "Theirs", WarZoneKind.Airbase, 6000f, 0f, 1500f, 2, 0, 1f, 1f, 0f),
+                new WarZoneView(3, "Open", WarZoneKind.Airbase, 0f, 9000f, 1500f, 0, 0, 1f, 1f, 0f),
+            };
+            TestRunner.Assert(!OpsPlanner.EnemyHeld(zones, 1, 1000f, 0f), "own ground");
+            TestRunner.Assert(OpsPlanner.EnemyHeld(zones, 1, 5000f, 0f), "enemy ground");
+            TestRunner.Assert(!OpsPlanner.EnemyHeld(zones, 1, 0f, 8000f), "neutral ground");
+            TestRunner.Assert(!OpsPlanner.EnemyHeld(Array.Empty<WarZoneView>(), 1, 0f, 0f), "no zones");
+        });
+
         TestRunner.Run("OpsDefinitions enables all 13 WarOpsActionId entries across 4 families and 6 site kinds", () =>
         {
             IReadOnlyList<OpsActionDef> all = OpsDefinitions.AllActions;

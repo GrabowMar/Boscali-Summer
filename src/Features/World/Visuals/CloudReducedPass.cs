@@ -8,6 +8,17 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
+// What the cloud picture depends on beside the camera, as the dressing set it this frame (CloudStillGate).
+internal struct CloudStillScene
+{
+    public Vector3 Sun;
+    public Color SunColor, Ambient, Ground, Fog;
+    public float Extinction, Flash;
+    public Vector4 FlashA, FlashB;
+    public int Stamp;     // the discrete rest: map, blasts, plumes, hero clouds, lights, settings
+    public bool Moving;   // a cache volume is being drawn or a young nuclear cloud is rising
+}
+
 // The reduced-resolution cloud march: each frame of the main camera it marches the sky into small targets, blends them with
 // the frames before (CloudReducedTargets), and leaves the composite to the volume's cube, which draws at the cloud queue so
 // water, cloud and smoke keep their order. The same camera hook also runs in full resolution, where it only keeps the cube to
@@ -25,6 +36,22 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
 
     private static Camera resolvedCamera;
 
+    // How far each value of the gate may drift from where the still spell began: camera metres, view and up vectors, projection
+    // (fov), sun direction (a fifth of a degree), colours, fog density and lightning.
+    private static readonly float[] StillTolerance = Tolerances(
+        (3, 0.05f), (6, 2e-4f), (2, 1e-4f), (3, 0.0035f), (12, 0.008f), (1, 1e-6f), (10, 0.001f));
+
+    private static float[] Tolerances(params (int count, float limit)[] runs)
+    {
+        var all = new System.Collections.Generic.List<float>();
+        foreach ((int count, float limit) in runs)
+            for (int i = 0; i < count; i++) all.Add(limit);
+        return all.ToArray();
+    }
+
+    private readonly CloudStillGate stillGate = new CloudStillGate();
+    private static readonly int HazeId = Shader.PropertyToID("_CloudHaze"); // the AtmosphericHaze setting
+    private readonly float[] stillValues = new float[37];
     private readonly CloudReducedTargets targets = new CloudReducedTargets();
     private readonly CloudViewTracker tracker = new CloudViewTracker();
     private Material march, composite, marchPassOwner, compositePassOwner;
@@ -48,6 +75,11 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
     // frames, a switch from full resolution, the one frame in which a set that no longer suits is rebuilt) the cube draws the
     // full-resolution march, so the sky never goes back to the native clouds in between.
     internal bool Ready { get; private set; }
+
+    internal CloudStillScene Scene;
+
+    // The picture was kept as it is in the last frame drawn (read by the sim probes).
+    internal bool Still { get; private set; }
 
     // The shader lacks the passes, the pool refused the targets twice in a row, or the camera kept starting without the pass
     // ever drawing: the clouds step aside for a few seconds.
@@ -192,7 +224,9 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
             historyFrames = reason == CloudHistoryReason.Reusable ? historyFrames + 1 : 0;
             historyFrame = Time.frameCount;
         }
-        (float shiftX, float shiftY) = CloudJitter.Shift(Time.frameCount, temporal);
+        Still = StillNow(global, view, reason);
+        int rays = CloudJitter.Step(Time.frameCount, stillGate.Held - 1);
+        (float shiftX, float shiftY) = Still ? (0f, 0f) : CloudJitter.Shift(rays, temporal);
         var inputs = new CloudResolveInputs
         {
             Temporal = temporal,
@@ -200,8 +234,9 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
             HistoryFrames = historyFrames,
             PreviousViewProjection = previousViewProjection,
             CameraDelta = delta,
-            JitterPhase = targets.NextJitter(temporal),
+            JitterPhase = Still ? 0f : CloudJitter.Phase(rays, temporal),
             MarchShift = new Vector2(shiftX, shiftY),
+            Still = Still,
         };
         targets.Record(cmd, march, marchPass, composite, resolvePass, inputs);
 
@@ -210,6 +245,34 @@ internal sealed class CloudReducedPass : ScriptableRenderPass, ICommandBufferPas
         Ready = !rebuildNext;
         startsWithoutDrawing = 0;
         resolvedCamera = camera;
+    }
+
+    private bool StillNow(Vector3 global, Matrix4x4 view, CloudHistoryReason reason)
+    {
+        Matrix4x4 world = view.inverse;
+        Vector3 forward = world.MultiplyVector(Vector3.back).normalized, up = world.GetColumn(1);
+        int n = 0;
+        void Add(float value) => stillValues[n++] = value;
+        void Add3(Vector3 v) { Add(v.x); Add(v.y); Add(v.z); }
+        void AddColour(Color c) { Add(c.r); Add(c.g); Add(c.b); }
+        void Add4(Vector4 v) { Add(v.x); Add(v.y); Add(v.z); Add(v.w); }
+        Add3(global);
+        Add3(forward);
+        Add3(up.normalized);
+        Add(projectionStableNow.m00);
+        Add(projectionStableNow.m11);
+        Add3(Scene.Sun);
+        AddColour(Scene.SunColor);
+        AddColour(Scene.Ambient);
+        AddColour(Scene.Ground);
+        AddColour(Scene.Fog);
+        Add(Scene.Extinction);
+        Add(Scene.Flash);
+        Add4(Scene.FlashA);
+        Add4(Scene.FlashB);
+        Add(Shader.GetGlobalFloat(HazeId));
+        return stillGate.Step(stillValues, StillTolerance, Scene.Stamp,
+            temporal && !Scene.Moving && reason == CloudHistoryReason.Reusable);
     }
 
     public void Dispose()

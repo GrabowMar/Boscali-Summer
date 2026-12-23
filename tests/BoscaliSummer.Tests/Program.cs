@@ -11,6 +11,7 @@ internal static class Program
         FlightAiTests.Run();
         TacticalAiTests.Run();
         PilotTierTests.Run();
+        PlayerPilotTests.Run();
         StrategicAiTests.Run();
         NetTests.Run();
         ArchitectureGuardTests.Run();
@@ -41,6 +42,7 @@ internal static class Program
         Kr37DomainTests.Run();
         Hx42Tests.Run();
         Cb43DomainTests.Run();
+        Vx77DomainTests.Run();
         ClauseNineTests.Run();
         PalagliderTests.Run();
         WingsuitTests.Run();
@@ -74,10 +76,17 @@ internal static class Program
         SunOcclusionTests.Run();
         MapClickRulesTests.Run();
         RadialMenuDeclutterTests.Run();
+        CameraViewMathTests.Run();
         EngineHeapFixTests.Run();
         EngineJobFixTests.Run();
         StrOrdersTests.Run();
         StrMapTests.Run();
+        BattleSaveTests.Run();
+        AirfieldLookTests.Run();
+        WarNoticeTests.Run();
+        QuickMapTests.Run();
+        RoadIndexTests.Run();
+        FuzzballTests.Run();
         return TestRunner.Summary();
     }
 }

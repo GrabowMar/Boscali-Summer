@@ -752,9 +752,95 @@ internal static class PilotStudio
     }
 }
 
+/// <summary>The pilot a player flies as: what a host takes from a client, and which saved record is the one on screen.</summary>
+internal static class PlayerPilot
+{
+    /// <summary>A saved pilot as a host takes it: name, callsign, voice and background, within the studio's limits.
+    /// Experience, kills and skills are never taken: every war starts them fresh. Null when unusable.</summary>
+    public static CustomPilotRecord Accept(string name, string callsign, int persona, string background)
+    {
+        var pilot = new CustomPilotRecord
+        {
+            Name = PilotText.Name(name), Callsign = PilotText.Callsign(callsign), Background = PilotText.Bio(background),
+            Persona = persona >= 0 && persona < ChatterPersonas.Count ? (ChatterPersona)persona : ChatterPersona.Veteran,
+        };
+        return pilot.Name.Length == 0 || pilot.Callsign.Length == 0 ? null : pilot;
+    }
+
+    /// <summary><paramref name="callsign"/>, or the first numbered form of it ("DASH-2") nobody else flies under.</summary>
+    public static string Free(string callsign, Func<string, bool> taken)
+    {
+        if (taken == null || !taken(callsign)) return callsign;
+        for (int n = 2; n < 100; n++)
+        {
+            string numbered = PilotText.Numbered(callsign, n);
+            if (!taken(numbered)) return numbered;
+        }
+        return callsign;
+    }
+
+    /// <summary>The saved record of the pilot shown as <paramref name="name"/> / <paramref name="callsign"/>: the exact one,
+    /// else the same person under a numbered callsign. Null for an unsaved pilot.</summary>
+    public static CustomPilotRecord Find(IReadOnlyList<CustomPilotRecord> records, string name, string callsign)
+    {
+        CustomPilotRecord numbered = null;
+        for (int i = 0; i < records.Count; i++)
+        {
+            if (!Is(records[i], name, callsign)) continue;
+            if (string.Equals(records[i].Callsign, callsign, StringComparison.OrdinalIgnoreCase)) return records[i];
+            numbered ??= records[i];
+        }
+        return numbered;
+    }
+
+    /// <summary>Whether <paramref name="saved"/> is the pilot shown as <paramref name="name"/> / <paramref name="callsign"/>:
+    /// the same person, under one callsign or a numbered form of it (numbered at takeoff, or when saved).</summary>
+    public static bool Is(CustomPilotRecord saved, string name, string callsign) =>
+        saved != null && !string.IsNullOrEmpty(callsign) && string.Equals(saved.Name, name, StringComparison.Ordinal) &&
+        (string.Equals(saved.Callsign, callsign, StringComparison.OrdinalIgnoreCase) ||
+         NumberedFrom(callsign, saved.Callsign) || NumberedFrom(saved.Callsign, callsign));
+
+    private static bool NumberedFrom(string numbered, string stem)
+    {
+        int dash = numbered.LastIndexOf('-');
+        return dash > 0 && int.TryParse(numbered.Substring(dash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 1 &&
+            string.Equals(PilotText.Numbered(stem, n), numbered, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>The pilot in one player's seat this war. A random one until the player's saved pick takes it over.</summary>
+internal class PilotSeat
+{
+    public string Name, Callsign, Background;
+    public int Persona;
+    /// <summary>Saved: the pilot is a saved one. Flown: they have taken a seat. Declared: this war's pick was taken.</summary>
+    public bool Saved, Flown, Declared;
+
+    /// <summary>The war's pick: taken once, and it takes the seat only before the first flight, so a pilot stays the same
+    /// within a war and a successor after death stays random. A callsign someone else flies gets a number.</summary>
+    public void Declare(CustomPilotRecord pick, Func<string, bool> taken)
+    {
+        if (pick == null || Declared) return;
+        Declared = true;
+        if (Flown) return;
+        Name = pick.Name;
+        Callsign = PlayerPilot.Free(pick.Callsign, taken);
+        Background = pick.Background;
+        Persona = (int)pick.Persona;
+        Saved = true;
+    }
+}
+
 internal static class PilotText
 {
     public const int CallsignChars = 14, NameChars = 24, TagChars = 24, BioChars = 280;
+
+    public static string Numbered(string callsign, int n)
+    {
+        string stem = Callsign(callsign), suffix = "-" + n.ToString(CultureInfo.InvariantCulture);
+        if (stem.Length + suffix.Length > CallsignChars) stem = stem.Substring(0, CallsignChars - suffix.Length);
+        return stem.TrimEnd(' ', '-') + suffix;
+    }
 
     public static string Callsign(string s)
     {
@@ -835,6 +921,10 @@ internal sealed class CustomPilotRecord
     public int Kills { get; set; }
     public int Sorties { get; set; }
     public int Missions { get; set; }
+    /// <summary>The last war counted in <see cref="Missions"/> from the player's own flying, so a loaded battle does not count
+    /// twice, and the experience earned in it so far (kept across a reconnect).</summary>
+    public int War { get; set; }
+    public int WarXp { get; set; }
     public int PortraitVersion { get; set; } = 3;
     public PortraitBody Body { get; set; } = PortraitBody.Male;
     public int Face { get; set; } = -1;
@@ -868,7 +958,7 @@ internal sealed class CustomPilotRecord
         {
             Name = Name, Callsign = newCallsign ?? Callsign, DialogueTag = DialogueTag,
             Persona = Persona, Background = Background, Xp = Xp, Kills = Kills, Sorties = Sorties,
-            Missions = Missions, PortraitVersion = PortraitVersion, Body = Body, Face = Face,
+            Missions = Missions, War = War, WarXp = WarXp, PortraitVersion = PortraitVersion, Body = Body, Face = Face,
             Hair = Hair, Uniform = Uniform, Accessory = Accessory, Backdrop = Backdrop,
         };
 }
@@ -975,6 +1065,8 @@ internal static class CustomPilotCodec
             Kills = Math.Max(0, kills),
             Sorties = Math.Max(0, sorties),
             Missions = Math.Max(0, missions),
+            War = Int(dict, "war", 0),
+            WarXp = Math.Max(0, Int(dict, "warXp", 0)),
         };
 
         if (face >= 0)
@@ -1007,7 +1099,7 @@ internal static class CustomPilotCodec
                 {
                     ["name"] = p.Name ?? "", ["callsign"] = p.Callsign, ["dialogueTag"] = p.ResolvedDialogueTag ?? "",
                     ["persona"] = p.Persona.ToString(), ["background"] = p.Background ?? "",
-                    ["xp"] = p.Xp, ["kills"] = p.Kills, ["sorties"] = p.Sorties, ["missions"] = p.Missions,
+                    ["xp"] = p.Xp, ["kills"] = p.Kills, ["sorties"] = p.Sorties, ["missions"] = p.Missions, ["war"] = p.War, ["warXp"] = p.WarXp,
                 };
                 if (p.HasCustomPortrait)
                 {
@@ -1110,6 +1202,8 @@ internal sealed class SavedPilotStore
             clean.Sorties = stored.Sorties;
             clean.Kills = stored.Kills;
             clean.Xp = stored.Xp;
+            clean.War = stored.War;
+            clean.WarXp = stored.WarXp;
             records[records.IndexOf(stored)] = clean;
         }
         Version++;
@@ -1130,12 +1224,25 @@ internal sealed class SavedPilotStore
         string stem = PilotText.Callsign(callsign);
         for (int n = 2; n < 100; n++)
         {
-            string suffix = "-" + n;
-            string c = (stem.Length + suffix.Length > PilotText.CallsignChars ? stem.Substring(0, PilotText.CallsignChars - suffix.Length) : stem)
-                .TrimEnd(' ', '-') + suffix;
+            string c = PilotText.Numbered(stem, n);
             if (Find(c) == null && (liveTaken == null || !liveTaken(c))) return c;
         }
         return stem;
+    }
+
+    /// <summary>Adds what the player newly flew in war <paramref name="war"/> to their saved pilot: the war counts once,
+    /// sorties and kills add up, and the record keeps the experience of its best war. True when something changed.</summary>
+    public bool Credit(string callsign, int war, int sorties, int kills, int xp)
+    {
+        CustomPilotRecord r = Find(callsign);
+        if (r == null || (sorties <= 0 && kills <= 0 && xp <= 0)) return false;
+        if (r.War != war) { r.War = war; r.WarXp = 0; if (war != 0) r.Missions++; }
+        r.WarXp += Math.Max(0, xp);
+        r.Sorties += Math.Max(0, sorties);
+        r.Kills += Math.Max(0, kills);
+        r.Xp = Math.Max(r.Xp, r.WarXp);
+        Version++;
+        return true;
     }
 
     public void Import(IEnumerable<CustomPilotRecord> incoming, Func<string, bool> liveTaken, out int added, out int skipped)
@@ -1191,6 +1298,8 @@ internal sealed class SavedPilotStore
             Sorties = keepRecord ? Math.Max(0, raw.Sorties) : 0,
             Kills = keepRecord ? Math.Max(0, raw.Kills) : 0,
             Xp = keepRecord ? Math.Max(0, raw.Xp) : 0,
+            War = keepRecord ? raw.War : 0,
+            WarXp = keepRecord ? Math.Max(0, raw.WarXp) : 0,
         };
         if (r.DialogueTag.Length == 0) r.DialogueTag = callsign;
         r.ApplySelection(PilotStudio.Frozen(r.Name, r.Callsign, raw.HasCustomPortrait ? raw.Selection : (PortraitSelection?)null));

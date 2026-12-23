@@ -4,6 +4,23 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Theater.Domain.UrbanCombat;
 
+/// <summary>A base under threat is news once, and again only after it had no threat for a while.</summary>
+internal sealed class BaseAlarmMemory
+{
+    public const float QuietSeconds = 180f;
+    private readonly Dictionary<string, float> threatenedAt = new Dictionary<string, float>(StringComparer.Ordinal);
+
+    public void Reset() => threatenedAt.Clear();
+
+    /// <summary>Call on every poll that finds a threat at the base; true when it is worth a warning.</summary>
+    public bool Threatened(string baseName, float now)
+    {
+        bool news = !threatenedAt.TryGetValue(baseName, out float at) || now - at >= QuietSeconds;
+        threatenedAt[baseName] = now;
+        return news;
+    }
+}
+
 internal static class GarrisonMath
 {
     public const int MaxNestSpawns = 2;

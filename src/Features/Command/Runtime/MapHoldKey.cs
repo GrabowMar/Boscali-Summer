@@ -1,61 +1,57 @@
-using System.Collections.Generic;
 using NuclearOption.MissionEditorScripts;
+using NuclearOption.UI;
 using UnityEngine;
-using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Domain;
+using BoscaliSummer.Features.Command.Patches;
 using BoscaliSummer.Features.Command.Presentation;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 
+/// <summary>
+/// The V map: the game's own map, wide and see-through, over the flight view. A tap opens and closes it, a hold shows
+/// it until the key is let go. While it is open the game's map is moved into the screen, so
+/// symbols, selection, fog of war and front lines are the game's; closing puts it back as it was.
+/// </summary>
 [DefaultExecutionOrder(120)]
-internal sealed class MapHoldKey : MonoBehaviour, ISceneService
+internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
 {
-    private const float CenterLiftShare = 0.055f;
-    private const float BaseRefreshInterval = 0.5f;
+    private const float PeekSeconds = .3f;
+    private const float StatusInterval = .25f;
 
     internal static MapHoldKey Live { get; private set; }
     internal static bool ShowOverlays { get; private set; }
+    /// <summary>Read by the airfield icon patch: the quick map shows airfields like the big map does.</summary>
+    internal static bool ShowAirfields { get; private set; }
 
+    private readonly AirfieldMapLayer airfields = new AirfieldMapLayer();
+    private readonly QuickMapScreen screen = new QuickMapScreen();
     private readonly QuickMapOverlay overlay = new QuickMapOverlay();
+    private readonly QuickMapView view = new QuickMapView();
+    private readonly WindowInput input = new WindowInput();
 
     private CommandSettings settings;
-    private DynamicMap grown;
-    private Image image;
-    private float imageAlpha = 1f, savedScale = 2f;
-    private bool savedBgEnabled;
-    private Color savedBgColor;
-    private Vector3 restWorldPos;
-
-    private float progress;
-    private float zoom = QuickMapMath.DefaultZoom;
-    private bool northUp, zoomInitialized;
-    private bool heldLastFrame;
-    private bool showingAirbases;
-    private float nextBaseSample;
-    private Airbase cachedBase;
+    private DynamicMap shown;
+    private float zoom, openedAt, waitingSince, nextStatus, nextCue; // zoom 0: not opened yet
+    private string cueWhat, cueLabel;
+    private bool peeking, backToBigMap;
     private Airbase returnField;
-    private string cachedBaseName = "", cachedGrid = "";
-    private float cachedBaseDist = float.NaN;
-    private int cachedBaseBearing;
-    private float settledEased = float.NaN, settledSide = float.NaN, settledOpacity = float.NaN, settledScale = float.NaN;
-    private Vector3 settledLiftPos;
+    private QuickMapActions? actions;
 
     internal bool? HoldOverride { get; set; }
     internal float? ZoomOverride { get; set; }
     internal bool? NorthUpOverride { get; set; }
     internal bool? OverlaysOverride { get; set; }
 
-    internal bool Active => progress > 0.01f && grown != null;
-    internal float Progress => progress;
-    internal float ActiveZoom => Mathf.Clamp(ZoomOverride ?? zoom, QuickMapMath.MinZoom, QuickMapMath.MaxZoom);
-    internal bool ActiveNorthUp => NorthUpOverride ?? northUp;
+    internal bool Active => shown != null;
+    internal float ActiveZoom => view.Zoom;
+    internal bool ActiveNorthUp => view.NorthUp;
     internal bool ActiveOverlays => OverlaysOverride ?? settings?.QuickMapOverlays.Value ?? true;
-    internal float LastSidePx { get; private set; }
+    internal Vector2 LastSizePx => shown != null ? screen.Size * screen.Scale : Vector2.zero;
     internal float LastRingStepMetres => overlay.LastRingStepMetres;
-    internal string LastNearestBase => overlay.LastNearestBase;
-    internal string LastGrid => overlay.LastGrid;
+    internal QuickMapView View => view;
+    internal QuickMapScreen Screen => screen;
 
     internal Airbase ReturnField(FactionHQ hq)
     {
@@ -68,9 +64,8 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
     internal void PinReturnField(Airbase field)
     {
         returnField = field;
-        nextBaseSample = 0f;
-        cachedBase = null;
-        cachedBaseName = "";
+        nextStatus = 0f;
+        ForgetNearestField();
     }
 
     public void Configure(CommandSettings config)
@@ -82,362 +77,191 @@ internal sealed class MapHoldKey : MonoBehaviour, ISceneService
     private void LateUpdate()
     {
         if (settings == null) return;
+        input.Tick();
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        Aircraft aircraft = null;
-        bool want = map != null && Wanted(map, out aircraft);
-
-        if (grown != null && (map == null || grown != map || DynamicMap.mapMaximized))
+        if (shown == null && !ReferenceEquals(shown, null)) Close(); // the mission took the map: give the mouse back
+        HandleKey(map);
+        if (shown == null) return;
+        bool cancelled = MapTool.CancelPressed();
+        if (cancelled) QuickMapCancelPatch.Swallow();
+        if (cancelled || map != shown || !CanShow(map) || DynamicMap.mapMaximized || map.transform.parent != screen.MapHost)
         {
-            RestoreImmediate();
+            Close();
             return;
         }
+        input.Keep();
+        Frame(map);
+    }
 
-        if (want && grown == null) CaptureRestState(map);
-
-        if (want)
+    private void HandleKey(DynamicMap map)
+    {
+        if (HoldOverride.HasValue)
         {
-            if (!heldLastFrame)
-            {
-                northUp = settings.QuickMapNorthUp.Value;
-                if (!zoomInitialized) { zoom = QuickMapMath.DefaultZoom; zoomInitialized = true; }
-                nextBaseSample = 0f;
-            }
-            HandleLiveControls();
-        }
-        heldLastFrame = want;
-
-        if (grown == null) return;
-
-        bool instant = settings.Ui.AvionicsReducedMotion.Value || HoldOverride.HasValue;
-        float dur = want ? QuickMapMath.OpenSeconds : QuickMapMath.CloseSeconds;
-        if (instant) progress = want ? 1f : 0f;
-        else progress = Mathf.MoveTowards(progress, want ? 1f : 0f, Time.unscaledDeltaTime / dur);
-
-        if (progress <= 0.001f && !want)
-        {
-            RestoreImmediate();
+            if (HoldOverride.Value && shown == null) Open(map);
+            else if (!HoldOverride.Value && shown != null) Close();
             return;
         }
-
-        PresentFrame(grown, aircraft, want);
-    }
-
-    internal bool HandlesKeys()
-    {
-        if (this == null || !isActiveAndEnabled || settings == null) return false;
-        DynamicMap map = SceneSingleton<DynamicMap>.i;
-        return map != null && (grown == null || grown == map) && Wanted(map, out _);
-    }
-
-    private bool Wanted(DynamicMap map, out Aircraft aircraft)
-    {
-        aircraft = null;
-        if (DynamicMap.mapMaximized || !map.gameObject.activeInHierarchy) return false;
-        if (!GameManager.GetLocalAircraft(out aircraft) || aircraft == null || aircraft.disabled) return false;
-        if (HoldOverride.HasValue) return HoldOverride.Value;
         KeyCode key = settings.MapHoldKey.Value;
-        if (key == KeyCode.None || !Input.GetKey(key)) return false;
-        if (InputFieldChecker.InsideInputField || !CockpitOverlayGate.NotSuppressed() || MapTool.Typing()) return false;
+        if (key == KeyCode.None) return;
+        if (Input.GetKeyDown(key) && !InputFieldChecker.InsideInputField && !MapTool.Typing())
+        {
+            waitingSince = 0f;
+            if (shown != null) Close();
+            // An airframe that uses the key for its own view gets the map only while it stays held.
+            else if (AircraftCapabilityState.OwnViewKey?.Invoke(Flown()) == key) waitingSince = Time.unscaledTime;
+            else if (Open(map)) { peeking = true; openedAt = Time.unscaledTime; }
+            return;
+        }
+        if (waitingSince > 0f)
+        {
+            if (!Input.GetKey(key)) waitingSince = 0f;
+            else if (Time.unscaledTime - waitingSince >= PeekSeconds)
+            {
+                openedAt = waitingSince;
+                waitingSince = 0f;
+                peeking = Open(map);
+            }
+        }
+        if (peeking && !Input.GetKey(key))
+        {
+            peeking = false;
+            // A quick tap leaves it open.
+            if (Time.unscaledTime - openedAt >= PeekSeconds) Close();
+        }
+    }
+
+    /// <summary>The aircraft you are sitting in: none once you have ejected, walk the deck or your aircraft is dead.</summary>
+    private static Aircraft Flown() =>
+        GameManager.GetLocalAircraft(out Aircraft aircraft) && !aircraft.disabled && !OnFootState.Walking &&
+        !GameManager.GetLocalPilotDismounted(out _) ? aircraft : null;
+
+    /// <summary>Whether a click on an airfield picks where you spawn. The wing patches the game's test true while a
+    /// wingman recovers, so what the game's own click asks is asked too.</summary>
+    private static bool Choosing(DynamicMap map)
+    {
+        CombatHUD hud = SceneSingleton<CombatHUD>.i;
+        return map.ShouldShowAirbase() && (hud == null || hud.aircraft == null || hud.aircraft.disabled) &&
+            GameManager.gameResolution != GameResolution.Defeat;
+    }
+
+    private static bool CanShow(DynamicMap map) =>
+        map != null && map.mapImage != null && map.mapBackground != null &&
+        GameManager.gameState is GameState.SinglePlayer or GameState.Multiplayer &&
+        !GameplayUI.GameIsPaused && !PlayerSettings.cinematicMode && DynamicMap.AllowedToOpen &&
+        !LeaderboardMenu.IsOpen() && MissionPrompt.Active == null;
+
+    private bool Open(DynamicMap map)
+    {
+        if (!CanShow(map)) return false;
+        backToBigMap = DynamicMap.mapMaximized;
+        if (backToBigMap) map.Minimize();
+        KeyCode key = settings.MapHoldKey.Value;
+        screen.Ensure(map.gameObject.scene, Actions(), key == KeyCode.None ? "" : key.ToString());
+        screen.Show(settings.Ui.AvionicsReducedMotion.Value);
+        screen.Layout(settings.QuickMapSize.Value); // the map's size decides the opening zoom
+        Take(map);
+        input.Take();
+        view.Open(ZoomOverride ?? OpenZoom(map), NorthUpOverride ?? settings.QuickMapNorthUp.Value);
+        shown = map;
+        MapTool.QuickMapActive = true;
+        nextStatus = 0f;
+        ForgetNearestField();
+        Frame(map);
+        if (shown == null) return false;
+        RefreshIcons(map);
         return true;
     }
 
-    private void CaptureRestState(DynamicMap map)
+    // The picture in the game's map units: 900 square for an 81.92 km map, larger or oblong for the others
+    // (mapDimension stays 81.92 km on every map).
+    private static Vector2 PictureSize(DynamicMap map) => ((RectTransform)map.mapImage.transform).rect.size;
+
+    // The zoom at which the whole map is in the window.
+    private float WholeZoom(DynamicMap map)
     {
-        grown = map;
-        image = map.mapImage != null ? map.mapImage.GetComponent<Image>() : null;
-        imageAlpha = image != null ? image.color.a : 1f;
-        savedScale = map.mapImage != null ? Mathf.Max(0.1f, map.mapImage.transform.localScale.x) : 2f;
-        savedBgEnabled = map.mapBackground != null && map.mapBackground.enabled;
-        savedBgColor = map.mapBackground != null ? map.mapBackground.color : Color.black;
-        restWorldPos = map.transform.position;
+        Vector2 span = PictureSize(map) * map.mapBackground.transform.localScale.x;
+        return span.x > 0f && span.y > 0f ? Mathf.Min(screen.Size.x / span.x, screen.Size.y / span.y) : 0f;
     }
 
-    private void HandleLiveControls()
+    // In flight 81.92 km of ground around you fill the wide window (then the zoom you left it at). Without an aircraft
+    // the whole map shows, which is what picking where to start needs.
+    private float OpenZoom(DynamicMap map)
     {
-        float notches = 0f;
-        float scroll = Input.mouseScrollDelta.y;
-        if (Mathf.Abs(scroll) > 0.01f)
-        {
-            notches += scroll;
-            CancelCameraWheelZoom(scroll);
-        }
-        if (Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.KeypadPlus)) notches += 1f;
-        if (Input.GetKeyDown(KeyCode.Minus) || Input.GetKeyDown(KeyCode.KeypadMinus)) notches -= 1f;
-        if (Mathf.Abs(notches) > 0.001f)
-        {
-            zoom = QuickMapMath.StepZoom(zoom, notches);
-            if (ZoomOverride.HasValue) ZoomOverride = zoom;
-        }
-        if (Input.GetKeyDown(KeyCode.N))
-        {
-            northUp = !northUp;
-            if (NorthUpOverride.HasValue) NorthUpOverride = northUp;
-        }
+        float whole = WholeZoom(map);
+        if (Flown() == null) return whole > 0f ? whole : QuickMapMath.DefaultZoom;
+        if (zoom > 0f) return zoom;
+        float across = map.mapDimension * map.mapDisplayFactor * map.mapBackground.transform.localScale.x;
+        return across > 0f ? Mathf.Max(QuickMapMath.DefaultZoom, screen.Size.x / across) : QuickMapMath.DefaultZoom;
     }
 
-    private static void CancelCameraWheelZoom(float scroll)
+    private QuickMapActions Actions() => actions ??= new QuickMapActions
     {
-        CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
-        if (cam == null) return;
-        if (cam.currentState is CameraCockpitState cockpit)
-        {
-            cockpit.FOVAdjustment += 5f * scroll;
-        }
-        else if (cam.currentState is CameraOrbitState orbit)
-        {
-            orbit.viewDistAdjust += 0.05f * scroll * 10f;
-        }
-    }
+        Recentre = Recentre,
+        ToggleNorth = ToggleNorth,
+        ZoomIn = () => ZoomStep(1f),
+        ZoomOut = () => ZoomStep(-1f),
+        Close = Close,
+        ClearSelection = ClearTargets,
+        ChooseAircraft = ChooseAircraft
+    };
 
-    private void PresentFrame(DynamicMap map, Aircraft aircraft, bool opening)
+    internal void Close()
     {
-        Canvas canvas = map.GetComponentInParent<Canvas>();
-        if (canvas == null) return;
-
-        float eased = QuickMapMath.Ease(progress, opening);
-        MapTool.QuickMapActive = true;
-        ShowOverlays = ActiveOverlays && eased > 0.15f;
-
-        var screen = (RectTransform)canvas.rootCanvas.transform;
-        float scale = Mathf.Max(1e-4f, map.mapRectTransform.lossyScale.y);
-        float sizeShare = Mathf.Clamp(settings.QuickMapSize.Value, 0.50f, 0.90f);
-        float targetSide = screen.rect.height * screen.lossyScale.y * sizeShare / scale;
-        float curSide = Mathf.Lerp(map.mapScaleMinimized, targetSide, eased);
-        LastSidePx = curSide;
-
-        float opacity = Mathf.Clamp(settings.QuickMapOpacity.Value, 0.20f, 0.90f);
-        float targetZoom = ActiveZoom;
-        float appliedScale = Mathf.Lerp(savedScale, targetZoom, eased);
-        Vector3 liftedCenter = screen.position + Vector3.up * (screen.rect.height * screen.lossyScale.y * CenterLiftShare);
-
-        RectTransform mapRect = map.mapRectTransform;
-        bool frameLayoutSettled = !float.IsNaN(settledEased) && Mathf.Approximately(settledEased, eased) &&
-            Mathf.Abs(settledSide - curSide) < 0.01f && Mathf.Approximately(settledOpacity, opacity) &&
-            Mathf.Approximately(settledScale, appliedScale) && settledLiftPos == liftedCenter;
-
-        if (!frameLayoutSettled)
-        {
-            settledEased = eased;
-            settledSide = curSide;
-            settledOpacity = opacity;
-            settledScale = appliedScale;
-            settledLiftPos = liftedCenter;
-
-            Vector2 nextSize = Vector2.one * curSide;
-            if (mapRect.sizeDelta != nextSize) mapRect.sizeDelta = nextSize;
-            Vector2 nextBgSize = nextSize + new Vector2(20f, 20f);
-            if (map.backgroundRectTransform.sizeDelta != nextBgSize) map.backgroundRectTransform.sizeDelta = nextBgSize;
-
-            Vector3 nextPos = Vector3.Lerp(restWorldPos, liftedCenter, eased);
-            if (map.transform.position != nextPos) map.transform.position = nextPos;
-
-            if (image != null)
-            {
-                float targetAlpha = imageAlpha * Mathf.Lerp(1f, opacity, eased);
-                if (!Mathf.Approximately(image.color.a, targetAlpha))
-                {
-                    Color c = image.color;
-                    c.a = targetAlpha;
-                    image.color = c;
-                }
-            }
-            if (map.mapBackground != null)
-            {
-                if (!map.mapBackground.enabled) map.mapBackground.enabled = true;
-                Color nextBgColor = new Color(0.015f, 0.045f, 0.035f, Mathf.Clamp(opacity * 0.72f, 0.18f, 0.65f) * eased);
-                if (map.mapBackground.color != nextBgColor) map.mapBackground.color = nextBgColor;
-            }
-
-            Vector3 nextScale = Vector3.one * appliedScale;
-            if (map.mapImage != null && map.mapImage.transform.localScale != nextScale)
-                map.mapImage.transform.localScale = nextScale;
-        }
-
-        bool useNorth = ActiveNorthUp;
-        float heading = aircraft != null ? aircraft.transform.eulerAngles.y : 0f;
-        CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
-        Transform camT = cameras != null ? cameras.transform : null;
-        Camera view = ShowOverlays && cameras != null ? cameras.mainCamera : null;
-        float viewHeading = heading;
-        float halfFov = 0f;
-        if (view != null && !view.orthographic)
-        {
-            Vector3 look = view.transform.forward;
-            if (look.x * look.x + look.z * look.z > .001f && view.aspect > 0f && view.fieldOfView > 0f)
-            {
-                viewHeading = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
-                halfFov = Camera.VerticalToHorizontalFieldOfView(view.fieldOfView, view.aspect) * .5f;
-            }
-        }
-        Vector3 origin = default;
-        if (aircraft != null && map.mapImage != null && camT != null)
-        {
-            origin = camT.position.ToGlobalPosition().AsVector3();
-            Vector3 camWorld = origin * map.mapDisplayFactor;
-            Vector3 fwd = aircraft.transform.forward;
-            fwd.y = 0f;
-            Vector3 fwdNorm = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
-            float lookAhead = Mathf.Lerp(QuickMapMath.CornerLookAheadMetres,
-                QuickMapMath.LookAheadMetres(curSide, map.mapDisplayFactor, appliedScale, useNorth), eased);
-            Vector3 focus = useNorth ? camWorld : camWorld + lookAhead * map.mapDisplayFactor * fwdNorm;
-
-            float rotZ = Mathf.LerpAngle(heading, useNorth ? 0f : heading, eased);
-            map.mapImage.transform.eulerAngles = new Vector3(0f, 0f, rotZ);
-            float bgScale = map.mapBackground != null ? map.mapBackground.transform.localScale.x : 1f;
-            map.mapImage.transform.localPosition = appliedScale * bgScale * (map.mapImage.transform.right * -focus.x + map.mapImage.transform.up * -focus.z);
-            if (map.viewIndicator != null)
-            {
-                map.viewIndicator.transform.localPosition = new Vector3(camWorld.x, camWorld.z, 0f);
-                map.viewIndicator.transform.eulerAngles = new Vector3(0f, 0f, rotZ - viewHeading);
-            }
-        }
-
-        SyncAirbaseVisibility(map, appliedScale);
-        SampleTelemetry(map, aircraft);
-
-        string cue = null;
-        Vector2 offset = default;
-        if (ShowOverlays && aircraft != null && !aircraft.disabled && map.mapImage != null && camT != null)
-            cue = NavigationFix(origin, out offset);
-        var navigation = new QuickMapOverlay.Navigation(viewHeading, halfFov, cue, offset);
-        bool imperial = PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial;
-        overlay.Present(mapRect, eased, curSide, appliedScale, map.mapDisplayFactor,
-            useNorth, imperial, heading, cachedGrid, cachedBaseName, cachedBaseDist, cachedBaseBearing, navigation);
-    }
-
-    // The local pilot's chosen fix takes precedence over the return field. Only a single
-    // reference is shown, so the flight chart never grows a second set of map contacts.
-    private string NavigationFix(Vector3 origin, out Vector2 offset)
-    {
-        GlobalPosition fix;
-        string label;
-        if (LandingZoneState.TryGetLocal(out fix)) label = "LZ";
-        else if (MfdMapInteractions.Mark is GlobalPosition mark) { fix = mark; label = "MRK"; }
-        else if (showingAirbases && cachedBase != null && cachedBase.center != null)
-        {
-            fix = cachedBase.center.GlobalPosition();
-            label = cachedBase == returnField ? "PIN" : "RTB";
-        }
-        else { offset = default; return null; }
-        offset = new Vector2(fix.x - origin.x, fix.z - origin.z);
-        return label;
-    }
-
-    private void SyncAirbaseVisibility(DynamicMap map, float appliedScale)
-    {
-        bool show = ShowOverlays && SceneSingleton<MapOptions>.i != null && SceneSingleton<MapOptions>.i.showAirbaseIcon;
-        if (show == showingAirbases) return;
-        showingAirbases = show;
-        Dictionary<Airbase, AirbaseMapIcon> lookup = map.airbaseIconLookup;
-        if (lookup == null || map.mapImage == null) return;
-        float invScale = 1f / Mathf.Max(0.1f, appliedScale);
-        foreach (AirbaseMapIcon icon in lookup.Values)
-            if (icon != null) icon.UpdateIcon(map.mapDisplayFactor, invScale, map.mapImage.transform, false);
-    }
-
-    private void SampleTelemetry(DynamicMap map, Aircraft aircraft)
-    {
-        float now = Time.unscaledTime;
-        if (aircraft == null || aircraft.disabled)
-        {
-            cachedBase = null;
-            cachedBaseName = cachedGrid = "";
-            cachedBaseDist = float.NaN;
-            return;
-        }
-        if (now >= nextBaseSample)
-        {
-            nextBaseSample = now + BaseRefreshInterval;
-            cachedGrid = map.gridLabels != null ? map.gridLabels.GetGridPosition(aircraft.GlobalPosition()) : "";
-            if (aircraft.NetworkHQ != null)
-            {
-                Airbase found = ReturnField(aircraft.NetworkHQ);
-                if (found == null)
-                {
-                    var query = new RunwayQuery { RunwayType = RunwayQueryType.Landing, MinSize = 0f, LandingSpeed = 0f, TailHook = false };
-                    found = aircraft.NetworkHQ.GetNearestAirbase(aircraft.transform.position, query);
-                }
-                if (found != cachedBase)
-                {
-                    cachedBase = found;
-                    cachedBaseName = found != null ? MfdAirbaseFormatter.Format(found) : "";
-                }
-            }
-        }
-        if (cachedBase != null && !cachedBase.disabled && cachedBase.center != null &&
-            aircraft.NetworkHQ != null && cachedBase.CurrentHQ == aircraft.NetworkHQ)
-        {
-            Vector3 to = cachedBase.center.position - aircraft.transform.position;
-            cachedBaseDist = new Vector2(to.x, to.z).magnitude;
-            cachedBaseBearing = QuickMapMath.BearingDeg(to.x, to.z);
-        }
-        else
-        {
-            cachedBase = null;
-            cachedBaseName = "";
-            cachedBaseDist = float.NaN;
-            cachedBaseBearing = 0;
-        }
-    }
-
-    private void RestoreImmediate()
-    {
-        DynamicMap map = grown;
-        grown = null;
-        progress = 0f;
-        heldLastFrame = false;
+        DynamicMap map = shown;
+        if (ReferenceEquals(map, null) && !screen.Visible) return;
+        shown = null;
+        peeking = false;
+        waitingSince = 0f;
+        if (Flown() != null) zoom = view.Zoom;
         MapTool.QuickMapActive = false;
-        ShowOverlays = false;
-        showingAirbases = false;
-        LastSidePx = 0f;
-        settledEased = settledSide = settledOpacity = settledScale = float.NaN;
-        settledLiftPos = Vector3.zero;
-        overlay.Hide();
-
-        if (image != null)
-        {
-            Color c = image.color;
-            c.a = imageAlpha;
-            image.color = c;
-        }
-        image = null;
-
-        if (map == null || DynamicMap.mapMaximized) return;
-        map.transform.localPosition = Vector3.zero;
-        map.mapRectTransform.sizeDelta = Vector2.one * map.mapScaleMinimized;
-        map.backgroundRectTransform.sizeDelta = map.mapRectTransform.sizeDelta + new Vector2(20f, 20f);
-        if (map.mapImage != null) map.mapImage.transform.localScale = Vector3.one * savedScale;
-        if (map.mapBackground != null)
-        {
-            map.mapBackground.enabled = savedBgEnabled;
-            map.mapBackground.color = savedBgColor;
-        }
-        Dictionary<Airbase, AirbaseMapIcon> lookup = map.airbaseIconLookup;
-        if (lookup != null)
-            foreach (AirbaseMapIcon icon in lookup.Values)
-                if (icon != null && icon.gameObject.activeSelf) icon.gameObject.SetActive(false);
+        ShowOverlays = ShowAirfields = false;
+        pressed = dragging = false;
+        airfields.Hide();
+        screen.Hide();
+        input.GiveBack();
+        Give(map);
+        if (backToBigMap && map != null && !DynamicMap.mapMaximized && CanShow(map) && Flown() == null)
+            map.Maximize();
+        backToBigMap = false;
+        // A field picked here opened the game's spawn panel; without the big map it has nothing to sit on.
+        GameplayUI ui = SceneSingleton<GameplayUI>.i;
+        if (ui != null && !DynamicMap.mapMaximized) ui.HideSelectAirbase();
     }
 
     public void ResetForScene()
     {
-        RestoreImmediate();
+        Close();
+        input.Force();
         HoldOverride = null;
         ZoomOverride = null;
         NorthUpOverride = null;
         OverlaysOverride = null;
-        zoom = QuickMapMath.DefaultZoom;
-        zoomInitialized = false;
+        PointerAt = null;
+        zoom = 0f;
         returnField = null;
-        cachedBase = null;
-        cachedBaseName = cachedGrid = "";
+        ForgetNearestField();
+        airfields.Destroy();
         overlay.Destroy();
+        screen.Destroy();
     }
 
-    private void OnDisable() => RestoreImmediate();
+    private void OnDisable()
+    {
+        Close();
+        input.Force();
+    }
 
     private void OnDestroy()
     {
         if (Live == this) Live = null;
         ResetForScene();
+    }
+
+    internal bool HandlesKeys()
+    {
+        if (this == null || !isActiveAndEnabled || settings == null) return false;
+        if (shown != null) return true;
+        KeyCode key = settings.MapHoldKey.Value;
+        return key != KeyCode.None && Input.GetKey(key) && CanShow(SceneSingleton<DynamicMap>.i);
     }
 }

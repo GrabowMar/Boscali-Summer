@@ -207,6 +207,8 @@ internal static class MegaplaneBayTemplate
     internal sealed class MegaplaneBay : MonoBehaviour
     {
         [SerializeField] internal string FighterKey;
+        /// <summary>A joined carrier pilot's fighter fit; null uses the host's own choice.</summary>
+        internal MegaplaneFighterKit? AskedKit;
         private const float DoorOpen = 100f;
         private const float DoorRate = 35f, ArmRate = 22f;
         private const float DeckHoldTime = 1.25f, LaunchWait = 20f;
@@ -245,10 +247,12 @@ internal static class MegaplaneBayTemplate
                 if (carrier == null || carrier.disabled || carrier.rb == null || carrier.NetworkHQ == null)
                     return "BAY UNAVAILABLE";
                 if (carrier.gearState != LandingGear.GearState.LockedRetracted) return "RAISE LANDING GEAR";
-                if (carrier.radarAlt < 200f) return "CLIMB ABOVE 200 M AGL";
+                // Fixed strings per unit system: this runs every physics step, so no formatting here.
+                bool metric = PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Metric;
+                if (carrier.radarAlt < 200f) return metric ? "CLIMB ABOVE 200 M AGL" : "CLIMB ABOVE 660 FT AGL";
                 Vector3 velocity = carrier.rb.linearVelocity;
                 float forward = Vector3.Dot(velocity, transform.forward);
-                if (!(forward >= 85f && forward <= 185f)) return "HOLD 85 TO 185 M/S";
+                if (!(forward >= 85f && forward <= 185f)) return metric ? "HOLD 306 TO 666 KM/H" : "HOLD 166 TO 359 KT";
                 bool steady = Mathf.Abs(velocity.y) < 9f &&
                     Vector3.Angle(transform.up, Vector3.up) < 16f &&
                     DeckTurnRate.sqrMagnitude < .09f * .09f;
@@ -660,6 +664,8 @@ internal static class MegaplaneBayTemplate
                         Drop(next);
                     }
                 }
+                // Nobody presses the launch key on an AI carrier, so it scrambles once it has a hostile target.
+                if (carrier.Player == null && CanDrop && MegaplaneBayControls.HasHostileTarget(carrier)) DropBoth();
             }
             bool busy = launchBothPending || State[0] == 1 || State[1] == 1 || State[0] >= 3 || State[1] >= 3 || Arm[0] > 0.5f || Arm[1] > 0.5f;
             Door = Mathf.MoveTowards(Door, busy ? DoorOpen : 0f, DoorRate * dt);
@@ -703,7 +709,7 @@ internal static class MegaplaneBayTemplate
                 SetSlot(i, 0);
                 return;
             }
-            Loadout loadout = SelectFighterLoadout(def, carrier.NetworkHQ, out float fuel);
+            Loadout loadout = SelectFighterLoadout(def, carrier.NetworkHQ, AskedKit ?? MegaplanePresets.CurrentFighterKit, out float fuel);
             LiveryKey livery = SelectFighterLivery(def, carrier.NetworkHQ);
             Aircraft fighter = spawner.SpawnAircraft(null, def.unitPrefab, loadout, fuel, livery, position.ToGlobalPosition(), rotation,
                 DeckVelocity(position) - up * 7f, null, carrier.NetworkHQ, null, 0.85f, 0.85f);
@@ -725,10 +731,9 @@ internal static class MegaplaneBayTemplate
 
         // Courier-inspired parasite fighter loadout selection: honours the Carrier Groza's selected Fighter Fit
         // (Standard / CAP / Strike) and falls back cleanly to hardpoint defaults when a fighter lacks StandardLoadouts.
-        private static Loadout SelectFighterLoadout(AircraftDefinition def, FactionHQ hq, out float fuel)
+        private static Loadout SelectFighterLoadout(AircraftDefinition def, FactionHQ hq, MegaplaneFighterKit kit, out float fuel)
         {
             fuel = 1f;
-            MegaplaneFighterKit kit = MegaplanePresets.CurrentFighterKit;
             StandardLoadout[] options = def.aircraftParameters != null ? def.aircraftParameters.StandardLoadouts : null;
             if (options != null && options.Length > 0)
             {
@@ -1335,7 +1340,7 @@ internal static class MegaplaneBayControls
         };
     }
 
-    private static bool HasHostileTarget(Aircraft carrier)
+    internal static bool HasHostileTarget(Aircraft carrier)
     {
         if (carrier == null || carrier.weaponManager == null) return false;
         List<Unit> list = carrier.weaponManager.GetTargetList();

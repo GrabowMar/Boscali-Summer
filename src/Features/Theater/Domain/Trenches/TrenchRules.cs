@@ -123,6 +123,11 @@ internal static class TrenchTraceMath
     public const float DigInGraceSeconds = 120f;
     public const float AbandonSeconds = 30f;
 
+    // The front has left a line behind once the ground this far ahead of it is plainly its owner's.
+    public const float RearProbeDistance = 1500f;
+    public const float RearHoldFloor = 0.25f;
+    public const float RearDirectiveReach = 600f;
+
     public static bool HoldsOwnSide(float hold) => !float.IsNaN(hold) && hold >= HoldOwnSideFloor;
 
     public static bool CanDig(float hold) => !float.IsNaN(hold) && hold >= DigHoldFloor;

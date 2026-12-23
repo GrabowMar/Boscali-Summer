@@ -48,6 +48,11 @@ internal sealed class ThreatPage : ScopePageBase
 
     public byte CallMask { get; private set; }
 
+    // A stacked board drops the dial beside the game's nozzle gauge: text then stays within the dial's width on that side.
+    public bool Stacked;
+
+    private float TextLeft => Stacked ? CX - R : 2f;
+
     public override ScopePage Id => ScopePage.Threat;
 
     public override string Title => MfdStrings.Scope.ThreatPageTitle;
@@ -228,7 +233,7 @@ internal sealed class ThreatPage : ScopePageBase
         keep.Clear();
         keep.Add(CX - 13f, CY - 13f, 26f, 26f);
         bool sam = d.HasSam && d.SamRings > 0;
-        if (sam) keep.Add(3f, 281f, 100f, 14f);
+        if (sam) keep.Add(TextLeft + 1f, 281f, 100f, 14f);
         for (int i = 0; i < d.MissileCount; i++)
         {
             At(d.Missiles[i].BearingDeg, Rr(d.Missiles[i].TtiS), out float mx, out float my);
@@ -259,7 +264,7 @@ internal sealed class ThreatPage : ScopePageBase
         // Default rings the jet while the nearest missile is close; HudFlash: it flashes only at detection and in the last seconds.
         if (HudLooks.Default && near >= 0 && d.Missiles[near].TtiS <= ThreatMath.WarnS) g.Ring(CX, CY, 15f, Red, 0.85f * HudFlash.FrameAlpha(d.Missiles[near].AgeS, d.Missiles[near].TtiS));
 
-        if (sam) g.Text(ScopeStr.Cat(MfdStrings.Scope.SamEnvelopeCountPrefix, d.SamRings, null), 5f, 288f, Amber, 12f, ScopeAlign.Left, true);
+        if (sam) g.Text(ScopeStr.Cat(MfdStrings.Scope.SamEnvelopeCountPrefix, d.SamRings, null), TextLeft + 3f, 288f, Amber, 12f, ScopeAlign.Left, true);
     }
 
     private void Wedge(ScopeCanvas g)
@@ -350,7 +355,7 @@ internal sealed class ThreatPage : ScopePageBase
             subLen = 0;
             w = (float)Math.Round(ScopeCanvas.TextW(top.Slice(0, topLen), 12f)) + 6f;
             h = 16f;
-            moved = keep.PlaceRadar(CX, CY, R, b, w, h, new ReadOnlySpan<float>(spokeSegs, 0, spokeSegCount), 2f, RB, 30f, 296f, out _, out _, atRim: false);
+            moved = keep.PlaceRadar(CX, CY, R, b, w, h, new ReadOnlySpan<float>(spokeSegs, 0, spokeSegCount), TextLeft, RB, 30f, 296f, out _, out _, atRim: false);
         }
         else
         {
@@ -359,7 +364,7 @@ internal sealed class ThreatPage : ScopePageBase
             subLen = Copy(ScopeStr.Distance("", e.RangeM, units, 8), sub);
             w = Math.Max(ScopeCanvas.TextW(top.Slice(0, topLen), 12f), ScopeCanvas.TextW(sub.Slice(0, subLen), 12f)) + 8f;
             h = 36f;
-            moved = keep.PlaceRadar(CX, CY, R, b, w, h, new ReadOnlySpan<float>(spokeSegs, 0, spokeSegCount), 2f, RB, 30f, 296f, out _, out _);
+            moved = keep.PlaceRadar(CX, CY, R, b, w, h, new ReadOnlySpan<float>(spokeSegs, 0, spokeSegCount), TextLeft, RB, 30f, 296f, out _, out _);
         }
         if (keep.Count == own) return;
         leaders[leaderCount++] = new Leader { X0 = attx, Y0 = atty, Alpha = a * 0.5f, Fade = fade, Own = own, Moved = moved, Tone = tone, Full = full, Lock = lockOn, TopLen = topLen, SubLen = subLen };
@@ -381,7 +386,7 @@ internal sealed class ThreatPage : ScopePageBase
             anchorXY[2 * i] = leaders[i].X0; anchorXY[2 * i + 1] = leaders[i].Y0; ownIdx[i] = leaders[i].Own;
             keep.Get(leaders[i].Own, out leaders[i].X1, out leaders[i].Y1, out _, out _);
         }
-        keep.Untangle(anchorXY, ownIdx, leaderCount, new ReadOnlySpan<float>(spokeSegs, 0, spokeSegCount), CX, CY, R, 2f, RB);
+        keep.Untangle(anchorXY, ownIdx, leaderCount, new ReadOnlySpan<float>(spokeSegs, 0, spokeSegCount), CX, CY, R, TextLeft, RB);
         for (int i = 0; i < leaderCount; i++)
         {
             ref Leader l = ref leaders[i];
@@ -471,7 +476,7 @@ internal sealed class ThreatPage : ScopePageBase
         ReadOnlySpan<char> label = ScopeStr.Cat(MfdStrings.Scope.M, m.Number, null);
         float tw = (float)Math.Round(ScopeCanvas.TextW(label, 12f) + 8f), th = 17f;
         keep.Add(px - 10f, py - 10f, 20f, 20f);
-        keep.Place(LabelSpots.Threat, px, py, tw, th, new ReadOnlySpan<float>(segs, 0, segCount), 2f, RB, 32f, 292f, out float x, out float y);
+        keep.Place(LabelSpots.Threat, px, py, tw, th, new ReadOnlySpan<float>(segs, 0, segCount), TextLeft, RB, 32f, 292f, out float x, out float y);
         if (!nearest && keep.Overprints(keep.Count - 1)) return;
 
         float nx = Mathf.Clamp(px, x, x + tw), ny = Mathf.Clamp(py, y, y + th), dd = Mathf.Sqrt((px - nx) * (px - nx) + (py - ny) * (py - ny));
