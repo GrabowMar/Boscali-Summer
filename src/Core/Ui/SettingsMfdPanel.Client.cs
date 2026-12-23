@@ -490,7 +490,7 @@ internal sealed partial class SettingsMfdPanel
         saveButton = actions.Controls[0];
         AvTip.Set(actions.Controls[1].Rect, "Check the saves folder for changes.");
         autoButton = flow.Buttons(new AvControl.Spec(AutosaveLabel(), CycleAutosave, AvButtonStyle.Default, AvIcon.Clock)).Controls[0];
-        AvTip.Set(autoButton.Rect, "Saves the battle by itself, keeping the newest 6 autosaves of each mission. Click to change: 5, 10, 20 minutes or off.");
+        AvTip.Set(autoButton.Rect, "Saves the battle by itself, keeping the newest 6 of each mission. It waits until you land, open the map or pause, at most half that time. Click: 5, 10, 20 minutes or off.");
         feedback = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
         status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
 

@@ -43,7 +43,7 @@ internal sealed class CoreSettings
         MiscMenuKey = config.Bind("Keys", "MiscMenuKey", KeyCode.F7,
             "Toggle the standalone MISC (ARES / EXTRAS) window, including when the tactical map extension (AVIONICS) is turned off. None disables the shortcut.");
         AutosaveMinutes = config.Bind("Saves", "AutosaveMinutes", 5, new ConfigDescription(
-            "Save a running single-player battle every this many minutes of game time, keeping the newest 6 autosaves of each mission. 0 turns it off.",
+            "Save a running single-player battle every this many minutes of game time, keeping the newest 6 autosaves of each mission. In flight it waits for you to land, open the map or pause, up to half an interval. 0 turns it off.",
             new AcceptableValueRange<int>(0, 60)));
     }
 
