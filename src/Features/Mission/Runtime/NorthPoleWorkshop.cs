@@ -304,7 +304,7 @@ internal static partial class NorthPoleWorkshop
         b.Box(lintel, new Vector3(DoorHalfWidth * 2f, Height - DoorHeight, .6f), Mats.Timber);
         Solid(lintel, new Vector3(DoorHalfWidth * 2f, Height - DoorHeight, .6f));
 
-        // The portrait: a cut-out Santa over a dark red ground in a gold frame, lit from below in red.
+        // The portrait: a cut-out Santa over a dark red ground in a gold frame, lit from below like any picture in a house.
         const float w = 4.3f, h = 5.6f, y = 13f;
         float face = Gate - .31f;
         b.Box(new Vector3(0f, y, face - .02f), new Vector3(w + .3f, h + .3f, .04f), Mats.Backdrop);
@@ -322,7 +322,7 @@ internal static partial class NorthPoleWorkshop
         MeshRenderer art = portrait.GetComponent<MeshRenderer>();
         art.sharedMaterial = Portrait();
         art.shadowCastingMode = ShadowCastingMode.Off;
-        Spot(new Vector3(0f, 3.2f, Gate - 9f), new Vector3(0f, y, Gate), 30f, 38f, 300f, new Color(1f, .2f, .14f));
+        Spot(new Vector3(0f, 3.2f, Gate - 9f), new Vector3(0f, y, Gate), 30f, 38f, 140f, new Color(1f, .82f, .6f));
 
         b.Box(new Vector3(0f, DoorHeight - .62f, Gate - .36f), new Vector3(11f, 1.15f, .05f), Mats.Cloth);
         Sign("HE SEES YOU WORKING", new Vector3(0f, DoorHeight - .64f, Gate - .4f), 0f, .62f, new Color(.95f, .9f, .78f), 10.5f);

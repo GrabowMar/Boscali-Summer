@@ -253,6 +253,11 @@ internal static class GroundCheckObstaclesLobotomyPatch
             if (UnitLobotomyRuntime.IsPossessedFast(__instance.persistentID))
                 return true;
 
+            // A moved vehicle is vanilla's: no autonomous repath, but it still reads its obstacles. Base-game
+            // prefabs hold at the commanded place, so the order itself does not end on arrival.
+            if (GroundLobotomyState.ReadCommandedDestination(__instance))
+                return true;
+
             if (!GroundControlBridge.TryGetControl(__instance.persistentID, out GroundUnitControlEntry entry) ||
                 (entry.Flags & GroundLobotomyFlags.ManagedByWar) == 0)
                 return true;

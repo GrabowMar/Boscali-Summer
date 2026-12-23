@@ -41,7 +41,7 @@ internal sealed partial class SkywellService
             receiver.disabled || tanker == receiver || tanker.NetworkHQ == null || tanker.NetworkHQ != receiver.NetworkHQ)
             return "SKYWELL UNAVAILABLE";
         if (SkywellBoard.KitStation(receiver) != null) return "SKYWELL CARRIER CANNOT DOCK";
-        if (receiver.radarAlt < SkywellZone.DeployAltitude) return $"CLIMB ABOVE {SkywellZone.DeployAltitude:0} M AGL";
+        if (receiver.radarAlt < SkywellZone.DeployAltitude) return "CLIMB ABOVE " + UnitConverter.AltitudeReading(SkywellZone.DeployAltitude) + " AGL";
 
         Kit kit = KitOf(tanker);
         float now = Time.timeSinceLevelLoad;

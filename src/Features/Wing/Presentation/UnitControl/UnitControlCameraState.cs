@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.Wing.Domain.UnitControl;
 
@@ -23,6 +24,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         private const float AimMaxDistanceMeters = 45000f;
         private const float BridgeNearClip = 0.20f;
         private const float OpticNearClip = 0.25f;
+        // Trees are drawn as groves some 50 m across: one whose middle is this near the line of sight may fill the view.
+        private const float GroveRadius = 25f;
 
         private static readonly float[] GroundSightPowers = { 2f, 4f, 8f, 12f };
         private static readonly float[] ShipSightPowers = { 2f, 4f, 8f, 16f };
@@ -56,6 +59,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         }
 
         private readonly RaycastHit[] sphereHits = new RaycastHit[16];
+        private readonly float[] trees = new float[96 * 3];
         private readonly List<Renderer> scratchRenderers = new List<Renderer>(64);
         private readonly List<CachedUnitRenderer> unitRenderers = new List<CachedUnitRenderer>(64);
         private readonly List<CachedUnitRenderer> hiddenRenderers = new List<CachedUnitRenderer>(32);
@@ -247,7 +251,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                     ? Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg
                     : 0f;
                 lookYawDeg = Scalar.Wrap360(unitHeading);
-                lookPitchDeg = kind == SurfaceUnitKind.Ship ? -12f : -15f;
+                lookPitchDeg = UnitCameraFraming.DefaultOrbitPitchDeg(kind, unitRadius);
                 smoothedYawDeg = lookYawDeg;
                 smoothedPitchDeg = lookPitchDeg;
                 activeFovCurrent = defaultExternalFov;
@@ -859,7 +863,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             }
             else
             {
-                targetPitchDeg = kind == SurfaceUnitKind.Ship || r > 10f ? -12f : -15f;
+                targetPitchDeg = UnitCameraFraming.DefaultOrbitPitchDeg(kind, r);
                 float dist = UnitCameraFraming.BaseOrbitDistance(kind, r);
                 float pivotH = UnitCameraFraming.BaseOrbitPivotHeight(kind, h, rideH, len);
                 Quaternion rot = Quaternion.Euler(-targetPitchDeg, targetYawDeg, 0f);
@@ -1007,7 +1011,68 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             float targetFov = Mathf.Clamp(defaultExternalFov + speedFovBoost, 35f, 100f);
             activeFovCurrent = Mathf.Lerp(activeFovCurrent, targetFov, 1f - Mathf.Exp(-8f * dt));
 
+            SeeThroughTrees(cam, camPos, safeDist);
             ApplyCameraTransform(cam, camPos, rot, activeFovCurrent);
+        }
+
+        /// <summary>
+        /// Trees have no colliders, so the boom cannot dodge them: where a grove stands between the lens and the vehicle, what
+        /// is right in front of the lens is not drawn, or the view goes black among the crowns.
+        /// </summary>
+        private void SeeThroughTrees(CameraStateManager cam, Vector3 camPos, float boom)
+        {
+            if (cam.mainCamera == null) return;
+            float near = savedNearClip > 0.05f ? savedNearClip : DefaultNearClipFallback;
+            if (GroveInTheWay(camPos, smoothedPivotWorld) && Physics.Raycast(camPos, Vector3.down, out RaycastHit ground, 40f,
+                    PhysicsLayers.StaticsMask | PhysicsLayers.DefaultMask, QueryTriggerInteraction.Ignore))
+                near = Mathf.Max(near, UnitCameraFraming.WoodlandNearClip(boom, unitLength * 0.5f, ground.distance,
+                    -smoothedPitchDeg, activeFovCurrent * 0.5f));
+            cam.mainCamera.nearClipPlane = near;
+        }
+
+        // The same for the sight and the binoculars, whose eye sits among the crowns: cut the leaves, never anything solid.
+        private void SeeThroughTreesFromEye(CameraStateManager cam, Vector3 eye, Quaternion rot, float plainNear)
+        {
+            if (cam.mainCamera == null) return;
+            float near = plainNear;
+            if (GroveInTheWay(eye, eye + rot * Vector3.forward * UnitCameraFraming.SightCutMetres))
+            {
+                float half = activeFovCurrent * 0.5f;
+                near = Mathf.Max(near, UnitCameraFraming.SightNearClip(SolidAlong(eye, rot * Vector3.forward),
+                    SolidAlong(eye, rot * Quaternion.Euler(half, 0f, 0f) * Vector3.forward), half));
+            }
+            cam.mainCamera.nearClipPlane = near;
+        }
+
+        // Metres to the nearest solid thing that is not the unit itself, within the deepest cut.
+        private float SolidAlong(Vector3 eye, Vector3 dir)
+        {
+            float best = UnitCameraFraming.SightCutMetres * 2f;
+            int hits = Physics.RaycastNonAlloc(eye, dir, sphereHits, best,
+                PhysicsLayers.StaticsMask | PhysicsLayers.DefaultMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits; i++)
+            {
+                Collider col = sphereHits[i].collider;
+                if (col != null && !IsDescendantOf(col.transform, controlledUnit.transform) && sphereHits[i].distance < best)
+                    best = sphereHits[i].distance;
+            }
+            return best;
+        }
+
+        private bool GroveInTheWay(Vector3 eye, Vector3 pivot)
+        {
+            if (!ForestIndex.SharedCurrent) return false;
+            GlobalPosition a = eye.ToGlobalPosition(), b = pivot.ToGlobalPosition();
+            float dx = b.x - a.x, dz = b.z - a.z, length2 = Mathf.Max(dx * dx + dz * dz, 0.01f);
+            int count = ForestIndex.Shared.CopyNear((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f, Mathf.Sqrt(length2) * 0.5f + GroveRadius, trees);
+            for (int i = 0; i < count; i++)
+            {
+                float tx = trees[i * 3] - a.x, tz = trees[i * 3 + 2] - a.z;
+                float t = Mathf.Clamp01((tx * dx + tz * dz) / length2);
+                float ox = tx - dx * t, oz = tz - dz * t;
+                if (ox * ox + oz * oz < GroveRadius * GroveRadius) return true;
+            }
+            return false;
         }
 
         private void UpdateOpticCamera(CameraStateManager cam, float dt)
@@ -1019,6 +1084,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             activeFovCurrent = opticFovCurrent;
 
             Quaternion rot = Quaternion.Euler(-smoothedPitchDeg, smoothedYawDeg, 0f);
+            SeeThroughTreesFromEye(cam, opticPos, rot, OpticNearClip);
             ApplyCameraTransform(cam, opticPos, rot, activeFovCurrent);
         }
 
@@ -1055,6 +1121,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             activeFovCurrent = binocularFovCurrent;
 
             Quaternion rot = Quaternion.Euler(-smoothedPitchDeg, smoothedYawDeg, 0f);
+            SeeThroughTreesFromEye(cam, eyePos, rot, savedNearClip > 0.05f ? savedNearClip : DefaultNearClipFallback);
             ApplyCameraTransform(cam, eyePos, rot, activeFovCurrent);
         }
 

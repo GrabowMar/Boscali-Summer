@@ -1001,21 +1001,16 @@ internal sealed class Rh68WeaponBays : MonoBehaviour
             Rh68Control.Say(open ? "ALPHA-STRIKE BAYS: DEPLOYING ALL 4 ZONES" : "WEAPON BAYS: SEALING FLUSH STEALTH");
     }
 
-    internal void ApplyRemoteAlphaStrike(bool open) => AlphaStrikeHold = open;
+    internal bool CanOpenHatch => Rh68WeaponBaysState.CanOpenCockpitHatch(propulsion != null && propulsion.OnGround,
+        propulsion != null ? propulsion.RotorRpmRatio : 0f, aircraft != null ? aircraft.speed : 0f);
 
     internal void SetHatchRequested(bool open, bool announce = true)
     {
-        if (open)
+        if (open && !CanOpenHatch)
         {
-            bool onGround = propulsion != null && propulsion.OnGround;
-            float rpm = propulsion != null ? propulsion.RotorRpmRatio : 0f;
-            float spd = aircraft != null ? aircraft.speed : 0f;
-            if (!Rh68WeaponBaysState.CanOpenCockpitHatch(onGround, rpm, spd))
-            {
-                if (announce && GameManager.IsLocalAircraft(aircraft))
-                    Rh68Control.Say("XVS HATCH BLOCKED: GROUND & ROTORS STOPPED ONLY");
-                return;
-            }
+            if (announce && GameManager.IsLocalAircraft(aircraft))
+                Rh68Control.Say("XVS HATCH BLOCKED: GROUND & ROTORS STOPPED ONLY");
+            return;
         }
         if (HatchRequested == open) return;
         HatchRequested = open;
@@ -1023,7 +1018,14 @@ internal sealed class Rh68WeaponBays : MonoBehaviour
             Rh68Control.Say(open ? "XVS-4K SEGMENTED CANOPY: UNLOCKING 6 PLATES" : "XVS-4K SEGMENTED CANOPY: SEALED FLUSH");
     }
 
-    internal void ApplyRemoteHatch(bool open) => HatchRequested = open;
+    // The host's answer, past the hatch rule it has already applied.
+    internal void ApplyRemoteHatch(bool open)
+    {
+        if (HatchRequested == open) return;
+        HatchRequested = open;
+        if (GameManager.IsLocalAircraft(aircraft))
+            Rh68Control.Say(open ? "XVS-4K SEGMENTED CANOPY: UNLOCKING 6 PLATES" : "XVS-4K SEGMENTED CANOPY: SEALED FLUSH");
+    }
 
     internal void NotifyZoneFired(int zoneIndex, float holdSeconds = PostFireHoldSeconds)
     {
@@ -1084,7 +1086,8 @@ internal sealed class Rh68WeaponBays : MonoBehaviour
 
         state.Step(
             dt,
-            aircraft.speed,
+            // The AI attacks at full throttle, past every door limit: with the limits applied it never fired.
+            aircraft.Player == null ? 0f : aircraft.speed,
             HullIntact,
             NoseIntact,
             wantFlank,

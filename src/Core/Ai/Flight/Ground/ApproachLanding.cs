@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui;
 
@@ -344,7 +345,7 @@ internal sealed class LandingSession
 
         hoverTargetHeight = padLanding ? 45f : 10f;
         phase = padLanding ? LandingPhase.PadApproach : OpeningPhase();
-        message = padLanding ? "Autopilot: landing at " + airbase.name : "Autopilot: " + runwayUsage.GetName();
+        message = padLanding ? "Autopilot: landing at " + MfdAirbaseFormatter.Format(airbase) : "Autopilot: " + runwayUsage.GetName();
         return true;
     }
 

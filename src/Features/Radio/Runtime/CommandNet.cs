@@ -89,9 +89,9 @@ internal sealed class CommandNet
         if ((at.x - x) * (at.x - x) + (at.z - z) * (at.z - z) <= InsertionRange * InsertionRange) insertion = true;
     }
 
-    private void SiegeEventRaised(UrbanSiegeEventKind kind, string zoneName, int remaining)
+    private void SiegeEventRaised(UrbanSiegeEventKind kind, string zoneName, int remaining, FactionHQ defender)
     {
-        if (radio == null || player == null) return;
+        if (radio == null || player == null || player.NetworkHQ == null) return;
         int idx = (int)kind;
         if (idx < 0 || idx >= siegeCooldowns.Length) return;
         if (radio.Now < siegeCooldowns[idx]) return;
@@ -101,40 +101,46 @@ internal sealed class CommandNet
         ChatterSpeaker speaker;
         string line;
         ChatterPriority prio = ChatterPriority.Status;
+        bool ours = defender == player.NetworkHQ; // our own strongpoints: the same news is bad news
         switch (kind)
         {
             case UrbanSiegeEventKind.FloorHeld:
                 speaker = radio.Station(ChatterNet.Command, "GROUND CONTROL");
                 speaker.Character = "ground";
-                line = $"Ground advance stalled at {zone}. {remaining} enemy rooftop {(remaining == 1 ? "strongpoint holds" : "strongpoints hold")} the sector.";
+                line = ours
+                    ? $"Enemy ground advance stalled at {zone}. {remaining} of our rooftop {(remaining == 1 ? "strongpoint holds" : "strongpoints hold")} the sector."
+                    : $"Our ground advance is stalled at {zone}. {remaining} enemy rooftop {(remaining == 1 ? "strongpoint holds" : "strongpoints hold")} the sector.";
                 prio = ChatterPriority.Tactical;
                 break;
             case UrbanSiegeEventKind.StrongpointCollapsed:
                 speaker = radio.Station(ChatterNet.Command, "COMMAND");
-                line = remaining > 0
-                    ? $"Good hit on {zone} strongpoint. {remaining} {(remaining == 1 ? "strongpoint" : "strongpoints")} still standing."
-                    : $"Last strongpoint down in {zone}.";
+                line = ours
+                    ? remaining > 0 ? $"We lost a strongpoint in {zone}. {remaining} of ours still standing." : $"Our last strongpoint in {zone} is down."
+                    : remaining > 0
+                        ? $"Good hit on {zone} strongpoint. {remaining} enemy {(remaining == 1 ? "strongpoint" : "strongpoints")} still standing."
+                        : $"Last enemy strongpoint down in {zone}.";
                 break;
             case UrbanSiegeEventKind.BreachStarted:
-                speaker = radio.Station(ChatterNet.Command, "DROP LEAD");
-                speaker.Character = "paratrooper";
-                line = $"Assault team on the roof at {zone}. Breaching enemy strongpoint.";
+                speaker = radio.Station(ChatterNet.Command, ours ? "GROUND CONTROL" : "DROP LEAD");
+                speaker.Character = ours ? "ground" : "paratrooper";
+                line = ours ? $"Enemy assault team on our roof at {zone}." : $"Assault team on the roof at {zone}. Breaching enemy strongpoint.";
                 prio = ChatterPriority.Tactical;
                 break;
             case UrbanSiegeEventKind.BreachCleared:
-                speaker = radio.Station(ChatterNet.Command, "DROP LEAD");
-                speaker.Character = "paratrooper";
-                line = $"Strongpoint in {zone} cleared intact.";
+                speaker = radio.Station(ChatterNet.Command, ours ? "GROUND CONTROL" : "DROP LEAD");
+                speaker.Character = ours ? "ground" : "paratrooper";
+                line = ours ? $"The enemy took our strongpoint in {zone}." : $"Enemy strongpoint in {zone} cleared intact.";
                 break;
             case UrbanSiegeEventKind.StrongpointSurrendered:
                 speaker = radio.Station(ChatterNet.Command, "GROUND CONTROL");
                 speaker.Character = "ground";
-                line = $"Isolated garrison in {zone} has surrendered to advancing armor.";
+                line = ours ? $"Our cut-off garrison in {zone} has surrendered." : $"Isolated enemy garrison in {zone} has surrendered to our armor.";
                 break;
             case UrbanSiegeEventKind.CityCleared:
                 speaker = radio.Station(ChatterNet.Command, "GROUND CONTROL");
                 speaker.Character = "ground";
-                line = $"All urban strongpoints neutralized in {zone}. Sector open for capture.";
+                line = ours ? $"All our strongpoints in {zone} are gone. The enemy can take it."
+                    : $"All enemy strongpoints neutralized in {zone}. Sector open for capture.";
                 prio = ChatterPriority.Tactical;
                 break;
             default:

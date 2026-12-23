@@ -20,6 +20,7 @@ internal sealed class CockpitSeatControls : MonoBehaviour
     [SerializeField] internal bool shadedSuit;
     [SerializeField] internal bool hasAuthoredBody;
     [SerializeField] internal bool openAir; // no canopy to close, no gear lever and no warning computer
+    [SerializeField] internal bool centreStick; // stick between the knees: the body sits as in the game's own seats
     [SerializeField] internal MeshRenderer[] cabinControls;
     private int[] cabinLayers;
 
@@ -175,7 +176,7 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         inputs = aircraft.GetInputs();
         cockpit = aircraft.cockpit != null ? aircraft.cockpit.transform : aircraft.transform;
         rig.SetFrame(cockpit);
-        if (seat != null) rig.FitSeat(boundEye, true, seat.stickElbow, seat.shadedSuit, seat.bodySetback);
+        if (seat != null) rig.FitSeat(boundEye, !seat.centreStick, seat.stickElbow, seat.shadedSuit, seat.bodySetback);
         else rig.FitSeat(boundEye, false);
         if (seat != null && seat.ankleRest != Vector3.zero)
             rig.FitPedals(boundEye, seat.seatOffset, seat.kneeRest, seat.ankleRest);

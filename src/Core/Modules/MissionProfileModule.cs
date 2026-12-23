@@ -13,7 +13,10 @@ internal sealed class MissionProfileModule : FeatureModule
         .. AiPilotPatches.PatchTypes,
         typeof(MapLoadPatch),
         typeof(UnitReportKilledPatch),
-        typeof(SandboxAirframe.InventoryReturn)
+        typeof(SandboxAirframe.InventoryReturn),
+        typeof(Core.Ui.PauseSaveButtonPatch),
+        typeof(Core.Ui.QuitUnsavedPatch),
+        typeof(Core.Ui.RestartUnsavedPatch),
     ];
 
     public override void Install(ModuleContext ctx)

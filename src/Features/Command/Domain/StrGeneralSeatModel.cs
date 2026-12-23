@@ -305,13 +305,14 @@ internal static class StrGeneralSeatModel
         _ => "HOLD",
     };
 
-    public static string PostureShort(WarPosture posture) => posture switch
+    /// <summary>A front's strength in words. No units count below zero; a trench under 5 % is not worth a word.</summary>
+    public static string FrontForces(int groups, int units, int trenchPercent)
     {
-        WarPosture.Advance => "ADVANCE",
-        WarPosture.Breakthrough => "BREAKTHRU",
-        WarPosture.FallBack => "FALL BACK",
-        _ => "HOLD",
-    };
+        string text = groups <= 0 ? "NO GROUPS" : groups.ToString(CultureInfo.InvariantCulture) + (groups == 1 ? " GROUP" : " GROUPS");
+        if (units > 0) text += " · " + units.ToString(CultureInfo.InvariantCulture) + (units == 1 ? " UNIT" : " UNITS");
+        if (trenchPercent >= 5) text += " · DUG IN " + trenchPercent.ToString(CultureInfo.InvariantCulture) + "%";
+        return text;
+    }
 
     public static string GroupTemplateLabel(WarGroupTemplate t) => t switch
     {

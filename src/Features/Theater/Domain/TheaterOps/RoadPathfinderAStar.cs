@@ -18,6 +18,11 @@ internal sealed class RoadGraphCsr
     public readonly int[] EdgeTo;
     public readonly float[] EdgeLength;
     public readonly bool AdmissibleHeuristic;
+    /// <summary>Which island of joined roads each node is on; null when some road does not also lead back, so that being on
+    /// the same island would not mean there is a route.</summary>
+    public readonly int[] Island;
+    /// <summary>Each island's nodes, in index order.</summary>
+    public readonly int[][] IslandNodes;
 
     public RoadGraphCsr(
         int nodeCount,
@@ -38,6 +43,57 @@ internal sealed class RoadGraphCsr
         EdgeLength = edgeLength ?? Array.Empty<float>();
         EdgeCount = EdgeTo.Length;
         AdmissibleHeuristic = admissibleHeuristic;
+        Island = FindIslands(out IslandNodes);
+    }
+
+    // The same edges FindPath follows.
+    private bool Usable(int edge) =>
+        (uint)EdgeTo[edge] < (uint)NodeCount && EdgeLength[edge] >= 0f && float.IsFinite(EdgeLength[edge]);
+
+    private bool Leads(int from, int to)
+    {
+        for (int e = EdgeOffset[from]; e < EdgeOffset[from + 1]; e++)
+            if (EdgeTo[e] == to && Usable(e)) return true;
+        return false;
+    }
+
+    private int[] FindIslands(out int[][] nodes)
+    {
+        nodes = null;
+        if (EdgeOffset.Length <= NodeCount) return null;
+        for (int u = 0; u < NodeCount; u++)
+            for (int e = EdgeOffset[u]; e < EdgeOffset[u + 1]; e++)
+                if (Usable(e) && !Leads(EdgeTo[e], u)) return null;
+
+        var island = new int[NodeCount];
+        for (int i = 0; i < NodeCount; i++) island[i] = -1;
+        var open = new Stack<int>();
+        var sizes = new List<int>();
+        for (int first = 0; first < NodeCount; first++)
+        {
+            if (island[first] >= 0) continue;
+            int size = 0;
+            island[first] = sizes.Count;
+            open.Push(first);
+            while (open.Count > 0)
+            {
+                int u = open.Pop();
+                size++;
+                for (int e = EdgeOffset[u]; e < EdgeOffset[u + 1]; e++)
+                {
+                    if (!Usable(e) || island[EdgeTo[e]] >= 0) continue;
+                    island[EdgeTo[e]] = sizes.Count;
+                    open.Push(EdgeTo[e]);
+                }
+            }
+            sizes.Add(size);
+        }
+
+        nodes = new int[sizes.Count][];
+        for (int i = 0; i < nodes.Length; i++) nodes[i] = new int[sizes[i]];
+        var filled = new int[sizes.Count];
+        for (int u = 0; u < NodeCount; u++) nodes[island[u]][filled[island[u]]++] = u;
+        return island;
     }
 
     public static bool ComputeAdmissible(
@@ -240,6 +296,22 @@ internal sealed class RoadPathfinderAStar
         for (int i = 0; i < graph.NodeCount; i++)
         {
             if (closedGen[i] != generation) continue;
+            float d = Heuristic(graph.X[i], graph.Y[i], graph.Z[i], graph.X[toIdx], graph.Y[toIdx], graph.Z[toIdx]);
+            if (d >= best) continue;
+            best = d;
+            nearest = i;
+        }
+        return nearest;
+    }
+
+    /// <summary>The node of an island nearest to this one: what <see cref="NearestReached"/> says after a search from that
+    /// island has found no way, without running the search.</summary>
+    public static int Nearest(RoadGraphCsr graph, int[] nodes, int toIdx)
+    {
+        int nearest = -1;
+        float best = float.MaxValue;
+        foreach (int i in nodes)
+        {
             float d = Heuristic(graph.X[i], graph.Y[i], graph.Z[i], graph.X[toIdx], graph.Y[toIdx], graph.Z[toIdx]);
             if (d >= best) continue;
             best = d;

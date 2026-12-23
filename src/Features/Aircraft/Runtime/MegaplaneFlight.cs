@@ -13,7 +13,7 @@ internal sealed class MegaplaneFlight : MonoBehaviour
 
     private const float MaxBank = 32f, MaxClimb = 22f;
     private const float RollRate = 8f, RollAccel = 8f, ClimbRamp = 3f;
-    private const float SpeedGain = .28f, Accel = 2.4f, Decel = 1.2f;
+    private const float SpeedGain = .28f, Accel = 2.4f, Decel = 1.2f, RollDecel = 3f;
     private const float VertGain = .9f, VertAccel = 3f, SideGain = 1f, LateralAccel = 7f;
     private const float AttitudeKp = 1.1f, AttitudeKd = 2.1f;
     private const float RudderRate = 2.5f, EnergyTrade = .5f;
@@ -204,10 +204,14 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         // Trade height for speed in the target itself: an added acceleration would just be cancelled by the speed loop.
         float speed = Mathf.Lerp(minSpeed, Mathf.Max(topSpeed, minSpeed), Mathf.Clamp01(input.throttle));
         speed = Mathf.Clamp(speed - EnergyTrade * climb, minSpeed, Mathf.Max(MaxSpeed, minSpeed));
+        // Down on its wheels with the throttle closed it brakes to a stop: this model never reads the wheel brakes,
+        // and its speed floor kept it rolling off the end of the runway.
+        bool rolling = aircraft.NetworkgearDeployed && aircraft.radarAlt < 1f && input.throttle < .05f;
+        if (rolling) { speed = 0f; climb = 0f; altitude = aircraft.GlobalPosition().y; }
         Vector3 flat = Quaternion.Euler(0, heading, 0) * Vector3.forward;
         Vector3 error = flat * speed + Vector3.up * climb - v;
 
-        float along = Mathf.Clamp(Vector3.Dot(error, flat) * SpeedGain, -Decel, Accel * Mathf.Max(Thrust, .2f));
+        float along = Mathf.Clamp(Vector3.Dot(error, flat) * SpeedGain, rolling ? -RollDecel : -Decel, Accel * Mathf.Max(Thrust, .2f));
         float up = Mathf.Clamp(error.y * VertGain, -VertAccel, VertAccel);
         Vector3 side = error - flat * Vector3.Dot(error, flat) - Vector3.up * error.y;
         Vector3 accel = flat * along + Vector3.up * up + Vector3.ClampMagnitude(side * SideGain, LateralAccel);
@@ -217,7 +221,8 @@ internal sealed class MegaplaneFlight : MonoBehaviour
         float porpoise = (1f - pitchAuth) * 7f * Mathf.Sin(Time.time * 2f * Mathf.PI * .07f);
         float slip = (1f - yawAuth) * 9f * Sway(71f) + asymThrust * 4f;
         float pitch = -Mathf.Asin(Mathf.Clamp(v.y / Mathf.Max(v.magnitude, 1f), -1f, 1f)) * Mathf.Rad2Deg - Mathf.Lerp(1f, 5f, slow) + porpoise;
-        Steer(pitch - noseLift * AssistPitch + Sway(0f) * .3f, heading + slip, bank + Sway(7f) * .6f, AttitudeKp, AttitudeKd);
+        if (rolling) Steer(0f, heading, 0f, AttitudeKp, AttitudeKd);
+        else Steer(pitch - noseLift * AssistPitch + Sway(0f) * .3f, heading + slip, bank + Sway(7f) * .6f, AttitudeKp, AttitudeKd);
     }
 
     private void Crash(float dt, float wingL, float wingR, float flatSpeed)

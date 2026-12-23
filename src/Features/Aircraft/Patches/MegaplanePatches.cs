@@ -832,12 +832,25 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurretChooseTarget;
         private static bool Prepare() => TargetMethod() != null;
 
+        internal static bool Searching { get; private set; }
+
         private static void Prefix(Turret __instance, bool __0, List<Unit> ___potentialTargets)
         {
-            if (!__0 || !MegaplaneTemplate.Is(__instance.GetAttachedUnit())) return;
+            Searching = MegaplaneTemplate.Is(__instance.GetAttachedUnit());
+            if (!__0 || !Searching) return;
             try { MegaplaneAutoAim.InjectPriorityTargets(__instance, ___potentialTargets); }
             catch (Exception e) { PatchGuard.Report("Megaplane.TurretSearch", e); }
         }
+
+        private static void Finalizer() => Searching = false;
+    }
+
+    // A turret's pick is broadcast at once on a listen host and replaced the joined pilot's selected targets, which the
+    // bay and fire control read.
+    [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.SetTargetList))]
+    internal static class MegaplaneKeepSelectionPatch
+    {
+        private static bool Prefix() => !MegaplaneTurretSearchPatch.Searching;
     }
 
     // Coordinated multi-turret target spreading and priority ranking across Groza auto-aiming turrets.

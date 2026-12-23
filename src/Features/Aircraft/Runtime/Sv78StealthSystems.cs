@@ -10,7 +10,7 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 
 /// <summary>
 /// Near-future stealth special-operations avionics suite for SV-78 Â«ShearwaterÂ»:
-///  1. DAIRCM: Dual-head Quantum Cascade Laser (AN/AAQ-45 / CIRCM) blinding inbound IR seekers via Unit.onRegisterMissile
+///  1. DAIRCM: Dual-head Quantum Cascade Laser (AN/AAQ-45 / CIRCM) blinding the inbound IR seekers on the warning list
 ///  2. DRFM-ACS: Active phase cancellation stealth (dynamic Unit.ModifyRCS) & coherent RadarJammer ghosting
 ///  3. Q-Rotor: Active acoustic flap quiet-hover mode (attenuates rotor/engine AudioSources & IR intensity)
 ///  4. AURA-1 Adaptive IR Shelf Suppression: dynamically scales the engine nozzles' IR output
@@ -19,12 +19,11 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 internal sealed class Sv78StealthSystems : MonoBehaviour
 {
     private const float ScanIntervalSeconds = 0.20f;
-    private const float TfrLookaheadM = 220f;
 
     private static readonly string[] EmconLabels = { "PASSIVE LO", "DRFM CANCEL", "DRFM GHOST" };
 
     private readonly Sv78StealthSuiteState state = new Sv78StealthSuiteState();
-    private readonly List<Missile> trackedMissiles = new List<Missile>(8);
+    private readonly HashSet<int> blinded = new HashSet<int>();
     private readonly Dictionary<int, float> laseTimers = new Dictionary<int, float>(8);
 
     [SerializeField] private Aircraft aircraft;
@@ -43,7 +42,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
     private float baseTurbineVolume, baseFlightVolume;
     private float appliedRcsDelta;
     private float nextLzScanTime;
-    private float nextGhostJamPulse;
     private int irDefeatedCount;
 
     internal Sv78EmconMode RequestedEmcon => state.RequestedEmcon;
@@ -108,38 +106,11 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         if (qclMaterial != null) Destroy(qclMaterial);
     }
 
-    private void OnEnable()
-    {
-        if (aircraft != null)
-        {
-            aircraft.onRegisterMissile += OnMissileRegistered;
-            aircraft.onDeregisterMissile += OnMissileDeregistered;
-        }
-    }
-
     private void OnDisable()
     {
-        if (aircraft != null)
-        {
-            aircraft.onRegisterMissile -= OnMissileRegistered;
-            aircraft.onDeregisterMissile -= OnMissileDeregistered;
-        }
         if (qclBeam != null) qclBeam.enabled = false;
-        trackedMissiles.Clear();
+        blinded.Clear();
         laseTimers.Clear();
-    }
-
-    private void OnMissileRegistered(Missile missile)
-    {
-        if (missile == null || trackedMissiles.Contains(missile)) return;
-        trackedMissiles.Add(missile);
-    }
-
-    private void OnMissileDeregistered(Missile missile)
-    {
-        if (missile == null) return;
-        trackedMissiles.Remove(missile);
-        laseTimers.Remove(missile.GetInstanceID());
     }
 
     internal void SetEmconMode(Sv78EmconMode mode, bool announce = true)
@@ -150,8 +121,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
             Sv78Control.Say("SV-78 EMCON: " + EmconLabel(mode));
     }
 
-    internal void ApplyRemoteEmcon(Sv78EmconMode mode) => state.SetEmcon(mode);
-
     internal void SetQuietRotor(bool on, bool announce = true)
     {
         if (state.QuietRotorEnabled == on) return;
@@ -160,8 +129,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
             Sv78Control.Say(on ? "Q-ROTOR ACOUSTIC CANCELLATION: ENGAGED" : "Q-ROTOR: STANDARD RPM");
     }
 
-    internal void ApplyRemoteQuietRotor(bool on) => state.SetQuietRotor(on);
-
     internal void SetTfrNoe(bool on, bool announce = true)
     {
         if (state.TfrNoeEnabled == on) return;
@@ -169,8 +136,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         if (announce && GameManager.IsLocalAircraft(aircraft))
             Sv78Control.Say(on ? "DVEPS TFR: 35M NAP-OF-EARTH HOLD ON" : "DVEPS TFR: OFF");
     }
-
-    internal void ApplyRemoteTfrNoe(bool on) => state.SetTfrNoe(on);
 
     private void FixedUpdate()
     {
@@ -181,7 +146,7 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         bool doorsOpen = ops != null && ops.DoorsOpen;
         bool gearDown = aircraft.gearDeployed || aircraft.gearState == LandingGear.GearState.LockedExtended;
 
-        Missile activeIrThreat = FindNearestIrThreat(out float threatDist);
+        Missile activeIrThreat = IrThreats.Nearest(aircraft, transform.position, Sv78StealthSuiteState.DaircmRangeM, blinded, out float threatDist);
         state.Step(dt, stowed, doorsOpen, gearDown, activeIrThreat != null, powered);
 
         ApplyLiveRcs();
@@ -229,47 +194,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         if (turbofan != null) turbofan.turbineAudioVolume = baseTurbineVolume * volScale;
     }
 
-    private Missile FindNearestIrThreat(out float bestDist)
-    {
-        bestDist = Sv78StealthSuiteState.DaircmRangeM;
-        Missile best = null;
-        Vector3 myPos = transform.position;
-        for (int i = trackedMissiles.Count - 1; i >= 0; i--)
-        {
-            Missile m = trackedMissiles[i];
-            if (m == null || m.disabled || !m.gameObject.activeInHierarchy)
-            {
-                trackedMissiles.RemoveAt(i);
-                continue;
-            }
-            if (!IsIrSeekerMissile(m, out _)) continue;
-            float dist = Vector3.Distance(myPos, m.transform.position);
-            if (dist < bestDist)
-            {
-                bestDist = dist;
-                best = m;
-            }
-        }
-        return best;
-    }
-
-    private static bool IsIrSeekerMissile(Missile m, out IRSeeker irSeeker)
-    {
-        irSeeker = null;
-        if (m == null) return false;
-        if (GameRefs.NativeCore.MissileSeekerField != null)
-        {
-            object raw = GameRefs.NativeCore.MissileSeekerField.GetValue(m);
-            if (raw is IRSeeker found)
-            {
-                irSeeker = found;
-                return true;
-            }
-        }
-        string seekerType = m.GetSeekerType();
-        return !string.IsNullOrEmpty(seekerType) && seekerType.IndexOf("IR", StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-
     private void UpdateDaircmEngagement(Missile threat, float dist, float dt)
     {
         if (!state.DaircmLasing || threat == null)
@@ -307,7 +231,7 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
 
         try
         {
-            if (IsIrSeekerMissile(threat, out IRSeeker ir) && ir != null)
+            if (IrThreats.IsIrSeeker(threat, out IRSeeker ir) && ir != null)
             {
                 if (GameRefs.NativeCore.IrSeekerDazzleAmount != null)
                 {
@@ -325,7 +249,7 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
                     else
                         threat.SetTarget(null);
 
-                    trackedMissiles.Remove(threat);
+                    blinded.Add(id);
                     laseTimers.Remove(id);
                     irDefeatedCount++;
                     if (GameManager.IsLocalAircraft(aircraft))
@@ -335,7 +259,7 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
             else if (elapsed >= Sv78StealthSuiteState.DaircmLaseBreakSeconds)
             {
                 threat.SetTarget(null);
-                trackedMissiles.Remove(threat);
+                blinded.Add(id);
                 laseTimers.Remove(id);
                 irDefeatedCount++;
             }
@@ -349,8 +273,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
     private void UpdateDrfmGhostJammer(bool powered)
     {
         if (!powered || state.EffectiveEmcon != Sv78EmconMode.DrfmGhost || jammer == null) return;
-        if (Time.time < nextGhostJamPulse) return;
-        nextGhostJamPulse = Time.time + 0.65f;
         try
         {
             jammer.Fire();
@@ -387,20 +309,7 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         LzStatusText = Sv78StealthSuiteState.ClassifyLz(LzSurface, LzClearanceM, LzSlopeDeg);
 
         // 2) Forward lookahead contour scan for 35 m AGL Nap-of-Earth TFR
-        Vector3 horizFwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-        if (horizFwd.sqrMagnitude > 0.01f)
-        {
-            horizFwd.Normalize();
-            Vector3 probeTop = pos + horizFwd * Mathf.Clamp(aircraft.speed * 1.4f, 90f, TfrLookaheadM) + Vector3.up * 180f;
-            float groundY = Datum.LocalSeaY;
-            if (Physics.Raycast(probeTop, Vector3.down, out RaycastHit fHit, 420f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
-                groundY = Mathf.Max(groundY, fHit.point.y);
-            TerrainAheadClearanceM = pos.y - groundY;
-        }
-        else
-        {
-            TerrainAheadClearanceM = aircraft.radarAlt;
-        }
+        TerrainAheadClearanceM = TerrainAhead.Clearance(aircraft, pos);
     }
 
     private void BuildQclBeamRenderer()

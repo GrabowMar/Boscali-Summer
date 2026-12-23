@@ -36,11 +36,14 @@ internal enum DroneTacticalOrder : byte { TargetedAssault, DispersedAssault, Gro
 internal static class AircraftCapabilityState
 {
     public static Predicate<Aircraft> IsOrbitalSortie;
+    /// <summary>The key an airframe keeps for its own view (the CH-56's crane view): there the quick map opens only while it is held.</summary>
+    public static Func<Aircraft, KeyCode> OwnViewKey;
     public static Predicate<Aircraft> OrbitalCapableProvider { get; set; }
     public static Predicate<Aircraft> OrbitalBoosterFittedProvider { get; set; }
 
-    // The Palaglider, which no autopilot can fly: factories do not build it, factions do not stock it, wings do not hire it.
-    internal static bool PlayersOnly(UnitDefinition unit) => unit != null && unit.jsonKey == "BS_Palaglider";
+    // The Palaglider and the VX-77, which no autopilot can fly yet: factories do not build them, factions do not stock them
+    // (players buy them), wings do not hire them.
+    internal static bool PlayersOnly(UnitDefinition unit) => unit != null && (unit.jsonKey == "BS_Palaglider" || unit.jsonKey == "BS_VX77Stargazer");
 
     internal static class Skylark
     {
@@ -783,6 +786,7 @@ internal static class AircraftCapabilityState
     public static void ClearBindings()
     {
         IsOrbitalSortie = null;
+        OwnViewKey = null;
         OrbitalCapableProvider = null;
         OrbitalBoosterFittedProvider = null;
         Skylark.Unbind();

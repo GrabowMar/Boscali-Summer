@@ -1191,7 +1191,7 @@ internal sealed class KestrelVisuals : MonoBehaviour
     private const float StarboardFrom = SwivelTo, StarboardTo = 2.35f, PortFrom = StarboardTo, PortTo = 3f;
     private const float PropFrom = 2.8f, PropTo = 3.8f;
     private const float TailRun = 1.3f;
-    private const float PropRate = 3000f;
+    internal const float PropRate = 3000f;
     private const float StowedStarboard = 9f;
 
     private const float YawLimit = 150f, PitchDown = -90f, PitchUp = 20f, RestSight = -25f, YawRate = 120f, PitchRate = 90f;

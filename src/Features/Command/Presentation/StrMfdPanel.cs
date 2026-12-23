@@ -183,7 +183,7 @@ internal sealed partial class StrMfdPanel : MfdPage
 
         foldButton = AvControl.Make(console.Root, new AvControl.Spec(string.Empty, OnFoldDrawerClicked, AvButtonStyle.Quiet, AvIcon.Minimize));
         foldButton.Bracket = 0f;
-        AvTip.Set(foldButton.Rect, "Fold the STR drawer to view the full map. Commander Mode and the map toolbar stay active.");
+        AvTip.Set(foldButton.Rect, "Fold the STR drawer to view the full map.");
 
         seatBand = new StrSeatHeaderBand(console.Root, seatButton, foldButton);
         console.HeaderRight(seatBand, 244f);
@@ -414,13 +414,13 @@ internal sealed partial class StrMfdPanel : MfdPage
         }
 
         // Singleplayer zero-friction flow: player can issue orders directly at any time;
-        // once seated, show an AI AUTO toggle to hand theater command back to the AI General.
+        // once seated, show a button to hand theater command back to the AI General.
         if (IsSingleplayerDirect())
         {
             if (seated)
-                seatBand.Set("You command", AvState.Ready, "AI AUTO", "Hand theater command back to the AI General.", AvUiCue.Release);
+                seatBand.Set("You command", AvState.Ready, MfdStrings.Theater.Release, "Hand theater command back to the AI General.", AvUiCue.Release);
             else
-                seatBand.Set("AI Auto", AvState.Info, seat.LocalCanTake ? "COMMAND" : null,
+                seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Info, seat.LocalCanTake ? MfdStrings.Theater.TakeSeat : null,
                     "AI General is active. Issuing any order automatically takes command.");
             return;
         }
@@ -431,7 +431,7 @@ internal sealed partial class StrMfdPanel : MfdPage
             {
                 holderName = seat.HolderName;
                 holderTitle = string.IsNullOrWhiteSpace(holderName) ? MfdStrings.Theater.Commander : StrUiKit.MixedTitle(holderName);
-                holderTip = MfdStrings.Theater.SeatHeldByOrdersLocked(holderTitle);
+                holderTip = MfdStrings.Theater.SeatHeldBy(holderTitle);
             }
             seatBand.Set(holderTitle, AvState.Caution, null, holderTip);
         }
@@ -442,7 +442,7 @@ internal sealed partial class StrMfdPanel : MfdPage
             seatBand.Set("Seat locked", AvState.Caution, null, SeatLockedTip);
         else if (seat.SeatLocked)
             seatBand.Set("Seat locked", AvState.Caution, MfdStrings.Theater.TakeSeat,
-                "Seat is locked to host appointment. Click to take command or unlock below.");
+                "Seat is locked to host appointment.");
         else
             seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Inert, MfdStrings.Theater.TakeSeat,
                 "Take theater command. The AI General runs the war when the seat is released.", style: AvButtonStyle.Primary);
@@ -670,7 +670,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         bool seated = seat.HasPlayerSeat && seat.LocalCanTake;
         if (!CanCommandNow(seat, seated))
         {
-            Feedback(new WarOrderResult(false, "Take Commander Seat to use map tools."), AvUiCue.Caution);
+            Feedback(new WarOrderResult(false, "Take command to use map tools."), AvUiCue.Caution);
             Refresh();
             return;
         }
@@ -757,7 +757,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         private void Layout(float w, float h)
         {
             float foldX = Mathf.Max(0f, w - FoldW);
-            float btnW = Mathf.Clamp(button.PreferredWidth + 8f, 60f, 88f);
+            float btnW = Mathf.Clamp(button.PreferredWidth + 8f, 60f, 128f);
             float btnX = shown.Action != null ? Mathf.Max(0f, foldX - Gap - btnW) : foldX;
             float maxPillW = Mathf.Max(62f, btnX - Gap);
             float pillW = Mathf.Min(Mathf.Max(68f, pill.PreferredWidth), maxPillW);

@@ -1028,9 +1028,25 @@ internal static partial class VanillaMfdRebuild
                     ? VehicleGlyph(raw, index)
                     : FilterGlyph(src, index, !isFirst && index < UnitFallback.Length ? UnitFallback[index] : "");
                 AvIcons.Set(chip.Icon, icon, 12.5f);
-                AvTip.Set(chip.Rect, raw + " · Click to toggle, right-click to isolate.");
+                AvTip.Set(chip.Rect, FilterWords(raw) + " · Click to toggle, right-click to isolate.");
                 PaintChip(chip);
             }
+
+            // The chip has room for a code only; the tooltip says what it stands for.
+            private static string FilterWords(string raw) => raw switch
+            {
+                "TRUCK" => "Supply trucks",
+                "UGV" => "Unmanned ground vehicles",
+                "LCV" => "Light cars and scouts",
+                "AFV" => "Armoured fighting vehicles",
+                "MBT" => "Main battle tanks",
+                "ART" => "Artillery",
+                "AAA" => "Anti-aircraft guns",
+                "IR SAM" => "Heat-seeking air defence missiles",
+                "R SAM" => "Radar-guided air defence missiles",
+                "RADAR" or "RDR" => "Radar vehicles",
+                _ => raw,
+            };
 
             private static string ShortFilterWord(string raw, bool vehicle) => raw switch
             {

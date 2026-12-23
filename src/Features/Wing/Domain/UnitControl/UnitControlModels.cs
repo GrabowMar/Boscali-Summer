@@ -457,6 +457,36 @@ internal static class UnitCameraFraming
         return aboveRoot + MathF.Max(0.7f, length * 0.14f);
     }
 
+    /// <summary>
+    /// How deep in front of the lens nothing is drawn when a grove stands in the way of the outside view: over half the boom,
+    /// but never into the vehicle and never so deep that the ground at the foot of the picture is cut away.
+    /// </summary>
+    public static float WoodlandNearClip(float boom, float halfVehicle, float heightAboveGround, float lookDownDeg, float halfFovDeg)
+    {
+        float foot = (lookDownDeg + halfFovDeg) * (MathF.PI / 180f);
+        float ground = foot > 0.01f
+            ? heightAboveGround * MathF.Cos(halfFovDeg * (MathF.PI / 180f)) / MathF.Sin(foot)
+            : float.MaxValue;
+        return MathF.Min(MathF.Min(boom * 0.6f, boom - halfVehicle), ground * 0.9f);
+    }
+
+    /// <summary>The deepest cut from the sight or the binoculars: most of a grove seen from inside.</summary>
+    public const float SightCutMetres = 20f;
+
+    /// <summary>
+    /// The same from the sight or the binoculars, given how far the nearest solid thing is along the middle and the foot of
+    /// the picture: nothing solid is ever cut away.
+    /// </summary>
+    public static float SightNearClip(float solidAhead, float solidAtFoot, float halfFovDeg) =>
+        MathF.Min(SightCutMetres, 0.9f * MathF.Min(solidAhead, solidAtFoot * MathF.Cos(halfFovDeg * (MathF.PI / 180f))));
+
+    /// <summary>
+    /// Tilt of the outside view when a unit is taken over: shallow enough that the crosshair lands where the gun can
+    /// follow, not on the ground under its muzzle. Ships and very large units look down more.
+    /// </summary>
+    public static float DefaultOrbitPitchDeg(SurfaceUnitKind kind, float radius) =>
+        kind == SurfaceUnitKind.Ship || radius > 10f ? -12f : -6f;
+
     /// <summary>Field of view of a sight with the given magnification over the plain view.</summary>
     public static float ZoomedFov(float plainFovDeg, float magnification) =>
         2f * MathF.Atan(MathF.Tan(plainFovDeg * 0.5f * Scalar.Deg2Rad) / MathF.Max(magnification, 1f)) / Scalar.Deg2Rad;

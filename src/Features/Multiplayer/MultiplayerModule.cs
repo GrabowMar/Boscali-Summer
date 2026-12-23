@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Multiplayer.Domain;
 using BoscaliSummer.Features.Multiplayer.Patches;
 using BoscaliSummer.Features.Multiplayer.Presentation;
@@ -26,12 +27,16 @@ internal sealed class MultiplayerModule : FeatureModule
         typeof(PlayerSpawnPriorityPatch),
         typeof(LateJoinVehicleRegistryPatch),
         typeof(ParkedVehiclePosePatch),
+        typeof(ParkedVehicleSendPatch),
+        typeof(ParkedVehicleLatePosePatch),
     };
 
     public override void Install(ModuleContext ctx)
     {
         InstallSession(ctx);
         InstallComms(ctx);
+        // Registered here, not by the client-only cockpit, so a dedicated server answers it too.
+        ctx.AddNetMessage<JettisonRequest>(ExternalStores.Write, ExternalStores.Read, onServer: ExternalStores.Receive);
         ctx.Logger.LogInfo("Player spawn priority=server hangar AI eviction");
 
         if (!Application.isBatchMode)

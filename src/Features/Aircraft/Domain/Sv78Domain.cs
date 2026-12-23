@@ -511,11 +511,12 @@ internal sealed class Sv78StealthSuiteState
     public const float DaircmRechargePerSec = 0.14f;
     public const float DaircmRecoverThreshold = 0.28f;
 
-    // DRFM-ACS capacitor parameters (~25 s active cancellation, ~14 s ghost jam)
+    // DRFM-ACS capacitor parameters (~25 s active cancellation, ~14 s ghost jam). It refills whole, in 12 s, before it works again:
+    // from a quarter it flickered on for 6 s and off for 3 s for the rest of the flight.
     public const float DrfmCancelDrainPerSec = 0.040f;
     public const float DrfmGhostDrainPerSec = 0.072f;
     public const float DrfmRechargePerSec = 0.085f;
-    public const float DrfmRecoverThreshold = 0.25f;
+    public const float DrfmRecoverThreshold = 1f;
 
     // DVEPS / TFR thresholds
     public const float TfrTargetAglM = 35f;
@@ -634,16 +635,6 @@ internal sealed class Sv78StealthSuiteState
         if (slopeDeg <= LzMaxSafeSlopeDeg) return "LZ CLEAR";
         if (slopeDeg <= LzMaxMarginalSlopeDeg) return "SLOPE CAUTION";
         return "UNSAFE SLOPE";
-    }
-
-    /// <summary>Computes normalized pitch command [-1, +1] for 35 m AGL Nap-of-Earth Terrain Following.</summary>
-    public static float ComputeTfrPitchCommand(float currentAglM, float aheadClearanceM, float verticalVelMs, float targetAglM = TfrTargetAglM)
-    {
-        float effectiveAgl = Math.Min(currentAglM, aheadClearanceM);
-        float altError = targetAglM - effectiveAgl;
-        float desiredVy = Math.Max(-14f, Math.Min(26f, altError * 0.55f));
-        float vyError = desiredVy - verticalVelMs;
-        return Math.Max(-0.55f, Math.Min(0.85f, vyError * 0.055f));
     }
 }
 

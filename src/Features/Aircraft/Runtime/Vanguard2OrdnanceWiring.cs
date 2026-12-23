@@ -48,11 +48,13 @@ internal static class Vanguard2OrdnanceWiring
         ctx.AddNetMessage<VeilCloudSync>(VeilNet.Write, VeilNet.Read, onClient: VeilNet.Receive);
         ctx.AddNetMessage<TempestStageEvent>(TempestNet.Write, TempestNet.Read, onClient: TempestNet.Receive);
         ctx.AddNetMessage<TectonImpactEvent>(TectonNet.Write, TectonNet.Read, onClient: TectonNet.Receive);
+        ctx.AddNetMessage<SensorLaseState>(SensorLases.Write, SensorLases.Read, onClient: SensorLases.Receive);
 
         if (ctx.Net != null)
         {
             ctx.Net.ClientAuthenticated += WatchtowerNet.OnClientAuthenticated;
             ctx.Net.ClientAuthenticated += VeilNet.OnClientAuthenticated;
+            ctx.Net.ClientAuthenticated += SensorLases.Replay;
         }
     }
 
@@ -62,6 +64,7 @@ internal static class Vanguard2OrdnanceWiring
         {
             ctx.Net.ClientAuthenticated -= WatchtowerNet.OnClientAuthenticated;
             ctx.Net.ClientAuthenticated -= VeilNet.OnClientAuthenticated;
+            ctx.Net.ClientAuthenticated -= SensorLases.Replay;
         }
         Watchtower2Service.ClearAllStatic();
         Watchtower2Store.Reset();

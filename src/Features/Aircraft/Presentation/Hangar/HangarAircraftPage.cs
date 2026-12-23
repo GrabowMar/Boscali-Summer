@@ -259,7 +259,6 @@ internal sealed class HangarAircraftPage : HangarPage
             cards.Add(card);
         }
         Console.Ticker.Add(0, AvTickRate.Slow, Update);
-        Console.Footer.Set("Click an aircraft to put it on the apron. Right click to star it.");
     }
 
     internal static void SetupTextField(AvField field)

@@ -200,6 +200,7 @@ internal static class Kr37Template
         parameters.takeoffDistance = 120f;
         parameters.verticalLanding = true;
         parameters.shortLandingSpeed = 52f;
+        parameters.turningRadius = 1700f; // the KR-67's: also twice the weight of the donor
         parameters.airfoils = donor.aircraftParameters != null ? donor.aircraftParameters.airfoils : null;
         ConfigureLiveries(parameters, donor.aircraftParameters);
         def.aircraftParameters = parameters;
@@ -251,7 +252,8 @@ internal static class Kr37Template
         foreach (Faction faction in Resources.FindObjectsOfTypeAll<Faction>())
         {
             if (faction == null) continue;
-            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
+            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                faction.factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
             else if (faction.factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
                      faction.factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) bdf = faction;
         }
@@ -301,6 +303,12 @@ internal static class Kr37Template
             if (host == "wingRoot_L") wingTank = tank;
             else if (host == "tail_L") boomTank = tank;
         }
+
+        // Before our own air brake is fitted below.
+        foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
+            if (hld != null) Object.DestroyImmediate(hld);
+        foreach (Airbrake ab in aircraft.GetComponentsInChildren<Airbrake>(true))
+            if (ab != null) Object.DestroyImmediate(ab);
 
         // Build clean 32 AeroParts: rootAero stays on root GameObject as BS_KR37_Fuselage_Center; parts 1..31 get fresh clean GameObjects.
         var partByName = new Dictionary<string, AeroPart>(Kr37Domain.ExteriorParts.Length, StringComparer.Ordinal);
@@ -367,6 +375,8 @@ internal static class Kr37Template
                 }
                 if (vis != null)
                 {
+                    bool surfaceBehindWing = spec.Name.StartsWith("BS_KR37_Flap_", StringComparison.Ordinal) ||
+                        spec.Name.StartsWith("BS_KR37_Aileron_", StringComparison.Ordinal);
                     var hinge = new GameObject(spec.Name + "_Hinge");
                     hinge.transform.SetParent(part.transform, false);
                     if (isFin)
@@ -378,15 +388,19 @@ internal static class Kr37Template
                         aeroFrame = Quaternion.LookRotation(Vector3.ProjectOnPlane(aircraft.transform.forward, down),
                             Vector3.Cross(aircraft.transform.forward, down));
                     }
-                    else if (spec.Name.StartsWith("BS_KR37_Flap_", StringComparison.Ordinal) ||
-                        spec.Name.StartsWith("BS_KR37_Aileron_", StringComparison.Ordinal))
+                    else if (surfaceBehindWing)
                     {
                         Vector3 axis = vis.right;
                         if (Vector3.Dot(axis, aircraft.transform.right) < 0f) axis = -axis;
                         aeroFrame = Quaternion.FromToRotation(aircraft.transform.right, axis) * aircraft.transform.rotation;
                     }
                     hinge.transform.SetPositionAndRotation(vis.position, aeroFrame);
-                    vis.SetParent(hinge.transform, true);
+                    // X points down both rudder hinges, so opposite angles swing both trailing edges outwards.
+                    vis.SetParent(spec.Name.StartsWith("BS_KR37_Rudder_", StringComparison.Ordinal)
+                        ? Cb43Template.FitAirbrake(hinge.transform, rootAero, aircraft, Kr37Domain.AirbrakeDrag / 2f, spec.Name.EndsWith("_R", StringComparison.Ordinal) ? 30f : -30f)
+                        : hinge.transform, true);
+                    if (spec.Name.StartsWith("BS_KR37_Rudder_", StringComparison.Ordinal)) CloseHingeGap(vis, aircraft.transform.forward, 1.045f);
+                    else if (surfaceBehindWing) CloseHingeGap(vis, aircraft.transform.forward, 1.06f);
                     existingSurf.visibleMesh = hinge;
                     existingSurf.attachedSurface = part;
                     part.liftNormal = hinge.transform;
@@ -437,13 +451,8 @@ internal static class Kr37Template
             AirframeFracture.Bind(partByName[spec.Name], nodes, spec.Name.Substring("BS_KR37_".Length),
                 nodes.TryGetValue(spec.Name, out Transform art) ? art : null);
 
-        // Strip unused donor HighLiftDevice, Airbrake, ControlSurfaces & AeroPart components so only our 32 AeroParts remain.
+        // Strip unused donor ControlSurfaces & AeroPart components so only our 32 AeroParts remain.
         // The donor FuelTanks go in InstallFuelTanks, once they have been copied.
-        foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
-            if (hld != null) Object.DestroyImmediate(hld);
-        foreach (Airbrake ab in aircraft.GetComponentsInChildren<Airbrake>(true))
-            if (ab != null) Object.DestroyImmediate(ab);
-
         for (int i = 0; i < donorParts.Count; i++)
         {
             AeroPart unused = donorParts[i];
@@ -717,6 +726,21 @@ internal static class Kr37Template
         name == "BS_KR37_Aileron_L" || name == "BS_KR37_Aileron_R" ||
         name == "BS_KR37_Tailplane_L" || name == "BS_KR37_Tailplane_R" ||
         name == "BS_KR37_Rudder_L" || name == "BS_KR37_Rudder_R";
+
+    // The surfaces were modelled one percent of the chord behind the edge they hang on and the sky showed through: stretched forward to meet it.
+    private static void CloseHingeGap(Transform surface, Vector3 forward, float stretch)
+    {
+        if (!surface.TryGetComponent(out MeshFilter mesh) || mesh.sharedMesh == null) return;
+        Vector3 ahead = surface.InverseTransformDirection(forward);
+        int chord = Mathf.Abs(ahead.x) > Mathf.Abs(ahead.y) ? 0 : 1;
+        if (Mathf.Abs(ahead.z) > Mathf.Abs(ahead[chord])) chord = 2;
+        Bounds shape = mesh.sharedMesh.bounds;
+        Vector3 rear = Vector3.zero, scale = surface.localScale;
+        rear[chord] = shape.center[chord] - Mathf.Sign(ahead[chord]) * shape.extents[chord];
+        surface.position += surface.TransformVector(rear * (1f - stretch));
+        scale[chord] *= stretch;
+        surface.localScale = scale;
+    }
 
     private static void ConfigureControlSurface(string name, ControlSurface surf)
     {

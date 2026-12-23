@@ -709,8 +709,8 @@ internal static class WarSpineTests
             {
                 Side = 1, Verb = WarVerbKind.Posture, FrontId = northFront.Id, Posture = WarPosture.Hold,
             });
-            TestRunner.Assert(!unseatedRes.Accepted && unseatedRes.CausalSentence.Contains("seat", StringComparison.OrdinalIgnoreCase),
-                "unseated order requires taking seat");
+            TestRunner.Assert(!unseatedRes.Accepted && unseatedRes.CausalSentence.Contains("command", StringComparison.OrdinalIgnoreCase),
+                "unseated order requires taking command");
 
             // Non-host AppointSeat rejected, host AppointSeat works, playerTake works
             WarOrderResult nonHostAppoint = cmd.AppointSeat(1, 2002UL, "PlayerTwo", isHost: false, ai);
@@ -835,6 +835,22 @@ internal static class WarSpineTests
             model.SetZoneOwner(1, 2);
             WarSupplyLogic.TickSupplyAndPools(model, 1f);
             TestRunner.Assert(zPocket.Supply <= WarSupplyLogic.CutOffSupplyThreshold, "zero factories & zero airbases leaves town cut off");
+        });
+
+        TestRunner.Run("WarSupplyLogic: a cut-off Factory does not stop the airbase supplying its own ground", () =>
+        {
+            var model = new WarModel();
+            var zBase = new Zone(1, "Base", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.8f);
+            var zTown = new Zone(2, "Town", WarZoneKind.Town, 4000f, 0f, owner: 1, strength: 0.8f);
+            var zEnemy = new Zone(3, "Enemy Town", WarZoneKind.Town, 8000f, 0f, owner: 2, strength: 0.5f);
+            var zEnclave = new Zone(4, "Enclave Works", WarZoneKind.Factory, 12000f, 0f, owner: 1, strength: 0.8f);
+            model.SetGraph(new[] { zBase, zTown, zEnemy, zEnclave },
+                new[] { new Link(1, 1, 2), new Link(2, 2, 3), new Link(3, 3, 4) });
+
+            WarSupplyLogic.TickSupplyAndPools(model, 1f);
+
+            TestRunner.Assert(zTown.Supply > 0.7f, "town next to the airbase stays supplied");
+            TestRunner.Assert(zEnclave.Supply > 0.7f, "the cut-off Factory still supplies itself");
         });
 
         TestRunner.Run("WarSupplyLogic: convoy interdiction on feeding link stalls offensive buildup", () =>
@@ -1136,12 +1152,13 @@ internal static class WarSpineTests
 
             // A kill completes the hunt nearest to it, whichever sector the launcher was firing at.
             WarTheaterRules.EmitOpsContract(model, 2, 2, "Artillery", 21000f, 500f);
-            WarContract near = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f);
+            WarContract near = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f, offeredToo: true);
+            TestRunner.Assert(WarTheaterRules.NearestHunt(model, 1, 20000f, 0f, offeredToo: false) == null, "an AI kill finishes no hunt nobody accepted");
             TestRunner.Assert(near != null && near.X == 21000f && near.Kind == WarContractKind.HuntOps, "the hunt marked nearest to the kill");
             near.Status = WarContractStatus.Completed;
-            WarContract next = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f);
+            WarContract next = WarTheaterRules.NearestHunt(model, 1, 20000f, 0f, offeredToo: true);
             TestRunner.Assert(next != null && next.Id != near.Id && next.Kind == WarContractKind.InterceptAsatSof, "a hunt already done is passed over");
-            TestRunner.Assert(WarTheaterRules.NearestHunt(model, 2, 20000f, 0f) == null, "the side that called the mission has no hunt for it");
+            TestRunner.Assert(WarTheaterRules.NearestHunt(model, 2, 20000f, 0f, offeredToo: true) == null, "the side that called the mission has no hunt for it");
 
             model.EmitBattleFlare(5000f, 0f, 2, 1, 20f);
             TestRunner.AssertEqual(1, model.Flares.Count, "Battle flare emitted");
@@ -1256,6 +1273,89 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(1, opsCount, "TickContracts + EmitOpsContract deduplicate per-zone OPS contracts");
             TestRunner.Assert(sawIntercept, "hostile SOF tag classifies as InterceptAsatSof");
         });
+
+        TestRunner.Run("An accepted contract gets a full clock and runs out; convoy contracts name a road convoys drive", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[]
+                {
+                    new Zone(1, "Rear", WarZoneKind.Airbase, 0f, 0f, owner: 1),
+                    new Zone(2, "Staging", WarZoneKind.Town, 5000f, 0f, owner: 1),
+                    new Zone(3, "Target", WarZoneKind.Town, 10000f, 0f, owner: 2),
+                },
+                new[] { new Link(1, 2, 3), new Link(2, 1, 2) },
+                gameTime: 10f);
+            model.UpsertOffensive(new Offensive(1, side: 1, frontId: 0, pathZoneIds: new[] { 3 }));
+            WarTheaterRules.TickContracts(model);
+
+            WarContract escort = null;
+            for (int i = 0; i < model.Contracts.Count; i++)
+                if (model.Contracts[i].Side == 1 && model.Contracts[i].Kind == WarContractKind.ConvoyEscort) escort = model.Contracts[i];
+            TestRunner.Assert(escort != null && escort.TargetLinkId == 2, "the escort names the friendly road, not the road into the target");
+            TestRunner.Assert(!WarTheaterRules.IsEscortEarned(model, escort), "both ends are held, but no convoy drove it");
+            escort.Escorted = true;
+            TestRunner.Assert(WarTheaterRules.IsEscortEarned(model, escort), "a convoy drove a held road");
+            escort.Side = 2;
+            TestRunner.Assert(!WarTheaterRules.IsEscortEarned(model, escort), "a road the side does not hold earns nothing");
+            escort.Side = 1;
+
+            model.TickEffects(escort.ExpiresAt - 5f);
+            TestRunner.Assert(new WarCommandController().AcceptContract(model, 1, escort.Id, 7UL, "Pilot").Accepted, "accepted late");
+            TestRunner.AssertNear(model.GameTime + WarTheaterRules.AcceptedContractSeconds, escort.ExpiresAt, 1e-2f, "the clock restarts");
+
+            model.TickEffects(escort.ExpiresAt + 1f);
+            WarTheaterRules.TickContracts(model);
+            TestRunner.Assert(model.FindContract(escort.Id) == null, "an accepted contract does not outlive its clock");
+            TestRunner.Assert(model.LapsedContracts.Contains(escort), "and is handed over to be settled");
+        });
+
+        TestRunner.Run("The treasury income shown is the income paid, and upkeep that is never charged is not shown", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[] { new Zone(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, owner: 1), new Zone(2, "Bravo", WarZoneKind.Town, 6000f, 0f, owner: 2) },
+                new[] { new Link(1, 1, 2) },
+                gameTime: 10f);
+            WarEconomyModel.TickSide(model, 1, 0f, advanceFundsLocally: false);
+            WarSideState side = model.GetOrCreateSideState(1);
+            float gross = side.Economy.IncomePerMin / WarEconomyModel.TreasuryShare(
+                WarCategoryProduction.ComputeShare(side.Production, WarProductionCategory.Economy));
+            TestRunner.Assert(side.Economy.IncomePerMin > 0f && side.Economy.IncomePerMin < gross, "only part of the gross income is paid");
+            TestRunner.AssertNear(0f, side.Economy.UpkeepPerMin, 1e-5f, "no upkeep is shown");
+            TestRunner.AssertNear(side.Economy.IncomePerMin, side.Economy.NetCashflowPerMin, 1e-5f, "net is what comes in");
+        });
+
+        TestRunner.Run("Destroying a side's last factory building never raises its production", () =>
+        {
+            var prod = new WarSideCategoryState();
+            WarCategoryProduction.CountFactories(prod, intact: 0, damaged: 0, factoryZones: 5);
+            TestRunner.AssertEqual(5, prod.IntactFactories, "no factory buildings on the map: the zones produce");
+            WarCategoryProduction.CountFactories(prod, intact: 2, damaged: 0, factoryZones: 5);
+            WarCategoryProduction.CountFactories(prod, intact: 1, damaged: 0, factoryZones: 5);
+            TestRunner.AssertEqual(1, prod.DamagedFactories, "a destroyed building counts as damaged");
+            WarCategoryProduction.CountFactories(prod, intact: 0, damaged: 0, factoryZones: 5);
+            TestRunner.AssertEqual(1, prod.IntactFactories, "one line survives, not one per zone");
+            TestRunner.AssertEqual(2, prod.DamagedFactories, "both are down");
+            WarCategoryProduction.CountFactories(prod, intact: 0, damaged: 0, factoryZones: 0);
+            TestRunner.AssertEqual(0, prod.IntactFactories, "nothing left to produce with");
+        });
+
+        TestRunner.Run("A bombed factory does not stop the AI building for its losses", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[] { new Zone(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, owner: 1), new Zone(2, "Bravo", WarZoneKind.Airbase, 9000f, 0f, owner: 2) },
+                new[] { new Link(1, 1, 2) },
+                gameTime: 35f);
+            WarSideCategoryState prod = model.GetOrCreateSideState(2).Production;
+            prod.DamagedFactories = 1;
+            model.UpsertGroup(new BattleGroup(1, side: 2, "Guard", WarGroupTemplate.Armor, aliveCount: 5, maxCount: 11));
+            int armor = prod.Points[(int)WarProductionCategory.ArmorMech];
+            new WarGeneralAi().Tick(model, Array.Empty<WarUnitInput>(), dtSeconds: 10f);
+            TestRunner.AssertEqual(armor + 1, prod.Points[(int)WarProductionCategory.ArmorMech], "the armour deficit comes first");
+        });
+
 
         TestRunner.Run("A hunt contract marks the launcher that gave itself away, else only the sector it hits", () =>
         {

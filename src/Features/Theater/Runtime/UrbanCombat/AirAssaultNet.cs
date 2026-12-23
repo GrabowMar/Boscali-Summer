@@ -24,6 +24,15 @@ internal struct RopeExfilEvent
     public float Height;
 }
 
+/// <summary>Host: the squad is back aboard; station ammo is not synced by the game.</summary>
+[NetworkMessage]
+internal struct RopeExfilDone
+{
+    public byte Protocol;
+    public uint AircraftId;
+    public byte Count;
+}
+
 internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
 {
     internal const byte ProtocolVersion = 1;
@@ -70,7 +79,30 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
         };
     }
 
+    internal static void WriteDone(NetworkWriter writer, RopeExfilDone value)
+    {
+        writer.WriteByte(value.Protocol);
+        writer.WritePackedUInt32(value.AircraftId);
+        writer.WriteByte(value.Count);
+    }
+
+    internal static RopeExfilDone ReadDone(NetworkReader reader)
+    {
+        byte protocol = reader.ReadByte();
+        if (protocol != ProtocolVersion) return new RopeExfilDone { Protocol = protocol };
+        return new RopeExfilDone { Protocol = protocol, AircraftId = reader.ReadPackedUInt32(), Count = reader.ReadByte() };
+    }
+
     public void ResetForScene() => throttle.Clear();
+
+    internal void BroadcastExfilDone(Aircraft aircraft, int count)
+    {
+        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+        NetworkServer server = networkManager != null ? networkManager.Server : null;
+        if (server == null || !server.Active) return;
+        server.SendToAll(new RopeExfilDone { Protocol = ProtocolVersion, AircraftId = aircraft.persistentID.Id, Count = (byte)count },
+            authenticatedOnly: true, excludeLocalPlayer: true);
+    }
 
     public void RequestExfil()
     {
@@ -142,5 +174,16 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
             !(unit is Aircraft aircraft) || aircraft.disabled) return;
         if (AirAssaultController.Instance != null)
             AirAssaultController.Instance.PlayExfil(aircraft, new Vector3(message.X, message.Y, message.Z), message.Count, message.Height);
+    }
+
+    internal void ReceiveDone(INetworkPlayer sender, RopeExfilDone message)
+    {
+        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
+        NetworkClient client = networkManager != null ? networkManager.Client : null;
+        if (GameAccess.IsServer() || message.Protocol != ProtocolVersion || message.Count == 0 || message.Count > 32 ||
+            client == null || !client.Active || !client.IsConnected ||
+            sender == null || !sender.IsAuthenticated || !sender.IsConnected || !ReferenceEquals(sender, client.Player)) return;
+        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit) || !(unit is Aircraft aircraft)) return;
+        if (AirAssaultController.Instance != null) AirAssaultController.Instance.RefillFromHost(aircraft, message.Count);
     }
 }

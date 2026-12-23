@@ -287,7 +287,7 @@ internal sealed class WarStateAdapters :
                 c.Detail, string.Empty, c.Detail, Array.Empty<ObjectivePhase>(),
                 complete ? ObjectiveLifecycle.Completed : active ? ObjectiveLifecycle.Active : ObjectiveLifecycle.Offered);
             objectives.Add(new SecondaryObjectiveView(c.Id, c.Title, c.Detail, c.TargetName,
-                c.Status.ToString().ToUpperInvariant(), $"+{c.Money} / +{c.Xp} XP", c.Progress,
+                c.Status.ToString().ToUpperInvariant(), $"+{c.Xp} allocation", c.Progress,
                 Math.Max(0f, c.ExpiresAt - now), c.Money, c.Xp, complete, offered, active, true,
                 c.X, c.Z, c.RadiusM, c.AcceptedByName, tasking));
         }
@@ -313,7 +313,7 @@ internal sealed class WarStateAdapters :
                 Kind = JobKind.Contract, Id = c.Id, Title = c.Title, Detail = c.Target,
                 State = c.IsOffered ? "OFFER " + clock : "ACTIVE " + clock,
                 Act = c.IsOffered ? "ACCEPT" : mine ? "" : "SELECT",
-                ActLive = !c.IsOffered || room, Mine = mine, Pay = c.Money, Currency = "ALLOCATION",
+                ActLive = !c.IsOffered || room, Mine = mine, Pay = c.Xp, Currency = "ALLOCATION",
                 HasSite = c.HasMarker, X = c.X, Z = c.Z,
             });
         }
@@ -389,7 +389,10 @@ internal sealed class WarStateAdapters :
         census.BasesFriendly = (short)ownBases; census.BasesHostile = (short)enemyBases; census.BasesNeutral = (short)neutralBases;
         census.SectorsFriendly = (short)ownSectors; census.SectorsHostile = (short)enemySectors;
         bool activeAir = spine.Model.AirPackages.Count > 0;
-        bool activeOps = spine.Model.Offensives.Count > 0;
+        // A spent or resting attack stays on the books for minutes; it is no ground contact.
+        bool activeOps = false;
+        for (int i = 0; i < spine.Model.Offensives.Count; i++)
+            activeOps |= spine.Model.Offensives[i].Phase is WarOffensivePhase.BuildUp or WarOffensivePhase.Attack;
         census.Threat = (byte)(activeOps ? 2 : activeAir ? 3 : 4);
         census.ThreatWhy = activeOps ? TheaterThreatWhy.GroundContact : TheaterThreatWhy.Nominal;
         return true;

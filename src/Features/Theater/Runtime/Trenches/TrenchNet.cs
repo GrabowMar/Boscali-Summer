@@ -161,8 +161,8 @@ internal sealed class TrenchNet : MonoBehaviour, ISceneService
 
     internal void ReceiveRemoved(INetworkPlayer player, TrenchLineRemovedMessage message)
     {
-        if (GameAccess.IsServer() || !MissionManager.IsRunning ||
-            !MissionProfile.AllowsModule("trenches") || manager == null) return;
+        // Removals apply with the module switched off too: that is when the host sends them all.
+        if (GameAccess.IsServer() || !MissionManager.IsRunning || manager == null) return;
         if (message.Protocol != ProtocolVersion || message.LineId <= 0) return;
         manager.ReceiveRemoved(message.LineId);
     }

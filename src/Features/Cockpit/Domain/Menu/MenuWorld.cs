@@ -96,7 +96,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool HasTurrets;
         public bool TurretAuto;
 
-        public bool HasJettisonStores, JettisonHostAllowed = true;
+        public bool HasJettisonStores;
         public int JettisonStoreCount;
         public bool HasSlingload, SlingloadDeployed;
         public string SlingloadState = "";
@@ -165,9 +165,16 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public string MissileStatus = "";
         public string MissileCurrent = "";
 
+        // The camera presets of the FLIGHT page's VIEWS list.
+        public bool CameraViewsReady;
+        public CameraViewKind CameraView;
+        public string EnemyViewBlock = "NO TARGET";
+        public bool WeaponInFlight;
+
         public bool TerrainAvailable;
 
         public int TerrainGhost;
+        public bool KeyHintsAvailable, KeyHintsOn;
 
         public bool BoardAvailable;
         public bool BoardOn;

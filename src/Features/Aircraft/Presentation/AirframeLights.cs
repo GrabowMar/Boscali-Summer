@@ -51,7 +51,8 @@ internal static class AirframeLights
         Transform root = aircraft.transform;
         GameObject white = Object.Instantiate(red.objects[0], root);
         white.name = "taillight_effects";
-        white.GetComponent<Light>().enabled = false;      // the CargoJet1's tail lamps are glare only
+        // The CargoJet1's tail lamps are glare only; the VL-49's lamp light is a child of its glare.
+        foreach (Light glow in white.GetComponentsInChildren<Light>(true)) glow.enabled = false;
         white.GetComponent<Renderer>().sharedMaterial = AirframeInternals.Stock("lights_runway");
         Material whiteLit = Variant(red.litMaterial, "_white", m =>
         {
@@ -129,7 +130,7 @@ internal static class AirframeLights
         effect.SetActive(false);
     }
 
-    private static void Darken(Material glass)
+    internal static void Darken(Material glass)
     {
         glass.SetTexture(ShaderIds.BaseMap, glass.GetTexture(ShaderIds.EmissionMap));
         glass.SetColor(ShaderIds.BaseColor, new Color(.35f, .35f, .35f));

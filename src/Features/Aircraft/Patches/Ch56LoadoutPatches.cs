@@ -137,6 +137,10 @@ internal static class Ch56RotorPhysicsPatch
     {
         try
         {
+            // The game lets a stopped rotor creep just below zero; the far engine sound takes its pitch from rotor speed
+            // and Unity then warns every physics step.
+            if (__instance != null && __instance.angularSpeed < 0f && Ch56Template.Is(__instance.aircraft))
+                __instance.angularSpeed = 0f;
             if (__state.Active && __state.Mixer != null)
                 __state.Mixer.EndRotorPhysicsStep(__instance, in __state);
         }
@@ -303,6 +307,44 @@ internal static class Ch56LegacyRpmGaugePatch
             __instance.warningThreshold = Ch56Domain.NominalRpm * 0.85f;
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Ch56LegacyRpmGaugePatch), ex); }
+    }
+}
+
+/// The donor's tactical screen looks its six engine gauges up among damageable parts, where the CH-56 has none of them.
+/// The two turbines and two rotor shafts exist under the donor's names; the two tail fans do not.
+[HarmonyPatch]
+internal static class Ch56EngineTelemetryPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.EngineTelemetryStart;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static bool Prefix(EngineTelemetry __instance)
+    {
+        try
+        {
+            CombatHUD hud = SceneSingleton<CombatHUD>.i;
+            if (__instance == null || hud == null || !Ch56Template.Is(hud.aircraft)) return true;
+            IEngine engine = Find(hud.aircraft.engineStates, __instance.engineName) ?? Find(hud.aircraft.engines, __instance.engineName);
+            if (engine == null)
+            {
+                __instance.gameObject.SetActive(false);
+                return false;
+            }
+            // The game's Start keeps an interface it finds already set, and subscribes only to one it looks up itself.
+            __instance.engineInterface = engine;
+            engine.OnEngineDisable += __instance.EngineTelemetry_OnEngineFailure;
+            engine.OnEngineDamage += __instance.EngineTelemetry_OnEngineDamage;
+        }
+        catch (Exception ex) { PatchGuard.Report(nameof(Ch56EngineTelemetryPatch), ex); }
+        return true;
+    }
+
+    private static IEngine Find(IEnumerable<IEngine> engines, string name)
+    {
+        foreach (IEngine engine in engines)
+            if (engine is Component part && part != null && part.name == name) return engine;
+        return null;
     }
 }
 

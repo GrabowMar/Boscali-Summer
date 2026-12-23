@@ -240,7 +240,6 @@ internal sealed class HangarTuningPage : HangarPage
         AddGroup(TuningSlot.Airframe, AvIcon.Plane, "Airframe");
         Flow.Section(AvIcon.Activity, "With these parts");
         figures = Flow.Add(new Figures(Flow.Content));
-        Console.Footer.Set("Click a part to fit it, click it again to take it off.");
     }
 
     private void AddGroup(TuningSlot slot, AvIcon icon, string title)

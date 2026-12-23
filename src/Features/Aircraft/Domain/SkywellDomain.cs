@@ -546,23 +546,23 @@ internal static class SkywellZone
         return Vector3.SignedAngle(level, u, f);
     }
 
-    public static string Director(Vector3 rel, float relSpeed, float relForward, float rollDeg)
+    public static string Director(Vector3 rel, float relSpeed, float relForward, float rollDeg, System.Func<float, string> distance)
     {
-        if (rel.z > -TailClearance) return "DROP BACK  ·  AFT " + Mathf.CeilToInt(rel.z + TailClearance) + " m";
+        if (rel.z > -TailClearance) return "DROP BACK  ·  AFT " + distance(Mathf.CeilToInt(rel.z + TailClearance));
         var cue = new List<string>(4);
-        if (rel.y > Above) cue.Add("DOWN " + Mathf.CeilToInt(rel.y - Above) + " m");
+        if (rel.y > Above) cue.Add("DOWN " + distance(Mathf.CeilToInt(rel.y - Above)));
         Vector3 d = rel - Tow;
         float excess = d.magnitude - Radius;
         if (excess > 0f)
         {
             float ax = Mathf.Abs(d.x), ay = Mathf.Abs(d.y), az = Mathf.Abs(d.z);
-            string metres = " " + Mathf.CeilToInt(excess) + " m";
-            if (az >= ax && az >= ay) cue.Add(d.z > 0f ? "DROP BACK" + metres : "CLOSE" + metres);
-            else if (ay >= ax) { if (rel.y <= Above) cue.Add(d.y < 0f ? "UP" + metres : "DOWN" + metres); }
-            else cue.Add(d.x > 0f ? "LEFT" + metres : "RIGHT" + metres);
+            string by = " " + distance(Mathf.CeilToInt(excess));
+            if (az >= ax && az >= ay) cue.Add(d.z > 0f ? "DROP BACK" + by : "CLOSE" + by);
+            else if (ay >= ax) { if (rel.y <= Above) cue.Add(d.y < 0f ? "UP" + by : "DOWN" + by); }
+            else cue.Add(d.x > 0f ? "LEFT" + by : "RIGHT" + by);
         }
         float tetherExcess = rel.magnitude - (MaxTether - SkywellTender.Under);
-        if (tetherExcess > 0f && excess <= 0f) cue.Add("CLOSE " + Mathf.CeilToInt(tetherExcess) + " m");
+        if (tetherExcess > 0f && excess <= 0f) cue.Add("CLOSE " + distance(Mathf.CeilToInt(tetherExcess)));
         if (relSpeed >= MaxRelSpeed) cue.Add(relForward > 0f ? "SLOW" : "FAST");
         if (Mathf.Abs(rollDeg) >= MaxRollDeg) cue.Add("LEVEL WINGS");
         return cue.Count == 0 ? "HOLD STEADY" : string.Join("  ·  ", cue);

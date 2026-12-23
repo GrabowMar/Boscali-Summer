@@ -332,6 +332,9 @@ internal static class Kr37Krd9Store
                 gun30Info.name = "Info_" + GunMountJsonKey;
                 gun30Info.weaponName = "30mm GSh-6-30 Rotary Cannon";
                 gun30Info.shortName = "30mm";
+                gun30Info.description =
+                    "Internal six-barrel 30 mm rotary cannon in the starboard keel. 1800 rounds per minute, " +
+                    "500 rounds (420 kg).";
                 gun30Info.massPerRound = 0.84f;
                 gun30Info.boresight = true;
                 gun30Info.missile = false;
@@ -484,8 +487,6 @@ internal static class Kr37Weapons
         "Keel aft", "Nacelle wet", "Inner wing", "Outer wing", "Wingtip rails",
     };
 
-    private static readonly bool[] StationSym = { false, false, false, false, false, true, true, true, true, true };
-
     private static readonly string[] WingtipOptions = { "AAM1_single", "IRMS1_single", "AAM2_single" };
     private static readonly string[] OuterWingOptions =
     {
@@ -620,7 +621,8 @@ internal static class Kr37Weapons
             {
                 name = StationNames[i],
                 precludingHardpointSets = new List<byte>(),
-                SymmetryWithPrev = StationSym[i] && sets.Count > externalStartIndex,
+                // The game can only pair a set with the one before it: ST5/ST6 are the one mirror pair side by side.
+                SymmetryWithPrev = i == 5 && sets.Count > externalStartIndex,
                 SymmetryName = StationGroups[i],
                 hardpoints = new List<Hardpoint> { hp },
                 weaponOptions = options,

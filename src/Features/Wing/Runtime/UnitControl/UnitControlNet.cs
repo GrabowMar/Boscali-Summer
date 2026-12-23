@@ -27,6 +27,12 @@ internal enum UnitControlStateMsgKind : byte
     LeaseReleased = 1,
     LeaseDenied = 2,
     ResetAll = 3,
+    /// <summary>The answer to the requester's own action: status text in PlayerName, radar state in Reason.</summary>
+    ActionResult = 4,
+    /// <summary>The requester's unit hit something; Reason 1 is a kill.</summary>
+    Hit = 5,
+    /// <summary>The requester's unit was hit; PlayerId is the bearing it came from, in degrees.</summary>
+    HitFrom = 6,
 }
 
 [NetworkMessage]
@@ -113,8 +119,10 @@ internal sealed class UnitControlNet : MonoBehaviour
     {
         service = owner;
         if (hub != null) hub.ClientAuthenticated -= OnClientAuthenticated;
+        if (hub != null) hub.ModdedPeerHello -= OnModdedHello;
         hub = ctx.Net;
         if (hub != null) hub.ClientAuthenticated += OnClientAuthenticated;
+        if (hub != null) hub.ModdedPeerHello += OnModdedHello;
 
         ctx.AddNetMessage<UnitControlRequestMsg>(WriteRequest, ReadRequest, onServer: OnServerRequest);
         ctx.AddNetMessage<UnitControlInputMsg>(WriteInput, ReadInput, onServer: OnServerInput);
@@ -140,6 +148,7 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (hub != null)
         {
             hub.ClientAuthenticated -= OnClientAuthenticated;
+            hub.ModdedPeerHello -= OnModdedHello;
             hub = null;
         }
         ResetForScene();
@@ -276,8 +285,9 @@ internal sealed class UnitControlNet : MonoBehaviour
         byte reason = 0,
         INetworkPlayer excludePeer = null)
     {
-        if (!GameAccess.IsServer() || knownBoscaliPeers.Count == 0)
-            return;
+        if (!GameAccess.IsServer()) return;
+        if (hub != null) knownBoscaliPeers.UnionWith(hub.Modded); // cleared per scene, and hellos are not repeated
+        if (knownBoscaliPeers.Count == 0) return;
 
         var msg = new UnitControlStateMsg
         {
@@ -310,10 +320,15 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (!GameAccess.IsServer() || service == null) return;
         if (sender == null || !sender.IsConnected || !sender.IsAuthenticated) return;
         if (msg.Protocol != ProtocolVersion) return;
+        if (!float.IsFinite(msg.PosX) || !float.IsFinite(msg.PosY) || !float.IsFinite(msg.PosZ)) return;
         if (!sender.TryGetPlayer<Player>(out Player player) || player == null) return;
 
         ulong senderId = PlayerIdentity.Of(player);
-        if (!requestThrottle.Allow(senderId, Time.unscaledTime, RequestThrottleSeconds))
+        // The pilot's game has already applied these, so a dropped one leaves host and pilot apart.
+        var action = (UnitControlNetAction)msg.Action;
+        bool applied = action == UnitControlNetAction.Release || action == UnitControlNetAction.SetFireControlTarget ||
+            action == UnitControlNetAction.ClearFireControlTarget || action == UnitControlNetAction.SetFireControlArc;
+        if (!requestThrottle.Allow(senderId, Time.unscaledTime, RequestThrottleSeconds, enforce: !applied))
             return;
 
         bool newlyRegistered = knownBoscaliPeers.Add(sender);
@@ -328,6 +343,10 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (!GameAccess.IsServer() || service == null) return;
         if (sender == null || !sender.IsConnected || !sender.IsAuthenticated) return;
         if (msg.Protocol != ProtocolVersion) return;
+        // A NaN from the joiner would stick in the turret's traverse and elevation, even after they let go.
+        if (!float.IsFinite(msg.Throttle) || !float.IsFinite(msg.Steer) || !float.IsFinite(msg.Brake) ||
+            !float.IsFinite(msg.AimDirX) || !float.IsFinite(msg.AimDirY) || !float.IsFinite(msg.AimDirZ) ||
+            !float.IsFinite(msg.AimPointX) || !float.IsFinite(msg.AimPointY) || !float.IsFinite(msg.AimPointZ)) return;
         if (!sender.TryGetPlayer<Player>(out Player player) || player == null) return;
 
         ulong senderId = PlayerIdentity.Of(player);
@@ -372,6 +391,14 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (!NetHub.IsCurrentServerPeer(sender)) return;
 
         service.HandleClientNetState(msg);
+    }
+
+    // A joining player sees who drives what without having to ask for a unit first.
+    private void OnModdedHello(INetworkPlayer peer)
+    {
+        if (!GameAccess.IsServer()) return;
+        knownBoscaliPeers.Add(peer);
+        SendExistingLeasesSnapshot(peer);
     }
 
     private void SendExistingLeasesSnapshot(INetworkPlayer peer)

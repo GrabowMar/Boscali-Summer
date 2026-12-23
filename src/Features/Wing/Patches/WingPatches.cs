@@ -370,7 +370,11 @@ internal static class WingKillMessagePatch
     [HarmonyPrefix]
     private static void Prefix(PersistentID killerID, PersistentID killedID)
     {
-        try { if (MissionProfile.AllowsModule("wing")) WingKillCredit.Credit(killerID, killedID); }
+        try
+        {
+            if (MissionProfile.AllowsModule("wing")) WingKillCredit.Credit(killerID, killedID);
+            if (MissionProfile.AllowsModule("squad")) WingKillCredit.CreditPlayer(killerID, killedID);
+        }
         catch (Exception e) { PatchGuard.Report("Wing.KillMessage", e); }
     }
 }

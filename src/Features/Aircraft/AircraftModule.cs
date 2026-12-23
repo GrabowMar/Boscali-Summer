@@ -32,6 +32,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata("hx42", "HX-42 Lingfeng"),
             new ModuleMetadata("cb43", "CB-43 Petrel"),
+            new ModuleMetadata(Vx77Domain.Subsystem, "VX-77 Stargazer"),
             new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
             new ModuleMetadata(Fs76Domain.Subsystem, "FS-76 Black Kite"),
             new ModuleMetadata(PalagliderDomain.Subsystem, "Palaglider"),
@@ -50,6 +51,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata("hx42", "HX-42 Lingfeng"),
             new ModuleMetadata("cb43", "CB-43 Petrel"),
+            new ModuleMetadata(Vx77Domain.Subsystem, "VX-77 Stargazer"),
             new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
             new ModuleMetadata(Fs76Domain.Subsystem, "FS-76 Black Kite"),
             new ModuleMetadata(PalagliderDomain.Subsystem, "Palaglider"),
@@ -77,12 +79,16 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(MergedLiftPointPatch),
                 typeof(VtolLandingAimPatch),
                 typeof(VtolFinalPatch),
+                typeof(NightjarFlarePatch),
                 typeof(VtolLandingPowerPatch),
 
                 // XF-72 Nightjar
                 typeof(NightjarTaxiSteeringPatch),
+                typeof(NightjarHookStrutPatch),
+                typeof(NightjarSpeedCheckPatch),
                 typeof(NightjarSimplePhysicsPatch),
                 typeof(NightjarComplexPhysicsPatch),
+                typeof(NightjarAiBoosterPatch),
                 typeof(NightjarTankEffectsPatch),
                 typeof(NightjarTankFirePatch),
                 typeof(NightjarDetachPatch),
@@ -123,6 +129,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(MegaplaneCargoRollPatch),
                 typeof(MegaplaneGunInterlockPatch),
                 typeof(MegaplaneTurretSearchPatch),
+                typeof(MegaplaneKeepSelectionPatch),
                 typeof(MegaplaneTurretPriorityPatch),
                 typeof(MegaplaneTurretScopePatch),
                 typeof(MegaplaneTurretRpcPatch),
@@ -167,6 +174,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Sv78AeroInitializePatch),
                 typeof(Sv78FlightCommandPatch),
                 typeof(Sv78ModeButtonPatch),
+                typeof(Sv78GhostHudPatch),
                 typeof(Sv78GearSelfContactPatch),
                 typeof(Sv78LiveryPatch),
                 typeof(Sv78NozzleGaugePatch),
@@ -189,6 +197,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Rh68StatusReportPatch),
                 // KR-37 Rosomakha & KRD-9 Kanyuk
                 typeof(Kr37ShelterSpawnPatch),
+                typeof(Kr37PadSpawnPatch),
                 typeof(Kr37AeroInitializePatch),
                 typeof(Kr37SetComplexPhysicsPatch),
                 typeof(Kr37SpawnWeaponsPatch),
@@ -198,9 +207,10 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Kr37SwivelDuctFixedUpdatePatch),
                 typeof(Kr37TakeoffButtonPatch),
                 typeof(Kr37TurbojetFixedUpdatePatch),
-                typeof(Kr37WeaponStationFirePatch),
+                typeof(Kr37DorsalLaunchPatch),
                 typeof(Kr37MissileFixedUpdatePatch),
                 typeof(Kr37StatusInitializePatch),
+                typeof(PartDamageMarksPatch),
                 typeof(Kr37StatusReportPatch),
 
                 // HX-42 Lingfeng
@@ -221,6 +231,9 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Cb43SpawnWeaponsPatch),
                 typeof(Cb43LiveryPatch),
                 typeof(Cb43StatusReportPatch),
+                typeof(Cb43AiLoadoutPatch),
+                typeof(Vx77RailSafetyPatch),
+                typeof(Vx77LiveryPatch),
 
                 // CH-56 Condor
                 typeof(Ch56AeroInitializePatch),
@@ -235,6 +248,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Ch56PresetDropdownPatch),
                 typeof(Ch56PhysicalRpmGaugePatch),
                 typeof(Ch56LegacyRpmGaugePatch),
+                typeof(Ch56EngineTelemetryPatch),
                 typeof(Ch56SwashRotorCheckCollisionsPatch),
                 typeof(Fs76SetComplexPhysicsPatch),
                 typeof(Fs76SpawnWeaponsPatch),
@@ -399,6 +413,8 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddNetMessage<MegaplaneAskMessage>(MegaplaneWire.WriteAsk, MegaplaneWire.ReadAsk, onServer: MegaplaneNet.ReceiveAsk);
         ctx.AddNetMessage<MegaplaneDamageSeed>(MegaplaneDamageSeed.Write, MegaplaneDamageSeed.Read, onClient: MegaplaneNet.ReceiveDamage);
         if (ctx.Net != null) ctx.Net.ClientAuthenticated += MegaplaneNet.OnClientAuthenticated;
+        ctx.AddNetMessage<TuningKitMessage>(TuningNet.Write, TuningNet.Read, onServer: TuningNet.FromOwner, onClient: TuningNet.FromHost);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += TuningNet.Replay;
         if (!UnityEngine.Application.isBatchMode) ctx.AddSceneService<MegaplaneOperationsHud>(57);
 
         // XF-72 Nightjar
@@ -407,6 +423,10 @@ internal sealed class AircraftModule : FeatureModule
         AircraftCapabilityState.OrbitalCapableProvider = orbitalCapable;
         AircraftCapabilityState.OrbitalBoosterFittedProvider = orbitalBooster;
         AircraftCapabilityState.IsOrbitalSortie = orbitalBooster;
+        Func<Aircraft, UnityEngine.KeyCode> craneView = a => a != null && a.definition != null &&
+            a.definition.jsonKey == Ch56Domain.JsonKey && Ch56Settings.Current != null
+                ? Ch56Settings.Current.CraneViewKey.Value : UnityEngine.KeyCode.None;
+        AircraftCapabilityState.OwnViewKey = craneView;
         ctx.AddNetMessage<NightjarCloakState>(NightjarCloakNet.Write, NightjarCloakNet.Read, onClient: NightjarCloakNet.Receive);
 
         // GIGAFLY
@@ -562,6 +582,7 @@ internal sealed class AircraftModule : FeatureModule
             if (ctx.Net != null)
             {
                 ctx.Net.ClientAuthenticated -= MegaplaneNet.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= TuningNet.Replay;
                 ctx.Net.ClientAuthenticated -= SkylarkNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Sv78Net.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Rh68Net.OnClientAuthenticated;
@@ -579,6 +600,7 @@ internal sealed class AircraftModule : FeatureModule
             if (AircraftCapabilityState.OrbitalCapableProvider == orbitalCapable) AircraftCapabilityState.OrbitalCapableProvider = null;
             if (AircraftCapabilityState.OrbitalBoosterFittedProvider == orbitalBooster) AircraftCapabilityState.OrbitalBoosterFittedProvider = null;
             if (AircraftCapabilityState.IsOrbitalSortie == orbitalBooster) AircraftCapabilityState.IsOrbitalSortie = null;
+            if (AircraftCapabilityState.OwnViewKey == craneView) AircraftCapabilityState.OwnViewKey = null;
             AircraftCapabilityState.Skylark.Unbind();
             AircraftCapabilityState.Sv78.Unbind();
             AircraftCapabilityState.Rh68.Unbind();
@@ -606,6 +628,7 @@ internal sealed class AircraftModule : FeatureModule
             Hx42Net.ResetStatic();
             AircraftCapabilityState.Cb43.Unbind();
             Cb43Template.Reset();
+            Vx77Template.Reset();
             Cb43Net.ResetStatic();
             Ch56Settings.Current = null;
             Ch56Template.Reset();

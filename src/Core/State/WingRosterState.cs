@@ -18,10 +18,10 @@ internal readonly struct PilotView
 {
     public readonly string Name, Callsign, Status, Background;
     public readonly bool Respawns;
-    public readonly int Deaths, Generation;
+    public readonly int Deaths, Generation, Persona;
 
     public PilotView(string name, string callsign, string status, bool respawns,
-        int deaths, int generation, string background = "")
+        int deaths, int generation, string background = "", int persona = 0)
     {
         Name = name;
         Callsign = callsign;
@@ -30,6 +30,7 @@ internal readonly struct PilotView
         Deaths = deaths;
         Generation = generation;
         Background = background;
+        Persona = persona;
     }
 }
 
@@ -123,7 +124,6 @@ internal static class WingRosterState
         Sprite PersonnelPortrait(string name, string callsign, PortraitRole role, int faction = -1);
         Sprite PortraitForSelection(int body, int face, int hair, int uniform, int accessory, int backdrop, bool preview = false);
         bool TryGetCustomPilot(string callsign, out WingPilotRecord record);
-        string[] SavedPilotCallsigns();
         void BuildSquadron(int page, AvFlow flow, AvConsole console, Action<AvFlow> buildInsignia = null);
         string SquadronLine { get; }
     }
@@ -257,9 +257,6 @@ internal static class WingRosterState
         record = default;
         return false;
     }
-
-    public static string[] SavedPilotCallsigns() =>
-        squad != null ? squad.SavedPilotCallsigns() ?? Array.Empty<string>() : Array.Empty<string>();
 
     public static void BuildSquadron(int page, AvFlow flow, AvConsole console, Action<AvFlow> buildInsignia = null) =>
         squad?.BuildSquadron(page, flow, console, buildInsignia);

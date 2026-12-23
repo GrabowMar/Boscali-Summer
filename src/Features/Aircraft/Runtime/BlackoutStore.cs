@@ -17,6 +17,7 @@ internal struct BlackoutCloudMessage
     public byte Protocol;
     public uint Id;
     public uint OwnerId;
+    public string OwnerFaction;
     public Vector3 Position;
     public float Radius;
     public float RemainingS;
@@ -24,7 +25,7 @@ internal struct BlackoutCloudMessage
 
 internal static class BlackoutNet
 {
-    internal const byte ProtocolVersion = 1;
+    internal const byte ProtocolVersion = 2;
     private const float MinRadius = 50f, MaxRadius = 600f, MaxRemaining = 60f;
 
     internal static void Write(NetworkWriter w, BlackoutCloudMessage v)
@@ -32,6 +33,7 @@ internal static class BlackoutNet
         w.WriteByte(v.Protocol);
         w.WritePackedUInt32(v.Id);
         w.WritePackedUInt32(v.OwnerId);
+        w.WriteString(v.OwnerFaction);
         w.WriteVector3(v.Position);
         w.WriteSingle(v.Radius);
         w.WriteSingle(v.RemainingS);
@@ -46,13 +48,14 @@ internal static class BlackoutNet
             Protocol = protocol,
             Id = r.ReadPackedUInt32(),
             OwnerId = r.ReadPackedUInt32(),
+            OwnerFaction = r.ReadString(),
             Position = r.ReadVector3(),
             Radius = r.ReadSingle(),
             RemainingS = r.ReadSingle(),
         };
     }
 
-    internal static void BroadcastCloud(uint id, uint ownerId, GlobalPosition at, float radius, float remainingS)
+    internal static void BroadcastCloud(uint id, uint ownerId, string ownerFaction, GlobalPosition at, float radius, float remainingS)
     {
         if (!GameAccess.IsServer()) return;
         var msg = new BlackoutCloudMessage
@@ -60,6 +63,7 @@ internal static class BlackoutNet
             Protocol = ProtocolVersion,
             Id = id,
             OwnerId = ownerId,
+            OwnerFaction = ownerFaction,
             Position = at.AsVector3(),
             Radius = radius,
             RemainingS = remainingS,
@@ -84,6 +88,8 @@ internal static class BlackoutNet
         if (!Finite(msg.Position) || !float.IsFinite(msg.Radius) || !float.IsFinite(msg.RemainingS)) return;
         if (msg.Radius < MinRadius || msg.Radius > MaxRadius || msg.RemainingS <= 0f || msg.RemainingS > MaxRemaining) return;
         BlackoutVisuals.ShowCloud(msg.Id, msg.OwnerId, new GlobalPosition(msg.Position), msg.Radius, msg.RemainingS);
+        BlackoutService.Remember(msg.Id, new GlobalPosition(msg.Position),
+            string.IsNullOrEmpty(msg.OwnerFaction) ? null : FactionRegistry.HqFromName(msg.OwnerFaction), msg.Radius, msg.RemainingS);
     }
 
     private static bool Finite(Vector3 v) => float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);

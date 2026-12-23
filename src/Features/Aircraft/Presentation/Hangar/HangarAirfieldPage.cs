@@ -9,8 +9,8 @@ using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
-// Where to start from: the theatre with a dot for every airfield, and a row with a close-up of each one the player can
-// use. Dots and rows do the same thing.
+// Where to start from: the theatre with a circle for every airfield, and a row with a close-up of each one of the
+// player's side. Circles and rows do the same thing.
 internal sealed class HangarAirfieldPage : HangarPage
 {
     private struct Airfield
@@ -19,6 +19,7 @@ internal sealed class HangarAirfieldPage : HangarPage
         public string Name;
         public Vector2 At;
         public bool Own, Here, Has;
+        public AirfieldUse Use;
         public int Types;
         public float Distance;
     }
@@ -37,15 +38,14 @@ internal sealed class HangarAirfieldPage : HangarPage
 
     private sealed class Theatre : AvPart
     {
-        private const float MapHeight = 340f, Hit = 26f, LabelHeight = 16f;
+        private const float MapHeight = 340f, Hit = AirfieldLook.Reach * 2f;
         private readonly HangarAirfieldPage page;
         private readonly RectTransform frame;
         private readonly RawImage picture;
         private readonly AvVector ink;
+        private readonly AirfieldMarks marks;
         private readonly TMP_Text name, facts;
         private readonly List<Image> areas = new();
-        private readonly List<TMP_Text> labels = new();
-        private readonly List<(float X, float Y, float W, float H)> taken = new();
         private Vector2 size = new(1f, 1f);
         private float width, across;
 
@@ -55,7 +55,8 @@ internal sealed class HangarAirfieldPage : HangarPage
             Rect = AvLay.Child(parent, "Theatre");
             frame = AvLay.Child(Rect, "Map");
             picture = MapPicture(frame, true);
-            ink = AvVector.Create(frame, "Airfields", 900);
+            ink = AvVector.Create(frame, "Airfields", AirfieldMarks.Room);
+            marks = new AirfieldMarks(ink.rectTransform);
             name = AvText.Make(Rect, "Name", AvTextRole.Title);
             AvText.Fit(name, false);
             facts = AvText.Make(Rect, "Facts", AvTextRole.Prose);
@@ -94,14 +95,12 @@ internal sealed class HangarAirfieldPage : HangarPage
             AvLay.Place(picture.rectTransform, (width - across) * .5f, 0f, across, MapHeight);
 
             while (areas.Count < all.Count) areas.Add(MakeArea(areas.Count));
-            for (int i = 0; i < areas.Count; i++)
+            // The list starts with the player's best fields: theirs lie on top where circles crowd.
+            for (int i = areas.Count - 1; i >= 0; i--)
             {
                 AvLay.Show(areas[i], i < all.Count);
-                if (i >= all.Count) continue;
-                Vector2 at = OnFrame(all[i].At);
-                AvLay.Place(areas[i].rectTransform, at.x - Hit * .5f, MapHeight - at.y - Hit * .5f, Hit, Hit);
+                areas[i].transform.SetAsLastSibling();
             }
-            Name(all);
             Draw();
         }
 
@@ -120,60 +119,40 @@ internal sealed class HangarAirfieldPage : HangarPage
             return area;
         }
 
-        // The player's own fields carry their name where there is room for it.
-        private void Name(List<Airfield> all)
-        {
-            taken.Clear();
-            foreach (Airfield field in all)
-            {
-                Vector2 at = OnFrame(field.At);
-                taken.Add((at.x - 9f, MapHeight - at.y - 9f, 18f, 18f));
-            }
-            int used = 0;
-            foreach (Airfield field in all)
-            {
-                if (!field.Own) continue;
-                if (used == labels.Count)
-                {
-                    TMP_Text made = AvText.Make(frame, "Label", AvTextRole.ProseSmall);
-                    AvText.Fit(made, false);
-                    labels.Add(made);
-                }
-                TMP_Text label = labels[used];
-                AvText.Set(label, field.Name);
-                float w = Mathf.Min(AvText.Width(label) + 2f, 170f);
-                Vector2 at = OnFrame(field.At);
-                if (!HangarMap.Label(at.x, MapHeight - at.y, w, LabelHeight, width, MapHeight, taken, out float x, out float y)) continue;
-                AvLay.Place(label, x, y, w, LabelHeight);
-                label.color = field.Here ? AvInk.Ink : AvInk.Dim;
-                AvLay.Show(label, true);
-                used++;
-            }
-            for (int i = used; i < labels.Count; i++) AvLay.Show(labels[i], false);
-        }
-
+        // Own fields carry their name, the others only under the pointer. The gold ring is the field you are at.
         public void Draw()
         {
-            AvQuadBuffer q = ink.Buffer;
-            q.Clear();
-            int named = -1;
             List<Airfield> all = page.airfields;
-            for (int i = all.Count - 1; i >= 0; i--)
+            marks.Clear();
+            int named = -1;
+            for (int i = 0; i < all.Count; i++)
             {
-                Vector2 at = OnFrame(all[i].At);
-                Mark(q, all[i], at.x, at.y, 0f);
-                if (all[i].Base == page.pointed || page.pointed == null && all[i].Here) named = i;
+                Airfield field = all[i];
+                bool pointed = field.Base == page.pointed;
+                marks.Add(OnFrame(field.At), field.Name, field.Use, Side(field), pointed, field.Here, field.Own);
+                if (pointed || page.pointed == null && field.Here) named = i;
             }
-            if (named >= 0)
-            {
-                Vector2 at = OnFrame(all[named].At);
-                AvStrokes.Bracket(q, at.x - 12f, at.y - 12f, 24f, 24f, 6f, 1.5f, AvInk.Ink.ToRgba());
-            }
+            marks.Layout(new Rect(0f, 0f, width, MapHeight), 1f);
+            for (int i = 0; i < marks.Count && i < areas.Count; i++) PlaceArea(areas[i].rectTransform, marks.At(i), marks.NameBox(i));
+            ink.Buffer.Clear();
+            marks.Paint(ink.Buffer);
             ink.Commit();
             AvText.Set(name, named < 0 ? "" : all[named].Name);
             AvText.Set(facts, named < 0 ? "" : Facts(all[named], true));
             name.color = AvInk.Ink;
             facts.color = AvInk.Dim;
+        }
+
+        // The circle and its name are one click area. The marks count y upwards, the layout downwards.
+        private static void PlaceArea(RectTransform area, Vector2 at, AirfieldBox text)
+        {
+            float left = at.x - Hit * .5f, right = at.x + Hit * .5f, low = at.y - Hit * .5f, high = at.y + Hit * .5f;
+            if (text.W > 0f)
+            {
+                left = Mathf.Min(left, text.X); right = Mathf.Max(right, text.X + text.W);
+                low = Mathf.Min(low, text.Y); high = Mathf.Max(high, text.Y + text.H);
+            }
+            AvLay.Place(area, left, MapHeight - high, right - left, high - low);
         }
 
         public override void Restyle()
@@ -199,7 +178,7 @@ internal sealed class HangarAirfieldPage : HangarPage
             AvLay.Place(frame, 8f, 4f, Frame, Frame);
             picture = MapPicture(frame, false);
             AvLay.Fill(picture.rectTransform);
-            ink = AvVector.Create(frame, "Runways", 200);
+            ink = AvVector.Create(frame, "Runways", AirfieldLook.Quads + 64);
             name = AvText.Make(Rect, "Name", AvTextRole.Head);
             status = AvText.Make(Rect, "Status", AvTextRole.ProseSmall);
             facts = AvText.Make(Rect, "Facts", AvTextRole.ProseSmall);
@@ -212,10 +191,11 @@ internal sealed class HangarAirfieldPage : HangarPage
             Field = field;
             has = field.Has;
             AvText.Set(name, field.Name);
-            AvText.Set(status, field.Types == 0 ? "No aircraft here" : field.Has ? type.code + " available" : "No " + type.code + " here");
+            AvText.Set(status, !AirfieldLook.Usable(field.Use) ? Sentence(AirfieldLook.Why(field.Use))
+                : field.Has ? type.code + " available" : "No " + type.code + " here");
             AvText.Set(facts, Facts(field, false));
             Selected = field.Here;
-            Available = field.Types > 0;
+            Available = AirfieldLook.Usable(field.Use);
 
             float span = Span(field.Base);
             HangarMap.Window(field.At.x, span / metres.x, out float x, out float markX);
@@ -270,7 +250,6 @@ internal sealed class HangarAirfieldPage : HangarPage
         title = Flow.Section(AvIcon.Runway, "Your airfields");
         grid = Flow.Add(new HangarCards(Flow.Content, 1, 76f));
         Console.Ticker.Add(0, AvTickRate.Slow, () => { if (Time.unscaledTime >= next) Refresh(); });
-        Console.Footer.Set("Click a dot or a row to move there with the same aircraft.");
     }
 
     public override void Refresh()
@@ -285,11 +264,12 @@ internal sealed class HangarAirfieldPage : HangarPage
         {
             if (airbase == null || airbase.disabled || airbase.center == null || airbase.SavedAirbase == null) continue;
             bool own = airbase.CurrentHQ == hq, has = false;
-            int types = own ? HangarConsole.TypesAt(airbase, type, out has) : 0;
+            int types = own ? AirfieldState.Types(airbase, type, out has) : 0;
             GlobalPosition at = airbase.center.position.ToGlobalPosition();
             airfields.Add(new Airfield
             {
-                Base = airbase, Name = airbase.SavedAirbase.DisplayName, Own = own, Here = airbase == Menu.airbase,
+                Base = airbase, Name = MfdAirbaseFormatter.Format(airbase), Own = own, Here = airbase == Menu.airbase,
+                Use = AirfieldState.Use(airbase, hq),
                 At = new Vector2(.5f + (float)at.x / size.x, .5f + (float)at.z / size.y),
                 Has = has, Types = types,
                 Distance = Vector3.Distance(airbase.center.position, origin),
@@ -331,7 +311,7 @@ internal sealed class HangarAirfieldPage : HangarPage
 
     private void Choose(Airfield field)
     {
-        if (field.Own && field.Types > 0) Model.Act(() => Model.GoTo(field.Base));
+        if (AirfieldLook.Usable(field.Use)) Model.Act(() => Model.GoTo(field.Base));
     }
 
     // ---- shared by the theatre and the rows ----
@@ -356,11 +336,13 @@ internal sealed class HangarAirfieldPage : HangarPage
         return picture;
     }
 
-    // Filled when the aircraft can fly from there, hollow when not. Runways only show in the close-ups.
+    private static Color Side(in Airfield field) =>
+        field.Own ? AvInk.Friendly : field.Base.CurrentHQ != null ? AvInk.Hostile : AvInk.Muted;
+
+    // A close-up shows the runways; a ship or a pad-only site gets the same circle as on the map.
     private static void Mark(AvQuadBuffer q, in Airfield field, float x, float y, float perMetre)
     {
-        Rgba ink = (field.Own ? AvInk.Friendly : field.Base.CurrentHQ != null ? AvInk.Hostile : AvInk.Muted).ToRgba();
-        if (!field.Own) { AvStrokes.Diamond(q, x, y, 4f, 1.5f, ink); return; }
+        Rgba ink = Side(field).ToRgba();
         bool strips = false;
         if (perMetre > 0f && !field.Base.AttachedAirbase && field.Base.runways != null)
             foreach (Airbase.Runway runway in field.Base.runways)
@@ -370,11 +352,10 @@ internal sealed class HangarAirfieldPage : HangarPage
                 AvStrokes.Line(q, x + a.x * perMetre, y + a.z * perMetre, x + b.x * perMetre, y + b.z * perMetre, 2.5f, ink);
                 strips = true;
             }
-        if (strips) return;
-        AvStrokes.Ring(q, x, y, 5f, 16, 1.5f, ink);
-        if (field.Has) AvStrokes.Ring(q, x, y, 1.75f, 12, 3.5f, ink);
-        if (field.Here) AvStrokes.Ring(q, x, y, 9f, 20, 1.5f, AvInk.Ink.ToRgba());
+        if (!strips) AirfieldLook.Paint(q, x, y, 1f, AirfieldLook.Usable(field.Use), false, field.Here, AirfieldMarks.Inks(Side(field)));
     }
+
+    private static string Sentence(string words) => words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words.Substring(1);
 
     private static string Facts(in Airfield field, bool full)
     {

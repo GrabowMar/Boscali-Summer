@@ -284,8 +284,11 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
         Shader.SetGlobalFloat(CloudHazeId, 0f);
     }
 
+    // A joined player has mod weather only once the host sends it; until then the game keeps its own clouds.
+    private bool Running => IsEnabled && (GameAccess.IsServer() || Field != null);
+
     private bool VanillaCloudsWanted() =>
-        !IsEnabled && !WeatherState.NativeCloudsHeld && PlayerSettings.graphics != null && PlayerSettings.graphics.VolumetricClouds;
+        !Running && !WeatherState.NativeCloudsHeld && PlayerSettings.graphics != null && PlayerSettings.graphics.VolumetricClouds;
 
     private void OnDestroy()
     {

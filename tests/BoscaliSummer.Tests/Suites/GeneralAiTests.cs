@@ -260,6 +260,47 @@ internal static class GeneralAiTests
             }
         });
 
+        TestRunner.Run("a player who leaves the seat leaves no group in a garrison or holding its fire", () =>
+        {
+            var war = new Skirmish();
+            war.Staff.SetPlayerSeated(1, true);
+            BattleGroup garrison = war.Raise(1, -900f, 0f), mute = war.Raise(1, -900f, 500f), post = war.Raise(1, -900f, 1000f);
+            (garrison.IsAutoAdopted, mute.IsAutoAdopted, post.IsAutoAdopted) = (false, false, true);
+            (garrison.Mission, garrison.FrontId, garrison.FrontSlotIndex, garrison.TargetZoneId) = (WarGroupMission.Garrison, 0, -1, 1);
+            (post.Mission, post.FrontId, post.FrontSlotIndex, post.TargetZoneId) = (WarGroupMission.Garrison, 0, -1, 1);
+            mute.Stance = post.Stance = WarGroupStance.HoldFire;
+            war.Pass(3f);
+            war.Staff.SetPlayerSeated(1, false);
+            war.Pass(3f);
+            TestRunner.Assert(garrison.Mission != WarGroupMission.Garrison, "the garrison is the staff's again");
+            TestRunner.AssertEqual(WarGroupStance.Balanced, mute.Stance, "fire is free");
+            TestRunner.AssertEqual(WarGroupStance.Balanced, post.Stance, "also for a group that stayed the staff's");
+            TestRunner.AssertEqual(WarGroupMission.Garrison, post.Mission, "a mission's own garrison stays");
+        });
+
+        TestRunner.Run("an attack order left behind says what it waits for", () =>
+        {
+            var war = new Skirmish { EnemyAtFord = 100f };
+            war.Staff.SetPlayerSeated(1, true);
+            Front front = war.FrontOf(war.Raise(1, -900f, 0f));
+            front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = 4 };
+            war.Staff.SetPlayerSeated(1, false);
+            war.Pass(12f);
+            TestRunner.AssertEqual("QUEUED -> East Ford: WAITING FOR ODDS", front.PlanSentence, "sentence");
+        });
+
+        TestRunner.Run("an attack moved to a town it cannot start on gives its money back", () =>
+        {
+            var war = new Skirmish();
+            war.Staff.SetPlayerSeated(1, true);
+            Front front = war.FrontOf(war.Raise(1, -900f, 0f));
+            war.Model.SetPool(1, new Pool(100f, 0f, 0f));
+            front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = 4 };
+            war.Staff.RequestObjective(war.Model, front, null, new[] { 4 });
+            war.Staff.RequestObjective(war.Model, front, war.Model.Offensives[0], Array.Empty<int>());
+            TestRunner.Assert(war.Model.Offensives.Count == 0 && war.Model.TryGetPool(1, out Pool pool) && pool.Balance == 100f && pool.SpentTotal == 0f, "paid back");
+        });
+
         TestRunner.Run("a breakthrough goes on past its town, any other front holds it", () =>
         {
             foreach (bool through in new[] { true, false })

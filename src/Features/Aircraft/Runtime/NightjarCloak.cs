@@ -8,12 +8,12 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 
 internal sealed class NightjarCloak : Countermeasure, ICountermeasureActivity
 {
-    private const float RadarCut = .7f, SightCut = .75f;
+    private const float RadarCut = .7f, SightCut = .75f, WarningHold = 4f;
     [SerializeField] private NightjarCloakSkin skin;
     [SerializeField] private float powerUsage = 25f, capacitance = 100f;
     private PowerSupply supply;
     private bool triggerHeld;
-    private float rcsCut, sightCut, nextSnapshot;
+    private float rcsCut, sightCut, nextSnapshot, warnedAt = float.NegativeInfinity;
     public bool Engaged { get; private set; }
 
     internal static void Install(Aircraft aircraft)
@@ -64,6 +64,14 @@ internal sealed class NightjarCloak : Countermeasure, ICountermeasureActivity
     {
         if (triggerHeld && (!aircraft.countermeasureTrigger || AircraftReadout.ActiveCountermeasure(aircraft) != this))
             triggerHeld = false;
+        // The AI never picks a countermeasure with no threat type, so the host works an AI cloak from its missile
+        // warning. It stays on a few seconds past the last one, and after running flat waits for a quarter charge.
+        if (aircraft.IsServer && aircraft.Player == null)
+        {
+            MissileWarning warning = aircraft.GetMissileWarningSystem();
+            if (warning != null && warning.IsWarning()) warnedAt = Time.time;
+            SetEngaged(!aircraft.disabled && HasPower && Time.time - warnedAt < WarningHold && (Engaged || supply.GetCharge() > .25f));
+        }
         if (!Engaged) return;
 
         // The native bus integrates kW over the physics step and recharges from engine RPM. Peers run the
@@ -91,17 +99,15 @@ internal sealed class NightjarCloak : Countermeasure, ICountermeasureActivity
     {
         if (Engaged == on || aircraft == null) return;
         Engaged = on;
-        if (aircraft.IsServer)
+        // Radar cross-section is not synced: every player's copy takes the cut, or their own radar sees the full signature.
+        if (on)
         {
-            if (on)
-            {
-                rcsCut = aircraft.RCS * RadarCut;
-                sightCut = aircraft.GetVisibility() * SightCut;
-            }
-            aircraft.ModifyRCS(on ? -rcsCut : rcsCut);
-            aircraft.ModifyVisibility(on ? -sightCut : sightCut);
-            Publish();
+            rcsCut = aircraft.RCS * RadarCut;
+            sightCut = aircraft.GetVisibility() * SightCut;
         }
+        aircraft.ModifyRCS(on ? -rcsCut : rcsCut);
+        aircraft.ModifyVisibility(on ? -sightCut : sightCut);
+        if (aircraft.IsServer) Publish();
         if (skin != null) skin.Engage(on);
         if (GameManager.IsLocalAircraft(aircraft) && AircraftReadout.ActiveCountermeasure(aircraft) == this) UpdateHUD();
     }

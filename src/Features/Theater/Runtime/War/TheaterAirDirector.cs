@@ -310,7 +310,9 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         }
 
         // Anyone else flying on the game's AI without a target heads back to its flight.
-        Vec3 back = pkg.Flight != null ? pkg.Flight.Order.Point : new Vec3(m.TargetX, 0f, m.TargetZ);
+        // An assault escorting its transports has no flight order yet: its point is the map's centre.
+        Vec3 back = pkg.Flight == null ? new Vec3(m.TargetX, 0f, m.TargetZ)
+            : pkg.Flight.Order.PaceMps > 0f ? pkg.Flight.Order.Point : new Vec3(m.X, 0f, m.Z);
         destination = new GlobalPosition(back.X, TerrainProbe.GroundY(back) + m.AltitudeM, back.Z);
         return true;
     }
@@ -476,7 +478,9 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
 
         // Select airframes for primary (and split escort if applicable).
         RefreshAirframeCache();
-        AircraftDefinition primaryDef = SelectAirframeForPackage(hq, homeAirbase, kind, escortRole: false, spec.PrimaryCount, playerOrdered);
+        // Without a split escort the flight is one type, so that type has to fill a pair on its own.
+        AircraftDefinition primaryDef = SelectAirframeForPackage(hq, homeAirbase, kind, escortRole: false, spec.PrimaryCount, playerOrdered,
+            leastSupply: spec.HasSplitEscort ? 1 : 2);
         if (primaryDef == null || primaryDef.unitPrefab == null)
             return new WarOrderResult(false, $"No ready airframes for {WarAirDoctrine.ShortKindLabel(kind)}");
 
@@ -492,6 +496,17 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             if (escortDef == null || escortDef.unitPrefab == null || GetSpendableSupply(hq, escortDef, playerOrdered) <= 0)
             {
                 escortDef = primaryDef;
+            }
+            // A single airframe that would also have to escort itself is no pair: fly a type that is one.
+            if (escortDef == primaryDef && primaryStock < 2)
+            {
+                AircraftDefinition pair = SelectAirframeForPackage(hq, homeAirbase, kind, escortRole: false, spec.PrimaryCount, playerOrdered,
+                    leastSupply: 2);
+                if (pair != null && pair.unitPrefab != null)
+                {
+                    primaryDef = escortDef = pair;
+                    primaryStock = GetSpendableSupply(hq, pair, playerOrdered);
+                }
             }
         }
 
@@ -673,6 +688,17 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         if (targetZoneId > 0 && assault.HasActiveWarAssaultForZone(targetZoneId))
             return new WarOrderResult(false, "Air assault already inbound to target zone");
 
+        // The controller spawns what it is asked for, stock or not: ask only for what the side can spend.
+        AircraftDefinition transportDef = assault.WarTransport, gunshipDef = assault.WarGunship;
+        int transportStock = AssaultStock(hq, transportDef, playerOrdered);
+        if (transportStock <= 0)
+            return new WarOrderResult(false, transportDef != null
+                ? $"We have no spare {transportDef.unitName} to fly the air assault"
+                : "We have no transport helicopter for an air assault");
+        int transports = Math.Min(Math.Clamp(spec.PrimaryCount, 2, 4), transportStock);
+        int gunshipStock = AssaultStock(hq, gunshipDef, playerOrdered) - (gunshipDef == transportDef ? transports : 0);
+        int escorts = Math.Clamp(Math.Min(spec.EscortCount, gunshipStock), 0, 2);
+
         assaultTransportsScratch.Clear();
         assaultEscortsScratch.Clear();
         lastSpawnFrame = Time.frameCount;
@@ -680,9 +706,6 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         AirStationPolicy.ComputeIngressWaypoint(homeX, homeZ, targetX, targetZ, 1200f, out float launchX, out float launchZ);
         Vector3 launchLocal = new GlobalPosition(launchX, 0f, launchZ).ToLocalPosition();
         Vector3 lzLocal = new GlobalPosition(targetX, 0f, targetZ).ToLocalPosition();
-
-        int transports = Math.Clamp(spec.PrimaryCount, 2, 4);
-        int escorts = Math.Clamp(spec.EscortCount, 0, 2);
 
         RuntimePackage rtPkg = null;
         if (!assault.TryLaunchEscortedWarAirAssault(
@@ -1384,8 +1407,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
 
             if (AirLobotomyBridge.TryGet(s.Id, out AirUnitLobotomyEntry entry))
             {
-                if (entry.Mode == AirWingmanMode.Engaging) anyEngaging = true;
-                else if (entry.Mode == AirWingmanMode.LobotomizedFollow && pkg.Flight.OffPlace(a) > FormationInSlotToleranceM)
+                if (entry.Mode == AirWingmanMode.Engaging && (entry.AssignedTargetId.IsValid || nowReal < entry.WakeUntilTime)) anyEngaging = true;
+                else if (entry.Mode != AirWingmanMode.Rtb && pkg.Flight.OffPlace(a) > FormationInSlotToleranceM)
                     allInFormation = false;
             }
         }
@@ -1713,13 +1736,14 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 }
                 else if (entry.Mode != AirWingmanMode.Rtb && (entry.Mode != AirWingmanMode.Engaging || nowReal >= entry.WakeUntilTime))
                 {
-                    entry.Mode = AirWingmanMode.LobotomizedFollow;
+                    // The flight does not take a jet this low, so the game's AI goes on thinking for it until it has climbed.
+                    bool low = !pkg.Shape.IsRotary && s.Aircraft.radarAlt <= ClimbOutM && float.IsInfinity(flight.OffPlace(s.Aircraft));
+                    entry.Mode = low ? AirWingmanMode.Engaging : AirWingmanMode.LobotomizedFollow;
                     entry.AssignedTargetId = PersistentID.None;
                 }
                 AirLobotomyBridge.SetEntry(s.Id, entry);
                 liveBridgeIdsScratch.Add(s.Id);
-                flying = entry.Mode == AirWingmanMode.LobotomizedFollow && InCombatState(s.Aircraft) &&
-                    (pkg.Shape.IsRotary || s.Aircraft.radarAlt > ClimbOutM || !float.IsInfinity(flight.OffPlace(s.Aircraft)));
+                flying = entry.Mode == AirWingmanMode.LobotomizedFollow && InCombatState(s.Aircraft);
             }
             flight.Seat(place++, s.Aircraft, flying);
         }
@@ -1760,7 +1784,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 order.RadiusM = rotary ? WarAirDoctrine.RallyOrbitRadiusRotaryM : WarAirDoctrine.RallyOrbitRadiusFixedM;
                 break;
             case WarAirPhase.Rtb:
-                Airbase nearest = pkg.OwnerHq != null ? pkg.OwnerHq.GetNearestAirbase(lead.transform.position) : null;
+                // Wait over a base the flight can land at, or it circles a ship or helipad until the fuel runs out.
+                Airbase nearest = LandingBaseFor(pkg.OwnerHq, lead, rotary, out _);
                 order.Point = nearest != null && nearest.center != null ? nearest.center.GlobalPosition().ToVec3() : home;
                 order.RadiusM = rotary ? WarAirDoctrine.RallyOrbitRadiusRotaryM : WarAirDoctrine.RallyOrbitRadiusFixedM;
                 break;
@@ -1836,6 +1861,27 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         return WarAirDoctrine.ShouldAssaultEscortCoverLz(leadDist, float.PositiveInfinity, transportLandedOrHovering: false);
     }
 
+    /// <summary>The side's nearest base where this aircraft can come down; null when there is none.</summary>
+    private static Airbase LandingBaseFor(FactionHQ hq, Aircraft a, bool rotary, out RunwayQuery query)
+    {
+        query = default;
+        if (hq == null || a.definition == null) return null;
+        if (rotary) query = new RunwayQuery { RunwayType = RunwayQueryType.Vertical, MinSize = a.maxRadius };
+        else
+        {
+            AircraftParameters ap = a.GetAircraftParameters();
+            if (ap == null) return null;
+            query = new RunwayQuery
+            {
+                RunwayType = RunwayQueryType.Landing,
+                MinSize = ap.verticalLanding ? a.definition.length : ap.takeoffDistance,
+                LandingSpeed = ap.verticalLanding ? 0f : ap.takeoffSpeed,
+                TailHook = a.weaponManager != null && a.weaponManager.HasTailHook(),
+            };
+        }
+        return hq.GetNearestAirbase(a.transform.position, query);
+    }
+
     private void CommandShipsRtb(RuntimePackage pkg, bool allShips)
     {
         if (pkg.OwnerHq == null) return;
@@ -1853,16 +1899,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
 
             if (p.currentState is AIPilotCombatModes)
             {
-                AircraftParameters ap = a.GetAircraftParameters();
-                if (ap == null || a.definition == null) continue;
-                var query = new RunwayQuery
-                {
-                    RunwayType = RunwayQueryType.Landing,
-                    MinSize = ap.verticalLanding ? a.definition.length : ap.takeoffDistance,
-                    LandingSpeed = ap.verticalLanding ? 0f : ap.takeoffSpeed,
-                    TailHook = a.weaponManager != null && a.weaponManager.HasTailHook(),
-                };
-                Airbase landingBase = pkg.OwnerHq.GetNearestAirbase(a.transform.position, query);
+                Airbase landingBase = LandingBaseFor(pkg.OwnerHq, a, rotary: false, out _);
                 if (landingBase != null && landingBase.center != null &&
                     FastMath.InRange(a.transform.position, landingBase.center.position, RtbJetLandingSwitchDistM))
                 {
@@ -1872,13 +1909,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             }
             else if (p.currentState is AIHeloCombatState)
             {
-                var query = new RunwayQuery
-                {
-                    RunwayType = RunwayQueryType.Vertical,
-                    MinSize = a.maxRadius,
-                };
-                if (pkg.OwnerHq.TryGetNearestAirbase(a.transform.position, out Airbase landingBase, query) &&
-                    landingBase != null && landingBase.center != null &&
+                Airbase landingBase = LandingBaseFor(pkg.OwnerHq, a, rotary: true, out RunwayQuery query);
+                if (landingBase != null && landingBase.center != null &&
                     FastMath.InRange(a.transform.position, landingBase.center.position, RtbHeloLandingSwitchDistM) &&
                     landingBase.TryRequestVerticalLanding(a, query, out _))
                 {
@@ -1950,7 +1982,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             packageByUnit.Remove(pid);
             RefreshRuntimePackageMembers(pkg, Time.timeSinceLevelLoad);
             UpdateBridgeEntriesForPackage(pkg, Time.timeSinceLevelLoad);
-            if (lastModel != null)
+            // Self-formed flights are not in the war model; adding one here would leave it there for good.
+            if (lastModel != null && !pkg.Stray)
             {
                 if (pkg.Ships.Count > 0 || pkg.PendingSpawns.Count > 0 || pkg.PendingBinds.Count > 0 ||
                     pkg.PendingAirborneCount > 0 || pkg.PendingAssaultCount > 0)
@@ -2056,7 +2089,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         WarAirPackageKind kind,
         bool escortRole,
         int desiredCount,
-        bool playerOrdered)
+        bool playerOrdered,
+        int leastSupply = 1)
     {
         candidateScratch.Clear();
         for (int i = 0; i < cachedAirframes.Count; i++)
@@ -2066,7 +2100,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             if (def == null || hq.restrictedAircraft.Contains(def.jsonKey)) continue;
 
             int supply = GetSpendableSupply(hq, def, playerOrdered);
-            if (supply <= 0) continue;
+            if (supply < leastSupply) continue;
 
             bool canBase = preferredBase != null && !preferredBase.disabled && preferredBase.CanSpawnAircraft(def);
             candidateScratch.Add(new WarAirframeCandidate(
@@ -2094,8 +2128,11 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
     /// <summary>What the side's own commander sends out. A player may still order SEAD flown with whatever there is.</summary>
     private bool CanFly(FactionHQ hq, WarAirPackageKind kind)
     {
-        AircraftDefinition def = SelectAirframeForPackage(hq, null, kind, escortRole: false, 2, playerOrdered: false);
-        if (def == null || GetSpendableSupply(hq, def, playerOrdered: false) < 2) return false;
+        AirAssaultController assault = AirAssaultController.Instance;
+        if (kind == WarAirPackageKind.HeloAirAssault && assault != null && assault.Available)
+            return AssaultStock(hq, assault.WarTransport, playerOrdered: false) >= 2;
+        AircraftDefinition def = SelectAirframeForPackage(hq, null, kind, escortRole: false, 2, playerOrdered: false, leastSupply: 2);
+        if (def == null) return false;
         return kind != WarAirPackageKind.Sead || cachedAirframes.Exists(m => m.Def == def && m.HasJammerOrArm) || def.roleIdentity.antiRadar >= SeadAntiRadar;
     }
 
@@ -2116,6 +2153,10 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             else fixedReady += avail;
         }
     }
+
+    private static int AssaultStock(FactionHQ hq, AircraftDefinition def, bool playerOrdered) =>
+        def == null || hq.restrictedAircraft.Contains(def.jsonKey) ? 0
+            : Math.Max(0, GetSpendableSupply(hq, def, playerOrdered) - AirAssaultController.Instance.QueuedWarAirframes(hq, def));
 
     private static int GetSpendableSupply(FactionHQ hq, AircraftDefinition def, bool playerOrdered)
     {
@@ -2359,20 +2400,21 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
     }
 
     /// <summary>Anything left worth staying for. A gun alone is not, unless that is all it came with.</summary>
-    private static bool HasCombatAmmo(Aircraft a)
+    /// <summary>A jammer without weapons of its own never runs out: it goes home with the others, or on fuel.</summary>
+    private static bool HasCombatAmmo(Aircraft a, bool whenUnarmed = true)
     {
-        if (a.weaponStations.Count == 0) return true;
-        bool onlyGuns = true, gunRounds = false;
+        bool armed = false, onlyGuns = true, gunRounds = false;
         foreach (WeaponStation ws in a.weaponStations)
         {
             if (ws == null || ws.Cargo || ws.WeaponInfo == null) continue;
             WeaponInfo info = ws.WeaponInfo;
-            if (info.troops || info.cargo || info.rearmGround || info.rearmShip || info.sling || info.mountedUnit || info.jammer) continue;
+            if (info.troops || info.cargo || info.rearmGround || info.rearmShip || info.sling || info.mountedUnit || info.jammer || info.jato) continue;
+            armed = true;
             if (info.gun) gunRounds |= ws.Ammo > 0;
             else if (ws.Ammo > 0) return true;
             else onlyGuns = false;
         }
-        return onlyGuns && gunRounds;
+        return armed ? onlyGuns && gunRounds : whenUnarmed;
     }
 
     private static bool HasLiveAssignedTarget(PersistentID targetId)
@@ -2412,6 +2454,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 continue;
 
             float score = ScoreStandardLoadout(s.Name ?? string.Empty, effectiveKind);
+            if (effectiveKind == WarAirPackageKind.Sead && s.loadout.mounts.Exists(HuntsRadar)) score += 5f;
             if (score > bestScore)
             {
                 bestScore = score;
@@ -2459,8 +2502,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 if (HasToken(name, "cargo", "nuke", "nuclear")) score -= 3f;
                 break;
             case WarAirPackageKind.Sead:
-                if (HasToken(name, "sead", "arm", "ew", "jam", "radar", "suppress")) score += 5f;
-                else if (HasToken(name, "strike", "multi", "standoff")) score += 2f;
+                if (HasToken(name, "sead", "strike", "multi", "standoff")) score += 2f;
                 if (HasToken(name, "cargo", "nuke", "nuclear")) score -= 3f;
                 break;
             case WarAirPackageKind.EscortedStrike:
@@ -2472,6 +2514,13 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 break;
         }
         return score;
+    }
+
+    // By what it carries: a name with "armor" in it is no anti-radar loadout.
+    private static bool HuntsRadar(Loadout.Mount m)
+    {
+        WeaponInfo info = m.WeaponMount != null ? m.WeaponMount.info : null;
+        return info != null && (info.jammer || info.effectiveness.antiRadar > info.effectiveness.antiSurface);
     }
 
     private static bool HasToken(string text, params string[] tokens)

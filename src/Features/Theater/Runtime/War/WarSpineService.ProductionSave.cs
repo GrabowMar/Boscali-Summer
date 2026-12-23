@@ -18,10 +18,18 @@ internal sealed partial class WarSpineService
     {
         var saved = new JArray();
         foreach (KeyValuePair<byte, Pool> entry in model.Pools)
+        {
+            // Offensives are not saved: give a running one's launch cost back, so ordering it again is not paid twice.
+            float back = 0f;
+            for (int i = 0; i < model.Offensives.Count; i++)
+                if (model.Offensives[i].Side == entry.Key &&
+                    model.Offensives[i].Phase is WarOffensivePhase.BuildUp or WarOffensivePhase.Attack)
+                    back += WarSupplyLogic.OffensiveLaunchCost;
             saved.Add(new JObject
             {
-                ["side"] = entry.Key, ["balance"] = entry.Value.Balance, ["spent"] = entry.Value.SpentTotal,
+                ["side"] = entry.Key, ["balance"] = entry.Value.Balance + back, ["spent"] = Math.Max(0f, entry.Value.SpentTotal - back),
             });
+        }
         return saved;
     }
 
@@ -35,6 +43,50 @@ internal sealed partial class WarSpineService
                 !TryCycleNumber(row["balance"], out float balance) || balance < 0f ||
                 !TryCycleNumber(row["spent"], out float spent) || spent < 0f) continue;
             model.SetPool((byte)side, new Pool(balance, WarSupplyLogic.ComputeIncomePerMin(model, (byte)side), spent));
+        }
+    }
+
+    // Only accepted contracts are the player's own; offered ones are made again from the loaded war.
+    private JArray SaveContracts()
+    {
+        var saved = new JArray();
+        for (int i = 0; i < model.Contracts.Count; i++)
+        {
+            WarContract c = model.Contracts[i];
+            if (c.Status != WarContractStatus.Active) continue;
+            var row = new JObject
+            {
+                ["side"] = c.Side, ["kind"] = (int)c.Kind, ["zone"] = c.TargetZoneId, ["front"] = c.TargetFrontId,
+                ["link"] = c.TargetLinkId, ["tag"] = c.SourceTag, ["title"] = c.Title, ["detail"] = c.Detail,
+                ["target"] = c.TargetName, ["x"] = c.X, ["z"] = c.Z, ["radius"] = c.RadiusM, ["money"] = c.Money, ["xp"] = c.Xp,
+                ["progress"] = c.Progress, ["left"] = c.ExpiresAt - model.GameTime, ["holder"] = c.AcceptedByName,
+            };
+            SaveFrontKey(row, c.TargetFrontId);
+            saved.Add(row);
+        }
+        return saved;
+    }
+
+    private void RestoreContracts(JArray saved)
+    {
+        foreach (JToken token in saved)
+        {
+            if (token is not JObject row) continue;
+            int side = SavedInt(row, "side"), kind = SavedInt(row, "kind");
+            string tag = (string)row["tag"];
+            if (side <= 0 || side > byte.MaxValue || (uint)kind > (uint)WarContractKind.VipStrike || string.IsNullOrEmpty(tag) ||
+                !TryCycleNumber(row["x"], out float x) || !TryCycleNumber(row["z"], out float z) ||
+                !TryCycleNumber(row["radius"], out float radius) || !TryCycleNumber(row["progress"], out float progress) ||
+                !TryCycleNumber(row["left"], out float left)) continue;
+            // The loaded war may already offer the same job: the accepted one replaces it.
+            for (int i = model.Contracts.Count - 1; i >= 0; i--)
+                if (model.Contracts[i].Side == side && model.Contracts[i].SourceTag == tag) model.RemoveContract(model.Contracts[i].Id);
+            // Saves are single player, so whoever loads is the pilot who accepted it.
+            model.UpsertContract(new WarContract(model.AllocateContractId(), (byte)side, (WarContractKind)kind,
+                SavedInt(row, "zone"), ResolveSavedFront(row, (byte)side, SavedInt(row, "front")), SavedInt(row, "link"), tag,
+                (string)row["title"], (string)row["detail"], (string)row["target"], x, z, radius,
+                SavedInt(row, "money"), SavedInt(row, "xp"), model.GameTime + left, WarContractStatus.Active, progress,
+                LocalPlayerId(), (string)row["holder"]));
         }
     }
 
@@ -269,6 +321,7 @@ internal sealed partial class WarSpineService
                 ["side"] = st.Side,
                 ["points"] = pts,
                 ["synthetic"] = st.Production.SyntheticCapacity,
+                ["factories"] = st.Production.PeakFactories,
                 ["activeFocus"] = st.Focus.ActiveFocusId,
                 ["activeElapsed"] = st.Focus.ActiveElapsedSec,
                 ["completedMask"] = st.Focus.CompletedMask.ToString(CultureInfo.InvariantCulture),
@@ -306,6 +359,7 @@ internal sealed partial class WarSpineService
 
             if (TryCycleNumber(row["synthetic"], out float synth) && synth >= 0f)
                 st.Production.SyntheticCapacity = synth;
+            st.Production.PeakFactories = Math.Max(0, (int?)row["factories"] ?? 0);
 
             st.Focus.ActiveFocusId = Math.Clamp((int?)row["activeFocus"] ?? 0, 0, WarFocusTree.FocusCountPerSide);
             if (TryCycleNumber(row["activeElapsed"], out float elapsed) && elapsed >= 0f)

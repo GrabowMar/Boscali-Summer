@@ -34,6 +34,7 @@ internal static class HangarRoles
         ["BS_CB43Petrel"] = HangarRole.Bomber,
         ["AttackHelo1"] = HangarRole.Rotor | HangarRole.Attack,
         ["BS_RH68Sparrowhawk"] = HangarRole.Rotor | HangarRole.Attack,
+        ["BS_VX77Stargazer"] = HangarRole.Rotor | HangarRole.Attack,
         ["UtilityHelo1"] = HangarRole.Rotor | HangarRole.Support,
         ["QuadVTOL1"] = HangarRole.Rotor | HangarRole.Support,
         ["BS_CH56Condor"] = HangarRole.Rotor | HangarRole.Support,
@@ -153,29 +154,6 @@ internal static class HangarMap
         else h = Math.Min(1f, w * mapAspect / frameAspect);
         x = Math.Max(0f, Math.Min((minX + maxX - w) * .5f, 1f - w));
         y = Math.Max(0f, Math.Min((minY + maxY - h) * .5f, 1f - h));
-    }
-
-    // Puts a label beside its dot where it stays on the map and covers no dot and no other label, right side first.
-    // Every figure is in the map's own units from the top left corner. False when there is no such place.
-    public static bool Label(float x, float y, float w, float h, float mapW, float mapH,
-        List<(float X, float Y, float W, float H)> taken, out float left, out float top)
-    {
-        // Clear of the marks round the chosen airfield.
-        const float gap = 14f;
-        for (int side = 0; side < 4; side++)
-        {
-            left = side == 0 ? x + gap : side == 1 ? x - gap - w : x - w * .5f;
-            top = side < 2 ? y - h * .5f : side == 2 ? y - gap - h : y + gap;
-            if (left < 0f || top < 0f || left + w > mapW || top + h > mapH) continue;
-            bool free = true;
-            foreach ((float X, float Y, float W, float H) box in taken)
-                if (left < box.X + box.W && box.X < left + w && top < box.Y + box.H && box.Y < top + h) { free = false; break; }
-            if (!free) continue;
-            taken.Add((left, top, w, h));
-            return true;
-        }
-        left = top = 0f;
-        return false;
     }
 
     // Cut a window out of the theatre picture around a point and keep it inside the picture near the edges.

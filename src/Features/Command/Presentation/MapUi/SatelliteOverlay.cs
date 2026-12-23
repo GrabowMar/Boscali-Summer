@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
@@ -86,6 +88,10 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     private byte side;
     private bool sampled;
     private SatelliteInk ink;
+    // The viewer's airfields carry their own look and hit area, apart from the unit symbols.
+    private AirfieldMarks fields;
+    private readonly List<AirbaseMapIcon> fieldIcons = new List<AirbaseMapIcon>(32);
+    private readonly AvQuadBuffer fieldQuads = new AvQuadBuffer(AirfieldMarks.Room) { Hashing = false };
     private MapIcon hover;
     private float nextSample, pixel = 1f, symbolScale = 1f, contactDetail = 1f;
     private float oldestEnemySighting = float.PositiveInfinity;
@@ -103,6 +109,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             RectTransform root = AvLay.Child(image, "NOAvionics.SatelliteContacts");
             AvLay.Fill(root);
             active = root.gameObject.AddComponent<SatelliteOverlay>();
+            active.fields = new AirfieldMarks(root);
             AvLay.Nest(root, true);
 
             RectTransform lines = AvLay.Child(image, "NOAvionics.SatelliteLayers");
@@ -338,22 +345,24 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         }
         if (groupSelection)
             for (int i = 0; i < marks.Count; i++)
-                if (marks[i].Selected && !marks[i].Own && marks[i].Shape != Shape.Airfield) highlighted.Add(i);
+                if (marks[i].Selected && !marks[i].Own) highlighted.Add(i);
         if (tactical) foreach (MapMarker marker in map.mapMarkers)
         {
             if (!(marker is ObjectiveMarker obj) || !obj.isActiveAndEnabled || obj.markerImg == null || !obj.markerImg.isActiveAndEnabled) continue;
             Vector2 point = toLocal.MultiplyPoint3x4(obj.transform.position);
             if (bounds.Contains(point)) marks.Add(new Contact { Point = point, Shape = Shape.Objective, Ink = Gold });
         }
+        // Where to spawn is picked from any map mode.
+        SampleFields(toLocal * map.mapImage.transform.localToWorldMatrix, bounds, tactical || map.ShouldShowAirbase());
         if (tactical)
         {
-            AddAirfields(toLocal * map.mapImage.transform.localToWorldMatrix, bounds);
             DroneMapTracks.Draw(map, this);
             if (alternates.Count > 0) PlaceAlternates(bounds);
             LayoutLandmarks(bounds);
         }
         uint hash = 2166136261;
         Hash(ref hash, (int)Mode);
+        Hash(ref hash, fields.Signature);
         Hash(ref hash, pixel.GetHashCode()); Hash(ref hash, symbolScale.GetHashCode());
         Hash(ref hash, Mathf.RoundToInt(contactDetail * 100f));
         for (int i = 0; i < marks.Count; i++)
@@ -395,45 +404,47 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         ShowAirfields(owner) && icon != null && icon.airbase != null && icon.airbase.CurrentHQ == owner.HQ &&
         owner.airbaseIconLookup.TryGetValue(icon.airbase, out AirbaseMapIcon published) && published == icon;
 
-    private void AddAirfields(Matrix4x4 toSurface, Rect bounds)
+    private void SampleFields(Matrix4x4 toSurface, Rect bounds, bool shown)
     {
-        if (!ShowAirfields(map)) return;
-        // Vanilla publishes the viewer's airports separately from its unit tracks. The image is a spawn picker
-        // and can be disabled in flight while its airport remains a valid navigation landmark.
-        foreach (var entry in map.airbaseIconLookup)
+        fields.Clear();
+        fieldIcons.Clear();
+        if (shown && ShowAirfields(map))
         {
-            Airbase field = entry.Key;
-            AirbaseMapIcon icon = entry.Value;
-            if (field == null || field.CurrentHQ != map.HQ || field.center == null || icon == null || icon.airbase != field) continue;
-            GlobalPosition center = field.center.GlobalPosition();
-            if (!MfdTerrainRelief.TryProject(center.x, center.z, default, out Vector2 projected)) continue;
-            Vector2 point = toSurface.MultiplyPoint3x4(projected);
-            if (!bounds.Contains(point)) continue;
-            highlighted.Add(marks.Count);
-            // Vanilla already updates the picker tint for a disabled base or one with no usable hangar.
-            Color32 tint = icon.iconImage != null && icon.iconImage.color == AvTheme.Neutral ? Neutral : Friendly;
-            marks.Add(new Contact { Point = point, Icon = icon, Shape = Shape.Airfield, Group = 1, Ink = tint, Selected = icon.isSelected });
-            if (icon.isSelected) selectedCount++;
+            GameplayUI picker = AirfieldState.Picking(map) ? SceneSingleton<GameplayUI>.i : null;
+            Airbase chosen = picker != null ? picker.homeAirbase : null;
+            // Vanilla publishes the viewer's airports apart from its unit tracks. The image is a spawn picker and
+            // can be disabled in flight while its airport remains a valid navigation landmark.
+            foreach (var entry in map.airbaseIconLookup)
+            {
+                Airbase field = entry.Key;
+                AirbaseMapIcon icon = entry.Value;
+                if (field == null || field.CurrentHQ != map.HQ || field.center == null || icon == null || icon.airbase != field) continue;
+                GlobalPosition center = field.center.GlobalPosition();
+                if (!MfdTerrainRelief.TryProject(center.x, center.z, default, out Vector2 projected)) continue;
+                Vector2 point = toSurface.MultiplyPoint3x4(projected);
+                if (!bounds.Contains(point)) continue;
+                bool ring = MapAirfields.Ringed(field, icon.isSelected, chosen, out bool home);
+                fields.Add(point, AirfieldState.Name(field, map.HQ), AirfieldState.Use(field, map.HQ), AvInk.Friendly,
+                    hover == icon, ring, home: home);
+                fieldIcons.Add(icon);
+                if (icon.isSelected) selectedCount++;
+            }
         }
+        // Screen-sized like the other symbols, but never smaller than at 1080p, where the text beside them is drawn.
+        fields.Layout(bounds, symbolScale * Mathf.Max(1f, pixel));
+        SetAirfieldsDirty();
+    }
+
+    private int fieldSignature;
+    private void SetAirfieldsDirty()
+    {
+        if (fieldSignature == fields.Signature) return;
+        fieldSignature = fields.Signature;
+        SetVerticesDirty();
     }
 
     internal static MapIcon TargetAt(DynamicMap owner, Vector2 screen) =>
         owner != null && active != null && active.map == owner ? active.Pick(screen, MapUiPointer.UiCamera(owner.maximizedMapCanvas)) : null;
-
-    internal static bool TryAirfieldPosition(AirbaseMapIcon icon, out Vector3 world)
-    {
-        world = default;
-        if (!CurrentView || Mode != SatelliteMode.Tactical || !IsChartAirfield(active.map, icon)) return false;
-        int count = Mathf.Min(active.drawnHighlights, active.highlighted.Count);
-        for (int i = 0; i < count; i++)
-        {
-            Contact c = active.marks[active.highlighted[i]];
-            if (c.Icon != icon) continue;
-            world = active.rectTransform.TransformPoint(c.Point);
-            return true;
-        }
-        return false;
-    }
 
     private void Merge(int index, Contact candidate, bool allowPair)
     {
@@ -524,15 +535,16 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     private void LayoutLandmarks(Rect bounds)
     {
         float gap = 16f * pixel * symbolScale;
-        // Airports are independent of unit clustering. Reuse its screen grid to bound each clearance check,
-        // including busy airbases where dozens of units occupy the runway's real position.
+        // Objectives step aside from units and airfields. Airfields stay where they are: a moved circle would be
+        // picked in the wrong place.
         occupied.Clear();
         foreach (Contact c in marks)
-            if (c.Shape != Shape.Airfield && c.Shape != Shape.Objective) Occupy(c.Point, gap);
+            if (c.Shape != Shape.Objective) Occupy(c.Point, gap);
+        for (int i = 0; i < fields.Count; i++) Occupy(fields.At(i), gap);
         for (int i = 0; i < marks.Count; i++)
         {
             Contact c = marks[i];
-            if (c.Shape != Shape.Airfield && c.Shape != Shape.Objective) continue;
+            if (c.Shape != Shape.Objective) continue;
             if (!Open(c.Point, gap))
             {
                 for (int n = 0; n < 8; n++)
@@ -560,6 +572,10 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     private MapIcon Pick(Vector2 screen, Camera eye)
     {
         if (!CurrentView || !RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screen, eye, out Vector2 point)) return null;
+        int field = fields.Hit(point);
+        AirbaseMapIcon airfield = field >= 0 && IsChartAirfield(map, fieldIcons[field]) ? fieldIcons[field] : null;
+        // Picking where to spawn: an airfield wins over whatever stands on it.
+        if (airfield != null && AirfieldState.Picking(map)) return airfield;
         float maxRadius = 18f * pixel;
         float maxSq = maxRadius * maxRadius;
         float tieSlack = 3f * pixel;
@@ -574,12 +590,12 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             bool accent = i >= regular;
             Contact c = marks[accent ? highlighted[i - regular] : i];
             if (c.Dim) continue;
-            if (!accent && (c.Selected || c.Own || c.Shape == Shape.Airfield)) continue;
+            if (!accent && (c.Selected || c.Own)) continue;
             if (c.Icon == null || c.Icon.iconImage == null) continue;
             bool selected = c.Selected || c.Icon.isSelected;
-            if (!selected && c.Shape != Shape.Airfield && !c.Icon.iconImage.raycastTarget) continue;
+            if (!selected && !c.Icon.iconImage.raycastTarget) continue;
             float distance = (point - c.Point).sqrMagnitude;
-            if (distance > maxSq || (c.Icon is AirbaseMapIcon field && !IsChartAirfield(map, field))) continue;
+            if (distance > maxSq) continue;
             float dist = Mathf.Sqrt(distance);
             if (hit != null && !BoscaliSummer.Features.Command.Domain.MapClickRules.PreferSelectedPick(
                 dist, selected, bestDist, bestSelected, tieSlack))
@@ -588,7 +604,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             bestSelected = selected;
             hit = c.Icon;
         }
-        return hit;
+        return airfield != null && (hit == null || fields.Distance(field, point) < bestDist) ? airfield : hit;
     }
     public override bool Raycast(Vector2 sp, Camera eventCamera) =>
         base.Raycast(sp, eventCamera) && (Mode != SatelliteMode.Tactical || Pick(sp, eventCamera) != null);
@@ -606,6 +622,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     private void SetHover(MapIcon next)
     {
         if (hover == next || map == null) return;
+        if (hover is AirbaseMapIcon || next is AirbaseMapIcon) nextSample = 0f; // the ring follows at once
         hover = next;
         if (next != null) map.DisplayTooltip(next);
         else map.HideTooltip();
@@ -618,10 +635,14 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         bool dense = marks.Count > 700;
         const int meshLimit = 64000;
         int reserve = Mathf.Min(meshLimit, dense && highlighted.Count > 120 ? 100 + 20 * highlighted.Count : 100 * highlighted.Count);
+        // Airfields lie under the symbols, so your own aircraft stays visible on its field.
+        fieldQuads.Clear();
+        fields?.Paint(fieldQuads);
+        Append(vh, fieldQuads);
         for (drawnRegularEnd = 0; drawnRegularEnd < marks.Count && vh.currentVertCount + 80 <= meshLimit - reserve; drawnRegularEnd++)
         {
             Contact c = marks[drawnRegularEnd];
-            if (!c.Selected && !c.Own && c.Shape != Shape.Airfield) Draw(vh, c, dense);
+            if (!c.Selected && !c.Own) Draw(vh, c, dense);
         }
         for (drawnHighlights = 0; drawnHighlights < highlighted.Count && vh.currentVertCount + 100 <= meshLimit; drawnHighlights++)
             Draw(vh, marks[highlighted[drawnHighlights]], dense);
@@ -639,7 +660,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
         Color32 casing = quiet ? QuietKeyline : Keyline;
         if (c.Dim) casing.a = 60;
         float size = c.Shape switch { Shape.Site => 2.2f, Shape.Vehicle => 4.1f, Shape.Missile => 4.6f,
-            Shape.Airfield => 7.8f, Shape.Unknown => 4.4f, _ => 6.1f };
+            Shape.Unknown => 4.4f, _ => 6.1f };
         if (c.Own || c.Selected) size *= 1.24f;
         else if (quiet && c.Shape != Shape.Site) size *= contactDetail;
         size *= pixel * symbolScale;
@@ -760,12 +781,12 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
                 Quad(vh, p-x*.87f-y*.55f, p-x*.64f+y*.05f, p+x*.32f+y*.05f, p+x*.52f-y*.55f, fill);
                 Line(vh, p-x*.10f-y*.04f, p+x*.99f+y*.98f, stroke*1.12f, fill);
                 break;
-            case Shape.Airfield:
-                Vector2 axis = new Vector2(.48f, .88f)*r, offset = new Vector2(.88f, -.48f)*(r*.39f);
-                Line(vh, p-axis+offset, p+axis+offset, stroke*.95f, fill);
-                Line(vh, p-axis-offset, p+axis-offset, stroke*.95f, fill);
-                Line(vh, p-axis*.58f-offset, p-axis*.58f+offset, stroke*.82f, fill);
-                Line(vh, p+axis*.58f-offset, p+axis*.58f+offset, stroke*.82f, fill);
+            case Shape.Airfield: // the key to the airfield circles
+                int hub = vh.currentVertCount;
+                vh.AddVert(p, fill, Vector2.zero);
+                for (int i = 0; i <= 12; i++)
+                    vh.AddVert(p + new Vector2(Mathf.Cos(i * Mathf.PI / 6f), Mathf.Sin(i * Mathf.PI / 6f)) * r, fill, Vector2.zero);
+                for (int i = 1; i <= 12; i++) vh.AddTriangle(hub, hub + i + 1, hub + i);
                 break;
             case Shape.Unknown:
             case Shape.Objective:
@@ -781,6 +802,22 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             case Shape.Vehicle:
                 Quad(vh, p-x-y*.58f, p-x*.70f+y*.60f, p+x*.70f+y*.60f, p+x-y*.58f, fill);
                 break;
+        }
+    }
+
+    private static void Append(VertexHelper vh, AvQuadBuffer b)
+    {
+        for (int q = 0; q < b.Count; q++)
+        {
+            int first = vh.currentVertCount;
+            for (int k = 0; k < 4; k++)
+            {
+                int i = q * 4 + k;
+                Rgba c = b.C[i];
+                vh.AddVert(new Vector3(b.X[i], b.Y[i]), AvTheme.Unity(c), Vector2.zero);
+            }
+            vh.AddTriangle(first, first + 1, first + 2);
+            vh.AddTriangle(first + 2, first + 3, first);
         }
     }
 

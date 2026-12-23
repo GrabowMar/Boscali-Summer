@@ -1046,8 +1046,7 @@ internal sealed class Rh68Animator : MonoBehaviour
         float dt = Time.deltaTime;
         bool foldingOrStopped = prop.Phase == Rh68TiltPhase.DeckFolded ||
                                 prop.RequestMode == Rh68FlightRequestMode.DeckFold ||
-                                fold > 0.1f || stow > 0.1f ||
-                                prop.RotorRpmRatio < 0.08f;
+                                fold > 0.1f || stow > 0.1f;
 
         for (int s = 0; s < 2; s++)
         {
@@ -1065,7 +1064,8 @@ internal sealed class Rh68Animator : MonoBehaviour
                 rpm = visualRpm[s] = Mathf.MoveTowards(visualRpm[s], 0f, Rh68TiltRotorState.RpmBrakePerSec * dt);
 
             bool hideBlades = rpm > 0.45f;
-            visualPhase[s] = !detached && (foldingOrStopped || (driven && (hideBlades || rpm >= prop.RotorRpmRatio - 0.001f)))
+            // Outside a fold, take the flight model's blade angle only while the blades are blurred: elsewhere they would jump.
+            visualPhase[s] = !detached && (foldingOrStopped || (driven && hideBlades))
                 ? phaseFromIndex
                 : Mathf.Repeat(visualPhase[s] + rpm * Rh68TiltRotorState.NominalSpinDegPerSec * dt, 360f);
 
@@ -1254,7 +1254,8 @@ internal sealed class Rh68Animator : MonoBehaviour
             Transform elev = liveChinTurret.elevationTransform != null ? liveChinTurret.elevationTransform : liveChinTurret.transform;
             Vector3 localAim = transform.InverseTransformDirection(elev.forward);
             targetYaw = Mathf.Clamp(Mathf.Atan2(localAim.x, localAim.z) * Mathf.Rad2Deg, -110f, 110f);
-            targetPitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localAim.y, -1f, 1f)) * Mathf.Rad2Deg, -55f, 12f);
+            // Positive is nose down, so the turret's -55..10 deg elevation is -10..55 here.
+            targetPitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localAim.y, -1f, 1f)) * Mathf.Rad2Deg, -10f, 55f);
         }
 
         // Stowed Comanche 180 deg aft rotation blends smoothly to live firing yaw once dropped below belly.

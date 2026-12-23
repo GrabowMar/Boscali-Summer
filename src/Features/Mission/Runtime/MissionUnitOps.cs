@@ -163,7 +163,7 @@ internal static class MissionUnitOps
     {
         if (hq == null || unit == null || unit.disabled || unit.NetworkHQ == hq) return;
         TrackingInfo info = hq.GetTrackingData(unit.persistentID);
-        if (info != null) info.UpdateInfo(unit.GlobalPosition());
-        else hq.RpcUpdateTrackingInfo(unit.persistentID);
+        // By RPC: a refresh on the host alone leaves a joined player's contact frozen. A fresh one is left alone.
+        if (info == null || Time.timeSinceLevelLoad - info.lastSpottedTime > 1f) hq.RpcUpdateTrackingInfo(unit.persistentID);
     }
 }

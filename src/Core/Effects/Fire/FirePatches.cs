@@ -19,12 +19,12 @@ internal static class BulletImpactPatch
         bool __state,
         bool ___impacted,
         GlobalPosition ___position,
-        WeaponInfo info,
-        bool visualOnly)
+        WeaponInfo info)
     {
         try
         {
-            if (!__state && ___impacted && info != null && !visualOnly)
+            // Visual-only rounds too: on the host that is all a joined pilot's gunfire is, and only the host ignites.
+            if (!__state && ___impacted && info != null)
             {
                 int salt = Mathf.RoundToInt(info.muzzleVelocity) ^ Mathf.RoundToInt(info.pierceDamage * 0.1f);
                 if (WorldFireService.Active != null)

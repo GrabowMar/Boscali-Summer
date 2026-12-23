@@ -349,6 +349,7 @@ internal sealed class SessionNet : MonoBehaviour
         if (!helloThrottle.Allow(PeerKey(sender), now, HelloSpacing)) return;
         if (!peers.ContainsKey(sender) && peers.Count >= MaximumPeers) EvictOldestPeer();
         peers[sender] = now;
+        if (net != null) net.MarkModded(sender);
 
         if (!string.Equals(hello.Version, Plugin.PluginVersion, StringComparison.Ordinal))
             LogWarning("A client joined with Boscali Summer " + (hello.Version ?? "?") +

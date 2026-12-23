@@ -12,12 +12,18 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 internal sealed class ExtraSide
 {
     internal readonly string Key;
+    // Mirage finds a joined player's spawn handler by this; the map builder's hashes start with 0x4D.
+    internal readonly int SpawnHash;
     internal Faction Faction;
     internal FactionHQ Hq;
     internal readonly HashSet<int> UnitIds = new HashSet<int>();
     internal readonly HashSet<PersistentID> UnitPids = new HashSet<PersistentID>();
 
-    internal ExtraSide(string key) => Key = key;
+    internal ExtraSide(string key, int spawnHash)
+    {
+        Key = key;
+        SpawnHash = spawnHash;
+    }
 
     internal bool Wanted(NuclearOption.SavedMission.Mission mission) => Faction != null && mission != null && mission.TryGetFaction(Key, out _);
 
@@ -44,6 +50,27 @@ internal sealed class ExtraSide
         UnitPids.Clear();
 
         if (Faction == null || !GameAccess.IsServer()) return null;
+        Build();
+        TrySpawn();
+        return Hq;
+    }
+
+    /// <summary>A joined player's own copy, made when the host's spawn message names it.</summary>
+    internal NetworkIdentity ClientSpawn()
+    {
+        if (Hq == null && Faction != null) Build();
+        return Hq != null ? Hq.GetComponent<NetworkIdentity>() : null;
+    }
+
+    internal void ClientUnspawn(NetworkIdentity identity)
+    {
+        Forget();
+        if (identity != null) UnityEngine.Object.Destroy(identity.gameObject);
+    }
+
+    // The same components in the same order on every peer, so the network data lines up.
+    private void Build()
+    {
         ManualLogSource log = ExtraSides.Log;
         try
         {
@@ -53,8 +80,7 @@ internal sealed class ExtraSide
             if (parent == null) parent = GameObject.Find("SceneEssentials/FactionHQ");
             var go = new GameObject("FactionHQ_" + Key);
             if (parent != null) go.transform.SetParent(parent.transform);
-            NetworkIdentity identity = go.AddComponent<NetworkIdentity>();
-            MissionUnitOps.AssignSceneId(identity);
+            go.AddComponent<NetworkIdentity>();
             FactionHQ hq;
             try { hq = go.AddComponent<FactionHQ>(); }
             catch (Exception e)
@@ -66,7 +92,7 @@ internal sealed class ExtraSide
             {
                 UnityEngine.Object.Destroy(go);
                 log?.LogError("[Pmc] no FactionHQ could be made for " + Key + ".");
-                return null;
+                return;
             }
 
             MissionStatsTracker stats = go.AddComponent<MissionStatsTracker>();
@@ -79,13 +105,10 @@ internal sealed class ExtraSide
             if (MissionManager.CurrentMission != null) MissionManager.CurrentMission.EnsureFactionExists(Faction, out _);
             Hq = hq;
             log?.LogInfo(Key == SideNames.Pmc ? "[Pmc] HQ made." : "[Pmc] " + Key + " HQ made.");
-            TrySpawn();
-            return hq;
         }
         catch (Exception e)
         {
             log?.LogError("[Pmc] " + Key + " HQ could not be made: " + e);
-            return null;
         }
     }
 
@@ -97,7 +120,7 @@ internal sealed class ExtraSide
         {
             NetworkIdentity identity = Hq.GetComponent<NetworkIdentity>();
             if (identity == null || identity.NetId != 0) return;
-            som.Spawn(identity.gameObject);
+            som.Spawn(identity, SpawnHash);
             ExtraSides.Log?.LogInfo((Key == SideNames.Pmc ? "[Pmc] HQ" : "[Pmc] " + Key + " HQ") + " spawned, net id " + identity.NetId + ".");
         }
         catch (Exception e) { ExtraSides.Log?.LogWarning("[Pmc] " + Key + " HQ spawn failed: " + e.Message); }
@@ -114,12 +137,12 @@ internal static class ExtraSides
     internal static void Install(ConfigEntry<string> tag, ConfigEntry<string> displayName, ConfigEntry<string> color, ManualLogSource log)
     {
         Log = log;
-        Pmc = new ExtraSide(SideNames.Pmc)
+        Pmc = new ExtraSide(SideNames.Pmc, 0x4E000001)
         {
             Faction = Build(SideNames.Pmc, tag.Value, displayName.Value,
                 TryParseColor(color.Value, out float r, out float g, out float b, out float a) ? new Color(r, g, b, a) : new Color(0.2f, 0.8f, 0.2f, 1f))
         };
-        Pirates = new ExtraSide(SideNames.Pirates) { Faction = Build(SideNames.Pirates, "PIR", "Pirates", new Color(0.78f, 0.24f, 0.16f, 1f)) };
+        Pirates = new ExtraSide(SideNames.Pirates, 0x4E000002) { Faction = Build(SideNames.Pirates, "PIR", "Pirates", new Color(0.78f, 0.24f, 0.16f, 1f)) };
         All = new[] { Pmc, Pirates };
     }
 

@@ -8,6 +8,19 @@ internal static class MapClickRulesTests
     {
         TestRunner.BeginSuite("Map Click & Right-Click Context Menu Rules");
 
+        TestRunner.Run("OrderProgress: a sent vehicle's line goes on arrival and turns yellow when it does not get on", () =>
+        {
+            var way = new OrderProgress();
+            TestRunner.AssertEqual(OrderRoute.EnRoute, way.Step(500f, 500f, 3000f, 500f, 100f), "just sent");
+            for (int s = 1; s < 20; s++)
+                TestRunner.AssertEqual(OrderRoute.EnRoute, way.Step(500f + s % 2 * 20f, 500f, 3000f, 500f, 100f + s), "a short stop is no fault");
+            TestRunner.AssertEqual(OrderRoute.Stuck, way.Step(520f, 500f, 3000f, 500f, 120f), "backs off and tries again on one spot");
+            TestRunner.AssertEqual(OrderRoute.EnRoute, way.Step(531f, 500f, 3000f, 500f, 121f), "got past it");
+            TestRunner.AssertEqual(OrderRoute.Stuck, way.Step(531f, 500f, 3000f, 500f, 160f), "stands well short");
+            TestRunner.AssertEqual(OrderRoute.EnRoute, way.Step(531f, 500f, 900f, 900f, 161f), "a new order starts afresh");
+            TestRunner.AssertEqual(OrderRoute.Arrived, way.Step(870f, 860f, 900f, 900f, 400f), "parked at the mark");
+        });
+
         TestRunner.Run("MapClickRules.NativeCommandApplies: empty ground vs unit contact & Shift queue", () =>
         {
             TestRunner.Assert(!MapClickRules.NativeCommandApplies(isEditor: true, hasFriendlyCommandableSelection: true, shiftHeld: false, overContact: false),

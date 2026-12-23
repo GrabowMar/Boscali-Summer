@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
 using NuclearOption.Networking;
 using NuclearOption.PhysicalHUD;
@@ -166,6 +167,7 @@ internal sealed class DroneAirframe : MonoBehaviour
     private bool bound, parked, wasTangible, hadGravity, loaded;
     private int droneRounds, roundsAtSwap, bayRounds;
     private DroneLinkPilotState linkState;
+    private Transform prop;
     private readonly List<Behaviour> paused = new List<Behaviour>();
     private readonly List<Renderer> hidden = new List<Renderer>();
     private readonly List<Collider> disabledColliders = new List<Collider>();
@@ -186,6 +188,7 @@ internal sealed class DroneAirframe : MonoBehaviour
 
     private void Update()
     {
+        if (prop != null) prop.Rotate(0f, 0f, KestrelVisuals.PropRate * Time.deltaTime);
         if (!bound) TryBind();
         else if (parked && Aircraft != null && Aircraft.disabled) Lost();
     }
@@ -243,15 +246,26 @@ internal sealed class DroneAirframe : MonoBehaviour
         Matrix4x4 toDrone = missile.transform.worldToLocalMatrix;
         int layer = gameObject.layer;
         float nose = 0f;
+        // The Saker's prop gets a pivot of its own, so it can turn.
+        Transform hub = StoreArt.Joint(visual, "Prop");
+        if (hub != null)
+        {
+            prop = new GameObject("Prop").transform;
+            prop.SetParent(art, false);
+            prop.localPosition = toDrone.MultiplyPoint3x4(hub.position);
+        }
         foreach (MeshFilter filter in visual.GetComponentsInChildren<MeshFilter>(true))
         {
+            // The copies have no LODGroup, so only the detail meshes come over.
             if (filter.sharedMesh == null || !filter.TryGetComponent(out MeshRenderer source) || !source.enabled ||
-                !Shown(filter.transform, visual)) continue;
+                !Shown(filter.transform, visual) || filter.name.EndsWith("_LOD1", StringComparison.Ordinal) ||
+                filter.name.EndsWith("_LOD2", StringComparison.Ordinal)) continue;
             var piece = new GameObject(filter.name) { layer = layer };
             Matrix4x4 local = toDrone * filter.transform.localToWorldMatrix;
             piece.transform.SetParent(art, false);
             piece.transform.SetLocalPositionAndRotation(local.GetPosition(), local.rotation);
             piece.transform.localScale = local.lossyScale;
+            if (hub != null && filter.transform.IsChildOf(hub)) piece.transform.SetParent(prop, true);
             piece.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
             MeshRenderer look = piece.AddComponent<MeshRenderer>();
             look.sharedMaterials = source.sharedMaterials;
@@ -285,7 +299,8 @@ internal sealed class DroneAirframe : MonoBehaviour
         // Missile and its network transform stay enabled, since re-enabling Missile resets its fins and hitpoints;
         // DroneParkedMissilePatch stops it flying instead.
         foreach (Behaviour part in missile.GetComponents<Behaviour>())
-            if (part.enabled && part is not NetworkBehaviour && part is not NetworkIdentity && part is not MissileSeeker)
+            if (part.enabled && part is not NetworkBehaviour && part is not NetworkIdentity && part is not MissileSeeker &&
+                part is not KestrelDrone) // its Update only feeds the HUD line
             {
                 part.enabled = false;
                 paused.Add(part);
@@ -346,12 +361,16 @@ internal sealed class DroneAirframe : MonoBehaviour
         missile.rb.angularVelocity = Vector3.zero;
     }
 
-    // Host, each physics step: the parked missile goes where its airframe goes, so its track and link range follow.
+    // Host, each physics step: the parked missile goes where its airframe goes, so its track and link range follow,
+    // and its passive systems keep running.
     internal static void FollowAll()
     {
         foreach (DroneAirframe frame in All)
-            if (frame != null && frame.parked && frame.Missile != null && frame.Aircraft != null && frame.Aircraft.rb != null)
-                Follow(frame.Missile, frame.Aircraft.rb);
+        {
+            if (frame == null || !frame.parked || frame.Missile == null || frame.Aircraft == null || frame.Aircraft.rb == null) continue;
+            Follow(frame.Missile, frame.Aircraft.rb);
+            if (VanguardRegistry.TryGet(frame.Missile, out VanguardFlight flight)) flight.TickParked();
+        }
     }
 
     // The airframe went down with the drone in it: the drone goes off armed where it fell, as a piloted drone flown
@@ -727,7 +746,9 @@ internal sealed class DroneAirframeService : MonoBehaviour, ISceneService
 
     private void FixedUpdate()
     {
-        if (GameAccess.IsServer()) DroneAirframe.FollowAll();
+        if (!GameAccess.IsServer()) return;
+        try { DroneAirframe.FollowAll(); }
+        catch (Exception e) { PatchGuard.Report("DroneAirframe.FollowAll", e); }
     }
 
     public void ResetForScene()

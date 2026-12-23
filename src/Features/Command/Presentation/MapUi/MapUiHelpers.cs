@@ -30,13 +30,13 @@ internal static class MapUiAccess
         return at.HasValue && float.IsFinite(position.x) && float.IsFinite(position.z);
     }
 
-    public static void AttachInk(RectTransform rect, DynamicMap map)
+    public static void AttachInk(RectTransform rect, DynamicMap map, Transform host)
     {
         Transform image = map.mapImage.transform;
-        rect.SetParent(image, false);
+        rect.SetParent(host, false);
         AvLay.Fill(rect);
         rect.localPosition = Vector3.zero;
-        rect.SetSiblingIndex(image.childCount > 1 ? 1 : 0);
+        if (host == image) rect.SetSiblingIndex(image.childCount > 1 ? 1 : 0); // under the unit symbols; on the chart, over the fronts
     }
 
     public static GameObject GetSelectAirbasePanel(GameplayUI ui) => ui == null ? null : ui.selectAirbasePanel;
@@ -131,16 +131,23 @@ internal static class MapUiPointer
 {
     public static bool OverControls() => OverControls(Input.mousePosition);
 
-    public static bool OverControls(Vector2 screenPoint)
-    {
-        if (WindowHoldsMouse()) return true;
-        if (MfdPanelDock.ContainsScreenPoint(screenPoint)) return true;
-        if (MapControlRects.Contains(screenPoint)) return true;
-        if (MapSelectionDeck.Contains(screenPoint)) return true;
-        if (MfdMapOrbitControls.Contains(screenPoint)) return true;
-        if (MfdMapInteractions.ContainsMenu(screenPoint)) return true;
+    private static int fixedFrame = -1;
+    private static Vector2 fixedPoint;
+    private static bool overFixed;
 
-        return MfdRail.TryGetRail(out RectTransform rail) && Contains(rail, screenPoint);
+    // The menu is asked every time: the click that opens it must not reach the map in the same frame.
+    public static bool OverControls(Vector2 screenPoint) =>
+        WindowHoldsMouse() || MfdMapInteractions.ContainsMenu(screenPoint) || OverFixed(screenPoint);
+
+    // A score of callers ask about the same spot in one frame.
+    private static bool OverFixed(Vector2 screenPoint)
+    {
+        if (fixedFrame == Time.frameCount && fixedPoint == screenPoint) return overFixed;
+        fixedFrame = Time.frameCount;
+        fixedPoint = screenPoint;
+        return overFixed = MfdPanelDock.ContainsScreenPoint(screenPoint) || MapControlRects.Contains(screenPoint) ||
+                           MapSelectionDeck.Contains(screenPoint) || MfdMapOrbitControls.Contains(screenPoint) ||
+                           (MfdRail.TryGetRail(out RectTransform rail) && Contains(rail, screenPoint));
     }
 
     internal static void Register(RectTransform rect) => MapControlRects.Register(rect);

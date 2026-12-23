@@ -316,24 +316,65 @@ internal sealed class HudSettings
         SetVisorSound = v => VisorSound.Value = v,
         GetTextEdge = () => TextEdge.Value,
         SetTextEdge = v => { TextEdge.Value = v; VanillaHudStyle.SetEdge(TextEdge.Value); },
+        GetLook = () => Look,
+        SetLook = v => Look = v,
         OnResetToDefaults = ResetToDefaults,
     };
 
     public void ResetToDefaults()
     {
+        Batch(() => { foreach (ConfigEntryBase entry in allEntries) entry.BoxedValue = entry.DefaultValue; });
+        VanillaHudStyle.SetEdge(TextEdge.Value);
+    }
+
+    /// <summary>SET > HUD "MOD HUD": 0 GAME draws none of the mod's cockpit HUD, 1 LIGHT the parts marked true below,
+    /// 2 FULL all of them; -1 when the pilot picked parts one by one.</summary>
+    public int Look
+    {
+        get
+        {
+            for (int look = 0; look < 3; look++) if (Matches(look)) return look;
+            return -1;
+        }
+        set => Batch(() =>
+        {
+            foreach ((ConfigEntry<bool> part, bool light) in Drawn) part.Value = Draws(value, light);
+            if (value == 0) return; // the board is off; what it would show stays as the pilot left it
+            foreach (ConfigEntry<bool> part in BoardParts) part.Value = true;
+            Declutter.Value = value == 1 ? BoardDeclutter.Lean : BoardDeclutter.Full;
+        });
+    }
+
+    private (ConfigEntry<bool> Part, bool Light)[] Drawn => drawn ??= new[]
+    {
+        (Enabled, true), (Corners, true), (CentreAlerts, true), (ArMissiles, true), (ArBeacons, true), (TargetCam, true),
+        (PageMissileCam, false), (HudFx, false), (Brow, false), (Arcs, false), (Boot, false), (Reactive, false), (Sway, false),
+    };
+    private ConfigEntry<bool>[] BoardParts => boardParts ??= new[] { ShowStores, ShowLamps, ShowGauges, ShowTicker, ShowSystems };
+    private (ConfigEntry<bool> Part, bool Light)[] drawn;
+    private ConfigEntry<bool>[] boardParts;
+
+    private static bool Draws(int look, bool light) => look == 2 || (look == 1 && light);
+
+    private bool Matches(int look)
+    {
+        foreach ((ConfigEntry<bool> part, bool light) in Drawn) if (part.Value != Draws(look, light)) return false;
+        if (look == 0) return true;
+        foreach (ConfigEntry<bool> part in BoardParts) if (!part.Value) return false;
+        return Declutter.Value == (look == 1 ? BoardDeclutter.Lean : BoardDeclutter.Full);
+    }
+
+    private void Batch(Action write)
+    {
         ConfigFile file = Enabled.ConfigFile;
         bool save = file != null && file.SaveOnConfigSet;
         if (file != null) file.SaveOnConfigSet = false;
-        try
-        {
-            foreach (ConfigEntryBase entry in allEntries) entry.BoxedValue = entry.DefaultValue;
-        }
+        try { write(); }
         finally
         {
             if (file != null) file.SaveOnConfigSet = save;
         }
         if (save) file.Save();
-        VanillaHudStyle.SetEdge(TextEdge.Value);
     }
 }
 

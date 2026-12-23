@@ -118,7 +118,7 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
     internal void Set(VectorMode mode, bool announce = true)
     {
         if (mode == Mode && seeded) return;
-        if (seeded && mode == VectorMode.Plane) planeSince = Time.fixedTime;
+        if (seeded && mode == VectorMode.Plane) { planeSince = Time.fixedTime; ClearFlyByWireTrim(); }
         seeded = true;
         Mode = mode;
         collectiveTrim = 0f;
@@ -354,10 +354,19 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
             inputs.throttle = Mathf.Max(inputs.throttle, planeFloor);
             return;
         }
+        ClearFlyByWireTrim();
         inputs.pitch = Mathf.Lerp(inputs.pitch, fanMix.x, mixAuthority);
         inputs.yaw = Mathf.Lerp(inputs.yaw, fanMix.y, mixAuthority);
         inputs.roll = Mathf.Lerp(inputs.roll, fanMix.z, mixAuthority);
         inputs.throttle = collectiveCommand;
+    }
+
+    // The fly-by-wire winds up while the fan mix overwrites its output; a stored trim throws the nose up as PLANE takes over.
+    private void ClearFlyByWireTrim()
+    {
+        ControlsFilter filter = aircraft.GetControlsFilter();
+        if (filter == null || filter.flyByWire == null) return;
+        filter.flyByWire.pitchAdjuster = filter.flyByWire.i = filter.flyByWire.rollTrim = 0f;
     }
 
     private const float AiFanAngle = 25f;

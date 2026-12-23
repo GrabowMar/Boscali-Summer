@@ -81,7 +81,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
     {
         if (ops == null || !GameAccess.IsServer() || !WarState.Available) return;
         EnsureDefs();
-        TickSalvos(now);
+        TickSalvos(Time.time); // the game clock: no rounds pile up while a solo game is paused
         float gt = WarState.GameTime;
         for (int i = smokeZones.Count - 1; i >= 0; i--)
             if (gt >= smokeZones[i].UntilGameTime) smokeZones.RemoveAt(i);
@@ -130,6 +130,19 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         return true;
     }
 
+    // A joined player's own sensors (cockpit scope, turrets) run on their machine, so their game needs the screen too.
+    internal void RememberScreen(FactionHQ emitter, GlobalPosition at, float radiusM, float seconds)
+    {
+        if (ops == null || GameAccess.IsServer()) return;
+        float now = WarState.GameTime;
+        smokeZones.RemoveAll(z => now >= z.UntilGameTime);
+        smokeZones.Add(new SmokeZoneEntry
+        {
+            EmitterSide = ops.SideOf(emitter), X = at.x, Z = at.z, RadiusSq = radiusM * radiusM,
+            FromGameTime = now, UntilGameTime = now + seconds,
+        });
+    }
+
     internal float GetEffectiveRadarRange(Radar radar, float baseRange) =>
         baseRange > 0f && IsInEnemySmoke(radar, null, out _) ? baseRange * 0.45f : baseRange;
 
@@ -175,7 +188,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         salvos.Add(salvo);
         FireBarrageRound(salvo, ctx.SiteUnit);
         salvo.FiredCount = 1;
-        salvo.NextRoundAt = ctx.Now + BarrageIntervalS;
+        salvo.NextRoundAt = Time.time + BarrageIntervalS;
         causalSentence = $"Shot, {rounds} rounds on {ctx.TargetName}. Splash in {(int)MathF.Round(flightS)}s";
         return true;
     }
@@ -359,7 +372,7 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
 
     private void ResolvePrecisionTarget(in OpsActionContext ctx, out Unit targetUnit, out GlobalPosition impactGlobal, out string targetDesc)
     {
-        targetUnit = null; targetDesc = "fortified position";
+        targetUnit = null; targetDesc = "the aim point";
         if (ops.TryGetMarked(ctx.UnitId, ctx.Side, ctx.OwnerHq, ctx.TargetX, ctx.TargetZ, ctx.TargetRadiusM, out Unit marked))
         {
             targetUnit = marked; impactGlobal = marked.GlobalPosition();

@@ -10,7 +10,6 @@ internal struct Ch56RotorMixToken
     public TandemRotorMixer Mixer;
     public ControlInputs Inputs;
     public float SavedThrottle;
-    public float SavedRoll;
     public bool IsForward;
 }
 
@@ -72,8 +71,9 @@ internal sealed class TandemRotorMixer : MonoBehaviour
     private const float CraneStickMaxDeg = 10f;
     private const float CraneHoistMinDeg = 8f;
     private const float CraneHoistMaxDeg = -24f;
-    private const float PowerLeverIdleDeg = -18f;
-    private const float PowerLeverMaxDeg = 18f;
+    // The levers hang from the roof console, so forward (more power) is the negative turn.
+    private const float PowerLeverIdleDeg = 18f;
+    private const float PowerLeverMaxDeg = -18f;
     private const float KneelSwingAftDeg = 47f;
     private const float TuckSwingAftDeg = 52f;
 
@@ -96,7 +96,6 @@ internal sealed class TandemRotorMixer : MonoBehaviour
     private Quaternion craneCamRestLocalRot = Quaternion.Euler(25f, 180f, 0f);
     private Ch56PodController podController;
     private ControlInputs inputs;
-    private float pitchTrimIntegrated;
     private float kneelFraction;
     private float tuckFraction;
     private bool kneelRequested;
@@ -686,19 +685,6 @@ internal sealed class TandemRotorMixer : MonoBehaviour
         return Mathf.Sqrt(v.x * v.x + v.z * v.z);
     }
 
-    private float GetForwardAirspeedMs()
-    {
-        if (aircraft == null) return 0f;
-        if (aircraft.rb == null) return aircraft.speed;
-        Vector3 v = aircraft.rb.linearVelocity;
-        Vector3 fwd = aircraft.transform.forward;
-        fwd.y = 0f;
-        float magSq = fwd.sqrMagnitude;
-        if (magSq < 1e-4f) return Mathf.Sqrt(v.x * v.x + v.z * v.z);
-        float inv = 1f / Mathf.Sqrt(magSq);
-        return Mathf.Max(0f, v.x * fwd.x * inv + v.z * fwd.z * inv);
-    }
-
     private bool IsWeightOnWheels()
     {
         if (aircraft == null) return false;
@@ -794,38 +780,19 @@ internal sealed class TandemRotorMixer : MonoBehaviour
         bool wow = IsWeightOnWheels();
         float coll = inputs != null ? inputs.throttle : 0f;
         float horizSpeed = GetHorizontalSpeedMs();
-        float fwdSpeed = GetForwardAirspeedMs();
         float vertSpeed = aircraft.rb != null ? aircraft.rb.linearVelocity.y : 0f;
-
-        // Longitudinal CG pitch-trim integrator for hands-off level hover (< 26 m/s);
-        // bleed gently to zero in high-speed cruise (> 38 m/s) where nose-down cruise pitch is intentional
-        // so the integrator never fights forward flight or induces 100-160 kt pitch-up bucking!
-        float pitchRad = Mathf.Asin(Mathf.Clamp(aircraft.transform.forward.y, -1f, 1f));
-        float pitchCmd = inputs != null ? inputs.pitch : 0f;
-        if (fwdSpeed > 26f)
-        {
-            pitchTrimIntegrated = Mathf.MoveTowards(pitchTrimIntegrated, 0f, dt * 0.08f);
-        }
-        else
-        {
-            float trimGateCmd = Mathf.Abs(pitchCmd) > 0.70f ? pitchCmd : 0f;
-            pitchTrimIntegrated = Ch56TandemMixerMath.StepPitchTrimIntegrator(
-                pitchTrimIntegrated, trimGateCmd, -pitchRad, airborne: !wow, dt: dt);
-        }
 
         // Enforce OEI 5,100 kW contingency authority & 8,600 kW combining gearbox limit across engines, xmsn & shafts.
         int operable = CountOperableEngines();
         SyncEngineAndTransmissionRatings(operable);
 
-        // Apply tandem-rotor DAFCS yaw-rate damping & pedal authority torque when both counter-rotating rotors are intact.
-        if (!aircraft.remoteSim && aircraft.rb != null &&
+        // Pedal torque while both counter-rotating rotors are intact.
+        if (!aircraft.remoteSim && aircraft.rb != null && inputs != null &&
             forwardShaft != null && aftShaft != null &&
             !forwardShaft.detached && !aftShaft.detached)
         {
             float avgRpm = 0.5f * (forwardShaft.GetRPMRatio() + aftShaft.GetRPMRatio());
-            Vector3 localAngVel = aircraft.transform.InverseTransformDirection(aircraft.rb.angularVelocity);
-            float yawCmd = inputs != null ? inputs.yaw : 0f;
-            float yawTorqueNm = Ch56TandemMixerMath.ComputeTandemYawControlNm(yawCmd, localAngVel.y, fwdSpeed, avgRpm);
+            float yawTorqueNm = Ch56TandemMixerMath.ComputeTandemYawControlNm(inputs.yaw, avgRpm);
             if (Mathf.Abs(yawTorqueNm) > 1f)
                 aircraft.rb.AddTorque(aircraft.transform.up * yawTorqueNm, ForceMode.Force);
         }
@@ -974,38 +941,23 @@ internal sealed class TandemRotorMixer : MonoBehaviour
         Ch56PodKind pod = podController != null ? podController.ActivePod : Ch56PodKind.Bare;
         float fuelFrac = aircraft.GetFuelLevel();
         float cgBias = Ch56TandemMixerMath.ComputePodCgTrimBias(pod, fuelFrac);
-        float fwdSpeed = GetForwardAirspeedMs();
-        float hsPitchTrim = Ch56TandemMixerMath.ComputeHighSpeedPitchTrim(fwdSpeed);
-        float pitchDamp = 0f;
-        float rollDamp = 0f;
-        if (aircraft.rb != null)
-        {
-            Vector3 localAngVel = aircraft.transform.InverseTransformDirection(aircraft.rb.angularVelocity);
-            Ch56TandemMixerMath.ComputeHighSpeedDamping(fwdSpeed, localAngVel.x, localAngVel.z, out pitchDamp, out rollDamp);
-        }
         int operable = CountOperableEngines();
 
         // Nuclear Option Unity LH (+X right): inputs.pitch > 0 is NOSE DOWN, inputs.pitch < 0 is NOSE UP.
         // Negate inputs.pitch when feeding Ch56TandemMixerMath (which uses +pitchInput = nose UP -> +fwd / -aft collective).
         Ch56RotorMixOutput mix = Ch56TandemMixerMath.ComputeMix(
             -shaftInputs.pitch * 0.75f,
-            shaftInputs.yaw,
-            shaftInputs.throttle,
-            cgBias + hsPitchTrim + pitchDamp,
-            pitchTrimIntegrated,
+            cgBias,
             operable);
 
         token.Active = true;
         token.Mixer = this;
         token.Inputs = shaftInputs;
         token.SavedThrottle = shaftInputs.throttle;
-        token.SavedRoll = shaftInputs.roll;
         token.IsForward = isFwd;
 
         float collDelta = isFwd ? mix.FwdCollectiveDelta : mix.AftCollectiveDelta;
-        float rollDelta = (isFwd ? mix.FwdLateralCyclicDelta : mix.AftLateralCyclicDelta) + rollDamp;
         shaftInputs.throttle = Mathf.Clamp(shaftInputs.throttle + collDelta, 0f, 1.1f);
-        shaftInputs.roll = Mathf.Clamp(shaftInputs.roll + rollDelta, -1f, 1f);
         return token;
     }
 
@@ -1015,7 +967,6 @@ internal sealed class TandemRotorMixer : MonoBehaviour
         if (token.Inputs != null)
         {
             token.Inputs.throttle = token.SavedThrottle;
-            token.Inputs.roll = token.SavedRoll;
         }
 
         if (shaft == null || aircraft == null || aircraft.disabled || aircraft.remoteSim || shaft.detached) return;

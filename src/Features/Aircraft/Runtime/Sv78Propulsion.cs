@@ -288,6 +288,11 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             filter.flyByWire.i = 0f;
             filter.flyByWire.rollTrim = 0f;
         }
+        else if (stealth != null && stealth.TfrNoe && Mathf.Abs(stick.z) < 0.12f &&
+                 stopFold.Phase >= Sv78StopFoldPhase.FeatherAndIndexStop && aircraft.speed >= Sv78StealthSuiteState.TfrMinSpeedMs)
+        {
+            TerrainAhead.Fly(aircraft, inputs, Sv78StealthSuiteState.TfrTargetAglM, stealth.TerrainAheadClearanceM);
+        }
         else if (convertingForward && aircraft.flightAssist && aircraft.rb != null &&
                  pilotThrottle >= 0.5f && stick.z == 0f && transform.up.y > 0.7f)
         {
@@ -358,6 +363,10 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             hoverTiltTarget = Sv78AutoModeScheduler.AiHoverTiltDeg(aircraft.radarAlt < HoverAlt, inputs.throttle);
         if (targetPhase == Sv78StopFoldPhase.VtolHover && aircraft.IsAutoHoverEnabled() && aircraft.speed > 4f && aircraft.radarAlt > 2f)
             hoverTiltTarget = Mathf.Max(hoverTiltTarget, Mathf.Lerp(Sv78StopFoldState.HoverTiltDeg, BrakeSwivelLimit, Mathf.InverseLerp(4f, 32f, aircraft.speed)));
+        // Another player's tilt comes in with their synced inputs; past 90 degrees, with the swivel-limit message.
+        if (!aircraft.LocalSim && inputs != null)
+            hoverTiltTarget = remoteSwivelLimit > CruiseSwivelLimit + .5f ? remoteSwivelLimit :
+                CruiseSwivelLimit * (1f - Mathf.Clamp01(inputs.customAxis1));
 
         float transitionFloorDeg = ComputeTransitionTiltFloorDeg(forwardSpeed);
         bool quietHover = stealth != null && stealth.QuietRotor;
@@ -381,7 +390,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
 
         propulsion.swivelLimit = Mathf.Max(CruiseSwivelLimit, stopFold.TiltDeg);
         propulsion.angle = stopFold.TiltDeg;
-        if (inputs != null)
+        if (inputs != null && aircraft.LocalSim)
             inputs.customAxis1 = 1f - Mathf.Clamp01(stopFold.TiltDeg / Mathf.Max(1f, propulsion.swivelLimit));
 
         if (local) SyncSwivelLimit(propulsion.swivelLimit);
@@ -432,16 +441,6 @@ internal sealed class Sv78Propulsion : MonoBehaviour
         {
             collectiveTrim = 0f;
             attitudeTrim = Vector2.zero;
-            // DVEPS 35 m AGL Nap-of-Earth Terrain-Following Auto-Hold in high-speed jet cruise!
-            if (local && stealth != null && stealth.TfrNoe && aircraft.speed >= Sv78StealthSuiteState.TfrMinSpeedMs &&
-                aircraft.LocalSim && !aircraft.disabled && aircraft.Ignition && inputs != null && Mathf.Abs(stick.z) < 0.12f)
-            {
-                Rigidbody body = aircraft.rb != null ? aircraft.rb : aircraft.CockpitRB();
-                float vy = body != null ? body.linearVelocity.y : 0f;
-                float tfrPitch = Sv78StealthSuiteState.ComputeTfrPitchCommand(
-                    aircraft.radarAlt, stealth.TerrainAheadClearanceM, vy);
-                inputs.pitch = Mathf.Lerp(inputs.pitch, tfrPitch, 0.65f);
-            }
         }
     }
 

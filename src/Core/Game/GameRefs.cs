@@ -264,6 +264,11 @@ internal static class GameRefs
         public static readonly MethodInfo RearmerOnChangeFaction = Reflect.TryMethod(
             typeof(Rearmer), "Rearmer_OnChangeFaction");
 
+        // A rearm, seen on the server (the send, so dedicated too) and on each client (the RPC body).
+        public static readonly MethodInfo UnitRpcRearm = Reflect.TryMethod(typeof(Unit), nameof(Unit.RpcRearm));
+
+        public static readonly MethodInfo UnitRearmReceived = FindMethodByPrefix(typeof(Unit), "UserCode_RpcRearm_");
+
         public static readonly MethodInfo TargetDetectorDetectTarget = Reflect.TryMethod(
             typeof(TargetDetector), nameof(TargetDetector.DetectTarget), new[] { typeof(Unit) });
 
@@ -639,6 +644,8 @@ internal static class GameRefs
             typeof(NuclearOption.PhysicalHUD.PhysicalRPMGauge), nameof(NuclearOption.PhysicalHUD.PhysicalRPMGauge.Initialize), new[] { typeof(Aircraft) });
         public static readonly MethodInfo RpmGaugeInitialize = Reflect.TryMethod(
             typeof(RPMGauge), nameof(RPMGauge.Initialize), new[] { typeof(Aircraft) });
+        public static readonly MethodInfo EngineTelemetryStart = Reflect.TryMethod(
+            typeof(EngineTelemetry), "Start", Type.EmptyTypes);
         public static readonly MethodInfo SwashRotorCheckCollisions = Reflect.TryMethod(
             typeof(SwashRotor), nameof(SwashRotor.CheckCollisions), Type.EmptyTypes);
 
@@ -1184,7 +1191,6 @@ internal static class GameRefs
         public static readonly FieldInfo TurretManualVector = Reflect.Field(typeof(Turret), "manualVector");
         public static readonly FieldInfo TurretTarget = Reflect.Field(typeof(Turret), "target");
         public static readonly FieldInfo TurretCurrentWeaponStation = Reflect.Field(typeof(Turret), "currentWeaponStation");
-        public static readonly MethodInfo TurretSearchForRadar = Reflect.TryMethod(typeof(Turret), "SearchForRadar", Type.EmptyTypes);
         public static readonly MethodInfo TurretDatalinkTargetSearch = Reflect.TryMethod(typeof(Turret), "DatalinkTargetSearch", Type.EmptyTypes);
 
         public static readonly FieldInfo FireControlAttachedUnit = Reflect.Field(typeof(FireControl), "attachedUnit");
@@ -1406,6 +1412,8 @@ internal static class GameRefs
         Check(NativeCore.RearmerOnInitialize, "Rearmer.Rearmer_OnInitialize", missing);
         Check(NativeCore.RearmerOnUnitDisabled, "Rearmer.Rearmer_OnUnitDisabled", missing);
         Check(NativeCore.RearmerOnChangeFaction, "Rearmer.Rearmer_OnChangeFaction", missing);
+        Check(NativeCore.UnitRpcRearm, "Unit.RpcRearm", missing);
+        Check(NativeCore.UnitRearmReceived, "Unit.UserCode_RpcRearm_*", missing);
         Check(NativeCore.TargetDetectorDetectTarget, "TargetDetector.DetectTarget", missing);
         Check(NativeCore.RadarGetRadarRange, "Radar.GetRadarRange", missing);
         Check(NativeCore.UnitAwake, "Unit.Awake", missing);
@@ -1632,6 +1640,7 @@ internal static class GameRefs
         Check(AircraftRefs.WeaponManagerSelectAiAircraftWeapons, "WeaponManager.SelectAIAircraftWeapons", missing);
         Check(AircraftRefs.PhysicalRpmGaugeInitialize, "PhysicalRPMGauge.Initialize", missing);
         Check(AircraftRefs.RpmGaugeInitialize, "RPMGauge.Initialize", missing);
+        Check(AircraftRefs.EngineTelemetryStart, "EngineTelemetry.Start", missing);
         Check(AircraftRefs.SwashRotorCheckCollisions, "SwashRotor.CheckCollisions", missing);
 
         CheckFieldType(GroundRefs.VehicleMobile, typeof(bool), "GroundVehicle.mobile", missing);
@@ -1877,7 +1886,6 @@ internal static class GameRefs
             CheckFieldType(UnitControlRefs.TurretManualVector, typeof(Vector3), "Turret.manualVector", missing);
             CheckFieldType(UnitControlRefs.TurretTarget, typeof(Unit), "Turret.target", missing);
             CheckFieldType(UnitControlRefs.TurretCurrentWeaponStation, typeof(WeaponStation), "Turret.currentWeaponStation", missing);
-            CheckReturnType(UnitControlRefs.TurretSearchForRadar, typeof(UniTask), "Turret.SearchForRadar", missing);
             Check(UnitControlRefs.TurretDatalinkTargetSearch, "Turret.DatalinkTargetSearch", missing);
 
             CheckFieldType(UnitControlRefs.FireControlAttachedUnit, typeof(Unit), "FireControl.attachedUnit", missing);

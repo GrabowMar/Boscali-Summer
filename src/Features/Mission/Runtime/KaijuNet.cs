@@ -14,6 +14,8 @@ internal struct KaijuState
     public byte Protocol, Gen, Action, WalkPlayback;
     public float X, Y, Z, Yaw, Elapsed, AimX, AimY, AimZ;
     public bool HasAim;
+    /// <summary>One bit per weak spot already destroyed, for a player who joins mid-fight.</summary>
+    public uint Destroyed;
 }
 
 [NetworkMessage]
@@ -25,7 +27,7 @@ internal struct KaijuSpikes
 
 internal static class KaijuNet
 {
-    internal const byte ProtocolVersion = 2;
+    internal const byte ProtocolVersion = 3;
     public const byte Gone = 255;
 
     private static readonly HashSet<uint> PendingSpikes = new HashSet<uint>();
@@ -42,6 +44,7 @@ internal static class KaijuNet
         w.WriteSingle(v.Yaw); w.WriteSingle(v.Elapsed);
         w.WriteSingle(v.AimX); w.WriteSingle(v.AimY); w.WriteSingle(v.AimZ);
         w.WriteBoolean(v.HasAim);
+        w.WritePackedUInt32(v.Destroyed);
     }
 
     internal static KaijuState ReadState(NetworkReader r)
@@ -53,6 +56,7 @@ internal static class KaijuNet
             Protocol = protocol, Gen = r.ReadByte(), Action = r.ReadByte(), WalkPlayback = r.ReadByte(),
             X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(), Yaw = r.ReadSingle(), Elapsed = r.ReadSingle(),
             AimX = r.ReadSingle(), AimY = r.ReadSingle(), AimZ = r.ReadSingle(), HasAim = r.ReadBoolean(),
+            Destroyed = r.ReadPackedUInt32(),
         };
     }
 

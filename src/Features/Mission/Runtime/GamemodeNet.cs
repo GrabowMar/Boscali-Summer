@@ -11,7 +11,7 @@ internal struct GamemodeStatus
 {
     public GameModeKind Mode;
     public GamemodePhase Phase;
-    public int Leg, TransportingTeam, Score0, Score1, Winner, Cargo;
+    public int Leg, TransportingTeam, Score0, Score1, Winner, Cargo, Kills, Streak;   // the last two: Fuzzball, the asking pilot's own
     public float Remaining;
     public string Route, Instruction;
 }
@@ -34,7 +34,7 @@ internal struct GamemodeReply
 
 internal sealed class GamemodeNet
 {
-    internal const byte ProtocolVersion = 1;
+    internal const byte ProtocolVersion = 2;
     private const float PollSeconds = 1f, StaleSeconds = 5f;
     private const int MaximumLateJoinPeers = 64;
     private static uint nextMission = unchecked((uint)Environment.TickCount);
@@ -264,7 +264,8 @@ internal sealed class GamemodeNet
         GamemodeStatus s = v.Status;
         w.WriteByte((byte)s.Mode); w.WriteByte((byte)s.Phase); w.WritePackedInt32(s.Leg);
         w.WritePackedInt32(s.TransportingTeam); w.WritePackedInt32(s.Score0); w.WritePackedInt32(s.Score1);
-        w.WritePackedInt32(s.Winner); w.WritePackedInt32(s.Cargo); w.WriteSingle(s.Remaining);
+        w.WritePackedInt32(s.Winner); w.WritePackedInt32(s.Cargo); w.WritePackedInt32(s.Kills); w.WritePackedInt32(s.Streak);
+        w.WriteSingle(s.Remaining);
         WriteText(w, s.Route, 160); WriteText(w, s.Instruction, 256);
     }
 
@@ -283,6 +284,8 @@ internal sealed class GamemodeNet
         int score1 = r.ReadPackedInt32();
         int winner = r.ReadPackedInt32();
         int cargo = r.ReadPackedInt32();
+        int kills = r.ReadPackedInt32();
+        int streak = r.ReadPackedInt32();
         float remaining = r.ReadSingle();
         if (!TryReadText(r, 160, out string route) || !TryReadText(r, 256, out string instruction))
             return new GamemodeReply { Protocol = 0 };
@@ -291,14 +294,14 @@ internal sealed class GamemodeNet
         {
             Mode = mode, Phase = phase, Leg = leg,
             TransportingTeam = transportingTeam, Score0 = score0, Score1 = score1,
-            Winner = winner, Cargo = cargo, Remaining = remaining,
+            Winner = winner, Cargo = cargo, Kills = kills, Streak = streak, Remaining = remaining,
             Route = route, Instruction = instruction
         };
         GamemodeStatus s = v.Status;
         if (s.Mode < GameModeKind.None || s.Mode > GameModeKind.Heavyweight ||
             s.Phase < GamemodePhase.Running || s.Phase > GamemodePhase.Finished ||
             s.Leg < 0 || s.Leg > 2 || s.TransportingTeam < -1 || s.TransportingTeam > 1 ||
-            s.Winner < -1 || s.Winner > 1 || s.Score0 < 0 || s.Score1 < 0 || s.Cargo < 0 ||
+            s.Winner < -1 || s.Winner > 1 || s.Score0 < 0 || s.Score1 < 0 || s.Cargo < 0 || s.Kills < 0 || s.Streak < 0 ||
             !float.IsFinite(s.Remaining) || s.Remaining < 0f || s.Remaining > GamemodeRules.FuzzballSeconds)
             return new GamemodeReply { Protocol = 0 };
         return v;

@@ -139,6 +139,15 @@ internal static class Fs76Visuals
         return clear;
     }
 
+    /// <summary>A lamp lens switched off: the model's own lens material glows by itself.</summary>
+    internal static Material DarkLens(Material lit)
+    {
+        var dark = new Material(lit) { name = lit.name + "_off", hideFlags = HideFlags.DontUnloadUnusedAsset };
+        AirframeLights.Darken(dark);
+        made.Add(dark);
+        return dark;
+    }
+
     /// <summary>False for parts of the stores: the game paints those itself.</summary>
     internal static bool Owns(UnitPart part) =>
         part.transform == part.parentUnit.transform || Array.Exists(Fs76Domain.Parts, p => p.Name == part.name);

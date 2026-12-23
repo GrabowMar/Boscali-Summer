@@ -116,6 +116,13 @@ internal static class Hx42LinkDomain
         return hp >= .7f ? 0f : .38f * (.7f - hp) / .7f;
     }
 
+    /// <summary>Where something is off the nose on a clock face, 1..12 (12 dead ahead), from its place in the aircraft's frame.</summary>
+    public static int ClockHour(float right, float forward)
+    {
+        int hour = (int)Math.Round(Math.Atan2(right, forward) * 6.0 / Math.PI);
+        return hour <= 0 ? hour + 12 : hour;
+    }
+
     private static float Toward(float v, float target, float step) =>
         v < target ? Math.Min(target, v + step) : Math.Max(target, v - step);
 

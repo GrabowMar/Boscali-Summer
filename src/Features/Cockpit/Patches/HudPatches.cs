@@ -145,11 +145,15 @@ internal static class CueScorePatch
         if (text != null && text.enabled && !string.IsNullOrEmpty(text.text)) CueFeed.Capture(CueSource.Score, text.text, CueSeverity.Normal, 5f);
     }
 
+    /// <summary>Kills credited to this pilot since the game started; the landing line reads the difference.</summary>
+    internal static int Kills;
+
     [HarmonyPostfix]
     private static void Postfix(KillDisplay __instance, PersistentUnit killedUnit, FactionHQ.RewardType actionType)
     {
         try
         {
+            if (actionType == FactionHQ.RewardType.Kill) Kills++;
             Keep(__instance);
         }
         catch (Exception e) { PatchGuard.Report("Hud.CueFeed.Score", e); }

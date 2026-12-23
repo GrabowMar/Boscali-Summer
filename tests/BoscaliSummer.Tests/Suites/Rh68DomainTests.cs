@@ -68,6 +68,16 @@ internal static class Rh68DomainTests
                 $"EV NOE RPM={r.RotorRpmRatio:F3} == 0.65");
         });
 
+        TestRunner.Run("Rotors wind down to a stop with the engine off and spool back up on restart", () =>
+        {
+            var r = new Rh68TiltRotorState();
+            for (int i = 0; i < 60; i++) r.Step(Rh68TiltPhase.VtolHover, 0.05f, 0f, onGround: true, powered: false);
+            TestRunner.Assert(Rh68WeaponBaysState.CanOpenCockpitHatch(true, r.RotorRpmRatio, 0f), $"stopped rotors free the hatch (rpm={r.RotorRpmRatio:F3})");
+
+            for (int i = 0; i < 60; i++) r.Step(Rh68TiltPhase.VtolHover, 0.05f, 0f, onGround: true);
+            TestRunner.Assert(r.RotorRpmRatio >= 0.99f, $"restart spools back to hover RPM (rpm={r.RotorRpmRatio:F3})");
+        });
+
         TestRunner.Run("Deck fold is strictly ground-only, indexes before tilting below 45 deg, and maintains stow-leads-fold", () =>
         {
             var r = new Rh68TiltRotorState();
@@ -255,10 +265,30 @@ internal static class Rh68DomainTests
                 st.Step(0.1f, powered: true, tiltDeg: 0f, rotorRpmRatio: 0.76f,
                     flankOpen: false, bellyOpen: false, noseVlsOpen: false, chinGunOut: false, gearDown: false, eoirDeployed: false, irThreatPresent: false);
             TestRunner.Assert(!st.DircmOverheated && st.DircmCharge >= Rh68StealthSuiteState.DircmRecoverThreshold, "DIRCM recovers after cooling");
+        });
 
-            float pullUp = Rh68StealthSuiteState.ComputeTfrPitchCommand(15f, 10f, -2f);
-            float pushDn = Rh68StealthSuiteState.ComputeTfrPitchCommand(75f, 75f, 2f);
-            TestRunner.Assert(pullUp > 0.3f && pushDn < -0.2f, "NOE TFR commands climb/descent cleanly");
+        TestRunner.Run("Terrain follow pulls up early, dives gently and holds its height in a turn", () =>
+        {
+            float target = Rh68StealthSuiteState.TfrTargetAglM, banked = (float)Math.Cos(35.0 * Math.PI / 180.0);
+            TestRunner.Assert(TerrainFollowDomain.Pull(15f, 10f, -2f, target, 1f) > 1f, "climbs when low");
+            TestRunner.Assert(TerrainFollowDomain.Pull(80f, -40f, 0f, target, 1f) > 1.5f, "climbs for a ridge ahead");
+            float down = TerrainFollowDomain.Pull(75f, 75f, 2f, target, 1f);
+            TestRunner.Assert(down < 0f && down > -0.5f, "goes down gently from height");
+            TestRunner.Assert(TerrainFollowDomain.Pull(75f, 75f, -14f, target, 1f) > 0.5f, "stops a fast dive from height");
+            TestRunner.Assert(Math.Abs(TerrainFollowDomain.Pull(target, target, 0f, target, 1f)) < 0.001f, "leaves level flight alone");
+            TestRunner.Assert(TerrainFollowDomain.Pull(target, target, 0f, target, banked) > 0.3f, "a turn needs some pull to stay level");
+        });
+
+        TestRunner.Run("EMCON follows the stock radar key and leaves a silent, radar-off aircraft alone", () =>
+        {
+            var st = new Rh68StealthSuiteState();
+            st.FollowRadar(true);
+            TestRunner.AssertEqual(Rh68EmconMode.ActiveAesa, st.EmconMode, "radar switched on reads ACTIVE");
+            st.FollowRadar(false);
+            TestRunner.AssertEqual(Rh68EmconMode.PassiveLo, st.EmconMode, "radar switched off reads PASSIVE");
+            st.SetEmcon(Rh68EmconMode.EmconSilent);
+            st.FollowRadar(false);
+            TestRunner.AssertEqual(Rh68EmconMode.EmconSilent, st.EmconMode, "a radar-off resend keeps EMCON silent");
         });
 
         TestRunner.Run("Scissor torque-link math and all 5 clean Summer-2070 liveries", () =>

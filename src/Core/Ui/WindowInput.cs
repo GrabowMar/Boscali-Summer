@@ -7,26 +7,24 @@ namespace BoscaliSummer.Core.Ui;
 
 internal sealed class WindowInput
 {
+    private static int windows;
+    private readonly string pauseOwner = "window" + ++windows;
     private readonly List<AvHit> hits = new List<AvHit>(160);
     private AvHit hovered;
-    private bool ownsCursorFlag, mouseDisabledByUs, restoreWhenReleased, pauseTouched, pauseWas;
+    private bool ownsCursorFlag, mouseDisabledByUs, restoreWhenReleased;
     private float nextHits;
 
     public void Take()
     {
         restoreWhenReleased = false;
         Keep();
-        if (!pauseTouched)
-        {
-            pauseTouched = true;
-            pauseWas = GameplayUI.AllowPauseKeybind;
-            GameplayUI.AllowPauseKeybind = false;
-        }
         nextHits = 0f;
     }
 
     public void Keep()
     {
+        // Counted by holder, so windows may close in any order; asked every frame because chat sets the key back.
+        PauseKey.Hold(pauseOwner, true);
         if (!CursorManager.GetFlag(CursorFlags.SelectionMenu))
         {
             CursorManager.SetFlag(CursorFlags.SelectionMenu, true);
@@ -96,8 +94,7 @@ internal sealed class WindowInput
     {
         if (ownsCursorFlag) CursorManager.SetFlag(CursorFlags.SelectionMenu, false);
         ownsCursorFlag = false;
-        if (pauseTouched) GameplayUI.AllowPauseKeybind = pauseWas;
-        pauseTouched = false;
+        PauseKey.Hold(pauseOwner, false);
     }
 
     private void RestoreMouse()

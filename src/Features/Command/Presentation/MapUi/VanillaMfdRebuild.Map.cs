@@ -112,7 +112,7 @@ internal static partial class VanillaMfdRebuild
         protected override (AvIcon Icon, string Label)[] TabItems => new[]
         {
             (AvIcon.Map2, MfdStrings.Rail.Map),
-            (AvIcon.Runway, "Fields"),
+            (AvIcon.Runway, "Airfields"),
         };
 
         private bool Available => options != null && SceneSingleton<DynamicMap>.i != null;
@@ -122,7 +122,7 @@ internal static partial class VanillaMfdRebuild
         protected override void BuildContent()
         {
             Console.SetTabTip(0, "Set the camera, chart layers, opacity, fixes and selection.");
-            Console.SetTabTip(1, "Find a friendly station and check hangar availability.");
+            Console.SetTabTip(1, "Find a friendly airfield and check its hangars.");
             cursorPart = new CursorReadoutPart(Console.Root);
             Console.HeaderRight(cursorPart, 176f);
             BuildMapPage(CreatePage());

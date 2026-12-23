@@ -17,7 +17,7 @@ internal sealed class GlaiveDispenser : MissileSeeker
     private Vector3 heading;
     private float openedAt = -1f, nextPlan;
     private int sent;
-    private bool deployed, hasMark;
+    private bool deployed;
 
     public override string GetSeekerType() => "Swarm";
     public override float GetMinSpeed() => 30f;
@@ -28,16 +28,26 @@ internal sealed class GlaiveDispenser : MissileSeeker
         targetUnit = GlaiveContacts.Surface(target, missile.NetworkHQ) ? target : DroneOrders.StrikeTarget(missile.owner);
         if (!GlaiveContacts.Surface(targetUnit, missile.NetworkHQ)) targetUnit = null;
         missile.SetTarget(targetUnit);
-        hasMark = targetUnit != null || LandingZones.TryGet(missile.owner, out mark);
         if (targetUnit != null) mark = targetUnit.GlobalPosition();
+        else if (!LandingZones.TryGet(missile.owner, out mark)) mark = GroundAhead();
         missile.Arm();
+    }
+
+    // Nothing to aim at: open over the ground up the launch heading instead of losing the round.
+    private GlobalPosition GroundAhead()
+    {
+        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+        Vector3 at = (missile.GlobalPosition() + forward * GlaiveSwarm.FallbackRange).ToLocalPosition();
+        at.y = Physics.Raycast(new Vector3(at.x, Datum.LocalSeaY + 10000f, at.z), Vector3.down, out RaycastHit hit, 20000f,
+            PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore) ? Mathf.Max(hit.point.y, Datum.LocalSeaY) : Datum.LocalSeaY;
+        return at.ToGlobalPosition();
     }
 
     public override void Seek()
     {
         if (!missile.IsServer || missile.disabled) return;
         float age = missile.timeSinceSpawn;
-        if (!hasMark || age > 300f || missile.owner == null || !MissionProfile.AllowsModule("vanguard"))
+        if (age > 300f || missile.owner == null || !MissionProfile.AllowsModule("vanguard"))
         {
             missile.SetTarget(null);
             VanguardFlight.RemoveQuietly(missile);

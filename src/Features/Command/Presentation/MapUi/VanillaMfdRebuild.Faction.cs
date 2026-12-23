@@ -169,7 +169,7 @@ internal static partial class VanillaMfdRebuild
             politicsLanes.Bind(default, 0);
             politicsInspector.SetShown(false);
 
-            factionHeader.Set(MfdStrings.Faction.NoReturnFromFactionHq, "Standing by for the selected faction and its live mission data.", ownSide: selectedFaction == 0);
+            factionHeader.Set(MfdStrings.Faction.NoReturnFromFactionHq, "", ownSide: selectedFaction == 0);
             factionHeader.SetLogo(null);
             for (int i = 0; i < 3; i++) effortStats.Set(i, "—", null, AvState.Inert, 0f);
             shownDefinitions.Clear();
@@ -307,19 +307,39 @@ internal static partial class VanillaMfdRebuild
             if (selectedFaction != 0 || share < 1 || share > 100) return;
             if (!TryGetLocalDonor(observedHq, out Player player)) return;
 
+            if (float.IsNaN(donateReadyAt) || Time.unscaledTime < donateReadyAt) return;
+
+            donateReadyAt = float.NaN; // Blocks a second press while the server is asked.
+            nextDonatePoll = Time.unscaledTime + 5f;
+            DonateAsync(player, share, ++donateEpoch).Forget();
+        }
+
+        // The server drops a donation inside its own 60 s cooldown without a word (the hangar screen may have started it),
+        // so ask first and only report what went through.
+        private async UniTaskVoid DonateAsync(Player player, int share, int epoch)
+        {
+            float left;
+            try { left = await player.CmdGetDelayContribute(); }
+            catch (Exception ex) { ModLog.WarnOnce("Command.FactionDonate", ex); return; }
+            if (Screen == null || epoch != donateEpoch || !float.IsFinite(left)) return;
+
             float now = Time.unscaledTime;
-            if (float.IsNaN(donateReadyAt) || now < donateReadyAt) return;
-
             float alloc = player.Allocation;
-            if (!(alloc > 0f) || !float.IsFinite(alloc)) return;
-
             float amount = Mathf.Min(alloc * (share / 100f), alloc);
-            if (!(amount > 0f) || !float.IsFinite(amount)) return;
-
-            player.CmdDonateFactionFunds(amount);
-            donateReadyAt = now + DonateCooldownSeconds;
-            AvUiSound.Play(AvUiCue.Confirm);
-            economyNotice = "Donated " + UnitConverter.ValueReading(amount) + " to faction treasury.";
+            if (left > 0f)
+            {
+                donateReadyAt = now + left;
+                AvUiSound.Play(AvUiCue.Caution);
+                economyNotice = "Not donated: the next one is possible in " + Mathf.CeilToInt(left) + " s.";
+            }
+            else
+            {
+                if (!(amount > 0f) || !float.IsFinite(amount)) return;
+                player.CmdDonateFactionFunds(amount);
+                donateReadyAt = now + DonateCooldownSeconds;
+                AvUiSound.Play(AvUiCue.Confirm);
+                economyNotice = "Donated " + UnitConverter.ValueReading(amount) + " to faction treasury.";
+            }
             economyNoticeUntil = now + 4f;
             RequestRefresh();
         }
@@ -456,7 +476,7 @@ internal static partial class VanillaMfdRebuild
             string name = hq.faction == null ? MfdStrings.Faction.Title : hq.faction.factionName;
             string extended = hq.faction == null ? null : hq.faction.factionExtendedName;
             factionHeader.Set(name ?? MfdStrings.Faction.Title, (string.IsNullOrEmpty(extended)
-                ? "FACTION STAFF RETURN" : extended.ToUpperInvariant()) + "  ·  SCORE " + AvNum.Fixed(hq.factionScore, 1),
+                ? "" : extended.ToUpperInvariant() + "  ·  ") + "SCORE " + AvNum.Fixed(hq.factionScore, 1),
                 ownSide: selectedFaction == 0);
             factionHeader.SetLogo(hq.faction == null ? null : hq.faction.factionColorLogo);
 
@@ -640,7 +660,7 @@ internal static partial class VanillaMfdRebuild
                 }
             }
 
-            directorySummary.Set(infoRows.Count + (infoMode == InfoMode.Airbases ? " AIRBASES" : " PLAYERS · SCORE ORDER"));
+            directorySummary.Set(infoRows.Count + (infoMode == InfoMode.Airbases ? " AIRBASES" : " PLAYERS"));
             if (infoRows.Count == 0)
             {
                 infoRows.Add(infoMode == InfoMode.Airbases ? "NO ACTIVE AIRBASES" : "NO ACTIVE PLAYERS");
@@ -1013,7 +1033,7 @@ internal static partial class VanillaMfdRebuild
                 Logo.preserveAspect = true;
                 Logo.enabled = false;
                 name = AvText.Make(Rect, "Name", AvTextRole.Headline, MfdStrings.Faction.SyncingFaction, TextAlignmentOptions.TopLeft, true);
-                subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.ProseSmall, MfdStrings.Faction.LiveTheaterOrderOfBattle,
+                subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.ProseSmall, "",
                     TextAlignmentOptions.TopLeft, true);
                 Restyle();
             }

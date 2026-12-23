@@ -87,13 +87,14 @@ internal static class StationFitGate
     }
 
     // The AI picker draws each station on its own and never asks the blockers: drop a Vanguard pick a blocker refuses.
-    internal static void DropBlocked(HardpointSet[] sets, Loadout loadout)
+    // stockToo: drop the game's own stores too (a mod airframe whose stations share a space).
+    internal static void DropBlocked(HardpointSet[] sets, Loadout loadout, bool stockToo = false)
     {
         if (sets == null || loadout == null || loadout.mounts == null) return;
         for (int i = 0; i < sets.Length && i < loadout.mounts.Count; i++)
         {
             WeaponMount pick = loadout.mounts[i].WeaponMount;
-            if (pick != null && sets[i] != null && StationFit.IsVanguard(pick.jsonKey) && sets[i].BlockedByOtherHardpoint(loadout))
+            if (pick != null && sets[i] != null && (stockToo || StationFit.IsVanguard(pick.jsonKey)) && sets[i].BlockedByOtherHardpoint(loadout))
                 loadout.mounts[i] = Loadout.Mount.Empty;
         }
     }

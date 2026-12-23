@@ -203,7 +203,7 @@ internal sealed class HangarWeaponsPage : HangarPage
             AvLay.Show(glyph, !picture.enabled);
             AvText.Set(name, mount == null ? "Empty station" : HangarConsole.LongName(mount));
             AvText.Set(kind, problem ?? (mount == null ? station.hardpointSet.name : HangarStoreRules.Labels[(int)HangarConsole.KindOf(mount)]));
-            AvText.Set(text, mount == null ? "Pick a store below. Lighter is faster and harder to see." : Describe(mount, station));
+            AvText.Set(text, mount == null ? "" : Describe(mount, station));
             Read(mount, station, mine, out string seeker);
             Read(fitted, station, theirs, out _);
             bool compare = mount != null && fitted != null && mount != fitted;
@@ -302,7 +302,6 @@ internal sealed class HangarWeaponsPage : HangarPage
         missingTitle = Flow.Section(AvIcon.Lock, "Not available here");
         missingGrid = Flow.Add(new HangarCards(Flow.Content, 1, 44f));
         missingTitle.SetCollapsible(true, _ => missingGrid.SetShown(missing.Count > 0 && !missingTitle.Collapsed));
-        Console.Footer.Set("Pick another station along the bottom of the screen.");
     }
 
     private static string PodName(Ch56PodSpec pod)

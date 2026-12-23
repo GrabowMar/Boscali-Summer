@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Game;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
@@ -10,22 +11,7 @@ internal sealed partial class HangarConsole
         airbase.center != null && airbase.SavedAirbase != null && airbase.CurrentHQ == hq;
 
     // The native menu breaks at an airfield without a single aircraft, so nothing here leads to one.
-    // The game goes through every hangar for this list, so both answers come from asking once.
-    internal static int TypesAt(Airbase airbase, AircraftDefinition wanted, out bool has)
-    {
-        int types = 0;
-        has = false;
-        foreach (AircraftDefinition type in airbase.GetAvailableAircraft())
-        {
-            // An April Fools aircraft stands in the hangars all year, but the game shows it only in its own missions.
-            if (type == null || type.NotAllowed(MissionManager.AllowEventContent) || airbase.CurrentHQ.restrictedAircraft.Contains(type.jsonKey)) continue;
-            types++;
-            has |= type == wanted;
-        }
-        return types;
-    }
-
-    private static int TypesAt(Airbase airbase) => TypesAt(airbase, null, out _);
+    private static int TypesAt(Airbase airbase) => AirfieldState.Types(airbase, null, out _);
 
     internal Airbase NearestWith(AircraftDefinition type)
     {
@@ -34,7 +20,7 @@ internal sealed partial class HangarConsole
         foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
         {
             if (airbase == menu.airbase || !Usable(airbase, menu.airbase.CurrentHQ)) continue;
-            TypesAt(airbase, type, out bool has);
+            AirfieldState.Types(airbase, type, out bool has);
             if (!has) continue;
             float distance = (airbase.center.position - menu.airbase.center.position).sqrMagnitude;
             if (distance >= nearest) continue;

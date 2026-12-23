@@ -22,6 +22,7 @@ internal sealed class PalagliderJumper : MonoBehaviour
     private Aircraft trike;
     private PalagliderJumpView view;
     private PalagliderJumpHud hud;
+    private Renderer[] vanilla; // the game's own pilot, hidden while the jumpsuit is drawn
     private Vector3 wind, stick;
     private float pitch, roll, sendAt;
     private bool pull, left, mine;
@@ -58,9 +59,9 @@ internal sealed class PalagliderJumper : MonoBehaviour
         wind = from.GetWindVelocity();
         Flight = new WingsuitFlight(from.transform.eulerAngles.y);
         if (Application.isBatchMode) return;
-        Renderer[] own = GetComponentsInChildren<Renderer>(true);
+        vanilla = GetComponentsInChildren<Renderer>(true);
         Suit = PalagliderSuit.Build(this, from);
-        foreach (Renderer r in own) r.forceRenderingOff = true;
+        foreach (Renderer r in vanilla) r.forceRenderingOff = true;
         mine = GameManager.IsLocalPlayer(jumped.Networkplayer);
         if (!mine) return;
         view = new PalagliderJumpView(this);
@@ -99,6 +100,11 @@ internal sealed class PalagliderJumper : MonoBehaviour
         body.AddForce(Flight.Force(air, LevelInfo.GetAirDensity(transform.position.GlobalY())));
         body.angularVelocity = Vector3.zero;
         body.MoveRotation(Quaternion.Euler(0f, Flight.Heading, -Flight.Lean * Mathf.Rad2Deg));
+    }
+
+    internal void ShowVanillaPilot()
+    {
+        foreach (Renderer r in vanilla) if (r != null) r.forceRenderingOff = false;
     }
 
     // Off the seat, forwards and up. The game has just put the pilot down two metres beside it.

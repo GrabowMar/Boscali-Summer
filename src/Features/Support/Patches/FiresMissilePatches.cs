@@ -64,6 +64,7 @@ internal static class FiresMissileRpcDetonatePatch
                 armed = false;
                 FiresOpsHandler.ParseSmoke(unique, out float seconds, out float radiusM);
                 FiresVisuals.TriggerSmokeEmp(world, __instance.NetworkHQ, radiusM, seconds);
+                FiresOpsHandler.Active?.RememberScreen(__instance.NetworkHQ, world.ToGlobalPosition(), radiusM, seconds);
             }
             else FiresVisuals.TriggerBarrageImpact(world);
         }

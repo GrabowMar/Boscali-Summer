@@ -88,7 +88,7 @@ internal static class SantaChase
         // Upright against the horizon, however the jet rolls.
         if (view != null) face.rotation = Quaternion.LookRotation(face.position - view.transform.position, Vector3.up);
         float near = Nearness;
-        // Out of the haze, then full bright: as pale as an overexposed photograph while the day darkens around it.
+        // Out of the haze, then full bright while the day darkens around it.
         material.color = new Color(1f, 1f, 1f, Mathf.Lerp(1f, .45f, Mathf.InverseLerp(LoomFade, ChristmasRules.ChaseStartDistance, Distance)));
         if (voice != null)
         {

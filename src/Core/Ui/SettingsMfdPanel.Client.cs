@@ -337,7 +337,7 @@ internal sealed partial class SettingsMfdPanel
                 r.DeleteBtn.Label = confirmDel ? MfdStrings.Settings.ConfirmLabel : MfdStrings.Settings.Delete;
                 r.Row.Armed = confirmLoad || confirmDel;
                 r.Row.Set(BattleSaves.Title(key), BattleSaves.When(key),
-                    confirmDel ? MfdStrings.Settings.Delete : confirmLoad ? MfdStrings.Settings.Load : "",
+                    confirmDel ? MfdStrings.Settings.Delete : confirmLoad ? MfdStrings.Settings.Load : BattleSaveFiles.IsAuto(key) ? "Auto" : "",
                     confirmDel ? AvState.Danger : confirmLoad ? AvState.Caution : AvState.Info);
             }
             if (placedWidth > 0f) Arrange(placedWidth);
@@ -388,6 +388,18 @@ internal sealed partial class SettingsMfdPanel
         string lastBlocked = null;
         DateTime lastDirWriteUtc = DateTime.MinValue;
         float nextFolderCheck = 0f;
+        AvControl autoButton = null;
+
+        string AutosaveLabel() => registry.Core.AutosaveMinutes.Value > 0
+            ? "Autosave: every " + registry.Core.AutosaveMinutes.Value + " min" : "Autosave: off";
+
+        void CycleAutosave()
+        {
+            savesArmed = null;
+            int minutes = registry.Core.AutosaveMinutes.Value;
+            registry.Core.AutosaveMinutes.Value = minutes <= 0 ? 5 : minutes < 10 ? 10 : minutes < 20 ? 20 : 0;
+            RefreshSaves();
+        }
 
         void RefreshSaves()
         {
@@ -416,6 +428,7 @@ internal sealed partial class SettingsMfdPanel
                 status.SetShown(status.Text.Length != 0);
             }
             if (feedback != null) feedback.SetShown(feedback.Text.Length != 0);
+            if (autoButton != null) autoButton.Label = AutosaveLabel();
             list?.SetItems(keys, savesArmed, blocked);
         }
 
@@ -448,7 +461,14 @@ internal sealed partial class SettingsMfdPanel
 
         void LoadKey(string key)
         {
-            if (savesArmed != key) { savesArmed = key; RefreshSaves(); return; }
+            if (savesArmed != key)
+            {
+                // Says what a load would lose before the player confirms it; a save that cannot load is never armed.
+                savesArmed = BattleSaves.Check(key, out string note) ? key : null;
+                feedback?.Set(note ?? "", AvState.Caution);
+                RefreshSaves();
+                return;
+            }
             savesArmed = null;
             bool ok = BattleSaves.Load(key, out string message);
             feedback?.Set(message, ok ? AvState.Ready : AvState.Caution);
@@ -469,6 +489,8 @@ internal sealed partial class SettingsMfdPanel
             new AvControl.Spec(MfdStrings.Settings.Refresh, () => { savesArmed = null; RefreshSaves(); }, AvButtonStyle.Default, AvIcon.Refresh));
         saveButton = actions.Controls[0];
         AvTip.Set(actions.Controls[1].Rect, "Check the saves folder for changes.");
+        autoButton = flow.Buttons(new AvControl.Spec(AutosaveLabel(), CycleAutosave, AvButtonStyle.Default, AvIcon.Clock)).Controls[0];
+        AvTip.Set(autoButton.Rect, "Saves the battle by itself, keeping the newest 6 of each mission. It waits until you land, open the map or pause, at most half that time. Click: 5, 10, 20 minutes or off.");
         feedback = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
         status = flow.Add(new AvNote(flow.Content, AvTextRole.ProseSmall) { CollapseEmpty = true });
 
@@ -489,6 +511,15 @@ internal sealed partial class SettingsMfdPanel
 
         Func<bool> on = () => TacBoardState.Enabled;
         Func<string> off = () => "Turn on TAC BOARD first.";
+
+        BoardStrip(flow, page, "MOD HUD", new[] { "GAME", "LIGHT", "FULL" },
+            new[]
+            {
+                "The game's own HUD: no mod board, markers, alerts or visor extras.",
+                "The board in its combat form, with markers and alerts, without visor extras.",
+                "Everything the mod draws in the cockpit.",
+            },
+            () => TacBoardState.Look, i => { TacBoardState.Look = i; flow.Ticker.TickNow(); }, () => true, off);
 
         flow.Section(AvIcon.Target, MfdStrings.Settings.TacBoard, null);
         ToggleCell(flow, page, MfdStrings.Settings.TacBoardUpper,
@@ -571,7 +602,7 @@ internal sealed partial class SettingsMfdPanel
     private AvSegmented BoardStrip(AvFlow flow, int page, string label, string[] names, string[] briefs, Func<int> get, Action<int> set,
         Func<bool> enabled, Func<string> reason)
     {
-        Func<int> current = () => Mathf.Clamp(get(), 0, names.Length - 1);
+        Func<int> current = () => Mathf.Clamp(get(), -1, names.Length - 1); // -1 lights no segment
         var strip = flow.Add(new AvSegmented(flow.Content, label, names, current, i =>
         {
             if (!enabled()) return;

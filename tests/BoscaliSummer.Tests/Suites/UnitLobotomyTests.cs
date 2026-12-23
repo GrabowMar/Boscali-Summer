@@ -122,6 +122,42 @@ internal static class UnitLobotomyTests
             TestRunner.AssertEqual(0L, deltaBytes, "zero allocations across 64 repeated A* queries + rollover");
         });
 
+        TestRunner.Run("RoadGraphCsr islands answer what a failed search and NearestReached answer", () =>
+        {
+            var random = new Random(7);
+            for (int round = 0; round < 200; round++)
+            {
+                int n = 2 + random.Next(40);
+                var nodes = new (float x, float y, float z)[n];
+                for (int i = 0; i < n; i++) nodes[i] = (random.Next(20) * 100f, random.Next(3) * 10f, random.Next(20) * 100f);
+                var edges = new List<(int u, int v, float w)>();
+                for (int i = random.Next(n); i > 0; i--)
+                {
+                    int u = random.Next(n), v = random.Next(n);
+                    // Some roads are unusable both ways, as FindPath sees it.
+                    float w = random.Next(10) == 0 ? float.NaN : 50f + random.Next(2000);
+                    edges.Add((u, v, w));
+                    edges.Add((v, u, w));
+                }
+                RoadGraphCsr graph = BuildGraph(nodes, edges.ToArray());
+                TestRunner.Assert(graph.Island != null, "two-way roads make islands");
+                var solver = new RoadPathfinderAStar();
+                var path = new List<int>();
+                for (int pair = 0; pair < 40; pair++)
+                {
+                    int s = random.Next(n), g = random.Next(n);
+                    bool found = solver.FindPath(graph, s, g, path);
+                    if (found != (graph.Island[s] == graph.Island[g]))
+                        throw new InvalidOperationException("Island and search disagree: " + s + " -> " + g);
+                    if (found) continue;
+                    TestRunner.AssertEqual(solver.NearestReached(graph, g),
+                        RoadPathfinderAStar.Nearest(graph, graph.IslandNodes[graph.Island[s]], g), "nearest node by road");
+                }
+            }
+            var oneWay = BuildGraph(new (float, float, float)[] { (0f, 0f, 0f), (100f, 0f, 0f) }, new[] { (0, 1, 100f) });
+            TestRunner.Assert(oneWay.Island == null, "a one-way road leaves the searches to say what is reachable");
+        });
+
         TestRunner.Run("UnitLobotomyPolicy.ShouldSleepGroundVehicle enforces every safety guard & periodic wake", () =>
         {
             bool happy = UnitLobotomyPolicy.ShouldSleepGroundVehicle(

@@ -96,6 +96,12 @@ internal static class Fs76Tests
                 TestRunner.Assert(Math.Abs(sink - leg.Sag) < .06f && sink < .6f * leg.MaxCompression, $"{name} leg sinks {sink:F3} m");
             }
         });
+        TestRunner.Run("The main legs survive a hard landing at full weight", () =>
+        {
+            float x = 0f, v = 6.5f, k = 2f * Fs76Domain.MainGear.Spring, c = 2f * Fs76Domain.MainGear.Damping;
+            for (; v > 0f; x += v * .001f) v -= (k * x + c * v) / Fs76Domain.MaxKg * .001f;
+            TestRunner.Assert(x < Fs76Domain.MainGear.MaxCompression, $"6.5 m/s of sink presses them {x:F2} m");
+        });
         TestRunner.Run("The nose wheel lifts below take-off speed at full weight", () =>
         {
             const float mains = -.85f, exhaust = -5.65f;

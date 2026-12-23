@@ -75,6 +75,21 @@ internal static class OpsPlanner
         float costFactor = 1f) =>
         FormatPreviewWithCost(in def, OpsDefinitions.EffectiveCost(def.Cost, costFactor), targetName, available, unavailableReason);
 
+    /// <summary>The zone nearest the spot belongs to another side. A neutral or contested zone does not count.</summary>
+    public static bool EnemyHeld(IReadOnlyList<WarZoneView> zones, byte side, float x, float z)
+    {
+        float best = float.MaxValue;
+        byte owner = 0;
+        for (int i = 0; zones != null && i < zones.Count; i++)
+        {
+            float dx = zones[i].X - x, dz = zones[i].Z - z, d = dx * dx + dz * dz;
+            if (d >= best) continue;
+            best = d;
+            owner = zones[i].Owner;
+        }
+        return owner != 0 && owner != side;
+    }
+
     private static string FormatPreviewWithCost(
         in OpsActionDef def,
         float effectiveCost,

@@ -118,8 +118,8 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
         if (!v.Active)
         {
             float deploySpeed = SkywellZone.AutoReelSpeed + margin;
-            string cue = me.radarAlt < SkywellZone.DeployAltitude ? $"CLIMB ABOVE {SkywellZone.DeployAltitude:0} M AGL"
-                : speed > deploySpeed ? $"SLOW BELOW {deploySpeed:0} M/S" : "FIRE TO DEPLOY";
+            string cue = me.radarAlt < SkywellZone.DeployAltitude ? "CLIMB ABOVE " + UnitConverter.AltitudeReading(SkywellZone.DeployAltitude) + " AGL"
+                : speed > deploySpeed ? "SLOW BELOW " + UnitConverter.SpeedReading(deploySpeed) : "FIRE TO DEPLOY";
             Line()?.Set(HudTone.Info, "SKYWELL  STOWED", cue + "  ·  " + stock, 0f);
             return true;
         }
@@ -129,8 +129,8 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
             Line()?.Set(HudTone.Caution, v.State == TenderState.Deploying ? "SKYWELL  DEPLOYING" : "SKYWELL  STOWING", stock,
                 Mathf.Clamp01(v.StateAge / SkywellTender.DeploySeconds));
         else if ((v.Flags & PitFlags.OverSpeed) != 0)
-            Line()?.Set(HudTone.Warning, "SKYWELL  TETHER LIMIT  " + Mathf.RoundToInt(speed) + " M/S",
-                "SLOW TO " + Mathf.RoundToInt(SkywellZone.MaxTankerSpeed + margin) + "  ·  REELS IN ABOVE " + Mathf.RoundToInt(SkywellZone.AutoReelSpeed + margin), 0f);
+            Line()?.Set(HudTone.Warning, "SKYWELL  TETHER LIMIT  " + UnitConverter.SpeedReading(speed),
+                "SLOW TO " + UnitConverter.SpeedReading(SkywellZone.MaxTankerSpeed + margin) + "  ·  REELS IN ABOVE " + UnitConverter.SpeedReading(SkywellZone.AutoReelSpeed + margin), 0f);
         else if ((v.Flags & PitFlags.HotBreak) != 0)
             Line()?.Set(HudTone.Warning, "SKYWELL  HOT BREAK", "SERVICE PAUSED  ·  " + stock, 0f);
         else if (v.Receiver == 0)
@@ -202,7 +202,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
         SkywellBoard.Rel(tanker, me, out Vector3 rel, out float relSpeed, out float relForward, out float roll);
         if ((v.Flags & PitFlags.Paused) != 0 || !SkywellZone.Contains(rel, relSpeed, roll))
         {
-            string cue = (v.Flags & PitFlags.OverSpeed) != 0 ? "TANKER TOO FAST" : SkywellZone.Director(rel, relSpeed, relForward, roll);
+            string cue = (v.Flags & PitFlags.OverSpeed) != 0 ? "TANKER TOO FAST" : SkywellZone.Director(rel, relSpeed, relForward, roll, UnitConverter.DistanceReading);
             Line()?.Set(HudTone.Warning, "SKYWELL  SERVICE PAUSED", cue, 0f);
             ReleaseLine(ref pitLine);
             return true;
@@ -210,7 +210,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
         switch (v.State)
         {
             case TenderState.Approach:
-                Line()?.Set(HudTone.Caution, "SKYWELL  HOLD STEADY", gap < 90f ? "TENDER " + Mathf.RoundToInt(gap) + " m" : "TENDER INBOUND",
+                Line()?.Set(HudTone.Caution, "SKYWELL  HOLD STEADY", gap < 90f ? "TENDER " + UnitConverter.DistanceReading(gap) : "TENDER INBOUND",
                     Mathf.Clamp01(1f - gap / engageFrom));
                 break;
             case TenderState.Station:
@@ -231,9 +231,9 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
             pitAvailable = true;
             float speed = AircraftCapabilityState.Skywell.ServiceSpeed(assigned);
             float distance = Vector3.Distance(me.transform.position, SkywellBoard.Anchor(assigned));
-            string cue = me.radarAlt < SkywellZone.DeployAltitude ? $"CLIMB ABOVE {SkywellZone.DeployAltitude:0} M AGL" :
-                me.speed >= speed ? $"SLOW BELOW {speed:0} M/S" : "HOLD COURSE AND SPEED";
-            Line()?.Set(HudTone.Info, $"SKYWELL  WINGMAN JOINING  {distance:0} m", cue + "  ·  FUEL AND STORES", 0f);
+            string cue = me.radarAlt < SkywellZone.DeployAltitude ? "CLIMB ABOVE " + UnitConverter.AltitudeReading(SkywellZone.DeployAltitude) + " AGL" :
+                me.speed >= speed ? "SLOW BELOW " + UnitConverter.SpeedReading(speed) : "HOLD COURSE AND SPEED";
+            Line()?.Set(HudTone.Info, "SKYWELL  WINGMAN JOINING  " + UnitConverter.DistanceReading(distance), cue + "  ·  FUEL AND STORES", 0f);
             return true;
         }
         Aircraft best = null;
@@ -288,7 +288,7 @@ internal sealed partial class SkywellHud : MonoBehaviour, ISceneService
                 Line()?.Set(HudTone.Info, "SKYWELL  IN ZONE", "NOTHING TO SERVE  ·  ORDER " + OrderWord(), 1f);
             return true;
         }
-        Line()?.Set(HudTone.Info, "SKYWELL  TANKER  " + Mathf.RoundToInt(bestDist) + " m", SkywellZone.Director(rel, relSpeed, relForward, roll),
+        Line()?.Set(HudTone.Info, "SKYWELL  TANKER  " + UnitConverter.DistanceReading(bestDist), SkywellZone.Director(rel, relSpeed, relForward, roll, UnitConverter.DistanceReading),
             Mathf.Clamp01(1f - ((rel - SkywellZone.Tow).magnitude - SkywellZone.Radius) / (CueRange - SkywellZone.Radius)));
         return true;
     }
@@ -412,7 +412,7 @@ internal sealed partial class SkywellHud
         if (!tanker) return;
         if ((rose & PitFlags.ZoneLost) != 0) Notice("SKYWELL  ZONE LOST", HudTone.Warning);
         if ((rose & PitFlags.Refused) != 0)
-            Notice(me != null && me.radarAlt < SkywellZone.DeployAltitude ? "SKYWELL  DEPLOY ABOVE " + Mathf.RoundToInt(SkywellZone.DeployAltitude) + " M"
+            Notice(me != null && me.radarAlt < SkywellZone.DeployAltitude ? "SKYWELL  DEPLOY ABOVE " + UnitConverter.AltitudeReading(SkywellZone.DeployAltitude)
                 : SkywellCargo.RampBlocked(me) ? "SKYWELL  RAMP BLOCKED  ·  DROP THE CARGO AFT FIRST" : "SKYWELL  TOO FAST TO DEPLOY", HudTone.Caution);
         if ((rose & PitFlags.AutoReel) != 0) Notice("SKYWELL  REELING IN  " + (me != null && me.radarAlt < SkywellZone.StowAltitude ? "TOO LOW" : "TOO FAST"), HudTone.Warning);
     }

@@ -139,21 +139,15 @@ internal readonly struct Ch56RotorMixOutput
 {
     public readonly float FwdCollectiveDelta;
     public readonly float AftCollectiveDelta;
-    public readonly float FwdLateralCyclicDelta;
-    public readonly float AftLateralCyclicDelta;
     public readonly float EffectivePowerCapKw;
 
     public Ch56RotorMixOutput(
         float fwdCollectiveDelta,
         float aftCollectiveDelta,
-        float fwdLateralCyclicDelta,
-        float aftLateralCyclicDelta,
         float effectivePowerCapKw)
     {
         FwdCollectiveDelta = fwdCollectiveDelta;
         AftCollectiveDelta = aftCollectiveDelta;
-        FwdLateralCyclicDelta = fwdLateralCyclicDelta;
-        AftLateralCyclicDelta = aftLateralCyclicDelta;
         EffectivePowerCapKw = effectivePowerCapKw;
     }
 }
@@ -632,17 +626,10 @@ internal static class Ch56PodRules
 internal static class Ch56TandemMixerMath
 {
     public const float DiffCollectivePitchGain = 0.24f;
-    public const float DiffLateralCyclicYawGain = 0.62f;
-    public const float LowCollectiveYawBoost = 0.28f;
-    public const float TandemYawPedalTorqueNm = 95000f;
-    public const float TandemYawDampBaseNmPerRadSec = 120000f;
-    public const float TandemYawDampHighSpeedAddNmPerRadSec = 55000f;
+    // Yaw is torque only: on these rotors opposite lateral cyclic is nearly pure pitch (~400 kNm against ~40 kNm of yaw).
+    public const float TandemYawPedalTorqueNm = 320000f;
     public const float PitchTrimMax = 0.16f;
-    public const float PitchTrimIntegratorRate = 0.14f;
     public const float CgCollectiveBiasPerMeter = 0.085f; // +fwd / -aft collective bias per meter forward of X0
-    public const float HighSpeedTrimStartMs = 38.0f; // ~74 kt
-    public const float HighSpeedTrimFullMs = 82.0f;  // ~159 kt
-    public const float HighSpeedPitchTrimMax = -0.055f; // gentle nose-down diff-collective countering forward-rotor blowback
     public const float BlurFadeStartRpm = 0.45f;
     public const float BlurFadeFullRpm = 0.90f;
     public const float SolidBladeHideRpm = 0.82f;
@@ -664,19 +651,6 @@ internal static class Ch56TandemMixerMath
         return Clamp(-deltaCg * CgCollectiveBiasPerMeter, -PitchTrimMax, PitchTrimMax);
     }
 
-    public static float StepPitchTrimIntegrator(
-        float currentTrim,
-        float pitchCommand,
-        float pitchAngleErrorRad,
-        bool airborne,
-        float dt)
-    {
-        if (!airborne || dt <= 0f) return MoveTowards(currentTrim, 0f, dt * 0.25f);
-        if (Math.Abs(pitchCommand) > 0.25f) return currentTrim;
-        float next = currentTrim + Clamp(pitchAngleErrorRad, -0.35f, 0.35f) * PitchTrimIntegratorRate * dt;
-        return Clamp(next, -PitchTrimMax, PitchTrimMax);
-    }
-
     public static float ComputeEffectivePowerCapKw(int operableEngineCount)
     {
         if (operableEngineCount <= 0) return 0f;
@@ -688,45 +662,13 @@ internal static class Ch56TandemMixerMath
         operableEngineCount == 1 ? Ch56Domain.EngineOeiKw : Ch56Domain.EngineMaxKw;
 
     /// <summary>
-    /// Smooth nose-down differential collective trim bias for 100-160 kt forward cruise,
-    /// offsetting tandem forward-rotor flap-back and aft-rotor downwash pitch-up tendency.
+    /// Pedal torque (N*m around +Y up), the only yaw control, scaled by rotor RPM^2. No damping of its own:
+    /// the game's rate loop asks for a turn rate, and a second damper here only fought it.
     /// </summary>
-    public static float ComputeHighSpeedPitchTrim(float forwardAirspeedMs) =>
-        HighSpeedPitchTrimMax * SmoothStep(HighSpeedTrimStartMs, HighSpeedTrimFullMs, forwardAirspeedMs);
-
-    /// <summary>
-    /// Computes high-speed cruise pitch &amp; roll angular-rate damping offsets for the tandem mixer
-    /// (Unity LH angularVelocity: +X = nose down, +Z = roll left).
-    /// </summary>
-    public static void ComputeHighSpeedDamping(
-        float forwardAirspeedMs,
-        float localPitchRateRadSec,
-        float localRollRateRadSec,
-        out float pitchCollectiveDamp,
-        out float rollCyclicDamp)
-    {
-        float hs = SmoothStep(40f, 80f, forwardAirspeedMs);
-        pitchCollectiveDamp = Clamp(localPitchRateRadSec * (0.035f + 0.075f * hs), -0.11f, 0.11f);
-        rollCyclicDamp = Clamp(localRollRateRadSec * (0.025f + 0.065f * hs), -0.12f, 0.12f);
-    }
-
-    /// <summary>
-    /// Computes authoritative tandem-rotor DAFCS yaw control &amp; rate-damping torque (N*m around +Y up)
-    /// scaled smoothly by rotor RPM^2 so hover holds zero drift and -20 deg forward cruise tracks straight.
-    /// </summary>
-    public static float ComputeTandemYawControlNm(
-        float yawCommand,
-        float localYawRateRadSec,
-        float forwardAirspeedMs,
-        float rotorRpmRatio)
+    public static float ComputeTandemYawControlNm(float yawCommand, float rotorRpmRatio)
     {
         float rpm = Clamp01(rotorRpmRatio);
-        if (rpm < 0.25f) return 0f;
-        float authority = rpm * rpm;
-        float hs = SmoothStep(20f, 65f, forwardAirspeedMs);
-        float pedalTorque = Clamp(yawCommand, -1f, 1f) * TandemYawPedalTorqueNm * (1f - 0.25f * hs);
-        float dampTorque = -localYawRateRadSec * (TandemYawDampBaseNmPerRadSec + TandemYawDampHighSpeedAddNmPerRadSec * hs);
-        return Clamp((pedalTorque + dampTorque) * authority, -260000f, 260000f);
+        return rpm < 0.25f ? 0f : Clamp(yawCommand, -1f, 1f) * TandemYawPedalTorqueNm * rpm * rpm;
     }
 
     /// <summary>
@@ -745,29 +687,15 @@ internal static class Ch56TandemMixerMath
 
     public static Ch56RotorMixOutput ComputeMix(
         float pitchInput,
-        float yawInput,
-        float collectiveInput,
         float cgTrimBias,
-        float integratedTrim,
         int operableEngineCount)
     {
-        float p = Clamp(pitchInput, -1f, 1f);
-        float y = Clamp(yawInput, -1f, 1f);
-        float coll = Clamp01(collectiveInput);
-
         // Positive pitch input (nose up) -> increase forward collective, decrease aft collective.
-        float diffColl = p * DiffCollectivePitchGain + Clamp(cgTrimBias + integratedTrim, -PitchTrimMax, PitchTrimMax);
-
-        // Differential lateral cyclic yaw stays authoritative in low-collective descent & autorotation.
-        float lowCollFactor = 1f - Clamp01((coll - 0.15f) / 0.45f);
-        float yawGain = DiffLateralCyclicYawGain + LowCollectiveYawBoost * lowCollFactor;
-        float diffRoll = y * yawGain;
+        float diffColl = Clamp(pitchInput, -1f, 1f) * DiffCollectivePitchGain + Clamp(cgTrimBias, -PitchTrimMax, PitchTrimMax);
 
         return new Ch56RotorMixOutput(
             fwdCollectiveDelta: diffColl,
             aftCollectiveDelta: -diffColl,
-            fwdLateralCyclicDelta: diffRoll,
-            aftLateralCyclicDelta: -diffRoll,
             effectivePowerCapKw: ComputeEffectivePowerCapKw(operableEngineCount));
     }
 
@@ -786,11 +714,6 @@ internal static class Ch56TandemMixerMath
         if (edge1 <= edge0) return x >= edge1 ? 1f : 0f;
         float t = Clamp01((x - edge0) / (edge1 - edge0));
         return t * t * (3f - 2f * t);
-    }
-    private static float MoveTowards(float cur, float tgt, float maxDelta)
-    {
-        if (Math.Abs(tgt - cur) <= maxDelta) return tgt;
-        return cur + Math.Sign(tgt - cur) * maxDelta;
     }
 }
 

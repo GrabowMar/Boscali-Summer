@@ -263,7 +263,7 @@ internal sealed class Sv78Net : MonoBehaviour, ISceneService
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.Aircraft }, out Unit unit) || !(unit is Aircraft aircraft)) return;
 
         if (message.Mode <= (byte)Sv78FlightRequestMode.JetCruise && aircraft.TryGetComponent(out Sv78Propulsion prop))
-            prop.SetRequestMode((Sv78FlightRequestMode)message.Mode, announce: false);
+            prop.SetRequestMode((Sv78FlightRequestMode)message.Mode);
         if (aircraft.TryGetComponent(out Sv78DoorAndHoistOps ops))
         {
             if (message.DoorsOpen <= 1) ops.ApplyRemoteDoors(message.DoorsOpen == 1);
@@ -272,9 +272,9 @@ internal sealed class Sv78Net : MonoBehaviour, ISceneService
         if (aircraft.TryGetComponent(out Sv78StealthSystems stealth))
         {
             if (message.EmconMode <= (byte)Sv78EmconMode.DrfmGhost)
-                stealth.ApplyRemoteEmcon((Sv78EmconMode)message.EmconMode);
-            stealth.ApplyRemoteQuietRotor((message.QuietAndTfrFlags & 1) != 0);
-            stealth.ApplyRemoteTfrNoe((message.QuietAndTfrFlags & 2) != 0);
+                stealth.SetEmconMode((Sv78EmconMode)message.EmconMode);
+            stealth.SetQuietRotor((message.QuietAndTfrFlags & 1) != 0);
+            stealth.SetTfrNoe((message.QuietAndTfrFlags & 2) != 0);
         }
         if (message.Livery <= (byte)Sv78LiveryKind.Halyard && aircraft.TryGetComponent(out Sv78LiverySwapper liv))
             liv.Apply((Sv78LiveryKind)message.Livery);

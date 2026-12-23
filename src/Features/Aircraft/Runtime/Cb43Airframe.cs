@@ -251,7 +251,8 @@ internal static class Cb43Template
         foreach (Faction faction in Resources.FindObjectsOfTypeAll<Faction>())
         {
             if (faction == null) continue;
-            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
+            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                faction.factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
             else if (faction.factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
                      faction.factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) bdf = faction;
         }
@@ -278,6 +279,10 @@ internal static class Cb43Template
         if (rootAero == null) throw new InvalidOperationException("CB-43 donor FastBomber1 has no AeroPart.");
 
         PreserveSubsystemsOnRoot(aircraft, rootAero.transform);
+        foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
+            if (hld != null) Object.DestroyImmediate(hld);
+        foreach (Airbrake ab in aircraft.GetComponentsInChildren<Airbrake>(true))
+            if (ab != null) Object.DestroyImmediate(ab);
 
         FuelTank templateTank = aircraft.GetComponentInChildren<FuelTank>(true);
         ControlSurface templateSurface = aircraft.GetComponentInChildren<ControlSurface>(true);
@@ -337,7 +342,7 @@ internal static class Cb43Template
             part.collisionExtents = Vector3.one * 0.45f;
 
             ApplyAeroStats(spec.Name, part);
-            ApplyDurability(spec, part, rootAero);
+            ApplyDurability(spec, part, rootAero, IsControlSurface(spec.Name) ? 0.65f : spec.Critical ? 1.15f : 0.88f);
 
             Quaternion aeroFrame = ComputeAeroFrame(spec.Name, aircraft.transform);
             ControlSurface existingSurf = part.GetComponent<ControlSurface>();
@@ -353,8 +358,9 @@ internal static class Cb43Template
                     var hinge = new GameObject(spec.Name + "_Hinge");
                     hinge.transform.SetParent(part.transform, false);
                     hinge.transform.SetPositionAndRotation(vis.position, aeroFrame);
-                    vis.SetParent(hinge.transform, true);
-                    if (spec.Name == "Spoiler_L" || spec.Name == "Spoiler_R") hinge.AddComponent<Cb43SpoilerUpOnly>();
+                    bool spoiler = spec.Name == "Spoiler_L" || spec.Name == "Spoiler_R";
+                    vis.SetParent(spoiler ? FitAirbrake(hinge.transform, partByName[spec.ParentName], aircraft, Cb43Domain.AirbrakeDrag / 2f, 45f) : hinge.transform, true);
+                    if (spoiler) hinge.AddComponent<Cb43SpoilerUpOnly>();
                     existingSurf.visibleMesh = hinge;
                     existingSurf.attachedSurface = part;
                     part.liftNormal = hinge.transform;
@@ -401,11 +407,6 @@ internal static class Cb43Template
             nodes.TryGetValue(name, out Transform art);
             AirframeFracture.Bind(partByName[name], nodes, seam, art);
         }
-
-        foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
-            if (hld != null) Object.DestroyImmediate(hld);
-        foreach (Airbrake ab in aircraft.GetComponentsInChildren<Airbrake>(true))
-            if (ab != null) Object.DestroyImmediate(ab);
 
         for (int i = 0; i < donorParts.Count; i++)
         {
@@ -833,10 +834,14 @@ internal static class Cb43Template
         }
 
         if (isNose)
-            mount.gameObject.AddComponent<Cb43NoseSteerLimiter>().Bind(lg);
+        {
+            float wheelbase = nodes.TryGetValue("Wheel_Main_Fwd_L", out Transform fwd) && nodes.TryGetValue("Wheel_Main_Aft_L", out Transform aft)
+                ? root.InverseTransformPoint(axle).z - root.InverseTransformPoint((fwd.position + aft.position) * 0.5f).z : 0f;
+            mount.gameObject.AddComponent<Cb43NoseSteerLimiter>().Bind(lg, wheelbase);
+        }
     }
 
-    private static T EnsureEquipment<T>(Aircraft aircraft, Encyclopedia encyclopedia) where T : Component
+    internal static T EnsureEquipment<T>(Aircraft aircraft, Encyclopedia encyclopedia, string prefix = "CB43") where T : Component
     {
         T existing = aircraft.GetComponentInChildren<T>(true);
         if (existing != null) return existing;
@@ -862,10 +867,10 @@ internal static class Cb43Template
         }
         if (template == null)
         {
-            Debug.LogWarning("[CB43] No stock template available for " + typeof(T).Name);
+            Debug.LogWarning("[" + prefix + "] No stock template available for " + typeof(T).Name);
             return null;
         }
-        var host = new GameObject("CB43_" + typeof(T).Name);
+        var host = new GameObject(prefix + "_" + typeof(T).Name);
         host.transform.SetParent(aircraft.transform, false);
         T fitted = host.AddComponent<T>();
         JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(template), fitted);
@@ -927,6 +932,16 @@ internal static class Cb43Template
                 flare.ammo = 120;
                 Transform lRoot = nodes.TryGetValue("VFin_Root_L", out Transform vl) && vl != null ? vl : aftPart.transform;
                 Transform rRoot = nodes.TryGetValue("VFin_Root_R", out Transform vr) && vr != null ? vr : aftPart.transform;
+                // A flare leaves along its transform's forward, and the fin roots face the nose.
+                Transform Aim(Transform root, float side)
+                {
+                    Transform mouth = new GameObject("FlareMouth").transform;
+                    mouth.SetParent(root, false);
+                    mouth.rotation = Quaternion.LookRotation(aircraft.transform.TransformDirection(new Vector3(side * .45f, -.75f, -.5f)), aircraft.transform.up);
+                    return mouth;
+                }
+                lRoot = Aim(lRoot, -1f);
+                rRoot = Aim(rRoot, 1f);
                 flare.ejectionPoints = new[]
                 {
                     new FlareEjector.EjectionPoint { part = aftPart, transform = lRoot },
@@ -980,12 +995,11 @@ internal static class Cb43Template
         dst.leakEffect = src.leakEffect;
     }
 
-    private static void ApplyDurability(Cb43Domain.PartSpec spec, AeroPart part, AeroPart core)
+    internal static void ApplyDurability(Cb43Domain.PartSpec spec, AeroPart part, AeroPart core, float factor)
     {
         part.hitPoints = 100f;
         if (part == core) return;
         ArmorProperties baseline = core.armorProperties ?? new ArmorProperties();
-        float factor = IsControlSurface(spec.Name) ? 0.65f : spec.Critical ? 1.15f : 0.88f;
         part.armorProperties = new ArmorProperties
         {
             pierceArmor = baseline.pierceArmor + spec.ArmorThicknessMm * spec.PierceResistance,
@@ -1069,6 +1083,24 @@ internal static class Cb43Template
         return root.rotation * Quaternion.LookRotation(f, u);
     }
 
+    // A panel that opens at idle throttle, as the game's own air brakes do. The drag pulls on the heavy part it belongs to, not on its own joint.
+    // Cb43SpoilerUpOnly holds the pivot in between flush.
+    internal static Transform FitAirbrake(Transform hinge, AeroPart slowed, Aircraft aircraft, float drag, float angle)
+    {
+        Transform flush = new GameObject("Flush").transform, panel = new GameObject("Airbrake").transform;
+        flush.SetParent(hinge, false);
+        panel.SetParent(flush, false);
+        Airbrake brake = hinge.gameObject.AddComponent<Airbrake>();
+        brake.transforms = new[] { panel };
+        brake.constraints = Array.Empty<UnityEngine.Animations.AimConstraint>();
+        brake.part = slowed;
+        brake.aircraft = aircraft;
+        brake.dragAmount = drag;
+        brake.maxAngle = angle;
+        brake.openSpeed = 0.8f;
+        return panel;
+    }
+
     private static void ConfigureControlSurface(string name, ControlSurface surf)
     {
         surf.pitchRange = 0f;
@@ -1080,17 +1112,18 @@ internal static class Cb43Template
 
         switch (name)
         {
+            // Lift acts 3.4 m behind the balance point: with less travel the tail cannot hold the nose up below 120 m/s.
             case "Beaver_Elevon":
-                surf.pitchRange = -15f;
+                surf.pitchRange = -28f;
                 surf.servoSpeed = 120f;
                 break;
             case "Ruddervator_L":
-                surf.pitchRange = -18f;
+                surf.pitchRange = -26f;
                 surf.yawRange = 22f;
                 surf.servoSpeed = 120f;
                 break;
             case "Ruddervator_R":
-                surf.pitchRange = -18f;
+                surf.pitchRange = -26f;
                 surf.yawRange = -22f;
                 surf.servoSpeed = 120f;
                 break;
@@ -1102,12 +1135,10 @@ internal static class Cb43Template
                 break;
             case "Spoiler_L":
                 surf.rollRange = -22f;
-                surf.brakeRange = 45f;
                 surf.servoSpeed = 110f;
                 break;
             case "Spoiler_R":
                 surf.rollRange = 22f;
-                surf.brakeRange = 45f;
                 surf.servoSpeed = 110f;
                 break;
             case "SMCS_Canard_L":
@@ -1132,12 +1163,14 @@ internal static class Cb43Template
             fbw.rollTightness = 0.75f;
             fbw.rollTrimRate = 0.04f;
             fbw.maxPitchAngularVel = 0.85f;
-            fbw.pFactorFast = 11f;
-            fbw.dFactorFast = 2.0f;
+            fbw.pFactorFast = 6.7f;
+            fbw.dFactorFast = 1.2f;
             fbw.yawTightness = 1.4f;
             fbw.alphaLimiter = 14f;
             fbw.alphaLimiterStrength = 0.14f;
         }
+        // With the donor's gains the AI wanders off the glide path and comes down short of the runway.
+        aircraft.GetComponentInChildren<Autopilot>(true).forwardFlightController.pitchFlightPID = new PIDFactors(.15f, .02f, .06f);
 
         var slats = new List<Transform>(2);
         if (nodes.TryGetValue("Slat_L", out Transform sl) && sl != null) slats.Add(sl);
@@ -1256,12 +1289,18 @@ internal sealed class Cb43SpoilerUpOnly : MonoBehaviour
 internal sealed class Cb43NoseSteerLimiter : MonoBehaviour
 {
     [SerializeField] private LandingGear gear;
+    [SerializeField] private float rotationArm;
 
-    internal void Bind(LandingGear leg) => gear = leg;
+    internal void Bind(LandingGear leg, float wheelbaseM)
+    {
+        gear = leg;
+        rotationArm = Cb43Domain.RotationAssistShare * Cb43Domain.NoseGear.LoadShare * wheelbaseM;
+    }
 
     private void FixedUpdate()
     {
         if (gear == null || !gear.enabled || !gear.steering) return;
+        RotationAssist.LiftNose(gear, rotationArm, 45f, 70f);
         gear.steeringLock = gear.compressionDistance > 0f && gear.foldAmount <= 0f
             ? Cb43Domain.NoseSteerLockDeg(gear.groundSpeed)
             : 0f;
