@@ -854,7 +854,7 @@ internal sealed class WmcSupply : IWmcPage
     {
         baseHead = f.Section(AvIcon.BuildingBank, MfdStrings.Wing.LaunchBase);
         modeRow = f.Add(new WmcTuneRow(f.Content, MfdStrings.Wing.LaunchFrom, new[] { MfdStrings.Wing.Nearest, MfdStrings.Wing.AnyField }, i => SetMode(i == 0 ? LaunchMode.Nearest : LaunchMode.Any), AvIcon.Runway));
-        baseList = f.Add(new WmcStripBlock(f.Content, "Fields", BezelLayout.BaseRows, TurnBases, (row, k) => ToggleBase(row), new AvControl.Spec(MfdStrings.Wing.On, null, AvButtonStyle.Default)));
+        baseList = f.Add(new WmcStripBlock(f.Content, "Airfields", BezelLayout.BaseRows, TurnBases, (row, k) => ToggleBase(row), new AvControl.Spec(MfdStrings.Wing.On, null, AvButtonStyle.Default)));
         baseEmpty = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
     }
 
