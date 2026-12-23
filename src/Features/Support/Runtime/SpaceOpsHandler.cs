@@ -807,7 +807,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         flight = new AsatFlight
         {
             PadSiteId = ctx.Site.Id, AttackerSide = ctx.Side, EnemySide = enemySide, EnemyHq = enemyHq,
-            Rocket = rocket, SourceId = ctx.SourceId, LiftOffNow = Time.time + AsatLiftOffDelayS,
+            // Not the pad's source id: losing the pad must not lift the denial from the display alone.
+            Rocket = rocket, SourceId = "ops:" + ctx.Side + ":asat", LiftOffNow = Time.time + AsatLiftOffDelayS,
             ImpactNow = Time.time + AsatAscentDurationS, DenialDurationS = ctx.Def.DurationS,
         };
         return true;
