@@ -73,7 +73,10 @@ internal sealed class AirFlight
     /// <summary>Forms on a real aircraft instead of the flight's own point.</summary>
     public void FormOn(Aircraft aircraft)
     {
-        if (anchor?.Aircraft != aircraft) anchor = aircraft != null ? new Member(aircraft) : null;
+        if (aircraft == null) aircraft = null; // a destroyed one counts as none
+        if (ReferenceEquals(anchor?.Aircraft, aircraft)) return;
+        anchor = aircraft != null ? new Member(aircraft) : null;
+        steppedAt = -1f; // the flight's own point starts again from where the flight is, not from the map's origin
     }
 
     /// <summary>Gives the aircraft its place, counted from the leader's 0. Call for every place in turn, then <see cref="Trim"/>.</summary>
