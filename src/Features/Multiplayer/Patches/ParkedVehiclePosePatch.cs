@@ -9,9 +9,13 @@ namespace BoscaliSummer.Features.Multiplayer.Patches;
 /// <summary>What keeps a joined game's copy of a parked vehicle on the pose the host parked it in.</summary>
 internal static class ParkedVehiclePose
 {
-    /// <summary>Host: when each vehicle parked. It keeps sending for a while, as the last packets can be lost.</summary>
-    internal static readonly ConditionalWeakTable<GroundVehicleNetworkTransform, StrongBox<float>> ParkedAt =
-        new ConditionalWeakTable<GroundVehicleNetworkTransform, StrongBox<float>>();
+    // A count, not a time: a vehicle far from every player is sent only about once a second. On a very shaky line three
+    // poses in four never count, as the game drops every message that a later one overtook.
+    internal const int PosesAfterParking = 20;
+
+    /// <summary>Host: how often each parked vehicle's pose is still to be sent, as the last ones before it can be lost.</summary>
+    internal static readonly ConditionalWeakTable<GroundVehicleNetworkTransform, StrongBox<int>> Owed =
+        new ConditionalWeakTable<GroundVehicleNetworkTransform, StrongBox<int>>();
 
     internal static void StandOnLast(GroundVehicleNetworkTransform net)
     {
@@ -39,7 +43,7 @@ internal static class ParkedVehiclePosePatch
             if (!nowStationary || __instance == null) return;
             var net = __instance.GetComponent<GroundVehicleNetworkTransform>();
             if (net == null) return;
-            if (__instance.IsServer) ParkedVehiclePose.ParkedAt.GetOrCreateValue(net).Value = Time.unscaledTime;
+            if (__instance.IsServer) ParkedVehiclePose.Owed.GetOrCreateValue(net).Value = ParkedVehiclePose.PosesAfterParking;
             if (__instance.IsClientOnly) ParkedVehiclePose.StandOnLast(net);
         }
         catch (Exception error)
@@ -52,14 +56,14 @@ internal static class ParkedVehiclePosePatch
 [HarmonyPatch(typeof(GroundVehicleNetworkTransform), nameof(GroundVehicleNetworkTransform.ShouldSend))]
 internal static class ParkedVehicleSendPatch
 {
-    private const float SecondsAfterParking = 2f;
-
+    // The game asks once for each pose it is about to send.
     private static void Postfix(GroundVehicleNetworkTransform __instance, ref bool __result)
     {
         try
         {
-            if (!__result && ParkedVehiclePose.ParkedAt.TryGetValue(__instance, out StrongBox<float> parked) &&
-                Time.unscaledTime - parked.Value < SecondsAfterParking) __result = true;
+            if (__result || !ParkedVehiclePose.Owed.TryGetValue(__instance, out StrongBox<int> owed) || owed.Value <= 0) return;
+            owed.Value--;
+            __result = true;
         }
         catch (Exception error)
         {
