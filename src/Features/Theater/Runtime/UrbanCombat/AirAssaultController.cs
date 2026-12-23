@@ -1120,7 +1120,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             FactionHQ owner = aircraft.NetworkHQ;
             Airbase airbase = FindNearestAirbase(origin, owner);
             int landingShellId = shell != null ? shell.GetInstanceID() : 0;
-            Schedule(descent, () => ResolveFastRope(aircraft, owner, airbase, landing, shell, landingShellId));
+            Schedule(descent, () => ResolveFastRope(aircraft, owner, airbase, landing, shell, landingShellId, troops, dropCount));
         }
 
         if (GameManager.IsHeadless) return;
@@ -1285,7 +1285,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         return horizSq <= maxHorizontal * maxHorizontal && delta.y >= -5f && delta.y <= MaxTetherHeight;
     }
 
-    private void ResolveFastRope(Aircraft aircraft, FactionHQ owner, Airbase airbase, GlobalPosition landing, GameObject shell, int landingShellId)
+    private void ResolveFastRope(Aircraft aircraft, FactionHQ owner, Airbase airbase, GlobalPosition landing, GameObject shell, int landingShellId,
+        MountedTroops troops, int dropCount)
     {
         if (owner == null) return;
         if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != owner)
@@ -1296,6 +1297,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         Vector3 landingLocal = landing.ToLocalPosition();
         if (!WithinTether(aircraft, landingLocal, 45f))
         {
+            // The squad never let go of the ropes, so it is still aboard.
+            if (troops != null && troops.IsAttached()) RefillTroops(aircraft, troops, dropCount);
             NotifyDropOutcome(aircraft, HudTone.Warning, "FAST-ROPE ABORTED", "HELICOPTER LEFT HOVER ZONE");
             Plugin.Logger.LogInfo("[AIR ASSAULT] Fast-rope insertion aborted: helicopter departed hover zone.");
             return;
