@@ -11,8 +11,8 @@ using UnityEngine.UI;
 namespace BoscaliSummer.Features.Command.Presentation;
 
 /// <summary>
-/// A line from each selected own vehicle or ship to where a player sent it, gone on arrival, amber once it has stopped
-/// short. The game shows this only while the pointer rests on one unit.
+/// A line from each selected own vehicle or ship to where a player sent it, gone on arrival, yellow while it does not get
+/// on. The game shows this only while the pointer rests on one unit.
 /// </summary>
 internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraphic>
 {
@@ -21,7 +21,7 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
 
     private readonly (float X, float Z, float ToX, float ToZ, bool Stuck)[] routes =
         new (float, float, float, float, bool)[MaxShown];
-    private readonly Dictionary<Unit, float> stillSince = new Dictionary<Unit, float>(MaxShown);
+    private readonly Dictionary<Unit, OrderProgress> progress = new Dictionary<Unit, OrderProgress>(MaxShown);
     private int count, asked;
     private float nextSample;
 
@@ -35,7 +35,7 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
     public override void ResetForScene()
     {
         base.ResetForScene();
-        stillSince.Clear();
+        progress.Clear();
         count = 0;
     }
 
@@ -74,10 +74,9 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
             }
 
             GlobalPosition at = unit.GlobalPosition();
-            bool still = Mathf.Abs(unit.speed) < 0.5f;
-            if (!still) stillSince.Remove(unit);
-            else if (!stillSince.ContainsKey(unit)) stillSince[unit] = Time.timeSinceLevelLoad;
-            OrderRoute state = OrderRouteRules.State(to.x - at.x, to.z - at.z, still ? Time.timeSinceLevelLoad - stillSince[unit] : 0f);
+            progress.TryGetValue(unit, out OrderProgress way);
+            OrderRoute state = way.Step(at.x, at.z, to.x, to.z, Time.timeSinceLevelLoad);
+            progress[unit] = way;
             if (state == OrderRoute.Arrived) continue;
             routes[count++] = (at.x, at.z, to.x, to.z, state == OrderRoute.Stuck);
         }
@@ -118,9 +117,12 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
             if (owner == null || map == null || !(map.mapDisplayFactor > 0f)) return;
             float px = 1f / Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
             toInk = transform.worldToLocalMatrix * map.mapImage.transform.localToWorldMatrix;
+            // Twice over: the stopped ones last, or the lines of the rest of a column bury them.
+            for (int pass = 0; pass < 2; pass++)
             for (int i = 0; i < owner.count; i++)
             {
                 var route = owner.routes[i];
+                if (route.Stuck != (pass == 1)) continue;
                 if (!Project(route.X, route.Z, out Vector2 from) || !Project(route.ToX, route.ToZ, out Vector2 to)) continue;
                 Color ink = (route.Stuck ? AvTheme.RailCaution : AvTheme.RailInfo).WithAlpha(.9f);
                 Vector2 way = to - from;

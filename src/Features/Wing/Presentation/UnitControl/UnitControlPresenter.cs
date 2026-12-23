@@ -174,7 +174,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 transitionCompletedFrame == Time.frameCount;
 
             cameraState.AttachUnit(unit, kind, preferredOpticMount, preserveOrientation);
-            // The outside view asks where the trees are; a no-op once another feature has indexed this scene.
+            // The views ask where the trees are; a no-op once another feature has indexed this scene.
             if (kind != SurfaceUnitKind.Ship) StartCoroutine(ForestIndex.EnsureShared(32f));
 
             if (!enterImmediately || unit == null || unit.disabled) return;
