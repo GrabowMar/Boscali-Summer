@@ -2079,7 +2079,6 @@ internal static class MfdStrings
         public const string CallWingman = "Call wingman";
         public const string AwaitingHost = "Awaiting host";
         public const string NoWingmen = "No wingmen";
-        public const string CallUnavailable = "Wing request unavailable";
         public static string CallAtPrice(string price) => CallWingman + " · " + price;
         public const string Action = "ACTION";
         public const string AddPointsFirst = "Add points first";

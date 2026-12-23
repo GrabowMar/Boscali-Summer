@@ -35,7 +35,6 @@ internal sealed class WmcTactical : IWmcPage
     private readonly Alert[] alerts = new Alert[AlertList.Max];
     private string alertText, callBlocker, reactWhy;
     private WmcArmedAlert armedAlert;
-    private AvRow emptyNotice;
     private WmcCommandCard card;
     private WmcQueueLane queue;
     private AvButtons skywell;
@@ -135,8 +134,6 @@ internal sealed class WmcTactical : IWmcPage
     {
         armedAlert = f.Add(new WmcArmedAlert(f.Content, Here, () => last?.Map.Disarm()));
         armedAlert.Rect.gameObject.SetActive(false);
-        emptyNotice = f.Add(new AvRow(f.Content));
-        emptyNotice.Set("NO WINGMEN ON STATION", "Call a wingman above or configure in Supply.", "", AvState.Info);
         skywell = f.Buttons(new AvControl.Spec("SKYWELL  /  RESUPPLY", PressSkywell, AvButtonStyle.Default, AvIcon.Truck));
         skywell.SetShown(false);
         BuildGrid(f);
@@ -293,7 +290,6 @@ internal sealed class WmcTactical : IWmcPage
     private void RefreshOrders(WmcContext c)
     {
         bool showGrid = c.Count > 0;
-        if (emptyNotice.Shown == showGrid) { emptyNotice.SetShown(!showGrid); relayout = true; }
         if (card.Shown != showGrid) { card.SetShown(showGrid); reactRow.SetShown(showGrid); relayout = true; }
         bool booked = WingRosterState.WingOrders.SkywellActive;
         skywell.SetShown(c.CanOrder && (booked || (WingRosterState.WingOrders.SkywellAvailable && !AircraftCapabilityState.Skywell.Carried)));
@@ -957,7 +953,10 @@ internal sealed class WmcWingTable : AvPart
     public void SetCallAvailability(WmcContext c, string reason, in LaunchRequest draft)
     {
         if (reason == null) { seats.Set(draft.Type.unitName, Credits.Price(draft.Price), MfdStrings.Wing.LaunchFromFormat(WingRequisition.NameOf(draft.Field)), IconFactory.Aircraft(draft.Type), true); return; }
-        seats.Set(c.Client ? (c.Stale ? MfdStrings.Wing.AwaitingHost : MfdStrings.Wing.NoWingmen) : MfdStrings.Wing.CallUnavailable, "", c.Client ? MfdStrings.Wing.TheHostManagesTheWing : reason, null, false);
+        // Only the reason: a heading that says so adds nothing, and the player knows when they are not flying.
+        bool walking = c.Wing?.Player == null && c.Wing?.Leader == null;
+        seats.Set(c.Client ? (c.Stale ? MfdStrings.Wing.AwaitingHost : MfdStrings.Wing.NoWingmen) : "", "",
+            c.Client ? MfdStrings.Wing.TheHostManagesTheWing : walking ? "" : reason, null, false);
     }
 
     private void FillHead(Cell h, int e, WmcContext c)
@@ -1434,10 +1433,11 @@ internal sealed class WmcRequisitionCard : AvPart
         float inner = Mathf.Max(1f, width - 2f * Padding);
         bool showIcon = icon.sprite != null && inner >= 300f;
         float textWidth = showIcon ? inner - IconSize - Gap : inner;
-        float titleHeight = Mathf.Max(30f, AvText.Height(title, textWidth));
-        float detailHeight = Mathf.Max(20f, AvText.Height(detail, textWidth));
-        float summaryHeight = Mathf.Max(showIcon ? 62f : 0f, titleHeight + 3f + detailHeight);
-        float actionY = Padding + summaryHeight + 8f;
+        float titleHeight = string.IsNullOrEmpty(title.text) ? 0f : Mathf.Max(30f, AvText.Height(title, textWidth));
+        float detailHeight = string.IsNullOrEmpty(detail.text) ? 0f : Mathf.Max(20f, AvText.Height(detail, textWidth));
+        float detailTop = titleHeight > 0f ? titleHeight + 3f : 0f;
+        float summaryHeight = Mathf.Max(showIcon ? 62f : 0f, detailTop + detailHeight);
+        float actionY = Padding + summaryHeight + (summaryHeight > 0f ? 8f : 0f);
         bool canCall = Call.gameObject.activeSelf;
         bool stack = canCall && inner < 235f;
         float secondaryW = canCall && !stack ? Mathf.Clamp(inner * .31f, 92f, 148f) : inner;
@@ -1454,7 +1454,7 @@ internal sealed class WmcRequisitionCard : AvPart
                 AvLay.Place(icon.rectTransform, x + 5f, Padding + 5f, IconSize - 10f, summaryHeight - 10f);
             }
             AvLay.Place(title.rectTransform, Padding, Padding, textWidth, titleHeight);
-            AvLay.Place(detail.rectTransform, Padding, Padding + titleHeight + 3f, textWidth, detailHeight);
+            AvLay.Place(detail.rectTransform, Padding, Padding + detailTop, textWidth, detailHeight);
             if (canCall) AvLay.Place(Call.Rect, Padding, actionY, primaryW, buttonHeight);
             AvLay.Place(Supply.Rect, width - Padding - secondaryW, stack ? actionY + buttonHeight + Gap : actionY, secondaryW, buttonHeight);
         }
