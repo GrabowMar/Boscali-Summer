@@ -151,6 +151,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         Active = this;
         commands.BindAi(generalAi);
         generalAi.KnownEnemyPower = KnownEnemyPower;
+        generalAi.Notify = TellSide;
         adapters ??= new WarStateAdapters(this);
         BindWarState();
     }
@@ -2320,6 +2321,13 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             if (!Application.isBatchMode && HudBus.Bound && GetLocalSide() != 0) HudBus.Notice("theater", HudTone.Caution, notice, null);
         }
         MarkAndBroadcastOpsChange();
+    }
+
+    private void TellSide(byte side, string sentence)
+    {
+        if (side != GetLocalSide()) return;
+        WarState.RecordCausalFeedback(sentence, model.GameTime);
+        if (HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, sentence, null);
     }
 
     private void MarkAndBroadcastOpsChange()

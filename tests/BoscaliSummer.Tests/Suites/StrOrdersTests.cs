@@ -139,6 +139,21 @@ internal static class StrOrdersTests
             TestRunner.AssertEqual("next", war.Cmd.NoteSeatTaken(new WarOrderResult(true, "next")).CausalSentence, "once");
         });
 
+        TestRunner.Run("an objective out of reach stays queued for a seated player and goes back to the staff without one", () =>
+        {
+            var war = new War();
+            Front front = war.Front(1);
+            string told = null;
+            war.Ai.Notify = (side, text) => told = text;
+            war.Ai.SetPlayerSeated(1, true);
+            front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = 5 };
+            war.Ai.Tick(war.Model, null, 1.5f);
+            TestRunner.AssertEqual("QUEUED -> Echo: OUT OF REACH", front.PlanSentence, "seated");
+            war.Ai.SetPlayerSeated(1, false);
+            war.Ai.Tick(war.Model, null, 1.5f);
+            TestRunner.Assert(front.Directive.Intent == WarIntent.Auto && told != null && told.Contains("Echo"), "released: " + told);
+        });
+
         TestRunner.Run("attack wording moves in steps of 10 % and survives the trip as a byte", () =>
         {
             string Say(WarAttackWait wait, float assembled = 0f) => WarAttackText.Describe(WarOffensivePhase.BuildUp, wait, assembled);

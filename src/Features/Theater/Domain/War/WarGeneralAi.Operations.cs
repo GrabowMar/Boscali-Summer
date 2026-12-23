@@ -846,7 +846,8 @@ internal sealed partial class WarGeneralAi
         WarDirective plan = front.Directive;
         if (plan.Intent == WarIntent.Secure)
             return ("QUEUED", plan.ObjectiveId,
-                !plan.AirAssault && unmanned.Contains(front.Id) ? "NO GROUPS IN REACH"
+                WarOrders.BuildPathToZone(model, front.Side, front, plan.ObjectiveId).Length == 0 ? "OUT OF REACH"
+                : !plan.AirAssault && unmanned.Contains(front.Id) ? "NO GROUPS IN REACH"
                 : WarSupplyLogic.CanAfford(model, front.Side, WarSupplyLogic.OffensiveLaunchCost) ? null : "LOW WAR POOL", -1);
         if (front.Posture == WarPosture.Breakthrough) return ("BREAKTHROUGH", 0, null, -1);
         if (front.Posture == WarPosture.FallBack || plan.Intent == WarIntent.Withdraw) return ("FALL BACK", 0, null, -1);
