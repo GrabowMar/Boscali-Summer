@@ -458,22 +458,32 @@ internal static class UnitCameraFraming
     }
 
     /// <summary>
-    /// Tilt of the outside view when a unit is taken over: shallow enough that the crosshair lands where the gun can
-    /// follow, not on the ground under its muzzle. Ships and very large units look down more.
+    /// How deep in front of the lens nothing is drawn when a grove stands in the way of the outside view: over half the boom,
+    /// but never into the vehicle and never so deep that the ground at the foot of the picture is cut away.
     /// </summary>
-    /// <summary>
-    /// How deep in front of the lens nothing is drawn when a tree stands in the way: over half the boom, but never so deep
-    /// that the ground at the foot of the picture is cut away.
-    /// </summary>
-    public static float WoodlandNearClip(float boom, float heightAboveGround, float lookDownDeg, float halfFovDeg)
+    public static float WoodlandNearClip(float boom, float halfVehicle, float heightAboveGround, float lookDownDeg, float halfFovDeg)
     {
         float foot = (lookDownDeg + halfFovDeg) * (MathF.PI / 180f);
         float ground = foot > 0.01f
             ? heightAboveGround * MathF.Cos(halfFovDeg * (MathF.PI / 180f)) / MathF.Sin(foot)
             : float.MaxValue;
-        return MathF.Min(boom * 0.6f, ground * 0.9f);
+        return MathF.Min(MathF.Min(boom * 0.6f, boom - halfVehicle), ground * 0.9f);
     }
 
+    /// <summary>The deepest cut from the sight or the binoculars: most of a grove seen from inside.</summary>
+    public const float SightCutMetres = 20f;
+
+    /// <summary>
+    /// The same from the sight or the binoculars, given how far the nearest solid thing is along the middle and the foot of
+    /// the picture: nothing solid is ever cut away.
+    /// </summary>
+    public static float SightNearClip(float solidAhead, float solidAtFoot, float halfFovDeg) =>
+        MathF.Min(SightCutMetres, 0.9f * MathF.Min(solidAhead, solidAtFoot * MathF.Cos(halfFovDeg * (MathF.PI / 180f))));
+
+    /// <summary>
+    /// Tilt of the outside view when a unit is taken over: shallow enough that the crosshair lands where the gun can
+    /// follow, not on the ground under its muzzle. Ships and very large units look down more.
+    /// </summary>
     public static float DefaultOrbitPitchDeg(SurfaceUnitKind kind, float radius) =>
         kind == SurfaceUnitKind.Ship || radius > 10f ? -12f : -6f;
 

@@ -160,11 +160,20 @@ internal static class UnitControlTests
         TestRunner.Run("UnitCameraFraming: among trees the near cut stops short of the ground", () =>
         {
             // A tank's outside view: 4.7 m up, 6° down, 50° lens, 16 m boom. The picture's foot meets the ground 8 m in.
-            float near = UnitCameraFraming.WoodlandNearClip(16f, 4.7f, 6f, 25f);
+            float near = UnitCameraFraming.WoodlandNearClip(16f, 4f, 4.7f, 6f, 25f);
             float footDepth = 4.7f * MathF.Cos(25f * MathF.PI / 180f) / MathF.Sin(31f * MathF.PI / 180f);
             TestRunner.Assert(near > 5f && near < footDepth, $"cuts foliage, keeps the ground (cut {near:0.0}, ground {footDepth:0.0})");
-            TestRunner.Assert(UnitCameraFraming.WoodlandNearClip(16f, 0.6f, -12f, 25f) < 2.4f, "low and looking up: hardly any cut");
-            TestRunner.AssertNear(9.6f, UnitCameraFraming.WoodlandNearClip(16f, 20f, -40f, 25f), 0.01f, "sky only: bound by the boom");
+            TestRunner.Assert(UnitCameraFraming.WoodlandNearClip(16f, 4f, 0.6f, -12f, 25f) < 2.4f, "low and looking up: hardly any cut");
+            TestRunner.AssertNear(9.6f, UnitCameraFraming.WoodlandNearClip(16f, 4f, 20f, -40f, 25f), 0.01f, "sky only: bound by the boom");
+            TestRunner.AssertNear(3f, UnitCameraFraming.WoodlandNearClip(7f, 4f, 20f, -40f, 25f), 0.01f, "close camera: never into the vehicle");
+        });
+
+        TestRunner.Run("UnitCameraFraming: from the sight a grove is cut, a wall or the ground is not", () =>
+        {
+            float open = UnitCameraFraming.SightCutMetres * 2f;
+            TestRunner.AssertNear(UnitCameraFraming.SightCutMetres, UnitCameraFraming.SightNearClip(open, open, 6f), 0.01f, "nothing solid near");
+            TestRunner.AssertNear(7.2f, UnitCameraFraming.SightNearClip(8f, open, 6f), 0.01f, "a wall 8 m ahead stays");
+            TestRunner.Assert(UnitCameraFraming.SightNearClip(open, 5f, 6f) < 5f, "the ground at the foot stays");
         });
 
         TestRunner.Run("UnitCameraFraming: a unit just taken over aims where its gun can follow", () =>

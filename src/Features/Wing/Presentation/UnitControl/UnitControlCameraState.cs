@@ -24,6 +24,8 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         private const float AimMaxDistanceMeters = 45000f;
         private const float BridgeNearClip = 0.20f;
         private const float OpticNearClip = 0.25f;
+        // Trees are drawn as groves some 50 m across: one whose middle is this near the line of sight may fill the view.
+        private const float GroveRadius = 25f;
 
         private static readonly float[] GroundSightPowers = { 2f, 4f, 8f, 12f };
         private static readonly float[] ShipSightPowers = { 2f, 4f, 8f, 16f };
@@ -1014,32 +1016,61 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
         }
 
         /// <summary>
-        /// Trees have no colliders, so the boom cannot dodge them: where one stands between the lens and the vehicle, what is
-        /// right in front of the lens is not drawn, or the view goes black among the crowns.
+        /// Trees have no colliders, so the boom cannot dodge them: where a grove stands between the lens and the vehicle, what
+        /// is right in front of the lens is not drawn, or the view goes black among the crowns.
         /// </summary>
         private void SeeThroughTrees(CameraStateManager cam, Vector3 camPos, float boom)
         {
             if (cam.mainCamera == null) return;
             float near = savedNearClip > 0.05f ? savedNearClip : DefaultNearClipFallback;
-            if (TreeInTheWay(camPos, smoothedPivotWorld) && Physics.Raycast(camPos, Vector3.down, out RaycastHit ground, 40f,
+            if (GroveInTheWay(camPos, smoothedPivotWorld) && Physics.Raycast(camPos, Vector3.down, out RaycastHit ground, 40f,
                     PhysicsLayers.StaticsMask | PhysicsLayers.DefaultMask, QueryTriggerInteraction.Ignore))
-                near = Mathf.Max(near, UnitCameraFraming.WoodlandNearClip(boom, ground.distance, -smoothedPitchDeg, activeFovCurrent * 0.5f));
+                near = Mathf.Max(near, UnitCameraFraming.WoodlandNearClip(boom, unitLength * 0.5f, ground.distance,
+                    -smoothedPitchDeg, activeFovCurrent * 0.5f));
             cam.mainCamera.nearClipPlane = near;
         }
 
-        private bool TreeInTheWay(Vector3 eye, Vector3 pivot)
+        // The same for the sight and the binoculars, whose eye sits among the crowns: cut the leaves, never anything solid.
+        private void SeeThroughTreesFromEye(CameraStateManager cam, Vector3 eye, Quaternion rot, float plainNear)
         {
-            const float Crown = 6f;
+            if (cam.mainCamera == null) return;
+            float near = plainNear;
+            if (GroveInTheWay(eye, eye + rot * Vector3.forward * UnitCameraFraming.SightCutMetres))
+            {
+                float half = activeFovCurrent * 0.5f;
+                near = Mathf.Max(near, UnitCameraFraming.SightNearClip(SolidAlong(eye, rot * Vector3.forward),
+                    SolidAlong(eye, rot * Quaternion.Euler(half, 0f, 0f) * Vector3.forward), half));
+            }
+            cam.mainCamera.nearClipPlane = near;
+        }
+
+        // Metres to the nearest solid thing that is not the unit itself, within the deepest cut.
+        private float SolidAlong(Vector3 eye, Vector3 dir)
+        {
+            float best = UnitCameraFraming.SightCutMetres * 2f;
+            int hits = Physics.RaycastNonAlloc(eye, dir, sphereHits, best,
+                PhysicsLayers.StaticsMask | PhysicsLayers.DefaultMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits; i++)
+            {
+                Collider col = sphereHits[i].collider;
+                if (col != null && !IsDescendantOf(col.transform, controlledUnit.transform) && sphereHits[i].distance < best)
+                    best = sphereHits[i].distance;
+            }
+            return best;
+        }
+
+        private bool GroveInTheWay(Vector3 eye, Vector3 pivot)
+        {
             if (!ForestIndex.SharedCurrent) return false;
             GlobalPosition a = eye.ToGlobalPosition(), b = pivot.ToGlobalPosition();
             float dx = b.x - a.x, dz = b.z - a.z, length2 = Mathf.Max(dx * dx + dz * dz, 0.01f);
-            int count = ForestIndex.Shared.CopyNear((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f, Mathf.Sqrt(length2) * 0.5f + Crown, trees);
+            int count = ForestIndex.Shared.CopyNear((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f, Mathf.Sqrt(length2) * 0.5f + GroveRadius, trees);
             for (int i = 0; i < count; i++)
             {
                 float tx = trees[i * 3] - a.x, tz = trees[i * 3 + 2] - a.z;
                 float t = Mathf.Clamp01((tx * dx + tz * dz) / length2);
                 float ox = tx - dx * t, oz = tz - dz * t;
-                if (ox * ox + oz * oz < Crown * Crown) return true;
+                if (ox * ox + oz * oz < GroveRadius * GroveRadius) return true;
             }
             return false;
         }
@@ -1053,6 +1084,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             activeFovCurrent = opticFovCurrent;
 
             Quaternion rot = Quaternion.Euler(-smoothedPitchDeg, smoothedYawDeg, 0f);
+            SeeThroughTreesFromEye(cam, opticPos, rot, OpticNearClip);
             ApplyCameraTransform(cam, opticPos, rot, activeFovCurrent);
         }
 
@@ -1089,6 +1121,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             activeFovCurrent = binocularFovCurrent;
 
             Quaternion rot = Quaternion.Euler(-smoothedPitchDeg, smoothedYawDeg, 0f);
+            SeeThroughTreesFromEye(cam, eyePos, rot, savedNearClip > 0.05f ? savedNearClip : DefaultNearClipFallback);
             ApplyCameraTransform(cam, eyePos, rot, activeFovCurrent);
         }
 
