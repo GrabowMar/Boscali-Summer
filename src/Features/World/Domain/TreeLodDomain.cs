@@ -9,14 +9,18 @@ internal readonly struct TreeLodBands
     /// <summary>A clump is drawn as its mesh while it stands taller than this on screen; smaller, its picture looks the same.</summary>
     internal const float MeshPixels = 45f;
     private const float FarFactor = 3f, FarCap = 20000f;
+    /// <summary>Past <see cref="Full"/> the far forest keeps a shrinking share of its clumps, down to this, each drawn
+    /// larger: the ground stays covered with far fewer cards.</summary>
+    internal const float Kept = .35f;
 
-    internal readonly float Near, Jitter, Shadow, ThinFrom, Far;
+    internal readonly float Near, Jitter, Shadow, Full, ThinFrom, Far;
 
     private TreeLodBands(float near, float shadow, float far)
     {
         Near = near;
         Jitter = near * .15f;
         Shadow = shadow;
+        Full = shadow * 1.25f;
         ThinFrom = far * .65f;
         Far = far;
     }

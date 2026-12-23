@@ -25,8 +25,7 @@ internal static class TreeLod
         internal readonly MaterialPropertyBlock[] Props = new MaterialPropertyBlock[Lists];
         internal GraphicsBuffer Args;
         internal uint[] ArgData;
-        internal float Far;
-        internal Vector4 MeshBand;
+        internal Vector4 MeshBand, FarThin; // set by the cull; zero until then
 
         internal DetailRenderer.RendererOffsets List(int list) => new DetailRenderer.RendererOffsets((uint)(list * 3), ArgData, Args);
 
@@ -45,7 +44,7 @@ internal static class TreeLod
     private static readonly int Near = Shader.PropertyToID("_NearBuffer"),
         Shadowed = Shader.PropertyToID("_ShadowBuffer"), Distant = Shader.PropertyToID("_FarBuffer"),
         MeshRadius = Shader.PropertyToID("_MeshRadius"), Bands = Shader.PropertyToID("_Bands"),
-        ThinFrom = Shader.PropertyToID("_ThinFrom"), AlphaToCoverage = Shader.PropertyToID("_AlphaToCoverage"),
+        FarThin = Shader.PropertyToID("_FarThin"), AlphaToCoverage = Shader.PropertyToID("_AlphaToCoverage"),
         MeshBand = Shader.PropertyToID("_MeshBand");
 
     // A null entry is a renderer left to the game.
@@ -63,8 +62,8 @@ internal static class TreeLod
         float shadows = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp ? urp.shadowDistance : 0f;
         TreeLodBands bands = TreeLodBands.For(camera.pixelHeight, camera.fieldOfView, forest.Atlas.Height,
             trees.viewRadius, trees.TreeRangeMultiplier, shadows);
-        forest.Far = bands.Far;
         forest.MeshBand = new Vector4(bands.Near, bands.Jitter);
+        forest.FarThin = new Vector4(bands.Full, TreeLodBands.Kept, bands.ThinFrom, bands.Far);
 
         GraphicsBuffer all = trees.treePositionBuffer, near = trees.visiblePositionBuffer;
         int kernel = forest.Split.FindKernel("Split");
@@ -78,7 +77,7 @@ internal static class TreeLod
         cmd.SetCountBuffer(forest.Split, kernel, args.GroupCount_1());
         cmd.SetComputeFloatParam(forest.Split, MeshRadius, trees.meshRadius);
         cmd.SetComputeVectorParam(forest.Split, Bands, new Vector4(bands.Near, bands.Jitter, bands.Shadow, bands.Far));
-        cmd.SetComputeFloatParam(forest.Split, ThinFrom, bands.ThinFrom);
+        cmd.SetComputeVectorParam(forest.Split, FarThin, forest.FarThin);
         cmd.DispatchCompute(forest.Split, kernel, args.Buffer, args.GroupCount_1().Byte);
 
         // The meshes go on as the game does it, into its own draw arguments; the cards into ours.
@@ -113,15 +112,17 @@ internal static class TreeLod
     internal static void Draw(TreeRenderer trees)
     {
         Camera camera = Camera.main;
-        if (camera == null || !forests.TryGetValue(trees, out Forest forest) || forest == null || forest.Far <= 0f) return;
+        if (camera == null || !forests.TryGetValue(trees, out Forest forest) || forest == null || forest.MeshBand.x <= 0f) return;
         forest.Atlas.Refresh();
-        Material material = forest.Atlas.Card;
         bool msaa = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp && urp.msaaSampleCount > 1;
-        material.SetFloat(AlphaToCoverage, msaa ? 1f : 0f);
-        material.SetVector(MeshBand, forest.MeshBand); // the card shader hides near cards unless seen from above
-        var bounds = new Bounds(camera.transform.position, Vector3.one * (2f * forest.Far));
+        // The game's own bounds for its trees, so the cards pick the same reflection probe and ambient light.
+        var bounds = new Bounds(Vector3.zero, 16384f * Vector3.one);
         for (int i = 0; i < Lists; i++)
         {
+            Material material = i == 0 ? forest.Atlas.Card : forest.Atlas.Far;
+            material.SetFloat(AlphaToCoverage, msaa ? 1f : 0f);
+            material.SetVector(MeshBand, forest.MeshBand); // the card shader hides near cards unless seen from above
+            material.SetVector(FarThin, forest.FarThin);
             var parameters = new RenderParams(material)
             {
                 matProps = forest.Props[i], worldBounds = bounds, receiveShadows = true,

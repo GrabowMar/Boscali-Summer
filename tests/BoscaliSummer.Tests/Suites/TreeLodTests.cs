@@ -15,6 +15,8 @@ internal static class TreeLodTests
             TestRunner.Assert(bands.Near > 850f && bands.Near < 920f, "a clump 45 pixels tall at 1080p is about 880 m away, got " + bands.Near);
             TestRunner.Assert(bands.Shadow == 2000f && bands.Far == 12000f && bands.ThinFrom < bands.Far && bands.ThinFrom > bands.Shadow,
                 "shadows to URP's distance, pictures to three times the game's trees");
+            TestRunner.Assert(bands.Full == 2500f && TreeLodBands.Kept > 0f && TreeLodBands.Kept < 1f,
+                "the far forest thins only past the shadow cards, so no step shows where they end");
             TreeLodBands far = TreeLodBands.For(2160f, 50f, 34.3f, 4000f, 2f, 2000f);
             TestRunner.Assert(far.Far == 20000f && far.Near > 1700f && far.Near <= 2500f, "capped on a 4K screen at the largest range");
             TreeLodBands none = TreeLodBands.For(1080f, 50f, 34.3f, 300f, .5f, 2000f);

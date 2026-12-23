@@ -21,7 +21,8 @@ internal sealed class TreeImpostorAtlas
     private readonly Material bake;
     private RenderTexture albedo, surface;
 
-    internal readonly Material Card;
+    /// <summary>The cards within the shadows' reach, and those beyond it.</summary>
+    internal readonly Material Card, Far;
     internal float Height => mesh.bounds.size.y;
 
     /// <summary>Whether this material is the game's tree material, whose look the card shader reproduces.</summary>
@@ -36,24 +37,37 @@ internal sealed class TreeImpostorAtlas
     {
         this.mesh = mesh;
         Card = new Material(card) { name = "BoscaliTreeImpostor" };
-        foreach (string name in Colours) Card.SetColor(name, tree.GetColor(name));
+        foreach (string name in Colours) Card.SetVector(name, Shaded(tree, name));
         foreach (string name in Vectors) Card.SetVector(name, tree.GetVector(name));
         foreach (string name in Floats) Card.SetFloat(name, tree.GetFloat(name));
         Bounds bounds = mesh.bounds;
         Card.SetVector("_Center", bounds.center);
         Card.SetVector("_Extents", bounds.extents);
 
+        // Beyond the shadows a card is a few pixels high: one picture, lit plainly, and no depth prepass (the ground lies
+        // just behind it, so clouds, fog and occlusion read all but the same depth).
+        Far = new Material(Card) { name = "BoscaliTreeImpostorFar" };
+        Far.SetFloat("_Single", 1f);
+        Far.EnableKeyword("_BOSCALI_FAR");
+        Far.SetShaderPassEnabled("DepthOnly", false);
+        Far.SetShaderPassEnabled("DepthNormals", false);
+
         bake = new Material(baker) { name = "BoscaliTreeImpostorBake" };
         Texture normal = tree.HasProperty("_BumpMap") ? tree.GetTexture("_BumpMap") : null;
         bake.SetTexture("_BaseMap", tree.GetTexture("_BaseMap"));
         bake.SetTexture("_BumpMap", normal != null ? normal : Texture2D.normalTexture);
-        bake.SetVector("_BaseColor", tree.GetColor("_BaseColor").linear);
+        bake.SetVector("_BaseColor", Shaded(tree, "_BaseColor"));
         bake.SetFloat("_Cutoff", tree.GetFloat("_Cutoff"));
-        // Mip bias: the leaf texture is read as blurred as the game's mesh shows it at the hand-over, so both are as dense.
-        float gameMetres = Height / TreeLodBands.MeshPixels;
-        float bakeMetres = 2f * Math.Max(bounds.extents.x, bounds.extents.z) * Pad / (Cell * 2);
-        bake.SetFloat("_BakeMip", Mathf.Max(0f, Mathf.Log(gameMetres / bakeMetres, 2f)));
         Bake();
+    }
+
+    // The very numbers the tree's own shader gets: a Color property is converted to linear unless it is declared HDR (the
+    // game's lush and altitude tints are), and the cards must tint by the same ones.
+    private static Vector4 Shaded(Material tree, string name)
+    {
+        Color value = tree.GetColor(name);
+        ShaderPropertyFlags flags = tree.shader.GetPropertyFlags(tree.shader.FindPropertyIndex(name));
+        return (flags & ShaderPropertyFlags.HDR) != 0 ? value : value.linear;
     }
 
     /// <summary>Render textures can be lost with the graphics device (alt-tab); the pictures are made again then.</summary>
@@ -68,14 +82,13 @@ internal sealed class TreeImpostorAtlas
         Drop(ref surface);
         albedo = Keep(RenderTextureReadWrite.sRGB, "BoscaliTreeColour");
         surface = Keep(RenderTextureReadWrite.Linear, "BoscaliTreeSurface");
-        // Twice the size, scaled down: the leaf edges' coverage lands in the alpha channel.
-        RenderTexture big = RenderTexture.GetTemporary(Size * 2, Size * 2, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-        RenderTexture bigSurface = RenderTexture.GetTemporary(Size * 2, Size * 2, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-        big.filterMode = bigSurface.filterMode = FilterMode.Bilinear;
+        // One sample a texel, not smoothed down: the card stays as grainy as the game's leaves drawn one sample a pixel.
+        RenderTexture drawn = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        RenderTexture drawnSurface = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
         var cmd = new CommandBuffer { name = "BoscaliTreeImpostorBake" };
         try
         {
-            cmd.SetRenderTarget(new RenderTargetIdentifier[] { big, bigSurface }, big.depthBuffer);
+            cmd.SetRenderTarget(new RenderTargetIdentifier[] { drawn, drawnSurface }, drawn.depthBuffer);
             cmd.ClearRenderTarget(true, true, Color.clear);
             Bounds bounds = mesh.bounds;
             Vector3 extents = bounds.extents;
@@ -94,8 +107,8 @@ internal sealed class TreeImpostorAtlas
                 cmd.SetGlobalVector("_BakeCell", new Vector4(column, row, 1f) / TreeImpostorViews.Grid);
                 cmd.DrawMesh(mesh, Matrix4x4.identity, bake, 0, 0);
             }
-            cmd.Blit(big, albedo);
-            cmd.Blit(bigSurface, surface);
+            cmd.Blit(drawn, albedo);
+            cmd.Blit(drawnSurface, surface);
             cmd.GenerateMips(albedo);
             cmd.GenerateMips(surface);
             Graphics.ExecuteCommandBuffer(cmd);
@@ -103,11 +116,14 @@ internal sealed class TreeImpostorAtlas
         finally
         {
             cmd.Release();
-            RenderTexture.ReleaseTemporary(big);
-            RenderTexture.ReleaseTemporary(bigSurface);
+            RenderTexture.ReleaseTemporary(drawn);
+            RenderTexture.ReleaseTemporary(drawnSurface);
         }
-        Card.SetTexture("_Albedo", albedo);
-        Card.SetTexture("_Surface", surface);
+        foreach (Material material in new[] { Card, Far })
+        {
+            material.SetTexture("_Albedo", albedo);
+            material.SetTexture("_Surface", surface);
+        }
     }
 
     private static float Reach(Vector3 axis, Vector3 extents) =>
@@ -137,6 +153,7 @@ internal sealed class TreeImpostorAtlas
         Drop(ref albedo);
         Drop(ref surface);
         Object.Destroy(Card);
+        Object.Destroy(Far);
         Object.Destroy(bake);
     }
 }
