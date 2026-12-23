@@ -1407,8 +1407,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
 
             if (AirLobotomyBridge.TryGet(s.Id, out AirUnitLobotomyEntry entry))
             {
-                if (entry.Mode == AirWingmanMode.Engaging) anyEngaging = true;
-                else if (entry.Mode == AirWingmanMode.LobotomizedFollow && pkg.Flight.OffPlace(a) > FormationInSlotToleranceM)
+                if (entry.Mode == AirWingmanMode.Engaging && (entry.AssignedTargetId.IsValid || nowReal < entry.WakeUntilTime)) anyEngaging = true;
+                else if (entry.Mode != AirWingmanMode.Rtb && pkg.Flight.OffPlace(a) > FormationInSlotToleranceM)
                     allInFormation = false;
             }
         }
@@ -1736,13 +1736,14 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 }
                 else if (entry.Mode != AirWingmanMode.Rtb && (entry.Mode != AirWingmanMode.Engaging || nowReal >= entry.WakeUntilTime))
                 {
-                    entry.Mode = AirWingmanMode.LobotomizedFollow;
+                    // The flight does not take a jet this low, so the game's AI goes on thinking for it until it has climbed.
+                    bool low = !pkg.Shape.IsRotary && s.Aircraft.radarAlt <= ClimbOutM && float.IsInfinity(flight.OffPlace(s.Aircraft));
+                    entry.Mode = low ? AirWingmanMode.Engaging : AirWingmanMode.LobotomizedFollow;
                     entry.AssignedTargetId = PersistentID.None;
                 }
                 AirLobotomyBridge.SetEntry(s.Id, entry);
                 liveBridgeIdsScratch.Add(s.Id);
-                flying = entry.Mode == AirWingmanMode.LobotomizedFollow && InCombatState(s.Aircraft) &&
-                    (pkg.Shape.IsRotary || s.Aircraft.radarAlt > ClimbOutM || !float.IsInfinity(flight.OffPlace(s.Aircraft)));
+                flying = entry.Mode == AirWingmanMode.LobotomizedFollow && InCombatState(s.Aircraft);
             }
             flight.Seat(place++, s.Aircraft, flying);
         }
@@ -2399,20 +2400,21 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
     }
 
     /// <summary>Anything left worth staying for. A gun alone is not, unless that is all it came with.</summary>
-    private static bool HasCombatAmmo(Aircraft a)
+    /// <summary>A jammer without weapons of its own never runs out: it goes home with the others, or on fuel.</summary>
+    private static bool HasCombatAmmo(Aircraft a, bool whenUnarmed = true)
     {
-        if (a.weaponStations.Count == 0) return true;
-        bool onlyGuns = true, gunRounds = false;
+        bool armed = false, onlyGuns = true, gunRounds = false;
         foreach (WeaponStation ws in a.weaponStations)
         {
             if (ws == null || ws.Cargo || ws.WeaponInfo == null) continue;
             WeaponInfo info = ws.WeaponInfo;
             if (info.troops || info.cargo || info.rearmGround || info.rearmShip || info.sling || info.mountedUnit || info.jammer || info.jato) continue;
+            armed = true;
             if (info.gun) gunRounds |= ws.Ammo > 0;
             else if (ws.Ammo > 0) return true;
             else onlyGuns = false;
         }
-        return onlyGuns && gunRounds;
+        return armed ? onlyGuns && gunRounds : whenUnarmed;
     }
 
     private static bool HasLiveAssignedTarget(PersistentID targetId)

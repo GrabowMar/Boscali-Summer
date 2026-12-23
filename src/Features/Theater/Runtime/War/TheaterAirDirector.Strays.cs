@@ -48,7 +48,7 @@ internal sealed partial class TheaterAirDirector
         !IsExcludedAircraft(a) && a.NetworkHQ != null && !packageByUnit.ContainsKey(a.persistentID) && InCombatState(a) &&
         (a.NetworkspawningHangar != null || a.SavedUnit != null) && PilotTierState.Of(a) is { Always: false } &&
         !WingRosterState.IsTaskExcluded(a.persistentID.GetHashCode()) && a.radarAlt > StrayMinAltitudeM &&
-        a.GetFuelLevel() > StrayMinFuel && a.weaponStations.Count > 0 && HasCombatAmmo(a);
+        a.GetFuelLevel() > StrayMinFuel && HasCombatAmmo(a, whenUnarmed: false);
 
     private static bool FliesWith(Aircraft lead, Aircraft a)
     {
