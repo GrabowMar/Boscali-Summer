@@ -20,6 +20,12 @@ A new gunship, a missile submarine, a drone truck, a remade Fuzzball, autosave, 
 - **More weapons in the wing cells:** eight AGM-68 or AAM-36, six AShM-300 or glide bombs, four cruise missiles, ARAD-116 or bunker busters, or two ballistic or boost-glide missiles in each cell. The strike pylons take anti-ship missiles, radar decoys, gliding torpedoes and blackout bombs, the outer ones jammers and self-defence pods.
 - **Landing gear** on twenty legs that come down in a wave, hull windows that shine after dusk, and a lighter far view.
 
+### New maps (work in progress)
+
+- **Kaizen [WIP]** — a free city on floats round a drowned volcano, with a space elevator 2,400 m high in the middle. Fly between its towers and through the arches at the elevator's foot, and land on pads high on its tower. **WarBox**: two carrier groups fight over the city's only airport. **Fuzzball**: dogfights round the elevator.
+- **Hollin [WIP]** — a jungle mountain with a world of rivers and halls inside it, wide enough for helicopters. **WarBox**: Boscali holds the mountain, Primeva comes up from the river.
+- Both carry **[WIP]** beside their names in the menu: you can play them, but they are unfinished and will still change a lot.
+
 ### Aircraft
 
 - **New cockpits:** the **KR-37 Rosomakha** and **CH-56 Condor** have new flight decks, and in the Condor you see your pilot's arms and legs. The **HX-42 Lingfeng** has large, easy-to-read screens and a new surround view.

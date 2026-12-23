@@ -69,7 +69,7 @@ On the aircraft screen, drag to turn the aircraft and click a weapon station alo
 
 ## Maps
 
-The four land maps support **Free Flight** and **WarBox**. The fifth, **Clause Nine**, is open sea and one ship: walk through its rooms and fly from its deck.
+The four land maps support **Free Flight** and **WarBox**. The fifth, **Clause Nine**, is open sea and one ship: walk through its rooms and fly from its deck. Two more are unfinished and carry **[WIP]** in the menu: **Kaizen** and **Hollin**.
 
 ![Marisol’s volcanic harbor, Hvitsund’s Polaris Station, Ashkara’s Helios Array, and the coast of Tassara.](media/readme/maps.webp)
 
@@ -79,6 +79,8 @@ The four land maps support **Free Flight** and **WarBox**. The fifth, **Clause N
 | **Hvitsund** | **WarBox** on the Arctic coast around Polaris Station. |
 | **Ashkara** | **WarBox** for the desert island and its Helios Array. |
 | **Tassara** | **Fuzzball** dogfights over the desert. |
+| **Kaizen [WIP]** | **Fuzzball** round a space elevator, or **WarBox** for the floating city's only airport. |
+| **Hollin [WIP]** | **Free Flight** by helicopter: follow the great river into the mountain. |
 
 ## Wing and command
 
