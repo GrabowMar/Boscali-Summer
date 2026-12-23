@@ -352,9 +352,9 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         if (horizFwd.sqrMagnitude > 0.01f)
         {
             horizFwd.Normalize();
-            Vector3 probeTop = pos + horizFwd * Mathf.Clamp(aircraft.speed * 1.35f, 80f, TfrLookaheadM) + Vector3.up * 160f;
+            Vector3 probeTop = pos + horizFwd * Mathf.Clamp(aircraft.speed * 1.35f, 80f, TfrLookaheadM) + Vector3.up * 3000f;
             float groundY = Datum.LocalSeaY;
-            if (Physics.Raycast(probeTop, Vector3.down, out RaycastHit fHit, 380f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(probeTop, Vector3.down, out RaycastHit fHit, 3220f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
                 groundY = Mathf.Max(groundY, fHit.point.y);
             TerrainAheadClearanceM = pos.y - groundY;
         }

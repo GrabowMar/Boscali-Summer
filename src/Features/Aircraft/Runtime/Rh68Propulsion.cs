@@ -642,7 +642,8 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
                 float vy = body != null ? body.linearVelocity.y : 0f;
                 float tfrPitch = Rh68StealthSuiteState.ComputeTfrPitchCommand(
                     aircraft.radarAlt, stealth.TerrainAheadClearanceM, vy);
-                inputs.pitch = Mathf.Lerp(inputs.pitch, tfrPitch, 0.65f);
+                // The command is positive for climb, while positive inputs.pitch is nose down.
+                inputs.pitch = Mathf.Lerp(inputs.pitch, -tfrPitch, 0.65f);
             }
         }
     }

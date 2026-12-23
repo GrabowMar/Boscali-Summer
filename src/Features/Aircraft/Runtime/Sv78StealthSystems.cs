@@ -391,9 +391,9 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         if (horizFwd.sqrMagnitude > 0.01f)
         {
             horizFwd.Normalize();
-            Vector3 probeTop = pos + horizFwd * Mathf.Clamp(aircraft.speed * 1.4f, 90f, TfrLookaheadM) + Vector3.up * 180f;
+            Vector3 probeTop = pos + horizFwd * Mathf.Clamp(aircraft.speed * 1.4f, 90f, TfrLookaheadM) + Vector3.up * 3000f;
             float groundY = Datum.LocalSeaY;
-            if (Physics.Raycast(probeTop, Vector3.down, out RaycastHit fHit, 420f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(probeTop, Vector3.down, out RaycastHit fHit, 3240f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
                 groundY = Mathf.Max(groundY, fHit.point.y);
             TerrainAheadClearanceM = pos.y - groundY;
         }
