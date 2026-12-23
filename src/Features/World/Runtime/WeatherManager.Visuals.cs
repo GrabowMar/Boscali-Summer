@@ -20,7 +20,7 @@ internal sealed partial class WeatherManager
         // and the player's own graphics setting comes back when it doesn't. Local only, and a no-op when unchanged.
         if (LevelInfo.i != null) LevelInfo.i.SetCloudRenderingMode(VanillaCloudsWanted());
         bool hasMissionClock = MissionTimeSource.TryNow(out float weatherTime);
-        bool liveWeather = !Application.isBatchMode && LevelInfo.i != null && IsEnabled && hasMissionClock;
+        bool liveWeather = !Application.isBatchMode && LevelInfo.i != null && Running && hasMissionClock;
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         Camera view = cameras != null ? cameras.mainCamera : null;
         Camera renderView = WorldEffectCamera.Main;
