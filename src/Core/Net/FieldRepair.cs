@@ -10,6 +10,9 @@ namespace BoscaliSummer.Core.Net;
 /// </summary>
 internal static class FieldRepair
 {
+    /// <summary>Restores an aircraft's systems on its owner's machine; set by the feature that offers full repairs.</summary>
+    internal static System.Action<Aircraft> SystemsRepair;
+
     internal static void Register(ModuleContext ctx) =>
         ctx.AddNetMessage<FieldRepairMessage>(FieldRepairMessage.Write, FieldRepairMessage.Read, onClient: Receive);
 
@@ -41,7 +44,7 @@ internal static class FieldRepair
     }
 
     /// <summary>Host only: sends the hit points of all the unit's parts. Call it once per unit, and only when a repair changed some.</summary>
-    internal static void Send(Unit unit)
+    internal static void Send(Unit unit, bool systems = false)
     {
         if (!GameAccess.IsServer() || NetHub.Live == null) return;
         var hitPoints = new float[unit.damageables.Count];
@@ -49,7 +52,7 @@ internal static class FieldRepair
             hitPoints[i] = TryPart(unit, i, out UnitPart part) ? part.hitPoints : float.NaN;
         NetHub.Live.Broadcast(new FieldRepairMessage
         {
-            Protocol = FieldRepairMessage.ProtocolVersion, Unit = unit.persistentID.Id, HitPoints = hitPoints,
+            Protocol = FieldRepairMessage.ProtocolVersion, Unit = unit.persistentID.Id, HitPoints = hitPoints, Systems = systems,
         });
     }
 
@@ -63,6 +66,7 @@ internal static class FieldRepair
             if (float.IsFinite(hitPoints) && hitPoints <= 100f && TryPart(unit, i, out UnitPart part) && part.hitPoints != hitPoints)
                 Set(part, hitPoints);
         }
+        if (message.Systems && unit is Aircraft aircraft && GameManager.IsLocalAircraft(aircraft)) SystemsRepair?.Invoke(aircraft);
     }
 
     private static bool TryPart(Unit unit, int index, out UnitPart part)

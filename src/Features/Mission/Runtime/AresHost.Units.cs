@@ -58,8 +58,8 @@ internal sealed partial class AresHost
                 if (spawned != null) spawned.TryGetValue(part.gameObject == unit.gameObject ? "" : part.name, out source);
                 RestorePart(part, source);
             }
-            // shortcut: only the hit points reach the clients; send blown-off pieces, tanks and engines too if ARES repair matters in MP.
-            FieldRepair.Send(unit);
+            // shortcut: blown-off pieces do not come back for anyone; respawn them if ARES repair becomes a gameplay feature.
+            FieldRepair.Send(unit, systems: true);
         }
         if (unit.spawnedEffects != null)
         {
@@ -103,7 +103,7 @@ internal sealed partial class AresHost
         return parts;
     }
 
-    private static void RepairAircraftSystems(Aircraft aircraft)
+    internal static void RepairAircraftSystems(Aircraft aircraft)
     {
         foreach (FuelTank tank in AircraftParts.Find<FuelTank>(aircraft))
         {

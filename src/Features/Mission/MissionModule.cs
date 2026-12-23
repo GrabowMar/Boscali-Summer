@@ -306,6 +306,7 @@ internal sealed class MissionModule : FeatureModule
         if (!AresEnabled) return;
 
         AresHost host = ctx.AddSceneService<AresHost>(79);
+        FieldRepair.SystemsRepair = AresHost.RepairAircraftSystems;
         AresTabs tabs = Application.isBatchMode ? null : new AresTabs(host, ctx.Registry);
         host.Configure(ctx.Logger, tabs);
         ctx.OnTeardown(() => { if (host != null) host.enabled = false; });
