@@ -80,6 +80,14 @@ internal sealed class BoscaliMod : IDisposable
         var mod = new BoscaliMod(logger, settings, compose);
         try
         {
+            if (!Application.isBatchMode)
+            {
+                // Before the features load, so HELP is the first tab of the MISC window.
+                KeyHints hints = mod.runtimeRoot.AddComponent<KeyHints>();
+                hints.Configure(settings, mod.clientSettings);
+                mod.sceneLifecycle.Register("core", hints, 60);
+                MiscTabRegistry.Add(new HelpMiscTab(hints));
+            }
             mod.Load(mod.ModulesForProfile());
             if (!Application.isBatchMode)
             {

@@ -56,6 +56,7 @@
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvBindMath.cs" Link="Core/Ui/Pure/AvBindMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvGeomMath.cs" Link="Core/Ui/Pure/AvGeomMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvIconTable.cs" Link="Core/Ui/Pure/AvIconTable.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/Pure/KeyHintRules.cs" Link="Core/Ui/Pure/KeyHintRules.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvLayoutMath.cs" Link="Core/Ui/Pure/AvLayoutMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvNum.cs" Link="Core/Ui/Pure/AvNum.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvPalette.cs" Link="Core/Ui/Pure/AvPalette.cs" />

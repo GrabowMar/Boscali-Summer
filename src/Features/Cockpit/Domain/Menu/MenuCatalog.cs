@@ -323,6 +323,11 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
                 c.Rows.Add(b.Reg(grid));
             }
 
+            if (w.KeyHintsAvailable)
+                c.Rows.Add(b.Reg(In(senGrp, MenuRow.Toggle("hud/keys", "terrain-grid", w.KeyHintsOn,
+                    F("SHOW KEY HINTS", "KEY HINTS: OFF", "LIST THE MOD'S KEYS ON THE HUD", "KEY HINTS ON"),
+                    F("HIDE KEY HINTS", "KEY HINTS: ON", "REMOVE THE KEY LIST FROM THE HUD", "KEY HINTS OFF")),
+                    w.KeyHintsOn ? "ON" : "OFF")));
             bool hasLights = w.HasNav || w.HasLandingLight || w.HasCockpitLights;
             if (hasLights)
             {
