@@ -461,6 +461,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (candidates.Count == 0) return false;
 
         int key = info.Key;
+        if (NoRoomForNests(key)) return false;
         if (!urbanTiers.ContainsKey(key))
         {
             urbanTiers[key] = SiegeActive ? SiegeMath.ComputeTier(candidates.Count) : 0;
@@ -913,7 +914,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (!BoscaliMission.FortificationsAllowed || !MissionProfile.AllowsModule("urban-combat") ||
             !GameAccess.IsServer() || airbase == null || owner == null ||
             airbase.AttachedAirbase || airbase.CurrentHQ != owner ||
-            Urban == null || !Urban.GarrisonsEnabled.Value || NetworkSceneSingleton<Spawner>.i == null)
+            Urban == null || !Urban.GarrisonsEnabled.Value || NetworkSceneSingleton<Spawner>.i == null ||
+            NoRoomForNests(airbase.GetInstanceID()))
             return false;
 
         BuildingDefinition defense = RooftopPlacement.ResolveDefinition(0, 0, 0);
@@ -1533,6 +1535,11 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         string rejectionSuffix = GarrisonMath.FormatRejectionSummary(job.RoofSkips, job.OccupiedSkips, job.SpawnSkips);
         Plugin.Logger.LogInfo($"Occupied {job.Record.Defenses.Count} building(s) around {job.ZoneName} for {job.OwnerName} with visible MG/AT/AA rooftop nests (requested {job.Count}, urban tier {job.Tier}){rejectionSuffix}.");
     }
+
+    // A full zone or map takes no more nests; a fortify order must say no then, so the caller's defence bonus applies instead.
+    private bool NoRoomForNests(int key) =>
+        CountDefenses() >= RooftopPlacement.MaxBuildings ||
+        records.TryGetValue(key, out GarrisonRecord record) && record.Defenses.Count >= RooftopPlacement.MaxPerZone;
 
     private int CountDefenses()
     {
