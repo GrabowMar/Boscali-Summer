@@ -62,8 +62,8 @@ internal static class TopMapLegend
     private static readonly ItemSpec[] WarTacticalItems =
     {
         new ItemSpec { Swatch = SwatchKind.WarFront, Label = "FRONTLINE" },
-        new ItemSpec { Swatch = SwatchKind.WarGroup, Label = "BATTLE GRP" },
-        new ItemSpec { Swatch = SwatchKind.WarAirPkg, Label = "AIR PKG" },
+        new ItemSpec { Swatch = SwatchKind.WarGroup, Label = "BATTLE GROUP" },
+        new ItemSpec { Swatch = SwatchKind.WarAirPkg, Label = "AIR PACKAGE" },
         new ItemSpec { Swatch = SwatchKind.WarOffensive, Label = "OFFENSIVE" },
     };
 

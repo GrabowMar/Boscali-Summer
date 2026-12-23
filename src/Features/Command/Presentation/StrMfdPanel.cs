@@ -414,13 +414,13 @@ internal sealed partial class StrMfdPanel : MfdPage
         }
 
         // Singleplayer zero-friction flow: player can issue orders directly at any time;
-        // once seated, show an AI AUTO toggle to hand theater command back to the AI General.
+        // once seated, show a button to hand theater command back to the AI General.
         if (IsSingleplayerDirect())
         {
             if (seated)
-                seatBand.Set("You command", AvState.Ready, "AI AUTO", "Hand theater command back to the AI General.", AvUiCue.Release);
+                seatBand.Set("You command", AvState.Ready, MfdStrings.Theater.Release, "Hand theater command back to the AI General.", AvUiCue.Release);
             else
-                seatBand.Set("AI Auto", AvState.Info, seat.LocalCanTake ? "COMMAND" : null,
+                seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Info, seat.LocalCanTake ? MfdStrings.Theater.TakeSeat : null,
                     "AI General is active. Issuing any order automatically takes command.");
             return;
         }
@@ -757,7 +757,7 @@ internal sealed partial class StrMfdPanel : MfdPage
         private void Layout(float w, float h)
         {
             float foldX = Mathf.Max(0f, w - FoldW);
-            float btnW = Mathf.Clamp(button.PreferredWidth + 8f, 60f, 88f);
+            float btnW = Mathf.Clamp(button.PreferredWidth + 8f, 60f, 128f);
             float btnX = shown.Action != null ? Mathf.Max(0f, foldX - Gap - btnW) : foldX;
             float maxPillW = Mathf.Max(62f, btnX - Gap);
             float pillW = Mathf.Min(Mathf.Max(68f, pill.PreferredWidth), maxPillW);

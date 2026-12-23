@@ -716,8 +716,7 @@ internal static class MfdMapInteractions
                             : f.Posture == WarPosture.Advance ? caution
                             : friendly;
                         int trench = Mathf.RoundToInt(StrGeneralSeatModel.ComputeFrontEntrench01(in snap, in f) * 100f);
-                        string forces = f.GroupCount.ToString(CultureInfo.InvariantCulture) + " GRP" +
-                            (trench >= 5 ? " · TRENCH " + trench.ToString(CultureInfo.InvariantCulture) + "%" : string.Empty);
+                        string forces = StrGeneralSeatModel.FrontForces(f.GroupCount, -1, trench);
                         dest.Insert(0, new MapMenuRow { Key = "FORCES", Value = forces, Tone = tone });
                         if (f.Directive.ObjectiveId > 0)
                         {
@@ -805,7 +804,7 @@ internal static class MfdMapInteractions
                 dest.Insert(0, new MapMenuRow
                 {
                     Key = "FRONT",
-                    Value = StrGeneralSeatModel.FrontLabel(in snap, f) + " · " + StrGeneralSeatModel.PostureShort(f.Posture),
+                    Value = StrGeneralSeatModel.FrontLabel(in snap, f) + " · " + StrGeneralSeatModel.PostureLabel(f.Posture),
                     Tone = AvStyleHost.FuiColor("caution", AvTheme.Warning),
                 });
                 return;

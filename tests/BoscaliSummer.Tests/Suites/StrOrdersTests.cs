@@ -145,6 +145,14 @@ internal static class StrOrdersTests
             TestRunner.AssertEqual("REGROUPING", WarAttackText.Describe(WarOffensivePhase.Exhausted, WarAttackWait.None, 1f), "after it");
         });
 
+        TestRunner.Run("a front's strength is said in words, and only what is there", () =>
+        {
+            TestRunner.AssertEqual("NO GROUPS · DUG IN 57%", StrGeneralSeatModel.FrontForces(0, 0, 57), "an empty front");
+            TestRunner.AssertEqual("1 GROUP · 1 UNIT", StrGeneralSeatModel.FrontForces(1, 1, 4), "singular, trench not worth a word");
+            TestRunner.AssertEqual("5 GROUPS · 56 UNITS · DUG IN 100%", StrGeneralSeatModel.FrontForces(5, 56, 100), "a held front");
+            TestRunner.AssertEqual("3 GROUPS", StrGeneralSeatModel.FrontForces(3, -1, 0), "units unknown");
+        });
+
         TestRunner.Run("groups in contact come first, then the selected front, the others and the rear", () =>
         {
             WarSnapshotView snap = Snapshot(groups: new[]

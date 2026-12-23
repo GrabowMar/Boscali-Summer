@@ -16,7 +16,7 @@ namespace BoscaliSummer.Features.Command.Presentation;
 // Tab 0 — THEATER:
 //   1. Unified Top Strip: Canonical Momentum bar + 5s EMA trend, War Pool ($M +/m), Morale %, Active Doctrine chip
 //   2. FRONT SECTORS Card: staff report (at most one line a front, most urgent first), crisp #ID sector list, 4-Posture strip
-//      (HOLD | ADVANCE | BREAKTHRU | FALL BACK), Priority + ATTACK + DEFEND (and conditional DELETE for drawn lines)
+//      (HOLD | ADVANCE | BREAKTHROUGH | FALL BACK), Priority + ATTACK + DEFEND (and conditional DELETE for drawn lines)
 //   3. BATTLE GROUPS Card: groups in contact first, then by front, with what each one does and what is left of it;
 //      multi-select and 1-click macro orders (ASSIGN FRONT | GARRISON | RESERVE — NO 4-way stance micro strip).
 // A control that cannot be used is hidden, never greyed. Rows and lines build text only when what they show has changed.
@@ -32,7 +32,7 @@ internal sealed partial class StrMfdPanel
         WarPosture.FallBack,
     };
 
-    private static readonly string[] TheaterPostureChoices = { "HOLD", "ADVANCE", "BREAKTHRU", "FALL BACK" };
+    private static readonly string[] TheaterPostureChoices = { "HOLD", "ADVANCE", "BREAKTHROUGH", "FALL BACK" };
 
     private StrTheaterStrip theaterStrip;
 
@@ -604,13 +604,10 @@ internal sealed partial class StrMfdPanel
             string shortTitle = dotIdx > 0 && dotIdx + 3 < fullLabel.Length ? fullLabel.Substring(dotIdx + 3) : fullLabel;
             AvText.Set(r.Title, r.MainEffort ? shortTitle + " ★" : shortTitle);
 
-            string trenchPart = trench >= 5 ? " · TRENCH " + trench.ToString(CultureInfo.InvariantCulture) + "%" : string.Empty;
             string objName = f.Directive.ObjectiveId > 0 ? " → " + StrGeneralSeatModel.ZoneName(in snap, f.Directive.ObjectiveId) : string.Empty;
-            AvText.Set(r.Sub,
-                grpCount.ToString(CultureInfo.InvariantCulture) + " GRP (" + aliveUnits.ToString(CultureInfo.InvariantCulture) + ")" +
-                trenchPart + objName);
+            AvText.Set(r.Sub, StrGeneralSeatModel.FrontForces(grpCount, aliveUnits, trench) + objName);
 
-            AvText.Set(r.PostureTag, StrGeneralSeatModel.PostureShort(f.Posture));
+            AvText.Set(r.PostureTag, StrGeneralSeatModel.PostureLabel(f.Posture));
             AvTip.Set(r.Frame.rectTransform, "Click to focus Front #" + id + " on the map.");
             PaintRow(r);
         }
@@ -637,7 +634,7 @@ internal sealed partial class StrMfdPanel
                 AvLay.Place(r.Rect, 0f, y, s.W, RowH);
                 AvLay.Place(r.IdPlate.rectTransform, 6f, 8f, 30f, 24f);
                 AvLay.Place(r.IdText.rectTransform, 6f, 8f, 30f, 24f);
-                float tagW = 72f;
+                float tagW = 96f;
                 float textX = 42f;
                 float textW = Mathf.Max(40f, s.W - textX - tagW - 10f);
                 AvLay.Place(r.Title.rectTransform, textX, 4f, textW, 17f);

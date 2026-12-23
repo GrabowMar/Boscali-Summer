@@ -284,8 +284,7 @@ internal static class StrMapToolbar
         drawerBtn = MakeButton(barRoot, "", AvIcon.ChevronLeft, MfdColumnFold.ToggleStrDrawer, AvButtonStyle.Quiet);
         AvTip.Set(drawerBtn.Rect, "Fold or expand STR drawer. Commander Mode and map tools stay active.");
 
-        seatBtn = MakeButton(barRoot, "TAKE", AvIcon.Crown, OnSeatClicked, AvButtonStyle.Quiet);
-        AvTip.Set(seatBtn.Rect, "Take or release theater command seat.");
+        seatBtn = MakeButton(barRoot, "TAKE COMMAND", AvIcon.Crown, OnSeatClicked, AvButtonStyle.Quiet);
 
         for (int i = 0; i < seps.Length; i++)
         {
@@ -532,13 +531,14 @@ internal static class StrMapToolbar
 
         // No text = no button: the seat is taken, locked or not for this player.
         bool canTake = !seat.HasPlayerSeat && seat.LocalCanTake && (!seat.SeatLocked || seat.CanAppointSeat) && MissionProfile.AllowsModule("living-war");
-        string nextSeatText = seated ? "SEAT" : canCommand ? "AI AUTO" : canTake ? "TAKE" : string.Empty;
-        seatBtn.Latched = seated;
+        // The button says what a press does; who commands now is on the STR header.
+        string nextSeatText = seated ? MfdStrings.Theater.Release : canCommand || canTake ? MfdStrings.Theater.TakeSeat : string.Empty;
         bool labelsChanged = !string.Equals(nextSeatText, lastSeatText, StringComparison.Ordinal);
         if (labelsChanged)
         {
             lastSeatText = nextSeatText;
             seatBtn.Label = nextSeatText;
+            AvTip.Set(seatBtn.Rect, seated ? "Hand theater command back to the AI General." : "Take theater command from the AI General.");
         }
 
         string nextAirText = "AIR: " + StrGeneralSeatModel.AirPackageKindShort(pendingAirKind);

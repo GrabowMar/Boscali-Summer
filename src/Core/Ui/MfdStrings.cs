@@ -1925,7 +1925,7 @@ internal static class MfdStrings
     internal static class Theater
     {
         public const string Active = "ACTIVE";
-        public const string AiGeneral = "AI general";
+        public const string AiGeneral = "AI in command";
         public const string Appoint = "APPOINT";
         public const string BalanceOfForces = "Balance of forces";
         public const string Balanced = "BALANCED";
@@ -1940,9 +1940,9 @@ internal static class MfdStrings
         public const string ReadOnly = "Read only";
         public const string ReadOnlyLivingWarOff = "Read only · living war is off in this mission";
         public const string LivingWarOffStrWatches = "Living war is off in this mission. The base game runs the battle and STR only watches it. Turn on LIVING WAR in Mission Control, or play WarBox, to command.";
-        public const string Release = "RELEASE";
+        public const string Release = "HAND TO AI";
         public const string Rush = "RUSH";
-        public const string TakeSeat = "TAKE SEAT";
+        public const string TakeSeat = "TAKE COMMAND";
         public const string Tempo = "TEMPO";
         public const string TheaterInactive = "THEATER INACTIVE";
         public const string TheaterOffline = "Theater offline";
