@@ -3,6 +3,7 @@ using Mirage.Serialization;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Theater.Visuals.UrbanCombat;
 
 namespace BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
 
@@ -13,6 +14,13 @@ internal struct UrbanSiegeNotice
     public byte Kind;
     public string Zone;
     public int Remaining;
+}
+
+[NetworkMessage]
+internal struct UrbanBreachNotice
+{
+    public byte Protocol;
+    public uint Nest;
 }
 
 /// <summary>
@@ -45,6 +53,33 @@ internal static class UrbanSiegeNet
         byte protocol = r.ReadByte();
         if (protocol != ProtocolVersion) return new UrbanSiegeNotice { Protocol = protocol };
         return new UrbanSiegeNotice { Protocol = protocol, Kind = r.ReadByte(), Zone = r.ReadString(), Remaining = r.ReadPackedInt32() };
+    }
+
+    /// <summary>The breach flag lives on the host's marking only; a joined player's map pip and rooftop need it too.</summary>
+    internal static void RelayBreach(Unit nest)
+    {
+        if (!GameAccess.IsServer() || NetHub.Live == null || nest == null) return;
+        NetHub.Live.Broadcast(new UrbanBreachNotice { Protocol = ProtocolVersion, Nest = nest.persistentID.Id });
+    }
+
+    internal static void WriteBreach(NetworkWriter w, UrbanBreachNotice m)
+    {
+        w.WriteByte(m.Protocol);
+        w.WritePackedUInt32(m.Nest);
+    }
+
+    internal static UrbanBreachNotice ReadBreach(NetworkReader r)
+    {
+        byte protocol = r.ReadByte();
+        return new UrbanBreachNotice { Protocol = protocol, Nest = protocol == ProtocolVersion ? r.ReadPackedUInt32() : 0u };
+    }
+
+    internal static void ReceiveBreach(INetworkPlayer sender, UrbanBreachNotice m)
+    {
+        if (GameAccess.IsServer() || m.Protocol != ProtocolVersion || !NetHub.IsCurrentServerPeer(sender) ||
+            !new PersistentID { Id = m.Nest }.TryGetUnit(out Unit nest) ||
+            !nest.TryGetComponent(out OccupiedBuildingMarking marking)) return;
+        marking.SetBreaching(true); // ends with the nest, as on the host
     }
 
     internal static void Receive(INetworkPlayer sender, UrbanSiegeNotice m)

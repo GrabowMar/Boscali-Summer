@@ -543,6 +543,9 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     internal static int ActiveBreachesFor(Airbase airbase)
     {
         if (airbase == null || Instance == null) return 0;
+        if (!GameAccess.IsServer())
+            return airbase.CurrentHQ == null ? 0 : NestRegistry.IntactCount(
+                GarrisonMarkerInfo.SanitizeZone(GetAirbaseName(airbase)), airbase.CurrentHQ, breachingOnly: true);
         int key = airbase.GetInstanceID();
         int count = 0;
         for (int i = 0; i < Instance.activeBreaches.Count; i++)
@@ -584,8 +587,6 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             Building nest = Instance.clientNestScratch[i];
             if (nest == null || nest.disabled) continue;
             bool friendly = viewer != null && nest.NetworkHQ == viewer;
-            bool spotted = friendly || (viewer != null && viewer.IsTargetBeingTracked(nest));
-            if (!spotted) continue;
             int stage = 0;
             bool breaching = false;
             if (nest.TryGetComponent<OccupiedBuildingMarking>(out var marking))
@@ -593,6 +594,8 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
                 stage = marking.Stage;
                 breaching = marking.IsBreaching;
             }
+            // A breach gives the nest away, as on the host.
+            if (!friendly && !breaching && !(viewer != null && viewer.IsTargetBeingTracked(nest))) continue;
             buffer.Add(new StrongpointPip(nest.GlobalPosition(), friendly, stage, breaching, true));
         }
         Instance.clientNestScratch.Clear();
@@ -1062,6 +1065,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         });
         if (state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking))
             marking.SetBreaching(true);
+        UrbanSiegeNet.RelayBreach(state.Defense);
         string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
         SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachStarted, zoneName, IntactNestsFor(zone));
         Plugin.Logger.LogInfo($"[AIR ASSAULT] Breach team ({troops} troops) assaulting strongpoint {shell.name}.");

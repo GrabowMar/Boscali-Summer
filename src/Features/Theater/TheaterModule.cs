@@ -191,6 +191,7 @@ internal sealed class TheaterModule : FeatureModule
         ZoneGarrisonManager.SiegeEvent += UrbanSiegeNet.Relay;
         ctx.OnTeardown(() => ZoneGarrisonManager.SiegeEvent -= UrbanSiegeNet.Relay);
         ctx.AddNetMessage<UrbanSiegeNotice>(UrbanSiegeNet.Write, UrbanSiegeNet.Read, onClient: UrbanSiegeNet.Receive);
+        ctx.AddNetMessage<UrbanBreachNotice>(UrbanSiegeNet.WriteBreach, UrbanSiegeNet.ReadBreach, onClient: UrbanSiegeNet.ReceiveBreach);
         ctx.AddNetMessage<RopeExfilRequest>(AirAssaultNet.WriteRequest, AirAssaultNet.ReadRequest, onServer: assaultNet.ReceiveRequest);
         ctx.AddNetMessage<RopeExfilEvent>(AirAssaultNet.WriteEvent, AirAssaultNet.ReadEvent, onClient: assaultNet.ReceiveEvent);
         ctx.AddNetMessage<RopeExfilDone>(AirAssaultNet.WriteDone, AirAssaultNet.ReadDone, onClient: assaultNet.ReceiveDone);
