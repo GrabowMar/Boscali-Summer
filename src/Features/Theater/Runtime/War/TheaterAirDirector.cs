@@ -497,6 +497,17 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             {
                 escortDef = primaryDef;
             }
+            // A single airframe that would also have to escort itself is no pair: fly a type that is one.
+            if (escortDef == primaryDef && primaryStock < 2)
+            {
+                AircraftDefinition pair = SelectAirframeForPackage(hq, homeAirbase, kind, escortRole: false, spec.PrimaryCount, playerOrdered,
+                    leastSupply: 2);
+                if (pair != null && pair.unitPrefab != null)
+                {
+                    primaryDef = escortDef = pair;
+                    primaryStock = GetSpendableSupply(hq, pair, playerOrdered);
+                }
+            }
         }
 
         // Clamp planned counts to actual available supply so we never spawn unfunded phantom ships.
