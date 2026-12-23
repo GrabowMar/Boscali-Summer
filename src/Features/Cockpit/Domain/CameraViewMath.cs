@@ -45,7 +45,7 @@ internal readonly struct ViewPose
 /// <summary>Where each preset camera stands and looks. Pure: the runtime puts the poses into the world.</summary>
 internal static class CameraViewMath
 {
-    public const float PilotNearest = 1.7f, PilotClose = 8f, PilotFarthest = 30f;
+    public const float PilotNearest = 1.7f, PilotFarthest = 8f;
     public const int PilotSteps = 3;
 
     /// <summary>Directions from the helmet for the pilot view, flattest first: the runtime takes the first one that clears the nose.</summary>
@@ -59,9 +59,7 @@ internal static class CameraViewMath
     public static ViewPose Pilot(in AirframeBox box, Vec3 direction, float hull)
     {
         float distance = Scalar.Clamp(hull + 0.4f, PilotNearest, PilotFarthest);
-        // From further out the lens closes in, so the helmet keeps its size in the picture (45 degrees up to 2.5 m).
-        float fov = distance <= 2.5f ? 45f : (float)(Math.Atan(2.5 * 0.41421 / distance) * 360.0 / Math.PI);
-        return new ViewPose(box.Eye + direction * distance, box.Eye - Vec3.Up * 0.08f, fov);
+        return new ViewPose(box.Eye + direction * distance, box.Eye - Vec3.Up * 0.08f, 45f);
     }
 
     public static ViewPose Tail(in AirframeBox box)

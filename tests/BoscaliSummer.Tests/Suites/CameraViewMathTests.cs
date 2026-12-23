@@ -54,8 +54,6 @@ internal static class CameraViewMathTests
             TestRunner.AssertNear(CameraViewMath.PilotNearest, (open.Position - box.Eye).Length, 0.01f, "open seat");
             TestRunner.AssertNear(4.4f, (nose.Position - box.Eye).Length, 0.01f, "just past the nose");
             TestRunner.AssertNear(CameraViewMath.PilotFarthest, (far.Position - box.Eye).Length, 0.01f, "capped");
-            TestRunner.AssertNear(45f, open.Fov, 0.01f, "close in, the normal lens");
-            TestRunner.AssertNear(2.07f, 2f * 4.4f * (float)System.Math.Tan(nose.Fov * System.Math.PI / 360.0), 0.01f, "further out, the helmet keeps its size");
             TestRunner.Assert(open.Position.Z > box.Eye.Z && open.LookAt.Z < open.Position.Z, "looking aft at the helmet");
             TestRunner.Assert(CameraViewMath.PilotDirection(0, -0.5f).X < 0f, "offset to the pilot's own side");
         });

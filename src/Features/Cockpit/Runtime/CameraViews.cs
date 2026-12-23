@@ -226,7 +226,8 @@ internal sealed class CameraViews : CameraBaseState
     private void ClearTheNose(Vector3 eye)
     {
         const float Probe = 14f;
-        // Most canopies have no collider (the camera sat behind the helicopter's glass), so their drawn boxes count too.
+        // Where there is a canopy its drawn glass decides: most have no collider (the camera sat behind the helicopter's), and the
+        // gunship's hull colliders put it past the flight deck, in the dark inside the nose.
         var glass = new List<Renderer>();
         foreach (Canopy canopy in AircraftParts.Find<Canopy>(aircraft))
             if (canopy.ejectionTransform != null) glass.AddRange(canopy.ejectionTransform.GetComponentsInChildren<Renderer>());
@@ -236,8 +237,9 @@ internal sealed class CameraViews : CameraBaseState
             pilotDirection = CameraViewMath.PilotDirection(step, box.Eye.X).ToUnity();
             Vector3 along = rot * pilotDirection, far = eye + along * Probe;
             pilotHull = 0f;
-            foreach (RaycastHit hit in Physics.RaycastAll(far, -along, Probe, ~0, QueryTriggerInteraction.Ignore))
-                if (AircraftParts.OwnerOf(hit.collider) == aircraft) pilotHull = Mathf.Max(pilotHull, Probe - hit.distance);
+            if (glass.Count == 0)
+                foreach (RaycastHit hit in Physics.RaycastAll(far, -along, Probe, ~0, QueryTriggerInteraction.Ignore))
+                    if (AircraftParts.OwnerOf(hit.collider) == aircraft) pilotHull = Mathf.Max(pilotHull, Probe - hit.distance);
             foreach (Renderer r in glass)
             {
                 if (!(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
@@ -247,7 +249,7 @@ internal sealed class CameraViews : CameraBaseState
                 if (r.localBounds.IntersectRay(ray, out float d))
                     pilotHull = Mathf.Max(pilotHull, Vector3.Dot(t.TransformPoint(ray.GetPoint(d)) - eye, along));
             }
-            if (pilotHull + 0.4f <= CameraViewMath.PilotClose) return;
+            if (pilotHull + 0.4f <= CameraViewMath.PilotFarthest) return;
         }
     }
 
