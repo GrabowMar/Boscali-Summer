@@ -207,7 +207,7 @@ internal static class KestrelHud
     public static void Show(string droneKey, KestrelPhase phase, float stationLeft, string detail)
     {
         if (!HudBus.Bound) return;
-        VanguardHudFeeds.DeclareChannel(Channel, "KESTREL");
+        VanguardHudFeeds.DeclareChannel(Channel, "SAKER");
         VanguardHudFeeds.Acquire( Owner, Channel, droneKey)?.Set(phase == KestrelPhase.Depart ? HudTone.Caution : HudTone.Info,
             KestrelProfile.HudText(phase, stationLeft), phase == KestrelPhase.Transit ? "TO RECON ORBIT"
                 : phase == KestrelPhase.Depart ? "LASER OFF" : detail, stationLeft / KestrelProfile.StationSeconds);

@@ -256,7 +256,7 @@ internal static class KestrelProfile
         if (phase == KestrelPhase.Transit) return "SAKER INBOUND";
         if (phase == KestrelPhase.Depart) return "SAKER OFF STATION";
         int seconds = Mathf.Clamp(Mathf.CeilToInt(stationLeft), 0, OnStation.Length - 1);
-        return OnStation[seconds] ??= "SAKER ON STATION " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
+        return OnStation[seconds] ??= "SAKER STA " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
     }
 
     public static string HudDetail(int spotted, string lased, int ammo)

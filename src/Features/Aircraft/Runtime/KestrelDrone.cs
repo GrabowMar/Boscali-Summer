@@ -683,7 +683,7 @@ internal sealed class KestrelDrone : MonoBehaviour
             hudAmmo = ammo;
             hudLased = Lased;
             hudDetail = Lased != null && Lased.definition != null
-                ? (ammo >= 0 ? "WASP " + ammo + "  " : "") + "LASE " + Lased.definition.unitName.ToUpperInvariant()
+                ? "LASE " + Lased.definition.unitName.ToUpperInvariant()
                 : KestrelProfile.HudDetail(Spotted, null, ammo);
         }
         KestrelHud.Show(hudKey ??= missile.persistentID.Id.ToString(), Phase, StationLeft, hudDetail);
