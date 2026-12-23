@@ -1430,13 +1430,21 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         if (!leaseBook.AcceptInput(unitId, playerId, input.Seq, now))
             return;
 
+        // A joiner's locked target goes to the turret as given: never let it be a unit of the turret's own side.
+        SurfaceControlInput accepted = input;
+        if (accepted.TargetPersistentId != 0u &&
+            UnitRegistry.TryGetUnit(new PersistentID { Id = unitId }, out Unit controlled) && controlled != null &&
+            UnitRegistry.TryGetUnit(new PersistentID { Id = accepted.TargetPersistentId }, out Unit aimed) && aimed != null &&
+            aimed.NetworkHQ == controlled.NetworkHQ)
+            accepted.TargetPersistentId = 0u;
+
         if (Ground.IsControlledId(unitId))
             Ground.UpdateInput(unitId, in input, handbrakeHeld, cruiseToggle, 0f);
         else if (Ships.IsControlledId(unitId))
             Ships.UpdateInput(unitId, in input, bothThrottleKeys, true, input.HeadingHoldActive);
 
         // Store latest input (AimPoint in GlobalPosition coords); FixedUpdate ticks Weapons at full 60Hz!
-        serverRemoteInputs[unitId] = input;
+        serverRemoteInputs[unitId] = accepted;
     }
 
     public void HandleClientNetState(UnitControlStateMsg msg)

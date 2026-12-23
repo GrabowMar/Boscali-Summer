@@ -310,6 +310,7 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (!GameAccess.IsServer() || service == null) return;
         if (sender == null || !sender.IsConnected || !sender.IsAuthenticated) return;
         if (msg.Protocol != ProtocolVersion) return;
+        if (!float.IsFinite(msg.PosX) || !float.IsFinite(msg.PosY) || !float.IsFinite(msg.PosZ)) return;
         if (!sender.TryGetPlayer<Player>(out Player player) || player == null) return;
 
         ulong senderId = PlayerIdentity.Of(player);
@@ -328,6 +329,10 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (!GameAccess.IsServer() || service == null) return;
         if (sender == null || !sender.IsConnected || !sender.IsAuthenticated) return;
         if (msg.Protocol != ProtocolVersion) return;
+        // A NaN from the joiner would stick in the turret's traverse and elevation, even after they let go.
+        if (!float.IsFinite(msg.Throttle) || !float.IsFinite(msg.Steer) || !float.IsFinite(msg.Brake) ||
+            !float.IsFinite(msg.AimDirX) || !float.IsFinite(msg.AimDirY) || !float.IsFinite(msg.AimDirZ) ||
+            !float.IsFinite(msg.AimPointX) || !float.IsFinite(msg.AimPointY) || !float.IsFinite(msg.AimPointZ)) return;
         if (!sender.TryGetPlayer<Player>(out Player player) || player == null) return;
 
         ulong senderId = PlayerIdentity.Of(player);
