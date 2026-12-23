@@ -4,6 +4,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Features.Theater.Domain.UrbanCombat;
 
 namespace BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
 
@@ -20,7 +21,7 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
 
     private static readonly List<Unit> scratchUnits = new List<Unit>(64);
 
-    private string announcedBase;
+    private readonly BaseAlarmMemory alarms = new BaseAlarmMemory();
     private bool hasApproachSummary;
     private UrbanZoneSummary approachSummary;
 
@@ -76,7 +77,7 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
         IsBaseUnderAttack = false;
         hasApproachSummary = false;
         approachSummary = default;
-        announcedBase = null;
+        alarms.Reset();
     }
 
     public bool TryGetApproachStatus(out UrbanZoneSummary summary)
@@ -178,6 +179,7 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
             Vector3 basePos = airbase.center != null ? airbase.center.position : airbase.transform.position;
             GlobalPosition baseGlobal = basePos.ToGlobalPosition();
 
+            bool threatened = false;
             scratchUnits.Clear();
             BattlefieldGrid.GetUnitsInRangeNonAlloc(baseGlobal, 7500f, scratchUnits);
 
@@ -192,7 +194,7 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
                     float distSq = (craft.transform.position - basePos).sqrMagnitude;
                     if (distSq <= AlertRadiusSq)
                     {
-                        threatenedBase = airbase;
+                        threatened = true;
                         break;
                     }
                 }
@@ -201,13 +203,17 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
                     float distSq = (craft.transform.position - basePos).sqrMagnitude;
                     if (distSq <= GroundAlertRadiusSq)
                     {
-                        threatenedBase = airbase;
+                        threatened = true;
                         break;
                     }
                 }
             }
 
-            if (threatenedBase != null) break;
+            if (!threatened) continue;
+            if (threatenedBase == null) threatenedBase = airbase;
+            string name = CleanName(airbase.name);
+            if (alarms.Threatened(name, Time.timeSinceLevelLoad) && HudBus.Bound)
+                HudBus.Notice("base", HudTone.Warning, "BASE UNDER ATTACK · " + name, "SCRAMBLE SQUADRON");
         }
 
         // Always compute nearest garrisoned enemy/contested urban zone independently of friendly base alarms.
@@ -248,12 +254,6 @@ internal sealed class BaseDefenseAlarmService : MonoBehaviour, TheaterState.IUrb
         {
             string baseName = CleanName(threatenedBase.name);
             ActiveAlertTicker = $"[BASE ALERT // {baseName} UNDER INGRESS THREAT · SCRAMBLE SQUADRON]";
-
-            if (!IsBaseUnderAttack || announcedBase != baseName)
-            {
-                announcedBase = baseName;
-                if (HudBus.Bound) HudBus.Notice("base", HudTone.Warning, "BASE UNDER ATTACK · " + baseName, "SCRAMBLE SQUADRON");
-            }
             IsBaseUnderAttack = true;
             return;
         }

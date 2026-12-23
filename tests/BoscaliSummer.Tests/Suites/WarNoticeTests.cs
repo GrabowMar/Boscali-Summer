@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Features.Theater.Domain.UrbanCombat;
 using BoscaliSummer.Features.Theater.Domain.War;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -43,6 +44,18 @@ internal static class WarNoticeTests
             TestRunner.AssertEqual("OUR BUILDUP: Bravo", Look(Attack(3, us, WarOffensivePhase.BuildUp)), "a new build-up");
             TestRunner.AssertEqual("OUR BUILDUP: Bravo", Look(Attack(4, us, WarOffensivePhase.BuildUp)), "mounted anew on the same town");
             TestRunner.AssertEqual("OUR ATTACK ON Bravo CALLED OFF", Look(), "struck off before it went in");
+        });
+
+        TestRunner.Run("A base alarm comes back only after three quiet minutes, base by base", () =>
+        {
+            var alarms = new BaseAlarmMemory();
+            TestRunner.Assert(alarms.Threatened("ALPHA", 0f), "first threat");
+            TestRunner.Assert(alarms.Threatened("BRAVO", 0f), "a second base is its own news");
+            TestRunner.Assert(!alarms.Threatened("ALPHA", 100f), "the threat crosses the ring again");
+            TestRunner.Assert(!alarms.Threatened("ALPHA", 100f + BaseAlarmMemory.QuietSeconds - 1f), "still not quiet for long enough");
+            TestRunner.Assert(alarms.Threatened("BRAVO", 200f), "a quiet base is news again");
+            alarms.Reset();
+            TestRunner.Assert(alarms.Threatened("ALPHA", 101f), "a new scene starts clean");
         });
 
         TestRunner.EndSuite();
