@@ -584,6 +584,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                         for (int zi = 0; zi < zoneCount; zi++)
                         {
                             Zone z = zones[zi]; float dx = pos.x - z.X, dz = pos.z - z.Z;
+                            if (unit is Building && side != z.Owner) continue; // buildings defend, they never take
                             if (dx * dx + dz * dz <= zoneSearchRadiusSq[zi]) stagingZoneSidePower[zi * MaxTrackedSides + side] += power;
                         }
                 }
@@ -838,6 +839,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                     for (int zi = 0; zi < zoneCount; zi++)
                     {
                         Zone z = zones[zi];
+                        if (unit is Building && side != z.Owner) continue; // buildings defend, they never take
                         float dx = pos.x - z.X;
                         float dz = pos.z - z.Z;
                         if (dx * dx + dz * dz <= zoneSearchRadiusSq[zi])
