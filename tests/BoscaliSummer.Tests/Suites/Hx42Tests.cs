@@ -105,6 +105,15 @@ internal static class Hx42Tests
             TestRunner.AssertEqual(9, Hx42LinkDomain.ClockHour(-100f, 0f), "left beam");
         });
 
+        TestRunner.Run("Stick deadzones start from zero instead of jumping, and full stick is unchanged", () =>
+        {
+            TestRunner.AssertNear(0f, Hx42Domain.ShapeStick(0.059f, 0.06f), 1e-6f, "inside the deadzone");
+            TestRunner.AssertNear(0f, Hx42Domain.ShapeStick(-0.0601f, 0.06f), 2e-4f, "no step at its edge");
+            TestRunner.AssertNear(1f, Hx42Domain.ShapeStick(1f, 0.06f), 1e-6f, "full right");
+            TestRunner.AssertNear(-1f, Hx42Domain.ShapeStick(-1f, 0.08f), 1e-6f, "full left");
+            TestRunner.AssertNear(0.5f, Hx42Domain.ShapeStick(0.54f, 0.08f), 1e-6f, "halfway through the live range");
+        });
+
         TestRunner.Run("WS-24C 3-stream adaptive propulsion switches Eco, Dry Supercruise, and Reheat AB", () =>
         {
             var eco = Hx42Domain.EvaluateAdaptivePropulsion(0.65f, 0.80f, 9000f);
