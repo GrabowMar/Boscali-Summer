@@ -152,6 +152,7 @@ internal sealed partial class StatusPanel
             PollStores();
             MeasureScreen();
             boardStack = StackWanted;
+            ((ThreatPage)pages[(int)ScopePage.Threat]).Stacked = boardStack;
 
             PresentLamps(frame);
             PresentGauges();
