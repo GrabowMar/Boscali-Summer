@@ -732,7 +732,7 @@ internal static partial class NorthPoleWorkshop
         drift.y = new ParticleSystem.MinMaxCurve(0f, 0f);
         drift.z = new ParticleSystem.MinMaxCurve(.2f, .6f);
         ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = SmokeFx.Puff;
+        SmokeFx.Bind(renderer, SmokeFx.Puff);
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         go.SetActive(true);

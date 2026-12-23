@@ -383,7 +383,7 @@ internal static class SleighTeam
             new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, .1f), new GradientAlphaKey(0f, 1f) });
         fade.color = g;
         ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = SmokeFx.Puff;
+        SmokeFx.Bind(renderer, SmokeFx.Puff);
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         go.SetActive(true);

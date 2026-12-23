@@ -76,6 +76,7 @@ internal static class GlowFx
 internal static class SmokeFx
 {
     private const string MaterialKey = "BoscaliSummer.SmokePuff";
+    private const string GameSmoke = "smoke_midground";
     // The base game's smoke streams: the Tangent turns with the particle, so the smoke shader keeps each puff's sun side
     // lit while it spins.
     private static readonly List<ParticleSystemVertexStream> LitStreams = new List<ParticleSystemVertexStream>
@@ -85,10 +86,33 @@ internal static class SmokeFx
     };
     private static Texture2D puff;
     private static Material cached;
+    private static bool gameLook;
+    private static float nextLookAt;
 
-    // The mod's one smoke material, tinted per effect by the particle colour. With pseudo-volume smoke on, SmokeVolume runs
-    // it as the base game's midground smoke (shader, profile, texture); off, it is this unlit puff.
-    public static Material Puff => cached != null && MaterialPool.IsUsable(cached.shader) ? cached : Make();
+    // The mod's one smoke material: the base game's own midground smoke, tinted per effect by the particle colour. An
+    // unlit puff stands in until the game has loaded it; the look changes in place, so early users get it too.
+    public static Material Puff
+    {
+        get
+        {
+            Material smoke = cached != null && MaterialPool.IsUsable(cached.shader) ? cached : Make();
+            if (!gameLook && smoke != null && Time.unscaledTime >= nextLookAt) TakeGameLook(smoke);
+            return smoke;
+        }
+    }
+
+    private static void TakeGameLook(Material smoke)
+    {
+        nextLookAt = Time.unscaledTime + 10f;
+        foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
+        {
+            if (material.name != GameSmoke || !MaterialPool.IsUsable(material.shader)) continue;
+            smoke.shader = material.shader;
+            smoke.CopyPropertiesFromMaterial(material);
+            gameLook = true;
+            return;
+        }
+    }
 
     // Gives the renderer its material, and Puff the vertex streams the smoke shader lights by.
     public static void Bind(ParticleSystemRenderer renderer, Material material)
@@ -124,6 +148,7 @@ internal static class SmokeFx
     internal static void Release()
     {
         cached = null;
+        nextLookAt = 0f;
         if (puff != null)
         {
             Object.Destroy(puff);
@@ -153,7 +178,7 @@ internal static class SmokeFx
         if (m.HasProperty(ShaderIds.BaseColor)) m.SetColor(ShaderIds.BaseColor, Color.white);
         if (m.HasProperty(ShaderIds.Color)) m.SetColor(ShaderIds.Color, Color.white);
         cached = m;
-        SmokeVolume.Adopt(m, "smoke_midground");
+        gameLook = false;
         return m;
     }
 

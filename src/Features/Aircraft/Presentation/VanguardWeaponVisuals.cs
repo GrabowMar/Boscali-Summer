@@ -1556,6 +1556,7 @@ internal sealed class HamilcarVisuals : MonoBehaviour
         tr.endWidth = 0.01f;
         tr.minVertexDistance = 0.8f;
         tr.sharedMaterial = SmokeFx.Puff;
+        tr.generateLightingData = true;
         var grad = new Gradient();
         grad.SetKeys(
             new[] { new GradientColorKey(new Color(0.88f, 0.94f, 1f), 0f), new GradientColorKey(new Color(0.88f, 0.94f, 1f), 1f) },

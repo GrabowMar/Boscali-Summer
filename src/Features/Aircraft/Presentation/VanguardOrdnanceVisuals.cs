@@ -245,9 +245,6 @@ internal static class VeilCloudFx
                         flashSystem.Emit(ep, 1);
                     }
                 }
-
-                if (idx == 0)
-                    SmokeVolume.Pulse(worldCenter, Mathf.Clamp(cloudRadius * 0.24f, 16f, 26f));
             }
         }
 

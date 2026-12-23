@@ -1728,7 +1728,6 @@ internal sealed class Hx42FlakPoolRunner : MonoBehaviour
         Color sc = new Color(0.10f, 0.105f, 0.115f, smokeAlpha);
         propBlock.SetColor(ShaderIds.BaseColor, sc);
         propBlock.SetColor(ShaderIds.Color, sc);
-        propBlock.SetColor(ShaderIds.TintColor, sc);
         s.SmokeRen.SetPropertyBlock(propBlock);
     }
 }

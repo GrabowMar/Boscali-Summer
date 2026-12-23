@@ -57,7 +57,6 @@ internal sealed class EffectsSettings
     public ConfigEntry<float> Saturation { get; }
     public ConfigEntry<float> Temperature { get; }
     public ConfigEntry<bool> ImpactScorchEnabled { get; }
-    public ConfigEntry<bool> PseudoVolumeSmoke { get; }
     public ConfigEntry<NvgLook> NightVisionLook { get; }
 
     public EffectsSettings(ModuleContext ctx)
@@ -96,11 +95,6 @@ internal sealed class EffectsSettings
         ImpactScorchEnabled = ctx.Settings("Buildings").ClientToggle("ImpactScorchEnabled", true,
             "Enable client-side building damage visuals: breach decals, smoke, rubble collapse and ruin smoke.",
             MfdStrings.Settings.ImpactScorch, "Blast marks, breach smoke, building collapse and lingering ruin plumes.",
-            SettingsTab.Visuals, "WORLD FX", ClientPreset.Light);
-
-        PseudoVolumeSmoke = effects.ClientToggle("PseudoVolumeSmoke", true,
-            "Draw base-game and mod particle smoke with one lit, soft-edged, blast-reactive smoke shader.",
-            "PSEUDO-VOLUME SMOKE", "One lit, soft-edged, blast-reactive shader for base-game and mod smoke.",
             SettingsTab.Visuals, "WORLD FX", ClientPreset.Light);
 
         NightVisionLook = ctx.Settings("QoL").ClientChoice("NightVisionLook", NvgLook.WhitePhosphor,

@@ -71,7 +71,6 @@ internal static class Program
         HudBootTests.Run();
         HudNoticeTests.Run();
         HudLayoutTests.Run();
-        SmokeVolumeTests.Run();
         UnitControlTests.Run();
         HomeOrbitHoldTests.Run();
         GroundDomainTests.Run();

@@ -551,7 +551,6 @@ internal static class NuclearShockwavePatch
         try
         {
             if (___yieldKilotons < BoscaliSummer.Core.Math.NuclearBlastMath.MinYieldKt) return;
-            SmokeVolume.RestoreNuclearParticles(__instance.gameObject);
             Vector3 local = __instance.transform.position;
             Vector3 global = Datum.origin != null ? local.ToGlobalPosition().AsVector3() : local;
             WeatherState.ReportNuclearFlash(global, ___yieldKilotons, Time.time);

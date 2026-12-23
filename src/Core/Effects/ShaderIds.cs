@@ -7,7 +7,6 @@ internal static class ShaderIds
     // Standard / URP
     public static readonly int Color = Shader.PropertyToID("_Color");
     public static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    public static readonly int TintColor = Shader.PropertyToID("_TintColor");
     public static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
     public static readonly int MainTex = Shader.PropertyToID("_MainTex");
     public static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
