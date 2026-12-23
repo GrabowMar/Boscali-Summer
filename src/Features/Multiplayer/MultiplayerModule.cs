@@ -27,6 +27,8 @@ internal sealed class MultiplayerModule : FeatureModule
         typeof(PlayerSpawnPriorityPatch),
         typeof(LateJoinVehicleRegistryPatch),
         typeof(ParkedVehiclePosePatch),
+        typeof(ParkedVehicleSendPatch),
+        typeof(ParkedVehicleLatePosePatch),
     };
 
     public override void Install(ModuleContext ctx)
