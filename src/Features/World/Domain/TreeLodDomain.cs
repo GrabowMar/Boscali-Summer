@@ -37,13 +37,15 @@ internal readonly struct TreeLodBands
 internal static class TreeImpostorViews
 {
     internal const int Grid = 8;
+    // Seen from above, the game's crossed planes all but vanish; a view no higher than 40° (this tangent) shows crowns.
+    internal const float MaxRise = .839f;
 
     /// <summary>The unit direction towards the viewer for frame (column, row).</summary>
     internal static (float x, float y, float z) Direction(int column, int row)
     {
         float u = column / (Grid - 1f) * 2f - 1f, v = row / (Grid - 1f) * 2f - 1f;
         float x = (u + v) * .5f, z = (u - v) * .5f;
-        float y = Math.Max(0f, 1f - Math.Abs(x) - Math.Abs(z));
+        float y = Math.Min(Math.Max(0f, 1f - Math.Abs(x) - Math.Abs(z)), MaxRise * (float)Math.Sqrt(x * x + z * z));
         float length = (float)Math.Sqrt(x * x + y * y + z * z);
         return (x / length, y / length, z / length);
     }

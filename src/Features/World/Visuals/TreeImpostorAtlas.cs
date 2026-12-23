@@ -49,7 +49,7 @@ internal sealed class TreeImpostorAtlas
         bake.SetTexture("_BumpMap", normal != null ? normal : Texture2D.normalTexture);
         bake.SetVector("_BaseColor", tree.GetColor("_BaseColor").linear);
         bake.SetFloat("_Cutoff", tree.GetFloat("_Cutoff"));
-        // The leaf texture is read as blurred as the game's mesh shows it where the card takes over, so both are as dense.
+        // Mip bias: the leaf texture is read as blurred as the game's mesh shows it at the hand-over, so both are as dense.
         float gameMetres = Height / TreeLodBands.MeshPixels;
         float bakeMetres = 2f * Math.Max(bounds.extents.x, bounds.extents.z) * Pad / (Cell * 2);
         bake.SetFloat("_BakeMip", Mathf.Max(0f, Mathf.Log(gameMetres / bakeMetres, 2f)));

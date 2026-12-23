@@ -26,6 +26,7 @@ internal static class TreeLod
         internal GraphicsBuffer Args;
         internal uint[] ArgData;
         internal float Far;
+        internal Vector4 MeshBand;
 
         internal DetailRenderer.RendererOffsets List(int list) => new DetailRenderer.RendererOffsets((uint)(list * 3), ArgData, Args);
 
@@ -44,7 +45,8 @@ internal static class TreeLod
     private static readonly int Near = Shader.PropertyToID("_NearBuffer"),
         Shadowed = Shader.PropertyToID("_ShadowBuffer"), Distant = Shader.PropertyToID("_FarBuffer"),
         MeshRadius = Shader.PropertyToID("_MeshRadius"), Bands = Shader.PropertyToID("_Bands"),
-        ThinFrom = Shader.PropertyToID("_ThinFrom"), AlphaToCoverage = Shader.PropertyToID("_AlphaToCoverage");
+        ThinFrom = Shader.PropertyToID("_ThinFrom"), AlphaToCoverage = Shader.PropertyToID("_AlphaToCoverage"),
+        MeshBand = Shader.PropertyToID("_MeshBand");
 
     // A null entry is a renderer left to the game.
     private static readonly Dictionary<TreeRenderer, Forest> forests = new Dictionary<TreeRenderer, Forest>();
@@ -62,6 +64,7 @@ internal static class TreeLod
         TreeLodBands bands = TreeLodBands.For(camera.pixelHeight, camera.fieldOfView, forest.Atlas.Height,
             trees.viewRadius, trees.TreeRangeMultiplier, shadows);
         forest.Far = bands.Far;
+        forest.MeshBand = new Vector4(bands.Near, bands.Jitter);
 
         GraphicsBuffer all = trees.treePositionBuffer, near = trees.visiblePositionBuffer;
         int kernel = forest.Split.FindKernel("Split");
@@ -115,6 +118,7 @@ internal static class TreeLod
         Material material = forest.Atlas.Card;
         bool msaa = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp && urp.msaaSampleCount > 1;
         material.SetFloat(AlphaToCoverage, msaa ? 1f : 0f);
+        material.SetVector(MeshBand, forest.MeshBand); // the card shader hides near cards unless seen from above
         var bounds = new Bounds(camera.transform.position, Vector3.one * (2f * forest.Far));
         for (int i = 0; i < Lists; i++)
         {

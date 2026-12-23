@@ -22,13 +22,19 @@ internal static class TreeLodTests
                 "never meshes beyond the game's own radius");
         });
 
-        TestRunner.Run("each picture's direction maps back onto its own cell, as the shader reads it", () =>
+        TestRunner.Run("each picture's direction maps onto its own cell, none from higher than 40 degrees", () =>
         {
             for (int row = 0; row < TreeImpostorViews.Grid; row++)
             for (int column = 0; column < TreeImpostorViews.Grid; column++)
             {
                 var d = TreeImpostorViews.Direction(column, row);
                 TestRunner.Assert(d.y >= 0f && Math.Abs(d.x * d.x + d.y * d.y + d.z * d.z - 1f) < 1e-5f, "a unit direction from above");
+                float flat = (float)Math.Sqrt(d.x * d.x + d.z * d.z);
+                TestRunner.Assert(d.y <= flat * TreeImpostorViews.MaxRise + 1e-5f, "never from higher than 40 degrees");
+                // A lowered view keeps its cell's compass bearing; the others map back onto the cell exactly.
+                float e = column / (TreeImpostorViews.Grid - 1f) * 2f - 1f, f = row / (TreeImpostorViews.Grid - 1f) * 2f - 1f;
+                TestRunner.Assert(Math.Abs(Math.Atan2(d.z, d.x) - Math.Atan2((e - f) * .5f, (e + f) * .5f)) < 1e-4, "bearing " + column + "," + row);
+                if (d.y > flat * TreeImpostorViews.MaxRise - 1e-4f) continue;
                 float sum = Math.Abs(d.x) + Math.Abs(d.y) + Math.Abs(d.z), x = d.x / sum, z = d.z / sum;
                 float u = ((x + z) * .5f + .5f) * (TreeImpostorViews.Grid - 1), v = ((x - z) * .5f + .5f) * (TreeImpostorViews.Grid - 1);
                 TestRunner.Assert(Math.Abs(u - column) < 1e-4f && Math.Abs(v - row) < 1e-4f, "cell " + column + "," + row);
