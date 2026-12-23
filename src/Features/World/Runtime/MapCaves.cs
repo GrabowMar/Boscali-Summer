@@ -9,9 +9,12 @@ namespace BoscaliSummer.Features.World.Runtime;
 /// <summary>A map's caves (Hollin): their rock comes in a bundle of its own beside the map's, the prefab "Caves", already in its place, with its light baked in.</summary>
 internal static class MapCaves
 {
+    /// <summary>The map's cave bundle, or null for a map without caves. BuildCaveBundle.cs refuses to build a bigger one.</summary>
+    public static AssetBundle Rock(string mapId) => AssetStore.Bundle(MapCatalog.Prefix + mapId + ".caves.bundle", 96 * 1024 * 1024);
+
     public static void Attach(Transform root, string mapId)
     {
-        AssetBundle bundle = AssetStore.Bundle(MapCatalog.Prefix + mapId + ".caves.bundle");
+        AssetBundle bundle = Rock(mapId);
         GameObject prefab = bundle != null ? bundle.LoadAsset<GameObject>("Caves") : null;
         TextAsset ways = prefab != null ? bundle.LoadAsset<TextAsset>("ways") : null;
         if (ways == null) return;

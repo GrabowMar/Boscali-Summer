@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using BoscaliSummer.Core.Effects;
 using NuclearOption.Effects;
 using UnityEngine;
 using BoscaliSummer.Features.World.Domain;
@@ -295,7 +294,7 @@ internal static class MapGround
                 }
             }
             // What grows on the fallen rock under the windows of a map's caves: with heights of its own, since the ground lies far above.
-            AssetBundle caves = AssetStore.Bundle(MapCatalog.Prefix + entry.Manifest.id + ".caves.bundle");
+            AssetBundle caves = MapCaves.Rock(entry.Manifest.id);
             if (caves != null) AddForest(caves.LoadAsset<TextAsset>("trees"), first.AltitudeRange, lush, NativePrefix + "TreeClump1");
         }
         foreach (TreeRenderer spare in donors)
