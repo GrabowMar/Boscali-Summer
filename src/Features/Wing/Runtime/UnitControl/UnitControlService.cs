@@ -1137,6 +1137,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         {
             FillRemoteClientFallbackTelemetry(localControlledUnit, localControlledKind, hudSnapshot);
         }
+        hudSnapshot.CanLaunchDrone = DroneRailState.IsLauncher(localControlledUnit);
 
         Weapons.FillHudSnapshot(localControlledId, hudSnapshot, AutonomousPointDefenseEnabled, now);
 
@@ -1901,7 +1902,6 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             Array deployables = GameRefs.GroundRefs.VehicleDeployableParts != null
                 ? GameRefs.GroundRefs.VehicleDeployableParts.GetValue(gv) as Array : null;
             snap.CanDeploy = deployables != null && deployables.Length > 0;
-            snap.CanLaunchDrone = DroneRailState.IsLauncher(gv);
         }
         else if (kind == UnitControlKind.Emplacement)
         {

@@ -128,7 +128,6 @@ internal sealed partial class OpsService
         public uint NoRoomFor;
         public float LastRaidWarnAt;
         /// <summary>The base's drone launcher; it is a free unit, not a module.</summary>
-        public GroundVehicle DroneTruck;
         /// <summary>Game time by which a nuclear shock front has passed; until then the trucks have no cover.</summary>
         public float ShockUntil;
         public byte BastionRepairTicks;
@@ -728,18 +727,23 @@ internal sealed partial class OpsService
     private bool TryCallDroneTruck(ServerBase b, out string sentence)
     {
         if (b.Moving) return Fail("The FOB is on the move", out sentence);
-        if (b.DroneTruck != null && !b.DroneTruck.disabled) return Fail("Your Sokolnik is still in service", out sentence);
+        if (OpsPlanner.EnemyHeld(WarState.Snapshot.Zones, b.Side, b.X, b.Z))
+            return Fail("The enemy holds your FOB ground. Move the FOB first", out sentence);
+        // By name, so a truck that came back with a saved battle counts too.
+        string name = "BSOPS_DLV2_" + b.Side + "_" + b.Id + "_";
+        foreach (Unit unit in UnitRegistry.allUnits)
+            if (unit != null && !unit.disabled && unit.UniqueName != null && unit.UniqueName.StartsWith(name, StringComparison.Ordinal))
+                return Fail("Your Sokolnik is still in service", out sentence);
         VehicleDefinition def = FindVehicleDef(DroneTruckKeys);
         FactionHQ hq = FindHqForSide(b.Side);
         if (def == null || hq == null || Spawner.i == null) return Fail("No drone launcher available", out sentence);
         if (!TryFindSpawnSpot(b.X, b.Z, out GlobalPosition spot, 90f, 40f)) return Fail("No open ground near the FOB", out sentence);
         if (!CanAffordFobFunds(b.Side, b.Owner, OpsEconomy.DroneTruckCost, founding: false, out string fundsFail)) return Fail(fundsFail, out sentence);
         GroundVehicle truck = Spawner.i.SpawnVehicle(def.unitPrefab, OnWheels(spot, def), Quaternion.Euler(0f, b.Heading, 0f), Vector3.zero, hq,
-            "BSOPS_DLV2_" + b.Side + "_" + b.Id + "_" + (++truckSerial), 1f, true, b.Player);
+            name + (++truckSerial), 1f, true, b.Player);
         if (truck == null) return Fail("The Sokolnik could not be placed", out sentence);
         TryDebitFobFunds(b.Side, b.Owner, OpsEconomy.DroneTruckCost, founding: false, out _);
         truck.SetHoldPosition(true);
-        b.DroneTruck = truck;
         sentence = "Sokolnik drone launcher standing by at the FOB";
         return true;
     }

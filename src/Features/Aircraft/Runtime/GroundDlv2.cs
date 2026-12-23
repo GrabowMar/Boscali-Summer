@@ -419,7 +419,9 @@ internal sealed class GroundDlv2Launcher : MonoBehaviour
         (float distance, float speed) = DroneRail.Flight(DroneRail.HandOver(run), run);
         Vector3 ahead = railTurn * Vector3.forward;
         // Free them first: with the AI at the stick for even a moment the drone can tear itself apart at this speed.
-        if (pilot != null && pilot.IsLocalPlayer && pilot.Aircraft != null && !pilot.Aircraft.disabled) UnitControlState.ReturnHomeAircraft();
+        if (pilot != null && pilot.Aircraft != null && !pilot.Aircraft.disabled)
+            if (pilot.IsLocalPlayer) UnitControlState.ReturnHomeAircraft();
+            else pilot = null; // a joined player who took a plane during the launch: the game would throw them out of it
         Loadout loadout = load == RailLoad.Hammerhead ? drone.aircraftParameters.GetRandomStandardLoadout(drone, vehicle.NetworkHQ)?.loadout
             : DroneAirframeTemplate.LoadoutFor((int)load - 1);
         spawner.SpawnAircraft(pilot, drone.unitPrefab, loadout, 1f, default, railAt + ahead * distance,
