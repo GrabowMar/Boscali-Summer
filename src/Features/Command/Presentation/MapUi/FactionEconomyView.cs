@@ -198,8 +198,8 @@ internal static class FactionEconomyUi
             if (!hasWar)
             {
                 SetTile(0, "—", "OFFLINE", AvState.Inert, AvState.Inert, null, "War Spine inactive.");
-                SetTile(1, hq != null ? AvNum.Money(funds) : "—", "TREASURY", hq != null && funds < 0f ? AvState.Caution : AvState.Ready, AvState.Inert, null,
-                    hq != null ? "Faction treasury: " + AvNum.Money(funds) : "No faction data.");
+                SetTile(1, hq != null ? UnitConverter.ValueReading(funds) : "—", "TREASURY", hq != null && funds < 0f ? AvState.Caution : AvState.Ready, AvState.Inert, null,
+                    hq != null ? "Faction treasury: " + UnitConverter.ValueReading(funds) : "No faction data.");
                 SetTile(2, "—", "OFFLINE", AvState.Inert, AvState.Inert, null, "War Spine inactive.");
                 SetTile(3, "—", "OFFLINE", AvState.Inert, AvState.Inert, null, "War Spine inactive.");
                 return;
@@ -214,11 +214,11 @@ internal static class FactionEconomyUi
 
             // 1: Treasury & Cashflow
             float net = econ.NetCashflowPerMin;
-            string netText = (net >= 0f ? "+" : "-") + AvNum.Money(Mathf.Abs(net)) + "/m";
+            string netText = (net >= 0f ? "+" : "-") + UnitConverter.ValueReading(Mathf.Abs(net)) + "/m";
             AvState fundsSt = funds < 0f ? AvState.Caution : AvState.Ready;
             AvState netSt = net > 0.5f ? AvState.Ready : net < -0.5f ? AvState.Danger : AvState.Inert;
-            SetTile(1, AvNum.Money(funds), netText, fundsSt, netSt, econ.FundsHistory,
-                $"Treasury: {AvNum.Money(funds)}\nIncome: +{AvNum.Money(econ.IncomePerMin)}/m\nUpkeep: -{AvNum.Money(econ.UpkeepPerMin)}/m\nNet cashflow: {netText}");
+            SetTile(1, UnitConverter.ValueReading(funds), netText, fundsSt, netSt, econ.FundsHistory,
+                $"Treasury: {UnitConverter.ValueReading(funds)}\nIncome: +{UnitConverter.ValueReading(econ.IncomePerMin)}/m\nUpkeep: -{UnitConverter.ValueReading(econ.UpkeepPerMin)}/m\nNet cashflow: {netText}");
 
             // 2: Industrial Output
             float cap = econ.IntactFactories + econ.SyntheticFactories;
@@ -637,7 +637,7 @@ internal static class FactionEconomyUi
             AvText.Fit(cooldownNote, false);
             AvTip.Set(allocValue.rectTransform, "Your personal allocation available to donate to the faction treasury.");
 
-            donate25 = AvControl.Make(Rect, new AvControl.Spec("25%", () => onDonateShare?.Invoke(25), AvButtonStyle.Quiet));
+            donate25 = AvControl.Make(Rect, new AvControl.Spec("25%", () => onDonateShare?.Invoke(25), AvButtonStyle.Default));
             donateAll = AvControl.Make(Rect, new AvControl.Spec("ALL", () => onDonateShare?.Invoke(100), AvButtonStyle.Default));
             donate25.SingleLine();
             donateAll.SingleLine();
@@ -665,7 +665,7 @@ internal static class FactionEconomyUi
             statusNote.SetShown(false);
 
             float safeAlloc = float.IsFinite(allocation) && allocation > 0f ? allocation : 0f;
-            AvText.Set(allocValue, AvNum.Money(safeAlloc));
+            AvText.Set(allocValue, UnitConverter.ValueReading(safeAlloc));
 
             bool hasFunds = safeAlloc > 0f;
             bool pending = cooldownSec < 0;

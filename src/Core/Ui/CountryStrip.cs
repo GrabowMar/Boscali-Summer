@@ -20,7 +20,7 @@ internal static class CountryStrip
     private static void Refresh(AvMetric[] t)
     {
         if (!GameAccess.TryGetLocalFaction(out FactionHQ own)) t[0].Set("—", MfdStrings.Faction.NoHq, 0f, AvState.Inert);
-        else t[0].Set(AvNum.Money(own.factionFunds), own.factionFunds < 0f ? MfdStrings.Faction.Owed : "", 0f, own.factionFunds < 0f ? AvState.Caution : AvState.Ready);
+        else t[0].Set(UnitConverter.ValueReading(own.factionFunds), own.factionFunds < 0f ? MfdStrings.Faction.Owed : "", 0f, own.factionFunds < 0f ? AvState.Caution : AvState.Ready);
 
         byte side = WarState.Available ? WarState.LocalSide : (byte)0;
         if (side == 0)

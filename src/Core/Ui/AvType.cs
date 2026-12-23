@@ -55,6 +55,7 @@ public static class AvType
         TMP_FontAsset mono = AvBundle.Font(AvTypeScale.AssetName(AvFace.Mono));
         if (cond == null || mono == null) return;
         fallbacksLinked = true;
+        AddEllipsisFallback();
         foreach (TMP_FontAsset f in new[] { cond, strong })
         {
             if (f == null) continue;
@@ -67,6 +68,25 @@ public static class AvType
             if (mono.fallbackFontAssetTable == null) mono.fallbackFontAssetTable = new List<TMP_FontAsset>();
             if (!mono.fallbackFontAssetTable.Contains(v)) mono.fallbackFontAssetTable.Add(v);
         }
+    }
+
+    // Neither the bundled nor the game's faces have U+2026, so TMP truncates without it; a system font supplies it and nothing is shipped.
+    private static void AddEllipsisFallback()
+    {
+        List<TMP_FontAsset> global = TMP_Settings.fallbackFontAssets;
+        if (global == null) TMP_Settings.fallbackFontAssets = global = new List<TMP_FontAsset>();
+        try
+        {
+            foreach (string family in new[] { "Arial", "Segoe UI", "Liberation Sans", "DejaVu Sans" })
+            {
+                TMP_FontAsset font = TMP_FontAsset.CreateFontAsset(family, "Regular");
+                if (font == null || !font.TryAddCharacters("\u2026")) continue;
+                font.hideFlags = HideFlags.HideAndDontSave;
+                global.Add(font);
+                return;
+            }
+        }
+        catch (System.Exception ex) { ModLog.WarnOnce("Ui.EllipsisFont", ex); }
     }
 }
 

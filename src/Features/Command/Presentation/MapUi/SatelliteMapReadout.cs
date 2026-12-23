@@ -129,12 +129,9 @@ internal sealed class SatelliteMapReadout
             return;
         }
 
-        // Match precision of the compact currency shown on the instrument.
-        double amount = own.factionFunds;
-        double magnitude = Math.Abs(amount);
-        double step = magnitude >= 1e9 ? 1e7 : magnitude >= 1e6 ? 1e4 : magnitude >= 1e3 ? 100 : 1;
-        long cash = (long)(Math.Round(amount / step, MidpointRounding.AwayFromZero) * step);
-        if (Changed(Reading.Logistics, cash)) AvText.Set(Text, MfdStrings.ChartReadout.Funds(AvNum.Money(cash)));
+        // Funds are in millions; the key is $100, the finest step the reading shows.
+        long cash = (long)Math.Round(own.factionFunds * 10000.0);
+        if (Changed(Reading.Logistics, cash)) AvText.Set(Text, MfdStrings.ChartReadout.Funds(UnitConverter.ValueReading(own.factionFunds)));
     }
 
     private static string SiteName(WarOpsSiteKind kind) => kind switch

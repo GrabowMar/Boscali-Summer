@@ -31,7 +31,7 @@ internal sealed class SetToggleBar : AvPart
 
         icon = AvIcons.Make(Rect, glyph != AvIcon.None ? glyph : SettingsIconLookup.For(titleText, toggle: true), IconSize, Color.white);
 
-        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText, TextAlignmentOptions.MidlineLeft);
+        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText.ToUpperInvariant(), TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, true);
 
         pill = AvLay.Framed(Rect, "Track", default, Color.clear, Color.clear, 1f);
@@ -190,7 +190,7 @@ internal sealed class SetSliderRow : AvPart
 
         if (glyph != AvIcon.None)
             icon = AvIcons.Make(Rect, glyph, IconSize, Color.white);
-        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText, TextAlignmentOptions.MidlineLeft);
+        title = AvText.Make(Rect, "Title", AvTextRole.Prose, titleText.ToUpperInvariant(), TextAlignmentOptions.MidlineLeft);
         AvText.Fit(title, true);
         title.raycastTarget = true;
 
