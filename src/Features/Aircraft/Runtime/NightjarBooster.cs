@@ -138,7 +138,8 @@ internal static class NightjarBooster
                 for (int wIdx = 0; wIdx < row.weaponOptions.Count; wIdx++)
                 {
                     WeaponMount w = row.weaponOptions[wIdx];
-                    if (w != null && w.GunAmmo) { patrol.mounts[i] = Loadout.Mount.FromWeaponMountSafe(w); break; }
+                    // The internal cannon mount is not flagged GunAmmo, only its WeaponInfo says gun.
+                    if (w != null && (w.GunAmmo || (w.info != null && w.info.gun))) { patrol.mounts[i] = Loadout.Mount.FromWeaponMountSafe(w); break; }
                 }
             }
         }
