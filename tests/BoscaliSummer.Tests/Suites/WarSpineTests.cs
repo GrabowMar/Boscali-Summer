@@ -837,6 +837,22 @@ internal static class WarSpineTests
             TestRunner.Assert(zPocket.Supply <= WarSupplyLogic.CutOffSupplyThreshold, "zero factories & zero airbases leaves town cut off");
         });
 
+        TestRunner.Run("WarSupplyLogic: a cut-off Factory does not stop the airbase supplying its own ground", () =>
+        {
+            var model = new WarModel();
+            var zBase = new Zone(1, "Base", WarZoneKind.Airbase, 0f, 0f, owner: 1, strength: 0.8f);
+            var zTown = new Zone(2, "Town", WarZoneKind.Town, 4000f, 0f, owner: 1, strength: 0.8f);
+            var zEnemy = new Zone(3, "Enemy Town", WarZoneKind.Town, 8000f, 0f, owner: 2, strength: 0.5f);
+            var zEnclave = new Zone(4, "Enclave Works", WarZoneKind.Factory, 12000f, 0f, owner: 1, strength: 0.8f);
+            model.SetGraph(new[] { zBase, zTown, zEnemy, zEnclave },
+                new[] { new Link(1, 1, 2), new Link(2, 2, 3), new Link(3, 3, 4) });
+
+            WarSupplyLogic.TickSupplyAndPools(model, 1f);
+
+            TestRunner.Assert(zTown.Supply > 0.7f, "town next to the airbase stays supplied");
+            TestRunner.Assert(zEnclave.Supply > 0.7f, "the cut-off Factory still supplies itself");
+        });
+
         TestRunner.Run("WarSupplyLogic: convoy interdiction on feeding link stalls offensive buildup", () =>
         {
             var model = new WarModel();

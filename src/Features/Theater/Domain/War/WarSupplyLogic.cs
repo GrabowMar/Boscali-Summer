@@ -162,10 +162,7 @@ internal static class WarSupplyLogic
             }
         }
 
-        if (sources.Count == 0 && fallbackAirbase != 0)
-            sources.Add(fallbackAirbase);
-
-        if (sources.Count == 0) return;
+        if (sources.Count == 0 && fallbackAirbase == 0) return;
 
         float sideMult = model.EvaluateStat(WarEffectTargetKind.Side, side, "supply", 1f, out bool sideFrozen);
         if (sideFrozen) return;
@@ -173,17 +170,26 @@ internal static class WarSupplyLogic
         Queue<int> queue = tQueue ??= new Queue<int>(16);
         queue.Clear();
         for (int i = 0; i < sources.Count; i++)
-        {
-            int sid = sources[i];
-            float zoneMult = model.EvaluateStat(WarEffectTargetKind.Zone, sid, "supply", 1f, out bool zFrozen);
-            float initial = zFrozen ? 0f : Zone.Clamp01(sideMult * zoneMult);
-            if (initial > supplyOut[sid])
-            {
-                supplyOut[sid] = initial;
-                queue.Enqueue(sid);
-            }
-        }
+            SeedSupply(model, sources[i], sideMult, queue, supplyOut);
+        SpreadSupply(model, side, queue, supplyOut);
 
+        // Factories cut off from the main base must not starve it: the best airbase then supplies its own ground.
+        if (fallbackAirbase == 0 || supplyOut[fallbackAirbase] > 0f) return;
+        SeedSupply(model, fallbackAirbase, sideMult, queue, supplyOut);
+        SpreadSupply(model, side, queue, supplyOut);
+    }
+
+    private static void SeedSupply(WarModel model, int zoneId, float sideMult, Queue<int> queue, Dictionary<int, float> supplyOut)
+    {
+        float zoneMult = model.EvaluateStat(WarEffectTargetKind.Zone, zoneId, "supply", 1f, out bool frozen);
+        float initial = frozen ? 0f : Zone.Clamp01(sideMult * zoneMult);
+        if (initial <= supplyOut[zoneId]) return;
+        supplyOut[zoneId] = initial;
+        queue.Enqueue(zoneId);
+    }
+
+    private static void SpreadSupply(WarModel model, byte side, Queue<int> queue, Dictionary<int, float> supplyOut)
+    {
         while (queue.Count > 0)
         {
             int curId = queue.Dequeue();
