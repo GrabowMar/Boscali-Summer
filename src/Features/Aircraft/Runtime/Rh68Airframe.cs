@@ -880,6 +880,8 @@ internal static class Rh68Template
         gear.springRate = nose ? Rh68Specs.GearNoseSpringRate : Rh68Specs.GearMainSpringRate;
         gear.dampingRate = nose ? Rh68Specs.GearNoseDampingRate : Rh68Specs.GearMainDampingRate;
         gear.maxCompression = travel * Rh68Specs.GearMaxCompressionRatio;
+        // The donor trainer's tyres are 0.01 m2: at this weight they sink in on grass until the drag breaks the leg.
+        gear.contactArea = nose ? 0.035f : 0.075f;
         gear.gearCollider = breakCol;
         gear.steering = nose;
         gear.braked = !nose;

@@ -360,6 +360,7 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
         inputs.throttle = collectiveCommand;
     }
 
+    private const float AiFanAngle = 25f;
     private float aiAxis = 1f, heldAxis = float.NaN;
 
     // AI pilots fly the fans by the game's nozzle axis alone and put them flat long before the wing carries. Runs after
@@ -369,7 +370,13 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
     {
         if (aircraft.disabled || !aircraft.LocalSim || aircraft.Player != null || aircraft.IsAutoHoverEnabled()) return;
         if (inputs.customAxis1 != heldAxis) aiAxis = inputs.customAxis1;
-        inputs.customAxis1 = heldAxis = Mathf.Min(aiAxis, 1f - PlaneAngle() / propulsion.swivelLimit);
+        // The rear fans push from a metre above the balance point: flat at full power they force the nose down harder than the tail can hold it up.
+        float raised = aircraft.radarAlt > 1f ? Mathf.Lerp(AiFanAngle, 0f, Mathf.InverseLerp(120f, 170f, aircraft.speed)) : 0f;
+        inputs.customAxis1 = heldAxis = Mathf.Min(aiAxis, 1f - Mathf.Max(PlaneAngle(), raised) / propulsion.swivelLimit);
+        // Even raised they win over the tail at three quarters power: a dive with the stick at the stop only ends with the power off.
+        if (inputs.pitch < -.9f && aircraft.speed > 100f && aircraft.rb.linearVelocity.y < 0f) inputs.throttle = Mathf.Min(inputs.throttle, .2f);
+        // The game taxis on half throttle; with these fans that is 17 m/s in the first bend and off the tarmac.
+        if (aircraft.radarAlt < .3f && inputs.throttle <= .5f) inputs.throttle = Mathf.Min(inputs.throttle, aircraft.speed > 8f ? 0f : .3f);
     }
 
     internal Vector3 SurfaceVelocity(float altitude)
@@ -429,7 +436,8 @@ internal sealed class SkylarkFlightMode : MonoBehaviour
         float groundFodFloor = Mathf.Lerp(28f, 0f, Mathf.InverseLerp(.8f, 2.5f, aircraft.radarAlt));
         if (aircraft.radarAlt < .35f) lowSpeedAngle = Mathf.Max(groundFodFloor, lowSpeedAngle * Mathf.InverseLerp(.45f, .9f, inputs.throttle));
         else lowSpeedAngle = Mathf.Max(lowSpeedAngle, groundFodFloor);
-        float pull = Mathf.Clamp01(-inputs.pitch);
+        // Not for AI pilots: they pull to the stop for a few degrees, and fans that jump along swing the nose up and down into the ground.
+        float pull = aircraft.Player != null ? Mathf.Clamp01(-inputs.pitch) : 0f;
 
         float pullAssist = pull * Mathf.Lerp(30f, 45f, Mathf.InverseLerp(.75f, 1f, pull));
         return Mathf.Max(lowSpeedAngle, pullAssist);
