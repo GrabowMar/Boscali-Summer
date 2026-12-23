@@ -8,6 +8,12 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 
 - **VX-77 Stargazer** — a two-seat tilt-pod gunship with vertical take-off and landing, about 225 m/s, a 30 mm chin gun, weapon bays and a belly railgun that drops once the wheels are up. Players only for now: AI pilots and factions do not use it.
 
+### New maps (work in progress)
+
+- **Kaizen [WIP]** — a free city on floats round a drowned volcano, with a space elevator 2,400 m high in the middle. Fly between its towers and through the arches at the elevator's foot, and land on pads high on its tower. **WarBox**: two carrier groups fight over the city's only airport. **Fuzzball**: dogfights round the elevator.
+- **Hollin [WIP]** — a jungle mountain with a world of rivers and halls inside it, wide enough for helicopters. **WarBox**: Boscali holds the mountain, Primeva comes up from the river.
+- Both carry **[WIP]** beside their names in the menu: you can play them, but they are unfinished and will still change a lot.
+
 ### Aircraft
 
 - **New cockpits:** the **KR-37 Rosomakha** and **CH-56 Condor** have new flight decks, and in the Condor you see your pilot's arms and legs. The **HX-42 Lingfeng** has large, easy-to-read screens and a new surround view.
