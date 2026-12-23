@@ -149,7 +149,8 @@ internal sealed class WarSupplyLogistics
                 model.TryGetZone(curLink.ZoneA, out Zone lza) && model.TryGetZone(curLink.ZoneB, out Zone lzb) &&
                 (lza.Owner != c.Side || lzb.Owner != c.Side))
             {
-                ReleaseConvoyVehicles(c, despawnArrived: false);
+                // Despawned: trucks cost no stock or funds, and left behind they join battle groups.
+                ReleaseConvoyVehicles(c, despawnArrived: true);
                 convoys.RemoveAt(i);
                 continue;
             }
