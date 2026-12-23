@@ -256,6 +256,7 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNineLayout.cs" Link="Features/World/Domain/ClauseNineLayout.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/ClauseNineTexts.cs" Link="Features/World/Domain/ClauseNineTexts.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/TowPath.cs" Link="Features/World/Domain/TowPath.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/CellIndex.cs" Link="Features/World/Domain/CellIndex.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CloudReducedDomain.cs" Link="Features/World/Domain/CloudReducedDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/SkyParams.cs" Link="Features/World/Domain/SkyParams.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/SkyLibrary.cs" Link="Features/World/Domain/SkyLibrary.cs" />

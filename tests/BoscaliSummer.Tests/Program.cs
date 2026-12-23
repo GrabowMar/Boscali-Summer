@@ -77,6 +77,7 @@ internal static class Program
         EngineJobFixTests.Run();
         StrOrdersTests.Run();
         StrMapTests.Run();
+        RoadIndexTests.Run();
         return TestRunner.Summary();
     }
 }
