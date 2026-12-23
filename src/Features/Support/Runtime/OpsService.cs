@@ -2024,6 +2024,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         {
             freeCast = false;
             SupportFrontState.SyncOpsWithoutFob(cheat);
+            dirtyFlag = true;   // the cast has just told every client that OPS need no FOB
         }
     }
 
