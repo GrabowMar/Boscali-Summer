@@ -208,6 +208,7 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
             for (int i = 0; i < ports.Length; i++) chaffPorts[i] = new ChaffEjector.EjectionPoint { part = ports[i].part, transform = ports[i].transform };
             int flaresMax = 0;
             foreach (FlareEjector f in flares) if (f != null) { flaresMax += f.GetMaxAmmo(); flaresBefore += f.GetAmmo(); }
+            if (flaresMax <= 0) return; // an airframe without flares (the Palaglider) gets no chaff either
             load = ChaffRules.Load(flaresMax);
 
             var go = new GameObject("Boscali / Chaff");

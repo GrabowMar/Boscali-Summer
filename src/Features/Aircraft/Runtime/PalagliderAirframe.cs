@@ -170,7 +170,8 @@ internal static class PalagliderTemplate
         foreach (CockpitWarningLights lamps in root.GetComponentsInChildren<CockpitWarningLights>(true)) Object.DestroyImmediate(lamps);
         foreach (Behaviour part in root.GetComponentsInChildren<Behaviour>(true))
             if (part is ConstantSpeedProp || part is TurbineEngine || part is Transmission || part is ControlSurface ||
-                part is HighLiftDevice || part is Animator || part is VaporEffect || part is NavLights || part is FlareEjector) part.enabled = false;
+                part is HighLiftDevice || part is Animator || part is VaporEffect || part is NavLights) part.enabled = false;
+        foreach (FlareEjector flare in root.GetComponentsInChildren<FlareEjector>(true)) flare.ammo = 0; // disabling it does not stop Fire
         FuelTank[] tanks = root.GetComponentsInChildren<FuelTank>(true);
         foreach (FuelTank tank in tanks) tank.fuelCapacity = PalagliderDomain.FuelMass / tanks.Length;
         GroundBinding.SetMass(root, PalagliderDomain.Mass - PalagliderDomain.FuelMass); // what the selection screen adds up
