@@ -119,8 +119,10 @@ internal sealed class UnitControlNet : MonoBehaviour
     {
         service = owner;
         if (hub != null) hub.ClientAuthenticated -= OnClientAuthenticated;
+        if (hub != null) hub.ModdedPeerHello -= OnModdedHello;
         hub = ctx.Net;
         if (hub != null) hub.ClientAuthenticated += OnClientAuthenticated;
+        if (hub != null) hub.ModdedPeerHello += OnModdedHello;
 
         ctx.AddNetMessage<UnitControlRequestMsg>(WriteRequest, ReadRequest, onServer: OnServerRequest);
         ctx.AddNetMessage<UnitControlInputMsg>(WriteInput, ReadInput, onServer: OnServerInput);
@@ -146,6 +148,7 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (hub != null)
         {
             hub.ClientAuthenticated -= OnClientAuthenticated;
+            hub.ModdedPeerHello -= OnModdedHello;
             hub = null;
         }
         ResetForScene();
@@ -282,8 +285,9 @@ internal sealed class UnitControlNet : MonoBehaviour
         byte reason = 0,
         INetworkPlayer excludePeer = null)
     {
-        if (!GameAccess.IsServer() || knownBoscaliPeers.Count == 0)
-            return;
+        if (!GameAccess.IsServer()) return;
+        if (hub != null) knownBoscaliPeers.UnionWith(hub.Modded); // cleared per scene, and hellos are not repeated
+        if (knownBoscaliPeers.Count == 0) return;
 
         var msg = new UnitControlStateMsg
         {
@@ -383,6 +387,14 @@ internal sealed class UnitControlNet : MonoBehaviour
         if (!NetHub.IsCurrentServerPeer(sender)) return;
 
         service.HandleClientNetState(msg);
+    }
+
+    // A joining player sees who drives what without having to ask for a unit first.
+    private void OnModdedHello(INetworkPlayer peer)
+    {
+        if (!GameAccess.IsServer()) return;
+        knownBoscaliPeers.Add(peer);
+        SendExistingLeasesSnapshot(peer);
     }
 
     private void SendExistingLeasesSnapshot(INetworkPlayer peer)

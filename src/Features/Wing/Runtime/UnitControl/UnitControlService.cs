@@ -521,6 +521,9 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
                 return false;
             }
             localLeaseConfirmed = true;
+            if (net != null)
+                net.BroadcastLeaseStateToModdedPeers(UnitControlStateMsgKind.LeaseGranted, unitId,
+                    PlayerIdOf(localPlayer), PlayerNameOf(localPlayer));
         }
         else
         {
