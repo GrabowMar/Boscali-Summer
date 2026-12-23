@@ -108,6 +108,7 @@ internal sealed class TheaterModule : FeatureModule
         typeof(MountedTroopsFirePatch),
         typeof(ShellDamagePatch),
         typeof(StrongpointClientGuardPatch),
+        typeof(JoinedGunfirePatch),
         typeof(DestroyCommandGuardPatch),
         typeof(ShellDestructPatch),
         typeof(UrbanDefensePatch),
