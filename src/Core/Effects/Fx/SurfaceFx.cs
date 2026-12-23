@@ -122,29 +122,6 @@ internal static class SmokeFx
         if (material != null && material == cached) renderer.SetActiveVertexStreams(LitStreams);
     }
 
-    // The particle bundle's authored smoke (M_Smoke_Lit on a 2x2 sheet, M_Trail_Smoke trails) becomes Puff: one texture,
-    // so the sheet goes. Run once per bundle prefab.
-    public static void Unify(GameObject prefab)
-    {
-        Material smoke = Puff;
-        if (prefab == null || smoke == null) return;
-        foreach (ParticleSystemRenderer renderer in prefab.GetComponentsInChildren<ParticleSystemRenderer>(true))
-        {
-            if (IsBundleSmoke(renderer.trailMaterial)) renderer.trailMaterial = smoke;
-            if (!IsBundleSmoke(renderer.sharedMaterial)) continue;
-            Bind(renderer, smoke);
-            if (renderer.TryGetComponent(out ParticleSystem system))
-            {
-                ParticleSystem.TextureSheetAnimationModule sheet = system.textureSheetAnimation;
-                sheet.enabled = false;
-            }
-        }
-    }
-
-    private static bool IsBundleSmoke(Material material) =>
-        material != null && (material.name.StartsWith("M_Smoke_Lit", System.StringComparison.Ordinal) ||
-            material.name.StartsWith("M_Trail_Smoke", System.StringComparison.Ordinal));
-
     internal static void Release()
     {
         cached = null;
