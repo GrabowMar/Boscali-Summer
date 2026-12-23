@@ -139,7 +139,8 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         bool throat = false;
         for (int i = 0; i < KaijuRig.Spots.Length; i++)
             throat |= KaijuRig.Spots[i].Kind == Weakspot.Throat && remote.Alive(i);
-        if (replicaThroat && !throat) KaijuBrain.RadioCall("throat");
+        // With the heart gone the kaiju is dead and every node despawns: that is not a throat kill.
+        if (replicaThroat && !throat && !remote.Dead(KaijuRig.HeartIndex)) KaijuBrain.RadioCall("throat");
         replicaThroat = throat;
         int broken = remote.Broken, total = KaijuRig.Spots.Length - 1;
         if (broken <= replicaBroken) return; // only ever rises; a new copy counts its spots a frame late
