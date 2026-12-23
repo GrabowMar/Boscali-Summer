@@ -21,7 +21,7 @@ internal readonly struct FirstStep
 /// Features are read through Core: their key rows on the settings board and their Core.State bindings.</summary>
 internal sealed class KeyHints : MonoBehaviour, ISceneService
 {
-    private const float TickSeconds = 0.5f, NamesSeconds = 5f, SaveSeconds = 15f, RowPt = NativeType.Body, RowStep = 22f;
+    private const float TickSeconds = 0.5f, NamesSeconds = 5f, RowPt = NativeType.Body, RowStep = 22f;
     private const string RadialAction = "Radial Menu", MapAction = "Map";
     private const int Menu = 0, QuickMap = 1, Map = 2, Panel = 3, Wingman = 4, Autopilot = 5, Support = 6, Mark = 7, TakeControl = 8;
 
@@ -41,6 +41,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
 
     private readonly List<KeyHint> candidates = new List<KeyHint>(12), rows = new List<KeyHint>(KeyHintRules.MaxRows);
     private float flown, nextTick, lastTick, nextNames;
+    private bool unsaved;
     private KeyCode menuKey, supportKey;
     private bool padMenu, flying, visible, gameHud;
 
@@ -78,7 +79,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
 
     private void Complete(int bit)
     {
-        if (!IsDone(bit)) done.Value |= 1 << bit;
+        if (!IsDone(bit)) Keep(done, done.Value | 1 << bit);
     }
 
     public void ResetForScene()
@@ -94,9 +95,23 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         if (Live == this) Live = null;
     }
 
+    // Writing the settings file stops the game for 30 ms, so the flight only marks it: Save writes it on the next pause, change of scene or exit.
+    private void Keep<T>(ConfigEntry<T> entry, T value)
+    {
+        ConfigFile file = entry.ConfigFile;
+        bool save = file.SaveOnConfigSet;
+        file.SaveOnConfigSet = false;
+        try { entry.Value = value; }
+        finally { file.SaveOnConfigSet = save; }
+        unsaved = true;
+    }
+
     private void Save()
     {
-        if (flownSaved != null && flownSaved.Value != flown) flownSaved.Value = flown;
+        if (flownSaved == null) return;
+        if (flownSaved.Value != flown) Keep(flownSaved, flown);
+        if (unsaved) flownSaved.ConfigFile.Save();
+        unsaved = false;
     }
 
     private void Update()
@@ -143,8 +158,8 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         if (flying && !GameplayUI.GameIsPaused && flown < KeyHintRules.AutoSeconds)
         {
             flown = Mathf.Min(KeyHintRules.AutoSeconds, flown + elapsed);
-            if (flown - flownSaved.Value >= SaveSeconds || flown >= KeyHintRules.AutoSeconds) Save();
         }
+        if (GameplayUI.GameIsPaused) Save();
         WatchState();
         if (flying && Wanted && HudLayer.Ensure()) Draw(names);
     }
