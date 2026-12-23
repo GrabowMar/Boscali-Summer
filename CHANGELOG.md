@@ -30,9 +30,9 @@
 - **Clause Nine** — a new map: open sea and one ship, with rooms to walk through, things to use aboard and a deck to fly from.
 - **Christmas anomaly** on the <kbd>F7</kbd> page: chase the sleigh, then fight on foot at the North Pole.
 - Clouds are reworked and cost less. Lights glow in cloud only for real flames. All smoke, the game's own too, uses one new volumetric look.
-- Contrails are rewritten to run on the GPU: each trail segment is written once and the shader ages, drifts, sinks and spreads it, so every contrail in view is one draw call at almost no CPU cost. Trails form only in cold, high air (moist air from about 7.5 km, dry air from about 9 km), stay short in dry air and persist and spread under overcast. They show twin wingtip-vortex tubes that pinch and merge as they age, are lit by the sun like the clouds (bright on the sun side, blue-grey in their own shadow), drift with the wind, and hide behind the cloud deck when seen from below. Fixes trails that zig-zagged, twisted, popped when humidity changed, or vanished when many aircraft flew at once.
-- Aircraft vapour is rebuilt as one batched condensation field: a humidity-driven transonic vapour cloud, wingtip vortex ropes and over-wing sheets that also work for AI, remote and pilot-less aircraft.
-- Weather separates snow from rain for rainbows and runway spray, wing vapour respects dry air, dust wakes skip disabled aircraft, and airfield lights no longer build hidden geometry in daylight.
+- **Contrails** are rewritten and cost almost no frame time. They form only in cold, high air (from about 7.5 km when it is moist, 9 km when it is dry), stay short in dry air and spread under overcast. They drift with the wind, are lit by the sun like the clouds and hide behind them. They no longer zig-zag, twist, pop or vanish when many aircraft fly at once.
+- **Vapour** is rebuilt: a cloud around the aircraft near the speed of sound, twisting trails at the wingtips and sheets over the wings, now also on AI and other players' aircraft.
+- Rainbows and runway spray come from rain, not from snow, and wings make no vapour in dry air.
 
 ### War, OPS and wing
 
@@ -42,7 +42,7 @@
 - **OPS missions you can plan around:** a mission shows the time to impact from the moment its truck sets off, and the HUD, map and AR marker follow it until the last round. Rounds in the air land even if the battery is lost. Fortification now decides how much of a FOB a barrage destroys, and a FOB warns its owner of an incoming barrage or guided round.
 - **OPS fixes:** the war no longer drafts FOB trucks and guards for its own battles, trucks no longer stall on the way to their firing point, and founding a FOB, joining a game with finished FOBs and an open OPS page cost far less frame time.
 - **SKYWELL** is reworked: the drone does all the fuelling, and the C-75 carries the kit as hold cargo.
-- **ARES live editor (untested):** as host, press <kbd>Ctrl</kbd> + <kbd>Y</kbd> for a free camera over the battle, where you can pick, move and edit units.
+- **ARES live editor:** as host, press <kbd>Ctrl</kbd> + <kbd>Y</kbd> for a free camera over the battle, where you can pick, move and edit units.
 
 ### Cockpit, HUD and sound
 
@@ -53,15 +53,29 @@
 
 ### Fixes
 
+- **Map:** the front line is now the border of the control zones, so the two always show the same ground.
+- **HUD:** labels no longer turn into solid blocks after the start-up. The HUD and the map come back after a video in the middle of a mission; the prologue's helicopter flight started without them. In the 3D HUD, the nozzle gauge now moves in the mod's VTOL aircraft, chaff and the countermeasure pods show their own name and rounds, and the soft warning tones work. The Lingfeng's status line sits at the bottom edge, clear of the compass.
+- **MFD:** money reads in the same units everywhere, long labels end cleanly, and the FAC page always updates. The map no longer warns about a missing map while it is still loading, and leaving a mission with the map open no longer upsets the next one.
+- **War:** a loaded save no longer doubles the war's units. Convoys and generals that got stuck move on, and paradrops look for better ground. Escorts that lose their transport fly on instead of heading for the middle of the map. Units lost to a flood count as losses, and a mission's own formations keep their speed.
+- **OPS:** a base tries again after a building could not be placed. Building one no longer freezes the game. Smoke screens, EMP and impacts show at the target instead of kilometres away. Special forces helicopters keep out of the real reach of radar SAMs.
+- **Aircraft:** AI pilots take off, fly a proper approach and land in the Shearwater, Sparrowhawk and Skylark. The Black Kite's stores wait for the bay to open instead of flying through the hull. Autoland keeps its throttle and brakes. **JETTISON STORES** in the C menu now really empties the pylons, every player sees it, and the stores can be loaded again. In multiplayer only the host can use it. The Groza's guns aim at where your side last saw the target, like every other gun.
+- **Aircraft parts:** in flight the game keeps wings, doors and pylons as separate objects, and several functions could not find them. The C menu works the sling hook and the bay doors again, troops board and leave through the right doors, the Shearwater opens its own for them, Skywell can fuel the Petrel, the Viper can be aimed by hand, the Groza's turrets hold their fire behind friendly aircraft, and wingtip trails start at the wingtips.
+- **Nightjar:** its engines show their flames, and the weapons screen shows its own outline.
+- **Kneeboard:** it shows the new weapons after every rearm, on slower computers too.
+- **Drones and walking:** the Manta's pilot looks out from the nose, not from inside the weapon bay. Taking over an aircraft from the map while on foot puts you in its cockpit.
+- **ARES:** Cast OPS flies its missions again, and the live editor keeps working after the map, a pause or the results screen.
+- **Weather and effects:** rain stops while the game is paused, burnt patches stay on the building they belong to, and the game's **Camera auto NVG** option works again.
+- **Performance:** weather, sea foam, smoke and the map's news line cost less each frame, and the map opens faster. The sky's reflection, which caused a small stutter every second, is drawn only every third second.
 - Works around two crashes in the game's own engine: one while a map loads, one while a frame is drawn.
 - Field repairs reach every player. Ships placed from ARES stay where you put them. The CH-56 rotor gauge reads correctly.
 
 ### Known issues
 
-- The ARES live editor has never been run in the game, and the newest aircraft, cockpit, HUD and cloud changes have only had light testing.
-- The FS-76 and the Palaglider have not been tested in multiplayer. The FS-76's weapon release and landing are untested too.
+- The newest aircraft, cockpit and cloud changes have only had light testing. The FS-76's landing is untested.
+- AI pilots of the Shearwater, Sparrowhawk and Skylark still damage an aircraft now and then while taxiing or taking off.
+- Snow and wet ground show on the game's own maps only, not on the mod's.
 - Some wing radio and Tassara prologue lines still play as text only.
-- Multiplayer is experimental. Everyone in the lobby needs **0.3.0.1**.
+- Multiplayer is experimental. Only the host can call and command wingmen. Everyone in the lobby needs **0.3.0.1**.
 
 Replace `BoscaliSummer.dll` with the release download. Players joining the same multiplayer lobby should all use **0.3.0.1**.
 

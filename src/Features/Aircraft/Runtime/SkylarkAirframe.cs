@@ -436,7 +436,9 @@ internal static class SkylarkTemplate
         hover.customAxis1Position = 0f;
         hover.customAxisSlowDown = 0f;
 
-        aircraft.GetComponentInChildren<global::Autopilot>(true).hoverController.hoverThrottle = .76f;
+        global::Autopilot autopilot = aircraft.GetComponentInChildren<global::Autopilot>(true);
+        autopilot.hoverController.hoverThrottle = .76f;
+        if (autopilot is AutopilotPlane plane) plane.bankLimit = 60f; // it rolls so fast that the AI would fly on its back at treetop height
     }
 
     private static void RefitPropulsion(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -562,6 +564,8 @@ internal static class SkylarkTemplate
             gear.springRate = front ? 150000f : 270000f;
             gear.dampingRate = front ? 14000f : 26000f;
             gear.maxCompression = travel * .78f;
+            // The donor trainer's tyres are 0.01 m2: at this weight they sink in on grass until the drag breaks the leg.
+            gear.contactArea = front ? .03f : .05f;
             gear.gearCollider = collision;
             gear.foldDegrees = -90f;
             gear.foldSpeed = 45f;
