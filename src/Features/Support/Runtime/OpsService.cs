@@ -107,7 +107,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
     private float nextDetectPruneAt;
     private bool dirtyFlag;
 
-    private bool IsBypassActive => bypassEntry != null && bypassEntry.Value;
+    private bool freeCast;
+    private bool IsBypassActive => freeCast || (bypassEntry != null && bypassEntry.Value);
 
     internal int OpsRevision => opsRevision;
     internal int BlockedDetections { get; private set; }
@@ -247,6 +248,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         WarState.UnbindOps();
         SupportFrontState.BindOpsWithoutFob(null);
         SupportFrontState.AirAsat.Unbind();
+        SupportFrontState.CastHandler = null;
         BaseBenefitState.ClearBindings();
         Active = null;
     }
@@ -2000,7 +2002,29 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         BaseBenefitState.PerkMaskProvider = PerkMaskOf;
         SupportFrontState.AirAsat.Bind(attacker => { if (IsEnabled) SpaceOpsHandler.Active?.AirStrike(attacker); });
         SupportFrontState.BindOpsWithoutFob(OnOpsWithoutFobChanged);
+        SupportFrontState.CastHandler = CastFree;
         EnsureObjectiveListener();
+    }
+
+    // ARES on the host: flies as with OPS WITHOUT FOB on, whatever the cheat says, and costs nothing.
+    private string CastFree(FactionHQ hq, WarOpsActionId action, GlobalPosition at)
+    {
+        byte side = SideOf(hq);
+        if (!WarState.Available) return "No war in this mission. OPS strike its sectors.";
+        if (side == 0) return "Only BDF and PALA run OPS.";
+        bool cheat = SupportFrontState.OpsWithoutFob;
+        SupportFrontState.SyncOpsWithoutFob(true);
+        freeCast = true;
+        try
+        {
+            ulong owner = side == WarState.LocalSide ? LocalOwner() : PlayerIdentity.None;
+            return ExecuteActionServer(side, owner, action, 0, 0, 0, at.x, at.z, isAi: false).CausalSentence;
+        }
+        finally
+        {
+            freeCast = false;
+            SupportFrontState.SyncOpsWithoutFob(cheat);
+        }
     }
 
     private void OnOpsWithoutFobChanged(bool enabled)
