@@ -20,7 +20,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     public bool Available => MissionProfile.AllowsModule("urban-combat");
     public event Action<int, float, float, int> Landed;
     /// <summary>Host: a squad is back aboard this aircraft.</summary>
-    internal event Action<Aircraft, int> ExfilCompleted;
+    internal event Action<Aircraft, int> SquadAboard;
     public bool TryRooftop(float x, float z, out int shellId, out float roofX, out float roofZ)
     {
         shellId = 0; roofX = roofZ = 0f;
@@ -154,7 +154,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     {
         ResetForScene();
         Landed = null;
-        ExfilCompleted = null;
+        SquadAboard = null;
         urban = null;
         if (ReferenceEquals(Instance, this)) Instance = null;
     }
@@ -1299,7 +1299,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (add > 0)
         {
             RefillTroops(aircraft, bench, add);
-            ExfilCompleted?.Invoke(aircraft, add);
+            SquadAboard?.Invoke(aircraft, add);
         }
         NotifyResolved(aircraft, HudTone.Info, "EXFIL COMPLETE", $"+{add} INFANTRY ABOARD");
     }
@@ -1325,7 +1325,11 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (!WithinTether(aircraft, landingLocal, 45f))
         {
             // The squad never let go of the ropes, so it is still aboard.
-            if (troops != null && troops.IsAttached()) RefillTroops(aircraft, troops, dropCount);
+            if (troops != null && troops.IsAttached())
+            {
+                RefillTroops(aircraft, troops, dropCount);
+                SquadAboard?.Invoke(aircraft, dropCount);
+            }
             NotifyResolved(aircraft, HudTone.Warning, "FAST-ROPE ABORTED", "HELICOPTER LEFT HOVER ZONE");
             Plugin.Logger.LogInfo("[AIR ASSAULT] Fast-rope insertion aborted: helicopter departed hover zone.");
             return;

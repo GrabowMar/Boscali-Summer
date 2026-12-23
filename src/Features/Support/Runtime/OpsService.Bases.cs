@@ -1545,7 +1545,7 @@ internal sealed partial class OpsService
             bool alive = anchor.State != ModuleLost;
             if (rec.Alive && !alive)
             {
-                HandleSiteDestroyed(ss, now, gameTime, null);
+                HandleSiteDestroyed(ss, now, gameTime);
                 changed = true;
             }
             else if (!rec.Alive && alive)
@@ -2403,7 +2403,7 @@ internal sealed partial class OpsService
 
     /// <summary>A ground point raised by the vehicle's spawn offset, as the stock VehicleDepot spawns: at the bare
     /// ground point the wheels start inside the terrain and the truck can sink or stick.</summary>
-    private static GlobalPosition OnWheels(GlobalPosition ground, VehicleDefinition def) => ground + Vector3.up * (def.spawnOffset.y + 0.2f);
+    internal static GlobalPosition OnWheels(GlobalPosition ground, VehicleDefinition def) => ground + Vector3.up * (def.spawnOffset.y + 0.2f);
 
     private static float Dist(GlobalPosition a, GlobalPosition b)
     {

@@ -158,9 +158,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         if (sat == null || !sat.Alive) return;
         WarState.RemoveEffectsBySource(OpsService.SourceIdFor(sat));
         for (int i = activeSweeps.Count - 1; i >= 0; i--) if (activeSweeps[i].SiteId == sat.Id) activeSweeps.RemoveAt(i);
-        ops.NotifySiteDestroyed(sat.Id, sat.Side == WarState.LocalSide
-            ? $"Last ground station lost, {OpsDefinitions.SiteLabel(sat.Kind)} link lost"
-            : "Enemy satellite link lost, their last ground station is gone");
+        ops.NotifySiteDestroyed(sat.Id,
+            $"Last ground station lost, {OpsDefinitions.SiteLabel(sat.Kind)} link lost",
+            "Enemy satellite link lost, their last ground station is gone");
     }
 
     public bool TryExecute(OpsActionContext ctx, out string causalSentence)
@@ -597,10 +597,10 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             bool isDazzled = rt.Orbit.IsDazzled(gameTime);
             if (isDazzled != wasDazzled || (isDazzled && MathF.Abs(rt.Orbit.DazzledUntil - prevDazzledUntil) > 1.5f))
                 ops.MarkDirtyAndSync();
-            if (isDazzled && !wasDazzled && side == WarState.LocalSide && gameTime >= rt.NextDazzleNoticeAt)
+            if (isDazzled && !wasDazzled && gameTime >= rt.NextDazzleNoticeAt)
             {
                 rt.NextDazzleNoticeAt = gameTime + DazzleNoticeGapS;
-                ops.BroadcastFeedback(side, 0, null, "Our satellite is jammed, coverage halved", isAi: false, HudTone.Caution);
+                TellSide(side, "Our satellite is jammed, coverage halved");
             }
 
             if (burning || gameTime < rt.NextPassiveScanAt) continue;
@@ -837,9 +837,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
             if (!ops.HasSiteOfKind(rec.Side, WarOpsSiteKind.LaunchPad))
             {
                 WarState.RemoveEffectsBySource(OpsService.SourceIdFor(rec));
-                ops.NotifySiteDestroyed(rec.Id, rec.Side == WarState.LocalSide
-                    ? "Satellite link lost, launch site offline"
-                    : "Enemy satellite link lost, their launch site is offline");
+                ops.NotifySiteDestroyed(rec.Id,
+                    "Satellite link lost, launch site offline",
+                    "Enemy satellite link lost, their launch site is offline");
                 continue;
             }
             if (satRuntimes.TryGetValue(rec.Side, out SatRuntime rt))
@@ -889,10 +889,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
                         ops.MarkDirtyAndSync();
                     }
                     activeSweeps.RemoveAt(i);
-                    if (!s.IsAi && s.Side == WarState.LocalSide)
-                        ops.BroadcastFeedback(s.Side, 0, null,
-                            // Not "the satellite left": a followed convoy can also drive out from under it.
-                            $"Our {(s.MoversOnly ? "GMTI track" : "orbital scan")} ended, the area is out of satellite coverage", isAi: false, HudTone.Caution);
+                    // Not "the satellite left": a followed convoy can also drive out from under it.
+                    if (!s.IsAi) TellSide(s.Side, $"Our {(s.MoversOnly ? "GMTI track" : "orbital scan")} ended, the area is out of satellite coverage");
                     continue;
                 }
             }
@@ -968,14 +966,20 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         KillSatellite(side, sat.Side, "ops:" + side + ":asat79", denialS, WarState.GameTime);
     }
 
+    /// <summary>Host: a setback every player of a side should hear of, here and on the joined machines.</summary>
+    private void TellSide(byte side, string sentence)
+    {
+        if (side == WarState.LocalSide) ops.BroadcastFeedback(side, 0, null, sentence, isAi: false, HudTone.Caution);
+        ops.TellJoined(side, HudTone.Caution, sentence);
+    }
+
     private void KillSatellite(byte attackerSide, byte enemySide, string sourceId, float denialS, float gameTime)
     {
         if (SpaceVisuals.Active != null) SpaceVisuals.Active.TriggerKillFlash(enemySide);
         OpsSiteRecord enemySat = FindSiteBySideAndKind(enemySide, WarOpsSiteKind.Satellite);
         if (enemySat != null && enemySat.Alive)
-            ops.NotifySiteDestroyed(enemySat.Id, enemySide == WarState.LocalSide // the attacker may be shown this too
-                ? $"ASAT hit. Our satellite is destroyed, no space recon for {(int)denialS}s"
-                : $"ASAT hit. Enemy satellite destroyed, no space recon for them for {(int)denialS}s");
+            ops.NotifySiteDestroyed(enemySat.Id, $"ASAT hit. Our satellite is destroyed, no space recon for {(int)denialS}s",
+                enemy: string.Empty); // the attacker reads the impact line below
 
         spaceDeniedUntilBySide[enemySide] = gameTime + denialS;
         sidesInOrbit.Remove(enemySide);

@@ -489,7 +489,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             {
                 if (ss.Unit == null || ss.Unit.disabled)
                 {
-                    HandleSiteDestroyed(ss, now, gameTime, null);
+                    HandleSiteDestroyed(ss, now, gameTime);
                     dirty = true;
                     continue;
                 }
@@ -626,11 +626,12 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         return unit != null;
     }
 
-    internal void NotifySiteDestroyed(int siteId, string customSentence = null)
+    /// <summary>Host: a site is gone, told in each side's own words. An empty sentence tells that side nothing.</summary>
+    internal void NotifySiteDestroyed(int siteId, string own = null, string enemy = null)
     {
         ServerSite ss = FindServerSite(siteId);
         if (ss == null || !ss.Record.Alive) return;
-        HandleSiteDestroyed(ss, Time.unscaledTime, WarState.GameTime, customSentence);
+        HandleSiteDestroyed(ss, Time.unscaledTime, WarState.GameTime, own, enemy);
         dirtyFlag = true;
     }
 
@@ -656,7 +657,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         return null;
     }
 
-    private void HandleSiteDestroyed(ServerSite ss, float now, float gameTime, string customSentence)
+    private void HandleSiteDestroyed(ServerSite ss, float now, float gameTime, string own = null, string enemy = null)
     {
         OpsSiteRecord rec = ss.Record;
         // What the guns have fired lands without them, and does there what it was sent for: that mission runs its time.
@@ -677,31 +678,28 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
         string label = OpsDefinitions.SiteLabel(rec.Kind);
         string zoneName = ResolveZoneName(rec.ZoneId);
-        string msg = !string.IsNullOrEmpty(customSentence)
-            ? customSentence
-            : (hadAction || removed > 0
-                ? $"{label} destroyed near {zoneName}, active OPS lost"
-                : $"{label} destroyed near {zoneName}");
+        bool cut = hadAction || removed > 0;
+        own ??= $"{label} destroyed near {zoneName}" + (cut ? ", active OPS lost" : string.Empty);
+        // The other side's loss is this player's success, and must not read as their own.
+        enemy ??= $"Enemy {label} destroyed near {zoneName}, its mission is broken off";
 
         // The owner of a FOB has just heard which truck they lost; a third line is only for a mission cut with it.
-        bool told = !hadAction && removed == 0 && ss.Base != null && ss.Base.Owner == LocalOwner();
-        if (!told && (rec.Side == WarState.LocalSide || hadAction || removed > 0))
+        ulong owner = ss.Base != null ? ss.Base.Owner : PlayerIdentity.None;
+        bool told = !cut && ss.Base != null && owner == LocalOwner();
+        bool hostile = WarState.LocalSide != 0 && rec.Side != WarState.LocalSide;
+        string shown = hostile ? enemy : own;
+        if (!told && shown.Length > 0 && (rec.Side == WarState.LocalSide || cut))
         {
-            // The other side's loss is this player's success, and must not read as their own.
-            bool hostile = WarState.LocalSide != 0 && rec.Side != WarState.LocalSide;
-            string shown = hostile && string.IsNullOrEmpty(customSentence)
-                ? $"Enemy {label} destroyed near {zoneName}, its mission is broken off"
-                : msg;
             WarState.RecordCausalFeedback(shown, gameTime);
             CommandOverlayState.TacticalLog.Radio(shown);
             if (!Application.isBatchMode) ChatterBus.Chime();
             if (HudBus.Bound) HudBus.Notice("support", hostile ? HudTone.Ready : HudTone.Warning, shown, null);
         }
-        bool tellOwner = (hadAction || removed > 0) && ss.Base != null; // the loss itself they know
-        if (tellOwner && ss.Base.Owner != LocalOwner()) NotifyOwner(ss.Base, HudTone.Warning, msg);
+        if (cut && ss.Base != null && owner != LocalOwner()) NotifyOwner(ss.Base, HudTone.Warning, own);
         byte lost = rec.Side;
-        TellJoined(s => s == lost || hadAction || removed > 0, HudTone.Warning, msg, tellOwner ? ss.Base.Owner : PlayerIdentity.None);
-        logger?.LogInfo("[Support.Ops] " + msg);
+        TellJoined(lost, HudTone.Warning, own, owner);
+        if (cut) TellJoined(s => s != lost, HudTone.Ready, enemy);
+        logger?.LogInfo("[Support.Ops] " + own);
     }
 
     private bool RebuildActiveJams(float gameTime)

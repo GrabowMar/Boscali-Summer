@@ -300,7 +300,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
             OpsService.TryFindSpawnSpot(drop.x, drop.z, out GlobalPosition spot, 40f, 30f))
         {
             GroundVehicle team = Spawner.i.SpawnVehicle(
-                teamDef.unitPrefab, spot, m.Heli.transform.rotation, Vector3.zero, m.OwnerHq,
+                teamDef.unitPrefab, OpsService.OnWheels(spot, teamDef), m.Heli.transform.rotation, Vector3.zero, m.OwnerHq,
                 TeamUniquePrefix + m.Side + "_" + (++serial), 1f, true, ops.SitePlayer(m.SiteId));
             if (team != null)
             {
