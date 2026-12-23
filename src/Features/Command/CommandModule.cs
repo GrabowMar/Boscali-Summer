@@ -30,6 +30,7 @@ internal sealed class CommandModule : FeatureModule
         typeof(ExclusionZoneCirclePatch),
         typeof(MfdScreenChromePatch),
         typeof(MfdSinglePanelPatch),
+        typeof(TargetMarkerHidePatch),
         typeof(MapControlsPanelGuardPatch),
         typeof(MapBoxIconClickGuardPatch),
         typeof(QuickMapCancelPatch),

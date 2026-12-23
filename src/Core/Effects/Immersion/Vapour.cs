@@ -143,6 +143,8 @@ internal sealed class Vapour
     private Transform boundDatum;
 
     private int frame;
+    private int tipSearchFrame;
+    private readonly List<Vector3> tipPoints = new List<Vector3>();
     private int activeCrafts;
     private int packedVertexCount;
     private int packedIndexCount;
@@ -414,8 +416,12 @@ internal sealed class Vapour
         craft.TipNow = VapourMath.Onset(craft.TipNow, candidate.Tip, dt, 0.12f, 0.22f);
         craft.SheetNow = VapourMath.Onset(craft.SheetNow, candidate.Sheet, dt, 0.10f, 0.18f);
         if (candidate.Distance < NearRebuildMeters) nearGeometry = true;
+        if (craft.TipNow < MinEmit && craft.SheetNow < MinEmit) return;
         if (!craft.AnchorsReady)
         {
+            // One wing search a frame: aircraft that start to condense together begin their trails a frame apart.
+            if (tipSearchFrame == frame) return;
+            tipSearchFrame = frame;
             craft.AnchorsReady = true;
             FindTips(plane, craft);
         }
@@ -874,7 +880,7 @@ internal sealed class Vapour
         }
     }
 
-    private static void FindTips(Aircraft a, Craft c)
+    private void FindTips(Aircraft a, Craft c)
     {
         Transform root = a.transform;
         float[] best = { 0.5f, 0.5f };
@@ -893,10 +899,23 @@ internal sealed class Vapour
                 Mesh mesh = mf.sharedMesh;
                 if (mesh == null || mf.GetComponentInParent<UnitPart>() != wing) continue;
                 Transform mt = mf.transform;
+                Matrix4x4 m = root.worldToLocalMatrix * mt.localToWorldMatrix;
+                Bounds b = mesh.bounds;
+                // The box holds every vertex, so one that ends inboard of both tips found so far cannot move either.
+                float x = m.MultiplyPoint3x4(b.center).x;
+                float wide = Mathf.Abs(m.m00) * b.extents.x + Mathf.Abs(m.m01) * b.extents.y + Mathf.Abs(m.m02) * b.extents.z + 0.01f;
+                if (wide - x <= best[0] && wide + x <= best[1]) continue;
+                if (mesh.isReadable) mesh.GetVertices(tipPoints);
+                else
+                {
+                    tipPoints.Clear();
+                    for (int k = 0; k < 8; k++)
+                        tipPoints.Add(b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1)));
+                }
                 for (int i = 0; i < 2; i++)
                 {
                     float side = i == 0 ? -1f : 1f;
-                    if (!Outer(mesh, mt, root, side, out Vector3 tip, out float reach) || reach <= best[i]) continue;
+                    if (!Outer(tipPoints, m, side, out Vector3 tip, out float reach) || reach <= best[i]) continue;
                     best[i] = reach;
                     c.TipPart[i] = wing.transform;
                     c.TipLocal[i] = wing.transform.InverseTransformPoint(mt.TransformPoint(tip));
@@ -905,25 +924,15 @@ internal sealed class Vapour
         }
     }
 
-    private static bool Outer(Mesh mesh, Transform mt, Transform root, float side, out Vector3 tip, out float reach)
+    private static bool Outer(List<Vector3> pts, Matrix4x4 m, float side, out Vector3 tip, out float reach)
     {
         tip = Vector3.zero;
         reach = 0f;
-        Vector3[] pts;
-        if (mesh.isReadable) pts = mesh.vertices;
-        else
-        {
-            Bounds b = mesh.bounds;
-            pts = new Vector3[8];
-            for (int k = 0; k < 8; k++)
-                pts[k] = b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
-        }
-        if (pts.Length == 0) return false;
-        Matrix4x4 m = root.worldToLocalMatrix * mt.localToWorldMatrix;
+        if (pts.Count == 0) return false;
         float max = float.MinValue;
-        for (int k = 0; k < pts.Length; k++) max = Mathf.Max(max, m.MultiplyPoint3x4(pts[k]).x * side);
+        for (int k = 0; k < pts.Count; k++) max = Mathf.Max(max, m.MultiplyPoint3x4(pts[k]).x * side);
         float aft = float.MaxValue;
-        for (int k = 0; k < pts.Length; k++)
+        for (int k = 0; k < pts.Count; k++)
         {
             Vector3 p = m.MultiplyPoint3x4(pts[k]);
             if (p.x * side < max - 0.25f || p.z >= aft) continue;
@@ -1171,6 +1180,7 @@ internal sealed class Vapour
         craftGone.Clear();
         trailGone.Clear();
         frame = 0;
+        tipSearchFrame = 0;
         activeCrafts = 0;
         PeakCone = 0f;
         PeakTip = 0f;

@@ -172,8 +172,10 @@ internal static class GroundGlide
         float interval = GroundGlidePolicy.IntervalSeconds(playerMeters);
         g.LastAt = now;
         g.From = pos;
-        g.NextAt = now + interval;
         interval += Time.smoothDeltaTime * 0.5f; // the next step lands on the first frame past NextAt
+        // Counted from this glider's own slot, not from this frame: gliders stepped on one frame would stay
+        // together for good, until a few frames carried them all.
+        g.NextAt = now + interval - Mathf.Repeat(now - g.NextAt, interval);
 
         if (g.BlockedSince > 0f && FastMath.OutOfRange(pos, g.BlockedAt, FreeAfterM)) g.BlockedSince = 0f;
         // Nobody is near enough to see it: what it cannot get round, it drives through.

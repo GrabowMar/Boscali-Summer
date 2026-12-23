@@ -53,10 +53,13 @@ internal static class MapSymbology
         Symbol symbol = Prepare(icon);
         if (symbol == NotApplicable) return;
         if (relief) return;
-        Fit(icon, SceneSingleton<DynamicMap>.i != null &&
-            SceneSingleton<DynamicMap>.i.selectedIcons.Contains(icon), out _);
+        Fit(icon, InSelection(icon, SceneSingleton<DynamicMap>.i), out _);
         Sync(icon);
     }
+
+    // The game puts an icon in the list only after flagging it, so an unflagged one need not be searched for.
+    private static bool InSelection(UnitMapIcon icon, DynamicMap map) =>
+        map != null && icon.isSelected && map.selectedIcons.Contains(icon);
 
     // unit: the glyph's scale per unit of Overview(), so a zoom can regrow it without measuring (zero if left as is).
     internal static bool Fit(UnitMapIcon icon, bool selected, out Vector3 unit)
@@ -139,7 +142,7 @@ internal static class MapSymbology
             }
         }
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        bool selected = symbol.IsSelected || (map != null && map.selectedIcons.Contains(icon));
+        bool selected = symbol.IsSelected || InSelection(icon, map);
         if (symbol.Halo != null && symbol.Halo.enabled != selected) symbol.Halo.enabled = selected;
         if (symbol.HeadingTick != null && symbol.TickRect != null)
         {

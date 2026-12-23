@@ -48,7 +48,22 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
     private string problem;
 
     public static GamemodeRuntime Active { get; private set; }
-    public static GameModeKind Kind => GamemodeRules.DetectMode(MissionManager.CurrentMission?.missionSettings?.description);
+    private static string kindSource;
+    private static GameModeKind cachedKind;
+    // Asked several times a frame and on every part hit: the description is split only when it is another string.
+    public static GameModeKind Kind
+    {
+        get
+        {
+            string description = MissionManager.CurrentMission?.missionSettings?.description;
+            if (!ReferenceEquals(description, kindSource))
+            {
+                cachedKind = GamemodeRules.DetectMode(description);
+                kindSource = description;
+            }
+            return cachedKind;
+        }
+    }
     public static bool Competitive => Kind == GameModeKind.Fuzzball || Kind == GameModeKind.Heavyweight;
     public static bool CanFly => !Competitive || Active != null && Active.match?.Phase == GamemodePhase.Running;
     public GamemodeStatus Current { get; private set; }

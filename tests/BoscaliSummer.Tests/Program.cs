@@ -83,6 +83,7 @@ internal static class Program
         AirfieldLookTests.Run();
         WarNoticeTests.Run();
         QuickMapTests.Run();
+        RoadIndexTests.Run();
         return TestRunner.Summary();
     }
 }

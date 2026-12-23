@@ -26,6 +26,48 @@ internal static class QuickMapCancelPatch
     }
 }
 
+// Each selected unit's marker hides itself behind a later one. The game finds its own place with a closure and then walks
+// every marker, reading positions past the answer; all of one box selection's markers do this in the same frame.
+[HarmonyPatch(typeof(TargetMarker), nameof(TargetMarker.DynamicHide))]
+internal static class TargetMarkerHidePatch
+{
+    private static bool Prefix(TargetMarker __instance, bool __runOriginal)
+    {
+        if (!__runOriginal) return false;
+        try
+        {
+            if (!SceneSingleton<MapOptions>.i.showTargetInfo || !DynamicMap.mapMaximized)
+            {
+                __instance.Show(false);
+                return false;
+            }
+            if (!__instance.infoName.enabled) __instance.Show(true);
+            var markers = SceneSingleton<DynamicMap>.i.mapMarkers;
+            if (markers.Count <= 1) return false;
+            int own = -1;
+            for (int i = 0; i < markers.Count && own < 0; i++)
+                if (markers[i] == __instance) own = i;
+            Vector3 here = __instance.transform.position;
+            bool covered = false;
+            // Only a later target marker can cover this one, so the first that does settles it.
+            for (int i = own + 1; i < markers.Count && !covered; i++)
+            {
+                MapMarker other = markers[i];
+                covered = other != null && other != __instance && other is TargetMarker &&
+                    Vector3.Distance(here, other.transform.position) < 80f;
+            }
+            if (covered) __instance.Mask();
+            else __instance.Show(true);
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Command.TargetMarkerHide", e);
+            return true;
+        }
+    }
+}
+
 [HarmonyPatch(typeof(DynamicMap), "MapControls")]
 internal static class MapControlsPanelGuardPatch
 {

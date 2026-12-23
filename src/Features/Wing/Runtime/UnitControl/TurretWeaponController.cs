@@ -652,14 +652,6 @@ internal sealed class TurretWeaponController
             ? new Vector3(input.AimDirX, input.AimDirY, input.AimDirZ).normalized
             : unit.transform.forward;
 
-        // SPAAG 15-degree proximity-fuse soft-assist when aiming AA guns without a hard lock
-        Unit fireTarget = lockedTarget;
-        if (fireTarget == null && group.Category == WeaponGroupCategory.Autocannon &&
-            leadStation.WeaponInfo.effectiveness.antiAir > 0f)
-        {
-            fireTarget = FindSpaagProximityAssistTarget(unit, aimRayDir, leadStation.WeaponInfo.targetRequirements.maxRange);
-        }
-
         st.LastLockedTarget = lockedTarget;
 
         // Determine aim point & solve ballistic drop/lead (FC target stays active after closing map with [B] until Cancel!)
@@ -765,17 +757,6 @@ internal sealed class TurretWeaponController
         float leadRange = st.HasLastSolution && st.LastSolution.RangeMeters > 10f
             ? Mathf.Clamp(st.LastSolution.RangeMeters, 25f, 45000f)
             : Mathf.Clamp((targetPointWorld - muzzlePos).magnitude, 25f, 45000f);
-
-        // Soft target fallback for guided missiles/drones when the player aims directly at a hostile unit without pressing Select
-        if (fireTarget == null && !leadStation.WeaponInfo.gun && !leadStation.WeaponInfo.energy)
-        {
-            fireTarget = FindMissileSoftLockTarget(
-                unit,
-                aimRayDir,
-                usingFireControl,
-                targetPointWorld,
-                leadStation.WeaponInfo.targetRequirements.maxRange);
-        }
 
         int totalStations = group.StationIndices.Length;
         int blockedCount = 0;
@@ -900,6 +881,26 @@ internal sealed class TurretWeaponController
             input.RippleFire || group.RippleIntervalSeconds > 0f,
             stNum => IsStationReadyToFire(unit, st, stNum),
             scratchFireStations);
+        if (fireCount <= 0) return;
+
+        // Who the shot is for, looked up only now that something fires: both searches walk every tracked unit.
+        Unit fireTarget = lockedTarget;
+        // SPAAG 15-degree proximity-fuse soft-assist when aiming AA guns without a hard lock
+        if (fireTarget == null && group.Category == WeaponGroupCategory.Autocannon &&
+            leadStation.WeaponInfo.effectiveness.antiAir > 0f)
+        {
+            fireTarget = FindSpaagProximityAssistTarget(unit, aimRayDir, leadStation.WeaponInfo.targetRequirements.maxRange);
+        }
+        // Soft target fallback for guided missiles/drones when the player aims directly at a hostile unit without pressing Select
+        if (fireTarget == null && !leadStation.WeaponInfo.gun && !leadStation.WeaponInfo.energy)
+        {
+            fireTarget = FindMissileSoftLockTarget(
+                unit,
+                aimRayDir,
+                usingFireControl,
+                targetPointWorld,
+                leadStation.WeaponInfo.targetRequirements.maxRange);
+        }
 
         for (int i = 0; i < fireCount; i++)
         {

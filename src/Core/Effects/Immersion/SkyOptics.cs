@@ -17,6 +17,8 @@ internal sealed class SkyOptics
         public float Level;
     }
 
+    // Baked once per session: some 370,000 pixels of maths that never change.
+    private static Texture2D haloTex, dogTex, bowTex, gloryTex, meteorTex;
     private Glyph halo, dogLeft, dogRight, bow, glory, meteor;
     private float nextMeteor = 20f, meteorAge = -1f;
     private Vector3 meteorDir, meteorMotion;
@@ -129,29 +131,35 @@ internal sealed class SkyOptics
     {
         Material glow = GlowFx.Glow;
         if (glow == null) return false;
+        if (haloTex == null) BakeTextures();
+        halo = Make(glow, "Halo", haloTex);
+        dogLeft = Make(glow, "SundogL", dogTex);
+        dogRight = Make(glow, "SundogR", dogTex);
+        bow = Make(glow, "Rainbow", bowTex);
+        glory = Make(glow, "Glory", gloryTex);
+        meteor = Make(glow, "Meteor", meteorTex);
+        return true;
+    }
+
+    private static void BakeTextures()
+    {
+        float Tan(float degrees) => Mathf.Tan(degrees * Mathf.Deg2Rad);
         const float Tan25 = .4663f;
-        halo = Make(glow, "Halo", 256, (u, v) => Ring(u, v, Mathf.Tan(22f * Mathf.Deg2Rad) / Tan25, .035f, true, .75f));
-        Texture2D dog = Bake("Sundog", 128, Sundog);
-        dogLeft = Make(glow, "SundogL", dog);
-        dogRight = Make(glow, "SundogR", dog);
-        float tan55 = Mathf.Tan(55f * Mathf.Deg2Rad);
-        bow = Make(glow, "Rainbow", 512, (u, v) =>
-            Add(Ring(u, v, Mathf.Tan(42f * Mathf.Deg2Rad) / tan55, .03f, false, .9f),
-                Ring(u, v, Mathf.Tan(51f * Mathf.Deg2Rad) / tan55, .045f, true, .3f),
-                Inside(u, v, Mathf.Tan(40f * Mathf.Deg2Rad) / tan55, .07f)));
-        glory = Make(glow, "Glory", 128, (u, v) =>
+        float halo22 = Tan(22f) / Tan25, tan55 = Tan(55f);
+        float bow40 = Tan(40f) / tan55, bow42 = Tan(42f) / tan55, bow51 = Tan(51f) / tan55;
+        haloTex = Bake("Halo", 256, (u, v) => Ring(u, v, halo22, .035f, true, .75f));
+        dogTex = Bake("Sundog", 128, Sundog);
+        bowTex = Bake("Rainbow", 512, (u, v) =>
+            Add(Ring(u, v, bow42, .03f, false, .9f), Ring(u, v, bow51, .045f, true, .3f), Inside(u, v, bow40, .07f)));
+        gloryTex = Bake("Glory", 128, (u, v) =>
             Add(Ring(u, v, .42f, .07f, true, .7f), Ring(u, v, .72f, .07f, true, .45f), Inside(u, v, .2f, .25f)));
-        meteor = Make(glow, "Meteor", Bake("Meteor", 64, (u, v) =>
+        meteorTex = Bake("Meteor", 64, (u, v) =>
         {
             float across = Mathf.Exp(-v * v * 30f), along = Mathf.Clamp01((u + 1f) * .5f);
             float a = across * along * along * (u > .9f ? Mathf.InverseLerp(1f, .9f, u) : 1f);
             return new Color(1f, .97f, .9f, a);
-        }));
-        return true;
+        });
     }
-
-    private static Glyph Make(Material glow, string name, int size, System.Func<float, float, Color> pixel) =>
-        Make(glow, name, Bake(name, size, pixel));
 
     private static Glyph Make(Material glow, string name, Texture2D tex)
     {
@@ -214,23 +222,19 @@ internal sealed class SkyOptics
     {
         nextMeteor = 20f;
         meteorAge = -1f;
-        var textures = new System.Collections.Generic.HashSet<Texture>();
-        ReleaseGlyph(halo, textures);
-        ReleaseGlyph(dogLeft, textures);
-        ReleaseGlyph(dogRight, textures);
-        ReleaseGlyph(bow, textures);
-        ReleaseGlyph(glory, textures);
-        ReleaseGlyph(meteor, textures);
-        foreach (Texture t in textures) Object.Destroy(t);
+        ReleaseGlyph(halo);
+        ReleaseGlyph(dogLeft);
+        ReleaseGlyph(dogRight);
+        ReleaseGlyph(bow);
+        ReleaseGlyph(glory);
+        ReleaseGlyph(meteor);
         halo = dogLeft = dogRight = bow = glory = meteor = null;
     }
 
-    private static void ReleaseGlyph(Glyph g, System.Collections.Generic.HashSet<Texture> textures)
+    private static void ReleaseGlyph(Glyph g)
     {
         if (g == null) return;
         if (g.Go != null) Object.Destroy(g.Go);
-        if (g.Mat == null) return;
-        if (g.Mat.mainTexture != null) textures.Add(g.Mat.mainTexture);
-        Object.Destroy(g.Mat);
+        if (g.Mat != null) Object.Destroy(g.Mat);
     }
 }

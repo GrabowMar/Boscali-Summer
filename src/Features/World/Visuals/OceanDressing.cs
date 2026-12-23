@@ -603,6 +603,13 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         int sweep = Mathf.Min(FoamSweepCells, cellCount);
         float chop = SeaState.Steepness(seaWind);
         float revisit = step * ((float)cellCount / Mathf.Max(sweep, 1));
+        // The whitecap level caps the breaker source: in a sea this light no cell can pass the 0.001 floor below,
+        // so only the cursor moves on.
+        if (OceanFoamMath.WhitecapLevel(seaWind) <= 0.001f)
+        {
+            foamCursor = (foamCursor + sweep) % cellCount;
+            sweep = 0;
+        }
         for (int n = 0; n < sweep; n++)
         {
             int index = foamCursor;
