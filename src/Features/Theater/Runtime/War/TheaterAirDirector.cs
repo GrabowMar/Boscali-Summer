@@ -2154,7 +2154,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
     }
 
     private static int AssaultStock(FactionHQ hq, AircraftDefinition def, bool playerOrdered) =>
-        def == null || hq.restrictedAircraft.Contains(def.jsonKey) ? 0 : GetSpendableSupply(hq, def, playerOrdered);
+        def == null || hq.restrictedAircraft.Contains(def.jsonKey) ? 0
+            : Math.Max(0, GetSpendableSupply(hq, def, playerOrdered) - AirAssaultController.Instance.QueuedWarAirframes(hq, def));
 
     private static int GetSpendableSupply(FactionHQ hq, AircraftDefinition def, bool playerOrdered)
     {

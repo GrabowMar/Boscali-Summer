@@ -181,6 +181,15 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     internal AircraftDefinition WarTransport => ResolveWarHeliDefinition();
     internal AircraftDefinition WarGunship => ResolveWarGunshipDefinition();
 
+    /// <summary>Ships still waiting to spawn: they are taken from stock only then.</summary>
+    internal int QueuedWarAirframes(FactionHQ hq, AircraftDefinition def)
+    {
+        int queued = 0;
+        foreach (PendingWarAssaultSpawn p in pendingWarAssaultSpawns)
+            if (p.OwnerHq == hq && p.Definition == def) queued++;
+        return queued;
+    }
+
     /// <summary>
     /// Server-side War Spine air assault: launches a cohesive multi-ship transport + gunship escort wave
     /// instead of a lone unescorted helicopter.
