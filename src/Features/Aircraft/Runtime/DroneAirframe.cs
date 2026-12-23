@@ -285,7 +285,8 @@ internal sealed class DroneAirframe : MonoBehaviour
         // Missile and its network transform stay enabled, since re-enabling Missile resets its fins and hitpoints;
         // DroneParkedMissilePatch stops it flying instead.
         foreach (Behaviour part in missile.GetComponents<Behaviour>())
-            if (part.enabled && part is not NetworkBehaviour && part is not NetworkIdentity && part is not MissileSeeker)
+            if (part.enabled && part is not NetworkBehaviour && part is not NetworkIdentity && part is not MissileSeeker &&
+                part is not KestrelDrone) // its Update only feeds the HUD line
             {
                 part.enabled = false;
                 paused.Add(part);
@@ -346,12 +347,16 @@ internal sealed class DroneAirframe : MonoBehaviour
         missile.rb.angularVelocity = Vector3.zero;
     }
 
-    // Host, each physics step: the parked missile goes where its airframe goes, so its track and link range follow.
+    // Host, each physics step: the parked missile goes where its airframe goes, so its track and link range follow,
+    // and its passive systems keep running.
     internal static void FollowAll()
     {
         foreach (DroneAirframe frame in All)
-            if (frame != null && frame.parked && frame.Missile != null && frame.Aircraft != null && frame.Aircraft.rb != null)
-                Follow(frame.Missile, frame.Aircraft.rb);
+        {
+            if (frame == null || !frame.parked || frame.Missile == null || frame.Aircraft == null || frame.Aircraft.rb == null) continue;
+            Follow(frame.Missile, frame.Aircraft.rb);
+            if (VanguardRegistry.TryGet(frame.Missile, out VanguardFlight flight)) flight.TickParked();
+        }
     }
 
     // The airframe went down with the drone in it: the drone goes off armed where it fell, as a piloted drone flown
@@ -727,7 +732,9 @@ internal sealed class DroneAirframeService : MonoBehaviour, ISceneService
 
     private void FixedUpdate()
     {
-        if (GameAccess.IsServer()) DroneAirframe.FollowAll();
+        if (!GameAccess.IsServer()) return;
+        try { DroneAirframe.FollowAll(); }
+        catch (Exception e) { PatchGuard.Report("DroneAirframe.FollowAll", e); }
     }
 
     public void ResetForScene()

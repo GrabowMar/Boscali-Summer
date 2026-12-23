@@ -360,12 +360,15 @@ internal sealed class KestrelDrone : MonoBehaviour
     }
 
     // Piloted MQ-14 Saker keeps optical spotting + ref-counted laser designation ACTIVE, supports Orbit Hold, and fires 4x Wasp.
-    public void TickPiloted()
+    // Flown as an airframe (parked), it only spots and lases: the airframe does the flying and firing.
+    public void TickPiloted(bool parked = false)
     {
         if (!configured || !missile.IsServer || missile.disabled) return;
         if (missile.timeSinceSpawn >= KestrelProfile.HardCap) { Remove(); return; }
+        // Plan does not run under a pilot, so keep the HUD countdown moving.
+        if (Phase == KestrelPhase.Station) StationLeft = KestrelProfile.StationLeft(Phase, Time.time - enteredOrbit, missile.timeSinceSpawn);
 
-        if (orbitHold && Time.time >= nextPlan)
+        if (!parked && orbitHold && Time.time >= nextPlan)
         {
             nextPlan = Time.time + PlanSeconds;
             FlyOrbitHold(missile.GlobalPosition());
@@ -381,7 +384,7 @@ internal sealed class KestrelDrone : MonoBehaviour
         if (chosen != null && CanLase(chosen, missile.transform.position, aroundSelf: true))
             SetLased(chosen);
 
-        if (trigger == DroneWeapon.Guided && ammoLeft > 0)
+        if (!parked && trigger == DroneWeapon.Guided && ammoLeft > 0)
         {
             Unit fireTarget = chosen != null && GroundHostile(chosen) ? chosen : Lased;
             if (fireTarget != null && GroundHostile(fireTarget))
@@ -672,14 +675,16 @@ internal sealed class KestrelDrone : MonoBehaviour
         if (missile == null || missile.disabled || Time.unscaledTime < nextHud) return;
         nextHud = Time.unscaledTime + HudSeconds;
         if (missile.persistentID.Id == 0 || !GameManager.GetLocalAircraft(out Aircraft me) || me == null || missile.owner != me) return;
-        if (hudDetail == null || hudSpotted != Spotted || hudAmmo != ammoLeft || !ReferenceEquals(hudLased, Lased))
+        // Flown as an airframe, its weapon panel counts the rounds; ammoLeft is only settled on the way back.
+        int ammo = DroneAirframe.FrameOf(missile) != null ? -1 : ammoLeft;
+        if (hudDetail == null || hudSpotted != Spotted || hudAmmo != ammo || !ReferenceEquals(hudLased, Lased))
         {
             hudSpotted = Spotted;
-            hudAmmo = ammoLeft;
+            hudAmmo = ammo;
             hudLased = Lased;
             hudDetail = Lased != null && Lased.definition != null
-                ? "WASP " + ammoLeft + "  LASE " + Lased.definition.unitName.ToUpperInvariant()
-                : KestrelProfile.HudDetail(Spotted, null, ammoLeft);
+                ? (ammo >= 0 ? "WASP " + ammo + "  " : "") + "LASE " + Lased.definition.unitName.ToUpperInvariant()
+                : KestrelProfile.HudDetail(Spotted, null, ammo);
         }
         KestrelHud.Show(hudKey ??= missile.persistentID.Id.ToString(), Phase, StationLeft, hudDetail);
     }

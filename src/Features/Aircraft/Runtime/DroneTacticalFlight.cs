@@ -627,10 +627,12 @@ internal sealed partial class VanguardFlight
         if (flareBursts <= 0) return;
         float now = Time.timeSinceLevelLoad;
         if (now - lastFlarePop < RemoraArcher.FlareInterval) return;
-        if (!FlareThreat(missile) && !FlareThreat(launcher)) return;
+        Aircraft frame = DroneAirframe.FrameOf(missile); // flown as an airframe, threats lock that, not the drone
+        if (!FlareThreat(missile) && !FlareThreat(frame) && !FlareThreat(launcher)) return;
         flareBursts--;
         lastFlarePop = now;
         DropIrAround(missile);
+        DropIrAround(frame);
         DropIrAround(launcher);
         PublishArcher();
     }
@@ -640,12 +642,13 @@ internal sealed partial class VanguardFlight
         if (manta || jamBursts <= 0) return;
         float now = Time.timeSinceLevelLoad;
         if (now - lastJam < RemoraArcher.JamInterval) return;
-        if (!JamThreat(missile, now) && !JamThreat(launcher, now)) return;
+        Aircraft frame = DroneAirframe.FrameOf(missile);
+        if (!JamThreat(missile, now) && !JamThreat(frame, now) && !JamThreat(launcher, now)) return;
         jamBursts--;
         lastJam = now;
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < 3; pass++)
         {
-            ThreatScan.Inbound(pass == 0 ? (Unit)missile : launcher, inbound);
+            ThreatScan.Inbound(pass == 0 ? (Unit)missile : pass == 1 ? frame : launcher, inbound);
             for (int i = 0; i < inbound.Count; i++)
             {
                 Missile threat = inbound[i];
