@@ -6,9 +6,8 @@ internal static class QuickMapMath
 {
     public const float MinZoom = 0.50f, MaxZoom = 4.00f, DefaultZoom = 1.15f;
     public const float ZoomFactor = 1.20f;
-    public const float OpenSeconds = 0.11f, CloseSeconds = 0.08f;
+    public const float OpenSeconds = 0.11f;
     public const float DecenterShare = 0.18f;
-    public const float CornerLookAheadMetres = 4000f;
     public const float NorthTickPx = 9f, NorthLabelInsetPx = 28f;
 
     private const float MetresPerNm = 1852f;
@@ -97,39 +96,6 @@ internal static class QuickMapMath
         float deg = MathF.Atan2(dx, dz) * (180f / MathF.PI);
         int rounded = (int)MathF.Round(deg);
         return ((rounded % 360) + 360) % 360;
-    }
-
-    // Clip the bearing from ownship, which sits below centre in heading-up mode. The inboard
-    // rail leaves the north tick, corner labels and frame clear even for a fix directly north.
-    public static bool TryNavigationCue(float sidePx, float pxPerMetre, bool northUp, float headingDeg,
-        float eastM, float northM, out float x, out float y, out bool pinned)
-    {
-        x = y = 0f;
-        pinned = false;
-        if (!ValidPositive(sidePx) || sidePx < 240f || !ValidPositive(pxPerMetre) ||
-            !float.IsFinite(headingDeg) || !float.IsFinite(eastM) || !float.IsFinite(northM)) return false;
-
-        float radians = northUp ? 0f : headingDeg * (MathF.PI / 180f);
-        float sin = MathF.Sin(radians), cos = MathF.Cos(radians);
-        float dx = (eastM * cos - northM * sin) * pxPerMetre;
-        float dy = (eastM * sin + northM * cos) * pxPerMetre;
-        if (!float.IsFinite(dx) || !float.IsFinite(dy) || dx * dx + dy * dy < 22f * 22f) return false;
-
-        float ownY = northUp ? 0f : -sidePx * DecenterShare;
-        float limit = sidePx * 0.5f - 52f;
-        float fraction = MathF.Max(MathF.Abs(dx) / limit, MathF.Abs(dy) / (dy > 0f ? limit - ownY : limit + ownY));
-        pinned = fraction > 1f;
-        float scale = pinned ? 1f / fraction : 1f;
-        x = dx * scale;
-        y = ownY + dy * scale;
-        return true;
-    }
-
-    public static string FormatRingStep(float stepMetres, bool imperial)
-    {
-        if (!ValidPositive(stepMetres)) return "";
-        if (imperial) return ((int)MathF.Round(stepMetres / MetresPerNm)) + " NM";
-        return ((int)MathF.Round(stepMetres / 1000f)) + " KM";
     }
 
     public static string FormatRange(float metres, bool imperial)

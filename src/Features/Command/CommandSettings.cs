@@ -182,23 +182,23 @@ internal sealed class CommandSettings
         MapBoxSide = s.Entry("MapBoxSide", Domain.MapBoxSide.All,
             "Expanded map: which contacts a selection box picks up: All, Hostile or Friendly. The BOX tool on the map corner cycles it.");
 
-        QuickMapSize = s.ClientLevel("QuickMapSize", 0.70f,
-            "Quick map size as a share of screen height while holding MapHoldKey.",
+        QuickMapSize = s.ClientLevel("QuickMapSize", 0.85f,
+            "Size of the square quick map as a share of screen height.",
             0.50f, 0.90f, 0.04f, MfdStrings.Settings.QuickMapSize,
-            "Quick map size as a share of screen height while holding MAP HOLD KEY.",
+            "Size of the square quick map as a share of screen height.",
             SettingsTab.Map, "QUICK MAP", v => AvNum.Percent(v), ringGroup: "quick");
         QuickMapOpacity = s.ClientLevel("QuickMapOpacity", 0.58f,
-            "Terrain and backdrop readability of the quick map while held.",
+            "How solid the quick map picture is; lower values show more of the world behind it.",
             0.20f, 0.90f, 0.05f, MfdStrings.Settings.QuickMapOpacity,
-            "Terrain and backdrop readability of the quick map while held.",
+            "How solid the quick map picture is; lower values show more of the world behind it.",
             SettingsTab.Map, "QUICK MAP", v => AvNum.Percent(v), ringGroup: "quick");
-        QuickMapNorthUp = s.ClientToggle("QuickMapNorthUp", false,
-            "Start quick map North-Up instead of Heading-Up. N also toggles it while held.",
-            MfdStrings.Settings.QuickMapNorthUp, "Start quick map North-Up instead of Heading-Up. N also toggles it while held.",
+        QuickMapNorthUp = s.ClientToggle("QuickMapNorthUp", true,
+            "North stays up on the quick map; off turns it so your heading is up. N switches it and it is remembered.",
+            MfdStrings.Settings.QuickMapNorthUp, "North stays up on the quick map. Off turns it so your heading is up. N switches it and it is remembered.",
             SettingsTab.Map, "QUICK MAP");
         QuickMapOverlays = s.ClientToggle("QuickMapOverlays", true,
-            "Show airbases, front lines, camera view and navigation cues on the quick map.",
-            MfdStrings.Settings.QuickMapOverlays, "Show airbases, front lines and the camera sector. Follow your landing zone (LZ), range mark (MRK) or return field (RTB).",
+            "Show airfields, front lines, the camera view and the cue to your landing zone, range mark or return field.",
+            MfdStrings.Settings.QuickMapOverlays, "Show airfields, front lines, the camera view and the cue to your landing zone, range mark or return field.",
             SettingsTab.Map, "QUICK MAP");
 
         TerrainGhost = s.ClientLevel("TerrainGhost", 0f,
@@ -206,6 +206,16 @@ internal sealed class CommandSettings
             0f, 1f, 0.05f, MfdStrings.Settings.TerrainGhost,
             "Trace terrain and coasts. High ground uses the caution color. Set to 0% to hide the grid.",
             SettingsTab.Hud, "TERRAIN", v => AvNum.Percent(v));
+
+        // The quick map got fields either side and a bigger square: move players who never chose a size off the old one.
+        ConfigEntry<int> quickMapDefaults = s.Entry("QuickMapDefaults", 0,
+            "Internal marker, leave as it is: 1 once a config with the old quick map size has been given the new default.",
+            new AcceptableValueRange<int>(0, 1));
+        if (quickMapDefaults.Value < 1)
+        {
+            if (Mathf.Approximately(QuickMapSize.Value, .70f)) QuickMapSize.Value = .85f;
+            quickMapDefaults.Value = 1;
+        }
 
         ConfigEntry<int> quietDefaults = s.Entry("QuietVisorDefaults", 0,
             "Internal marker, leave as it is: 1 once a config saved before 0.2.5 has had TerrainGhost set back to its off default.",
@@ -234,8 +244,8 @@ internal sealed class CommandSettings
             "Apply TGT quick-slot 3 while flying. None disables the shortcut.",
             MfdStrings.Settings.TgtPreset3, "Applies TGT quick slot 3.", onPrompt: false);
         MapHoldKey = s.Key("MapHoldKey", KeyCode.V,
-            "Hold while flying to enlarge a translucent tactical quick map over the cockpit (scroll or +/- to zoom, N to toggle North-Up). None disables the key.",
-            MfdStrings.Settings.MapHoldKey, "Hold to enlarge the quick map in flight. Scroll or +/- zooms, N toggles North-Up.", onPrompt: false);
+            "Quick map: tap to open or close it, hold to show it only while the key is down. Click selects, drag moves, the wheel zooms. None disables the key.",
+            MfdStrings.Settings.MapHoldKey, "Tap to open or close the quick map. Hold to show it only while the key is down.", onPrompt: false);
 
         TargetWeaponOnly = s.Toggle("TargetWeaponOnly", false,
             "Show only targets suitable for the selected weapon in the TGT acquisition browser.");

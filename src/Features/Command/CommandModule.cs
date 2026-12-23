@@ -32,6 +32,7 @@ internal sealed class CommandModule : FeatureModule
         typeof(MfdSinglePanelPatch),
         typeof(MapControlsPanelGuardPatch),
         typeof(MapBoxIconClickGuardPatch),
+        typeof(QuickMapCancelPatch),
         typeof(MapCursorPanelGuardPatch),
         typeof(AirbaseIconClickGuardPatch),
         typeof(DynamicMapJumpCameraGuardPatch),

@@ -218,7 +218,7 @@ internal static class MfdReliefAirbaseIconPatch
     {
         try
         {
-            mapMaximized |= MapHoldKey.ShowOverlays;
+            mapMaximized |= MapHoldKey.ShowAirfields;
         }
         catch (Exception e)
         {
@@ -232,7 +232,7 @@ internal static class MfdReliefAirbaseIconPatch
         try
         {
             if (__instance == null) return;
-            if (!DynamicMap.mapMaximized && MapHoldKey.ShowOverlays &&
+            if (!DynamicMap.mapMaximized && MapHoldKey.ShowAirfields &&
                 SceneSingleton<MapOptions>.i != null && SceneSingleton<MapOptions>.i.showAirbaseIcon)
             {
                 if (__instance.iconImage != null && !__instance.iconImage.enabled) __instance.iconImage.enabled = true;

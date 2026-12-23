@@ -78,6 +78,7 @@ internal static class Program
         StrOrdersTests.Run();
         StrMapTests.Run();
         AirfieldLookTests.Run();
+        QuickMapTests.Run();
         return TestRunner.Summary();
     }
 }
