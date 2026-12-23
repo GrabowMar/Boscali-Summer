@@ -36,9 +36,10 @@ internal static class UrbanDefensePatch
 [HarmonyPatch]
 internal static class SiegeFloorPatch
 {
-    private static readonly Dictionary<int, float> floorLogAt = new Dictionary<int, float>();
+    private const float StallQuietS = 60f;
+    private static readonly Dictionary<int, float> floorHeldAt = new Dictionary<int, float>();
 
-    internal static void Reset() => floorLogAt.Clear();
+    internal static void Reset() => floorHeldAt.Clear();
 
     private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.CaptureApplyChange;
     private static bool Prepare() => TargetMethod() != null;
@@ -64,9 +65,11 @@ internal static class SiegeFloorPatch
             if (change == original) return;
             int key = airbase.GetInstanceID();
             float now = Time.unscaledTime;
-            if (floorLogAt.TryGetValue(key, out float nextAllowed) && now < nextAllowed) return;
-            if (floorLogAt.Count >= 64) floorLogAt.Clear();
-            floorLogAt[key] = now + 30f;
+            // Once per stall: every held tick renews it, so only a minute without one makes it news again.
+            bool known = floorHeldAt.TryGetValue(key, out float heldAt) && now - heldAt < StallQuietS;
+            if (floorHeldAt.Count >= 64) floorHeldAt.Clear();
+            floorHeldAt[key] = now;
+            if (known) return;
             string stronghold = !string.IsNullOrEmpty(airbase.NetworknetworkUniqueName)
                 ? airbase.NetworknetworkUniqueName
                 : airbase.name;
