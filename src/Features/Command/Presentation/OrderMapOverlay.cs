@@ -118,9 +118,12 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
             if (owner == null || map == null || !(map.mapDisplayFactor > 0f)) return;
             float px = 1f / Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
             toInk = transform.worldToLocalMatrix * map.mapImage.transform.localToWorldMatrix;
+            // Twice over: the stopped ones last, or the lines of the rest of a column bury them.
+            for (int pass = 0; pass < 2; pass++)
             for (int i = 0; i < owner.count; i++)
             {
                 var route = owner.routes[i];
+                if (route.Stuck != (pass == 1)) continue;
                 if (!Project(route.X, route.Z, out Vector2 from) || !Project(route.ToX, route.ToZ, out Vector2 to)) continue;
                 Color ink = (route.Stuck ? AvTheme.RailCaution : AvTheme.RailInfo).WithAlpha(.9f);
                 Vector2 way = to - from;
