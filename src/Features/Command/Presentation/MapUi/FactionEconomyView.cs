@@ -437,16 +437,16 @@ internal static class FactionEconomyUi
                 econ.IntactFactories > 0 ? AvState.Ready : AvState.Caution);
             SetKv(industryRows[1], econ.DamagedFactories.ToString(CultureInfo.InvariantCulture),
                 econ.DamagedFactories > 0 ? AvState.Caution : AvState.Inert);
-            SetKv(industryRows[2], "+" + econ.SyntheticFactories.ToString("0.0", CultureInfo.InvariantCulture) + " fac",
+            SetKv(industryRows[2], "+" + econ.SyntheticFactories.ToString("0.0", CultureInfo.InvariantCulture) + " factories",
                 econ.SyntheticFactories > 0.05f ? AvState.Info : AvState.Inert);
             float totalCap = econ.IntactFactories + econ.SyntheticFactories;
-            SetKv(industryRows[3], totalCap.ToString("0.0", CultureInfo.InvariantCulture) + " cap",
+            SetKv(industryRows[3], totalCap.ToString("0.0", CultureInfo.InvariantCulture) + " factories",
                 totalCap > 0f ? AvState.Ready : AvState.Caution);
             SetKv(industryRows[4], Mathf.RoundToInt(econ.IndustrialEfficiencyPct).ToString(CultureInfo.InvariantCulture) + "%",
                 econ.IndustrialEfficiencyPct >= 85f ? AvState.Ready : econ.IndustrialEfficiencyPct >= 55f ? AvState.Caution : AvState.Danger);
             float econGrowth = catProd.Enabled ? catProd.EconomyGrowthPerMin : econ.GdpGrowthPctPerMin;
-            string reinvest = (econGrowth >= 0f ? "+" : "") + econGrowth.ToString("0.00", CultureInfo.InvariantCulture) + " fac/m" +
-                (catProd.ResourceBoostPct > 0.5f ? $" · +{catProd.ResourceBoostPct:0}% res" : "");
+            string reinvest = (econGrowth >= 0f ? "+" : "") + econGrowth.ToString("0.00", CultureInfo.InvariantCulture) + " factories per min" +
+                (catProd.ResourceBoostPct > 0.5f ? $" · +{catProd.ResourceBoostPct:0}% resources" : "");
             SetKv(industryRows[5], reinvest, econGrowth > 0.01f ? AvState.Ready : AvState.Info);
 
             SetKv(manpowerRows[0], AvNum.Thousands(econ.ManpowerTotal), AvState.Info);

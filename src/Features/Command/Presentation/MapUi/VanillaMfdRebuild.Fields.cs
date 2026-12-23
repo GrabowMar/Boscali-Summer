@@ -52,16 +52,16 @@ internal static partial class VanillaMfdRebuild
             {
                 new AvColumn<FieldRow>("GRID", r => r.Grid, fixedWidth: 48f),
                 new AvColumn<FieldRow>("AIRFIELD", r => r.Name),
-                new AvColumn<FieldRow>("SITE", r => r.Facility, fixedWidth: 60f),
+                new AvColumn<FieldRow>("SURFACE", r => r.Facility, fixedWidth: 72f),
                 new AvColumn<FieldRow>("HANGAR", r => FieldDirectory.Label(r.Use), fixedWidth: 98f,
                     align: TextAlignmentOptions.MidlineRight, state: r => r.Ink),
             }));
             fieldTable.RowClicked += PickField;
-            AvTip.Set(fieldTable.Rect, "Select an airfield to ring it on the map. Ready means a bay is free.");
+            AvTip.Set(fieldTable.Rect, "Select an airfield to ring it on the map. Ready means a hangar is free.");
             fieldDetail = page.Add(new AvNote(page.Content, AvTextRole.Prose) { CollapseEmpty = true });
             AvButtons buttons = page.Buttons(
                 new AvControl.Spec("LOCATE", () => FocusField(true), AvButtonStyle.Default, AvIcon.Focus2),
-                new AvControl.Spec("PIN RTB", PinReturn, AvButtonStyle.Toggle, AvIcon.Flag),
+                new AvControl.Spec("SET RETURN FIELD", PinReturn, AvButtonStyle.Toggle, AvIcon.Flag),
                 new AvControl.Spec("OPEN HANGAR", EnterField, AvButtonStyle.Primary, AvIcon.Plane));
             fieldFocus = buttons.Controls[0];
             fieldPin = buttons.Controls[1];
@@ -125,7 +125,7 @@ internal static partial class VanillaMfdRebuild
                     row.Runways = field.runways?.Length ?? 0;
                     row.Pads = field.verticalLandingPoints?.Length ?? 0;
                     row.Facility = field.AttachedAirbase ? "DECK" : row.Runways > 0
-                        ? (row.Pads > 0 ? "MIXED" : "RWY") : row.Pads > 0 ? "PAD" : "STRIP";
+                        ? (row.Pads > 0 ? "RWY+PAD" : "RUNWAY") : row.Pads > 0 ? "PADS" : "STRIP";
                     CountBays(field, out row.Open, out row.Vacant);
                     row.Use = AirfieldState.Use(field, map.HQ);
                     if (row.Use == AirfieldUse.Open) ready++;
@@ -193,7 +193,7 @@ internal static partial class VanillaMfdRebuild
             bool chosen = row != null && row.Base == pinned;
             fieldPin.Interactable = quick != null && row != null && !row.Base.disabled && (chosen || quick.ActiveOverlays);
             fieldPin.Latched = chosen;
-            fieldPin.Label = chosen ? "UNPIN RTB" : "PIN RTB";
+            fieldPin.Label = chosen ? "CLEAR RETURN FIELD" : "SET RETURN FIELD";
             AvTip.Set(fieldPin.Rect, chosen ? "Use the nearest field again." :
                 quick != null && !quick.ActiveOverlays ? "Enable Quick Map overlays to pin a return field." :
                 "Keep this return field on Quick Map instead of the nearest one.");
@@ -216,10 +216,11 @@ internal static partial class VanillaMfdRebuild
                     QuickMapMath.FormatRange(new Vector2(to.x, to.z).magnitude, imperial);
             }
             fieldDetail.Set(row.Name + "  ·  " + fix + "\n" + (AirfieldLook.Usable(row.Use)
-                ? row.Runways + " RWY  ·  " + row.Pads + " PAD  ·  " + row.Vacant + " / " + row.Open + " BAYS FREE"
+                ? row.Runways + (row.Runways == 1 ? " RUNWAY  ·  " : " RUNWAYS  ·  ") + row.Pads + (row.Pads == 1 ? " PAD  ·  " : " PADS  ·  ") +
+                    row.Vacant + " OF " + row.Open + " HANGARS FREE"
                 : "You cannot start here: " + AirfieldLook.Why(row.Use) + "."), row.Ink);
             fieldHint = chosen ? "Pinned on Quick Map" : row.Use == AirfieldUse.Busy
-                ? "All bays are busy: you wait in line for one." : "";
+                ? "All hangars are busy: you wait in line for one." : "";
         }
 
         private void PinReturn()

@@ -161,7 +161,7 @@ internal static class MfdStrings
         public const string LAlt = "L-ALT";
         public const string LCtrl = "L-CTRL";
         public const string LShift = "L-SHIFT";
-        public const string LabelFarpHereCapEast = "Label: FARP here, CAP east…";
+        public const string LabelFarpHereCapEast = "Label: land here, patrol east…";
         public const string Line = "Line";
         public const string LineEmpty = "Line · —";
         public const string LineTip = "Right-drag from the start to the end of the line.";
@@ -1817,7 +1817,7 @@ internal static class MfdStrings
         public const string Off = "OFF";
         public const string OneLife = "ONE LIFE";
         public const string Paint = "PAINT";
-        public const string PickLedger = "Pick ledger";
+        public const string PickLedger = "Authorization picks";
         public const string PickSent = "PICK SENT";
         public const string Pilot = "PILOT";
         public const string PilotLabel = "Pilot";

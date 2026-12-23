@@ -679,7 +679,7 @@ internal sealed class DroneMfdPanel : MfdPage
 
             icon = AvIcons.Make(Rect, AvIcon.Plane, IconSize, Color.white);
             headline = AvText.Make(Rect, "Headline", AvTextRole.Head, "No drone bays", TextAlignmentOptions.TopLeft, wrap: true);
-            subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.ProseSmall, "Shared team drones appear here.", TextAlignmentOptions.TopLeft, wrap: true);
+            subtitle = AvText.Make(Rect, "Subtitle", AvTextRole.ProseSmall, "Fly an aircraft that carries drones to launch your own. Team drones appear here too.", TextAlignmentOptions.TopLeft, wrap: true);
             headline.raycastTarget = false;
             subtitle.raycastTarget = false;
 
@@ -710,8 +710,8 @@ internal sealed class DroneMfdPanel : MfdPage
             {
                 AvIcons.Set(icon, AvIcon.Plane, IconSize);
                 AvText.Set(headline, "No drone bays");
-                AvText.Set(subtitle, "Shared team drones appear here.");
-                AvTip.Set(Rect, "Shared team drones appear here.");
+                AvText.Set(subtitle, "Fly an aircraft that carries drones to launch your own. Team drones appear here too.");
+                AvTip.Set(Rect, "Fly an aircraft that carries drones to launch your own. Team drones appear here too.");
             }
             styledGen = -1;
             Restyle();
