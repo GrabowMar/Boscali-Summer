@@ -30,6 +30,8 @@ internal sealed class TrenchLine
 
     public float OwnedSince { get; set; } = -1f;
 
+    public float RearSince { get; set; } = -1f;
+
     public int BeltRefusals { get; set; }
 
     public Vector3[] Base { get; }

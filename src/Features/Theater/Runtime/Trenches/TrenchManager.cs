@@ -354,7 +354,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
                 RefreshAirfields();
             }
             int maximum = cachedMaxPositions;
-            if (lines.Count < maximum && now >= nextBuildAttempt)
+            if (HasFreeSlot(maximum) && now >= nextBuildAttempt)
             {
                 nextBuildAttempt = now + BuildAttemptSeconds;
                 TryBuildOne(maximum);
@@ -559,7 +559,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         int trace = traceOrder[traceIndex];
         int offset = traceOffset[trace];
         int length = traceLengths[trace];
-        if (length < 2 || owner == null || lines.Count >= maximum)
+        if (length < 2 || owner == null || !HasFreeSlot(maximum))
         {
             NextTrace();
             RotateFaction();
@@ -621,6 +621,15 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         };
         AdvanceWindow(next);
         RotateFaction();
+    }
+
+    /// <summary>A cut-off or silenced line no longer counts against the setting, but still against the wire limit.</summary>
+    private bool HasFreeSlot(int maximum)
+    {
+        int held = 0;
+        for (int i = 0; i < lines.Count; i++)
+            if (!lines[i].Overrun) held++;
+        return held < maximum && lines.Count < MaximumActiveLines;
     }
 
     private void NotePlanRefusal(TrenchRefusal refusal)
@@ -717,7 +726,7 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
         TrenchLine line = job.Line;
         if (job.Stage == 0)
         {
-            if (lines.Count >= job.Maximum) return false;
+            if (!HasFreeSlot(job.Maximum)) return false;
             TrenchGarrison garrison = job.Garrison = new TrenchGarrison(line);
             if (TrenchRoadIndex.EnsureBuilt())
                 garrison.RoadDistanceAt = (x, z) => TrenchRoadIndex.TryDistance(x, z,
@@ -838,7 +847,12 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
             }
             if (line.Overrun && previousDefenders > 0 && line.DefenderCount == 0)
                 line.RetireAt = now + RetireSeconds;
-            if (line.Overrun && now >= line.RetireAt && garrison.Alive == 0)
+            if (line.Overrun || suppressed || !LeftBehind(line)) line.RearSince = -1f;
+            else if (line.RearSince < 0f) line.RearSince = now;
+            bool rear = line.RearSince >= 0f && now - line.RearSince >= RetireSeconds;
+            if (rear)
+                Plugin.Logger?.LogInfo($"[TRENCHES] '{line.Name}' stood down: the front has moved on.");
+            if (rear || (line.Overrun && now >= line.RetireAt && garrison.Alive == 0))
             {
                 if (visuals != null) visuals.RemoveLine(line.Id);
                 garrison.Remove();
@@ -1006,6 +1020,20 @@ internal sealed class TrenchManager : MonoBehaviour, ISceneService
             airfieldZ[airfieldCount] = at.z;
             airfieldCount++;
         }
+    }
+
+    /// <summary>Its owner holds the ground well ahead of it, and no standing order runs along it.</summary>
+    private bool LeftBehind(TrenchLine line)
+    {
+        if (line.OwnerHq == null) return false;
+        int id = line.OwnerHq.GetInstanceID();
+        Vector3 threat = line.ThreatAt(line.Center);
+        threat.y = 0f;
+        Vector3 ahead = line.Center + threat.normalized * TrenchTraceMath.RearProbeDistance;
+        return territory.TryGetHoldStrength(id, ahead.x, ahead.z, out float hold) &&
+            hold >= TrenchTraceMath.RearHoldFloor &&
+            !GroundControlBridge.TrenchDirectives.TryMatchNearestDirective(
+                id, line.Center.x, line.Center.z, TrenchTraceMath.RearDirectiveReach, out _, out _);
     }
 
     private bool StillOwned(TrenchLine line)
