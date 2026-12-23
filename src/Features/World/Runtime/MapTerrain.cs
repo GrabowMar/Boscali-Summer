@@ -108,7 +108,7 @@ internal sealed class MapTerrain : MonoBehaviour
         MapMetres = res * cell;
         MaxDepth = TerrainQuadtree.MaxDepth(MapMetres);
         NodeCount = TerrainQuadtree.NodeCount(MaxDepth);
-        float[] nodes = TerrainQuadtree.BuildNodes(heights, res, MaxDepth);
+        float[] nodes = TerrainQuadtree.BuildNodes(heights, res, MaxDepth, cell);
         double nodesMs = clock.Elapsed.TotalMilliseconds;
         var texture = new Texture2D(res, res, TextureFormat.R16, false, true) { name = "TerrainHeight", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         texture.LoadRawTextureData(r16);

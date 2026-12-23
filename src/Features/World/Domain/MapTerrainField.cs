@@ -707,14 +707,15 @@ public static class TerrainQuadtree
     /// (min, max, error) per node, 3 floats each, from the base field <paramref name="h"/> (res x res, row 0 south, metres).
     /// Vertices of a level-d patch lie every res / (16 * 2^d) texels from texel 0's centre and sample the field
     /// bilinearly, so the error is the most the field leaves that grid's bilinear, and 0 where vertices are at least
-    /// as dense as texels. A parent's error is at least its children's. The map bake writes this as nodes.bytes (R8.1.9);
+    /// as dense as texels. It is measured square to that surface, from the slope of the cell above or below the texel: a cliff drawn
+    /// half a cell off its place is wrong by half a cell, not by its height. A parent's error is at least its children's. The map bake writes this as nodes.bytes (R8.1.9);
     /// tests/map/test_terrain_nodes.py holds the Python reference it must match.
     /// <paramref name="residual"/> (optional, residualRes x residualRes, row 0 south) is the GPU residual's 40 m amplitude
     /// in metres, mask applied (detail.rgba8 R / 127.5 x B / 255). Its bound <see cref="ResidualShare"/> x the most over
     /// a node (one texel past its edge: the shader filters it) widens the finest nodes' height range and is added to the
     /// error of every coarser node, which draws no residual (R8.1.1, R8.1.2).
     /// </summary>
-    public static float[] BuildNodes(float[] h, int res, int maxDepth, float[] residual = null, int residualRes = 0)
+    public static float[] BuildNodes(float[] h, int res, int maxDepth, float cell, float[] residual = null, int residualRes = 0)
     {
         if (h == null || res < 2 || h.Length != res * res) throw new ArgumentException("the height field is not res x res");
         if (residual != null && (residualRes < 1 || residual.Length != residualRes * residualRes)) throw new ArgumentException("the residual is not residualRes x residualRes");
@@ -787,6 +788,7 @@ public static class TerrainQuadtree
             int stride = res / (PatchQuads << d);   // texels between this level's vertices
             if (stride < 2) continue;
             int s = 1 << d, nodeTexels = stride * PatchQuads;
+            float perMetre = 1f / (stride * cell);
             int level = d;
             Parallel.For(0, s, y =>
             {
@@ -803,12 +805,14 @@ public static class TerrainQuadtree
                             int ia = i - i % stride, ib = Math.Min(res - 1, ia + stride);
                             float fi = (i - ia) / (float)stride;
                             float a = h[ja * res + ia], b = h[ja * res + ib], c = h[jb * res + ia], e = h[jb * res + ib];
-                            float drawn = (a + (b - a) * fi) + ((c + (e - c) * fi) - (a + (b - a) * fi)) * fj;
-                            float miss = Math.Abs(h[j * res + i] - drawn);
+                            float south = a + (b - a) * fi, north = c + (e - c) * fi;
+                            float slopeX = ((b - a) + ((e - c) - (b - a)) * fj) * perMetre, slopeZ = (north - south) * perMetre;
+                            float miss = h[j * res + i] - (south + (north - south) * fj);
+                            miss = miss * miss / (1f + slopeX * slopeX + slopeZ * slopeZ);
                             if (miss > worst) worst = miss;
                         }
                     }
-                    nodes[Index(level, x, y) * 3 + 2] = worst + bound[Index(level, x, y)];
+                    nodes[Index(level, x, y) * 3 + 2] = (float)Math.Sqrt(worst) + bound[Index(level, x, y)];
                 }
             });
         }
