@@ -299,7 +299,7 @@ internal static class ClauseNine
         Object.DestroyImmediate(Named(art, "parts").gameObject);
     }
 
-    private static void Copy(Collider shape, GameObject to)
+    internal static void Copy(Collider shape, GameObject to)
     {
         if (shape is BoxCollider box)
         {
@@ -319,7 +319,7 @@ internal static class ClauseNine
         encyclopedia.aircraft.Where(a => a != null && Array.IndexOf(keys, a.jsonKey) >= 0).ToArray();
 
     // The first object of that name, or at that path.
-    private static Transform Named(Transform under, string name)
+    internal static Transform Named(Transform under, string name)
     {
         Transform t = under.Find(name);
         if (t == null) t = under.GetComponentsInChildren<Transform>(true).FirstOrDefault(c => c.name == name);
