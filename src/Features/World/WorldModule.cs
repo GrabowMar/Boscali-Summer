@@ -43,6 +43,7 @@ internal sealed class WorldModule : FeatureModule
         typeof(MapScatterLoadPatch),
         typeof(RoadPathfindPatch),
         typeof(RoadUnderPositionPatch),
+        typeof(RoadNetworkBuildPatch),
         typeof(SeaEncyclopediaPatch),
         typeof(SeaPrefabPatch),
         typeof(SeaFacilityCategoryPatch),

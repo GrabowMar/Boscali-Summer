@@ -101,3 +101,77 @@ internal static class RoadUnderPositionPatch
         return index;
     }
 }
+
+/// <summary>
+/// The game snaps each road's ends to nodes by walking every node, then connects each node by walking every road: that grows
+/// with the square of the atlas maps' thousands of roads, during map load. The same snapping on a cell index and one pass
+/// over the roads give the same nodes, ids and connections.
+/// </summary>
+[HarmonyPatch(typeof(RoadNetwork), nameof(RoadNetwork.RegenerateNetwork))]
+internal static class RoadNetworkBuildPatch
+{
+    private const float Snap = 10f, CellSize = 20f;
+
+    private static bool Prefix(RoadNetwork __instance, bool __runOriginal)
+    {
+        if (!__runOriginal) return false;
+        try
+        {
+            Build(__instance);
+            return false;
+        }
+        catch (Exception e)
+        {
+            // The game's build starts over from an empty node list.
+            PatchGuard.Report("Maps.RoadNetworkBuild", e);
+            return true;
+        }
+    }
+
+    private static void Build(RoadNetwork network)
+    {
+        List<Node> nodes = network.nodes;
+        nodes.Clear();
+        var filed = new CellIndex(CellSize);
+        foreach (Road road in network.roads)
+        {
+            road.startNode = null;
+            road.endNode = null;
+            GlobalPosition start = road.points[0], end = road.points[road.points.Count - 1];
+            // Both ends are looked up before either gets a new node, as in the game.
+            Node from = Snapped(filed, nodes, start), to = Snapped(filed, nodes, end);
+            road.startNode = from ?? Add(filed, network, start);
+            road.endNode = to ?? Add(filed, network, end);
+        }
+        foreach (Node node in nodes) node.connectionsLookup.Clear();
+        foreach (Road road in network.roads)
+        {
+            road.startNode.connectionsLookup.Add(road, road.endNode);
+            if (road.endNode != road.startNode) road.endNode.connectionsLookup.Add(road, road.startNode);
+        }
+    }
+
+    /// <summary>The last node made that is within reach: what the game's walk over all of them ends up with.</summary>
+    private static Node Snapped(CellIndex filed, List<Node> nodes, GlobalPosition point)
+    {
+        int x = filed.CellOf(point.x), z = filed.CellOf(point.z), found = -1;
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                List<int> near = filed.At(x + dx, z + dz);
+                if (near == null) continue;
+                foreach (int i in near)
+                    if (i > found && FastMath.InRange(point, nodes[i].position, Snap)) found = i;
+            }
+        }
+        return found >= 0 ? nodes[found] : null;
+    }
+
+    private static Node Add(CellIndex filed, RoadNetwork network, GlobalPosition at)
+    {
+        var node = new Node(network, at);
+        filed.Add(network.nodes.Count - 1, at.x, at.z, at.x, at.z);
+        return node;
+    }
+}
