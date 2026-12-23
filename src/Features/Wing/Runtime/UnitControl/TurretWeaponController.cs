@@ -588,7 +588,8 @@ internal sealed class TurretWeaponController
         st.UnselectedStance = input.TurretStance;
 
         // Periodic SAM 300m radar-link watchdog
-        if (now - st.LastRadarLinkCheckTime >= 3.0f)
+        // Only where the unit is simulated: the search clears a turret's own detectors.
+        if (unit.LocalSim && now - st.LastRadarLinkCheckTime >= 3.0f)
         {
             st.LastRadarLinkCheckTime = now;
             if (unit.radar == null && GameRefs.UnitControlRefs.TurretSearchForRadar != null)
