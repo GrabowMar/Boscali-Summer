@@ -32,8 +32,12 @@ internal static class QuickMapTests
             view.Track(5000f, 5000f, 0f, 0f);
             TestRunner.AssertNear(-300f, view.X, .01f, "the ground moved with the pointer");
             TestRunner.AssertNear(200f, view.Z, .01f, "and stays there");
-            view.Clamp(100f, 0f, 0f);
+            view.Clamp(100f, 100f, 0f, 0f);
             TestRunner.AssertNear(-100f, view.X, .01f, "never off the map");
+            view.Drag(-90000f, -90000f);
+            view.Clamp(80000f, 40000f, 10000f, 10000f); // an oblong map (Ignus)
+            TestRunner.AssertNear(70000f, view.X, .01f, "the long side is not held to the short one");
+            TestRunner.AssertNear(30000f, view.Z, .01f, "the short side");
             view.Recentre();
             view.Track(5000f, 5000f, 0f, 0f);
             TestRunner.AssertNear(5000f, view.X, .01f, "centring follows the player again");
@@ -59,22 +63,22 @@ internal static class QuickMapTests
             var view = new QuickMapView();
             view.Open(.5f, northUp: true);
             view.Track(30000f, -20000f, 0f, 0f);
-            view.Clamp(40000f, 90000f, 30000f);
+            view.Clamp(40000f, 40000f, 90000f, 30000f);
             TestRunner.AssertNear(0f, view.X, .01f, "the map fits across: centred");
             TestRunner.AssertNear(-10000f, view.Z, .01f, "up and down the window stops at the edge");
-            view.Clamp(40000f, 90000f, 50000f);
+            view.Clamp(40000f, 40000f, 90000f, 50000f);
             TestRunner.AssertNear(0f, view.Z, .01f, "the whole map centred");
             view.ZoomAt(10000f, 0f, 1f);
             view.Track(30000f, -20000f, 0f, 0f);
-            view.Clamp(40000f, 25000f, 25000f);
+            view.Clamp(40000f, 40000f, 25000f, 25000f);
             TestRunner.AssertNear(5000f, view.X, .01f, "the point under the pointer stays put");
             TestRunner.AssertNear(0f, view.Z, .01f, "the point under the pointer stays put");
             view.Recentre();
             view.Track(30000f, -20000f, 0f, 0f);
-            view.Clamp(40000f, 25000f, 25000f);
+            view.Clamp(40000f, 40000f, 25000f, 25000f);
             TestRunner.AssertNear(15000f, view.X, .01f, "following stops at the edge, you still in view");
             view.Track(90000f, -20000f, 0f, 0f);
-            view.Clamp(40000f, 25000f, 25000f);
+            view.Clamp(40000f, 40000f, 25000f, 25000f);
             TestRunner.AssertNear(67500f, view.X, .01f, "beyond the edge the window goes with you");
         });
 
@@ -84,10 +88,10 @@ internal static class QuickMapTests
             view.Open(1f, northUp: true);
             view.ZoomAt(-5000f, 0f, 2f);
             view.Track(10000f, 0f, 0f, 0f);
-            view.Clamp(40000f, 90000f, 90000f);
+            view.Clamp(40000f, 40000f, 90000f, 90000f);
             view.ZoomMiddle(4f);
             view.Track(10000f, 0f, 0f, 0f);
-            view.Clamp(40000f, 10000f, 10000f);
+            view.Clamp(40000f, 40000f, 10000f, 10000f);
             TestRunner.AssertNear(10000f, view.X, .01f, "on you");
         });
 

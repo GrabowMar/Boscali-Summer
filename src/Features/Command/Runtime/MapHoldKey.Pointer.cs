@@ -55,7 +55,7 @@ internal sealed partial class MapHoldKey
                 Vector2 from = Ground(map, lastPointer), to = Ground(map, p.Position);
                 view.Drag(to.x - from.x, to.y - from.y);
                 lastPointer = p.Position;
-                Apply(map);
+                Aim(map, Flown()); // never drawn past the edge, not even for this frame
             }
         }
         if (p.Up)
@@ -71,8 +71,8 @@ internal sealed partial class MapHoldKey
         if (over && Mathf.Abs(p.Wheel) > .01f)
         {
             Vector2 at = Ground(map, p.Position);
-            view.ZoomAt(at.x, at.y, QuickMapMath.StepZoom(view.Zoom, p.Wheel));
-            Apply(map);
+            view.ZoomAt(at.x, at.y, Mathf.Max(WholeZoom(map), QuickMapMath.StepZoom(view.Zoom, p.Wheel)));
+            Aim(map, Flown());
         }
         hoverAt = over && !dragging ? p.Position : (Vector2?)null;
         Hover(map);

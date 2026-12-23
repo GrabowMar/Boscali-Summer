@@ -80,11 +80,11 @@ internal sealed class QuickMapView
 
     /// <summary>North up, the window stays on the map (the map in the middle along an axis it fits in), and goes past
     /// its edge only to keep you in it while following. Turned, only a dragged view is held on the map.</summary>
-    public void Clamp(float halfSpanMetres, float halfViewX, float halfViewZ)
+    public void Clamp(float halfMapX, float halfMapZ, float halfViewX, float halfViewZ)
     {
-        if (!float.IsFinite(halfSpanMetres) || halfSpanMetres <= 0f) return;
-        X = Axis(X, baseX, ref offsetX, halfSpanMetres, halfViewX);
-        Z = Axis(Z, baseZ, ref offsetZ, halfSpanMetres, halfViewZ);
+        if (!float.IsFinite(halfMapX) || !float.IsFinite(halfMapZ) || halfMapX <= 0f || halfMapZ <= 0f) return;
+        X = Axis(X, baseX, ref offsetX, halfMapX, halfViewX);
+        Z = Axis(Z, baseZ, ref offsetZ, halfMapZ, halfViewZ);
     }
 
     private float Axis(float at, float you, ref float offset, float halfSpan, float halfView)

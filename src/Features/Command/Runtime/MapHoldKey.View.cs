@@ -176,7 +176,8 @@ internal sealed partial class MapHoldKey
             ? QuickMapMath.LookAheadMetres(screen.Size.y, map.mapDisplayFactor, view.Zoom, view.NorthUp) : 0f;
         view.Track(anchor.x, anchor.z, heading, ahead);
         float pxPerMetre = Mathf.Max(1e-6f, map.mapDisplayFactor * view.Zoom * map.mapBackground.transform.localScale.x);
-        view.Clamp(map.mapDimension * .5f, screen.Size.x * .5f / pxPerMetre, screen.Size.y * .5f / pxPerMetre);
+        Vector2 half = PictureSize(map) * .5f / Mathf.Max(1e-6f, map.mapDisplayFactor); // metres
+        view.Clamp(half.x, half.y, screen.Size.x * .5f / pxPerMetre, screen.Size.y * .5f / pxPerMetre);
         Apply(map);
     }
 

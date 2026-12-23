@@ -172,20 +172,26 @@ internal sealed partial class MapHoldKey : MonoBehaviour, ISceneService
         return true;
     }
 
-    // The zoom at which the whole map is as tall as the window.
+    // The picture in the game's map units: 900 square for an 81.92 km map, larger or oblong for the others
+    // (mapDimension stays 81.92 km on every map).
+    private static Vector2 PictureSize(DynamicMap map) => ((RectTransform)map.mapImage.transform).rect.size;
+
+    // The zoom at which the whole map is in the window.
     private float WholeZoom(DynamicMap map)
     {
-        float span = map.mapDimension * map.mapDisplayFactor * map.mapBackground.transform.localScale.x;
-        return span > 0f ? screen.Size.y / span : 0f;
+        Vector2 span = PictureSize(map) * map.mapBackground.transform.localScale.x;
+        return span.x > 0f && span.y > 0f ? Mathf.Min(screen.Size.x / span.x, screen.Size.y / span.y) : 0f;
     }
 
-    // In flight the ground around you fills the wide window (then the zoom you left it at). Without an aircraft the
-    // whole map shows, which is what picking where to start needs.
+    // In flight 81.92 km of ground around you fill the wide window (then the zoom you left it at). Without an aircraft
+    // the whole map shows, which is what picking where to start needs.
     private float OpenZoom(DynamicMap map)
     {
         float whole = WholeZoom(map);
         if (Flown() == null) return whole > 0f ? whole : QuickMapMath.DefaultZoom;
-        return zoom > 0f ? zoom : Mathf.Max(QuickMapMath.DefaultZoom, whole * screen.Size.x / screen.Size.y);
+        if (zoom > 0f) return zoom;
+        float across = map.mapDimension * map.mapDisplayFactor * map.mapBackground.transform.localScale.x;
+        return across > 0f ? Mathf.Max(QuickMapMath.DefaultZoom, screen.Size.x / across) : QuickMapMath.DefaultZoom;
     }
 
     private QuickMapActions Actions() => actions ??= new QuickMapActions

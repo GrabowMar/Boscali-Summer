@@ -73,13 +73,12 @@ internal sealed partial class MapHoldKey
             ? unit.unitName + " · " + a.Player.GetDisplayName(PlayerNameContext.Other)
             : unit.unitName;
 
-    private static string SideWord(DynamicMap map, FactionHQ hq, out AvState state)
+    private static string SideWord(DynamicMap map, FactionHQ hq)
     {
-        if (hq == null) { state = AvState.Inert; return "Neutral"; }
-        if (map.HQ == null) { state = AvState.Inert; return hq.faction.factionName; }
-        bool own = hq == map.HQ;
-        state = own ? AvState.Info : AvState.Danger;
-        return own ? "Friendly" : FactionPeace.Between(map.HQ.faction.factionName, hq.faction.factionName) ? "Ally" : "Hostile";
+        if (hq == null) return "Neutral";
+        if (map.HQ == null) return hq.faction.factionName;
+        return hq == map.HQ ? "Friendly"
+            : FactionPeace.Between(map.HQ.faction.factionName, hq.faction.factionName) ? "Ally" : "Hostile";
     }
 
     private void Describe(DynamicMap map, UnitMapIcon unit, AirbaseMapIcon field, out string name, out string line,
@@ -94,7 +93,7 @@ internal sealed partial class MapHoldKey
             Unit u = unit.unit;
             side = u.NetworkHQ;
             name = Named(u);
-            line = SideWord(map, side, out _);
+            line = SideWord(map, side);
             if (own != null && u == own) line = "You";
             else if (Known(map, u, out Vector3 at)) line += " · " + Away(me, at.x, at.z);
             if (u is Aircraft && Accurate(map, u))
@@ -106,7 +105,7 @@ internal sealed partial class MapHoldKey
             Airbase a = field.airbase;
             side = a.CurrentHQ;
             name = MfdAirbaseFormatter.Format(a);
-            line = SideWord(map, side, out _);
+            line = SideWord(map, side);
             if (a.center != null)
             {
                 GlobalPosition at = a.center.GlobalPosition();
