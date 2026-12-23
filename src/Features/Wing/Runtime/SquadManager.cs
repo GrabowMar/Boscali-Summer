@@ -382,8 +382,13 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
 
     private bool PlayerCallsign(string callsign, Career except)
     {
-        foreach (Career career in careers.Values)
-            if (career != except && string.Equals(career.Callsign, callsign, StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (KeyValuePair<ulong, Career> pair in careers)
+        {
+            Career career = pair.Value;
+            // A player without a Steam ID who left can't be recognised again, so their callsign is free for the return.
+            if (career == except || (career.Player == null && !career.Restored && PlayerIdentity.SeatOnly(pair.Key))) continue;
+            if (string.Equals(career.Callsign, callsign, StringComparison.OrdinalIgnoreCase)) return true;
+        }
         return false;
     }
 
