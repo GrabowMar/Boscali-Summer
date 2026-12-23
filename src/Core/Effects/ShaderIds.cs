@@ -74,4 +74,5 @@ internal static class ShaderIds
     // Backdrop blur
     public static readonly int BoscaliBlurHalf = Shader.PropertyToID("_BoscaliBlurHalf");
     public static readonly int BoscaliBlurQuarter = Shader.PropertyToID("_BoscaliBlurQuarter");
+    public static readonly int BoscaliBlurEighth = Shader.PropertyToID("_BoscaliBlurEighth");
 }

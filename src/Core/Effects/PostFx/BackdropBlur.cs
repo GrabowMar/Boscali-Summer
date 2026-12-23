@@ -8,7 +8,7 @@ using BoscaliSummer.Core.Effects.Fx;
 namespace BoscaliSummer.Core.Effects.PostFx;
 
 /// <summary>
-/// A slight blur of the game's picture behind a window: halved (twice on 4K) and stretched back with bilinear
+/// A blur of the game's picture behind a window: halved twice (three times on 4K) and stretched back with bilinear
 /// filtering, plain blits and no shader of our own. Screen-space overlay canvases draw after the cameras, so the
 /// window stays sharp. Nothing is hooked and nothing runs while it is off.
 /// </summary>
@@ -68,18 +68,24 @@ internal sealed class BackdropBlur : ScriptableRenderPass, ICommandBufferPass
         small.height = Mathf.Max(1, target.height / 2);
         cmd.GetTemporaryRT(ShaderIds.BoscaliBlurHalf, small, FilterMode.Bilinear);
         cmd.Blit(color, ShaderIds.BoscaliBlurHalf);
-        if (target.height > 1600) // one halving would hardly show on 4K
+        small.width = Mathf.Max(1, small.width / 2);
+        small.height = Mathf.Max(1, small.height / 2);
+        cmd.GetTemporaryRT(ShaderIds.BoscaliBlurQuarter, small, FilterMode.Bilinear);
+        cmd.Blit(ShaderIds.BoscaliBlurHalf, ShaderIds.BoscaliBlurQuarter);
+        if (target.height > 1600) // once more on 4K, where it would look weaker
         {
             small.width = Mathf.Max(1, small.width / 2);
             small.height = Mathf.Max(1, small.height / 2);
-            cmd.GetTemporaryRT(ShaderIds.BoscaliBlurQuarter, small, FilterMode.Bilinear);
-            cmd.Blit(ShaderIds.BoscaliBlurHalf, ShaderIds.BoscaliBlurQuarter);
-            cmd.Blit(ShaderIds.BoscaliBlurQuarter, ShaderIds.BoscaliBlurHalf);
-            cmd.ReleaseTemporaryRT(ShaderIds.BoscaliBlurQuarter);
+            cmd.GetTemporaryRT(ShaderIds.BoscaliBlurEighth, small, FilterMode.Bilinear);
+            cmd.Blit(ShaderIds.BoscaliBlurQuarter, ShaderIds.BoscaliBlurEighth);
+            cmd.Blit(ShaderIds.BoscaliBlurEighth, ShaderIds.BoscaliBlurQuarter);
+            cmd.ReleaseTemporaryRT(ShaderIds.BoscaliBlurEighth);
         }
+        cmd.Blit(ShaderIds.BoscaliBlurQuarter, ShaderIds.BoscaliBlurHalf); // back through half: no blocks
         cmd.Blit(ShaderIds.BoscaliBlurHalf, color);
         cmd.SetRenderTarget(color, depth);
         cmd.ReleaseTemporaryRT(ShaderIds.BoscaliBlurHalf);
+        cmd.ReleaseTemporaryRT(ShaderIds.BoscaliBlurQuarter);
         DrawnFrame = Time.frameCount;
     }
 }
