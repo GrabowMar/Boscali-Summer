@@ -812,7 +812,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
             {
                 int i = q * 4 + k;
                 Rgba c = b.C[i];
-                vh.AddVert(new Vector3(b.X[i], b.Y[i]), new Color(c.R, c.G, c.B, c.A), Vector2.zero);
+                vh.AddVert(new Vector3(b.X[i], b.Y[i]), AvTheme.Unity(c), Vector2.zero);
             }
             vh.AddTriangle(first, first + 1, first + 2);
             vh.AddTriangle(first + 2, first + 3, first);
