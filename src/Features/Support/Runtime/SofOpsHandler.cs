@@ -239,7 +239,7 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         NotifyHeliLaunch(m, ctx.IsAi);
 
         int minutes = Math.Max(1, (int)MathF.Round(flightS / 60f));
-        causalSentence = $"SOF heli lifting off for {ctx.TargetName} (~{minutes} min to LZ)";
+        causalSentence = $"SOF heli lifting off for {ctx.TargetName} (~{minutes} min to LZ). Escort it";
         return true;
     }
 
@@ -562,7 +562,6 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
     private void NotifyHeliLaunch(SofMission m, bool isAi)
     {
         ops.BroadcastFeedback(m.Side, m.ZoneId, "SOF helicopter", null, isAi, HudTone.Caution); // the other sides get a hunt
-        ops.NotifySiteOwner(m.SiteId, m.Side, HudTone.Info, $"SOF heli departing for {m.TargetName}. Escort it");
     }
 
     /// <summary>Where the insertion heli was when the mission ended and who hit it (no hits = it crashed or stalled), for the log.</summary>
