@@ -19,6 +19,7 @@ internal static class TreeLodTests
                 "the far forest thins only past the shadow cards, so no step shows where they end");
             TreeLodBands far = TreeLodBands.For(2160f, 50f, 34.3f, 4000f, 2f, 2000f);
             TestRunner.Assert(far.Far == 20000f && far.Near > 1700f && far.Near <= 2500f, "capped on a 4K screen at the largest range");
+            TestRunner.Assert(TreeLodBands.For(1080f, 50f, 34.3f, 4000f, 1f, 12000f).Shadow == 4000f, "shadows no farther than the game's own trees");
             TreeLodBands none = TreeLodBands.For(1080f, 50f, 34.3f, 300f, .5f, 2000f);
             TestRunner.Assert(none.Near == 150f && none.Shadow >= none.Near && none.Far >= none.Shadow,
                 "never meshes beyond the game's own radius");

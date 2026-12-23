@@ -142,6 +142,7 @@ internal static class TreeLod
 
         var watch = Stopwatch.StartNew();
         var forest = new Forest { Split = split, Atlas = new TreeImpostorAtlas(mesh, tree, cardShader, bake) };
+        forests[trees] = forest; // so that a failure below still frees what is made here
         // The shadow cards lie inside the game's own tree radius, so its visible capacity holds them; the others can be all.
         // shortcut: each renderer bakes its own pictures (11 MB); share them by material when a map has many renderers.
         for (int i = 0; i < Lists; i++)

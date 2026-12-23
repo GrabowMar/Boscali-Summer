@@ -32,7 +32,9 @@ internal readonly struct TreeLodBands
         float near = clumpHeight * pixelHeight / (2f * (float)Math.Tan(verticalFov * Math.PI / 360.0) * MeshPixels);
         near = Math.Min(Math.Min(Math.Max(near, 400f), 2500f), vanilla);
         float far = Math.Max(Math.Min(vanilla * FarFactor, FarCap), vanilla);
-        return new TreeLodBands(near, Math.Min(Math.Max(shadowDistance, near), far), far);
+        // The game pushes its shadows out to 12 km and more as the outside view zooms out; the buffer for the cards that
+        // cast them holds what stands within the game's own tree radius.
+        return new TreeLodBands(near, Math.Min(Math.Max(shadowDistance, near), vanilla), far);
     }
 }
 
