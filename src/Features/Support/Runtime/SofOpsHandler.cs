@@ -341,6 +341,8 @@ internal sealed class SofOpsHandler : IOpsFamilyHandler
         {
             ReturningHeli r = returning[i];
             if (r.Heli == null || r.Heli.disabled || r.Flight == null) { returning.RemoveAt(i); continue; }
+            // A player has taken it over: leave it to them, with a full run home once they hand it back.
+            if (r.Heli.Player != null) { r.Deadline = gameTime + ExfilTimeoutS; continue; }
             r.Flight.Keep(r.Heli);
             Vector3 off = r.Heli.GlobalPosition() - r.Flight.Goal;
             off.y = 0f;
@@ -795,7 +797,9 @@ internal sealed class SofHeliPilotState : PilotBaseState
     /// <summary>Re-asserts this state; spawn-time pilot setup can switch it back to the stock AI.</summary>
     internal void Keep(Aircraft heli)
     {
-        Pilot p = heli != null && heli.pilots != null && heli.pilots.Length > 0 ? heli.pilots[0] : null;
+        // A takeover puts a player on the aircraft; it takes no unit control lease.
+        if (heli == null || heli.Player != null) return;
+        Pilot p = heli.pilots != null && heli.pilots.Length > 0 ? heli.pilots[0] : null;
         if (p != null && !ReferenceEquals(p.currentState, this)) p.SwitchState(this);
     }
 
