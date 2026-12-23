@@ -19,6 +19,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     public static AirAssaultController Instance { get; private set; }
     public bool Available => MissionProfile.AllowsModule("urban-combat");
     public event Action<int, float, float, int> Landed;
+    /// <summary>Host: a squad is back aboard this aircraft.</summary>
+    internal event Action<Aircraft, int> ExfilCompleted;
     public bool TryRooftop(float x, float z, out int shellId, out float roofX, out float roofZ)
     {
         shellId = 0; roofX = roofZ = 0f;
@@ -152,6 +154,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     {
         ResetForScene();
         Landed = null;
+        ExfilCompleted = null;
         urban = null;
         if (ReferenceEquals(Instance, this)) Instance = null;
     }
@@ -1277,7 +1280,11 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             return;
         }
         int add = Mathf.Min(missing, count);
-        if (add > 0) RefillTroops(aircraft, bench, add);
+        if (add > 0)
+        {
+            RefillTroops(aircraft, bench, add);
+            ExfilCompleted?.Invoke(aircraft, add);
+        }
         NotifyResolved(aircraft, HudTone.Info, "EXFIL COMPLETE", $"+{add} INFANTRY ABOARD");
     }
 
@@ -1402,6 +1409,15 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
                 renderer.enabled = false;
         station?.AccountAmmo();
+    }
+
+    /// <summary>Client: the host has the squad back aboard; put it on this machine's copy too.</summary>
+    internal void RefillFromHost(Aircraft aircraft, int count)
+    {
+        MountedTroops bench = Bench(aircraft);
+        if (bench == null) return;
+        int add = Mathf.Min(count, TroopDeploymentMath.DefaultSquadSize - bench.ammo);
+        if (add > 0) RefillTroops(aircraft, bench, add);
     }
 
     private static void RefillTroops(Aircraft aircraft, MountedTroops troops, int count)
