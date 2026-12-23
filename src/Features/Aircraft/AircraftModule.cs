@@ -195,6 +195,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Rh68StatusReportPatch),
                 // KR-37 Rosomakha & KRD-9 Kanyuk
                 typeof(Kr37ShelterSpawnPatch),
+                typeof(Kr37PadSpawnPatch),
                 typeof(Kr37AeroInitializePatch),
                 typeof(Kr37SetComplexPhysicsPatch),
                 typeof(Kr37SpawnWeaponsPatch),

@@ -5,6 +5,7 @@ using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using BoscaliSummer.Features.Airframes.Runtime;
 using HarmonyLib;
+using NuclearOption.Networking;
 using NuclearOption.PhysicalHUD;
 using UnityEngine;
 
@@ -31,6 +32,20 @@ internal static class Kr37ShelterSpawnPatch
         {
             PatchGuard.Report(nameof(Kr37ShelterSpawnPatch), e);
         }
+    }
+}
+
+// An AI pilot rolls off a landing pad instead of rising from it, and the stores under the long jet break on the pad's edge.
+// Its order goes to the next hangar; a player can still lift off from there.
+[HarmonyPatch(typeof(Hangar), nameof(Hangar.TrySpawnAircraft))]
+internal static class Kr37PadSpawnPatch
+{
+    private static bool Prefix(Hangar __instance, Player player, AircraftDefinition definition)
+    {
+        if (player != null || definition != Kr37Template.Definition || definition == null || __instance.parentAirbase == null) return true;
+        foreach (Airbase.VerticalLandingPoint spot in __instance.parentAirbase.verticalLandingPoints)
+            if (FastMath.InRange(spot.point.position, __instance.spawnTransform.position, 20f)) return false;
+        return true;
     }
 }
 
