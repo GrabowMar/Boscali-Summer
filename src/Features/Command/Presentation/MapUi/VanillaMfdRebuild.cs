@@ -475,8 +475,7 @@ internal static partial class VanillaMfdRebuild
             catch (Exception e)
             {
                 Console.Footer.Set(MfdStrings.Navigation.NativeAdapterError(e.GetType().Name), AvState.Danger);
-                Plugin.Logger.LogWarning("MFD " + VanillaMfdPanelCatalog.Label(Id) +
-                                         " refresh failed: " + e.Message);
+                ModLog.WarnOnce("Command.MfdRefresh." + VanillaMfdPanelCatalog.Label(Id), e);
             }
         }
 

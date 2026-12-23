@@ -371,12 +371,12 @@ internal static class WarIntel
         if (op == WarEffectOp.Freeze) return new NationModifierTerm(name + " frozen", -1);
         if (op == WarEffectOp.Add)
         {
-            if (MathF.Abs(value) < 0.05f) return default;
+            if (MathF.Abs(value) < 0.05f) return new NationModifierTerm(string.Empty, 0);
             bool whole = MathF.Abs(value - MathF.Round(value)) < 0.05f;
             return new NationModifierTerm((value > 0f ? "+" : string.Empty) + AvNum.Fixed(value, whole ? 0 : 1) + " " + name, (sbyte)(value > 0f ? 1 : -1));
         }
         int pct = (int)MathF.Round((value - 1f) * 100f);
-        if (pct == 0) return default;
+        if (pct == 0) return new NationModifierTerm(string.Empty, 0);
         bool better = (pct > 0) != string.Equals(stat, "ops_cost", StringComparison.OrdinalIgnoreCase);
         return new NationModifierTerm((pct > 0 ? "+" : string.Empty) + pct.ToString(CultureInfo.InvariantCulture) + "% " + name, (sbyte)(better ? 1 : -1));
     }

@@ -107,8 +107,7 @@ internal static class ModLog
     public static void WarnOnce(string key, Exception ex)
     {
         if (!TryAcquireWarnKey(key)) return;
-        string detail = ex != null ? ex.GetType().Name + ": " + ex.Message : "unknown error";
-        Plugin.Logger?.LogWarning("[" + key + "] " + detail);
+        Plugin.Logger?.LogWarning("[" + key + "] " + (ex?.ToString() ?? "unknown error"));
     }
 
     public static void WarnOnce(string key, string message)

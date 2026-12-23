@@ -1304,6 +1304,14 @@ internal static class WarSpineTests
             TestRunner.Assert(rows.Count == 1 && terms[rows[0].First].Text == "Other side only", "a live event that misses us still shows");
             TestRunner.AssertNear(200f, rows[0].Until, 1e-3f, "and counts down to its end");
 
+            var neutral = new WarSnapshotView(1, 100f, zones, links, null, fronts, regiments, offensives, new[]
+            {
+                new WarEffectView(12, "trait:1", WarEffectTargetKind.Side, 1, "supply", WarEffectOp.Multiply, 1f, float.PositiveInfinity, "Neutral trait"),
+                new WarEffectView(13, "doc:1", WarEffectTargetKind.Side, 1, "recon", WarEffectOp.Add, 0f, float.PositiveInfinity, "Neutral doctrine"),
+            });
+            WarIntel.CollectNationModifiers(in neutral, 1, 1f, rows, terms);
+            TestRunner.AssertEqual(0, rows.Count, "an effect that changes nothing gets no row and does not break the Politics tab");
+
             var offs = new List<WarOffensiveRow>();
             WarIntel.CollectOffensives(in snap, 1, offs);
             TestRunner.AssertEqual(2, offs.Count, "cooldown offensive hidden");
