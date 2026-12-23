@@ -42,7 +42,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
     private float baseTurbineVolume, baseFlightVolume;
     private float appliedRcsDelta;
     private float nextLzScanTime;
-    private float nextGhostJamPulse;
     private int irDefeatedCount;
 
     internal Sv78EmconMode RequestedEmcon => state.RequestedEmcon;
@@ -274,8 +273,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
     private void UpdateDrfmGhostJammer(bool powered)
     {
         if (!powered || state.EffectiveEmcon != Sv78EmconMode.DrfmGhost || jammer == null) return;
-        if (Time.time < nextGhostJamPulse) return;
-        nextGhostJamPulse = Time.time + 0.65f;
         try
         {
             jammer.Fire();

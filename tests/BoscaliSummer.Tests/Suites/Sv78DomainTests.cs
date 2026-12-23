@@ -143,8 +143,11 @@ internal static class Sv78DomainTests
             TestRunner.AssertEqual(Sv78EmconMode.PassiveLo, st.EffectiveEmcon, "Overheated DRFM falls back to PassiveLo");
             TestRunner.Assert(Math.Abs(st.CurrentRcs - Sv78StealthSuiteState.RcsStowedPassive) < 1e-5f, "Passive stowed RCS=0.008");
 
-            // Stepping during cooldown recharges DRFM past recovery threshold and re-enables requested mode
-            for (int i = 0; i < 40; i++)
+            // The capacitor refills whole before the requested mode comes back, so it does not flicker
+            for (int i = 0; i < 60; i++)
+                st.Step(0.1f, stowedAndStopped: true, doorsOpen: false, gearDown: false, daircmTargetPresent: false, powered: true);
+            TestRunner.AssertEqual(Sv78EmconMode.PassiveLo, st.EffectiveEmcon, "Half full it still waits");
+            for (int i = 0; i < 60; i++)
                 st.Step(0.1f, stowedAndStopped: true, doorsOpen: false, gearDown: false, daircmTargetPresent: false, powered: true);
             TestRunner.Assert(!st.DrfmOverheated && st.EffectiveEmcon == Sv78EmconMode.DrfmGhost,
                 "DRFM recovers cleanly after cooling past threshold");

@@ -511,11 +511,12 @@ internal sealed class Sv78StealthSuiteState
     public const float DaircmRechargePerSec = 0.14f;
     public const float DaircmRecoverThreshold = 0.28f;
 
-    // DRFM-ACS capacitor parameters (~25 s active cancellation, ~14 s ghost jam)
+    // DRFM-ACS capacitor parameters (~25 s active cancellation, ~14 s ghost jam). It refills whole, in 12 s, before it works again:
+    // from a quarter it flickered on for 6 s and off for 3 s for the rest of the flight.
     public const float DrfmCancelDrainPerSec = 0.040f;
     public const float DrfmGhostDrainPerSec = 0.072f;
     public const float DrfmRechargePerSec = 0.085f;
-    public const float DrfmRecoverThreshold = 0.25f;
+    public const float DrfmRecoverThreshold = 1f;
 
     // DVEPS / TFR thresholds
     public const float TfrTargetAglM = 35f;

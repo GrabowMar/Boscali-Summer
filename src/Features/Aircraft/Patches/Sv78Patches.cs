@@ -203,7 +203,7 @@ internal static class Sv78DoorAutoOpenPatch
     }
 }
 
-// GHOST pulses the jammer while another countermeasure is selected: its redraw took over the HUD readout every pulse.
+// GHOST runs the jammer while another countermeasure is selected: its redraw must not take over the HUD readout.
 [HarmonyPatch(typeof(RadarJammer), nameof(RadarJammer.UpdateHUD))]
 internal static class Sv78GhostHudPatch
 {
@@ -214,7 +214,7 @@ internal static class Sv78GhostHudPatch
         {
             Aircraft ac = __instance.aircraft;
             if (!__runOriginal || ac == null || !Sv78PatchHelpers.IsSv78(ac) || AircraftReadout.ActiveCountermeasure(ac) == __instance) return __runOriginal;
-            AudioSource sound = __instance.dischargeSource; // the skipped redraw also stops the pulse's sound
+            AudioSource sound = __instance.dischargeSource; // the skipped redraw also stops the jammer's sound
             if (sound != null && sound.isPlaying && Time.timeSinceLevelLoad - __instance.lastActivated > 0.05f) sound.enabled = false;
             return false;
         }

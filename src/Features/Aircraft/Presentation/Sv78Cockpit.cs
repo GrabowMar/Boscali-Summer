@@ -772,7 +772,7 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
             UpdateInstruments();
             if (copilotAlert != null)
             {
-                // Not DrfmOverheated: CANCEL, the default, runs its capacitor flat every ~9 s by design; the COOL label says so.
+                // Not DrfmOverheated: CANCEL, the default, runs its capacitor flat after ~25 s by design; the COOL label says so.
                 AlertSeverity sev = lasing || (stealth != null && stealth.DaircmOverheated)
                     ? AlertSeverity.Danger
                     : ((drive != null && (drive.Phase == Sv78StopFoldPhase.TiltTransition || drive.Phase == Sv78StopFoldPhase.FeatherAndIndexStop)) ||
