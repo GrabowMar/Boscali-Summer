@@ -35,6 +35,7 @@ internal sealed partial class OpsService
     private const float OverrunM = 80f;
     // A base's trucks set off one at a time, this far apart; new ones wait their turn in a column at the rear staging spot.
     private const float DepartGapS = 12f, ColumnGapM = 22f;
+    private const float LongMoveM = 1500f; // past this a moved module comes in by a fresh truck
 
     private sealed class BaseTruck
     {
@@ -566,6 +567,7 @@ internal sealed partial class OpsService
             return Fail(fundsFail, out sentence);
 
         DespawnAllDefenders(b);
+        bool far = (bx - b.X) * (bx - b.X) + (bz - b.Z) * (bz - b.Z) > LongMoveM * LongMoveM;
         b.X = bx;
         b.Z = bz;
         b.Heading = heading;
@@ -608,6 +610,14 @@ internal sealed partial class OpsService
         for (int i = 0; i < moduleScratch.Count; i++)
         {
             BaseTruck t = moduleScratch[i].Truck;
+            // Trucks drive straight across country: a long haul takes a quarter of an hour and more. A fresh truck
+            // comes in from the new site's rear instead, and the old one goes only once it has spawned.
+            if (far && SendTruck(b, moduleScratch[i]))
+            {
+                OpsTruckDrivePatch.Unregister(t.Unit);
+                DespawnServerUnit(t.Unit);
+                continue;
+            }
             // Cancel any old inbound route before the truck waits for its new departure slot.
             if (!t.Unit.disabled && !t.Parked) t.Unit.StopImmediately();
             Route(t, InboundFrom(b, moduleScratch[i], t.Unit.GlobalPosition()), TakeDepartSlot(b));
@@ -797,7 +807,7 @@ internal sealed partial class OpsService
         GlobalPosition[] route = InboundRoute(b, m);
         // Monotonic queue index with staggered 2-file spacing guarantees spawned trucks never overlap on bulk orders.
         int qIdx = b.NextQueueIndex++;
-        float back = (qIdx % 6) * ColumnGapM + ((qIdx / 6) % 2) * 11f;
+        float back = (qIdx % 6) * ColumnGapM + ((qIdx / 6) % 2) * 11f + ((qIdx / 12) % 2) * 132f; // a whole base spawns at once
         bool hadRear = TryRearSpot(b.Side, b.X, b.Z, back, out GlobalPosition from);
         if (!hadRear) from = route[route.Length - 1];
         var dir = new Vector3(route[0].x - from.x, 0f, route[0].z - from.z);
