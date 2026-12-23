@@ -135,6 +135,17 @@ internal static class StrategicAiTests
             pocketGrid.EvaluateSectors(20f);
             TestRunner.Assert(pocketGrid.WorldToCell(0f, 0f, out int pc, out int pr), "pocket center valid cell");
             TestRunner.AssertEqual(SectorControl.Friendly, pocketGrid.GetSectorControl(pc, pr), "enclosed pocket claimed Friendly");
+
+            // Two arms of land round a gulf, joined in the south. The tip of the eastern arm is nearer to the western base,
+            // but only by air: the eastern side holds everything between them.
+            var gulf = new TacticalSectorGrid(cellSize: 1000f, worldSize: 80000f);
+            gulf.SetSeaMask((x, z) => Math.Abs(x) > 6000f || z < 0f);
+            gulf.RegisterNode(1, "West base", -25000f, 20000f, SectorControl.Friendly, 0f, true);
+            gulf.RegisterNode(2, "East base", 25000f, -10000f, SectorControl.Hostile, 0f, true);
+            gulf.EvaluateSectors(0.5f);
+            TestRunner.Assert(gulf.WorldToCell(10000f, 35000f, out int tc, out int tr) && gulf.WorldToCell(-10000f, 30000f, out int hc, out int hr) &&
+                gulf.GetSectorControl(tc, tr) == SectorControl.Hostile && gulf.GetSectorControl(hc, hr) == SectorControl.Friendly,
+                "a coast behind the other side's ground is not held from across the water");
         });
 
         TestRunner.EndSuite();

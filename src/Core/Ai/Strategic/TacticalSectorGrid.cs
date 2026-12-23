@@ -773,29 +773,66 @@ internal sealed class TacticalSectorGrid
                 nodeRegions[n] = landRegions[r * ResolutionX + c];
             }
 
-        for (int r = 0; r < ResolutionY; r++)
+        for (int index = 0; index < TotalSectors; index++)
         {
-            for (int c = 0; c < ResolutionX; c++)
+            strategicField[index] = 0f;
+            if (hasSea && sea[index] != 0) continue;
+            float friendly = Reach(index, SectorControl.Friendly), hostile = Reach(index, SectorControl.Hostile);
+            strategicField[index] = System.Math.Clamp(3f * (friendly - hostile) /
+                System.Math.Max(.25f, System.Math.Max(friendly, hostile)), -1f, 1f);
+        }
+        ReturnStrandedGround();
+    }
+
+    private float Reach(int index, SectorControl side)
+    {
+        CellToCenter(index % ResolutionX, index / ResolutionX, out float x, out float z);
+        float reach = 0f;
+        for (int n = 0; n < nodes.Count; n++)
+        {
+            TacticalNode node = nodes[n];
+            if (node.Faction != side || (hasSea && nodeRegions[n] != landRegions[index])) continue;
+            float distance = Scalar.Distance2D(x, z, node.X, node.Z);
+            reach = System.Math.Max(reach, node.IsAirbase ? node.MaxRadius / (node.MaxRadius + distance) :
+                System.Math.Max(0f, 1f - distance / node.MaxRadius));
+        }
+        return reach;
+    }
+
+    // An airbase reaches without limit, also over water and the other side's ground. A coast that no road leads to from
+    // any place of its side is not held by it: it goes to the other side.
+    private void ReturnStrandedGround()
+    {
+        Array.Clear(pocketVisit, 0, TotalSectors);
+        for (int n = 0; n < nodes.Count; n++)
+        {
+            float side = nodes[n].Faction == SectorControl.Friendly ? 1f : nodes[n].Faction == SectorControl.Hostile ? -1f : 0f;
+            WorldToCell(nodes[n].X, nodes[n].Z, out int c, out int r);
+            int top = 0;
+            WalkGround(r * ResolutionX + c, side, ref top);
+            while (top > 0)
             {
-                int index = r * ResolutionX + c;
-                if (hasSea && sea[index] != 0) { strategicField[index] = 0f; continue; }
-                CellToCenter(c, r, out float x, out float z);
-                float friendlyInfluence = 0f, hostileInfluence = 0f;
-                for (int n = 0; n < nodes.Count; n++)
-                {
-                    TacticalNode node = nodes[n];
-                    if (node.Faction == SectorControl.Neutral || (hasSea && nodeRegions[n] != landRegions[index])) continue;
-                    float distance = Scalar.Distance2D(x, z, node.X, node.Z);
-                    float influence = node.IsAirbase ? node.MaxRadius / (node.MaxRadius + distance) :
-                        System.Math.Max(0f, 1f - distance / node.MaxRadius);
-                    if (node.Faction == SectorControl.Friendly) friendlyInfluence = System.Math.Max(friendlyInfluence, influence);
-                    else hostileInfluence = System.Math.Max(hostileInfluence, influence);
-                }
-                float strongest = System.Math.Max(friendlyInfluence, hostileInfluence);
-                strategicField[index] = System.Math.Clamp(3f * (friendlyInfluence - hostileInfluence) /
-                    System.Math.Max(.25f, strongest), -1f, 1f);
+                int i = pocketStack[--top], col = i % ResolutionX;
+                if (col > 0) WalkGround(i - 1, side, ref top);
+                if (col + 1 < ResolutionX) WalkGround(i + 1, side, ref top);
+                if (i >= ResolutionX) WalkGround(i - ResolutionX, side, ref top);
+                if (i + ResolutionX < TotalSectors) WalkGround(i + ResolutionX, side, ref top);
             }
         }
+        for (int i = 0; i < TotalSectors; i++)
+        {
+            if (pocketVisit[i] != 0 || strategicField[i] == 0f) continue;
+            strategicField[i] = strategicField[i] > 0f
+                ? -System.Math.Min(1f, 12f * Reach(i, SectorControl.Hostile))
+                : System.Math.Min(1f, 12f * Reach(i, SectorControl.Friendly));
+        }
+    }
+
+    private void WalkGround(int i, float side, ref int top)
+    {
+        if (pocketVisit[i] != 0 || strategicField[i] * side <= 0f) return;
+        pocketVisit[i] = 1;
+        pocketStack[top++] = i;
     }
 
     private void BuildPocketClaims(int cellCount)
