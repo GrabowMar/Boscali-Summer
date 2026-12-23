@@ -160,7 +160,7 @@ internal static class ChristmasArt
     // The anomaly's own cues (Sfx/xmas-*.wav in its pack), decoded on first use and dropped by Release.
     private static readonly string[] Cues =
     {
-        "xmas-bells", "xmas-hoho", "xmas-chase", "xmas-scream", "xmas-giggle", "xmas-pop", "xmas-bell",
+        "xmas-bells", "xmas-hoho", "xmas-chase", "xmas-giggle", "xmas-pop", "xmas-bell",
         "xmas-workshop-hum", "xmas-press", "xmas-musicbox", "xmas-shutter"
     };
 
@@ -589,7 +589,7 @@ internal static class ChristmasArt
         .Add(PrimitiveType.Sphere, new Vector3(0f, 2.45f, -.32f), new Vector3(.12f, .12f, .12f), White)
         .Build("Christmas giant stand-in");
 
-    // A crude screaming face on transparency when santa.png is missing.
+    // A crude Santa face on transparency when santa.png is missing.
     private static Texture2D SantaStandIn()
     {
         const int n = 128;
@@ -606,9 +606,9 @@ internal static class ChristmasArt
                 if (fy > .45f && fy < .95f && Mathf.Abs(fx) < (.95f - fy) * 1.1f) c = new Color32(176, 16, 20, 255);
                 if (fy > .38f && fy < .5f && Mathf.Abs(fx) < .62f) c = new Color32(240, 240, 240, 255);
                 float eye = Mathf.Min((fx + .3f) * (fx + .3f) + (fy - .15f) * (fy - .15f) * 1.6f, (fx - .3f) * (fx - .3f) + (fy - .15f) * (fy - .15f) * 1.6f);
-                if (eye < .022f) c = eye < .002f ? new Color32(255, 255, 255, 255) : new Color32(8, 4, 4, 255);
-                float mouth = fx * fx / .2f + (fy + .32f) * (fy + .32f) / .05f;
-                if (mouth < 1f) c = (Mathf.Abs(fy + .32f) > .14f && ((x / 6) & 1) == 0) ? new Color32(226, 214, 160, 255) : new Color32(30, 2, 4, 255);
+                if (eye < .008f) c = new Color32(60, 110, 170, 255);
+                // Brows pulled down to the nose.
+                if (Mathf.Abs(fy - .16f - Mathf.Abs(fx) * .4f) < .035f && Mathf.Abs(Mathf.Abs(fx) - .3f) < .2f) c = new Color32(240, 240, 240, 255);
                 pixels[y * n + x] = c;
             }
         }
