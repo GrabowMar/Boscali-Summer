@@ -121,6 +121,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(MegaplaneCargoRollPatch),
                 typeof(MegaplaneGunInterlockPatch),
                 typeof(MegaplaneTurretSearchPatch),
+                typeof(MegaplaneKeepSelectionPatch),
                 typeof(MegaplaneTurretPriorityPatch),
                 typeof(MegaplaneTurretScopePatch),
                 typeof(MegaplaneTurretRpcPatch),
