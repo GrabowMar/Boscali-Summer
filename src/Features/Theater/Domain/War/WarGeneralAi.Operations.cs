@@ -53,8 +53,8 @@ internal sealed partial class WarGeneralAi
     // The enemies an attack has to get past, each place once.
     private readonly List<(float X, float Z, float Power)> ahead = new List<(float X, float Z, float Power)>(8);
     private float forceStrength, forceMetres, forceOdds;
-    // Fronts with an objective that nobody is near enough to go for.
-    private readonly HashSet<int> unmanned = new HashSet<int>();
+    // Why the last look at a front's objective did not start the attack.
+    private readonly Dictionary<int, string> heldBack = new Dictionary<int, string>(8);
 
     /// <summary>A war of towns alone, as in the rules tests: no battle groups, and nobody who could look for the enemy.</summary>
     private bool TownsOnly(WarModel model) => model.Groups.Count == 0 && KnownEnemyPower == null;
@@ -128,15 +128,20 @@ internal sealed partial class WarGeneralAi
     private bool CanMount(WarModel model, Front front, Zone target, SidePlannerState st)
     {
         bool ordered = IsOrdered(front);
+        heldBack.Remove(front.Id);
         if (ordered && (TownsOnly(model) || front.Directive.AirAssault)) return true;
         Gather(model, front, target, 0);
         if (force.Count == 0 && !TownsOnly(model))
         {
-            unmanned.Add(front.Id);
+            heldBack[front.Id] = "NO GROUPS IN REACH";
             return false;
         }
-        unmanned.Remove(front.Id);
-        return ordered || (Prospect(model, front, target) > 0f && IsStrongEnough(model, front, st));
+        if (ordered || (Prospect(model, front, target) > 0f && IsStrongEnough(model, front, st))) return true;
+        draft.Side = front.Side;
+        draft.PathZoneIds[0] = target.Id;
+        heldBack[front.Id] = WarSupplyLogic.GetOffensiveSupplyFactor(model, draft, front) < WarSupplyLogic.StallSupplyThreshold
+            ? "LOW SUPPLY" : "WAITING FOR ODDS";
+        return false;
     }
 
     /// <summary>Whether the force gathered last has the odds the side asks for by now.</summary>
@@ -847,7 +852,7 @@ internal sealed partial class WarGeneralAi
         if (plan.Intent == WarIntent.Secure)
             return ("QUEUED", plan.ObjectiveId,
                 WarOrders.BuildPathToZone(model, front.Side, front, plan.ObjectiveId).Length == 0 ? "OUT OF REACH"
-                : !plan.AirAssault && unmanned.Contains(front.Id) ? "NO GROUPS IN REACH"
+                : heldBack.TryGetValue(front.Id, out string held) ? held
                 : WarSupplyLogic.CanAfford(model, front.Side, WarSupplyLogic.OffensiveLaunchCost) ? null : "LOW WAR POOL", -1);
         if (front.Posture == WarPosture.Breakthrough) return ("BREAKTHROUGH", 0, null, -1);
         if (front.Posture == WarPosture.FallBack || plan.Intent == WarIntent.Withdraw) return ("FALL BACK", 0, null, -1);

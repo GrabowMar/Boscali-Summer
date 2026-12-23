@@ -91,7 +91,7 @@ internal sealed partial class WarGeneralAi
         operations.Clear();
         failedAt.Clear();
         sentences.Clear();
-        unmanned.Clear();
+        heldBack.Clear();
         records.Clear();
         playerSeatedSides.Clear();
         pinnedRegiments.Clear();

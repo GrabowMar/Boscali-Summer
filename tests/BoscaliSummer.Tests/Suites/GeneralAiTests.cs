@@ -277,6 +277,17 @@ internal static class GeneralAiTests
             TestRunner.AssertEqual(WarGroupMission.Garrison, post.Mission, "a mission's own garrison stays");
         });
 
+        TestRunner.Run("an attack order left behind says what it waits for", () =>
+        {
+            var war = new Skirmish { EnemyAtFord = 100f };
+            war.Staff.SetPlayerSeated(1, true);
+            Front front = war.FrontOf(war.Raise(1, -900f, 0f));
+            front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = 4 };
+            war.Staff.SetPlayerSeated(1, false);
+            war.Pass(12f);
+            TestRunner.AssertEqual("QUEUED -> East Ford: WAITING FOR ODDS", front.PlanSentence, "sentence");
+        });
+
         TestRunner.Run("a breakthrough goes on past its town, any other front holds it", () =>
         {
             foreach (bool through in new[] { true, false })
