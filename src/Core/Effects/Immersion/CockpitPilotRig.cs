@@ -16,8 +16,9 @@ internal static class PilotAssets
     private const string Resource = "BoscaliSummer.Immersion.pilot.bundle";
     private const string ModelsResource = "BoscaliSummer.Immersion.pilot-models.bundle";
     private const string Folder = "assets/pilotshader/";
-    private const int ModelsLimit = 24 * 1024 * 1024;
+    private const int ModelsLimit = 40 * 1024 * 1024;
     private static readonly Suit[] outside = new Suit[2];
+    private static readonly Suit[] onFoot = new Suit[2];
     private static Suit cockpit;
     private static bool cockpitPala;
 
@@ -41,8 +42,11 @@ internal static class PilotAssets
         return cockpit = Load("pilot-first-person", "pilot", pala);
     }
 
-    // The pilot everybody else sees, on the game's own skeleton.
+    // The pilot everybody else sees in the seat, on the game's own skeleton.
     internal static Suit Outside(bool pala) => outside[pala ? 1 : 0] ??= Load("pilot-outside", "pilot_outside", pala);
+
+    // The pilot out of the plane, standing, with arms of real length.
+    internal static Suit OnFoot(bool pala) => onFoot[pala ? 1 : 0] ??= Load("pilot-foot", "pilot_foot", pala);
 
     internal static bool GetKneeboardTextures(out Texture2D albedo, out Texture2D normal, out Texture2D mask)
     {
@@ -80,7 +84,7 @@ internal static class PilotAssets
         PilotOutfit.Release();
         AssetStore.ReleaseBundle(Resource, true);
         AssetStore.ReleaseBundle(ModelsResource, true);
-        cockpit = outside[0] = outside[1] = null;
+        cockpit = outside[0] = outside[1] = onFoot[0] = onFoot[1] = null;
     }
 }
 

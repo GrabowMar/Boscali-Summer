@@ -87,6 +87,7 @@
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/MissileThreatRules.cs" Link="Core/Effects/Immersion/MissileThreatRules.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/ContrailMath.cs" Link="Core/Effects/Immersion/ContrailMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Effects/Immersion/VapourMath.cs" Link="Core/Effects/Immersion/VapourMath.cs" />
+    <Compile Include="$(RepoSrc)/Core/Effects/Immersion/PilotStance.cs" Link="Core/Effects/Immersion/PilotStance.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Chatter/ChatterTypes.cs" Link="Core/Ai/Chatter/ChatterTypes.cs" />
 
     <Compile Include="$(RepoSrc)/Core/Ai/Flight/Control/FlightTypes.cs" Link="Core/Ai/Flight/Control/FlightTypes.cs" />

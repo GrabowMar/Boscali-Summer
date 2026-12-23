@@ -5,11 +5,11 @@ using UnityEngine;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
-// Puts the pilots other people see, seated or ejected, into their side's suit. The skeleton, the animation and the renderer stay the
-// game's, so nothing but one mesh and one shared material per side changes, and nothing goes over the network.
+// Puts the pilots other people see into their side's suit: the seated one in the seat, the standing one on foot (PilotOnFoot). The
+// skeleton, the animation and the renderer stay the game's, and nothing goes over the network.
 internal static class PilotOutfit
 {
-    private static readonly Material[] materials = new Material[2];
+    private static readonly Material[] materials = new Material[4];    // seated BDF and PALA, then on foot
     private static readonly List<SkinnedMeshRenderer> bodies = new List<SkinnedMeshRenderer>(4);
     private static Mesh nativeMesh;
     private static Material nativeMaterial;
@@ -26,12 +26,25 @@ internal static class PilotOutfit
             if (body.sharedMesh == null || body.sharedMesh.name != "pilot" || body.sharedMesh.bindposeCount != 16) continue;
             PilotAssets.Suit suit = PilotAssets.Outside(pala);
             if (suit == null) break;
+            PilotAssets.OnFoot(pala);    // loaded along with the seated one, so leaving a plane costs no load
             nativeMesh = body.sharedMesh;
             nativeMaterial = body.sharedMaterial;
             body.sharedMesh = suit.Mesh;
             body.sharedMaterial = Dyed(pala ? 1 : 0, suit);
+            if (pilot is PilotDismounted dismounted) dismounted.gameObject.AddComponent<PilotOnFoot>().Init(dismounted, body, pala);
         }
         bodies.Clear();
+    }
+
+    // False when the body no longer wears ours (the art was released) or the standing suit is missing.
+    internal static bool Stand(SkinnedMeshRenderer body, bool pala)
+    {
+        if (body == null || Array.IndexOf(materials, body.sharedMaterial) < 0) return false;
+        PilotAssets.Suit suit = PilotAssets.OnFoot(pala);
+        if (suit == null) return false;
+        body.sharedMesh = suit.Mesh;
+        body.sharedMaterial = Dyed(pala ? 3 : 2, suit);
+        return true;
     }
 
     private static Material Dyed(int side, PilotAssets.Suit suit)

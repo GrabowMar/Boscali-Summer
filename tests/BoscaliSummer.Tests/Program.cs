@@ -86,6 +86,7 @@ internal static class Program
         QuickMapTests.Run();
         RoadIndexTests.Run();
         FuzzballTests.Run();
+        PilotStanceTests.Run();
         return TestRunner.Summary();
     }
 }
