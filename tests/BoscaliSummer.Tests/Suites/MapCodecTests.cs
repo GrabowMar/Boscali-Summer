@@ -170,7 +170,7 @@ internal static class MapCodecTests
             TestRunner.AssertEqual(null, Make(0, 0f).Problem(), "all water, no strips");
             TestRunner.Assert(Make(0, 0f).OpenSea && !Make(2, 0f).OpenSea && !Make(0, 12f).OpenSea, "only that is open sea");
             TestRunner.Assert(Make(0, 12f).Problem() != null, "land without strips is a broken bake");
-            TestRunner.Assert(Make(1, 0f).Problem() != null, "one strip is refused");
+            TestRunner.AssertEqual(null, Make(1, 2.3f).Problem(), "one airport for both sides to fight over");
             TestRunner.AssertEqual(null, Make(2, 0f).Problem(), "two strips");
         });
 

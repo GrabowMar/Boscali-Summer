@@ -186,7 +186,7 @@ internal sealed class MapManifest
         if (Array.IndexOf(Biomes, biome) < 0) return "biome '" + biome + "' is not tropical, desert, alpine or arctic";
         foreach (string kind in kinds ?? Array.Empty<string>())
             if (string.IsNullOrEmpty(kind)) return "kinds has an empty entry";
-        if (!OpenSea && (strips == null || strips.Length < 2)) return "it has fewer than 2 strips";
+        if (!OpenSea && (strips == null || strips.Length < 1)) return "it has land but no strip";
         for (int n = 0; n < strips.Length; n++)
             if (strips[n] == null || string.IsNullOrEmpty(strips[n].surface)) return "strip " + n + " has no surface";
         foreach (Lane lane in lanes ?? Array.Empty<Lane>())
