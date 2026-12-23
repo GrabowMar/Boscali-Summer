@@ -1189,7 +1189,6 @@ internal static class GameRefs
         public static readonly FieldInfo TurretManualVector = Reflect.Field(typeof(Turret), "manualVector");
         public static readonly FieldInfo TurretTarget = Reflect.Field(typeof(Turret), "target");
         public static readonly FieldInfo TurretCurrentWeaponStation = Reflect.Field(typeof(Turret), "currentWeaponStation");
-        public static readonly MethodInfo TurretSearchForRadar = Reflect.TryMethod(typeof(Turret), "SearchForRadar", Type.EmptyTypes);
         public static readonly MethodInfo TurretDatalinkTargetSearch = Reflect.TryMethod(typeof(Turret), "DatalinkTargetSearch", Type.EmptyTypes);
 
         public static readonly FieldInfo FireControlAttachedUnit = Reflect.Field(typeof(FireControl), "attachedUnit");
@@ -1884,7 +1883,6 @@ internal static class GameRefs
             CheckFieldType(UnitControlRefs.TurretManualVector, typeof(Vector3), "Turret.manualVector", missing);
             CheckFieldType(UnitControlRefs.TurretTarget, typeof(Unit), "Turret.target", missing);
             CheckFieldType(UnitControlRefs.TurretCurrentWeaponStation, typeof(WeaponStation), "Turret.currentWeaponStation", missing);
-            CheckReturnType(UnitControlRefs.TurretSearchForRadar, typeof(UniTask), "Turret.SearchForRadar", missing);
             Check(UnitControlRefs.TurretDatalinkTargetSearch, "Turret.DatalinkTargetSearch", missing);
 
             CheckFieldType(UnitControlRefs.FireControlAttachedUnit, typeof(Unit), "FireControl.attachedUnit", missing);

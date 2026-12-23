@@ -35,7 +35,6 @@ internal sealed class TurretWeaponController
         public GlobalPosition FireControlTargetPos;
         public uint FireControlTargetUnitId;
         public string FireControlTargetLabel = string.Empty;
-        public float LastRadarLinkCheckTime;
         public bool LastShotBlocked;
         public float LastBlockedDistance;
         public BallisticSolution LastSolution;
@@ -569,7 +568,7 @@ internal sealed class TurretWeaponController
     }
 
     /// <summary>
-    /// Physics-rate weapon aiming, ballistic solver, SPAAG proximity-fuse assist, SAM radar-link watchdog,
+    /// Physics-rate weapon aiming, ballistic solver, SPAAG proximity-fuse assist,
     /// and simultaneous/ripple firing for a possessed unit. Only the machine that simulates the unit fires; a joined
     /// pilot's machine runs it too, to aim its own copy of the turret and fill the sight.
     /// </summary>
@@ -586,25 +585,6 @@ internal sealed class TurretWeaponController
             SelectGroup(unitId, input.SelectedGroupIndex);
 
         st.UnselectedStance = input.TurretStance;
-
-        // Periodic SAM 300m radar-link watchdog
-        // Only where the unit is simulated: the search clears a turret's own detectors.
-        if (unit.LocalSim && now - st.LastRadarLinkCheckTime >= 3.0f)
-        {
-            st.LastRadarLinkCheckTime = now;
-            if (unit.radar == null && GameRefs.UnitControlRefs.TurretSearchForRadar != null)
-            {
-                for (int i = 0; i < st.AllTurrets.Count; i++)
-                {
-                    Turret t = st.AllTurrets[i];
-                    if (t != null)
-                    {
-                        try { GameRefs.UnitControlRefs.TurretSearchForRadar.Invoke(t, null); }
-                        catch (Exception ex) { ModLog.WarnOnce("UnitControl.SearchForRadar", ex); }
-                    }
-                }
-            }
-        }
 
         // Keep unselected autonomous turrets out of manual mode (and never in manual+null NRE state!)
         for (int i = 0; i < st.AllTurrets.Count; i++)
