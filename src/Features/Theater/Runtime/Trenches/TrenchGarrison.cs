@@ -16,6 +16,7 @@ internal sealed class TrenchGarrison
     private const float FootprintFallback = 1.6f;
     private static readonly string[] Keys = { "Emplacement1_MG", "Emplacement1_ATGM", "Emplacement1_MANPADS", "Emplacement1_23mm" };
 
+    private const float RoadClearM = 8f;
     private static readonly int[] SlotKind = { 0, 0, 0, 0, 1, 2, 3, 3 };
     private static readonly bool[] missingReported = new bool[Keys.Length];
 
@@ -172,6 +173,7 @@ internal sealed class TrenchGarrison
         if (!TrenchTerrain.TryGround(desired, out Vector3 ground)) { LastFailure = "no ground"; return false; }
 
         float halfExtent = probeHalfExtents[SlotKind[slot]];
+        if (OnRoad(ground.x, ground.z)) { LastFailure = "on the road"; return false; }
         for (int corner = 0; corner < 4; corner++)
         {
             Vector3 p = ground + rotation * new Vector3((corner & 1) == 0 ? -halfExtent : halfExtent, 0,
@@ -192,6 +194,9 @@ internal sealed class TrenchGarrison
         previousHealth[slot] = Health(parts[slot]);
         return true;
     }
+
+    // The distance is to the middle of the road; without a road nearby it is NaN.
+    private bool OnRoad(float x, float z) => RoadDistanceAt != null && RoadDistanceAt(x, z) < RoadClearM;
 
     private bool Blocked(Vector3 volume, Vector3 half, Quaternion rotation)
     {
@@ -232,7 +237,7 @@ internal sealed class TrenchGarrison
         for (int i = 0; i < nodes.Length; i++)
         {
             float distance = RoadDistanceAt(nodes[i].x, nodes[i].z);
-            if (float.IsNaN(distance) || distance >= best) continue;
+            if (float.IsNaN(distance) || distance >= best || distance < RoadClearM) continue;
             best = distance;
             watched = nodes[i];
             found = true;

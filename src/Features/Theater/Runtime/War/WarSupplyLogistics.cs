@@ -11,7 +11,7 @@ internal sealed class WarSupplyLogistics
 {
     private const int MaxConvoysPerSide = 2;
     private const float ConvoySpawnIntervalS = 16f, WaypointReachSq = 240f * 240f;
-    private const float ConvoyStallS = 300f, ConvoyProgressSq = 30f * 30f;
+    private const float ConvoyStallS = 300f, ConvoyProgressSq = 30f * 30f, StalledRoadS = 900f;
     private const float InterdictionFlow = 0.20f, InterdictionDurationS = 90f, InterdictionMult = 0.25f;
 
     internal sealed class ActiveConvoy
@@ -30,6 +30,7 @@ internal sealed class WarSupplyLogistics
     private readonly List<ActiveConvoy> convoys = new List<ActiveConvoy>(8);
     private readonly HashSet<int> convoyVehicleIds = new HashSet<int>();
     private readonly Dictionary<byte, float> nextConvoyAt = new Dictionary<byte, float>(4);
+    private readonly Dictionary<int, float> stalledRoads = new Dictionary<int, float>(4);
     private Encyclopedia cachedCatalog;
     private VehicleDefinition bdfTruckDef, palaTruckDef, fallbackTruckDef;
     private int nextEffectId = 1000, nextConvoySerial = 1;
@@ -39,7 +40,7 @@ internal sealed class WarSupplyLogistics
 
     internal void Reset()
     {
-        convoys.Clear(); convoyVehicleIds.Clear(); nextConvoyAt.Clear();
+        convoys.Clear(); convoyVehicleIds.Clear(); nextConvoyAt.Clear(); stalledRoads.Clear();
         nextEffectId = 1000; nextConvoySerial = 1; ReplacementSpawnsCount = 0;
     }
 
@@ -170,6 +171,7 @@ internal sealed class WarSupplyLogistics
             }
             else if (now - c.ProgressAt > ConvoyStallS)
             {
+                stalledRoads[c.LinkId] = now + StalledRoadS;
                 ReleaseConvoyVehicles(c, despawnArrived: true);
                 convoys.RemoveAt(i);
                 continue;
@@ -297,7 +299,7 @@ internal sealed class WarSupplyLogistics
             if (side == 0 || CountSideConvoys(side) >= MaxConvoysPerSide || (nextConvoyAt.TryGetValue(side, out float due) && now < due)) continue;
             VehicleDefinition sideTruck = ResolveTruckDefForSide(side, hq);
             if (sideTruck == null) continue;
-            if (!TryPickConvoyLink(model, side, out Link link, out bool forward, out GlobalPosition spawnPos,
+            if (!TryPickConvoyLink(model, side, now, out Link link, out bool forward, out GlobalPosition spawnPos,
                     out int firstTargetIdx, out GlobalPosition destPos)) { nextConvoyAt[side] = now + 4f; continue; }
 
             var convoy = new ActiveConvoy
@@ -327,7 +329,7 @@ internal sealed class WarSupplyLogistics
         }
     }
 
-    private bool TryPickConvoyLink(WarModel model, byte side, out Link chosen, out bool forward,
+    private bool TryPickConvoyLink(WarModel model, byte side, float now, out Link chosen, out bool forward,
         out GlobalPosition start, out int targetIdx, out GlobalPosition dest)
     {
         chosen = null; forward = true; start = dest = default; targetIdx = 0;
@@ -349,6 +351,8 @@ internal sealed class WarSupplyLogistics
             if (za.Kind == WarZoneKind.Factory || zb.Kind == WarZoneKind.Factory) score += 15f;
             // An accepted escort or interdiction needs a convoy on its road.
             if (HasConvoyContract(model, link.Id)) score += 100f;
+            // Trucks got stuck here: every other road comes first for a while.
+            if (stalledRoads.TryGetValue(link.Id, out float until) && now < until) score -= 200f;
 
             if (score > bestScore)
             {

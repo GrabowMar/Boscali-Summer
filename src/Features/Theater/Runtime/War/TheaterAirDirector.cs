@@ -2454,6 +2454,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 continue;
 
             float score = ScoreStandardLoadout(s.Name ?? string.Empty, effectiveKind);
+            if (effectiveKind == WarAirPackageKind.Sead && s.loadout.mounts.Exists(HuntsRadar)) score += 5f;
             if (score > bestScore)
             {
                 bestScore = score;
@@ -2501,8 +2502,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 if (HasToken(name, "cargo", "nuke", "nuclear")) score -= 3f;
                 break;
             case WarAirPackageKind.Sead:
-                if (HasToken(name, "sead", "arm", "ew", "jam", "radar", "suppress")) score += 5f;
-                else if (HasToken(name, "strike", "multi", "standoff")) score += 2f;
+                if (HasToken(name, "sead", "strike", "multi", "standoff")) score += 2f;
                 if (HasToken(name, "cargo", "nuke", "nuclear")) score -= 3f;
                 break;
             case WarAirPackageKind.EscortedStrike:
@@ -2514,6 +2514,13 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
                 break;
         }
         return score;
+    }
+
+    // By what it carries: a name with "armor" in it is no anti-radar loadout.
+    private static bool HuntsRadar(Loadout.Mount m)
+    {
+        WeaponInfo info = m.WeaponMount != null ? m.WeaponMount.info : null;
+        return info != null && (info.jammer || info.effectiveness.antiRadar > info.effectiveness.antiSurface);
     }
 
     private static bool HasToken(string text, params string[] tokens)
