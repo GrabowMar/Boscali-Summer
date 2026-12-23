@@ -1512,8 +1512,10 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 {
                     bool ours = f.Side == localSide;
                     string who = string.IsNullOrEmpty(f.CommanderName) ? "Front " + f.Id : f.CommanderName;
-                    EmitJuice(now, "war:hq:" + f.Id, "theater", ours ? HudTone.Warning : HudTone.Ready, ours ? "FRIENDLY HQ DESTROYED!" : "ENEMY HQ DESTROYED!",
-                        (ours ? "Command lost contact with " : "Confirmed kill on ") + who + " HQ.", ours ? AvUiCue.Caution : AvUiCue.Confirm);
+                    // A destroyed HQ and a commander killed elsewhere both end here, so the words fit both.
+                    EmitJuice(now, "war:hq:" + f.Id, "theater", ours ? HudTone.Warning : HudTone.Ready, ours ? "OUR FRONT COMMAND LOST!" : "ENEMY FRONT COMMAND DOWN!",
+                        ours ? "We lost " + who + "'s command. Our plan there is frozen for 2 minutes."
+                            : who + "'s command is down. The enemy plan there is frozen for 2 minutes.", ours ? AvUiCue.Caution : AvUiCue.Confirm);
                 }
                 seenFrontHqAlive[f.Id] = f.HqAlive;
             }

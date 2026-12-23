@@ -1468,7 +1468,6 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         {
             frontHqUnitToFront.Remove(vid); frontHqUnits.Remove(hqFrontId);
             WarTheaterRules.FreezeFrontHq(model, hqFrontId, killerSide); SyncSideMoraleEffects();
-            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Warning, "Front HQ destroyed. Plan frozen 120s!", null);
         }
         byte victimSide = victim.NetworkHQ != null ? sideMap.SideOf(victim.NetworkHQ) : (byte)0;
         if (victimSide != 0)
