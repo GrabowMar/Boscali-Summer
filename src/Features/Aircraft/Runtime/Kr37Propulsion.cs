@@ -15,6 +15,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private const float MaxSwivelAirspeed = 139f;
     private const float SwivelRate = 1.6f;
     private const float LiftDoorRate = 3f;
+    private const float LiftDrag = 8f; // newtons per unit of air density and speed squared, as the game counts it: 10 on the FS-20
     private const float ForwardTransitionEndSpeed = 85f;
     private const float LouvresOpenDeg = 55f;
     private const float LiftDoorsOpenDeg = 82f;
@@ -503,6 +504,12 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         Apply3BsmBearings(swivelPos * 90f, inputs.yaw);
         ApplyMovingPanels(swivelPos);
         ApplyThrustDoors(doorPos);
+        // Open doors and downturned nozzles stand in the airstream. Without that nothing slows this jet to its landing speed.
+        if (aircraft.LocalSim && swivelPos > 0f && aircraft.rb != null)
+        {
+            Vector3 air = aircraft.rb.linearVelocity - aircraft.GetWindVelocity();
+            aircraft.rb.AddForce(-swivelPos * LiftDrag * aircraft.airDensity * air.magnitude * air);
+        }
 
         StabilizeVtolAttitude(inputs, swivelPos, out float effPitch, out float effRoll, out float effYaw);
         ApplyLiftFans(effPitch, doorPos, swivelPos);

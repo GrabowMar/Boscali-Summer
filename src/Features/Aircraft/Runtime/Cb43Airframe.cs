@@ -279,6 +279,10 @@ internal static class Cb43Template
         if (rootAero == null) throw new InvalidOperationException("CB-43 donor FastBomber1 has no AeroPart.");
 
         PreserveSubsystemsOnRoot(aircraft, rootAero.transform);
+        foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
+            if (hld != null) Object.DestroyImmediate(hld);
+        foreach (Airbrake ab in aircraft.GetComponentsInChildren<Airbrake>(true))
+            if (ab != null) Object.DestroyImmediate(ab);
 
         FuelTank templateTank = aircraft.GetComponentInChildren<FuelTank>(true);
         ControlSurface templateSurface = aircraft.GetComponentInChildren<ControlSurface>(true);
@@ -354,8 +358,9 @@ internal static class Cb43Template
                     var hinge = new GameObject(spec.Name + "_Hinge");
                     hinge.transform.SetParent(part.transform, false);
                     hinge.transform.SetPositionAndRotation(vis.position, aeroFrame);
-                    vis.SetParent(hinge.transform, true);
-                    if (spec.Name == "Spoiler_L" || spec.Name == "Spoiler_R") hinge.AddComponent<Cb43SpoilerUpOnly>();
+                    bool spoiler = spec.Name == "Spoiler_L" || spec.Name == "Spoiler_R";
+                    vis.SetParent(spoiler ? FitAirbrake(hinge.transform, partByName[spec.ParentName], aircraft, Cb43Domain.AirbrakeDrag / 2f, 45f) : hinge.transform, true);
+                    if (spoiler) hinge.AddComponent<Cb43SpoilerUpOnly>();
                     existingSurf.visibleMesh = hinge;
                     existingSurf.attachedSurface = part;
                     part.liftNormal = hinge.transform;
@@ -402,11 +407,6 @@ internal static class Cb43Template
             nodes.TryGetValue(name, out Transform art);
             AirframeFracture.Bind(partByName[name], nodes, seam, art);
         }
-
-        foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
-            if (hld != null) Object.DestroyImmediate(hld);
-        foreach (Airbrake ab in aircraft.GetComponentsInChildren<Airbrake>(true))
-            if (ab != null) Object.DestroyImmediate(ab);
 
         for (int i = 0; i < donorParts.Count; i++)
         {
@@ -1084,6 +1084,24 @@ internal static class Cb43Template
         return root.rotation * Quaternion.LookRotation(f, u);
     }
 
+    // A panel that opens at idle throttle, as the game's own air brakes do. The drag pulls on the heavy part it belongs to, not on its own joint.
+    // Cb43SpoilerUpOnly holds the pivot in between flush.
+    internal static Transform FitAirbrake(Transform hinge, AeroPart slowed, Aircraft aircraft, float drag, float angle)
+    {
+        Transform flush = new GameObject("Flush").transform, panel = new GameObject("Airbrake").transform;
+        flush.SetParent(hinge, false);
+        panel.SetParent(flush, false);
+        Airbrake brake = hinge.gameObject.AddComponent<Airbrake>();
+        brake.transforms = new[] { panel };
+        brake.constraints = Array.Empty<UnityEngine.Animations.AimConstraint>();
+        brake.part = slowed;
+        brake.aircraft = aircraft;
+        brake.dragAmount = drag;
+        brake.maxAngle = angle;
+        brake.openSpeed = 0.8f;
+        return panel;
+    }
+
     private static void ConfigureControlSurface(string name, ControlSurface surf)
     {
         surf.pitchRange = 0f;
@@ -1095,17 +1113,18 @@ internal static class Cb43Template
 
         switch (name)
         {
+            // Lift acts 3.4 m behind the balance point: with less travel the tail cannot hold the nose up below 120 m/s.
             case "Beaver_Elevon":
-                surf.pitchRange = -15f;
+                surf.pitchRange = -28f;
                 surf.servoSpeed = 120f;
                 break;
             case "Ruddervator_L":
-                surf.pitchRange = -18f;
+                surf.pitchRange = -26f;
                 surf.yawRange = 22f;
                 surf.servoSpeed = 120f;
                 break;
             case "Ruddervator_R":
-                surf.pitchRange = -18f;
+                surf.pitchRange = -26f;
                 surf.yawRange = -22f;
                 surf.servoSpeed = 120f;
                 break;
@@ -1117,12 +1136,10 @@ internal static class Cb43Template
                 break;
             case "Spoiler_L":
                 surf.rollRange = -22f;
-                surf.brakeRange = 45f;
                 surf.servoSpeed = 110f;
                 break;
             case "Spoiler_R":
                 surf.rollRange = 22f;
-                surf.brakeRange = 45f;
                 surf.servoSpeed = 110f;
                 break;
             case "SMCS_Canard_L":
@@ -1147,12 +1164,14 @@ internal static class Cb43Template
             fbw.rollTightness = 0.75f;
             fbw.rollTrimRate = 0.04f;
             fbw.maxPitchAngularVel = 0.85f;
-            fbw.pFactorFast = 11f;
-            fbw.dFactorFast = 2.0f;
+            fbw.pFactorFast = 6.7f;
+            fbw.dFactorFast = 1.2f;
             fbw.yawTightness = 1.4f;
             fbw.alphaLimiter = 14f;
             fbw.alphaLimiterStrength = 0.14f;
         }
+        // With the donor's gains the AI wanders off the glide path and comes down short of the runway.
+        aircraft.GetComponentInChildren<Autopilot>(true).forwardFlightController.pitchFlightPID = new PIDFactors(.15f, .02f, .06f);
 
         var slats = new List<Transform>(2);
         if (nodes.TryGetValue("Slat_L", out Transform sl) && sl != null) slats.Add(sl);

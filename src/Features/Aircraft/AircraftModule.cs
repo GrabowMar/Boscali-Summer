@@ -77,6 +77,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(MergedLiftPointPatch),
                 typeof(VtolLandingAimPatch),
                 typeof(VtolFinalPatch),
+                typeof(NightjarFlarePatch),
                 typeof(VtolLandingPowerPatch),
 
                 // XF-72 Nightjar

@@ -99,6 +99,20 @@ internal static class VtolFinalPatch
     }
 }
 
+// The game's flare aims above the horizon. The Nightjar's big wing takes that for a climb: back up to 6 m, and from there it fell on its legs at 8 m/s.
+[HarmonyPatch(typeof(AutopilotPlane), nameof(AutopilotPlane.AutoAim))]
+internal static class NightjarFlarePatch
+{
+    private static void Prefix(Aircraft ___aircraft, ref GlobalPosition toDestination)
+    {
+        if (___aircraft.radarAlt > 15f || ___aircraft.definition.jsonKey != NightjarTemplate.Key || ___aircraft.Player != null || ___aircraft.pilots.Length == 0
+            || ___aircraft.pilots[0].currentState is not AIPilotLandingState { landingMode: AIPilotLandingState.LandingMode.Stabilized_Approach }) return;
+        GlobalPosition from = ___aircraft.GlobalPosition();
+        Vector3 way = toDestination - from;
+        toDestination.y = Mathf.Min(toDestination.y, from.y - .01f * new Vector2(way.x, way.z).magnitude);
+    }
+}
+
 // In the pattern and on a go-around the game sets power and nozzles after the autopilot has filtered them.
 [HarmonyPatch(typeof(AIPilotLandingState), nameof(AIPilotLandingState.FixedUpdateState))]
 internal static class VtolLandingPowerPatch

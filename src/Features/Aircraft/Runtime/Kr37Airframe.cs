@@ -200,6 +200,7 @@ internal static class Kr37Template
         parameters.takeoffDistance = 120f;
         parameters.verticalLanding = true;
         parameters.shortLandingSpeed = 52f;
+        parameters.turningRadius = 1700f; // the KR-67's: also twice the weight of the donor
         parameters.airfoils = donor.aircraftParameters != null ? donor.aircraftParameters.airfoils : null;
         ConfigureLiveries(parameters, donor.aircraftParameters);
         def.aircraftParameters = parameters;
@@ -303,6 +304,12 @@ internal static class Kr37Template
             else if (host == "tail_L") boomTank = tank;
         }
 
+        // Before our own air brake is fitted below.
+        foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
+            if (hld != null) Object.DestroyImmediate(hld);
+        foreach (Airbrake ab in aircraft.GetComponentsInChildren<Airbrake>(true))
+            if (ab != null) Object.DestroyImmediate(ab);
+
         // Build clean 32 AeroParts: rootAero stays on root GameObject as BS_KR37_Fuselage_Center; parts 1..31 get fresh clean GameObjects.
         var partByName = new Dictionary<string, AeroPart>(Kr37Domain.ExteriorParts.Length, StringComparer.Ordinal);
         partByName[Kr37Domain.ExteriorParts[0].Name] = rootAero;
@@ -387,7 +394,10 @@ internal static class Kr37Template
                         aeroFrame = Quaternion.FromToRotation(aircraft.transform.right, axis) * aircraft.transform.rotation;
                     }
                     hinge.transform.SetPositionAndRotation(vis.position, aeroFrame);
-                    vis.SetParent(hinge.transform, true);
+                    // X points down both rudder hinges, so opposite angles swing both trailing edges outwards.
+                    vis.SetParent(spec.Name.StartsWith("BS_KR37_Rudder_", StringComparison.Ordinal)
+                        ? Cb43Template.FitAirbrake(hinge.transform, rootAero, aircraft, Kr37Domain.AirbrakeDrag / 2f, spec.Name.EndsWith("_R", StringComparison.Ordinal) ? 30f : -30f)
+                        : hinge.transform, true);
                     existingSurf.visibleMesh = hinge;
                     existingSurf.attachedSurface = part;
                     part.liftNormal = hinge.transform;
@@ -438,13 +448,8 @@ internal static class Kr37Template
             AirframeFracture.Bind(partByName[spec.Name], nodes, spec.Name.Substring("BS_KR37_".Length),
                 nodes.TryGetValue(spec.Name, out Transform art) ? art : null);
 
-        // Strip unused donor HighLiftDevice, Airbrake, ControlSurfaces & AeroPart components so only our 32 AeroParts remain.
+        // Strip unused donor ControlSurfaces & AeroPart components so only our 32 AeroParts remain.
         // The donor FuelTanks go in InstallFuelTanks, once they have been copied.
-        foreach (HighLiftDevice hld in aircraft.GetComponentsInChildren<HighLiftDevice>(true))
-            if (hld != null) Object.DestroyImmediate(hld);
-        foreach (Airbrake ab in aircraft.GetComponentsInChildren<Airbrake>(true))
-            if (ab != null) Object.DestroyImmediate(ab);
-
         for (int i = 0; i < donorParts.Count; i++)
         {
             AeroPart unused = donorParts[i];

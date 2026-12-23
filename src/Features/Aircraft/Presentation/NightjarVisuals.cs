@@ -1172,7 +1172,13 @@ internal sealed class NightjarUndercarriage : MonoBehaviour
                 !markers.TryGetValue(key + "axle", out var axle) || !markers.TryGetValue(key + "wheel", out var wheel) ||
                 gear.wheels == null || gear.wheels.Length == 0)
                 throw new InvalidDataException("Missing Nightjar undercarriage for " + key);
-            if (isNose) gear.wheelRadius = .325f; // Twin tyres in landing_gear.LEGS.
+            if (isNose)
+            {
+                gear.wheelRadius = .325f; // Twin tyres in landing_gear.LEGS.
+                // The main wheels stand 2.2 m further back than the donor's: this leg carries three times the weight, and broke as the nose came down.
+                gear.springRate = 600000f;
+                gear.dampingRate = 80000f;
+            }
             // The nose strut also slopes. Its contact must travel forward with the axle under load.
             Vector3 contact = wheel.Position - Vector3.up * gear.wheelRadius;
             Vector3 up = (pivot.Position - end.Position).normalized;

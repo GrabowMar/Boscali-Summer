@@ -159,7 +159,7 @@ internal static class Fs76Template
         p.approachSpeed = Fs76Domain.ApproachSpeed;
         p.landingSpeed = p.shortLandingSpeed = Fs76Domain.LandingSpeed;
         p.turningRadius = Fs76Domain.TurningRadius;
-        p.cornerSpeed = Fs76Domain.CornerSpeed;
+        p.cornerSpeed = Fs76Domain.AiCornerSpeed;
         p.PIDReferenceAirspeed = Fs76Domain.CornerSpeed;
         Array.Resize(ref p.airfoils, p.airfoils.Length + 1);
         p.airfoils[p.airfoils.Length - 1] = BodyChart();
@@ -366,7 +366,8 @@ internal static class Fs76Template
         part.airfoil = chart;
 
         // Lift acts along this frame's up. On a control surface the game turns it; the model's hinge copies the angle.
-        Transform frame = part.transform;
+        // It stands where the part balances: a merged body (an AI plane far from the camera) is lifted there, a part with its own body at its centre.
+        Transform frame = part.centerOfMass;
         bool fin = spec.Name.StartsWith("Fin", StringComparison.Ordinal), tail = spec.Name.StartsWith("Ruddervator", StringComparison.Ordinal);
         bool elevon = spec.Name.StartsWith("Elevon", StringComparison.Ordinal);
         if (fin || tail) flight.AddFold(frame = Pivot(spec.Name + "_Fold", frame, frame.position, frame.rotation), Math.Sign(spec.X));
@@ -680,6 +681,8 @@ internal static class Fs76Template
         wire.takeoffSpeed = Fs76Domain.TakeoffSpeed - 10f;
         wire.alphaLimiter = 24f;
         wire.noseGear = nose;
+        // This wide body answers a change of pitch twice as late as the donor; with its gains the AI swings around the glide path into the runway.
+        aircraft.GetComponentInChildren<Autopilot>(true).forwardFlightController.pitchFlightPID = new PIDFactors(.15f, .02f, .06f);
     }
 }
 

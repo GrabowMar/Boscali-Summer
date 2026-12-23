@@ -51,8 +51,10 @@ internal static class Cb43Domain
     public const float TakeoffSpeedMs = 74f;
     // Share of the nose weight the take-off help carries. The tail alone lifts the nose at 137 m/s, after 2.2 km.
     public const float RotationAssistShare = 0.6f;
-    public const float ApproachSpeedMs = 72f;
-    public const float LandingSpeedMs = 62f;
+    // At full weight; the AI scales the landing speed down with what the aircraft weighs.
+    public const float ApproachSpeedMs = 120f;
+    public const float LandingSpeedMs = 110f;
+    public const float AirbrakeDrag = 14f;        // the C-75's
     public const float AircraftGLimit = 4.0f;
     public const float Maneuverability = 4.5f;
     public const float RcsSweptClean = 0.22f;     // 67.5 deg swept low-observable penetrator planform
