@@ -49,7 +49,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         internal int Width;
         internal int Height;
         internal Exception Error;
-        internal bool Discard, Satellite;
+        internal bool Discard, Satellite, Staged;
         internal FactionHQ Observer;
         internal float Opacity;
     }
@@ -331,6 +331,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         if (job == null || !job.Task.IsCompleted) return;
         pendingBake = null;
 
+        float gridDue = nextGridUpdate;
         nextGridUpdate = 0f;
         if (job.Task.IsFaulted && job.Error == null) job.Error = job.Task.Exception?.GetBaseException();
         if (job.Error != null)
@@ -352,9 +353,18 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
             hasBakedTexture = false;
             return;
         }
+        // At 2048 px the copy into the texture and its upload each cost milliseconds: one per frame.
+        // The job stays pending in between, so no bake starts, and every check above runs again (a clear discards it).
+        if (!job.Staged)
+        {
+            overlayTexture.SetPixels32(job.Pixels);
+            job.Staged = true;
+            pendingBake = job;
+            nextGridUpdate = gridDue;
+            return;
+        }
         textureSatellite = job.Satellite;
         textureHq = job.Observer;
-        overlayTexture.SetPixels32(job.Pixels);
         overlayTexture.Apply(false);
         textureClear = false;
         ControlBakeRevision++;
