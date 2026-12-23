@@ -476,7 +476,9 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
 
         // Select airframes for primary (and split escort if applicable).
         RefreshAirframeCache();
-        AircraftDefinition primaryDef = SelectAirframeForPackage(hq, homeAirbase, kind, escortRole: false, spec.PrimaryCount, playerOrdered);
+        // Without a split escort the flight is one type, so that type has to fill a pair on its own.
+        AircraftDefinition primaryDef = SelectAirframeForPackage(hq, homeAirbase, kind, escortRole: false, spec.PrimaryCount, playerOrdered,
+            leastSupply: spec.HasSplitEscort ? 1 : 2);
         if (primaryDef == null || primaryDef.unitPrefab == null)
             return new WarOrderResult(false, $"No ready airframes for {WarAirDoctrine.ShortKindLabel(kind)}");
 
@@ -2056,7 +2058,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         WarAirPackageKind kind,
         bool escortRole,
         int desiredCount,
-        bool playerOrdered)
+        bool playerOrdered,
+        int leastSupply = 1)
     {
         candidateScratch.Clear();
         for (int i = 0; i < cachedAirframes.Count; i++)
@@ -2066,7 +2069,7 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             if (def == null || hq.restrictedAircraft.Contains(def.jsonKey)) continue;
 
             int supply = GetSpendableSupply(hq, def, playerOrdered);
-            if (supply <= 0) continue;
+            if (supply < leastSupply) continue;
 
             bool canBase = preferredBase != null && !preferredBase.disabled && preferredBase.CanSpawnAircraft(def);
             candidateScratch.Add(new WarAirframeCandidate(
@@ -2094,8 +2097,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
     /// <summary>What the side's own commander sends out. A player may still order SEAD flown with whatever there is.</summary>
     private bool CanFly(FactionHQ hq, WarAirPackageKind kind)
     {
-        AircraftDefinition def = SelectAirframeForPackage(hq, null, kind, escortRole: false, 2, playerOrdered: false);
-        if (def == null || GetSpendableSupply(hq, def, playerOrdered: false) < 2) return false;
+        AircraftDefinition def = SelectAirframeForPackage(hq, null, kind, escortRole: false, 2, playerOrdered: false, leastSupply: 2);
+        if (def == null) return false;
         return kind != WarAirPackageKind.Sead || cachedAirframes.Exists(m => m.Def == def && m.HasJammerOrArm) || def.roleIdentity.antiRadar >= SeadAntiRadar;
     }
 
