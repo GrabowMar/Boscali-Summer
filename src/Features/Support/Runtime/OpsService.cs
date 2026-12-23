@@ -678,7 +678,9 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
                 ? $"{label} destroyed near {zoneName}, active OPS lost"
                 : $"{label} destroyed near {zoneName}");
 
-        if (rec.Side == WarState.LocalSide || hadAction || removed > 0)
+        // The owner of a FOB has just heard which truck they lost; a third line is only for a mission cut with it.
+        bool told = !hadAction && removed == 0 && ss.Base != null && ss.Base.Owner == LocalOwner();
+        if (!told && (rec.Side == WarState.LocalSide || hadAction || removed > 0))
         {
             // The other side's loss is this player's success, and must not read as their own.
             bool hostile = WarState.LocalSide != 0 && rec.Side != WarState.LocalSide;
