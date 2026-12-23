@@ -207,7 +207,10 @@ internal sealed class KaijuBrain
         fired = false;
         rules.Commit(action, now, d);
         if (action == KaijuAction.LaserCharge)
+        {
             SayTactical("laser", "HIGH THERMAL SIGNATURE IN THE MOUTH. BREAK LINE OF SIGHT!");
+            Announce("KAIJU CHARGING ITS BEAM. BREAK LINE OF SIGHT!"); // the radio line above is the host's alone
+        }
         if (action == KaijuAction.LaserFire)
         {
             beamDir = ClampBeamDir((Body.Aim.ToLocalPosition() - Body.Mouth).normalized);
