@@ -33,6 +33,7 @@ internal static class AirframesEncyclopediaPatch
             Kr37Template.Unlist(__instance);
             Hx42Template.Unlist(__instance);
             Cb43Template.Unlist(__instance);
+            Vx77Template.Unlist(__instance);
             Ch56Template.Unlist(__instance);
             Fs76Template.Unlist(__instance);
             PalagliderTemplate.Unlist(__instance);
@@ -46,7 +47,7 @@ internal static class AirframesEncyclopediaPatch
     }
 
     // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
-    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes. Hardpoint options come last so
+    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77. Hardpoint options come last so
     // the templates clone their donors first. A Blueprinter kept for other mods appends its entries after ours.
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.world")]
@@ -65,6 +66,7 @@ internal static class AirframesEncyclopediaPatch
                          Sv78Template.Register, Rh68Template.Register, Kr37Template.Register, Hx42Template.Register, Cb43Template.Register,
                          Ch56Template.Register, Fs76Template.Register, PalagliderTemplate.Register,
                          Vanguard2GroundWiring.Register, GroundTemplates.Register, DroneAirframeTemplate.Register,
+                         Vx77Template.Register,
                      })
             {
                 // An aircraft that cannot be put together must not take the ones after it along.
@@ -136,6 +138,7 @@ internal static class AirframesHangarAvailabilityPatch
             Kr37Hangars.Include(__instance);
             Hx42Hangars.Include(__instance);
             Cb43Hangars.Include(__instance);
+            Vx77Hangars.Include(__instance);
             Ch56Hangars.Include(__instance);
             Fs76Hangars.Include(__instance);
             PalagliderTemplate.IncludeInHangar(__instance);
