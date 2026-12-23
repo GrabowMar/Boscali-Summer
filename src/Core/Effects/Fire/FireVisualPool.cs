@@ -439,9 +439,12 @@ internal sealed class FireVisualPool
         }
         visuals.Clear();
         deck.Clear();
-        templatesSearched = false;
-        flameTemplate = null;
-        flameMaterial = null;
+        // The templates are prefab assets that outlive a mission: walk the encyclopedia again only if they are gone.
+        if (flameMaterial == null || flameTemplate == null)
+        {
+            templatesSearched = false;
+            flameTemplate = null;
+        }
     }
 
     private Visual Create()
