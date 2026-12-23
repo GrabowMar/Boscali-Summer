@@ -680,10 +680,15 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
         if (rec.Side == WarState.LocalSide || hadAction || removed > 0)
         {
-            WarState.RecordCausalFeedback(msg, gameTime);
-            CommandOverlayState.TacticalLog.Radio(msg);
+            // The other side's loss is this player's success, and must not read as their own.
+            bool hostile = WarState.LocalSide != 0 && rec.Side != WarState.LocalSide;
+            string shown = hostile && string.IsNullOrEmpty(customSentence)
+                ? $"Enemy {label} destroyed near {zoneName}, its mission is broken off"
+                : msg;
+            WarState.RecordCausalFeedback(shown, gameTime);
+            CommandOverlayState.TacticalLog.Radio(shown);
             if (!Application.isBatchMode) ChatterBus.Chime();
-            if (HudBus.Bound) HudBus.Notice("support", HudTone.Warning, msg, null);
+            if (HudBus.Bound) HudBus.Notice("support", hostile ? HudTone.Ready : HudTone.Warning, shown, null);
         }
         if ((hadAction || removed > 0) && ss.Base != null && ss.Base.Owner != LocalOwner()) NotifyOwner(ss.Base, HudTone.Warning, msg); // the loss itself they know
         logger?.LogInfo("[Support.Ops] " + msg);
