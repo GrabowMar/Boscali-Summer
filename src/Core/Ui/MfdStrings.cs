@@ -701,11 +701,9 @@ internal static class MfdStrings
         public const string AcceptToTakeThisWorkForThe = "Accept to take this work for the faction.";
         public const string AcceptanceIsSharedHudSelectionBelongsTo = "Acceptance is shared. HUD selection belongs to this pilot.";
         public const string ActiveOnYourHud = "Active · on your HUD";
-        public const string AdaptiveCosmeticBudget = "Adaptive cosmetic budget";
         public const string AiAirSurvivalStations = "AI air survival, stations";
         public const string AiAircraftSurviveSmarterAndHoldCombat = "AI aircraft fire flares at incoming missiles and hold combat air stations over the front.";
         public const string AirStations = "AIR STATIONS";
-        public const string AlwaysOn = "ALWAYS ON";
         public const string ApplyRememberMission = "APPLY / REMEMBER MISSION";
         public const string ApplySystems = "APPLY SYSTEMS";
         public const string ApplyUseAsDefault = "APPLY / USE AS DEFAULT";
@@ -735,16 +733,12 @@ internal static class MfdStrings
         public const string ContactLostNoCurrentFix = "CONTACT LOST / NO CURRENT FIX";
         public const string Contract = "CONTRACT";
         public const string Controls = "CONTROLS";
-        public const string Core = "CORE";
-        public const string CoreAlwaysOn = "CORE / ALWAYS ON";
         public const string CustomMix = "CUSTOM MIX";
         public const string Deploy = "DEPLOY";
         public const string EnableAvailableSystems = "ENABLE AVAILABLE SYSTEMS";
         public const string EnlistmentClosed = "ENLISTMENT CLOSED";
         public const string Escalation = "Escalation";
         public const string Events = "EVENTS";
-        public const string ExtraSidesForScripts = "Extra sides for scripts";
-        public const string ExtraSidesPmcPiratesAndPeaceFor = "Extra sides, PMC and Pirates, and peace for scripted missions.";
         public const string ExtraWeaponsAndGliders = "Extra weapons and gliders";
         public const string ExtraWeaponsDronesAndGlidersDecoysLasers = "Extra weapons, drones and gliders: decoys and chaff, lasers, recon pods and drone wingmen.";
         public const string F1Off = "F1 OFF";
@@ -769,9 +763,6 @@ internal static class MfdStrings
         public const string HostReportStalePositionWithheld = "HOST REPORT STALE / POSITION WITHHELD";
         public const string HostReportStaleTaskPositionIsWithheld = "HOST REPORT STALE\nTask position is withheld.";
         public const string HostReportUnavailableJobActionsAreDisabled = "Host report unavailable. Job actions are disabled.";
-        public const string HoverASystem = "HOVER A SYSTEM";
-        public const string HoverAnySystemOnTheLeftTo = "Hover any system on the left to read what it does and whether it changes the mission.";
-        public const string Hud = "HUD";
         public const string HumanPlayersGetHangarSlotsAheadOf = "Human players get hangar slots ahead of the AI.";
         public const string Immersion = "IMMERSION";
         public const string LeadObjective = "Lead objective";
@@ -786,9 +777,6 @@ internal static class MfdStrings
         public const string MatchStatus = "Match status";
         public const string MfdPanelsAndTacticalMap = "MFD panels and tactical map";
         public const string MissionObjectives = "Mission objectives";
-        public const string MissionScriptsCampaigns = "Mission scripts, campaigns";
-        public const string MissionScriptsDialogueAndTheBoscaliSummer = "Mission scripts, dialogue and the Boscali Summer campaign.";
-        public const string MultiplayerHandshake = "Multiplayer handshake";
         public const string MusicAndTalkStationsYouTuneFrom = "Music and talk stations you tune from the cockpit.";
         public const string N = "N ↑";
         public const string NativeChartUnavailableTaskPositionIsNot = "NATIVE CHART UNAVAILABLE\nTask position is not plotted.";
@@ -809,13 +797,11 @@ internal static class MfdStrings
         public const string Ownship = "Ownship";
         public const string OwnshipUpper = "OWNSHIP";
         public const string PaidWhenTheHostConfirmsCompletion = "Paid when the host confirms completion.";
-        public const string Performance = "PERFORMANCE";
         public const string OpsAuthorizations = "OPS authorizations";
         public const string PermittedPositionStatus = "Permitted position status";
         public const string PilotCareer = "PILOT CAREER";
         public const string PlayersGetHangarsFirst = "Players get hangars first";
         public const string PlotHeading = "Plot heading";
-        public const string Pmc = "PMC";
         public const string Progression = "PROGRESSION";
         public const string QualityOfLife = "QUALITY OF LIFE";
         public const string QuitMission = "QUIT MISSION";
@@ -825,11 +811,9 @@ internal static class MfdStrings
         public const string ReleaseUpper = "RELEASE";
         public const string ReturnToMission = "RETURN TO MISSION";
         public const string Route = "Route";
-        public const string Scenario = "SCENARIO";
         public const string SeaStructures = "SEA STRUCTURES";
         public const string SeasonalHauntings = "Seasonal hauntings";
         public const string SelectATask = "SELECT A TASK";
-        public const string Session = "SESSION";
         public const string SkyAndWorld = "SKY AND WORLD";
         public const string SmallCockpitConveniences = "Small cockpit conveniences";
         public const string SmallCockpitConveniencesThatSaveAFew = "Small cockpit conveniences that save a few clicks.";
@@ -841,9 +825,7 @@ internal static class MfdStrings
         public const string SquadronAndAceHunts = "Squadron and ace hunts";
         public const string StaticWeatherRainStormsCloudLayers = "Static weather: rain, storms, cloud layers and fog stay in place over the map.";
         public const string Str = "STR";
-        public const string Strategic = "STRATEGIC";
         public const string SystemCard = "SYSTEM CARD";
-        public const string TacBoardHelmetDisplay = "TAC BOARD, helmet display";
         public const string TacticalPlot = "TACTICAL PLOT";
         public const string Task = "TASK";
         public const string TaskClosedNoActiveFix = "TASK CLOSED / NO ACTIVE FIX";
@@ -851,13 +833,9 @@ internal static class MfdStrings
         public const string TaskFeedOffline = "Task feed offline";
         public const string TasksComplete = "Tasks complete";
         public const string TeamScore = "Team score";
-        public const string TerritoryMoraleCensusNation = "Territory, morale, census, nation";
         public const string TheMfdPagesAndTheTacticalMap = "The MFD pages and the tactical map: relief map, threat scope, systems and the rail of screens behind the map.";
-        public const string TheMultiplayerHandshakeThatKeepsHostAnd = "The multiplayer handshake that keeps host and clients on the same settings.";
         public const string ThePilotSBodyAndSensesG = "The pilot's body and senses: G-LOC and grey-out, visor, heartbeat, cockpit voices and night lighting.";
         public const string TheSeasonalEventAMenuOfHaunted = "The seasonal event, with a menu of haunted bosses on MISC, including the mountain-sized kaiju.";
-        public const string TheTacBoardAndHelmetDisplayEvery = "The TAC BOARD and helmet display every other screen draws on.";
-        public const string TheTheaterSSharedStateTerritoryControl = "The theater's shared state: territory control and front lines, faction morale, the theater census and the nation layer that the map, STR, contracts and trenches read.";
         public const string TheaterCommandAStrategicMapWithStriped = "A strategic map with striped front lines, offensive arrows and plans you draw yourself.";
         public const string TheaterCommandWarMap = "Theater command, war map";
         public const string ThisMissionUsesItsStandardBriefingAnd = "This mission uses its standard briefing and task list. No special gamemode is running.";
@@ -881,7 +859,6 @@ internal static class MfdStrings
         public const string WaitingForHost = "WAITING FOR HOST";
         public const string WaitingForHostAcknowledgment = "WAITING FOR HOST ACKNOWLEDGMENT";
         public const string WarRoom = "WAR ROOM";
-        public const string WatchesFrameTimeAndTrimsCosmeticEffects = "Watches frame time and trims cosmetic effects when the game struggles.";
         public const string Weather = "WEATHER";
         public const string WeatherAndClouds = "Weather and clouds";
         public const string Wing = "WING";
@@ -894,7 +871,9 @@ internal static class MfdStrings
         public const string Aircraft = "AIRCRAFT";
         public const string AiFleetsTakeNavalTasks = "AI fleets take naval tasks: patrol the sea lanes, screen the coast, support the fight ashore or withdraw.";
         public const string CyberFiresSofSpace = "Cyber, fires, SOF, space";
-        public const string DeployHint = "Tab / Enter: navigate";
+        public const string EverythingOn = "EVERYTHING ON";
+        public const string FlyingExtrasOnly = "JUST THE FLYING EXTRAS";
+        public const string ChooseSystems = "CHOOSE SYSTEMS";
         public const string FleetsWorkTheSeaLanes = "Fleets work the sea lanes";
         public const string Gigafly = "GIGAFLY";
         public const string HangarAircraftParts = "Aircraft parts in the hangar";
@@ -904,7 +883,6 @@ internal static class MfdStrings
         public const string OpsLaunchedFromSitesYourSideHolds = "OPS: cyber, fires, special forces and space operations, launched from sites your side holds.";
         public const string QuadFanVtolScout = "Quad-fan VTOL scout";
         public const string Skylark = "SKYLARK";
-        public const string SystemsHint = "Changes apply on APPLY or DEPLOY. Esc: back.";
         public const string ObjectiveLabel = "OBJECTIVE";
         // Each side's national motto, carried on its poster's banner (world bible: boscali-republic.md, primeva-pala.md).
         public const string MottoBoscali = "LIBRE · LOI · BOSC";
@@ -936,7 +914,6 @@ internal static class MfdStrings
         public static string SystemsTab(int on, int total) => "SYSTEMS  " + on + " / " + total;
         public static string AbortThisFactionSAcceptedJob(string value) => "Abort this faction's accepted job? " + value;
         public static string Active(int hudShown) => hudShown + " active";
-        public static string AlwaysOnEverythingElseLeansOnThem(int length) => length + " ALWAYS ON / OTHER SYSTEMS RELY ON THEM";
         public static string BoscaliSummer(string pluginVersion) => "BOSCALI SUMMER " + pluginVersion;
         public static string HostResponse(string value) => "HOST RESPONSE / " + value;
         public static string LastKnown(int id) => "LAST KNOWN / #" + id;
