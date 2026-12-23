@@ -209,7 +209,8 @@ internal static class Vx77Domain
         if (jointDeg >= TailFanStopDeg) return 0f;
         double tilt = jointDeg * Math.PI / 180.0;
         float trim = podThrust * ((float)Math.Cos(tilt) * cgAftM - (float)Math.Sin(tilt) * cgBelowM) / Math.Max(1f, TailFanAftM - cgAftM);
-        return Clamp(trim + TailFanPitchN * Clamp(pitch, -1f, 1f), 0f, TailFanMaxN) * health;
+        float power = Math.Min(TailFanPitchN, podThrust * .25f); // it hangs on the engines' shaft: with them dead it gives nothing
+        return Clamp(trim + power * Clamp(pitch, -1f, 1f), 0f, TailFanMaxN) * health;
     }
 
     // The railgun draws its power from the engines: fewer engines, slower fire.

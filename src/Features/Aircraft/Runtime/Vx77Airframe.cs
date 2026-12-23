@@ -53,6 +53,7 @@ internal static class Vx77Template
             manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
             registeredManager = manager;
         }
+        Vx77Weapons.Register(encyclopedia); // before the aircraft, as in the first build: host and client must count alike
         if (!encyclopedia.aircraft.Contains(Definition)) encyclopedia.aircraft.Add(Definition);
         if (!encyclopedia.IndexLookup.Contains(Definition))
         {
@@ -60,7 +61,6 @@ internal static class Vx77Template
             encyclopedia.IndexLookup.Add(Definition);
         }
         Encyclopedia.Lookup[Key] = Definition;
-        Vx77Weapons.Register(encyclopedia);
         Debug.Log("[VX77] Registered " + Definition.unitName + " (" + Key + ") from donor " + Vx77Domain.DonorKey + ".");
     }
 
@@ -527,7 +527,8 @@ internal static class Vx77Template
         AddDoor(nose, nodes["GearDoor_Nose_Flap"], new Vector3(100f, 0f, 0f));
         AddDoor(nose, nodes["GearDoor_Nose_Rear_L"], Wrap(Quaternion.AngleAxis(-100f, rearAxis).eulerAngles));
         AddDoor(nose, nodes["GearDoor_Nose_Rear_R"], Wrap(Quaternion.AngleAxis(-100f, -rearAxis).eulerAngles));
-        nose.gameObject.AddComponent<Cb43NoseSteerLimiter>().Bind(nose);
+        float wheelbase = aircraft.transform.InverseTransformVector(nodes["Wheel_Nose_L"].position - nodes["Wheel_Main_In_L"].position).z;
+        nose.gameObject.AddComponent<Cb43NoseSteerLimiter>().Bind(nose, wheelbase);
         // The front doors open only while the leg moves: Vx77Systems turns them.
         foreach (string name in new[] { "GearDoor_Nose_Front_L", "GearDoor_Nose_Front_R" }) Frame(nodes[name]);
     }
