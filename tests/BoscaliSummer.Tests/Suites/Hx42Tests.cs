@@ -97,6 +97,14 @@ internal static class Hx42Tests
             TestRunner.AssertNear(Hx42Domain.StrakeSevereGLimit, detached.GLimit, 0.01f, "severe G limit");
         });
 
+        TestRunner.Run("Cockpit threat bearings read as clock hours off the nose", () =>
+        {
+            TestRunner.AssertEqual(12, Hx42LinkDomain.ClockHour(0f, 100f), "dead ahead");
+            TestRunner.AssertEqual(3, Hx42LinkDomain.ClockHour(100f, 0f), "right beam");
+            TestRunner.AssertEqual(6, Hx42LinkDomain.ClockHour(-0.1f, -100f), "just left of dead astern still reads six");
+            TestRunner.AssertEqual(9, Hx42LinkDomain.ClockHour(-100f, 0f), "left beam");
+        });
+
         TestRunner.Run("WS-24C 3-stream adaptive propulsion switches Eco, Dry Supercruise, and Reheat AB", () =>
         {
             var eco = Hx42Domain.EvaluateAdaptivePropulsion(0.65f, 0.80f, 9000f);

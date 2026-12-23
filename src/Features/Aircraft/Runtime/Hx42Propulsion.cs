@@ -141,6 +141,13 @@ internal sealed class Hx42Propulsion : MonoBehaviour
     public bool VanesOpen => vaneOpen01 > 0.08f;
     public float VaneOpen01 => vaneOpen01;
     public float VentralFinDeployed01 => ventralFinDeployed01;
+    /// <summary>One engine's condition 0..1 for the cockpit screens: 0 is shot away or shut down.</summary>
+    public float EngineHealth01(int i)
+    {
+        if (engines == null || i < 0 || i >= engines.Length || engines[i] == null
+            || !engines[i].isActiveAndEnabled || PartDetached(engineParts[i])) return 0f;
+        return engineParts[i] != null ? Mathf.Clamp01(engineParts[i].hitPoints / 100f) : 1f;
+    }
     public float TvcPitchDeg => 0.5f * (tvcPitchDeg[0] + tvcPitchDeg[1]);
     public float TvcYawDeg => 0.5f * (tvcYawDeg[0] + tvcYawDeg[1]);
     public float AoADeg => currentAoaDeg;
