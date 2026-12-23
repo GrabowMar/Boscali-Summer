@@ -888,7 +888,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             if (!noFob && baseId == 0) reason = "No FOB";
             else if (!authority.Clears(def.Family, def.MinTier)) reason = authority.LockReason(def.Family, def.MinTier);
             else if (noFob || OpsPlanner.TrySelectSite(sites, side, authority.Apply(def), x, z, WarState.GameTime, out _, out reason))
-                reason = balance < cost ? MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(cost), OpsEconomy.FormatOp(balance)) : null;
+                reason = balance < cost ? MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(cost), OpsEconomy.FormatOp(MathF.Floor(balance))) : null;
             into.Add(new OpsQuote(def.ActionId, def.Label, cost, reason));
         }
     }
@@ -1238,7 +1238,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         float have = GetOpBalance(side, owner);
         if (have < effectiveOpCost)
         {
-            failReason = MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(effectiveOpCost), OpsEconomy.FormatOp(have));
+            failReason = MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(effectiveOpCost), OpsEconomy.FormatOp(MathF.Floor(have)));
             return false;
         }
         return true;
@@ -1258,7 +1258,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         ServerOpLedger ledger = GetOrCreateLedger(side, owner);
         if (ledger.Balance < effectiveOpCost)
         {
-            failReason = MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(effectiveOpCost), OpsEconomy.FormatOp(ledger.Balance));
+            failReason = MfdStrings.Operations.NeedOp(OpsEconomy.FormatOp(effectiveOpCost), OpsEconomy.FormatOp(MathF.Floor(ledger.Balance)));
             return false;
         }
         ledger.Balance = MathF.Max(0f, ledger.Balance - effectiveOpCost);
