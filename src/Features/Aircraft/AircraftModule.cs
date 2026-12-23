@@ -222,6 +222,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Cb43SpawnWeaponsPatch),
                 typeof(Cb43LiveryPatch),
                 typeof(Cb43StatusReportPatch),
+                typeof(Cb43AiLoadoutPatch),
 
                 // CH-56 Condor
                 typeof(Ch56AeroInitializePatch),

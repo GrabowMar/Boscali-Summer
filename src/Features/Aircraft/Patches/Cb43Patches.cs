@@ -5,6 +5,7 @@ using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using BoscaliSummer.Features.Airframes.Runtime;
 using HarmonyLib;
+using NuclearOption.SavedMission;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
 
@@ -126,6 +127,34 @@ internal static class Cb43StatusReportPatch
         catch (Exception e)
         {
             PatchGuard.Report(nameof(Cb43StatusReportPatch), e);
+        }
+    }
+}
+
+// The game's AI picker fills every bay at once: the Bay 1/2 racks with the combined rack, bombs inside the Skywell tender.
+[HarmonyPatch]
+internal static class Cb43AiLoadoutPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerSelectAiAircraftWeapons;
+
+    [HarmonyPrepare]
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(WeaponManager __instance, ref Loadout __result)
+    {
+        try
+        {
+            Aircraft aircraft = __instance.aircraft;
+            if (aircraft == null || !Cb43Template.Is(aircraft)) return;
+            StandardLoadout preset = aircraft.definition.aircraftParameters.GetRandomStandardLoadout(aircraft.definition, aircraft.NetworkHQ);
+            if (preset != null) __result = preset.loadout.Clone();
+            // Every preset refused by the mission's weapon rules: keep the random picks that have room for each other.
+            else StationFitGate.DropBlocked(__instance.hardpointSets, __result, stockToo: true);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(Cb43AiLoadoutPatch), e);
         }
     }
 }
