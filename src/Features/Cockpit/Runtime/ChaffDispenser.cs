@@ -176,11 +176,8 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         nextFire = now + ChaffRules.Interval;
         ejector.Fire();
         Tell(aircraft);
-        if (GameAccess.IsServer())
-        {
-            Seduce(aircraft, false);
-            aircraft.RequestRearm();
-        }
+        if (GameAccess.IsServer()) Seduce(aircraft, false);
+        aircraft.RequestRearm(); // The pilot's own flag too: the rearm that clears it refills the chaff.
 
         CountermeasureManager manager = aircraft.countermeasureManager;
         if (Selected) ShowSelected();
