@@ -394,8 +394,8 @@ internal static class InfantryEncampmentBuilder
                 : (EncampmentType)GarrisonComposition.EncampmentTypeIndex(groundCenter.x, groundCenter.z)
         };
 
-        // The first emplacement decides the site: a full slot search on every rejected paradrop point stalls the frame.
-        if (!rappel && !seeded)
+        // The first emplacement decides the site: a full slot search on every rejected drop point stalls the frame.
+        if (!seeded)
         {
             SlotSpec first = GetSlotsForType(site.Type)[0];
             BuildingDefinition def = Resolve(first.PrefKey, first.Fallback);
