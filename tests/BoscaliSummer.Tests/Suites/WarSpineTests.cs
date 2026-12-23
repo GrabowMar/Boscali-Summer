@@ -1274,6 +1274,37 @@ internal static class WarSpineTests
             TestRunner.Assert(sawIntercept, "hostile SOF tag classifies as InterceptAsatSof");
         });
 
+        TestRunner.Run("An accepted contract gets a full clock and runs out; convoy contracts name a road convoys drive", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[]
+                {
+                    new Zone(1, "Rear", WarZoneKind.Airbase, 0f, 0f, owner: 1),
+                    new Zone(2, "Staging", WarZoneKind.Town, 5000f, 0f, owner: 1),
+                    new Zone(3, "Target", WarZoneKind.Town, 10000f, 0f, owner: 2),
+                },
+                new[] { new Link(1, 2, 3), new Link(2, 1, 2) },
+                gameTime: 10f);
+            model.UpsertOffensive(new Offensive(1, side: 1, frontId: 0, pathZoneIds: new[] { 3 }));
+            WarTheaterRules.TickContracts(model);
+
+            WarContract escort = null;
+            for (int i = 0; i < model.Contracts.Count; i++)
+                if (model.Contracts[i].Side == 1 && model.Contracts[i].Kind == WarContractKind.ConvoyEscort) escort = model.Contracts[i];
+            TestRunner.Assert(escort != null && escort.TargetLinkId == 2, "the escort names the friendly road, not the road into the target");
+            TestRunner.Assert(WarTheaterRules.IsRoadHeld(model, escort), "both ends are held");
+
+            model.TickEffects(escort.ExpiresAt - 5f);
+            TestRunner.Assert(new WarCommandController().AcceptContract(model, 1, escort.Id, 7UL, "Pilot").Accepted, "accepted late");
+            TestRunner.AssertNear(model.GameTime + WarTheaterRules.AcceptedContractSeconds, escort.ExpiresAt, 1e-2f, "the clock restarts");
+
+            model.TickEffects(escort.ExpiresAt + 1f);
+            WarTheaterRules.TickContracts(model);
+            TestRunner.Assert(model.FindContract(escort.Id) == null, "an accepted contract does not outlive its clock");
+            TestRunner.Assert(model.LapsedContracts.Contains(escort), "and is handed over to be settled");
+        });
+
         TestRunner.Run("A hunt contract marks the launcher that gave itself away, else only the sector it hits", () =>
         {
             WarContract Hunt(float x, float z)

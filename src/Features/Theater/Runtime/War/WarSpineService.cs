@@ -699,6 +699,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 if (steerer == null) unitInputs.Clear();
                 SyncEventConfig();
                 generalAi.Tick(model, steerer != null ? committedUnitInputs : unitInputs, tickDt, applyDomainCombat: false, living: living);
+                SettleLapsedContracts();
                 break;
             case 5:
                 TickFactories(tickDt, tickNow, units);
@@ -1541,6 +1542,33 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
         if (HudBus.Bound && c.Side == GetLocalSide()) HudBus.Notice("operations", HudTone.Ready, $"Contract complete: {c.Title}", null);
         model.MarkDirty();
+    }
+
+    // Accepted contracts whose time ran out: an escort whose road was left alone pays, the rest just end.
+    private void SettleLapsedContracts()
+    {
+        for (int i = 0; i < model.LapsedContracts.Count; i++)
+        {
+            WarContract c = model.LapsedContracts[i];
+            if (c.Kind == WarContractKind.ConvoyEscort && WarTheaterRules.IsRoadHeld(model, c))
+            {
+                model.UpsertContract(c); // back on the board for the few seconds a finished contract shows
+                PayAcceptedContract(c);
+            }
+            else if (HudBus.Bound && c.Side == GetLocalSide())
+                HudBus.Notice("operations", HudTone.Caution, $"Contract expired: {c.Title}", null);
+        }
+        model.LapsedContracts.Clear();
+    }
+
+    private void PayAcceptedContract(WarContract c) => CompleteContract(c, FindHqForSide(c.Side), FindPlayer(c.Side, c.AcceptedByPlayerId));
+
+    private Player FindPlayer(byte side, ulong id)
+    {
+        if (id == PlayerIdentity.None || UnitRegistry.playerLookup == null) return null;
+        foreach (Player player in UnitRegistry.playerLookup.Values)
+            if (player != null && PlayerIdentity.Of(player) == id && player.HQ != null && sideMap.SideOf(player.HQ) == side) return player;
+        return null;
     }
 
     private byte ResolveKillerSide(Unit victim, out FactionHQ killerHq, out Player killerPlayer)

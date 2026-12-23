@@ -238,9 +238,15 @@ internal sealed class WarSupplyLogistics
         model.AddOrUpdateEffect(new Effect(nextEffectId++, "convoy_interdiction", WarEffectTargetKind.Link, linkId, "supply",
             WarEffectOp.Multiply, InterdictionMult, model.GameTime + InterdictionDurationS, "Convoy interdicted"));
         WarTheaterRules.AdjustMorale(model, victimSide, -4f);
-        for (int i = 0; i < model.Contracts.Count; i++)
+        for (int i = model.Contracts.Count - 1; i >= 0; i--)
         {
             WarContract c = model.Contracts[i];
+            if (c.Status == WarContractStatus.Active && c.Kind == WarContractKind.ConvoyEscort && c.TargetLinkId == linkId && c.Side == victimSide)
+            {
+                model.RemoveContract(c.Id);
+                if (HudBus.Bound && c.Side == model.LocalViewerSide) HudBus.Notice("operations", HudTone.Caution, $"Contract failed: {c.Title}", null);
+                continue;
+            }
             if (c.Status == WarContractStatus.Active && c.Kind == WarContractKind.ConvoyInterdict && c.TargetLinkId == linkId)
             {
                 c.Progress = 1f;
@@ -322,6 +328,8 @@ internal sealed class WarSupplyLogistics
             if (aFront != bFront) score += 30f;
             else if (aFront && bFront) score += 10f;
             if (za.Kind == WarZoneKind.Factory || zb.Kind == WarZoneKind.Factory) score += 15f;
+            // An accepted escort or interdiction needs a convoy on its road.
+            if (HasConvoyContract(model, link.Id)) score += 100f;
 
             if (score > bestScore)
             {
@@ -349,6 +357,17 @@ internal sealed class WarSupplyLogistics
             int otherId = l.ZoneA == zoneId ? l.ZoneB : l.ZoneA;
             if (model.TryGetZone(otherId, out Zone other) && other.Owner != side)
                 return true;
+        }
+        return false;
+    }
+
+    private static bool HasConvoyContract(WarModel model, int linkId)
+    {
+        for (int i = 0; i < model.Contracts.Count; i++)
+        {
+            WarContract c = model.Contracts[i];
+            if (c.Status == WarContractStatus.Active && c.TargetLinkId == linkId &&
+                (c.Kind == WarContractKind.ConvoyEscort || c.Kind == WarContractKind.ConvoyInterdict)) return true;
         }
         return false;
     }

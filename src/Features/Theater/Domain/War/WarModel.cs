@@ -108,6 +108,8 @@ internal sealed class WarModel
     public IReadOnlyList<Effect> Effects => effects;
     public IReadOnlyDictionary<byte, WarSideState> SideStates => sideStates;
     public IReadOnlyList<WarContract> Contracts => contracts;
+    /// <summary>Host only: accepted contracts whose time ran out, until the war service has settled them.</summary>
+    public readonly List<WarContract> LapsedContracts = new List<WarContract>(2);
     public IReadOnlyList<WarBattleFlare> Flares => flares;
     public WarWorldEvent ActiveWorldEvent => activeWorldEvent;
 
@@ -133,6 +135,7 @@ internal sealed class WarModel
         effects.Clear();
         sideStates.Clear();
         contracts.Clear();
+        LapsedContracts.Clear();
         flares.Clear();
         activeWorldEvent = new WarWorldEvent();
         assetsIntel = default;

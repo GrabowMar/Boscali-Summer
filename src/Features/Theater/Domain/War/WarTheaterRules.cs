@@ -684,14 +684,22 @@ internal static class WarTheaterRules
         return key;
     }
 
+    /// <summary>The least time a pilot has on a contract from the moment of accepting it.</summary>
+    public const float AcceptedContractSeconds = 480f;
+
+    /// <summary>Both ends of the contract's road are still its side's.</summary>
+    public static bool IsRoadHeld(WarModel m, WarContract c) => m.TryGetLink(c.TargetLinkId, out Link l) &&
+        m.TryGetZone(l.ZoneA, out Zone a) && a.Owner == c.Side && m.TryGetZone(l.ZoneB, out Zone b) && b.Owner == c.Side;
+
     public static void TickContracts(WarModel model)
     {
         if (model == null || !model.HasGraph) return;
         for (int i = model.Contracts.Count - 1; i >= 0; i--)
         {
             WarContract c = model.Contracts[i];
-            if ((c.Status == WarContractStatus.Completed || c.Status == WarContractStatus.Offered) && model.GameTime >= c.ExpiresAt)
-                model.RemoveContract(c.Id);
+            if (model.GameTime < c.ExpiresAt) continue;
+            if (c.Status == WarContractStatus.Active) model.LapsedContracts.Add(c);
+            model.RemoveContract(c.Id);
         }
         List<byte> sides = tContractSides ??= new List<byte>(4);
         CollectSidesInto(model, sides);
@@ -925,10 +933,24 @@ internal static class WarTheaterRules
         }
         return false;
     }
+    // Convoys only drive between two towns of one side: the road into the town the attack starts from, not into the target.
     private static bool TryFindFeedingLink(WarModel m, byte side, int targetZoneId, out Link link, out Zone za, out Zone zb)
     {
         link = null; za = zb = null;
-        for (int i = 0; i < m.Links.Count; i++) { Link l = m.Links[i]; if ((l.ZoneA == targetZoneId || l.ZoneB == targetZoneId) && m.TryGetZone(l.ZoneA, out Zone a) && m.TryGetZone(l.ZoneB, out Zone b) && (a.Owner == side || b.Owner == side)) { link = l; za = a; zb = b; return true; } }
+        for (int i = 0; i < m.Links.Count; i++)
+        {
+            Link front = m.Links[i];
+            if (front.ZoneA != targetZoneId && front.ZoneB != targetZoneId) continue;
+            int staging = front.ZoneA == targetZoneId ? front.ZoneB : front.ZoneA;
+            for (int k = 0; k < m.Links.Count; k++)
+            {
+                Link l = m.Links[k];
+                if (l.IsSeaOrAirFallback || l.ZoneA != staging && l.ZoneB != staging ||
+                    !m.TryGetZone(l.ZoneA, out Zone a) || !m.TryGetZone(l.ZoneB, out Zone b) || a.Owner != side || b.Owner != side) continue;
+                link = l; za = a; zb = b;
+                return true;
+            }
+        }
         return false;
     }
     private static void CollectSidesInto(WarModel model, List<byte> list) { list.Clear(); for (int i = 0; i < model.Zones.Count; i++) { byte o = model.Zones[i].Owner; if (o != 0 && !list.Contains(o)) list.Add(o); } list.Sort(); }

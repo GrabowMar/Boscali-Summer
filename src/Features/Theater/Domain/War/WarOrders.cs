@@ -1245,6 +1245,7 @@ internal sealed class WarCommandController
         for (int i = 0; i < model.Contracts.Count; i++) if (model.Contracts[i].Side == side && model.Contracts[i].Status == WarContractStatus.Active) activeCount++;
         if (activeCount >= 2) return new WarOrderResult(false, "Active contract limit (2) reached");
         c.Status = WarContractStatus.Active; c.AcceptedByPlayerId = playerId;
+        c.ExpiresAt = MathF.Max(c.ExpiresAt, model.GameTime + WarTheaterRules.AcceptedContractSeconds);
         c.AcceptedByName = string.IsNullOrWhiteSpace(playerName) ? "Pilot" : playerName.Trim();
         model.MarkDirty();
         return new WarOrderResult(true, $"Contract accepted: {c.Title}");
