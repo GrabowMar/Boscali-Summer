@@ -68,17 +68,26 @@ internal static class Fs76BayLaunchPatch
     private static bool Prepare() => TargetMethod() != null;
 
     [HarmonyPrefix]
-    private static void Prefix(MountedMissile __instance, Unit owner)
+    private static void Prefix(MountedMissile __instance, Unit owner, out float __state)
     {
+        __state = -1f;
         try
         {
             if (!(owner is Aircraft ac) || !Fs76Template.Is(ac) || !ac.TryGetComponent(out Fs76Flight flight)) return;
-            __instance.railDelay = Mathf.Max(__instance.railDelay, (1f - flight.Door) * Fs76Domain.DoorSeconds);
+            __state = __instance.railDelay;
+            __instance.railDelay = Mathf.Max(__state, (1f - flight.Door) * Fs76Domain.DoorSeconds);
         }
         catch (Exception e)
         {
             PatchGuard.Report(nameof(Fs76BayLaunchPatch), e);
         }
+    }
+
+    /// <summary>The launch has read the delay by now, and a rearm puts the next store on the same rail.</summary>
+    [HarmonyPostfix]
+    private static void Postfix(MountedMissile __instance, float __state)
+    {
+        if (__state >= 0f) __instance.railDelay = __state;
     }
 }
 
