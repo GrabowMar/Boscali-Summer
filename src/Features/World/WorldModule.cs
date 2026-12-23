@@ -46,6 +46,7 @@ internal sealed class WorldModule : FeatureModule
         typeof(MapFreeCameraDivePatch),
         typeof(MapTerrainHeightBakePatch),
         typeof(MapScatterLoadPatch),
+        typeof(TreeLodPatch),
         typeof(RoadPathfindPatch),
         typeof(RoadUnderPositionPatch),
         typeof(RoadNetworkBuildPatch),
@@ -150,6 +151,7 @@ internal sealed class WorldModule : FeatureModule
             MapScenery.Configure(null);
             MapCatalog.Log = null;
             MapForestCache.Clear();
+            TreeLod.Clear();
             MapCatalog.CloseOthers(null);
             MapKitCatalog.Close();
         });
