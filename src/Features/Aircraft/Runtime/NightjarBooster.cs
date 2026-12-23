@@ -11,6 +11,7 @@ internal static class NightjarBooster
 {
     internal const string Key = "BS_Nightjar_Apogee";
     internal const string Name = "ARP-7 Apogee";
+    internal const float TopSpeed = 2300f; // the rocket stops pushing here
     private static WeaponMount mount;
     private static Encyclopedia catalog;
 
@@ -279,7 +280,7 @@ internal sealed class NightjarRocket : Weapon
         if (aircraft.LocalSim && aircraft.rb != null && Burning)
         {
             float speed = aircraft.rb.linearVelocity.magnitude;
-            float acceleration = 33f * (1f - Mathf.InverseLerp(1800f, 2300f, speed));
+            float acceleration = 33f * (1f - Mathf.InverseLerp(1800f, NightjarBooster.TopSpeed, speed));
             aircraft.rb.AddForce(aircraft.transform.forward * (acceleration * throttle * aircraft.GetMass()));
         }
 

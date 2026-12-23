@@ -5,6 +5,7 @@ using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
+using NuclearOption.PhysicalHUD;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -163,6 +164,21 @@ internal static class NightjarTemplate
                 new Keyframe(20000, 1.85f), new Keyframe(26000, 1.3f), new Keyframe(NightjarIntakes.CutoffHeight, 0f));
         }
         aircraft.gameObject.AddComponent<NightjarIntakes>().Engines = engines;
+
+        // The donor's HUD extras call OVERSPEED at 580 m/s; the Nightjar flies far past that.
+        Transform templates = aircraft.transform.parent;
+        if (parameters.HUDExtras != null)
+        {
+            parameters.HUDExtras = Object.Instantiate(parameters.HUDExtras, templates);
+            foreach (SpeedGauge gauge in parameters.HUDExtras.GetComponentsInChildren<SpeedGauge>(true))
+                gauge.overspeedThreshold = NightjarBooster.TopSpeed;
+        }
+        if (parameters.physicalHUDExtras != null)
+        {
+            parameters.physicalHUDExtras = Object.Instantiate(parameters.physicalHUDExtras, templates);
+            foreach (PhysicalSpeedGauge gauge in parameters.physicalHUDExtras.GetComponentsInChildren<PhysicalSpeedGauge>(true))
+                gauge.OverspeedThreshold = NightjarBooster.TopSpeed;
+        }
     }
 
     internal static void Reset()
