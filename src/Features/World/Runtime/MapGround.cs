@@ -283,7 +283,7 @@ internal static class MapGround
         {
             var lush = entry.Bundle.LoadAsset<Texture2D>("splat_lush");
             MapManifest.Forest[] forests = entry.Manifest.forests ?? Array.Empty<MapManifest.Forest>();
-            AddForest(entry.Bundle.LoadAsset<TextAsset>("forest_native"), first.AltitudeRange, lush, null);
+            AddForest(entry.Bundle.LoadAsset<TextAsset>("forest_native"), first.AltitudeRange, lush, forests.Length == 1 ? forests[0]?.mesh : null);
             if (kept.Count == 0)
             {
                 for (int i = 0; i < forests.Length; i++)

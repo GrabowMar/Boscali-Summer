@@ -318,8 +318,9 @@ internal sealed class MapTerrain : MonoBehaviour
             macroNormal.anisoLevel = 8;
         }
         float[] holes = info.holes ?? new float[0];
-        var boxes = new Vector4[16];
-        int count = Math.Min(8, holes.Length / 5);
+        const int most = 24;   // _BS_Holes in TerrainLook.hlsl holds two vectors for each; BuildVault.cs refuses more
+        var boxes = new Vector4[2 * most];
+        int count = Math.Min(most, holes.Length / 5);
         for (int k = 0; k < count; k++)
         {
             float yaw = holes[5 * k + 4] * Mathf.Deg2Rad;

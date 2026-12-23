@@ -638,9 +638,7 @@ internal sealed class VaultView : MonoBehaviour
     private bool[] mouth;
     private float length;
     internal float Length => length;
-    private bool dimmed, sunOn, clouds;
-    private float sun, moon, ambient, reflection, fog;
-    private Color sky, equator, ground, fogColour;
+    private readonly CameraDark camera = new CameraDark();
 
     private void OnEnable()
     {
@@ -666,7 +664,7 @@ internal sealed class VaultView : MonoBehaviour
         WeatherState.RemoveCameraExclusion(Sheltered);
         RenderPipelineManager.beginCameraRendering -= Begin;
         RenderPipelineManager.endCameraRendering -= End;
-        Restore();
+        camera.Restore();
     }
 
     private void LateUpdate()
@@ -700,43 +698,15 @@ internal sealed class VaultView : MonoBehaviour
     // Around one camera's rendering, not per frame: the game and the weather keep writing these, each from what it last read.
     private void Begin(ScriptableRenderContext context, Camera view)
     {
-        Restore();
+        camera.Restore();
         float dark = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 650f, Deep(transform.InverseTransformPoint(view.transform.position))));
         Vector3 from = transform.position, way = transform.forward;
         Shader.SetGlobalVector(From, new Vector4(from.x, from.y, from.z, length));
         Shader.SetGlobalVector(Along, new Vector4(way.x, way.y, way.z, dark));
         LevelInfo level = LevelInfo.i;
         if (dark <= 0f || level == null) return;
-        dimmed = true;
-        clouds = level.useVolumetricClouds;
-        if (Sheltered(view)) level.useVolumetricClouds = false;
-        sunOn = level.sun != null;
-        if (sunOn) { sun = level.sun.intensity; level.sun.intensity = sun * (1f - dark); }
-        if (level.moon != null) { moon = level.moon.intensity; level.moon.intensity = moon * (1f - dark); }
-        sky = RenderSettings.ambientSkyColor; equator = RenderSettings.ambientEquatorColor; ground = RenderSettings.ambientGroundColor;
-        ambient = RenderSettings.ambientIntensity; reflection = RenderSettings.reflectionIntensity;
-        fog = RenderSettings.fogDensity; fogColour = RenderSettings.fogColor;
-        RenderSettings.ambientSkyColor = Color.Lerp(sky, new Color(.95f, .86f, .72f), dark);
-        RenderSettings.ambientEquatorColor = Color.Lerp(equator, new Color(.62f, .57f, .49f), dark);
-        RenderSettings.ambientGroundColor = Color.Lerp(ground, new Color(.42f, .39f, .35f), dark);
-        RenderSettings.ambientIntensity = Mathf.Lerp(ambient, 1f, dark);
-        RenderSettings.reflectionIntensity = Mathf.Lerp(reflection, .15f, dark);
-        RenderSettings.fogDensity = Mathf.Lerp(fog, 3e-5f, dark);
-        RenderSettings.fogColor = Color.Lerp(fogColour, new Color(.42f, .4f, .37f), dark);
+        camera.Apply(level, dark, Sheltered(view), new Color(.95f, .86f, .72f), new Color(.62f, .57f, .49f), new Color(.42f, .39f, .35f), .15f, 3e-5f, new Color(.42f, .4f, .37f));
     }
 
-    private void End(ScriptableRenderContext context, Camera view) => Restore();
-
-    private void Restore()
-    {
-        if (!dimmed) return;
-        dimmed = false;
-        LevelInfo level = LevelInfo.i;
-        if (level != null) level.useVolumetricClouds = clouds;
-        if (level != null && sunOn && level.sun != null) level.sun.intensity = sun;
-        if (level != null && level.moon != null) level.moon.intensity = moon;
-        RenderSettings.ambientSkyColor = sky; RenderSettings.ambientEquatorColor = equator; RenderSettings.ambientGroundColor = ground;
-        RenderSettings.ambientIntensity = ambient; RenderSettings.reflectionIntensity = reflection;
-        RenderSettings.fogDensity = fog; RenderSettings.fogColor = fogColour;
-    }
+    private void End(ScriptableRenderContext context, Camera view) => camera.Restore();
 }
