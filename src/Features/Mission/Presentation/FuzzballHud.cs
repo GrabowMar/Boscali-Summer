@@ -8,16 +8,16 @@ using BoscaliSummer.Features.Mission.Runtime;
 
 namespace BoscaliSummer.Features.Mission.Presentation;
 
-/// <summary>Fuzzball's scoreboard at the top centre: both scores, the clock, and one line that says what now.</summary>
+/// <summary>Fuzzball's scoreboard at the top centre: both scores and the clock, and below the warnings one line when something needs saying.</summary>
 internal sealed class FuzzballHud : MonoBehaviour, ISceneService
 {
     private const int Order = 230;   // over the game HUD, under the live editor
-    private const float Width = 460f, ScoreHeight = 36f, LineHeight = 24f, Refresh = 0.2f, CalloutSeconds = 3f;
+    private const float Width = 460f, ScoreHeight = 32f, LineHeight = 24f, Refresh = 0.2f, CalloutSeconds = 3f, GoalSeconds = 8f;
     private static readonly Color Gold = new Color(1f, 0.8f, 0.25f);
 
     private GamemodeRuntime runtime;
     private AvHudHost layer;
-    private RectTransform plate;
+    private RectTransform plate, linePlate;
     private TMP_Text score, line;
     private float nextRefresh, calloutUntil, outsideSince = -1f;
     private string callout, colour0, colour1;
@@ -69,7 +69,7 @@ internal sealed class FuzzballHud : MonoBehaviour, ISceneService
         }
 
         Color ink = AvInk.Ink;
-        string text;
+        string text = null;   // nothing to say in a normal fight: the line and its plate are gone
         if (status.Phase == GamemodePhase.Finished)
         {
             text = (status.Winner < 0 ? "DRAW" : (status.Winner == 0 ? "BDF" : "PALA") + " WINS") + "   -   NEXT ROUND IN " + left;
@@ -83,7 +83,11 @@ internal sealed class FuzzballHud : MonoBehaviour, ISceneService
         else if (local == null || local.disabled)
             text = plane == null ? "PICK A PLANE AT YOUR AIRFIELD" : "NEXT PLANE ...";
         else if (callout != null && Time.unscaledTime < calloutUntil) { text = callout; ink = Gold; }
-        else text = "FIRST TO " + GamemodeRules.FuzzballKillTarget + " KILLS   -   SHOOT DOWN EVERY ENEMY";
+        else if (left > GamemodeRules.FuzzballSeconds - GoalSeconds)
+            text = "FIRST TO " + GamemodeRules.FuzzballKillTarget + " KILLS   -   SHOOT DOWN EVERY ENEMY";
+        linePlate.gameObject.SetActive(text != null);
+        line.gameObject.SetActive(text != null);
+        if (text == null) return;
         AvText.Set(line, text);
         line.color = ink;
     }
@@ -118,18 +122,22 @@ internal sealed class FuzzballHud : MonoBehaviour, ISceneService
     {
         layer = AvHudHost.Create("FuzzballScoreboard", transform, Order);
         plate = AvLay.Solid(layer.Static, "Plate", new Color(0f, 0f, 0f, 0.55f)).rectTransform;
+        linePlate = AvLay.Solid(layer.Static, "LinePlate", new Color(0f, 0f, 0f, 0.55f)).rectTransform;
         score = AvText.Make(layer.Data, "Score", AvTextRole.Headline, "", TextAlignmentOptions.Center);
-        AvText.Size(score, 28f);
+        AvText.Size(score, 26f);
         line = AvText.Make(layer.Data, "Line", AvTextRole.Head, "", TextAlignmentOptions.Center);
     }
 
-    // Under the game's top bar, over the heading tape.
+    // The score sits above the warning banners' lane, the line below it: neither ever covers a missile warning.
     private void Place()
     {
         Vector2 canvas = new Vector2(Screen.width, Screen.height) / layer.ScaleFactor;
-        float x = (canvas.x - Width) * 0.5f, y = canvas.y - (TopCentre.LineTop - 30f) - ScoreHeight - LineHeight;
-        AvHudHost.Place(plate, x, y, Width, ScoreHeight + LineHeight);
-        AvHudHost.Place(line.rectTransform, x, y, Width, LineHeight);
-        AvHudHost.Place(score.rectTransform, x, y + LineHeight, Width, ScoreHeight);
+        float x = (canvas.x - Width) * 0.5f;
+        float scoreY = canvas.y - (TopCentre.LineTop - 40f) - ScoreHeight;
+        float lineY = canvas.y - (TopCentre.LineTop + TopCentre.CardHeight + 8f) - LineHeight;
+        AvHudHost.Place(plate, x, scoreY, Width, ScoreHeight);
+        AvHudHost.Place(score.rectTransform, x, scoreY, Width, ScoreHeight);
+        AvHudHost.Place(linePlate, x, lineY, Width, LineHeight);
+        AvHudHost.Place(line.rectTransform, x, lineY, Width, LineHeight);
     }
 }
