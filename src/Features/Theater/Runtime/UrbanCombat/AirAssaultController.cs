@@ -177,6 +177,10 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         AirAssaultVisuals.ResetForScene();
     }
 
+    /// <summary>What a war air assault flies, so the caller can hold it against the side's stock.</summary>
+    internal AircraftDefinition WarTransport => ResolveWarHeliDefinition();
+    internal AircraftDefinition WarGunship => ResolveWarGunshipDefinition();
+
     /// <summary>
     /// Server-side War Spine air assault: launches a cohesive multi-ship transport + gunship escort wave
     /// instead of a lone unescorted helicopter.

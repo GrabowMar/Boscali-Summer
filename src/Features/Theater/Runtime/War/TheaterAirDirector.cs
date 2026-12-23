@@ -677,6 +677,17 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         if (targetZoneId > 0 && assault.HasActiveWarAssaultForZone(targetZoneId))
             return new WarOrderResult(false, "Air assault already inbound to target zone");
 
+        // The controller spawns what it is asked for, stock or not: ask only for what the side can spend.
+        AircraftDefinition transportDef = assault.WarTransport, gunshipDef = assault.WarGunship;
+        int transportStock = AssaultStock(hq, transportDef, playerOrdered);
+        if (transportStock <= 0)
+            return new WarOrderResult(false, transportDef != null
+                ? $"We have no spare {transportDef.unitName} to fly the air assault"
+                : "We have no transport helicopter for an air assault");
+        int transports = Math.Min(Math.Clamp(spec.PrimaryCount, 2, 4), transportStock);
+        int gunshipStock = AssaultStock(hq, gunshipDef, playerOrdered) - (gunshipDef == transportDef ? transports : 0);
+        int escorts = Math.Clamp(Math.Min(spec.EscortCount, gunshipStock), 0, 2);
+
         assaultTransportsScratch.Clear();
         assaultEscortsScratch.Clear();
         lastSpawnFrame = Time.frameCount;
@@ -684,9 +695,6 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         AirStationPolicy.ComputeIngressWaypoint(homeX, homeZ, targetX, targetZ, 1200f, out float launchX, out float launchZ);
         Vector3 launchLocal = new GlobalPosition(launchX, 0f, launchZ).ToLocalPosition();
         Vector3 lzLocal = new GlobalPosition(targetX, 0f, targetZ).ToLocalPosition();
-
-        int transports = Math.Clamp(spec.PrimaryCount, 2, 4);
-        int escorts = Math.Clamp(spec.EscortCount, 0, 2);
 
         RuntimePackage rtPkg = null;
         if (!assault.TryLaunchEscortedWarAirAssault(
@@ -2108,6 +2116,9 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
     /// <summary>What the side's own commander sends out. A player may still order SEAD flown with whatever there is.</summary>
     private bool CanFly(FactionHQ hq, WarAirPackageKind kind)
     {
+        AirAssaultController assault = AirAssaultController.Instance;
+        if (kind == WarAirPackageKind.HeloAirAssault && assault != null && assault.Available)
+            return AssaultStock(hq, assault.WarTransport, playerOrdered: false) >= 2;
         AircraftDefinition def = SelectAirframeForPackage(hq, null, kind, escortRole: false, 2, playerOrdered: false, leastSupply: 2);
         if (def == null) return false;
         return kind != WarAirPackageKind.Sead || cachedAirframes.Exists(m => m.Def == def && m.HasJammerOrArm) || def.roleIdentity.antiRadar >= SeadAntiRadar;
@@ -2130,6 +2141,9 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             else fixedReady += avail;
         }
     }
+
+    private static int AssaultStock(FactionHQ hq, AircraftDefinition def, bool playerOrdered) =>
+        def == null || hq.restrictedAircraft.Contains(def.jsonKey) ? 0 : GetSpendableSupply(hq, def, playerOrdered);
 
     private static int GetSpendableSupply(FactionHQ hq, AircraftDefinition def, bool playerOrdered)
     {

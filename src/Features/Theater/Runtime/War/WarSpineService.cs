@@ -109,6 +109,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     private readonly Dictionary<int, int> frontHqUnitToFront = new Dictionary<int, int>(8);
     private readonly Dictionary<int, (float Penalty, float Until)> zoneKillPenalties = new Dictionary<int, (float, float)>(16);
     private readonly HashSet<int> launchedAirAssaultIds = new HashSet<int>();
+    private readonly HashSet<int> refusedAirAssaultIds = new HashSet<int>();
     private readonly Dictionary<int, string> urbanEffectSources = new Dictionary<int, string>(16);
     private readonly Dictionary<byte, FactionHQ> sideHqCache = new Dictionary<byte, FactionHQ>(8);
     private readonly byte[] intelSideScratch = new byte[MaxTrackedSides];
@@ -233,6 +234,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         frontHqUnitToFront.Clear();
         zoneKillPenalties.Clear();
         launchedAirAssaultIds.Clear();
+        refusedAirAssaultIds.Clear();
         sideHqCache.Clear();
         Array.Clear(intelHqScratch, 0, intelHqScratch.Length);
         prevSidesHash = prevContractsHash = prevWorldEventHash = prevFlaresHash = prevFrontMetaHash = 0;
@@ -1755,6 +1757,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 launchedAirAssaultIds.Add(off.Id);
                 model.EmitBattleFlare(tz.X, tz.Z, tz.Id, off.Side, 25f);
             }
+            // It is tried again, but the side hears once why no helicopters are coming.
+            else if (refusedAirAssaultIds.Add(off.Id))
+                TellSide(off.Side, $"Our air assault on {tz.Name} is waiting. {res.CausalSentence}");
         }
     }
 
