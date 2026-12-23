@@ -1892,8 +1892,8 @@ internal sealed partial class OpsService
             WarOpsResult res = ExecuteActionServer(aiSide, PlayerIdentity.None, pick.Value, target.ZoneId, 0, 0, target.X, target.Z, isAi: true);
             if (res.Accepted)
             {
+                // No warning here: the truck has only set off. "INCOMING on your FOB" goes out with the first round.
                 changed = true;
-                NotifyOwner(target, HudTone.Warning, $"Enemy counter-FOB strike on your FOB ({ad.Label})");
                 logger?.LogInfo($"[Support.Ops] AI Side-{aiSide} counter-FOB {pick.Value} -> Side-{target.Side} FOB #{target.Id} ({target.X:0}, {target.Z:0})");
             }
         }
