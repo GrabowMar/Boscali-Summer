@@ -1960,7 +1960,8 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
             packageByUnit.Remove(pid);
             RefreshRuntimePackageMembers(pkg, Time.timeSinceLevelLoad);
             UpdateBridgeEntriesForPackage(pkg, Time.timeSinceLevelLoad);
-            if (lastModel != null)
+            // Self-formed flights are not in the war model; adding one here would leave it there for good.
+            if (lastModel != null && !pkg.Stray)
             {
                 if (pkg.Ships.Count > 0 || pkg.PendingSpawns.Count > 0 || pkg.PendingBinds.Count > 0 ||
                     pkg.PendingAirborneCount > 0 || pkg.PendingAssaultCount > 0)
