@@ -624,13 +624,28 @@ internal static class Fs76Template
             foreach (GameObject shine in old.objects)
                 if (shine != null) shine.SetActive(false);
         lamps.aircraft = aircraft;
-        lamps.navLights = new[]
+        var lit = new List<NavLights.NavLight>
         {
             Lamp(nodes["NavLight_L"], parts["Wing_L"], new Color(1f, .08f, .04f), null),
             Lamp(nodes["NavLight_R"], parts["Wing_R"], new Color(.04f, 1f, .16f), null),
             Lamp(nodes["NavLight_Tail"], tail, new Color(1f, .94f, .84f), null),
             Lamp(At("LandingLight", nose.transform, new Vector3(0f, -.95f, 3.85f), 6f), front, Color.white, nose),
         };
+        // The lenses in the skin go dark with the nav lights. Skin meshes only: the cockpit's lamps are lit by other things.
+        foreach (Transform node in nodes.Values)
+        {
+            if (!node.TryGetComponent(out MeshRenderer art)) continue;
+            Material[] worn = art.sharedMaterials;
+            int slot = Array.FindIndex(worn, m => m != null && m.name == "FS76_Lamp");
+            if (slot < 0 || !Array.Exists(worn, m => m != null && m.name == "FS76_Skin")) continue;
+            lit.Add(new NavLights.NavLight
+            {
+                objects = new[] { AirframeLampGlass.Fit(art, slot, Fs76Visuals.DarkLens(worn[slot])) },
+                part = art.GetComponentInParent<UnitPart>(true),
+                controlState = NavLights.ControlledState.Auto,
+            });
+        }
+        lamps.navLights = lit.ToArray();
 
         foreach (GameObject prop in aircraft.groundEquipment)
             if (prop != null) prop.SetActive(false);
