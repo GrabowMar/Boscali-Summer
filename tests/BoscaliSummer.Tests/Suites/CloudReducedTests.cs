@@ -128,11 +128,10 @@ internal static class CloudReducedTests
             (float bx, float by) = CloudJitter.Shift(1, true);
             TestRunner.Assert(ax == -bx && ay == -by, "opposite corners follow each other");
 
-            float phase = 0f;
             var seen = new List<float>();
             for (int i = 0; i < 34 * CloudJitter.Cycle; i++)
             {
-                phase = CloudJitter.Next(phase, true);
+                float phase = CloudJitter.Phase(i, true);
                 TestRunner.Assert(phase >= 0f && phase < 1f, $"phase {phase} outside [0,1)");
                 if (i % CloudJitter.Cycle == 0) seen.Add(phase);
             }
@@ -142,15 +141,30 @@ internal static class CloudReducedTests
             TestRunner.Assert(widest < 2f / 34f, $"a texel's 34 rays leave a gap of {widest}: not low-discrepancy");
         });
 
-        TestRunner.Run("Jitter holds still without the blend and survives bad input", () =>
+        TestRunner.Run("A still picture is kept after it settled, and drawn again for any change", () =>
         {
-            TestRunner.AssertEqual(0f, CloudJitter.Next(0.4f, false), "no blend, no jitter");
-            TestRunner.AssertEqual(0f, CloudJitter.Next(float.NaN, false), "no blend, NaN");
-            TestRunner.AssertEqual((0f, 0f), CloudJitter.Shift(5, false), "no blend, the ray stays in the middle");
-            float recovered = CloudJitter.Next(float.NaN, true);
-            TestRunner.Assert(recovered >= 0f && recovered < 1f, "NaN phase restarts inside [0,1)");
-            TestRunner.AssertNear(0.304508f, CloudJitter.Next(0.9f, true), 1e-5f, "wraps past 1");
-            TestRunner.Assert(CloudJitter.Next(7.9f, true) < 1f, "large phase wraps");
+            var gate = new CloudStillGate();
+            float[] at = { 100f, 2000f, 0.5f }, tolerance = { 0.05f, 0.05f, 0.001f };
+            bool Step(float[] values, int content = 1, bool usable = true) => gate.Step(values, tolerance, content, usable);
+            bool Settle(float[] values)
+            {
+                bool still = false;
+                for (int i = 0; i <= CloudStillGate.SettleFrames; i++) still = Step(values);
+                return still;
+            }
+            for (int i = 0; i < CloudStillGate.SettleFrames; i++) TestRunner.Assert(!Step(at) && gate.Held == i, $"frame {i} is still settling");
+            TestRunner.Assert(Step(at), "settled");
+            TestRunner.Assert(Step(new[] { 100.04f, 2000f, 0.5f }), "within tolerance stays");
+            TestRunner.Assert(!Step(new[] { 100.06f, 2000f, 0.5f }), "drift from where the spell started, not from last frame");
+            TestRunner.Assert(Settle(at), "settles again");
+            TestRunner.Assert(!Step(at, content: 2), "a new content stamp");
+            TestRunner.Assert(Settle(at), "content 1 again");
+            TestRunner.Assert(!Step(at, usable: false), "lightning, or no history");
+            TestRunner.Assert(!Step(at), "starts over after it");
+            TestRunner.Assert(Settle(at), "and settles");
+            gate.Reset();
+            TestRunner.Assert(!Step(at), "reset");
+            TestRunner.Assert(!Step(new[] { float.NaN, 2000f, 0.5f }) && !Step(new[] { float.NaN, 2000f, 0.5f }), "a broken value is never still");
         });
 
         TestRunner.Run("The sky reflection is redrawn for a change, while a new sky settles, and once a minute", () =>
@@ -160,6 +174,18 @@ internal static class CloudReducedTests
             TestRunner.Assert(!SkyReflectionCadence.Due(100, 59, false), "unchanged: kept");
             TestRunner.Assert(SkyReflectionCadence.Due(100, 60, false), "once a minute anyway");
             TestRunner.Assert(SkyReflectionCadence.Due(12, 3, false), "settling: every third second");
+        });
+
+        TestRunner.Run("Jitter holds still without the blend", () =>
+        {
+            TestRunner.AssertEqual(0f, CloudJitter.Phase(9, false), "no blend, no jitter");
+            TestRunner.AssertEqual((0f, 0f), CloudJitter.Shift(5, false), "no blend, the ray stays in the middle");
+        });
+
+        TestRunner.Run("A still spell settles on the same rays", () =>
+        {
+            TestRunner.AssertEqual(3, CloudJitter.Step(9000, 3), "counted from where the spell began");
+            TestRunner.AssertEqual(5000 & 1023, CloudJitter.Step(5000, -1), "a moving picture follows the frame");
         });
 
         TestRunner.Run("A set the composite reads is only ever rebuilt behind the full-resolution march", () =>

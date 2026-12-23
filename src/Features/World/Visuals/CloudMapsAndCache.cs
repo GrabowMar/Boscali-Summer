@@ -165,9 +165,13 @@ internal sealed class CloudCache : IDisposable
     // Bytes held by the four RG16 shape and four RG16 light volumes and the billow noise; reported with the rest of the cloud renderer's targets.
     internal long VramBytes { get; private set; }
 
+    // The last Bake drew into a volume: what the march reads is changing.
+    internal bool Drew { get; private set; }
+
     internal void Invalidate()
     {
         valid = false;
+        Drew = false;
         cacheSpan = CloudCacheAltitude.FullSpan;
         for (int c = 0; c < Volumes; c++)
         {
@@ -183,6 +187,7 @@ internal sealed class CloudCache : IDisposable
     internal void Bake(Material march, Vector3 cameraGlobal, bool rebuild, Vector3 sunDirection,
         float tapeOffset, int blastRevision, float heroSignature, Vector2 altitudeBounds, Vector2 heroBounds, bool fogActive)
     {
+        Drew = false;
         if (march == null) return;
         if (!ReferenceEquals(march, passOwner))
         {
@@ -370,6 +375,7 @@ internal sealed class CloudCache : IDisposable
             for (int c = 0; c < Volumes; c++)
                 if (sweepDone[c] || (c + 1 < Volumes && sweepDone[c + 1])) MeasureClear(march, c);
         if (anyRecorded) Graphics.ExecuteCommandBuffer(cmd);
+        Drew = anyRecorded;
     }
 
     private void MeasureClear(Material march, int c)

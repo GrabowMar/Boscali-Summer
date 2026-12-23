@@ -140,11 +140,15 @@ internal static class CloudJitter
     public const int Cycle = 4;
     public const float PhaseStep = 1.61803398875f / Cycle;
 
-    public static float Next(float phase, bool temporal)
+    // Which ray of the cycle this frame takes. A still spell counts its own frames, so the same view always settles on the same rays.
+    public static int Step(int frame, int spell) => spell >= 0 ? spell : frame & 1023;
+
+    // Where along its samples a step's ray starts, 0..1.
+    public static float Phase(int step, bool temporal)
     {
         if (!temporal) return 0f;
-        float next = (Scalar.IsFinite(phase) ? phase : 0f) + PhaseStep;
-        return next - (float)Math.Floor(next);
+        float at = (step + 1) * PhaseStep;
+        return at - (float)Math.Floor(at);
     }
 
     // Where in its texel the ray goes, from the middle, in march texels. Opposite corners follow each other.
@@ -166,6 +170,41 @@ internal static class CloudBlend
         float catchUp = 1f / (Math.Max(0f, looksHeld) + 1f);
         return Math.Max(Scalar.IsFinite(steady) ? Scalar.Clamp(steady, 0f, 1f) : 0f, catchUp);
     }
+}
+
+// Whether the picture can be kept as it is: nothing it depends on has changed for SettleFrames frames. The clouds themselves never
+// move, so a camera at rest under the same light shows them exactly the same, and the march is skipped for what it already drew.
+internal sealed class CloudStillGate
+{
+    // Long enough for the blend to have gathered some sixteen looks at every image texel (CloudJitter).
+    public const int SettleFrames = 64;
+
+    private float[] anchor = Array.Empty<float>();
+    private int anchorContent, held = -1;
+
+    // Frames the still spell has lasted: 0 as long as something changes. A settling picture takes its rays by this count, so the
+    // same view always comes out the same.
+    public int Held => held;
+
+    // values: what the picture depends on; tolerance: how far each may drift from where the still spell started before it no longer
+    // counts as the same picture. content: a stamp of everything else. usable: false while something animates or nothing is held.
+    public bool Step(float[] values, float[] tolerance, int content, bool usable)
+    {
+        bool same = usable && held >= 0 && content == anchorContent && values.Length == anchor.Length;
+        for (int i = 0; same && i < values.Length; i++) same = Math.Abs(values[i] - anchor[i]) <= tolerance[i];
+        if (!same)
+        {
+            held = usable ? 0 : -1;
+            anchorContent = content;
+            if (anchor.Length != values.Length) anchor = new float[values.Length];
+            Array.Copy(values, anchor, values.Length);
+            return false;
+        }
+        if (held < SettleFrames) held++;
+        return held >= SettleFrames;
+    }
+
+    public void Reset() => held = -1;
 }
 
 // When the sky reflection is drawn again. Nothing in it moves, so only changed light or weather asks for it, after a settling
