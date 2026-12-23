@@ -534,6 +534,9 @@ internal static class Fs76Template
             nozzle.thrustProportion = 1f;
             nozzle.vectorTransforms = Array.Empty<Transform>();
             nozzle.afterburners = Array.Empty<JetNozzle.Afterburner>();
+            // The donor's heat shimmer rode along with its nozzle, but was hidden with the rest of the donor's art.
+            if (nozzle.heatHaze.system != null && nozzle.heatHaze.system.TryGetComponent(out ParticleSystemRenderer haze))
+                haze.enabled = true;
             // The slot mixes the exhaust with cold bypass air over a wide, flat mouth.
             nozzle.IRMin *= .4f;
             nozzle.IRMax *= .4f;
