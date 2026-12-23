@@ -1,4 +1,5 @@
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -43,6 +44,26 @@ internal static class HudNoticeTests
             TestRunner.Assert(pages > 2, "the line has more pages than fit the shortest stay");
             TestRunner.Assert(queue.Peek(pages * NoticeTicker.PhaseSeconds - 0.1f, out TickerLine line) && NoticeTicker.Phase(line) == pages - 1, "the last page is on the line");
             TestRunner.Assert(!queue.Peek(pages * NoticeTicker.PhaseSeconds, out _), "then it is gone");
+        });
+
+        TestRunner.Run("A new radar spike does not push another caution off the line", () =>
+        {
+            var queue = new NoticeTicker();
+            queue.Push("fuel", HudTone.Caution, "BINGO", null, 0f);
+            queue.Push("rwr", HudTone.Caution, "SA-10 SPIKE", null, 1f);
+            TestRunner.Assert(queue.Peek(1f, out TickerLine line) && line.Text == "BINGO", "the call stays");
+            queue.Push("rwr", HudTone.Warning, "SA-10 LOCK", null, 2f);
+            TestRunner.Assert(queue.Peek(2f, out line) && line.Text == "SA-10 LOCK", "a lock is a warning and still comes first");
+        });
+
+        TestRunner.Run("A fuel call says how long and how far home", () =>
+        {
+            TestRunner.AssertEqual("BINGO - 6 MIN AT CRUISE", HudCalls.WithMinutes("BINGO", 395f), "whole minutes, rounded down");
+            TestRunner.AssertEqual("BINGO - 1 MIN AT CRUISE", HudCalls.WithMinutes("BINGO", 20f), "never zero");
+            TestRunner.AssertEqual("BINGO", HudCalls.WithMinutes("BINGO", float.PositiveInfinity), "no burn rate yet, no number");
+            TestRunner.AssertEqual("RTB HOME BASE 34KM", HudCalls.Home(" Home Base ", 34000f, AvUnits.Metric), "field and distance");
+            TestRunner.AssertEqual("RTB HOME BASE", HudCalls.Home("Home Base", float.NaN, AvUnits.Metric), "no distance, only the field");
+            TestRunner.AssertEqual(null, HudCalls.Home(null, 34000f, AvUnits.Metric), "no field, no line");
         });
 
         TestRunner.EndSuite();

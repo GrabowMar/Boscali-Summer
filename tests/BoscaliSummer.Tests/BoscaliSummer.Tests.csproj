@@ -280,6 +280,7 @@
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/HudBootDomain.cs" Link="Features/Cockpit/Domain/HudBootDomain.cs" />
     <Compile Include="$(RepoSrc)/Core/State/HudBus.cs" Link="Core/State/HudBus.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/NoticeTicker.cs" Link="Features/Cockpit/Domain/NoticeTicker.cs" />
+    <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/HudCalls.cs" Link="Features/Cockpit/Domain/HudCalls.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Scope/SupportScopeDomain.cs" Link="Features/Cockpit/Domain/Scope/SupportScopeDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuPrimitives.cs" Link="Features/Cockpit/Domain/Menu/MenuPrimitives.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/Menu/MenuModel.cs" Link="Features/Cockpit/Domain/Menu/MenuModel.cs" />

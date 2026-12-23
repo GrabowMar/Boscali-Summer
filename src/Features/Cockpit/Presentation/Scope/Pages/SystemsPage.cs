@@ -73,7 +73,7 @@ internal sealed class SystemsPage : ScopePageBase
         if ((c.Flags & DamageFlags.FuelLeak) != 0 && (prev.Flags & DamageFlags.FuelLeak) == 0)
             env.Notice?.Invoke("dmg", HudTone.Caution, SideWord(c.Leak) + " TANK FUEL LEAK", null);
         if (d.Fuel.Bingo && !prevBingo)
-            env.Notice?.Invoke("fuel", HudTone.Caution, "BINGO", d.Fuel.Field != null ? "RTB " + d.Fuel.Field.Trim().ToUpperInvariant() : null);
+            env.Notice?.Invoke("fuel", HudTone.Caution, HudCalls.WithMinutes("BINGO", d.Fuel.EnduranceS), HudCalls.Home(d.Fuel.Field, d.Fuel.FieldM, env.Units));
         else if (d.Fuel.Joker && !prevJoker && !d.Fuel.Bingo)
             env.Notice?.Invoke("fuel", HudTone.Caution, "JOKER " + SystemsMath.Percent(d.Fuel.Level) + "%", null);
     }

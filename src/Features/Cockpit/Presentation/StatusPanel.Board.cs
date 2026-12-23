@@ -267,7 +267,7 @@ internal sealed partial class StatusPanel
 
     private void NoticeFromSystems(string channel, HudTone tone, string text, string detail)
     {
-        if (allow.Posts(ScopePage.Systems, tone)) Notice?.Invoke(channel, tone, text, detail);
+        if (allow.Posts(ScopePage.Systems, tone, channel)) Notice?.Invoke(channel, tone, text, detail);
     }
 
     private bool PollPage(ScopePageBase p, in ScopeEnv env)

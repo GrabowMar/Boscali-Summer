@@ -47,7 +47,9 @@ internal sealed class NoticeTicker
 
     public static int Budget(HudTone tone) => tone == HudTone.Warning ? WarningPageChars : PageChars;
 
-    private static int Rank(string channel, HudTone tone) => Same(channel, HudBus.Prompt) ? int.MaxValue : (int)tone;
+    // Among cautions a radar spike goes last: it repeats all the time (the RWR scope shows it) and would push other calls off.
+    private static int Rank(string channel, HudTone tone) =>
+        Same(channel, HudBus.Prompt) ? int.MaxValue : (int)tone * 2 + (tone == HudTone.Caution && Same(channel, "rwr") ? 0 : 1);
 
     public void Push(string channel, HudTone tone, string text, string detail, float now)
     {

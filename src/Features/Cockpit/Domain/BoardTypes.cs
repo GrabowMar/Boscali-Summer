@@ -61,7 +61,9 @@ internal struct BoardEffective
 
     public bool Furniture;
 
-    public readonly bool Posts(ScopePage page, HudTone tone) => page != ScopePage.Systems || !SystemsCriticalOnly || tone == HudTone.Warning;
+    // Lean drops the Systems page's cautions, except the calls that something ran out (fuel, weapons, countermeasures).
+    public readonly bool Posts(ScopePage page, HudTone tone, string channel) =>
+        page != ScopePage.Systems || !SystemsCriticalOnly || tone == HudTone.Warning || channel is "fuel" or "arms" or "cm";
 }
 
 internal struct BoardOptions
