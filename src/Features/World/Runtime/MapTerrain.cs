@@ -323,8 +323,8 @@ internal sealed class MapTerrain : MonoBehaviour
         for (int k = 0; k < count; k++)
         {
             float yaw = holes[5 * k + 4] * Mathf.Deg2Rad;
-            boxes[2 * k] = new Vector4(holes[5 * k], holes[5 * k + 1], holes[5 * k + 2], holes[5 * k + 3]);
-            boxes[2 * k + 1] = new Vector4(Mathf.Cos(yaw), Mathf.Sin(yaw), 0f, 0f);
+            boxes[2 * k] = new Vector4(holes[5 * k], holes[5 * k + 1], Mathf.Abs(holes[5 * k + 2]), holes[5 * k + 3]);
+            boxes[2 * k + 1] = new Vector4(Mathf.Cos(yaw), Mathf.Sin(yaw), holes[5 * k + 2] < 0f ? 1f : 0f, 0f);
         }
         material.SetVectorArray("_BS_Holes", boxes);
         material.SetFloat("_BS_HoleCount", count);

@@ -35,7 +35,7 @@ internal sealed class KitManifest
 [Serializable]
 internal sealed class MapManifest
 {
-    public const float SupportedSize = 81920f, WideSize = 102400f, LargeSize = 163840f;
+    public const float SmallSize = 40960f, SupportedSize = 81920f, WideSize = 102400f, LargeSize = 163840f;
     public const int MaxWaterBlocks = 254, MaxTreesPer82Km = 500000;
     private static readonly string[] Biomes = { "tropical", "desert", "alpine", "arctic" };
 
@@ -61,6 +61,7 @@ internal sealed class MapManifest
     public Water[] water = Array.Empty<Water>();
     public Lane[] lanes = Array.Empty<Lane>();
     public Way[] roads = Array.Empty<Way>();
+    public CaveInfo caves;
     public View[] views = Array.Empty<View>();
     public Stats stats = new Stats();
 
@@ -179,7 +180,7 @@ internal sealed class MapManifest
         if (string.IsNullOrEmpty(prefabName)) return "prefabName is missing";
         if (string.IsNullOrEmpty(displayName)) return "displayName is missing";
         if (!SizeSupported(sizeX, sizeY))
-            return "size is " + sizeX + " x " + sizeY + "; only squares of " + SupportedSize + ", " + WideSize + " or " + LargeSize + ", or " + LargeSize + " x " + SupportedSize + ", are supported";
+            return "size is " + sizeX + " x " + sizeY + "; only squares of " + SmallSize + ", " + SupportedSize + ", " + WideSize + " or " + LargeSize + ", or " + LargeSize + " x " + SupportedSize + ", are supported";
         if (gridX <= 0 || gridY <= 0 || !GridFits(offsetX, sizeX, gridX) || !GridFits(offsetY, sizeY, gridY))
             return "the grid (" + gridX + " x " + gridY + ", offset " + offsetX + ", " + offsetY + ") does not cover the map";
         if (Array.IndexOf(Biomes, biome) < 0) return "biome '" + biome + "' is not tropical, desert, alpine or arctic";
@@ -201,9 +202,9 @@ internal sealed class MapManifest
         return null;
     }
 
-    /// <summary>A square of 81920, 102400 or 163840 m, or the base game's Ignus shape, 163840 x 81920.</summary>
+    /// <summary>A square of 40960, 81920, 102400 or 163840 m, or the base game's Ignus shape, 163840 x 81920.</summary>
     public static bool SizeSupported(float x, float y) =>
-        Near(x, y) ? Near(x, SupportedSize) || Near(x, WideSize) || Near(x, LargeSize) : Near(x, LargeSize) && Near(y, SupportedSize);
+        Near(x, y) ? Near(x, SmallSize) || Near(x, SupportedSize) || Near(x, WideSize) || Near(x, LargeSize) : Near(x, LargeSize) && Near(y, SupportedSize);
 
     private static bool Near(float a, float b) => Math.Abs(a - b) <= 1f;
 

@@ -104,7 +104,7 @@ public sealed class TerrainField
     }
 
     /// <summary>
-    /// The collider's hole cells of map.json's <c>terrain.holes</c> (5 floats each: centre x, z, half x, z, yaw degrees):
+    /// The collider's hole cells of map.json's <c>terrain.holes</c> (5 floats each: centre x, z, half x, z, yaw degrees; a negative half x is an ellipse):
     /// cell (i, j) lies between vertices i, i + 1 and j, j + 1 and is a hole when its centre is inside a box. One rectangle
     /// of cells per box, <c>true</c> = surface, as TerrainData.SetHoles takes it.
     /// </summary>
@@ -126,7 +126,7 @@ public sealed class TerrainField
                 {
                     float dx = Origin + (i + .5f) * cell - cx, dz = Origin + (j + .5f) * cell - cz;
                     float u = dx * cos + dz * sin, v = dz * cos - dx * sin;   // into the box's frame, turned as TerrainLook.hlsl BS_ClipHoles turns it (yaw counter-clockwise)
-                    surface[j - j0, i - i0] = !(Math.Abs(u) <= hx && Math.Abs(v) <= hz);
+                    surface[j - j0, i - i0] = !(hx < 0f ? u * u / (hx * hx) + v * v / (hz * hz) <= 1f : Math.Abs(u) <= hx && Math.Abs(v) <= hz);
                 }
             found.Add((i0, j0, surface));
         }

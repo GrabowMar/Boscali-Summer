@@ -139,7 +139,7 @@ internal static class MapCodecTests
             TestRunner.AssertEqual(field.BuildRelief513().Length, grid.Length, "same grid size as the square map");
         });
 
-        TestRunner.Run("MapManifest.Problem takes 2:1 and the three squares, refuses other shapes", () =>
+        TestRunner.Run("MapManifest.Problem takes 2:1 and the four squares, refuses other shapes", () =>
         {
             MapManifest Make(float x, float y, int gx, int gy, int ox, int oy) => new MapManifest
             {
@@ -147,6 +147,7 @@ internal static class MapCodecTests
                 gridX = gx, gridY = gy, offsetX = ox, offsetY = oy,
                 strips = new[] { new MapManifest.Strip { surface = "paved" }, new MapManifest.Strip { surface = "paved" } },
             };
+            TestRunner.AssertEqual(null, Make(40960f, 40960f, 16, 16, 80000, 80000).Problem(), "square 41 km");
             TestRunner.AssertEqual(null, Make(81920f, 81920f, 16, 16, 80000, 80000).Problem(), "square 82 km");
             TestRunner.AssertEqual(null, Make(102400f, 102400f, 18, 18, 90000, 90000).Problem(), "square 102 km");
             TestRunner.AssertEqual(null, Make(163840f, 163840f, 24, 24, 120000, 120000).Problem(), "square 164 km");

@@ -1,0 +1,101 @@
+using System.Runtime.CompilerServices;
+using UnityEngine;
+using BoscaliSummer.Core.Ai.Flight.Game;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Features.World.Domain;
+
+namespace BoscaliSummer.Features.World.Runtime;
+
+/// <summary>Hands for helicopters the computer flies on a map with caves: from a way in that is in sight, through the caves, and over their windows.
+/// Everywhere else the game's own autopilot flies.</summary>
+internal static class CaveFlight
+{
+    private const float Every = .2f, Sight = 3000f, MaxTilt = .45f, MaxSink = 9f, MaxClimb = 7f;
+
+    private sealed class Way
+    {
+        public float next = float.NegativeInfinity, pace;
+        public bool ours;
+        public CaveLeg leg;
+        public Vec3 aim;
+    }
+
+    private static readonly ConditionalWeakTable<Autopilot, Way> ways = new ConditionalWeakTable<Autopilot, Way>();
+    private static MapManifest known;
+    private static CaveRoutes routes;
+    private static TerrainField field;
+
+    /// <summary>The loaded map's routes, or null.</summary>
+    internal static CaveRoutes Routes()
+    {
+        MapEntry map = MapCatalog.Loaded();
+        if (map?.Field == null) return null;
+        if (!ReferenceEquals(known, map.Manifest))
+        {
+            known = map.Manifest;
+            routes = CaveRoutes.From(known.caves);
+        }
+        field = map.Field;
+        return routes;
+    }
+
+    internal static float Ground(Vec3 p) => field.Height(p.X, p.Z);
+
+    /// <summary>Flies the helicopter this step if the caves call for it; else may move the game's destination to the way in.</summary>
+    internal static bool Fly(AutopilotHelo pilot, ref GlobalPosition destination, float altitude)
+    {
+        Way way = ways.GetOrCreateValue(pilot);
+        Aircraft a = pilot.aircraft;
+        Vec3 at = a.GlobalPosition().ToVec3();
+        float now = Time.timeSinceLevelLoad;
+        if (now >= way.next || now < way.next - 1f)
+        {
+            way.next = now + Every;
+            way.leg = CaveLeg.Free;
+            CaveRoutes caves = Routes();
+            bool had = way.ours;
+            way.ours = false;
+            if (caves != null)
+            {
+                Vec3 goal = destination.ToVec3();
+                float reach = Mathf.Clamp(a.speed * 3.5f, 60f, 160f);
+                way.leg = caves.Next(at, Ground(at), goal, Ground(goal), altitude, reach, out way.aim, out way.pace);
+                way.ours = way.leg == CaveLeg.Follow || way.leg == CaveLeg.ToGate && (way.aim - at).Horizontal.Length < Sight &&
+                    !Physics.Linecast(a.transform.position, way.aim.ToLocal(), PhysicsLayers.StaticsMask);
+            }
+            if (had && !way.ours)   // the game's autopilot smooths its waypoint: let it start from here, not from where it left off
+            {
+                pilot.smoothedWaypoint = (at + a.rb.linearVelocity.ToVec3() * 7f).ToUnity();
+                pilot.waypointSmoothingVel = Vector3.zero;
+                pilot.lastWaypointTime = float.NegativeInfinity;
+            }
+        }
+        if (way.ours) Steer(pilot, way.aim - at, way.pace);
+        else if (way.leg == CaveLeg.ToGate) destination = way.aim.ToGlobal();
+        return way.ours;
+    }
+
+    /// <summary>The game's own hover law (Autopilot.Hover), with a speed to keep and the height taken along the way.</summary>
+    private static void Steer(AutopilotHelo pilot, Vec3 off, float pace)
+    {
+        Aircraft a = pilot.aircraft;
+        ControlInputs stick = pilot.controlInputs;
+        Vector3 v = a.rb.linearVelocity, flat = new Vector3(off.X, 0f, off.Z), level = new Vector3(v.x, 0f, v.z);
+        float far = flat.magnitude;
+        Vector3 want = far > .5f ? flat / far * Mathf.Min(pace, far) : Vector3.zero;
+        Vector3 up = Vector3.up + Vector3.ClampMagnitude((want - level) * .1f, MaxTilt);
+        Vector3 nose = level.magnitude > 8f ? level : far > 5f ? flat : a.transform.forward;
+        float climb = Mathf.Clamp(off.Y * Mathf.Max(level.magnitude, 8f) / Mathf.Max(far, 20f), -MaxSink, MaxClimb);
+        var error = new Vector3(TargetCalc.GetAngleOnAxis(a.transform.up, up, a.transform.right),
+            -.25f * TargetCalc.GetAngleOnAxis(nose, a.transform.forward, a.transform.up),
+            TargetCalc.GetAngleOnAxis(up, a.transform.up, a.transform.forward));
+        stick.throttle = Mathf.Clamp01(pilot.hoverController.hoverThrottle + Mathf.Clamp((climb - v.y) * .25f, -1f, 1f));
+        stick.brake = 0f;
+        pilot.hoverController.ApplyInputs(stick, error, a.rb.transform.InverseTransformDirection(a.rb.angularVelocity));
+        stick.pitch *= 2f;
+        stick.roll *= 2f;
+        stick.yaw *= 2f;
+        if (pilot.compoundHelo) stick.customAxis1 = .5f;
+        a.FilterInputs();
+    }
+}

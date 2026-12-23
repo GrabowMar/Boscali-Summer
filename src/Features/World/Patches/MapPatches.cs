@@ -12,6 +12,8 @@ using NuclearOption.SavedMission;
 using NuclearOption.SceneLoading;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using BoscaliSummer.Core.Ai.Flight.Game;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Runtime;
 
@@ -366,5 +368,75 @@ internal static class MapScatterLoadPatch
             PatchGuard.Report("Maps.ScatterLoad", e);
             return true;
         }
+    }
+}
+
+// A map with caves: the computer's helicopters follow the way through them (CaveFlight). Under a roof the game would steer by the mountain's top.
+[HarmonyPatch(typeof(AutopilotHelo), nameof(AutopilotHelo.AutoAim), typeof(GlobalPosition), typeof(float), typeof(Vector3), typeof(Vector3), typeof(bool))]
+internal static class CaveAutoAimPatch
+{
+    private static bool Prefix(AutopilotHelo __instance, ref GlobalPosition toDestination, float altitudeHold)
+    {
+        try { return !CaveFlight.Fly(__instance, ref toDestination, altitudeHold); }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Maps.CaveFlight", e);
+            return true;
+        }
+    }
+}
+
+// Within 500 m of its pad a helicopter hovers straight to it: round the corner of a cave that is through rock.
+[HarmonyPatch(typeof(Autopilot), nameof(Autopilot.Hover))]
+internal static class CaveHoverPatch
+{
+    private static bool Prefix(Autopilot __instance, GlobalPosition destination, float altitudeHold)
+    {
+        try
+        {
+            if (__instance is not AutopilotHelo helo || CaveFlight.Routes() == null) return true;
+            Vector3 from = helo.aircraft.transform.position, to = destination.ToLocalPosition() + Vector3.up * 5f;
+            if (new Vector2(to.x - from.x, to.z - from.z).sqrMagnitude < 40f * 40f || !Physics.Linecast(from, to, PhysicsLayers.StaticsMask)) return true;
+            return !CaveFlight.Fly(helo, ref destination, altitudeHold);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report("Maps.CaveHover", e);
+            return true;
+        }
+    }
+}
+
+// Aiming a gun it climbs 2 m at a time for as long as it aims: under a roof, to half the headroom at most.
+[HarmonyPatch(typeof(AutopilotHelo), nameof(AutopilotHelo.BoresightAim))]
+internal static class CaveBoresightPatch
+{
+    private static void Prefix(AutopilotHelo __instance, ref float altitudeHold)
+    {
+        try
+        {
+            CaveRoutes caves = CaveFlight.Routes();
+            if (caves == null) return;
+            Vec3 at = __instance.aircraft.GlobalPosition().ToVec3();
+            altitudeHold = Mathf.Min(altitudeHold, caves.Middle(at, CaveFlight.Ground(at)));
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.CaveBoresight", e); }
+    }
+}
+
+// Over a window of the caves the ground ahead is their floor, up to 2 km down: planes and helicopters passing over it keep to the height of its rim.
+[HarmonyPatch(typeof(Autopilot), nameof(Autopilot.TerrainWaypoint))]
+internal static class CaveWindowPatch
+{
+    private static void Postfix(Autopilot __instance, float altitudeTarget, ref float altitudeChange, ref GlobalPosition __result)
+    {
+        try
+        {
+            CaveRoutes caves = CaveFlight.Routes();
+            if (caves == null || !caves.Lid(__result.x, __result.z, 0f, out float rim) || __result.y >= rim + altitudeTarget) return;
+            __result.y = rim + altitudeTarget;
+            altitudeChange = rim - __instance.aircraft.GlobalPosition().y;
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.CaveWindow", e); }
     }
 }
