@@ -632,7 +632,7 @@ internal static partial class NorthPoleWorkshop
         for (int s = -1; s <= 1; s += 2) LampPost(b, new Vector3(s * 9f, 0f, Front + 16f), 7f, 22f, 30f);
         for (int i = 0; i < 6; i++)
         {
-            float a = (i * 60f + 30f) * Mathf.Deg2Rad;
+            float a = i * 60f * Mathf.Deg2Rad; // none in front of the door
             LampPost(b, NorthPole.ArenaCenter + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 85f, 10f, 50f, 90f);
         }
         BuildGrounds(b);

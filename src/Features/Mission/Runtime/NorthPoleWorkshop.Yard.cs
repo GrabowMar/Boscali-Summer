@@ -497,7 +497,7 @@ internal static partial class NorthPoleWorkshop
         var posts = new Vector3[6];
         for (int i = 0; i < 6; i++)
         {
-            float a = (i * 60f + 30f) * Mathf.Deg2Rad;
+            float a = i * 60f * Mathf.Deg2Rad; // as the lamp posts stand
             Vector3 p = NorthPole.ArenaCenter + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 85f;
             p.y = NorthPole.SnowHeight(p.x, p.z) + 9.4f;
             posts[i] = p;
@@ -505,6 +505,7 @@ internal static partial class NorthPoleWorkshop
         const int n = 26;
         for (int i = 0; i < 6; i++)
         {
+            if (i == 4) continue; // the way out of the hall stays open
             Vector3 a = posts[i], c = posts[(i + 1) % 6];
             Vector3 last = a;
             for (int k = 1; k <= n; k++)

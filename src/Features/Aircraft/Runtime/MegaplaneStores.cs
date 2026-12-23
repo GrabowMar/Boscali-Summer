@@ -627,12 +627,12 @@ internal sealed class MegaplaneRamp : MonoBehaviour
         var carrier = (Aircraft)load.attachedUnit;
         UnitDefinition unit = load.definition;
         MegaplaneRamp own = carrier.GetComponent<MegaplaneRamp>();
-        while (!cancel.IsCancellationRequested && carrier.radarAlt < 5f && own.lowered < 1f)
+        while (!cancel.IsCancellationRequested && !carrier.disabled && carrier.radarAlt < 5f && own.lowered < 1f)
         {
             own.holdUntil = Time.time + 3f;
             await UniTask.Yield();
         }
-        if (cancel.IsCancellationRequested) return;
+        if (cancel.IsCancellationRequested || carrier.disabled) return; // nothing drives out of a wreck
         bool ground = own.lowered >= 1f;
         Vector3 lane = t.localPosition;
         Quaternion level = t.localRotation;

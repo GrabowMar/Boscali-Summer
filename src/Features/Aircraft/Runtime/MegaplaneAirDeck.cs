@@ -91,6 +91,14 @@ internal sealed class MegaplaneAirDeck : MonoBehaviour
         for (int i = 0; i < 2; i++) Pose(AirDeckPose.Rest, i, false);
     }
 
+    // A wreck, or a deck that is no longer fitted, is never stepped again: its motor falls silent and the ramp is let go.
+    internal void Halt()
+    {
+        job = Job.None;
+        moving = false;
+        if (motor != null && motor.isPlaying) motor.Stop();
+    }
+
     internal void Step(float dt)
     {
         Hum(moving, dt);

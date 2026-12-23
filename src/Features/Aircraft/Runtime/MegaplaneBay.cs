@@ -471,7 +471,7 @@ internal static class MegaplaneBayTemplate
                 State[i] = visuals[i] != null ? 0 : 2;
                 ReadyAt[i] = 0f;
             }
-            if (from == Cells && airDeck != null) airDeck.Stow();
+            if (from == Cells && airDeck != null) { airDeck.Stow(); airDeck.Halt(); }
             enabled = FighterKey != null || SternKey != null;
             if (enabled) RefreshVisuals();
         }
@@ -745,7 +745,8 @@ internal static class MegaplaneBayTemplate
                 if (State[i] == 1 && Arm[i] >= 90f && carrier.IsServer && DeckReady && LaunchLaneClear(i)) Release(i);
                 if (State[i] == 4 && Arm[i] <= 0f && carrier.IsServer) Rearm(i);
             }
-            if (SternKey != null && airDeck != null && !carrier.disabled)
+            if (airDeck != null && carrier.disabled) airDeck.Halt();
+            else if (SternKey != null && airDeck != null)
             {
                 airDeck.Step(dt);
                 for (int i = Cells; i < Count && carrier.IsServer; i++)
