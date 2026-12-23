@@ -16,7 +16,7 @@ internal sealed class HelpMiscTab : IMiscTab
     public int Count => 1;
     public AvIcon Icon(int tab) => AvIcon.QuestionMark;
     public string Label(int tab) => "Help";
-    public string Title(int tab) => "HELP";
+    public string Title(int tab) => "Help";
     public string Help(int tab) => "";
 
     public void Build(int tab, int page, AvFlow flow, AvConsole console)

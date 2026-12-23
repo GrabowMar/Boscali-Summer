@@ -143,7 +143,11 @@ internal sealed partial class MapHoldKey
         }
         else if (field != null && field.airbase != null)
         {
-            if (Choosing(map)) field.ClickIcon(MapIcon.ClickSource.Mouse);
+            if (Choosing(map))
+            {
+                field.ClickIcon(MapIcon.ClickSource.Mouse);
+                SceneSingleton<GameplayUI>.i.HideSelectAirbase(); // the game's own bar with the same button showed through behind this map's
+            }
             else if (own != null && field.airbase.CurrentHQ == own.NetworkHQ)
                 PinReturnField(field.airbase == returnField ? null : field.airbase);
         }
