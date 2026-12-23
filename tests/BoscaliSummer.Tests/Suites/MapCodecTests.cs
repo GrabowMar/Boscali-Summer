@@ -159,6 +159,18 @@ internal static class MapCodecTests
             TestRunner.Assert(Make(163840f, 81920f, 16, 16, 80000, 80000).Problem() != null, "2:1 on a grid that does not cover it is refused");
         });
 
+        TestRunner.Run("a map's bases stand behind its strips once it is read, and need pads", () =>
+        {
+            MapManifest map = MapManifest.Parse("{\"strips\":[{\"name\":\"A\",\"surface\":\"asphalt\"}],\"bases\":[{\"name\":\"Float\",\"pads\":[1,12,3,90,30,180]}]}");
+            TestRunner.AssertEqual(2, map.strips.Length, "strip and base");
+            TestRunner.Assert(!map.strips[0].Based && map.strips[1].Based && map.strips[1].HasAirfieldPlan && map.strips[1].name == "Float", "the base comes last and is built by code");
+            map.id = map.prefabName = map.displayName = "m"; map.biome = "tropical"; map.sizeX = map.sizeY = MapManifest.SupportedSize;
+            map.gridX = map.gridY = 16; map.offsetX = map.offsetY = 80000;
+            TestRunner.AssertEqual(null, map.Problem(), "a base with a pad");
+            map.strips[1].pads = new float[5];
+            TestRunner.Assert(map.Problem()?.StartsWith("base Float") == true, "a pad short of a number");
+        });
+
         TestRunner.Run("MapManifest.Problem takes no strips only on open sea", () =>
         {
             MapManifest Make(int strips, float land) => new MapManifest
@@ -172,6 +184,14 @@ internal static class MapCodecTests
             TestRunner.Assert(Make(0, 12f).Problem() != null, "land without strips is a broken bake");
             TestRunner.AssertEqual(null, Make(1, 2.3f).Problem(), "one airport for both sides to fight over");
             TestRunner.AssertEqual(null, Make(2, 0f).Problem(), "two strips");
+        });
+
+        TestRunner.Run("a helicopter bound for a tower's pad holds its height over the pad, not over the ground", () =>
+        {
+            TestRunner.AssertEqual(2305f, HighPad.Hold(45f, 2300f, 40f), "45 m over a pad 2,260 m above the ground");
+            TestRunner.AssertEqual(45f, HighPad.Hold(45f, 20f, 0f), "a ship's deck stays the game's own business");
+            TestRunner.AssertEqual(45f, HighPad.Hold(45f, 0f, 900f), "a pad far below, in a valley");
+            TestRunner.Assert(HighPad.Under(2310f, 2300f, 300f) && !HighPad.Under(2331f, 2300f, 300f) && !HighPad.Under(2310f, 2300f, 95f) && HighPad.Under(2300f, 2300f, 80f) && !HighPad.Under(2300f, 2300f, 10f), "it climbs clear of the deck before it slides in, and may settle over it");
         });
 
         TestRunner.Run("MapManifest.Problem validates water blocks and the tree cap", () =>

@@ -287,6 +287,12 @@ internal static class MapBuilder
         {
             MapManifest.Strip strip = manifest.strips[n];
             Transform pad = airfields.Find("strip_" + n);
+            if (pad == null && strip.Based)
+            {
+                pad = new GameObject("strip_" + n).transform;
+                pad.SetParent(airfields, false);
+                pad.SetPositionAndRotation(new Vector3(strip.x, strip.y, strip.z), Quaternion.Euler(0f, strip.heading, 0f));
+            }
             if (pad == null) continue;
             Airbase donor = donors.FirstOrDefault(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
             if (donor == null) donor = donors.OrderBy(a => Mathf.Abs(RunwaySpan(a.runways[0]) - strip.length)).First();

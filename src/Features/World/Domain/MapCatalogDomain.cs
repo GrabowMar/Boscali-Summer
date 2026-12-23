@@ -54,7 +54,8 @@ internal sealed class MapManifest
     public string[] kinds = Array.Empty<string>();
     public string[] townKit = Array.Empty<string>();      // the game's town buildings scenery kind "townkit" names, by its variant byte
     public string[] townDonors = Array.Empty<string>();   // the game's map scenes holding them (Terrain1, Terrain_naval, Terrain_inland)
-    public Strip[] strips = Array.Empty<Strip>();
+    public Strip[] strips = Array.Empty<Strip>();         // after Parse, the bases stand behind them
+    public Strip[] bases = Array.Empty<Strip>();          // airbases that are not on open ground: on a float, in a hall, up a tower
     public Structure[] structures = Array.Empty<Structure>();
     public Zone[] detail = Array.Empty<Zone>();
     public Lake[] lakes = Array.Empty<Lake>();
@@ -104,8 +105,11 @@ internal sealed class MapManifest
         public float[] service = Array.Empty<float>();
         public float[] pad = Array.Empty<float>();
         public float[] pave = Array.Empty<float>();
+        public float[] pads = Array.Empty<float>();       // a base's landing pads: x, y, z, bearing of the open side, radius, how far either side of it one may approach
 
-        public bool HasAirfieldPlan => length > 0f && width > 0f && taxi != null && taxi.Length >= 6 && taxi.Length % 6 == 0;
+        public const int PadSize = 6;
+        [JsonIgnore] public bool Based;                   // one of `bases`: no ground was made for it and the bundle knows nothing of it
+        public bool HasAirfieldPlan => Based || length > 0f && width > 0f && taxi != null && taxi.Length >= 6 && taxi.Length % 6 == 0;
     }
 
     [Serializable] internal sealed class Structure { public string type = "", side = ""; public float x, y, z, yaw; public int airbase = -1; public bool scenery; }
@@ -143,7 +147,16 @@ internal sealed class MapManifest
     {
         var settings = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore, DateParseHandling = DateParseHandling.None };
         settings.Converters.Add(new WholeNumbers());
-        return JsonConvert.DeserializeObject<MapManifest>((json ?? "").TrimStart('\uFEFF'), settings);
+        MapManifest map = JsonConvert.DeserializeObject<MapManifest>((json ?? "").TrimStart('\uFEFF'), settings);
+        if (map?.bases == null || map.bases.Length == 0) return map;
+        var all = new List<Strip>(map.strips ?? Array.Empty<Strip>());
+        foreach (Strip b in map.bases)
+        {
+            if (b != null) { b.Based = true; b.surface = "deck"; }
+            all.Add(b);
+        }
+        map.strips = all.ToArray();
+        return map;
     }
 
     private sealed class WholeNumbers : JsonConverter
@@ -189,6 +202,8 @@ internal sealed class MapManifest
         if (!OpenSea && (strips == null || strips.Length < 1)) return "it has land but no strip";
         for (int n = 0; n < strips.Length; n++)
             if (strips[n] == null || string.IsNullOrEmpty(strips[n].surface)) return "strip " + n + " has no surface";
+            else if (strips[n].Based && (strips[n].pads == null || strips[n].pads.Length == 0 || strips[n].pads.Length % Strip.PadSize != 0))
+                return "base " + strips[n].name + " needs pads of " + Strip.PadSize + " numbers each";
         foreach (Lane lane in lanes ?? Array.Empty<Lane>())
             if (lane == null || lane.points == null || lane.points.Length < 4 || lane.points.Length % 2 != 0)
                 return "a sea lane has fewer than two points";
@@ -305,4 +320,15 @@ internal struct SceneryRecord
         }
         return result;
     }
+}
+
+/// <summary>The height over the ground a helicopter must hold to pass over a pad that stands high above that ground.</summary>
+public static class HighPad
+{
+    public const float High = 100f;
+
+    public static float Hold(float hold, float pad, float ground) => pad - ground > High ? pad - ground + hold : hold;
+
+    /// <summary>Too low to slide in over the edge of such a pad: 30 m clear from far away, less the nearer it is, so that a dip on the way in does not send it back.</summary>
+    public static bool Under(float height, float pad, float away) => away > 45f && height < pad + Math.Min(5f + Math.Max(away - 90f, 0f) * .4f, 29f);
 }

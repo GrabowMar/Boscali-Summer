@@ -45,6 +45,8 @@ internal sealed class WorldModule : FeatureModule
         typeof(CaveHoverPatch),
         typeof(CaveBoresightPatch),
         typeof(CaveWindowPatch),
+        typeof(HighPadPatch),
+        typeof(HighPadHoverPatch),
         typeof(RoadPathfindPatch),
         typeof(SeaEncyclopediaPatch),
         typeof(SeaPrefabPatch),
