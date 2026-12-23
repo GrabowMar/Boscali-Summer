@@ -340,6 +340,7 @@ internal static partial class MenuGame
         {
             GameRefs.AircraftRefs.LaserDesignatorMaxTargets.SetValue(ld, Math.Max(1, laserOwner == ld ? laserSavedMax : 1));
         }
+        LaserSwitchNet.Report(a, cur <= 0);
     }
 
     private static void ToggleAllLights(Aircraft a)
