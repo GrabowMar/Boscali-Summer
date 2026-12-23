@@ -447,6 +447,41 @@ public static class AircraftCockpitUiKit
             vh.AddTriangle(a, a + 3, a + 2);
         }
     }
+
+    /// <summary>A station mark the donor's stores page does not have, drawn like its <paramref name="style"/> mark.</summary>
+    internal static PylonIndicator.PylonElementSet NewStationMarker(Image profile, Image style, string name)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        Image marker = go.GetComponent<Image>();
+        go.layer = style != null ? style.gameObject.layer : (profile != null ? profile.gameObject.layer : 0);
+        Transform parent = style != null ? style.transform.parent : (profile != null ? profile.rectTransform : null);
+        if (parent != null) marker.rectTransform.SetParent(parent, false);
+        if (style != null)
+        {
+            marker.rectTransform.anchorMin = style.rectTransform.anchorMin;
+            marker.rectTransform.anchorMax = style.rectTransform.anchorMax;
+            marker.rectTransform.pivot = style.rectTransform.pivot;
+            marker.sprite = style.sprite;
+            marker.type = style.type;
+            marker.color = style.color;
+            marker.material = style.material;
+        }
+        marker.raycastTarget = false;
+        return new PylonIndicator.PylonElementSet { pylonImages = new[] { marker }, pylonTexts = Array.Empty<TextMeshProUGUI>() };
+    }
+
+    /// <summary>The stores page colours mark i from the hardpoints numbered i (unnumbered, every mark stays grey). It
+    /// reads its mark array unchecked, so no set past the last of <paramref name="marks"/> is numbered.</summary>
+    internal static void NumberStations(HardpointSet[] sets, int marks)
+    {
+        if (sets == null) return;
+        for (int i = 0; i < sets.Length && i < marks; i++)
+        {
+            if (sets[i] == null || sets[i].hardpoints == null) continue;
+            foreach (Hardpoint point in sets[i].hardpoints)
+                if (point != null) point.HardpointIndex = i;
+        }
+    }
 }
 
 /// <summary>
