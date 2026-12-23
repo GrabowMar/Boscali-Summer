@@ -672,7 +672,8 @@ internal static class Fs76Hangars
         AircraftDefinition aircraft = Fs76Template.Definition;
         AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
         if (aircraft == null || available == null) return;
-        bool allowed = MissionProfile.AllowsModule(Fs76Domain.Subsystem) &&
+        // No tail hook: an FS-76 launched from a ship could never land on it again.
+        bool allowed = MissionProfile.AllowsModule(Fs76Domain.Subsystem) && !(hangar.attachedUnit is Ship) &&
             Array.Exists(available, d => d != null && d.jsonKey == Fs76Domain.DonorKey);
         hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
     }
