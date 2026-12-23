@@ -949,7 +949,9 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
         if (SpaceVisuals.Active != null) SpaceVisuals.Active.TriggerKillFlash(enemySide);
         OpsSiteRecord enemySat = FindSiteBySideAndKind(enemySide, WarOpsSiteKind.Satellite);
         if (enemySat != null && enemySat.Alive)
-            ops.NotifySiteDestroyed(enemySat.Id, $"ASAT hit. Satellite destroyed, side {enemySide} space recon denied");
+            ops.NotifySiteDestroyed(enemySat.Id, enemySide == WarState.LocalSide // the attacker may be shown this too
+                ? $"ASAT hit. Our satellite is destroyed, no space recon for {(int)denialS}s"
+                : $"ASAT hit. Enemy satellite destroyed, no space recon for them for {(int)denialS}s");
 
         spaceDeniedUntilBySide[enemySide] = gameTime + denialS;
         sidesInOrbit.Remove(enemySide);
