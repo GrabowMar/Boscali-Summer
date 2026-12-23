@@ -12,6 +12,35 @@ internal static class MapCodecTests
     {
         TestRunner.BeginSuite("22. Map & Relief Lossless Codecs");
 
+        TestRunner.Run("Scenery_ALevelReachesFartherInAZoomedCamera", () =>
+        {
+            TestRunner.Assert(Math.Abs(SceneryCells.Zoom(60f) - 1f) < .001f && SceneryCells.Zoom(90f) == 1f, "a wide camera changes nothing");
+            TestRunner.Assert(Math.Abs(SceneryCells.Zoom(20f) - 3.274f) < .01f, "at 20 degrees a house is 3.3 times as large");
+            TestRunner.Assert(!float.IsInfinity(SceneryCells.Zoom(0f)), "a camera without a lens yet");
+        });
+        TestRunner.Run("A ring train stands at its stops, never jumps and is back after a lap", () =>
+        {
+            TestRunner.Assert(MapMotion.Turned(0, 1440, 12) == 0f && MapMotion.Turned(19.9, 1440, 12) == 0f, "it stands at the first stop");
+            TestRunner.Assert(Math.Abs(MapMotion.Turned(5 * 120 + 10, 1440, 12) - 150f) < .001f, "ten minutes on it stands at the sixth");
+            TestRunner.Assert(Math.Abs(MapMotion.Turned(1440 * 7 + 10, 1440, 12)) < .001f, "after seven laps it stands where it began");
+            TestRunner.Assert(Math.Abs(MapMotion.Turned(237.6 / 4, -237.6f, 0) - 270f) < .001f, "a lap below 0 runs the other way");
+            foreach (var (lap, stops) in new[] { (1440f, 12), (-1440f, 12), (-237.6f, 0) })
+                for (double t = 0; t < 1500; t += .02)
+                {
+                    float step = Math.Abs(MapMotion.Turned(t + .02, lap, stops) - MapMotion.Turned(t, lap, stops));
+                    TestRunner.Assert(Math.Min(step, 360 - step) < .0305f, "no more than 500 km/h at " + t);   // .0303 degrees of a ring of 5,250 m in 20 ms
+                }
+        });
+
+        TestRunner.Run("A goods train comes out again at the start of its line, a lift goes there and back", () =>
+        {
+            TestRunner.Assert(MapMotion.Along(0, 36, 16800, -54, false) == 16746f, "the last wagon is still in the shed at the end");
+            TestRunner.Assert(Math.Abs(MapMotion.Along(100, 36, 16800, 1500, false) - 5100f) < .01f, "100 s at 36 m/s");
+            TestRunner.Assert(MapMotion.Along(0, 14, 630, 0, true) == 0f && Math.Abs(MapMotion.Along(45, 14, 630, 0, true) - 630f) < .01f && Math.Abs(MapMotion.Along(90, 14, 630, 0, true)) < .01f, "up in 45 s, down in 45 s");
+            for (double t = 0; t < 200; t += .02)
+                TestRunner.Assert(Math.Abs(MapMotion.Along(t + .02, 14, 630, 400, true) - MapMotion.Along(t, 14, 630, 400, true)) < 1.5f * 14 * .02f + .001f, "a lift never jumps at " + t);
+        });
+
         TestRunner.Run("MapHeightCodec BSHG round-trips R16 edges, wraparound and ridges bit-exact", () =>
         {
             const int res = 64;
@@ -175,6 +204,18 @@ internal static class MapCodecTests
             TestRunner.Assert(Make(163840f, 81920f, 16, 16, 80000, 80000).Problem() != null, "2:1 on a grid that does not cover it is refused");
         });
 
+        TestRunner.Run("a map's bases stand behind its strips once it is read, and need pads", () =>
+        {
+            MapManifest map = MapManifest.Parse("{\"strips\":[{\"name\":\"A\",\"surface\":\"asphalt\"}],\"bases\":[{\"name\":\"Float\",\"pads\":[1,12,3,90,30,180]}]}");
+            TestRunner.AssertEqual(2, map.strips.Length, "strip and base");
+            TestRunner.Assert(!map.strips[0].Based && map.strips[1].Based && map.strips[1].HasAirfieldPlan && map.strips[1].name == "Float", "the base comes last and is built by code");
+            map.id = map.prefabName = map.displayName = "m"; map.biome = "tropical"; map.sizeX = map.sizeY = MapManifest.SupportedSize;
+            map.gridX = map.gridY = 16; map.offsetX = map.offsetY = 80000;
+            TestRunner.AssertEqual(null, map.Problem(), "a base with a pad");
+            map.strips[1].pads = new float[5];
+            TestRunner.Assert(map.Problem()?.StartsWith("base Float") == true, "a pad short of a number");
+        });
+
         TestRunner.Run("MapManifest.Problem takes no strips only on open sea", () =>
         {
             MapManifest Make(int strips, float land) => new MapManifest
@@ -186,8 +227,16 @@ internal static class MapCodecTests
             TestRunner.AssertEqual(null, Make(0, 0f).Problem(), "all water, no strips");
             TestRunner.Assert(Make(0, 0f).OpenSea && !Make(2, 0f).OpenSea && !Make(0, 12f).OpenSea, "only that is open sea");
             TestRunner.Assert(Make(0, 12f).Problem() != null, "land without strips is a broken bake");
-            TestRunner.Assert(Make(1, 0f).Problem() != null, "one strip is refused");
+            TestRunner.AssertEqual(null, Make(1, 2.3f).Problem(), "one airport for both sides to fight over");
             TestRunner.AssertEqual(null, Make(2, 0f).Problem(), "two strips");
+        });
+
+        TestRunner.Run("a helicopter bound for a tower's pad holds its height over the pad, not over the ground", () =>
+        {
+            TestRunner.AssertEqual(2305f, HighPad.Hold(45f, 2300f, 40f), "45 m over a pad 2,260 m above the ground");
+            TestRunner.AssertEqual(45f, HighPad.Hold(45f, 20f, 0f), "a ship's deck stays the game's own business");
+            TestRunner.AssertEqual(45f, HighPad.Hold(45f, 0f, 900f), "a pad far below, in a valley");
+            TestRunner.Assert(HighPad.Under(2310f, 2300f, 300f) && !HighPad.Under(2331f, 2300f, 300f) && !HighPad.Under(2310f, 2300f, 95f) && HighPad.Under(2300f, 2300f, 80f) && !HighPad.Under(2300f, 2300f, 10f), "it climbs clear of the deck before it slides in, and may settle over it");
         });
 
         TestRunner.Run("MapManifest.Problem validates water blocks and the tree cap", () =>

@@ -61,7 +61,7 @@ internal static class MapAirfields
                 if (collider.transform == surfacePad && tarmac != null) collider.sharedMaterial = tarmac;
                 else if (ground != null) collider.sharedMaterial = ground;
             }
-        DressPaving(pad, map, strip, vanilla);
+        if (!strip.Based) DressPaving(pad, map, strip, vanilla);
 
         var airbase = root.GetComponent<Airbase>();
         var saved = new SavedAirbase
@@ -80,7 +80,8 @@ internal static class MapAirfields
         Transform camera = Point(root.transform, "Field camera", new Vector3(-120f, 85f, -160f));
         camera.localRotation = Quaternion.LookRotation(-camera.localPosition);
         airbase.fixedCameraTransform = camera;
-        BuildRunway(airbase, saved, strip);
+        airbase.runways = Array.Empty<Airbase.Runway>();
+        if (!strip.Based) BuildRunway(airbase, saved, strip);
         var protectedNodes = new List<Vector3>();
         if (saved.runways.Count > 0)
         {
@@ -119,11 +120,55 @@ internal static class MapAirfields
             airbase.verticalLandingPoints = new[] { landing };
             saved.VerticalLandingPoints.Add(position);
         }
+        if (strip.Based) BuildPads(airbase, saved, strip);
 
         identities.Add(root.GetComponent<NetworkIdentity>());
         int pens = BuildFacilities(map, index, pad, airbase, identities);
+        if (strip.Based)
+        {
+            OpenOntoPads(pad, airbase);
+            MapCatalog.Log?.LogInfo($"[Maps] {saved.DisplayName}: {airbase.verticalLandingPoints.Length} pads, {pens} aircraft buildings.");
+            return;
+        }
         MapCatalog.Log?.LogInfo($"[Maps] {saved.DisplayName}: {strip.length:F0} × {strip.width:F0} m runway, " +
             $"{airbase.taxiNetwork.roads.Count} taxi legs, {airbase.runways[0].exitPoints.Length} exits, {pens} aircraft buildings.");
+    }
+
+    private static void BuildPads(Airbase airbase, SavedAirbase saved, MapManifest.Strip strip)
+    {
+        var landings = new Airbase.VerticalLandingPoint[strip.pads.Length / MapManifest.Strip.PadSize];
+        for (int i = 0; i < landings.Length; i++)
+        {
+            int at = i * MapManifest.Strip.PadSize;
+            Vector3 position = ReadPoint(strip.pads, at);
+            landings[i] = new Airbase.VerticalLandingPoint
+            {
+                point = PlacedPoint(airbase.transform, "Pad " + i, position, strip.pads[at + 3]), size = strip.pads[at + 4], approachAngleRange = strip.pads[at + 5],
+            };
+            saved.VerticalLandingPoints.Add(new GlobalPosition(position));
+            if (airbase.servicePoints.Length == 0) saved.ServicePoints.Add(new GlobalPosition(position));
+        }
+        airbase.verticalLandingPoints = landings;
+        if (airbase.servicePoints.Length == 0) airbase.servicePoints = Array.ConvertAll(landings, landing => landing.point);
+    }
+
+    /// <summary>With no runway to taxi to, a hangar puts its aircraft straight on a pad, and only those that can lift off from one. Nobody lands on that pad: the game does not see an aircraft
+    /// parked there, and the next one came down on top of it.</summary>
+    private static void OpenOntoPads(Transform root, Airbase airbase)
+    {
+        Hangar[] hangars = root.GetComponentsInChildren<Hangar>(true);
+        Airbase.VerticalLandingPoint[] pads = airbase.verticalLandingPoints;
+        for (int i = 0; i < hangars.Length; i++)
+        {
+            Airbase.VerticalLandingPoint pad = pads[i * pads.Length / hangars.Length];
+            hangars[i].spawnTransform = pad.point;
+            hangars[i].waitForOpenBeforeSpawn = false;
+            hangars[i].availableAircraft = Encyclopedia.i.aircraft
+                .Where(a => a != null && a.aircraftParameters != null && a.aircraftParameters.verticalLanding && Mathf.Max(a.length, a.width) * .5f < pad.size)
+                .OrderBy(a => a.jsonKey, StringComparer.Ordinal).ToArray();
+        }
+        Airbase.VerticalLandingPoint[] free = pads.Where(pad => hangars.All(hangar => hangar.spawnTransform != pad.point)).ToArray();
+        if (free.Length > 0) airbase.verticalLandingPoints = free;
     }
 
     private static PhysicsMaterial tarmac;

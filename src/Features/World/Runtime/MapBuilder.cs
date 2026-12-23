@@ -61,6 +61,8 @@ internal static class MapBuilder
             int lakes = Water(root.transform, manifest);
             MapHorizon.Attach(root.transform);
             MapVault.Attach(root.transform, manifest.id);
+            MapBuilt.Attach(root.transform, manifest.id);
+            MapAir.Attach(root, manifest.mission);
             MapTowns.DressRoads(root.transform.Find("Roads"), vanilla);
             MapTowns.DressPlots(root.transform.Find("Plots"), vanilla);
             MapSharedTextures.BindPlotMaterials(root.transform, entry);
@@ -287,6 +289,12 @@ internal static class MapBuilder
         {
             MapManifest.Strip strip = manifest.strips[n];
             Transform pad = airfields.Find("strip_" + n);
+            if (pad == null && strip.Based)
+            {
+                pad = new GameObject("strip_" + n).transform;
+                pad.SetParent(airfields, false);
+                pad.SetPositionAndRotation(new Vector3(strip.x, strip.y, strip.z), Quaternion.Euler(0f, strip.heading, 0f));
+            }
             if (pad == null) continue;
             Airbase donor = donors.FirstOrDefault(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
             if (donor == null) donor = donors.OrderBy(a => Mathf.Abs(RunwaySpan(a.runways[0]) - strip.length)).First();
