@@ -387,8 +387,21 @@ internal sealed partial class StatusPanel
             at = centre + (at - centre) * s;
         }
         if (root.anchoredPosition != at) root.anchoredPosition = at;
+        Grow(root, s);
+    }
+
+    private static void Grow(Transform block, float s)
+    {
         var scale = new Vector3(s, s, 1f);
-        if (root.localScale != scale) root.localScale = scale;
+        if (block.localScale == scale) return;
+        block.localScale = scale;
+        if (s < 1f) return;
+        // A word keeps the sharpness of the scale it was built at: one built while its block was tiny is a solid box.
+        foreach (TMP_Text word in block.GetComponentsInChildren<TMP_Text>(true))
+        {
+            word.havePropertiesChanged = true;
+            word.SetVerticesDirty();
+        }
     }
 }
 
