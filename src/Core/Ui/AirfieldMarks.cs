@@ -28,6 +28,9 @@ public sealed class AirfieldMarks
     private readonly List<Mark> marks = new();
     private readonly List<AirfieldBox> taken = new();
     private readonly List<TMP_Text> texts = new();
+    // Add and Layout run every frame: a caption is put together and its width measured once.
+    private readonly Dictionary<(string, int), string> captions = new();
+    private readonly Dictionary<string, float> widths = new();
     private readonly RectTransform host;
     private float scale = 1f;
 
@@ -44,12 +47,16 @@ public sealed class AirfieldMarks
     public void Clear() => marks.Clear();
 
     /// <summary><paramref name="named"/> false: the name shows only under the pointer.</summary>
-    public void Add(Vector2 at, string name, AirfieldUse use, Color side, bool hovered, bool chosen, bool named = true) =>
+    public void Add(Vector2 at, string name, AirfieldUse use, Color side, bool hovered, bool chosen, bool named = true)
+    {
+        if (!captions.TryGetValue((name, (int)use), out string caption))
+            captions[(name, (int)use)] = caption = AirfieldLook.Caption(name, use);
         marks.Add(new Mark
         {
             At = at, Side = side, Usable = AirfieldLook.Usable(use), Hovered = hovered, Chosen = chosen, Named = named,
-            Caption = AirfieldLook.Caption(name, use)
+            Caption = caption
         });
+    }
 
     /// <summary>Finds a place for every name inside <paramref name="bounds"/> and puts the text there. Call after the last Add.</summary>
     public void Layout(Rect bounds, float symbolScale)
@@ -75,11 +82,11 @@ public sealed class AirfieldMarks
     {
         Mark mark = marks[i];
         TMP_Text text = Text(used);
-        AvText.Set(text, mark.Caption);
         float gap = (mark.Chosen ? AirfieldLook.ChosenRadius + 4f : AirfieldLook.Radius + 6f) * scale;
-        if (!AirfieldLook.TryLabel(mark.At.x, mark.At.y, Mathf.Min(AvText.Width(text) + 10f, NameMax), AirfieldLook.LabelHeight,
-                gap, map, taken, force, out AirfieldBox box))
+        if (!AirfieldLook.TryLabel(mark.At.x, mark.At.y, Mathf.Min(Width(text, mark.Caption) + 10f, NameMax),
+                AirfieldLook.LabelHeight, gap, map, taken, force, out AirfieldBox box))
             return used;
+        AvText.Set(text, mark.Caption);
         mark.Name = box;
         marks[i] = mark;
         Place(text.rectTransform, box);
@@ -88,15 +95,30 @@ public sealed class AirfieldMarks
         return used + 1;
     }
 
+    private float Width(TMP_Text slot, string caption)
+    {
+        if (widths.TryGetValue(caption, out float width)) return width;
+        AvLay.Show(slot, true); // measured while live; Layout hides it again if no name lands in it
+        AvText.Set(slot, caption);
+        width = AvText.Width(slot);
+        if (slot.isActiveAndEnabled && slot.font != null) widths[caption] = width;
+        return width;
+    }
+
     /// <summary>Changes when what <see cref="Paint"/> would draw changes.</summary>
     public int Signature { get; private set; }
 
     private int Fingerprint()
     {
         int hash = marks.Count;
+        // Not one long tuple: Mono boxes those.
         foreach (Mark mark in marks)
-            hash = unchecked(hash * 397 ^ (Mathf.RoundToInt(mark.At.x * 2f), Mathf.RoundToInt(mark.At.y * 2f),
-                mark.Usable, mark.Hovered, mark.Chosen, mark.Name.X, mark.Name.Y, mark.Name.W, mark.Side).GetHashCode());
+        {
+            hash = unchecked(hash * 397 ^ (Mathf.RoundToInt(mark.At.x * 2f), Mathf.RoundToInt(mark.At.y * 2f)).GetHashCode());
+            hash = unchecked(hash * 397 ^ (mark.Usable, mark.Hovered, mark.Chosen).GetHashCode());
+            hash = unchecked(hash * 397 ^ (mark.Name.X, mark.Name.Y, mark.Name.W).GetHashCode());
+            hash = unchecked(hash * 397 ^ mark.Side.GetHashCode());
+        }
         return hash;
     }
 

@@ -13,14 +13,6 @@ namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 /// </summary>
 internal sealed class AirfieldMapLayer
 {
-    private struct Fact
-    {
-        public string Name;
-        public AirfieldUse Use;
-        public float Until;
-    }
-
-    private readonly Dictionary<Airbase, Fact> facts = new(32);
     private readonly List<AirbaseMapIcon> unseen = new(32);
     private readonly List<AirbaseMapIcon> drawn = new(32); // in the order of the marks
     private RectTransform root;
@@ -55,8 +47,8 @@ internal sealed class AirfieldMapLayer
             unseen.Add(icon);
             Vector2 at = root.InverseTransformPoint(icon.iconImage.transform.position);
             if (!bounds.Contains(at)) continue;
-            Fact fact = Read(map, field);
-            marks.Add(at, fact.Name, fact.Use, field.CurrentHQ == map.HQ ? AvInk.Friendly : AvInk.Hostile,
+            marks.Add(at, AirfieldState.Name(field, map.HQ), AirfieldState.Use(field, map.HQ),
+                field.CurrentHQ == map.HQ ? AvInk.Friendly : AvInk.Hostile,
                 icon == pointed, icon.isSelected || field == chosen);
             drawn.Add(icon);
         }
@@ -92,21 +84,6 @@ internal sealed class AirfieldMapLayer
         ink = null;
         marks = null;
         drawn.Clear();
-        facts.Clear();
-    }
-
-    private Fact Read(DynamicMap map, Airbase field)
-    {
-        float now = Time.unscaledTime;
-        if (facts.TryGetValue(field, out Fact fact) && now < fact.Until) return fact;
-        fact = new Fact
-        {
-            Name = fact.Name ?? MfdAirbaseFormatter.Format(field),
-            Use = AirfieldState.Use(field, map.HQ),
-            Until = now + .5f
-        };
-        facts[field] = fact;
-        return fact;
     }
 
     private void Build(RectTransform frame)

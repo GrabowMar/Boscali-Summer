@@ -1,11 +1,40 @@
+using System.Runtime.CompilerServices;
+using UnityEngine;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Game;
 
-/// <summary>Can this faction fly from this airfield now? Walks every hangar, so ask a few times a second at most.</summary>
+/// <summary>An airfield's name and whether this faction can fly from it now. Cheap to ask every frame: the walk over its
+/// hangars and aircraft runs at most twice a second for each field.</summary>
 internal static class AirfieldState
 {
-    internal static AirfieldUse Use(Airbase field, FactionHQ hq)
+    private sealed class Known
+    {
+        public FactionHQ Hq;
+        public string Name;
+        public AirfieldUse Use;
+        public float Until;
+    }
+
+    private static readonly ConditionalWeakTable<Airbase, Known> known = new();
+
+    internal static string Name(Airbase field, FactionHQ hq) => Ask(field, hq).Name;
+
+    internal static AirfieldUse Use(Airbase field, FactionHQ hq) => Ask(field, hq).Use;
+
+    private static Known Ask(Airbase field, FactionHQ hq)
+    {
+        Known k = known.GetOrCreateValue(field);
+        float now = Time.unscaledTime;
+        if (now < k.Until && k.Hq == hq) return k;
+        k.Hq = hq;
+        k.Until = now + .5f;
+        k.Name = MfdAirbaseFormatter.Format(field);
+        k.Use = Read(field, hq);
+        return k;
+    }
+
+    private static AirfieldUse Read(Airbase field, FactionHQ hq)
     {
         if (field.CurrentHQ != hq) return field.CurrentHQ != null ? AirfieldUse.Enemy : AirfieldUse.Neutral;
         if (field.disabled) return AirfieldUse.OutOfAction;

@@ -422,7 +422,7 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
                 if (!MfdTerrainRelief.TryProject(center.x, center.z, default, out Vector2 projected)) continue;
                 Vector2 point = toSurface.MultiplyPoint3x4(projected);
                 if (!bounds.Contains(point)) continue;
-                fields.Add(point, MfdAirbaseFormatter.Format(field), AirfieldState.Use(field, map.HQ), AvInk.Friendly,
+                fields.Add(point, AirfieldState.Name(field, map.HQ), AirfieldState.Use(field, map.HQ), AvInk.Friendly,
                     hover == icon, icon.isSelected || MapAirfields.Chosen(field, choosing));
                 fieldIcons.Add(icon);
                 if (icon.isSelected) selectedCount++;
