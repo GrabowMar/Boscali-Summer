@@ -492,6 +492,8 @@ internal sealed partial class OpsService
     {
         ref readonly OpsModuleDef def = ref OpsDoctrine.Def(module);
         if (b.Moving) return Fail("The FOB is on the move", out sentence);
+        if (OpsPlanner.EnemyHeld(WarState.Snapshot.Zones, b.Side, b.X, b.Z))
+            return Fail("The enemy holds your FOB ground. Move the FOB first", out sentence);
         BaseModule existing = FindModule(b, module);
         bool rebuild = existing != null && existing.State == ModuleLost;
         if (existing != null && !rebuild) return Fail(def.Name + " is built", out sentence);
@@ -1819,6 +1821,12 @@ internal sealed partial class OpsService
                 continue;
             }
             if (b.Moving) continue;
+            // Nothing is bought on lost ground; a base with nothing left standing there goes, to be founded again.
+            if (OpsPlanner.EnemyHeld(zones, side, b.X, b.Z))
+            {
+                if (!b.Modules.Exists(m => m.State == ModuleStanding)) { AbandonAiBase(b); changed = true; }
+                continue;
+            }
             bool busy = false;
             BaseModule lost = null;
             for (int k = 0; k < b.Modules.Count; k++)
@@ -1835,6 +1843,7 @@ internal sealed partial class OpsService
             {
                 if (TryReinforceDefenses(b, out _)) { changed = true; continue; }
             }
+            if (!OwnQuietGround(zones, side, b.X, b.Z, out _, out _)) continue; // no rebuilding under a fight
             OpsModule next;
             if (lost != null) next = lost.Module;
             else
@@ -1847,6 +1856,23 @@ internal sealed partial class OpsService
             if (TryBuildModule(b, next, out _)) changed = true;
         }
         return changed;
+    }
+
+    /// <summary>Host, AI only: takes a base off the map with its sorties refunded, its sites, trucks and defenders.</summary>
+    private void AbandonAiBase(ServerBase b)
+    {
+        foreach (BaseModule m in b.Modules)
+        {
+            if (m.Sortie == null) continue;
+            RefundPendingSortie(b, m, "FOB abandoned");
+            m.Sortie = null;
+        }
+        for (int kind = 0; kind < b.Sites.Length; kind++)
+            if (b.Sites[kind] != null) RetireSite(b, kind);
+        foreach (BaseModule m in b.Modules) Despawn(m);
+        DespawnAllDefenders(b);
+        serverBases.Remove(b);
+        logger?.LogInfo($"[Support.Ops] Side-{b.Side} FOB #{b.Id} abandoned on enemy ground");
     }
 
     /// <summary>
