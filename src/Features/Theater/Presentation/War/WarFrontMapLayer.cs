@@ -571,6 +571,8 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
         for (int i = 0; i < links.Count && buf.Count < LinkQuadCapacity; i++)
         {
             WarLinkView link = links[i];
+            // Sea routes show on the Logistics tab (1) only: on the tactical map their dashes read as stray fronts.
+            if (link.IsSeaOrAirFallback && lastReliefMode != 1) continue;
             bool hasA = zoneIndexById.TryGetValue(link.ZoneA, out int idxA), hasB = zoneIndexById.TryGetValue(link.ZoneB, out int idxB);
             float flow = Mathf.Clamp01(link.SupplyFlow);
             bool interdicted = flow <= 0.30f;

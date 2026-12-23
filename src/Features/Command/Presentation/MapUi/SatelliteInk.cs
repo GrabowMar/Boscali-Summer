@@ -83,7 +83,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
             float heading = cams.transform.eulerAngles.y * Mathf.Deg2Rad;
             float aspect = cam.aspect > .1f ? cam.aspect : 1.78f;
             float half = Mathf.Clamp(Mathf.Atan(Mathf.Tan(cam.fieldOfView * .5f * Mathf.Deg2Rad) * aspect), .2f, 1.2f);
-            if (Project(at.x, at.z, out apex) &&
+            if (ProjectAir(at, out apex) &&
                 ConeEdgeDirection(at, heading - half, apex, out left) &&
                 ConeEdgeDirection(at, heading + half, apex, out right))
             {
@@ -115,10 +115,18 @@ internal sealed partial class SatelliteInk : MaskableGraphic
         cone.Set(on, apex, left, right, pixel);
     }
 
+    // At the camera's own height, so on a tilted map the cone starts at the aircraft's icon and not on the sea below it.
+    private bool ProjectAir(GlobalPosition at, out Vector2 point)
+    {
+        if (!MfdTerrainRelief.TryProjectAirTrack(at, out point)) return false;
+        point = toSurface.MultiplyPoint3x4(point);
+        return float.IsFinite(point.x) && float.IsFinite(point.y);
+    }
+
     private bool ConeEdgeDirection(GlobalPosition at, float angle, Vector2 apex, out Vector2 direction)
     {
         direction = default;
-        if (!Project(at.x + Mathf.Sin(angle) * 1000f, at.z + Mathf.Cos(angle) * 1000f, out Vector2 far)) return false;
+        if (!ProjectAir(new GlobalPosition(at.x + Mathf.Sin(angle) * 1000f, at.y, at.z + Mathf.Cos(angle) * 1000f), out Vector2 far)) return false;
         Vector2 delta = far - apex;
         if (delta.sqrMagnitude < .0001f) return false;
         direction = delta.normalized;
@@ -1083,7 +1091,7 @@ internal sealed partial class SatelliteInk : MaskableGraphic
 // The camera cone is its own small mesh: it follows the camera every frame and used to re-mesh the whole ink layer.
 internal sealed class SatelliteCone : MaskableGraphic
 {
-    private static readonly Color32 ConeFill = new Color32(241, 220, 170, 46);
+    private static readonly Color32 ConeFill = new Color32(241, 220, 170, 16);
     private static readonly Color32 ConeEdge = new Color32(241, 220, 170, 230);
     private static readonly Color32 ConeCasing = new Color32(12, 24, 28, 150);
     private bool on;
