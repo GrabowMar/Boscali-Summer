@@ -588,7 +588,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (garrisons != null)
         {
             if (garrisons.TryFindEnemyStrongpointNear(dropLocal, 120f, m.OwnerHq, out GameObject enemyShell) &&
-                garrisons.TryStartBreach(enemyShell, m.OwnerHq, nearestAny, TroopDeploymentMath.DefaultSquadSize))
+                garrisons.TryStartBreach(enemyShell, m.OwnerHq, TroopDeploymentMath.DefaultSquadSize))
             {
                 deployed = true;
             }
@@ -1032,7 +1032,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         Landed?.Invoke(owner.GetInstanceID(), landing.x, landing.z, shellId);
 
         if (garrisons.TryFindEnemyStrongpointNear(hit.point, 90f, owner, out GameObject enemyShell) &&
-            garrisons.TryStartBreach(enemyShell, owner, airbase, troopCount))
+            garrisons.TryStartBreach(enemyShell, owner, troopCount))
         {
             NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", "ASSAULTING ENEMY STRONGPOINT");
             return;
@@ -1313,7 +1313,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
         ZoneGarrisonManager garrisons = ZoneGarrisonManager.Instance;
         if (garrisons != null && garrisons.TryFindEnemyStrongpointNear(landingLocal, 90f, owner, out GameObject enemyShell) &&
-            garrisons.TryStartBreach(enemyShell, owner, airbase, TroopDeploymentMath.DefaultSquadSize))
+            garrisons.TryStartBreach(enemyShell, owner, TroopDeploymentMath.DefaultSquadSize))
         {
             NotifyDropOutcome(aircraft, HudTone.Info, "IBIS ASSAULT", "BREACHING ENEMY STRONGPOINT");
             return;

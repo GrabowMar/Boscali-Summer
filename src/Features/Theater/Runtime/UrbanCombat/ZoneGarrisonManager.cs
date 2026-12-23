@@ -87,7 +87,6 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     {
         public GameObject Shell;
         public FactionHQ Attacker;
-        public Airbase Airbase;
         public int Troops;
         public float CompleteAt;
     }
@@ -658,31 +657,32 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             return;
         }
         Instance.DetachShellAt(record, index, go, state, restoreHp: false);
-        string zoneName;
-        int remaining;
-        bool hasTrackedZone;
-        if (state.Airbase != null)
-        {
-            zoneName = GetAirbaseName(state.Airbase);
-            remaining = IntactNestsFor(state.Airbase);
-            hasTrackedZone = true;
-        }
-        else if (Instance.townZonesByKey.TryGetValue(state.Key, out TownZoneInfo town))
-        {
-            zoneName = town.Name;
-            remaining = IntactNestsForZone(town.ZoneId);
-            hasTrackedZone = true;
-        }
-        else
-        {
-            zoneName = go.name;
-            remaining = 0;
-            hasTrackedZone = false;
-        }
+        bool hasTrackedZone = Instance.TryNestZone(state, out string zoneName, out int remaining);
+        if (!hasTrackedZone) zoneName = go.name;
         SiegeEvent?.Invoke(remaining == 0 && hasTrackedZone ? UrbanSiegeEventKind.CityCleared : UrbanSiegeEventKind.StrongpointCollapsed,
             zoneName, remaining, record.Owner);
         if (Diagnostics != null && Diagnostics.VerboseLogging.Value)
             Plugin.Logger.LogInfo("[GARRISON] Nest lost with destroyed shell " + go.name + ".");
+    }
+
+    /// <summary>The town or base a nest belongs to and how many still stand there. The attacker's home base is neither.</summary>
+    private bool TryNestZone(ShellState state, out string name, out int intact)
+    {
+        if (state.Airbase != null)
+        {
+            name = GetAirbaseName(state.Airbase);
+            intact = IntactNestsFor(state.Airbase);
+            return true;
+        }
+        if (townZonesByKey.TryGetValue(state.Key, out TownZoneInfo town))
+        {
+            name = town.Name;
+            intact = IntactNestsForZone(town.ZoneId);
+            return true;
+        }
+        name = null;
+        intact = 0;
+        return false;
     }
 
     private void SeedShellState(GameObject shell, Building defense, int key,
@@ -1041,26 +1041,24 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         return shell != null;
     }
 
-    internal bool TryStartBreach(GameObject shell, FactionHQ attackerHq, Airbase airbase, int troops)
+    internal bool TryStartBreach(GameObject shell, FactionHQ attackerHq, int troops)
     {
         if (!GameAccess.IsServer() || shell == null || attackerHq == null) return false;
         if (!shellStates.TryGetValue(shell, out ShellState state) || state.Defense == null || state.Defense.disabled)
             return false;
         if (state.Defense.NetworkHQ == attackerHq || IsBreaching(shell)) return false;
 
-        Airbase zone = state.Airbase != null ? state.Airbase : airbase;
         activeBreaches.Add(new BreachState
         {
             Shell = shell,
             Attacker = attackerHq,
-            Airbase = zone,
             Troops = Mathf.Max(1, troops),
             CompleteAt = Time.timeSinceLevelLoad + GarrisonMath.BreachDurationSeconds
         });
         if (state.Defense.TryGetComponent<OccupiedBuildingMarking>(out var marking))
             marking.SetBreaching(true);
-        string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
-        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachStarted, zoneName, IntactNestsFor(zone), state.Defense.NetworkHQ);
+        if (!TryNestZone(state, out string zoneName, out int intact)) zoneName = shell.name;
+        SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachStarted, zoneName, intact, state.Defense.NetworkHQ);
         Plugin.Logger.LogInfo($"[AIR ASSAULT] Breach team ({troops} troops) assaulting strongpoint {shell.name}.");
         return true;
     }
@@ -1112,7 +1110,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     {
         GameObject shell = breach.Shell;
         if (shell == null || !shell.activeInHierarchy) return;
-        Airbase zone = state.Airbase != null ? state.Airbase : breach.Airbase;
+        Airbase zone = state.Airbase;
         FactionHQ defender = state.Defense != null ? state.Defense.NetworkHQ : null;
         if (records.TryGetValue(state.Key, out GarrisonRecord oldRecord))
         {
@@ -1126,10 +1124,10 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             DetachShellTracking(shell, state);
         }
 
-        string zoneName = zone != null ? GetAirbaseName(zone) : shell.name;
-        int remainingEnemy = zone != null ? IntactNestsFor(zone) : 0;
+        bool hasTrackedZone = TryNestZone(state, out string zoneName, out int remainingEnemy);
+        if (!hasTrackedZone) zoneName = shell.name;
         SiegeEvent?.Invoke(UrbanSiegeEventKind.BreachCleared, zoneName, remainingEnemy, defender);
-        if (zone != null && remainingEnemy == 0)
+        if (hasTrackedZone && remainingEnemy == 0)
             SiegeEvent?.Invoke(UrbanSiegeEventKind.CityCleared, zoneName, 0, defender);
 
         // Only re-occupy intact building for attacker if it's an assault outpost (not under an enemy airbase).
