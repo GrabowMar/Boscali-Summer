@@ -133,9 +133,9 @@ internal sealed class WingSettings
         CallAirframe = wing.Entry("CallAirframe", "",
             "Airframe to call, by unit name (for example FS-20). Empty calls your own type. Fixed-wing only in this build.");
 
-        PilotProgression = squadron.Entry("PilotProgression", true,
+        PilotProgression = squadron.HostOnly("PilotProgression", true,
             "Pilots earn XP, ranks and perks, and fly better with rank.");
-        RankEffect = squadron.Entry("RankEffect", 1f,
+        RankEffect = squadron.HostOnly("RankEffect", 1f,
             "How much rank changes how a pilot flies and fights (0 off, 1 normal, 2 double).",
             new AcceptableValueRange<float>(0f, 2f));
         SandboxFreeCalls = squadron.Entry("SandboxFreeCalls", false,

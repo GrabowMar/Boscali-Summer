@@ -273,6 +273,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         baseCache.Clear();
         baseViews.Clear();
         baseViewsRevision = -1;
+        RefreshRemoteBenefits();
         SupportFrontState.SyncOpsWithoutFob(false);
         SupportFrontState.ClearAimPreview();
         opsRevision++;
@@ -297,6 +298,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         baseViewsRevision = -1;
         baseCache.Clear();
         if (bases != null) baseCache.AddRange(bases);
+        RefreshRemoteBenefits();
         viewCache.Clear();
         if (sites != null)
         {

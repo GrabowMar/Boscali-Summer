@@ -1984,6 +1984,29 @@ internal sealed partial class OpsService
             perkScratch.TryGetValue(b.Owner, out uint have);
             perkScratch[b.Owner] = have | mask;
         }
+        PublishBenefits();
+    }
+
+    // A joined game builds the same table from the bases the host sent: their aircraft flies on it too.
+    private void RefreshRemoteBenefits()
+    {
+        perkScratch.Clear();
+        for (int i = 0; i < baseCache.Count; i++)
+        {
+            OpsBaseWire b = baseCache[i];
+            if (b.Owner == PlayerIdentity.None || b.Moving) continue;
+            uint mask = 0u;
+            for (int k = 0; k < b.Modules.Length; k++)
+                if (b.Modules[k].State == ModuleStanding) mask |= OpsSkillPerks.Grants((OpsModule)b.Modules[k].Module);
+            if (mask == 0u) continue;
+            perkScratch.TryGetValue(b.Owner, out uint have);
+            perkScratch[b.Owner] = have | mask;
+        }
+        PublishBenefits();
+    }
+
+    private void PublishBenefits()
+    {
         bool changed = perkScratch.Count != perkMasks.Count;
         if (!changed)
         {
