@@ -111,6 +111,16 @@ internal static class WarSupplyLogic
         return true;
     }
 
+    /// <summary>Gives back what was spent on an attack that never happened.</summary>
+    public static void RefundPool(WarModel model, byte side, float cost)
+    {
+        if (!model.TryGetPool(side, out Pool pool)) return;
+        float refund = MathF.Min(pool.SpentTotal, cost);
+        pool.Balance += refund;
+        pool.SpentTotal -= refund;
+        model.SetPool(side, pool);
+    }
+
     public static bool TrySpendOpsPool(WarModel model, byte side, float baseCost)
     {
         if (model == null || side == 0 || !float.IsFinite(baseCost) || baseCost <= 0f) return false;

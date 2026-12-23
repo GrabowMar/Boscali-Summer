@@ -316,7 +316,11 @@ internal sealed partial class WarGeneralAi
         TrackGroups(model);
         if (active != null) CancelOperation(model, active);
         SurveyRoads(model, front.Side);
-        if (path.Length == 0 || !model.TryGetZone(path[0], out Zone target) || !CanMount(model, front, target, GetSideState(front.Side))) return;
+        if (path.Length == 0 || !model.TryGetZone(path[0], out Zone target) || !CanMount(model, front, target, GetSideState(front.Side)))
+        {
+            if (active != null) WarSupplyLogic.RefundPool(model, front.Side, WarSupplyLogic.OffensiveLaunchCost);
+            return;
+        }
         if (active == null)
         {
             if (WarTheaterRules.IsFrontPlanFrozen(model, front.Id)) return;

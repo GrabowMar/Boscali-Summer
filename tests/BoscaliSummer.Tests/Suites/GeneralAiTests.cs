@@ -288,6 +288,18 @@ internal static class GeneralAiTests
             TestRunner.AssertEqual("QUEUED -> East Ford: WAITING FOR ODDS", front.PlanSentence, "sentence");
         });
 
+        TestRunner.Run("an attack moved to a town it cannot start on gives its money back", () =>
+        {
+            var war = new Skirmish();
+            war.Staff.SetPlayerSeated(1, true);
+            Front front = war.FrontOf(war.Raise(1, -900f, 0f));
+            war.Model.SetPool(1, new Pool(100f, 0f, 0f));
+            front.Directive = new WarDirective { Intent = WarIntent.Secure, ObjectiveId = 4 };
+            war.Staff.RequestObjective(war.Model, front, null, new[] { 4 });
+            war.Staff.RequestObjective(war.Model, front, war.Model.Offensives[0], Array.Empty<int>());
+            TestRunner.Assert(war.Model.Offensives.Count == 0 && war.Model.TryGetPool(1, out Pool pool) && pool.Balance == 100f && pool.SpentTotal == 0f, "paid back");
+        });
+
         TestRunner.Run("a breakthrough goes on past its town, any other front holds it", () =>
         {
             foreach (bool through in new[] { true, false })

@@ -1299,11 +1299,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             Offensive provisional = model.Offensives[i];
             if (!restoredSides.Contains(provisional.Side)) continue;
             generalAi.CancelOperation(model, provisional);
-            if (!model.TryGetPool(provisional.Side, out Pool pool)) continue;
-            float refund = Math.Min(pool.SpentTotal, WarSupplyLogic.OffensiveLaunchCost);
-            pool.Balance += refund;
-            pool.SpentTotal -= refund;
-            model.SetPool(provisional.Side, pool);
+            WarSupplyLogic.RefundPool(model, provisional.Side, WarSupplyLogic.OffensiveLaunchCost);
         }
         model.MarkGeometryDirty();
     }
