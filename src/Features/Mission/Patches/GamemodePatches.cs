@@ -20,7 +20,7 @@ internal static class GamemodePatches
         typeof(FuzzballDefinitionPatch), typeof(FuzzballSavedSpawnPatch),
         typeof(FuzzballCargoPatch), typeof(FuzzballUnitCargoPatch), typeof(FuzzballTroopsPatch), typeof(FuzzballDepotPatch),
         typeof(FuzzballPilotPatch), typeof(FuzzballSceneReadyPatch), typeof(CompetitiveFactoryPatch),
-        typeof(FuzzballNoDeathMapPatch), typeof(FuzzballNoAirbasePatch), typeof(FuzzballHuntPatch)
+        typeof(FuzzballNoDeathMapPatch), typeof(FuzzballNoMoneyPatch), typeof(FuzzballNoAirbasePatch), typeof(FuzzballHuntPatch)
     };
 }
 
@@ -273,6 +273,17 @@ internal static class FuzzballNoDeathMapPatch
     {
         try { return !FuzzballFlight.Active; }
         catch (Exception e) { PatchGuard.Report("Mission.FuzzballDeathMap", e); return true; }
+    }
+}
+
+// Planes are free in this mode: the money line at the top only told how it pays for them behind the scenes.
+[HarmonyPatch(typeof(AllocationDisplay), nameof(AllocationDisplay.Show))]
+internal static class FuzzballNoMoneyPatch
+{
+    private static bool Prefix()
+    {
+        try { return !FuzzballFlight.Active; }
+        catch (Exception e) { PatchGuard.Report("Mission.FuzzballNoMoney", e); return true; }
     }
 }
 

@@ -67,6 +67,7 @@ public sealed class AvFooter : AvPart
         {
             icon.enabled = !string.IsNullOrEmpty(value);
             back.enabled = rule.enabled = icon.enabled || telemetryVisible;
+            PlaceStatus();
         }
         if (next != state) { state = next; Restyle(); }
         if (changed && SizeChanged != null && Mathf.Abs(Measure(width) - height) >= .5f) SizeChanged();
@@ -111,10 +112,16 @@ public sealed class AvFooter : AvPart
         AvLay.Place(rule.rectTransform, 0f, 0f, width, 1f);
         AvLay.Place(icon.rectTransform, Pad, (messageHeight - IconSize) * .5f, IconSize, IconSize);
         AvLay.Place(text.rectTransform, Pad + IconSize + 7f, 0f, MessageWidth(width), messageHeight);
-        if (!telemetry) return;
-        float column = (width - 2f * Pad) / status.Length;
+        PlaceStatus();
+    }
+
+    // A window's footer keeps its height: without a message the clock line stands in the middle, not under an empty strip.
+    private void PlaceStatus()
+    {
+        if (!telemetryVisible) return;
+        float top = (height - StatusHeight) * (string.IsNullOrEmpty(text.text) ? .5f : 1f), column = (width - 2f * Pad) / status.Length;
         for (int i = 0; i < status.Length; i++)
-            AvLay.Place(status[i].rectTransform, Pad + i * column, messageHeight, column, StatusHeight);
+            AvLay.Place(status[i].rectTransform, Pad + i * column, top, column, StatusHeight);
     }
 
     public void Tick()
