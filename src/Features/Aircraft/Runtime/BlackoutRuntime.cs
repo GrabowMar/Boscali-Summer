@@ -149,7 +149,37 @@ internal sealed class BlackoutService : MonoBehaviour, ISceneService
         };
         Clouds.Add(cloud);
         uint ownerId = owner != null ? owner.persistentID.Id : 0u;
-        BlackoutNet.BroadcastCloud(id, ownerId, at, cloud.Radius, BlackoutRules.CloudDurationSeconds);
+        BlackoutNet.BroadcastCloud(id, ownerId, NameOf(ownerHq), at, cloud.Radius, BlackoutRules.CloudDurationSeconds);
+    }
+
+    private static string NameOf(FactionHQ hq) => hq != null && hq.faction != null ? hq.faction.factionName : null;
+
+    // A joined player's capacitor is simulated on their own machine, so their game drains it from the clouds it was told about.
+    internal static void Remember(uint id, GlobalPosition at, FactionHQ ownerHq, float radius, float remainingS)
+    {
+        for (int i = 0; i < Clouds.Count; i++)
+            if (Clouds[i].Id == id) return;
+        float now = Time.timeSinceLevelLoad;
+        Clouds.Add(new Cloud
+        {
+            Id = id, Pos = at, OwnerHq = ownerHq, Radius = radius,
+            CreatedAt = now + remainingS - BlackoutRules.CloudDurationSeconds, ExpiresAt = now + remainingS,
+        });
+    }
+
+    private static void DrainOwnAircraft()
+    {
+        if (Clouds.Count == 0 || !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
+        PowerSupply supply = aircraft.GetPowerSupply();
+        if (supply == null) return;
+        float now = Time.timeSinceLevelLoad;
+        for (int i = Clouds.Count - 1; i >= 0; i--)
+        {
+            Cloud c = Clouds[i];
+            if (now >= c.ExpiresAt) Clouds.RemoveAt(i);
+            else if (aircraft.NetworkHQ != c.OwnerHq && BlackoutRules.InCloud(c.Pos.AsVector3(), aircraft.GlobalPosition().AsVector3()))
+                supply.DrawPower(BlackoutRules.PowerDrainPerSecond * BlackoutRules.FilamentStrength(now - c.CreatedAt));
+        }
     }
 
     internal static void SendSnapshotTo(INetworkPlayer peer)
@@ -166,6 +196,7 @@ internal sealed class BlackoutService : MonoBehaviour, ISceneService
                 Protocol = BlackoutNet.ProtocolVersion,
                 Id = c.Id,
                 OwnerId = c.Owner != null ? c.Owner.persistentID.Id : 0u,
+                OwnerFaction = NameOf(c.OwnerHq),
                 Position = c.Pos.AsVector3(),
                 Radius = c.Radius,
                 RemainingS = left,
@@ -175,7 +206,12 @@ internal sealed class BlackoutService : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        if (!GameAccess.IsServer() || Clouds.Count == 0) return;
+        if (!GameAccess.IsServer())
+        {
+            DrainOwnAircraft();
+            return;
+        }
+        if (Clouds.Count == 0) return;
 
         // Smooth continuous power drain on cached shorted PowerSupply units (avoids volume spikes & per-frame grid scans).
         for (int i = ActiveDrains.Count - 1; i >= 0; i--)
