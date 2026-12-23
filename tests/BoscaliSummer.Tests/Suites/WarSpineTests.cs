@@ -1160,13 +1160,6 @@ internal static class WarSpineTests
             TestRunner.Assert(next != null && next.Id != near.Id && next.Kind == WarContractKind.InterceptAsatSof, "a hunt already done is passed over");
             TestRunner.Assert(WarTheaterRules.NearestHunt(model, 2, 20000f, 0f, offeredToo: true) == null, "the side that called the mission has no hunt for it");
 
-            var escort = new WarContract(99, 2, WarContractKind.ConvoyEscort, 2, 0, 2, "escort:2", "Escort", "", "", 7500f, 0f, 3500f, 750, 75, 100f, WarContractStatus.Active);
-            TestRunner.Assert(!WarTheaterRules.IsEscortEarned(model, escort), "an escort no convoy drove is not earned");
-            escort.Escorted = true;
-            TestRunner.Assert(WarTheaterRules.IsEscortEarned(model, escort), "an escort whose convoy drove a held road is earned");
-            escort.Side = 1;
-            TestRunner.Assert(!WarTheaterRules.IsEscortEarned(model, escort), "a road the side does not hold earns nothing");
-
             model.EmitBattleFlare(5000f, 0f, 2, 1, 20f);
             TestRunner.AssertEqual(1, model.Flares.Count, "Battle flare emitted");
 
@@ -1300,7 +1293,12 @@ internal static class WarSpineTests
             for (int i = 0; i < model.Contracts.Count; i++)
                 if (model.Contracts[i].Side == 1 && model.Contracts[i].Kind == WarContractKind.ConvoyEscort) escort = model.Contracts[i];
             TestRunner.Assert(escort != null && escort.TargetLinkId == 2, "the escort names the friendly road, not the road into the target");
-            TestRunner.Assert(WarTheaterRules.IsRoadHeld(model, escort), "both ends are held");
+            TestRunner.Assert(!WarTheaterRules.IsEscortEarned(model, escort), "both ends are held, but no convoy drove it");
+            escort.Escorted = true;
+            TestRunner.Assert(WarTheaterRules.IsEscortEarned(model, escort), "a convoy drove a held road");
+            escort.Side = 2;
+            TestRunner.Assert(!WarTheaterRules.IsEscortEarned(model, escort), "a road the side does not hold earns nothing");
+            escort.Side = 1;
 
             model.TickEffects(escort.ExpiresAt - 5f);
             TestRunner.Assert(new WarCommandController().AcceptContract(model, 1, escort.Id, 7UL, "Pilot").Accepted, "accepted late");
