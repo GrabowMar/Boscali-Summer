@@ -359,11 +359,11 @@ internal sealed class WmcBehaviour : IWmcPage
             case Kind.Missiles: WmcPostureActions.Axis(c, DoctrineAxis.Guard, i == 0 ? 0 : 1); if (i > 0) WmcPostureActions.Axis(c, DoctrineAxis.Response, i - 1); break;
             default: WmcPostureActions.Axis(c, r.Axis, i); break;
         }
-        saysShown = null; stateKey = long.MinValue; Refresh(c);
+        stateKey = long.MinValue; Refresh(c);
     }
 
     private void PickPreset(int i)
-    { if (last == null || i < 0 || i >= Book.All.Count) return; WmcStanceActions.Apply(last, Book.All[i]); gate.Press("", Time.unscaledTime); plateKey = stateKey = long.MinValue; saysShown = null; Refresh(last); }
+    { if (last == null || i < 0 || i >= Book.All.Count) return; WmcStanceActions.Apply(last, Book.All[i]); gate.Press("", Time.unscaledTime); plateKey = stateKey = long.MinValue; Refresh(last); }
 
     private void PickKey(int i) { if (lit != null && Book.Assign(i, lit.Id)) { WingToast.Show(MfdStrings.Wing.IsOnWingKey(lit.Name, (i + 1))); Saved(); } }
 
@@ -404,7 +404,7 @@ internal sealed class WmcBehaviour : IWmcPage
     }
 
     private void Saved()
-    { if (!WmcStanceFiles.Save()) WingToast.Show(MfdStrings.Wing.CouldNotSaveYourProfilesSeeThe); version++; plateKey = stateKey = long.MinValue; saysShown = null; if (last != null) Refresh(last); }
+    { if (!WmcStanceFiles.Save()) WingToast.Show(MfdStrings.Wing.CouldNotSaveYourProfilesSeeThe); version++; plateKey = stateKey = long.MinValue; if (last != null) Refresh(last); }
 
     private static string NewName(string basis)
     {

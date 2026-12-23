@@ -236,6 +236,7 @@ internal sealed class DroneMfdPanel : MfdPage
 
         if (linked)
         {
+            string name = AircraftCapabilityState.Drones.Name(selected);
             string shareSub = !own ? MfdStrings.Drones.SharedByTeammate : "";
             shareRow.Set(MfdStrings.Drones.ShareWithTeam, shareSub, "", own ? (shared ? AvState.Ready : AvState.Inert) : AvState.Info);
             shareToggle.Interactable = own;
