@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
@@ -27,6 +28,9 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
     protected override string RootName => "BoscaliOrders";
 
     protected override bool Wanted => dynamicMap.selectedIcons != null && dynamicMap.selectedIcons.Count > 0;
+
+    protected override Transform Host =>
+        CommandOverlayState.MapProjection.TheaterVectorHost != null ? CommandOverlayState.MapProjection.TheaterVectorHost : base.Host;
 
     public override void ResetForScene()
     {
@@ -88,6 +92,7 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
         private DynamicMap map;
         private int revision;
         private float lastScale;
+        private Matrix4x4 toInk; // from the flat map picture, in whose space points come, to this layer
 
         internal void Show(OrderMapOverlay source, DynamicMap dynamicMap)
         {
@@ -112,6 +117,7 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
             vh.Clear();
             if (owner == null || map == null || !(map.mapDisplayFactor > 0f)) return;
             float px = 1f / Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
+            toInk = transform.worldToLocalMatrix * map.mapImage.transform.localToWorldMatrix;
             for (int i = 0; i < owner.count; i++)
             {
                 var route = owner.routes[i];
@@ -132,10 +138,10 @@ internal sealed class OrderMapOverlay : MapInkOverlay<OrderMapOverlay.OrderGraph
             if (projection.IsActive)
             {
                 bool ok = projection.TryProject(x, z, out float mx, out float my);
-                point = new Vector2(mx, my);
+                point = toInk.MultiplyPoint3x4(new Vector3(mx, my));
                 return ok;
             }
-            point = new Vector2(x * map.mapDisplayFactor, z * map.mapDisplayFactor);
+            point = toInk.MultiplyPoint3x4(new Vector3(x * map.mapDisplayFactor, z * map.mapDisplayFactor));
             return true;
         }
     }

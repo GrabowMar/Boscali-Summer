@@ -30,13 +30,13 @@ internal static class MapUiAccess
         return at.HasValue && float.IsFinite(position.x) && float.IsFinite(position.z);
     }
 
-    public static void AttachInk(RectTransform rect, DynamicMap map)
+    public static void AttachInk(RectTransform rect, DynamicMap map, Transform host)
     {
         Transform image = map.mapImage.transform;
-        rect.SetParent(image, false);
+        rect.SetParent(host, false);
         AvLay.Fill(rect);
         rect.localPosition = Vector3.zero;
-        rect.SetSiblingIndex(image.childCount > 1 ? 1 : 0);
+        if (host == image) rect.SetSiblingIndex(image.childCount > 1 ? 1 : 0); // under the unit symbols; on the chart, over the fronts
     }
 
     public static GameObject GetSelectAirbasePanel(GameplayUI ui) => ui == null ? null : ui.selectAirbasePanel;
