@@ -1231,11 +1231,13 @@ internal static class MfdMapInteractions
         if (map.mapIcons == null) return null;
         GameManager.GetLocalAircraft(out Aircraft localAircraft);
         int limit = Mathf.Min(map.mapIcons.Count, MaximumScannedIcons);
+        // One canvas for the whole scan: IconScreen re-reads it from Unity for every icon.
+        Camera eye = MapUiPointer.UiCamera(map.maximizedMapCanvas);
         for (int i = 0; i < limit; i++)
         {
             // Distance first: Pickable runs the vanilla exclusion filters, worth paying only for icons under the cursor.
             if (!(map.mapIcons[i] is UnitMapIcon icon) || icon.iconImage == null) continue;
-            float distance = (IconScreen(icon) - screen).sqrMagnitude;
+            float distance = (RectTransformUtility.WorldToScreenPoint(eye, icon.iconImage.transform.position) - screen).sqrMagnitude;
             if (distance >= best || !Pickable(icon, localAircraft, out _)) continue;
             best = distance;
             nearest = icon;
