@@ -298,6 +298,12 @@ internal sealed class RemoraHud : MonoBehaviour, ISceneService
         foreach (RemoraView view in RemoraBoard.Views.Values)
         {
             if (view.Launcher != me.persistentID.Id) continue;
+            // Flown as an airframe, its weapon panel counts the rounds; this view only catches up on the way back.
+            if (UnitRegistry.TryGetUnit(new PersistentID { Id = view.Drone }, out Unit unit) && DroneAirframe.FrameOf(unit as Missile) != null)
+            {
+                seen.Remove(view.Drone);
+                continue;
+            }
             bool big = RemoraBoard.IsManta(view.Drone);
             int left = big ? MantaRules.Left(view.Fired) : RemoraArcher.Left(view.Fired);
             ref FlightSummary summary = ref (big ? ref manta : ref remora);
