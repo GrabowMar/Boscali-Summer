@@ -1876,7 +1876,7 @@ internal sealed partial class OpsService
     }
 
     /// <summary>
-    /// AI commanders actively hunt and counter-strike discovered enemy FOBs using their standing Fires, SOF, or Cyber
+    /// AI commanders actively hunt and counter-strike discovered enemy FOBs using their standing Fires or SOF
     /// OPS capabilities, forcing players to defend their FOBs with Security/Fortification or relocate under fire.
     /// </summary>
     private bool StepAiCounterFob(float now, float gameTime)
@@ -1897,8 +1897,7 @@ internal sealed partial class OpsService
             WarOpsActionId? pick = doc.Fires >= 3 ? WarOpsActionId.PrecisionStrike
                 : doc.Fires >= 1 ? WarOpsActionId.Barrage
                 : doc.Sof >= 3 ? WarOpsActionId.Sabotage
-                : doc.Cyber >= 1 ? WarOpsActionId.JamRadar
-                : (WarOpsActionId?)null;
+                : (WarOpsActionId?)null; // no jamming: it cannot hurt a FOB
             if (!pick.HasValue || !OpsDefinitions.TryGetAction(pick.Value, out OpsActionDef ad)) continue;
 
             float effOp = OpsEconomy.EffectiveOpCost(ad.Cost, 1f, WarState.GetOpsCostFactor(aiSide));
