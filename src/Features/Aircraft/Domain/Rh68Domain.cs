@@ -248,7 +248,8 @@ internal sealed class Rh68TiltRotorState
         float hoverTiltTargetDeg = HoverTiltDeg,
         float minForwardTiltDeg = 0f,
         bool evSilent = false,
-        bool onGround = false)
+        bool onGround = false,
+        bool powered = true)
     {
         if (dt <= 0f) return;
 
@@ -261,8 +262,8 @@ internal sealed class Rh68TiltRotorState
         float groundTiltFloor = onGround && targetPhase != Rh68TiltPhase.DeckFolded ? Rh68Specs.MinStoTiltDeg : 0f;
         float forwardTiltFloor = Clamp(Math.Max(minForwardTiltDeg, groundTiltFloor), 0f, HoverTiltDeg);
 
-        float targetHoverRpm = evSilent ? QuietHoverRpmRatio : HoverRpmRatio;
-        float targetCruiseRpm = evSilent ? EvNoeRpmRatio : CruiseRpmRatio;
+        float targetHoverRpm = !powered ? 0f : evSilent ? QuietHoverRpmRatio : HoverRpmRatio;
+        float targetCruiseRpm = !powered ? 0f : evSilent ? EvNoeRpmRatio : CruiseRpmRatio;
 
         if (targetPhase == Rh68TiltPhase.DeckFolded)
         {
@@ -318,7 +319,9 @@ internal sealed class Rh68TiltRotorState
             StowDeg = MoveTowards(StowDeg, 0f, StowSlewDegPerSec * dt);
         if (FoldDeg <= 0.1f && StowDeg <= 0.1f)
         {
-            RotorRpmRatio = MoveTowards(RotorRpmRatio, targetRpm, RpmSpoolPerSec * dt);
+            // Winding down uses the brake rate, as the rotor visuals do, so both stop together.
+            float slew = targetRpm > 0f ? RpmSpoolPerSec : RpmBrakePerSec;
+            RotorRpmRatio = MoveTowards(RotorRpmRatio, targetRpm, slew * dt);
             RotorPhaseDeg = NormalizeAngle(RotorPhaseDeg + RotorRpmRatio * NominalSpinDegPerSec * dt);
         }
     }

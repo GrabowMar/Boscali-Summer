@@ -560,7 +560,7 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
 
         float transitionFloorDeg = ComputeTransitionTiltFloorDeg(forwardSpeed, onGround);
         bool wasHovering = tiltState.Phase == Rh68TiltPhase.VtolHover;
-        tiltState.Step(targetPhase, dt, forwardSpeed, hoverTiltTarget, transitionFloorDeg, powertrain.EvActive, onGround);
+        tiltState.Step(targetPhase, dt, forwardSpeed, hoverTiltTarget, transitionFloorDeg, powertrain.EvActive, onGround, aircraft.Ignition);
 
         if (!manual || targetPhase == Rh68TiltPhase.VtolHover || forwardSpeed >= 138f)
             convertingForward = false;
