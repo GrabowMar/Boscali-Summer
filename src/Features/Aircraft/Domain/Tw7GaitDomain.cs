@@ -117,7 +117,8 @@ internal sealed class Tw7Walker
     private static readonly float[] Sway = { 0f, 0f, 1f, 0.05f, 2f, 0.06f, 5f, 0.03f, 12.5f, 0.02f };
     private static readonly float[] Twist = { 0f, 0f, 2f, 5f, 12.5f, 6f };
     private static readonly float[] Roll = { 0f, 0f, 2f, 3f, 5f, 2f, 12.5f, 1.5f };
-    private static readonly float[] RunLean = { 0f, 0f, 3.5f, 1f, 6f, 4f, 12.5f, 10f, 14f, 11f };
+    // small: hit boxes and launch points stay where the torso stands, and lean leaves them behind
+    private static readonly float[] RunLean = { 0f, 0f, 3.5f, 0.5f, 6f, 2f, 12.5f, 5f, 14f, 5.5f };
 
     private Foot left, right;
     private float phase, pace, lean, accel, lastSpeed;
@@ -142,14 +143,21 @@ internal sealed class Tw7Walker
     public Tw7Pose Step(float dt, float speed, float yawRate, float movedX = 0f, float movedZ = 0f, float turned = 0f,
         float idleSway = 0f, float idleRise = 0f)
     {
-        if (movedX * movedX + movedZ * movedZ > 4f || Math.Abs(turned) > 45f) Reset(); // a jump: spawn, teleport, long gap
+        float footSpeed = Math.Abs(speed) + Math.Abs(yawRate) * Rad * Tw7Rig.HalfSpan;
+        if (movedX * movedX + movedZ * movedZ > 4f || Math.Abs(turned) > 45f)
+        {
+            // a jump (spawn, teleport, back inside 1 km, a long frame at speed): the feet start over, the gait carries on
+            float tilt = lean;
+            Reset();
+            pace = footSpeed;
+            lastSpeed = speed;
+            lean = tilt;
+        }
         else
         {
             Carry(ref left, movedX, movedZ, turned);
             Carry(ref right, movedX, movedZ, turned);
         }
-
-        float footSpeed = Math.Abs(speed) + Math.Abs(yawRate) * Rad * Tw7Rig.HalfSpan;
         pace += (footSpeed - pace) * Math.Min(dt / PaceLag, 1f);
         accel += (Clamp((speed - lastSpeed) / dt, -8f, 8f) - accel) * Math.Min(dt / AccelLag, 1f);
         lastSpeed = speed;
@@ -178,7 +186,7 @@ internal sealed class Tw7Walker
         float dir = Clamp(speed, -1f, 1f); // full above 1 m/s either way
         float twist = Curve(Twist, pace) * (float)Math.Cos(phase * 2.0 * Math.PI) * dir;
         float roll = -Curve(Roll, pace) * (float)Math.Cos(mid);
-        float leanTo = Clamp(Curve(RunLean, pace) * dir + Clamp(1.5f * accel, -6f, 6f), -8f, 14f);
+        float leanTo = Clamp(Curve(RunLean, pace) * dir + Clamp(1.5f * accel, -6f, 6f), -8f, 9f);
         lean += (leanTo - lean) * Math.Min(dt / LeanLag, 1f);
         float pitch = lean * PelvisLean;
 
