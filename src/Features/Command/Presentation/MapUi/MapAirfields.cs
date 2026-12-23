@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Command.Presentation.MapUi;
 
-/// <summary>Which airfield the player means on a map (the one picked in MAP > Fields while that page is up, else
+/// <summary>Which airfield the player means on a map (the one picked in MAP > Airfields while that page is up, else
 /// the home airbase while choosing where to spawn), and the circles of the flat big map.</summary>
 internal static class MapAirfields
 {
@@ -19,12 +19,20 @@ internal static class MapAirfields
         listedAt = Time.unscaledTime;
     }
 
-    internal static bool Chosen(Airbase field, bool choosing)
+    /// <summary>Whether a field gets the gold ring: the row picked in MAP > Airfields while that page is up, else the field
+    /// selected on the map or <paramref name="chosen"/> to spawn at. <paramref name="home"/>: the home field has no ring
+    /// because another row is picked, so it shows a filled centre.</summary>
+    internal static bool Ringed(Airbase field, bool selected, Airbase chosen, out bool home)
     {
-        if (field == null) return false;
-        if (Listed == field) return true;
-        GameplayUI ui = choosing ? SceneSingleton<GameplayUI>.i : null;
-        return ui != null && ui.homeAirbase == field;
+        Airbase row = Listed;
+        if (row == null)
+        {
+            home = false;
+            return selected || field == chosen;
+        }
+        GameplayUI ui = SceneSingleton<GameplayUI>.i;
+        home = field != row && ui != null && ui.homeAirbase == field;
+        return field == row;
     }
 
     /// <summary>Every frame the big map is open. The 3D chart draws its own airfields.</summary>
@@ -39,8 +47,8 @@ internal static class MapAirfields
         Vector2 mouse = default;
         bool pointed = !MapUiPointer.OverControls() && RectTransformUtility.ScreenPointToLocalPointInRectangle(
             frame, Input.mousePosition, MapUiPointer.UiCamera(map.maximizedMapCanvas), out mouse);
-        GameplayUI ui = map.ShouldShowAirbase() ? SceneSingleton<GameplayUI>.i : null;
-        flat.Show(map, frame, Listed != null ? Listed : ui != null ? ui.homeAirbase : null, false,
+        GameplayUI ui = AirfieldState.Picking(map) ? SceneSingleton<GameplayUI>.i : null;
+        flat.Show(map, frame, ui != null ? ui.homeAirbase : null, false,
             pointed ? mouse - frame.rect.center : (Vector2?)null); // the layer's origin is the middle of the frame
     }
 

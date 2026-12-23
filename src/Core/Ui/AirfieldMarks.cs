@@ -21,7 +21,7 @@ public sealed class AirfieldMarks
         public Vector2 At;
         public string Caption;
         public Color Side;
-        public bool Usable, Hovered, Chosen, Named;
+        public bool Usable, Hovered, Chosen, Named, Home;
         public AirfieldBox Name; // no width when it got no name
     }
 
@@ -47,14 +47,15 @@ public sealed class AirfieldMarks
     public void Clear() => marks.Clear();
 
     /// <summary><paramref name="named"/> false: the name shows only under the pointer.</summary>
-    public void Add(Vector2 at, string name, AirfieldUse use, Color side, bool hovered, bool chosen, bool named = true)
+    public void Add(Vector2 at, string name, AirfieldUse use, Color side, bool hovered, bool chosen, bool named = true,
+        bool home = false)
     {
         if (!captions.TryGetValue((name, (int)use), out string caption))
             captions[(name, (int)use)] = caption = AirfieldLook.Caption(name, use);
         marks.Add(new Mark
         {
             At = at, Side = side, Usable = AirfieldLook.Usable(use), Hovered = hovered, Chosen = chosen, Named = named,
-            Caption = caption
+            Home = home, Caption = caption
         });
     }
 
@@ -115,7 +116,7 @@ public sealed class AirfieldMarks
         foreach (Mark mark in marks)
         {
             hash = unchecked(hash * 397 ^ (Mathf.RoundToInt(mark.At.x * 2f), Mathf.RoundToInt(mark.At.y * 2f)).GetHashCode());
-            hash = unchecked(hash * 397 ^ (mark.Usable, mark.Hovered, mark.Chosen).GetHashCode());
+            hash = unchecked(hash * 397 ^ (mark.Usable, mark.Hovered, mark.Chosen, mark.Home).GetHashCode());
             hash = unchecked(hash * 397 ^ (mark.Name.X, mark.Name.Y, mark.Name.W).GetHashCode());
             hash = unchecked(hash * 397 ^ mark.Side.GetHashCode());
         }
@@ -133,7 +134,7 @@ public sealed class AirfieldMarks
         foreach (Mark mark in marks)
         {
             if ((mark.Chosen || mark.Hovered) != (pass == 1)) continue;
-            AirfieldLook.Paint(q, mark.At.x, mark.At.y, scale, mark.Usable, mark.Hovered, mark.Chosen, Inks(mark.Side));
+            AirfieldLook.Paint(q, mark.At.x, mark.At.y, scale, mark.Usable, mark.Hovered, mark.Chosen, Inks(mark.Side), mark.Home);
         }
     }
 

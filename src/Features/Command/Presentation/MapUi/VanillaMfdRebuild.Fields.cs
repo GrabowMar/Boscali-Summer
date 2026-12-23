@@ -177,7 +177,7 @@ internal static partial class VanillaMfdRebuild
 
         // Why OPEN HANGAR is greyed out, when the page does not already show it.
         private static string EnterTip(DynamicMap map, FieldRow row) =>
-            row != null && AirfieldLook.Usable(row.Use) && (map == null || !map.ShouldShowAirbase()) ? "Not while flying." : "";
+            row != null && AirfieldLook.Usable(row.Use) && !AirfieldState.Picking(map) ? "Not while flying." : "";
 
         private void ShowField(DynamicMap map, FieldRow row)
         {

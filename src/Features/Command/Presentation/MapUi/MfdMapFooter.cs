@@ -269,12 +269,12 @@ internal static class MfdMapFooter
     }
 
     // The game shows its spawn prompt on every map open, even in flight, still saying "Select Home Airbase...".
-    // Hidden by the game's own rule for its airfield icons; picking a field brings the panel back.
+    // Hidden whenever there is no spawn field to pick; picking one brings the panel back.
     private static void HidePromptInFlight()
     {
         GameObject prompt = MapUiAccess.GetSelectAirbasePanel(gameplayUi);
         DynamicMap map = SceneSingleton<DynamicMap>.i;
-        if (prompt != null && prompt.activeSelf && map != null && !map.ShouldShowAirbase()) prompt.SetActive(false);
+        if (prompt != null && prompt.activeSelf && map != null && !AirfieldState.Picking(map)) prompt.SetActive(false);
     }
 
     public static void Tick()

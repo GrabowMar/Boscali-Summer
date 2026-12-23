@@ -2217,13 +2217,13 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
                 if (TryPlaceCallout(buf, viewport, z.X, z.Z, text, AvTheme.Unity(sideRgba), sideRgba, false, projected, factor, px))
                     calledOutZoneIds.Add(z.Id);
             }
-            // While a spawn airfield is being picked, every airfield carries its name beside its circle.
-            DynamicMap owner = SceneSingleton<DynamicMap>.i;
-            bool airfieldsNamed = owner != null && owner.ShouldShowAirbase();
-            for (int i = 0; !airfieldsNamed && i < zones.Count && activeCalloutCount < MaxCallouts; i++)
+            // While a spawn airfield is being picked, the player's own ones carry their names beside their circles.
+            bool airfieldsNamed = AirfieldState.Picking(SceneSingleton<DynamicMap>.i);
+            for (int i = 0; i < zones.Count && activeCalloutCount < MaxCallouts; i++)
             {
                 WarZoneView z = zones[i];
                 if (z.Kind != WarZoneKind.Airbase || calledOutZoneIds.Contains(z.Id)) continue;
+                if (airfieldsNamed && localSide != 0 && z.Owner == localSide) continue;
                 string zName = string.IsNullOrEmpty(z.Name) ? "Airbase " + z.Id.ToString(CultureInfo.InvariantCulture) : z.Name;
                 string text = zName.IndexOf("airbase", StringComparison.OrdinalIgnoreCase) >= 0 ? zName : zName + " · Airbase";
                 Rgba sideRgba = SideColor(z.Owner, localSide);

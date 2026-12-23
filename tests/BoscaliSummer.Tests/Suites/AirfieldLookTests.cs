@@ -43,14 +43,17 @@ internal static class AirfieldLookTests
         {
             var inks = new AirfieldInks(new Rgba(0f, .5f, 1f, 1f), new Rgba(0f, 0f, 0f, .9f), new Rgba(1f, 1f, 1f, 1f), new Rgba(1f, .8f, .4f, 1f));
             var q = new AvQuadBuffer(AirfieldLook.Quads);
-            int Paint(bool usable, bool hovered, bool chosen)
+            int Paint(bool usable, bool hovered, bool chosen, bool home = false)
             {
                 q.Clear();
-                AirfieldLook.Paint(q, 50f, 50f, 1f, usable, hovered, chosen, inks);
-                TestRunner.Assert(!q.Overflowed, "fits " + usable + hovered + chosen);
+                AirfieldLook.Paint(q, 50f, 50f, 1f, usable, hovered, chosen, inks, home);
+                TestRunner.Assert(!q.Overflowed, "fits " + usable + hovered + chosen + home);
                 return q.Count;
             }
             int plain = Paint(true, false, false);
+            TestRunner.Assert(Paint(true, false, false, true) > plain, "a filled centre on the home field");
+            TestRunner.Assert(Paint(true, false, true, true) == Paint(true, false, true), "the ringed field needs no centre");
+            Paint(true, true, false, true);
             TestRunner.Assert(Paint(true, true, false) > plain, "a ring under the pointer");
             TestRunner.Assert(Paint(true, false, true) > plain, "a ring on the chosen one");
             TestRunner.Assert(Paint(true, true, true) > plain, "both");
