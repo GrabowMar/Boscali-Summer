@@ -1073,6 +1073,12 @@ internal static class OpsBaseLayout
     /// <summary>Stop target right on the truck spot (straight 22 m leg from Approach).</summary>
     public static void ParkAim(in OpsPlot plot, out float x, out float z) => ToBase(in plot, 0f, 0f, 0f, out x, out z, out _);
 
+    /// <summary>
+    /// Where a truck is sent so that it comes to stand on its pad, <paramref name="ahead"/> metres past it: the game keeps
+    /// every vehicle 2 m to the right of its goal.
+    /// </summary>
+    public static void DriveAim(in OpsPlot plot, float ahead, out float x, out float z) => ToBase(in plot, -2f * plot.Side, ahead, 0f, out x, out z, out _);
+
     /// <summary>Departure merge point 14 m ahead of the pad (&gt; 10 m game pathfinder cache threshold).</summary>
     public static void Merge(in OpsPlot plot, out float x, out float z) => ToBase(in plot, 0f, MergeDistM, 0f, out x, out z, out _);
 

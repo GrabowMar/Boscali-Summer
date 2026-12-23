@@ -32,7 +32,7 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 ### Maps and world
 
 - **Clouds** now hold still instead of drifting and boiling.
-- **Northern lights** are a glowing curtain now; they used to look like a few falling flares.
+- **Northern lights** fade in all together; they used to start as a few lone streaks that looked like falling flares.
 - **Christmas anomaly:** Santa is a normal, angry man now.
 - **Airfields:** AI planes slow for taxi corners, keep their distance in the queue, stay on the paving after landing and take off in the right direction.
 - **Mod maps:** planes no longer break their gear leaving shelters or on outer taxi corners, and blast fences and landing pads are clear of the taxi lanes.
@@ -110,7 +110,7 @@ A new gunship, a remade Fuzzball, autosave, a wider V map and many fixes to airc
 - Autoland no longer leaves your screen stuck in a grey-out.
 - A donation the server refuses is no longer reported as sent.
 - Primeva's KR-37, CB-43 and SV-78 wear their side's paint.
-- A FOB truck that stops short of its pad now rolls onto it instead of jumping there.
+- FOB trucks stop on their pads now; many used to roll past and jump back.
 
 ### Known issues
 

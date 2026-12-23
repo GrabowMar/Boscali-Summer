@@ -86,7 +86,7 @@ Use the left sidebar on the full map.
 
 - **Missions → Jobs** — Pick a sortie and leave command to the AI.
 - **Wing** — Solo pilots and hosts can call up to three AI wingmen. If you eject, take over a surviving wingman’s aircraft.
-- **Theater → Take Seat** — Lead the war effort. Assign factories in **Faction → Production** and check resource deposits in **Logistics**.
+- **Theater → Take Command** — Lead the war effort. Assign factories in **Faction → Production** and check resource deposits in **Logistics**.
 
 ![Three wingmen in Finger Four with 80 metres of spacing.](media/readme/wing.webp)
 
