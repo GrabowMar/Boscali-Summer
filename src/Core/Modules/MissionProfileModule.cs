@@ -15,6 +15,8 @@ internal sealed class MissionProfileModule : FeatureModule
         typeof(UnitReportKilledPatch),
         typeof(SandboxAirframe.InventoryReturn),
         typeof(Core.Ui.PauseSaveButtonPatch),
+        typeof(Core.Ui.QuitUnsavedPatch),
+        typeof(Core.Ui.RestartUnsavedPatch),
     ];
 
     public override void Install(ModuleContext ctx)
