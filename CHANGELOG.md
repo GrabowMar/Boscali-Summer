@@ -33,6 +33,7 @@ A new gunship, a missile submarine, a drone truck, a remade Fuzzball, autosave, 
 
 ### Maps and world
 
+- **Forests** reach about three times farther (12 km instead of 4 km at the default tree range, at most 20 km) and thin out instead of ending in a line. From high up they stay on the ground; before, they disappeared. Blasts, burn marks and fallout work on the far forest too.
 - **Clouds** now hold still instead of drifting and boiling.
 - **Northern lights** fade in all together; they used to start as a few lone streaks that looked like falling flares.
 - **Christmas anomaly:** Santa is a normal, angry man now. The North Pole battle has eight rounds instead of five, with Santa in rounds 4 and 8, and fallen elves drop health and ammo. The free refill between rounds is smaller. If you already beat him, that stays.
@@ -57,6 +58,7 @@ A new gunship, a missile submarine, a drone truck, a remade Fuzzball, autosave, 
 - **SOF and air assault:** you can fly their helicopters yourself without the mission taking them back.
 - **Your own pilot:** each war gives you a different pilot, and you can save one and choose who flies next.
 - **Direct control:** shots from a moving vehicle land where you aim, the gun ring shows where the shell will fall and the outside view starts flatter. Wheeled vehicles turn tighter at speed. Among trees the gunner sight and binoculars look past the leaves around you, and the outside view keeps your vehicle in sight. NEXT UNIT steps to the nearest vehicle you have not been in yet. A vehicle told to hold stays where you leave it, and vehicles without a radar keep their other turrets shooting.
+- **TW-7 Volot:** the walking mech takes longer strides the faster it goes and breaks into a run. Before, it played the same short steps faster.
 - **Vehicles and ships you sent somewhere** show a line to their destination on the map while selected. It turns yellow when one is not getting anywhere. A group sent to one spot parks side by side instead of ramming into a heap.
 
 ### Game modes
