@@ -469,7 +469,8 @@ internal sealed class WeatherVolumeDressing : IClientEffect
                 uniforms.FogShown, activeField, uniforms.HeroStrengths, true, displayedWeather);
             bodiesFrame = Time.frameCount;
         }
-        return Mathf.Clamp01(bodies.Density(SampleDisplayedWeather(x, z), x, y, z));
+        // No point is passed in: near detail samples the displayed weather itself, at the warped position.
+        return Mathf.Clamp01(bodies.Density(default, x, y, z));
     }
 
     internal WeatherPoint SampleDisplayedWeather(float x, float z)
