@@ -64,7 +64,7 @@ internal static class Rh68Cockpit
             throw new InvalidOperationException("RH-68 Sparrowhawk requires native cockpit, damage part, and pilot.");
 
         aircraft.cockpit = cockpitPart;
-        SeatPilot(aircraft, cockpitPart, nodes);
+        Renderer[] pilotSkin = SeatPilot(aircraft, cockpitPart, nodes);
 
         if (nodes.TryGetValue("CamPoint", out Transform camPoint) && camPoint != null)
         {
@@ -95,13 +95,14 @@ internal static class Rh68Cockpit
 
         BindCanopy(aircraft, cockpitPart, nodes);
         BindLighting(aircraft, cockpit, cockpitPart, nodes, cockpitLayer);
-        Rh68XvsBootSequence bootSeq = Rh68XvsBootSequence.Install(aircraft, cockpitPart, nodes, cockpitLayer);
+        Rh68XvsBootSequence bootSeq = Rh68XvsBootSequence.Install(aircraft, cockpitPart, nodes, cockpitLayer, pilotSkin);
         Rh68Synoptics.Install(aircraft, cockpitPart, nodes, cockpitLayer, bootSeq);
 
         ConfigureWindowlessXvsVisibility(aircraft, cockpitPart, nodes, cockpitLayer);
     }
 
-    private static void SeatPilot(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
+    /// <returns>The pilot's renderers, hidden while the canopy is sealed.</returns>
+    private static Renderer[] SeatPilot(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
     {
         if (!nodes.TryGetValue("pilot", out Transform seatAnchor) || seatAnchor == null)
             throw new InvalidOperationException("RH-68 Sparrowhawk missing pilot anchor.");
@@ -113,6 +114,7 @@ internal static class Rh68Cockpit
             if (aircraft.pilots[i] != null) aircraft.pilots[i].gameObject.SetActive(false);
         aircraft.pilots = new[] { pilot };
 
+        var hidden = new List<Renderer>();
         if (pilot != null)
         {
             pilot.transform.SetParent(seatAnchor, false);
@@ -123,8 +125,13 @@ internal static class Rh68Cockpit
             if (pilot.pilotCollider != null) pilot.pilotCollider.enabled = true;
             // Under solid opaque FSS-RAM canopy, pilot body stays strictly hidden from outside until ejected!
             foreach (Renderer r in pilot.GetComponentsInChildren<Renderer>(true))
-                if (r != null) r.enabled = false;
+            {
+                if (r == null || !r.enabled) continue;
+                r.enabled = false;
+                hidden.Add(r);
+            }
         }
+        return hidden.ToArray();
     }
 
     private static void TryInstallBasegameHeloSeat(Dictionary<string, Transform> nodes)
@@ -580,6 +587,7 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
     [SerializeField] private Transform gearLever;
     [SerializeField] private Transform evSwitch;
     [SerializeField] private int cockpitLayer;
+    [SerializeField] private Renderer[] pilotRenderers;
 
     private Quaternion gearRest;
     private Quaternion evRest;
@@ -603,6 +611,8 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
     private Rh68Propulsion drive;
     private Rh68Damage damage;
     private Rh68StealthSystems stealth;
+    private Rh68WeaponBays bays;
+    private bool pilotShown;
     private BootTimeline fallbackTimeline;
 
     private Color obsidianDarkTint;
@@ -639,7 +649,7 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
         }
     }
 
-    internal static Rh68XvsBootSequence Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
+    internal static Rh68XvsBootSequence Install(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer, Renderer[] pilotRenderers)
     {
         if (aircraft == null) return null;
         Rh68XvsBootSequence seq = aircraft.gameObject.AddComponent<Rh68XvsBootSequence>();
@@ -657,6 +667,7 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
         nodes.TryGetValue("Cockpit_GearLever", out seq.gearLever);
         nodes.TryGetValue("Cockpit_EvSwitch", out seq.evSwitch);
         seq.cockpitLayer = cockpitLayer;
+        seq.pilotRenderers = pilotRenderers;
         return seq;
     }
 
@@ -744,6 +755,7 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
         drive = aircraft.GetComponent<Rh68Propulsion>();
         damage = aircraft.GetComponent<Rh68Damage>();
         stealth = aircraft.GetComponent<Rh68StealthSystems>();
+        bays = aircraft.GetComponent<Rh68WeaponBays>();
         if (gearLever != null) gearRest = gearLever.localRotation;
         if (evSwitch != null) evRest = evSwitch.localRotation;
         if (cockpitPart != null)
@@ -792,6 +804,16 @@ internal sealed class Rh68XvsBootSequence : MonoBehaviour
             }
         }
         wasInside = inside;
+
+        // An open hatch shows the seat from outside, so the pilot must be in it.
+        bool showPilot = !inside && bays != null && bays.CockpitHatch01 > 0.05f;
+        Pilot seated = aircraft.pilots != null && aircraft.pilots.Length > 0 ? aircraft.pilots[0] : null;
+        if (showPilot != pilotShown && pilotRenderers != null && seated != null && !seated.ejected)
+        {
+            pilotShown = showPilot;
+            foreach (Renderer r in pilotRenderers)
+                if (r != null) r.enabled = showPilot;
+        }
 
         if (!GameManager.IsLocalAircraft(aircraft))
         {
