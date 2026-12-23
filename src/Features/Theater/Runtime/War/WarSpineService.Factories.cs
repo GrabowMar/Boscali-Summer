@@ -500,8 +500,6 @@ internal sealed partial class WarSpineService
                     for (int k = 0; k < oldIds.Length; k++)
                         if (liveUnitByPidScratch.ContainsKey(oldIds[k])) nextIds[w++] = oldIds[k];
                     g.UnitIds = nextIds;
-                    if (!liveUnitByPidScratch.ContainsKey(g.LeaderUnitId))
-                        g.LeaderUnitId = nextIds[0];
                 }
             }
 
