@@ -554,16 +554,17 @@ internal sealed class TurretWeaponController
     }
 
     /// <summary>
-    /// Server-side physics-rate weapon aiming, ballistic solver, SPAAG proximity-fuse assist, SAM radar-link watchdog,
-    /// and simultaneous/ripple firing for a possessed unit.
+    /// Physics-rate weapon aiming, ballistic solver, SPAAG proximity-fuse assist, SAM radar-link watchdog,
+    /// and simultaneous/ripple firing for a possessed unit. Only the machine that simulates the unit fires; a joined
+    /// pilot's machine runs it too, to aim its own copy of the turret and fill the sight.
     /// </summary>
-    public void TickServerFixed(uint unitId, in SurfaceControlInput input, float now, bool ballisticLeadAssist, bool autonomousPdEnabled)
+    public void TickFixed(uint unitId, in SurfaceControlInput input, float now, bool ballisticLeadAssist, bool autonomousPdEnabled)
     {
         if (!states.TryGetValue(unitId, out UnitCombatState st))
             return;
 
         Unit unit = st.Unit;
-        if (unit == null || unit.disabled || !unit.LocalSim)
+        if (unit == null || unit.disabled)
             return;
 
         if (input.SelectedGroupIndex != st.SelectedGroupIndex && input.SelectedGroupIndex >= -1 && input.SelectedGroupIndex < st.Groups.Count)
@@ -865,6 +866,8 @@ internal sealed class TurretWeaponController
         st.LastShotBlocked = allBlocked;
         st.LastBlockedDistance = allBlocked ? blockedDist : 0f;
 
+        if (!unit.LocalSim) return;
+
         // Fire scheduling via WeaponGroupPlanner (simultaneous guns OR 0.40s VLS/SAM ripple fire!)
         bool allowFire = input.FireHeld && !allBlocked && !isStowed;
         if (!allowFire)
@@ -1084,7 +1087,7 @@ internal sealed class TurretWeaponController
                 }
             }
         }
-        // Clients never run TickServerFixed, so the map marker is refreshed here too.
+        // Also here: TickFixed stops early with no weapon group selected.
         RefreshFireControlTarget(st);
         if (st.HasFireControlTarget)
         {

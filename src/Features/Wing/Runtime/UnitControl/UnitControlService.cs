@@ -706,20 +706,25 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     {
         if (!Available) return;
 
-        if (!GameAccess.IsServer())
-            return;
-
         float now = Time.timeSinceLevelLoad;
         float dt = Time.fixedDeltaTime;
         bool lead = settings == null || settings.BallisticLeadAssist.Value;
         bool pd = AutonomousPointDefenseEnabled;
+
+        if (!GameAccess.IsServer())
+        {
+            // A joined pilot: the host fires the unit; this aims their copy and works out lock, lead and range.
+            if (IsPossessingSurfaceUnit && localControlledUnit != null)
+                Weapons.TickFixed(localControlledId, in localInput, now, lead, pd);
+            return;
+        }
 
         // Server drives all possessed ships (local + remote MP leases)
         Ships.TickServerFixed(dt);
 
         // Server drives weapons/turrets for local host surface unit at 60Hz
         if (IsPossessingSurfaceUnit && localControlledUnit != null && localControlledUnit.LocalSim)
-            Weapons.TickServerFixed(localControlledId, in localInput, now, lead, pd);
+            Weapons.TickFixed(localControlledId, in localInput, now, lead, pd);
 
         // Server drives weapons/turrets for ALL remote MP leased units at full 60Hz FixedUpdate!
         if (serverRemoteInputs.Count > 0)
@@ -747,7 +752,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
                     stored.AimPoint = new Vec3(localAim.x, localAim.y, localAim.z);
                 }
 
-                Weapons.TickServerFixed(remoteId, in stored, now, lead, pd);
+                Weapons.TickFixed(remoteId, in stored, now, lead, pd);
             }
         }
     }
