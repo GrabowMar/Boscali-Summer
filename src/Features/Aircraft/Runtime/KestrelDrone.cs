@@ -665,7 +665,9 @@ internal sealed class KestrelDrone : MonoBehaviour
         Phase = (KestrelPhase)state.Phase;
         StationLeft = Mathf.Min(state.StationLeft, KestrelProfile.StationSeconds);
         Spotted = Mathf.Min(state.Spotted, KestrelProfile.SpotCap);
-        Lased = state.LasedId != 0 && UnitRegistry.TryGetUnit(new PersistentID { Id = state.LasedId }, out Unit unit) ? unit : null;
+        // Marked on this machine too: the game keeps its lase list per machine.
+        SetLased(state.LasedId != 0 && UnitRegistry.TryGetUnit(new PersistentID { Id = state.LasedId }, out Unit unit) &&
+            unit != null && !unit.disabled ? unit : null);
         ammoLeft = Mathf.Min(state.WaspAmmo, KestrelProfile.Rounds);
         orbitHold = (state.Flags & 1) != 0;
         weaponsFree = (state.Flags & 2) != 0;

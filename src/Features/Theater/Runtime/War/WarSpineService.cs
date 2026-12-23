@@ -475,6 +475,28 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         return result;
     }
 
+    /// <summary>Host: a notice for the joined players whose war side <paramref name="to"/> accepts.</summary>
+    internal static void NotifyPeers(Func<byte, bool> to, HudTone tone, string title, string detail = null, string channel = "theater")
+    {
+        if (Active != null && Active.net != null) Active.net.SendNotice(to, tone, title, detail, channel);
+    }
+
+    /// <summary>Host: a notice for one joined player, the pilot it is about.</summary>
+    internal static void NotifyPilot(Player pilot, HudTone tone, string title, string detail = null, string channel = "theater")
+    {
+        if (Active != null && Active.net != null) Active.net.SendNotice(pilot, tone, title, detail, channel);
+    }
+
+    internal void ApplyRemoteNotice(HudTone tone, string channel, string title, string detail)
+    {
+        if (string.IsNullOrEmpty(title)) return;
+        if (channel == "theater") WarState.RecordCausalFeedback(title, model.GameTime);
+        if (string.IsNullOrEmpty(detail)) detail = null;
+        if (HudBus.Bound) HudBus.Notice(channel, tone, title, detail);
+        else if (!Application.isBatchMode && SceneSingleton<AircraftActionsReport>.i != null)
+            SceneSingleton<AircraftActionsReport>.i.ReportText(detail == null ? title : title + " · " + detail, 5f);
+    }
+
     internal void ApplyRemoteOrderReply(bool accepted, string causalSentence)
     {
         if (GameAccess.IsServer() || string.IsNullOrEmpty(causalSentence)) return;
@@ -1483,6 +1505,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                         if (c.Money > 0) TreasuryCredit.Add(killerHq, c.Money);
                         if (killerPlayer != null && c.Xp > 0) killerPlayer.AddAllocation(c.Xp);
                         if (HudBus.Bound && c.Side == GetLocalSide()) HudBus.Notice("operations", HudTone.Ready, $"VIP Strike complete: {c.Title}", null);
+                        byte vipSide = c.Side;
+                        NotifyPeers(s => s == vipSide, HudTone.Ready, $"VIP Strike complete: {c.Title}", null, "operations");
                         if (newlyCompleted)
                             WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
                     }
@@ -1536,8 +1560,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             zoneKillPenalties[z.Id] = (MathF.Min(0.45f, prevPen + delta), model.GameTime + 45f);
             model.UpdateZoneMetrics(z.Id, MathF.Max(0.05f, z.Strength - delta), z.Supply);
             if (float.IsFinite(vpos.x) && float.IsFinite(vpos.z)) model.EmitBattleFlare(vpos.x, vpos.z, z.Id, killerSide, 20f);
-            if (HudBus.Bound && killerSide == GetLocalSide()) HudBus.Notice("theater", HudTone.Ready,
-                attackingHere ? $"Enemy at {z.Name} weakened. Our attack is on it!" : $"Enemy at {z.Name} weakened.", null);
+            string weakened = attackingHere ? $"Enemy at {z.Name} weakened. Our attack is on it!" : $"Enemy at {z.Name} weakened.";
+            if (HudBus.Bound && killerSide == GetLocalSide()) HudBus.Notice("theater", HudTone.Ready, weakened, null);
+            NotifyPeers(s => s == killerSide, HudTone.Ready, weakened);
         }
         for (int i = 0; i < model.Contracts.Count; i++)
         {
@@ -1565,6 +1590,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (killerPlayer != null && c.Xp > 0) killerPlayer.AddAllocation(c.Xp);
         WarState.NotifyContractCompleted(c.Side, killerPlayer != null ? PlayerIdentity.Of(killerPlayer) : c.AcceptedByPlayerId, c.Kind);
         if (HudBus.Bound && c.Side == GetLocalSide()) HudBus.Notice("operations", HudTone.Ready, $"Contract complete: {c.Title}", null);
+        byte side = c.Side;
+        NotifyPeers(s => s == side, HudTone.Ready, $"Contract complete: {c.Title}", null, "operations");
         model.MarkDirty();
     }
 
@@ -1579,8 +1606,12 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
                 model.UpsertContract(c); // back on the board for the few seconds a finished contract shows
                 PayAcceptedContract(c);
             }
-            else if (HudBus.Bound && c.Side == GetLocalSide())
-                HudBus.Notice("operations", HudTone.Caution, $"Contract expired: {c.Title}", null);
+            else
+            {
+                byte side = c.Side;
+                if (HudBus.Bound && side == GetLocalSide()) HudBus.Notice("operations", HudTone.Caution, $"Contract expired: {c.Title}", null);
+                NotifyPeers(s => s == side, HudTone.Caution, $"Contract expired: {c.Title}", null, "operations");
+            }
         }
         model.LapsedContracts.Clear();
     }
@@ -2378,10 +2409,12 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         int hunts = model.Contracts.Count;
         WarTheaterRules.EmitOpsContract(model, side, zoneId, sourceLabel, x, z);
         // Said once for a new hunt: further missions from a zone already on the list are no news.
-        if (side != GetLocalSide() && model.Contracts.Count > hunts)
+        bool fresh = model.Contracts.Count > hunts;
+        string label = string.IsNullOrWhiteSpace(sourceLabel) ? "EW truck" : sourceLabel;
+        string notice = "Enemy " + label + " active" + (model.TryGetZone(zoneId, out Zone zone) && !string.IsNullOrEmpty(zone.Name) ? " near " + zone.Name : string.Empty);
+        if (fresh) NotifyPeers(s => s != 0 && s != side, HudTone.Caution, notice);
+        if (fresh && side != GetLocalSide())
         {
-            string label = string.IsNullOrWhiteSpace(sourceLabel) ? "EW truck" : sourceLabel;
-            string notice = "Enemy " + label + " active" + (model.TryGetZone(zoneId, out Zone zone) && !string.IsNullOrEmpty(zone.Name) ? " near " + zone.Name : string.Empty);
             WarState.RecordCausalFeedback(notice, model.GameTime);
             if (!Application.isBatchMode && HudBus.Bound && GetLocalSide() != 0) HudBus.Notice("theater", HudTone.Caution, notice, null);
         }
@@ -2390,6 +2423,7 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
 
     private void TellSide(byte side, string sentence)
     {
+        NotifyPeers(s => s == side, HudTone.Caution, sentence);
         if (side != GetLocalSide()) return;
         WarState.RecordCausalFeedback(sentence, model.GameTime);
         if (HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, sentence, null);
@@ -3036,11 +3070,8 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
             string holder = seat.HolderName; // releasing the seat clears it
             WarOrderResult released = commands.ReleaseSeat(side, seat.HolderPlayerId, true, generalAi);
             model.MarkDirty();
-            if (!released.Accepted || side != GetLocalSide()) continue;
             // Held fronts start moving again now, so say why.
-            string news = holder + " left the command seat. Our AI general resumes command.";
-            WarState.RecordCausalFeedback(news, model.GameTime);
-            if (HudBus.Bound) HudBus.Notice("theater", HudTone.Caution, news, null);
+            if (released.Accepted) TellSide(side, holder + " left the command seat. Our AI general resumes command.");
         }
     }
 

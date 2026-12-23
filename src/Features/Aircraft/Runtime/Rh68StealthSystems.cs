@@ -117,13 +117,6 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
             Rh68Control.Say("RH-68 EMCON: " + EmconLabel(mode));
     }
 
-    internal void ApplyRemoteEmcon(Rh68EmconMode mode)
-    {
-        if (state.EmconMode == mode) return; // the periodic resend must not undo the stock radar key
-        state.SetEmcon(mode);
-        ApplyRadarEmcon();
-    }
-
     internal void SetTfrNoe(bool on, bool announce = true)
     {
         if (state.TfrNoeEnabled == on) return;
@@ -132,8 +125,6 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
             Rh68Control.Say(on ? "NOE TERRAIN FOLLOW: 30M HOLD ON" : "NOE TERRAIN FOLLOW: OFF");
     }
 
-    internal void ApplyRemoteTfrNoe(bool on) => state.SetTfrNoe(on);
-
     internal void SetCcaLink(bool on, bool announce = true)
     {
         if (state.CcaAutonomousLink == on) return;
@@ -141,8 +132,6 @@ internal sealed class Rh68StealthSystems : MonoBehaviour
         if (announce && GameManager.IsLocalAircraft(aircraft))
             Rh68Control.Say(on ? "CCA MESH DATALINK: AUTONOMOUS SYNC ACTIVE" : "CCA MESH DATALINK: STANDBY");
     }
-
-    internal void ApplyRemoteCcaLink(bool on) => state.SetCcaLink(on);
 
     private void ApplyRadarEmcon()
     {

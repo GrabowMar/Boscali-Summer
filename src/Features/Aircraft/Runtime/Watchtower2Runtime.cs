@@ -361,6 +361,7 @@ internal sealed class Watchtower2Service : MonoBehaviour, ISceneService
         }
         States.Clear();
         Mirrors.Clear();
+        SensorLases.Reset();
         DeadKeys.Clear();
         ReleaseScratch.Clear();
         DesiredScratch.Clear();
@@ -672,6 +673,7 @@ internal sealed class Watchtower2Service : MonoBehaviour, ISceneService
                 }
             }
             WatchtowerNet.BroadcastState(ac, state.FacAutoPaint, state.ChannelCap, state.PublishedLasedIds);
+            SensorLases.Publish(ac.persistentID.Id, state.OwnedLased);
         }
     }
 
@@ -686,6 +688,7 @@ internal sealed class Watchtower2Service : MonoBehaviour, ISceneService
         }
         state.OwnedLased.Clear();
         state.PublishedLasedIds.Clear();
+        if (!ReferenceEquals(state.Aircraft, null)) SensorLases.Publish(state.Aircraft.persistentID.Id, null);
     }
 
     private static void RunIrst(Aircraft aircraft)

@@ -110,14 +110,56 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         return false;
     }
 
+    // A joined player has no hunt list; the host tells their machine which aircraft fly the aces.
+    private AceMark[] marks = Array.Empty<AceMark>();
+    private string markedCallsign;
+
+    internal void ApplyMarks(AceMarksMessage message)
+    {
+        marks = message.Marks ?? Array.Empty<AceMark>();
+        markedCallsign = message.Callsign;
+    }
+
+    internal AceMarksMessage MarksFor(Player player)
+    {
+        Career career = GetCareer(player);
+        var found = new List<AceMark>(8);
+        string callsign = null;
+        for (int i = hunts.Count - 1; i >= 0; i--)
+        {
+            Hunt hunt = hunts[i];
+            if (hunt.Aircraft == null || !Hostile(hunt.EnemyHq, player.HQ)) continue;
+            bool yours = career != null && hunt.Owner == career && hunt.Outcome == HuntOutcome.Hunting;
+            if (yours) callsign = hunt.Callsign;
+            foreach (Aircraft aircraft in hunt.Aircraft)
+                if (aircraft != null && !aircraft.disabled && found.Count < AceMarkNet.MaxMarks)
+                    found.Add(new AceMark { Identity = Identity(hunt), Aircraft = aircraft.persistentID.Id, HuntsYou = yours });
+        }
+        return new AceMarksMessage { Protocol = AceMarkNet.ProtocolVersion, Callsign = callsign, Marks = found.ToArray() };
+    }
+
+    private static string Identity(Hunt hunt) => (hunt.Symbol ?? string.Empty) + "|" + (hunt.Wing ?? string.Empty);
+
+    private static bool Marked(AceMark mark, out Aircraft aircraft)
+    {
+        aircraft = new PersistentID { Id = mark.Aircraft }.TryGetUnit(out Unit unit) ? unit as Aircraft : null;
+        return aircraft != null && !aircraft.disabled;
+    }
+
     public void CopyAceAircraft(List<KeyValuePair<string, Aircraft>> destination)
     {
         if (destination == null || !MissionProfile.AllowsModule("squad")) return;
+        if (!GameAccess.IsServer())
+        {
+            for (int i = 0; i < marks.Length; i++)
+                if (Marked(marks[i], out Aircraft marked)) destination.Add(new KeyValuePair<string, Aircraft>(marks[i].Identity, marked));
+            return;
+        }
         for (int i = 0; i < hunts.Count; i++)
         {
             Aircraft[] wing = hunts[i].Aircraft;
             if (wing == null) continue;
-            string identity = (hunts[i].Symbol ?? string.Empty) + "|" + (hunts[i].Wing ?? string.Empty);
+            string identity = Identity(hunts[i]);
             for (int j = 0; j < wing.Length; j++)
                 if (wing[j] != null && !wing[j].disabled) destination.Add(new KeyValuePair<string, Aircraft>(identity, wing[j]));
         }
@@ -126,7 +168,15 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
     public bool TryAce(out Aircraft ace, out string callsign)
     {
         ace = null; callsign = null;
-        if (!MissionProfile.AllowsModule("squad") || !GameAccess.IsServer() || !GameManager.GetLocalPlayer<Player>(out Player local) || local == null) return false;
+        if (!MissionProfile.AllowsModule("squad")) return false;
+        if (!GameAccess.IsServer())
+        {
+            for (int i = 0; i < marks.Length; i++)
+                if (marks[i].HuntsYou && Marked(marks[i], out ace)) { callsign = markedCallsign; return true; }
+            ace = null;
+            return false;
+        }
+        if (!GameManager.GetLocalPlayer<Player>(out Player local) || local == null) return false;
         for (int i = 0; i < hunts.Count; i++)
         {
             Hunt hunt = hunts[i];
@@ -858,6 +908,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
     {
         pilot = default; HuntActive = false; Heat = float.NaN; ActiveEnemyWingIndex = -1; ActiveHuntId = 0;
         enemies = Array.Empty<EnemyWingView>(); status = reason; LastChatter = string.Empty; AppliedRevision = 0;
+        marks = Array.Empty<AceMark>();
     }
 
     private static bool Survived(PersistentID id) { int s = WingSquad.SurvivorStatus(id); return s == 1 || s == 2; }

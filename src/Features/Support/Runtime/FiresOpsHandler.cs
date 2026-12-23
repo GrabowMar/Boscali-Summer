@@ -130,6 +130,19 @@ internal sealed class FiresOpsHandler : IOpsFamilyHandler
         return true;
     }
 
+    // A joined player's own sensors (cockpit scope, turrets) run on their machine, so their game needs the screen too.
+    internal void RememberScreen(FactionHQ emitter, GlobalPosition at, float radiusM, float seconds)
+    {
+        if (ops == null || GameAccess.IsServer()) return;
+        float now = WarState.GameTime;
+        smokeZones.RemoveAll(z => now >= z.UntilGameTime);
+        smokeZones.Add(new SmokeZoneEntry
+        {
+            EmitterSide = ops.SideOf(emitter), X = at.x, Z = at.z, RadiusSq = radiusM * radiusM,
+            FromGameTime = now, UntilGameTime = now + seconds,
+        });
+    }
+
     internal float GetEffectiveRadarRange(Radar radar, float baseRange) =>
         baseRange > 0f && IsInEnemySmoke(radar, null, out _) ? baseRange * 0.45f : baseRange;
 

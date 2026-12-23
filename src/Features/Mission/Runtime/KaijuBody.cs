@@ -113,6 +113,28 @@ internal sealed class KaijuBody : MonoBehaviour
     public bool Alive(int i) => Nodes[i] != null && !Nodes[i].disabled;
     public bool Dead(int i) => attached[i] && (Nodes[i] == null || Nodes[i].disabled);
 
+    public uint DestroyedMask
+    {
+        get
+        {
+            uint mask = 0;
+            for (int i = 0; i < Nodes.Length; i++)
+                if (popped[i] || Dead(i)) mask |= 1u << i;
+            return mask;
+        }
+    }
+
+    /// <summary>A joined player's copy: the spots already destroyed when it was built, without their explosions.</summary>
+    public void MarkDestroyed(uint mask)
+    {
+        for (int i = 0; i < Nodes.Length; i++)
+        {
+            if ((mask & (1u << i)) == 0) continue;
+            attached[i] = popped[i] = true;
+            if (blisters[i] != null) blisters[i].enabled = false;
+        }
+    }
+
     public static bool IsSelfHit(Unit target, PersistentID dealer) =>
         NodeIds.Count > 0 && target != null && NodeIds.Contains(dealer.Id) && NodeIds.Contains(target.persistentID.Id);
 
@@ -259,14 +281,18 @@ internal sealed class KaijuBody : MonoBehaviour
         foreach (Collider c in node.GetComponentsInChildren<Collider>(true))
         {
             if (c is SphereCollider sphere) sphere.radius = HitboxRadius(i);
+            if (popped[i]) c.enabled = false;
             own.Add(c);
         }
+        // The game does not sync unitName: each joined player's copy names its spot itself.
+        node.unitName = "KAIJU " + KaijuRig.Spots[i].Name;
+        if (UnitRegistry.TryGetPersistentUnit(node.persistentID, out PersistentUnit record)) record.unitName = node.unitName;
         node.transform.position = SpotWorld(i);
         if (i == KaijuRig.HeartIndex)
         {
             ClearHeartHide();
             UnitPart heart = nodeParts[i];
-            if (heart != null)
+            if (heart != null && !popped[i])
             {
                 foreach (GameObject hull in torso)
                 {

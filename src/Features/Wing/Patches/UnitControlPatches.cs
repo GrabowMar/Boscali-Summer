@@ -342,9 +342,11 @@ internal static class UnitControlUnitRegisterHitPatch
     private static void Postfix(Unit __instance, Unit hitUnit, Vector3 bulletVelocity)
     {
         UnitControlService svc = UnitControlService.Instance;
-        if (svc == null || !svc.IsPossessingSurfaceUnit || __instance == null || hitUnit == null) return;
+        if (svc == null || __instance == null || hitUnit == null) return;
         try
         {
+            svc.ForwardHit(__instance, hitUnit, bulletVelocity);
+            if (!svc.IsPossessingSurfaceUnit) return;
             Unit controlled = svc.ControlledUnit;
             if (controlled == null) return;
             if (__instance == controlled && hitUnit != controlled)

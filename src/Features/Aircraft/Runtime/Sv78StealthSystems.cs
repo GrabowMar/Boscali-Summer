@@ -122,8 +122,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
             Sv78Control.Say("SV-78 EMCON: " + EmconLabel(mode));
     }
 
-    internal void ApplyRemoteEmcon(Sv78EmconMode mode) => state.SetEmcon(mode);
-
     internal void SetQuietRotor(bool on, bool announce = true)
     {
         if (state.QuietRotorEnabled == on) return;
@@ -132,8 +130,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
             Sv78Control.Say(on ? "Q-ROTOR ACOUSTIC CANCELLATION: ENGAGED" : "Q-ROTOR: STANDARD RPM");
     }
 
-    internal void ApplyRemoteQuietRotor(bool on) => state.SetQuietRotor(on);
-
     internal void SetTfrNoe(bool on, bool announce = true)
     {
         if (state.TfrNoeEnabled == on) return;
@@ -141,8 +137,6 @@ internal sealed class Sv78StealthSystems : MonoBehaviour
         if (announce && GameManager.IsLocalAircraft(aircraft))
             Sv78Control.Say(on ? "DVEPS TFR: 35M NAP-OF-EARTH HOLD ON" : "DVEPS TFR: OFF");
     }
-
-    internal void ApplyRemoteTfrNoe(bool on) => state.SetTfrNoe(on);
 
     private void FixedUpdate()
     {

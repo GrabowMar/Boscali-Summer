@@ -96,7 +96,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public bool HasTurrets;
         public bool TurretAuto;
 
-        public bool HasJettisonStores, JettisonHostAllowed = true;
+        public bool HasJettisonStores;
         public int JettisonStoreCount;
         public bool HasSlingload, SlingloadDeployed;
         public string SlingloadState = "";

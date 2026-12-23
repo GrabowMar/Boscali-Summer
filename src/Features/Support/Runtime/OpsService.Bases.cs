@@ -1298,6 +1298,7 @@ internal sealed partial class OpsService
             NotifyOwner(b, HudTone.Warning, $"FOB at {zoneName} neutralized, all modules destroyed");
             byte otherSide = b.Side == 1 ? (byte)2 : (byte)1;
             Notify(otherSide, HudTone.Ready, $"Enemy FOB near {zoneName} neutralized");
+            TellJoined(otherSide, HudTone.Ready, $"Enemy FOB near {zoneName} neutralized", chime: false);
         }
         else if (m.Module == OpsModule.CommandPost && wasUp)
         {
@@ -1784,6 +1785,7 @@ internal sealed partial class OpsService
             string fullMsg = refunded > 0f ? $"{baseMsg} · {OpsEconomy.FormatOp(refunded)} refunded" : baseMsg;
             if (b.Side == WarState.LocalSide) BroadcastFeedback(b.Side, s.ZoneId, null, fullMsg, s.IsAi, HudTone.Caution);
             if (b.Owner != LocalOwner()) NotifyOwner(b, HudTone.Caution, fullMsg);
+            TellJoined(b.Side, HudTone.Caution, fullMsg, b.Owner);
             return;
         }
         s.PendingOpCost = 0f;
@@ -1795,6 +1797,7 @@ internal sealed partial class OpsService
         bool gaveAway = s.Def.Family == WarOpsFamily.Fires || s.Def.ActionId == WarOpsActionId.JamRadar;
         BroadcastFeedback(b.Side, s.ZoneId, OpsDefinitions.SiteLabel(site.Kind), sentence, s.IsAi, HudTone.Ready, gaveAway ? site : null);
         if (b.Owner != LocalOwner()) NotifyOwner(b, HudTone.Ready, sentence);
+        TellJoined(b.Side, HudTone.Ready, sentence, b.Owner);
         logger?.LogInfo($"[Support.Ops] Side {b.Side} FOB #{b.Id} {s.Def.Label} on {s.TargetName} from its firing point");
     }
 
@@ -2027,6 +2030,29 @@ internal sealed partial class OpsService
             perkScratch.TryGetValue(b.Owner, out uint have);
             perkScratch[b.Owner] = have | mask;
         }
+        PublishBenefits();
+    }
+
+    // A joined game builds the same table from the bases the host sent: their aircraft flies on it too.
+    private void RefreshRemoteBenefits()
+    {
+        perkScratch.Clear();
+        for (int i = 0; i < baseCache.Count; i++)
+        {
+            OpsBaseWire b = baseCache[i];
+            if (b.Owner == PlayerIdentity.None || b.Moving) continue;
+            uint mask = 0u;
+            for (int k = 0; k < b.Modules.Length; k++)
+                if (b.Modules[k].State == ModuleStanding) mask |= OpsSkillPerks.Grants((OpsModule)b.Modules[k].Module);
+            if (mask == 0u) continue;
+            perkScratch.TryGetValue(b.Owner, out uint have);
+            perkScratch[b.Owner] = have | mask;
+        }
+        PublishBenefits();
+    }
+
+    private void PublishBenefits()
+    {
         bool changed = perkScratch.Count != perkMasks.Count;
         if (!changed)
         {

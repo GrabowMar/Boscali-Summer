@@ -59,6 +59,10 @@ internal sealed class SquadNet : MonoBehaviour
         if (hub != null) hub.ClientAuthenticated += OnClientAuthenticated;
         ctx.AddNetMessage<SquadQuery>(WriteQuery, ReadQuery, onServer: ReceiveQuery);
         ctx.AddNetMessage<SquadSnapshot>(WriteSnapshot, ReadSnapshot, onClient: ReceiveSnapshot);
+        ctx.AddNetMessage<AceMarksMessage>(AceMarkNet.Write, AceMarkNet.Read, onClient: (_, m) =>
+        {
+            if (!GameAccess.IsServer() && m.Protocol == AceMarkNet.ProtocolVersion) manager.ApplyMarks(m);
+        });
     }
 
     internal void ResetScene() { ResetClient(); nextReply.Clear(); }
@@ -130,6 +134,7 @@ internal sealed class SquadNet : MonoBehaviour
         snapshot.Scene = query.Scene; snapshot.Token = query.Token;
         if (NetHub.Live != null) NetHub.Live.SendTo(sender, snapshot);
         else sender.Send(snapshot);
+        if (NetHub.Live != null) NetHub.Live.SendTo(sender, manager.MarksFor(player));
     }
 
     private void ReceiveSnapshot(INetworkPlayer sender, SquadSnapshot snapshot)

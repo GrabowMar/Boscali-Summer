@@ -405,6 +405,21 @@ internal sealed class TurretWeaponController
         return false;
     }
 
+    /// <summary>The unit's own radar as a wire byte: 0 none, 1 standby, 2 active.</summary>
+    internal byte RadarState(uint unitId)
+    {
+        Radar onboard = states.TryGetValue(unitId, out UnitCombatState st) && st.Unit != null ? GetCachedOnboardRadar(st) : null;
+        return onboard == null ? (byte)0 : onboard.activated ? (byte)2 : (byte)1;
+    }
+
+    // The game syncs radar on/off for aircraft only, so a joined pilot's copy takes the host's word.
+    internal void SetRadarState(uint unitId, byte state)
+    {
+        if (state == 0 || !states.TryGetValue(unitId, out UnitCombatState st) || st.Unit == null) return;
+        Radar onboard = GetCachedOnboardRadar(st);
+        if (onboard != null) onboard.activated = state == 2;
+    }
+
     public bool TryTriggerCountermeasures(uint unitId, float now, out string statusMessage)
     {
         statusMessage = string.Empty;
@@ -554,16 +569,17 @@ internal sealed class TurretWeaponController
     }
 
     /// <summary>
-    /// Server-side physics-rate weapon aiming, ballistic solver, SPAAG proximity-fuse assist, SAM radar-link watchdog,
-    /// and simultaneous/ripple firing for a possessed unit.
+    /// Physics-rate weapon aiming, ballistic solver, SPAAG proximity-fuse assist, SAM radar-link watchdog,
+    /// and simultaneous/ripple firing for a possessed unit. Only the machine that simulates the unit fires; a joined
+    /// pilot's machine runs it too, to aim its own copy of the turret and fill the sight.
     /// </summary>
-    public void TickServerFixed(uint unitId, in SurfaceControlInput input, float now, bool ballisticLeadAssist, bool autonomousPdEnabled)
+    public void TickFixed(uint unitId, in SurfaceControlInput input, float now, bool ballisticLeadAssist, bool autonomousPdEnabled)
     {
         if (!states.TryGetValue(unitId, out UnitCombatState st))
             return;
 
         Unit unit = st.Unit;
-        if (unit == null || unit.disabled || !unit.LocalSim)
+        if (unit == null || unit.disabled)
             return;
 
         if (input.SelectedGroupIndex != st.SelectedGroupIndex && input.SelectedGroupIndex >= -1 && input.SelectedGroupIndex < st.Groups.Count)
@@ -572,7 +588,8 @@ internal sealed class TurretWeaponController
         st.UnselectedStance = input.TurretStance;
 
         // Periodic SAM 300m radar-link watchdog
-        if (now - st.LastRadarLinkCheckTime >= 3.0f)
+        // Only where the unit is simulated: the search clears a turret's own detectors.
+        if (unit.LocalSim && now - st.LastRadarLinkCheckTime >= 3.0f)
         {
             st.LastRadarLinkCheckTime = now;
             if (unit.radar == null && GameRefs.UnitControlRefs.TurretSearchForRadar != null)
@@ -865,6 +882,8 @@ internal sealed class TurretWeaponController
         st.LastShotBlocked = allBlocked;
         st.LastBlockedDistance = allBlocked ? blockedDist : 0f;
 
+        if (!unit.LocalSim) return;
+
         // Fire scheduling via WeaponGroupPlanner (simultaneous guns OR 0.40s VLS/SAM ripple fire!)
         bool allowFire = input.FireHeld && !allBlocked && !isStowed;
         if (!allowFire)
@@ -1084,7 +1103,7 @@ internal sealed class TurretWeaponController
                 }
             }
         }
-        // Clients never run TickServerFixed, so the map marker is refreshed here too.
+        // Also here: TickFixed stops early with no weapon group selected.
         RefreshFireControlTarget(st);
         if (st.HasFireControlTarget)
         {

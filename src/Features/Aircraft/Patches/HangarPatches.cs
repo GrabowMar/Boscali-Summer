@@ -104,7 +104,11 @@ internal static class TuningSpawnPatch
         {
             if (aircraft == null || !aircraft.LocalSim || !AircraftTuning.Allowed) return;
             IReadOnlyList<string> parts = AircraftTuning.Equipped(aircraft.definition);
-            if (parts.Count > 0) AircraftTuning.Apply(aircraft, parts);
+            if (parts.Count > 0)
+            {
+                AircraftTuning.Apply(aircraft, parts);
+                TuningNet.Report(aircraft, parts);
+            }
             if (AoaLimiterController.Live != null) AoaLimiterController.Live.OnAircraftSpawned(aircraft);
         }
         catch (Exception e) { PatchGuard.Report("Tuning.Spawn", e); }

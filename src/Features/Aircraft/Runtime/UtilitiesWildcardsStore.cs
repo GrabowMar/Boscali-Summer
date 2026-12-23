@@ -708,6 +708,12 @@ internal sealed class AlbatrossTankUnit : DetachedPartPod
         if (jettisoned || carrier == null || !IsAttached()) return;
         jettisoned = true;
         ammo = 0;
+        // The game sends no launch for this store: the pilot's drop goes to the host, and the host passes it on.
+        if (station != null)
+        {
+            if (carrier.IsServer) carrier.RpcLaunchMissile(station.Number, target, aimpoint);
+            else if (carrier.LocalSim && carrier.HasAuthority) carrier.CmdLaunchMissile(station.Number, target, aimpoint);
+        }
         ReleaseFuelMass();
         if (hardpoint != null && !emptyMassRemoved)
         {
@@ -719,22 +725,22 @@ internal sealed class AlbatrossTankUnit : DetachedPartPod
 
         Vector3 releaseVel = inheritedVelocity - transform.up * 4.5f;
         Vector3 releasePos = transform.position - transform.up * 0.55f;
-        if (GameAccess.IsServer() && UtilitiesWildcardsStore.DropTankCasing != null && NetworkSceneSingleton<Spawner>.i != null)
+        // The host spawns the casing everyone sees; debris is only for a game that has none.
+        if (UtilitiesWildcardsStore.DropTankCasing != null && NetworkSceneSingleton<Spawner>.i != null)
         {
-            NetworkSceneSingleton<Spawner>.i.SpawnMissile(
-                UtilitiesWildcardsStore.DropTankCasing,
-                releasePos,
-                transform.rotation,
-                releaseVel,
-                null,
-                owner);
+            if (GameAccess.IsServer())
+                NetworkSceneSingleton<Spawner>.i.SpawnMissile(
+                    UtilitiesWildcardsStore.DropTankCasing,
+                    releasePos,
+                    transform.rotation,
+                    releaseVel,
+                    null,
+                    owner);
         }
         else if (!Application.isBatchMode)
         {
             SpawnLocalDebris(releaseVel);
         }
-
-        if (station != null) station.Ammo = Mathf.Max(0, station.Ammo - 1);
     }
 
     public override void Rearm(int ammoToRearm, WeaponStation station)

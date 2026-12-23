@@ -619,8 +619,26 @@ internal sealed class Sv78DoorAndHoistOps : MonoBehaviour
             Sv78Control.Say(deploy ? "DUAL HOIST AND FAST-ROPE BARS DEPLOYING" : "RESCUE HOISTS STOWING");
     }
 
-    internal void ApplyRemoteDoors(bool open) => DoorsRequested = open;
-    internal void ApplyRemoteHoist(bool deploy) => HoistRequested = deploy;
+    // The host's answer. It decides refusals and auto-stows, so the joined pilot is told here.
+    internal void ApplyRemoteDoors(bool open)
+    {
+        if (DoorsRequested == open) return;
+        DoorsRequested = open;
+        if (GameManager.IsLocalAircraft(aircraft))
+            Sv78Control.Say(open ? "DEPRESSURIZING. PLUG DOORS SLIDING OPEN" :
+                !Sv78OpsSafety.ShouldAutoCloseSideDoors(aircraft.speed, CabinIntact) ? "PLUG DOORS SEALED AND PRESSURIZED" :
+                CabinIntact ? "PLUG DOORS AUTO-SEALED ABOVE 128 KT" : "PLUG DOORS AUTO-SEALED. CABIN DAMAGED");
+    }
+
+    internal void ApplyRemoteHoist(bool deploy)
+    {
+        if (HoistRequested == deploy) return;
+        HoistRequested = deploy;
+        if (GameManager.IsLocalAircraft(aircraft))
+            Sv78Control.Say(deploy ? "DUAL HOIST AND FAST-ROPE BARS DEPLOYING" :
+                !Sv78OpsSafety.ShouldAutoStowHoist(aircraft.speed, CabinIntact) ? "RESCUE HOISTS STOWING" :
+                CabinIntact ? "HOISTS AUTO-STOWED. SPEED LIMIT" : "HOISTS AUTO-STOWED. CABIN DAMAGED");
+    }
 
     internal void EnsureDoorsOpenForInsertion()
     {

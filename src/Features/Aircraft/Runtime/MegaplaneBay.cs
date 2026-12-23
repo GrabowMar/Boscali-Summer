@@ -207,6 +207,8 @@ internal static class MegaplaneBayTemplate
     internal sealed class MegaplaneBay : MonoBehaviour
     {
         [SerializeField] internal string FighterKey;
+        /// <summary>A joined carrier pilot's fighter fit; null uses the host's own choice.</summary>
+        internal MegaplaneFighterKit? AskedKit;
         private const float DoorOpen = 100f;
         private const float DoorRate = 35f, ArmRate = 22f;
         private const float DeckHoldTime = 1.25f, LaunchWait = 20f;
@@ -707,7 +709,7 @@ internal static class MegaplaneBayTemplate
                 SetSlot(i, 0);
                 return;
             }
-            Loadout loadout = SelectFighterLoadout(def, carrier.NetworkHQ, out float fuel);
+            Loadout loadout = SelectFighterLoadout(def, carrier.NetworkHQ, AskedKit ?? MegaplanePresets.CurrentFighterKit, out float fuel);
             LiveryKey livery = SelectFighterLivery(def, carrier.NetworkHQ);
             Aircraft fighter = spawner.SpawnAircraft(null, def.unitPrefab, loadout, fuel, livery, position.ToGlobalPosition(), rotation,
                 DeckVelocity(position) - up * 7f, null, carrier.NetworkHQ, null, 0.85f, 0.85f);
@@ -729,10 +731,9 @@ internal static class MegaplaneBayTemplate
 
         // Courier-inspired parasite fighter loadout selection: honours the Carrier Groza's selected Fighter Fit
         // (Standard / CAP / Strike) and falls back cleanly to hardpoint defaults when a fighter lacks StandardLoadouts.
-        private static Loadout SelectFighterLoadout(AircraftDefinition def, FactionHQ hq, out float fuel)
+        private static Loadout SelectFighterLoadout(AircraftDefinition def, FactionHQ hq, MegaplaneFighterKit kit, out float fuel)
         {
             fuel = 1f;
-            MegaplaneFighterKit kit = MegaplanePresets.CurrentFighterKit;
             StandardLoadout[] options = def.aircraftParameters != null ? def.aircraftParameters.StandardLoadouts : null;
             if (options != null && options.Length > 0)
             {

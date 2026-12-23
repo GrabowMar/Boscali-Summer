@@ -134,7 +134,8 @@ internal static class KaijuPrefabPatch
 
     private static void Postfix()
     {
-        if (KaijuDirector.Instance == null || !KaijuDirector.Instance.IsActive) return;
+        // Always: a joining player only learns the host's event settings after the nodes have been spawned for them.
+        if (KaijuDirector.Instance == null) return;
         try { KaijuAssets.EnsureRegistered(force: true); }
         catch (Exception e) { PatchGuard.Report("Kaiju.RegisterPrefabs", e); }
     }

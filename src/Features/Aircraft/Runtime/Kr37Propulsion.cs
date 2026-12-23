@@ -162,6 +162,23 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         CacheBearingRest(seg1Bearings, seg1Rest);
         CacheBearingRest(seg2Bearings, seg2Rest);
         CacheBearingRest(seg3Bearings, seg3Rest);
+        if (aircraft != null) aircraft.onSpawnedInPosition += ClearTheShelter;
+    }
+
+    /// <summary>How far past a small shelter's exit this long airframe starts.</summary>
+    internal const float ShelterApronM = 42f;
+
+    internal static bool IsShelter(Hangar hangar) =>
+        hangar != null && hangar.name.StartsWith("shelter", StringComparison.OrdinalIgnoreCase);
+
+    // The game puts a joined pilot's aircraft back at the hangar's own spawn point, undoing the host's apron start.
+    private void ClearTheShelter()
+    {
+        if (GameAccess.IsServer() || !IsShelter(aircraft.NetworkspawningHangar) || aircraft.rb == null) return;
+        Vector3 at = transform.position + Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized * ShelterApronM;
+        transform.position = at;
+        aircraft.rb.position = at;
+        aircraft.rb.MovePosition(at);
     }
 
     private void Start()
@@ -489,8 +506,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
 
         StabilizeVtolAttitude(inputs, swivelPos, out float effPitch, out float effRoll, out float effYaw);
         ApplyLiftFans(effPitch, doorPos, swivelPos);
-        if (aircraft.LocalSim) ApplyRcsThrusters(effPitch, effRoll, effYaw, swivelPos);
-        else hasRcsActive = false;
+        ApplyRcsThrusters(effPitch, effRoll, effYaw, swivelPos);
     }
 
     private void StabilizeVtolAttitude(ControlInputs inputs, float swivelAmount, out float effPitch, out float effRoll, out float effYaw)
@@ -749,6 +765,7 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         lastRcsRoll = rollCmd;
         lastRcsYaw = yawCmd;
         hasRcsActive = scale > 0.02f;
+        if (!aircraft.LocalSim) return; // another player's copy only shows the puffs; its owner flies it
         // The wing pair pushes in opposite directions so roll corrections don't add vertical lift.
         ApplyBidirectionalRcs(0, -pitchCmd * 22000f * scale);
         ApplyBidirectionalRcs(1, rollCmd * 16000f * scale);

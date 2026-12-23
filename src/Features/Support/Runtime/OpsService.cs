@@ -274,6 +274,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         baseCache.Clear();
         baseViews.Clear();
         baseViewsRevision = -1;
+        RefreshRemoteBenefits();
         SupportFrontState.SyncOpsWithoutFob(false);
         SupportFrontState.ClearAimPreview();
         opsRevision++;
@@ -298,6 +299,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         baseViewsRevision = -1;
         baseCache.Clear();
         if (bases != null) baseCache.AddRange(bases);
+        RefreshRemoteBenefits();
         viewCache.Clear();
         if (sites != null)
         {
@@ -553,14 +555,16 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             if (r.Alive && r.Kind != WarOpsSiteKind.Satellite) // both ends work an orbit out for themselves
                 hash = HashCode.Combine(hash, r.Id, (int)(r.X / 100f), (int)(r.Z / 100f), (int)(r.Health01 * 20f));
         }
-        if (serverBases.Count > 0)
-            foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
-            {
-                byte side = SideOf(hq);
-                if (side == 0) continue;
-                for (int i = 0; i < serverBases.Count; i++)
-                    if (serverBases[i].Side != side && IsTrackedBy(hq, serverBases[i])) hash = HashCode.Combine(hash, side, serverBases[i].Id);
-            }
+        foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+        {
+            byte side = SideOf(hq);
+            if (side == 0) continue;
+            // A player taking this side may find a ledger that has not moved, so nothing else would send it.
+            for (int i = 0; hq.factionPlayers != null && i < hq.factionPlayers.Count; i++)
+                hash = HashCode.Combine(hash, side, PlayerIdentity.Of(hq.factionPlayers[i].Player));
+            for (int i = 0; i < serverBases.Count; i++)
+                if (serverBases[i].Side != side && IsTrackedBy(hq, serverBases[i])) hash = HashCode.Combine(hash, side, serverBases[i].Id);
+        }
         if (hash == pictureHash) return false;
         pictureHash = hash;
         return true;
@@ -693,7 +697,10 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             if (!Application.isBatchMode) ChatterBus.Chime();
             if (HudBus.Bound) HudBus.Notice("support", hostile ? HudTone.Ready : HudTone.Warning, shown, null);
         }
-        if ((hadAction || removed > 0) && ss.Base != null && ss.Base.Owner != LocalOwner()) NotifyOwner(ss.Base, HudTone.Warning, msg); // the loss itself they know
+        bool tellOwner = (hadAction || removed > 0) && ss.Base != null; // the loss itself they know
+        if (tellOwner && ss.Base.Owner != LocalOwner()) NotifyOwner(ss.Base, HudTone.Warning, msg);
+        byte lost = rec.Side;
+        TellJoined(s => s == lost || hadAction || removed > 0, HudTone.Warning, msg, tellOwner ? ss.Base.Owner : PlayerIdentity.None);
         logger?.LogInfo("[Support.Ops] " + msg);
     }
 
@@ -1011,6 +1018,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
                 if (net != null) net.BroadcastSnapshots();
                 // The other sides hear of it when it opens fire, not when the truck leaves.
                 if (side == WarState.LocalSide) BroadcastFeedback(side, rZoneId, null, rolled.CausalSentence, isAi, HudTone.Info);
+                TellJoined(side, HudTone.Info, rolled.CausalSentence, owner);
             }
             else if (isAi && restRefused) RestRefusedSite(site, gameTime);
             return rolled;
@@ -1086,6 +1094,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         if (net != null) net.BroadcastSnapshots();
 
         BroadcastFeedback(side, rZoneId, OpsDefinitions.SiteLabel(site.Kind), sentence, isAi, HudTone.Ready);
+        TellJoined(side, HudTone.Ready, sentence, owner);
         logger?.LogInfo($"[Support.Ops] Side {side} {def.Label} on {targetName} (site #{site.Id})");
         return new WarOpsResult(true, sentence);
     }
@@ -1105,6 +1114,18 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
             Label = ctx.Def.EffectTag,
         });
     }
+
+    /// <summary>
+    /// Host: a report for the joined players of the sides <paramref name="to"/> picks. The host's own HUD is written by the
+    /// caller, and <paramref name="told"/> has the line already (their own answer, or their FOB's).
+    /// </summary>
+    internal void TellJoined(Func<byte, bool> to, HudTone tone, string sentence, ulong told = PlayerIdentity.None, bool chime = true)
+    {
+        if (net != null) net.SendSideNotice(to, tone, sentence, told, chime);
+    }
+
+    internal void TellJoined(byte side, HudTone tone, string sentence, ulong told = PlayerIdentity.None, bool chime = true) =>
+        TellJoined(s => s == side, tone, sentence, told, chime);
 
     internal void BroadcastFeedback(
         byte emitterSide, int targetZoneId, string contractSourceLabel, string sentence, bool isAi, HudTone tone = HudTone.Ready,

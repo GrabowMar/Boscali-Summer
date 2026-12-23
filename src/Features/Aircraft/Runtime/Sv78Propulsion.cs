@@ -358,6 +358,10 @@ internal sealed class Sv78Propulsion : MonoBehaviour
             hoverTiltTarget = Sv78AutoModeScheduler.AiHoverTiltDeg(aircraft.radarAlt < HoverAlt, inputs.throttle);
         if (targetPhase == Sv78StopFoldPhase.VtolHover && aircraft.IsAutoHoverEnabled() && aircraft.speed > 4f && aircraft.radarAlt > 2f)
             hoverTiltTarget = Mathf.Max(hoverTiltTarget, Mathf.Lerp(Sv78StopFoldState.HoverTiltDeg, BrakeSwivelLimit, Mathf.InverseLerp(4f, 32f, aircraft.speed)));
+        // Another player's tilt comes in with their synced inputs; past 90 degrees, with the swivel-limit message.
+        if (!aircraft.LocalSim && inputs != null)
+            hoverTiltTarget = remoteSwivelLimit > CruiseSwivelLimit + .5f ? remoteSwivelLimit :
+                CruiseSwivelLimit * (1f - Mathf.Clamp01(inputs.customAxis1));
 
         float transitionFloorDeg = ComputeTransitionTiltFloorDeg(forwardSpeed);
         bool quietHover = stealth != null && stealth.QuietRotor;
@@ -381,7 +385,7 @@ internal sealed class Sv78Propulsion : MonoBehaviour
 
         propulsion.swivelLimit = Mathf.Max(CruiseSwivelLimit, stopFold.TiltDeg);
         propulsion.angle = stopFold.TiltDeg;
-        if (inputs != null)
+        if (inputs != null && aircraft.LocalSim)
             inputs.customAxis1 = 1f - Mathf.Clamp01(stopFold.TiltDeg / Mathf.Max(1f, propulsion.swivelLimit));
 
         if (local) SyncSwivelLimit(propulsion.swivelLimit);

@@ -1,3 +1,4 @@
+using BoscaliSummer.Features.Theater.Runtime.War;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -18,6 +19,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     public static AirAssaultController Instance { get; private set; }
     public bool Available => MissionProfile.AllowsModule("urban-combat");
     public event Action<int, float, float, int> Landed;
+    /// <summary>Host: a squad is back aboard this aircraft.</summary>
+    internal event Action<Aircraft, int> ExfilCompleted;
     public bool TryRooftop(float x, float z, out int shellId, out float roofX, out float roofZ)
     {
         shellId = 0; roofX = roofZ = 0f;
@@ -151,6 +154,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     {
         ResetForScene();
         Landed = null;
+        ExfilCompleted = null;
         urban = null;
         if (ReferenceEquals(Instance, this)) Instance = null;
     }
@@ -1031,11 +1035,11 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             if (garrisons.TryDeployEncampment(point, owner, airbase, troopCount, minTier))
             {
                 Landed?.Invoke(owner.GetInstanceID(), landing.x, landing.z, 0);
-                NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", "BEACHHEAD ESTABLISHED");
+                NotifyResolved(launcher, HudTone.Info, "PARATROOPERS DOWN", "BEACHHEAD ESTABLISHED");
                 return;
             }
             Plugin.Logger.LogInfo($"[Paratroopers] Stick of {troopCount} came down at sea near ({point.x:0}, {point.z:0}); no position established.");
-            NotifyDropOutcome(launcher, HudTone.Warning, "PARATROOPERS LOST", "WATER LANDING");
+            NotifyResolved(launcher, HudTone.Warning, "PARATROOPERS LOST", "WATER LANDING");
             return;
         }
 
@@ -1046,7 +1050,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (garrisons.TryFindEnemyStrongpointNear(hit.point, 90f, owner, out GameObject enemyShell) &&
             garrisons.TryStartBreach(enemyShell, owner, troopCount))
         {
-            NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", "ASSAULTING ENEMY STRONGPOINT");
+            NotifyResolved(launcher, HudTone.Info, "PARATROOPERS DOWN", "ASSAULTING ENEMY STRONGPOINT");
             return;
         }
 
@@ -1054,20 +1058,27 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         {
             bool second = troopCount >= 12 && garrisons.TryOccupyNearbyBuilding(hit.point, 80f, owner);
             Plugin.Logger.LogInfo($"[AIR ASSAULT] Paratrooper squad ({troopCount} troops) secured and fortified building: {building.name}!");
-            NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", second ? "TWO ROOFTOPS FORTIFIED" : "ROOFTOP FORTIFIED");
+            NotifyResolved(launcher, HudTone.Info, "PARATROOPERS DOWN", second ? "TWO ROOFTOPS FORTIFIED" : "ROOFTOP FORTIFIED");
             return;
         }
 
         if (garrisons.TryDeployEncampment(hit.point, owner, airbase, troopCount, minTier))
         {
             Plugin.Logger.LogInfo($"[AIR ASSAULT] Paratroopers ({troopCount} troops) established combat encampment at ({hit.point.x:0}, {hit.point.z:0})!");
-            NotifyDropOutcome(launcher, HudTone.Info, "PARATROOPERS DOWN", "OUTPOST ESTABLISHED");
+            NotifyResolved(launcher, HudTone.Info, "PARATROOPERS DOWN", "OUTPOST ESTABLISHED");
         }
         else
         {
             Plugin.Logger.LogInfo($"[AIR ASSAULT] Paratroopers ({troopCount} troops) landed at ({hit.point.x:0}, {hit.point.z:0}) but found no position to hold.");
-            NotifyDropOutcome(launcher, HudTone.Caution, "PARATROOPERS DOWN", "NO POSITION AVAILABLE");
+            NotifyResolved(launcher, HudTone.Caution, "PARATROOPERS DOWN", "NO POSITION AVAILABLE");
         }
+    }
+
+    /// <summary>A result only the host reaches: a joined pilot gets it from the host.</summary>
+    private static void NotifyResolved(Aircraft launcher, HudTone tone, string title, string detail)
+    {
+        if (launcher != null) WarSpineService.NotifyPilot(launcher.Player, tone, title, detail, "urban.airborne");
+        NotifyDropOutcome(launcher, tone, title, detail);
     }
 
     private static void NotifyDropOutcome(Aircraft launcher, HudTone tone, string title, string detail)
@@ -1227,7 +1238,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         }
         if (!found)
         {
-            NotifyDropOutcome(aircraft, HudTone.Caution, "NO EXFIL SQUAD BELOW", $"NONE WITHIN {ExfilRadius:0}M");
+            NotifyResolved(aircraft, HudTone.Caution, "NO EXFIL SQUAD BELOW", $"NONE WITHIN {ExfilRadius:0}M");
             Plugin.Logger.LogInfo($"[Air Assault] Exfil: no friendly squad position within {ExfilRadius:0} m below {aircraft.name}.");
             return false;
         }
@@ -1265,13 +1276,13 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
     {
         if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != owner || bench == null)
         {
-            NotifyDropOutcome(aircraft, HudTone.Warning, "EXFIL ABORTED", "AIRCRAFT LOST OR SWITCHED SIDES");
+            NotifyResolved(aircraft, HudTone.Warning, "EXFIL ABORTED", "AIRCRAFT LOST OR SWITCHED SIDES");
             return;
         }
         Vector3 siteLocal = siteGlobal.ToLocalPosition();
         if (!WithinTether(aircraft, siteLocal, ExfilRadius + 25f))
         {
-            NotifyDropOutcome(aircraft, HudTone.Warning, "EXFIL ABORTED", "LEFT HOVER ZONE");
+            NotifyResolved(aircraft, HudTone.Warning, "EXFIL ABORTED", "LEFT HOVER ZONE");
             return;
         }
         int missing = TroopDeploymentMath.DefaultSquadSize - bench.ammo;
@@ -1281,12 +1292,16 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             released = ZoneGarrisonManager.Instance.TryReleaseOccupation(siteLocal, ExfilRadius, owner, out _);
         if (!released)
         {
-            NotifyDropOutcome(aircraft, HudTone.Warning, "EXFIL ABORTED", "SQUAD LOST ON GROUND");
+            NotifyResolved(aircraft, HudTone.Warning, "EXFIL ABORTED", "SQUAD LOST ON GROUND");
             return;
         }
         int add = Mathf.Min(missing, count);
-        if (add > 0) RefillTroops(aircraft, bench, add);
-        NotifyDropOutcome(aircraft, HudTone.Info, "EXFIL COMPLETE", $"+{add} INFANTRY ABOARD");
+        if (add > 0)
+        {
+            RefillTroops(aircraft, bench, add);
+            ExfilCompleted?.Invoke(aircraft, add);
+        }
+        NotifyResolved(aircraft, HudTone.Info, "EXFIL COMPLETE", $"+{add} INFANTRY ABOARD");
     }
 
     private static bool WithinTether(Aircraft aircraft, Vector3 anchorLocal, float maxHorizontal)
@@ -1311,14 +1326,14 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         {
             // The squad never let go of the ropes, so it is still aboard.
             if (troops != null && troops.IsAttached()) RefillTroops(aircraft, troops, dropCount);
-            NotifyDropOutcome(aircraft, HudTone.Warning, "FAST-ROPE ABORTED", "HELICOPTER LEFT HOVER ZONE");
+            NotifyResolved(aircraft, HudTone.Warning, "FAST-ROPE ABORTED", "HELICOPTER LEFT HOVER ZONE");
             Plugin.Logger.LogInfo("[AIR ASSAULT] Fast-rope insertion aborted: helicopter departed hover zone.");
             return;
         }
         if (landingShellId != 0 && (shell == null || !shell.activeInHierarchy ||
             shell.GetComponentInParent<Building>() is Building building && building.disabled))
         {
-            NotifyDropOutcome(aircraft, HudTone.Warning, "FAST-ROPE LOST", "TARGET BUILDING COLLAPSED");
+            NotifyResolved(aircraft, HudTone.Warning, "FAST-ROPE LOST", "TARGET BUILDING COLLAPSED");
             Plugin.Logger.LogInfo("[AIR ASSAULT] Fast-rope insertion lost: the target building fell during the descent.");
             return;
         }
@@ -1330,20 +1345,20 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (garrisons != null && garrisons.TryFindEnemyStrongpointNear(landingLocal, 90f, owner, out GameObject enemyShell) &&
             garrisons.TryStartBreach(enemyShell, owner, TroopDeploymentMath.DefaultSquadSize))
         {
-            NotifyDropOutcome(aircraft, HudTone.Info, "IBIS ASSAULT", "BREACHING ENEMY STRONGPOINT");
+            NotifyResolved(aircraft, HudTone.Info, "IBIS ASSAULT", "BREACHING ENEMY STRONGPOINT");
             return;
         }
 
         if (shell != null && garrisons != null && garrisons.TryOccupyBuilding(shell, owner))
         {
-            NotifyDropOutcome(aircraft, HudTone.Info, "IBIS INSERTION", "ROOFTOP STRONGPOINT FORTIFIED");
+            NotifyResolved(aircraft, HudTone.Info, "IBIS INSERTION", "ROOFTOP STRONGPOINT FORTIFIED");
             Plugin.Logger.LogInfo($"[AIR ASSAULT] Roped squad secured and fortified building: {shell.name}!");
             return;
         }
         if (rappelWaves >= MaximumRappelWaves)
         {
             bool deployed = InfantryEncampmentBuilder.DeployRappelEncampment(landingLocal, owner, airbase);
-            NotifyDropOutcome(aircraft, deployed ? HudTone.Info : HudTone.Caution, "IBIS INSERTION",
+            NotifyResolved(aircraft, deployed ? HudTone.Info : HudTone.Caution, "IBIS INSERTION",
                 deployed ? "FIREBASE ESTABLISHED" : "NO POSITION AVAILABLE");
             Plugin.Logger.LogInfo(deployed
                 ? "[AIR ASSAULT] Eight troops established MG / AT / AA / MG encampment."
@@ -1360,7 +1375,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         bool placed = InfantryEncampmentBuilder.TryCreateRappelCamp(position, owner, airbase);
         yield return null;
         rappelWaves--;
-        NotifyDropOutcome(aircraft, placed ? HudTone.Info : HudTone.Caution, "IBIS INSERTION",
+        NotifyResolved(aircraft, placed ? HudTone.Info : HudTone.Caution, "IBIS INSERTION",
             placed ? "FIREBASE ESTABLISHED" : "NO POSITION AVAILABLE");
         Plugin.Logger.LogInfo(placed
             ? "[AIR ASSAULT] Eight troops established MG / AT / AA / MG encampment."
@@ -1410,6 +1425,15 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
             foreach (Renderer renderer in troops.GetComponentsInChildren<Renderer>(true))
                 renderer.forceRenderingOff = true;
         station?.AccountAmmo();
+    }
+
+    /// <summary>Client: the host has the squad back aboard; put it on this machine's copy too.</summary>
+    internal void RefillFromHost(Aircraft aircraft, int count)
+    {
+        MountedTroops bench = Bench(aircraft);
+        if (bench == null) return;
+        int add = Mathf.Min(count, TroopDeploymentMath.DefaultSquadSize - bench.ammo);
+        if (add > 0) RefillTroops(aircraft, bench, add);
     }
 
     private static void RefillTroops(Aircraft aircraft, MountedTroops troops, int count)

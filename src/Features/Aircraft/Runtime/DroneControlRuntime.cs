@@ -273,6 +273,9 @@ internal sealed class DronePilot : MonoBehaviour, ISceneService
 
         // A Remora, Manta or Saker in the link flies as its airframe, with the game's own HUD and status display.
         Aircraft frame = DroneAirframe.FrameOf(Current);
+        // An airframe carries missiles only: the parked drone's cannon goes with the drone.
+        hasGun = frame == null && weaponMount != null;
+        if (!hasGun && Weapon == DroneWeapon.Gun) Weapon = hasGuided ? DroneWeapon.Guided : DroneWeapon.None;
         if (frame != DroneAirframeView.Frame)
         {
             if (frame != null) DroneAirframeView.Attach(frame, home);

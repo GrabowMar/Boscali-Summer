@@ -109,6 +109,7 @@ internal sealed class TheaterModule : FeatureModule
         typeof(TroopRearmPatch),
         typeof(ShellDamagePatch),
         typeof(StrongpointClientGuardPatch),
+        typeof(JoinedGunfirePatch),
         typeof(DestroyCommandGuardPatch),
         typeof(ShellDestructPatch),
         typeof(UrbanDefensePatch),
@@ -188,8 +189,14 @@ internal sealed class TheaterModule : FeatureModule
             ctx.AddClientEffect(warzone);
         }
 
+        ZoneGarrisonManager.SiegeEvent += UrbanSiegeNet.Relay;
+        ctx.OnTeardown(() => ZoneGarrisonManager.SiegeEvent -= UrbanSiegeNet.Relay);
+        ctx.AddNetMessage<UrbanSiegeNotice>(UrbanSiegeNet.Write, UrbanSiegeNet.Read, onClient: UrbanSiegeNet.Receive);
+        ctx.AddNetMessage<UrbanBreachNotice>(UrbanSiegeNet.WriteBreach, UrbanSiegeNet.ReadBreach, onClient: UrbanSiegeNet.ReceiveBreach);
         ctx.AddNetMessage<RopeExfilRequest>(AirAssaultNet.WriteRequest, AirAssaultNet.ReadRequest, onServer: assaultNet.ReceiveRequest);
         ctx.AddNetMessage<RopeExfilEvent>(AirAssaultNet.WriteEvent, AirAssaultNet.ReadEvent, onClient: assaultNet.ReceiveEvent);
+        ctx.AddNetMessage<RopeExfilDone>(AirAssaultNet.WriteDone, AirAssaultNet.ReadDone, onClient: assaultNet.ReceiveDone);
+        assault.ExfilCompleted += assaultNet.BroadcastExfilDone;
         ctx.AddNetMessage<LandingZoneOrder>(LandingZoneNet.WriteOrder, LandingZoneNet.ReadOrder, onServer: lzNet.ReceiveOrder);
         ctx.AddNetMessage<LandingZoneEvent>(LandingZoneNet.WriteEvent, LandingZoneNet.ReadEvent, onClient: lzNet.ReceiveEvent);
         if (ctx.Net != null)
@@ -216,6 +223,7 @@ internal sealed class TheaterModule : FeatureModule
         ctx.AddNetMessage<WarDeltaMessage>(WarNet.WriteDelta, WarNet.ReadDelta, onClient: warNet.ReceiveDelta);
         ctx.AddNetMessage<WarOrderMessage>(WarNet.WriteOrder, WarNet.ReadOrder, onServer: warNet.ReceiveOrder);
         ctx.AddNetMessage<WarOrderReplyMessage>(WarNet.WriteOrderReply, WarNet.ReadOrderReply, onClient: warNet.ReceiveOrderReply);
+            ctx.AddNetMessage<WarNoticeMessage>(WarNet.WriteNotice, WarNet.ReadNotice, onClient: warNet.ReceiveNotice);
         NetHub.ClientStateChanged += warNet.OnClientState;
         ctx.OnTeardown(() => NetHub.ClientStateChanged -= warNet.OnClientState);
         if (ctx.Net != null)

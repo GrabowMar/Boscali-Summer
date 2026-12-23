@@ -4,6 +4,7 @@ using System.Reflection;
 using HarmonyLib;
 using Mirage;
 using NuclearOption.Jobs;
+using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using BoscaliSummer.Features.Mission.Runtime;
 
@@ -17,7 +18,8 @@ internal static class PmcPatches
         typeof(FactionFromNamePatch), typeof(HqFromNamePatch), typeof(HqFromFactionPatch), typeof(RegisterFactionPatch),
         typeof(HqUpdatePatch), typeof(SetupAirbaseFactionsPatch), typeof(RegisterUnitPatch), typeof(RemoveUnitPatch),
         typeof(MunitionCostPatch), typeof(GenerateMapPatch), typeof(SavedUnitPatch), typeof(EditorUnitColorPatch),
-        typeof(DetectTargetPatch), typeof(TrackingPatch), typeof(RadarCheckPatch), typeof(RadarReturnPatch), typeof(RequestRearmPatch), typeof(RearmerPatch), typeof(ForgetAtPeacePatch)
+        typeof(DetectTargetPatch), typeof(TrackingPatch), typeof(RadarCheckPatch), typeof(RadarReturnPatch), typeof(RequestRearmPatch), typeof(RearmerPatch), typeof(ForgetAtPeacePatch),
+        typeof(SpawnHandlerPatch), typeof(ClientAirbasePatch)
     };
 
     private static bool AtPeace(FactionHQ a, FactionHQ b) =>
@@ -48,8 +50,9 @@ internal static class PmcPatches
         {
             try
             {
+                // A joined player's spawned HQ stays, whatever their copy of the mission lists.
                 foreach (ExtraSide side in ExtraSides.All)
-                    if (!side.Wanted(MissionManager.CurrentMission)) side.Forget();
+                    if (!side.Wanted(MissionManager.CurrentMission) && (GameAccess.IsServer() || side.Hq == null)) side.Forget();
             }
             catch (Exception e) { PatchGuard.Report("PmcSetMission", e); }
         }
@@ -147,7 +150,48 @@ internal static class PmcPatches
     internal static class SetupAirbaseFactionsPatch
     {
         [HarmonyPrefix]
-        private static bool Before(FactionHQ __instance) => ExtraSides.Of(__instance) == null;
+        private static bool Before(FactionHQ __instance) => ExtraSides.Of(__instance) == null || !GameAccess.IsServer();
+    }
+
+    // Each connection registers its prefabs anew; a joined player then builds the extra HQs the host spawns.
+    [HarmonyPatch]
+    internal static class SpawnHandlerPatch
+    {
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static MethodBase TargetMethod() => GameRefs.NativeCore.NetworkManagerRegisterPrefabs;
+
+        [HarmonyPostfix]
+        private static void After(NetworkManagerNuclearOption __instance)
+        {
+            try
+            {
+                ClientObjectManager objects = __instance.ClientObjectManager;
+                foreach (ExtraSide side in ExtraSides.All)
+                {
+                    objects.UnregisterSpawnHandler(side.SpawnHash);
+                    objects.RegisterSpawnHandler(side.SpawnHash, (SpawnHandlerDelegate)(_ => side.ClientSpawn()), side.ClientUnspawn);
+                }
+            }
+            catch (Exception e) { PatchGuard.Report("PmcSpawnHandler", e); }
+        }
+    }
+
+    // The game looks a joined player's airbase sides up in HQLookup, which the extra sides are kept out of.
+    [HarmonyPatch(typeof(Airbase), "OnStartClientOnly")]
+    internal static class ClientAirbasePatch
+    {
+        [HarmonyPostfix]
+        private static void After(Airbase __instance)
+        {
+            if (GameAccess.IsServer()) return;
+            try
+            {
+                foreach (ExtraSide side in ExtraSides.All)
+                    if (side.Hq != null && side.Hq.ContainsAirbase(__instance)) __instance.SetFactionWithoutEvent(side.Hq, false);
+            }
+            catch (Exception e) { PatchGuard.Report("PmcClientAirbase", e); }
+        }
     }
 
     [HarmonyPatch(typeof(FactionHQ), "RegisterFactionUnit")]

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BoscaliSummer.Features.Theater.Visuals.UrbanCombat;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
@@ -79,7 +80,7 @@ internal static class NestRegistry
         return best;
     }
 
-    public static int IntactCount(string zone, FactionHQ owner)
+    public static int IntactCount(string zone, FactionHQ owner, bool breachingOnly = false)
     {
         if (string.IsNullOrEmpty(zone) || owner == null) return 0;
         int intact = 0;
@@ -89,6 +90,7 @@ internal static class NestRegistry
             if (entry.Nest == null || entry.Nest.disabled) continue;
             if (!zone.Equals(entry.Zone, System.StringComparison.Ordinal)) continue;
             if (entry.Nest.NetworkHQ != owner) continue;
+            if (breachingOnly && !(entry.Nest.TryGetComponent(out OccupiedBuildingMarking marking) && marking.IsBreaching)) continue;
             intact++;
         }
         return intact;

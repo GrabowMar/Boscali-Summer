@@ -215,9 +215,8 @@ internal sealed partial class AresHost
         foreach (Unit unit in UnitRegistry.allUnits)
         {
             if (unit == null || unit.disabled || unit.NetworkHQ == hq) continue;
-            TrackingInfo info = hq.GetTrackingData(unit.persistentID);
-            if (info != null) info.UpdateInfo(unit.GlobalPosition());
-            else if (added++ < 200) hq.RpcUpdateTrackingInfo(unit.persistentID);
+            if (hq.GetTrackingData(unit.persistentID) == null && added++ >= 200) continue;
+            MissionUnitOps.FeedTracking(hq, unit);
         }
     }
 

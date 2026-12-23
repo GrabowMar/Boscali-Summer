@@ -93,6 +93,15 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
     /// </summary>
     public event Action<INetworkPlayer> ClientAuthenticated;
     private readonly List<INetworkPlayer> joining = new List<INetworkPlayer>();
+
+    /// <summary>Joined players whose Boscali Summer said hello: mod messages may be sent to them unprompted.</summary>
+    public readonly HashSet<INetworkPlayer> Modded = new HashSet<INetworkPlayer>();
+    public event Action<INetworkPlayer> ModdedPeerHello;
+
+    internal void MarkModded(INetworkPlayer peer)
+    {
+        if (peer != null && Modded.Add(peer)) Notify(ModdedPeerHello, peer, "hello");
+    }
     public static event Action<bool> ServerStateChanged;
     public static event Action<bool> ClientStateChanged;
 
@@ -109,6 +118,8 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
         bindings.Clear();
         ClientAuthenticated = null;
         PeerAuthenticated = null;
+        ModdedPeerHello = null;
+        Modded.Clear();
         joining.Clear();
         nextPoll = 0f;
         if (Live == this || Live == null)
@@ -281,7 +292,11 @@ internal sealed class NetHub : MonoBehaviour, ISceneService
             }
             if (!sameHandler) // the same handler a map load detached: nothing changed for listeners
             {
-                if (hadServer) joining.Clear();
+                if (hadServer)
+                {
+                    joining.Clear();
+                    Modded.Clear();
+                }
                 if (hadServer && nextServer != null)
                 {
                     NotifyStateChanged(ServerStateChanged, false);

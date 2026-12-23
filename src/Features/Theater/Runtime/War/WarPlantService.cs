@@ -152,6 +152,7 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
         for (int i = 0; all != null && i < all.Count; i++)
         {
             if (all[i] is not Building b || b == null || !TryParse(b.UniqueName, out int kind, out int zone)) continue;
+            b.unitName = WarResources.PlantName((WarResource)kind); // the game does not sync unitName: each game names its own copy
             // A rebuilt plant wins over the wreck of the old one.
             if (found[kind] != null && !found[kind].disabled && b.disabled) continue;
             found[kind] = b;
@@ -300,7 +301,6 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
         Building b = spawner.SpawnBuilding(def.unitPrefab, pivot, Quaternion.identity, hq, null,
             Prefix + k + ":" + zoneId + ":" + (++serial), false, null);
         if (b == null) return false;
-        // shortcut: 0.35 stopped syncing Unit.unitName, so only the host shows this label; send it over NetHub if clients need it.
         b.unitName = WarResources.PlantName((WarResource)k);
         placed[k] = true;
         zoneOf[k] = zoneId;

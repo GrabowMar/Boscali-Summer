@@ -1008,9 +1008,12 @@ internal static class WingSurvivalPerks
     public static bool Has(WingPilot pilot, PilotPerk perk) =>
         pilot != null && !pilot.Lost && PerksOn && pilot.Perks.Contains(perk);
 
+    // Pilot and ace perks are the host's. A base perk also flies with a human, on every machine that runs their aircraft
+    // or their flares: the host and the joined pilot must agree.
     public static bool Has(Aircraft aircraft, PilotPerk perk) =>
-        aircraft != null && !aircraft.disabled && aircraft.IsServer && aircraft.LocalSim &&
-        (Has(PilotOf(aircraft), perk) || BaseGrants(OwnerOf(aircraft), perk));
+        aircraft != null && !aircraft.disabled &&
+        ((aircraft.IsServer && aircraft.LocalSim && Has(PilotOf(aircraft), perk)) ||
+         ((aircraft.Player != null || (aircraft.IsServer && aircraft.LocalSim)) && BaseGrants(OwnerOf(aircraft), perk)));
 
     /// <summary>The perk for a pilot of the local player's own wing: their own, or one the player's OPS base grants.</summary>
     public static bool HasOnWing(WingPilot pilot, PilotPerk perk) =>

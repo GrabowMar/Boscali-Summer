@@ -392,9 +392,14 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
             propulsion.swivelLimit = remoteSwivelLimit;
     }
 
+    // What the host last reported to a joined player.
+    internal int HostMode = -1, HostDrive = -1;
+
+    internal bool CanFoldDeck => OnGround && (aircraft == null || aircraft.speed <= 2.5f);
+
     internal void SetRequestMode(Rh68FlightRequestMode mode, bool announce = true)
     {
-        if (mode == Rh68FlightRequestMode.DeckFold && (!OnGround || (aircraft != null && aircraft.speed > 2.5f)))
+        if (mode == Rh68FlightRequestMode.DeckFold && !CanFoldDeck)
         {
             if (announce && GameManager.IsLocalAircraft(aircraft))
                 Rh68Control.Say("BLADE FOLD BLOCKED: GROUND ONLY (STOPPED)");
@@ -557,6 +562,10 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
             hoverTiltTarget = Sv78AutoModeScheduler.AiHoverTiltDeg(onGround, inputs.throttle);
         if (targetPhase == Rh68TiltPhase.VtolHover && aircraft.IsAutoHoverEnabled() && aircraft.speed > 4f && aircraft.radarAlt > 2f)
             hoverTiltTarget = Mathf.Max(hoverTiltTarget, Mathf.Lerp(Rh68TiltRotorState.HoverTiltDeg, BrakeSwivelLimit, Mathf.InverseLerp(4f, 30f, aircraft.speed)));
+        // Another player's tilt comes in with their synced inputs; past 90 degrees, with the swivel-limit message.
+        if (!aircraft.LocalSim && inputs != null)
+            hoverTiltTarget = remoteSwivelLimit > CruiseSwivelLimit + .5f ? remoteSwivelLimit :
+                CruiseSwivelLimit * (1f - Mathf.Clamp01(inputs.customAxis1));
 
         float transitionFloorDeg = ComputeTransitionTiltFloorDeg(forwardSpeed, onGround);
         bool wasHovering = tiltState.Phase == Rh68TiltPhase.VtolHover;
@@ -579,7 +588,7 @@ internal sealed class Rh68Propulsion : MonoBehaviour, INozzleGauge
 
         propulsion.swivelLimit = Mathf.Max(CruiseSwivelLimit, tiltState.TiltDeg);
         propulsion.angle = tiltState.TiltDeg;
-        if (inputs != null)
+        if (inputs != null && aircraft.LocalSim)
             inputs.customAxis1 = 1f - Mathf.Clamp01(tiltState.TiltDeg / Mathf.Max(1f, propulsion.swivelLimit));
 
         if (local)

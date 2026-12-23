@@ -22,6 +22,8 @@ internal sealed class SupportModule : FeatureModule
         typeof(CyberShareBlockPatch),
         typeof(SofGroundUnitDisabledPatch),
         typeof(SofAircraftDisabledPatch),
+        typeof(DedicatedMissileImpactPatch),
+        typeof(DedicatedShellImpactPatch),
         typeof(FiresMissileStartPatch),
         typeof(FiresMissileRpcDetonatePatch),
         typeof(FiresMissileAuthorityPatch),

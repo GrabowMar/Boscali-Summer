@@ -263,6 +263,7 @@ internal sealed class WarSupplyLogistics
             {
                 model.RemoveContract(c.Id);
                 if (HudBus.Bound && c.Side == model.LocalViewerSide) HudBus.Notice("operations", HudTone.Caution, $"Contract failed: {c.Title}", null);
+                WarSpineService.NotifyPeers(s => s == victimSide, HudTone.Caution, $"Contract failed: {c.Title}", null, "operations");
                 continue;
             }
             // Never for a side losing its own convoy.
@@ -271,11 +272,13 @@ internal sealed class WarSupplyLogistics
         }
         byte local = model.LocalViewerSide;
         bool enemy = local != 0 && victimSide != local;
-        string whose = local == 0 ? "Supply" : enemy ? "Enemy supply" : "Our supply";
-        string label = model.TryGetZone(link.ZoneA, out Zone za) && model.TryGetZone(link.ZoneB, out Zone zb)
-            ? $"{whose} convoy cut between {za.Name} and {zb.Name}" : $"{whose} convoy cut on link {linkId}";
+        string where = model.TryGetZone(link.ZoneA, out Zone za) && model.TryGetZone(link.ZoneB, out Zone zb)
+            ? $" convoy cut between {za.Name} and {zb.Name}" : $" convoy cut on link {linkId}";
+        string label = (local == 0 ? "Supply" : enemy ? "Enemy supply" : "Our supply") + where;
         WarState.RecordCausalFeedback(label, model.GameTime);
         if (HudBus.Bound) HudBus.Notice("theater", enemy ? HudTone.Ready : HudTone.Caution, label, null);
+        WarSpineService.NotifyPeers(s => s == victimSide, HudTone.Caution, "Our supply" + where);
+        WarSpineService.NotifyPeers(s => s != 0 && s != victimSide, HudTone.Ready, "Enemy supply" + where);
     }
 
     private void SpawnMissingConvoys(
