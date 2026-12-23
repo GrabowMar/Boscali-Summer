@@ -338,7 +338,7 @@ internal static class Cb43Template
             part.collisionExtents = Vector3.one * 0.45f;
 
             ApplyAeroStats(spec.Name, part);
-            ApplyDurability(spec, part, rootAero);
+            ApplyDurability(spec, part, rootAero, IsControlSurface(spec.Name) ? 0.65f : spec.Critical ? 1.15f : 0.88f);
 
             Quaternion aeroFrame = ComputeAeroFrame(spec.Name, aircraft.transform);
             ControlSurface existingSurf = part.GetComponent<ControlSurface>();
@@ -837,7 +837,7 @@ internal static class Cb43Template
             mount.gameObject.AddComponent<Cb43NoseSteerLimiter>().Bind(lg);
     }
 
-    private static T EnsureEquipment<T>(Aircraft aircraft, Encyclopedia encyclopedia) where T : Component
+    internal static T EnsureEquipment<T>(Aircraft aircraft, Encyclopedia encyclopedia, string prefix = "CB43") where T : Component
     {
         T existing = aircraft.GetComponentInChildren<T>(true);
         if (existing != null) return existing;
@@ -863,10 +863,10 @@ internal static class Cb43Template
         }
         if (template == null)
         {
-            Debug.LogWarning("[CB43] No stock template available for " + typeof(T).Name);
+            Debug.LogWarning("[" + prefix + "] No stock template available for " + typeof(T).Name);
             return null;
         }
-        var host = new GameObject("CB43_" + typeof(T).Name);
+        var host = new GameObject(prefix + "_" + typeof(T).Name);
         host.transform.SetParent(aircraft.transform, false);
         T fitted = host.AddComponent<T>();
         JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(template), fitted);
@@ -991,12 +991,11 @@ internal static class Cb43Template
         dst.leakEffect = src.leakEffect;
     }
 
-    private static void ApplyDurability(Cb43Domain.PartSpec spec, AeroPart part, AeroPart core)
+    internal static void ApplyDurability(Cb43Domain.PartSpec spec, AeroPart part, AeroPart core, float factor)
     {
         part.hitPoints = 100f;
         if (part == core) return;
         ArmorProperties baseline = core.armorProperties ?? new ArmorProperties();
-        float factor = IsControlSurface(spec.Name) ? 0.65f : spec.Critical ? 1.15f : 0.88f;
         part.armorProperties = new ArmorProperties
         {
             pierceArmor = baseline.pierceArmor + spec.ArmorThicknessMm * spec.PierceResistance,

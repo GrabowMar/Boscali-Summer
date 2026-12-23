@@ -32,6 +32,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata("hx42", "HX-42 Lingfeng"),
             new ModuleMetadata("cb43", "CB-43 Petrel"),
+            new ModuleMetadata(Vx77Domain.Subsystem, "VX-77 Stargazer"),
             new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
             new ModuleMetadata(Fs76Domain.Subsystem, "FS-76 Black Kite"),
             new ModuleMetadata(PalagliderDomain.Subsystem, "Palaglider"),
@@ -50,6 +51,7 @@ internal sealed class AircraftModule : FeatureModule
             new ModuleMetadata("kr37", "KR-37 Rosomakha"),
             new ModuleMetadata("hx42", "HX-42 Lingfeng"),
             new ModuleMetadata("cb43", "CB-43 Petrel"),
+            new ModuleMetadata(Vx77Domain.Subsystem, "VX-77 Stargazer"),
             new ModuleMetadata(Ch56Domain.Subsystem, "CH-56 Condor"),
             new ModuleMetadata(Fs76Domain.Subsystem, "FS-76 Black Kite"),
             new ModuleMetadata(PalagliderDomain.Subsystem, "Palaglider"),
@@ -225,6 +227,8 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Cb43LiveryPatch),
                 typeof(Cb43StatusReportPatch),
                 typeof(Cb43AiLoadoutPatch),
+                typeof(Vx77RailSafetyPatch),
+                typeof(Vx77LiveryPatch),
 
                 // CH-56 Condor
                 typeof(Ch56AeroInitializePatch),
@@ -610,6 +614,7 @@ internal sealed class AircraftModule : FeatureModule
             Hx42Net.ResetStatic();
             AircraftCapabilityState.Cb43.Unbind();
             Cb43Template.Reset();
+            Vx77Template.Reset();
             Cb43Net.ResetStatic();
             Ch56Settings.Current = null;
             Ch56Template.Reset();
