@@ -134,7 +134,8 @@ internal static partial class MfdTerrainRelief
             CommandSettings.Current?.MapTerrainImage?.Value != true) return;
         DynamicMap map = SceneSingleton<DynamicMap>.i;
         Image image = map != null && map.mapImage != null ? MapImageComponent(map.mapImage) : null;
-        if (image == null || image.sprite == null) return;
+        LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
+        if (image == null || image.sprite == null || level == null || level.LoadedMapSettings == null) return;   // the map is still loading
         DropIfMapChanged(map, image.sprite);
         owner = map;
         sprite = image.sprite;
