@@ -27,6 +27,7 @@ internal static class NightjarBooster
         info.name = Key + "_Info";
         info.weaponName = Name;
         info.shortName = "APOGEE";
+        info.jato = true; // a booster, not a store: keeps the HUD in NAV instead of logistics
         info.description = "Twin conformal rocket packs for a stratospheric climb. Select APOGEE and hold fire to burn. Release to coast. The count shows seconds of boost remaining. Attitude jets respond to flight controls in thin air. Ground crews replenish the pack on rearm.";
         info.targetRequirements = new TargetRequirements { maxRange = 1f };
         info.massPerRound = 9f;
