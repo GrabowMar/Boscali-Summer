@@ -662,6 +662,8 @@ internal static class MegaplaneBayTemplate
                         Drop(next);
                     }
                 }
+                // Nobody presses the launch key on an AI carrier, so it scrambles once it has a hostile target.
+                if (carrier.Player == null && CanDrop && MegaplaneBayControls.HasHostileTarget(carrier)) DropBoth();
             }
             bool busy = launchBothPending || State[0] == 1 || State[1] == 1 || State[0] >= 3 || State[1] >= 3 || Arm[0] > 0.5f || Arm[1] > 0.5f;
             Door = Mathf.MoveTowards(Door, busy ? DoorOpen : 0f, DoorRate * dt);
@@ -1337,7 +1339,7 @@ internal static class MegaplaneBayControls
         };
     }
 
-    private static bool HasHostileTarget(Aircraft carrier)
+    internal static bool HasHostileTarget(Aircraft carrier)
     {
         if (carrier == null || carrier.weaponManager == null) return false;
         List<Unit> list = carrier.weaponManager.GetTargetList();
