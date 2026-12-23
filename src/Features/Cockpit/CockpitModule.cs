@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Presentation;
@@ -11,7 +12,6 @@ internal sealed class CockpitModule : FeatureModule
 {
     public override string Id => "cockpit";
     public override string DisplayName => "Cockpit & Flight Systems";
-    public override bool ClientOnly => true;
 
     public override ModuleMetadata[] SubSystems => new[]
     {
@@ -21,7 +21,8 @@ internal sealed class CockpitModule : FeatureModule
         new ModuleMetadata("qol", "Quality of life"),
     };
 
-    public override Type[] PatchTypes => new[]
+    // Not client-only: a dedicated server runs the host's half of a joined pilot's chaff and laser switch, and nothing else.
+    public override Type[] PatchTypes => Application.isBatchMode ? Type.EmptyTypes : new[]
     {
         typeof(AutopilotLandInputPatch),
         typeof(PlayerAutopilotPatches),
@@ -62,10 +63,16 @@ internal sealed class CockpitModule : FeatureModule
 
     public override void Install(ModuleContext ctx)
     {
+        ChaffDispenser chaff = ctx.AddSceneService<ChaffDispenser>(51);
+        ctx.AddNetMessage<LaserSwitchMessage>(LaserSwitchNet.Write, LaserSwitchNet.Read,
+            onServer: LaserSwitchNet.FromPilot, onClient: LaserSwitchNet.FromHost);
+        ctx.AddNetMessage<ChaffFireMessage>(ChaffDispenser.Write, ChaffDispenser.Read, onServer: chaff.FromPilot, onClient: chaff.FromHost);
+        if (Application.isBatchMode) return;
+
         var settings = new CockpitSettings(ctx);
 
         InstallAutopilot(ctx, settings.Autopilot);
-        InstallControls(ctx, settings.Controls);
+        InstallControls(ctx, settings.Controls, chaff);
         InstallHud(ctx, settings.Hud);
         InstallPerformance(ctx, settings.Performance);
         InstallQoL(ctx, settings.QoL);
@@ -101,15 +108,11 @@ internal sealed class CockpitModule : FeatureModule
         });
     }
 
-    private static void InstallControls(ModuleContext ctx, CockpitControlsSettings settings)
+    private static void InstallControls(ModuleContext ctx, CockpitControlsSettings settings, ChaffDispenser chaff)
     {
         ctx.AddSceneService<AceRadialMenuUi>(50).Configure(settings);
         LandingLight light = ctx.AddSceneService<LandingLight>(51);
-        ChaffDispenser chaff = ctx.AddSceneService<ChaffDispenser>(51);
         chaff.Configure(settings);
-        ctx.AddNetMessage<LaserSwitchMessage>(LaserSwitchNet.Write, LaserSwitchNet.Read,
-            onServer: LaserSwitchNet.FromPilot, onClient: LaserSwitchNet.FromHost);
-        ctx.AddNetMessage<ChaffFireMessage>(ChaffDispenser.Write, ChaffDispenser.Read, onServer: chaff.FromPilot, onClient: chaff.FromHost);
         ctx.AddService(light);
         ctx.AddService(chaff);
 

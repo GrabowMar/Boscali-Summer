@@ -162,10 +162,10 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        if (settings == null) return;
         float now = Time.timeSinceLevelLoad;
         if (now >= nextService) { nextService = now + ServiceSeconds; ServiceAll(); }
-        if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
+        // A dedicated server is never configured: it only keeps the joined pilots' loads.
+        if (settings == null || !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
         if (aircraft != owner) Fit(aircraft);
         if (ejector == null) return;
 
