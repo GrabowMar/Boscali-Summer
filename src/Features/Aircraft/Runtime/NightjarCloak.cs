@@ -91,17 +91,15 @@ internal sealed class NightjarCloak : Countermeasure, ICountermeasureActivity
     {
         if (Engaged == on || aircraft == null) return;
         Engaged = on;
-        if (aircraft.IsServer)
+        // Radar cross-section is not synced: every player's copy takes the cut, or their own radar sees the full signature.
+        if (on)
         {
-            if (on)
-            {
-                rcsCut = aircraft.RCS * RadarCut;
-                sightCut = aircraft.GetVisibility() * SightCut;
-            }
-            aircraft.ModifyRCS(on ? -rcsCut : rcsCut);
-            aircraft.ModifyVisibility(on ? -sightCut : sightCut);
-            Publish();
+            rcsCut = aircraft.RCS * RadarCut;
+            sightCut = aircraft.GetVisibility() * SightCut;
         }
+        aircraft.ModifyRCS(on ? -rcsCut : rcsCut);
+        aircraft.ModifyVisibility(on ? -sightCut : sightCut);
+        if (aircraft.IsServer) Publish();
         if (skin != null) skin.Engage(on);
         if (GameManager.IsLocalAircraft(aircraft) && AircraftReadout.ActiveCountermeasure(aircraft) == this) UpdateHUD();
     }
