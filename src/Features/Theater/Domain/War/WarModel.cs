@@ -2494,8 +2494,11 @@ internal sealed class WarModel
         for (int i = 0; i < links.Count; i++)
         {
             Link l = links[i];
-            bool contested = zoneById.TryGetValue(l.ZoneA, out Zone za) && zoneById.TryGetValue(l.ZoneB, out Zone zb) && za.Owner != zb.Owner;
-            linkViews.Add(new WarLinkView(l.Id, l.ZoneA, l.ZoneB, l.LengthM, l.SupplyFlow, l.IsSeaOrAirFallback, contested, l.GetSnapshotRoadPoints(), l.EntrenchProgress));
+            zoneById.TryGetValue(l.ZoneA, out Zone za);
+            zoneById.TryGetValue(l.ZoneB, out Zone zb);
+            bool contested = za != null && zb != null && za.Owner != zb.Owner;
+            (WarPoint holdA, WarPoint holdB) = contested ? FrontLineGeometry.HoldPoints(l, za, zb) : default;
+            linkViews.Add(new WarLinkView(l.Id, l.ZoneA, l.ZoneB, l.LengthM, l.SupplyFlow, l.IsSeaOrAirFallback, contested, l.GetSnapshotRoadPoints(), l.EntrenchProgress, holdA, holdB));
         }
 
         frontLineViews.Clear();

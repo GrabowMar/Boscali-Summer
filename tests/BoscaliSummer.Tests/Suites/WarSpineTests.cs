@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Ai.Strategic;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Command.Domain;
 using BoscaliSummer.Features.Theater.Domain.War;
@@ -49,6 +50,58 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(3, off.PathZoneIds.Length, "offensive path clamped to max 3 zones");
             model.UpsertOffensive(off);
             TestRunner.AssertEqual(1, model.Offensives.Count, "offensive stored");
+        });
+
+        TestRunner.Run("The drawn front line is the border of the control zones and moves with the war", () =>
+        {
+            // One road west to east, and a sea lane far to the north whose towns lie outside the grid's land border.
+            var west = new Zone(1, "West", WarZoneKind.Town, -9000f, 0f, owner: 1, strength: 0.5f);
+            var east = new Zone(2, "East", WarZoneKind.Town, 9000f, 0f, owner: 2, strength: 0.5f);
+            var isle = new Zone(3, "Isle", WarZoneKind.Port, -9000f, 30000f, owner: 1, strength: 0.5f);
+            var cape = new Zone(4, "Cape", WarZoneKind.Port, 9000f, 30000f, owner: 2, strength: 0.5f);
+            var road = new Link(1, 1, 2);
+            var lane = new Link(2, 3, 4) { IsSeaOrAirFallback = true };
+            var model = new WarModel();
+            model.SetGraph(new[] { west, east, isle, cape }, new[] { road, lane }, gameTime: 1f);
+
+            foreach (byte side in new byte[] { 1, 2 })
+                foreach (float ratio in new[] { 0.3f, 0.5f, 0.75f })
+                {
+                    road.CommittedFrontRatio = ratio;
+                    model.RebuildFrontGeometry();
+                    model.MarkTopologyDirty();
+                    WarSnapshotView snap = model.ToSnapshotView();
+                    var grid = new TacticalSectorGrid(1000f, 80000f);
+                    grid.SetSeaMask((x, z) => z < 15000f);
+                    FrontTraces.Seed(grid, in snap, side);
+                    grid.EvaluateSectors(0.5f);
+                    var lines = new List<WarFrontLineView>();
+                    new FrontTraces().Build(in snap, grid, side, lines);
+
+                    float roadX = -9000f + 18000f * ratio, nearest = float.MaxValue;
+                    int bars = 0;
+                    foreach (WarFrontLineView line in lines)
+                    {
+                        TestRunner.AssertEqual(side, line.SideA, "the viewer's side is SideA");
+                        if (line.Points[1].Z > 20000f) { bars++; continue; }
+                        TestRunner.AssertEqual(snap.FrontLines[0].ComponentId, line.ComponentId, "the border belongs to the road's front");
+                        for (int i = 1; i < line.Points.Length; i++)
+                        {
+                            WarPoint a = line.Points[i - 1], b = line.Points[i];
+                            float dx = b.X - a.X, dz = b.Z - a.Z, length = MathF.Sqrt(dx * dx + dz * dz);
+                            if (length < 1f) continue;
+                            float x = (a.X + b.X) * 0.5f, z = (a.Z + b.Z) * 0.5f, reach = 1500f / length;
+                            nearest = MathF.Min(nearest, MathF.Sqrt((x - roadX) * (x - roadX) + z * z));
+                            if (MathF.Abs(z) > 8000f) continue;
+                            TestRunner.Assert(grid.WorldToCell(x + dz * reach, z - dx * reach, out int oc, out int or) &&
+                                grid.GetSectorHoldStrength(oc, or) > 0f, "own ground lies to the right of the line");
+                            TestRunner.Assert(grid.WorldToCell(x - dz * reach, z + dx * reach, out int hc, out int hr) &&
+                                grid.GetSectorHoldStrength(hc, hr) < 0f, "hostile ground lies to the left of the line");
+                        }
+                    }
+                    TestRunner.Assert(nearest < 1000f, $"line crosses the road where the war's front stands (side {side}, ratio {ratio}, off by {nearest:F0} m)");
+                    TestRunner.AssertEqual(1, bars, "the sea lane gets one bar");
+                }
         });
 
         TestRunner.Run("Connected-component splitting separates disconnected fronts and merges when bridged", () =>

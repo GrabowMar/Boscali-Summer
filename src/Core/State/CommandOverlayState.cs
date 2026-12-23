@@ -571,8 +571,52 @@ internal static class CommandOverlayState
         }
     }
 
+    /// <summary>The front lines exactly as the war map draws them, for whatever has to point at a drawn line.</summary>
+    public static IReadOnlyList<WarFrontLineView> DrawnFronts { get; private set; } = Array.Empty<WarFrontLineView>();
+    public static int DrawnFrontsRevision { get; private set; }
+
+    public static void PublishFronts(IReadOnlyList<WarFrontLineView> lines)
+    {
+        DrawnFronts = lines;
+        DrawnFrontsRevision++;
+    }
+
+    /// <summary>Where a front's tag and clicks belong: on its drawn line, next to the road it fights over.</summary>
+    public static bool TryFrontAnchor(in WarSnapshotView snapshot, in WarFrontView front, out float x, out float z)
+    {
+        x = z = 0f;
+        if (front.IsPlayerDrawn && front.ControlPoints != null && front.ControlPoints.Length > 0)
+        {
+            WarPoint middle = front.ControlPoints[front.ControlPoints.Length / 2];
+            (x, z) = (middle.X, middle.Z);
+            return true;
+        }
+        for (int i = 0; i < snapshot.FrontLines.Count; i++)
+        {
+            WarFrontLineView line = snapshot.FrontLines[i];
+            if (line.ComponentId != front.ComponentId || line.Points.Length == 0) continue;
+            WarPoint middle = line.Points[line.Points.Length / 2];
+            (x, z) = (middle.X, middle.Z);
+            float nearest = float.PositiveInfinity;
+            for (int d = 0; d < DrawnFronts.Count; d++)
+            {
+                if (DrawnFronts[d].ComponentId != front.ComponentId) continue;
+                foreach (WarPoint p in DrawnFronts[d].Points)
+                {
+                    float dx = p.X - middle.X, dz = p.Z - middle.Z, distance = dx * dx + dz * dz;
+                    if (distance < nearest) (nearest, x, z) = (distance, p.X, p.Z);
+                }
+            }
+            return true;
+        }
+        if (front.HqZoneId <= 0 || !WarMapRoute.TryZone(in snapshot, front.HqZoneId, out WarZoneView hq)) return false;
+        (x, z) = (hq.X, hq.Z);
+        return true;
+    }
+
     public static void ResetForScene()
     {
+        PublishFronts(Array.Empty<WarFrontLineView>());
         CommanderMode = ProductionVisible = IndustryVisible = AvionicsTakeControlVisible = false;
         ActiveStrTool = StrMapTool.None;
         PendingGeneralId = 0;

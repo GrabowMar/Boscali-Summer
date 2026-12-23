@@ -35,7 +35,7 @@ internal sealed class TacticalSectorGrid
 {
     public const float DefaultCellSize = 1000f;
     public const int MaximumCells = 16384;
-    public const int MaximumNodes = 128;
+    public const int MaximumNodes = 256;
     private const int MaximumInfluenceCells = 8;
     private const int MaximumContourSegments = 4096;
     private const float MinimumCellSize = 100f;
