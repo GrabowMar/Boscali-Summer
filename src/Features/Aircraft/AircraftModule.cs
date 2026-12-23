@@ -168,6 +168,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(Sv78AeroInitializePatch),
                 typeof(Sv78FlightCommandPatch),
                 typeof(Sv78ModeButtonPatch),
+                typeof(Sv78GhostHudPatch),
                 typeof(Sv78GearSelfContactPatch),
                 typeof(Sv78LiveryPatch),
                 typeof(Sv78NozzleGaugePatch),
