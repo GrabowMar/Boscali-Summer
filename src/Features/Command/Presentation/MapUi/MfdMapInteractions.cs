@@ -127,6 +127,9 @@ internal static class MfdMapInteractions
         if (map == null || icon == null || icon.unit == null || icon.unit.disabled ||
             Excluded(icon.unit) || !MapUiPointer.Contains(map.mapBackground.rectTransform,
                 screenPoint ?? (Vector2)Input.mousePosition)) return true;
+        // Choosing where to spawn, the airfield circle under the pointer takes the click from whatever is parked on it.
+        if (pointerEvent && map.ShouldShowAirbase() && MapAirfields.FlatAt(map, screenPoint ?? (Vector2)Input.mousePosition) != null)
+            return true;
         if (GameManager.GetLocalAircraft(out Aircraft localAircraft) && icon.unit == localAircraft)
             return true;
         ConsumeClick();
@@ -178,6 +181,7 @@ internal static class MfdMapInteractions
             return;
         }
         HoldPause();
+        MapAirfields.TickFlat(map);
         if (MfdTerrainRelief.IsDrawing)
         {
             AvBind.Active(markGlyph, false);
@@ -341,6 +345,14 @@ internal static class MfdMapInteractions
             }
         }
         SelectionArea.Tick(map, doubleClick);
+        // The circle and the name are a bigger target than the game's own airport picture underneath.
+        if (Input.GetMouseButtonUp(0) && map.ShouldShowAirbase() && MapTool.IsClick(boxStart, Input.mousePosition) &&
+            !BlockIconClick() && !BoxBlocked() && !MapPicker.IsBusy && !MapTool.Typing() && !MapUiPointer.OverControls() &&
+            !ContainsMenu(Input.mousePosition) && map.TryGetCursorCoordinates(out _))
+        {
+            AirbaseMapIcon field = MapAirfields.FlatAt(map, Input.mousePosition);
+            if (field != null) field.ClickIcon(MapIcon.ClickSource.Mouse);
+        }
         if (clearPress && Input.GetMouseButtonUp(0))
         {
             clearPress = false;
@@ -1202,6 +1214,8 @@ internal static class MfdMapInteractions
     private static AirbaseMapIcon AirbaseAt(DynamicMap map, Vector2 screen)
     {
         if (MfdTerrainRelief.IsDrawing) return SatelliteOverlay.TargetAt(map, screen) as AirbaseMapIcon;
+        AirbaseMapIcon marked = MapAirfields.FlatAt(map, screen);
+        if (marked != null) return marked;
         AirbaseMapIcon nearest = null;
         float best = 22f * 22f;
         if (map.airbaseIconLookup == null) return null;
@@ -1486,6 +1500,7 @@ internal static class MfdMapInteractions
     internal static void Reset()
     {
         Restore();
+        MapAirfields.DestroyFlat();
         DroneMapTracks.Reset();
         MapContextCard.Destroy();
         if (banner != null) Object.Destroy(banner.gameObject);
@@ -1512,6 +1527,7 @@ internal static class MfdMapInteractions
         ReliefMapHud.Hide();
         MapCursorCue.Hide();
         DroneMapTracks.Hide();
+        MapAirfields.HideFlat();
         AvBind.Active(banner, false);
         if (markGlyph != null) Object.Destroy(markGlyph.gameObject);
         markGlyph = null;
