@@ -398,6 +398,8 @@ internal sealed class AircraftModule : FeatureModule
         ctx.AddNetMessage<MegaplaneAskMessage>(MegaplaneWire.WriteAsk, MegaplaneWire.ReadAsk, onServer: MegaplaneNet.ReceiveAsk);
         ctx.AddNetMessage<MegaplaneDamageSeed>(MegaplaneDamageSeed.Write, MegaplaneDamageSeed.Read, onClient: MegaplaneNet.ReceiveDamage);
         if (ctx.Net != null) ctx.Net.ClientAuthenticated += MegaplaneNet.OnClientAuthenticated;
+        ctx.AddNetMessage<TuningKitMessage>(TuningNet.Write, TuningNet.Read, onServer: TuningNet.FromOwner, onClient: TuningNet.FromHost);
+        if (ctx.Net != null) ctx.Net.ClientAuthenticated += TuningNet.Replay;
         if (!UnityEngine.Application.isBatchMode) ctx.AddSceneService<MegaplaneOperationsHud>(57);
 
         // XF-72 Nightjar
@@ -561,6 +563,7 @@ internal sealed class AircraftModule : FeatureModule
             if (ctx.Net != null)
             {
                 ctx.Net.ClientAuthenticated -= MegaplaneNet.OnClientAuthenticated;
+                ctx.Net.ClientAuthenticated -= TuningNet.Replay;
                 ctx.Net.ClientAuthenticated -= SkylarkNet.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Sv78Net.OnClientAuthenticated;
                 ctx.Net.ClientAuthenticated -= Rh68Net.OnClientAuthenticated;
