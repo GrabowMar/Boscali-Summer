@@ -148,9 +148,16 @@ internal static class Cb43AiLoadoutPatch
             Aircraft aircraft = __instance.aircraft;
             if (aircraft == null || !Cb43Template.Is(aircraft)) return;
             StandardLoadout preset = aircraft.definition.aircraftParameters.GetRandomStandardLoadout(aircraft.definition, aircraft.NetworkHQ);
-            if (preset != null) __result = preset.loadout.Clone();
-            // Every preset refused by the mission's weapon rules: keep the random picks that have room for each other.
-            else StationFitGate.DropBlocked(__instance.hardpointSets, __result, stockToo: true);
+            if (preset == null)
+            {
+                // Every preset refused by the mission's weapon rules: keep the random picks that have room for each other.
+                StationFitGate.DropBlocked(__instance.hardpointSets, __result, stockToo: true);
+                return;
+            }
+            __result = preset.loadout.Clone();
+            // Like the game's own picker, an AI aircraft takes no cargo.
+            for (int i = 0; i < __result.mounts.Count; i++)
+                if (__result.mounts[i].MountType == MountType.Cargo) __result.mounts[i] = Loadout.Mount.Empty;
         }
         catch (Exception e)
         {
