@@ -70,8 +70,7 @@ internal sealed partial class SqdMfdPanel
         p.Add(new AvNote(p.Content, AvTextRole.Micro)).Set(MfdStrings.Squadron.SquadronTheWingModuleIsOff);
         BuildInsigniaSubPage(p);
         p.Section(AvIcon.UsersGroup, MfdStrings.Squadron.YourPilot, null);
-        studioFlyAs = p.Add(new SqdStudioStepper(p.Content, AvIcon.Pilot, MfdStrings.Squadron.FlyAs,
-            () => string.IsNullOrEmpty(settings.PilotProfile.Value) ? MfdStrings.Squadron.SquadronRecord : settings.PilotProfile.Value.ToUpperInvariant(),
+        studioFlyAs = p.Add(new SqdStudioStepper(p.Content, AvIcon.Pilot, MfdStrings.Squadron.FliesNext, FliesNextText,
             () => StepFlyAs(-1), () => StepFlyAs(1), valueMax: 160f));
     }
 
@@ -183,13 +182,9 @@ internal sealed partial class SqdMfdPanel
 
     private void StepFlyAs(int direction)
     {
-        string[] pilots = WingRosterState.SavedPilotCallsigns();
-        if (pilots.Length == 0) { NextMessage(MfdStrings.Squadron.NoSavedPilotsYetOpenStudioIn, StudioTone.Warn); return; }
-        int at = Array.FindIndex(pilots, c => string.Equals(c, settings.PilotProfile.Value, StringComparison.OrdinalIgnoreCase)) + 1;
-        int count = pilots.Length + 1;
-        at = ((at + direction) % count + count) % count;
-        settings.PilotProfile.Value = at == 0 ? string.Empty : pilots[at - 1];
-        RefreshSoon();
+        if (WingSavedPilots.Store.Records.Count == 0) { NextMessage(MfdStrings.Squadron.NoSavedPilotsYetOpenStudioIn, StudioTone.Warn); return; }
+        string picked = StepFliesNext(direction);
+        NextMessage(picked.Length == 0 ? MfdStrings.Squadron.NextWarRandom : MfdStrings.Squadron.FliesNextWar(picked), StudioTone.Ok);
     }
 
     private void StepLayer(EmblemLayer layer, int delta)

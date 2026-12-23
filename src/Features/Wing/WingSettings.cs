@@ -265,7 +265,7 @@ internal sealed class WingSettings
             MfdStrings.Settings.TailFinPaint, "Paint squadron and ace emblems on aircraft tail fins.",
             new[] { MfdStrings.Settings.Off, MfdStrings.Settings.Colour, MfdStrings.Settings.LowVis }, SettingsTab.Visuals, "SQUADRON");
         PilotProfile = squadron.Entry("PilotProfile", "",
-            "Callsign of a Wing Command custom pilot used as your local PILOT profile. Leave blank to show the host-generated squadron record.");
+            "Callsign of the saved pilot you fly as from the next war (PILOT page, FLIES NEXT). Leave blank for a new random pilot every war.");
 
         Directory.CreateDirectory(DataRoot);
     }

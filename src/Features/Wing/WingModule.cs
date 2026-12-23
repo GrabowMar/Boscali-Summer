@@ -157,6 +157,9 @@ internal sealed class WingModule : FeatureModule
         ctx.OnTeardown(BattleSaves.Register("progression",
             () => progression.IsActive ? JObject.FromObject(progression.SavePicks()) : null,
             saved => { if (progression.IsActive) progression.LoadPicks(saved.ToObject<Dictionary<ulong, uint>>()); }));
+        ctx.OnTeardown(BattleSaves.Register("squad",
+            () => MissionProfile.AllowsModule("squad") ? squad.SaveCareers() : null,
+            saved => { if (MissionProfile.AllowsModule("squad")) { squad.LoadCareers(saved); progression.KeepPicks(); } }));
 
         // Direct Unit Control subsystem (ground vehicles, ships, emplacements, friendly aircraft/drones)
         var unitControlSettings = new UnitControlSettings(ctx);

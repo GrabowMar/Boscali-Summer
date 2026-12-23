@@ -1721,7 +1721,7 @@ internal static class MfdStrings
 
     internal static class Squadron
     {
-        public const string LocalPilot = "Local pilot";
+        public const string SavedPilot = "Saved pilot";
         public const string RecordPending = "Record pending";
         public const string NoSquadron = "No squadron";
         public const string AircraftFallback = "Aircraft";
@@ -1750,7 +1750,8 @@ internal static class MfdStrings
         public const string Field = "FIELD";
         public const string FitToFly = "Fit to fly";
         public const string FlightLog = "Flight log";
-        public const string FlyAs = "FLY AS";
+        public const string FlyNext = "FLY NEXT";
+        public const string FliesNext = "FLIES NEXT";
         public const string FreeEarned = "FREE / EARNED";
         public const string Fuel = "FUEL";
         public const string Generated = "GENERATED";
@@ -1781,6 +1782,8 @@ internal static class MfdStrings
         public const string NoSavedPilotsYetOpenStudioIn = "No saved pilots yet.";
         public const string NoAuthorizations = "NO AUTHORIZATIONS";
         public const string NoUnspentPickFlyCaptureOrRescue = "No unspent pick.";
+        public const string NewRandomPilot = "NEW RANDOM PILOT";
+        public const string NextWarRandom = "A new random pilot flies your next war.";
         public const string NoVisual = "NO VISUAL";
         public const string Number = "NUMBER";
         public const string Off = "OFF";
@@ -1795,6 +1798,9 @@ internal static class MfdStrings
         public const string Rank = "RANK";
         public const string Respawning = "RESPAWNING";
         public const string Roll = "ROLL";
+        public const string SaveKeeps = "A save keeps name, callsign, voice, background, look and service record. Rank, skills and authorizations start over each war.";
+        public const string SavePilot = "SAVE PILOT";
+        public const string Saved = "SAVED";
         public const string Score = "SCORE";
         public const string Second = "SECOND";
         public const string Severe = "SEVERE";
@@ -1803,7 +1809,6 @@ internal static class MfdStrings
         public const string Split = "SPLIT";
         public const string SquadronInsignia = "Squadron insignia";
         public const string SquadronName = "SQUADRON NAME";
-        public const string SquadronRecord = "SQUADRON RECORD";
         public const string SquadronTheWingModuleIsOff = "SQUADRON · THE WING MODULE IS OFF";
         public const string TargetNormalOperations = "Target: Normal operations";
         public const string TheGradeBeforeItIsNotCommitted = "The grade before it is not committed yet.";
@@ -1819,6 +1824,7 @@ internal static class MfdStrings
         public static string R(string pilotTitle, string value2) => pilotTitle + " · R" + value2;
         public static string Target(string targetName) => "Target: " + targetName;
         public static string TheMarkIsCloseInToneTo(string set) => set + " The mark is close in tone to its field and may not read at distance.";
+        public static string FliesNextWar(string value) => value + " flies as you from the next war.";
     }
 
     internal static class Targets
@@ -2100,7 +2106,8 @@ internal static class MfdStrings
         public const string Favourites = "Favourites";
         public const string FitFuel = "Fit & fuel";
         public const string FlightMode = "Flight mode";
-        public const string FlyAs = "FLY AS";
+        public const string FlyNext = "FLY NEXT";
+        public const string FliesNext = "FLIES NEXT";
         public const string Folder = "FOLDER";
         public const string Form = "Form";
         public const string FormationAllShapes = "Formation · All shapes";
@@ -2270,7 +2277,7 @@ internal static class MfdStrings
         public static string UpdateFormat(string name) => "UPDATE " + name;
         public static string Updated(string name) => "Updated " + name;
         public static string W(int value) => "W+" + value;
-        public static string YouFlyAs(string draftOriginal) => "You fly as " + draftOriginal;
+        public static string FliesNextWar(string callsign) => callsign + " flies as you from the next war";
     }
 
     internal static class ChartReadout

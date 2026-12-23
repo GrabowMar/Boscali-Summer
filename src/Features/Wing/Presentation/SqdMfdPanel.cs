@@ -188,10 +188,12 @@ internal sealed partial class SqdMfdPanel : MfdPage
             Sprite file = string.IsNullOrEmpty(wantedFile) ? null : EmblemRenderer.File(wantedFile);
             emblemSprite = file != null ? file : emblemCanvas.Draw(emblem);
         }
-        string profileKey = settings?.PilotProfile?.Value ?? string.Empty;
+        // Without the squad there is no war pilot: the card shows the picked saved one.
+        CustomPilotRecord flying = squad != null && SquadActive ? WingSavedPilots.Flying(squad.Pilot) : WingSavedPilots.Picked();
+        string profileKey = flying?.Callsign ?? string.Empty;
         if (!string.Equals(localProfileKey, profileKey, StringComparison.OrdinalIgnoreCase))
         { localProfileKey = profileKey; profilePortrait = null; portraitKind = 0; }
-        hasLocalProfile = !string.IsNullOrEmpty(profileKey) && WingRosterState.TryGetCustomPilot(profileKey, out localProfile);
+        hasLocalProfile = flying != null && WingRosterState.TryGetCustomPilot(profileKey, out localProfile);
     }
 
     private Sprite PlayerPortrait(string name, string callsign)
@@ -227,7 +229,10 @@ internal sealed partial class SqdMfdPanel : MfdPage
     private AvSection pickSection;
     private SqdStatRow aircraftStats, recordStats, pickStats;
     private AvSegmented engineMapRow;
-    private AvNote engineMapNote;
+    private AvNote engineMapNote, pilotSaveNote;
+    private SqdStudioStepper fliesNext;
+    private AvButtons savePilotRow;
+    private string pilotSaveError;
     private Aircraft engineMapAircraft;
     private const int AircraftType = 0, AircraftCondition = 1, AircraftFuel = 2, AircraftTime = 3;
     private const int RecordSortie = 0, RecordScore = 1, RecordDeaths = 2, RecordLife = 3;
@@ -240,6 +245,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
     private void ResetPilotPage()
     {
         pilotPageFlow = null; pilotIdentity = null; pickSection = null;
+        fliesNext = null; savePilotRow = null; pilotSaveNote = null; pilotSaveError = null;
         aircraftStats = recordStats = pickStats = null;
         engineMapRow = null; engineMapNote = null; engineMapAircraft = null;
         idSigSet = ledgerSigSet = engineMapSigSet = false;
@@ -260,7 +266,11 @@ internal sealed partial class SqdMfdPanel : MfdPage
     {
         pilotPageFlow = p;
         pilotIdentity = p.Add(new PilotIdCard(p.Content));
-        AvTip.Set(pilotIdentity.Rect, "Edit your callsign, name and portrait in Squadron > Pilot Studio.");
+        AvTip.Set(pilotIdentity.Rect, "Save this pilot below to keep them. Saved pilots are edited in SQUADRON > STUDIO.");
+        fliesNext = p.Add(new SqdStudioStepper(p.Content, AvIcon.Pilot, MfdStrings.Squadron.FliesNext, FliesNextText,
+            () => StepFliesNext(-1), () => StepFliesNext(1), valueMax: 160f));
+        savePilotRow = p.Buttons(new AvControl.Spec(MfdStrings.Squadron.SavePilot, SavePilot, AvButtonStyle.Primary, AvIcon.DeviceFloppy));
+        pilotSaveNote = p.Add(new AvNote(p.Content, AvTextRole.Micro));
         p.Section(AvIcon.ListDetails, MfdStrings.Squadron.FlightLog, null);
         aircraftStats = SqdStatRow.AddTo(p,
             (MfdStrings.Squadron.Airframe, AvIcon.None),
@@ -293,18 +303,19 @@ internal sealed partial class SqdMfdPanel : MfdPage
         if (pilotIdentity == null) return;
         bool progOn = ProgressionActive, squadOn = SquadActive;
         PilotView pilot = squadOn && squad != null ? squad.Pilot : default;
-        bool profile = hasLocalProfile && !string.IsNullOrEmpty(localProfile.Callsign);
-        string callsign = profile ? localProfile.Callsign : pilot.Callsign;
-        string name = profile ? localProfile.Name : pilot.Name;
+        bool saved = hasLocalProfile;
+        string callsign = pilot.Callsign ?? (saved ? localProfile.Callsign : null);
+        string name = pilot.Name ?? (saved ? localProfile.Name : null);
+        RefreshKeepRow(squadOn, pilot);
         Aircraft playerAircraft = GameManager.GetLocalPlayer<Player>(out Player localPlayer) && localPlayer != null ? localPlayer.Aircraft : null;
 
-        Sprite portraitSprite = PlayerPortrait(name, callsign);
+        Sprite portraitSprite = saved ? PlayerPortrait(localProfile.Name, localProfile.Callsign) : PlayerPortrait(name, callsign);
         int rank = progOn && progression != null ? progression.Rank : (localPlayer != null ? localPlayer.PlayerRank : 0);
         bool kia = pilot.Status != null && pilot.Status.Contains("KIA", StringComparison.OrdinalIgnoreCase);
         int sig = 17;
         sig = Mix(sig, callsign); sig = Mix(sig, name); sig = Mix(sig, pilot.Status); sig = Mix(sig, squadronName);
         sig = Mix(sig, rank); sig = Mix(sig, pilotScore); sig = Mix(sig, pilot.Generation);
-        sig = Mix(sig, (profile ? 1 : 0) | (bypass ? 2 : 0) | (kia ? 4 : 0) | (playerAircraft != null ? 8 : 0) | (progOn ? 16 : 0));
+        sig = Mix(sig, (saved ? 1 : 0) | (bypass ? 2 : 0) | (kia ? 4 : 0) | (playerAircraft != null ? 8 : 0) | (progOn ? 16 : 0));
         sig = Mix(sig, portraitSprite == null ? 0 : portraitSprite.GetInstanceID());
         sig = Mix(sig, emblemSprite == null ? 0 : emblemSprite.GetInstanceID());
         if (!idSigSet || sig != idSig)
@@ -314,7 +325,7 @@ internal sealed partial class SqdMfdPanel : MfdPage
                 ? PilotTitleCatalog.TitleFor(pilotScore, progression.ScorePerPoint, progression.MaximumPoints)
                 : MfdStrings.Squadron.PilotLabel;
             if (genText == null || pilot.Generation != lastGen) { lastGen = pilot.Generation; genText = MfdStrings.Squadron.PilotGeneration(AvNum.Thousands(lastGen)); }
-            pilotIdentity.Set(profile ? MfdStrings.Squadron.LocalPilot : MfdStrings.Squadron.Pilot,
+            pilotIdentity.Set(saved ? MfdStrings.Squadron.SavedPilot : MfdStrings.Squadron.Pilot,
                 string.IsNullOrEmpty(callsign) ? MfdStrings.Squadron.RecordPending : callsign, string.IsNullOrEmpty(name) ? "—" : name,
                 rank > 0 ? MfdStrings.Squadron.R(pilotTitle, AvNum.Thousands(rank)) : pilotTitle,
                 genText, string.IsNullOrEmpty(pilot.Status) ? MfdStrings.Squadron.FitToFly : pilot.Status,
@@ -380,6 +391,49 @@ internal sealed partial class SqdMfdPanel : MfdPage
         }
         else ledgerSigSet = false;
         RefreshAceWatch();
+    }
+
+    // SAVE PILOT keeps the pilot you fly; FLIES NEXT picks who you fly in the next war.
+    private void RefreshKeepRow(bool squadOn, PilotView pilot)
+    {
+        bool shown = squadOn && WingRosterState.SquadAvailable;
+        fliesNext.SetShown(shown); savePilotRow.SetShown(shown); pilotSaveNote.SetShown(shown);
+        if (!shown) return;
+        fliesNext.Refresh();
+        CustomPilotRecord record = WingSavedPilots.Flying(pilot);
+        bool next = record != null && WingSavedPilots.IsMe(record.Callsign);
+        AvControl button = savePilotRow.Controls[0];
+        button.Label = record == null ? MfdStrings.Squadron.SavePilot : next ? MfdStrings.Squadron.Saved : MfdStrings.Squadron.FlyNext;
+        button.Interactable = !next && !string.IsNullOrEmpty(pilot.Callsign);
+        button.Latched = next;
+        pilotSaveNote.Set(pilotSaveError ?? MfdStrings.Squadron.SaveKeeps, pilotSaveError != null ? AvState.Danger : AvState.Inert);
+    }
+
+    private void SavePilot()
+    {
+        if (squad == null) return;
+        pilotSaveError = WingSavedPilots.Keep(squad.Pilot, out _, out string why) ? null : why;
+        RefreshSoon();
+    }
+
+    private static string FliesNextText() =>
+        WingSavedPilots.Picked() is CustomPilotRecord picked ? picked.Callsign : MfdStrings.Squadron.NewRandomPilot;
+
+    // Steps through "new random pilot" and the saved pilots. Returns the pick, "" for random.
+    private string StepFliesNext(int direction)
+    {
+        IReadOnlyList<CustomPilotRecord> pilots = WingSavedPilots.Store.Records;
+        string picked = WingSavedPilots.Picked()?.Callsign ?? string.Empty;
+        int at = 0;
+        for (int i = 0; i < pilots.Count; i++)
+            if (string.Equals(pilots[i].Callsign, picked, StringComparison.OrdinalIgnoreCase)) at = i + 1;
+        int count = pilots.Count + 1;
+        at = ((at + direction) % count + count) % count;
+        picked = at == 0 ? string.Empty : pilots[at - 1].Callsign;
+        WingSavedPilots.SetMe(picked);
+        pilotSaveError = null;
+        RefreshSoon();
+        return picked;
     }
 
     private int CurrentEngineMapIndex()

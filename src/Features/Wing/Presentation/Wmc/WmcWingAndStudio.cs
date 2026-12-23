@@ -502,7 +502,7 @@ internal sealed class WmcStudio
 
     private void Import() { WingSavedPilots.Import(out int added, out int skipped, out int files); WingToast.Show(StudioWords.ImportToast(added, skipped, files)); WmcPanel.Instance?.Refresh(); }
     private void Export() => WingToast.Show(WingSavedPilots.Export(out int n) ? StudioWords.ExportToast(n) : MfdStrings.Wing.ExportFailedSeeTheLog);
-    private void ToggleMe() { if (draft != null && !draftNew && draftOriginal != null && !WingSavedPilots.IsMe(draftOriginal)) { WingSavedPilots.SetMe(draftOriginal); WingToast.Show(MfdStrings.Wing.YouFlyAs(draftOriginal)); WmcPanel.Instance?.Refresh(); } }
+    private void ToggleMe() { if (draft != null && !draftNew && draftOriginal != null && !WingSavedPilots.IsMe(draftOriginal)) { WingSavedPilots.SetMe(draftOriginal); WingToast.Show(MfdStrings.Wing.FliesNextWar(draftOriginal)); WmcPanel.Instance?.Refresh(); } }
 
     private void LoadPng()
     {
@@ -614,7 +614,7 @@ internal sealed class WmcStudio
         idCard = f.Add(new WingIdCard(f.Content)); problemAlert = f.Add(new AvAlert(f.Content)); noteLines = f.Add(new AvNote(f.Content) { CollapseEmpty = true });
         AvControl[] verbs = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Save, Save, AvButtonStyle.Primary, AvIcon.CircleCheck),
             new AvControl.Spec(MfdStrings.Wing.Recruit, RecruitOrDischarge, AvButtonStyle.Default, AvIcon.UsersGroup),
-            new AvControl.Spec(MfdStrings.Wing.FlyAs, ToggleMe, AvButtonStyle.Default, AvIcon.User),
+            new AvControl.Spec(MfdStrings.Wing.FlyNext, ToggleMe, AvButtonStyle.Default, AvIcon.User),
             new AvControl.Spec(MfdStrings.Wing.Revert, Revert, AvButtonStyle.Quiet, AvIcon.ArrowBackUp)).Controls;
         saveButton = verbs[0]; recruitButton = verbs[1]; meButton = verbs[2]; revertButton = verbs[3];
 
@@ -684,7 +684,7 @@ internal sealed class WmcStudio
         foreach (Entry e in entries)
         {
             int n = 0; PilotStatus s = e.Live != null ? WmcPilots.StatusOf(e.Live, wing, out n) : PilotStatus.Free;
-            string detail = (WingSavedPilots.IsMe(e.Saved?.Callsign) ? "YOU · " : "") + (e.Saved != null ? "SAVED" : "NOT SAVED") + " · " + (client ? "" : e.Live != null ? SquadronWords.Row(s, false, n) : "NOT IN MISSION");
+            string detail = (WingSavedPilots.IsMe(e.Saved?.Callsign) ? "FLIES NEXT · " : "") + (e.Saved != null ? "SAVED" : "NOT SAVED") + " · " + (client ? "" : e.Live != null ? SquadronWords.Row(s, false, n) : "NOT IN MISSION");
             pickEntries.Add(new AvPopupEntry(WmcText.Cut(e.Callsign, PilotText.CallsignChars), detail, pickEntries.Count == at));
         }
         popup.Show(WmcPopup.Area(popupParent, picker.Pick.Rect, pickEntries.Count), pickEntries, Open);
@@ -726,7 +726,7 @@ internal sealed class WmcStudio
         bool png = has && portrait != null; Enable(clearPngButton, png);
         lookSection.SetCaption(png ? MfdStrings.Wing.PngPortrait : "");
         bool me = has && WingSavedPilots.IsMe(draftNew ? null : draftOriginal);
-        meButton.Latched = me; meButton.Label = me ? MfdStrings.Wing.You : MfdStrings.Wing.FlyAs; Enable(meButton, has && WingSavedPilots.Me != null && !me && !draftNew && draftOriginal != null);
+        meButton.Latched = me; meButton.Label = me ? MfdStrings.Wing.FliesNext : MfdStrings.Wing.FlyNext; Enable(meButton, has && WingSavedPilots.Me != null && !me && !draftNew && draftOriginal != null);
         Enable(saveButton, has && state != DraftState.Saved);
         Enable(revertButton, has && (state == DraftState.Edited || (draftNew && touched)));
         if (problem != null) problemAlert.Show(AvIcon.AlertTriangle, MfdStrings.Wing.Problem, problem, AvState.Caution); else problemAlert.Hide();
@@ -762,10 +762,14 @@ internal sealed class WmcStudio
         CustomPilotRecord stored = !draftNew && draftOriginal != null ? WingSavedPilots.Store.Find(draftOriginal) : null;
         WingPilot live = draftNew || client ? null : draftLive; int n = 0; PilotStatus s = live != null ? WmcPilots.StatusOf(live, wing, out n) : PilotStatus.Free;
         bool asking = live != null && dischargeGate.IsArmed(live.Callsign, Time.unscaledTime); int key;
-        unchecked { key = storeVersion * 31 + rosterVersion * 17 + draftSerial * 7 + (int)s * 131 + n * 1009 + (asking ? 3 : 0) + (client ? 5 : 0) + (draftNew ? 11 : 0) + (stored != null ? 13 : 0); }
+        // The pilot the player flies (or picked) is not also a wingman.
+        bool mine = live == null && stored != null && (WingSavedPilots.IsMe(stored.Callsign) ||
+            (WingPilotRoster.PlayerTaken != null && WingPilotRoster.PlayerTaken(stored.Callsign)));
+        unchecked { key = storeVersion * 31 + rosterVersion * 17 + draftSerial * 7 + (int)s * 131 + n * 1009 + (asking ? 3 : 0) + (client ? 5 : 0) + (draftNew ? 11 : 0) + (stored != null ? 13 : 0) + (mine ? 17 : 0); }
         if (key == recordKey) return; recordKey = key; layout = true;
         recruitReason = client ? StudioWords.ClientRecord : draft == null ? StudioWords.NoPilot
-            : live == null && stored == null ? "Save the pilot first. RECRUIT adds a saved pilot to this mission." : live != null ? StudioWords.DischargeWhy(s) : null;
+            : live == null && stored == null ? "Save the pilot first. RECRUIT adds a saved pilot to this mission."
+            : mine ? StudioWords.YouFlyThisOne : live != null ? StudioWords.DischargeWhy(s) : null;
         recruitButton.Label = StudioWords.RecruitLabel(live != null, asking); recruitButton.Latched = asking; Enable(recruitButton, recruitReason == null);
         serviceLines.Set(stored != null ? StudioWords.Service(stored.Missions, stored.Sorties, stored.Kills) + " · " + StudioWords.BestRank(stored.Missions, stored.Xp)
             : draft == null ? "" : live != null ? SquadronWords.Row(s, ReferenceEquals(live, WingPilotRoster.Upcoming), n) + " · " + StudioWords.NotSaved : StudioWords.NotSaved);

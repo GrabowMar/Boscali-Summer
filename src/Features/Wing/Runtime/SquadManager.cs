@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 using NuclearOption.Networking;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Tactical;
@@ -16,7 +17,7 @@ namespace BoscaliSummer.Features.Wing.Runtime;
 
 internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterState.ISquadRosterView
 {
-    private sealed class Career
+    private sealed class Career : PilotSeat
     {
         public readonly AceCareer Rules;
         public Career(int generation = 1, int scoreOrigin = 0) => Rules = new AceCareer(generation, scoreOrigin);
@@ -26,7 +27,8 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         public int SeatInstanceId;
         public PersistentID SeatId;
         public bool SeatDeathObserved;
-        public string Name, Callsign, Background;
+        public bool Restored; // a battle-save career no player object has claimed yet
+        public float SeatedAt = -1f; // mission time of the war's first flight
         public uint Event;
         public string Notice = "Kills raise enemy HEAT.", Speaker = "SQUAD", Chatter = "";
         public float NextSpawnAttempt;
@@ -56,6 +58,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         public FactionHQ EnemyHq;
     }
 
+    private const float PickGraceSeconds = 10f;
     private static readonly List<RivalRecord> survivingRivals = new List<RivalRecord>(16);
     private readonly Dictionary<ulong, Career> careers = new Dictionary<ulong, Career>();
     private readonly List<Hunt> hunts = new List<Hunt>(AceCareer.MaximumHistory);
@@ -68,6 +71,9 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
     private uint lastEvent;
     private ulong localIdentity;
     private int localBonus, localOrigin;
+    // This war's id (host), and what this machine's player has flown with the pilot on screen.
+    private int war, pilotWar, flownGeneration, flownSorties, flownKills, creditedSorties, creditedKills;
+    private Aircraft flownAircraft;
     private float pendingChatterRelease;
     private string pendingChatterSpeaker, pendingChatterStatus, pendingChatterMessage;
     private int lastChatterHuntId;
@@ -149,6 +155,8 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         settings = config;
         network = transport;
         SquadRuntime.Active = this;
+        // The local pilot too: a joined player's machine holds no careers.
+        WingPilotRoster.PlayerTaken = callsign => PlayerCallsign(callsign, null) || string.Equals(pilot.Callsign, callsign, StringComparison.OrdinalIgnoreCase);
     }
 
     public void ResetForScene()
@@ -157,6 +165,8 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         hunts.Clear(); careers.Clear(); connected.Clear(); survivingRivals.Clear(); missionIdentity = null;
         nextTick = lastTime = 0; sequence = 0; lastEvent = 0;
         localIdentity = 0; localBonus = localOrigin = 0;
+        war = pilotWar = flownGeneration = flownSorties = flownKills = creditedSorties = creditedKills = 0;
+        flownAircraft = null;
         pendingChatterRelease = 0f;
         pendingChatterSpeaker = pendingChatterStatus = pendingChatterMessage = null;
         lastChatterHuntId = 0;
@@ -167,7 +177,9 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
     internal void ReleaseInstance()
     {
         ResetForScene();
-        if (ReferenceEquals(SquadRuntime.Active, this)) SquadRuntime.Active = null;
+        if (!ReferenceEquals(SquadRuntime.Active, this)) return;
+        SquadRuntime.Active = null;
+        WingPilotRoster.PlayerTaken = null;
     }
 
     private void OnDestroy() => ReleaseInstance();
@@ -276,6 +288,26 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
             foreach (Career career in careers.Values) TickCareer(career, now);
         }
         if (network != null) network.Request(HuntActive || Time.unscaledTime - lastBoardRead < 2f);
+        TrackOwnPilot();
+    }
+
+    internal void NotePlayerKill() => flownKills++;
+
+    // This machine's own player, host or joined: their flights and kills go into the saved pilot they fly.
+    // shortcut: a loaded battle save counts the restored flight as one more sortie; keep counts per war if that matters.
+    private void TrackOwnPilot()
+    {
+        if (string.IsNullOrEmpty(pilot.Callsign)) return;
+        if (pilot.Generation != flownGeneration)
+        { flownGeneration = pilot.Generation; flownSorties = flownKills = creditedSorties = creditedKills = 0; }
+        // "ACTIVE" is the host's word for this aircraft, so a successor's first flight is not counted for the pilot before.
+        if (pilot.Status == "ACTIVE" && GameManager.GetLocalAircraft(out Aircraft mine) && mine != flownAircraft && Flyable(mine))
+        { flownAircraft = mine; flownSorties++; }
+        int sorties = flownSorties - creditedSorties, kills = flownKills - creditedKills;
+        if ((sorties == 0 && kills == 0) || !WingSavedPilots.Credit(pilot, pilotWar, sorties, kills,
+                kills * WingTuning.XpPerKill + sorties * WingTuning.XpPerSortie)) return;
+        creditedSorties = flownSorties;
+        creditedKills = flownKills;
     }
 
     private void GatherPlayers()
@@ -303,7 +335,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         int generation = 1, origin = 0;
         if (careers.TryGetValue(id, out Career career))
         {
-            if (player.SteamID == 0 && !ReferenceEquals(career.Player, player))
+            if (player.SteamID == 0 && !career.Restored && !ReferenceEquals(career.Player, player))
             {
                 for (int i = 0; i < hunts.Count; i++)
                     if (hunts[i].Owner == career && hunts[i].Outcome == HuntOutcome.Hunting) End(hunts[i], HuntOutcome.TargetLost, lastTime, false);
@@ -311,21 +343,104 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
                 generation = career.Rules.Generation + 1;
                 origin = Mathf.RoundToInt(player.PlayerScore);
             }
-            else { career.Player = player; return career; }
+            else { career.Player = player; career.Restored = false; return career; }
         }
         if (careers.Count >= AceCareer.MaximumPlayers) return null;
+        if (war == 0) war = FreshSeed();
         career = new Career(generation, origin) { Player = player, Hq = player.HQ };
         GeneratePilot(career);
         careers.Add(id, career);
+        // The host's own pick, at the war's first look at them (a joined player's comes with their first query).
+        if (GameManager.GetLocalPlayer<Player>(out Player local) && local == player) Declare(player, WingSavedPilots.Picked());
         return career;
     }
 
-    private static void GeneratePilot(Career career)
+    // Not UnityEngine.Random: every map load reseeds it with a constant (TerrainScatter), so it would deal the same pilot again.
+    private static int FreshSeed() => (Guid.NewGuid().GetHashCode() & int.MaxValue) | 1;
+
+    // A new random pilot, everything from one fresh seed, under a callsign nobody else flies or has saved here.
+    private void GeneratePilot(Career career)
     {
-        ulong id = PlayerIdentity.Of(career.Player);
-        int seed = unchecked((int)id ^ (int)(id >> 32) ^ career.Rules.Generation * 7919);
-        if (!WingRosterState.TryCreatePilot(seed, out career.Name, out career.Callsign, out career.Background, out _))
-        { career.Name = "Pilot generator unavailable"; career.Callsign = "--"; career.Background = WingRosterState.SquadUnavailableReason; }
+        career.Saved = false;
+        for (int attempt = 0; attempt < 16; attempt++)
+        {
+            if (!WingRosterState.TryCreatePilot(FreshSeed(), out career.Name, out career.Callsign,
+                out career.Background, out career.Persona))
+            { career.Name = "Pilot generator unavailable"; career.Callsign = "--"; career.Background = WingRosterState.SquadUnavailableReason; return; }
+            if (!PlayerCallsign(career.Callsign, career) && !WingPilotRoster.ContainsCallsign(career.Callsign) &&
+                !WingSavedPilots.IsSaved(career.Callsign) && !AceCallsign(career.Callsign)) return;
+        }
+    }
+
+    /// <summary>The saved pilot a player picked for this war (already checked for a joined player). Wingmen and aces keep
+    /// their callsigns.</summary>
+    internal void Declare(Player player, CustomPilotRecord saved)
+    {
+        Career career = saved == null ? null : GetCareer(player);
+        career?.Declare(saved, c => PlayerCallsign(c, career) || WingPilotRoster.ContainsCallsign(c) || AceCallsign(c));
+    }
+
+    private bool PlayerCallsign(string callsign, Career except)
+    {
+        foreach (KeyValuePair<ulong, Career> pair in careers)
+        {
+            Career career = pair.Value;
+            // A player without a Steam ID who left can't be recognised again, so their callsign is free for the return.
+            if (career == except || (career.Player == null && !career.Restored && PlayerIdentity.SeatOnly(pair.Key))) continue;
+            if (string.Equals(career.Callsign, callsign, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private bool AceCallsign(string callsign)
+    {
+        for (int i = 0; i < hunts.Count; i++)
+            if (string.Equals(hunts[i].Callsign, callsign, StringComparison.OrdinalIgnoreCase)) return true;
+        for (int i = 0; i < survivingRivals.Count; i++)
+            if (string.Equals(survivingRivals[i].Callsign, callsign, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    /// <summary>The players' pilots for a battle save: each comes back as the same person in the loaded war.</summary>
+    internal JToken SaveCareers()
+    {
+        if (careers.Count == 0) return null;
+        var pilots = new JArray();
+        foreach (KeyValuePair<ulong, Career> pair in careers)
+        {
+            Career c = pair.Value;
+            pilots.Add(new JObject
+            {
+                ["id"] = pair.Key.ToString(), ["name"] = c.Name, ["callsign"] = c.Callsign, ["background"] = c.Background, ["persona"] = c.Persona,
+                ["generation"] = c.Rules.Generation, ["origin"] = c.Rules.ScoreOrigin, ["deaths"] = c.Rules.Deaths,
+                ["pending"] = c.Rules.ReplacementPending, ["saved"] = c.Saved, ["flown"] = c.Flown,
+            });
+        }
+        return new JObject { ["war"] = war, ["pilots"] = pilots };
+    }
+
+    internal void LoadCareers(JToken token)
+    {
+        if (!(token is JObject root) || !(root["pilots"] is JArray pilots)) return;
+        // Claim the loaded mission, or the next tick would take it for a new one and start the pilots over.
+        if (!ReferenceEquals(missionIdentity, MissionManager.CurrentMission)) { ResetForScene(); missionIdentity = MissionManager.CurrentMission; }
+        war = (int?)root["war"] ?? 0;
+        foreach (JObject entry in pilots.Children<JObject>())
+        {
+            ulong id = ulong.Parse((string)entry["id"]);
+            if (!careers.TryGetValue(id, out Career career))
+            {
+                if (careers.Count >= AceCareer.MaximumPlayers) break;
+                careers.Add(id, career = new Career { Restored = true });
+            }
+            career.Rules.Restore((int)entry["generation"], (int)entry["origin"], (int)entry["deaths"], (bool)entry["pending"]);
+            career.Name = (string)entry["name"]; career.Callsign = (string)entry["callsign"];
+            career.Background = (string)entry["background"]; career.Persona = (int)entry["persona"];
+            career.Saved = (bool)entry["saved"]; career.Flown = (bool)entry["flown"];
+            career.Declared = true; // the loaded battle's pilot stays, whatever is picked now
+            // The wing was enlisted before this restore, so it may hold the pilot you fly.
+            if (WingPilotRoster.FindByCallsign(career.Callsign) is WingPilot twin) WingPilotRoster.RemoveFromSquadron(twin);
+        }
     }
 
     private void TickCareer(Career career, float now, bool allowSpawn = true)
@@ -343,7 +458,13 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         if (seat != null && seat != career.Seat)
         {
             if (!seat.dead && career.Rules.Replace(Mathf.RoundToInt(player.PlayerScore)))
-            { GeneratePilot(career); Notice(career, "New pilot reporting for duty. Previous pilot's career retired.", "SQUAD", ""); }
+            {
+                string kept = career.Saved ? career.Callsign : null;
+                GeneratePilot(career);
+                Notice(career, kept == null ? "New pilot reporting for duty. Previous pilot's career retired."
+                    : "New pilot reporting for duty. " + kept + " is out of this war and stays saved.", "SQUAD", "");
+            }
+            if (!seat.dead && career.SeatedAt < 0f) career.SeatedAt = now;
             career.Seat = seat;
             career.SeatId = aircraft.persistentID;
             career.SeatInstanceId = seat.GetInstanceID();
@@ -351,6 +472,8 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
             WingSquad.SurvivorStatus(career.SeatId);
         }
         if (seat != null && seat.dead) RecordPilotDeath(player, seat);
+        // A joined player's pick may land just after a quick first spawn; from then on the pilot stays.
+        if (career.SeatedAt >= 0f && now - career.SeatedAt > PickGraceSeconds) career.Flown = true;
         if (career.Hq != player.HQ) { career.Hq = player.HQ; career.ProvokedHq = null; }
         float threshold = career.Rules.Threshold(settings.HeatThreshold.Value);
         if (career.Rules.Heat < threshold) career.Rules.Cool(now, threshold);
@@ -491,7 +614,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         for (int i = 0; debugTier == 0 && i < survivingRivals.Count; i++)
         {
             RivalRecord r = survivingRivals[i];
-            if (r.EnemyHq == career.ProvokedHq && Survived(r.AceId)) rivalCandidates.Add(r);
+            if (r.EnemyHq == career.ProvokedHq && Survived(r.AceId) && !PlayerCallsign(r.Callsign, null)) rivalCandidates.Add(r);
         }
         if (rivalCandidates.Count > 0 && UnityEngine.Random.value < 0.30f)
             chosenRival = rivalCandidates[UnityEngine.Random.Range(0, rivalCandidates.Count)];
@@ -501,6 +624,9 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         int returns = chosenRival != null ? chosenRival.Returns + 1 : 0;
         int tier = AceCareer.SpawnTier(career.Rules.Tier, chosenRival?.Tier ?? 0, debugTier);
         if (!WingRosterState.TryCreatePilot(seed, out string name, out string callsign, out _, out _)) return false;
+        // An ace never flies under a player's callsign.
+        for (int attempt = 0; chosenRival == null && attempt < 16 && PlayerCallsign(callsign, null); attempt++)
+            if (!WingRosterState.TryCreatePilot(seed = UnityEngine.Random.Range(1, int.MaxValue), out name, out callsign, out _, out _)) return false;
         if (chosenRival != null) { name = chosenRival.Name; callsign = chosenRival.Callsign; }
 
         GlobalPosition playerPosition = target.GlobalPosition();
@@ -644,7 +770,9 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         result.Pilot = new PilotView(career.Name, career.Callsign,
             career.Rules.ReplacementPending ? "KIA, successor on next sortie" : seat == null ? "Awaiting aircraft" :
             seat.dead ? "KIA, respawn available" : seat.ejected ? "EJECTED" : "ACTIVE",
-            settings.PilotLives.Value == PilotLifeMode.Respawning, career.Rules.Deaths, career.Rules.Generation, career.Background);
+            settings.PilotLives.Value == PilotLifeMode.Respawning, career.Rules.Deaths, career.Rules.Generation, career.Background,
+            career.Persona);
+        result.War = war;
         result.Hunt = career.Rules.Hunting;
         result.Heat = !settings.EnemyAceHunts.Value ? SquadSnapshot.NoHeat
             : (byte)Mathf.Clamp(Mathf.FloorToInt(100f * career.Rules.Heat / career.Rules.Threshold(settings.HeatThreshold.Value)), 0, 100);
@@ -680,7 +808,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         revision.Add(s.Event);
         revision.Add(s.Pilot.Name); revision.Add(s.Pilot.Callsign); revision.Add(s.Pilot.Status);
         revision.Add(s.Pilot.Background); revision.Add(s.Pilot.Respawns);
-        revision.Add(s.Pilot.Deaths); revision.Add(s.Pilot.Generation);
+        revision.Add(s.Pilot.Deaths); revision.Add(s.Pilot.Generation); revision.Add(s.Pilot.Persona); revision.Add(s.War);
         revision.Add(s.Hunt); revision.Add(s.Heat); revision.Add(s.Bonus); revision.Add(s.Origin);
         revision.Add(s.ActiveIndex); revision.Add(s.HuntId);
         revision.Add(s.Status); revision.Add(s.Speaker); revision.Add(s.Chatter);
@@ -699,7 +827,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
 
     internal void Apply(SquadSnapshot snapshot, ulong id)
     {
-        pilot = snapshot.Pilot; HuntActive = snapshot.Hunt;
+        pilot = snapshot.Pilot; pilotWar = snapshot.War; HuntActive = snapshot.Hunt;
         Heat = snapshot.Heat > 100 ? float.NaN : snapshot.Heat / 100f;
         status = snapshot.Status; AppliedRevision = snapshot.Revision;
         localIdentity = id; localBonus = snapshot.Bonus; localOrigin = snapshot.Origin;

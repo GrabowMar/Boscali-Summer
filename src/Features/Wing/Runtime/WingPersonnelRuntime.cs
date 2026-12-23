@@ -63,6 +63,8 @@ internal static class WingPilotRoster
     public static int LookVersion { get; private set; }
     internal static bool AnyAssigned => assigned.Count > 0;
     public static Func<string, bool> SavedTaken { get; set; }
+    /// <summary>Callsigns the players fly under; wingmen never take one.</summary>
+    public static Func<string, bool> PlayerTaken { get; set; }
     public static event Action<Aircraft, uint, string> Killed;
 
     internal static void Touch() => Version++;
@@ -249,7 +251,9 @@ internal static class WingPilotRoster
 
     public static WingPilot Enlist(CustomPilotRecord record)
     {
-        if (record == null || string.IsNullOrWhiteSpace(record.Callsign) || ContainsCallsign(record.Callsign)) return null;
+        // The pilot the player flies (or picked to fly) is not also a wingman.
+        if (record == null || string.IsNullOrWhiteSpace(record.Callsign) || ContainsCallsign(record.Callsign) ||
+            WingSavedPilots.IsMe(record.Callsign) || (PlayerTaken != null && PlayerTaken(record.Callsign))) return null;
         var pilot = new WingPilot
         {
             Name = record.Name, Callsign = record.Callsign, DialogueTag = record.ResolvedDialogueTag,
@@ -385,7 +389,8 @@ internal static class WingPilotRoster
 
     private static WingPilot DefaultProvider()
     {
-        string callsign = PilotIdentity.Callsign(n => Random.Range(0, n), c => ContainsCallsign(c) || (SavedTaken != null && SavedTaken(c)));
+        string callsign = PilotIdentity.Callsign(n => Random.Range(0, n),
+            c => ContainsCallsign(c) || (SavedTaken != null && SavedTaken(c)) || (PlayerTaken != null && PlayerTaken(c)));
         var persona = (ChatterPersona)Random.Range(0, ChatterPersonas.Count);
         return new WingPilot
         {
@@ -446,6 +451,10 @@ internal static class WingSavedPilots
 
     public static bool Save(CustomPilotRecord draft, string original, WingPilot live, out string why)
     {
+        // The pilot you are flying, if this edits their record: the war pilot keeps their old identity until the next war.
+        SquadManager squad = SquadRuntime.Active;
+        PilotView war = squad != null ? squad.Pilot : default;
+        bool flown = original != null && Flying(war) is CustomPilotRecord mine && string.Equals(mine.Callsign, original, StringComparison.OrdinalIgnoreCase);
         SavedPilotStore s = Store;
         string backup = s.ToJson();
         string target = draft != null ? PilotText.Callsign(draft.Callsign) : null;
@@ -469,8 +478,58 @@ internal static class WingSavedPilots
             MovePortrait(original, target);
             if (IsMe(original)) SetMe(target);
         }
+        if (flown && saved != null) renamed = (war.Name, war.Callsign, saved.Callsign);
         WingPilotRoster.Touch();
         return true;
+    }
+
+    /// <summary>The saved pilot this machine's player picked to fly, or null for a new random pilot every war.</summary>
+    public static CustomPilotRecord Picked() =>
+        Me == null || string.IsNullOrWhiteSpace(Me.Value) ? null : Store.Find(Me.Value);
+
+    /// <summary>The saved record of the pilot shown as <paramref name="flown"/>, or null for an unsaved (random) one.</summary>
+    public static CustomPilotRecord Flying(PilotView flown)
+    {
+        if (renamed.Record != null && flown.Name == renamed.Name && flown.Callsign == renamed.Callsign &&
+            Store.Find(renamed.Record) is CustomPilotRecord linked) return linked;
+        return PlayerPilot.Find(Store.Records, flown.Name, flown.Callsign);
+    }
+
+    // The war pilot's identity and the record they are saved under, after an edit in the studio renamed it.
+    private static (string Name, string Callsign, string Record) renamed;
+
+    /// <summary>Saves the pilot the player flies (if not saved yet) and puts them up to fly next. A callsign another saved
+    /// pilot has gets a number.</summary>
+    public static bool Keep(PilotView flown, out string callsign, out string why)
+    {
+        why = null;
+        CustomPilotRecord record = Flying(flown);
+        if (record == null)
+        {
+            record = PlayerPilot.Accept(flown.Name, flown.Callsign, flown.Persona, flown.Background);
+            if (record == null) { callsign = string.Empty; why = "No pilot to save yet."; return false; }
+            // The face on the card stays, even when the callsign below has to take a number.
+            record.ApplySelection(PilotStudio.Frozen(record.Name, record.Callsign, null, PortraitFactions.Local));
+            record.Callsign = PlayerPilot.Free(record.Callsign, c => Store.Find(c) != null);
+            if (!Save(record, null, null, out why)) { callsign = record.Callsign; return false; }
+        }
+        callsign = record.Callsign;
+        SetMe(callsign);
+        return true;
+    }
+
+    /// <summary>Adds the player's own flying to the saved pilot they fly. False when they fly no saved pilot or nothing
+    /// could be written.</summary>
+    public static bool Credit(PilotView flown, int war, int sorties, int kills, int xp)
+    {
+        CustomPilotRecord record = Flying(flown);
+        if (record == null) return false;
+        SavedPilotStore s = Store;
+        string backup = s.ToJson();
+        if (!s.Credit(record.Callsign, war, sorties, kills, xp)) return false;
+        if (Write()) { WingPilotRoster.Touch(); return true; }
+        store = SavedPilotStore.FromJson(backup, null);
+        return false;
     }
 
     public static bool Delete(string callsign, out string why)
@@ -479,7 +538,12 @@ internal static class WingSavedPilots
         SavedPilotStore s = Store;
         string backup = s.ToJson();
         if (!s.Remove(callsign)) { why = callsign + " is not a saved pilot."; return false; }
-        if (Write()) { WingPilotRoster.Touch(); return true; }
+        if (Write())
+        {
+            if (IsMe(callsign)) SetMe(string.Empty);
+            WingPilotRoster.Touch();
+            return true;
+        }
         store = SavedPilotStore.FromJson(backup, null);
         why = StudioWords.SaveFailed;
         return false;
@@ -1034,11 +1098,25 @@ internal static class WingKillCredit
 {
     public static void Credit(PersistentID killerID, PersistentID killedID)
     {
-        if (!UnitRegistry.TryGetPersistentUnit(killerID, out PersistentUnit k) || !(k.unit is Aircraft shooter) || !shooter.IsServer) return;
-        if (!UnitRegistry.TryGetPersistentUnit(killedID, out PersistentUnit victim) || victim.unit is Missile ||
-            victim.GetHQ() == shooter.NetworkHQ) return;
+        if (!Kill(killerID, killedID, out Aircraft shooter, out PersistentUnit victim) || !shooter.IsServer) return;
         string type = victim.definition != null ? victim.definition.unitName : victim.unitName;
         WingPilotRoster.NoteKill(shooter, killedID.Id, type, WingSettings.Instance.PilotProgression.Value);
+    }
+
+    /// <summary>This machine's own player's kill, host or joined: it goes into the saved pilot they fly.</summary>
+    public static void CreditPlayer(PersistentID killerID, PersistentID killedID)
+    {
+        if (SquadRuntime.Active == null || !Kill(killerID, killedID, out Aircraft shooter, out _) ||
+            !GameManager.GetLocalAircraft(out Aircraft mine) || shooter != mine) return;
+        SquadRuntime.Active.NotePlayerKill();
+    }
+
+    private static bool Kill(PersistentID killerID, PersistentID killedID, out Aircraft shooter, out PersistentUnit victim)
+    {
+        shooter = null; victim = null;
+        if (!UnitRegistry.TryGetPersistentUnit(killerID, out PersistentUnit k) || !(k.unit is Aircraft aircraft)) return false;
+        shooter = aircraft;
+        return UnitRegistry.TryGetPersistentUnit(killedID, out victim) && !(victim.unit is Missile) && victim.GetHQ() != shooter.NetworkHQ;
     }
 }
 
