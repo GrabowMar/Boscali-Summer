@@ -321,7 +321,7 @@ internal sealed class ProceduralRainEmitter : MonoBehaviour, IClientEffect
         bool snapped = positioned && travel.sqrMagnitude > snapLimit * snapLimit;
         if (positioned && !snapped && travel.sqrMagnitude < 10000f && Time.deltaTime > 0f)
             aircraftVelocity = travel / Time.deltaTime;
-        else if (positioned) ps.Clear();
+        else if (positioned && Time.deltaTime > 0f) ps.Clear();
         simulationFrame.position = position;
         psRenderer.bounds = new Bounds(position, Vector3.one * 120f);
         simulationFrame.rotation = Quaternion.identity;
