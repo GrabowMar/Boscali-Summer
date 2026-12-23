@@ -161,7 +161,7 @@ internal static class ChristmasArt
     private static readonly string[] Cues =
     {
         "xmas-bells", "xmas-hoho", "xmas-chase", "xmas-giggle", "xmas-pop", "xmas-bell",
-        "xmas-workshop-hum", "xmas-press", "xmas-musicbox", "xmas-shutter"
+        "xmas-workshop-hum", "xmas-press", "xmas-musicbox", "xmas-shutter", "xmas-heal", "xmas-ammo"
     };
 
     private static readonly Dictionary<string, ArtModel> models = new Dictionary<string, ArtModel>(StringComparer.Ordinal);

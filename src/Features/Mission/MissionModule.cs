@@ -223,7 +223,10 @@ internal sealed class MissionModule : FeatureModule
                 "Whether this player has beaten the Gigafly (written by the game; kept apart from Progress so older builds keep that record).", null,
                 new ConfigurationManagerAttributes { Browsable = false })),
             ChristmasBestRound = ctx.Registry.File.Bind("Spooktober", "ChristmasBestRound", 0, new ConfigDescription(
-                "The most North Pole rounds this player has held (written by the game; round 5 contains Santa).", null,
+                "The most North Pole rounds this player has held (written by the game; round 8 contains Santa).", null,
+                new ConfigurationManagerAttributes { Browsable = false })),
+            ChristmasWon = ctx.Registry.File.Bind("Spooktober", "ChristmasWon", -1, new ConfigDescription(
+                "Whether this player has contained Santa (written by the game; -1 until worked out from an older best round).", null,
                 new ConfigurationManagerAttributes { Browsable = false })),
             AceDamageScale = sec.Entry("AceDamageScale", 0.35f,
                 "How much of the damage it is dealt the fallen ace takes. Host only; applies from the next ace spawn.",

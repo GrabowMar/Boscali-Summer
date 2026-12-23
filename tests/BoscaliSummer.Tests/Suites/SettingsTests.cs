@@ -236,7 +236,7 @@ internal static class SettingsTests
             }
         });
 
-        TestRunner.Run("SettingsMaintenance.FactoryReset preserves all 7 SavedContent keys while resetting regular settings", () =>
+        TestRunner.Run("SettingsMaintenance.FactoryReset preserves all 8 SavedContent keys while resetting regular settings", () =>
         {
             string path = TempConfigPath();
             try
@@ -250,6 +250,7 @@ internal static class SettingsTests
 
                 var spook = config.Bind("Spooktober", "Progress", "default", "saved");
                 var gigafly = config.Bind("Spooktober", "GigaflyBeaten", false, "saved");
+                var santaWon = config.Bind("Spooktober", "ChristmasWon", -1, "saved");
                 var presets = config.Bind("Command", "TargetPresets", "default", "saved");
                 var slots = config.Bind("Command", "TargetPresetSlots", "default", "saved");
                 var templates = config.Bind("Loadout", "SavedTemplates", "default", "saved");
@@ -257,6 +258,7 @@ internal static class SettingsTests
 
                 spook.Value = "ACT_3_COMPLETE";
                 gigafly.Value = true;
+                santaWon.Value = 1;
                 presets.Value = "SAM_HUNT_PRESET";
                 slots.Value = "SLOT_1_2";
                 templates.Value = "A2G_HEAVY";
@@ -280,6 +282,7 @@ internal static class SettingsTests
 
                 TestRunner.AssertEqual("ACT_3_COMPLETE", spook.Value, "Spooktober/Progress preserved");
                 TestRunner.AssertEqual(true, gigafly.Value, "Spooktober/GigaflyBeaten preserved");
+                TestRunner.AssertEqual(1, santaWon.Value, "Spooktober/ChristmasWon preserved");
                 TestRunner.AssertEqual("SAM_HUNT_PRESET", presets.Value, "Command/TargetPresets preserved");
                 TestRunner.AssertEqual("SLOT_1_2", slots.Value, "Command/TargetPresetSlots preserved");
                 TestRunner.AssertEqual("A2G_HEAVY", templates.Value, "Loadout/SavedTemplates preserved");
