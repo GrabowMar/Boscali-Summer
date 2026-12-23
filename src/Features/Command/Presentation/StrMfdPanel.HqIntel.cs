@@ -168,11 +168,11 @@ internal sealed partial class StrMfdPanel
         if (hqDoctrineShown != (true, activeDoc, canCommand))
         {
             hqDoctrineShown = (true, activeDoc, canCommand);
-            hqDoctrineNote.Set(
-                activeDoc == WarDoctrine.None
-                    ? (canCommand ? "Select a theater doctrine for faction-wide bonuses." : "No theater doctrine enacted.")
-                    : StrGeneralSeatModel.DoctrineLabel(activeDoc) + " · " + StrGeneralSeatModel.DoctrineEffect(activeDoc),
-                activeDoc == WarDoctrine.None ? AvState.Inert : AvState.Ready);
+            string doctrine = activeDoc != WarDoctrine.None
+                ? StrGeneralSeatModel.DoctrineLabel(activeDoc) + " · " + StrGeneralSeatModel.DoctrineEffect(activeDoc)
+                : canCommand ? string.Empty : "No theater doctrine enacted.";
+            hqDoctrineNote.Set(doctrine, activeDoc == WarDoctrine.None ? AvState.Inert : AvState.Ready);
+            hqDoctrineNote.SetShown(doctrine.Length > 0);
         }
 
         int aliveStaff = 0, assignedStaff = 0, kiaStaff = 0;
@@ -190,7 +190,7 @@ internal sealed partial class StrMfdPanel
                 ? "COMMAND STAFF: " + aliveStaff.ToString(CultureInfo.InvariantCulture) + " active (" +
                   assignedStaff.ToString(CultureInfo.InvariantCulture) + " posted" +
                   (kiaStaff > 0 ? ", " + kiaStaff.ToString(CultureInfo.InvariantCulture) + " KIA" : string.Empty) +
-                  ") · Auto-assigned to HQ & fronts"
+                  ")"
                 : string.Empty;
             hqStaffNote.Set(staffLine, kiaStaff > 0 ? AvState.Caution : AvState.Inert);
         }
@@ -241,7 +241,7 @@ internal sealed partial class StrMfdPanel
                             ? "No friendly airbase or factory available for deployment."
                             : "DEPLOY spawns at your nearest base" +
                               (selectedFrontId > 0 ? " for Front #" + selectedFrontId.ToString(CultureInfo.InvariantCulture) : string.Empty) +
-                              ", or click BASE to pick on map.",
+                              ".",
                     hqDeployShown.Armed ? AvState.Caution : hasSpawn ? AvState.Info : AvState.Inert);
             }
             hqDeployDeck.SetShown(hasSpawn);

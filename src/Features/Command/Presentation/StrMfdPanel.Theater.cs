@@ -172,8 +172,7 @@ internal sealed partial class StrMfdPanel
 
         string hint = tool != StrMapTool.None ? TheaterToolHint(tool)
             : !MissionProfile.AllowsModule("living-war") ? MfdStrings.Theater.LivingWarOffStrWatches
-            : canCommand || seat.HasPlayerSeat || !seat.LocalCanTake ? string.Empty
-            : "Press TAKE COMMAND above to give orders.";
+            : string.Empty;
         theaterPlanNote.Set(hint, tool != StrMapTool.None ? AvState.Caution : AvState.Inert);
         theaterPlanNote.SetShown(hint.Length > 0);
         BindReport(in snap, side);
@@ -212,7 +211,7 @@ internal sealed partial class StrMfdPanel
             theaterGroupSummary.Set(
                 groups == 0
                     ? MissionProfile.AllowsModule("living-war")
-                        ? "No Battle Groups fielded. Deploy groups from HQ & INTEL."
+                        ? "No Battle Groups fielded."
                         : "No Battle Groups in this mission."
                     : AvNum.CountLabel(groups, "group", "groups") + " · " + AvNum.CountLabel(vehicles, "vehicle", "vehicles") +
                       (inContact > 0 ? " · " + inContact.ToString(CultureInfo.InvariantCulture) + " in contact" : string.Empty),
@@ -235,7 +234,7 @@ internal sealed partial class StrMfdPanel
                 selectionShown = selection;
                 theaterSelectedGroupNote.Set(
                     selCount > 1
-                        ? selCount.ToString(CultureInfo.InvariantCulture) + " BATTLE GROUPS SELECTED · Orders apply to all selected"
+                        ? selCount.ToString(CultureInfo.InvariantCulture) + " BATTLE GROUPS SELECTED"
                         : primary.Name.ToUpperInvariant() + " · RDY " + AvNum.PercentWhole(primary.Readiness),
                     AvState.Info);
             }
@@ -247,7 +246,7 @@ internal sealed partial class StrMfdPanel
             ? ReadOnlyFooter(seat, "Read only until you take command.")
             : tool != StrMapTool.None
                 ? "Map tool armed · Right-click or Esc cancels."
-                : "Shift+drag on the map boxes groups · Double-click takes all of a kind in view.";
+                : "";
         SetFooterWithFeedback(footer, tool != StrMapTool.None ? AvState.Caution : canCommand ? AvState.Ready : AvState.Inert);
     }
 

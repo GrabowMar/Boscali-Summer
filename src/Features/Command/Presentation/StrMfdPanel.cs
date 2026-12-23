@@ -183,7 +183,7 @@ internal sealed partial class StrMfdPanel : MfdPage
 
         foldButton = AvControl.Make(console.Root, new AvControl.Spec(string.Empty, OnFoldDrawerClicked, AvButtonStyle.Quiet, AvIcon.Minimize));
         foldButton.Bracket = 0f;
-        AvTip.Set(foldButton.Rect, "Fold the STR drawer to view the full map. Commander Mode and the map toolbar stay active.");
+        AvTip.Set(foldButton.Rect, "Fold the STR drawer to view the full map.");
 
         seatBand = new StrSeatHeaderBand(console.Root, seatButton, foldButton);
         console.HeaderRight(seatBand, 244f);
@@ -442,7 +442,7 @@ internal sealed partial class StrMfdPanel : MfdPage
             seatBand.Set("Seat locked", AvState.Caution, null, SeatLockedTip);
         else if (seat.SeatLocked)
             seatBand.Set("Seat locked", AvState.Caution, MfdStrings.Theater.TakeSeat,
-                "Seat is locked to host appointment. Click to take command or unlock below.");
+                "Seat is locked to host appointment.");
         else
             seatBand.Set(MfdStrings.Theater.AiGeneral, AvState.Inert, MfdStrings.Theater.TakeSeat,
                 "Take theater command. The AI General runs the war when the seat is released.", style: AvButtonStyle.Primary);
