@@ -340,7 +340,7 @@ internal sealed class Hx42NeuralLink : MonoBehaviour
         for (int i = 0; i < n; i++)
         {
             Collider c = sunHits[i].collider;
-            if (c != null && !c.transform.IsChildOf(aircraft.transform)) return true;
+            if (c != null && AircraftParts.OwnerOf(c) != aircraft) return true;
         }
         return false;
     }
@@ -520,7 +520,7 @@ internal sealed class Hx42NeuralLink : MonoBehaviour
         var src = new List<Transform>(48);
         var bounds = new Bounds();
         bool any = false;
-        foreach (MeshRenderer r in aircraft.GetComponentsInChildren<MeshRenderer>(true))
+        foreach (MeshRenderer r in AircraftParts.Find<MeshRenderer>(aircraft))
         {
             string n = r.name;
             if (!n.EndsWith("_LOD", StringComparison.Ordinal) || !n.StartsWith("BS_HX42_", StringComparison.Ordinal) ||

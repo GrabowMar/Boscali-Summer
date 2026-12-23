@@ -72,7 +72,7 @@ internal sealed class UrbanSiegeHudLine : HudLineWidget
         if (cachedAircraft != ac)
         {
             cachedAircraft = ac;
-            cachedBench = ac.GetComponentInChildren<MountedTroops>();
+            cachedBench = AircraftParts.First<MountedTroops>(ac, false);
         }
         MountedTroops bench = cachedBench;
         if (bench == null) return false;

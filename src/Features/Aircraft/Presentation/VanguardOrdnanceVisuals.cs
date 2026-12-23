@@ -25,7 +25,7 @@ internal sealed class Watchtower2Gimbal : MonoBehaviour
             enabled = false;
             return;
         }
-        aircraft = GetComponentInParent<Aircraft>();
+        aircraft = AircraftParts.OwnerOf(this) as Aircraft;
         Transform art = transform.Find("StoreArt_" + StoreArt.Watchtower);
         Transform searchRoot = art != null ? art : transform;
         ball = StoreArt.Joint(searchRoot, "Ball");

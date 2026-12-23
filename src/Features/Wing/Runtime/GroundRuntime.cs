@@ -264,7 +264,7 @@ internal static class SafeRelocate
         int n = 0;
         float[] ys = new float[hits.Length];
         foreach (RaycastHit hit in hits)
-            if (hit.collider != null && !hit.collider.transform.IsChildOf(a.transform)) ys[n++] = hit.point.y;
+            if (hit.collider != null && AircraftParts.OwnerOf(hit.collider) != a) ys[n++] = hit.point.y;
         float graphY = target.y;
         target.y = SurfacePick.Closest(target.y, ys, n, SurfaceProbeHeight);
         float surfaceY = target.y;

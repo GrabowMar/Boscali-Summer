@@ -707,7 +707,7 @@ internal sealed class Sv78XvsBootSequence : MonoBehaviour
             // CameraCockpitState restores every donor pilot on view exit.
             // Keep the crew under the opaque shell hidden until they leave it.
             foreach (Pilot member in aircraft.pilots)
-                if (member != null && !member.ejected && member.transform.IsChildOf(aircraft.transform))
+                if (member != null && !member.ejected && AircraftParts.OwnerOf(member) == aircraft)
                     member.TogglePilotVisibility(false);
         }
         wasInside = inside;

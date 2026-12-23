@@ -891,7 +891,7 @@ internal sealed class SkycraneGunshipTurretGuard : MonoBehaviour
     private void FixedUpdate()
     {
         if (carrier == null)
-            carrier = GetComponentInParent<Aircraft>();
+            carrier = AircraftParts.OwnerOf(this) as Aircraft;
         if (carrier == null || carrier.disabled || gun == null) return;
 
         bool masked = IsLineOfFireMaskedByOwnAirframe();
@@ -1268,7 +1268,7 @@ internal sealed class Ch56CargoExitCorridor : MonoBehaviour
         if (host == null) { Destroy(this); return; }
         carrier = host;
         ours = GetComponentsInChildren<Collider>(true);
-        theirs = host.GetComponentsInChildren<Collider>(true);
+        theirs = AircraftParts.Find<Collider>(host).ToArray();
         expiresAt = Time.time + DurationSec;
         SetIgnored(true);
     }
@@ -1429,7 +1429,7 @@ internal sealed class Ch56SlingRigController : MonoBehaviour
     {
         if (!bound)
         {
-            Aircraft owner = GetComponentInParent<Aircraft>();
+            Aircraft owner = AircraftParts.OwnerOf(this) as Aircraft;
             if (owner != null) Bind(owner, transform.parent, null);
         }
     }
@@ -1451,7 +1451,7 @@ internal sealed class Ch56SlingRigController : MonoBehaviour
         }
 
         // Also check spine collider world bounds directly under refLocal in case convex mesh extends slightly lower.
-        Collider[] rootCols = aircraft.GetComponentsInChildren<Collider>(true);
+        Collider[] rootCols = AircraftParts.Find<Collider>(aircraft).ToArray();
         for (int i = 0; i < rootCols.Length; i++)
         {
             Collider col = rootCols[i];

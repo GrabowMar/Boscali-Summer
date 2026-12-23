@@ -390,8 +390,9 @@ internal sealed partial class WeatherManager
         for (int i = 0; i < count; i++)
         {
             Collider collider = hits[i].collider;
-            if (collider != null && (aircraftRoot == null || !collider.transform.IsChildOf(aircraftRoot)) &&
-                (cockpitRoot == null || !collider.transform.IsChildOf(cockpitRoot))) return true;
+            if (collider == null || cockpitRoot != null && collider.transform.IsChildOf(cockpitRoot)) continue;
+            Unit owner = AircraftParts.OwnerOf(collider);
+            if (aircraftRoot == null || owner == null || owner.transform != aircraftRoot) return true;
         }
         return false;
     }

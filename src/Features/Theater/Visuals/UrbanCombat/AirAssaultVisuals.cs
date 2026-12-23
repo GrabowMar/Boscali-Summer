@@ -237,7 +237,7 @@ internal static class AirAssaultVisuals
         private void ResolveRampRefs(Aircraft carrier)
         {
             if (carrier == null) return;
-            cargoRamp = carrier.GetComponentInChildren<CargoRamp>(true);
+            cargoRamp = AircraftParts.First<CargoRamp>(carrier);
             if (cargoRamp != null)
             {
                 rampPart = cargoRamp.rampPart;
@@ -247,7 +247,7 @@ internal static class AirAssaultVisuals
                 return;
             }
 
-            BayDoor[] doors = carrier.GetComponentsInChildren<BayDoor>(true);
+            BayDoor[] doors = AircraftParts.Find<BayDoor>(carrier).ToArray();
             if (doors != null && doors.Length > 0)
             {
                 float best = float.MaxValue;
@@ -807,7 +807,7 @@ internal static class AirAssaultVisuals
             Aircraft = aircraft;
             startAt = Time.time;
 
-            MountedTroops bench = aircraft.GetComponentInChildren<MountedTroops>();
+            MountedTroops bench = AircraftParts.First<MountedTroops>(aircraft, false);
             Vector3 cabin = bench != null ? bench.transform.position : aircraft.transform.position;
             cabinLocal = aircraft.transform.InverseTransformPoint(cabin);
 

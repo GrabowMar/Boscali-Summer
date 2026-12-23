@@ -308,10 +308,10 @@ internal static partial class MenuGame
         {
             vtolOwner = a;
             hasVanillaVtol = a != null &&
-                (a.GetComponentInChildren<SwivelDuctSystem>(true) != null ||
-                 a.GetComponentInChildren<DuctedThrustSystem>(true) != null ||
-                 a.GetComponentInChildren<SwingWingController>(true) != null ||
-                 a.GetComponentInChildren<CompoundHeloController>(true) != null);
+                (AircraftParts.First<SwivelDuctSystem>(a) != null ||
+                 AircraftParts.First<DuctedThrustSystem>(a) != null ||
+                 AircraftParts.First<SwingWingController>(a) != null ||
+                 AircraftParts.First<CompoundHeloController>(a) != null);
         }
         return hasVanillaVtol;
     }
@@ -321,7 +321,7 @@ internal static partial class MenuGame
         if (slingOwner != a)
         {
             slingOwner = a;
-            slingHook = a != null ? a.GetComponentInChildren<SlingloadHook>(true) : null;
+            slingHook = AircraftParts.First<SlingloadHook>(a);
         }
         return slingHook;
     }
@@ -468,7 +468,7 @@ internal static partial class MenuGame
 
     private static BayDoor[] BayDoorsOf(Aircraft a)
     {
-        if (bayDoorOwner != a) { bayDoorOwner = a; bayDoors = a.GetComponentsInChildren<BayDoor>(true); }
+        if (bayDoorOwner != a) { bayDoorOwner = a; bayDoors = AircraftParts.Find<BayDoor>(a).ToArray(); }
         return bayDoors;
     }
 

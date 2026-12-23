@@ -51,7 +51,7 @@ internal sealed class ClauseNineTow : MonoBehaviour
         int count = Physics.OverlapBoxNonAlloc(transform.TransformPoint(new Vector3(x, under + 1.7f, z)), new Vector3(type.width * .5f, .8f, type.length * .5f),
             inTheWay, facing, PhysicsLayers.OnlySolid, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
-            if (!(inTheWay[i] is CharacterController) && inTheWay[i].transform != tug && inTheWay[i].GetComponentInParent<Aircraft>() != aircraft) return true;
+            if (!(inTheWay[i] is CharacterController) && inTheWay[i].transform != tug && AircraftParts.OwnerOf(inTheWay[i]) != aircraft) return true;
         return false;
     }
 

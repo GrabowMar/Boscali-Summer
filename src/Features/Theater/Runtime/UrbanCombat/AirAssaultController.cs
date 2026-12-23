@@ -47,7 +47,6 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private const float HaloRampSeconds = 2.5f;
     private static readonly RaycastHit[] DeckHitScratch = new RaycastHit[16];
-    private static readonly List<MountedTroops> BenchTroopsScratch = new List<MountedTroops>(8);
 
     private const int MaxActiveWarAssaults = 12;
     private const float WarAssaultCruiseMps = 55f;
@@ -1146,7 +1145,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         for (int i = 0; i < hitCount; i++)
         {
             RaycastHit hit = DeckHitScratch[i];
-            if (hit.collider == null || hit.collider.GetComponentInParent<Aircraft>() == aircraft) continue;
+            if (hit.collider == null || AircraftParts.OwnerOf(hit.collider) == aircraft) continue;
             ship = hit.collider.GetComponentInParent<Ship>();
             deck = hit.point;
             found = ship != null;
@@ -1165,18 +1164,8 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
 
     private static MountedTroops Bench(Aircraft aircraft)
     {
-        BenchTroopsScratch.Clear();
-        aircraft.GetComponentsInChildren(BenchTroopsScratch);
-        for (int i = 0; i < BenchTroopsScratch.Count; i++)
-        {
-            MountedTroops troops = BenchTroopsScratch[i];
-            if (troops != null && troops.IsAttached() && !IsHalo(troops) && troops.ammo < TroopDeploymentMath.DefaultSquadSize)
-            {
-                BenchTroopsScratch.Clear();
-                return troops;
-            }
-        }
-        BenchTroopsScratch.Clear();
+        foreach (MountedTroops troops in AircraftParts.Find<MountedTroops>(aircraft, false))
+            if (troops.IsAttached() && !IsHalo(troops) && troops.ammo < TroopDeploymentMath.DefaultSquadSize) return troops;
         return null;
     }
 
@@ -1431,14 +1420,14 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         Transform anchor = null;
         float rearOffset = Mathf.Lerp(0f, 2f, Mathf.InverseLerp(1, 16, dropCount));
 
-        CargoRamp ramp = aircraft.GetComponentInChildren<CargoRamp>(true);
+        CargoRamp ramp = AircraftParts.First<CargoRamp>(aircraft);
         if (ramp != null && ramp.transform != null)
         {
             anchor = ramp.transform;
         }
         else
         {
-            BayDoor[] bayDoors = aircraft.GetComponentsInChildren<BayDoor>(true);
+            BayDoor[] bayDoors = AircraftParts.Find<BayDoor>(aircraft).ToArray();
             if (bayDoors != null && bayDoors.Length > 0)
             {
                 float best = float.MaxValue;
@@ -1526,7 +1515,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
                 return hardpoint.bayDoors;
         }
 
-        return aircraft != null ? aircraft.GetComponentsInChildren<BayDoor>(true) : null;
+        return aircraft != null ? AircraftParts.Find<BayDoor>(aircraft).ToArray() : null;
     }
 
     private static bool BeginCargoAccess(Aircraft aircraft, BayDoor[] doors)
@@ -1534,7 +1523,7 @@ internal sealed class AirAssaultController : MonoBehaviour, ISceneService
         if (aircraft == null) return false;
 
         bool opened = false;
-        CargoRamp ramp = aircraft.GetComponentInChildren<CargoRamp>(true);
+        CargoRamp ramp = AircraftParts.First<CargoRamp>(aircraft);
         if (ramp != null && InvokeDoorOpen(ramp)) opened = true;
 
         if (doors != null)

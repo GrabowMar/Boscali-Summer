@@ -104,7 +104,7 @@ internal sealed partial class AresHost
 
     private static void RepairAircraftSystems(Aircraft aircraft)
     {
-        foreach (FuelTank tank in aircraft.GetComponentsInChildren<FuelTank>(true))
+        foreach (FuelTank tank in AircraftParts.Find<FuelTank>(aircraft))
         {
             if (tank == null) continue;
             // The stock fire loop (FuelTank.FuelTankFire) never reads onFire and ends only with the tank, so starve it instead.

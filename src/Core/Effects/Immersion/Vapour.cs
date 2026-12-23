@@ -453,7 +453,7 @@ internal sealed class Vapour
     {
         Transform t = plane.transform;
         Transform part = craft.TipPart[index];
-        if (part != null && part.IsChildOf(t)) return part.TransformPoint(craft.TipLocal[index]);
+        if (part != null && AircraftParts.OwnerOf(part) == plane) return part.TransformPoint(craft.TipLocal[index]);
         float half = craft.Span * 0.5f;
         return t.position + t.right * ((index == 0 ? -1f : 1f) * half * 0.97f) - t.forward * 1.5f;
     }
@@ -878,8 +878,8 @@ internal sealed class Vapour
     {
         Transform root = a.transform;
         float[] best = { 0.5f, 0.5f };
-        AeroPart[] wings = a.GetComponentsInChildren<AeroPart>(true);
-        for (int w = 0; w < wings.Length; w++)
+        List<AeroPart> wings = AircraftParts.Find<AeroPart>(a);
+        for (int w = 0; w < wings.Count; w++)
         {
             AeroPart wing = wings[w];
             if (wing == null || wing.WingArea <= 0f) continue;
