@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Logging;
+using Newtonsoft.Json.Linq;
 using RoadPathfinding;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
@@ -76,6 +77,49 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
     }
 
     private void OnDestroy() => ResetForScene();
+
+    /// <summary>Battle save: where each plant stands and, for one that is down, how long its rebuild still takes.</summary>
+    internal JArray CaptureSave()
+    {
+        Scan(UnitRegistry.allUnits);
+        var saved = new JArray();
+        for (int k = 0; k < WarResources.Count; k++)
+        {
+            if (!placed[k]) continue;
+            float left = found[k] != null && !found[k].disabled ? 0f
+                : downAt[k] == 0f ? RebuildS : Mathf.Max(0f, RebuildS - (Time.time - downAt[k]));
+            saved.Add(new JObject
+            {
+                ["kind"] = k, ["zone"] = zoneOf[k], ["x"] = pivotOf[k].x, ["y"] = pivotOf[k].y, ["z"] = pivotOf[k].z, ["left"] = left,
+            });
+        }
+        return saved;
+    }
+
+    internal void RestoreSave(JArray saved)
+    {
+        // Plants are never in the save file: any on the map was seeded after this load, whole and maybe elsewhere.
+        var spawner = NetworkSceneSingleton<Spawner>.i;
+        List<Unit> all = UnitRegistry.allUnits;
+        for (int i = all.Count - 1; i >= 0; i--)
+            if (all[i] is Building b && b != null && IsPlant(b) && spawner != null && spawner.IsServer && spawner.ServerObjectManager != null)
+                spawner.ServerObjectManager.Destroy(b.gameObject);
+        ResetForScene();
+        foreach (JToken row in saved)
+        {
+            if (row is not JObject item || item.Value<int?>("kind") is not int k || (uint)k >= WarResources.Count) continue;
+            int zone = item.Value<int?>("zone") ?? 0;
+            var pivot = new GlobalPosition(item.Value<float?>("x") ?? 0f, item.Value<float?>("y") ?? 0f, item.Value<float?>("z") ?? 0f);
+            if (zone <= 0) continue;
+            placed[k] = true;
+            zoneOf[k] = zone;
+            pivotOf[k] = pivot;
+            // Host() raises it once this time is served; with nothing left that is the next poll.
+            downAt[k] = Time.time - (RebuildS - Mathf.Clamp(item.Value<float?>("left") ?? 0f, 0f, RebuildS));
+            WarResources.Plants[k] = new WarPlantView { Known = true, ZoneId = zone, X = pivot.x, Z = pivot.z };
+        }
+        WarResources.Revision++;
+    }
 
     /// <summary>
     /// Fed by WarSpineService's single shared per-tick UnitRegistry sweep on server so WarPlantService
@@ -176,7 +220,8 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
                 if (!Seed(k, in snap)) retryAt[k] = Time.time + RetryS;
                 continue;
             }
-            if (downAt[k] <= 0f) downAt[k] = Time.time;
+            // Negative is a real time here: a restored plant can have gone down before this run of the game began.
+            if (downAt[k] == 0f) downAt[k] = Time.time;
             if (Time.time - downAt[k] < RebuildS) continue;
             if (b != null)
             {
