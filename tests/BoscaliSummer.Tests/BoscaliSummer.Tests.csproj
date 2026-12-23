@@ -183,6 +183,7 @@
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/AresRoute.cs" Link="Features/Mission/Domain/AresRoute.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/SpookModels.cs" Link="Features/Mission/Domain/SpookModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ChristmasRules.cs" Link="Features/Mission/Domain/ChristmasRules.cs" />
+    <Compile Include="$(RepoSrc)/Features/Mission/Domain/FuzzballRules.cs" Link="Features/Mission/Domain/FuzzballRules.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsCatalog.cs" Link="Features/Multiplayer/Domain/CommsCatalog.cs" />
     <Compile Include="$(RepoSrc)/Features/Multiplayer/Domain/CommsBoard.cs" Link="Features/Multiplayer/Domain/CommsBoard.cs" />
