@@ -104,10 +104,10 @@ internal sealed partial class StrMfdPanel
         hqPresetHead = ef.Add(new AvNote(ef.Content, AvTextRole.Micro));
         hqPresetHead.Set("FACTORY PRIORITY");
         hqPresetBar = ef.Buttons(
-            new AvControl.Spec("BALANCED", () => OnApplyEconomyPreset(WarEconomyPreset.Balanced), AvButtonStyle.Quiet),
-            new AvControl.Spec("ARMOR", () => OnApplyEconomyPreset(WarEconomyPreset.ArmorSurge), AvButtonStyle.Quiet),
-            new AvControl.Spec("AIR BLITZ", () => OnApplyEconomyPreset(WarEconomyPreset.AirBlitz), AvButtonStyle.Quiet),
-            new AvControl.Spec("FORTRESS", () => OnApplyEconomyPreset(WarEconomyPreset.Fortress), AvButtonStyle.Quiet));
+            new AvControl.Spec("BALANCED", () => OnApplyEconomyPreset(WarEconomyPreset.Balanced), AvButtonStyle.Default),
+            new AvControl.Spec("ARMOR", () => OnApplyEconomyPreset(WarEconomyPreset.ArmorSurge), AvButtonStyle.Default),
+            new AvControl.Spec("AIR BLITZ", () => OnApplyEconomyPreset(WarEconomyPreset.AirBlitz), AvButtonStyle.Default),
+            new AvControl.Spec("FORTRESS", () => OnApplyEconomyPreset(WarEconomyPreset.Fortress), AvButtonStyle.Default));
         for (int i = 0; i < hqPresetBar.Controls.Length; i++)
         {
             hqPresetBar.Controls[i].SingleLine();

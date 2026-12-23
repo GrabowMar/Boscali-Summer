@@ -632,7 +632,7 @@ internal sealed partial class OpsSitesPanel
         {
             Rect = AvLay.Child(parent, "FOB development");
 
-            bandDefenseLabel = AvText.Make(Rect, "BandDef", AvTextRole.Label, "COMMAND & DEFENSE · NO SLOTS", TextAlignmentOptions.MidlineLeft);
+            bandDefenseLabel = AvText.Make(Rect, "BandDef", AvTextRole.Label, "COMMAND & DEFENSE · NEED NO SLOTS", TextAlignmentOptions.MidlineLeft);
             bandDefenseRule = AvLay.Solid(Rect, "BandDefRule", Color.clear);
             bandBranchLabel = AvText.Make(Rect, "BandOps", AvTextRole.Label, "OPS & WING BRANCHES", TextAlignmentOptions.MidlineLeft);
             bandBranchSlots = AvText.Make(Rect, "BandSlots", AvTextRole.DataSmall, "0/3 SLOTS", TextAlignmentOptions.MidlineRight);
@@ -713,7 +713,7 @@ internal sealed partial class OpsSitesPanel
             panel.pathSection.SetCaption(b == null ? "" : OpsPanelText.DevelopmentCaption(b.Doctrine.Built, totalSlots));
             bool slotsFull = b != null && totalSlots > 0 && b.Doctrine.Built >= totalSlots;
             AvState nextSlotState = b == null ? AvState.Inert : slotsFull ? AvState.Caution : AvState.Ready;
-            AvText.Set(bandBranchSlots, b == null ? "0/3 SLOTS · FOB REQ"
+            AvText.Set(bandBranchSlots, b == null ? "NEEDS A FOB"
                 : b.Doctrine.Built.ToString(CultureInfo.InvariantCulture) + "/" + totalSlots.ToString(CultureInfo.InvariantCulture) + (slotsFull ? " SLOTS · FULL" : " SLOTS"));
             if (slotState != nextSlotState)
             {

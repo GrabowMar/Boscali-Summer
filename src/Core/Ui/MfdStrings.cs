@@ -1144,7 +1144,7 @@ internal static class MfdStrings
         public const string Denied = "DENIED";
         public const string EwTruck = "EW TRUCK";
         public const string EwTruckLabel = "EW truck";
-        public const string FobCommandPost = "FOB command post";
+        public const string FobCommandPost = "Forward base (FOB)";
         public const string FobOnTheMove = "FOB on the move";
         public const string FobStandby = "FOB standby";
         public const string Focus = "FOCUS";
