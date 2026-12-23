@@ -57,6 +57,7 @@ internal static class BoscaliMission
         }
 
         private static int Rank(string label) =>
+            label.StartsWith("Start here:", StringComparison.Ordinal) ? -1 :
             label.StartsWith("CAMPAIGN /", StringComparison.Ordinal) ? 0 : label.StartsWith("WARBOX /", StringComparison.Ordinal) ? 1 :
             label.StartsWith("FREE FLIGHT /", StringComparison.Ordinal) ? 3 : 2;
 

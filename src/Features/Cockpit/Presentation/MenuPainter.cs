@@ -102,6 +102,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
                 PaintPointer();
             }
             if (c.Showing) PaintToast(now);
+            else if (c.Open && !c.Wheel && !c.DockFocus) PaintTip(c.HoverCategory >= 0 ? c.HoverCategory : c.Cat);
             text.End();
             if (sprites != null) sprites.End();
         }
@@ -388,6 +389,19 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
                 Fill(x, r.T + 9f * T, 1f, h - 18f * T, P.Line.WithAlpha(left));
                 text.Draw(t.Context, MenuFont.Badge, 12.5f * T, MenuRect.Of(x + 1f + gap, r.T, cw + 2f, h), MenuTextPool.Align.Left, Col(P.Ink2.WithAlpha(left)));
             }
+        }
+
+        // The category's plain words, up while the player is on the ring. Sits where the toast does; a toast wins.
+        private void PaintTip(int category)
+        {
+            if (category < 0) return;
+            string help = c.Model.Categories[category].Help;
+            if (help.Length == 0) return;
+            float w = text.Width(help, MenuFont.Row) * T + 28f * T, h = 40f * T;
+            MenuRect r = MenuRect.Of(l.Cx - w / 2f, l.ToastTop, w, h);
+            Fill(r, P.Panel);
+            Frame(r, 1f, P.Line);
+            text.Draw(help, MenuFont.Row, 16f * T, r, MenuTextPool.Align.Center, Col(P.InkHi));
         }
 
         private void PaintPointer()

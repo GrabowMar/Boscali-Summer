@@ -217,7 +217,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         Clear();
         console.PageChanged += OnPageChanged;
         console.SetEyebrow(MfdStrings.Operations.War);
-        console.SetTabTip(TabFob, "Deploy or relocate your open FOB camp, build localized field works, deploy air defenses, and add branch upgrades.");
+        console.SetTabTip(TabFob, "Deploy or relocate your forward base (FOB), build localized field works, deploy air defenses, and add branch upgrades.");
         console.SetTabTip(TabSpace, "Orbital reconnaissance, GMTI tracking, ASAT and kinetic strikes.");
         console.SetTabTip(TabCyber, "Electronic warfare jamming, datalink blackout and AD suppression.");
         console.SetTabTip(TabSof, "Helicopter-inserted SOF watch posts, laser designation and sabotage.");
@@ -711,7 +711,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         if (c.Side == 0) { Console.Footer.Set(MfdStrings.Operations.OpsStandbyNoActiveTheater, AvState.Inert); return; }
         if (tab == TabFob) { BindFobFooter(in c); return; }
         if (c.NoFob) { Console.Footer.Set("NO-FOB active · Right-click map to aim active mission.", AvState.Caution); return; }
-        if (!hasOwnBase) { Console.Footer.Set("FOB required · Open FOB tab to deploy.", AvState.Info); return; }
+        if (!hasOwnBase) { Console.Footer.Set("Forward base (FOB) required · Open the FOB tab to deploy.", AvState.Info); return; }
         Console.Footer.Set(callKey.Value == KeyCode.None || tab == TabSpace ? "Right-click map to aim active mission."
             : "Right-click map to aim · in flight " + callKey.Value + ": tap to pick, hold to send", AvState.Ready);
     }

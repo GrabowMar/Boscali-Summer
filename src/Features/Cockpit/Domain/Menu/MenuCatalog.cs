@@ -89,7 +89,23 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         private static string Cut(string text, int max) => MenuText.Upper(text, max);
 
         private static MenuCategory Cat(string id, string label, float angle, string key, string context) =>
-            new MenuCategory(id, label, angle, key, id) { Context = context };
+            new MenuCategory(id, label, angle, key, id) { Context = context, Help = HelpFor(id) };
+
+        private static string HelpFor(string id)
+        {
+            switch (id)
+            {
+                case "weapons": return "Payload: pick a weapon, open the bays, drop cargo";
+                case "targets": return "Targets: select whole groups of contacts at once";
+                case "defence": return "Systems: sensors, lights and weapon systems";
+                case "wing": return "Wing: give orders to your AI wingmen";
+                case "comms": return "Comms: ping the map, call your team, tune the radio";
+                case "view": return "View: the camera on your missile";
+                case "flight": return "Flight: gear, autopilot and your aircraft's own controls";
+                case "mods": return "Mods: actions added by other mods";
+                default: return "";
+            }
+        }
 
         private static void Badge(MenuCategory c, string text, bool show = false, bool alert = false)
         {

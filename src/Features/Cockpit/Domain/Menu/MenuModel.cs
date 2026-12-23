@@ -242,6 +242,7 @@ namespace BoscaliSummer.Features.Cockpit.Domain.Menu;
         public string Icon { get; }
 
         public string Context = "";
+        public string Help = "";   // the hover tooltip, in plain words
         private string crumb;
         public bool Available = true;
 

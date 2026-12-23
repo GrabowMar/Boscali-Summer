@@ -365,6 +365,11 @@ internal static class MapForestCache
 
 internal sealed class MapMissions
 {
+    // The first mission a new player sees: free flight over Marisol, its brief naming the keys.
+    private const string StartHere = "Start here: Free Flight (Marisol)";
+    private const string StartHereBrief = "New here? Take off from any friendly airfield and look around. " +
+        "C opens the mod menu, M opens the map and its panels, F7 opens the mod's extra window.";
+
     private readonly Group group;
     private readonly MissionGroup[] groups;
 
@@ -386,6 +391,7 @@ internal sealed class MapMissions
     }
 
     internal string Label(MissionKey key) =>
+        ReferenceEquals(key.Group, group) && key.Key == StartHere ? StartHere :
         ReferenceEquals(key.Group, group) && Find(key.Key, out MapEntry entry, out MapMode mode)
             ? (mode != null ? mode.name.ToUpperInvariant() : "FREE FLIGHT") + " / " + entry.Manifest.displayName : null;
 
@@ -395,6 +401,7 @@ internal sealed class MapMissions
     {
         entry = null;
         mode = null;
+        if (name == StartHere) name = "Marisol Islands";
         foreach (MapEntry e in MapCatalog.All)
         {
             MapMode m = null;
@@ -421,6 +428,7 @@ internal sealed class MapMissions
         public override IEnumerable<MissionKey> GetMissions()
         {
             var keys = new List<MissionKey>();
+            if (Find(StartHere, out _, out _)) keys.Add(new MissionKey(StartHere, this));
             foreach (MapEntry e in MapCatalog.All)
             {
                 keys.Add(new MissionKey(e.Manifest.displayName, this));
@@ -443,7 +451,7 @@ internal sealed class MapMissions
                 map["Type"] = 1;
                 map["Path"] = entry.Manifest.prefabName;
                 if (root["missionSettings"] is JObject settings)
-                    settings["description"] = string.IsNullOrEmpty(entry.Manifest.description)
+                    settings["description"] = key.Key == StartHere ? StartHereBrief : string.IsNullOrEmpty(entry.Manifest.description)
                         ? entry.Manifest.displayName + ". An empty mission; build your own in the mission editor." : entry.Manifest.description;
 
                 MapManifest.MissionWeather weather = entry.Manifest.mission;
