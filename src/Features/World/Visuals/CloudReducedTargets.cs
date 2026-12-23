@@ -16,6 +16,7 @@ internal struct CloudResolveInputs
     public Vector3 CameraDelta;
     public float JitterPhase;
     public Vector2 MarchShift;
+    public bool Still; // nothing the picture depends on changed: keep it (CloudStillGate)
 }
 
 // The reduced-resolution cloud image: the march (colour, and beside it the scene depth it stopped at and where the cloud
@@ -39,6 +40,7 @@ internal sealed class CloudReducedTargets : IDisposable
     private static readonly int ResolveId = Shader.PropertyToID("_CloudResolve");
     private static readonly int PreviousViewProjectionId = Shader.PropertyToID("_CloudPrevViewProj");
     private static readonly int CameraDeltaId = Shader.PropertyToID("_CloudCamDelta");
+    private static readonly int StillId = Shader.PropertyToID("_CloudStill");
 
     // Blend tuning, handed to the resolve as one vector: still-camera weight of the new frame, moving-camera weight, and how
     // many standard deviations of the new frame's neighbourhood the history may stray before it is clipped back.
@@ -52,7 +54,6 @@ internal sealed class CloudReducedTargets : IDisposable
     private bool requestedTemporal, refused, needsClear;
     private long refusedPoolBytes;
     private float retryAt;
-    private float jitter;
 
     // The resolved image's size; the march's is CloudReducedPlan.Plan.
     internal int Width { get; private set; }
@@ -119,6 +120,7 @@ internal sealed class CloudReducedTargets : IDisposable
         composite.SetTexture(FreshInfoId, freshInfo);
         composite.SetTexture(HistoryId, history != null ? history : fresh);
         composite.SetTexture(HistoryInfoId, historyInfo != null ? historyInfo : freshInfo);
+        march.SetTexture(HistoryInfoId, historyInfo != null ? historyInfo : freshInfo);
         bool blend = inputs.Temporal && inputs.HistoryUsable && history != null;
         float looks = inputs.HistoryFrames / (float)CloudJitter.Cycle;
         composite.SetVector(ResolveId, new Vector4(blend ? 1f : 0f, CloudBlend.NewFrameWeight(Blend.x, looks), CloudBlend.NewFrameWeight(Blend.y, looks), Blend.z));
@@ -131,6 +133,7 @@ internal sealed class CloudReducedTargets : IDisposable
             ClearTarget(cmd, resolved); ClearTarget(cmd, resolvedInfo); ClearTarget(cmd, freshInfo);
             needsClear = false;
         }
+        cmd.SetGlobalFloat(StillId, inputs.Still ? 1f : 0f);
         cmd.SetGlobalFloat(JitterId, inputs.JitterPhase);
         cmd.SetGlobalVector(MarchShiftId, inputs.MarchShift);
         cmd.SetGlobalTexture(CoverId, resolved);
@@ -155,9 +158,6 @@ internal sealed class CloudReducedTargets : IDisposable
         cmd.SetViewport(new Rect(0f, 0f, colour.width, colour.height));
         cmd.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3);
     }
-
-    // Where the next frame's march starts along its rays; see CloudJitter.
-    internal float NextJitter(bool temporal) => jitter = CloudJitter.Next(jitter, temporal);
 
     private static float Quality() =>
         Mathf.Clamp(FxBus.Scales.RenderTargets, CloudReducedPlan.MinQuality, CloudReducedPlan.MaxQuality);
@@ -216,6 +216,5 @@ internal sealed class CloudReducedTargets : IDisposable
         refused = false;
         retryAt = 0f;
         requestedWidth = requestedHeight = 0;
-        jitter = 0f;
     }
 }

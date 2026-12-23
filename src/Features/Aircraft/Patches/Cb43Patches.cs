@@ -22,7 +22,7 @@ internal static class Cb43AeroInitializePatch
     {
         try
         {
-            if (__instance == null || !(__instance.parentUnit is Aircraft ac) || !Cb43Template.Is(ac)) return;
+            if (__instance == null || !(__instance.parentUnit is Aircraft ac) || !(Cb43Template.Is(ac) || Vx77Template.Is(ac))) return;
             Cb43Template.PrepareAeroPart(__instance);
         }
         catch (Exception e)
@@ -45,7 +45,7 @@ internal static class Cb43SetComplexPhysicsPatch
     {
         try
         {
-            if (__instance == null || !Cb43Template.Is(__instance)) return;
+            if (__instance == null || !(Cb43Template.Is(__instance) || Vx77Template.Is(__instance))) return;
             if (__instance.TryGetComponent(out Cb43CollisionFilter filter) && filter != null)
                 filter.IgnoreInternalContacts();
         }
@@ -69,7 +69,7 @@ internal static class Cb43SpawnWeaponsPatch
     {
         try
         {
-            if (___aircraft == null || !Cb43Template.Is(___aircraft)) return;
+            if (___aircraft == null || !(Cb43Template.Is(___aircraft) || Vx77Template.Is(___aircraft))) return;
             if (___aircraft.TryGetComponent(out Cb43CollisionFilter filter) && filter != null)
                 filter.IgnoreInternalContacts();
         }
@@ -121,7 +121,7 @@ internal static class Cb43StatusReportPatch
     {
         try
         {
-            if (__instance != null && Cb43Template.Is(__instance.aircraft))
+            if (__instance != null && (Cb43Template.Is(__instance.aircraft) || Vx77Template.Is(__instance.aircraft)))
                 __instance.DisplayDamage();
         }
         catch (Exception e)
@@ -146,7 +146,7 @@ internal static class Cb43AiLoadoutPatch
         try
         {
             Aircraft aircraft = __instance.aircraft;
-            if (aircraft == null || !Cb43Template.Is(aircraft)) return;
+            if (aircraft == null || !(Cb43Template.Is(aircraft) || Vx77Template.Is(aircraft))) return;
             StandardLoadout preset = aircraft.definition.aircraftParameters.GetRandomStandardLoadout(aircraft.definition, aircraft.NetworkHQ);
             if (preset == null)
             {

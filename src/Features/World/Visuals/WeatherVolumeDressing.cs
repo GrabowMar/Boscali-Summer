@@ -349,8 +349,19 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         for (int hi = 0; hi < hs.Length; hi++) heroSig += hs[hi];
         SyncCloudBlasts();
         SyncNuclearPlumes();
-        if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.LowBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown > 0.005f);
+        if (global.y < 32000f) cache.Bake(material, new Vector3(global.x, global.y, global.z), newSky, sunDirection, mapOffsetNow, CloudClearance.Revision, heroSig, uniforms.LowBounds, uniforms.HeroAltitudeBounds, uniforms.FogShown,
+            HashCode.Combine(mapUpdates, CloudClearance.GpuRevision));
         else cache.Invalidate();
+        pass.Scene = new CloudStillScene
+        {
+            Sun = sunDirection, SunColor = sunColor, Ambient = ambient, Ground = ground, Fog = frame.Fog,
+            Extinction = frame.Extinction, Flash = flash, FlashA = flashA, FlashB = flashB,
+            Stamp = HashCode.Combine(
+                HashCode.Combine(mapUpdates, CloudClearance.GpuRevision, NuclearCloudPlumes.Version, heroSig, uniforms.FogShown),
+                HashCode.Combine(nearSteps, farSteps, fuzz, RainCurtainsEnabled, dynamicLights.Stamp),
+                uniforms.LowBounds, uniforms.HeroAltitudeBounds),
+            Moving = cache.Drew || NuclearCloudPlumes.HasYoungPlume,
+        };
         displayedTape = field.Tape;
         displayedFrame = field.Frame;
         displayedHeading = field.PrevailingHeading;

@@ -501,6 +501,7 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
     [SerializeField] private Light[] lights;
     [SerializeField] private LandingGear[] legs;
     [SerializeField] private Renderer[] gearLamps;
+    [SerializeField] private Renderer legends;
     private bool currentOn, nightMode;
     private bool bootLedOverride;
     private int bootLedLit;
@@ -523,6 +524,7 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
         BindLamp(0, "LG_Front_Mount", "Cockpit_GearLock_F");
         BindLamp(1, "LG_Main_Mount_L", "Cockpit_GearLock_L");
         BindLamp(2, "LG_Main_Mount_R", "Cockpit_GearLock_R");
+        if (nodes.TryGetValue("Cockpit_Legends", out Transform print) && print != null) legends = print.GetComponent<Renderer>();
         Apply(false);
 
         void BindLamp(int index, string mountKey, string lampKey)
@@ -546,6 +548,9 @@ internal sealed class Kr37CockpitNightLights : MonoBehaviour
         bool wantOn = insideVisible && powered;
         if (wantOn != currentOn || (wantOn && night != nightMode)) Apply(wantOn, night);
         if (!insideVisible) return;
+
+        // The print of the switch panels lights up at night.
+        if (legends != null) legends.forceRenderingOff = !(powered && night);
 
         if (bootLedOverride)
         {
@@ -597,10 +602,10 @@ internal sealed class Kr37AvionicsDisplay : MonoBehaviour
 {
     private const float CenterCanvasW = 512f;
     private const float CenterCanvasH = 372f;
-    private const float CenterPanelWorldW = 0.22f;
+    private const float CenterPanelWorldW = 0.247f;
     private const float WsoCanvasW = 512f;
     private const float WsoCanvasH = 354f;
-    private const float WsoPanelWorldW = 0.26f;
+    private const float WsoPanelWorldW = 0.30f;
 
     private static readonly int FlightId = Shader.PropertyToID("_Flight");
     private static readonly int AttitudeId = Shader.PropertyToID("_Attitude");

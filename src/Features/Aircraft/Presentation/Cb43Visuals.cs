@@ -268,7 +268,7 @@ internal static class Cb43Visuals
         if (changed) r.sharedMaterials = mats;
     }
 
-    private static void EnsureNonSkinPbrKeywords(Material mat)
+    internal static void EnsureNonSkinPbrKeywords(Material mat)
     {
         if (mat == null) return;
         if (mat.HasTexture("_MetallicGlossMap") && mat.GetTexture("_MetallicGlossMap") != null)

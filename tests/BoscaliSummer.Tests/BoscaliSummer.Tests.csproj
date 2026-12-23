@@ -247,6 +247,7 @@
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Hx42Domain.cs" Link="Features/Aircraft/Domain/Hx42Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Hx42LinkDomain.cs" Link="Features/Aircraft/Domain/Hx42LinkDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Cb43Domain.cs" Link="Features/Aircraft/Domain/Cb43Domain.cs" />
+    <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/Vx77Domain.cs" Link="Features/Aircraft/Domain/Vx77Domain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/PalagliderDomain.cs" Link="Features/Aircraft/Domain/PalagliderDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/PalagliderMotion.cs" Link="Features/Aircraft/Domain/PalagliderMotion.cs" />
     <Compile Include="$(RepoSrc)/Features/Aircraft/Domain/WingsuitFlight.cs" Link="Features/Aircraft/Domain/WingsuitFlight.cs" />

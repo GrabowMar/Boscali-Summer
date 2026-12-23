@@ -31,7 +31,7 @@ internal static class PartDamageMarksPatch
             }
             if (__instance.statusDisplays.Count != 0) return;
             bool front = Sv78Template.Is(aircraft); // its silhouette is drawn from the front, the others from above
-            if (front || Cb43Template.Is(aircraft) || Rh68Template.Is(aircraft) || Kr37Template.Is(aircraft))
+            if (front || Cb43Template.Is(aircraft) || Rh68Template.Is(aircraft) || Kr37Template.Is(aircraft) || Vx77Template.Is(aircraft))
                 __instance.statusDisplays = PartDamageMarks.Build(aircraft, back, front);
         }
         catch (Exception e)

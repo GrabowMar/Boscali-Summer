@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using HarmonyLib;
 using NuclearOption.Networking;
 using UnityEngine;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.World.Domain;
 using BoscaliSummer.Features.World.Runtime;
+using BoscaliSummer.Features.World.Visuals;
 
 namespace BoscaliSummer.Features.World.Patches;
 
@@ -193,20 +195,43 @@ internal static class ParkedAircraftPatch
 }
 
 // The game redraws its sky reflection every second: about 1,100 objects around one fixed point of the map, six faces, five slow frames
-// each time. Only the light and the clouds change in it, so every third second is enough.
+// each time. The clouds hold still, so only its light changes what it shows: it is drawn again for a change of light or weather
+// (SkyReflectionCadence).
 [HarmonyPatch(typeof(NuclearOption.ReflectionProbeManager), nameof(NuclearOption.ReflectionProbeManager.UpdateReflectionProbe))]
 internal static class SkyReflectionPatch
 {
-    private const int EverySeconds = 3;
     private static ReflectionProbe drawn;
-    private static int calls;
+    private static int seen, since, lit;
 
     private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => instructions.MethodReplacer(
         AccessTools.Method(typeof(ReflectionProbe), nameof(ReflectionProbe.RenderProbe), Type.EmptyTypes), AccessTools.Method(typeof(SkyReflectionPatch), nameof(Render)));
 
     private static int Render(ReflectionProbe probe)
     {
-        if (probe != drawn) { drawn = probe; calls = 0; }
-        return calls++ % EverySeconds == 0 ? probe.RenderProbe() : 0;
+        if (probe != drawn) { drawn = probe; seen = 0; since = SkyReflectionCadence.MostSeconds; }
+        int now = Lighting();
+        if (!SkyReflectionCadence.Due(++seen, ++since, now != lit)) return 0;
+        lit = now;
+        since = 0;
+        return probe.RenderProbe();
     }
+
+    // What lights the reflected scene, in steps too small to see: sun or moon, ambient and fog, the weather and a flash.
+    private static int Lighting()
+    {
+        LevelInfo level = LevelInfo.i;
+        if (level == null) return 0;
+        WeatherLight light = WeatherLighting.Resolve(level);
+        float flash = WeatherState.StormFlash.w;
+        if (WeatherState.TryGetNuclearFlash(Time.time, out Vector4 nuke)) flash = Mathf.Max(flash, nuke.w);
+        return HashCode.Combine(
+            HashCode.Combine(Steps(light.Direction, 80f), Steps((Vector4)light.Colour, 50f), Steps((Vector4)RenderSettings.fogColor, 50f),
+                Steps((Vector4)RenderSettings.ambientSkyColor, 50f)),
+            HashCode.Combine(Mathf.RoundToInt(Mathf.Log(Mathf.Max(RenderSettings.fogDensity, 1e-9f)) * 20f),
+                Mathf.RoundToInt(level.conditions * 50f), Mathf.RoundToInt(level.cloudHeight / 50f),
+                Mathf.RoundToInt(flash * 50f)));
+    }
+
+    private static int Steps(Vector3 value, float per) =>
+        HashCode.Combine(Mathf.RoundToInt(value.x * per), Mathf.RoundToInt(value.y * per), Mathf.RoundToInt(value.z * per));
 }
