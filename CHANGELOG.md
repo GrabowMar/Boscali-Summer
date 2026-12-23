@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0.0 — Nuclear Option 0.35 third test pre-release
+## 0.3.0.1 — Nuclear Option 0.35 third test pre-release
 
 **Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** The biggest update so far: the Groza is rebuilt from the inside out, and there are a new gunship, a missile submarine, a drone truck, two unfinished maps to try, a remade Fuzzball, autosave, a wider V map and many fixes to aircraft, airfields, the war and multiplayer. Much of it has only had light testing, so expect rough edges.
 
@@ -39,7 +39,7 @@
 - **Terrain follow** on the SV-78 and RH-68 climbs over ridges and holds its height in turns instead of flying into the ground.
 - **RH-68 Sparrowhawk:** AI pilots fire its weapons, and the rotors wind down with the engine off.
 - **Missile-defence lasers** on the CB-43, RH-68 and SV-78 now go after incoming heat missiles, not your own.
-- **HX-42 Lingfeng:** hangars offer it again; in 0.3.0.1 no airfield did. Roll and yaw no longer jump at the edge of the stick dead zone.
+- **HX-42 Lingfeng:** hangars offer it again; in the first 0.3.0.1 no airfield did. Roll and yaw no longer jump at the edge of the stick dead zone.
 - **FS-76 Black Kite:** stronger landing gear, and it is no longer offered on carriers.
 - **Stores and damage pictures:** they now show which stations are loaded or spent and which parts are hit on several of the mod's aircraft.
 - **Drones flown by link** keep their spotting, laser, flares and jamming, and the screen tells you which key brings you back.
@@ -53,7 +53,7 @@
 - **Forests** reach about three times farther (12 km instead of 4 km at the default tree range, at most 20 km) and thin out instead of ending in a line. From high up they stay on the ground; before, they disappeared. Blasts, burn marks and fallout work on the far forest too.
 - **Clouds** now hold still instead of drifting and boiling.
 - **Clouds stay out of the aircraft:** flying through one no longer fills a large cabin or flight deck with fog.
-- **Smoke:** the game's own smoke is back. The volumetric look that 0.3.0.1 put on all smoke is gone, from the game's effects and the mod's.
+- **Smoke:** the game's own smoke is back. The volumetric look that the first 0.3.0.1 put on all smoke is gone, from the game's effects and the mod's.
 - **Northern lights** fade in all together; they used to start as a few lone streaks that looked like falling flares.
 - **Christmas anomaly:** Santa is a normal, angry man now. The North Pole battle has eight rounds instead of five, with Santa in rounds 4 and 8, and fallen elves drop health and ammo. The free refill between rounds is smaller. If you already beat him, that stays.
 - **Pilots on foot:** pilots who eject or climb out stand in a proper suit of their side, with arms that hang at their sides.
@@ -147,9 +147,9 @@
 - The AI general never attacks across a sea, so sides split by water can stand still.
 - Multiplayer: only the host can command wingmen. Story mission joiners cannot join a side, and joiners cannot walk the ship on Clause Nine.
 - On a dedicated server, mission scripts never run.
-- Everyone in a multiplayer lobby needs the same version of the mod.
+- Everyone in a multiplayer lobby needs the same build of the mod. This one replaces the 0.3.0.1 of 23 December and the short-lived 0.4.0.0: if you have either, download it again.
 
-## 0.3.0.1 — Nuclear Option 0.35 second test pre-release
+## 0.3.0.1, first build of 23 December — Nuclear Option 0.35 second test pre-release
 
 **Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** This is the second test pre-release for 0.35. It is much bigger than the first one and much of it is freshly merged: expect rough edges, and it will not load on 0.34.
 
