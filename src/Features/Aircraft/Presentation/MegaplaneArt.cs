@@ -324,8 +324,6 @@ internal static class MegaplaneDeckMesh
             "FlightDeck_Glareshield", "FlightDeck_InstrumentBridge");
         Combine("GrozaDeckConsole", cockpit, nodes, near,
             "FlightDeck_Panel", "FlightDeck_Pedestal");
-        Combine("GrozaDeckWatchStations", cockpit, nodes, near,
-            "FlightDeck_AftPressureDoor", "FlightDeck_CommandPost", "FlightDeck_WatchConsoles", "FlightDeck_WatchSeats");
     }
 
     private static void Combine(string name, Transform cockpit, Dictionary<string, Transform> nodes,
@@ -581,6 +579,13 @@ internal static class MegaplaneBatteryArt
             Transform far = library.Find("Detail_Battery_" + shape + "_Far");
             if (near == null || far == null) return;
             Bounds size = original.sharedMesh.bounds;
+            if (shape == "BastionBreech" && socket != null)
+            {
+                // The donor's breech is longer than the hull's double wall is deep: end it before the hold begins.
+                Vector3 low = size.min;
+                low.z = Mathf.Max(low.z, donor.transform.InverseTransformPoint(socket.position).z - 5.2f / donor.transform.lossyScale.z);
+                size.SetMinMax(low, size.max);
+            }
             Bounds art = near.GetComponent<MeshFilter>().sharedMesh.bounds;
             var scale = new Vector3(width * size.size.x / art.size.x, size.size.y / art.size.y, size.size.z / art.size.z);
             Vector3 origin = size.center - Vector3.Scale(art.center, scale);

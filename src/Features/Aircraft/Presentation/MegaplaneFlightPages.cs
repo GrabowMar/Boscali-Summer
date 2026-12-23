@@ -1015,7 +1015,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay
         if (auxDeck.AppBay != null)
         {
             string bayText = MegaplaneBayControls.TryBay(aircraft, out MegaplaneBay bay, out MegaplaneBayOperations ops)
-                ? "F:" + MegaplaneBayControls.Label(ops.Phase(bay, 0)) + " A:" + MegaplaneBayControls.Label(ops.Phase(bay, 1))
+                ? MegaplaneBayControls.Short(bay, ops)
                 : "N/A";
             if (!string.Equals(bayText, auxDeck.LastBayText, StringComparison.Ordinal))
             {

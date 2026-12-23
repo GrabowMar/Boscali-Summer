@@ -1480,8 +1480,9 @@ internal sealed class MegaplaneOperationsHud : HudLineWidget
     private int shownQueuedDrops = -1, shownGunCount = -1;
     private string shownQueuedDetail, shownGunLabel, shownGunStatus, shownGunText, shownGunDetail;
     private bool bayValid;
-    private FighterBayPhase shownFront, shownAft;
-    private int shownFrontTenths = -1, shownAftTenths = -1;
+    private readonly FighterBayPhase[] shownPhases = new FighterBayPhase[MegaplaneBay.Count];
+    private readonly int[] shownTenths = new int[MegaplaneBay.Count];
+    private readonly System.Text.StringBuilder bayText = new System.Text.StringBuilder();
     private string shownBayDetail;
 
     protected override string Owner => "groza-bay-operations";
@@ -1509,31 +1510,38 @@ internal sealed class MegaplaneOperationsHud : HudLineWidget
         }
         if (carrier.TryGetComponent(out MegaplaneBellyGun gun) && gun.enabled) return BellyGun(gun);
         if (!MegaplaneBayControls.TryBay(carrier, out var bay, out var operations)) return false;
-        FighterBayPhase front = operations.Phase(bay, 0), aft = operations.Phase(bay, 1);
-        if (!InProgress(front) && !InProgress(aft)) return false;
-        bool approach = MegaplaneBayControls.Approaching(front) || MegaplaneBayControls.Approaching(aft);
+        bool busy = false, approach = false, clearing = false, changed = !bayValid;
+        for (int i = 0; i < MegaplaneBay.Count; i++)
+        {
+            FighterBayPhase phase = operations.Phase(bay, i);
+            busy |= InProgress(phase);
+            approach |= MegaplaneBayControls.Approaching(phase);
+            clearing |= phase == FighterBayPhase.Clearing;
+            int tenths = SlotTenths(bay, i, phase);
+            changed |= phase != shownPhases[i] || tenths != shownTenths[i];
+            shownPhases[i] = phase;
+            shownTenths[i] = tenths;
+        }
+        if (changed) shownBayDetail = BaySlots(bay);
+        bayValid = true;
+        if (!busy) return false;
         string reason = approach ? bay.DeckHoldReason : null;
-        bool unstable = reason != null;
-        tone = unstable || front == FighterBayPhase.Clearing || aft == FighterBayPhase.Clearing ? HudTone.Caution : HudTone.Info;
+        tone = reason != null || clearing ? HudTone.Caution : HudTone.Info;
         text = reason ?? "FIGHTER BAY";
-        detail = BaySlots(bay, front, aft);
+        detail = shownBayDetail;
         return true;
     }
 
-    private string BaySlots(MegaplaneBay bay, FighterBayPhase front, FighterBayPhase aft)
+    private string BaySlots(MegaplaneBay bay)
     {
-        int frontTenths = SlotTenths(bay, 0, front);
-        int aftTenths = SlotTenths(bay, 1, aft);
-        if (bayValid && front == shownFront && aft == shownAft &&
-            frontTenths == shownFrontTenths && aftTenths == shownAftTenths)
-            return shownBayDetail;
-        bayValid = true;
-        shownFront = front;
-        shownAft = aft;
-        shownFrontTenths = frontTenths;
-        shownAftTenths = aftTenths;
-        shownBayDetail = "FWD " + SlotLabel(front, frontTenths) + " / AFT " + SlotLabel(aft, aftTenths);
-        return shownBayDetail;
+        bayText.Clear();
+        for (int i = 0; i < MegaplaneBay.Count; i++)
+        {
+            if (!bay.Fitted(i)) continue;
+            if (bayText.Length > 0) bayText.Append(" / ");
+            bayText.Append(MegaplaneBayControls.SlotName(i)).Append(' ').Append(SlotLabel(shownPhases[i], shownTenths[i]));
+        }
+        return bayText.ToString();
     }
 
     private static int SlotTenths(MegaplaneBay bay, int slot, FighterBayPhase phase)

@@ -10,6 +10,7 @@ internal sealed class MegaplaneSettings
     public ConfigEntry<int> DefaultPreset { get; }
     public ConfigEntry<int> FighterKit { get; }
     public ConfigEntry<bool> CycleTargetsOnFire { get; }
+    public ConfigEntry<KeyCode> BridgeViewKey { get; }
 
     public MegaplaneSettings(SettingsSection section)
     {
@@ -18,11 +19,17 @@ internal sealed class MegaplaneSettings
         RecallFighterKey = section.Shortcut("RecallFighterKey", new KeyboardShortcut(KeyCode.Delete),
             "While flying the KY-44, recall the released bay fighters. The bay opens and lowers its empty trapezes. The carrier's datalink flies each fighter to a gate behind and below the bay, then up onto the hook, an automated capture in the style of FICON and DARPA Gremlins. Hold course and speed while they dock.");
         DefaultPreset = section.Entry("DefaultPreset", 0,
-            "Last selected KY-44 Groza role preset (0 = Cargo Groza, 1 = Carrier Groza, 2 = Destroyer Groza).");
+            "Last selected KY-44 Groza role preset (0 = Cargo Groza, 1 = Carrier Groza, 2 = Destroyer Groza, 3 = AWACS Groza).");
         FighterKit = section.Entry("FighterKit", 0,
             "Sortie armament preference for KY-44 Carrier parasite fighters (0 = Standard, 1 = CAP / Air-to-Air, 2 = Strike / Air-to-Ground).");
         CycleTargetsOnFire = section.Entry("CycleTargetsOnFire", false,
             "Cycle to the next selected target after firing weapons. Can also be toggled from the radial menu.");
+        BridgeViewKey = section.Key(
+            "BridgeViewKey", KeyCode.V,
+            "In the KY-44 Groza's cockpit view, a tap moves you to the next place aboard: pilot, commander, deck control, belly gun camera, ramp camera. If the quick map has the same key, hold it for the map.",
+            "KY-44 CHANGE SEAT",
+            "Tap to move from the pilot's seat to the commander's chair, deck control, the belly gun camera and the ramp camera. You keep flying the aircraft. Hold for the quick map if both use the same key.",
+            onPrompt: false);
     }
 
     internal static MegaplaneSettings Current;

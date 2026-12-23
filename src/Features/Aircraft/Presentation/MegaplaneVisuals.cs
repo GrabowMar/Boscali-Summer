@@ -540,34 +540,164 @@ internal sealed class MegaplaneLights : MonoBehaviour
     }
 }
 
+// The rooms' paint reads its light by place in the ship (GrozaRoom.shader), so every ship wears its own copies and tells them where it is.
+// The bridge has lamps of its own: white by day, amber strips and dim screens at night, red bars at battle stations.
+// The copies are never destroyed by hand: pieces that broke off may still wear them. Unity drops them with the scene.
 [DefaultExecutionOrder(1000)]
-internal sealed class MegaplaneCabinLights : MonoBehaviour
+internal sealed class MegaplaneRoomLight : MonoBehaviour
 {
-    private static readonly int Emission = ShaderIds.EmissionColor;
-    private static readonly int LampPower = Shader.PropertyToID("_LampPower");
-    private static readonly int ScreenPower = Shader.PropertyToID("_ScreenPower");
-    private static readonly int PrintGlow = Shader.PropertyToID("_PrintGlow");
+    private enum Lens { Room, White, Red, Amber, Screen }
+
+    private const float Reach = 1500f, BridgeReach = 300f, BattleHold = 20f;
+    private static readonly int Hull = Shader.PropertyToID("_HullFromWorld"), Lamps = Shader.PropertyToID("_LampPower"),
+        Amber = Shader.PropertyToID("_AmberPower"), Ramp = Shader.PropertyToID("_RampOpen"), Hatch = Shader.PropertyToID("_HatchOpen"),
+        Glow = Shader.PropertyToID("_Glow"), ScreenGlow = Shader.PropertyToID("_ScreenGlow"), RedGlow = Shader.PropertyToID("_RedGlow");
+
+    private static readonly Color Slate = new Color(.88f, .96f, 1.08f), PaneLight = new Color(2.2f, 1.45f, .75f), WhiteLamp = new Color(1f, .93f, .82f),
+        RedLamp = new Color(1f, .07f, .035f), AmberLamp = new Color(1f, .42f, .07f), ScreenLight = new Color(.30f, .78f, 1f);
+    private readonly List<(Material Paint, Lens Kind, float Glow)> paint = new List<(Material, Lens, float)>();
+    private readonly List<(Material Paint, Color Glow)> pictures = new List<(Material, Color)>();
+    private readonly List<Material> panes = new List<Material>();
+    private readonly List<Missile> inbound = new List<Missile>();
+    private Aircraft carrier;
+    private MegaplaneAirDeck deck;
+    private MegaplaneRamp ramp;
+    private MegaplaneReactor plant;
+    private MegaplaneBellyGun gun;
+    private MegaplaneBootHost host;
+    private float power = 1f, white = .95f, red, amber = .3f, nextLook, battleUntil;
+    private int faults;
+
+    internal bool Battle => Time.time < battleUntil;
+    // What the bridge's lamps give to the crew and to whatever else the baked light leaves out.
+    internal Color Cabin => WhiteLamp * white + RedLamp * (red * 1.5f) + AmberLamp * (amber * .9f) + ScreenLight * (Screens * .35f);
+    internal float Screens { get; private set; } = 1f;
+
+    private void Awake()
+    {
+        carrier = GetComponent<Aircraft>();
+        deck = GetComponent<MegaplaneAirDeck>();
+        ramp = GetComponent<MegaplaneRamp>();
+        plant = GetComponent<MegaplaneReactor>();
+        gun = GetComponent<MegaplaneBellyGun>();
+        var own = new Dictionary<(Material, Lens), Material>();
+        foreach (MeshRenderer part in GetComponentsInChildren<MeshRenderer>(true))
+        {
+            Material[] worn = part.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < worn.Length; i++)
+            {
+                if (worn[i] == null) continue;
+                bool pane = worn[i].name.StartsWith("BS_Megaplane_Window", StringComparison.Ordinal), picture = worn[i].name == "BS_Megaplane_Bridge_Emit";
+                bool warning = worn[i].name == "BS_Megaplane_DeckWarn_Emit" && part.name != "FlightDeck_EyebrowWarnings";     // red paint, not lamps
+                if (!pane && !picture && !warning && worn[i].shader.name != "Boscali/Groza/Room") continue;
+                Lens kind = !worn[i].name.EndsWith("_Bridge", StringComparison.Ordinal) ? Lens.Room
+                    : part.name == "FlightDeck_BridgeShell" ? Lens.White
+                    : part.name == "FlightDeck_BridgeRed" ? Lens.Red
+                    : part.name == "FlightDeck_BridgeAmber" ? Lens.Amber : Lens.Screen;
+                if (!own.TryGetValue((worn[i], kind), out Material copy))
+                {
+                    own.Add((worn[i], kind), copy = new Material(worn[i]));
+                    if (pane) { panes.Add(copy); copy.EnableKeyword("_EMISSION"); }
+                    else if (picture || warning) pictures.Add((copy, copy.GetColor(ShaderIds.EmissionColor) * (warning ? .2f : 1f)));
+                    else
+                    {
+                        paint.Add((copy, kind, copy.GetFloat(Glow)));
+                        if (kind != Lens.Room) copy.color *= Slate;
+                    }
+                }
+                worn[i] = copy;
+                changed = true;
+            }
+            if (changed) part.sharedMaterials = worn;
+        }
+        enabled = paint.Count > 0;
+    }
+
+    private void LateUpdate()
+    {
+        var view = SceneSingleton<CameraStateManager>.i;
+        if (view == null || view.mainCamera == null) return;
+        float away = (view.mainCamera.transform.position - transform.position).sqrMagnitude;
+        if (away > Reach * Reach) return;
+        bool powered = !carrier.disabled && (plant == null || plant.AvailablePower > .04f);
+        float day = Sv78CockpitNightLights.Daylight();
+        power = Mathf.MoveTowards(power, powered ? Mathf.Lerp(.6f, 1f, day) : 0f, Time.deltaTime * 2f);
+        foreach (Material m in panes) m.SetColor(ShaderIds.EmissionColor, PaneLight * (power * (1f - day)));      // the windows shine after dusk
+        LightBridge(powered, day);
+        // The amber lamps turn while the air deck works.
+        float turning = deck != null && deck.Working ? .3f + .8f * Mathf.Pow(.5f + .5f * Mathf.Sin(Time.time * 6f), 3f) : .3f;
+        Matrix4x4 hull = transform.worldToLocalMatrix;
+        float stern = ramp != null ? ramp.Open : 0f, floor = deck != null ? deck.HatchOpen : 0f;
+        foreach ((Material m, Lens kind, float glow) in paint)
+        {
+            bool room = kind == Lens.Room;
+            if (!room && away > BridgeReach * BridgeReach) continue;
+            m.SetMatrix(Hull, hull);
+            m.SetFloat(Lamps, room ? power : white);
+            m.SetFloat(Amber, room ? power * turning : amber);
+            m.SetFloat(Glow, glow * (room ? power : kind == Lens.White ? Mathf.Min(1f, white * 1.6f) : kind == Lens.Red ? red : kind == Lens.Amber ? amber * 2f : Screens));
+            if (room)
+            {
+                m.SetFloat(Ramp, stern);
+                m.SetFloat(Hatch, floor);
+                continue;
+            }
+            m.SetColor(ScreenGlow, ScreenLight * Screens);
+            m.SetColor(RedGlow, RedLamp * red);
+        }
+        foreach ((Material m, Color glow) in pictures) m.SetColor(ShaderIds.EmissionColor, glow * Screens);
+    }
+
+    // Cold: only the amber strips. Start-up: the lamps come on in four banks, then the screens. Battle stations: white out, red on.
+    private void LightBridge(bool powered, float day)
+    {
+        if (host == null) host = GetComponent<MegaplaneBootHost>();
+        if (Time.time >= nextLook)
+        {
+            nextLook = Time.time + .5f;
+            ThreatScan.Inbound(carrier, inbound);
+            bool hurt = host != null && host.FaultVersion != faults;
+            if (hurt) faults = host.FaultVersion;
+            if (powered && (inbound.Count > 0 || hurt)) battleUntil = Time.time + BattleHold;
+        }
+        float lamps = 1f, screens = 1f;
+        if (host != null && host.HasSequence && host.State.Phase != BootPhase.Operational && host.State.Phase != BootPhase.Faulted)
+        {
+            BootFrameState start = host.State;
+            lamps = start.IsDark ? 0f : Mathf.Ceil(Mathf.Clamp01(start.NormalizedProgress * 2f) * 4f) / 4f;
+            screens = start.IsDark ? 0f : start.IrisReveal01;
+        }
+        if (gun != null && gun.enabled)                  // the big gun draws the lamps down while its bank fills, the laser as long as it burns
+            lamps *= gun.IsLaser ? gun.Firing ? .5f : 1f : 1f - .55f * Mathf.Sin(Mathf.PI * gun.Charge);
+        float step = Time.deltaTime * 2.5f;
+        white = Mathf.MoveTowards(white, !powered || Battle ? 0f : lamps * .95f * Dusk(.025f), step);
+        red = Mathf.MoveTowards(red, powered && Battle ? Dusk(.15f) : 0f, step);
+        amber = Mathf.MoveTowards(amber, carrier.disabled ? 0f : powered ? .3f : .5f, step);
+        Screens = Mathf.MoveTowards(Screens, powered ? screens * Dusk(.15f) : 0f, step);
+
+        // The game's picture opens up some three and a half times from noon to midnight, in stops like a camera.
+        float Dusk(float night) => Mathf.Pow(night, 1f - day);
+    }
+}
+
+// The work lights of the hold: real lamps for the loads and the fighters, which the baked light of the rooms leaves out.
+[DefaultExecutionOrder(1000)]
+internal sealed class MegaplaneHoldLights : MonoBehaviour
+{
     [SerializeField] private Aircraft carrier;
-    [SerializeField] private AeroPart bridge;
+    [SerializeField] private AeroPart section;
     [SerializeField] private Light[] lamps;
-    [SerializeField] private MeshRenderer liner;
     [SerializeField] private MeshRenderer cargoFloor;
-    [SerializeField] private int lensSlot = -1;
-    private MaterialPropertyBlock lensBlock;
-    private readonly List<(MeshRenderer Part, int Slot)> paint = new List<(MeshRenderer, int)>();
-    private MaterialPropertyBlock paintBlock;
-    private float night;
     private MegaplaneReactor plant;
     private bool lit;
     private float nextCheck;
 
-    // The deck's and the watch room's paint carries the baked light of the lamps and displays (GrozaDeck.shader).
-    private static bool IsBaked(Material finish) => finish != null && finish.shader.name == "Boscali/Groza/Deck";
-
-    internal static void InstallHold(Aircraft aircraft, Dictionary<string, Transform> nodes)
+    internal static void Install(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         if (GameManager.IsHeadless || !nodes.TryGetValue("Hold_Floor", out Transform floor) ||
             !floor.TryGetComponent(out MeshRenderer deck)) return;
+        aircraft.gameObject.AddComponent<MegaplaneRoomLight>();
         var fixtures = new List<Light>(4);
         foreach (var node in nodes)
         {
@@ -575,70 +705,14 @@ internal sealed class MegaplaneCabinLights : MonoBehaviour
             fixtures.Add(MakeLamp(node.Value, Vector3.down, new Color(1f, .87f, .73f), 2f, 13f, 120f, 80f));
         }
         if (fixtures.Count == 0) return;
-        var hold = floor.gameObject.AddComponent<MegaplaneCabinLights>();
+        var hold = floor.gameObject.AddComponent<MegaplaneHoldLights>();
         hold.carrier = aircraft;
-        hold.bridge = floor.GetComponentInParent<AeroPart>(true);
+        hold.section = floor.GetComponentInParent<AeroPart>(true);
         hold.cargoFloor = deck;
         hold.lamps = fixtures.ToArray();
     }
 
-    internal static void Install(Aircraft aircraft, AeroPart section, Dictionary<string, Transform> nodes)
-    {
-        if (GameManager.IsHeadless ||
-            !nodes.TryGetValue("FlightDeck_LampForward", out Transform front) ||
-            !nodes.TryGetValue("FlightDeck_LampMid", out Transform mid) ||
-            !nodes.TryGetValue("FlightDeck_LampAft", out Transform aft)) return;
-
-        var cabin = mid.gameObject.AddComponent<MegaplaneCabinLights>();
-        cabin.carrier = aircraft;
-        cabin.bridge = section;
-        if (nodes.TryGetValue("FlightDeck_CabinLiner", out Transform shell) &&
-            shell.TryGetComponent(out cabin.liner))
-            cabin.lensSlot = System.Array.FindIndex(cabin.liner.sharedMaterials, m => m.name == "BS_Megaplane_CrewDome_Emit");
-        if (cabin.liner != null && System.Array.Exists(cabin.liner.sharedMaterials, IsBaked) &&
-            nodes.TryGetValue("FlightDeck_LampPanel", out Transform overhead))
-        {
-            // Two weak fills for what the bake leaves out: the crew, their seats, the yokes and the throttles.
-            cabin.lamps = new[]
-            {
-                MakeLamp(front, new Vector3(0f, -1.4f, 1.4f), new Color(1f, .89f, .76f), 2.4f, 4f, 90f, 60f),
-                MakeLamp(overhead, new Vector3(0f, -1.1f, .1f), new Color(1f, .8f, .6f), .95f, 2.6f, 110f, 70f)
-            };
-            return;
-        }
-        var fixtures = new List<Light>(8)
-        {
-            // Instrument flood: thrown forward-down (45 deg) from behind the seats onto the panel faces and glareshield
-            // 1.7-2.5 m ahead (33-40 deg below the lamp, inside the inner cone). The 72 deg cone tops out ~9 deg below
-            // horizontal so it stops short of the windscreen (~8 deg below); the mid lamp covers the floor.
-            MakeLamp(front, new Vector3(0f, -1.4f, 1.4f), new Color(1f, .89f, .76f), 4.2f, 5.6f, 72f, 52f),
-            MakeLamp(mid, Vector3.down, new Color(1f, .86f, .68f), 3.75f, 5.1f, 140f, 112f),
-            MakeLamp(aft, Vector3.down, new Color(1f, .81f, .60f), 3.65f, 5.1f, 140f, 112f)
-        };
-        // Panel flood behind the overhead: a warm fill down the main panel, pedestal and side consoles (~1.3 m
-        // away). The backlit legends and displays carry the night picture; brighter, it washes the deck out.
-        if (nodes.TryGetValue("FlightDeck_LampPanel", out Transform flood))
-        {
-            fixtures.Add(MakeLamp(flood, new Vector3(0f, -1.1f, .52f), new Color(1f, .8f, .6f), .95f, 2.6f, 100f, 70f));
-            // Soft upward/forward cockpit bounce fill so the overhead console, sunvisors, and brow pad hold tonal
-            // modeling in daylight instead of crushing to black, without washing out the lower panel at night.
-            Transform bounce = new GameObject("Cabin brow bounce").transform;
-            bounce.SetParent(flood, false);
-            bounce.localPosition = new Vector3(0f, -.55f, -.15f);
-            fixtures.Add(MakeLamp(bounce, new Vector3(0f, 1.0f, 1.35f), new Color(.86f, .91f, 1f), 1.1f, 3.6f, 148f, 105f));
-        }
-        foreach (string role in new[] { "Nav", "Comms", "Engineering", "Cargo" })
-        {
-            if (!nodes.TryGetValue("FlightDeck_TaskLamp_" + role, out Transform lens)) continue;
-            float side = role == "Nav" || role == "Engineering" ? -1f : 1f;
-
-            fixtures.Add(MakeLamp(lens, new Vector3(.42f * side, -1f, .16f),
-                new Color(.91f, .96f, 1f), 5f, 3.7f, 125f, 90f));
-        }
-        cabin.lamps = fixtures.ToArray();
-    }
-
-    private static Light MakeLamp(Transform lens, Vector3 direction, Color tint, float intensity,
+    internal static Light MakeLamp(Transform lens, Vector3 direction, Color tint, float intensity,
         float range, float outerAngle, float innerAngle)
     {
         var lamp = new GameObject("Cabin downlight").AddComponent<Light>();
@@ -655,75 +729,25 @@ internal sealed class MegaplaneCabinLights : MonoBehaviour
         return lamp;
     }
 
-    private void Start()
-    {
-        plant = carrier.GetComponent<MegaplaneReactor>();
-        if (cargoFloor == null)
-            foreach (MeshRenderer part in transform.parent.GetComponentsInChildren<MeshRenderer>(true))
-            {
-                Material[] finish = part.sharedMaterials;
-                for (int slot = 0; slot < finish.Length; slot++)
-                    if (IsBaked(finish[slot])) paint.Add((part, slot));
-            }
-        if (lensSlot < 0) return;
-        lensBlock = new MaterialPropertyBlock();
-        SetLens(false);
-    }
+    private void Start() => plant = carrier.GetComponent<MegaplaneReactor>();
 
     private void LateUpdate()
     {
         if (Time.unscaledTime < nextCheck) return;
         nextCheck = Time.unscaledTime + .15f;
         var view = SceneSingleton<CameraStateManager>.i;
-        bool powered = carrier != null && !carrier.disabled && bridge != null && !bridge.IsDetached() &&
+        bool powered = carrier != null && !carrier.disabled && section != null && !section.IsDetached() &&
                        (plant == null || plant.AvailablePower > .04f);
-        if (!powered || view == null || view.mainCamera == null) { SetLit(false); return; }
-
-        Vector3 cameraPosition = view.mainCamera.transform.position;
-        if (cargoFloor != null)
-        {
-            SetLit(cargoFloor.isVisible && cargoFloor.bounds.SqrDistance(cameraPosition) < 25f * 25f);
-            return;
-        }
-        Vector3 eye = transform.InverseTransformPoint(cameraPosition);
-        SetLit(Mathf.Abs(eye.x) < 4.6f && eye.y > -2.95f && eye.y < .65f && eye.z > -4.8f && eye.z < 6.9f);
+        SetLit(powered && view != null && view.mainCamera != null && cargoFloor.isVisible &&
+               cargoFloor.bounds.SqrDistance(view.mainCamera.transform.position) < 25f * 25f);
     }
 
     private void SetLit(bool value)
     {
-        SetPaint(value);
         if (lit == value) return;
         lit = value;
         foreach (Light lamp in lamps)
             if (lamp != null) lamp.enabled = value;
-        SetLens(value);
-    }
-
-    // By day the displays' light and the backlit print drown in the sun: they only come up once it is dark outside.
-    private void SetPaint(bool on)
-    {
-        if (paint.Count == 0) return;
-        float dark = on ? 1f - Sv78CockpitNightLights.Daylight() : 0f;
-        if (on == lit && Mathf.Abs(dark - night) < .01f) return;
-        night = dark;
-        paintBlock ??= new MaterialPropertyBlock();
-        foreach ((MeshRenderer part, int slot) in paint)
-        {
-            if (part == null) continue;
-            part.GetPropertyBlock(paintBlock, slot);
-            paintBlock.SetFloat(LampPower, on ? 1f : 0f);
-            paintBlock.SetFloat(ScreenPower, dark);
-            paintBlock.SetFloat(PrintGlow, dark);
-            part.SetPropertyBlock(paintBlock, slot);
-        }
-    }
-
-    private void SetLens(bool on)
-    {
-        if (liner == null || lensBlock == null) return;
-        liner.GetPropertyBlock(lensBlock, lensSlot);
-        lensBlock.SetColor(Emission, on ? new Color(.42f, .40f, .34f) : Color.black);
-        liner.SetPropertyBlock(lensBlock, lensSlot);
     }
 
     private void OnDisable() => SetLit(false);
@@ -1153,24 +1177,6 @@ internal static class MegaplaneGlazing
                     standby.TryGetComponent(out standbyScreens);
                 MegaplaneCockpitViewSync.Attach(canopy.gameObject, aircraft, canopyRenderer, interior, hullNear, standbyScreens);
             }
-        }
-
-        // Apply exterior glass to fuselage cabin portholes & hatch windows.
-        foreach (KeyValuePair<string, Transform> pair in nodes)
-        {
-            if (!pair.Key.StartsWith("Detail_CrewAccess_", StringComparison.Ordinal) || pair.Value == null) continue;
-            if (!pair.Value.TryGetComponent(out MeshRenderer accRenderer)) continue;
-            Material[] accMats = accRenderer.sharedMaterials;
-            bool changed = false;
-            for (int i = 0; i < accMats.Length; i++)
-            {
-                if (accMats[i] != null && accMats[i].name.StartsWith("BS_Megaplane_Window", StringComparison.Ordinal))
-                {
-                    accMats[i] = extGlass;
-                    changed = true;
-                }
-            }
-            if (changed) accRenderer.sharedMaterials = accMats;
         }
     }
 

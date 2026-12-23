@@ -7,7 +7,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 /// Bespoke, accurately proportioned orthographic wireframe catalogs for all six
 /// shipped Boscali Summer aircraft. Every planform ratio and key station is sourced
 /// directly from the aircraft's blueprint / PARTS.md / spec.json / build scripts:
-///  - Groza (KY-44):     343.4 m span x 199 m length, cranked wing, 8 turbofan pods, twin booms + high bridge tail
+///  - Groza (KY-44):     342.4 m span x 278.8 m length, cranked wing, 8 turbofan pods, twin booms + high bridge tail
 ///  - Nightjar (XF-72):  11.82 m span x 20.80 m length, cranked-delta waverider, twin canted fins, 2D TVC slots
 ///  - Skylark (VS-4):    7.30 m span x 10.12 m length, canard quad-ducted-fan VTOL, twin canted rear fins
 ///  - Sv78 (SV-78):      12.26 m folded / 18.70 m turning x 13.78 m length, tiltrotor w/ 4-blade proprotors & T-tail
@@ -39,104 +39,87 @@ internal static class AircraftWireframeCatalog
     }
 
     // ------------------------------------------------------------------ 1. KY-44 GROZA
-    // Source: aircraft/megaplane/tools/planform.py & build_groza.py
-    // Span: ±171.7 m (343.4 m), Nose: +104 m, Tailcone: -94 m (len ~198 m, aspect ~1.73)
-    // Wing sweep axes: (0,32,46,85,122,162,171.7) -> dy (0,0,-0.7,-6.3,-10.6,-21.8,-25.5)
+    // Source: outlines of the built model (docs/design/ky44-groza/tools/groza_lines.json, stretched by tools/stretch.py)
+    // Span: 342.4 m, nose +148.7 m, boom tips -130.1 m (length 278.8 m, aspect 1.23); wheels at -15.9 m, tail bridge at 33 m
     private static AircraftWireframeSpec BuildGroza()
     {
-        const float maxR = 172f;
-        const float cy = 5f;
-        static float Nx(float x) => x / maxR;
-        static float Ny(float y) => (y - cy) / maxR;
+        const float mid = 9.3f;
+        static float Nx(float x) => x / 172f;
+        static float Ny(float y) => (y - mid) / 172f;
+        static float Sx(float y) => (y - mid) / 145f;
+        static float Sz(float z) => z / 145f;
+        static float Fz(float z) => z / 172f;
 
-        var top = new List<WireframeSegment>(96);
+        var top = new List<WireframeSegment>(110);
 
-        // Central pressure keel & forward bridge nose
+        // Hull: bridge, the gear housings' full width, ramp and tail cone
         PolySym(top, Outer, 1.0f, Nx, Ny,
-            (0f, 104f), (6f, 99f), (11f, 88f), (14f, 64f), (16.5f, 28f),
-            (16.5f, -42f), (13f, -68f), (7f, -88f), (0f, -94f));
+            (0f, 148.7f), (4.1f, 144.7f), (8.3f, 134.8f), (13f, 113.9f), (15.8f, 79.2f), (17.4f, 42.2f),
+            (16f, 0f), (15.3f, -53.4f), (12.9f, -62.6f), (5.9f, -80.5f), (4.8f, -92f), (0f, -104.8f));
 
-        // Massive cranked swept wings (leading + trailing edges)
+        // Cranked wing, leading edge out and trailing edge back
         PolySym(top, Outer, 1.0f, Nx, Ny,
-            (16.5f, 30f), (32f, 28f), (46f, 25f), (85f, 10f), (122f, -4f), (162f, -22f), (171.7f, -29f),
-            (171.7f, -46f), (162f, -45f), (122f, -34f), (85f, -26f), (46f, -18f), (16.5f, -18f));
+            (17.4f, 42.2f), (37.1f, 21.6f), (59.7f, 9.8f), (106f, -10.1f), (129.1f, -20.8f), (151.3f, -33.4f), (163.2f, -51.8f), (171.1f, -65.8f),
+            (171.1f, -73.4f), (122.6f, -55.3f), (73.3f, -45.4f), (63.1f, -32.1f), (15.9f, -26f));
 
-        // Twin tail booms extending far aft from wing root to empennage bridge
-        SymRect(top, Outer, 0.95f, 32f, 40f, -92f, 10f, Nx, Ny);
-        // High horizontal tailplane bridging the twin booms + outboard tips
-        SymLine(top, Outer, 0.95f, 0f, -72f, 52f, -78f, Nx, Ny);
-        SymLine(top, Outer, 0.95f, 52f, -78f, 52f, -95f, Nx, Ny);
-        SymLine(top, Outer, 0.95f, 52f, -95f, 0f, -92f, Nx, Ny);
+        // Tail booms and the bridge between their fins
+        PolySym(top, Outer, 0.95f, Nx, Ny, (33.6f, -28.5f), (32.6f, -117f), (30.1f, -130.1f), (27.4f, -117.3f), (26.4f, -27.4f));
+        PolySym(top, Outer, 0.95f, Nx, Ny, (0f, -96.5f), (35.9f, -98.4f), (35.9f, -116.3f), (0f, -120.1f));
+        SymLine(top, Struct, 0.65f, 0f, -113.3f, 34.7f, -113.3f, Nx, Ny);
 
-        // Wing spar splices & lift-fan bays (planform.py: 67..78 m)
-        SymLine(top, Struct, 0.65f, 46f, 25f, 46f, -18f, Nx, Ny);
-        SymLine(top, Struct, 0.65f, 85f, 10f, 85f, -26f, Nx, Ny);
-        SymLine(top, Struct, 0.65f, 122f, -4f, 122f, -34f, Nx, Ny);
-        SymLine(top, Struct, 0.65f, 46f, -10f, 162f, -38f, Nx, Ny);
-        SymRect(top, Detail, 0.65f, 65f, 79f, -12f, 4f, Nx, Ny);
+        // Wing splices, rear spar and lift-fan bays
+        SymLine(top, Struct, 0.65f, 45.9f, 17f, 45.9f, -28.9f, Nx, Ny);
+        SymLine(top, Struct, 0.65f, 84.9f, -1f, 84.9f, -47.7f, Nx, Ny);
+        SymLine(top, Struct, 0.65f, 122.5f, -17.6f, 122.5f, -55.3f, Nx, Ny);
+        PolySym(top, Struct, 0.65f, Nx, Ny, (16f, -14f), (45.9f, -19f), (84.9f, -35f), (122.5f, -46f), (163.2f, -64f));
+        SymRect(top, Detail, 0.65f, 67f, 78f, -16.5f, 3.5f, Nx, Ny);
 
-        // 4 wing-mounted turbofan pods per side (Pod_1..4)
-        float[] podX = { 49f, 72f, 99f, 128f };
-        float[] podY = { 21f, 12f, 1f, -11f };
+        // Four engines a side: fan face, nozzle
+        float[] podX = { 30f, 53.1f, 110.9f, 134.1f }, podZ = { -6.9f, -5.8f, -3.4f, -2.7f }, podR = { 6.9f, 6.8f, 4.3f, 4.2f };
+        float[] podFore = { 36.6f, 28.1f, -4.3f, -15.9f }, podAft = { 3f, -5.5f, -22.5f, -34f };
         for (int i = 0; i < podX.Length; i++)
-            SymRect(top, Detail, 0.85f, podX[i] - 4.2f, podX[i] + 4.2f, podY[i] - 11f, podY[i] + 13f, Nx, Ny);
+            SymRect(top, Detail, 0.85f, podX[i] - podR[i], podX[i] + podR[i], podAft[i], podFore[i], Nx, Ny);
 
-        // Dorsal radiator trunks (planform.py: ±6.8 m) & flight deck glazing
-        SymRect(top, Struct, 0.60f, 5.1f, 8.5f, -34f, -13f, Nx, Ny);
-        SymRect(top, Struct, 0.60f, 5.1f, 8.5f, -2f, 11f, Nx, Ny);
-        PolySym(top, Detail, 0.70f, Nx, Ny, (0f, 96f), (5.5f, 92f), (4.5f, 84f), (0f, 85f));
-        Line(top, Struct, 0.55f, 0f, -94f, 0f, 104f, Nx, Ny);
+        // Radiator trunks on the crown and the bridge's glazing
+        SymRect(top, Struct, 0.60f, 5.1f, 8.5f, -34f, 11f, Nx, Ny);
+        PolySym(top, Detail, 0.70f, Nx, Ny, (0f, 134f), (5.2f, 130f), (6f, 122f), (0f, 123f));
+        Line(top, Struct, 0.55f, 0f, -104.8f, 0f, 148.7f, Nx, Ny);
 
-        // Side profile: long fuselage, hump, twin-boom fin, bridge tail
-        var side = new List<WireframeSegment>(28);
-        AddSeg(side, -0.92f, -0.05f, -0.78f, 0.08f, Outer, 1f);
-        AddSeg(side, -0.78f, 0.08f, 0.56f, 0.10f, Outer, 1f);
-        AddSeg(side, 0.56f, 0.10f, 0.74f, 0.14f, Outer, 1f);
-        AddSeg(side, 0.74f, 0.14f, 0.90f, 0.05f, Outer, 1f);
-        AddSeg(side, 0.90f, 0.05f, 0.96f, -0.04f, Outer, 1f);
-        AddSeg(side, 0.96f, -0.04f, 0.78f, -0.10f, Outer, 1f);
-        AddSeg(side, 0.78f, -0.10f, -0.74f, -0.10f, Outer, 1f);
-        AddSeg(side, -0.74f, -0.10f, -0.92f, -0.05f, Outer, 1f);
-        // Fin & high T-bridge
-        AddSeg(side, -0.62f, 0.08f, -0.74f, 0.34f, Outer, 0.95f);
-        AddSeg(side, -0.74f, 0.34f, -0.88f, 0.34f, Outer, 0.95f);
-        AddSeg(side, -0.88f, 0.34f, -0.84f, 0.06f, Outer, 0.95f);
-        // Wing thickness & dorsal hump
-        AddSeg(side, -0.15f, 0.05f, 0.32f, 0.04f, Struct, 0.75f);
-        AddSeg(side, -0.10f, 0.12f, 0.25f, 0.14f, Detail, 0.70f);
-        AddSeg(side, -0.04f, -0.10f, 0.08f, -0.15f, Detail, 0.70f);
-
-        // Front profile: colossal slight-dihedral wing + 8 pods + twin fins + high tailplane
-        var front = new List<WireframeSegment>(28);
-        AddSeg(front, -0.98f, 0.09f, -0.22f, 0.02f, Outer, 1f);
-        AddSeg(front, -0.22f, 0.02f, 0.22f, 0.02f, Outer, 1f);
-        AddSeg(front, 0.22f, 0.02f, 0.98f, 0.09f, Outer, 1f);
-        AddSeg(front, -0.12f, -0.06f, 0.12f, -0.06f, Outer, 1f);
-        AddSeg(front, -0.12f, -0.06f, -0.10f, 0.10f, Outer, 1f);
-        AddSeg(front, -0.10f, 0.10f, 0.10f, 0.10f, Outer, 1f);
-        AddSeg(front, 0.10f, 0.10f, 0.12f, -0.06f, Outer, 1f);
-        // Twin vertical fins & high bridge
-        AddSeg(front, -0.21f, 0.02f, -0.21f, 0.28f, Outer, 0.95f);
-        AddSeg(front, 0.21f, 0.02f, 0.21f, 0.28f, Outer, 0.95f);
-        AddSeg(front, -0.30f, 0.28f, 0.30f, 0.28f, Outer, 0.95f);
-        for (int i = 0; i < podX.Length; i++)
+        var side = new List<WireframeSegment>(40);
+        void Side(byte group, float weight, params (float y, float z)[] at)
         {
-            float px = Nx(podX[i]);
-            AddSeg(front, px, -0.04f, px, 0.01f, Detail, 0.8f);
-            AddSeg(front, -px, -0.04f, -px, 0.01f, Detail, 0.8f);
+            for (int i = 0; i + 1 < at.Length; i++) AddSeg(side, Sx(at[i].y), Sz(at[i].z), Sx(at[i + 1].y), Sz(at[i + 1].z), group, weight);
         }
+        Side(Outer, 1f, (148.7f, -3.8f), (147.1f, -1.6f), (133.9f, 6f), (116.2f, 9.2f), (78.5f, 11.6f), (-9.1f, 12.4f), (-70f, 11.6f), (-105f, 10f),
+            (-93.3f, 5.8f), (-78.4f, 3.6f), (-57.3f, -9.1f), (-47.9f, -12f), (81.7f, -12.6f), (127.5f, -10.4f), (140.6f, -7.4f), (148.7f, -3.8f));
+        Side(Outer, 0.95f, (-9.1f, 15.5f), (-77f, 16.2f), (-113.8f, 16.2f), (-130.1f, 14.5f), (-104.4f, 11f)); // boom
+        Side(Outer, 0.95f, (-77f, 16.2f), (-96.1f, 29.9f), (-98.6f, 33f), (-120.1f, 31.4f), (-125.1f, 19.1f), (-125.1f, 15f)); // fin, bridge, rudder
+        Side(Struct, 0.75f, (42.2f, 4f), (-28f, 6f));
+        Side(Struct, 0.65f, (60f, -11f), (44.4f, -6.6f), (-39.4f, -6.6f), (-54f, -11f)); // gear housing
+        Side(Detail, 0.70f, (36.6f, 0f), (3f, -1f), (3f, -13f), (36.6f, -13.8f), (36.6f, 0f)); // inner engine
+        Side(Detail, 0.70f, (-36.5f, -15.9f), (41.4f, -15.9f));
+        Side(Detail, 0.70f, (80.6f, -15.9f), (90.2f, -15.9f));
+
+        var front = new List<WireframeSegment>(110);
+        PolySym(front, Outer, 1.0f, Nx, Fz,
+            (0f, -12.6f), (10.6f, -11.8f), (14.7f, -11.7f), (15.9f, -8.4f), (17.4f, 0.5f), (15.2f, 8.4f), (9f, 12f), (0f, 12.6f));
+        PolySym(front, Outer, 1.0f, Nx, Fz, (17.4f, 0.8f), (85f, 1.9f), (133f, 2.9f), (163.2f, 4.8f), (171.2f, 9.6f), (123.2f, 6.6f), (84.8f, 7.6f), (16f, 9.4f));
+        SymLine(front, Outer, 0.95f, 30f, 10.4f, 31f, 30f, Nx, Fz);
+        PolySym(front, Outer, 0.95f, Nx, Fz, (0f, 30f), (35.1f, 30.1f), (36f, 31.9f), (0f, 33f));
+        SymLine(front, Detail, 0.70f, 10.6f, -15.9f, 13.6f, -15.9f, Nx, Fz);
+        for (int i = 0; i < podX.Length; i++) AddCircleSym(front, Detail, 0.8f, podX[i], podZ[i], podR[i], 10, Nx, Fz);
 
         var callouts = new[]
         {
-            new WireframeCallout(Nx(0f), Ny(90f), CalloutKind.Cockpit, "BRIDGE"),
-            new WireframeCallout(Nx(0f), Ny(-10f), CalloutKind.Special, "REACTOR"),
-            new WireframeCallout(Nx(72f), Ny(12f), CalloutKind.Propulsion, "8x POD"),
-            new WireframeCallout(Nx(-72f), Ny(-4f), CalloutKind.WeaponBay, "LIFT"),
-            new WireframeCallout(Nx(36f), Ny(-84f), CalloutKind.Sensor, "EMPEN"),
+            new WireframeCallout(Nx(0f), Ny(128f), CalloutKind.Cockpit, "BRIDGE"),
+            new WireframeCallout(Nx(0f), Ny(-6.8f), CalloutKind.Special, "REACTOR"),
+            new WireframeCallout(Nx(110.9f), Ny(-4.3f), CalloutKind.Propulsion, "8x POD"),
+            new WireframeCallout(Nx(-72.5f), Ny(-6f), CalloutKind.WeaponBay, "LIFT"),
+            new WireframeCallout(Nx(35.9f), Ny(-107f), CalloutKind.Sensor, "EMPEN"),
         };
 
         return new AircraftWireframeSpec(
-            AircraftId.Groza, "KY-44", "KY-44 GROZA", "343.4 m", "198.0 m", 1.73f,
+            AircraftId.Groza, "KY-44", "KY-44 GROZA", "342.4 m", "278.8 m", 1.23f,
             top.ToArray(), side.ToArray(), front.ToArray(), callouts);
     }
 

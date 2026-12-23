@@ -50,6 +50,7 @@ internal static class Program
         Ch56Tests.Run();
         Fs76Tests.Run();
         MegaplaneDamageTests.Run();
+        AirDeckMotionTests.Run();
         AircraftThrustTests.Run();
         AircraftUiBootTests.Run();
         CloudReducedTests.Run();
