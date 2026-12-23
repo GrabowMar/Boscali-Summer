@@ -86,6 +86,7 @@ internal sealed class AircraftModule : FeatureModule
                 typeof(NightjarSpeedCheckPatch),
                 typeof(NightjarSimplePhysicsPatch),
                 typeof(NightjarComplexPhysicsPatch),
+                typeof(NightjarAiBoosterPatch),
                 typeof(NightjarTankEffectsPatch),
                 typeof(NightjarTankFirePatch),
                 typeof(NightjarDetachPatch),
