@@ -206,7 +206,7 @@ internal static class FactionEconomyUi
             }
 
             // 0: GDP ($M)
-            string gdpText = "$" + econ.GdpMillions.ToString("0.0", CultureInfo.InvariantCulture) + "M";
+            string gdpText = UnitConverter.ValueReading(econ.GdpMillions);
             string gdpDelta = (econ.GdpGrowthPctPerMin >= 0f ? "+" : "") + econ.GdpGrowthPctPerMin.ToString("0.0", CultureInfo.InvariantCulture) + "%/m";
             AvState gdpDeltaSt = econ.GdpGrowthPctPerMin > 0.05f ? AvState.Ready : econ.GdpGrowthPctPerMin < -0.05f ? AvState.Danger : AvState.Inert;
             SetTile(0, gdpText, gdpDelta, AvState.Info, gdpDeltaSt, econ.GdpHistory,
