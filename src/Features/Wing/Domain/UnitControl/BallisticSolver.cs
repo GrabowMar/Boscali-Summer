@@ -101,8 +101,9 @@ internal readonly struct ProxFuseCandidate
 }
 
 /// <summary>
-/// Pure-C# ballistic computer: gravity drop, optional Nuclear Option 0.35 <c>BulletSim</c> quadratic drag,
-/// iterative moving-target lead, low/high artillery arcs, turret envelope checks, and SPAAG 15-deg proximity-fuse assist.
+/// Pure-C# ballistic computer: gravity drop, optional Nuclear Option 0.35 <c>BulletSim</c> quadratic drag, the firing
+/// unit's own speed, iterative moving-target lead, low/high artillery arcs, turret envelope checks, and SPAAG 15-deg
+/// proximity-fuse assist.
 /// </summary>
 internal static class BallisticSolver
 {
@@ -127,7 +128,8 @@ internal static class BallisticSolver
         bool hasAmmo = true,
         bool reloading = false,
         bool stowed = false,
-        int leadIterations = 5)
+        int leadIterations = 5,
+        Vec3 shooterVel = default)
     {
         Vec3 toInitial = targetPos - muzzlePos;
         float initialDist = toInitial.Length;
@@ -156,11 +158,14 @@ internal static class BallisticSolver
         bool solved = false;
         bool usedHighArc = preferHighArc;
         Vec3 aimDir = fallbackDir;
+        // The shell leaves faster or slower than the muzzle velocity when the unit drives towards or away.
+        bool moving = shooterVel.SqrLength > 0.25f;
+        float launch = muzzleVelocity;
 
         for (int i = 0; i < iters; i++)
         {
             predicted = targetPos + targetVel * flightTime;
-            if (!TrySolvePoint(muzzlePos, predicted, muzzleVelocity, g, dragCoef, preferHighArc,
+            if (!TrySolvePoint(muzzlePos, predicted, launch, muzzleVelocity, g, dragCoef, preferHighArc,
                 out Vec3 candidateDir, out float candidateTime))
             {
                 solved = false;
@@ -170,7 +175,7 @@ internal static class BallisticSolver
             usedHighArc = preferHighArc;
             if (allowArcFallback && !IsDirectionWithinAngles(candidateDir, envelope))
             {
-                if (TrySolvePoint(muzzlePos, predicted, muzzleVelocity, g, dragCoef, !preferHighArc,
+                if (TrySolvePoint(muzzlePos, predicted, launch, muzzleVelocity, g, dragCoef, !preferHighArc,
                     out Vec3 altDir, out float altTime) &&
                     IsDirectionWithinAngles(altDir, envelope))
                 {
@@ -182,13 +187,17 @@ internal static class BallisticSolver
 
             aimDir = candidateDir;
             solved = true;
+            float nextLaunch = muzzleVelocity;
+            if (moving) BarrelDirection(candidateDir, muzzleVelocity, shooterVel, out nextLaunch);
+            bool steady = MathF.Abs(nextLaunch - launch) < 0.5f;
+            launch = nextLaunch;
             float deltaT = MathF.Abs(candidateTime - flightTime);
             flightTime = candidateTime;
-            if (deltaT < 1e-3f && targetVel.SqrLength < 1e-4f)
-                break;
-            if (deltaT < 2e-3f)
+            if (deltaT < 2e-3f && steady)
                 break;
         }
+
+        if (solved && moving) aimDir = BarrelDirection(aimDir, muzzleVelocity, shooterVel, out _);
 
         float solvedRange = (predicted - muzzlePos).Length;
         ComputeMountAngles(aimDir, envelope, out float elevDeg, out float azDeg);
@@ -422,9 +431,43 @@ internal static class BallisticSolver
         azimuthDeg = MathF.Atan2(localRight, localFwd) * Scalar.Rad2Deg;
     }
 
+    /// <summary>
+    /// The game adds the firing unit's own velocity to every bullet (<c>Gun.velocityInherit</c>). Returns the barrel
+    /// direction whose shell then leaves along <paramref name="flightDir"/>, and the speed it leaves at.
+    /// </summary>
+    public static Vec3 BarrelDirection(Vec3 flightDir, float muzzleVelocity, Vec3 shooterVel, out float launchSpeed)
+    {
+        Vec3 along = flightDir.Normalized;
+        float ahead = Vec3.Dot(along, shooterVel);
+        float disc = ahead * ahead - shooterVel.SqrLength + muzzleVelocity * muzzleVelocity;
+        launchSpeed = muzzleVelocity;
+        if (muzzleVelocity <= 1f || disc <= 0f) return along;
+        launchSpeed = ahead + MathF.Sqrt(disc);
+        return ((along * launchSpeed - shooterVel) / muzzleVelocity).Normalized;
+    }
+
+    /// <summary>
+    /// Where a shell leaving the barrel now passes <paramref name="distance"/> metres out over the ground: drop, drag and
+    /// the unit's own speed included. False when it never gets that far.
+    /// </summary>
+    public static bool TryPointAtDistance(Vec3 muzzlePos, Vec3 barrelDir, float muzzleVelocity, Vec3 shooterVel,
+        float distance, float gravity, float dragCoef, out Vec3 point)
+    {
+        point = muzzlePos;
+        if (muzzleVelocity <= 1f || distance <= 0f) return false;
+        Vec3 velocity = barrelDir.Normalized * muzzleVelocity + shooterVel;
+        float flat = MathF.Sqrt(velocity.X * velocity.X + velocity.Z * velocity.Z);
+        if (flat < 1f || !SimulateDraggedShotAtRange(distance, velocity.Length, MathF.Atan2(velocity.Y, flat),
+                MathF.Max(gravity, 0f), MathF.Max(dragCoef, 0f) / muzzleVelocity, out float height, out _))
+            return false;
+        point = muzzlePos + new Vec3(velocity.X / flat * distance, height, velocity.Z / flat * distance);
+        return true;
+    }
+
     private static bool TrySolvePoint(
         Vec3 muzzlePos,
         Vec3 targetPos,
+        float launchSpeed,
         float muzzleVelocity,
         float gravity,
         float dragCoef,
@@ -438,8 +481,9 @@ internal static class BallisticSolver
         Vec3 delta = targetPos - muzzlePos;
         float dx = MathF.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
         float dy = delta.Y;
+        float dragScale = dragCoef / muzzleVelocity;
 
-        if (!TrySolveVacuumPitch(dx, dy, muzzleVelocity, gravity, highArc, out float pitchRad, out float vacTime))
+        if (!TrySolveVacuumPitch(dx, dy, launchSpeed, gravity, highArc, out float pitchRad, out float vacTime))
             return false;
 
         Vec3 horizDir = dx > 1e-4f
@@ -457,7 +501,7 @@ internal static class BallisticSolver
         float currentPitch = pitchRad;
         for (int corr = 0; corr < 3; corr++)
         {
-            if (!SimulateDraggedShotAtRange(dx, muzzleVelocity, currentPitch, gravity, dragCoef, out float simY, out _))
+            if (!SimulateDraggedShotAtRange(dx, launchSpeed, currentPitch, gravity, dragScale, out float simY, out _))
                 return false;
 
             float errY = dy - simY;
@@ -467,7 +511,7 @@ internal static class BallisticSolver
             // Approximate sensitivity dY/dPitch via secant perturbation
             float probeStep = highArc ? -0.015f : 0.015f;
             float probePitch = Scalar.Clamp(currentPitch + probeStep, -1.5f, 1.54f);
-            if (!SimulateDraggedShotAtRange(dx, muzzleVelocity, probePitch, gravity, dragCoef, out float probeY, out _))
+            if (!SimulateDraggedShotAtRange(dx, launchSpeed, probePitch, gravity, dragScale, out float probeY, out _))
                 break;
 
             float slope = (probeY - simY) / (probePitch - currentPitch);
@@ -478,7 +522,7 @@ internal static class BallisticSolver
             currentPitch = Scalar.Clamp(currentPitch + step, -1.5f, 1.54f);
         }
 
-        if (!SimulateDraggedShotAtRange(dx, muzzleVelocity, currentPitch, gravity, dragCoef, out float finalY, out float finalT))
+        if (!SimulateDraggedShotAtRange(dx, launchSpeed, currentPitch, gravity, dragScale, out float finalY, out float finalT))
             return false;
 
         // If dragged projectile still falls far short of target height, target is beyond effective dragged reach
@@ -492,10 +536,10 @@ internal static class BallisticSolver
 
     private static bool SimulateDraggedShotAtRange(
         float targetDx,
-        float muzzleVelocity,
+        float launchSpeed,
         float pitchRad,
         float gravity,
-        float dragCoef,
+        float dragScale,
         out float yAtRange,
         out float timeAtRange)
     {
@@ -504,9 +548,8 @@ internal static class BallisticSolver
 
         float x = 0f;
         float y = 0f;
-        float vx = muzzleVelocity * MathF.Cos(pitchRad);
-        float vy = muzzleVelocity * MathF.Sin(pitchRad);
-        float dragScale = dragCoef / muzzleVelocity;
+        float vx = launchSpeed * MathF.Cos(pitchRad);
+        float vy = launchSpeed * MathF.Sin(pitchRad);
         float dt = targetDx > 5000f ? 0.08f : 0.03f;
         float t = 0f;
         const int maxSteps = 1200;

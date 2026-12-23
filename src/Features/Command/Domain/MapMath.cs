@@ -44,6 +44,20 @@ internal static class MapClickRules
         side == MapBoxSide.All || (hasFaction && own == (side == MapBoxSide.Friendly));
 }
 
+internal enum OrderRoute { EnRoute, Stuck, Arrived }
+
+/// <summary>How a sent vehicle's line reads on the map.</summary>
+internal static class OrderRouteRules
+{
+    // The game counts a vehicle as arrived 50 m out; one that has stood this long further off cannot get there.
+    public const float ArrivedMeters = 60f, StuckSeconds = 8f;
+
+    public static OrderRoute State(float dx, float dz, float stillSeconds) =>
+        dx * dx + dz * dz < ArrivedMeters * ArrivedMeters ? OrderRoute.Arrived
+        : stillSeconds >= StuckSeconds ? OrderRoute.Stuck
+        : OrderRoute.EnRoute;
+}
+
 internal static class FlatFocus
 {
     public const float AreaZoom = 3f, MinZoom = 1f, MaxZoom = 40f;

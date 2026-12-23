@@ -16,6 +16,9 @@ internal abstract class MapInkOverlay<TGraphic> : MonoBehaviour, ISceneService w
 
     protected abstract bool Wanted { get; }
 
+    /// <summary>What the ink hangs on: the flat map picture, which the relief chart covers.</summary>
+    protected virtual Transform Host => dynamicMap.mapImage.transform;
+
     public bool Available => initialized && dynamicMap != null;
 
     public void Configure(CommandSettings config) => settings = config;
@@ -37,6 +40,7 @@ internal abstract class MapInkOverlay<TGraphic> : MonoBehaviour, ISceneService w
             SetShown(false);
             return;
         }
+        if (graphic == null) initialized = false; // a chart that closes takes the ink on it along
         if (!initialized && DynamicMap.mapMaximized) TryInitialize();
         if (!initialized || dynamicMap == null || dynamicMap.mapImage == null)
         {
@@ -47,8 +51,8 @@ internal abstract class MapInkOverlay<TGraphic> : MonoBehaviour, ISceneService w
         bool shown = DynamicMap.mapMaximized && Wanted;
         SetShown(shown);
         if (!shown) return;
-        if (graphic.transform.parent != dynamicMap.mapImage.transform)
-            MapUiAccess.AttachInk((RectTransform)graphic.transform, dynamicMap);
+        if (graphic.transform.parent != Host)
+            MapUiAccess.AttachInk((RectTransform)graphic.transform, dynamicMap, Host);
         Tick();
     }
 
@@ -59,7 +63,7 @@ internal abstract class MapInkOverlay<TGraphic> : MonoBehaviour, ISceneService w
         dynamicMap = SceneSingleton<DynamicMap>.i;
         if (dynamicMap == null || dynamicMap.mapImage == null) return;
         var root = new GameObject(RootName, typeof(RectTransform), typeof(TGraphic));
-        MapUiAccess.AttachInk((RectTransform)root.transform, dynamicMap);
+        MapUiAccess.AttachInk((RectTransform)root.transform, dynamicMap, Host);
         AvLay.Nest((RectTransform)root.transform, false);
         graphic = root.GetComponent<TGraphic>();
         graphic.raycastTarget = false;

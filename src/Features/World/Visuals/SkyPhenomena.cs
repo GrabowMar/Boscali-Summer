@@ -45,7 +45,7 @@ internal sealed class SkyPhenomena
         float shimmer = 0.92f + 0.08f * Mathf.Sin(realTime * 0.13f) * Mathf.Sin(realTime * 0.31f + 1.3f);
         auroraMaterial.SetFloat(IntensityId, 0.9f * AuroraLevel * shimmer);
         spriteMaterial.SetFloat(IntensityId, 2.5f * night);
-        EmitAurora(Mathf.RoundToInt(AuroraMax * AuroraLevel));
+        if (AuroraLevel > 0.001f) EmitAurora(AuroraMax); // the whole curtain, faint at first: a few lone rays look like falling flares
     }
 
     internal void Strike(Vector3 cameraGlobal, in LightningEvent strike)

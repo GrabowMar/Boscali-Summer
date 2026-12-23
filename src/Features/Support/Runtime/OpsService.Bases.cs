@@ -934,6 +934,9 @@ internal sealed partial class OpsService
         var route = new GlobalPosition[waypointScratch.Count];
         for (int i = 0; i < waypointScratch.Count; i++)
             route[i] = World(b, waypointScratch[i].X, waypointScratch[i].Z);
+        // The heavy trucks roll on for about 4 m: stop them early. A lighter one that stops short gets a second go in TryPark.
+        OpsBaseLayout.DriveAim(m.Plot, -4f, out float ax, out float az);
+        route[route.Length - 1] = World(b, ax, az);
         return route;
     }
 
@@ -1065,7 +1068,7 @@ internal sealed partial class OpsService
             // The game counts a goal as reached from 5 m away, so a truck that stopped short is sent a little past its pad.
             float r = m.Plot.Yaw * Mathf.Deg2Rad;
             bool isShort = (x - sx) * Mathf.Sin(r) + (z - sz) * Mathf.Cos(r) < 0f;
-            OpsBaseLayout.ToBase(in m.Plot, 0f, isShort ? 4f : 0f, 0f, out float ax, out float az, out _);
+            OpsBaseLayout.DriveAim(in m.Plot, isShort ? 4f : 0f, out float ax, out float az);
             DriveTo(t.Unit, World(b, ax, az), forceStop: true);
             return false;
         }

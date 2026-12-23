@@ -210,7 +210,12 @@ internal static class Vx77Template
                 : pod ? engine
                 : spec.Name.StartsWith("Sponson", StringComparison.Ordinal) ? sponson
                 : IsSurface(spec.Name) ? surface : body;
-            if (part == null) part = new GameObject(spec.Name) { layer = body.gameObject.layer }.AddComponent<AeroPart>();
+            if (part == null)
+            {
+                var added = new GameObject(spec.Name) { layer = body.gameObject.layer };
+                added.transform.SetParent(parts[spec.ParentName].transform, false); // under the switched-off prefab first: a part that wakes without its aircraft throws
+                part = added.AddComponent<AeroPart>();
+            }
             part.name = spec.Name;
             if (part != body)
             {

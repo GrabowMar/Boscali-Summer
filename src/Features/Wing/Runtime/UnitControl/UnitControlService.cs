@@ -65,6 +65,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     private float menuOpenedAt, packHeldFor, nextAutoPack;
     private bool menuKeyDown, triggerHeldBack;
     private Unit nextUnit;
+    private readonly HashSet<uint> hopped = new HashSet<uint>();
 
     // A lost unit: the view stays on its wreck until then, and the next unit is looked for from there.
     private const string LostReason = "UNIT DESTROYED";
@@ -484,6 +485,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
 
     private bool BeginSurfacePossession(Unit unit, UnitControlKind kind, NuclearOption.Networking.Player localPlayer)
     {
+        if (unit != nextUnit) hopped.Clear();   // picked anew: the NEXT UNIT walk starts over
         bool fromMap = DynamicMap.mapMaximized;
         bool onFoot = OnFoot.Walking;
         Unit previousUnit = IsPossessing ? localControlledUnit : onFoot ? null : localPlayer.Aircraft;
@@ -1005,7 +1007,11 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
             case UnitMenuItem.Binoculars: presenter.ToggleBinoculars(); break;
             case UnitMenuItem.NightVision: NightVision.Toggle(); break;
             case UnitMenuItem.Turrets: CycleTurretStance(); break;
-            case UnitMenuItem.NextUnit: if (nextUnit != null) RequestPossess(nextUnit); break;
+            case UnitMenuItem.NextUnit:
+                if (nextUnit == null) break;
+                hopped.Add(localControlledId);
+                RequestPossess(nextUnit);
+                break;
             case UnitMenuItem.Deploy:
             case UnitMenuItem.Cargo: HandleDeployOrCargoAction(); break;
             case UnitMenuItem.Radar: HandleRadarEmconAction(); break;
@@ -1021,26 +1027,33 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     }
 
     /// <summary>
-    /// Another friendly surface unit the player may take: the nearest armed one, or the next by id, so that stepping again and
-    /// again walks through all of them instead of bouncing between two.
+    /// Another friendly surface unit the player may take: the nearest armed one, or for NEXT UNIT the nearest one not yet
+    /// stepped through, so that stepping again and again walks outward through the group and never bounces between two.
     /// </summary>
     private Unit FindOtherUnit(FactionHQ hq, GlobalPosition here, uint skipId, bool nearestArmed, float withinMetres)
     {
         if (hq == null) return null;
         Unit best = null;
-        double bestScore = double.MaxValue;
+        float bestDistance = withinMetres;
+        bool passed = false;
         for (int i = 0; i < hq.factionUnits.Count; i++)
         {
             PersistentID id = hq.factionUnits[i];
             if (id.Id == skipId || !UnitRegistry.TryGetUnit(id, out Unit unit) || unit == null || unit.disabled || unit is Aircraft) continue;
             if (nearestArmed && (unit.weaponStations == null || unit.weaponStations.Count == 0)) continue;
             float distance = (unit.GlobalPosition() - here).magnitude;
-            double score = nearestArmed ? distance : unchecked(id.Id - skipId);
-            if (distance > withinMetres || score >= bestScore || !EvaluateEligibility(unit, out _, out _)) continue;
+            if (distance > bestDistance || !EvaluateEligibility(unit, out _, out _)) continue;
+            if (!nearestArmed && hopped.Contains(id.Id))
+            {
+                passed = true;
+                continue;
+            }
             best = unit;
-            bestScore = score;
+            bestDistance = distance;
         }
-        return best;
+        if (best != null || !passed) return best;
+        hopped.Clear();   // all of them seen: start the walk again
+        return FindOtherUnit(hq, here, skipId, nearestArmed, withinMetres);
     }
 
     private void PushLocalInputToDrivers()

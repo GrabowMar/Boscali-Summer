@@ -86,6 +86,7 @@ internal sealed class CommandModule : FeatureModule
 
         LogisticsMapOverlay logistics = ctx.AddSceneService<LogisticsMapOverlay>(55);
         logistics.Configure(settings);
+        ctx.AddSceneService<OrderMapOverlay>(55).Configure(settings);
 
         ctx.AddSceneService<MapUiManager>(57);
         ctx.AddSceneService<StrCommanderController>(58);

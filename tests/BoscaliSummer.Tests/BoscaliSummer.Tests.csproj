@@ -212,6 +212,7 @@
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/WingServiceDecisions.cs" Link="Features/Wing/Domain/WingServiceDecisions.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/UnitControlModels.cs" Link="Features/Wing/Domain/UnitControl/UnitControlModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/UnitMenu.cs" Link="Features/Wing/Domain/UnitControl/UnitMenu.cs" />
+    <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/OrderFormation.cs" Link="Features/Wing/Domain/UnitControl/OrderFormation.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/GroundDriveMath.cs" Link="Features/Wing/Domain/UnitControl/GroundDriveMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/ShipHelmMath.cs" Link="Features/Wing/Domain/UnitControl/ShipHelmMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Wing/Domain/UnitControl/BallisticSolver.cs" Link="Features/Wing/Domain/UnitControl/BallisticSolver.cs" />
