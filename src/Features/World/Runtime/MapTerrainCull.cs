@@ -8,7 +8,7 @@ namespace BoscaliSummer.Features.World.Runtime;
 
 internal sealed class MapTerrainCull : IDisposable
 {
-    internal const int VisibleCap = 16384, WorkCap = 65536;
+    internal const int VisibleCap = 16384, WorkCap = 65536, Budget = 3000;   // with what only throws a shadow into the picture: up to 80 % more than one sees
     private static readonly int StateId = Shader.PropertyToID("_State"), DispatchId = Shader.PropertyToID("_Dispatch"),
         ArgsId = Shader.PropertyToID("_Args"), WorkInId = Shader.PropertyToID("_WorkIn"), WorkOutId = Shader.PropertyToID("_WorkOut"),
         VisibleId = Shader.PropertyToID("_Visible"), SplitId = Shader.PropertyToID("_Split"), LodMapId = Shader.PropertyToID("_LodMap"),
@@ -140,9 +140,10 @@ internal sealed class MapTerrainCull : IDisposable
         var data = request.GetData<uint>();
         Visible = (int)data[2];
         Overflow = (int)data[3];
-        float minError = Camera != null && Camera.cameraType == CameraType.Reflection ? 8f : 2f;
+        // Rugged ground gets up to 4 pixels of error to stay near the budget, gliding so no hillside jumps; the doubling only guards the buffers.
         if (Visible > 12000 && PixelError < 64f) PixelError *= 2f;
-        else if (Visible < 6000 && PixelError > minError) PixelError = Math.Max(minError, PixelError * .5f);
+        else if (Visible > Budget && PixelError < 4f) PixelError = Math.Min(4f, PixelError * 1.01f);
+        else if (Visible < Budget * 4 / 5 && PixelError > 2f) PixelError = Math.Max(2f, PixelError / 1.01f);
         MaxPixelError = Math.Max(MaxPixelError, PixelError);
     }
 

@@ -35,11 +35,12 @@ internal sealed class KitManifest
 [Serializable]
 internal sealed class MapManifest
 {
-    public const float SupportedSize = 81920f, WideSize = 102400f, LargeSize = 163840f;
-    public const int MaxWaterBlocks = 254, MaxTreesPer82Km = 500000;
+    public const float SmallSize = 40960f, SupportedSize = 81920f, WideSize = 102400f, LargeSize = 163840f;
+    public const int MaxWaterBlocks = 254, MaxTreesPer82Km = 500000, MaxNativeTrees = 720000;
     private static readonly string[] Biomes = { "tropical", "desert", "alpine", "arctic" };
 
     public string id, displayName, prefabName, workshopTag, hash, generator, biome, description;
+    public bool wip;                                      // released unfinished
     public string bundleHash = "";
     public long bundleBytes, seed;
     public float sizeX, sizeY, latitude, cell, heightFloor, heightSpan, detailScale = 1f;
@@ -54,13 +55,15 @@ internal sealed class MapManifest
     public string[] kinds = Array.Empty<string>();
     public string[] townKit = Array.Empty<string>();      // the game's town buildings scenery kind "townkit" names, by its variant byte
     public string[] townDonors = Array.Empty<string>();   // the game's map scenes holding them (Terrain1, Terrain_naval, Terrain_inland)
-    public Strip[] strips = Array.Empty<Strip>();
+    public Strip[] strips = Array.Empty<Strip>();         // after Parse, the bases stand behind them
+    public Strip[] bases = Array.Empty<Strip>();          // airbases that are not on open ground: on a float, in a hall, up a tower
     public Structure[] structures = Array.Empty<Structure>();
     public Zone[] detail = Array.Empty<Zone>();
     public Lake[] lakes = Array.Empty<Lake>();
     public Water[] water = Array.Empty<Water>();
     public Lane[] lanes = Array.Empty<Lane>();
     public Way[] roads = Array.Empty<Way>();
+    public CaveInfo caves;
     public View[] views = Array.Empty<View>();
     public Stats stats = new Stats();
 
@@ -80,7 +83,7 @@ internal sealed class MapManifest
     }
 
     [Serializable] internal sealed class Pose { public float x, y, z, pitch, yaw, roll; }
-    [Serializable] internal sealed class MissionWeather { public float conditions, cloudBaseM = 1800f, windScale = 1f; }
+    [Serializable] internal sealed class MissionWeather { public float conditions, cloudBaseM = 1800f, windScale = 1f, haze = 1f; public float[] air; }   // haze, air: MapAir
     [Serializable] internal sealed class Grass { public float density = 1f; public float[][] tints; }
 
     [Serializable]
@@ -103,8 +106,11 @@ internal sealed class MapManifest
         public float[] service = Array.Empty<float>();
         public float[] pad = Array.Empty<float>();
         public float[] pave = Array.Empty<float>();
+        public float[] pads = Array.Empty<float>();       // a base's landing pads: x, y, z, bearing of the open side, radius, how far either side of it one may approach
 
-        public bool HasAirfieldPlan => length > 0f && width > 0f && taxi != null && taxi.Length >= 6 && taxi.Length % 6 == 0;
+        public const int PadSize = 6;
+        [JsonIgnore] public bool Based;                   // one of `bases`: no ground was made for it and the bundle knows nothing of it
+        public bool HasAirfieldPlan => Based || length > 0f && width > 0f && taxi != null && taxi.Length >= 6 && taxi.Length % 6 == 0;
 
         /// <summary>The way from the middle of the nearest taxi lane to this place, and how long it is (endless without lanes).</summary>
         public (float dx, float dz, float metres) OffLane(float px, float pz)
@@ -159,6 +165,14 @@ internal sealed class MapManifest
         settings.Converters.Add(new WholeNumbers());
         MapManifest map = JsonConvert.DeserializeObject<MapManifest>((json ?? "").TrimStart('\uFEFF'), settings);
         map?.ClearHelipads();
+        if (map?.bases == null || map.bases.Length == 0) return map;
+        var all = new List<Strip>(map.strips ?? Array.Empty<Strip>());
+        foreach (Strip b in map.bases)
+        {
+            if (b != null) { b.Based = true; b.surface = "deck"; }
+            all.Add(b);
+        }
+        map.strips = all.ToArray();
         return map;
     }
 
@@ -210,21 +224,26 @@ internal sealed class MapManifest
     /// <summary>A map of nothing but water: no land, so no airfields either.</summary>
     [JsonIgnore] public bool OpenSea => strips != null && strips.Length == 0 && stats != null && stats.landPercent <= 0f && terrain == null;
 
+    /// <summary>What a menu shows. Missions, airfields and server lists go by displayName, so they keep working when the tag goes.</summary>
+    [JsonIgnore] public string MenuName => wip ? displayName + " [WIP]" : displayName;
+
     public string Problem()
     {
         if (string.IsNullOrEmpty(id)) return "id is missing";
         if (string.IsNullOrEmpty(prefabName)) return "prefabName is missing";
         if (string.IsNullOrEmpty(displayName)) return "displayName is missing";
         if (!SizeSupported(sizeX, sizeY))
-            return "size is " + sizeX + " x " + sizeY + "; only squares of " + SupportedSize + ", " + WideSize + " or " + LargeSize + ", or " + LargeSize + " x " + SupportedSize + ", are supported";
+            return "size is " + sizeX + " x " + sizeY + "; only squares of " + SmallSize + ", " + SupportedSize + ", " + WideSize + " or " + LargeSize + ", or " + LargeSize + " x " + SupportedSize + ", are supported";
         if (gridX <= 0 || gridY <= 0 || !GridFits(offsetX, sizeX, gridX) || !GridFits(offsetY, sizeY, gridY))
             return "the grid (" + gridX + " x " + gridY + ", offset " + offsetX + ", " + offsetY + ") does not cover the map";
         if (Array.IndexOf(Biomes, biome) < 0) return "biome '" + biome + "' is not tropical, desert, alpine or arctic";
         foreach (string kind in kinds ?? Array.Empty<string>())
             if (string.IsNullOrEmpty(kind)) return "kinds has an empty entry";
-        if (!OpenSea && (strips == null || strips.Length < 2)) return "it has fewer than 2 strips";
+        if (!OpenSea && (strips == null || strips.Length < 1)) return "it has land but no strip";
         for (int n = 0; n < strips.Length; n++)
             if (strips[n] == null || string.IsNullOrEmpty(strips[n].surface)) return "strip " + n + " has no surface";
+            else if (strips[n].Based && (strips[n].pads == null || strips[n].pads.Length == 0 || strips[n].pads.Length % Strip.PadSize != 0))
+                return "base " + strips[n].name + " needs pads of " + Strip.PadSize + " numbers each";
         foreach (Lane lane in lanes ?? Array.Empty<Lane>())
             if (lane == null || lane.points == null || lane.points.Length < 4 || lane.points.Length % 2 != 0)
                 return "a sea lane has fewer than two points";
@@ -232,15 +251,22 @@ internal sealed class MapManifest
         for (int n = 0; water != null && n < water.Length; n++)
             if (water[n] == null || !water[n].Valid) return "water block " + n + " has a non-finite number or a size that is not above zero";
         long trees = 0;
-        foreach (Forest forest in forests ?? Array.Empty<Forest>()) trees += forest != null ? forest.count : 0;
-        if (trees > MaxTreesPer82Km * (double)sizeX * sizeY / ((double)SupportedSize * SupportedSize))
-            return "the forests hold " + trees + " trees; the limit is " + MaxTreesPer82Km + " per 82 km square";
+        bool native = forests != null && forests.Length > 0;
+        foreach (Forest forest in forests ?? Array.Empty<Forest>())
+        {
+            trees += forest != null ? forest.count : 0;
+            native &= forest?.mesh != null && forest.mesh.StartsWith("native:", StringComparison.Ordinal);
+        }
+        // The game's own clump costs what it costs on the game's maps: as many as its fullest map, whatever the size.
+        double most = MaxTreesPer82Km * (double)sizeX * sizeY / ((double)SupportedSize * SupportedSize);
+        if (native && most < MaxNativeTrees) most = MaxNativeTrees;
+        if (trees > most) return "the forests hold " + trees + " trees; the limit is " + (long)most;
         return null;
     }
 
-    /// <summary>A square of 81920, 102400 or 163840 m, or the base game's Ignus shape, 163840 x 81920.</summary>
+    /// <summary>A square of 40960, 81920, 102400 or 163840 m, or the base game's Ignus shape, 163840 x 81920.</summary>
     public static bool SizeSupported(float x, float y) =>
-        Near(x, y) ? Near(x, SupportedSize) || Near(x, WideSize) || Near(x, LargeSize) : Near(x, LargeSize) && Near(y, SupportedSize);
+        Near(x, y) ? Near(x, SmallSize) || Near(x, SupportedSize) || Near(x, WideSize) || Near(x, LargeSize) : Near(x, LargeSize) && Near(y, SupportedSize);
 
     private static bool Near(float a, float b) => Math.Abs(a - b) <= 1f;
 
@@ -341,4 +367,15 @@ internal struct SceneryRecord
         }
         return result;
     }
+}
+
+/// <summary>The height over the ground a helicopter must hold to pass over a pad that stands high above that ground.</summary>
+public static class HighPad
+{
+    public const float High = 100f;
+
+    public static float Hold(float hold, float pad, float ground) => pad - ground > High ? pad - ground + hold : hold;
+
+    /// <summary>Too low to slide in over the edge of such a pad: 30 m clear from far away, less the nearer it is, so that a dip on the way in does not send it back.</summary>
+    public static bool Under(float height, float pad, float away) => away > 45f && height < pad + Math.Min(5f + Math.Max(away - 90f, 0f) * .4f, 29f);
 }

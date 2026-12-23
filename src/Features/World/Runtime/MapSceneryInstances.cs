@@ -81,7 +81,7 @@ internal sealed class MapSceneryInstances : MonoBehaviour
         if (batch.Mesh == null || batch.Material == null || batch.Positions.Length == 0 || batch.Positions.Length != batch.Poses.Length)
             throw new ArgumentException("An instanced scenery batch needs a mesh, material and matching positions and poses.");
         batches.Add(batch);
-        InstanceCount += batch.Positions.Length;
+        if (!batch.Beyond) InstanceCount += batch.Positions.Length;
     }
 
     private void OnEnable()
@@ -167,7 +167,7 @@ internal sealed class MapSceneryInstances : MonoBehaviour
         CameraStateManager cameraState = SceneSingleton<CameraStateManager>.i;
         Camera camera = cameraState != null ? cameraState.mainCamera : null;
         if (camera == null) camera = Camera.main;
-        if (camera == null) return;
+        if (camera == null || CaveView.Buried(camera)) return;
 
         try
         {
@@ -360,11 +360,11 @@ internal sealed class MapSceneryInstances : MonoBehaviour
             }
         }
 
-        if (cullShader != null) CullAndDrawCustom(origin, cameraPosition);
+        if (cullShader != null) CullAndDrawCustom(origin, cameraPosition, SceneryCells.Zoom(camera.fieldOfView));
         else CullAndDrawFallback(origin, cameraPosition);
     }
 
-    private void CullAndDrawCustom(Vector3 origin, Vector3 cameraPosition)
+    private void CullAndDrawCustom(Vector3 origin, Vector3 cameraPosition, float zoom)
     {
         commands.Clear();
         commands.SetComputeVectorArrayParam(cullShader, FrustumPlanesId, planeVectors);
@@ -377,7 +377,9 @@ internal sealed class MapSceneryInstances : MonoBehaviour
             Buffers gpu = uploaded[i];
             Bounds bounds = batch.Bounds;
             bounds.center += origin;
-            float maxDist = batch.Distance + batch.Radius;
+            float horizon = batch.Horizon * zoom + batch.Radius;
+            float maxDist = batch.Horizon > 0f && !batch.Beyond ? horizon : batch.Distance + batch.Radius;
+            float nearBand = batch.Beyond ? horizon : batch.NearRange * zoom, nearBandSq = nearBand * nearBand;
             float sqrDist = bounds.SqrDistance(cameraPosition);
             gpu.InView = sqrDist <= maxDist * maxDist && GeometryUtility.TestPlanesAABB(planes, bounds);
             if (!gpu.InView) continue;
@@ -391,8 +393,7 @@ internal sealed class MapSceneryInstances : MonoBehaviour
 
             if (gpu.Visible2 != null)
             {
-                float nearBandSq = batch.NearRange * batch.NearRange;
-                float midBandSq = batch.MidRange * batch.MidRange;
+                float midBandSq = batch.MidRange * batch.MidRange * zoom * zoom;
                 if (sqrDist <= nearBandSq)
                 {
                     commands.SetComputeFloatParam(cullShader, ShadowPadId, shadowPad);
@@ -434,12 +435,11 @@ internal sealed class MapSceneryInstances : MonoBehaviour
             }
             else if (gpu.Visible1 != null)
             {
-                float nearBandSq = batch.NearRange * batch.NearRange;
                 if (sqrDist <= nearBandSq)
                 {
                     DispatchSplit(gpu.Positions, gpu.Visible0, gpu.ArgSlot0, ref gpu.Render0,
                         gpu.Visible1, gpu.ArgSlot1, ref gpu.Render1, bounds, nearBandSq, shadowPad, groupsX);
-                    gpu.Draw0 = true;
+                    gpu.Draw0 = !batch.Beyond;
                     gpu.Draw1 = true;
                     gpu.Draw2 = false;
                 }
@@ -513,7 +513,7 @@ internal sealed class MapSceneryInstances : MonoBehaviour
             Bounds bounds = batch.Bounds;
             bounds.center += origin;
             float maxDist = batch.Distance + batch.Radius;
-            gpu.InView = bounds.SqrDistance(cameraPosition) <= maxDist * maxDist
+            gpu.InView = !batch.Beyond && bounds.SqrDistance(cameraPosition) <= maxDist * maxDist   // here the first batch draws all of them
                 && GeometryUtility.TestPlanesAABB(planes, bounds);
             if (!gpu.InView) continue;
 

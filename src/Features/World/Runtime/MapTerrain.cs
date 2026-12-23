@@ -108,7 +108,7 @@ internal sealed class MapTerrain : MonoBehaviour
         MapMetres = res * cell;
         MaxDepth = TerrainQuadtree.MaxDepth(MapMetres);
         NodeCount = TerrainQuadtree.NodeCount(MaxDepth);
-        float[] nodes = TerrainQuadtree.BuildNodes(heights, res, MaxDepth);
+        float[] nodes = TerrainQuadtree.BuildNodes(heights, res, MaxDepth, cell);
         double nodesMs = clock.Elapsed.TotalMilliseconds;
         var texture = new Texture2D(res, res, TextureFormat.R16, false, true) { name = "TerrainHeight", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         texture.LoadRawTextureData(r16);
@@ -306,8 +306,6 @@ internal sealed class MapTerrain : MonoBehaviour
         material.SetFloat("_BS_Native", ownerEntry.GroundNative ? 1f : 0f);
         if (ownerEntry.Manifest.detailScale > 0f) material.SetFloat("_BS_DetailScale", ownerEntry.Manifest.detailScale);
         string biome = ownerEntry.Manifest.biome;
-        material.SetVector("_BS_Climate", new Vector4(biome == "desert" ? 1f : 0f,
-            biome == "tropical" ? 1f : 0f, biome == "arctic" ? 1f : 0f, 0f));
         ownerEntry.GroundTextures.TryGetValue("_BS_MacroNormal", out Texture macroNormal);
         // The terrain masks span a whole map. They need a clamped anisotropic sampler
         // so their detail survives grazing angles without wrapping a coastline.
@@ -318,14 +316,19 @@ internal sealed class MapTerrain : MonoBehaviour
             macroNormal.anisoLevel = 8;
         }
         float[] holes = info.holes ?? new float[0];
-        var boxes = new Vector4[16];
-        int count = Math.Min(8, holes.Length / 5);
+        const int most = 24;   // _BS_Holes in TerrainLook.hlsl holds two vectors for each; BuildVault.cs refuses more
+        var boxes = new Vector4[2 * most];
+        int count = Math.Min(most, holes.Length / 5);
+        bool limestone = false;   // a round hole is a cave's window
         for (int k = 0; k < count; k++)
         {
             float yaw = holes[5 * k + 4] * Mathf.Deg2Rad;
-            boxes[2 * k] = new Vector4(holes[5 * k], holes[5 * k + 1], holes[5 * k + 2], holes[5 * k + 3]);
-            boxes[2 * k + 1] = new Vector4(Mathf.Cos(yaw), Mathf.Sin(yaw), 0f, 0f);
+            boxes[2 * k] = new Vector4(holes[5 * k], holes[5 * k + 1], Mathf.Abs(holes[5 * k + 2]), holes[5 * k + 3]);
+            limestone |= holes[5 * k + 2] < 0f;
+            boxes[2 * k + 1] = new Vector4(Mathf.Cos(yaw), Mathf.Sin(yaw), holes[5 * k + 2] < 0f ? 1f : 0f, 0f);
         }
+        material.SetVector("_BS_Climate", new Vector4(biome == "desert" ? 1f : 0f,
+            biome == "tropical" ? 1f : 0f, biome == "arctic" ? 1f : 0f, limestone ? 1f : 0f));
         material.SetVectorArray("_BS_Holes", boxes);
         material.SetFloat("_BS_HoleCount", count);
     }
@@ -378,6 +381,7 @@ internal sealed class MapTerrain : MonoBehaviour
     {
         bool wanted = camera.cameraType == CameraType.Game || camera.cameraType == CameraType.Reflection;
         if (Nodes == null || !wanted || (camera.cullingMask & (1 << PhysicsLayers.Statics)) == 0) return;
+        if (CaveView.Buried(camera)) return;
         long startTicks = Stopwatch.GetTimestamp();
         try
         {

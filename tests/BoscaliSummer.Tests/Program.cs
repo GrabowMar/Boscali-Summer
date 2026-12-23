@@ -56,6 +56,7 @@ internal static class Program
         CloudReducedTests.Run();
         BuildingDamageTests.Run();
         MapCodecTests.Run();
+        CaveRouteTests.Run();
         StationFitTests.Run();
         VanguardOrdnanceTests.Run();
         DroneInventoryTests.Run();

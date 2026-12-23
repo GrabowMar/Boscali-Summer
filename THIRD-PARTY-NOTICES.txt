@@ -33,6 +33,10 @@ Included components:
 Kaiju artwork credit: Free Creature Rig Project, supplied from
 https://www.cgtrader.com/free-3d-models/character/fantasy-character/free-creature-rig-project
 
+Map relief credit: parts of the ground of some maps are derived from the Copernicus
+DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
+provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
 The following source notices are reproduced in full.
 
 ======================================================================
