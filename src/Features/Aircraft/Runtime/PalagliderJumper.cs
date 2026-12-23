@@ -171,10 +171,9 @@ internal sealed class PalagliderJumper : MonoBehaviour
             if (ground.rigidbody != null) deck = ground.rigidbody.transform;
         }
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
-        Player player = pilot.Networkplayer;
         float yaw = view.Yaw;
         cam.SetFollowingUnit(null); // the game may take the pilot home a few seconds after landing; the walk goes on
-        if (!OnFootState.Begin(new OnFootStart(feet + Vector3.up * .05f, yaw, deck, "MAP", () => { if (player != null) player.ShowMap(0f); })))
+        if (!OnFootState.Begin(new OnFootStart(feet + Vector3.up * .05f, yaw, deck, "MAP", () => SceneSingleton<DynamicMap>.i.Maximize())))
         {
             cam.SetFollowingUnit(pilot);
             End(true);

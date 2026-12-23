@@ -2,6 +2,7 @@ using System;
 using NuclearOption.Networking;
 using NuclearOption.PhysicalHUD;
 using UnityEngine;
+using BoscaliSummer.Core.State;
 
 namespace BoscaliSummer.Features.Wing.Runtime.UnitControl;
 
@@ -144,6 +145,7 @@ internal static class AircraftPossessionBridge
             if (target.targetCam != null)
                 target.targetCam.Initialize();
 
+            OnFootState.End(); // a walk would take the camera back
             CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
             if (cam != null)
             {
