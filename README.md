@@ -108,7 +108,7 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 | In flight | Default keys and menus |
 | --- | --- |
 | Cockpit menu | Tap <kbd>C</kbd>, or hold it, point, and release. |
-| Quick map | Hold <kbd>V</kbd>. Scroll to zoom. Press <kbd>N</kbd> for north-up. |
+| Quick map | Tap <kbd>V</kbd> to open or close it, or hold to peek. Click selects, drag moves, scroll zooms, <kbd>N</kbd> turns north-up on or off, <kbd>Esc</kbd> closes. |
 | Autopilot | **Wing → Route → Draw**. Right-click to add waypoints, then choose **My autopilot → NAV**. |
 | Autoland | <kbd>C</kbd> → **Flight → Autoland** on supported aircraft. |
 | OPS call | Select an enemy vehicle, building or ship, tap <kbd>U</kbd> to choose a mission, and hold it to send. |

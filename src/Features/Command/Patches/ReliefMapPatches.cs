@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 using BoscaliSummer.Features.Command.Runtime;
 
@@ -66,6 +67,7 @@ internal static class MfdReliefMapBoundsPatch
 internal static class MfdReliefUnitIconPatch
 {
     private const float ClusterMinMetersPerPixel = 28f;
+    private const float QuickMapIconGrowth = 1.35f;
     private static readonly HashSet<UnitMapIcon> clusteredHidden = new HashSet<UnitMapIcon>(256);
     private static readonly List<UnitMapIcon> flushScratch = new List<UnitMapIcon>(256);
     private static int clusterFrame = -1;
@@ -193,11 +195,15 @@ internal static class MfdReliefUnitIconPatch
 
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.wing")]
-    private static void Postfix(UnitMapIcon __instance, float mapDisplayFactor)
+    private static void Postfix(UnitMapIcon __instance, float mapDisplayFactor, bool __runOriginal)
     {
         try
         {
             if (__instance == null) return;
+            // The V map's square is much larger than the minimap these icons are sized for. The game has just set
+            // the scale afresh, so this cannot compound; a skipped update leaves it alone.
+            if (__runOriginal && MapTool.QuickMapActive && __instance.iconImage != null)
+                __instance.iconImage.transform.localScale *= QuickMapIconGrowth;
             if (__instance.iconImage != null && !__instance.iconImage.enabled && clusteredHidden.Contains(__instance))
                 return;
             MapSymbology.Apply(__instance, MfdTerrainRelief.IsDrawing);
@@ -218,7 +224,7 @@ internal static class MfdReliefAirbaseIconPatch
     {
         try
         {
-            mapMaximized |= MapHoldKey.ShowOverlays;
+            mapMaximized |= MapHoldKey.ShowAirfields;
         }
         catch (Exception e)
         {
@@ -232,7 +238,7 @@ internal static class MfdReliefAirbaseIconPatch
         try
         {
             if (__instance == null) return;
-            if (!DynamicMap.mapMaximized && MapHoldKey.ShowOverlays &&
+            if (!DynamicMap.mapMaximized && MapHoldKey.ShowAirfields &&
                 SceneSingleton<MapOptions>.i != null && SceneSingleton<MapOptions>.i.showAirbaseIcon)
             {
                 if (__instance.iconImage != null && !__instance.iconImage.enabled) __instance.iconImage.enabled = true;

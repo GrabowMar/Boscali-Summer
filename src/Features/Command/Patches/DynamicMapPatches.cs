@@ -9,6 +9,23 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command.Patches;
 
+/// <summary>Esc closes the quick map, and the game reads the same press as Cancel, which would drop a target.</summary>
+[HarmonyPatch(typeof(ExtraUiInput), "Update")]
+internal static class QuickMapCancelPatch
+{
+    private static bool swallow;
+
+    public static void Swallow() => swallow = true;
+
+    private static bool Prefix()
+    {
+        if (!swallow) return true;
+        Rewired.Player player = GameManager.playerInput;
+        swallow = player != null && (player.GetButton("Cancel") || player.GetButtonUp("Cancel"));
+        return !swallow;
+    }
+}
+
 [HarmonyPatch(typeof(DynamicMap), "MapControls")]
 internal static class MapControlsPanelGuardPatch
 {

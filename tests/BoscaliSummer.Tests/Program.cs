@@ -82,6 +82,7 @@ internal static class Program
         BattleSaveTests.Run();
         AirfieldLookTests.Run();
         WarNoticeTests.Run();
+        QuickMapTests.Run();
         return TestRunner.Summary();
     }
 }

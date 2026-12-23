@@ -178,6 +178,8 @@
     <Compile Include="$(RepoSrc)/Features/Command/Domain/MapMath.cs" Link="Features/Command/Domain/MapMath.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/MfdNewsFeed.cs" Link="Features/Command/Domain/MfdNewsFeed.cs" />
     <Compile Include="$(RepoSrc)/Core/Util/TextClean.cs" Link="Core/Util/TextClean.cs" />
+    <Compile Include="$(RepoSrc)/Features/Command/Domain/QuickMapMath.cs" Link="Features/Command/Domain/QuickMapMath.cs" />
+    <Compile Include="$(RepoSrc)/Features/Command/Domain/QuickMapView.cs" Link="Features/Command/Domain/QuickMapView.cs" />
 
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioModels.cs" Link="Features/Mission/Domain/ScenarioModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Mission/Domain/ScenarioParser.cs" Link="Features/Mission/Domain/ScenarioParser.cs" />

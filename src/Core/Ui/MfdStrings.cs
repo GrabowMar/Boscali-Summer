@@ -1568,7 +1568,7 @@ internal static class MfdStrings
         public const string MaintenanceFinishedWithWarnings = "Maintenance finished with warnings.";
         public const string MapDisplay = "Map display";
         public const string MapDrawing = "MAP DRAWING";
-        public const string MapHoldKey = "MAP HOLD KEY";
+        public const string MapHoldKey = "QUICK MAP KEY";
         public const string OpsCallKey = "OPS CALL KEY";
         public const string MapInk = "MAP INK";
         public const string MapMarkers = "MAP MARKERS";
