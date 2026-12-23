@@ -706,10 +706,13 @@ internal sealed partial class WarGeneralAi
         WarProductionCategory desiredIncrease;
         if (minEff < 0.85f && prod.Points[(int)WarProductionCategory.Resources] < 6)
             desiredIncrease = WarProductionCategory.Resources;
-        else if (prod.DamagedFactories > 0 || econ.BudgetMarginPerMin < 5f)
+        else if (econ.BudgetMarginPerMin < 5f)
             desiredIncrease = WarProductionCategory.Economy;
         else if (armorDeficit > 0 || samDeficit > 0)
             desiredIncrease = armorDeficit >= samDeficit ? WarProductionCategory.ArmorMech : WarProductionCategory.SamSupport;
+        // A destroyed factory stays destroyed: it must not outrank the losses for the rest of the war.
+        else if (prod.DamagedFactories > 0)
+            desiredIncrease = WarProductionCategory.Economy;
         else if (CountSideOffensives(model, side) > 0)
             desiredIncrease = prod.Points[(int)WarProductionCategory.ArmorMech] <= prod.Points[(int)WarProductionCategory.LightAir]
                 ? WarProductionCategory.ArmorMech

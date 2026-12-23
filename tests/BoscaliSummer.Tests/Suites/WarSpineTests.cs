@@ -1336,6 +1336,22 @@ internal static class WarSpineTests
             TestRunner.AssertEqual(0, prod.IntactFactories, "nothing left to produce with");
         });
 
+        TestRunner.Run("A bombed factory does not stop the AI building for its losses", () =>
+        {
+            var model = new WarModel();
+            model.SetGraph(
+                new[] { new Zone(1, "Alpha", WarZoneKind.Airbase, 0f, 0f, owner: 1), new Zone(2, "Bravo", WarZoneKind.Airbase, 9000f, 0f, owner: 2) },
+                new[] { new Link(1, 1, 2) },
+                gameTime: 35f);
+            WarSideCategoryState prod = model.GetOrCreateSideState(2).Production;
+            prod.DamagedFactories = 1;
+            model.UpsertGroup(new BattleGroup(1, side: 2, "Guard", WarGroupTemplate.Armor, aliveCount: 5, maxCount: 11));
+            int armor = prod.Points[(int)WarProductionCategory.ArmorMech];
+            new WarGeneralAi().Tick(model, Array.Empty<WarUnitInput>(), dtSeconds: 10f);
+            TestRunner.AssertEqual(armor + 1, prod.Points[(int)WarProductionCategory.ArmorMech], "the armour deficit comes first");
+        });
+
+
         TestRunner.Run("A hunt contract marks the launcher that gave itself away, else only the sector it hits", () =>
         {
             WarContract Hunt(float x, float z)
