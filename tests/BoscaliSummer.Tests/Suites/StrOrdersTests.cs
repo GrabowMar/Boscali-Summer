@@ -128,6 +128,17 @@ internal static class StrOrdersTests
             TestRunner.AssertEqual("Only a line you drew can be deleted", war.Cmd.DeleteFrontLine(war.Model, 1, 1UL, true, front.Id).CausalSentence, "border");
         });
 
+        TestRunner.Run("a refused front order takes no seat; the order that takes it says so once", () =>
+        {
+            var war = new War();
+            war.Refused(war.Front(1).Id, 5);
+            TestRunner.Assert(!war.Cmd.GetOrCreateSeat(1).HasPlayerSeat && !war.Ai.IsPlayerSeated(1), "refused");
+            WarOrderResult took = war.Cmd.NoteSeatTaken(war.Cmd.ExecuteOrder(war.Model, war.Ai, 1UL, isSingleplayer: true,
+                new WarOrder { Side = 1, Verb = WarVerbKind.Posture, FrontId = war.Front(1).Id, Posture = WarPosture.Hold }));
+            TestRunner.Assert(took.CausalSentence.StartsWith("You now command your side (AI AUTO hands back) · ", StringComparison.Ordinal), took.CausalSentence);
+            TestRunner.AssertEqual("next", war.Cmd.NoteSeatTaken(new WarOrderResult(true, "next")).CausalSentence, "once");
+        });
+
         TestRunner.Run("attack wording moves in steps of 10 % and survives the trip as a byte", () =>
         {
             string Say(WarAttackWait wait, float assembled = 0f) => WarAttackText.Describe(WarOffensivePhase.BuildUp, wait, assembled);
