@@ -687,11 +687,16 @@ internal static class Ch56Template
         {
             filter.tailRotor = null;
             if (fwdShaft != null) filter.rotorShaft = fwdShaft;
+            // The forward-tilted rotors hover 3 deg nose up; the donor's 0.05 then settles auto-hover at 1.1 m/s instead of still.
+            if (filter.autoHover != null) filter.autoHover.errorGain = 0.12f;
             if (filter.heloFlyByWire != null)
             {
                 filter.heloFlyByWire.Enabled = true;
                 filter.heloFlyByWire.gLimit = Ch56Domain.AircraftGLimit;
-                filter.heloFlyByWire.maxAngularVel = new Vector3(0.95f, 1.35f, 1.25f);
+                // Rate command, set from the measured rotor response (x pitch, y yaw, z roll): a heavy, damped helicopter.
+                filter.heloFlyByWire.maxAngularVel = new Vector3(0.5f, 0.6f, 0.8f);
+                filter.heloFlyByWire.directControlFactor = new Vector3(1.8f, 3.0f, 0.7f);
+                filter.heloFlyByWire.pFactor = new Vector3(2.5f, 0.8f, 4.0f);
                 filter.heloFlyByWire.dFactor = new Vector3(0.025f, 0.020f, 0.025f);
                 filter.heloFlyByWire.yawWeathervaneStrength = 0.45f;
                 filter.heloFlyByWire.yawWeathervaneMinSpeed = 30f;

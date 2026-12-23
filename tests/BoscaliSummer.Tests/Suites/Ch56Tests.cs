@@ -125,7 +125,7 @@ internal static class Ch56Tests
             TestRunner.AssertEqual(0, Ch56PodRules.FindInvalidSlots(cleanEw).Count, "Valid EW loadout has zero invalid slots");
         });
 
-        TestRunner.Run("Tandem rotor mixer: differential collective pitch, CG trim across all 6 pods, autorotation yaw & OEI cap", () =>
+        TestRunner.Run("Tandem rotor mixer: differential collective pitch, CG trim across all 6 pods & OEI cap", () =>
         {
             // All 6 pod CG offsets remain well inside the +-1.25 m window and keep fwd rotor share in 50-53%.
             for (int i = 0; i < Ch56Domain.Pods.Length; i++)
@@ -139,16 +139,12 @@ internal static class Ch56Tests
                 TestRunner.Assert(bias > 0f && bias < Ch56TandemMixerMath.PitchTrimMax, p.ShortLabel + " positive fwd collective trim for fwd CG");
             }
 
-            // Nose-up pitch gives +fwd / -aft differential collective; yaw gives opposite lateral cyclic boosted at low collective.
-            Ch56RotorMixOutput hoverMix = Ch56TandemMixerMath.ComputeMix(pitchInput: 1f, yawInput: 1f, collectiveInput: 0.7f, cgTrimBias: 0f, integratedTrim: 0f, operableEngineCount: 2);
-            Ch56RotorMixOutput autoRotMix = Ch56TandemMixerMath.ComputeMix(pitchInput: 0f, yawInput: 1f, collectiveInput: 0.05f, cgTrimBias: 0f, integratedTrim: 0f, operableEngineCount: 1);
-
-            TestRunner.Assert(hoverMix.FwdCollectiveDelta > 0.2f && hoverMix.AftCollectiveDelta < -0.2f, "Differential collective pitch");
-            TestRunner.AssertNear(hoverMix.FwdCollectiveDelta, -hoverMix.AftCollectiveDelta, 0.0001f, "Symmetric differential collective");
-            TestRunner.Assert(autoRotMix.FwdLateralCyclicDelta > hoverMix.FwdLateralCyclicDelta, "Low-collective autorotation boosts differential lateral cyclic yaw");
-            TestRunner.AssertNear(autoRotMix.FwdLateralCyclicDelta, -autoRotMix.AftLateralCyclicDelta, 0.0001f, "Opposite lateral cyclic yaw");
-            TestRunner.AssertNear(Ch56Domain.TransmissionTakeoffKw, hoverMix.EffectivePowerCapKw, 0.1f, "Twin engine 8,600 kW xmsn cap");
-            TestRunner.AssertNear(Ch56Domain.EngineOeiKw, autoRotMix.EffectivePowerCapKw, 0.1f, "Single engine OEI 5,100 kW cap");
+            // Nose-up pitch gives +fwd / -aft differential collective. Pedal is torque only (see the pedal torque suite).
+            Ch56RotorMixOutput mix = Ch56TandemMixerMath.ComputeMix(pitchInput: 1f, cgTrimBias: 0f, operableEngineCount: 2);
+            TestRunner.Assert(mix.FwdCollectiveDelta > 0.2f && mix.AftCollectiveDelta < -0.2f, "Differential collective pitch");
+            TestRunner.AssertNear(mix.FwdCollectiveDelta, -mix.AftCollectiveDelta, 0.0001f, "Symmetric differential collective");
+            TestRunner.AssertNear(Ch56Domain.TransmissionTakeoffKw, mix.EffectivePowerCapKw, 0.1f, "Twin engine 8,600 kW xmsn cap");
+            TestRunner.AssertNear(Ch56Domain.EngineOeiKw, Ch56TandemMixerMath.ComputeMix(0f, 0f, 1).EffectivePowerCapKw, 0.1f, "Single engine OEI 5,100 kW cap");
             TestRunner.AssertNear(0f, Ch56TandemMixerMath.ComputeEffectivePowerCapKw(0), 0.01f, "Zero engines = 0 kW");
 
             // SimplePhysics lever-arm moment parity: forward hub (+6.2 m) lifting 130 kN creates nose-up (-X in Unity LH) moment.
@@ -196,26 +192,12 @@ internal static class Ch56Tests
             TestRunner.Assert(taxiAbort.KneelClearedBySafety, "Groundspeed > 5 kt aborts kneel");
         });
 
-        TestRunner.Run("High-speed 100-160 kt cruise trim/damping, OEI per-engine rating & rotor blur/blade cross-fade", () =>
+        TestRunner.Run("Pedal torque, OEI per-engine rating & rotor blur/blade cross-fade", () =>
         {
-            // High-speed pitch blowback compensation ramps smoothly above 38 m/s (~74 kt) through 82 m/s (~159 kt).
-            TestRunner.AssertNear(0f, Ch56TandemMixerMath.ComputeHighSpeedPitchTrim(20f), 0.0001f, "Zero high-speed trim in hover");
-            float trim120kt = Ch56TandemMixerMath.ComputeHighSpeedPitchTrim(61.7f);
-            float trim160kt = Ch56TandemMixerMath.ComputeHighSpeedPitchTrim(82.3f);
-            TestRunner.Assert(trim120kt < -0.015f && trim160kt <= trim120kt, "Nose-down diff-collective increases smoothly 120->160 kt");
-
-            // Pitch/roll angular-rate damping opposes pitch-up/down bucking and roll oscillations cleanly.
-            Ch56TandemMixerMath.ComputeHighSpeedDamping(72f, localPitchRateRadSec: -0.5f, localRollRateRadSec: 0.5f, out float pDamp, out float rDamp);
-            TestRunner.Assert(pDamp < -0.03f, "Nose-up rate produces negative (nose-down) diff-collective damping");
-            TestRunner.Assert(rDamp > 0.03f, "Roll-left rate produces positive (roll-right) cyclic damping");
-
-            // Tandem DAFCS yaw authority & damping hold zero drift at cruise, oppose right/left spin, and stay zero when rotors stopped.
-            float yawRightHover = Ch56TandemMixerMath.ComputeTandemYawControlNm(yawCommand: 1f, localYawRateRadSec: 0f, forwardAirspeedMs: 0f, rotorRpmRatio: 1f);
-            float yawDampRightSpin = Ch56TandemMixerMath.ComputeTandemYawControlNm(yawCommand: 0f, localYawRateRadSec: 0.5f, forwardAirspeedMs: 55f, rotorRpmRatio: 1f);
-            float yawStopped = Ch56TandemMixerMath.ComputeTandemYawControlNm(yawCommand: 1f, localYawRateRadSec: 0.5f, forwardAirspeedMs: 0f, rotorRpmRatio: 0.1f);
-            TestRunner.Assert(yawRightHover > 80000f, "Right pedal produces crisp positive (+Y right) tandem yaw torque");
-            TestRunner.Assert(yawDampRightSpin < -60000f, "Uncommanded right yaw spin is strongly damped negative (-Y left)");
-            TestRunner.AssertNear(0f, yawStopped, 0.01f, "Zero DAFCS yaw torque when rotors stopped");
+            // Pedal torque follows the pedal and the rotors, and nothing else.
+            TestRunner.Assert(Ch56TandemMixerMath.ComputeTandemYawControlNm(1f, 1f) > 250000f, "Right pedal turns right (+Y)");
+            TestRunner.AssertNear(0f, Ch56TandemMixerMath.ComputeTandemYawControlNm(0f, 1f), 0.01f, "No pedal, no torque");
+            TestRunner.AssertNear(0f, Ch56TandemMixerMath.ComputeTandemYawControlNm(1f, 0.1f), 0.01f, "No torque from stopped rotors");
 
             // OEI single-engine boosts per-engine rating to 5,100 kW; twin-engine holds 4,650 kW per shaft.
             TestRunner.AssertNear(Ch56Domain.EngineOeiKw, Ch56TandemMixerMath.ComputePerEngineRatingKw(1), 0.1f, "OEI 5,100 kW single-engine rating");
