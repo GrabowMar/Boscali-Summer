@@ -127,6 +127,13 @@ internal sealed partial class OpsService
                             PlacedX = d.Value<float?>("x") ?? 0f, PlacedZ = d.Value<float?>("z") ?? 0f,
                         });
             EnsureSites(b);
+            // A module lost before the save is old news: its site comes back dead, or the next tick reports it destroyed.
+            for (int k = 0; k < b.Sites.Length; k++)
+                if (b.Sites[k] != null && FindModule(b, AnchorOf((WarOpsSiteKind)k)).State == ModuleLost)
+                {
+                    b.Sites[k].Record.Alive = false;
+                    b.Sites[k].Record.Health01 = 0f;
+                }
         }
 
         if (saved["ledgers"] is JArray ledgers)
