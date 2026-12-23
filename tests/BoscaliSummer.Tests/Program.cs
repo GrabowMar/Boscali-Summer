@@ -73,6 +73,7 @@ internal static class Program
         SunOcclusionTests.Run();
         MapClickRulesTests.Run();
         RadialMenuDeclutterTests.Run();
+        CameraViewMathTests.Run();
         EngineHeapFixTests.Run();
         EngineJobFixTests.Run();
         StrOrdersTests.Run();

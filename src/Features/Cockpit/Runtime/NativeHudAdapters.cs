@@ -31,7 +31,7 @@ internal sealed class ExternalHudEnabler
         if (cam == null || candidate == null || candidate.disabled || candidate.HasEjected() ||
             candidate.Player == null || !candidate.Player.IsLocalPlayer ||
             cam.followingUnit != candidate || candidate.cockpit == null || candidate.cockpit.IsDetached() ||
-            (cam.currentState != cam.orbitState && cam.currentState != cam.chaseState))
+            (cam.currentState != cam.orbitState && cam.currentState != cam.chaseState && !(cam.currentState is CameraViews)))
             return false;
         aircraft = candidate;
         return true;
