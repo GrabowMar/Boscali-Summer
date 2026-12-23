@@ -652,7 +652,7 @@ internal static class OpsBaseTests
             {
                 MfdStrings.Operations.PromptPlaceFob, MfdStrings.Operations.PromptMoveFob, MfdStrings.Operations.PromptTarget,
                 MfdStrings.Operations.PromptAim("JAM RADAR"),
-                MfdStrings.Operations.FooterPlaceFob, MfdStrings.Operations.FooterMoveFob, MfdStrings.Operations.FooterNoFob,
+                MfdStrings.Operations.FooterPlaceFob, MfdStrings.Operations.FooterMoveFob,
                 MfdStrings.Operations.PickTargetRightClickAZoneOnTheMap, MfdStrings.Operations.PlaceFobHint,
                 MfdStrings.Operations.RightClickOpenLevelGroundInYourTerritory, MfdStrings.Operations.RightClickNewGroundForTheWholeBase,
                 MfdStrings.Operations.RightClickAZoneOnTheMap, MfdStrings.Operations.AimingRightClickAZoneOrCancel,

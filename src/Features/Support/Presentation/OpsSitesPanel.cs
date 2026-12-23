@@ -511,7 +511,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
                     string baseVal = c.NoFob ? "BYPASS" : MfdStrings.Operations.NoFob;
                     string baseTip = c.NoFob
                         ? $"NO-FOB cheat active · Active OPS missions: {live}"
-                        : $"No FOB deployed. Place a FOB on the FOB tab to unlock branch slots and earn FOB OP/min.\nActive OPS missions: {live}";
+                        : $"No FOB deployed\nActive OPS missions: {live}";
                     kpi.Set(3, baseVal, actTag, c.NoFob || live > 0 ? AvState.Caution : AvState.Inert, baseTip);
                 }
                 else
@@ -535,15 +535,15 @@ internal sealed partial class OpsSitesPanel : MfdPage
         if (armed && OpsDefinitions.TryGetAction(armedId, out OpsActionDef def))
             return headerBand.ShowAim(AvIcon.Target,
                 "RMB MAP TO FIRE " + MixedTitle(def.Label).ToUpperInvariant(),
-                "Right-click tactical map to fire · Esc or Cancel to abort");
+                "Esc or Cancel to abort");
         if (pick == Pick.MoveSat)
             return headerBand.ShowAim(AvIcon.CurrentLocation,
                 "RMB MAP TO REPOSITION SATELLITE",
-                "Right-click tactical map to burn · Esc or Cancel to abort");
+                "Esc or Cancel to abort");
         if (pick == Pick.Found || pick == Pick.Move)
             return headerBand.ShowAim(AvIcon.MapPin,
                 pick == Pick.Found ? "RMB MAP TO PLACE FOB" : "RMB MAP TO RELOCATE FOB",
-                "Right-click level ground in friendly territory · Esc or Cancel to abort");
+                "Esc or Cancel to abort");
         return headerBand.HideAim();
     }
 
@@ -670,7 +670,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
         bool canSwitch = OpsOrders.Valid(id, 1);
         string modeLabel = canSwitch ? ModeName(in def) : id == WarOpsActionId.AsatLaunch ? "ORBIT" : "";
         string costText = OpsEconomy.FormatOp(MissionCost(c.Side, in def, c.NoFob));
-        string statusText = isArmed ? "ARMED · RMB MAP TO FIRE · ESC CANCEL" : e.Detail;
+        string statusText = isArmed ? "ARMED" : e.Detail;
         AvState st = isArmed ? AvState.Caution : e.State;
 
         bool compactLock = e.Cta == Cta.Unlock && !hasOwnBase && slot > 0;
@@ -710,10 +710,10 @@ internal sealed partial class OpsSitesPanel : MfdPage
         }
         if (c.Side == 0) { Console.Footer.Set(MfdStrings.Operations.OpsStandbyNoActiveTheater, AvState.Inert); return; }
         if (tab == TabFob) { BindFobFooter(in c); return; }
-        if (c.NoFob) { Console.Footer.Set("NO-FOB active · Right-click map to aim active mission.", AvState.Caution); return; }
-        if (!hasOwnBase) { Console.Footer.Set("FOB required · Open FOB tab to deploy.", AvState.Info); return; }
-        Console.Footer.Set(callKey.Value == KeyCode.None || tab == TabSpace ? "Right-click map to aim active mission."
-            : "Right-click map to aim · in flight " + callKey.Value + ": tap to pick, hold to send", AvState.Ready);
+        if (c.NoFob) { Console.Footer.Set("NO-FOB active", AvState.Caution); return; }
+        if (!hasOwnBase) { Console.Footer.Set("FOB required", AvState.Info); return; }
+        Console.Footer.Set(callKey.Value == KeyCode.None || tab == TabSpace ? ""
+            : "In flight " + callKey.Value + ": tap to pick, hold to send", AvState.Ready);
     }
 
     // ---- evaluation ----
@@ -753,7 +753,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
             }
             if (!site.Alive)
                 return new Eval(Cta.Unlock, AvState.Danger, MfdStrings.Operations.Lost,
-                    "Site lost · rebuild on FOB", 0f, tab, Math.Max(1, (int)def.MinTier));
+                    "Site lost", 0f, tab, Math.Max(1, (int)def.MinTier));
             int tier = !satellite ? site.Tier : TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView padSite) && padSite.Alive ? padSite.Tier : 0;
             if (tier < def.MinTier)
             {
@@ -816,7 +816,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
 
         OpsActionDef scaled = Authority.Apply(def);
         string rangeInfo = c.NoFob ? "Global range · NO-FOB" : Km(scaled.RangeM) + " max range";
-        return new Eval(Cta.Aim, AvState.Ready, "READY", rangeInfo + " · click AIM ON MAP", 1f);
+        return new Eval(Cta.Aim, AvState.Ready, "READY", rangeInfo, 1f);
     }
 
     private static bool Rolls(WarOpsSiteKind kind) => kind == WarOpsSiteKind.Artillery || kind == WarOpsSiteKind.EwTruck;

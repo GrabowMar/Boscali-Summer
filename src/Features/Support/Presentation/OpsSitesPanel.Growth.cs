@@ -915,12 +915,12 @@ internal sealed partial class OpsSitesPanel
             }
             else if (lost > 0)
             {
-                textChanged = AvText.Set(summary, lost + (lost == 1 ? " module" : " modules") + " lost · select above to rebuild for 50%");
+                textChanged = AvText.Set(summary, lost + (lost == 1 ? " module" : " modules") + " lost · rebuild for 50%");
                 nextState = AvState.Danger;
             }
             else if (deadDefs > 0)
             {
-                textChanged = AvText.Set(summary, deadDefs + (deadDefs == 1 ? " defense position" : " defense positions") + " destroyed · click REINFORCE above to restore");
+                textChanged = AvText.Set(summary, deadDefs + (deadDefs == 1 ? " defense position" : " defense positions") + " destroyed");
                 nextState = AvState.Caution;
             }
             else
@@ -1079,12 +1079,12 @@ internal sealed partial class OpsSitesPanel
         {
             if (c.NoFob)
             {
-                Console.Footer.Set("NO-FOB CHEAT ACTIVE · OPS ready without FOB, or place a FOB anytime", AvState.Caution);
+                Console.Footer.Set("NO-FOB CHEAT ACTIVE", AvState.Caution);
                 return;
             }
             float found = OpsEconomy.FoundCost;
             bool canFound = c.CanAffordFunds(found);
-            Console.Footer.Set(canFound ? MfdStrings.Operations.FooterNoFob
+            Console.Footer.Set(canFound ? ""
                 : MfdStrings.Operations.NeedFundsToFound(OpsEconomy.FormatMoney(found), OpsEconomy.FormatMoney(c.FundsM)),
                 canFound ? AvState.Info : AvState.Caution);
             return;
@@ -1096,9 +1096,9 @@ internal sealed partial class OpsSitesPanel
             case WarOpsBasePhase.Wrecked: Console.Footer.Set(MfdStrings.Operations.EveryModuleLost, AvState.Danger); break;
             default:
                 if (ownBase.DefendersTotal > 0 && ownBase.DefendersAlive < ownBase.DefendersTotal)
-                    Console.Footer.Set($"Defenses damaged ({ownBase.DefendersAlive}/{ownBase.DefendersTotal} defenders) · click REINFORCE to restore", AvState.Caution);
+                    Console.Footer.Set($"Defenses damaged ({ownBase.DefendersAlive}/{ownBase.DefendersTotal} defenders)", AvState.Caution);
                 else
-                    Console.Footer.Set("FOB operational · Fortify and Security do not consume OPS branch slots", AvState.Ready);
+                    Console.Footer.Set("", AvState.Ready);
                 break;
         }
     }
