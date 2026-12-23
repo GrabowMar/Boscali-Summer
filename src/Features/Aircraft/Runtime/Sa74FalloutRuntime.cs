@@ -8,6 +8,7 @@ using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
+using BoscaliSummer.Core.Util;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using NuclearOption.Effects;
@@ -1070,7 +1071,7 @@ internal sealed class Sa74FalloutTerrain
             var identity = (source, transform.localToWorldMatrix);
             if (originals.TryGetValue(identity, out Mesh existing)) return existing;
             if (source.vertexCount > vertexBudget || source.vertexCount > 500000) return null;
-            Mesh copy = ReadableCopy(source);
+            Mesh copy = MeshReadback.ReadableCopy(source, "SA-74N crater");
             if (copy == null) return null;
             Vector3[] points = copy.vertices;
             Vector3[] normals = copy.normals;
@@ -1316,50 +1317,6 @@ internal sealed class Sa74FalloutTerrain
         heightMap.UnregisterInternal(renderer);
         heightMap.RegisterInternal(new TerrainHeightMap.RenderFilter(renderer, found.submeshFilter, found.type));
         heightMap.SetDirty();
-    }
-
-    private static Mesh ReadableCopy(Mesh source)
-    {
-        if (source.isReadable) return UnityEngine.Object.Instantiate(source);
-        if (!SystemInfo.supportsAsyncGPUReadback || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return null;
-        Mesh copy = null;
-        try
-        {
-            copy = new Mesh { name = source.name + " / SA-74N crater" };
-            copy.SetVertexBufferParams(source.vertexCount, source.GetVertexAttributes());
-            for (int stream = 0; stream < source.vertexBufferCount; stream++)
-            {
-                using (GraphicsBuffer buffer = source.GetVertexBuffer(stream))
-                {
-                    if ((long)buffer.count * buffer.stride > 64000000) { UnityEngine.Object.Destroy(copy); return null; }
-                    var request = AsyncGPUReadback.Request(buffer);
-                    request.WaitForCompletion();
-                    if (request.hasError) { UnityEngine.Object.Destroy(copy); return null; }
-                    byte[] bytes = request.GetData<byte>().ToArray();
-                    copy.SetVertexBufferData(bytes, 0, 0, bytes.Length, stream, MeshUpdateFlags.DontRecalculateBounds);
-                }
-            }
-            using (GraphicsBuffer buffer = source.GetIndexBuffer())
-            {
-                if ((long)buffer.count * buffer.stride > 24000000) { UnityEngine.Object.Destroy(copy); return null; }
-                var request = AsyncGPUReadback.Request(buffer);
-                request.WaitForCompletion();
-                if (request.hasError) { UnityEngine.Object.Destroy(copy); return null; }
-                byte[] bytes = request.GetData<byte>().ToArray();
-                copy.SetIndexBufferParams(buffer.count, source.indexFormat);
-                copy.SetIndexBufferData(bytes, 0, 0, bytes.Length, MeshUpdateFlags.DontRecalculateBounds);
-            }
-            copy.subMeshCount = source.subMeshCount;
-            for (int i = 0; i < source.subMeshCount; i++) copy.SetSubMesh(i, source.GetSubMesh(i), MeshUpdateFlags.DontRecalculateBounds);
-            copy.bounds = source.bounds;
-            return copy;
-        }
-        catch (Exception e)
-        {
-            if (copy != null) UnityEngine.Object.Destroy(copy);
-            Plugin.Logger?.LogWarning("[Vanguard] SA-74N terrain tile readback: " + e.Message);
-            return null;
-        }
     }
 
     internal void Clear()
