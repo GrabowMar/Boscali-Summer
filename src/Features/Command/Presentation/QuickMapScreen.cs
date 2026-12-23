@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Effects.PostFx;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
@@ -57,6 +58,7 @@ internal sealed class QuickMapScreen
     internal void Show(bool reducedMotion)
     {
         host.SetActive(true);
+        BackdropBlur.Set(true);
         shownAt = Time.unscaledTime;
         group.alpha = reducedMotion ? 1f : 0f;
         laidSize = -1f;
@@ -65,11 +67,13 @@ internal sealed class QuickMapScreen
     internal void Hide()
     {
         HideHover();
+        BackdropBlur.Set(false);
         if (host != null) host.SetActive(false);
     }
 
     internal void Destroy()
     {
+        BackdropBlur.Set(false);
         if (host != null) UnityEngine.Object.Destroy(host);
         host = null;
         laidSize = -1f;
