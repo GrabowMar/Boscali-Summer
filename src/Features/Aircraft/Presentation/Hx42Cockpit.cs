@@ -1207,27 +1207,30 @@ internal sealed class Hx42CoffinController : MonoBehaviour
 }
 
 /// <summary>
-/// Full AAA 3-screen world-space `AircraftCockpitUiKit` floating low-profile glass avionics suite for HX-42 «Lingfeng» Block IV:
-///  - `CenterSysDisplay`: Panoramic COFFIN XVS-8K synoptic (`HERBST 95°` / `FBW 44° // 12.5G` pill, Mach/AoA, VLO RCS, Strake health, EW link) + `AircraftBootSequence` wireframe scan
-///  - `LeftSysDisplay`: WS-24C 3-Stream propulsion ribbons, 3D TVC pitch/yaw arc gauge, fuel, gear &amp; active strake louvers
-///  - `RightSysDisplay`: 10+4 internal/external bay status matrix, twin `EM-42 35MM` guided coilgun ammo/mode/flak readout (`360`), live `AnimatedRadarSweep` EODAS 360° &amp; flares
-///  - `Cockpit_Clock`: Live digital `HH:MM:SS` chronometer (with dim battery-standby readout when cold)
-///  - `EmiGlitchOverlay` across all 3 screens triggered on cockpit combat hit AND EW-25 / CBU-94 jamming bursts!
+/// The three glass screens of the HX-42 capsule, built to be read at a glance (at 1280x720 the centre glass is about
+/// 340 px wide and a side glass 120 px), so each carries a few large items. The top of every screen stays dark glass:
+/// the game's fuel and throttle captions and the low pitch ladder lie over it.
+///  - centre: one banner (missile, jamming, post-stall turn, engine out, damage, or clear with the clock), then flares,
+///    laser shield and stealth
+///  - left: engine mode, both engines, fuel
+///  - right: weapons by type with the selected one lit, and gun rounds
 /// </summary>
 internal sealed class Hx42AvionicsDisplay : MonoBehaviour
 {
     private const float CenterCanvasW = 768f;
     private const float CenterCanvasH = 328f;
     private const float CenterWorldW = 0.380f;   // fills the 0.400 m glass to its titanium lip, same aspect
+    private const float CenterClear = 74f;       // dark glass above the centre screen's content
 
     private const float SideCanvasW = 384f;
     private const float SideCanvasH = 344f;
     private const float SideWorldW = 0.146f;
+    private const float SideClear = 86f;
     private const float ColdStandbyAlpha = 0.32f;
+    private const int MaxRows = 5;               // four missile types and the gun
 
-    private static readonly string[] CenterSoftkeys = { "XVS", "STEALTH", "HERBST", "EW" };
-    private static readonly string[] LeftSoftkeys = { "3-STRM", "TVC", "FUEL", "GEAR" };
-    private static readonly string[] RightSoftkeys = { "BAYS", "EM42", "EODAS", "CMDS" };
+    private enum Banner { Standby, Clear, Missile, Jammed, PostStall, EngineOut, Damaged }
+
     private static readonly string[] PercentCache = BuildPercentCache();
 
     [SerializeField] private Aircraft aircraft;
@@ -1238,67 +1241,52 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
     [SerializeField] private Transform centerHost;
     [SerializeField] private Transform leftHost;
     [SerializeField] private Transform rightHost;
-    [SerializeField] private TextMeshPro clockReadout;
     [SerializeField] private int cockpitLayer;
 
     private Hx42Propulsion propulsion;
     private Hx42Systems systems;
     private Hx42WeaponState weaponState;
-    private Hx42CoilgunController coilgun;
+    private MissileWarning missileWarning;
     private CockpitThemePalette palette;
 
-    // Center Panoramic XVS-8K Synoptic Canvas
+    // centre
     private Canvas centerCanvas;
     private CanvasGroup centerLiveGroup;
-    private CockpitShellView centerShell;
-    private Image herbstPillBg;
-    private TextMeshProUGUI herbstPillText;
-    private TextMeshProUGUI machVal;
-    private TextMeshProUGUI aoaVal;
-    private TextMeshProUGUI finVal;
-    private AnimatedBarGauge louverBar;
-    private TextMeshProUGUI rcsVal;
-    private Image bayPillBg;
-    private TextMeshProUGUI bayPillText;
-    private TextMeshProUGUI strakeVal;
-    private TextMeshProUGUI aglVal;
-    private TextMeshProUGUI ewLinkVal;
-    private AnimatedBarGauge ewJamBar;
+    private AvFrame banner;
+    private TextMeshProUGUI bannerWord;
+    private TextMeshProUGUI bannerBig;
+    private TextMeshProUGUI bannerSmall;
+    private TextMeshProUGUI flareVal;
+    private TextMeshProUGUI shieldVal;
+    private TextMeshProUGUI stealthVal;
     private AlertPulseDriver centerAlert;
     private EmiGlitchOverlay centerGlitch;
     private AircraftBootSequence centerBoot;
 
-    // Left WS-24C Propulsion & 3D TVC Canvas
+    // left
     private Canvas leftCanvas;
     private CanvasGroup leftLiveGroup;
-    private CockpitShellView leftShell;
-    private AnimatedBarGauge engBarL;
-    private AnimatedBarGauge engBarR;
-    private TextMeshProUGUI engPctL;
-    private TextMeshProUGUI engPctR;
-    private Image streamPillBg;
-    private TextMeshProUGUI streamPillText;
-    private AnimatedArcGauge tvcArc;
-    private TextMeshProUGUI tvcVal;
+    private TextMeshProUGUI modeText;
     private TextMeshProUGUI fuelVal;
-    private TextMeshProUGUI gearVal;
+    private readonly AnimatedBarGauge[] engineBars = new AnimatedBarGauge[2];
+    private readonly TextMeshProUGUI[] engineVals = new TextMeshProUGUI[2];
+    private readonly float[] engineHealth = { 1f, 1f };
     private AlertPulseDriver leftAlert;
     private EmiGlitchOverlay leftGlitch;
     private AircraftBootSequence leftBoot;
 
-    // Right SMS Bays, EM-42 35MM Coilgun & EODAS 360° Canvas
+    // right
     private Canvas rightCanvas;
     private CanvasGroup rightLiveGroup;
-    private CockpitShellView rightShell;
-    private readonly Image[] bayCellFills = new Image[10];
-    private TextMeshProUGUI gunHdrLabel;
-    private AnimatedBarGauge cannonBar;
-    private TextMeshProUGUI cannonVal;
-    private TextMeshProUGUI coilModeVal;
-    private AnimatedRadarSweep eodasSweep;
-    private TextMeshProUGUI flareVal;
-    private Image smsPillBg;
-    private TextMeshProUGUI smsPillText;
+    private readonly RectTransform[] rows = new RectTransform[MaxRows];
+    private readonly Image[] rowFills = new Image[MaxRows];
+    private readonly TextMeshProUGUI[] rowNames = new TextMeshProUGUI[MaxRows];
+    private readonly TextMeshProUGUI[] rowCounts = new TextMeshProUGUI[MaxRows];
+    private readonly string[] storeName = new string[MaxRows];
+    private readonly int[] storeAmmo = new int[MaxRows];
+    private readonly bool[] storeChosen = new bool[MaxRows];
+    private readonly int[] shownAmmo = new int[MaxRows];
+    private int shownRows = -1;
     private AlertPulseDriver rightAlert;
     private EmiGlitchOverlay rightGlitch;
     private AircraftBootSequence rightBoot;
@@ -1306,30 +1294,19 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
     private bool uiBuilt;
     private bool lastPowered;
     private bool lastVisible;
-    private bool lastCoilShutterActive;
     private float nextRefresh;
     private float faultClearTimer;
     private float nextJamGlitchTime;
-    private int shownSecond = -1;
-    private int prevEngL = -1;
-    private int prevEngR = -1;
+    private Banner shownBanner = Banner.Standby;
+    private bool bannerLit = true;
+    private int prevEngL = int.MinValue;
+    private int prevEngR = int.MinValue;
     private int prevFuel = -1;
-    private int prevAgl = -1;
-    private int prevCannon = -1;
     private int prevFlares = -1;
-    private string prevHerbstTag;
-    private string prevStreamTag;
-    private string prevBayTag;
-    private string prevFinTag;
-    private string prevGearTag;
-    private string prevEwTag;
-    private string prevStrakeTag;
-    private string prevMachTag;
-    private string prevAoaTag;
-    private string prevRcsTag;
-    private string prevTvcTag;
-    private string prevGunHdrTag;
-    private string prevCoilModeTag;
+    private int prevShield = int.MinValue;
+    private string prevBig;
+    private string prevSmall;
+    private string prevStealth;
 
     private static string[] BuildPercentCache()
     {
@@ -1372,24 +1349,21 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         if (rightPanel != null)
             ctrl.rightHost = CreatePanelHost("HX42RightSyn", rightPanel, aircraft.transform, layer, 0.0022f);
 
-        if (nodes.TryGetValue("Cockpit_Clock", out Transform clock) && clock != null)
-        {
-            Transform host = CreatePanelHost("HX42Clock", clock, aircraft.transform, layer, 0.0048f, ctrl.centerHost);
-            ctrl.clockReadout = CreateClockText("HX42ClockText", host, 0.00135f, layer);
-            if (clock.TryGetComponent(out MeshFilter cmf) && cmf != null) cmf.sharedMesh = null;
-        }
+        // The model's baked clock face goes: the time is on the centre screen.
+        if (nodes.TryGetValue("Cockpit_Clock", out Transform clock) && clock != null
+            && clock.TryGetComponent(out MeshFilter cmf) && cmf != null)
+            cmf.sharedMesh = null;
     }
 
     private static Transform CreatePanelHost(string name, Transform panel, Transform aircraftRoot, int layer,
-        float normalOffset, Transform parallel = null)
+        float normalOffset)
     {
         var host = new GameObject(name) { layer = layer };
         host.transform.SetParent(panel, false);
         MeshFilter mf = panel.GetComponent<MeshFilter>();
         Mesh mesh = mf != null ? mf.sharedMesh : null;
         Vector3[] normals = mesh != null && mesh.isReadable ? mesh.normals : null;
-        Vector3 dirToPilot = normals != null && normals.Length > 0 ? panel.TransformDirection(normals[0]) :
-            parallel != null ? -parallel.forward : -panel.forward;
+        Vector3 dirToPilot = normals != null && normals.Length > 0 ? panel.TransformDirection(normals[0]) : -panel.forward;
         if (Vector3.Dot(dirToPilot, aircraftRoot.forward) > 0f) dirToPilot = -dirToPilot;
         host.transform.rotation = Quaternion.LookRotation(-dirToPilot, GlassUp(panel, mesh, aircraftRoot.up));
         Vector3 center = mesh != null ? panel.TransformPoint(mesh.bounds.center) : panel.position;
@@ -1418,36 +1392,13 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         return up.sqrMagnitude > 1e-10f ? up : fallback;
     }
 
-    private static TextMeshPro CreateClockText(string name, Transform host, float scale, int layer)
-    {
-        TMP_FontAsset font = AvType.Face(AvFace.Mono);
-        if (font == null) font = TMP_Settings.defaultFontAsset;
-        var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshPro)) { layer = layer };
-        TextMeshPro tmp = go.GetComponent<TextMeshPro>();
-        tmp.rectTransform.SetParent(host, false);
-        tmp.rectTransform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        tmp.rectTransform.localScale = Vector3.one * scale;
-        tmp.rectTransform.sizeDelta = new Vector2(56f, 16f);
-        if (font != null) tmp.font = font;
-        tmp.fontSize = 12.5f;
-        tmp.fontStyle = FontStyles.Bold;
-        tmp.isOrthographic = true;
-        tmp.richText = false;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.textWrappingMode = TextWrappingModes.NoWrap;
-        tmp.color = new Color(0.24f, 0.92f, 1.0f);
-        tmp.text = "00:00:00";
-        tmp.renderer.shadowCastingMode = ShadowCastingMode.Off;
-        return tmp;
-    }
-
     private void Start()
     {
         if (aircraft == null) return;
         propulsion = aircraft.GetComponent<Hx42Propulsion>();
         systems = aircraft.GetComponent<Hx42Systems>();
         weaponState = aircraft.GetComponent<Hx42WeaponState>();
-        coilgun = aircraft.GetComponent<Hx42CoilgunController>();
+        missileWarning = aircraft.GetComponent<MissileWarning>();
 
         if (cockpitPart != null)
             cockpitPart.onApplyDamage += OnCockpitDamage;
@@ -1455,8 +1406,6 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         if (Application.isBatchMode || GameManager.IsHeadless) return;
 
         palette = CockpitThemePalette.Resolve(CockpitThemePreset.NightjarStealth);
-        if (clockReadout != null) clockReadout.color = palette.Primary;
-
         if (GameManager.IsLocalAircraft(aircraft))
             EnsureUiBuilt();
     }
@@ -1507,17 +1456,20 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         if (centerGlitch != null) centerGlitch.TriggerGlitch(severity, faultClearTimer, seed);
         if (leftGlitch != null) leftGlitch.TriggerGlitch(severity, faultClearTimer, seed ^ 0x55AA3311u);
         if (rightGlitch != null) rightGlitch.TriggerGlitch(severity, faultClearTimer, seed ^ 0x99CC7733u);
-        if (centerBoot != null && lastPowered) centerBoot.TriggerFault(severity);
-        if (leftBoot != null && lastPowered) leftBoot.TriggerFault(severity);
-        if (rightBoot != null && lastPowered) rightBoot.TriggerFault(severity);
+        // the fault page covers the screens: only a part torn off or a gutted cockpit earns it, any hit tears the picture
+        if (!lastPowered || severity < 0.9f) return;
+        if (centerBoot != null) centerBoot.TriggerFault(severity);
+        if (leftBoot != null) leftBoot.TriggerFault(severity);
+        if (rightBoot != null) rightBoot.TriggerFault(severity);
     }
+
+    // ------------------------------------------------------------------ building
 
     private void BuildLiveUi()
     {
-        CockpitThemeSpec spec = CockpitThemeCatalog.Get(CockpitThemePreset.NightjarStealth);
-        if (centerHost != null) BuildCenterDisplay(in spec);
-        if (leftHost != null) BuildLeftDisplay(in spec);
-        if (rightHost != null) BuildRightDisplay(in spec);
+        if (centerHost != null) BuildCenterDisplay();
+        if (leftHost != null) BuildLeftDisplay();
+        if (rightHost != null) BuildRightDisplay();
     }
 
     private Canvas CreateWorldCanvas(string name, Transform host, float widthPx, float heightPx, float worldWidthM, out RectTransform rt)
@@ -1544,73 +1496,74 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
             ApplyLayerRecursive(root.GetChild(i));
     }
 
-    private void BuildCenterDisplay(in CockpitThemeSpec spec)
+    /// <summary>Dark glass with a frame; what is on it lives under its own group, which the boot veil fades in.</summary>
+    private RectTransform BuildGlass(RectTransform root, float w, float h, out AvFrame ground, out CanvasGroup group)
+    {
+        ground = AvFrame.Add(root, "Ground", default);
+        ground.TacticalCut = 10f;
+        ground.Stroke = 2f;
+        ground.Paint(palette.Ground, palette.Frame.WithAlpha(0.75f));
+        AvLay.Fill(ground.rectTransform);
+        RectTransform live = AvLay.Child(root, "Live");
+        AvLay.Place(live, 0f, 0f, w, h);
+        group = live.gameObject.AddComponent<CanvasGroup>();
+        group.interactable = false;
+        group.blocksRaycasts = false;
+        return live;
+    }
+
+    private TextMeshProUGUI Label(RectTransform parent, string name, AvTextRole role, float x, float y, float w, float h,
+        float size, TextAlignmentOptions align, Color color, string text = "")
+    {
+        TextMeshProUGUI t = AircraftCockpitUiKit.MakeLabel(parent, name, role, text, color, align);
+        t.fontSize = size;
+        AvText.Fit(t, false);   // never wider than its box
+        AvLay.Place(t.rectTransform, x, y, w, h);
+        return t;
+    }
+
+    /// <summary>Words are condensed capitals, numbers monospaced.</summary>
+    private TextMeshProUGUI Words(RectTransform p, string name, float x, float y, float w, float h, float size,
+        TextAlignmentOptions align, Color color, string text = "") => Label(p, name, AvTextRole.Head, x, y, w, h, size, align, color, text);
+
+    private TextMeshProUGUI Digits(RectTransform p, string name, float x, float y, float w, float h, float size,
+        TextAlignmentOptions align, Color color, string text = "") => Label(p, name, AvTextRole.DataStrong, x, y, w, h, size, align, color, text);
+
+    private AvFrame Box(RectTransform parent, string name, float x, float y, float w, float h)
+    {
+        AvFrame box = AvFrame.Add(parent, name, default);
+        box.TacticalCut = 12f;
+        box.Stroke = 2.5f;
+        box.Paint(palette.Surface, palette.Hairline);
+        AvLay.Place(box.rectTransform, x, y, w, h);
+        return box;
+    }
+
+    private void BuildCenterDisplay()
     {
         centerCanvas = CreateWorldCanvas("HX42CenterCanvas", centerHost, CenterCanvasW, CenterCanvasH, CenterWorldW, out RectTransform rootRt);
-        centerShell = AircraftCockpitUiKit.BuildScreenShell(
-            rootRt, "HX42CenterShell", CenterCanvasW, CenterCanvasH, in spec,
-            pageTitle: "COFFIN XVS-8K // NEURAL", callsign: "HX-42", softkeys: CenterSoftkeys, railFraction: 0f);
-        centerShell.SetSoftkey(0, CenterSoftkeys[0], active: true);
-        centerShell.SetHeaderStatus("XVS LIVE", AlertSeverity.Nominal);
+        RectTransform live = BuildGlass(rootRt, CenterCanvasW, CenterCanvasH, out AvFrame ground, out centerLiveGroup);
 
-        RectTransform content = centerShell.Content;
-        centerLiveGroup = content.gameObject.AddComponent<CanvasGroup>();
-        centerLiveGroup.interactable = false;
-        centerLiveGroup.blocksRaycasts = false;
-        float cw = centerShell.Layout.Content.W;
-        float ch = centerShell.Layout.Content.H;
-        float gap = 10f;
-        float colW = (cw - gap * 2f) / 3f;
+        banner = Box(live, "Banner", 12f, CenterClear, 744f, 118f);
+        bannerWord = Words(banner.rectTransform, "Word", 22f, -6f, 468f, 130f, 92f, TextAlignmentOptions.MidlineLeft, palette.Ink, "STANDBY");
+        bannerBig = Digits(banner.rectTransform, "Big", 496f, 0f, 232f, 82f, 58f, TextAlignmentOptions.MidlineRight, palette.Ink);
+        bannerSmall = Words(banner.rectTransform, "Small", 496f, 66f, 232f, 50f, 36f, TextAlignmentOptions.MidlineRight, palette.Ink);
 
-        // Card 1 (Left): Flight Envelope, HERBST 95° / FBW 44° // 12.5G Pill, Mach/AoA & Active Strake Louvers
-        AvFrame fcsCard = MakeCard(content, "FcsCard", 0f, 0f, colW, ch);
-        TextMeshProUGUI fcsHdr = AircraftCockpitUiKit.MakeLabel(fcsCard.rectTransform, "FcsHdr", AvTextRole.Micro, "FLIGHT / HERBST FBW", palette.Dim);
-        AvLay.Place(fcsHdr.rectTransform, 10f, 6f, colW - 20f, 16f);
-        herbstPillBg = MakePill(fcsCard.rectTransform, "HerbstPill", 10f, 28f, colW - 20f, 34f, palette.Primary, out herbstPillText, "FBW 44° // 12.5G", palette.Ground);
+        string[] titles = { "FLARES", "LASER SHIELD", "STEALTH" };
+        var values = new TextMeshProUGUI[titles.Length];
+        for (int i = 0; i < titles.Length; i++)
+        {
+            AvFrame box = Box(live, "Field" + i, 12f + i * 251f, CenterClear + 124f, 242f, 122f);
+            Words(box.rectTransform, "Title", 14f, 0f, 216f, 48f, 34f, TextAlignmentOptions.MidlineLeft, palette.Dim, titles[i]);
+            values[i] = Digits(box.rectTransform, "Value", 14f, 30f, 216f, 98f, 70f, TextAlignmentOptions.MidlineLeft, palette.Ink, "-");
+        }
+        flareVal = values[0];
+        shieldVal = values[1];
+        stealthVal = values[2];
 
-        float half1 = (colW - 28f) * 0.5f;
-        machVal = MakeStatCell(fcsCard.rectTransform, "MachCell", 10f, 70f, half1, 56f, "MACH", "0.00");
-        aoaVal = MakeStatCell(fcsCard.rectTransform, "AoaCell", 18f + half1, 70f, half1, 56f, "AOA", "0°");
-        finVal = MakeStatCell(fcsCard.rectTransform, "FinCell", 10f, 134f, half1, 54f, "V-FIN", "FOLD");
-
-        TextMeshProUGUI lvrLbl = AircraftCockpitUiKit.MakeLabel(fcsCard.rectTransform, "LvrLbl", AvTextRole.Micro, "LOUVERS", palette.Dim);
-        AvLay.Place(lvrLbl.rectTransform, 18f + half1, 136f, half1, 16f);
-        louverBar = AnimatedBarGauge.Create(fcsCard.rectTransform, "LouverBar", in palette, thrustRibbon: false);
-        louverBar.Segments = 8;
-        louverBar.WarningStart01 = 0.70f;
-        louverBar.DangerStart01 = 1.01f;
-        AvLay.Place(louverBar.rectTransform, 18f + half1, 158f, half1, 22f);
-
-        // Card 2 (Center): VLO Stealth RCS, Internal/Beast Mode & Strake Aeroelastic Integrity
-        AvFrame vloCard = MakeCard(content, "VloCard", colW + gap, 0f, colW, ch);
-        TextMeshProUGUI vloHdr = AircraftCockpitUiKit.MakeLabel(vloCard.rectTransform, "VloHdr", AvTextRole.Micro, "SIGNATURE / VLO RCS", palette.Dim);
-        AvLay.Place(vloHdr.rectTransform, 10f, 6f, colW - 20f, 16f);
-        bayPillBg = MakePill(vloCard.rectTransform, "BayPill", 10f, 28f, colW - 20f, 34f, palette.Ready, out bayPillText, "VLO CLEAN", palette.Ground);
-
-        rcsVal = MakeStatCell(vloCard.rectTransform, "RcsCell", 10f, 70f, colW - 20f, 56f, "LIVE RCS (M²)", "0.0008");
-        strakeVal = MakeStatCell(vloCard.rectTransform, "StrakeCell", 10f, 134f, half1, 54f, "STRAKE", "NOMINAL");
-        aglVal = MakeStatCell(vloCard.rectTransform, "AglCell", 18f + half1, 134f, half1, 54f, "AGL M", "0");
-
-        // Card 3 (Right): COFFIN XVS-8K Optical Bus & EW-25 Interference Monitor
-        AvFrame ewCard = MakeCard(content, "EwCard", (colW + gap) * 2f, 0f, colW, ch);
-        TextMeshProUGUI ewHdr = AircraftCockpitUiKit.MakeLabel(ewCard.rectTransform, "EwHdr", AvTextRole.Micro, "COFFIN XVS-8K // EW", palette.Dim);
-        AvLay.Place(ewHdr.rectTransform, 10f, 6f, colW - 20f, 16f);
-        ewLinkVal = MakeStatCell(ewCard.rectTransform, "EwLinkCell", 10f, 28f, colW - 20f, 66f, "DOME FEED", "LINK NOMINAL");
-
-        TextMeshProUGUI jamLbl = AircraftCockpitUiKit.MakeLabel(ewCard.rectTransform, "JamLbl", AvTextRole.Micro, "EW JAMMING FLOOR", palette.Dim);
-        AvLay.Place(jamLbl.rectTransform, 10f, 106f, colW - 20f, 16f);
-        ewJamBar = AnimatedBarGauge.Create(ewCard.rectTransform, "EwJamBar", in palette, thrustRibbon: false);
-        ewJamBar.Segments = 10;
-        ewJamBar.WarningStart01 = 0.28f;
-        ewJamBar.DangerStart01 = 0.65f;
-        AvLay.Place(ewJamBar.rectTransform, 10f, 128f, colW - 20f, 24f);
-
-        TextMeshProUGUI latLbl = AircraftCockpitUiKit.MakeLabel(ewCard.rectTransform, "LatLbl", AvTextRole.Micro, "EODAS 6-APERT // 0.3MS", palette.Primary, TextAlignmentOptions.Center);
-        AvLay.Place(latLbl.rectTransform, 10f, 164f, colW - 20f, 20f);
-
-        centerAlert = new AlertPulseDriver(centerShell.Ground, null, in palette);
+        PaintBanner();
+        centerAlert = new AlertPulseDriver(ground, null, in palette);
         centerGlitch = EmiGlitchOverlay.Create(rootRt, "CenterGlitch", in palette);
-
         centerBoot = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Hx42);
         if (centerBoot != null)
         {
@@ -1622,71 +1575,27 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         ApplyLayerRecursive(centerCanvas.transform);
     }
 
-    private void BuildLeftDisplay(in CockpitThemeSpec spec)
+    private void BuildLeftDisplay()
     {
         leftCanvas = CreateWorldCanvas("HX42LeftCanvas", leftHost, SideCanvasW, SideCanvasH, SideWorldW, out RectTransform rootRt);
-        leftShell = AircraftCockpitUiKit.BuildScreenShell(
-            rootRt, "HX42LeftShell", SideCanvasW, SideCanvasH, in spec,
-            pageTitle: "WS-24C // TVC", callsign: "PROP", softkeys: LeftSoftkeys, railFraction: 0f);
-        leftShell.SetSoftkey(0, LeftSoftkeys[0], active: true);
-        leftShell.SetHeaderStatus("3-STRM", AlertSeverity.Nominal);
+        RectTransform live = BuildGlass(rootRt, SideCanvasW, SideCanvasH, out AvFrame ground, out leftLiveGroup);
 
-        RectTransform content = leftShell.Content;
-        leftLiveGroup = content.gameObject.AddComponent<CanvasGroup>();
-        leftLiveGroup.interactable = false;
-        leftLiveGroup.blocksRaycasts = false;
-        float cw = leftShell.Layout.Content.W;
-        float ch = leftShell.Layout.Content.H;
+        modeText = Words(live, "Mode", 10f, SideClear - 10f, 364f, 80f, 58f, TextAlignmentOptions.Center, palette.Primary, "ENGINES OFF");
+        for (int i = 0; i < 2; i++)
+        {
+            float y = SideClear + 66f + i * 56f;
+            Digits(live, "Side" + i, 14f, y - 7f, 40f, 64f, 46f, TextAlignmentOptions.MidlineLeft, palette.Dim, i == 0 ? "L" : "R");
+            AnimatedBarGauge bar = AnimatedBarGauge.Create(live, "Engine" + i, in palette, thrustRibbon: true);
+            bar.WarningStart01 = 0.86f;   // reheat
+            bar.DangerStart01 = 1.01f;
+            AvLay.Place(bar.rectTransform, 62f, y + 8f, 196f, 34f);
+            engineBars[i] = bar;
+            engineVals[i] = Digits(live, "Pct" + i, 262f, y - 9f, 112f, 68f, 48f, TextAlignmentOptions.MidlineRight, palette.Ink, "0%");
+        }
+        Words(live, "FuelTitle", 14f, SideClear + 182f, 120f, 70f, 50f, TextAlignmentOptions.MidlineLeft, palette.Dim, "FUEL");
+        fuelVal = Digits(live, "Fuel", 132f, SideClear + 164f, 242f, 106f, 76f, TextAlignmentOptions.MidlineRight, palette.Ink, "-");
 
-        AvFrame topCard = MakeCard(content, "PropTopCard", 0f, 0f, cw, 132f);
-        float pad = 10f;
-        float innerW = cw - pad * 2f;
-
-        TextMeshProUGUI lLbl = AircraftCockpitUiKit.MakeLabel(topCard.rectTransform, "EngLblL", AvTextRole.Micro, "WS-24C L", palette.Dim);
-        AvLay.Place(lLbl.rectTransform, pad, 6f, 80f, 16f);
-        engPctL = AircraftCockpitUiKit.MakeLabel(topCard.rectTransform, "EngPctL", AvTextRole.DataStrong, "0%", palette.Ink, TextAlignmentOptions.MidlineRight);
-        AvLay.Place(engPctL.rectTransform, cw - pad - 56f, 6f, 56f, 16f);
-        engBarL = AnimatedBarGauge.Create(topCard.rectTransform, "EngBarL", in palette, thrustRibbon: true);
-        engBarL.WarningStart01 = 0.80f;
-        engBarL.DangerStart01 = 0.92f;
-        AvLay.Place(engBarL.rectTransform, pad, 24f, innerW, 20f);
-
-        TextMeshProUGUI rLbl = AircraftCockpitUiKit.MakeLabel(topCard.rectTransform, "EngLblR", AvTextRole.Micro, "WS-24C R", palette.Dim);
-        AvLay.Place(rLbl.rectTransform, pad, 50f, 80f, 16f);
-        engPctR = AircraftCockpitUiKit.MakeLabel(topCard.rectTransform, "EngPctR", AvTextRole.DataStrong, "0%", palette.Ink, TextAlignmentOptions.MidlineRight);
-        AvLay.Place(engPctR.rectTransform, cw - pad - 56f, 50f, 56f, 16f);
-        engBarR = AnimatedBarGauge.Create(topCard.rectTransform, "EngBarR", in palette, thrustRibbon: true);
-        engBarR.WarningStart01 = 0.80f;
-        engBarR.DangerStart01 = 0.92f;
-        AvLay.Place(engBarR.rectTransform, pad, 68f, innerW, 20f);
-
-        streamPillBg = MakePill(topCard.rectTransform, "StreamPill", pad, 96f, innerW, 28f, palette.Primary, out streamPillText, "3-STRM ECO", palette.Ground);
-
-        float botY = 140f;
-        float botH = ch - botY;
-        float leftW = 176f;
-        AvFrame tvcCard = MakeCard(content, "TvcCard", 0f, botY, leftW, botH);
-        TextMeshProUGUI tvcHdr = AircraftCockpitUiKit.MakeLabel(tvcCard.rectTransform, "TvcHdr", AvTextRole.Micro, "3D TVC VECT", palette.Dim, TextAlignmentOptions.Center);
-        AvLay.Place(tvcHdr.rectTransform, 6f, 6f, leftW - 12f, 16f);
-        tvcArc = AnimatedArcGauge.Create(tvcCard.rectTransform, "TvcArc", in palette);
-        tvcArc.StartAngleDeg = 215f;
-        tvcArc.SweepAngleDeg = 110f;
-        tvcArc.Thickness = 9f;
-        tvcArc.WarningStart01 = 0.65f;
-        tvcArc.DangerStart01 = 0.88f;
-        float arcSz = Mathf.Min(leftW - 28f, botH - 46f);
-        AvLay.Place(tvcArc.rectTransform, (leftW - arcSz) * 0.5f, 24f, arcSz, arcSz);
-        tvcVal = AircraftCockpitUiKit.MakeLabel(tvcCard.rectTransform, "TvcVal", AvTextRole.DataStrong, "0/0°", palette.Ink, TextAlignmentOptions.Center);
-        AvLay.Place(tvcVal.rectTransform, 6f, botH - 28f, leftW - 12f, 22f);
-
-        float rx = leftW + 8f;
-        float rw = cw - rx;
-        AvFrame utilCard = MakeCard(content, "UtilCard", rx, botY, rw, botH);
-        float cellH = (botH - 22f) * 0.5f;
-        fuelVal = MakeStatCell(utilCard.rectTransform, "FuelCell", 8f, 8f, rw - 16f, cellH, "INT FUEL", "100%");
-        gearVal = MakeStatCell(utilCard.rectTransform, "GearCell", 8f, 14f + cellH, rw - 16f, cellH, "LDG GEAR", "DOWN");
-
-        leftAlert = new AlertPulseDriver(leftShell.Ground, null, in palette);
+        leftAlert = new AlertPulseDriver(ground, null, in palette);
         leftGlitch = EmiGlitchOverlay.Create(rootRt, "LeftGlitch", in palette);
         leftBoot = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Hx42);
         if (leftBoot != null)
@@ -1699,82 +1608,24 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         ApplyLayerRecursive(leftCanvas.transform);
     }
 
-    private void BuildRightDisplay(in CockpitThemeSpec spec)
+    private void BuildRightDisplay()
     {
         rightCanvas = CreateWorldCanvas("HX42RightCanvas", rightHost, SideCanvasW, SideCanvasH, SideWorldW, out RectTransform rootRt);
-        rightShell = AircraftCockpitUiKit.BuildScreenShell(
-            rootRt, "HX42RightShell", SideCanvasW, SideCanvasH, in spec,
-            pageTitle: "SMS // EODAS", callsign: "STORES", softkeys: RightSoftkeys, railFraction: 0f);
-        rightShell.SetSoftkey(0, RightSoftkeys[0], active: true);
-        rightShell.SetHeaderStatus("ARMED", AlertSeverity.Nominal);
+        RectTransform live = BuildGlass(rootRt, SideCanvasW, SideCanvasH, out AvFrame ground, out rightLiveGroup);
 
-        RectTransform content = rightShell.Content;
-        rightLiveGroup = content.gameObject.AddComponent<CanvasGroup>();
-        rightLiveGroup.interactable = false;
-        rightLiveGroup.blocksRaycasts = false;
-        float cw = rightShell.Layout.Content.W;
-        float ch = rightShell.Layout.Content.H;
-
-        // Top card: 10 internal bay cells (6 BVR main + 4 lateral IR) + 30mm ETC bar
-        AvFrame smsCard = MakeCard(content, "SmsCard", 0f, 0f, cw, 134f);
-        TextMeshProUGUI smsHdr = AircraftCockpitUiKit.MakeLabel(smsCard.rectTransform, "SmsHdr", AvTextRole.Micro, "INTERNAL BAYS // 6+4", palette.Dim);
-        AvLay.Place(smsHdr.rectTransform, 10f, 6f, cw - 20f, 16f);
-
-        const int cols = 5;
-        float gap = 5f;
-        float cellW = (cw - 20f - gap * (cols - 1)) / cols;
-        float cellH = 24f;
-        string[] tags = { "M1", "M2", "M3", "M4", "M5", "M6", "L1", "L2", "R1", "R2" };
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < MaxRows; i++)
         {
-            int col = i % cols;
-            int row = i / cols;
-            float cx = 10f + col * (cellW + gap);
-            float cy = 26f + row * (cellH + gap);
-            AvFrame cell = AvFrame.Add(smsCard.rectTransform, "BayCell_" + tags[i], default);
-            cell.TacticalCut = 3f;
-            cell.Stroke = 1f;
-            cell.Paint(palette.Ground, palette.Hairline);
-            AvLay.Place(cell.rectTransform, cx, cy, cellW, cellH);
-
-            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            fillGo.transform.SetParent(cell.rectTransform, false);
-            Image fill = fillGo.GetComponent<Image>();
-            fill.color = palette.Ready;
-            fill.raycastTarget = false;
-            AvLay.Place(fill.rectTransform, 3f, cellH - 7f, cellW - 6f, 4f);
-            bayCellFills[i] = fill;
-
-            TextMeshProUGUI tag = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Tag", AvTextRole.Micro, tags[i], palette.Ink, TextAlignmentOptions.Center);
-            AvLay.Place(tag.rectTransform, 2f, 2f, cellW - 4f, 14f);
+            rows[i] = AvLay.Child(live, "Row" + i);
+            Image fill = AvLay.Solid(rows[i], "Selected", palette.Primary);
+            AvLay.Fill(fill.rectTransform);
+            fill.enabled = false;
+            rowFills[i] = fill;
+            rowNames[i] = Words(rows[i], "Name", 10f, 0f, 244f, 50f, 42f, TextAlignmentOptions.MidlineLeft, palette.Ink);
+            rowCounts[i] = Digits(rows[i], "Count", 258f, 0f, 108f, 50f, 46f, TextAlignmentOptions.MidlineRight, palette.Ink);
+            rows[i].gameObject.SetActive(false);
         }
 
-        gunHdrLabel = AircraftCockpitUiKit.MakeLabel(smsCard.rectTransform, "GunHdr", AvTextRole.Micro, "EM-42 35MM", palette.Dim);
-        AvLay.Place(gunHdrLabel.rectTransform, 10f, 88f, 172f, 16f);
-        cannonVal = AircraftCockpitUiKit.MakeLabel(smsCard.rectTransform, "GunVal", AvTextRole.DataStrong, "360", palette.Ink, TextAlignmentOptions.MidlineRight);
-        AvLay.Place(cannonVal.rectTransform, cw - 76f, 88f, 66f, 16f);
-        cannonBar = AnimatedBarGauge.Create(smsCard.rectTransform, "CannonBar", in palette, thrustRibbon: false);
-        cannonBar.Segments = 10;
-        cannonBar.WarningStart01 = 0.99f;
-        cannonBar.DangerStart01 = 1.01f;
-        cannonBar.FillColor = palette.Primary;
-        AvLay.Place(cannonBar.rectTransform, 10f, 106f, cw - 20f, 18f);
-
-        // Bottom card: EODAS 360° live radar sweep + EM-42 guidance/flak telemetry + CMDS flares + SMS status pill
-        float botY = 142f;
-        float botH = ch - botY;
-        AvFrame eodasCard = MakeCard(content, "EodasCard", 0f, botY, cw, botH);
-        float sweepSz = Mathf.Min(138f, botH - 18f);
-        eodasSweep = AnimatedRadarSweep.Create(eodasCard.rectTransform, "EodasSweep", in palette, 0.55f);
-        AvLay.Place(eodasSweep.rectTransform, 10f, (botH - sweepSz) * 0.5f, sweepSz, sweepSz);
-
-        float rx = sweepSz + 18f;
-        float rw = cw - rx - 10f;
-        coilModeVal = MakeStatCell(eodasCard.rectTransform, "CoilModeCell", rx, 6f, rw, 44f, "EM-42 TEMPEST", "FLAK-PN");
-        flareVal = MakeStatCell(eodasCard.rectTransform, "FlareCell", rx, 54f, rw, 44f, "CMDS FLARES", "96");
-        smsPillBg = MakePill(eodasCard.rectTransform, "SmsPill", rx, botH - 34f, rw, 26f, palette.Ready, out smsPillText, "SYS READY", palette.Ground);
-
-        rightAlert = new AlertPulseDriver(rightShell.Ground, null, in palette);
+        rightAlert = new AlertPulseDriver(ground, null, in palette);
         rightGlitch = EmiGlitchOverlay.Create(rootRt, "RightGlitch", in palette);
         rightBoot = AircraftBootSequence.AttachToCanvas(rootRt, AircraftId.Hx42);
         if (rightBoot != null)
@@ -1787,42 +1638,24 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         ApplyLayerRecursive(rightCanvas.transform);
     }
 
-    private AvFrame MakeCard(RectTransform parent, string name, float x, float y, float w, float h)
+    // Three stores (the clean default) fill the screen; more are packed tighter.
+    private void LayoutRows(int count)
     {
-        AvFrame card = AvFrame.Add(parent, name, default);
-        card.TacticalCut = 6f;
-        card.Stroke = 1f;
-        card.Paint(palette.Surface, palette.Hairline);
-        AvLay.Place(card.rectTransform, x, y, w, h);
-        return card;
-    }
-
-    private Image MakePill(RectTransform parent, string name, float x, float y, float w, float h, Color bg, out TextMeshProUGUI label, string text, Color textColor)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        go.transform.SetParent(parent, false);
-        Image img = go.GetComponent<Image>();
-        img.color = bg;
-        img.raycastTarget = false;
-        AvLay.Place(img.rectTransform, x, y, w, h);
-        label = AircraftCockpitUiKit.MakeLabel(img.rectTransform, "Text", AvTextRole.DataStrong, text, textColor, TextAlignmentOptions.Center);
-        label.fontStyle = FontStyles.Bold;
-        AvLay.Fill(label.rectTransform);
-        return img;
-    }
-
-    private TextMeshProUGUI MakeStatCell(RectTransform parent, string name, float x, float y, float w, float h, string title, string initial)
-    {
-        AvFrame cell = AvFrame.Add(parent, name, default);
-        cell.TacticalCut = 4f;
-        cell.Stroke = 1f;
-        cell.Paint(palette.Ground, palette.Hairline);
-        AvLay.Place(cell.rectTransform, x, y, w, h);
-        TextMeshProUGUI hdr = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Hdr", AvTextRole.Micro, title, palette.Dim);
-        AvLay.Place(hdr.rectTransform, 8f, 4f, w - 16f, 15f);
-        TextMeshProUGUI val = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Val", AvTextRole.DataStrong, initial, palette.Ink);
-        AvLay.Place(val.rectTransform, 8f, h - 24f, w - 16f, 20f);
-        return val;
+        shownRows = count;
+        float height = count <= 3 ? 80f : 50f;
+        float size = count <= 3 ? 56f : 40f;
+        for (int i = 0; i < MaxRows; i++)
+        {
+            bool on = i < count;
+            rows[i].gameObject.SetActive(on);
+            if (!on) continue;
+            AvLay.Place(rows[i], 8f, SideClear + 4f + i * height, 368f, height - 4f);
+            AvLay.Place(rowNames[i].rectTransform, 10f, -8f, 244f, height + 12f);
+            AvLay.Place(rowCounts[i].rectTransform, 258f, -8f, 102f, height + 12f);
+            AvText.Size(rowNames[i], size);
+            AvText.Size(rowCounts[i], size + 6f);
+            shownAmmo[i] = int.MinValue;
+        }
     }
 
     private void SetCanvasesVisible(bool visible)
@@ -1832,12 +1665,13 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         if (rightCanvas != null && rightCanvas.enabled != visible) rightCanvas.enabled = visible;
     }
 
+    // ------------------------------------------------------------------ frame
+
     private void LateUpdate()
     {
         if (aircraft == null) return;
         if (!GameManager.IsLocalAircraft(aircraft))
         {
-            if (clockReadout != null && clockReadout.enabled) clockReadout.enabled = false;
             if (uiBuilt && lastVisible)
             {
                 lastVisible = false;
@@ -1847,26 +1681,12 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         }
         if (!uiBuilt && !Application.isBatchMode && !GameManager.IsHeadless)
             EnsureUiBuilt();
+        if (!uiBuilt) return;
 
         bool visible = visibilityProbe != null && visibilityProbe.enabled && visibilityProbe.gameObject.activeInHierarchy;
         bool intact = cockpitPart != null && !aircraft.disabled && !cockpitPart.IsDetached();
         bool powered = intact && aircraft.Ignition;
         float dt = Time.unscaledDeltaTime;
-
-        if (clockReadout != null)
-        {
-            bool showClock = visible && intact;
-            if (clockReadout.enabled != showClock) clockReadout.enabled = showClock;
-            if (showClock)
-            {
-                Color cc = palette.Primary.a > 0f ? palette.Primary : new Color(0.24f, 0.92f, 1.0f, 1f);
-                cc.a = powered ? 1f : 0.38f;
-                clockReadout.color = cc;
-                UpdateClock();
-            }
-        }
-
-        if (!uiBuilt) return;
 
         if (powered != lastPowered)
         {
@@ -1897,7 +1717,7 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
             }
         }
 
-        float jam = coffinController != null ? coffinController.JammingIntensity : (systems != null ? systems.Jam01 : 0f);
+        float jam = Jam();
         if (visible && powered && jam >= Hx42Domain.EwDegradedThreshold && Time.unscaledTime >= nextJamGlitchTime)
         {
             nextJamGlitchTime = Time.unscaledTime + Mathf.Lerp(1.10f, 0.32f, jam);
@@ -1954,217 +1774,158 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
         }
         if (!showCanvas) return;
 
-        if (centerShell != null) centerShell.StepAmbient(dt);
-        if (leftShell != null) leftShell.StepAmbient(dt);
-        if (rightShell != null) rightShell.StepAmbient(dt);
         if (centerGlitch != null) centerGlitch.Step(dt);
         if (leftGlitch != null) leftGlitch.Step(dt);
         if (rightGlitch != null) rightGlitch.Step(dt);
         if (centerAlert != null) centerAlert.Step(dt);
         if (leftAlert != null) leftAlert.Step(dt);
         if (rightAlert != null) rightAlert.Step(dt);
-        if (eodasSweep != null && powered) eodasSweep.Step(dt);
 
-        // Step spring-damped gauges every rendered frame for crisp 60+ fps needle/ribbon motion.
-        ControlInputs frameInp = aircraft.GetInputs();
-        float thrNow = powered && frameInp != null ? Mathf.Clamp01(frameInp.throttle) : 0f;
-        if (engBarL != null) engBarL.Step(thrNow, dt);
-        if (engBarR != null) engBarR.Step(thrNow, dt);
-        if (ewJamBar != null) ewJamBar.Step(jam, dt);
-        if (propulsion != null)
+        float thr = Throttle(powered);
+        for (int i = 0; i < 2; i++)
+            if (engineBars[i] != null) engineBars[i].Step(engineHealth[i] > 0f ? thr : 0f, dt);
+
+        // An inbound missile makes the banner blink.
+        bool lit = shownBanner != Banner.Missile || AvMotion.ReducedMotion || Mathf.Repeat(Time.unscaledTime * 2.4f, 1f) < 0.65f;
+        if (lit != bannerLit)
         {
-            if (louverBar != null) louverBar.Step(propulsion.VaneOpen01, dt);
-            if (tvcArc != null)
-            {
-                float mag01 = Mathf.Clamp01(Mathf.Max(
-                    Mathf.Abs(propulsion.TvcPitchDeg) / Hx42Domain.TvcMaxPitchDeg,
-                    Mathf.Abs(propulsion.TvcYawDeg) / Hx42Domain.TvcMaxYawDeg));
-                tvcArc.Step(mag01, dt);
-            }
+            bannerLit = lit;
+            PaintBanner();
         }
-        if (cannonBar != null && prevCannon >= 0)
-            cannonBar.Step(Mathf.Clamp01(prevCannon / (float)Hx42Domain.CannonAmmoRounds), dt);
 
         if (Time.unscaledTime < nextRefresh) return;
         nextRefresh = Time.unscaledTime + 0.08f;
 
-        RefreshTelemetry(powered);
+        RefreshBanner(powered);
+        RefreshFields();
+        RefreshEngines(powered);
+        RefreshStores();
     }
 
-    private void UpdateClock()
+    internal static string EngineWord(Hx42StreamMode mode) =>
+        mode == Hx42StreamMode.ReheatAfterburner ? "AFTERBURNER" : mode == Hx42StreamMode.DrySupercruise ? "SUPERCRUISE" : "CRUISE";
+
+    private float Jam() => coffinController != null ? coffinController.JammingIntensity : (systems != null ? systems.Jam01 : 0f);
+
+    private float Throttle(bool powered)
+    {
+        ControlInputs inp = aircraft.GetInputs();
+        return powered && inp != null ? Mathf.Clamp01(inp.throttle) : 0f;
+    }
+
+    private Missile NearestInbound(out float range)
+    {
+        range = float.MaxValue;
+        Missile nearest = null;
+        List<Missile> known = missileWarning != null ? missileWarning.knownMissiles : null;
+        if (known == null) return null;
+        for (int i = 0; i < known.Count; i++)
+        {
+            Missile m = known[i];
+            if (m == null || m.disabled) continue;
+            float d = Vector3.Distance(m.transform.position, aircraft.transform.position);
+            if (d < range) { range = d; nearest = m; }
+        }
+        return nearest;
+    }
+
+    private static string Clock()
     {
         LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-        float hours = level != null ? Mathf.Repeat(level.timeOfDay, 24f) : Mathf.Repeat(Time.time / 3600f, 24f);
-        int totalSec = Mathf.FloorToInt(hours * 3600f);
-        if (totalSec == shownSecond) return;
-        shownSecond = totalSec;
-        int hh = (totalSec / 3600) % 24;
-        int mm = (totalSec / 60) % 60;
-        int ss = totalSec % 60;
-        clockReadout.text = hh.ToString("00") + ":" + mm.ToString("00") + ":" + ss.ToString("00");
+        int minutes = Mathf.FloorToInt(Mathf.Repeat(level != null ? level.timeOfDay : Time.time / 3600f, 24f) * 60f);
+        return (minutes / 60).ToString("00") + ":" + (minutes % 60).ToString("00");
     }
 
-    private void RefreshTelemetry(bool powered)
+    private void RefreshBanner(bool powered)
     {
-        if (coilgun == null) coilgun = aircraft.GetComponent<Hx42CoilgunController>();
+        Missile missile = NearestInbound(out float range);
+        float jam = Jam();
+        bool outL = propulsion != null && propulsion.EngineHealth01(0) <= 0f;
+        bool outR = propulsion != null && propulsion.EngineHealth01(1) <= 0f;
+        bool strakes = systems != null && systems.StrakeClamp.Severe;
+        bool hurt = strakes || (cockpitPart != null && cockpitPart.hitPoints < 60f);
 
-        // 1) Center Synoptic: HERBST 95° / DBD-AFC // 12.5G / FBW 44° // 12.5G, Mach, AoA, Ventral Fin, Louvers, RCS, Strake, EW & SHiELD 150KW
-        if (propulsion != null)
+        Banner state = !powered ? Banner.Standby
+            : missile != null ? Banner.Missile
+            : jam >= Hx42Domain.EwDegradedThreshold ? Banner.Jammed
+            : propulsion != null && propulsion.HerbstActive ? Banner.PostStall
+            : outL || outR ? Banner.EngineOut
+            : hurt ? Banner.Damaged
+            : Banner.Clear;
+
+        string word, big, small;
+        switch (state)
         {
-            string hTag = propulsion.HerbstActive
-                ? "HERBST 95°"
-                : propulsion.PlasmaAfc01 >= 0.45f
-                    ? "DBD-AFC // 12.5G"
-                    : "FBW 44° // 12.5G";
-            if (!string.Equals(prevHerbstTag, hTag, StringComparison.Ordinal))
-            {
-                prevHerbstTag = hTag;
-                if (herbstPillText != null) herbstPillText.text = hTag;
-                if (herbstPillBg != null) herbstPillBg.color = propulsion.HerbstActive ? palette.Caution : palette.Primary;
-            }
-            SetCached(machVal, ref prevMachTag, propulsion.Mach.ToString("0.00"));
-            SetCached(aoaVal, ref prevAoaTag, Mathf.RoundToInt(propulsion.AoADeg) + "°");
-            string fTag = propulsion.VentralFinDeployed01 > 0.85f ? "VERT" : "FOLD";
-            SetCached(finVal, ref prevFinTag, fTag);
+            case Banner.Missile:
+                Vector3 at = aircraft.transform.InverseTransformPoint(missile.transform.position);
+                word = "MISSILE";
+                big = UnitConverter.DistanceReading(range);
+                small = Hx42LinkDomain.ClockHour(at.x, at.z) + " O'CLOCK";
+                break;
+            case Banner.Jammed:
+                word = "JAMMED";
+                big = Mathf.RoundToInt(jam * 100f) + "%";
+                small = "SENSOR NOISE";
+                break;
+            case Banner.PostStall:
+                word = "POST-STALL";
+                big = Mathf.RoundToInt(propulsion.AoADeg) + "\u00B0";
+                small = "ANGLE OF ATTACK";
+                break;
+            case Banner.EngineOut:
+                word = "ENGINE OUT";
+                big = outL && outR ? "BOTH" : outL ? "LEFT" : "RIGHT";
+                small = "";
+                break;
+            case Banner.Damaged:
+                word = "DAMAGE";
+                big = cockpitPart != null ? Mathf.RoundToInt(cockpitPart.hitPoints) + "%" : "";
+                small = strakes ? "STRAKES" : "COCKPIT";
+                break;
+            case Banner.Clear:
+                word = "CLEAR";
+                big = Clock();
+                small = "NO MISSILES";
+                break;
+            default:
+                word = "STANDBY";
+                big = Clock();
+                small = "";
+                break;
         }
 
-        if (systems != null)
+        if (state != shownBanner)
         {
-            string bTag = weaponState != null && weaponState.ExternalPylonsLoaded
-                ? "BEAST EXT"
-                : weaponState != null && weaponState.AnyBayOpen
-                    ? "BAYS OPEN"
-                    : "VLO CLEAN";
-            if (!string.Equals(prevBayTag, bTag, StringComparison.Ordinal))
-            {
-                prevBayTag = bTag;
-                if (bayPillText != null) bayPillText.text = bTag;
-                if (bayPillBg != null) bayPillBg.color = bTag == "VLO CLEAN" ? palette.Ready : palette.Caution;
-            }
-            SetCached(rcsVal, ref prevRcsTag, systems.LiveRcs.ToString("0.0000"));
-            string stTag = systems.StrakeClamp.Severe ? "SEVERE" : systems.StrakeClamp.Clamped ? "CLAMPED" : "NOMINAL";
-            SetCached(strakeVal, ref prevStrakeTag, stTag);
-            if (strakeVal != null) strakeVal.color = systems.StrakeClamp.Severe ? palette.Danger : systems.StrakeClamp.Clamped ? palette.Caution : palette.Ready;
-
-            int shPct = Mathf.Clamp(Mathf.RoundToInt(systems.ShieldCharge01 * 100f), 0, 100);
-            string ewTag = !powered
-                ? "PASSIVE EO"
-                : systems.FeedState == Hx42CoffinFeedState.OpticalFallback
-                    ? "OPT FALLBACK"
-                    : systems.FeedState == Hx42CoffinFeedState.Degraded
-                        ? "EW NOISE"
-                        : systems.ShieldFiring
-                            ? "HEL 150KW FIRE"
-                            : "SHIELD " + PercentCache[shPct];
-            SetCached(ewLinkVal, ref prevEwTag, ewTag);
-            if (ewLinkVal != null) ewLinkVal.color = !powered ? palette.Ink
-                : systems.FeedState == Hx42CoffinFeedState.OpticalFallback ? palette.Danger
-                : (systems.FeedState == Hx42CoffinFeedState.Degraded || systems.ShieldFiring) ? palette.Caution : palette.Ready;
-
-            AlertSeverity sev = !powered
-                ? AlertSeverity.Nominal
-                : systems.StrakeClamp.Severe || systems.FeedState == Hx42CoffinFeedState.OpticalFallback
-                    ? AlertSeverity.Danger
-                    : systems.FeedState == Hx42CoffinFeedState.Degraded || (propulsion != null && propulsion.HerbstActive)
-                        ? AlertSeverity.Caution
-                        : AlertSeverity.Nominal;
-            if (centerAlert != null) centerAlert.SetSeverity(sev);
-            if (centerShell != null)
-            {
-                string hdr = !powered ? "STBY // BATT" : (sev == AlertSeverity.Danger ? "WARN" : sev == AlertSeverity.Caution ? "CAUT" : "XVS LIVE");
-                centerShell.SetHeaderStatus(hdr, sev);
-            }
+            shownBanner = state;
+            bannerWord.text = word;
+            PaintBanner();
         }
+        SetCached(bannerBig, ref prevBig, big);
+        SetCached(bannerSmall, ref prevSmall, small);
 
-        int agl = Mathf.Max(0, Mathf.RoundToInt(aircraft.radarAlt));
-        if (agl != prevAgl)
-        {
-            prevAgl = agl;
-            if (aglVal != null) aglVal.text = agl.ToString();
-        }
+        centerAlert?.SetSeverity(state == Banner.Missile || state == Banner.EngineOut || strakes ? AlertSeverity.Danger
+            : state == Banner.Jammed || state == Banner.PostStall || state == Banner.Damaged ? AlertSeverity.Caution
+            : AlertSeverity.Nominal);
+    }
 
-        // 2) Left Propulsion & TVC Display
-        ControlInputs inp = aircraft.GetInputs();
-        float thr = inp != null ? Mathf.Clamp01(inp.throttle) : 0f;
-        int pctL = Mathf.Clamp(Mathf.RoundToInt(thr * 100f), 0, 100);
-        int pctR = pctL;
-        if (pctL != prevEngL) { prevEngL = pctL; if (engPctL != null) engPctL.text = PercentCache[pctL]; }
-        if (pctR != prevEngR) { prevEngR = pctR; if (engPctR != null) engPctR.text = PercentCache[pctR]; }
+    private void PaintBanner()
+    {
+        if (banner == null) return;
+        bool red = shownBanner == Banner.Missile || shownBanner == Banner.EngineOut || shownBanner == Banner.Damaged;
+        bool amber = shownBanner == Banner.Jammed || shownBanner == Banner.PostStall;
+        Color fill = red ? (bannerLit ? palette.Danger : Color.Lerp(palette.Danger, palette.Ground, 0.65f))
+            : amber ? palette.Caution : palette.Surface;
+        Color stroke = red ? palette.Danger : amber ? palette.Caution
+            : shownBanner == Banner.Clear ? palette.Primary : palette.Hairline;
+        banner.Paint(fill, stroke);
+        Color ink = amber ? palette.Ground : palette.Ink;
+        bannerWord.color = shownBanner == Banner.Clear ? palette.Ready : shownBanner == Banner.Standby ? palette.Muted : ink;
+        bannerBig.color = ink;
+        bannerSmall.color = shownBanner == Banner.Clear || shownBanner == Banner.Standby ? palette.Dim : ink;
+    }
 
-        if (propulsion != null)
-        {
-            string sTag = propulsion.StreamState.ModeLabel;
-            if (!string.Equals(prevStreamTag, sTag, StringComparison.Ordinal))
-            {
-                prevStreamTag = sTag;
-                if (streamPillText != null) streamPillText.text = sTag;
-                if (streamPillBg != null) streamPillBg.color = propulsion.AfterburnerActive ? palette.Caution : palette.Primary;
-            }
-            int tp = Mathf.RoundToInt(propulsion.TvcPitchDeg);
-            int ty = Mathf.RoundToInt(propulsion.TvcYawDeg);
-            SetCached(tvcVal, ref prevTvcTag, tp.ToString("+0;-0;0") + "/" + ty.ToString("+0;-0;0") + "°");
-        }
-
-        int fuelPct = Mathf.Clamp(Mathf.RoundToInt(aircraft.NetworkfuelLevel * 100f), 0, 100);
-        if (fuelPct != prevFuel)
-        {
-            prevFuel = fuelPct;
-            if (fuelVal != null) fuelVal.text = PercentCache[fuelPct];
-        }
-        string gTag = aircraft.gearState == LandingGear.GearState.LockedExtended ? "DOWN"
-            : aircraft.gearState == LandingGear.GearState.LockedRetracted ? "UP" : "TRANS";
-        SetCached(gearVal, ref prevGearTag, gTag);
-        if (gearVal != null) gearVal.color = gTag == "DOWN" ? palette.Ready : gTag == "UP" ? palette.Ink : palette.Caution;
-
-        // 3) Right SMS, Twin EM-42 35MM Guided Coilgun & EODAS 360° Display
-        int gunAmmo = 0;
-        int loadedInternal = 0;
-        if (aircraft.weaponStations != null)
-        {
-            for (int i = 0; i < aircraft.weaponStations.Count; i++)
-            {
-                WeaponStation ws = aircraft.weaponStations[i];
-                if (ws == null) continue;
-                if (ws.WeaponInfo != null && ws.WeaponInfo.gun)
-                    gunAmmo += ws.Ammo;
-                else if (ws.Ammo > 0)
-                    loadedInternal += ws.Ammo;
-            }
-        }
-        if (gunAmmo != prevCannon)
-        {
-            prevCannon = gunAmmo;
-            if (cannonVal != null) cannonVal.text = gunAmmo.ToString();
-        }
-
-        string coilMode = coilgun != null && !string.IsNullOrEmpty(coilgun.ActiveModeLabel)
-            ? coilgun.ActiveModeLabel
-            : "FLAK-PN";
-        int flakBursts = coilgun != null ? coilgun.FlakBursts : 0;
-        bool shutterOpen = coilgun != null && coilgun.ShutterOpen01 > 0.25f;
-        SetCached(gunHdrLabel, ref prevGunHdrTag, "EM-42 35MM // " + coilMode);
-        string coilCellText = flakBursts > 0 ? coilMode + " · " + flakBursts + "B" : coilMode;
-        SetCached(coilModeVal, ref prevCoilModeTag, coilCellText);
-        if (coilModeVal != null)
-            coilModeVal.color = coilMode == "STOWED" ? palette.Ink : palette.Primary;
-        if (rightShell != null && shutterOpen != lastCoilShutterActive)
-        {
-            lastCoilShutterActive = shutterOpen;
-            rightShell.SetSoftkey(1, RightSoftkeys[1], active: shutterOpen);
-        }
-
-        for (int i = 0; i < bayCellFills.Length; i++)
-        {
-            if (bayCellFills[i] == null) continue;
-            bayCellFills[i].color = i < loadedInternal ? palette.Ready : palette.Dim;
-        }
-        if (smsPillText != null && smsPillBg != null)
-        {
-            bool open = weaponState != null && weaponState.AnyBayOpen;
-            smsPillText.text = !powered ? "STANDBY" : open ? "BAY OPEN" : shutterOpen ? "EM-42 HOT" : (loadedInternal > 0 || gunAmmo > 0) ? "ARMED" : "WINCHESTER";
-            smsPillBg.color = !powered ? palette.Dim : (open || shutterOpen) ? palette.Caution : (loadedInternal > 0 || gunAmmo > 0) ? palette.Ready : palette.Danger;
-        }
-
+    private void RefreshFields()
+    {
         int flares = 0;
         if (aircraft.countermeasureManager != null && aircraft.countermeasureManager.countermeasureStations != null)
         {
@@ -2172,11 +1933,135 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour
             for (int i = 0; i < cms.Count; i++)
                 if (cms[i] != null) flares += cms[i].ammo;
         }
-        if (flares != prevFlares)
+        if (flares != prevFlares && flareVal != null)
         {
             prevFlares = flares;
-            if (flareVal != null) flareVal.text = flares.ToString();
+            flareVal.text = flares.ToString();
+            flareVal.color = flares == 0 ? palette.Danger : flares < 16 ? palette.Caution : palette.Ink;
         }
+
+        if (systems != null && shieldVal != null)
+        {
+            int shield = systems.ShieldFiring ? -1 : Mathf.Clamp(Mathf.RoundToInt(systems.ShieldCharge01 * 100f), 0, 100);
+            if (shield != prevShield)
+            {
+                prevShield = shield;
+                shieldVal.text = shield < 0 ? "FIRING" : PercentCache[shield];
+                shieldVal.color = shield < 0 ? palette.Caution : shield < 30 ? palette.Muted : palette.Ready;
+            }
+        }
+
+        string stealth = weaponState != null && weaponState.ExternalPylonsLoaded ? "EXPOSED"
+            : weaponState != null && weaponState.AnyBayOpen ? "BAYS OPEN" : "HIDDEN";
+        if (stealthVal != null && !string.Equals(prevStealth, stealth, StringComparison.Ordinal))
+        {
+            prevStealth = stealth;
+            stealthVal.text = stealth;
+            stealthVal.color = stealth == "HIDDEN" ? palette.Ready : palette.Caution;
+        }
+    }
+
+    private void RefreshEngines(bool powered)
+    {
+        if (modeText == null) return;
+        Hx42StreamMode mode = propulsion != null ? propulsion.StreamState.Mode : Hx42StreamMode.EcoThreeStream;
+        string label = !powered ? "ENGINES OFF" : EngineWord(mode);
+        if (!string.Equals(modeText.text, label, StringComparison.Ordinal))
+        {
+            modeText.text = label;
+            modeText.color = !powered ? palette.Muted : mode == Hx42StreamMode.ReheatAfterburner ? palette.Caution : palette.Primary;
+        }
+
+        int pct = Mathf.Clamp(Mathf.RoundToInt(Throttle(powered) * 100f), 0, 100);
+        for (int i = 0; i < 2; i++)
+        {
+            engineHealth[i] = propulsion != null ? propulsion.EngineHealth01(i) : 1f;
+            // -1 reads OUT, and a damaged engine shows its figure in amber (offset by 1000 so a change repaints it).
+            int shown = engineHealth[i] <= 0f ? -1 : engineHealth[i] < 0.6f ? pct + 1000 : pct;
+            if (shown == (i == 0 ? prevEngL : prevEngR)) continue;
+            if (i == 0) prevEngL = shown; else prevEngR = shown;
+            engineVals[i].text = shown < 0 ? "OUT" : PercentCache[pct];
+            engineVals[i].color = shown < 0 ? palette.Danger : shown >= 1000 ? palette.Caution : palette.Ink;
+        }
+
+        int fuel = Mathf.Clamp(Mathf.RoundToInt(aircraft.NetworkfuelLevel * 100f), 0, 100);
+        if (fuel != prevFuel && fuelVal != null)
+        {
+            prevFuel = fuel;
+            fuelVal.text = PercentCache[fuel];
+            fuelVal.color = fuel < 10 ? palette.Danger : fuel < 25 ? palette.Caution : palette.Ink;
+        }
+
+        bool engineGone = engineHealth[0] <= 0f || engineHealth[1] <= 0f;
+        leftAlert?.SetSeverity(!powered ? AlertSeverity.Nominal
+            : engineGone || fuel < 10 ? AlertSeverity.Danger
+            : fuel < 25 ? AlertSeverity.Caution : AlertSeverity.Nominal);
+    }
+
+    // One row per kind of store, in hardpoint order, the gun last; the selected one is lit.
+    private void RefreshStores()
+    {
+        if (rows[0] == null) return;
+        int count = 0, rounds = 0;
+        bool gun = false, gunChosen = false;
+        WeaponStation chosen = aircraft.weaponManager != null ? aircraft.weaponManager.currentWeaponStation : null;
+        var stations = aircraft.weaponStations;
+        for (int i = 0; stations != null && i < stations.Count; i++)
+        {
+            WeaponStation ws = stations[i];
+            if (ws == null || ws.WeaponInfo == null) continue;
+            WeaponInfo info = ws.WeaponInfo;
+            if (info.gun)
+            {
+                gun = true;
+                rounds += ws.Ammo;
+                gunChosen |= ws == chosen;
+                continue;
+            }
+            string name = string.IsNullOrEmpty(info.shortName) ? info.weaponName : info.shortName;
+            int at = 0;
+            while (at < count && storeName[at] != name) at++;
+            if (at == count)
+            {
+                if (count == MaxRows - 1) continue;
+                storeName[count] = name;
+                storeAmmo[count] = 0;
+                storeChosen[count] = false;
+                count++;
+            }
+            storeAmmo[at] += ws.Ammo;
+            storeChosen[at] |= ws == chosen;
+        }
+        if (gun)
+        {
+            storeName[count] = "GUN";
+            storeAmmo[count] = rounds;
+            storeChosen[count] = gunChosen;
+            count++;
+        }
+
+        if (count != shownRows) LayoutRows(count);
+        int total = 0;
+        for (int i = 0; i < count; i++)
+        {
+            total += storeAmmo[i];
+            bool lit = storeChosen[i];
+            if (!string.Equals(rowNames[i].text, storeName[i], StringComparison.Ordinal))
+            {
+                rowNames[i].text = storeName[i];
+                shownAmmo[i] = int.MinValue;
+            }
+            // Lit rows carry dark lettering, so the selection is part of what is cached.
+            int shown = lit ? storeAmmo[i] + 100000 : storeAmmo[i];
+            if (shown == shownAmmo[i]) continue;
+            shownAmmo[i] = shown;
+            rowCounts[i].text = storeAmmo[i].ToString();
+            rowFills[i].enabled = lit;
+            Color ink = lit ? palette.Ground : storeAmmo[i] == 0 ? palette.Muted : palette.Ink;
+            rowNames[i].color = ink;
+            rowCounts[i].color = ink;
+        }
+        rightAlert?.SetSeverity(count > 0 && total == 0 ? AlertSeverity.Caution : AlertSeverity.Nominal);
     }
 
     private static void SetCached(TextMeshProUGUI label, ref string cache, string value)
@@ -2470,7 +2355,7 @@ internal static class Hx42StatusDisplay
 
 /// <summary>
 /// Sleek zero-alloc 360° × 270° COFFIN spatial synthetic-vision HUD &amp; EODAS dome overlay (`!Application.isBatchMode` only):
-///  - Faceted cyan-obsidian dome frame &amp; Block IV telemetry strip (WS-24C, TVC, `HERBST 95°` / `FBW 44° // 12.5G`, `EM-42`, SHiELD, VLO RCS, XVS-8K)
+///  - One status line at the bottom in plain words: engine mode, gun, laser shield, stealth, post-stall turn, damage, jamming
 ///  - 360° Synthetic-Vision Pitch/Horizon &amp; Nadir (`-90°`) Look-Down Indicator projecting world-locked elevation rungs and floor gaze telemetry
 ///  - Pooled 360° EODAS 3D spatial target lock boxes (on-screen across all 360° × 270° sightlines) + off-screen peripheral threat chevrons
 ///  - EW jamming scanline interference &amp; OPTICAL FALLBACK alert banner when hit by EW-25 / CBU-94 Blackout
@@ -2772,9 +2657,10 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
         gazeGo.SetActive(false);
 
         // At the bottom edge: the top left belongs to the message and kill feed, which runs into a centred strip.
-        Image strip = AddBar(hudRootRt, "TelemetryStrip", new Vector2(0.5f, 0.045f), new Vector2(0.5f, 0.045f), Vector2.zero, new Vector2(1120f, 28f), StripBg);
+        Image strip = AddBar(hudRootRt, "TelemetryStrip", new Vector2(0.5f, 0.045f), new Vector2(0.5f, 0.045f), Vector2.zero, new Vector2(1120f, 34f), StripBg);
         AddBar(strip.rectTransform, "TelemetryBotRule", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(1120f, 1.5f), CyanAccent);
-        telemetryLabel = CreateLabel(font, "TelemetryText", strip.rectTransform, Vector2.zero, new Vector2(1090f, 24f), 13.0f, CyanAccent, TextAlignmentOptions.Center);
+        TMP_FontAsset condensed = AvType.Face(AvFace.CondStrong);
+        telemetryLabel = CreateLabel(condensed != null ? condensed : font, "TelemetryText", strip.rectTransform, Vector2.zero, new Vector2(1090f, 30f), 19f, CyanAccent, TextAlignmentOptions.Center);
 
         jamBars = new Image[JamBarCount];
         for (int i = 0; i < JamBarCount; i++)
@@ -2991,61 +2877,56 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
         }
     }
 
+    /// <summary>The gun and what its shells will do: burst in the air, punch armour, or ride the beam.</summary>
+    private static string GunName(Hx42CoilgunController coil)
+    {
+        switch (coil != null ? coil.ActiveModeLabel : null)
+        {
+            case "FLAK-PN": return "GUN AIRBURST";
+            case "AP-EM": return "GUN ARMOUR";
+            case "BEAM-PN": return "GUN GUIDED";
+            default: return "GUN";
+        }
+    }
+
+    /// <summary>The one line the mod writes on the HUD: what matters while looking outside, in words a player knows.</summary>
     private void UpdateTelemetryStrip(float jam)
     {
         if (telemetryLabel == null || boundProp == null) return;
-        string mode = boundProp.StreamState.ModeLabel;
-        int tp = Mathf.RoundToInt(boundProp.TvcPitchDeg);
-        int ty = Mathf.RoundToInt(boundProp.TvcYawDeg);
-        string herbst = boundProp.HerbstActive ? "HERBST 95°" : "FBW 44° // 12.5G";
 
-        int gunAmmo = 0;
+        int rounds = 0;
         if (boundAircraft != null && boundAircraft.weaponStations != null)
         {
             for (int i = 0; i < boundAircraft.weaponStations.Count; i++)
             {
                 WeaponStation ws = boundAircraft.weaponStations[i];
                 if (ws != null && ws.WeaponInfo != null && ws.WeaponInfo.gun)
-                    gunAmmo += ws.Ammo;
+                    rounds += ws.Ammo;
             }
         }
-        string coilMode = boundCoilgun != null && !string.IsNullOrEmpty(boundCoilgun.ActiveModeLabel)
-            ? boundCoilgun.ActiveModeLabel
-            : "FLAK-PN";
-        int flakBursts = boundCoilgun != null ? boundCoilgun.FlakBursts : 0;
-        string gunTag = flakBursts > 0
-            ? "EM-42 " + coilMode + " " + gunAmmo + " [" + flakBursts + "B]"
-            : "EM-42 " + coilMode + " " + gunAmmo;
 
-        string shieldTag = boundSystems != null && boundSystems.ShieldFiring
-            ? "SHiELD FIRE"
-            : "SHiELD " + Mathf.RoundToInt((boundSystems != null ? boundSystems.ShieldCharge01 : 1f) * 100f) + "%";
-        float rcs = boundSystems != null ? boundSystems.LiveRcs : Hx42Domain.RcsClean;
-        string bay = boundWeapons != null && boundWeapons.ExternalPylonsLoaded
-            ? "EXT"
-            : boundWeapons != null && boundWeapons.AnyBayOpen
-                ? "OPEN"
-                : "CLN";
-        string ew = jam >= Hx42Domain.EwOpticalFallbackThreshold
-            ? "OPT-FALLBACK"
-            : jam >= Hx42Domain.EwDegradedThreshold
-                ? "EW-NOISE"
-                : "XVS-8K OK";
+        string shield = boundSystems != null && boundSystems.ShieldFiring
+            ? "FIRING"
+            : Mathf.RoundToInt((boundSystems != null ? boundSystems.ShieldCharge01 : 1f) * 100f) + "%";
+        string stealth = boundWeapons != null && boundWeapons.ExternalPylonsLoaded ? "EXPOSED"
+            : boundWeapons != null && boundWeapons.AnyBayOpen ? "BAYS OPEN" : "HIDDEN";
+        bool strakes = boundSystems != null && boundSystems.StrakeClamp.Severe;
 
-        string text = "COFFIN XVS-8K  |  WS-24C " + mode +
-                      "  |  TVC " + tp.ToString("+0;-0;0") + "/" + ty.ToString("+0;-0;0") + "°" +
-                      "  |  " + herbst +
-                      "  |  " + gunTag +
-                      "  |  " + shieldTag +
-                      "  |  RCS " + rcs.ToString("0.0000") + " " + bay +
-                      "  |  " + ew;
+        string text = Hx42AvionicsDisplay.EngineWord(boundProp.StreamState.Mode) +
+                      "   |   " + GunName(boundCoilgun) + " " + rounds +
+                      "   |   LASER SHIELD " + shield +
+                      "   |   STEALTH " + stealth +
+                      (boundProp.HerbstActive ? "   |   POST-STALL TURN" : "") +
+                      (strakes ? "   |   STRAKE DAMAGE" : "") +
+                      (jam >= Hx42Domain.EwOpticalFallbackThreshold ? "   |   SCREENS ON BACKUP OPTICS"
+                          : jam >= Hx42Domain.EwDegradedThreshold ? "   |   SCREENS JAMMED" : "");
 
         if (!string.Equals(lastTelemetryText, text, StringComparison.Ordinal))
         {
             lastTelemetryText = text;
             telemetryLabel.text = text;
         }
-        telemetryLabel.color = boundSystems != null && boundSystems.StrakeClamp.Severe
+        telemetryLabel.color = strakes
             ? RubyThreat
             : boundProp.HerbstActive || jam >= Hx42Domain.EwDegradedThreshold
                 ? AmberThreat
@@ -3062,8 +2943,8 @@ internal sealed class Hx42CoffinHudOverlay : MonoBehaviour, ISceneService
             {
                 bool fallback = jam >= Hx42Domain.EwOpticalFallbackThreshold;
                 string txt = fallback
-                    ? "XVS-8K EW SATURATION — OPTICAL FALLBACK (" + Mathf.RoundToInt(jam * 100f) + "%)"
-                    : "XVS-8K EW INTERFERENCE DETECTED (" + Mathf.RoundToInt(jam * 100f) + "%)";
+                    ? "SCREENS SATURATED: BACKUP OPTICS (" + Mathf.RoundToInt(jam * 100f) + "%)"
+                    : "SCREENS JAMMED (" + Mathf.RoundToInt(jam * 100f) + "%)";
                 if (!string.Equals(lastJamText, txt, StringComparison.Ordinal))
                 {
                     lastJamText = txt;

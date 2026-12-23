@@ -620,6 +620,7 @@ internal sealed class Hx42CoilgunController : MonoBehaviour
     private const float PostFireHoldSec = 1.15f;
     private const float TargetScanIntervalSec = 0.07f;
     private const float MuzzleArcDurationSec = 0.052f;
+    private const float MuzzleRingDurationSec = 0.12f;
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Gun gun;
@@ -659,6 +660,14 @@ internal sealed class Hx42CoilgunController : MonoBehaviour
     private Mesh ownedArcMesh;
     private Material ownedArcMaterial;
     private MaterialPropertyBlock arcBlock;
+    private GameObject ringObjL;
+    private GameObject ringObjR;
+    private Renderer ringRenL;
+    private Renderer ringRenR;
+    private float ringTimerL;
+    private float ringTimerR;
+    private Mesh ownedRingMesh;
+    private Material ownedRingMaterial;
 
     public int ShotsFired { get; private set; }
     public int SteeredTicks { get; private set; }
@@ -759,6 +768,8 @@ internal sealed class Hx42CoilgunController : MonoBehaviour
             Hx42CoilgunGuidance.UnregisterController(aircraft, this);
         SetArcVisible(arcRenL, arcLightL, false, 0f);
         SetArcVisible(arcRenR, arcLightR, false, 0f);
+        if (ringRenL != null) ringRenL.enabled = false;
+        if (ringRenR != null) ringRenR.enabled = false;
     }
 
     private void OnDestroy()
@@ -769,12 +780,17 @@ internal sealed class Hx42CoilgunController : MonoBehaviour
         if (arcObjR != null) { Destroy(arcObjR); arcObjR = null; }
         if (ownedArcMesh != null) { Destroy(ownedArcMesh); ownedArcMesh = null; }
         if (ownedArcMaterial != null) { Destroy(ownedArcMaterial); ownedArcMaterial = null; }
+        if (ringObjL != null) { Destroy(ringObjL); ringObjL = null; }
+        if (ringObjR != null) { Destroy(ringObjR); ringObjR = null; }
+        if (ownedRingMesh != null) { Destroy(ownedRingMesh); ownedRingMesh = null; }
+        if (ownedRingMaterial != null) { Destroy(ownedRingMaterial); ownedRingMaterial = null; }
     }
 
     private void Update()
     {
-        if (aircraft == null || aircraft.disabled) return;
         float dt = Time.deltaTime;
+        UpdateMuzzleArcs(dt);   // first: a flash lit as the airframe is lost still has to go out
+        if (aircraft == null || aircraft.disabled) return;
         CalibrateDoorsIfNeeded();
         EnsureGunStation();
 
@@ -808,7 +824,6 @@ internal sealed class Hx42CoilgunController : MonoBehaviour
         shutterOpen01 = Mathf.MoveTowards(shutterOpen01, wantOpen ? 1f : 0f, rate * dt);
         ApplyShutterTransforms();
         UpdateModeLabel(wantOpen);
-        UpdateMuzzleArcs(dt);
     }
 
     private void FixedUpdate()
@@ -854,15 +869,10 @@ internal sealed class Hx42CoilgunController : MonoBehaviour
     {
         ShotsFired++;
         holdOpenTimer = Mathf.Max(holdOpenTimer, PostFireHoldSec);
-        if (muzzle != null && muzzle == muzzleR)
-            arcTimerR = MuzzleArcDurationSec;
-        else if (muzzle != null && muzzle == muzzleL)
-            arcTimerL = MuzzleArcDurationSec;
-        else
-        {
-            arcTimerL = MuzzleArcDurationSec;
-            arcTimerR = MuzzleArcDurationSec;
-        }
+        bool right = muzzle != null && muzzle == muzzleR;
+        bool left = muzzle != null && muzzle == muzzleL;
+        if (!left) { arcTimerR = MuzzleArcDurationSec; ringTimerR = MuzzleRingDurationSec; }
+        if (!right) { arcTimerL = MuzzleArcDurationSec; ringTimerL = MuzzleRingDurationSec; }
     }
 
     internal void RecordSteeredTick(Hx42CoilgunGuidanceMode mode)
@@ -1066,6 +1076,46 @@ internal sealed class Hx42CoilgunController : MonoBehaviour
 
         if (muzzleL != null) CreateSingleMuzzleArc(muzzleL, "HX42_CoilgunArc_L", out arcObjL, out arcRenL, out arcLightL);
         if (muzzleR != null) CreateSingleMuzzleArc(muzzleR, "HX42_CoilgunArc_R", out arcObjR, out arcRenR, out arcLightR);
+
+        // the ring a linear-induction shot throws: one camera-facing quad per muzzle, spreading as it fades
+        ownedRingMesh = Hx42CoilgunGuidance.CreateQuadMesh("HX42_MuzzleRingMesh");
+        ownedRingMaterial = Hx42CoilgunGuidance.CreateUnlitVfxMaterial("HX42_MuzzleRingMat", additive: true,
+            Hx42CoilgunGuidance.EnsureArcRingTexture());
+        if (ownedRingMaterial == null) return;
+        if (muzzleL != null) CreateMuzzleRing(muzzleL, "HX42_CoilgunRing_L", out ringObjL, out ringRenL);
+        if (muzzleR != null) CreateMuzzleRing(muzzleR, "HX42_CoilgunRing_R", out ringObjR, out ringRenR);
+    }
+
+    private void CreateMuzzleRing(Transform muzzle, string name, out GameObject host, out Renderer ren)
+    {
+        host = new GameObject(name) { layer = muzzle.gameObject.layer };
+        host.transform.SetParent(muzzle, false);
+        host.transform.localPosition = new Vector3(0f, 0f, 0.55f);
+        host.AddComponent<MeshFilter>().sharedMesh = ownedRingMesh;
+        MeshRenderer mr = host.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = ownedRingMaterial;
+        mr.shadowCastingMode = ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+        mr.enabled = false;
+        ren = mr;
+    }
+
+    private void UpdateMuzzleRing(GameObject host, Renderer ren, ref float timer, float dt)
+    {
+        if (timer <= 0f || host == null || ren == null) return;
+        timer = Mathf.Max(0f, timer - dt);
+        float left = timer / MuzzleRingDurationSec;
+        Camera cam = Camera.main;
+        ren.enabled = timer > 0f && cam != null;
+        if (!ren.enabled || arcBlock == null) return;
+        // faces the camera; a fresh roll every frame makes the arcs crackle
+        host.transform.rotation = cam.transform.rotation * Quaternion.Euler(0f, 0f, UnityEngine.Random.value * 360f);
+        float size = Mathf.Lerp(2.1f, 0.5f, left);
+        host.transform.localScale = new Vector3(size, size, size);
+        Color c = new Color(0.9f * left, 2.0f * left, 3.4f * left, left);
+        arcBlock.SetColor(ShaderIds.BaseColor, c);
+        arcBlock.SetColor(ShaderIds.Color, c);
+        ren.SetPropertyBlock(arcBlock);
     }
 
     private void CreateSingleMuzzleArc(Transform muzzle, string name, out GameObject host, out Renderer ren, out Light ptLight)
@@ -1093,6 +1143,8 @@ internal sealed class Hx42CoilgunController : MonoBehaviour
 
     private void UpdateMuzzleArcs(float dt)
     {
+        UpdateMuzzleRing(ringObjL, ringRenL, ref ringTimerL, dt);
+        UpdateMuzzleRing(ringObjR, ringRenR, ref ringTimerR, dt);
         if (arcTimerL > 0f)
         {
             arcTimerL = Mathf.Max(0f, arcTimerL - dt);
@@ -1167,6 +1219,7 @@ internal static class Hx42CoilgunGuidance
     private static GameObject flakPoolHost;
     private static Hx42FlakPoolRunner flakRunner;
     private static Texture2D sharedSoftRadialTex;
+    private static Texture2D sharedArcRingTex;
     private static Mesh sharedFlashMesh;
     private static Mesh sharedSmokeCloudMesh;
     private static Material sharedFlashMat;
@@ -1306,6 +1359,7 @@ internal static class Hx42CoilgunGuidance
         if (sharedFlashMat != null) { Object.Destroy(sharedFlashMat); sharedFlashMat = null; }
         sharedSmokeMat = null;
         if (sharedSoftRadialTex != null) { Object.Destroy(sharedSoftRadialTex); sharedSoftRadialTex = null; }
+        if (sharedArcRingTex != null) { Object.Destroy(sharedArcRingTex); sharedArcRingTex = null; }
     }
 
     private static void EnsureFlakPool()
@@ -1327,14 +1381,14 @@ internal static class Hx42CoilgunGuidance
         flakRunner.Initialize(FlakPoolSize, sharedFlashMesh, sharedSmokeCloudMesh, sharedFlashMat, sharedSmokeMat);
     }
 
-    internal static Material CreateUnlitVfxMaterial(string name, bool additive)
+    internal static Material CreateUnlitVfxMaterial(string name, bool additive, Texture2D texture = null)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
         if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
         if (shader == null) shader = Shader.Find("Sprites/Default");
         if (shader == null) return null;
 
-        Texture2D radial = EnsureSoftRadialTexture();
+        Texture2D radial = texture != null ? texture : EnsureSoftRadialTexture();
         var m = new Material(shader) { name = name };
         m.SetOverrideTag("RenderType", "Transparent");
         m.renderQueue = (int)RenderQueue.Transparent + (additive ? 15 : 5);
@@ -1387,6 +1441,59 @@ internal static class Hx42CoilgunGuidance
         tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
         sharedSoftRadialTex = tex;
         return tex;
+    }
+
+    // A ragged ring with seven jagged spokes and a hot centre: the discharge off a linear-induction muzzle.
+    internal static Texture2D EnsureArcRingTexture()
+    {
+        if (sharedArcRingTex != null) return sharedArcRingTex;
+        const int size = 128;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+        {
+            name = "HX42_ArcRing",
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+        };
+        var pixels = new Color32[size * size];
+        float half = (size - 1) * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            float dy = (y - half) / half;
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x - half) / half;
+                float r = Mathf.Sqrt(dx * dx + dy * dy), th = Mathf.Atan2(dy, dx);
+                float a = Gauss((r - 0.76f - 0.04f * Mathf.Sin(th * 11f + 1.7f) - 0.02f * Mathf.Sin(th * 23f)) / 0.045f);
+                float fade = Mathf.Clamp01((0.95f - r) / 0.6f);
+                for (int k = 0; k < 7; k++)
+                {
+                    float spoke = k * Mathf.PI * 2f / 7f + 0.35f * Mathf.Sin(k * 12.9f);
+                    float jitter = 0.2f * Mathf.Sin(r * 19f + k * 4.1f) + 0.1f * Mathf.Sin(r * 47f + k);
+                    float off = Mathf.DeltaAngle(0f, (th - spoke - jitter) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+                    a += 0.9f * Gauss(off * r / 0.022f) * fade;
+                }
+                a += 0.55f * Gauss(r / 0.16f);
+                byte alpha = r < 1f ? (byte)Mathf.RoundToInt(Mathf.Clamp01(a) * 255f) : (byte)0;
+                pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+        sharedArcRingTex = tex;
+        return tex;
+    }
+
+    private static float Gauss(float x) => Mathf.Exp(-x * x);
+
+    internal static Mesh CreateQuadMesh(string name)
+    {
+        var mesh = new Mesh { name = name };
+        mesh.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) };
+        mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
+        mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+        mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     internal static Mesh CreateCrossedStarQuadMesh(string name, float radius, float axialLength)
