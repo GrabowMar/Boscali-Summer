@@ -211,7 +211,7 @@ namespace BoscaliSummer.Core.Game
                 int units = aircraft.Count + vehicles.Count + ships.Count;
                 message = "Battle saved: " + units + " units, " + dead.Count + " map buildings down.";
                 Plugin.Logger?.LogInfo("[Saves] " + path + ": " + units + " units (" + added + " raised in play), " + dead.Count +
-                    " map units down, " + worn.Count + " damaged or spent, " + modules.Count + " module states, " + clock.ElapsedMilliseconds +
+                    " map units down, " + worn.Count + " damaged, spent or under orders, " + modules.Count + " module states, " + clock.ElapsedMilliseconds +
                     " ms (" + (clock.ElapsedMilliseconds - built) + " ms writing).");
                 return true;
             }
@@ -304,14 +304,16 @@ namespace BoscaliSummer.Core.Game
                 saved["fuel"] = plane.GetFuelLevel();
                 saved["startingSpeed"] = plane.rb != null ? plane.rb.linearVelocity.magnitude : 0f;
             }
+            if (unit is GroundVehicle vehicle) saved["holdPosition"] = vehicle.GetHoldPosition();
         }
 
         // Rounds a weapon still holds, or -1 for kinds a save does not carry (cargo, troops, sling loads).
         internal static int Left(Weapon weapon) =>
             weapon is MountedMissile ? weapon.GetAmmoLoaded() : weapon is Gun || weapon is MissileLauncher ? weapon.GetAmmoTotal() : -1;
 
-        /// <summary>What a mission file cannot say about a unit: parts below full health ("hp", by part index) and, when any weapon
-        /// is below its full load, every station's rounds ("ammo", by station then weapon). Null for a whole unit.</summary>
+        /// <summary>What a mission file cannot say about a unit: parts below full health ("hp", by part index), when any weapon
+        /// is below its full load every station's rounds ("ammo", by station then weapon), and where a ground vehicle was driving
+        /// ("to", "byPlayer"). Null for a whole unit with nothing to do.</summary>
         private static JObject Status(Unit unit)
         {
             JObject status = null, hp = null;
@@ -319,6 +321,13 @@ namespace BoscaliSummer.Core.Game
                 if (!unit.damageables[i].Removed && unit.damageables[i].Damageable is UnitPart part && part != null && part.hitPoints < 99.5f)
                     (hp = hp ?? new JObject())[i.ToString()] = Mathf.Round(part.hitPoints * 10f) / 10f;
             if (hp != null) status = new JObject { ["hp"] = hp };
+            // A loaded vehicle only knows its mission waypoints: an order given in play (war, AI or player) would be forgotten.
+            if (unit is GroundVehicle vehicle && !vehicle.GetHoldPosition() &&
+                FastMath.OutOfRange(vehicle.GlobalPosition(), vehicle.GetDestination(), 100f))
+            {
+                (status = status ?? new JObject())["to"] = JToken.FromObject(vehicle.GetDestination(), Json);
+                if (vehicle.UnitCommand.GetCommandCached().FromPlayer) status["byPlayer"] = true;
+            }
 
             List<WeaponStation> stations = unit.weaponStations;
             bool spent = false;
@@ -338,7 +347,8 @@ namespace BoscaliSummer.Core.Game
             return status;
         }
 
-        /// <summary>Wears a freshly spawned unit down to what the save recorded. False when the unit is not on the field (yet).</summary>
+        /// <summary>Gives a freshly spawned unit the damage, ammunition and order the save recorded. False when it is not on the
+        /// field (yet).</summary>
         private static bool Wear(string name, JObject status)
         {
             if (!UnitRegistry.TryGetUnit(name, out Unit unit) || unit == null || unit.disabled) return false;
@@ -394,6 +404,8 @@ namespace BoscaliSummer.Core.Game
                     station.AccountAmmo();
                     station.Updated();
                 }
+            if (status["to"] is JToken to && unit is GroundVehicle vehicle)
+                vehicle.UnitCommand.SetDestination(to.ToObject<GlobalPosition>(Json), playerCommand: status["byPlayer"] != null);
             return true;
         }
 
@@ -574,7 +586,7 @@ namespace BoscaliSummer.Core.Game
                         try { part.Value.Restore(token); restored++; }
                         catch (Exception error) { PatchGuard.Report("BattleSaves.Restore." + part.Key, error); }
                     }
-                Plugin.Logger?.LogInfo("[Saves] Restored " + key + ": " + down + " map units taken down, " + worn + " units worn, " +
+                Plugin.Logger?.LogInfo("[Saves] Restored " + key + ": " + down + " map units taken down, " + worn + " units given back their state, " +
                     restored + " module states.");
 
                 if (pilot == null) return;
