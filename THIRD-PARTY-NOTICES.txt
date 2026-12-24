@@ -1,7 +1,7 @@
 BOSCALI SUMMER - THIRD-PARTY NOTICES
 ==================================
-Boscali Summer's own code and assets are covered by the separate Boscali Summer
-Mod Licence (LICENSE), which does not apply to the items below. The notices
+Boscali Summer's own code and assets are licensed under CC BY 4.0 (see LICENSE
+and NOTICE), which does not apply to the items below. The notices
 below retain the copyright, licence texts and attribution supplied with its
 third-party components; those components keep their respective terms.
 
