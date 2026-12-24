@@ -142,11 +142,13 @@ Boscali Summer is an unofficial *Nuclear Option* mod by GrabowMar, built with [B
 
 AI tools assist with code, debugging, design, documentation, and some artwork. [Screenshot details](media/readme/provenance.json)
 
-Boscali Summer’s own code and assets are licensed under [CC BY 4.0](LICENSE). Reuse, change, and share them however you like, as long as you **give credit**. Please put it where people will see it: on your mod page and in a file you ship.
+Boscali Summer’s own code and assets are licensed under [CC BY-NC 4.0](LICENSE). Reuse, change, and share them in any **non-commercial** project, as long as you **give credit**. Please put the credit where people will see it: on your mod page and in a file you ship.
 
 Credit line to copy:
 
-> Uses *code / assets* from [Boscali Summer](https://github.com/GrabowMar/Boscali-Summer) by GrabowMar, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): *what you used*. Changes: *what you changed, or “none”*.
+> Uses *code / assets* from [Boscali Summer](https://github.com/GrabowMar/Boscali-Summer) by GrabowMar, licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): *what you used*. Changes: *what you changed, or “none”*.
+
+Videos and streams of the mod are welcome, monetised or not. For any other commercial use, [ask first](https://github.com/GrabowMar/Boscali-Summer/issues).
 
 The licence does not cover *Nuclear Option* itself or anything that belongs to Shockfront Studios; [their terms](https://store.steampowered.com/eula/2168680_eula_0) apply. See [NOTICE](NOTICE) for details.
 

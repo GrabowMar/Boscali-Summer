@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **New licence:** Boscali Summer's own code and assets are now under [CC BY 4.0](LICENSE) instead of MIT. Reuse them freely, but give visible credit; the [notice](NOTICE) has a line to copy. Earlier versions keep the licence they came with.
+- **New licence:** Boscali Summer's own code and assets are now under [CC BY-NC 4.0](LICENSE) instead of MIT. Reuse them for non-commercial projects, with visible credit; the [notice](NOTICE) has a line to copy. Earlier versions keep the licence they came with.
 - **Kaiju removed for now:** its third-party model no longer ships, so the kaiju is gone from the SPOOKTOBER page. The other encounters are unchanged.
 
 ## 0.3.0.1 — Nuclear Option 0.35 third test pre-release
