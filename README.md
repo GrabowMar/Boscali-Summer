@@ -146,14 +146,14 @@ Boscali Summer uses its own [mod licence](LICENSE). In short:
 
 | You want to… | |
 | --- | --- |
-| Play, stream, host, or share the untouched mod | **Yes**, with credit if you reshare it |
-| Use the code in your own project | **Yes**, with visible credit on your mod page and in a file you ship |
-| Use the models, textures, maps, sounds, or art | **[Ask first](https://github.com/GrabowMar/Boscali-Summer/issues)** |
+| Play, stream, host, or share the mod | **Yes**, with credit if you reshare it |
+| Reuse the code, models, textures, maps, sounds, or art | **Yes, with visible credit** on your mod page and in a file you ship |
+| Reuse anything without credit | **No** |
 | Pass it off as yours | **Never** |
 
 Credit line to copy:
 
-> Uses code from Boscali Summer by GrabowMar (https://github.com/GrabowMar/Boscali-Summer): *what you used*
+> Uses *code / assets* from Boscali Summer by GrabowMar (https://github.com/GrabowMar/Boscali-Summer): *what you used*
 
 Earlier versions keep the licence they were released under: GPL v3 for 0.2.6 through 0.2.10, and MIT for later versions before this change. Bundled third-party content retains its [original licences and credits](THIRD-PARTY-NOTICES.txt).
 
