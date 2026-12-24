@@ -833,7 +833,7 @@ internal static class MfdStrings
         public const string TeamScore = "Team score";
         public const string TheMfdPagesAndTheTacticalMap = "The MFD pages and the tactical map: relief map, threat scope, systems and the rail of screens behind the map.";
         public const string ThePilotSBodyAndSensesG = "The pilot's body and senses: G-LOC and grey-out, visor, heartbeat, cockpit voices and night lighting.";
-        public const string TheSeasonalEventAMenuOfHaunted = "The seasonal event, with a menu of haunted bosses on MISC, including the mountain-sized kaiju.";
+        public const string TheSeasonalEventAMenuOfHaunted = "The seasonal event, with a menu of haunted bosses on MISC.";
         public const string TheaterCommandAStrategicMapWithStriped = "A strategic map with striped front lines, offensive arrows and plans you draw yourself.";
         public const string TheaterCommandWarMap = "Theater command, war map";
         public const string ThisMissionUsesItsStandardBriefingAnd = "This mission uses its standard briefing and task list. No special gamemode is running.";

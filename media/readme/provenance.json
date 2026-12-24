@@ -4,8 +4,8 @@
   "game": "Nuclear Option 0.34.6",
   "mod": "Boscali Summer development builds",
   "tool": "nomodkit sim run",
-  "scope": "Scripted single-player captures. Aircraft, formation, equipment and effects are staged for photography. The campaign uses a sandbox copy of the prologue with a separate mission ID, campaign key and launch title. The four anomalies were captured separately.",
-  "layout": "Original 1920 × 1080 frames are shown in full, with captions outside the frame. Paired and four-frame layouts use 1280 × 720 per view. Published as WebP.",
+  "scope": "Scripted single-player captures. Aircraft, formation, equipment and effects are staged for photography. The campaign uses a sandbox copy of the prologue with a separate mission ID, campaign key and launch title. The three anomalies were captured separately.",
+  "layout": "Original 1920 × 1080 frames are shown in full, with captions outside the frame. Paired and four-frame layouts use 1280 × 720 per view. The three anomaly views are scaled down from that size. Published as WebP.",
   "builds": {
     "d34b211191dc": {
       "dll_sha256": "d34b211191dc147da0466630ffab26cf90b3db7cf409be63749175140a85ae27"
@@ -55,14 +55,9 @@
     {
       "file": "anomalies.webp",
       "width": 2568,
-      "height": 1636,
-      "sha256": "cc15e5252d0d3f880dd484981ac7f9e07f040d7454267155b8d89b3a3613f89b",
+      "height": 542,
+      "sha256": "ad123f09041a494d1d937b819f6223833fc81068bad5e6e00caf6f73e457223e",
       "frames": [
-        {
-          "run": "20261212-130026-793f-sim-readme-anomalies-hd",
-          "capture": "kaiju-1.png",
-          "build": "d34b211191dc"
-        },
         {
           "run": "20261212-130026-793f-sim-readme-anomalies-hd",
           "capture": "ace-2.png",

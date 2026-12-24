@@ -29,10 +29,10 @@ internal sealed class MissionModule : FeatureModule
         if (settings == null) return;
         // A switch: it decides at launch what is installed, so a host and a joiner that differ get the mismatch warning.
         spooktoberEnabledEntry ??= settings.Section("Spooktober").Switch("Enabled", true,
-            "Seasonal easter egg. Adds a SPOOKTOBER boss menu to the MISC screen with the kaiju, the fallen ace, Hell's Army and the Gigafly.");
+            "Seasonal easter egg. Adds a SPOOKTOBER boss menu to the MISC screen with the fallen ace, Hell's Army and the Gigafly.");
         // Host-owned: a joiner follows the host's value, so a pilot who turned it off still sees the host's kaiju.
         kaijuEnabledEntry ??= settings.Section("Kaiju").HostOnly("Enabled", true,
-            "Let the host summon a mountain-sized kaiju that every aircraft has to fight.");
+            "Let the host summon a mountain-sized kaiju that every aircraft has to fight. Does nothing in builds without the kaiju model.");
         aresEnabledEntry ??= settings.Section("Ares").Toggle("Enabled", true,
             "ARES game-master console on the MISC screen: spawn and manage units, god powers and cheats. " +
             "Host only. Applies at the next launch.");
@@ -279,7 +279,7 @@ internal sealed class MissionModule : FeatureModule
             ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= director.OnPeerAuthenticated);
         }
         ctx.OnTeardown(KaijuAssets.Release);
-        ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
+        if (KaijuAssets.Shipped) ctx.Logger.LogInfo("[Kaiju] Ready: the host summons it from MISC > SPOOKTOBER. It rises out of the ground or sea, marches on the nearest airbase, throws heat-seeking spikes, sweeps a lagging mouth beam and claws close aircraft. 21 glowing weak spots are lockable game units; breaking them takes attacks away, and enough of them expose the heart.");
 
         SpookStore.Init(cfg);
         ctx.OnTeardown(SpookStore.Reset);

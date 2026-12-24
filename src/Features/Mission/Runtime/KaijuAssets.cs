@@ -16,6 +16,8 @@ internal static class KaijuAssets
     private static ClientObjectManager registeredWith;
     private static NetworkIdentity[] nodeRegBuffer;
 
+    // The model is not shipped at the moment; the menu leaves the kaiju out until a pack carries it again.
+    public static bool Shipped => AssetStore.Has(Resource);
     public static GameObject Body => Load() ? body : null;
     public static GameObject Spike => Load() ? spike : null;
     public static GameObject Blister => Load() ? blister : null;
@@ -68,7 +70,7 @@ internal static class KaijuAssets
             AssetBundle bundle = AssetStore.Bundle(Resource, 256 * 1024 * 1024);
             if (bundle == null)
             {
-                Debug.LogWarning("[Kaiju] kaiju.bundle is not embedded; run nomodkit/mods/boscalisummer/tools/Compile-KaijuAssets.ps1");
+                Debug.LogWarning("[Kaiju] kaiju.bundle is not in the mounted asset packs; the kaiju stays off");
                 return false;
             }
             foreach (GameObject go in bundle.LoadAllAssets<GameObject>())

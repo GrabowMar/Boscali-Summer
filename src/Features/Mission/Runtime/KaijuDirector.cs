@@ -199,7 +199,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         if (!IsActive) return "Kaiju is switched off for this mission.";
         if (!GameAccess.IsServer() || !MissionManager.IsRunning) return "Host a running mission first.";
         if (SummonEye() == null) return "No aircraft or camera to summon in front of.";
-        if (KaijuAssets.Body == null) return "The kaiju art bundle is missing from this build.";
+        if (KaijuAssets.Body == null) return "The kaiju model does not ship with this build.";
         return KaijuAssets.Node == null ? "No game building to clone for weak spots." : null;
     }
 

@@ -1,21 +1,175 @@
-MIT License
+BOSCALI SUMMER MOD LICENCE
+Version 1.0
 
 Copyright (c) 2026 GrabowMar
+https://github.com/GrabowMar/Boscali-Summer
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+IN SHORT (a guide only; the numbered terms below are what counts)
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+  Play it, stream it, host it, share the untouched mod ... yes
+  Use the code in your own project ....................... yes, with visible credit
+  Use the models, textures, maps, sounds or art .......... ask first
+  Say or imply that you made it .......................... never
+
+
+1. WORDS USED HERE
+
+"Mod" means Boscali Summer: its Code and its Assets.
+
+"Code" means the source code, tests, build files and documentation text in
+this repository, and the same code in compiled form.
+
+"Assets" means everything else made for the Mod: models, textures, materials,
+animations, maps, missions, sounds, music, voices, pictures, icons, logos and
+screenshots, in any format, including everything inside the .bsa packs, asset
+bundles and the asset data attached to a released DLL.
+
+"Third-Party Material" means anything in the Mod that belongs to someone else,
+including the items listed in THIRD-PARTY-NOTICES.txt and everything owned by
+Shockfront Studios.
+
+"Project" means anything you share with others that contains or is based on
+part of the Mod.
+
+"Share" means to make available to anyone else, in any way.
+
+
+2. PLAYING AND SHARING THE MOD
+
+Anyone may, free of charge:
+
+  a. install, play and host the Mod, on private or public servers;
+  b. change the Mod, Assets included, for their own use, without sharing the
+     result;
+  c. make and publish videos, streams, screenshots and reviews of it, and earn
+     money from them;
+  d. Share complete, unmodified copies of a released version, alone or in a
+     modpack, if this licence stays with it, the Mod is credited as section 4
+     says, and nobody has to pay to get it;
+  e. make and Share add-ons, patches, missions and translations that work with
+     the Mod but do not contain its Assets;
+  f. keep a public fork of this repository, with its Assets in place, to
+     prepare contributions to the Mod. Releases built from a fork follow
+     sections 3 and 5.
+
+
+3. USING THE CODE
+
+You may use, copy, change and Share the Code, in whole or in part, in your own
+Project, if you:
+
+  a. give credit as section 4 says;
+  b. keep the copyright notices already in the files you use, and include a
+     copy of this licence with your Project;
+  c. say that you changed the Code, if you did; and
+  d. do not try to limit the rights this licence gives others to the original
+     Code.
+
+The rest of your Project may use any licence you like. You do not have to
+publish its source.
+
+Ideas, game mechanics, facts, and the names and calls needed to work with the
+Mod are free to use without credit.
+
+
+4. GIVING CREDIT
+
+Credit must be easy for an ordinary user of your Project to find, without
+opening an archive or reading source code. Put it in both of these places:
+
+  a. the main public description of your Project: its mod page, store page,
+     release post or README; and
+  b. a text file that ships with your Project, or its in-game credits.
+
+If your Project has no public description, (b) is enough.
+
+Credit must name the Mod and its author, link to it, and say what you used.
+This line is enough, with the last part filled in:
+
+    Uses code from Boscali Summer by GrabowMar
+    (https://github.com/GrabowMar/Boscali-Summer): <what you used>
+
+For Assets used with permission, write "assets" instead of "code", or "code
+and assets" for both.
+
+Credit must not suggest that GrabowMar made, supports or approves your Project.
+
+
+5. USING THE ASSETS
+
+All rights in the Assets are reserved. Apart from what section 2 allows, you
+need written permission from GrabowMar before you:
+
+  a. extract Assets and Share them, or put them in another mod, game or
+     Project;
+  b. Share changed Assets, or anything converted, traced, recoloured,
+     retextured or otherwise made from them;
+  c. Share a modified build of the Mod that contains its Assets; or
+  d. sell Assets, or put them in an asset pack, library or paid product.
+
+To ask, open an issue at https://github.com/GrabowMar/Boscali-Summer/issues
+and say which Assets you want, where they will be used, and link your Project.
+No answer means no. Permission covers only what it names, and always requires
+credit as section 4 says unless it states otherwise.
+
+
+6. HONESTY
+
+You may not claim the Mod or any part of it as your own work, remove or hide
+its credits, or present a modified version as the official one. A Shared
+modified version must use a name that people will not mistake for an official
+Boscali Summer release.
+
+
+7. THIRD-PARTY MATERIAL
+
+This licence does not cover Third-Party Material and gives no rights to it.
+Each item keeps its own terms, and those terms win wherever they differ from
+this licence. Nothing here limits a right that those terms give you.
+
+Boscali Summer is unofficial and is not affiliated with Shockfront Studios.
+Nuclear Option, its assets and its code belong to Shockfront Studios Pty Ltd.
+
+
+8. EARLIER VERSIONS
+
+This licence applies from the commit that first contains it. Earlier versions
+keep the licence they were released under, and rights already given under those
+licences are not taken back.
+
+
+9. CONTRIBUTIONS
+
+If you offer a contribution to the Mod, you confirm that you have the right to
+do so. You keep your copyright, and you allow GrabowMar to use, change, Share
+and license your contribution as part of the Mod, under this or other terms.
+
+
+10. BREAKING AND REPAIRING THE LICENCE
+
+If you break these terms, your rights under this licence stop. They come back
+by themselves if you fix the problem within 14 days of learning about it.
+This second chance does not apply if you have broken these terms before.
+
+People who received a copy from you keep their own rights as long as they
+follow this licence.
+
+
+11. OTHER RIGHTS
+
+Nothing here limits rights that the law gives you and that a licence cannot
+take away, such as fair use, fair dealing or quotation. All rights not given
+here are reserved. If part of this licence cannot be enforced, the rest still
+applies.
+
+
+12. NO WARRANTY
+
+THE MOD IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, TITLE AND NONINFRINGEMENT. TO THE EXTENT THE LAW ALLOWS, IN
+NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE MOD OR THE USE OR
+OTHER DEALINGS IN THE MOD.

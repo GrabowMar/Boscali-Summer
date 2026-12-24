@@ -21,7 +21,7 @@ internal static class SpookMenuPage
         public bool MultiplayerOk;
     }
 
-    private static readonly Theme[] Monsters =
+    private static readonly Theme[] AllMonsters =
     {
         new Theme
         {
@@ -49,6 +49,8 @@ internal static class SpookMenuPage
             AccentState = AvState.Danger, MultiplayerOk = false
         }
     };
+
+    private static readonly Theme[] Monsters = Array.FindAll(AllMonsters, m => m.Boss != SpookBoss.Kaiju || KaijuAssets.Shipped);
 
     public static void Build(int page, AvFlow flow, AvConsole av, SpookConsole console, Func<bool> kaijuAvailable, Func<bool> gigaflyAvailable)
     {
@@ -89,10 +91,11 @@ internal static class SpookMenuPage
         {
             if (resetArmedUntil > float.NegativeInfinity && now >= resetArmedUntil)
                 resetArmedUntil = float.NegativeInfinity;
-            int chain = progress.ChainLevel;
+            // Counts listed encounters only: an old save may hold a kaiju win that this build does not show.
+            int chain = 0;
             int beatenMask = 0;
             for (int i = 0; i < Monsters.Length; i++)
-                if (progress.Beaten(Monsters[i].Boss)) beatenMask |= 1 << i;
+                if (progress.Beaten(Monsters[i].Boss)) { beatenMask |= 1 << i; chain++; }
             bool armed = chain > 0 && now < resetArmedUntil;
             if (chain == shownChain && armed == shownResetArmed && beatenMask == shownBeatenMask) return;
             shownChain = chain;
@@ -239,7 +242,7 @@ internal static class SpookMenuPage
 
             ResetButton = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.ResetRecord, onReset, AvButtonStyle.Quiet));
             ResetButton.SingleLine();
-            AvTip.Set(ResetButton.Rect, "Clear the defeat record for all five encounters.");
+            AvTip.Set(ResetButton.Rect, "Clear the defeat record for all encounters.");
             Restyle();
         }
 

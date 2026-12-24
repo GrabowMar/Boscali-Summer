@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New licence:** Boscali Summer now has its own [mod licence](LICENSE) instead of MIT. You can use the code with visible credit; ask before you use the models, textures, maps, sounds or art. Earlier versions keep the licence they came with.
+- **Kaiju removed for now:** its third-party model no longer ships, so the kaiju is gone from the SPOOKTOBER page. The other encounters are unchanged.
+
 ## 0.3.0.1 — Nuclear Option 0.35 third test pre-release
 
 **Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** The biggest update so far: the Groza is rebuilt from the inside out, and there are a new gunship, a missile submarine, a drone truck, two unfinished maps to try, a remade Fuzzball, autosave, a wider V map and many fixes to aircraft, airfields, the war and multiplayer. Much of it has only had light testing, so expect rough edges.

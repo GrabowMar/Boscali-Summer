@@ -125,9 +125,9 @@ Open **OPS** in the map sidebar to check available support and build a forward o
 
 ![A supercell and a storm at sunset.](media/readme/weather.webp)
 
-**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Face Kaiju with friends, take on Fallen Ace, Hell’s Army, and Gigafly solo, or chase a sleigh to the North Pole and hold out for eight rounds. Hosts can also spawn units with **ARES** when the mission allows it.
+**Misc** — Press <kbd>F7</kbd> for **Spooktober**. Take on Fallen Ace, Hell’s Army, and Gigafly solo, or chase a sleigh to the North Pole and hold out for eight rounds. Hosts can also spawn units with **ARES** when the mission allows it.
 
-![Kaiju, Fallen Ace, Hell’s Army, and Gigafly in four separate encounters.](media/readme/anomalies.webp)
+![Fallen Ace, Hell’s Army, and Gigafly in three separate encounters.](media/readme/anomalies.webp)
 
 ## Help
 
@@ -142,6 +142,19 @@ Boscali Summer is an unofficial *Nuclear Option* mod by GrabowMar, built with [B
 
 AI tools assist with code, debugging, design, documentation, and some artwork. [Screenshot details](media/readme/provenance.json)
 
-The mod’s own code uses the [MIT licence](LICENSE). Versions 0.2.6 through 0.2.10 were released under GPL v3. Bundled third-party content retains its [original licences and credits](THIRD-PARTY-NOTICES.txt).
+Boscali Summer uses its own [mod licence](LICENSE). In short:
+
+| You want to… | |
+| --- | --- |
+| Play, stream, host, or share the untouched mod | **Yes**, with credit if you reshare it |
+| Use the code in your own project | **Yes**, with visible credit on your mod page and in a file you ship |
+| Use the models, textures, maps, sounds, or art | **[Ask first](https://github.com/GrabowMar/Boscali-Summer/issues)** |
+| Pass it off as yours | **Never** |
+
+Credit line to copy:
+
+> Uses code from Boscali Summer by GrabowMar (https://github.com/GrabowMar/Boscali-Summer): *what you used*
+
+Earlier versions keep the licence they were released under: GPL v3 for 0.2.6 through 0.2.10, and MIT for later versions before this change. Bundled third-party content retains its [original licences and credits](THIRD-PARTY-NOTICES.txt).
 
 <sub>This project is not affiliated with, sponsored by, or endorsed by Shockfront Studios Pty Ltd. Original Nuclear Option assets, vehicle designs, audio, and code © 2026 Shockfront Studios Pty Ltd. All rights reserved. Nuclear Option and Shockfront Studios are trademarks or registered trademarks of Shockfront Studios Pty Ltd. All other trademarks and original mod content belong to their respective owners.</sub>

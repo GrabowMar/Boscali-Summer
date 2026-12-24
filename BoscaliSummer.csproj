@@ -23,7 +23,8 @@
     <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
   </PropertyGroup>
 
-  <ItemGroup Label="Third-party notices">
+  <ItemGroup Label="Licence and third-party notices">
+    <EmbeddedResource Include="LICENSE" LogicalName="BoscaliSummer.LICENSE.txt" />
     <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="BoscaliSummer.THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
 

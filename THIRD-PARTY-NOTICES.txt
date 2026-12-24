@@ -1,6 +1,7 @@
 BOSCALI SUMMER - THIRD-PARTY NOTICES
 ==================================
-Boscali Summer's own code is covered by the separate MIT LICENSE. The notices
+Boscali Summer's own code and assets are covered by the separate Boscali Summer
+Mod Licence (LICENSE), which does not apply to the items below. The notices
 below retain the copyright, licence texts and attribution supplied with its
 third-party components; those components keep their respective terms.
 
@@ -29,9 +30,6 @@ Included components:
   effects and original procedural sounds. User radio music is not bundled.
 - Hell particle presets contain native Unity components only. The MIT particle
   authoring tool is not a runtime dependency; its credit is retained below.
-
-Kaiju artwork credit: Free Creature Rig Project, supplied from
-https://www.cgtrader.com/free-3d-models/character/fantasy-character/free-creature-rig-project
 
 Map relief credit: parts of the ground of some maps are derived from the Copernicus
 DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
