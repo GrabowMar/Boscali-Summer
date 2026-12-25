@@ -26,8 +26,8 @@ internal sealed class GroundSpec
     public int PrefabHash;
 
     // Bounding radius (metres) for Unit.maxRadius when the vehicle replaces the donor's dimensions.
-    // Uses horizontal half-diagonal floored by height * 0.65 so tall walkers (TW-7) and huge cruisers (Kolos)
-    // get accurate camera framing, obstacle clearance, and turret range-check margins.
+    // Uses horizontal half-diagonal floored by height * 0.65 so tall walkers (MW-9), wide quadropods (QP-4) and huge
+    // cruisers (Kolos) get accurate camera framing, obstacle clearance, and turret range-check margins.
     public float ComputeMaxRadius()
     {
         if (LengthM <= 0f && WidthM <= 0f && HeightM <= 0f) return 0f;
@@ -73,14 +73,24 @@ internal static class GroundSpecs
         ArtPrefix = "BoscaliSummer.Ground.Rk6", Model = "BoscaliSummer.Ground.Rk6.model", PrefabHash = 0x42534733, // 'BSG3'
     };
 
-    public static readonly GroundSpec Tw7 = new GroundSpec
+    public static readonly GroundSpec Mw9 = new GroundSpec
     {
-        Id = "tw7", JsonKey = "BS_TW7Volot", DonorKey = "AFV8_IFV", UnitName = "TW-7 Volot", Code = "TW-7",
-        Description = "Reverse-knee tactical walker for broken ground. Two 30 mm rotary cannon arms and a four-cell " +
-            "missile box; fights IFVs and helicopters at close range.",
-        LengthM = 4.4f, WidthM = 4.6f, HeightM = 7.0f, MassKg = 26000f, Value = 4.5f, ArmorTier = 3f,
-        RoadKph = 50f, OffroadKph = 45f, Acceleration = 0.8f, RideHeightM = 3.4f,
-        ArtPrefix = "BoscaliSummer.Ground.Tw7", Model = "BoscaliSummer.Ground.Tw7.model", PrefabHash = 0x42534734, // 'BSG4'
+        Id = "mw9", JsonKey = "BS_MW9Zubr", DonorKey = "AFV8_IFV", UnitName = "MW-9 Zubr", Code = "MW-9",
+        Description = "Heavy biped assault walker with a casemate visor head, quad 30 mm shoulder autocannons and a " +
+            "four-cell ATGM pod; dominates broken ground and urban approaches.",
+        LengthM = 4.8f, WidthM = 4.6f, HeightM = 6.6f, MassKg = 29000f, Value = 5.2f, ArmorTier = 3.5f,
+        RoadKph = 52f, OffroadKph = 46f, Acceleration = 0.9f, RideHeightM = 3.20f,
+        ArtPrefix = "BoscaliSummer.Ground.Mw9", Model = "BoscaliSummer.Ground.Mw9.model", PrefabHash = 0x42534738, // 'BSG8'
+    };
+
+    public static readonly GroundSpec Qp4 = new GroundSpec
+    {
+        Id = "qp4", JsonKey = "BS_QP4Karakurt", DonorKey = "AFV8_IFV", UnitName = "QP-4 Karakurt", Code = "QP-4",
+        Description = "Four-legged all-terrain spider tank destroyer. Low-slung chined hull on excavator-boom hydraulic " +
+            "legs with an unmanned wedge turret, twin 40 mm autocannons, six guided missiles and hunter-killer optics.",
+        LengthM = 5.8f, WidthM = 6.2f, HeightM = 3.05f, MassKg = 28000f, Value = 6.8f, ArmorTier = 4f,
+        RoadKph = 68f, OffroadKph = 58f, Acceleration = 1.25f, RideHeightM = 1.45f,
+        ArtPrefix = "BoscaliSummer.Ground.Qp4", Model = "BoscaliSummer.Ground.Qp4.model", PrefabHash = 0x42534739, // 'BSG9'
     };
 
     public static readonly GroundSpec Ldc8 = new GroundSpec
@@ -118,7 +128,7 @@ internal static class GroundSpecs
     };
 
     // Registration order = network index order, identical on host and clients.
-    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Tw7, Ldc8, Kolos, Dlv2 };
+    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Mw9, Qp4, Ldc8, Kolos, Dlv2 };
 }
 
 // Stock GroundVehicleJob suspension: one ray from the unit root along its down axis finds radarAlt (root height above

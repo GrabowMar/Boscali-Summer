@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
-// The North Pole: a pocket opened with the Hell warp (PocketWarp) holding Santa's workshop, a TW-7 in its bay and the
+// The North Pole: a pocket opened with the Hell warp (PocketWarp) holding Santa's workshop, an MW-9 in its bay and the
 // snowfield the elves come over. The pilot's aircraft waits under the snow, frozen, hidden and silent, until the pilot leaves.
 internal static class NorthPole
 {
@@ -391,7 +391,7 @@ internal static class NorthPole
                 break;
             }
         }
-        if (definition == null) throw new InvalidOperationException("No TW-7 or stand-in vehicle");
+        if (definition == null) throw new InvalidOperationException("No MW-9 or stand-in vehicle");
         MechIsStand = definition.jsonKey != ChristmasRules.MechKey;
         Vector3 at = World(MechStart) + Vector3.up * (definition.spawnOffset.y + .2f);
         GroundVehicle mech = spawner.SpawnVehicle(definition.unitPrefab, at.ToGlobalPosition(), root.transform.rotation, Vector3.zero, mine,
@@ -399,7 +399,7 @@ internal static class NorthPole
         if (mech == null) throw new InvalidOperationException("Mech failed to spawn");
         mech.SetHoldPosition(true);
         // shortcut: 0.35 stopped syncing Unit.unitName, so only the host shows this label; send it over NetHub if clients need it.
-        mech.unitName = MechIsStand ? "SANTA'S STAND-IN" : "TW-7 VOLOT";
+        mech.unitName = MechIsStand ? "SANTA'S STAND-IN" : "MW-9 ZUBR";
         Mech = mech;
     }
 

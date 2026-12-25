@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 namespace BoscaliSummer.Features.Mission.Runtime;
 
 // The Christmas anomaly, host and single player only: Santa's sleigh flies a slow orbit; shot down, Santa himself
-// comes for the pilot; caught, the pilot wakes on foot at the North Pole (unit control's walk), boards the TW-7 in the
+// comes for the pilot; caught, the pilot wakes on foot at the North Pole (unit control's walk), boards the MW-9 in the
 // workshop bay and holds off Santa's elves round after round. Out of the mech the elves hunt the pilot instead; the
 // release key on foot, a caught pilot or a lost mech send the pilot back to the aircraft.
 internal static class ChristmasBoss
@@ -293,7 +293,7 @@ internal static class ChristmasBoss
         if (overlay != null) overlay.Prompt(text);
     }
 
-    private static string MechName => NorthPole.MechIsStand ? "STAND-IN" : "TW-7";
+    private static string MechName => NorthPole.MechIsStand ? "STAND-IN" : "MW-9";
 
     private static void WorkshopFrame(float now)
     {

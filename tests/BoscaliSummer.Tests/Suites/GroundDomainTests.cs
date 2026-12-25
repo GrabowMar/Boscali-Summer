@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
 
@@ -8,14 +12,21 @@ internal static class GroundDomainTests
 {
     public static void Run()
     {
-        TestRunner.BeginSuite("Ground Vehicle Domain (Specs, Suspension, TW-7 Gait)");
+        TestRunner.BeginSuite("Ground Vehicle Domain (Specs, Suspension, MW-9 Zubr & QP-4 Karakurt Gaits)");
 
-        TestRunner.Run("GroundSpecs: Network order, donors, prefab hashes, models, and bounding radii", () =>
+        TestRunner.Run("GroundSpecs: 8 templates in network order, donors, prefab hashes, models, and bounding radii", () =>
         {
             TestRunner.AssertEqual("ground", GroundSpecs.Subsystem, "One Aircraft subsystem gates every ground vehicle");
-            string[] order = { "BS_HLTCommandPost", "BS_MSVCommandPost", "BS_RK6Lasica", "BS_TW7Volot", "BS_LDC8Roj", "BS_KolosCruiser", "BS_DLV2Sokolnik" };
-            string[] donors = { "HLT-R", "Truck2-R", "AFV8_IFV", "AFV8_IFV", "Truck2-MLRS", "MBT", "Truck2-L" };
-            TestRunner.AssertEqual(order.Length, GroundSpecs.All.Length, "Seven templates registered");
+            string[] order =
+            {
+                "BS_HLTCommandPost", "BS_MSVCommandPost", "BS_RK6Lasica", "BS_MW9Zubr", "BS_QP4Karakurt",
+                "BS_LDC8Roj", "BS_KolosCruiser", "BS_DLV2Sokolnik"
+            };
+            string[] donors =
+            {
+                "HLT-R", "Truck2-R", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV", "Truck2-MLRS", "MBT", "Truck2-L"
+            };
+            TestRunner.AssertEqual(order.Length, GroundSpecs.All.Length, "Eight templates registered");
 
             var hashes = new HashSet<int>();
             for (int i = 0; i < order.Length; i++)
@@ -33,22 +44,46 @@ internal static class GroundDomainTests
             TestRunner.AssertNear(1.26f, GroundSpecs.MsvCommandPost.RideHeightM, 1e-4f, "MSV CP ride height");
             TestRunner.AssertEqual("BoscaliSummer.Ground.CpHlt.model", GroundSpecs.HltCommandPost.Model, "HLT CP model");
             TestRunner.AssertEqual("BoscaliSummer.Ground.CpMsv.model", GroundSpecs.MsvCommandPost.Model, "MSV CP model");
-            TestRunner.AssertNear(3.4f, GroundSpecs.Tw7.RideHeightM, 1e-4f, "TW-7 hip ride height");
-            TestRunner.AssertNear(GroundSpecs.Tw7.RideHeightM, Tw7Rig.HipHeight, 1e-4f, "the gait's hip height == ride height");
 
-            // ComputeMaxRadius scales properly from small IFV through 7 m walker to 42 m land cruiser
+            // MW-9 Zubr contract checks
+            TestRunner.AssertEqual("mw9", GroundSpecs.Mw9.Id, "MW-9 Id");
+            TestRunner.AssertEqual("MW-9 Zubr", GroundSpecs.Mw9.UnitName, "MW-9 UnitName");
+            TestRunner.AssertEqual("MW-9", GroundSpecs.Mw9.Code, "MW-9 Code");
+            TestRunner.AssertEqual(0x42534738, GroundSpecs.Mw9.PrefabHash, "MW-9 PrefabHash 'BSG8'");
+            TestRunner.AssertNear(3.20f, GroundSpecs.Mw9.RideHeightM, 1e-4f, "MW-9 hip ride height");
+            TestRunner.AssertNear(GroundSpecs.Mw9.RideHeightM, Mw9Rig.HipHeight, 1e-4f, "MW-9 gait hip height == ride height");
+            TestRunner.AssertNear(29000f, GroundSpecs.Mw9.MassKg, 1f, "MW-9 mass");
+            TestRunner.AssertNear(52f, GroundSpecs.Mw9.RoadKph, 1e-3f, "MW-9 road speed");
+            TestRunner.AssertNear(46f, GroundSpecs.Mw9.OffroadKph, 1e-3f, "MW-9 offroad speed");
+            TestRunner.AssertEqual(GroundSpecs.Mw9.JsonKey, ChristmasRules.MechKey, "North Pole workshop spawns MW-9 Zubr");
+
+            // QP-4 Karakurt contract checks
+            TestRunner.AssertEqual("qp4", GroundSpecs.Qp4.Id, "QP-4 Id");
+            TestRunner.AssertEqual("QP-4 Karakurt", GroundSpecs.Qp4.UnitName, "QP-4 UnitName");
+            TestRunner.AssertEqual("QP-4", GroundSpecs.Qp4.Code, "QP-4 Code");
+            TestRunner.AssertEqual(0x42534739, GroundSpecs.Qp4.PrefabHash, "QP-4 PrefabHash 'BSG9'");
+            TestRunner.AssertNear(1.45f, GroundSpecs.Qp4.RideHeightM, 1e-4f, "QP-4 pelvis ride height");
+            TestRunner.AssertNear(3.05f, GroundSpecs.Qp4.HeightM, 1e-4f, "QP-4 CITV crown height");
+            TestRunner.AssertNear(GroundSpecs.Qp4.RideHeightM, Qp4Rig.BodyHeight, 1e-4f, "QP-4 gait body height == ride height");
+            TestRunner.AssertNear(28000f, GroundSpecs.Qp4.MassKg, 1f, "QP-4 mass");
+            TestRunner.AssertNear(68f, GroundSpecs.Qp4.RoadKph, 1e-3f, "QP-4 road speed");
+            TestRunner.AssertNear(58f, GroundSpecs.Qp4.OffroadKph, 1e-3f, "QP-4 offroad speed");
+
+            // ComputeMaxRadius scales properly across IFV, biped walker, wide spider quadropod, drone carrier, and land cruiser
             TestRunner.AssertNear(0f, GroundSpecs.HltCommandPost.ComputeMaxRadius(), 1e-5f, "CP keeps donor radius");
             float rk6R = GroundSpecs.Rk6.ComputeMaxRadius();
-            float tw7R = GroundSpecs.Tw7.ComputeMaxRadius();
+            float mw9R = GroundSpecs.Mw9.ComputeMaxRadius();
+            float qp4R = GroundSpecs.Qp4.ComputeMaxRadius();
             float ldc8R = GroundSpecs.Ldc8.ComputeMaxRadius();
             float kolosR = GroundSpecs.Kolos.ComputeMaxRadius();
             TestRunner.Assert(rk6R >= 3.5f && rk6R <= 4.5f, $"RK-6 radius {rk6R:0.##}m");
-            TestRunner.Assert(tw7R >= 4.4f && tw7R <= 5.0f, $"TW-7 tall radius {tw7R:0.##}m");
+            TestRunner.Assert(mw9R >= 4.2f && mw9R <= 4.6f, $"MW-9 tall walker radius {mw9R:0.##}m");
+            TestRunner.Assert(qp4R >= 4.1f && qp4R <= 4.5f, $"QP-4 wide spider radius {qp4R:0.##}m");
             TestRunner.Assert(ldc8R >= 8.0f && ldc8R <= 9.0f, $"LDC-8 radius {ldc8R:0.##}m");
             TestRunner.Assert(kolosR >= 22.0f && kolosR <= 24.5f, $"Kolos cruiser radius {kolosR:0.##}m");
         });
 
-        TestRunner.Run("GroundSuspension: Vanilla sag, spring/damper scaling across all ground vehicles", () =>
+        TestRunner.Run("GroundSuspension: Vanilla sag, spring/damper scaling across all 8 ground vehicles", () =>
         {
             TestRunner.AssertNear(0.1962f, GroundSuspension.Sag, 1e-3f, "stock sag g/50");
             GroundSuspension afv8 = GroundSuspension.Size(1.6f, 30000f);
@@ -70,77 +105,323 @@ internal static class GroundDomainTests
             TestRunner.AssertThrows<ArgumentOutOfRangeException>(() => GroundSuspension.Size(1f, -5f), "negative mass rejected");
         });
 
-        TestRunner.Run("TW-7 gait: planted feet stay put and every joint stays in the model, whatever the hull does", () =>
+        TestRunner.Run("MW-9 Zubr rig: exact KneeReachMin/Max and rest-pose kinematic closure", () =>
         {
-            // m/s, deg/s, seconds: stand, walk, run, stop, turn on the spot, reverse, run and turn, fast walk and turn, stop
+            TestRunner.AssertNear(1.1255f, Mw9Rig.KneeReachMin, 2e-4f, "Mw9Rig.KneeReachMin at KneeMin=-28 deg");
+            TestRunner.AssertNear(2.0370f, Mw9Rig.KneeReachMax, 2e-4f, "Mw9Rig.KneeReachMax at KneeMax=+48 deg");
+
+            var walker = new Mw9Walker();
+            Mw9Pose rest = walker.Step(1f / 60f, 0f, 0f);
+            TestRunner.Assert(rest.Left.Planted && rest.Right.Planted && rest.Left.Within && rest.Right.Within, "rest feet planted and within limits");
+            TestRunner.AssertNear(0f, rest.Left.Hip, 0.05f, "rest hip delta ~ 0");
+            TestRunner.AssertNear(0f, rest.Left.Knee, 0.05f, "rest knee delta ~ 0");
+            TestRunner.AssertNear(0f, rest.Left.Ankle, 0.05f, "rest ankle delta ~ 0");
+            TestRunner.AssertNear(0f, rest.Left.Toe, 0.05f, "rest toe delta ~ 0");
+            TestRunner.AssertNear(-Mw9Rig.HalfSpan, rest.Left.X, 1e-4f, "left foot rest X");
+            TestRunner.AssertNear(Mw9Rig.HalfSpan, rest.Right.X, 1e-4f, "right foot rest X");
+            TestRunner.AssertNear(-Mw9Rig.HipHeight + Mw9Rig.PivotHeight, rest.Left.Y, 1e-4f, "foot rest Y");
+            TestRunner.AssertNear(Mw9Rig.RestReach, rest.Left.Z, 1e-4f, "foot rest Z");
+        });
+
+        TestRunner.Run("MW-9 Zubr gait: zero planted slip and all joints within limits across stand/walk/52 kph sprint/turn/reverse", () =>
+        {
             (float Speed, float Yaw, float Seconds)[] drive =
             {
-                (0f, 0f, 1f), (2f, 0f, 4f), (13.9f, 0f, 6f), (0f, 0f, 5f), (0f, 40f, 4f), (-3f, 0f, 4f), (12.5f, 25f, 5f),
-                (3.5f, -30f, 4f), (0f, 0f, 3f),
+                (0f, 0f, 1f), (2f, 0f, 4f), (14.44f, 0f, 6f), (0f, 0f, 5f), (0f, 40f, 4f), (-3f, 0f, 4f),
+                (13.0f, 25f, 5f), (3.5f, -30f, 4f), (0f, 0f, 3f),
             };
             foreach (float dt in new[] { 1f / 60f, 1f / 30f })
             {
-                var hull = new Hull();
+                var hull = new Mw9Hull();
                 foreach (var (speed, yaw, seconds) in drive) hull.Drive(seconds, dt, speed, yaw);
             }
         });
 
-        TestRunner.Run("TW-7 gait: longer strides with speed at under two steps a second, both feet off the ground only running", () =>
+        TestRunner.Run("MW-9 Zubr gait: longer strides with speed at under two steps/s, flight phase only when running", () =>
         {
             float last = 0f;
-            foreach (float speed in new[] { 2f, 3.5f, 5f, 8f, 12.5f, 13.9f })
+            foreach (float speed in new[] { 2f, 3.5f, 5f, 8f, 12.5f, 14.44f })
             {
-                var hull = new Hull();
+                var hull = new Mw9Hull();
                 hull.Drive(6f, 1f / 60f, speed, 0f);
                 hull.Flight = hull.Steps = 0;
                 hull.Drive(10f, 1f / 60f, speed, 0f);
                 float rate = hull.Steps / 10f, cycle = speed * 2f / rate;
-                TestRunner.Assert(rate <= 2f, $"{speed} m/s: {rate:0.00} steps a second");
-                TestRunner.Assert(cycle > last + 0.5f, $"{speed} m/s: {cycle:0.0} m a cycle, after {last:0.0}");
-                TestRunner.Assert(speed < 4f == (hull.Flight == 0), $"{speed} m/s: {hull.Flight} frames with both feet up");
+                TestRunner.Assert(rate <= 2f, $"MW-9 {speed} m/s: {rate:0.00} steps/s");
+                TestRunner.Assert(cycle > last + 0.5f, $"MW-9 {speed} m/s: {cycle:0.0} m/cycle after {last:0.0}");
+                TestRunner.Assert((speed < 4f) == (hull.Flight == 0), $"MW-9 {speed} m/s: {hull.Flight} flight frames");
                 last = cycle;
             }
         });
 
-        TestRunner.Run("TW-7 gait: after a jump of the hull a run carries on as a run", () =>
+        TestRunner.Run("MW-9 Zubr gait: hull jump recovery preserves run pace and lean, and stopping settles to home", () =>
         {
-            var walker = new Tw7Walker();
-            Tw7Pose before = default;
-            for (int i = 0; i < 180; i++) before = walker.Step(1f / 60f, 12.5f, 0f, 0f, 12.5f / 60f, 0f);
-            Tw7Pose after = walker.Step(1f / 60f, 12.5f, 0f, 0f, 40f, 0f); // back inside 1 km, or a long frame
-            TestRunner.Assert(walker.Stepping && walker.Pace > 12f, $"still running, pace {walker.Pace:0.0}");
-            TestRunner.AssertNear(before.Lean, after.Lean, 0.5f, "keeps its lean");
+            var walker = new Mw9Walker();
+            Mw9Pose before = default;
+            for (int i = 0; i < 180; i++) before = walker.Step(1f / 60f, 13.5f, 0f, 0f, 13.5f / 60f, 0f);
+            Mw9Pose after = walker.Step(1f / 60f, 13.5f, 0f, 0f, 40f, 0f);
+            TestRunner.Assert(walker.Stepping && walker.Pace > 13f, $"MW-9 still running after jump, pace {walker.Pace:0.0}");
+            TestRunner.AssertNear(before.Lean, after.Lean, 0.5f, "MW-9 keeps lean across jump");
+
+            var hull = new Mw9Hull();
+            hull.Drive(5f, 1f / 60f, 13.5f, 0f);
+            hull.Drive(3.5f + 2.5f, 1f / 60f, 0f, 0f);
+            TestRunner.Assert(!hull.Stepping, "MW-9 settles to stationary stand");
+            foreach ((Mw9Leg leg, float side) in new[] { (hull.Pose.Left, -1f), (hull.Pose.Right, 1f) })
+            {
+                TestRunner.Assert(leg.Planted, "MW-9 settled foot planted");
+                TestRunner.AssertNear(side * Mw9Rig.HalfSpan, leg.X, 0.16f, "MW-9 settled foot X under hip");
+                TestRunner.AssertNear(Mw9Rig.RestReach, leg.Z, 0.16f, "MW-9 settled foot Z at rest reach");
+            }
         });
 
-        TestRunner.Run("TW-7 gait: after a run the feet settle back to where they stand", () =>
+        TestRunner.Run("QP-4 Karakurt IK/FK: Unity left-handed AngleAxis FK matches 3-DOF analytic IK to < 1 mm across all 4 legs", () =>
         {
-            var hull = new Hull();
-            hull.Drive(5f, 1f / 60f, 12.5f, 0f);
-            hull.Drive(3.2f + 2.5f, 1f / 60f, 0f, 0f); // 3.2 s to brake, then 2.5 s to settle
-            TestRunner.Assert(!hull.Stepping, "stands");
-            foreach ((Tw7Leg leg, float side) in new[] { (hull.Pose.Left, -1f), (hull.Pose.Right, 1f) })
+            Qp4LegId[] legs = { Qp4LegId.FL, Qp4LegId.FR, Qp4LegId.RL, Qp4LegId.RR };
+            foreach (Qp4LegId id in legs)
             {
-                TestRunner.Assert(leg.Planted, "foot down");
-                TestRunner.AssertNear(side * Tw7Rig.HalfSpan, leg.X, 0.2f, "under its hip");
-                TestRunner.AssertNear(Tw7Rig.RestReach, leg.Z, 0.2f, "where the model stands");
+                Qp4Rig.GetRestFoot(id, out float rx, out float ry, out float rz);
+                Qp4Leg restLeg = Qp4Spider.SolveLeg(id, rx, ry, rz, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, true);
+                TestRunner.Assert(restLeg.Within, $"QP-4 {id} rest pose within limits");
+                TestRunner.AssertNear(0f, restLeg.Yaw, 0.02f, $"QP-4 {id} rest yaw == 0");
+                TestRunner.AssertNear(0f, restLeg.Femur, 0.02f, $"QP-4 {id} rest femur delta == 0");
+                TestRunner.AssertNear(0f, restLeg.Knee, 0.02f, $"QP-4 {id} rest knee delta == 0");
+                var (fkRestX, fkRestY, fkRestZ) = Qp4Hull.ForwardKinematics(id, restLeg, 0f, 0f, 0f, 0f, 0f, 0f);
+                float restErr = Dist3(fkRestX, fkRestY, fkRestZ, rx, ry, rz);
+                TestRunner.Assert(restErr < 0.001f, $"QP-4 {id} rest FK==IK err {restErr * 1000f:0.###} mm < 1 mm");
+
+                // Verify sign conventions explicitly: +Femur raises knee (+Y) and +Yaw turns u0 around Vector3.up
+                var raisedLeg = new Qp4Leg(0f, 10f, -10f, 0f, 0f, rx, ry, rz, true, true);
+                Qp4Hull.ForwardKneeAndFoot(id, raisedLeg, out _, out float kneeUpY, out _, out _, out _, out _);
+                Qp4Hull.ForwardKneeAndFoot(id, restLeg, out _, out float kneeRestY, out _, out _, out _, out _);
+                TestRunner.Assert(kneeUpY > kneeRestY + 0.15f, $"QP-4 {id} +Femur around Cross(u0,up) raises knee (+Y)");
+
+                // Dense 3D workspace sweep with tilted & offset pelvis
+                foreach (float dx in new[] { -0.45f, -0.15f, 0f, 0.20f, 0.45f })
+                foreach (float dy in new[] { -0.15f, 0f, 0.20f, 0.38f })
+                foreach (float dz in new[] { -0.55f, -0.20f, 0f, 0.25f, 0.55f })
+                {
+                    float px = 0.03f, py = -0.02f, pz = 0.02f;
+                    float pitch = 2.4f, yaw = -1.8f, roll = 1.9f;
+                    float tx = rx + dx, ty = ry + dy, tz = rz + dz;
+                    Qp4Leg solved = Qp4Spider.SolveLeg(id, tx, ty, tz, px, py, pz, pitch, yaw, roll, 0f, 0f, dy <= 0f);
+                    if (!solved.Reached) continue;
+                    var (fkX, fkY, fkZ) = Qp4Hull.ForwardKinematics(id, solved, px, py, pz, pitch, yaw, roll);
+                    float err = Dist3(fkX, fkY, fkZ, tx, ty, tz);
+                    TestRunner.Assert(err < 0.001f,
+                        $"QP-4 {id} FK==IK err {err * 1000f:0.###} mm at offset ({dx:0.00},{dy:0.00},{dz:0.00})");
+                }
             }
+        });
+
+        TestRunner.Run("QP-4 Karakurt gait: idle 3-axis breathing, zero slip (< 5 mm) and joint limits across walk, 68 kph sprint, turn, reverse, strafe & curve", () =>
+        {
+            // Verify stationary idle 3-axis breathing/crouch sway keeps all 4 feet planted without slipping
+            var idleSpider = new Qp4Spider();
+            float minX = float.MaxValue, maxX = float.MinValue;
+            float minY = float.MaxValue, maxY = float.MinValue;
+            float minZ = float.MaxValue, maxZ = float.MinValue;
+            for (int i = 0; i < 240; i++)
+            {
+                Qp4Pose p = idleSpider.Step(1f / 60f, 0f, 0f);
+                TestRunner.Assert(!idleSpider.Stepping, "stationary spider does not step during idle breathing");
+                TestRunner.Assert(p.FL.Planted && p.FR.Planted && p.RL.Planted && p.RR.Planted, "all 4 feet planted in idle");
+                if (p.X < minX) minX = p.X; if (p.X > maxX) maxX = p.X;
+                if (p.Y < minY) minY = p.Y; if (p.Y > maxY) maxY = p.Y;
+                if (p.Z < minZ) minZ = p.Z; if (p.Z > maxZ) maxZ = p.Z;
+            }
+            TestRunner.Assert(maxX - minX > 0.005f && maxY - minY > 0.005f && maxZ - minZ > 0.005f,
+                "stationary spider exhibits 3-axis breathing/crouch sway");
+
+            // Full driving manoeuvre matrix including 68 km/h (18.89 m/s) sprint, spot turns, reverse, strafe, and fast curves
+            (float Speed, float Strafe, float Yaw, float Seconds)[] drive =
+            {
+                (0f, 0f, 0f, 1.5f),
+                (1.6f, 0f, 0f, 3.5f),       // slow creep (duty ~0.70)
+                (6.8f, 0f, 0f, 4.0f),       // medium walk/trot (duty ~0.56)
+                (18.89f, 0f, 0f, 5.5f),     // 68 km/h fast spider sprint (duty ~0.44)
+                (0f, 0f, 0f, 3.5f),         // brake to stop
+                (0f, 0f, 50f, 4.0f),        // fast spot turn right
+                (0f, 0f, -50f, 3.5f),       // fast spot turn left
+                (-5.5f, 0f, 0f, 4.0f),      // reverse
+                (0f, 4.2f, 0f, 3.5f),       // pure lateral spider strafe
+                (16.0f, 0f, 28f, 4.5f),     // high-speed curved sprint right
+                (8.5f, -1.5f, -34f, 4.0f),  // oblique turn left
+                (0f, 0f, 0f, 3.5f),         // final stop & settle
+            };
+
+            foreach (float dt in new[] { 1f / 60f, 1f / 30f })
+            {
+                var hull = new Qp4Hull();
+                foreach (var (speed, strafe, yaw, seconds) in drive)
+                    hull.Drive(seconds, dt, speed, strafe, yaw);
+            }
+        });
+
+        TestRunner.Run("QP-4 Karakurt gait: diagonal tetrapod duty transitions, hull jump recovery, and settle to home", () =>
+        {
+            // Creep/walk keeps >= 2 feet planted every frame; 68 km/h sprint enters dynamic trot suspension phase (< 2 planted)
+            var creepHull = new Qp4Hull();
+            creepHull.Drive(3f, 1f / 60f, 2.0f, 0f, 0f);
+            creepHull.SuspensionFrames = 0;
+            creepHull.Drive(5f, 1f / 60f, 2.0f, 0f, 0f);
+            TestRunner.AssertEqual(0, creepHull.SuspensionFrames, "slow creep always keeps >= 2 feet planted (duty ~0.70)");
+
+            var sprintHull = new Qp4Hull();
+            sprintHull.Drive(4f, 1f / 60f, 18.89f, 0f, 0f);
+            sprintHull.SuspensionFrames = 0;
+            sprintHull.Drive(4f, 1f / 60f, 18.89f, 0f, 0f);
+            TestRunner.Assert(sprintHull.SuspensionFrames > 0, "68 km/h sprint reaches dynamic trot suspension phase (duty 0.44)");
+
+            // Hull jump recovery during 68 km/h sprint
+            var spider = new Qp4Spider();
+            for (int i = 0; i < 180; i++) spider.Step(1f / 60f, 18.89f, 0f, 0f, 18.89f / 60f, 0f);
+            Qp4Pose jumped = spider.Step(1f / 60f, 18.89f, 0f, 0f, 40f, 0f);
+            TestRunner.Assert(spider.Stepping && spider.Pace > 17f, $"QP-4 keeps sprinting across hull jump, pace {spider.Pace:0.0}");
+            TestRunner.Assert(jumped.FL.Within && jumped.FR.Within && jumped.RL.Within && jumped.RR.Within,
+                "all 4 legs within limits right after hull jump");
+
+            // Settle to home after 68 km/h sprint
+            sprintHull.Drive(4.2f + 2.5f, 1f / 60f, 0f, 0f, 0f);
+            TestRunner.Assert(!sprintHull.Stepping, "QP-4 settles cleanly to stationary stand");
+            foreach (Qp4LegId id in new[] { Qp4LegId.FL, Qp4LegId.FR, Qp4LegId.RL, Qp4LegId.RR })
+            {
+                Qp4Leg leg = sprintHull.Pose.GetLeg(id);
+                Qp4Rig.GetRestFoot(id, out float rx, out float ry, out float rz);
+                TestRunner.Assert(leg.Planted, $"QP-4 settled {id} planted");
+                TestRunner.AssertNear(rx, leg.X, 0.12f, $"QP-4 settled {id} X at rest");
+                TestRunner.AssertNear(ry, leg.Y, 0.01f, $"QP-4 settled {id} Y at ground ankle height");
+                TestRunner.AssertNear(rz, leg.Z, 0.12f, $"QP-4 settled {id} Z at rest");
+            }
+        });
+
+        TestRunner.Run("Ground BSA & BSMP v2 contract: shipped ground-mw9.bsa and ground-qp4.bsa match GroundMw9/GroundQp4 nodes, pivots & 1024 BSC3 maps", () =>
+        {
+            TestRunner.Assert(!File.Exists(TestRepo.Path("assets", "ground-tw7.bsa")), "retired ground-tw7.bsa removed from assets/");
+            TestRunner.Assert(File.Exists(TestRepo.Path("assets", "ground-mw9.bsa")), "ground-mw9.bsa exists");
+            TestRunner.Assert(File.Exists(TestRepo.Path("assets", "ground-qp4.bsa")), "ground-qp4.bsa exists");
+
+            var index = new BsaIndex();
+            index.Mount(TestRepo.Path("assets"), problem => throw new InvalidDataException(problem));
+            TestRunner.Assert(!index.TryGet("BoscaliSummer.Ground.Tw7.model", out _), "no retired Tw7 model entry");
+
+            foreach (GroundSpec spec in new[] { GroundSpecs.Mw9, GroundSpecs.Qp4 })
+            {
+                foreach (string suffix in new[] { ".body_b", ".body_n", ".body_m" })
+                {
+                    byte[] tex = index.ReadBytes(spec.ArtPrefix + suffix, 32 * 1024 * 1024);
+                    TestRunner.Assert(tex != null && tex.Length > 16, spec.ArtPrefix + suffix + " packed");
+                    TestRunner.AssertEqual(0x33435342, BitConverter.ToInt32(tex, 0), spec.ArtPrefix + suffix + " is BSC3 DXT5");
+                    TestRunner.AssertEqual(1024, BitConverter.ToInt32(tex, 4), spec.ArtPrefix + suffix + " width 1024");
+                    TestRunner.AssertEqual(1024, BitConverter.ToInt32(tex, 8), spec.ArtPrefix + suffix + " height 1024");
+                }
+            }
+
+            Dictionary<string, (string Parent, float X, float Y, float Z)> mw9Nodes = ReadBsmpNodes(
+                index.ReadBytes(GroundSpecs.Mw9.Model, 32 * 1024 * 1024), out int mw9DrawnTris);
+            TestRunner.Assert(mw9DrawnTris >= 9500 && mw9DrawnTris <= 11800, $"MW-9 BSMP drawn tris {mw9DrawnTris} in budget");
+            string[] mw9Required =
+            {
+                "mw9", "pelvis", "turret", "gun", "muzzle_0", "muzzle_1", "muzzle_2", "muzzle_3",
+                "launcher", "cell_0", "cell_1", "cell_2", "cell_3", "sensor_head", "sensor",
+                "thigh_L", "thigh_R", "shin_L", "shin_R", "foot_L", "foot_R", "toe_L", "toe_R",
+                "piston_knee_L", "piston_knee_R", "piston_knee_L_rod", "piston_knee_R_rod",
+                "piston_toe_L", "piston_toe_R", "piston_toe_L_rod", "piston_toe_R_rod",
+                "col_torso", "col_launcher", "col_arm_L", "col_arm_R", "col_pelvis", "col_legs"
+            };
+            foreach (string n in mw9Required)
+                TestRunner.Assert(mw9Nodes.ContainsKey(n), "MW-9 BSMP contains required node " + n);
+            TestRunner.AssertNear(Mw9Rig.HipHeight, mw9Nodes["pelvis"].Y, 1e-3f, "MW-9 pelvis local Y == HipHeight");
+            TestRunner.AssertNear(Mw9Rig.WaistUp, mw9Nodes["turret"].Y, 1e-3f, "MW-9 turret local Y == WaistUp");
+            TestRunner.AssertNear(Mw9Rig.HalfSpan, mw9Nodes["thigh_R"].X, 1e-3f, "MW-9 thigh_R local X == HalfSpan");
+
+            Dictionary<string, (string Parent, float X, float Y, float Z)> qp4Nodes = ReadBsmpNodes(
+                index.ReadBytes(GroundSpecs.Qp4.Model, 32 * 1024 * 1024), out int qp4DrawnTris);
+            TestRunner.Assert(qp4DrawnTris >= 10500 && qp4DrawnTris <= 13500, $"QP-4 BSMP drawn tris {qp4DrawnTris} in budget");
+            string[] qp4Required =
+            {
+                "qp4", "pelvis", "turret", "gun", "muzzle_0", "muzzle_1",
+                "launcher", "cell_0", "cell_1", "cell_2", "cell_3", "cell_4", "cell_5", "sensor",
+                "coxa_FL", "coxa_FR", "coxa_RL", "coxa_RR",
+                "femur_FL", "femur_FR", "femur_RL", "femur_RR",
+                "tibia_FL", "tibia_FR", "tibia_RL", "tibia_RR",
+                "foot_FL", "foot_FR", "foot_RL", "foot_RR",
+                "piston_femur_FL", "piston_femur_FR", "piston_femur_RL", "piston_femur_RR",
+                "piston_femur_FL_rod", "piston_femur_FR_rod", "piston_femur_RL_rod", "piston_femur_RR_rod",
+                "piston_tibia_FL", "piston_tibia_FR", "piston_tibia_RL", "piston_tibia_RR",
+                "piston_tibia_FL_rod", "piston_tibia_FR_rod", "piston_tibia_RL_rod", "piston_tibia_RR_rod",
+                "col_hull", "col_turret", "col_launcher", "col_leg_FL", "col_leg_FR", "col_leg_RL", "col_leg_RR"
+            };
+            foreach (string n in qp4Required)
+                TestRunner.Assert(qp4Nodes.ContainsKey(n), "QP-4 BSMP contains required node " + n);
+            TestRunner.AssertNear(Qp4Rig.BodyHeight, qp4Nodes["pelvis"].Y, 1e-3f, "QP-4 pelvis local Y == BodyHeight");
+            TestRunner.AssertNear(Qp4Rig.WaistUp, qp4Nodes["turret"].Y, 1e-3f, "QP-4 turret local Y == WaistUp");
+            TestRunner.AssertNear(Qp4Rig.HipX, qp4Nodes["coxa_FR"].X, 1e-3f, "QP-4 coxa_FR local X == HipX");
+            TestRunner.AssertNear(Qp4Rig.HipY, qp4Nodes["coxa_FR"].Y, 1e-3f, "QP-4 coxa_FR local Y == HipY");
+            TestRunner.AssertNear(Qp4Rig.HipZ, qp4Nodes["coxa_FR"].Z, 1e-3f, "QP-4 coxa_FR local Z == HipZ");
+            TestRunner.Assert(qp4Nodes["piston_tibia_FR_rod"].Y > 0.35f, "QP-4 dorsal stick-ram rod pins into upper knee bellcrank horn (>0.35 m lever arm)");
         });
 
         TestRunner.EndSuite();
     }
 
-    // A hull driving the walker as the game does: speed and turn rate ramp to what is asked, and the walker hears what
-    // the hull moved. Every frame checks that planted feet have not moved on the ground and that the joint angles, which
-    // the model takes, put the foot where the gait says.
-    private sealed class Hull
+    private static Dictionary<string, (string Parent, float X, float Y, float Z)> ReadBsmpNodes(byte[] data, out int drawnTris)
     {
-        private readonly Tw7Walker walker = new();
+        TestRunner.Assert(data != null && data.Length > 16, "BSMP payload non-empty");
+        Stream stream = new MemoryStream(data, false);
+        if (data[0] == 0x1f && data[1] == 0x8b) stream = new GZipStream(stream, CompressionMode.Decompress);
+        using var input = new BinaryReader(stream);
+        TestRunner.AssertEqual(0x504D5342, input.ReadInt32(), "BSMP magic");
+        TestRunner.AssertEqual(2, input.ReadInt32(), "BSMP version 2");
+        int matCount = input.ReadInt32();
+        for (int i = 0; i < matCount; i++)
+        {
+            input.ReadString();
+            for (int f = 0; f < 6; f++) input.ReadSingle();
+            input.ReadBoolean();
+        }
+        int count = input.ReadInt32();
+        var names = new List<string>(count);
+        var map = new Dictionary<string, (string Parent, float X, float Y, float Z)>(StringComparer.Ordinal);
+        drawnTris = 0;
+        for (int n = 0; n < count; n++)
+        {
+            string name = input.ReadString();
+            int parent = input.ReadInt32();
+            float x = input.ReadSingle(), y = input.ReadSingle(), z = input.ReadSingle();
+            TestRunner.Assert(parent < names.Count, "BSMP node " + name + " follows parent");
+            names.Add(name);
+            map[name] = (parent < 0 ? null : names[parent], x, y, z);
+            int verts = input.ReadInt32();
+            if (verts <= 0) continue;
+            for (int v = 0; v < verts * 8; v++) input.ReadSingle();
+            int submeshes = input.ReadInt32();
+            for (int s = 0; s < submeshes; s++)
+            {
+                input.ReadInt32();
+                int idxCount = input.ReadInt32();
+                for (int k = 0; k < idxCount; k++) input.ReadInt32();
+                if (!name.StartsWith("col_", StringComparison.Ordinal)) drawnTris += idxCount / 3;
+            }
+        }
+        return map;
+    }
+
+    private static float Dist3(float ax, float ay, float az, float bx, float by, float bz)
+    {
+        float dx = ax - bx, dy = ay - by, dz = az - bz;
+        return MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    private sealed class Mw9Hull
+    {
+        private readonly Mw9Walker walker = new();
         private readonly (double X, double Z, double Yaw, bool Planted)[] feet = new (double, double, double, bool)[2];
-        private readonly double[] brush = new double[2]; // m a swinging foot has travelled just off the ground
-        private double x, z, heading; // in the world; heading in degrees, right positive
+        private readonly double[] brush = new double[2];
+        private double x, z, heading;
         private float speed, yaw, movedZ, turned;
 
-        public Tw7Pose Pose;
+        public Mw9Pose Pose;
         public int Flight, Steps;
         public bool Stepping => walker.Stepping;
 
@@ -148,7 +429,7 @@ internal static class GroundDomainTests
         {
             for (float t = 0f; t < seconds; t += dt)
             {
-                speed += Math.Clamp(toSpeed - speed, -4f * dt, 4f * dt);
+                speed += Math.Clamp(toSpeed - speed, -4.5f * dt, 4.5f * dt);
                 yaw += Math.Clamp(toYaw - yaw, -90f * dt, 90f * dt);
                 x += movedZ * Math.Sin(heading * Math.PI / 180.0);
                 z += movedZ * Math.Cos(heading * Math.PI / 180.0);
@@ -162,37 +443,40 @@ internal static class GroundDomainTests
             }
         }
 
-        private void Check(int i, in Tw7Leg leg, float side)
+        private void Check(int i, in Mw9Leg leg, float side)
         {
-            TestRunner.Assert(leg.Within, $"joints at {speed:0.0} m/s: hip {leg.Hip:0} knee {leg.Knee:0} ankle {leg.Ankle:0} toe {leg.Toe:0}");
+            TestRunner.Assert(leg.Within,
+                $"MW-9 joints at {speed:0.0} m/s: hip {leg.Hip:0.#} knee {leg.Knee:0.#} ankle {leg.Ankle:0.#} toe {leg.Toe:0.#} reached={leg.Reached}");
             var (fx, fy, fz) = Foot(Pose, leg, side);
             TestRunner.Assert(Math.Abs(fx - leg.X) < 0.01f && Math.Abs(fy - leg.Y) < 0.01f && Math.Abs(fz - leg.Z) < 0.01f,
-                $"angles put the foot at ({fx:0.00}, {fy:0.00}, {fz:0.00}), gait at ({leg.X:0.00}, {leg.Y:0.00}, {leg.Z:0.00})");
+                $"MW-9 FK ({fx:0.000}, {fy:0.000}, {fz:0.000}) != IK ({leg.X:0.000}, {leg.Y:0.000}, {leg.Z:0.000})");
 
             double c = Math.Cos(heading * Math.PI / 180.0), s = Math.Sin(heading * Math.PI / 180.0);
             var now = (X: x + leg.X * c + leg.Z * s, Z: z - leg.X * s + leg.Z * c, Yaw: heading + leg.ToeYaw, leg.Planted);
             if (now.Planted && feet[i].Planted)
-                TestRunner.Assert(Math.Abs(now.X - feet[i].X) < 0.005 && Math.Abs(now.Z - feet[i].Z) < 0.005 &&
-                    Math.Abs(now.Yaw - feet[i].Yaw) < 0.1, $"planted foot slid at {speed:0.0} m/s, {yaw:0} deg/s");
+            {
+                double slip = Math.Sqrt((now.X - feet[i].X) * (now.X - feet[i].X) + (now.Z - feet[i].Z) * (now.Z - feet[i].Z));
+                TestRunner.Assert(slip < 0.005 && Math.Abs(now.Yaw - feet[i].Yaw) < 0.1,
+                    $"MW-9 planted foot {i} slid {slip * 1000.0:0.##} mm at {speed:0.0} m/s, {yaw:0} deg/s");
+            }
             if (!now.Planted && feet[i].Planted) Steps++;
-            if (!now.Planted && leg.Y < -Tw7Rig.HipHeight + Tw7Rig.PivotHeight + 0.05f)
+            if (!now.Planted && leg.Y < -Mw9Rig.HipHeight + Mw9Rig.PivotHeight + 0.05f)
                 brush[i] += Math.Sqrt((now.X - feet[i].X) * (now.X - feet[i].X) + (now.Z - feet[i].Z) * (now.Z - feet[i].Z));
             if (now.Planted && !feet[i].Planted)
             {
-                TestRunner.Assert(brush[i] < 0.6, $"foot brushed {brush[i]:0.00} m over the ground at {speed:0.0} m/s before landing");
+                TestRunner.Assert(brush[i] < 0.6, $"MW-9 foot brushed {brush[i]:0.00} m over ground at {speed:0.0} m/s");
                 brush[i] = 0.0;
             }
             feet[i] = now;
         }
 
-        // The foot pivot from the joint angles, as the scene's transforms compose them.
-        private static (float X, float Y, float Z) Foot(in Tw7Pose pose, in Tw7Leg leg, float side)
+        private static (float X, float Y, float Z) Foot(in Mw9Pose pose, in Mw9Leg leg, float side)
         {
-            float a = Tw7Rig.ThighRest + leg.Hip, b = Tw7Rig.ShinRest + leg.Hip + leg.Knee;
-            float c = Tw7Rig.TarsusRest + leg.Hip + leg.Knee + leg.Ankle;
-            float down = Tw7Rig.Thigh * Cos(a) + Tw7Rig.Shin * Cos(b) + Tw7Rig.Tarsus * Cos(c);
-            float x = side * Tw7Rig.HalfSpan + down * Sin(leg.Splay), y = -down * Cos(leg.Splay);
-            float z = Tw7Rig.Thigh * Sin(a) + Tw7Rig.Shin * Sin(b) + Tw7Rig.Tarsus * Sin(c);
+            float a = Mw9Rig.ThighRest + leg.Hip, b = Mw9Rig.ShinRest + leg.Hip + leg.Knee;
+            float c = Mw9Rig.TarsusRest + leg.Hip + leg.Knee + leg.Ankle;
+            float down = Mw9Rig.Thigh * Cos(a) + Mw9Rig.Shin * Cos(b) + Mw9Rig.Tarsus * Cos(c);
+            float x = side * Mw9Rig.HalfSpan + down * Sin(leg.Splay), y = -down * Cos(leg.Splay);
+            float z = Mw9Rig.Thigh * Sin(a) + Mw9Rig.Shin * Sin(b) + Mw9Rig.Tarsus * Sin(c);
             (x, y) = (x * Cos(pose.Roll) - y * Sin(pose.Roll), x * Sin(pose.Roll) + y * Cos(pose.Roll));
             (y, z) = (y * Cos(pose.Pitch) - z * Sin(pose.Pitch), y * Sin(pose.Pitch) + z * Cos(pose.Pitch));
             (x, z) = (x * Cos(pose.Yaw) + z * Sin(pose.Yaw), z * Cos(pose.Yaw) - x * Sin(pose.Yaw));
@@ -201,5 +485,174 @@ internal static class GroundDomainTests
 
         private static float Sin(float degrees) => MathF.Sin(degrees * MathF.PI / 180f);
         private static float Cos(float degrees) => MathF.Cos(degrees * MathF.PI / 180f);
+    }
+
+    // Simulates a driving QP-4 hull and independently reconstructs each leg's Unity left-handed BSMP bone chain
+    // (pelvis -> coxa -> femur -> tibia -> foot) to verify FK == IK < 1 mm and planted world slip < 5 mm every frame.
+    private sealed class Qp4Hull
+    {
+        private readonly Qp4Spider spider = new();
+        private readonly (double X, double Y, double Z, double Yaw, bool Planted)[] feet = new (double, double, double, double, bool)[4];
+        private readonly double[] brush = new double[4];
+        private double x, z, heading;
+        private float speed, strafe, yaw, movedX, movedZ, turned;
+        private bool initialized;
+
+        public Qp4Pose Pose;
+        public int SuspensionFrames;
+        public bool Stepping => spider.Stepping;
+
+        public void Drive(float seconds, float dt, float toSpeed, float toStrafe, float toYaw)
+        {
+            for (float t = 0f; t < seconds; t += dt)
+            {
+                speed += Math.Clamp(toSpeed - speed, -6.25f * dt, 6.25f * dt);
+                strafe += Math.Clamp(toStrafe - strafe, -6.0f * dt, 6.0f * dt);
+                yaw += Math.Clamp(toYaw - yaw, -110f * dt, 110f * dt);
+
+                double hRad = heading * Math.PI / 180.0;
+                double ch = Math.Cos(hRad), sh = Math.Sin(hRad);
+                x += movedX * ch + movedZ * sh;
+                z += -movedX * sh + movedZ * ch;
+                heading += turned;
+
+                Pose = spider.Step(dt, speed, yaw, movedX, movedZ, turned, strafe);
+                movedX = strafe * dt;
+                movedZ = speed * dt;
+                turned = yaw * dt;
+
+                int plantedCount = 0;
+                for (int i = 0; i < Qp4Rig.LegCount; i++)
+                {
+                    Qp4LegId id = (Qp4LegId)i;
+                    Qp4Leg leg = Pose.GetLeg(id);
+                    if (leg.Planted) plantedCount++;
+                    Check(i, id, leg);
+                }
+                if (plantedCount < 2) SuspensionFrames++;
+                initialized = true;
+            }
+        }
+
+        private void Check(int i, Qp4LegId id, in Qp4Leg leg)
+        {
+            TestRunner.Assert(leg.Within,
+                $"QP-4 {id} out of limits at v=({strafe:0.0},{speed:0.0}) m/s, yaw={yaw:0} deg/s: " +
+                $"yaw={leg.Yaw:0.##} femur={leg.Femur:0.##} knee={leg.Knee:0.##} reached={leg.Reached}");
+
+            var (fx, fy, fz) = ForwardKinematics(id, leg, Pose.X, Pose.Y, Pose.Z, Pose.Pitch, Pose.Yaw, Pose.Roll);
+            float fkErr = Dist3(fx, fy, fz, leg.X, leg.Y, leg.Z);
+            TestRunner.Assert(fkErr < 0.001f,
+                $"QP-4 {id} FK ({fx:0.0000},{fy:0.0000},{fz:0.0000}) != IK ({leg.X:0.0000},{leg.Y:0.0000},{leg.Z:0.0000}), err={fkErr * 1000f:0.###} mm");
+
+            double hRad = heading * Math.PI / 180.0;
+            double ch = Math.Cos(hRad), sh = Math.Sin(hRad);
+            var now = (X: x + leg.X * ch + leg.Z * sh, Y: (double)leg.Y, Z: z - leg.X * sh + leg.Z * ch, Yaw: heading + leg.FootYaw, leg.Planted);
+            if (initialized && now.Planted && feet[i].Planted)
+            {
+                double slip = Math.Sqrt((now.X - feet[i].X) * (now.X - feet[i].X) + (now.Z - feet[i].Z) * (now.Z - feet[i].Z));
+                TestRunner.Assert(slip < 0.005 && Math.Abs(now.Yaw - feet[i].Yaw) < 0.1,
+                    $"QP-4 planted {id} slid {slip * 1000.0:0.###} mm at v=({strafe:0.0},{speed:0.0}) m/s, {yaw:0} deg/s");
+            }
+            const double lowPlane = Qp4Rig.AnkleY + 0.04;
+            if (initialized && !now.Planted && (now.Y < lowPlane || (!feet[i].Planted && feet[i].Y < lowPlane)))
+            {
+                double stepHoriz = Math.Sqrt((now.X - feet[i].X) * (now.X - feet[i].X) + (now.Z - feet[i].Z) * (now.Z - feet[i].Z));
+                double y0 = feet[i].Y, y1 = now.Y;
+                double lowShare = y0 < lowPlane && y1 < lowPlane ? 1.0
+                    : (lowPlane - Math.Min(y0, y1)) / Math.Max(Math.Abs(y1 - y0), 1e-6);
+                brush[i] += stepHoriz * Math.Clamp(lowShare, 0.0, 1.0);
+            }
+            if (initialized && now.Planted && !feet[i].Planted)
+            {
+                TestRunner.Assert(brush[i] < 0.25, $"QP-4 {id} brushed {brush[i]:0.00} m near ground at {speed:0.0} m/s");
+                brush[i] = 0.0;
+            }
+            feet[i] = now;
+        }
+
+        // Exact Unity left-handed Transform hierarchy FK matching GroundQp4Gait.PoseLeg & BSMP v2 rest localPositions.
+        public static (float X, float Y, float Z) ForwardKinematics(
+            Qp4LegId id, in Qp4Leg leg,
+            float px, float py, float pz, float pitch, float yaw, float roll)
+        {
+            ForwardKneeAndFoot(id, leg, out _, out _, out _, out float lx, out float ly, out float lz);
+            Quat qPelvis = Quat.EulerUnity(pitch, yaw, roll);
+            qPelvis.Rotate(lx, ly, lz, out float vx, out float vy, out float vz);
+            return (vx + px, vy + py, vz + pz);
+        }
+
+        public static void ForwardKneeAndFoot(
+            Qp4LegId id, in Qp4Leg leg,
+            out float kx, out float ky, out float kz,
+            out float fx, out float fy, out float fz)
+        {
+            Qp4Rig.GetLegFrame(id, out float hx, out float hy, out float hz, out float ux, out float uz, out _, out _);
+            Qp4Rig.GetPitchAxis(id, out float ax, out float ay, out float az);
+
+            // BSMP v2 rest localPositions (every bone has localRotation == Quaternion.identity at rest)
+            float e0 = Qp4Rig.FemurRestElev * (MathF.PI / 180f);
+            float t0 = (Qp4Rig.FemurRestElev + Qp4Rig.KneeRestRel) * (MathF.PI / 180f);
+            float femurLocalX = Qp4Rig.Coxa * ux, femurLocalY = 0f, femurLocalZ = Qp4Rig.Coxa * uz;
+            float tibiaLocalX = Qp4Rig.Femur * MathF.Cos(e0) * ux;
+            float tibiaLocalY = Qp4Rig.Femur * MathF.Sin(e0);
+            float tibiaLocalZ = Qp4Rig.Femur * MathF.Cos(e0) * uz;
+            float footLocalX = Qp4Rig.Tibia * MathF.Cos(t0) * ux;
+            float footLocalY = Qp4Rig.Tibia * MathF.Sin(t0);
+            float footLocalZ = Qp4Rig.Tibia * MathF.Cos(t0) * uz;
+
+            // GroundQp4Gait.PoseLeg localRotations
+            Quat qCoxa = Quat.AngleAxisUnity(leg.Yaw, 0f, 1f, 0f);
+            Quat qFemur = qCoxa * Quat.AngleAxisUnity(leg.Femur, ax, ay, az);
+            Quat qTibia = qFemur * Quat.AngleAxisUnity(leg.Knee, ax, ay, az);
+
+            qCoxa.Rotate(femurLocalX, femurLocalY, femurLocalZ, out float p1x, out float p1y, out float p1z);
+            p1x += hx; p1y += hy; p1z += hz;
+
+            qFemur.Rotate(tibiaLocalX, tibiaLocalY, tibiaLocalZ, out float dkx, out float dky, out float dkz);
+            kx = p1x + dkx; ky = p1y + dky; kz = p1z + dkz;
+
+            qTibia.Rotate(footLocalX, footLocalY, footLocalZ, out float dfx, out float dfy, out float dfz);
+            fx = kx + dfx; fy = ky + dfy; fz = kz + dfz;
+        }
+    }
+
+    // Unity's exact left-handed Hamilton Quaternion (AngleAxis & Z-X-Y Euler).
+    private readonly struct Quat
+    {
+        public readonly float X, Y, Z, W;
+
+        public Quat(float x, float y, float z, float w)
+        {
+            X = x; Y = y; Z = z; W = w;
+        }
+
+        public static Quat AngleAxisUnity(float angleDeg, float ax, float ay, float az)
+        {
+            float len = MathF.Sqrt(ax * ax + ay * ay + az * az);
+            if (len < 1e-8f) return new Quat(0f, 0f, 0f, 1f);
+            float half = angleDeg * (MathF.PI / 360f);
+            float s = MathF.Sin(half) / len;
+            return new Quat(ax * s, ay * s, az * s, MathF.Cos(half));
+        }
+
+        public static Quat EulerUnity(float pitchX, float yawY, float rollZ) =>
+            AngleAxisUnity(yawY, 0f, 1f, 0f) * AngleAxisUnity(pitchX, 1f, 0f, 0f) * AngleAxisUnity(rollZ, 0f, 0f, 1f);
+
+        public static Quat operator *(in Quat a, in Quat b) => new Quat(
+            a.W * b.X + a.X * b.W + a.Y * b.Z - a.Z * b.Y,
+            a.W * b.Y - a.X * b.Z + a.Y * b.W + a.Z * b.X,
+            a.W * b.Z + a.X * b.Y - a.Y * b.X + a.Z * b.W,
+            a.W * b.W - a.X * b.X - a.Y * b.Y - a.Z * b.Z);
+
+        public void Rotate(float vx, float vy, float vz, out float ox, out float oy, out float oz)
+        {
+            float tx = 2f * (Y * vz - Z * vy);
+            float ty = 2f * (Z * vx - X * vz);
+            float tz = 2f * (X * vy - Y * vx);
+            ox = vx + W * tx + (Y * tz - Z * ty);
+            oy = vy + W * ty + (Z * tx - X * tz);
+            oz = vz + W * tz + (X * ty - Y * tx);
+        }
     }
 }
