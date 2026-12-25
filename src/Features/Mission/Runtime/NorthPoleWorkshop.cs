@@ -534,7 +534,7 @@ internal static partial class NorthPoleWorkshop
                     bulbs[(k + (s > 0 ? 1 : 0)) % 3]);
     }
 
-    // The mech bay: grating, hazard paint, cold spotlights on the TW-7, drums and crates, the tree, the shutter.
+    // The mech bay: grating, hazard paint, cold spotlights on the MW-9, drums and crates, the tree, the shutter.
     private static void BuildBay(Batch b)
     {
         Vector3 pad = new Vector3(NorthPole.MechStart.x, 0f, NorthPole.MechStart.z);
@@ -572,7 +572,7 @@ internal static partial class NorthPoleWorkshop
             Solid(at, new Vector3(1.5f, .9f, 1.2f));
         }
         b.Box(new Vector3(-(HalfWidth - .44f), 8.4f, 2f), new Vector3(.05f, 1.4f, 7f), Mats.Hazard);
-        Sign("VOLOT BAY   KEEP CLEAR", new Vector3(-(HalfWidth - .48f), 8.4f, 2f), -90f, .6f, new Color(.08f, .07f, .05f), 6.8f);
+        Sign("ZUBR BAY   KEEP CLEAR", new Vector3(-(HalfWidth - .48f), 8.4f, 2f), -90f, .6f, new Color(.08f, .07f, .05f), 6.8f);
 
         Tree(b, new Vector3(-11f, FloorTop, 10f), 1f, indoor: true);
 

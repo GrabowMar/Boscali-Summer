@@ -99,7 +99,8 @@ internal sealed class GroundVehicleDriver
             ? GameRefs.GroundRefs.VehicleWheels.GetValue(vehicle) as GameObject[]
             : null;
         bool isWalker = vehicle.definition != null &&
-            string.Equals(vehicle.definition.jsonKey, "BS_TW7Volot", StringComparison.Ordinal);
+            (string.Equals(vehicle.definition.jsonKey, "BS_MW9Zubr", StringComparison.Ordinal) ||
+             string.Equals(vehicle.definition.jsonKey, "BS_QP4Karakurt", StringComparison.Ordinal));
         bool pivotCapable = isTracked || isWalker || wheels == null || wheels.Length == 0;
 
         Array deployables = GameRefs.GroundRefs.VehicleDeployableParts != null

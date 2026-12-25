@@ -733,7 +733,7 @@ internal sealed class TurretWeaponController
 
         // Aim every turret in the selected group directly via AimTurret(Vector3) — completely avoids 0.35 Turret.FixedUpdate NRE!
         // Compute per-turret parallax aim vectors scaled by target range so multi-turret ships/cruisers (Kolos fore+aft)
-        // and wide-arm walkers (TW-7 GroundGunAlternator) converge cleanly on the aimed point!
+        // and wide-pod mechs (MW-9 / QP-4 GroundGunAlternator) converge cleanly on the aimed point!
         // Track own-hull blockage PER station so bow turrets still fire fore when aft turrets are masked by the bridge!
         float leadRange = st.HasLastSolution && st.LastSolution.RangeMeters > 10f
             ? Mathf.Clamp(st.LastSolution.RangeMeters, 25f, 45000f)
@@ -1150,7 +1150,7 @@ internal sealed class TurretWeaponController
         float checkDist = Mathf.Clamp(owner.maxRadius * 2f, 8f, 160f);
 
         // Ignore colliders belonging to this turret's own UnitPart (mantlet/housing/arms/box) so
-        // recessed pivots (TW-7 torso, LDC-8 box, Kolos turret house) never false-block their own muzzles,
+        // recessed pivots (MW-9 torso, LDC-8 box, Kolos turret house) never false-block their own muzzles,
         // while hull/superstructure/bridge/cab colliders still accurately block fratricide shots!
         UnitPart turretPart = turret.GetComponentInParent<UnitPart>();
         bool ignoreTurretPart = turretPart != null && turretPart.transform != owner.transform;
