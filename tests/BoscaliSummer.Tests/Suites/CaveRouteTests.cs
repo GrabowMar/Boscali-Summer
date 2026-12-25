@@ -113,6 +113,57 @@ internal static class CaveRouteTests
             r.Next(new Vec3(-30f, 240f, 1070f), Land, new Vec3(0f, 200f, 1100f), Land, 40f, 120f, out _, out float close);
             TestRunner.Assert(bend < 40f && close < 15f, bend + " " + close);
         });
+
+        TestRunner.Run("90x60 m tight tunnel keeps 24 m floor clearance, under roof, with right-hand offset", () =>
+        {
+            var tight = CaveRoutes.From(new CaveInfo
+            {
+                nodes = new float[] { -1350, 260, 0, 100, 60, -1000, 260, 0, 45, 60, 0, 260, 0, 45, 60, 1000, 260, 0, 45, 60 },
+                links = new[] { 0, 1, 1, 2, 2, 3 },
+                gates = new[] { 0 },
+                lids = Array.Empty<float>(),
+            });
+            TestRunner.Assert(tight != null, "tight tunnel routes built");
+            CaveLeg lowLeg = tight.Next(new Vec3(-500f, 284f, 0f), 500f, new Vec3(900f, 284f, 0f), 500f, 15f, 100f, out Vec3 lowAim, out _);
+            CaveLeg highLeg = tight.Next(new Vec3(-500f, 284f, 0f), 500f, new Vec3(900f, 284f, 0f), 500f, 50f, 100f, out Vec3 highAim, out _);
+            TestRunner.AssertEqual(CaveLeg.Follow, lowLeg, "follows tight tunnel");
+            TestRunner.AssertEqual(CaveLeg.Follow, highLeg, "follows tight tunnel at high ask");
+            TestRunner.AssertNear(284f, lowAim.Y, 0.5f, "clamps low ask to floor + 24 m");
+            TestRunner.Assert(highAim.Y <= 290.1f && highAim.Y >= 284f, "caps high ask at half 60 m headroom: " + highAim.Y);
+            TestRunner.Assert(lowAim.Z < -8f && lowAim.Z > -12f, "keeps right (~10 m in 45 m half-width): " + lowAim.Z);
+            TestRunner.AssertNear(30f, tight.Middle(new Vec3(-500f, 284f, 0f), 500f), 0.1f, "boresight middle headroom");
+        });
+
+        TestRunner.Run("buried cave visibility filter keeps Built/inside and underground bases, hides outside and waterfalls", () =>
+        {
+            TestRunner.Assert(CaveVisibilityFilter.KeepWhenBuried("Caves", "rock", 50f, 500f), "Caves always kept");
+            TestRunner.Assert(CaveVisibilityFilter.KeepWhenBuried("Built", "inside", 260f, 480f), "Built/inside kept");
+            TestRunner.Assert(!CaveVisibilityFilter.KeepWhenBuried("Built", "outside", 50f, 50f), "Built/outside hidden");
+            TestRunner.Assert(!CaveVisibilityFilter.KeepWhenBuried("Built", "waterfalls", 200f, 250f), "Built/waterfalls hidden");
+            TestRunner.Assert(!CaveVisibilityFilter.KeepWhenBuried("Built", "lift 6.5", 200f, 200f), "surface lift hidden");
+            TestRunner.Assert(!CaveVisibilityFilter.KeepWhenBuried("Built", "wall", 20f, 20f), "legacy surface wall hidden");
+            TestRunner.Assert(CaveVisibilityFilter.KeepWhenBuried("Airfields", "strip_5", 260f, 480f), "underground airfield kept");
+            TestRunner.Assert(!CaveVisibilityFilter.KeepWhenBuried("Airfields", "strip_1", 22f, 22f), "surface airfield hidden");
+            TestRunner.Assert(!CaveVisibilityFilter.KeepWhenBuried("Airfields", "strip_4", 10f, 10f), "open sinkhole floor base hidden when buried");
+            TestRunner.Assert(CaveVisibilityFilter.KeepWhenBuried("Roads", "road_0", 6f, 350f), "tunnel road kept");
+            TestRunner.Assert(!CaveVisibilityFilter.KeepWhenBuried("Roads", "road_1", 400f, 400f), "surface road hidden");
+            TestRunner.Assert(CaveVisibilityFilter.KeepWhenBuried("Water", "water_0", 0f, 350f), "underground water kept");
+            TestRunner.Assert(!CaveVisibilityFilter.KeepWhenBuried("Terrain", "tile", 100f, 100f), "Terrain hidden");
+            TestRunner.Assert(!CaveVisibilityFilter.KeepWhenBuried("Horizon", "margin", 0f, 0f), "Horizon hidden");
+        });
+
+        TestRunner.Run("underground airbase capture rejects units on plateau overhead and allows surface bases freely", () =>
+        {
+            TestRunner.Assert(UndergroundCapture.IsUnderground(260f, 480f), "Hall One under 480 m plateau is underground");
+            TestRunner.Assert(!UndergroundCapture.IsUnderground(22f, 22f), "surface strip is not underground");
+            TestRunner.Assert(!UndergroundCapture.IsUnderground(10f, 10f), "open sinkhole base is not underground");
+            TestRunner.Assert(!UndergroundCapture.IsUnderground(20f, -200f), "carrier over sea is not underground");
+            TestRunner.Assert(UndergroundCapture.WithinVerticalBand(260f, 260f, 480f), "unit on Hall One deck captures");
+            TestRunner.Assert(UndergroundCapture.WithinVerticalBand(320f, 260f, 480f), "helo hovering 60 m above Hall One deck captures");
+            TestRunner.Assert(!UndergroundCapture.WithinVerticalBand(480f, 260f, 480f), "unit on plateau overhead cannot capture Hall One");
+            TestRunner.Assert(!UndergroundCapture.WithinVerticalBand(10f, 260f, 480f), "unit 250 m below Hall One cannot capture");
+            TestRunner.Assert(UndergroundCapture.WithinVerticalBand(400f, 22f, 22f), "surface base imposes no vertical band");
+        });
     }
 
     // Two cubes of 100 m side by side from x 0, with rock beyond; three parts; one opening at the west end that faces west.

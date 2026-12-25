@@ -301,6 +301,8 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapTerrainField.cs" Link="Features/World/Domain/MapTerrainField.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CaveSight.cs" Link="Features/World/Domain/CaveSight.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/CaveRoutes.cs" Link="Features/World/Domain/CaveRoutes.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/CaveVisibilityFilter.cs" Link="Features/World/Domain/CaveVisibilityFilter.cs" />
+    <Compile Include="$(RepoSrc)/Features/World/Domain/UndergroundCapture.cs" Link="Features/World/Domain/UndergroundCapture.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapCatalogDomain.cs" Link="Features/World/Domain/MapCatalogDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/TreeLodDomain.cs" Link="Features/World/Domain/TreeLodDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapMotion.cs" Link="Features/World/Domain/MapMotion.cs" />

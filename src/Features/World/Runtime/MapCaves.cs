@@ -45,16 +45,18 @@ internal sealed class CaveView : MonoBehaviour
     public TextAsset Table;
     private CaveSight sight;
     private TerrainField field;
-    private Renderer[] parts;
+    private Renderer[][] parts;
     private Vector3[] middle;
     private float[] reach;
     private bool[] near, always;
     private int shown = -2;
     private bool shownSparing;
     private Vector3 shownAt;
+    private Func<Renderer, bool> keepBuried;
 
     private void OnEnable()
     {
+        keepBuried ??= KeepWhenBuried;
         sight ??= new CaveSight(Table.bytes);
         var doors = new Vector4[32];   // the size of MapCaves.shader's array
         int count = Mathf.Min(doors.Length, sight.Openings);
@@ -66,7 +68,7 @@ internal sealed class CaveView : MonoBehaviour
         Shader.SetGlobalVectorArray(Doors, doors);
         Shader.SetGlobalFloat(DoorCount, count);
         int n = transform.childCount;
-        parts = new Renderer[n];
+        parts = new Renderer[n][];
         middle = new Vector3[n];
         reach = new float[n];
         near = new bool[n];
@@ -74,7 +76,7 @@ internal sealed class CaveView : MonoBehaviour
         for (int i = 0; i < n; i++)
         {
             Transform part = transform.GetChild(i);
-            parts[i] = part.GetComponent<Renderer>();
+            parts[i] = part.GetComponentsInChildren<Renderer>(true);
             Bounds size = part.GetComponent<MeshFilter>().sharedMesh.bounds;
             middle[i] = part.localPosition + size.center;
             reach[i] = size.extents.magnitude;
@@ -133,16 +135,38 @@ internal sealed class CaveView : MonoBehaviour
         {
             bool on = always[i] ? !buried : cube < 0 ? Through(i) : !Sparing || sight.Sees(cube, i);
             if (on && near[i]) on = (middle[i] - at).magnitude - reach[i] - Step < Close;
-            if (parts[i].forceRenderingOff == on) parts[i].forceRenderingOff = !on;
+            Renderer[] group = parts[i];
+            if (group == null) continue;
+            for (int r = 0; r < group.Length; r++)
+            {
+                Renderer renderer = group[r];
+                if (renderer != null && renderer.forceRenderingOff == on) renderer.forceRenderingOff = !on;
+            }
         }
         LevelInfo level = LevelInfo.i;
-        if (buried) outside.Hide(transform.parent, transform); else outside.Show();
+        if (buried) outside.Hide(transform.parent, transform, keepBuried); else outside.Show();
         if (buried && !sight.Has(cube, CaveSight.Sea) && level != null)
         {
             if (level.ocean != null) sea.Hide(level.ocean.transform, null);
             if (level.waterPlane != null) sea.Hide(level.waterPlane.transform, null);
         }
         else sea.Show();
+    }
+
+    private bool KeepWhenBuried(Renderer part)
+    {
+        Transform root = transform.parent;
+        if (part == null || root == null) return false;
+        Transform t = part.transform, sub = null;
+        while (t != null && t.parent != root)
+        {
+            sub = t;
+            t = t.parent;
+        }
+        if (t == null) return false;
+        Vector3 mapPos = transform.InverseTransformPoint(part.bounds.center);
+        float groundY = field != null ? field.Height(mapPos.x, mapPos.z) : float.NegativeInfinity;
+        return CaveVisibilityFilter.KeepWhenBuried(t.name, sub != null ? sub.name : "", mapPos.y, groundY);
     }
 
     private bool Through(int part)
@@ -192,13 +216,13 @@ internal sealed class Concealed
     private readonly List<Renderer> taken = new List<Renderer>();
     private readonly HashSet<Transform> done = new HashSet<Transform>();
 
-    internal void Hide(Transform root, Transform except)
+    internal void Hide(Transform root, Transform except, Func<Renderer, bool> keep = null)
     {
         if (root == null || !done.Add(root)) return;
         root.GetComponentsInChildren(false, scan);
         foreach (Renderer part in scan)
         {
-            if (part.forceRenderingOff || (except != null && part.transform.IsChildOf(except))) continue;
+            if (part == null || part.forceRenderingOff || (except != null && part.transform.IsChildOf(except)) || (keep != null && keep(part))) continue;
             part.forceRenderingOff = true;
             taken.Add(part);
         }

@@ -1064,6 +1064,9 @@ internal static class GameRefs
 
         public static readonly MethodInfo FactionHqGetTargetsWithinCone = Reflect.TryMethod(
             typeof(FactionHQ), nameof(FactionHQ.GetTargetsWithinCone));
+
+        public static readonly MethodInfo CaptureCheckForCapture = Reflect.TryMethod(
+            typeof(Capture), nameof(Capture.CheckForCapture), new[] { typeof(float) });
     }
 
     // Isolated from TheaterAndAiRefs so CoreCLR offline probes (which cannot load Burst/SteeringInfo types
@@ -2216,6 +2219,7 @@ internal static class GameRefs
         Check(TheaterAndAiRefs.CombatAiAnalyzeTarget, "CombatAI.AnalyzeTarget", missing);
         Check(TheaterAndAiRefs.CaptureUpdate, "Capture.Update", missing);
         Check(TheaterAndAiRefs.FactionHqGetTargetsWithinCone, "FactionHQ.GetTargetsWithinCone", missing);
+        Check(TheaterAndAiRefs.CaptureCheckForCapture, "Capture.CheckForCapture", missing);
 
         try
         {
