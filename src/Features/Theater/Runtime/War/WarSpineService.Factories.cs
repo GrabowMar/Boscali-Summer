@@ -377,11 +377,6 @@ internal sealed partial class WarSpineService
         return statuses;
     }
 
-    // PHASE-2C-REMOVE: legacy deploy hook forwards directly into unified Battle Group deployment.
-    internal WarOrderResult DeployBrigadeHost(
-        byte side, WarBrigadeTemplate template, int spawnZoneId, int assignFrontId, bool allowEmergencyBuy) =>
-        DeployGroupHost(side, WarBrigadeCatalog.MapLegacyTemplate(template), spawnZoneId, assignFrontId, allowEmergencyBuy);
-
     /// <summary>Puts at most one ordered vehicle on the map per frame.</summary>
     private void StepSpawnQueue()
     {

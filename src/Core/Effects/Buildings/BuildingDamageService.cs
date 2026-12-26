@@ -8,8 +8,7 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects;
 
-[DefaultExecutionOrder(10)]
-internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, IClientEffect
+internal sealed class BuildingDamageService : ITickRunner, ILateTickRunner, ISceneService, IClientEffect, System.IDisposable
 {
     internal struct DestructState
     {
@@ -106,12 +105,16 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
         hitsThisFrame = destructsThisFrame = popDustThisFrame = rubbleSpawnsThisFrame = breachFxCount = 0;
     }
 
-    internal void Configure(EffectsSettings fx) => settings = fx;
-
-    private void Awake()
+    public BuildingDamageService()
     {
         Active = this;
         collapse = new BuildingCollapse(rig, debris, OnLanded);
+    }
+
+    internal void Configure(EffectsSettings fx)
+    {
+        Active = this;
+        settings = fx;
     }
 
     private AudioSource Voice()
@@ -128,19 +131,23 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
         source.rolloffMode = AudioRolloffMode.Linear;
         source.minDistance = 150f;
         source.maxDistance = 6000f;
-        if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        AudioKit.Route(source, AudioMixerKind.Effects);
         voices[index] = source;
         return source;
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         if (collapse != null) collapse.Clear();
         rig.Reset();
         debris.DestroyAll();
         decals.DestroyAll();
-        foreach (AudioSource source in voices) if (source != null) Destroy(source.gameObject);
-        if (Active == this) Active = null;
+        for (int i = 0; i < voices.Length; i++)
+        {
+            if (voices[i] != null) UnityEngine.Object.Destroy(voices[i].gameObject);
+            voices[i] = null;
+        }
+        if (ReferenceEquals(Active, this)) Active = null;
     }
 
     public void ResetForScene()
@@ -1000,7 +1007,7 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
         delayed[delayedCount++] = new Delayed { Kind = kind, Due = due, At = at, Size = size };
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (GameManager.IsHeadless || Datum.origin == null) return;
         long startStamp = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1044,7 +1051,7 @@ internal sealed class BuildingDamageService : MonoBehaviour, ISceneService, ICli
         decals.WarmPoolStep(2);
     }
 
-    private void LateUpdate()
+    public void LateTick(float dt)
     {
         if (GameManager.IsHeadless || Datum.origin == null) return;
         using (FxBus.Time(EffectId))

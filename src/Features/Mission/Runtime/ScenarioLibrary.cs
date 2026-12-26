@@ -75,11 +75,17 @@ internal sealed class ScenarioLibrary
     private void Load()
     {
         scripts.Clear();
-        foreach (string resource in AssetStore.Names)
+        ArraySegment<string> mounted = AssetStore.WithPrefix(ResourcePrefix);
+        if (mounted.Array != null)
         {
-            if (!resource.StartsWith(ResourcePrefix, StringComparison.Ordinal) || !resource.EndsWith(Extension, StringComparison.Ordinal)) continue;
-            string text = AssetStore.Text(resource, (int)MaxScriptBytes);
-            if (text != null) Add(resource.Substring(ResourcePrefix.Length), text, false);
+            int end = mounted.Offset + mounted.Count;
+            for (int i = mounted.Offset; i < end; i++)
+            {
+                string resource = mounted.Array[i];
+                if (!resource.EndsWith(Extension, StringComparison.Ordinal)) continue;
+                string text = AssetStore.Text(resource, (int)MaxScriptBytes);
+                if (text != null) Add(resource.Substring(ResourcePrefix.Length), text, false);
+            }
         }
         foreach (string file in UserFiles())
         {

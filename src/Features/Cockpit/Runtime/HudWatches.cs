@@ -714,7 +714,8 @@ internal sealed class ThreatWatch
             warning.offMissileWarning -= OnMissileGone;
         }
         subscribed = aircraft;
-        warning = aircraft != null ? aircraft.GetComponent<MissileWarning>() : null;
+        warning = aircraft != null ? aircraft.GetMissileWarningSystem() : null;
+        if (warning == null && aircraft != null) warning = aircraft.GetComponent<MissileWarning>();
         lockEmitter = spikeEmitter = null;
         lastLock = lastSpike = float.NegativeInfinity;
         tracks.Clear();

@@ -1002,15 +1002,15 @@ internal static partial class MfdTerrainRelief
         if (fieldVisible != controlOn)
         {
             fieldVisible = controlOn;
-            if (fieldInGround) groundMaterial.SetFloat("_ControlOn", controlOn ? 1f : 0f);
+            if (fieldInGround) groundMaterial.SetFloat(ControlOnId, controlOn ? 1f : 0f);
             else foreach (MeshRenderer renderer in controlRenderers) renderer.enabled = controlOn;
             renderDirty = true;
         }
         if (controlOn)
         {
-            if (fieldInGround && groundMaterial.GetTexture("_ControlTex") != controlImage.texture)
+            if (fieldInGround && groundMaterial.GetTexture(ControlTexId) != controlImage.texture)
             {
-                groundMaterial.SetTexture("_ControlTex", controlImage.texture);
+                groundMaterial.SetTexture(ControlTexId, controlImage.texture);
                 renderDirty = true;
             }
             else if (!fieldInGround && controlMaterial.mainTexture != controlImage.texture)

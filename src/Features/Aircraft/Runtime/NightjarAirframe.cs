@@ -18,8 +18,7 @@ internal static class NightjarTemplate
     private const int PrefabHash = 0x42534E4A;
     internal static AircraftDefinition Definition { get; private set; }
     private static Encyclopedia catalogue;
-    private static GameObject holder;
-    private static ClientObjectManager registeredManager;
+    private static NetworkManagerNuclearOption registeredManager;
     private static Sprite mapIcon;
     private static bool building;
 
@@ -27,22 +26,13 @@ internal static class NightjarTemplate
     {
         if (building || encyclopedia == null || encyclopedia.IndexLookup == null || Encyclopedia.Lookup == null ||
             Encyclopedia.WeaponLookup == null || Encyclopedia.Lookup.ContainsKey(Key)) return;
-        if (!Encyclopedia.Lookup.TryGetValue(DonorKey, out UnitDefinition donor) || donor is not AircraftDefinition ifrit) return;
+        if (!AirframePrefabBank.TryResolveDonor(DonorKey, out AircraftDefinition ifrit)) return;
         building = true;
         try
         {
             catalogue = encyclopedia;
             if (Definition == null) Build(ifrit);
-            var manager = GameAccess.NetworkManagerOrNull;
-            if (manager != null && manager.ClientObjectManager != null)
-            {
-                manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-                registeredManager = manager.ClientObjectManager;
-            }
-            encyclopedia.aircraft.Add(Definition);
-            ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(Definition);
-            Encyclopedia.Lookup.Add(Key, Definition);
+            AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
             encyclopedia.aircraftAndVehiclesCache = null;
             NightjarBooster.Register(encyclopedia);
             Debug.Log("[Nightjar] Registered " + Definition.unitName + " as " + Key + " with " +
@@ -58,29 +48,19 @@ internal static class NightjarTemplate
 
     private static void Build(AircraftDefinition donor)
     {
-        holder = new GameObject("NightjarTemplates");
-        holder.SetActive(false);
-        Object.DontDestroyOnLoad(holder);
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, holder.transform);
-        prefab.name = Key;
+        if (!AirframePrefabBank.TryCloneDonor(donor, Key, PrefabHash,
+                out GameObject prefab, out AircraftDefinition def, out _, out Aircraft aircraft))
+            return;
         prefab.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        prefab.GetComponent<NetworkIdentity>().PrefabHash = PrefabHash;
-        Definition = Object.Instantiate(donor);
-        Definition.aircraftParameters = Object.Instantiate(donor.aircraftParameters);
-        Definition.name = Key;
-        Definition.jsonKey = Key;
-        Definition.WorkshopTag = Key;
+        Definition = def;
         Definition.code = "XF-72";
         Definition.unitName = "XF-72 Nightjar";
         Definition.bogeyName = "High-altitude fighter";
         Definition.description = "A 2080 experimental stratospheric interceptor. Twin air-breathing engines carry a ceramic-skinned chine delta to the edge of the atmosphere. Fit the optional rocket pack for a short exoatmospheric sortie, then return to a conventional runway.";
         Definition.value = 158f;
         Definition.maxEditorHeight = 120000f;
-        Definition.unitPrefab = prefab;
         mapIcon = AssetStore.Sprite("BoscaliSummer.Nightjar.MapIcon", 100f, 256 * 1024);
         if (mapIcon != null) Definition.mapIcon = mapIcon;
-        Aircraft aircraft = prefab.GetComponent<Aircraft>();
-        ((Unit)aircraft).definition = Definition;
         ConfigureFlight(aircraft, donor);
         Bounds exterior = NightjarVisuals.Install(aircraft);
         NightjarCockpit.Install(aircraft);
@@ -95,27 +75,6 @@ internal static class NightjarTemplate
         NightjarHitShapes.Install(aircraft);
         AirframeDamage.Engines(aircraft, "engine_L", "engine_R");
         AirframeSound.Give(aircraft, "nightjar");
-    }
-
-    internal static void IncludeInHangar(Hangar hangar)
-    {
-        if (!MissionProfile.AllowsModule("nightjar")) return;
-        AircraftDefinition aircraft = Definition;
-        AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
-        if (aircraft == null || available == null || Array.IndexOf(available, aircraft) >= 0 ||
-            !Array.Exists(available, d => d != null && d.jsonKey == DonorKey)) return;
-        // The art hit hulls (NightjarHitShapes) are longer than the Ifrit: in a fighter shelter they hit the walls and shed parts.
-        // Only the game's own aircraft tell how long a hangar is: the mod's stand in shelters that they just fit.
-        if (!Array.Exists(available, d => d != null && !d.jsonKey.StartsWith("BS_", StringComparison.Ordinal) && d.length >= aircraft.length)) return;
-        Array.Resize(ref available, available.Length + 1);
-        available[available.Length - 1] = aircraft;
-        hangar.availableAircraft = available;
-    }
-
-    internal static void MatchSupply(FactionHQ hq)
-    {
-        if (!MissionProfile.AllowsModule("nightjar")) return;
-        AirframeSupply.Match(hq, Definition, DonorKey, limit: 1);
     }
 
     private static void AlignWingPylons(Aircraft aircraft)
@@ -186,39 +145,23 @@ internal static class NightjarTemplate
     internal static void Reset()
     {
         NightjarBooster.Reset();
-        if (Definition != null)
+        if (Definition != null && Definition.unitPrefab != null)
         {
-            if (catalogue != null)
-            {
-                catalogue.aircraft.Remove(Definition);
-                catalogue.aircraftAndVehiclesCache = null;
-                if (Encyclopedia.Lookup != null && Encyclopedia.Lookup.TryGetValue(Key, out UnitDefinition unit) && unit == Definition)
-                    Encyclopedia.Lookup.Remove(Key);
-                int index = catalogue.IndexLookup.IndexOf(Definition);
-                if (index >= 0)
-                {
-                    if (index == catalogue.IndexLookup.Count - 1) catalogue.IndexLookup.RemoveAt(index);
-                    else catalogue.IndexLookup[index] = null;
-                }
-                ((INetworkDefinition)Definition).LookupIndex = null;
-            }
-            if (registeredManager != null && Definition.unitPrefab != null)
-                registeredManager.UnregisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            if (Definition.unitPrefab != null)
-            {
-                NightjarVisuals.Release(Definition.unitPrefab);
-                if (Definition.unitPrefab.TryGetComponent(out NightjarCockpit deck)) deck.Release();
-                if (Definition.unitPrefab.TryGetComponent(out NightjarHitShapes shapes)) shapes.Release();
-            }
-            Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
+            NightjarVisuals.Release(Definition.unitPrefab);
+            if (Definition.unitPrefab.TryGetComponent(out NightjarCockpit deck)) deck.Release();
+            if (Definition.unitPrefab.TryGetComponent(out NightjarHitShapes shapes)) shapes.Release();
         }
-        if (holder != null) Object.Destroy(holder);
-        holder = null;
+        if (Definition != null && Definition.aircraftParameters != null)
+        {
+            GameObject hud = Definition.aircraftParameters.HUDExtras;
+            if (hud != null && hud.transform.parent == AirframePrefabBank.Root) Object.Destroy(hud);
+            GameObject physHud = Definition.aircraftParameters.physicalHUDExtras;
+            if (physHud != null && physHud.transform.parent == AirframePrefabBank.Root) Object.Destroy(physHud);
+        }
+        AircraftDefinition def = Definition;
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
         mapIcon = null;
-        registeredManager = null;
-        catalogue = null;
     }
 }
 

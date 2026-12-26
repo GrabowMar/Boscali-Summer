@@ -15,7 +15,7 @@ using BoscaliSummer.Features.Wing.Networking;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
-internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterState.ISquadRosterView
+internal sealed class SquadManager : ITickRunner, ISceneService, WingRosterState.ISquadRosterView
 {
     private sealed class Career : PilotSeat
     {
@@ -232,8 +232,6 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         WingPilotRoster.PlayerTaken = null;
     }
 
-    private void OnDestroy() => ReleaseInstance();
-
     internal string DebugSpawnWing(int tier)
     {
         if (!MissionProfile.AllowsModule("squad")) return "Squad / ace hunts is switched off for this mission.";
@@ -302,7 +300,7 @@ internal sealed class SquadManager : MonoBehaviour, ISceneService, WingRosterSta
         return count;
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (!MissionProfile.AllowsModule("squad"))
         {

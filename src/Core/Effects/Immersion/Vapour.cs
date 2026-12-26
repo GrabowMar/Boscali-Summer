@@ -889,10 +889,11 @@ internal sealed class Vapour
         {
             AeroPart wing = wings[w];
             if (wing == null || wing.WingArea <= 0f) continue;
-            MeshFilter[] filters = wing.GetComponentsInChildren<MeshFilter>(true);
-            for (int f = 0; f < filters.Length; f++)
+            filterScratch.Clear();
+            wing.GetComponentsInChildren(true, filterScratch);
+            for (int f = 0; f < filterScratch.Count; f++)
             {
-                MeshFilter mf = filters[f];
+                MeshFilter mf = filterScratch[f];
                 if (mf == null || !mf.gameObject.activeInHierarchy) continue;
                 MeshRenderer mr = mf.GetComponent<MeshRenderer>();
                 if (mr != null && !mr.enabled) continue;
@@ -1023,17 +1024,17 @@ internal sealed class Vapour
             renderQueue = (int)RenderQueue.Transparent,
         };
         material.SetOverrideTag("RenderType", "Transparent");
-        Set(material, "_Surface", 1f);
-        Set(material, "_Blend", 0f);
-        Set(material, "_SrcBlend", (float)BlendMode.SrcAlpha);
-        Set(material, "_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-        Set(material, "_SrcBlendAlpha", (float)BlendMode.SrcAlpha);
-        Set(material, "_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
-        Set(material, "_ZWrite", 0f);
-        Set(material, "_ZTest", (float)CompareFunction.LessEqual);
-        Set(material, "_Cull", (float)CullMode.Off);
-        Set(material, "_AlphaClip", 0f);
-        Set(material, "_ColorMode", 0f);
+        Set(material, ShaderIds.Surface, 1f);
+        Set(material, ShaderIds.Blend, 0f);
+        Set(material, ShaderIds.SrcBlend, (float)BlendMode.SrcAlpha);
+        Set(material, ShaderIds.DstBlend, (float)BlendMode.OneMinusSrcAlpha);
+        Set(material, ShaderIds.SrcBlendAlpha, (float)BlendMode.SrcAlpha);
+        Set(material, ShaderIds.DstBlendAlpha, (float)BlendMode.OneMinusSrcAlpha);
+        Set(material, ShaderIds.ZWrite, 0f);
+        Set(material, ShaderIds.ZTest, (float)CompareFunction.LessEqual);
+        Set(material, ShaderIds.Cull, (float)CullMode.Off);
+        Set(material, ShaderIds.AlphaClip, 0f);
+        Set(material, ShaderIds.ColorMode, 0f);
         if (material.HasProperty(ShaderIds.BaseMap)) material.SetTexture(ShaderIds.BaseMap, texture);
         if (material.HasProperty(ShaderIds.MainTex)) material.SetTexture(ShaderIds.MainTex, texture);
         if (material.HasProperty(ShaderIds.BaseColor)) material.SetColor(ShaderIds.BaseColor, Color.white);
@@ -1045,23 +1046,25 @@ internal sealed class Vapour
         material.DisableKeyword("_COLOROVERLAY_ON");
         material.DisableKeyword("_COLORCOLOR_ON");
         material.DisableKeyword("_COLORADDSUBDIFF_ON");
-        shaderCameraFade = material.HasProperty("_CameraFadingEnabled") && material.HasProperty("_CameraFadeParams");
+        shaderCameraFade = material.HasProperty(ShaderIds.CameraFadingEnabled) && material.HasProperty(ShaderIds.CameraFadeParams);
         if (shaderCameraFade)
         {
             const float nearFade = 1.2f;
             const float farFade = 8f;
-            Set(material, "_CameraFadingEnabled", 1f);
-            Set(material, "_CameraNearFadeDistance", nearFade);
-            Set(material, "_CameraFarFadeDistance", farFade);
-            material.SetVector("_CameraFadeParams", new Vector4(nearFade, 1f / (farFade - nearFade), 0f, 0f));
+            Set(material, ShaderIds.CameraFadingEnabled, 1f);
+            Set(material, ShaderIds.CameraNearFadeDistance, nearFade);
+            Set(material, ShaderIds.CameraFarFadeDistance, farFade);
+            material.SetVector(ShaderIds.CameraFadeParams, new Vector4(nearFade, 1f / (farFade - nearFade), 0f, 0f));
             material.EnableKeyword("_FADING_ON");
         }
         return true;
     }
 
-    private static void Set(Material target, string property, float value)
+    private readonly List<MeshFilter> filterScratch = new List<MeshFilter>(16);
+
+    private static void Set(Material target, int propertyId, float value)
     {
-        if (target.HasProperty(property)) target.SetFloat(property, value);
+        if (target.HasProperty(propertyId)) target.SetFloat(propertyId, value);
     }
 
     private static Texture2D BuildTexture()

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using BepInEx;
 using BepInEx.Logging;
 using UnityEngine;
@@ -294,10 +293,10 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
             if (receive) director.Tick(Time.time, canTalk);
             Deliver(receive);
             strip?.Question(false, 0f, 0f, "", "", null);
-            strip?.Tick(GameManager.GetLocalAircraft(out Aircraft survivor) && survivor != null);
+            strip?.Tick(GameAccess.TryGetLiveLocalAircraft(out _, allowEjected: true));
             return;
         }
-        bool flying = GameManager.GetLocalAircraft(out Aircraft me) && me != null;
+        bool flying = GameAccess.TryGetLiveLocalAircraft(out Aircraft me, allowEjected: true);
 
         if (Time.time >= nextWorld)
         {
@@ -433,12 +432,12 @@ internal sealed class ChatterService : MonoBehaviour, ISceneService, ChatterBus.
     private void LoadPacks()
     {
         director.Library.Clear();
-        string[] names = AssetStore.Names.ToArray();
-        Array.Sort(names, StringComparer.Ordinal);
+        ArraySegment<string> names = AssetStore.WithPrefix(ResourcePrefix);
         int packs = 0;
-        foreach (string name in names)
+        for (int i = 0; i < names.Count; i++)
         {
-            if (!name.StartsWith(ResourcePrefix, StringComparison.Ordinal) || !name.EndsWith(PackExtension, StringComparison.Ordinal)) continue;
+            string name = names.Array[names.Offset + i];
+            if (!name.EndsWith(PackExtension, StringComparison.Ordinal)) continue;
             string text = AssetStore.Text(name, (int)MaxPackBytes);
             if (text != null) director.Library.Load(name.Substring(ResourcePrefix.Length), text);
             packs++;

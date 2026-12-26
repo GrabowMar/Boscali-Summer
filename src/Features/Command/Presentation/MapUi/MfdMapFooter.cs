@@ -304,10 +304,10 @@ internal static class MfdMapFooter
         if (restyle || Time.unscaledTime >= nextSync)
         {
             nextSync = Time.unscaledTime + 0.1f;
-            instruments?.StyleText(true);
-            airbase?.StyleText();
-            spectator?.StyleText();
-            unitDebug?.StyleText();
+            if (instruments != null) instruments.StyleText(true);
+            if (airbase != null) airbase.StyleText();
+            if (spectator != null) spectator.StyleText();
+            if (unitDebug != null) unitDebug.StyleText();
         }
 
         if ((unitDebug == null || unitDebug.Target == null) && Time.unscaledTime >= nextUnitProbe)
@@ -320,7 +320,7 @@ internal static class MfdMapFooter
                 unitDebugUi = ud;
                 Adopt(ref unitDebug, rt, contextSlot,
                     new Vector2(contextSlot.rect.width, Mathf.Min(48f, contextSlot.rect.height)));
-                unitDebug?.SuppressBackgroundImages();
+                if (unitDebug != null) unitDebug.SuppressBackgroundImages();
             }
         }
 
@@ -357,10 +357,10 @@ internal static class MfdMapFooter
 
     public static void Restore(bool park = false)
     {
-        unitDebug?.Restore();
-        spectator?.Restore();
-        airbase?.Restore();
-        instruments?.Restore();
+        if (unitDebug != null) unitDebug.Restore();
+        if (spectator != null) spectator.Restore();
+        if (airbase != null) airbase.Restore();
+        if (instruments != null) instruments.Restore();
 
         unitDebug = null;
         spectator = null;
@@ -562,9 +562,9 @@ internal static class MfdMapFooter
         Adopt(ref unitDebug, unitDebugPanel, contextSlot, new Vector2(contextSlot != null ? contextSlot.rect.width : 900f,
             contextSlot != null ? Mathf.Min(48f, contextSlot.rect.height) : 48f));
 
-        airbase?.SuppressBackgroundImages();
-        spectator?.SuppressBackgroundImages();
-        unitDebug?.SuppressBackgroundImages();
+        if (airbase != null) airbase.SuppressBackgroundImages();
+        if (spectator != null) spectator.SuppressBackgroundImages();
+        if (unitDebug != null) unitDebug.SuppressBackgroundImages();
     }
 
     private static void Adopt(

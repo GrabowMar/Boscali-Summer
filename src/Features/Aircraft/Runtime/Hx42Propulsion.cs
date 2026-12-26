@@ -1293,14 +1293,18 @@ internal sealed class Hx42Propulsion : MonoBehaviour
             new Keyframe(20700f, 0.78f),
             new Keyframe(24000f, 0.08f));
 
-        GameRefs.AircraftRefs.TurbojetAircraft?.SetValue(jet, aircraft);
-        GameRefs.AircraftRefs.TurbojetNozzles?.SetValue(jet, nozzle != null ? new[] { nozzle } : Array.Empty<JetNozzle>());
-        GameRefs.AircraftRefs.TurbojetVectoringTransforms?.SetValue(jet, Array.Empty<Transform>());
+        if (GameRefs.AircraftRefs.TurbojetAircraftRef != null)
+            GameRefs.AircraftRefs.TurbojetAircraftRef(jet) = aircraft;
+        if (GameRefs.AircraftRefs.TurbojetNozzlesRef != null)
+            GameRefs.AircraftRefs.TurbojetNozzlesRef(jet) = nozzle != null ? new[] { nozzle } : Array.Empty<JetNozzle>();
+        if (GameRefs.AircraftRefs.TurbojetVectoringTransformsRef != null)
+            GameRefs.AircraftRefs.TurbojetVectoringTransformsRef(jet) = Array.Empty<Transform>();
         GameRefs.AircraftRefs.TurbojetCriticalParts?.SetValue(jet,
             intakePart != null && intakePart != enginePart
                 ? new UnitPart[] { enginePart, intakePart }
                 : new UnitPart[] { enginePart });
-        GameRefs.AircraftRefs.TurbojetControlInputs?.SetValue(jet, aircraft.GetInputs());
+        if (GameRefs.AircraftRefs.TurbojetControlInputsRef != null)
+            GameRefs.AircraftRefs.TurbojetControlInputsRef(jet) = aircraft.GetInputs();
 
         float maxRpm = Mathf.Max(1f, jet.GetMaxRPM());
         jet.startupRate = Mathf.Max(jet.startupRate, maxRpm * 0.42f);

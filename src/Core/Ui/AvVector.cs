@@ -62,12 +62,6 @@ public sealed class AvVector : MaskableGraphic
         SetVerticesDirty();
     }
 
-    public override void SetVerticesDirty()
-    {
-        base.SetVerticesDirty();
-        HudLayer.TrackDirtyVector(this);
-    }
-
     private Mesh mesh;
     private Vector3[] verts;
     private Color32[] cols;
@@ -147,7 +141,6 @@ public sealed class AvVector : MaskableGraphic
 
     protected override void OnDestroy()
     {
-        HudLayer.UntrackDirtyVector(this);
         if (mesh != null) Destroy(mesh);
         mesh = null;
         base.OnDestroy();

@@ -34,21 +34,21 @@ internal static class GlaiveArt
                 throw new InvalidDataException("Unknown GLV-2D mesh format");
 
             var material = new Material(shader) { name = "GLV-2D", enableInstancing = true };
-            material.SetTexture("_BaseMap", texture);
+            material.SetTexture(ShaderIds.BaseMap, texture);
             Texture2D normal = AssetStore.Texture(Asset + ".normal.png", mipChain: true, linear: true);
             Texture2D surface = AssetStore.Texture(Asset + ".metal.png", mipChain: true, linear: true);
             if (normal != null)
             {
-                material.SetTexture("_BumpMap", normal);
-                material.SetFloat("_BumpScale", .7f);
+                material.SetTexture(ShaderIds.BumpMap, normal);
+                material.SetFloat(ShaderIds.BumpScale, .7f);
                 material.EnableKeyword("_NORMALMAP");
             }
             if (surface != null)
             {
-                material.SetTexture("_MetallicGlossMap", surface);
+                material.SetTexture(ShaderIds.MetallicGlossMap, surface);
                 material.EnableKeyword("_METALLICSPECGLOSSMAP");
             }
-            material.SetFloat("_Smoothness", surface != null ? 1f : .36f);
+            material.SetFloat(ShaderIds.Smoothness, surface != null ? 1f : .36f);
             body = new GameObject("Glaive");
             drone = new GameObject("Mini");
             body.transform.SetParent(RuntimeStores.Holder, false);

@@ -1,4 +1,5 @@
 using System;
+using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Features.Airframes.Domain;
 
@@ -1065,29 +1066,14 @@ internal static class Hx42Domain
         out float burstZ)
     {
         float step = Finite(dt) && dt > 0f ? dt : 0f;
-        float rx0 = posX - tgtPosX;
-        float ry0 = posY - tgtPosY;
-        float rz0 = posZ - tgtPosZ;
-        startDistM = (float)Math.Sqrt(rx0 * rx0 + ry0 * ry0 + rz0 * rz0);
+        var relStart = new Vec3(posX - tgtPosX, posY - tgtPosY, posZ - tgtPosZ);
+        var relDelta = new Vec3((velX - tgtVelX) * step, (velY - tgtVelY) * step, (velZ - tgtVelZ) * step);
+        Vec3 relEnd = relStart + relDelta;
 
-        float drx = (velX - tgtVelX) * step;
-        float dry = (velY - tgtVelY) * step;
-        float drz = (velZ - tgtVelZ) * step;
-        float drSq = drx * drx + dry * dry + drz * drz;
-
-        cpaFraction01 = drSq > 1e-6f
-            ? Clamp01(-(rx0 * drx + ry0 * dry + rz0 * drz) / drSq)
-            : 0f;
-
-        float cx = rx0 + drx * cpaFraction01;
-        float cy = ry0 + dry * cpaFraction01;
-        float cz = rz0 + drz * cpaFraction01;
-        cpaDistM = (float)Math.Sqrt(cx * cx + cy * cy + cz * cz);
-
-        float rx1 = rx0 + drx;
-        float ry1 = ry0 + dry;
-        float rz1 = rz0 + drz;
-        endDistM = (float)Math.Sqrt(rx1 * rx1 + ry1 * ry1 + rz1 * rz1);
+        startDistM = relStart.Length;
+        endDistM = relEnd.Length;
+        float cpaSq = BallisticComputer.ClosestApproachSegmentSq(relStart, relEnd, Vec3.Zero, out cpaFraction01);
+        cpaDistM = MathF.Sqrt(MathF.Max(0f, cpaSq));
 
         float tStep = step * cpaFraction01;
         burstX = posX + velX * tStep;
@@ -1118,7 +1104,7 @@ internal static class Hx42Domain
 
         if (cpaFraction01 < 0.999f)
         {
-            float distAtCpa = distTraveledAtStartM + Math.Max(0f, stepDistM) * Clamp01(cpaFraction01);
+            float distAtCpa = distTraveledAtStartM + System.Math.Max(0f, stepDistM) * Clamp01(cpaFraction01);
             if (distAtCpa >= CoilgunFlakSafeArmDistM && cpaDistM <= CoilgunFlakTriggerRadiusM)
             {
                 float prox01 = Clamp01(1f - cpaDistM / (CoilgunFlakTriggerRadiusM * 1.15f));
@@ -1128,7 +1114,7 @@ internal static class Hx42Domain
         }
 
         return EvaluateCoilgunFlakDetonation(
-            distTraveledAtStartM + Math.Max(0f, stepDistM),
+            distTraveledAtStartM + System.Math.Max(0f, stepDistM),
             prevDistToTargetM,
             endDistM,
             targetArmorTier,
@@ -1174,7 +1160,7 @@ internal static class Hx42Domain
     private static float AngleDeg(float ax, float ay, float az, float bx, float by, float bz)
     {
         float dot = Clamp(ax * bx + ay * by + az * bz, -1f, 1f);
-        return (float)(Math.Acos(dot) * (180.0 / Math.PI));
+        return (float)(System.Math.Acos(dot) * (180.0 / System.Math.PI));
     }
 
     private static void RotateToward(
@@ -1188,24 +1174,24 @@ internal static class Hx42Domain
         float tx = bx - ax * dot;
         float ty = by - ay * dot;
         float tz = bz - az * dot;
-        float tLen = (float)Math.Sqrt(tx * tx + ty * ty + tz * tz);
+        float tLen = (float)System.Math.Sqrt(tx * tx + ty * ty + tz * tz);
         if (tLen < 1e-6f)
         {
             ox = ax; oy = ay; oz = az;
             return;
         }
         tx /= tLen; ty /= tLen; tz /= tLen;
-        double rad = stepDeg * (Math.PI / 180.0);
-        float c = (float)Math.Cos(rad);
-        float s = (float)Math.Sin(rad);
+        double rad = stepDeg * (System.Math.PI / 180.0);
+        float c = (float)System.Math.Cos(rad);
+        float s = (float)System.Math.Sin(rad);
         ox = ax * c + tx * s;
         oy = ay * c + ty * s;
         oz = az * c + tz * s;
-        float oLen = (float)Math.Sqrt(ox * ox + oy * oy + oz * oz);
+        float oLen = (float)System.Math.Sqrt(ox * ox + oy * oy + oz * oz);
         if (oLen > 1e-6f) { ox /= oLen; oy /= oLen; oz /= oLen; }
     }
 
-    private static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
-    private static float Clamp(float v, float min, float max) => v < min ? min : (v > max ? max : v);
-    private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+    private static bool Finite(float v) => Scalar.IsFinite(v);
+    private static float Clamp(float v, float min, float max) => Scalar.Clamp(v, min, max);
+    private static float Clamp01(float v) => Scalar.Clamp01(v);
 }

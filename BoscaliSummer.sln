@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoscaliSummer", "BoscaliSum
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BoscaliSummer.Tests", "tests\BoscaliSummer.Tests\BoscaliSummer.Tests.csproj", "{40E43D73-CEEB-494D-8A7D-E3EB37214DAD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AvionicsLib", "tests\AvionicsLib\AvionicsLib.csproj", "{B8A3F420-8F1C-4E91-9D3A-512C8E4B7A19}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{40E43D73-CEEB-494D-8A7D-E3EB37214DAD}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{40E43D73-CEEB-494D-8A7D-E3EB37214DAD}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{40E43D73-CEEB-494D-8A7D-E3EB37214DAD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B8A3F420-8F1C-4E91-9D3A-512C8E4B7A19}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B8A3F420-8F1C-4E91-9D3A-512C8E4B7A19}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B8A3F420-8F1C-4E91-9D3A-512C8E4B7A19}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B8A3F420-8F1C-4E91-9D3A-512C8E4B7A19}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

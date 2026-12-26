@@ -32,7 +32,7 @@ internal sealed class KaijuConfig
     }
 }
 
-internal sealed class KaijuDirector : MonoBehaviour, ISceneService
+internal sealed class KaijuDirector : ITickRunner, ISceneService, IDisposable
 {
     public static KaijuDirector Instance { get; private set; }
 
@@ -65,7 +65,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
 
     private void OnDefeated() => Defeated?.Invoke();
 
-    private void OnDestroy()
+    public void Dispose()
     {
         ResetForScene();
         if (settings != null)
@@ -85,7 +85,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         if (brain != null)
         {
             brain.Despawn();
-            if (brain.Body != null) Destroy(brain.Body.gameObject);
+            if (brain.Body != null) UnityEngine.Object.Destroy(brain.Body.gameObject);
             brain = null;
         }
         ClearReplica();
@@ -94,7 +94,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
 
     private void ClearReplica()
     {
-        if (remote != null) Destroy(remote.gameObject);
+        if (remote != null) UnityEngine.Object.Destroy(remote.gameObject);
         remote = null;
         KaijuNet.ClearPendingSpikes();
         lastAction = KaijuNet.Gone;
@@ -102,7 +102,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         lastElapsed = 0f;
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (!IsActive)
         {
@@ -234,7 +234,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         if (brain == null) return "No kaiju.";
         if (GhostSide.RemoteClients()) KaijuNet.Send(new KaijuState { Gen = gen, Action = KaijuNet.Gone });
         brain.Despawn();
-        if (brain.Body != null) Destroy(brain.Body.gameObject);
+        if (brain.Body != null) UnityEngine.Object.Destroy(brain.Body.gameObject);
         brain = null;
         return "Kaiju dismissed.";
     }
@@ -275,7 +275,7 @@ internal sealed class KaijuDirector : MonoBehaviour, ISceneService
         var at = new GlobalPosition(s.X, s.Y, s.Z);
         if (remote == null || remote.Gen != s.Gen)
         {
-            if (remote != null) Destroy(remote.gameObject);
+            if (remote != null) UnityEngine.Object.Destroy(remote.gameObject);
             remote = KaijuBody.Create(s.Gen, at, s.Yaw);
             if (remote == null) return;
             remote.MarkDestroyed(s.Destroyed);

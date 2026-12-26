@@ -745,13 +745,6 @@ internal sealed class WarModel
         BumpRevision(counters: true);
     }
 
-    public bool RemoveBrigade(int brigadeId)
-    {
-        for (int i = 0; i < brigades.Count; i++)
-            if (brigades[i].Id == brigadeId) { brigades.RemoveAt(i); BumpRevision(counters: true); return true; }
-        return false;
-    }
-
     /// <summary>
     /// Adopts stray ground units not owned by any existing brigade into a persistent auto-adopted brigade.
     /// </summary>

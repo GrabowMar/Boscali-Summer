@@ -87,7 +87,7 @@ internal struct UnitControlStateMsg
 /// vanilla clients with unknown Mirage message IDs).
 /// </para>
 /// </summary>
-internal sealed class UnitControlNet : MonoBehaviour
+internal sealed class UnitControlNet
 {
     internal const byte ProtocolVersion = 1;
     private const float RequestThrottleSeconds = 0.15f;
@@ -109,7 +109,6 @@ internal sealed class UnitControlNet : MonoBehaviour
     private readonly HashSet<INetworkPlayer> knownBoscaliPeers = new HashSet<INetworkPlayer>();
     private readonly List<UnitControlLease> scratchLeases = new List<UnitControlLease>(16);
 
-    private float nextPruneTime;
     private float nextInputSendTime;
     private uint localInputSeq;
     private int lastSentInputHash;
@@ -118,11 +117,12 @@ internal sealed class UnitControlNet : MonoBehaviour
     public void Configure(UnitControlService owner, ModuleContext ctx)
     {
         service = owner;
-        if (hub != null) hub.ClientAuthenticated -= OnClientAuthenticated;
         if (hub != null) hub.ModdedPeerHello -= OnModdedHello;
         hub = ctx.Net;
-        if (hub != null) hub.ClientAuthenticated += OnClientAuthenticated;
         if (hub != null) hub.ModdedPeerHello += OnModdedHello;
+        ctx.BindPeerAuth(OnClientAuthenticated);
+        ctx.BindPeerDisconnect(OnPeerDisconnected);
+        ctx.Every(1.0f, PruneThrottles, subsystem: "unit-control", label: "UnitControlNet");
 
         ctx.AddNetMessage<UnitControlRequestMsg>(WriteRequest, ReadRequest, onServer: OnServerRequest);
         ctx.AddNetMessage<UnitControlInputMsg>(WriteInput, ReadInput, onServer: OnServerInput);
@@ -136,7 +136,6 @@ internal sealed class UnitControlNet : MonoBehaviour
         requestThrottle.Clear();
         inputThrottle.Clear();
         knownBoscaliPeers.Clear();
-        nextPruneTime = 0f;
         nextInputSendTime = 0f;
         localInputSeq = 0u;
         lastSentInputHash = 0;
@@ -147,7 +146,6 @@ internal sealed class UnitControlNet : MonoBehaviour
     {
         if (hub != null)
         {
-            hub.ClientAuthenticated -= OnClientAuthenticated;
             hub.ModdedPeerHello -= OnModdedHello;
             hub = null;
         }
@@ -155,11 +153,27 @@ internal sealed class UnitControlNet : MonoBehaviour
         service = null;
     }
 
-    private void Update()
+    private void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer == null) return;
+        knownBoscaliPeers.Remove(peer);
+        ulong peerKey = NetChannels.PeerKey(peer);
+        requestThrottle.Remove(peerKey);
+        inputThrottle.Remove(peerKey);
+        if (peer.TryGetPlayer<Player>(out Player player) && player != null)
+        {
+            ulong id = PlayerIdentity.Of(player);
+            if (id != PlayerIdentity.None)
+            {
+                requestThrottle.Remove(id);
+                inputThrottle.Remove(id);
+            }
+        }
+    }
+
+    private void PruneThrottles()
     {
         float now = Time.unscaledTime;
-        if (now < nextPruneTime) return;
-        nextPruneTime = now + 1.0f;
         requestThrottle.Prune(now);
         inputThrottle.Prune(now);
     }

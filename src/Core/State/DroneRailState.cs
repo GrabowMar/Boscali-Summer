@@ -27,6 +27,10 @@ internal static class DroneRailState
         Riding = false;
     }
 
+    public static void ResetForScene() => Riding = false;
+
+    public static void ClearBindings() => Unbind();
+
     public static bool IsLauncher(Unit unit) => handler != null && unit != null && handler.IsLauncher(unit);
 
     public static string LaunchWord(Unit unit) => handler != null && unit != null ? handler.LaunchWord(unit) : string.Empty;

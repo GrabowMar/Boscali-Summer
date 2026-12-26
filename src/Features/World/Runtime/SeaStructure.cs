@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
@@ -14,7 +15,6 @@ internal sealed class SeaStructure : MonoBehaviour
     private const float BallWindow = 0.6f;
     private const int BallsPerWindow = 4, FinalBalls = 6;
     private const float FinalBallFirst = 2.2f, FinalBallStep = 0.25f, FinalBallGap = 0.45f;
-    private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
     private static readonly Color Soot = new Color(0.24f, 0.22f, 0.20f);
 
     public int Kind;
@@ -87,7 +87,7 @@ internal sealed class SeaStructure : MonoBehaviour
             View view = found[i];
             if (view == null)
                 Debug.LogError("[SeaStructures] " + layout.Key + " is missing damage point " + i + " (" + plan[i].Name + ")");
-            health.Add(plan[i].Name, view?.Part, plan[i].Capacity, plan[i].Parent, plan[i].Required);
+            health.Add(plan[i].Name, view != null ? view.Part : null, plan[i].Capacity, plan[i].Parent, plan[i].Required);
         }
         views = found;
     }
@@ -100,7 +100,7 @@ internal sealed class SeaStructure : MonoBehaviour
         All.Remove(this);
         if (views == null) return;
         foreach (View view in views)
-            if (view?.Own != null) Destroy(view.Own);
+            if (view != null && view.Own != null) Destroy(view.Own);
     }
 
     private void Start()
@@ -133,7 +133,7 @@ internal sealed class SeaStructure : MonoBehaviour
         for (int i = 0; i < views.Length; i++)
         {
             View view = views[i];
-            if (view?.Part == null) continue;
+            if (view == null || view.Part == null) continue;
             if (Mathf.Approximately(view.Part.hitPoints, 100f)) view.Part.hitPoints = view.Plan.Capacity;
             view.Last = view.Plan.Capacity > 0f ? Mathf.Clamp01(view.Part.hitPoints / view.Plan.Capacity) : 1f;
         }
@@ -270,7 +270,7 @@ internal sealed class SeaStructure : MonoBehaviour
         MeshRenderer renderer = go.AddComponent<MeshRenderer>();
         renderer.sharedMaterial = SeaArt.Material(layout);
         block = block ?? new MaterialPropertyBlock();
-        block.SetColor(BaseColor, Soot);
+        block.SetColor(ShaderIds.BaseColor, Soot);
         renderer.SetPropertyBlock(block);
         wreckView = go.AddComponent<SeaWreck>();
         wreckView.Configure(this, fire, mesh, WreckSeconds, WreckDepth, WreckTilt);
@@ -319,7 +319,7 @@ internal sealed class SeaStructure : MonoBehaviour
         {
             block = block ?? new MaterialPropertyBlock();
             view.Renderer.GetPropertyBlock(block);
-            block.SetColor(BaseColor, Color.Lerp(Color.white, Soot, (1f - fraction) * 0.8f));
+            block.SetColor(ShaderIds.BaseColor, Color.Lerp(Color.white, Soot, (1f - fraction) * 0.8f));
             view.Renderer.SetPropertyBlock(block);
         }
         if (view.Filter != null)

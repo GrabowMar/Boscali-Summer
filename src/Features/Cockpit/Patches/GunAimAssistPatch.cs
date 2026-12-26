@@ -6,6 +6,7 @@ using NuclearOption.MissionEditorScripts;
 using NuclearOption.PhysicalHUD;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Game;
+using BoscaliSummer.Core.Math;
 
 #pragma warning disable IDE0051
 
@@ -62,25 +63,35 @@ internal static class GunAimAssistPatch
 
         CombatHUD hud = SceneSingleton<CombatHUD>.i;
         // Only while the game's gun sight shows its lead: the crosshair and the lead pip both drawn and on screen.
-        if (hud == null || hud.aircraft != aircraft || hud.weaponState is not PhysicalHUDBoresightState sight || sight == null ||
+        if (hud == null || hud.aircraft != aircraft || !(hud.weaponState is PhysicalHUDBoresightState sight) || sight == null ||
             !Shown(sight.boresightCrosshair) || !Shown(sight.projectedPip)) return;
 
         WeaponStation station = hud.GetWeaponStation();
         if (station == null || aircraft.weaponManager == null || aircraft.weaponManager.currentWeaponStation != station ||
             station.Ammo <= 0 || station.HasTurret() || station.Weapons.Count == 0 ||
-            station.Weapons[0] is not Gun gun || gun == null) return;
+            !(station.Weapons[0] is Gun gun) || gun == null) return;
 
         var targets = hud.GetTargetList();
-        var solution = filter.aimAssist;
-        if (targets == null || targets.Count == 0 || solution == null ||
-            solution.accurateAimpoint is not GlobalPosition aimPoint ||
-            Time.timeSinceLevelLoad - solution.lastAimRequest > MaxSolutionAge) return;
+        if (targets == null || targets.Count == 0) return;
 
         Unit target = targets[0];
-        if (target == null || target.disabled || target != solution.currentTarget || target.NetworkHQ == aircraft.NetworkHQ) return;
+        if (target == null || target.disabled || target.NetworkHQ == aircraft.NetworkHQ) return;
 
-        // Both pipper modes share the same world-space lead. Fit the gun's real boresight to it.
-        Vector3 direction = aimPoint - gun.transform.GlobalPosition();
+        // Both pipper modes share the same world-space lead. Prefer the native sight solution; fall back to AvionicsLib BallisticComputer if stale.
+        Vector3 direction;
+        var solution = filter.aimAssist;
+        if (solution != null &&
+            solution.currentTarget == target &&
+            solution.accurateAimpoint is GlobalPosition aimPoint &&
+            Time.timeSinceLevelLoad - solution.lastAimRequest <= MaxSolutionAge)
+        {
+            direction = aimPoint - gun.transform.GlobalPosition();
+        }
+        else if (!TrySolveLeadDirection(aircraft, station.WeaponInfo, gun, target, out direction))
+        {
+            return;
+        }
+
         Vector3 forward = gun.transform.forward;
         Vector2 error = new Vector2(
             TargetCalc.GetAngleOnAxis(forward, direction, aircraft.transform.right),
@@ -93,6 +104,26 @@ internal static class GunAimAssistPatch
         inputs.yaw = Mathf.Clamp(inputs.yaw + bias.y, -1f, 1f);
     }
 
+    private static bool TrySolveLeadDirection(Aircraft aircraft, WeaponInfo info, Gun gun, Unit target, out Vector3 direction)
+    {
+        direction = Vector3.zero;
+        if (info == null || info.muzzleVelocity <= 10f) return false;
+        Vec3 shooterVel = (aircraft.rb != null ? aircraft.rb.linearVelocity : Vector3.zero).ToVec3();
+        Vec3 targetVel = (target.rb != null ? target.rb.linearVelocity : Vector3.zero).ToVec3();
+        if (!BallisticComputer.TrySolveIntercept(
+                gun.transform.position.ToVec3(),
+                info.muzzleVelocity,
+                target.transform.position.ToVec3(),
+                targetVel,
+                out BallisticArcSolution arc,
+                shooterVel: shooterVel,
+                gravity: BallisticComputer.DefaultGravity * Mathf.Max(info.gravMult, 0f),
+                dragCoef: Mathf.Max(info.dragCoef, 0f)))
+            return false;
+        direction = arc.AimDirection.ToUnity();
+        return direction.sqrMagnitude > 1e-6f;
+    }
+
     private static bool Shown(MeshRenderer mark) => mark != null && mark.enabled && mark.isVisible;
 
     private static Vector2 StickBias(Vector2 error, float stick)
@@ -100,7 +131,7 @@ internal static class GunAimAssistPatch
         float fraction = error.magnitude / CaptureAngle;
         if (!(fraction > 0f && fraction < 1f)) return Vector2.zero;
 
-        float release = 1f - Mathf.InverseLerp(0.15f, 0.5f, stick);
+        float release = 1f - AvEase.InverseLerp(0.15f, 0.5f, stick);
         // The pull peaks halfway into the cone and fades to zero at both ends.
         return error * (4f * MaxStickBias / CaptureAngle * (1f - fraction) * release);
     }

@@ -13,10 +13,10 @@ internal sealed class ScenarioOrders
     private readonly Dictionary<string, Order> orders = new Dictionary<string, Order>(StringComparer.Ordinal), defaults = new Dictionary<string, Order>(StringComparer.Ordinal);
     private readonly HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
     private readonly Func<string, Unit> find;
-    private readonly Func<IEnumerable<string>> scripted;
+    private readonly IReadOnlyList<string> scripted;
     private float next;
 
-    public ScenarioOrders(Func<string, Unit> find, Func<IEnumerable<string>> scripted)
+    public ScenarioOrders(Func<string, Unit> find, IReadOnlyList<string> scripted)
     {
         this.find = find;
         this.scripted = scripted;
@@ -36,7 +36,11 @@ internal sealed class ScenarioOrders
         next = now + Period;
         names.Clear();
         foreach (string key in orders.Keys) names.Add(key);
-        foreach (string name in scripted()) names.Add(name);
+        if (scripted != null)
+        {
+            for (int i = 0; i < scripted.Count; i++)
+                names.Add(scripted[i]);
+        }
         foreach (string name in names) Fly(name, orders.TryGetValue(name, out Order order) ? order : null);
     }
 

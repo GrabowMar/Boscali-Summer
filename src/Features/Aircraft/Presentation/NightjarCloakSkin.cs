@@ -15,6 +15,10 @@ internal sealed class NightjarCloakSkin : MonoBehaviour
     private const string Bundle = "BoscaliSummer.Nightjar.Cloak";
     private const float Flip = 1.6f;
     private static readonly int CloakId = Shader.PropertyToID("_Cloak");
+    private static readonly int OriginId = Shader.PropertyToID("_Origin");
+    private static readonly int ReachId = Shader.PropertyToID("_Reach");
+    private static readonly int SeedId = Shader.PropertyToID("_Seed");
+    private static readonly int UseOpaqueId = Shader.PropertyToID("_UseOpaque");
 
     [SerializeField] private Aircraft aircraft;
     [SerializeField] private Renderer[] hull;
@@ -51,12 +55,12 @@ internal sealed class NightjarCloakSkin : MonoBehaviour
         Shader shader = AssetStore.Shader(Bundle, "Boscali/NightjarCloak");
         if (shader == null) return false;
         cloak = new Material(shader) { name = "Nightjar cloak" };
-        cloak.SetVector("_Origin", origin);
-        cloak.SetFloat("_Reach", reach);
-        cloak.SetFloat("_Seed", Random.value * 97f);
+        cloak.SetVector(OriginId, origin);
+        cloak.SetFloat(ReachId, reach);
+        cloak.SetFloat(SeedId, Random.value * 97f);
         // Without URP's opaque texture the tiles show the reflection probe along the view ray instead.
         var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-        cloak.SetFloat("_UseOpaque", urp != null && urp.supportsCameraOpaqueTexture ? 1f : 0f);
+        cloak.SetFloat(UseOpaqueId, urp != null && urp.supportsCameraOpaqueTexture ? 1f : 0f);
         return true;
     }
 

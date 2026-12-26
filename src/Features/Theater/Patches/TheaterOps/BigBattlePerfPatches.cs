@@ -239,7 +239,7 @@ internal static class TurretOutOfReachPatch
     [HarmonyTranspiler]
     private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
     {
-        MethodInfo game = AccessTools.Method(typeof(FactionHQ), nameof(FactionHQ.GetTargetsWithinCone));
+        MethodInfo game = GameRefs.TheaterAndAiRefs.FactionHqGetTargetsWithinCone;
         var codes = new List<CodeInstruction>(instructions);
         int at = game == null ? -1 : codes.FindIndex(code => code.Calls(game));
         if (at < 0)

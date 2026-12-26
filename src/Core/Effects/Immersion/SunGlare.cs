@@ -124,8 +124,6 @@ internal sealed class SunGlare
 
     private static readonly RaycastHit[] airframeHits = new RaycastHit[32];
 
-    internal static bool OwnAirframeBlocks(Vector3 eye, Vector3 toSun) => SolidBodyBlocks(eye, toSun, false);
-
     internal static bool SolidBodyBlocks(Vector3 eye, Vector3 toSun, bool inCockpit = false)
     {
         int mask = PhysicsLayers.OnlySolid.value & ~PhysicsLayers.StaticsMask.value;

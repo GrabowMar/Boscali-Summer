@@ -1,6 +1,8 @@
 using System;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
+using BoscaliSummer.Features.Airframes.Runtime;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -88,9 +90,9 @@ internal readonly struct BootVisualPalette
 internal sealed class AircraftBootSequence : MonoBehaviour
 {
     private const int VectorCapacity = 1600;
-    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
-    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+    private static readonly int BaseColorId = ShaderIds.BaseColor;
+    private static readonly int ColorId = ShaderIds.Color;
+    private static readonly int EmissionColorId = ShaderIds.EmissionColor;
 
     private static readonly string[] PercentStrings = BuildPercentStrings();
     private const string TagPending = "[WAIT]";
@@ -869,3 +871,388 @@ internal sealed class AircraftBootSequence : MonoBehaviour
         OnSoundCue = null;
     }
 }
+
+/// <summary>
+/// Shared XVS-4K windowless optical dome &amp; panel boot driver unifying <c>Rh68XvsBootSequence</c> and <c>Sv78XvsBootSequence</c>.
+/// </summary>
+internal abstract class XvsDomeBootDriver : MonoBehaviour
+{
+    protected const float IrisMidAlpha = 0.42f;
+    protected const float ClearOutsideAlpha = 0.06f;
+    protected const float DisplayNominalEmission = 1.20f;
+
+    [SerializeField] protected Aircraft aircraft;
+    [SerializeField] protected UnitPart cockpitPart;
+    [SerializeField] protected Renderer canopyIntRenderer;
+    [SerializeField] protected Renderer tacscreenRenderer;
+    [SerializeField] protected Renderer centerDisplayRenderer;
+    [SerializeField] protected Renderer gaugesRenderer;
+    [SerializeField] protected Transform gearLever;
+    [SerializeField] protected int cockpitLayer;
+
+    private Quaternion gearRest;
+    private float gearTravel;
+
+    protected BootVisualPalette palette;
+    protected CockpitThemePalette uiPalette;
+    protected AircraftBootSequence bootEngine;
+    protected Canvas bootCanvas;
+    protected EmiGlitchOverlay bootGlitch;
+    private CornerBracketsGraphic bootBrackets;
+    private AlertPulseDriver bootAlert;
+    private AvFrame bootAlertFrame;
+
+    protected MaterialPropertyBlock domeBlock;
+    protected MaterialPropertyBlock dispBlock;
+    protected MaterialPropertyBlock lampBlock;
+    private BootTimeline fallbackTimeline;
+
+    private Color obsidianDarkTint;
+    private Color busWakeTint;
+    private Color opticalIrisTint;
+    private Color clearPassThroughTint;
+    private Color domeTint;
+
+    private float bootProgress;
+    private float panelGain = 1f;
+    private float faultClearTimer;
+    private bool lastPowered;
+    private bool settled;
+    private bool wasInside;
+    private bool paletteReady;
+
+    internal bool IsBooting => lastPowered && bootProgress < 0.999f;
+    internal float BootProgress => bootProgress;
+    internal float LabelGain => Mathf.Sqrt(panelGain) * Mathf.InverseLerp(0.36f, 0.70f, bootProgress);
+    internal float PanelGain => panelGain;
+    internal bool Powered => lastPowered;
+    internal CockpitThemePalette UiPalette { get { EnsurePalette(); return uiPalette; } }
+    protected Color DomeTint => domeTint;
+
+    internal string BootStageText
+    {
+        get
+        {
+            if (!lastPowered) return string.Empty;
+            if (bootProgress < 0.28f) return Stage1Text;
+            if (bootProgress < 0.72f) return Stage2Text;
+            if (bootProgress < 0.99f) return Stage3Text;
+            return string.Empty;
+        }
+    }
+
+    protected abstract AircraftId BootAircraftId { get; }
+    protected abstract string BootObjectPrefix { get; }
+    protected abstract Transform BootCanvasAnchor { get; }
+    protected abstract string Stage1Text { get; }
+    protected abstract string Stage2Text { get; }
+    protected abstract string Stage3Text { get; }
+
+    protected virtual Vector2 BootCanvasSize => new Vector2(640f, 384f);
+    protected virtual int BootCanvasSortingOrder => 2;
+    protected virtual float AlertFrameStroke => 1.8f;
+    protected virtual bool UseAverageZForCanvas => false;
+    protected virtual float FallbackPanelH => 0.18f;
+    protected virtual float GearLeverAngleDeg => 12f;
+    protected virtual bool RequireLocalAircraft => true;
+    protected virtual bool ManageAudioBySeat => false;
+    protected virtual bool ReleaseTacscreenBlockManually => false;
+
+    protected abstract CockpitThemePalette ResolveUiPalette();
+    protected virtual void OnPaletteReady() { }
+    protected virtual void OnEnsureCustomBlocks() { }
+    protected virtual void OnStartCustom() { }
+    protected virtual void OnInsideControls(float dt, bool wasInside) { }
+    protected virtual void OnPostVisibility(bool inside) { }
+    protected virtual void PollFaultsAndLasing(bool inside, bool powered) { }
+    protected virtual void OnInsidePoweredFrame() { }
+    protected virtual AlertSeverity EvaluateAlertSeverity() => AlertSeverity.Nominal;
+    protected virtual void OnInsidePostStep() { }
+    protected abstract void ApplyCustomBootEmissives(float t, in BootFrameState frame);
+
+    protected void EnsurePalette()
+    {
+        if (paletteReady) return;
+        paletteReady = true;
+        uiPalette = ResolveUiPalette();
+        palette = BootVisualPalette.For(BootAircraftId);
+
+        obsidianDarkTint = ScaleRgb(palette.Backdrop, 0.35f, 1.0f);
+        busWakeTint = Color.Lerp(palette.Backdrop, palette.Primary, 0.24f);
+        busWakeTint.a = 1.0f;
+        opticalIrisTint = Color.Lerp(palette.Backdrop, palette.Secondary, 0.42f);
+        opticalIrisTint.a = IrisMidAlpha;
+        clearPassThroughTint = Color.Lerp(palette.Backdrop, palette.Secondary, 0.16f);
+        clearPassThroughTint.a = ClearOutsideAlpha;
+        domeTint = obsidianDarkTint;
+        OnPaletteReady();
+    }
+
+    protected void EnsureBlocks()
+    {
+        if (domeBlock == null) domeBlock = new MaterialPropertyBlock();
+        if (dispBlock == null) dispBlock = new MaterialPropertyBlock();
+        if (lampBlock == null) lampBlock = new MaterialPropertyBlock();
+        OnEnsureCustomBlocks();
+    }
+
+    private void MountBootCanvas()
+    {
+        Transform hostTf = BootCanvasAnchor;
+        if (hostTf == null) return;
+        Vector2 sz = BootCanvasSize;
+        string prefix = BootObjectPrefix;
+        Canvas canvas = AircraftCockpitUiKit.CreatePanelCanvas(
+            hostTf, prefix + "BootCanvas", sz.x, sz.y, 0.0055f, cockpitLayer, BootCanvasSortingOrder,
+            useAverageZ: UseAverageZForCanvas, fallbackPanelH: FallbackPanelH);
+        if (canvas == null) return;
+        bootCanvas = canvas;
+        var rootRt = (RectTransform)canvas.transform;
+
+        bootEngine = AircraftBootSequence.AttachToCanvas(rootRt, BootAircraftId, palette, soundCallback: null);
+        if (bootEngine != null)
+        {
+            if (ManageAudioBySeat) bootEngine.UseDefaultAvUiSound = false;
+            bootEngine.BindEmissiveRenderers(
+                displays: tacscreenRenderer != null ? new[] { tacscreenRenderer } : null,
+                lamps: null,
+                domeVeil: null);
+            bootEngine.ReleaseDisplayBlocksOnOperational = true;
+            if (aircraft != null && aircraft.speed > 20f && aircraft.Ignition)
+            {
+                bootEngine.SkipToOperational();
+                lastPowered = true;
+                bootProgress = 1f;
+                settled = false;
+            }
+        }
+
+        bootAlertFrame = AvFrame.Add(rootRt, prefix + "AlertFrame", default);
+        bootAlertFrame.Stroke = AlertFrameStroke;
+        bootAlertFrame.TacticalCut = 6f;
+        bootAlertFrame.Paint(Color.clear, uiPalette.Hairline.WithAlpha(0.26f));
+        AvLay.Fill(bootAlertFrame.rectTransform, 2f);
+        bootAlert = new AlertPulseDriver(bootAlertFrame, null, in uiPalette);
+
+        bootBrackets = CornerBracketsGraphic.Create(rootRt, prefix + "Brackets", 14f, 1.8f, uiPalette.Accent.WithAlpha(0.55f));
+        AvLay.Fill(bootBrackets.rectTransform, 4f);
+
+        bootGlitch = EmiGlitchOverlay.Create(rootRt, prefix + "BootGlitch", in uiPalette);
+        AircraftCockpitUiKit.SetLayerRecursive(canvas.gameObject, cockpitLayer);
+        canvas.enabled = false;
+    }
+
+    internal void TriggerHitGlitch(float intensity = 0.72f, float duration = 0.36f)
+    {
+        if (RequireLocalAircraft && (aircraft == null || !GameManager.IsLocalAircraft(aircraft))) return;
+        if (lastPowered && bootEngine != null)
+        {
+            bootEngine.TriggerFault(Mathf.Clamp01(intensity));
+            faultClearTimer = Mathf.Max(faultClearTimer, Mathf.Max(0.05f, duration));
+            settled = false;
+        }
+        if (bootGlitch != null) bootGlitch.TriggerGlitch(intensity, duration, (uint)(Time.frameCount * 2654435761u));
+    }
+
+    private void Awake()
+    {
+        EnsurePalette();
+        EnsureBlocks();
+        fallbackTimeline = new BootTimeline(BootAircraftId);
+    }
+
+    private void Start()
+    {
+        if (aircraft == null) return;
+        if (gearLever != null) gearRest = gearLever.localRotation;
+        OnStartCustom();
+        if (!Application.isBatchMode && !GameManager.IsHeadless && (!RequireLocalAircraft || GameManager.IsLocalAircraft(aircraft)))
+            MountBootCanvas();
+    }
+
+    private void LateUpdate()
+    {
+        if (aircraft == null) return;
+        float dt = Time.deltaTime;
+        bool inside = canopyIntRenderer != null && canopyIntRenderer.enabled;
+        if (inside)
+        {
+            float reqGear = aircraft.gearState == LandingGear.GearState.LockedRetracted ||
+                            aircraft.gearState == LandingGear.GearState.Retracting ? 1f : 0f;
+            gearTravel = wasInside ? Mathf.MoveTowards(gearTravel, reqGear, dt * 6f) : reqGear;
+            if (gearLever != null)
+                gearLever.localRotation = gearRest * Quaternion.AngleAxis(GearLeverAngleDeg * gearTravel, Vector3.right);
+            OnInsideControls(dt, wasInside);
+        }
+        if (wasInside && !inside && aircraft.pilots != null)
+        {
+            for (int i = 0; i < aircraft.pilots.Length; i++)
+            {
+                Pilot member = aircraft.pilots[i];
+                if (member != null && !member.ejected &&
+                    (AircraftParts.OwnerOf(member) == aircraft ||
+                     member.transform.IsChildOf(aircraft.transform) ||
+                     (cockpitPart != null && member.transform.IsChildOf(cockpitPart.transform))))
+                    member.TogglePilotVisibility(false);
+            }
+        }
+        wasInside = inside;
+        OnPostVisibility(inside);
+
+        if (RequireLocalAircraft)
+        {
+            if (!GameManager.IsLocalAircraft(aircraft))
+            {
+                if (bootCanvas != null && bootCanvas.enabled) bootCanvas.enabled = false;
+                return;
+            }
+            if (bootCanvas == null && !Application.isBatchMode && !GameManager.IsHeadless)
+                MountBootCanvas();
+        }
+        else if (ManageAudioBySeat && bootEngine != null)
+        {
+            bootEngine.UseDefaultAvUiSound = inside && GameManager.IsLocalAircraft(aircraft);
+        }
+
+        bool detached = cockpitPart != null && cockpitPart.IsDetached();
+        bool powered = !aircraft.disabled && aircraft.Ignition && !detached;
+        if (powered != lastPowered)
+        {
+            lastPowered = powered;
+            settled = false;
+            if (!powered) faultClearTimer = 0f;
+            if (bootEngine != null)
+            {
+                if (powered) bootEngine.TriggerBoot(fromCurrentProgress: true);
+                else bootEngine.TriggerShutdown();
+            }
+            else if (fallbackTimeline != null)
+            {
+                if (powered) fallbackTimeline.TriggerBoot(fromCurrentProgress: true);
+                else fallbackTimeline.TriggerShutdown();
+            }
+        }
+
+        if (faultClearTimer > 0f)
+        {
+            faultClearTimer -= dt;
+            if (faultClearTimer <= 0f)
+            {
+                faultClearTimer = 0f;
+                if (bootEngine != null) bootEngine.ClearFault();
+                settled = false;
+            }
+        }
+
+        PollFaultsAndLasing(inside, powered);
+
+        if (bootCanvas != null)
+        {
+            bool showBootCanvas = inside && (powered || bootProgress > 0.002f);
+            if (bootCanvas.enabled != showBootCanvas) bootCanvas.enabled = showBootCanvas;
+        }
+
+        if (inside && powered)
+        {
+            OnInsidePoweredFrame();
+            if (bootAlert != null)
+            {
+                bootAlert.SetSeverity(EvaluateAlertSeverity());
+                bootAlert.Step(dt);
+            }
+            if (bootGlitch != null) bootGlitch.Step(dt);
+        }
+
+        float health01 = cockpitPart != null ? Mathf.Clamp01(cockpitPart.hitPoints / 100f) : 1f;
+        var telemetry = new BootTelemetry(powered: powered, damaged: detached, health01: health01, reducedMotion: AvMotion.ReducedMotion);
+        BootFrameState frame;
+        if (bootEngine != null)
+        {
+            bootEngine.Tick(dt, in telemetry);
+            frame = bootEngine.CurrentState;
+        }
+        else
+        {
+            fallbackTimeline.Step(dt, telemetry);
+            frame = fallbackTimeline.Current;
+        }
+
+        float prevProgress = bootProgress;
+        bool faulted = frame.Phase == BootPhase.Faulted;
+        bootProgress = frame.IsDark ? 0f : (frame.IsOperational ? 1f : (faulted ? Mathf.Max(prevProgress, frame.NormalizedProgress) : frame.NormalizedProgress));
+        bool progressMoved = Mathf.Abs(bootProgress - prevProgress) > 0.0005f;
+        if (inside) OnInsidePostStep();
+
+        if (settled && !progressMoved && (!powered || !inside)) return;
+        float gain = Mathf.Lerp(0.44f, 1f, AircraftCockpitUiKit.Daylight());
+        if (settled && !progressMoved && Mathf.Abs(gain - panelGain) < 0.005f) return;
+        panelGain = gain;
+        settled = (powered && frame.IsOperational) || (!powered && frame.IsDark);
+
+        ApplyBootState(bootProgress, in frame);
+    }
+
+    private void ApplyBootState(float t, in BootFrameState frame)
+    {
+        EnsureBlocks();
+
+        if (canopyIntRenderer != null)
+        {
+            Color tint;
+            if (t <= 0.28f)
+            {
+                float wake = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.04f, 0.28f, t));
+                tint = Color.Lerp(obsidianDarkTint, busWakeTint, wake);
+                tint.a = 1.0f;
+            }
+            else if (t <= 0.72f)
+            {
+                float iris = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 0.72f, t));
+                tint = Color.Lerp(busWakeTint, opticalIrisTint, iris);
+                tint.a = Mathf.Lerp(1.0f, IrisMidAlpha, iris);
+            }
+            else
+            {
+                float clear = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.72f, 1.00f, t));
+                tint = Color.Lerp(opticalIrisTint, clearPassThroughTint, clear);
+                tint.a = Mathf.Lerp(IrisMidAlpha, ClearOutsideAlpha, clear);
+            }
+            float flick = frame.Phase == BootPhase.Faulted ? frame.ScreenFlicker : 1f;
+            domeTint = ScaleRgb(tint, flick, tint.a);
+            domeBlock.SetColor(ShaderIds.BaseColor, domeTint);
+            canopyIntRenderer.SetPropertyBlock(domeBlock);
+        }
+
+        if (ReleaseTacscreenBlockManually && tacscreenRenderer != null && frame.IsOperational)
+            tacscreenRenderer.SetPropertyBlock(null);
+
+        ApplyCustomBootEmissives(t, in frame);
+    }
+
+    protected void SetEmissiveBrightness(Renderer r, MaterialPropertyBlock block, float level, float nominalIntensity, bool preserveBlock = false)
+    {
+        if (r == null || block == null) return;
+        float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(level)) * nominalIntensity * panelGain;
+        if (preserveBlock) r.GetPropertyBlock(block);
+        block.SetColor(ShaderIds.EmissionColor, ScaleRgb(Color.white, e, 1f));
+        r.SetPropertyBlock(block);
+    }
+
+    protected static Color ScaleRgb(Color c, float mul, float alpha)
+    {
+        c.r *= mul;
+        c.g *= mul;
+        c.b *= mul;
+        c.a = Mathf.Clamp01(alpha);
+        return c;
+    }
+
+    internal static void CloseHudLoadingPanel()
+    {
+        PhysicalHUDRoot hud = SceneSingleton<PhysicalHUDRoot>.i;
+        PhysicalLoadingScreen loading = hud != null ? hud.LoadingScreen : null;
+        if (loading != null && !loading.IsPlaying && loading.gameObject.activeSelf)
+            loading.gameObject.SetActive(false);
+    }
+}
+

@@ -310,7 +310,10 @@ internal sealed partial class OpsService
             bool belongs = false;
             // Only what stands on its plot: a truck out on a mission has no walls round it.
             for (int k = 0; k < b.Modules.Count; k++)
-                if (ReferenceEquals(b.Modules[k].Truck?.Unit, unit) && OnPad(b, b.Modules[k])) { belongs = true; break; }
+            {
+                BaseTruck truck = b.Modules[k].Truck;
+                if (truck != null && ReferenceEquals(truck.Unit, unit) && OnPad(b, b.Modules[k])) { belongs = true; break; }
+            }
             if (!belongs)
             {
                 for (int k = 0; k < b.Defenders.Count; k++)
@@ -320,17 +323,6 @@ internal sealed partial class OpsService
             return DoctrineState(b).Fortify >= minFortify ? 0f : 1f;
         }
         return 1f;
-    }
-
-    internal bool HasStandingSpaceUplink(byte side)
-    {
-        if (side == 0) return false;
-        for (int i = 0; i < Bases.Count; i++)
-        {
-            OpsBaseWire b = Bases[i];
-            if (b != null && b.Side == side && !b.Moving && b.Doctrine.Space >= 1) return true;
-        }
-        return false;
     }
 
     internal bool IsInFriendlySafeZone(byte side, float x, float z)
@@ -1213,7 +1205,11 @@ internal sealed partial class OpsService
             {
                 // The owner came back as a new player object: hand them their units again.
                 b.Player = player;
-                for (int k = 0; k < b.Modules.Count; k++) Credit(b.Modules[k].Truck?.Unit, player);
+                for (int k = 0; k < b.Modules.Count; k++)
+                {
+                    BaseTruck truck = b.Modules[k].Truck;
+                    if (truck != null) Credit(truck.Unit, player);
+                }
                 for (int k = 0; k < b.Defenders.Count; k++) Credit(b.Defenders[k].Unit, player);
             }
             bool anyEnRoute = false;

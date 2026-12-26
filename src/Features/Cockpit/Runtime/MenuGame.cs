@@ -64,7 +64,7 @@ internal static partial class MenuGame
     }
 
     private static bool TryAircraft(out Aircraft aircraft) =>
-        GameManager.GetLocalAircraft(out aircraft) && aircraft != null && !aircraft.disabled && !aircraft.HasEjected();
+        GameAccess.TryGetLiveLocalAircraft(out aircraft);
 
     private static Action With(Action<Aircraft> run) =>
         () => { if (TryAircraft(out Aircraft aircraft)) run(aircraft); };

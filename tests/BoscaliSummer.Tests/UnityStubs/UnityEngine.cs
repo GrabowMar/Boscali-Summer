@@ -386,6 +386,55 @@ namespace UnityEngine
     {
         public static T[] FindObjectsOfTypeAll<T>() where T : Object => Array.Empty<T>();
     }
+
+    public sealed class AudioClip : Object
+    {
+        public int samples { get; private set; }
+        public int channels { get; private set; }
+        public int frequency { get; private set; }
+        public float[] LastData { get; private set; }
+
+        public static AudioClip Create(string name, int lengthSamples, int channels, int frequency, bool stream)
+        {
+            _ = stream;
+            return new AudioClip
+            {
+                name = name ?? string.Empty,
+                samples = lengthSamples,
+                channels = channels,
+                frequency = frequency,
+            };
+        }
+
+        public bool SetData(float[] data, int offsetSamples)
+        {
+            _ = offsetSamples;
+            if (data == null) return false;
+            LastData = (float[])data.Clone();
+            return true;
+        }
+    }
+
+    public enum AudioRolloffMode
+    {
+        Logarithmic = 0,
+        Linear = 1,
+        Custom = 2,
+    }
+
+    public sealed class AudioSource : Behaviour
+    {
+        public bool playOnAwake { get; set; } = true;
+        public bool loop { get; set; }
+        public float spatialBlend { get; set; } = 0.5f;
+        public float dopplerLevel { get; set; } = 1f;
+        public float reverbZoneMix { get; set; } = 1f;
+        public AudioRolloffMode rolloffMode { get; set; } = AudioRolloffMode.Linear;
+        public float minDistance { get; set; } = 1f;
+        public float maxDistance { get; set; } = 500f;
+        public float volume { get; set; } = 1f;
+        public int priority { get; set; } = 128;
+    }
 }
 
 namespace UnityEngine.SceneManagement

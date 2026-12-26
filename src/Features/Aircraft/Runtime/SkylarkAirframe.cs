@@ -885,22 +885,12 @@ internal static class SkylarkHangars
 {
     private const string ReferenceKey = "AttackHelo1";
 
-    internal static void Include(Hangar hangar)
-    {
-        AircraftDefinition skylark = SkylarkTemplate.Definition;
-        if (hangar == null || skylark == null) return;
-        var aircraft = hangar.availableAircraft;
-        if (aircraft == null) return;
-        // A host override may disable Skylark after the first query has already added it.
-        bool allowed = MissionProfile.AllowsModule("skylark") && Array.Exists(aircraft, IsCompatible);
-        hangar.availableAircraft = AirframeAvailability.SetListed(aircraft, skylark, allowed);
-    }
+    internal static void Include(Hangar hangar) =>
+        HangarSupplyHelper.IncludeInHangar(hangar, SkylarkTemplate.Definition, "skylark",
+            available => Array.Exists(available, IsCompatible));
 
-    internal static void MatchSupply(FactionHQ hq)
-    {
-        if (!MissionProfile.AllowsModule("skylark")) return;
-        AirframeSupply.Match(hq, SkylarkTemplate.Definition, ReferenceKey);
-    }
+    internal static void MatchSupply(FactionHQ hq) =>
+        HangarSupplyHelper.MatchSupply(hq, SkylarkTemplate.Definition, "skylark", ReferenceKey);
 
     private static bool IsCompatible(AircraftDefinition definition) =>
         definition != null && string.Equals(definition.jsonKey, ReferenceKey, StringComparison.Ordinal);

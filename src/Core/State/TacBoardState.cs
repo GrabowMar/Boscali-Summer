@@ -77,6 +77,8 @@ internal static class TacBoardState
 
     public static void Bind(TacBoardProfile profile) => bound = profile;
     public static void Unbind() => bound = null;
+    public static void ResetForScene() { }
+    public static void ClearBindings() => Unbind();
 
     public static bool Enabled { get => bound?.GetEnabled != null && bound.GetEnabled(); set => bound?.SetEnabled?.Invoke(value); }
     public static BoardLayout Layout { get => bound?.GetLayout != null ? bound.GetLayout() : BoardLayout.Wide; set => bound?.SetLayout?.Invoke(value); }

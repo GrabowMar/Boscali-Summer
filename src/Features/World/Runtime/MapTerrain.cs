@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -16,9 +15,15 @@ namespace BoscaliSummer.Features.World.Runtime;
 internal sealed class MapTerrain : MonoBehaviour
 {
     private const string BundleFile = "terrain-gpu.bundle";
+    private static readonly string[] RequiredKernelNames = { "CSReset", "CSSelect", "CSNextPass", "CSLodMap", "CSSeams" };
+    private static readonly Dictionary<string, int> LayerPropertyIds = new Dictionary<string, int>(32, StringComparer.Ordinal);
     private static readonly int HeightId = Shader.PropertyToID("_BS_Height"), GridId = Shader.PropertyToID("_BS_Grid"),
         RangeId = Shader.PropertyToID("_BS_HeightRange"), TreeId = Shader.PropertyToID("_BS_Tree"), NodesId = Shader.PropertyToID("_BS_Nodes"),
-        SeaId = Shader.PropertyToID("_BS_Sea"), SkyId = Shader.PropertyToID("_BS_Sky");
+        SeaId = Shader.PropertyToID("_BS_Sea"), SkyId = Shader.PropertyToID("_BS_Sky"),
+        ProbeInId = Shader.PropertyToID("_ProbeIn"), ProbeOutId = Shader.PropertyToID("_ProbeOut"), ProbeCountId = Shader.PropertyToID("_ProbeCount"),
+        HasIceId = Shader.PropertyToID("_BS_HasIce"), NativeId = Shader.PropertyToID("_BS_Native"), DetailScaleId = Shader.PropertyToID("_BS_DetailScale"),
+        ClimateId = Shader.PropertyToID("_BS_Climate"), HolesId = Shader.PropertyToID("_BS_Holes"), HoleCountId = Shader.PropertyToID("_BS_HoleCount"),
+        HalfId = Shader.PropertyToID("_BS_Half"), FarColourId = Shader.PropertyToID("_BS_FarColour"), FarNormalId = Shader.PropertyToID("_BS_FarNormal");
     private static AssetBundle bundle;
     private static Shader shader, seaShader, marginShader;
     private static ComputeShader kernels;
@@ -91,10 +96,17 @@ internal sealed class MapTerrain : MonoBehaviour
             kernels = bundle != null ? bundle.LoadAsset<ComputeShader>("Assets/Map/Terrain/TerrainCull.compute") : null;
             if (bundle == null) loadProblem = BundleFile + " is missing";
             else if (shader == null || !shader.isSupported) loadProblem = "BoscaliTerrain.shader is unsupported";
-            else if (kernels == null || new[] { "CSReset", "CSSelect", "CSNextPass", "CSLodMap", "CSSeams" }.Any(k => !kernels.HasKernel(k)))
+            else if (kernels == null || !HasAllKernels(kernels))
                 loadProblem = "TerrainCull.compute lacks a kernel";
         }
         return loadProblem;
+    }
+
+    private static bool HasAllKernels(ComputeShader cs)
+    {
+        for (int i = 0; i < RequiredKernelNames.Length; i++)
+            if (!cs.HasKernel(RequiredKernelNames[i])) return false;
+        return true;
     }
 
     internal (double nodesMs, double uploadMs) Configure(byte[] r16, int res, float cell, float floor, float span)
@@ -157,9 +169,9 @@ internal sealed class MapTerrain : MonoBehaviour
         kernels.SetTexture(kernel, HeightId, height);
         kernels.SetVector(GridId, grid);
         kernels.SetVector(RangeId, range);
-        kernels.SetBuffer(kernel, "_ProbeIn", input);
-        kernels.SetBuffer(kernel, "_ProbeOut", output);
-        kernels.SetInt("_ProbeCount", points.Length);
+        kernels.SetBuffer(kernel, ProbeInId, input);
+        kernels.SetBuffer(kernel, ProbeOutId, output);
+        kernels.SetInt(ProbeCountId, points.Length);
         kernels.Dispatch(kernel, (points.Length + 63) / 64, 1, 1);
         var result = new float[points.Length];
         output.GetData(result);
@@ -180,9 +192,19 @@ internal sealed class MapTerrain : MonoBehaviour
         terrain.ownerEntry = entry;
         Transform chunks = map.Find("Terrain");
         terrain.Fallback = chunks != null ? chunks.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
-        Material groundMat = entry.GroundMaterial != null
-            ? entry.GroundMaterial
-            : terrain.Fallback.Select(r => r.sharedMaterial).FirstOrDefault(m => m != null && m.name.StartsWith("BoscaliMapTerrain", StringComparison.Ordinal));
+        Material groundMat = entry.GroundMaterial;
+        if (groundMat == null)
+        {
+            for (int i = 0; i < terrain.Fallback.Length; i++)
+            {
+                Material m = terrain.Fallback[i] != null ? terrain.Fallback[i].sharedMaterial : null;
+                if (m != null && m.name.StartsWith("BoscaliMapTerrain", StringComparison.Ordinal))
+                {
+                    groundMat = m;
+                    break;
+                }
+            }
+        }
         double ms;
         try
         {
@@ -289,10 +311,21 @@ internal sealed class MapTerrain : MonoBehaviour
         return indices;
     }
 
+    private static int GetLayerPropertyId(string key)
+    {
+        if (!LayerPropertyIds.TryGetValue(key, out int id))
+        {
+            id = Shader.PropertyToID(key);
+            LayerPropertyIds[key] = id;
+        }
+        return id;
+    }
+
     internal void Dress(Material ground, MapManifest.TerrainInfo info)
     {
         if (ground == null) throw new InvalidOperationException("the fallback chunks carry no dressed ground material");
-        foreach (KeyValuePair<string, Texture> layer in ownerEntry.GroundTextures) material.SetTexture(layer.Key, layer.Value);
+        foreach (KeyValuePair<string, Texture> layer in ownerEntry.GroundTextures)
+            material.SetTexture(GetLayerPropertyId(layer.Key), layer.Value);
         ownerEntry.GroundTextures.TryGetValue("_BS_Macro", out Texture macroTex);
         // Use the map's own sampler for repeating ground detail at shallow viewing angles.
         // TerrainLook clamps the whole-map colour separately. Leave all stock assets alone.
@@ -302,9 +335,9 @@ internal sealed class MapTerrain : MonoBehaviour
             macroTex.filterMode = FilterMode.Trilinear;
             macroTex.anisoLevel = 8;
         }
-        material.SetFloat("_BS_HasIce", MacroHasIceAlpha(macroTex) ? 1f : 0f);
-        material.SetFloat("_BS_Native", ownerEntry.GroundNative ? 1f : 0f);
-        if (ownerEntry.Manifest.detailScale > 0f) material.SetFloat("_BS_DetailScale", ownerEntry.Manifest.detailScale);
+        material.SetFloat(HasIceId, MacroHasIceAlpha(macroTex) ? 1f : 0f);
+        material.SetFloat(NativeId, ownerEntry.GroundNative ? 1f : 0f);
+        if (ownerEntry.Manifest.detailScale > 0f) material.SetFloat(DetailScaleId, ownerEntry.Manifest.detailScale);
         string biome = ownerEntry.Manifest.biome;
         ownerEntry.GroundTextures.TryGetValue("_BS_MacroNormal", out Texture macroNormal);
         // The terrain masks span a whole map. They need a clamped anisotropic sampler
@@ -327,10 +360,10 @@ internal sealed class MapTerrain : MonoBehaviour
             limestone |= holes[5 * k + 2] < 0f;
             boxes[2 * k + 1] = new Vector4(Mathf.Cos(yaw), Mathf.Sin(yaw), holes[5 * k + 2] < 0f ? 1f : 0f, 0f);
         }
-        material.SetVector("_BS_Climate", new Vector4(biome == "desert" ? 1f : 0f,
+        material.SetVector(ClimateId, new Vector4(biome == "desert" ? 1f : 0f,
             biome == "tropical" ? 1f : 0f, biome == "arctic" ? 1f : 0f, limestone ? 1f : 0f));
-        material.SetVectorArray("_BS_Holes", boxes);
-        material.SetFloat("_BS_HoleCount", count);
+        material.SetVectorArray(HolesId, boxes);
+        material.SetFloat(HoleCountId, count);
     }
 
     // The country beyond the border (mapgen/backdrop.py) has a cheap shader and two pictures of its own; without them it keeps its plain material.
@@ -342,9 +375,9 @@ internal sealed class MapTerrain : MonoBehaviour
         margin.SetTexture(HeightId, height);
         margin.SetVector(GridId, grid);
         margin.SetVector(RangeId, range);
-        margin.SetVector("_BS_Half", new Vector4(sizeX * .5f, sizeZ * .5f));
-        margin.SetTexture("_BS_FarColour", colour);
-        margin.SetTexture("_BS_FarNormal", normal);
+        margin.SetVector(HalfId, new Vector4(sizeX * .5f, sizeZ * .5f));
+        margin.SetTexture(FarColourId, colour);
+        margin.SetTexture(FarNormalId, normal);
         foreach (Renderer part in horizon.GetComponentsInChildren<Renderer>(true))
         {
             part.sharedMaterial = margin;
@@ -438,8 +471,8 @@ internal sealed class MapTerrain : MonoBehaviour
             if (found == null || !found.TryGetComponent(out sheet)) return;
             SheetHome(found);
             var deep = new MaterialPropertyBlock();
-            deep.SetColor("_BaseColor", new Color(.02f, .12f, .19f));
-            deep.SetFloat("_Smoothness", 0f);
+            deep.SetColor(ShaderIds.BaseColor, new Color(.02f, .12f, .19f));
+            deep.SetFloat(ShaderIds.Smoothness, 0f);
             sheet.SetPropertyBlock(deep);
         }
         if (sheet.transform.localPosition.y != -SeeDepth) sheet.transform.localPosition = new Vector3(sheetHome.x, -SeeDepth, sheetHome.z);

@@ -204,12 +204,6 @@ internal static class WingRosterState
 
     public static bool IsMember(int persistentIdHash) => memberHashes.Contains(persistentIdHash);
 
-    public static bool TryIsMember(int persistentIdHash, out bool member)
-    {
-        member = memberHashes.Contains(persistentIdHash);
-        return memberOrder.Count > 0 || !string.IsNullOrEmpty(WingGuid);
-    }
-
     public static void ResolveAircraft(List<Aircraft> dest)
     {
         if (dest == null) return;
@@ -335,17 +329,13 @@ internal static class WingRosterState
         public static bool CanCallWingman => canCallWingman != null && canCallWingman();
         public static void CallWingman() => callWingman?.Invoke();
         public static string LaunchFieldName => launchFieldName != null ? launchFieldName() : string.Empty;
-        public static void NextLaunchField() => nextLaunchField?.Invoke();
         public static bool HasParkedWing => hasParkedWing != null && hasParkedWing();
-        public static void LaunchParked() => launchParked?.Invoke();
         public static bool HasSecondElement => hasSecondElement != null && hasSecondElement();
         public static void BuddyAttack() => buddyAttack?.Invoke();
         public static void ScoutAhead() => scoutAhead?.Invoke();
         public static void OrbitHere() => orbitHere?.Invoke();
         public static string SpacingLabel => spacingLabel != null ? spacingLabel() : string.Empty;
         public static void CycleSpacing() => cycleSpacing?.Invoke();
-        public static bool RescueAvailable => rescueAvailable != null && rescueAvailable();
-        public static void OrderRescue() => orderRescue?.Invoke();
         public static bool CanRecallToBay => canRecallToBay != null && canRecallToBay();
         public static string RecallToBayBlock => recallToBayBlock != null ? recallToBayBlock() : null;
         public static void RecallToBay() => recallToBay?.Invoke();

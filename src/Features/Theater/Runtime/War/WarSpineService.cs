@@ -191,11 +191,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
     internal string SideDisplayName(byte side)
     {
         if (side == 0) return "ALL THEATER";
-        var hqs = FactionRegistry.GetAllHQs();
-        if (hqs != null)
-            foreach (FactionHQ hq in hqs)
-                if (hq != null && sideMap.SideOf(hq) == side && hq.faction != null && !string.IsNullOrEmpty(hq.faction.factionName))
-                    return hq.faction.factionName.ToUpperInvariant();
+        string name = FactionSideMap.NameOfSide(side);
+        if (!FactionHelper.EmptyOrNoFactionOrNeutral(name))
+            return name.ToUpperInvariant();
         return "SIDE " + side.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
@@ -2077,19 +2075,9 @@ internal sealed partial class WarSpineService : MonoBehaviour, ISceneService
         if (side == 0) return null;
         if (sideHqCache.TryGetValue(side, out FactionHQ cached) && cached != null)
             return cached;
-        var hqs = FactionRegistry.GetAllHQs();
-        if (hqs != null)
-        {
-            foreach (FactionHQ hq in hqs)
-            {
-                if (hq != null && sideMap.SideOf(hq) == side)
-                {
-                    sideHqCache[side] = hq;
-                    return hq;
-                }
-            }
-        }
-        return null;
+        FactionHQ found = FactionSideMap.FindHqForSide(side);
+        if (found != null) sideHqCache[side] = found;
+        return found;
     }
 
     private WarBattleFlare[] CopyActiveFlares()

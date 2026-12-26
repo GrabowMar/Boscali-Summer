@@ -44,9 +44,8 @@ internal sealed class SquadNet : MonoBehaviour
     internal const byte ProtocolVersion = 5;
     private const float FastPoll = 1f, IdlePoll = 5f;
     private SquadManager manager;
-    private NetHub hub;
     private readonly SenderThrottle nextReply = new SenderThrottle();
-    private float nextPrune, lastQuery = -10f;
+    private float lastQuery = -10f;
     private uint scene, token;
     private bool pending, declared;
     private FactionHQ requestedHq;
@@ -54,19 +53,30 @@ internal sealed class SquadNet : MonoBehaviour
     internal void Configure(SquadManager owner, ModuleContext ctx)
     {
         manager = owner;
-        if (hub != null) hub.ClientAuthenticated -= OnClientAuthenticated;
-        hub = ctx.Net;
-        if (hub != null) hub.ClientAuthenticated += OnClientAuthenticated;
+        ctx.BindPeerAuth(OnClientAuthenticated);
+        ctx.BindPeerDisconnect(OnPeerDisconnected);
+        ctx.Every(0.5f, TickMaintenance, subsystem: "squad", label: "SquadNet");
+        ctx.OnTeardown(ResetScene);
         ctx.AddNetMessage<SquadQuery>(WriteQuery, ReadQuery, onServer: ReceiveQuery);
         ctx.AddNetMessage<SquadSnapshot>(WriteSnapshot, ReadSnapshot, onClient: ReceiveSnapshot);
-        ctx.AddNetMessage<AceMarksMessage>(AceMarkNet.Write, AceMarkNet.Read, onClient: (_, m) =>
-        {
-            if (!GameAccess.IsServer() && m.Protocol == AceMarkNet.ProtocolVersion) manager.ApplyMarks(m);
-        });
+        ctx.AddNetMessage<AceMarksMessage>(AceMarkNet.Write, AceMarkNet.Read,
+            onClient: NetChannels.ServerBroadcastHandler<AceMarksMessage>("Squad.AceMarks",
+                m => { if (m.Protocol == AceMarkNet.ProtocolVersion) manager.ApplyMarks(m); }, "squad"));
     }
 
     internal void ResetScene() { ResetClient(); nextReply.Clear(); }
     private void ResetClient() { scene++; pending = declared = false; requestedHq = null; lastQuery = -10f; }
+
+    private void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer == null) return;
+        nextReply.Remove(NetChannels.PeerKey(peer));
+        if (peer.TryGetPlayer<Player>(out Player player) && player != null)
+        {
+            ulong id = PlayerIdentity.Of(player);
+            if (id != PlayerIdentity.None) nextReply.Remove(id);
+        }
+    }
 
     private void OnClientAuthenticated(INetworkPlayer sender)
     {
@@ -79,12 +89,10 @@ internal sealed class SquadNet : MonoBehaviour
         else sender.Send(snapshot);
     }
 
-    private void Update()
+    private void TickMaintenance()
     {
         float now = Time.unscaledTime;
         if (pending && now - lastQuery > 5f) { pending = false; manager.ClearLocal("Squad host link unavailable."); }
-        if (now < nextPrune) return;
-        nextPrune = now + 0.5f;
         nextReply.Prune(now);
     }
 
@@ -122,7 +130,7 @@ internal sealed class SquadNet : MonoBehaviour
     private void ReceiveQuery(INetworkPlayer sender, SquadQuery query)
     {
         if (!MissionProfile.AllowsModule("squad") || !GameAccess.IsServer() || !MissionManager.IsRunning ||
-            sender == null || !sender.IsAuthenticated || !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
+            !NetChannels.TryResolveSender(sender, out Player player)) return;
         ulong id = PlayerIdentity.Of(player);
         float now = Time.unscaledTime;
         if (id == PlayerIdentity.None || !nextReply.Allow(id, now, 0.75f) || query.Protocol != ProtocolVersion) return;
@@ -139,7 +147,8 @@ internal sealed class SquadNet : MonoBehaviour
 
     private void ReceiveSnapshot(INetworkPlayer sender, SquadSnapshot snapshot)
     {
-        if (!MissionProfile.AllowsModule("squad") || GameAccess.IsServer() || snapshot.Protocol != ProtocolVersion ||
+        if (!MissionProfile.AllowsModule("squad") || GameAccess.IsServer() || !NetHub.IsCurrentServerPeer(sender) ||
+            snapshot.Protocol != ProtocolVersion ||
             !GameManager.GetLocalPlayer<Player>(out Player local) || local == null || local.HQ == null) return;
         bool initialPush = snapshot.Scene == 0 && snapshot.Token == 0 && manager.AppliedRevision == 0 &&
             (requestedHq == null || requestedHq == local.HQ);
@@ -153,12 +162,6 @@ internal sealed class SquadNet : MonoBehaviour
         pending = false;
         declared = true; // the pick of a war is the one at its start; later changes are for the next war
         if (!snapshot.Unchanged) manager.Apply(snapshot, PlayerIdentity.Of(local));
-    }
-
-    private void OnDestroy()
-    {
-        if (hub != null) { hub.ClientAuthenticated -= OnClientAuthenticated; hub = null; }
-        ResetScene();
     }
 
     private static void WriteText(NetworkWriter w, string text) => w.WriteString(NetText.Clip(text, 192));

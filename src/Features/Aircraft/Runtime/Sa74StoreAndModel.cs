@@ -1492,6 +1492,8 @@ internal sealed class Sa74Exposure : MonoBehaviour, ISceneService
         Instance.BeginFront(site, burst);
     }
 
+    private static Collider[] frontOverlapScratch = new Collider[2048];
+
     private void BeginFront(Sa74Fallout.Site site, Vector3 burst)
     {
         if (epoch != Sa74Fallout.Epoch) { ClearFronts(); epoch = Sa74Fallout.Epoch; }
@@ -1501,10 +1503,16 @@ internal sealed class Sa74Exposure : MonoBehaviour, ISceneService
         Vector3 eye = burst + Vector3.up * 4f;
         var accepted = new HashSet<IDamageable>();
         var pending = new List<PendingTarget>();
-        Collider[] colliders = Physics.OverlapSphere(eye, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < colliders.Length; i++)
+        int colliderCount = Physics.OverlapSphereNonAlloc(eye, radius, frontOverlapScratch, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        while (colliderCount == frontOverlapScratch.Length && frontOverlapScratch.Length < 32768)
         {
-            Collider collider = colliders[i];
+            frontOverlapScratch = new Collider[frontOverlapScratch.Length * 2];
+            colliderCount = Physics.OverlapSphereNonAlloc(eye, radius, frontOverlapScratch, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        }
+        for (int i = 0; i < colliderCount; i++)
+        {
+            Collider collider = frontOverlapScratch[i];
+            frontOverlapScratch[i] = null;
             if (collider == null) continue;
             IDamageable part = collider.GetComponentInParent<IDamageable>();
             // Map buildings collapse with the advancing front (Sa74Destruction), not all at once in the flash.

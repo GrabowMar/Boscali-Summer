@@ -85,16 +85,18 @@ internal static class SkylarkCockpit
         cockpit.aircraft = aircraft;
         SkylarkStatusDisplay.RefitStores(aircraft, cockpit);
         // The stick turns at the throat of the modelled bellows (y -.008).
-        Transform stick = MotionPivot(nodes["Stick"], aircraft, "SkylarkStickMotion", -aircraft.transform.up * (.0405f * SkylarkTemplate.Scale / 1.15f));
+        Transform stick = AircraftCockpitUiKit.MotionPivot(nodes["Stick"], aircraft, "SkylarkStickMotion", -aircraft.transform.up * (.0405f * SkylarkTemplate.Scale / 1.15f), "Offset");
         Upright(nodes["Stick"], aircraft.transform);
         cockpit.joysticks = new[] { new Cockpit.Joystick { transform = stick, range = 12f } };
-        Transform throttle = MotionPivot(nodes["Throttle"], aircraft, "SkylarkThrottleMotion", Vector3.zero);
+        Transform throttle = AircraftCockpitUiKit.MotionPivot(nodes["Throttle"], aircraft, "SkylarkThrottleMotion", Vector3.zero, "Offset");
 
         float throttleTravel = .16f * SkylarkTemplate.Scale / 1.15f;
         throttle.parent.position -= aircraft.transform.forward * (.5f * throttleTravel);
         cockpit.throttles = new[] { new Cockpit.Throttle { transform = throttle, rotation = false, motion = true, range = throttleTravel } };
 
-        BindWarning(aircraft, nodes["MissileWarning_Lamp"].GetComponent<Renderer>());
+        Renderer warnLamp = nodes["MissileWarning_Lamp"].GetComponent<Renderer>();
+        if (warnLamp == null) throw new InvalidOperationException("Skylark requires a separate missile-warning lens.");
+        AircraftCockpitUiKit.BindWarning(aircraft, warnLamp);
         BindCanopy(aircraft, cockpitPart, nodes);
         BindLighting(cockpit, cockpitPart, nodes, cockpitLayer);
         SkylarkCockpitDetails.Install(aircraft, cockpitPart, nodes, cockpitLayer);
@@ -265,29 +267,6 @@ internal static class SkylarkCockpit
         visual.localScale = Vector3.one;
     }
 
-    private static Transform MotionPivot(Transform visual, Aircraft aircraft, string name, Vector3 pivotOffset)
-    {
-        Transform offset = new GameObject(name + "Offset").transform;
-        offset.SetParent(visual.parent, false);
-        offset.SetPositionAndRotation(visual.position + pivotOffset, aircraft.transform.rotation);
-        Transform motion = new GameObject(name).transform;
-        motion.SetParent(offset, false);
-
-        visual.SetParent(motion, true);
-        return motion;
-    }
-
-    private static void BindWarning(Aircraft aircraft, Renderer lamp)
-    {
-        if (lamp == null) throw new InvalidOperationException("Skylark requires a separate missile-warning lens.");
-        CockpitWarningLights[] warnings = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
-        CockpitWarningLights warning = warnings.Length > 0 ? warnings[0] : lamp.gameObject.AddComponent<CockpitWarningLights>();
-        for (int i = 1; i < warnings.Length; i++) Object.DestroyImmediate(warnings[i]);
-        warning.aircraft = aircraft;
-        warning.lightRenderers = new[] { lamp };
-        lamp.enabled = false;
-    }
-
     private static void BindCanopy(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
     {
         Canopy[] donors = aircraft.GetComponentsInChildren<Canopy>(true);
@@ -306,7 +285,7 @@ internal static class SkylarkCockpit
         glass.gameObject.layer = canopy.gameObject.layer;
         Transform mount = nodes["CanopyMount"];
         Vector3 pivot = aircraft.transform.TransformPoint(CanopyPivot * (SkylarkTemplate.Scale / 1.15f));
-        Transform hinge = MotionPivot(mount, aircraft, "SkylarkCanopyHinge", pivot - mount.position);
+        Transform hinge = AircraftCockpitUiKit.MotionPivot(mount, aircraft, "SkylarkCanopyHinge", pivot - mount.position, "Offset");
         nodes["SkylarkCanopyHinge"] = hinge;
 
         canopy.transform.SetParent(glass, false);
@@ -315,7 +294,7 @@ internal static class SkylarkCockpit
         // Only the stock interior glass (Shader Graphs/canopy_int) has _Cracked_Amount; take it before the donor panes go.
         Material donorGlass = null;
         foreach (Renderer donorPane in canopy.glassRenderers ?? Array.Empty<Renderer>())
-            if (donorGlass == null && donorPane != null && donorPane.sharedMaterial != null && donorPane.sharedMaterial.HasProperty("_Cracked_Amount"))
+            if (donorGlass == null && donorPane != null && donorPane.sharedMaterial != null && donorPane.sharedMaterial.HasProperty(CrackedAmountId))
                 donorGlass = donorPane.sharedMaterial;
         foreach (Renderer hidden in canopy.GetComponentsInChildren<Renderer>(true)) hidden.enabled = false;
         canopy.ejectionTransform = glass;
@@ -343,16 +322,15 @@ internal static class SkylarkCockpit
         Renderer innerPane = shell[2];
         if (donorGlass == null)
             ModLog.WarnOnce("skylark.canopy.glass", "Skylark donor canopy has no _Cracked_Amount glass; the canopy will not crack.");
-        else if (innerPane.sharedMaterial == null || !innerPane.sharedMaterial.HasProperty("_Cracked_Amount"))
+        else if (innerPane.sharedMaterial == null || !innerPane.sharedMaterial.HasProperty(CrackedAmountId))
         {
             // No "glass" in the name: canopy rain picks its pane by material name and would move off the exterior Canopy.
             var crackingGlass = new Material(donorGlass) { name = "BS_Skylark_Canopy_Interior_Cracking", hideFlags = HideFlags.DontUnloadUnusedAsset };
             // The stock shader's base atlas includes the donor aircraft's opaque frame. Its
             // UVs cross the Skylark sightline. Keep the shader and its separate damage maps.
-            const string baseAtlas = "Texture2D_15033af04b7f42909945f09cd1b851a9";
             Color tint = innerPane.sharedMaterial != null && innerPane.sharedMaterial.HasProperty(ShaderIds.BaseColor)
                 ? innerPane.sharedMaterial.GetColor(ShaderIds.BaseColor) : new Color(.16f, .22f, .25f, .30f);
-            if (crackingGlass.HasProperty(baseAtlas))
+            if (crackingGlass.HasProperty(BaseAtlasId))
             {
                 var pane = new Texture2D(1, 1, TextureFormat.RGBA32, false)
                 {
@@ -360,7 +338,7 @@ internal static class SkylarkCockpit
                 };
                 pane.SetPixel(0, 0, tint);
                 pane.Apply(false, true);
-                crackingGlass.SetTexture(baseAtlas, pane);
+                crackingGlass.SetTexture(BaseAtlasId, pane);
             }
             if (crackingGlass.HasProperty(ShaderIds.BaseColor)) crackingGlass.SetColor(ShaderIds.BaseColor, tint);
             if (crackingGlass.HasProperty(ShaderIds.Color)) crackingGlass.SetColor(ShaderIds.Color, tint);
@@ -369,11 +347,14 @@ internal static class SkylarkCockpit
 
         var glassRenderers = new List<Renderer>(shell.Length);
         for (int i = 0; i < shell.Length; i++)
-            if (shell[i].sharedMaterial != null && shell[i].sharedMaterial.HasProperty("_Cracked_Amount"))
+            if (shell[i].sharedMaterial != null && shell[i].sharedMaterial.HasProperty(CrackedAmountId))
                 glassRenderers.Add(shell[i]);
         canopy.glassRenderers = glassRenderers.ToArray();
         aircraft.canopies = new[] { canopy };
     }
+
+    private static readonly int CrackedAmountId = Shader.PropertyToID("_Cracked_Amount");
+    private static readonly int BaseAtlasId = Shader.PropertyToID("Texture2D_15033af04b7f42909945f09cd1b851a9");
 
     private static void BindLighting(Cockpit cockpit, UnitPart cockpitPart, Dictionary<string, Transform> nodes, int cockpitLayer)
     {
@@ -1662,6 +1643,9 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         return strip;
     }
 
+    private static readonly int AlphaClipId = ShaderIds.AlphaClip;
+    private static readonly int EnvironmentReflectionsId = ShaderIds.EnvironmentReflections;
+
     private static Material Finish(Shader shader, string name, Color color, float smoothness)
     {
         var material = new Material(shader) { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
@@ -1669,19 +1653,19 @@ internal sealed class SkylarkFlightStrip : MonoBehaviour
         material.renderQueue = (int)RenderQueue.Geometry;
         material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
         material.mainTexture = Texture2D.whiteTexture;
-        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", Texture2D.whiteTexture);
-        material.SetColor("_BaseColor", color);
-        if (material.HasProperty("_Color")) material.SetColor("_Color", color);
-        if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", Color.black);
-        material.SetFloat("_Smoothness", smoothness);
-        if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 0f);
-        if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
-        if (material.HasProperty("_AlphaClip")) material.SetFloat("_AlphaClip", 0f);
-        if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)BlendMode.One);
-        if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", (float)BlendMode.Zero);
-        if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 1f);
-        if (material.HasProperty("_Cull")) material.SetFloat("_Cull", (float)CullMode.Back);
-        if (material.HasProperty("_EnvironmentReflections")) material.SetFloat("_EnvironmentReflections", 0f);
+        if (material.HasProperty(ShaderIds.BaseMap)) material.SetTexture(ShaderIds.BaseMap, Texture2D.whiteTexture);
+        material.SetColor(ShaderIds.BaseColor, color);
+        if (material.HasProperty(ShaderIds.Color)) material.SetColor(ShaderIds.Color, color);
+        if (material.HasProperty(ShaderIds.EmissionColor)) material.SetColor(ShaderIds.EmissionColor, Color.black);
+        material.SetFloat(ShaderIds.Smoothness, smoothness);
+        if (material.HasProperty(ShaderIds.Surface)) material.SetFloat(ShaderIds.Surface, 0f);
+        if (material.HasProperty(ShaderIds.Blend)) material.SetFloat(ShaderIds.Blend, 0f);
+        if (material.HasProperty(AlphaClipId)) material.SetFloat(AlphaClipId, 0f);
+        if (material.HasProperty(ShaderIds.SrcBlend)) material.SetFloat(ShaderIds.SrcBlend, (float)BlendMode.One);
+        if (material.HasProperty(ShaderIds.DstBlend)) material.SetFloat(ShaderIds.DstBlend, (float)BlendMode.Zero);
+        if (material.HasProperty(ShaderIds.ZWrite)) material.SetFloat(ShaderIds.ZWrite, 1f);
+        if (material.HasProperty(ShaderIds.Cull)) material.SetFloat(ShaderIds.Cull, (float)CullMode.Back);
+        if (material.HasProperty(EnvironmentReflectionsId)) material.SetFloat(EnvironmentReflectionsId, 0f);
         material.DisableKeyword("_EMISSION");
         material.DisableKeyword("_NORMALMAP");
         material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
@@ -2044,7 +2028,9 @@ internal static class SkylarkStatusDisplay
         }
         for (int i = 0; i < sets.Length; i++)
         {
-            PylonIndicator.PylonElementSet set = i < oldSets.Length ? oldSets[i] : NewStationMarker(profile, markerStyle, i);
+            PylonIndicator.PylonElementSet set = i < oldSets.Length
+                ? oldSets[i]
+                : AircraftCockpitUiKit.NewStationMarker(profile, markerStyle, "SkylarkStation" + (i + 1));
             Image[] markers = set.pylonImages;
             sets[i] = set;
             Vector3 location = aircraft.transform.InverseTransformPoint(stations[i].hardpoints[0].transform.position);
@@ -2066,26 +2052,6 @@ internal static class SkylarkStatusDisplay
         AircraftCockpitUiKit.NumberStations(stations, sets.Length);
         SkylarkTacticalVector.Install(display);
         cockpit.tacScreenUIPrefab = display;
-    }
-
-    private static PylonIndicator.PylonElementSet NewStationMarker(Image profile, Image style, int index)
-    {
-        var go = new GameObject("SkylarkStation" + (index + 1), typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        Image marker = go.GetComponent<Image>();
-        go.layer = style != null ? style.gameObject.layer : profile.gameObject.layer;
-        marker.rectTransform.SetParent(style != null ? style.transform.parent : profile.rectTransform, false);
-        if (style != null)
-        {
-            marker.rectTransform.anchorMin = style.rectTransform.anchorMin;
-            marker.rectTransform.anchorMax = style.rectTransform.anchorMax;
-            marker.rectTransform.pivot = style.rectTransform.pivot;
-            marker.sprite = style.sprite;
-            marker.type = style.type;
-            marker.color = style.color;
-            marker.material = style.material;
-        }
-        marker.raycastTarget = false;
-        return new PylonIndicator.PylonElementSet { pylonImages = new[] { marker }, pylonTexts = Array.Empty<TextMeshProUGUI>() };
     }
 
     internal static void Refit(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)

@@ -18,7 +18,7 @@ internal static class FuzzballRules
     public const float LowFuel = 0.2f;
 
     /// <summary>Planes per side: six, or as many as the bigger side has humans.</summary>
-    public static int Target(int humans0, int humans1) => Math.Max(PerTeam, Math.Max(humans0, humans1));
+    public static int Target(int humans0, int humans1) => System.Math.Max(PerTeam, System.Math.Max(humans0, humans1));
 
     /// <summary>How good a bot is to put a pilot in: the smallest wins (closest to the fight), negative is not safe to take.</summary>
     public static float TakeoverCost(float altitudeM, float noseY, bool missileInbound, float nearestEnemyM) =>

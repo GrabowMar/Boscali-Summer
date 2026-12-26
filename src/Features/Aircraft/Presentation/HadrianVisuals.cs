@@ -1,3 +1,4 @@
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
@@ -470,8 +471,8 @@ internal sealed class HadrianVisuals : MonoBehaviour
         if (shader == null) shader = Shader.Find("Standard");
         if (shader == null) return null;
         var mat = new Material(shader) { color = color };
-        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.12f);
+        if (mat.HasProperty(ShaderIds.BaseColor)) mat.SetColor(ShaderIds.BaseColor, color);
+        if (mat.HasProperty(ShaderIds.Smoothness)) mat.SetFloat(ShaderIds.Smoothness, 0.12f);
         return mat;
     }
 

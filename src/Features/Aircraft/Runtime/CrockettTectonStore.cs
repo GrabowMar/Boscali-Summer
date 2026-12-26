@@ -378,8 +378,8 @@ internal static class CrockettTectonStore
         if (cache.TryGetValue(source, out GameObject existing)) return existing;
         GameObject copy = RuntimeStores.Template(source, name);
         MushroomCloud cloud = copy.GetComponentInChildren<MushroomCloud>(true);
-        if (cloud != null && GameRefs.NativeCore.MushroomCloudYield != null)
-            GameRefs.NativeCore.MushroomCloudYield.SetValue(cloud, CrockettProfile.BlastYieldKgTnt);
+        if (cloud != null && GameRefs.NativeCore.MushroomCloudYieldRef != null)
+            GameRefs.NativeCore.MushroomCloudYieldRef(cloud) = CrockettProfile.BlastYieldKgTnt;
         else
             // Non-mushroom blasts (the water column) have no yield-driven scale of their own.
             copy.transform.localScale *= CrockettProfile.CloudScale;
@@ -623,7 +623,7 @@ internal sealed class TectonAttenuationService : MonoBehaviour, ISceneService
 
     internal static void AttenuateRadius(Vector3 localCenter, float radiusM, float blastArmorFactor, float durationS)
     {
-        if (!GameAccess.IsServer() || GameRefs.NativeCore.UnitPartArmorProperties == null) return;
+        if (!GameAccess.IsServer() || GameRefs.NativeCore.UnitPartArmorPropertiesRef == null) return;
         int hits = Physics.OverlapSphereNonAlloc(localCenter, radiusM, OverlapScratch, ~(PhysicsLayers.ExclusionZonesMask.value | PhysicsLayers.MusicAreaMask.value), QueryTriggerInteraction.Ignore);
         float restoreAt = Time.time + durationS;
         for (int i = 0; i < hits; i++)
@@ -632,8 +632,8 @@ internal sealed class TectonAttenuationService : MonoBehaviour, ISceneService
             if (c == null) continue;
             UnitPart part = c.GetComponentInParent<UnitPart>();
             if (part == null) continue;
-            object raw = GameRefs.NativeCore.UnitPartArmorProperties.GetValue(part);
-            if (!(raw is ArmorProperties armor) || !AttenuatedArmors.Add(armor)) continue;
+            ArmorProperties armor = GameRefs.NativeCore.UnitPartArmorPropertiesRef(part);
+            if (armor == null || !AttenuatedArmors.Add(armor)) continue;
             float originalBlast = armor.blastArmor;
             armor.blastArmor = originalBlast * blastArmorFactor;
             Pending.Add(new AttenuatedPart

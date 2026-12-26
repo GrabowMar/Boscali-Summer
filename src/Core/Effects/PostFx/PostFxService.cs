@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -7,7 +8,7 @@ using BoscaliSummer.Core.Effects.PostFx;
 
 namespace BoscaliSummer.Core.Effects;
 
-internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffect
+internal sealed class PostFxService : ITickRunner, ISceneService, IClientEffect, IDisposable
 {
     private const float Priority = 0.75f;
     private const float ApplySeconds = 0.25f;
@@ -15,6 +16,7 @@ internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffec
 
     private readonly CinematicPost cinematic = new CinematicPost();
     private EffectsSettings settings;
+    private Transform hostParent;
     private GameObject holder;
     private VolumeProfile profile;
     private ColorAdjustments adjustments;
@@ -25,9 +27,10 @@ internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffec
     internal static PostFxService Live { get; private set; }
     public string EffectId => "display-grade";
 
-    internal void Configure(EffectsSettings value)
+    internal void Configure(EffectsSettings value, Transform parent = null)
     {
         settings = value;
+        hostParent = parent;
         Live = this;
     }
 
@@ -50,15 +53,13 @@ internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffec
         cinematic.Describe(state);
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         ReleaseFx();
-        if (Live == this) Live = null;
+        if (ReferenceEquals(Live, this)) Live = null;
     }
 
-    private void OnDisable() => ReleaseFx();
-
-    private void Update()
+    public void Tick(float dt)
     {
         bool nightVision = GameAccess.TryGetNightVisionState(out _, out bool active) && active;
         if (holder != null) holder.SetActive(!nightVision);
@@ -82,7 +83,7 @@ internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffec
                 shade = snap.CloudShade01;
                 rain = snap.Precipitation01 * (1f - snap.Snow01);
             }
-            cinematic.Apply(cinema, level, transform, new CinematicAtmosphere(sunHeight, shade, rain, altitude));
+            cinematic.Apply(cinema, level, hostParent, new CinematicAtmosphere(sunHeight, shade, rain, altitude));
         }
         else cinematic.Release();
 
@@ -114,7 +115,7 @@ internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffec
     {
         if (holder != null) return;
         holder = new GameObject("BoscaliSummer.DisplayGrade");
-        holder.transform.SetParent(transform, false);
+        if (hostParent != null) holder.transform.SetParent(hostParent, false);
         holder.layer = level.PostProcessing.gameObject.layer;
 
         profile = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -130,8 +131,8 @@ internal sealed class PostFxService : MonoBehaviour, ISceneService, IClientEffec
 
     private void Teardown()
     {
-        if (holder != null) Destroy(holder);
-        if (profile != null) Destroy(profile);
+        if (holder != null) UnityEngine.Object.Destroy(holder);
+        if (profile != null) UnityEngine.Object.Destroy(profile);
         holder = null;
         profile = null;
     }

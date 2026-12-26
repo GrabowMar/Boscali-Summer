@@ -106,6 +106,22 @@ internal static class MapKitCatalog
         return null;
     }
 
+    private static readonly int DetailTexId = Shader.PropertyToID("_DetailTex");
+    private static readonly int DetailNormalId = Shader.PropertyToID("_DetailNormal");
+    private static readonly int DecalTexId = Shader.PropertyToID("_DecalTex");
+    private static readonly int[] SlotIds =
+    {
+        Shader.PropertyToID("_TexA"), Shader.PropertyToID("_TexB"),
+        Shader.PropertyToID("_TexC"), Shader.PropertyToID("_TexD"),
+    };
+    private static readonly int[] NormalSlotIds =
+    {
+        Shader.PropertyToID("_TexAN"), Shader.PropertyToID("_TexBN"),
+        Shader.PropertyToID("_TexCN"), Shader.PropertyToID("_TexDN"),
+    };
+    private static readonly int TexGainId = Shader.PropertyToID("_TexGain");
+    private static readonly int AtlasId = Shader.PropertyToID("_Atlas");
+
     public static void Dress()
     {
         if (dressed) return;
@@ -113,16 +129,14 @@ internal static class MapKitCatalog
         Material material = FindKitMaterial(root);
         if (material == null) return;
         Plugin.Logger?.LogInfo("[Maps] Scenery kit surfaces: detail " +
-            (material.GetTexture("_DetailTex") != null ? "on" : "off") +
-            ", normal " + (material.GetTexture("_DetailNormal") != null ? "on" : "off") +
-            ", decals " + (material.GetTexture("_DecalTex") != null ? "on" : "off") +
+            (material.GetTexture(DetailTexId) != null ? "on" : "off") +
+            ", normal " + (material.GetTexture(DetailNormalId) != null ? "on" : "off") +
+            ", decals " + (material.GetTexture(DecalTexId) != null ? "on" : "off") +
             ", textured " + (material.IsKeywordEnabled("_TEXTURED") ? "on" : "off") +
             ", detailKw " + (material.IsKeywordEnabled("_DETAIL") ? "on" : "off") + ".");
         string[] wanted = { "concrete_paving_b", "hangar_b", "gabion_b", "rocky_b" };
-        string[] slots = { "_TexA", "_TexB", "_TexC", "_TexD" };
         float[] gain = { 2.45f, 2.1f, 2.3f, 2.2f };
         string[] wantedNormals = { "concrete_paving_n", "hangar_n", "gabion_n", "rocky_n" };
-        string[] normalSlots = { "_TexAN", "_TexBN", "_TexCN", "_TexDN" };
         var found = new Texture2D[4];
         var foundNormals = new Texture2D[4];
         foreach (Texture2D texture in Resources.FindObjectsOfTypeAll<Texture2D>())
@@ -142,16 +156,16 @@ internal static class MapKitCatalog
         {
             Texture2D tex = found[i];
             if (i == 3 && tex == null) tex = found[0];
-            if (tex != null && material.HasProperty(slots[i]))
+            if (tex != null && material.HasProperty(SlotIds[i]))
             {
-                material.SetTexture(slots[i], tex);
+                material.SetTexture(SlotIds[i], tex);
                 gains[i] = gain[i];
             }
             else gains[i] = 1f;
             Texture2D nrm = foundNormals[i];
-            if (nrm != null && material.HasProperty(normalSlots[i])) material.SetTexture(normalSlots[i], nrm);
+            if (nrm != null && material.HasProperty(NormalSlotIds[i])) material.SetTexture(NormalSlotIds[i], nrm);
         }
-        material.SetVector("_TexGain", gains);
+        material.SetVector(TexGainId, gains);
         dressed = found[0] != null && found[1] != null && found[2] != null;
         var foundAlbedoNames = new List<string>(4);
         var foundNormalNames = new List<string>(4);
@@ -187,7 +201,7 @@ internal static class MapKitCatalog
         Transform found = root.transform.Find("kit_" + kind + "_0");
         MeshRenderer renderer = found != null ? found.GetComponentInChildren<MeshRenderer>(true) : null;
         Material material = renderer != null ? renderer.sharedMaterial : null;
-        if (material == null || !material.HasProperty("_Atlas") || material.GetFloat("_Atlas") < .5f) return 0;
+        if (material == null || !material.HasProperty(AtlasId) || material.GetFloat(AtlasId) < .5f) return 0;
         return !instanced || (InstanceShader != null && InstanceShader.FindPropertyIndex("_Atlas") >= 0) ? 1 : 0;
     }
 
@@ -289,6 +303,10 @@ internal static class MapSharedTextures
         return name;
     }
 
+    private static readonly int DetailTexId = Shader.PropertyToID("_DetailTex");
+    private static readonly int AtlasTexId = Shader.PropertyToID("_AtlasTex");
+    private static readonly int AtlasNormalId = Shader.PropertyToID("_AtlasNormal");
+
     internal static void BindPlotMaterials(Transform root, MapEntry entry)
     {
         if (root == null || entry == null || Bundle == null) return;
@@ -308,28 +326,28 @@ internal static class MapSharedTextures
                 bound = new Material(src) { name = src.name, hideFlags = HideFlags.DontUnloadUnusedAsset };
                 if (isStreet)
                 {
-                    if (bound.HasProperty("_DetailTex") && bound.GetTexture("_DetailTex") == null)
+                    if (bound.HasProperty(DetailTexId) && bound.GetTexture(DetailTexId) == null)
                     {
                         Texture2D street = Load("district_street");
-                        if (street != null) bound.SetTexture("_DetailTex", street);
+                        if (street != null) bound.SetTexture(DetailTexId, street);
                     }
                 }
                 else
                 {
-                    if (bound.HasProperty("_AtlasTex") && bound.GetTexture("_AtlasTex") == null)
+                    if (bound.HasProperty(AtlasTexId) && bound.GetTexture(AtlasTexId) == null)
                     {
                         Texture2D albedo = Load("plot_" + kind + "_b");
-                        if (albedo != null) bound.SetTexture("_AtlasTex", albedo);
+                        if (albedo != null) bound.SetTexture(AtlasTexId, albedo);
                     }
-                    if (bound.HasProperty("_AtlasNormal") && bound.GetTexture("_AtlasNormal") == null)
+                    if (bound.HasProperty(AtlasNormalId) && bound.GetTexture(AtlasNormalId) == null)
                     {
                         Texture2D nrm = Load("plot_" + kind + "_n");
-                        if (nrm != null) bound.SetTexture("_AtlasNormal", nrm);
+                        if (nrm != null) bound.SetTexture(AtlasNormalId, nrm);
                     }
-                    if (bound.HasProperty("_DetailTex") && bound.GetTexture("_DetailTex") == null)
+                    if (bound.HasProperty(DetailTexId) && bound.GetTexture(DetailTexId) == null)
                     {
                         Texture2D dist = Load("district_" + kind);
-                        if (dist != null) bound.SetTexture("_DetailTex", dist);
+                        if (dist != null) bound.SetTexture(DetailTexId, dist);
                     }
                 }
                 clones[src] = bound;

@@ -28,7 +28,6 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     private StackTraceLogType logTraceOriginal, warningTraceOriginal;
     private BepInEx.Configuration.ConfigFile subscribedConfig;
     private bool dirty = true;
-    private float nextPoll;
     private readonly DistantAudioCuller audioCuller = new DistantAudioCuller();
     private static BaseGameTuning activeInstance;
 
@@ -69,7 +68,6 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
     {
         RestoreAll();
         dirty = false;
-        nextPoll = Time.unscaledTime + 0.25f;
         ApplyWanted();
         EnsureAudioVirtualVoices();
     }
@@ -115,10 +113,10 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        if (Usable) audioCuller.Tick();
-        if (!dirty && Time.unscaledTime < nextPoll) return;
+        if (!Usable) return;
+        audioCuller.Tick();
+        if (!dirty) return;
         dirty = false;
-        nextPoll = Time.unscaledTime + 0.25f;
         ApplyWanted();
     }
 
@@ -387,6 +385,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         {
             public Unit Unit;
             public AudioSource[] Sources;
+            public bool[] IsWeapon;
             public bool[] Culled;
             public bool[] Resume;
             public bool IsCulled;
@@ -397,6 +396,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         private readonly Dictionary<int, float> silentUntil = new Dictionary<int, float>(256);
         private readonly Stack<Entry> pool = new Stack<Entry>(128);
         private readonly List<int> pruneIds = new List<int>(16);
+        private readonly List<AudioSource> scratchSources = new List<AudioSource>(16);
         private int pruneAt = PruneFrom;
         private int cursor;
         private int camFrame = -1;
@@ -412,6 +412,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                     WakeEntry(entry);
                 entry.Unit = null;
                 entry.Sources = null;
+                entry.IsWeapon = null;
                 entry.Culled = null;
                 entry.Resume = null;
                 entry.IsCulled = false;
@@ -420,6 +421,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             tracked.Clear();
             silentUntil.Clear();
             pruneIds.Clear();
+            scratchSources.Clear();
             pruneAt = PruneFrom;
             cursor = 0;
             camFrame = -1;
@@ -552,34 +554,83 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
             {
                 if (entry.Unit != unit)
                 {
-                    entry.Unit = unit;
-                    entry.Sources = unit.GetComponentsInChildren<AudioSource>(true);
-                    entry.Culled = entry.Sources != null ? new bool[entry.Sources.Length] : Array.Empty<bool>();
-                    entry.Resume = new bool[entry.Culled.Length];
-                    entry.IsCulled = false;
+                    if (!PopulateLoopSources(unit, entry))
+                    {
+                        tracked.Remove(id);
+                        return null;
+                    }
                 }
                 return entry;
             }
 
-            AudioSource[] sources = unit.GetComponentsInChildren<AudioSource>(true);
-            if (sources == null || sources.Length == 0) return null;
+            scratchSources.Clear();
+            unit.GetComponentsInChildren(true, scratchSources);
+            if (scratchSources.Count == 0) return null;
 
             int loopCount = 0;
-            for (int i = 0; i < sources.Length; i++)
+            for (int i = 0; i < scratchSources.Count; i++)
             {
-                AudioSource src = sources[i];
+                AudioSource src = scratchSources[i];
                 if (src != null && src.loop) loopCount++;
             }
-            if (loopCount == 0) return null;
+            if (loopCount == 0)
+            {
+                scratchSources.Clear();
+                return null;
+            }
 
             entry = pool.Count > 0 ? pool.Pop() : new Entry();
-            entry.Unit = unit;
-            entry.Sources = sources;
-            entry.Culled = new bool[sources.Length];
-            entry.Resume = new bool[sources.Length];
-            entry.IsCulled = false;
+            FillEntryFromScratch(unit, entry, loopCount);
             tracked[id] = entry;
             return entry;
+        }
+
+        private bool PopulateLoopSources(Unit unit, Entry entry)
+        {
+            scratchSources.Clear();
+            unit.GetComponentsInChildren(true, scratchSources);
+            int loopCount = 0;
+            for (int i = 0; i < scratchSources.Count; i++)
+            {
+                AudioSource src = scratchSources[i];
+                if (src != null && src.loop) loopCount++;
+            }
+            if (loopCount == 0)
+            {
+                scratchSources.Clear();
+                entry.Unit = null;
+                entry.Sources = null;
+                entry.IsWeapon = null;
+                entry.Culled = null;
+                entry.Resume = null;
+                entry.IsCulled = false;
+                return false;
+            }
+            FillEntryFromScratch(unit, entry, loopCount);
+            return true;
+        }
+
+        private void FillEntryFromScratch(Unit unit, Entry entry, int loopCount)
+        {
+            var loopSources = new AudioSource[loopCount];
+            var isWeapon = new bool[loopCount];
+            int idx = 0;
+            for (int i = 0; i < scratchSources.Count; i++)
+            {
+                AudioSource src = scratchSources[i];
+                if (src == null || !src.loop) continue;
+                loopSources[idx] = src;
+                isWeapon[idx] = src.GetComponentInParent<Weapon>() != null;
+                idx++;
+            }
+            scratchSources.Clear();
+
+            entry.Unit = unit;
+            entry.Sources = loopSources;
+            entry.IsWeapon = isWeapon;
+            entry.Culled = new bool[loopCount];
+            entry.Resume = new bool[loopCount];
+            entry.IsCulled = false;
         }
 
         private void EvaluateUnit(Unit unit)
@@ -630,6 +681,7 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
         {
             AudioSource[] sources = entry.Sources;
             if (sources == null) return;
+            bool[] isWeapon = entry.IsWeapon;
             bool anyCulled = entry.IsCulled;
             for (int i = 0; i < sources.Length; i++)
             {
@@ -641,7 +693,8 @@ internal sealed class BaseGameTuning : MonoBehaviour, ISceneService
                 {
                     src.enabled = false;
                     entry.Culled[i] = true;
-                    entry.Resume[i] = AudioCullingRules.ResumeOnWake(wasPlaying, src.playOnAwake, src.GetComponentInParent<Weapon>() != null);
+                    bool weaponSource = isWeapon != null && i < isWeapon.Length && isWeapon[i];
+                    entry.Resume[i] = AudioCullingRules.ResumeOnWake(wasPlaying, src.playOnAwake, weaponSource);
                     anyCulled = true;
                 }
             }

@@ -496,8 +496,8 @@ internal sealed class BattleFx
                 name = "BoscaliSummer.WarzoneGlow",
                 hideFlags = HideFlags.HideAndDontSave
             };
-            if (glowMat.HasProperty("_BaseColor")) glowMat.SetColor("_BaseColor", new Color(6.5f, 6.5f, 6.5f, 1f));
-            if (glowMat.HasProperty("_Color")) glowMat.SetColor("_Color", new Color(6.5f, 6.5f, 6.5f, 1f));
+            if (glowMat.HasProperty(Core.Effects.ShaderIds.BaseColor)) glowMat.SetColor(Core.Effects.ShaderIds.BaseColor, new Color(6.5f, 6.5f, 6.5f, 1f));
+            if (glowMat.HasProperty(Core.Effects.ShaderIds.Color)) glowMat.SetColor(Core.Effects.ShaderIds.Color, new Color(6.5f, 6.5f, 6.5f, 1f));
         }
         if (streakMat == null && GlowFx.Glow != null)
         {
@@ -507,11 +507,11 @@ internal sealed class BattleFx
                 name = "BoscaliSummer.WarzoneStreak",
                 hideFlags = HideFlags.HideAndDontSave
             };
-            if (streakMat.HasProperty("_BaseMap")) streakMat.SetTexture("_BaseMap", streakTex);
-            if (streakMat.HasProperty("_MainTex")) streakMat.SetTexture("_MainTex", streakTex);
+            if (streakMat.HasProperty(Core.Effects.ShaderIds.BaseMap)) streakMat.SetTexture(Core.Effects.ShaderIds.BaseMap, streakTex);
+            if (streakMat.HasProperty(Core.Effects.ShaderIds.MainTex)) streakMat.SetTexture(Core.Effects.ShaderIds.MainTex, streakTex);
             streakMat.mainTexture = streakTex;
-            if (streakMat.HasProperty("_BaseColor")) streakMat.SetColor("_BaseColor", new Color(11f, 11f, 11f, 1f));
-            if (streakMat.HasProperty("_Color")) streakMat.SetColor("_Color", new Color(11f, 11f, 11f, 1f));
+            if (streakMat.HasProperty(Core.Effects.ShaderIds.BaseColor)) streakMat.SetColor(Core.Effects.ShaderIds.BaseColor, new Color(11f, 11f, 11f, 1f));
+            if (streakMat.HasProperty(Core.Effects.ShaderIds.Color)) streakMat.SetColor(Core.Effects.ShaderIds.Color, new Color(11f, 11f, 11f, 1f));
         }
         if (smokeMat == null) smokeMat = SmokeFx.Puff;
     }

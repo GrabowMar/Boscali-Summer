@@ -39,11 +39,10 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
     private const float RequestInterval = 2f;
 
     private readonly SenderThrottle throttle = new SenderThrottle();
-    private float nextPrune;
 
     public bool CanRequestExfil =>
         MissionProfile.AllowsModule("urban-combat") &&
-        GameManager.GetLocalAircraft(out Aircraft aircraft) &&
+        GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true) &&
         AirAssaultController.Instance != null && AirAssaultController.Instance.CanExfil(aircraft);
 
     internal static void WriteRequest(NetworkWriter writer, RopeExfilRequest value) =>
@@ -95,13 +94,23 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
 
     public void ResetForScene() => throttle.Clear();
 
+    internal void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer == null) return;
+        throttle.Remove(NetChannels.PeerKey(peer));
+        if (peer.TryGetPlayer<Player>(out Player player) && player != null)
+        {
+            ulong id = PlayerIdentity.Of(player);
+            if (id != PlayerIdentity.None) throttle.Remove(id);
+            Aircraft ac = player.Aircraft;
+            if (ac != null) throttle.Remove((ulong)ac.persistentID.Id);
+        }
+    }
+
     internal void BroadcastExfilDone(Aircraft aircraft, int count)
     {
-        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
-        NetworkServer server = networkManager != null ? networkManager.Server : null;
-        if (server == null || !server.Active) return;
-        server.SendToAll(new RopeExfilDone { Protocol = ProtocolVersion, AircraftId = aircraft.persistentID.Id, Count = (byte)count },
-            authenticatedOnly: true, excludeLocalPlayer: true);
+        if (aircraft == null) return;
+        NetHub.Live?.Broadcast(new RopeExfilDone { Protocol = ProtocolVersion, AircraftId = aircraft.persistentID.Id, Count = (byte)count });
     }
 
     public void RequestExfil()
@@ -113,10 +122,7 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
             Exfil(aircraft);
             return;
         }
-        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
-        NetworkClient client = networkManager != null ? networkManager.Client : null;
-        if (!NetHub.CanSendToServer(client)) return;
-        client.Send(new RopeExfilRequest { Protocol = ProtocolVersion });
+        NetHub.Live?.SendToServer(new RopeExfilRequest { Protocol = ProtocolVersion });
     }
 
     private static void Exfil(Aircraft aircraft)
@@ -124,10 +130,7 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
         AirAssaultController controller = AirAssaultController.Instance;
         if (controller == null || !controller.TryExfil(aircraft, out Vector3 site, out int count, out float height)) return;
         controller.PlayExfil(aircraft, site, count, height);
-        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
-        NetworkServer server = networkManager != null ? networkManager.Server : null;
-        if (server == null || !server.Active) return;
-        server.SendToAll(new RopeExfilEvent
+        NetHub.Live?.Broadcast(new RopeExfilEvent
         {
             Protocol = ProtocolVersion,
             AircraftId = aircraft.persistentID.Id,
@@ -136,36 +139,26 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
             Z = site.z,
             Count = (byte)count,
             Height = height,
-        }, authenticatedOnly: true, excludeLocalPlayer: true);
-    }
-
-    private void Update()
-    {
-        if (Time.unscaledTime < nextPrune) return;
-        nextPrune = Time.unscaledTime + 1f;
-        throttle.Prune(Time.unscaledTime);
+        });
     }
 
     internal void ReceiveRequest(INetworkPlayer sender, RopeExfilRequest message)
     {
         if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
-            !MissionProfile.AllowsModule("urban-combat") || sender == null || !sender.IsAuthenticated ||
-            !sender.IsConnected || !sender.TryGetPlayer<Player>(out Player player) || player == null || player.HQ == null) return;
+            !MissionProfile.AllowsModule("urban-combat") ||
+            !NetChannels.TryResolveSender(sender, out Player player) || player.HQ == null) return;
         Aircraft aircraft = player.Aircraft;
         if (aircraft == null || aircraft.disabled || aircraft.NetworkHQ != player.HQ) return;
-        ulong actorId = PlayerIdentity.Of(player);
-        if (actorId == PlayerIdentity.None) actorId = (ulong)aircraft.persistentID.Id;
-        if (!throttle.Allow(actorId, Time.unscaledTime, RequestInterval)) return;
+        float now = Time.unscaledTime;
+        throttle.Prune(now);
+        if (!throttle.Allow(NetChannels.SenderKey(sender, player), now, RequestInterval)) return;
         Exfil(aircraft);
     }
 
     internal void ReceiveEvent(INetworkPlayer sender, RopeExfilEvent message)
     {
-        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
-        NetworkClient client = networkManager != null ? networkManager.Client : null;
         if (GameAccess.IsServer() || message.Protocol != ProtocolVersion ||
-            !MissionProfile.AllowsModule("urban-combat") || client == null || !client.Active || !client.IsConnected ||
-            sender == null || !sender.IsAuthenticated || !sender.IsConnected || !ReferenceEquals(sender, client.Player)) return;
+            !MissionProfile.AllowsModule("urban-combat") || !NetHub.IsCurrentServerPeer(sender)) return;
         if (message.Count == 0 || message.Count > 32 ||
             !float.IsFinite(message.X) || !float.IsFinite(message.Y) || !float.IsFinite(message.Z) ||
             !float.IsFinite(message.Height) || message.Height < 0f || message.Height > 500f)
@@ -178,11 +171,8 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
 
     internal void ReceiveDone(INetworkPlayer sender, RopeExfilDone message)
     {
-        NetworkManagerNuclearOption networkManager = GameAccess.NetworkManagerOrNull;
-        NetworkClient client = networkManager != null ? networkManager.Client : null;
         if (GameAccess.IsServer() || message.Protocol != ProtocolVersion || message.Count == 0 || message.Count > 32 ||
-            client == null || !client.Active || !client.IsConnected ||
-            sender == null || !sender.IsAuthenticated || !sender.IsConnected || !ReferenceEquals(sender, client.Player)) return;
+            !NetHub.IsCurrentServerPeer(sender)) return;
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.AircraftId }, out Unit unit) || !(unit is Aircraft aircraft)) return;
         if (AirAssaultController.Instance != null) AirAssaultController.Instance.RefillFromHost(aircraft, message.Count);
     }

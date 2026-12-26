@@ -1,10 +1,9 @@
 using System.Collections.Generic;
-using Mirage;
-using Mirage.Serialization;
-using NuclearOption.Networking;
-using UnityEngine;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
+using Mirage;
+using Mirage.Serialization;
+using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
@@ -30,7 +29,7 @@ internal struct Sv78State
     public byte BrakeTilt;
 }
 
-internal sealed class Sv78Net : MonoBehaviour, ISceneService
+internal static class Sv78Net
 {
     internal const byte ProtocolVersion = 1;
     internal const byte ModeAction = 0;
@@ -44,48 +43,42 @@ internal sealed class Sv78Net : MonoBehaviour, ISceneService
 
     private const float IntentInterval = 0.25f;
     private const float TiltSyncInterval = 0.10f;
-    private const float ResendInterval = 4f;
-
-    private static readonly SenderThrottle Throttle = new SenderThrottle();
-    private static Sv78Net instance;
-    private float nextResend;
 
     internal static readonly List<Sv78Propulsion> Active = new List<Sv78Propulsion>();
 
-    private void Awake() => instance = this;
+    private static readonly AircraftSystemNet<Sv78Propulsion, Sv78Intent, Sv78State> Channel =
+        new AircraftSystemNet<Sv78Propulsion, Sv78Intent, Sv78State>(
+            Sv78Template.Subsystem,
+            ProtocolVersion,
+            Active,
+            prop => prop.Owner,
+            Sv78Template.Is,
+            ActionInterval,
+            (protocol, action, value) => new Sv78Intent { Protocol = protocol, Action = action, Value = value },
+            UnpackIntent,
+            BuildState,
+            UnpackStateHeader,
+            Apply,
+            ApplyClientState);
 
-    private void OnDestroy()
+    internal static void Register(ModuleContext ctx, int resetOrder = 83)
     {
-        ResetForScene();
-        if (instance == this) instance = null;
+        ctx.AddNetMessage<Sv78Intent>(WriteIntent, ReadIntent, onServer: ReceiveIntent);
+        ctx.AddNetMessage<Sv78State>(WriteState, ReadState, onClient: ReceiveState);
+        Channel.BindLifecycle(ctx, resetOrder);
     }
 
-    public void ResetForScene()
-    {
-        Throttle.Clear();
-        nextResend = 0f;
-    }
+    internal static void ResetStatic() => Channel.ResetStatic();
 
-    internal static void ResetStatic()
-    {
-        Active.Clear();
-        Throttle.Clear();
-    }
+    internal static void WriteIntent(NetworkWriter w, Sv78Intent v) =>
+        AircraftSystemNet.WriteByteIntent(w, v.Protocol, v.Action, v.Value);
 
-    internal static void WriteIntent(NetworkWriter w, Sv78Intent v)
-    {
-        w.WriteByte(v.Protocol);
-        w.WriteByte(v.Action);
-        w.WriteByte(v.Value);
-    }
-
-    internal static Sv78Intent ReadIntent(NetworkReader r)
-    {
-        byte protocol = r.ReadByte();
-        return protocol != ProtocolVersion
-            ? new Sv78Intent { Protocol = protocol }
-            : new Sv78Intent { Protocol = protocol, Action = r.ReadByte(), Value = r.ReadByte() };
-    }
+    internal static Sv78Intent ReadIntent(NetworkReader r) =>
+        AircraftSystemNet.ReadByteIntent(
+            r,
+            ProtocolVersion,
+            p => new Sv78Intent { Protocol = p },
+            (p, a, v) => new Sv78Intent { Protocol = p, Action = a, Value = v });
 
     internal static void WriteState(NetworkWriter w, Sv78State v)
     {
@@ -127,41 +120,64 @@ internal sealed class Sv78Net : MonoBehaviour, ISceneService
             NetHub.Live.SendToServer(new Sv78Intent { Protocol = ProtocolVersion, Action = action, Value = value });
     }
 
+    internal static void Broadcast(Aircraft aircraft) =>
+        Channel.Broadcast(aircraft);
+
+    internal static void OnClientAuthenticated(INetworkPlayer player) =>
+        Channel.OnClientAuthenticated(player);
+
+    internal static void ReceiveIntent(INetworkPlayer sender, Sv78Intent message) =>
+        Channel.ReceiveIntent(sender, message);
+
+    internal static void ReceiveState(INetworkPlayer sender, Sv78State message) =>
+        Channel.ReceiveState(sender, message);
+
+    private static float ActionInterval(byte action, byte value)
+    {
+        if (action == BrakeTiltAction && value >= 90 && value <= 98) return TiltSyncInterval;
+        bool valid =
+            (action == ModeAction && value <= (byte)Sv78FlightRequestMode.JetCruise) ||
+            (action == DoorsAction && value <= 1) ||
+            (action == HoistAction && value <= 1) ||
+            (action == EmconAction && value <= (byte)Sv78EmconMode.DrfmGhost) ||
+            (action == QuietRotorAction && value <= 1) ||
+            (action == TfrNoeAction && value <= 1) ||
+            (action == LiveryAction && value <= (byte)Sv78LiveryKind.Halyard);
+        return valid ? IntentInterval : -1f;
+    }
+
+    private static void UnpackIntent(Sv78Intent msg, out byte protocol, out byte action, out byte value)
+    {
+        protocol = msg.Protocol;
+        action = msg.Action;
+        value = msg.Value;
+    }
+
+    private static void UnpackStateHeader(Sv78State msg, out byte protocol, out uint aircraftId)
+    {
+        protocol = msg.Protocol;
+        aircraftId = msg.Aircraft;
+    }
+
     private static void Apply(Aircraft aircraft, byte action, byte value)
     {
         if (aircraft == null) return;
         if (action == ModeAction && value <= (byte)Sv78FlightRequestMode.JetCruise && aircraft.TryGetComponent(out Sv78Propulsion prop))
-        {
             prop.SetRequestMode((Sv78FlightRequestMode)value);
-        }
         else if (action == DoorsAction && value <= 1 && aircraft.TryGetComponent(out Sv78DoorAndHoistOps opsD))
-        {
             opsD.SetDoorsRequested(value == 1);
-        }
         else if (action == HoistAction && value <= 1 && aircraft.TryGetComponent(out Sv78DoorAndHoistOps opsH))
-        {
             opsH.SetHoistRequested(value == 1);
-        }
         else if (action == EmconAction && value <= (byte)Sv78EmconMode.DrfmGhost && aircraft.TryGetComponent(out Sv78StealthSystems stE))
-        {
             stE.SetEmconMode((Sv78EmconMode)value);
-        }
         else if (action == QuietRotorAction && value <= 1 && aircraft.TryGetComponent(out Sv78StealthSystems stQ))
-        {
             stQ.SetQuietRotor(value == 1);
-        }
         else if (action == TfrNoeAction && value <= 1 && aircraft.TryGetComponent(out Sv78StealthSystems stT))
-        {
             stT.SetTfrNoe(value == 1);
-        }
         else if (action == LiveryAction && value <= (byte)Sv78LiveryKind.Halyard && aircraft.TryGetComponent(out Sv78LiverySwapper liv))
-        {
             liv.Apply((Sv78LiveryKind)value);
-        }
         else if (action == BrakeTiltAction && value >= 90 && value <= 98 && aircraft.TryGetComponent(out Sv78Propulsion propT))
-        {
             propT.SetRemoteSwivelLimit(value);
-        }
         else return;
 
         Broadcast(aircraft);
@@ -195,73 +211,8 @@ internal sealed class Sv78Net : MonoBehaviour, ISceneService
         return true;
     }
 
-    internal static void Broadcast(Aircraft aircraft)
+    private static void ApplyClientState(Aircraft aircraft, Sv78State message)
     {
-        if (NetHub.Live != null && BuildState(aircraft, out Sv78State state))
-            NetHub.Live.Broadcast(state, excludeLocalPlayer: true);
-    }
-
-    internal static void OnClientAuthenticated(INetworkPlayer player)
-    {
-        if (!MissionProfile.AllowsModule(Sv78Template.Subsystem) || NetHub.Live == null) return;
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        NetworkServer server = manager != null ? manager.Server : null;
-        if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
-            !player.IsAuthenticated || !player.IsConnected) return;
-        if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
-        for (int i = Active.Count - 1; i >= 0; i--)
-        {
-            Sv78Propulsion prop = Active[i];
-            if (prop == null) { Active.RemoveAt(i); continue; }
-            if (BuildState(prop.Owner, out Sv78State state)) NetHub.Live.SendTo(player, state);
-        }
-    }
-
-    private void Update()
-    {
-        if (!MissionProfile.AllowsModule(Sv78Template.Subsystem) || GameAccess.NetworkManagerOrNull == null) return;
-        Throttle.Prune(Time.unscaledTime);
-        if (Time.unscaledTime < nextResend || !GameAccess.IsServer()) return;
-        nextResend = Time.unscaledTime + ResendInterval;
-        for (int i = Active.Count - 1; i >= 0; i--)
-        {
-            Sv78Propulsion prop = Active[i];
-            if (prop == null) { Active.RemoveAt(i); continue; }
-            if (prop.Owner != null) Broadcast(prop.Owner);
-        }
-    }
-
-    internal static void ReceiveIntent(INetworkPlayer sender, Sv78Intent message)
-    {
-        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule(Sv78Template.Subsystem) ||
-            message.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-
-        bool valid =
-            (message.Action == ModeAction && message.Value <= (byte)Sv78FlightRequestMode.JetCruise) ||
-            (message.Action == DoorsAction && message.Value <= 1) ||
-            (message.Action == HoistAction && message.Value <= 1) ||
-            (message.Action == EmconAction && message.Value <= (byte)Sv78EmconMode.DrfmGhost) ||
-            (message.Action == QuietRotorAction && message.Value <= 1) ||
-            (message.Action == TfrNoeAction && message.Value <= 1) ||
-            (message.Action == LiveryAction && message.Value <= (byte)Sv78LiveryKind.Halyard) ||
-            (message.Action == BrakeTiltAction && message.Value >= 90 && message.Value <= 98);
-        if (!valid) return;
-
-        Aircraft aircraft = player.Aircraft;
-        if (aircraft == null || aircraft.disabled || aircraft.Owner != sender || aircraft.Player != player ||
-            player.HQ != aircraft.NetworkHQ || !Sv78Template.Is(aircraft)) return;
-
-        float interval = message.Action == BrakeTiltAction ? TiltSyncInterval : IntentInterval;
-        if (!Throttle.Allow(((ulong)aircraft.persistentID.Id << 8) | message.Action, Time.unscaledTime, interval)) return;
-        Apply(aircraft, message.Action, message.Value);
-    }
-
-    internal static void ReceiveState(INetworkPlayer sender, Sv78State message)
-    {
-        if (!MissionProfile.AllowsModule(Sv78Template.Subsystem) || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
-        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.Aircraft }, out Unit unit) || !(unit is Aircraft aircraft)) return;
-
         if (message.Mode <= (byte)Sv78FlightRequestMode.JetCruise && aircraft.TryGetComponent(out Sv78Propulsion prop))
             prop.SetRequestMode((Sv78FlightRequestMode)message.Mode);
         if (aircraft.TryGetComponent(out Sv78DoorAndHoistOps ops))

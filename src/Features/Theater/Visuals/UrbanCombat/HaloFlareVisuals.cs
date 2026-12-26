@@ -33,8 +33,8 @@ internal sealed class HaloFlareVisuals
         if (material != null)
         {
             material.name = "HALO flare burn";
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", new Color(5.5f, 5.5f, 5.5f, 1f));
-            if (material.HasProperty("_Color")) material.SetColor("_Color", new Color(5.5f, 5.5f, 5.5f, 1f));
+            if (material.HasProperty(Core.Effects.ShaderIds.BaseColor)) material.SetColor(Core.Effects.ShaderIds.BaseColor, new Color(5.5f, 5.5f, 5.5f, 1f));
+            if (material.HasProperty(Core.Effects.ShaderIds.Color)) material.SetColor(Core.Effects.ShaderIds.Color, new Color(5.5f, 5.5f, 5.5f, 1f));
         }
 
         heads = Layer("Attached flare cores / flame jets", MaxHeadParticles);

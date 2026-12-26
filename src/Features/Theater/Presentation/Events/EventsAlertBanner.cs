@@ -17,8 +17,7 @@ namespace BoscaliSummer.Features.Theater.Presentation.Events;
 /// theater event triggers, showing poster art, title, modifier readout, live countdown bar,
 /// and quick jump to FAC -> Politics. Zero bloated FX shaders.
 /// </summary>
-[DefaultExecutionOrder(75)]
-internal sealed class EventsAlertBanner : MonoBehaviour, ISceneService
+internal sealed class EventsAlertBanner : ITickRunner, ISceneService
 {
     private const float Width = 500f;
     private const float Height = 82f;
@@ -36,7 +35,8 @@ internal sealed class EventsAlertBanner : MonoBehaviour, ISceneService
     private TMP_Text thumbGlyph, eyebrow, titleText, summaryText;
     private AvControl openBtn, closeBtn;
 
-    private string lastAlertKey = string.Empty;
+    private string lastAlertId = string.Empty;
+    private int lastAlertStartedSec = int.MinValue;
     private float shownAt, duration = 20f;
     private bool showing;
     private AvState accent = AvState.Caution;
@@ -47,16 +47,15 @@ internal sealed class EventsAlertBanner : MonoBehaviour, ISceneService
     public void ResetForScene()
     {
         Hide();
-        lastAlertKey = string.Empty;
-        if (canvasGo != null) Destroy(canvasGo);
+        lastAlertId = string.Empty;
+        lastAlertStartedSec = int.MinValue;
+        if (canvasGo != null) UnityEngine.Object.Destroy(canvasGo);
         canvasGo = null;
         root = null;
         frame = null;
     }
 
-    private void OnDestroy() => ResetForScene();
-
-    private void Update()
+    public void Tick(float deltaTime)
     {
         if (Application.isBatchMode) return;
         if (settings != null && (!settings.Enabled.Value || !settings.AlertsEnabled.Value))
@@ -91,17 +90,16 @@ internal sealed class EventsAlertBanner : MonoBehaviour, ISceneService
         WarWorldEventView ev = WarState.Snapshot.ActiveWorldEvent;
         if (!ev.Active || string.IsNullOrEmpty(ev.Id)) return;
 
-        string key = ev.Id + ":" + Mathf.RoundToInt(ev.StartedAt);
-        if (string.Equals(key, lastAlertKey, StringComparison.Ordinal)) return;
+        int startedSec = Mathf.RoundToInt(ev.StartedAt);
+        if (startedSec == lastAlertStartedSec && string.Equals(ev.Id, lastAlertId, StringComparison.Ordinal)) return;
+
+        lastAlertId = ev.Id;
+        lastAlertStartedSec = startedSec;
 
         WarEventDef def = WarEventCatalog.Find(ev.Id);
         if (def == null || def.Tier != WarEventTier.Super)
-        {
-            lastAlertKey = key;
             return;
-        }
 
-        lastAlertKey = key;
         Show(ev, def);
     }
 

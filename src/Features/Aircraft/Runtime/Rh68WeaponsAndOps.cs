@@ -203,8 +203,10 @@ internal static class Rh68WeaponStores
         if (catalogue != null)
         {
             catalogue.weaponMounts.Remove(mount);
-            Rh68Template.Unindex(catalogue, mount);
+            AirframePrefabBank.DropNetworkIndex(catalogue, mount);
         }
+        if (mount.prefab != null && mount.prefab.transform.parent == AirframePrefabBank.Root)
+            Object.Destroy(mount.prefab);
         Object.Destroy(mount);
         mount = null;
     }

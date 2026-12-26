@@ -5,6 +5,7 @@ using BoscaliSummer.Features.World.Domain;
 using Mirage;
 using NuclearOption.SceneLoading;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.World.Runtime;
@@ -77,6 +78,7 @@ internal static class MapTowns
         return copy.GetComponent<NetworkIdentity>();
     }
 
+
     // Night windows are the donor material's own emission; this logs what one donor building carries, to tell a missing texture from a missing glow.
     private static void LogLook(GameObject building)
     {
@@ -85,7 +87,7 @@ internal static class MapTowns
             {
                 var textures = material.GetTexturePropertyNames().Select(n => n + "=" + (material.GetTexture(n) != null ? "set" : "none"));
                 Plugin.Logger?.LogInfo("[Maps] Town look: " + building.name + "/" + part.name + " " + material.name + " (" + material.shader.name + "), textures " +
-                    string.Join(" ", textures) + ", emission " + (material.HasProperty("_EmissionColor") ? material.GetColor("_EmissionColor").ToString() : "n/a") +
+                    string.Join(" ", textures) + ", emission " + (material.HasProperty(ShaderIds.EmissionColor) ? material.GetColor(ShaderIds.EmissionColor).ToString() : "n/a") +
                     ", keywords " + string.Join(",", material.shaderKeywords) + ".");
             }
     }
@@ -93,11 +95,14 @@ internal static class MapTowns
     public static bool Handles(string kind) => kind == "block" || kind == "suburb" || kind == "townkit";
 
     // The game's map scenes beside the default one that hold designs a map's town kit names (map.json townDonors).
-    public static IEnumerable<string> ExtraScenes(MapManifest manifest, MapLoader loader, string defaultScene) =>
-        (manifest.townDonors ?? Array.Empty<string>())
-            .Select(donor => loader.Maps?.Select(m => m != null ? m.AdditiveScene : null)
+    public static IEnumerable<string> ExtraScenes(MapManifest manifest, MapLoader loader, string defaultScene)
+    {
+        if (loader == null || loader.Maps == null) return Array.Empty<string>();
+        return (manifest.townDonors ?? Array.Empty<string>())
+            .Select(donor => loader.Maps.Select(m => m != null ? m.AdditiveScene : null)
                 .FirstOrDefault(p => !string.IsNullOrEmpty(p) && System.IO.Path.GetFileNameWithoutExtension(p) == donor + "_additive"))
             .Where(p => p != null && p != defaultScene).Distinct();
+    }
 
     // Clones (inactive, under holder) one building of each design the kit wants from a loaded map scene, before it unloads.
     public static int Harvest(UnityEngine.SceneManagement.Scene scene, string[] townKit, Transform holder)

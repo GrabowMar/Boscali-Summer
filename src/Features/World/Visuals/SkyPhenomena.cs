@@ -1,4 +1,5 @@
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
 using BoscaliSummer.Features.World.Domain;
 
@@ -188,7 +189,7 @@ internal sealed class SkyPhenomena
     private static Material Glow(Shader shader, Texture2D texture, float intensity)
     {
         var material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave, renderQueue = 2996 };
-        material.SetTexture("_MainTex", texture);
+        material.SetTexture(ShaderIds.MainTex, texture);
         material.SetFloat(IntensityId, intensity);
         return material;
     }

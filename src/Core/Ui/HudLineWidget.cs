@@ -1,11 +1,13 @@
+using System;
 using UnityEngine;
+using BoscaliSummer.Core.Lifecycle;
 
 namespace BoscaliSummer.Core.Ui;
 
 internal abstract class HudLineWidget : MonoBehaviour, ISceneService
 {
     private HudLineHandle line;
-    private int scheduleId;
+    private Action unregisterSchedule;
 
     protected abstract string Owner { get; }
     protected abstract string ChannelKey { get; }
@@ -13,20 +15,24 @@ internal abstract class HudLineWidget : MonoBehaviour, ISceneService
 
     private void OnEnable()
     {
-        if (scheduleId == 0)
-            scheduleId = UiScheduler.Ensure().Register(
-                UiScheduleTier.Custom,
-                Step,
-                () => isActiveAndEnabled && HudBus.Bound,
+        if (unregisterSchedule == null && CoreLoop.Live != null)
+            unregisterSchedule = CoreLoop.Live.RegisterEvery(
+                "hud-line",
                 RefreshSeconds,
-                persistent: true);
+                OnScheduledTick,
+                unscaled: true,
+                label: Owner);
+    }
+
+    private void OnScheduledTick()
+    {
+        if (isActiveAndEnabled && HudBus.Bound) Step();
     }
 
     private void OnDisable()
     {
-        if (scheduleId != 0 && UiScheduler.Instance != null)
-            UiScheduler.Instance.Unregister(scheduleId);
-        scheduleId = 0;
+        unregisterSchedule?.Invoke();
+        unregisterSchedule = null;
         Release();
     }
 
@@ -34,9 +40,8 @@ internal abstract class HudLineWidget : MonoBehaviour, ISceneService
 
     private void OnDestroy()
     {
-        if (scheduleId != 0 && UiScheduler.Instance != null)
-            UiScheduler.Instance.Unregister(scheduleId);
-        scheduleId = 0;
+        unregisterSchedule?.Invoke();
+        unregisterSchedule = null;
         Release();
     }
 

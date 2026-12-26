@@ -38,7 +38,7 @@ internal static class GigaflyBoss
     {
         if (!GameAccess.IsServer()) return "HOST ONLY";
         if (GhostSide.RemoteClients()) return Name + ": SINGLE PLAYER ONLY FOR NOW";
-        if (!GameManager.GetLocalAircraft(out Aircraft host) || host == null || host.disabled) return Name + ": GET AIRBORNE FIRST";
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true)) return Name + ": GET AIRBORNE FIRST";
         return Registered() ? null : "GIGAFLY AIRFRAME OFF";
     }
 
@@ -149,7 +149,7 @@ internal static class GigaflyBoss
             hull = 1f - Mathf.Clamp01(fly.partDamageTracker.GetDetachedRatio());
         }
         string rangeText = "";
-        if (GameManager.GetLocalAircraft(out Aircraft host) && host != null && !host.disabled)
+        if (GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true))
         {
             float km = Vector3.Distance(host.transform.position, fly.transform.position) / 1000f;
             rangeText = " · " + km.ToString("0.0") + " KM";
@@ -197,7 +197,8 @@ internal static class GigaflyBoss
     private static Loadout Preset(AircraftDefinition definition)
     {
         MissionUnitOps.DefaultLoadout(definition, out Loadout loadout, out _);
-        return loadout ?? (definition.aircraftParameters != null ? definition.aircraftParameters.DefaultPlayerLoadout : null);
+        if (loadout != null) return loadout;
+        return definition.aircraftParameters != null ? definition.aircraftParameters.DefaultPlayerLoadout : null;
     }
 
     internal static void Taunt(string key, string text)
@@ -208,7 +209,7 @@ internal static class GigaflyBoss
     }
 }
 
-internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
+internal sealed class GigaflyDirector : ITickRunner, ISceneService
 {
     private const int MaxConsecutiveErrors = 3;
 
@@ -238,9 +239,9 @@ internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
         errorCount = 0;
     }
 
-    private void OnDestroy() => GigaflyBoss.ForgetAll();
+    internal static void Dispose() => GigaflyBoss.ForgetAll();
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (!GameAccess.IsServer()) return;
         if ((GigaflyBoss.Alive || GigaflyBoss.HasWreck) && GhostSide.RemoteClients())
@@ -264,7 +265,7 @@ internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
             float now = Time.time;
             if (fly == null || fly.disabled || now < nextSecond) return;
             nextSecond = now + 1f;
-            Tick(fly, now);
+            StepSecond(fly, now);
             errorCount = 0;
         }
         catch (Exception e)
@@ -292,11 +293,11 @@ internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
         FallenAce.Announce("GIGAFLY LEFT: A PLAYER JOINED");
     }
 
-    private void Tick(Aircraft fly, float now)
+    private void StepSecond(Aircraft fly, float now)
     {
         Bottomless(fly);
         FactionHQ own = fly.NetworkHQ;
-        if (GameManager.GetLocalAircraft(out Aircraft host) && host != null && !host.disabled) MissionUnitOps.FeedTracking(own, host);
+        if (GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true)) MissionUnitOps.FeedTracking(own, host);
         foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
             if (hq != null && hq != own) MissionUnitOps.FeedTracking(hq, fly);
         if (nextTaunt == 0f) nextTaunt = now + 25f;
@@ -312,6 +313,7 @@ internal sealed class GigaflyDirector : MonoBehaviour, ISceneService
     private static void Bottomless(Aircraft fly)
     {
         foreach (WeaponStation station in fly.weaponStations)
-            if (station?.WeaponInfo != null && station.WeaponInfo.gun && station.Ammo < station.FullAmmo) station.Rearm(station.FullAmmo - station.Ammo);
+            if (station != null && station.WeaponInfo != null && station.WeaponInfo.gun && station.Ammo < station.FullAmmo)
+                station.Rearm(station.FullAmmo - station.Ammo);
     }
 }

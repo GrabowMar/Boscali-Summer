@@ -27,11 +27,8 @@ internal sealed class Contrails
     private static readonly int NowId = Shader.PropertyToID("_Now");
     private static readonly int WindId = Shader.PropertyToID("_WindOffset");
     private static readonly int SunDirId = Shader.PropertyToID("_SunDir");
-    private static readonly int SunColorId = Shader.PropertyToID("_SunColor");
-    private static readonly int AmbientId = Shader.PropertyToID("_Ambient");
     private static readonly int FadeId = Shader.PropertyToID("_Fade");
     private static readonly int EpochId = Shader.PropertyToID("_SlotEpoch");
-    private static readonly int NoiseId = Shader.PropertyToID("_NoiseTex");
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Vertex
@@ -440,8 +437,8 @@ internal sealed class Contrails
         material.SetFloat(NowId, t);
         material.SetVector(WindId, new Vector4((float)windX, (float)windY, (float)windZ, 0f));
         material.SetVector(SunDirId, sunDir);
-        material.SetColor(SunColorId, sunColor);
-        material.SetColor(AmbientId, ambient);
+        material.SetColor(ShaderIds.SunColor, sunColor);
+        material.SetColor(ShaderIds.Ambient, ambient);
         material.SetVector(FadeId, new Vector4(ContrailMath.FarFadeStart, ContrailMath.Reach, 0f, 0f));
     }
 
@@ -509,7 +506,7 @@ internal sealed class Contrails
         }
         if (noise == null) noise = BuildNoise();
         material = new Material(shader) { name = "BoscaliContrails", hideFlags = HideFlags.HideAndDontSave, renderQueue = (int)RenderQueue.Transparent };
-        material.SetTexture(NoiseId, noise);
+        material.SetTexture(ShaderIds.NoiseTex, noise);
         material.SetFloatArray(EpochId, epochs);
         return true;
     }

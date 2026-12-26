@@ -79,7 +79,7 @@ internal sealed class WingScopeFeed : IWingService
         cache.Members = members;
         cache.Acks = acks;
         cache.Count = 0;
-        if (!GameManager.GetLocalAircraft(out Aircraft me) || me == null || me.disabled) return;
+        if (!BoscaliSummer.Core.Game.GameAccess.TryGetLiveLocalAircraft(out Aircraft me, allowEjected: true)) return;
         float now = Time.unscaledTime;
         bool slow = now >= nextSlow;
         if (slow) nextSlow = now + SlowSeconds;

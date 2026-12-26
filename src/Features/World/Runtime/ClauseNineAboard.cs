@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using NuclearOption.UI;
@@ -14,7 +13,7 @@ namespace BoscaliSummer.Features.World.Runtime;
 // pilot is on foot aboard whenever not flying. The game seats a player only in an aircraft it has just spawned, so climbing into a
 // parked one, and out of a landed one, swaps it for the same type in the same place.
 // shortcut: only the host lives aboard, joining players get the game's own menus; widen it when walkers are networked.
-internal sealed class ClauseNineAboard : MonoBehaviour, ISceneService
+internal sealed class ClauseNineAboard : MonoBehaviour, ITickRunner, ISceneService
 {
     private const string MapId = "clausenine";
     private const float TickSeconds = .2f, LossSeconds = 4.5f, MapShutSeconds = 3f, SettleSeconds = 2f, RefusalSeconds = 3f;
@@ -23,6 +22,7 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ISceneService
     private const float DeckLevel = 5f; // from the ship: an aircraft standing higher is on the flight deck, a lower one in the hangar
     private const string Cricket = "COIN";
     private static readonly Vector3 Lift = new Vector3(6.5f, 0f, 42f);
+    private static readonly int SheetId = Shader.PropertyToID("_Sheet");
 
     private sealed class Parked
     {
@@ -81,7 +81,7 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ISceneService
         OnFootState.Things.Remove(p.Tow);
     }
 
-    private void Update()
+    void ITickRunner.Tick(float dt)
     {
         if (leaving != null) ClimbOut();
         if (!MissionManager.IsRunning) return;
@@ -149,11 +149,11 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ISceneService
             near.GetComponent<MeshFilter>().sharedMesh = rooms.Find("near").GetComponent<MeshFilter>().sharedMesh;
             var look = near.GetComponent<MeshRenderer>();
             Material[] paints = look.sharedMaterials;       // in the order ShipAuthor.cs merges them: the deck comes first
-            Texture painted = paints[0].HasProperty("_BaseMap") ? paints[0].GetTexture("_BaseMap") : null;
+            Texture painted = paints[0].HasProperty(ShaderIds.BaseMap) ? paints[0].GetTexture(ShaderIds.BaseMap) : null;
             if (painted != null)
             {
                 paints[0] = rooms.Find("near").GetComponent<MeshRenderer>().sharedMaterial;
-                paints[0].SetTexture("_Sheet", painted);
+                paints[0].SetTexture(SheetId, painted);
                 look.sharedMaterials = paints;
             }
             else ModLog.WarnOnce("ClauseNineAboard.deck", "the ship's deck has no painted sheet");
@@ -186,8 +186,22 @@ internal sealed class ClauseNineAboard : MonoBehaviour, ISceneService
     {
         aircraft.NetworkIgnition = false;
         var p = new Parked { Aircraft = aircraft, Since = Time.time };
-        p.Nose = AircraftParts.Find<LandingGear>(aircraft, false).SelectMany(g => g.wheels)
-            .OrderByDescending(w => aircraft.transform.InverseTransformPoint(w.position).z).First();
+        Transform bestWheel = null;
+        float bestZ = float.NegativeInfinity;
+        List<LandingGear> gears = AircraftParts.Find<LandingGear>(aircraft, false);
+        for (int g = 0; g < gears.Count; g++)
+        {
+            LandingGear gear = gears[g];
+            if (gear == null || gear.wheels == null) continue;
+            for (int w = 0; w < gear.wheels.Length; w++)
+            {
+                Transform wheel = gear.wheels[w];
+                if (wheel == null) continue;
+                float z = aircraft.transform.InverseTransformPoint(wheel.position).z;
+                if (z > bestZ) { bestZ = z; bestWheel = wheel; }
+            }
+        }
+        p.Nose = bestWheel;
         string climb = "CLIMB IN  " + aircraft.definition.unitName.ToUpperInvariant();
         p.Climb = new OnFootThing(aircraft.pilots[0].transform, Reach, () => tow.Load == aircraft || At(aircraft).y < DeckLevel ? null : climb, () => ClimbIn(p));
         p.Tow = new OnFootThing(p.Nose, Reach, () => TowLabel(p), () => Bring(p));

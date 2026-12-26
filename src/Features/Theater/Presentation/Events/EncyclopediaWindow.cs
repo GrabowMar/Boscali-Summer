@@ -18,8 +18,7 @@ namespace BoscaliSummer.Features.Theater.Presentation.Events;
 /// top 8-shelf bar, left searchable/sortable recognition index, right wide 3D turntable +
 /// 2-column comparative telemetry bars + role profile + event posters + updated field manuals.
 /// </summary>
-[DefaultExecutionOrder(76)]
-internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
+internal sealed class EncyclopediaWindow : ITickRunner, ISceneService
 {
     private const float WinW = 1320f;
     private const float WinH = 840f;
@@ -79,6 +78,13 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         active = this;
     }
 
+    internal void Unbind()
+    {
+        input.Force();
+        DisposeWindow();
+        if (ReferenceEquals(active, this)) active = null;
+    }
+
     internal static void OpenTo(int shelf, int index, string initialQuery = "")
     {
         if (active == null) return;
@@ -102,16 +108,7 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         DisposeWindow();
     }
 
-    private void OnDisable() => input.Force();
-
-    private void OnDestroy()
-    {
-        input.Force();
-        DisposeWindow();
-        if (ReferenceEquals(active, this)) active = null;
-    }
-
-    private void Update()
+    public void Tick(float deltaTime)
     {
         input.Tick();
         if (window == null || !window.Visible) return;
@@ -466,7 +463,7 @@ internal sealed class EncyclopediaWindow : MonoBehaviour, ISceneService
         if (window != null && window.Root != null)
         {
             MapControlRects.Unregister(window.Root);
-            Destroy(window.Root.gameObject);
+            UnityEngine.Object.Destroy(window.Root.gameObject);
         }
         window = null;
     }

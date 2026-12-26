@@ -153,11 +153,17 @@ internal sealed class Hx42Systems : MonoBehaviour
             pendingIncomingJam = args.jamAmount;
     }
 
+    private bool componentsResolved;
+
     private void Update()
     {
         if (aircraft == null) return;
-        if (propulsion == null) propulsion = GetComponent<Hx42Propulsion>();
-        if (weaponState == null) weaponState = GetComponent<Hx42WeaponState>();
+        if (!componentsResolved)
+        {
+            componentsResolved = true;
+            if (propulsion == null) propulsion = GetComponent<Hx42Propulsion>();
+            if (weaponState == null) weaponState = GetComponent<Hx42WeaponState>();
+        }
 
         float dt = Time.deltaTime;
         UpdateDynamicRcs();

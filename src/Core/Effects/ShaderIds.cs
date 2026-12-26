@@ -32,8 +32,29 @@ internal static class ShaderIds
     public static readonly int SrcBlendAlpha = Shader.PropertyToID("_SrcBlendAlpha");
     public static readonly int DstBlendAlpha = Shader.PropertyToID("_DstBlendAlpha");
     public static readonly int ZWrite = Shader.PropertyToID("_ZWrite");
+    public static readonly int ZTest = Shader.PropertyToID("_ZTest");
     public static readonly int Cull = Shader.PropertyToID("_Cull");
     public static readonly int ReceiveShadows = Shader.PropertyToID("_ReceiveShadows");
+    public static readonly int AlphaClip = Shader.PropertyToID("_AlphaClip");
+    public static readonly int ColorMode = Shader.PropertyToID("_ColorMode");
+    public static readonly int CameraFadingEnabled = Shader.PropertyToID("_CameraFadingEnabled");
+    public static readonly int CameraNearFadeDistance = Shader.PropertyToID("_CameraNearFadeDistance");
+    public static readonly int CameraFarFadeDistance = Shader.PropertyToID("_CameraFarFadeDistance");
+    public static readonly int CameraFadeParams = Shader.PropertyToID("_CameraFadeParams");
+    public static readonly int MetallicGlossMap = Shader.PropertyToID("_MetallicGlossMap");
+    public static readonly int OcclusionMap = Shader.PropertyToID("_OcclusionMap");
+    public static readonly int GlossMapScale = Shader.PropertyToID("_GlossMapScale");
+    public static readonly int GlossyReflections = Shader.PropertyToID("_GlossyReflections");
+    public static readonly int EnvironmentReflections = Shader.PropertyToID("_EnvironmentReflections");
+
+    // Native AircraftSkin / Damage Maps
+    public static readonly int Basecolor = Shader.PropertyToID("_Basecolor");
+    public static readonly int Normal = Shader.PropertyToID("_Normal");
+    public static readonly int AO = Shader.PropertyToID("_AO");
+    public static readonly int BasecolorDmg = Shader.PropertyToID("_BasecolorDmg");
+    public static readonly int NormalDmg = Shader.PropertyToID("_NormalDmg");
+    public static readonly int Glossiness = Shader.PropertyToID("_Glossiness");
+    public static readonly int Damage = Shader.PropertyToID("_Damage");
 
     // Cockpit / Pilot / Visor
     public static readonly int LightLevel = Shader.PropertyToID("_LightLevel");

@@ -191,11 +191,11 @@ internal static class AircraftPossessionBridge
             map.DeselectAllIcons();
 
         // 3. Clear player reference on Player & Aircraft BEFORE switching pilot state
-        if (GameRefs.UnitControlRefs.PlayerRemoveAircraftAuthority != null &&
-            oldAc.Identity != null && localPlayer.Identity != null &&
+        if (GameRefs.UnitControlRefs.PlayerRemoveAircraftAuthorityFn != null &&
+            oldAc.Identity != null && localPlayer != null && localPlayer.Identity != null &&
             oldAc.Identity.Owner == localPlayer.Identity.Owner)
         {
-            try { GameRefs.UnitControlRefs.PlayerRemoveAircraftAuthority.Invoke(localPlayer, new object[] { oldAc }); }
+            try { GameRefs.UnitControlRefs.PlayerRemoveAircraftAuthorityFn(localPlayer, oldAc); }
             catch (Exception ex) { ModLog.WarnOnce("UnitControl.RemoveAircraftAuthority", ex); }
         }
         localPlayer.RemoveAircraft(oldAc);

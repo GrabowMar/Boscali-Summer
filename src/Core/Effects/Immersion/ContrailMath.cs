@@ -38,23 +38,9 @@ internal static class ContrailMath
     // No air forms a trail below this with IsaOffsetK (saturated air starts at ~7.4 km), so lower jets are skipped.
     internal const float MinAltitude = 6500f;
 
-    internal static float Clamp01(float value)
-    {
-        if (!(value > 0f)) return 0f;
-        return value > 1f ? 1f : value;
-    }
-
-    internal static float Clamp(float value, float min, float max)
-    {
-        if (!(value > min)) return min;
-        return value > max ? max : value;
-    }
-
-    internal static float Smooth01(float value)
-    {
-        float t = Clamp01(value);
-        return t * t * (3f - 2f * t);
-    }
+    internal static float Clamp01(float value) => BoscaliSummer.Core.Math.Scalar.Clamp01(value);
+    internal static float Clamp(float value, float min, float max) => BoscaliSummer.Core.Math.Scalar.Clamp(value, min, max);
+    internal static float Smooth01(float value) => BoscaliSummer.Core.Math.Scalar.Smooth01(value);
 
     // Aircraft width is the preferred wingspan; fall back to the unit radius when a modded airframe leaves it unset.
     internal static float NormalizeSpan(float width, float maxRadius)

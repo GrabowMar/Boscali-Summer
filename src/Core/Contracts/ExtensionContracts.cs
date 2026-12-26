@@ -66,72 +66,38 @@ internal interface ICountermeasureActivity
 
 internal static class MiscTabRegistry
 {
-    private static readonly List<IMiscTab> tabs = new List<IMiscTab>();
+    internal static readonly ExtensionRegistry<IMiscTab> Registry = new ExtensionRegistry<IMiscTab>();
 
-    public static IReadOnlyList<IMiscTab> Tabs => tabs;
-    public static int Revision { get; private set; }
+    public static IReadOnlyList<IMiscTab> Tabs => Registry.Items;
+    public static int Revision => Registry.Revision;
 
-    internal static void Add(IMiscTab tab)
-    {
-        if (tab == null || tabs.Contains(tab)) return;
-        tabs.Add(tab);
-        Revision++;
-    }
-
-    internal static void Remove(IMiscTab tab)
-    {
-        if (tab != null && tabs.Remove(tab)) Revision++;
-    }
-
-    internal static void Clear()
-    {
-        if (tabs.Count == 0) return;
-        tabs.Clear();
-        Revision++;
-    }
+    internal static void Add(IMiscTab tab) => Registry.Add(tab);
+    internal static void Remove(IMiscTab tab) => Registry.Remove(tab);
+    internal static void Clear() => Registry.Clear();
 }
 
 internal static class RadialPageRegistry
 {
-    private static readonly List<IRadialMenuPage> pages = new List<IRadialMenuPage>();
+    internal static readonly ExtensionRegistry<IRadialMenuPage> Registry = new ExtensionRegistry<IRadialMenuPage>();
 
-    public static IReadOnlyList<IRadialMenuPage> Pages => pages;
-    public static int Revision { get; private set; }
+    public static IReadOnlyList<IRadialMenuPage> Pages => Registry.Items;
+    public static int Revision => Registry.Revision;
 
-    internal static void Add(IRadialMenuPage page)
-    {
-        if (page == null || pages.Contains(page)) return;
-        pages.Add(page);
-        Revision++;
-    }
-
-    internal static void Remove(IRadialMenuPage page)
-    {
-        if (page != null && pages.Remove(page)) Revision++;
-    }
-
-    internal static void Clear()
-    {
-        if (pages.Count == 0) return;
-        pages.Clear();
-        Revision++;
-    }
+    internal static void Add(IRadialMenuPage page) => Registry.Add(page);
+    internal static void Remove(IRadialMenuPage page) => Registry.Remove(page);
+    internal static void Clear() => Registry.Clear();
 }
 
 internal static class HangarPageRegistry
 {
-    private static readonly List<HangarPageEntry> pages = new List<HangarPageEntry>();
+    internal static readonly ExtensionRegistry<HangarPageEntry> Registry = new ExtensionRegistry<HangarPageEntry>(
+        sameKey: (a, b) => string.Equals(a.Id, b.Id, StringComparison.Ordinal),
+        order: (a, b) => a.Order.CompareTo(b.Order));
 
-    public static IReadOnlyList<HangarPageEntry> Pages => pages;
+    public static IReadOnlyList<HangarPageEntry> Pages => Registry.Items;
+    public static int Revision => Registry.Revision;
 
-    internal static void Add(HangarPageEntry page)
-    {
-        if (page == null || pages.Exists(other => other.Id == page.Id)) return;
-        int at = pages.FindIndex(other => other.Order > page.Order);
-        pages.Insert(at < 0 ? pages.Count : at, page);
-    }
-
-    internal static void Remove(HangarPageEntry page) => pages.Remove(page);
-
-    internal static void Clear() => pages.Clear();
+    internal static void Add(HangarPageEntry page) => Registry.Add(page);
+    internal static void Remove(HangarPageEntry page) => Registry.Remove(page);
+    internal static void Clear() => Registry.Clear();
 }

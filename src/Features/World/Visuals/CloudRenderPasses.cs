@@ -75,7 +75,7 @@ internal sealed class CloudProbePass : ScriptableRenderPass, ICommandBufferPass,
         }
         if (passIndex < 0) return;
         ScriptableRenderer renderer = rendering.TryGetComponent(out UniversalAdditionalCameraData data) ? data.scriptableRenderer : UniversalRenderPipeline.asset != null ? UniversalRenderPipeline.asset.scriptableRenderer : null;
-        renderer?.EnqueuePass(this);
+        if (renderer != null) renderer.EnqueuePass(this);
     }
 
     private void ReleaseProbe()

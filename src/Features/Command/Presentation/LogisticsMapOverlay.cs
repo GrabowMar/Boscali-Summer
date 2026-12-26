@@ -1,11 +1,14 @@
 using UnityEngine;
-using UnityEngine.UI;
+using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.LogisticsGraphic>
+internal sealed class LogisticsMapOverlay : TacticalMapLayerBase, ISceneService
 {
     private const int MaxSites = 256, MaxTrucks = 128;
     private const float RefreshInterval = 1f;
@@ -17,7 +20,6 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
         public Vector3 Position;
         public SiteKind Kind;
         public bool Friendly;
-
         public bool Damaged;
     }
 
@@ -28,10 +30,14 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
         public bool Friendly;
     }
 
+    private CommandSettings settings;
+    private DynamicMap dynamicMap;
     private float nextRefresh;
     private FactionHQ observer;
     private byte side;
     private bool sampled, sampledSatellite;
+    private int sourceHash;
+    private float lastSymbolSize = -1f;
 
     private readonly Site[] sites = new Site[MaxSites];
     private readonly Truck[] trucks = new Truck[MaxTrucks];
@@ -40,9 +46,6 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
     private int siteCount, truckCount, routeCount;
     private readonly (WarLinkView Link, WarPoint A, WarPoint B)[] supplyLinks = new (WarLinkView, WarPoint, WarPoint)[96];
     private int linkCount, visibleSites, visibleLinks;
-    private bool ForCurrentObserver => sampled && dynamicMap != null && observer == dynamicMap.HQ && side == MapUiAccess.StrategicSide(dynamicMap);
-    internal int VisibleSiteCount => sampledSatellite && ForCurrentObserver ? visibleSites : 0;
-    internal int SupplyLinkCount => sampledSatellite && ForCurrentObserver ? visibleLinks : 0;
 
     private readonly FrontlineTracePoint[] front = new FrontlineTracePoint[FrontlineTraceLimits.MaximumPoints];
     private readonly int[] frontLengths = new int[FrontlineTraceLimits.MaximumTraces];
@@ -50,26 +53,44 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
 
     internal static LogisticsMapOverlay Active { get; private set; }
 
-    public new void Configure(CommandSettings config)
-    {
-        base.Configure(config);
-        Active = this;
-    }
+    protected override string LayerObjectName => "BoscaliLogistics";
+    protected override int VectorCapacity => 3072;
+    protected override bool FirstSibling => false;
+    protected override bool LastSibling => false;
+    protected override bool AllowInReliefProjection => false;
+    protected override int MaxCallouts => 0;
+    protected override int DataRevision => sourceHash;
 
+    public bool Available => dynamicMap != null && dynamicMap.mapImage != null;
     public bool IndustryVisible => settings != null && settings.MapIndustry.Value;
     public bool SupplyVisible => settings != null && settings.MapSupplyRoutes.Value;
 
+    private bool ForCurrentObserver =>
+        sampled && dynamicMap != null && observer == dynamicMap.HQ && side == MapUiAccess.StrategicSide(dynamicMap);
+
     public int SiteCount => ForCurrentObserver ? siteCount : 0;
-
     public int TruckCount => ForCurrentObserver ? truckCount : 0;
-
     public int RouteCount => ForCurrentObserver ? routeCount : 0;
+    internal int VisibleSiteCount => sampledSatellite && ForCurrentObserver ? visibleSites : 0;
+    internal int SupplyLinkCount => sampledSatellite && ForCurrentObserver ? visibleLinks : 0;
+
+    private bool Wanted =>
+        MfdTerrainRelief.IsDrawing
+            ? SatelliteOverlay.Mode == SatelliteMode.Logistics
+            : IndustryVisible || SupplyVisible;
+
+    public void Configure(CommandSettings config)
+    {
+        settings = config;
+        Active = this;
+    }
 
     public void SetIndustryVisible(bool visible)
     {
         if (settings == null || settings.MapIndustry.Value == visible) return;
         settings.MapIndustry.Value = visible;
         nextRefresh = 0f;
+        MarkDirty();
     }
 
     public void SetSupplyVisible(bool visible)
@@ -77,40 +98,83 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
         if (settings == null || settings.MapSupplyRoutes.Value == visible) return;
         settings.MapSupplyRoutes.Value = visible;
         nextRefresh = 0f;
+        MarkDirty();
     }
-
-    protected override string RootName => "BoscaliLogistics";
-
-    protected override bool Wanted => MfdTerrainRelief.IsDrawing ? SatelliteOverlay.Mode == SatelliteMode.Logistics : IndustryVisible || SupplyVisible;
 
     public override void ResetForScene()
     {
         base.ResetForScene();
+        dynamicMap = null;
         siteCount = truckCount = routeCount = linkCount = visibleSites = visibleLinks = 0;
         observer = null;
-        sampled = false;
+        sampled = sampledSatellite = false;
         nextRefresh = 0f;
-    }
-
-    private void OnDisable()
-    {
-        if (Active != this) return;
-        Active = null;
+        sourceHash = 0;
+        lastSymbolSize = -1f;
         CommandOverlayState.IndustryVisible = false;
     }
 
-    protected override void SetShown(bool visible)
+    private void OnEnable() => Active = this;
+
+    private void OnDisable() => CommandOverlayState.IndustryVisible = false;
+
+    protected override void OnDestroy()
     {
-        base.SetShown(visible);
-        CommandOverlayState.IndustryVisible = visible && (MfdTerrainRelief.IsDrawing || IndustryVisible);
+        if (Active == this) Active = null;
+        CommandOverlayState.IndustryVisible = false;
+        base.OnDestroy();
     }
 
-    protected override void Tick()
+    protected override void LateUpdate()
     {
-        bool flat = !MfdTerrainRelief.IsDrawing;
-        CommandOverlayState.IndustryVisible = !flat || IndustryVisible;
-        if (graphic.enabled != flat) { graphic.enabled = flat; nextRefresh = 0f; }
-        Sample(!flat);
+        bool moduleEnabled = settings != null && settings.Enabled.Value && MissionProfile.AllowsModule("command");
+        if (moduleEnabled && DynamicMap.mapMaximized)
+        {
+            if (dynamicMap == null) dynamicMap = SceneSingleton<DynamicMap>.i;
+            bool relief = MfdTerrainRelief.IsDrawing;
+            bool wanted = Wanted;
+            CommandOverlayState.IndustryVisible = wanted && (relief || IndustryVisible);
+            if (relief && wanted && dynamicMap != null && dynamicMap.mapImage != null)
+                Sample(true);
+        }
+        else
+        {
+            CommandOverlayState.IndustryVisible = false;
+        }
+
+        base.LateUpdate();
+
+        if (MapRoot != null && dynamicMap != null && dynamicMap.mapImage != null &&
+            MapRoot.parent == dynamicMap.mapImage.transform && dynamicMap.mapImage.transform.childCount > 1 &&
+            MapRoot.GetSiblingIndex() != 1)
+        {
+            MapRoot.SetSiblingIndex(1);
+        }
+    }
+
+    protected override bool ShouldDisplay(in TacticalMapViewport viewport)
+    {
+        if (settings == null || !settings.Enabled.Value || !MissionProfile.AllowsModule("command"))
+            return false;
+        if (MfdTerrainRelief.IsDrawing || (!IndustryVisible && !SupplyVisible))
+            return false;
+        if (dynamicMap == null) dynamicMap = SceneSingleton<DynamicMap>.i;
+        if (dynamicMap == null || dynamicMap.mapImage == null)
+            return false;
+
+        Sample(false);
+        return true;
+    }
+
+    protected override bool HasImmediateDirtyState(in TacticalMapViewport viewport)
+    {
+        float size = MapSymbology.SizeFactor();
+        if (Mathf.Abs(size - lastSymbolSize) > 0.001f)
+        {
+            lastSymbolSize = size;
+            return true;
+        }
+        return false;
     }
 
     private void Sample(bool satellite)
@@ -128,6 +192,7 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
         siteCount = truckCount = routeCount = linkCount = 0;
         var icons = dynamicMap.mapIcons;
         if (icons != null)
+        {
             for (int i = 0; i < icons.Count; i++)
             {
                 if (!(icons[i] is UnitMapIcon icon) || icon.unit == null || icon.unit.disabled) continue;
@@ -143,8 +208,7 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
                     if (owner != null && siteCount < MaxSites && MapUiAccess.TryPosition(unit, hq, out Vector3 at, owner))
                     {
                         bool own = hq == null || owner == hq;
-                        sites[siteCount++] = new Site
-                            { Position = at, Kind = kind, Friendly = own, Damaged = false };
+                        sites[siteCount++] = new Site { Position = at, Kind = kind, Friendly = own, Damaged = false };
                     }
                 }
                 else if (unit is GroundVehicle && unit.definition is VehicleDefinition vehicle &&
@@ -154,24 +218,203 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
                     Vector3 f = unit.transform.forward;
                     Vector2 heading = friendly ? new Vector2(f.x, f.z) : Vector2.zero;
                     trucks[truckCount++] = new Truck
-                        { Position = truckAt, Heading = heading.sqrMagnitude > 1e-4f ? heading.normalized : Vector2.zero, Friendly = friendly };
+                    {
+                        Position = truckAt,
+                        Heading = heading.sqrMagnitude > 1e-4f ? heading.normalized : Vector2.zero,
+                        Friendly = friendly
+                    };
+                }
+            }
+        }
+
+        ReadSupplyLinks();
+        if (!satellite && linkCount == 0) RouteToFront();
+        if (!satellite) sourceHash = ComputeSourceHash();
+    }
+
+    private int ComputeSourceHash()
+    {
+        float alpha = Mathf.Clamp01(settings != null ? settings.OverlayOpacity.Value : .35f);
+        ulong h = 14695981039346656037UL;
+        Mix(ref h, dynamicMap != null ? (ulong)dynamicMap.GetInstanceID() : 0UL);
+        Mix(ref h, IndustryVisible ? 1UL : 0UL);
+        Mix(ref h, SupplyVisible ? 1UL : 0UL);
+        Mix(ref h, (ulong)Mathf.RoundToInt(alpha * 1000f));
+        Mix(ref h, (ulong)siteCount);
+        Mix(ref h, (ulong)truckCount);
+        Mix(ref h, (ulong)routeCount);
+        Mix(ref h, (ulong)linkCount);
+        if (WarState.Available) Mix(ref h, (ulong)(uint)WarState.TopologyRevision);
+        for (int i = 0; i < linkCount; i++)
+        {
+            WarLinkView lk = supplyLinks[i].Link;
+            Mix(ref h, (ulong)(uint)lk.Id);
+            Mix(ref h, (ulong)(uint)Mathf.RoundToInt(lk.SupplyFlow * 100f));
+        }
+        for (int i = 0; i < siteCount; i++)
+        {
+            Site s = sites[i];
+            Mix(ref h, (ulong)(uint)Mathf.RoundToInt(s.Position.x));
+            Mix(ref h, (ulong)(uint)Mathf.RoundToInt(s.Position.z));
+            Mix(ref h, (ulong)s.Kind);
+            Mix(ref h, (s.Friendly ? 1UL : 0UL) | (s.Damaged ? 2UL : 0UL));
+            bool isRouted = routed[i];
+            Mix(ref h, isRouted ? 1UL : 0UL);
+            if (isRouted)
+            {
+                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(routeEnds[i].x));
+                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(routeEnds[i].y));
+            }
+        }
+        for (int i = 0; i < truckCount; i++)
+        {
+            Truck t = trucks[i];
+            Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Position.x));
+            Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Position.z));
+            Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Heading.x * 100f));
+            Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Heading.y * 100f));
+            Mix(ref h, t.Friendly ? 1UL : 0UL);
+        }
+        return (int)(h ^ (h >> 32));
+    }
+
+    private static void Mix(ref ulong h, ulong v) => h = (h ^ v) * 1099511628211UL;
+
+    protected override void Populate(in TacticalMapViewport viewport, AvQuadBuffer buf, float px)
+    {
+        lastSymbolSize = MapSymbology.SizeFactor();
+        float opacity = Mathf.Clamp01(settings != null ? settings.OverlayOpacity.Value : .35f);
+        float ink = Mathf.Clamp01(opacity * 2.4f);
+        Rgba friendly = ToRgba(AvTheme.RailInfo, ink);
+        Rgba hostile = ToRgba(AvTheme.RailDanger, ink);
+        Rgba caution = ToRgba(AvTheme.RailCaution, ink);
+        float r = 7f * lastSymbolSize * px;
+
+        if (SupplyVisible)
+        {
+            if (linkCount > 0)
+            {
+                Rgba weakCol = caution.WithAlpha(ink * .92f);
+                Rgba strongCol = friendly.WithAlpha(ink * .86f);
+                for (int i = 0; i < linkCount; i++)
+                {
+                    var entry = supplyLinks[i];
+                    WarLinkView link = entry.Link;
+                    Rgba linkCol = link.SupplyFlow <= .30f ? weakCol : strongCol;
+                    float width = (1.1f + .7f * Mathf.Clamp01(link.SupplyFlow)) * px;
+                    if (!link.IsSeaOrAirFallback && link.RoadPath != null && link.RoadPath.Length >= 2)
+                    {
+                        WarPoint[] road = link.RoadPath;
+                        float minStepSq = 12f * px * px;
+                        bool hasPrev = false;
+                        float px0 = 0f, py0 = 0f;
+                        for (int j = 0; j < road.Length; j++)
+                        {
+                            if (!viewport.TryProject(road[j].X, road[j].Z, out float cx, out float cy))
+                            {
+                                hasPrev = false;
+                                continue;
+                            }
+                            if (!hasPrev)
+                            {
+                                px0 = cx;
+                                py0 = cy;
+                                hasPrev = true;
+                                continue;
+                            }
+                            float dx = cx - px0, dy = cy - py0;
+                            if (j != road.Length - 1 && dx * dx + dy * dy < minStepSq) continue;
+                            AvStrokes.Line(buf, px0, py0, cx, cy, width, linkCol);
+                            px0 = cx;
+                            py0 = cy;
+                        }
+                    }
+                    else if (viewport.TryProject(entry.A.X, entry.A.Z, out float ax, out float ay) &&
+                             viewport.TryProject(entry.B.X, entry.B.Z, out float bx, out float by))
+                    {
+                        AvStrokes.DashedLine(buf, ax, ay, bx, by, 7f * px, 5f * px, 1.1f * px, linkCol);
+                    }
+                }
+            }
+            else
+            {
+                Rgba routeCol = friendly.WithAlpha(ink * .8f);
+                for (int i = 0; i < siteCount; i++)
+                {
+                    if (!routed[i]) continue;
+                    Vector3 s = sites[i].Position;
+                    Vector2 e = routeEnds[i];
+                    if (viewport.TryProject(s.x, s.z, out float ax, out float ay) &&
+                        viewport.TryProject(e.x, e.y, out float bx, out float by))
+                    {
+                        AvStrokes.DashedLine(buf, ax, ay, bx, by, 6f * px, 4f * px, 1.1f * px, routeCol);
+                    }
                 }
             }
 
-        if (satellite) ReadSupplyLinks();
-        else
-        {
-            ReadSupplyLinks();
-            if (linkCount == 0) RouteToFront();
+            float chevW = 1.4f * px;
+            for (int i = 0; i < truckCount; i++)
+            {
+                Truck t = trucks[i];
+                if (!viewport.TryProject(t.Position.x, t.Position.z, out float ax, out float ay)) continue;
+                Rgba c = t.Friendly ? friendly : hostile;
+                if (t.Heading == Vector2.zero)
+                {
+                    AvStrokes.Diamond(buf, ax, ay, r * .55f, 1.6f * px, c);
+                    continue;
+                }
+
+                Vector2 at = new Vector2(ax, ay);
+                Vector2 dir = viewport.TryProject(t.Position.x + t.Heading.x * 50f, t.Position.z + t.Heading.y * 50f, out float hx, out float hy) &&
+                              (new Vector2(hx, hy) - at).sqrMagnitude > 1e-8f
+                    ? (new Vector2(hx, hy) - at).normalized
+                    : t.Heading;
+                Vector2 perp = new Vector2(-dir.y, dir.x);
+                Vector2 tip = at + 1.1f * r * dir;
+                Vector2 wingL = tip - dir * r + .7f * r * perp;
+                Vector2 wingR = tip - dir * r - .7f * r * perp;
+                AvStrokes.Line(buf, tip.x, tip.y, wingL.x, wingL.y, chevW, c);
+                AvStrokes.Line(buf, tip.x, tip.y, wingR.x, wingR.y, chevW, c);
+            }
         }
-        if (graphic != null && !satellite)
-            graphic.SetSource(this, dynamicMap, IndustryVisible, SupplyVisible,
-                settings != null ? settings.OverlayOpacity.Value : .35f);
+
+        if (!IndustryVisible) return;
+
+        float siteW = 1.6f * px;
+        for (int i = 0; i < siteCount; i++)
+        {
+            Site s = sites[i];
+            if (!viewport.TryProject(s.Position.x, s.Position.z, out float ax, out float ay)) continue;
+            Rgba c = s.Friendly ? friendly : hostile;
+            if (s.Kind == SiteKind.Factory)
+            {
+                Rgba fc = s.Damaged ? caution : c;
+                AvStrokes.Line(buf, ax - r, ay - r, ax + r, ay - r, siteW, fc);
+                AvStrokes.Line(buf, ax + r, ay - r, ax + r, ay + r, siteW, fc);
+                AvStrokes.Line(buf, ax + r, ay + r, ax - r, ay + r, siteW, fc);
+                AvStrokes.Line(buf, ax - r, ay + r, ax - r, ay - r, siteW, fc);
+            }
+            else if (s.Kind == SiteKind.Depot)
+            {
+                AvStrokes.Diamond(buf, ax, ay, r * 1.25f, siteW, c);
+            }
+            else
+            {
+                float tr = r * 1.2f;
+                float tx0 = ax, ty0 = ay + tr;
+                float tx1 = ax + .87f * tr, ty1 = ay - .5f * tr;
+                float tx2 = ax - .87f * tr, ty2 = ay - .5f * tr;
+                AvStrokes.Line(buf, tx0, ty0, tx1, ty1, siteW, c);
+                AvStrokes.Line(buf, tx1, ty1, tx2, ty2, siteW, c);
+                AvStrokes.Line(buf, tx2, ty2, tx0, ty0, siteW, c);
+            }
+        }
     }
 
     internal void DrawSatellite(SatelliteInk target, DynamicMap owner)
     {
         visibleSites = visibleLinks = 0;
+        if (dynamicMap == null) dynamicMap = SceneSingleton<DynamicMap>.i;
         if (dynamicMap != owner || dynamicMap == null || !Wanted) return;
         Sample(true);
         DrawSupplyLinks(target);
@@ -216,7 +459,6 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
 
     private void DrawSupplyLinks(SatelliteInk target)
     {
-        // Road bends decide where a route runs, so keep every bend and merge only points that sit a few pixels apart.
         int budget = Mathf.Max(150, 1100 - target.Segments);
         float step = 2.5f * target.Pixel;
         for (int guard = 0; guard < 8; guard++, step *= 1.6f)
@@ -278,6 +520,7 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
         if (pending) { if (draw) target.Add(a, last, width, ink); segments++; }
         return segments;
     }
+
     internal static bool TryKind(BuildingType type, out SiteKind kind)
     {
         switch (type)
@@ -316,238 +559,5 @@ internal sealed class LogisticsMapOverlay : MapInkOverlay<LogisticsMapOverlay.Lo
         }
     }
 
-    [RequireComponent(typeof(CanvasRenderer))]
-    [DefaultExecutionOrder(101)]
-    internal sealed class LogisticsGraphic : MaskableGraphic
-    {
-        private LogisticsMapOverlay owner;
-        private DynamicMap map;
-        private bool industry, supply, projected;
-        private float opacity, lastScale, lastFactor, lastSize;
-        private int revision = -1;
-        private bool hasSourceHash;
-        private ulong sourceHash;
-
-        internal void SetSource(LogisticsMapOverlay source, DynamicMap dynamicMap, bool showIndustry, bool showSupply, float alpha)
-        {
-            float clamped = Mathf.Clamp01(alpha);
-            ulong hash = ComputeSourceHash(source, dynamicMap, showIndustry, showSupply, clamped);
-            if (hasSourceHash && hash == sourceHash && owner == source && map == dynamicMap &&
-                industry == showIndustry && supply == showSupply && Mathf.Abs(opacity - clamped) < 0.001f)
-                return;
-            owner = source; map = dynamicMap; industry = showIndustry; supply = showSupply;
-            opacity = clamped;
-            sourceHash = hash;
-            hasSourceHash = true;
-            SetVerticesDirty();
-        }
-
-        private static ulong ComputeSourceHash(LogisticsMapOverlay source, DynamicMap dynamicMap, bool showIndustry, bool showSupply, float alpha)
-        {
-            ulong h = 14695981039346656037UL;
-            Mix(ref h, dynamicMap != null ? (ulong)dynamicMap.GetInstanceID() : 0UL);
-            Mix(ref h, showIndustry ? 1UL : 0UL);
-            Mix(ref h, showSupply ? 1UL : 0UL);
-            Mix(ref h, (ulong)Mathf.RoundToInt(alpha * 1000f));
-            if (source == null) return h;
-            Mix(ref h, (ulong)source.siteCount);
-            Mix(ref h, (ulong)source.truckCount);
-            Mix(ref h, (ulong)source.routeCount);
-            Mix(ref h, (ulong)source.linkCount);
-            if (WarState.Available) Mix(ref h, (ulong)(uint)WarState.TopologyRevision);
-            for (int i = 0; i < source.linkCount; i++)
-            {
-                WarLinkView lk = source.supplyLinks[i].Link;
-                Mix(ref h, (ulong)(uint)lk.Id);
-                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(lk.SupplyFlow * 100f));
-            }
-            for (int i = 0; i < source.siteCount; i++)
-            {
-                Site s = source.sites[i];
-                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(s.Position.x));
-                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(s.Position.z));
-                Mix(ref h, (ulong)s.Kind);
-                Mix(ref h, (s.Friendly ? 1UL : 0UL) | (s.Damaged ? 2UL : 0UL));
-                bool routed = source.routed[i];
-                Mix(ref h, routed ? 1UL : 0UL);
-                if (routed)
-                {
-                    Mix(ref h, (ulong)(uint)Mathf.RoundToInt(source.routeEnds[i].x));
-                    Mix(ref h, (ulong)(uint)Mathf.RoundToInt(source.routeEnds[i].y));
-                }
-            }
-            for (int i = 0; i < source.truckCount; i++)
-            {
-                Truck t = source.trucks[i];
-                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Position.x));
-                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Position.z));
-                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Heading.x * 100f));
-                Mix(ref h, (ulong)(uint)Mathf.RoundToInt(t.Heading.y * 100f));
-                Mix(ref h, t.Friendly ? 1UL : 0UL);
-            }
-            return h;
-        }
-
-        private static void Mix(ref ulong h, ulong v)
-        {
-            h ^= v;
-            h *= 1099511628211UL;
-        }
-
-        private void LateUpdate()
-        {
-            MfdMapProjection projection = MfdMapProjection.Instance;
-            bool active = projection.IsActive;
-            int view = active ? projection.Revision : 0;
-            float scale = transform.lossyScale.x, factor = map != null ? map.mapDisplayFactor : 0f;
-            float size = MapSymbology.SizeFactor();
-            if (active == projected && view == revision && scale == lastScale && factor == lastFactor && size == lastSize) return;
-            projected = active; revision = view; lastScale = scale; lastFactor = factor; lastSize = size;
-            SetVerticesDirty();
-        }
-
-        protected override void OnPopulateMesh(VertexHelper vh)
-        {
-            vh.Clear();
-            if (owner == null || map == null || !isActiveAndEnabled || !(map.mapDisplayFactor > 0f)) return;
-            float px = 1f / Mathf.Max(.001f, Mathf.Abs(transform.lossyScale.x));
-            MfdMapProjection projection = MfdMapProjection.Instance;
-            bool active = projection.IsActive;
-            float ink = Mathf.Clamp01(opacity * 2.4f);
-            Color friendly = AvTheme.RailInfo.WithAlpha(ink), hostile = AvTheme.RailDanger.WithAlpha(ink);
-
-            float r = 7f * MapSymbology.SizeFactor() * px;
-
-            if (supply)
-            {
-                if (owner.linkCount > 0)
-                {
-                    Color weakCol = AvTheme.RailCaution.WithAlpha(ink * .92f);
-                    Color strongCol = AvTheme.RailInfo.WithAlpha(ink * .86f);
-                    for (int i = 0; i < owner.linkCount; i++)
-                    {
-                        var entry = owner.supplyLinks[i];
-                        WarLinkView link = entry.Link;
-                        Color linkCol = link.SupplyFlow <= .30f ? weakCol : strongCol;
-                        float half = (.55f + .35f * Mathf.Clamp01(link.SupplyFlow)) * px;
-                        if (!link.IsSeaOrAirFallback && link.RoadPath != null && link.RoadPath.Length >= 2)
-                        {
-                            WarPoint[] road = link.RoadPath;
-                            float minStepSq = 12f * px * px;
-                            bool hasPrev = false;
-                            Vector2 prev = default;
-                            for (int j = 0; j < road.Length; j++)
-                            {
-                                if (!Project(road[j].X, road[j].Z, projection, active, out Vector2 cur))
-                                {
-                                    hasPrev = false;
-                                    continue;
-                                }
-                                if (!hasPrev)
-                                {
-                                    prev = cur;
-                                    hasPrev = true;
-                                    continue;
-                                }
-                                if (j != road.Length - 1 && (cur - prev).sqrMagnitude < minStepSq) continue;
-                                MapStroke.Segment(vh, prev, cur, half, px, linkCol);
-                                prev = cur;
-                            }
-                        }
-                        else if (Project(entry.A.X, entry.A.Z, projection, active, out Vector2 a) &&
-                                 Project(entry.B.X, entry.B.Z, projection, active, out Vector2 b))
-                        {
-                            Dashed(vh, a, b, 7f * px, 5f * px, .55f * px, px, linkCol);
-                        }
-                    }
-                }
-                else
-                {
-                    for (int i = 0; i < owner.siteCount; i++)
-                    {
-                        if (!owner.routed[i]) continue;
-                        Vector3 s = owner.sites[i].Position;
-                        Vector2 e = owner.routeEnds[i];
-                        if (Project(s.x, s.z, projection, active, out Vector2 a) && Project(e.x, e.y, projection, active, out Vector2 b))
-                            Dashed(vh, a, b, 6f * px, 4f * px, .55f * px, px, friendly.WithAlpha(ink * .8f));
-                    }
-                }
-                for (int i = 0; i < owner.truckCount; i++)
-                {
-                    Truck t = owner.trucks[i];
-                    if (!Project(t.Position.x, t.Position.z, projection, active, out Vector2 at)) continue;
-                    Color c = t.Friendly ? friendly : hostile;
-                    if (t.Heading == Vector2.zero) { Diamond(vh, at, r * .55f, px, c); continue; }
-
-                    Vector2 dir = Project(t.Position.x + t.Heading.x * 50f, t.Position.z + t.Heading.y * 50f,
-                        projection, active, out Vector2 ahead) && (ahead - at).sqrMagnitude > 1e-8f
-                        ? (ahead - at).normalized : t.Heading;
-                    Vector2 side = new Vector2(-dir.y, dir.x);
-                    Vector2 tip = at + 1.1f * r * dir;
-                    MapStroke.Segment(vh, tip, tip - dir * r + .7f * r * side, .7f * px, px, c);
-                    MapStroke.Segment(vh, tip, tip - dir * r - .7f * r * side, .7f * px, px, c);
-                }
-            }
-
-            if (industry)
-                for (int i = 0; i < owner.siteCount; i++)
-                {
-                    Site s = owner.sites[i];
-                    if (!Project(s.Position.x, s.Position.z, projection, active, out Vector2 at)) continue;
-                    Color c = s.Friendly ? friendly : hostile;
-                    if (s.Kind == SiteKind.Factory) Square(vh, at, r, px, s.Damaged ? AvTheme.RailCaution.WithAlpha(ink) : c);
-                    else if (s.Kind == SiteKind.Depot) Diamond(vh, at, r * 1.25f, px, c);
-                    else Triangle(vh, at, r * 1.2f, px, c);
-                }
-        }
-
-        private static void Square(VertexHelper vh, Vector2 c, float r, float px, Color ink) =>
-            Loop4(vh, px, ink, c + new Vector2(-r, -r), c + new Vector2(r, -r), c + new Vector2(r, r), c + new Vector2(-r, r));
-
-        private static void Diamond(VertexHelper vh, Vector2 c, float r, float px, Color ink) =>
-            Loop4(vh, px, ink, c + Vector2.left * r, c + Vector2.up * r, c + Vector2.right * r, c + Vector2.down * r);
-
-        private static void Triangle(VertexHelper vh, Vector2 c, float r, float px, Color ink) =>
-            Loop3(vh, px, ink, c + Vector2.up * r, c + new Vector2(.87f * r, -.5f * r), c + new Vector2(-.87f * r, -.5f * r));
-
-        private static void Loop3(VertexHelper vh, float px, Color ink, Vector2 a, Vector2 b, Vector2 c)
-        {
-            float half = .8f * px;
-            MapStroke.Segment(vh, a, b, half, px, ink);
-            MapStroke.Segment(vh, b, c, half, px, ink);
-            MapStroke.Segment(vh, c, a, half, px, ink);
-        }
-
-        private static void Loop4(VertexHelper vh, float px, Color ink, Vector2 a, Vector2 b, Vector2 c, Vector2 d)
-        {
-            float half = .8f * px;
-            MapStroke.Segment(vh, a, b, half, px, ink);
-            MapStroke.Segment(vh, b, c, half, px, ink);
-            MapStroke.Segment(vh, c, d, half, px, ink);
-            MapStroke.Segment(vh, d, a, half, px, ink);
-        }
-
-        private static void Dashed(VertexHelper vh, Vector2 a, Vector2 b, float dash, float gap, float half, float px, Color ink)
-        {
-            float length = Vector2.Distance(a, b);
-            if (!(length > 0f)) return;
-            Vector2 dir = (b - a) / length;
-
-            float step = Mathf.Max(dash + gap, length / 200f);
-            for (float t = 0f; t < length; t += step)
-                MapStroke.Segment(vh, a + dir * t, a + dir * Mathf.Min(length, t + dash), half, px, ink);
-        }
-
-        private bool Project(float x, float z, MfdMapProjection projection, bool active, out Vector2 point)
-        {
-            if (active)
-            {
-                bool ok = projection.TryProject(x, z, out float mx, out float my);
-                point = new Vector2(mx, my);
-                return ok;
-            }
-            point = new Vector2(x * map.mapDisplayFactor, z * map.mapDisplayFactor);
-            return float.IsFinite(point.x) && float.IsFinite(point.y);
-        }
-    }
+    private static Rgba ToRgba(Color c, float alpha) => new Rgba(c.r, c.g, c.b, alpha);
 }

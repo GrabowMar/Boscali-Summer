@@ -14,10 +14,11 @@ namespace BoscaliSummer.Features.Theater.Runtime.War;
 /// <summary>One plant per resource. The host spawns each as a stock building in a side's territory, hands it to
 /// whoever holds that territory and rebuilds it after it is destroyed. Every peer reads the plants back from the
 /// unit list into <see cref="WarResources.Plants"/> and dresses them with stock props, so nothing new goes on the wire.</summary>
-internal sealed class WarPlantService : MonoBehaviour, ISceneService
+internal sealed class WarPlantService : ISceneService
 {
     internal const string Prefix = "BoscaliSummer:Plant:";
-    private const float PollS = 1f, RebuildS = 600f, RetryS = 60f, ForestWaitS = 30f, MaxStepM = 6f, GapM = 20f,
+    internal const float PollS = 1f;
+    private const float RebuildS = 600f, RetryS = 60f, ForestWaitS = 30f, MaxStepM = 6f, GapM = 20f,
         CullHeight = 0.003f;
     private const int ZonesTried = 8;
     private static readonly float[] Radii = { 0f, 700f, 1400f, 2200f, 3000f };
@@ -51,7 +52,6 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
     private readonly List<int> candidates = new List<int>(64);
     private WarSpineService spine;
     private ManualLogSource log;
-    private float nextPoll;
     private int restoredFrame = -1;
     private float lastSharedSweepAt = -10f;
     private int serial;
@@ -72,12 +72,9 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
         Array.Clear(placed, 0, placed.Length);
         Array.Clear(downAt, 0, downAt.Length);
         Array.Clear(retryAt, 0, retryAt.Length);
-        nextPoll = 0f;
         lastSharedSweepAt = -10f;
         WarResources.ClearPlants();
     }
-
-    private void OnDestroy() => ResetForScene();
 
     /// <summary>Battle save: where each plant stands and, for one that is down, how long its rebuild still takes.</summary>
     internal JArray CaptureSave()
@@ -136,10 +133,9 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
         if (GameAccess.IsServer() && WarSpineService.Living) Host();
     }
 
-    private void Update()
+    internal void Poll()
     {
-        if (Time.time < nextPoll || Time.frameCount == restoredFrame) return;
-        nextPoll = Time.time + PollS;
+        if (Time.frameCount == restoredFrame) return;
         // Skip duplicate scan on server when WarSpineService is feeding shared sweeps.
         if (GameAccess.IsServer() && (Time.time - lastSharedSweepAt) < 3.5f) return;
         Scan(UnitRegistry.allUnits);
@@ -387,7 +383,7 @@ internal sealed class WarPlantService : MonoBehaviour, ISceneService
             lod.RecalculateBounds();
             // The refinery's flare burns; the metal works' stack is a cold chimney.
             Transform flame = k == (int)WarResource.Oil ? p.Prefab.transform.Find("effect") : null;
-            if (flame != null) Instantiate(flame.gameObject, go.transform, false);
+            if (flame != null) UnityEngine.Object.Instantiate(flame.gameObject, go.transform, false);
         }
     }
 }

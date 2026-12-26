@@ -75,6 +75,7 @@ internal static class Sa74DetonationReplayPatch
 [HarmonyPatch(typeof(Shockwave), "Start")]
 internal static class Sa74BlastTargetsPatch
 {
+    private static Collider[] blastOverlapScratch = new Collider[2048];
     private sealed class StartState { internal Collider[] Buffer; internal float Yield, Power, Radius; }
     private static void Prefix(Shockwave __instance, ref Collider[] ___colliderBuffer, ref float ___yieldKilotons, ref StartState __state)
     {
@@ -86,8 +87,20 @@ internal static class Sa74BlastTargetsPatch
                 Power = Mathf.Pow(___yieldKilotons * 1e6f, .3333f), Radius = radius };
             ___yieldKilotons = Sa74BlastShape.InitializationYield(radius);
 
-            Collider[] targets = Physics.OverlapSphere(__instance.transform.position, radius * 2f);
-            ___colliderBuffer = targets.Length > __state.Buffer.Length ? targets : __state.Buffer;
+            Vector3 origin = __instance.transform.position;
+            int count = Physics.OverlapSphereNonAlloc(origin, radius * 2f, blastOverlapScratch);
+            while (count == blastOverlapScratch.Length && blastOverlapScratch.Length < 65536)
+            {
+                blastOverlapScratch = new Collider[blastOverlapScratch.Length * 2];
+                count = Physics.OverlapSphereNonAlloc(origin, radius * 2f, blastOverlapScratch);
+            }
+            if (count > __state.Buffer.Length)
+            {
+                var expanded = new Collider[count];
+                Array.Copy(blastOverlapScratch, expanded, count);
+                ___colliderBuffer = expanded;
+            }
+            Array.Clear(blastOverlapScratch, 0, count);
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Sa74BlastTargetsPatch), ex); }
     }

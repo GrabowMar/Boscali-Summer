@@ -103,7 +103,7 @@ internal static class SpeedbrakeInput
     private static bool AutopilotRequests(Aircraft aircraft)
     {
         if (aircraft == null) return false;
-        if (ModuleServices.TryGet(out AutopilotLandController landing) && landing != null && landing.isActiveAndEnabled && landing.IsEngagedOn(aircraft))
+        if (ModuleServices.TryGet(out AutopilotLandController landing) && landing != null && landing.IsEngagedOn(aircraft))
         {
             ControlInputs inputs = aircraft.GetInputs();
             return inputs != null && inputs.throttle == 0f;

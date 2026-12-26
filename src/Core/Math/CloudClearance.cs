@@ -54,6 +54,28 @@ internal static class CloudClearance
         }
     }
 
+    public static void PublishChannel(
+        int channel,
+        System.Collections.Generic.IReadOnlyList<CloudClearanceSphere> spheres,
+        int cacheStamp,
+        int gpuStamp)
+    {
+        if ((uint)channel >= (uint)Channels.Length) return;
+        int count = spheres != null ? spheres.Count : 0;
+        CloudClearanceSphere[] copy;
+        if (count <= 0)
+        {
+            copy = Array.Empty<CloudClearanceSphere>();
+        }
+        else
+        {
+            int capped = count < MaxSpheres ? count : MaxSpheres;
+            copy = new CloudClearanceSphere[capped];
+            for (int i = 0; i < capped; i++) copy[i] = spheres[i];
+        }
+        PublishChannel(channel, copy, cacheStamp, gpuStamp);
+    }
+
     public static void ClearAll()
     {
         lock (Gate)

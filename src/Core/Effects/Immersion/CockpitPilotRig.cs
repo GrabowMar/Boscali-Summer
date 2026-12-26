@@ -132,8 +132,6 @@ internal sealed class CockpitPilotRig
     internal bool StickOnRight => stickOnRight;
     internal Transform StickHand => stickOnRight ? rightHand : leftHand;
     internal Transform ThrottleHand => stickOnRight ? leftHand : rightHand;
-    internal float StickRestFit => stickRestFit;
-    internal float ThrottleRestFit => throttleRestFit;
     internal bool StickBound => stick != null && StickHand != null && (stickOnRight ? rightUpper != null && rightLower != null : leftUpper != null && leftLower != null);
     internal bool ThrottleBound => throttle != null && ThrottleHand != null && (stickOnRight ? leftUpper != null && leftLower != null : rightUpper != null && rightLower != null);
     internal float StickGripError => StickBound ? Vector3.Distance(StickHand.position, stick.TransformPoint(stickGrip)) : -1f;
@@ -346,8 +344,8 @@ internal sealed class CockpitPilotRig
         }
         if (native.HasProperty(ShaderIds.BaseColor)) owned.SetColor(ShaderIds.BaseColor, native.GetColor(ShaderIds.BaseColor));
         BorrowMap(native, owned, "_BumpMap", ShaderIds.BumpMap, "_NORMALMAP", ShaderIds.HasNormalMap);
-        BorrowMap(native, owned, "_MetallicGlossMap", Shader.PropertyToID("_MetallicGlossMap"), "_METALLICSPECGLOSSMAP", ShaderIds.HasMetallicMap);
-        BorrowMap(native, owned, "_OcclusionMap", Shader.PropertyToID("_OcclusionMap"), "_OCCLUSIONMAP", ShaderIds.HasOcclusionMap);
+        BorrowMap(native, owned, "_MetallicGlossMap", ShaderIds.MetallicGlossMap, "_METALLICSPECGLOSSMAP", ShaderIds.HasMetallicMap);
+        BorrowMap(native, owned, "_OcclusionMap", ShaderIds.OcclusionMap, "_OCCLUSIONMAP", ShaderIds.HasOcclusionMap);
         BorrowFloat(native, owned, ShaderIds.BumpScale);
         BorrowFloat(native, owned, ShaderIds.Metallic);
         BorrowFloat(native, owned, ShaderIds.Smoothness);

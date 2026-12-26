@@ -1,5 +1,7 @@
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Theater.Domain.UrbanCombat;
 
 namespace BoscaliSummer.Features.Theater.Visuals.UrbanCombat.Warzone;
@@ -60,7 +62,7 @@ internal sealed class FirefightAudio
         Vector3 camGlobal, Vector3 originShift)
     {
         if (!hasZone || stage < BattleStage.Alert ||
-            HorizontalDistSq(zoneGlobal, camGlobal) > MaxDistance * MaxDistance)
+            Scalar.Distance2DSquared(zoneGlobal.x, zoneGlobal.z, camGlobal.x, camGlobal.z) > MaxDistance * MaxDistance)
         {
             StopSlot(slot);
             return;
@@ -68,16 +70,7 @@ internal sealed class FirefightAudio
 
         EnsureSlot(slot);
         AudioSource src = sources[slot];
-        if (src == null || clip == null)
-        {
-            StopSlot(slot);
-            return;
-        }
-
-        if (SoundManager.i != null && src.outputAudioMixerGroup != SoundManager.i.EffectsMixer)
-            src.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
-
-        if (src.outputAudioMixerGroup == null)
+        if (src == null || clip == null || !AudioKit.Route(src, AudioMixerKind.Effects))
         {
             StopSlot(slot);
             return;
@@ -114,8 +107,7 @@ internal sealed class FirefightAudio
         if (clip == null)
         {
             float[] samples = FirefightAudioSynth.Generate(SampleRate, ClipSeconds, 0x55A10F3Bu);
-            clip = AudioClip.Create("BoscaliSummer.FirefightLoop", samples.Length, 1, SampleRate, false);
-            clip.SetData(samples, 0);
+            clip = AudioKit.CreateMonoClip("BoscaliSummer.FirefightLoop", samples, SampleRate, hideAndDontSave: false);
         }
 
         if (roots[slot] == null)
@@ -124,14 +116,9 @@ internal sealed class FirefightAudio
             go.transform.SetParent(Datum.origin, false);
             AudioSource src = go.AddComponent<AudioSource>();
             src.clip = clip;
-            src.loop = true;
-            src.playOnAwake = false;
-            src.spatialBlend = 1f;
-            src.dopplerLevel = 0f;
+            AvAudioSynth.Configure3D(src, minDistance: 250f, maxDistance: 6000f, loop: true);
             src.rolloffMode = AudioRolloffMode.Logarithmic;
-            src.minDistance = 250f;
-            src.maxDistance = 6000f;
-            if (SoundManager.i != null) src.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+            AudioKit.Route(src, AudioMixerKind.Effects);
             roots[slot] = go;
             sources[slot] = src;
         }
@@ -139,12 +126,5 @@ internal sealed class FirefightAudio
         {
             roots[slot].transform.SetParent(Datum.origin, true);
         }
-    }
-
-    private static float HorizontalDistSq(Vector3 a, Vector3 b)
-    {
-        float dx = a.x - b.x;
-        float dz = a.z - b.z;
-        return dx * dx + dz * dz;
     }
 }

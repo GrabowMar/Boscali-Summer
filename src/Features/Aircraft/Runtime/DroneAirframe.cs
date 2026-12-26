@@ -71,8 +71,7 @@ internal static class DroneAirframeTemplate
         if (holder == null)
         {
             holder = new GameObject("DroneAirframeTemplates");
-            holder.SetActive(false);
-            Object.DontDestroyOnLoad(holder);
+            holder.transform.SetParent(AirframePrefabBank.Root, false);
         }
         GameObject prefab = Object.Instantiate(donor.unitPrefab, holder.transform);
         // Unit copies this name to the spawned root, and the donor's engine display finds its engine by it.
@@ -136,10 +135,11 @@ internal static class DroneAirframeTemplate
                 string key = Drones[i] + Suffix;
                 if (Encyclopedia.Lookup != null && Encyclopedia.Lookup.TryGetValue(key, out UnitDefinition unit) && unit == definition)
                     Encyclopedia.Lookup.Remove(key);
-                GigaflyArsenal.DropIndex(catalogue, definition);
+                AirframePrefabBank.DropNetworkIndex(catalogue, (INetworkDefinition)definition);
             }
             if (registeredManager != null && definition.unitPrefab != null)
                 registeredManager.UnregisterPrefab(definition.unitPrefab.GetComponent<NetworkIdentity>());
+            if (definition.unitPrefab != null) Object.Destroy(definition.unitPrefab);
             Object.Destroy(definition.aircraftParameters);
             Object.Destroy(definition);
             Definitions[i] = null;

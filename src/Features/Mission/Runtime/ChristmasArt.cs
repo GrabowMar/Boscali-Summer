@@ -155,7 +155,6 @@ internal static class ChristmasArt
     private const string Prefix = "BoscaliSummer.Christmas.";
     internal const string Santa = "santa", Sleigh = "sleigh", Reindeer = "reindeer", Elf = "elf", Claus = "claus";
     private const int MaxModelBytes = 4 * 1024 * 1024, MaxSkinBytes = 2 * 1024 * 1024, MaxFaceBytes = 4 * 1024 * 1024;
-    private static readonly int BaseMap = Shader.PropertyToID("_BaseMap"), BaseColor = Shader.PropertyToID("_BaseColor");
 
     // The anomaly's own cues (Sfx/xmas-*.wav in its pack), decoded on first use and dropped by Release.
     private static readonly string[] Cues =
@@ -225,8 +224,8 @@ internal static class ChristmasArt
         if (materials.TryGetValue(name, out Material cached) && cached != null) return cached;
         Shader shader = FirstShader("Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit", "Sprites/Default");
         var material = new Material(shader) { name = "Christmas " + name, color = color };
-        if (material.HasProperty(BaseColor)) material.SetColor(BaseColor, color);
-        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+        if (material.HasProperty(ShaderIds.BaseColor)) material.SetColor(ShaderIds.BaseColor, color);
+        if (material.HasProperty(ShaderIds.Smoothness)) material.SetFloat(ShaderIds.Smoothness, smoothness);
         materials[name] = material;
         return material;
     }
@@ -235,7 +234,7 @@ internal static class ChristmasArt
     {
         if (materials.TryGetValue(name, out Material cached) && cached != null) return cached;
         var material = new Material(source) { name = "Christmas " + name, color = tint };
-        if (material.HasProperty(BaseColor)) material.SetColor(BaseColor, tint);
+        if (material.HasProperty(ShaderIds.BaseColor)) material.SetColor(ShaderIds.BaseColor, tint);
         materials[name] = material;
         return material;
     }
@@ -245,7 +244,7 @@ internal static class ChristmasArt
         if (materials.TryGetValue(name, out Material cached) && cached != null) return cached;
         Shader shader = FirstShader("Universal Render Pipeline/Unlit", "Sprites/Default");
         var material = new Material(shader) { name = "Christmas " + name, color = color };
-        if (material.HasProperty(BaseColor)) material.SetColor(BaseColor, color);
+        if (material.HasProperty(ShaderIds.BaseColor)) material.SetColor(ShaderIds.BaseColor, color);
         materials[name] = material;
         return material;
     }
@@ -256,7 +255,7 @@ internal static class ChristmasArt
         if (materials.TryGetValue(name, out Material cached) && cached != null) return cached;
         Shader shader = FirstShader("Sprites/Default", "Universal Render Pipeline/Unlit");
         var material = new Material(shader) { name = "Christmas " + name, color = color, renderQueue = (int)RenderQueue.Transparent + 10 };
-        if (material.HasProperty(BaseColor)) material.SetColor(BaseColor, color);
+        if (material.HasProperty(ShaderIds.BaseColor)) material.SetColor(ShaderIds.BaseColor, color);
         materials[name] = material;
         return material;
     }
@@ -291,10 +290,10 @@ internal static class ChristmasArt
         Shader shader = FirstShader("Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit", "Sprites/Default");
         var material = new Material(shader) { name = "Christmas " + name };
         Texture2D map = texture != null ? texture : Palette();
-        if (material.HasProperty(BaseMap)) material.SetTexture(BaseMap, map);
+        if (material.HasProperty(ShaderIds.BaseMap)) material.SetTexture(ShaderIds.BaseMap, map);
         material.mainTexture = map;
-        if (material.HasProperty(BaseColor)) material.SetColor(BaseColor, Color.white);
-        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .2f);
+        if (material.HasProperty(ShaderIds.BaseColor)) material.SetColor(ShaderIds.BaseColor, Color.white);
+        if (material.HasProperty(ShaderIds.Smoothness)) material.SetFloat(ShaderIds.Smoothness, .2f);
         materials[key] = material;
         return material;
     }
@@ -304,6 +303,11 @@ internal static class ChristmasArt
     {
         byte[] data = AssetStore.Bytes(logicalName, maxBytes);
         if (data == null) return null;
+        if (AssetStore.TryLoadBsc3(data, logicalName, false, out Texture2D bsc3, TextureWrapMode.Clamp, FilterMode.Trilinear, 2))
+        {
+            made.Add(bsc3);
+            return bsc3;
+        }
         var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true)
             { name = logicalName, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 2 };
         if (!ImageConversion.LoadImage(texture, data, false) || texture.width < 4 || texture.height < 4)

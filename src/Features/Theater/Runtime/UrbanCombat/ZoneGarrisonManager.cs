@@ -143,7 +143,6 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
     private readonly Dictionary<int, VehicleTierCacheEntry> vehicleTierCache = new Dictionary<int, VehicleTierCacheEntry>(512);
     private readonly Dictionary<int, TownZoneInfo> townZones = new Dictionary<int, TownZoneInfo>(32);
     private readonly Dictionary<int, TownZoneInfo> townZonesByKey = new Dictionary<int, TownZoneInfo>(32);
-    private readonly WarSideMap sideMap = new WarSideMap();
     private readonly List<Unit> scratchUnits = new List<Unit>(64);
     private readonly List<Building> clientNestScratch = new List<Building>(RooftopPlacement.MaxBuildings);
     private readonly Dictionary<GameObject, ShellState> shellStates = new Dictionary<GameObject, ShellState>();
@@ -297,7 +296,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         }
         if (WarState.TryGetZone(zoneId, out WarZoneView zv))
         {
-            FactionHQ owner = Instance.ResolveHqForSide(zv.Owner);
+            FactionHQ owner = ResolveHqForSide(zv.Owner);
             if (owner != null)
                 return NestRegistry.IntactCount(GarrisonMarkerInfo.SanitizeZone(zv.Name), owner);
         }
@@ -316,7 +315,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         }
         if (WarState.TryGetZone(zoneId, out WarZoneView zv))
         {
-            FactionHQ owner = Instance.ResolveHqForSide(zv.Owner);
+            FactionHQ owner = ResolveHqForSide(zv.Owner);
             if (owner != null)
             {
                 string zone = GarrisonMarkerInfo.SanitizeZone(zv.Name);
@@ -523,16 +522,7 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         return airbase != null;
     }
 
-    private FactionHQ ResolveHqForSide(byte side)
-    {
-        if (side == 0) return null;
-        var hqs = FactionRegistry.GetAllHQs();
-        if (hqs == null) return null;
-        foreach (FactionHQ hq in hqs)
-            if (hq != null && sideMap.SideOf(hq) == side)
-                return hq;
-        return null;
-    }
+    private static FactionHQ ResolveHqForSide(byte side) => FactionSideMap.FindHqForSide(side);
 
     private bool IsZoneOwnerStillMatching(int key, Airbase airbase, FactionHQ owner)
     {
@@ -810,26 +800,6 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
         if (SuppressionActive)
             floor *= SuppressionMath.FloorRelief(StrikeSuppression.AverageFor(airbase));
         return GarrisonMath.IsZonePinnedAtFloor(floor, airbase.capture.controlBalance);
-    }
-
-    internal static int TierAt(Vector3 position)
-    {
-        if (Instance == null || !ArmorActive) return 0;
-        Instance.RefreshUrbanIndex();
-        if (!Instance.hasUrbanBounds) return 0;
-        if (position.x < Instance.urbanMinX || position.x > Instance.urbanMaxX ||
-            position.z < Instance.urbanMinZ || position.z > Instance.urbanMaxZ)
-        {
-            return 0;
-        }
-        int best = 0;
-        List<UrbanZone> index = Instance.urbanIndex;
-        for (int i = 0; i < index.Count; i++)
-        {
-            Vector3 delta = index[i].Center - position;
-            best = GarrisonMath.BestTierInRange(best, index[i].Tier, delta.x, delta.z, index[i].RadiusSq);
-        }
-        return best;
     }
 
     internal static int TierForVehicle(GroundVehicle gv)
@@ -1317,7 +1287,6 @@ internal sealed class ZoneGarrisonManager : MonoBehaviour, ISceneService
             hasUrbanBounds = false;
             townZones.Clear();
             townZonesByKey.Clear();
-            sideMap.Clear();
             urbanIndexAt = 0f;
             nextLifecycleCheck = 0f;
             nextArmorCacheRefresh = 0f;

@@ -1,4 +1,5 @@
 using System;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,6 +10,7 @@ internal static class MeshReadback
 {
     internal static Mesh ReadableCopy(Mesh source, string use)
     {
+        if (source == null) return null;
         if (source.isReadable) return UnityEngine.Object.Instantiate(source);
         if (!SystemInfo.supportsAsyncGPUReadback || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return null;
         Mesh copy = null;
@@ -21,20 +23,20 @@ internal static class MeshReadback
                 using (GraphicsBuffer buffer = source.GetVertexBuffer(stream))
                 {
                     if ((long)buffer.count * buffer.stride > 64000000) { UnityEngine.Object.Destroy(copy); return null; }
-                    var request = AsyncGPUReadback.Request(buffer);
+                    AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(buffer);
                     request.WaitForCompletion();
                     if (request.hasError) { UnityEngine.Object.Destroy(copy); return null; }
-                    byte[] bytes = request.GetData<byte>().ToArray();
+                    NativeArray<byte> bytes = request.GetData<byte>();
                     copy.SetVertexBufferData(bytes, 0, 0, bytes.Length, stream, MeshUpdateFlags.DontRecalculateBounds);
                 }
             }
             using (GraphicsBuffer buffer = source.GetIndexBuffer())
             {
                 if ((long)buffer.count * buffer.stride > 24000000) { UnityEngine.Object.Destroy(copy); return null; }
-                var request = AsyncGPUReadback.Request(buffer);
+                AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(buffer);
                 request.WaitForCompletion();
                 if (request.hasError) { UnityEngine.Object.Destroy(copy); return null; }
-                byte[] bytes = request.GetData<byte>().ToArray();
+                NativeArray<byte> bytes = request.GetData<byte>();
                 copy.SetIndexBufferParams(buffer.count, source.indexFormat);
                 copy.SetIndexBufferData(bytes, 0, 0, bytes.Length, MeshUpdateFlags.DontRecalculateBounds);
             }
@@ -46,7 +48,8 @@ internal static class MeshReadback
         catch (Exception e)
         {
             if (copy != null) UnityEngine.Object.Destroy(copy);
-            Plugin.Logger?.LogWarning("[Mesh] Readback of " + source.name + " for " + use + ": " + e.Message);
+            if (Plugin.Logger != null)
+                Plugin.Logger.LogWarning("[Mesh] Readback of " + source.name + " for " + use + ": " + e.Message);
             return null;
         }
     }

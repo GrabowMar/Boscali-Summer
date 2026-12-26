@@ -170,7 +170,7 @@ internal sealed partial class AresHost
             for (int i = 0; i < stations.Length; i++)
             {
                 WeaponStation w = unit.weaponStations[i];
-                stations[i] = w == null || w.Cargo ? 0 : Math.Max(0, w.FullAmmo - w.GetAmmoTotal());
+                stations[i] = w == null || w.Cargo ? 0 : System.Math.Max(0, w.FullAmmo - w.GetAmmoTotal());
                 any |= stations[i] > 0;
             }
             if (any) unit.RpcRearm(new RearmEventArgs { Rearmer = unit, Stations = stations });

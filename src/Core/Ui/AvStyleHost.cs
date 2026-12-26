@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
-using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
 public static class AvStyleHost
 {
+    private const int MaxWarnKeys = 128;
+    private static readonly HashSet<string> warnedKeys = new HashSet<string>(StringComparer.Ordinal);
+
     private static string configDir;
     private static Action<string> log;
     private static Action<string> warn;
@@ -29,6 +31,22 @@ public static class AvStyleHost
     private static float customGlassTint = 0.6f;
     private static string customPaletteText;
     private static bool customTextOverridden;
+
+    public static Func<string, string> TextAssetProvider { get; set; }
+    public static Func<string, string> TabCaptionResolver { get; set; }
+
+    public static string TabCaption(string id) =>
+        TabCaptionResolver != null ? TabCaptionResolver(id) : (id ?? string.Empty);
+
+    internal static class ConsoleText
+    {
+        public const string More = "MORE\u2026";
+        public const string Next = "NEXT";
+        public const string None = "NONE";
+        public const string Prev = "PREV";
+        public const string Value0Of0 = "0 OF 0";
+        public static string PageOf(int value1, int pages) => "PAGE " + value1 + " OF " + pages;
+    }
 
     public static AvThemeId Theme { get; private set; } = AvThemeId.Tactical;
     public static int FuiGeneration { get; private set; }
@@ -102,7 +120,20 @@ public static class AvStyleHost
     private static void Warn(string message)
     {
         if (warn != null) warn(message);
-        else log?.Invoke(message);
+        else if (log != null) log(message);
+        else Debug.LogWarning("[AvionicsLib] " + message);
+    }
+
+    internal static void WarnOnce(string key, string message)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        if (warnedKeys.Count >= MaxWarnKeys && !warnedKeys.Contains(key)) return;
+        if (warnedKeys.Add(key)) Warn("[" + key + "] " + message);
+    }
+
+    internal static void WarnOnce(string key, Exception ex)
+    {
+        WarnOnce(key, ex != null ? ex.Message : "unknown error");
     }
 
     public static Color Resolve(AvPaint paint, Color fallback)
@@ -125,7 +156,10 @@ public static class AvStyleHost
         ReadFile(AvThemes.OverrideFile(id)) ?? (id == AvThemeId.Custom ? CustomPalette : PackedPalette(id));
 
     private static string PackedPalette(AvThemeId id) =>
-        id == AvThemeId.Tactical ? AvThemes.TacticalPalette : AssetStore.Text(AvThemes.PaletteResource(id));
+        id == AvThemeId.Tactical ? AvThemes.TacticalPalette : LoadPackedText(AvThemes.PaletteResource(id));
+
+    private static string LoadPackedText(string resource) =>
+        TextAssetProvider != null && !string.IsNullOrEmpty(resource) ? TextAssetProvider(resource) : null;
 
     public static AvPalette PreviewPalette(AvThemeId id)
     {
@@ -163,7 +197,7 @@ public static class AvStyleHost
         try
         {
             string paletteText = PaletteText(id);
-            string baseSheet = ReadFile(AvThemes.BaseOverrideFile) ?? AssetStore.Text(AvThemes.BaseResource);
+            string baseSheet = ReadFile(AvThemes.BaseOverrideFile) ?? LoadPackedText(AvThemes.BaseResource);
             AvStyleSheet parsed = AvStyleSheet.Parse(AvThemes.Compose(paletteText, baseSheet));
             foreach (string e in parsed.Errors) Warn("avionics.fui (" + id + ") " + e);
             if (parsed.RuleCount == 0 && fui != null) { Warn("keeping the previous v2 sheet"); return; }

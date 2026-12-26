@@ -635,7 +635,6 @@ internal sealed class HudBoard : MonoBehaviour, ISceneService
 
     internal void JoinGameBoot(NuclearOption.PhysicalHUD.PhysicalLoadingScreen screen) => boot.Join(screen, options);
 
-    internal void EnterMissileView() => missileView.Enter(missileTracker.Missiles);
     internal void NextMissileView() => missileView.Next(missileTracker.Missiles);
     internal void PrevMissileView() => missileView.Prev(missileTracker.Missiles);
     internal void ExitMissileView() => missileView.Exit();

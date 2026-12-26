@@ -13,7 +13,7 @@ internal static class AutopilotLandInputPatch
     private static bool Prefix(PilotPlayerState __instance, Pilot pilot)
     {
         if (!(ModuleServices.TryGet(out AutopilotLandController land) && land != null &&
-            land.isActiveAndEnabled && land.TakeOver(pilot))) return true;
+            land.TakeOver(pilot))) return true;
         // The skipped step also runs the G model: without it a grey-out stays frozen until the autoland ends.
         if (pilot.category == Pilot.Category.Living && __instance.gloc != null) __instance.gloc.SimulateGLOC(pilot.gForce);
         return false;
@@ -29,7 +29,7 @@ internal static class PlayerAutopilotPatches
     private static void LeverPrefix(Pilot pilot, out (ControlInputs inputs, float throttle, float brake) __state)
     {
         __state = default;
-        if (!ModuleServices.TryGet(out AutopilotLandController land) || land == null || !land.isActiveAndEnabled ||
+        if (!ModuleServices.TryGet(out AutopilotLandController land) || land == null ||
             pilot == null || !land.IsEngagedOn(pilot.aircraft)) return;
         ControlInputs inputs = pilot.aircraft.GetInputs();
         __state = (inputs, inputs.throttle, inputs.brake);
@@ -86,7 +86,7 @@ internal static class FlightAssistReportPatch
         {
             ___aircraft = aircraft;
             return !(ModuleServices.TryGet(out AutopilotLandController controller) && controller != null &&
-                controller.isActiveAndEnabled && controller.IsEngagedOn(aircraft)) ||
+                controller.IsEngagedOn(aircraft)) ||
                 aircraft.flightAssist != enabled;
         }
         catch (Exception e)

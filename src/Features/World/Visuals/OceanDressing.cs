@@ -8,8 +8,7 @@ using BoscaliSummer.Features.World.Runtime;
 
 namespace BoscaliSummer.Features.World.Visuals;
 
-[DefaultExecutionOrder(101)]
-internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffect, ISeaSurfaceSampler
+internal sealed class OceanDressing : ILateTickRunner, ISceneService, IClientEffect, ISeaSurfaceSampler, IDisposable
 {
     internal static float ForcedWind = -1f;
     internal static float ReflectionGain = 1.12f, ScatterGain = 0.72f, GustContrast = 0.50f;
@@ -42,7 +41,9 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         WakeSegId = Shader.PropertyToID("_OceanWakeSeg"), WakeMetaId = Shader.PropertyToID("_OceanWakeMeta"), WakeCountId = Shader.PropertyToID("_OceanWakeCount"),
         StormMetaId = Shader.PropertyToID("_OceanStormMeta"), StormDeepId = Shader.PropertyToID("_OceanStormDeep"), StormCoreId = Shader.PropertyToID("_OceanStormCore"),
         FoamFieldId = Shader.PropertyToID("_OceanFoamField"), FoamFieldTexId = Shader.PropertyToID("_OceanFoamFieldTex"),
-        SkyId = Shader.PropertyToID("_OceanSky"), PaintedId = Shader.PropertyToID("_OceanPainted"), MacroId = Shader.PropertyToID("_macro_basecolor");
+        SkyId = Shader.PropertyToID("_OceanSky"), PaintedId = Shader.PropertyToID("_OceanPainted"), MacroId = Shader.PropertyToID("_macro_basecolor"),
+        RippleNormalId = Shader.PropertyToID("_RippleNormal"), FoamTexId = Shader.PropertyToID("_FoamTex"),
+        StreakTexId = Shader.PropertyToID("_StreakTex"), GustTexId = Shader.PropertyToID("_GustTex");
 
     private static readonly int[] LayerIds =
     {
@@ -181,11 +182,11 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         return Scalar.IsFinite(height) ? height : 0f;
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         ReleaseFx();
         SeaSpray.ReleaseShared();
-        if (foamTexture != null) Destroy(foamTexture);
+        if (foamTexture != null) UnityEngine.Object.Destroy(foamTexture);
         foamTexture = null;
         foamBytes = null;
     }
@@ -212,7 +213,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         state["oceanFoamEnabled"] = EnhancedInteractions && foamTexture != null && foamUploadedVersion >= 0;
     }
 
-    private void LateUpdate()
+    public void LateTick(float dtFrame)
     {
         if (Application.isBatchMode || settings == null) return;
         LevelInfo level = LevelInfo.i;
@@ -272,7 +273,7 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         Texture ripple = null, foam = null, streak = null, gust = null;
         foreach (string name in water.GetTexturePropertyNames())
         {
-            Texture t = water.GetTexture(name);
+            Texture t = water.GetTexture(Shader.PropertyToID(name));
             if (t == null) continue;
             if (t.name == "waves_n") ripple = t;
             else if (t.name == "whitecaps") foam = t;
@@ -284,10 +285,10 @@ internal sealed class OceanDressing : MonoBehaviour, ISceneService, IClientEffec
         vanillaQueue = water.renderQueue;
         water.shader = shader;
         water.renderQueue = vanillaQueue;
-        if (ripple != null) water.SetTexture("_RippleNormal", ripple);
-        if (foam != null) water.SetTexture("_FoamTex", foam);
-        if (streak != null) water.SetTexture("_StreakTex", streak);
-        if (gust != null) water.SetTexture("_GustTex", gust);
+        if (ripple != null) water.SetTexture(RippleNormalId, ripple);
+        if (foam != null) water.SetTexture(FoamTexId, foam);
+        if (streak != null) water.SetTexture(StreakTexId, streak);
+        if (gust != null) water.SetTexture(GustTexId, gust);
         if (foamTexture == null)
         {
             foamBytes = new byte[FoamSize * FoamSize];

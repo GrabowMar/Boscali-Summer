@@ -723,27 +723,29 @@ internal sealed class WeatherVolumeDressing : IClientEffect
         return true;
     }
 
+    private static readonly int ConditionsId = Shader.PropertyToID("_Conditions");
+
     private void ReplaceSkyClouds(LevelInfo level)
     {
         Material current = RenderSettings.skybox;
         if (current != skybox)
         {
             RestoreSkyClouds();
-            if (current == null || !current.HasProperty("_Conditions")) return;
+            if (current == null || !current.HasProperty(ConditionsId)) return;
             skybox = current;
         }
         if (skybox != null)
         {
             nativeSkyClouds = level.conditions;
-            skybox.SetFloat("_Conditions", 0f);
+            skybox.SetFloat(ConditionsId, 0f);
         }
     }
 
     private void RestoreSkyClouds()
     {
-        if (skybox != null && skybox.HasProperty("_Conditions") &&
-            Mathf.Approximately(skybox.GetFloat("_Conditions"), 0f))
-            skybox.SetFloat("_Conditions", nativeSkyClouds);
+        if (skybox != null && skybox.HasProperty(ConditionsId) &&
+            Mathf.Approximately(skybox.GetFloat(ConditionsId), 0f))
+            skybox.SetFloat(ConditionsId, nativeSkyClouds);
         skybox = null;
     }
 

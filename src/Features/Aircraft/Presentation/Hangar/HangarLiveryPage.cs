@@ -4,6 +4,7 @@ using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -21,9 +22,9 @@ internal sealed class HangarLiveryPage : HangarPage
     // Up to three liveries share the whole panel as large pictures.
     private const int Few = 3;
     private const float CardHeight = 156f, LargeHeight = 280f, Caption = 28f;
-    private static readonly int LiveryId = Shader.PropertyToID("_Livery");
-    private static readonly int GlossId = Shader.PropertyToID("_Glossiness");
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int LiveryId = ShaderIds.Livery;
+    private static readonly int GlossId = ShaderIds.Glossiness;
+    private static readonly int ColorId = ShaderIds.Color;
     private static readonly string[] ViewNames = { "3/4 view", "Side", "Top", "Front" };
     private static AvModelPreview.PresetView view;
 

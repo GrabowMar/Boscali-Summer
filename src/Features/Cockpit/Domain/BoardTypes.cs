@@ -168,7 +168,7 @@ internal struct VisorSway
         if (!(dt > MinStep)) return;
         float turned = yawDeg * yawDeg + pitchUpDeg * pitchUpDeg;
         if (dt > MaxStep || !(turned <= CutDegrees * CutDegrees)) { Reset(); return; }
-        float ease = 1f - System.MathF.Exp(-EaseRate * dt), perRate = MaxUnits / (FullRate * dt);
+        float ease = Core.Math.AvEase.DampFactor(EaseRate, dt), perRate = MaxUnits / (FullRate * dt);
         X += (Clamp(-yawDeg * perRate) - X) * ease;
         Y += (Clamp(-pitchUpDeg * perRate) - Y) * ease;
     }

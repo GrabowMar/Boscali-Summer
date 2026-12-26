@@ -39,7 +39,7 @@ internal static class Cb43Weapons
         if (encyclopedia != null)
         {
             encyclopedia.weaponMounts.Remove(cb43SkywellMount);
-            Cb43Template.DropIndex(encyclopedia, cb43SkywellMount);
+            AirframePrefabBank.DropNetworkIndex(encyclopedia, cb43SkywellMount);
         }
         Encyclopedia.WeaponLookup.Remove(cb43SkywellMount.jsonKey);
         if (cb43SkywellMount.info != null) Object.Destroy(cb43SkywellMount.info);

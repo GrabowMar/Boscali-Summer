@@ -20,7 +20,7 @@ internal static class MapControlRects
         for (int i = 0; i < count; i++) if (ReferenceEquals(rects[i], rect)) return;
         if (count >= Capacity)
         {
-            ModLog.WarnOnce("MapControlRects.Overflow",
+            AvStyleHost.WarnOnce("MapControlRects.Overflow",
                 "MapControlRects capacity (" + Capacity + ") exceeded while registering '" + rect.name + "'.");
             return;
         }
@@ -112,7 +112,7 @@ internal static class MapControlRects
             }
             catch (Exception ex)
             {
-                ModLog.WarnOnce("MapControlRects.DragProbe", ex);
+                AvStyleHost.WarnOnce("MapControlRects.DragProbe", ex);
             }
         }
         return false;

@@ -33,9 +33,7 @@ internal static class SpookAudio
                 source.playOnAwake = false;
                 source.spatialBlend = 0f;
             }
-            AudioMixerGroup group = SoundManager.i != null ? SoundManager.i.EffectsMixer : null;
-            if (group == null) return;
-            if (source.outputAudioMixerGroup != group) source.outputAudioMixerGroup = group;
+            if (!AudioKit.Route(source, AudioMixerKind.Effects)) return;
             AudioClip clip = SfxClips.Get(name);
             if (clip == null || !FxVoiceBus.TryOneShot(clip.length)) return;
             source.PlayOneShot(clip, volume);
@@ -127,6 +125,11 @@ internal static class SpookAssets
         attempted = false;
     }
 
+    private static readonly int CharId = Shader.PropertyToID("_Char");
+    private static readonly int LayerId = Shader.PropertyToID("_Layer");
+    private static readonly int IntensityId = Shader.PropertyToID("_Intensity");
+    private static readonly int NoiseScaleId = Shader.PropertyToID("_NoiseScale");
+
     private static Material[] CreateMatterMaterials()
     {
         Shader shader = HellMatter;
@@ -140,10 +143,10 @@ internal static class SpookAssets
                 name = "Hell " + (i == 0 ? "Obsidian" : i == 1 ? "Exposed Ribs" : "Furnace"),
                 enableInstancing = true
             };
-            material.SetColor("_Char", i == 0 ? new Color(.035f, .038f, .045f) : new Color(.095f, .063f, .052f));
-            material.SetFloat("_Layer", i);
-            material.SetFloat("_Intensity", i == 2 ? 2.1f : .18f);
-            material.SetFloat("_NoiseScale", .65f);
+            material.SetColor(CharId, i == 0 ? new Color(.035f, .038f, .045f) : new Color(.095f, .063f, .052f));
+            material.SetFloat(LayerId, i);
+            material.SetFloat(IntensityId, i == 2 ? 2.1f : .18f);
+            material.SetFloat(NoiseScaleId, .65f);
             result[i] = material;
         }
         return result;

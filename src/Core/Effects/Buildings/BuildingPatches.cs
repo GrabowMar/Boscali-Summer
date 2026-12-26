@@ -19,8 +19,8 @@ internal static class BuildingDestructPatch
             if (__instance == null) return;
             bool early = Time.timeSinceLevelLoad <= 10f;
             bool replay = early || (ReplayScope.Hooked && ReplayScope.Depth > 0);
-            if (early && __instance.destroyedPrefab != null && GameRefs.NativeCore.MapBuildingSpawnDestroyedPrefab != null)
-                GameRefs.NativeCore.MapBuildingSpawnDestroyedPrefab.Invoke(__instance, null);
+            if (early && __instance.destroyedPrefab != null)
+                GameRefs.NativeCore.MapBuildingSpawnDestroyedPrefabFn?.Invoke(__instance);
             if (BuildingDamageService.Active != null) __state = BuildingDamageService.Active.BeforeDestruct(__instance, !replay);
         }
         catch (Exception e)

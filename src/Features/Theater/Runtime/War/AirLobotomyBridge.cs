@@ -64,15 +64,6 @@ internal static class AirLobotomyBridge
     internal static bool HasAny => entries.Count > 0;
     internal static int Count => entries.Count;
 
-    internal static int CountByMode(AirWingmanMode mode)
-    {
-        int count = 0;
-        foreach (AirUnitLobotomyEntry entry in entries.Values)
-            if (entry.Mode == mode)
-                count++;
-        return count;
-    }
-
     internal static void SetEntry(PersistentID id, in AirUnitLobotomyEntry entry)
     {
         if (!id.IsValid) return;

@@ -22,6 +22,10 @@ TestResults/
 /tests/*
 !/tests/BoscaliSummer.Tests/
 !/tests/BoscaliSummer.Tests/**
+!/tests/AvionicsLib/
+!/tests/AvionicsLib/**
+/tests/**/bin/
+/tests/**/obj/
 /tools/
 
 # ---------------------------------------------------------------------------------------------
@@ -33,6 +37,9 @@ TestResults/
 !/CHANGELOG.md
 !/CONTRIBUTING.md
 !/AGENTS.md
+!/src/**/AGENTS.md
+!/tests/AvionicsLib/README.md
+!/.agents/skills/**/SKILL.md
 
 # ---------------------------------------------------------------------------------------------
 # Source art and every asset source live in nomodkit (mods/boscalisummer/art, mods/boscalisummer/assets); Blender
@@ -57,7 +64,6 @@ decompiled_src/
 /custom gui.png
 
 # Local coding assistants, instructions and session state
-.agents/
 .codex/
 .codex-remote-attachments/
 .superpowers/
@@ -84,7 +90,6 @@ opencode.jsonc
 AGENTS.override.md
 CLAUDE.md
 GEMINI.md
-llms.txt
 llms-full.txt
 
 # Local tooling state
@@ -113,5 +118,6 @@ desktop.ini
 *.tmp
 *.swp
 __pycache__/
+*.pyc
 
 .env.local

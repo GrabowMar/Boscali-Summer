@@ -75,8 +75,8 @@ internal sealed class NightjarTaxiDisplay
         if (shader != null)
         {
             glass = new Material(shader) { name = "Nightjar taxi glass" };
-            glass.SetTextureScale("_BaseMap", Vector2.one * (4f / 3f));
-            glass.SetTextureOffset("_BaseMap", new Vector2(0f, -1f / 3f));
+            glass.SetTextureScale(ShaderIds.BaseMap, Vector2.one * (4f / 3f));
+            glass.SetTextureOffset(ShaderIds.BaseMap, new Vector2(0f, -1f / 3f));
             glass.SetColor(ShaderIds.BaseColor, Color.black);
             glass.SetFloat(ShaderIds.Cull, (float)CullMode.Off);
             glass.SetFloat(ShaderIds.Smoothness, 0f);

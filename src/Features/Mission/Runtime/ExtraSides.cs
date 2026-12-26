@@ -9,6 +9,106 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
+internal static class CustomFactionKit
+{
+    internal static Faction BuildAsset(
+        string key,
+        string tag,
+        string displayName,
+        Color color,
+        Sprite colorLogo,
+        Sprite grayLogo)
+    {
+        Faction faction = ScriptableObject.CreateInstance<Faction>();
+        faction.hideFlags = HideFlags.DontUnloadUnusedAsset;
+        faction.name = key;
+        faction.factionName = key;
+        faction.factionTag = tag;
+        faction.factionExtendedName = displayName;
+        faction.color = color;
+        faction.selectedColor = Color.Lerp(color, Color.white, 0.3f);
+        faction.factionColorLogo = colorLogo;
+        faction.factionHeaderSprite = colorLogo;
+        faction.factionGrayscaleLogo = grayLogo != null ? grayLogo : colorLogo;
+        faction.convoyGroups = new List<Faction.ConvoyGroup>();
+        return faction;
+    }
+
+    internal static Sprite SolidLogo(Color color)
+    {
+        var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontUnloadUnusedAsset };
+        var pixels = new Color[16];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = color;
+        texture.SetPixels(pixels);
+        texture.Apply();
+        return Sprite.Create(texture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 100f);
+    }
+
+    internal static Transform FindHqParent()
+    {
+        foreach (FactionHQ existing in FactionRegistry.GetAllHQs())
+            if (existing != null && existing.transform.parent != null)
+                return existing.transform.parent;
+        GameObject fallback = GameObject.Find("SceneEssentials/FactionHQ");
+        return fallback != null ? fallback.transform : null;
+    }
+
+    internal static FactionHQ CreateHqObject(
+        string key,
+        Faction faction,
+        bool assignSceneId,
+        bool addRearmController,
+        string logPrefix,
+        ManualLogSource log,
+        out NetworkIdentity identity)
+    {
+        var go = new GameObject("FactionHQ_" + key);
+        Transform parent = FindHqParent();
+        if (parent != null) go.transform.SetParent(parent);
+
+        identity = go.AddComponent<NetworkIdentity>();
+        if (assignSceneId) MissionUnitOps.AssignSceneId(identity);
+
+        FactionHQ hq;
+        try { hq = go.AddComponent<FactionHQ>(); }
+        catch (Exception e)
+        {
+            log?.LogWarning(logPrefix + " " + key + " FactionHQ complained while being added (expected): " + e.Message);
+            hq = go.GetComponent<FactionHQ>();
+        }
+        if (hq == null)
+        {
+            UnityEngine.Object.Destroy(go);
+            identity = null;
+            return null;
+        }
+
+        MissionStatsTracker stats = go.AddComponent<MissionStatsTracker>();
+        hq.faction = faction;
+        hq.missionStatsTracker = stats;
+        stats.hq = hq;
+        if (addRearmController) hq.RearmMissionController = go.AddComponent<RearmMissionController>();
+
+        RegisterFaction(key, faction);
+        return hq;
+    }
+
+    internal static void RegisterFaction(string key, Faction faction)
+    {
+        if (!FactionRegistry.factions.Contains(faction)) FactionRegistry.factions.Add(faction);
+        FactionRegistry.factionLookup[key] = faction;
+    }
+
+    internal static void UnregisterFaction(string key, Faction faction)
+    {
+        if (faction == null) return;
+        FactionRegistry.factions.Remove(faction);
+        if (FactionRegistry.factionLookup.TryGetValue(key, out Faction listed) && listed == faction)
+            FactionRegistry.factionLookup.Remove(key);
+        FactionRegistry.HQLookup.Remove(faction);
+    }
+}
+
 internal sealed class ExtraSide
 {
     internal readonly string Key;
@@ -31,13 +131,7 @@ internal sealed class ExtraSide
 
     internal void Forget()
     {
-        if (Faction != null)
-        {
-            FactionRegistry.factions.Remove(Faction);
-            if (FactionRegistry.factionLookup.TryGetValue(Key, out Faction listed) && listed == Faction)
-                FactionRegistry.factionLookup.Remove(Key);
-            FactionRegistry.HQLookup.Remove(Faction);
-        }
+        CustomFactionKit.UnregisterFaction(Key, Faction);
         Hq = null;
         UnitIds.Clear();
         UnitPids.Clear();
@@ -74,34 +168,13 @@ internal sealed class ExtraSide
         ManualLogSource log = ExtraSides.Log;
         try
         {
-            GameObject parent = null;
-            foreach (FactionHQ existing in FactionRegistry.GetAllHQs())
-                if (existing != null && existing.transform.parent != null) { parent = existing.transform.parent.gameObject; break; }
-            if (parent == null) parent = GameObject.Find("SceneEssentials/FactionHQ");
-            var go = new GameObject("FactionHQ_" + Key);
-            if (parent != null) go.transform.SetParent(parent.transform);
-            go.AddComponent<NetworkIdentity>();
-            FactionHQ hq;
-            try { hq = go.AddComponent<FactionHQ>(); }
-            catch (Exception e)
-            {
-                log?.LogWarning("[Pmc] " + Key + " FactionHQ complained while being added (expected): " + e.Message);
-                hq = go.GetComponent<FactionHQ>();
-            }
+            FactionHQ hq = CustomFactionKit.CreateHqObject(
+                Key, Faction, assignSceneId: false, addRearmController: false, "[Pmc]", log, out _);
             if (hq == null)
             {
-                UnityEngine.Object.Destroy(go);
                 log?.LogError("[Pmc] no FactionHQ could be made for " + Key + ".");
                 return;
             }
-
-            MissionStatsTracker stats = go.AddComponent<MissionStatsTracker>();
-            hq.faction = Faction;
-            hq.missionStatsTracker = stats;
-            stats.hq = hq;
-
-            if (!FactionRegistry.factions.Contains(Faction)) FactionRegistry.factions.Add(Faction);
-            FactionRegistry.factionLookup[Key] = Faction;
             if (MissionManager.CurrentMission != null) MissionManager.CurrentMission.EnsureFactionExists(Faction, out _);
             Hq = hq;
             log?.LogInfo(Key == SideNames.Pmc ? "[Pmc] HQ made." : "[Pmc] " + Key + " HQ made.");
@@ -200,21 +273,8 @@ internal static class ExtraSides
 
     private static Faction Build(string key, string tag, string displayName, Color color)
     {
-        Faction faction = ScriptableObject.CreateInstance<Faction>();
-
-        faction.hideFlags = HideFlags.DontUnloadUnusedAsset;
-        faction.name = key;
-        faction.factionName = key;
-        faction.factionTag = tag;
-        faction.factionExtendedName = displayName;
-        faction.color = color;
-        faction.selectedColor = Color.Lerp(faction.color, Color.white, 0.3f);
-
-        faction.factionColorLogo = Logo(faction.color);
-        faction.factionHeaderSprite = faction.factionColorLogo;
-        faction.factionGrayscaleLogo = Gray(faction.factionColorLogo);
-        faction.convoyGroups = new List<Faction.ConvoyGroup>();
-        return faction;
+        Sprite colorLogo = Logo(color);
+        return CustomFactionKit.BuildAsset(key, tag, displayName, color, colorLogo, Gray(colorLogo));
     }
 
     private static Sprite Logo(Color color)

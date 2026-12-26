@@ -61,7 +61,7 @@ internal static class SpookStore
     }
 }
 
-internal sealed class SpookBosses : MonoBehaviour, ISceneService
+internal sealed class SpookBosses : ITickRunner, ISceneService, System.IDisposable
 {
     private static ManualLogSource log;
 
@@ -96,7 +96,7 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         HellSide.Side.Forget();
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         ResetForScene();
         if (watched != null) watched.Defeated -= OnKaijuDefeated;
@@ -110,7 +110,7 @@ internal sealed class SpookBosses : MonoBehaviour, ISceneService
         SpookStore.Reset();
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (Settings != null && !Settings.Enabled.Value && GameAccess.IsServer() &&
             (Active.HasValue || KaijuBodyOut || FallenAce.HasWreck || GigaflyBoss.HasWreck || ChristmasBoss.HasWreck))

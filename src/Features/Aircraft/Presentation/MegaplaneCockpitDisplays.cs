@@ -90,10 +90,18 @@ internal sealed class MegaplaneBootHost : MonoBehaviour
         reactor = GetComponent<MegaplaneReactor>();
     }
 
+    private bool reactorProbed;
+
+    private void EnsureReactor()
+    {
+        reactorProbed = true;
+        if (reactor == null && aircraft != null) reactor = aircraft.GetComponent<MegaplaneReactor>();
+    }
+
     private void LateUpdate()
     {
         if (sequence == null || aircraft == null || Application.isBatchMode || GameManager.IsHeadless) return;
-        if (reactor == null) reactor = aircraft.GetComponent<MegaplaneReactor>();
+        if (!reactorProbed) EnsureReactor();
 
         float dt = Time.unscaledDeltaTime;
         bool powered = IsPowered();
@@ -418,13 +426,21 @@ internal sealed class MegaplanePilotReadouts : MonoBehaviour
         }
     }
 
+    private bool bootProbed;
+
+    private void EnsureBootHost()
+    {
+        bootProbed = true;
+        if (bootHost == null && aircraft != null) bootHost = aircraft.GetComponent<MegaplaneBootHost>();
+    }
+
     private void LateUpdate()
     {
         if (readouts == null || readouts.Length == 0 || readouts[0] == null ||
             !readouts[0].renderer.enabled || Time.unscaledTime < nextSample) return;
         nextSample = Time.unscaledTime + .12f;
 
-        if (bootHost == null && aircraft != null) bootHost = aircraft.GetComponent<MegaplaneBootHost>();
+        if (!bootProbed) EnsureBootHost();
         bool online = aircraft != null && aircraft.rb != null && !aircraft.disabled &&
                       bridge != null && !bridge.IsDetached() && (reactor == null || reactor.AvailablePower > .04f);
 
@@ -689,6 +705,14 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
         };
     }
 
+    private bool pfdBootProbed;
+
+    private void EnsurePfdBootHost()
+    {
+        pfdBootProbed = true;
+        if (bootHost == null && aircraft != null) bootHost = aircraft.GetComponent<MegaplaneBootHost>();
+    }
+
     private void LateUpdate()
     {
         if (aircraft == null || aircraft.rb == null) return;
@@ -696,7 +720,7 @@ internal sealed partial class MegaplanePrimaryFlightDisplay : MonoBehaviour
         bool inCockpit = cam != null && CameraStateManager.cameraMode == CameraMode.cockpit && cam.followingUnit == aircraft;
         float dt = Time.unscaledDeltaTime;
 
-        if (bootHost == null) bootHost = aircraft.GetComponent<MegaplaneBootHost>();
+        if (!pfdBootProbed) EnsurePfdBootHost();
         BootFrameState boot = bootHost != null ? bootHost.State : default;
         bool hasBoot = bootHost != null;
         float alpha = hasBoot ? (boot.IsDark ? 0f : (boot.Phase == BootPhase.Operational ? 1f : boot.IrisReveal01)) : 1f;
@@ -1149,6 +1173,14 @@ internal sealed class MegaplaneSystemsDisplay : MonoBehaviour
         syn.SetFlowChevron(1, new Vector2(0.54f, 0.54f), new Vector2(0.66f, 0.42f), 0.75f, pal.Info, 2, 6f);
     }
 
+    private bool plantBootProbed;
+
+    private void EnsurePlantBootHost()
+    {
+        plantBootProbed = true;
+        if (bootHost == null && carrier != null) bootHost = carrier.GetComponent<MegaplaneBootHost>();
+    }
+
     private void LateUpdate()
     {
         if (canvas == null || carrier == null) return;
@@ -1157,7 +1189,7 @@ internal sealed class MegaplaneSystemsDisplay : MonoBehaviour
         if (!visible) return;
 
         float dt = Time.unscaledDeltaTime;
-        if (bootHost == null) bootHost = carrier.GetComponent<MegaplaneBootHost>();
+        if (!plantBootProbed) EnsurePlantBootHost();
         if (bootHost != null && bootHost.FaultVersion != lastFaultVersion)
         {
             lastFaultVersion = bootHost.FaultVersion;
@@ -1335,6 +1367,14 @@ internal sealed class MegaplaneCrewDisplays : MonoBehaviour
         }
     }
 
+    private bool crewBootProbed;
+
+    private void EnsureCrewBootHost()
+    {
+        crewBootProbed = true;
+        if (bootHost == null && carrier != null) bootHost = carrier.GetComponent<MegaplaneBootHost>();
+    }
+
     private void LateUpdate()
     {
         if (carrier == null) return;
@@ -1342,7 +1382,7 @@ internal sealed class MegaplaneCrewDisplays : MonoBehaviour
         bool inCockpit = cam != null && CameraStateManager.cameraMode == CameraMode.cockpit && cam.followingUnit == carrier;
         float dt = Time.unscaledDeltaTime;
 
-        if (bootHost == null) bootHost = carrier.GetComponent<MegaplaneBootHost>();
+        if (!crewBootProbed) EnsureCrewBootHost();
         bool hasBoot = bootHost != null;
         BootFrameState boot = hasBoot ? bootHost.State : default;
         float alpha = hasBoot ? (boot.IsDark ? 0f : (boot.Phase == BootPhase.Operational ? 1f : boot.IrisReveal01)) : 1f;

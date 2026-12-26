@@ -1,5 +1,5 @@
 using System;
-using System.Linq;
+using System.Text;
 using BepInEx.Configuration;
 using UnityEngine.SceneManagement;
 using BoscaliSummer.Features.World.Domain;
@@ -10,19 +10,21 @@ using BoscaliSummer.Features.World.Visuals;
 
 namespace BoscaliSummer.Features.World;
 
-internal sealed class WorldModule : FeatureModule
+internal sealed class WorldModule : BoscaliExtension
 {
     private const int MapLayoutVersion = 2;
+
+    private ConfigEntry<string> terrainMode;
 
     public override string Id => "world";
     public override string DisplayName => "Maps, Weather & Sea Structures";
 
     public override ModuleMetadata[] SubSystems => new[]
     {
-        new ModuleMetadata("maps", "Custom maps"),
-        new ModuleMetadata("sea-content", "Sea structure templates"),
-        new ModuleMetadata("sea", "Sea structures"),
-        new ModuleMetadata("weather", "Weather"),
+        Subsystem("maps", "Custom maps"),
+        Subsystem("sea-content", "Sea structure templates"),
+        Subsystem("sea", "Sea structures"),
+        Subsystem("weather", "Weather"),
     };
 
     public override Type[] PatchTypes => new[]
@@ -43,18 +45,15 @@ internal sealed class WorldModule : FeatureModule
         typeof(LandingSpotTakenPatch),
         typeof(LandingPadSpawnPatch),
         typeof(MapTaxiRunwayExitPatch),
-        typeof(MapGridPatch),
         typeof(MapFreeCameraDivePatch),
         typeof(MapTerrainHeightBakePatch),
         typeof(MapScatterLoadPatch),
         typeof(TreeLodPatch),
-        typeof(CaveAutoAimPatch),
-        typeof(CaveHoverPatch), typeof(CaveForestPatch),
+        typeof(CaveForestPatch),
         typeof(CaveBoresightPatch),
         typeof(CaveWindowPatch),
         typeof(HighPadPatch),
         typeof(HighPadHoverPatch),
-        typeof(RoadPathfindPatch),
         typeof(RoadUnderPositionPatch),
         typeof(RoadNetworkBuildPatch),
         typeof(SeaEncyclopediaPatch),
@@ -63,7 +62,6 @@ internal sealed class WorldModule : FeatureModule
         typeof(FathomMissilePatch),
         typeof(FathomWaterPatch),
         typeof(SeaFacilityCategoryPatch),
-        typeof(SeaFacilityLaunchPatch),
         typeof(ClauseNineStopPatch),
         typeof(ClauseNineGoAroundPatch),
         typeof(ClauseNineSpawnPatch),
@@ -76,92 +74,129 @@ internal sealed class WorldModule : FeatureModule
 
     private static string Entry(MapEntry entry) => entry.Manifest.prefabName + ":" + entry.Hash + "." + MapLayoutVersion;
 
-    public override void Install(ModuleContext ctx)
+    private static string BuildCatalogString()
     {
-        // Maps
-        var missions = new MapMissions();
-        MapLoadPatch.BeforeLoad += MapLoaderListPatch.EnsureListed;
-        BoscaliMission.ExtraGroups += missions.Groups;
-        BoscaliMission.Labels += missions.Label;
-        MapLaunchPatch.Resolve = missions.Launch;
-        MapBuilds.Catalog = () => string.Join(",", MapCatalog.All.Select(Entry));
-        MapBuilds.Hosted = () =>
+        var all = MapCatalog.All;
+        if (all == null || all.Count == 0) return "";
+        var sb = new StringBuilder(all.Count * 32);
+        for (int i = 0; i < all.Count; i++)
         {
-            var network = GameAccess.NetworkManagerOrNull;
-            var key = network != null ? network.MapKey : null;
-            MapEntry entry = key.HasValue ? MapCatalog.Find(key.Value.Path) : null;
-            return entry != null ? Entry(entry) : "";
-        };
-        MapBuilds.HasRelief = name => FindReliefEntry(name) != null;
-        MapBuilds.ReliefGrid = name =>
-        {
-            MapEntry entry = FindReliefEntry(name);
-            if (entry == null || entry.Field == null) return null;
-            return (513, entry.Manifest.sizeX, entry.Manifest.sizeY, 0f, entry.Field.BuildRelief513(entry.Manifest.sizeX, entry.Manifest.sizeY));
-        };
-        MapClimate.Current = () => MapCatalog.Loaded()?.Manifest.climate;
-        MapScenery.Configure(ctx.Logger);
-        MapCatalog.Log = ctx.Logger;
-        MapTerrain.BindMode(ctx.Settings("Maps").Entry("Terrain", "auto",
+            if (i > 0) sb.Append(',');
+            sb.Append(Entry(all[i]));
+        }
+        return sb.ToString();
+    }
+
+    protected override void ConfigureSettings(SettingsRegistry settings)
+    {
+        terrainMode = settings.Section("Maps").Entry("Terrain", "auto",
             "How the ground of the mod's maps is drawn: auto (the GPU terrain when this machine runs it), gpu (always; an error " +
             "is logged when it cannot), mesh (the coarse fallback mesh, for bug reports). Collision is the same in every mode.",
-            new AcceptableValueList<string>("auto", "gpu", "mesh")));
+            new AcceptableValueList<string>("auto", "gpu", "mesh"));
+    }
+
+    public override void Install(ModuleContext ctx)
+    {
+        EnsureSettings(ctx.Registry);
+
+        // Maps
+        var missions = new MapMissions();
+        ctx.BindState(
+            () =>
+            {
+                MapLoadPatch.BeforeLoad += MapLoaderListPatch.EnsureListed;
+                BoscaliMission.ExtraGroups += missions.Groups;
+                BoscaliMission.Labels += missions.Label;
+                MapLaunchPatch.Resolve = missions.Launch;
+                MapBuilds.Catalog = BuildCatalogString;
+                MapBuilds.Hosted = () =>
+                {
+                    var network = GameAccess.NetworkManagerOrNull;
+                    var key = network != null ? network.MapKey : null;
+                    MapEntry entry = key.HasValue ? MapCatalog.Find(key.Value.Path) : null;
+                    return entry != null ? Entry(entry) : "";
+                };
+                MapBuilds.HasRelief = name => FindReliefEntry(name) != null;
+                MapBuilds.ReliefGrid = name =>
+                {
+                    MapEntry entry = FindReliefEntry(name);
+                    if (entry == null || entry.Field == null) return null;
+                    return (513, entry.Manifest.sizeX, entry.Manifest.sizeY, 0f, entry.Field.BuildRelief513(entry.Manifest.sizeX, entry.Manifest.sizeY));
+                };
+                MapClimate.Current = () => MapCatalog.Loaded()?.Manifest.climate;
+                MapScenery.Configure(ctx.Logger);
+                MapCatalog.Log = ctx.Logger;
+                MapTerrain.BindMode(terrainMode);
+                SceneManager.sceneLoaded += OnSceneLoaded;
+            },
+            () =>
+            {
+                SceneManager.sceneLoaded -= OnSceneLoaded;
+                MapLoadPatch.BeforeLoad -= MapLoaderListPatch.EnsureListed;
+                BoscaliMission.ExtraGroups -= missions.Groups;
+                BoscaliMission.Labels -= missions.Label;
+                MapLaunchPatch.Resolve = null;
+                MapBuilds.Catalog = MapBuilds.Hosted = () => "";
+                MapBuilds.HasRelief = _ => false;
+                MapBuilds.ReliefGrid = _ => null;
+                MapClimate.Current = () => null;
+                MapTerrain.BindMode(null);
+                MapScenery.Configure(null);
+                MapCatalog.Log = null;
+                MapForestCache.Clear();
+                TreeLod.Clear();
+                MapCatalog.CloseOthers(null);
+                MapKitCatalog.Close();
+                MapBuilder.DestroyHolder();
+            });
 
         // Sea structures
         var seaSettings = new SeaStructureSettings(ctx.Settings("SeaStructures"));
-        SeaStructureService seaService = ctx.AddSceneService<SeaStructureService>(20);
+        SeaStructureService seaService = ctx.AddComponent<SeaStructureService>();
         seaService.Configure(seaSettings);
+        ctx.AddRunner(seaService, TickMask.Frame, NetRole.Any, resetOrder: 20);
         ctx.AddService(seaService);
-        ctx.AddSceneService<ClauseNineAboard>(20);
+        ctx.AddRunner(ctx.AddComponent<ClauseNineAboard>(), TickMask.Frame, NetRole.Any, resetOrder: 20);
 
         // Weather
         var weatherSettings = new WeatherSettings(ctx.Settings("Weather"));
         ctx.AddKey("WEATHER CONSOLE", "Open or close the host weather desk and front radar.", weatherSettings.ConsoleKey);
 
-        WeatherNet weatherNet = ctx.AddComponent<WeatherNet>();
+        var weatherNet = new WeatherNet();
+        weatherNet.BindHub(ctx.Net);
+        ctx.BindPeerAuth(weatherNet.OnPeerAuthenticated);
+        ctx.AddRunner(weatherNet, TickMask.Frame, NetRole.Server, "weather");
+
         WeatherManager weather = ctx.AddSceneService<WeatherManager>(10);
-        weather.Configure(weatherSettings, weatherNet, ctx.Logger, ctx.Net);
+        weather.Configure(weatherSettings, weatherNet, ctx.Logger);
         weather.RegisterClientEffects(ctx);
 
-        OceanDressing ocean = ctx.AddSceneService<OceanDressing>(20);
+        var ocean = new OceanDressing();
         ocean.Configure(weatherSettings, weather, ctx.Logger);
+        ctx.AddRunner(ocean, TickMask.Late, subsystem: "weather", resetOrder: 20);
         ctx.AddClientEffect(ocean);
+        ctx.OnTeardown(ocean.Dispose);
         ctx.AddService(weather);
 
         ctx.AddNetMessage<WeatherSyncMessage>(WeatherNet.Write, WeatherNet.Read, onClient: weatherNet.ReceiveWeatherSync);
         if (!UnityEngine.Application.isBatchMode)
             ctx.AddMfdPage(new WeatherMfdPanel(weatherSettings, weather));
 
-        WeatherState.BindEnvironment(weather.TryGet);
-        WeatherState.BindSampler(weather.TrySampleView);
-        WeatherState.BindCanopyGlass(CanopyGlassView.Resolve);
-        WeatherState.ReducedFlashes = () => weatherSettings.ReducedFlashes.Value;
-
-        SceneManager.sceneLoaded += OnSceneLoaded;
-
-        ctx.OnTeardown(() =>
-        {
-            SceneManager.sceneLoaded -= OnSceneLoaded;
-            WeatherState.ClearBindings();
-            CanopyGlassResolver.ResetForScene();
-            HighAltitudeSky.Clear();
-            WeatherClimate.Local = null;
-            MapLoadPatch.BeforeLoad -= MapLoaderListPatch.EnsureListed;
-            BoscaliMission.ExtraGroups -= missions.Groups;
-            BoscaliMission.Labels -= missions.Label;
-            MapLaunchPatch.Resolve = null;
-            MapBuilds.Catalog = MapBuilds.Hosted = () => "";
-            MapBuilds.HasRelief = _ => false;
-            MapBuilds.ReliefGrid = _ => null;
-            MapClimate.Current = () => null;
-            MapTerrain.BindMode(null);
-            MapScenery.Configure(null);
-            MapCatalog.Log = null;
-            MapForestCache.Clear();
-            TreeLod.Clear();
-            MapCatalog.CloseOthers(null);
-            MapKitCatalog.Close();
-        });
+        ctx.BindState(
+            () =>
+            {
+                WeatherState.BindEnvironment(weather.TryGet);
+                WeatherState.BindSampler(weather.TrySampleView);
+                WeatherState.BindCanopyGlass(CanopyGlassView.Resolve);
+                WeatherState.ReducedFlashes = () => weatherSettings.ReducedFlashes.Value;
+            },
+            () =>
+            {
+                WeatherState.ClearBindings();
+                CanopyGlassResolver.ResetForScene();
+                HighAltitudeSky.Clear();
+                WeatherClimate.Local = null;
+            });
     }
 
     private static MapEntry FindReliefEntry(string mapAssetName)

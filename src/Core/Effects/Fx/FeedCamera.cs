@@ -287,8 +287,8 @@ internal sealed class FeedCamera
             if (manager != null)
             {
                 if (ReferenceEquals(manager.stack, stack)) manager.ResetMainStack();
-                VolumeStack defaultStack = GameRefs.UrpRefs.VolumeManagerDefaultStack != null
-                    ? GameRefs.UrpRefs.VolumeManagerDefaultStack.GetValue(manager) as VolumeStack
+                VolumeStack defaultStack = GameRefs.UrpRefs.VolumeManagerDefaultStackRef != null
+                    ? GameRefs.UrpRefs.VolumeManagerDefaultStackRef(manager)
                     : null;
                 if (!ReferenceEquals(stack, defaultStack)) stack.Dispose();
             }
@@ -355,8 +355,8 @@ internal static class FeedStackRecoveryPatch
             VolumeManager manager = VolumeManager.instance;
             if (manager == null) return;
             VolumeStack replacement = manager.CreateStack();
-            VolumeStack defaultStack = GameRefs.UrpRefs.VolumeManagerDefaultStack != null
-                ? GameRefs.UrpRefs.VolumeManagerDefaultStack.GetValue(manager) as VolumeStack
+            VolumeStack defaultStack = GameRefs.UrpRefs.VolumeManagerDefaultStackRef != null
+                ? GameRefs.UrpRefs.VolumeManagerDefaultStackRef(manager)
                 : null;
             if (ReferenceEquals(manager.stack, stack)) manager.ResetMainStack();
             __instance.volumeStack = replacement;

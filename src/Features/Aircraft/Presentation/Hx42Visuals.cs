@@ -15,7 +15,6 @@ internal static class Hx42Visuals
     internal const string BundleResource = Hx42Domain.BundleName;
     internal const string InternalsBundle = "BoscaliSummer.HX42Lingfeng.internals.bundle";
     private const string PrefabAsset = Hx42Domain.AirframePrefabName;
-    private const string NativeSkinShader = "Shader Graphs/AircraftSkin";
     private const string CoffinDomeShaderName = "Boscali/HX42/CoffinDome";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
 
@@ -23,12 +22,6 @@ internal static class Hx42Visuals
     private static bool loaded;
     private static readonly Dictionary<string, Texture2D> bundleTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Material> bundleMaterials = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly string[] BundleTextureProperties =
-    {
-        "_BaseMap", "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap",
-        "_Basecolor", "_Normal", "_Metallic", "_AO", "_BasecolorDmg", "_NormalDmg", "_Livery",
-    };
 
     internal static bool HasBundlePrefab
     {
@@ -52,10 +45,7 @@ internal static class Hx42Visuals
     internal static Texture2D FindBundleTexture(string name)
     {
         EnsureLoaded();
-        if (string.IsNullOrEmpty(name)) return null;
-        if (bundleTextures.TryGetValue(name, out Texture2D tex) && tex != null) return tex;
-        string stem = name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
-        return bundleTextures.TryGetValue(stem, out tex) && tex != null ? tex : null;
+        return AirframeInternals.FindBundleTexture(bundleTextures, name);
     }
 
     internal static Material FindBundleMaterial(string name)
@@ -63,18 +53,6 @@ internal static class Hx42Visuals
         EnsureLoaded();
         if (string.IsNullOrEmpty(name)) return null;
         return bundleMaterials.TryGetValue(name, out Material mat) ? mat : null;
-    }
-
-    private static void IndexMaterialTextures(Material mat)
-    {
-        if (mat == null) return;
-        for (int i = 0; i < BundleTextureProperties.Length; i++)
-        {
-            string prop = BundleTextureProperties[i];
-            if (!mat.HasTexture(prop)) continue;
-            if (mat.GetTexture(prop) is Texture2D tex && tex != null && !bundleTextures.ContainsKey(tex.name))
-                bundleTextures[tex.name] = tex;
-        }
     }
 
     private static void RebindNonCustomShaders(GameObject root)
@@ -116,7 +94,7 @@ internal static class Hx42Visuals
             {
                 if (r == null || r.sharedMaterials == null) continue;
                 for (int i = 0; i < r.sharedMaterials.Length; i++)
-                    IndexMaterialTextures(r.sharedMaterials[i]);
+                    AirframeInternals.IndexMaterialTextures(r.sharedMaterials[i], bundleTextures);
             }
             if (string.Equals(go.name, PrefabAsset, StringComparison.Ordinal))
                 bodyPrefab = go;
@@ -130,7 +108,7 @@ internal static class Hx42Visuals
         {
             if (mat == null) continue;
             RebindSingleMaterial(mat);
-            IndexMaterialTextures(mat);
+            AirframeInternals.IndexMaterialTextures(mat, bundleTextures);
             if (!bundleMaterials.ContainsKey(mat.name))
                 bundleMaterials[mat.name] = mat;
         }
@@ -187,35 +165,19 @@ internal static class Hx42Visuals
         }
         return nodes;
     }
-
-    internal static Material FindDonorAircraftSkin(Aircraft aircraft)
-    {
-        if (aircraft == null) return null;
-        foreach (Renderer r in aircraft.GetComponentsInChildren<Renderer>(true))
-        {
-            if (r == null) continue;
-            Material[] mats = r.sharedMaterials;
-            if (mats == null) continue;
-            for (int i = 0; i < mats.Length; i++)
-            {
-                Material m = mats[i];
-                if (m != null && m.shader != null && string.Equals(m.shader.name, NativeSkinShader, StringComparison.Ordinal))
-                    return m;
-            }
-        }
-        return null;
-    }
 }
 
 internal static class Hx42Materials
 {
     private const string SkinMatPrefix = "HX42_Skin";
 
-    private static readonly int BaseColorId = ShaderIds.BaseColor;
-    private static readonly int EmissionColorId = ShaderIds.EmissionColor;
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
-    private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
-    internal static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
+    private static readonly (string matName, string texName, string outMatName)[] LiveryVariants =
+    {
+        (null, null, "HX42_Skin_Hanhai"),
+        ("HX42_Skin_PALA", "HX42_Skin_PALA_Basecolor", "HX42_Skin_PALA"),
+        ("HX42_Skin_BDF", "HX42_Skin_BDF_Basecolor", "HX42_Skin_BDF"),
+        ("HX42_Skin_Halyard", "HX42_Skin_Halyard_Basecolor", "HX42_Skin_Halyard"),
+    };
 
     private static Material[] liveryMaterials;
     private static Texture2D[] liveryTextures;
@@ -231,12 +193,7 @@ internal static class Hx42Materials
 
     internal static void Release()
     {
-        if (liveryMaterials != null)
-        {
-            for (int i = 0; i < liveryMaterials.Length; i++)
-                if (liveryMaterials[i] != null) Object.Destroy(liveryMaterials[i]);
-            liveryMaterials = null;
-        }
+        AirframeInternals.DestroyMaterials(ref liveryMaterials);
         liveryTextures = null;
         if (coffinArmorMaterial != null) { Object.Destroy(coffinArmorMaterial); coffinArmorMaterial = null; }
     }
@@ -276,8 +233,7 @@ internal static class Hx42Materials
         Material firstSkinMat = null;
         foreach (Transform t in nodes.Values)
         {
-            if (t == null) continue;
-            if (!t.TryGetComponent(out Renderer r) || r == null) continue;
+            if (t == null || !t.TryGetComponent(out Renderer r) || r == null) continue;
             Material[] mats = r.sharedMaterials;
             for (int i = 0; i < mats.Length; i++)      // the skin is not always the first slot
             {
@@ -290,12 +246,26 @@ internal static class Hx42Materials
 
         if (skinList.Count > 0)
         {
-            EnsureLiveryMaterials(aircraft, firstSkinMat);
+            if (liveryMaterials == null || liveryMaterials[0] == null)
+            {
+                AirframeInternals.BuildLiveryMaterials(
+                    aircraft,
+                    firstSkinMat,
+                    SkinMatPrefix,
+                    Hx42Visuals.InternalsBundle,
+                    Hx42Visuals.FindBundleTexture,
+                    Hx42Visuals.FindBundleMaterial,
+                    LiveryVariants,
+                    out liveryMaterials,
+                    out liveryTextures,
+                    bumpScale: 0.90f,
+                    logTag: "HX42");
+            }
             Material defaultSkin = GetLiveryMaterial(Hx42LiveryKind.HanhaiPearl);
             if (defaultSkin != null)
             {
                 for (int i = 0; i < skinList.Count; i++)
-                    ReplaceMaterialSlot(skinList[i], SkinMatPrefix, defaultSkin);
+                    AirframeInternals.ReplaceMaterialSlot(skinList[i], SkinMatPrefix, defaultSkin);
             }
         }
 
@@ -304,103 +274,6 @@ internal static class Hx42Materials
         AirframeSkin.Wire(aircraft, skinList, skinSlots);
         Hx42LiverySwapper swapper = aircraft.gameObject.AddComponent<Hx42LiverySwapper>();
         swapper.Configure(skinList.ToArray());
-    }
-
-    internal static void ResetSkinScalars(Material mat)
-    {
-        if (mat == null) return;
-        if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
-        if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
-        if (mat.HasProperty(EmissionColorId)) mat.SetColor(EmissionColorId, Color.black);
-        if (mat.HasProperty(GlossinessId)) mat.SetFloat(GlossinessId, 0f);
-        if (mat.HasProperty("_GlossMapScale")) mat.SetFloat("_GlossMapScale", 0f);
-        if (mat.HasProperty("_GlossyReflections")) mat.SetFloat("_GlossyReflections", 0f);
-        if (!mat.HasTexture("_MetallicGlossMap") && mat.HasFloat(ShaderIds.Metallic))
-        {
-            mat.SetFloat(ShaderIds.Metallic, 0f);
-            if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.5f);
-        }
-        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.90f);
-        if (mat.HasProperty("_OcclusionStrength")) mat.SetFloat("_OcclusionStrength", 1f);
-        if (mat.HasProperty("_HitPoints")) mat.SetFloat("_HitPoints", 100f);
-    }
-
-    private static Texture ResolveAuthoredTexture(string texName, Material fallbackMat, string fallbackProp)
-    {
-        Texture2D found = Hx42Visuals.FindBundleTexture(texName);
-        if (found != null) return found;
-        if (fallbackMat != null && fallbackMat.HasProperty(fallbackProp))
-            return fallbackMat.GetTexture(fallbackProp);
-        return null;
-    }
-
-    private static void EnsureLiveryMaterials(Aircraft aircraft, Material bundleSkin)
-    {
-        if (liveryMaterials != null && liveryMaterials[0] != null) return;
-
-        Material donor = Hx42Visuals.FindDonorAircraftSkin(aircraft);
-        Material authoredSkin = Hx42Visuals.FindBundleMaterial("HX42_Skin");
-        if (authoredSkin == null && bundleSkin != null && bundleSkin != donor) authoredSkin = bundleSkin;
-        Material palaMat = Hx42Visuals.FindBundleMaterial("HX42_Skin_PALA");
-        Material bdfMat = Hx42Visuals.FindBundleMaterial("HX42_Skin_BDF");
-        Material halMat = Hx42Visuals.FindBundleMaterial("HX42_Skin_Halyard");
-
-        Texture baseTex = ResolveAuthoredTexture("HX42_Skin_Basecolor", authoredSkin, "_BaseMap");
-        if (baseTex == null) baseTex = ResolveAuthoredTexture("HX42_Skin_Basecolor", authoredSkin, "_Basecolor");
-        Texture normalTex = ResolveAuthoredTexture("HX42_Skin_Normal", authoredSkin, "_BumpMap");
-        Texture metalTex = ResolveAuthoredTexture("HX42_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
-        Texture aoTex = ResolveAuthoredTexture("HX42_Skin_AO", authoredSkin, "_OcclusionMap");
-        Texture scars = AirframeInternals.Map(Hx42Visuals.InternalsBundle, "Damage");
-        Texture dmgNorm = AirframeInternals.Map(Hx42Visuals.InternalsBundle, "NormalDmg");
-
-        if (baseTex == null || normalTex == null || metalTex == null || aoTex == null)
-        {
-            Debug.LogWarning("[HX42] Authored skin texture(s) missing: base=" + (baseTex != null) +
-                             ", normal=" + (normalTex != null) +
-                             ", metal=" + (metalTex != null) +
-                             ", ao=" + (aoTex != null));
-        }
-
-        liveryTextures = new Texture2D[4];
-        liveryTextures[(int)Hx42LiveryKind.HanhaiPearl] = baseTex as Texture2D;
-        Texture2D palaTex = ResolveAuthoredTexture("HX42_Skin_PALA_Basecolor", palaMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Hx42LiveryKind.PalaNight] = palaTex != null ? palaTex : baseTex as Texture2D;
-        Texture2D bdfTex = ResolveAuthoredTexture("HX42_Skin_BDF_Basecolor", bdfMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Hx42LiveryKind.BdfMaritime] = bdfTex != null ? bdfTex : baseTex as Texture2D;
-        Texture2D halTex = ResolveAuthoredTexture("HX42_Skin_Halyard_Basecolor", halMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Hx42LiveryKind.HalyardPrimer] = halTex != null ? halTex : baseTex as Texture2D;
-
-        liveryMaterials = new Material[4];
-        string[] names = { "HX42_Skin_Hanhai", "HX42_Skin_PALA", "HX42_Skin_BDF", "HX42_Skin_Halyard" };
-        Shader fallbackLit = Shader.Find("Universal Render Pipeline/Lit");
-
-        for (int i = 0; i < 4; i++)
-        {
-            Material template = donor != null ? donor : (authoredSkin != null ? authoredSkin : bundleSkin);
-            Material mat = template != null
-                ? new Material(template) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset }
-                : new Material(fallbackLit) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset };
-
-            Texture tex = liveryTextures[i] != null ? liveryTextures[i] : baseTex;
-
-            if (donor != null)
-            {
-                if (tex != null) { mat.SetTexture("_Basecolor", tex); mat.SetTexture("_Livery", tex); }
-                if (normalTex != null) mat.SetTexture("_Normal", normalTex);
-                if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
-                if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
-                if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
-                ResetSkinScalars(mat);
-            }
-            else if (tex != null && mat.HasProperty("_BaseMap"))
-            {
-                mat.SetTexture("_BaseMap", tex);
-                if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
-                if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
-            }
-            liveryMaterials[i] = mat;
-        }
     }
 
     private static void RefitSecondaryMaterials(Dictionary<string, Transform> nodes)
@@ -413,10 +286,10 @@ internal static class Hx42Materials
         {
             var mat = new Material(lit) { name = "HX42_CoffinArmor_Opaque", hideFlags = HideFlags.DontUnloadUnusedAsset };
             var col = new Color(0.032f, 0.042f, 0.058f, 1f);
-            mat.SetColor(BaseColorId, col);
-            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, col);
-            mat.SetFloat("_Metallic", 0.80f);
-            mat.SetFloat(SmoothnessId, 0.86f);
+            mat.SetColor(ShaderIds.BaseColor, col);
+            if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, col);
+            mat.SetFloat(ShaderIds.Metallic, 0.80f);
+            mat.SetFloat(ShaderIds.Smoothness, 0.86f);
             mat.renderQueue = (int)RenderQueue.Geometry;
             coffinArmorMaterial = mat;
         }
@@ -424,112 +297,36 @@ internal static class Hx42Materials
             eodas.TryGetComponent(out Renderer eodasRen) && eodasRen != null)
         {
             // Preserve secondary material slots (e.g. slot 1 HX42_Lights_Emit ruby COFFIN brow glint).
-            ReplaceMaterialSlot(eodasRen, "HX42_CoffinArmor", coffinArmorMaterial);
+            AirframeInternals.ReplaceMaterialSlot(eodasRen, "HX42_CoffinArmor", coffinArmorMaterial);
         }
-    }
-
-    internal static void ReplaceMaterialSlot(Renderer renderer, string prefix, Material replacement)
-    {
-        if (renderer == null || replacement == null) return;
-        Material[] current = renderer.sharedMaterials;
-        if (current == null || current.Length <= 1)
-        {
-            renderer.sharedMaterial = replacement;
-            return;
-        }
-        bool changed = false;
-        var updated = new Material[current.Length];
-        for (int i = 0; i < current.Length; i++)
-        {
-            Material m = current[i];
-            if (m != null && m.name.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                updated[i] = replacement;
-                changed = true;
-            }
-            else
-            {
-                updated[i] = m;
-            }
-        }
-        if (changed) renderer.sharedMaterials = updated;
     }
 }
 
-internal sealed class Hx42LiverySwapper : MonoBehaviour
+internal sealed class Hx42LiverySwapper : AirframeLiverySwapper<Hx42LiveryKind>
 {
     [SerializeField] private Renderer[] skinRenderers;
-    private Aircraft aircraft;
-    private AirframeSkin[] parts;
-    private bool resolved;
-    private LiveryKey lastAppliedKey;
 
-    internal Hx42LiveryKind Current { get; private set; } = Hx42LiveryKind.HanhaiPearl;
+    protected override Hx42LiveryKind InitialKind => Hx42LiveryKind.HanhaiPearl;
     internal string CurrentName => Hx42Materials.LiveryDisplayNames[(int)Current];
 
     internal void Configure(Renderer[] renderers) => skinRenderers = renderers;
 
-    private void Awake()
-    {
-        aircraft = GetComponent<Aircraft>();
-        parts = GetComponentsInChildren<AirframeSkin>(true);
-    }
-
-    private void Start() => SyncFromNetworkKey();
-
-    private void Update() => SyncFromNetworkKey();
-
-    internal void SyncFromNetworkKey()
-    {
-        if (aircraft == null) return;
-        LiveryKey key = aircraft.NetworkLiveryKey;
-        if (resolved && key.Equals(lastAppliedKey)) return;
-        string factionName = aircraft.NetworkHQ != null && aircraft.NetworkHQ.faction != null
-            ? aircraft.NetworkHQ.faction.factionName
-            : null;
-        string liveryName = ResolveSelectedLiveryName(key);
-        if (string.IsNullOrEmpty(factionName) && string.IsNullOrEmpty(liveryName)) return;
-        Apply(Hx42Domain.ResolveLivery(factionName, liveryName));
-    }
-
-    private string ResolveSelectedLiveryName(LiveryKey key)
-    {
-        if (key.Type == LiveryKey.KeyType.AppData) return key.AppDataName;
-        if (key.Type != LiveryKey.KeyType.Builtin || aircraft.definition == null || aircraft.definition.aircraftParameters == null)
-            return null;
-        var list = aircraft.definition.aircraftParameters.liveries;
-        return list != null && key.Index >= 0 && key.Index < list.Count ? list[key.Index].name : null;
-    }
-
     // Public int overload for SimHooks / automation (`Hx42Automation.Setup`).
-    public void Apply(int index)
-    {
-        int clamped = Mathf.Clamp(index, 0, (int)Hx42LiveryKind.HalyardPrimer);
-        Apply((Hx42LiveryKind)clamped);
-    }
+    public void Apply(int index) =>
+        Apply((Hx42LiveryKind)Mathf.Clamp(index, 0, (int)Hx42LiveryKind.HalyardPrimer));
 
-    internal void Apply(Hx42LiveryKind kind)
+    protected override Hx42LiveryKind ResolveKind(string factionName, string liveryName) =>
+        Hx42Domain.ResolveLivery(factionName, liveryName);
+
+    protected override Texture2D ResolveTexture(Hx42LiveryKind kind) =>
+        Hx42Materials.GetLiveryTexture(kind);
+
+    protected override void OnFallbackPaint(Hx42LiveryKind kind)
     {
-        if (aircraft != null)
-        {
-            lastAppliedKey = aircraft.NetworkLiveryKey;
-            if (resolved && Current == kind) return;
-            resolved = true;
-        }
-        Current = kind;
-        Texture2D tex = Hx42Materials.GetLiveryTexture(kind);
         Material shared = Hx42Materials.GetLiveryMaterial(kind);
-        if (tex != null && parts != null && parts.Length > 0)
-        {
-            foreach (AirframeSkin part in parts)
-                if (part != null) part.Paint(tex);
-            return;
-        }
-        if (shared != null && skinRenderers != null)
-        {
-            for (int i = 0; i < skinRenderers.Length; i++)
-                if (skinRenderers[i] != null) Hx42Materials.ReplaceMaterialSlot(skinRenderers[i], "HX42_Skin", shared);
-        }
+        if (shared == null || skinRenderers == null) return;
+        for (int i = 0; i < skinRenderers.Length; i++)
+            if (skinRenderers[i] != null) AirframeInternals.ReplaceMaterialSlot(skinRenderers[i], "HX42_Skin", shared);
     }
 }
 

@@ -163,7 +163,7 @@ internal static class SpaceBundleCache
 }
 
 /// <summary>Lightweight sky satellite visuals, ASAT kill flashes, and sweep pulses without secondary render cameras.</summary>
-internal sealed class SpaceVisuals : MonoBehaviour
+internal sealed class SpaceVisuals : MonoBehaviour, BoscaliSummer.Core.Lifecycle.ISceneService
 {
     private const float DisplayRange = 60000f, ApparentSize = 0.0042f, GlintSize = 0.0022f;
     private const float KillFlashSeconds = 6f, SweepPulseSeconds = 3.5f;
@@ -204,21 +204,6 @@ internal sealed class SpaceVisuals : MonoBehaviour
         if (host.TryGetComponent(out SpaceVisuals existing)) { Active = existing; return existing; }
         Active = host.AddComponent<SpaceVisuals>();
         return Active;
-    }
-
-    /// <summary>Stationary/burning ground nadir point under the side's satellite.</summary>
-    internal static bool ComputeOrbitalGroundPoint(byte side, float gameTime, out float wx, out float wz)
-    {
-        OpsService svc = OpsService.Active;
-        if (svc != null && svc.TryGetSatelliteSnapshot(side, gameTime, out SupportSatSnapshot snap) && snap.Alive)
-        {
-            wx = snap.X;
-            wz = snap.Z;
-            return true;
-        }
-        wx = 0f;
-        wz = 0f;
-        return false;
     }
 
     private static bool ComputeSkyDirection(byte side, float gameTime, GlobalPosition eye, out Vector3 dir, out bool burning, out byte tier)
@@ -270,7 +255,8 @@ internal sealed class SpaceVisuals : MonoBehaviour
         fallbackSatMaterial = null; glintMesh = null;
         if (ReferenceEquals(Active, this)) Active = null;
     }
-    internal void ResetForScene()
+
+    public void ResetForScene()
     {
         for (int i = 0; i < drops.Count; i++) DestroyDrop(drops[i]);
         drops.Clear();

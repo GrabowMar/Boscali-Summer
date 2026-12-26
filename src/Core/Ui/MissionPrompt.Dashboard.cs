@@ -14,7 +14,6 @@ namespace BoscaliSummer.Core.Ui
     internal sealed partial class MissionPrompt
     {
         internal static MissionPrompt Active { get; private set; }
-        internal static bool DashboardOpen => Active != null && Active.window != null;
         internal static bool DashboardVisible => Active != null && Active.window != null && Active.window.Root.gameObject.activeInHierarchy;
         private LeaderboardMenu nativeMenu, parkedMenu;
         private QuitMissionButton nativeQuit;

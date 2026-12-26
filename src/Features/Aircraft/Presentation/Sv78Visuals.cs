@@ -15,19 +15,12 @@ internal static class Sv78Visuals
     internal const string BundleResource = "BoscaliSummer.SV78Shearwater.sv78-shearwater.bundle";
     internal const string InternalsBundle = "BoscaliSummer.SV78Shearwater.internals.bundle";
     private const string PrefabAsset = "BS_SV78Shearwater";
-    private const string NativeSkinShader = "Shader Graphs/AircraftSkin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
 
     private static GameObject bodyPrefab;
     private static bool loaded;
     private static readonly Dictionary<string, Texture2D> bundleTextures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Material> bundleMaterials = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly string[] BundleTextureProperties =
-    {
-        "_BaseMap", "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap",
-        "_Basecolor", "_Normal", "_Metallic", "_AO", "_BasecolorDmg", "_NormalDmg", "_Livery"
-    };
 
     internal static bool HasBundlePrefab
     {
@@ -51,10 +44,7 @@ internal static class Sv78Visuals
     internal static Texture2D FindBundleTexture(string name)
     {
         EnsureLoaded();
-        if (string.IsNullOrEmpty(name)) return null;
-        if (bundleTextures.TryGetValue(name, out Texture2D tex) && tex != null) return tex;
-        string stem = name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
-        return bundleTextures.TryGetValue(stem, out tex) && tex != null ? tex : null;
+        return AirframeInternals.FindBundleTexture(bundleTextures, name);
     }
 
     internal static Material FindBundleMaterial(string name)
@@ -62,18 +52,6 @@ internal static class Sv78Visuals
         EnsureLoaded();
         if (string.IsNullOrEmpty(name)) return null;
         return bundleMaterials.TryGetValue(name, out Material mat) ? mat : null;
-    }
-
-    private static void IndexMaterialTextures(Material mat)
-    {
-        if (mat == null) return;
-        for (int i = 0; i < BundleTextureProperties.Length; i++)
-        {
-            string prop = BundleTextureProperties[i];
-            if (!mat.HasTexture(prop)) continue;
-            if (mat.GetTexture(prop) is Texture2D tex && !bundleTextures.ContainsKey(tex.name))
-                bundleTextures[tex.name] = tex;
-        }
     }
 
     private static void EnsureLoaded()
@@ -94,7 +72,7 @@ internal static class Sv78Visuals
             {
                 if (r == null || r.sharedMaterials == null) continue;
                 for (int i = 0; i < r.sharedMaterials.Length; i++)
-                    IndexMaterialTextures(r.sharedMaterials[i]);
+                    AirframeInternals.IndexMaterialTextures(r.sharedMaterials[i], bundleTextures);
             }
             if (string.Equals(go.name, PrefabAsset, StringComparison.Ordinal)) bodyPrefab = go;
         }
@@ -104,7 +82,7 @@ internal static class Sv78Visuals
         {
             if (mat == null) continue;
             AssetStore.UseGameShader(mat);
-            IndexMaterialTextures(mat);
+            AirframeInternals.IndexMaterialTextures(mat, bundleTextures);
             if (!bundleMaterials.ContainsKey(mat.name)) bundleMaterials[mat.name] = mat;
         }
 
@@ -161,49 +139,19 @@ internal static class Sv78Visuals
         }
         return nodes;
     }
-
-    internal static Material FindDonorMaterialByShader(Aircraft aircraft, string shaderName, bool containsMatch = false, bool allowResources = false)
-    {
-        if (aircraft != null)
-        {
-            foreach (Renderer r in aircraft.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r == null) continue;
-                Material[] mats = r.sharedMaterials;
-                if (mats == null) continue;
-                for (int i = 0; i < mats.Length; i++)
-                    if (MatchesShader(mats[i], shaderName, containsMatch)) return mats[i];
-            }
-        }
-        if (allowResources)
-        {
-            foreach (Material m in Resources.FindObjectsOfTypeAll<Material>())
-                if (MatchesShader(m, shaderName, containsMatch)) return m;
-        }
-        return null;
-    }
-
-    private static bool MatchesShader(Material m, string shaderName, bool containsMatch)
-    {
-        if (m == null || m.shader == null || string.IsNullOrEmpty(m.shader.name)) return false;
-        return containsMatch
-            ? m.shader.name.IndexOf(shaderName, StringComparison.OrdinalIgnoreCase) >= 0
-            : string.Equals(m.shader.name, shaderName, StringComparison.Ordinal);
-    }
-
-    internal static Material FindDonorAircraftSkin(Aircraft aircraft) =>
-        FindDonorMaterialByShader(aircraft, NativeSkinShader);
 }
 
 internal static class Sv78Materials
 {
     private const string SkinMatPrefix = "SV78_Skin";
 
-    private static readonly int BaseColorId = ShaderIds.BaseColor;
-    private static readonly int EmissionColorId = ShaderIds.EmissionColor;
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
-    private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
-    internal static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
+    private static readonly (string matName, string texName, string outMatName)[] LiveryVariants =
+    {
+        (null, null, "SV78_Skin_Columbian"),
+        ("SV78_Skin_BDF", "SV78_Skin_BDF_Basecolor", "SV78_Skin_BDF"),
+        ("SV78_Skin_PALA", "SV78_Skin_PALA_Basecolor", "SV78_Skin_PALA"),
+        ("SV78_Skin_Halyard", "SV78_Skin_Halyard_Basecolor", "SV78_Skin_Halyard"),
+    };
 
     private static Material[] liveryMaterials;
     private static Texture2D[] liveryTextures;
@@ -212,12 +160,7 @@ internal static class Sv78Materials
 
     internal static void Release()
     {
-        if (liveryMaterials != null)
-        {
-            for (int i = 0; i < liveryMaterials.Length; i++)
-                if (liveryMaterials[i] != null) Object.Destroy(liveryMaterials[i]);
-            liveryMaterials = null;
-        }
+        AirframeInternals.DestroyMaterials(ref liveryMaterials);
         liveryTextures = null;
         if (fssArmorMaterial != null) { Object.Destroy(fssArmorMaterial); fssArmorMaterial = null; }
         if (hoistCableMaterial != null) { Object.Destroy(hoistCableMaterial); hoistCableMaterial = null; }
@@ -229,9 +172,9 @@ internal static class Sv78Materials
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) return null;
         var mat = new Material(shader) { name = "SV78_HoistCable" };
-        mat.SetColor(BaseColorId, new Color(0.24f, 0.26f, 0.28f, 1f));
+        mat.SetColor(ShaderIds.BaseColor, new Color(0.24f, 0.26f, 0.28f, 1f));
         mat.SetFloat(ShaderIds.Metallic, 0.78f);
-        mat.SetFloat(SmoothnessId, 0.55f);
+        mat.SetFloat(ShaderIds.Smoothness, 0.55f);
         hoistCableMaterial = mat;
         return hoistCableMaterial;
     }
@@ -250,13 +193,6 @@ internal static class Sv78Materials
         return liveryTextures != null && idx >= 0 && idx < liveryTextures.Length ? liveryTextures[idx] : null;
     }
 
-    internal static void ReplaceSlot(Renderer r, int slot, Material mat)
-    {
-        Material[] mats = r.sharedMaterials;
-        mats[slot] = mat;
-        r.sharedMaterials = mats;
-    }
-
     internal static void Refit(Aircraft aircraft, Dictionary<string, Transform> nodes)
     {
         var skinList = new List<Renderer>();
@@ -264,8 +200,7 @@ internal static class Sv78Materials
         var skinSet = new HashSet<Renderer>();
         foreach (Transform t in nodes.Values)
         {
-            if (t == null) continue;
-            if (!t.TryGetComponent(out Renderer r) || r == null) continue;
+            if (t == null || !t.TryGetComponent(out Renderer r) || r == null) continue;
             int slot = Array.FindIndex(r.sharedMaterials, m => m != null && m.name.StartsWith(SkinMatPrefix, StringComparison.Ordinal));
             if (slot < 0 || !skinSet.Add(r)) continue;
             skinList.Add(r);
@@ -274,12 +209,29 @@ internal static class Sv78Materials
 
         if (skinList.Count > 0)
         {
-            EnsureLiveryMaterials(aircraft, skinList[0].sharedMaterials[skinSlots[0]]);
+            if (liveryMaterials == null || liveryMaterials[0] == null)
+            {
+                AirframeInternals.BuildLiveryMaterials(
+                    aircraft,
+                    skinList[0].sharedMaterials[skinSlots[0]],
+                    SkinMatPrefix,
+                    Sv78Visuals.InternalsBundle,
+                    Sv78Visuals.FindBundleTexture,
+                    Sv78Visuals.FindBundleMaterial,
+                    LiveryVariants,
+                    out liveryMaterials,
+                    out liveryTextures,
+                    logTag: "SV78");
+            }
             Material defaultSkin = GetLiveryMaterial(Sv78LiveryKind.Columbian);
             if (defaultSkin != null)
             {
                 for (int i = 0; i < skinList.Count; i++)
-                    ReplaceSlot(skinList[i], skinSlots[i], defaultSkin);
+                {
+                    Material[] mats = skinList[i].sharedMaterials;
+                    mats[skinSlots[i]] = defaultSkin;
+                    skinList[i].sharedMaterials = mats;
+                }
             }
         }
 
@@ -287,102 +239,6 @@ internal static class Sv78Materials
 
         AirframeSkin.Wire(aircraft, skinList, skinSlots);
         aircraft.gameObject.AddComponent<Sv78LiverySwapper>();
-    }
-
-    private static Texture ResolveAuthoredTexture(string texName, Material fallbackMat, string fallbackProp)
-    {
-        Texture2D found = Sv78Visuals.FindBundleTexture(texName);
-        if (found != null) return found;
-        if (fallbackMat != null && fallbackMat.HasProperty(fallbackProp))
-            return fallbackMat.GetTexture(fallbackProp);
-        return null;
-    }
-
-    internal static void ResetSkinScalars(Material mat)
-    {
-        if (mat == null) return;
-        if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
-        if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
-        if (mat.HasProperty(EmissionColorId)) mat.SetColor(EmissionColorId, Color.black);
-        if (mat.HasProperty(GlossinessId)) mat.SetFloat(GlossinessId, 0f);
-        if (mat.HasProperty("_GlossMapScale")) mat.SetFloat("_GlossMapScale", 0f);
-        if (mat.HasProperty("_GlossyReflections")) mat.SetFloat("_GlossyReflections", 0f);
-        // AircraftSkin uses a texture called _Metallic; URP Lit uses a scalar
-        // and a separate gloss map. Preserve the authored map multipliers.
-        if (!mat.HasTexture("_MetallicGlossMap") && mat.HasFloat(ShaderIds.Metallic))
-        {
-            mat.SetFloat(ShaderIds.Metallic, 0f);
-            if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.5f);
-        }
-        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1f);
-        if (mat.HasProperty("_OcclusionStrength")) mat.SetFloat("_OcclusionStrength", 1f);
-        if (mat.HasProperty("_HitPoints")) mat.SetFloat("_HitPoints", 100f);
-    }
-
-    private static void EnsureLiveryMaterials(Aircraft aircraft, Material bundleSkin)
-    {
-        if (liveryMaterials != null && liveryMaterials[0] != null) return;
-
-        Material donor = Sv78Visuals.FindDonorAircraftSkin(aircraft);
-        Material authoredSkin = Sv78Visuals.FindBundleMaterial("SV78_Skin");
-        if (authoredSkin == null && bundleSkin != null && bundleSkin != donor) authoredSkin = bundleSkin;
-        Material bdfMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_BDF");
-        Material palaMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_PALA");
-        Material halMat = Sv78Visuals.FindBundleMaterial("SV78_Skin_Halyard");
-
-        Texture baseTex = ResolveAuthoredTexture("SV78_Skin_Basecolor", authoredSkin, "_BaseMap");
-        if (baseTex == null) baseTex = ResolveAuthoredTexture("SV78_Skin_Basecolor", authoredSkin, "_Basecolor");
-        Texture normalTex = ResolveAuthoredTexture("SV78_Skin_Normal", authoredSkin, "_BumpMap");
-        Texture metalTex = ResolveAuthoredTexture("SV78_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
-        Texture aoTex = ResolveAuthoredTexture("SV78_Skin_AO", authoredSkin, "_OcclusionMap");
-        Texture scars = AirframeInternals.Map(Sv78Visuals.InternalsBundle, "Damage");
-        Texture dmgNorm = AirframeInternals.Map(Sv78Visuals.InternalsBundle, "NormalDmg");
-
-        if (baseTex == null || normalTex == null || metalTex == null || aoTex == null)
-        {
-            Debug.LogWarning("[SV78] Authored skin texture(s) missing: base=" + (baseTex != null) +
-                             ", normal=" + (normalTex != null) +
-                             ", metal=" + (metalTex != null) +
-                             ", ao=" + (aoTex != null));
-        }
-
-        liveryTextures = new Texture2D[4];
-        liveryTextures[(int)Sv78LiveryKind.Columbian] = baseTex as Texture2D;
-        Texture2D bdfTex = ResolveAuthoredTexture("SV78_Skin_BDF_Basecolor", bdfMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Sv78LiveryKind.Bdf] = bdfTex != null ? bdfTex : baseTex as Texture2D;
-        Texture2D palaTex = ResolveAuthoredTexture("SV78_Skin_PALA_Basecolor", palaMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Sv78LiveryKind.Pala] = palaTex != null ? palaTex : baseTex as Texture2D;
-        Texture2D halTex = ResolveAuthoredTexture("SV78_Skin_Halyard_Basecolor", halMat, "_BaseMap") as Texture2D;
-        liveryTextures[(int)Sv78LiveryKind.Halyard] = halTex != null ? halTex : baseTex as Texture2D;
-
-        liveryMaterials = new Material[4];
-        string[] names = { "SV78_Skin_Columbian", "SV78_Skin_BDF", "SV78_Skin_PALA", "SV78_Skin_Halyard" };
-        for (int i = 0; i < 4; i++)
-        {
-            Material template = donor != null ? donor : (authoredSkin != null ? authoredSkin : bundleSkin);
-            Material mat = template != null
-                ? new Material(template) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset }
-                : new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = names[i], hideFlags = HideFlags.DontUnloadUnusedAsset };
-
-            Texture tex = liveryTextures[i] != null ? liveryTextures[i] : baseTex;
-            if (donor != null)
-            {
-                if (tex != null) { mat.SetTexture("_Basecolor", tex); mat.SetTexture("_Livery", tex); }
-                if (normalTex != null) mat.SetTexture("_Normal", normalTex);
-                if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
-                if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
-                if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
-                ResetSkinScalars(mat);
-            }
-            else if (tex != null && mat.HasProperty("_BaseMap"))
-            {
-                mat.SetTexture("_BaseMap", tex);
-                if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
-                if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
-            }
-            liveryMaterials[i] = mat;
-        }
     }
 
     private static void RefitSecondaryMaterials(Dictionary<string, Transform> nodes)
@@ -395,16 +251,14 @@ internal static class Sv78Materials
         {
             var mat = new Material(lit) { name = "SV78_FSS_Armor", hideFlags = HideFlags.DontUnloadUnusedAsset };
             var col = new Color(0.045f, 0.058f, 0.078f, 1f);
-            mat.SetColor(BaseColorId, col);
-            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, col);
-            mat.SetFloat("_Metallic", 0.78f);
-            mat.SetFloat(SmoothnessId, 0.84f);
+            mat.SetColor(ShaderIds.BaseColor, col);
+            if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, col);
+            mat.SetFloat(ShaderIds.Metallic, 0.78f);
+            mat.SetFloat(ShaderIds.Smoothness, 0.84f);
             fssArmorMaterial = mat;
         }
         if (fssArmorMaterial != null)
         {
-            // Canopy itself stays on seamless livery-matched SV78_Skin (covered windowless composite hull!)
-            // while flush EODAS/XVS optical apertures & DAIRCM laser heads receive dark sapphire FSS-RAM optics.
             Assign(nodes, "Canopy_Frame", fssArmorMaterial);
             Assign(nodes, "BS_SV78_CabinWindows_L", fssArmorMaterial);
             Assign(nodes, "BS_SV78_CabinWindows_R", fssArmorMaterial);
@@ -412,8 +266,6 @@ internal static class Sv78Materials
             Assign(nodes, "BS_SV78_DAIRCM_Bot", fssArmorMaterial);
             Assign(nodes, "BS_SV78_DAS_Ports", fssArmorMaterial);
         }
-
-        // Keep the bundled XVS shader. Sv78XvsBootSequence controls transmission per aircraft.
 
         // 3) Legacy plume marker renderers stay disabled; AircraftThrustFx (StealthProprotor) owns slot plumes & wash rings.
         if (nodes.TryGetValue("BS_SV78_JetPlume_L", out Transform plumeL) && plumeL != null &&
@@ -437,61 +289,11 @@ internal static class Sv78Materials
     }
 }
 
-internal sealed class Sv78LiverySwapper : MonoBehaviour
+internal sealed class Sv78LiverySwapper : AirframeLiverySwapper<Sv78LiveryKind>
 {
-    private Aircraft aircraft;
-    private AirframeSkin[] parts;
-    private bool resolved;
-    private LiveryKey lastAppliedKey;
-
-    internal Sv78LiveryKind Current { get; private set; } = Sv78LiveryKind.Columbian;
-
-    private void Awake()
-    {
-        aircraft = GetComponent<Aircraft>();
-        parts = GetComponentsInChildren<AirframeSkin>(true);
-    }
-
-    private void Start() => SyncFromNetworkKey();
-
-    // Several paint schemes share the donor's asset reference. A new key may arrive
-    // without another native texture load, or trigger one callback for every part.
-    private void Update() => SyncFromNetworkKey();
-
-    internal void SyncFromNetworkKey()
-    {
-        if (aircraft == null) return;
-        LiveryKey key = aircraft.NetworkLiveryKey;
-        if (resolved && key.Equals(lastAppliedKey)) return;
-        string factionName = aircraft.NetworkHQ != null && aircraft.NetworkHQ.faction != null ? aircraft.NetworkHQ.faction.factionName : null;
-        string liveryName = ResolveSelectedLiveryName(key);
-        if (string.IsNullOrEmpty(factionName) && string.IsNullOrEmpty(liveryName)) return;
-        Apply(Sv78LinkageMath.ResolveLivery(factionName, liveryName));
-    }
-
-    private string ResolveSelectedLiveryName(LiveryKey key)
-    {
-        if (key.Type == LiveryKey.KeyType.AppData) return key.AppDataName;
-        if (key.Type != LiveryKey.KeyType.Builtin || aircraft.definition == null || aircraft.definition.aircraftParameters == null) return null;
-        var list = aircraft.definition.aircraftParameters.liveries;
-        return list != null && key.Index >= 0 && key.Index < list.Count ? list[key.Index].name : null;
-    }
-
-    internal void Apply(Sv78LiveryKind kind)
-    {
-        // Explicit paint snapshots remain authoritative until the native key actually changes.
-        if (aircraft != null)
-        {
-            lastAppliedKey = aircraft.NetworkLiveryKey;
-            if (resolved && Current == kind) return;
-            resolved = true;
-        }
-        Current = kind;
-        Texture2D tex = Sv78Materials.GetLiveryTexture(kind);
-        if (tex == null) return;
-        foreach (AirframeSkin part in parts)
-            if (part != null) part.Paint(tex);
-    }
+    protected override Sv78LiveryKind InitialKind => Sv78LiveryKind.Columbian;
+    protected override Sv78LiveryKind ResolveKind(string factionName, string liveryName) => Sv78LinkageMath.ResolveLivery(factionName, liveryName);
+    protected override Texture2D ResolveTexture(Sv78LiveryKind kind) => Sv78Materials.GetLiveryTexture(kind);
 }
 
 [DefaultExecutionOrder(-50)]

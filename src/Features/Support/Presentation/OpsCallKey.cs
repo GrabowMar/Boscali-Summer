@@ -51,7 +51,7 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
 
     private void OnDestroy() => SupportFrontState.Perks.Unbind();
 
-    private void Update()
+    internal void TickInput()
     {
         KeyCode code = key != null ? key.Value : KeyCode.None;
         if (code == KeyCode.None) return;

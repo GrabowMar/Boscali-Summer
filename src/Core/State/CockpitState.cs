@@ -258,5 +258,6 @@ internal static class CockpitState
         Kneeboard.Unbind();
         Markpoint.Unbind();
         Lighting.Unbind();
+        RadioAftermath.Reset();
     }
 }

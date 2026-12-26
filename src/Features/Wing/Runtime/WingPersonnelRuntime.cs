@@ -1626,7 +1626,7 @@ internal static class WingTakeover
             Aircraft aircraft = member.Aircraft;
             card.Key.text = (i + 1).ToString();
             card.Callsign.text = Callsign(member);
-            card.Type.text = AvTheme.Truncate(TypeName(member), 22);
+            card.Type.text = BoscaliSummer.Core.Util.TextClean.Clip(TypeName(member), 22);
             float fuelLevel = aircraft != null ? aircraft.GetFuelLevel() : 0f;
             int stores = aircraft != null ? Mathf.RoundToInt(WingService.AmmoFraction(aircraft) * 100f) : 0;
             float range = aircraft != null ? Mathf.Sqrt(FastMath.SquareDistance(aircraft.GlobalPosition(), lossPosition)) : 0f;

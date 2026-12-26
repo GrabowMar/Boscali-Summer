@@ -18,8 +18,7 @@ namespace BoscaliSummer.Features.Wing.Runtime.UnitControl;
 /// <see cref="TurretWeaponController"/>, <see cref="HomeAircraftHoldController"/>, <see cref="KillCreditTracker"/>,
 /// <see cref="UnitControlNet"/>, and drives <see cref="UnitControlPresenter"/> (including the GTA VI aerial transition).
 /// </summary>
-[DefaultExecutionOrder(-50)]
-internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitControlState.IHandler
+internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRunner, BoscaliSummer.Core.Lifecycle.IFixedTickRunner, ISceneService, UnitControlState.IHandler
 {
     public static UnitControlService Instance { get; private set; }
 
@@ -148,11 +147,6 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         UnitControlPresenter p = UnitControlPresenter.Instance;
         if (p != null) p.ResetForScene();
         UnitControlState.ResetForScene();
-    }
-
-    private void OnDestroy()
-    {
-        if (ReferenceEquals(Instance, this)) Teardown();
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -651,7 +645,7 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
     // Unity Update / FixedUpdate loops (zero LINQ, zero Find*, zero hot allocs)
     // ──────────────────────────────────────────────────────────────────────────
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (OnFoot.Active && settings != null)
             OnFoot.Tick(this, !IsTypingOrMenuBlocked() && !DynamicMap.mapMaximized, settings.OnFootUseKey.Value, settings.ReleaseControlKey.Value);
@@ -725,12 +719,12 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         PushHudSnapshot(now);
     }
 
-    private void FixedUpdate()
+    public void FixedTick(float fixedDt)
     {
         if (!Available) return;
 
         float now = Time.timeSinceLevelLoad;
-        float dt = Time.fixedDeltaTime;
+        float dt = fixedDt;
         bool lead = settings == null || settings.BallisticLeadAssist.Value;
         bool pd = AutonomousPointDefenseEnabled;
 
@@ -1899,13 +1893,21 @@ internal sealed class UnitControlService : MonoBehaviour, ISceneService, UnitCon
         }
         else if (kind == UnitControlKind.GroundVehicle && unit is GroundVehicle gv)
         {
-            float onRoad = GameRefs.GroundRefs.VehicleTopSpeedOnroad != null &&
-                           GameRefs.GroundRefs.VehicleTopSpeedOnroad.GetValue(gv) is float spd ? spd : 65f;
+            float onRoad = GameRefs.GroundPathingRefs.GroundVehicleTopSpeedOnroadRef != null
+                ? GameRefs.GroundPathingRefs.GroundVehicleTopSpeedOnroadRef(gv)
+                : 65f;
             snap.MaxSpeedMps = onRoad * GroundDriveMath.KmhToMps;
             snap.IsDeployed = gv.NetworknetworkStationary;
-            Array deployables = GameRefs.GroundRefs.VehicleDeployableParts != null
-                ? GameRefs.GroundRefs.VehicleDeployableParts.GetValue(gv) as Array : null;
-            snap.CanDeploy = deployables != null && deployables.Length > 0;
+            if (Ground.TryGetSession(gv.persistentID.Id, out GroundVehicleDriver.Session gvSession))
+            {
+                snap.CanDeploy = gvSession.HasDeployableParts;
+            }
+            else
+            {
+                Array deployables = GameRefs.GroundRefs.VehicleDeployablePartsGetter != null
+                    ? GameRefs.GroundRefs.VehicleDeployablePartsGetter(gv) : null;
+                snap.CanDeploy = deployables != null && deployables.Length > 0;
+            }
         }
         else if (kind == UnitControlKind.Emplacement)
         {

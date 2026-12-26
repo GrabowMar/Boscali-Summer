@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Game;
 using BoscaliSummer.Features.Airframes.Domain;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -85,7 +86,7 @@ internal static class Vx77Visuals
     // The game's own skin shader shows bullet damage and takes the paint as its livery map.
     internal static void Paint(Aircraft aircraft, AircraftParameters parameters, Dictionary<string, Transform> nodes)
     {
-        Material stock = Cb43Visuals.FindDonorAircraftSkin(aircraft);
+        Material stock = AirframeInternals.FindDonorAircraftSkin(aircraft);
         if (stock == null) throw new InvalidOperationException("VX-77 found no aircraft skin on the donor.");
 
         var skins = new List<Renderer>(64);
@@ -102,26 +103,26 @@ internal static class Vx77Visuals
                     skins.Add(r);
                     slots.Add((byte)i);
                 }
-                else Cb43Visuals.EnsureNonSkinPbrKeywords(all[i]);
+                else AirframeInternals.EnsureNonSkinPbrKeywords(all[i]);
             }
         }
 
         // The bundle lists its materials, not their textures: the paint comes off the two skins the author tool made.
         Material art = materials[SkinName], night = materials[SkinName + "_PALA"];
-        Texture normal = art.GetTexture(ShaderIds.BumpMap), metal = art.GetTexture("_MetallicGlossMap"), occlusion = art.GetTexture("_OcclusionMap");
+        Texture normal = art.GetTexture(ShaderIds.BumpMap), metal = art.GetTexture(ShaderIds.MetallicGlossMap), occlusion = art.GetTexture(ShaderIds.OcclusionMap);
         Texture2D scars = AirframeInternals.Map(Vx77Domain.InternalsBundleName, "Damage");
         Texture2D dents = AirframeInternals.Map(Vx77Domain.InternalsBundleName, "NormalDmg");
         paintSheets = new[] { (Texture2D)art.GetTexture(ShaderIds.BaseMap), (Texture2D)night.GetTexture(ShaderIds.BaseMap) };
         var paint = new Material(stock) { name = SkinName, hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
-        Cb43Visuals.ResetSkinScalars(paint);
-        paint.SetTexture("_Basecolor", paintSheets[0]);
+        AirframeInternals.ResetSkinScalars(paint);
+        paint.SetTexture(ShaderIds.Basecolor, paintSheets[0]);
         paint.SetTexture(ShaderIds.Livery, paintSheets[0]);
-        paint.SetTexture("_Normal", normal);
-        paint.SetTexture("_Metallic", metal);
-        paint.SetTexture("_AO", occlusion);
-        if (scars != null) paint.SetTexture("_BasecolorDmg", scars);
-        if (dents != null) paint.SetTexture("_NormalDmg", dents);
+        paint.SetTexture(ShaderIds.Normal, normal);
+        paint.SetTexture(ShaderIds.Metallic, metal);
+        paint.SetTexture(ShaderIds.AO, occlusion);
+        if (scars != null) paint.SetTexture(ShaderIds.BasecolorDmg, scars);
+        if (dents != null) paint.SetTexture(ShaderIds.NormalDmg, dents);
         for (int i = 0; i < skins.Count; i++)
         {
             Material[] all = skins[i].sharedMaterials;
@@ -132,29 +133,25 @@ internal static class Vx77Visuals
         aircraft.gameObject.AddComponent<Vx77LiverySwapper>();
 
         // The hangar needs a stock livery behind each name; the swapper paints over what it loads.
-        AssetReferenceLiveryData any = parameters.liveries[0].assetReference;
-        Faction[] factions = Resources.FindObjectsOfTypeAll<Faction>();
-        parameters.liveries = new List<AircraftParameters.Livery>(LiveryNames.Length);
-        for (int i = 0; i < LiveryNames.Length; i++)
-        {
-            Faction own = Array.Find(factions, f => f != null && LiveryIndex(f.factionName) == i);
-            parameters.liveries.Add(new AircraftParameters.Livery { name = LiveryNames[i], faction = own, assetReference = any });
-        }
+        parameters.liveries = FactionCatalog.BuildLiveries(
+            parameters,
+            (LiveryNames[0], FactionCatalog.Bdf),
+            (LiveryNames[1], FactionCatalog.Pala));
     }
 
-    private static int LiveryIndex(string faction) =>
-        string.IsNullOrEmpty(faction) ? -1
-        : faction.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 || faction.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0 ? 1
-        : faction.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 || faction.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0 ? 0
-        : -1;
-
-    internal static Texture2D Sheet(string liveryName, string faction)
+    internal static int ResolveLiveryIndex(string faction, string liveryName)
     {
-        if (paintSheets == null) return null;
         int i = liveryName == null ? -1 : Array.IndexOf(LiveryNames, liveryName);
-        if (i < 0) i = Mathf.Max(0, LiveryIndex(faction));
-        return paintSheets[i];
+        if (i >= 0) return i;
+        if (!string.IsNullOrEmpty(faction) &&
+            (faction.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
+             faction.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0))
+            return 1;
+        return 0;
     }
+
+    internal static Texture2D SheetAt(int index) =>
+        paintSheets != null && index >= 0 && index < paintSheets.Length ? paintSheets[index] : null;
 
     internal static Sprite Picture(string asset)
     {
@@ -165,39 +162,8 @@ internal static class Vx77Visuals
 }
 
 /// <summary>Paints the VX-77 in the livery the player picked, or the faction's.</summary>
-internal sealed class Vx77LiverySwapper : MonoBehaviour
+internal sealed class Vx77LiverySwapper : AirframeLiverySwapper<int>
 {
-    private Aircraft aircraft;
-    private AirframeSkin[] parts;
-    private LiveryKey applied;
-    private bool hasApplied;
-
-    private void Awake()
-    {
-        aircraft = GetComponent<Aircraft>();
-        parts = GetComponentsInChildren<AirframeSkin>(true);
-    }
-
-    private void Start() => SyncFromNetworkKey();
-
-    private void Update()
-    {
-        if (aircraft != null && (!hasApplied || !aircraft.NetworkLiveryKey.Equals(applied))) SyncFromNetworkKey();
-    }
-
-    internal void SyncFromNetworkKey()
-    {
-        if (aircraft == null) return;
-        LiveryKey key = aircraft.NetworkLiveryKey;
-        List<AircraftParameters.Livery> liveries = aircraft.definition.aircraftParameters.liveries;
-        string name = key.Type == LiveryKey.KeyType.Builtin && key.Index >= 0 && key.Index < liveries.Count ? liveries[key.Index].name
-            : key.Type == LiveryKey.KeyType.AppData ? key.AppDataName : null;
-        string faction = aircraft.NetworkHQ != null && aircraft.NetworkHQ.faction != null ? aircraft.NetworkHQ.faction.factionName : null;
-        Texture2D sheet = Vx77Visuals.Sheet(name, faction);
-        applied = key;
-        hasApplied = true;
-        if (sheet == null) return;
-        foreach (AirframeSkin part in parts)
-            if (part != null) part.Paint(sheet);
-    }
+    protected override int ResolveKind(string factionName, string liveryName) => Vx77Visuals.ResolveLiveryIndex(factionName, liveryName);
+    protected override Texture2D ResolveTexture(int kind) => Vx77Visuals.SheetAt(kind);
 }

@@ -19,15 +19,18 @@ public static class AvInput
         private static int holds;
         private static bool previous = true;
 
+        public static System.Func<bool?> ReadKeyboardEnabled { get; set; }
+        public static System.Action<bool> WriteKeyboardEnabled { get; set; }
+
         public static bool Active => holds > 0;
 
         public static void Acquire()
         {
             if (holds++ > 0) return;
-            Rewired.Keyboard keyboard = TryKeyboard();
-            if (keyboard == null) return;
-            previous = keyboard.enabled;
-            keyboard.enabled = false;
+            bool? current = ReadKeyboardEnabled != null ? ReadKeyboardEnabled() : null;
+            if (!current.HasValue) return;
+            previous = current.Value;
+            WriteKeyboardEnabled?.Invoke(false);
         }
 
         public static void Release()
@@ -46,14 +49,8 @@ public static class AvInput
 
         private static void Restore()
         {
-            Rewired.Keyboard keyboard = TryKeyboard();
-            if (keyboard != null) keyboard.enabled = previous;
-        }
-
-        private static Rewired.Keyboard TryKeyboard()
-        {
-            if (!Rewired.ReInput.isReady || Rewired.ReInput.controllers == null) return null;
-            return Rewired.ReInput.controllers.Keyboard;
+            if (ReadKeyboardEnabled != null && ReadKeyboardEnabled().HasValue)
+                WriteKeyboardEnabled?.Invoke(previous);
         }
     }
 

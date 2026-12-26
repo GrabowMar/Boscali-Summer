@@ -52,7 +52,7 @@ internal static class NightVisionGainPatch
     private static bool Prefix() => !NightVisionLink.OwnsGain;
 }
 
-internal sealed class NightVisionLook : MonoBehaviour, ISceneService
+internal sealed class NightVisionLook : ITickRunner, ISceneService, System.IDisposable
 {
     private const string NvgResource = "BoscaliSummer.QoL.nightvision.bundle";
     private const string PhosphorMatKey = "Boscali.NvgPhosphor";
@@ -79,6 +79,7 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
     private readonly List<Unit> pruneScratch = new List<Unit>(32);
     private readonly HashSet<Renderer> seen = new HashSet<Renderer>();
     private EffectsSettings settings;
+    private Transform hostParent;
     private NvgPass pass;
     private readonly NvgOverlay overlay = new NvgOverlay();
     private Material phosphorMaterial, heatMaterial;
@@ -96,9 +97,14 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
 
     internal static NightVisionLook Live { get; private set; }
 
-    public void Configure(EffectsSettings config) => settings = config;
+    public NightVisionLook() => Live = this;
 
-    private void Awake() => Live = this;
+    public void Configure(EffectsSettings config, Transform parent = null)
+    {
+        Live = this;
+        settings = config;
+        hostParent = parent;
+    }
 
     public void ResetForScene()
     {
@@ -111,7 +117,7 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
         seen.Clear();
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         Release();
         overlay.Release();
@@ -127,10 +133,10 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
         phosphorMaterial = heatMaterial = null;
         AssetStore.ReleaseBundle(NvgResource, true);
         shadersAttempted = false;
-        if (Live == this) Live = null;
+        if (ReferenceEquals(Live, this)) Live = null;
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (ForeignMods.NvgYielded)
         {
@@ -147,7 +153,7 @@ internal sealed class NightVisionLook : MonoBehaviour, ISceneService
             ? WeatherState.NuclearRadiation01(world.transform.GlobalPosition().AsVector3(), Time.time) : 0f;
         bool reducedFlashes = WeatherState.ReducedFlashes != null && WeatherState.ReducedFlashes();
 
-        if (look != NvgLook.Vanilla) overlay.Tick(goggles, transform, radiation, reducedFlashes);
+        if (look != NvgLook.Vanilla) overlay.Tick(goggles, hostParent, radiation, reducedFlashes);
         else overlay.Release();
         if (look == NvgLook.Vanilla || !goggles ||
             !GameAccess.TryGetNightVisionRig(out Volume rig, out float min, out float max))

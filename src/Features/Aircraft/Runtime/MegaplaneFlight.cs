@@ -490,23 +490,12 @@ internal static class MegaplaneHangars
 
     internal static void Include(Hangar hangar)
     {
-        if (!MissionProfile.AllowsModule("megaplane")) return;
         AircraftDefinition mega = MegaplaneTemplate.Definition;
         if (hangar == null || mega == null) return;
-        MegaplaneStores.CompletePreset(mega);
-        AircraftDefinition[] aircraft = hangar.availableAircraft;
-        if (aircraft == null) return;
-        bool hasDarkreach = false;
-        for (int i = 0; i < aircraft.Length; i++)
-        {
-            if (aircraft[i] == mega) return;
-            if (IsDarkreach(aircraft[i])) hasDarkreach = true;
-        }
-        if (!hasDarkreach) return;
-        var expanded = new AircraftDefinition[aircraft.Length + 1];
-        Array.Copy(aircraft, expanded, aircraft.Length);
-        expanded[aircraft.Length] = mega;
-        hangar.availableAircraft = expanded;
+        if (MissionProfile.AllowsModule("megaplane"))
+            MegaplaneStores.CompletePreset(mega);
+        HangarSupplyHelper.IncludeInHangar(hangar, mega, "megaplane",
+            aircraft => Array.Exists(aircraft, IsDarkreach));
     }
 
     private static bool IsDarkreach(AircraftDefinition d) => d != null && (d.jsonKey == "Darkreach" || d.unitName == "SFB-81 Darkreach");

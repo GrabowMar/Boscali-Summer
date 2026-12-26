@@ -216,12 +216,12 @@ internal static class ThreatListAlertExemptPatch
         if (___alarmTypes == null) return;
         try
         {
-            FieldInfo alertField = GameRefs.NativeCore.ThreatListMissileAlarmAlertClip;
-            if (alertField == null) return;
+            Func<object, object> readAlert = GameRefs.NativeCore.ThreatAlertInfoAlertFn;
+            if (readAlert == null) return;
             for (int i = 0; i < ___alarmTypes.Length; i++)
             {
                 object alarm = ___alarmTypes.GetValue(i);
-                if (alarm != null && alertField.GetValue(alarm) is AudioClip alert && alert != null)
+                if (alarm != null && readAlert(alarm) is AudioClip alert && alert != null)
                     SoftTones.Exempt(alert);
             }
         }
@@ -441,11 +441,16 @@ internal static class ParkedAircraft
         SetLights(aircraft, gear == LandingGear.GearState.LockedExtended || gear == LandingGear.GearState.Extending);
     }
 
+    private static readonly List<NavLights> navLightsScratch = new List<NavLights>(4);
+
     private static void SetLights(Aircraft aircraft, bool on)
     {
         if (aircraft == null || SceneSingleton<CameraStateManager>.i == null) return;
-        foreach (NavLights lights in aircraft.GetComponentsInChildren<NavLights>(true))
+        navLightsScratch.Clear();
+        aircraft.GetComponentsInChildren(true, navLightsScratch);
+        for (int i = 0; i < navLightsScratch.Count; i++)
         {
+            NavLights lights = navLightsScratch[i];
             if (lights == null || lights.navLights == null) continue;
             foreach (NavLights.NavLight light in lights.navLights)
             {
@@ -454,6 +459,7 @@ internal static class ParkedAircraft
                 catch (Exception ex) { ModLog.WarnOnce("Immersion.ParkedNavLightToggle", ex); }
             }
         }
+        navLightsScratch.Clear();
     }
 
     private static bool CanToggle(NavLights.NavLight light)

@@ -10,15 +10,16 @@ internal sealed class WindowInput
     private static int windows;
     private readonly string pauseOwner = "window" + ++windows;
     private readonly List<AvHit> hits = new List<AvHit>(160);
+    private RectTransform cachedRoot;
+    private int cachedRevision = -1;
     private AvHit hovered;
     private bool ownsCursorFlag, mouseDisabledByUs, restoreWhenReleased;
-    private float nextHits;
 
     public void Take()
     {
         restoreWhenReleased = false;
         Keep();
-        nextHits = 0f;
+        cachedRevision = -1;
     }
 
     public void Keep()
@@ -63,11 +64,14 @@ internal sealed class WindowInput
 
     public void Pointer(RectTransform root, Vector2 mouse, bool clicked)
     {
+        if (root == null) return;
         Mouse device = TryMouse();
         if (!mouseDisabledByUs && (device == null || device.enabled)) return;
-        if (Time.unscaledTime >= nextHits)
+        int revision = AvHit.HierarchyRevision;
+        if (cachedRoot != root || cachedRevision != revision)
         {
-            nextHits = Time.unscaledTime + 0.1f;
+            cachedRoot = root;
+            cachedRevision = revision;
             hits.Clear();
             root.GetComponentsInChildren(false, hits);
         }
@@ -82,7 +86,7 @@ internal sealed class WindowInput
         if (under != null && clicked)
         {
             ((IPointerClickHandler)under).OnPointerClick(WindowPointer.Data());
-            nextHits = 0f;
+            cachedRevision = -1;
         }
     }
 
@@ -107,8 +111,22 @@ internal sealed class WindowInput
 
 internal static class WindowPointer
 {
-    internal static PointerEventData Data() =>
-        new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left, position = Input.mousePosition };
+    private static EventSystem cachedSystem;
+    private static PointerEventData cachedData;
+
+    internal static PointerEventData Data()
+    {
+        EventSystem current = EventSystem.current;
+        if (cachedData == null || cachedSystem != current)
+        {
+            cachedSystem = current;
+            cachedData = new PointerEventData(current);
+        }
+        cachedData.Reset();
+        cachedData.button = PointerEventData.InputButton.Left;
+        cachedData.position = Input.mousePosition;
+        return cachedData;
+    }
 
     internal static void Hover(ref AvHit hovered, AvHit next)
     {

@@ -8,7 +8,7 @@ using BoscaliSummer.Features.World.Domain;
 
 namespace BoscaliSummer.Features.World.Runtime;
 
-internal sealed class SeaStructureService : MonoBehaviour, ISceneService
+internal sealed class SeaStructureService : MonoBehaviour, ITickRunner, ISceneService
 {
     public const string NamePrefix = "SEA#";
     private const float SeedDelay = 30f, Spacing = 3000f, UnitClearance = 1500f;
@@ -38,7 +38,7 @@ internal sealed class SeaStructureService : MonoBehaviour, ISceneService
         runningSince = -1f;
     }
 
-    private void Update()
+    void ITickRunner.Tick(float dt)
     {
         SeaTemplates.EnsureRegistered();
         if (seeded || settings == null || !settings.Enabled.Value || !MissionProfile.AllowsModule("sea") ||

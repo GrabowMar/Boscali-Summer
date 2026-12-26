@@ -61,6 +61,10 @@ internal static class WarResources
         Array.Clear(Plants, 0, Count);
         Revision++;
     }
+
+    public static void ResetForScene() => ClearPlants();
+
+    public static void ClearBindings() => ClearPlants();
 }
 
 internal static class WarProduction

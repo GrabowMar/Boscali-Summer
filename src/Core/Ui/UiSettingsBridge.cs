@@ -5,7 +5,7 @@ using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
 
-internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
+internal sealed class UiSettingsBridge : ISceneService, IDisposable
 {
     private UiSettings settings;
     private static int cachedMissionSec = -1;
@@ -94,7 +94,7 @@ internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
         }
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         ScopeBus.Clear();
         if (AvAmbient.Status == (Func<int, string>)ReadStatus) AvAmbient.Status = null;

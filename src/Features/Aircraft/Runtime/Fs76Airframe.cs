@@ -16,7 +16,6 @@ internal static class Fs76Template
 {
     internal const string Key = Fs76Domain.JsonKey;
 
-    private static GameObject prefabHolder;
     private static NetworkManagerNuclearOption registeredManager;
     private static Encyclopedia catalogue;
 
@@ -25,71 +24,35 @@ internal static class Fs76Template
     internal static bool Is(Aircraft aircraft) =>
         aircraft != null && aircraft.definition != null && aircraft.definition.jsonKey == Key;
 
-    internal static void Unlist(Encyclopedia encyclopedia)
-    {
-        if (encyclopedia != null) encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == Key);
-    }
+    internal static void Unlist(Encyclopedia encyclopedia) =>
+        AirframePrefabBank.UnlistFromCatalogue(encyclopedia, Key, Definition);
 
     internal static void Register(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null || !MissionProfile.AllowsModule(Fs76Domain.Subsystem) || !Fs76Visuals.HasBundlePrefab) return;
         if (Definition == null || Definition.unitPrefab == null)
         {
-            if (!Encyclopedia.Lookup.TryGetValue(Fs76Domain.DonorKey, out UnitDefinition stock) ||
-                !(stock is AircraftDefinition donor) || donor.unitPrefab == null) return;
+            if (!AirframePrefabBank.TryResolveDonor(Fs76Domain.DonorKey, out AircraftDefinition donor)) return;
             Build(encyclopedia, donor);
         }
+        if (Definition == null) return;
         catalogue = encyclopedia;
 
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        if (manager != null && manager.ClientObjectManager != null && registeredManager != manager)
-        {
-            manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            registeredManager = manager;
-        }
-        if (!encyclopedia.aircraft.Contains(Definition)) encyclopedia.aircraft.Add(Definition);
-        if (!encyclopedia.IndexLookup.Contains(Definition))
-        {
-            ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(Definition);
-        }
-        Encyclopedia.Lookup[Key] = Definition;
+        AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
         Debug.Log("[FS76] Registered " + Definition.unitName + " (" + Key + ") from donor " + Fs76Domain.DonorKey + ".");
     }
 
     internal static void Reset()
     {
-        if (catalogue != null)
-        {
-            Unlist(catalogue);
-            catalogue.aircraftAndVehiclesCache = null;
-            Cb43Template.DropIndex(catalogue, Definition);
-        }
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-                registeredManager.ClientObjectManager.UnregisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
-        if (prefabHolder != null) Object.Destroy(prefabHolder);
-        prefabHolder = null;
-        registeredManager = null;
-        catalogue = null;
+        AircraftDefinition def = Definition;
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
         Fs76Visuals.Release();
     }
 
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
     {
-        // A build that failed earlier leaves a half-made prefab behind.
-        if (prefabHolder != null) Object.DestroyImmediate(prefabHolder);
-        prefabHolder = new GameObject("Fs76PrefabHolder");
-        prefabHolder.SetActive(false);
-        Object.DontDestroyOnLoad(prefabHolder);
-
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, prefabHolder.transform, false);
+        GameObject prefab = Object.Instantiate(donor.unitPrefab, AirframePrefabBank.Root, false);
         prefab.name = Key;
         prefab.GetComponent<NetworkIdentity>().PrefabHash = Fs76Domain.PrefabHash;
         Aircraft aircraft = prefab.GetComponent<Aircraft>();
@@ -115,7 +78,7 @@ internal static class Fs76Template
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_L", "Wing_L", new Vector3(.6f, .9f, .6f));
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "Wing_R", new Vector3(.4f, .9f, .6f));
         AirframeHitboxes.Wire(aircraft, balance: false);
-        prefab.AddComponent<Cb43CollisionFilter>().Configure(aircraft);
+        prefab.AddComponent<AirframeInternalCollisionFilter>().Configure(aircraft);
 
         definition.mass = 0f;
         foreach (AeroPart part in parts.Values) definition.mass += part.mass;
@@ -683,24 +646,5 @@ internal static class Fs76Template
         wire.noseGear = nose;
         // This wide body answers a change of pitch twice as late as the donor; with its gains the AI swings around the glide path into the runway.
         aircraft.GetComponentInChildren<Autopilot>(true).forwardFlightController.pitchFlightPID = new PIDFactors(.15f, .02f, .06f);
-    }
-}
-
-internal static class Fs76Hangars
-{
-    internal static void Include(Hangar hangar)
-    {
-        AircraftDefinition aircraft = Fs76Template.Definition;
-        AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
-        if (aircraft == null || available == null) return;
-        // No tail hook: an FS-76 launched from a ship could never land on it again.
-        bool allowed = MissionProfile.AllowsModule(Fs76Domain.Subsystem) && !(hangar.attachedUnit is Ship) &&
-            Array.Exists(available, d => d != null && d.jsonKey == Fs76Domain.DonorKey);
-        hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
-    }
-
-    internal static void MatchSupply(FactionHQ hq)
-    {
-        if (MissionProfile.AllowsModule(Fs76Domain.Subsystem)) AirframeSupply.Match(hq, Fs76Template.Definition, Fs76Domain.DonorKey);
     }
 }

@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using BoscaliSummer.Features.Airframes.Domain;
 using Mirage;
 using Mirage.Serialization;
-using NuclearOption.Networking;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -27,7 +26,7 @@ internal struct Ch56State
     public byte Livery;
 }
 
-internal sealed class Ch56Net : MonoBehaviour, ISceneService
+internal static class Ch56Net
 {
     internal const byte ProtocolVersion = 1;
     internal const byte KneelAction = 0;
@@ -42,56 +41,42 @@ internal sealed class Ch56Net : MonoBehaviour, ISceneService
     private const byte FlagFarpAuraActive = 1 << 3;
 
     private const float IntentInterval = 0.25f;
-    private const float ResendInterval = 4f;
-
-    private static readonly SenderThrottle Throttle = new SenderThrottle();
-    private static NetHub netHub;
-    private static Ch56Net instance;
-    private float nextResend;
 
     internal static readonly List<Ch56PodController> Active = new List<Ch56PodController>();
 
-    internal static void Configure(NetHub hub) => netHub = hub;
+    private static readonly AircraftSystemNet<Ch56PodController, Ch56Intent, Ch56State> Channel =
+        new AircraftSystemNet<Ch56PodController, Ch56Intent, Ch56State>(
+            Ch56Domain.Subsystem,
+            ProtocolVersion,
+            Active,
+            pods => pods.Owner,
+            Ch56Template.Is,
+            ActionInterval,
+            (protocol, action, value) => new Ch56Intent { Protocol = protocol, Action = action, Value = value },
+            UnpackIntent,
+            BuildState,
+            UnpackStateHeader,
+            ApplyServerIntent,
+            ApplyClientState);
 
-    private void Awake() => instance = this;
-
-    private void OnDestroy()
+    internal static void Register(ModuleContext ctx, int resetOrder = 86)
     {
-        ResetForScene();
-        if (instance == this) instance = null;
+        ctx.AddNetMessage<Ch56Intent>(WriteIntent, ReadIntent, onServer: ReceiveIntent);
+        ctx.AddNetMessage<Ch56State>(WriteState, ReadState, onClient: ReceiveState);
+        Channel.BindLifecycle(ctx, resetOrder);
     }
 
-    public void ResetForScene()
-    {
-        Throttle.Clear();
-        nextResend = 0f;
-        for (int i = Active.Count - 1; i >= 0; i--)
-        {
-            if (Active[i] == null) Active.RemoveAt(i);
-        }
-    }
+    internal static void ResetStatic() => Channel.ResetStatic();
 
-    internal static void ResetStatic()
-    {
-        Active.Clear();
-        Throttle.Clear();
-        netHub = null;
-    }
+    internal static void WriteIntent(NetworkWriter w, Ch56Intent v) =>
+        AircraftSystemNet.WriteByteIntent(w, v.Protocol, v.Action, v.Value);
 
-    internal static void WriteIntent(NetworkWriter w, Ch56Intent v)
-    {
-        w.WriteByte(v.Protocol);
-        w.WriteByte(v.Action);
-        w.WriteByte(v.Value);
-    }
-
-    internal static Ch56Intent ReadIntent(NetworkReader r)
-    {
-        byte protocol = r.ReadByte();
-        return protocol != ProtocolVersion
-            ? new Ch56Intent { Protocol = protocol }
-            : new Ch56Intent { Protocol = protocol, Action = r.ReadByte(), Value = r.ReadByte() };
-    }
+    internal static Ch56Intent ReadIntent(NetworkReader r) =>
+        AircraftSystemNet.ReadByteIntent(
+            r,
+            ProtocolVersion,
+            p => new Ch56Intent { Protocol = p },
+            (p, a, v) => new Ch56Intent { Protocol = p, Action = a, Value = v });
 
     internal static void WriteState(NetworkWriter w, Ch56State v)
     {
@@ -120,24 +105,44 @@ internal sealed class Ch56Net : MonoBehaviour, ISceneService
         };
     }
 
-    internal static void SendIntent(Aircraft aircraft, byte action, byte value)
+    internal static void SendIntent(Aircraft aircraft, byte action, byte value) =>
+        Channel.SendIntent(aircraft, action, value);
+
+    internal static void Broadcast(Aircraft aircraft)
     {
-        if (aircraft == null || !MissionProfile.AllowsModule(Ch56Domain.Subsystem)) return;
         if (GameAccess.IsServer())
-        {
-            ApplyServerIntent(aircraft, action, value);
-            return;
-        }
-        NetHub hub = netHub != null ? netHub : NetHub.Live;
-        if (hub != null && GameManager.IsLocalAircraft(aircraft))
-        {
-            hub.SendToServer(new Ch56Intent
-            {
-                Protocol = ProtocolVersion,
-                Action = action,
-                Value = value,
-            });
-        }
+            Channel.Broadcast(aircraft);
+    }
+
+    internal static void OnClientAuthenticated(INetworkPlayer player) =>
+        Channel.OnClientAuthenticated(player);
+
+    internal static void ReceiveIntent(INetworkPlayer sender, Ch56Intent message) =>
+        Channel.ReceiveIntent(sender, message);
+
+    internal static void ReceiveState(INetworkPlayer sender, Ch56State message) =>
+        Channel.ReceiveState(sender, message);
+
+    private static float ActionInterval(byte action, byte value) =>
+        (action == KneelAction && value <= 1) ||
+        (action == RampDoorsAction && value <= 1) ||
+        (action == PodDeployAction && value <= 1) ||
+        (action == LiveryAction && value < Ch56Domain.LiveryMaterialNames.Length) ||
+        (action == EwLaunchAction && value == 1)
+            ? IntentInterval
+            : -1f;
+
+    private static void UnpackIntent(Ch56Intent msg, out byte protocol, out byte action, out byte value)
+    {
+        protocol = msg.Protocol;
+        action = msg.Action;
+        value = msg.Value;
+    }
+
+    private static void UnpackStateHeader(Ch56State msg, out byte protocol, out uint aircraftId)
+    {
+        protocol = msg.Protocol;
+        aircraftId = msg.Aircraft;
     }
 
     private static void ApplyServerIntent(Aircraft aircraft, byte action, byte value)
@@ -145,30 +150,18 @@ internal sealed class Ch56Net : MonoBehaviour, ISceneService
         if (!GameAccess.IsServer() || aircraft == null || aircraft.disabled || !Ch56Template.Is(aircraft)) return;
 
         if (action == KneelAction && value <= 1 && aircraft.TryGetComponent(out TandemRotorMixer mixer) && mixer != null)
-        {
             mixer.SetAuthoritativeKneel(value == 1);
-        }
         else if (action == RampDoorsAction && value <= 1 && aircraft.TryGetComponent(out Ch56PodController podsR) && podsR != null)
-        {
             podsR.SetAuthoritativeRampOrDoors(value == 1);
-        }
         else if (action == PodDeployAction && value <= 1 && aircraft.TryGetComponent(out Ch56PodController podsD) && podsD != null)
-        {
             podsD.SetAuthoritativePodDeploy(value == 1);
-        }
         else if (action == LiveryAction && value < Ch56Domain.LiveryMaterialNames.Length &&
                  aircraft.TryGetComponent(out Ch56LiverySwapper swapper) && swapper != null)
-        {
             swapper.Apply((Ch56LiveryKind)value);
-        }
         else if (action == EwLaunchAction && value == 1 && aircraft.TryGetComponent(out Ch56PodController podsE) && podsE != null)
-        {
             podsE.TriggerAuthoritativeEwLaunch();
-        }
         else
-        {
             return;
-        }
 
         Broadcast(aircraft);
     }
@@ -201,76 +194,8 @@ internal sealed class Ch56Net : MonoBehaviour, ISceneService
         return true;
     }
 
-    internal static void Broadcast(Aircraft aircraft)
+    private static void ApplyClientState(Aircraft aircraft, Ch56State message)
     {
-        if (!GameAccess.IsServer()) return;
-        NetHub hub = netHub != null ? netHub : NetHub.Live;
-        if (hub != null && BuildState(aircraft, out Ch56State state))
-            hub.Broadcast(state, excludeLocalPlayer: true);
-    }
-
-    internal static void OnClientAuthenticated(INetworkPlayer player)
-    {
-        if (!MissionProfile.AllowsModule(Ch56Domain.Subsystem)) return;
-        NetHub hub = netHub != null ? netHub : NetHub.Live;
-        if (hub == null) return;
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        NetworkServer server = manager != null ? manager.Server : null;
-        if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
-            !player.IsAuthenticated || !player.IsConnected) return;
-
-        if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
-        for (int i = Active.Count - 1; i >= 0; i--)
-        {
-            Ch56PodController pods = Active[i];
-            if (pods == null) { Active.RemoveAt(i); continue; }
-            if (BuildState(pods.Owner, out Ch56State state)) hub.SendTo(player, state);
-        }
-    }
-
-    private void Update()
-    {
-        if (!MissionProfile.AllowsModule(Ch56Domain.Subsystem) || GameAccess.NetworkManagerOrNull == null) return;
-        Throttle.Prune(Time.unscaledTime);
-        if (Time.unscaledTime < nextResend || !GameAccess.IsServer()) return;
-        nextResend = Time.unscaledTime + ResendInterval;
-        for (int i = Active.Count - 1; i >= 0; i--)
-        {
-            Ch56PodController pods = Active[i];
-            if (pods == null) { Active.RemoveAt(i); continue; }
-            if (pods.Owner != null) Broadcast(pods.Owner);
-        }
-    }
-
-    internal static void ReceiveIntent(INetworkPlayer sender, Ch56Intent message)
-    {
-        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule(Ch56Domain.Subsystem) ||
-            message.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-
-        bool valid =
-            (message.Action == KneelAction && message.Value <= 1) ||
-            (message.Action == RampDoorsAction && message.Value <= 1) ||
-            (message.Action == PodDeployAction && message.Value <= 1) ||
-            (message.Action == LiveryAction && message.Value < Ch56Domain.LiveryMaterialNames.Length) ||
-            (message.Action == EwLaunchAction && message.Value == 1);
-        if (!valid) return;
-
-        Aircraft aircraft = player.Aircraft;
-        if (aircraft == null || aircraft.disabled || aircraft.Owner != sender || aircraft.Player != player ||
-            player.HQ != aircraft.NetworkHQ || !Ch56Template.Is(aircraft)) return;
-
-        ulong throttleKey = ((ulong)aircraft.persistentID.Id << 8) | message.Action;
-        if (!Throttle.Allow(throttleKey, Time.unscaledTime, IntentInterval)) return;
-        ApplyServerIntent(aircraft, message.Action, message.Value);
-    }
-
-    internal static void ReceiveState(INetworkPlayer sender, Ch56State message)
-    {
-        if (!MissionProfile.AllowsModule(Ch56Domain.Subsystem) || message.Protocol != ProtocolVersion || GameAccess.IsServer())
-            return;
-        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.Aircraft }, out Unit unit) || !(unit is Aircraft aircraft))
-            return;
         if (!Ch56Template.Is(aircraft)) return;
 
         if (aircraft.TryGetComponent(out TandemRotorMixer mixer) && mixer != null)

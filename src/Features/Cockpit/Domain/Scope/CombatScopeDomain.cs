@@ -394,8 +394,6 @@ internal static class ShotMath
         return total < 1f ? 0f : Math.Min(1f, Math.Max(0f, flownM / total));
     }
 
-    public static float TtiRingRadius(float ttiS) => Math.Min(34f, 7f + 3f * (float.IsNaN(ttiS) ? 10f : Math.Max(0f, ttiS)));
-
     public const int ChipChars = 5;
 
     public static int ChipName(string name, Span<char> into)

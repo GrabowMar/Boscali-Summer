@@ -19,6 +19,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
 
     private DynamicMap dynamicMap;
     private GameObject overlayObj;
+    private RectTransform overlayRect;
     private RawImage overlayImage;
     private FrontlineGraphic frontlineGraphic;
     private Texture2D overlayTexture;
@@ -110,6 +111,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
             Destroy(overlayObj);
             overlayObj = null;
         }
+        overlayRect = null;
         overlayImage = null;
         if (frontlineGraphic != null)
         {
@@ -229,13 +231,16 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         if (showOverlay && overlayObj != null && dynamicMap.mapImage != null && overlayObj.transform.parent != dynamicMap.mapImage.transform)
         {
             overlayObj.transform.SetParent(dynamicMap.mapImage.transform, false);
-            RectTransform overlayRect = overlayObj.GetComponent<RectTransform>();
-            overlayRect.anchorMin = Vector2.zero;
-            overlayRect.anchorMax = Vector2.one;
-            overlayRect.offsetMin = Vector2.zero;
-            overlayRect.offsetMax = Vector2.zero;
-            overlayRect.localScale = Vector3.one;
-            overlayRect.localPosition = Vector3.zero;
+            if (overlayRect == null) overlayRect = overlayObj.GetComponent<RectTransform>();
+            if (overlayRect != null)
+            {
+                overlayRect.anchorMin = Vector2.zero;
+                overlayRect.anchorMax = Vector2.one;
+                overlayRect.offsetMin = Vector2.zero;
+                overlayRect.offsetMax = Vector2.zero;
+                overlayRect.localScale = Vector3.one;
+                overlayRect.localPosition = Vector3.zero;
+            }
         }
 
         float now = Time.unscaledTime;
@@ -318,8 +323,9 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
     private void ClearTexture(int texW, int texH)
     {
         if (textureClear) return;
-        Color32[] transparentPixels = new Color32[texW * texH];
-        overlayTexture.SetPixels32(transparentPixels);
+        Unity.Collections.NativeArray<uint> raw = overlayTexture.GetRawTextureData<uint>();
+        for (int i = 0; i < raw.Length; i++)
+            raw[i] = 0u;
         overlayTexture.Apply(false);
         textureClear = true;
         ControlBakeRevision++;
@@ -395,7 +401,7 @@ internal sealed class ComMapOverlay : MonoBehaviour, ISceneService
         overlayObj = new GameObject("ComSectorGridOverlay", typeof(RectTransform), typeof(RawImage));
         overlayObj.transform.SetParent(dynamicMap.mapImage.transform, false);
 
-        RectTransform overlayRect = overlayObj.GetComponent<RectTransform>();
+        overlayRect = overlayObj.GetComponent<RectTransform>();
         overlayRect.anchorMin = Vector2.zero;
         overlayRect.anchorMax = Vector2.one;
         overlayRect.offsetMin = Vector2.zero;

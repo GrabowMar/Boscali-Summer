@@ -5,14 +5,14 @@ using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 
-internal sealed class ThreatMapOverlay : MonoBehaviour, ISceneService
+internal sealed class ThreatMapOverlay : ILateTickRunner, ISceneService
 {
     private static ThreatMapOverlay active;
     private static readonly List<GameObject> nativeZones = new List<GameObject>(8);
     private static readonly Dictionary<int, float> sensorRangeCache = new Dictionary<int, float>(128);
     private static bool nativeZonesHidden;
     private readonly Sample[] samples = new Sample[9];
-    private CommandSettings settings;
+    private readonly CommandSettings settings;
     private int count;
     private float nextSample;
     private Unit lastUnit;
@@ -24,7 +24,16 @@ internal sealed class ThreatMapOverlay : MonoBehaviour, ISceneService
         internal float Sensor, Weapon, Zone;
     }
 
-    public void Configure(CommandSettings config) { active = this; settings = config; }
+    public ThreatMapOverlay(CommandSettings config) => settings = config;
+
+    public void Bind() => active = this;
+
+    public void Unbind()
+    {
+        ResetForScene();
+        if (ReferenceEquals(active, this)) active = null;
+    }
+
     public void ResetForScene()
     {
         ShowNative(true);
@@ -32,9 +41,8 @@ internal sealed class ThreatMapOverlay : MonoBehaviour, ISceneService
         nativeZones.Clear(); sensorRangeCache.Clear();
         TheaterFrame.Invalidate();
     }
-    private void OnDestroy() { ResetForScene(); if (active == this) active = null; }
-    private void OnDisable() => ShowNative(true);
-    private void LateUpdate()
+
+    public void LateTick(float dt)
     {
         ShowNative(!MfdTerrainRelief.IsDrawing);
     }
@@ -113,17 +121,18 @@ internal sealed class ThreatMapOverlay : MonoBehaviour, ISceneService
     {
         if (unit is Aircraft aircraft)
         {
-            WeaponInfo info = aircraft.weaponManager != null ? aircraft.weaponManager.currentWeaponStation?.WeaponInfo : null;
+            WeaponInfo info = aircraft.weaponManager != null && aircraft.weaponManager.currentWeaponStation != null
+                ? aircraft.weaponManager.currentWeaponStation.WeaponInfo
+                : null;
             return info != null ? info.targetRequirements.maxRange : 0f;
         }
         float best = 0f;
         foreach (WeaponStation station in unit.weaponStations)
         {
-            WeaponInfo info = station?.WeaponInfo;
+            WeaponInfo info = station != null ? station.WeaponInfo : null;
             if (info != null && (info.effectiveness.antiAir > 0f || info.effectiveness.antiMissile > 0f))
                 best = Mathf.Max(best, info.targetRequirements.maxRange);
         }
         return best;
     }
-
 }

@@ -46,10 +46,8 @@ internal static class Kr37Template
     internal const string DonorKey = "SmallFighter1";
     internal const string Subsystem = "kr37";
 
-    private static GameObject prefabHolder;
     private static NetworkManagerNuclearOption registeredManager;
     private static Encyclopedia catalogue;
-    private static bool registered;
 
     internal static AircraftDefinition Definition { get; private set; }
 
@@ -59,110 +57,42 @@ internal static class Kr37Template
     internal static void Unlist(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;
-        if (Definition != null) encyclopedia.aircraft.Remove(Definition);
-        encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == Key);
+        AirframePrefabBank.UnlistFromCatalogue(encyclopedia, Key, Definition);
         Kr37Krd9Store.Unlist(encyclopedia);
     }
 
     internal static void Register(Encyclopedia encyclopedia)
     {
-        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem)) return;
-        if (!Kr37Visuals.HasBundlePrefab) return;
-        if (!Encyclopedia.Lookup.TryGetValue(DonorKey, out UnitDefinition donorDef) || !(donorDef is AircraftDefinition donor) || donor.unitPrefab == null)
-            return;
+        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem) || !Kr37Visuals.HasBundlePrefab) return;
+        if (!AirframePrefabBank.TryResolveDonor(DonorKey, out AircraftDefinition donor)) return;
 
-        if (!registered || Definition == null || Definition.unitPrefab == null)
-        {
+        if (Definition == null || Definition.unitPrefab == null)
             Build(encyclopedia, donor);
-            registered = Definition != null;
-        }
         if (Definition == null) return;
         catalogue = encyclopedia;
 
         Kr37Krd9Store.RegisterInEncyclopedia(encyclopedia);
-
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        if (manager != null && manager.ClientObjectManager != null && registeredManager != manager)
-        {
-            manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            registeredManager = manager;
-        }
-
-        if (!encyclopedia.aircraft.Contains(Definition)) encyclopedia.aircraft.Add(Definition);
-        if (!encyclopedia.IndexLookup.Contains(Definition))
-        {
-            ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(Definition);
-        }
-        Encyclopedia.Lookup[Key] = Definition;
-
+        AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
         Debug.Log("[KR37] Registered " + Definition.unitName + " (" + Key + ") from donor " + DonorKey + ".");
     }
 
     internal static void Reset()
     {
-        registered = false;
-        // Take the definitions out of the catalogue lists before destroying them, as NightjarTemplate.Reset does.
-        if (catalogue != null)
-        {
-            Unlist(catalogue);
-            catalogue.aircraftAndVehiclesCache = null;
-            DropIndex(catalogue, Definition);
-        }
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-            {
-                NetworkIdentity netId = Definition.unitPrefab.GetComponent<NetworkIdentity>();
-                if (netId != null) registeredManager.ClientObjectManager.UnregisterPrefab(netId);
-            }
-            if (Definition.aircraftParameters != null) Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
-        registeredManager = null;
-        if (prefabHolder != null)
-        {
-            Object.Destroy(prefabHolder);
-            prefabHolder = null;
-        }
-        Kr37Krd9Store.Reset(catalogue);
-        catalogue = null;
+        Encyclopedia prevCatalogue = catalogue;
+        AircraftDefinition def = Definition;
+        if (prevCatalogue != null) Kr37Krd9Store.Unlist(prevCatalogue);
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
+        Kr37Krd9Store.Reset(prevCatalogue);
         Kr37Visuals.Release();
-    }
-
-    // LookupIndex is the network id: null a middle slot so later entries keep theirs, trim a trailing one.
-    internal static void DropIndex(Encyclopedia encyclopedia, Object definition)
-    {
-        if (encyclopedia == null || encyclopedia.IndexLookup == null || definition == null || !(definition is INetworkDefinition net)) return;
-        int index = encyclopedia.IndexLookup.IndexOf(net);
-        if (index >= 0)
-        {
-            if (index == encyclopedia.IndexLookup.Count - 1) encyclopedia.IndexLookup.RemoveAt(index);
-            else encyclopedia.IndexLookup[index] = null;
-        }
-        net.LookupIndex = null;
     }
 
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
     {
-        if (prefabHolder == null)
-        {
-            prefabHolder = new GameObject("Kr37PrefabHolder");
-            prefabHolder.SetActive(false);
-            Object.DontDestroyOnLoad(prefabHolder);
-        }
+        if (!AirframePrefabBank.TryCloneDonor(donor, Key, Kr37Domain.PrefabHash,
+                out GameObject prefab, out AircraftDefinition def, out AircraftParameters parameters, out Aircraft aircraft))
+            return;
 
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, prefabHolder.transform, false);
-        prefab.name = Key;
-        NetworkIdentity identity = prefab.GetComponent<NetworkIdentity>();
-        if (identity != null) identity.PrefabHash = Kr37Domain.PrefabHash;
-
-        AircraftDefinition def = Object.Instantiate(donor);
-        def.name = Key;
-        def.jsonKey = Key;
-        def.WorkshopTag = Key;
         def.unitName = Kr37Domain.UnitName;
         def.code = Kr37Domain.Code;
         def.bogeyName = "Heavy STOVL Strike Fighter";
@@ -179,7 +109,6 @@ internal static class Kr37Template
         def.length = 32.04f;
         def.width = 22.82f;
         def.height = 6.95f;
-        def.unitPrefab = prefab;
 
         if (def.aircraftInfo != null)
         {
@@ -190,8 +119,6 @@ internal static class Kr37Template
             def.aircraftInfo.maneuverability = 8.5f;
         }
 
-        AircraftParameters parameters = Object.Instantiate(donor.aircraftParameters);
-        parameters.name = Key + "_Parameters";
         parameters.aircraftName = Kr37Domain.UnitName;
         parameters.aircraftGLimit = Kr37Domain.AircraftGLimit;
         parameters.DefaultFuelLevel = 1f;
@@ -201,12 +128,7 @@ internal static class Kr37Template
         parameters.verticalLanding = true;
         parameters.shortLandingSpeed = 52f;
         parameters.turningRadius = 1700f; // the KR-67's: also twice the weight of the donor
-        parameters.airfoils = donor.aircraftParameters != null ? donor.aircraftParameters.airfoils : null;
         ConfigureLiveries(parameters, donor.aircraftParameters);
-        def.aircraftParameters = parameters;
-
-        Aircraft aircraft = prefab.GetComponent<Aircraft>();
-        ((Unit)aircraft).definition = def;
         Definition = def;
 
         Kr37Krd9Store.EnsureBuilt(encyclopedia, aircraft);
@@ -229,8 +151,7 @@ internal static class Kr37Template
         AirframeDamage.Standard(aircraft, "BS_KR37_Engine_L", "BS_KR37_Engine_R", "BS_KR37_LiftBay");
         AirframeHitboxes.Wire(aircraft);
 
-        Kr37CollisionFilter collisionFilter = prefab.AddComponent<Kr37CollisionFilter>();
-        collisionFilter.Configure(aircraft);
+        prefab.AddComponent<AirframeInternalCollisionFilter>().Configure(aircraft);
 
         // Far and remote copies fly definition.mass (SetSimplePhysics); the clone still carries the light FS-20's.
         float totalMass = 0f;
@@ -247,27 +168,11 @@ internal static class Kr37Template
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
     {
         if (parameters == null) return;
-        Faction pala = null;
-        Faction bdf = null;
-        foreach (Faction faction in Resources.FindObjectsOfTypeAll<Faction>())
-        {
-            if (faction == null) continue;
-            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                faction.factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
-            else if (faction.factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     faction.factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) bdf = faction;
-        }
-
-        AssetReferenceLiveryData baseRef = donor != null && donor.liveries != null && donor.liveries.Count > 0
-            ? donor.liveries[0].assetReference
-            : default;
-
-        parameters.liveries = new List<AircraftParameters.Livery>
-        {
-            new AircraftParameters.Livery { name = "BDF Digital Grey", faction = bdf, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "PALA Matte Black", faction = pala, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "Factory Grey", faction = null, assetReference = baseRef },
-        };
+        parameters.liveries = FactionCatalog.BuildLiveries(
+            donor,
+            ("BDF Digital Grey", FactionCatalog.Bdf),
+            ("PALA Matte Black", FactionCatalog.Pala),
+            ("Factory Grey", null));
     }
 
     private static void RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -1350,69 +1255,5 @@ internal sealed class Kr37TailWheel : MonoBehaviour
         transform.localRotation = Quaternion.AngleAxis(angle, Vector3.right) * restArm;
         spin = Mathf.Repeat(spin + spinRate * Mathf.Rad2Deg * Time.deltaTime, 360f);
         wheel.localRotation = Quaternion.AngleAxis(spin, spinAxis) * restWheel;
-    }
-}
-
-internal sealed class Kr37CollisionFilter : MonoBehaviour
-{
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private Collider[] colliders;
-
-    internal void Configure(Aircraft owner)
-    {
-        aircraft = owner;
-        colliders = owner != null ? owner.GetComponentsInChildren<Collider>(true) : Array.Empty<Collider>();
-        IgnoreInternalContacts();
-    }
-
-    private void Awake()
-    {
-        if (aircraft == null) aircraft = GetComponent<Aircraft>();
-        if (colliders == null || colliders.Length < 2)
-            colliders = GetComponentsInChildren<Collider>(true);
-        if (aircraft != null) aircraft.onInitialize += IgnoreInternalContacts;
-        IgnoreInternalContacts();
-    }
-
-    private void OnDestroy()
-    {
-        if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
-    }
-
-    internal void IgnoreInternalContacts()
-    {
-        if (aircraft != null && (colliders == null || colliders.Length < 2))
-            colliders = aircraft.GetComponentsInChildren<Collider>(true);
-        // Stores (drop tanks, bay missiles) spawn after the prefab and parts unparent at runtime, so gather from every live part too.
-        var all = new HashSet<Collider>(colliders ?? Array.Empty<Collider>());
-        if (aircraft != null && aircraft.partLookup != null)
-            foreach (UnitPart part in aircraft.partLookup)
-                if (part != null) all.UnionWith(part.GetComponentsInChildren<Collider>(true));
-        all.Remove(null);
-        if (all.Count < 2) return;
-        var list = new List<Collider>(all);
-        for (int i = 0; i < list.Count; i++)
-            for (int j = i + 1; j < list.Count; j++)
-                Physics.IgnoreCollision(list[i], list[j], true);
-    }
-}
-
-internal static class Kr37Hangars
-{
-    internal static void Include(Hangar hangar)
-    {
-        AircraftDefinition aircraft = Kr37Template.Definition;
-        AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
-        if (aircraft == null || available == null) return;
-
-        bool allowed = MissionProfile.AllowsModule(Kr37Template.Subsystem) &&
-                       Array.Exists(available, d => d != null && Kr37Domain.IsHangarHostKey(d.jsonKey));
-        hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
-    }
-
-    internal static void MatchSupply(FactionHQ hq)
-    {
-        if (!MissionProfile.AllowsModule(Kr37Template.Subsystem)) return;
-        AirframeSupply.Match(hq, Kr37Template.Definition, Kr37Domain.IfritKey);
     }
 }

@@ -297,9 +297,11 @@ internal static class MapCatalog
     private static List<MapEntry> Scan()
     {
         var found = new List<MapEntry>();
-        foreach (string name in AssetStore.Names.OrderBy(n => n, StringComparer.Ordinal))
+        ArraySegment<string> names = AssetStore.WithPrefix(Prefix);
+        for (int i = 0; i < names.Count; i++)
         {
-            if (!name.StartsWith(Prefix, StringComparison.Ordinal) || !name.EndsWith(Sidecar, StringComparison.Ordinal)) continue;
+            string name = names.Array[names.Offset + i];
+            if (!name.EndsWith(Sidecar, StringComparison.Ordinal)) continue;
             try
             {
                 MapEntry entry = Open(name);

@@ -48,7 +48,7 @@ internal static class HellGate
         if (!GameAccess.IsServer()) return "HOST ONLY";
         if (HellDimension.Inside) return SealedMessage;
         if (GhostSide.RemoteClients()) return Name + ": SINGLE PLAYER ONLY FOR NOW";
-        if (!GameManager.GetLocalAircraft(out global::Aircraft host) || host == null || host.disabled) return Name + ": GET AIRBORNE FIRST";
+        if (!GameAccess.TryGetLiveLocalAircraft(out global::Aircraft host, allowEjected: true)) return Name + ": GET AIRBORNE FIRST";
         if (Roll(HellTheme.Horde, false).Count == 0) return Name + ": NO VEHICLES";
         return Site(host, out _, out _) ? null : Name + ": NO LAND IN REACH";
     }
@@ -465,7 +465,7 @@ internal static class HellGate
 
     private static void FlyThrough()
     {
-        if (!GameManager.GetLocalAircraft(out global::Aircraft host) || host == null || host.disabled) return;
+        if (!GameAccess.TryGetLiveLocalAircraft(out global::Aircraft host, allowEjected: true)) return;
         Transform gate = portal.Root.transform;
         Vector3 rel = host.transform.position - gate.position;
         float across = new Vector2(rel.x, rel.z).magnitude;
@@ -566,13 +566,13 @@ internal static class HellGate
     }
 }
 
-internal sealed class HellGateDirector : MonoBehaviour, ISceneService
+internal sealed class HellGateDirector : ITickRunner, ISceneService
 {
     public void ResetForScene() => HellGate.Forget();
 
-    private void OnDestroy() => HellGate.Close(false, playFx: false);
+    internal static void Dispose() => HellGate.Close(false, playFx: false);
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (!HellGate.Alive || !GameAccess.IsServer()) return;
         if (GhostSide.RemoteClients())

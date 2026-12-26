@@ -32,7 +32,8 @@ internal static class IrThreats
     {
         irSeeker = null;
         if (m == null) return false;
-        if (GameRefs.NativeCore.MissileSeekerField?.GetValue(m) is IRSeeker found)
+        if (GameRefs.NativeCore.MissileSeekerFieldRef != null &&
+            GameRefs.NativeCore.MissileSeekerFieldRef(m) is IRSeeker found)
         {
             irSeeker = found;
             return true;

@@ -130,21 +130,23 @@ internal sealed class Kr37KanyukFlight : MonoBehaviour
 
     private void HoldMotors(bool hold)
     {
-        if (missile == null || GameRefs.NativeCore.MissileMotors == null || GameRefs.NativeCore.MissileMotorDelayTimer == null)
+        if (missile == null || GameRefs.NativeCore.MissileMotorsGetter == null || GameRefs.NativeCore.MissileMotorDelayTimerRef == null)
             return;
-        if (!(GameRefs.NativeCore.MissileMotors.GetValue(missile) is Array motors)) return;
+        Array motors = GameRefs.NativeCore.MissileMotorsGetter(missile);
+        if (motors == null) return;
         for (int i = 0; i < motors.Length; i++)
         {
             object motor = motors.GetValue(i);
             if (motor == null) continue;
             if (hold)
             {
-                GameRefs.NativeCore.MissileMotorDelayTimer.SetValue(motor, 0.25f);
-                GameRefs.NativeCore.MissileMotorActivated?.SetValue(motor, false);
+                GameRefs.NativeCore.MissileMotorDelayTimerRef(motor) = 0.25f;
+                if (GameRefs.NativeCore.MissileMotorActivatedRef != null)
+                    GameRefs.NativeCore.MissileMotorActivatedRef(motor) = false;
             }
             else
             {
-                GameRefs.NativeCore.MissileMotorDelayTimer.SetValue(motor, 0f);
+                GameRefs.NativeCore.MissileMotorDelayTimerRef(motor) = 0f;
             }
         }
     }
@@ -208,8 +210,7 @@ internal static class Kr37Krd9Store
         if (krd9PrefabHolder == null)
         {
             krd9PrefabHolder = new GameObject("Kr37Krd9PrefabHolder");
-            krd9PrefabHolder.SetActive(false);
-            Object.DontDestroyOnLoad(krd9PrefabHolder);
+            krd9PrefabHolder.transform.SetParent(AirframePrefabBank.Root, false);
         }
 
         // 1) Build KRD-9 flying missile prefab.
@@ -401,9 +402,9 @@ internal static class Kr37Krd9Store
     internal static void Reset(Encyclopedia encyclopedia)
     {
         // Reverse of RegisterInEncyclopedia, so trailing IndexLookup slots are trimmed rather than nulled.
-        Kr37Template.DropIndex(encyclopedia, gun30Mount);
-        Kr37Template.DropIndex(encyclopedia, krd9Mount);
-        Kr37Template.DropIndex(encyclopedia, krd9Def);
+        AirframePrefabBank.DropNetworkIndex(encyclopedia, gun30Mount);
+        AirframePrefabBank.DropNetworkIndex(encyclopedia, krd9Mount);
+        AirframePrefabBank.DropNetworkIndex(encyclopedia, krd9Def);
         if (krd9Def != null) Encyclopedia.Lookup.Remove(Kr37Domain.Krd9JsonKey);
         if (krd9Mount != null) Encyclopedia.WeaponLookup.Remove(Kr37Domain.Krd9MountJsonKey);
         if (gun30Mount != null) Encyclopedia.WeaponLookup.Remove(GunMountJsonKey);

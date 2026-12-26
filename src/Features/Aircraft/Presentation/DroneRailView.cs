@@ -45,7 +45,7 @@ internal sealed class DroneRailView : CameraBaseState
         AudioClip gust = SfxClips.Get("cockpit-wind");
         if (gust == null) return;
         wind = cover.AddComponent<AudioSource>();
-        wind.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        AudioKit.Route(wind, AudioMixerKind.Effects);
         wind.clip = gust;
         wind.loop = true;
         wind.volume = 0f;

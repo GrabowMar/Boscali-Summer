@@ -26,6 +26,15 @@ namespace BoscaliSummer.Core.Ui
 
         internal static string Playing;   // for the sim probe: the clip names audible this frame, or ""
 
+        internal static void ReleaseClips()
+        {
+            loading.Clear();
+            Playing = "";
+            foreach (AudioClip clip in clips.Values)
+                if (clip != null) UnityEngine.Object.Destroy(clip);
+            clips.Clear();
+        }
+
         private void OnDisable()
         {
             loading.Clear();
@@ -67,7 +76,7 @@ namespace BoscaliSummer.Core.Ui
             double at = AudioSettings.dspTime + .15;
             for (int i = 0; i < 2; i++)
             {
-                themes[i] ??= Source(true);
+                if (themes[i] == null) themes[i] = Source(true);
                 themes[i].clip = i == 0 ? a : b;
                 themes[i].volume = 0f;
                 themes[i].PlayScheduled(at);
@@ -91,7 +100,7 @@ namespace BoscaliSummer.Core.Ui
                 if (!on) return false;
                 AudioClip clip = Clip(clipName);
                 if (clip == null) return false;
-                source ??= Source(music);
+                if (source == null) source = Source(music);
                 source.clip = clip;
                 source.volume = 0f;
             }
@@ -111,14 +120,16 @@ namespace BoscaliSummer.Core.Ui
             source.loop = true;
             source.spatialBlend = 0f;
             source.priority = 30;
-            if (SoundManager.i != null) source.outputAudioMixerGroup = music ? SoundManager.i.MusicMixer : SoundManager.i.InterfaceMixer;
+            BoscaliSummer.Core.Effects.Fx.AudioKit.Route(
+                source,
+                music ? BoscaliSummer.Core.Effects.Fx.AudioMixerKind.Music : BoscaliSummer.Core.Effects.Fx.AudioMixerKind.Interface);
             return source;
         }
 
         private static string Key(string faction) => faction switch
         {
-            "Boscali" => "bdf",
-            "Primeva" => "pala",
+            SideNames.Bdf => "bdf",
+            SideNames.Pala => "pala",
             _ => null
         };
 
@@ -142,24 +153,10 @@ namespace BoscaliSummer.Core.Ui
             clips[name] = clip;
         }
 
-        private static string Unpack(string name)
-        {
-            try
-            {
-                byte[] bytes = AssetStore.Bytes(Prefix + name + ".mp3", 4 * 1024 * 1024);
-                if (bytes == null) return null;
-                string folder = Path.Combine(BepInEx.Paths.CachePath, "BoscaliSummer", "Poster");
-                string cached = Path.Combine(folder, name + ".mp3");
-                if (File.Exists(cached) && new FileInfo(cached).Length == bytes.Length) return cached;
-                Directory.CreateDirectory(folder);
-                File.WriteAllBytes(cached, bytes);
-                return cached;
-            }
-            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-            {
-                Debug.LogWarning("[MissionControl] " + name + ".mp3 could not be unpacked: " + error.Message);
-                return null;
-            }
-        }
+        private static string Unpack(string name) =>
+            BoscaliSummer.Core.Effects.Fx.AudioKit.UnpackCachedAsset(
+                Prefix + name + ".mp3",
+                Path.Combine("Poster", name + ".mp3"),
+                4 * 1024 * 1024);
     }
 }

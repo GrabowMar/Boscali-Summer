@@ -17,7 +17,35 @@ internal sealed class SenderThrottle
         next = new Dictionary<ulong, float>(16);
     }
 
-    internal void Clear() => next.Clear();
+    internal int Count => next.Count;
+
+    internal void Clear()
+    {
+        next.Clear();
+        nextPrune = 0f;
+    }
+
+    internal bool Remove(ulong id) => next.Remove(id);
+
+    internal int RemovePrefix(ulong prefix, int shift)
+    {
+        if (next.Count == 0) return 0;
+        stale.Clear();
+        foreach (KeyValuePair<ulong, float> pair in next)
+            if ((pair.Key >> shift) == prefix) stale.Add(pair.Key);
+        for (int i = 0; i < stale.Count; i++) next.Remove(stale[i]);
+        return stale.Count;
+    }
+
+    internal int RemoveWhere(Func<ulong, bool> predicate)
+    {
+        if (predicate == null || next.Count == 0) return 0;
+        stale.Clear();
+        foreach (KeyValuePair<ulong, float> pair in next)
+            if (predicate(pair.Key)) stale.Add(pair.Key);
+        for (int i = 0; i < stale.Count; i++) next.Remove(stale[i]);
+        return stale.Count;
+    }
 
     internal bool Allow(ulong id, float now, float interval, bool enforce = true)
     {
@@ -44,5 +72,5 @@ internal sealed class SenderThrottle
 internal static class NetText
 {
     internal static string Clip(string value, int max) =>
-        string.IsNullOrEmpty(value) ? "" : value.Length > max ? value.Substring(0, max) : value;
+        max <= 0 || string.IsNullOrEmpty(value) ? "" : value.Length > max ? value.Substring(0, max) : value;
 }

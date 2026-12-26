@@ -27,10 +27,8 @@ internal static class Sv78Template
     internal const float CruiseSpeedMetersPerSec = 236f; // 455 kt @ 15k ft / 445 kt SL
     internal const float SpawnOffsetY = 2.94f;        // Exact scaled wheel tread ground clearance (1.12x)
 
-    private static GameObject prefabHolder;
     private static NetworkManagerNuclearOption registeredManager;
     private static Encyclopedia catalogue;
-    private static bool registered;
 
     internal static AircraftDefinition Definition { get; private set; }
 
@@ -42,109 +40,43 @@ internal static class Sv78Template
     internal static void Unlist(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;
-        if (Definition != null) encyclopedia.aircraft.Remove(Definition);
-        encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == Key);
+        AirframePrefabBank.UnlistFromCatalogue(encyclopedia, Key, Definition);
         Sv78TransportStores.Unlist(encyclopedia);
     }
 
     internal static void Register(Encyclopedia encyclopedia)
     {
-        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem)) return;
-        if (!Sv78Visuals.HasBundlePrefab) return;
-        if (!Encyclopedia.Lookup.TryGetValue(DonorKey, out UnitDefinition donorDef) || !(donorDef is AircraftDefinition donor))
-            return;
+        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem) || !Sv78Visuals.HasBundlePrefab) return;
+        if (!AirframePrefabBank.TryResolveDonor(DonorKey, out AircraftDefinition donor)) return;
 
-        if (!registered || Definition == null || Definition.unitPrefab == null)
-        {
+        if (Definition == null || Definition.unitPrefab == null)
             Build(encyclopedia, donor);
-            registered = Definition != null;
-        }
         if (Definition == null) return;
         catalogue = encyclopedia;
 
         Sv78TransportStores.RegisterInEncyclopedia(encyclopedia);
-
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        if (manager != null && manager.ClientObjectManager != null && registeredManager != manager)
-        {
-            manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            registeredManager = manager;
-        }
-
-        if (!encyclopedia.aircraft.Contains(Definition))
-            encyclopedia.aircraft.Add(Definition);
-        if (!encyclopedia.IndexLookup.Contains(Definition))
-        {
-            ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(Definition);
-        }
-        Encyclopedia.Lookup[Key] = Definition;
-
+        AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
         Debug.Log("[SV78] Registered " + Definition.unitName + " (" + Key + ") from donor " + DonorKey + ".");
     }
 
     internal static void Reset()
     {
-        registered = false;
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            // As NightjarTemplate.Reset: a destroyed definition left in these lists breaks the next catalogue walk.
-            if (catalogue != null)
-            {
-                catalogue.aircraft.Remove(Definition);
-                catalogue.aircraftAndVehiclesCache = null;
-                Unindex(catalogue, Definition);
-            }
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-            {
-                NetworkIdentity netId = Definition.unitPrefab.GetComponent<NetworkIdentity>();
-                if (netId != null) registeredManager.ClientObjectManager.UnregisterPrefab(netId);
-            }
-            if (Definition.aircraftParameters != null) Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
-        registeredManager = null;
-        if (prefabHolder != null)
-        {
-            Object.Destroy(prefabHolder);
-            prefabHolder = null;
-        }
-        Sv78TransportStores.Reset(catalogue);
-        catalogue = null;
+        Encyclopedia prevCatalogue = catalogue;
+        AircraftDefinition def = Definition;
+        if (prevCatalogue != null) Sv78TransportStores.Unlist(prevCatalogue);
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
+        Sv78TransportStores.Reset(prevCatalogue);
         Sv78Propulsion.ResetStatic();
         Sv78Visuals.Release();
     }
 
-    // Null the slot instead of shifting the list, so later definitions keep their network index.
-    internal static void Unindex(Encyclopedia encyclopedia, INetworkDefinition definition)
-    {
-        int index = encyclopedia.IndexLookup.IndexOf(definition);
-        if (index < 0) return;
-        if (index == encyclopedia.IndexLookup.Count - 1) encyclopedia.IndexLookup.RemoveAt(index);
-        else encyclopedia.IndexLookup[index] = null;
-        definition.LookupIndex = null;
-    }
-
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
     {
-        if (prefabHolder == null)
-        {
-            prefabHolder = new GameObject("Sv78PrefabHolder");
-            prefabHolder.SetActive(false);
-            Object.DontDestroyOnLoad(prefabHolder);
-        }
+        if (!AirframePrefabBank.TryCloneDonor(donor, Key, PrefabHash,
+                out GameObject prefab, out AircraftDefinition def, out AircraftParameters parameters, out Aircraft aircraft))
+            return;
 
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, prefabHolder.transform, false);
-        prefab.name = Key;
-        NetworkIdentity identity = prefab.GetComponent<NetworkIdentity>();
-        if (identity != null) identity.PrefabHash = PrefabHash;
-
-        AircraftDefinition def = Object.Instantiate(donor);
-        def.name = Key;
-        def.jsonKey = Key;
-        def.WorkshopTag = Key;
         def.unitName = UnitName;
         def.code = Code;
         def.bogeyName = "Stealth Stop-Fold Transport";
@@ -163,7 +95,6 @@ internal static class Sv78Template
         def.length = 13.78f;
         def.restRotation = Vector3.zero;
         def.spawnOffset = new Vector3(0f, SpawnOffsetY, 0f);
-        def.unitPrefab = prefab;
 
         if (def.aircraftInfo != null)
         {
@@ -174,8 +105,6 @@ internal static class Sv78Template
             def.aircraftInfo.maneuverability = 4.5f;
         }
 
-        AircraftParameters parameters = Object.Instantiate(donor.aircraftParameters);
-        parameters.name = Key + "_Parameters";
         parameters.aircraftName = UnitName;
         parameters.maxSpeed = CruiseSpeedMetersPerSec;
         parameters.aircraftGLimit = 3.5f;
@@ -190,12 +119,7 @@ internal static class Sv78Template
         parameters.minimumRadarAlt = 35f;
         parameters.cruiseThrottle = 0.78f;
         parameters.hoverTiltFactor = 0.6f;
-        parameters.airfoils = donor.aircraftParameters != null ? donor.aircraftParameters.airfoils : null;
         ConfigureLiveries(parameters, donor.aircraftParameters);
-        def.aircraftParameters = parameters;
-
-        Aircraft aircraft = prefab.GetComponent<Aircraft>();
-        ((Unit)aircraft).definition = def;
         Definition = def;
 
         Dictionary<string, Transform> nodes = Sv78Visuals.InstallModel(aircraft);
@@ -207,7 +131,7 @@ internal static class Sv78Template
             def.spawnOffset = new Vector3(0f, gearDrop + 0.03f, 0f);
         RefitSensors(aircraft, nodes);
 
-        Sv78TransportStores.EnsureBuilt(encyclopedia, prefabHolder.transform, nodes);
+        Sv78TransportStores.EnsureBuilt(encyclopedia, AirframePrefabBank.Root, nodes);
         Sv78TransportStores.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts ?? new List<WeaponMount>());
         Sv78Cockpit.Refit(aircraft, parameters, nodes);
         // Scorch ownership follows the hierarchy, so assign it only once every refit above has re-parented its art.
@@ -254,28 +178,12 @@ internal static class Sv78Template
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
     {
         if (parameters == null) return;
-        Faction pala = null;
-        Faction bdf = null;
-        foreach (Faction faction in Resources.FindObjectsOfTypeAll<Faction>())
-        {
-            if (faction == null) continue;
-            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                faction.factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
-            else if (faction.factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     faction.factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) bdf = faction;
-        }
-
-        AssetReferenceLiveryData baseRef = donor != null && donor.liveries != null && donor.liveries.Count > 0
-            ? donor.liveries[0].assetReference
-            : default;
-
-        parameters.liveries = new List<AircraftParameters.Livery>
-        {
-            new AircraftParameters.Livery { name = "Columbian Night Charcoal", faction = null, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "BDF Grey Hex", faction = bdf, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "PALA Matte Black", faction = pala, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "Halyard Sand", faction = null, assetReference = baseRef },
-        };
+        parameters.liveries = FactionCatalog.BuildLiveries(
+            donor,
+            ("Columbian Night Charcoal", null),
+            ("BDF Grey Hex", FactionCatalog.Bdf),
+            ("PALA Matte Black", FactionCatalog.Pala),
+            ("Halyard Sand", null));
     }
 
     private static AeroPart RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -1142,32 +1050,6 @@ internal sealed class Sv78Damage : MonoBehaviour
 
     private static float PartRatio(UnitPart part) =>
         part == null || part.IsDetached() ? 0f : Mathf.Clamp01(part.hitPoints / 100f);
-}
-
-internal static class Sv78Hangars
-{
-    private const string HelipadReferenceKey = "UtilityHelo1";
-
-    internal static void Include(Hangar hangar)
-    {
-        if (hangar == null || Sv78Template.Definition == null || !MissionProfile.AllowsModule(Sv78Template.Subsystem))
-            return;
-        AircraftDefinition[] available = hangar.availableAircraft;
-        if (available == null || Array.IndexOf(available, Sv78Template.Definition) >= 0) return;
-        // Spawn EXCLUSIVELY on helipads, carrier decks, LHDs, oil rigs & sea forts (never runway fighter shelters!).
-        if (!Array.Exists(available, d => d != null && string.Equals(d.jsonKey, HelipadReferenceKey, StringComparison.Ordinal))) return;
-
-        var expanded = new AircraftDefinition[available.Length + 1];
-        Array.Copy(available, expanded, available.Length);
-        expanded[available.Length] = Sv78Template.Definition;
-        hangar.availableAircraft = expanded;
-    }
-
-    internal static void MatchSupply(FactionHQ hq)
-    {
-        if (!MissionProfile.AllowsModule(Sv78Template.Subsystem)) return;
-        AirframeSupply.Match(hq, Sv78Template.Definition, HelipadReferenceKey, Sv78Template.DonorKey);
-    }
 }
 
 internal sealed class Sv78Control : MonoBehaviour, ISceneService

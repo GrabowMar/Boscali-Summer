@@ -31,7 +31,7 @@ public sealed class AvTabBar : AvPart
         for (int i = 0; i < items.Length; i++)
         {
             int index = i;
-            string caption = MfdStrings.TabCaption(items[i].label);
+            string caption = AvStyleHost.TabCaption(items[i].label);
             tabs[i] = AvControl.Make(Rect, new AvControl.Spec(caption, () => Select(index), AvButtonStyle.Tab, items[i].icon), "tab");
             tabs[i].SingleLine();
             tabs[i].Cue = AvUiCue.Navigate;

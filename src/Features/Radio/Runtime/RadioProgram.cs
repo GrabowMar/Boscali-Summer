@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
+using System.Threading;
 using BepInEx.Logging;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
-using UnityEngine.Networking;
+using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Radio.Runtime;
 
@@ -28,7 +30,7 @@ internal sealed class RadioProgram : IDisposable
     private AudioClip incomingClip;
     private bool currentClipOwned;
     private bool incomingClipOwned;
-    private UnityWebRequest pendingRequest;
+    private CancellationTokenSource pendingLoadCts;
     private Coroutine pendingCoroutine;
     private int loadGeneration;
     private float volume = 1f;
@@ -70,7 +72,7 @@ internal sealed class RadioProgram : IDisposable
     }
 
     public bool Finished =>
-        State == Transport.Playing && currentClip != null && pendingRequest == null && pendingCoroutine == null &&
+        State == Transport.Playing && currentClip != null && pendingLoadCts == null && pendingCoroutine == null &&
         currentSource != null && !currentSource.isPlaying;
 
     public void SetVolume(float value)
@@ -137,38 +139,10 @@ internal sealed class RadioProgram : IDisposable
 
         CancelPendingLoad();
         State = Transport.Loading;
-        AudioType audioType =
-            string.Equals(extension, ".wav", StringComparison.OrdinalIgnoreCase) ? AudioType.WAV :
-            string.Equals(extension, ".mp3", StringComparison.OrdinalIgnoreCase) ? AudioType.MPEG :
-            AudioType.OGGVORBIS;
-
-        try
-        {
-            pendingRequest = UnityWebRequestMultimedia.GetAudioClip(FileUrl(path), audioType);
-            if (pendingRequest.downloadHandler is DownloadHandlerAudioClip handler) handler.streamAudio = false;
-            int generation = loadGeneration;
-            UnityWebRequestAsyncOperation operation = pendingRequest.SendWebRequest();
-            LoadTrackAsync(title, startTime, paused, generation, pendingRequest, operation).Forget();
-            return true;
-        }
-        catch (Exception e)
-        {
-            pendingRequest?.Dispose();
-            pendingRequest = null;
-            pendingCoroutine = null;
-            State = currentClip != null ? Transport.Playing : Transport.Stopped;
-            LastError = "Could not open " + title;
-            ErrorRevision++;
-            logger?.LogWarning(name + " track open failed: " + e.Message);
-            return false;
-        }
-    }
-
-    internal static string FileUrl(string path)
-    {
-        string[] parts = System.IO.Path.GetFullPath(path).Replace('\\', '/').Split('/');
-        for (int i = 1; i < parts.Length; i++) parts[i] = Uri.EscapeDataString(parts[i]);
-        return "file:///" + string.Join("/", parts);
+        var cts = new CancellationTokenSource();
+        pendingLoadCts = cts;
+        LoadTrackAsync(path, title, startTime, paused, loadGeneration, cts).Forget();
+        return true;
     }
 
     public void Pause()
@@ -209,48 +183,39 @@ internal sealed class RadioProgram : IDisposable
     }
 
     private async UniTaskVoid LoadTrackAsync(
-        string title, float startTime, bool paused, int generation, UnityWebRequest request, UnityWebRequestAsyncOperation operation)
+        string path, string title, float startTime, bool paused, int generation, CancellationTokenSource cts)
     {
+        AudioClip clip = null;
         try
         {
-            try { await operation; }
-            catch (UnityWebRequestException ex)
+            clip = await AudioKit.LoadClipFromFileAsync(path, compressed: false, streamAudio: false, cts.Token);
+            if (generation != loadGeneration || cts != pendingLoadCts)
             {
-                if (generation == loadGeneration && request == pendingRequest)
-                    LastError = ex.Message;
-            }
-            if (generation != loadGeneration || request != pendingRequest)
-            {
-                if (request.result == UnityWebRequest.Result.Success)
-                    DestroyClip(DownloadHandlerAudioClip.GetContent(request), true);
+                DestroyClip(clip, true);
                 return;
             }
-            pendingRequest = null;
+            pendingLoadCts = null;
 
-            if (request.result != UnityWebRequest.Result.Success)
+            if (clip == null)
             {
                 State = currentClip != null ? Transport.Playing : Transport.Stopped;
                 LastError = "Skipped unreadable track";
                 ErrorRevision++;
-                logger?.LogWarning(name + " could not decode a local track: " + request.error);
-                return;
-            }
-
-            AudioClip clip = DownloadHandlerAudioClip.GetContent(request);
-            if (clip == null || clip.samples <= 0)
-            {
-                DestroyClip(clip, true);
-                State = currentClip != null ? Transport.Playing : Transport.Stopped;
-                LastError = "Skipped empty track";
-                ErrorRevision++;
+                logger?.LogWarning(name + " could not decode a local track: " + path);
                 return;
             }
 
             clip.name = title;
             StartIncomingClip(clip, true, startTime, paused);
+            clip = null;
+        }
+        catch (OperationCanceledException)
+        {
+            DestroyClip(clip, true);
         }
         catch (Exception e)
         {
+            DestroyClip(clip, true);
             if (generation != loadGeneration) return;
             State = currentClip != null ? Transport.Playing : Transport.Stopped;
             LastError = "Skipped unreadable track";
@@ -259,8 +224,8 @@ internal sealed class RadioProgram : IDisposable
         }
         finally
         {
-            if (request == pendingRequest) pendingRequest = null;
-            request.Dispose();
+            if (cts == pendingLoadCts) pendingLoadCts = null;
+            cts.Dispose();
         }
     }
 
@@ -319,11 +284,11 @@ internal sealed class RadioProgram : IDisposable
     private void CancelPendingLoad()
     {
         loadGeneration++;
-        if (pendingRequest != null)
+        if (pendingLoadCts != null)
         {
-            UnityWebRequest request = pendingRequest;
-            pendingRequest = null;
-            request.Abort();
+            CancellationTokenSource cts = pendingLoadCts;
+            pendingLoadCts = null;
+            cts.Cancel();
         }
         if (pendingCoroutine != null)
         {
@@ -344,11 +309,8 @@ internal sealed class RadioProgram : IDisposable
     {
         // Component.name would rename the shared mod root that hosts both players.
         AudioSource source = host.AddComponent<AudioSource>();
-        source.playOnAwake = false;
-        source.loop = false;
+        AvAudioSynth.Configure2D(source, loop: false, priority: 0);
         source.ignoreListenerPause = true;
-        source.priority = 0;
-        source.spatialBlend = 0f;
         source.volume = volume;
         return source;
     }
@@ -371,7 +333,7 @@ internal static class Loudness
     {
         if (clip == null || clip.loadType != AudioClipLoadType.DecompressOnLoad ||
             clip.loadState != AudioDataLoadState.Loaded || clip.samples <= Frames) return -1f;
-        int length = Frames * Math.Max(1, clip.channels);
+        int length = Frames * System.Math.Max(1, clip.channels);
         if (buffer.Length < length) buffer = new float[length];
         double sum = 0d;
         long count = 0;
@@ -382,6 +344,6 @@ internal static class Loudness
             for (int i = 0; i < length; i++) sum += buffer[i] * buffer[i];
             count += length;
         }
-        return count == 0 ? -1f : (float)Math.Sqrt(sum / count);
+        return count == 0 ? -1f : (float)System.Math.Sqrt(sum / count);
     }
 }

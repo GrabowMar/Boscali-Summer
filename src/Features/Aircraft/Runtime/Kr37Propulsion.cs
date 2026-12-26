@@ -110,16 +110,21 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     internal bool VerticalSelected => aircraft != null && aircraft.GetInputs() is ControlInputs inputs && inputs.customAxis1 < 0.5f;
     internal bool VectoringBlocked => !VerticalSelected && aircraft != null && aircraft.speed > MaxSwivelAirspeed;
 
+    private static object cachedModeManual;
+    private static object cachedModeForward;
+    private SwivelDuctSystem cachedSwivel;
+
     internal void ToggleVectoring()
     {
         if (aircraft == null || !aircraft.LocalSim || aircraft.disabled || VectoringBlocked) return;
-        SwivelDuctSystem swivel = GetComponent<SwivelDuctSystem>();
-        if (swivel == null || GameRefs.AircraftRefs.SwivelMode == null) return;
+        if (cachedSwivel == null) cachedSwivel = GetComponent<SwivelDuctSystem>();
+        if (cachedSwivel == null || GameRefs.AircraftRefs.SwivelMode == null) return;
         bool vertical = !VerticalSelected;
         if (!vertical && aircraft.IsAutoHoverEnabled()) aircraft.GetControlsFilter().ToggleAutoHover();
         // Manual keeps the requested vector on the runway and hands subsequent axis movement back to the pilot.
-        object mode = Enum.Parse(GameRefs.AircraftRefs.SwivelMode.FieldType, vertical ? "Manual" : "Forward");
-        GameRefs.AircraftRefs.SwivelMode.SetValue(swivel, mode);
+        cachedModeManual ??= Enum.Parse(GameRefs.AircraftRefs.SwivelMode.FieldType, "Manual");
+        cachedModeForward ??= Enum.Parse(GameRefs.AircraftRefs.SwivelMode.FieldType, "Forward");
+        GameRefs.AircraftRefs.SwivelMode.SetValue(cachedSwivel, vertical ? cachedModeManual : cachedModeForward);
         SetCustomAxis1(vertical ? 0f : 1f);
     }
 
@@ -468,8 +473,8 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     {
         if (aircraft == null || swivel == null) return;
 
-        if (aircraft.LocalSim && GameRefs.AircraftRefs.SwivelLocalSimFixedUpdate != null)
-            GameRefs.AircraftRefs.SwivelLocalSimFixedUpdate.Invoke(swivel, null);
+        if (aircraft.LocalSim && GameRefs.AircraftRefs.SwivelLocalSimFixedUpdateFn != null)
+            GameRefs.AircraftRefs.SwivelLocalSimFixedUpdateFn(swivel);
 
         ControlInputs inputs = aircraft.GetInputs();
         if (inputs == null) { hasRcsActive = false; return; }
@@ -497,9 +502,9 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         float targetDoors = targetSwivel > 0f || swivelPos > 0.03f ? 1f : 0f;
         doorPos = Mathf.MoveTowards(doorPos, targetDoors, LiftDoorRate * Time.fixedDeltaTime);
         swivelPos = Mathf.MoveTowards(swivelPos, Mathf.Min(targetSwivel, doorPos), SwivelRate * Time.fixedDeltaTime);
-        GameRefs.AircraftRefs.SwivelPosition?.SetValue(swivel, swivelPos);
-        GameRefs.AircraftRefs.SwivelPositionPrev?.SetValue(swivel, swivelPos);
-        GameRefs.AircraftRefs.SwivelThrustDoorPosition?.SetValue(swivel, doorPos);
+        if (GameRefs.AircraftRefs.SwivelPositionRef != null) GameRefs.AircraftRefs.SwivelPositionRef(swivel) = swivelPos;
+        if (GameRefs.AircraftRefs.SwivelPositionPrevRef != null) GameRefs.AircraftRefs.SwivelPositionPrevRef(swivel) = swivelPos;
+        if (GameRefs.AircraftRefs.SwivelThrustDoorPositionRef != null) GameRefs.AircraftRefs.SwivelThrustDoorPositionRef(swivel) = doorPos;
 
         Apply3BsmBearings(swivelPos * 90f, inputs.yaw);
         ApplyMovingPanels(swivelPos);
@@ -810,9 +815,12 @@ internal sealed class Kr37Propulsion : MonoBehaviour
         ControlInputs inp = ac.GetInputs();
         if (inp == null || !Kr37Domain.IsAfterburnerLockedOut(inp.customAxis1)) return;
 
-        GameRefs.AircraftRefs.TurbojetAfterburnerOn?.SetValue(jet, false);
-        object nozObj = GameRefs.AircraftRefs.TurbojetNozzles?.GetValue(jet);
-        if (nozObj is JetNozzle[] nozzles)
+        if (GameRefs.AircraftRefs.TurbojetAfterburnerOnRef != null)
+            GameRefs.AircraftRefs.TurbojetAfterburnerOnRef(jet) = false;
+        JetNozzle[] nozzles = GameRefs.AircraftRefs.TurbojetNozzlesRef != null
+            ? GameRefs.AircraftRefs.TurbojetNozzlesRef(jet)
+            : null;
+        if (nozzles != null)
         {
             for (int i = 0; i < nozzles.Length; i++)
             {
@@ -903,12 +911,18 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             swivel = aircraft.gameObject.AddComponent<SwivelDuctSystem>();
         }
 
-        GameRefs.AircraftRefs.SwivelAircraft?.SetValue(swivel, aircraft);
-        GameRefs.AircraftRefs.SwivelMaxAirspeed?.SetValue(swivel, MaxSwivelAirspeed);
-        GameRefs.AircraftRefs.SwivelSpeed?.SetValue(swivel, SwivelRate);
-        GameRefs.AircraftRefs.SwivelThrustDoorSpeed?.SetValue(swivel, LiftDoorRate);
-        GameRefs.AircraftRefs.SwivelShortLandingSpeed?.SetValue(swivel, 52f);
-        GameRefs.AircraftRefs.SwivelShortTakeoffSpeed?.SetValue(swivel, 62f);
+        if (GameRefs.AircraftRefs.SwivelAircraftRef != null)
+            GameRefs.AircraftRefs.SwivelAircraftRef(swivel) = aircraft;
+        if (GameRefs.AircraftRefs.SwivelMaxAirspeedRef != null)
+            GameRefs.AircraftRefs.SwivelMaxAirspeedRef(swivel) = MaxSwivelAirspeed;
+        if (GameRefs.AircraftRefs.SwivelSpeedRef != null)
+            GameRefs.AircraftRefs.SwivelSpeedRef(swivel) = SwivelRate;
+        if (GameRefs.AircraftRefs.SwivelThrustDoorSpeedRef != null)
+            GameRefs.AircraftRefs.SwivelThrustDoorSpeedRef(swivel) = LiftDoorRate;
+        if (GameRefs.AircraftRefs.SwivelShortLandingSpeedRef != null)
+            GameRefs.AircraftRefs.SwivelShortLandingSpeedRef(swivel) = 52f;
+        if (GameRefs.AircraftRefs.SwivelShortTakeoffSpeedRef != null)
+            GameRefs.AircraftRefs.SwivelShortTakeoffSpeedRef(swivel) = 62f;
 
         Transform[] seg1 = { FindNodeOrNull(nodes, "BS_KR37_NozzleSeg1_L"), FindNodeOrNull(nodes, "BS_KR37_NozzleSeg1_R") };
         Transform[] seg2 = { FindNodeOrNull(nodes, "BS_KR37_NozzleSeg2_L"), FindNodeOrNull(nodes, "BS_KR37_NozzleSeg2_R") };
@@ -1147,18 +1161,20 @@ internal sealed class Kr37Propulsion : MonoBehaviour
     private static void ConfigureTurbojet(Turbojet jet, Aircraft aircraft, AeroPart part, AeroPart intake, JetNozzle nozzle, Transform thrustTf)
     {
         jet.maxThrust = Kr37Domain.RearJetDryThrustKn * 1000f;
-        GameRefs.AircraftRefs.TurbojetAircraft?.SetValue(jet, aircraft);
-        GameRefs.AircraftRefs.TurbojetNozzles?.SetValue(jet, nozzle != null ? new[] { nozzle } : Array.Empty<JetNozzle>());
-        GameRefs.AircraftRefs.TurbojetVectoringTransforms?.SetValue(jet, Array.Empty<Transform>());
+        if (GameRefs.AircraftRefs.TurbojetAircraftRef != null)
+            GameRefs.AircraftRefs.TurbojetAircraftRef(jet) = aircraft;
+        if (GameRefs.AircraftRefs.TurbojetNozzlesRef != null)
+            GameRefs.AircraftRefs.TurbojetNozzlesRef(jet) = nozzle != null ? new[] { nozzle } : Array.Empty<JetNozzle>();
+        if (GameRefs.AircraftRefs.TurbojetVectoringTransformsRef != null)
+            GameRefs.AircraftRefs.TurbojetVectoringTransformsRef(jet) = Array.Empty<Transform>();
         // Like the FS-20's intake: a wrecked or lost nacelle starves its engine. The engine stays first (Turbojet.Awake reads [0]).
         GameRefs.AircraftRefs.TurbojetCriticalParts?.SetValue(jet,
             intake != null && intake != part ? new UnitPart[] { part, intake } : new UnitPart[] { part });
-        GameRefs.AircraftRefs.TurbojetControlInputs?.SetValue(jet, aircraft.GetInputs());
+        if (GameRefs.AircraftRefs.TurbojetControlInputsRef != null)
+            GameRefs.AircraftRefs.TurbojetControlInputsRef(jet) = aircraft.GetInputs();
         float maxRpm = Mathf.Max(1f, jet.GetMaxRPM());
-        float curStartup = ReadFloat(GameRefs.AircraftRefs.TurbojetStartupRate, jet, 0f);
-        float curSpool = ReadFloat(GameRefs.AircraftRefs.TurbojetSpoolRate, jet, 0f);
-        GameRefs.AircraftRefs.TurbojetStartupRate?.SetValue(jet, Mathf.Max(curStartup, maxRpm * 0.25f));
-        GameRefs.AircraftRefs.TurbojetSpoolRate?.SetValue(jet, Mathf.Max(curSpool, maxRpm * 0.8f));
+        jet.startupRate = Mathf.Max(jet.startupRate, maxRpm * 0.25f);
+        jet.spoolRate = Mathf.Max(jet.spoolRate, maxRpm * 0.8f);
     }
 
     private static void PopulateSwivelArrays(
@@ -1269,13 +1285,6 @@ internal sealed class Kr37Propulsion : MonoBehaviour
             }
             GameRefs.AircraftRefs.SwivelThrusters.SetValue(swivel, thrusters);
         }
-    }
-
-    private static float ReadFloat(FieldInfo field, object obj, float fallback)
-    {
-        if (field == null || obj == null) return fallback;
-        object val = field.GetValue(obj);
-        return val is float f ? f : fallback;
     }
 
     private static AeroPart ResolveAeroPart(Dictionary<string, Transform> nodes, string name, Aircraft aircraft)

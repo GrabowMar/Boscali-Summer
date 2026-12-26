@@ -16,10 +16,8 @@ internal static class Cb43Template
     internal const string DonorKey = Cb43Domain.DonorKey;
     internal const string Subsystem = Cb43Domain.Subsystem;
 
-    private static GameObject prefabHolder;
     private static NetworkManagerNuclearOption registeredManager;
     private static Encyclopedia catalogue;
-    private static bool registered;
 
     // Torn joints whose two faces the model has as Break_<seam>_Stump and _Piece.
     private static readonly (string part, string seam)[] Seams =
@@ -49,89 +47,34 @@ internal static class Cb43Template
     internal static void Unlist(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;
-        if (Definition != null) encyclopedia.aircraft.Remove(Definition);
-        encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == Key);
+        AirframePrefabBank.UnlistFromCatalogue(encyclopedia, Key, Definition);
         encyclopedia.weaponMounts.RemoveAll(Cb43Weapons.IsSpecialMount);
     }
 
     internal static void Register(Encyclopedia encyclopedia)
     {
-        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem)) return;
-        if (!Cb43Visuals.HasBundlePrefab) return;
-        if (!Encyclopedia.Lookup.TryGetValue(DonorKey, out UnitDefinition donorDef) ||
-            !(donorDef is AircraftDefinition donor) || donor.unitPrefab == null)
-            return;
+        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem) || !Cb43Visuals.HasBundlePrefab) return;
+        if (!AirframePrefabBank.TryResolveDonor(DonorKey, out AircraftDefinition donor)) return;
 
-        if (!registered || Definition == null || Definition.unitPrefab == null)
-        {
+        if (Definition == null || Definition.unitPrefab == null)
             Build(encyclopedia, donor);
-            registered = Definition != null;
-        }
         if (Definition == null) return;
         catalogue = encyclopedia;
 
         Cb43Weapons.RegisterSpecialMounts(encyclopedia);
-
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        if (manager != null && manager.ClientObjectManager != null && registeredManager != manager)
-        {
-            manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            registeredManager = manager;
-        }
-
-        if (!encyclopedia.aircraft.Contains(Definition)) encyclopedia.aircraft.Add(Definition);
-        if (!encyclopedia.IndexLookup.Contains(Definition))
-        {
-            ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(Definition);
-        }
-        Encyclopedia.Lookup[Key] = Definition;
-
+        AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
         Debug.Log("[CB43] Registered " + Definition.unitName + " (" + Key + ") from donor " + DonorKey + ".");
     }
 
     internal static void Reset()
     {
-        registered = false;
-        if (catalogue != null)
-        {
-            Unlist(catalogue);
-            catalogue.aircraftAndVehiclesCache = null;
-            DropIndex(catalogue, Definition);
-        }
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-            {
-                NetworkIdentity netId = Definition.unitPrefab.GetComponent<NetworkIdentity>();
-                if (netId != null) registeredManager.ClientObjectManager.UnregisterPrefab(netId);
-            }
-            if (Definition.aircraftParameters != null) Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
-        registeredManager = null;
-        Cb43Weapons.Reset(catalogue);
-        if (prefabHolder != null)
-        {
-            Object.Destroy(prefabHolder);
-            prefabHolder = null;
-        }
-        catalogue = null;
+        Encyclopedia prevCatalogue = catalogue;
+        AircraftDefinition def = Definition;
+        if (prevCatalogue != null) prevCatalogue.weaponMounts.RemoveAll(Cb43Weapons.IsSpecialMount);
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
+        Cb43Weapons.Reset(prevCatalogue);
         Cb43Visuals.Release();
-    }
-
-    internal static void DropIndex(Encyclopedia encyclopedia, Object definition)
-    {
-        if (encyclopedia == null || encyclopedia.IndexLookup == null || definition == null || !(definition is INetworkDefinition net)) return;
-        int index = encyclopedia.IndexLookup.IndexOf(net);
-        if (index >= 0)
-        {
-            if (index == encyclopedia.IndexLookup.Count - 1) encyclopedia.IndexLookup.RemoveAt(index);
-            else encyclopedia.IndexLookup[index] = null;
-        }
-        net.LookupIndex = null;
     }
 
     internal static void PrepareAeroPart(AeroPart part)
@@ -143,22 +86,10 @@ internal static class Cb43Template
 
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
     {
-        if (prefabHolder == null)
-        {
-            prefabHolder = new GameObject("Cb43PrefabHolder");
-            prefabHolder.SetActive(false);
-            Object.DontDestroyOnLoad(prefabHolder);
-        }
+        if (!AirframePrefabBank.TryCloneDonor(donor, Key, Cb43Domain.PrefabHash,
+                out GameObject prefab, out AircraftDefinition def, out AircraftParameters parameters, out Aircraft aircraft))
+            return;
 
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, prefabHolder.transform, false);
-        prefab.name = Key;
-        NetworkIdentity identity = prefab.GetComponent<NetworkIdentity>();
-        if (identity != null) identity.PrefabHash = Cb43Domain.PrefabHash;
-
-        AircraftDefinition def = Object.Instantiate(donor);
-        def.name = Key;
-        def.jsonKey = Key;
-        def.WorkshopTag = Key;
         def.unitName = Cb43Domain.UnitName;
         def.code = Cb43Domain.Code;
         def.bogeyName = "Heavy Strategic Swing-Wing Bomber";
@@ -172,7 +103,6 @@ internal static class Cb43Template
         def.length = Cb43Domain.LengthM;
         def.width = Cb43Domain.SpanUnsweptM;
         def.height = Cb43Domain.HeightM;
-        def.unitPrefab = prefab;
 
         if (def.aircraftInfo != null)
         {
@@ -183,8 +113,6 @@ internal static class Cb43Template
             def.aircraftInfo.maneuverability = Cb43Domain.Maneuverability;
         }
 
-        AircraftParameters parameters = Object.Instantiate(donor.aircraftParameters);
-        parameters.name = Key + "_Parameters";
         parameters.aircraftName = Cb43Domain.UnitName;
         parameters.aircraftGLimit = Cb43Domain.AircraftGLimit;
         parameters.DefaultFuelLevel = 1f;
@@ -196,12 +124,7 @@ internal static class Cb43Template
         parameters.landingSpeed = Cb43Domain.LandingSpeedMs;
         parameters.shortLandingSpeed = Cb43Domain.LandingSpeedMs;
         parameters.groundTurningRadius = 24f;
-        parameters.airfoils = donor.aircraftParameters != null ? donor.aircraftParameters.airfoils : null;
         ConfigureLiveries(parameters, donor.aircraftParameters);
-        def.aircraftParameters = parameters;
-
-        Aircraft aircraft = prefab.GetComponent<Aircraft>();
-        ((Unit)aircraft).definition = def;
         Definition = def;
 
         Dictionary<string, Transform> nodes = Cb43Visuals.InstallModel(aircraft);
@@ -210,7 +133,7 @@ internal static class Cb43Template
         RefitSwingWings(aircraft, parts, nodes);
         RefitGear(aircraft, parts, nodes);
         RefitSensorsAndLights(aircraft, parts, nodes, encyclopedia);
-        Cb43Weapons.Refit(encyclopedia, aircraft, parameters, nodes, prefabHolder.transform);
+        Cb43Weapons.Refit(encyclopedia, aircraft, parameters, nodes, AirframePrefabBank.Root);
         prefab.AddComponent<Cb43Systems>().Bind(aircraft, nodes);
         Cb43Cockpit.Refit(aircraft, parameters, nodes);
         // Scorch ownership follows the final part hierarchy, so assign materials after every refit re-parents art.
@@ -228,8 +151,7 @@ internal static class Cb43Template
         parts["Wing_L"].Joints = parts["Wing_R"].Joints = Array.Empty<PartJoint>();
         AirframeHitboxes.Wire(aircraft);
 
-        Cb43CollisionFilter collisionFilter = prefab.AddComponent<Cb43CollisionFilter>();
-        collisionFilter.Configure(aircraft);
+        prefab.AddComponent<AirframeInternalCollisionFilter>().Configure(aircraft);
 
         float totalMass = 0f;
         foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
@@ -246,29 +168,15 @@ internal static class Cb43Template
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
     {
         if (parameters == null) return;
-        Faction pala = null;
-        Faction bdf = null;
-        foreach (Faction faction in Resources.FindObjectsOfTypeAll<Faction>())
-        {
-            if (faction == null) continue;
-            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                faction.factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
-            else if (faction.factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     faction.factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) bdf = faction;
-        }
-
-        AssetReferenceLiveryData baseRef = donor != null && donor.liveries != null && donor.liveries.Count > 0
-            ? donor.liveries[0].assetReference
-            : default;
-
-        parameters.liveries = new List<AircraftParameters.Livery>
-        {
-            new AircraftParameters.Livery { name = "BDF Tactical Slate", faction = bdf, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "PALA Obsidian RAM", faction = pala, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "PALA Desert Ochre", faction = pala, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "Columbia Maritime", faction = bdf, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "Halyard Prototype", faction = null, assetReference = baseRef },
-        };
+        Faction bdf = FactionCatalog.Bdf;
+        Faction pala = FactionCatalog.Pala;
+        parameters.liveries = FactionCatalog.BuildLiveries(
+            donor,
+            ("BDF Tactical Slate", bdf),
+            ("PALA Obsidian RAM", pala),
+            ("PALA Desert Ochre", pala),
+            ("Columbia Maritime", bdf),
+            ("Halyard Prototype", null));
     }
 
     private static Dictionary<string, AeroPart> RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -510,9 +418,12 @@ internal static class Cb43Template
             AeroPart hostPart = parts.TryGetValue(isPort ? "Nacelle_L" : "Nacelle_R", out AeroPart nac) ? nac : parts["Fuselage_Mid"];
 
             fan.staticThrust = Cb43Domain.EngineDryThrustN;
-            GameRefs.AircraftRefs.TurbofanPart?.SetValue(fan, hostPart);
-            GameRefs.AircraftRefs.TurbofanFuelMin?.SetValue(fan, 0.35f);
-            GameRefs.AircraftRefs.TurbofanFuelMax?.SetValue(fan, 2.85f);
+            if (GameRefs.AircraftRefs.TurbofanPartRef != null)
+                GameRefs.AircraftRefs.TurbofanPartRef(fan) = hostPart;
+            if (GameRefs.AircraftRefs.TurbofanFuelMinRef != null)
+                GameRefs.AircraftRefs.TurbofanFuelMinRef(fan) = 0.35f;
+            if (GameRefs.AircraftRefs.TurbofanFuelMaxRef != null)
+                GameRefs.AircraftRefs.TurbofanFuelMaxRef(fan) = 2.85f;
 
             // Rebind Turbofan.criticalParts onto the engine's owning dorsal nacelle AeroPart.
             if (GameRefs.AircraftRefs.TurbofanCriticalPartType != null && GameRefs.AircraftRefs.TurbofanCriticalParts != null)
@@ -536,7 +447,10 @@ internal static class Cb43Template
             fan.transform.SetParent(hostPart.transform, false);
             fan.transform.SetPositionAndRotation(exhaustTf.position, aircraft.transform.rotation);
 
-            if (GameRefs.AircraftRefs.TurbofanNozzles?.GetValue(fan) is JetNozzle[] nozzles)
+            JetNozzle[] nozzles = GameRefs.AircraftRefs.TurbofanNozzlesRef != null
+                ? GameRefs.AircraftRefs.TurbofanNozzlesRef(fan)
+                : null;
+            if (nozzles != null)
             {
                 for (int n = 0; n < nozzles.Length; n++)
                 {
@@ -545,10 +459,15 @@ internal static class Cb43Template
                     if (primaryNozzle == null) primaryNozzle = jn;
                     jn.transform.SetParent(hostPart.transform, false);
                     jn.transform.SetPositionAndRotation(exhaustTf.position, aircraft.transform.rotation);
-                    GameRefs.AircraftRefs.JetNozzlePart?.SetValue(jn, hostPart);
-                    GameRefs.AircraftRefs.JetNozzleThrustTransform?.SetValue(jn, exhaustTf);
+                    if (GameRefs.AircraftRefs.JetNozzlePartRef != null)
+                        GameRefs.AircraftRefs.JetNozzlePartRef(jn) = hostPart;
+                    if (GameRefs.AircraftRefs.JetNozzleThrustTransformRef != null)
+                        GameRefs.AircraftRefs.JetNozzleThrustTransformRef(jn) = exhaustTf;
 
-                    if (GameRefs.AircraftRefs.JetNozzleAfterburners?.GetValue(jn) is Array abs)
+                    Array abs = GameRefs.AircraftRefs.JetNozzleAfterburnersGetter != null
+                        ? GameRefs.AircraftRefs.JetNozzleAfterburnersGetter(jn)
+                        : null;
+                    if (abs != null)
                     {
                         for (int a = 0; a < abs.Length; a++)
                         {
@@ -601,11 +520,16 @@ internal static class Cb43Template
         Transform pivotL = BuildSwingHingeAnchor(nodes, "WingPivot_L", gloveL.transform, aircraft.transform, +90f);
         Transform pivotR = BuildSwingHingeAnchor(nodes, "WingPivot_R", gloveR.transform, aircraft.transform, -90f);
 
-        GameRefs.AircraftRefs.SwingAircraft?.SetValue(primary, aircraft);
-        GameRefs.AircraftRefs.SwingForwardMach?.SetValue(primary, Cb43Domain.WingSweepForwardMach);
-        GameRefs.AircraftRefs.SwingSweptMach?.SetValue(primary, Cb43Domain.WingSweepSweptMach);
-        GameRefs.AircraftRefs.SwingDisplayAngleMin?.SetValue(primary, Cb43Domain.WingSweepMinDeg);
-        GameRefs.AircraftRefs.SwingDisplayAngleMax?.SetValue(primary, Cb43Domain.WingSweepMaxDeg);
+        if (GameRefs.AircraftRefs.SwingAircraftRef != null)
+            GameRefs.AircraftRefs.SwingAircraftRef(primary) = aircraft;
+        if (GameRefs.AircraftRefs.SwingForwardMachRef != null)
+            GameRefs.AircraftRefs.SwingForwardMachRef(primary) = Cb43Domain.WingSweepForwardMach;
+        if (GameRefs.AircraftRefs.SwingSweptMachRef != null)
+            GameRefs.AircraftRefs.SwingSweptMachRef(primary) = Cb43Domain.WingSweepSweptMach;
+        if (GameRefs.AircraftRefs.SwingDisplayAngleMinRef != null)
+            GameRefs.AircraftRefs.SwingDisplayAngleMinRef(primary) = Cb43Domain.WingSweepMinDeg;
+        if (GameRefs.AircraftRefs.SwingDisplayAngleMaxRef != null)
+            GameRefs.AircraftRefs.SwingDisplayAngleMaxRef(primary) = Cb43Domain.WingSweepMaxDeg;
 
         if (GameRefs.AircraftRefs.SwingRotatorType != null && GameRefs.AircraftRefs.SwingRotators != null)
         {
@@ -619,7 +543,8 @@ internal static class Cb43Template
         var locking = new List<ControlSurface>(2);
         if (parts.TryGetValue("Flap_L", out AeroPart fl) && fl != null && fl.TryGetComponent(out ControlSurface csL)) locking.Add(csL);
         if (parts.TryGetValue("Flap_R", out AeroPart fr) && fr != null && fr.TryGetComponent(out ControlSurface csR)) locking.Add(csR);
-        GameRefs.AircraftRefs.SwingLockingSurfaces?.SetValue(primary, locking.ToArray());
+        if (GameRefs.AircraftRefs.SwingLockingSurfacesRef != null)
+            GameRefs.AircraftRefs.SwingLockingSurfacesRef(primary) = locking.ToArray();
     }
 
     private static Transform BuildSwingHingeAnchor(
@@ -1304,72 +1229,5 @@ internal sealed class Cb43NoseSteerLimiter : MonoBehaviour
         gear.steeringLock = gear.compressionDistance > 0f && gear.foldAmount <= 0f
             ? Cb43Domain.NoseSteerLockDeg(gear.groundSpeed)
             : 0f;
-    }
-}
-
-internal sealed class Cb43CollisionFilter : MonoBehaviour
-{
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private Collider[] colliders;
-
-    internal void Configure(Aircraft owner)
-    {
-        aircraft = owner;
-        colliders = owner != null ? owner.GetComponentsInChildren<Collider>(true) : Array.Empty<Collider>();
-        IgnoreInternalContacts();
-    }
-
-    private void Awake()
-    {
-        if (aircraft == null) aircraft = GetComponent<Aircraft>();
-        if (colliders == null || colliders.Length < 2)
-            colliders = GetComponentsInChildren<Collider>(true);
-        if (aircraft != null) aircraft.onInitialize += IgnoreInternalContacts;
-        IgnoreInternalContacts();
-    }
-
-    private void OnDestroy()
-    {
-        if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
-    }
-
-    internal void IgnoreInternalContacts()
-    {
-        if (aircraft != null && (colliders == null || colliders.Length < 2))
-            colliders = aircraft.GetComponentsInChildren<Collider>(true);
-        var all = new HashSet<Collider>(colliders ?? Array.Empty<Collider>());
-        if (aircraft != null && aircraft.partLookup != null)
-            for (int p = 0; p < aircraft.partLookup.Count; p++)
-            {
-                UnitPart part = aircraft.partLookup[p];
-                if (part != null) all.UnionWith(part.GetComponentsInChildren<Collider>(true));
-            }
-        all.Remove(null);
-        if (all.Count < 2) return;
-        var list = new List<Collider>(all);
-        for (int i = 0; i < list.Count; i++)
-            for (int j = i + 1; j < list.Count; j++)
-                Physics.IgnoreCollision(list[i], list[j], true);
-    }
-}
-
-internal static class Cb43Hangars
-{
-    internal static void Include(Hangar hangar)
-    {
-        AircraftDefinition aircraft = Cb43Template.Definition;
-        AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
-        if (aircraft == null || available == null) return;
-
-        // Register exclusively inside hangar_large1 (where C-75 Mercator / CargoJet1 spawns; 80x20 m door).
-        bool allowed = MissionProfile.AllowsModule(Cb43Template.Subsystem) &&
-                       Array.Exists(available, d => d != null && Cb43Domain.IsLargeHangarHostKey(d.jsonKey));
-        hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
-    }
-
-    internal static void MatchSupply(FactionHQ hq)
-    {
-        if (!MissionProfile.AllowsModule(Cb43Template.Subsystem)) return;
-        AirframeSupply.Match(hq, Cb43Template.Definition, Cb43Domain.DonorKey);
     }
 }

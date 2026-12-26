@@ -46,10 +46,8 @@ internal static class Hx42Template
     internal const string DonorKey = Hx42Domain.DonorKey;
     internal const string Subsystem = Hx42Domain.Subsystem;
 
-    private static GameObject prefabHolder;
     private static NetworkManagerNuclearOption registeredManager;
     private static Encyclopedia catalogue;
-    private static bool registered;
 
     internal static AircraftDefinition Definition { get; private set; }
 
@@ -59,113 +57,44 @@ internal static class Hx42Template
     internal static void Unlist(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;
-        if (Definition != null) encyclopedia.aircraft.Remove(Definition);
-        encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == Key);
+        AirframePrefabBank.UnlistFromCatalogue(encyclopedia, Key, Definition);
         Hx42GunStore.Unlist(encyclopedia);
     }
 
     internal static void Register(Encyclopedia encyclopedia)
     {
-        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem)) return;
-        if (!Hx42Visuals.HasBundlePrefab) return;
-        if (!Encyclopedia.Lookup.TryGetValue(DonorKey, out UnitDefinition donorDef) ||
-            !(donorDef is AircraftDefinition donor) ||
-            donor.unitPrefab == null)
-            return;
+        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem) || !Hx42Visuals.HasBundlePrefab) return;
+        if (!AirframePrefabBank.TryResolveDonor(DonorKey, out AircraftDefinition donor)) return;
 
-        if (!registered || Definition == null || Definition.unitPrefab == null)
-        {
+        if (Definition == null || Definition.unitPrefab == null)
             Build(encyclopedia, donor);
-            registered = Definition != null;
-        }
         if (Definition == null) return;
         catalogue = encyclopedia;
 
         Hx42GunStore.RegisterInEncyclopedia(encyclopedia);
-
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        if (manager != null && manager.ClientObjectManager != null && registeredManager != manager)
-        {
-            manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            registeredManager = manager;
-        }
-
-        if (!encyclopedia.aircraft.Contains(Definition)) encyclopedia.aircraft.Add(Definition);
-        if (!encyclopedia.IndexLookup.Contains(Definition))
-        {
-            ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(Definition);
-        }
-        Encyclopedia.Lookup[Key] = Definition;
-
+        AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
         Debug.Log("[HX42] Registered " + Definition.unitName + " (" + Key + ") from donor " + DonorKey + ".");
     }
 
     internal static void Reset()
     {
-        registered = false;
-        if (catalogue != null)
-        {
-            Unlist(catalogue);
-            catalogue.aircraftAndVehiclesCache = null;
-            DropIndex(catalogue, Definition);
-        }
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-            {
-                NetworkIdentity netId = Definition.unitPrefab.GetComponent<NetworkIdentity>();
-                if (netId != null) registeredManager.ClientObjectManager.UnregisterPrefab(netId);
-            }
-            if (Definition.aircraftParameters != null) Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
-        registeredManager = null;
-        if (prefabHolder != null)
-        {
-            Object.Destroy(prefabHolder);
-            prefabHolder = null;
-        }
-        Hx42GunStore.Reset(catalogue);
+        Encyclopedia prevCatalogue = catalogue;
+        AircraftDefinition def = Definition;
+        if (prevCatalogue != null) Hx42GunStore.Unlist(prevCatalogue);
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
+        Hx42GunStore.Reset(prevCatalogue);
         Hx42CoilgunGuidance.Reset();
-        catalogue = null;
         Hx42Visuals.Release();
         Hx42StatusDisplay.Release();
     }
 
-    internal static void DropIndex(Encyclopedia encyclopedia, Object definition)
-    {
-        if (encyclopedia == null || encyclopedia.IndexLookup == null || definition == null || !(definition is INetworkDefinition net))
-            return;
-        int index = encyclopedia.IndexLookup.IndexOf(net);
-        if (index >= 0)
-        {
-            if (index == encyclopedia.IndexLookup.Count - 1) encyclopedia.IndexLookup.RemoveAt(index);
-            else encyclopedia.IndexLookup[index] = null;
-        }
-        net.LookupIndex = null;
-    }
-
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
     {
-        if (prefabHolder == null)
-        {
-            prefabHolder = new GameObject("Hx42PrefabHolder");
-            prefabHolder.SetActive(false);
-            Object.DontDestroyOnLoad(prefabHolder);
-        }
+        if (!AirframePrefabBank.TryCloneDonor(donor, Key, Hx42Domain.PrefabHash,
+                out GameObject prefab, out AircraftDefinition def, out AircraftParameters parameters, out Aircraft aircraft))
+            return;
 
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, prefabHolder.transform, false);
-        prefab.name = Key;
-        NetworkIdentity identity = prefab.GetComponent<NetworkIdentity>();
-        if (identity != null) identity.PrefabHash = Hx42Domain.PrefabHash;
-
-        AircraftDefinition def = Object.Instantiate(donor);
-        def.name = Key;
-        def.jsonKey = Key;
-        def.WorkshopTag = Key;
         def.unitName = Hx42Domain.UnitName;
         def.code = Hx42Domain.Code;
         def.bogeyName = "XXII-Century DARPA Stealth Air-Dominance Fighter";
@@ -181,7 +110,6 @@ internal static class Hx42Template
         def.length = Hx42Domain.LengthM;
         def.width = Hx42Domain.SpanM;
         def.height = Hx42Domain.HeightM;
-        def.unitPrefab = prefab;
 
         if (def.aircraftInfo != null)
         {
@@ -192,8 +120,6 @@ internal static class Hx42Template
             def.aircraftInfo.maneuverability = 10f;
         }
 
-        AircraftParameters parameters = Object.Instantiate(donor.aircraftParameters);
-        parameters.name = Key + "_Parameters";
         parameters.aircraftName = Hx42Domain.UnitName;
         parameters.aircraftGLimit = Hx42Domain.AircraftGLimit;
         parameters.DefaultFuelLevel = 1f;
@@ -201,12 +127,7 @@ internal static class Hx42Template
         parameters.takeoffSpeed = 72f;
         parameters.takeoffDistance = 380f;
         parameters.verticalLanding = false;
-        parameters.airfoils = donor.aircraftParameters != null ? donor.aircraftParameters.airfoils : null;
         ConfigureLiveries(parameters, donor.aircraftParameters);
-        def.aircraftParameters = parameters;
-
-        Aircraft aircraft = prefab.GetComponent<Aircraft>();
-        ((Unit)aircraft).definition = def;
         Definition = def;
 
         Hx42GunStore.EnsureBuilt(encyclopedia);
@@ -239,8 +160,7 @@ internal static class Hx42Template
         AirframeDamage.Standard(aircraft, "BS_HX42_Engine_L_Aero", "BS_HX42_Engine_R_Aero");
         AirframeHitboxes.Wire(aircraft);
 
-        Hx42CollisionFilter collisionFilter = prefab.AddComponent<Hx42CollisionFilter>();
-        collisionFilter.Configure(aircraft);
+        prefab.AddComponent<AirframeInternalCollisionFilter>().Configure(aircraft);
 
         float totalMass = 0f;
         foreach (UnitPart part in prefab.GetComponentsInChildren<UnitPart>(true))
@@ -265,27 +185,12 @@ internal static class Hx42Template
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
     {
         if (parameters == null) return;
-        Faction pala = null;
-        Faction bdf = null;
-        foreach (Faction faction in Resources.FindObjectsOfTypeAll<Faction>())
-        {
-            if (faction == null) continue;
-            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
-            else if (faction.factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     faction.factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) bdf = faction;
-        }
-
-        AssetReferenceLiveryData baseRef = donor != null && donor.liveries != null && donor.liveries.Count > 0
-            ? donor.liveries[0].assetReference
-            : default;
-
-        parameters.liveries = new List<AircraftParameters.Livery>
-        {
-            new AircraftParameters.Livery { name = Hx42Materials.LiveryDisplayNames[0], faction = null, assetReference = baseRef },
-            new AircraftParameters.Livery { name = Hx42Materials.LiveryDisplayNames[1], faction = pala, assetReference = baseRef },
-            new AircraftParameters.Livery { name = Hx42Materials.LiveryDisplayNames[2], faction = bdf, assetReference = baseRef },
-            new AircraftParameters.Livery { name = Hx42Materials.LiveryDisplayNames[3], faction = null, assetReference = baseRef },
-        };
+        parameters.liveries = FactionCatalog.BuildLiveries(
+            donor,
+            (Hx42Materials.LiveryDisplayNames[0], null),
+            (Hx42Materials.LiveryDisplayNames[1], FactionCatalog.Pala),
+            (Hx42Materials.LiveryDisplayNames[2], FactionCatalog.Bdf),
+            (Hx42Materials.LiveryDisplayNames[3], null));
     }
 
     private static Dictionary<string, AeroPart> RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -1281,83 +1186,5 @@ internal sealed class Hx42GearLeg : MonoBehaviour
         if (art == null) return;
         for (int i = 0; i < art.Length; i++)
             if (art[i] != null) art[i].enabled = !stowed;
-    }
-}
-
-internal sealed class Hx42CollisionFilter : MonoBehaviour
-{
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private Collider[] colliders;
-
-    internal void Configure(Aircraft owner)
-    {
-        aircraft = owner;
-        colliders = owner != null ? owner.GetComponentsInChildren<Collider>(true) : Array.Empty<Collider>();
-        IgnoreInternalContacts();
-    }
-
-    private void Awake()
-    {
-        if (aircraft == null) aircraft = GetComponent<Aircraft>();
-        if (colliders == null || colliders.Length < 2)
-            colliders = GetComponentsInChildren<Collider>(true);
-        if (aircraft != null) aircraft.onInitialize += IgnoreInternalContacts;
-        IgnoreInternalContacts();
-    }
-
-    private void OnDestroy()
-    {
-        if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
-    }
-
-    internal void IgnoreInternalContacts()
-    {
-        if (aircraft != null && (colliders == null || colliders.Length < 2))
-            colliders = aircraft.GetComponentsInChildren<Collider>(true);
-        var all = new HashSet<Collider>(colliders ?? Array.Empty<Collider>());
-        if (aircraft != null && aircraft.partLookup != null)
-        {
-            foreach (UnitPart part in aircraft.partLookup)
-                if (part != null) all.UnionWith(part.GetComponentsInChildren<Collider>(true));
-        }
-        all.Remove(null);
-        if (all.Count < 2) return;
-        var list = new List<Collider>(all);
-        for (int i = 0; i < list.Count; i++)
-        for (int j = i + 1; j < list.Count; j++)
-            Physics.IgnoreCollision(list[i], list[j], true);
-    }
-}
-
-internal static class Hx42Hangars
-{
-    internal static void Include(Hangar hangar)
-    {
-        AircraftDefinition aircraft = Hx42Template.Definition;
-        AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
-        if (aircraft == null || available == null) return;
-
-        bool allowed = MissionProfile.AllowsModule(Hx42Template.Subsystem) &&
-                       Array.Exists(available, d => d != null && Hx42Domain.IsHangarHostKey(d.jsonKey));
-        if (allowed)
-        {
-            float maxHostLen = 0f;
-            for (int i = 0; i < available.Length; i++)
-            {
-                AircraftDefinition d = available[i];
-                if (d == null || d == aircraft) continue;
-                // Only the game's own aircraft tell how long the hangar is: ours are listed in shelters shorter than they are.
-                if (!string.IsNullOrEmpty(d.jsonKey) && d.jsonKey.StartsWith("BS_", StringComparison.Ordinal)) continue;
-                if (d.length > maxHostLen) maxHostLen = d.length;
-            }
-            if (!Hx42Domain.FitsHangarLength(maxHostLen)) allowed = false;
-        }
-        hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
-    }
-
-    internal static void MatchSupply(FactionHQ hq)
-    {
-        if (!MissionProfile.AllowsModule(Hx42Template.Subsystem)) return;
-        AirframeSupply.Match(hq, Hx42Template.Definition, Hx42Domain.DonorKey, limit: Hx42Domain.SupplyLimit);
     }
 }

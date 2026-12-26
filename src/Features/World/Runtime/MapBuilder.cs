@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Mirage;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
@@ -18,12 +17,22 @@ internal static class MapBuilder
     private const int MapPrefix = 77;
     private static GameObject holder;
 
+    internal static void DestroyHolder()
+    {
+        MapGround.ClearCachedStockMaterials();
+        if (holder != null)
+        {
+            Object.Destroy(holder);
+            holder = null;
+        }
+    }
+
     public static MapSettings Build(MapEntry entry, MapSettings[] vanilla)
     {
         MapManifest manifest = entry.Manifest;
         try
         {
-            MapSettings donor = vanilla.FirstOrDefault();
+            MapSettings donor = vanilla != null && vanilla.Length > 0 ? vanilla[0] : null;
             var asset = entry.Bundle.LoadAsset<GameObject>("MapRoot");
             if (donor == null || asset == null)
             {
@@ -49,15 +58,26 @@ internal static class MapBuilder
             List<NetworkIdentity> identities = BuildAirbases(root.transform.Find("Airfields"), entry, vanilla);
             NetworkIdentity towns = MapTowns.Begin(root.transform, vanilla, manifest.townKit);
             if (towns != null) identities.Add(towns);
-            int strips = identities.Count(i => i != null && i.GetComponent<Airbase>() != null);
+            int strips = 0, liveIdentities = 0;
+            for (int i = 0; i < identities.Count; i++)
+            {
+                NetworkIdentity id = identities[i];
+                if (id == null) continue;
+                liveIdentities++;
+                if (id.GetComponent<Airbase>() != null) strips++;
+            }
             // Copies of the donor scene's objects keep its scene ids and serialized _hasSpawned=true flag: clear both, or Mirage
             // treats cloned airbases/towns as duplicate scene objects, destroys them on Awake, and NREs in OnServerStopped().
+            var hasSpawnedRef = GameRefs.MirageRefs.NetworkIdentityHasSpawnedRef;
             foreach (NetworkIdentity identity in root.GetComponentsInChildren<NetworkIdentity>(true))
             {
                 identity.ClearSceneId();
-                GameRefs.MirageRefs.NetworkIdentityHasSpawned?.SetValue(identity, false);
+                if (hasSpawnedRef != null) hasSpawnedRef(identity) = false;
             }
-            root.AddComponent<MapNetworkObjects>().Objects = identities.Where(i => i != null).ToArray();
+            var netObjects = new NetworkIdentity[liveIdentities];
+            for (int i = 0, w = 0; i < identities.Count; i++)
+                if (identities[i] != null) netObjects[w++] = identities[i];
+            root.AddComponent<MapNetworkObjects>().Objects = netObjects;
             int lakes = Water(root.transform, manifest);
             MapHorizon.Attach(root.transform);
             MapVault.Attach(root.transform, manifest.id);
@@ -92,14 +112,18 @@ internal static class MapBuilder
             foreach (Renderer lake in water.GetComponentsInChildren<Renderer>(true)) lake.shadowCastingMode = ShadowCastingMode.Off;
             foreach (Collider solid in water.GetComponentsInChildren<Collider>(true)) solid.enabled = false;
         }
-        if (boxes.Length == 0) return sheets;
+        if (boxes.Length == 0)
+        {
+            MapGround.ClearCachedStockMaterials();
+            return sheets;
+        }
         if (water == null)
         {
             water = new GameObject("Water").transform;
             water.SetParent(root, false);
         }
         // Old manifests keep their own sheets; a map that declares water boxes wears the inland map's lake look when the game has loaded it.
-        Material look = Resources.FindObjectsOfTypeAll<Material>().FirstOrDefault(m => m != null && m.name == "Water_lake");
+        Material look = MapGround.ConsumeWaterLakeMaterial();
         if (look != null)
             foreach (Renderer sheet in water.GetComponentsInChildren<Renderer>(true))
             {
@@ -175,11 +199,14 @@ internal static class MapBuilder
         asset.RoadNetwork = new RoadNetwork();
         // The bake's bridge_N decks under Roads, in map metres; a deck's mesh reaches length/2 along its local z.
         var bridges = new List<(Vector2 At, float Reach)>();
-        foreach (Transform deck in baked != null ? baked.Cast<Transform>() : Enumerable.Empty<Transform>())
+        if (baked != null)
         {
-            var filter = deck.name.StartsWith("bridge_", StringComparison.Ordinal) ? deck.GetComponent<MeshFilter>() : null;
-            Mesh mesh = filter != null ? filter.sharedMesh : null;
-            if (mesh != null) bridges.Add((new Vector2(deck.localPosition.x, deck.localPosition.z), mesh.bounds.extents.z));
+            foreach (Transform deck in baked)
+            {
+                var filter = deck.name.StartsWith("bridge_", StringComparison.Ordinal) ? deck.GetComponent<MeshFilter>() : null;
+                Mesh mesh = filter != null ? filter.sharedMesh : null;
+                if (mesh != null) bridges.Add((new Vector2(deck.localPosition.x, deck.localPosition.z), mesh.bounds.extents.z));
+            }
         }
         foreach (MapManifest.Way way in manifest.roads ?? Array.Empty<MapManifest.Way>())
             for (int i = 0; way != null && way.points != null && i + 5 < way.points.Length; i += 3)
@@ -188,7 +215,10 @@ internal static class MapBuilder
                 road.AddPoint(new GlobalPosition(way.points[i], way.points[i + 1], way.points[i + 2]));
                 road.AddPoint(new GlobalPosition(way.points[i + 3], way.points[i + 4], way.points[i + 5]));
                 var middle = new Vector2(way.points[i] + way.points[i + 3], way.points[i + 2] + way.points[i + 5]) * .5f;
-                road.SetBridge(bridges.Any(b => Vector2.Distance(b.At, middle) <= b.Reach));
+                bool isBridge = false;
+                for (int b = 0; b < bridges.Count; b++)
+                    if (Vector2.Distance(bridges[b].At, middle) <= bridges[b].Reach) { isBridge = true; break; }
+                road.SetBridge(isBridge);
                 road.CalcLength();
                 asset.RoadNetwork.roads.Add(road);
             }
@@ -274,13 +304,27 @@ internal static class MapBuilder
     {
         MapManifest manifest = entry.Manifest;
         var identities = new List<NetworkIdentity>();
-        Building[] fieldBuildings = vanilla.SelectMany(m => m.GetComponentsInChildren<Building>(true)).Where(b => b.MapAirbase != null).ToArray();
-        Airbase[] donors = vanilla.SelectMany(m => m.GetComponentsInChildren<Airbase>(true))
-            .Where(a => a.attachedUnit == null && a.runways != null && a.runways.Length > 0 && a.runways[0].Start != null && a.runways[0].End != null)
-            .Where(a => Mathf.Abs(a.runways[0].Start.position.y - a.runways[0].End.position.y) < 1f)
-            .Where(a => fieldBuildings.Any(b => b.MapAirbase == a && b.GetComponentInChildren<Hangar>(true) != null))
-            .ToArray();
-        if (airfields == null || donors.Length == 0)
+        var fieldBuildings = new List<Building>();
+        var donors = new List<Airbase>();
+        if (vanilla != null)
+        {
+            foreach (MapSettings map in vanilla)
+            {
+                if (map == null) continue;
+                foreach (Building b in map.GetComponentsInChildren<Building>(true))
+                    if (b != null && b.MapAirbase != null) fieldBuildings.Add(b);
+                foreach (Airbase a in map.GetComponentsInChildren<Airbase>(true))
+                {
+                    if (a == null || a.attachedUnit != null || a.runways == null || a.runways.Length == 0 ||
+                        a.runways[0].Start == null || a.runways[0].End == null ||
+                        Mathf.Abs(a.runways[0].Start.position.y - a.runways[0].End.position.y) >= 1f) continue;
+                    for (int b = 0; b < fieldBuildings.Count; b++)
+                        if (fieldBuildings[b].MapAirbase == a && fieldBuildings[b].GetComponentInChildren<Hangar>(true) != null)
+                        { donors.Add(a); break; }
+                }
+            }
+        }
+        if (airfields == null || donors.Count == 0)
         {
             Plugin.Logger?.LogWarning("[Maps] No vanilla airbase to copy: " + manifest.displayName + " has no land bases, carriers still work.");
             return identities;
@@ -297,13 +341,17 @@ internal static class MapBuilder
                 pad.SetPositionAndRotation(new Vector3(strip.x, strip.y, strip.z), Quaternion.Euler(0f, strip.heading, 0f));
             }
             if (pad == null) continue;
-            Airbase donor = donors.FirstOrDefault(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
-            if (donor == null) donor = donors.OrderBy(a => Mathf.Abs(RunwaySpan(a.runways[0]) - strip.length)).First();
-            if (strip.HasAirfieldPlan)
+            Airbase donor = donors.Find(a => a.name.Equals(strip.donor, StringComparison.OrdinalIgnoreCase));
+            if (donor == null)
             {
-                MapAirfields.Build(manifest, n, pad, donor, identities, vanilla);
-                continue;
+                float bestDiff = float.PositiveInfinity;
+                for (int d = 0; d < donors.Count; d++)
+                {
+                    float diff = Mathf.Abs(RunwaySpan(donors[d].runways[0]) - strip.length);
+                    if (diff < bestDiff) { bestDiff = diff; donor = donors[d]; }
+                }
             }
+            if (strip.HasAirfieldPlan) { MapAirfields.Build(manifest, n, pad, donor, identities, vanilla); continue; }
             foreach (Renderer baked in pad.GetComponentsInChildren<Renderer>(true)) baked.enabled = false;
             foreach (Collider baked in pad.GetComponentsInChildren<Collider>(true)) baked.enabled = false;
 
@@ -321,26 +369,25 @@ internal static class MapBuilder
             copy.transform.SetPositionAndRotation(Place(donor.transform.position), turn * donor.transform.rotation);
             var airbase = copy.GetComponent<Airbase>();
             airbase.MapTower = null;
-            foreach (Road road in airbase.taxiNetwork?.roads ?? new List<Road>())
-            {
-                for (int i = 0; i < road.points.Count; i++) road.points[i] = new GlobalPosition(Place(road.points[i].AsVector3()));
-                road.UpdateBB();
-                road.CalcLength();
-            }
+            if (airbase.taxiNetwork != null && airbase.taxiNetwork.roads != null)
+                foreach (Road road in airbase.taxiNetwork.roads)
+                {
+                    for (int i = 0; i < road.points.Count; i++) road.points[i] = new GlobalPosition(Place(road.points[i].AsVector3()));
+                    road.UpdateBB();
+                    road.CalcLength();
+                }
 
             int hangars = 0;
-            foreach (Building original in fieldBuildings.Where(b => b.MapAirbase == donor))
+            for (int b = 0; b < fieldBuildings.Count; b++)
             {
+                Building original = fieldBuildings[b];
+                if (original.MapAirbase != donor) continue;
                 var made = Object.Instantiate(original.gameObject, airfields);
                 made.transform.SetPositionAndRotation(Place(original.transform.position), turn * original.transform.rotation);
                 var building = made.GetComponent<Building>();
                 building.MapAirbase = airbase;
                 building.MapUniqueName = original.MapUniqueName + "_" + manifest.id + "_" + (n + 1);
-                foreach (Hangar hangar in made.GetComponentsInChildren<Hangar>(true))
-                {
-                    hangar.parentAirbase = airbase;
-                    hangars++;
-                }
+                foreach (Hangar hangar in made.GetComponentsInChildren<Hangar>(true)) { hangar.parentAirbase = airbase; hangars++; }
                 if (donor.MapTower == original) airbase.MapTower = building;
                 var identity = made.GetComponent<NetworkIdentity>();
                 if (identity != null) identities.Add(identity);

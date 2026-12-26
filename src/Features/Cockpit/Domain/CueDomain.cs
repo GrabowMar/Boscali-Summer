@@ -235,7 +235,7 @@ internal static class CueTimeline
         return arrival - previousArrival <= GroupSeconds && later > arrival ? later : arrival;
     }
 
-    internal static float EaseOut(float t) { t = 1f - Scalar.Clamp01(t); return 1f - t * t * t; }
+    internal static float EaseOut(float t) => AvEase.EaseOutCubic(t);
 
     public static float Alpha(float age, float life)
     {
