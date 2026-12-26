@@ -1,182 +1,16 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Theater.Domain.Trenches;
 using BoscaliSummer.Features.Theater.Runtime.Trenches;
-using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Theater.Presentation.Trenches;
 
 [DefaultExecutionOrder(101)]
-internal sealed class TrenchMapOverlay : MonoBehaviour, ISceneService
-{
-    private TrenchesSettings settings;
-    private TrenchManager trenchManager;
-
-    private DynamicMap dynamicMap;
-    private GameObject layerObject;
-    private TrenchMapGraphic layer;
-
-    private bool initialized;
-    private bool isMapMaximized;
-    private float lastZoom = -1f;
-    private FactionHQ lastHq;
-    private bool lastProjectionActive;
-    private int lastProjectionRevision;
-    private int lastHostsRevision = -1;
-
-    public void Configure(TrenchesSettings config, TrenchManager manager)
-    {
-        settings = config;
-        trenchManager = manager;
-
-        if (trenchManager != null)
-        {
-            trenchManager.OnLinesChanged += HandleLinesChanged;
-        }
-    }
-
-    public void ResetForScene()
-    {
-        if (layerObject != null)
-        {
-            Destroy(layerObject);
-            layerObject = null;
-        }
-        layer = null;
-        dynamicMap = null;
-        initialized = false;
-        isMapMaximized = false;
-        lastZoom = -1f;
-        lastHq = null;
-        lastProjectionActive = false;
-        lastProjectionRevision = 0;
-        lastHostsRevision = -1;
-    }
-
-    private void OnDestroy()
-    {
-        if (trenchManager != null)
-        {
-            trenchManager.OnLinesChanged -= HandleLinesChanged;
-        }
-        ResetForScene();
-    }
-
-    private void HandleLinesChanged()
-    {
-        if (isMapMaximized && layer != null)
-        {
-            layer.SetVerticesDirty();
-        }
-    }
-
-    private void LateUpdate()
-    {
-        if (settings == null || !settings.Enabled.Value || !settings.ShowOnTacticalMap.Value ||
-            !MissionProfile.AllowsModule("trenches"))
-        {
-            if (layerObject != null) layerObject.SetActive(false);
-            return;
-        }
-
-        if (!initialized)
-        {
-            TryInitialize();
-            return;
-        }
-
-        if (dynamicMap == null) return;
-
-        bool currentMaximized = DynamicMap.mapMaximized;
-        if (layerObject != null && layerObject.activeSelf != currentMaximized)
-        {
-            layerObject.SetActive(currentMaximized);
-            if (currentMaximized && layer != null) layer.SetVerticesDirty();
-        }
-        isMapMaximized = currentMaximized;
-        if (!currentMaximized) return;
-
-        RectTransform targetHost = CommandOverlayState.MapProjection.TheaterVectorHost;
-        if (targetHost == null && dynamicMap.mapImage != null)
-            targetHost = dynamicMap.mapImage.transform as RectTransform;
-        int hostsRevision = CommandOverlayState.MapProjection.HostsRevision;
-        if (targetHost != null && layerObject != null &&
-            (layerObject.transform.parent != targetHost || hostsRevision != lastHostsRevision))
-        {
-            AttachLayerToHost(targetHost);
-            lastHostsRevision = hostsRevision;
-            if (layer != null) layer.SetVerticesDirty();
-        }
-
-        if (layerObject != null)
-        {
-            float zoom = Mathf.Abs(layerObject.transform.lossyScale.x);
-            if (Mathf.Abs(zoom - lastZoom) > Mathf.Max(0.0005f, Mathf.Abs(lastZoom) * 0.01f))
-            {
-                lastZoom = zoom;
-                if (layer != null) layer.SetVerticesDirty();
-            }
-        }
-        if (dynamicMap.HQ != lastHq)
-        {
-            lastHq = dynamicMap.HQ;
-            if (layer != null) layer.SetVerticesDirty();
-        }
-        bool projected = CommandOverlayState.MapProjection.IsActive;
-        int projectionRevision = projected ? CommandOverlayState.MapProjection.Revision : 0;
-        if (projected != lastProjectionActive || projectionRevision != lastProjectionRevision)
-        {
-            lastProjectionActive = projected;
-            lastProjectionRevision = projectionRevision;
-            if (layer != null) layer.SetVerticesDirty();
-        }
-    }
-
-    private void TryInitialize()
-    {
-        dynamicMap = SceneSingleton<DynamicMap>.i;
-        if (dynamicMap == null || dynamicMap.mapImage == null) return;
-
-        if (!dynamicMap.mapImage.TryGetComponent<RectTransform>(out var mapImageRect)) return;
-
-        layerObject = new GameObject("TrenchMapLayer", typeof(RectTransform));
-        RectTransform initialHost = CommandOverlayState.MapProjection.TheaterVectorHost;
-        if (initialHost == null) initialHost = mapImageRect;
-        AttachLayerToHost(initialHost);
-        lastHostsRevision = CommandOverlayState.MapProjection.HostsRevision;
-
-        layer = layerObject.AddComponent<TrenchMapGraphic>();
-        layer.raycastTarget = false;
-        layer.SetSource(trenchManager, dynamicMap);
-
-        lastZoom = Mathf.Abs(layerObject.transform.lossyScale.x);
-        lastHq = dynamicMap.HQ;
-        initialized = true;
-        isMapMaximized = DynamicMap.mapMaximized;
-        layerObject.SetActive(isMapMaximized);
-        Plugin.Logger?.LogInfo("[TRENCHES] Tactical map overlay initialized.");
-    }
-
-    private void AttachLayerToHost(RectTransform host)
-    {
-        if (layerObject == null || host == null) return;
-        layerObject.transform.SetParent(host, false);
-        RectTransform layerRect = layerObject.GetComponent<RectTransform>();
-        layerRect.anchorMin = Vector2.zero;
-        layerRect.anchorMax = Vector2.one;
-        layerRect.offsetMin = Vector2.zero;
-        layerRect.offsetMax = Vector2.zero;
-        layerRect.pivot = new Vector2(0.5f, 0.5f);
-        layerRect.localScale = Vector3.one;
-        layerRect.localPosition = Vector3.zero;
-        layerObject.transform.SetAsLastSibling();
-    }
-}
-
-internal sealed class TrenchMapGraphic : MaskableGraphic
+internal sealed class TrenchMapOverlay : TacticalMapLayerBase, ISceneService
 {
     private const float FireHalfWidth = 1.7f;
     private const float RearHalfWidth = 1.0f;
@@ -189,206 +23,255 @@ internal sealed class TrenchMapGraphic : MaskableGraphic
     private const float StepPixels = 2f;
     private const int MaximumSegments = 640;
     private const int MaximumSegmentsPerStroke = 200;
-    private const int MaximumVertices = 12000;
+    private const int MaximumQuads = 3800;
 
-    private static readonly Color32 Under = new Color32(5, 8, 12, 160);
-    private static readonly Color32 FriendlyInk = new Color32(88, 200, 255, 235);
-    private static readonly Color32 HostileInk = new Color32(255, 74, 61, 235);
-    private static readonly Color32 SuppressedInk = new Color32(255, 176, 46, 235);
-    private static readonly Color32 NeutralizedInk = new Color32(150, 150, 150, 190);
+    private static readonly Rgba Under = new Rgba(5f / 255f, 8f / 255f, 12f / 255f, 160f / 255f);
+    private static readonly Rgba FriendlyInk = new Rgba(88f / 255f, 200f / 255f, 1f, 235f / 255f);
+    private static readonly Rgba HostileInk = new Rgba(1f, 74f / 255f, 61f / 255f, 235f / 255f);
+    private static readonly Rgba SuppressedInk = new Rgba(1f, 176f / 255f, 46f / 255f, 235f / 255f);
+    private static readonly Rgba NeutralizedInk = new Rgba(150f / 255f, 150f / 255f, 150f / 255f, 190f / 255f);
 
-    private TrenchManager manager;
-    private DynamicMap map;
-    private static bool populateProjected;
-    private static bool populateUseSurface;
-    private static Matrix4x4 populateToSurface = Matrix4x4.identity;
+    private TrenchesSettings settings;
+    private TrenchManager trenchManager;
+    private int linesRevision;
 
-    public void SetSource(TrenchManager source, DynamicMap dynamicMap)
+    protected override string LayerObjectName => "TrenchMapLayer";
+    protected override int VectorCapacity => 4096;
+    protected override bool AllowInReliefProjection => true;
+    protected override int MaxCallouts => 0;
+
+    protected override int DataRevision
     {
-        manager = source;
-        map = dynamicMap;
-        SetVerticesDirty();
+        get
+        {
+            DynamicMap map = SceneSingleton<DynamicMap>.i;
+            int hqId = map != null && map.HQ != null ? map.HQ.GetInstanceID() : 0;
+            int count = trenchManager != null ? trenchManager.DisplayLines.Count : 0;
+            return unchecked((linesRevision * 397) ^ (hqId * 17) ^ count);
+        }
     }
 
-    protected override void OnPopulateMesh(VertexHelper vh)
+    public void Configure(TrenchesSettings config, TrenchManager manager)
     {
-        vh.Clear();
-        if (manager == null || map == null || !isActiveAndEnabled) return;
+        if (trenchManager != null)
+            trenchManager.OnLinesChanged -= HandleLinesChanged;
+        settings = config;
+        trenchManager = manager;
+        if (trenchManager != null)
+            trenchManager.OnLinesChanged += HandleLinesChanged;
+        linesRevision++;
+        MarkDirty();
+    }
 
-        float factor = map.mapDisplayFactor;
-        populateProjected = CommandOverlayState.MapProjection.IsActive;
-        if (!populateProjected && !(factor > 0.0001f)) return;
-        Transform mapImg = map.mapImage != null ? map.mapImage.transform : null;
-        populateUseSurface = mapImg != null && transform.parent != mapImg;
-        populateToSurface = populateUseSurface
-            ? rectTransform.worldToLocalMatrix * mapImg.localToWorldMatrix
-            : Matrix4x4.identity;
+    protected override void OnDestroy()
+    {
+        if (trenchManager != null)
+            trenchManager.OnLinesChanged -= HandleLinesChanged;
+        base.OnDestroy();
+    }
 
-        float scale = Mathf.Abs(transform.lossyScale.x);
-        if (!(scale > 1e-4f)) scale = 1f;
-        float pixel = 1f / scale;
+    private void HandleLinesChanged()
+    {
+        linesRevision++;
+        MarkDirty();
+    }
 
-        IReadOnlyList<TrenchLine> lines = manager.DisplayLines;
+    protected override bool ShouldDisplay(in TacticalMapViewport viewport) =>
+        settings != null &&
+        settings.Enabled.Value &&
+        settings.ShowOnTacticalMap.Value &&
+        MissionProfile.AllowsModule("trenches") &&
+        trenchManager != null &&
+        trenchManager.DisplayLines.Count > 0 &&
+        SceneSingleton<DynamicMap>.i != null;
 
-        float step = Mathf.Max(pixel * StepPixels, Measure(lines, factor) / MaximumSegments);
+    protected override void Populate(in TacticalMapViewport viewport, AvQuadBuffer buf, float pixel)
+    {
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (map == null || trenchManager == null) return;
+
+        IReadOnlyList<TrenchLine> lines = trenchManager.DisplayLines;
+        float step = Mathf.Max(pixel * StepPixels, Measure(lines, in viewport) / MaximumSegments);
+        FactionHQ viewerHq = map.HQ;
+
         for (int i = 0; i < lines.Count; i++)
         {
             TrenchLine line = lines[i];
             if (line == null || line.Curve == null) continue;
 
-            Color32 ink = InkFor(line);
-            Color32 rear = ink;
-            rear.a = 150;
+            Rgba ink = InkFor(line, viewerHq);
+            Rgba rear = ink.WithAlpha(150f / 255f);
 
-            Stroke(vh, line.Curve, factor, step, pixel, FireHalfWidth, ink);
-            Teeth(vh, line.Curve, line.Threat, factor, pixel, ink);
-            Stroke(vh, line.Support, factor, step, pixel, RearHalfWidth, rear);
-            Stroke(vh, line.Redoubt, factor, step, pixel, RearHalfWidth, rear);
-            StrokeAll(vh, line.Links, factor, step, pixel, LinkHalfWidth, rear);
-            StrokeAll(vh, line.Spurs, factor, step, pixel, LinkHalfWidth, rear);
-            Marks(vh, line, factor, pixel, ink);
-            States(vh, line, factor, pixel, ink);
+            Stroke(buf, in viewport, line.Curve, step, pixel, FireHalfWidth, ink);
+            Teeth(buf, in viewport, line.Curve, line.Threat, pixel, ink);
+            Stroke(buf, in viewport, line.Support, step, pixel, RearHalfWidth, rear);
+            Stroke(buf, in viewport, line.Redoubt, step, pixel, RearHalfWidth, rear);
+            StrokeAll(buf, in viewport, line.Links, step, pixel, LinkHalfWidth, rear);
+            StrokeAll(buf, in viewport, line.Spurs, step, pixel, LinkHalfWidth, rear);
+            Marks(buf, in viewport, line, pixel, ink);
+            States(buf, in viewport, line, pixel, ink);
 
-            if (vh.currentVertCount > MaximumVertices) return;
+            if (buf.Count > MaximumQuads) return;
         }
     }
 
-    private static float Measure(IReadOnlyList<TrenchLine> lines, float factor)
+    private static Rgba InkFor(TrenchLine line, FactionHQ viewerHq)
+    {
+        if (line.Overrun && line.DefenderCount <= 0) return NeutralizedInk;
+        if (line.Suppressed) return SuppressedInk;
+        if (line.OwnerHq != null) return line.OwnerHq == viewerHq ? FriendlyInk : HostileInk;
+        if (viewerHq != null && line.OwnerHash != 0 && line.OwnerHash == TrenchWire.OwnerHashFor(viewerHq.name))
+            return FriendlyInk;
+        return HostileInk;
+    }
+
+    private static float Measure(IReadOnlyList<TrenchLine> lines, in TacticalMapViewport vp)
     {
         float total = 0f;
         for (int i = 0; i < lines.Count; i++)
         {
             TrenchLine line = lines[i];
             if (line == null) continue;
-            total += Length(line.Curve, factor);
-            total += Length(line.Support, factor);
-            total += Length(line.Redoubt, factor);
-            total += LengthAll(line.Links, factor);
-            total += LengthAll(line.Spurs, factor);
+            total += Length(line.Curve, in vp);
+            total += Length(line.Support, in vp);
+            total += Length(line.Redoubt, in vp);
+            total += LengthAll(line.Links, in vp);
+            total += LengthAll(line.Spurs, in vp);
         }
         return total;
     }
 
-    private static float Length(Vector3[] path, float factor)
+    private static float Length(Vector3[] path, in TacticalMapViewport vp)
     {
         if (path == null || path.Length < 2) return 0f;
         float total = 0f;
+        bool hasPrev = vp.TryProject(path[0].x, path[0].z, out float px, out float py);
         for (int i = 1; i < path.Length; i++)
-            total += (ToLocal(path[i], factor) - ToLocal(path[i - 1], factor)).magnitude;
+        {
+            bool ok = vp.TryProject(path[i].x, path[i].z, out float cx, out float cy);
+            if (hasPrev && ok)
+            {
+                float dx = cx - px, dy = cy - py;
+                total += Mathf.Sqrt(dx * dx + dy * dy);
+            }
+            hasPrev = ok;
+            px = cx;
+            py = cy;
+        }
         return total;
     }
 
-    private static float LengthAll(Vector3[][] traces, float factor)
+    private static float LengthAll(Vector3[][] traces, in TacticalMapViewport vp)
     {
         if (traces == null) return 0f;
         float total = 0f;
-        for (int t = 0; t < traces.Length; t++) total += Length(traces[t], factor);
+        for (int t = 0; t < traces.Length; t++) total += Length(traces[t], in vp);
         return total;
     }
 
-    private Color32 InkFor(TrenchLine line)
-    {
-        if (line.Overrun && line.DefenderCount <= 0) return NeutralizedInk; // cut off, but still held
-        if (line.Suppressed) return SuppressedInk;
-        if (line.OwnerHq != null) return line.OwnerHq == map.HQ ? FriendlyInk : HostileInk;
-        if (map.HQ != null && line.OwnerHash != 0 && line.OwnerHash == TrenchWire.OwnerHashFor(map.HQ.name))
-            return FriendlyInk;
-        return HostileInk;
-    }
-
-    private static void Marks(VertexHelper vh, TrenchLine line, float factor, float pixel, Color32 ink)
+    private static void Marks(AvQuadBuffer buf, in TacticalMapViewport vp, TrenchLine line, float pixel, Rgba ink)
     {
         int budget = Mathf.Clamp(line.DefenderCount, 0, TrenchTraceMath.DefenderBudget(line.Stage));
+        if (budget <= 0) return;
         Vector3[] nodes = line.Nodes;
-        if (budget > 0 && nodes != null && nodes.Length > 0)
+        if (nodes != null && nodes.Length > 0)
         {
             for (int slot = 0; slot < budget; slot++)
-                Mark(vh, nodes, TrenchTraceMath.NodeFraction(slot, budget), factor, pixel, ink);
+                Mark(buf, in vp, nodes, TrenchTraceMath.NodeFraction(slot, budget), pixel, ink);
         }
-        else if (budget > 0)
+        else
         {
-            Mark(vh, line.Anchors, 0.15f, factor, pixel, ink);
-            Mark(vh, line.Anchors, 0.5f, factor, pixel, ink);
-            Mark(vh, line.Anchors, 0.85f, factor, pixel, ink);
+            Mark(buf, in vp, line.Anchors, 0.15f, pixel, ink);
+            Mark(buf, in vp, line.Anchors, 0.5f, pixel, ink);
+            Mark(buf, in vp, line.Anchors, 0.85f, pixel, ink);
         }
     }
 
-    private static void Mark(VertexHelper vh, Vector3[] anchors, float fraction, float factor,
-        float pixel, Color32 ink)
+    private static void Mark(AvQuadBuffer buf, in TacticalMapViewport vp, Vector3[] anchors, float fraction, float pixel, Rgba ink)
     {
         if (anchors == null || anchors.Length == 0) return;
         Vector3 anchor = anchors[Mathf.Clamp(Mathf.RoundToInt(fraction * (anchors.Length - 1)), 0, anchors.Length - 1)];
-        AddRect(vh, ToLocal(anchor, factor), MarkHalfSizePixels * pixel, ink);
+        if (!vp.TryProject(anchor.x, anchor.z, out float cx, out float cy)) return;
+        float half = MarkHalfSizePixels * pixel;
+        AvStrokes.Fill(buf, new Rect(cx - half, cy - half, half * 2f, half * 2f), ink);
     }
 
-    private static void States(VertexHelper vh, TrenchLine line, float factor, float pixel, Color32 ink)
+    private static void States(AvQuadBuffer buf, in TacticalMapViewport vp, TrenchLine line, float pixel, Rgba ink)
     {
-        Vector2 at = ToLocal(line.Center, factor);
+        if (!vp.TryProject(line.Center.x, line.Center.z, out float ax, out float ay)) return;
         if (line.Overrun && line.DefenderCount <= 0)
         {
             float arm = 4f * pixel;
-            AvMesh.Segment(vh, at + new Vector2(-arm, -arm), at + new Vector2(arm, arm), pixel * 1.2f, ink, 0f);
-            AvMesh.Segment(vh, at + new Vector2(-arm, arm), at + new Vector2(arm, -arm), pixel * 1.2f, ink, 0f);
+            float w = 2.4f * pixel;
+            AvStrokes.Line(buf, ax - arm, ay - arm, ax + arm, ay + arm, w, ink);
+            AvStrokes.Line(buf, ax - arm, ay + arm, ax + arm, ay - arm, w, ink);
             return;
         }
+        float tickW = 2f * pixel;
         for (int tick = 0; tick < (int)line.Stage; tick++)
         {
-            float x = at.x + (tick - 2) * 3f * pixel;
-            AvMesh.Segment(vh, new Vector2(x, at.y + 6f * pixel), new Vector2(x, at.y + 9f * pixel), pixel, ink, 0f);
+            float x = ax + (tick - 2) * 3f * pixel;
+            AvStrokes.Line(buf, x, ay + 6f * pixel, x, ay + 9f * pixel, tickW, ink);
         }
     }
 
-    private static void StrokeAll(VertexHelper vh, Vector3[][] traces, float factor, float step,
-        float pixel, float halfWidthPixels, Color32 ink)
+    private static void StrokeAll(AvQuadBuffer buf, in TacticalMapViewport vp, Vector3[][] traces, float step,
+        float pixel, float halfWidthPixels, Rgba ink)
     {
         if (traces == null) return;
         for (int t = 0; t < traces.Length; t++)
-            Stroke(vh, traces[t], factor, step, pixel, halfWidthPixels, ink);
+            Stroke(buf, in vp, traces[t], step, pixel, halfWidthPixels, ink);
     }
 
-    private static void Stroke(VertexHelper vh, Vector3[] path, float factor, float step,
-        float pixel, float halfWidthPixels, Color32 ink)
+    private static void Stroke(AvQuadBuffer buf, in TacticalMapViewport vp, Vector3[] path, float step,
+        float pixel, float halfWidthPixels, Rgba ink)
     {
         if (path == null || path.Length < 2) return;
-        Vector2 anchor = ToLocal(path[0], factor);
+        if (!vp.TryProject(path[0].x, path[0].z, out float ax, out float ay)) return;
+        float stepSq = step * step;
+        float width = halfWidthPixels * 2f * pixel;
+        float underWidth = (halfWidthPixels + UnderExtra) * 2f * pixel;
         int segments = 0;
         for (int i = 1; i < path.Length; i++)
         {
-            Vector2 here = ToLocal(path[i], factor);
-            if (i < path.Length - 1 && (here - anchor).sqrMagnitude < step * step) continue;
+            if (!vp.TryProject(path[i].x, path[i].z, out float hx, out float hy)) continue;
+            float dx = hx - ax, dy = hy - ay;
+            if (i < path.Length - 1 && dx * dx + dy * dy < stepSq) continue;
 
-            float half = halfWidthPixels * pixel;
-            AvMesh.Segment(vh, anchor, here, half + UnderExtra * pixel, Under, 0f);
-            AvMesh.Segment(vh, anchor, here, half, ink, 0f);
-            anchor = here;
+            AvStrokes.Line(buf, ax, ay, hx, hy, underWidth, Under);
+            AvStrokes.Line(buf, ax, ay, hx, hy, width, ink);
+            ax = hx;
+            ay = hy;
             if (++segments >= MaximumSegmentsPerStroke) return;
         }
     }
 
-    private static void Teeth(VertexHelper vh, Vector3[] path, Vector3[] threat, float factor,
-        float pixel, Color32 ink)
+    private static void Teeth(AvQuadBuffer buf, in TacticalMapViewport vp, Vector3[] path, Vector3[] threat,
+        float pixel, Rgba ink)
     {
         if (path == null || path.Length < 2) return;
         float spacing = ToothSpacingPixels * pixel;
         float sinceTooth = spacing;
+        float toothLen = ToothLengthPixels * pixel;
+        float toothW = ToothHalfWidthPixels * 2f * pixel;
         int teeth = 0;
         for (int i = 0; i + 1 < path.Length && teeth < MaximumSegmentsPerStroke; i++)
         {
-            Vector2 a = ToLocal(path[i], factor);
-            Vector2 b = ToLocal(path[i + 1], factor);
-            Vector2 delta = b - a;
-            float length = delta.magnitude;
+            if (!vp.TryProject(path[i].x, path[i].z, out float ax, out float ay) ||
+                !vp.TryProject(path[i + 1].x, path[i + 1].z, out float bx, out float by))
+                continue;
+            float dx = bx - ax, dy = by - ay;
+            float length = Mathf.Sqrt(dx * dx + dy * dy);
             if (length < 1e-4f) continue;
 
             sinceTooth += length;
             if (sinceTooth < spacing) continue;
             sinceTooth = 0f;
 
-            Vector2 side = new Vector2(-delta.y, delta.x) / length;
+            Vector2 side = new Vector2(-dy, dx) / length;
             Vector2 enemy = ThreatAt(threat, i);
             if (enemy.sqrMagnitude > 1e-6f && Vector2.Dot(side, enemy) < 0f) side = -side;
-            AvMesh.Segment(vh, b, b + side * (ToothLengthPixels * pixel),
-                ToothHalfWidthPixels * pixel, ink, 0f);
+            AvStrokes.Line(buf, bx, by, bx + side.x * toothLen, by + side.y * toothLen, toothW, ink);
             teeth++;
         }
     }
@@ -399,24 +282,4 @@ internal sealed class TrenchMapGraphic : MaskableGraphic
         Vector3 direction = threat[Mathf.Min(index, threat.Length - 1)];
         return new Vector2(direction.x, direction.z);
     }
-
-    private static Vector2 ToLocal(Vector3 world, float factor)
-    {
-        Vector2 pt;
-        if (populateProjected &&
-            CommandOverlayState.MapProjection.TryProject(world.x, world.z, out float x, out float y))
-            pt = new Vector2(x, y);
-        else
-            pt = new Vector2(world.x * factor, world.z * factor);
-        if (populateUseSurface)
-            pt = populateToSurface.MultiplyPoint3x4(new Vector3(pt.x, pt.y, 0f));
-        return pt;
-    }
-
-    private static void AddRect(VertexHelper vh, Vector2 center, float half, Color32 ink)
-        => AvMesh.Quad(vh,
-            new Vector2(center.x - half, center.y - half),
-            new Vector2(center.x - half, center.y + half),
-            new Vector2(center.x + half, center.y + half),
-            new Vector2(center.x + half, center.y - half), ink);
 }

@@ -6,7 +6,7 @@ internal static class FeatureRegistry
 {
     public static FeatureModule[] Compose(SettingsRegistry settings)
     {
-        var modules = new List<FeatureModule>(10)
+        FeatureModule[] candidates =
         {
             new Features.Airframes.AircraftModule(),
             new Features.Cockpit.CockpitModule(),
@@ -19,6 +19,14 @@ internal static class FeatureRegistry
             new Features.Mission.MissionModule(),
             new Features.Multiplayer.MultiplayerModule(),
         };
-        return modules.FindAll(m => m.IsAvailable(settings)).ToArray();
+
+        var active = new List<FeatureModule>(candidates.Length);
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            FeatureModule candidate = candidates[i];
+            if (candidate.IsAvailable(settings))
+                active.Add(candidate);
+        }
+        return active.Count == candidates.Length ? candidates : active.ToArray();
     }
 }

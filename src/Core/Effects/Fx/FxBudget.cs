@@ -30,6 +30,34 @@ internal readonly struct FxBudget
         return System.Math.Max(1, (int)System.Math.Round(full * scale));
     }
 
+    public static int ColourBits(UnityEngine.RenderTextureFormat format)
+    {
+        switch (format)
+        {
+            case UnityEngine.RenderTextureFormat.R8:
+                return 8;
+            case UnityEngine.RenderTextureFormat.RHalf:
+            case UnityEngine.RenderTextureFormat.R16:
+            case UnityEngine.RenderTextureFormat.ARGB4444:
+            case UnityEngine.RenderTextureFormat.ARGB1555:
+            case UnityEngine.RenderTextureFormat.RGB565:
+                return 16;
+            case UnityEngine.RenderTextureFormat.RGHalf:
+            case UnityEngine.RenderTextureFormat.RFloat:
+            case UnityEngine.RenderTextureFormat.RInt:
+                return 32;
+            case UnityEngine.RenderTextureFormat.ARGBHalf:
+            case UnityEngine.RenderTextureFormat.RGFloat:
+            case UnityEngine.RenderTextureFormat.RGInt:
+                return 64;
+            case UnityEngine.RenderTextureFormat.ARGBFloat:
+            case UnityEngine.RenderTextureFormat.ARGBInt:
+                return 128;
+            default:
+                return 32;
+        }
+    }
+
     public static int ColourBits(string formatName)
     {
         if (string.IsNullOrEmpty(formatName)) return 32;

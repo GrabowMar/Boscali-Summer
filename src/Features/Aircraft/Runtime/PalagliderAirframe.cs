@@ -17,36 +17,22 @@ internal static class PalagliderTemplate
 {
     internal static AircraftDefinition Definition { get; private set; }
     private static Encyclopedia catalogue;
-    private static ClientObjectManager registeredManager;
-    private static GameObject holder;
+    private static NetworkManagerNuclearOption registeredManager;
 
     internal static bool Is(Unit unit) => unit != null && unit.definition != null && unit.definition.jsonKey == PalagliderDomain.JsonKey;
 
     internal static void Unlist(Encyclopedia encyclopedia) =>
-        encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == PalagliderDomain.JsonKey);
+        AirframePrefabBank.UnlistFromCatalogue(encyclopedia, PalagliderDomain.JsonKey, Definition);
 
     internal static void Register(Encyclopedia encyclopedia)
     {
         if (!MissionProfile.AllowsModule(PalagliderDomain.Subsystem) || Encyclopedia.Lookup == null || encyclopedia.IndexLookup == null) return;
-        if (!Encyclopedia.Lookup.TryGetValue(PalagliderDomain.DonorKey, out UnitDefinition found) || found is not AircraftDefinition donor) return;
+        if (!AirframePrefabBank.TryResolveDonor(PalagliderDomain.DonorKey, out AircraftDefinition donor)) return;
         try
         {
             catalogue = encyclopedia;
             if (Definition == null) Build(donor);
-            NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-            ClientObjectManager objects = manager != null ? manager.ClientObjectManager : null;
-            if (objects != null && registeredManager != objects)
-            {
-                objects.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-                registeredManager = objects;
-            }
-            if (!encyclopedia.aircraft.Contains(Definition)) encyclopedia.aircraft.Add(Definition);
-            if (!encyclopedia.IndexLookup.Contains(Definition))
-            {
-                ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-                encyclopedia.IndexLookup.Add(Definition);
-            }
-            Encyclopedia.Lookup[PalagliderDomain.JsonKey] = Definition;
+            AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
             encyclopedia.aircraftAndVehiclesCache = null;
         }
         catch (Exception e)
@@ -58,21 +44,17 @@ internal static class PalagliderTemplate
 
     private static void Build(AircraftDefinition donor)
     {
-        holder = new GameObject("PalagliderTemplates");
-        holder.SetActive(false);
-        Object.DontDestroyOnLoad(holder);
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, holder.transform);
+        if (!AirframePrefabBank.TryCloneDonor(donor, PalagliderDomain.JsonKey, PalagliderDomain.PrefabHash,
+                out GameObject prefab, out AircraftDefinition def, out AircraftParameters p, out Aircraft aircraft))
+            return;
         prefab.name = donor.unitPrefab.name; // the engine display looks its engine up by the donor's name
         prefab.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        prefab.GetComponent<NetworkIdentity>().PrefabHash = PalagliderDomain.PrefabHash;
 
-        Definition = Object.Instantiate(donor);
-        Definition.name = Definition.jsonKey = Definition.WorkshopTag = PalagliderDomain.JsonKey;
+        Definition = def;
         Definition.unitName = Definition.code = PalagliderDomain.UnitName;
         Definition.bogeyName = "Paraglider";
         Definition.description = "A paramotor on three wheels. Slow and unarmed: it is for looking at the view. " +
             "Full power to roll, pull a little to lift off, ease back to a third to stay level.";
-        Definition.unitPrefab = prefab;
         Definition.mass = PalagliderDomain.Mass;
         Definition.spawnOffset = new Vector3(0f, PalagliderDomain.HangHeight, 0f);
         Definition.restRotation = Vector3.zero;
@@ -88,10 +70,7 @@ internal static class PalagliderTemplate
             emptyWeight = PalagliderDomain.Mass, maxWeight = PalagliderDomain.Mass, maxSpeed = PalagliderDomain.FastSpeed * 3.6f,
             stallSpeed = PalagliderDomain.StallSpeed * 3.6f, maneuverability = 1f,
         };
-        AircraftParameters p = Definition.aircraftParameters = Object.Instantiate(donor.aircraftParameters);
-        p.name = PalagliderDomain.JsonKey + "_Parameters";
         p.aircraftName = Definition.unitName;
-        p.airfoils = donor.aircraftParameters.airfoils; // the jobs system numbers the original instances
         p.maxSpeed = PalagliderDomain.FastSpeed;
         p.cornerSpeed = p.PIDReferenceAirspeed = PalagliderDomain.TrimSpeed;
         p.takeoffSpeed = p.approachSpeed = p.landingSpeed = p.shortLandingSpeed = PalagliderDomain.TrimSpeed;
@@ -106,8 +85,6 @@ internal static class PalagliderTemplate
         p.StatusDisplay = Portrait(donor.aircraftParameters.StatusDisplay);
         p.StandardLoadouts = new[] { new StandardLoadout { Name = "Sightseeing", loadout = new Loadout(), FuelRatio = 1f } };
 
-        Aircraft aircraft = prefab.GetComponent<Aircraft>();
-        ((Unit)aircraft).definition = Definition;
         Strip(aircraft);
         PalagliderVisuals.Model model = PalagliderVisuals.Build(prefab.transform);
         aircraft.exteriorRenderers = Array.Empty<Renderer>(); // the pilot's helmet hides itself: from inside it still throws its shadow
@@ -127,7 +104,7 @@ internal static class PalagliderTemplate
     // The status display shows it whole: it has no parts to lose one by one.
     private static GameObject Portrait(GameObject donor)
     {
-        GameObject display = Object.Instantiate(donor, holder.transform);
+        GameObject display = Object.Instantiate(donor, AirframePrefabBank.Root);
         StatusDisplay status = display.GetComponent<StatusDisplay>();
         foreach (PartStatusDisplay part in status.statusDisplays)
             if (part.partImage != null && part.partImage != status.aircraftBackground) part.partImage.enabled = false;
@@ -187,37 +164,17 @@ internal static class PalagliderTemplate
         aircraft.pilots[0].ejectionSeat = false; // the pilot jumps off by hand
     }
 
-    // Offered wherever the Cricket is, to players only (AircraftCapabilityState.PlayersOnly).
-    internal static void IncludeInHangar(Hangar hangar)
-    {
-        AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
-        if (Definition == null || available == null) return;
-        bool offered = MissionProfile.AllowsModule(PalagliderDomain.Subsystem) &&
-            Array.Exists(available, d => d != null && d.jsonKey == PalagliderDomain.DonorKey);
-        hangar.availableAircraft = AirframeAvailability.SetListed(available, Definition, offered);
-    }
-
     internal static void Reset()
     {
-        if (Definition != null)
+        if (Definition != null && Definition.aircraftParameters != null)
         {
-            if (catalogue != null)
-            {
-                Unlist(catalogue);
-                catalogue.aircraftAndVehiclesCache = null;
-                Cb43Template.DropIndex(catalogue, Definition);
-            }
-            Encyclopedia.Lookup?.Remove(PalagliderDomain.JsonKey);
-            if (registeredManager != null && Definition.unitPrefab != null)
-                registeredManager.UnregisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
+            GameObject status = Definition.aircraftParameters.StatusDisplay;
+            if (status != null && status.transform.parent == AirframePrefabBank.Root)
+                Object.Destroy(status);
         }
-        if (holder != null) Object.Destroy(holder);
-        holder = null;
-        registeredManager = null;
-        catalogue = null;
+        AircraftDefinition def = Definition;
+        AirframePrefabBank.Teardown(ref catalogue, ref def, PalagliderDomain.JsonKey, ref registeredManager);
+        Definition = null;
         PalagliderVisuals.Release();
     }
 }

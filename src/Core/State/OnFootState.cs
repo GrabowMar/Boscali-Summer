@@ -82,4 +82,16 @@ internal static class OnFootState
 
     // Drops the walk; the caller puts the camera back where it wants it.
     internal static void End() => handler?.End();
+
+    public static void ResetForScene()
+    {
+        End();
+        Things.Clear();
+    }
+
+    public static void ClearBindings()
+    {
+        handler = null;
+        Things.Clear();
+    }
 }

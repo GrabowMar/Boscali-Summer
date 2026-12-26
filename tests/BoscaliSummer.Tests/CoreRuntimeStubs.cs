@@ -23,11 +23,20 @@ namespace BoscaliSummer.Core.Contracts
 
 namespace BoscaliSummer.Core.Modules
 {
-    internal sealed class MissionProfileModule : FeatureModule
+    internal sealed class MissionProfileModule : BoscaliExtension
     {
+        private sealed class CoreGameCacheReset : BoscaliSummer.Core.Lifecycle.ISceneService
+        {
+            public void ResetForScene() => BoscaliSummer.Core.Game.MfdAirbaseFormatter.ClearCache();
+        }
+
         public override string Id => "mission-profile";
         public override string DisplayName => "Mission start prompt";
-        public override void Install(ModuleContext ctx) { }
+        public override void Install(ModuleContext ctx)
+        {
+            ctx.AddRunner(new CoreGameCacheReset(), BoscaliSummer.Core.Lifecycle.TickMask.None, resetOrder: 10);
+            ctx.OnTeardown(BoscaliSummer.Core.Game.MfdAirbaseFormatter.ClearCache);
+        }
     }
 }
 
@@ -88,10 +97,12 @@ namespace BoscaliSummer.Core.Ai.Strategic
     using BoscaliSummer.Core.Lifecycle;
     using UnityEngine;
 
-    internal sealed class ThreatPictureService : MonoBehaviour, ISceneService
+    internal sealed class ThreatPictureService : ITickRunner, ISceneService, IDisposable
     {
         public void Configure(IntelSettings settings) { }
+        public void Tick(float dt) { }
         public void ResetForScene() { }
+        public void Dispose() { }
     }
 }
 
@@ -106,8 +117,18 @@ namespace BoscaliSummer.Core.Game
 
     internal static class MfdAirbaseFormatter
     {
+        public static int ClearCacheCount { get; set; }
+        public static void ClearCache() => ClearCacheCount++;
         public static string FormatRaw(string raw) => string.IsNullOrWhiteSpace(raw) ? "AIRBASE" : raw.Trim();
         public static string Format(Airbase airbase) => airbase == null ? "AIRBASE" : FormatRaw(airbase.name);
+    }
+
+    internal static class PlayerIdentity
+    {
+        public const ulong None = 0UL;
+        public static Func<global::NuclearOption.Networking.Player, ulong> Resolver;
+        public static ulong Of(global::NuclearOption.Networking.Player player) =>
+            player == null ? None : Resolver != null ? Resolver(player) : 1UL;
     }
 
     internal static class GameRefs
@@ -117,8 +138,17 @@ namespace BoscaliSummer.Core.Game
             public static readonly PropertyInfo ConfigFileOrphanedEntries = typeof(ConfigFile).GetProperty(
                 "OrphanedEntries", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
+            private static readonly FieldInfo ConfigFileOrphanedEntriesField = typeof(ConfigFile).GetField(
+                "<OrphanedEntries>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            public static readonly HarmonyLib.AccessTools.FieldRef<ConfigFile, Dictionary<ConfigDefinition, string>> ConfigFileOrphanedEntriesRef =
+                HarmonyLib.AccessTools.MakeFieldRef<ConfigFile, Dictionary<ConfigDefinition, string>>(ConfigFileOrphanedEntriesField);
+
             public static readonly FieldInfo ConfigEntryDescription = typeof(ConfigEntryBase).GetField(
                 "<Description>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            public static readonly HarmonyLib.AccessTools.FieldRef<ConfigEntryBase, ConfigDescription> ConfigEntryDescriptionRef =
+                HarmonyLib.AccessTools.MakeFieldRef<ConfigEntryBase, ConfigDescription>(ConfigEntryDescription);
         }
 
         public static void ValidateStartup() { }
@@ -129,19 +159,18 @@ namespace BoscaliSummer.Core.Game
         public static void Unregister() { }
     }
 
-    internal sealed class BattleAutosave : MonoBehaviour
+    internal sealed class BattleAutosave : BoscaliSummer.Core.Lifecycle.ITickRunner
     {
         public void Configure(ConfigEntry<int> minutes) { }
+        public void Tick(float dt) { }
     }
 
     internal static class GameAccess
     {
-        public static bool MapBuildingHitPointsAvailable => true;
-        public static bool MapBuildingSetBuildingsAvailable => true;
-        public static bool MfdAvailable => true;
-        public static bool MusicSourcesAvailable => true;
-        public static bool IsServer() => false;
-        public static global::NuclearOption.Networking.NetworkManagerNuclearOption NetworkManagerOrNull => null;
+        public static bool ServerActiveOverride { get; set; }
+        public static global::NuclearOption.Networking.NetworkManagerNuclearOption NetworkManagerOverride { get; set; }
+        public static bool IsServer() => ServerActiveOverride || (NetworkManagerOverride?.Server != null && NetworkManagerOverride.Server.Active);
+        public static global::NuclearOption.Networking.NetworkManagerNuclearOption NetworkManagerOrNull => NetworkManagerOverride;
     }
 }
 
@@ -226,15 +255,18 @@ namespace BoscaliSummer.Core.Ui
         public MiscMfdPanel() => LastCreated = this;
     }
 
-    internal sealed class MfdPageHost : MonoBehaviour, ISceneService
+    internal sealed class MfdPageHost : ITickRunner, ISceneService, IDisposable
     {
+        public void Tick(float dt) { }
         public void ResetForScene() { }
+        public void Dispose() { }
     }
 
-    internal sealed class UiSettingsBridge : MonoBehaviour, ISceneService
+    internal sealed class UiSettingsBridge : ISceneService, IDisposable
     {
         public void Configure(UiSettings settings) { }
         public void ResetForScene() { }
+        public void Dispose() { }
     }
 
     internal sealed class KeyHints : MonoBehaviour, ISceneService
@@ -310,6 +342,28 @@ namespace BoscaliSummer.Core.Ai.Flight.Game
 namespace HarmonyLib
 {
     using System.Reflection;
+    using System.Reflection.Emit;
+
+    public static class AccessTools
+    {
+        public delegate ref F FieldRef<in T, F>(T instance = default);
+
+        internal static FieldRef<T, F> MakeFieldRef<T, F>(FieldInfo field) where T : class
+        {
+            if (field == null) return null;
+            var dm = new DynamicMethod(
+                "FieldRef_" + field.Name,
+                typeof(F).MakeByRefType(),
+                new[] { typeof(T) },
+                field.DeclaringType ?? typeof(T),
+                skipVisibility: true);
+            ILGenerator il = dm.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldflda, field);
+            il.Emit(OpCodes.Ret);
+            return (FieldRef<T, F>)dm.CreateDelegate(typeof(FieldRef<T, F>));
+        }
+    }
 
     public sealed class Patch
     {
@@ -353,34 +407,47 @@ namespace Mirage
 
     public sealed class MessageHandler
     {
-        public void RegisterHandler<T>(Action<INetworkPlayer, T> handler, bool allowUnauthenticated) { }
-        public void UnregisterHandler<T>() { }
+        private readonly Dictionary<Type, Delegate> handlers = new Dictionary<Type, Delegate>();
+        public void RegisterHandler<T>(Action<INetworkPlayer, T> handler, bool allowUnauthenticated) => handlers[typeof(T)] = handler;
+        public void UnregisterHandler<T>() => handlers.Remove(typeof(T));
+        public bool HasHandler<T>() => handlers.ContainsKey(typeof(T));
+        public bool Dispatch<T>(INetworkPlayer sender, T message)
+        {
+            if (!handlers.TryGetValue(typeof(T), out Delegate fn) || fn is not Action<INetworkPlayer, T> typed)
+                return false;
+            typed(sender, message);
+            return true;
+        }
     }
 
     public sealed class NetworkServer
     {
-        public bool Active => false;
-        public MessageHandler MessageHandler => null;
+        public bool Active { get; set; }
+        public MessageHandler MessageHandler { get; set; }
         public readonly AuthEvent Authenticated = new AuthEvent();
-        public IReadOnlyList<INetworkPlayer> AuthenticatedPlayers => Array.Empty<INetworkPlayer>();
+        public IReadOnlyList<INetworkPlayer> AuthenticatedPlayers { get; set; } = Array.Empty<INetworkPlayer>();
         public void SendToAll<T>(T msg, bool authenticatedOnly = true, bool excludeLocalPlayer = true) { }
     }
 
     public sealed class NetworkClient
     {
-        public bool Active => false;
-        public bool IsConnected => false;
-        public INetworkPlayer Player => null;
-        public MessageHandler MessageHandler => null;
+        public bool Active { get; set; }
+        public bool IsConnected { get; set; }
+        public INetworkPlayer Player { get; set; }
+        public MessageHandler MessageHandler { get; set; }
         public readonly AuthEvent Started = new AuthEvent();
     }
 
     public sealed class AuthEvent
     {
-        public void AddListener(Action<INetworkPlayer> cb) { }
-        public void RemoveListener(Action<INetworkPlayer> cb) { }
-        public void AddListener(Action cb) { }
-        public void RemoveListener(Action cb) { }
+        private Action<INetworkPlayer> playerListeners;
+        private Action simpleListeners;
+        public void AddListener(Action<INetworkPlayer> cb) => playerListeners += cb;
+        public void RemoveListener(Action<INetworkPlayer> cb) => playerListeners -= cb;
+        public void AddListener(Action cb) => simpleListeners += cb;
+        public void RemoveListener(Action cb) => simpleListeners -= cb;
+        public void Invoke(INetworkPlayer player) => playerListeners?.Invoke(player);
+        public void Invoke() => simpleListeners?.Invoke();
     }
 
     public static class MessagePacker
@@ -417,11 +484,21 @@ namespace NuclearOption.Networking
 {
     public sealed class NetworkManagerNuclearOption
     {
-        public Mirage.NetworkServer Server => null;
-        public Mirage.NetworkClient Client => null;
+        public Mirage.NetworkServer Server { get; set; }
+        public Mirage.NetworkClient Client { get; set; }
     }
 
     public sealed class Player { }
+
+    public static class NetworkPlayerStubExtensions
+    {
+        public static Func<Mirage.INetworkPlayer, Player> Resolver;
+        public static bool TryGetPlayer<T>(this Mirage.INetworkPlayer peer, out T player) where T : class
+        {
+            player = Resolver != null ? Resolver(peer) as T : null;
+            return player != null;
+        }
+    }
 }
 
 public struct GlobalPosition

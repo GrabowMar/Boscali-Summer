@@ -69,12 +69,8 @@ internal static class MegaplanePresets
         MegaplaneStores.TenderSlot,
     };
 
-    private static Action<LoadoutSelector, bool> BuildUpdateWeaponsDelegate()
-    {
-        MethodInfo method = GameRefs.AircraftRefs.LoadoutSelectorUpdateWeapons;
-        if (method == null) return null;
-        return AccessTools.MethodDelegate<Action<LoadoutSelector, bool>>(method);
-    }
+    private static Action<LoadoutSelector, bool> BuildUpdateWeaponsDelegate() =>
+        GameRefs.AircraftRefs.LoadoutSelectorSaveDefaultsFn;
 
     internal static MegaplaneFighterKit CurrentFighterKit
     {

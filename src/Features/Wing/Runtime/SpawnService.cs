@@ -408,17 +408,20 @@ internal sealed class SpawnService : IWingService
         return null;
     }
 
+    private readonly RaycastHit[] surfaceHits = new RaycastHit[32];
+    private readonly float[] surfaceYs = new float[32];
+
     private GroundLaunch FromServicePoint(Airbase airbase, AircraftDefinition definition, FieldTraffic traffic, FactionHQ hq, Aircraft player,
         Loadout loadout, float fuel, LiveryKey livery, bool taxiRequired)
     {
         if (!ServiceSpots.Pick(traffic, SpotTaken(traffic), out ServiceSpot spot, taxiRequired)) return null;
         Vec3 at = spot.WingPose.Pos;
         Vector3 local = at.ToLocal();
-        RaycastHit[] hits = Physics.RaycastAll(local + Vector3.up * SafeRelocate.SurfaceProbeHeight, Vector3.down, 2f * SafeRelocate.SurfaceProbeHeight);
-        float[] ys = new float[hits.Length];
+        int hitCount = Physics.RaycastNonAlloc(local + Vector3.up * SafeRelocate.SurfaceProbeHeight, Vector3.down, surfaceHits, 2f * SafeRelocate.SurfaceProbeHeight);
         int n = 0;
-        foreach (RaycastHit hit in hits) if (hit.collider != null) ys[n++] = hit.point.GlobalY();
-        float surfaceY = SurfacePick.Closest(at.Y, ys, n, SafeRelocate.SurfaceProbeHeight);
+        for (int i = 0; i < hitCount; i++)
+            if (surfaceHits[i].collider != null) surfaceYs[n++] = surfaceHits[i].point.GlobalY();
+        float surfaceY = SurfacePick.Closest(at.Y, surfaceYs, n, SafeRelocate.SurfaceProbeHeight);
         Vec3 pos = new Vec3(at.X, surfaceY + definition.spawnOffset.y, at.Z);
         Quaternion rotation = Quaternion.LookRotation(spot.WingPose.Fwd.Horizontal.Normalized.ToUnity()) * Quaternion.Euler(definition.restRotation);
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
@@ -436,11 +439,11 @@ internal sealed class SpawnService : IWingService
     {
         Spawner spawner = NetworkSceneSingleton<Spawner>.i;
         WingService wing = Wing;
-        if (spawner == null || wing?.Selection == null) return null;
+        if (spawner == null || wing == null || wing.Selection == null) return null;
         Transform t = carrier.transform;
         Rigidbody rb = carrier.GetComponentInParent<Rigidbody>();
         Vec3 bow = t.forward.ToVec3().Horizontal;
-        Vec3 track = (bow.SqrLength > 1e-4f ? bow.Normalized : Vec3.Forward) * Math.Max(rb != null ? rb.linearVelocity.magnitude : 0f, 2f);
+        Vec3 track = (bow.SqrLength > 1e-4f ? bow.Normalized : Vec3.Forward) * System.Math.Max(rb != null ? rb.linearVelocity.magnitude : 0f, 2f);
         Vec3 at = t.GlobalPosition().ToVec3();
         Vec3 v0 = AirStart.Velocity(track, LoadedMinimum(definition, template));
         Vec3 probe = AirStart.ForSlot(wing.Selection.Current, slot, at, track, 0f);

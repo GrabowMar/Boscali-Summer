@@ -544,14 +544,17 @@ internal static class FenrirVehicleStore
         if (mat != null && box.TryGetComponent(out Renderer r)) r.sharedMaterial = mat;
     }
 
+    private static readonly int BaseColorPropId = Shader.PropertyToID("_BaseColor");
+    private static readonly int SmoothnessPropId = Shader.PropertyToID("_Smoothness");
+
     private static Material CreateProxyMaterial(Color color, float smoothness)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Standard");
         if (shader == null) return null;
         var mat = new Material(shader) { color = color };
-        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+        if (mat.HasProperty(BaseColorPropId)) mat.SetColor(BaseColorPropId, color);
+        if (mat.HasProperty(SmoothnessPropId)) mat.SetFloat(SmoothnessPropId, smoothness);
         return mat;
     }
 

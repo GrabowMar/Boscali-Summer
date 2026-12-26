@@ -7,7 +7,6 @@ using BepInEx.Logging;
 using Cysharp.Threading.Tasks;
 using NuclearOption.SavedMission;
 using UnityEngine;
-using UnityEngine.Networking;
 using BoscaliSummer.Core.Ai.Chatter;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Ui;
@@ -191,6 +190,12 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         view = ScenarioStageView.Create(transform);
         boundAt = Time.time;
         started = joined = hadAircraft = airborne = ownJoin = replying = false;
+        scriptedAircraft.Clear();
+        for (int i = 0; i < running.Units.Count; i++)
+        {
+            ScenarioUnit unit = running.Units[i];
+            if (unit.Kind == "aircraft") scriptedAircraft.Add(unit.Name);
+        }
         var recordings = new List<string>();
         foreach (ScenarioBeat beat in running.Beats)
             foreach (ScenarioAction action in beat.Actions)
@@ -222,6 +227,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         named.Clear();
         seen.Clear();
         fullHealth.Clear();
+        scriptedAircraft.Clear();
         flightOrders?.Clear();
         flown = null;
         if (view != null) Destroy(view.gameObject);
@@ -331,14 +337,10 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
     {
         string own = Path.Combine(library.Folder, file);
         if (File.Exists(own)) return new FileInfo(own).Length <= limit ? own : null;
-        byte[] bytes = AssetStore.Bytes("BoscaliSummer.Scenario." + file, limit);
-        if (bytes == null) return null;
-        string folder = Path.Combine(BepInEx.Paths.CachePath, "BoscaliSummer");
-        string cached = Path.Combine(folder, file);
-        if (File.Exists(cached) && new FileInfo(cached).Length == bytes.Length) return cached;
-        Directory.CreateDirectory(folder);
-        File.WriteAllBytes(cached, bytes);
-        return cached;
+        return BoscaliSummer.Core.Effects.Fx.AudioKit.UnpackCachedAsset(
+            "BoscaliSummer.Scenario." + file,
+            file,
+            limit);
     }
 
     private async UniTask LoadVoices(List<string> files, int round, CancellationToken token)
@@ -389,36 +391,14 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
             ModLog.WarnOnce("ScenarioHost.AudioRead:" + file, error);
         }
         if (path == null) { log?.LogWarning("[Scenario] " + kind + " '" + file + "' could not be read."); return null; }
-        AudioType type = file.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) ? AudioType.OGGVORBIS : AudioType.MPEG;
-        using (UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, type))
-        {
-            try
-            {
-                await request.SendWebRequest().WithCancellation(token);
-                AudioClip clip = DownloadHandlerAudioClip.GetContent(request);
-                if (clip == null || clip.samples <= 0)
-                {
-                    if (clip != null) Destroy(clip);
-                    log?.LogWarning("[Scenario] " + kind + " '" + file + "' could not be decoded.");
-                    return null;
-                }
-                return clip;
-            }
-            catch (Exception) when (token.IsCancellationRequested)
-            {
-                if (request.result == UnityWebRequest.Result.Success)
-                {
-                    AudioClip discarded = DownloadHandlerAudioClip.GetContent(request);
-                    if (discarded != null) Destroy(discarded);
-                }
-                throw new OperationCanceledException(token);
-            }
-            catch (UnityWebRequestException) when (!token.IsCancellationRequested)
-            {
-                log?.LogWarning("[Scenario] " + kind + " '" + file + "' could not be decoded.");
-                return null;
-            }
-        }
+        AudioClip clip = await BoscaliSummer.Core.Effects.Fx.AudioKit.LoadClipFromFileAsync(
+            path,
+            compressed: false,
+            streamAudio: false,
+            token);
+        if (clip == null)
+            log?.LogWarning("[Scenario] " + kind + " '" + file + "' could not be decoded.");
+        return clip;
     }
 
     private const float VoiceLevel = 0.17f, MusicLevel = 0.085f;
@@ -427,18 +407,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
     {
         var samples = new float[clip.samples * clip.channels];
         if (samples.Length == 0 || !clip.GetData(samples, 0)) return;
-        double sum = 0;
-        for (int i = 0; i < samples.Length; i++) sum += samples[i] * samples[i];
-        float rms = (float)System.Math.Sqrt(sum / samples.Length);
-        if (rms < 1e-4f) return;
-        float gain = Mathf.Clamp(target / rms, 0.1f, 8f);
-        const float Knee = 0.8f;
-        for (int i = 0; i < samples.Length; i++)
-        {
-            float x = samples[i] * gain, a = System.Math.Abs(x);
-            if (a > Knee) x = System.Math.Sign(x) * (Knee + (1f - Knee) * (float)System.Math.Tanh((a - Knee) / (1f - Knee)));
-            samples[i] = x;
-        }
+        BoscaliSummer.Core.Ui.AvAudioSynth.NormalizeRmsSoftKnee(samples, target);
         clip.SetData(samples, 0);
     }
 
@@ -492,7 +461,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         if (missile == null) return false;
         if (missile == spared) return Time.time < sparedUntil;
         if (runner == null || script == null || script.Luck <= 0 || !GameAccess.IsServer()) return false;
-        if (!GameManager.GetLocalAircraft(out Aircraft own) || own == null || own.disabled || own.rb == null) return false;
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft own, allowEjected: true) || own.rb == null) return false;
         if (missile.targetID != own.persistentID || !missile.IsArmed()) return false;
         if ((missile.transform.position - own.transform.position).sqrMagnitude > LuckRange * LuckRange) return false;
         if (!runner.SpendLuck())
@@ -541,7 +510,7 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
                 runner.Raise(TriggerKind.Join);
             }
         }
-        bool flying = GameManager.GetLocalAircraft(out Aircraft own) && own != null && !own.disabled;
+        bool flying = GameAccess.TryGetLiveLocalAircraft(out Aircraft own, allowEjected: true);
         if (flying && !hadAircraft)
         {
             runner.Raise(TriggerKind.Spawn);
@@ -595,16 +564,10 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         log?.LogInfo("[Scenario] the pilot's aircraft was removed.");
     }
 
+    private readonly List<string> scriptedAircraft = new List<string>();
     private ScenarioOrders flightOrders;
 
-    private ScenarioOrders FlightOrders() => flightOrders ?? (flightOrders = new ScenarioOrders(name => Named(name), ScriptedAircraft));
-
-    private IEnumerable<string> ScriptedAircraft()
-    {
-        if (script != null)
-            foreach (ScenarioUnit unit in script.Units)
-                if (unit.Kind == "aircraft") yield return unit.Name;
-    }
+    private ScenarioOrders FlightOrders() => flightOrders ?? (flightOrders = new ScenarioOrders(name => Named(name), scriptedAircraft));
 
     public void Orders(string unit, string order, string target, float x, float z, float radius)
     {
@@ -796,11 +759,11 @@ internal sealed class ScenarioHost : MonoBehaviour, ISceneService, IScenarioStag
         return full > 0f ? Mathf.Clamp01(hp / full) : 1f;
     }
 
-    public float Height => GameManager.GetLocalAircraft(out Aircraft own) && own != null && !own.disabled ? own.radarAlt : float.NaN;
+    public float Height => GameAccess.TryGetLiveLocalAircraft(out Aircraft own, allowEjected: true) ? own.radarAlt : float.NaN;
 
     public bool Near(float x, float z, float range)
     {
-        if (!GameManager.GetLocalAircraft(out Aircraft own) || own == null || own.disabled) return false;
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft own, allowEjected: true)) return false;
         GlobalPosition at = own.GlobalPosition();
         float dx = at.x - x, dz = at.z - z;
         return dx * dx + dz * dz <= range * range;

@@ -140,22 +140,22 @@ internal static class NightjarVisuals
             Color tint = new Color(reader.ReadSingle() * coatingScale, reader.ReadSingle() * coatingScale,
                 reader.ReadSingle() * coatingScale).gamma;
             material.color = tint;
-            material.SetFloat("_Metallic", reader.ReadSingle());
+            material.SetFloat(ShaderIds.Metallic, reader.ReadSingle());
             float smoothness = 1f - reader.ReadSingle();
-            material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", smoothness);
+            material.SetFloat(material.HasProperty(ShaderIds.Smoothness) ? ShaderIds.Smoothness : ShaderIds.Glossiness, smoothness);
             if (finPaint || coated)
                 NightjarCoating.Apply(material, finPaint ? assets.GetFinPaint() : coating, smoothness);
             if (materialName == "Formation strip" && !GameManager.IsHeadless)
             {
                 material.EnableKeyword("_EMISSION");
-                material.SetColor("_EmissionColor", new Color(.14f, .44f, .42f));
+                material.SetColor(ShaderIds.EmissionColor, new Color(.14f, .44f, .42f));
             }
             else if (materialName is "Nav red" or "Nav green" or "Taxi lamp")
             {
                 // The native NavLights record swaps this dark lens for the lit copy.
                 var lit = new Material(material) { name = material.name + " lit" };
                 lit.EnableKeyword("_EMISSION");
-                lit.SetColor("_EmissionColor", tint * 1.4f);
+                lit.SetColor(ShaderIds.EmissionColor, tint * 1.4f);
                 lamps[i] = materialName;
                 litLamps[materialName] = lit;
             }
@@ -623,25 +623,25 @@ internal static class NightjarCoating
     internal static void Apply(Material material, Texture2D texture, float gloss)
     {
         material.mainTexture = texture;
-        material.SetFloat("_SmoothnessTextureChannel", 1f);
+        material.SetFloat(ShaderIds.SmoothnessTextureChannel, 1f);
         material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
-        if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", gloss);
+        if (material.HasProperty(ShaderIds.GlossMapScale)) material.SetFloat(ShaderIds.GlossMapScale, gloss);
     }
 
     internal static bool ApplyNormal(Material material, string name, Texture2D texture)
     {
-        if (texture == null || name is not ("Blue titanium" or "Graphite" or "Ceramic") || !material.HasProperty("_BumpMap")) return false;
-        material.SetTexture("_BumpMap", texture);
-        if (material.HasProperty("_BumpScale")) material.SetFloat("_BumpScale", 1f);
+        if (texture == null || name is not ("Blue titanium" or "Graphite" or "Ceramic") || !material.HasProperty(ShaderIds.BumpMap)) return false;
+        material.SetTexture(ShaderIds.BumpMap, texture);
+        if (material.HasProperty(ShaderIds.BumpScale)) material.SetFloat(ShaderIds.BumpScale, 1f);
         material.EnableKeyword("_NORMALMAP");
         return true;
     }
 
     internal static bool ApplyFinNormal(Material material, Texture2D texture)
     {
-        if (texture == null || !material.HasProperty("_BumpMap")) return false;
-        material.SetTexture("_BumpMap", texture);
-        if (material.HasProperty("_BumpScale")) material.SetFloat("_BumpScale", 1f);
+        if (texture == null || !material.HasProperty(ShaderIds.BumpMap)) return false;
+        material.SetTexture(ShaderIds.BumpMap, texture);
+        if (material.HasProperty(ShaderIds.BumpScale)) material.SetFloat(ShaderIds.BumpScale, 1f);
         material.EnableKeyword("_NORMALMAP");
         return true;
     }
@@ -983,8 +983,8 @@ internal sealed class NightjarPlumes : MonoBehaviour
         fx.templateMesh = NightjarJetMesh.Build();
         fx.templateTexture = NightjarJetMesh.Texture();
         fx.templateMaterial = new Material(GlowFx.Glow) { name = "Apogee jet emission", renderQueue = 3047 };
-        foreach (string key in new[] { "_BaseMap", "_MainTex" })
-            if (fx.templateMaterial.HasProperty(key)) fx.templateMaterial.SetTexture(key, fx.templateTexture);
+        if (fx.templateMaterial.HasProperty(ShaderIds.BaseMap)) fx.templateMaterial.SetTexture(ShaderIds.BaseMap, fx.templateTexture);
+        if (fx.templateMaterial.HasProperty(ShaderIds.MainTex)) fx.templateMaterial.SetTexture(ShaderIds.MainTex, fx.templateTexture);
         fx.jets = new[] { fx.MakeJet(art, "Nozzle_L"), fx.MakeJet(art, "Nozzle_R") };
 
         JetNozzle.Afterburner stage = null;

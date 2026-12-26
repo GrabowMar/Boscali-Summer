@@ -8,12 +8,12 @@ using BoscaliSummer.Features.Radio.Runtime;
 
 namespace BoscaliSummer.Features.Radio;
 
-internal sealed class RadioModule : FeatureModule
+internal sealed class RadioModule : BoscaliExtension
 {
     private static readonly ModuleMetadata[] Subs =
     {
-        new ModuleMetadata("radio", "Radio"),
-        new ModuleMetadata("chatter", "Chatter"),
+        Subsystem("radio", "Radio"),
+        Subsystem("chatter", "Chatter"),
     };
 
     private static readonly Type[] Patches =
@@ -42,19 +42,20 @@ internal sealed class RadioModule : FeatureModule
 
         RadioManager radio = ctx.AddSceneService<RadioManager>(40);
         radio.Configure(settings, ctx.Logger);
-        ctx.OnTeardown(RadioState.UnbindExtended);
-        ctx.OnTeardown(RadioState.UnbindRemote);
+        ctx.BindState(RadioState.UnbindRemote);
 
         if (!Application.isBatchMode)
         {
             ctx.AddSceneService<RadioHudLine>(41).Configure(radio);
             ctx.AddMfdPage(new RadioMfdPanel(radio));
-            ScopeBus.RegisterGauge("radio", (GaugeProvider)radio.ReadScopeGauge);
-            ctx.OnTeardown(() => ScopeBus.UnregisterGauge("radio", (GaugeProvider)radio.ReadScopeGauge));
+            GaugeProvider radioGauge = radio.ReadScopeGauge;
+            ctx.BindState(
+                () => ScopeBus.RegisterGauge("radio", radioGauge),
+                () => ScopeBus.UnregisterGauge("radio", radioGauge));
         }
 
         ChatterService chatter = ctx.AddSceneService<ChatterService>(35);
         chatter.Configure(settings, ctx.Logger);
-        ctx.OnTeardown(ChatterBus.Unbind);
+        ctx.BindState(ChatterBus.Unbind);
     }
 }

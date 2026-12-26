@@ -22,7 +22,7 @@ internal enum CommsTool : byte
     Measure,
 }
 
-internal sealed class CommsService : MonoBehaviour, ISceneService
+internal sealed class CommsService : MonoBehaviour, ITickRunner, ISceneService
 {
     public const string PickerOwner = "boscali.comms";
     private const string HudChannel = "comms";
@@ -126,7 +126,7 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
         pressTracked = false;
         Tool = CommsTool.None;
         MapPicker.Disarm(PickerOwner);
-        CommsInput.GestureActive = false;
+        CommsInput.Reset();
         HasMeasure = false;
         HighlightUntil = 0f;
         Channel = CommsChannel.Team;
@@ -138,10 +138,10 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
         lastSyncSent = heardAt = float.NegativeInfinity;
     }
 
-    private void OnDestroy()
+    public void Teardown()
     {
         MapPicker.Disarm(PickerOwner);
-        CommsInput.GestureActive = false;
+        CommsInput.Reset();
         CommsInput.DrawHoldKey = KeyCode.None;
     }
 
@@ -151,7 +151,7 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
         nextSync = 0f;
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (settings == null) return;
         bool server = GameAccess.IsServer();
@@ -199,7 +199,17 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
             CommsItem item = items[i];
             if (!item.IsCall || !CommsIdentity.TryAircraft(item.Author, out Aircraft aircraft)) continue;
             GlobalPosition at = aircraft.transform.position.ToGlobalPosition();
-            item.Points = StrokeCodec.Point(at.x, at.z);
+            int qx = StrokeCodec.Quantise(at.x);
+            int qz = StrokeCodec.Quantise(at.z);
+            if (item.Points != null && item.Points.Length == 2)
+            {
+                item.Points[0] = qx;
+                item.Points[1] = qz;
+            }
+            else
+            {
+                item.Points = new[] { qx, qz };
+            }
             item.Height = (float)at.y;
         }
     }
@@ -353,7 +363,7 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
 
         bool sound = false;
         bool notices = settings.HudNotices.Value;
-        bool fromAircraft = GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null;
+        bool fromAircraft = GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true);
         GlobalPosition self = fromAircraft ? aircraft.transform.position.ToGlobalPosition() : default;
         for (int i = 0; i < arrivals.Count; i++)
         {
@@ -673,7 +683,7 @@ internal sealed class CommsService : MonoBehaviour, ISceneService
         int[] points = null;
         uint altitude = 0u;
         if (CommsCatalog.Calls[call].MarksPosition &&
-            GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null)
+            GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft))
         {
             GlobalPosition at = aircraft.transform.position.ToGlobalPosition();
             points = StrokeCodec.Point(at.x, at.z);

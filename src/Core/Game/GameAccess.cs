@@ -7,12 +7,6 @@ namespace BoscaliSummer.Core.Game
 {
     internal static class GameAccess
     {
-        public static bool MapBuildingHitPointsAvailable => true;
-        public static bool MapBuildingSetBuildingsAvailable => true;
-        public static bool MfdAvailable => true;
-        public static bool MusicSourcesAvailable => true;
-        public static bool AiPilotCombatAvailable => true;
-
         public static float GetMapBuildingHitPoints(MapBuilding building) => building != null ? building.hitPoints : 100f;
 
         public static void SetMapBuildingHitPoints(MapBuilding building, float hitPoints)
@@ -112,6 +106,7 @@ namespace BoscaliSummer.Core.Game
         // Takes a unit out of the game on every machine, without a wreck. Host only.
         public static void Despawn(Unit unit)
         {
+            if (unit == null) return;
             NetworkManagerNuclearOption network = NetworkManagerOrNull;
             Mirage.ServerObjectManager objects = network != null ? network.ServerObjectManager : null;
             if (objects != null && unit.Identity != null) objects.Destroy(unit.Identity, !unit.Identity.IsSceneObject);
@@ -136,6 +131,22 @@ namespace BoscaliSummer.Core.Game
                 if (found != null) return vlsBooster = found;
             }
             return null;
+        }
+
+        public static bool IsLive(Unit unit) => unit != null && !unit.disabled;
+
+        public static bool IsLive(Aircraft aircraft, bool allowEjected = false) =>
+            aircraft != null && !aircraft.disabled && (allowEjected || !aircraft.HasEjected());
+
+        public static bool TryGetLiveLocalAircraft(out Aircraft aircraft, bool allowEjected = false)
+        {
+            if (GameManager.GetLocalAircraft(out Aircraft local) && IsLive(local, allowEjected))
+            {
+                aircraft = local;
+                return true;
+            }
+            aircraft = null;
+            return false;
         }
 
         public static bool TryGetLocalFaction(out FactionHQ hq)

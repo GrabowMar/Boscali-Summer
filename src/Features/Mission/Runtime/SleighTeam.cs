@@ -138,7 +138,7 @@ internal static class SleighTeam
             bells.minDistance = 150f;
             bells.maxDistance = 2500f;
             bells.volume = 1f;
-            if (SoundManager.i != null) bells.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+            BoscaliSummer.Core.Effects.Fx.AudioKit.Route(bells, BoscaliSummer.Core.Effects.Fx.AudioMixerKind.Effects);
             bells.Play();
         }
     }

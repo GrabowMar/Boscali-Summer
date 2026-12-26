@@ -246,13 +246,6 @@ internal static class SwitchTransitionMath
         };
     }
 
-    public static void SkipToEnd(ref SwitchTransitionState state)
-    {
-        state.ElapsedSeconds = state.TotalDurationSeconds;
-        state.Phase = SwitchTransitionPhase.Complete;
-        state.Active = false;
-    }
-
     /// <summary>
     /// Advances the transition by <paramref name="dt"/> and evaluates the floating-origin-safe camera sample
     /// from the current frame's live source and target anchors.
@@ -525,17 +518,7 @@ internal static class SwitchTransitionMath
         return 1f - inv2 * inv2 * inv;
     }
 
-    private static float EaseOutCubic(float t)
-    {
-        float inv = 1f - Scalar.Clamp01(t);
-        return 1f - inv * inv * inv;
-    }
+    private static float EaseOutCubic(float t) => AvEase.EaseOutCubic(t);
 
-    private static float EaseInOutCubic(float t)
-    {
-        float x = Scalar.Clamp01(t);
-        return x < 0.5f
-            ? 4f * x * x * x
-            : 1f - MathF.Pow(-2f * x + 2f, 3f) * 0.5f;
-    }
+    private static float EaseInOutCubic(float t) => AvEase.EaseInOutCubic(t);
 }

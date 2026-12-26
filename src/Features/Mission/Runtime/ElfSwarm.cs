@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Mission.Domain;
@@ -106,7 +107,6 @@ internal static class ElfSwarm
     private const float GiantClear = 5f;
     private const string CueThud = "xmas-press";
     private static readonly Vector3 Gravity = new Vector3(0f, -9.81f, 0f);
-    private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
     private static readonly Color FlashColour = new Color(3f, 3f, 3f);
 
     private sealed class Ornament
@@ -721,7 +721,7 @@ internal static class ElfSwarm
             return;
         }
         flash.Clear();
-        flash.SetColor(BaseColor, FlashColour);
+        flash.SetColor(ShaderIds.BaseColor, FlashColour);
         renderer.SetPropertyBlock(flash);
     }
 
@@ -1044,7 +1044,7 @@ internal static class ElfSwarm
         source.minDistance = 25f;
         source.maxDistance = far;
         source.dopplerLevel = 0f;
-        if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        AudioKit.Route(source, AudioMixerKind.Effects);
         source.Play();
         Object.Destroy(go, clip.length / source.pitch + .1f);
     }

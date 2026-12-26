@@ -178,6 +178,34 @@ internal static class CommsMesh
         }
     }
 
+    public static void Glyph(BoscaliSummer.Core.Ui.Pure.AvQuadBuffer buf, string key, Vector2 centre, float half,
+        float strokeWidth, BoscaliSummer.Core.Ui.Pure.Rgba ink, bool under, float rotationDegrees = 0f)
+    {
+        float[][] strokes = CommsGlyphs.Get(key);
+        float cos = Mathf.Cos(rotationDegrees * Mathf.Deg2Rad), sin = Mathf.Sin(rotationDegrees * Mathf.Deg2Rad);
+        if (under)
+        {
+            var underRgba = new BoscaliSummer.Core.Ui.Pure.Rgba(Under.r / 255f, Under.g / 255f, Under.b / 255f, Under.a / 255f);
+            Pass(buf, strokes, centre, half, strokeWidth * 1.9f + 1.2f, underRgba, cos, sin);
+        }
+        Pass(buf, strokes, centre, half, strokeWidth, ink, cos, sin);
+    }
+
+    private static void Pass(BoscaliSummer.Core.Ui.Pure.AvQuadBuffer buf, float[][] strokes, Vector2 centre, float half,
+        float strokeWidth, BoscaliSummer.Core.Ui.Pure.Rgba ink, float cos, float sin)
+    {
+        for (int s = 0; s < strokes.Length; s++)
+        {
+            float[] p = strokes[s];
+            for (int i = 2; i + 1 < p.Length; i += 2)
+            {
+                Vector2 a = centre + Rotate(p[i - 2], p[i - 1], cos, sin) * half;
+                Vector2 b = centre + Rotate(p[i], p[i + 1], cos, sin) * half;
+                BoscaliSummer.Core.Ui.Pure.AvStrokes.Line(buf, a.x, a.y, b.x, b.y, strokeWidth, ink);
+            }
+        }
+    }
+
     private static Vector2 Rotate(float x, float y, float cos, float sin) =>
         new Vector2(x * cos - y * sin, x * sin + y * cos);
 }

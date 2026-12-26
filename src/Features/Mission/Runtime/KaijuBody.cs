@@ -914,7 +914,7 @@ internal sealed class KaijuBody : MonoBehaviour
         source.rolloffMode = AudioRolloffMode.Logarithmic;
         source.minDistance = near;
         source.maxDistance = 40000f;
-        if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        BoscaliSummer.Core.Effects.Fx.AudioKit.Route(source, BoscaliSummer.Core.Effects.Fx.AudioMixerKind.Effects);
         return source;
     }
 

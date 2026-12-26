@@ -73,17 +73,17 @@ internal static class AresMath
 
     public static void Slot(int index, int count, float spacing, out float right, out float forward)
     {
-        int perRow = Math.Clamp(count, 1, 4);
+        int perRow = System.Math.Clamp(count, 1, 4);
         int row = index / perRow, inRow = index % perRow;
-        int rowCount = Math.Min(perRow, count - row * perRow);
+        int rowCount = System.Math.Min(perRow, count - row * perRow);
         right = (inRow - (rowCount - 1) * 0.5f) * spacing;
         forward = -row * spacing;
     }
 
     public static void Rotate(float right, float forward, float headingDeg, out float x, out float z)
     {
-        double h = headingDeg * Math.PI / 180.0;
-        double s = Math.Sin(h), c = Math.Cos(h);
+        double h = headingDeg * System.Math.PI / 180.0;
+        double s = System.Math.Sin(h), c = System.Math.Cos(h);
         x = (float)(right * c + forward * s);
         z = (float)(-right * s + forward * c);
     }
@@ -91,12 +91,12 @@ internal static class AresMath
     public static float HeadingFromDrag(float dx, float dz, float fallback)
     {
         if (dx * dx + dz * dz < 25f) return fallback;
-        double deg = Math.Atan2(dx, dz) * 180.0 / Math.PI;
+        double deg = System.Math.Atan2(dx, dz) * 180.0 / System.Math.PI;
         return (float)((deg + 360.0) % 360.0);
     }
 
     // Metres a second for the live editor's camera: slow among units, quick from high up.
-    public static float CameraSpeed(float height, bool fast) => Math.Clamp(height, 20f, 3000f) * (fast ? 4f : 1f);
+    public static float CameraSpeed(float height, bool fast) => System.Math.Clamp(height, 20f, 3000f) * (fast ? 4f : 1f);
 
     // Metres between units placed or sent together.
     public static float Spacing(AresKind kind) => kind switch
@@ -110,10 +110,10 @@ internal static class AresMath
     public static void Barrage(int seed, int index, float radius, out float x, out float z)
     {
         uint h = Deterministic.Avalanche((uint)seed * 2654435761u ^ (uint)index * 40503u);
-        double angle = (h & 0xffff) / 65536.0 * Math.PI * 2.0;
-        double r = Math.Sqrt(((h >> 16) & 0xffff) / 65536.0) * radius;
-        x = (float)(Math.Cos(angle) * r);
-        z = (float)(Math.Sin(angle) * r);
+        double angle = (h & 0xffff) / 65536.0 * System.Math.PI * 2.0;
+        double r = System.Math.Sqrt(((h >> 16) & 0xffff) / 65536.0) * radius;
+        x = (float)(System.Math.Cos(angle) * r);
+        z = (float)(System.Math.Sin(angle) * r);
     }
 
     public static string Hour(float hour)

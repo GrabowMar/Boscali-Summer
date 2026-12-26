@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Effects.Immersion;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -361,9 +362,8 @@ internal sealed class MegaplaneBridge : MonoBehaviour
                     (Mathf.Sin(w) + .55f * Mathf.Sin(2f * w) + .4f * Mathf.Sin(3f * w) + .2f * Mathf.Sin(5f * w));
             }
             horn = gameObject.AddComponent<AudioSource>();
-            horn.clip = AudioClip.Create("Groza battle stations", data.Length, 1, rate, false);
-            horn.clip.SetData(data, 0);
-            horn.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+            horn.clip = AudioKit.CreateMonoClip("Groza battle stations", data, rate);
+            AudioKit.Route(horn, AudioMixerKind.Effects);
             horn.bypassListenerEffects = true;
             horn.playOnAwake = false;
             horn.volume = .4f;

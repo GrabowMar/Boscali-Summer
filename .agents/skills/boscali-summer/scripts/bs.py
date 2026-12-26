@@ -1,0 +1,1806 @@
+#!/usr/bin/env python3
+"""bs.py — Zero-dependency LLM agent shortcut CLI for Boscali Summer.
+
+Subcommands:
+  map [area] [--budget N] [--json]       Ponytail-style C# symbol map per directory
+  find <query> [--in area] [--limit N]   Ranked symbol/file/member search with file:line
+  owner <symbol-or-path> [--json]        Owner module, project links, tests, SimHooks locks
+  patches [filter] [--json]              Harmony patches -> target methods + owner/unregistered checks
+  net [filter] [--json]                  Network messages, ProtocolVersion, disconnect eviction
+  state [filter] [--json]                Core/State hubs, CoreStateRegistry check, feature readers/writers
+  gamerefs [query] [--json]              GameRefs members (highlighting zero-boxing *Ref/*Fn/*Getter)
+  shaders [query] [--json]               ShaderIds fields (search by C# name or "_Prop")
+  avionics [query] [--json]              AvionicsLib files by tier + AvionicsBootstrap seams
+  tests [query] [--json]                 Test suites, linked sources, exact <Compile> snippet for src files
+  bsa [prefix-or-query] [--limit N]      Pure-Python .bsa v1 TOC inspector (flags BSC3 assets)
+  outline <target> [--no-methods]        Struct/class/method spans (L<start>-L<end>) for large C# files
+  config [query] [--json]                .cfg keys (Section/Key) cross-checked with nomodkit snapshot
+  impact [paths...] [--staged]           Changed-file module, compile tier, suites, and SimHooks impact
+  scaffold <kind> <Name> [--feature F]   Clean Ponytail C# 12/netstandard2.1 templates to stdout
+  check [--fast | --full | --self-test] [--filter F] [--quiet]  Cleanliness, guards, docs, builds/tests
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+# Keep aligned with nomodkit ModuleBoundaryTests.VerifyModRepoCleanliness
+FORBIDDEN_ROOT_ENTRIES = (
+    "tools",
+    "reports",
+    "docs",
+    ".nomodkit",
+    ".audition",
+    ".claude",
+    "output",
+    "scratch",
+    "tmp",
+)
+FORBIDDEN_SRC_DIRS = {"Editor", "Blender", "Artwork", "Previews"}
+FORBIDDEN_SRC_EXTENSIONS = {
+    ".py", ".ps1", ".sh", ".bat", ".cmd", ".blend", ".blend1", ".log", ".pyc"
+}
+
+CORE_PRIORITY = (
+    "src/Core/Modules",
+    "src/Core/Lifecycle",
+    "src/Core/Contracts",
+    "src/Core/State",
+    "src/Core/Net",
+    "src/Core/Game",
+    "src/Core/Avionics",
+    "src/Core/Assets",
+    "src/Core/Effects",
+    "src/Core/Math",
+    "src/Core/Ui",
+    "src/Core/Ai",
+    "src/Core/Settings",
+    "src/Core/Diagnostics",
+    "src/Core/Storage",
+    "src/Core/Util",
+)
+
+STRING_SHADER_RE = re.compile(
+    r'\.(?:SetFloat|SetColor|SetVector|SetInt|SetTexture|GetFloat|GetColor|GetTexture|HasProperty)\s*\(\s*"_'
+)
+ALLOC_PHYSICS_RE = re.compile(
+    r"\bPhysics\.(?:RaycastAll|OverlapSphere|OverlapBox|SphereCastAll)\s*\("
+)
+ASSET_NAMES_RE = re.compile(r"\bAssetStore\.Names\b")
+EMPTY_CATCH_RE = re.compile(r"\bcatch\b(?:\s*\([^)]*\))?\s*\{\s*;?\s*\}")
+
+DECL_RE = re.compile(
+    r"^[ \t]*(?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|new|unsafe)\s+)*"
+    r"(class|struct|interface|enum|record)\s+([A-Za-z_]\w*)",
+    re.MULTILINE,
+)
+METHOD_RE = re.compile(
+    r"^[ \t]*(?:(?:public|internal|private|protected|static|virtual|override|abstract|sealed|async|new|unsafe)\s+)+"
+    r"(?:[\w<>\[\].,\s\?]+?)\s+([A-Za-z_]\w*)\s*\(([^;\n]*)\)",
+    re.MULTILINE,
+)
+PATCH_ATTR_RE = re.compile(r"\[HarmonyPatch\s*\(([^]]*)\)\]")
+NET_ADD_RE = re.compile(r"\b(?:AddNetMessage|RegisterMessage)\s*<\s*(\w+)\s*>")
+NET_HOST_RE = re.compile(r"\bAddHostCommand\s*<\s*(\w+)\s*>")
+NET_BCAST_RE = re.compile(r"\bAddServerBroadcast\s*<\s*(\w+)\s*>")
+NET_MSG_ATTR_RE = re.compile(r"\[NetworkMessage\]\s*(?:\[[^\]]+\]\s*)*(?:public|internal|private)?\s*(?:readonly\s+)?struct\s+(\w+)")
+PROTO_VER_RE = re.compile(r"\bProtocolVersion\s*=\s*(\d+)")
+AVIONICS_FORBIDDEN_RE = re.compile(r"\b(?:BoscaliSummer\.Features|NuclearOption|Mirage|BepInEx|HarmonyLib)\b")
+
+_COMMENTS_STRINGS_RE = re.compile(
+    r"//[^\n]*|/\*[\s\S]*?\*/|@\"(?:\"\"|[^\"])*\"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'"
+)
+_COMMENTS_ONLY_RE = re.compile(r"//[^\n]*|/\*[\s\S]*?\*/")
+
+
+def strip_comments_and_strings(text: str) -> str:
+    def repl(m: re.Match[str]) -> str:
+        s = m.group(0)
+        return "\n" * s.count("\n")
+
+    return _COMMENTS_STRINGS_RE.sub(repl, text)
+
+
+def strip_comments(text: str) -> str:
+    def repl(m: re.Match[str]) -> str:
+        s = m.group(0)
+        if s.startswith("//") or s.startswith("/*"):
+            return "\n" * s.count("\n")
+        return s
+
+    return re.sub(
+        r"//[^\n]*|/\*[\s\S]*?\*/|@\"(?:\"\"|[^\"])*\"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'",
+        repl,
+        text,
+    )
+
+
+def find_repo_root(explicit: str | None = None) -> Path:
+    starts = [Path(explicit).resolve()] if explicit else [Path.cwd().resolve(), Path(__file__).resolve().parent]
+    for start in starts:
+        cur = start
+        for _ in range(12):
+            if (cur / "BoscaliSummer.csproj").is_file():
+                return cur
+            if cur.parent == cur:
+                break
+            cur = cur.parent
+    raise SystemExit("error: could not locate BoscaliSummer.csproj (pass --root <path>)")
+
+
+def find_nomodkit(root: Path) -> Path | None:
+    for cand in (root.parent / "nomodkit", Path("/tmp/nomodkit")):
+        if (cand / "mods" / "boscalisummer").is_dir():
+            return cand.resolve()
+    return None
+
+
+def relpath(root: Path, path: Path) -> str:
+    return path.resolve().relative_to(root.resolve()).as_posix()
+
+
+def iter_src_files(root: Path, area: str = "all") -> list[Path]:
+    src = root / "src"
+    a = area.lower()
+    if a in ("all", ""):
+        base = src
+    elif a == "core":
+        base = src / "Core"
+    elif a == "avionics":
+        return parse_avionics_files(root)
+    else:
+        feat_dir = next(
+            (d for d in (src / "Features").iterdir() if d.is_dir() and d.name.lower() == a),
+            None,
+        )
+        if feat_dir is None:
+            raise SystemExit(f"error: unknown area '{area}' (expected all, core, avionics, or a feature name)")
+        base = feat_dir
+    return sorted(base.rglob("*.cs"))
+
+
+def parse_csproj_compiles(csproj: Path, repo_root: Path) -> list[str]:
+    if not csproj.is_file():
+        return []
+    text = csproj.read_text("utf-8", errors="ignore")
+    out: list[str] = []
+    for inc in re.findall(r'<Compile\s+Include="([^"]+)"', text):
+        norm = inc.replace("\\", "/")
+        if norm.startswith("$(RepoSrc)/"):
+            out.append("src/" + norm[len("$(RepoSrc)/") :])
+        elif norm.startswith("../../src/"):
+            out.append("src/" + norm[len("../../src/") :])
+        elif norm.startswith("src/"):
+            out.append(norm)
+    return sorted(set(out))
+
+
+def parse_avionics_files(root: Path) -> list[Path]:
+    rels = parse_csproj_compiles(root / "tests" / "AvionicsLib" / "AvionicsLib.csproj", root)
+    return [root / r for r in rels if (root / r).is_file()]
+
+
+def feature_metadata(root: Path) -> dict[str, dict[str, Any]]:
+    info: dict[str, dict[str, Any]] = {}
+    for mod in sorted((root / "src" / "Features").glob("*/*Module.cs")):
+        feat = mod.parent.name
+        txt = mod.read_text("utf-8", errors="ignore")
+        ns_m = re.search(r"namespace\s+([\w.]+)", txt)
+        id_m = re.search(r'\bId\s*=>\s*"([^"]+)"', txt)
+        deps_m = re.search(r"\bDependencies\s*=>\s*([^;]+);", txt)
+        info[feat] = {
+            "feature": feat,
+            "module_path": relpath(root, mod),
+            "namespace": ns_m.group(1) if ns_m else "",
+            "id": id_m.group(1) if id_m else feat.lower(),
+            "client_only": "ClientOnly => true" in txt,
+            "deps": deps_m.group(1).strip() if deps_m else "none",
+            "subsystems": re.findall(r'Subsystem\(\s*"([^"]+)"', txt),
+        }
+    return info
+
+
+def emit(data: Any, text: str, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(data, indent=2))
+    else:
+        print(text)
+
+
+# ---------------------------------------------------------------------------
+# Subcommands
+# ---------------------------------------------------------------------------
+
+
+def cmd_map(args: argparse.Namespace, root: Path) -> int:
+    files = iter_src_files(root, args.area)
+    dirs: dict[str, list[tuple[str, list[str]]]] = defaultdict(list)
+    for f in files:
+        rel = relpath(root, f)
+        txt = _COMMENTS_ONLY_RE.sub("", f.read_text("utf-8", errors="ignore"))
+        names: list[str] = []
+        for m in DECL_RE.finditer(txt):
+            n = m.group(2)
+            if n not in names:
+                names.append(n)
+        d = str(Path(rel).parent.as_posix())
+        dirs[d].append((f.name, names))
+
+    def sort_key(d: str) -> tuple[int, int, str]:
+        for idx, pref in enumerate(CORE_PRIORITY):
+            if d == pref or d.startswith(pref + "/"):
+                return (0, idx, d)
+        if d.startswith("src/Core"):
+            return (1, 0, d)
+        return (2, 0, d)
+
+    ordered = sorted(dirs.keys(), key=sort_key)
+    rows: list[dict[str, Any]] = []
+    lines: list[str] = []
+    used = 0
+    skipped = 0
+    for d in ordered:
+        entries = dirs[d]
+        per_file_cap = 1 if len(entries) > 8 else 3
+        uniq: list[str] = []
+        for _, names in entries:
+            for n in names[:per_file_cap]:
+                if n not in uniq:
+                    uniq.append(n)
+        label = f"{d}/ ({len(entries)}f): " + (", ".join(uniq[:24]) if uniq else "(no top-level decls)")
+        if len(uniq) > 24:
+            label += f", +{len(uniq) - 24} more"
+        rows.append({"dir": d, "files": len(entries), "symbols": uniq[:24], "total_symbols": len(uniq)})
+        if args.budget > 0 and used + len(label) + 1 > args.budget and lines:
+            skipped += 1
+            continue
+        lines.append(label)
+        used += len(label) + 1
+
+    header = f"Boscali Summer map [area={args.area}, files={len(files)}, dirs={len(ordered)}]"
+    text = header + "\n" + "\n".join(lines)
+    if skipped:
+        text += f"\n({skipped} more dirs omitted; pass --budget 0 or narrow area)"
+    emit({"area": args.area, "files": len(files), "dirs": rows, "skipped": skipped}, text, args.json)
+    return 0
+
+
+def cmd_find(args: argparse.Namespace, root: Path) -> int:
+    q = args.query
+    ql = q.lower()
+    files = iter_src_files(root, args.area)
+    hits: list[tuple[int, str, int, str, str]] = []
+    for f in files:
+        rel = relpath(root, f)
+        if ql in f.name.lower():
+            hits.append((100 if f.stem.lower() == ql else 70, rel, 1, "file", f.name))
+        raw = f.read_text("utf-8", errors="ignore")
+        if ql not in raw.lower():
+            continue
+        clean = strip_comments(raw)
+        for m in DECL_RE.finditer(clean):
+            name = m.group(2)
+            if ql in name.lower():
+                line = clean.count("\n", 0, m.start()) + 1
+                score = 120 if name.lower() == ql else 85
+                hits.append((score, rel, line, m.group(1), f"{m.group(1)} {name}"))
+        if rel == "src/Core/Game/GameRefs.cs" or rel == "src/Core/Effects/ShaderIds.cs":
+            for i, ln in enumerate(raw.splitlines(), 1):
+                if ql in ln.lower() and ("static readonly" in ln or "public static" in ln):
+                    hits.append((90, rel, i, "ref", ln.strip()[:110]))
+        for m in METHOD_RE.finditer(clean):
+            name = m.group(1)
+            if ql in name.lower() and name not in ("if", "for", "foreach", "while", "switch", "catch", "using", "lock"):
+                line = clean.count("\n", 0, m.start()) + 1
+                score = 95 if name.lower() == ql else 55
+                sig = f"{name}({m.group(2).strip()[:60]})"
+                hits.append((score, rel, line, "method", sig))
+
+    # Deduplicate same (rel, line, kind)
+    seen: set[tuple[str, int, str]] = set()
+    uniq: list[tuple[int, str, int, str, str]] = []
+    for item in sorted(hits, key=lambda x: (-x[0], x[1], x[2])):
+        key = (item[1], item[2], item[3])
+        if key not in seen:
+            seen.add(key)
+            uniq.append(item)
+    top = uniq[: args.limit]
+    data = [{"path": p, "line": ln, "kind": k, "sig": s, "score": sc} for sc, p, ln, k, s in top]
+    lines = [f"{p}:{ln}  [{k}]  {s}" for _, p, ln, k, s in top]
+    text = f"find '{q}' [area={args.area}]: {len(top)} of {len(uniq)} matches\n" + (
+        "\n".join(lines) if lines else "  (no matches)"
+    )
+    emit({"query": q, "total": len(uniq), "results": data}, text, args.json)
+    return 0
+
+
+def cmd_owner(args: argparse.Namespace, root: Path) -> int:
+    target = args.target.replace("\\", "/")
+    fmeta = feature_metadata(root)
+    av_set = set(parse_csproj_compiles(root / "tests" / "AvionicsLib" / "AvionicsLib.csproj", root))
+    ts_set = set(parse_csproj_compiles(root / "tests" / "BoscaliSummer.Tests" / "BoscaliSummer.Tests.csproj", root))
+
+    matched_files: list[str] = []
+    symbol = Path(target).stem if target.endswith(".cs") else target
+    sym_re = re.compile(r"\b" + re.escape(symbol) + r"\b")
+
+    if (root / target).is_file():
+        matched_files.append(relpath(root, root / target))
+    else:
+        for f in iter_src_files(root, "all"):
+            rel = relpath(root, f)
+            if target.lower() in rel.lower():
+                matched_files.append(rel)
+                continue
+            raw = f.read_text("utf-8", errors="ignore")
+            if symbol not in raw:
+                continue
+            txt = strip_comments_and_strings(raw)
+            if any(m.group(2) == symbol for m in DECL_RE.finditer(txt)):
+                matched_files.append(rel)
+
+    owners: list[dict[str, Any]] = []
+    for rel in matched_files[:10]:
+        parts = rel.split("/")
+        if len(parts) >= 3 and parts[0] == "src" and parts[1] == "Features":
+            m = fmeta.get(parts[2], {"feature": parts[2]})
+            owner_str = f"Feature:{parts[2]} ({m.get('namespace', '')}, id={m.get('id', '?')})"
+            mod_path = m.get("module_path", "")
+            deps = m.get("deps", "none")
+        elif rel.startswith("src/Core/"):
+            owner_str = "Core"
+            mod_path = "src/Core/BoscaliMod.cs"
+            deps = "none (Core cannot reference Features)"
+        else:
+            owner_str = "Root"
+            mod_path = rel
+            deps = "composition root"
+        owners.append(
+            {
+                "path": rel,
+                "owner": owner_str,
+                "module_path": mod_path,
+                "deps": deps,
+                "in_avionics_lib": rel in av_set,
+                "in_offline_tests": rel in ts_set,
+            }
+        )
+
+    suites_dir = root / "tests" / "BoscaliSummer.Tests" / "Suites"
+    test_refs: list[str] = []
+    if suites_dir.is_dir():
+        for sf in sorted(suites_dir.glob("*.cs")):
+            if sym_re.search(sf.read_text("utf-8", errors="ignore")):
+                test_refs.append(relpath(root, sf))
+
+    nomodkit = find_nomodkit(root)
+    simhooks_hits: list[str] = []
+    mono_locks: list[str] = []
+    if nomodkit:
+        kit_mod = nomodkit / "mods" / "boscalisummer"
+        scan_roots = [
+            kit_mod / "BoscaliSummer.SimHooks",
+            kit_mod / "tests" / "BoscaliSummer.PatchProbe",
+            *kit_mod.glob("aircraft/*/hooks"),
+            *kit_mod.glob("vehicles/*/hooks"),
+        ]
+        comp_re = re.compile(
+            r"(?:RuntimeComponent|FindObjectOfType|FindFirstObjectByType|FindObjectsOfTypeAll|GetComponent)\s*<\s*[\w.]*"
+            + re.escape(symbol)
+            + r"\s*>"
+        )
+        for sroot in scan_roots:
+            if not sroot.exists():
+                continue
+            for cf in sorted(sroot.rglob("*.cs")):
+                txt = cf.read_text("utf-8", errors="ignore")
+                if sym_re.search(txt):
+                    simhooks_hits.append(cf.relative_to(nomodkit).as_posix())
+                    if comp_re.search(txt):
+                        mono_locks.append(cf.relative_to(nomodkit).as_posix())
+
+    data = {
+        "target": target,
+        "symbol": symbol,
+        "matches": owners,
+        "test_suites": test_refs,
+        "nomodkit_found": nomodkit is not None,
+        "simhooks_refs": simhooks_hits[:20],
+        "simhooks_total": len(simhooks_hits),
+        "monobehaviour_locks": mono_locks,
+    }
+    lines = [f"owner '{target}' (symbol={symbol}):"]
+    if not owners:
+        lines.append("  no matching file or top-level declaration in src/")
+    for o in owners:
+        flags = []
+        if o["in_avionics_lib"]:
+            flags.append("AvionicsLib")
+        if o["in_offline_tests"]:
+            flags.append("BoscaliSummer.Tests")
+        flag_s = f" [{', '.join(flags)}]" if flags else " [game-build only]"
+        lines.append(f"  {o['path']}{flag_s}")
+        lines.append(f"    owner: {o['owner']}  module: {o['module_path']}  deps: {o['deps']}")
+    lines.append(f"  test suites referencing '{symbol}': {', '.join(test_refs) if test_refs else 'none'}")
+    if nomodkit:
+        lines.append(
+            f"  nomodkit SimHooks/PatchProbe refs ({len(simhooks_hits)}): "
+            + (", ".join(simhooks_hits[:8]) if simhooks_hits else "none")
+            + (f" (+{len(simhooks_hits) - 8} more)" if len(simhooks_hits) > 8 else "")
+        )
+        if mono_locks:
+            lines.append("  WARNING MonoBehaviour/Component lock (keep `: MonoBehaviour`): " + ", ".join(mono_locks))
+    else:
+        lines.append("  nomodkit: not found (skipped SimHooks check)")
+    emit(data, "\n".join(lines), args.json)
+    return 0
+
+
+def _owner_for_path(rel: str) -> str:
+    parts = rel.split("/")
+    if len(parts) >= 3 and parts[0] == "src" and parts[1] == "Features":
+        return parts[2]
+    return "Core"
+
+
+def _parse_patch_target(arg_str: str) -> str:
+    t_match = re.search(r"typeof\s*\(\s*([^)]+?)\s*\)", arg_str)
+    m_match = re.search(r'nameof\s*\(\s*([^)]+?)\s*\)|"([^"]+)"', arg_str)
+    t_name = t_match.group(1).strip() if t_match else ""
+    if m_match:
+        m_name = (m_match.group(1) or m_match.group(2) or "").split(".")[-1].strip()
+    else:
+        m_name = ""
+    if t_name and m_name:
+        return f"{t_name}.{m_name}"
+    return t_name or arg_str.strip()[:50] or "(TargetMethod)"
+
+
+def cmd_patches(args: argparse.Namespace, root: Path) -> int:
+    flt = (args.filter or "").lower()
+    # Collect registered typeof() tokens across modules & known Core/helper patch lists
+    registered: set[str] = set()
+    reg_sources = list((root / "src" / "Features").glob("*/*Module.cs")) + [
+        root / "src/Core/Effects/CoreEffectsModules.cs",
+        root / "src/Core/Modules/MissionProfileModule.cs",
+        root / "src/Core/Game/BoscaliMission.cs",
+        root / "src/Core/Game/MissionContentPatches.cs",
+        root / "src/Core/Game/AiPilotPatches.cs",
+        root / "src/Features/Mission/Patches/GamemodePatches.cs",
+        root / "src/Features/Mission/Patches/PmcPatches.cs",
+        root / "src/Features/Mission/Patches/SpooktoberPatches.cs",
+        root / "src/Features/Mission/Patches/AresPatches.cs",
+        root / "src/Features/Aircraft/Runtime/Vanguard2OrdnanceWiring.cs",
+    ]
+    for src_file in reg_sources:
+        if not src_file.is_file():
+            continue
+        t = strip_comments_and_strings(src_file.read_text("utf-8", errors="ignore"))
+        for m in re.finditer(r"typeof\s*\(\s*([\w.]+)\s*\)", t):
+            tok = m.group(1)
+            registered.add(tok.split(".")[-1])
+
+    entries: list[dict[str, Any]] = []
+    by_target: dict[str, list[str]] = defaultdict(list)
+    for f in iter_src_files(root, "all"):
+        raw = f.read_text("utf-8", errors="ignore")
+        if "[HarmonyPatch" not in raw:
+            continue
+        rel = relpath(root, f)
+        owner = _owner_for_path(rel)
+        clean = strip_comments(raw)
+        for m in re.finditer(
+            r"((?:\[HarmonyPatch[^\]]*\]\s*)+)(?:\[[^\]]+\]\s*)*"
+            r"(?:public|internal|private|protected|static|sealed|abstract|partial|\s)+class\s+(\w+)",
+            clean,
+        ):
+            attrs, cls = m.group(1), m.group(2)
+            if "abstract " in m.group(0):
+                continue
+            line = clean.count("\n", 0, m.start()) + 1
+            t_parts = [_parse_patch_target(pm.group(1)) for pm in PATCH_ATTR_RE.finditer(attrs)]
+            target_str = " + ".join(t_parts) if t_parts else "(TargetMethod)"
+            is_reg = cls in registered
+            entry = {
+                "path": rel,
+                "line": line,
+                "class": cls,
+                "target": target_str,
+                "owner": owner,
+                "registered": is_reg,
+            }
+            entries.append(entry)
+            if target_str != "(TargetMethod)":
+                by_target[target_str].append(f"{owner}:{cls}")
+
+    if flt:
+        shown = [
+            e
+            for e in entries
+            if flt in e["owner"].lower()
+            or flt in e["class"].lower()
+            or flt in e["target"].lower()
+            or flt in e["path"].lower()
+        ]
+    else:
+        shown = entries
+
+    dups = {t: cs for t, cs in by_target.items() if len(cs) > 1}
+    if flt:
+        dups = {t: cs for t, cs in dups.items() if flt in t.lower() or any(flt in c.lower() for c in cs)}
+    unreg = [e for e in shown if not e["registered"]]
+
+    lines = [
+        f"patches [filter='{flt or '*'}']: {len(shown)}/{len(entries)} patches, {len(dups)} shared targets, {len(unreg)} not seen in static typeof() scan"
+    ]
+    for e in shown[:60]:
+        flag = "" if e["registered"] else "  [UNREG?]"
+        lines.append(f"  {e['path']}:{e['line']}  {e['class']} -> {e['target']}  (owner: {e['owner']}){flag}")
+    if len(shown) > 60:
+        lines.append(f"  ... ({len(shown) - 60} more; pass a narrower filter)")
+    if dups and (flt or len(dups) <= 15):
+        lines.append("Shared targets:")
+        for t, cs in sorted(dups.items())[:15]:
+            lines.append(f"  {t}: {', '.join(cs)}")
+    emit({"total": len(entries), "shown": len(shown), "patches": shown, "shared_targets": dups}, "\n".join(lines), args.json)
+    return 0
+
+
+def mirage_message_id(full_name: str) -> int:
+    h = 23
+    for ch in full_name:
+        h = ((h * 31) + ord(ch)) & 0xFFFFFFFF
+    if h & 0x80000000:
+        h -= 0x100000000
+    return h & 0xFFFF
+
+
+def cmd_net(args: argparse.Namespace, root: Path) -> int:
+    flt = (args.filter or "").lower()
+    rows: list[dict[str, Any]] = []
+    struct_full: dict[str, str] = {}
+    all_files = iter_src_files(root, "all")
+    ns_re = re.compile(r"^\s*namespace\s+([\w.]+)", re.MULTILINE)
+    st_re = re.compile(r"\bstruct\s+([A-Za-z_]\w*)\b")
+    net_files: list[tuple[Path, str]] = []
+    for f in all_files:
+        raw = f.read_text("utf-8", errors="ignore")
+        if "struct " in raw:
+            clean_st = _COMMENTS_ONLY_RE.sub("", raw)
+            ns_m = ns_re.search(clean_st)
+            ns = ns_m.group(1) if ns_m else ""
+            for sm in st_re.finditer(clean_st):
+                name = sm.group(1)
+                if name not in struct_full:
+                    struct_full[name] = f"{ns}.{name}" if ns else name
+        if any(k in raw for k in ("AddNetMessage<", "AddHostCommand<", "AddServerBroadcast<", "RegisterMessage<", "[NetworkMessage]")):
+            net_files.append((f, raw))
+
+    for f, raw in net_files:
+        rel = relpath(root, f)
+        owner = _owner_for_path(rel)
+        clean = strip_comments(raw)
+        msgs: list[tuple[str, str, int]] = []
+        for kind, rx in (
+            ("AddNetMessage", NET_ADD_RE),
+            ("AddHostCommand", NET_HOST_RE),
+            ("AddServerBroadcast", NET_BCAST_RE),
+            ("NetworkMessage", NET_MSG_ATTR_RE),
+        ):
+            for m in rx.finditer(clean):
+                msgs.append((kind, m.group(1), clean.count("\n", 0, m.start()) + 1))
+        pv_m = PROTO_VER_RE.search(clean)
+        pv = int(pv_m.group(1)) if pv_m else None
+        has_disc = "BindPeerDisconnect" in clean or "PeerDisconnected" in clean
+        has_replay = "ScheduleJoinReplay" in clean or "BindPeerAuth" in clean or "ClientAuthenticated" in clean
+        uses_ac_net = "AircraftSystemNet<" in clean or "AircraftSystemNet." in clean
+        for kind, msg, ln in msgs:
+            if flt and not (flt in msg.lower() or flt in rel.lower() or flt in owner.lower()):
+                continue
+            full_name = struct_full.get(msg)
+            mid = mirage_message_id(full_name) if full_name else None
+            rows.append(
+                {
+                    "path": rel,
+                    "line": ln,
+                    "owner": owner,
+                    "kind": kind,
+                    "message": msg,
+                    "full_name": full_name,
+                    "mirage_id": mid,
+                    "protocol_version": pv,
+                    "disconnect_evict": has_disc,
+                    "join_replay": has_replay,
+                    "aircraft_system_net": uses_ac_net,
+                }
+            )
+
+    lines = [f"net [filter='{flt or '*'}']: {len(rows)} registrations/structs"]
+    for r in rows[:80]:
+        tags = []
+        if r["mirage_id"] is not None:
+            tags.append(f"id={r['mirage_id']}")
+        if r["protocol_version"] is not None:
+            tags.append(f"v{r['protocol_version']}")
+        if r["aircraft_system_net"]:
+            tags.append("AircraftSystemNet")
+        if r["disconnect_evict"]:
+            tags.append("disc-evict")
+        if r["join_replay"]:
+            tags.append("join-replay")
+        tag_s = f"  [{', '.join(tags)}]" if tags else ""
+        lines.append(f"  {r['path']}:{r['line']}  {r['kind']}<{r['message']}>  ({r['owner']}){tag_s}")
+    if len(rows) > 80:
+        lines.append(f"  ... ({len(rows) - 80} more; pass a narrower filter)")
+    emit({"count": len(rows), "items": rows}, "\n".join(lines), args.json)
+    return 0
+
+
+def cmd_state(args: argparse.Namespace, root: Path) -> int:
+    flt = (args.filter or "").lower()
+    state_dir = root / "src" / "Core" / "State"
+    reg_txt = (state_dir / "CoreStateRegistry.cs").read_text("utf-8", errors="ignore")
+    hub_files = [
+        f for f in sorted(state_dir.glob("*.cs"))
+        if f.name not in ("CoreStateRegistry.cs", "StateHub.cs")
+        and (not flt or flt in f.stem.lower())
+    ]
+
+    # Build feature usage index only after filtering hubs
+    feat_txt: dict[str, str] = {}
+    if hub_files:
+        for feat_dir in sorted((root / "src" / "Features").iterdir()):
+            if feat_dir.is_dir():
+                feat_txt[feat_dir.name] = "\n".join(
+                    f.read_text("utf-8", errors="ignore") for f in feat_dir.rglob("*.cs")
+                )
+
+    rows: list[dict[str, Any]] = []
+    for f in hub_files:
+        raw = f.read_text("utf-8", errors="ignore")
+        hub = f.stem
+        has_reset = "void ResetForScene(" in raw
+        has_clear = "void ClearBindings(" in raw
+        in_reg = f"nameof({hub})" in reg_txt
+        binds = re.findall(r"\b(?:public|internal)\s+static\s+void\s+(Bind\w*|Unbind\w*)\s*\(", raw)
+        hub_re = re.compile(r"\b" + re.escape(hub) + r"\b")
+        users = [fn for fn, ft in feat_txt.items() if hub in ft and hub_re.search(ft)]
+        rows.append(
+            {
+                "hub": hub,
+                "path": relpath(root, f),
+                "in_registry": in_reg,
+                "reset_for_scene": has_reset,
+                "clear_bindings": has_clear,
+                "bind_methods": sorted(set(binds))[:12],
+                "features": users,
+            }
+        )
+
+    lines = [f"state [filter='{flt or '*'}']: {len(rows)} hubs"]
+    for r in rows:
+        status = "REG" if r["in_registry"] else ("no-lifecycle" if not (r["reset_for_scene"] or r["clear_bindings"]) else "MISSING-REG!")
+        lines.append(f"  {r['hub']:26s} [{status:12s}]  features={','.join(r['features']) or 'Core-only'}")
+        if flt and r["bind_methods"]:
+            lines.append(f"    hooks: {', '.join(r['bind_methods'])}")
+    emit({"count": len(rows), "hubs": rows}, "\n".join(lines), args.json)
+    return 0
+
+
+def cmd_gamerefs(args: argparse.Namespace, root: Path) -> int:
+    q = (args.query or "").lower()
+    p = root / "src" / "Core" / "Game" / "GameRefs.cs"
+    lines_raw = p.read_text("utf-8", errors="ignore").splitlines()
+    cur_cls = "(root)"
+    rows: list[dict[str, Any]] = []
+    for i, ln in enumerate(lines_raw, 1):
+        cm = re.match(r"^\s*(?:public|internal)\s+static\s+class\s+(\w+)", ln)
+        if cm:
+            cur_cls = cm.group(1)
+            continue
+        if "static readonly" in ln or "static FieldRef" in ln or re.search(r"static\s+(?:Func|Action)<", ln):
+            s = ln.strip()
+            if q and q not in s.lower() and q not in cur_cls.lower():
+                continue
+            zero_box = bool(re.search(r"\b\w+(?:Ref|Fn|Getter|Setter)\b|FieldRef<|Func<|Action<", s))
+            rows.append({"line": i, "group": cur_cls, "zero_boxing": zero_box, "decl": s[:120]})
+
+    out = [f"gamerefs [query='{q or '*'}']: {len(rows)} members in src/Core/Game/GameRefs.cs"]
+    for r in rows[:60]:
+        tag = "0-box" if r["zero_boxing"] else "meta "
+        out.append(f"  L{r['line']:<4d} [{tag}] {r['group']}: {r['decl']}")
+    if len(rows) > 60:
+        out.append(f"  ... ({len(rows) - 60} more; narrow query)")
+    emit({"count": len(rows), "members": rows}, "\n".join(out), args.json)
+    return 0
+
+
+def cmd_shaders(args: argparse.Namespace, root: Path) -> int:
+    q = (args.query or "").lower()
+    p = root / "src" / "Core" / "Effects" / "ShaderIds.cs"
+    rows: list[dict[str, Any]] = []
+    rx = re.compile(r'public\s+static\s+readonly\s+int\s+(\w+)\s*=\s*Shader\.PropertyToID\("([^"]+)"\)')
+    for i, ln in enumerate(p.read_text("utf-8", errors="ignore").splitlines(), 1):
+        m = rx.search(ln)
+        if not m:
+            continue
+        name, prop = m.group(1), m.group(2)
+        if q and q not in name.lower() and q not in prop.lower():
+            continue
+        rows.append({"line": i, "field": f"ShaderIds.{name}", "property": prop})
+    out = [f"shaders [query='{q or '*'}']: {len(rows)} IDs in src/Core/Effects/ShaderIds.cs"]
+    for r in rows:
+        out.append(f"  L{r['line']:<3d} {r['field']:36s} \"{r['property']}\"")
+    emit({"count": len(rows), "ids": rows}, "\n".join(out), args.json)
+    return 0
+
+
+def cmd_avionics(args: argparse.Namespace, root: Path) -> int:
+    q = (args.query or "").lower()
+    rels = parse_csproj_compiles(root / "tests" / "AvionicsLib" / "AvionicsLib.csproj", root)
+    tiers: dict[str, list[str]] = defaultdict(list)
+    for rel in rels:
+        if q and q not in rel.lower():
+            continue
+        sub = "/".join(rel.split("/")[:4]) if rel.startswith("src/Core/Ui/") or rel.startswith("src/Core/Ai/") else "/".join(rel.split("/")[:3])
+        tiers[sub].append(Path(rel).name)
+    boot = root / "src" / "Core" / "Avionics" / "AvionicsBootstrap.cs"
+    seams = []
+    if boot.is_file():
+        for ln in boot.read_text("utf-8", errors="ignore").splitlines():
+            if "Provider =" in ln or "ReadLiveTheme =" in ln or "ReadViewport =" in ln or "KeyboardGuard." in ln or "TabCaptionResolver =" in ln:
+                seams.append(ln.strip())
+    out = [f"avionics [query='{q or '*'}']: {sum(len(v) for v in tiers.values())}/{len(rels)} zero-game-dependency files"]
+    for t in sorted(tiers):
+        names = tiers[t]
+        out.append(f"  {t}/ ({len(names)}): " + ", ".join(names[:20]) + (f", +{len(names) - 20} more" if len(names) > 20 else ""))
+    if not q and seams:
+        out.append("Host delegate seams (src/Core/Avionics/AvionicsBootstrap.cs):")
+        for s in seams:
+            out.append("  " + s)
+    emit({"total": len(rels), "tiers": dict(tiers), "seams": seams}, "\n".join(out), args.json)
+    return 0
+
+
+def cmd_tests(args: argparse.Namespace, root: Path) -> int:
+    q = (args.query or "").replace("\\", "/")
+    ql = q.lower()
+    csproj = root / "tests" / "BoscaliSummer.Tests" / "BoscaliSummer.Tests.csproj"
+    linked = set(parse_csproj_compiles(csproj, root))
+    av_linked = set(parse_csproj_compiles(root / "tests" / "AvionicsLib" / "AvionicsLib.csproj", root))
+    suites_dir = root / "tests" / "BoscaliSummer.Tests" / "Suites"
+    suites = sorted(suites_dir.glob("*.cs")) if suites_dir.is_dir() else []
+
+    if q and (q.startswith("src/") or q.endswith(".cs")) and (root / q).is_file():
+        rel = relpath(root, root / q)
+        sub_rel = rel[4:] if rel.startswith("src/") else rel
+        ts_xml = f'<Compile Include="$(RepoSrc)/{sub_rel}" Link="{sub_rel}" />'
+        av_xml = f'<Compile Include="../../{rel}" Link="{sub_rel}" />'
+        data = {
+            "path": rel,
+            "in_boscali_tests": rel in linked,
+            "in_avionics_lib": rel in av_linked,
+            "tests_xml": ts_xml,
+            "avionics_xml": av_xml,
+        }
+        lines = [
+            f"tests '{rel}':",
+            f"  BoscaliSummer.Tests.csproj: {'LINKED' if rel in linked else 'NOT LINKED -> add: ' + ts_xml}",
+            f"  AvionicsLib.csproj:         {'LINKED' if rel in av_linked else 'NOT LINKED -> add: ' + av_xml}",
+        ]
+        emit(data, "\n".join(lines), args.json)
+        return 0
+
+    matched_suites = [
+        relpath(root, sf)
+        for sf in suites
+        if not ql or ql in sf.name.lower() or ql in sf.read_text("utf-8", errors="ignore").lower()
+    ]
+    matched_links = [r for r in sorted(linked) if ql and ql in r.lower()]
+    lines = [f"tests [query='{q or '*'}']: {len(matched_suites)}/{len(suites)} suites, {len(linked)} linked src files"]
+    for s in matched_suites[:40]:
+        lines.append(f"  {s}")
+    if len(matched_suites) > 40:
+        lines.append(f"  ... ({len(matched_suites) - 40} more)")
+    if matched_links:
+        lines.append("Matching linked src files:")
+        for r in matched_links[:20]:
+            lines.append(f"  {r}")
+    emit({"suites": matched_suites, "linked_count": len(linked), "matched_links": matched_links}, "\n".join(lines), args.json)
+    return 0
+
+
+def _read_bsa_entries(bsa_file: Path) -> list[tuple[str, int, int, int]]:
+    """Returns (name, offset, length, kind) matching BsaIndex.cs v1 layout."""
+    out: list[tuple[str, int, int, int]] = []
+    size = bsa_file.stat().st_size
+    if size < 32:
+        return out
+    with bsa_file.open("rb") as fh:
+        header = fh.read(32)
+        if len(header) != 32 or header[:4] != b"BSA\x00":
+            return out
+        major = struct.unpack_from("<H", header, 4)[0]
+        if major != 1:
+            return out
+        toc_offset = struct.unpack_from("<Q", header, 8)[0]
+        toc_length = struct.unpack_from("<I", header, 16)[0]
+        count = struct.unpack_from("<I", header, 20)[0]
+        if toc_offset < 32 or toc_offset > size or size - toc_offset != toc_length:
+            return out
+        fh.seek(toc_offset)
+        toc = fh.read(toc_length)
+        at = 0
+        for _ in range(count):
+            if at + 2 > toc_length:
+                break
+            rec_len = struct.unpack_from("<H", toc, at)[0]
+            body = at + 2
+            if rec_len < 52 or body + rec_len > toc_length:
+                break
+            kind = toc[body]
+            offset = struct.unpack_from("<Q", toc, body + 2)[0]
+            length = struct.unpack_from("<Q", toc, body + 10)[0]
+            name_len = struct.unpack_from("<H", toc, body + 50)[0]
+            if name_len == 0 or 52 + name_len > rec_len:
+                break
+            name = toc[body + 52 : body + 52 + name_len].decode("utf-8", errors="replace")
+            out.append((name, offset, length, kind))
+            at = body + rec_len
+    return out
+
+
+def cmd_bsa(args: argparse.Namespace, root: Path) -> int:
+    q = args.query or ""
+    ql = q.lower()
+    assets_dir = root / "assets"
+    if not assets_dir.is_dir():
+        emit({"packs": 0, "entries": []}, "no assets/ directory", args.json)
+        return 0
+    bsas = sorted(assets_dir.glob("*.bsa"))
+    hits: list[dict[str, Any]] = []
+    total_entries = 0
+    for pack in bsas:
+        entries = _read_bsa_entries(pack)
+        total_entries += len(entries)
+        for name, off, length, kind in entries:
+            if q and not (name.startswith(q) or ql in name.lower() or ql in pack.name.lower()):
+                continue
+            hits.append({"pack": pack.name, "name": name, "offset": off, "bytes": length, "kind": kind, "bsc3": False})
+
+    # Peek magic for top displayed entries to flag BSC3 pre-baked DXT5 textures
+    shown = hits[: args.limit]
+    open_packs: dict[str, Any] = {}
+    try:
+        for h in shown:
+            if h["bytes"] >= 4 and h["kind"] != 1:
+                fh = open_packs.get(h["pack"])
+                if fh is None:
+                    fh = (assets_dir / h["pack"]).open("rb")
+                    open_packs[h["pack"]] = fh
+                fh.seek(h["offset"])
+                if fh.read(4) == b"BSC3":
+                    h["bsc3"] = True
+    finally:
+        for fh in open_packs.values():
+            fh.close()
+
+    lines = [f"bsa [query='{q or '*'}']: {len(hits)} of {total_entries} entries across {len(bsas)} packs"]
+    for h in shown:
+        tag = "BSC3" if h["bsc3"] else ("BUNDLE" if h["kind"] == 1 else "raw")
+        lines.append(f"  [{tag:6s}] {h['bytes']:>9d}B  {h['pack']:28s}  {h['name']}")
+    if len(hits) > len(shown):
+        lines.append(f"  ... ({len(hits) - len(shown)} more; pass --limit N or a tighter prefix)")
+    emit({"packs": len(bsas), "total_entries": total_entries, "matches": len(hits), "entries": shown}, "\n".join(lines), args.json)
+    return 0
+
+
+def _ns_for_feature(feature: str) -> str:
+    seg = "Airframes" if feature.lower() == "aircraft" else feature
+    return f"BoscaliSummer.Features.{seg}"
+
+
+def _resolve_cs_file(root: Path, target: str) -> tuple[Path | None, list[str]]:
+    norm = target.replace("\\", "/")
+    direct = root / norm
+    if direct.is_file() and direct.suffix.lower() == ".cs":
+        return direct.resolve(), []
+
+    all_cs = sorted((root / "src").rglob("*.cs")) + sorted((root / "tests").rglob("*.cs"))
+    stem_target = Path(norm).stem.lower()
+    exact_stem = [p for p in all_cs if p.stem.lower() == stem_target]
+    if len(exact_stem) == 1:
+        return exact_stem[0], []
+    if len(exact_stem) > 1:
+        return None, [relpath(root, p) for p in exact_stem[:20]]
+
+    sub_match = [p for p in all_cs if norm.lower() in relpath(root, p).lower()]
+    if len(sub_match) == 1:
+        return sub_match[0], []
+    if len(sub_match) > 1:
+        return None, [relpath(root, p) for p in sub_match[:20]]
+
+    sym_re = re.compile(
+        r"\b(?:class|struct|interface|enum)\s+" + re.escape(Path(norm).stem) + r"\b"
+    )
+    decl_hits = []
+    for p in all_cs:
+        raw = p.read_text("utf-8", errors="ignore")
+        if Path(norm).stem in raw and sym_re.search(_COMMENTS_ONLY_RE.sub("", raw)):
+            decl_hits.append(p)
+    if len(decl_hits) == 1:
+        return decl_hits[0], []
+    return None, [relpath(root, p) for p in decl_hits[:20]]
+
+
+def cmd_outline(args: argparse.Namespace, root: Path) -> int:
+    path, cands = _resolve_cs_file(root, args.target)
+    if path is None:
+        if cands:
+            text = f"outline '{args.target}': ambiguous ({len(cands)} candidates):\n" + "\n".join(
+                f"  {c}" for c in cands
+            )
+            emit({"target": args.target, "ambiguous": cands}, text, args.json)
+        else:
+            emit({"target": args.target, "error": "not found"}, f"error: no C# file found matching '{args.target}'", args.json)
+        return 1
+
+    rel = relpath(root, path)
+    raw = path.read_text("utf-8", errors="ignore")
+    raw_lines = raw.splitlines()
+    clean = strip_comments_and_strings(raw)
+    clean_lines = clean.splitlines()
+    # Pad clean_lines if trailing newline differs
+    while len(clean_lines) < len(raw_lines):
+        clean_lines.append("")
+
+    av_set = set(parse_csproj_compiles(root / "tests" / "AvionicsLib" / "AvionicsLib.csproj", root))
+    ts_set = set(parse_csproj_compiles(root / "tests" / "BoscaliSummer.Tests" / "BoscaliSummer.Tests.csproj", root))
+    flags = []
+    if rel in av_set:
+        flags.append("AvionicsLib")
+    if rel in ts_set:
+        flags.append("BoscaliSummer.Tests")
+    tier = ", ".join(flags) if flags else "game-build only"
+    ns_m = re.search(r"^\s*namespace\s+([\w.]+)", clean, re.MULTILINE)
+    ns = ns_m.group(1) if ns_m else "(global)"
+    owner = _owner_for_path(rel) if rel.startswith("src/") else "Tests"
+
+    type_line_re = re.compile(
+        r"^[ \t]*(?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|new|unsafe)\s+)*"
+        r"(class|struct|interface|enum)\s+([A-Za-z_]\w*)"
+    )
+    meth_line_re = re.compile(
+        r"^[ \t]*(?:(?:public|internal|private|protected|static|virtual|override|abstract|sealed|async|new|unsafe)\s+)+"
+        r"(?:[\w<>\[\].,\s\?]+?)\s+([A-Za-z_]\w*)\s*\(([^;\n]*)"
+    )
+    skip_names = {"if", "for", "foreach", "while", "switch", "catch", "using", "lock", "return", "new"}
+    region_re = re.compile(r"^\s*(?:#region\s+(.+)|//\s*[-=]{3,}\s*([^=\-].*?)\s*[-=]*\s*)$")
+
+    items: list[dict[str, Any]] = []
+    open_blocks: list[dict[str, Any]] = []
+    pending: dict[str, Any] | None = None
+    depth = 0
+    file_ns = bool(re.search(r"^\s*namespace\s+[\w.]+\s*;", clean, re.MULTILINE))
+    base_type_depth = 0 if file_ns else 1
+
+    for idx, (rline, cline) in enumerate(zip(raw_lines, clean_lines), 1):
+        rm = region_re.match(rline)
+        if rm:
+            label = (rm.group(1) or rm.group(2) or "").strip()
+            if label:
+                items.append({"kind": "section", "name": label, "start": idx, "end": idx, "depth": 0})
+
+        sline = cline.strip()
+        if pending is None and sline and not sline.startswith("["):
+            tm = type_line_re.match(cline)
+            if tm:
+                pending = {
+                    "kind": tm.group(1),
+                    "name": tm.group(2),
+                    "start": idx,
+                    "end": idx,
+                    "depth": max(0, depth - base_type_depth),
+                }
+            elif not args.no_methods and open_blocks:
+                mm = meth_line_re.match(cline)
+                if mm and mm.group(1) not in skip_names and not sline.startswith("delegate "):
+                    sig_rest = mm.group(2).split(")")[0].strip()[:48]
+                    sig = f"{mm.group(1)}({sig_rest})"
+                    if "=>" in sline and sline.endswith(";"):
+                        items.append({"kind": "method", "name": sig, "start": idx, "end": idx, "depth": len(open_blocks)})
+                    else:
+                        pending = {
+                            "kind": "method",
+                            "name": sig,
+                            "start": idx,
+                            "end": idx,
+                            "depth": len(open_blocks),
+                        }
+
+        # Walk braces on cleaned line
+        for ch in cline:
+            if ch == "{":
+                depth += 1
+                if pending is not None:
+                    pending["open_depth"] = depth
+                    items.append(pending)
+                    open_blocks.append(pending)
+                    pending = None
+            elif ch == "}":
+                while open_blocks and open_blocks[-1]["open_depth"] == depth:
+                    blk = open_blocks.pop()
+                    blk["end"] = idx
+                depth = max(0, depth - 1)
+        if pending is not None and ";" in cline and "{" not in cline:
+            pending = None
+
+    items.sort(key=lambda x: (x["start"], 0 if x["kind"] != "method" else 1))
+    text_lines = [f"{rel} ({len(raw_lines)} LOC)  ns={ns}  owner={owner}  [{tier}]"]
+    for it in items:
+        indent = "  " * (it["depth"] + 1)
+        span = f"L{it['start']}" if it["start"] == it["end"] else f"L{it['start']}-L{it['end']}"
+        if it["kind"] == "section":
+            text_lines.append(f"  -- {span:<12} {it['name']}")
+        else:
+            text_lines.append(f"{indent}{span:<12} [{it['kind']}] {it['name']}")
+    if len(text_lines) == 1:
+        text_lines.append("  (no types or methods found)")
+    emit({"path": rel, "lines": len(raw_lines), "namespace": ns, "owner": owner, "tier": tier, "items": items}, "\n".join(text_lines), args.json)
+    return 0
+
+
+def cmd_config(args: argparse.Namespace, root: Path) -> int:
+    flt = (args.query or "").lower()
+    snapshot: set[str] = set()
+    nomodkit = find_nomodkit(root)
+    snap_path = (
+        nomodkit / "mods" / "boscalisummer" / "tests" / "BoscaliSummer.Tests" / "Architecture" / "ConfigKeys.snapshot.txt"
+        if nomodkit else None
+    )
+    if snap_path and snap_path.is_file():
+        for ln in snap_path.read_text("utf-8", errors="ignore").splitlines():
+            s = ln.strip()
+            if s and not s.startswith("#"):
+                snapshot.add(s)
+
+    binders = "Entry|Toggle|Switch|ClientToggle|ClientLevel|ClientChoice|Key|Shortcut|HostToggle|HostNumber|HostChoice|HostOnly"
+    host_row_binders = {"HostToggle", "HostNumber", "HostChoice"}
+    var_sec_re = re.compile(r'\bSettingsSection\s+(\w+)\s*=\s*[\w.]+\.(?:Section|Settings)\(\s*"([^"]+)"\s*\)')
+    inline_re = re.compile(
+        r'\.(?:Section|Settings)\(\s*"([^"]+)"\s*\)\s*\.\s*(' + binders + r')\s*(?:<[^>]+>)?\s*\(([^;\n)]*)'
+    )
+    var_call_re = re.compile(
+        r'\b(\w+)\s*\.\s*(' + binders + r')\s*(?:<[^>]+>)?\s*\(([^;\n)]*)'
+    )
+    direct_bind_re = re.compile(r'\.Bind\s*(?:<[^>]+>)?\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,')
+    str_lit_re = re.compile(r'"([^"]+)"')
+
+    def _extract_key(binder: str, arg_text: str) -> str | None:
+        if binder in host_row_binders:
+            parts = arg_text.split(",", 2)
+            if len(parts) < 2:
+                return None
+            m = str_lit_re.search(parts[1])
+            return m.group(1) if m else None
+        m = str_lit_re.search(arg_text.split(",", 1)[0])
+        return m.group(1) if m else None
+
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str, int]] = set()
+    for f in iter_src_files(root, "all"):
+        raw = f.read_text("utf-8", errors="ignore")
+        if not any(tok in raw for tok in (".Section(", ".Settings(", ".Bind(")):
+            continue
+        rel = relpath(root, f)
+        owner = _owner_for_path(rel)
+        clean = strip_comments(raw)
+        sec_vars = [(m.start(), m.group(1), m.group(2)) for m in var_sec_re.finditer(clean)]
+
+        def _add(sec: str, key: str, binder: str, pos: int) -> None:
+            ln = clean.count("\n", 0, pos) + 1
+            sig = (sec, key, rel, ln)
+            if sig in seen:
+                return
+            seen.add(sig)
+            snap_key = f"[{sec}] {key}"
+            in_snap = snap_key in snapshot if snapshot else None
+            hay = f"{sec} {key} {binder} {owner} {rel}".lower()
+            if flt and flt not in hay:
+                return
+            rows.append(
+                {
+                    "section": sec,
+                    "key": key,
+                    "binder": binder,
+                    "owner": owner,
+                    "path": rel,
+                    "line": ln,
+                    "in_snapshot": in_snap,
+                }
+            )
+
+        for m in inline_re.finditer(clean):
+            key = _extract_key(m.group(2), m.group(3))
+            if key:
+                _add(m.group(1), key, m.group(2), m.start())
+
+        if sec_vars:
+            for m in var_call_re.finditer(clean):
+                var = m.group(1)
+                nearest = None
+                for vpos, vname, vsec in sec_vars:
+                    if vname == var and vpos < m.start():
+                        nearest = vsec
+                if nearest:
+                    key = _extract_key(m.group(2), m.group(3))
+                    if key:
+                        _add(nearest, key, m.group(2), m.start())
+
+        for m in direct_bind_re.finditer(clean):
+            _add(m.group(1), m.group(2), "Bind", m.start())
+
+    rows.sort(key=lambda r: (r["section"], r["key"], r["path"]))
+    snap_note = f", snapshot={len(snapshot)} keys" if snapshot else ""
+    lines = [f"config [query='{flt or '*'}']: {len(rows)} keys{snap_note}"]
+    for r in rows[:80]:
+        tag = " [SNAP]" if r["in_snapshot"] else (" [NEW]" if r["in_snapshot"] is False else "")
+        lines.append(f"  [{r['section']}] {r['key']:<32} ({r['binder']})  {r['path']}:{r['line']}{tag}")
+    if len(rows) > 80:
+        lines.append(f"  ... ({len(rows) - 80} more; pass a narrower query)")
+    emit({"count": len(rows), "snapshot_loaded": bool(snapshot), "items": rows}, "\n".join(lines), args.json)
+    return 0
+
+
+def cmd_impact(args: argparse.Namespace, root: Path) -> int:
+    raw_paths: list[str] = []
+    if args.paths:
+        raw_paths = [p.replace("\\", "/") for p in args.paths]
+    elif args.staged:
+        proc = subprocess.run(["git", "diff", "--name-only", "--cached"], cwd=root, capture_output=True, text=True)
+        raw_paths = [ln.strip().replace("\\", "/") for ln in proc.stdout.splitlines() if ln.strip()]
+    else:
+        proc = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True)
+        for ln in proc.stdout.splitlines():
+            if len(ln) < 4:
+                continue
+            entry = ln[3:].strip()
+            if " -> " in entry:
+                entry = entry.split(" -> ", 1)[1].strip()
+            raw_paths.append(entry.strip('"').replace("\\", "/"))
+
+    targets = [p for p in dict.fromkeys(raw_paths) if p.startswith(("src/", "tests/"))]
+    if not targets:
+        text = "impact: no src/ or tests/ files in target set."
+        emit({"files": [], "modules": [], "suites": [], "recommended_command": None}, text, args.json)
+        return 0
+
+    av_set = set(parse_csproj_compiles(root / "tests" / "AvionicsLib" / "AvionicsLib.csproj", root))
+    ts_set = set(parse_csproj_compiles(root / "tests" / "BoscaliSummer.Tests" / "BoscaliSummer.Tests.csproj", root))
+    suites_dir = root / "tests" / "BoscaliSummer.Tests" / "Suites"
+    suite_texts: dict[str, str] = {}
+    if suites_dir.is_dir():
+        for sf in sorted(suites_dir.glob("*.cs")):
+            suite_texts[sf.stem] = sf.read_text("utf-8", errors="ignore")
+
+    modules: set[str] = set()
+    matched_suites: set[str] = {"ArchitectureGuardTests"}
+    unlinked_domain: list[str] = []
+    file_rows: list[dict[str, Any]] = []
+    stems: set[str] = set()
+    game_dep_re = re.compile(r"\b(?:NuclearOption|Mirage|UnityEngine|HarmonyLib|BepInEx)\b")
+
+    for rel in targets:
+        if rel.startswith("src/"):
+            owner = _owner_for_path(rel)
+            modules.add(owner)
+            if rel in av_set:
+                modules.add("AvionicsLib")
+            if rel.startswith("tests/"):
+                tier = "Tests"
+            else:
+                flags = []
+                if rel in av_set:
+                    flags.append("AvionicsLib")
+                if rel in ts_set:
+                    flags.append("BoscaliSummer.Tests")
+                tier = ", ".join(flags) if flags else "game-build only"
+            stem = Path(rel).stem
+            if len(stem) >= 4:
+                stems.add(stem)
+                for sname, stxt in suite_texts.items():
+                    if stem in stxt:
+                        matched_suites.add(sname)
+            full = root / rel
+            if (
+                rel.startswith("src/Features/")
+                and "/Domain/" in rel
+                and rel.endswith(".cs")
+                and rel not in ts_set
+                and full.is_file()
+            ):
+                clean = _COMMENTS_ONLY_RE.sub("", full.read_text("utf-8", errors="ignore"))
+                if not game_dep_re.search(clean):
+                    sub = rel[len("src/") :]
+                    unlinked_domain.append(f'<Compile Include="$(RepoSrc)/{sub}" Link="{sub}" />')
+        else:
+            tier = "Tests"
+            owner = "Tests"
+            if rel.startswith("tests/BoscaliSummer.Tests/Suites/") and rel.endswith(".cs"):
+                matched_suites.add(Path(rel).stem)
+            elif rel.startswith("tests/AvionicsLib/"):
+                modules.add("AvionicsLib")
+        file_rows.append({"path": rel, "owner": owner, "tier": tier})
+
+    simhooks_hits: list[str] = []
+    nomodkit = find_nomodkit(root)
+    if nomodkit and stems:
+        kit_mod = nomodkit / "mods" / "boscalisummer"
+        scan_roots = [
+            kit_mod / "BoscaliSummer.SimHooks",
+            kit_mod / "tests" / "BoscaliSummer.PatchProbe",
+            *kit_mod.glob("aircraft/*/hooks"),
+            *kit_mod.glob("vehicles/*/hooks"),
+        ]
+        stem_re = re.compile(r"\b(?:" + "|".join(re.escape(s) for s in sorted(stems)) + r")\b")
+        for sroot in scan_roots:
+            if not sroot.exists():
+                continue
+            for cf in sorted(sroot.rglob("*.cs")):
+                if stem_re.search(cf.read_text("utf-8", errors="ignore")):
+                    simhooks_hits.append(cf.relative_to(nomodkit).as_posix())
+
+    ordered_suites = sorted(matched_suites)
+    filter_args = " ".join(f"--filter {s}" for s in ordered_suites[:8])
+    rec_cmd = (
+        f"dotnet run --project tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj -c Release --no-restore -- --quiet {filter_args}"
+    )
+
+    lines = [
+        f"impact: {len(file_rows)} file(s), modules={', '.join(sorted(modules)) or 'Tests'}, {len(ordered_suites)} matching suite(s)"
+    ]
+    for r in file_rows[:25]:
+        lines.append(f"  [{r['tier']}]  {r['path']}")
+    if len(file_rows) > 25:
+        lines.append(f"  ... ({len(file_rows) - 25} more)")
+    lines.append(f"  suites: {', '.join(ordered_suites[:12])}" + (f" (+{len(ordered_suites) - 12} more)" if len(ordered_suites) > 12 else ""))
+    if simhooks_hits:
+        lines.append(f"  nomodkit SimHooks refs ({len(simhooks_hits)}): {', '.join(simhooks_hits[:6])}")
+    if unlinked_domain:
+        lines.append("  WARNING unlinked pure Domain/ file(s) not in BoscaliSummer.Tests.csproj:")
+        for xml in unlinked_domain[:5]:
+            lines.append(f"    {xml}")
+    lines.append(f"  run: {rec_cmd}")
+    emit(
+        {
+            "files": file_rows,
+            "modules": sorted(modules),
+            "suites": ordered_suites,
+            "simhooks_refs": simhooks_hits[:20],
+            "unlinked_domain": unlinked_domain,
+            "recommended_command": rec_cmd,
+        },
+        "\n".join(lines),
+        args.json,
+    )
+    return 0
+
+
+def cmd_scaffold(args: argparse.Namespace, root: Path) -> int:
+    kind = args.kind.lower()
+    name = args.name
+    feat = args.feature or "Wing"
+    ns = _ns_for_feature(feat)
+    sub = feat.lower()
+    templates = {
+        "patch": f"""using System;
+using System.Reflection;
+using HarmonyLib;
+
+namespace {ns}.Patches;
+
+[HarmonyPatch]
+internal static class {name}
+{{
+    private static bool Prepare() => TargetMethod() != null;
+
+    private static MethodBase TargetMethod() => null; // TODO: return GameRefs.<Group>.<Member>
+
+    private static void Postfix()
+    {{
+        try
+        {{
+            // TODO: patch logic (use == null / != null on UnityEngine.Object, ShaderIds.*, *NonAlloc)
+        }}
+        catch (Exception ex)
+        {{
+            PatchGuard.Report("{name}", ex);
+        }}
+    }}
+}}
+// Reminder: add typeof({name}) to {feat}Module.PatchTypes!
+""",
+        "runner": f"""using BoscaliSummer.Core.Lifecycle;
+
+namespace {ns}.Runtime;
+
+// Register in {feat}Module.Install: ctx.AddRunner(new {name}(), TickMask.Frame, NetRole.Server, "{sub}", resetOrder: 50);
+internal sealed class {name} : ITickRunner, ISceneService
+{{
+    public void Tick(float deltaTime)
+    {{
+        // Zero-alloc tick body driven by CoreLoop.
+    }}
+
+    public void ResetForScene()
+    {{
+        // Clear per-mission state here.
+    }}
+}}
+""",
+        "net-msg": f"""using Mirage;
+using Mirage.Serialization;
+using NuclearOption.Networking;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Net;
+
+namespace {ns}.Runtime;
+
+public struct {name}Message
+{{
+    public byte Protocol;
+    public byte Action;
+}}
+
+internal static class {name}Net
+{{
+    public const byte ProtocolVersion = 1;
+    private static readonly SenderThrottle Throttle = new SenderThrottle(64);
+
+    // Keeps literal ctx.AddNetMessage<{name}Message> for nomodkit NetworkWireTripwireTests!
+    public static void Register(ModuleContext ctx)
+    {{
+        ctx.BindPeerDisconnect(peer => Throttle.Remove(NetChannels.PeerKey(peer)));
+        var onServer = NetChannels.HostCommandHandler<{name}Message>(
+            ctx,
+            0.25f,
+            (player, msg) =>
+            {{
+                if (msg.Protocol != ProtocolVersion) return;
+                // TODO: host-authoritative mutation
+            }},
+            subsystem: "{sub}");
+        var onClient = NetChannels.ServerBroadcastHandler<{name}Message>(
+            "{name}Net",
+            msg =>
+            {{
+                if (msg.Protocol != ProtocolVersion) return;
+                // TODO: apply replicated state on client
+            }},
+            subsystem: "{sub}");
+        ctx.AddNetMessage<{name}Message>(Write, Read, onServer, onClient);
+    }}
+
+    private static void Write(NetworkWriter w, {name}Message m)
+    {{
+        w.WriteByte(m.Protocol);
+        w.WriteByte(m.Action);
+    }}
+
+    private static {name}Message Read(NetworkReader r) => new {name}Message
+    {{
+        Protocol = r.ReadByte(),
+        Action = r.ReadByte(),
+    }};
+}}
+""",
+        "aircraft-net": f"""using System.Collections.Generic;
+using Mirage.Serialization;
+using BoscaliSummer.Core.Modules;
+using BoscaliSummer.Core.Net;
+
+namespace {ns}.Runtime;
+
+public struct {name}Intent {{ public byte Protocol, Action, Value; }}
+public struct {name}State {{ public byte Protocol; public uint AircraftId; public byte Value; }}
+
+// Keeps literal ctx.AddNetMessage<{name}Intent/State> for nomodkit NetworkWireTripwireTests!
+internal static class {name}Net
+{{
+    public const byte ProtocolVersion = 1;
+    internal static readonly List<Aircraft> Active = new List<Aircraft>();
+    private static readonly AircraftSystemNet<Aircraft, {name}Intent, {name}State> Channel =
+        new AircraftSystemNet<Aircraft, {name}Intent, {name}State>(
+            subsystem: "{sub}",
+            protocolVersion: ProtocolVersion,
+            activeList: Active,
+            ownerOf: ac => ac,
+            isValidAircraft: ac => ac != null && !ac.disabled,
+            actionInterval: (_, _) => 0.1f,
+            packIntent: (p, a, v) => new {name}Intent {{ Protocol = p, Action = a, Value = v }},
+            unpackIntent: (m, out byte p, out byte a, out byte v) => {{ p = m.Protocol; a = m.Action; v = m.Value; }},
+            buildState: (ac, out {name}State s) => {{ s = new {name}State {{ Protocol = ProtocolVersion, AircraftId = ac.persistentID.Id }}; return true; }},
+            unpackStateHeader: (m, out byte p, out uint id) => {{ p = m.Protocol; id = m.AircraftId; }},
+            applyServerIntent: (ac, action, value) => {{ /* TODO */ }},
+            applyClientState: (ac, msg) => {{ /* TODO */ }});
+
+    public static void Register(ModuleContext ctx)
+    {{
+        Channel.BindLifecycle(ctx);
+        ctx.AddNetMessage<{name}Intent>(
+            (w, m) => AircraftSystemNet.WriteByteIntent(w, m.Protocol, m.Action, m.Value),
+            r => AircraftSystemNet.ReadByteIntent(r, ProtocolVersion, p => new {name}Intent {{ Protocol = p }}, (p, a, v) => new {name}Intent {{ Protocol = p, Action = a, Value = v }}),
+            onServer: Channel.ReceiveIntent);
+        ctx.AddNetMessage<{name}State>(
+            (w, m) => {{ w.WriteByte(m.Protocol); w.WriteUInt32(m.AircraftId); w.WriteByte(m.Value); }},
+            r => new {name}State {{ Protocol = r.ReadByte(), AircraftId = r.ReadUInt32(), Value = r.ReadByte() }},
+            onClient: Channel.ReceiveState);
+    }}
+}}
+""",
+        "map-layer": f"""using UnityEngine;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
+
+namespace {ns}.Presentation;
+
+// Register in {feat}Module.Install (if !Application.isBatchMode): ctx.AddSceneService<{name}>(75);
+internal sealed class {name} : TacticalMapLayerBase, ISceneService
+{{
+    protected override string LayerObjectName => "Boscali {name}";
+    protected override int VectorCapacity => 512;
+    protected override bool AllowInReliefProjection => true;
+    protected override float AnimatedRedrawIntervalSeconds => 0.1f;
+
+    protected override bool ShouldDisplay => true; // TODO: gate on active data
+    protected override int DataRevision => 0;
+
+    protected override void Populate(in TacticalMapViewport viewport, AvQuadBuffer buf)
+    {{
+        // viewport.DrawWorldRing(buf, worldX, worldZ, radiusM, 1.5f, new Rgba(255, 200, 90, 220), 32);
+        // AddCallout(viewport, worldX, worldZ, "LABEL", new Rgba(255, 200, 90, 255));
+    }}
+}}
+""",
+        "mfd-page": f"""using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
+
+namespace {ns}.Presentation;
+
+// Register in {feat}Module.Install (if !Application.isBatchMode): ctx.AddMfdPage(new {name}());
+internal sealed class {name} : MfdPage
+{{
+    public {name}()
+        : base(MfdSlots.Rad, "{name.upper()}", "Boscali.{name}", false, MfdMount.Wrap,
+            (AvIcon.Radio, "PRIMARY"))
+    {{
+        Rail = new MfdRailInfo("{name.upper()}", AvIcon.Radio, MfdRailGroup.System, 2);
+    }}
+
+    protected override void Compose(AvConsole console)
+    {{
+        AvFlow page = console.Page(0);
+        var card = page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "STATUS"));
+        var row = card.Flow.Add(new AvRow(card.Flow.Content, OnSelect));
+        AvTip.Set(row.Rect, "Describe what clicking this row does.");
+        console.Footer.Set("Ready.");
+    }}
+
+    private void OnSelect() {{ }}
+}}
+""",
+        "state-hub": f"""using System;
+
+namespace BoscaliSummer.Core.State;
+
+// Register in CoreStateRegistry.cs: StateHub.Register(nameof({name}State), {name}State.ResetForScene, {name}State.ClearBindings);
+internal static class {name}State
+{{
+    private static Func<int> readCount;
+
+    public static void Bind(Func<int> countReader) => readCount = countReader;
+
+    public static int ReadCount() => readCount != null ? readCount() : 0;
+
+    public static void ResetForScene() {{ }}
+
+    public static void ClearBindings()
+    {{
+        readCount = null;
+    }}
+}}
+""",
+        "domain-test": f"""namespace BoscaliSummer.Tests.Suites;
+
+// 1. Add <Compile Include="$(RepoSrc)/Features/{feat}/Domain/<File>.cs" Link="Features/{feat}/Domain/<File>.cs" /> to tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj
+// 2. Call Suites.{name}Tests.Run(); inside tests/BoscaliSummer.Tests/Program.cs
+internal static class {name}Tests
+{{
+    public static void Run()
+    {{
+        TestRunner.BeginSuite("{name}");
+        TestRunner.Run("placeholder invariant", () =>
+        {{
+            TestRunner.Assert(true, "replace with real assertion");
+        }});
+    }}
+}}
+""",
+    }
+    if kind not in templates:
+        raise SystemExit(f"error: unknown scaffold kind '{kind}' (expected: {', '.join(sorted(templates))})")
+    print(templates[kind], end="")
+    return 0
+
+
+def _run_fast_checks(root: Path) -> list[str]:
+    issues: list[str] = []
+    for entry in FORBIDDEN_ROOT_ENTRIES:
+        p = root / entry
+        if p.exists():
+            issues.append(f"forbidden root entry exists (nomodkit ModuleBoundaryTests): {entry}")
+    src = root / "src"
+    for f in src.rglob("*"):
+        if f.is_dir() and f.name in FORBIDDEN_SRC_DIRS:
+            issues.append(f"forbidden dir under src/: {relpath(root, f)}")
+        if f.is_file() and f.suffix.lower() in FORBIDDEN_SRC_EXTENSIONS:
+            issues.append(f"forbidden extension under src/: {relpath(root, f)}")
+
+    # Version parity
+    csproj = (root / "BoscaliSummer.csproj").read_text("utf-8", errors="ignore")
+    plugin = (root / "src" / "Plugin.cs").read_text("utf-8", errors="ignore")
+    ver = re.search(r"<Version>([^<]+)</Version>", csproj)
+    aver = re.search(r"<AssemblyVersion>([^<]+)</AssemblyVersion>", csproj)
+    pver = re.search(r'PluginVersion\s*=\s*"([^"]+)"', plugin)
+    lver = re.search(r'LoaderVersion\s*=\s*"([^"]+)"', plugin)
+    if not (ver and aver and pver and lver and ver.group(1) == pver.group(1) and aver.group(1) == lver.group(1)):
+        issues.append("version mismatch between BoscaliSummer.csproj and src/Plugin.cs")
+
+    for f in sorted(src.rglob("*.cs")):
+        raw = f.read_text("utf-8", errors="ignore")
+        rel = relpath(root, f)
+        no_cmt = strip_comments(raw)
+        if STRING_SHADER_RE.search(no_cmt):
+            issues.append(f"string-literal shader call: {rel}")
+        clean = strip_comments_and_strings(raw)
+        if ALLOC_PHYSICS_RE.search(clean):
+            issues.append(f"allocating multi-hit Physics.* call: {rel}")
+        if not rel.endswith("Core/Effects/AssetStore.cs") and ASSET_NAMES_RE.search(clean):
+            issues.append(f"external AssetStore.Names scan: {rel}")
+        if EMPTY_CATCH_RE.search(clean):
+            issues.append(f"empty catch block: {rel}")
+
+    for av in parse_avionics_files(root):
+        if not av.is_file():
+            issues.append(f"AvionicsLib missing file: {relpath(root, av)}")
+            continue
+        clean = strip_comments_and_strings(av.read_text("utf-8", errors="ignore"))
+        m = AVIONICS_FORBIDDEN_RE.search(clean)
+        if m:
+            issues.append(f"AvionicsLib forbidden reference '{m.group(0)}': {relpath(root, av)}")
+    return issues
+
+
+def _run_self_tests(root: Path) -> list[str]:
+    issues = _run_fast_checks(root)
+    # 1. Validate workspace skill frontmatters
+    skills_dir = root / ".agents" / "skills"
+    if not skills_dir.is_dir():
+        issues.append("missing .agents/skills/")
+    else:
+        for sk in sorted(skills_dir.glob("*/SKILL.md")):
+            txt = sk.read_text("utf-8", errors="ignore")
+            m = re.match(r"^---\n([\s\S]*?)\n---\n", txt)
+            if not m:
+                issues.append(f"missing YAML frontmatter: {relpath(root, sk)}")
+                continue
+            fm = m.group(1)
+            nm = re.search(r"^name:\s*(\S+)", fm, re.MULTILINE)
+            ds = re.search(r"^description:\s*(.+)", fm, re.MULTILINE)
+            if not nm or not ds or not ds.group(1).strip().startswith("Use when"):
+                issues.append(f"invalid name/description (must start with 'Use when'): {relpath(root, sk)}")
+            if nm and nm.group(1) != sk.parent.name:
+                issues.append(f"skill name '{nm.group(1)}' != folder '{sk.parent.name}'")
+
+    # 2. Validate every repo-relative markdown link across docs/AGENTS/SKILL/llms.txt
+    doc_files = [root / "llms.txt", root / "AGENTS.md", root / "tests/AvionicsLib/README.md"]
+    doc_files += sorted((root / "src").rglob("AGENTS.md"))
+    doc_files += sorted(skills_dir.glob("*/SKILL.md")) if skills_dir.is_dir() else []
+    link_re = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
+    for df in doc_files:
+        if not df.is_file():
+            issues.append(f"missing expected doc file: {relpath(root, df)}")
+            continue
+        txt = df.read_text("utf-8", errors="ignore")
+        for m in link_re.finditer(txt):
+            target = m.group(1)
+            if "://" in target or target.startswith("mailto:"):
+                continue
+            resolved = (df.parent / target).resolve()
+            if not resolved.exists():
+                issues.append(f"broken link in {relpath(root, df)} -> {target}")
+
+    # 3. Smoke-test all bs.py subcommands
+    script = str(Path(__file__).resolve())
+    smoke_cmds = [
+        ["map", "core", "--budget", "800"],
+        ["find", "CoreLoop", "--limit", "5"],
+        ["owner", "Sa74MapLayer"],
+        ["patches", "ControlsFilter"],
+        ["net", "Cb43"],
+        ["state", "WarState"],
+        ["gamerefs", "TargetCam"],
+        ["shaders", "_Metallic"],
+        ["shaders", "_Metallic", "--json"],
+        ["avionics", "Math"],
+        ["tests", "src/Core/Math/Vec3.cs"],
+        ["bsa", "NOAvionics.", "--limit", "5"],
+        ["outline", "WarSpineService"],
+        ["config", "Terrain"],
+        ["impact", "src/Features/World/WorldModule.cs"],
+        ["scaffold", "map-layer", "DemoMapLayer", "--feature", "Support"],
+    ]
+    for sc in smoke_cmds:
+        proc = subprocess.run([sys.executable, "-B", script, "--root", str(root), *sc], capture_output=True, text=True)
+        if proc.returncode != 0 or not proc.stdout.strip():
+            issues.append(f"smoke failed for {sc}: rc={proc.returncode} err={proc.stderr.strip()}")
+            continue
+        if "--json" in sc:
+            try:
+                json.loads(proc.stdout)
+            except json.JSONDecodeError as ex:
+                issues.append(f"invalid JSON output for {sc}: {ex}")
+    return issues
+
+
+def cmd_check(args: argparse.Namespace, root: Path) -> int:
+    if args.self_test:
+        issues = _run_self_tests(root)
+        label = "self-test"
+    else:
+        issues = _run_fast_checks(root)
+        run_tests = bool(args.full or args.filter)
+        label = "full" if args.full else (f"filter:{args.filter}" if args.filter else "fast")
+        if run_tests and not issues:
+            test_args = ["--"]
+            if args.quiet:
+                test_args.append("--quiet")
+            if args.filter:
+                test_args.extend(["--filter", args.filter])
+            test_run_cmd = [
+                "dotnet", "run", "--project", "tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj",
+                "-c", "Release", "--no-build", "--no-restore",
+            ] + (test_args if len(test_args) > 1 else [])
+            if args.full:
+                cmds = [
+                    ["dotnet", "msbuild", "BoscaliSummer.csproj", "-t:CheckPluginVersionMatchesCsproj", "-nologo"],
+                    ["dotnet", "build", "tests/AvionicsLib/AvionicsLib.csproj", "-c", "Release", "-nologo", "--no-restore", "-warnaserror"],
+                    ["dotnet", "build", "tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj", "-c", "Release", "-nologo", "--no-restore", "-warnaserror"],
+                    test_run_cmd,
+                ]
+            else:
+                cmds = [
+                    ["dotnet", "build", "tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj", "-c", "Release", "-nologo", "--no-restore", "-warnaserror"],
+                    test_run_cmd,
+                ]
+            for c in cmds:
+                p = subprocess.run(c, cwd=root)
+                if p.returncode != 0:
+                    issues.append(f"command failed (exit {p.returncode}): {' '.join(c)}")
+                    break
+
+    ok = len(issues) == 0
+    text = f"check --{label}: {'PASS (0 issues)' if ok else f'FAIL ({len(issues)} issue(s))'}"
+    if issues:
+        text += "\n" + "\n".join(f"  - {x}" for x in issues)
+    emit({"mode": label, "ok": ok, "issues": issues}, text, args.json)
+    return 0 if ok else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="bs.py", description="Boscali Summer LLM agent shortcut CLI")
+    p.add_argument("--root", default=None, help="Explicit repo root (defaults to auto-detect)")
+    p.add_argument("--json", action="store_true", help="Emit JSON output")
+    sub_common = argparse.ArgumentParser(add_help=False)
+    sub_common.add_argument("--root", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    sub_common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit JSON output")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sp = sub.add_parser("map", parents=[sub_common], help="Ponytail-style C# symbol map per directory")
+    sp.add_argument("area", nargs="?", default="all")
+    sp.add_argument("--budget", type=int, default=3600)
+    sp.set_defaults(fn=cmd_map)
+
+    sp = sub.add_parser("find", parents=[sub_common], help="Ranked symbol/file/member search")
+    sp.add_argument("query")
+    sp.add_argument("--in", dest="area", default="all")
+    sp.add_argument("--limit", type=int, default=25)
+    sp.set_defaults(fn=cmd_find)
+
+    sp = sub.add_parser("owner", parents=[sub_common], help="Owner module, links, tests, and SimHooks locks")
+    sp.add_argument("target")
+    sp.set_defaults(fn=cmd_owner)
+
+    sp = sub.add_parser("patches", parents=[sub_common], help="Harmony patches and shared targets")
+    sp.add_argument("filter", nargs="?", default="")
+    sp.set_defaults(fn=cmd_patches)
+
+    sp = sub.add_parser("net", parents=[sub_common], help="Network messages, Mirage IDs, ProtocolVersion, disconnect/replay hygiene")
+    sp.add_argument("filter", nargs="?", default="")
+    sp.set_defaults(fn=cmd_net)
+
+    sp = sub.add_parser("state", parents=[sub_common], help="Core/State hubs and CoreStateRegistry checks")
+    sp.add_argument("filter", nargs="?", default="")
+    sp.set_defaults(fn=cmd_state)
+
+    sp = sub.add_parser("gamerefs", parents=[sub_common], help="Search GameRefs.cs (highlights zero-boxing accessors)")
+    sp.add_argument("query", nargs="?", default="")
+    sp.set_defaults(fn=cmd_gamerefs)
+
+    sp = sub.add_parser("shaders", parents=[sub_common], help="Search ShaderIds.cs by field or '_Prop'")
+    sp.add_argument("query", nargs="?", default="")
+    sp.set_defaults(fn=cmd_shaders)
+
+    sp = sub.add_parser("avionics", parents=[sub_common], help="List AvionicsLib files and AvionicsBootstrap seams")
+    sp.add_argument("query", nargs="?", default="")
+    sp.set_defaults(fn=cmd_avionics)
+
+    sp = sub.add_parser("tests", parents=[sub_common], help="Search suites or print <Compile> snippet for a src/ file")
+    sp.add_argument("query", nargs="?", default="")
+    sp.set_defaults(fn=cmd_tests)
+
+    sp = sub.add_parser("bsa", parents=[sub_common], help="Inspect assets/*.bsa v1 TOC entries (flags BSC3)")
+    sp.add_argument("query", nargs="?", default="")
+    sp.add_argument("--limit", type=int, default=40)
+    sp.set_defaults(fn=cmd_bsa)
+
+    sp = sub.add_parser("outline", parents=[sub_common], help="List type/method spans (L<start>-L<end>) for large C# files")
+    sp.add_argument("target")
+    sp.add_argument("--no-methods", action="store_true", help="Show sections and type spans only")
+    sp.set_defaults(fn=cmd_outline)
+
+    sp = sub.add_parser("config", parents=[sub_common], help="Search .cfg keys cross-checked with nomodkit snapshot")
+    sp.add_argument("query", nargs="?", default="")
+    sp.set_defaults(fn=cmd_config)
+
+    sp = sub.add_parser("impact", parents=[sub_common], help="Analyze module, compile tier, suites, and SimHooks impact")
+    sp.add_argument("paths", nargs="*")
+    sp.add_argument("--staged", action="store_true", help="Inspect git staged paths instead of working tree status")
+    sp.set_defaults(fn=cmd_impact)
+
+    sp = sub.add_parser("scaffold", parents=[sub_common], help="Print Ponytail-compliant C# template to stdout")
+    sp.add_argument("kind")
+    sp.add_argument("name")
+    sp.add_argument("--feature", default="Wing")
+    sp.set_defaults(fn=cmd_scaffold)
+
+    sp = sub.add_parser("check", parents=[sub_common], help="Run fast guards, full builds/tests, or self-tests")
+    g = sp.add_mutually_exclusive_group()
+    g.add_argument("--fast", action="store_true")
+    g.add_argument("--full", action="store_true")
+    g.add_argument("--self-test", action="store_true")
+    sp.add_argument("--filter", default="", help="Run only matching BoscaliSummer.Tests suites")
+    sp.add_argument("--quiet", action="store_true", help="Pass --quiet to BoscaliSummer.Tests")
+    sp.set_defaults(fn=cmd_check)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    root = find_repo_root(args.root)
+    return args.fn(args, root)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

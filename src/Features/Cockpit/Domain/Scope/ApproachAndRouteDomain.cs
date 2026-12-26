@@ -236,15 +236,11 @@ internal static class ObjectiveMath
         return Fit(range);
     }
 
-    public static float Bearing(float dx, float dz) => (float)((Math.Atan2(dx, dz) * 180.0 / Math.PI % 360.0 + 360.0) % 360.0);
+    public static float Bearing(float dx, float dz) => Scalar.Wrap360((float)(Math.Atan2(dx, dz) * 180.0 / Math.PI));
 
-    public static float Relative(float bearing, float heading) => ((bearing - heading) % 360f + 360f) % 360f;
+    public static float Relative(float bearing, float heading) => Scalar.Wrap360(bearing - heading);
 
-    public static float Distance(float ax, float az, float bx, float bz)
-    {
-        float dx = ax - bx, dz = az - bz;
-        return (float)Math.Sqrt(dx * dx + dz * dz);
-    }
+    public static float Distance(float ax, float az, float bx, float bz) => Scalar.Distance2D(ax, az, bx, bz);
 
     public static SamExposure Expose(in AirDefenceRing ring, float ownX, float ownZ, float agl)
     {

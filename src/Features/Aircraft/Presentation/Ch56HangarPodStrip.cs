@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
-using HarmonyLib;
 using NuclearOption.SavedMission;
 using TMPro;
 using UnityEngine;
@@ -75,7 +73,8 @@ internal static class Ch56HangarPodStrip
     private static readonly Color InkCyan = new Color(0.455f, 0.875f, 0.960f, 1.00f);
     private static readonly Color InkAmber = new Color(0.975f, 0.765f, 0.335f, 1.00f);
 
-    private static readonly Action<LoadoutSelector, bool> UpdateWeaponsMethod = BuildUpdateWeaponsDelegate();
+    private static readonly Action<LoadoutSelector, bool> UpdateWeaponsMethod =
+        GameRefs.AircraftRefs.LoadoutSelectorSaveDefaultsFn;
 
     internal static Ch56PodStripView ActiveView { get; private set; }
     internal static bool HasLiveStrip => ActiveView != null && ActiveView.IsBound;
@@ -102,13 +101,6 @@ internal static class Ch56HangarPodStrip
         }
         snapshot = ActiveView.BuildSnapshot();
         return true;
-    }
-
-    private static Action<LoadoutSelector, bool> BuildUpdateWeaponsDelegate()
-    {
-        MethodInfo method = GameRefs.AircraftRefs.LoadoutSelectorUpdateWeapons;
-        if (method == null) return null;
-        return AccessTools.MethodDelegate<Action<LoadoutSelector, bool>>(method);
     }
 
     private static Ch56PodKind SavedPod()

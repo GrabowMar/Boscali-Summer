@@ -8,14 +8,22 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 
 /// <summary>
 /// What every aircraft carries besides its visible model: the structure inside its skin, the sills under the gaps round its doors, its
-/// far meshes, its hit shapes and one damage map.
+/// far meshes, its hit shapes and one damage map, plus shared donor skin discovery, livery material assembly, and livery swapping.
 /// nomodkit's tools/AircraftStandard builds them into the aircraft's internals bundle (standard: aircraft/QUALITY.md there).
 /// Template time only: the spawned copies inherit the result.
 /// </summary>
 internal static class AirframeInternals
 {
     internal const string Structure = "_Struct", Sill = "_Sill", Far = "_LOD", Shape = "_Collider";
+    internal const string NativeSkinShader = "Shader Graphs/AircraftSkin";
+
     private static readonly Dictionary<string, Material> stock = new Dictionary<string, Material>(StringComparer.Ordinal);
+    private static readonly int[] BundleTexturePropertyIds =
+    {
+        ShaderIds.BaseMap, ShaderIds.MainTex, ShaderIds.BumpMap, ShaderIds.MetallicGlossMap,
+        ShaderIds.OcclusionMap, ShaderIds.EmissionMap, ShaderIds.Basecolor, ShaderIds.Normal,
+        ShaderIds.Metallic, ShaderIds.AO, ShaderIds.BasecolorDmg, ShaderIds.NormalDmg, ShaderIds.Livery,
+    };
 
     /// <summary>
     /// Hangs the bundle's meshes on the nodes they are named after (node_Struct, node_Sill, node_LOD, node_Collider) and adds them to <paramref name="nodes"/>.
@@ -112,15 +120,243 @@ internal static class AirframeInternals
     internal static Material Stock(string name)
     {
         if (stock.TryGetValue(name, out Material known) && known != null) return known;
-        foreach (UnitDefinition definition in Encyclopedia.Lookup.Values)
+        if (Encyclopedia.Lookup != null)
         {
-            if (!(definition is AircraftDefinition) || definition.unitPrefab == null) continue;
-            foreach (Renderer r in definition.unitPrefab.GetComponentsInChildren<Renderer>(true))
-                foreach (Material m in r.sharedMaterials)
-                    if (m != null && m.name == name) return stock[name] = m;
+            foreach (UnitDefinition definition in Encyclopedia.Lookup.Values)
+            {
+                if (!(definition is AircraftDefinition) || definition.unitPrefab == null) continue;
+                foreach (Renderer r in definition.unitPrefab.GetComponentsInChildren<Renderer>(true))
+                    foreach (Material m in r.sharedMaterials)
+                        if (m != null && m.name == name) return stock[name] = m;
+            }
         }
         ModLog.WarnOnce("internals-" + name, "No stock aircraft wears " + name + ", so what should wear it here stays bare.");
         return null;
+    }
+
+    internal static void IndexMaterialTextures(Material mat, Dictionary<string, Texture2D> target)
+    {
+        if (mat == null || target == null) return;
+        for (int i = 0; i < BundleTexturePropertyIds.Length; i++)
+        {
+            int propId = BundleTexturePropertyIds[i];
+            if (!mat.HasTexture(propId)) continue;
+            if (mat.GetTexture(propId) is Texture2D tex && tex != null && !target.ContainsKey(tex.name))
+                target[tex.name] = tex;
+        }
+    }
+
+    internal static Texture2D FindBundleTexture(Dictionary<string, Texture2D> textures, string name)
+    {
+        if (textures == null || string.IsNullOrEmpty(name)) return null;
+        if (textures.TryGetValue(name, out Texture2D tex) && tex != null) return tex;
+        string stem = name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
+        return textures.TryGetValue(stem, out tex) && tex != null ? tex : null;
+    }
+
+    internal static Material FindDonorMaterialByShader(Aircraft aircraft, string shaderName, bool containsMatch = false, bool allowStockPrefabs = false)
+    {
+        if (aircraft != null)
+        {
+            Material found = FindMaterialByShaderInRoot(aircraft.gameObject, shaderName, containsMatch);
+            if (found != null) return found;
+        }
+        if (allowStockPrefabs && Encyclopedia.Lookup != null)
+        {
+            foreach (UnitDefinition definition in Encyclopedia.Lookup.Values)
+            {
+                if (!(definition is AircraftDefinition) || definition.unitPrefab == null) continue;
+                Material found = FindMaterialByShaderInRoot(definition.unitPrefab, shaderName, containsMatch);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static Material FindMaterialByShaderInRoot(GameObject root, string shaderName, bool containsMatch)
+    {
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == null) continue;
+            Material[] mats = r.sharedMaterials;
+            if (mats == null) continue;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                if (m == null || m.shader == null || string.IsNullOrEmpty(m.shader.name)) continue;
+                bool match = containsMatch
+                    ? m.shader.name.IndexOf(shaderName, StringComparison.OrdinalIgnoreCase) >= 0
+                    : string.Equals(m.shader.name, shaderName, StringComparison.Ordinal);
+                if (match) return m;
+            }
+        }
+        return null;
+    }
+
+    internal static Material FindDonorAircraftSkin(Aircraft aircraft) =>
+        FindDonorMaterialByShader(aircraft, NativeSkinShader, allowStockPrefabs: true);
+
+    internal static void ResetSkinScalars(Material mat, float bumpScale = 1f)
+    {
+        if (mat == null) return;
+        if (mat.HasProperty(ShaderIds.BaseColor)) mat.SetColor(ShaderIds.BaseColor, Color.white);
+        if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, Color.white);
+        if (mat.HasProperty(ShaderIds.EmissionColor)) mat.SetColor(ShaderIds.EmissionColor, Color.black);
+        if (mat.HasProperty(ShaderIds.Glossiness)) mat.SetFloat(ShaderIds.Glossiness, 0f);
+        if (mat.HasProperty(ShaderIds.GlossMapScale)) mat.SetFloat(ShaderIds.GlossMapScale, 0f);
+        if (mat.HasProperty(ShaderIds.GlossyReflections)) mat.SetFloat(ShaderIds.GlossyReflections, 0f);
+        if (!mat.HasTexture(ShaderIds.MetallicGlossMap) && mat.HasFloat(ShaderIds.Metallic))
+        {
+            mat.SetFloat(ShaderIds.Metallic, 0f);
+            if (mat.HasProperty(ShaderIds.Smoothness)) mat.SetFloat(ShaderIds.Smoothness, 0.5f);
+        }
+        if (mat.HasProperty(ShaderIds.BumpScale)) mat.SetFloat(ShaderIds.BumpScale, bumpScale);
+        if (mat.HasProperty(ShaderIds.OcclusionStrength)) mat.SetFloat(ShaderIds.OcclusionStrength, 1f);
+        if (mat.HasProperty(ShaderIds.Damage)) mat.SetFloat(ShaderIds.Damage, 0f);
+        if (mat.HasProperty(ShaderIds.HitPoints)) mat.SetFloat(ShaderIds.HitPoints, 100f);
+    }
+
+    internal static void EnsureNonSkinPbrKeywords(Material mat)
+    {
+        if (mat == null) return;
+        if (mat.HasTexture(ShaderIds.MetallicGlossMap) && mat.GetTexture(ShaderIds.MetallicGlossMap) != null)
+        {
+            mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            if (mat.HasProperty(ShaderIds.Smoothness)) mat.SetFloat(ShaderIds.Smoothness, 1f);
+        }
+        if (mat.HasTexture(ShaderIds.BumpMap) && mat.GetTexture(ShaderIds.BumpMap) != null)
+            mat.EnableKeyword("_NORMALMAP");
+        if (mat.HasTexture(ShaderIds.OcclusionMap) && mat.GetTexture(ShaderIds.OcclusionMap) != null)
+            mat.EnableKeyword("_OCCLUSIONMAP");
+    }
+
+    internal static void DestroyMaterials(ref Material[] materials)
+    {
+        if (materials == null) return;
+        for (int i = 0; i < materials.Length; i++)
+            if (materials[i] != null) Object.Destroy(materials[i]);
+        materials = null;
+    }
+
+    internal static void ReplaceMaterialSlot(Renderer renderer, string prefix, Material replacement)
+    {
+        if (renderer == null || replacement == null) return;
+        Material[] current = renderer.sharedMaterials;
+        if (current == null || current.Length <= 1)
+        {
+            renderer.sharedMaterial = replacement;
+            return;
+        }
+        bool changed = false;
+        for (int i = 0; i < current.Length; i++)
+        {
+            Material m = current[i];
+            if (m != null && m.name.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                current[i] = replacement;
+                changed = true;
+            }
+        }
+        if (changed) renderer.sharedMaterials = current;
+    }
+
+    internal static Texture ResolveAuthoredTexture(Func<string, Texture2D> findTexture, string texName, Material fallbackMat, int fallbackPropId)
+    {
+        if (findTexture != null && !string.IsNullOrEmpty(texName))
+        {
+            Texture2D found = findTexture(texName);
+            if (found != null) return found;
+        }
+        if (fallbackMat != null && fallbackMat.HasProperty(fallbackPropId))
+            return fallbackMat.GetTexture(fallbackPropId);
+        return null;
+    }
+
+    internal static void BuildLiveryMaterials(
+        Aircraft aircraft,
+        Material bundleSkin,
+        string skinPrefix,
+        string internalsBundle,
+        Func<string, Texture2D> findTexture,
+        Func<string, Material> findMaterial,
+        (string matName, string texName, string outMatName)[] variants,
+        out Material[] liveryMaterials,
+        out Texture2D[] liveryTextures,
+        float bumpScale = 1f,
+        string logTag = null)
+    {
+        Material donor = FindDonorAircraftSkin(aircraft);
+        Material authoredSkin = findMaterial != null ? findMaterial(skinPrefix) : null;
+        if (authoredSkin == null && bundleSkin != null && bundleSkin != donor) authoredSkin = bundleSkin;
+
+        Texture baseTex = ResolveAuthoredTexture(findTexture, skinPrefix + "_Basecolor", authoredSkin, ShaderIds.BaseMap);
+        if (baseTex == null) baseTex = ResolveAuthoredTexture(findTexture, skinPrefix + "_Basecolor", authoredSkin, ShaderIds.Basecolor);
+        if (baseTex == null) baseTex = ResolveAuthoredTexture(findTexture, skinPrefix + "_BDF_Basecolor", authoredSkin, ShaderIds.BaseMap);
+
+        Texture normalTex = ResolveAuthoredTexture(findTexture, skinPrefix + "_Normal", authoredSkin, ShaderIds.BumpMap);
+        Texture metalTex = ResolveAuthoredTexture(findTexture, skinPrefix + "_Metallic", authoredSkin, ShaderIds.MetallicGlossMap);
+        Texture aoTex = ResolveAuthoredTexture(findTexture, skinPrefix + "_AO", authoredSkin, ShaderIds.OcclusionMap);
+        Texture scars = !string.IsNullOrEmpty(internalsBundle) ? Map(internalsBundle, "Damage") : null;
+        Texture dmgNorm = !string.IsNullOrEmpty(internalsBundle) ? Map(internalsBundle, "NormalDmg") : null;
+
+        if (!string.IsNullOrEmpty(logTag) && (baseTex == null || normalTex == null || metalTex == null || aoTex == null))
+        {
+            Debug.LogWarning("[" + logTag + "] Authored skin texture(s) missing: base=" + (baseTex != null) +
+                             ", normal=" + (normalTex != null) +
+                             ", metal=" + (metalTex != null) +
+                             ", ao=" + (aoTex != null));
+        }
+
+        int count = variants.Length;
+        liveryTextures = new Texture2D[count];
+        liveryMaterials = new Material[count];
+        Shader fallbackLit = null;
+
+        for (int i = 0; i < count; i++)
+        {
+            (string matName, string texName, string outMatName) = variants[i];
+            Material livMat = !string.IsNullOrEmpty(matName) && findMaterial != null ? findMaterial(matName) : null;
+            Texture2D clean = !string.IsNullOrEmpty(texName)
+                ? ResolveAuthoredTexture(findTexture, texName, livMat, ShaderIds.BaseMap) as Texture2D
+                : null;
+            if (clean == null) clean = baseTex as Texture2D;
+            liveryTextures[i] = clean;
+
+            Material template = donor != null ? donor : (authoredSkin != null ? authoredSkin : bundleSkin);
+            Material mat;
+            if (template != null)
+            {
+                mat = new Material(template) { name = outMatName, hideFlags = HideFlags.DontUnloadUnusedAsset };
+            }
+            else
+            {
+                if (fallbackLit == null) fallbackLit = Shader.Find("Universal Render Pipeline/Lit");
+                mat = new Material(fallbackLit) { name = outMatName, hideFlags = HideFlags.DontUnloadUnusedAsset };
+            }
+
+            Texture tex = clean != null ? clean : baseTex;
+            if (donor != null)
+            {
+                if (tex != null)
+                {
+                    mat.SetTexture(ShaderIds.Basecolor, tex);
+                    mat.SetTexture(ShaderIds.Livery, tex);
+                }
+                if (normalTex != null) mat.SetTexture(ShaderIds.Normal, normalTex);
+                if (metalTex != null) mat.SetTexture(ShaderIds.Metallic, metalTex);
+                if (aoTex != null) mat.SetTexture(ShaderIds.AO, aoTex);
+                if (scars != null) mat.SetTexture(ShaderIds.BasecolorDmg, scars);
+                if (dmgNorm != null) mat.SetTexture(ShaderIds.NormalDmg, dmgNorm);
+                ResetSkinScalars(mat, bumpScale);
+            }
+            else if (tex != null && mat.HasProperty(ShaderIds.BaseMap))
+            {
+                mat.SetTexture(ShaderIds.BaseMap, tex);
+                if (mat.HasProperty(ShaderIds.BaseColor)) mat.SetColor(ShaderIds.BaseColor, Color.white);
+                if (mat.HasProperty(ShaderIds.Color)) mat.SetColor(ShaderIds.Color, Color.white);
+            }
+            liveryMaterials[i] = mat;
+        }
     }
 }
 
@@ -132,7 +368,6 @@ internal static class AirframeInternals
 internal sealed class AirframeSkin : MonoBehaviour
 {
     private const float HolesBelow = 97f;      // the skin shader opens nothing above 96 hp
-    private static readonly int BaseTexture = Shader.PropertyToID("_Basecolor"), Glossiness = Shader.PropertyToID("_Glossiness");
 
     [SerializeField] private Renderer[] skins = Array.Empty<Renderer>();
     [SerializeField] private byte[] slots = Array.Empty<byte>();
@@ -205,9 +440,9 @@ internal sealed class AirframeSkin : MonoBehaviour
     {
         foreach (Material m in painted)
         {
-            m.SetTexture(BaseTexture, paint);
+            m.SetTexture(ShaderIds.Basecolor, paint);
             m.SetTexture(ShaderIds.Livery, paint);
-            m.SetFloat(Glossiness, 0f);
+            m.SetFloat(ShaderIds.Glossiness, 0f);
         }
     }
 
@@ -245,5 +480,78 @@ internal sealed class AirframeSkin : MonoBehaviour
     private void OnDestroy()
     {
         foreach (Material m in owned) Destroy(m);
+    }
+}
+
+internal interface IAirframeLiverySwapper
+{
+    void SyncFromNetworkKey();
+}
+
+internal abstract class AirframeLiverySwapper<TKind> : MonoBehaviour, IAirframeLiverySwapper
+{
+    private Aircraft aircraft;
+    private AirframeSkin[] parts;
+    private LiveryKey lastAppliedKey;
+    private FactionHQ lastAppliedHq;
+    private bool hasApplied;
+
+    internal TKind Current { get; private set; }
+
+    protected virtual TKind InitialKind => default;
+    protected virtual string[] FallbackLiveryNames => null;
+
+    protected abstract TKind ResolveKind(string factionName, string liveryName);
+    protected abstract Texture2D ResolveTexture(TKind kind);
+    protected virtual void OnFallbackPaint(TKind kind) { }
+
+    protected virtual void Awake()
+    {
+        Current = InitialKind;
+        aircraft = GetComponent<Aircraft>();
+        parts = GetComponentsInChildren<AirframeSkin>(true);
+    }
+
+    private void Start() => SyncFromNetworkKey();
+
+    private void Update()
+    {
+        if (aircraft == null) return;
+        if (!hasApplied || !aircraft.NetworkLiveryKey.Equals(lastAppliedKey) || aircraft.NetworkHQ != lastAppliedHq)
+            SyncFromNetworkKey();
+    }
+
+    public void SyncFromNetworkKey()
+    {
+        if (aircraft == null) return;
+        LiveryKey key = aircraft.NetworkLiveryKey;
+        FactionHQ hq = aircraft.NetworkHQ;
+        if (hasApplied && key.Equals(lastAppliedKey) && hq == lastAppliedHq) return;
+
+        string factionName = hq != null && hq.faction != null ? hq.faction.factionName : null;
+        string liveryName = AirframeHookRegistry.ResolveLiveryName(aircraft, key, FallbackLiveryNames);
+        Apply(ResolveKind(factionName, liveryName));
+    }
+
+    internal void Apply(TKind kind)
+    {
+        bool sameKind = hasApplied && EqualityComparer<TKind>.Default.Equals(Current, kind);
+        if (aircraft != null)
+        {
+            lastAppliedKey = aircraft.NetworkLiveryKey;
+            lastAppliedHq = aircraft.NetworkHQ;
+        }
+        hasApplied = true;
+        Current = kind;
+        if (sameKind) return;
+
+        Texture2D tex = ResolveTexture(kind);
+        if (tex != null && parts != null && parts.Length > 0)
+        {
+            for (int i = 0; i < parts.Length; i++)
+                if (parts[i] != null) parts[i].Paint(tex);
+            return;
+        }
+        OnFallbackPaint(kind);
     }
 }

@@ -91,25 +91,63 @@ internal static class SquadKillPatch
 [HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
 internal static class SquadPilotDeathPatch
 {
-    private static void Prefix(Pilot __instance, out Player __state)
+    private static void Prefix(Pilot __instance, ref float pierceDamage, ref float blastDamage,
+        ref float fireDamage, ref float impactDamage, out (Player Player, bool Suppressed) __state)
     {
-        __state = null;
+        __state = default;
+        if (__instance == null) return;
+
+        Player trackedPlayer = null;
         try
         {
-            __state = !MissionProfile.AllowsModule("squad") || __instance == null || __instance.dead || __instance.aircraft == null
+            trackedPlayer = !MissionProfile.AllowsModule("squad") || __instance.dead || __instance.aircraft == null
                 ? null : __instance.aircraft.Player;
         }
         catch (Exception e) { PatchGuard.Report("Squad.PilotDeathPrefix", e); }
+
+        bool primaryLive = __instance.pilotNumber.IsPrimary && !__instance.dead && !__instance.ejected;
+        bool wingAllowed = MissionProfile.AllowsModule("wing");
+
+        try
+        {
+            if (primaryLive && (wingAllowed || MissionProfile.AllowsModule("squad")))
+                WingSurvivalPerks.ProtectPilotDamage(__instance.aircraft, ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage);
+
+            float totalDamage = pierceDamage + blastDamage + fireDamage + impactDamage;
+            if (wingAllowed && primaryLive && __instance.hitPoints - totalDamage < 0f)
+            {
+                WingPilot pilot = WingPilotRoster.Of(__instance.aircraft);
+                if (pilot != null)
+                {
+                    pilot.LossCause = ((pierceDamage > 0f ? "Projectile + " : "") + (blastDamage > 0f ? "Explosion + " : "") +
+                        (fireDamage > 0f ? "Fire + " : "") + (impactDamage > 0f ? "Impact / collision + " : "")).TrimEnd(' ', '+');
+                }
+            }
+        }
+        catch (Exception e) { PatchGuard.Report("Wing.PilotFatalDamage", e); }
+
+        bool suppress = wingAllowed && primaryLive &&
+            __instance.hitPoints - (pierceDamage + blastDamage + fireDamage + impactDamage) < 0f &&
+            GameManager.IsLocalAircraft(__instance.aircraft) && WingTakeover.CanSuppressPlayerLoss();
+        if (suppress) WingTakeoverPatches.EnterLossSuppression();
+        __state = (trackedPlayer, suppress);
     }
 
-    private static void Postfix(Pilot __instance, Player __state)
+    private static void Postfix(Pilot __instance, (Player Player, bool Suppressed) __state)
     {
         try
         {
-            if (MissionProfile.AllowsModule("squad") && GameAccess.IsServer() && __state != null && __instance != null && __instance.dead && SquadRuntime.Active != null)
-                SquadRuntime.Active.RecordPilotDeath(__state, __instance);
+            if (MissionProfile.AllowsModule("squad") && GameAccess.IsServer() && __state.Player != null &&
+                __instance != null && __instance.dead && SquadRuntime.Active != null)
+                SquadRuntime.Active.RecordPilotDeath(__state.Player, __instance);
         }
         catch (Exception e) { PatchGuard.Report("Squad.PilotDeathPostfix", e); }
+    }
+
+    private static Exception Finalizer(Exception __exception, (Player Player, bool Suppressed) __state)
+    {
+        if (__state.Suppressed) WingTakeoverPatches.ExitLossSuppression();
+        return __exception;
     }
 }
 
@@ -379,30 +417,6 @@ internal static class WingKillMessagePatch
     }
 }
 
-[HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
-internal static class WingPilotFatalDamagePatch
-{
-    [HarmonyPrefix]
-    private static void Prefix(Pilot __instance, ref float pierceDamage, ref float blastDamage,
-        ref float fireDamage, ref float impactDamage, ref float ___hitPoints, PilotIndex ___pilotNumber)
-    {
-        try
-        {
-            if (__instance == null) return;
-            if (___pilotNumber.IsPrimary && !__instance.dead && !__instance.ejected &&
-                (MissionProfile.AllowsModule("wing") || MissionProfile.AllowsModule("squad")))
-                WingSurvivalPerks.ProtectPilotDamage(__instance.aircraft, ref pierceDamage, ref blastDamage, ref fireDamage, ref impactDamage);
-            if (!MissionProfile.AllowsModule("wing") || !___pilotNumber.IsPrimary || __instance.dead || __instance.ejected ||
-                ___hitPoints - (pierceDamage + blastDamage + fireDamage + impactDamage) >= 0f) return;
-            WingPilot pilot = WingPilotRoster.Of(__instance.aircraft);
-            if (pilot == null) return;
-            pilot.LossCause = ((pierceDamage > 0f ? "Projectile + " : "") + (blastDamage > 0f ? "Explosion + " : "") +
-                (fireDamage > 0f ? "Fire + " : "") + (impactDamage > 0f ? "Impact / collision + " : "")).TrimEnd(' ', '+');
-        }
-        catch (Exception e) { PatchGuard.Report("Wing.PilotFatalDamage", e); }
-    }
-}
-
 [HarmonyPatch]
 internal static class WingPilotKillerPatch
 {
@@ -441,18 +455,7 @@ internal static class SurvivorCapturePatch
     [HarmonyPostfix] private static void Postfix(PilotDismounted __instance, Unit capturingUnit) { try { WingSquad.OnSurvivorCapture(__instance, capturingUnit); } catch (Exception e) { PatchGuard.Report("Squad.SurvivorCapture", e); } }
 }
 
-[HarmonyPatch(typeof(CombatAI), nameof(CombatAI.ChooseHQTarget))]
-internal static class AceTargetPatch
-{
-    [HarmonyPostfix]
-    private static void Postfix(Unit searcher, List<WeaponStation> stationList, ref CombatAI.TargetSearchResults __result)
-    {
-        try { if (MissionProfile.AllowsModule("squad")) WingSquad.TrySelectTarget(searcher, stationList, ref __result); }
-        catch (Exception e) { PatchGuard.Report("Squad.AceTarget", e); }
-    }
-}
-
-[HarmonyPatch]
+[HarmonyPatch(typeof(GameManager), nameof(GameManager.FinishGame))]
 internal static class WingTakeoverPatches
 {
     [ThreadStatic] private static int playerLossDepth;
@@ -460,20 +463,7 @@ internal static class WingTakeoverPatches
     internal static void EnterLossSuppression() => playerLossDepth++;
     internal static void ExitLossSuppression() => playerLossDepth--;
 
-    [HarmonyPrefix, HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
-    private static void BeforePilotDamage(Pilot __instance, float pierceDamage, float blastDamage,
-        float fireDamage, float impactDamage, float ___hitPoints, PilotIndex ___pilotNumber, out bool __state)
-    {
-        float damage = pierceDamage + blastDamage + fireDamage + impactDamage;
-        __state = MissionProfile.AllowsModule("wing") && ___pilotNumber.IsPrimary && !__instance.dead && !__instance.ejected &&
-                  ___hitPoints - damage < 0f && GameManager.IsLocalAircraft(__instance.aircraft) && WingTakeover.CanSuppressPlayerLoss();
-        if (__state) playerLossDepth++;
-    }
-
-    [HarmonyFinalizer, HarmonyPatch(typeof(Pilot), nameof(Pilot.ApplyDamage))]
-    private static Exception AfterPilotDamage(Exception __exception, bool __state) { if (__state) playerLossDepth--; return __exception; }
-
-    [HarmonyPrefix, HarmonyPatch(typeof(GameManager), nameof(GameManager.FinishGame))]
+    [HarmonyPrefix]
     private static bool BeforeFinishGame(GameResolution resolution)
     { if (!MissionProfile.AllowsModule("wing") || resolution != GameResolution.Defeat || playerLossDepth <= 0) return true; WingTakeover.MarkDefeatSuppressed(); return false; }
 }
@@ -522,6 +512,13 @@ internal static class WingTargetPatch
 
     private static void Postfix(Unit searcher, List<WeaponStation> stationList, ref CombatAI.TargetSearchResults __result)
     {
+        try
+        {
+            if (MissionProfile.AllowsModule("squad"))
+                WingSquad.TrySelectTarget(searcher, stationList, ref __result);
+        }
+        catch (Exception e) { PatchGuard.Report("Squad.AceTarget", e); }
+
         try
         {
             if (!MissionProfile.AllowsModule("wing") || !(searcher is Aircraft a) || stationList == null || WingService.Instance == null) return;

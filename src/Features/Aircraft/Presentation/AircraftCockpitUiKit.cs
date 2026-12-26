@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes;
 
@@ -481,6 +484,546 @@ public static class AircraftCockpitUiKit
             foreach (Hardpoint point in sets[i].hardpoints)
                 if (point != null) point.HardpointIndex = i;
         }
+    }
+
+    internal static float Daylight()
+    {
+        LevelInfo level = LevelInfo.i;
+        if (level == null || level.sun == null) return 1f;
+        return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.06f, 0.22f, -level.sun.transform.forward.y));
+    }
+
+    internal static Transform MotionPivot(Transform visual, Aircraft aircraft, string name, Vector3 pivotOffset, string offsetSuffix = "_Offset")
+    {
+        Transform offset = new GameObject(name + offsetSuffix).transform;
+        offset.SetParent(visual.parent, false);
+        offset.SetPositionAndRotation(visual.position + pivotOffset, aircraft.transform.rotation);
+        Transform motion = new GameObject(name).transform;
+        motion.SetParent(offset, false);
+        visual.SetParent(motion, true);
+        return motion;
+    }
+
+    internal static void BindWarning(Aircraft aircraft, Renderer lamp, int cockpitLayer = -1, string terrainSinkName = null)
+    {
+        if (lamp == null) return;
+        CockpitWarningLights[] warnings = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
+        CockpitWarningLights warning = warnings.Length > 0 ? warnings[0] : lamp.gameObject.AddComponent<CockpitWarningLights>();
+        for (int i = 1; i < warnings.Length; i++)
+            if (warnings[i] != null) Object.DestroyImmediate(warnings[i]);
+        warning.aircraft = aircraft;
+        warning.lightRenderers = new[] { lamp };
+        if (!string.IsNullOrEmpty(terrainSinkName))
+        {
+            var terrainSink = new GameObject(terrainSinkName);
+            if (cockpitLayer >= 0) terrainSink.layer = cockpitLayer;
+            terrainSink.transform.SetParent(lamp.transform, false);
+            MeshRenderer sinkRen = terrainSink.AddComponent<MeshRenderer>();
+            sinkRen.shadowCastingMode = ShadowCastingMode.Off;
+            sinkRen.receiveShadows = false;
+            sinkRen.enabled = false;
+            warning.terrainWarningRenderer = sinkRen;
+        }
+        if (cockpitLayer >= 0) lamp.gameObject.layer = cockpitLayer;
+        lamp.enabled = false;
+    }
+
+    internal static Transform ResolveNode(Dictionary<string, Transform> nodes, string primary, string fallback = null)
+    {
+        if (nodes != null && !string.IsNullOrEmpty(primary) && nodes.TryGetValue(primary, out Transform a) && a != null) return a;
+        if (nodes != null && !string.IsNullOrEmpty(fallback) && nodes.TryGetValue(fallback, out Transform b) && b != null) return b;
+        return null;
+    }
+
+    internal static Renderer FindRenderer(Dictionary<string, Transform> nodes, string key) =>
+        nodes != null && nodes.TryGetValue(key, out Transform tf) && tf != null ? tf.GetComponent<Renderer>() : null;
+
+    internal static void AddRenderer(Dictionary<string, Transform> nodes, string key, List<Renderer> dest)
+    {
+        Renderer r = FindRenderer(nodes, key);
+        if (r != null) dest.Add(r);
+    }
+
+    internal static UnitPart ResolvePart(Dictionary<string, Transform> nodes, string primary, string fallback = null, Aircraft fallbackAircraft = null)
+    {
+        if (nodes != null && !string.IsNullOrEmpty(primary) && nodes.TryGetValue(primary, out Transform p) && p != null)
+        {
+            UnitPart part = p.GetComponentInParent<UnitPart>(true);
+            if (part != null) return part;
+        }
+        if (nodes != null && !string.IsNullOrEmpty(fallback) && nodes.TryGetValue(fallback, out Transform f) && f != null)
+        {
+            UnitPart part = f.GetComponentInParent<UnitPart>(true);
+            if (part != null) return part;
+        }
+        return fallbackAircraft != null ? fallbackAircraft.GetComponent<UnitPart>() : null;
+    }
+
+    internal static void SetLayerRecursive(GameObject root, int layer)
+    {
+        if (root != null) SetLayerRecursive(root.transform, layer);
+    }
+
+    internal static void SetLayerRecursive(Transform root, int layer)
+    {
+        if (root == null) return;
+        root.gameObject.layer = layer;
+        for (int i = 0; i < root.childCount; i++)
+            SetLayerRecursive(root.GetChild(i), layer);
+    }
+
+    internal static Canvas CreateWorldCanvas(string name, Transform host, float widthPx, float heightPx, float worldWidthM, int layer, out RectTransform rt)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas)) { layer = layer };
+        rt = (RectTransform)go.transform;
+        rt.SetParent(host, false);
+        rt.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        rt.sizeDelta = new Vector2(widthPx, heightPx);
+        rt.localScale = Vector3.one * (worldWidthM / widthPx);
+        Canvas canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.pixelPerfect = false;
+        canvas.enabled = false;
+        return canvas;
+    }
+
+    internal static Canvas CreatePanelCanvas(
+        Transform anchor,
+        string name,
+        float canvasW,
+        float canvasH,
+        float standOffM,
+        int layer,
+        int sortingOrder,
+        bool useAverageZ = false,
+        float fallbackPanelH = 0.18f)
+    {
+        if (anchor == null) return null;
+        Quaternion orientation = Quaternion.identity;
+        Vector3 localCenter = Vector3.zero;
+        float panelW = 0.28f;
+        float panelH = fallbackPanelH;
+
+        if (anchor.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null && filter.sharedMesh.isReadable)
+        {
+            Vector3[] normals = filter.sharedMesh.normals;
+            Vector3[] verts = filter.sharedMesh.vertices;
+            if (normals != null && normals.Length > 0 && verts != null && verts.Length > 0)
+            {
+                Vector3 faceNormal;
+                if (useAverageZ)
+                {
+                    faceNormal = normals[0];
+                }
+                else
+                {
+                    faceNormal = Vector3.zero;
+                    for (int i = 0; i < normals.Length; i++)
+                        if (normals[i].z < -0.15f) faceNormal += normals[i];
+                    if (faceNormal.sqrMagnitude < 1e-4f) faceNormal = normals[0];
+                    if (faceNormal.sqrMagnitude < 1e-4f) faceNormal = Vector3.back;
+                    faceNormal.Normalize();
+                }
+                orientation = Quaternion.LookRotation(-faceNormal, Vector3.up);
+                Quaternion inv = Quaternion.Inverse(orientation);
+                Vector3 first = inv * verts[0];
+                float minX = first.x, maxX = first.x, minY = first.y, maxY = first.y, minZ = first.z, sumZ = 0f;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    Vector3 p = inv * verts[i];
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.y > maxY) maxY = p.y;
+                    if (p.z < minZ) minZ = p.z;
+                    sumZ += p.z;
+                }
+                float refZ = useAverageZ ? (sumZ / verts.Length) : minZ;
+                localCenter = orientation * new Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, refZ - standOffM);
+                panelW = Mathf.Max(0.06f, maxX - minX);
+                panelH = Mathf.Max(0.06f, maxY - minY);
+            }
+        }
+        else
+        {
+            localCenter = orientation * (Vector3.back * standOffM);
+        }
+
+        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas)) { layer = layer };
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(anchor, false);
+        rt.SetLocalPositionAndRotation(localCenter, orientation);
+        rt.sizeDelta = new Vector2(canvasW, canvasH);
+        rt.localScale = new Vector3(panelW / canvasW, panelH / canvasH, 1f);
+
+        Canvas canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.pixelPerfect = false;
+        canvas.sortingOrder = sortingOrder;
+        return canvas;
+    }
+
+    internal static Transform CreatePanelHost(
+        string name,
+        Transform panel,
+        Transform aircraftRoot,
+        int layer,
+        float normalOffset,
+        Transform parallel = null,
+        bool useUvUp = false)
+    {
+        var host = new GameObject(name) { layer = layer };
+        host.transform.SetParent(panel, false);
+        MeshFilter mf = panel.GetComponent<MeshFilter>();
+        Mesh mesh = mf != null ? mf.sharedMesh : null;
+        Vector3[] normals = mesh != null && mesh.isReadable ? mesh.normals : null;
+        Vector3 dirToPilot = normals != null && normals.Length > 0
+            ? panel.TransformDirection(normals[0])
+            : (parallel != null ? -parallel.forward : -panel.forward);
+        if (Vector3.Dot(dirToPilot, aircraftRoot.forward) > 0f) dirToPilot = -dirToPilot;
+        Vector3 up = useUvUp ? ResolveGlassUvUp(panel, mesh, aircraftRoot.up) : aircraftRoot.up;
+        host.transform.rotation = Quaternion.LookRotation(-dirToPilot, up);
+        Vector3 center = mesh != null ? panel.TransformPoint(mesh.bounds.center) : panel.position;
+        host.transform.position = center + dirToPilot.normalized * normalOffset;
+        return host.transform;
+    }
+
+    internal static Transform CreateAngledPanelHost(
+        string name,
+        Transform panel,
+        Transform aircraftRoot,
+        float yawDeg,
+        float tiltDeg,
+        float normalOffset,
+        int layer)
+    {
+        if (!panel.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null) return null;
+        float yaw = yawDeg * Mathf.Deg2Rad;
+        float tilt = tiltDeg * Mathf.Deg2Rad;
+        float ct = Mathf.Cos(tilt), st = Mathf.Sin(tilt);
+        float cy = Mathf.Cos(yaw), sy = Mathf.Sin(yaw);
+
+        Vector3 dirToPilot = aircraftRoot.TransformDirection(new Vector3(sy * ct, st, -cy * ct)).normalized;
+        Vector3 panelUp = aircraftRoot.TransformDirection(new Vector3(-sy * st, ct, cy * st)).normalized;
+
+        var host = new GameObject(name) { layer = layer };
+        host.transform.SetParent(panel, false);
+        host.transform.position = panel.TransformPoint(mf.sharedMesh.bounds.center) + dirToPilot * normalOffset;
+        host.transform.rotation = Quaternion.LookRotation(-dirToPilot, panelUp);
+        return host.transform;
+    }
+
+    private static Vector3 ResolveGlassUvUp(Transform panel, Mesh mesh, Vector3 fallback)
+    {
+        if (mesh == null || !mesh.isReadable) return fallback;
+        Vector3[] v = mesh.vertices;
+        Vector2[] uv = mesh.uv;
+        if (v.Length == 0 || uv.Length != v.Length) return fallback;
+        Vector3 top = Vector3.zero, bottom = Vector3.zero;
+        float wt = 0f, wb = 0f;
+        for (int i = 0; i < v.Length; i++)
+        {
+            top += v[i] * uv[i].y;
+            bottom += v[i] * (1f - uv[i].y);
+            wt += uv[i].y;
+            wb += 1f - uv[i].y;
+        }
+        if (wt < 1e-4f || wb < 1e-4f) return fallback;
+        Vector3 up = panel.TransformDirection(top / wt - bottom / wb);
+        return up.sqrMagnitude > 1e-10f ? up : fallback;
+    }
+
+    internal static Image MakePill(
+        RectTransform parent,
+        string name,
+        float x,
+        float y,
+        float w,
+        float h,
+        Color fill,
+        out TextMeshProUGUI label,
+        string text,
+        Color textColor,
+        float textPad = 0f)
+    {
+        Image bg = AvLay.Solid(parent, name, fill);
+        AvLay.Place(bg.rectTransform, x, y, w, h);
+        label = MakeLabel(bg.rectTransform, "Text", AvTextRole.DataStrong, text, textColor, TextAlignmentOptions.Center);
+        AvText.Fit(label, false);
+        if (textPad > 0f) AvLay.Fill(label.rectTransform, textPad);
+        else AvLay.Fill(label.rectTransform);
+        return bg;
+    }
+
+    internal static TextMeshProUGUI MakeStatCell(
+        RectTransform parent,
+        string name,
+        float x,
+        float y,
+        float w,
+        float h,
+        string title,
+        string initial,
+        Color fill,
+        Color stroke,
+        Color dimColor,
+        Color inkColor,
+        float padX = 8f,
+        bool stretchValue = false)
+    {
+        AvFrame cell = AvFrame.Add(parent, name, default);
+        cell.TacticalCut = 4f;
+        cell.Stroke = 1f;
+        cell.Paint(fill, stroke);
+        AvLay.Place(cell.rectTransform, x, y, w, h);
+
+        TextMeshProUGUI hdr = MakeLabel(cell.rectTransform, "Hdr", AvTextRole.Micro, title, dimColor);
+        AvText.Fit(hdr, false);
+        AvLay.Place(hdr.rectTransform, padX, 4f, w - padX * 2f, 15f);
+
+        TextMeshProUGUI val = MakeLabel(cell.rectTransform, "Val", AvTextRole.DataStrong, initial, inkColor);
+        AvText.Fit(val, false);
+        if (stretchValue)
+            AvLay.Place(val.rectTransform, padX, 20f, w - padX * 2f, Mathf.Max(18f, h - 24f));
+        else
+            AvLay.Place(val.rectTransform, padX, h - 22f, w - padX * 2f, 18f);
+        return val;
+    }
+
+    internal static void BindGearLampsFromMounts(
+        Dictionary<string, Transform> nodes,
+        out LandingGear[] legs,
+        out Renderer[] gearLamps)
+    {
+        legs = new LandingGear[3];
+        gearLamps = new Renderer[3];
+        BindSingle(nodes, 0, "LG_Front_Mount", "Cockpit_GearLock_F", legs, gearLamps);
+        BindSingle(nodes, 1, "LG_Main_Mount_L", "Cockpit_GearLock_L", legs, gearLamps);
+        BindSingle(nodes, 2, "LG_Main_Mount_R", "Cockpit_GearLock_R", legs, gearLamps);
+    }
+
+    private static void BindSingle(
+        Dictionary<string, Transform> nodes,
+        int index,
+        string mountKey,
+        string lampKey,
+        LandingGear[] legs,
+        Renderer[] gearLamps)
+    {
+        if (nodes == null) return;
+        if (!string.IsNullOrEmpty(mountKey) && nodes.TryGetValue(mountKey, out Transform mount) && mount != null)
+            legs[index] = mount.GetComponentInChildren<LandingGear>(true);
+        if (!nodes.TryGetValue(lampKey, out Transform lamp) || lamp == null) return;
+        gearLamps[index] = lamp.GetComponent<Renderer>();
+        if (gearLamps[index] != null) gearLamps[index].forceRenderingOff = true;
+    }
+
+    internal static void UpdateGearLockLamps(
+        Aircraft aircraft,
+        bool powered,
+        LandingGear[] legs,
+        Renderer[] gearLamps,
+        bool bootLedOverride = false,
+        int bootLedLit = 0,
+        float bootLedWave = 0f)
+    {
+        if (aircraft == null || gearLamps == null) return;
+        if (bootLedOverride)
+        {
+            int activeWave = Mathf.FloorToInt(Mathf.Repeat(bootLedWave, 1f) * 3f);
+            for (int i = 0; i < gearLamps.Length; i++)
+            {
+                Renderer lamp = gearLamps[i];
+                if (lamp == null) continue;
+                bool lit = powered && (i < bootLedLit || i == activeWave);
+                if (lamp.forceRenderingOff == lit) lamp.forceRenderingOff = !lit;
+            }
+            return;
+        }
+
+        bool down = powered && aircraft.gearState == LandingGear.GearState.LockedExtended;
+        for (int i = 0; i < gearLamps.Length; i++)
+        {
+            Renderer lamp = gearLamps[i];
+            if (lamp == null) continue;
+            LandingGear leg = legs != null && i < legs.Length ? legs[i] : null;
+            bool lit = down && leg != null && leg.isActiveAndEnabled && leg.foldAmount <= 0.01f;
+            if (lamp.forceRenderingOff == lit) lamp.forceRenderingOff = !lit;
+        }
+    }
+
+    internal static StatusDisplay RefitMapAndStatusDisplay(
+        Aircraft aircraft,
+        AircraftParameters parameters,
+        Sprite mapIcon,
+        Sprite diagram,
+        string statusPrefabName,
+        bool setFriendlyHostile = false)
+    {
+        if (aircraft == null) return null;
+        UnitDefinition def = ((Unit)aircraft).definition;
+        if (mapIcon != null && def != null)
+        {
+            if (setFriendlyHostile)
+            {
+                def.friendlyIcon = mapIcon;
+                def.hostileIcon = mapIcon;
+            }
+            def.mapIcon = mapIcon;
+            def.mapOrient = true;
+        }
+        if (parameters == null || parameters.StatusDisplay == null || parameters.StatusDisplay.name == statusPrefabName)
+            return null;
+
+        GameObject prefab = Object.Instantiate(parameters.StatusDisplay, aircraft.transform.parent);
+        prefab.name = statusPrefabName;
+        StatusDisplay status = prefab.GetComponent<StatusDisplay>();
+        if (status != null)
+        {
+            Image background = status.aircraftBackground;
+            if (background != null && diagram != null)
+            {
+                background.sprite = diagram;
+                background.type = Image.Type.Simple;
+                background.preserveAspect = true;
+                background.raycastTarget = false;
+                background.color = Color.white;
+            }
+            List<PartStatusDisplay> oldParts = status.statusDisplays;
+            if (oldParts != null)
+            {
+                var seen = new HashSet<Image>();
+                for (int i = 0; i < oldParts.Count; i++)
+                {
+                    Image img = oldParts[i] != null ? oldParts[i].partImage : null;
+                    if (img == null || img == background || !seen.Add(img)) continue;
+                    Object.DestroyImmediate(img.gameObject);
+                }
+                status.statusDisplays = new List<PartStatusDisplay>();
+            }
+        }
+        parameters.StatusDisplay = prefab;
+        return status;
+    }
+
+    internal static void RefitPylonPositions(
+        PylonIndicator indicator,
+        Image profile,
+        int count,
+        Vector2[] positions,
+        Vector2 markerSize,
+        Vector2 overflowPos,
+        string markerNamePrefix,
+        bool moveTexts = false,
+        bool capToDonorCount = false)
+    {
+        if (indicator == null || indicator.pylonElementSets == null) return;
+        PylonIndicator.PylonElementSet[] oldSets = indicator.pylonElementSets;
+        int targetCount = capToDonorCount ? Mathf.Min(count, oldSets.Length) : count;
+        if (targetCount < 0) targetCount = 0;
+
+        Image markerStyle = null;
+        for (int i = oldSets.Length - 1; i >= 0; i--)
+        {
+            if (oldSets[i] != null && oldSets[i].pylonImages != null && oldSets[i].pylonImages.Length > 0 && oldSets[i].pylonImages[0] != null)
+            {
+                markerStyle = oldSets[i].pylonImages[0];
+                break;
+            }
+        }
+
+        var kept = new PylonIndicator.PylonElementSet[targetCount];
+        for (int i = 0; i < targetCount; i++)
+        {
+            Vector2 pos = positions != null && i < positions.Length ? positions[i] : overflowPos;
+            PylonIndicator.PylonElementSet set = i < oldSets.Length && oldSets[i] != null && oldSets[i].pylonImages != null && oldSets[i].pylonImages.Length > 0
+                ? oldSets[i]
+                : NewStationMarker(profile, markerStyle, markerNamePrefix + (i + 1));
+            if (set.pylonTexts == null) set.pylonTexts = Array.Empty<TextMeshProUGUI>();
+            kept[i] = set;
+
+            Image[] imgs = set.pylonImages;
+            if (imgs != null)
+            {
+                for (int m = 0; m < imgs.Length; m++)
+                {
+                    if (imgs[m] == null) continue;
+                    imgs[m].rectTransform.anchoredPosition = pos;
+                    imgs[m].rectTransform.sizeDelta = markerSize;
+                }
+            }
+            if (moveTexts && set.pylonTexts != null)
+            {
+                for (int m = 0; m < set.pylonTexts.Length; m++)
+                    if (set.pylonTexts[m] != null) set.pylonTexts[m].rectTransform.anchoredPosition = pos;
+            }
+        }
+        for (int i = targetCount; i < oldSets.Length; i++)
+        {
+            if (oldSets[i] == null) continue;
+            Image[] imgs = oldSets[i].pylonImages;
+            if (imgs != null)
+                for (int m = 0; m < imgs.Length; m++)
+                    if (imgs[m] != null) imgs[m].gameObject.SetActive(false);
+            TextMeshProUGUI[] txts = oldSets[i].pylonTexts;
+            if (txts != null)
+                for (int m = 0; m < txts.Length; m++)
+                    if (txts[m] != null) txts[m].gameObject.SetActive(false);
+        }
+        indicator.pylonElementSets = kept;
+    }
+}
+
+internal sealed class WindowlessCockpitNightLights : MonoBehaviour
+{
+    [SerializeField] private Aircraft aircraft;
+    [SerializeField] private UnitPart cockpitPart;
+    [SerializeField] private Light[] lights;
+    [SerializeField] private Renderer visiblePanel;
+
+    internal void Bind(Aircraft ac, UnitPart part, Renderer panel, Light[] floodLights)
+    {
+        aircraft = ac;
+        cockpitPart = part;
+        visiblePanel = panel;
+        lights = floodLights;
+        Apply(false);
+    }
+
+    private void LateUpdate()
+    {
+        if (aircraft == null || lights == null || lights.Length == 0) return;
+        bool insideVisible = visiblePanel != null && visiblePanel.enabled && visiblePanel.gameObject.activeInHierarchy;
+        bool powered = !aircraft.disabled && aircraft.Ignition && cockpitPart != null && !cockpitPart.IsDetached();
+        Apply(insideVisible && powered);
+    }
+
+    private void Apply(bool on)
+    {
+        float target = on ? Mathf.Lerp(0.20f, 0.62f, AircraftCockpitUiKit.Daylight()) : 0f;
+        for (int i = 0; i < lights.Length; i++)
+        {
+            Light light = lights[i];
+            if (light == null) continue;
+            if (on && Mathf.Abs(light.intensity - target) > 0.002f) light.intensity = target;
+            if (light.enabled != on) light.enabled = on;
+        }
+    }
+}
+
+internal abstract class AirframeTacticalVectorBase : MonoBehaviour
+{
+    [SerializeField] protected TextMeshProUGUI label;
+    private string caption;
+
+    internal abstract void Bind(Aircraft aircraft);
+    protected abstract bool TryBuildCaption(ref string cachedCaption);
+
+    internal void RefreshCaption()
+    {
+        if (label == null || !label.isActiveAndEnabled) return;
+        if (!TryBuildCaption(ref caption)) return;
+        if (label.text != caption) label.text = caption;
     }
 }
 

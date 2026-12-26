@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Mirage;
 using NuclearOption.Networking;
 using NuclearOption.SavedMission;
@@ -10,7 +9,6 @@ namespace BoscaliSummer.Features.Mission.Runtime;
 
 internal static class MissionUnitOps
 {
-    private static FieldInfo SceneIdField => GameRefs.MirageRefs.NetworkIdentitySceneId;
     private static readonly HashSet<ulong> knownSceneIds = new HashSet<ulong>();
     private static readonly System.Random sceneIdRandom = new System.Random();
     private static readonly byte[] sceneIdBytes = new byte[8];
@@ -23,11 +21,14 @@ internal static class MissionUnitOps
         {
             knownSceneHandle = handle;
             knownSceneIds.Clear();
-            FieldInfo sceneIdField = SceneIdField;
-            if (sceneIdField != null)
+            var sceneIdRef = GameRefs.MirageRefs.NetworkIdentitySceneIdRef;
+            if (sceneIdRef != null)
             {
                 foreach (NetworkIdentity existing in Resources.FindObjectsOfTypeAll<NetworkIdentity>())
-                    knownSceneIds.Add((ulong)sceneIdField.GetValue(existing));
+                {
+                    if (existing != null)
+                        knownSceneIds.Add(sceneIdRef(existing));
+                }
             }
         }
         ulong id;
@@ -42,9 +43,9 @@ internal static class MissionUnitOps
 
     internal static void AssignSceneId(NetworkIdentity identity)
     {
-        FieldInfo sceneIdField = SceneIdField;
-        if (identity != null && sceneIdField != null)
-            sceneIdField.SetValue(identity, FreshSceneId());
+        var sceneIdRef = GameRefs.MirageRefs.NetworkIdentitySceneIdRef;
+        if (identity != null && sceneIdRef != null)
+            sceneIdRef(identity) = FreshSceneId();
     }
 
     internal static void DefaultLoadout(AircraftDefinition definition, out Loadout loadout, out float fuel)

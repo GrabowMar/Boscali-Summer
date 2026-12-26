@@ -9,12 +9,12 @@ using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command;
 
-internal sealed class CommandModule : FeatureModule
+internal sealed class CommandModule : BoscaliExtension
 {
     private static readonly ModuleMetadata[] Subs =
     {
-        new ModuleMetadata("command", "Avionics and tactical map"),
-        new ModuleMetadata("strategic-command", "Strategic command", "command"),
+        Subsystem("command", "Avionics and tactical map"),
+        Subsystem("strategic-command", "Strategic command", "command"),
     };
 
     private static readonly Type[] Patches =
@@ -52,12 +52,13 @@ internal sealed class CommandModule : FeatureModule
     public override ModuleMetadata[] SubSystems => Subs;
     public override Type[] PatchTypes => Patches;
 
-    public override bool IsAvailable(SettingsRegistry settings)
+    protected override void ConfigureSettings(SettingsRegistry settings)
     {
-        if (settings == null) return true;
-        enabled ??= CommandSettings.BindEnabled(settings.Section("Command"));
-        return enabled.Value;
+        enabled = CommandSettings.BindEnabled(settings.Section("Command"));
     }
+
+    protected override bool IsEnabled(SettingsRegistry settings) =>
+        enabled == null || enabled.Value;
 
     public override void Install(ModuleContext ctx)
     {
@@ -67,22 +68,33 @@ internal sealed class CommandModule : FeatureModule
         var settings = new CommandSettings(ctx, enabled);
         CommandSettings.Bind(ctx, settings);
 
-        AvConsole.KeyName = code => MfdRailCatalog.For(code).Name;
-        AvConsole.PressKey = code => MfdRail.Open(code) || (DynamicMap.mapMaximized && MfdPages.Open(code));
+        ctx.BindState(
+            () =>
+            {
+                AvConsole.KeyName = code => MfdRailCatalog.For(code).Name;
+                AvConsole.PressKey = code => MfdRail.Open(code) || (DynamicMap.mapMaximized && MfdPages.Open(code));
+                TargetPresetRuntime.Configure(settings);
+                MfdMapDeck.Configure(settings);
+            },
+            () =>
+            {
+                MfdMapDeck.Configure(null);
+                TargetPresetRuntime.Configure(null);
+                AvConsole.KeyName = null;
+                AvConsole.PressKey = null;
+            });
 
-        TargetPresetRuntime.Configure(settings);
-        ctx.AddSceneService<TargetPresetHotkeys>(49).Configure(settings);
+        ctx.AddRunner(new TargetPresetHotkeys(settings), TickMask.Frame, NetRole.Any, "command", resetOrder: 49);
         ctx.AddRadialPage(new TargetPresetRadialPage());
-        MfdMapDeck.Configure(settings);
 
         ComMapOverlay overlay = ctx.AddSceneService<ComMapOverlay>(53);
         overlay.Configure(settings);
 
-        ThreatMapOverlay threats = ctx.AddSceneService<ThreatMapOverlay>(54);
-        threats.Configure(settings);
+        ThreatMapOverlay threats = ctx.AddRunner(new ThreatMapOverlay(settings), TickMask.Late, NetRole.Any, "command", resetOrder: 54);
+        ctx.BindState(threats.Bind, threats.Unbind);
 
-        RoadMapOverlay roads = ctx.AddSceneService<RoadMapOverlay>(54);
-        roads.Configure(settings);
+        RoadMapOverlay roads = ctx.AddRunner(new RoadMapOverlay(settings), TickMask.None, NetRole.Any, "command", resetOrder: 54);
+        ctx.BindState(roads.Bind, roads.Unbind);
 
         LogisticsMapOverlay logistics = ctx.AddSceneService<LogisticsMapOverlay>(55);
         logistics.Configure(settings);
@@ -94,22 +106,36 @@ internal sealed class CommandModule : FeatureModule
         ctx.AddSceneService<TerrainGhostOverlay>(61).Configure(settings);
         MapHoldKey quickMap = ctx.AddSceneService<MapHoldKey>(62);
         quickMap.Configure(settings);
-        MapTool.ReadsQuickMapKeys = quickMap.HandlesKeys;
-        ctx.OnTeardown(() => MapTool.ReadsQuickMapKeys = null);
+        ctx.BindState(
+            () => MapTool.ReadsQuickMapKeys = quickMap.HandlesKeys,
+            () => MapTool.ReadsQuickMapKeys = null);
 
         ctx.AddMfdPage(new StrMfdPanel(settings));
 
-        CommandOverlayState.MapProjection.Bind(
-            () => MfdTerrainRelief.IsDrawing,
-            () => MfdTerrainRelief.ViewRevision,
-            MfdMapProjection.Instance.TryProject,
-            (x, z) => MapFocus.To(x, z, true),
-            MfdMapProjection.Instance.TryGetIsLand);
-        CommandOverlayState.TacticalLog.Bind(
-            TacticalLog.Radio,
-            () => TacticalLog.Entries);
-        CommandOverlayState.GetTerrainGhost = () => settings.TerrainGhost.Value;
-        CommandOverlayState.SetTerrainGhost = v => settings.TerrainGhost.Value = v;
+        ctx.BindState(
+            () => CommandOverlayState.MapProjection.Bind(
+                () => MfdTerrainRelief.IsDrawing,
+                () => MfdTerrainRelief.ViewRevision,
+                MfdMapProjection.Instance.TryProject,
+                (x, z) => MapFocus.To(x, z, true),
+                MfdMapProjection.Instance.TryGetIsLand),
+            CommandOverlayState.MapProjection.Unbind);
+        ctx.BindState(
+            () => CommandOverlayState.TacticalLog.Bind(
+                TacticalLog.Radio,
+                () => TacticalLog.Entries),
+            CommandOverlayState.TacticalLog.Unbind);
+        ctx.BindState(
+            () =>
+            {
+                CommandOverlayState.GetTerrainGhost = () => settings.TerrainGhost.Value;
+                CommandOverlayState.SetTerrainGhost = v => settings.TerrainGhost.Value = v;
+            },
+            () =>
+            {
+                CommandOverlayState.GetTerrainGhost = null;
+                CommandOverlayState.SetTerrainGhost = null;
+            });
 
         Action onAppearance = () => MfdMapDeck.ApplyAppearance(settings);
         Action onLayout = MfdRailPatch.Reconcile;
@@ -117,35 +143,32 @@ internal sealed class CommandModule : FeatureModule
         Action onGrid = overlay.SyncSettings;
         Action<string> onPolitics = headline => TacticalLog.Add(TacticalLogEntry.News, headline);
 
-        CommandOverlayState.AppearanceChanged += onAppearance;
-        SupportMapMode.TabChanged += SatelliteOverlay.PanelOpsFocus;
-        SupportMapMode.SatelliteImage = () => MfdTerrainRelief.SatelliteImage;
-        CommandOverlayState.LayoutChanged += onLayout;
-        CommandOverlayState.TickerChanged += onTicker;
-        CommandOverlayState.GridOverlayChanged += onGrid;
-        PoliticsWire.Posted += onPolitics;
-
-        ctx.OnTeardown(() =>
-        {
-            CommandOverlayState.AppearanceChanged -= onAppearance;
-            SupportMapMode.TabChanged -= SatelliteOverlay.PanelOpsFocus;
-            SupportMapMode.SatelliteImage = null;
-            CommandOverlayState.LayoutChanged -= onLayout;
-            CommandOverlayState.TickerChanged -= onTicker;
-            CommandOverlayState.GridOverlayChanged -= onGrid;
-            PoliticsWire.Posted -= onPolitics;
-            CommandOverlayState.GetTerrainGhost = null;
-            CommandOverlayState.SetTerrainGhost = null;
-            CommandOverlayState.MapProjection.Unbind();
-            CommandOverlayState.TacticalLog.Unbind();
-            AvConsole.KeyName = null;
-            AvConsole.PressKey = null;
-            MapSymbology.Reset();
-            TacticalLog.Reset();
-            MapControlRects.ClearDragProbes();
-            MfdReliefUnitIconPatch.FlushClustered();
-            StrMapToolbar.Reset();
-            StrMapHitLayer.Reset();
-        });
+        ctx.BindState(
+            () =>
+            {
+                CommandOverlayState.AppearanceChanged += onAppearance;
+                SupportMapMode.TabChanged += SatelliteOverlay.PanelOpsFocus;
+                SupportMapMode.SatelliteImage = () => MfdTerrainRelief.SatelliteImage;
+                CommandOverlayState.LayoutChanged += onLayout;
+                CommandOverlayState.TickerChanged += onTicker;
+                CommandOverlayState.GridOverlayChanged += onGrid;
+                PoliticsWire.Posted += onPolitics;
+            },
+            () =>
+            {
+                CommandOverlayState.AppearanceChanged -= onAppearance;
+                SupportMapMode.TabChanged -= SatelliteOverlay.PanelOpsFocus;
+                SupportMapMode.SatelliteImage = null;
+                CommandOverlayState.LayoutChanged -= onLayout;
+                CommandOverlayState.TickerChanged -= onTicker;
+                CommandOverlayState.GridOverlayChanged -= onGrid;
+                PoliticsWire.Posted -= onPolitics;
+                MapSymbology.Reset();
+                TacticalLog.Reset();
+                MapControlRects.ClearDragProbes();
+                MfdReliefUnitIconPatch.FlushClustered();
+                StrMapToolbar.Reset();
+                StrMapHitLayer.Reset();
+            });
     }
 }

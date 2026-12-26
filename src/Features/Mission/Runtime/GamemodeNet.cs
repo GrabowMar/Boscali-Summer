@@ -99,6 +99,22 @@ internal sealed class GamemodeNet
         lateJoin.Add(new LateJoinPeer { Peer = peer, NextAt = now + 1f, Left = 2 });
     }
 
+    internal void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer != null)
+        {
+            for (int i = lateJoin.Count - 1; i >= 0; i--)
+                if (ReferenceEquals(lateJoin[i].Peer, peer)) lateJoin.RemoveAt(i);
+            replies.Remove(NetChannels.PeerKey(peer));
+            if (peer.TryGetPlayer<Player>(out Player player) && player != null)
+            {
+                ulong id = PlayerIdentity.Of(player);
+                if (id != PlayerIdentity.None) replies.Remove(id);
+            }
+        }
+        replies.Prune(Time.unscaledTime);
+    }
+
     public void Tick(float now)
     {
         if (runtime == null) return;

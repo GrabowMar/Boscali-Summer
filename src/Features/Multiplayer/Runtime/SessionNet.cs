@@ -60,6 +60,7 @@ internal sealed class SessionNet : MonoBehaviour
     // Transport authentication also succeeds for vanilla clients. Only a compatible
     // SessionHello enrolls a player in host settings broadcasts.
     private readonly Dictionary<INetworkPlayer, float> peers = new Dictionary<INetworkPlayer, float>();
+    private readonly Dictionary<INetworkPlayer, ulong> peerKeys = new Dictionary<INetworkPlayer, ulong>();
     private readonly SenderThrottle helloThrottle = new SenderThrottle(MaximumPeers);
     private readonly Dictionary<INetworkPlayer, string> peerMaps = new Dictionary<INetworkPlayer, string>();
     private readonly Dictionary<INetworkPlayer, string> peerVersions = new Dictionary<INetworkPlayer, string>();
@@ -98,11 +99,17 @@ internal sealed class SessionNet : MonoBehaviour
 
     public void Configure(SettingsRegistry settingsRegistry, NetHub netHub, ManualLogSource log)
     {
+        if (net != null) net.PeerDisconnected -= OnPeerDisconnected;
+        if (registry != null && registry.File != null)
+            registry.File.SettingChanged -= OnSettingChanged;
+        MissionProfile.Changed -= OnProfileChanged;
+
         registry = settingsRegistry;
         net = netHub;
         logger = log;
         readLocal = ReadLocal;
         writeLocal = WriteLocal;
+        if (net != null) net.PeerDisconnected += OnPeerDisconnected;
         if (registry != null && registry.File != null)
             registry.File.SettingChanged += OnSettingChanged;
         MissionProfile.Changed += OnProfileChanged;
@@ -261,9 +268,17 @@ internal sealed class SessionNet : MonoBehaviour
         leaving.Clear();
     }
 
+    internal void OnPeerDisconnected(INetworkPlayer player) => RemovePeer(player);
+
     private void RemovePeer(INetworkPlayer player)
     {
         if (player == null) return;
+        if (peerKeys.TryGetValue(player, out ulong key))
+        {
+            peerKeys.Remove(player);
+            helloThrottle.Remove(key);
+        }
+        helloThrottle.Remove(PeerKey(player));
         peers.Remove(player);
         peerMaps.Remove(player);
         peerVersions.Remove(player);
@@ -289,6 +304,7 @@ internal sealed class SessionNet : MonoBehaviour
     private void ClearServerState()
     {
         peers.Clear();
+        peerKeys.Clear();
         helloThrottle.Clear();
         peerMaps.Clear();
         peerVersions.Clear();
@@ -346,9 +362,11 @@ internal sealed class SessionNet : MonoBehaviour
         if (index == players.Count) return;
 
         float now = Time.unscaledTime;
-        if (!helloThrottle.Allow(PeerKey(sender), now, HelloSpacing)) return;
+        ulong peerKey = PeerKey(sender);
+        if (!helloThrottle.Allow(peerKey, now, HelloSpacing)) return;
         if (!peers.ContainsKey(sender) && peers.Count >= MaximumPeers) EvictOldestPeer();
         peers[sender] = now;
+        peerKeys[sender] = peerKey;
         if (net != null) net.MarkModded(sender);
 
         if (!string.Equals(hello.Version, Plugin.PluginVersion, StringComparison.Ordinal))
@@ -665,8 +683,9 @@ internal sealed class SessionNet : MonoBehaviour
     {
         EndSession("unloading");
         TrackClient(null);
+        if (net != null) net.PeerDisconnected -= OnPeerDisconnected;
         MissionProfile.Changed -= OnProfileChanged;
-        if (registry?.File != null) registry.File.SettingChanged -= OnSettingChanged;
+        if (registry != null && registry.File != null) registry.File.SettingChanged -= OnSettingChanged;
         ClearServerState();
     }
 
@@ -698,7 +717,7 @@ internal sealed class SessionNet : MonoBehaviour
         w.WriteString(NetText.Clip(v.Map ?? "", MaximumMapsLength));
         w.WriteByte(v.Flags);
         w.WriteString(NetText.Clip(v.DisabledBattlefield ?? "", MaximumDisabledLength));
-        int count = v.Keys == null || v.Values == null ? 0 : Math.Min(v.Keys.Length, v.Values.Length);
+        int count = v.Keys == null || v.Values == null ? 0 : System.Math.Min(v.Keys.Length, v.Values.Length);
         if (count > HostValueChunks.MaximumEntries) count = HostValueChunks.MaximumEntries;
         w.WriteByte((byte)count);
         for (int i = 0; i < count; i++)

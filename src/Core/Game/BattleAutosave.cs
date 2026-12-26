@@ -6,7 +6,7 @@ namespace BoscaliSummer.Core.Game
 {
     /// <summary>Saves the running battle every few minutes of game time (a paused game does not count), so a crash or a bad
     /// decision costs minutes and not the war. Each mission keeps its newest few autosaves.</summary>
-    internal sealed class BattleAutosave : MonoBehaviour
+    internal sealed class BattleAutosave : BoscaliSummer.Core.Lifecycle.ITickRunner
     {
         private const int Keep = 6;
 
@@ -17,7 +17,7 @@ namespace BoscaliSummer.Core.Game
 
         internal void Configure(ConfigEntry<int> every) => minutes = every;
 
-        private void Update()
+        public void Tick(float dt)
         {
             int every = minutes?.Value ?? 0;
             // A decided battle is not saved: flying on after victory or defeat would push the useful autosaves out.
@@ -35,7 +35,8 @@ namespace BoscaliSummer.Core.Game
             if (Time.time < due || (!Quiet() && Time.time < due + every * 30f)) return;
             due = Time.time + every * 60f;
             bool saved = BattleSaves.Autosave(Keep, out string message);
-            if (SceneSingleton<GameplayUI>.i != null) SceneSingleton<GameplayUI>.i.GameMessage(saved ? "Battle autosaved" : message);
+            GameplayUI ui = SceneSingleton<GameplayUI>.i;
+            if (ui != null) ui.GameMessage(saved ? "Battle autosaved" : message);
         }
 
         // A save stops the game for a moment, so it waits for one where that does not show.

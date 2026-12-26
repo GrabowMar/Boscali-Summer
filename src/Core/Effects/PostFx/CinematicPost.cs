@@ -231,7 +231,7 @@ internal sealed class CinematicPost
     }
 
     private static float SmoothStep(float edge0, float edge1, float x) =>
-        Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(edge0, edge1, x));
+        BoscaliSummer.Core.Math.Scalar.SmoothStep(edge0, edge1, x);
 
     internal static float Exposure()
     {

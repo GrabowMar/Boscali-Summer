@@ -4,33 +4,37 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
-internal sealed class RadGhostWatcher : MonoBehaviour, ISceneService
+internal sealed class RadGhostWatcher : ISceneService
 {
-    public static Func<IEnumerable<GameObject>> ExtraTargets;
+    public static Func<GameObject[]> ExtraTargets;
 
     private List<RadGhostLook.Handle> worn = new List<RadGhostLook.Handle>(), kept = new List<RadGhostLook.Handle>();
-    private float next;
 
     public void ResetForScene()
     {
-        RemoveAll();
+        ClearWorn();
         HellPortal.CloseAll();
         HellArmy.Clear();
     }
 
-    private void Update()
+    internal void Poll()
     {
-        if (Time.unscaledTime < next) return;
-        next = Time.unscaledTime + 0.25f;
-
         kept.Clear();
-        IEnumerable<GameObject> extra = ExtraTargets?.Invoke();
+        GameObject[] extra = ExtraTargets != null ? ExtraTargets() : null;
         if (extra != null)
-            foreach (GameObject go in extra)
+        {
+            for (int i = 0; i < extra.Length; i++)
+            {
+                GameObject go = extra[i];
                 if (go != null) Wear(go, RadGhostLook.Profile.Aircraft);
+            }
+        }
 
-        foreach (RadGhostLook.Handle handle in worn)
+        for (int i = 0; i < worn.Count; i++)
+        {
+            RadGhostLook.Handle handle = worn[i];
             if (!kept.Contains(handle)) handle.Remove();
+        }
         (worn, kept) = (kept, worn);
     }
 
@@ -46,19 +50,24 @@ internal sealed class RadGhostWatcher : MonoBehaviour, ISceneService
                 break;
             }
         }
-        if (handle == null) handle = RadGhostLook.Find(root) ?? RadGhostLook.Apply(root, profile);
+        if (handle == null)
+        {
+            RadGhostLook.Handle found = RadGhostLook.Find(root);
+            handle = found != null ? found : RadGhostLook.Apply(root, profile);
+        }
         if (handle != null && !kept.Contains(handle)) kept.Add(handle);
     }
 
-    private void RemoveAll()
+    internal void ClearWorn()
     {
-        foreach (RadGhostLook.Handle handle in worn) handle.Remove();
+        for (int i = 0; i < worn.Count; i++) worn[i].Remove();
         worn.Clear();
     }
 
-    private void OnDestroy()
+    internal void Dispose()
     {
         worn.Clear();
+        kept.Clear();
         RadGhostLook.RemoveAll();
         HellPortal.CloseAll();
         HellArmy.Clear();

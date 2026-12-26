@@ -75,8 +75,6 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
     private static readonly Color Net = new Color(0.15f, 0.17f, 0.10f);
     private static readonly Color Char = new Color(0.12f, 0.11f, 0.10f);
     private static readonly Color BreachTint = new Color(1f, 0.72f, 0.28f);
-    private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorProp = Shader.PropertyToID("_Color");
     private static readonly RaycastHit[] probeHits = new RaycastHit[16];
 
     public static OccupiedBuildingMarking Apply(GameObject target, FactionHQ owner)
@@ -118,8 +116,8 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
             enableInstancing = true,
             hideFlags = HideFlags.HideAndDontSave
         };
-        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.05f);
-        if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.05f);
+        if (material.HasProperty(Core.Effects.ShaderIds.Smoothness)) material.SetFloat(Core.Effects.ShaderIds.Smoothness, 0.05f);
+        if (material.HasProperty(Core.Effects.ShaderIds.Glossiness)) material.SetFloat(Core.Effects.ShaderIds.Glossiness, 0.05f);
         return material;
     }
 
@@ -406,46 +404,37 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
     }
 
     private static readonly List<OccupiedBuildingMarking> live = new List<OccupiedBuildingMarking>();
-    private static MarkingDriver driver;
     private static int nextSlot;
     private bool ticked;
 
     private void OnEnable()
     {
         if (!live.Contains(this)) live.Add(this);
-        if (driver == null)
-        {
-            var go = new GameObject("OccupiedMarkingDriver") { hideFlags = HideFlags.HideAndDontSave };
-            DontDestroyOnLoad(go);
-            driver = go.AddComponent<MarkingDriver>();
-        }
     }
 
     private void OnDisable() => live.Remove(this);
 
-    private sealed class MarkingDriver : MonoBehaviour
+    internal static void TickAll()
     {
-        private void Update()
+        if (live.Count == 0) return;
+        float now = Time.unscaledTime;
+        Camera cam = Core.Game.WorldEffectCamera.Main;
+        bool hasCam = cam != null;
+        Vector3 camPos = hasCam ? cam.transform.position : Vector3.zero;
+        for (int i = 0; i < live.Count; i++)
         {
-            float now = Time.unscaledTime;
-            Camera cam = Core.Game.WorldEffectCamera.Main;
-            bool hasCam = cam != null;
-            Vector3 camPos = hasCam ? cam.transform.position : Vector3.zero;
-            for (int i = 0; i < live.Count; i++)
-            {
-                OccupiedBuildingMarking marking = live[i];
-                if (marking == null) { live.RemoveAt(i--); continue; }
-                int before = live.Count;
-                marking.Tick(now, hasCam, camPos);
-                if (live.Count < before) i -= before - live.Count;
-            }
+            OccupiedBuildingMarking marking = live[i];
+            if (marking == null) { live.RemoveAt(i--); continue; }
+            int before = live.Count;
+            marking.Tick(now, hasCam, camPos);
+            if (live.Count < before) i -= before - live.Count;
         }
+    }
 
-        private void OnDestroy()
-        {
-            if (driver == this) driver = null;
-            DisposeSharedResources();
-        }
+    internal static void Teardown()
+    {
+        live.Clear();
+        DisposeSharedResources();
     }
 
     private void Tick(float now, bool hasCam, Vector3 camPos)
@@ -503,15 +492,15 @@ internal sealed class OccupiedBuildingMarking : MonoBehaviour
         }
         if (propBlock != null)
         {
-            propBlock.SetColor(BaseColorProp, bannerTint);
-            propBlock.SetColor(ColorProp, bannerTint);
+            propBlock.SetColor(Core.Effects.ShaderIds.BaseColor, bannerTint);
+            propBlock.SetColor(Core.Effects.ShaderIds.Color, bannerTint);
             for (int i = 0; i < bannerRenderers.Count; i++)
                 if (bannerRenderers[i] != null) bannerRenderers[i].SetPropertyBlock(propBlock);
 
             if (netRenderer != null)
             {
-                propBlock.SetColor(BaseColorProp, netTint);
-                propBlock.SetColor(ColorProp, netTint);
+                propBlock.SetColor(Core.Effects.ShaderIds.BaseColor, netTint);
+                propBlock.SetColor(Core.Effects.ShaderIds.Color, netTint);
                 netRenderer.SetPropertyBlock(propBlock);
             }
         }

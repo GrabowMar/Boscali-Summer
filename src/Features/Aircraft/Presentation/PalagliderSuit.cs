@@ -102,7 +102,7 @@ internal sealed class PalagliderSuit : MonoBehaviour
     private AudioSource Voice(string clip, bool loop, float near)
     {
         AudioSource source = PalagliderAudio.Source(transform, loop, near);
-        source.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        AudioKit.Route(source, AudioMixerKind.Effects);
         if (clip != null) source.clip = SfxClips.Get(clip);
         return source;
     }

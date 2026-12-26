@@ -237,8 +237,8 @@ internal static class MissionPatcher
             if (unit.Side != ScenarioSide.Any) copy["faction"] = ScenarioSides.Name(unit.Side);
             copy["globalPosition"] = new JObject { ["x"] = unit.X, ["y"] = unit.Y, ["z"] = unit.Z };
 
-            double half = unit.Heading * Math.PI / 360.0;
-            copy["rotation"] = new JObject { ["x"] = 0.0, ["y"] = Math.Sin(half), ["z"] = 0.0, ["w"] = Math.Cos(half) };
+            double half = unit.Heading * System.Math.PI / 360.0;
+            copy["rotation"] = new JObject { ["x"] = 0.0, ["y"] = System.Math.Sin(half), ["z"] = 0.0, ["w"] = System.Math.Cos(half) };
             if (copy["playerControlled"] != null) copy["playerControlled"] = false;
             if (unit.Speed >= 0f)
             {

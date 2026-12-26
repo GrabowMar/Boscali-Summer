@@ -117,6 +117,16 @@ internal static class Fathom
     private static MissileLauncher Launcher(FireControl aimer) =>
         aimer.turrets.Count > 0 && aimer.turrets[0] != null && aimer.turrets[0].weaponStations.Length > 0 ? aimer.turrets[0].weaponStations[0].Weapons[0] as MissileLauncher : null;
 
+    private static readonly (string OursName, int OursId, string TheirsName, int TheirsId)[] HullMapIds =
+    {
+        ("_BaseMap", ShaderIds.BaseMap, "_BaseColor", ShaderIds.BaseColor),
+        ("_BumpMap", ShaderIds.BumpMap, "_Normal", ShaderIds.Normal),
+        ("_MetallicGlossMap", ShaderIds.MetallicGlossMap, "_Metallic", ShaderIds.Metallic),
+        ("_OcclusionMap", ShaderIds.OcclusionMap, "_AO", ShaderIds.AO),
+        ("_DetailAlbedoMap", Shader.PropertyToID("_DetailAlbedoMap"), "_BaseColor_Damage", Shader.PropertyToID("_BaseColor_Damage")),
+        ("_DetailNormalMap", Shader.PropertyToID("_DetailNormalMap"), "_Normal_Damage", Shader.PropertyToID("_Normal_Damage")),
+    };
+
     // Puts her maps into copies of the corvette's own hull material, so she burns and buckles like the game's ships.
     private static void Paint(Transform art, Material hull)
     {
@@ -126,13 +136,13 @@ internal static class Fathom
             {
                 if (painted.TryGetValue(from, out Material to)) return to;
                 to = new Material(hull) { name = from.name };
-                foreach (var (ours, theirs) in new[] { ("_BaseMap", "_BaseColor"), ("_BumpMap", "_Normal"), ("_MetallicGlossMap", "_Metallic"), ("_OcclusionMap", "_AO"),
-                    ("_DetailAlbedoMap", "_BaseColor_Damage"), ("_DetailNormalMap", "_Normal_Damage") })
+                foreach (var (ours, oursId, theirs, theirsId) in HullMapIds)
                 {
-                    if (from.GetTexture(ours) == null || !to.HasProperty(theirs)) throw new InvalidDataException(from.name + " has no " + ours + " or the ship shader no " + theirs);
-                    to.SetTexture(theirs, from.GetTexture(ours));
+                    Texture tex = from.GetTexture(oursId);
+                    if (tex == null || !to.HasProperty(theirsId)) throw new InvalidDataException(from.name + " has no " + ours + " or the ship shader no " + theirs);
+                    to.SetTexture(theirsId, tex);
                 }
-                to.SetFloat("_HitPoints", 100f);
+                to.SetFloat(ShaderIds.HitPoints, 100f);
                 return painted[from] = to;
             }).ToArray();
     }

@@ -1241,7 +1241,7 @@ internal sealed partial class OpsSitesPanel : MfdPage
     }
 
     private static void DisarmMapPicker() => MapPicker.Disarm(MapPicker.Support);
-    private static float DistSq(float ax, float az, float bx, float bz) { float dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; }
+    private static float DistSq(float ax, float az, float bx, float bz) => BoscaliSummer.Core.Math.Scalar.Distance2DSquared(ax, az, bx, bz);
     private static string Km(float m) => (m / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km";
     private static string Sec(float s) => Mathf.CeilToInt(Mathf.Max(0f, s)).ToString(CultureInfo.InvariantCulture) + "s";
 

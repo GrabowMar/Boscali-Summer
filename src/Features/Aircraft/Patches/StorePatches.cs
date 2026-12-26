@@ -17,28 +17,65 @@ using TMPro;
 namespace BoscaliSummer.Features.Airframes.Patches;
 
 [HarmonyPatch]
-internal static class AegisRegisterPatch
+internal static class VanguardWeaponRegisterPatch
 {
     private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerRegisterWeapon;
-    private static bool Prepare() => TargetMethod() != null && AegisCountermeasure.HasNativeRail;
+    private static bool Prepare() => TargetMethod() != null;
 
     private static bool Prefix(Weapon weapon, WeaponMount weaponMount, Hardpoint hardpoint, Aircraft ___aircraft)
     {
-        if (weapon == null || !(weapon is MountedMissile cell) || !AegisTrigger.IsAegis(cell.info)) return true;
-        try
+        if (weapon == null) return true;
+        if (weapon is StormcellUnit)
         {
-            if (___aircraft == null || hardpoint == null) return true;
-            cell.AttachToHardpoint(___aircraft, hardpoint, weaponMount);
-            Transform pod = cell.transform.parent != null ? cell.transform.parent : cell.transform;
-            if (!pod.TryGetComponent<AegisCountermeasure>(out var cm)) cm = pod.gameObject.AddComponent<AegisCountermeasure>();
-            cm.AddCell(cell, ___aircraft, hardpoint);
+            try
+            {
+                if (___aircraft != null && hardpoint != null)
+                    weapon.AttachToHardpoint(___aircraft, hardpoint, weaponMount);
+            }
+            catch (Exception error) { PatchGuard.Report("Vanguard.HiddenPodRegister", error); }
+            return false;
         }
-        catch (Exception error)
-        {
-            PatchGuard.Report("Vanguard.AegisRegister", error);
+
+        if (!AegisCountermeasure.HasNativeRail || !(weapon is MountedMissile cell) || ___aircraft == null || hardpoint == null)
             return true;
+
+        if (AegisTrigger.IsAegis(cell.info))
+        {
+            try
+            {
+                cell.AttachToHardpoint(___aircraft, hardpoint, weaponMount);
+                Transform pod = cell.transform.parent != null ? cell.transform.parent : cell.transform;
+                if (!pod.TryGetComponent<AegisCountermeasure>(out var cm))
+                    cm = pod.gameObject.AddComponent<AegisCountermeasure>();
+                cm.AddCell(cell, ___aircraft, hardpoint);
+                return false;
+            }
+            catch (Exception error)
+            {
+                PatchGuard.Report("Vanguard.AegisRegister", error);
+                return true;
+            }
         }
-        return false;
+
+        if (weaponMount != null && weaponMount.jsonKey == AlexScreenProfile.MountKey)
+        {
+            try
+            {
+                cell.AttachToHardpoint(___aircraft, hardpoint, weaponMount);
+                Transform pod = cell.transform.parent != null ? cell.transform.parent : cell.transform;
+                if (!pod.TryGetComponent(out AlexCountermeasure countermeasure))
+                    countermeasure = pod.gameObject.AddComponent<AlexCountermeasure>();
+                countermeasure.AddCell(cell, ___aircraft, hardpoint);
+                return false;
+            }
+            catch (Exception error)
+            {
+                PatchGuard.Report("Vanguard.AlexRegister", error);
+                return true;
+            }
+        }
+
+        return true;
     }
 }
 
@@ -252,48 +289,6 @@ internal static class AegisFinsPatch
     private static void Postfix(Missile __instance)
     {
         if (MissionProfile.AllowsModule("vanguard") && __instance != null && __instance.definition != null) AegisFins.Attach(__instance);
-    }
-}
-
-[HarmonyPatch]
-internal static class AlexRegisterPatch
-{
-    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerRegisterWeapon;
-    private static bool Prepare() => TargetMethod() != null && AegisCountermeasure.HasNativeRail;
-
-    private static bool Prefix(Weapon weapon, WeaponMount weaponMount, Hardpoint hardpoint, Aircraft ___aircraft)
-    {
-        if (weaponMount == null || weaponMount.jsonKey != AlexScreenProfile.MountKey || !(weapon is MountedMissile cell) ||
-            cell == null || ___aircraft == null || hardpoint == null) return true;
-        try
-        {
-            cell.AttachToHardpoint(___aircraft, hardpoint, weaponMount);
-            var pod = cell.transform.parent != null ? cell.transform.parent : cell.transform;
-            if (!pod.TryGetComponent(out AlexCountermeasure countermeasure))
-                countermeasure = pod.gameObject.AddComponent<AlexCountermeasure>();
-            countermeasure.AddCell(cell, ___aircraft, hardpoint);
-            return false;
-        }
-        catch (System.Exception error)
-        {
-            PatchGuard.Report("Vanguard.AlexRegister", error);
-            return true;
-        }
-    }
-}
-
-[HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.RegisterWeapon))]
-internal static class HiddenPodRegisterPatch
-{
-    private static bool Prefix(Weapon weapon, WeaponMount weaponMount, Hardpoint hardpoint, Aircraft ___aircraft)
-    {
-        if (!(weapon is StormcellUnit)) return true;
-        try
-        {
-            if (___aircraft != null && hardpoint != null) weapon.AttachToHardpoint(___aircraft, hardpoint, weaponMount);
-        }
-        catch (Exception error) { PatchGuard.Report("Vanguard.HiddenPodRegister", error); }
-        return false;
     }
 }
 

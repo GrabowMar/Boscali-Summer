@@ -214,6 +214,17 @@ internal static partial class MfdTerrainRelief
         sceneRenderersDirty = true;
     }
 
+    private static readonly int ControlOnId = Shader.PropertyToID("_ControlOn");
+    private static readonly int ControlTexId = Shader.PropertyToID("_ControlTex");
+    private static readonly int PhotoBiasId = Shader.PropertyToID("_PhotoBias");
+    private static readonly int PhotoScaleId = Shader.PropertyToID("_PhotoScale");
+    private static readonly int MetersPerUnitId = Shader.PropertyToID("_MetersPerUnit");
+    private static readonly int SeaLevelId = Shader.PropertyToID("_SeaLevel");
+    private static readonly int LinearInputId = Shader.PropertyToID("_LinearInput");
+    private static readonly int MapInvSpanId = Shader.PropertyToID("_MapInvSpan");
+    private static readonly int HazeId = Shader.PropertyToID("_Haze");
+    private static readonly int HazeRangeId = Shader.PropertyToID("_HazeRange");
+
     private static void BuildShell(Shader shader)
     {
         peakMeters = highestModelPoint * 81920f / (VerticalScale * ModelWidth) + seaLevel;
@@ -230,21 +241,21 @@ internal static partial class MfdTerrainRelief
         groundMaterial = new Material(ground != null ? ground : opaque != null ? opaque : shader) {
             mainTexture = styleTexture != null ? styleTexture : sprite.texture,
             color = ground != null ? Color.white : new Color32(178, 191, 181, 255) };
-        fieldInGround = groundMaterial.HasProperty("_ControlTex");
+        fieldInGround = groundMaterial.HasProperty(ControlTexId);
         if (ground != null)
         {
-            groundMaterial.SetVector("_PhotoBias", photoBias);
-            groundMaterial.SetVector("_PhotoScale", photoScale);
-            groundMaterial.SetFloat("_MetersPerUnit", 81920f / (VerticalScale * ModelWidth));
-            groundMaterial.SetFloat("_SeaLevel", seaLevel);
-            groundMaterial.SetFloat("_LinearInput", QualitySettings.activeColorSpace == ColorSpace.Linear ? 1f : 0f);
+            groundMaterial.SetVector(PhotoBiasId, photoBias);
+            groundMaterial.SetVector(PhotoScaleId, photoScale);
+            groundMaterial.SetFloat(MetersPerUnitId, 81920f / (VerticalScale * ModelWidth));
+            groundMaterial.SetFloat(SeaLevelId, seaLevel);
+            groundMaterial.SetFloat(LinearInputId, QualitySettings.activeColorSpace == ColorSpace.Linear ? 1f : 0f);
             if (fieldInGround)
-                groundMaterial.SetVector("_MapInvSpan", new Vector4(1f / ModelSpanX, 1f / ModelSpanZ, 0f, 0f));
+                groundMaterial.SetVector(MapInvSpanId, new Vector4(1f / ModelSpanX, 1f / ModelSpanZ, 0f, 0f));
             groundMaterial.renderQueue = 2000;
         }
         else if (opaque != null)
         {
-            groundMaterial.SetFloat("_Cull", 0f);
+            groundMaterial.SetFloat(ShaderIds.Cull, 0f);
             groundMaterial.renderQueue = 2000;
         }
 
@@ -293,7 +304,7 @@ internal static partial class MfdTerrainRelief
         data.antialiasing = AntialiasingMode.None;
         data.volumeLayerMask = 0;
 
-        if (ground != null) groundMaterial.SetVector("_Haze", OceanClear);
+        if (ground != null) groundMaterial.SetVector(HazeId, OceanClear);
     }
 
     private static Shader groundShader;
@@ -332,18 +343,13 @@ internal static partial class MfdTerrainRelief
         float pitch = Mathf.Clamp(rig.Pitch, 5f, 89f);
         float reach = camera.orthographicSize / Mathf.Tan(pitch * Mathf.Deg2Rad);
         float amount = .26f * Mathf.Clamp01((70f - pitch) / 45f);
-        groundMaterial.SetVector("_HazeRange", new Vector4(start, start + Mathf.Max(1f, reach * 1.15f), amount, 0f));
+        groundMaterial.SetVector(HazeRangeId, new Vector4(start, start + Mathf.Max(1f, reach * 1.15f), amount, 0f));
     }
 
     private static Material FieldMaterial(Shader shader, float alpha, int queue)
     {
         var material = new Material(shader) { color = Color.white.WithAlpha(alpha) };
-        if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
-        if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", 5f);
-        if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", 10f);
-        if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
-        if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
-        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        MaterialPool.ConfigureTransparent(material, zWrite: false);
         material.renderQueue = queue;
         return material;
     }

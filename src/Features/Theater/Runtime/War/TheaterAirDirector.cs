@@ -2361,18 +2361,9 @@ internal sealed partial class TheaterAirDirector : MonoBehaviour, ISceneService,
         if (side == 0) return null;
         if (hqCache.TryGetValue(side, out FactionHQ cached) && cached != null)
             return cached;
-        if (sideMap == null) return null;
-        var hqs = FactionRegistry.GetAllHQs();
-        if (hqs == null) return null;
-        foreach (FactionHQ hq in hqs)
-        {
-            if (hq != null && sideMap.SideOf(hq) == side)
-            {
-                hqCache[side] = hq;
-                return hq;
-            }
-        }
-        return null;
+        FactionHQ found = FactionSideMap.FindHqForSide(side);
+        if (found != null) hqCache[side] = found;
+        return found;
     }
 
     private static bool IsExcludedAircraft(Aircraft a)

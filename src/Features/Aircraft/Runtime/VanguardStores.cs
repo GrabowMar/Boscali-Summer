@@ -305,7 +305,7 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
     {
         Encyclopedia encyclopedia = GameAccess.EncyclopediaOrNull;
         if (encyclopedia == null) return;
-        WeaponInfo[] allWeaponInfos = Resources.FindObjectsOfTypeAll<WeaponInfo>();
+        WeaponInfo[] allWeaponInfos = VanguardLabels.CollectWeaponInfos(encyclopedia);
         labelledSettled = RuntimeStores.Settled;
         VanguardLabels.Apply(encyclopedia, allWeaponInfos);
         labelledMounts = encyclopedia.weaponMounts.Count;
@@ -328,6 +328,59 @@ internal sealed class VanguardPricing : MonoBehaviour, ISceneService
 
 internal static class VanguardLabels
 {
+    internal static WeaponInfo[] CollectWeaponInfos(Encyclopedia e)
+    {
+        if (e == null) return Array.Empty<WeaponInfo>();
+        var seen = new HashSet<WeaponInfo>();
+        var list = new List<WeaponInfo>(128);
+        void Add(WeaponInfo info)
+        {
+            if (info != null && seen.Add(info)) list.Add(info);
+        }
+        void ScanUnitDefs<T>(List<T> defs) where T : UnitDefinition
+        {
+            if (defs == null) return;
+            for (int i = 0; i < defs.Count; i++)
+            {
+                T def = defs[i];
+                GameObject prefab = def != null ? def.unitPrefab : null;
+                if (prefab == null) continue;
+                Weapon[] weapons = prefab.GetComponentsInChildren<Weapon>(true);
+                for (int w = 0; w < weapons.Length; w++)
+                    if (weapons[w] != null) Add(weapons[w].info);
+            }
+        }
+        if (e.weaponMounts != null)
+        {
+            for (int i = 0; i < e.weaponMounts.Count; i++)
+            {
+                WeaponMount m = e.weaponMounts[i];
+                if (m == null) continue;
+                Add(m.info);
+                if (m.prefab != null)
+                {
+                    Weapon[] weapons = m.prefab.GetComponentsInChildren<Weapon>(true);
+                    for (int w = 0; w < weapons.Length; w++)
+                        if (weapons[w] != null) Add(weapons[w].info);
+                }
+            }
+        }
+        if (e.missiles != null)
+        {
+            for (int i = 0; i < e.missiles.Count; i++)
+            {
+                MissileDefinition m = e.missiles[i];
+                if (m != null && m.unitPrefab != null && m.unitPrefab.TryGetComponent(out Missile msl) && msl != null)
+                    Add(msl.GetWeaponInfo());
+            }
+        }
+        ScanUnitDefs(e.aircraft);
+        ScanUnitDefs(e.vehicles);
+        ScanUnitDefs(e.buildings);
+        ScanUnitDefs(e.ships);
+        return list.ToArray();
+    }
+
     private struct Label
     {
         public string Name, Short, Icon, Description;
@@ -393,7 +446,7 @@ internal static class VanguardLabels
             Match count = Count.Match(mount.mountName ?? "");
             mount.mountName = mount.info.weaponName + (count.Success ? count.Value : "");
         }
-        if (allWeaponInfos == null) allWeaponInfos = Resources.FindObjectsOfTypeAll<WeaponInfo>();
+        if (allWeaponInfos == null) allWeaponInfos = CollectWeaponInfos(e);
         foreach (WeaponInfo info in allWeaponInfos) Write(info);
         // Some donor mounts carried the donor's emptyMass (Lance gun pod), and Hailstorm's 12-muzzle per-shell rate
         // needs the pod's total loadout price pinned on every label refresh.

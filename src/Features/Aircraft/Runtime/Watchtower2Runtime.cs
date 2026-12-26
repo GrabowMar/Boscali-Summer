@@ -522,26 +522,30 @@ internal sealed class Watchtower2Service : MonoBehaviour, ISceneService
         {
             RestoreDesignator(state);
             state.BoundDesignator = ld;
-            state.OriginalMaxTargets = GameRefs.AircraftRefs.LaserDesignatorMaxTargets != null
-                ? (int)GameRefs.AircraftRefs.LaserDesignatorMaxTargets.GetValue(ld)
+            state.OriginalMaxTargets = GameRefs.AircraftRefs.LaserDesignatorMaxTargetsRef != null
+                ? GameRefs.AircraftRefs.LaserDesignatorMaxTargetsRef(ld)
                 : ld.GetMaxTargets();
-            state.OriginalRange = GameRefs.AircraftRefs.LaserDesignatorRange != null
-                ? (float)GameRefs.AircraftRefs.LaserDesignatorRange.GetValue(ld)
+            state.OriginalRange = GameRefs.AircraftRefs.LaserDesignatorRangeRef != null
+                ? GameRefs.AircraftRefs.LaserDesignatorRangeRef(ld)
                 : 15000f;
             state.AppliedBoost = true;
         }
         int boostedMax = WatchtowerDomain.TotalLaserChannels(state.OriginalMaxTargets, state.Pods.Count);
         float boostedRange = WatchtowerDomain.LaserRange(state.OriginalRange, state.Pods.Count);
         state.ChannelCap = boostedMax;
-        GameRefs.AircraftRefs.LaserDesignatorMaxTargets?.SetValue(ld, boostedMax);
-        GameRefs.AircraftRefs.LaserDesignatorRange?.SetValue(ld, boostedRange);
+        if (GameRefs.AircraftRefs.LaserDesignatorMaxTargetsRef != null)
+            GameRefs.AircraftRefs.LaserDesignatorMaxTargetsRef(ld) = boostedMax;
+        if (GameRefs.AircraftRefs.LaserDesignatorRangeRef != null)
+            GameRefs.AircraftRefs.LaserDesignatorRangeRef(ld) = boostedRange;
     }
 
     private static void RestoreDesignator(AircraftState state)
     {
         if (!state.AppliedBoost || state.BoundDesignator == null) return;
-        GameRefs.AircraftRefs.LaserDesignatorMaxTargets?.SetValue(state.BoundDesignator, state.OriginalMaxTargets);
-        GameRefs.AircraftRefs.LaserDesignatorRange?.SetValue(state.BoundDesignator, state.OriginalRange);
+        if (GameRefs.AircraftRefs.LaserDesignatorMaxTargetsRef != null)
+            GameRefs.AircraftRefs.LaserDesignatorMaxTargetsRef(state.BoundDesignator) = state.OriginalMaxTargets;
+        if (GameRefs.AircraftRefs.LaserDesignatorRangeRef != null)
+            GameRefs.AircraftRefs.LaserDesignatorRangeRef(state.BoundDesignator) = state.OriginalRange;
         state.AppliedBoost = false;
         state.BoundDesignator = null;
     }

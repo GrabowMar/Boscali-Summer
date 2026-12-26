@@ -56,7 +56,7 @@ internal static class SantaChase
         voice.maxDistance = 3200f;
         voice.dopplerLevel = 0f;
         voice.pitch = .55f; // the frantic carol at half speed is a slow, dragging one
-        if (SoundManager.i != null) voice.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        BoscaliSummer.Core.Effects.Fx.AudioKit.Route(voice, BoscaliSummer.Core.Effects.Fx.AudioMixerKind.Effects);
         voice.Play();
     }
 

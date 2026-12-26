@@ -43,7 +43,7 @@ internal sealed class CockpitSeatControls : MonoBehaviour
     private void OnDisable() => ShowWithBody(false);
 }
 
-internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
+internal sealed class CockpitPilot : ILateTickRunner, ISceneService, IClientEffect, System.IDisposable
 {
     private ImmersionSettings settings;
     private readonly CockpitPilotRig rig = new CockpitPilotRig();
@@ -66,15 +66,16 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
     internal bool BodyActive => active && rig.Valid && settings != null && settings.PilotBodyEnabled.Value;
     public string EffectId => "cockpit-pilot";
 
+    public CockpitPilot() => Live = this;
+
     internal void Configure(ImmersionSettings value, KneeboardGallery gallery)
     {
+        Live = this;
         settings = value;
         kneeboard.Gallery = gallery;
     }
 
     internal void MarkKneeboardDirty() => kneeboard.MarkDirty();
-
-    private void Awake() => Live = this;
 
     public void ResetForScene()
     {
@@ -88,10 +89,10 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         PilotAssets.Release();
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         ReleaseFx();
-        if (Live == this) Live = null;
+        if (ReferenceEquals(Live, this)) Live = null;
     }
 
     internal void Tick(Aircraft aircraft, Camera camera, bool cockpitView, Vector3 forceG, float chestLift01, float ambient)
@@ -132,7 +133,7 @@ internal sealed class CockpitPilot : MonoBehaviour, ISceneService, IClientEffect
         pendingLight = true;
     }
 
-    private void LateUpdate()
+    public void LateTick(float dt)
     {
         if (!active || !rig.Valid || bound == null) return;
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;

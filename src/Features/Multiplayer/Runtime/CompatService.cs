@@ -21,12 +21,16 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
     private CompatibilitySettings settings;
     private ClientSettingsBoard board;
     private ManualLogSource log;
+    private readonly HashSet<KeyCode> ourKeys = new HashSet<KeyCode>();
     private (bool, RainOwner, bool, bool, bool, bool, OverlapOwner, bool, bool, bool, bool, bool, bool)? applied;
-    private float nextTick, nextLink;
+    private float nextLink;
     private bool linkWritten, fogSuppressed, apiLooked, pluginsLooked;
     private BaseUnityPlugin cachedNoAtmo, cachedKrop, cachedField, cachedBoom, cachedShaderNvg, cachedExpansion, cachedUiPlus;
-    private MethodInfo apiConditions, apiBase, apiWind, apiTimeOfDay, apiSetFeature, apiClear;
-    private PropertyInfo apiFollowingHost;
+    private Action<float> apiConditions, apiBase, apiTimeOfDay;
+    private Action<Vector3> apiWind;
+    private Action<string, bool, bool> apiSetFeature;
+    private Action apiClear;
+    private Func<bool> apiFollowingHost;
     private static bool kellyChecked, kellyInstalledCached;
 
     internal void Configure(CompatibilitySettings compat, ClientSettingsBoard keys, ManualLogSource logger)
@@ -35,6 +39,8 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         board = keys;
         log = logger;
     }
+
+    internal void Enable() => Application.quitting += Unlink;
 
     internal static bool KellyInstalled
     {
@@ -67,10 +73,9 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         cachedUiPlus = ForeignMods.Find(ForeignMods.UiPlus);
     }
 
-    private void Update()
+    internal void Poll()
     {
-        if (settings == null || Time.unscaledTime < nextTick) return;
-        nextTick = Time.unscaledTime + .5f;
+        if (settings == null) return;
         EnsurePlugins();
 
         BaseUnityPlugin noAtmo = settings.NoAtmoFxLink.Value && cachedNoAtmo != null ? cachedNoAtmo : null;
@@ -125,14 +130,18 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
 
     private void MoveKeys(BaseUnityPlugin plugin)
     {
-        var ours = new HashSet<KeyCode>();
-        if (board != null) foreach (ClientKeySetting k in board.Keys) ours.Add(k.Entry.Value);
+        ourKeys.Clear();
+        if (board != null)
+        {
+            IReadOnlyList<ClientKeySetting> keys = board.Keys;
+            for (int i = 0; i < keys.Count; i++) ourKeys.Add(keys[i].Entry.Value);
+        }
         for (int i = 0; i < NoAtmoMoveKeyTargets.Length; i++)
         {
             (string section, string key) = NoAtmoMoveKeyTargets[i];
             if (!plugin.Config.TryGetEntry(section, key, out ConfigEntry<KeyboardShortcut> entry)) continue;
             KeyboardShortcut shortcut = entry.Value;
-            if (shortcut.MainKey == KeyCode.None || HasModifiers(shortcut) || !ours.Contains(shortcut.MainKey)) continue;
+            if (shortcut.MainKey == KeyCode.None || HasModifiers(shortcut) || !ourKeys.Contains(shortcut.MainKey)) continue;
             KeyCode modifier = shortcut.MainKey == KeyCode.F8 ? KeyCode.LeftAlt : KeyCode.LeftControl;
             entry.Value = new KeyboardShortcut(shortcut.MainKey, modifier);
             log?.LogInfo("[Compatibility] NoAtmoFX " + key + " clashed with a Boscali key; moved to " + entry.Value + ".");
@@ -155,17 +164,18 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         bool wantFogYield = settings.Rain.Value == RainOwner.Boscali && WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot env) && env.ValidWeather;
         if (apiSetFeature != null && wantFogYield != fogSuppressed)
         {
-            if (CallOptional(apiSetFeature, "Fog", !wantFogYield, false)) fogSuppressed = wantFogYield;
+            if (CallSetFeature("Fog", !wantFogYield, false)) fogSuppressed = wantFogYield;
         }
 
-        bool followingHost = apiFollowingHost != null && ReadBool(apiFollowingHost);
+        bool followingHost = apiFollowingHost != null && ReadFollowingHost();
         if (!followingHost && settings.WeatherLink.Value && TrySky(out WeatherViewSample sky) &&
-            Call(apiConditions, Conditions(sky.Cover, sky.Rain01)) && Call(apiBase, sky.CloudBase))
+            CallRequired(apiConditions, Conditions(sky.Cover, sky.Rain01), "SetConditions") &&
+            CallRequired(apiBase, sky.CloudBase, "SetCloudBase"))
         {
             if (apiWind != null && WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot snap) && snap.ValidWeather)
-                CallOptional(apiWind, snap.WindWorldMps);
+                CallOptional(apiWind, snap.WindWorldMps, "SetWind");
             LevelInfo level = NetworkSceneSingleton<LevelInfo>.i;
-            if (apiTimeOfDay != null && level != null) CallOptional(apiTimeOfDay, level.timeOfDay);
+            if (apiTimeOfDay != null && level != null) CallOptional(apiTimeOfDay, level.timeOfDay, "SetTimeOfDay");
             linkWritten = true;
             return;
         }
@@ -182,18 +192,22 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         return WeatherState.TrySample(at.x, at.z, out sky);
     }
 
+    private static T BindStatic<T>(MethodInfo method) where T : Delegate =>
+        method != null ? Delegate.CreateDelegate(typeof(T), method, throwOnBindFailure: false) as T : null;
+
     private bool FindApi(BaseUnityPlugin noAtmo)
     {
         if (apiLooked) return apiConditions != null;
         apiLooked = true;
         Type api = noAtmo.GetType().Assembly.GetType("NoAtmoFX.NoAtmoFXApi");
-        apiConditions = Reflect.TryMethod(api, "SetConditions", new[] { typeof(float) });
-        apiBase = Reflect.TryMethod(api, "SetCloudBase", new[] { typeof(float) });
-        apiWind = Reflect.TryMethod(api, "SetWind", new[] { typeof(Vector3) });
-        apiTimeOfDay = Reflect.TryMethod(api, "SetTimeOfDay", new[] { typeof(float) });
-        apiSetFeature = Reflect.TryMethod(api, "SetFeature", new[] { typeof(string), typeof(bool), typeof(bool) });
-        apiClear = Reflect.TryMethod(api, "ClearWeather", Type.EmptyTypes);
-        apiFollowingHost = api != null ? api.GetProperty("FollowingHost", BindingFlags.Public | BindingFlags.Static) : null;
+        apiConditions = BindStatic<Action<float>>(Reflect.TryMethod(api, "SetConditions", new[] { typeof(float) }));
+        apiBase = BindStatic<Action<float>>(Reflect.TryMethod(api, "SetCloudBase", new[] { typeof(float) }));
+        apiWind = BindStatic<Action<Vector3>>(Reflect.TryMethod(api, "SetWind", new[] { typeof(Vector3) }));
+        apiTimeOfDay = BindStatic<Action<float>>(Reflect.TryMethod(api, "SetTimeOfDay", new[] { typeof(float) }));
+        apiSetFeature = BindStatic<Action<string, bool, bool>>(Reflect.TryMethod(api, "SetFeature", new[] { typeof(string), typeof(bool), typeof(bool) }));
+        apiClear = BindStatic<Action>(Reflect.TryMethod(api, "ClearWeather", Type.EmptyTypes));
+        PropertyInfo prop = api != null ? api.GetProperty("FollowingHost", BindingFlags.Public | BindingFlags.Static) : null;
+        apiFollowingHost = BindStatic<Func<bool>>(prop != null ? prop.GetGetMethod(false) : null);
         if (apiConditions == null || apiBase == null || apiClear == null)
         {
             apiConditions = null;
@@ -202,30 +216,46 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         return apiConditions != null;
     }
 
-    private bool Call(MethodInfo method, params object[] args)
+    private bool CallRequired(Action<float> fn, float arg, string name)
     {
-        try { method.Invoke(null, args); return true; }
+        try { fn(arg); return true; }
         catch (Exception e)
         {
-            log?.LogWarning("[Compatibility] NoAtmoFX " + method.Name + " failed; weather link off: " + (e.InnerException ?? e).Message);
+            log?.LogWarning("[Compatibility] NoAtmoFX " + name + " failed; weather link off: " + (e.InnerException ?? e).Message);
             apiConditions = null;
             return false;
         }
     }
 
-    private bool CallOptional(MethodInfo method, params object[] args)
+    private void CallClear()
     {
-        try { method.Invoke(null, args); return true; }
+        try { apiClear(); }
         catch (Exception e)
         {
-            log?.LogWarning("[Compatibility] NoAtmoFX " + method.Name + " failed: " + (e.InnerException ?? e).Message);
+            log?.LogWarning("[Compatibility] NoAtmoFX ClearWeather failed; weather link off: " + (e.InnerException ?? e).Message);
+            apiConditions = null;
+        }
+    }
+
+    private void CallOptional<T>(Action<T> fn, T arg, string name)
+    {
+        try { fn(arg); }
+        catch (Exception e) { log?.LogWarning("[Compatibility] NoAtmoFX " + name + " failed: " + (e.InnerException ?? e).Message); }
+    }
+
+    private bool CallSetFeature(string feature, bool enabled, bool persist)
+    {
+        try { apiSetFeature(feature, enabled, persist); return true; }
+        catch (Exception e)
+        {
+            log?.LogWarning("[Compatibility] NoAtmoFX SetFeature failed: " + (e.InnerException ?? e).Message);
             return false;
         }
     }
 
-    private static bool ReadBool(PropertyInfo prop)
+    private bool ReadFollowingHost()
     {
-        try { return prop.GetValue(null) is bool value && value; }
+        try { return apiFollowingHost(); }
         catch (Exception ex) { ModLog.WarnOnce("CompatService.FollowingHost", ex); return false; }
     }
 
@@ -233,7 +263,7 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
     {
         if (!linkWritten) return;
         linkWritten = false;
-        if (apiClear != null) Call(apiClear);
+        if (apiClear != null) CallClear();
     }
 
     private void Unlink()
@@ -241,7 +271,7 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         UnlinkWeather();
         if (fogSuppressed && apiSetFeature != null)
         {
-            CallOptional(apiSetFeature, "Fog", true, false);
+            CallSetFeature("Fog", true, false);
             fogSuppressed = false;
         }
     }
@@ -270,14 +300,14 @@ internal sealed class CompatService : MonoBehaviour, ISceneService
         log?.LogInfo("[Compatibility] " + plugin.Info.Metadata.GUID + " " + section + "/" + key + " = " + value + ".");
     }
 
-    public void ResetForScene() => nextTick = nextLink = 0f;
+    public void ResetForScene() => nextLink = 0f;
 
-    private void OnApplicationQuit() => Unlink();
-
-    private void OnDestroy()
+    internal void Teardown()
     {
+        Application.quitting -= Unlink;
         Unlink();
         ForeignMods.ClearYields();
+        ourKeys.Clear();
         applied = null;
         pluginsLooked = false;
         cachedNoAtmo = cachedKrop = cachedField = cachedBoom = cachedShaderNvg = cachedExpansion = cachedUiPlus = null;

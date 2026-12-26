@@ -26,7 +26,6 @@ internal static class FactionMfdMergePatch
     [HarmonyPatch(typeof(VirtualMFD), nameof(VirtualMFD.SetupButtons))]
     private static void Before(VirtualMFD __instance)
     {
-        if (!GameAccess.MfdAvailable) return;
         if (owner != __instance || currentScreen == null || otherScreen == null)
             Discover(__instance);
 
@@ -39,7 +38,6 @@ internal static class FactionMfdMergePatch
     [HarmonyPatch(typeof(VirtualMFD), nameof(VirtualMFD.SetupButtons))]
     private static void After(VirtualMFD __instance)
     {
-        if (!GameAccess.MfdAvailable) return;
         if (owner != __instance || currentScreen == null || otherScreen == null)
             Discover(__instance);
         if (otherSlots == null || otherIndex < 0 || otherIndex >= otherSlots.Count) return;
@@ -56,7 +54,6 @@ internal static class FactionMfdMergePatch
     [HarmonyPatch(typeof(VirtualMFD), "Start")]
     private static void AfterStart(VirtualMFD __instance)
     {
-        if (!GameAccess.MfdAvailable) return;
         if (owner != __instance || currentScreen == null || otherScreen == null)
             Discover(__instance);
         started = true;

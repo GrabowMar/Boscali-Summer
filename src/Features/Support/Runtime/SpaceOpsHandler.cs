@@ -91,7 +91,8 @@ internal sealed class SpaceOpsHandler : IOpsFamilyHandler
     {
         Active = this;
         ops = opsService;
-        SpaceVisuals.Ensure(ops.gameObject);
+        if (SpaceVisuals.Active == null && !Application.isBatchMode && ops != null)
+            SpaceVisuals.Ensure(ops.gameObject);
     }
 
     public void Reset()

@@ -40,13 +40,12 @@ internal static class HudZones
             case HudZone.Map: side = Side.Left; x = 12; y = 808; w = 281; h = 260; break;
             case HudZone.Lane: side = Side.Centre; x = 960f - TopCentre.Width * 0.5f; y = TopCentre.LineTop; w = TopCentre.Width; h = TopCentre.CardHeight; break;
             case HudZone.Callout: side = Side.Centre; x = 890; y = 641; w = 140; h = 38; break;
-            // Default: the wide visor bar across the top right with the threat column under it; otherwise a strip under the game's weapon panel.
+            // The wide visor bar across the top right with the threat column under it.
             case HudZone.BoardTop:
                 side = Side.Right;
-                if (HudLooks.Default) { x = 1105; y = 12; w = 803; h = 82; }
-                else { x = 1534; y = 152; w = 374; h = 30; }
+                x = 1105; y = 12; w = 803; h = 82;
                 break;
-            case HudZone.BoardSpine: side = Side.Right; x = 1534; y = HudLooks.Default ? 107 : 190; w = 374; h = SpineBottom - y; break;
+            case HudZone.BoardSpine: side = Side.Right; x = 1534; y = 107; w = 374; h = SpineBottom - y; break;
             case HudZone.Feeds: side = Side.Right; x = 1644; y = 714; w = 264; h = 342; break;
             default: side = Side.Centre; x = 960f - CentreW * 0.5f; y = 324; w = CentreW; h = 432; break;
         }
@@ -67,8 +66,8 @@ internal static class HudZones
         float centreW = System.Math.Max(0f, System.Math.Min(CentreW, refW - 2f * (Margin + StackW + Gutter))), centreLeft = refW * 0.5f - centreW * 0.5f;
         switch (zone)
         {
-            case HudZone.BoardTop when HudLooks.Default: return new ZoneRect(refW - Margin - StackW, Margin, StackW, StackTopH);
-            case HudZone.BoardSpine when HudLooks.Default: return new ZoneRect(refW - Margin - StackW, StackSpineTop, StackW, SpineBottom - StackSpineTop);
+            case HudZone.BoardTop: return new ZoneRect(refW - Margin - StackW, Margin, StackW, StackTopH);
+            case HudZone.BoardSpine: return new ZoneRect(refW - Margin - StackW, StackSpineTop, StackW, SpineBottom - StackSpineTop);
             case HudZone.Centre: return new ZoneRect(centreLeft, y, centreW, h);
             case HudZone.Notice: return new ZoneRect(x, y, System.Math.Min(w, centreLeft - Gutter - Margin), h);
         }
@@ -153,9 +152,9 @@ internal static class TopCentre
     public const float Width = 312f, MaxWidth = 480f, Gap = 12f;
     public const float LineHeight = 52f, CardHeight = 66f, ChipHeight = 28f;
     // Between the top bar (ends y 94) and the heading tape, whose numbers start at y 197 since game 0.35: the 66 px ace card must fit too.
-    public static float LineTop => HudLooks.Default ? 126f : 48f;
+    public static float LineTop => 126f;
     public const float Pad = 14f, RowTop = 8f, RowHeight = 28f, WordGap = 12f, CallGap = 16f;
-    public static float ExternalLift => HudLooks.Default ? 82f : 0f;
+    public static float ExternalLift => 82f;
     public static float Lift;
     public static bool CardUp;
     public static bool LineUp;

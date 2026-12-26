@@ -17,13 +17,7 @@ internal static class CapabilityReport
 {
     public static void Log()
     {
-        Plugin.Logger.LogInfo(
-            "Capabilities: " +
-            $"MapBuildingHP={GameAccess.MapBuildingHitPointsAvailable}, " +
-            $"SetIndex={GameAccess.MapBuildingSetBuildingsAvailable}, " +
-            $"RadioMFD={GameAccess.MfdAvailable}, " +
-            $"MusicOwnership={GameAccess.MusicSourcesAvailable}, " +
-            $"SquadWingCommandApi={WingRosterState.SquadAvailable}.");
+        if (Plugin.Logger == null) return;
         Plugin.Logger.LogInfo(
             "Wing Command API: squad " +
             (WingRosterState.SquadAvailable ? "OK" : WingRosterState.SquadUnavailableReason) + ".");

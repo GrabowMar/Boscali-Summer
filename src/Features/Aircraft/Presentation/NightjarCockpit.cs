@@ -123,12 +123,12 @@ internal sealed class NightjarCockpit : MonoBehaviour
             float metal = reader.ReadSingle(), roughness = reader.ReadSingle(), emission = reader.ReadSingle();
             var material = new Material(shader) { name = "Nightjar cockpit " + label, color = linear.gamma };
             ownedMaterials[i] = material;
-            material.SetFloat("_Metallic", metal);
-            material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", 1f - roughness);
+            material.SetFloat(ShaderIds.Metallic, metal);
+            material.SetFloat(material.HasProperty(ShaderIds.Smoothness) ? ShaderIds.Smoothness : NightjarCockpitFinish.GlossinessId, 1f - roughness);
             if (emission > 0f)
             {
                 material.EnableKeyword("_EMISSION");
-                material.SetColor("_EmissionColor", linear * emission);
+                material.SetColor(ShaderIds.EmissionColor, linear * emission);
             }
             finish.Apply(material, label, 1f - roughness);
         }
@@ -502,13 +502,7 @@ internal sealed class NightjarCockpit : MonoBehaviour
             float shownVsi = AvMotion.ReducedMotion ? verticalSpeed : vsiSpring.Step(verticalSpeed, dt, 12f, 0.88f);
             VerticalSpeedNeedle.localRotation = Quaternion.AngleAxis(-1.35f * shownVsi, verticalAxis);
         }
-        if (!telemetryBound)
-        {
-            NightjarCockpitFinish.EnsureDeckTextureNames(Deck);
-            NightjarCockpitDisplays.Bind(aircraft, new[] { PortDisplay, StarboardDisplay }, MainDisplay, MainFlightDisplay);
-            telemetry = PortDisplay.GetComponent<NightjarCockpitDisplays>();
-            telemetryBound = true;
-        }
+        if (!telemetryBound) BindTelemetry();
         // Use two speed thresholds to avoid toggling during the takeoff roll.
         if (telemetry != null && telemetry.Powered && IsTaxiing(taxi != null && taxi.Live ? 25f : 20f))
         {
@@ -538,6 +532,14 @@ internal sealed class NightjarCockpit : MonoBehaviour
                 BusNeedle.localRotation = Quaternion.AngleAxis(135f - 270f * Mathf.Clamp01(bus), busAxis);
             }
         }
+    }
+
+    private void BindTelemetry()
+    {
+        NightjarCockpitFinish.EnsureDeckTextureNames(Deck);
+        NightjarCockpitDisplays.Bind(aircraft, new[] { PortDisplay, StarboardDisplay }, MainDisplay, MainFlightDisplay);
+        telemetry = PortDisplay != null ? PortDisplay.GetComponent<NightjarCockpitDisplays>() : null;
+        telemetryBound = true;
     }
 
     private void StopTaxiView()
@@ -576,6 +578,9 @@ internal sealed class NightjarCockpit : MonoBehaviour
 // mip chains and materials until the aircraft catalogue releases that template.
 internal sealed class NightjarCockpitFinish
 {
+    internal static readonly int GlossinessId = ShaderIds.Glossiness;
+    private static readonly int GlossMapScaleId = ShaderIds.GlossMapScale;
+
     private readonly Dictionary<string, Texture2D> maps = new Dictionary<string, Texture2D>();
     private readonly HashSet<Texture2D> ownedMaps = new HashSet<Texture2D>();
 
@@ -585,18 +590,18 @@ internal sealed class NightjarCockpitFinish
         {
             material.color = Color.white;
             material.mainTexture = Map("faceplates");
-            material.SetFloat("_Metallic", .08f);
+            material.SetFloat(ShaderIds.Metallic, .08f);
             // This atlas contains the original face colors; its alpha stores the
             // absolute smoothness of powder coat, screen-printed infill and alloy.
-            material.SetFloat("_SmoothnessTextureChannel", 1f);
-            material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", .45f);
-            if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", .45f);
+            material.SetFloat(ShaderIds.SmoothnessTextureChannel, 1f);
+            material.SetFloat(material.HasProperty(ShaderIds.Smoothness) ? ShaderIds.Smoothness : GlossinessId, .45f);
+            if (material.HasProperty(GlossMapScaleId)) material.SetFloat(GlossMapScaleId, .45f);
             material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
             Texture2D emit = Map("faceplates-emit", optional: true);
             if (emit != null)
             {
-                material.SetTexture("_EmissionMap", emit);
-                material.SetColor("_EmissionColor", Color.white * .18f);
+                material.SetTexture(ShaderIds.EmissionMap, emit);
+                material.SetColor(ShaderIds.EmissionColor, Color.white * .18f);
                 material.EnableKeyword("_EMISSION");
             }
             return;
@@ -605,14 +610,14 @@ internal sealed class NightjarCockpitFinish
         {
             material.SetOverrideTag("RenderType", "Transparent");
             material.renderQueue = (int)RenderQueue.Transparent;
-            material.SetFloat("_Surface", 1f);
-            material.SetFloat("_Mode", 2f);
-            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-            material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
-            material.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
-            material.SetFloat("_ZWrite", 0f);
-            material.SetFloat("_Cull", (float)CullMode.Off);
+            material.SetFloat(ShaderIds.Surface, 1f);
+            material.SetFloat(ShaderIds.Mode, 2f);
+            material.SetFloat(ShaderIds.SrcBlend, (float)BlendMode.SrcAlpha);
+            material.SetFloat(ShaderIds.DstBlend, (float)BlendMode.OneMinusSrcAlpha);
+            material.SetFloat(ShaderIds.SrcBlendAlpha, (float)BlendMode.One);
+            material.SetFloat(ShaderIds.DstBlendAlpha, (float)BlendMode.OneMinusSrcAlpha);
+            material.SetFloat(ShaderIds.ZWrite, 0f);
+            material.SetFloat(ShaderIds.Cull, (float)CullMode.Off);
             material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             material.EnableKeyword("_ALPHABLEND_ON");
             material.SetShaderPassEnabled("ShadowCaster", false);
@@ -620,7 +625,7 @@ internal sealed class NightjarCockpitFinish
             material.SetShaderPassEnabled("DepthNormals", false);
             material.color = Color.white;
             material.mainTexture = Map("glazing");
-            material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", .58f);
+            material.SetFloat(material.HasProperty(ShaderIds.Smoothness) ? ShaderIds.Smoothness : GlossinessId, .58f);
             return;
         }
         string family = label switch
@@ -638,21 +643,21 @@ internal sealed class NightjarCockpitFinish
         // opaque, depth-writing shader path in both the cockpit and world camera.
         material.SetOverrideTag("RenderType", "Opaque");
         material.renderQueue = (int)RenderQueue.Geometry;
-        material.SetFloat("_Surface", 0f);
-        material.SetFloat("_ZWrite", 1f);
-        material.SetFloat("_SrcBlend", (float)BlendMode.One);
-        material.SetFloat("_DstBlend", (float)BlendMode.Zero);
-        material.SetFloat("_Cull", (float)CullMode.Off);
+        material.SetFloat(ShaderIds.Surface, 0f);
+        material.SetFloat(ShaderIds.ZWrite, 1f);
+        material.SetFloat(ShaderIds.SrcBlend, (float)BlendMode.One);
+        material.SetFloat(ShaderIds.DstBlend, (float)BlendMode.Zero);
+        material.SetFloat(ShaderIds.Cull, (float)CullMode.Off);
         material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
         material.DisableKeyword("_EMISSION");
-        material.SetColor("_EmissionColor", Color.black);
+        material.SetColor(ShaderIds.EmissionColor, Color.black);
         material.mainTexture = Map(family);
-        material.SetFloat("_SmoothnessTextureChannel", 1f);
+        material.SetFloat(ShaderIds.SmoothnessTextureChannel, 1f);
         material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
-        material.SetFloat(material.HasProperty("_Smoothness") ? "_Smoothness" : "_Glossiness", smoothness);
-        if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", smoothness);
-        material.SetTexture("_BumpMap", Map(family + "-normal"));
-        material.SetFloat("_BumpScale", 1f);
+        material.SetFloat(material.HasProperty(ShaderIds.Smoothness) ? ShaderIds.Smoothness : GlossinessId, smoothness);
+        if (material.HasProperty(GlossMapScaleId)) material.SetFloat(GlossMapScaleId, smoothness);
+        material.SetTexture(ShaderIds.BumpMap, Map(family + "-normal"));
+        material.SetFloat(ShaderIds.BumpScale, 1f);
         material.EnableKeyword("_NORMALMAP");
     }
 
@@ -702,7 +707,7 @@ internal sealed class NightjarCockpitFinish
             Material mat = renderer != null ? renderer.sharedMaterial : null;
             if (mat == null) continue;
             NormalizeDeckTextureName(mat.mainTexture);
-            if (mat.HasProperty("_BumpMap")) NormalizeDeckTextureName(mat.GetTexture("_BumpMap"));
+            if (mat.HasProperty(ShaderIds.BumpMap)) NormalizeDeckTextureName(mat.GetTexture(ShaderIds.BumpMap));
         }
     }
 

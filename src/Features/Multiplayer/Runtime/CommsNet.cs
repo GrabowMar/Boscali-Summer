@@ -54,6 +54,7 @@ internal sealed class CommsNet
 
     private readonly NetHub net;
     private readonly Dictionary<ulong, INetworkPlayer> roster = new Dictionary<ulong, INetworkPlayer>();
+    private readonly Dictionary<INetworkPlayer, ulong> peerIds = new Dictionary<INetworkPlayer, ulong>();
     private readonly List<ulong> dropped = new List<ulong>();
     private readonly SenderThrottle syncThrottle = new SenderThrottle(MaxRoster);
     private readonly SenderThrottle invalidThrottle = new SenderThrottle(MaxRoster);
@@ -80,6 +81,7 @@ internal sealed class CommsNet
     public void ClearRoster()
     {
         roster.Clear();
+        peerIds.Clear();
         syncThrottle.Clear();
         invalidThrottle.Clear();
     }
@@ -92,8 +94,48 @@ internal sealed class CommsNet
             !player.TryGetPlayer<Player>(out Player p) || p == null)
             return;
         ulong id = PlayerIdentity.Of(p);
+        TrackPeer(id, player);
+    }
+
+    internal void OnPeerDisconnected(INetworkPlayer player)
+    {
+        if (player == null) return;
+        if (peerIds.TryGetValue(player, out ulong id))
+        {
+            peerIds.Remove(player);
+            if (roster.TryGetValue(id, out INetworkPlayer current) && ReferenceEquals(current, player))
+                roster.Remove(id);
+            syncThrottle.Remove(id);
+            invalidThrottle.Remove(id);
+        }
+        if (player.TryGetPlayer<Player>(out Player p) && p != null)
+        {
+            ulong fallbackId = PlayerIdentity.Of(p);
+            if (roster.TryGetValue(fallbackId, out INetworkPlayer current) && ReferenceEquals(current, player))
+                roster.Remove(fallbackId);
+            syncThrottle.Remove(fallbackId);
+            invalidThrottle.Remove(fallbackId);
+        }
+    }
+
+    private void TrackPeer(ulong id, INetworkPlayer player)
+    {
+        if (roster.TryGetValue(id, out INetworkPlayer previous) && previous != null && !ReferenceEquals(previous, player))
+            peerIds.Remove(previous);
         if (!roster.ContainsKey(id) && roster.Count >= MaxRoster) return;
         roster[id] = player;
+        peerIds[player] = id;
+    }
+
+    private void EvictId(ulong id)
+    {
+        if (roster.TryGetValue(id, out INetworkPlayer peer))
+        {
+            roster.Remove(id);
+            if (peer != null) peerIds.Remove(peer);
+        }
+        syncThrottle.Remove(id);
+        invalidThrottle.Remove(id);
     }
 
     private static NetworkClient ClientOf(NetworkManagerNuclearOption network) => network != null ? network.Client : null;
@@ -156,7 +198,7 @@ internal sealed class CommsNet
                 dropped.Add(pair.Key);
             }
         }
-        for (int i = 0; i < dropped.Count; i++) roster.Remove(dropped[i]);
+        for (int i = 0; i < dropped.Count; i++) EvictId(dropped[i]);
     }
 
     internal void ReceiveUp(INetworkPlayer sender, CommsUpMessage message)
@@ -177,7 +219,7 @@ internal sealed class CommsNet
         if (message.Op > (byte)CommsOp.RpsCancel && !invalidThrottle.Allow(id, now, InvalidThrottleSeconds)) return;
 
         if (!roster.ContainsKey(id) && roster.Count >= MaxRoster) return;
-        roster[id] = sender;
+        TrackPeer(id, sender);
 
         if (service != null)
             service.HandleRemote(player, new CommsIntent
@@ -335,7 +377,7 @@ internal static class CommsWire
 
     private static void WritePoints(NetworkWriter w, int[] points)
     {
-        int count = points == null ? 0 : Math.Min(points.Length & ~1, StrokeCodec.MaxPoints * 2);
+        int count = points == null ? 0 : System.Math.Min(points.Length & ~1, StrokeCodec.MaxPoints * 2);
         w.WritePackedInt32(count);
         if (count == 0) return;
         int[] deltas = StrokeCodec.ToDeltas(points);
@@ -366,7 +408,7 @@ internal static class CommsWire
 
     private static void WriteArray<T>(NetworkWriter w, T[] values, int max, Action<NetworkWriter, T> write)
     {
-        int count = values == null ? 0 : Math.Min(values.Length, max);
+        int count = values == null ? 0 : System.Math.Min(values.Length, max);
         w.WritePackedInt32(count);
         for (int i = 0; i < count; i++) write(w, values[i]);
     }

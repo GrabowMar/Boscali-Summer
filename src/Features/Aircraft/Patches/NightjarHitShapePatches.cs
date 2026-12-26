@@ -111,9 +111,9 @@ internal static class NightjarTankEffectsPatch
 {
     private static IEnumerable<MethodBase> TargetMethods()
     {
-        yield return AccessTools.Method(typeof(FuelTank), nameof(FuelTank.IgnitionEffects));
-        yield return AccessTools.Method(typeof(FuelTank), nameof(FuelTank.Fireball));
-        yield return AccessTools.Method(typeof(FuelTank), nameof(FuelTank.PunctureTank));
+        if (GameRefs.NativeCore.FuelTankIgnitionEffects != null) yield return GameRefs.NativeCore.FuelTankIgnitionEffects;
+        if (GameRefs.NativeCore.FuelTankFireball != null) yield return GameRefs.NativeCore.FuelTankFireball;
+        if (GameRefs.NativeCore.FuelTankPunctureTank != null) yield return GameRefs.NativeCore.FuelTankPunctureTank;
     }
 
     [HarmonyPostfix]

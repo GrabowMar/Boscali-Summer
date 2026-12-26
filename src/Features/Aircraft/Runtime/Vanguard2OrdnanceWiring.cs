@@ -50,22 +50,15 @@ internal static class Vanguard2OrdnanceWiring
         ctx.AddNetMessage<TectonImpactEvent>(TectonNet.Write, TectonNet.Read, onClient: TectonNet.Receive);
         ctx.AddNetMessage<SensorLaseState>(SensorLases.Write, SensorLases.Read, onClient: SensorLases.Receive);
 
-        if (ctx.Net != null)
-        {
-            ctx.Net.ClientAuthenticated += WatchtowerNet.OnClientAuthenticated;
-            ctx.Net.ClientAuthenticated += VeilNet.OnClientAuthenticated;
-            ctx.Net.ClientAuthenticated += SensorLases.Replay;
-        }
+        ctx.BindPeerAuth(WatchtowerNet.OnClientAuthenticated);
+        ctx.BindPeerAuth(VeilNet.OnClientAuthenticated);
+        ctx.BindPeerAuth(SensorLases.Replay);
+        ctx.BindPeerDisconnect(WatchtowerNet.OnPeerDisconnected);
     }
 
     internal static void OnTeardown(ModuleContext ctx)
     {
-        if (ctx.Net != null)
-        {
-            ctx.Net.ClientAuthenticated -= WatchtowerNet.OnClientAuthenticated;
-            ctx.Net.ClientAuthenticated -= VeilNet.OnClientAuthenticated;
-            ctx.Net.ClientAuthenticated -= SensorLases.Replay;
-        }
+        WatchtowerNet.Reset();
         Watchtower2Service.ClearAllStatic();
         Watchtower2Store.Reset();
         WatchtowerTargetCamZoomPatch.Reset();

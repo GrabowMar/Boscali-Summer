@@ -9,13 +9,14 @@ using BoscaliSummer.Features.Mission.Runtime;
 namespace BoscaliSummer.Features.Mission.Presentation;
 
 /// <summary>Fuzzball's scoreboard at the top centre: both scores and the clock, and one line when something needs saying.</summary>
-internal sealed class FuzzballHud : MonoBehaviour, ISceneService
+internal sealed class FuzzballHud : ITickRunner, ISceneService, System.IDisposable
 {
     private const int Order = 230;   // over the game HUD, under the live editor
     private const float Width = 460f, ScoreHeight = 32f, LineHeight = 24f, Refresh = 0.2f, CalloutSeconds = 3f, GoalSeconds = 8f;
     private static readonly Color Gold = new Color(1f, 0.8f, 0.25f);
 
     private GamemodeRuntime runtime;
+    private Transform hostParent;
     private AvHudHost layer;
     private RectTransform plate, linePlate;
     private TMP_Text score, line;
@@ -25,7 +26,11 @@ internal sealed class FuzzballHud : MonoBehaviour, ISceneService
     private GamemodePhase shownPhase;
     private Aircraft plane;
 
-    public void Configure(GamemodeRuntime owner) => runtime = owner;
+    public void Configure(GamemodeRuntime owner, Transform parent = null)
+    {
+        runtime = owner;
+        hostParent = parent;
+    }
 
     public void ResetForScene()
     {
@@ -38,9 +43,9 @@ internal sealed class FuzzballHud : MonoBehaviour, ISceneService
         outsideSince = -1f;
     }
 
-    private void OnDestroy() => ResetForScene();
+    public void Dispose() => ResetForScene();
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (Time.unscaledTime < nextRefresh) return;
         nextRefresh = Time.unscaledTime + Refresh;
@@ -61,8 +66,8 @@ internal sealed class FuzzballHud : MonoBehaviour, ISceneService
         if (left != shownLeft || status.Score0 != shown0 || status.Score1 != shown1 || status.Phase != shownPhase)
         {
             shownLeft = left; shown0 = status.Score0; shown1 = status.Score1; shownPhase = status.Phase;
-            colour0 ??= Colour("Boscali");
-            colour1 ??= Colour("Primeva");
+            colour0 ??= Colour(SideNames.Bdf);
+            colour1 ??= Colour(SideNames.Pala);
             AvText.Set(score, "<color=#" + colour0 + ">BDF " + status.Score0 + "</color>     " +
                 (status.Phase == GamemodePhase.Finished ? "FINAL" : left / 60 + ":" + (left % 60).ToString("00")) +
                 "     <color=#" + colour1 + ">" + status.Score1 + " PALA</color>");
@@ -120,7 +125,7 @@ internal sealed class FuzzballHud : MonoBehaviour, ISceneService
 
     private void Build()
     {
-        layer = AvHudHost.Create("FuzzballScoreboard", transform, Order);
+        layer = AvHudHost.Create("FuzzballScoreboard", hostParent, Order);
         plate = AvLay.Solid(layer.Static, "Plate", new Color(0f, 0f, 0f, 0.55f)).rectTransform;
         linePlate = AvLay.Solid(layer.Static, "LinePlate", new Color(0f, 0f, 0f, 0.55f)).rectTransform;
         score = AvText.Make(layer.Data, "Score", AvTextRole.Headline, "", TextAlignmentOptions.Center);

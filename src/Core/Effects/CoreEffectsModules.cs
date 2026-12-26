@@ -19,7 +19,7 @@ internal static class CoreEffectsModules
         };
     }
 
-    private sealed class FireDestructionCoreModule : FeatureModule
+    private sealed class FireDestructionCoreModule : BoscaliExtension
     {
         public override string Id => "fire-and-destruction";
         public override string DisplayName => "Fire and destruction";
@@ -37,12 +37,14 @@ internal static class CoreEffectsModules
             var settings = new FireAndDestructionSettings(ctx);
             WorldFireService fire = ctx.AddSceneService<WorldFireService>(25);
             fire.Configure(settings, ctx.Registry.Diagnostics);
-            ctx.AddSceneService<RuinLedger>(26);
+            var ruins = new RuinLedger();
+            ctx.AddRunner(ruins, TickMask.None, resetOrder: 26);
+            ctx.OnTeardown(ruins.Dispose);
             FireNet.Register(ctx, settings);
         }
     }
 
-    private sealed class PostFxCoreModule : FeatureModule
+    private sealed class PostFxCoreModule : BoscaliExtension
     {
         public override string Id => "effects";
         public override string DisplayName => "Effects";
@@ -63,27 +65,34 @@ internal static class CoreEffectsModules
         public override void Install(ModuleContext ctx)
         {
             var settings = new EffectsSettings(ctx);
-            ScorchDecalMaterialResolver.Diagnostics = ctx.Registry.Diagnostics;
+            UnityEngine.Transform rootTransform = ctx.RuntimeRoot != null ? ctx.RuntimeRoot.transform : null;
+            ctx.BindState(
+                () => ScorchDecalMaterialResolver.Diagnostics = ctx.Registry.Diagnostics,
+                () => ScorchDecalMaterialResolver.Diagnostics = null);
 
-            PostFxService postFx = ctx.AddSceneService<PostFxService>(15);
-            postFx.Configure(settings);
+            var postFx = new PostFxService();
+            postFx.Configure(settings, rootTransform);
+            ctx.AddRunner(postFx, TickMask.Frame, subsystem: Id, resetOrder: 15);
             ctx.AddClientEffect(postFx);
+            ctx.OnTeardown(postFx.Dispose);
 
             FireVisualsManager visuals = ctx.AddSceneService<FireVisualsManager>(27);
             ctx.AddClientEffect(visuals);
 
-            BuildingDamageService buildingDamage = ctx.AddSceneService<BuildingDamageService>(28);
+            var buildingDamage = new BuildingDamageService();
             buildingDamage.Configure(settings);
+            ctx.AddRunner(buildingDamage, TickMask.Frame | TickMask.Late, subsystem: Id, resetOrder: 28);
             ctx.AddClientEffect(buildingDamage);
+            ctx.OnTeardown(buildingDamage.Dispose);
 
-            NightVisionLook nvg = ctx.AddSceneService<NightVisionLook>(45);
-            nvg.Configure(settings);
-
-            ctx.OnTeardown(() => ScorchDecalMaterialResolver.Diagnostics = null);
+            var nvg = new NightVisionLook();
+            nvg.Configure(settings, rootTransform);
+            ctx.AddRunner(nvg, TickMask.Frame, subsystem: Id, resetOrder: 45);
+            ctx.OnTeardown(nvg.Dispose);
         }
     }
 
-    private sealed class ImmersionCoreModule : FeatureModule
+    private sealed class ImmersionCoreModule : BoscaliExtension
     {
         public override string Id => "immersion";
         public override string DisplayName => "Immersion";
@@ -115,26 +124,32 @@ internal static class CoreEffectsModules
 
         public override void Install(ModuleContext ctx)
         {
-            SunGlare.Prewarm();
+            ctx.BindState(
+                SunGlare.Prewarm,
+                () =>
+                {
+                    SoftTones.Master = null;
+                    SoftTones.Soft = null;
+                });
             var settings = new ImmersionSettings(ctx);
 
-            CockpitImmersionService immersion = ctx.AddSceneService<CockpitImmersionService>(30);
+            var immersion = new CockpitImmersionService(ctx.RuntimeRoot);
             immersion.Configure(settings);
+            ctx.AddRunner(immersion, TickMask.Frame | TickMask.Physics, subsystem: Id, resetOrder: 30);
             ctx.AddClientEffect(immersion);
+            ctx.OnTeardown(immersion.Dispose);
 
-            CockpitPilot pilot = ctx.AddSceneService<CockpitPilot>(31);
+            var pilot = new CockpitPilot();
             pilot.Configure(settings, CockpitImmersionService.KneeboardGallery);
+            ctx.AddRunner(pilot, TickMask.Late, subsystem: Id, resetOrder: 31);
             ctx.AddClientEffect(pilot);
+            ctx.OnTeardown(pilot.Dispose);
 
-            WorldFx world = ctx.AddSceneService<WorldFx>(32);
+            var world = new WorldFx(ctx.RuntimeRoot);
             world.Configure(settings);
+            ctx.AddRunner(world, TickMask.Frame, subsystem: Id, resetOrder: 32);
             ctx.AddClientEffect(world);
-
-            ctx.OnTeardown(() =>
-            {
-                SoftTones.Master = null;
-                SoftTones.Soft = null;
-            });
+            ctx.OnTeardown(world.Dispose);
         }
     }
 }

@@ -76,7 +76,9 @@ internal static class SettingsMaintenance
     public static int RetireKeys(ConfigFile config, params ConfigDefinition[] keys)
     {
         if (config == null || keys == null || keys.Length == 0) return 0;
-        var orphans = GameRefs.BepInExRefs.ConfigFileOrphanedEntries?.GetValue(config) as IDictionary<ConfigDefinition, string>;
+        var orphans = GameRefs.BepInExRefs.ConfigFileOrphanedEntriesRef != null
+            ? GameRefs.BepInExRefs.ConfigFileOrphanedEntriesRef(config)
+            : null;
         if (orphans == null || orphans.Count == 0) return 0;
         int removed = 0;
         for (int i = 0; i < keys.Length; i++)
@@ -91,7 +93,9 @@ internal static class SettingsMaintenance
     public static MaintenanceResult FactoryReset(ConfigFile config)
     {
         if (config == null) return new MaintenanceResult("Settings are unavailable.", 1);
-        var orphans = GameRefs.BepInExRefs.ConfigFileOrphanedEntries?.GetValue(config) as IDictionary<ConfigDefinition, string>;
+        IDictionary<ConfigDefinition, string> orphans = GameRefs.BepInExRefs.ConfigFileOrphanedEntriesRef != null
+            ? GameRefs.BepInExRefs.ConfigFileOrphanedEntriesRef(config)
+            : null;
         if (orphans == null) return new MaintenanceResult("Factory reset unavailable. Config storage could not be read.", 1);
         var entries = new List<KeyValuePair<ConfigEntryBase, object>>();
         foreach (KeyValuePair<ConfigDefinition, ConfigEntryBase> pair in config)

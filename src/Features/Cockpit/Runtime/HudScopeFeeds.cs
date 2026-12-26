@@ -359,7 +359,7 @@ internal sealed class MissileView
     }
 
     private static Aircraft LocalAircraft() =>
-        GameManager.GetLocalAircraft(out Aircraft local) && local != null && !local.disabled ? local : null;
+        GameAccess.TryGetLiveLocalAircraft(out Aircraft local, allowEjected: true) ? local : null;
 
     private static Missile LastLive(IReadOnlyList<Missile> missiles)
     {
@@ -498,7 +498,7 @@ internal sealed class ShotBook
         GlobalPosition at = m.transform.position.ToGlobalPosition();
         rec.Launch = new GPos(at.x, at.y, at.z);
         rec.Path.Add(now, at.x, at.y, at.z);
-        MissileSeeker s = m.GetComponent<MissileSeeker>();
+        MissileSeeker s = m.seeker != null ? m.seeker : m.GetComponent<MissileSeeker>();
         if (s is ARHSeeker arh)
         {
             rec.Arh = rec.Radar = true;

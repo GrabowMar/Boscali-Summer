@@ -1514,8 +1514,8 @@ internal sealed partial class SkywellVisuals
 
 internal sealed class SkywellGlow
 {
-    private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+    private static readonly int BaseColor = BoscaliSummer.Core.Effects.ShaderIds.BaseColor;
+    private static readonly int EmissionColor = BoscaliSummer.Core.Effects.ShaderIds.EmissionColor;
 
     private readonly Renderer[] renderers;
     private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
@@ -1664,8 +1664,8 @@ internal sealed partial class SkywellVisuals
         if (Mathf.Abs(connected - rig.TetherBlue) <= 0.02f) return;
         rig.TetherBlue = connected;
         Color c = Color.Lerp(new Color(0.08f, 0.085f, 0.09f), new Color(0.12f, 0.35f, 0.55f), connected);
-        TetherBlock.SetColor("_BaseColor", c);
-        TetherBlock.SetColor("_Color", c);
+        TetherBlock.SetColor(BoscaliSummer.Core.Effects.ShaderIds.BaseColor, c);
+        TetherBlock.SetColor(BoscaliSummer.Core.Effects.ShaderIds.Color, c);
         rig.Tether.SetPropertyBlock(TetherBlock);
     }
 }

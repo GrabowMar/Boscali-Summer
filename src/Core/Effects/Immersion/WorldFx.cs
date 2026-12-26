@@ -6,9 +6,9 @@ using BoscaliSummer.Core.Math;
 
 namespace BoscaliSummer.Core.Effects.Immersion;
 
-[DefaultExecutionOrder(25)]
-internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
+internal sealed class WorldFx : ITickRunner, ISceneService, IClientEffect, IDisposable
 {
+    private readonly GameObject hostObject;
     private ImmersionSettings settings;
     private NearMissCrack crack;
     private readonly Contrails contrails = new Contrails();
@@ -29,11 +29,18 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
     internal static bool MuffleArmed => Live != null && Live.active && Live.muffle;
     internal static bool ParkedArmed => Live != null && Live.active && Live.parked;
 
-    internal NearMissCrack Crack => crack ??= new NearMissCrack(gameObject);
+    internal NearMissCrack Crack => crack ??= new NearMissCrack(hostObject);
     public string EffectId => "world-fx";
+
+    public WorldFx(GameObject hostObject)
+    {
+        this.hostObject = hostObject;
+        Live = this;
+    }
 
     internal void Configure(ImmersionSettings value)
     {
+        Live = this;
         if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
         settings = value;
         if (settings != null)
@@ -62,8 +69,6 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
             Live.runway.Touchdown(aircraft, sinkMps, Live.cachedLight);
     }
 
-    private void Awake() => Live = this;
-
     public void ResetForScene()
     {
         contrails.Reset();
@@ -90,14 +95,14 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
         active = false;
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         if (settings != null) settings.Enabled.SettingChanged -= OnEnabledChanged;
         ReleaseFx();
-        if (Live == this) Live = null;
+        if (ReferenceEquals(Live, this)) Live = null;
     }
 
-    private void Update()
+    public void Tick(float dtFrame)
     {
         if (GameManager.IsHeadless) return;
         nuclearBlasts.Tick(Time.time);
@@ -169,7 +174,7 @@ internal sealed class WorldFx : MonoBehaviour, ISceneService, IClientEffect
 
         vapour.Tick(eye, settings.VapourEnabled.Value, humidity, light, dt, Time.time, level);
         optics.Tick(eye, settings.SkyOpticsEnabled.Value, haveSky, sky, rainAhead, at.y, lightThrough, dt, level);
-        boom.Tick(eyeLocal, settings.MissileBoomEnabled.Value && !ForeignMods.MissileBoomYielded, transform);
+        boom.Tick(eyeLocal, settings.MissileBoomEnabled.Value && !ForeignMods.MissileBoomYielded, hostObject != null ? hostObject.transform : null);
     }
 
     public void DescribeFx(IDictionary<string, object> state)
@@ -251,7 +256,7 @@ internal sealed class NuclearCloudBlasts
         int count = activeScratch.Count;
         if (count == 0) gpuStamp = cacheStamp = 0;
         if (count == lastCount && gpuStamp == lastStamp) return;
-        CloudClearance.PublishChannel(CloudClearance.VanillaChannel, count == 0 ? Array.Empty<CloudClearanceSphere>() : activeScratch.ToArray(), cacheStamp, gpuStamp);
+        CloudClearance.PublishChannel(CloudClearance.VanillaChannel, activeScratch, cacheStamp, gpuStamp);
         lastCount = count;
         lastStamp = gpuStamp;
     }

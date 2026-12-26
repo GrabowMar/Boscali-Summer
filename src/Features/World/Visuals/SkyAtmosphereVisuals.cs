@@ -52,6 +52,14 @@ internal static class WeatherLighting
 internal sealed class AtmosphereSky : IClientEffect
 {
     private const string Resource = "BoscaliSummer.Weather.sky.bundle";
+    private static readonly int SunDirectionId = Shader.PropertyToID("_SunDirection");
+    private static readonly int ScatterIntensityId = Shader.PropertyToID("_ScatterIntensity");
+    private static readonly int AmbientIntensityId = Shader.PropertyToID("_AmbientIntensity");
+    private static readonly int SkyViewId = Shader.PropertyToID("_SkyView");
+    private static readonly int SkySunId = Shader.PropertyToID("_SkySun");
+    private static readonly int SkyMoonId = Shader.PropertyToID("_SkyMoon");
+    private static readonly int SkyFogId = Shader.PropertyToID("_SkyFog");
+    private static readonly int SkyStarRotationId = Shader.PropertyToID("_SkyStarRotation");
     private static Shader shader;
     private static bool attempted;
     private Material material;
@@ -79,8 +87,8 @@ internal sealed class AtmosphereSky : IClientEffect
         if (material == null)
         {
             Shader skyShader = LoadShader();
-            if (skyShader == null || current == null || !current.HasProperty("_SunDirection") ||
-                !current.HasProperty("_ScatterIntensity") || !current.HasProperty("_AmbientIntensity")) return;
+            if (skyShader == null || current == null || !current.HasProperty(SunDirectionId) ||
+                !current.HasProperty(ScatterIntensityId) || !current.HasProperty(AmbientIntensityId)) return;
             material = current;
             original = current.shader;
             originalQueue = current.renderQueue;
@@ -93,12 +101,12 @@ internal sealed class AtmosphereSky : IClientEffect
         Vector3 rawMoon = moon != null ? -moon.transform.forward : Vector3.down;
         Vector3 moonDirection = rawMoon.sqrMagnitude > 1e-4f ? rawMoon.normalized : Vector3.down;
         float moonlight = moon != null && moon.isActiveAndEnabled && moonDirection.y > 0f ? Mathf.Clamp01(moon.intensity * 2f) : 0f;
-        material.SetVector("_SkyView", new Vector4(Mathf.Max(0f, camera.transform.position.GlobalY()), Mathf.Clamp01(cloudShade), nightLight, Mathf.Clamp01(haze)));
-        material.SetVector("_SkySun", new Vector4(sun.x, sun.y, sun.z, 0f));
-        material.SetVector("_SkyMoon", new Vector4(moonDirection.x, moonDirection.y, moonDirection.z, moonlight));
+        material.SetVector(SkyViewId, new Vector4(Mathf.Max(0f, camera.transform.position.GlobalY()), Mathf.Clamp01(cloudShade), nightLight, Mathf.Clamp01(haze)));
+        material.SetVector(SkySunId, new Vector4(sun.x, sun.y, sun.z, 0f));
+        material.SetVector(SkyMoonId, new Vector4(moonDirection.x, moonDirection.y, moonDirection.z, moonlight));
         Color fog = RenderSettings.fogColor.linear;
-        material.SetVector("_SkyFog", new Vector4(fog.r, fog.g, fog.b, 0f));
-        material.SetMatrix("_SkyStarRotation", level.starfield != null ? level.starfield.transform.worldToLocalMatrix : Matrix4x4.identity);
+        material.SetVector(SkyFogId, new Vector4(fog.r, fog.g, fog.b, 0f));
+        material.SetMatrix(SkyStarRotationId, level.starfield != null ? level.starfield.transform.worldToLocalMatrix : Matrix4x4.identity);
     }
 
     internal void Restore()
@@ -197,7 +205,6 @@ internal static class HighAltitudeSky
 
 internal sealed class SunDisc
 {
-    private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
     private static readonly int CloudMaskId = Shader.PropertyToID("_SunCloudMask");
     private static readonly int FallbackId = Shader.PropertyToID("_SunFallbackTransmission");
     private const float Peak = 12000f;
@@ -239,7 +246,7 @@ internal sealed class SunDisc
         float scale = Peak * SunDiscMath.AboveHorizon(elevation);
         if (material == null) scale *= Mathf.Pow(Mathf.Clamp01(cloudTransmission), 8f);
         Shown = new Color(r * scale, g * scale, b * scale, 1f);
-        if (material != null) material.SetColor(EmissionId, Shown);
+        if (material != null) material.SetColor(ShaderIds.EmissionColor, Shown);
         else WriteFallbackEmission(Shown);
         if (material != null) material.SetFloat(FallbackId, Mathf.Pow(Mathf.Clamp01(cloudTransmission), 8f));
     }
@@ -255,21 +262,21 @@ internal sealed class SunDisc
         // A missing replacement shader must not leave the native sun permanently
         // brightened. Only touch the material still owned by this renderer.
         if (original == null || renderer == null || renderer.sharedMaterial != original ||
-            !original.HasProperty(EmissionId)) { RestoreFallbackEmission(); return; }
+            !original.HasProperty(ShaderIds.EmissionColor)) { RestoreFallbackEmission(); return; }
         if (fallbackOwner != original) RestoreFallbackEmission();
-        Color current = original.GetColor(EmissionId);
+        Color current = original.GetColor(ShaderIds.EmissionColor);
         if (fallbackOwner == null || !RainAtmosphere.SameColor(current, fallbackWritten))
             fallbackBase = current;
         fallbackOwner = original;
         fallbackWritten = value;
-        original.SetColor(EmissionId, value);
+        original.SetColor(ShaderIds.EmissionColor, value);
     }
 
     private void RestoreFallbackEmission()
     {
-        if (fallbackOwner != null && fallbackOwner.HasProperty(EmissionId) &&
-            RainAtmosphere.SameColor(fallbackOwner.GetColor(EmissionId), fallbackWritten))
-            fallbackOwner.SetColor(EmissionId, fallbackBase);
+        if (fallbackOwner != null && fallbackOwner.HasProperty(ShaderIds.EmissionColor) &&
+            RainAtmosphere.SameColor(fallbackOwner.GetColor(ShaderIds.EmissionColor), fallbackWritten))
+            fallbackOwner.SetColor(ShaderIds.EmissionColor, fallbackBase);
         fallbackOwner = null;
     }
 

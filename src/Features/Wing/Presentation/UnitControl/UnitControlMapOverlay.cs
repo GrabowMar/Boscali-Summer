@@ -322,7 +322,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 string arcTxt = fc.HighArcSelected ? "HIGH ARC" : "LOW ARC";
                 string hdr = string.IsNullOrEmpty(tgtLbl)
                     ? "FIRE CONTROL // " + arcTxt
-                    : "FC // " + AvTheme.Truncate(tgtLbl.ToUpperInvariant(), 16) + " (" + arcTxt + ")";
+                    : "FC // " + BoscaliSummer.Core.Util.TextClean.Clip(tgtLbl.ToUpperInvariant(), 16) + " (" + arcTxt + ")";
                 AvBind.Text(fcHeaderLabel, hdr);
 
                 string metrics;

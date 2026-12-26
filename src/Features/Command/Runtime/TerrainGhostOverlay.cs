@@ -117,7 +117,7 @@ internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
     private static bool LocalAircraft(out Aircraft plane)
     {
         plane = null;
-        if (!GameManager.GetLocalAircraft(out Aircraft local) || local == null || local.disabled) return false;
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft local, allowEjected: true)) return false;
         plane = local;
         return local.speed >= MinSpeed && local.radarAlt > MinHeight;
     }
@@ -141,11 +141,11 @@ internal sealed class TerrainGhostOverlay : MonoBehaviour, ISceneService
             return false;
         }
         material = new Material(shader) { name = "BoscaliTerrainGhost", hideFlags = HideFlags.HideAndDontSave, renderQueue = Queue };
-        material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-        material.SetInt("_DstBlend", (int)BlendMode.One);
-        material.SetInt("_Cull", (int)CullMode.Off);
-        material.SetInt("_ZWrite", 0);
-        material.SetInt("_ZTest", (int)CompareFunction.Always);
+        material.SetInt(Core.Effects.ShaderIds.SrcBlend, (int)BlendMode.SrcAlpha);
+        material.SetInt(Core.Effects.ShaderIds.DstBlend, (int)BlendMode.One);
+        material.SetInt(Core.Effects.ShaderIds.Cull, (int)CullMode.Off);
+        material.SetInt(Core.Effects.ShaderIds.ZWrite, 0);
+        material.SetInt(Core.Effects.ShaderIds.ZTest, (int)CompareFunction.Always);
         vertices = new GhostVertex[TerrainGhostGrid.VertexCount + GhostCoast.MaxVertices];
         mesh = new Mesh { name = "BoscaliTerrainGhost", hideFlags = HideFlags.HideAndDontSave };
         mesh.MarkDynamic();

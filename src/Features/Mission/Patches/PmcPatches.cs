@@ -83,7 +83,7 @@ internal static class PmcPatches
             {
                 NuclearOption.SavedMission.Mission mission = MissionManager.CurrentMission;
                 ExtraSide pmc = ExtraSides.Pmc;
-                if (pmc?.Faction == null || mission == null) return;
+                if (pmc == null || pmc.Faction == null || mission == null) return;
                 if (!mission.TryGetFaction(pmc.Key, out _)) mission.factions.Add(new MissionFaction(pmc.Key));
                 pmc.Ensure();
             }
@@ -99,7 +99,7 @@ internal static class PmcPatches
         {
             if (__result != null) return;
             ExtraSide side = ExtraSides.Named(factionName);
-            if (side?.Hq != null) __result = side.Faction;
+            if (side != null && side.Hq != null) __result = side.Faction;
         }
     }
 

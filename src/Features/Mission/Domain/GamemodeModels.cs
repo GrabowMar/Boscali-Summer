@@ -62,7 +62,7 @@ internal sealed class GamemodeMatch
     public int Leg { get; private set; }
     public double Deadline { get; private set; }
     public int TransportingTeam => Mode == GameModeKind.Heavyweight && Phase == GamemodePhase.Running ? Leg - 1 : -1;
-    public double RemainingSeconds => Phase == GamemodePhase.Finished ? 0 : Math.Max(0, Deadline - lastTime);
+    public double RemainingSeconds => Phase == GamemodePhase.Finished ? 0 : System.Math.Max(0, Deadline - lastTime);
     public int Winner => Phase != GamemodePhase.Finished || scores[0] == scores[1] ? -1 : scores[0] > scores[1] ? 0 : 1;
     public int Score(int team) => IsTeam(team) ? scores[team] : 0;
 

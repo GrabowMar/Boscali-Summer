@@ -7,13 +7,27 @@ internal static class TestRunner
 {
     private static int suitePass, suiteFail, totalPass, totalFail;
     private static string currentSuite = "";
+    private static readonly List<string> failures = new();
+
+    public static bool Quiet { get; set; }
+
+    public static void Reset()
+    {
+        suitePass = 0;
+        suiteFail = 0;
+        totalPass = 0;
+        totalFail = 0;
+        currentSuite = "";
+        failures.Clear();
+    }
 
     public static void BeginSuite(string name)
     {
         currentSuite = name;
         suitePass = 0;
         suiteFail = 0;
-        Console.WriteLine($"=== {name} ===");
+        if (!Quiet)
+            Console.WriteLine($"=== {name} ===");
     }
 
     public static void Run(string name, Action test)
@@ -23,23 +37,34 @@ internal static class TestRunner
             test();
             suitePass++;
             totalPass++;
-            Console.WriteLine($"  [PASS] {name}");
+            if (!Quiet)
+                Console.WriteLine($"  [PASS] {name}");
         }
         catch (Exception ex)
         {
             suiteFail++;
             totalFail++;
-            Console.WriteLine($"  [FAIL] {name}: {ex.Message}");
+            failures.Add($"{currentSuite} :: {name}: {ex.Message}");
+            Console.WriteLine(Quiet
+                ? $"  [FAIL] {currentSuite} :: {name}: {ex.Message}"
+                : $"  [FAIL] {name}: {ex.Message}");
         }
     }
 
     public static void EndSuite()
     {
-        Console.WriteLine($"--- {currentSuite}: {suitePass} passed, {suiteFail} failed ---\n");
+        if (!Quiet)
+            Console.WriteLine($"--- {currentSuite}: {suitePass} passed, {suiteFail} failed ---\n");
     }
 
     public static int Summary()
     {
+        if (failures.Count > 0)
+        {
+            Console.WriteLine($"FAILURES ({failures.Count}):");
+            foreach (string f in failures)
+                Console.WriteLine($"  - {f}");
+        }
         Console.WriteLine($"TOTAL: {totalPass} passed, {totalFail} failed");
         return totalFail == 0 ? 0 : 1;
     }

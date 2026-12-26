@@ -22,56 +22,27 @@ namespace BoscaliSummer.Features.Theater.Patches.TheaterOps;
 /// </summary>
 internal static class GroundLobotomyState
 {
-    private static readonly AccessTools.FieldRef<object, bool> NetworkStationaryRef =
-        Reflect.FieldRef<bool>(typeof(GroundVehicle), "networkStationary");
-    private static readonly AccessTools.FieldRef<object, bool> HoldPositionRef =
-        Reflect.FieldRef<bool>(typeof(GroundVehicle), "holdPosition");
-    private static readonly AccessTools.FieldRef<object, bool> ResetStationaryRef =
-        Reflect.FieldRef<bool>(typeof(GroundVehicle), "resetStationary");
-    private static readonly AccessTools.FieldRef<object, bool> SlungRef =
-        Reflect.FieldRef<bool>(typeof(GroundVehicle), "slung");
-    private static readonly AccessTools.FieldRef<object, bool> CommandedDestinationRef =
-        Reflect.FieldRef<bool>(typeof(GroundVehicle), "commandedDestination");
-    private static readonly AccessTools.FieldRef<object, double> NetTransformNextUpdateRef =
-        Reflect.FieldRef<double>(typeof(NuclearOption.NetworkTransforms.NetworkTransformBase), "nextUpdate");
-    private static readonly AccessTools.FieldRef<object, GroundVehicle> MobileArtyVehicleRef =
-        Reflect.FieldRef<GroundVehicle>(typeof(MobileArtilleryAI), "vehicle");
-    private static readonly AccessTools.FieldRef<object, GroundVehicle> RearmAiVehicleRef =
-        Reflect.FieldRef<GroundVehicle>(typeof(RearmVehicleAI), "vehicle");
-    private static readonly AccessTools.FieldRef<object, Unit> WreckAttachedUnitRef =
-        Reflect.FieldRef<Unit>(typeof(WreckCollector), "attachedUnit");
-
-    private static readonly Action<GroundVehicle> UpdateObstaclesDelegate = BuildUpdateObstaclesDelegate();
-
-    private static Action<GroundVehicle> BuildUpdateObstaclesDelegate()
-    {
-        MethodInfo m = GameRefs.GroundPathingRefs.GroundVehicleUpdateObstacles;
-        if (m == null) return null;
-        try
-        {
-            return (Action<GroundVehicle>)Delegate.CreateDelegate(typeof(Action<GroundVehicle>), m);
-        }
-        catch (Exception ex)
-        {
-            ModLog.WarnOnce("GroundLobotomyState.UpdateObstaclesDelegate", ex);
-            return null;
-        }
-    }
-
     internal static bool ReadNetworkStationary(GroundVehicle gv) =>
-        gv != null && NetworkStationaryRef != null && NetworkStationaryRef(gv);
+        gv != null && GameRefs.GroundPathingRefs.GroundVehicleNetworkStationaryRef != null &&
+        GameRefs.GroundPathingRefs.GroundVehicleNetworkStationaryRef(gv);
 
     internal static bool ReadHoldPosition(GroundVehicle gv) =>
-        gv != null && (HoldPositionRef != null ? HoldPositionRef(gv) : gv.GetHoldPosition());
+        gv != null && (GameRefs.GroundPathingRefs.GroundVehicleHoldPositionRef != null
+            ? GameRefs.GroundPathingRefs.GroundVehicleHoldPositionRef(gv)
+            : gv.GetHoldPosition());
 
     internal static bool ReadResetStationary(GroundVehicle gv) =>
-        gv != null && ResetStationaryRef != null && ResetStationaryRef(gv);
+        gv != null && GameRefs.GroundPathingRefs.GroundVehicleResetStationaryRef != null &&
+        GameRefs.GroundPathingRefs.GroundVehicleResetStationaryRef(gv);
 
     internal static bool ReadSlung(GroundVehicle gv) =>
-        gv != null && (SlungRef != null ? SlungRef(gv) : gv.IsSlung());
+        gv != null && (GameRefs.GroundPathingRefs.GroundVehicleSlungRef != null
+            ? GameRefs.GroundPathingRefs.GroundVehicleSlungRef(gv)
+            : gv.IsSlung());
 
     internal static bool ReadCommandedDestination(GroundVehicle gv) =>
-        gv != null && CommandedDestinationRef != null && CommandedDestinationRef(gv);
+        gv != null && GameRefs.GroundPathingRefs.GroundVehicleCommandedDestinationRef != null &&
+        GameRefs.GroundPathingRefs.GroundVehicleCommandedDestinationRef(gv);
 
     internal static bool HasTurrets(Unit unit)
     {
@@ -102,30 +73,36 @@ internal static class GroundLobotomyState
                 fields.stationaryTime = 0f;
             }
         }
-        if (ResetStationaryRef != null)
-            ResetStationaryRef(gv) = true;
+        if (GameRefs.GroundPathingRefs.GroundVehicleResetStationaryRef != null)
+            GameRefs.GroundPathingRefs.GroundVehicleResetStationaryRef(gv) = true;
     }
 
     internal static void InvokeUpdateObstacles(GroundVehicle gv)
     {
-        if (gv != null && UpdateObstaclesDelegate != null)
-            UpdateObstaclesDelegate(gv);
+        if (gv != null && GameRefs.GroundPathingRefs.GroundVehicleUpdateObstaclesFn != null)
+            GameRefs.GroundPathingRefs.GroundVehicleUpdateObstaclesFn(gv);
     }
 
     internal static void AddNetNextUpdate(NuclearOption.NetworkTransforms.NetworkTransformBase nt, double extraSeconds)
     {
-        if (nt == null || NetTransformNextUpdateRef == null || extraSeconds <= 0.0) return;
-        NetTransformNextUpdateRef(nt) += extraSeconds;
+        if (nt == null || GameRefs.LobotomyRefs.NetworkTransformNextUpdateRef == null || extraSeconds <= 0.0) return;
+        GameRefs.LobotomyRefs.NetworkTransformNextUpdateRef(nt) += extraSeconds;
     }
 
     internal static GroundVehicle ReadMobileArtyVehicle(MobileArtilleryAI ai) =>
-        ai != null && MobileArtyVehicleRef != null ? MobileArtyVehicleRef(ai) : null;
+        ai != null && GameRefs.UnitControlRefs.MobileArtilleryVehicleRef != null
+            ? GameRefs.UnitControlRefs.MobileArtilleryVehicleRef(ai)
+            : null;
 
     internal static GroundVehicle ReadRearmAiVehicle(RearmVehicleAI ai) =>
-        ai != null && RearmAiVehicleRef != null ? RearmAiVehicleRef(ai) : null;
+        ai != null && GameRefs.UnitControlRefs.RearmVehicleAiVehicleRef != null
+            ? GameRefs.UnitControlRefs.RearmVehicleAiVehicleRef(ai)
+            : null;
 
     internal static Unit ReadWreckAttachedUnit(WreckCollector wc) =>
-        wc != null && WreckAttachedUnitRef != null ? WreckAttachedUnitRef(wc) : null;
+        wc != null && GameRefs.UnitControlRefs.WreckCollectorAttachedUnitRef != null
+            ? GameRefs.UnitControlRefs.WreckCollectorAttachedUnitRef(wc)
+            : null;
 
     internal static bool ShouldSuppressSidecar(Unit unit)
     {

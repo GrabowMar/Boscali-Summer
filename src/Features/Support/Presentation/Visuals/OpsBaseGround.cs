@@ -29,10 +29,6 @@ internal static class OpsBaseGround
     private const float EdgeSinkM = -0.24f;
     private const float GroundCullHeight = 0.008f;
 
-    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
-    private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
-    private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
     private static readonly List<(float X, float Z)> ControlScratch = new List<(float X, float Z)>(8);
     private static readonly List<(float X, float Z)> CurveScratch = new List<(float X, float Z)>(64);
 
@@ -50,6 +46,8 @@ internal static class OpsBaseGround
     internal sealed class Surface
     {
         public GameObject Go;
+        public MeshFilter Filter;
+        public LODGroup LodGroup;
         public Mesh Mesh, NextMesh;
         public Texture2D Albedo;
         public Material Material;
@@ -58,6 +56,8 @@ internal static class OpsBaseGround
 
         public void Dispose()
         {
+            Filter = null;
+            LodGroup = null;
             if (Go != null) { UnityEngine.Object.Destroy(Go); Go = null; }
             if (Mesh != null) { UnityEngine.Object.Destroy(Mesh); Mesh = null; }
             if (NextMesh != null) { UnityEngine.Object.Destroy(NextMesh); NextMesh = null; }
@@ -86,11 +86,11 @@ internal static class OpsBaseGround
         s.Albedo.Apply(updateMipmaps: true);
         if (s.NextMesh == null) return true;
         // A grown mesh waits for the picture painted for it, so the old patch stays up until both can change together.
-        s.Go.GetComponent<MeshFilter>().sharedMesh = s.NextMesh;
+        if (s.Filter != null) s.Filter.sharedMesh = s.NextMesh;
         if (s.Mesh != null) UnityEngine.Object.Destroy(s.Mesh);
         s.Mesh = s.NextMesh;
         s.NextMesh = null;
-        s.Go.GetComponent<LODGroup>().RecalculateBounds();
+        if (s.LodGroup != null) s.LodGroup.RecalculateBounds();
         return true;
     }
 
@@ -144,8 +144,9 @@ internal static class OpsBaseGround
             painting = Task.Run(() => PaintWear(seed, site, s.Cx, s.Cz, s.HalfSpan, s.Dirt));
             return outgrown;
         }
-        catch
+        catch (Exception ex)
         {
+            ModLog.WarnOnce("OpsBaseGround.Refresh", ex);
             if (surface != null) { surface.Dispose(); surface = null; }
             throw;
         }
@@ -171,12 +172,14 @@ internal static class OpsBaseGround
         t.SetParent(root, false);
         t.SetPositionAndRotation(originLocal, Quaternion.identity);
 
-        go.AddComponent<MeshFilter>();
+        surface.Filter = go.AddComponent<MeshFilter>();
         MeshRenderer renderer = go.AddComponent<MeshRenderer>();
         renderer.sharedMaterial = surface.Material;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = true;
-        go.AddComponent<LODGroup>().SetLODs(new[] { new LOD(GroundCullHeight, new Renderer[] { renderer }) });
+        LODGroup lod = go.AddComponent<LODGroup>();
+        lod.SetLODs(new[] { new LOD(GroundCullHeight, new Renderer[] { renderer }) });
+        surface.LodGroup = lod;
     }
 
     private static int[] BuildGridTriangles()
@@ -746,9 +749,9 @@ internal static class OpsBaseGround
             hit.collider == null || !(hit.collider.TryGetComponent(out Renderer r) && r != null) ||
             r.sharedMaterial == null)
             return default;
-        if (r.sharedMaterial.HasProperty(BaseColorId))
+        if (r.sharedMaterial.HasProperty(Core.Effects.ShaderIds.BaseColor))
         {
-            Color c = r.sharedMaterial.GetColor(BaseColorId);
+            Color c = r.sharedMaterial.GetColor(Core.Effects.ShaderIds.BaseColor);
             // Darken slightly into trampled earth matching the local biome.
             found = true;
             return new Color(Mathf.Lerp(c.r * 0.72f, 0.34f, 0.45f), Mathf.Lerp(c.g * 0.68f, 0.29f, 0.45f), Mathf.Lerp(c.b * 0.64f, 0.22f, 0.45f), 1f);
@@ -792,19 +795,13 @@ internal static class OpsBaseGround
     {
         Shader shader = ResolveLitShader();
         var mat = new Material(shader) { name = "OpsBaseWearMat" };
-        if (mat.HasProperty(BaseMapId)) mat.SetTexture(BaseMapId, albedo);
-        if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
-        if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.04f);
-        if (mat.HasProperty(MetallicId)) mat.SetFloat(MetallicId, 0f);
+        if (mat.HasProperty(Core.Effects.ShaderIds.BaseMap)) mat.SetTexture(Core.Effects.ShaderIds.BaseMap, albedo);
+        if (mat.HasProperty(Core.Effects.ShaderIds.BaseColor)) mat.SetColor(Core.Effects.ShaderIds.BaseColor, Color.white);
+        if (mat.HasProperty(Core.Effects.ShaderIds.Smoothness)) mat.SetFloat(Core.Effects.ShaderIds.Smoothness, 0.04f);
+        if (mat.HasProperty(Core.Effects.ShaderIds.Metallic)) mat.SetFloat(Core.Effects.ShaderIds.Metallic, 0f);
         // Enable URP alpha-blended surface transparency so terrain bleeds cleanly through feathered wear edges.
-        if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-        if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
-        if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
-        mat.SetOverrideTag("RenderType", "Transparent");
-        mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-        mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+        Core.Effects.MaterialPool.ConfigureTransparent(mat, zWrite: false);
         mat.renderQueue = (int)RenderQueue.Transparent - 25;
-        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         AssetStore.UseGameShader(mat);
         return mat;
     }

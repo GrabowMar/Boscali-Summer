@@ -89,9 +89,6 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
 
     private readonly IOpsFamilyHandler[] handlers = new IOpsFamilyHandler[4];
 
-    private readonly Dictionary<string, byte> sideByName = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
-    private readonly List<string> extraSideNames = new List<string>(8);
-
     private ConfigEntry<bool> enabledEntry, bypassEntry;
     private OpsNet net;
     private ManualLogSource logger;
@@ -219,8 +216,6 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         nextAiCounterAt = 0f;
         detectNextAllowed.Clear();
         detectPruneList.Clear();
-        sideByName.Clear();
-        extraSideNames.Clear();
         nextSiteId = 1;
         opsRevision++;
         nextTickAt = 0f;
@@ -264,8 +259,6 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         domainSites.Clear();
         ownerSites.Clear();
         choiceScratch.Clear();
-        sideByName.Clear();
-        extraSideNames.Clear();
         viewCache.Clear();
         activeJams.Clear();
         launches.Clear();
@@ -388,44 +381,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         else if (report != null) report.ReportText(text, 5f);
     }
 
-    internal byte SideOf(FactionHQ hq)
-    {
-        if (hq == null || hq.faction == null) return 0;
-        string name = hq.faction.factionName;
-        if (FactionHelper.EmptyOrNoFactionOrNeutral(name)) return 0;
-        if (sideByName.TryGetValue(name, out byte cached)) return cached;
-        RefreshSideMap();
-        return sideByName.TryGetValue(name, out cached) ? cached : (byte)0;
-    }
-
-    private void RefreshSideMap()
-    {
-        sideByName.Clear();
-        extraSideNames.Clear();
-        sideByName[FactionHelper.NEUTRAL_FACTION] = 0;
-        sideByName[FactionHelper.NO_FACTION] = 0;
-        sideByName[FactionHelper.Boscali] = 1;
-        sideByName[FactionHelper.Primeva] = 2;
-
-        var hqs = FactionRegistry.GetAllHQs();
-        if (hqs != null)
-        {
-            foreach (FactionHQ hq in hqs)
-            {
-                if (hq == null || hq.faction == null) continue;
-                string name = hq.faction.factionName;
-                if (FactionHelper.EmptyOrNoFactionOrNeutral(name) ||
-                    string.Equals(name, FactionHelper.Boscali, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(name, FactionHelper.Primeva, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (!extraSideNames.Contains(name)) extraSideNames.Add(name);
-            }
-        }
-        extraSideNames.Sort(StringComparer.OrdinalIgnoreCase);
-        byte next = 3;
-        for (int i = 0; i < extraSideNames.Count && next < byte.MaxValue; i++)
-            sideByName[extraSideNames[i]] = next++;
-    }
+    internal byte SideOf(FactionHQ hq) => FactionSideMap.SideOf(hq);
 
     private void Update()
     {
@@ -1950,15 +1906,7 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         return null;
     }
 
-    internal FactionHQ FindHqForSide(byte side)
-    {
-        if (side == 0) return null;
-        var hqs = FactionRegistry.GetAllHQs();
-        if (hqs == null) return null;
-        foreach (FactionHQ hq in hqs)
-            if (hq != null && SideOf(hq) == side) return hq;
-        return null;
-    }
+    internal FactionHQ FindHqForSide(byte side) => FactionSideMap.FindHqForSide(side);
 
     internal static float ComputeHealth01(Unit unit)
     {

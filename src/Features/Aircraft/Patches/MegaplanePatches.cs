@@ -189,12 +189,6 @@ namespace BoscaliSummer.Features.Airframes.Patches;
         }
     }
 
-    [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.FilterInputs))]
-    internal static class MegaplaneFilterPatch
-    {
-        private static bool Prefix(Aircraft __instance) => !MegaplaneTemplate.Is(__instance);
-    }
-
 // UnitPart.ModifyMass (guns, fuel, stores) writes the part's own mass into the shared body: right for native parts
     // with their own rigidbody, but it turns the 6500 t Groza into a ~26 t one until the next physics step, and a
     // falling wing into the weight of its leaking tank.
@@ -240,21 +234,6 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             MegaplaneStores.CompletePreset(aircraft.definition, __instance);
             Loadout fit = MegaplaneStores.UpgradeLoadout(aircraft.loadout, __instance.hardpointSets.Length);
             if (fit != aircraft.loadout) aircraft.Networkloadout = fit;
-        }
-    }
-
-    [HarmonyPatch(typeof(WeaponManager), nameof(WeaponManager.SelectAIAircraftWeapons))]
-    internal static class MegaplaneAiLoadoutPatch
-    {
-        private static void Postfix(WeaponManager __instance, Airbase parentAirbase, ref Loadout __result)
-        {
-            if (!MegaplaneTemplate.Is(__instance.aircraft)) return;
-            try
-            {
-                Loadout preset = MegaplaneStores.AiPreset(__instance, parentAirbase);
-                if (preset != null) __result = preset;
-            }
-            catch (Exception error) { PatchGuard.Report("Megaplane.AiLoadout", error); }
         }
     }
 
@@ -734,69 +713,6 @@ namespace BoscaliSummer.Features.Airframes.Patches;
             if (loadout == null) aircraft.Networkloadout = aircraft.weaponManager.SelectAIAircraftWeapons(__instance.parentAirbase);
             ___spawnedObject = aircraft.gameObject;
             return false;
-        }
-    }
-
-[HarmonyPatch(typeof(StatusDisplay), nameof(StatusDisplay.Initialize))]
-    internal static class MegaplaneStatusInitializePatch
-    {
-        private static void Postfix(StatusDisplay __instance, Aircraft aircraft)
-        {
-            if (!MegaplaneTemplate.Is(aircraft)) return;
-            bool damaged = false;
-            foreach (PartStatusDisplay tile in __instance.statusDisplays)
-            {
-                UnitPart part = aircraft.partLookup.Find(p => p != null && p.name == tile.partImage.name);
-                if (part == null || !part.IsDetached() && part.hitPoints >= 100f) continue;
-                if (part.IsDetached())
-                {
-                    tile.DamageUnsubscribe();
-                    tile.displayCondition = 0f;
-                    tile.partImage.color = new Color(.7f, 0f, .25f, 1f);
-                }
-                else
-                {
-                    tile.displayCondition = Mathf.InverseLerp(tile.redStatusThreshold, 100f, part.hitPoints);
-                    tile.partImage.color = new Color(1f, Mathf.Min(1f, tile.displayCondition * 2f), 0f, 1f - tile.displayCondition);
-                }
-                damaged = true;
-            }
-            if (damaged) __instance.DisplayDamage();
-        }
-    }
-
-    // Selectable Cargo / Carrier / Destroyer Groza preset strip inside the native LoadoutSelector.
-    [HarmonyPatch]
-    internal static class MegaplanePresetMenuPatch
-    {
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.LoadoutSelectorAssignAircraft;
-        private static bool Prepare() => TargetMethod() != null;
-
-        private static void Postfix(LoadoutSelector __instance, Aircraft ___aircraft, Transform ___backgroundTransform,
-            List<WeaponSelector> ___weaponSelectors)
-        {
-            try
-            {
-                MegaplanePresets.AttachToLoadoutSelector(__instance, ___aircraft, ___backgroundTransform,
-                    ___weaponSelectors);
-            }
-            catch (Exception e) { PatchGuard.Report("Megaplane.PresetMenu", e); }
-        }
-    }
-
-    [HarmonyPatch]
-    internal static class MegaplanePresetDropdownPatch
-    {
-        private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponSelectorDropdownChanged;
-        private static bool Prepare() => TargetMethod() != null;
-
-        private static void Postfix(WeaponSelector __instance, Aircraft ___aircraft)
-        {
-            try
-            {
-                MegaplanePresets.OnWeaponDropdownChanged(__instance, ___aircraft);
-            }
-            catch (Exception e) { PatchGuard.Report("Megaplane.PresetDropdown", e); }
         }
     }
 

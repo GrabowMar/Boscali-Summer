@@ -25,6 +25,7 @@ public sealed class AvHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
 
     public AvUiCue Cue = AvUiCue.Press;
     public bool Refuses;
+    internal static int HierarchyRevision { get; private set; }
     private bool hovered, pressed;
     private int downFrame = -10, synthFrame = -10;
 
@@ -50,7 +51,15 @@ public sealed class AvHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
         if (e.button == PointerEventData.InputButton.Left && pressed) { pressed = false; Press?.Invoke(false); }
     }
 
-    private void OnDisable() => ClearPointer();
+    private void OnEnable() => HierarchyRevision++;
+
+    private void OnDisable()
+    {
+        HierarchyRevision++;
+        ClearPointer();
+    }
+
+    private void OnTransformParentChanged() => HierarchyRevision++;
 
     private void ClearPointer()
     {

@@ -1,96 +1,233 @@
+using System;
+using System.Collections.Generic;
 using BoscaliSummer.Tests.Suites;
 
 namespace BoscaliSummer.Tests;
 
 internal static class Program
 {
+    internal static readonly (string Name, Action Run)[] Suites =
+    {
+        (nameof(ModuleGraphTests), ModuleGraphTests.Run),
+        (nameof(SettingsTests), SettingsTests.Run),
+        (nameof(FlightAiTests), FlightAiTests.Run),
+        (nameof(TacticalAiTests), TacticalAiTests.Run),
+        (nameof(PilotTierTests), PilotTierTests.Run),
+        (nameof(PlayerPilotTests), PlayerPilotTests.Run),
+        (nameof(StrategicAiTests), StrategicAiTests.Run),
+        (nameof(NetTests), NetTests.Run),
+        (nameof(ArchitectureGuardTests), ArchitectureGuardTests.Run),
+        (nameof(DomainLogicTests), DomainLogicTests.Run),
+        (nameof(ContentManifestTests), ContentManifestTests.Run),
+        (nameof(WarSpineTests), WarSpineTests.Run),
+        (nameof(WarOverhaulDomainTests), WarOverhaulDomainTests.Run),
+        (nameof(GroupLifecycleTests), GroupLifecycleTests.Run),
+        (nameof(GeneralAiTests), GeneralAiTests.Run),
+        (nameof(AirFormationDirectorTests), AirFormationDirectorTests.Run),
+        (nameof(AirFlightTests), AirFlightTests.Run),
+        (nameof(AirCommanderTests), AirCommanderTests.Run),
+        (nameof(UnitLobotomyTests), UnitLobotomyTests.Run),
+        (nameof(BattlefieldTests), BattlefieldTests.Run),
+        (nameof(WarTickTests), WarTickTests.Run),
+        (nameof(OpsDomainTests), OpsDomainTests.Run),
+        (nameof(OpsBaseTests), OpsBaseTests.Run),
+        (nameof(AuthorizationTests), AuthorizationTests.Run),
+        (nameof(OpsEconomyTests), OpsEconomyTests.Run),
+        (nameof(UiPureTests), UiPureTests.Run),
+        (nameof(Sv78DomainTests), Sv78DomainTests.Run),
+        (nameof(SkywellDomainTests), SkywellDomainTests.Run),
+        (nameof(Rh68DomainTests), Rh68DomainTests.Run),
+        (nameof(TuningDomainTests), TuningDomainTests.Run),
+        (nameof(HangarRosterTests), HangarRosterTests.Run),
+        (nameof(AnomalyDomainTests), AnomalyDomainTests.Run),
+        (nameof(Sa74DomainTests), Sa74DomainTests.Run),
+        (nameof(Kr37DomainTests), Kr37DomainTests.Run),
+        (nameof(Hx42Tests), Hx42Tests.Run),
+        (nameof(Cb43DomainTests), Cb43DomainTests.Run),
+        (nameof(Vx77DomainTests), Vx77DomainTests.Run),
+        (nameof(ClauseNineTests), ClauseNineTests.Run),
+        (nameof(FathomTests), FathomTests.Run),
+        (nameof(PalagliderTests), PalagliderTests.Run),
+        (nameof(WingsuitTests), WingsuitTests.Run),
+        (nameof(ClauseNineAboardTests), ClauseNineAboardTests.Run),
+        (nameof(Ch56Tests), Ch56Tests.Run),
+        (nameof(Fs76Tests), Fs76Tests.Run),
+        (nameof(MegaplaneDamageTests), MegaplaneDamageTests.Run),
+        (nameof(AirDeckMotionTests), AirDeckMotionTests.Run),
+        (nameof(AircraftThrustTests), AircraftThrustTests.Run),
+        (nameof(AircraftUiBootTests), AircraftUiBootTests.Run),
+        (nameof(CloudReducedTests), CloudReducedTests.Run),
+        (nameof(BuildingDamageTests), BuildingDamageTests.Run),
+        (nameof(MapCodecTests), MapCodecTests.Run),
+        (nameof(CaveRouteTests), CaveRouteTests.Run),
+        (nameof(StationFitTests), StationFitTests.Run),
+        (nameof(VanguardOrdnanceTests), VanguardOrdnanceTests.Run),
+        (nameof(DroneInventoryTests), DroneInventoryTests.Run),
+        (nameof(AudioSystemTests), AudioSystemTests.Run),
+        (nameof(OceanDomainTests), OceanDomainTests.Run),
+        (nameof(OceanFoamFieldTests), OceanFoamFieldTests.Run),
+        (nameof(ContrailTests), ContrailTests.Run),
+        (nameof(VapourTests), VapourTests.Run),
+        (nameof(SpeedbrakeTests), SpeedbrakeTests.Run),
+        (nameof(ExternalHudBridgeTests), ExternalHudBridgeTests.Run),
+        (nameof(HudBootTests), HudBootTests.Run),
+        (nameof(HudNoticeTests), HudNoticeTests.Run),
+        (nameof(HudLayoutTests), HudLayoutTests.Run),
+        (nameof(UnitControlTests), UnitControlTests.Run),
+        (nameof(HomeOrbitHoldTests), HomeOrbitHoldTests.Run),
+        (nameof(GroundDomainTests), GroundDomainTests.Run),
+        (nameof(DroneRailTests), DroneRailTests.Run),
+        (nameof(SunOcclusionTests), SunOcclusionTests.Run),
+        (nameof(MapClickRulesTests), MapClickRulesTests.Run),
+        (nameof(RadialMenuDeclutterTests), RadialMenuDeclutterTests.Run),
+        (nameof(CameraViewMathTests), CameraViewMathTests.Run),
+        (nameof(EngineHeapFixTests), EngineHeapFixTests.Run),
+        (nameof(EngineJobFixTests), EngineJobFixTests.Run),
+        (nameof(StrOrdersTests), StrOrdersTests.Run),
+        (nameof(StrMapTests), StrMapTests.Run),
+        (nameof(BattleSaveTests), BattleSaveTests.Run),
+        (nameof(AirfieldLookTests), AirfieldLookTests.Run),
+        (nameof(WarNoticeTests), WarNoticeTests.Run),
+        (nameof(QuickMapTests), QuickMapTests.Run),
+        (nameof(RoadIndexTests), RoadIndexTests.Run),
+        (nameof(FuzzballTests), FuzzballTests.Run),
+        (nameof(PilotStanceTests), PilotStanceTests.Run),
+        (nameof(TreeLodTests), TreeLodTests.Run),
+        (nameof(PonytailFrameworkTests), PonytailFrameworkTests.Run),
+        (nameof(AvionicsLibTests), AvionicsLibTests.Run),
+        (nameof(NomodkitBridgeAndRoadTests), NomodkitBridgeAndRoadTests.Run),
+    };
+
+    internal static bool TryParseArgs(
+        string[] args,
+        out bool listOnly,
+        out bool showHelp,
+        out bool quiet,
+        out List<string> filters,
+        out string error)
+    {
+        listOnly = false;
+        showHelp = false;
+        quiet = false;
+        filters = new List<string>();
+        error = null;
+
+        if (args == null) return true;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            string arg = args[i];
+            if (string.IsNullOrEmpty(arg)) continue;
+
+            if (arg == "-l" || arg == "--list")
+            {
+                listOnly = true;
+            }
+            else if (arg == "-h" || arg == "--help")
+            {
+                showHelp = true;
+            }
+            else if (arg == "-q" || arg == "--quiet")
+            {
+                quiet = true;
+            }
+            else if (arg == "-f" || arg == "--filter")
+            {
+                if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+                {
+                    error = $"missing value for '{arg}'";
+                    return false;
+                }
+                filters.Add(args[++i]);
+            }
+            else if (arg.StartsWith("--filter=", StringComparison.Ordinal))
+            {
+                string val = arg.Substring("--filter=".Length);
+                if (string.IsNullOrWhiteSpace(val))
+                {
+                    error = "missing value for '--filter='";
+                    return false;
+                }
+                filters.Add(val);
+            }
+            else if (arg.StartsWith("-", StringComparison.Ordinal))
+            {
+                error = $"unknown option '{arg}'";
+                return false;
+            }
+            else
+            {
+                filters.Add(arg);
+            }
+        }
+
+        return true;
+    }
+
+    internal static List<(string Name, Action Run)> SelectSuites(IReadOnlyList<string> filters)
+    {
+        var selected = new List<(string Name, Action Run)>(Suites.Length);
+        if (filters == null || filters.Count == 0)
+        {
+            selected.AddRange(Suites);
+            return selected;
+        }
+
+        for (int i = 0; i < Suites.Length; i++)
+        {
+            var entry = Suites[i];
+            for (int f = 0; f < filters.Count; f++)
+            {
+                if (entry.Name.IndexOf(filters[f], StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    selected.Add(entry);
+                    break;
+                }
+            }
+        }
+
+        return selected;
+    }
+
     public static int Main(string[] args)
     {
-        ModuleGraphTests.Run();
-        SettingsTests.Run();
-        FlightAiTests.Run();
-        TacticalAiTests.Run();
-        PilotTierTests.Run();
-        PlayerPilotTests.Run();
-        StrategicAiTests.Run();
-        NetTests.Run();
-        ArchitectureGuardTests.Run();
-        DomainLogicTests.Run();
-        ContentManifestTests.Run();
-        WarSpineTests.Run();
-        WarOverhaulDomainTests.Run();
-        GroupLifecycleTests.Run();
-        GeneralAiTests.Run();
-        AirFormationDirectorTests.Run();
-        AirFlightTests.Run();
-        AirCommanderTests.Run();
-        UnitLobotomyTests.Run();
-        BattlefieldTests.Run();
-        WarTickTests.Run();
-        OpsDomainTests.Run();
-        OpsBaseTests.Run();
-        AuthorizationTests.Run();
-        OpsEconomyTests.Run();
-        UiPureTests.Run();
-        Sv78DomainTests.Run();
-        SkywellDomainTests.Run();
-        Rh68DomainTests.Run();
-        TuningDomainTests.Run();
-        HangarRosterTests.Run();
-        AnomalyDomainTests.Run();
-        Sa74DomainTests.Run();
-        Kr37DomainTests.Run();
-        Hx42Tests.Run();
-        Cb43DomainTests.Run();
-        Vx77DomainTests.Run();
-        ClauseNineTests.Run();
-        FathomTests.Run();
-        PalagliderTests.Run();
-        WingsuitTests.Run();
-        ClauseNineAboardTests.Run();
-        Ch56Tests.Run();
-        Fs76Tests.Run();
-        MegaplaneDamageTests.Run();
-        AirDeckMotionTests.Run();
-        AircraftThrustTests.Run();
-        AircraftUiBootTests.Run();
-        CloudReducedTests.Run();
-        BuildingDamageTests.Run();
-        MapCodecTests.Run();
-        CaveRouteTests.Run();
-        StationFitTests.Run();
-        VanguardOrdnanceTests.Run();
-        DroneInventoryTests.Run();
-        AudioSystemTests.Run();
-        OceanDomainTests.Run();
-        OceanFoamFieldTests.Run();
-        ContrailTests.Run();
-        VapourTests.Run();
-        SpeedbrakeTests.Run();
-        ExternalHudBridgeTests.Run();
-        HudBootTests.Run();
-        HudNoticeTests.Run();
-        HudLayoutTests.Run();
-        UnitControlTests.Run();
-        HomeOrbitHoldTests.Run();
-        GroundDomainTests.Run();
-        DroneRailTests.Run();
-        SunOcclusionTests.Run();
-        MapClickRulesTests.Run();
-        RadialMenuDeclutterTests.Run();
-        CameraViewMathTests.Run();
-        EngineHeapFixTests.Run();
-        EngineJobFixTests.Run();
-        StrOrdersTests.Run();
-        StrMapTests.Run();
-        BattleSaveTests.Run();
-        AirfieldLookTests.Run();
-        WarNoticeTests.Run();
-        QuickMapTests.Run();
-        RoadIndexTests.Run();
-        FuzzballTests.Run();
-        PilotStanceTests.Run();
-        TreeLodTests.Run();
-        return TestRunner.Summary();
+        if (!TryParseArgs(args, out bool listOnly, out bool showHelp, out bool quiet, out List<string> filters, out string error))
+        {
+            Console.Error.WriteLine($"error: {error}");
+            return 2;
+        }
+
+        if (showHelp)
+        {
+            Console.WriteLine("Usage: BoscaliSummer.Tests [--list] [--quiet] [--filter <term>]... [term...]");
+            return 0;
+        }
+
+        if (listOnly)
+        {
+            for (int i = 0; i < Suites.Length; i++)
+                Console.WriteLine($"{i + 1,2}. {Suites[i].Name}");
+            return 0;
+        }
+
+        var selected = SelectSuites(filters);
+        if (selected.Count == 0)
+        {
+            Console.Error.WriteLine($"error: no suites matched filter ({string.Join(", ", filters)}); pass --list to view {Suites.Length} suites.");
+            return 1;
+        }
+
+        TestRunner.Reset();
+        TestRunner.Quiet = quiet;
+        try
+        {
+            for (int i = 0; i < selected.Count; i++)
+                selected[i].Run();
+            return TestRunner.Summary();
+        }
+        finally
+        {
+            TestRunner.Quiet = false;
+        }
     }
 }

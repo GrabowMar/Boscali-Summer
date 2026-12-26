@@ -47,6 +47,18 @@ internal static class ArchitectureGuardTests
         @"\bAddComponent\s*<\s*(?:UnityEngine\.UI\.)?(?:(?:Horizontal|Vertical|Grid)LayoutGroup|ContentSizeFitter)\s*>|\btypeof\s*\(\s*(?:UnityEngine\.UI\.)?(?:(?:Horizontal|Vertical|Grid)LayoutGroup|ContentSizeFitter)\s*\)",
         RegexOptions.Compiled);
 
+    private static readonly Regex StringShaderPropRegex = new(
+        @"\.(?:SetFloat|SetColor|SetVector|SetInt|SetTexture|GetFloat|GetColor|GetTexture|HasProperty)\s*\(\s*""_",
+        RegexOptions.Compiled);
+
+    private static readonly Regex AllocatingPhysicsRegex = new(
+        @"\bPhysics\.(?:RaycastAll|OverlapSphere|OverlapBox|SphereCastAll)\s*\(",
+        RegexOptions.Compiled);
+
+    private static readonly Regex AssetStoreNamesRegex = new(
+        @"\bAssetStore\.Names\b",
+        RegexOptions.Compiled);
+
     private sealed class ParsedPatchClass
     {
         public string FullName;
@@ -406,7 +418,797 @@ internal static class ArchitectureGuardTests
                 $"Forbidden Unity layout component usage in UI:\n  {string.Join("\n  ", violations)}");
         });
 
+        TestRunner.Run("Invariant 10: AvionicsLib compiles >= 125 real src/ files with zero Features/NuclearOption/Mirage/BepInEx/HarmonyLib dependencies", () =>
+        {
+            // Verify Invariant 4/7/8 scanner also catches implicit-private Unity hot-loop methods (with or without attributes)
+            var probe = ExtractUnityHotLoopMethods(
+                "class Probe { void Update() { GameObject.Find(\"\"); } [Attr] void LateUpdate() { } void FixedUpdate() => GameObject.Find(\"\"); }");
+            TestRunner.AssertEqual(3, probe.Count, "ExtractUnityHotLoopMethods detects implicit-private Update/LateUpdate/FixedUpdate");
+
+            string avionicsProjPath = TestRepo.Path("tests", "AvionicsLib", "AvionicsLib.csproj");
+            TestRunner.Assert(File.Exists(avionicsProjPath), "tests/AvionicsLib/AvionicsLib.csproj exists");
+            string avionicsDir = Path.GetDirectoryName(avionicsProjPath);
+            string projXml = File.ReadAllText(avionicsProjPath);
+
+            var resolvedSrcFiles = new HashSet<string>(StringComparer.Ordinal);
+            var missingIncludes = new List<string>();
+            foreach (Match m in Regex.Matches(projXml, @"<Compile\s+Include\s*=\s*""([^""]+)"""))
+            {
+                string include = m.Groups[1].Value.Replace('\\', '/');
+                if (!include.Contains("src/", StringComparison.Ordinal))
+                    continue;
+
+                if (include.Contains('*', StringComparison.Ordinal))
+                {
+                    string dirRel = Path.GetDirectoryName(include);
+                    string pattern = Path.GetFileName(include);
+                    string fullDir = Path.GetFullPath(Path.Combine(avionicsDir, dirRel ?? "."));
+                    if (!Directory.Exists(fullDir))
+                    {
+                        missingIncludes.Add(include);
+                        continue;
+                    }
+                    string[] matched = Directory.GetFiles(fullDir, pattern, SearchOption.TopDirectoryOnly);
+                    if (matched.Length == 0)
+                        missingIncludes.Add(include);
+                    foreach (string f in matched)
+                        resolvedSrcFiles.Add(Path.GetFullPath(f));
+                }
+                else
+                {
+                    string fullFile = Path.GetFullPath(Path.Combine(avionicsDir, include));
+                    if (!File.Exists(fullFile))
+                        missingIncludes.Add(include);
+                    else
+                        resolvedSrcFiles.Add(fullFile);
+                }
+            }
+
+            TestRunner.AssertEqual(0, missingIncludes.Count,
+                $"Missing AvionicsLib <Compile> target(s): {string.Join(", ", missingIncludes)}");
+            TestRunner.Assert(resolvedSrcFiles.Count >= 125,
+                $"expected >= 125 real src/ files in AvionicsLib.csproj, found {resolvedSrcFiles.Count}");
+
+            var forbiddenRefRegex = new Regex(
+                @"\b(?:BoscaliSummer\.Features|NuclearOption|Mirage|BepInEx|HarmonyLib)\b|(?<![A-Za-z0-9_.])Features\.[A-Za-z0-9_]+",
+                RegexOptions.Compiled);
+            var violations = new List<string>();
+
+            foreach (string file in resolvedSrcFiles.OrderBy(p => p, StringComparer.Ordinal))
+            {
+                string stripped = Clean(file);
+                string[] lines = stripped.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    Match m = forbiddenRefRegex.Match(lines[i]);
+                    if (m.Success)
+                        violations.Add($"{Rel(srcRoot, file)}:{i + 1}: references '{m.Value}'");
+                }
+            }
+
+            TestRunner.AssertEqual(0, violations.Count,
+                $"AvionicsLib isolation violation(s):\n  {string.Join("\n  ", violations)}");
+        });
+
+        TestRunner.Run("Invariant 11: All 10 Feature *Module.cs & Core modules inherit BoscaliExtension, and all State hubs register in CoreStateRegistry", () =>
+        {
+            string featuresRoot = Path.Combine(srcRoot, "Features");
+            string[] featureDirs = Directory.GetDirectories(featuresRoot)
+                .Select(Path.GetFileName)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
+            TestRunner.AssertEqual(10, featureDirs.Length, "10 feature directories");
+
+            var moduleViolations = new List<string>();
+            foreach (string dir in featureDirs)
+            {
+                string moduleFile = Path.Combine(featuresRoot, dir, dir + "Module.cs");
+                if (!File.Exists(moduleFile))
+                {
+                    moduleViolations.Add($"Missing {dir}/{dir}Module.cs");
+                    continue;
+                }
+                string clean = Clean(moduleFile);
+                if (!Regex.IsMatch(clean, $@"\bclass\s+{Regex.Escape(dir + "Module")}\s*:\s*BoscaliExtension\b"))
+                    moduleViolations.Add($"{Rel(srcRoot, moduleFile)} must inherit from BoscaliExtension");
+            }
+
+            string missionProfileMod = Path.Combine(srcRoot, "Core", "Modules", "MissionProfileModule.cs");
+            if (!Regex.IsMatch(Clean(missionProfileMod), @"\bclass\s+MissionProfileModule\s*:\s*BoscaliExtension\b"))
+                moduleViolations.Add("Core/Modules/MissionProfileModule.cs must inherit from BoscaliExtension");
+
+            string coreEffectsMod = Path.Combine(srcRoot, "Core", "Effects", "CoreEffectsModules.cs");
+            int coreEffectsExtCount = Regex.Matches(Clean(coreEffectsMod), @"\bclass\s+[A-Za-z0-9_]+CoreModule\s*:\s*BoscaliExtension\b").Count;
+            if (coreEffectsExtCount < 3)
+                moduleViolations.Add($"Core/Effects/CoreEffectsModules.cs expected >= 3 BoscaliExtension subclasses, found {coreEffectsExtCount}");
+
+            TestRunner.AssertEqual(0, moduleViolations.Count,
+                $"BoscaliExtension inheritance violation(s):\n  {string.Join("\n  ", moduleViolations)}");
+
+            string stateDir = Path.Combine(srcRoot, "Core", "State");
+            string registryFile = Path.Combine(stateDir, "CoreStateRegistry.cs");
+            string registryClean = Clean(registryFile);
+            var registeredStateNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Match m in Regex.Matches(registryClean, @"\bStateHub\.Register\s*\(\s*nameof\s*\(\s*([A-Za-z0-9_]+)\s*\)"))
+                registeredStateNames.Add(m.Groups[1].Value);
+
+            TestRunner.Assert(registeredStateNames.Count >= 25,
+                $"expected >= 25 StateHub registrations in CoreStateRegistry.cs, found {registeredStateNames.Count}");
+
+            var stateViolations = new List<string>();
+            foreach (string stateFile in Directory.GetFiles(stateDir, "*.cs", SearchOption.TopDirectoryOnly).OrderBy(p => p, StringComparer.Ordinal))
+            {
+                string fileName = Path.GetFileName(stateFile);
+                if (fileName == "CoreStateRegistry.cs" || fileName == "StateHub.cs")
+                    continue;
+
+                string clean = Clean(stateFile);
+                bool hasReset = Regex.IsMatch(clean, @"\bstatic\s+void\s+ResetForScene\s*\(");
+                bool hasClear = Regex.IsMatch(clean, @"\bstatic\s+void\s+ClearBindings\s*\(");
+                if (!hasReset && !hasClear)
+                    continue;
+
+                string hubName = Path.GetFileNameWithoutExtension(stateFile);
+                if (!hasReset || !hasClear)
+                    stateViolations.Add($"Core/State/{fileName}: must declare both ResetForScene() and ClearBindings() (Reset={hasReset}, Clear={hasClear})");
+                if (!registeredStateNames.Contains(hubName))
+                    stateViolations.Add($"Core/State/{fileName}: '{hubName}' is missing from CoreStateRegistry.EnsureRegistered()");
+            }
+
+            TestRunner.AssertEqual(0, stateViolations.Count,
+                $"StateHub completeness violation(s):\n  {string.Join("\n  ", stateViolations)}");
+        });
+
+        TestRunner.Run("Invariant 12: C# 12 syntax, balanced delimiters, and netstandard2.1 API compatibility across all src/**/*.cs", () =>
+        {
+            var net8OnlyRegex = new Regex(
+                @"\b(?:CollectionsMarshal|FrozenDictionary|FrozenSet|SearchValues|TimeProvider)\b|\b(?:ArgumentNullException|ObjectDisposedException|ArgumentOutOfRangeException)\.ThrowIf[A-Za-z]*\s*\(|\bRandom\.Shared\b|\binit\s*;",
+                RegexOptions.Compiled);
+
+            var syntaxViolations = new ConcurrentBag<string>();
+            Parallel.ForEach(allCsFiles, file =>
+            {
+                string rel = Rel(srcRoot, file);
+                string raw = File.ReadAllText(file);
+                string lexErr = VerifyLexicalAndDelimiterBalance(raw);
+                if (lexErr != null)
+                    syntaxViolations.Add($"{rel}: {lexErr}");
+
+                string clean = Clean(file);
+                string[] lines = clean.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    Match m = net8OnlyRegex.Match(lines[i]);
+                    if (m.Success)
+                        syntaxViolations.Add($"{rel}:{i + 1}: netstandard2.1-incompatible token '{m.Value}'");
+                }
+            });
+
+            if (TryVerifyWithRoslynCSharp12(srcRoot, allCsFiles, out List<string> roslynErrors))
+            {
+                foreach (string err in roslynErrors)
+                    syntaxViolations.Add(err);
+            }
+
+            string[] ordered = syntaxViolations.OrderBy(s => s, StringComparer.Ordinal).ToArray();
+            TestRunner.AssertEqual(0, ordered.Length,
+                $"Syntax / delimiter / netstandard2.1 violation(s):\n  {string.Join("\n  ", ordered)}");
+        });
+
+        TestRunner.Run("Invariant 13: Zero string-literal shader property calls (\".Set*/Get*/HasProperty(\\\"_...\")\") across src/**/*.cs", () =>
+        {
+            TestRunner.Assert(
+                StringShaderPropRegex.IsMatch(StripCommentsPreservingStrings("mat.SetFloat(\"_BaseMap\", 1f);")),
+                "scanner detects active string-literal shader call");
+            TestRunner.Assert(
+                !StringShaderPropRegex.IsMatch(StripCommentsPreservingStrings("// mat.SetFloat(\"_BaseMap\", 1f);\n/* mat.HasProperty(\"_Color\") */")),
+                "scanner ignores commented-out shader examples");
+
+            var violations = new List<string>();
+            foreach (string file in allCsFiles)
+            {
+                string rel = Rel(srcRoot, file);
+                string stripped = StripCommentsPreservingStrings(File.ReadAllText(file));
+                string[] lines = stripped.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    Match m = StringShaderPropRegex.Match(lines[i]);
+                    if (m.Success)
+                        violations.Add($"{rel}:{i + 1}: {lines[i].Trim()}");
+                }
+            }
+
+            TestRunner.AssertEqual(0, violations.Count,
+                $"String-literal shader property call(s) found (use ShaderIds.* / Shader.PropertyToID):\n  {string.Join("\n  ", violations)}");
+        });
+
+        TestRunner.Run("Invariant 14: Zero allocating multi-hit Physics queries and zero external AssetStore.Names scans across src/**/*.cs", () =>
+        {
+            var physicsViolations = new List<string>();
+            var assetNamesViolations = new List<string>();
+
+            foreach (string file in allCsFiles)
+            {
+                string rel = Rel(srcRoot, file);
+                bool isAssetStore = string.Equals(rel, "Core/Effects/AssetStore.cs", StringComparison.Ordinal);
+                string stripped = Clean(file);
+                string[] lines = stripped.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    Match pm = AllocatingPhysicsRegex.Match(lines[i]);
+                    if (pm.Success)
+                        physicsViolations.Add($"{rel}:{i + 1}: {pm.Value.TrimEnd('(')}");
+
+                    if (!isAssetStore && AssetStoreNamesRegex.IsMatch(lines[i]))
+                        assetNamesViolations.Add($"{rel}:{i + 1}: {lines[i].Trim()}");
+                }
+            }
+
+            TestRunner.AssertEqual(0, physicsViolations.Count,
+                $"Allocating multi-hit Physics call(s) found (use Physics.*NonAlloc):\n  {string.Join("\n  ", physicsViolations)}");
+            TestRunner.AssertEqual(0, assetNamesViolations.Count,
+                $"External AssetStore.Names scan(s) found (use AssetStore.WithPrefix):\n  {string.Join("\n  ", assetNamesViolations)}");
+        });
+
+        TestRunner.Run("Invariant 15: Mirage 16-bit wire-ID uniqueness, zero stale pre-overhaul symbols, Core Math shadow safety, and Unity Object ?. safety", () =>
+        {
+            var msgRegRegex = new Regex(
+                @"\b(?:AddNetMessage|RegisterMessage|AddHostCommand|AddServerBroadcast)\s*<\s*([A-Za-z_][A-Za-z0-9_]*)\s*>",
+                RegexOptions.Compiled);
+            var structDeclRegex = new Regex(
+                @"\bstruct\s+([A-Za-z_][A-Za-z0-9_]*)\b",
+                RegexOptions.Compiled);
+            var staleSymbolRegex = new Regex(
+                @"\b(?:UiScheduler|MapInkOverlay|RoadPathfinderAStarPatch|RoadPathfindPatch)\b|\bAvTheme\.Truncate\b|\bGameAccess\.MfdAvailable\b",
+                RegexOptions.Compiled);
+            var mathAliasRegex = new Regex(
+                @"\busing\s+Math\s*=\s*System\.Math\s*;",
+                RegexOptions.Compiled);
+            var unqualMathRegex = new Regex(
+                @"(?<![.\w])Math\.(?:Abs|Min|Max|Clamp|Round|Floor|Ceiling|Sqrt|Sin|Cos|Atan2|Pow|Log|Exp|Sign|PI|Tau)\b",
+                RegexOptions.Compiled);
+            var unityNullCondRegex = new Regex(
+                @"(?:\bGetComponent(?:InChildren|InParent)?\s*<[^>]+>\s*\([^)]*\)\s*\?\.|\.(?:gameObject|transform|rectTransform)\s*\?\.)",
+                RegexOptions.Compiled);
+
+            TestRunner.Assert(
+                unityNullCondRegex.IsMatch(StripCommentsAndStrings("go.transform?.position")),
+                "Unity ?. scanner detects active transform?. call");
+            TestRunner.Assert(
+                !unityNullCondRegex.IsMatch(StripCommentsAndStrings("// go.transform?.position")),
+                "Unity ?. scanner ignores commented-out transform?. example");
+
+            var genericParams = new HashSet<string>(StringComparer.Ordinal) { "T", "TMsg", "TIntent", "TState" };
+            var messageNames = new HashSet<string>(StringComparer.Ordinal);
+            var structsByName = new Dictionary<string, List<(string FullName, string RelPath)>>(StringComparer.Ordinal);
+            var staleViolations = new List<string>();
+            var mathViolations = new List<string>();
+            var unityNullViolations = new List<string>();
+
+            foreach (string file in allCsFiles)
+            {
+                string rel = Rel(srcRoot, file);
+                string clean = Clean(file);
+                string ns = ExtractPrimaryNamespace(clean);
+
+                foreach (Match m in msgRegRegex.Matches(clean))
+                {
+                    string name = m.Groups[1].Value;
+                    if (!genericParams.Contains(name))
+                        messageNames.Add(name);
+                }
+
+                foreach (Match m in structDeclRegex.Matches(clean))
+                {
+                    string name = m.Groups[1].Value;
+                    string fullName = string.IsNullOrEmpty(ns) ? name : ns + "." + name;
+                    if (!structsByName.TryGetValue(name, out var list))
+                    {
+                        list = new List<(string, string)>();
+                        structsByName[name] = list;
+                    }
+                    list.Add((fullName, rel));
+                }
+
+                Match sm = staleSymbolRegex.Match(clean);
+                if (sm.Success)
+                    staleViolations.Add($"{rel}:{CountLinesUpTo(clean, sm.Index)}: {sm.Value}");
+
+                if (rel.StartsWith("Core/", StringComparison.Ordinal) &&
+                    !rel.StartsWith("Core/Math/", StringComparison.Ordinal) &&
+                    !mathAliasRegex.IsMatch(clean))
+                {
+                    foreach (Match mm in unqualMathRegex.Matches(clean))
+                        mathViolations.Add($"{rel}:{CountLinesUpTo(clean, mm.Index)}: {mm.Value}");
+                }
+
+                foreach (Match um in unityNullCondRegex.Matches(clean))
+                    unityNullViolations.Add($"{rel}:{CountLinesUpTo(clean, um.Index)}: {um.Value}");
+            }
+
+            TestRunner.Assert(messageNames.Count >= 80,
+                $"expected >= 80 distinct registered Mirage messages, found {messageNames.Count}");
+
+            var wireViolations = new List<string>();
+            var idOwners = new Dictionary<int, string>();
+            foreach (string msg in messageNames.OrderBy(n => n, StringComparer.Ordinal))
+            {
+                if (!structsByName.TryGetValue(msg, out var decls) || decls.Count != 1)
+                {
+                    int found = decls != null ? decls.Count : 0;
+                    wireViolations.Add($"message '{msg}' expected 1 struct declaration, found {found}");
+                    continue;
+                }
+
+                string fullName = decls[0].FullName;
+                int hash = 23;
+                foreach (char c in fullName)
+                    hash = unchecked(hash * 31 + c);
+                int id = hash & 0xFFFF;
+                if (idOwners.TryGetValue(id, out string existing))
+                    wireViolations.Add($"Mirage 16-bit ID {id} collision between '{existing}' and '{fullName}' ({decls[0].RelPath})");
+                else
+                    idOwners[id] = fullName;
+            }
+
+            TestRunner.AssertEqual(0, wireViolations.Count,
+                $"Mirage wire-ID / struct violation(s):\n  {string.Join("\n  ", wireViolations)}");
+            TestRunner.AssertEqual(0, staleViolations.Count,
+                $"Stale pre-overhaul symbol(s) found:\n  {string.Join("\n  ", staleViolations)}");
+            TestRunner.AssertEqual(0, mathViolations.Count,
+                $"Unqualified Math.* in Core/ (qualify System.Math.* or alias):\n  {string.Join("\n  ", mathViolations)}");
+            TestRunner.AssertEqual(0, unityNullViolations.Count,
+                $"Unity Object null-conditional (?.) call(s) found:\n  {string.Join("\n  ", unityNullViolations)}");
+        });
+
+        TestRunner.Run("Invariant 16: Repo cleanliness, PluginVersion parity, hierarchical AGENTS.md/SKILL.md completeness, and live relative doc links", () =>
+        {
+            string repoRoot = TestRepo.Root;
+            string[] forbiddenRoot = { "tools", "reports", "docs", ".nomodkit", ".audition", ".claude", "output", "scratch", "tmp" };
+            var cleanViolations = new List<string>();
+            foreach (string entry in forbiddenRoot)
+            {
+                string full = Path.Combine(repoRoot, entry);
+                if (File.Exists(full) || Directory.Exists(full))
+                    cleanViolations.Add($"forbidden root entry: {entry}");
+            }
+
+            var forbiddenSrcDirs = new HashSet<string>(StringComparer.Ordinal) { "Editor", "Blender", "Artwork", "Previews" };
+            var forbiddenSrcExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                { ".py", ".ps1", ".sh", ".bat", ".cmd", ".blend", ".blend1", ".log", ".pyc" };
+            foreach (string dir in Directory.GetDirectories(srcRoot, "*", SearchOption.AllDirectories))
+            {
+                string name = Path.GetFileName(dir);
+                if (forbiddenSrcDirs.Contains(name))
+                    cleanViolations.Add($"forbidden dir under src/: {Rel(srcRoot, dir)}");
+            }
+            foreach (string file in Directory.GetFiles(srcRoot, "*", SearchOption.AllDirectories))
+            {
+                if (forbiddenSrcExts.Contains(Path.GetExtension(file)))
+                    cleanViolations.Add($"forbidden file extension under src/: {Rel(srcRoot, file)}");
+            }
+            TestRunner.AssertEqual(0, cleanViolations.Count,
+                $"Repo cleanliness violation(s):\n  {string.Join("\n  ", cleanViolations)}");
+
+            // Version parity
+            string csproj = File.ReadAllText(Path.Combine(repoRoot, "BoscaliSummer.csproj"));
+            string plugin = File.ReadAllText(Path.Combine(srcRoot, "Plugin.cs"));
+            Match ver = Regex.Match(csproj, @"<Version>([^<]+)</Version>");
+            Match aver = Regex.Match(csproj, @"<AssemblyVersion>([^<]+)</AssemblyVersion>");
+            Match pver = Regex.Match(plugin, @"PluginVersion\s*=\s*""([^""]+)""");
+            Match lver = Regex.Match(plugin, @"LoaderVersion\s*=\s*""([^""]+)""");
+            TestRunner.Assert(ver.Success && pver.Success && ver.Groups[1].Value == pver.Groups[1].Value,
+                $"Version mismatch: csproj='{ver.Groups[1].Value}' vs PluginVersion='{pver.Groups[1].Value}'");
+            TestRunner.Assert(aver.Success && lver.Success && aver.Groups[1].Value == lver.Groups[1].Value,
+                $"AssemblyVersion mismatch: csproj='{aver.Groups[1].Value}' vs LoaderVersion='{lver.Groups[1].Value}'");
+
+            // Required docs & hierarchical AGENTS.md guides
+            var expectedDocs = new List<string>
+            {
+                Path.Combine(repoRoot, "llms.txt"),
+                Path.Combine(repoRoot, "AGENTS.md"),
+                Path.Combine(repoRoot, "tests", "AvionicsLib", "README.md"),
+                Path.Combine(repoRoot, ".agents", "skills.json"),
+                Path.Combine(srcRoot, "Core", "AGENTS.md"),
+                Path.Combine(srcRoot, "Features", "AGENTS.md"),
+            };
+            foreach (string featDir in Directory.GetDirectories(Path.Combine(srcRoot, "Features")).OrderBy(p => p, StringComparer.Ordinal))
+                expectedDocs.Add(Path.Combine(featDir, "AGENTS.md"));
+
+            var docViolations = new List<string>();
+            foreach (string doc in expectedDocs)
+            {
+                if (!File.Exists(doc))
+                    docViolations.Add($"missing required doc: {Rel(repoRoot, doc)}");
+            }
+
+            string skillsRoot = Path.Combine(repoRoot, ".agents", "skills");
+            string[] skillFiles = Directory.Exists(skillsRoot)
+                ? Directory.GetFiles(skillsRoot, "SKILL.md", SearchOption.AllDirectories)
+                    .Where(p => string.Equals(Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(p))), "skills", StringComparison.Ordinal))
+                    .OrderBy(p => p, StringComparer.Ordinal)
+                    .ToArray()
+                : Array.Empty<string>();
+            TestRunner.Assert(skillFiles.Length >= 4, $"expected >= 4 SKILL.md files under .agents/skills/*/, found {skillFiles.Length}");
+
+            foreach (string sk in skillFiles)
+            {
+                string raw = File.ReadAllText(sk).Replace("\r\n", "\n", StringComparison.Ordinal);
+                Match fm = Regex.Match(raw, @"^---\n([\s\S]*?)\n---\n");
+                if (!fm.Success)
+                {
+                    docViolations.Add($"missing YAML frontmatter: {Rel(repoRoot, sk)}");
+                    continue;
+                }
+                string folder = Path.GetFileName(Path.GetDirectoryName(sk));
+                Match nm = Regex.Match(fm.Groups[1].Value, @"^name:\s*(\S+)", RegexOptions.Multiline);
+                Match ds = Regex.Match(fm.Groups[1].Value, @"^description:\s*(.+)", RegexOptions.Multiline);
+                if (!nm.Success || nm.Groups[1].Value != folder)
+                    docViolations.Add($"skill name mismatch in {Rel(repoRoot, sk)} (folder='{folder}')");
+                if (!ds.Success || !ds.Groups[1].Value.Trim().StartsWith("Use when", StringComparison.Ordinal))
+                    docViolations.Add($"skill description must start with 'Use when' in {Rel(repoRoot, sk)}");
+            }
+
+            // Relative markdown link integrity across all tracked agent docs
+            var linkFiles = expectedDocs
+                .Where(p => p.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileName(p), "llms.txt", StringComparison.Ordinal))
+                .Concat(skillFiles)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            var linkRegex = new Regex(@"\]\(([^)#\s]+)(?:#[^)]*)?\)", RegexOptions.Compiled);
+            foreach (string df in linkFiles)
+            {
+                if (!File.Exists(df)) continue;
+                string stripped = Regex.Replace(File.ReadAllText(df), @"```[\s\S]*?```", string.Empty);
+                string baseDir = Path.GetDirectoryName(df);
+                foreach (Match lm in linkRegex.Matches(stripped))
+                {
+                    string target = lm.Groups[1].Value;
+                    if (target.Contains("://", StringComparison.Ordinal) ||
+                        target.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
+                        target.StartsWith("#", StringComparison.Ordinal))
+                        continue;
+                    string resolved = Path.GetFullPath(Path.Combine(baseDir, target));
+                    if (!File.Exists(resolved) && !Directory.Exists(resolved))
+                        docViolations.Add($"broken link in {Rel(repoRoot, df)} -> {target}");
+                }
+            }
+
+            TestRunner.AssertEqual(0, docViolations.Count,
+                $"Doc / skill / link violation(s):\n  {string.Join("\n  ", docViolations)}");
+        });
+
         TestRunner.EndSuite();
+    }
+
+    private static string StripCommentsPreservingStrings(string txt)
+    {
+        var sb = new StringBuilder(txt.Length);
+        int i = 0;
+        int n = txt.Length;
+        while (i < n)
+        {
+            char c = txt[i];
+            if (c == '/' && i + 1 < n && txt[i + 1] == '/')
+            {
+                while (i < n && txt[i] != '\n') i++;
+                continue;
+            }
+            if (c == '/' && i + 1 < n && txt[i + 1] == '*')
+            {
+                i += 2;
+                while (i < n && !(txt[i] == '*' && i + 1 < n && txt[i + 1] == '/'))
+                {
+                    if (txt[i] == '\n') sb.Append('\n');
+                    i++;
+                }
+                i += 2;
+                continue;
+            }
+            if (c == '@' && i + 1 < n && txt[i + 1] == '"')
+            {
+                sb.Append("@\"");
+                i += 2;
+                while (i < n)
+                {
+                    if (txt[i] == '"')
+                    {
+                        if (i + 1 < n && txt[i + 1] == '"') { sb.Append("\"\""); i += 2; continue; }
+                        sb.Append('"');
+                        i++;
+                        break;
+                    }
+                    sb.Append(txt[i]);
+                    i++;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'')
+            {
+                char quote = c;
+                sb.Append(quote);
+                i++;
+                while (i < n)
+                {
+                    if (txt[i] == '\\' && i + 1 < n)
+                    {
+                        sb.Append(txt[i]).Append(txt[i + 1]);
+                        i += 2;
+                        continue;
+                    }
+                    sb.Append(txt[i]);
+                    if (txt[i] == quote) { i++; break; }
+                    i++;
+                }
+                continue;
+            }
+            sb.Append(c);
+            i++;
+        }
+        return sb.ToString();
+    }
+
+    private static string VerifyLexicalAndDelimiterBalance(string txt)
+    {
+        var stack = new Stack<(char Open, int Line)>();
+        int line = 1;
+        int i = 0;
+        int n = txt.Length;
+
+        while (i < n)
+        {
+            char c = txt[i];
+            if (c == '\n')
+            {
+                line++;
+                i++;
+                continue;
+            }
+            if (c == '/' && i + 1 < n && txt[i + 1] == '/')
+            {
+                while (i < n && txt[i] != '\n') i++;
+                continue;
+            }
+            if (c == '/' && i + 1 < n && txt[i + 1] == '*')
+            {
+                int startLine = line;
+                i += 2;
+                bool closed = false;
+                while (i < n)
+                {
+                    if (txt[i] == '\n') line++;
+                    if (txt[i] == '*' && i + 1 < n && txt[i + 1] == '/')
+                    {
+                        i += 2;
+                        closed = true;
+                        break;
+                    }
+                    i++;
+                }
+                if (!closed) return $"unclosed block comment starting at line {startLine}";
+                continue;
+            }
+            if ((c == '@' && i + 1 < n && txt[i + 1] == '"') ||
+                (c == '$' && i + 2 < n && txt[i + 1] == '@' && txt[i + 2] == '"') ||
+                (c == '@' && i + 2 < n && txt[i + 1] == '$' && txt[i + 2] == '"'))
+            {
+                int startLine = line;
+                i += (c == '@' && txt[i + 1] == '"') ? 2 : 3;
+                bool closed = false;
+                while (i < n)
+                {
+                    if (txt[i] == '\n') line++;
+                    if (txt[i] == '"')
+                    {
+                        if (i + 1 < n && txt[i + 1] == '"') { i += 2; continue; }
+                        i++;
+                        closed = true;
+                        break;
+                    }
+                    i++;
+                }
+                if (!closed) return $"unclosed verbatim string starting at line {startLine}";
+                continue;
+            }
+            if (c == '$' && i + 1 < n && txt[i + 1] == '"')
+            {
+                // Interpolated single-line string: scan carefully with nested { ... } expressions
+                int startLine = line;
+                i += 2;
+                int interpBraces = 0;
+                bool closed = false;
+                while (i < n)
+                {
+                    char sc = txt[i];
+                    if (sc == '\n' && interpBraces == 0)
+                        return $"unclosed interpolated string at line {startLine}";
+                    if (sc == '\n') line++;
+                    if (sc == '\\' && interpBraces == 0 && i + 1 < n) { i += 2; continue; }
+                    if (sc == '{')
+                    {
+                        if (interpBraces == 0 && i + 1 < n && txt[i + 1] == '{') { i += 2; continue; }
+                        interpBraces++;
+                        i++;
+                        continue;
+                    }
+                    if (sc == '}' && interpBraces > 0)
+                    {
+                        interpBraces--;
+                        i++;
+                        continue;
+                    }
+                    if (sc == '"' && interpBraces == 0)
+                    {
+                        i++;
+                        closed = true;
+                        break;
+                    }
+                    if (sc == '"' && interpBraces > 0)
+                    {
+                        // Inner string literal inside interpolation hole
+                        i++;
+                        while (i < n && txt[i] != '"')
+                        {
+                            if (txt[i] == '\\' && i + 1 < n) { i += 2; continue; }
+                            if (txt[i] == '\n') line++;
+                            i++;
+                        }
+                        if (i < n) i++;
+                        continue;
+                    }
+                    i++;
+                }
+                if (!closed) return $"unclosed interpolated string starting at line {startLine}";
+                continue;
+            }
+            if (c == '"' || c == '\'')
+            {
+                char quote = c;
+                int startLine = line;
+                i++;
+                bool closed = false;
+                while (i < n)
+                {
+                    if (txt[i] == '\\' && i + 1 < n) { i += 2; continue; }
+                    if (txt[i] == '\n') return $"unclosed {(quote == '"' ? "string" : "char")} literal at line {startLine}";
+                    if (txt[i] == quote) { i++; closed = true; break; }
+                    i++;
+                }
+                if (!closed) return $"unclosed {(quote == '"' ? "string" : "char")} literal at line {startLine}";
+                continue;
+            }
+
+            if (c == '{' || c == '(' || c == '[')
+            {
+                stack.Push((c, line));
+            }
+            else if (c == '}' || c == ')' || c == ']')
+            {
+                char expectedOpen = c == '}' ? '{' : c == ')' ? '(' : '[';
+                if (stack.Count == 0)
+                    return $"unmatched closing '{c}' at line {line}";
+                var (open, openLine) = stack.Pop();
+                if (open != expectedOpen)
+                    return $"mismatched '{c}' at line {line} (opened '{open}' at line {openLine})";
+            }
+            i++;
+        }
+
+        if (stack.Count > 0)
+        {
+            var (open, openLine) = stack.Peek();
+            return $"unclosed '{open}' opened at line {openLine}";
+        }
+        return null;
+    }
+
+    private static bool TryVerifyWithRoslynCSharp12(string srcRoot, string[] allCsFiles, out List<string> errors)
+    {
+        errors = new List<string>();
+        string roslynDir = FindSdkRoslynBincore();
+        if (roslynDir == null) return false;
+
+        string caPath = Path.Combine(roslynDir, "Microsoft.CodeAnalysis.dll");
+        string csPath = Path.Combine(roslynDir, "Microsoft.CodeAnalysis.CSharp.dll");
+        if (!File.Exists(caPath) || !File.Exists(csPath)) return false;
+
+        System.Reflection.Assembly caAsm = System.Reflection.Assembly.LoadFrom(caPath);
+        System.Reflection.Assembly csAsm = System.Reflection.Assembly.LoadFrom(csPath);
+
+        Type langVerType = csAsm.GetType("Microsoft.CodeAnalysis.CSharp.LanguageVersion", throwOnError: true);
+        Type parseOptsType = csAsm.GetType("Microsoft.CodeAnalysis.CSharp.CSharpParseOptions", throwOnError: true);
+        Type syntaxTreeType = csAsm.GetType("Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree", throwOnError: true);
+        Type severityType = caAsm.GetType("Microsoft.CodeAnalysis.DiagnosticSeverity", throwOnError: true);
+        Type diagnosticType = caAsm.GetType("Microsoft.CodeAnalysis.Diagnostic", throwOnError: true);
+
+        object csharp12 = Enum.Parse(langVerType, "CSharp12");
+        object errorSeverity = Enum.Parse(severityType, "Error");
+        object parseOpts = parseOptsType.GetProperty("Default")!.GetValue(null)!;
+        parseOpts = parseOptsType.GetMethod("WithLanguageVersion")!.Invoke(parseOpts, new[] { csharp12 })!;
+
+        var parseTextMethod = syntaxTreeType
+            .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .First(m => m.Name == "ParseText" &&
+                        m.GetParameters().Length >= 2 &&
+                        m.GetParameters()[0].ParameterType == typeof(string) &&
+                        m.GetParameters()[1].ParameterType == parseOptsType);
+        var parameters = parseTextMethod.GetParameters();
+        int paramCount = parameters.Length;
+        object[] defaultTail = new object[paramCount];
+        for (int p = 3; p < paramCount; p++)
+        {
+            object dv = parameters[p].DefaultValue;
+            if ((dv == null || dv is DBNull) && parameters[p].ParameterType.IsValueType)
+                dv = Activator.CreateInstance(parameters[p].ParameterType);
+            defaultTail[p] = dv;
+        }
+
+        var getDiagnosticsMethod = caAsm.GetType("Microsoft.CodeAnalysis.SyntaxTree", throwOnError: true)
+            .GetMethod("GetDiagnostics", new[] { typeof(System.Threading.CancellationToken) });
+        if (getDiagnosticsMethod == null) return false;
+        object[] diagArgs = { default(System.Threading.CancellationToken) };
+        var severityProp = diagnosticType.GetProperty("Severity");
+        if (severityProp == null) return false;
+
+        var bag = new ConcurrentBag<string>();
+        Parallel.ForEach(allCsFiles, file =>
+        {
+            string raw = File.ReadAllText(file);
+            object[] args = new object[paramCount];
+            args[0] = raw;
+            args[1] = parseOpts;
+            if (paramCount > 2) args[2] = file;
+            for (int p = 3; p < paramCount; p++)
+                args[p] = defaultTail[p];
+
+            object tree = parseTextMethod.Invoke(null, args);
+            if (tree == null) return;
+            var diags = (System.Collections.IEnumerable)getDiagnosticsMethod.Invoke(tree, diagArgs);
+            if (diags == null) return;
+            foreach (object d in diags)
+            {
+                if (d != null && Equals(severityProp.GetValue(d), errorSeverity))
+                    bag.Add($"{Rel(srcRoot, file)}: {d}");
+            }
+        });
+
+        errors.AddRange(bag.OrderBy(s => s, StringComparer.Ordinal));
+        return true;
+    }
+
+    private static string FindSdkRoslynBincore()
+    {
+        var roots = new List<string>();
+        string envRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+        if (!string.IsNullOrEmpty(envRoot)) roots.Add(envRoot);
+
+        string coreLibDir = Path.GetDirectoryName(typeof(object).Assembly.Location);
+        if (!string.IsNullOrEmpty(coreLibDir))
+        {
+            // shared/Microsoft.NETCore.App/<ver> -> ../../.. -> dotnet root
+            DirectoryInfo d = new DirectoryInfo(coreLibDir);
+            if (d.Parent?.Parent?.Parent != null)
+                roots.Add(d.Parent.Parent.Parent.FullName);
+        }
+
+        int runtimeMajor = Environment.Version.Major;
+        foreach (string root in roots)
+        {
+            string sdkRoot = Path.Combine(root, "sdk");
+            if (!Directory.Exists(sdkRoot)) continue;
+            foreach (string sdkDir in Directory.GetDirectories(sdkRoot).OrderByDescending(p => p, StringComparer.Ordinal))
+            {
+                string folderName = Path.GetFileName(sdkDir);
+                int dot = folderName.IndexOf('.');
+                if (dot > 0 && int.TryParse(folderName.Substring(0, dot), out int sdkMajor) && sdkMajor > runtimeMajor)
+                    continue;
+
+                string bincore = Path.Combine(sdkDir, "Roslyn", "bincore");
+                if (File.Exists(Path.Combine(bincore, "Microsoft.CodeAnalysis.CSharp.dll")))
+                    return bincore;
+            }
+        }
+        return null;
     }
 
     private static bool HasShortcutTrigger(string text)
@@ -852,8 +1654,8 @@ internal static class ArchitectureGuardTests
     {
         var results = new List<(string, int, string)>();
         string pattern = includeUiRenderCallbacks
-            ? @"(?:^|\s)(?:public|internal|private|protected|virtual|override|sealed|new|static|\s)+\s*(?:void|IEnumerator)\s+(?:(Update|LateUpdate|FixedUpdate|OnLate)\s*\(\s*\)|(OnBeginCamera)\s*\([^)]*\))\s*(?:=>)?\s*$"
-            : @"(?:^|\s)(?:public|internal|private|protected|virtual|override|sealed|new|static|\s)+\s*(?:void|IEnumerator)\s+(Update|LateUpdate|FixedUpdate)\s*\(\s*\)\s*(?:=>)?\s*$";
+            ? @"(?:^|[\s\]])(?:(?:public|internal|private|protected|virtual|override|sealed|new|static|unsafe)\s+)*(?:void|IEnumerator)\s+(?:(Update|LateUpdate|FixedUpdate|OnLate)\s*\(\s*\)|(OnBeginCamera)\s*\([^)]*\))\s*(?:=>)?\s*$"
+            : @"(?:^|[\s\]])(?:(?:public|internal|private|protected|virtual|override|sealed|new|static|unsafe)\s+)*(?:void|IEnumerator)\s+(Update|LateUpdate|FixedUpdate)\s*\(\s*\)\s*(?:=>)?\s*$";
         var hotMethodRegex = new Regex(pattern, RegexOptions.Singleline);
 
         int paren = 0;

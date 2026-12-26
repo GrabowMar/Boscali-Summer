@@ -62,14 +62,10 @@ internal sealed class CommandSettings
     public ConfigEntry<bool> QuickMapNorthUp { get; }
     public ConfigEntry<bool> QuickMapOverlays { get; }
 
-    internal static void Bind(ModuleContext ctx, CommandSettings settings)
-    {
-        Current = settings;
-        ctx.OnTeardown(() =>
-        {
-            if (ReferenceEquals(Current, settings)) Current = null;
-        });
-    }
+    internal static void Bind(ModuleContext ctx, CommandSettings settings) =>
+        ctx.BindState(
+            () => Current = settings,
+            () => { if (ReferenceEquals(Current, settings)) Current = null; });
 
     internal static ConfigEntry<bool> BindEnabled(SettingsSection section) =>
         section.Toggle("Enabled", true,

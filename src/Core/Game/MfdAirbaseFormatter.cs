@@ -1,12 +1,45 @@
 using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace BoscaliSummer.Core.Game
 {
     internal static class MfdAirbaseFormatter
     {
-        private static readonly Regex CloneSuffix = new Regex(@"\s*\(Clone\)$", RegexOptions.Compiled);
-        private static readonly Regex UnitAirbasePrefix = new Regex(@"^<UNIT_AIRBASE>\+\+", RegexOptions.Compiled);
+        private const string UnitAirbasePrefixLiteral = "<UNIT_AIRBASE>++";
+        private const string CloneSuffixLiteral = "(Clone)";
+        private const int MaxCacheEntries = 256;
+
+        private static readonly char[] SpaceSeparator = { ' ' };
+        private static readonly object CacheSync = new object();
+        private static readonly Dictionary<string, string> RawCache = new Dictionary<string, string>(MaxCacheEntries, StringComparer.Ordinal);
+
+        private static readonly Regex IslandRegex = new Regex(
+            @"^airbase_island(\d+)$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        private static readonly Regex CardinalRegex = new Regex(
+            @"^airbase_([A-Za-z]+)$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        private static readonly Regex CarrierRegex = new Regex(
+            @"^(AssaultCarrier|SmallCarrier|Carrier)(\d+)$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        private static readonly Regex CamelCaseRegex = new Regex(
+            @"([a-z])([A-Z])",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        private static readonly Regex AlphaDigitRegex = new Regex(
+            @"([a-zA-Z])(\d+)",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        private static readonly Regex TrailingSingleDigitRegex = new Regex(
+            @"^(.*)\b(\d)$",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        public static void ClearCache()
+        {
+            lock (CacheSync)
+            {
+                RawCache.Clear();
+            }
+        }
 
         public static string Format(Airbase airbase)
         {
@@ -58,25 +91,50 @@ namespace BoscaliSummer.Core.Game
         {
             if (string.IsNullOrWhiteSpace(raw)) return "AIRBASE";
 
-            string s = raw.Trim();
-            s = UnitAirbasePrefix.Replace(s, "");
-            s = CloneSuffix.Replace(s, "").Trim();
-
-            if (string.IsNullOrEmpty(s)) return "AIRBASE";
-
-            if (s.Contains(' ') && !s.Contains('_'))
+            lock (CacheSync)
             {
-                return s;
+                if (RawCache.TryGetValue(raw, out string cached))
+                    return cached;
             }
 
-            Match mIsland = Regex.Match(s, @"^airbase_island(\d+)$", RegexOptions.IgnoreCase);
+            string formatted = FormatRawUncached(raw);
+
+            lock (CacheSync)
+            {
+                if (RawCache.Count >= MaxCacheEntries)
+                    RawCache.Clear();
+                RawCache[raw] = formatted;
+            }
+
+            return formatted;
+        }
+
+        private static string FormatRawUncached(string raw)
+        {
+            ReadOnlySpan<char> span = raw.AsSpan().Trim();
+            if (span.StartsWith(UnitAirbasePrefixLiteral.AsSpan(), StringComparison.Ordinal))
+                span = span.Slice(UnitAirbasePrefixLiteral.Length);
+            if (span.EndsWith(CloneSuffixLiteral.AsSpan(), StringComparison.Ordinal))
+                span = span.Slice(0, span.Length - CloneSuffixLiteral.Length);
+            span = span.Trim();
+
+            if (span.IsEmpty) return "AIRBASE";
+
+            if (span.IndexOf(' ') >= 0 && span.IndexOf('_') < 0)
+            {
+                return span.Length == raw.Length ? raw : span.ToString();
+            }
+
+            string s = span.Length == raw.Length ? raw : span.ToString();
+
+            Match mIsland = IslandRegex.Match(s);
             if (mIsland.Success)
             {
                 int num = int.TryParse(mIsland.Groups[1].Value, out int n) ? n : 0;
                 return "Island " + (num > 0 ? num.ToString("00") : mIsland.Groups[1].Value) + " Airfield";
             }
 
-            Match mCardinal = Regex.Match(s, @"^airbase_([A-Za-z]+)$", RegexOptions.IgnoreCase);
+            Match mCardinal = CardinalRegex.Match(s);
             if (mCardinal.Success)
             {
                 string tag = mCardinal.Groups[1].Value.ToUpperInvariant();
@@ -99,7 +157,7 @@ namespace BoscaliSummer.Core.Game
                 }
             }
 
-            Match mCarrier = Regex.Match(s, @"^(AssaultCarrier|SmallCarrier|Carrier)(\d+)$", RegexOptions.IgnoreCase);
+            Match mCarrier = CarrierRegex.Match(s);
             if (mCarrier.Success)
             {
                 string type = mCarrier.Groups[1].Value;
@@ -114,12 +172,10 @@ namespace BoscaliSummer.Core.Game
             }
 
             string clean = s.Replace("_", " ");
+            clean = CamelCaseRegex.Replace(clean, "$1 $2");
+            clean = AlphaDigitRegex.Replace(clean, "$1 $2");
 
-            clean = Regex.Replace(clean, @"([a-z])([A-Z])", "$1 $2");
-
-            clean = Regex.Replace(clean, @"([a-zA-Z])(\d+)", "$1 $2");
-
-            string[] words = clean.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] words = clean.Split(SpaceSeparator, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < words.Length; i++)
             {
                 string w = words[i];
@@ -136,7 +192,7 @@ namespace BoscaliSummer.Core.Game
 
             string result = string.Join(" ", words);
 
-            Match mTrailingDigit = Regex.Match(result, @"^(.*)\b(\d)$");
+            Match mTrailingDigit = TrailingSingleDigitRegex.Match(result);
             if (mTrailingDigit.Success)
             {
                 result = mTrailingDigit.Groups[1].Value + "0" + mTrailingDigit.Groups[2].Value;

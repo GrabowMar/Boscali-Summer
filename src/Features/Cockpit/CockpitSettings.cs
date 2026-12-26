@@ -222,7 +222,7 @@ internal sealed class HudSettings
 
         VanillaHudStyle.SetEdge(TextEdge.Value);
 
-        allEntries = new ConfigEntryBase[]
+        var baseEntries = new ConfigEntryBase[]
         {
             Enabled, Layout, Scale, Declutter, Shade, ScopeMode, ShowStores,
             PageMissileCam, TargetCam, ChaseCam,
@@ -230,7 +230,9 @@ internal sealed class HudSettings
             ArMissiles, ArBeacons, HudFx,
             Brow, Arcs, Boot, Reactive, VisorSound, TextEdge, Span,
         };
-        allEntries = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(allEntries, feedShow));
+        allEntries = new ConfigEntryBase[baseEntries.Length + feedShow.Length];
+        Array.Copy(baseEntries, 0, allEntries, 0, baseEntries.Length);
+        Array.Copy(feedShow, 0, allEntries, baseEntries.Length, feedShow.Length);
     }
 
     public void Snapshot(ref BoardOptions into)

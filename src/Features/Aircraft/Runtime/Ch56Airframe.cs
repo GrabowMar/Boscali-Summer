@@ -22,10 +22,8 @@ internal static class Ch56Template
     internal const string DonorKey = Ch56Domain.DonorKey;
     internal const string Subsystem = Ch56Domain.Subsystem;
 
-    private static GameObject prefabHolder;
     private static NetworkManagerNuclearOption registeredManager;
     private static Encyclopedia catalogue;
-    private static bool registered;
 
     internal static AircraftDefinition Definition { get; private set; }
 
@@ -37,91 +35,34 @@ internal static class Ch56Template
     internal static void Unlist(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;
-        if (Definition != null) encyclopedia.aircraft.Remove(Definition);
-        encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == Key);
+        AirframePrefabBank.UnlistFromCatalogue(encyclopedia, Key, Definition);
         Ch56WeaponStores.Unlist(encyclopedia);
     }
 
     internal static void Register(Encyclopedia encyclopedia)
     {
-        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem)) return;
-        if (!Ch56BundleAssets.HasBundlePrefab) return;
-        if (!Encyclopedia.Lookup.TryGetValue(DonorKey, out UnitDefinition donorDef) ||
-            !(donorDef is AircraftDefinition donor) || donor.unitPrefab == null)
-            return;
+        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem) || !Ch56BundleAssets.HasBundlePrefab) return;
+        if (!AirframePrefabBank.TryResolveDonor(DonorKey, out AircraftDefinition donor)) return;
 
-        if (!registered || Definition == null || Definition.unitPrefab == null)
-        {
+        if (Definition == null || Definition.unitPrefab == null)
             Build(encyclopedia, donor);
-            registered = Definition != null;
-        }
         if (Definition == null) return;
         catalogue = encyclopedia;
 
         Ch56WeaponStores.RegisterInEncyclopedia(encyclopedia);
-
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        if (manager != null && manager.ClientObjectManager != null && registeredManager != manager)
-        {
-            NetworkIdentity netId = Definition.unitPrefab.GetComponent<NetworkIdentity>();
-            if (netId != null) manager.ClientObjectManager.RegisterPrefab(netId);
-            registeredManager = manager;
-        }
-
-        if (!encyclopedia.aircraft.Contains(Definition)) encyclopedia.aircraft.Add(Definition);
-        if (!encyclopedia.IndexLookup.Contains(Definition))
-        {
-            ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(Definition);
-        }
-        Encyclopedia.Lookup[Key] = Definition;
-
+        AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
         Debug.Log("[CH56] Registered " + Definition.unitName + " (" + Key + ") from donor " + DonorKey + ".");
     }
 
     internal static void Reset()
     {
-        registered = false;
-        if (catalogue != null)
-        {
-            Unlist(catalogue);
-            catalogue.aircraftAndVehiclesCache = null;
-            DropIndex(catalogue, Definition);
-        }
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-            {
-                NetworkIdentity netId = Definition.unitPrefab.GetComponent<NetworkIdentity>();
-                if (netId != null) registeredManager.ClientObjectManager.UnregisterPrefab(netId);
-            }
-            if (Definition.aircraftParameters != null) Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
-        registeredManager = null;
-        Ch56WeaponStores.Reset(catalogue);
-        if (prefabHolder != null)
-        {
-            Object.Destroy(prefabHolder);
-            prefabHolder = null;
-        }
-        catalogue = null;
+        Encyclopedia prevCatalogue = catalogue;
+        AircraftDefinition def = Definition;
+        if (prevCatalogue != null) Ch56WeaponStores.Unlist(prevCatalogue);
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
+        Ch56WeaponStores.Reset(prevCatalogue);
         Ch56BundleAssets.Release();
-    }
-
-    internal static void DropIndex(Encyclopedia encyclopedia, Object definition)
-    {
-        if (encyclopedia == null || encyclopedia.IndexLookup == null || definition == null || !(definition is INetworkDefinition net))
-            return;
-        int index = encyclopedia.IndexLookup.IndexOf(net);
-        if (index >= 0)
-        {
-            if (index == encyclopedia.IndexLookup.Count - 1) encyclopedia.IndexLookup.RemoveAt(index);
-            else encyclopedia.IndexLookup[index] = null;
-        }
-        net.LookupIndex = null;
     }
 
     internal static void PrepareAeroPart(AeroPart part)
@@ -133,22 +74,10 @@ internal static class Ch56Template
 
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
     {
-        if (prefabHolder == null)
-        {
-            prefabHolder = new GameObject("Ch56PrefabHolder");
-            prefabHolder.SetActive(false);
-            Object.DontDestroyOnLoad(prefabHolder);
-        }
+        if (!AirframePrefabBank.TryCloneDonor(donor, Key, Ch56Domain.PrefabHash,
+                out GameObject prefab, out AircraftDefinition def, out AircraftParameters parameters, out Aircraft aircraft))
+            return;
 
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, prefabHolder.transform, false);
-        prefab.name = Key;
-        NetworkIdentity identity = prefab.GetComponent<NetworkIdentity>();
-        if (identity != null) identity.PrefabHash = Ch56Domain.PrefabHash;
-
-        AircraftDefinition def = Object.Instantiate(donor);
-        def.name = Key;
-        def.jsonKey = Key;
-        def.WorkshopTag = Key;
         def.unitName = Ch56Domain.UnitName;
         def.code = Ch56Domain.Code;
         def.bogeyName = "Heavy Tandem Skycrane";
@@ -166,7 +95,6 @@ internal static class Ch56Template
         def.height = Ch56Domain.HeightOverallM;
         def.restRotation = Vector3.zero;
         def.spawnOffset = new Vector3(0f, Ch56Domain.SpawnOffsetY + 0.03f, 0f);
-        def.unitPrefab = prefab;
 
         if (def.aircraftInfo != null)
         {
@@ -177,8 +105,6 @@ internal static class Ch56Template
             def.aircraftInfo.maneuverability = Ch56Domain.Maneuverability;
         }
 
-        AircraftParameters parameters = Object.Instantiate(donor.aircraftParameters);
-        parameters.name = Key + "_Parameters";
         parameters.aircraftName = Ch56Domain.UnitName;
         parameters.rankRequired = Ch56Domain.RankRequired;
         parameters.aircraftGLimit = Ch56Domain.AircraftGLimit;
@@ -193,12 +119,7 @@ internal static class Ch56Template
         parameters.minimumRadarAlt = 25f;
         parameters.cruiseThrottle = 0.72f;
         parameters.hoverTiltFactor = 0.60f;
-        parameters.airfoils = donor.aircraftParameters != null ? donor.aircraftParameters.airfoils : null;
         ConfigureLiveries(parameters, donor.aircraftParameters);
-        def.aircraftParameters = parameters;
-
-        Aircraft aircraft = prefab.GetComponent<Aircraft>();
-        ((Unit)aircraft).definition = def;
         Definition = def;
 
         Dictionary<string, Transform> nodes = Ch56BundleAssets.InstallModel(aircraft);
@@ -263,30 +184,16 @@ internal static class Ch56Template
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
     {
         if (parameters == null) return;
-        Faction bdf = null;
-        Faction pala = null;
-        foreach (Faction faction in Resources.FindObjectsOfTypeAll<Faction>())
-        {
-            if (faction == null || string.IsNullOrEmpty(faction.factionName)) continue;
-            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                faction.factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
-            else if (faction.factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     faction.factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) bdf = faction;
-        }
-
-        AssetReferenceLiveryData baseRef = donor != null && donor.liveries != null && donor.liveries.Count > 0
-            ? donor.liveries[0].assetReference
-            : default;
-
-        parameters.liveries = new List<AircraftParameters.Livery>
-        {
-            new AircraftParameters.Livery { name = Ch56Domain.LiveryDisplayNames[0], faction = bdf, assetReference = baseRef },
-            new AircraftParameters.Livery { name = Ch56Domain.LiveryDisplayNames[1], faction = pala, assetReference = baseRef },
-            new AircraftParameters.Livery { name = Ch56Domain.LiveryDisplayNames[2], faction = pala, assetReference = baseRef },
-            new AircraftParameters.Livery { name = Ch56Domain.LiveryDisplayNames[3], faction = null, assetReference = baseRef },
-            new AircraftParameters.Livery { name = Ch56Domain.LiveryDisplayNames[4], faction = null, assetReference = baseRef },
-            new AircraftParameters.Livery { name = Ch56Domain.LiveryDisplayNames[5], faction = null, assetReference = baseRef },
-        };
+        Faction bdf = FactionCatalog.Bdf;
+        Faction pala = FactionCatalog.Pala;
+        parameters.liveries = FactionCatalog.BuildLiveries(
+            donor,
+            (Ch56Domain.LiveryDisplayNames[0], bdf),
+            (Ch56Domain.LiveryDisplayNames[1], pala),
+            (Ch56Domain.LiveryDisplayNames[2], pala),
+            (Ch56Domain.LiveryDisplayNames[3], null),
+            (Ch56Domain.LiveryDisplayNames[4], null),
+            (Ch56Domain.LiveryDisplayNames[5], null));
     }
 
     private static Dictionary<string, AeroPart> RefitAirframe(
@@ -1795,6 +1702,21 @@ internal static class Ch56BundleAssets
         r.sharedMaterials = mats;
     }
 
+    private static readonly int GlossMapScaleId = Shader.PropertyToID("_GlossMapScale");
+    private static readonly int GlossyReflectionsId = Shader.PropertyToID("_GlossyReflections");
+    private static readonly int MetallicGlossMapId = Shader.PropertyToID("_MetallicGlossMap");
+    private static readonly int BumpScaleId = Shader.PropertyToID("_BumpScale");
+    private static readonly int OcclusionStrengthId = Shader.PropertyToID("_OcclusionStrength");
+    private static readonly int HitPointsId = Shader.PropertyToID("_HitPoints");
+    private static readonly int BasecolorTexId = Shader.PropertyToID("_Basecolor");
+    private static readonly int LiveryTexId = Shader.PropertyToID("_Livery");
+    private static readonly int NormalTexId = Shader.PropertyToID("_Normal");
+    private static readonly int MetallicTexId = Shader.PropertyToID("_Metallic");
+    private static readonly int AoTexId = Shader.PropertyToID("_AO");
+    private static readonly int BasecolorDmgTexId = Shader.PropertyToID("_BasecolorDmg");
+    private static readonly int NormalDmgTexId = Shader.PropertyToID("_NormalDmg");
+    private static readonly int BaseMapTexId = Shader.PropertyToID("_BaseMap");
+
     internal static void ResetSkinScalars(Material mat)
     {
         if (mat == null) return;
@@ -1802,16 +1724,16 @@ internal static class Ch56BundleAssets
         if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
         if (mat.HasProperty(EmissionColorId)) mat.SetColor(EmissionColorId, Color.black);
         if (mat.HasProperty(GlossinessId)) mat.SetFloat(GlossinessId, 0f);
-        if (mat.HasProperty("_GlossMapScale")) mat.SetFloat("_GlossMapScale", 0f);
-        if (mat.HasProperty("_GlossyReflections")) mat.SetFloat("_GlossyReflections", 0f);
-        if (!mat.HasTexture("_MetallicGlossMap") && mat.HasFloat(ShaderIds.Metallic))
+        if (mat.HasProperty(GlossMapScaleId)) mat.SetFloat(GlossMapScaleId, 0f);
+        if (mat.HasProperty(GlossyReflectionsId)) mat.SetFloat(GlossyReflectionsId, 0f);
+        if (!mat.HasTexture(MetallicGlossMapId) && mat.HasFloat(ShaderIds.Metallic))
         {
             mat.SetFloat(ShaderIds.Metallic, 0f);
             if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.45f);
         }
-        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1f);
-        if (mat.HasProperty("_OcclusionStrength")) mat.SetFloat("_OcclusionStrength", 1f);
-        if (mat.HasProperty("_HitPoints")) mat.SetFloat("_HitPoints", 100f);
+        if (mat.HasProperty(BumpScaleId)) mat.SetFloat(BumpScaleId, 1f);
+        if (mat.HasProperty(OcclusionStrengthId)) mat.SetFloat(OcclusionStrengthId, 1f);
+        if (mat.HasProperty(HitPointsId)) mat.SetFloat(HitPointsId, 100f);
     }
 
     private static Material FindDonorSkin(Aircraft aircraft)
@@ -1875,17 +1797,17 @@ internal static class Ch56BundleAssets
 
             if (donor != null)
             {
-                if (tex != null) { mat.SetTexture("_Basecolor", tex); mat.SetTexture("_Livery", tex); }
-                if (normalTex != null) mat.SetTexture("_Normal", normalTex);
-                if (metalTex != null) mat.SetTexture("_Metallic", metalTex);
-                if (aoTex != null) mat.SetTexture("_AO", aoTex);
-                if (scars != null) mat.SetTexture("_BasecolorDmg", scars);
-                if (dmgNorm != null) mat.SetTexture("_NormalDmg", dmgNorm);
+                if (tex != null) { mat.SetTexture(BasecolorTexId, tex); mat.SetTexture(LiveryTexId, tex); }
+                if (normalTex != null) mat.SetTexture(NormalTexId, normalTex);
+                if (metalTex != null) mat.SetTexture(MetallicTexId, metalTex);
+                if (aoTex != null) mat.SetTexture(AoTexId, aoTex);
+                if (scars != null) mat.SetTexture(BasecolorDmgTexId, scars);
+                if (dmgNorm != null) mat.SetTexture(NormalDmgTexId, dmgNorm);
                 ResetSkinScalars(mat);
             }
-            else if (tex != null && mat.HasProperty("_BaseMap"))
+            else if (tex != null && mat.HasProperty(BaseMapTexId))
             {
-                mat.SetTexture("_BaseMap", tex);
+                mat.SetTexture(BaseMapTexId, tex);
                 ResetSkinScalars(mat);
             }
             liveryMaterials[i] = mat;
@@ -2048,7 +1970,7 @@ internal static class Ch56WeaponStores
         if (catalogue != null)
         {
             catalogue.weaponMounts.Remove(mount);
-            Ch56Template.DropIndex(catalogue, mount);
+            AirframePrefabBank.DropNetworkIndex(catalogue, mount);
         }
         Object.Destroy(mount);
         mount = null;
@@ -2519,73 +2441,7 @@ internal static class Ch56WeaponStores
     }
 }
 
-internal sealed class Ch56CollisionFilter : MonoBehaviour
-{
-    [SerializeField] private Aircraft aircraft;
-    [SerializeField] private Collider[] colliders;
-
-    internal void Configure(Aircraft owner)
-    {
-        aircraft = owner;
-        colliders = owner != null ? owner.GetComponentsInChildren<Collider>(true) : Array.Empty<Collider>();
-        IgnoreInternalContacts();
-    }
-
-    private void Awake()
-    {
-        if (aircraft == null) aircraft = GetComponent<Aircraft>();
-        if (colliders == null || colliders.Length < 2) colliders = GetComponentsInChildren<Collider>(true);
-        if (aircraft != null) aircraft.onInitialize += IgnoreInternalContacts;
-        IgnoreInternalContacts();
-    }
-
-    private void OnDestroy()
-    {
-        if (aircraft != null) aircraft.onInitialize -= IgnoreInternalContacts;
-    }
-
-    internal void IgnoreInternalContacts()
-    {
-        if (aircraft != null && (colliders == null || colliders.Length < 2))
-            colliders = aircraft.GetComponentsInChildren<Collider>(true);
-        var all = new HashSet<Collider>(colliders ?? Array.Empty<Collider>());
-        if (aircraft != null && aircraft.partLookup != null)
-        {
-            for (int i = 0; i < aircraft.partLookup.Count; i++)
-            {
-                UnitPart part = aircraft.partLookup[i];
-                if (part != null) all.UnionWith(part.GetComponentsInChildren<Collider>(true));
-            }
-        }
-        all.Remove(null);
-        if (all.Count < 2) return;
-        var list = new List<Collider>(all);
-        for (int i = 0; i < list.Count; i++)
-            for (int j = i + 1; j < list.Count; j++)
-                Physics.IgnoreCollision(list[i], list[j], true);
-    }
-}
-
-internal static class Ch56Hangars
-{
-    internal static void Include(Hangar hangar)
-    {
-        AircraftDefinition def = Ch56Template.Definition;
-        AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
-        if (def == null || available == null) return;
-
-        // Spawn alongside UtilityHelo1 (UH-90 Ibis) at medium helipads, FOBs, amphibious assault ships, and carrier decks.
-        bool allowed = MissionProfile.AllowsModule(Ch56Domain.Subsystem) &&
-                       Array.Exists(available, d => d != null && string.Equals(d.jsonKey, Ch56Domain.DonorKey, StringComparison.Ordinal));
-        hangar.availableAircraft = AirframeAvailability.SetListed(available, def, allowed);
-    }
-
-    internal static void MatchSupply(FactionHQ hq)
-    {
-        if (!MissionProfile.AllowsModule(Ch56Domain.Subsystem)) return;
-        AirframeSupply.Match(hq, Ch56Template.Definition, Ch56Domain.DonorKey);
-    }
-}
+internal sealed class Ch56CollisionFilter : AirframeInternalCollisionFilter { }
 
 /// <summary>
 /// Runtime live TacScreen binder attached on CH-56's native Cockpit component:

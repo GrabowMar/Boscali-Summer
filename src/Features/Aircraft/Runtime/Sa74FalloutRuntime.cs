@@ -1016,6 +1016,8 @@ internal sealed class Sa74FalloutTerrain
         if (!Application.isBatchMode) BuildRadialScarMesh(groundCenter, zones, site, isWaterSurface);
     }
 
+    private static Collider[] terrainOverlapScratch = new Collider[512];
+
     private void ExcavateMeshes(Vector3 center, float radius, float yieldKt, float burstHeightM, uint seed)
     {
         TerrainHeightMap heightMap = SceneSingleton<TerrainHeightMap>.i;
@@ -1027,11 +1029,22 @@ internal sealed class Sa74FalloutTerrain
         var terrainObjects = new HashSet<GameObject>();
         int vertexBudget = 1000000;
         // Spatial query instead of scanning every renderer/collider in the scene; tall box so hillsides are caught.
-        Collider[] nearby = Physics.OverlapBox(center, new Vector3(radius, 20000f, radius), Quaternion.identity,
+        Vector3 halfExtents = new Vector3(radius, 20000f, radius);
+        int nearbyCount = Physics.OverlapBoxNonAlloc(center, halfExtents, terrainOverlapScratch, Quaternion.identity,
             Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        while (nearbyCount == terrainOverlapScratch.Length && terrainOverlapScratch.Length < 16384)
+        {
+            terrainOverlapScratch = new Collider[terrainOverlapScratch.Length * 2];
+            nearbyCount = Physics.OverlapBoxNonAlloc(center, halfExtents, terrainOverlapScratch, Quaternion.identity,
+                Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        }
         var renderers = new HashSet<MeshRenderer>();
-        foreach (Collider found in nearby)
+        for (int i = 0; i < nearbyCount; i++)
+        {
+            Collider found = terrainOverlapScratch[i];
+            terrainOverlapScratch[i] = null;
             if (found is MeshCollider && found.TryGetComponent(out MeshRenderer attached)) renderers.Add(attached);
+        }
         // shortcut: collider-less visual terrain is found via TerrainHeightMap only (unregistered meshes are missed), scan scene terrain roots if a map ships unregistered visual terrain.
         if (heightMap != null)
             foreach (TerrainHeightMap.Entry entry in heightMap.allEntries)
@@ -1416,9 +1429,21 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
     private readonly List<Front> fronts = new List<Front>();
     private readonly List<Forest> forests = new List<Forest>();
     private CommandBuffer clearCommands;
+    private static Collider[] destructionOverlapScratch = new Collider[1024];
     private uint epoch;
     private bool searched, reportedFailure;
     private int forestCursor, frontCursor;
+
+    private static int OverlapSphereGrowable(Vector3 center, float radius, int layerMask, QueryTriggerInteraction trigger, ref Collider[] buffer)
+    {
+        int count = Physics.OverlapSphereNonAlloc(center, radius, buffer, layerMask, trigger);
+        while (count == buffer.Length && buffer.Length < 32768)
+        {
+            buffer = new Collider[buffer.Length * 2];
+            count = Physics.OverlapSphereNonAlloc(center, radius, buffer, layerMask, trigger);
+        }
+        return count;
+    }
 
     private void Awake() { Instance = this; epoch = Sa74Fallout.Epoch; }
 
@@ -1457,11 +1482,13 @@ internal sealed class Sa74Destruction : MonoBehaviour, ISceneService
                 }
                 if (sceneMapBuildings.Count == 0 && Datum.origin != null)
                 {
-                    Collider[] hits = Physics.OverlapSphere(site.Position.ToLocalPosition(), Sa74Fallout.ShockRadius,
-                        PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore);
-                    for (int i = 0; i < hits.Length; i++)
+                    int hitCount = OverlapSphereGrowable(site.Position.ToLocalPosition(), Sa74Fallout.ShockRadius,
+                        PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore, ref destructionOverlapScratch);
+                    for (int i = 0; i < hitCount; i++)
                     {
-                        MapBuilding mb = hits[i] != null ? hits[i].GetComponentInParent<MapBuilding>() : null;
+                        Collider hit = destructionOverlapScratch[i];
+                        destructionOverlapScratch[i] = null;
+                        MapBuilding mb = hit != null ? hit.GetComponentInParent<MapBuilding>() : null;
                         if (mb != null) Register(mb, mb.buildingSet, mb.index);
                     }
                 }

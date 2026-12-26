@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using BepInEx.Configuration;
 using UnityEngine;
 
@@ -30,6 +29,8 @@ internal static class ConfigMenu
         new[] { "1 Essential Keys", "Keys", "MiscMenuKey", "Open standalone MISC window key" },
     };
 
+    private static readonly Dictionary<ConfigDefinition, ConfigurationManagerAttributes> ListedMenu = BuildListedMenu();
+
     private static readonly HashSet<ConfigDefinition> AlwaysHidden = new HashSet<ConfigDefinition>
     {
         new ConfigDefinition("Command", "ExpandedMapUi"),
@@ -37,6 +38,22 @@ internal static class ConfigMenu
     };
 
     private static bool expertEnabled;
+
+    private static Dictionary<ConfigDefinition, ConfigurationManagerAttributes> BuildListedMenu()
+    {
+        var listed = new Dictionary<ConfigDefinition, ConfigurationManagerAttributes>(Menu.Length);
+        for (int i = 0; i < Menu.Length; i++)
+        {
+            listed[new ConfigDefinition(Menu[i][1], Menu[i][2])] = new ConfigurationManagerAttributes
+            {
+                IsAdvanced = false,
+                Category = Menu[i][0],
+                DispName = Menu[i][3],
+                Order = Menu.Length - i,
+            };
+        }
+        return listed;
+    }
 
     public static void Init(ConfigFile config)
     {
@@ -48,94 +65,72 @@ internal static class ConfigMenu
 
     public static void Apply(ConfigFile config)
     {
-        FieldInfo descriptionField = GameRefs.BepInExRefs.ConfigEntryDescription;
-        if (descriptionField == null || config == null) return;
-
+        if (GameRefs.BepInExRefs.ConfigEntryDescriptionRef == null || config == null) return;
         Init(config);
 
-        var listed = new Dictionary<ConfigDefinition, ConfigurationManagerAttributes>(Menu.Length);
-        for (int i = 0; i < Menu.Length; i++)
-        {
-            listed[new ConfigDefinition(Menu[i][1], Menu[i][2])] = new ConfigurationManagerAttributes
-            {
-                IsAdvanced = false,
-                Category = Menu[i][0],
-                DispName = Menu[i][3],
-                Order = Menu.Length - i
-            };
-        }
-
         foreach (KeyValuePair<ConfigDefinition, ConfigEntryBase> bound in config)
-        {
-            ConfigEntryBase entry = bound.Value;
-            if (entry == null) continue;
-            if (AlwaysHidden.Contains(bound.Key))
-            {
-                Tag(descriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
-                continue;
-            }
-
-            string section = bound.Key.Section;
-            string key = bound.Key.Key;
-            if (section == "Debug" && !key.Contains("Verbose"))
-            {
-                if (entry.SettingType == typeof(bool)) entry.BoxedValue = false;
-                Tag(descriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
-                continue;
-            }
-
-            if (HasExistingAttributes(entry)) continue;
-
-            ConfigurationManagerAttributes hint;
-            bool keybind = entry.SettingType == typeof(KeyCode) || entry.SettingType == typeof(KeyboardShortcut);
-            if (listed.TryGetValue(bound.Key, out hint))
-            {
-            }
-            else if (!expertEnabled)
-            {
-                hint = new ConfigurationManagerAttributes { IsAdvanced = true, Browsable = false };
-            }
-            else if (keybind && section != "Debug")
-            {
-                hint = new ConfigurationManagerAttributes
-                {
-                    IsAdvanced = true,
-                    Category = KeysCategory,
-                    DispName = section == "Keys" ? key : section + ": " + key
-                };
-            }
-            else
-            {
-                hint = new ConfigurationManagerAttributes { IsAdvanced = true };
-            }
-
-            Tag(descriptionField, entry, hint);
-        }
+            ApplyEntry(bound.Value, resetDebugBools: true);
     }
 
     public static void HideLazy(ConfigEntryBase entry)
     {
-        FieldInfo descriptionField = GameRefs.BepInExRefs.ConfigEntryDescription;
-        if (entry == null || descriptionField == null) return;
+        if (entry == null || GameRefs.BepInExRefs.ConfigEntryDescriptionRef == null) return;
+        ApplyEntry(entry, resetDebugBools: false);
+    }
+
+    private static void ApplyEntry(ConfigEntryBase entry, bool resetDebugBools)
+    {
+        if (entry == null) return;
         ConfigDefinition def = entry.Definition;
         if (AlwaysHidden.Contains(def))
         {
-            if (!HasExistingNonBrowsable(entry))
-                Tag(descriptionField, entry, new ConfigurationManagerAttributes { Browsable = false });
+            if (resetDebugBools || !HasExistingNonBrowsable(entry))
+                Tag(entry, new ConfigurationManagerAttributes { Browsable = false });
             return;
         }
+
+        string section = def.Section;
+        string key = def.Key;
+        if (resetDebugBools && section == "Debug" && !key.Contains("Verbose"))
+        {
+            if (entry.SettingType == typeof(bool)) entry.BoxedValue = false;
+            Tag(entry, new ConfigurationManagerAttributes { Browsable = false });
+            return;
+        }
+
         if (HasExistingAttributes(entry)) return;
+
         bool keybind = entry.SettingType == typeof(KeyCode) || entry.SettingType == typeof(KeyboardShortcut);
         ConfigurationManagerAttributes hint;
-        if (def.Section == "Command" && def.Key == "Enabled")
-            hint = new ConfigurationManagerAttributes { IsAdvanced = false, Category = "0 General", DispName = "Command map and MFD console, needs restart", Order = Menu.Length - 1 };
+        if (ListedMenu.TryGetValue(def, out ConfigurationManagerAttributes listed))
+        {
+            hint = new ConfigurationManagerAttributes
+            {
+                IsAdvanced = listed.IsAdvanced,
+                Category = listed.Category,
+                DispName = listed.DispName,
+                Order = listed.Order,
+            };
+        }
         else if (!expertEnabled)
+        {
             hint = new ConfigurationManagerAttributes { IsAdvanced = true, Browsable = false };
-        else if (keybind && def.Section != "Debug")
-            hint = new ConfigurationManagerAttributes { IsAdvanced = true, Category = KeysCategory, DispName = def.Section == "Keys" ? def.Key : def.Section + ": " + def.Key };
+        }
+        else if (keybind && section != "Debug")
+        {
+            hint = new ConfigurationManagerAttributes
+            {
+                IsAdvanced = true,
+                Category = KeysCategory,
+                DispName = section == "Keys" ? key : section + ": " + key,
+            };
+        }
         else
+        {
             hint = new ConfigurationManagerAttributes { IsAdvanced = true };
-        Tag(descriptionField, entry, hint);
+        }
+
+        Tag(entry, hint);
     }
 
     private static bool HasExistingAttributes(ConfigEntryBase entry)
@@ -172,15 +167,17 @@ internal static class ConfigMenu
         }
     }
 
-    private static void Tag(FieldInfo field, ConfigEntryBase entry, ConfigurationManagerAttributes hint)
+    private static void Tag(ConfigEntryBase entry, ConfigurationManagerAttributes hint)
     {
+        var descRef = GameRefs.BepInExRefs.ConfigEntryDescriptionRef;
+        if (descRef == null) return;
         ConfigDescription current = entry.Description;
         object[] existing = current?.Tags ?? Array.Empty<object>();
         var tags = new object[existing.Length + 1];
         Array.Copy(existing, tags, existing.Length);
         tags[existing.Length] = hint;
 
-        field.SetValue(entry, new ConfigDescription(
-            current?.Description ?? string.Empty, current?.AcceptableValues, tags));
+        descRef(entry) = new ConfigDescription(
+            current?.Description ?? string.Empty, current?.AcceptableValues, tags);
     }
 }

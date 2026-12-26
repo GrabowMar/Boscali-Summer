@@ -20,51 +20,6 @@ internal static class AirLobotomyGuard
 {
     private const float MissileWakeDurationS = 12f;
 
-    private static readonly AccessTools.FieldRef<object, Aircraft> PilotStateAircraftRef =
-        Reflect.FieldRef<Aircraft>(typeof(PilotBaseState), "aircraft");
-    private static readonly AccessTools.FieldRef<object, MissileWarning> PilotStateMissileWarningRef =
-        Reflect.FieldRef<MissileWarning>(typeof(PilotBaseState), "missileWarningSystem");
-    private static readonly AccessTools.FieldRef<object, PilotBaseState.FuelChecker> PilotStateFuelCheckerRef =
-        Reflect.FieldRef<PilotBaseState.FuelChecker>(typeof(PilotBaseState), "fuelChecker");
-
-    private static readonly AccessTools.FieldRef<object, List<Missile>> FixedWingMissileAlertsRef =
-        Reflect.FieldRef<List<Missile>>(typeof(AIPilotCombatModes), "missileAlerts");
-
-    private static readonly Action<AIPilotCombatModes> FixedWingEjectionCheckDelegate =
-        BuildAction<AIPilotCombatModes>(GameRefs.LobotomyRefs.AiPilotCombatEjectionCheck, "AirLobotomy.FwEject");
-    private static readonly Action<AIHeloCombatState> HeloEjectionCheckDelegate =
-        BuildAction<AIHeloCombatState>(GameRefs.LobotomyRefs.AiHeloCombatEjectionCheck, "AirLobotomy.HeloEject");
-    private static readonly Action<PilotBaseState> FindNearestAirbaseDelegate =
-        BuildAction<PilotBaseState>(GameRefs.LobotomyRefs.PilotBaseStateFindNearestAirbase, "AirLobotomy.FindAirbase");
-    private static readonly Action<AIPilotCombatModes> FixedWingChooseEvadeModeDelegate =
-        BuildAction<AIPilotCombatModes>(GameRefs.LobotomyRefs.AiPilotCombatChooseEvadeMode, "AirLobotomy.ChooseEvade");
-    private static readonly Action<AIHeloCombatState> HeloOn1sDelegate =
-        BuildAction<AIHeloCombatState>(GameRefs.LobotomyRefs.AiHeloCombatOn1s, "AirLobotomy.HeloOn1s");
-    private static readonly Func<PilotBaseState.FuelChecker, bool> FuelCheckerHasEnoughFuelDelegate =
-        BuildFunc<PilotBaseState.FuelChecker, bool>(GameRefs.LobotomyRefs.FuelCheckerHasEnoughFuel, "AirLobotomy.FuelCheck");
-
-    private static Action<T> BuildAction<T>(MethodInfo method, string key) where T : class
-    {
-        if (method == null) return null;
-        try { return (Action<T>)Delegate.CreateDelegate(typeof(Action<T>), method); }
-        catch (Exception ex)
-        {
-            ModLog.WarnOnce(key, ex);
-            return null;
-        }
-    }
-
-    private static Func<T, TResult> BuildFunc<T, TResult>(MethodInfo method, string key) where T : class
-    {
-        if (method == null) return null;
-        try { return (Func<T, TResult>)Delegate.CreateDelegate(typeof(Func<T, TResult>), method); }
-        catch (Exception ex)
-        {
-            ModLog.WarnOnce(key, ex);
-            return null;
-        }
-    }
-
     internal static bool IsExcluded(Aircraft ac)
     {
         if (ac == null || ac.disabled) return true;
@@ -78,7 +33,9 @@ internal static class AirLobotomyGuard
     }
 
     internal static Aircraft ReadAircraft(PilotBaseState state) =>
-        state != null && PilotStateAircraftRef != null ? PilotStateAircraftRef(state) : null;
+        state != null && GameRefs.LobotomyRefs.PilotBaseStateAircraftRef != null
+            ? GameRefs.LobotomyRefs.PilotBaseStateAircraftRef(state)
+            : null;
 
     internal static bool TryGetLobotomizedFollow(PilotBaseState state, out Aircraft ac, out AirUnitLobotomyEntry entry)
     {
@@ -113,15 +70,15 @@ internal static class AirLobotomyGuard
 
     internal static bool HasImmediateMissileThreat(PilotBaseState state, Aircraft ac, bool checkFixedWingAlerts)
     {
-        if (checkFixedWingAlerts && state != null && FixedWingMissileAlertsRef != null)
+        if (checkFixedWingAlerts && state is AIPilotCombatModes fw && GameRefs.LobotomyRefs.AiPilotCombatMissileAlertsRef != null)
         {
-            List<Missile> alerts = FixedWingMissileAlertsRef(state);
+            List<Missile> alerts = GameRefs.LobotomyRefs.AiPilotCombatMissileAlertsRef(fw);
             if (alerts != null && alerts.Count > 0)
                 return true;
         }
 
-        MissileWarning warn = state != null && PilotStateMissileWarningRef != null
-            ? PilotStateMissileWarningRef(state)
+        MissileWarning warn = state != null && GameRefs.LobotomyRefs.PilotBaseStateMissileWarningRef != null
+            ? GameRefs.LobotomyRefs.PilotBaseStateMissileWarningRef(state)
             : (ac != null ? ac.GetMissileWarningSystem() : null);
 
         if (warn != null && warn.IsWarning())
@@ -138,26 +95,26 @@ internal static class AirLobotomyGuard
             AirLobotomyBridge.WakeToEngage(ac.persistentID, MissileWakeDurationS, Time.timeSinceLevelLoad);
 
         // Immediately arm vanilla evade/countermeasures on frame 0 instead of waiting up to 1 s for On1sCheck (#77 #4d).
-        if (checkFixedWingAlerts && state is AIPilotCombatModes fw && FixedWingChooseEvadeModeDelegate != null)
-            FixedWingChooseEvadeModeDelegate(fw);
-        else if (!checkFixedWingAlerts && state is AIHeloCombatState helo && HeloOn1sDelegate != null)
-            HeloOn1sDelegate(helo);
+        if (checkFixedWingAlerts && state is AIPilotCombatModes fw && GameRefs.LobotomyRefs.AiPilotCombatChooseEvadeModeFn != null)
+            GameRefs.LobotomyRefs.AiPilotCombatChooseEvadeModeFn(fw);
+        else if (!checkFixedWingAlerts && state is AIHeloCombatState helo && GameRefs.LobotomyRefs.AiHeloCombatOn1sFn != null)
+            GameRefs.LobotomyRefs.AiHeloCombatOn1sFn(helo);
 
         return true;
     }
 
     internal static bool RunFixedWingOn5sSafety(AIPilotCombatModes state, Aircraft ac, AirUnitLobotomyEntry entry)
     {
-        if (FixedWingEjectionCheckDelegate != null)
-            FixedWingEjectionCheckDelegate(state);
+        if (GameRefs.LobotomyRefs.AiPilotCombatEjectionCheckFn != null)
+            GameRefs.LobotomyRefs.AiPilotCombatEjectionCheckFn(state);
 
         if (!HasEnoughFuel(state))
         {
             entry.Mode = AirWingmanMode.Rtb;
             AirLobotomyBridge.SetEntry(ac.persistentID, in entry);
             // Populate nearestAirbase immediately so vanilla RTB switches to AILandingState without a 10 s delay (#77 #4d).
-            if (FindNearestAirbaseDelegate != null)
-                FindNearestAirbaseDelegate(state);
+            if (GameRefs.LobotomyRefs.PilotBaseStateFindNearestAirbaseFn != null)
+                GameRefs.LobotomyRefs.PilotBaseStateFindNearestAirbaseFn(state);
             return false;
         }
         return true;
@@ -165,15 +122,15 @@ internal static class AirLobotomyGuard
 
     internal static bool RunHeloOn5sSafety(AIHeloCombatState state, Aircraft ac, AirUnitLobotomyEntry entry)
     {
-        if (HeloEjectionCheckDelegate != null)
-            HeloEjectionCheckDelegate(state);
+        if (GameRefs.LobotomyRefs.AiHeloCombatEjectionCheckFn != null)
+            GameRefs.LobotomyRefs.AiHeloCombatEjectionCheckFn(state);
 
         if (!HasEnoughFuel(state))
         {
             entry.Mode = AirWingmanMode.Rtb;
             AirLobotomyBridge.SetEntry(ac.persistentID, in entry);
-            if (FindNearestAirbaseDelegate != null)
-                FindNearestAirbaseDelegate(state);
+            if (GameRefs.LobotomyRefs.PilotBaseStateFindNearestAirbaseFn != null)
+                GameRefs.LobotomyRefs.PilotBaseStateFindNearestAirbaseFn(state);
             return false;
         }
         return true;
@@ -181,10 +138,14 @@ internal static class AirLobotomyGuard
 
     private static bool HasEnoughFuel(PilotBaseState state)
     {
-        if (state == null || PilotStateFuelCheckerRef == null || FuelCheckerHasEnoughFuelDelegate == null)
+        if (state == null ||
+            GameRefs.LobotomyRefs.PilotBaseStateFuelCheckerRef == null ||
+            GameRefs.LobotomyRefs.FuelCheckerHasEnoughFuelFn == null)
+        {
             return true;
-        PilotBaseState.FuelChecker checker = PilotStateFuelCheckerRef(state);
-        return checker == null || FuelCheckerHasEnoughFuelDelegate(checker);
+        }
+        PilotBaseState.FuelChecker checker = GameRefs.LobotomyRefs.PilotBaseStateFuelCheckerRef(state);
+        return checker == null || GameRefs.LobotomyRefs.FuelCheckerHasEnoughFuelFn(checker);
     }
 
     /// <summary>One physics step in formation: out of a missile's way first, then to its place. False leaves the step to the game.</summary>

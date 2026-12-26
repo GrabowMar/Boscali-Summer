@@ -24,7 +24,8 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     internal static OpsBaseVisual Active { get; private set; }
     internal static readonly string[] Prefabs = PrefabNames();
 
-    private const float PollS = 0.5f, UnpackS = 1.4f, FoldS = 0.7f, StaggerS = 0.045f, MaxStaggerS = 1.2f;
+    internal const float PollIntervalS = 0.5f;
+    private const float UnpackS = 1.4f, FoldS = 0.7f, StaggerS = 0.045f, MaxStaggerS = 1.2f;
     private const float MaxTiltDeg = 8f, MaxPadTiltDeg = 12f, MaxPadLiftM = 0.24f, SinkM = 0.04f, ForestWaitS = 30f;
     private const float NearM = 3000f, RetryS = 10f;
     private const int MaxRuinPlumesPerBase = 4;
@@ -100,7 +101,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
     private readonly List<OpsBaseBatcher.SettledSpec> unbatchedScratch = new List<OpsBaseBatcher.SettledSpec>(16);
     private readonly List<MeshRenderer> rendererScratch = new List<MeshRenderer>(16);
     private readonly float[] corner = new float[4];
-    private float nextPollAt, failedUntil;
+    private float failedUntil;
 
     private void Awake() => Active = this;
 
@@ -124,7 +125,7 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         foreach (Dressed d in bases.Values) d.DisposeAll();
         bases.Clear();
         animating.Clear();
-        nextPollAt = failedUntil = 0f;
+        failedUntil = 0f;
 
         // Load the kit behind the mission's loading screen: the first base would stall a frame on it.
         OpsService svc = OpsService.Active;
@@ -139,13 +140,17 @@ internal sealed class OpsBaseVisual : MonoBehaviour, ISceneService
         if (ReferenceEquals(Active, this)) Active = null;
     }
 
-    private void Update()
+    internal void TickAnimations()
+    {
+        if (GameManager.IsHeadless || animating.Count == 0) return;
+        Animate(Time.unscaledTime);
+    }
+
+    internal void PollTick()
     {
         if (GameManager.IsHeadless) return;
         float now = Time.unscaledTime;
-        if (animating.Count > 0) Animate(now);
-        if (now < nextPollAt || now < failedUntil) return;
-        nextPollAt = now + PollS;
+        if (now < failedUntil) return;
         try
         {
             if (!Poll(now)) FlushPendingBake();

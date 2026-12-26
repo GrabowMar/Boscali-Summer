@@ -457,10 +457,10 @@ internal static class FuzzballFlight
         }
     }
 
-    private static FactionHQ Hq(int team) => FactionRegistry.HqFromName(team == 0 ? "Boscali" : "Primeva");
+    private static FactionHQ Hq(int team) => FactionRegistry.HqFromName(team == 0 ? SideNames.Bdf : SideNames.Pala);
 
     internal static int TeamOf(FactionHQ hq) => hq == null || hq.faction == null ? -1 :
-        hq.faction.factionName == "Boscali" ? 0 : hq.faction.factionName == "Primeva" ? 1 : -1;
+        hq.faction.factionName == SideNames.Bdf ? 0 : hq.faction.factionName == SideNames.Pala ? 1 : -1;
 
     private static bool Flying(Aircraft aircraft) => aircraft != null && !aircraft.disabled && !aircraft.HasEjected() &&
         !(aircraft.pilots != null && aircraft.pilots.Length > 0 && aircraft.pilots[0] != null && aircraft.pilots[0].dead);

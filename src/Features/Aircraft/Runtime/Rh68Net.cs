@@ -3,7 +3,6 @@ using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
 using Mirage.Serialization;
-using NuclearOption.Networking;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
@@ -30,7 +29,7 @@ internal struct Rh68State
     public byte BatteryPct;
 }
 
-internal sealed class Rh68Net : MonoBehaviour, ISceneService
+internal static class Rh68Net
 {
     internal const byte ProtocolVersion = 1;
     internal const byte FlightModeAction = 0;
@@ -45,48 +44,42 @@ internal sealed class Rh68Net : MonoBehaviour, ISceneService
 
     private const float IntentInterval = 0.25f;
     private const float TiltSyncInterval = 0.10f;
-    private const float ResendInterval = 4f;
-
-    private static readonly SenderThrottle Throttle = new SenderThrottle();
-    private static Rh68Net instance;
-    private float nextResend;
 
     internal static readonly List<Rh68Propulsion> Active = new List<Rh68Propulsion>();
 
-    private void Awake() => instance = this;
+    private static readonly AircraftSystemNet<Rh68Propulsion, Rh68Intent, Rh68State> Channel =
+        new AircraftSystemNet<Rh68Propulsion, Rh68Intent, Rh68State>(
+            Rh68Specs.Subsystem,
+            ProtocolVersion,
+            Active,
+            prop => prop.Owner,
+            Rh68Template.Is,
+            ActionInterval,
+            (protocol, action, value) => new Rh68Intent { Protocol = protocol, Action = action, Value = value },
+            UnpackIntent,
+            BuildState,
+            UnpackStateHeader,
+            Apply,
+            ApplyClientState);
 
-    private void OnDestroy()
+    internal static void Register(ModuleContext ctx, int resetOrder = 84)
     {
-        ResetForScene();
-        if (instance == this) instance = null;
+        ctx.AddNetMessage<Rh68Intent>(WriteIntent, ReadIntent, onServer: ReceiveIntent);
+        ctx.AddNetMessage<Rh68State>(WriteState, ReadState, onClient: ReceiveState);
+        Channel.BindLifecycle(ctx, resetOrder);
     }
 
-    public void ResetForScene()
-    {
-        Throttle.Clear();
-        nextResend = 0f;
-    }
+    internal static void ResetStatic() => Channel.ResetStatic();
 
-    internal static void ResetStatic()
-    {
-        Active.Clear();
-        Throttle.Clear();
-    }
+    internal static void WriteIntent(NetworkWriter w, Rh68Intent v) =>
+        AircraftSystemNet.WriteByteIntent(w, v.Protocol, v.Action, v.Value);
 
-    internal static void WriteIntent(NetworkWriter w, Rh68Intent v)
-    {
-        w.WriteByte(v.Protocol);
-        w.WriteByte(v.Action);
-        w.WriteByte(v.Value);
-    }
-
-    internal static Rh68Intent ReadIntent(NetworkReader r)
-    {
-        byte protocol = r.ReadByte();
-        return protocol != ProtocolVersion
-            ? new Rh68Intent { Protocol = protocol }
-            : new Rh68Intent { Protocol = protocol, Action = r.ReadByte(), Value = r.ReadByte() };
-    }
+    internal static Rh68Intent ReadIntent(NetworkReader r) =>
+        AircraftSystemNet.ReadByteIntent(
+            r,
+            ProtocolVersion,
+            p => new Rh68Intent { Protocol = p },
+            (p, a, v) => new Rh68Intent { Protocol = p, Action = a, Value = v });
 
     internal static void WriteState(NetworkWriter w, Rh68State v)
     {
@@ -138,45 +131,67 @@ internal sealed class Rh68Net : MonoBehaviour, ISceneService
             NetHub.Live.SendToServer(new Rh68Intent { Protocol = ProtocolVersion, Action = action, Value = value });
     }
 
+    internal static void Broadcast(Aircraft aircraft) =>
+        Channel.Broadcast(aircraft);
+
+    internal static void OnClientAuthenticated(INetworkPlayer player) =>
+        Channel.OnClientAuthenticated(player);
+
+    internal static void ReceiveIntent(INetworkPlayer sender, Rh68Intent message) =>
+        Channel.ReceiveIntent(sender, message);
+
+    internal static void ReceiveState(INetworkPlayer sender, Rh68State message) =>
+        Channel.ReceiveState(sender, message);
+
+    private static float ActionInterval(byte action, byte value)
+    {
+        if (action == BrakeTiltAction && value >= 90 && value <= 98) return TiltSyncInterval;
+        bool valid =
+            (action == FlightModeAction && value <= (byte)Rh68FlightRequestMode.DeckFold) ||
+            (action == DriveModeAction && value <= (byte)Rh68DriveMode.Boost) ||
+            (action == EmconAction && value <= (byte)Rh68EmconMode.EmconSilent) ||
+            (action == AlphaBaysAction && value <= 1) ||
+            (action == TfrNoeAction && value <= 1) ||
+            (action == CcaLinkAction && value <= 1) ||
+            (action == HatchAction && value <= 1) ||
+            (action == LiveryAction && value <= (byte)Rh68LiveryKind.HalyardOchreCharcoal);
+        return valid ? IntentInterval : -1f;
+    }
+
+    private static void UnpackIntent(Rh68Intent msg, out byte protocol, out byte action, out byte value)
+    {
+        protocol = msg.Protocol;
+        action = msg.Action;
+        value = msg.Value;
+    }
+
+    private static void UnpackStateHeader(Rh68State msg, out byte protocol, out uint aircraftId)
+    {
+        protocol = msg.Protocol;
+        aircraftId = msg.Aircraft;
+    }
+
     private static void Apply(Aircraft aircraft, byte action, byte value)
     {
         if (aircraft == null) return;
         if (action == FlightModeAction && value <= (byte)Rh68FlightRequestMode.DeckFold && aircraft.TryGetComponent(out Rh68Propulsion propM))
-        {
             propM.SetRequestMode((Rh68FlightRequestMode)value);
-        }
         else if (action == DriveModeAction && value <= (byte)Rh68DriveMode.Boost && aircraft.TryGetComponent(out Rh68Propulsion propD))
-        {
             propD.SetDriveMode((Rh68DriveMode)value);
-        }
         else if (action == EmconAction && value <= (byte)Rh68EmconMode.EmconSilent && aircraft.TryGetComponent(out Rh68StealthSystems stE))
-        {
             stE.SetEmconMode((Rh68EmconMode)value);
-        }
         else if (action == AlphaBaysAction && value <= 1 && aircraft.TryGetComponent(out Rh68WeaponBays baysA))
-        {
             baysA.SetAlphaStrikeHold(value == 1);
-        }
         else if (action == TfrNoeAction && value <= 1 && aircraft.TryGetComponent(out Rh68StealthSystems stT))
-        {
             stT.SetTfrNoe(value == 1);
-        }
         else if (action == CcaLinkAction && value <= 1 && aircraft.TryGetComponent(out Rh68StealthSystems stC))
-        {
             stC.SetCcaLink(value == 1);
-        }
         else if (action == HatchAction && value <= 1 && aircraft.TryGetComponent(out Rh68WeaponBays baysH))
-        {
             baysH.SetHatchRequested(value == 1);
-        }
         else if (action == LiveryAction && value <= (byte)Rh68LiveryKind.HalyardOchreCharcoal && aircraft.TryGetComponent(out Rh68LiverySwapper liv))
-        {
             liv.Apply((Rh68LiveryKind)value);
-        }
         else if (action == BrakeTiltAction && value >= 90 && value <= 98 && aircraft.TryGetComponent(out Rh68Propulsion propT))
-        {
             propT.SetRemoteSwivelLimit(value);
-        }
         else return;
 
         Broadcast(aircraft);
@@ -213,74 +228,8 @@ internal sealed class Rh68Net : MonoBehaviour, ISceneService
         return true;
     }
 
-    internal static void Broadcast(Aircraft aircraft)
+    private static void ApplyClientState(Aircraft aircraft, Rh68State message)
     {
-        if (NetHub.Live != null && BuildState(aircraft, out Rh68State state))
-            NetHub.Live.Broadcast(state, excludeLocalPlayer: true);
-    }
-
-    internal static void OnClientAuthenticated(INetworkPlayer player)
-    {
-        if (!MissionProfile.AllowsModule(Rh68Specs.Subsystem) || NetHub.Live == null) return;
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        NetworkServer server = manager != null ? manager.Server : null;
-        if (server == null || !server.Active || player == null || player == server.LocalPlayer ||
-            !player.IsAuthenticated || !player.IsConnected) return;
-        if (instance != null) instance.nextResend = Mathf.Min(instance.nextResend, Time.unscaledTime + 1.5f);
-        for (int i = Active.Count - 1; i >= 0; i--)
-        {
-            Rh68Propulsion prop = Active[i];
-            if (prop == null) { Active.RemoveAt(i); continue; }
-            if (BuildState(prop.Owner, out Rh68State state)) NetHub.Live.SendTo(player, state);
-        }
-    }
-
-    private void Update()
-    {
-        if (!MissionProfile.AllowsModule(Rh68Specs.Subsystem) || GameAccess.NetworkManagerOrNull == null) return;
-        Throttle.Prune(Time.unscaledTime);
-        if (Time.unscaledTime < nextResend || !GameAccess.IsServer()) return;
-        nextResend = Time.unscaledTime + ResendInterval;
-        for (int i = Active.Count - 1; i >= 0; i--)
-        {
-            Rh68Propulsion prop = Active[i];
-            if (prop == null) { Active.RemoveAt(i); continue; }
-            if (prop.Owner != null) Broadcast(prop.Owner);
-        }
-    }
-
-    internal static void ReceiveIntent(INetworkPlayer sender, Rh68Intent message)
-    {
-        if (!GameAccess.IsServer() || !MissionProfile.AllowsModule(Rh68Specs.Subsystem) ||
-            message.Protocol != ProtocolVersion || sender == null || !sender.IsAuthenticated || !sender.IsConnected ||
-            !sender.TryGetPlayer<Player>(out Player player) || player == null) return;
-
-        bool valid =
-            (message.Action == FlightModeAction && message.Value <= (byte)Rh68FlightRequestMode.DeckFold) ||
-            (message.Action == DriveModeAction && message.Value <= (byte)Rh68DriveMode.Boost) ||
-            (message.Action == EmconAction && message.Value <= (byte)Rh68EmconMode.EmconSilent) ||
-            (message.Action == AlphaBaysAction && message.Value <= 1) ||
-            (message.Action == TfrNoeAction && message.Value <= 1) ||
-            (message.Action == CcaLinkAction && message.Value <= 1) ||
-            (message.Action == HatchAction && message.Value <= 1) ||
-            (message.Action == LiveryAction && message.Value <= (byte)Rh68LiveryKind.HalyardOchreCharcoal) ||
-            (message.Action == BrakeTiltAction && message.Value >= 90 && message.Value <= 98);
-        if (!valid) return;
-
-        Aircraft aircraft = player.Aircraft;
-        if (aircraft == null || aircraft.disabled || aircraft.Owner != sender || aircraft.Player != player ||
-            player.HQ != aircraft.NetworkHQ || !Rh68Template.Is(aircraft)) return;
-
-        float interval = message.Action == BrakeTiltAction ? TiltSyncInterval : IntentInterval;
-        if (!Throttle.Allow(((ulong)aircraft.persistentID.Id << 8) | message.Action, Time.unscaledTime, interval)) return;
-        Apply(aircraft, message.Action, message.Value);
-    }
-
-    internal static void ReceiveState(INetworkPlayer sender, Rh68State message)
-    {
-        if (!MissionProfile.AllowsModule(Rh68Specs.Subsystem) || message.Protocol != ProtocolVersion || GameAccess.IsServer()) return;
-        if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.Aircraft }, out Unit unit) || !(unit is Aircraft aircraft)) return;
-
         if (aircraft.TryGetComponent(out Rh68Propulsion prop))
         {
             // Only a change on the host is news: the pilot's own game also switches modes by itself.
@@ -304,7 +253,7 @@ internal sealed class Rh68Net : MonoBehaviour, ISceneService
         if (aircraft.TryGetComponent(out Rh68StealthSystems stealth))
         {
             if (message.EmconMode <= (byte)Rh68EmconMode.EmconSilent)
-                stealth.SetEmconMode((Rh68EmconMode)message.EmconMode); // quiet on the periodic resend, as the stock radar key needs
+                stealth.SetEmconMode((Rh68EmconMode)message.EmconMode);
             stealth.SetTfrNoe((message.Flags & 2) != 0);
             stealth.SetCcaLink((message.Flags & 4) != 0);
         }

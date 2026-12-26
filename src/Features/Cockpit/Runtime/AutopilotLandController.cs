@@ -4,7 +4,7 @@ using BoscaliSummer.Core.Ai.Flight.Ground;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
-internal sealed class AutopilotLandController : MonoBehaviour, ISceneService
+internal sealed class AutopilotLandController : ISceneService
 {
     private readonly LandingSession session = new LandingSession();
     private AutopilotSettings settings;
@@ -15,7 +15,7 @@ internal sealed class AutopilotLandController : MonoBehaviour, ISceneService
 
     internal bool TryHudLanding(out LandingSnapshot view) => session.TrySnapshot(out view);
 
-    private void OnDestroy()
+    public void Teardown()
     {
         ResetForScene();
         settings = null;
@@ -29,8 +29,8 @@ internal sealed class AutopilotLandController : MonoBehaviour, ISceneService
     {
         if (settings != null && !settings.Enabled.Value) return false;
         if (!MissionProfile.AllowsModule("autopilot")) return false;
-        if (IsEngaged || candidate == null || !GameManager.IsLocalAircraft(candidate)) return false;
-        if (candidate.disabled || candidate.HasEjected() || candidate.IsLanded()) return false;
+        if (IsEngaged || !GameAccess.IsLive(candidate) || !GameManager.IsLocalAircraft(candidate)) return false;
+        if (candidate.IsLanded()) return false;
         if (candidate.cockpit == null || candidate.cockpit.IsDetached() || candidate.autopilot == null) return false;
         if (candidate.NetworkHQ == null || candidate.definition == null) return false;
         if (!GameManager.flightControlsEnabled || GameplayUI.GameIsPaused) return false;
@@ -93,7 +93,7 @@ internal sealed class AutopilotLandController : MonoBehaviour, ISceneService
 
     private void Engage()
     {
-        GameManager.GetLocalAircraft(out Aircraft candidate);
+        GameAccess.TryGetLiveLocalAircraft(out Aircraft candidate);
         if (!CanEngage(candidate))
         {
             Report("Autopilot: unavailable");

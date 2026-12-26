@@ -236,11 +236,8 @@ internal sealed class FathomRig : MonoBehaviour
 internal sealed class FathomLauncher : MissileLauncher
 {
     private readonly List<(Unit Owner, Unit Target, WeaponStation Station)> orders = new List<(Unit, Unit, WeaponStation)>();
+    private readonly PersistentID[] singleTarget = new PersistentID[1];
     private PersistentID shown = PersistentID.None;
-
-    // The compiler does not take the game's span for ours, the runtime does.
-    private delegate void Tell(Unit unit, byte station, ReadOnlySpan<PersistentID> targets);
-    private static readonly Tell TellTargets = (Tell)Delegate.CreateDelegate(typeof(Tell), typeof(Unit).GetMethod("RpcSetStationTargets"));
 
     internal bool Waiting => orders.Count > 0;
 
@@ -274,7 +271,15 @@ internal sealed class FathomLauncher : MissileLauncher
         PersistentID next = orders.Count > 0 ? orders[0].Target.persistentID : PersistentID.None;
         if (next == shown) return;
         shown = next;
-        TellTargets(attachedUnit, weaponStation != null ? weaponStation.Number : (byte)0, orders.Count > 0 ? new[] { next } : Array.Empty<PersistentID>());
+        GameRefs.NativeCore.UnitSetStationTargetsDelegate fn = GameRefs.NativeCore.UnitRpcSetStationTargetsFn;
+        if (fn == null || attachedUnit == null) return;
+        byte station = weaponStation != null ? weaponStation.Number : (byte)0;
+        if (orders.Count > 0)
+        {
+            singleTarget[0] = next;
+            fn(attachedUnit, station, singleTarget);
+        }
+        else fn(attachedUnit, station, ReadOnlySpan<PersistentID>.Empty);
     }
 }
 

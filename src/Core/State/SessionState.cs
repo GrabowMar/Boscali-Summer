@@ -37,4 +37,8 @@ internal static class SessionState
     }
 
     public static void Unbind() => Bind(null, null, null, null, null);
+
+    public static void ResetForScene() { }
+
+    public static void ClearBindings() => Unbind();
 }

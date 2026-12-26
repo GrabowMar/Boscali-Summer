@@ -99,7 +99,7 @@ public static class SupportMapMode
     // Borrow the full north-up colour raster. The command map owns its lifetime.
     internal static Func<UnityEngine.Texture2D> SatelliteImage;
 
-    internal static void Clear() { TabChanged = null; ReadSatellite = null; ReadPlot = null; SatelliteImage = null; }
+    internal static void Clear() { GestureArmed = false; TabChanged = null; ReadSatellite = null; ReadPlot = null; SatelliteImage = null; }
 }
 
 /// <summary>Caller-owned drawing data. The support module filters these markers for the observing side.</summary>
@@ -239,13 +239,6 @@ internal static class CommandOverlayState
         PendingGroupTemplate = template;
         PendingGroupEmergencyBuy = emergencyBuy;
         CommanderModeChanged?.Invoke();
-    }
-
-    public static void SetClusterUnitIcons(bool cluster)
-    {
-        if (ClusterUnitIcons == cluster) return;
-        ClusterUnitIcons = cluster;
-        WarLayersChanged?.Invoke();
     }
 
     public static void SetSelectedAirPackage(int packageId)

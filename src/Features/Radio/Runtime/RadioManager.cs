@@ -358,20 +358,16 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
             if (aftermathStatic != null) { aftermathStatic.Stop(); aftermathStatic.volume = 0f; }
             return;
         }
-        if (SoundManager.i == null) return;
         if (aftermathStatic == null)
         {
             AudioClip clip = SfxClips.Get("nuclear-radio-static");
             if (clip == null) return;
             aftermathStatic = gameObject.AddComponent<AudioSource>();
             aftermathStatic.clip = clip;
-            aftermathStatic.loop = true;
-            aftermathStatic.spatialBlend = 0f;
-            aftermathStatic.playOnAwake = false;
-            aftermathStatic.priority = 32;
+            AvAudioSynth.Configure2D(aftermathStatic, loop: true, priority: 32);
             aftermathStatic.volume = 0f;
         }
-        aftermathStatic.outputAudioMixerGroup = SoundManager.i.InterfaceMixer;
+        if (!AudioKit.Route(aftermathStatic, AudioMixerKind.Interface)) return;
         aftermathStatic.volume = Mathf.MoveTowards(aftermathStatic.volume, wanted, Time.unscaledDeltaTime * 4f);
         if (!aftermathStatic.isPlaying) aftermathStatic.Play();
 

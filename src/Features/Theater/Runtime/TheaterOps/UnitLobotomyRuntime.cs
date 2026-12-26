@@ -18,7 +18,7 @@ namespace BoscaliSummer.Features.Theater.Runtime.TheaterOps;
 /// Server-side runtime coordinator for unit lobotomy settings, 4 Hz zero-alloc player/camera
 /// observer positions, immediate UnitControl wake hooks, and live telemetry counters.
 /// </summary>
-internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
+internal sealed class UnitLobotomyRuntime : ITickRunner, ISceneService
 {
     private const int MaxObservers = 64;
     private const float ObserverRefreshIntervalS = 0.25f;
@@ -94,18 +94,22 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
         RefreshCachedSettings();
     }
 
-    private void Awake()
+    internal void Bind()
     {
         if (Active != null && Active != this)
-            ModLog.WarnOnce("UnitLobotomyRuntime.Duplicate", "Duplicate UnitLobotomyRuntime Awake; replacing Active.");
+            ModLog.WarnOnce("UnitLobotomyRuntime.Duplicate", "Duplicate UnitLobotomyRuntime Bind; replacing Active.");
         Active = this;
+        RoadPathfinderPatch.OnSearchTimed = RecordAStarCall;
+        RoadPathfinderPatch.DryGapBridgingEnabled = AStarEnabled;
         UnitControlState.LocalPossessionEntered += OnLocalPossessionEntered;
         RefreshNetworkAndPossessionCache();
     }
 
-    private void OnDestroy()
+    internal void Unbind()
     {
         UnitControlState.LocalPossessionEntered -= OnLocalPossessionEntered;
+        if (RoadPathfinderPatch.OnSearchTimed == RecordAStarCall)
+            RoadPathfinderPatch.OnSearchTimed = null;
         ResetForScene();
         cachedIsServer = false;
         cachedIsHost = false;
@@ -127,7 +131,7 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
         aStarMaxMs = 0f;
         cachedRemotePossessedIds.Clear();
         GroundGlide.ReleaseAll();
-        RoadPathfinderAStarPatch.Reset();
+        RoadPathfinderPatch.ResetCache();
         GroundLobotomyState.Reset();
         AirSimplePhysicsState.Reset();
         TurretConeScanThrottlePatch.Reset();
@@ -135,7 +139,7 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
         RefreshNetworkAndPossessionCache();
     }
 
-    private void Update()
+    public void Tick(float deltaTime)
     {
         float now = Time.timeSinceLevelLoad;
         if (now < lastNow)
@@ -164,6 +168,7 @@ internal sealed class UnitLobotomyRuntime : MonoBehaviour, ISceneService
         if (settings == null) return;
         cachedEnabled = settings.Enabled != null && settings.Enabled.Value;
         cachedAStarEnabled = settings.AStarRoadPathfinder == null || settings.AStarRoadPathfinder.Value;
+        RoadPathfinderPatch.DryGapBridgingEnabled = AStarEnabled;
         cachedGroundFollowerEnabled = settings.GroundFollowerLobotomy == null || settings.GroundFollowerLobotomy.Value;
         cachedGroundSleepEnabled = settings.GroundSettledSleep == null || settings.GroundSettledSleep.Value;
         cachedGroundGlideEnabled = settings.GroundFarGlide == null || settings.GroundFarGlide.Value;

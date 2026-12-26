@@ -57,11 +57,11 @@ internal static class ChristmasRules
     public static float SantaSpeed(float elapsed, float targetSpeed)
     {
         float t = Clamp01(elapsed / ChaseRampSeconds);
-        return Math.Max(50f, Math.Max(targetSpeed, 90f) * (0.55f + 0.85f * t));
+        return System.Math.Max(50f, System.Math.Max(targetSpeed, 90f) * (0.55f + 0.85f * t));
     }
 
     // The looming face's range after dt seconds.
-    public static float Loom(float range, float dt) => Math.Max(StopDistance, range * (float)Math.Exp(-LoomShare * dt));
+    public static float Loom(float range, float dt) => System.Math.Max(StopDistance, range * (float)System.Math.Exp(-LoomShare * dt));
 
     // Share of the sleigh's part strength left since it spawned (1 until the spawn strength is known).
     public static float Hull(float strength, float strengthAtSpawn) => strengthAtSpawn > 0f ? Clamp01(strength / strengthAtSpawn) : 1f;
@@ -69,21 +69,21 @@ internal static class ChristmasRules
     public static bool SleighDown(float hull) => hull <= SleighDownHull;
 
     public static int ElvesInRound(int round) => round < 1 ? 0 : round <= ContainRound ? Written[round - 1].Elves
-        : Math.Min(6 + 4 * (Endless(round) - 1) + Endless(round) * Endless(round) / 4, 240);
+        : System.Math.Min(6 + 4 * (Endless(round) - 1) + Endless(round) * Endless(round) / 4, 240);
 
     // The endless rounds count on from the old finale, so the first one after this finale is no jump.
     private static int Endless(int round) => round - (ContainRound - OldContainRound);
 
     // Any hit takes one off; splash from the 30 mm HE rounds counts, so crowds go down together.
-    public static int ElfHits(int round) => 1 + Math.Max(0, round - 1) / 3;
+    public static int ElfHits(int round) => 1 + System.Math.Max(0, round - 1) / 3;
 
-    public static float ElfSpeed(int round) => Math.Min(3.4f + 0.25f * round, 7.5f);
+    public static float ElfSpeed(int round) => System.Math.Min(3.4f + 0.25f * round, 7.5f);
 
     // Integrity per second each elf takes off the mech while it is at the mech's legs.
     public static float ElfBite(int round) => 1.5f + 0.2f * round;
 
     public static int BombersInRound(int round) => round < 1 ? 0 : round <= ContainRound ? Written[round - 1].Bombers
-        : Math.Min((Endless(round) - 2) / 2, ElvesInRound(round) / 4);
+        : System.Math.Min((Endless(round) - 2) / 2, ElvesInRound(round) / 4);
 
     // The elves come up out of the snow all round the mech.
     public static bool Surrounded(int round) => round == 7;
@@ -91,13 +91,13 @@ internal static class ChristmasRules
     // Throwers stop at ThrowRange and lob an ornament every ThrowSeconds; one landing within OrnamentRadius of the mech hurts.
     public const float ThrowRange = 32f, ThrowSeconds = 3.5f, OrnamentFlight = 1.3f, OrnamentRadius = 4f, OrnamentHit = 4f;
     public static int ThrowersInRound(int round) => round < 1 ? 0 : round <= ContainRound ? Written[round - 1].Throwers
-        : Math.Min(Endless(round), ElvesInRound(round) / 5);
+        : System.Math.Min(Endless(round), ElvesInRound(round) / 5);
 
     // Brutes are big, slow and can't be stomped; each hammer blow at the mech's legs takes BruteBlow.
     public const float BruteScale = 1.9f, BruteBlow = 6f, BruteSpeedShare = 0.65f;
     public static int BrutesInRound(int round) => round < 1 ? 0 : round <= ContainRound ? Written[round - 1].Brutes
-        : Math.Min(1 + (Endless(round) - 3) / 2, 8);
-    public static int BruteHits(int round) => 10 + 2 * Math.Max(1, round);
+        : System.Math.Min(1 + (Endless(round) - 3) / 2, 8);
+    public static int BruteHits(int round) => 10 + 2 * System.Math.Max(1, round);
 
     // A shot bomber still bursts: the mech takes this share of the blast when it was within BomberShotRadius.
     public const float BomberShotShare = 0.5f, BomberShotRadius = 8f, BomberChainRadius = 6f;
@@ -108,9 +108,9 @@ internal static class ChristmasRules
     public static bool GiantInRound(int round) => round > 0 && round % GiantEvery == 0;
     public static int GiantHits(int round, int gunRounds)
     {
-        float load = gunRounds > 0 ? Math.Min(Math.Max(gunRounds * 0.4f, 120f), 500f) : 200f;
-        int appearance = Math.Max(1, round / GiantEvery);
-        return (int)Math.Round(load * (1f + 0.35f * (appearance - 1)));
+        float load = gunRounds > 0 ? System.Math.Min(System.Math.Max(gunRounds * 0.4f, 120f), 500f) : 200f;
+        int appearance = System.Math.Max(1, round / GiantEvery);
+        return (int)System.Math.Round(load * (1f + 0.35f * (appearance - 1)));
     }
 
     // How much one TakeDamage call counts against the giant: a round that strikes counts 1, a bullet's own HE splash a
@@ -157,7 +157,7 @@ internal static class ChristmasRules
     }
 
     // As a break starts one pickup lies ready (the shorter); the other too unless the mech is nearly full of it.
-    public static bool SecondReady(float health, float ammo) => Math.Max(health, ammo) < .9f;
+    public static bool SecondReady(float health, float ammo) => System.Math.Max(health, ammo) < .9f;
 
     private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
 }

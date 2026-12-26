@@ -13,7 +13,7 @@ using BoscaliSummer.Features.Wing.Networking;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 
-internal sealed class ProgressionManager : MonoBehaviour, ISceneService
+internal sealed class ProgressionManager : ITickRunner, ISceneService
 {
     private const float PollInterval = 2f, ReplyTimeout = 5f;
     private static readonly AuthorizationState NoPicks = new AuthorizationState();
@@ -55,7 +55,6 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         if (ReferenceEquals(ProgressionRuntime.Active, this)) ProgressionRuntime.Active = null;
     }
 
-    private void OnDestroy() => ReleaseInstance();
     internal void ReportOffline() { unlockPending = false; LastResult = "No host connection."; }
     internal void RequestTune(Aircraft aircraft, int index) { if (IsActive && network != null) network.RequestPlaneTune(aircraft, index); }
     internal bool HasTunes => IsActive && network != null && network.HasTunes;
@@ -84,7 +83,7 @@ internal sealed class ProgressionManager : MonoBehaviour, ISceneService
         TuneFeedback = null; TuneFeedbackAircraft = 0; TuneFeedbackUntil = 0f;
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         if (!IsActive)
         {

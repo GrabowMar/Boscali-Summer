@@ -18,7 +18,6 @@ internal static class Vx77Template
     private const string EngineDonorKey = "CargoJet1";
     private const float GearSeconds = 7f;
 
-    private static GameObject prefabHolder;
     private static NetworkManagerNuclearOption registeredManager;
     private static Encyclopedia catalogue;
 
@@ -30,7 +29,7 @@ internal static class Vx77Template
     internal static void Unlist(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;
-        encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == Key);
+        AirframePrefabBank.UnlistFromCatalogue(encyclopedia, Key, Definition);
         encyclopedia.weaponMounts.RemoveAll(Vx77Weapons.IsSpecialMount);
     }
 
@@ -39,65 +38,32 @@ internal static class Vx77Template
         if (encyclopedia == null || !MissionProfile.AllowsModule(Vx77Domain.Subsystem) || !Vx77Visuals.HasBundlePrefab) return;
         if (Definition == null || Definition.unitPrefab == null)
         {
-            if (!Encyclopedia.Lookup.TryGetValue(Vx77Domain.DonorKey, out UnitDefinition stock) ||
-                !(stock is AircraftDefinition donor) || donor.unitPrefab == null ||
-                !Encyclopedia.Lookup.TryGetValue(EngineDonorKey, out UnitDefinition other) ||
-                !(other is AircraftDefinition engines) || engines.unitPrefab == null) return;
+            if (!AirframePrefabBank.TryResolveDonor(Vx77Domain.DonorKey, out AircraftDefinition donor) ||
+                !AirframePrefabBank.TryResolveDonor(EngineDonorKey, out AircraftDefinition engines)) return;
             Build(encyclopedia, donor, engines);
         }
+        if (Definition == null) return;
         catalogue = encyclopedia;
 
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        if (manager != null && manager.ClientObjectManager != null && registeredManager != manager)
-        {
-            manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            registeredManager = manager;
-        }
         Vx77Weapons.Register(encyclopedia); // before the aircraft, as in the first build: host and client must count alike
-        if (!encyclopedia.aircraft.Contains(Definition)) encyclopedia.aircraft.Add(Definition);
-        if (!encyclopedia.IndexLookup.Contains(Definition))
-        {
-            ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(Definition);
-        }
-        Encyclopedia.Lookup[Key] = Definition;
+        AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
         Debug.Log("[VX77] Registered " + Definition.unitName + " (" + Key + ") from donor " + Vx77Domain.DonorKey + ".");
     }
 
     internal static void Reset()
     {
-        if (catalogue != null)
-        {
-            Unlist(catalogue);
-            catalogue.aircraftAndVehiclesCache = null;
-            Cb43Template.DropIndex(catalogue, Definition);
-        }
-        Vx77Weapons.Reset(catalogue);
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-                registeredManager.ClientObjectManager.UnregisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
-        if (prefabHolder != null) Object.Destroy(prefabHolder);
-        prefabHolder = null;
-        registeredManager = null;
-        catalogue = null;
+        Encyclopedia prevCatalogue = catalogue;
+        AircraftDefinition def = Definition;
+        if (prevCatalogue != null) prevCatalogue.weaponMounts.RemoveAll(Vx77Weapons.IsSpecialMount);
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
+        Vx77Weapons.Reset(prevCatalogue);
         Vx77Visuals.Release();
     }
 
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor, AircraftDefinition engineDonor)
     {
-        // A build that failed earlier leaves a half-made prefab behind.
-        if (prefabHolder != null) Object.DestroyImmediate(prefabHolder);
-        prefabHolder = new GameObject("Vx77PrefabHolder");
-        prefabHolder.SetActive(false);
-        Object.DontDestroyOnLoad(prefabHolder);
-
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, prefabHolder.transform, false);
+        GameObject prefab = Object.Instantiate(donor.unitPrefab, AirframePrefabBank.Root, false);
         prefab.name = Key;
         prefab.GetComponent<NetworkIdentity>().PrefabHash = Vx77Domain.PrefabHash;
         Aircraft aircraft = prefab.GetComponent<Aircraft>();
@@ -125,7 +91,7 @@ internal static class Vx77Template
         AirframeEffects.RehomeVapour(aircraft, "wingVapor_R", "Wing_R", new Vector3(.5f, .9f, .6f));
         AirframeDamage.Standard(aircraft, "Pod_L", "Pod_R", "TailFan");
         AirframeHitboxes.Wire(aircraft);
-        prefab.AddComponent<Cb43CollisionFilter>().Configure(aircraft);
+        prefab.AddComponent<AirframeInternalCollisionFilter>().Configure(aircraft);
 
         definition.mass = 0f;
         foreach (AeroPart part in parts.Values) definition.mass += part.mass;
@@ -697,19 +663,5 @@ internal static class Vx77Template
         Transform root = aircraft.transform;
         AirframeLights.Refit(aircraft, nodes, root.InverseTransformPoint(nodes["NavLight_Port"].position),
             root.InverseTransformPoint(nodes["NavLight_Tail"].position), new Vector3(0f, -3f, 7f));
-    }
-}
-
-internal static class Vx77Hangars
-{
-    internal static void Include(Hangar hangar)
-    {
-        AircraftDefinition aircraft = Vx77Template.Definition;
-        AircraftDefinition[] available = hangar != null ? hangar.availableAircraft : null;
-        if (aircraft == null || available == null) return;
-        // Only hangar_large1, where the CargoJet1 waits, is high enough.
-        bool allowed = MissionProfile.AllowsModule(Vx77Domain.Subsystem) &&
-            Array.Exists(available, d => d != null && Vx77Domain.IsHangarHostKey(d.jsonKey));
-        hangar.availableAircraft = AirframeAvailability.SetListed(available, aircraft, allowed);
     }
 }

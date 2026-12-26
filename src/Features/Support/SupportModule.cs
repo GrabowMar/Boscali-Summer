@@ -2,7 +2,10 @@ using System;
 using BepInEx.Configuration;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Net;
+using BoscaliSummer.Core.Settings;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Support.Patches;
 using BoscaliSummer.Features.Support.Presentation;
@@ -11,7 +14,7 @@ using BoscaliSummer.Features.Support.Visuals;
 
 namespace BoscaliSummer.Features.Support;
 
-internal sealed class SupportModule : FeatureModule
+internal sealed class SupportModule : BoscaliExtension
 {
     private static readonly string[] Deps = { "wing" };
     private static readonly Type[] Patches =
@@ -38,38 +41,53 @@ internal sealed class SupportModule : FeatureModule
         typeof(OpsTruckDrivePatch),
     };
 
+    private ConfigEntry<bool> enabledEntry;
+
     public override string Id => "support";
     public override string DisplayName => "Support operations";
     public override string[] Dependencies => Deps;
     public override Type[] PatchTypes => Patches;
 
-    public override void Install(ModuleContext ctx)
+    protected override void ConfigureSettings(SettingsRegistry settings)
     {
-        if (ctx == null) throw new ArgumentNullException(nameof(ctx));
-
-        SettingsSection settings = ctx.Settings("Support");
-        ConfigEntry<bool> enabled = settings.Switch("Enabled", true,
+        SettingsSection section = settings.Section("Support");
+        enabledEntry = section.Switch("Enabled", true,
             "Enable the Boscali support board. Turning this off skips the whole feature, " +
             "including its network handlers and the OPS page. " +
             "Host-authoritative. On a server, only the host's value applies.");
+    }
 
-        OpsNet opsNet = ctx.AddSceneService<OpsNet>(57);
+    public override void Install(ModuleContext ctx)
+    {
+        if (ctx == null) throw new ArgumentNullException(nameof(ctx));
+        EnsureSettings(ctx.Registry);
+
+        SettingsSection settings = ctx.Settings("Support");
+        OpsNet opsNet = ctx.AddRunner(new OpsNet(), TickMask.None, NetRole.Any, resetOrder: 57);
         OpsService opsService = ctx.AddSceneService<OpsService>(58);
         opsNet.Configure(opsService);
-        opsService.Configure(enabled, opsNet, ctx.Logger, ctx.Registry.Diagnostics.BypassRequirements);
+        opsService.Configure(enabledEntry, opsNet, ctx.Logger, ctx.Registry.Diagnostics.BypassRequirements);
         opsService.RegisterHandler(new CyberOpsHandler());
         opsService.RegisterHandler(new SofOpsHandler());
         opsService.RegisterHandler(new FiresOpsHandler());
         opsService.RegisterHandler(new SpaceOpsHandler());
-        ctx.OnTeardown(opsService.TeardownReset);
-        ctx.OnTeardown(BattleSaves.Register("ops", opsService.CaptureSave, opsService.RestoreSave));
-        UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled;
-        ctx.OnTeardown(() => UnitReportKilledPatch.AfterReport -= opsService.OnUnitKilled);
-        ctx.OnTeardown(OpsTruckDrivePatch.Clear);
-        ctx.OnTeardown(OpsPlacement.ResetFallbackCounter);
-        ctx.OnTeardown(SpaceBundleCache.ResetCache);
-        Sa74ControlState.BindOrbitalPayload(SpaceBundleCache.BuildPayload);
-        ctx.OnTeardown(() => Sa74ControlState.BindOrbitalPayload(null));
+
+        ctx.BindState(
+            () =>
+            {
+                UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled;
+                Sa74ControlState.BindOrbitalPayload(SpaceBundleCache.BuildPayload);
+            },
+            () =>
+            {
+                UnitReportKilledPatch.AfterReport -= opsService.OnUnitKilled;
+                Sa74ControlState.BindOrbitalPayload(null);
+                OpsTruckDrivePatch.Clear();
+                OpsPlacement.ResetFallbackCounter();
+                SpaceBundleCache.ResetCache();
+                opsService.TeardownReset();
+            });
+        ctx.BindState(BattleSaves.Register("ops", opsService.CaptureSave, opsService.RestoreSave));
 
         ctx.AddNetMessage<OpsSnapshotMessage>(
             OpsNet.WriteSnapshot, OpsNet.ReadSnapshot, null, opsNet.ReceiveSnapshot);
@@ -80,27 +98,49 @@ internal sealed class SupportModule : FeatureModule
         ctx.AddNetMessage<OpsBaseOrderMessage>(
             OpsNet.WriteBaseOrder, OpsNet.ReadBaseOrder, opsNet.ReceiveBaseOrder, null);
 
-        if (ctx.Net != null)
-        {
-            ctx.Net.ClientAuthenticated += opsNet.OnServerAuthenticated;
-            ctx.OnTeardown(() => ctx.Net.ClientAuthenticated -= opsNet.OnServerAuthenticated);
-        }
-        NetHub.ClientStateChanged += opsNet.OnClientState;
-        ctx.OnTeardown(() => NetHub.ClientStateChanged -= opsNet.OnClientState);
+        ctx.BindPeerAuth(opsNet.OnServerAuthenticated);
+        ctx.BindPeerDisconnect(opsNet.OnPeerDisconnected);
+        ctx.BindState(
+            () =>
+            {
+                NetHub.ClientStateChanged += opsNet.OnClientState;
+                NetHub.ServerStateChanged += opsNet.OnServerState;
+            },
+            () =>
+            {
+                NetHub.ClientStateChanged -= opsNet.OnClientState;
+                NetHub.ServerStateChanged -= opsNet.OnServerState;
+            });
 
         if (!Application.isBatchMode)
         {
-            SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite;
-            ctx.OnTeardown(() => SupportMapMode.ReadSatellite = null);
-            SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot;
-            ctx.OnTeardown(() => SupportMapMode.ReadPlot = null);
+            ctx.BindState(
+                () =>
+                {
+                    SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite;
+                    SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot;
+                },
+                () =>
+                {
+                    SupportMapMode.ReadSatellite = null;
+                    SupportMapMode.ReadPlot = null;
+                    SupportFrontState.Perks.Unbind();
+                });
+
             ConfigEntry<KeyCode> callKey = settings.Key("CallKey", KeyCode.U,
                 "In flight: tap for the best OPS mission on your target, markpoint or contract, tap again for the next one, hold to send it.",
                 MfdStrings.Settings.OpsCallKey, "Tap: best OPS mission for your target, markpoint or contract. Tap again: the next one. Hold: send it.");
-            ctx.AddMfdPage(new OpsSitesPanel(enabled, callKey));
+            ctx.AddMfdPage(new OpsSitesPanel(enabledEntry, callKey));
             ctx.AddSceneService<OpsMapLayer>(59);
-            ctx.AddSceneService<OpsBaseVisual>(60);
-            ctx.AddSceneService<OpsCallKey>(61).Configure(callKey);
+            ctx.AddSceneService<Visuals.SpaceVisuals>(60);
+
+            OpsBaseVisual baseVisual = ctx.AddSceneService<OpsBaseVisual>(60);
+            ctx.EveryFrame(baseVisual.TickAnimations, subsystem: Id, label: "OpsBaseVisual.Animate");
+            ctx.Every(OpsBaseVisual.PollIntervalS, baseVisual.PollTick, subsystem: Id, label: "OpsBaseVisual.Poll");
+
+            OpsCallKey callKeyDriver = ctx.AddSceneService<OpsCallKey>(61);
+            callKeyDriver.Configure(callKey);
+            ctx.EveryFrame(callKeyDriver.TickInput, subsystem: Id, label: nameof(OpsCallKey));
         }
     }
 }

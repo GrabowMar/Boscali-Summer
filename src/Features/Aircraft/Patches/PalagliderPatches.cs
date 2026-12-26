@@ -69,10 +69,3 @@ internal static class PalagliderStockPatch
 {
     private static bool Prefix(UnitDefinition unitDefinition) => !AircraftCapabilityState.PlayersOnly(unitDefinition);
 }
-
-// The donor's fly-by-wire would rewrite the stick for a 3 t aeroplane.
-[HarmonyPatch(typeof(Aircraft), nameof(Aircraft.FilterInputs))]
-internal static class PalagliderFilterPatch
-{
-    private static bool Prefix(Aircraft __instance) => !PalagliderTemplate.Is(__instance);
-}

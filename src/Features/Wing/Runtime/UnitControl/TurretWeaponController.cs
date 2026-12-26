@@ -57,15 +57,12 @@ internal sealed class TurretWeaponController
     private readonly List<uint> scratchDead = new List<uint>(8);
     private readonly ProxFuseCandidate[] proxBuffer = new ProxFuseCandidate[MaxProxCandidates];
     private readonly RaycastHit[] hullHits = new RaycastHit[16];
-    private readonly object[] aimArg = new object[1];
     private bool internalStationFire;
 
     public bool IsInternalStationFire => internalStationFire;
 
     public bool IsAttached(Unit unit) =>
         unit != null && unit.persistentID.IsValid && states.ContainsKey(unit.persistentID.Id);
-
-    public bool IsAttachedId(uint unitId) => unitId != 0u && states.ContainsKey(unitId);
 
     public Transform Attach(Unit unit, TurretAiStance initialStance)
     {
@@ -91,10 +88,11 @@ internal sealed class TurretWeaponController
                 Turret t = turrets[i];
                 if (t == null) continue;
                 st.AllTurrets.Add(t);
-                st.OrigTurretManual[t] = ReadBool(GameRefs.UnitControlRefs.TurretManual, t, false);
+                st.OrigTurretManual[t] = GameRefs.UnitControlRefs.TurretManualRef != null &&
+                    GameRefs.UnitControlRefs.TurretManualRef(t);
 
-                WeaponStation[] tStations = GameRefs.GroundRefs.TurretWeaponStations != null
-                    ? GameRefs.GroundRefs.TurretWeaponStations.GetValue(t) as WeaponStation[]
+                WeaponStation[] tStations = GameRefs.GroundRefs.TurretWeaponStationsRef != null
+                    ? GameRefs.GroundRefs.TurretWeaponStationsRef(t)
                     : null;
                 if (tStations != null)
                 {
@@ -120,8 +118,10 @@ internal sealed class TurretWeaponController
                 st.TurretByStation.TryGetValue(ws.Number, out Turret parentTurret);
                 WeaponInfo info = ws.WeaponInfo;
                 bool isTurret = parentTurret != null;
-                bool onlyDef = isTurret && ReadBool(GameRefs.UnitControlRefs.TurretOnlyDefensive, parentTurret, false);
-                bool firesNoAim = isTurret && ReadBool(GameRefs.UnitControlRefs.TurretFiresWithoutAiming, parentTurret, false);
+                bool onlyDef = isTurret && GameRefs.UnitControlRefs.TurretOnlyDefensiveRef != null &&
+                    GameRefs.UnitControlRefs.TurretOnlyDefensiveRef(parentTurret);
+                bool firesNoAim = isTurret && GameRefs.UnitControlRefs.TurretFiresWithoutAimingRef != null &&
+                    GameRefs.UnitControlRefs.TurretFiresWithoutAimingRef(parentTurret);
 
                 WeaponGroupCategory cat = ClassifyWeapon(info, onlyDef, firesNoAim);
                 bool isPd = onlyDef || cat == WeaponGroupCategory.PointDefense ||
@@ -179,7 +179,8 @@ internal sealed class TurretWeaponController
             Turret t = st.AllTurrets[i];
             if (t == null) continue;
             bool origManual = st.OrigTurretManual.TryGetValue(t, out bool m) && m;
-            WriteBool(GameRefs.UnitControlRefs.TurretManual, t, origManual);
+            if (GameRefs.UnitControlRefs.TurretManualRef != null)
+                GameRefs.UnitControlRefs.TurretManualRef(t) = origManual;
             t.enabled = true;
         }
     }
@@ -235,12 +236,6 @@ internal sealed class TurretWeaponController
 
         st.UnselectedStance = (TurretAiStance)(((int)st.UnselectedStance + 1) % 3);
         return st.UnselectedStance;
-    }
-
-    public void SetUnselectedStance(uint unitId, TurretAiStance stance)
-    {
-        if (states.TryGetValue(unitId, out UnitCombatState st))
-            st.UnselectedStance = stance;
     }
 
     public WeaponInfo GetSelectedWeapon(uint unitId)
@@ -453,8 +448,8 @@ internal sealed class TurretWeaponController
         if (!states.TryGetValue(owner.persistentID.Id, out UnitCombatState st)) return false;
 
         // If any station on this turret is player-controlled or HoldFire, suppress vanilla Turret.FixedUpdate
-        WeaponStation[] tStations = GameRefs.GroundRefs.TurretWeaponStations != null
-            ? GameRefs.GroundRefs.TurretWeaponStations.GetValue(turret) as WeaponStation[]
+        WeaponStation[] tStations = GameRefs.GroundRefs.TurretWeaponStationsRef != null
+            ? GameRefs.GroundRefs.TurretWeaponStationsRef(turret)
             : null;
         if (tStations == null || tStations.Length == 0)
             return true;
@@ -482,8 +477,8 @@ internal sealed class TurretWeaponController
     public bool ShouldSuppressFireControl(FireControl fc, bool autonomousPdEnabled)
     {
         if (fc == null) return false;
-        Unit owner = GameRefs.UnitControlRefs.FireControlAttachedUnit != null
-            ? GameRefs.UnitControlRefs.FireControlAttachedUnit.GetValue(fc) as Unit
+        Unit owner = GameRefs.UnitControlRefs.FireControlAttachedUnitRef != null
+            ? GameRefs.UnitControlRefs.FireControlAttachedUnitRef(fc)
             : fc.GetComponentInParent<Unit>();
         if (owner == null || !owner.persistentID.IsValid) return false;
         if (!states.TryGetValue(owner.persistentID.Id, out UnitCombatState st)) return false;
@@ -594,7 +589,8 @@ internal sealed class TurretWeaponController
             bool suppressed = ShouldSuppressTurretFixedUpdate(t, autonomousPdEnabled);
             if (!suppressed)
             {
-                WriteBool(GameRefs.UnitControlRefs.TurretManual, t, false);
+                if (GameRefs.UnitControlRefs.TurretManualRef != null)
+                    GameRefs.UnitControlRefs.TurretManualRef(t) = false;
                 if (!t.enabled) t.enabled = true;
             }
         }
@@ -777,14 +773,12 @@ internal sealed class TurretWeaponController
                 anyReloading,
                 in st.LastSolution,
                 out BallisticSolution stSol);
-            aimArg[0] = stationAimVec;
-
             bool stowed = IsStowed(unit, turret);
-            if (!stowed && !group.FiresWithoutAiming && GameRefs.AircraftRefs.TurretAimTurretPos != null)
+            if (!stowed && !group.FiresWithoutAiming && GameRefs.AircraftRefs.TurretAimTurretPosFn != null)
             {
                 try
                 {
-                    GameRefs.AircraftRefs.TurretAimTurretPos.Invoke(turret, aimArg);
+                    GameRefs.AircraftRefs.TurretAimTurretPosFn(turret, stationAimVec);
                 }
                 catch (Exception ex)
                 {
@@ -818,12 +812,14 @@ internal sealed class TurretWeaponController
                 bestDisplayTurret = turret;
             }
 
-            if (GameRefs.UnitControlRefs.TurretAimSafetyWeapon != null &&
-                GameRefs.UnitControlRefs.TurretAimSafetyWeapon.GetValue(turret) is Weapon safetyWep &&
-                safetyWep != null)
+            if (GameRefs.UnitControlRefs.TurretAimSafetyWeaponRef != null)
             {
-                // Allow manual firing cleanly unless this turret's barrel would shoot own hull or turret is stowed
-                safetyWep.Safety = blocked || stowed;
+                Weapon safetyWep = GameRefs.UnitControlRefs.TurretAimSafetyWeaponRef(turret);
+                if (safetyWep != null)
+                {
+                    // Allow manual firing cleanly unless this turret's barrel would shoot own hull or turret is stowed
+                    safetyWep.Safety = blocked || stowed;
+                }
             }
         }
 
@@ -1021,9 +1017,11 @@ internal sealed class TurretWeaponController
         {
             snap.RadarActive = radarOnline;
             snap.RadarJammed = activeRadar.IsJammed();
-            if (GameRefs.UnitControlRefs.RadarGuidedMissiles != null &&
-                GameRefs.UnitControlRefs.RadarGuidedMissiles.GetValue(activeRadar) is System.Collections.ICollection guided)
-                snap.RadarGuidingCount = guided.Count;
+            if (GameRefs.UnitControlRefs.RadarGuidedMissilesRef != null)
+            {
+                List<Missile> guided = GameRefs.UnitControlRefs.RadarGuidedMissilesRef(activeRadar);
+                if (guided != null) snap.RadarGuidingCount = guided.Count;
+            }
         }
 
         // Locked target info
@@ -1068,8 +1066,10 @@ internal sealed class TurretWeaponController
                 if (ws.WeaponInfo.gun && ws.WeaponInfo.muzzleVelocity > 10f)
                 {
                     Turret t = GetSelectedTurret(st);
-                    float minE = t != null ? ReadFloat(GameRefs.GroundRefs.TurretMinElevation, t, -5f) : 0f;
-                    float maxE = t != null ? ReadFloat(GameRefs.GroundRefs.TurretMaxElevation, t, 75f) : 75f;
+                    var minRef = GameRefs.GroundRefs.TurretMinElevationRef;
+                    var maxRef = GameRefs.GroundRefs.TurretMaxElevationRef;
+                    float minE = t != null && minRef != null ? minRef(t) : 0f;
+                    float maxE = t != null && maxRef != null ? maxRef(t) : 75f;
                     IndirectRangeBand band = BallisticSolver.ComputeIndirectRangeBand(
                         ws.WeaponInfo.muzzleVelocity, minE, maxE,
                         BallisticSolver.DefaultGravity * MathF.Max(ws.WeaponInfo.gravMult, 0.01f),
@@ -1140,7 +1140,8 @@ internal sealed class TurretWeaponController
     {
         hitDistance = 0f;
         if (owner == null || turret == null) return false;
-        if (ReadBool(GameRefs.UnitControlRefs.TurretFiresWithoutAiming, turret, false))
+        if (GameRefs.UnitControlRefs.TurretFiresWithoutAimingRef != null &&
+            GameRefs.UnitControlRefs.TurretFiresWithoutAimingRef(turret))
             return false;
 
         TryGetStationMuzzleRay(owner, station, turret, out Vector3 muzzlePos, out Vector3 muzzleDir, out bool exactMuzzle);
@@ -1300,31 +1301,37 @@ internal sealed class TurretWeaponController
             {
                 Weapon w = ws.Weapons[i];
                 if (w == null) continue;
-                if (w is Gun gun && GameRefs.GroundRefs.GunMuzzles != null &&
-                    GameRefs.GroundRefs.GunMuzzles.GetValue(gun) is Transform[] muzzles && muzzles.Length > 0)
+                if (w is Gun gun && GameRefs.GroundRefs.GunMuzzlesRef != null)
                 {
-                    for (int m = 0; m < muzzles.Length; m++)
+                    Transform[] muzzles = GameRefs.GroundRefs.GunMuzzlesRef(gun);
+                    if (muzzles != null && muzzles.Length > 0)
                     {
-                        if (muzzles[m] != null)
+                        for (int m = 0; m < muzzles.Length; m++)
                         {
-                            position = muzzles[m].position;
-                            direction = muzzles[m].forward;
-                            fromExactMuzzle = true;
-                            return true;
+                            if (muzzles[m] != null)
+                            {
+                                position = muzzles[m].position;
+                                direction = muzzles[m].forward;
+                                fromExactMuzzle = true;
+                                return true;
+                            }
                         }
                     }
                 }
-                if (w is MissileLauncher ml && GameRefs.GroundRefs.LauncherLaunchTransforms != null &&
-                    GameRefs.GroundRefs.LauncherLaunchTransforms.GetValue(ml) is Transform[] cells && cells.Length > 0)
+                if (w is MissileLauncher ml && GameRefs.GroundRefs.LauncherLaunchTransformsRef != null)
                 {
-                    for (int c = 0; c < cells.Length; c++)
+                    Transform[] cells = GameRefs.GroundRefs.LauncherLaunchTransformsRef(ml);
+                    if (cells != null && cells.Length > 0)
                     {
-                        if (cells[c] != null)
+                        for (int c = 0; c < cells.Length; c++)
                         {
-                            position = cells[c].position;
-                            direction = cells[c].forward;
-                            fromExactMuzzle = true;
-                            return true;
+                            if (cells[c] != null)
+                            {
+                                position = cells[c].position;
+                                direction = cells[c].forward;
+                                fromExactMuzzle = true;
+                                return true;
+                            }
                         }
                     }
                 }
@@ -1453,9 +1460,12 @@ internal sealed class TurretWeaponController
         Vector3 fwd = parent.forward;
         Vector3 up = parent.up;
         Vector3 pos = turret.transform.position;
-        float minElev = ReadFloat(GameRefs.GroundRefs.TurretMinElevation, turret, -10f);
-        float maxElev = ReadFloat(GameRefs.GroundRefs.TurretMaxElevation, turret, 80f);
-        float travRange = ReadFloat(GameRefs.GroundRefs.TurretTraverseRange, turret, 360f);
+        var minRef = GameRefs.GroundRefs.TurretMinElevationRef;
+        var maxRef = GameRefs.GroundRefs.TurretMaxElevationRef;
+        var travRef = GameRefs.GroundRefs.TurretTraverseRangeRef;
+        float minElev = minRef != null ? minRef(turret) : -10f;
+        float maxElev = maxRef != null ? maxRef(turret) : 80f;
+        float travRange = travRef != null ? travRef(turret) : 360f;
 
         return new TurretEnvelope
         {
@@ -1478,15 +1488,16 @@ internal sealed class TurretWeaponController
         if (selectedTurret != null)
         {
             // Prefer turret's own TargetDetector scanner transform, else elevationTransform
-            if (GameRefs.GroundRefs.TurretTargetDetectors != null &&
-                GameRefs.GroundRefs.TurretTargetDetectors.GetValue(selectedTurret) is List<TargetDetector> detectors)
+            List<TargetDetector> detectors = GameRefs.GroundRefs.TurretTargetDetectorsRef != null
+                ? GameRefs.GroundRefs.TurretTargetDetectorsRef(selectedTurret)
+                : null;
+            if (detectors != null && GameRefs.GroundRefs.DetectorScannerRef != null)
             {
                 for (int i = 0; i < detectors.Count; i++)
                 {
-                    if (detectors[i] != null && GameRefs.GroundRefs.DetectorScanner != null &&
-                        GameRefs.GroundRefs.DetectorScanner.GetValue(detectors[i]) is Transform scannerTf &&
-                        scannerTf != null)
-                        return scannerTf;
+                    if (detectors[i] == null) continue;
+                    Transform scannerTf = GameRefs.GroundRefs.DetectorScannerRef(detectors[i]);
+                    if (scannerTf != null) return scannerTf;
                 }
             }
 
@@ -1496,10 +1507,11 @@ internal sealed class TurretWeaponController
         }
 
         TargetDetector unitDetector = unit.GetComponentInChildren<TargetDetector>(true);
-        if (unitDetector != null && GameRefs.GroundRefs.DetectorScanner != null &&
-            GameRefs.GroundRefs.DetectorScanner.GetValue(unitDetector) is Transform detScanner &&
-            detScanner != null)
-            return detScanner;
+        if (unitDetector != null && GameRefs.GroundRefs.DetectorScannerRef != null)
+        {
+            Transform detScanner = GameRefs.GroundRefs.DetectorScannerRef(unitDetector);
+            if (detScanner != null) return detScanner;
+        }
 
         return unit.transform;
     }
@@ -1540,12 +1552,10 @@ internal sealed class TurretWeaponController
         return st.AllTurrets.Count > 0 ? st.AllTurrets[0] : null;
     }
 
-    private static Transform GetTurretElevationTransform(Turret turret)
-    {
-        if (turret == null || GameRefs.GroundRefs.TurretElevationTransform == null)
-            return null;
-        return GameRefs.GroundRefs.TurretElevationTransform.GetValue(turret) as Transform;
-    }
+    private static Transform GetTurretElevationTransform(Turret turret) =>
+        turret != null && GameRefs.GroundRefs.TurretElevationTransformRef != null
+            ? GameRefs.GroundRefs.TurretElevationTransformRef(turret)
+            : null;
 
     // The game gives every bullet the firing unit's own velocity.
     private static Vec3 OwnVelocity(Unit unit)
@@ -1563,7 +1573,7 @@ internal sealed class TurretWeaponController
             return false;
         WeaponGroup group = st.Groups[st.SelectedGroupIndex];
         WeaponStation station = FindStation(unit, group.StationIndices[0]);
-        WeaponInfo info = station?.WeaponInfo;
+        WeaponInfo info = station != null ? station.WeaponInfo : null;
         if (info == null || !(info.gun || group.Category == WeaponGroupCategory.Artillery) || info.muzzleVelocity <= 10f)
             return false;
 
@@ -1619,7 +1629,9 @@ internal sealed class TurretWeaponController
 
     // Only ground vehicles fold their turrets away. The Fathom's always reads as folded: her rig opens the hatch, not the game.
     private static bool IsStowed(Unit unit, Turret turret) =>
-        turret != null && unit is GroundVehicle && ReadBool(GameRefs.UnitControlRefs.TurretStowed, turret, false);
+        turret != null && unit is GroundVehicle &&
+        GameRefs.UnitControlRefs.TurretStowedRef != null &&
+        GameRefs.UnitControlRefs.TurretStowedRef(turret);
 
     private static bool AnyStationReady(Unit unit, WeaponGroup g)
     {
@@ -1641,8 +1653,8 @@ internal sealed class TurretWeaponController
         {
             WeaponStation ws = FindStation(unit, g.StationIndices[i]);
             if (ws == null) continue;
-            total += Math.Max(0, ws.Ammo);
-            maxAmmo += Math.Max(0, ws.FullAmmo);
+            total += System.Math.Max(0, ws.Ammo);
+            maxAmmo += System.Math.Max(0, ws.FullAmmo);
             if (ws.Reloading) anyReloading = true;
         }
         return total;
@@ -1704,26 +1716,5 @@ internal sealed class TurretWeaponController
             return true;
         _ = isShip;
         return false;
-    }
-
-    private static bool ReadBool(System.Reflection.FieldInfo fi, object instance, bool fallback)
-    {
-        if (fi == null || instance == null) return fallback;
-        try { return fi.GetValue(instance) is bool b ? b : fallback; }
-        catch (Exception ex) { ModLog.WarnOnce("UnitControl.TurretReadBool." + fi.Name, ex); return fallback; }
-    }
-
-    private static float ReadFloat(System.Reflection.FieldInfo fi, object instance, float fallback)
-    {
-        if (fi == null || instance == null) return fallback;
-        try { return fi.GetValue(instance) is float f ? f : fallback; }
-        catch (Exception ex) { ModLog.WarnOnce("UnitControl.TurretReadFloat." + fi.Name, ex); return fallback; }
-    }
-
-    private static void WriteBool(System.Reflection.FieldInfo fi, object instance, bool value)
-    {
-        if (fi == null || instance == null) return;
-        try { fi.SetValue(instance, value); }
-        catch (Exception ex) { ModLog.WarnOnce("UnitControl.TurretWriteBool." + fi.Name, ex); }
     }
 }

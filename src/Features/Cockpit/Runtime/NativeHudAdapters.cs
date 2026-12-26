@@ -584,12 +584,27 @@ internal static class PhysicalHudEdges
 
 internal static class NativeRefs
 {
+    private static Transform cachedIconLayer;
+    private static Canvas cachedCanvas;
+
+    public static void Reset()
+    {
+        cachedIconLayer = null;
+        cachedCanvas = null;
+    }
+
     public static bool HudCanvas(out CombatHUD hud, out Canvas canvas)
     {
         canvas = null;
         hud = SceneSingleton<CombatHUD>.i;
         if (hud == null || hud.iconLayer == null || !hud.iconLayer.gameObject.activeInHierarchy) return false;
-        canvas = hud.iconLayer.GetComponentInParent<Canvas>();
+        Transform layer = hud.iconLayer;
+        if (cachedCanvas == null || cachedIconLayer != layer || !layer.IsChildOf(cachedCanvas.transform))
+        {
+            cachedIconLayer = layer;
+            cachedCanvas = layer.GetComponentInParent<Canvas>();
+        }
+        canvas = cachedCanvas;
         return canvas != null;
     }
 }
@@ -1117,7 +1132,16 @@ internal sealed class NativeStatusDisplay : IDisposable
 internal static class NativeSchematic
 {
     private static StatusDisplay seen;
+    private static Transform seenAnchor;
+    private static float nextScanAt;
     private static readonly Vector3[] corners = new Vector3[4];
+
+    public static void Reset()
+    {
+        seen = null;
+        seenAnchor = null;
+        nextScanAt = 0f;
+    }
 
     /// <summary>The silhouette plus any lit failure flag, in <paramref name="space"/> units (centre origin, y up); default when absent or hosted by the Default board.</summary>
     public static RectF Box(RectTransform space)
@@ -1125,7 +1149,16 @@ internal static class NativeSchematic
         FlightHud fh = SceneSingleton<FlightHud>.i;
         Transform anchor = fh != null ? fh.statusAnchor : null;
         if (anchor == null || space == null) return default;
-        if (seen == null || !seen.transform.IsChildOf(anchor)) seen = anchor.GetComponentInChildren<StatusDisplay>(false);
+        if (seen == null || !seen.transform.IsChildOf(anchor))
+        {
+            float now = Time.unscaledTime;
+            if (seenAnchor != anchor || now >= nextScanAt)
+            {
+                seenAnchor = anchor;
+                nextScanAt = now + 0.25f;
+                seen = anchor.GetComponentInChildren<StatusDisplay>(false);
+            }
+        }
         if (seen == null || !seen.isActiveAndEnabled) return default;
         float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
         Image bg = seen.aircraftBackground;

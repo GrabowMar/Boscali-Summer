@@ -562,7 +562,7 @@ internal static class SkylarkDucts
         for (int i = 0; i < v.Length; i++)
             if (new Vector2(v[i].x, v[i].y).magnitude > 1.1f && (best < 0 || Mathf.Abs(v[i].z + .06f) < Mathf.Abs(v[best].z + .06f))) best = i;
         if (best < 0) throw new InvalidOperationException("Skylark duct mesh has no outer ring wall.");
-        Texture color = skin.HasProperty("_BaseMap") ? skin.GetTexture("_BaseMap") : skin.HasProperty("_Basecolor") ? skin.GetTexture("_Basecolor") : null;
+        Texture color = skin.HasProperty(ShaderIds.BaseMap) ? skin.GetTexture(ShaderIds.BaseMap) : skin.HasProperty(ShaderIds.Basecolor) ? skin.GetTexture(ShaderIds.Basecolor) : null;
         var uv0 = new List<Vector2>();
         mesh.GetUVs(0, uv0);
         if (color != null && uv0.Count == v.Length)

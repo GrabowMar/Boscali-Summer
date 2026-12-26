@@ -24,4 +24,22 @@ internal static class TextClean
         }
         return builder.ToString();
     }
+
+    public static string Clip(string value, int max) =>
+        max <= 0 || string.IsNullOrEmpty(value) ? "" : value.Length > max ? value.Substring(0, max) : value;
+
+    public static bool IsValidSlug(string id, int maxLength = 48, bool allowUnderscore = false)
+    {
+        if (string.IsNullOrEmpty(id) || id.Length > maxLength) return false;
+        if (!allowUnderscore && (id[0] == '-' || id[id.Length - 1] == '-')) return false;
+        for (int i = 0; i < id.Length; i++)
+        {
+            char c = id[i];
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) continue;
+            if (allowUnderscore && (c == '-' || c == '_')) continue;
+            if (!allowUnderscore && c == '-' && i > 0 && id[i - 1] != '-') continue;
+            return false;
+        }
+        return true;
+    }
 }

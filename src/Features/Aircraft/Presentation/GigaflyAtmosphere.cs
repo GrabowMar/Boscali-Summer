@@ -7,6 +7,7 @@ using UnityEngine.Networking;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Airframes.Runtime;
 using Object = UnityEngine.Object;
 
@@ -120,7 +121,7 @@ internal sealed class GigaflyAtmosphere : MonoBehaviour, ISceneService, IClientE
     {
         string path = Unpack();
         if (path == null) yield break;
-        AudioType audioType = path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) ? AudioType.OGGVORBIS : AudioType.MPEG;
+        AudioType audioType = AudioKit.InferAudioType(path);
         using UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, audioType);
         // Keep the track compressed in memory rather than minutes of decoded PCM.
         ((DownloadHandlerAudioClip)request.downloadHandler).compressed = true;
@@ -146,37 +147,15 @@ internal sealed class GigaflyAtmosphere : MonoBehaviour, ISceneService, IClientE
             music.loop = true;
         }
         // The game's music slider applies through its mixer group.
-        if (SoundManager.i != null) music.outputAudioMixerGroup = SoundManager.i.MusicMixer;
+        AudioKit.Route(music, AudioMixerKind.Music);
         music.clip = clip;
         music.volume = MusicVolume;
         music.Play();
     }
 
-    private static string Unpack()
-    {
-        try
-        {
-            string fileName = "steel-mandible.ogg";
-            byte[] bytes = AssetStore.Bytes(TrackOgg, 6 * 1024 * 1024);
-            if (bytes == null)
-            {
-                fileName = "steel-mandible.mp3";
-                bytes = AssetStore.Bytes(TrackMp3, 6 * 1024 * 1024);
-            }
-            if (bytes == null) return null;
-            string folder = Path.Combine(BepInEx.Paths.CachePath, "BoscaliSummer", "Gigafly");
-            string cached = Path.Combine(folder, fileName);
-            if (File.Exists(cached) && new FileInfo(cached).Length == bytes.Length) return cached;
-            Directory.CreateDirectory(folder);
-            File.WriteAllBytes(cached, bytes);
-            return cached;
-        }
-        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-        {
-            Debug.LogWarning("[Gigafly] steel-mandible audio could not be unpacked: " + error.Message);
-            return null;
-        }
-    }
+    private static string Unpack() =>
+        AudioKit.UnpackCachedAsset(TrackOgg, Path.Combine("Gigafly", "steel-mandible.ogg"), 6 * 1024 * 1024)
+        ?? AudioKit.UnpackCachedAsset(TrackMp3, Path.Combine("Gigafly", "steel-mandible.mp3"), 6 * 1024 * 1024);
 
     private void Quiet(AudioSource source)
     {

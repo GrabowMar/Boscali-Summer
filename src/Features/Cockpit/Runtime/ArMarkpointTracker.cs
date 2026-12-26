@@ -1,10 +1,11 @@
+using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Ui;
 using NuclearOption.MissionEditorScripts;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
-internal sealed class ArMarkpointTracker : MonoBehaviour, ISceneService
+internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
 {
     private const string MarkpointLabel = "MK1";
     private const float MaxRayDistanceM = 60000f;
@@ -31,11 +32,7 @@ internal sealed class ArMarkpointTracker : MonoBehaviour, ISceneService
         BindMarkpoint();
     }
 
-    private void Awake() => BindMarkpoint();
-
-    private void OnEnable() => BindMarkpoint();
-
-    private void Update()
+    public void Tick(float dt)
     {
         if (settings != null && settings.Enabled != null && !settings.Enabled.Value) return;
         KeyCode key = hasOverrideKey
@@ -48,7 +45,7 @@ internal sealed class ArMarkpointTracker : MonoBehaviour, ISceneService
 
     public void DropBoresight()
     {
-        if (!GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true)) return;
         if (!TryGetRay(aircraft, out Vector3 origin, out Vector3 direction)) return;
         if (!TryIntersectSurface(origin, direction, out Vector3 hitPoint)) return;
 
@@ -64,14 +61,14 @@ internal sealed class ArMarkpointTracker : MonoBehaviour, ISceneService
 
     public void ResetForScene() => Clear();
 
-    private void OnDestroy()
+    internal void Teardown()
     {
         Clear();
         CockpitState.Markpoint.Unbind();
         settings = null;
     }
 
-    private void BindMarkpoint()
+    internal void BindMarkpoint()
     {
         CockpitState.Markpoint.Bind(
             () => active,

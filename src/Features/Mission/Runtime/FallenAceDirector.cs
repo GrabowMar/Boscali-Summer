@@ -42,7 +42,7 @@ internal sealed class FallenAceDirector : MonoBehaviour, ISceneService
         ResetForScene();
     }
 
-    private static IEnumerable<GameObject> AceRoots()
+    private static GameObject[] AceRoots()
     {
         Aircraft ace = FallenAce.Current;
         Roots[0] = ace != null && !ace.disabled ? ace.gameObject : null;
@@ -400,7 +400,7 @@ internal sealed class FallenAceDirector : MonoBehaviour, ISceneService
     private void Bottomless(Aircraft ace, float now)
     {
         foreach (WeaponStation station in ace.weaponStations)
-            if (station?.WeaponInfo != null && station.WeaponInfo.gun && station.Ammo < station.FullAmmo)
+            if (station != null && station.WeaponInfo != null && station.WeaponInfo.gun && station.Ammo < station.FullAmmo)
             {
                 FallenAce.Rounds += station.FullAmmo - station.Ammo;
                 station.Rearm(station.FullAmmo - station.Ammo);

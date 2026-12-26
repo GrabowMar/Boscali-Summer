@@ -9,7 +9,7 @@ using BoscaliSummer.Features.Mission.Domain;
 
 namespace BoscaliSummer.Features.Mission.Runtime;
 
-internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
+internal sealed class GamemodeRuntime : ITickRunner, ISceneService, IDisposable
 {
     private sealed class Load
     {
@@ -115,13 +115,14 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         mission = null; match = null; source = null; problem = null;
         teams[0] = teams[1] = null; destinations[0] = destinations[1] = null;
         loads.Clear(); deliveries.Clear(); originalOwners.Clear();
+        containerDefs.Clear(); nonContainerDefs.Clear();
         appliedLeg = -1; resultSent = false; nextTick = 0; nextHudRefresh = 0f; lastHudNotice = null; Current = default;
         nextPilotTick = 0f; nextRoundAt = -1f;
         network?.ResetScene();
         FuzzballFlight.Reset();
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
         ResetForScene();
         network = null;
@@ -129,7 +130,7 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         if (ReferenceEquals(Active, this)) Active = null;
     }
 
-    private void Update()
+    public void Tick(float dt)
     {
         network?.Tick(Time.unscaledTime);
         TickHud();
@@ -155,8 +156,8 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
         }
         if (match == null)
         {
-            teams[0] = FactionRegistry.HqFromName("Boscali");
-            teams[1] = FactionRegistry.HqFromName("Primeva");
+            teams[0] = FactionRegistry.HqFromName(SideNames.Bdf);
+            teams[1] = FactionRegistry.HqFromName(SideNames.Pala);
             if (teams[0] == null || teams[1] == null) return;
             if (Kind == GameModeKind.Heavyweight && !FindRoute()) return;
             match = new GamemodeMatch(Kind, now);
@@ -298,6 +299,20 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
             }
     }
 
+    private readonly HashSet<UnitDefinition> containerDefs = new HashSet<UnitDefinition>();
+    private readonly HashSet<UnitDefinition> nonContainerDefs = new HashSet<UnitDefinition>();
+
+    private bool IsContainerDefinition(UnitDefinition def)
+    {
+        if (def == null || def.unitPrefab == null) return false;
+        if (containerDefs.Contains(def)) return true;
+        if (nonContainerDefs.Contains(def)) return false;
+        bool isContainer = def.unitPrefab.GetComponent<Container>() != null;
+        if (isContainer) containerDefs.Add(def);
+        else nonContainerDefs.Add(def);
+        return isContainer;
+    }
+
     private void ObserveLoads()
     {
         deadLoads.Clear();
@@ -305,29 +320,40 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
             if (pair.Key == null || pair.Key.disabled || pair.Value.Pilot == null ||
                 pair.Key.Player != pair.Value.Pilot || Team(pair.Value.Pilot.HQ) != pair.Value.Team) deadLoads.Add(pair.Key);
         foreach (Aircraft aircraft in deadLoads) loads.Remove(aircraft);
+        Airbase activeDestination = destinations[(int)((GamemodeRules.HeavyweightLegSeconds - match.RemainingSeconds) / 300) % destinations.Length];
         foreach (Aircraft aircraft in UnitRegistry.allAircraft)
         {
             if (loads.Count >= 256) break;
             if (aircraft == null || aircraft.disabled || aircraft.Player == null ||
                 Team(aircraft.NetworkHQ) != match.TransportingTeam || aircraft.Player.HQ != aircraft.NetworkHQ ||
                 !aircraft.IsLanded() || !Near(aircraft, source, 2200f)) continue;
-            var load = new Load
-            {
-                Aircraft = aircraft, Pilot = aircraft.Player, Team = match.TransportingTeam, Leg = match.Leg,
-                Destination = destinations[(int)((GamemodeRules.HeavyweightLegSeconds - match.RemainingSeconds) / 300) % destinations.Length]
-            };
+            loads.TryGetValue(aircraft, out Load existing);
+            if (existing != null) existing.Payloads.Clear();
+            Load load = existing;
             foreach (WeaponStation station in aircraft.weaponStations)
                 foreach (Weapon weapon in station.Weapons)
                     if (weapon is UnitCargo hold && hold.GetAmmoTotal() > 0)
                         foreach (UnitDefinition carried in hold.GetCargoDefinitions())
-                            if (carried != null && carried.unitPrefab != null && carried.unitPrefab.GetComponent<Container>() != null)
+                            if (IsContainerDefinition(carried))
                             {
+                                if (load == null) load = new Load();
                                 load.Payloads.TryGetValue(carried, out int count);
                                 load.Payloads[carried] = count + 1;
                             }
 
-            if (load.Payloads.Count > 0) loads[aircraft] = load;
-            else loads.Remove(aircraft);
+            if (load != null && load.Payloads.Count > 0)
+            {
+                load.Aircraft = aircraft;
+                load.Pilot = aircraft.Player;
+                load.Team = match.TransportingTeam;
+                load.Leg = match.Leg;
+                load.Destination = activeDestination;
+                loads[aircraft] = load;
+            }
+            else if (existing != null)
+            {
+                loads.Remove(aircraft);
+            }
         }
     }
 
@@ -408,7 +434,7 @@ internal sealed class GamemodeRuntime : MonoBehaviour, ISceneService
             "Load container cargo at the source field. Fly to the assigned field and release it on the ground; 1 point per delivered crate. Interceptors score by denying deliveries.";
         if (Kind == GameModeKind.Heavyweight)
         {
-            Airbase destination = destinations[(int)((GamemodeRules.HeavyweightLegSeconds - Math.Min(GamemodeRules.HeavyweightLegSeconds, match.RemainingSeconds)) / 300) % 2];
+            Airbase destination = destinations[(int)((GamemodeRules.HeavyweightLegSeconds - System.Math.Min(GamemodeRules.HeavyweightLegSeconds, match.RemainingSeconds)) / 300) % 2];
             if (player != null && player.Aircraft != null && loads.TryGetValue(player.Aircraft, out Load load))
             {
                 destination = load.Destination;

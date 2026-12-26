@@ -469,6 +469,8 @@ internal sealed class SkylarkTurret : MonoBehaviour
         }
     }
 
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
     private void UpdateArmedStandby(bool armed)
     {
         if (coils == null || coils.Length == 0 || coils[0] == null || armedBlock == null || coilOn[0]) return;
@@ -484,7 +486,7 @@ internal sealed class SkylarkTurret : MonoBehaviour
         Color glowColor = nextState == 3 ? new Color(1.1f, .45f, .08f)
             : nextState == 1 ? new Color(.08f, .45f, .70f)
             : new Color(.22f, 1.05f, 1.45f);
-        armedBlock.SetColor("_EmissionColor", glowColor);
+        armedBlock.SetColor(EmissionColorId, glowColor);
         coils[0].SetPropertyBlock(armedBlock);
     }
 }

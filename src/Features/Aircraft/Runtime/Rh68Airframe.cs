@@ -27,10 +27,8 @@ internal static class Rh68Template
     internal const float DashSpeedMetersPerSec = Rh68Specs.MaxDashSpeedMs;
     internal const float SpawnOffsetY = Rh68Specs.SpawnOffsetY;
 
-    private static GameObject prefabHolder;
     private static NetworkManagerNuclearOption registeredManager;
     private static Encyclopedia catalogue;
-    private static bool registered;
 
     internal static AircraftDefinition Definition { get; private set; }
 
@@ -42,108 +40,43 @@ internal static class Rh68Template
     internal static void Unlist(Encyclopedia encyclopedia)
     {
         if (encyclopedia == null) return;
-        if (Definition != null) encyclopedia.aircraft.Remove(Definition);
-        encyclopedia.aircraft.RemoveAll(d => d != null && d.jsonKey == Key);
+        AirframePrefabBank.UnlistFromCatalogue(encyclopedia, Key, Definition);
         Rh68WeaponStores.Unlist(encyclopedia);
     }
 
     internal static void Register(Encyclopedia encyclopedia)
     {
-        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem)) return;
-        if (!Rh68Visuals.HasBundlePrefab) return;
-        if (!Encyclopedia.Lookup.TryGetValue(DonorKey, out UnitDefinition donorDef) || !(donorDef is AircraftDefinition donor))
-            return;
+        if (encyclopedia == null || !MissionProfile.AllowsModule(Subsystem) || !Rh68Visuals.HasBundlePrefab) return;
+        if (!AirframePrefabBank.TryResolveDonor(DonorKey, out AircraftDefinition donor)) return;
 
-        if (!registered || Definition == null || Definition.unitPrefab == null)
-        {
+        if (Definition == null || Definition.unitPrefab == null)
             Build(encyclopedia, donor);
-            registered = Definition != null;
-        }
         if (Definition == null) return;
         catalogue = encyclopedia;
 
         Rh68WeaponStores.RegisterInEncyclopedia(encyclopedia);
-
-        NetworkManagerNuclearOption manager = GameAccess.NetworkManagerOrNull;
-        if (manager != null && manager.ClientObjectManager != null && registeredManager != manager)
-        {
-            manager.ClientObjectManager.RegisterPrefab(Definition.unitPrefab.GetComponent<NetworkIdentity>());
-            registeredManager = manager;
-        }
-
-        if (!encyclopedia.aircraft.Contains(Definition))
-            encyclopedia.aircraft.Add(Definition);
-        if (!encyclopedia.IndexLookup.Contains(Definition))
-        {
-            ((INetworkDefinition)Definition).LookupIndex = encyclopedia.IndexLookup.Count;
-            encyclopedia.IndexLookup.Add(Definition);
-        }
-        Encyclopedia.Lookup[Key] = Definition;
-
+        AirframePrefabBank.RegisterInCatalogue(encyclopedia, Definition, ref registeredManager);
         Debug.Log("[RH68] Registered " + Definition.unitName + " (" + Key + ") from donor " + DonorKey + ".");
     }
 
     internal static void Reset()
     {
-        registered = false;
-        if (Definition != null)
-        {
-            Encyclopedia.Lookup.Remove(Key);
-            if (catalogue != null)
-            {
-                catalogue.aircraft.Remove(Definition);
-                catalogue.aircraftAndVehiclesCache = null;
-                Unindex(catalogue, Definition);
-            }
-            if (registeredManager != null && registeredManager.ClientObjectManager != null && Definition.unitPrefab != null)
-            {
-                NetworkIdentity netId = Definition.unitPrefab.GetComponent<NetworkIdentity>();
-                if (netId != null) registeredManager.ClientObjectManager.UnregisterPrefab(netId);
-            }
-            if (Definition.aircraftParameters != null) Object.Destroy(Definition.aircraftParameters);
-            Object.Destroy(Definition);
-            Definition = null;
-        }
-        registeredManager = null;
-        if (prefabHolder != null)
-        {
-            Object.Destroy(prefabHolder);
-            prefabHolder = null;
-        }
-        Rh68WeaponStores.Reset(catalogue);
-        catalogue = null;
+        Encyclopedia prevCatalogue = catalogue;
+        AircraftDefinition def = Definition;
+        if (prevCatalogue != null) Rh68WeaponStores.Unlist(prevCatalogue);
+        AirframePrefabBank.Teardown(ref catalogue, ref def, Key, ref registeredManager);
+        Definition = null;
+        Rh68WeaponStores.Reset(prevCatalogue);
         Rh68Propulsion.ResetStatic();
         Rh68Visuals.Release();
     }
 
-    // Null the slot instead of shifting the list, so later definitions keep their network index.
-    internal static void Unindex(Encyclopedia encyclopedia, INetworkDefinition definition)
-    {
-        int index = encyclopedia.IndexLookup.IndexOf(definition);
-        if (index < 0) return;
-        if (index == encyclopedia.IndexLookup.Count - 1) encyclopedia.IndexLookup.RemoveAt(index);
-        else encyclopedia.IndexLookup[index] = null;
-        definition.LookupIndex = null;
-    }
-
     private static void Build(Encyclopedia encyclopedia, AircraftDefinition donor)
     {
-        if (prefabHolder == null)
-        {
-            prefabHolder = new GameObject("Rh68PrefabHolder");
-            prefabHolder.SetActive(false);
-            Object.DontDestroyOnLoad(prefabHolder);
-        }
+        if (!AirframePrefabBank.TryCloneDonor(donor, Key, PrefabHash,
+                out GameObject prefab, out AircraftDefinition def, out AircraftParameters parameters, out Aircraft aircraft))
+            return;
 
-        GameObject prefab = Object.Instantiate(donor.unitPrefab, prefabHolder.transform, false);
-        prefab.name = Key;
-        NetworkIdentity identity = prefab.GetComponent<NetworkIdentity>();
-        if (identity != null) identity.PrefabHash = PrefabHash;
-
-        AircraftDefinition def = Object.Instantiate(donor);
-        def.name = Key;
-        def.jsonKey = Key;
-        def.WorkshopTag = Key;
         def.unitName = UnitName;
         def.code = Code;
         def.bogeyName = "Stealth Attack Tiltrotor";
@@ -163,7 +96,6 @@ internal static class Rh68Template
         def.length = Rh68Specs.LengthHullM;
         def.restRotation = Vector3.zero;
         def.spawnOffset = new Vector3(0f, SpawnOffsetY, 0f);
-        def.unitPrefab = prefab;
 
         if (def.aircraftInfo != null)
         {
@@ -174,8 +106,6 @@ internal static class Rh68Template
             def.aircraftInfo.maneuverability = Rh68Specs.Maneuverability;
         }
 
-        AircraftParameters parameters = Object.Instantiate(donor.aircraftParameters);
-        parameters.name = Key + "_Parameters";
         parameters.aircraftName = UnitName;
         parameters.maxSpeed = DashSpeedMetersPerSec;
         parameters.aircraftGLimit = Rh68Specs.AircraftGLimit;
@@ -190,12 +120,7 @@ internal static class Rh68Template
         parameters.minimumRadarAlt = 30f;
         parameters.cruiseThrottle = 0.74f;
         parameters.hoverTiltFactor = 0.65f;
-        parameters.airfoils = donor.aircraftParameters != null ? donor.aircraftParameters.airfoils : null;
         ConfigureLiveries(parameters, donor.aircraftParameters);
-        def.aircraftParameters = parameters;
-
-        Aircraft aircraft = prefab.GetComponent<Aircraft>();
-        ((Unit)aircraft).definition = def;
         Definition = def;
 
         Dictionary<string, Transform> nodes = Rh68Visuals.InstallModel(aircraft);
@@ -206,7 +131,7 @@ internal static class Rh68Template
             def.spawnOffset = new Vector3(0f, gearDrop + 0.03f, 0f);
         RefitSensors(aircraft, nodes);
 
-        Rh68WeaponStores.EnsureBuilt(encyclopedia, prefabHolder.transform, nodes);
+        Rh68WeaponStores.EnsureBuilt(encyclopedia, AirframePrefabBank.Root, nodes);
         Rh68WeaponStores.Refit(aircraft, parameters, nodes, encyclopedia.weaponMounts != null ? encyclopedia.weaponMounts : new List<WeaponMount>());
         Rh68Cockpit.Refit(aircraft, parameters, nodes);
         // Scorch ownership follows the final part hierarchy, so assign materials after every refit re-parents art.
@@ -251,29 +176,15 @@ internal static class Rh68Template
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
     {
         if (parameters == null) return;
-        Faction pala = null;
-        Faction bdf = null;
-        foreach (Faction faction in Resources.FindObjectsOfTypeAll<Faction>())
-        {
-            if (faction == null || string.IsNullOrEmpty(faction.factionName)) continue;
-            if (faction.factionName.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                faction.factionName.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) pala = faction;
-            else if (faction.factionName.IndexOf("BDF", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     faction.factionName.IndexOf("Boscali", StringComparison.OrdinalIgnoreCase) >= 0) bdf = faction;
-        }
-
-        AssetReferenceLiveryData baseRef = donor != null && donor.liveries != null && donor.liveries.Count > 0
-            ? donor.liveries[0].assetReference
-            : default;
-
-        parameters.liveries = new List<AircraftParameters.Livery>
-        {
-            new AircraftParameters.Livery { name = "Columbian Night Slate", faction = null, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "BDF Maritime Ghost Hex", faction = bdf, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "PALA Matte Obsidian", faction = pala, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "PALA Sere Desert Splinter", faction = pala, assetReference = baseRef },
-            new AircraftParameters.Livery { name = "Halyard Two-Tone Ghost & Charcoal", faction = null, assetReference = baseRef },
-        };
+        Faction bdf = FactionCatalog.Bdf;
+        Faction pala = FactionCatalog.Pala;
+        parameters.liveries = FactionCatalog.BuildLiveries(
+            donor,
+            ("Columbian Night Slate", null),
+            ("BDF Maritime Ghost Hex", bdf),
+            ("PALA Matte Obsidian", pala),
+            ("PALA Sere Desert Splinter", pala),
+            ("Halyard Two-Tone Ghost & Charcoal", null));
     }
 
     private static AeroPart RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)
@@ -1153,32 +1064,6 @@ internal sealed class Rh68Damage : MonoBehaviour
 
     private static float PartRatio(UnitPart part) =>
         part == null || part.IsDetached() ? 0f : Mathf.Clamp01(part.hitPoints / 100f);
-}
-
-internal static class Rh68Hangars
-{
-    private const string HelipadReferenceKey = Rh68Specs.HangarReferenceKey;
-
-    internal static void Include(Hangar hangar)
-    {
-        if (hangar == null || Rh68Template.Definition == null || !MissionProfile.AllowsModule(Rh68Template.Subsystem))
-            return;
-        AircraftDefinition[] available = hangar.availableAircraft;
-        if (available == null || Array.IndexOf(available, Rh68Template.Definition) >= 0) return;
-        // Spawn alongside attack helicopters at helipads, FOBs, oil rigs, Cursor LHDs, and carrier decks.
-        if (!Array.Exists(available, d => d != null && string.Equals(d.jsonKey, HelipadReferenceKey, StringComparison.Ordinal))) return;
-
-        var expanded = new AircraftDefinition[available.Length + 1];
-        Array.Copy(available, expanded, available.Length);
-        expanded[available.Length] = Rh68Template.Definition;
-        hangar.availableAircraft = expanded;
-    }
-
-    internal static void MatchSupply(FactionHQ hq)
-    {
-        if (!MissionProfile.AllowsModule(Rh68Template.Subsystem)) return;
-        AirframeSupply.Match(hq, Rh68Template.Definition, HelipadReferenceKey, Rh68Template.DonorKey, Rh68Specs.SupplyLimit);
-    }
 }
 
 internal sealed class Rh68Control : MonoBehaviour, ISceneService

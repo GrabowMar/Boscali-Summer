@@ -1,4 +1,3 @@
-using NuclearOption.UIStyleSystem;
 using UnityEngine;
 using BoscaliSummer.Core.Ui.Pure;
 
@@ -6,10 +5,21 @@ namespace BoscaliSummer.Core.Ui;
 
 public static class AvTheme
 {
+    public delegate bool LiveThemeReader(
+        out object themeKey,
+        out Color accent,
+        out Color friendly,
+        out Color warning,
+        out Color alert,
+        out Color hostile,
+        out Color neutral,
+        out Color selected);
+
+    public static LiveThemeReader ReadLiveTheme { get; set; }
+
     private static int cachedFrame = -1;
     private static int liveRevision;
-    private static ThemeGroup lastGroup;
-    private static ColorTheme lastTheme;
+    private static object lastThemeKey;
 
     private static Color accent = new Color(0.30f, 1.00f, 0.35f, 1f);
     private static Color friendly = new Color(0.45f, 0.95f, 0.55f, 1f);
@@ -33,32 +43,41 @@ public static class AvTheme
         int frame = Time.frameCount;
         if (cachedFrame == frame) return;
         cachedFrame = frame;
+        LiveThemeReader reader = ReadLiveTheme;
+        if (reader == null) return;
         try
         {
-            ThemeGroup active = ThemeManager.Active;
-            ColorTheme theme = active != null ? active.ColorTheme : null;
-            if (theme == null) return;
-            if (active == lastGroup && theme == lastTheme &&
-                accent == theme.AllClear && friendly == theme.MapIconFriendly &&
-                warning == theme.Warning && alert == theme.Alert &&
-                hostile == theme.HudUnitHostile && neutral == theme.HudUnitNeutral &&
-                selected == theme.HudUnitSelected)
+            if (!reader(
+                out object nextKey,
+                out Color nextAccent,
+                out Color nextFriendly,
+                out Color nextWarning,
+                out Color nextAlert,
+                out Color nextHostile,
+                out Color nextNeutral,
+                out Color nextSelected))
                 return;
 
-            lastGroup = active;
-            lastTheme = theme;
-            accent = theme.AllClear;
-            friendly = theme.MapIconFriendly;
-            warning = theme.Warning;
-            alert = theme.Alert;
-            hostile = theme.HudUnitHostile;
-            neutral = theme.HudUnitNeutral;
-            selected = theme.HudUnitSelected;
+            if (ReferenceEquals(nextKey, lastThemeKey) &&
+                accent == nextAccent && friendly == nextFriendly &&
+                warning == nextWarning && alert == nextAlert &&
+                hostile == nextHostile && neutral == nextNeutral &&
+                selected == nextSelected)
+                return;
+
+            lastThemeKey = nextKey;
+            accent = nextAccent;
+            friendly = nextFriendly;
+            warning = nextWarning;
+            alert = nextAlert;
+            hostile = nextHostile;
+            neutral = nextNeutral;
+            selected = nextSelected;
             liveRevision++;
         }
         catch (System.Exception ex)
         {
-            ModLog.WarnOnce("AvTheme.Live", ex);
+            AvStyleHost.WarnOnce("AvTheme.Live", ex);
         }
     }
 
@@ -95,10 +114,4 @@ public static class AvTheme
 
     public static Color WithAlpha(this Color color, float alpha) =>
         new Color(color.r, color.g, color.b, alpha);
-
-    public static string Truncate(string s, int max)
-    {
-        if (string.IsNullOrEmpty(s)) return "";
-        return s.Length <= max ? s : s.Substring(0, max);
-    }
 }

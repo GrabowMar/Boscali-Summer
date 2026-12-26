@@ -8,6 +8,7 @@ internal static class ParticleFx
 {
     private const string Resource = "BoscaliSummer.Fx.particles.bundle";
     private static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
+    private static readonly List<ParticleSystem> particleScratch = new List<ParticleSystem>(8);
     private static bool attempted;
 
     public static GameObject Spawn(string id, Vector3 world, Quaternion rotation, float scale = 1f, Transform parent = null)
@@ -18,8 +19,12 @@ internal static class ParticleFx
         go.transform.SetPositionAndRotation(world, rotation);
         go.transform.localScale = prefab.transform.localScale * scale;
         float life = 0f;
-        foreach (ParticleSystem ps in go.GetComponentsInChildren<ParticleSystem>(true))
+        particleScratch.Clear();
+        go.GetComponentsInChildren(true, particleScratch);
+        for (int i = 0; i < particleScratch.Count; i++)
         {
+            ParticleSystem ps = particleScratch[i];
+            if (ps == null) continue;
             ParticleSystem.MainModule main = ps.main;
             if (main.simulationSpace == ParticleSystemSimulationSpace.World)
             {
@@ -29,8 +34,16 @@ internal static class ParticleFx
             main.scalingMode = ParticleSystemScalingMode.Hierarchy;
             life = Mathf.Max(life, main.duration + main.startDelay.constantMax + main.startLifetime.constantMax);
         }
+        particleScratch.Clear();
         if (life > 0f) UnityEngine.Object.Destroy(go, life + 0.5f);
         return go;
+    }
+
+    internal static void Release()
+    {
+        prefabs.Clear();
+        particleScratch.Clear();
+        attempted = false;
     }
 
     internal static GameObject Prefab(string id)

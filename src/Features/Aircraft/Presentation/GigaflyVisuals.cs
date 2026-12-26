@@ -59,12 +59,12 @@ internal static class GigaflyVisuals
                 if (string.Equals(name, "Gigafly_Wing", StringComparison.Ordinal) ||
                     string.Equals(name, "Gigafly_Wing_Blur", StringComparison.Ordinal))
                 {
-                    m.SetFloat("_Surface", 1f);
-                    m.SetFloat("_Blend", 0f);
-                    m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                    m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                    m.SetFloat("_ZWrite", 0f);
-                    m.SetFloat("_Cull", 0f);
+                    m.SetFloat(ShaderIds.Surface, 1f);
+                    m.SetFloat(ShaderIds.Blend, 0f);
+                    m.SetFloat(ShaderIds.SrcBlend, (float)BlendMode.SrcAlpha);
+                    m.SetFloat(ShaderIds.DstBlend, (float)BlendMode.OneMinusSrcAlpha);
+                    m.SetFloat(ShaderIds.ZWrite, 0f);
+                    m.SetFloat(ShaderIds.Cull, 0f);
                     m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                     m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
                     m.SetOverrideTag("RenderType", "Transparent");

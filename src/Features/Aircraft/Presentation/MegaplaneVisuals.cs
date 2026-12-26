@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System;
 using UnityEngine;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Runtime;
 
@@ -159,7 +160,7 @@ internal sealed class MegaplaneFx : MonoBehaviour
     {
         if (snap == null || Application.isBatchMode || aircraft.displayDetail < 1f) return;
         AudioSource audio = part.gameObject.AddComponent<AudioSource>();
-        audio.outputAudioMixerGroup = SoundManager.i.EffectsMixer;
+        AudioKit.Route(audio, AudioMixerKind.Effects);
         audio.bypassListenerEffects = true;
         audio.clip = snap;
         audio.pitch = UnityEngine.Random.Range(.6f, 1.1f);
@@ -621,7 +622,7 @@ internal sealed class MegaplaneRoomLight : MonoBehaviour
         float away = (view.mainCamera.transform.position - transform.position).sqrMagnitude;
         if (away > Reach * Reach) return;
         bool powered = !carrier.disabled && (plant == null || plant.AvailablePower > .04f);
-        float day = Sv78CockpitNightLights.Daylight();
+        float day = AircraftCockpitUiKit.Daylight();
         power = Mathf.MoveTowards(power, powered ? Mathf.Lerp(.6f, 1f, day) : 0f, Time.deltaTime * 2f);
         foreach (Material m in panes) m.SetColor(ShaderIds.EmissionColor, PaneLight * (power * (1f - day)));      // the windows shine after dusk
         LightBridge(powered, day);
@@ -1366,16 +1367,27 @@ internal sealed class MegaplaneForebodyPanel : MonoBehaviour
         return inherited + transform.TransformDirection(face) * Mathf.Min(airflow * .039f, 6.5f);
     }
 
-    private void FixedUpdate()
+    private bool bodyProbed;
+
+    private bool AcquireBody()
     {
+        if (bodyProbed) return body != null;
+        bodyProbed = true;
+        body = GetComponent<Rigidbody>();
         if (body == null)
         {
-            body = GetComponent<Rigidbody>();
-            if (body == null) return;
-            body.linearDamping = .045f;
-            body.angularDamping = .17f;
-            if (!GameManager.IsHeadless) FoldReleasedSkin();
+            enabled = false;
+            return false;
         }
+        body.linearDamping = .045f;
+        body.angularDamping = .17f;
+        if (!GameManager.IsHeadless) FoldReleasedSkin();
+        return true;
+    }
+
+    private void FixedUpdate()
+    {
+        if (body == null && !AcquireBody()) return;
         if (body.isKinematic || body.IsSleeping()) return;
 
         Vector3 faceWorld = transform.TransformDirection(face);

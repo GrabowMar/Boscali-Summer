@@ -1,10 +1,11 @@
 using UnityEngine;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
-internal sealed class PerformanceMonitor : MonoBehaviour, ISceneService
+internal sealed class PerformanceMonitor : ITickRunner, ISceneService
 {
     private readonly FrameBudgetPolicy policy = new FrameBudgetPolicy();
     private PerformanceSettings settings;
@@ -27,9 +28,7 @@ internal sealed class PerformanceMonitor : MonoBehaviour, ISceneService
         AdaptiveBudgetReport.LastAverageMs = AdaptiveBudgetReport.LastFps = 0f;
     }
 
-    private void OnDisable() => ResetForScene();
-
-    private void Update()
+    public void Tick(float dt)
     {
         bool enabled = settings != null && settings.Enabled.Value;
         AdaptiveBudgetReport.Enabled = enabled;

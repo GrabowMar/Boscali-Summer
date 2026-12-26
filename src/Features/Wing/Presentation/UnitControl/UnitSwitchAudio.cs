@@ -95,28 +95,17 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
             if (source == null && host != null)
             {
                 source = host.gameObject.AddComponent<AudioSource>();
-                source.playOnAwake = false;
-                source.loop = false;
-                source.spatialBlend = 0f;
+                BoscaliSummer.Core.Ui.AvAudioSynth.Configure2D(source, loop: false, priority: 96);
                 source.bypassEffects = true;
                 source.bypassListenerEffects = true;
                 source.bypassReverbZones = true;
-                source.priority = 96;
                 source.volume = 1f;
                 RefreshMixerRouting();
             }
         }
 
-        private void RefreshMixerRouting()
-        {
-            if (source == null) return;
-            SoundManager sm = SoundManager.i;
-            if (sm == null) return;
-            if (sm.InterfaceMixer != null)
-                source.outputAudioMixerGroup = sm.InterfaceMixer;
-            else if (sm.EffectsMixer != null)
-                source.outputAudioMixerGroup = sm.EffectsMixer;
-        }
+        private void RefreshMixerRouting() =>
+            BoscaliSummer.Core.Effects.Fx.AudioKit.Route(source, BoscaliSummer.Core.Effects.Fx.AudioMixerKind.Interface, fallbackToEffects: true);
 
         private static AudioClip SynthesizeBeatClip(
             string clipName,
@@ -158,8 +147,7 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 float click = (float)Math.Sin(clickPhase) * clickEnv * 0.16f;
 
                 // Band-shaped soft air whoosh tail
-                rng = rng * 1664525u + 1013904223u;
-                float white = ((rng >> 8) * (1f / 8388608f)) - 1f;
+                float white = BoscaliSummer.Core.Ui.AvAudioSynth.NextWhiteNoise(ref rng);
                 lp1 += 0.18f * (white - lp1);
                 lp2 += 0.045f * (lp1 - lp2);
                 float bandNoise = lp1 - lp2;
@@ -167,14 +155,10 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 float whoosh = bandNoise * whooshEnv * whooshGain;
 
                 // Soft-clip gently to keep clean headroom
-                float mixed = sub + body + click + whoosh;
-                data[i] = (float)Math.Tanh(mixed * 1.15f) * 0.85f;
+                data[i] = BoscaliSummer.Core.Ui.AvAudioSynth.SoftClipTanh(sub + body + click + whoosh, 1.15f) * 0.85f;
             }
 
-            AudioClip clip = AudioClip.Create(clipName, sampleCount, 1, SampleRate, false);
-            clip.hideFlags = HideFlags.HideAndDontSave;
-            clip.SetData(data, 0);
-            return clip;
+            return BoscaliSummer.Core.Ui.AvAudioSynth.CreateMono(clipName, SampleRate, data);
         }
 
         private static AudioClip SynthesizeTouchdownClip(string clipName, float durationSeconds, uint seed)
@@ -198,18 +182,14 @@ namespace BoscaliSummer.Features.Wing.Presentation.UnitControl
                 float thump = (float)Math.Sin(phase) * attack * Mathf.Exp(-t * 24f) * 0.62f;
                 float tick = (float)Math.Sin(tickPhase) * Mathf.Clamp01(t / 0.001f) * Mathf.Exp(-t * 140f) * 0.14f;
 
-                rng = rng * 1664525u + 1013904223u;
-                float white = ((rng >> 8) * (1f / 8388608f)) - 1f;
+                float white = BoscaliSummer.Core.Ui.AvAudioSynth.NextWhiteNoise(ref rng);
                 lp += 0.12f * (white - lp);
                 float air = lp * attack * Mathf.Exp(-t * 32f) * 0.08f;
 
-                data[i] = (float)Math.Tanh((thump + tick + air) * 1.1f) * 0.82f;
+                data[i] = BoscaliSummer.Core.Ui.AvAudioSynth.SoftClipTanh(thump + tick + air, 1.1f) * 0.82f;
             }
 
-            AudioClip clip = AudioClip.Create(clipName, sampleCount, 1, SampleRate, false);
-            clip.hideFlags = HideFlags.HideAndDontSave;
-            clip.SetData(data, 0);
-            return clip;
+            return BoscaliSummer.Core.Ui.AvAudioSynth.CreateMono(clipName, SampleRate, data);
         }
 
         private static void DestroyClip(ref AudioClip clip)

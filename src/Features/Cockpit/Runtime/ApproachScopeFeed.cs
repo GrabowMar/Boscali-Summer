@@ -5,7 +5,7 @@ using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
 
-internal sealed class ApproachScopeFeed : MonoBehaviour, ISceneService
+internal sealed class ApproachScopeFeed : ISceneService
 {
     private const float PickSeconds = 1f, NearM = 12000f, RollMinMps = 8f, RollGraceSeconds = 60f, ClimbMps = 2f, ForwardFlightMps = 25f;
 
@@ -28,13 +28,17 @@ internal sealed class ApproachScopeFeed : MonoBehaviour, ISceneService
         controller = landing;
     }
 
-    private void Awake()
+    internal void Register()
     {
-        provider = Read;
+        provider ??= Read;
         ScopeBus.Register(provider);
     }
 
-    private void OnDestroy() => ScopeBus.Unregister(provider);
+    internal void Unregister()
+    {
+        ScopeBus.Unregister(provider);
+        ResetForScene();
+    }
 
     public void ResetForScene()
     {
@@ -45,13 +49,14 @@ internal sealed class ApproachScopeFeed : MonoBehaviour, ISceneService
         airborneAt = -1000f;
         namedField = null;
         namedRunway = null;
+        namedRunwayField = null;
     }
 
     private bool Read(out ApproachScope d)
     {
         d = default;
         if (!MissionProfile.AllowsModule("autopilot") ||
-            !GameManager.GetLocalAircraft(out Aircraft a) || a == null || a.disabled || a.HasEjected())
+            !GameAccess.TryGetLiveLocalAircraft(out Aircraft a))
             return false;
 
         LandingSnapshot view = default;

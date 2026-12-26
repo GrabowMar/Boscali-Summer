@@ -260,6 +260,12 @@ internal static class PalagliderJumpNet
         return new PalagliderStick { Protocol = protocol, Pilot = r.ReadPackedUInt32(), Pitch = (sbyte)r.ReadByte(), Roll = (sbyte)r.ReadByte(), Open = r.ReadByte() == 1 };
     }
 
+    internal static void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (peer != null && peer.TryGetPlayer<Player>(out Player player) && player != null && player.Identity != null)
+            Throttle.RemovePrefix(player.Identity.NetId, 32);
+    }
+
     internal static void Receive(INetworkPlayer sender, PalagliderStick message)
     {
         if (!GameAccess.IsServer() || message.Protocol != ProtocolVersion || !MissionProfile.AllowsModule(PalagliderDomain.Subsystem) ||
@@ -267,6 +273,7 @@ internal static class PalagliderJumpNet
         if (!UnitRegistry.TryGetUnit(new PersistentID { Id = message.Pilot }, out Unit unit) || !(unit is PilotDismounted pilot) || pilot.Networkplayer != player ||
             !pilot.TryGetComponent(out PalagliderJumper jumper)) return;
         Throttle.Prune(Time.unscaledTime);
-        if (Throttle.Allow(message.Pilot, Time.unscaledTime, .04f)) jumper.Steer(message.Pitch / 127f, message.Roll / 127f, message.Open);
+        ulong netId = player.Identity != null ? player.Identity.NetId : 0u;
+        if (Throttle.Allow((netId << 32) | message.Pilot, Time.unscaledTime, .04f)) jumper.Steer(message.Pitch / 127f, message.Roll / 127f, message.Open);
     }
 }

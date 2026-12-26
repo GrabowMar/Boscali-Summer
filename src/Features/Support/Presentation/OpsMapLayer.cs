@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
@@ -19,11 +18,9 @@ namespace BoscaliSummer.Features.Support.Presentation;
 /// readable mission callouts, and the live cursor aim reticle.
 /// </summary>
 [DefaultExecutionOrder(1002)]
-internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
+internal sealed class OpsMapLayer : TacticalMapLayerBase, ISceneService
 {
-    private const float RedrawIntervalS = 0.08f, ZoomThrottleS = 0.05f;
     private const float SiteRadiusM = WarOpsBaseView.FootprintM;
-    private const int MaxCallouts = 16;
 
     private static int cachedColorGen = -1;
     private static Rgba Friendly, Hostile, Ready, Casing, Down, Mission, Aim, SpaceInk, CyberInk, SofInk, FiresInk, Site, SiteBuild, Route;
@@ -52,97 +49,51 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
     private static readonly List<(float X, float Z)> WaypointScratch = new List<(float X, float Z)>(16);
     private static readonly Vector2[] PadOffsets = { new Vector2(-5.5f, 3.0f), new Vector2(5.5f, 2.5f), new Vector2(-5.0f, -3.5f), new Vector2(5.2f, -3.2f) };
 
-    private sealed class CalloutBadge
-    {
-        public RectTransform Root;
-        public AvFrame Frame;
-        public TMP_Text Label;
-        public bool Active;
-    }
-
-    private RectTransform mapRoot, calloutRoot;
-    private MapOverlayHost host;
-    private readonly CalloutBadge[] callouts = new CalloutBadge[MaxCallouts];
-    private int activeCallouts;
-    private float nextRedrawAt, nextZoomAt, lastScale = -1f, lastFactor = -1f;
-    private int lastOpsRev = -1, lastFocusRev = -1, lastThemeGen = -1, lastTab = -1;
-    private bool lastAiming, hasAnimated;
+    private bool lastAiming;
     private Vector3 lastMousePos;
 
-    public void ResetForScene()
+    protected override string LayerObjectName => "Boscali OPS Map Layer";
+    protected override int VectorCapacity => 4096;
+    protected override int MaxCallouts => 16;
+    protected override bool AllowInReliefProjection => false;
+
+    protected override int DataRevision =>
+        unchecked(((WarState.OpsRevision * 397) ^ OpsSitesPanel.FocusRevision) * 397 ^ OpsSitesPanel.ActiveTab);
+
+    protected override bool ShouldDisplay(in TacticalMapViewport viewport) =>
+        base.ShouldDisplay(in viewport) &&
+        OpsSitesPanel.ActiveTab >= 0 &&
+        WarState.Available &&
+        MissionProfile.AllowsModule("support");
+
+    protected override bool HasImmediateDirtyState(in TacticalMapViewport viewport)
     {
-        host?.Destroy();
-        host = null;
-        if (calloutRoot != null) Destroy(calloutRoot.gameObject);
-        calloutRoot = null;
-        for (int i = 0; i < callouts.Length; i++) callouts[i] = null;
-        activeCallouts = 0;
-        if (mapRoot != null) Destroy(mapRoot.gameObject);
-        mapRoot = null;
-        nextRedrawAt = nextZoomAt = 0f;
-        lastScale = lastFactor = -1f;
-        lastOpsRev = lastFocusRev = lastThemeGen = lastTab = -1;
-        lastAiming = hasAnimated = false;
-    }
-
-    private void OnDestroy() => ResetForScene();
-
-    private void LateUpdate()
-    {
-        if (Application.isBatchMode) return;
-        DynamicMap map = SceneSingleton<DynamicMap>.i;
-        int tab = OpsSitesPanel.ActiveTab;
-        if (tab < 0 || map == null || map.mapImage == null || !DynamicMap.mapMaximized || CommandOverlayState.MapProjection.IsActive ||
-            !WarState.Available || !MissionProfile.AllowsModule("support"))
-        {
-            AvBind.Active(mapRoot, false);
-            HideCallouts();
-            lastOpsRev = lastTab = -1;
-            lastAiming = hasAnimated = false;
-            return;
-        }
-        if (mapRoot == null && !EnsureLayer(map)) return;
-        AvBind.Active(mapRoot, true);
-        if (mapRoot.parent != map.mapImage.transform) Attach(map.mapImage.transform);
-        AvBind.SiblingLast(mapRoot);
-
-        float factor = map.mapDisplayFactor, scale = Mathf.Abs(mapRoot.lossyScale.x);
-        if (!float.IsFinite(factor) || factor <= 0f || !float.IsFinite(scale) || scale < 0.001f) return;
-        float now = Time.unscaledTime;
         bool aiming = SupportFrontState.ArmedAimPreview.Active;
         Vector3 mouse = Input.mousePosition;
-        bool aimMoved = aiming && (mouse - lastMousePos).sqrMagnitude > 1f;
-        int themeGen = AvStyleHost.FuiGeneration;
-        bool dataDirty = WarState.OpsRevision != lastOpsRev || OpsSitesPanel.FocusRevision != lastFocusRev ||
-                         themeGen != lastThemeGen || tab != lastTab || aiming != lastAiming || aimMoved;
-        bool zoomDirty = lastScale < 0f || Mathf.Abs(scale - lastScale) > lastScale * 0.02f || Mathf.Abs(factor - lastFactor) > lastFactor * 0.02f;
-        if (!dataDirty && !(zoomDirty && now >= nextZoomAt) && !(hasAnimated && now >= nextRedrawAt)) return;
-
-        EnsureColors(themeGen);
-        nextRedrawAt = now + RedrawIntervalS;
-        nextZoomAt = now + ZoomThrottleS;
-        lastOpsRev = WarState.OpsRevision;
-        lastFocusRev = OpsSitesPanel.FocusRevision;
-        lastThemeGen = themeGen;
-        lastTab = tab;
+        bool dirty = aiming != lastAiming || (aiming && (mouse - lastMousePos).sqrMagnitude > 1f);
         lastAiming = aiming;
-        lastScale = scale;
-        lastFactor = factor;
-        lastMousePos = mouse;
-        Redraw(map, tab, factor, 1f / scale);
+        if (dirty) lastMousePos = mouse;
+        return dirty;
     }
 
-    private void Redraw(DynamicMap map, int tab, float factor, float px)
+    protected override void OnThemeChanged(int fuiGeneration) => EnsureColors(fuiGeneration);
+
+    protected override void OnLayerHidden() => lastAiming = false;
+
+    public override void ResetForScene()
     {
-        if (host == null || host.Vector == null) return;
-        hasAnimated = false;
-        AvQuadBuffer buf = host.Vector.Buffer;
-        buf.Clear();
-        BeginCallouts();
+        base.ResetForScene();
+        lastAiming = false;
+    }
+
+    protected override void Populate(in TacticalMapViewport viewport, AvQuadBuffer buffer, float inverseScalePx)
+    {
+        EnsureColors(AvStyleHost.FuiGeneration);
         byte side = WarState.LocalSide;
-        if (side != 0) DrawTab(map, buf, tab, side, factor, px);
-        EndCallouts();
-        host.Vector.Commit();
+        if (side == 0) return;
+        int tab = OpsSitesPanel.ActiveTab;
+        DynamicMap map = SceneSingleton<DynamicMap>.i;
+        if (tab >= 0 && map != null) DrawTab(map, buffer, tab, side, viewport.DisplayFactor, inverseScalePx);
     }
 
     private void DrawTab(DynamicMap map, AvQuadBuffer buf, int tab, byte side, float factor, float px)
@@ -176,7 +127,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
                 var launch = launches[i];
                 if (launch.Side == side && launch.Start <= gameTime && gameTime < launch.End)
                 {
-                    hasAnimated = true;
+                    HasAnimatedContent = true;
                     Project(factor, launch.X, launch.Z, out float x, out float y);
                     Launch(buf, x, y, px, Mathf.InverseLerp(launch.Start, launch.End, gameTime));
                 }
@@ -204,9 +155,9 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
 
         if (hasOwn)
         {
-            if (own.Moving || own.Until > gameTime) hasAnimated = true;
+            if (own.Moving || own.Until > gameTime) HasAnimatedContent = true;
             DrawBaseSite(buf, own, gameTime, factor, px);
-            if (DrawTruckRoutes(buf, own, factor, px)) hasAnimated = true;
+            if (DrawTruckRoutes(buf, own, factor, px)) HasAnimatedContent = true;
         }
 
         IReadOnlyList<WarOpsSiteView> sites = WarState.OpsSites;
@@ -217,7 +168,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             {
                 if (tab == OpsSitesPanel.TabSpace && s.Alive)
                 {
-                    hasAnimated = true;
+                    HasAnimatedContent = true;
                     DrawSatellite(buf, s.Side, gameTime, s.Side == side ? SpaceInk : Hostile, factor, px);
                     if (s.Side == side && s.ActiveUntil > gameTime)
                         DrawSpaceMission(buf, in s, gameTime, factor, px);
@@ -243,7 +194,7 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
             }
             if (s.ActiveUntil > gameTime)
             {
-                hasAnimated = true;
+                HasAnimatedContent = true;
                 DrawActiveMission(map, buf, in s, cx, cy, gameTime, factor, px);
             }
             if (!s.Alive)
@@ -703,17 +654,11 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
 
     private static bool Rolls(WarOpsSiteKind kind) => kind == WarOpsSiteKind.Artillery || kind == WarOpsSiteKind.EwTruck;
 
-    private static bool Far(float ax, float az, float bx, float bz)
-    {
-        float dx = ax - bx, dz = az - bz;
-        return dx * dx + dz * dz > 120f * 120f;
-    }
+    private static bool Far(float ax, float az, float bx, float bz) =>
+        BoscaliSummer.Core.Math.Scalar.Distance2DSquared(ax, az, bx, bz) > 120f * 120f;
 
-    private static float DistSq(float ax, float az, float bx, float bz)
-    {
-        float dx = ax - bx, dz = az - bz;
-        return dx * dx + dz * dz;
-    }
+    private static float DistSq(float ax, float az, float bx, float bz) =>
+        BoscaliSummer.Core.Math.Scalar.Distance2DSquared(ax, az, bx, bz);
 
     private static float WorldRadiusPx(float radiusM, float factor) => radiusM > 0f ? radiusM * factor : 0f;
 
@@ -1034,100 +979,5 @@ internal sealed class OpsMapLayer : MonoBehaviour, ISceneService
     {
         lx = wx * factor;
         ly = wz * factor;
-    }
-
-    // ---- Pooled Callouts ----
-
-    private void BeginCallouts()
-    {
-        activeCallouts = 0;
-        if (calloutRoot != null) AvBind.Active(calloutRoot, true);
-    }
-
-    private void EndCallouts()
-    {
-        for (int i = activeCallouts; i < MaxCallouts; i++)
-        {
-            CalloutBadge b = callouts[i];
-            if (b != null && b.Active)
-            {
-                b.Active = false;
-                AvBind.Active(b.Root, false);
-            }
-        }
-    }
-
-    private void HideCallouts()
-    {
-        activeCallouts = 0;
-        if (calloutRoot != null) AvBind.Active(calloutRoot, false);
-    }
-
-    private void AddCallout(float lx, float ly, float px, string text, Rgba accent)
-    {
-        if (calloutRoot == null || activeCallouts >= MaxCallouts || string.IsNullOrEmpty(text)) return;
-        CalloutBadge b = callouts[activeCallouts++];
-        if (b == null) return;
-        if (!b.Active)
-        {
-            b.Active = true;
-            AvBind.Active(b.Root, true);
-        }
-        AvText.Set(b.Label, text);
-        float w = Mathf.Clamp(AvText.Width(b.Label) + 14f, 48f, 300f);
-        float h = 18f;
-        b.Root.localScale = new Vector3(px, px, 1f);
-        b.Root.anchoredPosition = new Vector2(lx, ly);
-        b.Root.sizeDelta = new Vector2(w, h);
-        Color col = AvTheme.Unity(accent.WithAlpha(1f));
-        b.Frame.Paint(AvInk.Ground.WithAlpha(0.92f), col);
-        b.Frame.SetLeftBar(2f, col);
-        b.Label.color = AvInk.Ink;
-    }
-
-    private bool EnsureLayer(DynamicMap map)
-    {
-        var rootGo = new GameObject("Boscali OPS Map Layer", typeof(RectTransform));
-        mapRoot = (RectTransform)rootGo.transform;
-        Attach(map.mapImage.transform);
-        CanvasGroup group = rootGo.AddComponent<CanvasGroup>();
-        group.blocksRaycasts = false;
-        group.interactable = false;
-        host = MapOverlayHost.Create(mapRoot, "OpsCanvas", interactive: false, vectorCapacity: 4096);
-        if (host == null) return false;
-
-        calloutRoot = AvLay.Child(mapRoot, "OpsCallouts");
-        AvLay.Fill(calloutRoot);
-        for (int i = 0; i < MaxCallouts; i++)
-        {
-            RectTransform rt = AvLay.Child(calloutRoot, "OpsCallout" + i.ToString(CultureInfo.InvariantCulture));
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0f, 0.5f);
-            AvFrame frame = AvFrame.Add(rt, "Frame", default);
-            frame.TacticalCut = 0f;
-            frame.Radius = 0f;
-            frame.Stroke = 1f;
-            AvLay.Fill(frame.rectTransform);
-            TMP_Text label = AvText.Make(rt, "Label", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineLeft, false);
-            label.raycastTarget = false;
-            AvText.Fit(label, false);
-            RectTransform lr = label.rectTransform;
-            lr.anchorMin = Vector2.zero;
-            lr.anchorMax = Vector2.one;
-            lr.offsetMin = new Vector2(7f, 0f);
-            lr.offsetMax = new Vector2(-5f, 0f);
-            AvBind.Active(rt, false);
-            callouts[i] = new CalloutBadge { Root = rt, Frame = frame, Label = label };
-        }
-        return true;
-    }
-
-    private void Attach(Transform mapImage)
-    {
-        mapRoot.SetParent(mapImage, false);
-        mapRoot.anchorMin = mapRoot.anchorMax = mapRoot.pivot = new Vector2(0.5f, 0.5f);
-        mapRoot.sizeDelta = mapRoot.anchoredPosition = Vector2.zero;
-        mapRoot.localScale = Vector3.one;
-        mapRoot.localPosition = Vector3.zero;
     }
 }

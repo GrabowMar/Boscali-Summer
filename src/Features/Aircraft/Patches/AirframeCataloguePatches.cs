@@ -1,12 +1,1071 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using BoscaliSummer.Features.Airframes.Domain;
+using BoscaliSummer.Features.Airframes.Presentation;
+using BoscaliSummer.Features.Airframes.Runtime;
 using HarmonyLib;
 using NuclearOption.Networking;
+using NuclearOption.SavedMission;
 using UnityEngine;
-using BoscaliSummer.Features.Airframes.Runtime;
+using UnityEngine.UI;
 
 namespace BoscaliSummer.Features.Airframes.Patches;
+
+internal static class SharedAirframeHooks
+{
+    internal static void RegisterAll()
+    {
+        AirframeHookRegistry.Clear();
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = SkylarkTemplate.Key,
+            Subsystem = "skylark",
+            DefinitionProvider = () => SkylarkTemplate.Definition,
+            OnAeroPartInitialize = part =>
+            {
+                if (part.parentUnit != null &&
+                    part.parentUnit.TryGetComponent(out SkylarkAerodynamics aero) && aero != null)
+                    aero.Prepare(part);
+            },
+            OnApplyLivery = (_, ac) => !ac.TryGetComponent(out SkylarkDamage _),
+            OnHangarInclude = (hangar, _) => SkylarkHangars.Include(hangar),
+            OnMatchSupply = (hq, _) => SkylarkHangars.MatchSupply(hq),
+            IsSilentElectricDrive = SkylarkDrive.IsSilent,
+            OnControlsFilter = (ac, raw) =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out SkylarkFlightMode fm) && fm != null)
+                    fm.CaptureCommand(raw);
+            },
+            OnPostControlsFilter = ac =>
+            {
+                if (ac.TryGetComponent(out SkylarkFlightMode fm) && fm != null)
+                {
+                    fm.ApplyDroneMix();
+                    fm.HoldAiFans();
+                }
+            },
+            OnToggleAutoHover = (_, ac) =>
+            {
+                if (!ac.TryGetComponent(out SkylarkFlightMode flight) || flight == null) return true;
+                if (SkylarkControl.FansHeld) SkylarkControl.Say("MODE LOCKED: AUTOPILOT");
+                else flight.Toggle();
+                return false;
+            },
+            PreventSelfGearBreak = true,
+            OnSelfGearContact = (gear, _) =>
+            {
+                Collider contact = gear.contactCollider;
+                AircraftModule.Log?.LogInfo("[Skylark] wheel " + gear.name + " kept: its ground line touched its own " + (contact != null ? contact.name : "part"));
+                return false;
+            },
+            OnGunFireCheck = SkylarkCoilsDryPatch.CheckFire,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = MegaplaneTemplate.Key,
+            Subsystem = "megaplane",
+            DefinitionProvider = () => MegaplaneTemplate.Definition,
+            OnHangarInclude = (hangar, _) => MegaplaneHangars.Include(hangar),
+            BypassVanillaFilterInputs = true,
+            OnSelectAiLoadout = (wm, _, airbase, ref Loadout loadout) =>
+            {
+                Loadout preset = MegaplaneStores.AiPreset(wm, airbase);
+                if (preset != null) loadout = preset;
+            },
+            OnStatusInitialize = (display, ac) =>
+            {
+                if (display.statusDisplays == null || ac.partLookup == null) return;
+                bool damaged = false;
+                for (int i = 0; i < display.statusDisplays.Count; i++)
+                {
+                    PartStatusDisplay tile = display.statusDisplays[i];
+                    if (tile == null || tile.partImage == null) continue;
+                    UnitPart part = ac.partLookup.Find(p => p != null && p.name == tile.partImage.name);
+                    if (part == null || (!part.IsDetached() && part.hitPoints >= 100f)) continue;
+                    if (part.IsDetached())
+                    {
+                        tile.DamageUnsubscribe();
+                        tile.displayCondition = 0f;
+                        tile.partImage.color = new Color(.7f, 0f, .25f, 1f);
+                    }
+                    else
+                    {
+                        tile.displayCondition = Mathf.InverseLerp(tile.redStatusThreshold, 100f, part.hitPoints);
+                        tile.partImage.color = new Color(1f, Mathf.Min(1f, tile.displayCondition * 2f), 0f, 1f - tile.displayCondition);
+                    }
+                    damaged = true;
+                }
+                if (damaged) display.DisplayDamage();
+            },
+            OnAssignLoadoutMenu = MegaplanePresets.AttachToLoadoutSelector,
+            OnWeaponDropdownChanged = MegaplanePresets.OnWeaponDropdownChanged,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = NightjarTemplate.Key,
+            Subsystem = "nightjar",
+            DefinitionProvider = () => NightjarTemplate.Definition,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, "nightjar",
+                available => Array.Exists(available, d => d != null && d.jsonKey == NightjarTemplate.DonorKey) &&
+                             Array.Exists(available, d => d != null && !string.IsNullOrEmpty(d.jsonKey) &&
+                                                          !d.jsonKey.StartsWith("BS_", StringComparison.Ordinal) &&
+                                                          d.length >= def.length)),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(hq, def, "nightjar", NightjarTemplate.DonorKey, limit: 1),
+            OnStatusInitializePrefix = (display, ac) =>
+            {
+                Image back = display.aircraftBackground;
+                if (back == null || ac.definition == null || ac.definition.mapIcon == null) return;
+                if (display.statusDisplays != null)
+                {
+                    for (int i = 0; i < display.statusDisplays.Count; i++)
+                    {
+                        PartStatusDisplay donor = display.statusDisplays[i];
+                        if (donor != null && donor.partImage != null && donor.partImage != back)
+                            donor.partImage.gameObject.SetActive(false);
+                    }
+                }
+                back.sprite = PartDamageMarks.Schematic(ac.definition.mapIcon);
+                back.type = Image.Type.Simple;
+                back.preserveAspect = true;
+                display.statusDisplays = PartDamageMarks.Build(ac, back, false);
+            },
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Sv78Template.Key,
+            Subsystem = Sv78Template.Subsystem,
+            DefinitionProvider = () => Sv78Template.Definition,
+            OnAeroPartInitialize = Sv78Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Sv78LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Sv78Template.Subsystem,
+                available => Array.Exists(available, d => d != null && string.Equals(d.jsonKey, "UtilityHelo1", StringComparison.Ordinal))),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
+                hq, def, Sv78Template.Subsystem, "UtilityHelo1", Sv78Template.DonorKey),
+            OnControlsFilter = (ac, raw) =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Sv78Propulsion prop) && prop != null)
+                    prop.CaptureCommand(raw);
+            },
+            OnPostControlsFilter = ac =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Sv78Propulsion prop) && prop != null)
+                    prop.ApplyHoverMix();
+            },
+            OnToggleAutoHover = (_, ac) =>
+            {
+                if (!ac.TryGetComponent(out Sv78Propulsion prop) || prop == null) return true;
+                prop.ToggleHoverOrCruise();
+                return false;
+            },
+            OnSelfGearContact = (gear, _) =>
+            {
+                if (gear.attachedPart != null && !gear.attachedPart.IsDetached() &&
+                    gear.gearHinge != null && gear.gearHinge.TryGetComponent(out Sv78GearRig rig) && rig != null)
+                {
+                    rig.IgnoreSelfContact();
+                    return false;
+                }
+                return true;
+            },
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Rh68Template.Key,
+            Subsystem = Rh68Template.Subsystem,
+            DefinitionProvider = () => Rh68Template.Definition,
+            OnAeroPartInitialize = Rh68Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Rh68LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Rh68Template.Subsystem,
+                available => Array.Exists(available, d => d != null && string.Equals(d.jsonKey, Rh68Specs.HangarReferenceKey, StringComparison.Ordinal))),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
+                hq, def, Rh68Template.Subsystem, Rh68Specs.HangarReferenceKey, Rh68Template.DonorKey, Rh68Specs.SupplyLimit),
+            IsSilentElectricDrive = Rh68Propulsion.IsSilent,
+            OnControlsFilter = (ac, raw) =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Rh68Propulsion prop) && prop != null)
+                    prop.CaptureCommand(raw);
+            },
+            OnPostControlsFilter = ac =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Rh68Propulsion prop) && prop != null)
+                    prop.ApplyHoverMix();
+            },
+            OnToggleAutoHover = (_, ac) =>
+            {
+                if (!ac.TryGetComponent(out Rh68Propulsion prop) || prop == null) return true;
+                prop.ToggleHoverOrCruise();
+                return false;
+            },
+            OnSelfGearContact = (gear, _) =>
+            {
+                if (gear.attachedPart != null && !gear.attachedPart.IsDetached() &&
+                    gear.gearHinge != null && gear.gearHinge.TryGetComponent(out Rh68GearRig rig) && rig != null)
+                {
+                    rig.IgnoreSelfContact();
+                    return false;
+                }
+                return true;
+            },
+            OnGunFireCheck = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Rh68Damage dmg) && dmg != null && dmg.NoseLost)
+                    return false;
+                if (ac.TryGetComponent(out Rh68WeaponBays bays) && bays != null)
+                {
+                    bays.NotifyZoneFired(0);
+                    if (ac.LocalSim && !bays.ChinGunReadyToFire)
+                    {
+                        bays.ReportFireBlocked(0);
+                        return false;
+                    }
+                }
+                return true;
+            },
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Kr37Domain.JsonKey,
+            Subsystem = Kr37Template.Subsystem,
+            DefinitionProvider = () => Kr37Template.Definition,
+            OnAeroPartInitialize = Kr37Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Kr37LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Kr37Template.Subsystem,
+                available => Array.Exists(available, d => d != null && Kr37Domain.IsHangarHostKey(d.jsonKey))),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
+                hq, def, Kr37Template.Subsystem, Kr37Domain.IfritKey),
+            OnControlsFilter = (ac, raw) =>
+            {
+                if (Kr37Net.Active.Count > 0 && ac.TryGetComponent(out Kr37Propulsion prop) && prop != null)
+                    prop.CaptureCommand(raw);
+            },
+            OnToggleAutoHover = (cf, ac) =>
+            {
+                if ((cf.HasAutoHover() && !ac.IsLanded()) || !ac.TryGetComponent(out Kr37Propulsion prop) || prop == null)
+                    return true;
+                prop.ToggleVectoring();
+                return false;
+            },
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+            SubscribeChildDamageReporters = true,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Hx42Domain.JsonKey,
+            Subsystem = Hx42Template.Subsystem,
+            DefinitionProvider = () => Hx42Template.Definition,
+            OnAeroPartInitialize = Hx42Template.PrepareAeroPart,
+            OnWeaponsSpawned = ac =>
+            {
+                if (ac.TryGetComponent(out Hx42WeaponState weapons) && weapons != null)
+                    weapons.OnWeaponsSpawned();
+            },
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Hx42LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Hx42Template.Subsystem,
+                available =>
+                {
+                    if (!Array.Exists(available, d => d != null && Hx42Domain.IsHangarHostKey(d.jsonKey))) return false;
+                    float maxHostLen = 0f;
+                    for (int i = 0; i < available.Length; i++)
+                    {
+                        AircraftDefinition d = available[i];
+                        if (d == null || d == def) continue;
+                        if (!string.IsNullOrEmpty(d.jsonKey) && d.jsonKey.StartsWith("BS_", StringComparison.Ordinal)) continue;
+                        if (d.length > maxHostLen) maxHostLen = d.length;
+                    }
+                    return Hx42Domain.FitsHangarLength(maxHostLen);
+                }),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
+                hq, def, Hx42Template.Subsystem, Hx42Domain.DonorKey, limit: Hx42Domain.SupplyLimit),
+            OnStatusInitializePrefix = (display, ac) =>
+            {
+                if (display.statusDisplays == null) return;
+                AeroPart rootPart = ac.GetComponent<AeroPart>();
+                if (rootPart == null) return;
+                string liveRootName = rootPart.gameObject.name;
+                for (int i = 0; i < display.statusDisplays.Count; i++)
+                {
+                    PartStatusDisplay disp = display.statusDisplays[i];
+                    if (disp == null || disp.partImage == null) continue;
+                    string tileName = disp.partImage.gameObject.name;
+                    if (tileName == Hx42Domain.JsonKey || tileName == Hx42Domain.JsonKey + "(Clone)")
+                    {
+                        disp.partImage.gameObject.name = liveRootName;
+                        break;
+                    }
+                }
+            },
+            SubscribeChildDamageReporters = true,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Cb43Domain.JsonKey,
+            Subsystem = Cb43Domain.Subsystem,
+            DefinitionProvider = () => Cb43Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Cb43LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Cb43Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && Cb43Domain.IsLargeHangarHostKey(d.jsonKey))),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
+                hq, def, Cb43Domain.Subsystem, Cb43Domain.DonorKey),
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Vx77Domain.JsonKey,
+            Subsystem = Vx77Domain.Subsystem,
+            DefinitionProvider = () => Vx77Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Vx77LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Vx77Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && Vx77Domain.IsHangarHostKey(d.jsonKey))),
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnGunFireCheck = (gun, ac) =>
+            {
+                if (gun.info != Vx77Weapons.RailInfo || !ac.LocalSim) return true;
+                return !ac.TryGetComponent(out Vx77Systems systems) || systems == null || systems.GunOut;
+            },
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Ch56Domain.JsonKey,
+            Subsystem = Ch56Domain.Subsystem,
+            DefinitionProvider = () => Ch56Template.Definition,
+            OnAeroPartInitialize = Ch56Template.PrepareAeroPart,
+            OnWeaponsSpawned = ac =>
+            {
+                if (ac.TryGetComponent(out Ch56PodController pods) && pods != null)
+                    pods.RefreshFromWeapons();
+            },
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Ch56LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Ch56Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && string.Equals(d.jsonKey, Ch56Domain.DonorKey, StringComparison.Ordinal))),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
+                hq, def, Ch56Domain.Subsystem, Ch56Domain.DonorKey),
+            OnSelectAiLoadout = (wm, _, _, ref Loadout loadout) => SanitizeCh56AiLoadout(wm, loadout),
+            OnAssignLoadoutMenu = Ch56HangarPodStrip.AttachToLoadoutSelector,
+            OnWeaponDropdownChanged = Ch56HangarPodStrip.OnWeaponDropdownChanged,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = Fs76Domain.JsonKey,
+            Subsystem = Fs76Domain.Subsystem,
+            DefinitionProvider = () => Fs76Template.Definition,
+            OnApplyLivery = (part, ac) =>
+            {
+                if (!Fs76Visuals.Owns(part)) return true;
+                Fs76Visuals.PaintPart(part, ac.NetworkLiveryKey);
+                return false;
+            },
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Fs76Domain.Subsystem,
+                available => !(hangar.attachedUnit is Ship) &&
+                             Array.Exists(available, d => d != null && d.jsonKey == Fs76Domain.DonorKey)),
+            OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
+                hq, def, Fs76Domain.Subsystem, Fs76Domain.DonorKey),
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
+            JsonKey = PalagliderDomain.JsonKey,
+            Subsystem = PalagliderDomain.Subsystem,
+            DefinitionProvider = () => PalagliderTemplate.Definition,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, PalagliderDomain.Subsystem,
+                available => Array.Exists(available, d => d != null && d.jsonKey == PalagliderDomain.DonorKey)),
+            BypassVanillaFilterInputs = true,
+        });
+    }
+
+    private static void BuildSilhouetteDamageMarks(StatusDisplay display, Aircraft aircraft)
+    {
+        if (display.statusDisplays == null || display.statusDisplays.Count != 0) return;
+        display.statusDisplays = PartDamageMarks.Build(aircraft, display.aircraftBackground, Sv78Template.Is(aircraft));
+    }
+
+    private static void SelectStandardPresetWithoutCargo(
+        WeaponManager manager,
+        Aircraft aircraft,
+        Airbase airbase,
+        ref Loadout loadout)
+    {
+        if (aircraft.definition == null || aircraft.definition.aircraftParameters == null) return;
+        StandardLoadout preset = aircraft.definition.aircraftParameters.GetRandomStandardLoadout(aircraft.definition, aircraft.NetworkHQ);
+        if (preset == null)
+        {
+            StationFitGate.DropBlocked(manager.hardpointSets, loadout, stockToo: true);
+            return;
+        }
+        loadout = preset.loadout.Clone();
+        for (int i = 0; i < loadout.mounts.Count; i++)
+            if (loadout.mounts[i].MountType == MountType.Cargo) loadout.mounts[i] = Loadout.Mount.Empty;
+    }
+
+    internal static void SanitizeCh56AiLoadout(WeaponManager manager, Loadout loadout)
+    {
+        if (manager == null || loadout == null || loadout.mounts == null ||
+            manager.hardpointSets == null || manager.hardpointSets.Length != Ch56Domain.HardpointSetCount ||
+            !Ch56PodRules.IsCh56HardpointSetName(manager.hardpointSets[0].name))
+            return;
+
+        var keys = new string[Ch56Domain.HardpointSetCount];
+        for (int i = 0; i < Ch56Domain.HardpointSetCount && i < loadout.mounts.Count; i++)
+        {
+            WeaponMount m = loadout.mounts[i].WeaponMount;
+            keys[i] = m != null ? m.jsonKey : null;
+        }
+        List<int> invalid = Ch56PodRules.FindInvalidSlots(keys);
+        for (int i = 0; i < invalid.Count; i++)
+        {
+            int slot = invalid[i];
+            if (slot >= 0 && slot < loadout.mounts.Count)
+                loadout.mounts[slot] = Loadout.Mount.Empty;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeAeroInitializePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.AeroPartOnInitialize;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(AeroPart __instance)
+    {
+        try
+        {
+            if (__instance != null &&
+                AirframeHookRegistry.TryGet(__instance.parentUnit, out _, out AirframeHookSpec spec) &&
+                spec.OnAeroPartInitialize != null)
+            {
+                spec.OnAeroPartInitialize(__instance);
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeAeroInitializePatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeComplexPhysicsPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftSetComplexPhysics;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(Aircraft __instance)
+    {
+        try
+        {
+            if (__instance == null || !AirframeHookRegistry.TryGet(__instance, out AirframeHookSpec spec, checkSubsystem: false))
+                return;
+            if (__instance.TryGetComponent(out AirframeInternalCollisionFilter filter) && filter != null)
+                filter.IgnoreInternalContacts();
+            spec.OnComplexPhysics?.Invoke(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeComplexPhysicsPatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeSpawnWeaponsPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerSpawnWeapons;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(Aircraft ___aircraft)
+    {
+        try
+        {
+            if (___aircraft == null || !AirframeHookRegistry.TryGet(___aircraft, out AirframeHookSpec spec, checkSubsystem: false))
+                return;
+            if (___aircraft.TryGetComponent(out AirframeInternalCollisionFilter filter) && filter != null)
+                filter.IgnoreInternalContacts();
+            spec.OnWeaponsSpawned?.Invoke(___aircraft);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeSpawnWeaponsPatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeControlsFilterPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlsFilterFilter;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.ControlsFilterAircraft?.FieldType == typeof(Aircraft);
+
+    [HarmonyPrefix]
+    private static void Prefix(Aircraft ___aircraft, Vector3 __1, out AirframeHookSpec __state)
+    {
+        __state = null;
+        try
+        {
+            if (___aircraft != null && AirframeHookRegistry.TryGet(___aircraft, out AirframeHookSpec spec))
+            {
+                __state = spec;
+                spec.OnControlsFilter?.Invoke(___aircraft, __1);
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeControlsFilterPatch) + ".Prefix", e);
+        }
+    }
+
+    [HarmonyPostfix]
+    private static void Postfix(Aircraft ___aircraft, AirframeHookSpec __state)
+    {
+        if (__state == null || __state.OnPostControlsFilter == null || ___aircraft == null) return;
+        try
+        {
+            __state.OnPostControlsFilter(___aircraft);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeControlsFilterPatch) + ".Postfix", e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeModeButtonPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.ControlsFilterToggleAutoHover;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.ControlsFilterAircraft?.FieldType == typeof(Aircraft);
+
+    [HarmonyPrefix]
+    private static bool Prefix(ControlsFilter __instance, Aircraft ___aircraft)
+    {
+        try
+        {
+            if (___aircraft != null &&
+                GameManager.IsLocalAircraft(___aircraft) &&
+                !___aircraft.IsAutoHoverEnabled() &&
+                AirframeHookRegistry.TryGet(___aircraft, out AirframeHookSpec spec) &&
+                spec.OnToggleAutoHover != null)
+            {
+                return spec.OnToggleAutoHover(__instance, ___aircraft);
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeModeButtonPatch), e);
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeGearBreakPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.LandingGearBreakWheel;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static bool Prefix(LandingGear __instance)
+    {
+        try
+        {
+            Aircraft ac = __instance != null ? __instance.aircraft : null;
+            if (ac == null || !AirframeHookRegistry.TryGet(ac, out AirframeHookSpec spec)) return true;
+            if (!spec.PreventSelfGearBreak && spec.OnSelfGearContact == null) return true;
+            if (!AirframeHookRegistry.IsSelfGearContact(__instance, ac)) return true;
+            return spec.OnSelfGearContact != null ? spec.OnSelfGearContact(__instance, ac) : false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeGearBreakPatch), e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeSilentRunningPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitHasIRSignature;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(Unit __instance, ref bool __result)
+    {
+        if (!__result || __instance == null) return;
+        try
+        {
+            if (AirframeHookRegistry.TryGet(__instance, out Aircraft ac, out AirframeHookSpec spec) &&
+                AirframeHookRegistry.CheckSilentRunning(ac, spec))
+            {
+                __result = false;
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeSilentRunningPatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeElectricFuelPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.AircraftUseFuel;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    [HarmonyAfter("com.marci.boscalisummer.module.mission")]
+    private static bool Prefix(Aircraft __instance, float fuelDrawn, ref bool __result)
+    {
+        if (__instance == null) return true;
+        try
+        {
+            if (!AirframeHookRegistry.TryGet(__instance, out AirframeHookSpec spec) ||
+                !AirframeHookRegistry.CheckConsumeElectricFuel(__instance, fuelDrawn, spec))
+            {
+                return true;
+            }
+            __result = true;
+            return false;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeElectricFuelPatch), e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeStatusInitializePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.StatusDisplayInitialize;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(StatusDisplay __instance, Aircraft aircraft)
+    {
+        try
+        {
+            if (__instance != null && aircraft != null &&
+                AirframeHookRegistry.TryGet(aircraft, out AirframeHookSpec spec, checkSubsystem: false) &&
+                spec.OnStatusInitializePrefix != null)
+            {
+                spec.OnStatusInitializePrefix(__instance, aircraft);
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeStatusInitializePatch) + ".Prefix", e);
+        }
+    }
+
+    [HarmonyPostfix]
+    private static void Postfix(StatusDisplay __instance, Aircraft aircraft)
+    {
+        try
+        {
+            if (__instance == null || aircraft == null ||
+                !AirframeHookRegistry.TryGet(aircraft, out AirframeHookSpec spec, checkSubsystem: false))
+                return;
+            if (spec.SubscribeChildDamageReporters)
+                AirframeHookRegistry.SubscribeChildDamageReporters(__instance, aircraft);
+            spec.OnStatusInitialize?.Invoke(__instance, aircraft);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeStatusInitializePatch) + ".Postfix", e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeAiLoadoutPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponManagerSelectAiAircraftWeapons;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(WeaponManager __instance, Airbase parentAirbase, ref Loadout __result)
+    {
+        try
+        {
+            if (__result != null && __result.mounts != null)
+            {
+                for (int i = 0; i < __result.mounts.Count; i++)
+                {
+                    WeaponMount pick = __result.mounts[i].WeaponMount;
+                    if (pick != null && pick.jsonKey == NightjarBooster.Key)
+                        __result.mounts[i] = Loadout.Mount.Empty;
+                }
+            }
+            if (__instance == null) return;
+            if (AirframeHookRegistry.TryGet(__instance.aircraft, out AirframeHookSpec spec) && spec.OnSelectAiLoadout != null)
+            {
+                spec.OnSelectAiLoadout(__instance, __instance.aircraft, parentAirbase, ref __result);
+            }
+            else if (__instance.aircraft == null && MissionProfile.AllowsModule(Ch56Domain.Subsystem))
+            {
+                SharedAirframeHooks.SanitizeCh56AiLoadout(__instance, __result);
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeAiLoadoutPatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeGunFirePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.GunFire;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    [HarmonyAfter("com.marci.boscalisummer.module.support")]
+    private static bool Prefix(Gun __instance, bool __runOriginal)
+    {
+        if (!__runOriginal) return false;
+        try
+        {
+            if (__instance != null &&
+                __instance.attachedUnit is Aircraft ac &&
+                AirframeHookRegistry.TryGet(ac, out AirframeHookSpec spec) &&
+                spec.OnGunFireCheck != null)
+            {
+                return spec.OnGunFireCheck(__instance, ac);
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeGunFirePatch), e);
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(Aircraft), nameof(Aircraft.FilterInputs))]
+internal static class SharedAirframeFilterInputsPatch
+{
+    [HarmonyPrefix]
+    private static bool Prefix(Aircraft __instance)
+    {
+        try
+        {
+            return !AirframeHookRegistry.TryGet(__instance, out AirframeHookSpec spec, checkSubsystem: false) ||
+                   !spec.BypassVanillaFilterInputs;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeFilterInputsPatch), e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeLoadoutMenuPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.LoadoutSelectorAssignAircraft;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(
+        LoadoutSelector __instance,
+        Aircraft ___aircraft,
+        Transform ___backgroundTransform,
+        List<WeaponSelector> ___weaponSelectors)
+    {
+        try
+        {
+            IReadOnlyList<AirframeHookSpec> specs = AirframeHookRegistry.Specs;
+            for (int i = 0; i < specs.Count; i++)
+                specs[i].OnAssignLoadoutMenu?.Invoke(__instance, ___aircraft, ___backgroundTransform, ___weaponSelectors);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeLoadoutMenuPatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeLoadoutDropdownPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.WeaponSelectorDropdownChanged;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(WeaponSelector __instance, Aircraft ___aircraft)
+    {
+        try
+        {
+            if (AirframeHookRegistry.TryGet(___aircraft, out AirframeHookSpec spec, checkSubsystem: false) &&
+                spec.OnWeaponDropdownChanged != null)
+            {
+                spec.OnWeaponDropdownChanged(__instance, ___aircraft);
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeLoadoutDropdownPatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeTurbojetFixedUpdatePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.TurbojetFixedUpdate;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(Turbojet __instance)
+    {
+        try
+        {
+            if (__instance != null && Hx42Propulsion.Jets.TryGetValue(__instance, out Hx42Propulsion prop) && prop != null)
+                prop.OnTurbojetFixedUpdate(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeTurbojetFixedUpdatePatch) + ".Prefix", e);
+        }
+    }
+
+    [HarmonyPostfix]
+    private static void Postfix(Turbojet __instance)
+    {
+        try
+        {
+            if (__instance != null)
+                Kr37Propulsion.EnforceHoverAfterburnerLockout(__instance);
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeTurbojetFixedUpdatePatch) + ".Postfix", e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeLiveryPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitPartSetLivery;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static bool Prefix(UnitPart __instance)
+    {
+        try
+        {
+            if (__instance != null &&
+                AirframeHookRegistry.TryGet(__instance.parentUnit, out Aircraft ac, out AirframeHookSpec spec, checkSubsystem: false) &&
+                spec.OnApplyLivery != null)
+            {
+                return spec.OnApplyLivery(__instance, ac);
+            }
+            return true;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeLiveryPatch), e);
+            return true;
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeStatusReportPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.UiRefs.StatusDisplayOnReportDamage;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    private static void Postfix(StatusDisplay __instance)
+    {
+        try
+        {
+            if (__instance == null || !AirframeHookRegistry.TryGet(__instance.aircraft, out AirframeHookSpec spec, checkSubsystem: false))
+                return;
+            if (spec.RefreshDamageOnReport ||
+                ((spec.JsonKey == Hx42Domain.JsonKey || spec.JsonKey == Ch56Domain.JsonKey) &&
+                 __instance.statusDisplays != null && __instance.statusDisplays.Count == 0))
+            {
+                __instance.DisplayDamage();
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeStatusReportPatch), e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeNozzleGaugePatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.NozzleGaugeInitialize;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(NozzleGauge __instance, Aircraft aircraft, ref string ___sourceName, ref float ___inputRange)
+    {
+        try
+        {
+            if (__instance == null || aircraft == null || aircraft.definition == null) return;
+            string key = aircraft.definition.jsonKey;
+            if (key == SkylarkTemplate.Key)
+            {
+                if (!MissionProfile.AllowsModule("skylark")) return;
+                ___sourceName = SkylarkTemplate.Key;
+                ___inputRange = -90f;
+                if (__instance.TryGetComponent(out SkylarkTacticalVector sv) && sv != null) sv.Bind(aircraft);
+            }
+            else if (key == Sv78Template.Key)
+            {
+                ___sourceName = Sv78Template.Key;
+                ___inputRange = -90f;
+                if (__instance.TryGetComponent(out Sv78TacticalVector tv) && tv != null) tv.Bind(aircraft);
+            }
+            else if (key == Rh68Template.Key)
+            {
+                ___sourceName = aircraft.gameObject.name;
+                ___inputRange = -90f;
+                if (__instance.TryGetComponent(out Rh68TacticalVector rv) && rv != null) rv.Bind(aircraft);
+            }
+            else if (key == Kr37Domain.JsonKey)
+            {
+                ___sourceName = aircraft.gameObject.name;
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeNozzleGaugePatch) + ".Prefix", e);
+        }
+    }
+
+    [HarmonyPostfix]
+    private static void Postfix(NozzleGauge __instance, Aircraft aircraft)
+    {
+        try
+        {
+            if (__instance == null || aircraft == null || aircraft.definition == null || aircraft.definition.jsonKey != Rh68Template.Key)
+                return;
+            if (aircraft.TryGetComponent(out Rh68Propulsion prop) && prop != null)
+                __instance.system = prop;
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeNozzleGaugePatch) + ".Postfix", e);
+        }
+    }
+}
+
+[HarmonyPatch]
+internal static class SharedAirframeNozzleCaptionPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.AircraftRefs.NozzleGaugeRefresh;
+    private static bool Prepare() => TargetMethod() != null && GameRefs.AircraftRefs.NozzleGaugeSourceName?.FieldType == typeof(string);
+
+    [HarmonyPostfix]
+    private static void Postfix(NozzleGauge __instance, string ___sourceName)
+    {
+        try
+        {
+            if (__instance == null || string.IsNullOrEmpty(___sourceName)) return;
+            if (___sourceName == SkylarkTemplate.Key)
+            {
+                if (MissionProfile.AllowsModule("skylark") && __instance.TryGetComponent(out SkylarkTacticalVector sv) && sv != null)
+                    sv.RefreshCaption();
+            }
+            else if (___sourceName == Sv78Template.Key)
+            {
+                if (__instance.TryGetComponent(out Sv78TacticalVector tv) && tv != null)
+                    tv.RefreshCaption();
+            }
+            else if (___sourceName.StartsWith(Rh68Template.Key, StringComparison.Ordinal))
+            {
+                if (__instance.TryGetComponent(out Rh68TacticalVector rv) && rv != null)
+                    rv.RefreshCaption();
+            }
+        }
+        catch (Exception e)
+        {
+            PatchGuard.Report(nameof(SharedAirframeNozzleCaptionPatch), e);
+        }
+    }
+}
 
 [HarmonyPatch(typeof(Encyclopedia), "AfterLoad", new Type[] { })]
 internal static class AirframesEncyclopediaPatch
@@ -130,18 +1189,7 @@ internal static class AirframesHangarAvailabilityPatch
             // The mod's own aircraft do not fit this ship's lift (kit docs/design/clause-nine, 4.2).
             if (__instance != null && __instance.attachedUnit != null && __instance.attachedUnit.definition != null &&
                 __instance.attachedUnit.definition.jsonKey == "BS_ClauseNine") return;
-            SkylarkHangars.Include(__instance);
-            MegaplaneHangars.Include(__instance);
-            NightjarTemplate.IncludeInHangar(__instance);
-            Sv78Hangars.Include(__instance);
-            Rh68Hangars.Include(__instance);
-            Kr37Hangars.Include(__instance);
-            Hx42Hangars.Include(__instance);
-            Cb43Hangars.Include(__instance);
-            Vx77Hangars.Include(__instance);
-            Ch56Hangars.Include(__instance);
-            Fs76Hangars.Include(__instance);
-            PalagliderTemplate.IncludeInHangar(__instance);
+            AirframeHookRegistry.IncludeAllInHangar(__instance);
         }
         catch (Exception e)
         {
@@ -164,15 +1212,7 @@ internal static class AirframesSupplyPatch
         try
         {
             if (!GameAccess.IsServer()) return;
-            SkylarkHangars.MatchSupply(__instance);
-            NightjarTemplate.MatchSupply(__instance);
-            Sv78Hangars.MatchSupply(__instance);
-            Rh68Hangars.MatchSupply(__instance);
-            Kr37Hangars.MatchSupply(__instance);
-            Hx42Hangars.MatchSupply(__instance);
-            Cb43Hangars.MatchSupply(__instance);
-            Ch56Hangars.MatchSupply(__instance);
-            Fs76Hangars.MatchSupply(__instance);
+            AirframeHookRegistry.MatchAllSupply(__instance);
         }
         catch (Exception e)
         {

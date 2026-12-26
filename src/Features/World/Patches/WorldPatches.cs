@@ -143,21 +143,6 @@ internal static class ClauseNineSpawnPatch
     }
 }
 
-// An AI pilot of a plane taxis off to look for a runway: from a platform's deck that ends in the sea. Helicopters and players lift off.
-[HarmonyPatch(typeof(Hangar), nameof(Hangar.TrySpawnAircraft))]
-internal static class SeaFacilityLaunchPatch
-{
-    private static bool Prefix(Hangar __instance, Player player, AircraftDefinition definition)
-    {
-        try
-        {
-            return player != null || __instance.attachedUnit is not Ship { definition: ShipDefinition { shipType: SeaFacility.PlatformType } } ||
-                definition.unitPrefab.GetComponent<Aircraft>().pilots[0].pilotType is Pilot.PilotType.Helo or Pilot.PilotType.Tiltwing;
-        }
-        catch (Exception e) { PatchGuard.Report("SeaStructures.Launch", e); return true; }
-    }
-}
-
 [HarmonyPatch(typeof(InfoPanel_Faction), "SetupList")]
 internal static class SeaFacilityCategoryPatch
 {
@@ -247,7 +232,7 @@ internal static class SkyReflectionPatch
     private static int seen, since, lit;
 
     private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => instructions.MethodReplacer(
-        AccessTools.Method(typeof(ReflectionProbe), nameof(ReflectionProbe.RenderProbe), Type.EmptyTypes), AccessTools.Method(typeof(SkyReflectionPatch), nameof(Render)));
+        GameRefs.NativeCore.ReflectionProbeRenderProbe, AccessTools.Method(typeof(SkyReflectionPatch), nameof(Render)));
 
     private static int Render(ReflectionProbe probe)
     {

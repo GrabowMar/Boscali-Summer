@@ -117,8 +117,12 @@ internal static partial class MenuGame
         }
     }
 
-    private static T ActiveService<T>() where T : MonoBehaviour =>
-        ModuleServices.TryGet(out T service) && service != null && service.isActiveAndEnabled ? service : null;
+    private static T ActiveService<T>() where T : class
+    {
+        if (!ModuleServices.TryGet(out T service) || service == null) return null;
+        if (service is MonoBehaviour mb) return mb != null && mb.isActiveAndEnabled ? service : null;
+        return service;
+    }
 
     private static void ReadWeapons(MenuWorld w)
     {
@@ -332,17 +336,18 @@ internal static partial class MenuGame
     private static void ToggleLaser(Aircraft a)
     {
         LaserDesignator ld = a != null ? a.GetLaserDesignator() : null;
-        if (ld == null || GameRefs.AircraftRefs.LaserDesignatorMaxTargets == null) return;
+        var maxTargetsRef = GameRefs.AircraftRefs.LaserDesignatorMaxTargetsRef;
+        if (ld == null || maxTargetsRef == null) return;
         int cur = ld.GetMaxTargets();
         if (cur > 0)
         {
             laserOwner = ld;
             laserSavedMax = cur;
-            GameRefs.AircraftRefs.LaserDesignatorMaxTargets.SetValue(ld, 0);
+            maxTargetsRef(ld) = 0;
         }
         else
         {
-            GameRefs.AircraftRefs.LaserDesignatorMaxTargets.SetValue(ld, Math.Max(1, laserOwner == ld ? laserSavedMax : 1));
+            maxTargetsRef(ld) = Math.Max(1, laserOwner == ld ? laserSavedMax : 1);
         }
         LaserSwitchNet.Report(a, cur <= 0);
     }

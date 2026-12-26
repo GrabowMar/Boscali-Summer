@@ -771,15 +771,16 @@ internal sealed class GroundKolos : GroundTemplate
 
     private static void EnsureLocalScanner(TargetDetector detector, Transform cloneRoot, string fallbackName)
     {
-        Transform scanner = GameRefs.GroundRefs.DetectorScanner != null
-            ? GameRefs.GroundRefs.DetectorScanner.GetValue(detector) as Transform
+        Transform scanner = GameRefs.GroundRefs.DetectorScannerRef != null
+            ? GameRefs.GroundRefs.DetectorScannerRef(detector)
             : null;
         if (scanner != null && scanner.IsChildOf(cloneRoot)) return;
 
         var local = new GameObject(fallbackName) { layer = cloneRoot.gameObject.layer };
         local.transform.SetParent(cloneRoot, false);
         local.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        GameRefs.GroundRefs.DetectorScanner?.SetValue(detector, local.transform);
+        if (GameRefs.GroundRefs.DetectorScannerRef != null)
+            GameRefs.GroundRefs.DetectorScannerRef(detector) = local.transform;
     }
 
     private static void RefreshGlobalParticles(GameObject prefab)

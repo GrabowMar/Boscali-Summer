@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cysharp.Threading.Tasks;
@@ -8,6 +7,7 @@ using HarmonyLib;
 using NuclearOption.BuildScripts;
 using NuclearOption.Effects;
 using NuclearOption.MissionEditorScripts;
+using NuclearOption.Networking;
 using NuclearOption.SavedMission;
 using NuclearOption.SceneLoading;
 using UnityEngine;
@@ -36,30 +36,39 @@ internal static class MapLoaderListPatch
 }
 
 [HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
-internal static class MapGridPatch
+internal static class MapGroundPatch
 {
+    // Rebuilds BattlefieldGrid when map size changes and spawns our map's airbases/towns before map settings apply.
     private static void Prefix(LevelInfo __instance, MapSettings mapSettings)
     {
         try
         {
-            float had = BattlefieldGrid.mapSize, want = mapSettings.MapSize.x;
-            if (Mathf.Abs(had - want) < 1f || want <= 0f || __instance.hashGridSize <= 0f) return;
-            int units = BattlefieldGrid.gridLookup?.Sum(q => q.units.Count) ?? -1;
-            int obstacles = BattlefieldGrid.gridLookup?.Sum(q => q.obstacles.Count) ?? -1;
-            BattlefieldGrid.GenerateGrid(want, __instance.hashGridSize);
-            MapCatalog.Log?.LogInfo("[Maps] Battlefield grid rebuilt for " + want + " m (it was " + had + " m, cells of " + __instance.hashGridSize +
-                " m; it held " + units + " units and " + obstacles + " obstacles).");
+            if (__instance != null && mapSettings != null)
+            {
+                float had = BattlefieldGrid.mapSize, want = mapSettings.MapSize.x;
+                if (Mathf.Abs(had - want) >= 1f && want > 0f && __instance.hashGridSize > 0f)
+                {
+                    int units = -1, obstacles = -1;
+                    var grid = BattlefieldGrid.gridLookup;
+                    if (grid != null)
+                    {
+                        units = 0;
+                        obstacles = 0;
+                        foreach (var cell in grid)
+                        {
+                            if (cell == null) continue;
+                            if (cell.units != null) units += cell.units.Count;
+                            if (cell.obstacles != null) obstacles += cell.obstacles.Count;
+                        }
+                    }
+                    BattlefieldGrid.GenerateGrid(want, __instance.hashGridSize);
+                    MapCatalog.Log?.LogInfo("[Maps] Battlefield grid rebuilt for " + want + " m (it was " + had + " m, cells of " + __instance.hashGridSize +
+                        " m; it held " + units + " units and " + obstacles + " obstacles).");
+                }
+            }
         }
         catch (Exception e) { PatchGuard.Report("Maps.Grid", e); }
-    }
-}
 
-[HarmonyPatch(typeof(LevelInfo), nameof(LevelInfo.ApplyMapSettings))]
-internal static class MapGroundPatch
-{
-    // Our map's airbases and towns go on the network before the map settings apply, as game 0.34's MapSettingsManager did.
-    private static void Prefix(MapSettings mapSettings)
-    {
         try
         {
             if (mapSettings != null && mapSettings.TryGetComponent(out MapNetworkObjects network)) network.Spawn();
@@ -96,18 +105,20 @@ internal static class NewMissionTilesPatch
             MapLoader loader = MapLoader.i;  // game 0.35 dropped the menu's mapLoader field
             NewMissionMapButton[] buttons = ___mapButtons;
             MapCatalog.EnsureListed(loader);
-            if (loader == null || buttons == null || buttons.Length == 0) return;
+            if (loader == null || buttons == null || buttons.Length == 0 || loader.Maps == null || buttons.Length >= loader.Maps.Length)
+                return;
             NewMissionMapButton source = ___mapButtonPrefab != null ? ___mapButtonPrefab : buttons[0];
             Transform parent = ___mapListParent != null ? ___mapListParent : buttons[0].transform.parent;
-            var tiles = buttons.ToList();
-            for (int i = tiles.Count; i < loader.Maps.Length; i++)
+            var tiles = new NewMissionMapButton[loader.Maps.Length];
+            Array.Copy(buttons, tiles, buttons.Length);
+            for (int i = buttons.Length; i < loader.Maps.Length; i++)
             {
                 NewMissionMapButton tile = UnityEngine.Object.Instantiate(source, parent);
                 tile.name = "MapTile_" + loader.Maps[i].JsonKey.Path;
                 tile.SetMap(loader.Maps[i]);
-                tiles.Add(tile);
+                tiles[i] = tile;
             }
-            ___mapButtons = tiles.ToArray();
+            ___mapButtons = tiles;
         }
         catch (Exception e) { PatchGuard.Report("Maps.NewMissionTiles", e); }
     }
@@ -179,6 +190,7 @@ internal static class MapAirfieldGroundPatch
     private const float CastLength = 40f;
     private const float MinLift = 0.02f;
     private const float MaxLift = 6f;
+    private static readonly RaycastHit[] liftHits = new RaycastHit[16];
 
     private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.HangarOnStartServer;
     private static bool Prepare() => TargetMethod() != null;
@@ -212,8 +224,19 @@ internal static class MapAirfieldGroundPatch
         if (spawn == null || spawn == root || spawn.parent == null || spawn.name == GroundName) return 0f;
         Vector3 at = spawn.position;
         float ground = float.NegativeInfinity;
-        foreach (RaycastHit hit in Physics.RaycastAll(at + Vector3.up * CastAbove, Vector3.down, CastLength, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
-            if (!hit.collider.transform.IsChildOf(root) && hit.point.y > ground) ground = hit.point.y;
+        int hitCount = Physics.RaycastNonAlloc(
+            at + Vector3.up * CastAbove,
+            Vector3.down,
+            liftHits,
+            CastLength,
+            PhysicsLayers.StaticsMask,
+            QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hitCount; i++)
+        {
+            RaycastHit hit = liftHits[i];
+            if (hit.collider != null && !hit.collider.transform.IsChildOf(root) && hit.point.y > ground)
+                ground = hit.point.y;
+        }
         float lift = ground - at.y;
         if (lift <= MinLift || lift >= MaxLift) return 0f;
         Transform point = new GameObject(GroundName).transform;
@@ -341,15 +364,30 @@ internal static class LandingSpotTakenPatch
     }
 }
 
-// And no new one appears on a pad with somebody on it or right above it: the next hangar gets the order.
+// And no new one appears on a pad with somebody on it or right above it (nor an AI fixed-wing plane on a sea platform): the next hangar gets the order.
 [HarmonyPatch(typeof(Hangar), nameof(Hangar.TrySpawnAircraft))]
 internal static class LandingPadSpawnPatch
 {
     // After PlayerSpawnPriorityPatch, which clears an AI helicopter away for a player.
     [HarmonyPriority(Priority.Last)]
-    private static bool Prefix(Hangar __instance)
+    private static bool Prefix(Hangar __instance, Player player, AircraftDefinition definition)
     {
-        if (__instance.parentAirbase == null) return true;
+        try
+        {
+            if (__instance == null) return true;
+            if (player == null && __instance.attachedUnit is Ship { definition: ShipDefinition { shipType: SeaFacility.PlatformType } })
+            {
+                Aircraft prefab = definition != null && definition.unitPrefab != null
+                    ? definition.unitPrefab.GetComponent<Aircraft>()
+                    : null;
+                if (prefab == null || prefab.pilots == null || prefab.pilots.Length == 0 ||
+                    prefab.pilots[0].pilotType is not (Pilot.PilotType.Helo or Pilot.PilotType.Tiltwing))
+                    return false;
+            }
+        }
+        catch (Exception e) { PatchGuard.Report("SeaStructures.Launch", e); }
+
+        if (__instance.parentAirbase == null || __instance.spawnTransform == null) return true;
         foreach (Airbase.VerticalLandingPoint spot in __instance.parentAirbase.verticalLandingPoints)
             if (FastMath.InRange(spot.point.position, __instance.spawnTransform.position, 20f) && LandingSpotTakenPatch.Taken(spot, null, 30f)) return false;
         return true;
@@ -463,21 +501,6 @@ internal static class MapScatterLoadPatch
     }
 }
 
-// A map with caves: the computer's helicopters follow the way through them (CaveFlight). Under a roof the game would steer by the mountain's top.
-[HarmonyPatch(typeof(AutopilotHelo), nameof(AutopilotHelo.AutoAim), typeof(GlobalPosition), typeof(float), typeof(Vector3), typeof(Vector3), typeof(bool))]
-internal static class CaveAutoAimPatch
-{
-    private static bool Prefix(AutopilotHelo __instance, ref GlobalPosition toDestination, float altitudeHold)
-    {
-        try { return !CaveFlight.Fly(__instance, ref toDestination, altitudeHold); }
-        catch (Exception e)
-        {
-            PatchGuard.Report("Maps.CaveFlight", e);
-            return true;
-        }
-    }
-}
-
 // Deep in a cave no tree and no grass shows, but for those on the fallen rock under a window. Blasts wait their turn.
 [HarmonyPatch(typeof(DetailRenderer), "LateUpdate")]
 internal static class CaveForestPatch
@@ -488,27 +511,6 @@ internal static class CaveForestPatch
         catch (Exception e)
         {
             PatchGuard.Report("Maps.CaveForest", e);
-            return true;
-        }
-    }
-}
-
-// Within 500 m of its pad a helicopter hovers straight to it: round the corner of a cave that is through rock.
-[HarmonyPatch(typeof(Autopilot), nameof(Autopilot.Hover))]
-internal static class CaveHoverPatch
-{
-    private static bool Prefix(Autopilot __instance, GlobalPosition destination, float altitudeHold)
-    {
-        try
-        {
-            if (__instance is not AutopilotHelo helo || CaveFlight.Routes() == null) return true;
-            Vector3 from = helo.aircraft.transform.position, to = destination.ToLocalPosition() + Vector3.up * 5f;
-            if (new Vector2(to.x - from.x, to.z - from.z).sqrMagnitude < 40f * 40f || !Physics.Linecast(from, to, PhysicsLayers.StaticsMask)) return true;
-            return !CaveFlight.Fly(helo, ref destination, altitudeHold);
-        }
-        catch (Exception e)
-        {
-            PatchGuard.Report("Maps.CaveHover", e);
             return true;
         }
     }

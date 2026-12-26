@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq.Expressions;
 using System.Reflection;
 using BepInEx.Configuration;
 using Cysharp.Threading.Tasks;
@@ -27,14 +28,27 @@ internal static class GameRefs
         public static readonly PropertyInfo ConfigFileOrphanedEntries = typeof(ConfigFile).GetProperty(
             "OrphanedEntries", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
+        public static readonly AccessTools.FieldRef<ConfigFile, Dictionary<ConfigDefinition, string>> ConfigFileOrphanedEntriesRef =
+            Reflect.FieldRef<ConfigFile, Dictionary<ConfigDefinition, string>>("<OrphanedEntries>k__BackingField");
+
         public static readonly FieldInfo ConfigEntryDescription = typeof(ConfigEntryBase).GetField(
             "<Description>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        public static readonly AccessTools.FieldRef<ConfigEntryBase, ConfigDescription> ConfigEntryDescriptionRef =
+            Reflect.FieldRef<ConfigEntryBase, ConfigDescription>(ConfigEntryDescription);
     }
 
     internal static class MirageRefs
     {
         public static readonly FieldInfo NetworkIdentitySceneId = Reflect.Field(typeof(NetworkIdentity), "_sceneId");
+
+        public static readonly AccessTools.FieldRef<NetworkIdentity, ulong> NetworkIdentitySceneIdRef =
+            Reflect.FieldRef<NetworkIdentity, ulong>(NetworkIdentitySceneId);
+
         public static readonly FieldInfo NetworkIdentityHasSpawned = Reflect.Field(typeof(NetworkIdentity), "_hasSpawned");
+
+        public static readonly AccessTools.FieldRef<NetworkIdentity, bool> NetworkIdentityHasSpawnedRef =
+            Reflect.FieldRef<NetworkIdentity, bool>(NetworkIdentityHasSpawned);
 
         public static readonly MethodInfo ClientObjectManagerGetSpawnHandler = Reflect.TryMethod(
             typeof(ClientObjectManager), "GetSpawnHandler", new[] { typeof(int) });
@@ -45,8 +59,20 @@ internal static class GameRefs
         public static readonly FieldInfo CameraDataCachedVolumeStacks = typeof(UniversalAdditionalCameraData).GetField(
             "s_CachedVolumeStacks", BindingFlags.Static | BindingFlags.NonPublic);
 
+        public static readonly AccessTools.FieldRef<List<VolumeStack>> CameraDataCachedVolumeStacksRef =
+            StaticFieldRef<List<VolumeStack>>(CameraDataCachedVolumeStacks);
+
+        public static readonly Func<List<VolumeStack>> ReadCachedVolumeStacks =
+            CompileStaticFieldGetter<List<VolumeStack>>(CameraDataCachedVolumeStacks);
+
         public static readonly FieldInfo VolumeManagerDefaultStack = typeof(VolumeManager).GetField(
             "m_DefaultStack", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        public static readonly AccessTools.FieldRef<VolumeManager, VolumeStack> VolumeManagerDefaultStackRef =
+            Reflect.FieldRef<VolumeManager, VolumeStack>(VolumeManagerDefaultStack);
+
+        public static readonly Func<object, VolumeStack> ReadVolumeManagerDefaultStack =
+            CompileObjectFieldGetter<VolumeStack>(typeof(VolumeManager), VolumeManagerDefaultStack);
 
         public static readonly MethodInfo CameraDataGetOrCreateVolumeStack = Reflect.TryMethod(
             typeof(UniversalAdditionalCameraData), "GetOrCreateVolumeStack");
@@ -54,6 +80,8 @@ internal static class GameRefs
 
     internal static class NativeCore
     {
+        public delegate void UnitSetStationTargetsDelegate(Unit unit, byte station, ReadOnlySpan<PersistentID> targets);
+
         public static readonly MethodInfo MapLoaderLoad = AccessTools.DeclaredMethod(
             typeof(MapLoader), "Load", new[] { typeof(MapKey), typeof(IProgress<float>), typeof(LoadingFade?) });
 
@@ -70,6 +98,15 @@ internal static class GameRefs
         public static readonly MethodInfo UnitGetCaptureStrength = Reflect.TryMethod(
             typeof(Unit), "get_CaptureStrength");
 
+        public static readonly MethodInfo UnitRpcSetStationTargets = Reflect.TryMethod(
+            typeof(Unit), "RpcSetStationTargets");
+
+        public static readonly UnitSetStationTargetsDelegate UnitRpcSetStationTargetsFn =
+            Reflect.OpenDelegate<UnitSetStationTargetsDelegate>(UnitRpcSetStationTargets);
+
+        public static readonly AccessTools.FieldRef<LevelInfo, LevelInfo.SkyAnimData> LevelInfoSkyAnimDataRef =
+            Reflect.FieldRef<LevelInfo, LevelInfo.SkyAnimData>("skyAnimData");
+
         public static readonly Type MissileMotorType = AccessTools.Inner(typeof(Missile), "Motor");
 
         public static readonly MethodInfo MissileMotorBurnout = Reflect.TryMethod(MissileMotorType, "Burnout");
@@ -85,13 +122,18 @@ internal static class GameRefs
 
         public static readonly FieldInfo MissileMotorActivated = Reflect.Field(MissileMotorType, "activated");
 
+        public static readonly AccessTools.FieldRef<object, bool> MissileMotorActivatedRef =
+            Reflect.FieldRef<bool>(MissileMotorType, "activated");
+
         public static readonly FieldInfo MissileMotorDelayTimer = Reflect.Field(MissileMotorType, "delayTimer");
 
-        public static readonly FieldInfo MissileMotorBurnTime = Reflect.Field(MissileMotorType, "burnTime");
-
-        public static readonly MethodInfo MissileMotorActivate = Reflect.TryMethod(MissileMotorType, "Activate", new[] { typeof(Missile) });
+        public static readonly AccessTools.FieldRef<object, float> MissileMotorDelayTimerRef =
+            Reflect.FieldRef<float>(MissileMotorType, "delayTimer");
 
         public static readonly FieldInfo MissileMotors = Reflect.Field(typeof(Missile), "motors");
+
+        public static readonly Func<Missile, Array> MissileMotorsGetter =
+            CompileTypedFieldGetter<Missile, Array>(MissileMotors);
 
         public static readonly AccessTools.FieldRef<object, float> PowerSupplyExtraCapacitance =
             Reflect.FieldRef<float>(typeof(PowerSupply), "extraCapacitance");
@@ -132,11 +174,22 @@ internal static class GameRefs
 
         public static readonly FieldInfo MissileSeekerField = Reflect.Field(typeof(Missile), "seeker");
 
+        public static readonly AccessTools.FieldRef<Missile, MissileSeeker> MissileSeekerFieldRef =
+            Reflect.FieldRef<Missile, MissileSeeker>(MissileSeekerField);
+
         public static readonly FieldInfo IrSeekerDazzleAmount = Reflect.Field(typeof(IRSeeker), "dazzleAmount");
+
+        public static readonly AccessTools.FieldRef<IRSeeker, float> IrSeekerDazzleAmountRef =
+            Reflect.FieldRef<IRSeeker, float>(IrSeekerDazzleAmount);
 
         public static readonly FieldInfo IrSeekerIRTarget = Reflect.Field(typeof(IRSeeker), "IRTarget");
 
+        public static readonly AccessTools.FieldRef<IRSeeker, IRSource> IrSeekerIRTargetRef =
+            Reflect.FieldRef<IRSeeker, IRSource>(IrSeekerIRTarget);
+
         public static readonly MethodInfo IrSeekerLoseLock = Reflect.TryMethod(typeof(IRSeeker), "LoseLock", Type.EmptyTypes);
+
+        public static readonly Action<IRSeeker> IrSeekerLoseLockFn = Reflect.OpenAction<IRSeeker>(IrSeekerLoseLock);
 
         public static readonly MethodInfo MissileNetworkTransformApplySnapshot = Reflect.TryMethod(
             typeof(MissileNetworkTransform), "ApplySnapshot");
@@ -146,16 +199,13 @@ internal static class GameRefs
         public static readonly FieldInfo ThreatListMissileAlarmAlertClip = Reflect.Field(
             ThreatListMissileAlarmType, "alertClip");
 
+        public static readonly Func<object, object> ThreatAlertInfoAlertFn =
+            CompileObjectFieldGetter<object>(ThreatListMissileAlarmType, ThreatListMissileAlarmAlertClip);
+
         public static readonly MethodInfo ThreatListOnMissileWarning = Reflect.TryMethod(
             typeof(ThreatList), "ThreatList_OnMissileWarning");
 
         public static readonly Type NavLightType = AccessTools.Inner(typeof(NavLights), "NavLight");
-
-        public static readonly FieldInfo NavLightsList = Reflect.Field(typeof(NavLights), "navLights");
-
-        public static readonly FieldInfo NavLightPart = Reflect.Field(NavLightType, "part");
-
-        public static readonly FieldInfo NavLightRenderer = Reflect.Field(NavLightType, "renderer");
 
         public static readonly MethodInfo NavLightToggle = Reflect.TryMethod(NavLightType, "Toggle");
 
@@ -186,6 +236,9 @@ internal static class GameRefs
 
         public static readonly MethodInfo MapBuildingSpawnDestroyedPrefab = Reflect.TryMethod(
             typeof(MapBuilding), "SpawnDestroyedPrefab");
+
+        public static readonly Action<MapBuilding> MapBuildingSpawnDestroyedPrefabFn =
+            Reflect.OpenAction<MapBuilding>(MapBuildingSpawnDestroyedPrefab);
 
         public static readonly MethodInfo MapBuildingTakeShockwave = Reflect.TryMethod(
             typeof(MapBuilding), "TakeShockwave");
@@ -284,9 +337,6 @@ internal static class GameRefs
         public static readonly MethodInfo AudioSourcePlay = Reflect.TryMethod(
             typeof(AudioSource), nameof(AudioSource.Play), Type.EmptyTypes);
 
-        public static readonly MethodInfo AudioSourcePlayDelayed = Reflect.TryMethod(
-            typeof(AudioSource), nameof(AudioSource.PlayDelayed), new[] { typeof(float) });
-
         public static readonly MethodInfo AudioSourcePlayOneShot = Reflect.TryMethod(
             typeof(AudioSource), nameof(AudioSource.PlayOneShot), new[] { typeof(AudioClip), typeof(float) });
 
@@ -332,11 +382,32 @@ internal static class GameRefs
         public static readonly FieldInfo MushroomCloudYield = Reflect.Field(
             typeof(MushroomCloud), "yield");
 
+        public static readonly AccessTools.FieldRef<MushroomCloud, float> MushroomCloudYieldRef =
+            Reflect.FieldRef<MushroomCloud, float>(MushroomCloudYield);
+
         public static readonly FieldInfo MushroomCloudScaleAdjust = Reflect.Field(
             typeof(MushroomCloud), "scaleAdjust");
 
+        public static readonly AccessTools.FieldRef<MushroomCloud, float> MushroomCloudScaleAdjustRef =
+            Reflect.FieldRef<MushroomCloud, float>(MushroomCloudScaleAdjust);
+
         public static readonly FieldInfo UnitPartArmorProperties = Reflect.Field(
             typeof(UnitPart), "armorProperties");
+
+        public static readonly AccessTools.FieldRef<UnitPart, ArmorProperties> UnitPartArmorPropertiesRef =
+            Reflect.FieldRef<UnitPart, ArmorProperties>(UnitPartArmorProperties);
+
+        public static readonly MethodInfo ReflectionProbeRenderProbe = Reflect.TryMethod(
+            typeof(ReflectionProbe), nameof(ReflectionProbe.RenderProbe), Type.EmptyTypes);
+
+        public static readonly MethodInfo FuelTankIgnitionEffects = Reflect.TryMethod(
+            typeof(FuelTank), nameof(FuelTank.IgnitionEffects));
+
+        public static readonly MethodInfo FuelTankFireball = Reflect.TryMethod(
+            typeof(FuelTank), nameof(FuelTank.Fireball));
+
+        public static readonly MethodInfo FuelTankPunctureTank = Reflect.TryMethod(
+            typeof(FuelTank), nameof(FuelTank.PunctureTank));
     }
 
     internal static class AircraftRefs
@@ -394,6 +465,9 @@ internal static class GameRefs
 
         public static readonly FieldInfo ControlsFilterAircraft = Reflect.Field(typeof(ControlsFilter), "aircraft");
 
+        public static readonly AccessTools.FieldRef<ControlsFilter, Aircraft> ControlsFilterAircraftRef =
+            Reflect.FieldRef<ControlsFilter, Aircraft>(ControlsFilterAircraft);
+
         public static readonly MethodInfo LandingGearBreakWheel = Reflect.TryMethod(
             typeof(LandingGear), "BreakWheel");
 
@@ -405,11 +479,20 @@ internal static class GameRefs
 
         public static readonly FieldInfo NozzleGaugeSourceName = Reflect.Field(typeof(NozzleGauge), "sourceName");
 
+        public static readonly AccessTools.FieldRef<NozzleGauge, string> NozzleGaugeSourceNameRef =
+            Reflect.FieldRef<NozzleGauge, string>(NozzleGaugeSourceName);
+
         public static readonly MethodInfo LoadoutSelectorAssignAircraft = Reflect.TryMethod(
             typeof(LoadoutSelector), nameof(LoadoutSelector.AssignAircraft));
 
         public static readonly MethodInfo LoadoutSelectorUpdateWeapons = Reflect.TryMethod(
             typeof(LoadoutSelector), "UpdateWeapons", new[] { typeof(bool) });
+
+        public static readonly Action<LoadoutSelector, bool> LoadoutSelectorUpdateWeaponsFn =
+            Reflect.OpenAction<LoadoutSelector, bool>(LoadoutSelectorUpdateWeapons);
+
+        public static readonly Action<LoadoutSelector, bool> LoadoutSelectorSaveDefaultsFn =
+            LoadoutSelectorUpdateWeaponsFn;
 
         public static readonly MethodInfo WeaponSelectorDropdownChanged = Reflect.TryMethod(
             typeof(WeaponSelector), nameof(WeaponSelector.DropdownChanged), new[] { typeof(int) });
@@ -458,11 +541,20 @@ internal static class GameRefs
 
         public static readonly FieldInfo MountedMissileFired = Reflect.Field(typeof(MountedMissile), "fired");
 
+        public static readonly AccessTools.FieldRef<MountedMissile, bool> MountedMissileFiredRef =
+            Reflect.FieldRef<MountedMissile, bool>(MountedMissileFired);
+
         public static readonly FieldInfo MountedMissileRailDirection = Reflect.Field(
             typeof(MountedMissile), "railDirection");
 
+        public static readonly AccessTools.FieldRef<MountedMissile, MountedMissile.RailDirection> MountedMissileRailDirectionRef =
+            Reflect.FieldRef<MountedMissile, MountedMissile.RailDirection>(MountedMissileRailDirection);
+
         public static readonly FieldInfo MountedMissileRailVector = Reflect.Field(
             typeof(MountedMissile), "railVector");
+
+        public static readonly AccessTools.FieldRef<MountedMissile, Vector3> MountedMissileRailVectorRef =
+            Reflect.FieldRef<MountedMissile, Vector3>(MountedMissileRailVector);
 
         public static readonly MethodInfo MountedMissileRemoveFromHardpoint = Reflect.TryMethod(
             typeof(MountedMissile), "RemoveFromHardpoint");
@@ -474,12 +566,15 @@ internal static class GameRefs
 
         public static readonly MethodInfo LaserFire = Reflect.TryMethod(typeof(Laser), nameof(Laser.Fire));
 
-        public static readonly MethodInfo GunSpawnBullet = Reflect.TryMethod(typeof(Gun), "SpawnBullet");
+        public static readonly MethodInfo GunSpawnBullet = NativeCore.GunSpawnBullet;
 
         public static readonly MethodInfo GunFixedUpdate = Reflect.TryMethod(typeof(Gun), "FixedUpdate");
 
         public static readonly MethodInfo TurretAimTurretPos = Reflect.TryMethod(
             typeof(Turret), "AimTurret", new[] { typeof(Vector3) });
+
+        public static readonly Action<Turret, Vector3> TurretAimTurretPosFn =
+            Reflect.OpenAction<Turret, Vector3>(TurretAimTurretPos);
 
         public static readonly MethodInfo TurretAimTurretStation = Reflect.TryMethod(
             typeof(Turret), "AimTurret", new[] { typeof(WeaponStation) });
@@ -499,6 +594,9 @@ internal static class GameRefs
 
         public static readonly FieldInfo MissileLauncherMaxAmmo = Reflect.Field(typeof(MissileLauncher), "maxAmmo");
 
+        public static readonly AccessTools.FieldRef<MissileLauncher, int> MissileLauncherMaxAmmoRef =
+            Reflect.FieldRef<MissileLauncher, int>(MissileLauncherMaxAmmo);
+
         public static readonly MethodInfo HardpointSpawnMount = Reflect.TryMethod(
             typeof(Hardpoint), nameof(Hardpoint.SpawnMount), new[] { typeof(Aircraft), typeof(Loadout.Mount), typeof(HardpointSet) });
 
@@ -513,6 +611,9 @@ internal static class GameRefs
         public static readonly FieldInfo SarhSeekerTargetTransform = Reflect.Field(
             typeof(SARHSeeker), "targetTransform");
 
+        public static readonly AccessTools.FieldRef<SARHSeeker, Transform> SarhSeekerTargetTransformRef =
+            Reflect.FieldRef<SARHSeeker, Transform>(SarhSeekerTargetTransform);
+
         public static readonly Type SwivelDuctModeType = AccessTools.Inner(typeof(SwivelDuctSystem), "SwivelDuctMode");
         public static readonly Type SwivelBearingType = AccessTools.Inner(typeof(SwivelDuctSystem), "Bearing");
         public static readonly Type SwivelLiftFanType = AccessTools.Inner(typeof(SwivelDuctSystem), "LiftFan");
@@ -521,6 +622,8 @@ internal static class GameRefs
         public static readonly Type SwivelThrusterType = AccessTools.Inner(typeof(SwivelDuctSystem), "Thruster");
 
         public static readonly FieldInfo SwivelAircraft = Reflect.Field(typeof(SwivelDuctSystem), "aircraft");
+        public static readonly AccessTools.FieldRef<SwivelDuctSystem, Aircraft> SwivelAircraftRef =
+            Reflect.FieldRef<SwivelDuctSystem, Aircraft>(SwivelAircraft);
         public static readonly FieldInfo SwivelMode = Reflect.Field(typeof(SwivelDuctSystem), "swivelDuctMode");
         public static readonly FieldInfo SwivelBearings = Reflect.Field(typeof(SwivelDuctSystem), "bearings");
         public static readonly FieldInfo SwivelLiftFans = Reflect.Field(typeof(SwivelDuctSystem), "liftFans");
@@ -528,22 +631,38 @@ internal static class GameRefs
         public static readonly FieldInfo SwivelThrustDoors = Reflect.Field(typeof(SwivelDuctSystem), "thrustDoors");
         public static readonly FieldInfo SwivelThrusters = Reflect.Field(typeof(SwivelDuctSystem), "thrusters");
         public static readonly FieldInfo SwivelMaxAirspeed = Reflect.Field(typeof(SwivelDuctSystem), "maxSwivelAirspeed");
+        public static readonly AccessTools.FieldRef<SwivelDuctSystem, float> SwivelMaxAirspeedRef =
+            Reflect.FieldRef<SwivelDuctSystem, float>(SwivelMaxAirspeed);
         public static readonly FieldInfo SwivelSpeed = Reflect.Field(typeof(SwivelDuctSystem), "swivelSpeed");
+        public static readonly AccessTools.FieldRef<SwivelDuctSystem, float> SwivelSpeedRef =
+            Reflect.FieldRef<SwivelDuctSystem, float>(SwivelSpeed);
         public static readonly FieldInfo SwivelThrustDoorSpeed = Reflect.Field(typeof(SwivelDuctSystem), "thrustDoorSpeed");
+        public static readonly AccessTools.FieldRef<SwivelDuctSystem, float> SwivelThrustDoorSpeedRef =
+            Reflect.FieldRef<SwivelDuctSystem, float>(SwivelThrustDoorSpeed);
         public static readonly FieldInfo SwivelShortLandingSpeed = Reflect.Field(typeof(SwivelDuctSystem), "shortLandingSpeed");
+        public static readonly AccessTools.FieldRef<SwivelDuctSystem, float> SwivelShortLandingSpeedRef =
+            Reflect.FieldRef<SwivelDuctSystem, float>(SwivelShortLandingSpeed);
         public static readonly FieldInfo SwivelShortTakeoffSpeed = Reflect.Field(typeof(SwivelDuctSystem), "shortTakeoffSpeed");
+        public static readonly AccessTools.FieldRef<SwivelDuctSystem, float> SwivelShortTakeoffSpeedRef =
+            Reflect.FieldRef<SwivelDuctSystem, float>(SwivelShortTakeoffSpeed);
         public static readonly FieldInfo SwivelPosition = Reflect.Field(typeof(SwivelDuctSystem), "swivelPosition");
+        public static readonly AccessTools.FieldRef<SwivelDuctSystem, float> SwivelPositionRef =
+            Reflect.FieldRef<SwivelDuctSystem, float>(SwivelPosition);
         public static readonly FieldInfo SwivelPositionPrev = Reflect.Field(typeof(SwivelDuctSystem), "swivelPositionPrev");
+        public static readonly AccessTools.FieldRef<SwivelDuctSystem, float> SwivelPositionPrevRef =
+            Reflect.FieldRef<SwivelDuctSystem, float>(SwivelPositionPrev);
         public static readonly FieldInfo SwivelThrustDoorPosition = Reflect.Field(typeof(SwivelDuctSystem), "thrustDoorPosition");
-        public static readonly FieldInfo SwivelInputs = Reflect.Field(typeof(SwivelDuctSystem), "inputs");
+        public static readonly AccessTools.FieldRef<SwivelDuctSystem, float> SwivelThrustDoorPositionRef =
+            Reflect.FieldRef<SwivelDuctSystem, float>(SwivelThrustDoorPosition);
         public static readonly MethodInfo SwivelLocalSimFixedUpdate = Reflect.TryMethod(typeof(SwivelDuctSystem), "LocalSimFixedUpdate", Type.EmptyTypes);
+        public static readonly Action<SwivelDuctSystem> SwivelLocalSimFixedUpdateFn =
+            Reflect.OpenAction<SwivelDuctSystem>(SwivelLocalSimFixedUpdate);
         public static readonly MethodInfo SwivelFixedUpdate = Reflect.TryMethod(typeof(SwivelDuctSystem), "FixedUpdate", Type.EmptyTypes);
 
         public static readonly FieldInfo BearingTransform = Reflect.Field(SwivelBearingType, "transform");
         public static readonly FieldInfo BearingMinAngles = Reflect.Field(SwivelBearingType, "minAngles");
         public static readonly FieldInfo BearingMaxAngles = Reflect.Field(SwivelBearingType, "maxAngles");
         public static readonly FieldInfo BearingYawFactor = Reflect.Field(SwivelBearingType, "yawFactor");
-        public static readonly FieldInfo BearingAdjustmentCurve = Reflect.Field(SwivelBearingType, "adjustmentCurve");
         public static readonly FieldInfo BearingUseCurve = Reflect.Field(SwivelBearingType, "useCurve");
 
         public static readonly FieldInfo LiftFanPart = Reflect.Field(SwivelLiftFanType, "part");
@@ -557,8 +676,6 @@ internal static class GameRefs
         public static readonly FieldInfo LiftFanRotateSpeed = Reflect.Field(SwivelLiftFanType, "rotateSpeed");
 
         public static readonly FieldInfo MovingPanelTransform = Reflect.Field(SwivelMovingPanelType, "transform");
-        public static readonly FieldInfo MovingPanelMinPosition = Reflect.Field(SwivelMovingPanelType, "minPosition");
-        public static readonly FieldInfo MovingPanelMaxPosition = Reflect.Field(SwivelMovingPanelType, "maxPosition");
         public static readonly FieldInfo MovingPanelMinRotation = Reflect.Field(SwivelMovingPanelType, "minRotation");
         public static readonly FieldInfo MovingPanelMaxRotation = Reflect.Field(SwivelMovingPanelType, "maxRotation");
         public static readonly FieldInfo MovingPanelExtraDrag = Reflect.Field(SwivelMovingPanelType, "extraDrag");
@@ -578,51 +695,65 @@ internal static class GameRefs
         public static readonly FieldInfo ThrusterMaxSpeed = Reflect.Field(SwivelThrusterType, "maxSpeed");
 
         public static readonly FieldInfo TurbojetNozzles = Reflect.Field(typeof(Turbojet), "nozzles");
+        public static readonly AccessTools.FieldRef<Turbojet, JetNozzle[]> TurbojetNozzlesRef =
+            Reflect.FieldRef<Turbojet, JetNozzle[]>(TurbojetNozzles);
         public static readonly FieldInfo TurbojetVectoringTransforms = Reflect.Field(typeof(Turbojet), "vectoringTransforms");
+        public static readonly AccessTools.FieldRef<Turbojet, Transform[]> TurbojetVectoringTransformsRef =
+            Reflect.FieldRef<Turbojet, Transform[]>(TurbojetVectoringTransforms);
         public static readonly FieldInfo TurbojetCriticalParts = Reflect.Field(typeof(Turbojet), "criticalParts");
-        public static readonly FieldInfo TurbojetThrottleRemap = Reflect.Field(typeof(Turbojet), "throttleRemap");
-        public static readonly FieldInfo TurbojetThrustVectoring = Reflect.Field(typeof(Turbojet), "thrustVectoring");
-        public static readonly FieldInfo TurbojetThrustVectoringGain = Reflect.Field(typeof(Turbojet), "thrustVectoringGain");
-        public static readonly FieldInfo TurbojetThrustVectoringMaxAirspeed = Reflect.Field(typeof(Turbojet), "thrustVectoringMaxAirspeed");
-        public static readonly FieldInfo TurbojetMinDensity = Reflect.Field(typeof(Turbojet), "minDensity");
-        public static readonly FieldInfo TurbojetSplitThrustFactor = Reflect.Field(typeof(Turbojet), "splitThrustFactor");
-        public static readonly FieldInfo TurbojetMinRPM = Reflect.Field(typeof(Turbojet), "minRPM");
-        public static readonly FieldInfo TurbojetMaxRPM = Reflect.Field(typeof(Turbojet), "maxRPM");
         public static readonly FieldInfo TurbojetSpoolRate = Reflect.Field(typeof(Turbojet), "spoolRate");
+        public static readonly AccessTools.FieldRef<Turbojet, float> TurbojetSpoolRateRef =
+            Reflect.FieldRef<Turbojet, float>(TurbojetSpoolRate);
         public static readonly FieldInfo TurbojetStartupRate = Reflect.Field(typeof(Turbojet), "startupRate");
-        public static readonly FieldInfo TurbojetFuelConsumptionMin = Reflect.Field(typeof(Turbojet), "fuelConsumptionMin");
-        public static readonly FieldInfo TurbojetFuelConsumptionMax = Reflect.Field(typeof(Turbojet), "fuelConsumptionMax");
-        public static readonly FieldInfo TurbojetDamageThreshold = Reflect.Field(typeof(Turbojet), "damageThreshold");
-        public static readonly FieldInfo TurbojetFailureMessage = Reflect.Field(typeof(Turbojet), "failureMessage");
-        public static readonly FieldInfo TurbojetFailureMessageAudio = Reflect.Field(typeof(Turbojet), "failureMessageAudio");
-        public static readonly FieldInfo TurbojetParasiticThrustLoss = Reflect.Field(typeof(Turbojet), "parasiticThrustLoss");
+        public static readonly AccessTools.FieldRef<Turbojet, float> TurbojetStartupRateRef =
+            Reflect.FieldRef<Turbojet, float>(TurbojetStartupRate);
         public static readonly FieldInfo TurbojetAfterburnerOn = Reflect.Field(typeof(Turbojet), "afterburnerOn");
+        public static readonly AccessTools.FieldRef<Turbojet, bool> TurbojetAfterburnerOnRef =
+            Reflect.FieldRef<Turbojet, bool>(TurbojetAfterburnerOn);
         public static readonly FieldInfo TurbojetControlInputs = Reflect.Field(typeof(Turbojet), "controlInputs");
+        public static readonly AccessTools.FieldRef<Turbojet, ControlInputs> TurbojetControlInputsRef =
+            Reflect.FieldRef<Turbojet, ControlInputs>(TurbojetControlInputs);
         public static readonly FieldInfo TurbojetAircraft = Reflect.Field(typeof(Turbojet), "aircraft");
+        public static readonly AccessTools.FieldRef<Turbojet, Aircraft> TurbojetAircraftRef =
+            Reflect.FieldRef<Turbojet, Aircraft>(TurbojetAircraft);
         public static readonly MethodInfo TurbojetFixedUpdate = Reflect.TryMethod(typeof(Turbojet), "FixedUpdate", Type.EmptyTypes);
 
         public static readonly FieldInfo MountedMissileRailLength = Reflect.Field(typeof(MountedMissile), "railLength");
+        public static readonly AccessTools.FieldRef<MountedMissile, float> MountedMissileRailLengthRef =
+            Reflect.FieldRef<MountedMissile, float>(MountedMissileRailLength);
         public static readonly FieldInfo MountedMissileRailSpeed = Reflect.Field(typeof(MountedMissile), "railSpeed");
+        public static readonly AccessTools.FieldRef<MountedMissile, float> MountedMissileRailSpeedRef =
+            Reflect.FieldRef<MountedMissile, float>(MountedMissileRailSpeed);
         public static readonly FieldInfo MountedMissileRailDelay = Reflect.Field(typeof(MountedMissile), "railDelay");
+        public static readonly AccessTools.FieldRef<MountedMissile, float> MountedMissileRailDelayRef =
+            Reflect.FieldRef<MountedMissile, float>(MountedMissileRailDelay);
         public static readonly FieldInfo MountedMissileDoorOpenDuration = Reflect.Field(typeof(MountedMissile), "doorOpenDuration");
-        public static readonly FieldInfo MountedMissileBayDoors = Reflect.Field(typeof(MountedMissile), "bayDoors");
+        public static readonly AccessTools.FieldRef<MountedMissile, float> MountedMissileDoorOpenDurationRef =
+            Reflect.FieldRef<MountedMissile, float>(MountedMissileDoorOpenDuration);
         public static readonly MethodInfo MountedMissileFire = Reflect.TryMethod(typeof(MountedMissile), nameof(MountedMissile.Fire));
-        public static readonly MethodInfo MountedMissileRearm = Reflect.TryMethod(typeof(MountedMissile), nameof(MountedMissile.Rearm));
 
         public static readonly MethodInfo WeaponManagerSalvoFire = Reflect.TryMethod(
             typeof(WeaponManager), nameof(WeaponManager.SalvoFire), new[] { typeof(List<Unit>), typeof(float) });
 
         public static readonly FieldInfo LaserDesignatorMaxTargets = Reflect.Field(
             typeof(LaserDesignator), "maxTargets");
+        public static readonly AccessTools.FieldRef<LaserDesignator, int> LaserDesignatorMaxTargetsRef =
+            Reflect.FieldRef<LaserDesignator, int>(LaserDesignatorMaxTargets);
 
         public static readonly FieldInfo LaserDesignatorRange = Reflect.Field(
             typeof(LaserDesignator), "range");
+        public static readonly AccessTools.FieldRef<LaserDesignator, float> LaserDesignatorRangeRef =
+            Reflect.FieldRef<LaserDesignator, float>(LaserDesignatorRange);
 
         public static readonly FieldInfo LaserDesignatorLasedTargets = Reflect.Field(
             typeof(LaserDesignator), "lasedTargets");
+        public static readonly AccessTools.FieldRef<LaserDesignator, List<Unit>> LaserDesignatorLasedTargetsRef =
+            Reflect.FieldRef<LaserDesignator, List<Unit>>(LaserDesignatorLasedTargets);
 
         public static readonly FieldInfo TargetCamTargetFov = Reflect.Field(
             typeof(TargetCam), "targetFOV");
+        public static readonly AccessTools.FieldRef<TargetCam, float> TargetCamTargetFovRef =
+            Reflect.FieldRef<TargetCam, float>(TargetCamTargetFov);
 
         public static readonly MethodInfo TargetCamAimCamera = Reflect.TryMethod(
             typeof(TargetCam), "AimCamera", Type.EmptyTypes);
@@ -653,12 +784,24 @@ internal static class GameRefs
         public static readonly Type SwingRotatorType = AccessTools.Inner(typeof(SwingWingController), "RotatorInput");
         public static readonly Type SwingAeroPropType = AccessTools.Inner(SwingRotatorType, "SweepAeroProperties");
         public static readonly FieldInfo SwingAircraft = Reflect.Field(typeof(SwingWingController), "aircraft");
+        public static readonly AccessTools.FieldRef<SwingWingController, Aircraft> SwingAircraftRef =
+            Reflect.FieldRef<SwingWingController, Aircraft>(SwingAircraft);
         public static readonly FieldInfo SwingRotators = Reflect.Field(typeof(SwingWingController), "rotators");
         public static readonly FieldInfo SwingLockingSurfaces = Reflect.Field(typeof(SwingWingController), "lockingControlSurfaces");
+        public static readonly AccessTools.FieldRef<SwingWingController, ControlSurface[]> SwingLockingSurfacesRef =
+            Reflect.FieldRef<SwingWingController, ControlSurface[]>(SwingLockingSurfaces);
         public static readonly FieldInfo SwingForwardMach = Reflect.Field(typeof(SwingWingController), "forwardMach");
+        public static readonly AccessTools.FieldRef<SwingWingController, float> SwingForwardMachRef =
+            Reflect.FieldRef<SwingWingController, float>(SwingForwardMach);
         public static readonly FieldInfo SwingSweptMach = Reflect.Field(typeof(SwingWingController), "sweptMach");
+        public static readonly AccessTools.FieldRef<SwingWingController, float> SwingSweptMachRef =
+            Reflect.FieldRef<SwingWingController, float>(SwingSweptMach);
         public static readonly FieldInfo SwingDisplayAngleMin = Reflect.Field(typeof(SwingWingController), "displayAngleMin");
+        public static readonly AccessTools.FieldRef<SwingWingController, float> SwingDisplayAngleMinRef =
+            Reflect.FieldRef<SwingWingController, float>(SwingDisplayAngleMin);
         public static readonly FieldInfo SwingDisplayAngleMax = Reflect.Field(typeof(SwingWingController), "displayAngleMax");
+        public static readonly AccessTools.FieldRef<SwingWingController, float> SwingDisplayAngleMaxRef =
+            Reflect.FieldRef<SwingWingController, float>(SwingDisplayAngleMax);
         public static readonly FieldInfo SwingRotPart = Reflect.Field(SwingRotatorType, "part");
         public static readonly FieldInfo SwingRotCriticalParts = Reflect.Field(SwingRotatorType, "criticalParts");
         public static readonly FieldInfo SwingRotAnchor = Reflect.Field(SwingRotatorType, "anchor");
@@ -677,18 +820,32 @@ internal static class GameRefs
 
         public static readonly Type TurbofanCriticalPartType = AccessTools.Inner(typeof(Turbofan), "CriticalPart");
         public static readonly FieldInfo TurbofanPart = Reflect.Field(typeof(Turbofan), "part");
+        public static readonly AccessTools.FieldRef<Turbofan, UnitPart> TurbofanPartRef =
+            Reflect.FieldRef<Turbofan, UnitPart>(TurbofanPart);
         public static readonly FieldInfo TurbofanNozzles = Reflect.Field(typeof(Turbofan), "nozzles");
+        public static readonly AccessTools.FieldRef<Turbofan, JetNozzle[]> TurbofanNozzlesRef =
+            Reflect.FieldRef<Turbofan, JetNozzle[]>(TurbofanNozzles);
         public static readonly FieldInfo TurbofanCriticalParts = Reflect.Field(typeof(Turbofan), "criticalParts");
         public static readonly FieldInfo TurbofanFuelMin = Reflect.Field(typeof(Turbofan), "fuelConsumptionMin");
+        public static readonly AccessTools.FieldRef<Turbofan, float> TurbofanFuelMinRef =
+            Reflect.FieldRef<Turbofan, float>(TurbofanFuelMin);
         public static readonly FieldInfo TurbofanFuelMax = Reflect.Field(typeof(Turbofan), "fuelConsumptionMax");
+        public static readonly AccessTools.FieldRef<Turbofan, float> TurbofanFuelMaxRef =
+            Reflect.FieldRef<Turbofan, float>(TurbofanFuelMax);
         public static readonly FieldInfo TurbofanCritPart = Reflect.Field(TurbofanCriticalPartType, "part");
         public static readonly FieldInfo TurbofanCritThreshold = Reflect.Field(TurbofanCriticalPartType, "threshold");
         public static readonly FieldInfo TurbofanCritWeight = Reflect.Field(TurbofanCriticalPartType, "weight");
 
         public static readonly Type JetNozzleAfterburnerType = AccessTools.Inner(typeof(JetNozzle), "Afterburner");
         public static readonly FieldInfo JetNozzlePart = Reflect.Field(typeof(JetNozzle), "part");
+        public static readonly AccessTools.FieldRef<JetNozzle, UnitPart> JetNozzlePartRef =
+            Reflect.FieldRef<JetNozzle, UnitPart>(JetNozzlePart);
         public static readonly FieldInfo JetNozzleThrustTransform = Reflect.Field(typeof(JetNozzle), "thrustTransform");
+        public static readonly AccessTools.FieldRef<JetNozzle, Transform> JetNozzleThrustTransformRef =
+            Reflect.FieldRef<JetNozzle, Transform>(JetNozzleThrustTransform);
         public static readonly FieldInfo JetNozzleAfterburners = Reflect.Field(typeof(JetNozzle), "afterburners");
+        public static readonly Func<JetNozzle, Array> JetNozzleAfterburnersGetter =
+            CompileTypedFieldGetter<JetNozzle, Array>(JetNozzleAfterburners);
         public static readonly FieldInfo JetAfterburnerThrust = Reflect.Field(JetNozzleAfterburnerType, "thrust");
         public static readonly FieldInfo JetAfterburnerFuel = Reflect.Field(JetNozzleAfterburnerType, "fuelConsumption");
         public static readonly FieldInfo JetAfterburnerDirection = Reflect.Field(JetNozzleAfterburnerType, "thrustDirection");
@@ -699,18 +856,41 @@ internal static class GameRefs
     internal static class GroundRefs
     {
         public static readonly FieldInfo VehicleMobile = Reflect.Field(typeof(GroundVehicle), "mobile");
-        public static readonly FieldInfo VehicleTopSpeedOnroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOnroad");
-        public static readonly FieldInfo VehicleTopSpeedOffroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOffroad");
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> VehicleMobileRef =
+            Reflect.FieldRef<GroundVehicle, bool>(VehicleMobile);
+        public static readonly FieldInfo VehicleTopSpeedOnroad = GroundPathingRefs.GroundVehicleTopSpeedOnroad;
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleTopSpeedOnroadRef =
+            GroundPathingRefs.GroundVehicleTopSpeedOnroadRef;
+        public static readonly FieldInfo VehicleTopSpeedOffroad = GroundPathingRefs.GroundVehicleTopSpeedOffroad;
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleTopSpeedOffroadRef =
+            GroundPathingRefs.GroundVehicleTopSpeedOffroadRef;
         public static readonly FieldInfo VehicleAcceleration = Reflect.Field(typeof(GroundVehicle), "acceleration");
-        public static readonly FieldInfo VehicleSuspensionTravel = Reflect.Field(typeof(GroundVehicle), "suspensionTravel");
-        public static readonly FieldInfo VehicleSpringRate = Reflect.Field(typeof(GroundVehicle), "springRate");
-        public static readonly FieldInfo VehicleDampingRate = Reflect.Field(typeof(GroundVehicle), "dampingRate");
-        public static readonly FieldInfo VehicleFrictionCoef = Reflect.Field(typeof(GroundVehicle), "frictionCoef");
-        public static readonly FieldInfo VehicleWheels = Reflect.Field(typeof(GroundVehicle), "wheels");
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleAccelerationRef =
+            Reflect.FieldRef<GroundVehicle, float>(VehicleAcceleration);
+        public static readonly FieldInfo VehicleSuspensionTravel = GroundPathingRefs.GroundVehicleSuspensionTravel;
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleSuspensionTravelRef =
+            GroundPathingRefs.GroundVehicleSuspensionTravelRef;
+        public static readonly FieldInfo VehicleSpringRate = GroundPathingRefs.GroundVehicleSpringRate;
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleSpringRateRef =
+            GroundPathingRefs.GroundVehicleSpringRateRef;
+        public static readonly FieldInfo VehicleDampingRate = GroundPathingRefs.GroundVehicleDampingRate;
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleDampingRateRef =
+            GroundPathingRefs.GroundVehicleDampingRateRef;
+        public static readonly FieldInfo VehicleWheels = GroundPathingRefs.GroundVehicleWheels;
+        public static readonly AccessTools.FieldRef<GroundVehicle, GameObject[]> VehicleWheelsRef =
+            GroundPathingRefs.GroundVehicleWheelsRef;
         public static readonly FieldInfo VehicleWheelRadius = Reflect.Field(typeof(GroundVehicle), "wheelRadius");
-        public static readonly FieldInfo VehicleTracks = Reflect.Field(typeof(GroundVehicle), "tracks");
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> VehicleWheelRadiusRef =
+            Reflect.FieldRef<GroundVehicle, float>(VehicleWheelRadius);
+        public static readonly FieldInfo VehicleTracks = GroundPathingRefs.GroundVehicleTracks;
+        public static readonly AccessTools.FieldRef<GroundVehicle, Renderer> VehicleTracksRef =
+            GroundPathingRefs.GroundVehicleTracksRef;
         public static readonly FieldInfo VehicleWreckage = Reflect.Field(typeof(GroundVehicle), "wreckage");
+        public static readonly AccessTools.FieldRef<GroundVehicle, GameObject> VehicleWreckageRef =
+            Reflect.FieldRef<GroundVehicle, GameObject>(VehicleWreckage);
         public static readonly FieldInfo VehicleDeployableParts = Reflect.Field(typeof(GroundVehicle), "deployableParts");
+        public static readonly Func<GroundVehicle, Array> VehicleDeployablePartsGetter =
+            CompileTypedFieldGetter<GroundVehicle, Array>(VehicleDeployableParts);
 
         public static readonly Type DeployablePartType = AccessTools.Inner(typeof(GroundVehicle), "DeployablePart");
         public static readonly FieldInfo DeployTransform = Reflect.Field(DeployablePartType, "transform");
@@ -720,41 +900,67 @@ internal static class GameRefs
         public static readonly FieldInfo DeployPositionStowed = Reflect.Field(DeployablePartType, "positionStowed");
         public static readonly FieldInfo DeployPositionDeployed = Reflect.Field(DeployablePartType, "positionDeployed");
         public static readonly FieldInfo DeployDisableWhenStowed = Reflect.Field(DeployablePartType, "disableWhenStowed");
-        public static readonly FieldInfo DeployStaysDeployed = Reflect.Field(DeployablePartType, "staysDeployed");
         public static readonly FieldInfo DeployRadar = Reflect.Field(DeployablePartType, "radar");
         public static readonly FieldInfo DeployTurret = Reflect.Field(DeployablePartType, "turret");
         public static readonly FieldInfo DeployCollider = Reflect.Field(DeployablePartType, "collider");
 
-        public static readonly FieldInfo TurretAttachedUnit = Reflect.Field(typeof(Turret), "attachedUnit");
-        public static readonly FieldInfo TurretFireControl = Reflect.Field(typeof(Turret), "fireControl");
         public static readonly FieldInfo TurretTargetDetectors = Reflect.Field(typeof(Turret), "targetDetectors");
+        public static readonly AccessTools.FieldRef<Turret, List<TargetDetector>> TurretTargetDetectorsRef =
+            Reflect.FieldRef<Turret, List<TargetDetector>>(TurretTargetDetectors);
         public static readonly FieldInfo TurretWeaponStations = Reflect.Field(typeof(Turret), "weaponStations");
-        public static readonly FieldInfo TurretCriticalParts = Reflect.Field(typeof(Turret), "criticalParts");
+        public static readonly AccessTools.FieldRef<Turret, WeaponStation[]> TurretWeaponStationsRef =
+            Reflect.FieldRef<Turret, WeaponStation[]>(TurretWeaponStations);
         public static readonly FieldInfo TurretTraverseRate = Reflect.Field(typeof(Turret), "traverseRate");
+        public static readonly AccessTools.FieldRef<Turret, float> TurretTraverseRateRef =
+            Reflect.FieldRef<Turret, float>(TurretTraverseRate);
         public static readonly FieldInfo TurretTraverseRange = Reflect.Field(typeof(Turret), "traverseRange");
-        public static readonly FieldInfo TurretElevationRate = Reflect.Field(typeof(Turret), "elevationRate");
+        public static readonly AccessTools.FieldRef<Turret, float> TurretTraverseRangeRef =
+            Reflect.FieldRef<Turret, float>(TurretTraverseRange);
         public static readonly FieldInfo TurretMinElevation = Reflect.Field(typeof(Turret), "minElevation");
+        public static readonly AccessTools.FieldRef<Turret, float> TurretMinElevationRef =
+            Reflect.FieldRef<Turret, float>(TurretMinElevation);
         public static readonly FieldInfo TurretMaxElevation = Reflect.Field(typeof(Turret), "maxElevation");
+        public static readonly AccessTools.FieldRef<Turret, float> TurretMaxElevationRef =
+            Reflect.FieldRef<Turret, float>(TurretMaxElevation);
         public static readonly FieldInfo TurretElevationTransform = Reflect.Field(typeof(Turret), "elevationTransform");
+        public static readonly AccessTools.FieldRef<Turret, Transform> TurretElevationTransformRef =
+            Reflect.FieldRef<Turret, Transform>(TurretElevationTransform);
         public static readonly FieldInfo TurretTargetRange = Reflect.Field(typeof(Turret), "targetRange");
+        public static readonly AccessTools.FieldRef<Turret, float> TurretTargetRangeRef =
+            Reflect.FieldRef<Turret, float>(TurretTargetRange);
 
-        public static readonly FieldInfo DetectorAttachedUnit = Reflect.Field(typeof(TargetDetector), "attachedUnit");
         public static readonly FieldInfo DetectorScanner = Reflect.Field(typeof(TargetDetector), "scanner");
-        public static readonly FieldInfo DetectorPart = Reflect.Field(typeof(TargetDetector), "part");
+        public static readonly AccessTools.FieldRef<TargetDetector, Transform> DetectorScannerRef =
+            Reflect.FieldRef<TargetDetector, Transform>(DetectorScanner);
         public static readonly FieldInfo DetectorVisualRange = Reflect.Field(typeof(TargetDetector), "visualRange");
+        public static readonly AccessTools.FieldRef<TargetDetector, float> DetectorVisualRangeRef =
+            Reflect.FieldRef<TargetDetector, float>(DetectorVisualRange);
         public static readonly FieldInfo DetectorRotators = Reflect.Field(typeof(TargetDetector), "rotators");
         public static readonly Type RotatorType = AccessTools.Inner(typeof(TargetDetector), "Rotator");
         public static readonly FieldInfo RotatorTransform = Reflect.Field(RotatorType, "transform");
-        public static readonly FieldInfo RotatorAxis = Reflect.Field(RotatorType, "axis");
 
         public static readonly FieldInfo GunFireRate = Reflect.Field(typeof(Gun), "fireRate");
+        public static readonly AccessTools.FieldRef<Gun, float> GunFireRateRef =
+            Reflect.FieldRef<Gun, float>(GunFireRate);
         public static readonly FieldInfo GunMuzzles = Reflect.Field(typeof(Gun), "muzzles");
+        public static readonly AccessTools.FieldRef<Gun, Transform[]> GunMuzzlesRef =
+            Reflect.FieldRef<Gun, Transform[]>(GunMuzzles);
         public static readonly FieldInfo GunMuzzleParticles = Reflect.Field(typeof(Gun), "muzzleParticles");
+        public static readonly AccessTools.FieldRef<Gun, ParticleSystem[]> GunMuzzleParticlesRef =
+            Reflect.FieldRef<Gun, ParticleSystem[]>(GunMuzzleParticles);
 
         public static readonly FieldInfo LauncherFireInterval = Reflect.Field(typeof(MissileLauncher), "fireInterval");
+        public static readonly AccessTools.FieldRef<MissileLauncher, float> LauncherFireIntervalRef =
+            Reflect.FieldRef<MissileLauncher, float>(LauncherFireInterval);
         public static readonly FieldInfo LauncherReloadTime = Reflect.Field(typeof(MissileLauncher), "reloadTime");
+        public static readonly AccessTools.FieldRef<MissileLauncher, float> LauncherReloadTimeRef =
+            Reflect.FieldRef<MissileLauncher, float>(LauncherReloadTime);
         public static readonly FieldInfo LauncherLaunchTransforms = Reflect.Field(typeof(MissileLauncher), "launchTransforms");
+        public static readonly AccessTools.FieldRef<MissileLauncher, Transform[]> LauncherLaunchTransformsRef =
+            Reflect.FieldRef<MissileLauncher, Transform[]>(LauncherLaunchTransforms);
         public static readonly FieldInfo LauncherEjectionVelocity = Reflect.Field(typeof(MissileLauncher), "ejectionVelocity");
+        public static readonly AccessTools.FieldRef<MissileLauncher, Vector3> LauncherEjectionVelocityRef =
+            Reflect.FieldRef<MissileLauncher, Vector3>(LauncherEjectionVelocity);
 
         public static object NewDeployablePart() =>
             DeployablePartType == null ? null : Activator.CreateInstance(DeployablePartType, true);
@@ -812,15 +1018,6 @@ internal static class GameRefs
         public static readonly MethodInfo PilotPlayerStatePlayerAxisControls = Reflect.TryMethod(
             typeof(PilotPlayerState), "PlayerAxisControls", Type.EmptyTypes);
 
-        public static readonly MethodInfo AiPilotCombatUseMissiles = Reflect.TryMethod(
-            typeof(AIPilotCombatModes), "UseMissiles");
-
-        public static readonly MethodInfo AiPilotCombatFlyToTarget = Reflect.TryMethod(
-            typeof(AIPilotCombatModes), "FlyToTarget");
-
-        public static readonly MethodInfo AiPilotCombatRunEvadeMode = Reflect.TryMethod(
-            typeof(AIPilotCombatModes), "RunEvadeMode");
-
         public static readonly MethodInfo AiPilotTaxiEjectCheck = Reflect.TryMethod(
             typeof(AIPilotTaxiState), "EjectCheck");
 
@@ -864,6 +1061,9 @@ internal static class GameRefs
 
         public static readonly MethodInfo CaptureUpdate = Reflect.TryMethod(
             typeof(Capture), "Update", Type.EmptyTypes);
+
+        public static readonly MethodInfo FactionHqGetTargetsWithinCone = Reflect.TryMethod(
+            typeof(FactionHQ), nameof(FactionHQ.GetTargetsWithinCone));
     }
 
     // Isolated from TheaterAndAiRefs so CoreCLR offline probes (which cannot load Burst/SteeringInfo types
@@ -890,6 +1090,24 @@ internal static class GameRefs
         public static readonly FieldInfo GroundVehicleCommandedDestination = Reflect.Field(
             typeof(GroundVehicle), "commandedDestination");
 
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleCommandedDestinationRef =
+            Reflect.FieldRef<GroundVehicle, bool>(GroundVehicleCommandedDestination);
+
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleNetworkStationaryRef =
+            Reflect.FieldRef<GroundVehicle, bool>("networkStationary");
+
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleHoldPositionRef =
+            Reflect.FieldRef<GroundVehicle, bool>("holdPosition");
+
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleResetStationaryRef =
+            Reflect.FieldRef<GroundVehicle, bool>("resetStationary");
+
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleSlungRef =
+            Reflect.FieldRef<GroundVehicle, bool>("slung");
+
+        public static readonly AccessTools.FieldRef<GroundVehicle, PathfindingAgent> GroundVehiclePathfinderRef =
+            Reflect.FieldRef<GroundVehicle, PathfindingAgent>("pathfinder");
+
         public static readonly MethodInfo GroundVehicleApplyJobFields = Reflect.TryMethod(
             typeof(GroundVehicle), nameof(GroundVehicle.ApplyJobFields), Type.EmptyTypes);
 
@@ -913,37 +1131,43 @@ internal static class GameRefs
         public static readonly MethodInfo GroundVehicleUpdateObstacles = Reflect.TryMethod(
             typeof(GroundVehicle), "UpdateObstacles", Type.EmptyTypes);
 
-        public static readonly FieldInfo GroundVehicleNetworkStationary = Reflect.Field(
-            typeof(GroundVehicle), "networkStationary");
-
-        public static readonly FieldInfo GroundVehicleHoldPosition = Reflect.Field(
-            typeof(GroundVehicle), "holdPosition");
-
-        public static readonly FieldInfo GroundVehicleDestination = Reflect.Field(
-            typeof(GroundVehicle), "destination");
-
-        public static readonly FieldInfo PathfindingAgentLastWaterCheck = Reflect.Field(
-            typeof(PathfindingAgent), "lastWaterCheck");
-
-        public static readonly FieldInfo PathfindingAgentWaypoints = Reflect.Field(
-            typeof(PathfindingAgent), "waypoints");
-
-        public static readonly FieldInfo PathfindingAgentNodes = Reflect.Field(
-            typeof(PathfindingAgent), "nodes");
+        public static readonly Action<GroundVehicle> GroundVehicleUpdateObstaclesFn =
+            Reflect.OpenAction<GroundVehicle>(GroundVehicleUpdateObstacles);
 
         public static readonly FieldInfo GroundVehicleWheels = Reflect.Field(typeof(GroundVehicle), "wheels");
 
+        public static readonly AccessTools.FieldRef<GroundVehicle, GameObject[]> GroundVehicleWheelsRef =
+            Reflect.FieldRef<GroundVehicle, GameObject[]>(GroundVehicleWheels);
+
         public static readonly FieldInfo GroundVehicleTracks = Reflect.Field(typeof(GroundVehicle), "tracks");
+
+        public static readonly AccessTools.FieldRef<GroundVehicle, Renderer> GroundVehicleTracksRef =
+            Reflect.FieldRef<GroundVehicle, Renderer>(GroundVehicleTracks);
 
         public static readonly FieldInfo GroundVehicleSpringRate = Reflect.Field(typeof(GroundVehicle), "springRate");
 
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> GroundVehicleSpringRateRef =
+            Reflect.FieldRef<GroundVehicle, float>(GroundVehicleSpringRate);
+
         public static readonly FieldInfo GroundVehicleDampingRate = Reflect.Field(typeof(GroundVehicle), "dampingRate");
+
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> GroundVehicleDampingRateRef =
+            Reflect.FieldRef<GroundVehicle, float>(GroundVehicleDampingRate);
 
         public static readonly FieldInfo GroundVehicleSuspensionTravel = Reflect.Field(typeof(GroundVehicle), "suspensionTravel");
 
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> GroundVehicleSuspensionTravelRef =
+            Reflect.FieldRef<GroundVehicle, float>(GroundVehicleSuspensionTravel);
+
         public static readonly FieldInfo GroundVehicleTopSpeedOnroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOnroad");
 
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> GroundVehicleTopSpeedOnroadRef =
+            Reflect.FieldRef<GroundVehicle, float>(GroundVehicleTopSpeedOnroad);
+
         public static readonly FieldInfo GroundVehicleTopSpeedOffroad = Reflect.Field(typeof(GroundVehicle), "topSpeedOffroad");
+
+        public static readonly AccessTools.FieldRef<GroundVehicle, float> GroundVehicleTopSpeedOffroadRef =
+            Reflect.FieldRef<GroundVehicle, float>(GroundVehicleTopSpeedOffroad);
     }
 
     // Isolated from TheaterAndAiRefs for the same CoreCLR offline probe safety as GroundPathingRefs.
@@ -955,21 +1179,18 @@ internal static class GameRefs
             nameof(NuclearOption.NetworkTransforms.NetworkTransformBase.TimeToUpdate),
             new[] { typeof(double) });
 
-        public static readonly FieldInfo NetworkTransformNextUpdate = Reflect.Field(
-            typeof(NuclearOption.NetworkTransforms.NetworkTransformBase), "nextUpdate");
+        public static readonly AccessTools.FieldRef<NuclearOption.NetworkTransforms.NetworkTransformBase, double> NetworkTransformNextUpdateRef =
+            Reflect.FieldRef<NuclearOption.NetworkTransforms.NetworkTransformBase, double>("nextUpdate");
 
         // Sensor, turret cone-scan, and vanilla dead ThreatTracker loop
         public static readonly MethodInfo TargetDetectorVisualCheck = Reflect.TryMethod(
             typeof(TargetDetector), "VisualCheck", Type.EmptyTypes);
 
-        public static readonly FieldInfo TargetDetectorActivated = Reflect.Field(
-            typeof(TargetDetector), "activated");
+        public static readonly AccessTools.FieldRef<TargetDetector, bool> TargetDetectorActivatedRef =
+            Reflect.FieldRef<TargetDetector, bool>("activated");
 
         public static readonly MethodInfo TurretFireSupportTargetSearch = Reflect.TryMethod(
             typeof(Turret), "FireSupportTargetSearch", Type.EmptyTypes);
-
-        public static readonly FieldInfo TurretLastTargetAssessment = Reflect.Field(
-            typeof(Turret), "lastTargetAssessment");
 
         public static readonly MethodInfo ThreatTrackerCheckThreats = Reflect.TryMethod(
             typeof(ThreatTracker), nameof(ThreatTracker.CheckThreats), Type.EmptyTypes);
@@ -981,27 +1202,18 @@ internal static class GameRefs
         public static readonly MethodInfo AircraftSetPhysicsMode = Reflect.TryMethod(
             typeof(Aircraft), nameof(Aircraft.SetPhysicsMode), new[] { typeof(bool) });
 
-        public static readonly FieldInfo AircraftSimplePhysics = Reflect.Field(
-            typeof(Aircraft), "simplePhysics");
-
-        public static readonly FieldInfo AircraftPlayerRef = Reflect.Field(
-            typeof(Aircraft), "playerRef");
-
         public static readonly MethodInfo FactionHqDeployAiAircraft = Reflect.TryMethod(
             typeof(FactionHQ), "DeployAIAircraft", Type.EmptyTypes);
 
-        // Shared PilotBaseState fields (consolidated on base class instead of duplicating on subclasses)
-        public static readonly FieldInfo PilotBaseStateAircraft = Reflect.Field(
-            typeof(PilotBaseState), "aircraft");
+        // Shared PilotBaseState zero-boxing accessors & delegates
+        public static readonly AccessTools.FieldRef<PilotBaseState, Aircraft> PilotBaseStateAircraftRef =
+            Reflect.FieldRef<PilotBaseState, Aircraft>("aircraft");
 
-        public static readonly FieldInfo PilotBaseStateDestination = Reflect.Field(
-            typeof(PilotBaseState), "destination");
+        public static readonly AccessTools.FieldRef<PilotBaseState, MissileWarning> PilotBaseStateMissileWarningRef =
+            Reflect.FieldRef<PilotBaseState, MissileWarning>("missileWarningSystem");
 
-        public static readonly FieldInfo PilotBaseStateMissileWarning = Reflect.Field(
-            typeof(PilotBaseState), "missileWarningSystem");
-
-        public static readonly FieldInfo PilotBaseStateFuelChecker = Reflect.Field(
-            typeof(PilotBaseState), "fuelChecker");
+        public static readonly AccessTools.FieldRef<PilotBaseState, PilotBaseState.FuelChecker> PilotBaseStateFuelCheckerRef =
+            Reflect.FieldRef<PilotBaseState, PilotBaseState.FuelChecker>("fuelChecker");
 
         public static readonly Type PilotBaseStateFuelCheckerType = AccessTools.Inner(
             typeof(PilotBaseState), "FuelChecker");
@@ -1009,11 +1221,20 @@ internal static class GameRefs
         public static readonly MethodInfo FuelCheckerHasEnoughFuel = Reflect.TryMethod(
             PilotBaseStateFuelCheckerType, "HasEnoughFuel", Type.EmptyTypes);
 
+        public static readonly Func<PilotBaseState.FuelChecker, bool> FuelCheckerHasEnoughFuelFn =
+            Reflect.OpenDelegate<Func<PilotBaseState.FuelChecker, bool>>(FuelCheckerHasEnoughFuel);
+
         public static readonly MethodInfo PilotBaseStateFindNearestAirbase = Reflect.TryMethod(
             typeof(PilotBaseState), "FindNearestAirbase", Type.EmptyTypes);
 
+        public static readonly Action<PilotBaseState> PilotBaseStateFindNearestAirbaseFn =
+            Reflect.OpenAction<PilotBaseState>(PilotBaseStateFindNearestAirbase);
+
         public static readonly MethodInfo AiPilotCombatChooseEvadeMode = Reflect.TryMethod(
             typeof(AIPilotCombatModes), "ChooseEvadeMode", Type.EmptyTypes);
+
+        public static readonly Action<AIPilotCombatModes> AiPilotCombatChooseEvadeModeFn =
+            Reflect.OpenAction<AIPilotCombatModes>(AiPilotCombatChooseEvadeMode);
 
         // Fixed-wing AIPilotCombatModes hooks
         public static readonly MethodInfo AiPilotCombatOn10s = Reflect.TryMethod(
@@ -1034,14 +1255,11 @@ internal static class GameRefs
         public static readonly MethodInfo AiPilotCombatEjectionCheck = Reflect.TryMethod(
             typeof(AIPilotCombatModes), "EjectionCheck", Type.EmptyTypes);
 
-        public static readonly FieldInfo AiPilotCombatCurrentTarget = Reflect.Field(
-            typeof(AIPilotCombatModes), "currentTarget");
+        public static readonly Action<AIPilotCombatModes> AiPilotCombatEjectionCheckFn =
+            Reflect.OpenAction<AIPilotCombatModes>(AiPilotCombatEjectionCheck);
 
-        public static readonly FieldInfo AiPilotCombatTargetHeight = Reflect.Field(
-            typeof(AIPilotCombatModes), "targetHeight");
-
-        public static readonly FieldInfo AiPilotCombatMissileAlerts = Reflect.Field(
-            typeof(AIPilotCombatModes), "missileAlerts");
+        public static readonly AccessTools.FieldRef<AIPilotCombatModes, List<Missile>> AiPilotCombatMissileAlertsRef =
+            Reflect.FieldRef<AIPilotCombatModes, List<Missile>>("missileAlerts");
 
         // Rotary AIHeloCombatState hooks
         public static readonly MethodInfo AiHeloCombatOn10s = Reflect.TryMethod(
@@ -1053,6 +1271,9 @@ internal static class GameRefs
         public static readonly MethodInfo AiHeloCombatOn1s = Reflect.TryMethod(
             typeof(AIHeloCombatState), "AIHeloCombatState_On1sInterval", Type.EmptyTypes);
 
+        public static readonly Action<AIHeloCombatState> AiHeloCombatOn1sFn =
+            Reflect.OpenAction<AIHeloCombatState>(AiHeloCombatOn1s);
+
         public static readonly MethodInfo AiHeloCombatFixedUpdate = Reflect.TryMethod(
             typeof(AIHeloCombatState), nameof(AIHeloCombatState.FixedUpdateState), new[] { typeof(Pilot) });
 
@@ -1062,18 +1283,8 @@ internal static class GameRefs
         public static readonly MethodInfo AiHeloCombatEjectionCheck = Reflect.TryMethod(
             typeof(AIHeloCombatState), "EjectionCheck", Type.EmptyTypes);
 
-        public static readonly FieldInfo AiHeloCombatCurrentTarget = Reflect.Field(
-            typeof(AIHeloCombatState), "currentTarget");
-
-        public static readonly FieldInfo AiHeloCombatDesiredHeight = Reflect.Field(
-            typeof(AIHeloCombatState), "desiredHeight");
-
-        public static readonly FieldInfo AiHeloCombatTargetVel = Reflect.Field(
-            typeof(AIHeloCombatState), "targetVel");
-
-        public static readonly MethodInfo AutopilotHeloAutoAim = Reflect.TryMethod(
-            typeof(AutopilotHelo), nameof(AutopilotHelo.AutoAim),
-            new[] { typeof(GlobalPosition), typeof(float), typeof(Vector3), typeof(Vector3), typeof(bool) });
+        public static readonly Action<AIHeloCombatState> AiHeloCombatEjectionCheckFn =
+            Reflect.OpenAction<AIHeloCombatState>(AiHeloCombatEjectionCheck);
 
         /// <summary>FixedUpdateState of the airborne AI pilot states that only fly somewhere.</summary>
         public static readonly MethodInfo[] AiFlightStates =
@@ -1094,14 +1305,23 @@ internal static class GameRefs
         public static readonly FieldInfo CombatHudCountermeasureName = Reflect.Field(
             typeof(CombatHUD), "countermeasureName");
 
+        public static readonly AccessTools.FieldRef<CombatHUD, TextMeshProUGUI> CombatHudCountermeasureNameRef =
+            Reflect.FieldRef<CombatHUD, TextMeshProUGUI>(CombatHudCountermeasureName);
+
         public static readonly FieldInfo CombatHudCountermeasureAmmo = Reflect.Field(
             typeof(CombatHUD), "countermeasureAmmo");
+
+        public static readonly AccessTools.FieldRef<CombatHUD, TextMeshProUGUI> CombatHudCountermeasureAmmoRef =
+            Reflect.FieldRef<CombatHUD, TextMeshProUGUI>(CombatHudCountermeasureAmmo);
 
         public static readonly MethodInfo CombatHudTargetSelect = Reflect.TryMethod(
             typeof(CombatHUD), "TargetSelect", new[] { typeof(bool) });
 
         public static readonly FieldInfo CombatHudDrawUnitMarkers = Reflect.Field(
             typeof(CombatHUD), "_drawUnitMarkers");
+
+        public static readonly AccessTools.FieldRef<CombatHUD, bool> CombatHudDrawUnitMarkersRef =
+            Reflect.FieldRef<CombatHUD, bool>(CombatHudDrawUnitMarkers);
 
         public static readonly MethodInfo StatusDisplayInitialize = Reflect.TryMethod(
             typeof(StatusDisplay), nameof(StatusDisplay.Initialize), new[] { typeof(Aircraft) });
@@ -1143,114 +1363,108 @@ internal static class GameRefs
     {
         // GroundVehicle & sidecar ground AI internals
         public static readonly FieldInfo GroundVehicleAnchored = Reflect.Field(typeof(GroundVehicle), "anchored");
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleAnchoredRef =
+            Reflect.FieldRef<GroundVehicle, bool>(GroundVehicleAnchored);
         public static readonly FieldInfo GroundVehicleResetStationary = Reflect.Field(typeof(GroundVehicle), "resetStationary");
-        public static readonly FieldInfo GroundVehicleCommandedDestination = Reflect.Field(typeof(GroundVehicle), "commandedDestination");
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleResetStationaryRef =
+            GroundPathingRefs.GroundVehicleResetStationaryRef;
+        public static readonly FieldInfo GroundVehicleCommandedDestination = GroundPathingRefs.GroundVehicleCommandedDestination;
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleCommandedDestinationRef =
+            GroundPathingRefs.GroundVehicleCommandedDestinationRef;
         public static readonly FieldInfo GroundVehicleNavigateToObjectives = Reflect.Field(typeof(GroundVehicle), "navigateToObjectives");
-        public static readonly FieldInfo GroundVehicleHoldAtPlayerDestination = Reflect.Field(typeof(GroundVehicle), "holdAtPlayerCommandedDestination");
+        public static readonly AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleNavigateToObjectivesRef =
+            Reflect.FieldRef<GroundVehicle, bool>(GroundVehicleNavigateToObjectives);
         public static readonly MethodInfo GroundVehicleDeployParts = Reflect.TryMethod(typeof(GroundVehicle), "DeployParts", new[] { typeof(bool) });
+        public static readonly Func<GroundVehicle, bool, UniTask> GroundVehicleDeployPartsFn =
+            Reflect.OpenDelegate<Func<GroundVehicle, bool, UniTask>>(GroundVehicleDeployParts);
 
         public static readonly Type MobileArtilleryAiStateType = AccessTools.Inner(typeof(MobileArtilleryAI), "AIState");
         public static readonly FieldInfo MobileArtilleryCurrentState = Reflect.Field(typeof(MobileArtilleryAI), "currentState");
-        public static readonly FieldInfo MobileArtilleryVehicle = Reflect.Field(typeof(MobileArtilleryAI), "vehicle");
+        public static readonly AccessTools.FieldRef<MobileArtilleryAI, GroundVehicle> MobileArtilleryVehicleRef =
+            Reflect.FieldRef<MobileArtilleryAI, GroundVehicle>("vehicle");
         public static readonly MethodInfo MobileArtilleryTargetSearch = Reflect.TryMethod(typeof(MobileArtilleryAI), "TargetSearch", Type.EmptyTypes);
+        public static readonly Func<MobileArtilleryAI, UniTask> MobileArtilleryTargetSearchFn =
+            Reflect.OpenDelegate<Func<MobileArtilleryAI, UniTask>>(MobileArtilleryTargetSearch);
         public static readonly MethodInfo MobileArtilleryDriveToDestination = Reflect.TryMethod(typeof(MobileArtilleryAI), "DriveToDestination", Type.EmptyTypes);
-        public static readonly MethodInfo MobileArtilleryAttack = Reflect.TryMethod(typeof(MobileArtilleryAI), "Attack", Type.EmptyTypes);
 
-        public static readonly FieldInfo RearmVehicleAiVehicle = Reflect.Field(typeof(RearmVehicleAI), "vehicle");
+        public static readonly AccessTools.FieldRef<RearmVehicleAI, GroundVehicle> RearmVehicleAiVehicleRef =
+            Reflect.FieldRef<RearmVehicleAI, GroundVehicle>("vehicle");
         public static readonly MethodInfo RearmVehicleAiDriveMission = Reflect.TryMethod(typeof(RearmVehicleAI), "DriveRearmMission", Type.EmptyTypes);
 
-        public static readonly FieldInfo WreckCollectorAttachedUnit = Reflect.Field(typeof(WreckCollector), "attachedUnit");
+        public static readonly AccessTools.FieldRef<WreckCollector, Unit> WreckCollectorAttachedUnitRef =
+            Reflect.FieldRef<WreckCollector, Unit>("attachedUnit");
         public static readonly MethodInfo WreckCollectorFindWreck = Reflect.TryMethod(typeof(WreckCollector), "FindWreck", Type.EmptyTypes);
         public static readonly MethodInfo WreckCollectorFindDepot = Reflect.TryMethod(typeof(WreckCollector), "FindDepot", Type.EmptyTypes);
 
         public static readonly FieldInfo UnitCommandTarget = Reflect.Field(typeof(UnitCommand), "target");
+        public static readonly AccessTools.FieldRef<UnitCommand, ICommandable> UnitCommandTargetRef =
+            Reflect.FieldRef<UnitCommand, ICommandable>(UnitCommandTarget);
 
         // Naval ShipAI & AssaultCarrierAI internals
         public static readonly FieldInfo ShipAiShip = Reflect.Field(typeof(ShipAI), "ship");
-        public static readonly FieldInfo ShipAiInputs = Reflect.Field(typeof(ShipAI), "inputs");
+        public static readonly AccessTools.FieldRef<ShipAI, Ship> ShipAiShipRef =
+            Reflect.FieldRef<ShipAI, Ship>(ShipAiShip);
         public static readonly MethodInfo ShipAiSteer = Reflect.TryMethod(typeof(ShipAI), "Steer", Type.EmptyTypes);
         public static readonly MethodInfo ShipAiDelayedUpdate = Reflect.TryMethod(typeof(ShipAI), "ShipAI_DelayedUpdate", Type.EmptyTypes);
-        public static readonly MethodInfo ShipAiUpdateUnitGroupState = Reflect.TryMethod(typeof(ShipAI), "UpdateUnitGroupState", Type.EmptyTypes);
 
-        public static readonly FieldInfo AssaultCarrierAiUnitStorage = Reflect.Field(typeof(AssaultCarrierAI), "unitStorage");
         public static readonly MethodInfo AssaultCarrierAiUpdate = Reflect.TryMethod(typeof(AssaultCarrierAI), "Update", Type.EmptyTypes);
-        public static readonly MethodInfo AssaultCarrierAiChooseDestination = Reflect.TryMethod(typeof(AssaultCarrierAI), "ChooseDestination", Type.EmptyTypes);
-        public static readonly MethodInfo AssaultCarrierAiDeployCargo = Reflect.TryMethod(typeof(AssaultCarrierAI), "DeployCargo", Type.EmptyTypes);
 
         // Turret, FireControl, Radar & Unit combat internals
         public static readonly FieldInfo TurretManual = Reflect.Field(typeof(Turret), "manual");
-        public static readonly FieldInfo TurretReady = Reflect.Field(typeof(Turret), "ready");
-        public static readonly FieldInfo TurretOnTarget = Reflect.Field(typeof(Turret), "onTarget");
+        public static readonly AccessTools.FieldRef<Turret, bool> TurretManualRef =
+            Reflect.FieldRef<Turret, bool>(TurretManual);
         public static readonly FieldInfo TurretStowed = Reflect.Field(typeof(Turret), "stowed");
+        public static readonly AccessTools.FieldRef<Turret, bool> TurretStowedRef =
+            Reflect.FieldRef<Turret, bool>(TurretStowed);
         public static readonly FieldInfo TurretOnlyDefensive = Reflect.Field(typeof(Turret), "onlyDefensive");
+        public static readonly AccessTools.FieldRef<Turret, bool> TurretOnlyDefensiveRef =
+            Reflect.FieldRef<Turret, bool>(TurretOnlyDefensive);
         public static readonly FieldInfo TurretFiresWithoutAiming = Reflect.Field(typeof(Turret), "firesWithoutAiming");
+        public static readonly AccessTools.FieldRef<Turret, bool> TurretFiresWithoutAimingRef =
+            Reflect.FieldRef<Turret, bool>(TurretFiresWithoutAiming);
         public static readonly FieldInfo TurretAimSafetyWeapon = Reflect.Field(typeof(Turret), "aimSafetyWeapon");
-        public static readonly FieldInfo TurretFiringCones = Reflect.Field(typeof(Turret), "firingCones");
-        public static readonly FieldInfo TurretAimSolver = Reflect.Field(typeof(Turret), "aimSolver");
-        public static readonly FieldInfo TurretAircraft = Reflect.Field(typeof(Turret), "aircraft");
-        public static readonly FieldInfo TurretManualVector = Reflect.Field(typeof(Turret), "manualVector");
-        public static readonly FieldInfo TurretTarget = Reflect.Field(typeof(Turret), "target");
-        public static readonly FieldInfo TurretCurrentWeaponStation = Reflect.Field(typeof(Turret), "currentWeaponStation");
+        public static readonly AccessTools.FieldRef<Turret, Weapon> TurretAimSafetyWeaponRef =
+            Reflect.FieldRef<Turret, Weapon>(TurretAimSafetyWeapon);
         public static readonly MethodInfo TurretDatalinkTargetSearch = Reflect.TryMethod(typeof(Turret), "DatalinkTargetSearch", Type.EmptyTypes);
 
         public static readonly FieldInfo FireControlAttachedUnit = Reflect.Field(typeof(FireControl), "attachedUnit");
-        public static readonly FieldInfo FireControlQueuedAttacks = Reflect.Field(typeof(FireControl), "queuedAttacks");
+        public static readonly AccessTools.FieldRef<FireControl, Unit> FireControlAttachedUnitRef =
+            Reflect.FieldRef<FireControl, Unit>(FireControlAttachedUnit);
         public static readonly MethodInfo FireControlHqTargetAssessment = Reflect.TryMethod(typeof(FireControl), "HQTargetAssessment", Type.EmptyTypes);
         public static readonly MethodInfo FireControlDistributeTurretTargets = Reflect.TryMethod(typeof(FireControl), "DistributeTurretTargets", Type.EmptyTypes);
         public static readonly MethodInfo FireControlStrategicTargetCheck = Reflect.TryMethod(typeof(FireControl), "StrategicTargetCheck", Type.EmptyTypes);
         public static readonly MethodInfo FireControlPlanSalvo = Reflect.TryMethod(typeof(FireControl), "PlanSalvo", Type.EmptyTypes);
-        public static readonly MethodInfo FireControlLaunchSalvo = Reflect.TryMethod(typeof(FireControl), "LaunchSalvo", Type.EmptyTypes);
-        public static readonly MethodInfo FireControlRegisterRadar = Reflect.TryMethod(typeof(FireControl), "RegisterRadar", new[] { typeof(Radar) });
 
         public static readonly FieldInfo RadarGuidedMissiles = Reflect.Field(typeof(Radar), "guidedMissiles");
+        public static readonly AccessTools.FieldRef<Radar, List<Missile>> RadarGuidedMissilesRef =
+            Reflect.FieldRef<Radar, List<Missile>>(RadarGuidedMissiles);
 
         public static readonly MethodInfo UnitHitOnPhysicsFrame = Reflect.TryMethod(
             typeof(Unit), "HitOnPhysicsFrame",
             new[] { typeof(Unit), typeof(Vector3), typeof(Vector3), typeof(byte) });
 
         // Camera, HUD, Map, Radial & Player/Pilot internals
-        public static readonly MethodInfo CameraStateManagerLateUpdate = Reflect.TryMethod(typeof(CameraStateManager), "LateUpdate", Type.EmptyTypes);
-        public static readonly MethodInfo CameraStateManagerOnFollowingUnitDisabled = Reflect.TryMethod(
-            typeof(CameraStateManager), "Cam_OnFollowingUnitDisabled", new[] { typeof(Unit) });
-
         public static readonly MethodInfo CameraOrbitStateAnyMoveInput = Reflect.TryMethod(typeof(CameraOrbitState), "AnyMoveInput", Type.EmptyTypes);
         public static readonly MethodInfo CameraChaseStateAnyMoveInput = Reflect.TryMethod(typeof(CameraChaseState), "AnyMoveInput", Type.EmptyTypes);
-        public static readonly MethodInfo CameraOrbitStateInputs = Reflect.TryMethod(
-            typeof(CameraOrbitState), "Inputs", new[] { typeof(CameraStateManager) });
-        public static readonly FieldInfo CameraOrbitStatePanView = Reflect.Field(typeof(CameraOrbitState), "panView");
-        public static readonly FieldInfo CameraOrbitStateTiltView = Reflect.Field(typeof(CameraOrbitState), "tiltView");
-
-        public static readonly MethodInfo CombatHudLateUpdate = Reflect.TryMethod(typeof(CombatHUD), "LateUpdate", Type.EmptyTypes);
-        public static readonly FieldInfo CombatHudTargetList = Reflect.Field(typeof(CombatHUD), "targetList");
-        public static readonly FieldInfo CombatHudTopRightPanel = Reflect.Field(typeof(CombatHUD), "topRightPanel");
-        public static readonly FieldInfo CombatHudWeaponStatus = Reflect.Field(typeof(CombatHUD), "weaponStatus");
-        public static readonly FieldInfo CombatHudThreatList = Reflect.Field(typeof(CombatHUD), "threatList");
-        public static readonly FieldInfo CombatHudTargetText = Reflect.Field(typeof(CombatHUD), "targetText");
-        public static readonly FieldInfo CombatHudTargetInfo = Reflect.Field(typeof(CombatHUD), "targetInfo");
 
         public static readonly MethodInfo ExtraUiInputUpdate = Reflect.TryMethod(typeof(ExtraUiInput), "Update", Type.EmptyTypes);
-        public static readonly FieldInfo HudUnitMarkerHidden = Reflect.Field(typeof(HUDUnitMarker), "hidden");
 
-        public static readonly MethodInfo DynamicMapCenterMinimizedMap = Reflect.TryMethod(typeof(DynamicMap), "CenterMinimizedMap", Type.EmptyTypes);
-        public static readonly MethodInfo DynamicMapMapControls = Reflect.TryMethod(typeof(DynamicMap), "MapControls", Type.EmptyTypes);
-        public static readonly MethodInfo DynamicMapShouldShowAirbase = Reflect.TryMethod(typeof(DynamicMap), "ShouldShowAirbase", Type.EmptyTypes);
-        public static readonly FieldInfo DynamicMapIconLookup = Reflect.Field(typeof(DynamicMap), "iconLookup");
-
-        public static readonly MethodInfo RadialMenuMainSetupMain = Reflect.TryMethod(typeof(RadialMenuMain), "SetupMain", Type.EmptyTypes);
-        public static readonly MethodInfo RadialMenuMainUpdate = Reflect.TryMethod(typeof(RadialMenuMain), "Update", Type.EmptyTypes);
-
-        public static readonly MethodInfo PilotPlayerStatePlayerControls = Reflect.TryMethod(typeof(PilotPlayerState), "PlayerControls", Type.EmptyTypes);
         public static readonly MethodInfo PlayerRemoveAircraftAuthority = Reflect.TryMethod(
             typeof(NuclearOption.Networking.Player), "RemoveAircraftAuthority", new[] { typeof(Aircraft) });
-
-        public static readonly FieldInfo GameplayUiSelectAirbasePanel = Reflect.Field(typeof(GameplayUI), "selectAirbasePanel");
-        public static readonly FieldInfo GameplayUiSpectatorPanel = Reflect.Field(typeof(GameplayUI), "spectatorPanel");
+        public static readonly Action<NuclearOption.Networking.Player, Aircraft> PlayerRemoveAircraftAuthorityFn =
+            Reflect.OpenAction<NuclearOption.Networking.Player, Aircraft>(PlayerRemoveAircraftAuthority);
 
         public static readonly MethodInfo UnitDebugOnFollowingUnitSet = Reflect.TryMethod(typeof(UnitDebug), "UnitDebug_OnFollowingUnitSet", new[] { typeof(Unit) });
         public static readonly MethodInfo UnitDebugUpdate = Reflect.TryMethod(typeof(UnitDebug), "Update", Type.EmptyTypes);
         public static readonly FieldInfo UnitDebugMainPanel = Reflect.Field(typeof(UnitDebug), "mainPanel");
+        public static readonly AccessTools.FieldRef<UnitDebug, GameObject> UnitDebugMainPanelRef =
+            Reflect.FieldRef<UnitDebug, GameObject>(UnitDebugMainPanel);
         public static readonly FieldInfo UnitDebugWeaponStationsPanel = Reflect.Field(typeof(UnitDebug), "weaponStationsPanel");
+        public static readonly AccessTools.FieldRef<UnitDebug, GameObject> UnitDebugWeaponStationsPanelRef =
+            Reflect.FieldRef<UnitDebug, GameObject>(UnitDebugWeaponStationsPanel);
         public static readonly FieldInfo UnitDebugLookAtPanel = Reflect.Field(typeof(UnitDebug), "lookAtPanel");
+        public static readonly AccessTools.FieldRef<UnitDebug, GameObject> UnitDebugLookAtPanelRef =
+            Reflect.FieldRef<UnitDebug, GameObject>(UnitDebugLookAtPanel);
     }
 
     internal static class EditorRefs
@@ -1263,10 +1477,38 @@ internal static class GameRefs
     }
 
     // Member access by name for ContentPack fix-ups: the type and member names come from the pack manifest, not from code.
+    // Compiled (Type, memberName) getter and setter delegates eliminate repeated BaseType reflection walks across fixup targets.
     internal static class ContentRefs
     {
         private const BindingFlags Declared =
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        private const int MaxCachedAccessors = 1024;
+
+        private readonly struct MemberKey : IEquatable<MemberKey>
+        {
+            public readonly Type Type;
+            public readonly string Name;
+
+            public MemberKey(Type type, string name)
+            {
+                Type = type;
+                Name = name;
+            }
+
+            public bool Equals(MemberKey other) =>
+                ReferenceEquals(Type, other.Type) && string.Equals(Name, other.Name, StringComparison.Ordinal);
+
+            public override bool Equals(object obj) => obj is MemberKey other && Equals(other);
+
+            public override int GetHashCode() =>
+                unchecked(((Type != null ? Type.GetHashCode() : 0) * 397) ^ StringComparer.Ordinal.GetHashCode(Name));
+        }
+
+        private static readonly object CacheSync = new object();
+        private static readonly Dictionary<MemberKey, Func<object, object>> Getters =
+            new Dictionary<MemberKey, Func<object, object>>(128);
+        private static readonly Dictionary<MemberKey, Action<object, object>> Setters =
+            new Dictionary<MemberKey, Action<object, object>>(128);
 
         public static Type TypeByName(string assemblyQualifiedName) =>
             string.IsNullOrEmpty(assemblyQualifiedName) ? null : Type.GetType(assemblyQualifiedName, false);
@@ -1275,27 +1517,207 @@ internal static class GameRefs
         {
             value = null;
             if (target == null || string.IsNullOrEmpty(name)) return false;
-            for (Type type = target.GetType(); type != null; type = type.BaseType)
+            var key = new MemberKey(target.GetType(), name);
+            Func<object, object> getter;
+            lock (CacheSync)
             {
-                FieldInfo field = type.GetField(name, Declared);
-                if (field != null) { value = field.GetValue(target); return true; }
-                PropertyInfo property = type.GetProperty(name, Declared);
-                if (property != null && property.CanRead) { value = property.GetValue(target); return true; }
+                if (!Getters.TryGetValue(key, out getter))
+                {
+                    if (Getters.Count >= MaxCachedAccessors) Getters.Clear();
+                    Getters[key] = getter = BuildGetter(key.Type, name);
+                }
             }
-            return false;
+            if (getter == null) return false;
+            value = getter(target);
+            return true;
         }
 
         public static bool TrySet(object target, string name, object value)
         {
             if (target == null || string.IsNullOrEmpty(name)) return false;
-            for (Type type = target.GetType(); type != null; type = type.BaseType)
+            var key = new MemberKey(target.GetType(), name);
+            Action<object, object> setter;
+            lock (CacheSync)
+            {
+                if (!Setters.TryGetValue(key, out setter))
+                {
+                    if (Setters.Count >= MaxCachedAccessors) Setters.Clear();
+                    Setters[key] = setter = BuildSetter(key.Type, name);
+                }
+            }
+            if (setter == null) return false;
+            setter(target, value);
+            return true;
+        }
+
+        private static Func<object, object> BuildGetter(Type targetType, string name)
+        {
+            for (Type type = targetType; type != null; type = type.BaseType)
             {
                 FieldInfo field = type.GetField(name, Declared);
-                if (field != null) { field.SetValue(target, value); return true; }
+                if (field != null) return CompileFieldGetter(type, field);
                 PropertyInfo property = type.GetProperty(name, Declared);
-                if (property != null && property.CanWrite) { property.SetValue(target, value); return true; }
+                if (property != null && property.CanRead && property.GetIndexParameters().Length == 0)
+                    return CompilePropertyGetter(type, property);
             }
-            return false;
+            return null;
+        }
+
+        private static Action<object, object> BuildSetter(Type targetType, string name)
+        {
+            for (Type type = targetType; type != null; type = type.BaseType)
+            {
+                FieldInfo field = type.GetField(name, Declared);
+                if (field != null) return CompileFieldSetter(type, field);
+                PropertyInfo property = type.GetProperty(name, Declared);
+                if (property != null && property.CanWrite && property.GetIndexParameters().Length == 0)
+                    return CompilePropertySetter(type, property);
+            }
+            return null;
+        }
+
+        private static Func<object, object> CompileFieldGetter(Type declaringType, FieldInfo field)
+        {
+            if (!declaringType.IsValueType && !field.FieldType.IsByRef)
+            {
+                try
+                {
+                    ParameterExpression target = Expression.Parameter(typeof(object), "t");
+                    MemberExpression access = Expression.Field(Expression.Convert(target, declaringType), field);
+                    return Expression.Lambda<Func<object, object>>(Expression.Convert(access, typeof(object)), target).Compile();
+                }
+                catch (Exception ex)
+                {
+                    ModLog.WarnOnce("ContentRefs.FieldGetter:" + declaringType.Name + "." + field.Name, ex);
+                }
+            }
+            return field.GetValue;
+        }
+
+        private static Action<object, object> CompileFieldSetter(Type declaringType, FieldInfo field)
+        {
+            if (!declaringType.IsValueType && !field.IsInitOnly && !field.FieldType.IsByRef)
+            {
+                try
+                {
+                    ParameterExpression target = Expression.Parameter(typeof(object), "t");
+                    ParameterExpression val = Expression.Parameter(typeof(object), "v");
+                    MemberExpression access = Expression.Field(Expression.Convert(target, declaringType), field);
+                    BinaryExpression assign = Expression.Assign(access, Expression.Convert(val, field.FieldType));
+                    return Expression.Lambda<Action<object, object>>(assign, target, val).Compile();
+                }
+                catch (Exception ex)
+                {
+                    ModLog.WarnOnce("ContentRefs.FieldSetter:" + declaringType.Name + "." + field.Name, ex);
+                }
+            }
+            return field.SetValue;
+        }
+
+        private static Func<object, object> CompilePropertyGetter(Type declaringType, PropertyInfo property)
+        {
+            if (!declaringType.IsValueType && !property.PropertyType.IsByRef)
+            {
+                try
+                {
+                    ParameterExpression target = Expression.Parameter(typeof(object), "t");
+                    MemberExpression access = Expression.Property(Expression.Convert(target, declaringType), property);
+                    return Expression.Lambda<Func<object, object>>(Expression.Convert(access, typeof(object)), target).Compile();
+                }
+                catch (Exception ex)
+                {
+                    ModLog.WarnOnce("ContentRefs.PropGetter:" + declaringType.Name + "." + property.Name, ex);
+                }
+            }
+            return t => property.GetValue(t);
+        }
+
+        private static Action<object, object> CompilePropertySetter(Type declaringType, PropertyInfo property)
+        {
+            if (!declaringType.IsValueType && !property.PropertyType.IsByRef)
+            {
+                try
+                {
+                    ParameterExpression target = Expression.Parameter(typeof(object), "t");
+                    ParameterExpression val = Expression.Parameter(typeof(object), "v");
+                    MemberExpression access = Expression.Property(Expression.Convert(target, declaringType), property);
+                    BinaryExpression assign = Expression.Assign(access, Expression.Convert(val, property.PropertyType));
+                    return Expression.Lambda<Action<object, object>>(assign, target, val).Compile();
+                }
+                catch (Exception ex)
+                {
+                    ModLog.WarnOnce("ContentRefs.PropSetter:" + declaringType.Name + "." + property.Name, ex);
+                }
+            }
+            return (t, v) => property.SetValue(t, v);
+        }
+    }
+
+    private static AccessTools.FieldRef<TField> StaticFieldRef<TField>(FieldInfo field)
+    {
+        if (field == null || !field.IsStatic) return null;
+        try { return AccessTools.StaticFieldRefAccess<TField>(field); }
+        catch (Exception ex)
+        {
+            string owner = field.DeclaringType != null ? field.DeclaringType.Name : "?";
+            ModLog.WarnOnce("GameRefs.StaticFieldRef:" + owner + "." + field.Name, ex);
+            return null;
+        }
+    }
+
+    private static Func<TField> CompileStaticFieldGetter<TField>(FieldInfo field)
+    {
+        if (field == null || !field.IsStatic || !typeof(TField).IsAssignableFrom(field.FieldType)) return null;
+        try
+        {
+            Expression access = Expression.Field(null, field);
+            if (field.FieldType != typeof(TField)) access = Expression.Convert(access, typeof(TField));
+            return Expression.Lambda<Func<TField>>(access).Compile();
+        }
+        catch (Exception ex)
+        {
+            string owner = field.DeclaringType != null ? field.DeclaringType.Name : "?";
+            ModLog.WarnOnce("GameRefs.StaticGetter:" + owner + "." + field.Name, ex);
+            return null;
+        }
+    }
+
+    private static Func<object, TField> CompileObjectFieldGetter<TField>(Type declaringType, FieldInfo field)
+    {
+        if (declaringType == null || field == null || field.IsStatic || !typeof(TField).IsAssignableFrom(field.FieldType))
+            return null;
+        try
+        {
+            ParameterExpression target = Expression.Parameter(typeof(object), "t");
+            Expression access = Expression.Field(Expression.Convert(target, declaringType), field);
+            if (field.FieldType != typeof(TField)) access = Expression.Convert(access, typeof(TField));
+            return Expression.Lambda<Func<object, TField>>(access, target).Compile();
+        }
+        catch (Exception ex)
+        {
+            ModLog.WarnOnce("GameRefs.ObjectGetter:" + declaringType.Name + "." + field.Name, ex);
+            return null;
+        }
+    }
+
+    private static Func<TTarget, TField> CompileTypedFieldGetter<TTarget, TField>(FieldInfo field) where TTarget : class
+    {
+        if (field == null || field.IsStatic || !typeof(TField).IsAssignableFrom(field.FieldType)) return null;
+        try
+        {
+            ParameterExpression target = Expression.Parameter(typeof(TTarget), "t");
+            Expression instance = field.DeclaringType != null && field.DeclaringType != typeof(TTarget)
+                ? (Expression)Expression.Convert(target, field.DeclaringType)
+                : target;
+            Expression access = Expression.Field(instance, field);
+            if (field.FieldType != typeof(TField)) access = Expression.Convert(access, typeof(TField));
+            return Expression.Lambda<Func<TTarget, TField>>(access, target).Compile();
+        }
+        catch (Exception ex)
+        {
+            string owner = field.DeclaringType != null ? field.DeclaringType.Name : typeof(TTarget).Name;
+            ModLog.WarnOnce("GameRefs.TypedGetter:" + owner + "." + field.Name, ex);
+            return null;
         }
     }
 
@@ -1305,7 +1727,7 @@ internal static class GameRefs
         return AccessTools.FirstMethod(type, method => method.Name.StartsWith(prefix, StringComparison.Ordinal));
     }
 
-    public static MethodInfo FindExplicitMethod(Type type, string suffix)
+    private static MethodInfo FindExplicitMethod(Type type, string suffix)
     {
         if (type == null || string.IsNullOrEmpty(suffix)) return null;
         foreach (MethodInfo candidate in type.GetMethods(BindingFlags.Instance | BindingFlags.NonPublic))
@@ -1323,16 +1745,25 @@ internal static class GameRefs
 
         var missing = new List<string>();
         Check(BepInExRefs.ConfigFileOrphanedEntries, "ConfigFile.OrphanedEntries", missing);
+        Check(BepInExRefs.ConfigFileOrphanedEntriesRef, "ConfigFile.<OrphanedEntries>k__BackingField(ref)", missing);
         Check(BepInExRefs.ConfigEntryDescription, "ConfigEntryBase.<Description>k__BackingField", missing);
+        Check(BepInExRefs.ConfigEntryDescriptionRef, "ConfigEntryBase.<Description>k__BackingField(ref)", missing);
 
-        Check(MirageRefs.NetworkIdentitySceneId, "NetworkIdentity._sceneId", missing);
+        CheckFieldType(MirageRefs.NetworkIdentitySceneId, typeof(ulong), "NetworkIdentity._sceneId", missing);
+        Check(MirageRefs.NetworkIdentitySceneIdRef, "NetworkIdentity._sceneId(ref)", missing);
         CheckFieldType(MirageRefs.NetworkIdentityHasSpawned, typeof(bool), "NetworkIdentity._hasSpawned", missing);
+        Check(MirageRefs.NetworkIdentityHasSpawnedRef, "NetworkIdentity._hasSpawned(ref)", missing);
         Check(MirageRefs.ClientObjectManagerGetSpawnHandler, "ClientObjectManager.GetSpawnHandler", missing);
 
         if (!Application.isBatchMode)
         {
             Check(UrpRefs.CameraDataCachedVolumeStacks, "UniversalAdditionalCameraData.s_CachedVolumeStacks", missing);
+            Check(UrpRefs.CameraDataCachedVolumeStacksRef, "UniversalAdditionalCameraData.s_CachedVolumeStacks(ref)", missing);
+            Check(UrpRefs.ReadCachedVolumeStacks, "UniversalAdditionalCameraData.s_CachedVolumeStacks(getter)", missing);
             Check(UrpRefs.VolumeManagerDefaultStack, "VolumeManager.m_DefaultStack", missing);
+            Check(UrpRefs.VolumeManagerDefaultStackRef, "VolumeManager.m_DefaultStack(ref)", missing);
+            Check(UrpRefs.ReadVolumeManagerDefaultStack, "VolumeManager.m_DefaultStack(getter)", missing);
+            Check(UrpRefs.CameraDataGetOrCreateVolumeStack, "UniversalAdditionalCameraData.GetOrCreateVolumeStack", missing);
         }
 
         CheckReturnType(NativeCore.MapLoaderLoad, typeof(UniTask<MapLoader.LoadResult>), "MapLoader.Load", missing);
@@ -1340,16 +1771,21 @@ internal static class GameRefs
         Check(NativeCore.UnitReportKilled, "Unit.ReportKilled", missing);
         Check(NativeCore.UnitHasIRSignature, "Unit.HasIRSignature", missing);
         Check(NativeCore.UnitGetCaptureStrength, "Unit.get_CaptureStrength", missing);
+        Check(NativeCore.UnitRpcSetStationTargets, "Unit.RpcSetStationTargets", missing);
+        Check(NativeCore.UnitRpcSetStationTargetsFn, "Unit.RpcSetStationTargets(delegate)", missing);
+        Check(NativeCore.LevelInfoSkyAnimDataRef, "LevelInfo.skyAnimData", missing);
         Check(NativeCore.MissileMotorType, "Missile.Motor", missing);
         Check(NativeCore.MissileMotorBurnout, "Missile.Motor.Burnout", missing);
         Check(NativeCore.MissileMotorParticleSystems, "Missile.Motor.particleSystems", missing);
         Check(NativeCore.MissileMotorTrailEmitters, "Missile.Motor.trailEmitters", missing);
         Check(NativeCore.MissileMotorAudioSources, "Missile.Motor.audioSources", missing);
         CheckFieldType(NativeCore.MissileMotorActivated, typeof(bool), "Missile.Motor.activated", missing);
+        Check(NativeCore.MissileMotorActivatedRef, "Missile.Motor.activated(ref)", missing);
         CheckFieldType(NativeCore.MissileMotorDelayTimer, typeof(float), "Missile.Motor.delayTimer", missing);
-        CheckFieldType(NativeCore.MissileMotorBurnTime, typeof(float), "Missile.Motor.burnTime", missing);
-        Check(NativeCore.MissileMotorActivate, "Missile.Motor.Activate", missing);
+        Check(NativeCore.MissileMotorDelayTimerRef, "Missile.Motor.delayTimer(ref)", missing);
         Check(NativeCore.MissileMotors, "Missile.motors", missing);
+        Check(NativeCore.MissileMotorsGetter, "Missile.motors(getter)", missing);
+        Check(NativeCore.PowerSupplyExtraCapacitance, "PowerSupply.extraCapacitance", missing);
         Check(NativeCore.MissileRpcDetonate, "Missile.UserCode_RpcDetonate_*", missing);
         Check(NativeCore.MissileStartMissile, "Missile.StartMissile", missing);
         Check(NativeCore.MissileOnStartClient, "Missile.OnStartClient", missing);
@@ -1364,17 +1800,19 @@ internal static class GameRefs
         Check(NativeCore.PathfindingAgentPathfind, "PathfindingAgent.Pathfind", missing);
         Check(NativeCore.GroundVehiclePathfinder, "GroundVehicle.pathfinder", missing);
         Check(NativeCore.PathfindingAgentUnit, "PathfindingAgent.unit", missing);
-        Check(NativeCore.MissileSeekerField, "Missile.seeker", missing);
+        CheckFieldType(NativeCore.MissileSeekerField, typeof(MissileSeeker), "Missile.seeker", missing);
+        Check(NativeCore.MissileSeekerFieldRef, "Missile.seeker(ref)", missing);
         CheckFieldType(NativeCore.IrSeekerDazzleAmount, typeof(float), "IRSeeker.dazzleAmount", missing);
+        Check(NativeCore.IrSeekerDazzleAmountRef, "IRSeeker.dazzleAmount(ref)", missing);
         Check(NativeCore.IrSeekerIRTarget, "IRSeeker.IRTarget", missing);
+        Check(NativeCore.IrSeekerIRTargetRef, "IRSeeker.IRTarget(ref)", missing);
         Check(NativeCore.IrSeekerLoseLock, "IRSeeker.LoseLock", missing);
+        Check(NativeCore.IrSeekerLoseLockFn, "IRSeeker.LoseLock(delegate)", missing);
         Check(NativeCore.MissileNetworkTransformApplySnapshot, "MissileNetworkTransform.ApplySnapshot", missing);
         CheckFieldType(NativeCore.ThreatListMissileAlarmAlertClip, typeof(AudioClip), "ThreatList.MissileAlarm.alertClip", missing);
+        Check(NativeCore.ThreatAlertInfoAlertFn, "ThreatList.MissileAlarm.alertClip(getter)", missing);
         Check(NativeCore.ThreatListOnMissileWarning, "ThreatList.ThreatList_OnMissileWarning", missing);
         Check(NativeCore.NavLightToggle, "NavLights.NavLight.Toggle", missing);
-        Check(NativeCore.NavLightsList, "NavLights.navLights", missing);
-        CheckFieldType(NativeCore.NavLightPart, typeof(UnitPart), "NavLights.NavLight.part", missing);
-        CheckFieldType(NativeCore.NavLightRenderer, typeof(Renderer), "NavLights.NavLight.renderer", missing);
         Check(NativeCore.SoundManagerPlayInterfaceOneShot, "SoundManager.PlayInterfaceOneShot", missing);
         Check(NativeCore.SoundManagerPlayInterface, "SoundManager.PlayInterface", missing);
         Check(NativeCore.SoundManagerPlayMenuOneShot, "SoundManager.PlayMenuOneShot", missing);
@@ -1385,6 +1823,7 @@ internal static class GameRefs
         Check(NativeCore.ShipUnitDisabled, "Ship.UnitDisabled", missing);
         Check(NativeCore.MapBuildingDestruct, "MapBuilding.Destruct", missing);
         Check(NativeCore.MapBuildingSpawnDestroyedPrefab, "MapBuilding.SpawnDestroyedPrefab", missing);
+        Check(NativeCore.MapBuildingSpawnDestroyedPrefabFn, "MapBuilding.SpawnDestroyedPrefab(delegate)", missing);
         Check(NativeCore.MapBuildingTakeShockwave, "MapBuilding.TakeShockwave", missing);
         Check(NativeCore.MapBuildingTakeDamage, "MapBuilding.TakeDamage", missing);
         Check(NativeCore.MapBuildingSetOnStartClient, "MapBuildingSet.OnStartClient", missing);
@@ -1419,8 +1858,13 @@ internal static class GameRefs
         Check(NativeCore.UnitAwake, "Unit.Awake", missing);
         Check(NativeCore.UnitInitializeUnit, "Unit.InitializeUnit", missing);
         Check(NativeCore.AudioSourcePlay, "AudioSource.Play", missing);
-        Check(NativeCore.AudioSourcePlayDelayed, "AudioSource.PlayDelayed", missing);
         Check(NativeCore.AudioSourcePlayOneShot, "AudioSource.PlayOneShot", missing);
+        Check(NativeCore.CameraCockpitStateUpdateState, "CameraCockpitState.UpdateState", missing);
+        Check(NativeCore.CameraCockpitStateLeaveState, "CameraCockpitState.LeaveState", missing);
+        Check(NativeCore.GunSpawnBullet, "Gun.SpawnBullet", missing);
+        Check(NativeCore.RadarWarningStart, "RadarWarning.Start", missing);
+        Check(NativeCore.ManagedExplosionPlay, "ManagedExplosion.Play", missing);
+        Check(NativeCore.ShockwaveStart, "Shockwave.Start", missing);
         Check(NativeCore.UnitLineOfSight, "Unit.LineOfSight", missing);
         Check(NativeCore.RadarCanSeeRadarReturn, "Radar.CanSeeRadarReturn", missing);
         Check(NativeCore.MissileDetectCollisions, "Missile.DetectCollisions", missing);
@@ -1429,8 +1873,15 @@ internal static class GameRefs
         CheckReturnType(NativeCore.LaserSeekerTrackLaser, typeof(bool), "LaserSeeker.TrackLaser", missing);
         CheckReturnType(NativeCore.IrSeekerIRLockCheck, typeof(bool), "IRSeeker.IRLockCheck", missing);
         CheckFieldType(NativeCore.MushroomCloudYield, typeof(float), "MushroomCloud.yield", missing);
+        Check(NativeCore.MushroomCloudYieldRef, "MushroomCloud.yield(ref)", missing);
         CheckFieldType(NativeCore.MushroomCloudScaleAdjust, typeof(float), "MushroomCloud.scaleAdjust", missing);
+        Check(NativeCore.MushroomCloudScaleAdjustRef, "MushroomCloud.scaleAdjust(ref)", missing);
         CheckFieldType(NativeCore.UnitPartArmorProperties, typeof(ArmorProperties), "UnitPart.armorProperties", missing);
+        Check(NativeCore.UnitPartArmorPropertiesRef, "UnitPart.armorProperties(ref)", missing);
+        Check(NativeCore.ReflectionProbeRenderProbe, "ReflectionProbe.RenderProbe", missing);
+        Check(NativeCore.FuelTankIgnitionEffects, "FuelTank.IgnitionEffects", missing);
+        Check(NativeCore.FuelTankFireball, "FuelTank.Fireball", missing);
+        Check(NativeCore.FuelTankPunctureTank, "FuelTank.PunctureTank", missing);
 
         Check(AircraftRefs.AircraftRpcDamage, "Aircraft.UserCode_RpcDamage_*", missing);
         Check(AircraftRefs.AircraftRpcJettisonCanopy, "Aircraft.UserCode_RpcJettisonCanopy_*", missing);
@@ -1449,12 +1900,15 @@ internal static class GameRefs
         Check(AircraftRefs.ControlsFilterFlyByWireFilter, "ControlsFilter.FlyByWire.Filter", missing);
         Check(AircraftRefs.ControlsFilterToggleAutoHover, "ControlsFilter.ToggleAutoHover", missing);
         CheckFieldType(AircraftRefs.ControlsFilterAircraft, typeof(Aircraft), "ControlsFilter.aircraft", missing);
+        Check(AircraftRefs.ControlsFilterAircraftRef, "ControlsFilter.aircraft(ref)", missing);
         Check(AircraftRefs.LandingGearBreakWheel, "LandingGear.BreakWheel", missing);
         Check(AircraftRefs.NozzleGaugeInitialize, "NozzleGauge.Initialize", missing);
         Check(AircraftRefs.NozzleGaugeRefresh, "NozzleGauge.Refresh", missing);
         CheckFieldType(AircraftRefs.NozzleGaugeSourceName, typeof(string), "NozzleGauge.sourceName", missing);
+        Check(AircraftRefs.NozzleGaugeSourceNameRef, "NozzleGauge.sourceName(ref)", missing);
         Check(AircraftRefs.LoadoutSelectorAssignAircraft, "LoadoutSelector.AssignAircraft", missing);
         Check(AircraftRefs.LoadoutSelectorUpdateWeapons, "LoadoutSelector.UpdateWeapons", missing);
+        Check(AircraftRefs.LoadoutSelectorUpdateWeaponsFn, "LoadoutSelector.UpdateWeapons(delegate)", missing);
         Check(AircraftRefs.WeaponSelectorDropdownChanged, "WeaponSelector.DropdownChanged", missing);
         Check(AircraftRefs.WeaponManagerRegisterWeapon, "WeaponManager.RegisterWeapon", missing);
         Check(AircraftRefs.WeaponManagerSpawnWeapons, "WeaponManager.SpawnWeapons", missing);
@@ -1471,25 +1925,30 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.CountermeasureIndicatorCounterName, typeof(Text), "CountermeasureIndicator.counterName", missing);
         CheckFieldType(AircraftRefs.CountermeasureIndicatorCounterAmmo, typeof(Text), "CountermeasureIndicator.counterAmmo", missing);
         CheckFieldType(AircraftRefs.MountedMissileFired, typeof(bool), "MountedMissile.fired", missing);
+        Check(AircraftRefs.MountedMissileFiredRef, "MountedMissile.fired(ref)", missing);
         CheckFieldType(AircraftRefs.MountedMissileRailDirection, typeof(MountedMissile.RailDirection), "MountedMissile.railDirection", missing);
+        Check(AircraftRefs.MountedMissileRailDirectionRef, "MountedMissile.railDirection(ref)", missing);
         CheckFieldType(AircraftRefs.MountedMissileRailVector, typeof(Vector3), "MountedMissile.railVector", missing);
+        Check(AircraftRefs.MountedMissileRailVectorRef, "MountedMissile.railVector(ref)", missing);
         Check(AircraftRefs.MountedMissileRemoveFromHardpoint, "MountedMissile.RemoveFromHardpoint", missing);
         CheckReturnType(AircraftRefs.MountedMissileRailLaunch, typeof(UniTask), "MountedMissile.RailLaunch", missing);
         Check(AircraftRefs.GunFire, "Gun.Fire", missing);
         Check(AircraftRefs.LaserFire, "Laser.Fire", missing);
-        Check(AircraftRefs.GunSpawnBullet, "Gun.SpawnBullet", missing);
         Check(AircraftRefs.GunFixedUpdate, "Gun.FixedUpdate", missing);
         Check(AircraftRefs.TurretAimTurretPos, "Turret.AimTurret(Vector3)", missing);
+        Check(AircraftRefs.TurretAimTurretPosFn, "Turret.AimTurret(Vector3,delegate)", missing);
         Check(AircraftRefs.TurretAimTurretStation, "Turret.AimTurret(WeaponStation)", missing);
         Check(AircraftRefs.TurretSetTarget, "Turret.SetTarget", missing);
         Check(AircraftRefs.TurretAssessTargetPriority, "Turret.AssessTargetPriority", missing);
         Check(AircraftRefs.TurretFixedUpdate, "Turret.FixedUpdate", missing);
         Check(AircraftRefs.TurretChooseTarget, "Turret.ChooseTarget", missing);
         Check(AircraftRefs.MissileLauncherFire, "MissileLauncher.Fire", missing);
-        Check(AircraftRefs.MissileLauncherMaxAmmo, "MissileLauncher.maxAmmo", missing);
+        CheckFieldType(AircraftRefs.MissileLauncherMaxAmmo, typeof(int), "MissileLauncher.maxAmmo", missing);
+        Check(AircraftRefs.MissileLauncherMaxAmmoRef, "MissileLauncher.maxAmmo(ref)", missing);
         Check(AircraftRefs.HardpointSpawnMount, "Hardpoint.SpawnMount", missing);
         Check(AircraftRefs.AutopilotPlaneAutoAim, "AutopilotPlane.AutoAim", missing);
-        Check(AircraftRefs.SarhSeekerTargetTransform, "SARHSeeker.targetTransform", missing);
+        CheckFieldType(AircraftRefs.SarhSeekerTargetTransform, typeof(Transform), "SARHSeeker.targetTransform", missing);
+        Check(AircraftRefs.SarhSeekerTargetTransformRef, "SARHSeeker.targetTransform(ref)", missing);
 
         Check(AircraftRefs.SwivelDuctModeType, "SwivelDuctSystem.SwivelDuctMode", missing);
         CheckFieldType(AircraftRefs.SwivelMode, AircraftRefs.SwivelDuctModeType, "SwivelDuctSystem.swivelDuctMode", missing);
@@ -1499,28 +1958,36 @@ internal static class GameRefs
         Check(AircraftRefs.SwivelThrustDoorType, "SwivelDuctSystem.ThrustDoor", missing);
         Check(AircraftRefs.SwivelThrusterType, "SwivelDuctSystem.Thruster", missing);
         CheckFieldType(AircraftRefs.SwivelAircraft, typeof(Aircraft), "SwivelDuctSystem.aircraft", missing);
+        Check(AircraftRefs.SwivelAircraftRef, "SwivelDuctSystem.aircraft(ref)", missing);
         Check(AircraftRefs.SwivelBearings, "SwivelDuctSystem.bearings", missing);
         Check(AircraftRefs.SwivelLiftFans, "SwivelDuctSystem.liftFans", missing);
         Check(AircraftRefs.SwivelMovingPanels, "SwivelDuctSystem.movingPanels", missing);
         Check(AircraftRefs.SwivelThrustDoors, "SwivelDuctSystem.thrustDoors", missing);
         Check(AircraftRefs.SwivelThrusters, "SwivelDuctSystem.thrusters", missing);
         CheckFieldType(AircraftRefs.SwivelMaxAirspeed, typeof(float), "SwivelDuctSystem.maxSwivelAirspeed", missing);
+        Check(AircraftRefs.SwivelMaxAirspeedRef, "SwivelDuctSystem.maxSwivelAirspeed(ref)", missing);
         CheckFieldType(AircraftRefs.SwivelSpeed, typeof(float), "SwivelDuctSystem.swivelSpeed", missing);
+        Check(AircraftRefs.SwivelSpeedRef, "SwivelDuctSystem.swivelSpeed(ref)", missing);
         CheckFieldType(AircraftRefs.SwivelThrustDoorSpeed, typeof(float), "SwivelDuctSystem.thrustDoorSpeed", missing);
+        Check(AircraftRefs.SwivelThrustDoorSpeedRef, "SwivelDuctSystem.thrustDoorSpeed(ref)", missing);
         CheckFieldType(AircraftRefs.SwivelShortLandingSpeed, typeof(float), "SwivelDuctSystem.shortLandingSpeed", missing);
+        Check(AircraftRefs.SwivelShortLandingSpeedRef, "SwivelDuctSystem.shortLandingSpeed(ref)", missing);
         CheckFieldType(AircraftRefs.SwivelShortTakeoffSpeed, typeof(float), "SwivelDuctSystem.shortTakeoffSpeed", missing);
+        Check(AircraftRefs.SwivelShortTakeoffSpeedRef, "SwivelDuctSystem.shortTakeoffSpeed(ref)", missing);
         CheckFieldType(AircraftRefs.SwivelPosition, typeof(float), "SwivelDuctSystem.swivelPosition", missing);
+        Check(AircraftRefs.SwivelPositionRef, "SwivelDuctSystem.swivelPosition(ref)", missing);
         CheckFieldType(AircraftRefs.SwivelPositionPrev, typeof(float), "SwivelDuctSystem.swivelPositionPrev", missing);
+        Check(AircraftRefs.SwivelPositionPrevRef, "SwivelDuctSystem.swivelPositionPrev(ref)", missing);
         CheckFieldType(AircraftRefs.SwivelThrustDoorPosition, typeof(float), "SwivelDuctSystem.thrustDoorPosition", missing);
-        Check(AircraftRefs.SwivelInputs, "SwivelDuctSystem.inputs", missing);
+        Check(AircraftRefs.SwivelThrustDoorPositionRef, "SwivelDuctSystem.thrustDoorPosition(ref)", missing);
         Check(AircraftRefs.SwivelLocalSimFixedUpdate, "SwivelDuctSystem.LocalSimFixedUpdate", missing);
+        Check(AircraftRefs.SwivelLocalSimFixedUpdateFn, "SwivelDuctSystem.LocalSimFixedUpdate(delegate)", missing);
         Check(AircraftRefs.SwivelFixedUpdate, "SwivelDuctSystem.FixedUpdate", missing);
 
         CheckFieldType(AircraftRefs.BearingTransform, typeof(Transform), "SwivelDuctSystem.Bearing.transform", missing);
         CheckFieldType(AircraftRefs.BearingMinAngles, typeof(Vector3), "SwivelDuctSystem.Bearing.minAngles", missing);
         CheckFieldType(AircraftRefs.BearingMaxAngles, typeof(Vector3), "SwivelDuctSystem.Bearing.maxAngles", missing);
         CheckFieldType(AircraftRefs.BearingYawFactor, typeof(Vector3), "SwivelDuctSystem.Bearing.yawFactor", missing);
-        CheckFieldType(AircraftRefs.BearingAdjustmentCurve, typeof(AnimationCurve), "SwivelDuctSystem.Bearing.adjustmentCurve", missing);
         CheckFieldType(AircraftRefs.BearingUseCurve, typeof(bool), "SwivelDuctSystem.Bearing.useCurve", missing);
 
         CheckFieldType(AircraftRefs.LiftFanPart, typeof(UnitPart), "SwivelDuctSystem.LiftFan.part", missing);
@@ -1534,8 +2001,6 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.LiftFanRotateSpeed, typeof(float), "SwivelDuctSystem.LiftFan.rotateSpeed", missing);
 
         CheckFieldType(AircraftRefs.MovingPanelTransform, typeof(Transform), "SwivelDuctSystem.MovingPanel.transform", missing);
-        CheckFieldType(AircraftRefs.MovingPanelMinPosition, typeof(Vector3), "SwivelDuctSystem.MovingPanel.minPosition", missing);
-        CheckFieldType(AircraftRefs.MovingPanelMaxPosition, typeof(Vector3), "SwivelDuctSystem.MovingPanel.maxPosition", missing);
         CheckFieldType(AircraftRefs.MovingPanelMinRotation, typeof(Vector3), "SwivelDuctSystem.MovingPanel.minRotation", missing);
         CheckFieldType(AircraftRefs.MovingPanelMaxRotation, typeof(Vector3), "SwivelDuctSystem.MovingPanel.maxRotation", missing);
         CheckFieldType(AircraftRefs.MovingPanelExtraDrag, typeof(float), "SwivelDuctSystem.MovingPanel.extraDrag", missing);
@@ -1555,45 +2020,47 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.ThrusterMaxSpeed, typeof(float), "SwivelDuctSystem.Thruster.maxSpeed", missing);
 
         Check(AircraftRefs.TurbojetNozzles, "Turbojet.nozzles", missing);
-        Check(AircraftRefs.TurbojetVectoringTransforms, "Turbojet.vectoringTransforms", missing);
+        Check(AircraftRefs.TurbojetNozzlesRef, "Turbojet.nozzles(ref)", missing);
+        CheckFieldType(AircraftRefs.TurbojetVectoringTransforms, typeof(Transform[]), "Turbojet.vectoringTransforms", missing);
+        Check(AircraftRefs.TurbojetVectoringTransformsRef, "Turbojet.vectoringTransforms(ref)", missing);
         Check(AircraftRefs.TurbojetCriticalParts, "Turbojet.criticalParts", missing);
-        CheckFieldType(AircraftRefs.TurbojetThrottleRemap, typeof(Vector2), "Turbojet.throttleRemap", missing);
-        CheckFieldType(AircraftRefs.TurbojetThrustVectoring, typeof(Vector3), "Turbojet.thrustVectoring", missing);
-        CheckFieldType(AircraftRefs.TurbojetThrustVectoringGain, typeof(Vector3), "Turbojet.thrustVectoringGain", missing);
-        CheckFieldType(AircraftRefs.TurbojetThrustVectoringMaxAirspeed, typeof(float), "Turbojet.thrustVectoringMaxAirspeed", missing);
-        CheckFieldType(AircraftRefs.TurbojetMinDensity, typeof(float), "Turbojet.minDensity", missing);
-        CheckFieldType(AircraftRefs.TurbojetSplitThrustFactor, typeof(float), "Turbojet.splitThrustFactor", missing);
-        CheckFieldType(AircraftRefs.TurbojetMinRPM, typeof(float), "Turbojet.minRPM", missing);
-        CheckFieldType(AircraftRefs.TurbojetMaxRPM, typeof(float), "Turbojet.maxRPM", missing);
         CheckFieldType(AircraftRefs.TurbojetSpoolRate, typeof(float), "Turbojet.spoolRate", missing);
+        Check(AircraftRefs.TurbojetSpoolRateRef, "Turbojet.spoolRate(ref)", missing);
         CheckFieldType(AircraftRefs.TurbojetStartupRate, typeof(float), "Turbojet.startupRate", missing);
-        CheckFieldType(AircraftRefs.TurbojetFuelConsumptionMin, typeof(float), "Turbojet.fuelConsumptionMin", missing);
-        CheckFieldType(AircraftRefs.TurbojetFuelConsumptionMax, typeof(float), "Turbojet.fuelConsumptionMax", missing);
-        CheckFieldType(AircraftRefs.TurbojetDamageThreshold, typeof(float), "Turbojet.damageThreshold", missing);
-        CheckFieldType(AircraftRefs.TurbojetFailureMessage, typeof(string), "Turbojet.failureMessage", missing);
-        CheckFieldType(AircraftRefs.TurbojetFailureMessageAudio, typeof(AudioClip), "Turbojet.failureMessageAudio", missing);
-        CheckFieldType(AircraftRefs.TurbojetParasiticThrustLoss, typeof(float), "Turbojet.parasiticThrustLoss", missing);
+        Check(AircraftRefs.TurbojetStartupRateRef, "Turbojet.startupRate(ref)", missing);
         CheckFieldType(AircraftRefs.TurbojetAfterburnerOn, typeof(bool), "Turbojet.afterburnerOn", missing);
+        Check(AircraftRefs.TurbojetAfterburnerOnRef, "Turbojet.afterburnerOn(ref)", missing);
         Check(AircraftRefs.TurbojetControlInputs, "Turbojet.controlInputs", missing);
+        Check(AircraftRefs.TurbojetControlInputsRef, "Turbojet.controlInputs(ref)", missing);
         CheckFieldType(AircraftRefs.TurbojetAircraft, typeof(Aircraft), "Turbojet.aircraft", missing);
+        Check(AircraftRefs.TurbojetAircraftRef, "Turbojet.aircraft(ref)", missing);
         Check(AircraftRefs.TurbojetFixedUpdate, "Turbojet.FixedUpdate", missing);
 
         CheckFieldType(AircraftRefs.MountedMissileRailLength, typeof(float), "MountedMissile.railLength", missing);
+        Check(AircraftRefs.MountedMissileRailLengthRef, "MountedMissile.railLength(ref)", missing);
         CheckFieldType(AircraftRefs.MountedMissileRailSpeed, typeof(float), "MountedMissile.railSpeed", missing);
+        Check(AircraftRefs.MountedMissileRailSpeedRef, "MountedMissile.railSpeed(ref)", missing);
         CheckFieldType(AircraftRefs.MountedMissileRailDelay, typeof(float), "MountedMissile.railDelay", missing);
+        Check(AircraftRefs.MountedMissileRailDelayRef, "MountedMissile.railDelay(ref)", missing);
         CheckFieldType(AircraftRefs.MountedMissileDoorOpenDuration, typeof(float), "MountedMissile.doorOpenDuration", missing);
-        CheckFieldType(AircraftRefs.MountedMissileBayDoors, typeof(BayDoor[]), "MountedMissile.bayDoors", missing);
+        Check(AircraftRefs.MountedMissileDoorOpenDurationRef, "MountedMissile.doorOpenDuration(ref)", missing);
         Check(AircraftRefs.MountedMissileFire, "MountedMissile.Fire", missing);
 
         Check(AircraftRefs.SwingRotatorType, "SwingWingController.RotatorInput", missing);
         Check(AircraftRefs.SwingAeroPropType, "SwingWingController.RotatorInput.SweepAeroProperties", missing);
         CheckFieldType(AircraftRefs.SwingAircraft, typeof(Aircraft), "SwingWingController.aircraft", missing);
+        Check(AircraftRefs.SwingAircraftRef, "SwingWingController.aircraft(ref)", missing);
         Check(AircraftRefs.SwingRotators, "SwingWingController.rotators", missing);
-        Check(AircraftRefs.SwingLockingSurfaces, "SwingWingController.lockingControlSurfaces", missing);
+        CheckFieldType(AircraftRefs.SwingLockingSurfaces, typeof(ControlSurface[]), "SwingWingController.lockingControlSurfaces", missing);
+        Check(AircraftRefs.SwingLockingSurfacesRef, "SwingWingController.lockingControlSurfaces(ref)", missing);
         CheckFieldType(AircraftRefs.SwingForwardMach, typeof(float), "SwingWingController.forwardMach", missing);
+        Check(AircraftRefs.SwingForwardMachRef, "SwingWingController.forwardMach(ref)", missing);
         CheckFieldType(AircraftRefs.SwingSweptMach, typeof(float), "SwingWingController.sweptMach", missing);
+        Check(AircraftRefs.SwingSweptMachRef, "SwingWingController.sweptMach(ref)", missing);
         CheckFieldType(AircraftRefs.SwingDisplayAngleMin, typeof(float), "SwingWingController.displayAngleMin", missing);
+        Check(AircraftRefs.SwingDisplayAngleMinRef, "SwingWingController.displayAngleMin(ref)", missing);
         CheckFieldType(AircraftRefs.SwingDisplayAngleMax, typeof(float), "SwingWingController.displayAngleMax", missing);
+        Check(AircraftRefs.SwingDisplayAngleMaxRef, "SwingWingController.displayAngleMax(ref)", missing);
         CheckFieldType(AircraftRefs.SwingRotPart, typeof(AeroPart), "SwingWingController.RotatorInput.part", missing);
         Check(AircraftRefs.SwingRotCriticalParts, "SwingWingController.RotatorInput.criticalParts", missing);
         CheckFieldType(AircraftRefs.SwingRotAnchor, typeof(Transform), "SwingWingController.RotatorInput.anchor", missing);
@@ -1611,27 +2078,37 @@ internal static class GameRefs
         CheckFieldType(AircraftRefs.SwingAeroDragChange, typeof(float), "SwingWingController.SweepAeroProperties.swingDragChange", missing);
         Check(AircraftRefs.TurbofanCriticalPartType, "Turbofan.CriticalPart", missing);
         CheckFieldType(AircraftRefs.TurbofanPart, typeof(UnitPart), "Turbofan.part", missing);
+        Check(AircraftRefs.TurbofanPartRef, "Turbofan.part(ref)", missing);
         Check(AircraftRefs.TurbofanNozzles, "Turbofan.nozzles", missing);
+        Check(AircraftRefs.TurbofanNozzlesRef, "Turbofan.nozzles(ref)", missing);
         Check(AircraftRefs.TurbofanCriticalParts, "Turbofan.criticalParts", missing);
         CheckFieldType(AircraftRefs.TurbofanFuelMin, typeof(float), "Turbofan.fuelConsumptionMin", missing);
+        Check(AircraftRefs.TurbofanFuelMinRef, "Turbofan.fuelConsumptionMin(ref)", missing);
         CheckFieldType(AircraftRefs.TurbofanFuelMax, typeof(float), "Turbofan.fuelConsumptionMax", missing);
+        Check(AircraftRefs.TurbofanFuelMaxRef, "Turbofan.fuelConsumptionMax(ref)", missing);
         CheckFieldType(AircraftRefs.TurbofanCritPart, typeof(UnitPart), "Turbofan.CriticalPart.part", missing);
         CheckFieldType(AircraftRefs.TurbofanCritThreshold, typeof(float), "Turbofan.CriticalPart.threshold", missing);
         CheckFieldType(AircraftRefs.TurbofanCritWeight, typeof(float), "Turbofan.CriticalPart.weight", missing);
         Check(AircraftRefs.JetNozzleAfterburnerType, "JetNozzle.Afterburner", missing);
         CheckFieldType(AircraftRefs.JetNozzlePart, typeof(UnitPart), "JetNozzle.part", missing);
+        Check(AircraftRefs.JetNozzlePartRef, "JetNozzle.part(ref)", missing);
         CheckFieldType(AircraftRefs.JetNozzleThrustTransform, typeof(Transform), "JetNozzle.thrustTransform", missing);
+        Check(AircraftRefs.JetNozzleThrustTransformRef, "JetNozzle.thrustTransform(ref)", missing);
         Check(AircraftRefs.JetNozzleAfterburners, "JetNozzle.afterburners", missing);
+        Check(AircraftRefs.JetNozzleAfterburnersGetter, "JetNozzle.afterburners(getter)", missing);
         CheckFieldType(AircraftRefs.JetAfterburnerThrust, typeof(float), "JetNozzle.Afterburner.thrust", missing);
         CheckFieldType(AircraftRefs.JetAfterburnerFuel, typeof(float), "JetNozzle.Afterburner.fuelConsumption", missing);
         CheckFieldType(AircraftRefs.JetAfterburnerDirection, typeof(Transform), "JetNozzle.Afterburner.thrustDirection", missing);
         CheckFieldType(AircraftRefs.JetAfterburnerFlame, typeof(Renderer), "JetNozzle.Afterburner.flameRenderer", missing);
-        Check(AircraftRefs.MountedMissileRearm, "MountedMissile.Rearm", missing);
         CheckReturnType(AircraftRefs.WeaponManagerSalvoFire, typeof(UniTask), "WeaponManager.SalvoFire", missing);
         CheckFieldType(AircraftRefs.LaserDesignatorMaxTargets, typeof(int), "LaserDesignator.maxTargets", missing);
+        Check(AircraftRefs.LaserDesignatorMaxTargetsRef, "LaserDesignator.maxTargets(ref)", missing);
         CheckFieldType(AircraftRefs.LaserDesignatorRange, typeof(float), "LaserDesignator.range", missing);
+        Check(AircraftRefs.LaserDesignatorRangeRef, "LaserDesignator.range(ref)", missing);
         CheckFieldType(AircraftRefs.LaserDesignatorLasedTargets, typeof(List<Unit>), "LaserDesignator.lasedTargets", missing);
+        Check(AircraftRefs.LaserDesignatorLasedTargetsRef, "LaserDesignator.lasedTargets(ref)", missing);
         CheckFieldType(AircraftRefs.TargetCamTargetFov, typeof(float), "TargetCam.targetFOV", missing);
+        Check(AircraftRefs.TargetCamTargetFovRef, "TargetCam.targetFOV(ref)", missing);
         Check(AircraftRefs.TargetCamAimCamera, "TargetCam.AimCamera", missing);
         Check(AircraftRefs.AirbrakeUpdate, "Airbrake.Update", missing);
         Check(AircraftRefs.ControlSurfaceUpdateJobFields, "ControlSurface.UpdateJobFields", missing);
@@ -1643,61 +2120,73 @@ internal static class GameRefs
         Check(AircraftRefs.EngineTelemetryStart, "EngineTelemetry.Start", missing);
         Check(AircraftRefs.SwashRotorCheckCollisions, "SwashRotor.CheckCollisions", missing);
 
-        CheckFieldType(GroundRefs.VehicleMobile, typeof(bool), "GroundVehicle.mobile", missing);
-        CheckFieldType(GroundRefs.VehicleTopSpeedOnroad, typeof(float), "GroundVehicle.topSpeedOnroad", missing);
-        CheckFieldType(GroundRefs.VehicleTopSpeedOffroad, typeof(float), "GroundVehicle.topSpeedOffroad", missing);
-        CheckFieldType(GroundRefs.VehicleAcceleration, typeof(float), "GroundVehicle.acceleration", missing);
-        CheckFieldType(GroundRefs.VehicleSuspensionTravel, typeof(float), "GroundVehicle.suspensionTravel", missing);
-        CheckFieldType(GroundRefs.VehicleSpringRate, typeof(float), "GroundVehicle.springRate", missing);
-        CheckFieldType(GroundRefs.VehicleDampingRate, typeof(float), "GroundVehicle.dampingRate", missing);
-        CheckFieldType(GroundRefs.VehicleFrictionCoef, typeof(float), "GroundVehicle.frictionCoef", missing);
-        CheckFieldType(GroundRefs.VehicleWheels, typeof(GameObject[]), "GroundVehicle.wheels", missing);
-        CheckFieldType(GroundRefs.VehicleWheelRadius, typeof(float), "GroundVehicle.wheelRadius", missing);
-        CheckFieldType(GroundRefs.VehicleTracks, typeof(Renderer), "GroundVehicle.tracks", missing);
-        CheckFieldType(GroundRefs.VehicleWreckage, typeof(GameObject), "GroundVehicle.wreckage", missing);
-        Check(GroundRefs.DeployablePartType, "GroundVehicle.DeployablePart", missing);
-        CheckFieldType(GroundRefs.VehicleDeployableParts, GroundRefs.DeployablePartType?.MakeArrayType(),
-            "GroundVehicle.deployableParts", missing);
-        CheckFieldType(GroundRefs.DeployTransform, typeof(Transform), "DeployablePart.transform", missing);
-        CheckFieldType(GroundRefs.DeployRate, typeof(float), "DeployablePart.deployRate", missing);
-        CheckFieldType(GroundRefs.DeployAngleStowed, typeof(Vector3), "DeployablePart.angleStowed", missing);
-        CheckFieldType(GroundRefs.DeployAngleDeployed, typeof(Vector3), "DeployablePart.angleDeployed", missing);
-        CheckFieldType(GroundRefs.DeployPositionStowed, typeof(Vector3), "DeployablePart.positionStowed", missing);
-        CheckFieldType(GroundRefs.DeployPositionDeployed, typeof(Vector3), "DeployablePart.positionDeployed", missing);
-        CheckFieldType(GroundRefs.DeployDisableWhenStowed, typeof(bool), "DeployablePart.disableWhenStowed", missing);
-        CheckFieldType(GroundRefs.DeployStaysDeployed, typeof(bool), "DeployablePart.staysDeployed", missing);
-        CheckFieldType(GroundRefs.DeployRadar, typeof(Radar), "DeployablePart.radar", missing);
-        CheckFieldType(GroundRefs.DeployTurret, typeof(Turret), "DeployablePart.turret", missing);
-        CheckFieldType(GroundRefs.DeployCollider, typeof(Collider), "DeployablePart.collider", missing);
-        CheckFieldType(GroundRefs.TurretAttachedUnit, typeof(Unit), "Turret.attachedUnit", missing);
-        CheckFieldType(GroundRefs.TurretFireControl, typeof(FireControl), "Turret.fireControl", missing);
-        CheckFieldType(GroundRefs.TurretTargetDetectors, typeof(List<TargetDetector>), "Turret.targetDetectors", missing);
-        CheckFieldType(GroundRefs.TurretWeaponStations, typeof(WeaponStation[]), "Turret.weaponStations", missing);
-        CheckFieldType(GroundRefs.TurretCriticalParts, typeof(UnitPart[]), "Turret.criticalParts", missing);
-        CheckFieldType(GroundRefs.TurretTraverseRate, typeof(float), "Turret.traverseRate", missing);
-        CheckFieldType(GroundRefs.TurretTraverseRange, typeof(float), "Turret.traverseRange", missing);
-        CheckFieldType(GroundRefs.TurretElevationRate, typeof(float), "Turret.elevationRate", missing);
-        CheckFieldType(GroundRefs.TurretMinElevation, typeof(float), "Turret.minElevation", missing);
-        CheckFieldType(GroundRefs.TurretMaxElevation, typeof(float), "Turret.maxElevation", missing);
-        CheckFieldType(GroundRefs.TurretElevationTransform, typeof(Transform), "Turret.elevationTransform", missing);
-        CheckFieldType(GroundRefs.TurretTargetRange, typeof(float), "Turret.targetRange", missing);
-        CheckFieldType(GroundRefs.DetectorAttachedUnit, typeof(Unit), "TargetDetector.attachedUnit", missing);
-        CheckFieldType(GroundRefs.DetectorScanner, typeof(Transform), "TargetDetector.scanner", missing);
-        CheckFieldType(GroundRefs.DetectorPart, typeof(UnitPart), "TargetDetector.part", missing);
-        CheckFieldType(GroundRefs.DetectorVisualRange, typeof(float), "TargetDetector.visualRange", missing);
-        Check(GroundRefs.RotatorType, "TargetDetector.Rotator", missing);
-        CheckFieldType(GroundRefs.DetectorRotators, GroundRefs.RotatorType?.MakeArrayType(), "TargetDetector.rotators", missing);
-        CheckFieldType(GroundRefs.RotatorTransform, typeof(Transform), "TargetDetector.Rotator.transform", missing);
-        CheckFieldType(GroundRefs.RotatorAxis, typeof(Vector3), "TargetDetector.Rotator.axis", missing);
-        Check(NativeCore.PowerSupplyExtraCapacitance, "PowerSupply.extraCapacitance", missing);
+        try
+        {
+            CheckFieldType(GroundRefs.VehicleMobile, typeof(bool), "GroundVehicle.mobile", missing);
+            Check(GroundRefs.VehicleMobileRef, "GroundVehicle.mobile(ref)", missing);
+            CheckFieldType(GroundRefs.VehicleAcceleration, typeof(float), "GroundVehicle.acceleration", missing);
+            Check(GroundRefs.VehicleAccelerationRef, "GroundVehicle.acceleration(ref)", missing);
+            CheckFieldType(GroundRefs.VehicleWheelRadius, typeof(float), "GroundVehicle.wheelRadius", missing);
+            Check(GroundRefs.VehicleWheelRadiusRef, "GroundVehicle.wheelRadius(ref)", missing);
+            CheckFieldType(GroundRefs.VehicleWreckage, typeof(GameObject), "GroundVehicle.wreckage", missing);
+            Check(GroundRefs.VehicleWreckageRef, "GroundVehicle.wreckage(ref)", missing);
+            Check(GroundRefs.DeployablePartType, "GroundVehicle.DeployablePart", missing);
+            CheckFieldType(GroundRefs.VehicleDeployableParts, GroundRefs.DeployablePartType?.MakeArrayType(),
+                "GroundVehicle.deployableParts", missing);
+            Check(GroundRefs.VehicleDeployablePartsGetter, "GroundVehicle.deployableParts(getter)", missing);
+            CheckFieldType(GroundRefs.DeployTransform, typeof(Transform), "DeployablePart.transform", missing);
+            CheckFieldType(GroundRefs.DeployRate, typeof(float), "DeployablePart.deployRate", missing);
+            CheckFieldType(GroundRefs.DeployAngleStowed, typeof(Vector3), "DeployablePart.angleStowed", missing);
+            CheckFieldType(GroundRefs.DeployAngleDeployed, typeof(Vector3), "DeployablePart.angleDeployed", missing);
+            CheckFieldType(GroundRefs.DeployPositionStowed, typeof(Vector3), "DeployablePart.positionStowed", missing);
+            CheckFieldType(GroundRefs.DeployPositionDeployed, typeof(Vector3), "DeployablePart.positionDeployed", missing);
+            CheckFieldType(GroundRefs.DeployDisableWhenStowed, typeof(bool), "DeployablePart.disableWhenStowed", missing);
+            CheckFieldType(GroundRefs.DeployRadar, typeof(Radar), "DeployablePart.radar", missing);
+            CheckFieldType(GroundRefs.DeployTurret, typeof(Turret), "DeployablePart.turret", missing);
+            CheckFieldType(GroundRefs.DeployCollider, typeof(Collider), "DeployablePart.collider", missing);
+            CheckFieldType(GroundRefs.TurretTargetDetectors, typeof(List<TargetDetector>), "Turret.targetDetectors", missing);
+            Check(GroundRefs.TurretTargetDetectorsRef, "Turret.targetDetectors(ref)", missing);
+            CheckFieldType(GroundRefs.TurretWeaponStations, typeof(WeaponStation[]), "Turret.weaponStations", missing);
+            Check(GroundRefs.TurretWeaponStationsRef, "Turret.weaponStations(ref)", missing);
+            CheckFieldType(GroundRefs.TurretTraverseRate, typeof(float), "Turret.traverseRate", missing);
+            Check(GroundRefs.TurretTraverseRateRef, "Turret.traverseRate(ref)", missing);
+            CheckFieldType(GroundRefs.TurretTraverseRange, typeof(float), "Turret.traverseRange", missing);
+            Check(GroundRefs.TurretTraverseRangeRef, "Turret.traverseRange(ref)", missing);
+            CheckFieldType(GroundRefs.TurretMinElevation, typeof(float), "Turret.minElevation", missing);
+            Check(GroundRefs.TurretMinElevationRef, "Turret.minElevation(ref)", missing);
+            CheckFieldType(GroundRefs.TurretMaxElevation, typeof(float), "Turret.maxElevation", missing);
+            Check(GroundRefs.TurretMaxElevationRef, "Turret.maxElevation(ref)", missing);
+            CheckFieldType(GroundRefs.TurretElevationTransform, typeof(Transform), "Turret.elevationTransform", missing);
+            Check(GroundRefs.TurretElevationTransformRef, "Turret.elevationTransform(ref)", missing);
+            CheckFieldType(GroundRefs.TurretTargetRange, typeof(float), "Turret.targetRange", missing);
+            Check(GroundRefs.TurretTargetRangeRef, "Turret.targetRange(ref)", missing);
+            CheckFieldType(GroundRefs.DetectorScanner, typeof(Transform), "TargetDetector.scanner", missing);
+            Check(GroundRefs.DetectorScannerRef, "TargetDetector.scanner(ref)", missing);
+            CheckFieldType(GroundRefs.DetectorVisualRange, typeof(float), "TargetDetector.visualRange", missing);
+            Check(GroundRefs.DetectorVisualRangeRef, "TargetDetector.visualRange(ref)", missing);
+            Check(GroundRefs.RotatorType, "TargetDetector.Rotator", missing);
+            CheckFieldType(GroundRefs.DetectorRotators, GroundRefs.RotatorType?.MakeArrayType(), "TargetDetector.rotators", missing);
+            CheckFieldType(GroundRefs.RotatorTransform, typeof(Transform), "TargetDetector.Rotator.transform", missing);
 
-        CheckFieldType(GroundRefs.GunFireRate, typeof(float), "Gun.fireRate", missing);
-        CheckFieldType(GroundRefs.GunMuzzles, typeof(Transform[]), "Gun.muzzles", missing);
-        CheckFieldType(GroundRefs.GunMuzzleParticles, typeof(ParticleSystem[]), "Gun.muzzleParticles", missing);
-        CheckFieldType(GroundRefs.LauncherFireInterval, typeof(float), "MissileLauncher.fireInterval", missing);
-        CheckFieldType(GroundRefs.LauncherReloadTime, typeof(float), "MissileLauncher.reloadTime", missing);
-        CheckFieldType(GroundRefs.LauncherLaunchTransforms, typeof(Transform[]), "MissileLauncher.launchTransforms", missing);
-        CheckFieldType(GroundRefs.LauncherEjectionVelocity, typeof(Vector3), "MissileLauncher.ejectionVelocity", missing);
+            CheckFieldType(GroundRefs.GunFireRate, typeof(float), "Gun.fireRate", missing);
+            Check(GroundRefs.GunFireRateRef, "Gun.fireRate(ref)", missing);
+            CheckFieldType(GroundRefs.GunMuzzles, typeof(Transform[]), "Gun.muzzles", missing);
+            Check(GroundRefs.GunMuzzlesRef, "Gun.muzzles(ref)", missing);
+            CheckFieldType(GroundRefs.GunMuzzleParticles, typeof(ParticleSystem[]), "Gun.muzzleParticles", missing);
+            Check(GroundRefs.GunMuzzleParticlesRef, "Gun.muzzleParticles(ref)", missing);
+            CheckFieldType(GroundRefs.LauncherFireInterval, typeof(float), "MissileLauncher.fireInterval", missing);
+            Check(GroundRefs.LauncherFireIntervalRef, "MissileLauncher.fireInterval(ref)", missing);
+            CheckFieldType(GroundRefs.LauncherReloadTime, typeof(float), "MissileLauncher.reloadTime", missing);
+            Check(GroundRefs.LauncherReloadTimeRef, "MissileLauncher.reloadTime(ref)", missing);
+            CheckFieldType(GroundRefs.LauncherLaunchTransforms, typeof(Transform[]), "MissileLauncher.launchTransforms", missing);
+            Check(GroundRefs.LauncherLaunchTransformsRef, "MissileLauncher.launchTransforms(ref)", missing);
+            CheckFieldType(GroundRefs.LauncherEjectionVelocity, typeof(Vector3), "MissileLauncher.ejectionVelocity", missing);
+            Check(GroundRefs.LauncherEjectionVelocityRef, "MissileLauncher.ejectionVelocity(ref)", missing);
+        }
+        catch (TypeLoadException ex)
+        {
+            ModLog.WarnOnce("GameRefs.GroundRefs", ex);
+        }
 
         Check(TheaterAndAiRefs.HangarGetAvailableAircraft, "Hangar.GetAvailableAircraft", missing);
         Check(TheaterAndAiRefs.HangarCanSpawnAircraft, "Hangar.CanSpawnAircraft", missing);
@@ -1712,9 +2201,6 @@ internal static class GameRefs
         Check(TheaterAndAiRefs.PilotPlayerStateFixedUpdateState, "PilotPlayerState.FixedUpdateState", missing);
         Check(TheaterAndAiRefs.PilotPlayerStateUpdateState, "PilotPlayerState.UpdateState", missing);
         Check(TheaterAndAiRefs.PilotPlayerStatePlayerAxisControls, "PilotPlayerState.PlayerAxisControls", missing);
-        Check(TheaterAndAiRefs.AiPilotCombatUseMissiles, "AIPilotCombatModes.UseMissiles", missing);
-        Check(TheaterAndAiRefs.AiPilotCombatFlyToTarget, "AIPilotCombatModes.FlyToTarget", missing);
-        Check(TheaterAndAiRefs.AiPilotCombatRunEvadeMode, "AIPilotCombatModes.RunEvadeMode", missing);
         Check(TheaterAndAiRefs.AiPilotTaxiEjectCheck, "AIPilotTaxiState.EjectCheck", missing);
         Check(TheaterAndAiRefs.AiPilotTaxiSearchForAirbase, "AIPilotTaxiState.SearchForAirbase", missing);
         Check(TheaterAndAiRefs.ShipAiChooseTarget, "ShipAI.ChooseTarget", missing);
@@ -1729,6 +2215,7 @@ internal static class GameRefs
         Check(TheaterAndAiRefs.FireControlQueuedAttackFire, "FireControl.QueuedAttack.Fire", missing);
         Check(TheaterAndAiRefs.CombatAiAnalyzeTarget, "CombatAI.AnalyzeTarget", missing);
         Check(TheaterAndAiRefs.CaptureUpdate, "Capture.Update", missing);
+        Check(TheaterAndAiRefs.FactionHqGetTargetsWithinCone, "FactionHQ.GetTargetsWithinCone", missing);
 
         try
         {
@@ -1737,18 +2224,33 @@ internal static class GameRefs
             Check(GroundPathingRefs.GroundVehicleJobSettingsSetArgsUpdate, "GroundVehicleJobSettings.SetArgs_Update", missing);
             Check(GroundPathingRefs.GroundVehicleJobSettingsFinishJob, "GroundVehicleJobSettings.FinishJob", missing);
             CheckFieldType(GroundPathingRefs.GroundVehicleCommandedDestination, typeof(bool), "GroundVehicle.commandedDestination", missing);
+            Check(GroundPathingRefs.GroundVehicleCommandedDestinationRef, "GroundVehicle.commandedDestination(ref)", missing);
+            Check(GroundPathingRefs.GroundVehicleNetworkStationaryRef, "GroundVehicle.networkStationary(ref)", missing);
+            Check(GroundPathingRefs.GroundVehicleHoldPositionRef, "GroundVehicle.holdPosition(ref)", missing);
+            Check(GroundPathingRefs.GroundVehicleResetStationaryRef, "GroundVehicle.resetStationary(ref)", missing);
+            Check(GroundPathingRefs.GroundVehicleSlungRef, "GroundVehicle.slung(ref)", missing);
+            Check(GroundPathingRefs.GroundVehiclePathfinderRef, "GroundVehicle.pathfinder(ref)", missing);
             Check(GroundPathingRefs.GroundVehicleApplyJobFields, "GroundVehicle.ApplyJobFields", missing);
             Check(GroundPathingRefs.GroundVehicleCheckObstacles, "GroundVehicle.CheckObstacles", missing);
             Check(GroundPathingRefs.RoadPathfinderTryPathfind, "RoadPathfinder.TryPathfind", missing);
             Check(GroundPathingRefs.GroundVehicleUpdateJobFieldsPathfinder, "GroundVehicle.UpdateJobFields_Pathfinder", missing);
             Check(GroundPathingRefs.GroundVehicleUpdateJobFieldsObstacles, "GroundVehicle.UpdateJobFields_Obstacles", missing);
             Check(GroundPathingRefs.GroundVehicleUpdateObstacles, "GroundVehicle.UpdateObstacles", missing);
-            CheckFieldType(GroundPathingRefs.GroundVehicleNetworkStationary, typeof(bool), "GroundVehicle.networkStationary", missing);
-            CheckFieldType(GroundPathingRefs.GroundVehicleHoldPosition, typeof(bool), "GroundVehicle.holdPosition", missing);
-            CheckFieldType(GroundPathingRefs.GroundVehicleDestination, typeof(GlobalPosition), "GroundVehicle.destination", missing);
-            CheckFieldType(GroundPathingRefs.PathfindingAgentLastWaterCheck, typeof(float), "PathfindingAgent.lastWaterCheck", missing);
-            CheckFieldType(GroundPathingRefs.PathfindingAgentWaypoints, typeof(List<GlobalPosition>), "PathfindingAgent.waypoints", missing);
-            CheckFieldType(GroundPathingRefs.PathfindingAgentNodes, typeof(List<RoadPathfinding.Node>), "PathfindingAgent.nodes", missing);
+            Check(GroundPathingRefs.GroundVehicleUpdateObstaclesFn, "GroundVehicle.UpdateObstacles(delegate)", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleWheels, typeof(GameObject[]), "GroundVehicle.wheels", missing);
+            Check(GroundPathingRefs.GroundVehicleWheelsRef, "GroundVehicle.wheels(ref)", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleTracks, typeof(Renderer), "GroundVehicle.tracks", missing);
+            Check(GroundPathingRefs.GroundVehicleTracksRef, "GroundVehicle.tracks(ref)", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleSpringRate, typeof(float), "GroundVehicle.springRate", missing);
+            Check(GroundPathingRefs.GroundVehicleSpringRateRef, "GroundVehicle.springRate(ref)", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleDampingRate, typeof(float), "GroundVehicle.dampingRate", missing);
+            Check(GroundPathingRefs.GroundVehicleDampingRateRef, "GroundVehicle.dampingRate(ref)", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleSuspensionTravel, typeof(float), "GroundVehicle.suspensionTravel", missing);
+            Check(GroundPathingRefs.GroundVehicleSuspensionTravelRef, "GroundVehicle.suspensionTravel(ref)", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleTopSpeedOnroad, typeof(float), "GroundVehicle.topSpeedOnroad", missing);
+            Check(GroundPathingRefs.GroundVehicleTopSpeedOnroadRef, "GroundVehicle.topSpeedOnroad(ref)", missing);
+            CheckFieldType(GroundPathingRefs.GroundVehicleTopSpeedOffroad, typeof(float), "GroundVehicle.topSpeedOffroad", missing);
+            Check(GroundPathingRefs.GroundVehicleTopSpeedOffroadRef, "GroundVehicle.topSpeedOffroad(ref)", missing);
         }
         catch (TypeLoadException ex)
         {
@@ -1758,26 +2260,25 @@ internal static class GameRefs
         try
         {
             CheckReturnType(LobotomyRefs.NetworkTransformTimeToUpdate, typeof(bool), "NetworkTransformBase.TimeToUpdate", missing);
-            CheckFieldType(LobotomyRefs.NetworkTransformNextUpdate, typeof(double), "NetworkTransformBase.nextUpdate", missing);
+            Check(LobotomyRefs.NetworkTransformNextUpdateRef, "NetworkTransformBase.nextUpdate(ref)", missing);
             Check(LobotomyRefs.TargetDetectorVisualCheck, "TargetDetector.VisualCheck", missing);
-            CheckFieldType(LobotomyRefs.TargetDetectorActivated, typeof(bool), "TargetDetector.activated", missing);
+            Check(LobotomyRefs.TargetDetectorActivatedRef, "TargetDetector.activated(ref)", missing);
             Check(LobotomyRefs.TurretFireSupportTargetSearch, "Turret.FireSupportTargetSearch", missing);
-            CheckFieldType(LobotomyRefs.TurretLastTargetAssessment, typeof(float), "Turret.lastTargetAssessment", missing);
             Check(LobotomyRefs.ThreatTrackerCheckThreats, "ThreatTracker.CheckThreats", missing);
             Check(LobotomyRefs.AircraftCheckRadarAlt, "Aircraft.CheckRadarAlt", missing);
             CheckReturnType(LobotomyRefs.AircraftSetPhysicsMode, typeof(UniTask), "Aircraft.SetPhysicsMode", missing);
-            CheckFieldType(LobotomyRefs.AircraftSimplePhysics, typeof(bool), "Aircraft.simplePhysics", missing);
-            CheckFieldType(LobotomyRefs.AircraftPlayerRef, typeof(PlayerRef), "Aircraft.playerRef", missing);
             Check(LobotomyRefs.FactionHqDeployAiAircraft, "FactionHQ.DeployAIAircraft", missing);
 
-            CheckFieldType(LobotomyRefs.PilotBaseStateAircraft, typeof(Aircraft), "PilotBaseState.aircraft", missing);
-            CheckFieldType(LobotomyRefs.PilotBaseStateDestination, typeof(GlobalPosition), "PilotBaseState.destination", missing);
-            CheckFieldType(LobotomyRefs.PilotBaseStateMissileWarning, typeof(MissileWarning), "PilotBaseState.missileWarningSystem", missing);
+            Check(LobotomyRefs.PilotBaseStateAircraftRef, "PilotBaseState.aircraft(ref)", missing);
+            Check(LobotomyRefs.PilotBaseStateMissileWarningRef, "PilotBaseState.missileWarningSystem(ref)", missing);
             Check(LobotomyRefs.PilotBaseStateFuelCheckerType, "PilotBaseState.FuelChecker", missing);
-            CheckFieldType(LobotomyRefs.PilotBaseStateFuelChecker, LobotomyRefs.PilotBaseStateFuelCheckerType, "PilotBaseState.fuelChecker", missing);
+            Check(LobotomyRefs.PilotBaseStateFuelCheckerRef, "PilotBaseState.fuelChecker(ref)", missing);
             CheckReturnType(LobotomyRefs.FuelCheckerHasEnoughFuel, typeof(bool), "PilotBaseState.FuelChecker.HasEnoughFuel", missing);
+            Check(LobotomyRefs.FuelCheckerHasEnoughFuelFn, "PilotBaseState.FuelChecker.HasEnoughFuel(delegate)", missing);
             Check(LobotomyRefs.PilotBaseStateFindNearestAirbase, "PilotBaseState.FindNearestAirbase", missing);
+            Check(LobotomyRefs.PilotBaseStateFindNearestAirbaseFn, "PilotBaseState.FindNearestAirbase(delegate)", missing);
             Check(LobotomyRefs.AiPilotCombatChooseEvadeMode, "AIPilotCombatModes.ChooseEvadeMode", missing);
+            Check(LobotomyRefs.AiPilotCombatChooseEvadeModeFn, "AIPilotCombatModes.ChooseEvadeMode(delegate)", missing);
 
             Check(LobotomyRefs.AiPilotCombatOn10s, "AIPilotCombatModes.AIPilotCombatState_On10sInterval", missing);
             Check(LobotomyRefs.AiPilotCombatOn5s, "AIPilotCombatModes.AIPilotCombatState_On5sInterval", missing);
@@ -1785,20 +2286,17 @@ internal static class GameRefs
             Check(LobotomyRefs.AiPilotCombatFixedUpdate, "AIPilotCombatModes.FixedUpdateState", missing);
             Check(LobotomyRefs.AiPilotCombatAssessHqTargets, "AIPilotCombatModes.AssessHQTargets", missing);
             Check(LobotomyRefs.AiPilotCombatEjectionCheck, "AIPilotCombatModes.EjectionCheck", missing);
-            CheckFieldType(LobotomyRefs.AiPilotCombatCurrentTarget, typeof(Unit), "AIPilotCombatModes.currentTarget", missing);
-            CheckFieldType(LobotomyRefs.AiPilotCombatTargetHeight, typeof(float), "AIPilotCombatModes.targetHeight", missing);
-            CheckFieldType(LobotomyRefs.AiPilotCombatMissileAlerts, typeof(List<Missile>), "AIPilotCombatModes.missileAlerts", missing);
+            Check(LobotomyRefs.AiPilotCombatEjectionCheckFn, "AIPilotCombatModes.EjectionCheck(delegate)", missing);
+            Check(LobotomyRefs.AiPilotCombatMissileAlertsRef, "AIPilotCombatModes.missileAlerts(ref)", missing);
 
             Check(LobotomyRefs.AiHeloCombatOn10s, "AIHeloCombatState.AIHeloCombatState_On10sInterval", missing);
             Check(LobotomyRefs.AiHeloCombatOn5s, "AIHeloCombatState.AIHeloCombatState_On5sInterval", missing);
             Check(LobotomyRefs.AiHeloCombatOn1s, "AIHeloCombatState.AIHeloCombatState_On1sInterval", missing);
+            Check(LobotomyRefs.AiHeloCombatOn1sFn, "AIHeloCombatState.AIHeloCombatState_On1sInterval(delegate)", missing);
             Check(LobotomyRefs.AiHeloCombatFixedUpdate, "AIHeloCombatState.FixedUpdateState", missing);
             Check(LobotomyRefs.AiHeloCombatAssessHqTargets, "AIHeloCombatState.AssessHQTargets", missing);
             Check(LobotomyRefs.AiHeloCombatEjectionCheck, "AIHeloCombatState.EjectionCheck", missing);
-            CheckFieldType(LobotomyRefs.AiHeloCombatCurrentTarget, typeof(Unit), "AIHeloCombatState.currentTarget", missing);
-            CheckFieldType(LobotomyRefs.AiHeloCombatDesiredHeight, typeof(float), "AIHeloCombatState.desiredHeight", missing);
-            CheckFieldType(LobotomyRefs.AiHeloCombatTargetVel, typeof(Vector3), "AIHeloCombatState.targetVel", missing);
-            Check(LobotomyRefs.AutopilotHeloAutoAim, "AutopilotHelo.AutoAim", missing);
+            Check(LobotomyRefs.AiHeloCombatEjectionCheckFn, "AIHeloCombatState.EjectionCheck(delegate)", missing);
             foreach (MethodInfo step in LobotomyRefs.AiFlightStates) Check(step, "AI pilot state FixedUpdateState", missing);
         }
         catch (TypeLoadException ex)
@@ -1806,26 +2304,14 @@ internal static class GameRefs
             ModLog.WarnOnce("GameRefs.LobotomyRefs", ex);
         }
 
-        try
-        {
-            CheckFieldType(GroundPathingRefs.GroundVehicleWheels, typeof(GameObject[]), "GroundVehicle.wheels", missing);
-            CheckFieldType(GroundPathingRefs.GroundVehicleTracks, typeof(Renderer), "GroundVehicle.tracks", missing);
-            CheckFieldType(GroundPathingRefs.GroundVehicleSpringRate, typeof(float), "GroundVehicle.springRate", missing);
-            CheckFieldType(GroundPathingRefs.GroundVehicleDampingRate, typeof(float), "GroundVehicle.dampingRate", missing);
-            CheckFieldType(GroundPathingRefs.GroundVehicleSuspensionTravel, typeof(float), "GroundVehicle.suspensionTravel", missing);
-            CheckFieldType(GroundPathingRefs.GroundVehicleTopSpeedOnroad, typeof(float), "GroundVehicle.topSpeedOnroad", missing);
-            CheckFieldType(GroundPathingRefs.GroundVehicleTopSpeedOffroad, typeof(float), "GroundVehicle.topSpeedOffroad", missing);
-        }
-        catch (TypeLoadException ex)
-        {
-            ModLog.WarnOnce("GameRefs.GroundPathingRefs", ex);
-        }
-
         Check(UiRefs.CombatHudDisplayCountermeasureAmmo, "CombatHUD.DisplayCountermeasureAmmo", missing);
         CheckFieldType(UiRefs.CombatHudCountermeasureName, typeof(TextMeshProUGUI), "CombatHUD.countermeasureName", missing);
+        Check(UiRefs.CombatHudCountermeasureNameRef, "CombatHUD.countermeasureName(ref)", missing);
         CheckFieldType(UiRefs.CombatHudCountermeasureAmmo, typeof(TextMeshProUGUI), "CombatHUD.countermeasureAmmo", missing);
+        Check(UiRefs.CombatHudCountermeasureAmmoRef, "CombatHUD.countermeasureAmmo(ref)", missing);
         Check(UiRefs.CombatHudTargetSelect, "CombatHUD.TargetSelect", missing);
         CheckFieldType(UiRefs.CombatHudDrawUnitMarkers, typeof(bool), "CombatHUD._drawUnitMarkers", missing);
+        Check(UiRefs.CombatHudDrawUnitMarkersRef, "CombatHUD._drawUnitMarkers(ref)", missing);
         Check(UiRefs.StatusDisplayInitialize, "StatusDisplay.Initialize", missing);
         Check(UiRefs.StatusDisplayOnReportDamage, "StatusDisplay.StatusDisplay_OnReportDamage", missing);
         Check(UiRefs.MapIconUpdateColor, "MapIcon.UpdateColor", missing);
@@ -1841,111 +2327,83 @@ internal static class GameRefs
         try
         {
             CheckFieldType(UnitControlRefs.GroundVehicleAnchored, typeof(bool), "GroundVehicle.anchored", missing);
+            Check(UnitControlRefs.GroundVehicleAnchoredRef, "GroundVehicle.anchored(ref)", missing);
             CheckFieldType(UnitControlRefs.GroundVehicleResetStationary, typeof(bool), "GroundVehicle.resetStationary", missing);
-            CheckFieldType(UnitControlRefs.GroundVehicleCommandedDestination, typeof(bool), "GroundVehicle.commandedDestination", missing);
             CheckFieldType(UnitControlRefs.GroundVehicleNavigateToObjectives, typeof(bool), "GroundVehicle.navigateToObjectives", missing);
-            CheckFieldType(UnitControlRefs.GroundVehicleHoldAtPlayerDestination, typeof(bool), "GroundVehicle.holdAtPlayerCommandedDestination", missing);
+            Check(UnitControlRefs.GroundVehicleNavigateToObjectivesRef, "GroundVehicle.navigateToObjectives(ref)", missing);
             CheckReturnType(UnitControlRefs.GroundVehicleDeployParts, typeof(UniTask), "GroundVehicle.DeployParts", missing);
+            Check(UnitControlRefs.GroundVehicleDeployPartsFn, "GroundVehicle.DeployParts(delegate)", missing);
 
             Check(UnitControlRefs.MobileArtilleryAiStateType, "MobileArtilleryAI.AIState", missing);
             CheckFieldType(UnitControlRefs.MobileArtilleryCurrentState, UnitControlRefs.MobileArtilleryAiStateType, "MobileArtilleryAI.currentState", missing);
-            CheckFieldType(UnitControlRefs.MobileArtilleryVehicle, typeof(GroundVehicle), "MobileArtilleryAI.vehicle", missing);
+            Check(UnitControlRefs.MobileArtilleryVehicleRef, "MobileArtilleryAI.vehicle(ref)", missing);
             CheckReturnType(UnitControlRefs.MobileArtilleryTargetSearch, typeof(UniTask), "MobileArtilleryAI.TargetSearch", missing);
+            Check(UnitControlRefs.MobileArtilleryTargetSearchFn, "MobileArtilleryAI.TargetSearch(delegate)", missing);
             CheckReturnType(UnitControlRefs.MobileArtilleryDriveToDestination, typeof(UniTask), "MobileArtilleryAI.DriveToDestination", missing);
-            CheckReturnType(UnitControlRefs.MobileArtilleryAttack, typeof(UniTask), "MobileArtilleryAI.Attack", missing);
 
-            CheckFieldType(UnitControlRefs.RearmVehicleAiVehicle, typeof(GroundVehicle), "RearmVehicleAI.vehicle", missing);
+            Check(UnitControlRefs.RearmVehicleAiVehicleRef, "RearmVehicleAI.vehicle(ref)", missing);
             CheckReturnType(UnitControlRefs.RearmVehicleAiDriveMission, typeof(UniTask), "RearmVehicleAI.DriveRearmMission", missing);
 
-            CheckFieldType(UnitControlRefs.WreckCollectorAttachedUnit, typeof(Unit), "WreckCollector.attachedUnit", missing);
+            Check(UnitControlRefs.WreckCollectorAttachedUnitRef, "WreckCollector.attachedUnit(ref)", missing);
             Check(UnitControlRefs.WreckCollectorFindWreck, "WreckCollector.FindWreck", missing);
             Check(UnitControlRefs.WreckCollectorFindDepot, "WreckCollector.FindDepot", missing);
             CheckFieldType(UnitControlRefs.UnitCommandTarget, typeof(ICommandable), "UnitCommand.target", missing);
+            Check(UnitControlRefs.UnitCommandTargetRef, "UnitCommand.target(ref)", missing);
 
             CheckFieldType(UnitControlRefs.ShipAiShip, typeof(Ship), "ShipAI.ship", missing);
-            CheckFieldType(UnitControlRefs.ShipAiInputs, typeof(ShipInputs), "ShipAI.inputs", missing);
+            Check(UnitControlRefs.ShipAiShipRef, "ShipAI.ship(ref)", missing);
             Check(UnitControlRefs.ShipAiSteer, "ShipAI.Steer", missing);
             Check(UnitControlRefs.ShipAiDelayedUpdate, "ShipAI.ShipAI_DelayedUpdate", missing);
-            Check(UnitControlRefs.ShipAiUpdateUnitGroupState, "ShipAI.UpdateUnitGroupState", missing);
 
-            CheckFieldType(UnitControlRefs.AssaultCarrierAiUnitStorage, typeof(UnitStorage), "AssaultCarrierAI.unitStorage", missing);
             Check(UnitControlRefs.AssaultCarrierAiUpdate, "AssaultCarrierAI.Update", missing);
-            Check(UnitControlRefs.AssaultCarrierAiChooseDestination, "AssaultCarrierAI.ChooseDestination", missing);
-            Check(UnitControlRefs.AssaultCarrierAiDeployCargo, "AssaultCarrierAI.DeployCargo", missing);
 
             CheckFieldType(UnitControlRefs.TurretManual, typeof(bool), "Turret.manual", missing);
-            CheckFieldType(UnitControlRefs.TurretReady, typeof(bool), "Turret.ready", missing);
-            CheckFieldType(UnitControlRefs.TurretOnTarget, typeof(bool), "Turret.onTarget", missing);
+            Check(UnitControlRefs.TurretManualRef, "Turret.manual(ref)", missing);
             CheckFieldType(UnitControlRefs.TurretStowed, typeof(bool), "Turret.stowed", missing);
+            Check(UnitControlRefs.TurretStowedRef, "Turret.stowed(ref)", missing);
             CheckFieldType(UnitControlRefs.TurretOnlyDefensive, typeof(bool), "Turret.onlyDefensive", missing);
+            Check(UnitControlRefs.TurretOnlyDefensiveRef, "Turret.onlyDefensive(ref)", missing);
             CheckFieldType(UnitControlRefs.TurretFiresWithoutAiming, typeof(bool), "Turret.firesWithoutAiming", missing);
+            Check(UnitControlRefs.TurretFiresWithoutAimingRef, "Turret.firesWithoutAiming(ref)", missing);
             CheckFieldType(UnitControlRefs.TurretAimSafetyWeapon, typeof(Weapon), "Turret.aimSafetyWeapon", missing);
-            CheckFieldType(UnitControlRefs.TurretFiringCones, typeof(FiringCone[]), "Turret.firingCones", missing);
-            CheckFieldType(UnitControlRefs.TurretAimSolver, typeof(AimSolver), "Turret.aimSolver", missing);
-            CheckFieldType(UnitControlRefs.TurretAircraft, typeof(Aircraft), "Turret.aircraft", missing);
-            CheckFieldType(UnitControlRefs.TurretManualVector, typeof(Vector3), "Turret.manualVector", missing);
-            CheckFieldType(UnitControlRefs.TurretTarget, typeof(Unit), "Turret.target", missing);
-            CheckFieldType(UnitControlRefs.TurretCurrentWeaponStation, typeof(WeaponStation), "Turret.currentWeaponStation", missing);
+            Check(UnitControlRefs.TurretAimSafetyWeaponRef, "Turret.aimSafetyWeapon(ref)", missing);
             Check(UnitControlRefs.TurretDatalinkTargetSearch, "Turret.DatalinkTargetSearch", missing);
 
             CheckFieldType(UnitControlRefs.FireControlAttachedUnit, typeof(Unit), "FireControl.attachedUnit", missing);
-            Type queuedListType = TheaterAndAiRefs.FireControlQueuedAttackType != null
-                ? typeof(List<>).MakeGenericType(TheaterAndAiRefs.FireControlQueuedAttackType)
-                : null;
-            CheckFieldType(UnitControlRefs.FireControlQueuedAttacks, queuedListType, "FireControl.queuedAttacks", missing);
+            Check(UnitControlRefs.FireControlAttachedUnitRef, "FireControl.attachedUnit(ref)", missing);
             Check(UnitControlRefs.FireControlHqTargetAssessment, "FireControl.HQTargetAssessment", missing);
             Check(UnitControlRefs.FireControlDistributeTurretTargets, "FireControl.DistributeTurretTargets", missing);
             CheckReturnType(UnitControlRefs.FireControlStrategicTargetCheck, typeof(UniTask), "FireControl.StrategicTargetCheck", missing);
             CheckReturnType(UnitControlRefs.FireControlPlanSalvo, typeof(UniTask), "FireControl.PlanSalvo", missing);
-            CheckReturnType(UnitControlRefs.FireControlLaunchSalvo, typeof(UniTask), "FireControl.LaunchSalvo", missing);
-            Check(UnitControlRefs.FireControlRegisterRadar, "FireControl.RegisterRadar", missing);
 
             CheckFieldType(UnitControlRefs.RadarGuidedMissiles, typeof(List<Missile>), "Radar.guidedMissiles", missing);
+            Check(UnitControlRefs.RadarGuidedMissilesRef, "Radar.guidedMissiles(ref)", missing);
             CheckReturnType(UnitControlRefs.UnitHitOnPhysicsFrame, typeof(UniTask), "Unit.HitOnPhysicsFrame", missing);
 
-            Check(UnitControlRefs.CameraStateManagerLateUpdate, "CameraStateManager.LateUpdate", missing);
-            Check(UnitControlRefs.CameraStateManagerOnFollowingUnitDisabled, "CameraStateManager.Cam_OnFollowingUnitDisabled", missing);
             CheckReturnType(UnitControlRefs.CameraOrbitStateAnyMoveInput, typeof(bool), "CameraOrbitState.AnyMoveInput", missing);
             CheckReturnType(UnitControlRefs.CameraChaseStateAnyMoveInput, typeof(bool), "CameraChaseState.AnyMoveInput", missing);
-            Check(UnitControlRefs.CameraOrbitStateInputs, "CameraOrbitState.Inputs", missing);
-            CheckFieldType(UnitControlRefs.CameraOrbitStatePanView, typeof(float), "CameraOrbitState.panView", missing);
-            CheckFieldType(UnitControlRefs.CameraOrbitStateTiltView, typeof(float), "CameraOrbitState.tiltView", missing);
-
-            Check(UnitControlRefs.CombatHudLateUpdate, "CombatHUD.LateUpdate", missing);
-            CheckFieldType(UnitControlRefs.CombatHudTargetList, typeof(List<Unit>), "CombatHUD.targetList", missing);
-            CheckFieldType(UnitControlRefs.CombatHudTopRightPanel, typeof(GameObject), "CombatHUD.topRightPanel", missing);
-            CheckFieldType(UnitControlRefs.CombatHudWeaponStatus, typeof(WeaponStatus), "CombatHUD.weaponStatus", missing);
-            CheckFieldType(UnitControlRefs.CombatHudThreatList, typeof(ThreatList), "CombatHUD.threatList", missing);
-            CheckFieldType(UnitControlRefs.CombatHudTargetText, typeof(TextMeshProUGUI), "CombatHUD.targetText", missing);
-            CheckFieldType(UnitControlRefs.CombatHudTargetInfo, typeof(TextMeshProUGUI), "CombatHUD.targetInfo", missing);
 
             Check(UnitControlRefs.ExtraUiInputUpdate, "ExtraUiInput.Update", missing);
-            CheckFieldType(UnitControlRefs.HudUnitMarkerHidden, typeof(bool), "HUDUnitMarker.hidden", missing);
 
-            Check(UnitControlRefs.DynamicMapCenterMinimizedMap, "DynamicMap.CenterMinimizedMap", missing);
-            Check(UnitControlRefs.DynamicMapMapControls, "DynamicMap.MapControls", missing);
-            CheckReturnType(UnitControlRefs.DynamicMapShouldShowAirbase, typeof(bool), "DynamicMap.ShouldShowAirbase", missing);
-            CheckFieldType(UnitControlRefs.DynamicMapIconLookup, typeof(Dictionary<Unit, UnitMapIcon>), "DynamicMap.iconLookup", missing);
-
-            Check(UnitControlRefs.RadialMenuMainSetupMain, "RadialMenuMain.SetupMain", missing);
-            Check(UnitControlRefs.RadialMenuMainUpdate, "RadialMenuMain.Update", missing);
-
-            Check(UnitControlRefs.PilotPlayerStatePlayerControls, "PilotPlayerState.PlayerControls", missing);
             Check(UnitControlRefs.PlayerRemoveAircraftAuthority, "Player.RemoveAircraftAuthority", missing);
-
-            CheckFieldType(UnitControlRefs.GameplayUiSelectAirbasePanel, typeof(GameObject), "GameplayUI.selectAirbasePanel", missing);
-            CheckFieldType(UnitControlRefs.GameplayUiSpectatorPanel, typeof(GameObject), "GameplayUI.spectatorPanel", missing);
+            Check(UnitControlRefs.PlayerRemoveAircraftAuthorityFn, "Player.RemoveAircraftAuthority(delegate)", missing);
 
             Check(UnitControlRefs.UnitDebugOnFollowingUnitSet, "UnitDebug.UnitDebug_OnFollowingUnitSet", missing);
             Check(UnitControlRefs.UnitDebugUpdate, "UnitDebug.Update", missing);
             CheckFieldType(UnitControlRefs.UnitDebugMainPanel, typeof(GameObject), "UnitDebug.mainPanel", missing);
+            Check(UnitControlRefs.UnitDebugMainPanelRef, "UnitDebug.mainPanel(ref)", missing);
             CheckFieldType(UnitControlRefs.UnitDebugWeaponStationsPanel, typeof(GameObject), "UnitDebug.weaponStationsPanel", missing);
+            Check(UnitControlRefs.UnitDebugWeaponStationsPanelRef, "UnitDebug.weaponStationsPanel(ref)", missing);
             CheckFieldType(UnitControlRefs.UnitDebugLookAtPanel, typeof(GameObject), "UnitDebug.lookAtPanel", missing);
+            Check(UnitControlRefs.UnitDebugLookAtPanelRef, "UnitDebug.lookAtPanel(ref)", missing);
         }
         catch (TypeLoadException ex)
         {
             ModLog.WarnOnce("GameRefs.UnitControlRefs", ex);
         }
+
+        Check(EditorRefs.EditorCursorType, "EditorCursor", missing);
+        Check(EditorRefs.EditorCursorSetUnitColor, "EditorCursor.SetUnitColor", missing);
 
         if (missing.Count > 0)
             ModLog.WarnOnce("GameRefs.Missing",

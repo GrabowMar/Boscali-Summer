@@ -171,8 +171,10 @@ internal static class Sv78TransportStores
         if (catalogue != null)
         {
             catalogue.weaponMounts.Remove(mount);
-            Sv78Template.Unindex(catalogue, mount);
+            AirframePrefabBank.DropNetworkIndex(catalogue, mount);
         }
+        if (mount.prefab != null && mount.prefab.transform.parent == AirframePrefabBank.Root)
+            Object.Destroy(mount.prefab);
         Object.Destroy(mount);
         mount = null;
     }

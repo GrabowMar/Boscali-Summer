@@ -464,10 +464,9 @@ internal static class WingviewMath
 
     public static float SmoothingAlpha(float rate, float dt)
     {
-        if (rate <= 0f || dt <= 0f) return 0f;
-        double a = 1.0 - Math.Exp(-(double)rate * dt);
-        if (!double.IsFinite(a)) return 1f;
-        return (float)Math.Min(1.0, Math.Max(0.0, a));
+        if (rate <= 0f || dt <= 0f || float.IsNaN(rate) || float.IsNaN(dt)) return 0f;
+        if (!float.IsFinite(rate) || !float.IsFinite(dt)) return 1f;
+        return AvEase.DampFactor(rate, dt);
     }
 
     public static float ExpSmooth(float current, float target, float rate, float dt) =>

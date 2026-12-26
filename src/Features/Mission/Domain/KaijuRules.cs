@@ -46,7 +46,7 @@ internal sealed class KaijuRules
         bool right = s.Bearing >= 0f;
         if (s.Distance <= ClawReach && now >= nextSwipe && (right ? d.WristR : d.WristL))
             return right ? KaijuAction.SwipeR : KaijuAction.SwipeL;
-        if (d.Throat && s.Distance > ClawReach && s.Distance <= LaserRange && Math.Abs(s.Bearing) <= 70f && now >= nextLaser)
+        if (d.Throat && s.Distance > ClawReach && s.Distance <= LaserRange && System.Math.Abs(s.Bearing) <= 70f && now >= nextLaser)
             return KaijuAction.LaserCharge;
         if (d.Sacs > 0 && s.Distance <= SpikeRange && now >= nextSpike) return KaijuAction.Spike;
         if (s.Distance <= SpikeRange && now >= nextRoar) return KaijuAction.Roar;
@@ -62,7 +62,7 @@ internal sealed class KaijuRules
             case KaijuAction.SwipeR: nextSwipe = now + 6f * k; break;
             case KaijuAction.LaserCharge:
                 nextLaser = now + 24f * k;
-                nextSpike = Math.Max(nextSpike, now + 9f);
+                nextSpike = System.Math.Max(nextSpike, now + 9f);
                 break;
             case KaijuAction.Spike: nextSpike = now + 14f * k; break;
             case KaijuAction.Roar: nextRoar = now + 50f; break;

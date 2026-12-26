@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.State;
@@ -15,18 +16,17 @@ using BoscaliSummer.Features.Wing.Presentation.Wmc;
 using BoscaliSummer.Features.Wing.Runtime;
 using BoscaliSummer.Features.Wing.Runtime.UnitControl;
 using BoscaliSummer.Features.Wing.Visuals;
-using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Features.Wing;
 
-internal sealed class WingModule : FeatureModule
+internal sealed class WingModule : BoscaliExtension
 {
     private static readonly ModuleMetadata[] Subs =
     {
-        new ModuleMetadata("wing", "Wing Command"),
-        new ModuleMetadata("squad", "Squad / ace hunts"),
-        new ModuleMetadata("progression", "Progression", "squad"),
-        new ModuleMetadata("unit-control", "Direct unit control"),
+        Subsystem("wing", "Wing Command"),
+        Subsystem("squad", "Squad / ace hunts"),
+        Subsystem("progression", "Progression", "squad"),
+        Subsystem("unit-control", "Direct unit control"),
     };
 
     private static readonly Type[] Patches =
@@ -46,9 +46,7 @@ internal sealed class WingModule : FeatureModule
         typeof(WingFlareReflexPatch),
         typeof(WingKillMessagePatch),
         typeof(WingLuckPatch),
-        typeof(WingPilotFatalDamagePatch),
         typeof(WingPilotKillerPatch),
-        typeof(AceTargetPatch),
         typeof(SurvivorCapturePatch),
         typeof(SurvivorDisabledPatch),
         typeof(SurvivorSpawnPatch),
@@ -109,63 +107,67 @@ internal sealed class WingModule : FeatureModule
         WingSavedPilots.Me = settings.PilotProfile;
         WingNet.Init(ctx);
         WingData.Load();
-        EmblemMarks.Source = () => AssetStore.Bytes("BoscaliSummer.Progression.emblem-art.bin");
-        ctx.OnTeardown(() =>
-        {
-            EmblemMarks.Source = null;
-            EmblemMarks.Reset();
-            WingSavedPilots.Reset();
-            WingPilotRoster.Reset();
-            PilotPortrait.Reset();
-            WmcStanceFiles.Reset();
-            WingLoadoutTemplates.Reset();
-            WingLoadoutCatalog.Reset();
-            WingLedger.Reset();
-            WingAdoption.Reset();
-            WingRequisition.Reset();
-            WingAcks.Feed.Clear();
-            WingToast.Clear();
-            EmblemRenderer.Clear();
-            IconFactory.Clear();
-            WingMarkerBadge.ReleaseMaterial();
-            WingUi.Clear();
-            WmcMapInput.ClearActive();
-            WingData.Reset();
-            WingNet.Release();
-            WingLog.Release();
-            settings.Release();
-        });
+        ctx.BindState(
+            () => EmblemMarks.Source = () => AssetStore.Bytes("BoscaliSummer.Progression.emblem-art.bin"),
+            () =>
+            {
+                EmblemMarks.Source = null;
+                EmblemMarks.Reset();
+                WingSavedPilots.Reset();
+                WingPilotRoster.Reset();
+                PilotPortrait.Reset();
+                WmcStanceFiles.Reset();
+                WingLoadoutTemplates.Reset();
+                WingLoadoutCatalog.Reset();
+                WingLedger.Reset();
+                WingAdoption.Reset();
+                WingRequisition.Reset();
+                WingAcks.Feed.Clear();
+                WingToast.Clear();
+                EmblemRenderer.Clear();
+                IconFactory.Clear();
+                WingMarkerBadge.ReleaseMaterial();
+                WingUi.Clear();
+                WmcMapInput.ClearActive();
+                WingData.Reset();
+                WingNet.Release();
+                WingLog.Release();
+                settings.Release();
+            });
 
         // Squad runtime & hooks
-        SquadManager squad = ctx.AddSceneService<SquadManager>(44);
+        SquadManager squad = ctx.AddRunner(new SquadManager(), TickMask.Frame, resetOrder: 44);
         SquadNet squadNet = ctx.AddComponent<SquadNet>();
         squad.Configure(settings, squadNet);
-        ctx.OnTeardown(squad.ReleaseInstance);
+        ctx.BindState(squad.ReleaseInstance);
         squadNet.Configure(squad, ctx);
-        UnitReportKilledPatch.AfterReport += SquadKillPatch.RecordKill;
-        ctx.OnTeardown(() => UnitReportKilledPatch.AfterReport -= SquadKillPatch.RecordKill);
+        ctx.BindState(
+            () => UnitReportKilledPatch.AfterReport += SquadKillPatch.RecordKill,
+            () => UnitReportKilledPatch.AfterReport -= SquadKillPatch.RecordKill);
         var scopeGauge = new AceScopeGauge(squad);
-        scopeGauge.Register();
-        ctx.OnTeardown(scopeGauge.Unregister);
+        ctx.BindState(scopeGauge.Register, scopeGauge.Unregister);
 
         // Progression runtime & hooks
-        ProgressionManager progression = ctx.AddSceneService<ProgressionManager>(45);
+        ProgressionManager progression = ctx.AddRunner(new ProgressionManager(), TickMask.Frame, resetOrder: 45);
         ProgressionNet progNet = ctx.AddComponent<ProgressionNet>();
         progNet.Configure(progression, ctx);
         progression.Configure(settings, ctx.Logger, progNet, squad);
-        ctx.OnTeardown(progression.ReleaseInstance);
+        ctx.BindState(progression.ReleaseInstance);
         progression.ConfigureBypass(ctx.Registry.Diagnostics.BypassRequirements);
-        ctx.OnTeardown(BattleSaves.Register("progression",
+        ctx.BindState(BattleSaves.Register("progression",
             () => progression.IsActive ? JObject.FromObject(progression.SavePicks()) : null,
             saved => { if (progression.IsActive) progression.LoadPicks(saved.ToObject<Dictionary<ulong, uint>>()); }));
-        ctx.OnTeardown(BattleSaves.Register("squad",
+        ctx.BindState(BattleSaves.Register("squad",
             () => MissionProfile.AllowsModule("squad") ? squad.SaveCareers() : null,
             saved => { if (MissionProfile.AllowsModule("squad")) { squad.LoadCareers(saved); progression.KeepPicks(); } }));
 
         // Direct Unit Control subsystem (ground vehicles, ships, emplacements, friendly aircraft/drones)
         var unitControlSettings = new UnitControlSettings(ctx);
-        UnitControlNet unitControlNet = ctx.AddComponent<UnitControlNet>();
-        UnitControlService unitControl = ctx.AddSceneService<UnitControlService>(58);
+        var unitControlNet = new UnitControlNet();
+        UnitControlService unitControl = ctx.AddRunner(
+            new UnitControlService(),
+            TickMask.Frame | TickMask.Physics,
+            resetOrder: 58);
         unitControl.Configure(unitControlSettings, unitControlNet);
         unitControlNet.Configure(unitControl, ctx);
         UnitControlPresenter unitControlPresenter = null;
@@ -174,38 +176,33 @@ internal sealed class WingModule : FeatureModule
             unitControlPresenter = ctx.AddSceneService<UnitControlPresenter>(59);
             unitControlPresenter.Configure(unitControlSettings, ctx.Logger);
         }
-        UnitReportKilledPatch.AfterReport += unitControl.OnUnitKilledGlobal;
-        ctx.OnTeardown(() =>
-        {
-            UnitReportKilledPatch.AfterReport -= unitControl.OnUnitKilledGlobal;
-            unitControl.Teardown();
-            if (unitControlPresenter != null) unitControlPresenter.Teardown();
-            unitControlSettings.Release();
-        });
+        ctx.BindState(
+            () => UnitReportKilledPatch.AfterReport += unitControl.OnUnitKilledGlobal,
+            () =>
+            {
+                UnitReportKilledPatch.AfterReport -= unitControl.OnUnitKilledGlobal;
+                unitControl.Teardown();
+                if (unitControlPresenter != null) unitControlPresenter.Teardown();
+                unitControlSettings.Release();
+            });
 
-        // Wing mission coordinator & services
+        // Wing mission coordinator & services (Mission.Release invokes each service's release callback once)
         WingManager runtime = ctx.AddSceneService<WingManager>(60);
         runtime.Configure(settings);
-        ctx.OnTeardown(runtime.ReleaseInstance);
+        ctx.BindState(runtime.ReleaseInstance);
 
         var wing = new WingService();
-        ctx.OnTeardown(wing.ReleaseInstance);
         runtime.Mission.Register(wing, WingUpdates.Frame | WingUpdates.Physics, hostOnly: true, release: wing.ReleaseInstance);
         void PublishRoster() => WingMembership.Publish(wing.Members);
         wing.RosterChanged += PublishRoster;
 
         var plans = new WingPlans(wing);
-        ctx.OnTeardown(plans.ReleaseInstance);
         runtime.Mission.Register(plans, WingUpdates.Frame, hostOnly: true, release: plans.ReleaseInstance);
         var chatter = new WingChatter(wing);
-        ctx.OnTeardown(chatter.ReleaseInstance);
         runtime.Mission.Register(chatter, WingUpdates.Frame, hostOnly: true, release: chatter.ReleaseInstance);
         var spawns = new SpawnService(wing);
-        ctx.OnTeardown(spawns.ReleaseInstance);
         runtime.Mission.Register(spawns, WingUpdates.Physics, hostOnly: true, release: spawns.ReleaseInstance);
-        var sorties = new WingSortieOrders(wing);
-        runtime.Mission.Register(sorties, WingUpdates.Frame, hostOnly: true);
-
+        runtime.Mission.Register(new WingSortieOrders(wing), WingUpdates.Frame, hostOnly: true);
         runtime.Mission.Register(new WingHotkeys(), WingUpdates.Frame);
         runtime.Mission.Register(new WingHudPanel(), WingUpdates.Frame);
         if (!Application.isBatchMode) runtime.Mission.Register(new WingHmdMarkers(), WingUpdates.Frame);
@@ -219,14 +216,16 @@ internal sealed class WingModule : FeatureModule
         if (!Application.isBatchMode)
         {
             WmcPanel panel = ctx.AddMfdPage(new WmcPanel());
-            ctx.OnTeardown(panel.ReleaseInstance);
             runtime.Mission.Register(panel, WingUpdates.Frame, release: panel.ReleaseInstance, late: panel.Overlay.LateTick);
 
             sqdPanel = ctx.AddMfdPage(new SqdMfdPanel(progression, squad, settings));
             ctx.AddSceneService<AceHuntHud>(54).Configure(squad);
             var insignia = new SquadronInsignia(settings);
-            ctx.OnTeardown(insignia.Release);
-            ctx.AddSceneService<TailPaint>(56).Configure(settings, ctx.Logger, progNet.Crests, progNet);
+            ctx.BindState(insignia.Release);
+            TailPaint tailPaint = ctx.AddRunner(new TailPaint(), TickMask.None, resetOrder: 56);
+            tailPaint.Configure(settings, ctx.Logger, progNet.Crests, progNet);
+            ctx.Every(1f, tailPaint.Poll, label: "TailPaint");
+            ctx.OnTeardown(tailPaint.Teardown);
         }
 
         void SyncProfileBindings()
@@ -264,20 +263,23 @@ internal sealed class WingModule : FeatureModule
 
         void OnProgressionSettingChanged(object sender, EventArgs args) => OnProfileChanged();
 
-        SyncProfileBindings();
-        MissionProfile.Changed += OnProfileChanged;
-        settings.ProgressionEnabled.SettingChanged += OnProgressionSettingChanged;
-
-        ctx.OnTeardown(() =>
-        {
-            MissionProfile.Changed -= OnProfileChanged;
-            settings.ProgressionEnabled.SettingChanged -= OnProgressionSettingChanged;
-            wing.RosterChanged -= PublishRoster;
-            WingTargetPatch.Reset();
-            ProgressionState.ClearBindings();
-            WingRosterState.ExtendedOrders.Unbind();
-            WingRosterState.ClearBindings();
-        });
+        ctx.BindState(
+            () =>
+            {
+                SyncProfileBindings();
+                MissionProfile.Changed += OnProfileChanged;
+                settings.ProgressionEnabled.SettingChanged += OnProgressionSettingChanged;
+            },
+            () =>
+            {
+                MissionProfile.Changed -= OnProfileChanged;
+                settings.ProgressionEnabled.SettingChanged -= OnProgressionSettingChanged;
+                wing.RosterChanged -= PublishRoster;
+                WingTargetPatch.Reset();
+                ProgressionState.ClearBindings();
+                WingRosterState.ExtendedOrders.Unbind();
+                WingRosterState.ClearBindings();
+            });
 
         ctx.Logger.LogInfo($"Wing {WingLog.FullVersion} loaded.");
         ctx.Logger.LogInfo("Plugin ready");

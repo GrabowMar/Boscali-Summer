@@ -37,17 +37,17 @@ internal static class MegaplaneArt
             {   // the game ships neither: an emissive URP/Lit screen with no albedo, specular or sky reflection
                 native = Shader.Find("Universal Render Pipeline/Lit");
                 if (native == null) return;
-                Texture screen = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : null;
+                Texture screen = m.HasProperty(ShaderIds.BaseMap) ? m.GetTexture(ShaderIds.BaseMap) : null;
                 m.shader = native;
-                m.SetColor("_BaseColor", Color.black);
-                m.SetFloat("_Smoothness", 0f);
-                m.SetFloat("_Metallic", 0f);
-                m.SetFloat("_SpecularHighlights", 0f);
-                m.SetFloat("_EnvironmentReflections", 0f);
+                m.SetColor(ShaderIds.BaseColor, Color.black);
+                m.SetFloat(ShaderIds.Smoothness, 0f);
+                m.SetFloat(ShaderIds.Metallic, 0f);
+                m.SetFloat(ShaderIds.SpecularHighlights, 0f);
+                m.SetFloat(ShaderIds.EnvironmentReflections, 0f);
                 m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
                 m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
-                if (screen != null) m.SetTexture("_EmissionMap", screen);
-                m.SetColor("_EmissionColor", Color.white);
+                if (screen != null) m.SetTexture(ShaderIds.EmissionMap, screen);
+                m.SetColor(ShaderIds.EmissionColor, Color.white);
                 m.EnableKeyword("_EMISSION");
                 return;
             }
@@ -58,7 +58,7 @@ internal static class MegaplaneArt
         if (m != null && m.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON"))
         {   // the editor's URP setup made glass premultiplied; the runtime palette blended plain SrcAlpha
             m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty(ShaderIds.SrcBlend)) m.SetFloat(ShaderIds.SrcBlend, (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
         }
     }
 
@@ -294,8 +294,8 @@ internal sealed class MegaplaneAirframeSeams : MonoBehaviour
             bool aGone = joint.OwnerA == null || joint.OwnerA.IsDetached();
             bool bGone = joint.OwnerB == null || joint.OwnerB.IsDetached();
             if (!aGone && !bGone) continue;
-            if (aGone && bGone && joint.A != null && joint.B != null &&
-                joint.A.GetComponentInParent<Rigidbody>(true) == joint.B.GetComponentInParent<Rigidbody>(true)) continue;
+            if (aGone && bGone && joint.OwnerA != null && joint.OwnerB != null &&
+                joint.OwnerA.rb != null && joint.OwnerA.rb == joint.OwnerB.rb) continue;
             Fit(joint.A, joint.ForeA);
             Fit(joint.B, joint.ForeB);
             joint.Open = true;
@@ -773,9 +773,9 @@ internal sealed class MegaplaneSkywellPod : MonoBehaviour
     private static Material Fallback(string name, Color color, float metallic, float smoothness)
     {
         var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name, color = color };
-        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
-        if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
-        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+        if (material.HasProperty(ShaderIds.BaseColor)) material.SetColor(ShaderIds.BaseColor, color);
+        if (material.HasProperty(ShaderIds.Metallic)) material.SetFloat(ShaderIds.Metallic, metallic);
+        if (material.HasProperty(ShaderIds.Smoothness)) material.SetFloat(ShaderIds.Smoothness, smoothness);
         return material;
     }
 }

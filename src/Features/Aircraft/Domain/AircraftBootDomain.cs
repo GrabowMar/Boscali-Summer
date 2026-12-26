@@ -61,16 +61,6 @@ internal enum BootSoundCue : byte
 }
 
 /// <summary>
-/// Wireframe orthographic projection plane.
-/// </summary>
-internal enum WireframeView : byte
-{
-    Top = 0,
-    Side = 1,
-    Front = 2,
-}
-
-/// <summary>
 /// Semantic marker kind for wireframe blueprint callouts.
 /// </summary>
 internal enum CalloutKind : byte

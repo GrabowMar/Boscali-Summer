@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Effects;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 using BoscaliSummer.Core.Effects.Fx;
@@ -17,6 +18,15 @@ internal static class HellDimension
     private static readonly int SkyLightningId = Shader.PropertyToID("_Lightning");
     private const float LavaIntensity = 1.65f;
     private static readonly int GroundLavaIntensityId = Shader.PropertyToID("_LavaIntensity");
+    private static readonly int NoiseScaleId = Shader.PropertyToID("_NoiseScale");
+    private static readonly int CharColorId = Shader.PropertyToID("_CharColor");
+    private static readonly int BasaltColorId = Shader.PropertyToID("_BasaltColor");
+    private static readonly int LavaColorId = Shader.PropertyToID("_LavaColor");
+    private static readonly int FogColorId = Shader.PropertyToID("_FogColor");
+    private static readonly int FogDensityId = Shader.PropertyToID("_FogDensity");
+    private static readonly int ZenithColorId = Shader.PropertyToID("_ZenithColor");
+    private static readonly int HorizonColorId = Shader.PropertyToID("_HorizonColor");
+    private static readonly int EmberColorId = Shader.PropertyToID("_EmberColor");
     private static readonly string[] GuardKeys = { "MBT1", "Linebreaker_IFV", "SPAAG1", "AFV8_SAM" };
     private static readonly string[] InterceptorHints = { "Vortex", "Revoker", "Ifrit" };
 
@@ -58,7 +68,7 @@ internal static class HellDimension
     {
         float now = Time.time;
         if (Inside || gate == null || !gate.Alive) return false;
-        if (!GameManager.GetLocalAircraft(out Aircraft host) || host == null || host.disabled) return false;
+        if (!GameAccess.TryGetLiveLocalAircraft(out Aircraft host, allowEjected: true)) return false;
 
         traveller = host;
         Vector3 gatePos = gate.Root.transform.position;
@@ -131,7 +141,7 @@ internal static class HellDimension
 
         // The seal belongs to the encounter. Keep it through ejection and the gap
         // between seats, then bring the replacement aircraft into the same battle.
-        if (!Inside || !GameManager.GetLocalAircraft(out Aircraft current) || current == null || current.disabled) return;
+        if (!Inside || !GameAccess.TryGetLiveLocalAircraft(out Aircraft current, allowEjected: true)) return;
         if (current != traveller)
         {
             traveller = current;
@@ -226,11 +236,11 @@ internal static class HellDimension
         if (groundMaterial.HasProperty(GroundLavaIntensityId)) groundMaterial.SetFloat(GroundLavaIntensityId, LavaIntensity);
 
         // Lift the ash through the crimson grade without turning the lava into white bands.
-        Tint(groundMaterial, "_CharColor", new Color(.11f, .095f, .135f));
-        Tint(groundMaterial, "_BasaltColor", new Color(.32f, .29f, .34f));
-        Tint(groundMaterial, "_LavaColor", new Color(1f, .245f, .036f));
-        Tint(groundMaterial, "_FogColor", new Color(.45f, .125f, .115f));
-        if (groundMaterial.HasProperty("_NoiseScale")) groundMaterial.SetFloat("_NoiseScale", .026f);
+        Tint(groundMaterial, CharColorId, new Color(.11f, .095f, .135f));
+        Tint(groundMaterial, BasaltColorId, new Color(.32f, .29f, .34f));
+        Tint(groundMaterial, LavaColorId, new Color(1f, .245f, .036f));
+        Tint(groundMaterial, FogColorId, new Color(.45f, .125f, .115f));
+        if (groundMaterial.HasProperty(NoiseScaleId)) groundMaterial.SetFloat(NoiseScaleId, .026f);
         BuildGround();
         Physics.SyncTransforms();
         BuildSky();
@@ -414,9 +424,9 @@ internal static class HellDimension
         return beacon;
     }
 
-    private static void Tint(Material material, string property, Color color)
+    private static void Tint(Material material, int propertyId, Color color)
     {
-        if (material.HasProperty(property)) material.SetColor(property, color);
+        if (material.HasProperty(propertyId)) material.SetColor(propertyId, color);
     }
 
     private static void BuildGround()
@@ -591,13 +601,13 @@ internal static class HellDimension
 
         skyMaterial = new Material(shader) { name = "Hell Caldera Sky" };
         var color = new Color(.14f, .022f, .016f, 1f);
-        if (skyMaterial.HasProperty("_BaseColor")) skyMaterial.SetColor("_BaseColor", color);
-        if (skyMaterial.HasProperty("_Color")) skyMaterial.SetColor("_Color", color);
+        if (skyMaterial.HasProperty(ShaderIds.BaseColor)) skyMaterial.SetColor(ShaderIds.BaseColor, color);
+        if (skyMaterial.HasProperty(ShaderIds.Color)) skyMaterial.SetColor(ShaderIds.Color, color);
         if (skyMaterial.HasProperty(SkyIntensityId)) skyMaterial.SetFloat(SkyIntensityId, 1f);
         if (skyMaterial.HasProperty(SkyLightningId)) skyMaterial.SetFloat(SkyLightningId, 1f);
-        Tint(skyMaterial, "_ZenithColor", new Color(.14f, .085f, .19f));
-        Tint(skyMaterial, "_HorizonColor", new Color(.78f, .275f, .105f));
-        Tint(skyMaterial, "_EmberColor", new Color(1f, .56f, .16f));
+        Tint(skyMaterial, ZenithColorId, new Color(.14f, .085f, .19f));
+        Tint(skyMaterial, HorizonColorId, new Color(.78f, .275f, .105f));
+        Tint(skyMaterial, EmberColorId, new Color(1f, .56f, .16f));
         skyMaterial.renderQueue = 2450;
 
         MeshRenderer renderer = sky.GetComponent<MeshRenderer>();
@@ -668,14 +678,14 @@ internal static class HellDimension
     {
         // The gate and the spires share these materials. Match the floor's haze in
         // the caldera, then return to scene fog when the pilot leaves.
-        if (groundMaterial == null || !groundMaterial.HasProperty("_FogDensity")) return;
-        float density = inside ? groundMaterial.GetFloat("_FogDensity") : 0f;
-        Color fog = groundMaterial.GetColor("_FogColor");
+        if (groundMaterial == null || !groundMaterial.HasProperty(FogDensityId)) return;
+        float density = inside ? groundMaterial.GetFloat(FogDensityId) : 0f;
+        Color fog = groundMaterial.GetColor(FogColorId);
         foreach (Material prop in SpookAssets.MatterMaterials)
         {
-            if (prop == null || !prop.HasProperty("_FogDensity")) continue;
-            prop.SetFloat("_FogDensity", density);
-            prop.SetColor("_FogColor", fog);
+            if (prop == null || !prop.HasProperty(FogDensityId)) continue;
+            prop.SetFloat(FogDensityId, density);
+            prop.SetColor(FogColorId, fog);
         }
     }
 

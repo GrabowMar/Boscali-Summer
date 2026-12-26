@@ -979,6 +979,13 @@ internal sealed class MegaplaneNet : MonoBehaviour, ISceneService
         throttle.Clear();
     }
 
+    internal static void OnPeerDisconnected(INetworkPlayer peer)
+    {
+        if (Instance == null || peer == null) return;
+        if (peer.TryGetPlayer<Player>(out Player player) && player != null && player.Identity != null)
+            Instance.throttle.RemovePrefix(player.Identity.NetId, 32);
+    }
+
     private void OnDestroy()
     {
         ResetForScene();

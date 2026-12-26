@@ -48,7 +48,8 @@ internal sealed class GroundLdc8 : GroundTemplate
         if (launcher == null || drone == null || drone.GetWeaponInfo() == null) return;
         launcher.missile = krd9;
         launcher.info = drone.GetWeaponInfo();
-        GameRefs.GroundRefs.LauncherEjectionVelocity?.SetValue(launcher, new Vector3(0f, 0f, Krd9EjectionMs));
+        if (GameRefs.GroundRefs.LauncherEjectionVelocityRef != null)
+            GameRefs.GroundRefs.LauncherEjectionVelocityRef(launcher) = new Vector3(0f, 0f, Krd9EjectionMs);
         GroundBinding.SetElevation(turret, Krd9LaunchElevationDeg, 40f);
     }
 

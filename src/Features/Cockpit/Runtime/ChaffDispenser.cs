@@ -57,7 +57,8 @@ internal struct ChaffFireMessage
 internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
 {
     private const string DisplayName = "Chaff";
-    private const float ServiceSeconds = 0.5f, BundleDrag = 0.02f;
+    internal const float ServiceSeconds = 0.5f;
+    private const float BundleDrag = 0.02f;
 
     private const byte Version = 1;
 
@@ -89,7 +90,7 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
     private readonly Dictionary<uint, Mounted> theirs = new Dictionary<uint, Mounted>();
     private GameObject bundleHolder, bundle;
     private readonly ChaffVisuals visuals = new ChaffVisuals();
-    private float salvoUntil, nextFire, nextService;
+    private float salvoUntil, nextFire;
     private Sprite flareIcon;
     private int heldFrame = -10;
 
@@ -162,15 +163,14 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
 
     private void Update()
     {
-        float now = Time.timeSinceLevelLoad;
-        if (now >= nextService) { nextService = now + ServiceSeconds; ServiceAll(); }
-        // A dedicated server is never configured: it only keeps the joined pilots' loads.
-        if (settings == null || !GameManager.GetLocalAircraft(out Aircraft aircraft) || aircraft == null || aircraft.disabled) return;
+        // A dedicated server is never configured: it only keeps the joined pilots' loads via CoreLoop ServiceAll.
+        if (settings == null || !GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true)) return;
         if (aircraft != owner) Fit(aircraft);
         if (ejector == null) return;
 
         if (KeyPressed()) Pop();
 
+        float now = Time.timeSinceLevelLoad;
         bool chosen = Selected && Time.frameCount - heldFrame <= 1;
         if (!ChaffRules.ShouldRun(now < salvoUntil, chosen, ejector.ammo) || now < nextFire) return;
         nextFire = now + ChaffRules.Interval;
@@ -184,7 +184,7 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         else if (manager != null && manager.activeIndex.HasValue) manager.UpdateHUD();
     }
 
-    private void ServiceAll()
+    internal void ServiceAll()
     {
         if (ejector != null && owner != null)
         {
@@ -390,6 +390,6 @@ internal sealed class ChaffDispenser : MonoBehaviour, ISceneService
         owner = null;
         Selected = false;
         flareIcon = null;
-        salvoUntil = nextFire = nextService = 0f;
+        salvoUntil = nextFire = 0f;
     }
 }

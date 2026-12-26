@@ -189,7 +189,7 @@ internal static class BuiltInStationRules
     public static bool IsPlaylist(string id) => id == BasegameId || id == CustomId;
 
     public static int Step(int current, int count, int direction) =>
-        count <= 0 ? -1 : (current + Math.Sign(direction) + count) % count;
+        count <= 0 ? -1 : (current + System.Math.Sign(direction) + count) % count;
 }
 
 internal static class BreakPlan
@@ -200,7 +200,7 @@ internal static class BreakPlan
 
     public static IEnumerable<(string Kind, int Pick)> Kinds(int breakIndex)
     {
-        int n = Math.Max(0, breakIndex);
+        int n = System.Math.Max(0, breakIndex);
         string main = Rotation[n % Rotation.Length];
         int perCycle = 0, before = 0;
         for (int i = 0; i < Rotation.Length; i++)

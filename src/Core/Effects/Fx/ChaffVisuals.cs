@@ -159,7 +159,7 @@ internal sealed class ChaffVisuals
     {
         m.SetFloat(ShaderIds.Surface, 1f);
         m.SetFloat(ShaderIds.Blend, 0f);
-        m.SetFloat("_ColorMode", 0f);
+        m.SetFloat(ShaderIds.ColorMode, 0f);
         m.SetFloat(ShaderIds.SrcBlend, (float)BlendMode.SrcAlpha);
         m.SetFloat(ShaderIds.DstBlend, (float)BlendMode.OneMinusSrcAlpha);
         m.SetFloat(ShaderIds.SrcBlendAlpha, (float)BlendMode.One);

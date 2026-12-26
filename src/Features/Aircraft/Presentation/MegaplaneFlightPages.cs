@@ -619,8 +619,8 @@ internal sealed partial class MegaplanePrimaryFlightDisplay
             glass = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Groza flight lamps glass" };
             glass.SetColor(ShaderIds.BaseColor, Color.black);
             glass.SetFloat(ShaderIds.Smoothness, 0f);
-            glass.SetFloat("_SpecularHighlights", 0f);
-            glass.SetFloat("_EnvironmentReflections", 0f);
+            glass.SetFloat(ShaderIds.SpecularHighlights, 0f);
+            glass.SetFloat(ShaderIds.EnvironmentReflections, 0f);
             glass.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
             glass.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             glass.EnableKeyword("_EMISSION");

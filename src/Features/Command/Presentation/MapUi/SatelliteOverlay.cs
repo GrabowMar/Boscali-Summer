@@ -613,9 +613,10 @@ internal sealed class SatelliteOverlay : MaskableGraphic, IPointerClickHandler, 
     {
         if (e.button != PointerEventData.InputButton.Left) return;
         MapIcon hit = Pick(e.position, e.pressEventCamera);
+        if (hit == null) return;
         if (hit is UnitMapIcon track && MfdMapInteractions.HandleUnitClick(track, true, e.position)) return;
         if (hit is AirbaseMapIcon field) { MfdMapInteractions.HandleAirbaseClick(field); return; }
-        (hit as IPointerClickHandler)?.OnPointerClick(e);
+        if (hit is IPointerClickHandler handler) handler.OnPointerClick(e);
     }
     public void OnPointerEnter(PointerEventData e) => SetHover(Pick(e.position, e.enterEventCamera));
     public void OnPointerExit(PointerEventData e) => SetHover(null);

@@ -25,7 +25,7 @@ internal static class Cb43Cockpit
     {
         if (aircraft == null) return;
         Cockpit cockpit = aircraft.GetComponentInChildren<Cockpit>(true);
-        UnitPart cockpitPart = ResolvePart(nodes, "Fuselage_Fwd", "Fuselage_Mid");
+        UnitPart cockpitPart = AircraftCockpitUiKit.ResolvePart(nodes, "Fuselage_Fwd", "Fuselage_Mid");
         if (cockpit == null || cockpitPart == null || aircraft.pilots == null || aircraft.pilots.Length == 0)
             throw new InvalidOperationException("CB-43 Petrel requires donor cockpit, cockpit AeroPart, and Pilot.");
 
@@ -40,11 +40,10 @@ internal static class Cb43Cockpit
         if (nodes.TryGetValue("CopilotCamPoint", out Transform copilotCam) && copilotCam != null)
             copilotCam.rotation = aircraft.transform.rotation;
 
-        // Bind live native Tacscreen onto authored Tacscreen or MFD_2 display quad.
         Renderer oldScreen = cockpit.tacScreenRender;
-        Renderer tacRenderer = FindRenderer(nodes, "Tacscreen");
-        if (tacRenderer == null) tacRenderer = FindRenderer(nodes, "MFD_2");
-        if (tacRenderer == null) tacRenderer = FindRenderer(nodes, "PfdDisplay_L");
+        Renderer tacRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Tacscreen");
+        if (tacRenderer == null) tacRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "MFD_2");
+        if (tacRenderer == null) tacRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "PfdDisplay_L");
         int cockpitLayer = oldScreen != null ? oldScreen.gameObject.layer : cockpit.gameObject.layer;
 
         if (oldScreen != null && tacRenderer != null && oldScreen.sharedMaterial != null)
@@ -54,9 +53,11 @@ internal static class Cb43Cockpit
         }
         cockpit.aircraft = aircraft;
 
-        ApplyIcons(aircraft, parameters);
+        AircraftCockpitUiKit.RefitMapAndStatusDisplay(
+            aircraft, parameters, Cb43Visuals.LoadMapIcon(), Cb43Visuals.LoadAirframeDiagram(),
+            "BS_CB43_StatusDisplay", setFriendlyHostile: true);
         BindControls(aircraft, cockpit, nodes);
-        BindWarning(aircraft, FindRenderer(nodes, "WarningLights"), cockpitLayer);
+        AircraftCockpitUiKit.BindWarning(aircraft, AircraftCockpitUiKit.FindRenderer(nodes, "WarningLights"), cockpitLayer, "CB43_TerrainWarnSink");
         BindCanopyAndGlass(aircraft, cockpitPart, nodes);
         TextMeshPro clockReadout = CreateClockReadout(aircraft, nodes, cockpitLayer);
         BindLightingAndInstruments(aircraft, cockpit, cockpitPart, nodes, cockpitLayer, clockReadout);
@@ -64,54 +65,10 @@ internal static class Cb43Cockpit
         ConfigureRenderVisibility(aircraft, cockpitPart, nodes, cockpitLayer, clockReadout);
     }
 
-    private static void ApplyIcons(Aircraft aircraft, AircraftParameters parameters)
-    {
-        Sprite mapIcon = Cb43Visuals.LoadMapIcon();
-        if (mapIcon != null && aircraft.definition != null)
-        {
-            aircraft.definition.friendlyIcon = mapIcon;
-            aircraft.definition.hostileIcon = mapIcon;
-            aircraft.definition.mapIcon = mapIcon;
-            aircraft.definition.mapOrient = true;
-        }
-        if (parameters != null && parameters.StatusDisplay != null && parameters.StatusDisplay.name != "BS_CB43_StatusDisplay")
-        {
-            GameObject prefab = Object.Instantiate(parameters.StatusDisplay, aircraft.transform.parent);
-            prefab.name = "BS_CB43_StatusDisplay";
-            StatusDisplay status = prefab.GetComponent<StatusDisplay>();
-            if (status != null)
-            {
-                Sprite diagram = Cb43Visuals.LoadAirframeDiagram();
-                Image background = status.aircraftBackground;
-                if (background != null && diagram != null)
-                {
-                    background.sprite = diagram;
-                    background.type = Image.Type.Simple;
-                    background.preserveAspect = true;
-                    background.raycastTarget = false;
-                    background.color = Color.white;
-                }
-                List<PartStatusDisplay> oldParts = status.statusDisplays;
-                if (oldParts != null)
-                {
-                    var seenImages = new HashSet<Image>();
-                    for (int i = 0; i < oldParts.Count; i++)
-                    {
-                        Image image = oldParts[i] != null ? oldParts[i].partImage : null;
-                        if (image == null || image == background || !seenImages.Add(image)) continue;
-                        Object.DestroyImmediate(image.gameObject);
-                    }
-                    status.statusDisplays = new List<PartStatusDisplay>();
-                }
-            }
-            parameters.StatusDisplay = prefab;
-        }
-    }
-
     private static void SeatCrew(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
     {
-        Transform seat1 = ResolveNode(nodes, "PilotSeat_1", "pilot");
-        Transform seat2 = ResolveNode(nodes, "PilotSeat_2", "pilot_R");
+        Transform seat1 = AircraftCockpitUiKit.ResolveNode(nodes, "PilotSeat_1", "pilot");
+        Transform seat2 = AircraftCockpitUiKit.ResolveNode(nodes, "PilotSeat_2", "pilot_R");
         if (seat1 == null) return;
 
         Pilot pilotL = aircraft.pilots[0];
@@ -168,18 +125,18 @@ internal static class Cb43Cockpit
     private static void BindControls(Aircraft aircraft, Cockpit cockpit, Dictionary<string, Transform> nodes)
     {
         var sticks = new List<Cockpit.Joystick>(2);
-        Transform stickL = ResolveNode(nodes, "Stick_L", "Stick");
-        Transform stickR = ResolveNode(nodes, "Stick_R", "Stick_WSO");
+        Transform stickL = AircraftCockpitUiKit.ResolveNode(nodes, "Stick_L", "Stick");
+        Transform stickR = AircraftCockpitUiKit.ResolveNode(nodes, "Stick_R", "Stick_WSO");
         if (stickL != null)
-            sticks.Add(new Cockpit.Joystick { transform = MotionPivot(stickL, aircraft, "CB43StickMotion_L", -aircraft.transform.up * StickPivotDrop), range = 12f });
+            sticks.Add(new Cockpit.Joystick { transform = AircraftCockpitUiKit.MotionPivot(stickL, aircraft, "CB43StickMotion_L", -aircraft.transform.up * StickPivotDrop), range = 12f });
         if (stickR != null)
-            sticks.Add(new Cockpit.Joystick { transform = MotionPivot(stickR, aircraft, "CB43StickMotion_R", -aircraft.transform.up * StickPivotDrop), range = 12f });
+            sticks.Add(new Cockpit.Joystick { transform = AircraftCockpitUiKit.MotionPivot(stickR, aircraft, "CB43StickMotion_R", -aircraft.transform.up * StickPivotDrop), range = 12f });
         if (sticks.Count > 0) cockpit.joysticks = sticks.ToArray();
 
-        Transform throttleNode = ResolveNode(nodes, "Throttle_Quad", "Throttle");
+        Transform throttleNode = AircraftCockpitUiKit.ResolveNode(nodes, "Throttle_Quad", "Throttle");
         if (throttleNode != null)
         {
-            Transform throttle = MotionPivot(throttleNode, aircraft, "CB43ThrottleMotion", Vector3.zero);
+            Transform throttle = AircraftCockpitUiKit.MotionPivot(throttleNode, aircraft, "CB43ThrottleMotion", Vector3.zero);
             if (throttle.parent != null)
                 throttle.parent.position -= aircraft.transform.forward * (ThrottleTravel * 0.5f);
             cockpit.throttles = new[]
@@ -196,7 +153,6 @@ internal static class Cb43Cockpit
                 seat.stick = stick;
                 seat.throttle = throttleNode;
                 seat.stickOnRight = index == 1;
-                // Exact palm targets in authored Stick_L/R (pivot z=3.86, grip z=4.155) & Throttle_Quad (pivot z=3.98, grips z=4.14).
                 seat.stickPalm = new Vector3(0f, 0.295f, -0.016f);
                 seat.throttlePalm = new Vector3(index == 0 ? -0.055f : 0.055f, 0.160f, 0.026f);
                 seat.stickElbow = new Vector3(index == 0 ? -0.58f : 0.58f, -0.66f, -0.22f);
@@ -208,31 +164,8 @@ internal static class Cb43Cockpit
         }
     }
 
-    private static void BindWarning(Aircraft aircraft, Renderer lamp, int cockpitLayer)
-    {
-        if (lamp == null) return;
-        CockpitWarningLights[] warnings = aircraft.GetComponentsInChildren<CockpitWarningLights>(true);
-        CockpitWarningLights warning = warnings.Length > 0 ? warnings[0] : lamp.gameObject.AddComponent<CockpitWarningLights>();
-        for (int i = 1; i < warnings.Length; i++)
-            if (warnings[i] != null) Object.DestroyImmediate(warnings[i]);
-        warning.aircraft = aircraft;
-        warning.lightRenderers = new[] { lamp };
-        // CockpitWarningLights.Update dereferences terrainWarningRenderer.enabled unconditionally;
-        // bind a clean disabled meshless sink so it never NREs or flashes a ghost donor FastBomber1 quad.
-        var terrainSink = new GameObject("CB43_TerrainWarnSink") { layer = cockpitLayer };
-        terrainSink.transform.SetParent(lamp.transform, false);
-        MeshRenderer sinkRen = terrainSink.AddComponent<MeshRenderer>();
-        sinkRen.shadowCastingMode = ShadowCastingMode.Off;
-        sinkRen.receiveShadows = false;
-        sinkRen.enabled = false;
-        warning.terrainWarningRenderer = sinkRen;
-        lamp.gameObject.layer = cockpitLayer;
-        lamp.enabled = false;
-    }
-
     private static void BindCanopyAndGlass(Aircraft aircraft, UnitPart cockpitPart, Dictionary<string, Transform> nodes)
     {
-        // Flush bomber flight deck with 4 overhead zero-zero hatches; keep primary donor Canopy for ejection hooks.
         Canopy[] donors = aircraft.GetComponentsInChildren<Canopy>(true);
         Canopy primary = donors.Length > 0 ? donors[0] : null;
         if (primary == null || !(cockpitPart is AeroPart aeroPart)) return;
@@ -240,11 +173,9 @@ internal static class Cb43Cockpit
         for (int i = 1; i < donors.Length; i++)
             if (donors[i] != null) Object.DestroyImmediate(donors[i]);
 
-        Transform glass = ResolveNode(nodes, "Windscreen_Glass", "Canopy");
+        Transform glass = AircraftCockpitUiKit.ResolveNode(nodes, "Windscreen_Glass", "Canopy");
         if (glass == null) return;
 
-        // Keep fixed armored Windscreen_Glass AeroPart intact on the airframe; eject a dedicated overhead hatch
-        // proxy with its own BoxCollider so Canopy.EjectionSequence never NREs or tears Windscreen_Glass apart.
         var hatchProxy = new GameObject("CB43_EjectionHatch") { layer = primary.gameObject.layer };
         hatchProxy.transform.SetParent(cockpitPart.transform, false);
         hatchProxy.transform.SetPositionAndRotation(glass.position + aircraft.transform.up * 0.35f, aircraft.transform.rotation);
@@ -265,8 +196,8 @@ internal static class Cb43Cockpit
         primary.canopyHinges = Array.Empty<Canopy.CanopyHinge>();
 
         var glassRenderers = new List<Renderer>(4);
-        AddRenderer(nodes, "Windscreen_Glass", glassRenderers);
-        AddRenderer(nodes, "Canopy_InternalView", glassRenderers);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Windscreen_Glass", glassRenderers);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Canopy_InternalView", glassRenderers);
         primary.glassRenderers = glassRenderers.ToArray();
         aircraft.canopies = new[] { primary };
     }
@@ -276,7 +207,6 @@ internal static class Cb43Cockpit
         if (!nodes.TryGetValue("Cockpit_Clock", out Transform clock) || clock == null) return null;
         if (!clock.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null) return null;
 
-        // Overhead ZULU UTC face is raked 14 deg downward toward the flight crew (-Z aft, -Y down in aircraft space).
         Vector3 dirToPilot = aircraft.transform.TransformDirection(new Vector3(0f, -0.2419f, -0.9703f));
         var host = new GameObject("CB43ClockHost") { layer = cockpitLayer };
         host.transform.SetParent(clock, false);
@@ -301,7 +231,6 @@ internal static class Cb43Cockpit
         tmp.text = string.Empty;
         tmp.renderer.shadowCastingMode = ShadowCastingMode.Off;
 
-        // Drop the black preview quad mesh so only live amber Zulu digits render in the overhead clock recess.
         mf.sharedMesh = null;
         return tmp;
     }
@@ -319,7 +248,7 @@ internal static class Cb43Cockpit
         if (nodes.TryGetValue("CopilotCamPoint", out Transform camR) && camR != null) anchors.Add(camR);
         if (anchors.Count == 0)
         {
-            Transform fallback = ResolveNode(nodes, "Cockpit_Interior", null);
+            Transform fallback = AircraftCockpitUiKit.ResolveNode(nodes, "Cockpit_Interior");
             anchors.Add(fallback != null ? fallback : cockpit.transform);
         }
 
@@ -364,15 +293,13 @@ internal static class Cb43Cockpit
             }
         }
 
-        // Drive CB43Instruments shader (_Flight: km/h, AGL, wing sweep deg, live; _Attitude) on all 4 live circular
-        // standby gauges (Cockpit_Emit_Gauges) + panoramic MFDs, plus live gear-lock jewels & overhead Zulu UTC clock.
         var displayRenderers = new List<Renderer>(8);
         foreach (string key in new[]
         {
             "Cockpit_Emit_Gauges", "PfdDisplay_L", "PfdDisplay_R", "SalvoDisplay", "WsoDisplay",
             "MFD_1", "MFD_3", "MFD_4",
         })
-            AddRenderer(nodes, key, displayRenderers);
+            AircraftCockpitUiKit.AddRenderer(nodes, key, displayRenderers);
 
         Cb43CockpitController ctrl = cockpit.gameObject.AddComponent<Cb43CockpitController>();
         ctrl.Bind(aircraft, cockpitPart, floodLights.ToArray(), displayRenderers.ToArray(), nodes, clockReadout);
@@ -389,8 +316,6 @@ internal static class Cb43Cockpit
         var insideSet = new HashSet<Renderer>();
         void AddInside(Renderer r) { if (r != null && insideSet.Add(r)) insideList.Add(r); }
 
-        // Put the full high-detail interior flight deck + stealth canopy frame + live displays/gauges/lamps/clock/controls
-        // cleanly on cockpitLayer (visible in 1st-person only), matching KR-37's clean shadow & depth separation.
         if (nodes.TryGetValue("Cockpit_Interior", out Transform cockpitNode) && cockpitNode != null)
         {
             foreach (Renderer r in cockpitNode.GetComponentsInChildren<Renderer>(true))
@@ -419,7 +344,6 @@ internal static class Cb43Cockpit
             }
         }
 
-        // Explicitly include cockpit meshes re-parented to Fuselage_Fwd (e.g., sticks, throttle, internal glass).
         foreach (string key in new[]
         {
             "Canopy_InternalView", "Canopy_Frame_Int",
@@ -429,16 +353,14 @@ internal static class Cb43Cockpit
             "MFD_1", "MFD_2", "MFD_3", "MFD_4",
             "Stick_L", "Stick_R", "Throttle_Quad",
         })
-            AddInside(FindRenderer(nodes, key));
+            AddInside(AircraftCockpitUiKit.FindRenderer(nodes, key));
         if (clockReadout != null && clockReadout.renderer != null)
             AddInside(clockReadout.renderer);
 
-        // Exterior-only glass & lightweight Cockpit_Ext tub toggle OFF in 1st-person and ON in 3rd-person.
-        // EjectionSeat_1..4 & live pilots stay always-visible on extLayer through the flush gold-smoke glass.
         var exteriorList = new List<Renderer>(4);
-        AddRenderer(nodes, "Windscreen_Glass", exteriorList);
-        AddRenderer(nodes, "Cockpit_Ext", exteriorList);
-        AddRenderer(nodes, "Fuselage_Fwd_Struct", exteriorList); // a holed nose shows its frames, and they cross the flight deck
+        AircraftCockpitUiKit.AddRenderer(nodes, "Windscreen_Glass", exteriorList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Cockpit_Ext", exteriorList);
+        AircraftCockpitUiKit.AddRenderer(nodes, "Fuselage_Fwd_Struct", exteriorList);
 
         int extLayer = cockpitPart.gameObject.layer;
         for (int i = 0; i < insideList.Count; i++)
@@ -455,39 +377,6 @@ internal static class Cb43Cockpit
         aircraft.cockpitRenderers = insideList.ToArray();
         aircraft.exteriorRenderers = exteriorList.ToArray();
         aircraft.groundEquipment = Array.Empty<GameObject>();
-    }
-
-    private static Transform MotionPivot(Transform visual, Aircraft aircraft, string name, Vector3 pivotOffset)
-    {
-        Transform offset = new GameObject(name + "_Offset").transform;
-        offset.SetParent(visual.parent, false);
-        offset.SetPositionAndRotation(visual.position + pivotOffset, aircraft.transform.rotation);
-        Transform motion = new GameObject(name).transform;
-        motion.SetParent(offset, false);
-        visual.SetParent(motion, true);
-        return motion;
-    }
-
-    private static Transform ResolveNode(Dictionary<string, Transform> nodes, string primary, string fallback)
-    {
-        if (nodes != null && nodes.TryGetValue(primary, out Transform a) && a != null) return a;
-        if (nodes != null && !string.IsNullOrEmpty(fallback) && nodes.TryGetValue(fallback, out Transform b) && b != null) return b;
-        return null;
-    }
-
-    private static Renderer FindRenderer(Dictionary<string, Transform> nodes, string key) =>
-        nodes != null && nodes.TryGetValue(key, out Transform tf) && tf != null ? tf.GetComponent<Renderer>() : null;
-
-    private static void AddRenderer(Dictionary<string, Transform> nodes, string key, List<Renderer> dest)
-    {
-        Renderer r = FindRenderer(nodes, key);
-        if (r != null) dest.Add(r);
-    }
-
-    private static UnitPart ResolvePart(Dictionary<string, Transform> nodes, string primary, string fallback)
-    {
-        Transform tf = ResolveNode(nodes, primary, fallback);
-        return tf != null ? tf.GetComponentInParent<UnitPart>(true) : null;
     }
 }
 
@@ -523,21 +412,7 @@ internal sealed class Cb43CockpitController : MonoBehaviour
         lights = floodLights;
         displays = displayRenderers;
         clockReadout = clock;
-        legs = new LandingGear[3];
-        gearLamps = new Renderer[3];
-
-        void BindGearLamp(int index, string mountKey, string lampKey)
-        {
-            if (nodes != null && nodes.TryGetValue(mountKey, out Transform mount) && mount != null)
-                legs[index] = mount.GetComponentInChildren<LandingGear>(true);
-            if (nodes == null || !nodes.TryGetValue(lampKey, out Transform lamp) || lamp == null) return;
-            gearLamps[index] = lamp.GetComponent<Renderer>();
-            if (gearLamps[index] != null) gearLamps[index].forceRenderingOff = true;
-        }
-
-        BindGearLamp(0, "LG_Front_Mount", "Cockpit_GearLock_F");
-        BindGearLamp(1, "LG_Main_Mount_L", "Cockpit_GearLock_L");
-        BindGearLamp(2, "LG_Main_Mount_R", "Cockpit_GearLock_R");
+        AircraftCockpitUiKit.BindGearLampsFromMounts(nodes, out legs, out gearLamps);
         ApplyLights(false, false);
     }
 
@@ -563,20 +438,7 @@ internal sealed class Cb43CockpitController : MonoBehaviour
 
         if (!insideVisible) return;
 
-        // 1. Live 3-green landing gear lock jewels (driven by locked-extended state + intact leg fold).
-        if (gearLamps != null && legs != null)
-        {
-            bool down = powered && aircraft.gearState == LandingGear.GearState.LockedExtended;
-            int count = Mathf.Min(gearLamps.Length, legs.Length);
-            for (int i = 0; i < count; i++)
-            {
-                Renderer lamp = gearLamps[i];
-                if (lamp == null) continue;
-                LandingGear leg = legs[i];
-                bool lit = down && leg != null && leg.isActiveAndEnabled && leg.foldAmount <= 0.01f;
-                if (lamp.forceRenderingOff == lit) lamp.forceRenderingOff = !lit;
-            }
-        }
+        AircraftCockpitUiKit.UpdateGearLockLamps(aircraft, powered, legs, gearLamps);
 
         // 2. Live overhead Zulu UTC clock (HH:MM:SS).
         if (clockReadout != null)
@@ -816,36 +678,11 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
 
         // Exact panel tilts & yaws from cb43_cockpit.py: PfdDisplay_L (+11 deg), SalvoDisplay (-3 deg), PfdDisplay_R (-11 deg), all 16 deg tilt.
         if (pfdPanel != null)
-            disp.pfdHost = CreatePanelHost("CB43PfdHost", pfdPanel, owner.transform, +11.0f, 16.0f, layer);
+            disp.pfdHost = AircraftCockpitUiKit.CreateAngledPanelHost("CB43PfdHost", pfdPanel, owner.transform, +11.0f, 16.0f, NormalOffsetM, layer);
         if (salvoPanel != null)
-            disp.salvoHost = CreatePanelHost("CB43SalvoHost", salvoPanel, owner.transform, -3.0f, 16.0f, layer);
+            disp.salvoHost = AircraftCockpitUiKit.CreateAngledPanelHost("CB43SalvoHost", salvoPanel, owner.transform, -3.0f, 16.0f, NormalOffsetM, layer);
         if (engPanel != null)
-            disp.engHost = CreatePanelHost("CB43EngHost", engPanel, owner.transform, -11.0f, 16.0f, layer);
-    }
-
-    private static Transform CreatePanelHost(
-        string name,
-        Transform panel,
-        Transform aircraftRoot,
-        float yawDeg,
-        float tiltDeg,
-        int layer)
-    {
-        if (!panel.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null) return null;
-        float yaw = yawDeg * Mathf.Deg2Rad;
-        float tilt = tiltDeg * Mathf.Deg2Rad;
-        float ct = Mathf.Cos(tilt), st = Mathf.Sin(tilt);
-        float cy = Mathf.Cos(yaw), sy = Mathf.Sin(yaw);
-
-        // Exact Unity-frame outward normal facing pilot + panel-up vector (works cleanly on isReadable=false meshes).
-        Vector3 dirToPilot = aircraftRoot.TransformDirection(new Vector3(sy * ct, st, -cy * ct)).normalized;
-        Vector3 panelUp = aircraftRoot.TransformDirection(new Vector3(-sy * st, ct, cy * st)).normalized;
-
-        var host = new GameObject(name) { layer = layer };
-        host.transform.SetParent(panel, false);
-        host.transform.position = panel.TransformPoint(mf.sharedMesh.bounds.center) + dirToPilot * NormalOffsetM;
-        host.transform.rotation = Quaternion.LookRotation(-dirToPilot, panelUp);
-        return host.transform;
+            disp.engHost = AircraftCockpitUiKit.CreateAngledPanelHost("CB43EngHost", engPanel, owner.transform, -11.0f, 16.0f, NormalOffsetM, layer);
     }
 
     private void Start()
@@ -871,7 +708,7 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
 
     private void BuildPfdDisplay(in CockpitThemeSpec spec)
     {
-        pfdCanvas = CreateWorldCanvas("CB43PfdCanvas", pfdHost, out RectTransform rootRt);
+        pfdCanvas = AircraftCockpitUiKit.CreateWorldCanvas("CB43PfdCanvas", pfdHost, CanvasW, CanvasH, PanelWorldW, cockpitLayer, out RectTransform rootRt);
         pfdShell = AircraftCockpitUiKit.BuildScreenShell(
             rootRt, "CB43PfdShell", CanvasW, CanvasH, in spec,
             pageTitle: "PFD // FLIGHT", callsign: "CB-43", softkeys: PfdSoftkeys, railFraction: 0f);
@@ -887,7 +724,6 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         float midX = sideW + gap;
         float rightX = midX + midW + gap;
 
-        // Left Tape Card: IAS (km/h), MACH, AOA
         AvFrame spdCard = AvFrame.Add(content, "SpdCard", default);
         spdCard.TacticalCut = 6f;
         spdCard.Stroke = 1f;
@@ -901,9 +737,8 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
 
         pfdMachText = MakeStatCell(spdCard.rectTransform, "MachCell", 6f, 82f, sideW - 12f, 54f, "MACH", "M 0.00");
         pfdAoaText = MakeStatCell(spdCard.rectTransform, "AoaCell", 6f, 146f, sideW - 12f, 54f, "ALPHA", "+0\u00B0");
-        pfdGearBg = MakePill(spdCard.rectTransform, "GearPill", 8f, ch - 36f, sideW - 16f, 26f, palette.Ready, out pfdGearText, "GEAR UP", palette.Ground);
+        pfdGearBg = AircraftCockpitUiKit.MakePill(spdCard.rectTransform, "GearPill", 8f, ch - 36f, sideW - 16f, 26f, palette.Ready, out pfdGearText, "GEAR UP", palette.Ground);
 
-        // Center Live Artificial Horizon + HDG Tape + Sweep Status Pill
         AvFrame attCard = AvFrame.Add(content, "AttCard", default);
         attCard.TacticalCut = 6f;
         attCard.Stroke = 1f;
@@ -927,9 +762,8 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         AvLay.Place(attBox.rectTransform, 8f, attTop, pfdAttW, pfdAttH);
         pfdAttVector = AvVector.Create(attBox.rectTransform, "PfdAttVector", 96, glow: 0f, glowAlpha: 0f);
 
-        pfdSweepBg = MakePill(attCard.rectTransform, "SwpPill", 12f, ch - 32f, midW - 24f, 24f, palette.Primary, out pfdSweepText, "SWEEP 15\u00B0", palette.Ground);
+        pfdSweepBg = AircraftCockpitUiKit.MakePill(attCard.rectTransform, "SwpPill", 12f, ch - 32f, midW - 24f, 24f, palette.Primary, out pfdSweepText, "SWEEP 15\u00B0", palette.Ground);
 
-        // Right Tape Card: BARO ALT, RADAR AGL, VSI
         AvFrame altCard = AvFrame.Add(content, "AltCard", default);
         altCard.TacticalCut = 6f;
         altCard.Stroke = 1f;
@@ -944,35 +778,12 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         pfdAglText = MakeStatCell(altCard.rectTransform, "AglCell", 6f, 82f, sideW - 12f, 54f, "RADAR AGL", "0M");
         pfdVsiText = MakeStatCell(altCard.rectTransform, "VsiCell", 6f, 146f, sideW - 12f, 54f, "VERT SPD", "0 M/S");
 
-        ApplyLayerRecursive(pfdCanvas.transform);
-    }
-
-    private Canvas CreateWorldCanvas(string name, Transform host, out RectTransform rt)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas)) { layer = cockpitLayer };
-        rt = (RectTransform)go.transform;
-        rt.SetParent(host, false);
-        rt.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        rt.sizeDelta = new Vector2(CanvasW, CanvasH);
-        rt.localScale = Vector3.one * (PanelWorldW / CanvasW);
-        Canvas canvas = go.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        canvas.pixelPerfect = false;
-        canvas.enabled = false;
-        return canvas;
-    }
-
-    private void ApplyLayerRecursive(Transform root)
-    {
-        if (root == null) return;
-        root.gameObject.layer = cockpitLayer;
-        for (int i = 0; i < root.childCount; i++)
-            ApplyLayerRecursive(root.GetChild(i));
+        AircraftCockpitUiKit.SetLayerRecursive(pfdCanvas.transform, cockpitLayer);
     }
 
     private void BuildSalvoDisplay(in CockpitThemeSpec spec)
     {
-        salvoCanvas = CreateWorldCanvas("CB43SalvoCanvas", salvoHost, out RectTransform rootRt);
+        salvoCanvas = AircraftCockpitUiKit.CreateWorldCanvas("CB43SalvoCanvas", salvoHost, CanvasW, CanvasH, PanelWorldW, cockpitLayer, out RectTransform rootRt);
         salvoShell = AircraftCockpitUiKit.BuildScreenShell(
             rootRt, "CB43SalvoShell", CanvasW, CanvasH, in spec,
             pageTitle: "STORES / BAYS", callsign: "CB-43", softkeys: SalvoSoftkeys, railFraction: 0f);
@@ -983,7 +794,6 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         float cw = salvoShell.Layout.Content.W;
         float ch = salvoShell.Layout.Content.H;
 
-        // Top row: 3 tandem internal bay cards (BAY 1, BAY 2, BAY 3).
         float gap = 8f;
         float cardW = (cw - gap * 2f) / 3f;
         float topH = Mathf.Floor(ch * 0.54f);
@@ -1007,10 +817,9 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
             bayAmmoText[i] = AircraftCockpitUiKit.MakeLabel(card.rectTransform, "Ammo", AvTextRole.Headline, "x0", palette.Primary, TextAlignmentOptions.Center);
             AvLay.Place(bayAmmoText[i].rectTransform, 6f, 64f, cardW - 12f, 34f);
 
-            bayDoorBadgeBg[i] = MakePill(card.rectTransform, "DoorPill", 10f, topH - 36f, cardW - 20f, 26f, palette.Ready, out bayDoorBadgeText[i], "SHUT", palette.Ground);
+            bayDoorBadgeBg[i] = AircraftCockpitUiKit.MakePill(card.rectTransform, "DoorPill", 10f, topH - 36f, cardW - 20f, 26f, palette.Ready, out bayDoorBadgeText[i], "SHUT", palette.Ground);
         }
 
-        // Bottom row: Dynamic Low-Observable RCS Signature Card (left) + Bay 3 / Pre-Open Mode Card (right).
         float botY = topH + gap;
         float botH = ch - botY;
         float leftW = Mathf.Floor(cw * 0.56f);
@@ -1029,7 +838,7 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         rcsValueText = AircraftCockpitUiKit.MakeLabel(rcsCard.rectTransform, "RcsVal", AvTextRole.Headline, "0.42 M\u00B2", palette.Ready, TextAlignmentOptions.MidlineLeft);
         AvLay.Place(rcsValueText.rectTransform, 10f, 26f, 134f, 32f);
 
-        rcsPillBg = MakePill(rcsCard.rectTransform, "RcsPill", leftW - 102f, 28f, 92f, 28f, palette.Ready, out rcsPillText, "LOW-OBS", palette.Ground);
+        rcsPillBg = AircraftCockpitUiKit.MakePill(rcsCard.rectTransform, "RcsPill", leftW - 102f, 28f, 92f, 28f, palette.Ready, out rcsPillText, "LOW-OBS", palette.Ground);
 
         rcsBar = AnimatedBarGauge.Create(rcsCard.rectTransform, "RcsBar", in palette, thrustRibbon: false);
         rcsBar.Segments = 12;
@@ -1047,12 +856,12 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         bay3ModeVal = MakeStatCell(modeCard.rectTransform, "Bay3Mode", 8f, 6f, rightW - 16f, cellH, "BAY 3 / RAMP", "CLOSED");
         preOpenVal = MakeStatCell(modeCard.rectTransform, "PreOpen", 8f, 12f + cellH, rightW - 16f, cellH, "DOOR MODE", "AUTO LO");
 
-        ApplyLayerRecursive(salvoCanvas.transform);
+        AircraftCockpitUiKit.SetLayerRecursive(salvoCanvas.transform, cockpitLayer);
     }
 
     private void BuildEngDisplay(in CockpitThemeSpec spec)
     {
-        engCanvas = CreateWorldCanvas("CB43EngCanvas", engHost, out RectTransform rootRt);
+        engCanvas = AircraftCockpitUiKit.CreateWorldCanvas("CB43EngCanvas", engHost, CanvasW, CanvasH, PanelWorldW, cockpitLayer, out RectTransform rootRt);
         engShell = AircraftCockpitUiKit.BuildScreenShell(
             rootRt, "CB43EngShell", CanvasW, CanvasH, in spec,
             pageTitle: "3-STRM / EW", callsign: "CB-43", softkeys: EngSoftkeys, railFraction: 0f);
@@ -1067,7 +876,6 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         float rightX = leftW + gap;
         float rightW = cw - rightX;
 
-        // Left card: 4x Adaptive-Cycle Engine Thrust Ribbons + Live 3-Stream Regime Pill.
         AvFrame propCard = AvFrame.Add(content, "PropCard", default);
         propCard.TacticalCut = 6f;
         propCard.Stroke = 1f;
@@ -1094,11 +902,10 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
             AvLay.Place(engBars[i].rectTransform, pad, y + 18f, innerW, 18f);
         }
 
-        regimePillBg = MakePill(propCard.rectTransform, "RegimePill", pad, ch - 58f, innerW, 28f, palette.Ready, out regimePillText, "3-STRM ECO", palette.Ground);
+        regimePillBg = AircraftCockpitUiKit.MakePill(propCard.rectTransform, "RegimePill", pad, ch - 58f, innerW, 28f, palette.Ready, out regimePillText, "3-STRM ECO", palette.Ground);
         regimeSubText = AircraftCockpitUiKit.MakeLabel(propCard.rectTransform, "RegimeSub", AvTextRole.Micro, "FUEL -28% // IR -35%", palette.Primary, TextAlignmentOptions.Center);
         AvLay.Place(regimeSubText.rectTransform, pad, ch - 24f, innerW, 18f);
 
-        // Right card: Wing Sweep, Internal Fuel, and AN/AAQ-45 DIRCM Capacitor.
         AvFrame sysCard = AvFrame.Add(content, "SysCard", default);
         sysCard.TacticalCut = 6f;
         sysCard.Stroke = 1f;
@@ -1136,42 +943,15 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         dircmBar.DangerStart01 = 1.01f;
         AvLay.Place(dircmBar.rectTransform, 10f, 144f, rInnerW, 20f);
 
-        dircmPillBg = MakePill(sysCard.rectTransform, "DircmPill", 10f, ch - 58f, rInnerW, 28f, palette.Ready, out dircmPillText, "DIRCM RDY", palette.Ground);
+        dircmPillBg = AircraftCockpitUiKit.MakePill(sysCard.rectTransform, "DircmPill", 10f, ch - 58f, rInnerW, 28f, palette.Ready, out dircmPillText, "DIRCM RDY", palette.Ground);
         TextMeshProUGUI ewFoot = AircraftCockpitUiKit.MakeLabel(sysCard.rectTransform, "EwFoot", AvTextRole.Micro, "IR QCL 1.6KM // ECM 500KJ", palette.Dim, TextAlignmentOptions.Center);
         AvLay.Place(ewFoot.rectTransform, 10f, ch - 24f, rInnerW, 18f);
 
-        ApplyLayerRecursive(engCanvas.transform);
+        AircraftCockpitUiKit.SetLayerRecursive(engCanvas.transform, cockpitLayer);
     }
 
-    private Image MakePill(RectTransform parent, string name, float x, float y, float w, float h, Color bg, out TextMeshProUGUI label, string text, Color textColor)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)) { layer = cockpitLayer };
-        go.transform.SetParent(parent, false);
-        Image img = go.GetComponent<Image>();
-        img.color = bg;
-        img.raycastTarget = false;
-        AvLay.Place(img.rectTransform, x, y, w, h);
-
-        label = AircraftCockpitUiKit.MakeLabel(img.rectTransform, "Text", AvTextRole.DataStrong, text, textColor, TextAlignmentOptions.Center);
-        AvLay.Fill(label.rectTransform);
-        return img;
-    }
-
-    private TextMeshProUGUI MakeStatCell(RectTransform parent, string name, float x, float y, float w, float h, string title, string initial)
-    {
-        AvFrame cell = AvFrame.Add(parent, name, default);
-        cell.TacticalCut = 4f;
-        cell.Stroke = 1f;
-        cell.Paint(palette.Ground, palette.Hairline);
-        AvLay.Place(cell.rectTransform, x, y, w, h);
-
-        TextMeshProUGUI hdr = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Hdr", AvTextRole.Micro, title, palette.Dim);
-        AvLay.Place(hdr.rectTransform, 8f, 4f, w - 16f, 15f);
-
-        TextMeshProUGUI val = AircraftCockpitUiKit.MakeLabel(cell.rectTransform, "Val", AvTextRole.DataStrong, initial, palette.Ink);
-        AvLay.Place(val.rectTransform, 8f, h - 22f, w - 16f, 18f);
-        return val;
-    }
+    private TextMeshProUGUI MakeStatCell(RectTransform parent, string name, float x, float y, float w, float h, string title, string initial) =>
+        AircraftCockpitUiKit.MakeStatCell(parent, name, x, y, w, h, title, initial, palette.Ground, palette.Hairline, palette.Dim, palette.Ink);
 
     private void LateUpdate()
     {
@@ -1197,7 +977,7 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         if (engCanvas != null && engCanvas.enabled != show) engCanvas.enabled = show;
         if (!show) return;
 
-        if (systems == null) systems = aircraft.GetComponent<Cb43Systems>();
+        if (!systemsProbed) EnsureSystems();
         float dt = Time.unscaledDeltaTime;
 
         // Smooth frame-rate animation on live PFD artificial horizon + bar gauges
@@ -1216,6 +996,14 @@ internal sealed class Cb43AvionicsDisplay : MonoBehaviour
         if (Time.unscaledTime < nextRefresh) return;
         nextRefresh = Time.unscaledTime + RefreshIntervalS;
         RefreshReadouts();
+    }
+
+    private bool systemsProbed;
+
+    private void EnsureSystems()
+    {
+        systemsProbed = true;
+        if (systems == null && aircraft != null) systems = aircraft.GetComponent<Cb43Systems>();
     }
 
     private void DrawPfdAttitude()

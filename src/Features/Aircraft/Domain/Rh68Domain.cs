@@ -43,14 +43,6 @@ internal enum Rh68LiveryKind : byte
     HalyardOchreCharcoal = 4,
 }
 
-internal enum Rh68TerrainSurfaceKind : byte
-{
-    None = 0,
-    Land = 1,
-    Rooftop = 2,
-    Water = 3,
-}
-
 internal readonly struct Rh68Vec3
 {
     public readonly float X;

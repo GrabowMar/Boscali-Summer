@@ -14,7 +14,7 @@ internal static class HellControl
     {
         if (!float.IsFinite(seconds) || seconds <= 0f || attackers == defenders) return progress;
         float rate = attackers > defenders ? 1f / CaptureSeconds : -1f / ReclaimSeconds;
-        return Math.Max(0f, Math.Min(1f, progress + rate * Math.Min(seconds, 2f)));
+        return System.Math.Max(0f, System.Math.Min(1f, progress + rate * System.Math.Min(seconds, 2f)));
     }
 
     internal static bool Lost(bool controlled, int attackers, int defenders, float abandonedFor, float progress) =>
@@ -65,23 +65,23 @@ internal static class HellRules
 
     public static readonly string[] WardenKeys = { "SPAAG1", "AFV8_SAM", "SPAAG1", "LightTruck1_AA" };
 
-    public static HellTheme Theme(int index) => (HellTheme)(Math.Max(index, 0) % 4);
+    public static HellTheme Theme(int index) => (HellTheme)(System.Math.Max(index, 0) % 4);
 
-    private static int Lap(int index) => Math.Max(index, 0) / 4;
+    private static int Lap(int index) => System.Math.Max(index, 0) / 4;
 
-    public static int Size(int index) => Math.Min(MaxWave, BaseSize[(int)Theme(index)] + 2 * Lap(index));
+    public static int Size(int index) => System.Math.Min(MaxWave, BaseSize[(int)Theme(index)] + 2 * Lap(index));
 
     public static int AirSize(int index) => Theme(index) == HellTheme.Scouts ? 0 : BaseAir[(int)Theme(index)] + Lap(index) / 2;
 
-    public static int AirToSpawn(int index, int airborne) => Math.Max(0, Math.Min(AirSize(index), MaxAir - airborne));
+    public static int AirToSpawn(int index, int airborne) => System.Math.Max(0, System.Math.Min(AirSize(index), MaxAir - airborne));
 
     public static float Delay(int index) => WaveSeconds + (Theme(index) == HellTheme.Horde ? BreatherSeconds : 0f);
 
     public static float InvasionDelay(int index, int heldBases, int brokenAnchors) =>
-        Math.Max(18f, Delay(index) - Math.Min(heldBases, 4) * 4f + Math.Max(0, brokenAnchors) * 10f);
+        System.Math.Max(18f, Delay(index) - System.Math.Min(heldBases, 4) * 4f + System.Math.Max(0, brokenAnchors) * 10f);
 
     public static int InvasionToSpawn(int index, int alive, int heldBases, int brokenAnchors) =>
-        Math.Max(0, Math.Min(MaxAlive - alive, Math.Min(MaxWave, Size(index) + Math.Min(4, Math.Max(0, heldBases)) * 2) - Math.Max(0, brokenAnchors) * 2));
+        System.Math.Max(0, System.Math.Min(MaxAlive - alive, System.Math.Min(MaxWave, Size(index) + System.Math.Min(4, System.Math.Max(0, heldBases)) * 2) - System.Math.Max(0, brokenAnchors) * 2));
 
     public static bool EnteredRift(float height, float across, float radius) =>
         float.IsFinite(height) && float.IsFinite(across) && float.IsFinite(radius) && radius > 0f &&
@@ -102,7 +102,7 @@ internal static class HellRules
         float inset = DimensionRadius * .63f;
         float scale = distanceSq > inset * inset ? inset / MathF.Sqrt(distanceSq) : 1f;
         if (rim) scale = -scale;
-        float height = vertical ? 2150f : Math.Clamp(y, 1650f, DimensionCeiling - 800f);
+        float height = vertical ? 2150f : System.Math.Clamp(y, 1650f, DimensionCeiling - 800f);
         destination = new Vec3(x * scale, height, z * scale);
         return true;
     }
@@ -112,9 +112,9 @@ internal static class HellRules
     {
         float halfX = float.IsFinite(mapW) && mapW > 200f ? mapW * 0.5f : 40000f;
         float halfZ = float.IsFinite(mapH) && mapH > 200f ? mapH * 0.5f : 40000f;
-        float minHalf = Math.Min(halfX, halfZ);
+        float minHalf = System.Math.Min(halfX, halfZ);
         float r = float.IsFinite(radius) && radius > 0f ? radius : DimensionRadius;
-        float inset = Math.Clamp(r * 1.08f, minHalf * 0.2f, minHalf * 0.48f);
+        float inset = System.Math.Clamp(r * 1.08f, minHalf * 0.2f, minHalf * 0.48f);
         float gx = float.IsFinite(gateX) ? gateX : 0f;
         float gz = float.IsFinite(gateZ) ? gateZ : 0f;
 
@@ -156,10 +156,10 @@ internal static class HellRules
     public static float CorruptionWeight(float distance, float height, float radius)
     {
         if (!float.IsFinite(distance) || !float.IsFinite(height) || !float.IsFinite(radius) || radius <= 0f) return 0f;
-        return (1f - Scalar.SmoothStep(0f, 1f, (Math.Max(0f, distance) / radius - .55f) / .85f)) * (1f - Scalar.SmoothStep(0f, 1f, (Math.Abs(height) - 250f) / 1350f));
+        return (1f - Scalar.SmoothStep(0f, 1f, (System.Math.Max(0f, distance) / radius - .55f) / .85f)) * (1f - Scalar.SmoothStep(0f, 1f, (System.Math.Abs(height) - 250f) / 1350f));
     }
 
-    public static float GateScale(int waves) => Math.Min(MaxGateScale, 1f + 0.12f * Math.Max(waves, 0));
+    public static float GateScale(int waves) => System.Math.Min(MaxGateScale, 1f + 0.12f * System.Math.Max(waves, 0));
 
     public static string[] Roster(HellTheme theme) => Keys[(int)theme];
 

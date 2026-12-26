@@ -1,15 +1,13 @@
 using System;
-using System.Collections;
+using System.Collections.Generic;
 
 namespace BoscaliSummer.Core.Ui.Pure;
 
 public static class BezelRegistry
 {
-    public const string PreferredLeft = "left";
-    public const string PreferredRight = "right";
-
-    private const string DataKey = "NO.Bezel.v1";
-    private const string LockKey = "NO.Bezel.v1";
+    private static readonly object Sync = new();
+    private static readonly Dictionary<string, (bool Left, int Slot)> claims =
+        new(StringComparer.Ordinal);
 
     public delegate bool SlotFree(bool leftColumn, int index);
 
@@ -23,17 +21,19 @@ public static class BezelRegistry
         if (leftCount < 0) leftCount = 0;
         if (rightCount < 0) rightCount = 0;
 
-        lock (LockKey)
+        lock (Sync)
         {
-            Hashtable table = Table();
-            if (TryRead(table, id, out left, out slot)) return true;
+            if (claims.TryGetValue(id, out (bool Left, int Slot) existing))
+            {
+                left = existing.Left;
+                slot = existing.Slot;
+                return true;
+            }
 
-            if (TryOccupy(table, id, preferLeft, preferLeft ? leftCount : rightCount, isFree,
-                out left, out slot))
+            if (TryOccupy(id, preferLeft, preferLeft ? leftCount : rightCount, isFree, out left, out slot))
                 return true;
 
-            if (TryOccupy(table, id, !preferLeft, preferLeft ? rightCount : leftCount, isFree,
-                out left, out slot))
+            if (TryOccupy(id, !preferLeft, preferLeft ? rightCount : leftCount, isFree, out left, out slot))
                 return true;
 
             return false;
@@ -43,72 +43,36 @@ public static class BezelRegistry
     public static void Release(string id)
     {
         if (string.IsNullOrEmpty(id)) return;
-        lock (LockKey)
+        lock (Sync)
         {
-            Hashtable table = Table();
-            table.Remove(id);
+            claims.Remove(id);
         }
     }
 
     private static bool TryOccupy(
-        Hashtable table, string id, bool left, int count, SlotFree isFree,
+        string id, bool left, int count, SlotFree isFree,
         out bool resultLeft, out int slot)
     {
         resultLeft = left;
         slot = -1;
         for (int i = 0; i < count; i++)
         {
-            if (Taken(table, left, i)) continue;
+            if (Taken(left, i)) continue;
             if (!isFree(left, i)) continue;
-            table[id] = Encode(left, i);
+            claims[id] = (left, i);
             slot = i;
             return true;
         }
         return false;
     }
 
-    private static bool Taken(Hashtable table, bool left, int slot)
+    private static bool Taken(bool left, int slot)
     {
-        foreach (DictionaryEntry entry in table)
+        foreach (KeyValuePair<string, (bool Left, int Slot)> entry in claims)
         {
-            if (!(entry.Value is string encoded)) continue;
-            if (!TryDecode(encoded, out bool claimedLeft, out int claimedSlot)) continue;
-            if (claimedLeft == left && claimedSlot == slot) return true;
+            if (entry.Value.Left == left && entry.Value.Slot == slot)
+                return true;
         }
         return false;
-    }
-
-    private static bool TryRead(Hashtable table, string id, out bool left, out int slot)
-    {
-        left = false;
-        slot = -1;
-        if (!(table[id] is string encoded)) return false;
-        return TryDecode(encoded, out left, out slot);
-    }
-
-    private static string Encode(bool left, int slot) =>
-        (left ? PreferredLeft : PreferredRight) + ":" + slot.ToString();
-
-    private static bool TryDecode(string encoded, out bool left, out int slot)
-    {
-        left = false;
-        slot = -1;
-        if (string.IsNullOrEmpty(encoded)) return false;
-        int colon = encoded.IndexOf(':');
-        if (colon <= 0 || colon == encoded.Length - 1) return false;
-        string column = encoded.Substring(0, colon);
-        if (!int.TryParse(encoded.AsSpan(colon + 1), out slot) || slot < 0) return false;
-        if (column == PreferredLeft) { left = true; return true; }
-        if (column == PreferredRight) { left = false; return true; }
-        return false;
-    }
-
-    private static Hashtable Table()
-    {
-        if (AppDomain.CurrentDomain.GetData(DataKey) is Hashtable existing)
-            return existing;
-        var created = new Hashtable();
-        AppDomain.CurrentDomain.SetData(DataKey, created);
-        return AppDomain.CurrentDomain.GetData(DataKey) as Hashtable ?? created;
     }
 }

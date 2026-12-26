@@ -28,7 +28,8 @@ internal static class GroundOrderSpreadPatch
             {
                 if (!UnitRegistry.TryGetUnit(units[i], out Unit unit) || !(unit is GroundVehicle other) || other == __instance ||
                     other.disabled || other.GetHoldPosition() ||
-                    !(GameRefs.GroundPathingRefs.GroundVehicleCommandedDestination?.GetValue(other) is true)) continue;
+                    GameRefs.GroundPathingRefs.GroundVehicleCommandedDestinationRef == null ||
+                    !GameRefs.GroundPathingRefs.GroundVehicleCommandedDestinationRef(other)) continue;
                 GlobalPosition to = other.GetDestination();
                 float dx = to.x - clicked.x, dz = to.z - clicked.z;
                 if (dx * dx + dz * dz < Near * Near) taken.Add((dx, dz));

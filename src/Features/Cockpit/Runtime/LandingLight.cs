@@ -1,9 +1,10 @@
+using BoscaliSummer.Core.Lifecycle;
 using UnityEngine;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;
     internal enum LandingLightMode : byte { Off, On, Auto }
 
-    internal sealed class LandingLight : MonoBehaviour, ISceneService
+    internal sealed class LandingLight : ILateTickRunner, ISceneService
     {
         private const float Range = 1400f;
         private const float SpotAngle = 34f;
@@ -29,14 +30,7 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
             Drop();
         }
 
-        private void OnDisable()
-        {
-            if (lamp != null && lamp.enabled) lamp.enabled = false;
-        }
-
-        private void OnDestroy() => Drop();
-
-        private void LateUpdate()
+        public void LateTick(float dt)
         {
             if (Mode == LandingLightMode.Off)
             {
@@ -44,7 +38,7 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
                 return;
             }
 
-            bool haveAircraft = GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled;
+            bool haveAircraft = GameAccess.TryGetLiveLocalAircraft(out Aircraft aircraft, allowEjected: true);
             bool want = haveAircraft && (Mode == LandingLightMode.On || (Mode == LandingLightMode.Auto && GearDown(aircraft)));
             if (!want)
             {
@@ -81,7 +75,7 @@ namespace BoscaliSummer.Features.Cockpit.Runtime;
 
         private void Drop()
         {
-            if (lamp != null) Destroy(lamp.gameObject);
+            if (lamp != null) UnityEngine.Object.Destroy(lamp.gameObject);
             lamp = null;
             owner = null;
         }

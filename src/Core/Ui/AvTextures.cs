@@ -1,7 +1,7 @@
 using System;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UI;
-using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Ui;
@@ -9,14 +9,25 @@ namespace BoscaliSummer.Core.Ui;
 public static class AvTextures
 {
     private const int MaxBytes = 2 << 20;
+    private static readonly byte[] LinearLut = BuildLinearLut();
 
-    private static Texture2D  phosphorScope;
-    private static bool  phosphorAttempted;
+    private static Texture2D phosphorScope;
+    private static bool phosphorAttempted;
+
+    public static Func<string, int, byte[]> BytesProvider { get; set; }
 
     public static Color ScopeTint => Color.Lerp(AvStyleHost.FuiColor("select", AvTheme.RailInfo), AvInk.Ink, 0.45f);
 
     public static Texture2D PhosphorScope =>
         Load(ref phosphorScope, ref phosphorAttempted, "NOAvionics.tex.phosphor-scope.png", TextureWrapMode.Clamp);
+
+    private static byte[] BuildLinearLut()
+    {
+        var lut = new byte[256];
+        for (int i = 0; i < 256; i++)
+            lut[i] = (byte)Mathf.RoundToInt(Mathf.Pow(i / 255f, 2.2f) * 255f);
+        return lut;
+    }
 
     public static RawImage AttachBacking(
         RectTransform parent,
@@ -31,7 +42,7 @@ public static class AvTextures
         string childName = string.IsNullOrEmpty(layerName) ? "TexBacking" : layerName;
         Transform existing = parent.Find(childName);
         RectTransform rt = existing != null ? existing as RectTransform : null;
-        RawImage raw = null;
+        RawImage raw;
         if (rt != null)
         {
             raw = rt.GetComponent<RawImage>();
@@ -81,6 +92,38 @@ public static class AvTextures
         return raw;
     }
 
+    internal static Texture2D DecodeAlphaMask(
+        byte[] png,
+        string name,
+        TextureWrapMode wrap,
+        FilterMode filter = FilterMode.Bilinear)
+    {
+        if (png == null || png.Length == 0) return null;
+        var t = new Texture2D(2, 2, TextureFormat.RGBA32, false)
+        {
+            name = name,
+            filterMode = filter,
+            wrapMode = wrap,
+            hideFlags = HideFlags.HideAndDontSave,
+        };
+        if (!ImageConversion.LoadImage(t, png, false))
+        {
+            UnityEngine.Object.Destroy(t);
+            return null;
+        }
+
+        bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+        NativeArray<Color32> raw = t.GetRawTextureData<Color32>();
+        for (int i = 0; i < raw.Length; i++)
+        {
+            byte r = raw[i].r;
+            raw[i] = new Color32(255, 255, 255, linear ? LinearLut[r] : r);
+        }
+        if ((t.width & 3) == 0 && (t.height & 3) == 0) t.Compress(false);
+        t.Apply(false, true);
+        return t;
+    }
+
     private static Texture2D Load(ref Texture2D cache, ref bool attempted, string resource, TextureWrapMode wrap)
     {
         if (cache != null) return cache;
@@ -92,41 +135,15 @@ public static class AvTextures
 
     private static Texture2D LoadTexture(string resource, TextureWrapMode wrap)
     {
-        Texture2D t = null;
         try
         {
-            byte[] png = AssetStore.Bytes(resource, MaxBytes);
-            if (png == null) return null;
-
-            t = new Texture2D(2, 2, TextureFormat.RGBA32, false)
-            {
-                name = resource,
-                filterMode = FilterMode.Bilinear,
-                wrapMode = wrap,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            if (ImageConversion.LoadImage(t, png, false))
-            {
-                bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
-                var lut = new byte[256];
-                for (int i = 0; i < 256; i++)
-                    lut[i] = linear ? (byte)Mathf.RoundToInt(Mathf.Pow(i / 255f, 2.2f) * 255f) : (byte)i;
-                Color32[] px = t.GetPixels32();
-                for (int i = 0; i < px.Length; i++)
-                    px[i] = new Color32(255, 255, 255, lut[px[i].r]);
-                t.SetPixels32(px);
-                if ((t.width & 3) == 0 && (t.height & 3) == 0) t.Compress(false);
-                t.Apply(false, true);
-                return t;
-            }
-
-            UnityEngine.Object.Destroy(t);
-            return null;
+            Func<string, int, byte[]> read = BytesProvider ?? AvBundle.BytesProvider;
+            byte[] png = read != null ? read(resource, MaxBytes) : null;
+            return DecodeAlphaMask(png, resource, wrap);
         }
         catch (Exception ex)
         {
-            ModLog.WarnOnce("AvTextures:" + resource, ex);
-            if (t != null) UnityEngine.Object.Destroy(t);
+            AvStyleHost.WarnOnce("AvTextures:" + resource, ex);
             return null;
         }
     }

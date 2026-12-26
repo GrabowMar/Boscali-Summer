@@ -169,18 +169,6 @@ internal sealed class ActiveEventView
     }
 }
 
-internal readonly struct FrontlineTracePoint
-{
-    public readonly float X, Z;
-    public FrontlineTracePoint(float x, float z) { X = x; Z = z; }
-}
-
-internal static class FrontlineTraceLimits
-{
-    public const int MaximumTraces = 64;
-    public const int MaximumPoints = 4096 + MaximumTraces;
-}
-
 internal static class PoliticsWire
 {
     public static event Action<string> Posted;
@@ -327,13 +315,6 @@ internal static class TheaterState
         ShownMoraleHandler shownMorale, Action<int, float> award)
     { contractMultiplierReader = contractMultiplier; moraleReader = morale; shownMoraleReader = shownMorale; awardMorale = award; }
 
-    public static bool TryGetMainEffort(string factionName, out string objectiveLabel)
-    {
-        if (mainEffortReader != null) return mainEffortReader(factionName, out objectiveLabel);
-        objectiveLabel = null;
-        return false;
-    }
-
     public static void BindMainEffort(MainEffortHandler handler) => mainEffortReader = handler;
 
     public static TacticalSectorGrid TerritoryRead(FactionHQ hq) => territory?.Read(hq);
@@ -359,9 +340,6 @@ internal static class TheaterState
 
     public static bool TryFortify(Airbase airbase, FactionHQ owner, Player requester, int shells) =>
         fortifyPlayer != null && fortifyPlayer(airbase, owner, requester, shells);
-
-    public static bool TryFortifyFor(Airbase airbase, FactionHQ owner, int shells) =>
-        fortifyAi != null && fortifyAi(airbase, owner, shells);
 
     public static void BindFortification(FortifyRequesterHandler player, FortifyAiHandler ai)
     { fortifyPlayer = player; fortifyAi = ai; }
@@ -395,7 +373,6 @@ internal static class TheaterState
     public static void BindBaseDefenseAlarm(Func<bool> reader) => baseUnderAttackReader = reader;
 
     public static IHighCommandHandler HighCommand => highCommand;
-    public static bool TryGetHighCommand(out IHighCommandHandler handler) { handler = highCommand; return handler != null; }
     public static void BindHighCommand(IHighCommandHandler handler) => highCommand = handler;
 
     public static IUrbanSiegeHandler UrbanSiege => urbanSiege;
@@ -403,7 +380,6 @@ internal static class TheaterState
     public static void BindUrbanSiege(IUrbanSiegeHandler handler) => urbanSiege = handler;
 
     public static IActiveEventsHandler ActiveEvents => activeEvents;
-    public static bool TryGetActiveEvents(out IActiveEventsHandler handler) { handler = activeEvents; return handler != null; }
     public static void BindActiveEvents(IActiveEventsHandler handler) => activeEvents = handler;
 
     internal static class AirAssault

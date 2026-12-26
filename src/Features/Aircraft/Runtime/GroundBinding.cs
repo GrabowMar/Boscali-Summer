@@ -46,16 +46,24 @@ internal static class GroundBinding
     // Km/h like the game's fields; 0 keeps the donor's value.
     internal static void SetDrive(GroundVehicle vehicle, float roadKph, float offroadKph, float acceleration)
     {
-        if (roadKph > 0f) GameRefs.GroundRefs.VehicleTopSpeedOnroad?.SetValue(vehicle, roadKph);
-        if (offroadKph > 0f) GameRefs.GroundRefs.VehicleTopSpeedOffroad?.SetValue(vehicle, offroadKph);
-        if (acceleration > 0f) GameRefs.GroundRefs.VehicleAcceleration?.SetValue(vehicle, acceleration);
+        if (vehicle == null) return;
+        if (roadKph > 0f && GameRefs.GroundRefs.VehicleTopSpeedOnroadRef != null)
+            GameRefs.GroundRefs.VehicleTopSpeedOnroadRef(vehicle) = roadKph;
+        if (offroadKph > 0f && GameRefs.GroundRefs.VehicleTopSpeedOffroadRef != null)
+            GameRefs.GroundRefs.VehicleTopSpeedOffroadRef(vehicle) = offroadKph;
+        if (acceleration > 0f && GameRefs.GroundRefs.VehicleAccelerationRef != null)
+            GameRefs.GroundRefs.VehicleAccelerationRef(vehicle) = acceleration;
     }
 
     internal static void SetSuspension(GroundVehicle vehicle, GroundSuspension suspension)
     {
-        GameRefs.GroundRefs.VehicleSuspensionTravel?.SetValue(vehicle, suspension.Travel);
-        GameRefs.GroundRefs.VehicleSpringRate?.SetValue(vehicle, suspension.SpringRate);
-        GameRefs.GroundRefs.VehicleDampingRate?.SetValue(vehicle, suspension.DampingRate);
+        if (vehicle == null) return;
+        if (GameRefs.GroundRefs.VehicleSuspensionTravelRef != null)
+            GameRefs.GroundRefs.VehicleSuspensionTravelRef(vehicle) = suspension.Travel;
+        if (GameRefs.GroundRefs.VehicleSpringRateRef != null)
+            GameRefs.GroundRefs.VehicleSpringRateRef(vehicle) = suspension.SpringRate;
+        if (GameRefs.GroundRefs.VehicleDampingRateRef != null)
+            GameRefs.GroundRefs.VehicleDampingRateRef(vehicle) = suspension.DampingRate;
     }
 
     // The body mass (GroundVehicle copies definition.mass) and the parts scaled to add up to it, as CacheMass sums them.
@@ -72,39 +80,47 @@ internal static class GroundBinding
 
     internal static void SetTraverse(Turret turret, float degreesPerSecond)
     {
-        if (turret != null) GameRefs.GroundRefs.TurretTraverseRate?.SetValue(turret, degreesPerSecond);
+        if (turret != null && GameRefs.GroundRefs.TurretTraverseRateRef != null)
+            GameRefs.GroundRefs.TurretTraverseRateRef(turret) = degreesPerSecond;
     }
 
     // A hard stop: the turret turns at most this far either side of the nose (360 or more turns all round).
     internal static void SetTraverseRange(Turret turret, float degrees)
     {
-        if (turret != null) GameRefs.GroundRefs.TurretTraverseRange?.SetValue(turret, degrees);
+        if (turret != null && GameRefs.GroundRefs.TurretTraverseRangeRef != null)
+            GameRefs.GroundRefs.TurretTraverseRangeRef(turret) = degrees;
     }
 
     internal static void SetElevation(Turret turret, float minDegrees, float maxDegrees)
     {
         if (turret == null) return;
-        GameRefs.GroundRefs.TurretMinElevation?.SetValue(turret, minDegrees);
-        GameRefs.GroundRefs.TurretMaxElevation?.SetValue(turret, maxDegrees);
+        if (GameRefs.GroundRefs.TurretMinElevationRef != null)
+            GameRefs.GroundRefs.TurretMinElevationRef(turret) = minDegrees;
+        if (GameRefs.GroundRefs.TurretMaxElevationRef != null)
+            GameRefs.GroundRefs.TurretMaxElevationRef(turret) = maxDegrees;
     }
 
     // Gun.Awake derives the fire interval from this.
     internal static void SetFireRate(Gun gun, float roundsPerMinute)
     {
-        if (gun != null) GameRefs.GroundRefs.GunFireRate?.SetValue(gun, roundsPerMinute);
+        if (gun != null && GameRefs.GroundRefs.GunFireRateRef != null)
+            GameRefs.GroundRefs.GunFireRateRef(gun) = roundsPerMinute;
     }
 
     internal static void SetLauncher(MissileLauncher launcher, int ammo, float fireIntervalS, float reloadS)
     {
         if (launcher == null) return;
         launcher.ammo = ammo;
-        GameRefs.GroundRefs.LauncherFireInterval?.SetValue(launcher, fireIntervalS);
-        GameRefs.GroundRefs.LauncherReloadTime?.SetValue(launcher, reloadS);
+        if (GameRefs.GroundRefs.LauncherFireIntervalRef != null)
+            GameRefs.GroundRefs.LauncherFireIntervalRef(launcher) = fireIntervalS;
+        if (GameRefs.GroundRefs.LauncherReloadTimeRef != null)
+            GameRefs.GroundRefs.LauncherReloadTimeRef(launcher) = reloadS;
     }
 
     internal static void SetVisualRange(TargetDetector detector, float metres)
     {
-        if (detector != null) GameRefs.GroundRefs.DetectorVisualRange?.SetValue(detector, metres);
+        if (detector != null && GameRefs.GroundRefs.DetectorVisualRangeRef != null)
+            GameRefs.GroundRefs.DetectorVisualRangeRef(detector) = metres;
     }
 
     // ---- donor visuals and colliders ----
@@ -224,14 +240,15 @@ internal static class GroundBinding
     // the barrel end); further nodes get copies.
     internal static void SetMuzzles(Gun gun, IList<Transform> muzzles)
     {
-        FieldInfo muzzleField = GameRefs.GroundRefs.GunMuzzles;
-        FieldInfo effectField = GameRefs.GroundRefs.GunMuzzleParticles;
-        if (gun == null || muzzles == null || muzzles.Count == 0 || muzzleField == null || effectField == null) return;
+        var muzzleRef = GameRefs.GroundRefs.GunMuzzlesRef;
+        var effectRef = GameRefs.GroundRefs.GunMuzzleParticlesRef;
+        if (gun == null || muzzles == null || muzzles.Count == 0 || muzzleRef == null || effectRef == null) return;
         var nodes = new Transform[muzzles.Count];
         for (int i = 0; i < nodes.Length; i++) nodes[i] = muzzles[i];
 
-        Transform anchor = muzzleField.GetValue(gun) is Transform[] old && old.Length > 0 && old[0] != null ? old[0] : gun.transform;
-        ParticleSystem[] donorEffects = effectField.GetValue(gun) as ParticleSystem[] ?? Array.Empty<ParticleSystem>();
+        Transform[] old = muzzleRef(gun);
+        Transform anchor = old != null && old.Length > 0 && old[0] != null ? old[0] : gun.transform;
+        ParticleSystem[] donorEffects = effectRef(gun) ?? Array.Empty<ParticleSystem>();
         // Measure every effect before moving any: the old muzzle is often one of them.
         var turns = new Quaternion[donorEffects.Length];
         for (int e = 0; e < donorEffects.Length; e++)
@@ -248,8 +265,8 @@ internal static class GroundBinding
                 effects.Add(placed);
             }
         }
-        muzzleField.SetValue(gun, nodes);
-        effectField.SetValue(gun, effects.ToArray());
+        muzzleRef(gun) = nodes;
+        effectRef(gun) = effects.ToArray();
     }
 
     // Barrels that fire in turn instead of together (call after TakeGun/SetMuzzles): the Gun keeps one muzzle and its
@@ -257,11 +274,12 @@ internal static class GroundBinding
     // turret's target range, so barrels far off the elevation axis (the TW-7's arms) still hit what the turret aims at.
     internal static void AlternateMuzzles(Gun gun, Turret turret)
     {
-        FieldInfo muzzleField = GameRefs.GroundRefs.GunMuzzles;
-        FieldInfo effectField = GameRefs.GroundRefs.GunMuzzleParticles;
-        if (gun == null || muzzleField == null || effectField == null) return;
-        if (!(muzzleField.GetValue(gun) is Transform[] muzzles) || muzzles.Length < 2) return;
-        ParticleSystem[] effects = effectField.GetValue(gun) as ParticleSystem[] ?? Array.Empty<ParticleSystem>();
+        var muzzleRef = GameRefs.GroundRefs.GunMuzzlesRef;
+        var effectRef = GameRefs.GroundRefs.GunMuzzleParticlesRef;
+        if (gun == null || muzzleRef == null || effectRef == null) return;
+        Transform[] muzzles = muzzleRef(gun);
+        if (muzzles == null || muzzles.Length < 2) return;
+        ParticleSystem[] effects = effectRef(gun) ?? Array.Empty<ParticleSystem>();
         int perMuzzle = effects.Length / muzzles.Length;
         var grouped = new ParticleSystem[perMuzzle * muzzles.Length];
         for (int i = 0; i < muzzles.Length; i++)
@@ -273,8 +291,8 @@ internal static class GroundBinding
         }
         var first = new ParticleSystem[perMuzzle];
         Array.Copy(grouped, first, perMuzzle);
-        muzzleField.SetValue(gun, new[] { muzzles[0] });
-        effectField.SetValue(gun, first);
+        muzzleRef(gun) = new[] { muzzles[0] };
+        effectRef(gun) = first;
         gun.gameObject.AddComponent<GroundGunAlternator>().Configure(gun, turret, muzzles, grouped, perMuzzle);
     }
 
@@ -285,14 +303,16 @@ internal static class GroundBinding
         if (launcher == null || cells == null || cells.Count == 0) return;
         var array = new Transform[cells.Count];
         for (int i = 0; i < array.Length; i++) array[i] = cells[i];
-        GameRefs.GroundRefs.LauncherLaunchTransforms?.SetValue(launcher, array);
+        if (GameRefs.GroundRefs.LauncherLaunchTransformsRef != null)
+            GameRefs.GroundRefs.LauncherLaunchTransformsRef(launcher) = array;
     }
 
     // The detector looks from our sensor node.
     internal static void MoveScanner(TargetDetector detector, Transform node)
     {
         if (detector == null || node == null) return;
-        if (GameRefs.GroundRefs.DetectorScanner?.GetValue(detector) is Transform scanner && scanner != null) AttachTo(scanner, node);
+        Transform scanner = GameRefs.GroundRefs.DetectorScannerRef != null ? GameRefs.GroundRefs.DetectorScannerRef(detector) : null;
+        if (scanner != null) AttachTo(scanner, node);
     }
 
     // ---- running gear ----
@@ -312,17 +332,19 @@ internal static class GroundBinding
         if (vehicle == null || wheels == null || wheels.Count == 0) return;
         var objects = new GameObject[wheels.Count];
         for (int i = 0; i < objects.Length; i++) objects[i] = wheels[i].gameObject;
-        GameRefs.GroundRefs.VehicleWheels?.SetValue(vehicle, objects);
+        if (GameRefs.GroundRefs.VehicleWheelsRef != null)
+            GameRefs.GroundRefs.VehicleWheelsRef(vehicle) = objects;
         MeshFilter filter = wheels[0].GetComponent<MeshFilter>();
-        if (filter != null && filter.sharedMesh != null && filter.sharedMesh.bounds.extents.y > 0.05f)
-            GameRefs.GroundRefs.VehicleWheelRadius?.SetValue(vehicle, filter.sharedMesh.bounds.extents.y);
+        if (filter != null && filter.sharedMesh != null && filter.sharedMesh.bounds.extents.y > 0.05f &&
+            GameRefs.GroundRefs.VehicleWheelRadiusRef != null)
+            GameRefs.GroundRefs.VehicleWheelRadiusRef(vehicle) = filter.sharedMesh.bounds.extents.y;
     }
 
     // Clears the donor's hidden wheels (e.g. TW-7 walker) so AnimateWheels stops spinning unused transforms.
     internal static void ClearWheels(GroundVehicle vehicle)
     {
-        if (vehicle == null) return;
-        GameRefs.GroundRefs.VehicleWheels?.SetValue(vehicle, Array.Empty<GameObject>());
+        if (vehicle == null || GameRefs.GroundRefs.VehicleWheelsRef == null) return;
+        GameRefs.GroundRefs.VehicleWheelsRef(vehicle) = Array.Empty<GameObject>();
     }
 
     // Wires BSMP track_* nodes to GroundVehicle.tracks (scrolling submesh 0 belt material) and syncs any extra belts.
@@ -350,7 +372,8 @@ internal static class GroundBinding
             }
         }
         if (renderers.Count == 0) return;
-        GameRefs.GroundRefs.VehicleTracks?.SetValue(build.Vehicle, renderers[0]);
+        if (GameRefs.GroundRefs.VehicleTracksRef != null)
+            GameRefs.GroundRefs.VehicleTracksRef(build.Vehicle) = renderers[0];
         if (renderers.Count > 1)
         {
             var followers = new Renderer[renderers.Count - 1];
@@ -450,8 +473,10 @@ internal static class GroundBinding
     // our charred parts get boxes from their col_* proxies.
     internal static void SetWreck(GroundBuild build, bool keepDonorBody = false)
     {
-        FieldInfo field = GameRefs.GroundRefs.VehicleWreckage;
-        if (field == null || !(field.GetValue(build.Vehicle) is GameObject donor) || donor == null) return;
+        var wreckRef = GameRefs.GroundRefs.VehicleWreckageRef;
+        if (wreckRef == null) return;
+        GameObject donor = wreckRef(build.Vehicle);
+        if (donor == null) return;
         Transform root = build.Prefab.transform;
         GameObject wreck = Object.Instantiate(donor, root.parent, false); // under the inactive holder, like the prefab
         wreck.name = build.Spec.JsonKey + "_destroyed";
@@ -485,7 +510,7 @@ internal static class GroundBinding
             collider.center = extent.center;
             collider.size = extent.size;
         }
-        field.SetValue(build.Vehicle, wreck);
+        wreckRef(build.Vehicle) = wreck;
     }
 
     // ---- helpers ----
@@ -570,8 +595,8 @@ internal sealed class GroundGunAlternator : MonoBehaviour
     private void Awake()
     {
         if (gun == null) return;
-        muzzleSlot = GameRefs.GroundRefs.GunMuzzles?.GetValue(gun) as Transform[];
-        effectSlot = GameRefs.GroundRefs.GunMuzzleParticles?.GetValue(gun) as ParticleSystem[];
+        muzzleSlot = GameRefs.GroundRefs.GunMuzzlesRef != null ? GameRefs.GroundRefs.GunMuzzlesRef(gun) : null;
+        effectSlot = GameRefs.GroundRefs.GunMuzzleParticlesRef != null ? GameRefs.GroundRefs.GunMuzzleParticlesRef(gun) : null;
         if (muzzleSlot == null || muzzleSlot.Length != 1 || effectSlot == null || effectSlot.Length != perMuzzle ||
             muzzles == null || muzzles.Length < 2 || effects == null || effects.Length != perMuzzle * muzzles.Length)
             muzzleSlot = null; // not the arrays AlternateMuzzles set up: leave the Gun alone
@@ -596,12 +621,14 @@ internal sealed class GroundGunAlternator : MonoBehaviour
         {
             range = Mathf.Clamp(Vector3.Distance(target.transform.position, pivot.position), 30f, 45000f);
         }
-        else if (turret != null && GameRefs.GroundRefs.TurretTargetRange != null &&
-                 GameRefs.GroundRefs.TurretTargetRange.GetValue(turret) is float turretRange &&
-                 turretRange > 20f)
+        else if (turret != null && GameRefs.GroundRefs.TurretTargetRangeRef != null)
         {
-            // Player-controlled AimTurret(Vector3) sets Turret.targetRange to the aimed distance.
-            range = Mathf.Clamp(turretRange, 30f, 45000f);
+            float turretRange = GameRefs.GroundRefs.TurretTargetRangeRef(turret);
+            if (turretRange > 20f)
+            {
+                // Player-controlled AimTurret(Vector3) sets Turret.targetRange to the aimed distance.
+                range = Mathf.Clamp(turretRange, 30f, 45000f);
+            }
         }
         Transform barrel = muzzles[next];
         if (barrel == null) return;
