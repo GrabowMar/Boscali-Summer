@@ -8,7 +8,7 @@
 - **Three stations:** a new flight deck for two and, one step down behind it, the loadmaster's cab: seat facing aft over the load, winch lever, hook and twistlock panel, hover stick, and a **LOAD** page with the container, its locks, the line, the load and its sway. Needles, attitude ball and caution lamps show what the aircraft really does.
 - **Six containers** with frames, corner castings, skids and doors of their own; each now looks like a part of the aircraft.
 - **Kneeling:** every leg has a jack that follows it, and the wheels stay on the ground all the way down.
-- The ventral gun turns 135° to either side instead of 160°, so that its barrel stays clear of the container's skids.
+- The ventral gun turns 130° to either side instead of 160°, so that its barrel stays clear of the container's skids.
 
 ### Cockpit displays
 
