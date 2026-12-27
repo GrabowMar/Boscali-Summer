@@ -551,7 +551,7 @@ internal static class Cb43Template
         debris.enabled = false;
         float diameter = 2f * spec.WheelRadius;
         float spacing = wheels.Count > 1 ? Vector3.Distance(wheels[0].position, wheels[wheels.Count - 1].position) : 0f;
-        debris.size = new Vector3(isNose ? 1.10f : 1.90f, diameter, diameter + spacing);
+        debris.size = new Vector3(isNose ? 1.10f : 1.60f, diameter, diameter + spacing);
         lg.gearCollider = debris;
         lg.unsprung = pivot.gameObject;
         lg.axle = pivot;
