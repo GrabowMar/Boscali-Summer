@@ -20,11 +20,11 @@ internal static class Fs76Glass
         new[]
         {
             new CockpitGlassScreen("Tacscreen", 21.6f, 15.3f, 100f),
-            new CockpitGlassScreen("Display_L", 15.8f, 12.6f, 102f, "FLT", "ENG", "STO"),
-            new CockpitGlassScreen("Display_S", 11f, 11.4f, 110f, "FLT"),
+            new CockpitGlassScreen("Display_L", 15.8f, 12.6f, 102f, "FLT"),
+            new CockpitGlassScreen("Display_S", 11f, 11.4f, 110f, "PWR", "FLT"),
             new CockpitGlassScreen("Display_R", 15.8f, 12.6f, 102f, "KITE", "SYS", "STO"),
         },
-        () => new GlassPage[] { new Fs76ShapePage() });
+        () => new GlassPage[] { new Fs76ShapePage(), new Fs76PowerPage() });
 
     // Traced from the model by nomodkit-modelling's tools/outline.py: run it again when the shape changes.
     private static CockpitOutline Outline() => new CockpitOutline(
@@ -86,5 +86,26 @@ internal sealed class Fs76ShapePage : GlassPage
         GlassParts.Value(g, side.Row(0, 3, gap), "RCS", RadarSize, 4, null, seen);
         GlassParts.State(g, side.Row(1, 3, gap), "FINS", FinWord(Fins), moving);
         GlassParts.Value(g, side.Row(2, 3, gap), "LIMIT", LoadLimit, 1, "G", LoadLimit < Fs76Domain.FightG - 0.1f ? GlassInk.Caution : GlassInk.Data);
+    }
+}
+
+/// <summary>Engines and fuel in four rows, for the small screen between the knees: the kit's engine page needs more room.</summary>
+internal sealed class Fs76PowerPage : GlassPage
+{
+    public override string Code => "PWR";
+    public override string Title => "POWER";
+
+    public override void Draw(GlassPainter g, GlassData d, GlassRect a)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            GlassEngine engine = i < d.EngineCount ? d.Engines[i] : default;
+            GlassParts.Value(g, a.Row(i, 4), i == 0 ? "ENG 1" : "ENG 2", engine.Thrust * 100f, 0, "%", engine.Failed ? GlassInk.Warning : GlassInk.Data);
+        }
+        GlassParts.Value(g, a.Row(2, 4), "FUEL", d.Fuel * 100f, 0, "%", GlassParts.FuelInk(d.Fuel));
+        GlassRect last = a.Row(3, 4);
+        g.Fill(last, GlassInk.Card);
+        g.Text(last.X + GlassRules.Pad, last.MidY, "LASTS", GlassRules.Small, GlassInk.Label);
+        g.Clock(last.Right - GlassRules.Pad, last.MidY, d.Endurance, GlassRules.Text, GlassParts.FuelInk(d.Fuel), GlassAlign.Right, false);
     }
 }
