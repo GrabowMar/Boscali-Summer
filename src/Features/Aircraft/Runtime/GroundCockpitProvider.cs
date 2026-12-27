@@ -1,9 +1,12 @@
+using System;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
@@ -32,7 +35,7 @@ internal sealed class GroundCockpitProvider : IUnitCockpitPort
         }
 
         root.transform.localScale = Vector3.one * cockpit.Scale;
-        root.AddComponent<GroundCockpitLight>().Configure(set, own);
+        root.AddComponent<GroundCockpitRoom>().Configure(set, own);
         var open = new UnitCockpit
         {
             Root = root,
@@ -63,7 +66,7 @@ internal sealed class GroundCockpitProvider : IUnitCockpitPort
     public void Close(UnitCockpit cockpit)
     {
         if (cockpit == null || cockpit.Root == null) return; // gone with its vehicle, which released it
-        if (cockpit.Root.TryGetComponent(out GroundCockpitLight light)) light.Release();
+        if (cockpit.Root.TryGetComponent(out GroundCockpitRoom room)) room.Release();
         Object.Destroy(cockpit.Root);
         cockpit.Root = null;
     }
@@ -184,19 +187,24 @@ internal sealed class GroundCockpitProvider : IUnitCockpitPort
     }
 }
 
-// The light in an open interior, by the hour: its walls do not shut the sky out, so it glows by itself (GroundArt.Room). Holds
-// what the interior loaded and lets go of it when the interior is closed or its vehicle is gone.
-internal sealed class GroundCockpitLight : MonoBehaviour
+// Keeps an open interior. Its light goes by the hour: its walls do not shut the sky out, so it glows by itself (GroundArt.Room).
+// It is drawn for the player's own camera and no other, so that a missile's or a drone's picture of the vehicle shows none of
+// it. And it holds what the interior loaded, and lets go of it when the interior is closed or its vehicle is gone.
+internal sealed class GroundCockpitRoom : MonoBehaviour
 {
     private const float Day = 0.6f, Night = 0.05f, StepSeconds = 0.25f; // Day is _kit/cockpit.py's DAY
     private GroundArtSet set;
     private GameObject seat;
+    private MeshRenderer[] parts = Array.Empty<MeshRenderer>();
+    private Camera eyes;
+    private bool hidden;
     private float next, shown = -1f;
 
     internal void Configure(GroundArtSet art, GameObject ownSeat)
     {
         set = art;
         seat = ownSeat;
+        parts = GetComponentsInChildren<MeshRenderer>(true);
     }
 
     internal void Release()
@@ -207,9 +215,31 @@ internal sealed class GroundCockpitLight : MonoBehaviour
         seat = null;
     }
 
-    private void OnEnable() => next = 0f;
+    private void OnEnable()
+    {
+        next = 0f;
+        CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
+        eyes = cameras != null ? cameras.mainCamera : null;
+        RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+    }
+
+    private void OnDisable()
+    {
+        RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+        Hide(false);
+    }
 
     private void OnDestroy() => Release();
+
+    private void OnBeginCamera(ScriptableRenderContext context, Camera rendering) => Hide(eyes != null && rendering != eyes);
+
+    private void Hide(bool hide)
+    {
+        if (hide == hidden) return;
+        hidden = hide;
+        foreach (MeshRenderer r in parts)
+            if (r != null) r.forceRenderingOff = hide;
+    }
 
     private void Update()
     {

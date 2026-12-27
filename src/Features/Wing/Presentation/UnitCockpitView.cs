@@ -7,8 +7,9 @@ namespace BoscaliSummer.Features.Wing.Presentation
 {
     /// <summary>
     /// The view from a crew member's seat. Opens the interior of the controlled unit (<see cref="UnitCockpitState"/>) the first
-    /// time it is looked from, turns the interior and the head every frame, and closes it when the unit is given up. The
-    /// interior hangs on the unit, so it moves with it when the world's origin shifts, and dies with it.
+    /// time it is looked from, turns the interior and the head every frame, and closes it when the unit is given up. No other
+    /// unit ever has an interior, and this one is only drawn while the eyes are in it. It hangs on the unit, so it moves with
+    /// it when the world's origin shifts, and dies with it.
     /// </summary>
     internal sealed class UnitCockpitView
     {
@@ -56,7 +57,10 @@ namespace BoscaliSummer.Features.Wing.Presentation
             available = false;
         }
 
-        /// <summary>Takes the seat, or keeps it; false when the unit has none, or its interior cannot be shown.</summary>
+        /// <summary>
+        /// Takes the seat, or keeps it; false when the unit has none, or its interior cannot be shown. The interior itself comes
+        /// into view with <see cref="Pose"/>, in the frame that puts the eyes into it.
+        /// </summary>
         public bool Enter()
         {
             if (seated && Alive) return true;
@@ -68,7 +72,6 @@ namespace BoscaliSummer.Features.Wing.Presentation
                 available = false;
                 return false;
             }
-            cockpit.Root.SetActive(true);
             seated = true;
             roomPlaced = false;
             Quaternion seat = cockpit.Seat.rotation;
@@ -132,9 +135,10 @@ namespace BoscaliSummer.Features.Wing.Presentation
             return past;
         }
 
-        /// <summary>Places the interior and says where the eyes are and which way they look.</summary>
+        /// <summary>Shows and places the interior and says where the eyes are and which way they look.</summary>
         public void Pose(float yaw, float pitch, float dt, out Vector3 eye, out Quaternion rot)
         {
+            if (!cockpit.Root.activeSelf) cockpit.Root.SetActive(true);
             eye = cockpit.Seat.position;
             if (cockpit.Ride == UnitCockpitRide.Operator)
             {

@@ -5,7 +5,7 @@
 ### Ground vehicles
 
 - **Take the crew's seat:** a ground vehicle you control now has an inside. The view key goes from the outside view to the seat, then to the sight. Drivers look out through their windscreen, commanders through the hatches of a turret that turns under them, the pilot of the Zubr over its instruments, and whoever steers a robot sits at a console. Screens show speed, heading, weapon, range, hull, threats and where the turret points; the wheel, sticks and gear lever move with your controls. Roll the wheel in to go on into the sight and out to come back to the seat. The game's own tanks, carriers, trucks and light trucks have one too.
-- **Light on the machine:** one inside per class of vehicle, shared by all of that class, with a cab of its own only for trucks and cars. It is loaded when you first look and gone when you leave.
+- **Light on the machine:** one inside per class of vehicle, shared by all of that class, with a cab of its own only for trucks and cars. It is loaded when you first look, drawn only while you sit in it and gone when you leave; no other vehicle ever has one.
 
 ### Core framework & extension lifecycle
 

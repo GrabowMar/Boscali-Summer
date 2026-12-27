@@ -216,7 +216,7 @@ internal static class GroundArt
     }
 
     // The inside of a cockpit. Its walls shut out neither sun nor sky (the game's shadows are too coarse for a room this
-    // small), so it takes little of either and glows by itself, as brightly as GroundCockpitLight says; the light that falls
+    // small), so it takes little of either and glows by itself, as brightly as GroundCockpitRoom says; the light that falls
     // in through the windows is painted into its one map. No normal map: the game's build has no URP/Lit variant for it
     // together with emission, and such a material draws black.
     private static Material Room(string key, Color linear, Material skin, GroundArtSet set)

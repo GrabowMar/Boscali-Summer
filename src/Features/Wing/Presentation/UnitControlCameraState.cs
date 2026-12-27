@@ -454,10 +454,12 @@ namespace BoscaliSummer.Features.Wing.Presentation
             else if (mode == SurfaceCameraMode.Optic && !(activeMode == SurfaceCameraMode.Binoculars && modeBeforeBinoculars == SurfaceCameraMode.Optic))
                 modeBeforeOptic = activeMode == SurfaceCameraMode.Binoculars ? modeBeforeBinoculars : activeMode;
 
-            // The new view looks at the spot the old one aimed at, and the eye glides there instead of cutting.
+            // The new view looks at the spot the old one aimed at, and the eye glides there instead of cutting. In and out of a
+            // seat it cuts: the way goes through the hull, and an interior is not to be seen from outside.
             bool aimed = TryGetAimQuery(out _, out _, out Vector3 aimAt, out bool onSomething, out _) && onSomething;
             CameraStateManager mgr = SceneSingleton<CameraStateManager>.i;
-            if (mgr != null && mgr.mainCamera != null && !IsTransitioning)
+            if (activeMode == SurfaceCameraMode.Cockpit || mode == SurfaceCameraMode.Cockpit) blendLeft = 0f;
+            else if (mgr != null && mgr.mainCamera != null && !IsTransitioning)
             {
                 blendOffset = mgr.transform.position - controlledUnit.transform.position;
                 blendRotation = mgr.transform.rotation;
@@ -688,6 +690,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
             if (controlledUnit == null || (controlledUnit.disabled && !wreck))
             {
                 RestoreHiddenRenderers();
+                interior.Leave();
                 cam.cameraVelocity = Vector3.zero;
                 return;
             }
@@ -714,7 +717,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
                     UpdateOrbitCamera(cam, dt);
                     break;
             }
-            if (activeMode != SurfaceCameraMode.Cockpit && blendLeft <= 0f) interior.Leave();
+            if (activeMode != SurfaceCameraMode.Cockpit) interior.Leave();
         }
 
         public override void FixedUpdateState(CameraStateManager cam)
@@ -1145,7 +1148,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
         private void UpdateCockpitCamera(CameraStateManager cam, float dt)
         {
-            if (blendLeft <= 0f) RestoreHiddenRenderers();
+            RestoreHiddenRenderers();
             if (!interior.Enter())
             {
                 SetCameraMode(SurfaceCameraMode.Orbit);
