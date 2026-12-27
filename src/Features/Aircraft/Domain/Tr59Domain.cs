@@ -77,7 +77,7 @@ internal static class Tr59Domain
     public const int NoseRounds = 4;
     public const int CellIrmRounds = 6;
     public const float CellMuzzleX = 1.32f;      // where a round appears: just outside the open door
-    public const float CellLaunchYawDeg = 34f;   // outward, clear of the foreplanes: guided rounds only
+    public const float CellLaunchYawDeg = 34f;   // outward, clear of the hull: guided rounds only
     public const float NoseLaunchPitchDeg = 38f; // up and over the nose, clear of the lid
 
     /// <summary>Place of a cell in its wall: metres forward and up from the middle.</summary>

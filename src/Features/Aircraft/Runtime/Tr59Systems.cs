@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
-/// <summary>Everything on the TR-59 that one sees move: pods with their outer wings, rotors and pushers, the drooping flaperons, foreplanes
-/// and tail surfaces, the gun, both eyes, the lid of the nose cells and the doors of the side cells.</summary>
+/// <summary>Everything on the TR-59 that one sees move: pods with their outer wings, rotors and pushers, the drooping flaperons and
+/// tail surfaces, the gun, both eyes, the lid of the nose cells and the doors of the side cells.</summary>
 internal sealed class Tr59Systems : MonoBehaviour
 {
     private const float BlurFrom = .35f;       // of full speed: from here on the disc shows instead of the blades
@@ -16,7 +16,7 @@ internal sealed class Tr59Systems : MonoBehaviour
     [SerializeField] private Transform[] pods, hubs, cuffs, pushers;
     [SerializeField] private Vector3[] cuffAxes;
     [SerializeField] private Renderer[] blades, rotorBlurs, pusherBlades, pusherBlurs;
-    [SerializeField] private Transform[] flaperons, ailerons, foreplanes, lowTails, rudders;
+    [SerializeField] private Transform[] flaperons, ailerons, lowTails, rudders;
     [SerializeField] private Quaternion[] flaperonRest;
     [SerializeField] private Vector3 barrelRest;
     [SerializeField] private Vector3[] aileronAxes, lowTailAxes, rudderAxes;
@@ -73,7 +73,6 @@ internal sealed class Tr59Systems : MonoBehaviour
         flaperonRest = System.Array.ConvertAll(flaperons, f => f.localRotation); // they hang on hinges that follow the wing's own line
         ailerons = new[] { nodes["Aileron_L"], nodes["Aileron_R"] };
         aileronAxes = new[] { new Vector3(.9864f, .0905f, .1369f), new Vector3(.9864f, -.0905f, -.1369f) };
-        foreplanes = new[] { nodes["Canard_L"], nodes["Canard_R"] };
         lowTails = new[] { nodes["RuddervatorLow_L"], nodes["RuddervatorLow_R"] };
         lowTailAxes = new[] { new Vector3(.9009f, .4193f, .1125f), new Vector3(.9009f, -.4193f, -.1125f) };
         rudders = new[] { nodes["Rudder_L"], nodes["Rudder_R"] };
@@ -222,7 +221,6 @@ internal sealed class Tr59Systems : MonoBehaviour
         {
             float side = i == 0 ? -1f : 1f;
             Turn(ailerons[i], aileronAxes[i], 18f * side * roll);
-            Turn(foreplanes[i], Vector3.right, 14f * pitch);
             Turn(lowTails[i], lowTailAxes[i], -20f * pitch + 16f * side * yaw);
             Turn(rudders[i], rudderAxes[i], -20f * yaw);
         }
