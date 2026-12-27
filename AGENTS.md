@@ -1,7 +1,7 @@
 # Boscali Summer — Engineering Guide
 
 Mod for *Nuclear Option* 0.35 on Unity 6.3 (`6000.3.28f1`, `netstandard2.1`, C# 12, BepInEx 5, HarmonyX, Mirage).
-Offline verification runs via two fast projects with zero game install required beyond `Newtonsoft.Json.dll`: `tests/BoscaliSummer.Tests` (`net8.0` console runner, 89 suites) and `tests/AvionicsLib` (`netstandard2.1` + `Microsoft.Unity.Analyzers` zero-game-dependency check).
+Offline verification runs via two fast projects with zero game install required beyond `Newtonsoft.Json.dll`: `tests/BoscaliSummer.Tests` (`net8.0` console runner, 90 suites) and `tests/AvionicsLib` (`netstandard2.1` + `Microsoft.Unity.Analyzers` zero-game-dependency check).
 `README.md` is player-facing; `CHANGELOG.md` is newest-first. No CI/workflow config is tracked—verify locally.
 
 ## Agent Shortcuts & Skills (Start Here)
@@ -17,7 +17,7 @@ Offline verification runs via two fast projects with zero game install required 
 - `GameDir` is the Nuclear Option install; `BoscaliSummer.csproj` defaults to the Windows Steam path. Pass `-p:GameDir="<path>"` for other installs (required on Linux; quote paths with spaces). Offline projects probe `../../../NuclearOption`, `$HOME/NuclearOption`, `/home/antigravity/NuclearOption`, then the Steam default. The full mod build requires `GameDir\NuclearOption_Data\Managed\Assembly-CSharp.dll`; offline projects only require `Newtonsoft.Json.dll` there.
 - Commands (expect **0 errors and 0 warnings**; only `WarnWhenNoAssetPacks` fires if `assets\*.bsa` are absent):
   ```powershell
-  # All 89 registered offline test suites (append `-- --list`, `-- --quiet`, or `-- --filter <Suite>`)
+  # All 90 registered offline test suites (append `-- --list`, `-- --quiet`, or `-- --filter <Suite>`)
   dotnet run --project tests/BoscaliSummer.Tests/BoscaliSummer.Tests.csproj -c Release --no-restore
 
   # Standalone AvionicsLib compile & Unity-analyzer gate (131 zero-game-dependency Core files)
@@ -26,7 +26,7 @@ Offline verification runs via two fast projects with zero game install required 
   # Full solution (swap in BoscaliSummer.csproj for mod-only)
   dotnet build BoscaliSummer.sln -c Release -nologo --no-restore -p:GameDir="<path>"
   ```
-- **Test runner & source wiring**: `tests/BoscaliSummer.Tests/Program.cs` registers all 89 suites in `Program.Suites` and supports `--list`, `--quiet`, and `--filter <term>` (or bare positional terms) with end-of-run failure recaps. `tests/BoscaliSummer.Tests/CoreTestHarness.cs` provides an `IDisposable` offline reset fixture. Both `BoscaliSummer.Tests.csproj` and `AvionicsLib.csproj` set `EnableDefaultItems=false` and list curated `src/` files—add new testable/pure files to their `<Compile>` lists. `BoscaliSummer.csproj` globs `src\**\*.cs`.
+- **Test runner & source wiring**: `tests/BoscaliSummer.Tests/Program.cs` registers all 90 suites in `Program.Suites` and supports `--list`, `--quiet`, and `--filter <term>` (or bare positional terms) with end-of-run failure recaps. `tests/BoscaliSummer.Tests/CoreTestHarness.cs` provides an `IDisposable` offline reset fixture. Both `BoscaliSummer.Tests.csproj` and `AvionicsLib.csproj` set `EnableDefaultItems=false` and list curated `src/` files—add new testable/pure files to their `<Compile>` lists. `BoscaliSummer.csproj` globs `src\**\*.cs`.
 - **Assets & `nomodkit`**: `assets/*.bsa` are Git-LFS packs mounted by `BsaIndex` in tests and at runtime. `dotnet build` only copies existing packs—never embed assets (only licence/notice texts are `EmbeddedResource`). Asset sources/manifests, `SimHooks`, ADRs (`docs/adr/0001..0004`), and tripwire tests live in sibling `..\nomodkit\mods\boscalisummer`. `nomod asset pack` packs `assets/*.bsa` (`BSC3` mip chains); `nomod package` merges them into a single-file DLL (`BSAPACK1` PE overlay). Keep logical names, `.cfg` keys, Mirage wire structs/`ProtocolVersion`s, and `SimHooks`-targeted members stable.
 
 ## Architecture Map

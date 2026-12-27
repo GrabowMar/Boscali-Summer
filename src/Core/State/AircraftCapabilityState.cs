@@ -56,7 +56,7 @@ internal static class AircraftCapabilityState
 
     // The Palaglider and the VX-77, which no autopilot can fly yet: factories do not build them, factions do not stock them
     // (players buy them), wings do not hire them.
-    internal static bool PlayersOnly(UnitDefinition unit) => unit != null && (unit.jsonKey == "BS_Palaglider" || unit.jsonKey == "BS_VX77Stargazer");
+    internal static bool PlayersOnly(UnitDefinition unit) => unit != null && (unit.jsonKey == "BS_Palaglider" || unit.jsonKey == "BS_VX77Stargazer" || unit.jsonKey == "BS_TR59Thunderhead");
 
     internal static class Skylark
     {
