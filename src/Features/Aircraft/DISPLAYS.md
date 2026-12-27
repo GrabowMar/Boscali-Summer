@@ -12,7 +12,8 @@ every page of every aircraft against them, and `tools/pages.py` in nomodkit-mode
   Words in Rajdhani SemiBold, numbers in JetBrains Mono Bold so that they do not jump. Capitals only; the fonts have ASCII, `°` and `×`, no arrows.
 - **Lines**: scale 0.35, normal 0.55, frame and horizon 0.9, pointer 1.5.
 - **Frame** (`GlassFrame`), the same on every page: margin 3; header 10.5 with page name, aircraft, mission time; alert line 8; the page; tabs 9 if the
-  screen has more than one page. Fields are 2.4 apart with 3 of padding. Below 205 x 140 units (29 x 20 cm at 0.85 m) a page shows its compact layout.
+  screen has more than one page. Fields are 2.4 apart with 3 of padding. Below 205 x 140 units (29 x 20 cm at 0.85 m) a page shows its compact layout,
+  below 105 wide figures only. The least is 60 x 60 units (8.5 cm), and 75 wide for `STO`.
 
 ## Colours: one meaning each (`GlassInk`)
 
@@ -65,6 +66,7 @@ The pilot looks at a display and taps the page key (`[Displays] PageKey`, Backsl
    ignition is on.
    In the spec `"A|B"` takes the mesh B where the model has no A; `Chair = true` lays a screen out for a chair of its own at the given distance (second pilot,
    crew with their back to the pilot); `Clear = 0.2f` leaves the upper fifth dark under captions of the game.
+   `CockpitGlass.Show(node, code)` puts a page in front of the pilot when something begins there (a deck in use) and returns the one it replaced.
 4. A special page derives from `GlassPage`: `Code`, `Title`, `Draw(g, d, area)`, `Sample()` with values for the pictures. `DrawLive` is for lines that must follow
    every frame, without text. `Kr37Glass.cs` and `Kr37AvionicsDisplay` are the pattern.
 

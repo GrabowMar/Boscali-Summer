@@ -247,6 +247,26 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (s.Canvas.enabled != on) s.Canvas.enabled = on;
     }
 
+    /// <summary>
+    /// Puts a page on a screen, for something the pilot has to see now, and says which one was there, to put it back afterwards. Once, when it
+    /// begins: the pilot may turn away from it. Null while there is no such screen or page.
+    /// </summary>
+    internal string Show(string node, string code)
+    {
+        for (int i = 0; screens != null && i < screens.Length; i++)
+        {
+            Screen s = screens[i];
+            if (s == null || s.Spec.Tactical || s.Spec.Node != node) continue;
+            int page = Array.IndexOf(s.Codes, code);
+            if (page < 0) return null;
+            string before = s.Codes[s.Page];
+            s.Page = page;
+            s.Due = true;
+            return before;
+        }
+        return null;
+    }
+
     private void TurnPage(CameraStateManager cam)
     {
         KeyCode turn = PageKey != null ? PageKey() : KeyCode.None;
