@@ -78,6 +78,32 @@ internal static class CockpitGlassTests
             TestRunner.AssertEqual(0, faults.Count, "breaches of the display standard");
         });
 
+        TestRunner.Run("The standard pages and the boot hold on screens of any size a cockpit has", () =>
+        {
+            var faults = new List<string>();
+            var g = new GlassPainter { Audit = new List<string>() };
+            var live = new GlassPainter(GlassRules.MaxLiveQuads, 8) { Audit = new List<string>() };
+            float per = GlassRules.UnitsPerMetre(0.85f) / 100f;
+            foreach (CockpitGlassSpec s in new[] { Kr37Glass.Spec, Cb43Glass.Spec })
+                foreach ((float w, float h) in new[] { (60f, 62f), (75f, 80f), (94f, 75f), (100f, 90f), (110f, 85f), (131f, 104f), (150f, 110f), (175f, 125f), (204f, 139f), (206f, 141f), (250f, 180f), (310f, 107f), (330f, 66f) })
+                    foreach (string code in new[] { "FLT", "ENG", "STO", "SYS" })
+                    {
+                        if (code == "STO" && w < 75f) continue; // a store's name needs that much, DISPLAYS.md says so
+                        var screen = new CockpitGlassScreen("test", w / per, h / per, 85f, code, code == "FLT" ? "SYS" : "FLT");
+                        for (int state = 0; state < 3; state++)
+                        {
+                            GlassData d = CockpitGlassSample.Make(s, state);
+                            Page(g, live, d, screen, code);
+                            g.Check();
+                            live.Check();
+                            Collect(faults, g.Audit, $"{s.Designation} {w}x{h} {code} state {state}");
+                            Collect(faults, live.Audit, $"{s.Designation} {w}x{h} {code} live {state}");
+                        }
+                    }
+            foreach (string f in faults) Console.WriteLine("    " + f);
+            TestRunner.AssertEqual(0, faults.Count, "breaches of the display standard");
+        });
+
         TestRunner.Run("The boot runs on every screen: power, mark, outline, self-test, pages", () =>
         {
             var faults = new List<string>();
