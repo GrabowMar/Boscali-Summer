@@ -549,3 +549,74 @@ internal static class CaveWindowPatch
         catch (Exception e) { PatchGuard.Report("Maps.CaveWindow", e); }
     }
 }
+
+// An airbase inside a mountain (such as a subterranean hangar) cannot be captured by units standing on the plateau overhead.
+[HarmonyPatch]
+internal static class UndergroundAirbaseCapturePatch
+{
+    internal struct Scope
+    {
+        public bool Active;
+        public float BaseY;
+        public float SurfaceGroundY;
+    }
+
+    internal static bool Active;
+    internal static float BaseY;
+    internal static float SurfaceGroundY;
+
+    internal static void Reset() => Active = false;
+
+    private static MethodBase TargetMethod() => GameRefs.TheaterAndAiRefs.CaptureCheckForCapture;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPrefix]
+    private static void Prefix(Capture __instance, out Scope __state)
+    {
+        __state = new Scope { Active = Active, BaseY = BaseY, SurfaceGroundY = SurfaceGroundY };
+        Active = false;
+        try
+        {
+            if (__instance == null || !(__instance.target is Airbase airbase) || airbase == null || airbase.AttachedAirbase) return;
+            MapEntry entry = MapCatalog.Loaded();
+            if (entry == null || entry.Field == null) return;
+            Transform anchor = airbase.center != null ? airbase.center : airbase.transform;
+            if (anchor == null) return;
+            GlobalPosition pos = anchor.GlobalPosition();
+            float groundY = entry.Field.Height(pos.x, pos.z);
+            if (!UndergroundCapture.IsUnderground(pos.y, groundY)) return;
+            Active = true;
+            BaseY = pos.y;
+            SurfaceGroundY = groundY;
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.UndergroundCaptureScope", e); }
+    }
+
+    [HarmonyFinalizer]
+    private static void Finalizer(Scope __state)
+    {
+        Active = __state.Active;
+        BaseY = __state.BaseY;
+        SurfaceGroundY = __state.SurfaceGroundY;
+    }
+}
+
+[HarmonyPatch]
+internal static class UndergroundAirbaseCaptureStrengthPatch
+{
+    private static MethodBase TargetMethod() => GameRefs.NativeCore.UnitGetCaptureStrength;
+    private static bool Prepare() => TargetMethod() != null;
+
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.Last)]
+    private static void Postfix(Unit __instance, ref float __result)
+    {
+        try
+        {
+            if (!UndergroundAirbaseCapturePatch.Active || __result <= 0f || __instance == null) return;
+            if (!UndergroundCapture.WithinVerticalBand(__instance.GlobalPosition().y, UndergroundAirbaseCapturePatch.BaseY, UndergroundAirbaseCapturePatch.SurfaceGroundY))
+                __result = 0f;
+        }
+        catch (Exception e) { PatchGuard.Report("Maps.UndergroundCaptureStrength", e); }
+    }
+}
