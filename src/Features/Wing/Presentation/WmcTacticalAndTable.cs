@@ -33,6 +33,7 @@ internal sealed class WmcTactical : IWmcPage
     private readonly Alert[] alerts = new Alert[AlertList.Max];
     private string alertText, callBlocker, reactWhy;
     private WmcArmedAlert armedAlert;
+    private AvCard noWingCard;
     private WmcCommandCard card;
     private WmcQueueLane queue;
     private AvButtons skywell;
@@ -132,8 +133,13 @@ internal sealed class WmcTactical : IWmcPage
     {
         armedAlert = f.Add(new WmcArmedAlert(f.Content, Here, () => last?.Map.Disarm()));
         armedAlert.Rect.gameObject.SetActive(false);
-        skywell = f.Buttons(new AvControl.Spec("SKYWELL  /  RESUPPLY", PressSkywell, AvButtonStyle.Default, AvIcon.Truck));
+        skywell = f.Buttons(new AvControl.Spec(MfdStrings.Overlays.WingSkywellResupply, PressSkywell, AvButtonStyle.Default, AvIcon.Truck));
         skywell.SetShown(false);
+        noWingCard = f.Add(new AvCard(f.Content, f.Ticker, f.Inner, brackets: false));
+        AvNote emptyNote = noWingCard.Flow.Add(new AvNote(noWingCard.Flow.Content, AvTextRole.Head));
+        emptyNote.Set(MfdStrings.Wing.WmcNoWingTitle);
+        AvNote emptyHint = noWingCard.Flow.Add(new AvNote(noWingCard.Flow.Content, AvTextRole.ProseSmall));
+        emptyHint.Set(MfdStrings.Wing.WmcNoWingHint);
         BuildGrid(f);
     }
 
@@ -289,6 +295,7 @@ internal sealed class WmcTactical : IWmcPage
     {
         bool showGrid = c.Count > 0;
         if (card.Shown != showGrid) { card.SetShown(showGrid); reactRow.SetShown(showGrid); relayout = true; }
+        if (noWingCard != null && noWingCard.Shown == showGrid) { noWingCard.SetShown(!showGrid); relayout = true; }
         bool booked = WingRosterState.WingOrders.SkywellActive;
         skywell.SetShown(c.CanOrder && (booked || (WingRosterState.WingOrders.SkywellAvailable && !AircraftCapabilityState.Skywell.Carried)));
         AvControl button = skywell.Controls[0];
@@ -618,7 +625,7 @@ internal sealed class WmcWingTable : AvPart
         sumPillDot = AvFrame.Add(vitalsStrip, "StatusDot", default(AvChamfer)); sumPillDot.Radius = 0f; sumPillDot.Stroke = 0f; sumPillDot.raycastTarget = false;
         sumAlert = Label("Status", AvTextRole.Label, parent: vitalsStrip);
         scopeBar = new WmcScopeBar(Rect, MfdStrings.Wing.Scope, () => { if (collapsible) SummaryPicked?.Invoke(); }) { Parent = this }; scopeBar.Rect.gameObject.SetActive(false);
-        AvTip.Set(scopeBar.Rect, "Select the whole wing, an element or a pilot. Shift adds a pilot to the selection.");
+        AvTip.Set(scopeBar.Rect, MfdStrings.Overlays.WingScopeBarTip);
         headBack = AvFrame.Add(Rect, "HeadBack", default(AvChamfer)); headBack.Stroke = 0f; headBack.raycastTarget = false;
         headRule = AvLay.Solid(Rect, "HeadRule", Color.clear);
         string[] words = { "#", "CALLSIGN", "TYPE", "TASK", "FUEL", "AMMO" };
@@ -1197,13 +1204,13 @@ internal sealed class WmcScopeBar : AvPart
         TextMeshProUGUI kt = AvText.Make(Rect, "Key", AvTextRole.Label, keyText, TextAlignmentOptions.MidlineLeft); AvText.Fit(kt, false); kt.overflowMode = TextOverflowModes.Ellipsis; key = kt;
         allChip = MakePill(MfdStrings.Wing.All, PickAll, "Orders go to the whole wing.");
         for (int e = 0; e < elementChips.Length; e++)
-        { int k = e; string letter = ElementRoster.Letter(e); elementChips[e] = MakePill(letter, () => PickElement(k), "Orders go to Element " + letter + "."); elementChips[e].gameObject.SetActive(false); }
+        { int k = e; string letter = ElementRoster.Letter(e); elementChips[e] = MakePill(letter, () => PickElement(k), MfdStrings.Overlays.WingOrdersToElement(letter)); elementChips[e].gameObject.SetActive(false); }
         listToggle = AvControl.Make(Rect, new AvControl.Spec("", onListToggle, AvButtonStyle.Quiet, AvIcon.ListDetails));
         listToggle.SingleLine(); listToggle.Bracket = 0f;
         listToggle.SetRadius(0f);
         listToggle.SetGlyphSize(14f);
         listToggle.Latched = true;
-        AvTip.Set(listToggle.Rect, "Expand or collapse the wing roster table.");
+        AvTip.Set(listToggle.Rect, MfdStrings.Overlays.WingRosterToggleTip);
         Restyle();
     }
 
@@ -1398,8 +1405,8 @@ internal sealed class WmcRequisitionCard : AvPart
         Call = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.CallWingman, call, AvButtonStyle.Primary, AvIcon.Radio)); Call.SetLabelRole(AvTextRole.Title);
         Call.gameObject.SetActive(false);
         Supply = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Wing.OpenSupply, supply, AvButtonStyle.Primary, AvIcon.Truck)); Supply.SetLabelRole(AvTextRole.Head);
-        AvTip.Set(Call.Rect, "Request this aircraft at the quoted price.");
-        AvTip.Set(Supply.Rect, "Choose an aircraft, pilot and departure base.");
+        AvTip.Set(Call.Rect, MfdStrings.Overlays.WingCallTip);
+        AvTip.Set(Supply.Rect, MfdStrings.Overlays.WingSupplyTip);
         Restyle();
     }
 

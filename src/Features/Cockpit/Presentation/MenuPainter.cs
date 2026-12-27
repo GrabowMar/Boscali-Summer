@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Cockpit.Domain;
 
@@ -306,8 +307,8 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
                 else
                     Glyph(icon, x, y, iconBox, ink);
 
-                string label = w == MenuController.SlotBack ? "BACK" : w == MenuController.SlotMore ? "MORE" : row.Label;
-                string state = w == MenuController.SlotBack ? "ONE LEVEL UP" : w == MenuController.SlotMore ? "NEXT PAGE" : row.State;
+                string label = w == MenuController.SlotBack ? MfdStrings.Hud.Back : w == MenuController.SlotMore ? MfdStrings.Hud.More : row.Label;
+                string state = w == MenuController.SlotBack ? MfdStrings.Hud.OneLevelUp : w == MenuController.SlotMore ? MfdStrings.Hud.NextPage : row.State;
                 MenuRect plate = l.SlotPlate(i, label, state);
                 Fill(plate, aim ? (amber ? P.DangerFill : P.PlateHi) : P.Plate);
                 Frame(plate, 1f, aim ? ink : P.Line);

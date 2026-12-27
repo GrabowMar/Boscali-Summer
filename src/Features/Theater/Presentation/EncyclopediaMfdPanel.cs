@@ -76,7 +76,7 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
     {
         var fullAction = new FullViewHeaderPart(console.Root, OpenFullWindow);
         AvTip.Set(fullAction.Button.Rect, MfdStrings.Encyclopedia.FullViewTip);
-        console.HeaderRight(fullAction, 124f);
+        console.HeaderRight(fullAction, 136f);
 
         AvFlow p = console.Page(0);
 
@@ -130,6 +130,8 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
             new AvControl.Spec(MfdStrings.Console.Next, () => StepPage(1), AvButtonStyle.Default, AvIcon.ChevronRight, iconRight: true));
         prevBtn = nav.Controls[0];
         nextBtn = nav.Controls[1];
+        AvTip.Set(prevBtn.Rect, MfdStrings.EncyclopediaPanel.PrevPageTip);
+        AvTip.Set(nextBtn.Rect, MfdStrings.EncyclopediaPanel.NextPageTip);
 
         lastEventsEnabled = EventsEnabled;
         dirty = true;
@@ -245,8 +247,8 @@ internal sealed class EncyclopediaMfdPanel : MfdPage
         string pStr = (indexPage + 1).ToString(CultureInfo.InvariantCulture);
         string tStr = totalPages.ToString(CultureInfo.InvariantCulture);
         indexSection.SetCaption(totalPages > 1
-            ? EncyclopediaShelf.Names[currentShelf] + " · " + countStr + " · " + MfdStrings.Encyclopedia.PageSlash(pStr, tStr)
-            : EncyclopediaShelf.Names[currentShelf] + " · " + countStr);
+            ? MfdStrings.EncyclopediaPanel.IndexHeaderPaged(EncyclopediaShelf.Names[currentShelf], countStr, MfdStrings.Encyclopedia.PageSlash(pStr, tStr))
+            : MfdStrings.EncyclopediaPanel.IndexHeader(EncyclopediaShelf.Names[currentShelf], countStr));
         emptySearchNote.SetShown(!hasSelection);
 
         float strength = settings != null ? settings.EffectStrength.Value : 1f;

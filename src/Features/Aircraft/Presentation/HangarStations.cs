@@ -19,8 +19,9 @@ internal sealed class HangarStations
         public WeaponSelector Station;
         private readonly TMP_Text caption, name, count, glyph;
         private readonly Image picture;
-        private bool filled;
+        private bool filled, lastHasPicture;
         private float width;
+        private string lastCount = "";
 
         protected override bool Grounded => true;
 
@@ -45,17 +46,27 @@ internal sealed class HangarStations
             bool blocked = !station.dropdown.interactable;
             // The native row writes a dash over the name of a blocked station.
             AvText.Set(caption, blocked ? station.hardpointSet.name : station.hardpointName.text);
-            AvText.Set(name, blocked ? "Blocked" : mount == null ? "Empty" : HangarConsole.ShortName(mount));
-            AvText.Set(count, blocked || mount == null ? "" : HangarConsole.IsHold(mount) ? HangarConsole.LoadText(station) : HangarConsole.CountText(mount, station));
+            string labelText = blocked ? MfdStrings.Hangar.StationBlocked : mount == null ? MfdStrings.Hangar.StationEmpty : HangarConsole.ShortName(mount);
+            string countText = blocked || mount == null ? "" : HangarConsole.IsHold(mount) ? HangarConsole.LoadText(station) : HangarConsole.CountText(mount, station);
+            AvText.Set(name, labelText);
+            AvText.Set(count, countText);
             Sprite icon = mount != null && mount.info != null ? mount.info.weaponIcon : null;
             HangarIcons.Show(picture, icon);
-            AvLay.Show(picture, icon != null);
+            bool hasPicture = icon != null;
+            AvLay.Show(picture, hasPicture);
             AvIcons.Set(glyph, blocked ? AvIcon.Lock : mount == null ? AvIcon.Plus : HangarWeaponsPage.KindIcons[(int)HangarConsole.KindOf(mount)], 16f);
-            AvLay.Show(glyph, icon == null);
+            AvLay.Show(glyph, !hasPicture);
             filled = mount != null;
             Available = !blocked;
-            AvTip.Set(Rect, blocked ? "Another station's store takes this one's place" : "");
-            if (width > 0f) PlaceTexts();
+            AvTip.Set(Rect, blocked ? MfdStrings.Hangar.StationBlockedTip
+                : mount == null ? MfdStrings.Hangar.StationEmptyTip
+                : MfdStrings.Hangar.StationFilledTip(HangarConsole.LongName(mount), countText));
+            if (width > 0f && (countText != lastCount || hasPicture != lastHasPicture))
+            {
+                lastCount = countText;
+                lastHasPicture = hasPicture;
+                PlaceTexts();
+            }
             Restyle();
         }
 
@@ -68,15 +79,15 @@ internal sealed class HangarStations
 
         private void PlaceTexts()
         {
-            float right = count.text.Length > 0 ? AvText.Width(count) + 14f : 10f;
+            float right = count.text.Length > 0 ? Mathf.Min(width * 0.42f, AvText.Width(count) + 14f) : 10f;
             // On a narrow tile the name needs the room more than the picture does.
             float drawn = width < 190f ? 32f : 46f;
-            AvLay.Place(caption, 10f, 4f, width - 20f, 18f);
+            AvLay.Place(caption, 10f, 4f, Mathf.Max(20f, width - 20f), 18f);
             AvLay.Place(picture.rectTransform, 10f, 25f, drawn, 26f);
             AvLay.Place(glyph, 10f, 25f, 20f, 26f);
             float left = picture.gameObject.activeSelf ? drawn + 16f : 34f;
-            AvLay.Place(name, left, 23f, width - left - right, 30f);
-            AvLay.Place(count, width - right, 23f, right - 10f, 30f);
+            AvLay.Place(name, left, 23f, Mathf.Max(20f, width - left - right), 30f);
+            AvLay.Place(count, width - right, 23f, Mathf.Max(0f, right - 10f), 30f);
         }
 
         protected override void Ink(Color ink, Color dim)
@@ -112,10 +123,10 @@ internal sealed class HangarStations
         undo = screen.Control(rect, new AvControl.Spec("", () => model.Act(model.Undo), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
         redo = screen.Control(rect, new AvControl.Spec("", () => model.Act(model.Redo), AvButtonStyle.Quiet, AvIcon.ArrowBackUp));
         redo.Glyph.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
-        strip = screen.Control(rect, new AvControl.Spec("Empty all", () => model.Act(model.StripAll), AvButtonStyle.Quiet, AvIcon.Eraser));
-        AvTip.Set(undo.Rect, "Undo the last change");
-        AvTip.Set(redo.Rect, "Do it again");
-        AvTip.Set(strip.Rect, "Take every store off");
+        strip = screen.Control(rect, new AvControl.Spec(MfdStrings.Hangar.EmptyAll, () => model.Act(model.StripAll), AvButtonStyle.Quiet, AvIcon.Eraser));
+        AvTip.Set(undo.Rect, MfdStrings.Hangar.UndoTip);
+        AvTip.Set(redo.Rect, MfdStrings.Hangar.RedoTip);
+        AvTip.Set(strip.Rect, MfdStrings.Hangar.EmptyAllTip);
         ticker.Register(new AvRestyleHook(Restyle));
         Restyle();
     }
@@ -129,7 +140,10 @@ internal sealed class HangarStations
     public void Place(float from, float to)
     {
         left = from;
-        span = Mathf.Max(100f, to - from);
+        span = to - from;
+        bool visible = span >= 140f;
+        rect.gameObject.SetActive(visible);
+        if (!visible) return;
         Arrange();
     }
 
@@ -143,10 +157,13 @@ internal sealed class HangarStations
             tiles[i].Place(new AvSlot(i % grid.Columns * (grid.Width + HangarTiles.Gap), top + i / grid.Columns * (TileHeight + HangarTiles.Gap),
                 grid.Width, TileHeight));
         float right = grid.Columns * (grid.Width + HangarTiles.Gap) - HangarTiles.Gap;
-        AvLay.Place(tools.rectTransform, right - 112f - 2f * (ToolWidth + 4f), 0f, 112f + 2f * (ToolWidth + 4f), ToolHeight);
-        AvLay.Place(strip.Rect, right - 112f, 0f, 112f, ToolHeight);
-        AvLay.Place(redo.Rect, right - 112f - ToolWidth - 4f, 0f, ToolWidth, ToolHeight);
-        AvLay.Place(undo.Rect, right - 112f - 2f * (ToolWidth + 4f), 0f, ToolWidth, ToolHeight);
+        float stripW = Mathf.Clamp(strip.PreferredWidth + 14f, 112f, Mathf.Max(112f, span - 2f * (ToolWidth + 4f) - 8f));
+        float toolsW = stripW + 2f * (ToolWidth + 4f) + 6f;
+        float toolsLeft = Mathf.Max(0f, right - toolsW);
+        AvLay.Place(tools.rectTransform, toolsLeft, 0f, toolsW, ToolHeight);
+        AvLay.Place(undo.Rect, toolsLeft + 3f, 0f, ToolWidth, ToolHeight);
+        AvLay.Place(redo.Rect, toolsLeft + 3f + ToolWidth + 4f, 0f, ToolWidth, ToolHeight);
+        AvLay.Place(strip.Rect, toolsLeft + 3f + 2f * (ToolWidth + 4f), 0f, stripW, ToolHeight);
     }
 
     public void Refresh()

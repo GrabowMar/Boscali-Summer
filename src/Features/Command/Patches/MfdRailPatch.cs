@@ -309,7 +309,7 @@ internal static class MfdRailPatch
             Image ground = dynamicMap.mapBackground;
             ground.sprite = AvSprites.GroundGradient;
             ground.type = Image.Type.Simple;
-            ground.color = new Color(1f, 1f, 1f, 0.68f);
+            ground.color = Color.white.WithAlpha(0.68f);
         }
 
         dynamicMap.mapScaleCurrent = Mathf.Min(size.x, size.y);

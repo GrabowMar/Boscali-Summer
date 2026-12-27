@@ -52,9 +52,12 @@ internal sealed class HangarWeaponsPage : HangarPage
             glyph = AvIcons.Make(Rect, AvIcon.Eraser, 18f, Color.white);
             name = AvText.Make(Rect, "Name", AvTextRole.Head);
             AvText.Fit(name, false);
+            name.overflowMode = TextOverflowModes.Ellipsis;
             detail = AvText.Make(Rect, "Detail", AvTextRole.ProseSmall);
             AvText.Fit(detail, false);
+            detail.overflowMode = TextOverflowModes.Ellipsis;
             price = AvText.Make(Rect, "Price", AvTextRole.DataStrong, "", TextAlignmentOptions.MidlineRight);
+            AvText.Fit(price, false);
             tick = AvIcons.Make(Rect, AvIcon.Check, 16f, Color.white);
             Restyle();
         }
@@ -67,14 +70,18 @@ internal sealed class HangarWeaponsPage : HangarPage
             HangarIcons.Show(picture, mount != null && mount.info != null ? mount.info.weaponIcon : null);
             AvIcons.Set(glyph, mount == null ? AvIcon.Eraser : KindIcons[(int)HangarConsole.KindOf(mount)], 18f);
             AvLay.Show(glyph, !picture.enabled);
-            AvText.Set(name, mount == null ? "Empty" : HangarConsole.LongName(mount));
+            string displayName = mount == null ? MfdStrings.Hangar.StationEmpty : HangarConsole.LongName(mount);
+            AvText.Set(name, displayName);
             string count = HangarConsole.CountText(mount, station);
-            if (count.Length > 0 && mount.info.gun) count += " rounds";
-            AvText.Set(detail, problem ?? (mount == null ? "Nothing on this station" :
-                HangarConsole.IsHold(mount) ? "Room for " + UnitConverter.WeightReading(station.hardpointSet.massLimit) :
-                (count.Length > 0 ? count + ", " : "") + UnitConverter.WeightReading(mount.mass * station.hardpointSet.hardpoints.Count)));
+            if (count.Length > 0 && mount.info.gun) count = MfdStrings.Hangar.RoundsCount(count);
+            string detailText = problem ?? (mount == null ? MfdStrings.Hangar.NothingOnStation :
+                HangarConsole.IsHold(mount) ? MfdStrings.Hangar.CargoRoomShort(UnitConverter.WeightReading(station.hardpointSet.massLimit)) :
+                count.Length > 0 ? MfdStrings.Hangar.CountAndWeight(count, UnitConverter.WeightReading(mount.mass * station.hardpointSet.hardpoints.Count))
+                    : UnitConverter.WeightReading(mount.mass * station.hardpointSet.hardpoints.Count));
+            AvText.Set(detail, detailText);
             float cost = mount == null || problem != null ? 0f : WeaponChecker.GetMountCost(mount, station.hardpointSet);
             AvText.Set(price, cost > 0f ? UnitConverter.ValueReading(cost) : "");
+            AvTip.Set(Rect, problem != null ? problem : displayName);
             AvLay.Show(tick, fitted);
             Available = problem == null && station.dropdown.interactable;
             Selected = fitted;
@@ -83,10 +90,11 @@ internal sealed class HangarWeaponsPage : HangarPage
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
+            float textW = Mathf.Max(40f, slot.W - 206f);
             AvLay.Place(picture.rectTransform, 10f, 5f, 68f, slot.H - 10f);
             AvLay.Place(glyph, 10f, 5f, 68f, slot.H - 10f);
-            AvLay.Place(name, 86f, 3f, slot.W - 206f, 22f);
-            AvLay.Place(detail, 86f, 23f, slot.W - 206f, 18f);
+            AvLay.Place(name, 86f, 3f, textW, 22f);
+            AvLay.Place(detail, 86f, 23f, textW, 18f);
             AvLay.Place(price, slot.W - 118f, 0f, 84f, slot.H);
             AvLay.Place(tick, slot.W - 28f, 0f, 18f, slot.H);
         }
@@ -106,12 +114,12 @@ internal sealed class HangarWeaponsPage : HangarPage
 
     private sealed class Inspector : AvPart
     {
-        private const int Facts = 8, Columns = 4;
-        private const float FactsTop = 62f, FactPitch = 52f, Lowest = 154f, Tallest = 276f;
-        private static readonly string[] Keys = { "Range", "Seeker", "Pierce", "Blast", "Weight", "Price", "Radar", "Drag" };
+        private const int Facts = 8, Columns = 3;
+        private const float FactsTop = 62f, FactPitch = 48f, Lowest = 158f, Tallest = 286f;
+        private static readonly string[] Keys = MfdStrings.Hangar.StoreFactLabels;
         // The radar return, the weight, the price and the drag are better when smaller.
         private static readonly bool[] Smaller = { false, false, false, false, true, true, true, true };
-        private readonly Image picture;
+        private readonly Image picture, descRule;
         private readonly TMP_Text glyph, name, kind, text;
         private readonly TMP_Text[] keys = new TMP_Text[Facts], values = new TMP_Text[Facts], deltas = new TMP_Text[Facts];
         private readonly int[] better = new int[Facts];
@@ -126,10 +134,14 @@ internal sealed class HangarWeaponsPage : HangarPage
             glyph = AvIcons.Make(Rect, AvIcon.Eraser, 30f, Color.white);
             name = AvText.Make(Rect, "Name", AvTextRole.Headline);
             AvText.Fit(name, false);
+            name.overflowMode = TextOverflowModes.Ellipsis;
             kind = AvText.Make(Rect, "Kind", AvTextRole.Prose);
             AvText.Fit(kind, false);
+            kind.overflowMode = TextOverflowModes.Ellipsis;
             text = AvText.Make(Rect, "Description", AvTextRole.ProseSmall, "", TextAlignmentOptions.TopLeft, true);
             text.overflowMode = TextOverflowModes.Ellipsis;
+            descRule = AvLay.Solid(Rect, "DescRule", Color.clear);
+            descRule.raycastTarget = false;
             for (int i = 0; i < Facts; i++)
             {
                 keys[i] = AvText.Make(Rect, Keys[i], AvTextRole.ProseSmall, Keys[i]);
@@ -157,13 +169,13 @@ internal sealed class HangarWeaponsPage : HangarPage
             height = Mathf.Min(height, Tallest);
         }
 
-        private static float TextTop(int facts) => FactsTop + (facts + Columns - 1) / Columns * FactPitch + 4f;
+        private static float TextTop(int facts) => FactsTop + (facts + Columns - 1) / Columns * FactPitch + 10f;
 
         // Some cargo only repeats its name.
         private static string Describe(WeaponMount mount, WeaponSelector station)
         {
             if (HangarConsole.IsHold(mount))
-                return "Room for " + UnitConverter.WeightReading(station.hardpointSet.massLimit) + " of vehicles and supplies. Load cargo lists what fits.";
+                return MfdStrings.Hangar.CargoRoomDescription(UnitConverter.WeightReading(station.hardpointSet.massLimit));
             string text = mount.info != null && !string.IsNullOrEmpty(mount.info.description) ? mount.info.description : mount.description ?? "";
             return text == HangarConsole.LongName(mount) ? "" : text;
         }
@@ -192,7 +204,11 @@ internal sealed class HangarWeaponsPage : HangarPage
                 AvLay.Place(values[i], x, y + 15f, column - 6f, 18f);
                 AvLay.Place(deltas[i], x, y + 32f, column - 6f, 15f);
             }
-            AvLay.Place(text, 0f, TextTop(cell), width, height - TextTop(cell));
+            float descY = TextTop(cell);
+            bool hasDesc = !string.IsNullOrEmpty(text.text);
+            AvLay.Show(descRule, hasDesc);
+            if (hasDesc) AvLay.Place(descRule.rectTransform, 0f, descY - 6f, width, 1f);
+            AvLay.Place(text, 0f, descY, width, height - descY);
         }
 
         public void Bind(WeaponMount mount, WeaponMount fitted, WeaponSelector station, string problem)
@@ -201,8 +217,8 @@ internal sealed class HangarWeaponsPage : HangarPage
             HangarIcons.Show(picture, info != null ? info.weaponIcon : null);
             AvIcons.Set(glyph, mount == null ? AvIcon.Eraser : KindIcons[(int)HangarConsole.KindOf(mount)], 30f);
             AvLay.Show(glyph, !picture.enabled);
-            AvText.Set(name, mount == null ? "Empty station" : HangarConsole.LongName(mount));
-            AvText.Set(kind, problem ?? (mount == null ? station.hardpointSet.name : HangarStoreRules.Labels[(int)HangarConsole.KindOf(mount)]));
+            AvText.Set(name, mount == null ? MfdStrings.Hangar.EmptyStation : HangarConsole.LongName(mount));
+            AvText.Set(kind, problem ?? (mount == null ? station.hardpointSet.name : MfdStrings.Hangar.StoreCategoryLabel((int)HangarConsole.KindOf(mount))));
             AvText.Set(text, mount == null ? "" : Describe(mount, station));
             Read(mount, station, mine, out string seeker);
             Read(fitted, station, theirs, out _);
@@ -213,7 +229,7 @@ internal sealed class HangarWeaponsPage : HangarPage
                 AvLay.Show(keys[i], value.Length > 0);
                 AvText.Set(values[i], value);
                 better[i] = 0;
-                AvText.Set(deltas[i], compare && i != 1 ? HangarStats.Delta(mine[i], theirs[i], Smaller[i], out better[i]) : "");
+                AvText.Set(deltas[i], compare && i != 1 ? MfdStrings.Hangar.FormatDelta(mine[i], theirs[i], Smaller[i], out better[i]) : "");
             }
             PlaceFacts();
             Restyle();
@@ -257,6 +273,7 @@ internal sealed class HangarWeaponsPage : HangarPage
             glyph.color = AvInk.Dim;
             kind.color = AvInk.Select;
             text.color = AvInk.Dim;
+            descRule.color = AvInk.Hairline.WithAlpha(0.55f);
             for (int i = 0; i < Facts; i++)
             {
                 keys[i].color = AvInk.Muted;
@@ -274,32 +291,32 @@ internal sealed class HangarWeaponsPage : HangarPage
         Console.HeaderBand(inspector);
 
         // The aircraft that are more than a set of pylons. Their own pickers do the work.
-        configuration = Flow.Section(AvIcon.Settings, "Configuration");
-        rolesStrip = Flow.Add(AvSegmented.Strip(Flow.Content, new[] { "Cargo", "Carrier", "Destroyer", "AWACS" }, () => Model.Groza != null ? (int)Model.Groza.Role : -1,
+        configuration = Flow.Section(AvIcon.Settings, MfdStrings.Hangar.Configuration);
+        rolesStrip = Flow.Add(AvSegmented.Strip(Flow.Content, MfdStrings.Hangar.GrozaRoleLabels, () => Model.Groza != null ? (int)Model.Groza.Role : -1,
             next => Model.Act(() => { if (Model.Groza != null) Model.Groza.SelectRole((MegaplaneRole)next, true); })));
-        kitsStrip = Flow.Add(AvSegmented.Strip(Flow.Content, new[] { "Standard", "Air to air", "Strike" }, () => (int)MegaplanePresets.CurrentFighterKit,
+        kitsStrip = Flow.Add(AvSegmented.Strip(Flow.Content, MfdStrings.Hangar.GrozaKitLabels, () => (int)MegaplanePresets.CurrentFighterKit,
             next => Model.Act(() =>
             {
                 MegaplanePresets.CurrentFighterKit = (MegaplaneFighterKit)next;
                 if (Model.Groza != null) Model.Groza.SelectRole(MegaplaneRole.Carrier, true);
             })));
-        AvTip.Set(kitsStrip.Rect, "Weapons of the fighters it carries");
+        AvTip.Set(kitsStrip.Rect, MfdStrings.Hangar.GrozaKitTip);
         podsStrip = Flow.Add(AvSegmented.Strip(Flow.Content, Array.ConvertAll(Ch56Domain.Pods, PodName),
             () => Pods != null ? Array.FindIndex(Ch56Domain.Pods, pod => pod.Kind == Pods.CurrentPod) : -1,
             next => Model.Act(() => { if (Pods != null) Pods.SelectPod(Ch56Domain.Pods[next].Kind, true); })));
         foreach (AvSegmented strip in new[] { rolesStrip, kitsStrip, podsStrip })
             foreach (AvControl option in strip.Options) option.SetLabelInsets(4f, 0f, 4f, 0f);
 
-        sides = Flow.Buttons(new AvControl.Spec("Sides", SwitchSides, AvButtonStyle.Default, AvIcon.Link));
-        cargo = Flow.Buttons(new AvControl.Spec("Load cargo", LoadCargo, AvButtonStyle.Primary, AvIcon.Truck));
+        sides = Flow.Buttons(new AvControl.Spec(MfdStrings.Hangar.Sides, SwitchSides, AvButtonStyle.Default, AvIcon.Link));
+        cargo = Flow.Buttons(new AvControl.Spec(MfdStrings.Hangar.LoadCargo, LoadCargo, AvButtonStyle.Primary, AvIcon.Truck));
         bareGrid = Flow.Add(new HangarCards(Flow.Content, 1, 44f));
         for (int i = 0; i < grids.Length; i++)
         {
             groups[i] = new List<HangarCard>();
-            titles[i] = Flow.Section(KindIcons[i], HangarStoreRules.Labels[i]);
+            titles[i] = Flow.Section(KindIcons[i], MfdStrings.Hangar.StoreCategoryLabel(i));
             grids[i] = Flow.Add(new HangarCards(Flow.Content, 1, 44f));
         }
-        missingTitle = Flow.Section(AvIcon.Lock, "Not available here");
+        missingTitle = Flow.Section(AvIcon.Lock, MfdStrings.Hangar.NotAvailableHere);
         missingGrid = Flow.Add(new HangarCards(Flow.Content, 1, 44f));
         missingTitle.SetCollapsible(true, _ => missingGrid.SetShown(missing.Count > 0 && !missingTitle.Collapsed));
     }
@@ -308,8 +325,8 @@ internal sealed class HangarWeaponsPage : HangarPage
     {
         // "3 · FARP" reads as a list number here.
         int dot = pod.StripButtonLabel.IndexOf('·');
-        string name = (dot < 0 ? pod.StripButtonLabel : pod.StripButtonLabel.Substring(dot + 1)).Trim();
-        return name.Length < 2 ? name : (name[0] + name.Substring(1).ToLowerInvariant()).Replace("Farp", "FARP").Replace("Ew ", "EW ");
+        string fallback = (dot < 0 ? pod.StripButtonLabel : pod.StripButtonLabel.Substring(dot + 1)).Trim();
+        return MfdStrings.Hangar.Ch56PodShortLabel((int)pod.Kind, fallback);
     }
 
     private static Ch56HangarPodStrip.Ch56PodStripView Pods =>
@@ -362,7 +379,7 @@ internal sealed class HangarWeaponsPage : HangarPage
         bool paired = station.symmetryWeaponSelector != null;
         sides.SetShown(paired);
         // Only while it shows: a hidden button does not move its icon beside a new word.
-        if (paired) sides.Controls[0].Label = station.forceSymmetry ? "Arm each side alone" : "Same on both sides";
+        if (paired) sides.Controls[0].Label = station.forceSymmetry ? MfdStrings.Hangar.ArmSidesSeparately : MfdStrings.Hangar.SameOnBothSides;
         cargo.SetShown(station.cargoButton != null && station.cargoButton.gameObject.activeSelf);
 
         for (int i = 0; i < station.dropdownOptions.Count; i++)
@@ -385,15 +402,15 @@ internal sealed class HangarWeaponsPage : HangarPage
     private string WhyNot(WeaponMount mount, Player player)
     {
         FactionHQ hq = Menu.airbase.CurrentHQ;
-        if (!WeaponChecker.MountAllowedHQ(mount, hq)) return "Not allowed in this mission";
-        if (!WeaponChecker.MountAllowedAirbase(mount, Menu.airbase)) return "Only from an airfield on land";
+        if (!WeaponChecker.MountAllowedHQ(mount, hq)) return MfdStrings.Hangar.StoreUnavailableMission;
+        if (!WeaponChecker.MountAllowedAirbase(mount, Menu.airbase)) return MfdStrings.Hangar.StoreUnavailableLandOnly;
         if (WeaponChecker.MountAllowedNuclear(mount, station.hardpointSet, Menu.airbase, player, hq)) return null;
-        if (!MissionManager.AllowTactical()) return "Nuclear weapons are not released yet";
+        if (!MissionManager.AllowTactical()) return MfdStrings.Hangar.StoreUnavailableNuclearUnreleased;
         MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
-        if (player.PlayerRank < mission.tacticalMinRank) return "Needs rank " + mission.tacticalMinRank;
-        if (mount.info.strategic && !MissionManager.AllowStrategic()) return "Strategic weapons are not released yet";
-        if (mount.info.strategic && player.PlayerRank < mission.strategicMinRank) return "Needs rank " + mission.strategicMinRank;
-        return "Not enough warheads at this airfield";
+        if (player.PlayerRank < mission.tacticalMinRank) return MfdStrings.Hangar.StoreUnavailableRank(Mathf.CeilToInt(mission.tacticalMinRank));
+        if (mount.info.strategic && !MissionManager.AllowStrategic()) return MfdStrings.Hangar.StoreUnavailableStrategicUnreleased;
+        if (mount.info.strategic && player.PlayerRank < mission.strategicMinRank) return MfdStrings.Hangar.StoreUnavailableRank(Mathf.CeilToInt(mission.strategicMinRank));
+        return MfdStrings.Hangar.StoreUnavailableWarheads;
     }
 
     private Row Take(WeaponMount mount, int option, bool fitted, string problem)
@@ -422,7 +439,7 @@ internal sealed class HangarWeaponsPage : HangarPage
         WeaponMount fitted = station.GetValue();
         bool blocked = !station.dropdown.interactable;
         inspector.Bind(pointed != null ? pointed.Mount : fitted, fitted, station,
-            blocked ? "Blocked by the store on another station" : pointed?.Problem);
+            blocked ? MfdStrings.Hangar.StationBlockedByOther : pointed?.Problem);
     }
 
     // The game's own cargo dialog hangs on its hidden row. Here it stands at the foot of the list.

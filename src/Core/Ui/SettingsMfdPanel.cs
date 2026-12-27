@@ -119,17 +119,17 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         c.SetEyebrow(MfdStrings.Settings.System);
 
         var mode = new ModeSwitch(c.Root, SwitchMode);
-        c.HeaderRight(mode, 208f);
+        c.HeaderRight(mode, 224f);
 
         if (server)
         {
             AvTabBar tabs = c.Tabs(
-                (AvIcon.UsersGroup, "Session"),
-                (AvIcon.AdjustmentsHorizontal, "Systems"),
-                (AvIcon.Flag, "Rules"));
-            tabs.SetTip(SSession, "Who is in the session and what the host decides for everyone.");
-            tabs.SetTip(SSystems, "Which Boscali Summer systems run for every player. Host only.");
-            tabs.SetTip(SRules, "Gameplay rules every player follows. Host only.");
+                (AvIcon.UsersGroup, MfdStrings.SettingsUi.TabSession),
+                (AvIcon.AdjustmentsHorizontal, MfdStrings.SettingsUi.TabSystems),
+                (AvIcon.Flag, MfdStrings.SettingsUi.TabRules));
+            tabs.SetTip(SSession, MfdStrings.SettingsUi.TipTabSession);
+            tabs.SetTip(SSystems, MfdStrings.SettingsUi.TipTabSystems);
+            tabs.SetTip(SRules, MfdStrings.SettingsUi.TipTabRules);
             BuildSessionPage(c.Page(SSession), SSession);
             BuildSystemsPage(c.Page(SSystems), SSystems);
             BuildServerPage(c.Page(SRules), SRules);
@@ -137,18 +137,18 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         else
         {
             AvTabBar tabs = c.Tabs(
-                (AvIcon.Typography, "Panels"),
-                (AvIcon.Map2, "Map"),
-                (AvIcon.Target, "HUD"),
-                (AvIcon.Eye, "Visuals"),
-                (AvIcon.Gauge, "Perf"),
-                (AvIcon.DeviceFloppy, "Saves"));
-            tabs.SetTip(CPanels, "Colour scheme, panel effects, hover help and sound.");
-            tabs.SetTip(CMap, "Map appearance and overlays.");
-            tabs.SetTip(CHud, "Flight display, visor, controls and key bindings.");
-            tabs.SetTip(CVisuals, "Customise individual visual effects.");
-            tabs.SetTip(CPerf, "Presets, performance and maintenance.");
-            tabs.SetTip(CSaves, "Manage single-player battle saves.");
+                (AvIcon.Typography, MfdStrings.SettingsUi.TabPanels),
+                (AvIcon.Map2, MfdStrings.SettingsUi.TabMap),
+                (AvIcon.Target, MfdStrings.SettingsUi.TabHud),
+                (AvIcon.Eye, MfdStrings.SettingsUi.TabVisuals),
+                (AvIcon.Gauge, MfdStrings.SettingsUi.TabPerf),
+                (AvIcon.DeviceFloppy, MfdStrings.SettingsUi.TabSaves));
+            tabs.SetTip(CPanels, MfdStrings.SettingsUi.TipTabPanels);
+            tabs.SetTip(CMap, MfdStrings.SettingsUi.TipTabMap);
+            tabs.SetTip(CHud, MfdStrings.SettingsUi.TipTabHud);
+            tabs.SetTip(CVisuals, MfdStrings.SettingsUi.TipTabVisuals);
+            tabs.SetTip(CPerf, MfdStrings.SettingsUi.TipTabPerf);
+            tabs.SetTip(CSaves, MfdStrings.SettingsUi.TipTabSaves);
             BuildPanelsPage(c.Page(CPanels), CPanels);
             BuildMapPage(c.Page(CMap), CMap);
             BuildHudPage(c.Page(CHud), CHud);
@@ -226,7 +226,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
         {
             if (enabled != null && !enabled()) return;
             set(v);
-            Echo(title + ": " + (get() ? "ON" : "OFF"));
+            Echo(MfdStrings.SettingsUi.EchoPair(title, get() ? MfdStrings.SettingsUi.On : MfdStrings.SettingsUi.Off));
             Changed();
         }, divider);
         if (grid != null) grid.Add(bar);
@@ -286,7 +286,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             {
                 if (enabled != null && !enabled()) return;
                 setNorm(norm);
-                Echo(title + ": " + get());
+                Echo(MfdStrings.SettingsUi.EchoPair(title, get()));
                 Changed();
                 Refresh();
             } : (Action<float>)null,
@@ -294,7 +294,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             {
                 if (enabled != null && !enabled()) return;
                 step(d);
-                Echo(title + ": " + get());
+                Echo(MfdStrings.SettingsUi.EchoPair(title, get()));
                 Changed();
                 Refresh();
             } : (Action<int>)null);
@@ -377,7 +377,7 @@ internal sealed partial class SettingsMfdPanel : MfdPage
             serverHit = AvHit.On(serverBtn);
             serverHit.Hover = h => { hoverServer = h; Restyle(); };
             serverHit.Click = e => { if (e.button == PointerEventData.InputButton.Left) pick(true); };
-            AvTip.Set(pilotBtn.rectTransform, "Personal settings are saved on this device.");
+            AvTip.Set(pilotBtn.rectTransform, MfdStrings.SettingsUi.TipThisPilot);
 
             Restyle();
         }

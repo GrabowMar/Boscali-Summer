@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using BepInEx.Configuration;
+using BoscaliSummer.Core.Ui;
 using UnityEngine;
 
 namespace BoscaliSummer.Core.Settings;
@@ -59,7 +60,7 @@ internal abstract class ClientSetting
 
     public Func<string> Gate { get; set; }
     public bool Available => Gate?.Invoke() == null && (Requires == null || Requires.Value && Requires.Available);
-    public string Reason => Gate?.Invoke() ?? (Requires == null ? Help : !Requires.Available ? Requires.Reason : "Turn on " + Requires.Label + " first.");
+    public string Reason => Gate?.Invoke() ?? (Requires == null ? Help : !Requires.Available ? Requires.Reason : MfdStrings.Shell.TurnOnFirst(Requires.Label));
     public void Reset() => Entry.BoxedValue = Entry.DefaultValue;
 }
 

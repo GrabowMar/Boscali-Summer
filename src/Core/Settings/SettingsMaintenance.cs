@@ -5,6 +5,7 @@ using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using BoscaliSummer.Core.Effects.Fx;
+using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Core.Settings;
 
@@ -57,19 +58,18 @@ internal static class SettingsMaintenance
             string owned = Path.GetFullPath(Path.Combine(root, "BoscaliSummer"));
             string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (!owned.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Cache path leaves the mod's cache root.");
+                throw new IOException(MfdStrings.Shell.CacheLeavesRoot);
             if (Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Cache root is a link; no files were removed.");
+                throw new IOException(MfdStrings.Shell.CacheRootIsLink);
             if (Directory.Exists(owned)) PurgeDirectory(owned, false, ref files, ref failures, ref firstError);
         }
         catch (Exception error) { RecordFailure(error.Message, ref failures, ref firstError); }
 
         int stacks = RenderCacheMaintenance.ClearUnusedStacks(out string renderError);
         if (renderError != null) RecordFailure(renderError, ref failures, ref firstError);
-        string fileWord = files == 1 ? " file, " : " files, ";
-        string stackWord = stacks == 1 ? " unused render stack." : " unused render stacks.";
-        string message = "Cache cleared: " + files + fileWord + stacks + stackWord;
-        if (failures > 0) message = "Cache partly cleared: " + files + fileWord + stacks + (stacks == 1 ? " render stack. " : " render stacks. ") + firstError;
+        string message = failures > 0
+            ? MfdStrings.Shell.CachePartlyCleared(files, stacks, firstError)
+            : MfdStrings.Shell.CacheCleared(files, stacks);
         return new MaintenanceResult(message, failures, clearedFiles: files, clearedStacks: stacks);
     }
 
@@ -92,11 +92,11 @@ internal static class SettingsMaintenance
 
     public static MaintenanceResult FactoryReset(ConfigFile config)
     {
-        if (config == null) return new MaintenanceResult("Settings are unavailable.", 1);
+        if (config == null) return new MaintenanceResult(MfdStrings.Shell.SettingsUnavailable, 1);
         IDictionary<ConfigDefinition, string> orphans = GameRefs.BepInExRefs.ConfigFileOrphanedEntriesRef != null
             ? GameRefs.BepInExRefs.ConfigFileOrphanedEntriesRef(config)
             : null;
-        if (orphans == null) return new MaintenanceResult("Factory reset unavailable. Config storage could not be read.", 1);
+        if (orphans == null) return new MaintenanceResult(MfdStrings.Shell.FactoryResetUnavailable, 1);
         var entries = new List<KeyValuePair<ConfigEntryBase, object>>();
         foreach (KeyValuePair<ConfigDefinition, ConfigEntryBase> pair in config)
             entries.Add(new KeyValuePair<ConfigEntryBase, object>(pair.Value, pair.Value.BoxedValue));
@@ -118,7 +118,7 @@ internal static class SettingsMaintenance
                 if (!SavedContent.Contains(key)) orphans.Remove(key);
             attemptedSave = true;
             config.Save();
-            return new MaintenanceResult("Factory settings restored. Restart the game to apply all options. Saves and saved presets kept.",
+            return new MaintenanceResult(MfdStrings.Shell.FactoryResetOk,
                 restartRequired: true, resetSettings: reset);
         }
         catch (Exception error)
@@ -130,11 +130,10 @@ internal static class SettingsMaintenance
             if (attemptedSave && hadFile)
             {
                 try { File.Copy(backup, config.ConfigFilePath, true); }
-                catch (Exception failure) { restoreError = " Config backup remains at " + backup + ": " + failure.Message; }
+                catch (Exception failure) { restoreError = MfdStrings.Shell.FactoryResetBackupNote(backup, failure.Message); }
             }
             bool restart = reset > 0;
-            return new MaintenanceResult("Factory reset failed; previous setting values restored. " + error.Message + restoreError +
-                (restart ? " Restart the game before continuing. Live setting callbacks may have run." : ""),
+            return new MaintenanceResult(MfdStrings.Shell.FactoryResetFailed(error.Message, restoreError, restart),
                 1, restartRequired: restart);
         }
         finally { config.SaveOnConfigSet = saveOnSet; }
@@ -146,13 +145,13 @@ internal static class SettingsMaintenance
         try
         {
             if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("A cache link was skipped.");
+                throw new IOException(MfdStrings.Shell.CacheLinkSkipped);
             foreach (string path in Directory.GetFileSystemEntries(directory))
             {
                 try
                 {
                     FileAttributes attributes = File.GetAttributes(path);
-                    if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("A cache link was skipped.");
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException(MfdStrings.Shell.CacheLinkSkipped);
                     if ((attributes & FileAttributes.Directory) != 0)
                         complete &= PurgeDirectory(path, true, ref files, ref failures, ref firstError);
                     else { File.Delete(path); files++; }

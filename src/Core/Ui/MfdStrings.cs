@@ -62,9 +62,15 @@ internal static partial class MfdStrings
 
     internal static class Console
     {
+        public const string ArmedClickMap = "ARMED · CLICK MAP";
+        public const string More = "MORE\u2026";
         public const string Next = "NEXT";
         public const string None = "NONE";
+        public const string Off = "OFF";
+        public const string On = "ON";
         public const string Prev = "PREV";
+        public const string ZeroOfZero = "0 OF 0";
+        public static string PageOf(int page, int pages) => "PAGE " + page + " OF " + pages;
     }
 
     internal static class Display

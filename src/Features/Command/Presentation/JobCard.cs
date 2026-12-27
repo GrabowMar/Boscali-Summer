@@ -92,8 +92,8 @@ internal sealed class JobCard : AvPart
         locate.SingleLine();
         act.SingleLine();
         release.SingleLine();
-        AvTip.Set(locate.Rect, "Center the map on this job.");
-        AvTip.Set(release.Rect, "Give up this assignment.");
+        AvTip.Set(locate.Rect, MfdStrings.CommandOverlay.LocateJobTip);
+        AvTip.Set(release.Rect, MfdStrings.CommandOverlay.ReleaseJobTip);
 
         next = Label(Rect, "Next action", AvTextRole.Head);
         detail = Label(Rect, "Order detail", AvTextRole.ProseSmall);
@@ -129,7 +129,7 @@ internal sealed class JobCard : AvPart
         }
         AvTip.Set(headHit.rectTransform, !Expandable ? null :
             Expanded ? MfdStrings.Mission.CloseBrief : MfdStrings.Mission.OpenBrief);
-        layoutChanged |= AvText.Set(kindTag, missionKind);
+        layoutChanged |= AvText.Set(kindTag, MfdStrings.CommandOverlay.JobKindCaption(missionKind));
         string headline = Clean(job.Title);
         string where = string.IsNullOrWhiteSpace(job.Detail) ? "" : Clean(job.Detail);
         if (where.Length > 0)
@@ -202,8 +202,8 @@ internal sealed class JobCard : AvPart
             for (int i = 0; i < count; i++)
             {
                 ObjectivePhase p = task.Phases[i];
-                string tag = p.Status == ObjectivePhaseStatus.Done ? "DONE"
-                    : p.Status == ObjectivePhaseStatus.Current ? "NOW" : "NEXT";
+                string tag = p.Status == ObjectivePhaseStatus.Done ? MfdStrings.CommandOverlay.StepDone
+                    : p.Status == ObjectivePhaseStatus.Current ? MfdStrings.CommandOverlay.StepNow : MfdStrings.CommandOverlay.StepNext;
                 AvState st = p.Status == ObjectivePhaseStatus.Done ? AvState.Ready
                     : p.Status == ObjectivePhaseStatus.Current ? AvState.Caution : AvState.Inert;
                 string body = Clean(p.Title);
@@ -504,16 +504,16 @@ internal sealed class JobCard : AvPart
         int current = task?.CurrentPhase ?? -1;
         string condition = current >= 0 ? Clean(task.Phases[current].Condition) : Clean(entry.Description);
         if (!string.IsNullOrWhiteSpace(condition)) sb.Append(condition);
-        if (fresh && !string.IsNullOrWhiteSpace(task?.Blocker)) sb.Append("\nHOLD · ").Append(Clean(task.Blocker));
+        if (fresh && !string.IsNullOrWhiteSpace(task?.Blocker)) sb.Append(MfdStrings.CommandOverlay.JobHoldLine(Clean(task.Blocker)));
         if (task != null && task.Phases.Length > 1)
             for (int i = 0; i < task.Phases.Length; i++)
             {
                 ObjectivePhase p = task.Phases[i];
-                string mark = p.Status == ObjectivePhaseStatus.Done ? "DONE" : p.Status == ObjectivePhaseStatus.Current ? "NOW" : "NEXT";
+                string mark = p.Status == ObjectivePhaseStatus.Done ? MfdStrings.CommandOverlay.StepDone : p.Status == ObjectivePhaseStatus.Current ? MfdStrings.CommandOverlay.StepNow : MfdStrings.CommandOverlay.StepNext;
                 sb.Append(i == 0 ? "\n\n" : "\n").Append(i + 1).Append("  ").Append(Clean(p.Title)).Append("  ·  ").Append(mark);
             }
-        if (!string.IsNullOrWhiteSpace(task?.Effect)) sb.Append("\n\nPAYS OFF · ").Append(Clean(task.Effect));
-        sb.Append("\nLEAD · ").Append(string.IsNullOrWhiteSpace(entry.AcceptedBy) ? entry.IsOffered ? "UNASSIGNED" : "NOT REPORTED" : Clean(entry.AcceptedBy));
+        if (!string.IsNullOrWhiteSpace(task?.Effect)) sb.Append(MfdStrings.CommandOverlay.JobPaysOffLine(Clean(task.Effect)));
+        sb.Append(MfdStrings.CommandOverlay.JobLeadLine(string.IsNullOrWhiteSpace(entry.AcceptedBy) ? entry.IsOffered ? MfdStrings.CommandOverlay.Unassigned : MfdStrings.CommandOverlay.NotReported : Clean(entry.AcceptedBy)));
         return sb.ToString();
     }
 

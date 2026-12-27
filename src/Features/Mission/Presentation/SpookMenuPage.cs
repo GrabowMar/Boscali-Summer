@@ -239,7 +239,7 @@ internal static class SpookMenuPage
 
             ResetButton = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.Extras.ResetRecord, onReset, AvButtonStyle.Quiet));
             ResetButton.SingleLine();
-            AvTip.Set(ResetButton.Rect, "Clear the defeat record for all five encounters.");
+            AvTip.Set(ResetButton.Rect, MfdStrings.Overlays.ResetDefeatRecordTip);
             Restyle();
         }
 

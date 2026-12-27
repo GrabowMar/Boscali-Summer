@@ -151,7 +151,7 @@ internal static class FactionEconomyUi
 
     internal sealed class MacroSparklineDeck : AvPart
     {
-        private const float TileH = 66f, Gap = 6f, PadX = 10f, PadY = 6f;
+        private const float TileH = 72f, Gap = 6f, PadX = 10f, PadY = 7f;
 
         private sealed class Tile
         {
@@ -168,7 +168,7 @@ internal static class FactionEconomyUi
         public MacroSparklineDeck(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "EconomyMacroDeck");
-            string[] names = { "GDP", "TREASURY", "FACTORIES", "MANPOWER POOL" };
+            string[] names = { MfdStrings.CommandOverlay.Gdp, MfdStrings.CommandOverlay.Treasury, MfdStrings.CommandOverlay.Factories, MfdStrings.CommandOverlay.ManpowerPool };
             for (int i = 0; i < 4; i++)
             {
                 var t = new Tile();
@@ -197,11 +197,11 @@ internal static class FactionEconomyUi
             float funds = hq != null ? hq.factionFunds : econ.Funds;
             if (!hasWar)
             {
-                SetTile(0, "—", "OFFLINE", AvState.Inert, AvState.Inert, null, "War Spine inactive.");
-                SetTile(1, hq != null ? UnitConverter.ValueReading(funds) : "—", "TREASURY", hq != null && funds < 0f ? AvState.Caution : AvState.Ready, AvState.Inert, null,
-                    hq != null ? "Faction treasury: " + UnitConverter.ValueReading(funds) : "No faction data.");
-                SetTile(2, "—", "OFFLINE", AvState.Inert, AvState.Inert, null, "War Spine inactive.");
-                SetTile(3, "—", "OFFLINE", AvState.Inert, AvState.Inert, null, "War Spine inactive.");
+                SetTile(0, "—", MfdStrings.CommandOverlay.Offline, AvState.Inert, AvState.Inert, null, MfdStrings.CommandOverlay.WarSpineInactive);
+                SetTile(1, hq != null ? UnitConverter.ValueReading(funds) : "—", MfdStrings.CommandOverlay.Treasury, hq != null && funds < 0f ? AvState.Caution : AvState.Ready, AvState.Inert, null,
+                    hq != null ? MfdStrings.CommandOverlay.FactionTreasuryTip(UnitConverter.ValueReading(funds)) : MfdStrings.CommandOverlay.NoFactionData);
+                SetTile(2, "—", MfdStrings.CommandOverlay.Offline, AvState.Inert, AvState.Inert, null, MfdStrings.CommandOverlay.WarSpineInactive);
+                SetTile(3, "—", MfdStrings.CommandOverlay.Offline, AvState.Inert, AvState.Inert, null, MfdStrings.CommandOverlay.WarSpineInactive);
                 return;
             }
 
@@ -210,7 +210,7 @@ internal static class FactionEconomyUi
             string gdpDelta = (econ.GdpGrowthPctPerMin >= 0f ? "+" : "") + econ.GdpGrowthPctPerMin.ToString("0.0", CultureInfo.InvariantCulture) + "%/m";
             AvState gdpDeltaSt = econ.GdpGrowthPctPerMin > 0.05f ? AvState.Ready : econ.GdpGrowthPctPerMin < -0.05f ? AvState.Danger : AvState.Inert;
             SetTile(0, gdpText, gdpDelta, AvState.Info, gdpDeltaSt, econ.GdpHistory,
-                $"Gross Domestic Product: {gdpText}\nGrowth rate: {gdpDelta}\nDrives passive treasury income and war mobilization.");
+                MfdStrings.CommandOverlay.GdpTip(gdpText, gdpDelta));
 
             // 1: Treasury & Cashflow
             float net = econ.NetCashflowPerMin;
@@ -218,24 +218,24 @@ internal static class FactionEconomyUi
             AvState fundsSt = funds < 0f ? AvState.Caution : AvState.Ready;
             AvState netSt = net > 0.5f ? AvState.Ready : net < -0.5f ? AvState.Danger : AvState.Inert;
             SetTile(1, UnitConverter.ValueReading(funds), netText, fundsSt, netSt, econ.FundsHistory,
-                $"Treasury: {UnitConverter.ValueReading(funds)}\nIncome: +{UnitConverter.ValueReading(econ.IncomePerMin)}/m");
+                MfdStrings.CommandOverlay.TreasuryTip(UnitConverter.ValueReading(funds), UnitConverter.ValueReading(econ.IncomePerMin)));
 
             // 2: Industrial Output
             float cap = econ.IntactFactories + econ.SyntheticFactories;
             string capText = cap.ToString("0.#", CultureInfo.InvariantCulture);
             string effPct = Mathf.RoundToInt(econ.IndustrialEfficiencyPct).ToString(CultureInfo.InvariantCulture) + "%";
-            string effText = "AT " + effPct;
+            string effText = MfdStrings.CommandOverlay.EfficiencyBadge(effPct);
             AvState effSt = econ.IndustrialEfficiencyPct >= 85f ? AvState.Ready
                 : econ.IndustrialEfficiencyPct >= 55f ? AvState.Caution : AvState.Danger;
             SetTile(2, capText, effText, effSt, effSt, econ.IndustryHistory,
-                $"Intact factories: {econ.IntactFactories} / {econ.TotalFactories}\nDamaged: {econ.DamagedFactories}\nSynthetic capacity: +{econ.SyntheticFactories:0.0}\nEfficiency: {effPct}");
+                MfdStrings.CommandOverlay.FactoriesTip(econ.IntactFactories, econ.TotalFactories, econ.DamagedFactories, econ.SyntheticFactories, effPct));
 
             // 3: Manpower Pool
             string mpText = AvNum.Compact(econ.ManpowerReserve);
             string mpDelta = "+" + Mathf.RoundToInt(econ.ManpowerReplenishPerMin).ToString(CultureInfo.InvariantCulture) + "/m";
             AvState mpSt = econ.ManpowerReserve > 0 ? AvState.Ready : AvState.Caution;
             SetTile(3, mpText, mpDelta, mpSt, econ.ManpowerReplenishPerMin > 0f ? AvState.Info : AvState.Inert, econ.ManpowerHistory,
-                $"Reserve pool: {AvNum.Thousands(econ.ManpowerReserve)}\nFielded: {AvNum.Thousands(econ.ManpowerFielded)}\nMobilized total: {AvNum.Thousands(econ.ManpowerTotal)}\nKIA casualties: {AvNum.Thousands(econ.ManpowerCasualties)}\nReplenishment: {mpDelta}");
+                MfdStrings.CommandOverlay.ManpowerTip(AvNum.Thousands(econ.ManpowerReserve), AvNum.Thousands(econ.ManpowerFielded), AvNum.Thousands(econ.ManpowerTotal), AvNum.Thousands(econ.ManpowerCasualties), mpDelta));
         }
 
         private void SetTile(int index, string value, string delta, AvState state, AvState deltaState, float[] samples, string tip)
@@ -270,10 +270,10 @@ internal static class FactionEconomyUi
                 AvLay.Place(t.Title.rectTransform, ix, y + PadY, Mathf.Max(20f, iw - deltaW - 4f), 16f);
                 AvLay.Place(t.Delta.rectTransform, ix + iw - deltaW, y + PadY, deltaW, 16f);
                 float valW = Mathf.Min(iw * 0.56f, 118f);
-                AvLay.Place(t.Value.rectTransform, ix, y + PadY + 18f, valW, 34f);
-                float sparkX = ix + valW + 6f;
+                AvLay.Place(t.Value.rectTransform, ix, y + PadY + 21f, valW, 34f);
+                float sparkX = ix + valW + 8f;
                 float sparkW = Mathf.Max(24f, ix + iw - sparkX);
-                AvLay.Place((RectTransform)t.Spark.transform, sparkX, y + PadY + 20f, sparkW, TileH - PadY - 26f);
+                AvLay.Place((RectTransform)t.Spark.transform, sparkX, y + PadY + 24f, sparkW, TileH - PadY - 31f);
             }
         }
 
@@ -336,31 +336,31 @@ internal static class FactionEconomyUi
             RectTransform c = scroll.Content;
             c.anchorMin = c.anchorMax = c.pivot = new Vector2(0f, 1f);
 
-            MakeSectionHeader(c, 0, AvIcon.BuildingFactory, "INDUSTRIAL BASE");
+            MakeSectionHeader(c, 0, AvIcon.BuildingFactory, MfdStrings.CommandOverlay.IndustrialBase);
             string[] indLabels =
             {
-                "Intact factories",
-                "Damaged factories",
-                "Synthetic capacity",
-                "Total effective capacity",
-                "Industrial efficiency",
-                "Economy reinvestment",
+                MfdStrings.CommandOverlay.IndIntact,
+                MfdStrings.CommandOverlay.IndDamaged,
+                MfdStrings.CommandOverlay.IndSynthetic,
+                MfdStrings.CommandOverlay.IndTotalCap,
+                MfdStrings.CommandOverlay.IndEfficiency,
+                MfdStrings.CommandOverlay.IndReinvestment,
             };
             for (int i = 0; i < industryRows.Length; i++) industryRows[i] = MakeKv(c, indLabels[i]);
 
-            MakeSectionHeader(c, 1, AvIcon.UsersGroup, "MANPOWER & FORCE LEDGER");
+            MakeSectionHeader(c, 1, AvIcon.UsersGroup, MfdStrings.CommandOverlay.ManpowerLedger);
             string[] mpLabels =
             {
-                "Mobilized total",
-                "Fielded forces",
-                "Reserve pool",
-                "KIA casualties",
-                "Replacement rate",
+                MfdStrings.CommandOverlay.MpMobilized,
+                MfdStrings.CommandOverlay.MpFielded,
+                MfdStrings.CommandOverlay.MpReserve,
+                MfdStrings.CommandOverlay.MpCasualties,
+                MfdStrings.CommandOverlay.MpReplacement,
             };
             for (int i = 0; i < manpowerRows.Length; i++) manpowerRows[i] = MakeKv(c, mpLabels[i]);
 
-            MakeSectionHeader(c, 2, AvIcon.Database, "STRATEGIC RESOURCES");
-            string[] cols = { "RESOURCE", "SUP / DEM", "FLOW", "EFF" };
+            MakeSectionHeader(c, 2, AvIcon.Database, MfdStrings.CommandOverlay.StrategicResources);
+            string[] cols = { MfdStrings.CommandOverlay.ColResource, MfdStrings.CommandOverlay.ColSupDem, MfdStrings.CommandOverlay.ColFlow, MfdStrings.CommandOverlay.ColEff };
             for (int i = 0; i < 4; i++)
             {
                 resHeaders[i] = AvText.Make(c, "RH" + i, AvTextRole.Label, cols[i],
@@ -427,7 +427,7 @@ internal static class FactionEconomyUi
                     rr.Ratio = 0f;
                     rr.Bottleneck = false;
                     rr.Bar.Value = 0f;
-                    AvTip.Set(rr.Rect, "War Spine inactive.");
+                    AvTip.Set(rr.Rect, MfdStrings.CommandOverlay.WarSpineInactive);
                 }
                 Restyle();
                 return;
@@ -437,16 +437,16 @@ internal static class FactionEconomyUi
                 econ.IntactFactories > 0 ? AvState.Ready : AvState.Caution);
             SetKv(industryRows[1], econ.DamagedFactories.ToString(CultureInfo.InvariantCulture),
                 econ.DamagedFactories > 0 ? AvState.Caution : AvState.Inert);
-            SetKv(industryRows[2], "+" + econ.SyntheticFactories.ToString("0.0", CultureInfo.InvariantCulture) + " factories",
+            SetKv(industryRows[2], "+" + MfdStrings.CommandOverlay.FactoriesAmount(econ.SyntheticFactories.ToString("0.0", CultureInfo.InvariantCulture)),
                 econ.SyntheticFactories > 0.05f ? AvState.Info : AvState.Inert);
             float totalCap = econ.IntactFactories + econ.SyntheticFactories;
-            SetKv(industryRows[3], totalCap.ToString("0.0", CultureInfo.InvariantCulture) + " factories",
+            SetKv(industryRows[3], MfdStrings.CommandOverlay.FactoriesAmount(totalCap.ToString("0.0", CultureInfo.InvariantCulture)),
                 totalCap > 0f ? AvState.Ready : AvState.Caution);
             SetKv(industryRows[4], Mathf.RoundToInt(econ.IndustrialEfficiencyPct).ToString(CultureInfo.InvariantCulture) + "%",
                 econ.IndustrialEfficiencyPct >= 85f ? AvState.Ready : econ.IndustrialEfficiencyPct >= 55f ? AvState.Caution : AvState.Danger);
             float econGrowth = catProd.Enabled ? catProd.EconomyGrowthPerMin : econ.GdpGrowthPctPerMin;
-            string reinvest = (econGrowth >= 0f ? "+" : "") + econGrowth.ToString("0.00", CultureInfo.InvariantCulture) + " factories per min" +
-                (catProd.ResourceBoostPct > 0.5f ? $" · +{catProd.ResourceBoostPct:0}% resources" : "");
+            string reinvest = (econGrowth >= 0f ? "+" : "") + MfdStrings.CommandOverlay.FactoriesPerMin(econGrowth.ToString("0.00", CultureInfo.InvariantCulture)) +
+                (catProd.ResourceBoostPct > 0.5f ? MfdStrings.CommandOverlay.ResourceBoostSuffix(catProd.ResourceBoostPct) : "");
             SetKv(industryRows[5], reinvest, econGrowth > 0.01f ? AvState.Ready : AvState.Info);
 
             SetKv(manpowerRows[0], AvNum.Thousands(econ.ManpowerTotal), AvState.Info);
@@ -470,7 +470,7 @@ internal static class FactionEconomyUi
                 AvText.Set(rr.Eff, Mathf.RoundToInt(effPct).ToString(CultureInfo.InvariantCulture) + "%");
                 rr.Bar.Value = rr.Ratio;
                 string label = WarResources.Label(rr.Kind);
-                AvTip.Set(rr.Rect, $"{label}\nBase supply: {bal.BaseSupply}\nSynthetic bonus: +{bal.SyntheticBonus}\nTotal supply: {sup}\nDemand: {dem}\nEfficiency: {effPct:0}%");
+                AvTip.Set(rr.Rect, MfdStrings.CommandOverlay.ResourceTip(label, bal.BaseSupply, bal.SyntheticBonus, sup, dem, effPct));
             }
             Restyle();
         }
@@ -630,20 +630,20 @@ internal static class FactionEconomyUi
             AvLay.Fill(frame.rectTransform);
             topRule = AvLay.Solid(Rect, "TopRule", Color.clear);
 
-            allocTitle = AvText.Make(Rect, "AllocTitle", AvTextRole.Label, "DONATE", TextAlignmentOptions.MidlineLeft);
+            allocTitle = AvText.Make(Rect, "AllocTitle", AvTextRole.Label, MfdStrings.CommandOverlay.Donate, TextAlignmentOptions.MidlineLeft);
             allocValue = AvText.Make(Rect, "Alloc", AvTextRole.DataSmall, "$0", TextAlignmentOptions.MidlineLeft);
             cooldownNote = AvText.Make(Rect, "Cooldown", AvTextRole.ProseSmall, "", TextAlignmentOptions.MidlineLeft);
             AvText.Fit(allocTitle, false);
             AvText.Fit(allocValue, false);
             AvText.Fit(cooldownNote, false);
-            AvTip.Set(allocValue.rectTransform, "Your personal allocation available to donate to the faction treasury.");
+            AvTip.Set(allocValue.rectTransform, MfdStrings.CommandOverlay.DonateAllocTip);
 
-            donate25 = AvControl.Make(Rect, new AvControl.Spec("25%", () => onDonateShare?.Invoke(25), AvButtonStyle.Default));
-            donateAll = AvControl.Make(Rect, new AvControl.Spec("ALL", () => onDonateShare?.Invoke(100), AvButtonStyle.Default));
+            donate25 = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.CommandOverlay.Donate25, () => onDonateShare?.Invoke(25), AvButtonStyle.Default));
+            donateAll = AvControl.Make(Rect, new AvControl.Spec(MfdStrings.CommandOverlay.DonateAll, () => onDonateShare?.Invoke(100), AvButtonStyle.Default));
             donate25.SingleLine();
             donateAll.SingleLine();
-            AvTip.Set(donate25.Rect, "Donate 25% of your personal allocation to the faction treasury.");
-            AvTip.Set(donateAll.Rect, "Donate 100% of your personal allocation to the faction treasury.");
+            AvTip.Set(donate25.Rect, MfdStrings.CommandOverlay.Donate25Tip);
+            AvTip.Set(donateAll.Rect, MfdStrings.CommandOverlay.DonateAllTip);
 
             statusNote = new AvNote(Rect, AvTextRole.ProseSmall) { MinHeight = 20f };
             statusNote.SetShown(false);
@@ -657,8 +657,8 @@ internal static class FactionEconomyUi
                 SetControlsShown(false);
                 statusNote.SetShown(true);
                 statusNote.Set(!ownFaction
-                    ? "Treasury donations are locked."
-                    : "Join this faction to donate personal allocation.", AvState.Inert);
+                    ? MfdStrings.CommandOverlay.DonationsLocked
+                    : MfdStrings.CommandOverlay.JoinFactionToDonate, AvState.Inert);
                 return;
             }
 
@@ -676,17 +676,17 @@ internal static class FactionEconomyUi
             donate25.Interactable = canDonate;
             donateAll.Interactable = canDonate;
 
-            string hint = !hasFunds ? "No allocation"
-                : pending ? "Checking cooldown…"
-                : cooling ? "Next in " + cooldownSec.ToString(CultureInfo.InvariantCulture) + "s"
-                : "To faction treasury";
+            string hint = !hasFunds ? MfdStrings.CommandOverlay.NoAllocation
+                : pending ? MfdStrings.CommandOverlay.CheckingCooldown
+                : cooling ? MfdStrings.CommandOverlay.NextDonationIn(cooldownSec)
+                : MfdStrings.CommandOverlay.ToFactionTreasury;
             AvText.Set(cooldownNote, hint);
 
-            string tip25 = canDonate ? "Donate 25% of your personal allocation to the faction treasury."
-                : !hasFunds ? "You have no personal allocation to donate."
-                : cooling ? "One donation per minute. Available again in " + cooldownSec.ToString(CultureInfo.InvariantCulture) + "s."
-                : "Checking donation cooldown with host.";
-            string tipAll = canDonate ? "Donate 100% of your personal allocation to the faction treasury." : tip25;
+            string tip25 = canDonate ? MfdStrings.CommandOverlay.Donate25Tip
+                : !hasFunds ? MfdStrings.CommandOverlay.NoAllocToDonate
+                : cooling ? MfdStrings.CommandOverlay.DonationCooldownTip(cooldownSec)
+                : MfdStrings.CommandOverlay.CheckingCooldownTip;
+            string tipAll = canDonate ? MfdStrings.CommandOverlay.DonateAllTip : tip25;
             AvTip.Set(donate25.Rect, tip25);
             AvTip.Set(donateAll.Rect, tipAll);
         }

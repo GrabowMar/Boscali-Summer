@@ -10,6 +10,8 @@ public static class MapPicker
     public const string WingPoint = "wingcommand.point";
     public const string Support = "boscali.support";
 
+    public static Func<string> DefaultPromptResolver { get; set; }
+
     private static readonly object Sync = new();
     private static string currentOwner;
     private static int currentGesture;
@@ -49,7 +51,8 @@ public static class MapPicker
     {
         if (string.IsNullOrEmpty(owner)) return false;
         if (gesture != GestureLeft && gesture != GestureRight) return false;
-        if (string.IsNullOrEmpty(prompt)) prompt = "ARMED · CLICK MAP";
+        if (string.IsNullOrEmpty(prompt))
+            prompt = DefaultPromptResolver != null ? DefaultPromptResolver() : "ARMED · CLICK MAP";
 
         lock (Sync)
         {

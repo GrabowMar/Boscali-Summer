@@ -17,7 +17,7 @@ internal sealed partial class SqdMfdPanel
 {
     private const float StudioEmblemHeight = 136f, StudioKneeboardHeight = 96f;
     private const int ProofCount = 4;
-    private const string SkillIdleTitle = MfdStrings.Squadron.NoGradeSelected, SkillHint = "Each pick is permanent.";
+    private const string SkillIdleTitle = MfdStrings.Squadron.NoGradeSelected, SkillHint = MfdStrings.Squadron.SkillHint;
 
     private static readonly string[] LayerLabels = { MfdStrings.Squadron.Shape, MfdStrings.Squadron.Split, MfdStrings.Squadron.Mark, MfdStrings.Squadron.Trim, MfdStrings.Squadron.Field, MfdStrings.Squadron.Second, MfdStrings.Squadron.Ink, MfdStrings.Squadron.Number };
     private static readonly string[] PaintNames = { MfdStrings.Squadron.Off, MfdStrings.Squadron.Colour, MfdStrings.Squadron.LowVis };
@@ -95,7 +95,7 @@ internal sealed partial class SqdMfdPanel
 
         p.Section(AvIcon.Sticker, MfdStrings.Squadron.ProofSheet);
         studioProofs = p.Add(new SqdProofStrip(p.Content, ProofCount, AdoptProof,
-            "Swap this design with your current insignia. Select it again to undo."));
+            MfdStrings.Squadron.ProofSwapTip));
         int seed = NextSeed();
         for (int i = 0; i < ProofCount; i++)
         {
@@ -335,7 +335,7 @@ internal sealed partial class SqdMfdPanel
         bool canConfirm = hasSelection && !requestPending && !selected.Unlocked && selected.Affordable;
         if (skillConfirmButton != null) { skillConfirmButton.Interactable = canConfirm; skillConfirmButton.Latched = canConfirm; }
         AvTip.Set(skillConfirmButton.Rect, requestPending ? MfdStrings.Squadron.WaitingForTheHost
-            : canConfirm ? "Spend one pick permanently." : hasSelection ? BlockReason(selected) : "Select an open grade first.");
+            : canConfirm ? MfdStrings.Squadron.ConfirmSpendTip : hasSelection ? BlockReason(selected) : MfdStrings.Squadron.SelectOpenGradeTip);
         if (requestPending)
         {
             skillDetailCard?.SetHighlight(Color.clear, AvTheme.RailCaution);
@@ -353,7 +353,7 @@ internal sealed partial class SqdMfdPanel
                 skillDetailCard?.SetHighlight(Color.clear, ready);
                 skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
                 skillStripTitle.Color = ready;
-                skillStripEffect.Set("HELD · " + grade);
+                skillStripEffect.Set(MfdStrings.Squadron.HeldGrade(grade));
                 skillStripEffect.Color = SqdTone.Text(AvState.Ready);
             }
             else if (!selected.Affordable)
@@ -361,7 +361,7 @@ internal sealed partial class SqdMfdPanel
                 skillDetailCard?.SetHighlight(Color.clear, AvInk.Frame);
                 skillStripTitle.Set(MfdStrings.Squadron.G(definition.Lane, AvNum.Thousands(definition.Grade), selected.Name.ToUpperInvariant()));
                 skillStripTitle.Color = AvInk.Ink;
-                skillStripEffect.Set("LOCKED · " + BlockReason(selected));
+                skillStripEffect.Set(MfdStrings.Squadron.LockedReason(BlockReason(selected)));
                 skillStripEffect.Color = AvTheme.RailCaution;
             }
             else
@@ -381,7 +381,7 @@ internal sealed partial class SqdMfdPanel
             int free = progression.AvailablePoints;
             skillStripTitle.Set(skillIdleTitle); skillStripTitle.Color = AvTheme.TextPrimary;
             skillStripEffect.Set(progression.BypassRequirements ? MfdStrings.Squadron.DebugBypassEveryGradeOpen
-                : free > 0 ? AvNum.Thousands(free) + (free == 1 ? " PICK IN HAND" : " PICKS IN HAND") : MfdStrings.Squadron.NoPickInHand);
+                : free > 0 ? MfdStrings.Squadron.PicksInHand(AvNum.Thousands(free), free == 1) : MfdStrings.Squadron.NoPickInHand);
             skillStripEffect.Color = free > 0 || progression.BypassRequirements ? SqdTone.Text(AvState.Ready) : AvTheme.Disabled;
             skillStripDetail.Set(skillIdleDetail);
         }
@@ -394,7 +394,7 @@ internal sealed partial class SqdMfdPanel
         SkillNodeState state = perk.Unlocked ? SkillNodeState.Held
             : armed ? SkillNodeState.Selected : perk.Affordable ? SkillNodeState.Open : SkillNodeState.Locked;
         AuthorizationDef definition = AuthorizationOf(perk);
-        string help = perk.Unlocked ? perk.Name + ". Held. " + perk.Description
+        string help = perk.Unlocked ? MfdStrings.Squadron.HeldDetail(perk.Name, perk.Description)
             : perk.Affordable || armed ? perk.Name + ". " + perk.Description : perk.Name + ". " + BlockReason(perk);
         row.Node.Paint(CellName(perk), state, help);
         row.Node.SetEffect(SkillStatTag(definition));
@@ -406,11 +406,11 @@ internal sealed partial class SqdMfdPanel
         int pct = Mathf.RoundToInt(d.Effect.Amount * 100f);
         switch (d.Effect.Kind)
         {
-            case AuthEffectKind.Cost: return "-" + AvNum.Thousands(pct) + "% OP";
-            case AuthEffectKind.Cooldown: return "-" + AvNum.Thousands(pct) + "% CD";
-            case AuthEffectKind.Duration: return "+" + AvNum.Thousands(pct) + "% DUR";
-            case AuthEffectKind.Range: return "+" + AvNum.Thousands(pct) + "% RNG";
-            case AuthEffectKind.Slot: return "+" + AvNum.Thousands((int)d.Effect.Amount) + " SLOT";
+            case AuthEffectKind.Cost: return MfdStrings.Squadron.StatCost(AvNum.Thousands(pct));
+            case AuthEffectKind.Cooldown: return MfdStrings.Squadron.StatCooldown(AvNum.Thousands(pct));
+            case AuthEffectKind.Duration: return MfdStrings.Squadron.StatDuration(AvNum.Thousands(pct));
+            case AuthEffectKind.Range: return MfdStrings.Squadron.StatRange(AvNum.Thousands(pct));
+            case AuthEffectKind.Slot: return MfdStrings.Squadron.StatSlot(AvNum.Thousands((int)d.Effect.Amount));
             default: return d.Tag;
         }
     }
@@ -420,7 +420,7 @@ internal sealed partial class SqdMfdPanel
         int taken = 0;
         for (int n = 0; n < lane.Ids.Count; n++) if (IsUnlocked(perks, lane.Ids[n])) taken++;
         bool full = taken >= lane.Ids.Count;
-        lane.Paint(taken, lane.Ids.Count, full ? "MAXED" : "OPEN", full ? AvState.Ready : AvState.Info);
+        lane.Paint(taken, lane.Ids.Count, full ? MfdStrings.Squadron.Maxed : MfdStrings.Squadron.Open, full ? AvState.Ready : AvState.Info);
     }
 
     internal enum SkillNodeState : byte { Locked, Open, Held, Selected }
@@ -451,7 +451,7 @@ internal sealed partial class SqdMfdPanel
 
         public void Paint(int taken, int total, string word, AvState next)
         {
-            AvBind.Text(count, AvNum.Thousands(taken) + "/" + AvNum.Thousands(total));
+            AvBind.Text(count, MfdStrings.Squadron.RatioCompact(AvNum.Thousands(taken), AvNum.Thousands(total)));
             AvBind.Text(status, word); state = next; fraction = total <= 0 ? 0f : taken / (float)total; Restyle();
         }
 
@@ -590,7 +590,7 @@ internal sealed partial class SqdMfdPanel
             for (int i = 0; i < lanes.Count; i++) grades = Math.Max(grades, lanes[i].Nodes.Count);
             Rect = AvLay.Child(parent, "SkillBoard");
             AvIcon[] icons = { AvIcon.CircleCheck, AvIcon.Circle, AvIcon.Target, AvIcon.Lock };
-            string[] words = { "HELD", "OPEN", "SELECTED", "LOCKED" };
+            string[] words = { MfdStrings.Squadron.Held, MfdStrings.Squadron.Open, MfdStrings.Squadron.Selected, MfdStrings.Squadron.Locked };
             for (int i = 0; i < words.Length; i++)
             {
                 legendIcons[i] = AvIcons.Make(Rect, icons[i], AvGridTokens.IconInline, Color.white);

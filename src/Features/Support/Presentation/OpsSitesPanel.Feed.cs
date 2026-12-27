@@ -36,14 +36,14 @@ internal sealed partial class OpsSitesPanel
     private void ComposeFeed(AvFlow page)
     {
         feedHeader = page.Add(new OpsBadgeRow(page.Content, leadingIcon: AvIcon.Camera, showBottomRule: false));
-        moveSatButton = feedHeader.AddTrailing(new AvControl.Spec("MOVE SAT", OnMoveSatButton, AvButtonStyle.Default, AvIcon.CurrentLocation));
-        linkButton = feedHeader.AddTrailing(new AvControl.Spec("LINK OPTICS", ToggleFeed, AvButtonStyle.Primary, AvIcon.Link));
+        moveSatButton = feedHeader.AddTrailing(new AvControl.Spec(MfdStrings.OpsPanel.MoveSat, OnMoveSatButton, AvButtonStyle.Default, AvIcon.CurrentLocation));
+        linkButton = feedHeader.AddTrailing(new AvControl.Spec(MfdStrings.OpsPanel.LinkOptics, ToggleFeed, AvButtonStyle.Primary, AvIcon.Link));
         feed = page.Add(new SatelliteFeed(page.Content, OnFeedLeftClick, OnFeedRightClick));
         feedControls = page.Buttons(
-            new AvControl.Spec("EO DAY", CycleFeedLook, icon: AvIcon.Eye),
+            new AvControl.Spec(MfdStrings.OpsPanel.EoDay, CycleFeedLook, icon: AvIcon.Eye),
             new AvControl.Spec("1x", CycleFeedZoom, icon: AvIcon.Focus2),
-            new AvControl.Spec("NADIR", OnFeedCenterOrCycle, icon: AvIcon.Crosshair),
-            new AvControl.Spec("EXPAND", ToggleFeedExpand, icon: AvIcon.Maximize));
+            new AvControl.Spec(MfdStrings.OpsPanel.Nadir, OnFeedCenterOrCycle, icon: AvIcon.Crosshair),
+            new AvControl.Spec(MfdStrings.OpsPanel.Expand, ToggleFeedExpand, icon: AvIcon.Maximize));
         CloseFeed();
     }
 
@@ -71,24 +71,24 @@ internal sealed partial class OpsSitesPanel
     private bool CanRepositionSat(in Ctx c, out string blockReason)
     {
         blockReason = null;
-        if (c.Side == 0 || !WarState.Available) { blockReason = "No faction"; return false; }
-        if (c.SpaceDenied) { blockReason = "Space denied"; return false; }
+        if (c.Side == 0 || !WarState.Available) { blockReason = MfdStrings.OpsPanel.NoFaction; return false; }
+        if (c.SpaceDenied) { blockReason = MfdStrings.OpsPanel.SpaceDenied; return false; }
         OpsService svc = OpsService.Active;
         if (svc == null || !svc.TryGetSatelliteSnapshot(c.Side, c.GameTime, out SupportSatSnapshot snap) || !snap.Alive)
         {
-            blockReason = "No satellite on station";
+            blockReason = MfdStrings.OpsPanel.NoSatOnStation;
             return false;
         }
-        if (snap.Burning) { blockReason = "Burn in progress"; return false; }
-        if (HasFallingRodOnSide(c.Side, c.GameTime)) { blockReason = "Tungsten Rod descending"; return false; }
+        if (snap.Burning) { blockReason = MfdStrings.OpsPanel.BurnInProgress; return false; }
+        if (HasFallingRodOnSide(c.Side, c.GameTime)) { blockReason = MfdStrings.OpsPanel.RodDescending; return false; }
         if (!c.NoFob)
         {
-            if (!hasOwnBase) { blockReason = "FOB required"; return false; }
-            if (ownBase.Moving) { blockReason = "FOB on the move"; return false; }
-            if (ownBase.Doctrine.Space < 1) { blockReason = "Space L1 Ground Station required at your FOB"; return false; }
+            if (!hasOwnBase) { blockReason = MfdStrings.OpsPanel.FobRequiredShort; return false; }
+            if (ownBase.Moving) { blockReason = MfdStrings.OpsPanel.FobOnTheMove; return false; }
+            if (ownBase.Doctrine.Space < 1) { blockReason = MfdStrings.OpsPanel.SpaceL1Required; return false; }
             if (snap.BurnCooldownRemainingS > 0f)
             {
-                blockReason = "Thrusters cooling (" + Clock(snap.BurnCooldownRemainingS) + ")";
+                blockReason = MfdStrings.OpsPanel.ThrustersCooling(Clock(snap.BurnCooldownRemainingS));
                 return false;
             }
             float burnCost = SatRepositionCost(c.Side, c.NoFob);
@@ -155,7 +155,7 @@ internal sealed partial class OpsSitesPanel
         {
             feedLook = FeedLook.Eo;
             AvUiSound.Play(AvUiCue.Caution);
-            if (HudBus.Bound) HudBus.Notice("support", HudTone.Info, "FLIR WHOT and NVG SAR unlock at Space L2 Tracking Array.", null);
+            if (HudBus.Bound) HudBus.Notice("support", HudTone.Info, MfdStrings.OpsPanel.FlirUnlockNote, null);
             return;
         }
         feedLook = feedLook == FeedLook.Eo ? FeedLook.WhiteHot : feedLook == FeedLook.WhiteHot ? FeedLook.Nvg : FeedLook.Eo;
@@ -240,35 +240,35 @@ internal sealed partial class OpsSitesPanel
         bool movingPick = pick == Pick.MoveSat;
         float burnCost = SatRepositionCost(c.Side, c.NoFob);
         string burnCostText = OpsEconomy.FormatOp(burnCost);
-        string status = c.SpaceDenied ? "Signal lost · Space denied"
-            : c.NoFob ? (ready ? SatelliteWhere(in c) : "Satellite link standing by")
-            : !hasOwnBase ? "Place a FOB before building a Ground Station."
+        string status = c.SpaceDenied ? MfdStrings.OpsPanel.SignalLostSpaceDenied
+            : c.NoFob ? (ready ? SatelliteWhere(in c) : MfdStrings.OpsPanel.SatLinkStandby)
+            : !hasOwnBase ? MfdStrings.OpsPanel.PlaceFobBeforeGroundStation
             : !Authority.Clears(WarOpsFamily.Space, 1) ? Authority.LockReason(WarOpsFamily.Space, 1)
-            : !TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) || !pad.Alive || pad.Tier < 1 ? "Requires Ground Station · Space L1"
-            : !ready ? "Waiting for satellite uplink" : SatelliteWhere(in c);
+            : !TryBestSite(WarOpsSiteKind.LaunchPad, out WarOpsSiteView pad) || !pad.Alive || pad.Tier < 1 ? MfdStrings.OpsPanel.RequiresGroundStation
+            : !ready ? MfdStrings.OpsPanel.WaitingSatUplink : SatelliteWhere(in c);
         if (linked)
             status += armed && OpsDefinitions.TryGetAction(armedId, out OpsActionDef armedDef) && armedDef.Family == WarOpsFamily.Space && armedId != WarOpsActionId.AsatLaunch
-                ? " · RMB in feed to fire " + armedDef.Label
-                : " · LMB slew/lock · 30 km optics";
+                ? MfdStrings.OpsPanel.FeedFireHint(armedDef.Label)
+                : MfdStrings.OpsPanel.FeedSlewHint;
 
         OpsService svc = OpsService.Active;
         bool burning = svc != null && c.Side != 0 && svc.TryGetSatelliteSnapshot(c.Side, c.GameTime, out SupportSatSnapshot satSnap) && satSnap.Burning;
         bool dazzled = svc != null && c.Side != 0 && svc.TryGetSatelliteSnapshot(c.Side, c.GameTime, out satSnap) && satSnap.Dazzled;
         AvState headerState = burning || dazzled ? AvState.Caution : linked ? AvState.Ready : ready ? AvState.Info : AvState.Inert;
 
-        feedHeader.Set(linked ? "Orbital Optics · Live" : "Orbital Optics", status, null, headerState);
+        feedHeader.Set(linked ? MfdStrings.OpsPanel.OpticsLive : MfdStrings.OpsPanel.OpticsTitle, status, null, headerState);
         bool relayout = SetButton(moveSatButton,
-            movingPick ? "CANCEL" : c.NoFob ? "MOVE SAT" : "MOVE SAT " + burnCostText,
+            movingPick ? MfdStrings.OpsPanel.Cancel : c.NoFob ? MfdStrings.OpsPanel.MoveSat : MfdStrings.OpsPanel.MoveSatCost(burnCostText),
             movingPick ? AvButtonStyle.Danger : AvButtonStyle.Default,
             movingPick || canMove,
             movingPick ? AvIcon.ArrowBackUp : AvIcon.CurrentLocation);
         AvTip.Set(moveSatButton.Rect,
-            movingPick ? "Cancel satellite reposition."
+            movingPick ? MfdStrings.OpsPanel.CancelSatRepositionTip
             : !canMove && !string.IsNullOrEmpty(moveBlock) ? moveBlock
-            : c.NoFob ? "Burn satellite thrusters to a new station (0 OP · NO-FOB)."
-            : "Burn satellite thrusters to a new station (" + burnCostText + " · 25s cooldown).");
+            : c.NoFob ? MfdStrings.OpsPanel.RepositionNoFobTip
+            : MfdStrings.OpsPanel.RepositionTip(burnCostText));
         relayout |= SetButton(linkButton,
-            linked ? "UNLINK" : "LINK OPTICS",
+            linked ? MfdStrings.OpsPanel.Unlink : MfdStrings.OpsPanel.LinkOptics,
             linked ? AvButtonStyle.Quiet : AvButtonStyle.Primary,
             ready,
             linked ? AvIcon.Unlink : AvIcon.Link);
@@ -284,7 +284,7 @@ internal sealed partial class OpsSitesPanel
         if (feedControls == null) return;
         AvControl[] buttons = feedControls.Controls;
         bool tier2 = HasOpticsTier2();
-        buttons[0].Label = feedLook == FeedLook.WhiteHot ? "FLIR WHOT" : feedLook == FeedLook.Nvg ? "NVG SAR" : "EO DAY";
+        buttons[0].Label = feedLook == FeedLook.WhiteHot ? MfdStrings.OpsPanel.FlirWhot : feedLook == FeedLook.Nvg ? MfdStrings.OpsPanel.NvgSar : MfdStrings.OpsPanel.EoDay;
         buttons[0].SetStyle(feedLook != FeedLook.Eo ? AvButtonStyle.Primary : AvButtonStyle.Default);
         buttons[0].Interactable = true;
 
@@ -292,11 +292,11 @@ internal sealed partial class OpsSitesPanel
         buttons[1].SetStyle(feedZoom > 1 ? AvButtonStyle.Primary : AvButtonStyle.Default);
 
         bool slewed = feed != null && feed.IsSlewedOrLocked;
-        buttons[2].Label = slewed ? "NADIR" : (tier2 && feed != null && feed.ContactCount > 0 ? "LOCK" : "NADIR");
+        buttons[2].Label = slewed ? MfdStrings.OpsPanel.Nadir : (tier2 && feed != null && feed.ContactCount > 0 ? MfdStrings.OpsPanel.Lock : MfdStrings.OpsPanel.Nadir);
         buttons[2].SetStyle(slewed ? AvButtonStyle.Primary : AvButtonStyle.Default);
         buttons[2].Interactable = slewed || (tier2 && feed != null && feed.ContactCount > 0);
 
-        buttons[3].Label = feedExpanded ? "COMPACT" : "EXPAND";
+        buttons[3].Label = feedExpanded ? MfdStrings.OpsPanel.Compact : MfdStrings.OpsPanel.Expand;
         buttons[3].SetStyle(feedExpanded ? AvButtonStyle.Primary : AvButtonStyle.Default);
     }
 
@@ -665,11 +665,11 @@ internal sealed partial class OpsSitesPanel
             float targetMeters = mpp * 72f;
             float scaleMeters;
             string scaleText;
-            if (targetMeters >= 1800f) { scaleMeters = 2000f; scaleText = "2 KM"; }
-            else if (targetMeters >= 900f) { scaleMeters = 1000f; scaleText = "1 KM"; }
-            else if (targetMeters >= 450f) { scaleMeters = 500f; scaleText = "500 M"; }
-            else if (targetMeters >= 180f) { scaleMeters = 200f; scaleText = "200 M"; }
-            else { scaleMeters = 100f; scaleText = "100 M"; }
+            if (targetMeters >= 1800f) { scaleMeters = 2000f; scaleText = MfdStrings.OpsPanel.Scale2Km; }
+            else if (targetMeters >= 900f) { scaleMeters = 1000f; scaleText = MfdStrings.OpsPanel.Scale1Km; }
+            else if (targetMeters >= 450f) { scaleMeters = 500f; scaleText = MfdStrings.OpsPanel.Scale500M; }
+            else if (targetMeters >= 180f) { scaleMeters = 200f; scaleText = MfdStrings.OpsPanel.Scale200M; }
+            else { scaleMeters = 100f; scaleText = MfdStrings.OpsPanel.Scale100M; }
             float scalePx = Mathf.Clamp(scaleMeters / Mathf.Max(0.1f, mpp), 24f, 96f);
             float sx1 = width - 10f;
             float sx0 = sx1 - scalePx;
@@ -696,7 +696,7 @@ internal sealed partial class OpsSitesPanel
                 AvStrokes.Bracket(b, 20f, cy - 12f, width - 40f, 24f, 7f, 1.4f, AvInk.State(AvState.Caution).ToRgba());
                 alertBanner.enabled = true;
                 alertBanner.color = AvInk.State(AvState.Caution);
-                AvText.Set(alertBanner, "THRUSTER BURN · SLEWING (" + Clock(rem) + ")");
+                AvText.Set(alertBanner, MfdStrings.OpsPanel.ThrusterBurnBanner(Clock(rem)));
             }
             else if (snap.Dazzled)
             {
@@ -704,7 +704,7 @@ internal sealed partial class OpsSitesPanel
                 AvStrokes.Bracket(b, 20f, cy - 12f, width - 40f, 24f, 7f, 1.2f, AvInk.State(AvState.Caution).ToRgba());
                 alertBanner.enabled = true;
                 alertBanner.color = AvInk.State(AvState.Caution);
-                AvText.Set(alertBanner, "EW DAZZLE · PASSIVE SCAN 15KM");
+                AvText.Set(alertBanner, MfdStrings.OpsPanel.EwDazzleBanner);
             }
             else
             {
@@ -714,34 +714,33 @@ internal sealed partial class OpsSitesPanel
             ink.Commit();
 
             // Telemetry text readouts
-            string callsign = sat.Side == 1 ? "KH-14 ORION" : sat.Side == 2 ? "KOSMOS-7" : "ORBITAL-1";
-            string stateTag = snap.Burning ? "BURN " + Clock(Mathf.Max(0f, snap.BurnRemainingS))
-                : snap.Dazzled ? "EW DAZZLE"
-                : using3d ? "LIVE" : "2D FALLBACK";
+            string callsign = sat.Side == 1 ? MfdStrings.OpsPanel.SatCallsignSide1 : sat.Side == 2 ? MfdStrings.OpsPanel.SatCallsignSide2 : MfdStrings.OpsPanel.SatCallsignOther;
+            string stateTag = snap.Burning ? MfdStrings.OpsPanel.BurnTag(Clock(Mathf.Max(0f, snap.BurnRemainingS)))
+                : snap.Dazzled ? MfdStrings.OpsPanel.TagEwDazzle
+                : using3d ? MfdStrings.OpsPanel.TagLive : MfdStrings.OpsPanel.TagFallback2d;
             topLeft.color = snap.Burning || snap.Dazzled ? AvInk.State(AvState.Caution) : AvInk.Ink;
             AvText.Set(topLeft, callsign + " · " + stateTag);
 
-            string modeTag = look == FeedLook.WhiteHot ? "FLIR" : look == FeedLook.Nvg ? "NVG" : "EO";
+            string modeTag = look == FeedLook.WhiteHot ? MfdStrings.OpsPanel.ModeTagFlir : look == FeedLook.Nvg ? MfdStrings.OpsPanel.ModeTagNvg : MfdStrings.OpsPanel.ModeTagEo;
             int dlPct = snap.Dazzled ? 42 : snap.Burning ? 74 : 98;
-            AvText.Set(topRight, modeTag + " · " + zoom.ToString(CultureInfo.InvariantCulture) + "X · 542KM · DL " + dlPct.ToString(CultureInfo.InvariantCulture) + "%");
+            AvText.Set(topRight, MfdStrings.OpsPanel.FeedTopRight(modeTag, zoom.ToString(CultureInfo.InvariantCulture), dlPct));
 
             string mgrs = OpsOrbit.FormatMgrs(lookX, lookZ);
             float slewDist = Mathf.Sqrt(DistSq(lookX, lookZ, snap.X, snap.Z));
-            string slewText = lockedContact != null ? "LOCK"
-                : slewDist < 400f ? "NADIR"
-                : "SLEW " + (slewDist / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + "KM";
-            AvText.Set(botLeft, mgrs + " · EL " + Mathf.RoundToInt(lastElevM).ToString(CultureInfo.InvariantCulture) + "M · " + slewText);
+            string slewText = lockedContact != null ? MfdStrings.OpsPanel.Lock
+                : slewDist < 400f ? MfdStrings.OpsPanel.Nadir
+                : MfdStrings.OpsPanel.SlewTag((slewDist / 1000f).ToString("0.0", CultureInfo.InvariantCulture));
+            AvText.Set(botLeft, MfdStrings.OpsPanel.FeedBotLeft(mgrs, Mathf.RoundToInt(lastElevM), slewText));
 
             if (!string.IsNullOrEmpty(armedLabel))
             {
                 botRight.color = AvInk.State(AvState.Caution);
-                AvText.Set(botRight, "RMB FIRE · " + armedLabel.ToUpperInvariant());
+                AvText.Set(botRight, MfdStrings.OpsPanel.RightClickFireTag(armedLabel.ToUpperInvariant()));
             }
             else
             {
                 botRight.color = visibleContactCount > 0 ? AvInk.Hostile : AvInk.Dim;
-                AvText.Set(botRight, visibleContactCount.ToString(CultureInfo.InvariantCulture) + " TGT" +
-                    (samCount > 0 ? " · " + samCount.ToString(CultureInfo.InvariantCulture) + " SAM" : ""));
+                AvText.Set(botRight, MfdStrings.OpsPanel.FeedContacts(visibleContactCount.ToString(CultureInfo.InvariantCulture), samCount));
             }
         }
 
@@ -1032,8 +1031,8 @@ internal sealed partial class OpsSitesPanel
 
         private static bool IsSamOrRadar(Unit unit, out string label)
         {
-            if (unit is Ship) { label = "SHIP"; return false; }
-            if (unit is Building) { label = "BLDG"; return false; }
+            if (unit is Ship) { label = MfdStrings.OpsPanel.TagShip; return false; }
+            if (unit is Building) { label = MfdStrings.OpsPanel.TagBldg; return false; }
             if (unit != null && unit.definition != null)
             {
                 string n = unit.definition.unitName ?? string.Empty;
@@ -1042,27 +1041,27 @@ internal sealed partial class OpsSitesPanel
                     n.IndexOf("Boltstrike", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     n.IndexOf("Linebreaker", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    label = "SAM";
+                    label = MfdStrings.OpsPanel.TagSam;
                     return true;
                 }
                 if (n.IndexOf("Radar", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    label = "RDR";
+                    label = MfdStrings.OpsPanel.TagRdr;
                     return true;
                 }
                 if (n.IndexOf("SPAAG", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     n.IndexOf("AAA", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    label = "AAA";
+                    label = MfdStrings.OpsPanel.TagAaa;
                     return true;
                 }
             }
             if (unit is GroundVehicle)
             {
-                label = Mathf.Abs(unit.speed) > 1.5f ? "MOV" : "ARM";
+                label = Mathf.Abs(unit.speed) > 1.5f ? MfdStrings.OpsPanel.TagMov : MfdStrings.OpsPanel.TagArm;
                 return false;
             }
-            label = "TGT";
+            label = MfdStrings.OpsPanel.TagTgt;
             return false;
         }
     }

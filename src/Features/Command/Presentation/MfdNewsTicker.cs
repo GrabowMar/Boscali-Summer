@@ -35,7 +35,6 @@ internal static class MfdNewsTicker
     private static TMP_Text badgeIcon;
     private static Image alertRail;
     private static Vector2 builtSize;
-    private static float builtBadgeWidth;
     private static int lastStyleGen = -1;
     private static bool lastEnabled = true;
 
@@ -90,10 +89,9 @@ internal static class MfdNewsTicker
 
         PlaceRoot(area);
 
-        float badgeWidth = MinimumBadgeWidth;
-        if (!MfdLayout.Near(builtSize, area.size) || Mathf.Abs(builtBadgeWidth - badgeWidth) >= 0.5f || labelA == null)
+        if (!MfdLayout.Near(builtSize, area.size) || labelA == null)
         {
-            Rebuild(area.size, badgeWidth);
+            Rebuild(area.size, MinimumBadgeWidth);
         }
         else if (lastStyleGen != AvStyleHost.FuiGeneration)
         {
@@ -213,7 +211,6 @@ internal static class MfdNewsTicker
         badgeIcon = null;
         alertRail = null;
         builtSize = Vector2.zero;
-        builtBadgeWidth = 0f;
         lastStyleGen = -1;
         xOffset = 0f;
         lastWrittenX = float.NaN;
@@ -277,7 +274,6 @@ internal static class MfdNewsTicker
     private static void Rebuild(Vector2 size, float badgeWidth)
     {
         builtSize = size;
-        builtBadgeWidth = badgeWidth;
 
         for (int i = root.childCount - 1; i >= 0; i--)
             UnityEngine.Object.Destroy(root.GetChild(i).gameObject);
@@ -313,8 +309,20 @@ internal static class MfdNewsTicker
 
         badgeLabel = AvText.Make(badgeRt, "Badge", AvTextRole.Label, MfdStrings.Map.TheaterWire, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(badgeLabel, false);
+        badgeLabel.overflowMode = TextOverflowModes.Ellipsis;
         badgeLabel.raycastTarget = false;
-        MfdChromeLay.Place(badgeLabel.rectTransform, new Rect(20f, 0f, badgeWidth - 34f, size.y));
+
+        // Measure both idle and alert captions so badge width handles localization and alert flashes without clipping.
+        float maxTextW = AvText.Width(badgeLabel);
+        AvText.Set(badgeLabel, AlertWire);
+        maxTextW = Mathf.Max(maxTextW, AvText.Width(badgeLabel));
+        AvText.Set(badgeLabel, MfdStrings.Map.TheaterWire);
+        float maxBadge = Mathf.Min(196f, Mathf.Max(MinimumBadgeWidth, size.x * 0.40f));
+        badgeWidth = Mathf.Clamp(Mathf.Ceil(maxTextW) + 38f, Mathf.Min(MinimumBadgeWidth, maxBadge), maxBadge);
+        MfdChromeLay.Place(badgeRt, new Rect(10f, 0f, Mathf.Max(20f, badgeWidth - 14f), size.y));
+        MfdChromeLay.Place(badgeLabel.rectTransform, new Rect(20f, 0f, Mathf.Max(10f, badgeWidth - 34f), size.y));
+        MfdChromeLay.Place(badgeDivider.rectTransform, new Rect(badgeWidth, -6f, 1f, Mathf.Max(0f, size.y - 12f)));
+        MfdChromeLay.Place(alertRail.rectTransform, new Rect(badgeWidth + 8f, -(size.y - 2f), Mathf.Max(0f, size.x - badgeWidth - 12f), 2f));
 
         float viewportX = badgeWidth + 10f;
         float viewportWidth = Mathf.Max(0f, size.x - viewportX - 12f);
@@ -396,8 +404,11 @@ internal static class MfdNewsTicker
         textWidth = labelA.preferredWidth;
         totalCycleDistance = textWidth + LoopGap;
 
-        if (contentA != null) contentA.sizeDelta = new Vector2(textWidth + 20f, builtSize.y);
-        if (contentB != null) contentB.sizeDelta = new Vector2(textWidth + 20f, builtSize.y);
+        float span = Mathf.Max(textWidth + 20f, 1f);
+        if (contentA != null) contentA.sizeDelta = new Vector2(span, builtSize.y);
+        if (contentB != null) contentB.sizeDelta = new Vector2(span, builtSize.y);
+        if (labelA != null) labelA.rectTransform.sizeDelta = new Vector2(span, builtSize.y);
+        if (labelB != null) labelB.rectTransform.sizeDelta = new Vector2(span, builtSize.y);
     }
 
     private static void OnLogLineAdded(string line)

@@ -15,16 +15,16 @@ internal sealed class HelpMiscTab : IMiscTab
 
     public int Count => 1;
     public AvIcon Icon(int tab) => AvIcon.QuestionMark;
-    public string Label(int tab) => "Help";
-    public string Title(int tab) => "Help";
+    public string Label(int tab) => MfdStrings.Shell.HelpTabLabel;
+    public string Title(int tab) => MfdStrings.Shell.HelpTabLabel;
     public string Help(int tab) => "";
 
     public void Build(int tab, int page, AvFlow flow, AvConsole console)
     {
-        AvSection head = flow.Section(AvIcon.QuestionMark, "FIRST STEPS");
+        AvSection head = flow.Section(AvIcon.QuestionMark, MfdStrings.Shell.HelpFirstSteps);
         var rows = new AvRow[MaxSteps];
         for (int i = 0; i < MaxSteps; i++) rows[i] = flow.Add(new AvRow(flow.Content));
-        AvControl toggle = flow.Buttons(new AvControl.Spec("KEY HINTS", () => hints.Mode = (KeyHintMode)(((int)hints.Mode + 1) % 3))).Controls[0];
+        AvControl toggle = flow.Buttons(new AvControl.Spec(MfdStrings.Shell.HelpKeyHintsButton, () => hints.Mode = (KeyHintMode)(((int)hints.Mode + 1) % 3))).Controls[0];
 
         void Paint()
         {
@@ -38,11 +38,11 @@ internal sealed class HelpMiscTab : IMiscTab
                 FirstStep s = steps[i];
                 bool ok = hints.IsDone(s.Bit);
                 if (ok) finished++;
-                rows[i].Set((s.Key != null ? "[" + s.Key + "]  " : "") + s.Do, "", ok ? "DONE" : "TO DO",
+                rows[i].Set((s.Key != null ? "[" + s.Key + "]  " : "") + s.Do, "", ok ? MfdStrings.Shell.HelpDone : MfdStrings.Shell.HelpTodo,
                     ok ? AvState.Ready : AvState.Info);
             }
-            head.SetCaption(finished + " OF " + steps.Count + " DONE");
-            toggle.Label = "KEY HINTS ON HUD: " + hints.Mode.ToString().ToUpperInvariant();
+            head.SetCaption(MfdStrings.Shell.HelpStepsDone(finished, steps.Count));
+            toggle.Label = MfdStrings.Shell.HelpKeyHintsMode(hints.Mode.ToString().ToUpperInvariant());
         }
 
         console.Ticker.Add(page, AvTickRate.Slow, Paint);

@@ -82,7 +82,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
         WingMarkerBadge.Tick();
         WmcNameField.TickAll();
         bool visible = Visible;
-        if (wasVisible && !visible) { WmcNameField.BlurAny(); form?.CloseShapes(); shownPage = -1; }
+        if (wasVisible && !visible) { WmcNameField.BlurAny(); AvPopup.CloseAny(); form?.CloseShapes(); shownPage = -1; }
         wasVisible = visible;
         if (Failed && !warned)
         { warned = true; WingLog.Logger?.LogWarning("[WMC] could not install the panel. The radial menu still gives the orders; the WMC hotkey says why it cannot open."); }
@@ -109,6 +109,7 @@ internal sealed class WmcPanel : MfdPage, IWingService
     protected override void Clear()
     {
         WmcNameField.BlurAny();
+        AvPopup.CloseAny();
         form?.CloseShapes(true);
         pages = null; tactical = null; form = null; route = null; band = null; bandHeight = -1f;
         behaviour = null; supply = null; shownPage = -1;
@@ -132,11 +133,11 @@ internal sealed class WmcPanel : MfdPage, IWingService
     {
         console.SetEyebrow(MfdStrings.Wing.Sortie);
         console.SetTitle(MfdStrings.Wing.Title);
-        console.SetTabTip(WmcTabs.Orders, "View your wing and choose orders for the selection.");
-        console.SetTabTip(WmcTabs.Formation, "Preview formations and adjust spacing.");
-        console.SetTabTip(WmcTabs.Route, "Plan waypoints and review the flight path.");
-        console.SetTabTip(WmcTabs.Behaviour, "Adjust wing behavior or load a saved profile.");
-        console.SetTabTip(WmcTabs.Supply, "Browse aircraft, crew and equipment.");
+        console.SetTabTip(WmcTabs.Orders, MfdStrings.Wing.TabOrdersTip);
+        console.SetTabTip(WmcTabs.Formation, MfdStrings.Wing.TabFormationTip);
+        console.SetTabTip(WmcTabs.Route, MfdStrings.Wing.TabRouteTip);
+        console.SetTabTip(WmcTabs.Behaviour, MfdStrings.Wing.TabBehaviourTip);
+        console.SetTabTip(WmcTabs.Supply, MfdStrings.Wing.TabSupplyTip);
         BuildHeaderControls(console);
         tactical = new WmcTactical(); form = new WmcForm(); route = new WmcRoute(); behaviour = new WmcBehaviour(); supply = new WmcSupply();
         band = tactical.BuildBand(console.Root);
@@ -396,7 +397,7 @@ internal sealed class WmcCameraBar : AvPart
     {
         Rect = AvLay.Child(parent, "CameraBar");
         seg = AvSegmented.IconStrip(Rect, new[] { AvIcon.Maximize, AvIcon.World, AvIcon.CurrentLocation }, getter, set, 14.5f);
-        string[] tips = { "Frame your aircraft and wing on the map.", "Show the whole map.", "Follow your aircraft on the map." };
+        string[] tips = { MfdStrings.Wing.CameraFrameTip, MfdStrings.Wing.CameraAllTip, MfdStrings.Wing.CameraFollowTip };
         for (int i = 0; i < tips.Length; i++) AvTip.Set(seg.Options[i].Rect, tips[i]);
     }
 

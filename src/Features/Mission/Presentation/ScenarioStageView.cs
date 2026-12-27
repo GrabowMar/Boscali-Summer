@@ -204,7 +204,7 @@ internal sealed class ScenarioStageView : MonoBehaviour
             AspectRatioFitter fitter = holder.AddComponent<AspectRatioFitter>();
             fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fitter.aspectRatio = 16f / 9f;
-            videoSkip = AvText.Make(root, "VideoSkip", AvTextRole.Label, "SPACE  SKIP", TextAlignmentOptions.Right, false);
+            videoSkip = AvText.Make(root, "VideoSkip", AvTextRole.Label, MfdStrings.Overlays.VideoSkip, TextAlignmentOptions.Right, false);
             AvText.Size(videoSkip, 14f);
             videoSkip.raycastTarget = false;
             videoSkip.color = Color.white.WithAlpha(0.45f);

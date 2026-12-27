@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NuclearOption.SavedMission;
 using UnityEngine;
+using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
@@ -25,13 +26,17 @@ internal sealed partial class HangarConsole
     // Named after what it carries, with a number when that name is taken.
     internal string FreeName()
     {
-        string purpose = StoresOf(current).Purpose, name = purpose;
+        HangarStores stores = StoresOf(current);
+        string purpose = MfdStrings.Hangar.FormatPurpose(
+            stores.Nuclear, stores.Troops, stores.Cargo, stores.Jammer,
+            stores.Air, stores.Ground, stores.Bombs, stores.Guns);
+        string name = purpose;
         for (int n = 2; ; n++)
         {
             bool taken = false;
             for (int i = 0; i < HangarPresets.Slots; i++) taken |= Saved(i)?.Name == name;
             if (!taken) return name;
-            name = purpose + " " + n;
+            name = MfdStrings.Hangar.NumberedSetupName(purpose, n);
         }
     }
 
@@ -41,9 +46,9 @@ internal sealed partial class HangarConsole
         item.Name = string.IsNullOrWhiteSpace(name) ? Saved(slot)?.Name ?? FreeName() : name.Trim();
         HangarPreset before = Saved(slot);
         presets.Set(Key, slot, item);
-        if (Saved(slot) == before) { Message("This setup could not be saved", true); return; }
+        if (Saved(slot) == before) { Message(MfdStrings.Hangar.SetupSaveFailed, true); return; }
         SavedPresets.Value = presets.Format();
-        Message("Saved as " + Saved(slot).Name);
+        Message(MfdStrings.Hangar.SetupSavedAs(Saved(slot).Name));
     }
 
     internal void Forget(int slot)
@@ -52,13 +57,21 @@ internal sealed partial class HangarConsole
         if (name == null) return;
         presets.Set(Key, slot, null);
         SavedPresets.Value = presets.Format();
-        Message(name + " deleted");
+        Message(MfdStrings.Hangar.SetupDeleted(name));
+    }
+
+    internal string FormatStores(HangarPreset setup)
+    {
+        HangarStores stores = StoresOf(setup);
+        return MfdStrings.Hangar.FormatStoresText(
+            stores.Nuclear, stores.Air, stores.Ground, stores.Bombs, stores.Guns,
+            stores.Jammer, stores.Cargo, stores.Troops);
     }
 
     internal string Describe(HangarPreset setup)
     {
         int points = TuningRules.Cost(setup.Parts);
-        return StoresOf(setup).Text + ", " + Percent(setup.Fuel) + " fuel" + (points > 0 ? ", " + points + " pts tuning" : "");
+        return MfdStrings.Hangar.SetupSummary(FormatStores(setup), Percent(setup.Fuel), points);
     }
 
     // ---- ready-made ----
@@ -72,7 +85,7 @@ internal sealed partial class HangarConsole
         // The Groza sorts its own by role.
         if (groza != null) return;
         AircraftParameters type = Definition.aircraftParameters;
-        AddReadyMade("Factory default", type.DefaultPlayerLoadout, type.DefaultFuelLevel);
+        AddReadyMade(MfdStrings.Hangar.FactoryDefault, type.DefaultPlayerLoadout, type.DefaultFuelLevel);
         if (type.StandardLoadouts == null) return;
         foreach (StandardLoadout item in type.StandardLoadouts)
             if (item != null && !item.disabled && !string.IsNullOrWhiteSpace(item.Name)) AddReadyMade(item.Name.Trim(), item.loadout, item.FuelRatio);

@@ -17,7 +17,7 @@ internal sealed class WeatherMfdPanel : MfdPage
     private readonly EnvData noMission = new EnvData
     {
         HasMission = false,
-        Footer = "NO MISSION",
+        Footer = MfdStrings.Weather.NoMission,
         FooterState = AvState.Inert,
     };
     private EnvForecastRow[] forecastRows;
@@ -157,7 +157,7 @@ internal sealed class WeatherMfdPanel : MfdPage
         {
             sunEventMinutes = eventMinutes;
             sunEventName = solar.NextEventName;
-            data.SunEvent = solar.NextEventName + " in " + AvNum.Fixed(solar.TimeToNextEventMinutes, 0) + " min.";
+            data.SunEvent = MfdStrings.Weather.SunEventIn(solar.NextEventName, AvNum.Fixed(solar.TimeToNextEventMinutes, 0));
         }
         data.MoonPhase = lunar.PhaseName;
         data.MoonLit = lunar.IlluminationFraction;

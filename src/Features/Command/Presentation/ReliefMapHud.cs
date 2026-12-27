@@ -772,13 +772,13 @@ internal static class ReliefMapHud
 
         helpBtn = ToolbarIconBtn(viewRoot, AvIcon.QuestionMark, ToggleHelp, ref x, cy, HelpW, 14f);
         AvTip.Set(northBtn.Rect, MfdStrings.Map.NorthUp);
-        AvTip.Set(topBtn.Rect, "Return to the overhead view.");
+        AvTip.Set(topBtn.Rect, MfdStrings.CommandOverlay.ReliefTopViewTip);
         AvTip.Set(fitBtn.Rect, MfdStrings.Map.FitTheatre);
         AvTip.Set(zoomOutBtn.Rect, MfdStrings.Map.ZoomOutLabel);
         AvTip.Set(zoomInBtn.Rect, MfdStrings.Map.ZoomInLabel);
         AvTip.Set(tiltBtn.Rect, MfdStrings.Map.TiltView);
         AvTip.Set(followBtn.Rect, MfdStrings.Map.FollowAircraft);
-        AvTip.Set(helpBtn.Rect, "Show the map controls and shortcuts.");
+        AvTip.Set(helpBtn.Rect, MfdStrings.CommandOverlay.ReliefHelpTip);
 
         lastTiltedLayout = false;
         LayoutRightToolbar(false);
@@ -811,13 +811,25 @@ internal static class ReliefMapHud
         AvLay.Fill(helpFrame.rectTransform);
         helpFrame.raycastTarget = true;
 
-        helpHeader = AvText.Make(helpPopover, "Header", AvTextRole.Micro, "MOUSE & KEYS", TextAlignmentOptions.MidlineLeft);
+        helpHeader = AvText.Make(helpPopover, "Header", AvTextRole.Micro, MfdStrings.CommandOverlay.ReliefMouseAndKeys, TextAlignmentOptions.MidlineLeft);
         MfdChromeLay.Place(helpHeader.rectTransform, new Rect(12f, -8f, PopoverW - 24f, 16f));
         helpHeader.raycastTarget = false;
         AvText.Fit(helpHeader, false);
 
-        string[] keys = { "LMB", "Wheel", "RMB drag", "RMB", "WASD", "Q/E", "R/F", "Home" };
-        string[] descs = { "select / pan", "zoom", "orbit", "menu", "pan", "turn", "tilt", "fit" };
+        string[] keys =
+        {
+            MfdStrings.CommandOverlay.ReliefKeyLmb, MfdStrings.CommandOverlay.ReliefKeyWheel,
+            MfdStrings.CommandOverlay.ReliefKeyRmbDrag, MfdStrings.CommandOverlay.ReliefKeyRmb,
+            MfdStrings.CommandOverlay.ReliefKeyWasd, MfdStrings.CommandOverlay.ReliefKeyQE,
+            MfdStrings.CommandOverlay.ReliefKeyRF, MfdStrings.CommandOverlay.ReliefKeyHome,
+        };
+        string[] descs =
+        {
+            MfdStrings.CommandOverlay.ReliefDescSelectPan, MfdStrings.CommandOverlay.ReliefDescZoom,
+            MfdStrings.CommandOverlay.ReliefDescOrbit, MfdStrings.CommandOverlay.ReliefDescMenu,
+            MfdStrings.CommandOverlay.ReliefDescPan, MfdStrings.CommandOverlay.ReliefDescTurn,
+            MfdStrings.CommandOverlay.ReliefDescTilt, MfdStrings.CommandOverlay.ReliefDescFit,
+        };
         float[] xs = { 12f, 118f, 196f, 292f, 12f, 96f, 162f, 224f };
         float[] keyWs = { 32f, 40f, 56f, 32f, 38f, 28f, 26f, 38f };
         float[] ys = { 28f, 28f, 28f, 28f, 52f, 52f, 52f, 52f };

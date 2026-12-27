@@ -139,7 +139,7 @@ internal sealed partial class CommsMfdPanel
         var inks = new Color[CommsCatalog.Pens.Length];
         for (int i = 0; i < inks.Length; i++) inks[i] = CommsMesh.Ink(i);
         penRow = p.Add(new InkDeck(p.Content, inks, ink => comms.PenInk = ink,
-            CommsCatalog.PenWidthNames, w => comms.PenWidth = w));
+            CommsCatalog.PenWidthNames, w => comms.PenWidth = w, InkKeys, LineKeys));
 
         labelField = new AvField(p.Content, MfdStrings.Comms.LabelFarpHereCapEast, CommsText.MaxLabel, _ => ArmLabel());
         AvControl placeBtn = AvControl.Make(p.Content, new AvControl.Spec(MfdStrings.Comms.Place, ArmLabel, AvButtonStyle.Primary, AvIcon.MapPin));
@@ -289,7 +289,7 @@ internal sealed partial class CommsMfdPanel
                 t.Rail = AvLay.Solid(t.Rect, "Rail", Color.clear);
                 t.Icon = AvIcons.Make(t.Rect, PingIcons[i], IconSize, Color.white);
                 t.Label = AvText.Make(t.Rect, "Label", AvTextRole.Label, ping.Code, TextAlignmentOptions.MidlineLeft);
-                AvTip.Set(t.Rect, MfdStrings.Comms.PingTileTip);
+                AvTip.Set(t.Rect, MfdStrings.Comms.PingTileTipCode(ping.Code));
                 AvText.Fit(t.Label, false);
 
                 AvHit hit = AvHit.On(t.Frame);

@@ -14,8 +14,8 @@ internal sealed class AresScreen
     private const int Order = 250, ListRows = 14;
     private const float Pad = 8f, TitleBar = 30f, CreateWidth = 440f, CreateHeight = 1010f, SideWidth = 330f;
 
-    private static readonly string[] Sides = { "All", AresHost.SideLabels[0], AresHost.SideLabels[1], AresHost.SideLabels[2], AresHost.SideLabels[3] };
-    private static readonly string[] Kinds = { "Units", MfdStrings.Extras.Air, MfdStrings.Extras.Ground, MfdStrings.Extras.Naval, MfdStrings.Extras.Struct };
+    private static readonly string[] Sides = { MfdStrings.Ares.All, AresHost.SideLabels[0], AresHost.SideLabels[1], AresHost.SideLabels[2], AresHost.SideLabels[3] };
+    private static readonly string[] Kinds = { MfdStrings.Ares.Units, MfdStrings.Extras.Air, MfdStrings.Extras.Ground, MfdStrings.Extras.Naval, MfdStrings.Extras.Struct };
 
     private readonly AresEditor editor;
     private readonly AresHost host;
@@ -86,11 +86,11 @@ internal sealed class AresScreen
 
     private AvWindow BuildCreate(AresTabs tabs)
     {
-        AvWindow window = Panel("ares-create", "ARES", CreateWidth + 2f * Pad, CreateHeight, 1f, Pad, closes: false);
+        AvWindow window = Panel("ares-create", MfdStrings.Ares.Title, CreateWidth + 2f * Pad, CreateHeight, 1f, Pad, closes: false);
         RectTransform body = AvLay.Child(window.Root, "Tabs");
         float height = CreateHeight - TitleBar - 2f * Pad;
         AvLay.Place(body, Pad, TitleBar + Pad, CreateWidth, height);
-        console = AvConsole.Build(body, "", "ARES", tabs.Count, CreateWidth, height);
+        console = AvConsole.Build(body, "", MfdStrings.Ares.Title, tabs.Count, CreateWidth, height);
         var items = new (AvIcon icon, string label)[tabs.Count];
         for (int i = 0; i < items.Length; i++) items[i] = (tabs.Icon(i), tabs.Label(i));
         AvTabBar bar = console.Tabs(items);
@@ -107,15 +107,15 @@ internal sealed class AresScreen
 
     private AvWindow BuildUnits()
     {
-        AvWindow window = Panel("ares-units", "UNITS", SideWidth, 740f, 0f, Pad, closes: false);
+        AvWindow window = Panel("ares-units", MfdStrings.Ares.UnitsTitle, SideWidth, 740f, 0f, Pad, closes: false);
         AvFlow flow = window.Body;
         flow.Add(AvSegmented.Strip(flow.Content, Sides, () => side, v => { side = v; List(true); }));
         flow.Add(AvSegmented.Strip(flow.Content, Kinds, () => kind, v => { kind = v; List(true); }));
-        flow.Add(new AresTabs.AresSearchBar(flow.Content, "Filter units...", q => { query = q; List(true); }));
+        flow.Add(new AresTabs.AresSearchBar(flow.Content, MfdStrings.Ares.FilterUnits, q => { query = q; List(true); }));
         list = flow.Add(new AresTabs.AresScrollCatalog(flow.Content, ListRows, PickListed));
         AvButtons actions = flow.Buttons(
-            new AvControl.Spec("Attributes", () => editor.Details = editor.Selection.Count > 0, AvButtonStyle.Default, AvIcon.AdjustmentsHorizontal),
-            new AvControl.Spec("Follow", () => { if (editor.Selection.Count > 0) editor.Focus(editor.Selection[0]); }, AvButtonStyle.Default, AvIcon.Focus2));
+            new AvControl.Spec(MfdStrings.Ares.Attributes, () => editor.Details = editor.Selection.Count > 0, AvButtonStyle.Default, AvIcon.AdjustmentsHorizontal),
+            new AvControl.Spec(MfdStrings.Ares.Follow, () => { if (editor.Selection.Count > 0) editor.Focus(editor.Selection[0]); }, AvButtonStyle.Default, AvIcon.Focus2));
         window.Ticker.Add(-1, AvTickRate.Slow, () => List(false));
         window.Ticker.Add(-1, AvTickRate.Fast, () =>
         {
@@ -137,7 +137,7 @@ internal sealed class AresScreen
             if (kind == 0 ? !(unit is Building) : (int)AresHost.KindOf(unit) == kind - 1) listed.Add(unit);
         }
         listed.Sort(BySideKindName);
-        units.SetTitle("UNITS · " + listed.Count);
+        units.SetTitle(MfdStrings.Ares.UnitsCount(listed.Count));
         shownCount = editor.Selection.Count;
         shownFirst = shownCount > 0 ? editor.Selection[0] : null;
         list.Bind(listed.Count, i => editor.Selection.Contains(listed[i]), query, i => AresHost.KindOf(listed[i]),
@@ -173,27 +173,27 @@ internal sealed class AresScreen
 
     private AvWindow BuildDetails()
     {
-        AvWindow window = Panel("ares-attributes", "ATTRIBUTES", SideWidth, 430f, 0f, 2f * Pad + SideWidth, closes: true);
+        AvWindow window = Panel("ares-attributes", MfdStrings.Ares.AttributesTitle, SideWidth, 430f, 0f, 2f * Pad + SideWidth, closes: true);
         window.CloseControl.Clicked += () => editor.Details = false;
         AvFlow flow = window.Body;
         List<Unit> chosen = editor.Selection;
         var about = flow.Add(new AvNote(flow.Content));
         AvSegmented owner = flow.Add(new AvSegmented(flow.Content, MfdStrings.Extras.Side, AresHost.SideLabels,
             () => chosen.Count > 0 ? AresHost.SideOf(chosen[0]) : -1, v => host.GiveTo(chosen, v)));
-        AvStepper skill = flow.Add(new AvStepper(flow.Content, "Skill", () => SkillText(chosen), () => AddSkill(chosen, -0.1f), () => AddSkill(chosen, 0.1f)));
-        AvStepper height = flow.Add(new AvStepper(flow.Content, "Route height", () => HeightText(chosen), () => AddHeight(chosen, -1f), () => AddHeight(chosen, 1f)));
-        Button(flow, "Hold", () => host.Halt(chosen), AvIcon.PlayerPause, "Vehicles and ships stop and stay. Aircraft circle or hover.",
-            "Free", () => host.Release(chosen), AvIcon.PlayerPlay, "Drops your orders. The units follow their own plans again.");
-        Button(flow, "Repair", () => host.Repair(chosen), AvIcon.Refresh, "Full health.",
-            "Rearm", () => host.Rearm(chosen), AvIcon.Bolt, "Full ammunition and fuel.");
-        Button(flow, "Follow", () => editor.Focus(chosen[0]), AvIcon.Focus2, "Keeps the camera with the unit until you fly on. Key: F.",
-            "Take control", () => editor.TakeControl(chosen[0]), AvIcon.Pilot, "Drive the unit yourself. Leave it to come back here.");
-        Button(flow, "Destroy", () => host.Destroy(chosen), AvIcon.Skull, "Blows it up. Key: End.",
-            "Delete", () => host.Delete(chosen), AvIcon.Trash, "Takes it away without a trace. Key: Delete.", AvButtonStyle.Danger);
+        AvStepper skill = flow.Add(new AvStepper(flow.Content, MfdStrings.Ares.Skill, () => SkillText(chosen), () => AddSkill(chosen, -0.1f), () => AddSkill(chosen, 0.1f)));
+        AvStepper height = flow.Add(new AvStepper(flow.Content, MfdStrings.Ares.RouteHeight, () => HeightText(chosen), () => AddHeight(chosen, -1f), () => AddHeight(chosen, 1f)));
+        Button(flow, MfdStrings.Ares.Hold, () => host.Halt(chosen), AvIcon.PlayerPause, MfdStrings.Ares.HoldTip,
+            MfdStrings.Ares.Free, () => host.Release(chosen), AvIcon.PlayerPlay, MfdStrings.Ares.FreeTip);
+        Button(flow, MfdStrings.Ares.Repair, () => host.Repair(chosen), AvIcon.Refresh, MfdStrings.Ares.RepairTip,
+            MfdStrings.Ares.Rearm, () => host.Rearm(chosen), AvIcon.Bolt, MfdStrings.Ares.RearmTip);
+        Button(flow, MfdStrings.Ares.Follow, () => editor.Focus(chosen[0]), AvIcon.Focus2, MfdStrings.Ares.FollowTip,
+            MfdStrings.Ares.TakeControl, () => editor.TakeControl(chosen[0]), AvIcon.Pilot, MfdStrings.Ares.TakeControlTip);
+        Button(flow, MfdStrings.Ares.Destroy, () => host.Destroy(chosen), AvIcon.Skull, MfdStrings.Ares.DestroyTip,
+            MfdStrings.Ares.Delete, () => host.Delete(chosen), AvIcon.Trash, MfdStrings.Ares.DeleteTip, AvButtonStyle.Danger);
         window.Ticker.Add(-1, AvTickRate.Fast, () =>
         {
             if (chosen.Count == 0 || chosen[0] == null) return;
-            window.SetTitle(chosen.Count == 1 ? AresHost.NameOf(chosen[0]).ToUpperInvariant() : chosen.Count + " UNITS");
+            window.SetTitle(chosen.Count == 1 ? AresHost.NameOf(chosen[0]).ToUpperInvariant() : MfdStrings.Ares.UnitsTitleCount(chosen.Count));
             about.Set(Describe(chosen[0]));
             owner.Refresh();
             for (int i = 0; i < owner.Options.Length; i++) owner.Options[i].Interactable = AresHost.SideHq(i) != null;
@@ -246,10 +246,10 @@ internal sealed class AresScreen
     private static string Describe(Unit unit)
     {
         AresRoute<AresHost.Leg> route = AresHost.RouteOf(unit);
-        string orders = route == null ? "No orders from you"
-            : route.Done ? unit is Aircraft ? "At its last waypoint" : "Holding"
-            : (route.Current.Attack ? "Attacking" : route.Current.Target != null ? "Following" : route.Cycles ? "On patrol" : "On its way") +
-              (route.Count > 1 ? ", waypoint " + (route.Index + 1) + " of " + route.Count : "");
+        string orders = route == null ? MfdStrings.Ares.NoOrders
+            : route.Done ? unit is Aircraft ? MfdStrings.Ares.AtLastWaypoint : MfdStrings.Ares.Holding
+            : (route.Current.Attack ? MfdStrings.Ares.Attacking : route.Current.Target != null ? MfdStrings.Ares.Following : route.Cycles ? MfdStrings.Ares.OnPatrol : MfdStrings.Ares.OnItsWay) +
+              (route.Count > 1 ? MfdStrings.Ares.WaypointProgress(route.Index + 1, route.Count) : "");
         string pace = unit is Building ? "" : " · " + Mathf.RoundToInt(unit.speed * 3.6f) + " km/h";
         if (AresHost.Airborne(unit)) pace += " · " + Mathf.RoundToInt(AresHost.Agl(unit) / 10f) * 10 + " m";
         return Tag(unit) + pace + "\n" + orders;

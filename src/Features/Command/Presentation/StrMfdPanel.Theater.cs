@@ -31,7 +31,13 @@ internal sealed partial class StrMfdPanel
         WarPosture.FallBack,
     };
 
-    private static readonly string[] TheaterPostureChoices = { "HOLD", "ADVANCE", "BREAKTHROUGH", "FALL BACK" };
+    private static readonly string[] TheaterPostureChoices =
+    {
+        MfdStrings.StrPanel.PostureHold,
+        MfdStrings.StrPanel.PostureAdvance,
+        MfdStrings.StrPanel.PostureBreakthrough,
+        MfdStrings.StrPanel.PostureFallBack,
+    };
 
     private StrTheaterStrip theaterStrip;
 
@@ -60,7 +66,7 @@ internal sealed partial class StrMfdPanel
         theaterStrip = Live(TabTheater, page.Add(new StrTheaterStrip(page.Content)));
 
         // 2. Front Sectors card.
-        theaterFrontsCard = Live(TabTheater, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "FRONT SECTORS", brackets: false)));
+        theaterFrontsCard = Live(TabTheater, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, MfdStrings.StrPanel.FrontSectors, brackets: false)));
         AvFlow ff = theaterFrontsCard.Flow;
 
         theaterPlanNote = ff.Add(new AvNote(ff.Content, AvTextRole.ProseSmall));
@@ -73,31 +79,31 @@ internal sealed partial class StrMfdPanel
 
         theaterPostureStrip = ff.Add(new AvSegmented(
             ff.Content,
-            "POSTURE",
+            MfdStrings.StrPanel.Posture,
             TheaterPostureChoices,
             GetSelectedFrontPostureIndex,
             OnSelectedFrontPostureChanged));
-        AvTip.Set(theaterPostureStrip.Options[0].Rect, "Hold the line and dig entrenchments.");
-        AvTip.Set(theaterPostureStrip.Options[1].Rect, "Measured combined-arms advance along the front.");
-        AvTip.Set(theaterPostureStrip.Options[2].Rect, "Concentrated spearhead push on the front's objective. Takes the main effort.");
-        AvTip.Set(theaterPostureStrip.Options[3].Rect, "Withdraw cleanly toward rear fallback positions.");
+        AvTip.Set(theaterPostureStrip.Options[0].Rect, MfdStrings.StrPanel.PostureHoldTip);
+        AvTip.Set(theaterPostureStrip.Options[1].Rect, MfdStrings.StrPanel.PostureAdvanceTip);
+        AvTip.Set(theaterPostureStrip.Options[2].Rect, MfdStrings.StrPanel.PostureBreakthroughTip);
+        AvTip.Set(theaterPostureStrip.Options[3].Rect, MfdStrings.StrPanel.PostureFallBackTip);
 
         theaterFrontActionBar = ff.Add(new AvButtonGrid(ff.Content, 3, 32f));
-        AddOrder(theaterFrontActionBar, "MAIN EFFORT", OnToggleSelectedFrontPriority, AvButtonStyle.Toggle, AvIcon.Star,
-            "Toggle Main Effort priority for reinforcements and air support.");
-        AddOrder(theaterFrontActionBar, "ATTACK", () => ToggleMapTool(StrMapTool.Attack), AvButtonStyle.Toggle, AvIcon.ArrowUpRight,
-            "Drag from a front onto a hostile zone on the map to launch an offensive.");
-        AddOrder(theaterFrontActionBar, "DEFEND", () => ToggleMapTool(StrMapTool.Defend), AvButtonStyle.Toggle, AvIcon.Shield,
-            "Click a friendly zone to garrison/fortify, or drag to draw a fallback line.");
+        AddOrder(theaterFrontActionBar, MfdStrings.StrPanel.MainEffort, OnToggleSelectedFrontPriority, AvButtonStyle.Toggle, AvIcon.Star,
+            MfdStrings.StrPanel.MainEffortTip);
+        AddOrder(theaterFrontActionBar, MfdStrings.StrPanel.Attack, () => ToggleMapTool(StrMapTool.Attack), AvButtonStyle.Toggle, AvIcon.ArrowUpRight,
+            MfdStrings.StrPanel.AttackTip);
+        AddOrder(theaterFrontActionBar, MfdStrings.StrPanel.Defend, () => ToggleMapTool(StrMapTool.Defend), AvButtonStyle.Toggle, AvIcon.Shield,
+            MfdStrings.StrPanel.DefendTip);
 
         theaterDeleteLineBar = ff.Buttons(
-            new AvControl.Spec("DELETE DRAWN LINE", OnDeleteSelectedFrontClicked, AvButtonStyle.Danger, AvIcon.Trash));
+            new AvControl.Spec(MfdStrings.StrPanel.DeleteDrawnLine, OnDeleteSelectedFrontClicked, AvButtonStyle.Danger, AvIcon.Trash));
         theaterDeleteLineBar.Controls[0].SingleLine();
-        AvTip.Set(theaterDeleteLineBar.Controls[0].Rect, "Remove the selected player-drawn fallback line.");
+        AvTip.Set(theaterDeleteLineBar.Controls[0].Rect, MfdStrings.StrPanel.DeleteDrawnLineTip);
         theaterDeleteLineBar.SetShown(false);
 
         // 3. Battle Groups card.
-        theaterGroupsCard = Live(TabTheater, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, "BATTLE GROUPS", brackets: false)));
+        theaterGroupsCard = Live(TabTheater, page.Add(new AvCard(page.Content, page.Ticker, page.Inner, MfdStrings.StrPanel.BattleGroups, brackets: false)));
         AvFlow gf = theaterGroupsCard.Flow;
 
         theaterGroupSummary = gf.Add(new AvNote(gf.Content, AvTextRole.ProseSmall));
@@ -109,12 +115,12 @@ internal sealed partial class StrMfdPanel
         theaterSelectedGroupNote = gf.Add(new AvNote(gf.Content, AvTextRole.DataSmall, emphasize: true));
 
         theaterGroupOrderBar = gf.Add(new AvButtonGrid(gf.Content, 3, 32f));
-        AddOrder(theaterGroupOrderBar, "ASSIGN FRONT", OnAssignSelectedGroupsToFront, AvButtonStyle.Primary, AvIcon.Flag,
-            "Assign all selected Battle Groups to the currently selected front.");
-        AddOrder(theaterGroupOrderBar, "GARRISON", OnArmGarrisonForSelectedGroups, AvButtonStyle.Toggle, AvIcon.Shield,
-            "Click a friendly zone on the map to garrison all selected Battle Groups there.");
-        AddOrder(theaterGroupOrderBar, "RESERVE", OnMoveSelectedGroupsToReserve, AvButtonStyle.Quiet, AvIcon.Clock,
-            "Pull all selected Battle Groups into theater reserve to recover readiness.");
+        AddOrder(theaterGroupOrderBar, MfdStrings.StrPanel.AssignFront, OnAssignSelectedGroupsToFront, AvButtonStyle.Primary, AvIcon.Flag,
+            MfdStrings.StrPanel.AssignFrontTip);
+        AddOrder(theaterGroupOrderBar, MfdStrings.StrPanel.Garrison, OnArmGarrisonForSelectedGroups, AvButtonStyle.Toggle, AvIcon.Shield,
+            MfdStrings.StrPanel.GarrisonTip);
+        AddOrder(theaterGroupOrderBar, MfdStrings.StrPanel.Reserve, OnMoveSelectedGroupsToReserve, AvButtonStyle.Quiet, AvIcon.Clock,
+            MfdStrings.StrPanel.ReserveTip);
     }
 
     private static void AddOrder(AvButtonGrid grid, string label, Action onClick, AvButtonStyle style, AvIcon icon, string tip)
@@ -190,7 +196,7 @@ internal sealed partial class StrMfdPanel
         {
             bool isMain = selectedFront.Directive.Priority == WarPriority.Main;
             theaterFrontActionBar[0].Latched = isMain;
-            theaterFrontActionBar[0].Label = isMain ? "MAIN EFFORT" : "PRIORITY";
+            theaterFrontActionBar[0].Label = isMain ? MfdStrings.StrPanel.MainEffort : MfdStrings.StrPanel.Priority;
         }
         theaterFrontActionBar[1].Latched = tool == StrMapTool.Attack;
         theaterFrontActionBar[2].Latched = tool == StrMapTool.Defend;
@@ -210,10 +216,12 @@ internal sealed partial class StrMfdPanel
             theaterGroupSummary.Set(
                 groups == 0
                     ? MissionProfile.AllowsModule("living-war")
-                        ? "No Battle Groups fielded."
-                        : "No Battle Groups in this mission."
-                    : AvNum.CountLabel(groups, "group", "groups") + " · " + AvNum.CountLabel(vehicles, "vehicle", "vehicles") +
-                      (inContact > 0 ? " · " + inContact.ToString(CultureInfo.InvariantCulture) + " in contact" : string.Empty),
+                        ? MfdStrings.StrPanel.NoBattleGroupsFielded
+                        : MfdStrings.StrPanel.NoBattleGroupsMission
+                    : MfdStrings.StrPanel.BattleGroupsSummary(
+                        AvNum.CountLabel(groups, MfdStrings.StrPanel.GroupSingular, MfdStrings.StrPanel.GroupPlural),
+                        AvNum.CountLabel(vehicles, MfdStrings.StrPanel.VehicleSingular, MfdStrings.StrPanel.VehiclePlural),
+                        inContact),
                 AvState.Info);
         }
 
@@ -233,8 +241,8 @@ internal sealed partial class StrMfdPanel
                 selectionShown = selection;
                 theaterSelectedGroupNote.Set(
                     selCount > 1
-                        ? selCount.ToString(CultureInfo.InvariantCulture) + " BATTLE GROUPS SELECTED"
-                        : primary.Name.ToUpperInvariant() + " · RDY " + AvNum.PercentWhole(primary.Readiness),
+                        ? MfdStrings.StrPanel.SelectedGroupsCount(selCount)
+                        : MfdStrings.StrPanel.SelectedGroupReady(primary.Name.ToUpperInvariant(), AvNum.PercentWhole(primary.Readiness)),
                     AvState.Info);
             }
             ShowControl(theaterGroupsCard, theaterGroupOrderBar[0], hasFront);
@@ -242,9 +250,9 @@ internal sealed partial class StrMfdPanel
         }
 
         string footer = !canCommand
-            ? ReadOnlyFooter(seat, "Read only until you take command.")
+            ? ReadOnlyFooter(seat, MfdStrings.StrPanel.ReadOnlyUntilCommand)
             : tool != StrMapTool.None
-                ? "Map tool armed · Right-click or Esc cancels."
+                ? MfdStrings.StrPanel.MapToolArmedFooter
                 : "";
         SetFooterWithFeedback(footer, tool != StrMapTool.None ? AvState.Caution : canCommand ? AvState.Ready : AvState.Inert);
     }
@@ -356,18 +364,18 @@ internal sealed partial class StrMfdPanel
 
     private static string TheaterToolHint(StrMapTool tool) => tool switch
     {
-        StrMapTool.Attack => "ATTACK ARMED · Drag from a front onto a hostile objective on the map.",
-        StrMapTool.Defend => "DEFEND ARMED · Click a friendly zone to garrison/fortify, or drag to draw a fallback line.",
-        StrMapTool.AirPackage => "AIR PACKAGE ARMED · Click a front or zone on the map to launch.",
-        StrMapTool.DeployGroup => "DEPLOY ARMED · Click a friendly base or factory on the map.",
-        StrMapTool.AssignGeneral => "OFFICER ASSIGN ARMED · Click a friendly front, factory, or city on the map.",
+        StrMapTool.Attack => MfdStrings.StrPanel.ToolHintAttack,
+        StrMapTool.Defend => MfdStrings.StrPanel.ToolHintDefend,
+        StrMapTool.AirPackage => MfdStrings.StrPanel.ToolHintAirPackage,
+        StrMapTool.DeployGroup => MfdStrings.StrPanel.ToolHintDeployGroup,
+        StrMapTool.AssignGeneral => MfdStrings.StrPanel.ToolHintAssignGeneral,
         _ => string.Empty,
     };
 
     // Compact 3-cell Theater Strip: Canonical Momentum + Pool + Morale/Doctrine.
     private sealed class StrTheaterStrip : AvPart
     {
-        private const float StripH = 54f, Pad = 8f, Gap = 6f;
+        private const float StripH = 56f, Pad = 10f, Gap = 16f;
         private readonly AvFrame frame;
         private readonly TMP_Text momLbl, momVal, momTrend;
         private readonly AvGaugeGraphic momBar;
@@ -385,20 +393,20 @@ internal sealed partial class StrMfdPanel
             frame.Bracket = 0f;
             AvLay.Fill(frame.rectTransform);
 
-            momLbl = AvText.Make(Rect, "MomLbl", AvTextRole.Label, "MOMENTUM", TextAlignmentOptions.MidlineLeft);
+            momLbl = AvText.Make(Rect, "MomLbl", AvTextRole.Label, MfdStrings.StrPanel.Momentum, TextAlignmentOptions.MidlineLeft);
             momVal = AvText.Make(Rect, "MomVal", AvTextRole.DataStrong, "50%", TextAlignmentOptions.MidlineLeft);
-            momTrend = AvText.Make(Rect, "MomTrend", AvTextRole.Micro, "steady", TextAlignmentOptions.MidlineRight);
+            momTrend = AvText.Make(Rect, "MomTrend", AvTextRole.Micro, MfdStrings.StrPanel.TrendSteady, TextAlignmentOptions.MidlineRight);
             var barGo = new GameObject("MomBar", typeof(RectTransform), typeof(CanvasRenderer));
             barGo.transform.SetParent(Rect, false);
             momBar = barGo.AddComponent<AvGaugeGraphic>();
             momBar.Shape = AvGaugeShape.Bar;
             momBar.raycastTarget = false;
 
-            poolLbl = AvText.Make(Rect, "PoolLbl", AvTextRole.Label, "WAR POOL", TextAlignmentOptions.MidlineLeft);
+            poolLbl = AvText.Make(Rect, "PoolLbl", AvTextRole.Label, MfdStrings.StrPanel.WarPool, TextAlignmentOptions.MidlineLeft);
             poolVal = AvText.Make(Rect, "PoolVal", AvTextRole.DataStrong, "--", TextAlignmentOptions.MidlineLeft);
             poolSub = AvText.Make(Rect, "PoolSub", AvTextRole.Micro, string.Empty, TextAlignmentOptions.MidlineLeft);
 
-            morLbl = AvText.Make(Rect, "MorLbl", AvTextRole.Label, "MORALE", TextAlignmentOptions.MidlineLeft);
+            morLbl = AvText.Make(Rect, "MorLbl", AvTextRole.Label, MfdStrings.StrPanel.Morale, TextAlignmentOptions.MidlineLeft);
             morVal = AvText.Make(Rect, "MorVal", AvTextRole.DataStrong, "100%", TextAlignmentOptions.MidlineLeft);
             docChip = AvText.Make(Rect, "DocChip", AvTextRole.Micro, string.Empty, TextAlignmentOptions.MidlineLeft);
 
@@ -419,11 +427,11 @@ internal sealed partial class StrMfdPanel
             if (shown == next) return;
             shown = next;
             AvText.Set(momVal, pct.ToString(CultureInfo.InvariantCulture) + "%");
-            AvText.Set(momTrend, trend ?? string.Empty);
-            AvText.Set(poolVal, pool < 0 ? "--" : "$" + pool.ToString(CultureInfo.InvariantCulture) + "M");
-            AvText.Set(poolSub, pool < 0 ? string.Empty : "+" + income.ToString(CultureInfo.InvariantCulture) + "M/m");
+            AvText.Set(momTrend, MfdStrings.StrPanel.TrendCaption(trend));
+            AvText.Set(poolVal, pool < 0 ? "--" : MfdStrings.StrPanel.Millions(pool.ToString(CultureInfo.InvariantCulture)));
+            AvText.Set(poolSub, pool < 0 ? string.Empty : MfdStrings.StrPanel.MillionsPerMin(income.ToString(CultureInfo.InvariantCulture)));
             AvText.Set(morVal, morale.ToString(CultureInfo.InvariantCulture) + "%");
-            AvText.Set(docChip, doctrine == WarDoctrine.None ? "No doctrine" : StrGeneralSeatModel.DoctrineLabel(doctrine));
+            AvText.Set(docChip, doctrine == WarDoctrine.None ? MfdStrings.StrPanel.NoDoctrine : StrGeneralSeatModel.DoctrineLabel(doctrine));
             PaintValues();
         }
 
@@ -511,7 +519,7 @@ internal sealed partial class StrMfdPanel
         {
             this.onSelect = onSelect;
             Rect = AvLay.Child(parent, "FrontDeck");
-            emptyText = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, "No active frontlines yet.", TextAlignmentOptions.MidlineLeft);
+            emptyText = AvText.Make(Rect, "Empty", AvTextRole.ProseSmall, MfdStrings.StrPanel.NoActiveFrontlines, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(emptyText, false);
             Restyle();
         }
@@ -532,7 +540,7 @@ internal sealed partial class StrMfdPanel
             TMP_Text idText = AvText.Make(rt, "IdText", AvTextRole.DataSmall, "#1", TextAlignmentOptions.Center);
             TMP_Text title = AvText.Make(rt, "Title", AvTextRole.Head, string.Empty, TextAlignmentOptions.MidlineLeft);
             TMP_Text sub = AvText.Make(rt, "Sub", AvTextRole.Micro, string.Empty, TextAlignmentOptions.MidlineLeft);
-            TMP_Text postureTag = AvText.Make(rt, "PostureTag", AvTextRole.Micro, "HOLD", TextAlignmentOptions.MidlineRight);
+            TMP_Text postureTag = AvText.Make(rt, "PostureTag", AvTextRole.Micro, MfdStrings.StrPanel.PostureHold, TextAlignmentOptions.MidlineRight);
             AvText.Fit(idText, false);
             AvText.Fit(title, false);
             AvText.Fit(sub, false);
@@ -606,7 +614,7 @@ internal sealed partial class StrMfdPanel
             AvText.Set(r.Sub, StrGeneralSeatModel.FrontForces(grpCount, aliveUnits, trench) + objName);
 
             AvText.Set(r.PostureTag, StrGeneralSeatModel.PostureLabel(f.Posture));
-            AvTip.Set(r.Frame.rectTransform, "Click to focus Front #" + id + " on the map.");
+            AvTip.Set(r.Frame.rectTransform, MfdStrings.StrPanel.FocusFrontTip(id));
             PaintRow(r);
         }
 
@@ -632,7 +640,7 @@ internal sealed partial class StrMfdPanel
                 AvLay.Place(r.Rect, 0f, y, s.W, RowH);
                 AvLay.Place(r.IdPlate.rectTransform, 6f, 8f, 30f, 24f);
                 AvLay.Place(r.IdText.rectTransform, 6f, 8f, 30f, 24f);
-                float tagW = 96f;
+                float tagW = Mathf.Clamp(AvText.Width(r.PostureTag) + 6f, 72f, 118f);
                 float textX = 42f;
                 float textW = Mathf.Max(40f, s.W - textX - tagW - 10f);
                 AvLay.Place(r.Title.rectTransform, textX, 4f, textW, 17f);
@@ -718,7 +726,7 @@ internal sealed partial class StrMfdPanel
             tagPlate.Radius = 0f;
             tagPlate.Stroke = 0f;
             tagPlate.Bracket = 0f;
-            TMP_Text tagText = AvText.Make(rt, "TagTxt", AvTextRole.Micro, "ARM", TextAlignmentOptions.Center);
+            TMP_Text tagText = AvText.Make(rt, "TagTxt", AvTextRole.Micro, string.Empty, TextAlignmentOptions.Center);
             TMP_Text name = AvText.Make(rt, "Name", AvTextRole.DataStrong, string.Empty, TextAlignmentOptions.MidlineLeft);
             TMP_Text sub = AvText.Make(rt, "Sub", AvTextRole.Micro, string.Empty, TextAlignmentOptions.MidlineLeft);
             TMP_Text cnt = AvText.Make(rt, "Count", AvTextRole.DataSmall, string.Empty, TextAlignmentOptions.MidlineRight);

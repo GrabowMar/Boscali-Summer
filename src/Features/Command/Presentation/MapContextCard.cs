@@ -13,7 +13,7 @@ namespace BoscaliSummer.Features.Command.Presentation;
 
 internal static class MapContextCard
 {
-    private const float Width = 276f, HeadH = 36f, CellH = 25f, RowH = 24f, GroupH = 15f, Gap = 2f, Inner = Width - 16f;
+    private const float Width = 304f, HeadH = 36f, CellH = 25f, RowH = 24f, GroupH = 15f, Gap = 2f, Inner = Width - 16f;
     private const float Lead = 22f;
 
     private const int HalfChars = 17;
@@ -64,7 +64,7 @@ internal static class MapContextCard
             dest.Add(new MapMenuAction
             {
                 Label = label,
-                Group = spec.Section ?? "COMMAND",
+                Group = spec.Section ?? MfdStrings.Chrome.GroupCommand,
                 Icon = ResolveSpecIcon(spec.Label, spec.Accent),
                 Invoke = wrap != null ? wrap(spec.OnClick) : spec.OnClick,
                 Half = spec.Section != null,
@@ -73,6 +73,7 @@ internal static class MapContextCard
         specScratch.Clear();
     }
 
+    // Matches English prefixes emitted upstream by CommandOverlayState.CollectContextActions for icon selection.
     private static AvIcon ResolveSpecIcon(string label, bool accent)
     {
         if (label.StartsWith("Set Objective", StringComparison.OrdinalIgnoreCase)) return AvIcon.Target;
@@ -178,24 +179,33 @@ internal static class MapContextCard
         if (ToCanvas(parent, screen, out Vector2 at))
         {
             bool flip = at.x + Lead + Width + 6f > parent.rect.width;
-            var corner = new Vector2(Mathf.Clamp(flip ? at.x - Lead - Width : at.x + Lead, 6f, parent.rect.width - Width - 6f),
-                Mathf.Clamp(at.y - Lead, height + 6f, parent.rect.height - 6f));
+            float maxX = Mathf.Max(6f, parent.rect.width - Width - 6f);
+            float minY = height + 6f;
+            float maxY = Mathf.Max(minY, parent.rect.height - 6f);
+            var corner = new Vector2(Mathf.Clamp(flip ? at.x - Lead - Width : at.x + Lead, 6f, maxX),
+                Mathf.Clamp(at.y - Lead, minY, maxY));
             root.anchoredPosition = corner;
             Pin(at - corner, new Vector2(flip ? Width : 0f, 0f), tone);
         }
+        MapUiPointer.Register(root);
         root.SetAsLastSibling();
     }
 
     internal static void Hide()
     {
         if (root == null || !root.gameObject.activeSelf) return;
+        MapUiPointer.Unregister(root);
         root.gameObject.SetActive(false);
         for (int i = 0; i < rows.Count; i++) rows[i].Invoke = null;
     }
 
     internal static void Destroy()
     {
-        if (root != null) Object.Destroy(root.gameObject);
+        if (root != null)
+        {
+            MapUiPointer.Unregister(root);
+            Object.Destroy(root.gameObject);
+        }
         root = null;
         keys.Clear();
         values.Clear();
@@ -218,6 +228,7 @@ internal static class MapContextCard
         pin.Stroke = 1.5f;
         pin.Fill = false;
         back = MfdChromeLay.SmokedGlass(root, "Back");
+        back.raycastTarget = true;
         MfdChromeLay.Place(back.rectTransform, new Rect(0f, 0f, Width, 100f));
         MfdChromeLay.PaintSmoked(back, solid: true);
         rail = MfdChromeLay.Rule(root, "Tone", new Rect(1f, -6f, 3f, 80f), Color.clear);
@@ -318,6 +329,7 @@ internal static class MapContextCard
         Color select = AvStyleHost.FuiColor("select", AvTheme.Accent);
         row.Back.Paint(row.Hover ? select.WithAlpha(.2f) : AvStyleHost.FuiColor("surface", AvTheme.Surface).WithAlpha(.55f),
             row.Hover ? select : AvStyleHost.FuiColor("hairline", AvTheme.Hairline));
+        row.Back.SetLeftBar(row.Hover ? 2f : 0f, select);
         Color ink = row.Hover ? Color.white : AvStyleHost.FuiColor("ink", AvTheme.TextPrimary);
         row.Label.color = ink;
         row.Icon.color = row.Hover ? Color.white : select;

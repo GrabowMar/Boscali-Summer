@@ -56,7 +56,7 @@ internal sealed class KeyBindControl : MonoBehaviour
         return row;
     }
 
-    public static string Name(KeyCode key) => key == KeyCode.None ? "NONE"
+    public static string Name(KeyCode key) => key == KeyCode.None ? MfdStrings.Console.None
         : key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9 ? ((int)(key - KeyCode.Alpha0)).ToString()
         : key.ToString().ToUpperInvariant();
 
@@ -138,29 +138,28 @@ internal sealed class KeyBindControl : MonoBehaviour
     internal void Show()
     {
         bool ctrl = review.WithCtrl(entry);
-        string key = (ctrl && !Unbound ? "CTRL + " : "") + Name(entry.Value);
+        string key = (ctrl && !Unbound ? MfdStrings.Shell.KeysCtrlPrefix : "") + Name(entry.Value);
         string owners = review.Owners(entry, entry.Value);
         Shared = owners != null;
         control.Latched = listening;
         if (pending != KeyCode.None)
         {
             string candidate = Name(pending);
-            key = (ctrl ? "CTRL + " : "") + candidate;
-            control.Label = label + "  ·  SHARE?";
-            note.Set(review.Owners(entry, pending) + "\n" +
-                (pending == KeyCode.Mouse0 ? "Click here again" : "Press " + candidate + " again") +
-                " to share. Esc cancels.", AvState.Caution);
+            key = (ctrl ? MfdStrings.Shell.KeysCtrlPrefix : "") + candidate;
+            control.Label = MfdStrings.Shell.KeysSharePrompt(label);
+            string retryAction = pending == KeyCode.Mouse0 ? MfdStrings.Shell.KeysClickHereAgain : MfdStrings.Shell.KeysPressAgainToShare(candidate);
+            note.Set(MfdStrings.Shell.KeysShareConfirm(review.Owners(entry, pending), retryAction), AvState.Caution);
         }
         else if (listening)
         {
             control.Label = label;
-            note.Set(MfdStrings.Settings.PressAKeyEscKeeps(key) + "\n" + (ctrl ? "Ctrl is added automatically. " : "") +
-                "Delete clears the key. Click this control again for the left mouse button.", AvState.Info);
+            note.Set(MfdStrings.Settings.PressAKeyEscKeeps(key) + "\n" + (ctrl ? MfdStrings.Shell.KeysCtrlAuto : "") +
+                MfdStrings.Shell.KeysClearAndMouseHint, AvState.Info);
         }
         else
         {
             control.Label = label;
-            note.Set(Shared ? "SHARED  ·  " + owners : "", Shared ? AvState.Caution : AvState.Inert);
+            note.Set(Shared ? MfdStrings.Shell.KeysSharedWith(owners) : "", Shared ? AvState.Caution : AvState.Inert);
         }
         if (AvText.Set(keyName, key))
         {

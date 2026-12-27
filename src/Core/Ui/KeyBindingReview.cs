@@ -33,8 +33,8 @@ internal sealed class KeyBindingReview : MonoBehaviour
         review.keys = keys;
         review.header = flow.Add(new KeyFilterHeader(flow.Content, MfdStrings.Settings.Keys, review.Select));
         review.status = flow.Add(new AvNote(flow.Content) { CollapseEmpty = true });
-        AvTip.Set(review.header.Chips[1].Rect, "Show keys assigned to more than one action.");
-        AvTip.Set(review.header.Chips[2].Rect, "Show actions without a key.");
+        AvTip.Set(review.header.Chips[1].Rect, MfdStrings.Shell.KeysSharedTip);
+        AvTip.Set(review.header.Chips[2].Rect, MfdStrings.Shell.KeysUnboundTip);
         foreach (ClientKeySetting key in keys) KeyBindControl.Add(flow, key);
         review.Refresh();
     }
@@ -116,10 +116,10 @@ internal sealed class KeyBindingReview : MonoBehaviour
         }
         if (header == null) return;
         header.UpdateCounts((int)view, rows.Count, shared, unbound);
-        string hint = view == View.Unbound && unbound == 0 ? "All controls have a key."
-            : view == View.Shared && shared == 0 ? "No shared keys found."
+        string hint = view == View.Unbound && unbound == 0 ? MfdStrings.Shell.KeysAllBound
+            : view == View.Shared && shared == 0 ? MfdStrings.Shell.KeysNoShared
             : "";
-        if (!gameReady) hint = "Game controls unavailable.";
+        if (!gameReady) hint = MfdStrings.Shell.KeysGameUnavailable;
         status.Set(hint, gameReady ? AvState.Inert : AvState.Caution);
     }
 
@@ -130,14 +130,14 @@ internal sealed class KeyBindingReview : MonoBehaviour
         if (keys != null)
             foreach (ClientKeySetting other in keys)
                 if (other.Entry != own && other.Entry.Value == key && Overlap(own.Definition, other.Entry.Definition))
-                    names.Add(WithCtrl(other.Entry) ? other.Label + " (CTRL)" : other.Label);
+                    names.Add(WithCtrl(other.Entry) ? other.Label + MfdStrings.Shell.KeysCtrlSuffix : other.Label);
         foreach (var shortcut in shortcuts)
         {
             if (shortcut.Value.MainKey != key) continue;
             if (ExcludesModifiers(own.Definition) && RequiresModifier(shortcut.Value)) continue;
             names.Add(shortcut.Definition.Section + " / " + shortcut.Definition.Key + " (" + shortcut.Value + ")");
         }
-        if (game.TryGetValue(key, out var actions)) names.Add("GAME  " + string.Join(" / ", actions));
+        if (game.TryGetValue(key, out var actions)) names.Add(MfdStrings.Shell.KeysGameOwners(string.Join(" / ", actions)));
         return names.Count == 0 ? null : string.Join("  ·  ", names);
     }
 
@@ -227,7 +227,7 @@ internal sealed class KeyBindingReview : MonoBehaviour
             AvText.Fit(title, false);
             rule = AvLay.Solid(Rect, "Rule", Color.clear);
             cap = AvLay.Solid(Rect, "Cap", Color.clear);
-            string[] names = { "ALL", "SHARED", "UNBOUND" };
+            string[] names = { MfdStrings.Shell.KeysFilterAll, MfdStrings.Shell.KeysFilterShared, MfdStrings.Shell.KeysFilterUnbound };
             for (int i = 0; i < Chips.Length; i++)
             {
                 int idx = i;
@@ -239,9 +239,9 @@ internal sealed class KeyBindingReview : MonoBehaviour
 
         public void UpdateCounts(int active, int all, int shared, int unbound)
         {
-            Chips[0].Label = "ALL " + all;
-            Chips[1].Label = "SHARED " + shared;
-            Chips[2].Label = "UNBOUND " + unbound;
+            Chips[0].Label = MfdStrings.Shell.KeysFilterCount(MfdStrings.Shell.KeysFilterAll, all);
+            Chips[1].Label = MfdStrings.Shell.KeysFilterCount(MfdStrings.Shell.KeysFilterShared, shared);
+            Chips[2].Label = MfdStrings.Shell.KeysFilterCount(MfdStrings.Shell.KeysFilterUnbound, unbound);
             for (int i = 0; i < Chips.Length; i++) Chips[i].Latched = i == active;
             if (placedW > 0f) Arrange();
             Changed();

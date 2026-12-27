@@ -34,9 +34,20 @@ public static class AvStyleHost
 
     public static Func<string, string> TextAssetProvider { get; set; }
     public static Func<string, string> TabCaptionResolver { get; set; }
+    public static Func<bool, string> SectionToggleTipResolver { get; set; }
+    public static Func<string> OnWordResolver { get; set; }
+    public static Func<string> OffWordResolver { get; set; }
 
     public static string TabCaption(string id) =>
         TabCaptionResolver != null ? TabCaptionResolver(id) : (id ?? string.Empty);
+
+    public static string SectionToggleTip(bool collapsed) =>
+        SectionToggleTipResolver != null
+            ? SectionToggleTipResolver(collapsed)
+            : (collapsed ? "Click to expand section." : "Click to collapse section.");
+
+    public static string OnWord => OnWordResolver != null ? OnWordResolver() : "ON";
+    public static string OffWord => OffWordResolver != null ? OffWordResolver() : "OFF";
 
     internal static class ConsoleText
     {

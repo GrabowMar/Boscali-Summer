@@ -67,7 +67,7 @@ internal static class MfdRailCatalog
             case "DISPLAY": return new MfdRailEntry(code, MfdStrings.Rail.Display, AvIcon.Focus2, MfdRailGroup.System, 3);
             case "ENC":
             case "CODEX":
-            case "ENCYC": return new MfdRailEntry(code, "Encyclopedia", AvIcon.Database, MfdRailGroup.Aux, 0);
+            case "ENCYC": return new MfdRailEntry(code, MfdStrings.Chrome.Encyclopedia, AvIcon.Database, MfdRailGroup.Aux, 0);
             case "MISC": return new MfdRailEntry(code, MfdStrings.Rail.Misc, AvIcon.Skull, MfdRailGroup.Aux, 1);
         }
 

@@ -74,7 +74,7 @@ public sealed class AvSection : AvPart
     {
         if (chevron == null) return;
         AvIcons.Set(chevron, collapsed ? AvIcon.ChevronRight : AvIcon.ChevronDown, ChevronW);
-        AvTip.Set(Rect, collapsed ? "Click to expand section." : "Click to collapse section.");
+        AvTip.Set(Rect, AvStyleHost.SectionToggleTip(collapsed));
     }
 
     public void SetCaption(string c)

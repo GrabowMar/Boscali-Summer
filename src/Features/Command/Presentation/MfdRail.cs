@@ -511,7 +511,7 @@ internal static class MfdRail
         AvBind.Active(netHostText.gameObject, !laidCompact);
         foldBtn.SetIcon(laidFolded ? AvIcon.ChevronRight : AvIcon.ChevronLeft);
         foldBtn.Label = laidCompact ? "" : MfdStrings.Rail.FoldConsole;
-        AvTip.Set(foldBtn.Rect, laidFolded ? "Expand console panel and event log." : "Fold the panel to give the map more room.");
+        AvTip.Set(foldBtn.Rect, laidFolded ? MfdStrings.Chrome.RailExpandTip : MfdStrings.Chrome.RailFoldTip);
         float buttonH = laidCompact ? 34f : 32f;
         MfdChromeLay.Place(foldBtn.Rect, new Rect(0f, -(footerH - buttonH - 2f), w, buttonH));
         if (laidCompact) return;
@@ -641,6 +641,8 @@ internal sealed class MfdRailKey
     private readonly TMP_Text name;
     private readonly AvFrame badgePill;
     private readonly TMP_Text badgeText;
+    private readonly string enabledTip;
+    private readonly string titleText;
 
     private bool hover;
     private bool pressed;
@@ -666,26 +668,27 @@ internal sealed class MfdRailKey
         Rect = AvLay.Child(parent, "Key " + entry.Code);
         string tipDesc = entry.Code switch
         {
-            "WMC" => "Wing orders, formations and assignments.",
-            "SQD" or "PILOT" => "Pilot records, authorizations and studio.",
-            "STR" => "Theater command, fronts and intel.",
-            "MIS" => "Available jobs, briefing and objectives.",
-            "OPS" => "Operations, FOB and support assets.",
-            "FAC" => "Faction economy, politics and theater events.",
-            "COM" => "Team calls, map markers and messages.",
-            "MAP" => "Map tools, layers and airfields.",
-            "TGT" => "Contacts, groups and display filters.",
-            "DRN" => "Drone assignments and status.",
-            "SET" => "Pilot preferences and server settings.",
-            "ENV" => "Weather, winds and visibility.",
-            "RAD" => "Radio channels and broadcasts.",
-            "HUD" => "HUD markers and display layers.",
-            "ENC" => "Field encyclopedia: aircraft, vehicles, ordnance and lore.",
-            "MISC" => "Incident archive, spawning and sandbox tools.",
+            "WMC" => MfdStrings.Chrome.TipWmc,
+            "SQD" or "PILOT" => MfdStrings.Chrome.TipSqd,
+            "STR" => MfdStrings.Chrome.TipStr,
+            "MIS" => MfdStrings.Chrome.TipMis,
+            "OPS" => MfdStrings.Chrome.TipOps,
+            "FAC" => MfdStrings.Chrome.TipFac,
+            "COM" => MfdStrings.Chrome.TipCom,
+            "MAP" => MfdStrings.Chrome.TipMap,
+            "TGT" => MfdStrings.Chrome.TipTgt,
+            "DRN" => MfdStrings.Chrome.TipDrn,
+            "SET" => MfdStrings.Chrome.TipSet,
+            "ENV" => MfdStrings.Chrome.TipEnv,
+            "RAD" => MfdStrings.Chrome.TipRad,
+            "HUD" => MfdStrings.Chrome.TipHud,
+            "ENC" => MfdStrings.Chrome.TipEnc,
+            "MISC" => MfdStrings.Chrome.TipMisc,
             _ => ""
         };
-        string title = entry.HasName ? entry.Name : entry.Code;
-        AvTip.Set(Rect, tipDesc.Length > 0 ? title + ": " + tipDesc : title);
+        titleText = entry.HasName ? entry.Name : entry.Code;
+        enabledTip = MfdStrings.Chrome.RailKeyTip(titleText, tipDesc);
+        AvTip.Set(Rect, enabledTip);
         frame = AvFrame.Add(Rect, "Frame", default);
         AvLay.Fill(frame.rectTransform);
         frame.Radius = 3f;
@@ -744,6 +747,7 @@ internal sealed class MfdRailKey
         if (available == next) return;
         available = next;
         hit.Interactable = next;
+        AvTip.Set(Rect, next ? enabledTip : MfdStrings.Chrome.RailKeyDisabledTip(titleText, MfdStrings.Chrome.RailRequiresAircraftTip));
         Restyle();
     }
 
@@ -856,9 +860,10 @@ internal sealed class MfdRailKey
         }
         if (badgeCount == 0) return;
         Color badgeTone = badgeWarning ? MfdRail.Role("caution", AvTheme.Warning) : accent;
+        bool outline = folded || badgeWarning;
         badgePill.Paint(folded ? badgeTone.WithAlpha(.24f) : badgeTone.WithAlpha(.16f),
-            folded ? badgeTone.WithAlpha(.65f) : Color.clear);
-        badgePill.Stroke = folded ? 1f : 0f;
+            outline ? badgeTone.WithAlpha(.65f) : Color.clear);
+        badgePill.Stroke = outline ? 1f : 0f;
         if (badgeText.color != badgeTone) badgeText.color = badgeTone;
     }
 

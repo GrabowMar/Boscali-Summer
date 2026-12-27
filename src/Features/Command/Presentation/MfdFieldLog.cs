@@ -21,7 +21,7 @@ internal static class MfdFieldLog
     private const float MinRowH = 23f;
     private const float RowGap = 1f;
     private const float PadX = 10f;
-    private const float SegWidth = 198f;
+    private const float SegWidth = 232f;
     private const float SegHeight = 24f;
     private const float ScrollbarReserve = 14f;
     private const int MaxRows = 80;
@@ -235,7 +235,7 @@ internal static class MfdFieldLog
             {
                 AvIcons.Set(collapsedIcon, AvIcon.ListDetails, 14f);
                 AvBind.Color(collapsedIcon, AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled));
-                AvText.Set(collapsedStamp, "--:--");
+                AvText.Set(collapsedStamp, MfdStrings.Chrome.EmptyStamp);
                 AvText.Set(collapsedMessage, MfdStrings.Map.NoFeedEventsYet);
                 AvBind.Color(collapsedMessage, AvStyleHost.FuiColor("ink-muted", AvTheme.Disabled));
             }
@@ -275,7 +275,7 @@ internal static class MfdFieldLog
             {
                 slot.BoundTipInit = true;
                 slot.BoundTipHasPlace = e.HasPlace;
-                AvTip.Set(slot.Rect, e.HasPlace ? "Click to focus map on this event." : "");
+                AvTip.Set(slot.Rect, e.HasPlace ? MfdStrings.Chrome.LogFocusEventTip : "");
             }
             if (!ReferenceEquals(slot.BoundEntry, e))
             {
@@ -319,7 +319,7 @@ internal static class MfdFieldLog
                 first.BoundIcon = AvIcon.Broadcast;
                 AvIcons.Set(first.Icon, AvIcon.Broadcast, 14f);
             }
-            AvText.Set(first.Stamp, "--:--");
+            AvText.Set(first.Stamp, MfdStrings.Chrome.EmptyStamp);
             AvText.Set(first.Message, filter == 0
                 ? MfdStrings.Map.NoEventsYet
                 : filter == 1
@@ -510,6 +510,7 @@ internal static class MfdFieldLog
 
         titleLabel = AvText.Make(headerRoot, "Title", AvTextRole.Title, MfdStrings.Map.EventLog, TextAlignmentOptions.MidlineLeft);
         AvText.Fit(titleLabel, false);
+        titleLabel.overflowMode = TextOverflowModes.Ellipsis;
         titleLabel.raycastTarget = false;
 
         badgePill = AvFrame.Add(headerRoot, "Badge", default);
@@ -542,6 +543,7 @@ internal static class MfdFieldLog
             AvLay.Fill(label.rectTransform);
 
             var seg = new SegButton { Rect = btnRt, Frame = btnFrame, Label = label };
+            AvTip.Set(btnRt, i == 0 ? MfdStrings.Chrome.LogFilterAllTip : i == 1 ? MfdStrings.Chrome.LogFilterCombatTip : MfdStrings.Chrome.LogFilterWireTip);
             AvHit hit = AvHit.On(btnFrame);
             hit.Cue = AvUiCue.Navigate;
             hit.Hover = on => { seg.Hover = on; PaintSeg(seg); };
@@ -553,6 +555,7 @@ internal static class MfdFieldLog
         foldBtn = AvControl.Make(headerRoot, new AvControl.Spec("", Fold, AvButtonStyle.Quiet, AvIcon.ChevronDown));
         foldBtn.Bracket = 0f;
         foldBtn.Flat = true;
+        AvTip.Set(foldBtn.Rect, MfdStrings.Chrome.LogCollapseTip);
     }
 
     private static void BuildCollapsed()
@@ -594,6 +597,7 @@ internal static class MfdFieldLog
         collapsedFoldBtn = AvControl.Make(collapsedRoot, new AvControl.Spec("", Fold, AvButtonStyle.Quiet, AvIcon.ChevronUp));
         collapsedFoldBtn.Bracket = 0f;
         collapsedFoldBtn.Flat = true;
+        AvTip.Set(collapsedFoldBtn.Rect, MfdStrings.Chrome.LogExpandTip);
     }
 
     private static void BuildScrollList()
@@ -634,7 +638,7 @@ internal static class MfdFieldLog
             MfdChromeLay.Place(titleIcon.rectTransform, new Rect(PadX, -(HeadH - 16f) * 0.5f, 16f, 16f));
             float foldX = w - 32f;
             MfdChromeLay.Place(foldBtn.Rect, new Rect(foldX, -(HeadH - 24f) * 0.5f, 24f, 24f));
-            float segW = Mathf.Min(SegWidth, Mathf.Max(120f, w * .44f));
+            float segW = Mathf.Min(SegWidth, Mathf.Max(120f, w * .46f));
             float segX = foldX - 6f - segW;
             float titleX = PadX + 22f;
             float titleW = Mathf.Clamp(AvText.Width(titleLabel) + 2f, 32f, Mathf.Max(32f, segX - titleX - 34f));

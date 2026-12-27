@@ -234,7 +234,7 @@ internal static class MfdMapControls
         selectSep3.raycastTarget = false;
         selectSep3.gameObject.SetActive(false);
 
-        controlBtn = AvControl.Make(selectRoot, new AvControl.Spec("TAKE CONTROL", InvokeSelectedUnitControl, AvButtonStyle.Primary, AvIcon.Pilot));
+        controlBtn = AvControl.Make(selectRoot, new AvControl.Spec(MfdStrings.Chrome.TakeControl, InvokeSelectedUnitControl, AvButtonStyle.Primary, AvIcon.Pilot));
         controlBtn.SingleLine();
         controlBtn.SetLabelRole(AvTextRole.DataStrong);
         controlBtn.SetRadius(2f);
@@ -242,13 +242,13 @@ internal static class MfdMapControls
         controlBtn.SetGlyphSize(14f);
         controlBtn.gameObject.SetActive(false);
 
-        AvTip.Set(clickToggle.Rect, "Toggle whether a click adds to the current selection.");
-        AvTip.Set(dragToggle.Rect, "Use left drag to draw a selection box.");
-        AvTip.Set(boxDrop.Rect, "Choose which side a selection box includes.");
-        AvTip.Set(frameBtn.Rect, "Fit the selected icons in the map view.");
-        AvTip.Set(typeBtn.Rect, "Select icons of the same type.");
-        AvTip.Set(clearBtn.Rect, "Clear the current selection.");
-        AvTip.Set(controlBtn.Rect, "Take direct control of the selected unit, or release active control.");
+        AvTip.Set(clickToggle.Rect, MfdStrings.Chrome.TipClickAdds);
+        AvTip.Set(dragToggle.Rect, MfdStrings.Chrome.TipDragBox);
+        AvTip.Set(boxDrop.Rect, MfdStrings.Chrome.TipBoxSide(MfdStrings.Map.BoxAll));
+        AvTip.Set(frameBtn.Rect, MfdStrings.Chrome.TipFrameSelection);
+        AvTip.Set(typeBtn.Rect, MfdStrings.Chrome.TipSelectSameType);
+        AvTip.Set(clearBtn.Rect, MfdStrings.Chrome.TipClearSelection);
+        AvTip.Set(controlBtn.Rect, MfdStrings.Chrome.TipTakeControl);
     }
 
     private static void BuildSelectMenu(RectTransform layer)
@@ -373,7 +373,8 @@ internal static class MfdMapControls
         {
             MfdChromeLay.Place(selectSep3.rectTransform, new Rect(x + 2f, -(SelectHeight - 18f) * 0.5f, 1f, 18f));
             x += 8f;
-            float btnW = Mathf.Clamp(Mathf.Ceil(controlBtn.PreferredWidth) + 8f, 82f, 168f);
+            float maxPillW = MapArea.width > 1f ? Mathf.Max(82f, MapArea.width - 2f * Inset - x - 8f) : 188f;
+            float btnW = Mathf.Clamp(Mathf.Ceil(controlBtn.PreferredWidth) + 8f, Mathf.Min(82f, maxPillW), Mathf.Min(188f, maxPillW));
             MfdChromeLay.Place(controlBtn.Rect, new Rect(x, cy, btnW, IconBtnH));
             x += btnW + IconGap;
         }
@@ -470,7 +471,14 @@ internal static class MfdMapControls
         float menuH = MenuPad * 2f + menuOptions.Count * MenuRowH + Mathf.Max(0, menuOptions.Count - 1) * MenuGap;
         selectMenu.sizeDelta = new Vector2(MenuWidth, menuH);
         float xOffset = boxDrop != null ? boxDrop.Rect.anchoredPosition.x : 80f;
-        selectMenu.anchoredPosition = new Vector2(selectRoot.anchoredPosition.x + xOffset, selectRoot.anchoredPosition.y + SelectHeight + 6f);
+        float desiredX = selectRoot.anchoredPosition.x + xOffset;
+        RectTransform parentRt = selectMenu.parent as RectTransform;
+        if (parentRt != null && parentRt.rect.width > MenuWidth + 12f)
+        {
+            float halfW = parentRt.rect.width * 0.5f;
+            desiredX = Mathf.Clamp(desiredX, -halfW + 6f, halfW - MenuWidth - 6f);
+        }
+        selectMenu.anchoredPosition = new Vector2(desiredX, selectRoot.anchoredPosition.y + SelectHeight + 6f);
         selectMenu.gameObject.SetActive(true);
         selectMenu.SetAsLastSibling();
         MapUiPointer.Register(selectMenu);
@@ -551,7 +559,7 @@ internal static class MfdMapControls
         UnitControlKind controlKind = controlAvail ? controlAction.Kind : UnitControlKind.None;
         string controlLabel = controlAvail
             ? (string.IsNullOrEmpty(controlAction.Label)
-                ? (controlRelease ? "RELEASE" : "TAKE CONTROL")
+                ? (controlRelease ? MfdStrings.Chrome.Release : MfdStrings.Chrome.TakeControl)
                 : controlAction.Label)
             : "";
 
@@ -580,6 +588,11 @@ internal static class MfdMapControls
         {
             AvIcons.Set(boxSideIcon, side == MapBoxSide.Hostile ? AvIcon.Hostile : side == MapBoxSide.Friendly ? AvIcon.Shield : AvIcon.UsersGroup, 13.5f);
             UpdateBoxIconColor(side);
+        }
+        if (boxDrop != null)
+        {
+            string sideText = side == MapBoxSide.Hostile ? MfdStrings.Map.BoxHostile : side == MapBoxSide.Friendly ? MfdStrings.Map.BoxOwn : MfdStrings.Map.BoxAll;
+            AvTip.Set(boxDrop.Rect, MfdStrings.Chrome.TipBoxSide(sideText));
         }
 
         AvText.Set(trackCountText, AvNum.Fixed(total, 0));

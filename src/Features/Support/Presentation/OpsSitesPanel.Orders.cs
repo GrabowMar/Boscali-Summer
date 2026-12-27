@@ -14,60 +14,36 @@ internal sealed partial class OpsSitesPanel
 
     private static string ModeName(in OpsActionDef d) => d.ActionId switch
     {
-        WarOpsActionId.ReconPass => d.Mode == 0 ? "DEEP" : "WIDE",
-        WarOpsActionId.MoverTracking => d.Mode == 0 ? "AREA" : "LOCK",
-        WarOpsActionId.TungstenRod => d.Mode == 0 ? "HEAVY" : "STARFALL",
-        WarOpsActionId.JamRadar => d.Mode == 0 ? "HOLD" : "PULSE",
-        WarOpsActionId.CommsBlackout => d.Mode == 0 ? "LOCAL" : "RELAY",
-        WarOpsActionId.AdNetDown => d.Mode == 0 ? "AD NET" : "BOTH",
-        WarOpsActionId.WatchPost => d.Mode == 0 ? "ALL" : "MOVERS",
-        WarOpsActionId.Lase => d.Mode == 0 ? "RADAR" : "MOBILE",
-        WarOpsActionId.Sabotage => d.Mode == 0 ? "SITE" : "ROUTES",
-        WarOpsActionId.Barrage => d.Mode == 0 ? "8 RDS" : "4 RDS",
-        WarOpsActionId.SmokeEmp => d.Mode == 0 ? "WIDE" : "DENSE",
-        WarOpsActionId.PrecisionStrike => d.Mode == 0 ? "AUTO" : "PIN",
-        _ => "ORBIT",
+        WarOpsActionId.ReconPass => d.Mode == 0 ? MfdStrings.OpsPanel.ModeDeep : MfdStrings.OpsPanel.ModeWide,
+        WarOpsActionId.MoverTracking => d.Mode == 0 ? MfdStrings.OpsPanel.ModeArea : MfdStrings.OpsPanel.ModeLock,
+        WarOpsActionId.TungstenRod => d.Mode == 0 ? MfdStrings.OpsPanel.ModeHeavy : MfdStrings.OpsPanel.ModeStarfall,
+        WarOpsActionId.JamRadar => d.Mode == 0 ? MfdStrings.OpsPanel.ModeHold : MfdStrings.OpsPanel.ModePulse,
+        WarOpsActionId.CommsBlackout => d.Mode == 0 ? MfdStrings.OpsPanel.ModeLocal : MfdStrings.OpsPanel.ModeRelay,
+        WarOpsActionId.AdNetDown => d.Mode == 0 ? MfdStrings.OpsPanel.ModeAdNet : MfdStrings.OpsPanel.ModeBoth,
+        WarOpsActionId.WatchPost => d.Mode == 0 ? MfdStrings.OpsPanel.ModeAll : MfdStrings.OpsPanel.ModeMovers,
+        WarOpsActionId.Lase => d.Mode == 0 ? MfdStrings.OpsPanel.ModeRadar : MfdStrings.OpsPanel.ModeMobile,
+        WarOpsActionId.Sabotage => d.Mode == 0 ? MfdStrings.OpsPanel.ModeSite : MfdStrings.OpsPanel.ModeRoutes,
+        WarOpsActionId.Barrage => d.Mode == 0 ? MfdStrings.OpsPanel.Mode8Rds : MfdStrings.OpsPanel.Mode4Rds,
+        WarOpsActionId.SmokeEmp => d.Mode == 0 ? MfdStrings.OpsPanel.ModeWide : MfdStrings.OpsPanel.ModeDense,
+        WarOpsActionId.PrecisionStrike => d.Mode == 0 ? MfdStrings.OpsPanel.ModeAuto : MfdStrings.OpsPanel.ModePin,
+        _ => MfdStrings.OpsPanel.ModeOrbit,
     };
 
     private static string EffectSummary(in OpsActionDef d) => d.ActionId switch
     {
-        WarOpsActionId.ReconPass => d.Mode == 0
-            ? "9 km AoE · deep scan in 30 km sat footprint (60s)"
-            : "18 km AoE · wide snapshot across sat footprint (20s)",
-        WarOpsActionId.MoverTracking => d.Mode == 0
-            ? "12 km AoE · GMTI tracks movers in sat footprint (60s)"
-            : "12 km AoE · locks & tracks convoy in 3D optics (45s)",
-        WarOpsActionId.AsatLaunch => "Destroys enemy stationary satellite · 45s space denial",
-        WarOpsActionId.TungstenRod => d.Mode == 0
-            ? "Exact aimpoint · 300 m kinetic blast & crater (6s drop)"
-            : "3-rod kinetic cluster · severs supply links (6s drop)",
-        WarOpsActionId.JamRadar => d.Mode == 0
-            ? "5 km AoE · enemy radar range -45%, slow tracks (45s)"
-            : "10 km AoE · wide-area radar jam burst (18s)",
-        WarOpsActionId.CommsBlackout => d.Mode == 0
-            ? "5 km AoE · severs enemy C2 and datalink (35s)"
-            : "5 km AoE · cuts target + linked enemy sector (20s)",
-        WarOpsActionId.AdNetDown => d.Mode == 0
-            ? "5 km AoE · blocks enemy SAM/AAA launches (35s)"
-            : "5 km AoE · blocks SAMs + severs datalink (18s)",
-        WarOpsActionId.WatchPost => d.Mode == 0
-            ? "5 km AoE · SOF heli drops team, spots units (240s)"
-            : "7.5 km AoE · tracks moving ground patrols (300s)",
-        WarOpsActionId.Lase => d.Mode == 0
-            ? "5 km AoE · SOF lases the top SAM or radar (150s)"
-            : "5 km AoE · SOF lases a moving vehicle first (150s)",
-        WarOpsActionId.Sabotage => d.Mode == 0
-            ? "5 km AoE · damages enemy site & cuts supply (50s)"
-            : "5 km AoE · covert supply route raid (75s)",
-        WarOpsActionId.Barrage => d.Mode == 0
-            ? "5 km AoE · 8 shells at the marker or best group (25s)"
-            : "5 km AoE · 4 shells, short recovery (14s)",
-        WarOpsActionId.SmokeEmp => d.Mode == 0
-            ? "5 km AoE · blocks enemy sight, slows radar (30s)"
-            : "2.5 km AoE · same screen, holds longer (50s)",
-        WarOpsActionId.PrecisionStrike => d.Mode == 0
-            ? "5 km AoE · guided round on the top SAM or radar"
-            : "Exact aimpoint · guided round on the marker",
+        WarOpsActionId.ReconPass => d.Mode == 0 ? MfdStrings.OpsPanel.EffectReconDeep : MfdStrings.OpsPanel.EffectReconWide,
+        WarOpsActionId.MoverTracking => d.Mode == 0 ? MfdStrings.OpsPanel.EffectMoverArea : MfdStrings.OpsPanel.EffectMoverLock,
+        WarOpsActionId.AsatLaunch => MfdStrings.OpsPanel.EffectAsat,
+        WarOpsActionId.TungstenRod => d.Mode == 0 ? MfdStrings.OpsPanel.EffectRodHeavy : MfdStrings.OpsPanel.EffectRodCluster,
+        WarOpsActionId.JamRadar => d.Mode == 0 ? MfdStrings.OpsPanel.EffectJamHold : MfdStrings.OpsPanel.EffectJamPulse,
+        WarOpsActionId.CommsBlackout => d.Mode == 0 ? MfdStrings.OpsPanel.EffectBlackoutLocal : MfdStrings.OpsPanel.EffectBlackoutRelay,
+        WarOpsActionId.AdNetDown => d.Mode == 0 ? MfdStrings.OpsPanel.EffectAdNet : MfdStrings.OpsPanel.EffectAdNetBoth,
+        WarOpsActionId.WatchPost => d.Mode == 0 ? MfdStrings.OpsPanel.EffectWatchAll : MfdStrings.OpsPanel.EffectWatchMovers,
+        WarOpsActionId.Lase => d.Mode == 0 ? MfdStrings.OpsPanel.EffectLaseRadar : MfdStrings.OpsPanel.EffectLaseMobile,
+        WarOpsActionId.Sabotage => d.Mode == 0 ? MfdStrings.OpsPanel.EffectSabotageSite : MfdStrings.OpsPanel.EffectSabotageRoutes,
+        WarOpsActionId.Barrage => d.Mode == 0 ? MfdStrings.OpsPanel.EffectBarrage8 : MfdStrings.OpsPanel.EffectBarrage4,
+        WarOpsActionId.SmokeEmp => d.Mode == 0 ? MfdStrings.OpsPanel.EffectSmokeWide : MfdStrings.OpsPanel.EffectSmokeDense,
+        WarOpsActionId.PrecisionStrike => d.Mode == 0 ? MfdStrings.OpsPanel.EffectPrecisionAuto : MfdStrings.OpsPanel.EffectPrecisionPin,
         _ => d.EffectNote,
     };
 
@@ -188,7 +164,7 @@ internal sealed partial class OpsSitesPanel
             maxRangeM: 0f,
             aoeRadiusM: OpsOrbit.FootprintM,
             passEtaSeconds: 0f,
-            title: "MOVE SAT · " + OpsEconomy.FormatOp(burnCost)));
+            title: MfdStrings.OpsPanel.MoveSatPreview(OpsEconomy.FormatOp(burnCost))));
     }
 
     private static bool TryResolveClientOrigin(byte side, out float ox, out float oz)

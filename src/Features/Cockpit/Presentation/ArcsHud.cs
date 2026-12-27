@@ -185,7 +185,7 @@ internal sealed class ArcsHud
             Color ink = VanillaHudStyle.Ink, tone = low ? VanillaHudStyle.Caution : ink;
             Stroke(b, radius, true, percent * 0.01f, tone.ToRgba(), float.NaN, tone.ToRgba(), ink.ToRgba().WithAlpha(FlightArcs.UnlitAlpha));
             int n = FlightArcs.PercentText(scratch, 0, percent);
-            Ends(t, new System.ReadOnlySpan<char>(scratch, 0, n), low ? "LOW FUEL" : "FUEL", axis, radius, true, tone);
+            Ends(t, new System.ReadOnlySpan<char>(scratch, 0, n), low ? MfdStrings.Hud.LowFuel : MfdStrings.Hud.Fuel, axis, radius, true, tone);
         }
         if (!float.IsNaN(bingoAt)) Tick(b, radius, FuelAngle(bingoAt, own), bingoReached ? hot : dim);
         if (!float.IsNaN(jokerAt)) Tick(b, radius, FuelAngle(jokerAt, own), jokerReached ? hot : dim);
@@ -210,7 +210,7 @@ internal sealed class ArcsHud
 
         ScopeText t = s.Text;
         t.Begin();
-        Ends(t, FlightArcs.ThrottleText(word, percent, scratch), "THROTTLE", axis, radius, false, ink);
+        Ends(t, FlightArcs.ThrottleText(word, percent, scratch), MfdStrings.Hud.Throttle, axis, radius, false, ink);
         t.End();
     }
 

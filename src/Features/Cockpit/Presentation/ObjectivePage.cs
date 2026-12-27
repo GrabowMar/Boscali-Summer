@@ -89,8 +89,8 @@ internal sealed class ObjectivePage : ScopePageBase
         {
             SamExposure e = ObjectiveMath.Expose(d.Rings[nearest], d.OwnX, d.OwnZ, d.OwnAgl);
             bool radar = ObjectiveMath.Radar(d.Rings[nearest]);
-            env.Notice?.Invoke(radar ? "sam" : "gun", HudTone.Caution, "IN " + ObjectiveMath.Kind(d.Rings[nearest].Kind) + " ENVELOPE, " + ScopeStr.Distance("", e.DistanceM, env.Units, 12).ToString(),
-                radar && e.MaskM > 0f ? "BELOW " + (int)Math.Ceiling(AvUnitTable.Altitude(e.MaskM, env.Units)) + (env.Units == AvUnits.Imperial ? " FT" : " M") + " IS MASKED" : null);
+            env.Notice?.Invoke(radar ? "sam" : "gun", HudTone.Caution, MfdStrings.Hud.EnvelopeWarning(ObjectiveMath.Kind(d.Rings[nearest].Kind), ScopeStr.Distance("", e.DistanceM, env.Units, 12).ToString()),
+                radar && e.MaskM > 0f ? MfdStrings.Hud.BelowMasked((int)Math.Ceiling(AvUnitTable.Altitude(e.MaskM, env.Units)), env.Units == AvUnits.Imperial) : null);
         }
         if (sam && !inSam) samAt = now;
         wasInEnvelope = sam || gun;
@@ -105,7 +105,7 @@ internal sealed class ObjectivePage : ScopePageBase
             if (primed && d.Current > lastCurrent && lastCurrent >= 0 && d.Phases != null && lastCurrent < d.Phases.Length)
             {
                 doneAt = now;
-                doneWord = d.Phases[lastCurrent].Title + " DONE";
+                doneWord = MfdStrings.Hud.PhaseDone(d.Phases[lastCurrent].Title);
             }
             lastCurrent = d.Current;
         }

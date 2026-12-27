@@ -270,7 +270,7 @@ public sealed class AvCellGrid
     internal AvCellGrid(AvFlow flow, int columns) { this.flow = flow; this.columns = columns; }
 
     public AvCell Toggle(string title, string sub, Func<bool> get, Action<bool> set,
-        AvIcon icon = AvIcon.None, string onWord = "ON", string offWord = "OFF")
+        AvIcon icon = AvIcon.None, string onWord = null, string offWord = null)
     {
         var cell = AvCell.Toggle(flow.Content, title, sub, get, set, onWord, offWord, icon);
         flow.AppendToGrid(cell, columns);

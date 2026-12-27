@@ -73,9 +73,16 @@ internal abstract class HangarCard : AvPart
         else
         {
             bool lit = hovered || pressed;
-            frame.Paint(Fill(lit ? raised.WithAlpha(pressed ? 1f : .8f) : Quiet ? Color.clear : raised.WithAlpha(.32f)),
-                Quiet && !lit ? Color.clear : AvInk.Hairline);
-            frame.SetLeftBar(0f, Color.clear);
+            Color baseFill = !available ? raised.WithAlpha(lit ? .46f : .16f)
+                : lit ? raised.WithAlpha(pressed ? 1f : .84f)
+                : Quiet ? Color.clear
+                : raised.WithAlpha(.32f);
+            Color baseEdge = !available ? AvInk.Hairline.WithAlpha(lit ? .75f : .45f)
+                : lit ? AvInk.Select.WithAlpha(pressed ? .6f : .35f)
+                : Quiet ? Color.clear
+                : AvInk.Hairline;
+            frame.Paint(Fill(baseFill), baseEdge);
+            frame.SetLeftBar(!available ? 2f : 0f, !available ? AvInk.Muted.WithAlpha(.6f) : Color.clear);
         }
         Ink(!available ? AvInk.Muted : AvInk.Ink, !available ? AvInk.Muted : AvInk.Dim);
     }
@@ -153,9 +160,11 @@ internal sealed class HangarCards : AvPart
         if (list == null)
         {
             list = Rect.GetComponentInParent<ScrollRect>(true);
+            if (list == null) return;
             list.onValueChanged.AddListener(_ => Cull());
         }
         RectTransform view = list.viewport;
+        if (view == null) return;
         float top = -Rect.InverseTransformPoint(view.TransformPoint(0f, view.rect.yMax, 0f)).y;
         float bottom = -Rect.InverseTransformPoint(view.TransformPoint(0f, view.rect.yMin, 0f)).y;
         for (int i = 0; i < shown.Count; i++)
@@ -186,4 +195,6 @@ internal abstract class HangarPage : IHangarPage
     protected abstract void Create();
     public abstract void Refresh();
     public virtual void Close() { }
+    // Return true when Escape was consumed by an in-page popup, confirmation, or filter.
+    public virtual bool HandleEscape() => false;
 }

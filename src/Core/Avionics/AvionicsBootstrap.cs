@@ -5,6 +5,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
+using BoscaliSummer.Core.Ui.Pure;
 
 namespace BoscaliSummer.Core.Avionics;
 
@@ -25,6 +26,11 @@ internal static class AvionicsBootstrap
 
         AvStyleHost.TextAssetProvider = name => AssetStore.Text(name);
         AvStyleHost.TabCaptionResolver = MfdStrings.TabCaption;
+        AvStyleHost.SectionToggleTipResolver = MfdStrings.Avionics.SectionToggleTip;
+        AvStyleHost.OnWordResolver = () => MfdStrings.Console.On;
+        AvStyleHost.OffWordResolver = () => MfdStrings.Console.Off;
+        MapPicker.DefaultPromptResolver = () => MfdStrings.Console.ArmedClickMap;
+        AirfieldLook.WhyResolver = MfdStrings.Avionics.AirfieldUseWhy;
         AvBundle.BundleProvider = AssetStore.Bundle;
         AvBundle.BytesProvider = AssetStore.Bytes;
         AvTextures.BytesProvider = AssetStore.Bytes;

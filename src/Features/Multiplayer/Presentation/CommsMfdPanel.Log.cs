@@ -190,13 +190,13 @@ internal sealed partial class CommsMfdPanel
             string ageText = age < 60f
                 ? MfdStrings.Comms.SecondsAgo(Mathf.RoundToInt(age))
                 : MfdStrings.Comms.MinutesAgo(Mathf.RoundToInt(age / 60f));
-            lastCallByAuthor[line.Author] = text + " · " + ageText;
+            lastCallByAuthor[line.Author] = MfdStrings.Comms.LastCall(text, ageText);
         }
     }
 
     private sealed class StationRow : AvPart
     {
-        private const float RowH = 50f, PadL = 12f, PadR = 10f, BtnW = 78f, BtnH = 30f;
+        private const float RowH = 50f, PadL = 12f, PadR = 10f, BtnW = 92f, BtnH = 30f;
         private readonly AvFrame back, sideFrame;
         private readonly Image divider;
         private readonly TMP_Text callsign, sub;
@@ -233,12 +233,17 @@ internal sealed partial class CommsMfdPanel
         {
             AvText.Set(callsign, playerName);
             AvText.Set(sub, lastCall);
+            bool stateChanged = isMuted != muted;
             isMuted = muted;
             hasDivider = showDivider;
             divider.enabled = showDivider;
-            MuteButton.Label = muted ? MfdStrings.Comms.Unmute : MfdStrings.Comms.Mute;
-            MuteButton.SetStyle(muted ? AvButtonStyle.Quiet : AvButtonStyle.Default);
-            Restyle();
+            if (stateChanged || styledGen != AvStyleHost.FuiGeneration)
+            {
+                MuteButton.Label = muted ? MfdStrings.Comms.Unmute : MfdStrings.Comms.Mute;
+                MuteButton.SetStyle(muted ? AvButtonStyle.Quiet : AvButtonStyle.Default);
+                AvTip.Set(MuteButton.Rect, muted ? MfdStrings.Comms.UnmuteTip : MfdStrings.Comms.MuteTip);
+                Restyle();
+            }
         }
 
         public override float Measure(float width) => RowH;

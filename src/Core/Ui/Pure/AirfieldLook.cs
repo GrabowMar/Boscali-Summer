@@ -41,16 +41,20 @@ public static class AirfieldLook
 
     public static bool Usable(AirfieldUse use) => use <= AirfieldUse.Busy;
 
+    /// <summary>Optional host-bound localizer for airfield-unavailable copy.</summary>
+    public static System.Func<AirfieldUse, string> WhyResolver { get; set; }
+
     /// <summary>The reason an airfield cannot be used, in a few words. Empty when it can.</summary>
-    public static string Why(AirfieldUse use) => use switch
-    {
-        AirfieldUse.NoAircraft => "no aircraft here",
-        AirfieldUse.NoHangars => "no hangars left",
-        AirfieldUse.OutOfAction => "out of action",
-        AirfieldUse.Enemy => "enemy",
-        AirfieldUse.Neutral => "neutral",
-        _ => ""
-    };
+    public static string Why(AirfieldUse use) =>
+        WhyResolver != null ? WhyResolver(use) : use switch
+        {
+            AirfieldUse.NoAircraft => "no aircraft here",
+            AirfieldUse.NoHangars => "no hangars left",
+            AirfieldUse.OutOfAction => "out of action",
+            AirfieldUse.Enemy => "enemy",
+            AirfieldUse.Neutral => "neutral",
+            _ => ""
+        };
 
     public static string Caption(string name, AirfieldUse use)
     {

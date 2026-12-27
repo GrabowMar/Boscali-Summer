@@ -21,7 +21,7 @@ internal sealed partial class AresTabs
         (MfdStrings.Extras.RevealAll, _ => AresCheats.Reveal),
         (MfdStrings.Extras.TimeStop, _ => AresCheats.TimeStop),
         (MfdStrings.Extras.BulletTime, _ => AresCheats.BulletTime),
-        ("OPS without FOB", _ => AresCheats.OpsWithoutFob),
+        (MfdStrings.Ares.OpsWithoutFob, _ => AresCheats.OpsWithoutFob),
         (MfdStrings.Extras.BypassReqs, tabs => tabs.settings.Diagnostics.BypassRequirements.Value),
         (MfdStrings.Extras.NoOpsCooldown, tabs => tabs.settings.Diagnostics.DisableOpsCooldowns.Value)
     };
@@ -37,7 +37,7 @@ internal sealed partial class AresTabs
             if (++count == 1) names = Aids[i].Name;
             else if (count == 2) names += ", " + Aids[i].Name;
         }
-        return count + (count == 1 ? " cheat" : " cheats") + " · " + names + (count > 2 ? " +" + (count - 2) : "");
+        return MfdStrings.Ares.AidsSummary(count, names);
     }
 
     // Keep Cancel above the scroll viewport, including when a host switches ARES tabs.
@@ -45,8 +45,8 @@ internal sealed partial class AresTabs
     {
         var band = new AvRow(console.Root) { Dense = true };
         band.SetShown(false);
-        AvControl cancel = band.AddTrailing(Button("Cancel", host.CancelPick, AvIcon.X, AvButtonStyle.Quiet));
-        AvTip.Set(cancel.Rect, "Cancel the active action (Esc).");
+        AvControl cancel = band.AddTrailing(Button(MfdStrings.Ares.Cancel, host.CancelPick, AvIcon.X, AvButtonStyle.Quiet));
+        AvTip.Set(cancel.Rect, MfdStrings.Ares.CancelTip);
         console.HeaderBand(band);
 
         int lastMask = -1;
@@ -64,10 +64,10 @@ internal sealed partial class AresTabs
             }
 
             bool armed = host.Armed || host.ConfirmingClear;
-            string tool = host.ConfirmingClear ? "CLEAR ALL" : host.PickLabel;
+            string tool = host.ConfirmingClear ? MfdStrings.Ares.ClearAllUpper : host.PickLabel;
             string message = host.Result;
             if (message.Length == 0 && armed)
-                message = host.ConfirmingClear ? "Confirm clear or cancel." : host.Placing ? Helps[0] : Helps[1];
+                message = host.ConfirmingClear ? MfdStrings.Ares.ConfirmClearOrCancel : host.Placing ? Helps[0] : Helps[1];
             float now = Time.unscaledTime;
             bool changed = false;
             if (lastMask < 0 || now >= nextAidsPoll || armed)
@@ -92,15 +92,15 @@ internal sealed partial class AresTabs
                 }
                 return;
             }
-            string actionHint = host.ConfirmingClear ? "CLICK CONFIRM CLEAR · ESC CANCEL"
-                : host.InWorld ? "CLICK THE SPOT · ESC CANCEL" : "RIGHT-CLICK MAP · ESC CANCEL";
+            string actionHint = host.ConfirmingClear ? MfdStrings.Ares.HintConfirmClear
+                : host.InWorld ? MfdStrings.Ares.HintClickSpot : MfdStrings.Ares.HintRightClickMap;
             string sub = aids.Length > 0 ? actionHint + " · " + aids : actionHint;
             if (band.Shown && !changed && tool == lastTool && sub == lastSub) return;
             lastTool = tool;
             lastSub = sub;
             band.SetShown(true);
             band.Armed = true;
-            band.Set(tool, sub, "ARMED", AvState.Caution);
+            band.Set(tool, sub, MfdStrings.Ares.Armed, AvState.Caution);
             console.Relayout();
         }
         console.PageChanged += _ => { nextAidsPoll = float.NegativeInfinity; Refresh(); };

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Game;
+using BoscaliSummer.Core.Ui;
 
 namespace BoscaliSummer.Features.Airframes.Presentation;
 
@@ -46,7 +47,7 @@ internal sealed partial class HangarConsole
         var open = new List<Airbase>();
         foreach (Airbase airbase in menu.airbase.CurrentHQ.GetAirbases())
             if (airbase == menu.airbase || Usable(airbase, menu.airbase.CurrentHQ) && TypesAt(airbase) > 0) open.Add(airbase);
-        if (open.Count < 2) { Message("No other airfield has aircraft for you", true); return; }
+        if (open.Count < 2) { Message(MfdStrings.Hangar.NoOtherAirfieldWithAircraft, true); return; }
         GoTo(open[(open.IndexOf(menu.airbase) + step + open.Count) % open.Count]);
     });
 }

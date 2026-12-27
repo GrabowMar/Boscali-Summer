@@ -9,7 +9,7 @@ namespace BoscaliSummer.Features.Cockpit.Presentation;
 
 internal sealed class DockPage : ScopePageBase
 {
-    internal static readonly string[] Words = { "CUE", "CAPTURE", "ENGAGE", "TRANSFER", "SERVED" };
+    internal static readonly string[] Words = { MfdStrings.Hud.DockCue, MfdStrings.Hud.DockCapture, MfdStrings.Hud.DockEngage, MfdStrings.Hud.DockTransfer, MfdStrings.Hud.DockServed };
 
     private DockScope d;
     private bool live, primed;
@@ -80,17 +80,17 @@ internal sealed class DockPage : ScopePageBase
     {
         if (d.Phase != lastPhase)
         {
-            if (d.Phase == DockPhase.Engage && lastPhase < DockPhase.Engage) env.Notice?.Invoke("skywell", HudTone.Info, d.ServiceZone ? "SERVICE ZONE. HOLD STEADY" : "ENGAGED. HOLD BRAKE", null);
+            if (d.Phase == DockPhase.Engage && lastPhase < DockPhase.Engage) env.Notice?.Invoke("skywell", HudTone.Info, d.ServiceZone ? MfdStrings.Hud.ServiceZoneHold : MfdStrings.Hud.EngagedHoldBrake, null);
             lastPhase = d.Phase;
         }
         bool fast = TooFast;
         if (fast && !lastFast)
-            env.Notice?.Invoke("skywell", HudTone.Caution, "CLOSURE " + (int)Math.Round(Closure(d.ClosureMps)) + " " + ClosureUnit().Trim() + ", AFT",
-                "MAX " + (int)Math.Round(Closure(d.MaxClosingMps)));
+            env.Notice?.Invoke("skywell", HudTone.Caution, MfdStrings.Hud.DockClosureAft((int)Math.Round(Closure(d.ClosureMps)), ClosureUnit().Trim()),
+                MfdStrings.Hud.DockMaxSpeed((int)Math.Round(Closure(d.MaxClosingMps))));
         lastFast = fast;
         bool edge = d.Phase < DockPhase.Engage && (Edge || Bad);
         if (edge && !lastEdge)
-            env.Notice?.Invoke("skywell", HudTone.Caution, (d.ServiceZone ? "SERVICE ZONE, " : "NEAR FUNNEL EDGE, ") + (d.RelX < 0f ? "RIGHT " : "LEFT ") + Len(Math.Abs(d.RelX)) + LenUnit(), null);
+            env.Notice?.Invoke("skywell", HudTone.Caution, (d.ServiceZone ? MfdStrings.Hud.ServiceZonePrefix : MfdStrings.Hud.NearFunnelEdgePrefix) + (d.RelX < 0f ? MfdStrings.Hud.RightPrefix : MfdStrings.Hud.LeftPrefix) + Len(Math.Abs(d.RelX)) + LenUnit(), null);
         lastEdge = edge;
     }
 

@@ -55,12 +55,12 @@ internal sealed class WmcForm : IWmcPage
         allShapes = flow.Buttons(new AvControl.Spec(MfdStrings.Wing.AllShapes, OpenShapes, AvButtonStyle.Default, AvIcon.Formation)).Controls[0];
         spacingSection = flow.Section(AvIcon.LayersSubtract, MfdStrings.Wing.Spacing, MfdStrings.Wing.WholeWing);
         spacingRow = flow.Add(new WmcSpacingRow(flow.Content, () => StepSpacing(-1), () => StepSpacing(1)));
-        AvTip.Set(spacingRow.Rect, "Adjust spacing for the whole wing.");
-        AvTip.Set(favourites.Rect, "Choose a shape for the selected element.");
+        AvTip.Set(spacingRow.Rect, MfdStrings.Overlays.WingSpacingTip);
+        AvTip.Set(favourites.Rect, MfdStrings.Overlays.WingShapeTip);
         var stackSpecs = new AvControl.Spec[StackWords.Length];
         for (int i = 0; i < stackSpecs.Length; i++) { int k = i; stackSpecs[i] = new AvControl.Spec(StackWords[i], () => PickStack(k)); }
         stackRow = flow.Add(new WmcLabeledButtons(flow.Content, MfdStrings.Wing.Stack, stackSpecs, AvIcon.Stack2));
-        AvTip.Set(stackRow.Rect, "Offset the whole wing above or below you, in metres.");
+        AvTip.Set(stackRow.Rect, MfdStrings.Overlays.WingStackTip);
         memberSection = flow.Section(AvIcon.Stack2, MfdStrings.Wing.Members, MfdStrings.Wing.ErrorState);
         memberRows = flow.Add(new WmcStationRows(flow.Content));
     }
@@ -298,7 +298,7 @@ internal sealed class WmcRoute : IWmcPage
             new AvControl.Spec(MfdStrings.Wing.Undo, () => EditDraft(d => d.Undo()), AvButtonStyle.Default, AvIcon.ArrowBackUp),
             new AvControl.Spec(MfdStrings.Wing.Clear, () => EditDraft(d => d.Clear()), AvButtonStyle.Default, AvIcon.Eraser)).Controls;
         draw = tools[0]; undo = tools[1]; clear = tools[2];
-        AvTip.Set(draw.Rect, "Start drawing, then right-click the map to add waypoints.");
+        AvTip.Set(draw.Rect, MfdStrings.Overlays.WingDrawTip);
         statusStrip = flow.Add(new WmcRouteStatusStrip(flow.Content));
         legs = flow.Add(new WmcLegTable(flow.Content, PickPoint));
         flow.Section(AvIcon.Pencil, MfdStrings.Wing.Waypoint, "");
@@ -310,9 +310,9 @@ internal sealed class WmcRoute : IWmcPage
         action = edit[0]; del = edit[1];
         flow.Section(AvIcon.PlayerPlay, MfdStrings.Wing.FlightMode);
         loopRow = flow.Add(AvSegmented.Strip(flow.Content, new[] { MfdStrings.Wing.Once, MfdStrings.Wing.Loop, MfdStrings.Wing.PingPong }, () => loopValue, SetLoop));
-        AvTip.Set(loopRow.Options[0].Rect, "Fly the route once.");
-        AvTip.Set(loopRow.Options[1].Rect, "Repeat from the first point.");
-        AvTip.Set(loopRow.Options[2].Rect, "Fly the route back and forth.");
+        AvTip.Set(loopRow.Options[0].Rect, MfdStrings.Overlays.WingRouteOnceTip);
+        AvTip.Set(loopRow.Options[1].Rect, MfdStrings.Overlays.WingRouteLoopTip);
+        AvTip.Set(loopRow.Options[2].Rect, MfdStrings.Overlays.WingRoutePingPongTip);
         AvControl[] fly = flow.Buttons(new AvControl.Spec(MfdStrings.Wing.SendToWing, Send, AvButtonStyle.Primary, AvIcon.CircleCheck),
             new AvControl.Spec(MfdStrings.Wing.SkipLeg, () => WmcUi.Order(last, () => WingOrders.Run(WingOrder.Of(OrderKind.SkipLeg, last.Scope))), AvButtonStyle.Default, AvIcon.ChevronRight)).Controls;
         send = fly[0]; skip = fly[1];
@@ -320,8 +320,8 @@ internal sealed class WmcRoute : IWmcPage
         apRow = flow.Add(new AvRow(flow.Content));
         apNav = apRow.AddTrailing(new AvControl.Spec(MfdStrings.Wing.Nav, PressNav));
         apOff = apRow.AddTrailing(new AvControl.Spec(MfdStrings.Wing.ApOff, PressOff, AvButtonStyle.Quiet));
-        AvTip.Set(apNav.Rect, "Follow the plotted or active wing route with your own aircraft.");
-        AvTip.Set(apOff.Rect, "Disengage your autopilot.");
+        AvTip.Set(apNav.Rect, MfdStrings.Overlays.WingApNavTip);
+        AvTip.Set(apOff.Rect, MfdStrings.Overlays.WingApOffTip);
 
     }
 

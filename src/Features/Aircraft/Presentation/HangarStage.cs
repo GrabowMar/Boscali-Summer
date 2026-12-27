@@ -127,7 +127,7 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
     {
         if (View == null || distance <= 0f) return;
         View.viewDistance = on ? distance * Away * zoom : distance;
-        Transform own = menu.airbase.fixedCameraTransform;
+        Transform own = menu != null && menu.airbase != null ? menu.airbase.fixedCameraTransform : null;
         if (own == null || subject == null) return;
         // Instead of an overview of the field, the game's turning camera shows the aircraft.
         bool turning = on && (own.position - subject.position).sqrMagnitude > Overview * Overview;
@@ -157,14 +157,15 @@ internal sealed class HangarStage : MonoBehaviour, IDragHandler, IScrollHandler
     // The game turns the camera from where it was, so our turn must be gone before it does.
     internal static void BeforeCamera(CameraStateManager cam)
     {
+        if (cam == null) return;
         if (turned && cam.transform.rotation == after) cam.transform.rotation = before;
-        if (turned && cam.mainCamera.fieldOfView == fitted) cam.mainCamera.fieldOfView = usual;
+        if (turned && cam.mainCamera != null && cam.mainCamera.fieldOfView == fitted) cam.mainCamera.fieldOfView = usual;
         turned = false;
     }
 
     internal static void AfterCamera(CameraStateManager cam)
     {
-        if (live == null || !live.screen.Shown || cam.mainCamera == null) return;
+        if (live == null || !live.screen.Shown || cam == null || cam.mainCamera == null || cam.selectionState == null) return;
         live.Turn(cam);
         live.Draw(cam.mainCamera);
     }

@@ -45,23 +45,24 @@ internal static partial class VanillaMfdRebuild
 
         private void BuildFields(AvFlow page)
         {
-            fieldHeader = page.Section(AvIcon.Runway, "FLIGHT LINE", "FRIENDLY AIRFIELDS");
+            fieldHeader = page.Section(AvIcon.Runway, MfdStrings.Chrome.FlightLine, MfdStrings.Chrome.FriendlyAirfields);
             fieldTabs = page.Add(AvSegmented.Strip(page.Content,
-                new[] { "ALL", "READY", "RUNWAY", "PAD", "DECK" }, () => (int)fieldFilter, SelectFieldFilter));
+                new[] { MfdStrings.Chrome.FilterAll, MfdStrings.Chrome.FilterReady, MfdStrings.Chrome.FilterRunway, MfdStrings.Chrome.FilterPad, MfdStrings.Chrome.FilterDeck },
+                () => (int)fieldFilter, SelectFieldFilter));
             fieldTable = page.Add(new AvTable<FieldRow>(page.Content, page.Ticker, 7, new[]
             {
-                new AvColumn<FieldRow>("GRID", r => r.Grid, fixedWidth: 48f),
-                new AvColumn<FieldRow>("AIRFIELD", r => r.Name),
-                new AvColumn<FieldRow>("SURFACE", r => r.Facility, fixedWidth: 72f),
-                new AvColumn<FieldRow>("HANGAR", r => FieldDirectory.Label(r.Use), fixedWidth: 98f,
+                new AvColumn<FieldRow>(MfdStrings.Chrome.ColGrid, r => r.Grid, fixedWidth: 54f),
+                new AvColumn<FieldRow>(MfdStrings.Chrome.ColAirfield, r => r.Name),
+                new AvColumn<FieldRow>(MfdStrings.Chrome.ColSurface, r => r.Facility, fixedWidth: 86f),
+                new AvColumn<FieldRow>(MfdStrings.Chrome.ColHangar, r => FieldDirectory.Label(r.Use), fixedWidth: 112f,
                     align: TextAlignmentOptions.MidlineRight, state: r => r.Ink),
             }));
             fieldTable.RowClicked += PickField;
             fieldDetail = page.Add(new AvNote(page.Content, AvTextRole.Prose) { CollapseEmpty = true });
             AvButtons buttons = page.Buttons(
-                new AvControl.Spec("LOCATE", () => FocusField(true), AvButtonStyle.Default, AvIcon.Focus2),
-                new AvControl.Spec("SET RETURN FIELD", PinReturn, AvButtonStyle.Toggle, AvIcon.Flag),
-                new AvControl.Spec("OPEN HANGAR", EnterField, AvButtonStyle.Primary, AvIcon.Plane));
+                new AvControl.Spec(MfdStrings.Chrome.BtnLocate, () => FocusField(true), AvButtonStyle.Default, AvIcon.Focus2),
+                new AvControl.Spec(MfdStrings.Chrome.BtnSetReturnField, PinReturn, AvButtonStyle.Toggle, AvIcon.Flag),
+                new AvControl.Spec(MfdStrings.Chrome.BtnOpenHangar, EnterField, AvButtonStyle.Primary, AvIcon.Plane));
             fieldFocus = buttons.Controls[0];
             fieldPin = buttons.Controls[1];
             fieldEnter = buttons.Controls[2];
@@ -122,8 +123,9 @@ internal static partial class VanillaMfdRebuild
                     }
                     row.Runways = field.runways?.Length ?? 0;
                     row.Pads = field.verticalLandingPoints?.Length ?? 0;
-                    row.Facility = field.AttachedAirbase ? "DECK" : row.Runways > 0
-                        ? (row.Pads > 0 ? "RWY+PAD" : "RUNWAY") : row.Pads > 0 ? "PADS" : "STRIP";
+                    row.Facility = field.AttachedAirbase ? MfdStrings.Chrome.FacilityDeck : row.Runways > 0
+                        ? (row.Pads > 0 ? MfdStrings.Chrome.FacilityRwyPad : MfdStrings.Chrome.FacilityRunway)
+                        : row.Pads > 0 ? MfdStrings.Chrome.FacilityPads : MfdStrings.Chrome.FacilityStrip;
                     CountBays(field, out row.Open, out row.Vacant);
                     row.Use = AirfieldState.Use(field, map.HQ);
                     if (row.Use == AirfieldUse.Open) ready++;
@@ -137,8 +139,8 @@ internal static partial class VanillaMfdRebuild
             for (int i = 0; i < fieldRows.Count; i++)
                 if (fieldRows[i].Base == selectedField) { selected = i; break; }
             if (selected < 0) selectedField = null;
-            fieldHeader.SetCaption(ready + " READY  ·  " + fieldCache.Count + " AIRFIELDS");
-            fieldTable.EmptyText = fieldCache.Count == 0 ? "Waiting for friendly airfields" : "No airfield matches";
+            fieldHeader.SetCaption(MfdStrings.Chrome.FieldsSummary(ready, fieldCache.Count));
+            fieldTable.EmptyText = fieldCache.Count == 0 ? MfdStrings.Chrome.WaitingFriendlyAirfields : MfdStrings.Chrome.NoAirfieldMatches;
             fieldTable.SetItems(fieldRows);
             fieldTable.SelectedIndex = selected;
             ShowField(map, selected < 0 ? null : fieldRows[selected]);
@@ -177,7 +179,7 @@ internal static partial class VanillaMfdRebuild
 
         // Why OPEN HANGAR is greyed out, when the page does not already show it.
         private static string EnterTip(DynamicMap map, FieldRow row) =>
-            row != null && AirfieldLook.Usable(row.Use) && !AirfieldState.Picking(map) ? "Not while flying." : "";
+            row != null && AirfieldLook.Usable(row.Use) && !AirfieldState.Picking(map) ? MfdStrings.Chrome.NotWhileFlying : "";
 
         private void ShowField(DynamicMap map, FieldRow row)
         {
@@ -186,10 +188,10 @@ internal static partial class VanillaMfdRebuild
             bool chosen = row != null && row.Base == pinned;
             fieldPin.Interactable = quick != null && row != null && !row.Base.disabled && (chosen || quick.ActiveOverlays);
             fieldPin.Latched = chosen;
-            fieldPin.Label = chosen ? "CLEAR RETURN FIELD" : "SET RETURN FIELD";
-            AvTip.Set(fieldPin.Rect, chosen ? "Use the nearest field again." :
-                quick != null && !quick.ActiveOverlays ? "Enable Quick Map overlays to pin a return field." :
-                "Keep this return field on Quick Map instead of the nearest one.");
+            fieldPin.Label = chosen ? MfdStrings.Chrome.BtnClearReturnField : MfdStrings.Chrome.BtnSetReturnField;
+            AvTip.Set(fieldPin.Rect, chosen ? MfdStrings.Chrome.TipUseNearestField :
+                quick != null && !quick.ActiveOverlays ? MfdStrings.Chrome.TipEnableQuickMapOverlays :
+                MfdStrings.Chrome.TipPinReturnField);
             fieldFocus.Interactable = row != null && !MapPicker.IsBusy;
             fieldEnter.Interactable = row != null && MayEnter(map, row.Use);
             AvTip.Set(fieldEnter.Rect, EnterTip(map, row));
@@ -197,7 +199,7 @@ internal static partial class VanillaMfdRebuild
             {
                 fieldDetail.Set("", AvState.Inert);
                 fieldHint = pinned != null && fieldCache.TryGetValue(pinned, out FieldRow pin)
-                    ? "QUICK MAP  ·  RTB " + pin.Name : "";
+                    ? MfdStrings.Chrome.QuickMapRtb(pin.Name) : "";
                 return;
             }
             string fix = row.Grid;
@@ -205,14 +207,13 @@ internal static partial class VanillaMfdRebuild
             {
                 Vector3 to = row.Base.center.position - aircraft.transform.position;
                 bool imperial = PlayerSettings.unitSystem == PlayerSettings.UnitSystem.Imperial;
-                fix += "  ·  " + QuickMapMath.BearingDeg(to.x, to.z).ToString("000") + "°  " +
+                fix += "  \u00b7  " + QuickMapMath.BearingDeg(to.x, to.z).ToString("000") + "\u00b0  " +
                     QuickMapMath.FormatRange(new Vector2(to.x, to.z).magnitude, imperial);
             }
-            fieldDetail.Set(row.Name + "  ·  " + fix + (AirfieldLook.Usable(row.Use)
-                ? "\n" + row.Runways + (row.Runways == 1 ? " RUNWAY  ·  " : " RUNWAYS  ·  ") + row.Pads + (row.Pads == 1 ? " PAD  ·  " : " PADS  ·  ") +
-                    row.Vacant + " OF " + row.Open + " HANGARS FREE"
+            fieldDetail.Set(MfdStrings.Chrome.FieldSummaryDetail(row.Name, fix) + (AirfieldLook.Usable(row.Use)
+                ? MfdStrings.Chrome.FieldFacilitiesDetail(row.Runways, row.Pads, row.Vacant, row.Open)
                 : ""), row.Ink);
-            fieldHint = chosen ? "Pinned on Quick Map" : "";
+            fieldHint = chosen ? MfdStrings.Chrome.PinnedOnQuickMap : "";
         }
 
         private void PinReturn()

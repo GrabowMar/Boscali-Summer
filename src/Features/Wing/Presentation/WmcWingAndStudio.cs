@@ -640,9 +640,9 @@ internal sealed class WmcStudio
         bioSection = f.Section(AvIcon.Message2, MfdStrings.Wing.ServiceBio, StudioWords.BioCounter(0));
         AvControl generate = f.Buttons(new AvControl.Spec(MfdStrings.Wing.Generate, GenerateBio, AvButtonStyle.Default, AvIcon.Refresh)).Controls[0];
         Track(generate);
-        bioField = f.Add(new WmcNameField(f.Content, null, PilotText.BioChars, CommitBio, "A few lines about the pilot, 280 characters at most.", MfdStrings.Wing.Bio, multiline: true, height: BioH));
+        bioField = f.Add(new WmcNameField(f.Content, null, PilotText.BioChars, CommitBio, MfdStrings.Overlays.WingBioPlaceholder, MfdStrings.Wing.Bio, multiline: true, height: BioH));
 
-        f.Section(AvIcon.Folder, "PILOT FILES");
+        f.Section(AvIcon.Folder, MfdStrings.Overlays.WingPilotFiles);
         AvControl[] recordActions = f.Buttons(
             new AvControl.Spec(MfdStrings.Wing.New, NewPilot, AvButtonStyle.Default, AvIcon.Plus),
             new AvControl.Spec(MfdStrings.Wing.Clone, Clone, AvButtonStyle.Quiet, AvIcon.Copy),
