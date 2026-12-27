@@ -1,0 +1,25 @@
+namespace BoscaliSummer.Features.Airframes.Domain;
+
+/// <summary>Every aircraft with displays. The tests go through this list and compare it with the hangar.</summary>
+internal static class CockpitGlassCatalog
+{
+    public static readonly CockpitGlassSpec[] All =
+    {
+        Cb43Glass.Spec,
+        Ch56Glass.Spec,
+        Fs76Glass.Spec,
+        Jf45Glass.Spec,
+        Km24Glass.Spec,
+        Kr37Glass.Spec,
+        Sb91Glass.Spec,
+        Sv78Glass.Spec,
+        Uh14Glass.Spec,
+        Vx77Glass.Spec,
+    };
+
+    public static CockpitGlassSpec Find(string key)
+    {
+        for (int i = 0; i < All.Length; i++) if (All[i].Key == key) return All[i];
+        return null;
+    }
+}
