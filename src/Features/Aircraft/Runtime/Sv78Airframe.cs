@@ -82,7 +82,7 @@ internal static class Sv78Template
         def.bogeyName = "Stealth Stop-Fold Transport";
         def.description =
             "Columbian 9.3-tonne ultra-stealth stop-fold special-operations light fast transport tiltrotor (2 crew + 8 operators). " +
-            "FSS-RAM armor shell with opaque mirror-armored cockpit panes, inside-only 220° XVS panoramic virtual flight deck, twin convertible turbofans " +
+            "Windowless FSS-RAM armor shell with inside-only 220° XVS panoramic virtual flight deck, twin convertible turbofans " +
             "(455 kt stowed jet cruise), 4-blade synchronized stop-fold proprotors, faceted 30 mm stealth chin chaingun turret, " +
             "4 low-observable wing weapon stations, dual QCL DAIRCM lasers, DRFM-ACS radar cancellation (RCS 0.003), Q-Rotor quiet " +
             "hover, and 94 GHz DVEPS LiDAR / 35 m TFR nap-of-earth terrain following.";
