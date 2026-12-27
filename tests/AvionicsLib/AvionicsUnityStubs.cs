@@ -1087,6 +1087,9 @@ namespace TMPro
 
     public enum TextAlignmentOptions
     {
+        CaplineLeft = 8193,
+        Capline = 8194,
+        CaplineRight = 8196,
         TopLeft = 257,
         Top = 258,
         TopRight = 260,
