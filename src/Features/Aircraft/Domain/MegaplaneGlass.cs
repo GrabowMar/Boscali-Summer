@@ -518,9 +518,11 @@ internal sealed class GrozaDefencePage : GlassPage
                 GlassThreat t = d.Threats[0];
                 bool known = !float.IsNaN(t.Seconds);
                 g.Text(first.X + GlassRules.Pad, first.Y + 5.5f, known ? "IMPACT IN" : "INBOUND", GlassRules.Small, on);
-                g.Number(first.X + GlassRules.Pad, first.Y + 11f + (first.H - 14f) * 0.5f, known ? t.Seconds : d.RangeShown(t.Range), known && t.Seconds >= 10f ? 0 : 1, System.Math.Min(GlassRules.Huge, first.H - 14f), on, GlassAlign.Left, false, 0, known ? " S" : null, first.W * 0.55f);
+                // The seconds own the middle, range and bearing the corners.
+                float from = first.Y + 9f, to = first.Bottom - 9f;
+                g.Number(first.X + GlassRules.Pad, (from + to) * 0.5f, known ? t.Seconds : d.RangeShown(t.Range), known && t.Seconds >= 10f ? 0 : 1, System.Math.Min(GlassRules.Huge, to - from - 2f), on, GlassAlign.Left, false, 0, known ? " S" : null, first.W - 2f * GlassRules.Pad);
                 if (known) g.Number(first.Right - GlassRules.Pad, first.Y + 5.5f, d.RangeShown(t.Range), 1, GlassRules.Text, on, GlassAlign.Right, false, 0, d.Imperial ? " NM" : " KM");
-                g.Number(first.Right - GlassRules.Pad, first.Bottom - 6.5f, System.Math.Abs(t.Bearing), 0, GlassRules.Value, on, GlassAlign.Right, false, 0, t.Bearing < 0f ? "\u00B0 L" : "\u00B0 R");
+                g.Number(first.Right - GlassRules.Pad, first.Bottom - 5f, System.Math.Abs(t.Bearing), 0, GlassRules.Text, on, GlassAlign.Right, false, 0, t.Bearing < 0f ? "\u00B0 L" : "\u00B0 R");
             }
             n = 3;
         }
