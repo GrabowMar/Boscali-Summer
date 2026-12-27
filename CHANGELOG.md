@@ -2,6 +2,10 @@
 
 ## Unreleased — Core Framework, AvionicsLib & Unity 6.3 Performance Overhaul
 
+### New aircraft
+
+- **JF-45 Lanner** — a twin-engine militia fighter-bomber for short, rough strips. Two missiles ride in a closed belly bay, six pylons and two tip rails take the rest, and a 27 mm gun sits in the port shoulder. Foreplanes and a brake chute shorten the landing: brake with the throttle shut. Clean it is hard to see on radar; every loaded pair of pylons makes it much easier. Two paint schemes. Players only for now: AI pilots and factions do not use it.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

@@ -20,7 +20,7 @@ Use `bs.py` first: `bs.py modules aircraft`, `bs.py map aircraft`, `bs.py find <
 | `Sv78*`, `Rh68*` | Windowless XVS-dome fighter / rotorcraft platforms | `sv78`, `rh68` |
 | `Kr37*` | Thrust-vectoring jet (`SwivelDuctSystem`, dorsal `Krd9`) | `kr37` |
 | `Hx42*` | COFFIN dome cockpit, coilgun, hybrid propulsion | `hx42` |
-| `Cb43*`, `Fs76*`, `Vx77*` | Tactical strike, fighter, tilt-pod gunship (VX-77 Stargazer) | `cb43` (and core) |
+| `Cb43*`, `Fs76*`, `Jf45*`, `Vx77*` | Tactical strike, fighter, militia fighter-bomber (JF-45 Lanner), tilt-pod gunship (VX-77 Stargazer) | `cb43` (and core) |
 | `Ch56*` | Heavy transport rotorcraft (ramp, kneel, EW pod) | core / `aircraft` |
 | `Palaglider*` | Para-glider / jumper platform | core / `aircraft` |
 | `Vanguard*`, `Sa74*`, `Skywell*`, `Watchtower*`, `Crockett*`, `Lance*` | Strategic weapons, ICBM / fallout (`Sa74MapLayer`), orbital/ISR | `vanguard` |
