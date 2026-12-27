@@ -1249,6 +1249,14 @@ internal sealed class Hx42AvionicsDisplay : MonoBehaviour, ICockpitGlassFeed
             for (int i = 0; i < stations.Count; i++)
                 if (stations[i] != null) page.Flares += stations[i].ammo;
         }
+        page.MostFlares = Mathf.Max(page.MostFlares, page.Flares);
+        page.BaysOpen = weaponState != null && weaponState.AnyBayOpen;
+        page.Reheat = propulsion != null && propulsion.StreamState.Mode == Hx42StreamMode.ReheatAfterburner;
+        page.DeadLeft = outL;
+        page.DeadRight = outR;
+        Hx42PowerPage power = data.Page<Hx42PowerPage>();
+        power.Mode = page.Engine;
+        power.Reheat = page.Reheat;
         page.Shield = systems != null ? Mathf.Clamp01(systems.ShieldCharge01) : 0f;
         page.ShieldFiring = systems != null && systems.ShieldFiring;
         page.Stealth = weaponState != null && weaponState.ExternalPylonsLoaded ? "EXPOSED" : weaponState != null && weaponState.AnyBayOpen ? "BAYS OPEN" : "HIDDEN";

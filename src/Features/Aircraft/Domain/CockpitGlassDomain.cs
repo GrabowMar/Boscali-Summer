@@ -332,7 +332,9 @@ internal static class GlassFrame
             bool alarm = d.AlertCount > 0;
             GlassInk tone = alarm ? GlassRules.Ink(d.Alerts[0].Level) : GlassInk.Data;
             if (alarm && d.Alerts[0].Level == GlassLevel.Warning) g.Fill(m, m, w, GlassRules.Header, tone);
-            g.Text(m + 5.5f, mid, alarm ? d.Alerts[0].Text : page.Title, GlassRules.Text, alarm && d.Alerts[0].Level == GlassLevel.Warning ? GlassInk.Dark : tone, GlassAlign.Left, w - (d.AlertCount > 1 ? 17f : 8f));
+            string head = alarm ? d.Alerts[0].Text : page.Title;
+            float headRoom = w - (d.AlertCount > 1 ? 14.5f : 8f);
+            g.Text(m + 5.5f, mid, head, g.Measure(head, GlassRules.Text) > headRoom ? GlassRules.Small : GlassRules.Text, alarm && d.Alerts[0].Level == GlassLevel.Warning ? GlassInk.Dark : tone, GlassAlign.Left, headRoom);
             if (d.AlertCount > 1) g.Number(m + w - 2f, mid, d.AlertCount - 1, 0, GlassRules.Small, d.Alerts[0].Level == GlassLevel.Warning ? GlassInk.Dark : GlassInk.Label, GlassAlign.Right, true);
             return;
         }
@@ -435,6 +437,8 @@ internal static class GlassParts
         g.Fill(r, GlassInk.Card);
         float unitW = unit == null ? 0f : g.Measure(unit, GlassRules.Small);
         bool inLine = r.H < 17.5f;
+        // On one line the unit gives way to the number.
+        if (inLine && unit != null && r.W - 2f * GlassRules.Pad - g.Measure(label, GlassRules.Small) - unitW - 4f < g.Measure("+00000", GlassRules.Text, GlassFace.Number)) { unit = null; unitW = 0f; }
         cap = inLine ? Math.Min(GlassRules.Value, r.H - 4f) : Math.Min(cap, r.H - 11f);
         float y = inLine ? r.MidY : r.Y + 9f + (r.H - 11.5f) * 0.5f;
         g.Text(r.X + GlassRules.Pad, inLine ? r.MidY : r.Y + 5f, label, GlassRules.Small, GlassInk.Label);
@@ -445,11 +449,11 @@ internal static class GlassParts
     }
 
     /// <summary>A name and a number on one line without a field of its own; share from 0 to 1 draws a bar under it.</summary>
-    public static void Line(GlassPainter g, GlassRect r, string label, double value, int decimals, GlassInk ink, float share = -1f, bool sign = false)
+    public static void Line(GlassPainter g, GlassRect r, string label, double value, int decimals, GlassInk ink, float share = -1f, bool sign = false, int pad = 0)
     {
         float y = share >= 0f ? r.MidY - 1f : r.MidY;
         g.Text(r.X, y, label, GlassRules.Small, GlassInk.Label);
-        g.Number(r.Right, y, value, decimals, GlassRules.Value, ink, GlassAlign.Right, sign, 0, null, r.W - g.Measure(label, GlassRules.Small) - 3f);
+        g.Number(r.Right, y, value, decimals, GlassRules.Value, ink, GlassAlign.Right, sign, pad, null, r.W - g.Measure(label, GlassRules.Small) - 3f);
         if (share >= 0f) Bar(g, new GlassRect(r.X, r.Bottom - 2.2f, r.W, 1.6f), share, ink);
     }
 
