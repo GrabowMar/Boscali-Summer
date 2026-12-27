@@ -43,7 +43,8 @@ internal sealed class CockpitGlass : MonoBehaviour
     private readonly List<string> partNames = new List<string>(GlassData.MaxParts);
     private readonly List<Vector2> partPlaces = new List<Vector2>(GlassData.MaxParts);
     private MaterialPropertyBlock dark;
-    private int enginesSeen = -1;
+    private int enginesSeen = -1, flightScreen = -1;
+    private bool inAir; // the one boot of an aircraft that appeared in the air
     private Transform pilotEye;
     private float nextSlow, flickerUntil, fuelAt, fuelTime, burn, poweredFor;
     private bool seen, mounted, listening;
@@ -52,6 +53,8 @@ internal sealed class CockpitGlass : MonoBehaviour
     internal static Func<KeyCode> PageKey;
 
     internal bool Operational => clock != null && clock.IsOperational;
+    /// <summary>The boot waits for the pilot to take the seat.</summary>
+    internal bool Waiting => !seen;
     internal BootFrameState Boot => clock != null ? clock.Current : default;
     internal float Seconds => clock != null ? clock.Seconds : 0f;
     internal GlassData Data => data;
@@ -98,8 +101,10 @@ internal sealed class CockpitGlass : MonoBehaviour
         feeds = aircraft.GetComponentsInChildren<ICockpitGlassFeed>(true);
         data = new GlassData { Spec = spec, Pages = spec.MakePages() };
         dark = new MaterialPropertyBlock();
-        // Whoever appears in the air flies at once.
-        if ((spec.Battery || aircraft.Ignition) && aircraft.speed > 20f) { clock.SkipToOperational(); seen = true; }
+        // Whoever appears in the air flies at once, or sees the short boot once.
+        inAir = spec.BootInAir;
+        if (!inAir && (spec.Battery || aircraft.Ignition) && aircraft.speed > 20f) { clock.SkipToOperational(); seen = true; }
+        for (int i = spec.Screens.Length - 1; i >= 0; i--) if (!spec.Screens[i].Tactical && spec.Screens[i].Pages[0] == "FLT") flightScreen = i;
         // The painted preview on the model's screens never shows in the game.
         dark.SetColor(ShaderIds.BaseColor, new Color(0.012f, 0.016f, 0.018f));
         dark.SetColor(ShaderIds.EmissionColor, Color.black);
@@ -135,7 +140,8 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (seen)
         {
             var telemetry = new BootTelemetry(powered, reducedMotion: AvMotion.ReducedMotion);
-            BootSoundCue cue = clock.Step(dt, in telemetry);
+            BootSoundCue cue = clock.Step(inAir ? dt * (GlassBoot.End / GlassBoot.InAirSeconds) : dt, in telemetry);
+            if (clock.IsOperational) inAir = false;
             if (inside && cue != BootSoundCue.None) AircraftBootSequence.PlayCue(cue);
         }
         if (!inside) { Show(false); return; }
@@ -205,6 +211,7 @@ internal sealed class CockpitGlass : MonoBehaviour
             float t = clock.IsOperational ? GlassBoot.End : clock.Seconds - GlassBoot.Delay(i, screens.Length);
             // The last one starts later but all end together.
             if (moving) t = Mathf.Lerp(t, clock.Seconds, Mathf.InverseLerp(GlassBoot.End - 1f, GlassBoot.End, clock.Seconds));
+            if (inAir && i == flightScreen) t = GlassBoot.FlightInAir(clock.Seconds * (GlassBoot.InAirSeconds / GlassBoot.End));
             float page = GlassBoot.PageAlpha(t);
             if (s.Spec.Tactical)
             {
