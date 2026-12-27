@@ -410,6 +410,31 @@ internal static class SharedAirframeHooks
 
         AirframeHookRegistry.Register(new AirframeHookSpec
         {
+            JsonKey = Uh14Domain.JsonKey,
+            Subsystem = Uh14Domain.Subsystem,
+            DefinitionProvider = () => Uh14Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Uh14LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Uh14Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && Uh14Domain.IsHangarHostKey(d.jsonKey))),
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnGunFireCheck = (gun, ac) =>
+            {
+                if (gun.info != Uh14Weapons.GunInfo || !ac.LocalSim) return true;
+                return !ac.TryGetComponent(out Uh14Systems systems) || systems == null || systems.GunsOut;
+            },
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
             JsonKey = Fs76Domain.JsonKey,
             Subsystem = Fs76Domain.Subsystem,
             DefinitionProvider = () => Fs76Template.Definition,
@@ -1094,6 +1119,7 @@ internal static class AirframesEncyclopediaPatch
             Cb43Template.Unlist(__instance);
             Vx77Template.Unlist(__instance);
             Ch56Template.Unlist(__instance);
+            Uh14Template.Unlist(__instance);
             Fs76Template.Unlist(__instance);
             PalagliderTemplate.Unlist(__instance);
             Vanguard2GroundWiring.Unlist(__instance);
@@ -1106,7 +1132,7 @@ internal static class AirframesEncyclopediaPatch
     }
 
     // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
-    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77. Hardpoint options come last so
+    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77, UH-14. Hardpoint options come last so
     // the templates clone their donors first. A Blueprinter kept for other mods appends its entries after ours.
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.world")]
@@ -1125,7 +1151,7 @@ internal static class AirframesEncyclopediaPatch
                          Sv78Template.Register, Rh68Template.Register, Kr37Template.Register, Hx42Template.Register, Cb43Template.Register,
                          Ch56Template.Register, Fs76Template.Register, PalagliderTemplate.Register,
                          Vanguard2GroundWiring.Register, GroundTemplates.Register, DroneAirframeTemplate.Register,
-                         Vx77Template.Register,
+                         Vx77Template.Register, Uh14Template.Register,
                      })
             {
                 // An aircraft that cannot be put together must not take the ones after it along.

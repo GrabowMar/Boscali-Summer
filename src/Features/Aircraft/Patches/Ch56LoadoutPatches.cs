@@ -76,6 +76,14 @@ internal static class Ch56HardpointBlockedPatch
     }
 }
 
+/// <summary>Our aircraft made out of the game's UH-90: its gauges and blade checks look for parts they do not have.</summary>
+internal static class IbisDonor
+{
+    /// <summary>Rotor speed at 100 per cent, or 0 for every other aircraft.</summary>
+    internal static float RotorRpm(Aircraft aircraft) =>
+        Ch56Template.Is(aircraft) ? Ch56Domain.NominalRpm : Uh14Template.Is(aircraft) ? Uh14Domain.RotorRpm : 0f;
+}
+
 [HarmonyPatch]
 internal static class Ch56PhysicalRpmGaugePatch
 {
@@ -87,7 +95,8 @@ internal static class Ch56PhysicalRpmGaugePatch
     {
         try
         {
-            if (__instance == null || !Ch56Template.Is(aircraft)) return;
+            float rpm = IbisDonor.RotorRpm(aircraft);
+            if (__instance == null || rpm <= 0f) return;
             if (__instance.engineSources == null) __instance.engineSources = new List<IEngine>();
             if (__instance.rotorSources == null) __instance.rotorSources = new List<RotorShaft>();
             if (__instance.engineSources.Count > 0 && __instance.rotorSources.Count > 0) return;
@@ -101,8 +110,8 @@ internal static class Ch56PhysicalRpmGaugePatch
                 __instance.engineSources.Add(shaft);
                 __instance.rotorSources.Add(shaft);
             }
-            __instance.maxRpm = Ch56Domain.NominalRpm * 1.06f;
-            __instance.rpmWarningThreshold = Ch56Domain.NominalRpm * 0.85f;
+            __instance.maxRpm = rpm * 1.06f;
+            __instance.rpmWarningThreshold = rpm * 0.85f;
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Ch56PhysicalRpmGaugePatch), ex); }
     }
@@ -119,7 +128,8 @@ internal static class Ch56LegacyRpmGaugePatch
     {
         try
         {
-            if (__instance == null || !Ch56Template.Is(aircraft)) return;
+            float rpm = IbisDonor.RotorRpm(aircraft);
+            if (__instance == null || rpm <= 0f) return;
             if (__instance.sources == null) __instance.sources = new List<IEngine>();
             if (__instance.sources.Count > 0) return;
 
@@ -127,15 +137,15 @@ internal static class Ch56LegacyRpmGaugePatch
             {
                 if (engine is RotorShaft shaft && shaft != null) __instance.sources.Add(shaft);
             }
-            __instance.maxRPM = Ch56Domain.NominalRpm * 1.06f;
-            __instance.warningThreshold = Ch56Domain.NominalRpm * 0.85f;
+            __instance.maxRPM = rpm * 1.06f;
+            __instance.warningThreshold = rpm * 0.85f;
         }
         catch (Exception ex) { PatchGuard.Report(nameof(Ch56LegacyRpmGaugePatch), ex); }
     }
 }
 
-/// The donor's tactical screen looks its six engine gauges up among damageable parts, where the CH-56 has none of them.
-/// The two turbines and two rotor shafts exist under the donor's names; the two tail fans do not.
+/// The donor's tactical screen looks its six engine gauges up among damageable parts, where the CH-56 has none of them, and the UH-14
+/// neither. The turbines (one in the UH-14) and two rotor shafts exist under the donor's names; the two tail fans do not.
 [HarmonyPatch]
 internal static class Ch56EngineTelemetryPatch
 {
@@ -148,7 +158,7 @@ internal static class Ch56EngineTelemetryPatch
         try
         {
             CombatHUD hud = SceneSingleton<CombatHUD>.i;
-            if (__instance == null || hud == null || !Ch56Template.Is(hud.aircraft)) return true;
+            if (__instance == null || hud == null || IbisDonor.RotorRpm(hud.aircraft) <= 0f) return true;
             IEngine engine = Find(hud.aircraft.engineStates, __instance.engineName) ?? Find(hud.aircraft.engines, __instance.engineName);
             if (engine == null)
             {
@@ -187,7 +197,7 @@ internal static class Ch56SwashRotorCheckCollisionsPatch
     {
         try
         {
-            if (__instance == null || !Ch56Template.Is(__instance.aircraft)) return true;
+            if (__instance == null || IbisDonor.RotorRpm(__instance.aircraft) <= 0f) return true;
             Transform span = __instance.span;
             if (span == null) { __result = false; return false; }
 
@@ -199,7 +209,7 @@ internal static class Ch56SwashRotorCheckCollisionsPatch
             if (Datum.WaterPlane().Raycast(new Ray(span.position, span.forward), out float enter) && enter > 0f && enter < len)
                 return true;
 
-            // Tandem Rotor_Fwd (+1.67 m, +6.20 m) sweeps over dorsal hull colliders; Physics.IgnoreCollision does not
+            // Tandem Rotor_Fwd (+1.67 m, +6.20 m) sweeps over dorsal hull colliders, and the UH-14's over its engine deck; Physics.IgnoreCollision does not
             // filter Physics.Linecast, so ignore own-aircraft colliders here while preserving real terrain/obstacle strikes.
             int count = Physics.RaycastNonAlloc(span.position, span.forward, BladeHits, len, BladeLayerMask);
             for (int i = 0; i < count; i++)

@@ -74,6 +74,7 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
             Cb43Template.Reset();
             Vx77Template.Reset();
             Ch56Template.Reset();
+            Uh14Template.Reset();
             Fs76Template.Reset();
             AircraftThrustFx.ReleaseCachedAssets();
             CockpitScreenTextures.DisposeAll();

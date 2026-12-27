@@ -22,6 +22,7 @@ Use `bs.py` first: `bs.py modules aircraft`, `bs.py map aircraft`, `bs.py find <
 | `Hx42*` | COFFIN dome cockpit, coilgun, hybrid propulsion | `hx42` |
 | `Cb43*`, `Fs76*`, `Vx77*` | Tactical strike, fighter, tilt-pod gunship (VX-77 Stargazer) | `cb43` (and core) |
 | `Ch56*` | Heavy transport rotorcraft (ramp, kneel, EW pod) | core / `aircraft` |
+| `Uh14*` | Light utility helicopter (UH-14 Heron: door guns, eight seats, outriggers) | `uh14` |
 | `Palaglider*` | Para-glider / jumper platform | core / `aircraft` |
 | `Vanguard*`, `Sa74*`, `Skywell*`, `Watchtower*`, `Crockett*`, `Lance*` | Strategic weapons, ICBM / fallout (`Sa74MapLayer`), orbital/ISR | `vanguard` |
 | `Drone*`, `Dlv2*` | UCAVs + DLV-2 Sokolnik launcher truck | core / `aircraft` |

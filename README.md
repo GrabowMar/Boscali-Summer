@@ -53,6 +53,7 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 - **KY-44 Groza** — Eight engines for hauling freight, or for serving as a flying carrier, destroyer or radar ship.
 - **CB-43 Petrel** — Heavy swing-wing bomber with three internal bays.
 - **CH-56 Condor** — Heavy skycrane that carries mission pods.
+- **UH-14 Heron** — Light utility helicopter with eight seats and a machine gun in each door.
 - **HX-42 Lingfeng** — Forward-swept stealth fighter with a sealed cockpit.
 - **RH-68 Sparrowhawk** — Hybrid-electric stealth attack tiltrotor.
 - **FS-76 Black Kite** — Faceted stealth fighter with internal bays.
