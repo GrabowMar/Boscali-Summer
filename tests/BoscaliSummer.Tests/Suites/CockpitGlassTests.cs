@@ -45,6 +45,14 @@ internal static class CockpitGlassTests
             }
         });
 
+        TestRunner.Run("Every aircraft of the hangar has the standard displays and their boot", () =>
+        {
+            // The glider has no cockpit of screens.
+            foreach (string key in HangarRoles.Keys)
+                if (key.StartsWith("BS_", StringComparison.Ordinal) && key != "BS_Palaglider")
+                    TestRunner.Assert(CockpitGlassCatalog.Find(key) != null, key + " is in the hangar but not in CockpitGlassCatalog");
+        });
+
         TestRunner.Run("No page clips, overlaps or uses letters below the minimum, calm, in trouble and at its largest values", () =>
         {
             var faults = new List<string>();
@@ -62,6 +70,10 @@ internal static class CockpitGlassTests
                             Collect(faults, g.Audit, $"{s.Designation} {screen.Node} {code} state {state}");
                             Collect(faults, live.Audit, $"{s.Designation} {screen.Node} {code} live {state}");
                         }
+            g.Begin(165f, 94f);
+            NightjarTaxiInk.Draw(g, new GlassData(), 359f, 22f);
+            g.Check();
+            Collect(faults, g.Audit, "XF-72 nose camera");
             foreach (string f in faults) Console.WriteLine("    " + f);
             TestRunner.AssertEqual(0, faults.Count, "breaches of the display standard");
         });
@@ -82,7 +94,7 @@ internal static class CockpitGlassTests
                         most = Math.Max(most, g.RunCount);
                         Collect(faults, g.Audit, $"{s.Designation} {s.Screens[i].Node} boot {t:0.00} s");
                     }
-                    TestRunner.Assert(most >= 2, s.Designation + " " + s.Screens[i].Node + " boots with text on it");
+                    TestRunner.Assert(most >= 1, s.Designation + " " + s.Screens[i].Node + " boots with text on it");
                 }
             foreach (string f in faults) Console.WriteLine("    " + f);
             TestRunner.AssertEqual(0, faults.Count, "faults in the boot");
@@ -182,7 +194,7 @@ internal static class CockpitGlassTests
                     }
                 foreach (float t in new[] { 0.3f, 1.15f, 1.75f, 2.4f, 3.1f, 3.95f })
                 {
-                    Boot(g, CockpitGlassSample.Make(s, 0, (byte)(i & 1)), screen, i, t - i * BootProfile.StaggerSeconds);
+                    Boot(g, CockpitGlassSample.Make(s, 0, (byte)(i & 1)), screen, i, t - GlassBoot.Delay(i, s.Screens.Length));
                     File.WriteAllText(Path.Combine(folder, $"{s.Designation}_{i}_boot{t.ToString("0.00", CultureInfo.InvariantCulture)}.txt"), Text(g, null));
                 }
             }

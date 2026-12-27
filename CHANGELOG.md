@@ -5,6 +5,13 @@
 ### New aircraft
 
 - **UH-14 Heron** — a light utility helicopter in the old tradition: skids, one engine, a long slim tail and big sliding doors. It seats eight troops, has a machine gun in each door and carries rocket pods, missiles or tanks on outriggers. The doors shut by themselves for the dash, and without its tail rotor it spins. Players only for now: AI pilots and factions do not use it.
+### Cockpit displays
+
+- **One standard for all cockpit displays:** flight, engine, stores and systems pages in the same frame with the same colours, larger letters, one alert line, and the
+  same boot in every aircraft: power, the mark of your side, the aircraft's outline, a self-test of its real systems. The KR-37, HX-42, Skylark, Nightjar, Groza and RH-68
+  have it; the others follow with their new cockpits.
+- **Displays have pages:** look at one and tap **Backslash** (**SET > DISPLAYS**) to turn its page.
+- **Groza:** all seventeen screens are live, those at the desks behind the pilots too; the made-up signal bars gave way to a defence page with the missiles on their way in.
 
 ### Core framework & extension lifecycle
 
