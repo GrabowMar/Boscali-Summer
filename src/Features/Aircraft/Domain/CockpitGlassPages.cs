@@ -34,11 +34,20 @@ internal sealed class GlassFlightPage : GlassPage
     {
         if (area.W < 100f)
         {
-            // Too small for a horizon one could fly by: four figures, large.
-            GlassParts.Value(g, area.Row(0, 4), "SPD", d.SpeedShown, 0, null);
-            GlassParts.Value(g, area.Row(1, 4), "ALT", d.AltitudeShown, 0, null);
-            GlassParts.Value(g, area.Row(2, 4), "HDG", Math.Floor(((d.Heading % 360f) + 360.5f) % 360f), 0, null, GlassInk.Data, GlassRules.Large, false, 3);
-            GlassParts.Value(g, area.Row(3, 4), "G", d.Load, 1, null, LoadInk(d));
+            // Too small for a horizon one could fly by: figures only, as many as fit.
+            int columns = area.W >= 80f ? 2 : 1, rows = Math.Max(1, Math.Min(columns == 2 ? 3 : 4, (int)((area.H + 1.6f) / 10.6f)));
+            for (int i = 0; i < rows * columns; i++)
+            {
+                GlassRect r = area.Row(i / columns, rows, 1.6f).Column(i % columns, columns, 1.6f);
+                g.Fill(r, GlassInk.Card);
+                r = new GlassRect(r.X + 2f, r.Y, r.W - 4f, r.H);
+                if (i == 0) GlassParts.Line(g, r, "SPD", d.SpeedShown, 0, GlassInk.Data);
+                else if (i == 1) GlassParts.Line(g, r, "ALT", d.AltitudeShown, 0, GlassInk.Data);
+                else if (i == 2) GlassParts.Line(g, r, "HDG", Math.Floor(((d.Heading % 360f) + 360.5f) % 360f), 0, GlassInk.Data, -1f, false, 3);
+                else if (i == 3) GlassParts.Line(g, r, "G", d.Load, 1, LoadInk(d));
+                else if (i == 4) GlassParts.Line(g, r, "AGL", d.HeightShown, 0, GlassInk.Data);
+                else GlassParts.Line(g, r, "CLB", d.ClimbShown, 0, GlassInk.Data, -1f, true);
+            }
             return;
         }
         if (Tiny(area))
@@ -55,12 +64,13 @@ internal sealed class GlassFlightPage : GlassPage
         // Left: how fast
         if (full)
         {
-            GlassParts.Value(g, left.Row(0, 4), "SPEED", d.SpeedShown, 0, d.SpeedUnit, GlassInk.Data, 11f);
-            GlassParts.Value(g, left.Row(1, 4), "MACH", d.Mach, 2, null);
-            GlassParts.Value(g, left.Row(2, 4), "AOA", d.Alpha, 1, "DEG");
-            GlassRect power = left.Row(3, 4);
-            GlassParts.Value(g, power, "THROTTLE", d.Throttle * 100f, 0, "%");
-            GlassParts.Bar(g, new GlassRect(power.X, power.Bottom - 1.6f, power.W, 1.6f), d.Throttle, GlassInk.Info);
+            GlassParts.Value(g, left.Top(left.H * 0.4f), "SPEED", d.SpeedShown, 0, d.SpeedUnit, GlassInk.Data, GlassRules.Huge);
+            GlassRect rest = left.AfterTop(left.H * 0.4f);
+            g.Fill(rest, GlassInk.Card);
+            rest = rest.Inset(GlassRules.Pad);
+            GlassParts.Line(g, rest.Row(0, 3, 0f), "MACH", d.Mach, 2, GlassInk.Data);
+            GlassParts.Line(g, rest.Row(1, 3, 0f), "AOA", d.Alpha, 1, GlassInk.Data);
+            GlassParts.Line(g, rest.Row(2, 3, 0f), "THR", d.Throttle * 100f, 0, GlassInk.Data, d.Throttle);
         }
         else
         {
@@ -73,12 +83,13 @@ internal sealed class GlassFlightPage : GlassPage
         GlassInk low = d.Gear != GlassGear.Down && d.Height < 60f && d.Climb < -3f ? GlassInk.Caution : GlassInk.Data;
         if (full)
         {
-            GlassParts.Value(g, right.Row(0, 4), "ALTITUDE", d.AltitudeShown, 0, d.LengthUnit, GlassInk.Data, 11f);
-            GlassParts.Value(g, right.Row(1, 4), "RADAR ALT", d.HeightShown, 0, d.LengthUnit, low);
-            GlassParts.Value(g, right.Row(2, 4), "CLIMB", d.ClimbShown, d.Imperial || Math.Abs(d.Climb) >= 100f ? 0 : 1, d.ClimbUnit, GlassInk.Data, GlassRules.Large, true);
-            GlassRect load = right.Row(3, 4);
-            GlassParts.Value(g, load, "LOAD", d.Load, 1, "G", LoadInk(d));
-            GlassParts.Bar(g, new GlassRect(load.X, load.Bottom - 1.6f, load.W, 1.6f), Math.Abs(d.Load) / Math.Max(1f, d.LoadLimit), LoadInk(d));
+            GlassParts.Value(g, right.Top(right.H * 0.4f), "ALTITUDE", d.AltitudeShown, 0, d.LengthUnit, GlassInk.Data, GlassRules.Huge);
+            GlassRect rest = right.AfterTop(right.H * 0.4f);
+            g.Fill(rest, GlassInk.Card);
+            rest = rest.Inset(GlassRules.Pad);
+            GlassParts.Line(g, rest.Row(0, 3, 0f), "AGL", d.HeightShown, 0, low);
+            GlassParts.Line(g, rest.Row(1, 3, 0f), "CLB", d.ClimbShown, 0, GlassInk.Data, -1f, true);
+            GlassParts.Line(g, rest.Row(2, 3, 0f), "G", d.Load, 1, LoadInk(d), Math.Abs(d.Load) / Math.Max(1f, d.LoadLimit));
         }
         else
         {
@@ -94,10 +105,6 @@ internal sealed class GlassFlightPage : GlassPage
         g.Line(heading.MidX - boxW * 0.5f, heading.Y + 1f, heading.MidX - boxW * 0.5f, heading.Bottom - 1f, GlassInk.Line);
         g.Line(heading.MidX + boxW * 0.5f, heading.Y + 1f, heading.MidX + boxW * 0.5f, heading.Bottom - 1f, GlassInk.Line);
 
-        // Pitch and bank as numbers stand still in the lower corners, clear of the moving ladder
-                g.Number(horizon.X + 27f, horizon.Bottom - 4.2f, d.Pitch, 0, GlassRules.Text, GlassInk.Data, GlassAlign.Right, true, 0, "\u00B0");
-                g.Number(horizon.Right - 3f, horizon.Bottom - 4.2f, Math.Abs(d.Roll), 0, GlassRules.Text, GlassInk.Data, GlassAlign.Right, false, 0, d.Roll < -0.5f ? "\u00B0 L" : d.Roll > 0.5f ? "\u00B0 R" : "\u00B0");
-
         if (!full) return;
         GlassParts.State(g, foot.Column(0, 4), "GEAR", GearWord(d.Gear), GearInk(d.Gear));
         GlassInk fuelInk = GlassParts.FuelInk(d.Fuel);
@@ -110,13 +117,13 @@ internal sealed class GlassFlightPage : GlassPage
         GlassRect arms = foot.Column(2, 4);
         g.Fill(arms, GlassInk.Card);
         g.Text(arms.X + GlassRules.Pad, arms.Y + 5f, "WEAPON", GlassRules.Small, GlassInk.Label);
-        if (weapon != null) g.Number(arms.Right - GlassRules.Pad, arms.Y + 5f, left1, 0, GlassRules.Small, left1 > 0 ? GlassInk.Data : GlassInk.Off);
+        if (weapon != null) g.Number(arms.Right - GlassRules.Pad, arms.Y + 5f, left1, 0, GlassRules.Value, left1 > 0 ? GlassInk.Data : GlassInk.Off);
         g.Text(arms.Right - GlassRules.Pad, arms.Y + 14.2f, weapon ?? "NONE", GlassRules.Value, weapon != null ? GlassInk.Info : GlassInk.Off, GlassAlign.Right, arms.W - 2f * GlassRules.Pad);
         GlassRect flares = foot.Column(3, 4);
         g.Fill(flares, GlassInk.Card);
         g.Text(flares.X + GlassRules.Pad, flares.Y + 5f, "DEFENCE", GlassRules.Small, GlassInk.Label);
         if (d.CountermeasureCount >= 0)
-            g.Number(flares.Right - GlassRules.Pad, flares.Y + 5f, d.CountermeasureCount, 0, GlassRules.Small, d.CountermeasureCount > 0 ? GlassInk.Data : GlassInk.Warning);
+            g.Number(flares.Right - GlassRules.Pad, flares.Y + 5f, d.CountermeasureCount, 0, GlassRules.Value, d.CountermeasureCount > 0 ? GlassInk.Data : GlassInk.Warning);
         g.Text(flares.Right - GlassRules.Pad, flares.Y + 14.2f, d.Countermeasure ?? "NONE", GlassRules.Value, d.Countermeasure != null ? GlassInk.Data : GlassInk.Off, GlassAlign.Right, flares.W - 2f * GlassRules.Pad);
     }
 
@@ -154,30 +161,30 @@ internal sealed class GlassFlightPage : GlassPage
         float reach = r.W + r.H;
         g.Line(hx - ax * reach, hy - ay * reach, hx + ax * reach, hy + ay * reach, GlassInk.Data, GlassRules.Line);
 
-        float scale = Math.Min(1f, r.W / 120f);
-        int near = (int)Math.Round(d.Pitch / 5f);
-        for (int i = near - 9; i <= near + 9; i++)
+        float scale = Math.Min(1f, r.W / 120f), arc = Math.Min(r.H, r.W) * 0.5f - 3.5f;
+        int near = (int)Math.Round(d.Pitch / 10f);
+        for (int i = near - 4; i <= near + 4; i++)
         {
-            int deg = i * 5;
-            if (deg == 0 || deg > 90 || deg < -90) continue;
+            int deg = i * 10;
             float off = (deg - d.Pitch) * PerDegree;
-            if (Math.Abs(off) > r.H * 0.38f) continue;
-            float mx = cx + ux * off, my = cy + uy * off;
-            float half = (deg % 10 == 0 ? 21f : 11f) * scale, gap = 6f * scale;
+            // Stays clear of the bank scale.
+            if (deg == 0 || deg > 90 || deg < -90 || Math.Abs(off) > arc - 13f) continue;
+            float mx = cx + ux * off, my = cy + uy * off, half = 20f * scale, gap = 7f * scale;
             for (int s = -1; s <= 1; s += 2)
             {
                 float x0 = mx + ax * gap * s, y0 = my + ay * gap * s, x1 = mx + ax * half * s, y1 = my + ay * half * s;
-                if (deg > 0) g.Line(x0, y0, x1, y1, GlassInk.Data, GlassRules.Thin, 0.85f);
-                else g.Dashed(x0, y0, x1, y1, GlassInk.Data, GlassRules.Thin, 2.6f, 1.6f, 0.85f);
-                // Feet point to the horizon, a second one marks every thirty degrees.
-                float foot = deg > 0 ? -2.4f : 2.4f;
-                if (deg % 10 == 0) g.Line(x1, y1, x1 + ux * foot, y1 + uy * foot, GlassInk.Data, GlassRules.Thin, 0.85f);
-                if (deg % 30 == 0) g.Line(x1 - ax * 2.4f * s, y1 - ay * 2.4f * s, x1 - ax * 2.4f * s + ux * foot, y1 - ay * 2.4f * s + uy * foot, GlassInk.Data, GlassRules.Thin, 0.85f);
+                if (deg > 0) g.Line(x0, y0, x1, y1, GlassInk.Data, GlassRules.Line, 0.85f);
+                else g.Dashed(x0, y0, x1, y1, GlassInk.Data, GlassRules.Line, 3f, 2f, 0.85f);
+                // Feet point to the horizon.
+                float foot = deg > 0 ? -2.6f : 2.6f;
+                g.Line(x1, y1, x1 + ux * foot, y1 + uy * foot, GlassInk.Data, GlassRules.Line, 0.85f);
             }
+            float fx = mx + ax * (half + 2.4f), fy = my + ay * (half + 2.4f);
+            bool onSymbol = Math.Abs(fy - cy) < 7f && fx < cx + 29f * scale; // the aircraft's own sign goes first
+            if (scale > 0.7f && !onSymbol) Figure(g, fx, fy, Math.Abs(i), ax, ay, ux, uy);
         }
 
         // Bank scale
-        float arc = Math.Min(r.H * 0.5f, r.W * 0.5f) - 3.5f;
         for (int k = 0; k < Banks.Length; k++)
         {
             double t = Banks[k] * Math.PI / 180.0;
@@ -208,6 +215,26 @@ internal sealed class GlassFlightPage : GlassPage
         g.Line(cx + 11f * scale, cy - 0.95f, cx + 11f * scale, cy + 4f, GlassInk.Caution, 1.9f);
         g.Fill(cx - 1.1f, cy - 1.1f, 2.2f, 2.2f, GlassInk.Caution);
         g.NoClip();
+    }
+
+    // Tens of degrees and a nought, in strokes: letters stand still, these turn with the horizon. Bits: top, upper right, lower right, foot, lower left, upper left, middle.
+    private static readonly byte[] Strokes = { 63, 6, 91, 79, 102, 109, 125, 7, 127, 111 };
+
+    private static void Figure(GlassPainter g, float x, float y, int tens, float ax, float ay, float ux, float uy)
+    {
+        const float w = 2.6f, h = 2.3f;
+        for (int digit = 0; digit < 2; digit++)
+        {
+            int bits = Strokes[digit == 0 ? tens : 0];
+            float o = digit * (w + 1.5f);
+            for (int k = 0; k < 7; k++)
+            {
+                if ((bits >> k & 1) == 0) continue;
+                float x0 = o + (k == 1 || k == 2 ? w : 0f), x1 = o + (k == 4 || k == 5 ? 0f : w);
+                float y0 = k == 0 || k == 1 || k == 5 ? h : k == 3 || k == 2 || k == 4 ? -h : 0f, y1 = k == 0 ? h : k == 3 ? -h : 0f;
+                g.Line(x + ax * x0 + ux * y0, y + ay * x0 + uy * y0, x + ax * x1 + ux * y1, y + ay * x1 + uy * y1, GlassInk.Data, GlassRules.Thin, 0.95f);
+            }
+        }
     }
 
     private static readonly int[] Banks = { -60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60 };
@@ -263,6 +290,7 @@ internal sealed class GlassEnginePage : GlassPage
 
     public override void Draw(GlassPainter g, GlassData d, GlassRect a)
     {
+        if (a.W < 105f) { Small(g, d, a); return; }
         float fuelW = Math.Min(64f, Math.Max(40f, a.W * 0.27f));
         GlassRect engines = new GlassRect(a.X, a.Y, a.W - fuelW - GlassRules.Gap, a.H);
         int n = d.EngineCount;
@@ -279,12 +307,17 @@ internal sealed class GlassEnginePage : GlassPage
             if (r.W < 26f) g.Number(r.MidX, r.Y + 5.5f, i + 1, 0, GlassRules.Text, GlassInk.Label, GlassAlign.Centre);
             else g.Text(r.X + GlassRules.Pad, r.Y + 5.5f, Names[i], GlassRules.Text, GlassInk.Label);
             GlassInk ink = GlassRules.Ink(level, GlassInk.Accent);
-            if (dials)
+            if (r.H < 46f)
+            {
+                g.Number(r.MidX, r.Y + 11f + (r.H - 16f) * 0.5f, e.Thrust * 100f, 0, GlassRules.Value, e.Failed ? GlassInk.Warning : GlassInk.Data, GlassAlign.Centre, false, 0, null, r.W - 2f);
+                GlassParts.Bar(g, new GlassRect(r.X + 2f, r.Bottom - 4f, r.W - 4f, 2.2f), e.Thrust, ink);
+            }
+            else if (dials)
             {
                 float radius = Math.Min((r.W - 12f) * 0.5f, (r.H - 38f) * 0.5f);
                 float cy = r.Y + 13f + radius + Math.Max(0f, (r.H - 30f - 2f * radius) * 0.4f);
                 GlassParts.Dial(g, r.MidX, cy, radius, e.Thrust, e.Thrust * 100f, 0, ink);
-                g.Text(r.MidX, cy + Math.Max(8f, radius * 0.58f), radius > 17f ? "THRUST %" : "%", GlassRules.Small, GlassInk.Label, GlassAlign.Centre, radius * 1.7f);
+                g.Text(r.MidX, cy + Math.Max(8f, radius * 0.58f), radius > 17f ? "OUTPUT %" : "%", GlassRules.Small, GlassInk.Label, GlassAlign.Centre, radius * 1.7f);
                 float y = r.Bottom - 9.5f;
                 g.Text(r.X + GlassRules.Pad, y, "RPM", GlassRules.Small, GlassInk.Label);
                 g.Number(r.Right - GlassRules.Pad, y, e.Rpm * 100f, 0, GlassRules.Value, e.Failed ? GlassInk.Warning : GlassInk.Data, GlassAlign.Right, false, 0, "%", r.W - 8f - g.Measure("RPM", GlassRules.Small));
@@ -312,13 +345,42 @@ internal sealed class GlassEnginePage : GlassPage
         GlassParts.Bar(g, level2, d.Fuel, fi == GlassInk.Data ? GlassInk.Accent : fi);
         for (int q = 1; q < 4; q++) g.Fill(level2.Right + 0.8f, level2.Bottom - level2.H * q / 4f - 0.3f, q == 2 ? 3.6f : 2.2f, 0.6f, GlassInk.Label);
         float cx = tank.Right - GlassRules.Pad, room = tank.Right - level2.Right - 5f - GlassRules.Pad;
-        g.Number(cx, tank.Y + 20f, d.Fuel * 100f, 0, GlassRules.Large, fi, GlassAlign.Right, false, 0, "%", room);
-        g.Text(cx, tank.Y + 33f, "LASTS", GlassRules.Small, GlassInk.Label, GlassAlign.Right, room);
-        g.Clock(cx, tank.Y + 41f, d.Endurance, GlassRules.Text, GlassInk.Data, GlassAlign.Right, d.Endurance >= 6000f && room > g.Measure("00:00:00", GlassRules.Text, GlassFace.Number));
+        bool low = tank.H < 48f; // no room for the word
+        g.Number(cx, low ? tank.Y + tank.H * 0.5f + 1f : tank.Y + 20f, d.Fuel * 100f, 0, low ? GlassRules.Value : GlassRules.Large, fi, GlassAlign.Right, false, 0, "%", room);
+        if (!low) g.Text(cx, tank.Y + 33f, "LASTS", GlassRules.Small, GlassInk.Label, GlassAlign.Right, room);
+        g.Clock(cx, low ? tank.Bottom - 5f : tank.Y + 41f, d.Endurance, GlassRules.Text, GlassInk.Data, GlassAlign.Right, d.Endurance >= 6000f && room > g.Measure("00:00:00", GlassRules.Text, GlassFace.Number));
         if (!tall) return;
         GlassRect throttle = new GlassRect(f.X, tank.Bottom + GlassRules.Gap, f.W, 17f);
         GlassParts.Value(g, throttle, f.W < 50f ? "THR" : "THROTTLE", d.Throttle * 100f, 0, "%", GlassInk.Info, GlassRules.Value);
         GlassParts.State(g, new GlassRect(f.X, throttle.Bottom + GlassRules.Gap, f.W, 17f), "GEAR", GlassFlightPage.GearWord(d.Gear), GlassFlightPage.GearInk(d.Gear));
+    }
+
+    /// <summary>A screen of a hand's width: the engines side by side, the fuel in one line under them.</summary>
+    private static void Small(GlassPainter g, GlassData d, GlassRect a)
+    {
+        const float foot = 10f;
+        var engines = new GlassRect(a.X, a.Y, a.W, a.H - foot - 1.6f);
+        int n = Math.Max(1, d.EngineCount), perRow = engines.W < n * 18f ? (n + 1) / 2 : n, rows = (n + perRow - 1) / perRow;
+        if (d.EngineCount == 0) g.Text(engines.MidX, engines.MidY, "NO DATA", GlassRules.Small, GlassInk.Off, GlassAlign.Centre);
+        for (int i = 0; i < d.EngineCount; i++)
+        {
+            GlassEngine e = d.Engines[i];
+            GlassRect r = engines.Row(i / perRow, rows, 1.6f).Column(i % perRow, perRow, 1.6f);
+            GlassInk ink = e.Failed ? GlassInk.Warning : GlassInk.Data;
+            g.Fill(r, GlassInk.Card);
+            if (e.Failed) g.Box(r.X, r.Y, r.W, r.H, GlassInk.Warning, GlassRules.Line);
+            bool line = r.H < 22f;
+            g.Number(r.X + 2f, line ? r.MidY - 1f : r.Y + 5f, i + 1, 0, GlassRules.Small, GlassInk.Label, GlassAlign.Left);
+            if (line) g.Number(r.Right - 2f, r.MidY - 1f, e.Thrust * 100f, 0, GlassRules.Text, ink, GlassAlign.Right, false, 0, null, r.W - 8f);
+            else g.Number(r.MidX, r.Y + 8f + (r.H - 13f) * 0.5f, e.Thrust * 100f, 0, GlassRules.Value, ink, GlassAlign.Centre, false, 0, null, r.W - 2f);
+            GlassParts.Bar(g, new GlassRect(r.X + 2f, r.Bottom - 3f, r.W - 4f, 1.6f), e.Thrust, e.Failed ? GlassInk.Warning : GlassInk.Accent);
+        }
+        var fuel = new GlassRect(a.X, a.Bottom - foot, a.W, foot);
+        g.Fill(fuel, GlassInk.Card);
+        g.Text(fuel.X + 2f, fuel.MidY, "FUEL", GlassRules.Small, GlassInk.Label);
+        bool time = a.W >= 80f;
+        g.Number(time ? fuel.X + 44f : fuel.Right - 2f, fuel.MidY, d.Fuel * 100f, 0, GlassRules.Value, GlassParts.FuelInk(d.Fuel), GlassAlign.Right, false, 0, "%");
+        if (time) g.Clock(fuel.Right - 2f, fuel.MidY, d.Endurance, GlassRules.Text, GlassInk.Data, GlassAlign.Right, false);
     }
 
     private static readonly string[] Names = { "ENG 1", "ENG 2", "ENG 3", "ENG 4", "ENG 5", "ENG 6", "ENG 7", "ENG 8" };
@@ -353,11 +415,14 @@ internal sealed class GlassStoresPage : GlassPage
             GlassInk ink = s.Count <= 0 && s.Full > 0 ? GlassInk.Off : s.Selected ? GlassInk.Info : GlassInk.Data;
             if (s.Selected) { g.Fill(r, GlassInk.Info, 0.14f); g.Fill(r.X, r.Y, 1.4f, r.H, GlassInk.Info); }
             else if (k > 0) g.Line(r.X + 3f, r.Y, r.Right - 3f, r.Y, GlassInk.Line, GlassRules.Hair);
-            g.Number(r.X + 9.5f, r.MidY, first + k + 1, 0, GlassRules.Small, GlassInk.Label);
-            bool brief = rows.W < 120f; // the count alone
+            bool narrow = rows.W < 100f; // names only, no station numbers
+            float name = narrow ? 3f : 13f;
+            if (!narrow) g.Number(r.X + 9.5f, r.MidY, first + k + 1, 0, GlassRules.Small, GlassInk.Label);
+            bool brief = rows.W < 140f; // the count alone
             float numbers = g.Measure(brief ? "000" : "000/000", GlassRules.Text, GlassFace.Number);
             float pips = rows.W > 150f ? 38f : 0f;
-            g.Text(r.X + 13f, r.MidY, s.Name, GlassRules.Text, ink, GlassAlign.Left, r.W - 13f - numbers - pips - 7f);
+            float nameRoom = r.W - name - numbers - pips - (narrow ? 4f : 7f);
+            g.Text(r.X + name, r.MidY, s.Name, g.Measure(s.Name, GlassRules.Text) > nameRoom ? GlassRules.Small : GlassRules.Text, ink, GlassAlign.Left, nameRoom);
             float right = r.Right - GlassRules.Pad;
             if (s.Full > 0 && brief) g.Number(right, r.MidY, s.Count, 0, GlassRules.Text, ink);
             else if (s.Full > 0)
@@ -390,14 +455,18 @@ internal sealed class GlassStoresPage : GlassPage
         if (!picture) return;
         GlassRect p2 = a.Left(a.W * 0.36f);
         g.Fill(p2, GlassInk.Card);
-        float rad = Math.Min(p2.W, p2.H - 34f) * 0.5f - 4f, cy = p2.Y + 4f + rad;
-        CockpitOutline.Draw(g, d.Spec.Outline.Top, p2.MidX, cy, rad, GlassInk.Accent, GlassRules.Thin);
-        int sel = -1;
-        for (int i = 0; i < n; i++) if (d.Stores[i].Selected) sel = i;
-        GlassRect chosen = new GlassRect(p2.X + 3f, p2.Bottom - 25f, p2.W - 6f, 22f);
-        g.Line(chosen.X, chosen.Y, chosen.Right, chosen.Y, GlassInk.Line, GlassRules.Line);
-        g.Text(chosen.X, chosen.Y + 6f, "SELECTED", GlassRules.Small, GlassInk.Label);
-        g.Text(chosen.X, chosen.Y + 15f, sel >= 0 ? d.Stores[sel].Name : "NONE", GlassRules.Value, sel >= 0 ? GlassInk.Info : GlassInk.Off, GlassAlign.Left, chosen.W);
+        float rad = Math.Min(p2.W, p2.H) * 0.5f - 4f, cy = p2.MidY;
+        CockpitOutline.Draw(g, d.Spec.Outline.Top, p2.MidX, cy, rad, GlassInk.Label, GlassRules.Thin);
+        // Every store where it hangs, the selected ones last and larger.
+        for (int turn = 0; turn < 2; turn++)
+            for (int i = 0; i < d.MarkCount; i++)
+            {
+                GlassStorePlace m = d.Marks[i];
+                bool selected = d.Stores[m.Store].Selected, empty = d.Stores[m.Store].Count <= 0 && d.Stores[m.Store].Full > 0;
+                if (selected != (turn == 1)) continue;
+                float x = p2.MidX + m.X * rad, y = cy - m.Y * rad, half = selected ? 1.5f : 1.1f, len = selected ? 4f : 3f;
+                g.Fill(x - half, y - len, 2f * half, 2f * len, empty ? GlassInk.Off : selected ? GlassInk.Info : GlassInk.Data);
+            }
     }
 }
 
@@ -422,7 +491,9 @@ internal sealed class GlassSystemsPage : GlassPage
     private static void Body(GlassPainter g, GlassData d, GlassRect body)
     {
         g.Fill(body, GlassInk.Card);
-        float r = Math.Min(body.W, body.H - 7f) * 0.5f - 4f, cy = body.Y + 3f + (body.H - 10f) * 0.5f;
+        // The words have their own strip, whatever the state, so that the outline never moves.
+        const float strip = 11f;
+        float r = Math.Min(body.W, body.H - strip) * 0.5f - 4f, cy = body.Y + (body.H - strip) * 0.5f;
         CockpitOutline.Draw(g, d.Spec.Outline.Top, body.MidX, cy, r, GlassInk.Accent, GlassRules.Thin);
         GlassParts.Threats(g, d, body.MidX, cy, r + 3f);
         int hurt = 0, worst = -1;

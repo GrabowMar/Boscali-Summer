@@ -18,7 +18,7 @@ internal static class CockpitGlassSample
         d.Fuel = state == 1 ? 0.06f : state == 2 ? 1f : 0.68f; d.Endurance = state == 1 ? 310f : state == 2 ? 11520f : 2874f; d.MissionTime = 14f * 3600f + 27f * 60f + 9f;
         d.Gear = state == 1 ? GlassGear.Moving : GlassGear.Up;
         d.Imperial = state == 2;
-        int n = spec.Key == "BS_UH14Heron" ? 1 : spec.Key == "BS_CH56Condor" ? 3 : spec.Key == "BS_CB43Petrel" ? 4 : spec.Key == "BS_Skylark" ? 4 : spec.Key == "BS_Megaplane" ? 8 : 2;
+        int n = spec.Key == "BS_UH14Heron" ? 1 : spec.Key == "BS_CB43Petrel" ? 4 : spec.Key == "BS_Skylark" ? 4 : spec.Key == "BS_Megaplane" ? 8 : 2;
         d.EngineCount = n;
         for (int i = 0; i < n; i++) d.Engines[i] = new GlassEngine { Rpm = state == 2 ? 1f : 0.88f, Thrust = state == 2 ? 1f : 0.74f + 0.02f * i };
         if (state == 1) d.Engines[n - 1] = new GlassEngine { Rpm = 0.03f, Thrust = 0f, Failed = true };
@@ -27,6 +27,9 @@ internal static class CockpitGlassSample
         d.StoreCount = stores;
         for (int i = 0; i < stores; i++)
             d.Stores[i] = new GlassStore { Name = state == 2 && i > 0 ? "TEMPEST 35 MM" : names[i % 6], Full = i == 0 ? 500 : 4, Count = i == 0 ? 412 : state == 1 && i > 2 ? 0 : 3, Selected = i == (state == 2 ? 12 : 1) };
+        float[] mx = { 0f, 0.3f, 0.45f, 0.2f, 0.12f }, my = { 0.4f, 0f, -0.08f, 0.02f, -0.1f };
+        for (int i = 0; i < 5; i++)
+            for (int side = -1; side <= 1; side += 2) d.Marks[d.MarkCount++] = new GlassStorePlace { X = side * mx[i], Y = my[i], Store = i };
         d.Countermeasure = state == 2 ? "RADAR JAMMER" : "FLARES";
         d.CountermeasureCount = state == 1 ? 0 : 48;
         d.PartCount = 6;
@@ -41,7 +44,7 @@ internal static class CockpitGlassSample
         if (state == 1)
         {
             d.Threat(-118f, 6200f);
-            d.Threat(-131f, 2400f);
+            d.Threat(-131f, 2400f, 4.2f);
             d.Alert(GlassLevel.Caution, "FUEL LOW");
             d.Alert(GlassLevel.Warning, "MISSILE");
             d.Alert(GlassLevel.Caution, "TAIL R LOST");

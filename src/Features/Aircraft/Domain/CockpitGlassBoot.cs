@@ -75,16 +75,15 @@ internal static class GlassMark
         "05 -561 -377 -653 -277 -480;k -277 -480 -377 -653 -233 -718 -171 -527;k -171 -527 -233 -718 -79 -750 -58 -552;k -58 -552 -79 -750 79 -750 58" +
         " -552;k 58 -552 79 -750 233 -718 171 -527;k 171 -527 233 -718 377 -653 277 -480;k 277 -480 377 -653 505 -561 371 -412;k 371 -412 505 -561 61" +
         "0 -444 449 -326;k 449 -326 610 -444 689 -307 507 -226;k 507 -226 689 -307 738 -157 542 -115;k 542 -115 738 -157 755 0 555 0;c -114 585 -137 " +
-        "705 -268 666 -222 553;c -222 553 -268 666 -389 604 -322 501;c -322 501 -389 604 -496 520 -411 431;c -411 431 -496 520 -585 416 -485 345;c -4" +
-        "85 345 -585 416 -653 298 -542 247;c -542 247 -653 298 -698 170 -579 141;c -579 141 -698 170 -717 35 -595 29;c -595 29 -717 35 -711 -101 -589" +
-        " -84;c -589 -84 -711 -101 -679 -234 -563 -194;k 0 995 -155 727 155 727;w 0 909 -82 768 82 768;c -449 -391 -542 -471 -443 -565 -368 -469;c -3" +
-        "68 -469 -443 -565 -329 -639 -272 -530;c -272 -530 -329 -639 -202 -689 -167 -571;c -167 -571 -202 -689 -68 -715 -56 -593;c -56 -593 -68 -715 " +
-        "68 -715 56 -593;c 56 -593 68 -715 202 -689 167 -571;c 167 -571 202 -689 329 -639 272 -530;c 272 -530 329 -639 443 -565 368 -469;c 368 -469 4" +
-        "43 -565 542 -471 449 -391;k -862 -498 -553 -497 -707 -230;w -787 -455 -624 -455 -706 -313;c 563 -194 679 -234 711 -101 589 -84;c 589 -84 711" +
-        " -101 717 35 595 29;c 595 29 717 35 698 170 579 141;c 579 141 698 170 653 298 542 247;c 542 247 653 298 585 416 485 345;c 485 345 585 416 49" +
-        "6 520 411 431;c 411 431 496 520 389 604 322 501;c 322 501 389 604 268 666 222 553;c 222 553 268 666 137 705 114 585;k 862 -498 707 -230 553 " +
-        "-497;w 787 -455 706 -313 624 -455;k -545 -364 545 -364 0 609;c -486 -291 486 -291 0 550;w -123 -82 -368 -82 -245 -291;w 123 -82 -123 -82 0 -" +
-        "291;w 368 -82 123 -82 245 -291;w 0 127 -245 127 -123 -82;w 245 127 0 127 123 -82;w 123 336 -123 336 0 127";
+        "705 -283 660 -235 547;c -235 547 -283 660 -417 585 -346 485;c -346 485 -417 585 -532 483 -441 400;c -441 400 -532 483 -622 359 -516 298;c -5" +
+        "16 298 -622 359 -684 219 -567 182;c -567 182 -684 219 -715 69 -593 57;c -593 57 -715 69 -713 -84 -591 -70;c -591 -70 -713 -84 -679 -234 -563" +
+        " -194;k 0 995 -155 727 155 727;w 0 909 -82 768 82 768;c -449 -391 -542 -471 -430 -575 -356 -477;c -356 -477 -430 -575 -298 -654 -247 -542;c " +
+        "-247 -542 -298 -654 -152 -702 -126 -582;c -126 -582 -152 -702 0 -718 0 -595;c 0 -595 0 -718 152 -702 126 -582;c 126 -582 152 -702 298 -654 2" +
+        "47 -542;c 247 -542 298 -654 430 -575 356 -477;c 356 -477 430 -575 542 -471 449 -391;k -862 -498 -553 -497 -707 -230;w -787 -455 -624 -455 -7" +
+        "06 -313;c 563 -194 679 -234 713 -84 591 -70;c 591 -70 713 -84 715 69 593 57;c 593 57 715 69 684 219 567 182;c 567 182 684 219 622 359 516 29" +
+        "8;c 516 298 622 359 532 483 441 400;c 441 400 532 483 417 585 346 485;c 346 485 417 585 283 660 235 547;c 235 547 283 660 137 705 114 585;k " +
+        "862 -498 707 -230 553 -497;w 787 -455 706 -313 624 -455;k -545 364 545 364 0 -609;c -486 291 486 291 0 -550;w -245 291 -368 82 -123 82;w 0 2" +
+        "91 -123 82 123 82;w 245 291 123 82 368 82;w -123 82 -245 -127 0 -127;w 123 82 0 -127 245 -127;w 0 -127 -123 -336 123 -336";
 }
 
 /// <summary>
@@ -96,6 +95,9 @@ internal static class GlassBoot
     private const float MarkAt = BootProfile.PowerSeconds, OutlineAt = MarkAt + BootProfile.MarkSeconds,
         TestAt = OutlineAt + BootProfile.OutlineSeconds, RevealAt = TestAt + BootProfile.SelfTestSeconds;
     public const float End = RevealAt + BootProfile.RevealSeconds;
+
+    /// <summary>How long screen i of n waits, so that they wake one after the other; the last one no later than half a second.</summary>
+    public static float Delay(int i, int n) => n < 2 ? 0f : i * Math.Min(BootProfile.StaggerSeconds, 0.5f / (n - 1));
 
     /// <summary>How visible the page is that comes in at the end, 0 to 1.</summary>
     public static float PageAlpha(float t) => Smooth((t - RevealAt - 0.16f) / (BootProfile.RevealSeconds - 0.16f));
@@ -177,8 +179,12 @@ internal static class GlassBoot
         GlassRect picture = !tests ? room : beside ? room.Left(room.W * 0.46f) : room.Top(room.H * 0.44f);
         GlassRect list = !tests ? default : beside ? room.AfterLeft(room.W * 0.46f, 6f) : room.AfterTop(room.H * 0.44f, 4f);
 
+        // A small screen has no room for both: the outline goes, then the lines come in two columns.
+        bool cramped = tests && list.H / spec.SelfTest.Length < 7.2f;
+        if (cramped) { picture = list = room; beside = false; }
+
         float drawn = GlassParts.Clamp01((t - OutlineAt) / (BootProfile.OutlineSeconds - 0.1f));
-        if (drawn > 0f)
+        if (drawn > 0f && !(cramped && t > TestAt - 0.3f))
         {
             CockpitOutline o = spec.Outline;
             float r = view == 0 ? Math.Min(picture.W, picture.H) * 0.5f - 4f : Math.Min(picture.W * 0.5f - 5f, picture.H * 0.9f);
@@ -205,23 +211,27 @@ internal static class GlassBoot
             bool detail = list.H / n >= 13.5f || list.W >= 128f;
             float rowH = Math.Min(detail && list.W < 128f ? 17f : 13f, list.H / n);
             float y0 = list.Y + (beside ? Math.Max(0f, (list.H - rowH * n) * 0.5f) : 0f);
+            int perColumn = cramped ? (n + 1) / 2 : n;
+            GlassRect all2 = list;
+            if (cramped) { detail = false; rowH = Math.Min(13f, list.H / perColumn); y0 = list.Y; }
             float each = (BootProfile.SelfTestSeconds - 0.35f) / n;
             for (int i = 0; i < n; i++)
             {
                 float begin = TestAt - 0.2f + i * each, u = t - begin;
                 if (u <= 0f) break;
                 int bar = lines[i].IndexOf('|');
-                float y = y0 + (i + 0.5f) * rowH, a = Smooth(u / 0.12f);
+                if (cramped) list = all2.Column(i / perColumn, 2, 2f);
+                float y = y0 + (i % perColumn + 0.5f) * rowH, a = Smooth(u / 0.12f);
                 bool done = u > each * 1.5f, bad = done && (failed & (1 << i)) != 0;
                 GlassInk ink = !done ? GlassInk.Info : bad ? GlassInk.Warning : GlassInk.Normal;
                 g.Fill(list.X, y - rowH * 0.5f + 1f, 1.4f, rowH - 2f, ink, a);
-                bool slim = list.W < 48f;
-                float state = slim ? 8f : 17f;
+                bool slim = !cramped && list.W < 48f;
+                float state = slim ? 8f : cramped ? 7.4f : 17f;
                 bool two = detail && list.W < 128f;
-                g.Text(list.X + 4f, two ? y - 3.6f : y, Part(lines[i], bar, true), GlassRules.Text, GlassInk.Data, GlassAlign.Left, detail && !two ? list.W * 0.36f : list.W - state - 6f, GlassFace.Label, a);
+                g.Text(list.X + 4f, two ? y - 3.6f : y, Part(lines[i], bar, true), cramped ? GlassRules.Small : GlassRules.Text, GlassInk.Data, GlassAlign.Left, detail && !two ? list.W * 0.36f : list.W - state - (cramped ? 4.5f : 6f), GlassFace.Label, a);
                 if (detail) g.Text(two ? list.X + 4f : list.X + 6f + list.W * 0.36f, two ? y + 3.6f : y, Part(lines[i], bar, false), GlassRules.Small, GlassInk.Label, GlassAlign.Left,
                     two ? list.W - 6f : list.W * 0.64f - state - 8f, GlassFace.Label, a);
-                g.Text(list.Right, two ? y - 3.6f : y, !done ? slim ? "-" : "TEST" : bad ? "FAIL" : "OK", GlassRules.Text, ink, GlassAlign.Right, state, GlassFace.Label, a);
+                g.Text(list.Right, two ? y - 3.6f : y, !done ? slim || cramped ? "-" : "TEST" : bad ? cramped ? "NO" : "FAIL" : "OK", cramped ? GlassRules.Small : GlassRules.Text, ink, GlassAlign.Right, state, GlassFace.Label, a);
             }
         }
 

@@ -12,7 +12,8 @@ every page of every aircraft against them, and `tools/pages.py` in nomodkit-mode
   Words in Rajdhani SemiBold, numbers in JetBrains Mono Bold so that they do not jump. Capitals only; the fonts have ASCII, `°` and `×`, no arrows.
 - **Lines**: scale 0.35, normal 0.55, frame and horizon 0.9, pointer 1.5.
 - **Frame** (`GlassFrame`), the same on every page: margin 3; header 10.5 with page name, aircraft, mission time; alert line 8; the page; tabs 9 if the
-  screen has more than one page. Fields are 2.4 apart with 3 of padding. Below 205 x 140 units (29 x 20 cm at 0.85 m) a page shows its compact layout.
+  screen has more than one page. Fields are 2.4 apart with 3 of padding. Below 205 x 140 units (29 x 20 cm at 0.85 m) a page shows its compact layout,
+  below 105 wide figures only. The least is 60 x 60 units (8.5 cm), and 75 wide for `STO`.
 
 ## Colours: one meaning each (`GlassInk`)
 
@@ -33,7 +34,7 @@ Speed, height and climb follow the player's units.
 
 | Code | Page | |
 |---|---|---|
-| - | the game's own map and target page | on `Tacscreen` or its like; the kit covers it during the boot and then leaves it alone |
+| - | the game's own map and target page | on `Tacscreen` or its like, in every aircraft with more than one screen; the kit covers it during the boot and then leaves it alone |
 | `FLT` | flight: horizon, path, speed, height, heading, load | every aircraft |
 | `ENG` | engines and fuel, left to right, how long it lasts | every aircraft |
 | `STO` | stores by station, countermeasures | every aircraft |
@@ -46,12 +47,12 @@ The pilot looks at a display and taps the page key (`[Displays] PageKey`, Backsl
 
 - **Boot**, 4.45 s, the same everywhere: a line of light opens (0.4), the mark of the pilot's side (0.95), the outline line by line: top view on the first
   screen, side on the second, front on the third (1.1), the self-test with the aircraft's real systems (1.55), then the pages (0.45). One clock per cockpit,
-  each screen 0.09 s after the one before. It plays on a cold start, waits for the pilot to look, and plays when power comes back. It covers screens only,
+  each screen 0.09 s after the one before, the last no later than half a second. It plays on a cold start, waits for the pilot to look, and plays when power comes back. It covers screens only,
   never the controls or the HUD. An aircraft that appears in the air has its pages at once, and so has a player with reduced motion.
 - **Power loss**: the picture falls into a line and a point in 0.45 s; then dark glass. **A hit on the cockpit**: the picture blinks for 0.4 s. **Cockpit below
   35 %**: the last of three or more screens is lost. A lost part is an alert and a cross on `SYS`.
 - **Day and night**: brightness 100 % to 50 % with the sun.
-- **Cost**: letters and still parts 12 times a second, only horizon and boot each frame, no garbage, nothing at all while the player is not in that cockpit.
+- **Cost**: letters and still parts 12 times a second, three screens a frame at most, only horizon and boot each frame, nothing for a screen behind the viewer, no garbage, nothing at all while the player is not in that cockpit.
 
 ## An aircraft's part
 
@@ -61,6 +62,14 @@ The pilot looks at a display and taps the page key (`[Displays] PageKey`, Backsl
 2. While the prefab is built: `CockpitGlass.Install(aircraft, cockpitPart, nodes, "<json key>")`, after the screens have their place.
 3. A script on the aircraft that implements `ICockpitGlassFeed`: `Feed(GlassData d)` runs 12 times a second. `d.Row("WINGS", "FOLDED", GlassLevel.Caution)`,
    `d.Row("COOLING", 64f, "%", bar: .64f)`, `d.Alert(GlassLevel.Warning, "WINGS FOLDED")`, `d.Page<MyPage>().Value = ...`. Constant strings only.
+   A page that needs trouble and long values for its test overrides `Sample(int state)`. `CockpitGlass.Cut` is for displays that lose their current while the
+   ignition is on.
+   Pages show for the player who flies the aircraft and looks out of its cockpit view. Somebody who walks through it sees dark glass until the aircraft sets
+   `CockpitGlass.Watched`; screens are laid out for the pilot's eye or, with `Chair`, for their own distance, and only those behind the viewer stop drawing.
+   `Battery = true` on the spec is for a single instrument with a battery of its own (Palaglider): it ignores the ignition and gives no engine or gear alerts.
+   In the spec `"A|B"` takes the mesh B where the model has no A; `Chair = true` lays a screen out for a chair of its own at the given distance (second pilot,
+   crew with their back to the pilot); `Clear = 0.2f` leaves the upper fifth dark under captions of the game.
+   `CockpitGlass.Show(node, code)` puts a page in front of the pilot when something begins there (a deck in use) and returns the one it replaced.
 4. A special page derives from `GlassPage`: `Code`, `Title`, `Draw(g, d, area)`, `Sample()` with values for the pictures. `DrawLive` is for lines that must follow
    every frame, without text. `Kr37Glass.cs` and `Kr37AvionicsDisplay` are the pattern.
 

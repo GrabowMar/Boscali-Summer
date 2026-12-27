@@ -295,7 +295,8 @@ public sealed class GlassPainter
                 ref GlassRun b = ref Runs[j];
                 if (b.Ink.A < 0.05f) continue;
                 float bl = b.Left, br = bl + b.Width, bt = b.Y - b.Cap * 0.5f, bb = bt + b.Cap;
-                if (al < br - 0.2f && bl < ar - 0.2f && at < bb - 0.2f && bt < ab - 0.2f)
+                // Letters closer than a unit run together at the size the player sees.
+                if (al < br + 0.8f && bl < ar + 0.8f && at < bb + 0.9f && bt < ab + 0.9f)
                     Note("overlap: '" + new string(Chars, a.Start, a.Length) + "' and '" + new string(Chars, b.Start, b.Length) + "'");
             }
         }
