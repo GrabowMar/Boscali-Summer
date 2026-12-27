@@ -14,13 +14,14 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 /// <summary>Cockpit of the JF-45: the game's seat, pilot, display page and lamps in the model's own tub, and its pictures.</summary>
 internal static class Jf45Cockpit
 {
-    // The Revoker's display page is one picture for three screens: these are the windows of it that each of ours shows, at their own shape.
+    // The Revoker's display page is one picture for three screens: these are the windows of it that each of ours
+    // shows, at their own shape. The main glass is shared: the middle of the map to the right, a display of the mod's kit to the left.
     private const string PageSuffix = "_Page";
-    private static readonly (string node, Vector2 size, Rect window)[] Screens =
+    private static readonly (string node, float right, Vector2 size, Rect window)[] Screens =
     {
-        ("Screen_Main", new Vector2(.500f, .185f), new Rect(0f, .295f, 1f, .705f)),
-        ("Screen_Target", new Vector2(.157f, .107f), new Rect(.778f, .003f, .181f, .283f)),
-        ("Screen_Stores", new Vector2(.138f, .117f), new Rect(.434f, .001f, .148f, .290f)),
+        ("Screen_Main", .122f, new Vector2(.256f, .185f), new Rect(.256f, .295f, .488f, .705f)),
+        ("Screen_Target", 0f, new Vector2(.157f, .107f), new Rect(.778f, .003f, .181f, .283f)),
+        ("Screen_Stores", 0f, new Vector2(.138f, .117f), new Rect(.434f, .001f, .148f, .290f)),
     };
 
     internal static void Fit(Aircraft aircraft, AircraftParameters parameters, AeroPart nose, Dictionary<string, Transform> nodes, Turbojet[] engines)
@@ -39,12 +40,19 @@ internal static class Jf45Cockpit
         MeshRenderer stock = cockpit.tacScreenRender;
         TargetCam camera = aircraft.GetComponentInChildren<TargetCam>(true);
         bool shared = camera.targetScreenRenderer == stock;
+        var glass = new Dictionary<string, Transform>(StringComparer.Ordinal);
         for (int i = 0; i < Screens.Length; i++)
         {
-            MeshRenderer screen = Pane(nodes[Screens[i].node], Screens[i].size.x, Screens[i].size.y, Screens[i].window);
+            MeshRenderer screen = Pane(nodes[Screens[i].node], Screens[i].right, Screens[i].size.x, Screens[i].size.y, Screens[i].window);
             screen.sharedMaterial = stock.sharedMaterial;
             if (i == 0) cockpit.tacScreenRender = screen;
+            glass[Screens[i].node] = screen.transform;
         }
+        Transform main = nodes["Screen_Main"], left = new GameObject("Screen_Left") { layer = inside }.transform;
+        left.SetParent(main, false);
+        left.localPosition = new Vector3(-.132f, 0f, 0f);
+        glass["Screen_Left"] = left;
+        CockpitGlass.Install(aircraft, nose, glass, Jf45Domain.JsonKey);
         if (shared) camera.targetScreenRenderer = cockpit.tacScreenRender;
 
         Transform stick = nodes["Stick"], motion = Fs76Template.Pivot("Stick_Motion",
@@ -92,7 +100,7 @@ internal static class Jf45Cockpit
     }
 
     /// <summary>A flat pane in front of a screen of the model, seen along the anchor's forward axis, with one window of a picture on it.</summary>
-    private static MeshRenderer Pane(Transform at, float width, float height, Rect window)
+    private static MeshRenderer Pane(Transform at, float right, float width, float height, Rect window)
     {
         float x = width * .5f, y = height * .5f;
         var mesh = new Mesh
@@ -104,9 +112,9 @@ internal static class Jf45Cockpit
         };
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
-        var page = new GameObject(at.name + PageSuffix); // the model's own dark glass stays behind it, for whoever looks in from outside
+        var page = new GameObject(at.name + PageSuffix) { layer = at.gameObject.layer }; // the model's own dark glass stays behind it, for whoever looks in from outside
         page.transform.SetParent(at, false);
-        page.transform.localPosition = new Vector3(0f, 0f, -.001f);
+        page.transform.localPosition = new Vector3(right, 0f, -.001f);
         page.AddComponent<MeshFilter>().sharedMesh = mesh;
         MeshRenderer pane = page.AddComponent<MeshRenderer>();
         pane.shadowCastingMode = ShadowCastingMode.Off;

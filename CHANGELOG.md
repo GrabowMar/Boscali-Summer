@@ -4,7 +4,7 @@
 
 ### New aircraft
 
-- **JF-45 Lanner** — a twin-engine militia fighter-bomber for short, rough strips. Two missiles ride in a closed belly bay, six pylons and two tip rails take the rest, and a 27 mm gun sits in the port shoulder. Foreplanes and a brake chute shorten the landing: brake with the throttle shut. Clean it is hard to see on radar; every loaded pair of pylons makes it much easier. BDF aircraft wear temperate camouflage, PALA aircraft desert camouflage. Players only for now: AI pilots and factions do not use it.
+- **JF-45 Lanner** — a twin-engine militia fighter-bomber for short, rough strips. Two missiles ride in a closed belly bay, six pylons and two tip rails take the rest, and a 27 mm gun sits in the port shoulder. Foreplanes and a brake chute shorten the landing: brake with the throttle shut. Clean it is hard to see on radar; every loaded pair of pylons makes it much easier. Its main display shows flight, engines, systems or stores beside the map. BDF aircraft wear temperate camouflage, PALA aircraft desert camouflage. Players only for now: AI pilots and factions do not use it.
 
 ### Core framework & extension lifecycle
 

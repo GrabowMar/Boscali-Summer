@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Effects;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 using UnityEngine;
 
@@ -9,7 +10,7 @@ namespace BoscaliSummer.Features.Airframes.Runtime;
 /// <summary>What moves on the JF-45 beyond the game's own parts: the model's hinges copy the surfaces, legs and jets the game moves, the
 /// flat nozzles open and turn, the foreplanes and the chute brake the landing run, the ladder folds away, and the radar size follows the
 /// pylons and the bay.</summary>
-internal sealed class Jf45Systems : MonoBehaviour
+internal sealed class Jf45Systems : MonoBehaviour, ICockpitGlassFeed
 {
     // Plain Unity types only: these survive the cloning of the aircraft prefab.
     [SerializeField] private Aircraft aircraft;
@@ -233,6 +234,27 @@ internal sealed class Jf45Systems : MonoBehaviour
         if (chuteOpen > 0f) tail.rb.AddForceAtPosition(wind * (push * Jf45Domain.ChuteDragArea * chuteOpen * chuteOpen), chuteCloth.position);
         if (canardDown > 0f && !Lost(front) && canards[0] != null && canards[1] != null)
             front.rb.AddForceAtPosition(wind * (push * Jf45Domain.CanardDragArea * canardDown), (canards[0].position + canards[1].position) * .5f);
+    }
+
+    /// <summary>What only this aircraft has, for its displays.</summary>
+    public void Feed(GlassData data)
+    {
+        float open = BayOpen();
+        if (open <= .01f) data.Row("BAY", "SHUT", GlassLevel.Normal);
+        else if (open >= .99f) data.Row("BAY", "OPEN", GlassLevel.Caution);
+        else data.Row("BAY", "MOVING", GlassLevel.Caution);
+
+        if (Lost(tail)) data.Row("CHUTE", "LOST", GlassLevel.Warning);
+        else if (chute == Jf45Domain.Chute.Out) data.Row("CHUTE", "OUT", GlassLevel.Caution);
+        else if (chute == Jf45Domain.Chute.Cut) data.Row("CHUTE", "CUT OFF", GlassLevel.None);
+        else data.Row("CHUTE", "PACKED", GlassLevel.Normal);
+
+        data.Row("FOREPLANES", canardDown > .01f ? "BRAKING" : "FLYING", canardDown > .01f ? GlassLevel.Caution : GlassLevel.Normal);
+        if (aims[0] != null) data.Row("NOZZLES", Mathf.DeltaAngle(0f, aims[0].localEulerAngles.x), "°");
+        int pairs = PylonPairs();
+        if (pairs == 0 && open <= .05f) data.Row("RADAR SIGHT", "LOW", GlassLevel.Normal);
+        else data.Row("RADAR SIGHT", pairs == 0 ? "BAY OPEN" : "PYLONS ON", GlassLevel.Caution);
+        data.Row("LADDER", ladderUpShare > .99f ? "STOWED" : "DOWN", ladderUpShare > .99f ? GlassLevel.Normal : GlassLevel.Caution);
     }
 
     // A pair counts once its two pylons hang there; the game shows a pylon when something is loaded on it.
