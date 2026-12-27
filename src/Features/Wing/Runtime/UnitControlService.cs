@@ -164,6 +164,8 @@ internal sealed class UnitControlService : BoscaliSummer.Core.Lifecycle.ITickRun
         return remoteMirrorPossessors.ContainsKey(raw);
     }
 
+    public bool IsWeaponChosen(Weapon weapon) => Weapons.IsChosen(weapon);
+
     public string GetPossessorName(PersistentID id)
     {
         if (!id.IsValid) return string.Empty;

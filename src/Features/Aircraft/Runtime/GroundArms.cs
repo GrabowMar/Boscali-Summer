@@ -58,6 +58,45 @@ internal static class GroundArms
         Arm(turret, gun, info, calibre.Rounds);
     }
 
+    // The destroyer's railgun as our mount has it. Mounts of one kind share the weapon info: the HUD counts them as one group.
+    internal static void SetRailgun(Gun gun, GroundRailgun rail)
+    {
+        if (gun == null || gun.info == null) return;
+        WeaponInfo info = infos.Find(known => known != null && known.name == rail.Key);
+        if (info == null)
+        {
+            info = Object.Instantiate(gun.info);
+            infos.Add(info);
+            info.name = rail.Key;
+            info.weaponName = rail.Name;
+            info.shortName = rail.ShortName;
+            info.description = rail.Description;
+            info.muzzleVelocity = info.maxSpeed = rail.VelocityMs;
+            info.fireInterval = rail.IntervalS;
+            info.dragCoef = Mathf.Min(info.dragCoef, rail.Drag);
+            info.gravMult = 1f;
+            info.pierceDamage = Mathf.Max(info.pierceDamage, rail.Pierce);
+            info.blastDamage = Mathf.Max(info.blastDamage, rail.Blast);
+            info.armorTierEffectiveness = Mathf.Max(info.armorTierEffectiveness, rail.ArmorTier);
+            info.targetRequirements.minRange = rail.MinRangeM;
+            info.targetRequirements.maxRange = rail.MaxRangeM;
+            info.targetRequirements.minAltitude = 0f;
+            info.effectiveness.antiSurface = Mathf.Max(info.effectiveness.antiSurface, rail.AntiSurface);
+            info.gun = true;
+        }
+        gun.info = info;
+        gun.muzzleVelocity = rail.VelocityMs;
+        gun.fireRate = rail.RateRpm;
+        gun.fireInterval = rail.IntervalS;
+        gun.startLoaded = true;
+        gun.magazineCapacity = gun.ammo = rail.Rounds;
+        gun.magazines = gun.maxMagazines = 0;
+        gun.bulletSpread = rail.SpreadMs;
+        gun.bulletSelfDestruct = rail.LifeS;
+        gun.recoilImpulse = rail.ImpulseNs;
+        gun.guidedProjectile = null;
+    }
+
     // The missile of a stock launcher, its weapon info, rate and kick, in the donor's launcher. Without that vehicle the
     // donor's own missile stays.
     internal static void SetMissile(Turret turret, MissileLauncher launcher, string stockKey, int rounds)

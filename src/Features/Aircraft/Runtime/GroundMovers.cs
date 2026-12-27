@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using BoscaliSummer.Core.Diagnostics;
+using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
 using UnityEngine;
 
@@ -98,19 +99,20 @@ internal sealed class GroundRams : MonoBehaviour
     }
 }
 
-// A missile box that lies flat in the turret roof and rises while the turret has something to shoot at, or a player at its
-// sight: a little above the line of the gun, which already points there.
+// A missile box that lies flat on its turret and rises while that has something to shoot at, or while a player has chosen its
+// missiles: a little above the line of the gun, which already points there.
 internal sealed class GroundMissileBox : MonoBehaviour
 {
-    private const float AboveGunDeg = 4f, LowestDeg = 6f, DegPerSecond = 25f;
+    private const float AboveGunDeg = 4f, DegPerSecond = 25f;
 
     [SerializeField] private Turret turret;
     [SerializeField] private MissileLauncher launcher;
     [SerializeField] private Transform gun;
-    [SerializeField] private float highest;
+    [SerializeField] private float highest, lowest;
     private float raised;
 
-    internal static void Attach(GroundBuild build, Turret turret, Gun gun, MissileLauncher launcher, float highestDeg)
+    // lowestDeg: what it needs at least to shoot clear of its own vehicle.
+    internal static void Attach(GroundBuild build, Turret turret, Gun gun, MissileLauncher launcher, float highestDeg, float lowestDeg = 6f)
     {
         if (!build.HasArt || turret == null || gun == null || launcher == null) return;
         GroundMissileBox box = build.Prefab.AddComponent<GroundMissileBox>();
@@ -118,14 +120,15 @@ internal sealed class GroundMissileBox : MonoBehaviour
         box.launcher = launcher;
         box.gun = gun.transform;
         box.highest = highestDeg;
+        box.lowest = lowestDeg;
     }
 
     private void FixedUpdate()
     {
         if (turret == null || launcher == null || gun == null) return;
         float wanted = 0f;
-        if (launcher.ammo > 0 && (turret.manual || turret.GetTarget() != null))
-            wanted = Mathf.Clamp(AboveGunDeg - Mathf.DeltaAngle(0f, gun.localEulerAngles.x), LowestDeg, highest);
+        if (launcher.ammo > 0 && (turret.GetTarget() != null || UnitControlState.IsWeaponChosen(launcher)))
+            wanted = Mathf.Clamp(AboveGunDeg - Mathf.DeltaAngle(0f, gun.localEulerAngles.x), lowest, highest);
         if (Mathf.Approximately(raised, wanted)) return;
         raised = Mathf.MoveTowards(raised, wanted, DegPerSecond * Time.fixedDeltaTime);
         launcher.transform.localRotation = Quaternion.Euler(-raised, 0f, 0f);

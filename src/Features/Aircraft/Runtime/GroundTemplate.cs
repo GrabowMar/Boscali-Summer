@@ -29,6 +29,7 @@ internal static class GroundTemplates
         new GroundTk79(),
         new GroundBv72(),
         new GroundKr375(),
+        new GroundAt86(),
     };
 
     private static GameObject holder;

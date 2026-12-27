@@ -47,6 +47,52 @@ internal static class GroundGuns
         AntiSurface = 0.35f, AntiAir = 0.70f, AntiMissile = 0.25f, MaxTargetSpeedMs = 420f,
         RoundKg = 0.19f, RoundCost = 0.0006f, ImpulseNs = 233f, TracerSize = 0.7f, LifeS = 4.5f,
     };
+
+    public static readonly GroundGun At86Dp57 = new GroundGun
+    {
+        Key = "WI_BS_AT86_DP57", Name = "57mm Dual-Purpose Gun", ShortName = "57MM",
+        Description = "Quick-firing 57 mm gun with airburst shells, 200 rounds a minute against aircraft, vehicles and buildings.",
+        VelocityMs = 1025f, RangeM = 5500f, RateRpm = 200f, Rounds = 400, SpreadMs = 1f, Drag = 0.22f,
+        Pierce = 75f, Blast = 9f, ArmorTier = 2.6f,
+        AntiSurface = 0.55f, AntiAir = 0.65f, AntiMissile = 0.25f, MaxTargetSpeedMs = 480f,
+        RoundKg = 6.1f, RoundCost = 0.004f, ImpulseNs = 3100f, TracerSize = 1f, LifeS = 9f,
+    };
+}
+
+// The destroyer's railgun on one of our mounts, in the game's own terms: a slug that flies flat and fast.
+internal sealed class GroundRailgun
+{
+    public string Key;                // name of its private WeaponInfo, one for all mounts of the kind
+    public string Name, ShortName, Description;
+    public float VelocityMs, RateRpm, MinRangeM, MaxRangeM, SpreadMs, LifeS, ImpulseNs;
+    public int Rounds;                // a mount
+    public float Drag;                // no more than this, whatever the donor's has
+    public float Pierce, Blast, ArmorTier, AntiSurface; // and no less than this
+
+    public float IntervalS => 60f / RateRpm;
+}
+
+internal static class GroundRailguns
+{
+    public static readonly GroundRailgun Kolos = new GroundRailgun
+    {
+        Key = "WI_BS_Kolos_Railgun155", Name = "Twin 155mm Railgun", ShortName = "155MM RAIL",
+        Description = "Twin 155mm naval electromagnetic railgun turret derived from the Dynamo-class destroyer. " +
+            "Fires Mach 7 hypersonic slugs out to 45 km capable of defeating the heaviest armor.",
+        VelocityMs = 2380f, RateRpm = 24f, MinRangeM = 50f, MaxRangeM = 45000f, SpreadMs = 0.08f, LifeS = 35f,
+        ImpulseNs = 150000f, Rounds = 120, Drag = 0.025f,
+        Pierce = 3000f, Blast = 20f, ArmorTier = 9f, AntiSurface = 0.85f,
+    };
+
+    public static readonly GroundRailgun At86 = new GroundRailgun
+    {
+        Key = "WI_BS_AT86_Railgun155", Name = "155mm Railgun", ShortName = "155MM RAIL",
+        Description = "Single 155mm electromagnetic railgun on its own car. Twelve Mach 7 slugs a minute, out to 45 km, on what it sees.",
+        // No kick: it stands 20 m behind the unit's root, where the game would turn the whole train with it.
+        VelocityMs = 2380f, RateRpm = 12f, MinRangeM = 50f, MaxRangeM = 45000f, SpreadMs = 0.08f, LifeS = 35f,
+        ImpulseNs = 0f, Rounds = 60, Drag = 0.025f,
+        Pierce = 3000f, Blast = 20f, ArmorTier = 9f, AntiSurface = 0.85f,
+    };
 }
 
 // How low a gun may point where part of its own vehicle stands in the way (a cab, a leg): inside a sector it stops at the

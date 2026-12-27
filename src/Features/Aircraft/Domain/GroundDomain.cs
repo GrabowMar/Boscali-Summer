@@ -17,6 +17,7 @@ internal sealed class GroundSpec
     public string Code;
     public string Description;
     public float LengthM, WidthM, HeightM;
+    public float RadiusM;        // what others steer around, where that is less than its size asks for; 0: its size
     public float MassKg;
     public float Value;
     public float ArmorTier;
@@ -36,6 +37,7 @@ internal sealed class GroundSpec
     // cruisers (Kolos) get accurate camera framing, obstacle clearance, and turret range-check margins.
     public float ComputeMaxRadius()
     {
+        if (RadiusM > 0f) return RadiusM;
         if (LengthM <= 0f && WidthM <= 0f && HeightM <= 0f) return 0f;
         float len = LengthM > 0f ? LengthM : WidthM;
         float wid = WidthM > 0f ? WidthM : LengthM;
@@ -180,8 +182,22 @@ internal static class GroundSpecs
         ArtPrefix = "BoscaliSummer.Ground.Kr375", Model = "BoscaliSummer.Ground.Kr375.model", PrefabHash = 0x42534744, // 'BSGD'
     };
 
+    // Five cars that follow the way of the first bogie and lay their own track (GroundTrainDomain). Its root is that bogie, so
+    // its radius is a car's: at its real length every driver would keep 43 m away from its front and still run into its tail.
+    public static readonly GroundSpec At86 = new GroundSpec
+    {
+        Id = "at86", JsonKey = "BS_AT86Bulwark", DonorKey = "MBT", UnitName = "AT-86 Bulwark", Code = "AT-86",
+        Description = "Armoured train of five cars that lays its own track and takes it up again behind it. It carries a 57 mm " +
+            "gun, a 155 mm railgun, 24 missile cells, a twin 30 mm point defence gun, an 80 kW laser, short-range anti-aircraft " +
+            "missiles at both ends and a naval radar. It needs room to turn, and backs up only along the way it came.",
+        LengthM = 85.2f, WidthM = 3.54f, HeightM = 5.96f, RadiusM = 11f, MassKg = 558000f, Value = 90f, ArmorTier = 4f,
+        RoadKph = 110f, OffroadKph = 60f, Acceleration = 0.9f, RideHeightM = 1.5f,
+        Cockpit = GroundCockpits.Bridge, Gun = GroundGuns.At86Dp57,
+        ArtPrefix = "BoscaliSummer.Ground.At86", Model = "BoscaliSummer.Ground.At86.model", PrefabHash = 0x42534745, // 'BSGE'
+    };
+
     // Registration order = network index order, identical on host and clients: new vehicles go to the end.
-    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Mw9, Qp4, Ldc8, Kolos, Dlv2, Tk79, Bv72, Kr375 };
+    public static readonly GroundSpec[] All = { HltCommandPost, MsvCommandPost, Rk6, Mw9, Qp4, Ldc8, Kolos, Dlv2, Tk79, Bv72, Kr375, At86 };
 }
 
 // Stock GroundVehicleJob suspension: one ray from the unit root along its down axis finds radarAlt (root height above

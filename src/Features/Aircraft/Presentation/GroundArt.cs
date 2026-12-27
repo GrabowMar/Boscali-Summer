@@ -103,6 +103,55 @@ internal static class GroundArt
         return root;
     }
 
+    // The panel of a track that a train lays (one straight mesh, its middle at the anchor) in every bend of TrainWay, from the
+    // sharpest to the left to the sharpest to the right, or null when it is not shipped. Released with the vehicles.
+    internal static Mesh[] TrackPanels(string art, GroundVehicle vehicle, out Material material)
+    {
+        material = null;
+        byte[] data = AssetStore.Bytes(art + ".model", MaxModelBytes);
+        if (data == null) return null;
+        var anchor = new GameObject(art) { layer = vehicle.gameObject.layer };
+        anchor.transform.SetParent(vehicle.transform, false);
+        try
+        {
+            Read(art + ".model", art, data, vehicle, anchor.transform, vehicles);
+            MeshRenderer panel = anchor.GetComponentInChildren<MeshRenderer>(true);
+            if (panel == null) throw new InvalidDataException(art + " has no mesh");
+            Mesh straight = panel.GetComponent<MeshFilter>().sharedMesh;
+            var bent = new Mesh[2 * TrainWay.MostBent + 1];
+            for (int i = 0; i < bent.Length; i++) bent[i] = i == TrainWay.MostBent ? straight : Bent(straight, i - TrainWay.MostBent);
+            material = panel.sharedMaterial;
+            return bent;
+        }
+        catch (Exception e)
+        {
+            ModLog.WarnOnce("ground.art." + art, e);
+            return null;
+        }
+        finally
+        {
+            Object.DestroyImmediate(anchor);
+        }
+    }
+
+    private static Mesh Bent(Mesh straight, int step)
+    {
+        Mesh mesh = Object.Instantiate(straight);
+        vehicles.Owned.Add(mesh);
+        mesh.name = straight.name + "_" + step;
+        Vector3[] points = mesh.vertices, normals = mesh.normals;
+        for (int i = 0; i < points.Length; i++)
+        {
+            normals[i] = Quaternion.AngleAxis(step * TrainWay.BendStep * points[i].z * Mathf.Rad2Deg, Vector3.up) * normals[i];
+            TrainWay.Bend(step, ref points[i].x, ref points[i].z);
+        }
+        mesh.vertices = points;
+        mesh.normals = normals;
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        return mesh;
+    }
+
     internal static void Release() => vehicles.Release();
 
     private static void Read(string model, string art, byte[] data, GroundVehicle vehicle, Transform anchor, GroundArtSet set)

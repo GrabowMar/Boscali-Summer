@@ -246,6 +246,19 @@ internal sealed class TurretWeaponController
         return station != null ? station.WeaponInfo : null;
     }
 
+    public bool IsChosen(Weapon weapon)
+    {
+        Unit unit = weapon != null ? weapon.attachedUnit : null;
+        if (unit == null || !states.TryGetValue(unit.persistentID.Id, out UnitCombatState st) ||
+            st.SelectedGroupIndex < 0 || st.SelectedGroupIndex >= st.Groups.Count) return false;
+        foreach (int number in st.Groups[st.SelectedGroupIndex].StationIndices)
+        {
+            WeaponStation station = FindStation(unit, number);
+            if (station != null && station.Weapons != null && station.Weapons.Contains(weapon)) return true;
+        }
+        return false;
+    }
+
     public Transform GetPreferredOpticMount(uint unitId) =>
         states.TryGetValue(unitId, out UnitCombatState st) ? st.PreferredOpticMount : null;
 

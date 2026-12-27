@@ -105,6 +105,7 @@ internal static class WarBrigadeCatalog
         "Truck2-TBM-N",
         "HLT-TBM",
         "HLT-TBM-N",
+        "BS_AT86Bulwark", // the armoured train: 85 m of it do not come out of a factory
     };
 
     public static readonly string[] BdfCommandTruckKeys = { "HLT-FC", "HLT-L", "LCV45" };

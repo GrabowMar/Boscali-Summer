@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using BoscaliSummer.Core.Assets;
+using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Mission.Domain;
@@ -15,17 +16,19 @@ internal static class GroundDomainTests
     {
         TestRunner.BeginSuite("Ground Vehicle Domain (Specs, Suspension, MW-9 Zubr & QP-4 Karakurt Gaits)");
 
-        TestRunner.Run("GroundSpecs: 11 templates in network order, donors, prefab hashes, models, and bounding radii", () =>
+        TestRunner.Run("GroundSpecs: 12 templates in network order, donors, prefab hashes, models, and bounding radii", () =>
         {
             TestRunner.AssertEqual("ground", GroundSpecs.Subsystem, "One Aircraft subsystem gates every ground vehicle");
             string[] order =
             {
                 "BS_HLTCommandPost", "BS_MSVCommandPost", "BS_RK6Lasica", "BS_MW9Zubr", "BS_QP4Karakurt",
-                "BS_LDC8Roj", "BS_KolosCruiser", "BS_DLV2Sokolnik", "BS_TK79Sirocco", "BS_BV72Jackal", "BS_KR375Barge"
+                "BS_LDC8Roj", "BS_KolosCruiser", "BS_DLV2Sokolnik", "BS_TK79Sirocco", "BS_BV72Jackal", "BS_KR375Barge",
+                "BS_AT86Bulwark"
             };
             string[] donors =
             {
-                "HLT-R", "Truck2-R", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV", "Truck2-MLRS", "MBT", "Truck2-L", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV"
+                "HLT-R", "Truck2-R", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV", "Truck2-MLRS", "MBT", "Truck2-L", "AFV8_IFV", "AFV8_IFV", "AFV8_IFV",
+                "MBT"
             };
             TestRunner.AssertEqual(order.Length, GroundSpecs.All.Length, "Every template registered");
 
@@ -82,6 +85,7 @@ internal static class GroundDomainTests
             TestRunner.Assert(qp4R >= 3.5f && qp4R <= 3.8f, $"QP-4 agile spider radius {qp4R:0.##}m");
             TestRunner.Assert(ldc8R >= 8.0f && ldc8R <= 9.0f, $"LDC-8 radius {ldc8R:0.##}m");
             TestRunner.Assert(kolosR >= 22.0f && kolosR <= 24.5f, $"Kolos cruiser radius {kolosR:0.##}m");
+            TestRunner.AssertNear(11f, GroundSpecs.At86.ComputeMaxRadius(), 1e-4f, "AT-86 is as wide a berth as one of its cars, not as its 85 m");
         });
 
         TestRunner.Run("GroundCockpits: one shared interior per class at under half size, a cab of its own for every truck and car", () =>
@@ -98,7 +102,7 @@ internal static class GroundDomainTests
             (string key, string art)[] shared =
             {
                 ("BS_RK6Lasica", "CockpitsIfv"), ("BS_BV72Jackal", "CockpitsIfv"), ("AFV8_IFV", "CockpitsIfv"), ("6x6_1_IFV", "CockpitsIfv"), ("AFV8_SAM", "CockpitsIfv"),
-                ("BS_MW9Zubr", "CockpitsMech"), ("BS_KolosCruiser", "CockpitsBridge"), ("BS_QP4Karakurt", "CockpitsRemote"), ("UGV1_SAM", "CockpitsRemote"),
+                ("BS_MW9Zubr", "CockpitsMech"), ("BS_KolosCruiser", "CockpitsBridge"), ("BS_AT86Bulwark", "CockpitsBridge"), ("BS_QP4Karakurt", "CockpitsRemote"), ("UGV1_SAM", "CockpitsRemote"),
                 ("MBT", "CockpitsTank"), ("AFV8_APC", "CockpitsApc"), ("6x6_1_APC", "CockpitsApc"),
             };
             foreach ((string key, string art) in shared)
@@ -135,8 +139,9 @@ internal static class GroundDomainTests
                 // Unit control fires a fast short-ranged gun by itself once it is this good against missiles; these are the player's.
                 TestRunner.Assert(gun.IntervalS > 0.1f || gun.AntiMissile < 0.35f, gun.Key + " waits for the player's trigger");
             }
-            TestRunner.AssertEqual(2, keys.Count, "TK-79 and KR-375 carry another calibre than their donor");
+            TestRunner.AssertEqual(3, keys.Count, "TK-79, KR-375 and AT-86 carry another calibre than their donor");
             TestRunner.Assert(GroundGuns.Tk79Hmg.Pierce < GroundGuns.Kr375Twin23.Pierce && GroundGuns.Tk79Hmg.Blast < GroundGuns.Kr375Twin23.Blast, "23 mm hits harder than 14.5 mm");
+            TestRunner.Assert(GroundGuns.Kr375Twin23.Pierce < GroundGuns.At86Dp57.Pierce && GroundGuns.Kr375Twin23.Blast < GroundGuns.At86Dp57.Blast, "57 mm hits harder than 23 mm");
             // The mod's air defence maps count a gun from 0.55 against aircraft.
             TestRunner.Assert(GroundGuns.Kr375Twin23.AntiAir >= 0.55f && GroundGuns.Tk79Hmg.AntiAir < 0.55f, "the Barge is an anti-aircraft gun, the Sirocco is not");
         });
@@ -167,6 +172,146 @@ internal static class GroundDomainTests
                     TestRunner.Assert(step <= 1f, $"{spec.JsonKey} stop moves by {step:0.##} deg within half a degree at {traverse}");
                 }
             }
+        });
+
+        TestRunner.Run("AT-86 train: at rest its five cars stand coupled in one line over the ground, on track from end to end", () =>
+        {
+            var way = new TrainWay();
+            Vec3 ahead = Vec3.FromHeading(30f), at = new Vec3(400f, 20f, -70f);
+            Func<Vec3, float> hillside = p => 20f + 0.1f * (p - at).Horizontal.Length;
+            way.Step(at, ahead, hillside);
+            var cars = new TrainStand[TrainCar.All.Length];
+            way.Stand(cars);
+            for (int i = 0; i < cars.Length; i++)
+            {
+                TrainCar car = TrainCar.All[i];
+                Vec3 middle = at - ahead * ((car.Front + car.Rear) * 0.5f);
+                TestRunner.Assert((cars[i].Middle - middle).Horizontal.Length < 0.5f, $"car {i + 1} stands behind the first");
+                TestRunner.AssertNear(hillside(cars[i].Middle), cars[i].Middle.Y, 0.05f, $"car {i + 1} stands on the hillside");
+                TestRunner.Assert(Vec3.Dot(cars[i].Forward.Horizontal.Normalized, ahead) > 0.9999f && cars[i].Forward.Y < 0f, $"car {i + 1} points downhill like the first");
+                if (i > 0) TestRunner.AssertNear(TrainCar.DrawbarM, TrainRun.Coupling(cars, i), 0.03f, $"cars {i} and {i + 1} are coupled");
+            }
+            TestRunner.Assert(way.NewestPanel - way.OldestPanel < TrainWay.Panels, "no more track than there are panels for");
+            TestRunner.Assert((way.NewestPanel + 1) * TrainWay.PanelM - way.Head >= TrainWay.AheadM, "the plough stands over track");
+            TestRunner.Assert(way.Head - way.OldestPanel * TrainWay.PanelM >= 77.1f + 3f, "the last wheel stands on track");
+        });
+
+        TestRunner.Run("AT-86 train: every bogie runs where the first one ran, through hard bends and at every frame rate", () =>
+        {
+            foreach (float seconds in new[] { 1f / 144f, 1f / 60f, 1f / 20f })
+            {
+                var run = new TrainRun(seconds);
+                run.Drive(10f, 8f, 0f);
+                run.Drive(20f, 10f, 1f);
+                run.Drive(12f, 20f, -1f);
+                run.Drive(8f, 30f, 0f);
+                run.Drive(3f, 0f, 1f);
+                TestRunner.Assert(run.OffTrack < 0.02f, $"a bogie ran {run.OffTrack:0.###} m beside the first one's way at {seconds:0.000} s");
+                TestRunner.Assert(run.OffRail < 0.05f, $"the bent panels lie {run.OffRail:0.###} m beside the way");
+                TestRunner.Assert(run.BogieDeg < 12f, $"a bogie turned {run.BogieDeg:0.#} deg under its car");
+                TestRunner.Assert(run.Widest < 0.95f && run.Closest > 0.55f, $"couplings between {run.Closest:0.##} and {run.Widest:0.##} m");
+                TestRunner.Assert(run.Jerk < 2.5f * seconds, $"a bogie jumped by {run.Jerk:0.###} m in a frame of {seconds:0.000} s");
+                TestRunner.AssertEqual(1, run.Way.Laid, "driving never lays the way anew");
+            }
+        });
+
+        TestRunner.Run("AT-86 train: it backs up along its own track, stands still at rest, and is laid anew where it is put", () =>
+        {
+            var run = new TrainRun(1f / 50f);
+            run.Drive(12f, 10f, 0f);
+            run.Drive(5f, 10f, 1f);
+            run.Drive(5f, 10f, -1f);
+            run.Drive(1f, 0f, 0f);
+            double furthest = run.Way.Head;
+            run.Drive(30f, -6f, 1f);
+            TestRunner.AssertNear((float)furthest - 180f, (float)run.Way.Head, 3f, "metres of way stay with their place");
+            TestRunner.Assert(run.OffTrace < 0.6f, $"backing up it left its track by {run.OffTrace:0.##} m, whatever the driver steers");
+            TestRunner.Assert(run.Widest < 0.95f && run.Jerk < 0.05f, $"couplings up to {run.Widest:0.##} m, jump {run.Jerk:0.###} m");
+
+            run.Drive(1f, 0f, 0f);
+            Vec3 home = run.At, last = run.Way.Behind(77.1f);
+            for (int i = 0; i < 500; i++)
+            {
+                float wobble = 0.004f * ((i * 7 % 5) - 2) / 2f;
+                run.Way.Step(home + new Vec3(wobble, -wobble, wobble), run.Ahead, _ => 0f);
+                TestRunner.Assert((run.Way.Behind(77.1f) - last).Length < 0.02f, "the springs' last tremble does not move the last car");
+            }
+
+            run.Way.Step(home + new Vec3(500f, 0f, 0f), new Vec3(0f, 0f, 1f), _ => 0f);
+            TestRunner.AssertEqual(2, run.Way.Laid, "put down elsewhere it lies in one line again");
+            TestRunner.Assert((run.Way.Behind(77.1f) - (home + new Vec3(500f, 0f, -77.1f))).Length < 0.05f, "straight behind its new place");
+            run.Way.Step(home + new Vec3(504f, 0f, 0f), new Vec3(0f, 0f, 1f), _ => 0f);
+            TestRunner.AssertEqual(3, run.Way.Laid, "pushed four metres to the side, too");
+            run.Way.Step(home + new Vec3(504f, 0f, 0f), new Vec3(1f, 0f, 0f), _ => 0f);
+            TestRunner.AssertEqual(4, run.Way.Laid, "and turned across its rails on the spot");
+            TestRunner.Assert((run.Way.Behind(77.1f) - (home + new Vec3(504f - 77.1f, 0f, 0f))).Length < 0.05f, "it follows its nose");
+        });
+
+        TestRunner.Run("AT-86 train: the track comes out of the ground before the plough and goes back behind the last wheel", () =>
+        {
+            var run = new TrainRun(1f / 50f);
+            for (int i = 0; i < 400; i++)
+            {
+                run.Drive(0.02f, 7f, 0.3f);
+                float before = 0f;
+                for (long panel = run.Way.OldestPanel; panel <= run.Way.NewestPanel; panel++)
+                {
+                    double near = run.Way.Head - panel * (double)TrainWay.PanelM, far = near - TrainWay.PanelM; // of its ends, behind the bogie
+                    float sunk = run.Way.Sunk(panel);
+                    TestRunner.Assert(sunk >= 0f && sunk <= 1f, "a panel is somewhere between the ground and its place");
+                    if (near >= TrainWay.SinkM - TrainWay.AheadM && far <= 81f) TestRunner.AssertNear(0f, sunk, 1e-4f, $"a wheel on the panel {near:0.0} to {far:0.0} m behind the bogie");
+                    if (panel > run.Way.OldestPanel + 1) TestRunner.Assert(sunk >= before - 1e-4f || far > 70f, "the newest come out one after the other");
+                    before = sunk;
+                }
+                TestRunner.Assert(run.Way.Sunk(run.Way.OldestPanel - 1) >= 1f && run.Way.Sunk(run.Way.NewestPanel + 1) >= 1f, "no panel is missed");
+            }
+        });
+
+        TestRunner.Run("AT-86 train: no turning on the spot, wide curves at speed, and no point it circles for ever", () =>
+        {
+            var helm = new TrainHelm();
+            TestRunner.Assert(helm.LimitDegPerS(0f) <= 2f, "at a standstill it hardly turns");
+            for (float speed = 3f; speed <= 30f; speed += 3f)
+            {
+                float radius = speed / (helm.LimitDegPerS(speed) * MathF.PI / 180f);
+                TestRunner.Assert(radius >= TrainHelm.RadiusM - 0.01f && speed * speed / radius <= TrainHelm.SidewaysMps2 + 0.01f, $"{speed} m/s in a curve of {radius:0} m");
+            }
+
+            // The game's drivers steer straight at a point and are there within 20 m.
+            foreach (float speed in new[] { 5f, 8.3f, 14f })
+                foreach (float aside in new[] { 25f, 35f, 50f, 80f })
+                {
+                    var run = new TrainRun(1f / 50f);
+                    run.Drive(2f, speed, 0f);
+                    Vec3 goal = run.At + new Vec3(aside, 0f, 0f);
+                    float seconds = 0f;
+                    while ((goal - run.At).Length > 20f && seconds < 120f)
+                    {
+                        float off = TrainWay.Wrap(TrainWay.Heading(goal - run.At) - TrainWay.Heading(run.Ahead)) * 180f / MathF.PI;
+                        run.Drive(0.02f, speed, Math.Clamp(off, -10f, 10f) / 10f);
+                        seconds += 0.02f;
+                    }
+                    TestRunner.Assert(seconds < 60f, $"{seconds:0} s to a point {aside} m aside at {speed} m/s");
+                }
+
+            var still = new TrainRun(1f / 50f);
+            still.Drive(120f, 0f, 1f);
+            TestRunner.Assert(still.Way.AcrossDeg(still.Ahead) < TrainWay.WidestDeg + 1f && still.Way.Laid == 1, "with the wheel held over at a standstill it stays on its rails");
+        });
+
+        TestRunner.Run("AT-86 train: under the game's own steering torque it neither weaves along a winding road nor jumps", () =>
+        {
+            var road = new Vec3[40];
+            for (int i = 0; i < road.Length; i++) road[i] = new Vec3(100f + 60f * MathF.Sin(i * 0.2f), 0f, -50f + i * 20f);
+            foreach (float speed in new[] { 6f, 12f })
+                foreach (float gain in new[] { 2.8f, 10f }) // rad/s2 at full wheel: what we do not know of the game
+                {
+                    var run = new TrainRun(1f / 50f);
+                    int weaves = run.Follow(road, speed, gain);
+                    TestRunner.Assert(weaves <= 3, $"it swung from side to side {weaves} times at {speed} m/s, gain {gain}");
+                    TestRunner.Assert(run.Jerk < 0.05f && run.Widest < 1.15f, $"jump {run.Jerk:0.###} m, couplings up to {run.Widest:0.##} m at {speed} m/s, gain {gain}");
+                    TestRunner.AssertEqual(1, run.Way.Laid, "driving never lays the way anew");
+                }
         });
 
         TestRunner.Run("GroundSuspension: Vanilla sag, spring/damper scaling across every ground vehicle", () =>
@@ -739,6 +884,127 @@ internal static class GroundDomainTests
             ox = vx + W * tx + (Y * tz - Z * ty);
             oy = vy + W * ty + (Z * tx - X * tz);
             oz = vz + W * tz + (X * ty - Y * tx);
+        }
+    }
+
+    // Drives the train's front bogie over flat ground and keeps the worst of everything that could look wrong.
+    private sealed class TrainRun
+    {
+        public readonly TrainWay Way = new TrainWay();
+        public Vec3 At = new Vec3(100f, 0f, -50f);
+        public Vec3 Ahead = new Vec3(0f, 0f, 1f);
+        public float OffTrack, OffTrace, OffRail, BogieDeg, Jerk, Widest, Closest = float.MaxValue;
+
+        private readonly TrainHelm helm = new TrainHelm();
+        private readonly List<Vec3> trace = new List<Vec3>();
+        private readonly TrainStand[] cars = new TrainStand[TrainCar.All.Length];
+        private readonly Vec3[] bogies = new Vec3[2 * TrainCar.All.Length];
+        private readonly float frame;
+
+        public TrainRun(float frame)
+        {
+            this.frame = frame;
+            Way.Step(At, Ahead, _ => 0f);
+            trace.Add(At);
+            Look(0f, true);
+        }
+
+        public static float Coupling(TrainStand[] cars, int i) =>
+            (cars[i - 1].Middle - cars[i - 1].Forward * TrainCar.All[i - 1].Pin - cars[i].Middle - cars[i].Forward * TrainCar.All[i].Pin).Length;
+
+        public void Drive(float seconds, float speed, float wheel)
+        {
+            for (int i = (int)MathF.Round(seconds / frame); i > 0; i--) Roll(helm.Hold(wheel, speed, At, Ahead, Way, frame), speed);
+        }
+
+        // Drives from point to point like the game's AI: it looks where the next one is five times a second and steers by a
+        // torque that knows no speed. How often it swung over from one side of its line to the other.
+        public int Follow(Vec3[] road, float speed, float gain)
+        {
+            const float friction = 1.5f, deg = 180f / MathF.PI;
+            float spin = 0f, steering = 0f, wait = 0f, before = 0f;
+            int weaves = 0;
+            for (int next = 0; next < road.Length;)
+            {
+                Vec3 to = (road[next] - At).Horizontal;
+                if (to.Length < 20f)
+                {
+                    next++;
+                    continue;
+                }
+                if ((wait -= frame) <= 0f)
+                {
+                    wait = 0.2f;
+                    float off = TrainWay.Wrap(TrainWay.Heading(to) - TrainWay.Heading(Ahead)) * deg;
+                    steering = Math.Clamp(0.05f * Math.Clamp(off, -10f, 10f) - 0.2f * spin, -0.5f, 0.5f);
+                    if (MathF.Abs(off) < 10f)
+                    {
+                        if (off * before < 0f && MathF.Abs(off - before) > 0.5f) weaves++;
+                        before = off;
+                    }
+                }
+                float held = helm.Hold((steering + 0.2f * spin) / 0.5f, speed, At, Ahead, Way, frame);
+                spin = helm.Before(held, spin * deg) / deg;
+                spin += (gain * steering - friction * spin) * frame;
+                Roll(spin * deg, speed);
+            }
+            return weaves;
+        }
+
+        private void Roll(float degPerS, float speed)
+        {
+            Ahead = Vec3.FromHeading(Vec3.HeadingDeg(Ahead) + degPerS * frame);
+            At += Ahead * (speed * frame);
+            Way.Step(At, Ahead, _ => 0f);
+            if (speed > 0f) trace.Add(At);
+            else if (speed < 0f) OffTrace = MathF.Max(OffTrace, FromTrace(At));
+            Look(speed, false);
+        }
+
+        private void Look(float speed, bool first)
+        {
+            Way.Stand(cars);
+            for (int i = 0; i < cars.Length; i++)
+            {
+                if (i > 0)
+                {
+                    Widest = MathF.Max(Widest, Coupling(cars, i));
+                    Closest = MathF.Min(Closest, Coupling(cars, i));
+                }
+                for (int end = 0; end < 2; end++)
+                {
+                    float behind = end == 0 ? cars[i].Front : cars[i].Rear, axles = TrainCar.All[i].Axles;
+                    Vec3 bogie = Way.Behind(behind), along = Way.Behind(behind - axles) - Way.Behind(behind + axles);
+                    BogieDeg = MathF.Max(BogieDeg, MathF.Abs(TrainWay.Wrap(TrainWay.Heading(along) - TrainWay.Heading(cars[i].Forward))) * 180f / MathF.PI);
+                    if (!first) Jerk = MathF.Max(Jerk, (bogie - bogies[2 * i + end]).Length - MathF.Abs(speed) * frame);
+                    bogies[2 * i + end] = bogie;
+                }
+            }
+            if (first || trace.Count % 25 != 0) return;
+            if (speed > 0f && Way.Head - 600.0 > 78.0) OffTrack = MathF.Max(OffTrack, FromTrace(Way.Behind(77.1f)));
+            for (long panel = Way.OldestPanel; (panel + 1) * TrainWay.PanelM <= Way.Head; panel++)
+            {
+                Way.Panel(panel, out Vec3 from, out Vec3 to, out int bent);
+                Vec3 forward = (to - from).Normalized, right = new Vec3(forward.Z, 0f, -forward.X);
+                for (float along = -3f; along <= 3f; along += 1.5f)
+                {
+                    float x = 0f, z = along;
+                    TrainWay.Bend(bent, ref x, ref z);
+                    OffRail = MathF.Max(OffRail, ((from + to) * 0.5f + right * x + forward * z - Way.At(panel * (double)TrainWay.PanelM + 3.0 + along)).Length);
+                }
+            }
+        }
+
+        private float FromTrace(Vec3 at)
+        {
+            float best = float.MaxValue;
+            for (int i = 1; i < trace.Count; i++)
+            {
+                Vec3 step = trace[i] - trace[i - 1];
+                float on = step.SqrLength > 0f ? Math.Clamp(Vec3.Dot(at - trace[i - 1], step) / step.SqrLength, 0f, 1f) : 0f;
+                best = MathF.Min(best, (trace[i - 1] + step * on - at).Length);
+            }
+            return best;
         }
     }
 }
