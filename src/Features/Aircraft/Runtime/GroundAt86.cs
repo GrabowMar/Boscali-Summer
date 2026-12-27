@@ -233,14 +233,15 @@ internal sealed class GroundAt86 : GroundTemplate
 // time after.
 internal sealed class GroundSilo : MonoBehaviour
 {
-    internal const float LockS = 2f; // the cells hold their fire that long: the doors are far enough open by then
-    private const float OpenDeg = 110f, OpeningS = 2.5f, LingerS = 15f;
+    internal const float LockS = 2f; // the AI's cells hold their fire that long: the doors are far enough open by then
+    private const float OpenDeg = 110f, OpeningS = 2.5f, LingerS = 15f, ClearAt = 0.7f;
 
     [SerializeField] private GroundVehicle vehicle;
     [SerializeField] private Transform left, right;
     [SerializeField] private List<Turret> turrets = new List<Turret>();
     [SerializeField] private List<MissileLauncher> launchers = new List<MissileLauncher>(); // of these turrets, one each
     private int[] loaded;
+    private bool[] held;
     private float open, shutAt;
 
     internal static GroundSilo Attach(GroundBuild build, Transform left, Transform right)
@@ -262,24 +263,30 @@ internal sealed class GroundSilo : MonoBehaviour
     private void Update()
     {
         if (vehicle.disabled) return;
-        if (Busy()) shutAt = Time.time + LingerS;
+        if (Wanted(out bool fired)) shutAt = Time.time + LingerS;
         float wanted = Time.time < shutAt ? 1f : 0f;
         if (open == wanted) return;
-        open = Mathf.MoveTowards(open, wanted, Time.deltaTime / OpeningS);
+        open = fired ? 1f : Mathf.MoveTowards(open, wanted, Time.deltaTime / OpeningS);
         float turn = Mathf.SmoothStep(0f, OpenDeg, open);
         left.localRotation = Quaternion.Euler(0f, 0f, turn);
         right.localRotation = Quaternion.Euler(0f, 0f, -turn);
     }
 
-    // The machines of the other players know neither the target nor the choice, but see a missile leave.
-    private bool Busy()
+    // Whether the doors have to be open. The machines of the other players know neither the target nor the choice: there they
+    // are open at once when a missile leaves. A player's cells are held until the doors are out of their way.
+    private bool Wanted(out bool fired)
     {
         loaded ??= new int[launchers.Count];
-        bool busy = false;
+        held ??= new bool[launchers.Count];
+        bool busy = fired = false;
         for (int i = 0; i < launchers.Count; i++)
         {
             int ammo = launchers[i].ammo;
-            busy |= ammo < loaded[i] || turrets[i].GetTarget() != null || UnitControlState.IsWeaponChosen(launchers[i]);
+            bool chosen = UnitControlState.IsWeaponChosen(launchers[i]);
+            fired |= ammo < loaded[i];
+            busy |= fired || chosen || turrets[i].GetTarget() != null;
+            bool hold = chosen && open < ClearAt;
+            if (hold != held[i]) turrets[i].stowed = held[i] = hold;
             loaded[i] = ammo;
         }
         return busy;

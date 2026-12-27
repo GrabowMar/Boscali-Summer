@@ -103,13 +103,14 @@ internal sealed class GroundRams : MonoBehaviour
 // missiles: a little above the line of the gun, which already points there.
 internal sealed class GroundMissileBox : MonoBehaviour
 {
-    private const float AboveGunDeg = 4f, DegPerSecond = 25f;
+    private const float AboveGunDeg = 4f, DegPerSecond = 25f, LingerS = 6f;
 
     [SerializeField] private Turret turret;
     [SerializeField] private MissileLauncher launcher;
     [SerializeField] private Transform gun;
     [SerializeField] private float highest, lowest;
-    private float raised;
+    private int loaded;
+    private float raised, fired = float.NegativeInfinity;
 
     // lowestDeg: what it needs at least to shoot clear of its own vehicle.
     internal static void Attach(GroundBuild build, Turret turret, Gun gun, MissileLauncher launcher, float highestDeg, float lowestDeg = 6f)
@@ -126,8 +127,12 @@ internal sealed class GroundMissileBox : MonoBehaviour
     private void FixedUpdate()
     {
         if (turret == null || launcher == null || gun == null) return;
+        // The machines of the other players know neither the target nor the choice, but see a missile leave.
+        int ammo = launcher.ammo;
+        if (ammo < loaded) fired = Time.time;
+        loaded = ammo;
         float wanted = 0f;
-        if (launcher.ammo > 0 && (turret.GetTarget() != null || UnitControlState.IsWeaponChosen(launcher)))
+        if (Time.time - fired < LingerS || (ammo > 0 && (turret.GetTarget() != null || UnitControlState.IsWeaponChosen(launcher))))
             wanted = Mathf.Clamp(AboveGunDeg - Mathf.DeltaAngle(0f, gun.localEulerAngles.x), lowest, highest);
         if (Mathf.Approximately(raised, wanted)) return;
         raised = Mathf.MoveTowards(raised, wanted, DegPerSecond * Time.fixedDeltaTime);

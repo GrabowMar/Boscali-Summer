@@ -215,7 +215,7 @@ internal sealed class GroundCockpitRoom : MonoBehaviour
 
     private void OnEnable()
     {
-        next = 0f;
+        Glow();
         CameraStateManager cameras = SceneSingleton<CameraStateManager>.i;
         eyes = cameras != null ? cameras.mainCamera : null;
         RenderPipelineManager.beginCameraRendering += OnBeginCamera;
@@ -241,7 +241,12 @@ internal sealed class GroundCockpitRoom : MonoBehaviour
 
     private void Update()
     {
-        if (set == null || Time.unscaledTime < next) return;
+        if (Time.unscaledTime >= next) Glow();
+    }
+
+    private void Glow()
+    {
+        if (set == null) return;
         next = Time.unscaledTime + StepSeconds;
         float glow = Mathf.Lerp(Night, Day, AircraftCockpitUiKit.Daylight());
         if (Mathf.Abs(glow - shown) < 0.002f) return;

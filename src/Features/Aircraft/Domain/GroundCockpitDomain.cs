@@ -93,7 +93,7 @@ internal static class GroundCockpits
     // The launchers and radars seat their crew in the hull: their turrets are missile boxes.
     private static Dictionary<string, KeyValuePair<GroundCockpit, GroundSeat>> BuildStock()
     {
-        var table = new Dictionary<string, KeyValuePair<GroundCockpit, GroundSeat>>(StringComparer.Ordinal);
+        var table = new Dictionary<string, KeyValuePair<GroundCockpit, GroundSeat>>(StringComparer.OrdinalIgnoreCase);
         void Add(GroundCockpit cockpit, GroundSeat seat, params string[] keys)
         {
             foreach (string key in keys) table.Add(key, new KeyValuePair<GroundCockpit, GroundSeat>(cockpit, seat));
@@ -106,7 +106,7 @@ internal static class GroundCockpits
         Add(Apc, GroundSeat.InHull(-0.30f, -0.30f, 0.25f), "6x6_1_APC", "AFV8_APC", "Linebreaker_APC");
         Add(LightTruck, GroundSeat.InHull(-0.30f, -0.30f, 0.40f), "LCV45", "LightTruck1_AA", "LightTruck1_AT");
         Add(Remote, GroundSeat.InHull(0f, 0.40f, 0.15f), "UGV1_grenade", "UGV1_SAM", "UGVDozer1");
-        Add(HltCab, HltSeat, "HLT-FC", "HLT-FT", "HLT-L", "HLT-M", "HLT-MArt", "HLT-R", "HLT-T");
+        Add(HltCab, HltSeat, "HLT-FC", "HLT-FT", "HLT-L", "HLT-M", "HLT-MART", "HLT-R", "HLT-T", "HLT-TBM", "HLT-TBM-N");
         Add(MsvCab, MsvSeat, "Truck2-CRAM", "Truck2-FC", "Truck2-FT", "Truck2-L", "Truck2-LADS", "Truck2-M", "Truck2-MLRS",
             "Truck2-MRAP", "Truck2-R", "Truck2-RSAM", "Truck2-T", "Truck2-TBM", "Truck2-TBM-N");
         return table;

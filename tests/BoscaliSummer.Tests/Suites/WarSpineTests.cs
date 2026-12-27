@@ -1493,6 +1493,12 @@ internal static class WarSpineTests
             for (int i = 0; i < WarBrigadeCatalog.ExcludedVehicleKeys.Length; i++)
                 TestRunner.Assert(WarBrigadeCatalog.IsExcludedVehicle(WarBrigadeCatalog.ExcludedVehicleKeys[i]),
                     $"excluded vehicle rejected: {WarBrigadeCatalog.ExcludedVehicleKeys[i]}");
+            TestRunner.Assert(WarBrigadeCatalog.IsExcludedVehicle("BS_AT86Bulwark"), "no factory builds an armoured train of 85 m");
+            foreach (string key in new[] { "BS_TK79Sirocco", "BS_BV72Jackal", "BS_KR375Barge" })
+            {
+                TestRunner.Assert(!WarBrigadeCatalog.BelongsToFactionFamily(1, key) && !WarBrigadeCatalog.BelongsToFactionFamily(2, key), key + " is the militias': no army builds it");
+                TestRunner.Assert(!WarBrigadeCatalog.IsExcludedVehicle(key), key + " joins a group when a mission puts it on the map");
+            }
             TestRunner.Assert(!WarBrigadeCatalog.IsExcludedVehicle("MBT") && !WarBrigadeCatalog.IsExcludedVehicle("HLT-MART"),
                 "valid mobile vehicles allowed");
 

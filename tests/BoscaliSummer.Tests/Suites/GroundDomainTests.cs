@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using BoscaliSummer.Core.Assets;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Mission.Domain;
+using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
 
@@ -122,6 +124,12 @@ internal static class GroundDomainTests
             TestRunner.Assert(GroundCockpits.TryGet("Truck2-MLRS", out GroundCockpit mlrs, out _) && GroundCockpits.TryGet("BS_MSVCommandPost", out GroundCockpit post, out _) && mlrs == post,
                 "the command post on the game's truck and the truck itself have the same cab");
             TestRunner.Assert(!GroundCockpits.TryGet("SAMTrailer1", out _, out _) && !GroundCockpits.TryGet(null, out _, out _), "a trailer has nobody inside");
+            string[] fielded = WarBrigadeCatalog.AllGroups.SelectMany(g => g.BdfSlots.Concat(g.PalaSlots)).Select(s => s.JsonKey)
+                .Concat(WarBrigadeCatalog.BdfCommandTruckKeys).Concat(WarBrigadeCatalog.PalaCommandTruckKeys)
+                .Concat(WarBrigadeCatalog.BdfSupplyTruckKeys).Concat(WarBrigadeCatalog.PalaSupplyTruckKeys).ToArray();
+            TestRunner.Assert(fielded.Contains("HLT-MART") && fielded.Contains("RadarSAM1"), "the armies' groups have trucks and launchers in them");
+            foreach (string key in fielded)
+                TestRunner.Assert(GroundCockpits.TryGet(key, out _, out _), key + ", which the war sends out, has an interior");
         });
 
         TestRunner.Run("GroundGuns: each fires as fast, as far and as flat as its calibre, and the AI knows what it is for", () =>
@@ -134,12 +142,14 @@ internal static class GroundDomainTests
                 TestRunner.Assert(keys.Add(gun.Key) && gun.Key.StartsWith("WI_BS_", StringComparison.Ordinal), spec.JsonKey + " has a weapon info of its own");
                 TestRunner.AssertNear(60f, gun.IntervalS * gun.RateRpm, 1e-3f, gun.Key + " interval follows its rate");
                 TestRunner.Assert(gun.Rounds > 0 && gun.RateRpm > 0f && gun.VelocityMs > 500f && gun.Pierce > gun.Blast, gun.Key + " is a gun");
-                TestRunner.Assert(gun.LifeS * gun.VelocityMs > gun.RangeM, gun.Key + " rounds live long enough to reach its range");
+                TestRunner.Assert(Reach(gun.VelocityMs, gun.Drag, gun.LifeS) > 1.01f * gun.RangeM, gun.Key + " rounds live long enough to reach its range");
                 TestRunner.Assert(gun.SpreadMs / gun.VelocityMs * gun.RangeM < 10f, gun.Key + " spread at full range stays within the size of an aircraft");
                 // Unit control fires a fast short-ranged gun by itself once it is this good against missiles; these are the player's.
                 TestRunner.Assert(gun.IntervalS > 0.1f || gun.AntiMissile < 0.35f, gun.Key + " waits for the player's trigger");
             }
             TestRunner.AssertEqual(3, keys.Count, "TK-79, KR-375 and AT-86 carry another calibre than their donor");
+            foreach (GroundRailgun rail in new[] { GroundRailguns.Kolos, GroundRailguns.At86 })
+                TestRunner.Assert(Reach(rail.VelocityMs, rail.Drag, rail.LifeS) > 1.01f * rail.MaxRangeM, rail.Key + " slugs live long enough to reach its range");
             TestRunner.Assert(GroundGuns.Tk79Hmg.Pierce < GroundGuns.Kr375Twin23.Pierce && GroundGuns.Tk79Hmg.Blast < GroundGuns.Kr375Twin23.Blast, "23 mm hits harder than 14.5 mm");
             TestRunner.Assert(GroundGuns.Kr375Twin23.Pierce < GroundGuns.At86Dp57.Pierce && GroundGuns.Kr375Twin23.Blast < GroundGuns.At86Dp57.Blast, "57 mm hits harder than 23 mm");
             // The mod's air defence maps count a gun from 0.55 against aircraft.
@@ -155,16 +165,18 @@ internal static class GroundDomainTests
             TestRunner.AssertNear(0f, GroundGunSector.Limit(180f, 0f, cab), 1e-5f, "sides up: level astern");
             TestRunner.AssertNear(-8f, GroundGunSector.Limit(180f, -8f, cab), 1e-5f, "sides down: eight degrees below level astern");
             TestRunner.AssertNear(GroundGunSector.Limit(-20f, -8f, cab), GroundGunSector.Limit(340f, -8f, cab), 1e-4f, "340 degrees is 20 to the left");
+            for (float traverse = -38f; traverse <= 38f; traverse += 2f)
+                TestRunner.Assert(GroundGunSector.Limit(traverse, -8f, cab) >= -1e-3f, $"over the headboard of the bed at {traverse} deg");
+            for (float traverse = -46f; traverse <= -28f; traverse += 2f)
+                TestRunner.Assert(GroundGunSector.Limit(traverse, -8f, cab) >= 12f - 1e-3f, $"the missiles pass over the tower behind the cab at {traverse} deg");
+            TestRunner.AssertNear(0f, GroundGunSector.Limit(42f, 0f, cab), 1e-3f, "there is no tower in their way on the right");
+            GroundGunSector[] pickup = GroundSpecs.Tk79.GunStops;
+            for (float traverse = -42f; traverse <= 42f; traverse += 2f)
+                TestRunner.AssertNear(-5f, GroundGunSector.Limit(traverse, -10f, pickup), 1e-3f, $"the machine gun stays above the pickup's cab at {traverse} deg");
+            TestRunner.AssertNear(-10f, GroundGunSector.Limit(180f, -10f, pickup), 1e-3f, "and points down over its tail");
             foreach (GroundSpec spec in GroundSpecs.All)
             {
                 if (spec.GunStops == null) continue;
-                foreach (GroundGunSector sector in spec.GunStops)
-                    for (float free = -8f; free <= 0f; free += 4f)
-                    {
-                        TestRunner.Assert(GroundGunSector.Limit(sector.CentreDeg, free, spec.GunStops) >= sector.MinElevationDeg - 1e-3f, spec.JsonKey + " keeps clear of its own body");
-                        TestRunner.AssertNear(GroundGunSector.Limit(sector.CentreDeg + 31f, free, spec.GunStops), GroundGunSector.Limit(sector.CentreDeg - 31f, free, spec.GunStops), 1e-3f,
-                            spec.JsonKey + " stops the same on both sides");
-                    }
                 // The stop never jumps: a turret that traverses at 95 deg/s would drag its barrel through the cab.
                 for (float traverse = -180f; traverse < 180f; traverse += 0.5f)
                 {
@@ -264,6 +276,52 @@ internal static class GroundDomainTests
                     before = sunk;
                 }
                 TestRunner.Assert(run.Way.Sunk(run.Way.OldestPanel - 1) >= 1f && run.Way.Sunk(run.Way.NewestPanel + 1) >= 1f, "no panel is missed");
+            }
+        });
+
+        TestRunner.Run("AT-86 train: its track follows the ground over the edge of a slope, before the plough as well", () =>
+        {
+            Func<Vec3, float> rail = p => p.Z < 120f ? 0f : p.Z < 180f ? 0.15f * (p.Z - 120f) : 9f - 0.12f * (p.Z - 180f);
+            var way = new TrainWay();
+            for (float z = 0f; z < 320f; z += 0.16f)
+            {
+                way.Step(new Vec3(0f, rail(new Vec3(0f, 0f, z)), z), new Vec3(0f, 0f, 1f), rail);
+                foreach (TrainCar car in TrainCar.All)
+                    foreach (float behind in new[] { car.Front, car.Rear })
+                        TestRunner.AssertNear(rail(way.Behind(behind)), way.Behind(behind).Y, 0.04f, $"a bogie {behind} m behind the first, which is {z:0} m on");
+                for (long panel = way.OldestPanel; panel <= way.NewestPanel; panel++)
+                {
+                    if (way.Sunk(panel) > 0f) continue;
+                    way.Panel(panel, out Vec3 from, out Vec3 to, out _);
+                    float off = MathF.Max(MathF.Abs(from.Y - rail(from)), MathF.Abs(to.Y - rail(to)));
+                    TestRunner.Assert(off < 0.45f, $"the end of a panel hangs {off:0.00} m off the ground, {from.Z - z:0.0} m from the first bogie, which is {z:0} m on");
+                }
+            }
+        });
+
+        TestRunner.Run("AT-86 train: whoever joins late is told its way, whoever saw it come keeps their own", () =>
+        {
+            const int late = 15; // frames later than the host another peer sees it
+            var run = new TrainRun(1f / 50f);
+            var seen = new List<(Vec3 At, Vec3 Ahead, Vec3 Last)>();
+            TrainWay saw = new TrainWay { Lags = true }, joined = new TrainWay { Lags = true };
+            for (int i = 0; i < 1600; i++)
+            {
+                run.Drive(1f / 50f, 10f, i < 500 ? 0f : i < 800 ? 1f : i < 1100 ? -0.6f : 0f);
+                seen.Add((run.At, run.Ahead, run.Way.Behind(77.1f)));
+                (Vec3 at, Vec3 ahead, Vec3 last) = seen[Math.Max(0, i - late)];
+                saw.Step(at, ahead, _ => 0f);
+                if (i < 750) continue;
+                joined.Step(at, ahead, _ => 0f);
+                if (i == 750) TestRunner.Assert((joined.Behind(77.1f) - last).Length > 20f, "it takes the train to have come straight on");
+                if (i % 150 == 0)
+                {
+                    var places = new Vec3[TrainWay.TailPlaces];
+                    run.Way.Tail(places);
+                    TestRunner.AssertEqual(i == 750, joined.Retrace(places, ahead, _ => 0f), $"taken over once, frame {i}");
+                    TestRunner.Assert(!saw.Retrace(places, ahead, _ => 0f), $"nothing new for one who saw it come, frame {i}");
+                }
+                TestRunner.Assert((joined.Behind(77.1f) - last).Length < 0.2f, $"the last bogie is {(joined.Behind(77.1f) - last).Length:0.00} m off, frame {i}");
             }
         });
 
@@ -701,6 +759,9 @@ internal static class GroundDomainTests
         }
         return map;
     }
+
+    // How far a round flies before it destroys itself, by the game's drag: dv/dt = -v * v * drag / muzzle velocity.
+    private static float Reach(float velocity, float drag, float life) => velocity / drag * (float)Math.Log(1f + drag * life);
 
     private static float Dist3(float ax, float ay, float az, float bx, float by, float bz)
     {

@@ -46,8 +46,9 @@ internal readonly struct TrainStand
 }
 
 // The way of the train: where its front bogie has been, which is where it laid its track and what all other bogies run on. Every
-// peer records it from the unit's own motion, so nothing of it is networked. Metres of way only ever count up along the track,
-// and stay with a place when the train backs up. All places are in a frame that does not move with the train.
+// peer records it from the unit's own motion; one that was not there from the start is told it (Tail, Retrace). Metres of way
+// only ever count up along the track, and stay with a place when the train backs up. All places are in a frame that does not
+// move with the train.
 internal sealed class TrainWay
 {
     public const float PanelM = 6f;          // the length of one track panel
@@ -59,16 +60,20 @@ internal sealed class TrainWay
     public const int Panels = 16;            // most that lie at a time
     public const float JumpM = 25f;          // a step this long was no driving: the unit was put somewhere else
     public const float WidestDeg = 20f;      // between the way and where the bogie points
+    public const float TailStepM = 3f;       // between the places another peer is told
+    public const int TailPlaces = 32;
 
     private const float SlipM = 2f;          // nor was one this long to the side
     private const float SpunDeg = 60f;       // nor does a bogie ever point so far across the rails it stands on
-    private const float SpacingM = 0.5f;
+    private const float SpacingM = 0.5f, SettledM = 0.05f;
     private const float KeepM = 200f;        // backing up, it runs on the track it came on
     private const float NeedM = BehindM + PanelM + 1f;
     private const float JoinM = 4f;          // backing up, the last metres before the bogie are drawn anew
     private const float LookM = 3f;          // of way behind the bogie tell which way it runs
+    private const float ReachM = AheadM + SinkM, SlopeM = 1.5f; // how far ahead the track is out, and of way until it takes a new slope
+    private const float StrangeM = 1f;       // what another peer tells lies this far off the way that was seen here
     private const float BackedM = 0.1f;      // less is a wobble, not a way back
-    private const float TailStepM = 2f, SteepestTail = 0.25f, SteepestAhead = 0.3f;
+    private const float BackStepM = 2f, SteepestTail = 0.25f, SteepestAhead = 0.3f;
     private const float TightestBend = 1f / TrainHelm.TightestM;
     private const int Capacity = 512, DrawPasses = 2;
     private const float MostDrawnM = 0.6f;   // by one coupling
@@ -84,6 +89,9 @@ internal sealed class TrainWay
 
     // How often the whole way was laid anew.
     public int Laid { get; private set; }
+
+    // The unit's heading reaches this peer later than its place does: the way itself tells better where the bogie points.
+    public bool Lags { get; set; }
 
     public long NewestPanel => (long)Math.Floor((Head + AheadM) / PanelM);
     public long OldestPanel => (long)Math.Floor((Head - BehindM) / PanelM);
@@ -116,7 +124,7 @@ internal sealed class TrainWay
 
         int last = Slot(count - 1);
         head = at;
-        if ((at - points[last]).Horizontal.Length < SpacingM)
+        if ((at - points[last]).Horizontal.Length < SettledM)
             points[last] = new Vec3(points[last].X, at.Y, points[last].Z); // it settles on its springs
         Vec3 on = at - points[last];
         float gap = on.Length;
@@ -124,7 +132,7 @@ internal sealed class TrainWay
         if (gap >= SpacingM) Append(at, Head);
         while (count > 2 && Head - along[Slot(1)] > KeepM) DropOldest();
         Extend(ahead, ground);
-        LookAhead(ahead);
+        LookAhead(ahead, ground, far);
     }
 
     // It stands here and has not come from anywhere: a straight way behind it.
@@ -137,8 +145,46 @@ internal sealed class TrainWay
         Head = 100.0 * PanelM;
         Append(at, Head);
         Extend(ahead, ground);
-        LookAhead(ahead);
+        LookAhead(ahead, ground, float.PositiveInfinity);
         Laid++;
+    }
+
+    // The way for a peer that has not seen the train come: places from the front bogie on backwards.
+    public void Tail(Vec3[] places)
+    {
+        for (int i = 0; i < places.Length; i++) places[i] = Behind(i * TailStepM);
+    }
+
+    // Another peer tells the way it saw the train come. It is taken over behind the front bogie as it stands on this peer (which
+    // may be some metres behind the other's), unless it is the way that was seen here too. True when it was not.
+    public bool Retrace(Vec3[] places, Vec3 ahead, Func<Vec3, float> ground)
+    {
+        int from = 0;
+        while (from < places.Length && Vec3.Dot(places[from] - head, ahead) > -SpacingM) from++; // it has not been there yet
+        if (from == places.Length || (places[from] - head).Length > JumpM) return false;
+        bool strange = false;
+        float length = 0f;
+        for (int i = from; i < places.Length; i++)
+        {
+            length += ((i == from ? head : places[i - 1]) - places[i]).Length;
+            strange |= (Behind(length) - places[i]).Horizontal.Length > StrangeM;
+        }
+        if (!strange) return false;
+
+        first = count = 0;
+        backed = 0f;
+        Head = 100.0 * PanelM;
+        double way = Head - length;
+        for (int i = places.Length - 1; i >= from; i--)
+        {
+            Append(places[i], way);
+            way += ((i == from ? head : places[i - 1]) - places[i]).Length;
+        }
+        Append(head, Head);
+        Extend(ahead, ground);
+        LookAhead(ahead, ground, float.PositiveInfinity);
+        Laid++;
+        return true;
     }
 
     // How far to the right of the rails it stands on the front bogie points.
@@ -150,10 +196,10 @@ internal sealed class TrainWay
         while (Head - along[Slot(0)] < NeedM && count < Capacity)
         {
             Vec3 tail = points[Slot(0)];
-            Vec3 back = count > 1 ? (tail - At(along[Slot(0)] + 2.0 * TailStepM)).Horizontal : -ahead.Horizontal;
+            Vec3 back = count > 1 ? (tail - At(along[Slot(0)] + 2.0 * BackStepM)).Horizontal : -ahead.Horizontal;
             back = back.Length > 1e-3f ? back.Normalized : new Vec3(0f, 0f, -1f);
-            Vec3 next = tail + back * TailStepM;
-            float most = SteepestTail * TailStepM;
+            Vec3 next = tail + back * BackStepM;
+            float most = SteepestTail * BackStepM;
             next = new Vec3(next.X, Math.Clamp(ground(next), tail.Y - most, tail.Y + most), next.Z);
             first = Slot(Capacity - 1);
             count++;
@@ -162,14 +208,15 @@ internal sealed class TrainWay
         }
     }
 
-    // Where the track goes on that is not laid yet: on in the same bend, from where the bogie points.
-    private void LookAhead(Vec3 ahead)
+    // Where the track goes on that is not laid yet: on in the same bend, from where the bogie points, and over the ground there.
+    private void LookAhead(Vec3 ahead, Func<Vec3, float> ground, float moved)
     {
         Vec3 near = At(Head - LookM), far = At(Head - 2.0 * LookM);
-        float way = Heading(head - near), before = Heading(near - far);
-        bend = Math.Clamp(Wrap(way - before) / LookM, -TightestBend, TightestBend);
-        headingRad = way + Math.Clamp(AcrossDeg(ahead), -WidestDeg, WidestDeg) * (MathF.PI / 180f);
-        slope = Math.Clamp((head.Y - near.Y) / LookM, -SteepestAhead, SteepestAhead);
+        float way = Heading(head - near), before = Heading(near - far), turn = Wrap(way - before);
+        bend = Math.Clamp(turn / LookM, -TightestBend, TightestBend);
+        headingRad = way + (Lags ? turn * 0.5f : Math.Clamp(AcrossDeg(ahead), -WidestDeg, WidestDeg) * (MathF.PI / 180f));
+        float rise = Math.Clamp((ground(At(Head + ReachM)) - head.Y) / ReachM, -SteepestAhead, SteepestAhead);
+        slope += (rise - slope) * (1f - MathF.Exp(-moved / SlopeM));
     }
 
     // The place at this many metres of way, as the front bogie went over it.

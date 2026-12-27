@@ -13,9 +13,9 @@ using Object = UnityEngine.Object;
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
 // The armoured train's cars and the track it lays under them. To the game the unit is one vehicle that sits on the front bogie
-// of the first car. Every peer records the way of that bogie (TrainWay) and stands the cars on it, so nothing here is networked;
-// on the peer that drives it the bogie also turns the way a train can (TrainHelm). Runs before the camera, which may ride on the
-// locomotive.
+// of the first car. Every peer records the way of that bogie (TrainWay) and stands the cars on it; whoever did not see the train
+// come is told its way (TrainNet). On the peer that drives it the bogie also turns the way a train can (TrainHelm). Runs before
+// the camera, which may ride on the locomotive.
 [DefaultExecutionOrder(-50)]
 internal sealed class GroundTrain : MonoBehaviour
 {
@@ -24,6 +24,7 @@ internal sealed class GroundTrain : MonoBehaviour
     private const float MostYawDeg = 12f, MostPitchDeg = 6f; // of a bogie under its car
     private const float RayUpM = 4f, RayDownM = 8f;
     private const float WheelGain = 0.5f, SpinGain = 0.2f; // of the game's steering: input = gain * wheel - gain * turn rate
+    private const int BlindFrames = 120;
     private static readonly Vector3 Ballast = new Vector3(3.6f, 2.4f, 7.9f); // the body turns like a box of this size round its root
 
     [SerializeField] private GroundVehicle vehicle;
@@ -37,6 +38,8 @@ internal sealed class GroundTrain : MonoBehaviour
     [SerializeField] private Transform[] parts;           // what the wreck's pieces stand for ..
     [SerializeField] private int[] pieces;                // .. and which of its children they are
 
+    internal static readonly List<GroundTrain> All = new List<GroundTrain>();
+
     private readonly TrainWay way = new TrainWay();
     private readonly TrainHelm helm = new TrainHelm();
     private readonly TrainStand[] stands = new TrainStand[TrainCar.All.Length];
@@ -46,6 +49,7 @@ internal sealed class GroundTrain : MonoBehaviour
     private Vec3 at, ahead;
     private bool apart, gliding, gone;
     private float wheel, weighed;
+    private int blind;                                    // frames in a row that the steering could not be read in
     private GroundTrackBed bed;
     private GameObject remains;
     private Transform wreck;
@@ -65,15 +69,20 @@ internal sealed class GroundTrain : MonoBehaviour
             train.bogies[2 * i + 1] = build.Node("bogie" + (i + 1) + "_R");
             if (i < train.couplers.Length) train.couplers[i] = build.Node("coupler" + (i + 1));
         }
-        train.shown = cars[cars.Length / 2].GetComponent<Renderer>();
+        train.shown = cars[cars.Length - 1].GetComponent<Renderer>(); // unit control hides the car its player looks out of: never this one
         train.panels = GroundArt.TrackPanels(trackArt, build.Vehicle, out train.trackMaterial);
         train.SortWreck(build);
     }
 
-    private void OnEnable() => apart = false;
+    private void OnEnable()
+    {
+        apart = false;
+        All.Add(this);
+    }
 
     private void OnDisable()
     {
+        All.Remove(this);
         helm.LetGo();
         if (bed != null) bed.Hide();
     }
@@ -102,6 +111,7 @@ internal sealed class GroundTrain : MonoBehaviour
         else if ((local - lastAt).sqrMagnitude > 1e-8f || (forward - lastAhead).sqrMagnitude > 1e-10f)
         {
             Take(local, forward);
+            way.Lags = !vehicle.LocalSim; // elsewhere its heading is smoothed
             if (OnShow) way.Lay(at, ahead, railHeight);
             else way.Step(at, ahead, railHeight);
         }
@@ -134,6 +144,28 @@ internal sealed class GroundTrain : MonoBehaviour
         lastAhead = forward;
         at = local.ToVec3();
         ahead = forward.ToVec3();
+    }
+
+    internal uint Id => vehicle.persistentID.Id;
+
+    // For peers that did not see it come: where it has been, from the front bogie on backwards, in the world.
+    internal bool TellWay(Vec3[] places)
+    {
+        if (way.Laid == 0 || vehicle.disabled) return false;
+        way.Tail(places);
+        GlobalPosition from = anchor + places[0].ToUnity();
+        var first = new Vec3(from.x, from.y, from.z);
+        for (int i = places.Length - 1; i >= 0; i--) places[i] = first + (places[i] - places[0]);
+        return true;
+    }
+
+    internal void HearWay(Vec3[] places)
+    {
+        if (way.Laid == 0 || vehicle.disabled) return;
+        frame = anchor.ToLocalPosition();
+        for (int i = 0; i < places.Length; i++)
+            places[i] = (new GlobalPosition(places[i].X, places[i].Y, places[i].Z) - anchor).ToVec3();
+        if (way.Retrace(places, ahead, railHeight)) lastAhead = Vector3.zero; // the cars stand elsewhere now
     }
 
     // How high our rails would lie at this place: on the ground there, or level where there is none.
@@ -188,6 +220,21 @@ internal sealed class GroundTrain : MonoBehaviour
 
     // ---- driving ----
 
+    // What the AI or a player wants of it. Not read in the physics step: the game's vehicle jobs may run just then.
+    private void Update()
+    {
+        if (!vehicle.LocalSim || vehicle.disabled || !vehicle.JobFields.IsCreated) return;
+        if (Ptr<GroundVehicleFields>.JobRunningSafety)
+        {
+            if (++blind == BlindFrames) ModLog.WarnOnce("AT86.Wheel", "The game's vehicle jobs never pause between frames: the AT-86 cannot be steered.");
+            return;
+        }
+        blind = 0;
+        ref GroundVehicleFields fields = ref vehicle.JobFields.Ref();
+        gliding = fields.stationaryTime < 0f; // far from every player the war moves it along by itself
+        wheel = (fields.inputs.steering + SpinGain * fields.angularVelocity.y) / WheelGain;
+    }
+
     private void FixedUpdate()
     {
         if (!vehicle.LocalSim || vehicle.disabled || body.isKinematic || way.Laid == 0)
@@ -196,13 +243,6 @@ internal sealed class GroundTrain : MonoBehaviour
             return;
         }
         Weigh();
-        if (!vehicle.JobFields.IsCreated) return;
-        if (!Ptr<GroundVehicleFields>.JobRunningSafety)
-        {
-            ref GroundVehicleFields fields = ref vehicle.JobFields.Ref();
-            gliding = fields.stationaryTime < 0f; // far from every player the war moves it along by itself
-            wheel = (fields.inputs.steering + SpinGain * fields.angularVelocity.y) / WheelGain; // what AI or player want
-        }
         if (gliding)
         {
             helm.LetGo();

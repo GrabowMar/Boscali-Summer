@@ -417,6 +417,16 @@ internal static class UnitControlTests
                 ref stTracked, tracked, -1f, 1f, false, false, 0f, -3.5f, 0f, onRoad: true, dt: 0.02f);
             TestRunner.Assert(wheeledRev.Steering < 0f, "wheeled inverts steering when reversing");
             TestRunner.Assert(trackedRev.Steering > 0f, "tracked keeps steering sign when reversing");
+
+            // The armoured train limits its own curves: a second limit here would have a player turn wider than the AI.
+            GroundDriveConfig rail = GroundDriveConfig.RailDefault(65f, 45f);
+            var stRail = default(GroundDriveState);
+            foreach (float speed in new[] { 0f, 4f, 12f, 18f })
+                foreach (bool onRoad in new[] { true, false })
+                {
+                    GroundDriveOutput railOut = GroundDriveMath.Step(ref stRail, rail, 1f, 1f, false, false, 0f, speed, 0f, onRoad, dt: 0.02f);
+                    TestRunner.AssertNear(GroundDriveMath.MaxBurstSteering, railOut.Steering, 1e-5f, $"the train gets the whole wheel at {speed} m/s");
+                }
         });
 
         TestRunner.Run("GroundDriveMath: Zero-cross brake-before-reverse & speed governor", () =>

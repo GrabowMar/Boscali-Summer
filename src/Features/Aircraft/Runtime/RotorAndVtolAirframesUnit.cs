@@ -78,6 +78,9 @@ internal sealed class RotorAndVtolAirframesUnit : ExtensionUnit
         // CH-56 Condor & DLV-2 Sokolnik drone launcher
         Ch56Net.Register(ctx, 86);
         DroneRailNet.Register(ctx, 87);
+
+        // AT-86 Bulwark armoured train
+        TrainNet.Register(ctx);
     }
 
     private sealed class SkylarkCapabilityAdapter : ISkylarkCapabilityPort

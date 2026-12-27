@@ -143,8 +143,8 @@ internal static class GroundSpecs
         ArtPrefix = "BoscaliSummer.Ground.Dlv2", Model = "BoscaliSummer.Ground.Dlv2.model", PrefabHash = 0x42534737, // 'BSG7'
     };
 
-    // The militias' three. Their blueprints name other donors; all three stand on the AFV8 instead, whose parts are known, and
-    // take their kind and their armour from the stock vehicle they are closest to.
+    // The militias' three. The blueprints of the TK-79 and the KR-375 name other donors; they stand on the AFV8 all the same,
+    // whose parts are known, and take their kind and their armour from the stock vehicle they are closest to.
     public static readonly GroundSpec Tk79 = new GroundSpec
     {
         Id = "tk79", JsonKey = "BS_TK79Sirocco", DonorKey = "AFV8_IFV", KindKey = "LCV45", ArmorKey = "LCV45",
@@ -173,12 +173,13 @@ internal static class GroundSpecs
     {
         Id = "kr375", JsonKey = "BS_KR375Barge", DonorKey = "AFV8_IFV", KindKey = "SPAAG1", ArmorKey = "Truck2-L",
         UnitName = "KR-375 Barge", Code = "KR-375",
-        Description = "6x6 truck with twin 23 mm guns and two anti-aircraft missiles on its bed. It fires on the move, but not over " +
-            "its own cab, and below the horizon only once it has stopped and dropped its sides.",
+        Description = "6x6 truck with twin 23 mm guns and two anti-aircraft missiles on its bed. It fires on the move, over its own " +
+            "cab only from 13 degrees up, and below the horizon only once it has stopped and dropped its sides.",
         LengthM = 7.5f, WidthM = 2.54f, HeightM = 3.26f, MassKg = 11900f, Value = 1.7f, ArmorTier = 1.5f,
         RoadKph = 82f, OffroadKph = 52f, Acceleration = 1.05f, RideHeightM = 1.2f,
         Cockpit = GroundCockpits.Kr375Cab, Gun = GroundGuns.Kr375Twin23,
-        GunStops = new[] { new GroundGunSector(0f, 28f, 13f), new GroundGunSector(0f, 38f, 0f) }, // the cab, the bed's headboard
+        // The cab; the bed's headboard; the tower behind the cab, in the way of the missiles that ride beside the guns.
+        GunStops = new[] { new GroundGunSector(0f, 28f, 13f), new GroundGunSector(0f, 38f, 0f), new GroundGunSector(-37f, 9f, 12f) },
         ArtPrefix = "BoscaliSummer.Ground.Kr375", Model = "BoscaliSummer.Ground.Kr375.model", PrefabHash = 0x42534744, // 'BSGD'
     };
 

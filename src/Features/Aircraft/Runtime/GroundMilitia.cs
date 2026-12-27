@@ -136,8 +136,8 @@ internal sealed class GroundKr375 : GroundTemplate
         GroundBinding.ReplaceColliders(build);
         GroundBinding.SetWheels(build);
 
-        // Stopped, it drops its sides (hinged below, so outward) and stands on two outriggers that slide out and then reach down
-        // in three stages.
+        // Stopped, it drops its sides (hinged below, so outward) and stands on two outriggers that slide out while their three
+        // stages reach down.
         foreach (string side in new[] { "_L", "_R" })
         {
             float away = side == "_L" ? -1f : 1f;

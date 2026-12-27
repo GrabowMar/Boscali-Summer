@@ -66,7 +66,11 @@ namespace BoscaliSummer.Features.Wing.Presentation
             if (seated && Alive) return true;
             seated = false;
             if (!available || unit == null) return false;
-            if (!Alive) cockpit = UnitCockpitState.Open(unit);
+            if (!Alive)
+            {
+                if (cockpit != null) UnitCockpitState.Close(cockpit); // its seat is gone, with a turret perhaps
+                cockpit = UnitCockpitState.Open(unit);
+            }
             if (!Alive)
             {
                 available = false;
@@ -83,7 +87,7 @@ namespace BoscaliSummer.Features.Wing.Presentation
         {
             if (!seated) return;
             seated = false;
-            if (Alive) cockpit.Root.SetActive(false);
+            if (cockpit != null && cockpit.Root != null) cockpit.Root.SetActive(false);
         }
 
         /// <summary>Turns a driver's look to the front when it points anywhere the windscreen is not.</summary>

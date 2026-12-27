@@ -20,7 +20,7 @@ internal sealed class GroundGun
     public float RoundKg, RoundCost;
     public float ImpulseNs;           // recoil of one round
     public float TracerSize;
-    public float LifeS;               // tracers burn out, shells destroy themselves
+    public float LifeS;               // tracers burn out, shells destroy themselves: past RangeM, drag counted in
 
     public float IntervalS => 60f / RateRpm;
 }
@@ -45,7 +45,7 @@ internal static class GroundGuns
         Pierce = 42f, Blast = 2.4f, ArmorTier = 1.6f,
         // Under 0.35 against missiles: at that, unit control takes a fast short-ranged gun for point defence and fires it by itself.
         AntiSurface = 0.35f, AntiAir = 0.70f, AntiMissile = 0.25f, MaxTargetSpeedMs = 420f,
-        RoundKg = 0.19f, RoundCost = 0.0006f, ImpulseNs = 233f, TracerSize = 0.7f, LifeS = 4.5f,
+        RoundKg = 0.19f, RoundCost = 0.0006f, ImpulseNs = 233f, TracerSize = 0.7f, LifeS = 5.2f,
     };
 
     public static readonly GroundGun At86Dp57 = new GroundGun
@@ -55,7 +55,7 @@ internal static class GroundGuns
         VelocityMs = 1025f, RangeM = 5500f, RateRpm = 200f, Rounds = 400, SpreadMs = 1f, Drag = 0.22f,
         Pierce = 75f, Blast = 9f, ArmorTier = 2.6f,
         AntiSurface = 0.55f, AntiAir = 0.65f, AntiMissile = 0.25f, MaxTargetSpeedMs = 480f,
-        RoundKg = 6.1f, RoundCost = 0.004f, ImpulseNs = 3100f, TracerSize = 1f, LifeS = 9f,
+        RoundKg = 6.1f, RoundCost = 0.004f, ImpulseNs = 3100f, TracerSize = 1f, LifeS = 12f,
     };
 }
 
