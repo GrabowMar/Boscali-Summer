@@ -39,7 +39,8 @@ internal static class HighPadPatch
     // Only on a map with bases off the ground: elsewhere a pad on a hill, seen from the sea, would count as a tower.
     internal static bool Landing(Aircraft aircraft) =>
         aircraft != null && MapCatalog.Loaded()?.Manifest.bases?.Length > 0 &&
-        aircraft.pilots != null && aircraft.pilots.Length > 0 && aircraft.pilots[0].currentState is AIHeloLandingState;
+        aircraft.pilots != null && aircraft.pilots.Length > 0 && aircraft.pilots[0] != null &&
+        aircraft.pilots[0].currentState is AIHeloLandingState;
 }
 
 /// <summary>

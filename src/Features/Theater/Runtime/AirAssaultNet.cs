@@ -110,7 +110,7 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
     internal void BroadcastExfilDone(Aircraft aircraft, int count)
     {
         if (aircraft == null) return;
-        NetHub.Live?.Broadcast(new RopeExfilDone { Protocol = ProtocolVersion, AircraftId = aircraft.persistentID.Id, Count = (byte)count });
+        if (NetHub.Live != null) NetHub.Live.Broadcast(new RopeExfilDone { Protocol = ProtocolVersion, AircraftId = aircraft.persistentID.Id, Count = (byte)count });
     }
 
     public void RequestExfil()
@@ -122,7 +122,7 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
             Exfil(aircraft);
             return;
         }
-        NetHub.Live?.SendToServer(new RopeExfilRequest { Protocol = ProtocolVersion });
+        if (NetHub.Live != null) NetHub.Live.SendToServer(new RopeExfilRequest { Protocol = ProtocolVersion });
     }
 
     private static void Exfil(Aircraft aircraft)
@@ -130,7 +130,7 @@ internal sealed class AirAssaultNet : MonoBehaviour, ISceneService
         AirAssaultController controller = AirAssaultController.Instance;
         if (controller == null || !controller.TryExfil(aircraft, out Vector3 site, out int count, out float height)) return;
         controller.PlayExfil(aircraft, site, count, height);
-        NetHub.Live?.Broadcast(new RopeExfilEvent
+        if (NetHub.Live != null) NetHub.Live.Broadcast(new RopeExfilEvent
         {
             Protocol = ProtocolVersion,
             AircraftId = aircraft.persistentID.Id,

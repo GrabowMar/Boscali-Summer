@@ -542,7 +542,8 @@ internal sealed class WmcMapOverlay
         }
 
         TacticalMapViewport ringVp = default;
-        bool haveRingVp = relief && TacticalMapHost.TryRead(out TacticalMapViewport rawVp) && rawVp.MapImage != null;
+        TacticalMapViewport rawVp = default;
+        bool haveRingVp = relief && TacticalMapHost.TryRead(out rawVp) && rawVp.MapImage != null;
         if (haveRingVp)
             ringVp = rawVp.WithSurfaceMatrix(true, host.Vector.rectTransform.worldToLocalMatrix * rawVp.MapImage.localToWorldMatrix);
 

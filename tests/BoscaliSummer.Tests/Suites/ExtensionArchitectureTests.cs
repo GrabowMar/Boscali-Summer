@@ -27,6 +27,9 @@ internal static class ExtensionArchitectureTests
     private sealed class PatchStubTwo { }
     private sealed class PatchStubThree { }
 
+    [DedicatedServerOnlyPatch]
+    private sealed class DedicatedPatchStub { }
+
     private sealed class RecordingUnit : ExtensionUnit
     {
         private readonly string unitId;
@@ -1144,6 +1147,54 @@ internal static class ExtensionArchitectureTests
             }
             catch (InvalidOperationException ex) { dupMsg = ex.Message; }
             TestRunner.Assert(dupMsg != null && dupMsg.Contains("more than one module"), "ValidateOwnership rejects duplicate ownership");
+        });
+
+        TestRunner.Run("ModulePatcher skips [DedicatedServerOnlyPatch] on desktop clients and applies it on dedicated servers", () =>
+        {
+            TestRunner.Assert(!ModulePatcher.IsBatchModeOnly(typeof(PatchStubOne)), "normal patch is not batch-mode-only");
+            TestRunner.Assert(ModulePatcher.IsBatchModeOnly(typeof(DedicatedPatchStub)), "annotated patch is batch-mode-only");
+            TestRunner.Assert(ModulePatcher.ShouldApply(typeof(PatchStubOne), isBatchMode: false), "normal patch applies on client");
+            TestRunner.Assert(ModulePatcher.ShouldApply(typeof(PatchStubOne), isBatchMode: true), "normal patch applies on server");
+            TestRunner.Assert(!ModulePatcher.ShouldApply(typeof(DedicatedPatchStub), isBatchMode: false), "dedicated patch skipped on client");
+            TestRunner.Assert(ModulePatcher.ShouldApply(typeof(DedicatedPatchStub), isBatchMode: true), "dedicated patch applies on server");
+
+            var ext = new ComposedExtension("mp-dedi", Array.Empty<ExtensionUnit>(),
+                ownPatchTypes: new[] { typeof(PatchStubOne), typeof(DedicatedPatchStub) });
+            var log = new ManualLogSource("ModulePatcherTest");
+            var infoLines = new List<string>();
+            EventHandler<LogEventArgs> listener = (_, args) => infoLines.Add(args.Data?.ToString() ?? string.Empty);
+            log.LogEvent += listener;
+            bool prevBatch = Application.isBatchMode;
+            try
+            {
+                Application.isBatchMode = false;
+                var clientHarmony = new HarmonyLib.Harmony("test.client");
+                TestRunner.AssertEqual(0, ModulePatcher.Apply(ext, clientHarmony, log), "client apply has 0 failures");
+                TestRunner.AssertEqual(1, clientHarmony.PatchedTypes.Count, "client patches only normal patch class");
+                TestRunner.AssertEqual(typeof(PatchStubOne), clientHarmony.PatchedTypes[0], "client patched PatchStubOne");
+
+                infoLines.Clear();
+                ModulePatcher.ReportLanded(new[] { new ModulePatchEntry(ext, ext.Metadata, clientHarmony) }, log);
+                string clientReport = string.Join("\n", infoLines);
+                TestRunner.Assert(clientReport.Contains("mp-dedi:PatchStubOne"), "unlanded normal patch is still reported idle");
+                TestRunner.Assert(!clientReport.Contains("DedicatedPatchStub"), "skipped dedicated-only patch is not reported idle on client");
+
+                Application.isBatchMode = true;
+                var serverHarmony = new HarmonyLib.Harmony("test.server");
+                TestRunner.AssertEqual(0, ModulePatcher.Apply(ext, serverHarmony, log), "server apply has 0 failures");
+                TestRunner.AssertEqual(2, serverHarmony.PatchedTypes.Count, "server patches both normal and dedicated-only patch classes");
+                TestRunner.AssertEqual(typeof(DedicatedPatchStub), serverHarmony.PatchedTypes[1], "server patched DedicatedPatchStub");
+
+                infoLines.Clear();
+                ModulePatcher.ReportLanded(new[] { new ModulePatchEntry(ext, ext.Metadata, serverHarmony) }, log);
+                string serverReport = string.Join("\n", infoLines);
+                TestRunner.Assert(serverReport.Contains("DedicatedPatchStub"), "unlanded dedicated-only patch IS reported idle on server");
+            }
+            finally
+            {
+                Application.isBatchMode = prevBatch;
+                log.LogEvent -= listener;
+            }
         });
 
         TestRunner.Run("WeatherState typed StateSlots and Sa74ControlState ISa74ControlPort preserve independent lifetimes", () =>

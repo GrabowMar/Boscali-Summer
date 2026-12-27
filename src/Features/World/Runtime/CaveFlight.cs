@@ -39,13 +39,15 @@ internal static class CaveFlight
         return routes;
     }
 
-    internal static float Ground(Vec3 p) => field.Height(p.X, p.Z);
+    internal static float Ground(Vec3 p) => field != null ? field.Height(p.X, p.Z) : 0f;
 
     /// <summary>Flies the helicopter this step if the caves call for it; else may move the game's destination to the way in.</summary>
     internal static bool Fly(AutopilotHelo pilot, ref GlobalPosition destination, float altitude)
     {
-        Way way = ways.GetOrCreateValue(pilot);
+        if (pilot == null) return false;
         Aircraft a = pilot.aircraft;
+        if (a == null || a.disabled) return false;
+        Way way = ways.GetOrCreateValue(pilot);
         Vec3 at = a.GlobalPosition().ToVec3();
         float now = Time.timeSinceLevelLoad;
         if (now >= way.next || now < way.next - 1f)
@@ -65,14 +67,20 @@ internal static class CaveFlight
             }
             if (had && !way.ours)   // the game's autopilot smooths its waypoint: let it start from here, not from where it left off
             {
-                pilot.smoothedWaypoint = (at + a.rb.linearVelocity.ToVec3() * 7f).ToUnity();
+                Vector3 velocity = a.rb != null ? a.rb.linearVelocity : Vector3.zero;
+                pilot.smoothedWaypoint = (at + velocity.ToVec3() * 7f).ToUnity();
                 pilot.waypointSmoothingVel = Vector3.zero;
                 pilot.lastWaypointTime = float.NegativeInfinity;
             }
         }
-        if (way.ours) Steer(pilot, way.aim - at, way.pace);
-        else if (way.leg == CaveLeg.ToGate) destination = way.aim.ToGlobal();
-        return way.ours;
+        if (way.ours)
+        {
+            if (a.rb == null || pilot.controlInputs == null || pilot.hoverController == null) return false;
+            Steer(pilot, way.aim - at, way.pace);
+            return true;
+        }
+        if (way.leg == CaveLeg.ToGate) destination = way.aim.ToGlobal();
+        return false;
     }
 
     /// <summary>The game's own hover law (Autopilot.Hover), with a speed to keep and the height taken along the way.</summary>

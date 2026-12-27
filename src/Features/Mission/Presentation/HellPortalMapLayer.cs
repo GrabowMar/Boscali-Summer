@@ -254,7 +254,7 @@ internal sealed class HellPortalMapLayer : TacticalMapLayerBase, ISceneService
                 shown++;
             }
         }
-        if (shown > 0) RequestAnimatedRedraw();
+        HasAnimatedContent = shown > 0;
         for (int i = shown; i < portalLabels.Count; i++) AvBind.Active(portalLabels[i], false);
     }
 

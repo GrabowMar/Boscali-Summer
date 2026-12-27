@@ -33,7 +33,6 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
     private const float OrderInterval = 0.5f;
 
     private readonly SenderThrottle throttle = new SenderThrottle();
-    private float nextPrune;
 
     private GlobalPosition? local;
     private Aircraft localFrom;
@@ -133,7 +132,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
     {
         if (!GameAccess.IsServer() || player == null) return;
         SendSnapshot(player);
-        NetHub.Live?.ScheduleJoinReplay(player, SendSnapshot, 3f, 0f);
+        if (NetHub.Live != null) NetHub.Live.ScheduleJoinReplay(player, SendSnapshot, 3f, 0f);
     }
 
     private static void SendSnapshot(INetworkPlayer connection)
@@ -205,7 +204,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
             Apply(aircraft, hasZone, x, z);
             return;
         }
-        NetHub.Live?.SendToServer(new LandingZoneOrder
+        if (NetHub.Live != null) NetHub.Live.SendToServer(new LandingZoneOrder
         {
             Protocol = ProtocolVersion,
             HasZone = hasZone,
@@ -223,7 +222,7 @@ internal sealed class LandingZoneNet : MonoBehaviour, ISceneService
         Plugin.Logger.LogInfo(hasZone
             ? $"[Landing Zone] {aircraft.name} aims at ({x:0}, {z:0})."
             : $"[Landing Zone] {aircraft.name} cleared.");
-        NetHub.Live?.Broadcast(new LandingZoneEvent
+        if (NetHub.Live != null) NetHub.Live.Broadcast(new LandingZoneEvent
         {
             Protocol = ProtocolVersion,
             AircraftId = aircraft.persistentID.Id,

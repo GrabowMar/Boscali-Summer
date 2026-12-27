@@ -257,6 +257,7 @@ internal static class BlackoutStore
             visual.transform.localPosition = old.localPosition;
             Object.DestroyImmediate(old.gameObject);
         }
+        AirframePrefabBank.SanitizeColorableMounts(mount.prefab);
         return mount;
     }
 }

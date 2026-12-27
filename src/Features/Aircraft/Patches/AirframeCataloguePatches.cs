@@ -70,7 +70,7 @@ internal static class SharedAirframeHooks
             DefinitionProvider = () => MegaplaneTemplate.Definition,
             OnHangarInclude = (hangar, _) => MegaplaneHangars.Include(hangar),
             BypassVanillaFilterInputs = true,
-            OnSelectAiLoadout = (wm, _, airbase, ref Loadout loadout) =>
+            OnSelectAiLoadout = (WeaponManager wm, Aircraft _, Airbase airbase, ref Loadout loadout) =>
             {
                 Loadout preset = MegaplaneStores.AiPreset(wm, airbase);
                 if (preset != null) loadout = preset;
@@ -403,7 +403,7 @@ internal static class SharedAirframeHooks
                 available => Array.Exists(available, d => d != null && string.Equals(d.jsonKey, Ch56Domain.DonorKey, StringComparison.Ordinal))),
             OnMatchSupply = (hq, def) => HangarSupplyHelper.MatchSupply(
                 hq, def, Ch56Domain.Subsystem, Ch56Domain.DonorKey),
-            OnSelectAiLoadout = (wm, _, _, ref Loadout loadout) => SanitizeCh56AiLoadout(wm, loadout),
+            OnSelectAiLoadout = (WeaponManager wm, Aircraft _, Airbase _, ref Loadout loadout) => SanitizeCh56AiLoadout(wm, loadout),
             OnAssignLoadoutMenu = Ch56HangarPodStrip.AttachToLoadoutSelector,
             OnWeaponDropdownChanged = Ch56HangarPodStrip.OnWeaponDropdownChanged,
         });

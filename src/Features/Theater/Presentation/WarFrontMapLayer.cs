@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using TMPro;
 using UnityEngine;
 using BoscaliSummer.Core.Ai.Chatter;
@@ -1283,7 +1282,7 @@ internal sealed class WarFrontMapLayer : MonoBehaviour, ISceneService
             string lbl = eff.Label ?? string.Empty;
             // FOW guard: never draw covert enemy SOF recon/lase markers on the friendly map.
             if ((lbl == "sof_watch" || lbl == "sof_lase") && localSide != 0 &&
-                TryParseOpsSourceSide(eff.SourceId, out byte actorSide) && actorSide != localSide)
+                WarModel.TryParseOpsSourceSide(eff.SourceId, out byte actorSide) && actorSide != localSide)
                 continue;
             if (!zoneIndexById.TryGetValue(eff.TargetId, out int zi) || !TryProject(projected, factor, zones[zi].X, zones[zi].Z, out float cx, out float cy)) continue;
             if (lbl == "radar_jam" || lbl == "ad_net_down" || lbl == "comms_blackout" || eff.Stat == "air_defense")

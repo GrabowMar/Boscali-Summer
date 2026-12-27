@@ -6,6 +6,7 @@ using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 using Mirage;
 using NuclearOption.PhysicalHUD;
+using NuclearOption.Networking;
 using Object = UnityEngine.Object;
 
 namespace BoscaliSummer.Features.Airframes.Runtime;

@@ -131,14 +131,30 @@ namespace BoscaliSummer.Core.Game
         public static bool AllowsModule(string id) =>
             WouldAllow(id, remoteDisabledBattlefield, remoteBattlefieldOverrideActive);
 
-        internal static bool RequiredOff(string id) => requiredDisabled.Contains(id) && !IsCore(id);
+        internal static bool RequiredOff(string id) => requiredDisabled.Contains(id) && !IsRequiredProtected(id);
+
+        private static bool IsRequiredProtected(string id) =>
+            IsCore(id) || id == "mission" || id == "gamemodes" || id == "scenario";
 
         internal static bool IsLocallyDisabled(string id) => id != null && disabled.Contains(id);
+
+        internal static string[] GetArcadePresetDisabled()
+        {
+            var list = new List<string>(BattlefieldModules.Length + 2);
+            for (int i = 0; i < BattlefieldModules.Length; i++)
+            {
+                string id = BattlefieldModules[i];
+                if (id != "mission") list.Add(id);
+            }
+            list.Add("kaiju");
+            list.Add("spooktober");
+            return list.ToArray();
+        }
 
         public static void SetRequiredDisabled(IEnumerable<string> ids)
         {
             var next = new HashSet<string>(ids ?? Array.Empty<string>(), StringComparer.Ordinal);
-            next.RemoveWhere(IsCore);
+            next.RemoveWhere(IsRequiredProtected);
             if (next.SetEquals(requiredDisabled)) return;
             requiredDisabled = next;
             Changed?.Invoke();

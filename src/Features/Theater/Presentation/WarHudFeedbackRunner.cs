@@ -192,25 +192,11 @@ internal sealed class WarHudFeedbackRunner : ISceneService
 
     private static string OpsAtWork(in WarOpsSiteView s) => s.Stage == 1 ? string.Empty : s.ActiveActionLabel;
 
-    private static bool TryParseOpsSourceSide(string sourceId, out byte side)
-    {
-        side = 0;
-        if (string.IsNullOrEmpty(sourceId) || !sourceId.StartsWith("ops:", StringComparison.Ordinal)) return false;
-        int end = sourceId.IndexOf(':', 4);
-        if (end <= 4) return false;
-        if (byte.TryParse(sourceId.Substring(4, end - 4), NumberStyles.Integer, CultureInfo.InvariantCulture, out byte parsed) && parsed != 0)
-        {
-            side = parsed;
-            return true;
-        }
-        return false;
-    }
-
     private static bool ShouldReportEffectToSide(in WarEffectView e, IReadOnlyList<WarZoneView> zones, byte localSide, out bool ours)
     {
         ours = false;
         if (localSide == 0) return false;
-        if (TryParseOpsSourceSide(e.SourceId, out byte actorSide))
+        if (WarModel.TryParseOpsSourceSide(e.SourceId, out byte actorSide))
         {
             ours = actorSide == localSide;
             if (ours) return true;

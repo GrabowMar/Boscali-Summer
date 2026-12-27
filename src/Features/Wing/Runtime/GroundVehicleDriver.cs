@@ -384,7 +384,8 @@ internal sealed class GroundVehicleDriver
         {
             fields.stationaryTime = 0f;
             fields.stationary = false;
-            WriteBoolField(GameRefs.UnitControlRefs.GroundVehicleAnchored, vehicle, false);
+            if (GameRefs.UnitControlRefs.GroundVehicleAnchoredRef != null)
+                GameRefs.UnitControlRefs.GroundVehicleAnchoredRef(vehicle) = false;
         }
     }
 

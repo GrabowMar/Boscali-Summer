@@ -881,6 +881,7 @@ internal sealed class RemoraVisuals : MonoBehaviour
                 station.transform.localPosition += Vector3.up * drop;
             }
         }
+        AirframePrefabBank.SanitizeColorableMounts(mount.prefab);
         StationFitGate.Invalidate(mount);
     }
 
@@ -1246,6 +1247,7 @@ internal sealed class KestrelVisuals : MonoBehaviour
                 station.transform.position += delta;
                 art.transform.position -= delta;
             }
+            AirframePrefabBank.SanitizeColorableMounts(mount.prefab);
             StationFitGate.Invalidate(mount);
             return;
         }

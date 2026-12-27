@@ -133,7 +133,7 @@ internal static class Ch56Template
         (Transform pilotCam, Transform craneCam) = RefitCockpitAndSensors(aircraft, parameters, parts, nodes);
         Ch56BundleAssets.RefitMaterials(aircraft, nodes);
 
-        Ch56WeaponStores.EnsureBuilt(encyclopedia, prefabHolder.transform);
+        Ch56WeaponStores.EnsureBuilt(encyclopedia, AirframePrefabBank.Root);
         Ch56WeaponStores.Refit(encyclopedia, aircraft, parameters, parts, nodes);
 
         TandemRotorMixer mixer = prefab.AddComponent<TandemRotorMixer>();

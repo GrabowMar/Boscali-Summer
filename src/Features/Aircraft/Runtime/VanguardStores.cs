@@ -206,6 +206,7 @@ internal static class RuntimeStores
         mount.jsonKey = recipe.Key;
         mount.prefab = Template(donor.prefab, recipe.Key);
         recipe.Build?.Invoke(mount);
+        AirframePrefabBank.SanitizeColorableMounts(mount.prefab);
         mount.Initialize();
 
         e.weaponMounts.Add(mount);
@@ -559,6 +560,10 @@ internal static class StoreArt
             UnityEngine.Object.DestroyImmediate(f);
         }
         GameObject art = Spawn(name, root);
+        AirframePrefabBank.SanitizeColorableMounts(root.gameObject);
+        ColorableMount parentColorable = root.GetComponentInParent<ColorableMount>(true);
+        if (parentColorable != null && parentColorable.gameObject != root.gameObject)
+            AirframePrefabBank.SanitizeColorableMounts(parentColorable.gameObject);
         if (had && Bounds(root, art.transform, out Bounds now))
             art.transform.localPosition = new Vector3(old.center.x - now.center.x, old.max.y - now.max.y, old.center.z - now.center.z);
         return art;

@@ -399,6 +399,45 @@ internal static class ModuleGraphTests
             }
         });
 
+        TestRunner.Run("MissionProfile arcade gamemode preset & SetRequiredDisabled keep mission/gamemodes/scenario alive while disabling other battlefield modules", () =>
+        {
+            MissionProfile.ClearRemoteBattlefieldOverrides();
+            MissionProfile.SetDisabled(null);
+            MissionProfile.SetRequiredDisabled(null);
+            try
+            {
+                // A mode's required-disabled list must never unload its own host or rules.
+                MissionProfile.SetRequiredDisabled(new[] { "support", "gamemodes", "mission", "scenario" });
+                TestRunner.Assert(!MissionProfile.AllowsModule("support"), "required-disabled blocks support");
+                TestRunner.Assert(MissionProfile.AllowsModule("mission"), "SetRequiredDisabled protects mission");
+                TestRunner.Assert(MissionProfile.AllowsModule("gamemodes"), "SetRequiredDisabled protects gamemodes");
+                TestRunner.Assert(MissionProfile.AllowsModule("scenario"), "SetRequiredDisabled protects scenario");
+                TestRunner.Assert(!MissionProfile.RequiredOff("gamemodes"), "RequiredOff false for gamemodes");
+
+                // Arcade preset (Fuzzball / Heavyweight) disables all other battlefield modules plus kaiju/spooktober, keeping mission/gamemodes active.
+                string[] arcadeOff = MissionProfile.GetArcadePresetDisabled();
+                MissionProfile.SetRequiredDisabled(arcadeOff);
+                TestRunner.Assert(MissionProfile.AllowsModule("mission"), "arcade preset keeps mission module loaded");
+                TestRunner.Assert(MissionProfile.AllowsModule("gamemodes"), "arcade preset keeps gamemodes enabled");
+                foreach (string offId in new[] { "aircraft", "fire-and-destruction", "support", "theater", "wing", "world", "kaiju", "spooktober" })
+                    TestRunner.Assert(!MissionProfile.AllowsModule(offId), "arcade preset disables " + offId);
+                string[] syncedBf = MissionProfile.GetDisabledBattlefieldModules();
+                TestRunner.Assert(!syncedBf.Contains("mission"), "host battlefield mask keeps mission enabled for clients during arcade gamemodes");
+                TestRunner.AssertEqual(6, syncedBf.Length, "all 6 other battlefield modules disabled in host mask");
+
+                // Player-level SetDisabled still honors disabling mission explicitly.
+                MissionProfile.SetRequiredDisabled(null);
+                MissionProfile.SetDisabled(new[] { "mission" });
+                TestRunner.Assert(!MissionProfile.AllowsModule("mission"), "player SetDisabled can still disable mission");
+                TestRunner.Assert(!MissionProfile.AllowsModule("gamemodes"), "player disabling mission cascades to gamemodes");
+            }
+            finally
+            {
+                MissionProfile.SetRequiredDisabled(null);
+                MissionProfile.SetDisabled(null);
+            }
+        });
+
         TestRunner.EndSuite();
     }
 }

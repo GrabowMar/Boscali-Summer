@@ -56,7 +56,7 @@ internal sealed class TrenchNet : ISceneService
     internal static void BroadcastGeometry(TrenchLine line)
     {
         if (!GameAccess.IsServer() || line == null || line.Curve == null || line.Curve.Length < 2) return;
-        Core.Net.NetHub.Live?.Broadcast(ToGeometry(line));
+        if (Core.Net.NetHub.Live != null) Core.Net.NetHub.Live.Broadcast(ToGeometry(line));
     }
 
     internal static void SendGeometry(INetworkPlayer player, TrenchLine line)
@@ -69,7 +69,7 @@ internal sealed class TrenchNet : ISceneService
     internal static void BroadcastState(TrenchLine line)
     {
         if (!GameAccess.IsServer() || line == null) return;
-        Core.Net.NetHub.Live?.Broadcast(ToState(line));
+        if (Core.Net.NetHub.Live != null) Core.Net.NetHub.Live.Broadcast(ToState(line));
     }
 
     internal static void SendState(INetworkPlayer player, TrenchLine line)
@@ -81,13 +81,13 @@ internal sealed class TrenchNet : ISceneService
     internal static void BroadcastRemoved(int lineId)
     {
         if (!GameAccess.IsServer() || lineId <= 0) return;
-        Core.Net.NetHub.Live?.Broadcast(new TrenchLineRemovedMessage { Protocol = ProtocolVersion, LineId = lineId });
+        if (Core.Net.NetHub.Live != null) Core.Net.NetHub.Live.Broadcast(new TrenchLineRemovedMessage { Protocol = ProtocolVersion, LineId = lineId });
     }
 
     internal void OnServerAuthenticated(INetworkPlayer player)
     {
         if (!GameAccess.IsServer() || player == null || player.IsHost) return;
-        Core.Net.NetHub.Live?.ScheduleJoinReplay(player, SendSnapshot, stackalloc float[] { 3f, 9f, 20f, 45f });
+        if (Core.Net.NetHub.Live != null) Core.Net.NetHub.Live.ScheduleJoinReplay(player, SendSnapshot, stackalloc float[] { 3f, 9f, 20f, 45f });
     }
 
     private void SendSnapshot(INetworkPlayer player)

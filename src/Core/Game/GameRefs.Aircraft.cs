@@ -449,5 +449,14 @@ internal static partial class GameRefs
         public static readonly FieldInfo JetAfterburnerFuel = Reflect.Field(JetNozzleAfterburnerType, "fuelConsumption");
         public static readonly FieldInfo JetAfterburnerDirection = Reflect.Field(JetNozzleAfterburnerType, "thrustDirection");
         public static readonly FieldInfo JetAfterburnerFlame = Reflect.Field(JetNozzleAfterburnerType, "flameRenderer");
+
+        public static readonly FieldInfo ColorableMountColorableRenderers = Reflect.Field(
+            typeof(ColorableMount), "colorableRenderers");
+        public static readonly AccessTools.FieldRef<ColorableMount, Renderer[]> ColorableMountColorableRenderersRef =
+            Reflect.FieldRef<ColorableMount, Renderer[]>(ColorableMountColorableRenderers);
+        public static readonly FieldInfo ColorableMountSkinnableRenderers = Reflect.Field(
+            typeof(ColorableMount), "skinnableRenderers");
+        public static readonly AccessTools.FieldRef<ColorableMount, Renderer[]> ColorableMountSkinnableRenderersRef =
+            Reflect.FieldRef<ColorableMount, Renderer[]>(ColorableMountSkinnableRenderers);
     }
 }
