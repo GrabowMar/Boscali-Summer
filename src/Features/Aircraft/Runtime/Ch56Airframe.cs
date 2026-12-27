@@ -184,16 +184,10 @@ internal static class Ch56Template
     private static void ConfigureLiveries(AircraftParameters parameters, AircraftParameters donor)
     {
         if (parameters == null) return;
-        Faction bdf = FactionCatalog.Bdf;
-        Faction pala = FactionCatalog.Pala;
         parameters.liveries = FactionCatalog.BuildLiveries(
             donor,
-            (Ch56Domain.LiveryDisplayNames[0], bdf),
-            (Ch56Domain.LiveryDisplayNames[1], pala),
-            (Ch56Domain.LiveryDisplayNames[2], pala),
-            (Ch56Domain.LiveryDisplayNames[3], null),
-            (Ch56Domain.LiveryDisplayNames[4], null),
-            (Ch56Domain.LiveryDisplayNames[5], null));
+            (Ch56Domain.LiveryDisplayNames[0], FactionCatalog.Bdf),
+            (Ch56Domain.LiveryDisplayNames[1], FactionCatalog.Pala));
     }
 
     private static Dictionary<string, AeroPart> RefitAirframe(
@@ -1135,6 +1129,8 @@ internal static class Ch56Template
             }
         }
 
+        Ch56AvionicsDisplay.Install(aircraft, cockpitPart, nodes);
+
         // Replace donor cockpitRenderers & exteriorRenderers with ONLY our authored CH-56 canopy interior/exterior glass
         // so 1st-person pilot & crane views look cleanly out the CH-56 windscreens with zero donor UH-90 obstruction.
         var ch56CockpitRenderers = new List<Renderer>(4);
@@ -1671,7 +1667,7 @@ internal static class Ch56BundleAssets
                 ? skinList[0].sharedMaterials[skinSlots[0]]
                 : skinList[0].sharedMaterial;
             EnsureLiveryMaterials(aircraft, seed);
-            Material defaultMat = GetLiveryMaterial(Ch56LiveryKind.BdfCoastalGrey);
+            Material defaultMat = GetLiveryMaterial(Ch56LiveryKind.Bdf);
             if (defaultMat != null)
             {
                 for (int i = 0; i < skinList.Count; i++)
@@ -1772,7 +1768,6 @@ internal static class Ch56BundleAssets
         Material authoredSkin = bdfMat != null ? bdfMat : seedSkin;
 
         Texture baseTex = ResolveTex("CH56_Skin_BDF_Basecolor", authoredSkin, "_BaseMap");
-        if (baseTex == null) baseTex = ResolveTex("CH56_Skin_Basecolor", authoredSkin, "_Basecolor");
         Texture normalTex = ResolveTex("CH56_Skin_Normal", authoredSkin, "_BumpMap");
         Texture metalTex = ResolveTex("CH56_Skin_Metallic", authoredSkin, "_MetallicGlossMap");
         Texture aoTex = ResolveTex("CH56_Skin_AO", authoredSkin, "_OcclusionMap");
@@ -1825,7 +1820,7 @@ internal sealed class Ch56LiverySwapper : MonoBehaviour
     private bool resolved;
     private LiveryKey lastAppliedKey;
 
-    internal Ch56LiveryKind Current { get; private set; } = Ch56LiveryKind.BdfCoastalGrey;
+    internal Ch56LiveryKind Current { get; private set; } = Ch56LiveryKind.Bdf;
 
     internal void Configure(Renderer[] renderers, byte[] slots)
     {

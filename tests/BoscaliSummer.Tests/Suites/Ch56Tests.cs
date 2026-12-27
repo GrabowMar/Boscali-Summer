@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Airframes.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
@@ -28,7 +29,8 @@ internal static class Ch56Tests
             TestRunner.AssertNear(0.60f, Ch56Domain.RadarSizeBare, 0.0001f, "bare radarSize = 0.60");
             TestRunner.AssertEqual(0x43483536, Ch56Domain.PrefabHash, "FourCC CH56");
             TestRunner.AssertEqual(6, Ch56Domain.Pods.Length, "6 consolidated modular configurations");
-            TestRunner.AssertEqual(6, Ch56Domain.LiveryMaterialNames.Length, "6 lore-native liveries");
+            TestRunner.AssertEqual(2, Ch56Domain.LiveryMaterialNames.Length, "one skin for each side");
+            TestRunner.AssertEqual(2, Ch56Domain.LiveryDisplayNames.Length, "and a name for each");
         });
 
         TestRunner.Run("Slot preclusion symmetry: Slot 0 <-> Slot 1 and Slot 2 <-> 3 <-> 4", () =>
@@ -291,7 +293,7 @@ internal static class Ch56Tests
             TestRunner.AssertNear(20f, repairUsed, 0.01f, "Exhausts remaining 20 kg");
         });
 
-        TestRunner.Run("EW / Drone-Hive radome airborne interlock, 12-tube launch pacing & 6-livery resolver", () =>
+        TestRunner.Run("EW / Drone-Hive radome airborne interlock, 12-tube launch pacing and the two skins", () =>
         {
             TestRunner.Assert(!Ch56EwHiveMath.CanDeployRadome(isLanded: true, radarAltM: 3.25f, kneelFraction: 0f), "Radome blocked on ground");
             TestRunner.Assert(!Ch56EwHiveMath.CanDeployRadome(isLanded: false, radarAltM: 3.0f, kneelFraction: 0f), "Radome blocked < 5 m AGL");
@@ -303,12 +305,28 @@ internal static class Ch56Tests
             TestRunner.AssertEqual(11, rem, "Tubes decrement 12 -> 11");
             TestRunner.Assert(!Ch56EwHiveMath.TryLaunchTube(0, 5.0f, radomeDeployed: true, out _), "Launch blocked at 0 tubes");
 
-            TestRunner.AssertEqual(Ch56LiveryKind.BdfCoastalGrey, Ch56Domain.ResolveLivery("Boscali Defense Force", null), "BDF default livery");
-            TestRunner.AssertEqual(Ch56LiveryKind.PalaObsidian, Ch56Domain.ResolveLivery("PALA", null), "PALA default livery");
-            TestRunner.AssertEqual(Ch56LiveryKind.PalaSereSplinter, Ch56Domain.ResolveLivery("PALA", "PALA Sere Ochre Splinter"), "PALA Sere livery");
-            TestRunner.AssertEqual(Ch56LiveryKind.HalyardCharcoalOchre, Ch56Domain.ResolveLivery(null, "Halyard Charcoal & Ochre"), "Halyard livery");
-            TestRunner.AssertEqual(Ch56LiveryKind.UnombRelief, Ch56Domain.ResolveLivery(null, "UNOMB Typhoon Relief"), "UNOMB livery");
-            TestRunner.AssertEqual(Ch56LiveryKind.DaeronIndustrial, Ch56Domain.ResolveLivery(null, "Daeron Offshore Industrial"), "Daeron livery");
+            TestRunner.AssertEqual(Ch56LiveryKind.Bdf, Ch56Domain.ResolveLivery("Boscali", null), "BDF pilots fly the BDF skin");
+            TestRunner.AssertEqual(Ch56LiveryKind.Pala, Ch56Domain.ResolveLivery("Primeva", null), "PALA pilots fly the PALA skin");
+            TestRunner.AssertEqual(Ch56LiveryKind.Pala, Ch56Domain.ResolveLivery("Boscali", "PALA"), "The picked skin goes before the side");
+            TestRunner.AssertEqual(Ch56LiveryKind.Pala, Ch56Domain.ResolveLivery("Primeva", "Halyard Charcoal & Ochre"), "A skin that is gone leaves the side's own");
+            TestRunner.AssertEqual(Ch56LiveryKind.Bdf, Ch56Domain.ResolveLivery(null, "Daeron Offshore Industrial"), "Without a side it is the BDF's");
+        });
+
+        TestRunner.Run("The load page tells locks, ramp, legs and limits in words", () =>
+        {
+            var page = new Ch56LoadPage { Locks = 1f, Ramp = 0.4f, Kneel = 1f };
+            TestRunner.AssertEqual("4 LOCKED", page.LocksWord, "closed locks");
+            TestRunner.AssertEqual(GlassLevel.Normal, page.LocksLevel, "closed locks are green");
+            TestRunner.AssertEqual("MOVING", page.RampWord, "a ramp on its way");
+            TestRunner.AssertEqual("KNEELING", page.LegsWord, "down on its knees");
+            page.Locks = 0.5f; page.Kneel = 0f; page.Tuck = 1f;
+            TestRunner.AssertEqual(GlassLevel.Caution, page.LocksLevel, "locks on their way are amber");
+            TestRunner.AssertEqual("SWUNG AFT", page.LegsWord, "legs in cruise");
+            TestRunner.AssertEqual(GlassLevel.None, Ch56LoadPage.MassLevel(9000f, Ch56Domain.MaxPayloadKg), "a load within the limit");
+            TestRunner.AssertEqual(GlassLevel.Warning, Ch56LoadPage.MassLevel(11600f, Ch56Domain.MaxPayloadKg), "a load over the limit");
+            TestRunner.AssertEqual(GlassLevel.Warning, Ch56LoadPage.SwayLevel(35f), "a load that swings too far");
+            foreach (Ch56PodKind kind in Enum.GetValues(typeof(Ch56PodKind)))
+                TestRunner.Assert(Ch56LoadPage.PodName(kind).Length <= 12, kind + " has a short name");
         });
 
         TestRunner.Run("Cockpit camera & animated control deflection bounds and donor-label hygiene", () =>

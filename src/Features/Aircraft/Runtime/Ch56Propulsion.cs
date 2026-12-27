@@ -74,7 +74,6 @@ internal sealed class TandemRotorMixer : MonoBehaviour
     // The levers hang from the roof console, so forward (more power) is the negative turn.
     private const float PowerLeverIdleDeg = 18f;
     private const float PowerLeverMaxDeg = -18f;
-    private const float TuckSwingAftDeg = 52f;
 
     private Vector3[] gearRestLocalPos;
     private Transform[] gearVisualTransforms;
@@ -139,6 +138,8 @@ internal sealed class TandemRotorMixer : MonoBehaviour
     internal float SpineClearanceM => Ch56GearMath.SpineNormalM - kneelFraction * Ch56GearMath.KneelStrokeM;
     internal bool IsOeiActive => lastOperableEngines == 1;
     internal float DrivetrainIntegrityFactor => drivetrainIntegrityFactor;
+    /// <summary>The slower of the two rotors, 1 at full speed.</summary>
+    internal float RotorSpeed => forwardShaft != null && aftShaft != null ? Mathf.Min(forwardShaft.GetRPMRatio(), aftShaft.GetRPMRatio()) : 0f;
     internal int OperableEngineCount => CountOperableEngines();
     internal int BoundControlCount => boundControlCount;
     internal float SmoothedCyclicPitchDeg => -smoothPitch * CyclicMaxPitchDeg;
@@ -922,9 +923,9 @@ internal sealed class TandemRotorMixer : MonoBehaviour
                     // and pivot the trailing-link leg cleanly aft (+X pitch in Unity LH): kneeling just as far as keeps its wheels on
                     // the ground (the front legs are shorter and swing further), in the cruise tuck by 52 deg.
                     float swingDeg = Mathf.Clamp(
-                        Ch56GearMath.KneelSwingDeg(kneelFraction, gearLegLength[i]) + tuckFraction * TuckSwingAftDeg,
+                        Ch56GearMath.KneelSwingDeg(kneelFraction, gearLegLength[i]) + tuckFraction * Ch56GearMath.TuckSwingAftDeg,
                         0f,
-                        TuckSwingAftDeg);
+                        Ch56GearMath.TuckSwingAftDeg);
                     Vector3 visRest = gearVisualRestLocalPos != null && i < gearVisualRestLocalPos.Length
                         ? gearVisualRestLocalPos[i]
                         : Vector3.zero;

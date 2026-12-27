@@ -26,6 +26,7 @@ internal sealed class Ch56PodController : MonoBehaviour
     private TandemRotorMixer mixer;
     private SkycraneFarpPod farpPod;
     private SkycraneEwHivePod ewPod;
+    private SkycraneGunshipTurretGuard gunGuard;
     private Ch56SlingRigController slingRig;
     private UnitCargo activeUnitCargo;
     private Ch56CargoRampBayDoor cargoBayDoor;
@@ -58,6 +59,11 @@ internal sealed class Ch56PodController : MonoBehaviour
     internal Ch56PodKind ActivePod => activePod;
     internal bool RampOrDoorsOpen => rampOrDoorsOpen;
     internal float RampOpenFraction => rampAnim01;
+    /// <summary>The four twistlocks and the lines: 0 open, 1 closed on a container.</summary>
+    internal float LockFraction => lockAnim01;
+    /// <summary>The gun would hit the aircraft and is held.</summary>
+    internal bool GunHeld => gunGuard != null && gunGuard.BlockedBySelf;
+    internal bool EwRadarOnline => ewPod != null && ewPod.RadarOnline;
     internal bool HasDualClamshellRamp => activePodRamp != null && activePodRampUpper != null;
     internal UnitCargo ActiveUnitCargo => activeUnitCargo;
     internal Ch56SlingRigController ActiveSlingRig => slingRig;
@@ -150,6 +156,7 @@ internal sealed class Ch56PodController : MonoBehaviour
 
         farpPod = null;
         ewPod = null;
+        gunGuard = null;
         slingRig = null;
         activeUnitCargo = null;
         activePodRamp = null;
@@ -190,9 +197,9 @@ internal sealed class Ch56PodController : MonoBehaviour
         }
         else if (activePod == Ch56PodKind.Gunship)
         {
-            SkycraneGunshipTurretGuard guard = spawned.GetComponent<SkycraneGunshipTurretGuard>();
-            if (guard == null) guard = spawned.AddComponent<SkycraneGunshipTurretGuard>();
-            guard.Attach(aircraft);
+            gunGuard = spawned.GetComponent<SkycraneGunshipTurretGuard>();
+            if (gunGuard == null) gunGuard = spawned.AddComponent<SkycraneGunshipTurretGuard>();
+            gunGuard.Attach(aircraft);
         }
         else if (activePod == Ch56PodKind.EwDrone)
         {
@@ -462,6 +469,7 @@ internal sealed class Ch56PodController : MonoBehaviour
         // Clear cached pod component references so Update() stays 100% NRE-free.
         farpPod = null;
         ewPod = null;
+        gunGuard = null;
         slingRig = null;
         activeUnitCargo = null;
         activePodRamp = null;
