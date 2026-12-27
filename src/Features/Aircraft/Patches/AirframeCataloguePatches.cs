@@ -247,6 +247,26 @@ internal static class SharedAirframeHooks
 
         AirframeHookRegistry.Register(new AirframeHookSpec
         {
+            JsonKey = Km24Domain.JsonKey,
+            Subsystem = Km24Domain.Subsystem,
+            DefinitionProvider = () => Km24Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Km24LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Km24Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && Km24Domain.IsHangarHostKey(d.jsonKey))),
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
             JsonKey = Kr37Domain.JsonKey,
             Subsystem = Kr37Template.Subsystem,
             DefinitionProvider = () => Kr37Template.Definition,
@@ -1089,6 +1109,7 @@ internal static class AirframesEncyclopediaPatch
             GigaflyArsenal.Unlist(__instance);
             Sv78Template.Unlist(__instance);
             Rh68Template.Unlist(__instance);
+            Km24Template.Unlist(__instance);
             Kr37Template.Unlist(__instance);
             Hx42Template.Unlist(__instance);
             Cb43Template.Unlist(__instance);
@@ -1106,7 +1127,7 @@ internal static class AirframesEncyclopediaPatch
     }
 
     // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
-    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77. Hardpoint options come last so
+    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77, KM-24. Hardpoint options come last so
     // the templates clone their donors first. A Blueprinter kept for other mods appends its entries after ours.
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.world")]
@@ -1125,7 +1146,7 @@ internal static class AirframesEncyclopediaPatch
                          Sv78Template.Register, Rh68Template.Register, Kr37Template.Register, Hx42Template.Register, Cb43Template.Register,
                          Ch56Template.Register, Fs76Template.Register, PalagliderTemplate.Register,
                          Vanguard2GroundWiring.Register, GroundTemplates.Register, DroneAirframeTemplate.Register,
-                         Vx77Template.Register,
+                         Vx77Template.Register, Km24Template.Register,
                      })
             {
                 // An aircraft that cannot be put together must not take the ones after it along.

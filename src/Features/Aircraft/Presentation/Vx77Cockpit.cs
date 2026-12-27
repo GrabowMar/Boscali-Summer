@@ -98,7 +98,7 @@ internal static class Vx77Cockpit
     }
 
     /// <summary>A flat pane in front of a screen of the model, seen along the anchor's forward axis, with one window of a picture on it.</summary>
-    private static MeshRenderer Pane(Transform at, Vector2 size, Rect window)
+    internal static MeshRenderer Pane(Transform at, Vector2 size, Rect window)
     {
         float x = size.x * .5f, y = size.y * .5f;
         var mesh = new Mesh

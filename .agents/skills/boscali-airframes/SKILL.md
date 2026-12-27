@@ -18,6 +18,7 @@ Use `bs.py` first: `bs.py modules aircraft`, `bs.py map aircraft`, `bs.py find <
 | `Gigafly*` | Heavy utility / drone platform | `gigafly` |
 | `Skylark*` | Electric VTOL / fan-duct aircraft | `skylark` |
 | `Sv78*`, `Rh68*` | Windowless XVS-dome fighter / rotorcraft platforms | `sv78`, `rh68` |
+| `Km24*` | Armoured assault helicopter with a troop bay (KM-24 Kaiman): stock rotor, own tail rotor (`Km24Systems`) | `km24` |
 | `Kr37*` | Thrust-vectoring jet (`SwivelDuctSystem`, dorsal `Krd9`) | `kr37` |
 | `Hx42*` | COFFIN dome cockpit, coilgun, hybrid propulsion | `hx42` |
 | `Cb43*`, `Fs76*`, `Vx77*` | Tactical strike, fighter, tilt-pod gunship (VX-77 Stargazer) | `cb43` (and core) |

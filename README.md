@@ -55,6 +55,7 @@ If prompted, choose **Enable Available Systems** for the full experience or **Ba
 - **CH-56 Condor** — Heavy skycrane that carries mission pods.
 - **HX-42 Lingfeng** — Forward-swept stealth fighter with a sealed cockpit.
 - **RH-68 Sparrowhawk** — Hybrid-electric stealth attack tiltrotor.
+- **KM-24 Kaiman** — Armoured militia helicopter that lands eight soldiers and covers them with its own guns.
 - **FS-76 Black Kite** — Faceted stealth fighter with internal bays.
 - **VX-77 Stargazer** — Two-seat gunship that lifts off on tilting engine pods and carries a belly railgun.
 - **Palaglider** — Paramotor trike. Jump off, fly a wingsuit, and walk away.

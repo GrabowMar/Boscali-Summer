@@ -116,7 +116,7 @@ internal static class Vx77Weapons
         Stations(encyclopedia, manager, parameters, nodes, systems, chinAnchor, railAnchor);
     }
 
-    private static Transform Anchor(Transform node)
+    internal static Transform Anchor(Transform node)
     {
         var anchor = new GameObject(node.name + "_Mount").transform;
         anchor.SetParent(node.parent, false);
@@ -124,7 +124,7 @@ internal static class Vx77Weapons
         return anchor;
     }
 
-    private static WeaponMount Turret(WeaponMount donor, Transform holder, string key, string label, WeaponInfo info, int rounds,
+    internal static WeaponMount Turret(WeaponMount donor, Transform holder, string key, string label, WeaponInfo info, int rounds,
         Vector3 pitchAt, Vector3 muzzleAt)
     {
         WeaponMount mount = Object.Instantiate(donor);
@@ -174,7 +174,7 @@ internal static class Vx77Weapons
         return mount;
     }
 
-    private static void Aim(WeaponMount mount, float arc, float traverseRate, float elevationRate, float down, float up)
+    internal static void Aim(WeaponMount mount, float arc, float traverseRate, float elevationRate, float down, float up)
     {
         Turret turret = mount.prefab.GetComponentInChildren<Turret>(true);
         turret.traverseRange = arc;
@@ -266,7 +266,7 @@ internal static class Vx77Weapons
         return door;
     }
 
-    private static WeaponMount Find(Encyclopedia encyclopedia, string key)
+    internal static WeaponMount Find(Encyclopedia encyclopedia, string key)
     {
         foreach (WeaponMount mount in encyclopedia.weaponMounts)
             if (mount != null && (mount.jsonKey == key || mount.name == key)) return mount;

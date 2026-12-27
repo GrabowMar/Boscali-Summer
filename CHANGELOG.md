@@ -24,6 +24,10 @@
 - **100% integer `ShaderIds` (82 shared IDs), `Physics.*NonAlloc` & zero-boxing `GameRefs`:** eliminated all 554 string-literal shader property calls across all 1,318 `src/**/*.cs` files (guarded by `ArchitectureGuardTests` Invariant 13), converted every multi-hit `Physics.RaycastAll`/`OverlapSphere`/`OverlapBox` call in the codebase to `Physics.*NonAlloc` (guarded by Invariant 14), pruned 100+ dead `GameRefs` entries, and replaced remaining boxing `FieldInfo.GetValue`/`SetValue`/`MethodInfo.Invoke` sites with startup-validated `Reflect.FieldRef<TTarget, TField>` and compiled open/expression delegates.
 - **Offline guardrails, filterable test runner & LLM agent shortcuts:** expanded `ArchitectureGuardTests` to 16 full-repo invariants (17 checks, including Roslyn C# 12 AST validation across all `src/**/*.cs`, Mirage 16-bit wire-ID uniqueness, Core `Math.*` shadow & Unity `Object` `?.` checks, `nomodkit` repo-cleanliness parity, and live doc-link validation), added `--filter`/`--quiet`/`--list` and failure recaps to `BoscaliSummer.Tests`, and added `llms.txt`, 12 hierarchical `src/**/AGENTS.md` guides, 4 `.agents/skills/*` skills, and the 16-subcommand stdlib `bs.py` CLI.
 
+### New aircraft
+
+- **KM-24 Kaiman** — a heavy assault helicopter in the colours of three militias, for players only for now. The gunner sits low in the nose behind a four-barrel 12.7 mm gun, the pilot above and behind, and eight soldiers ride in the bay and jump from split doors on both sides. Four pylons and four wingtip rails take rockets, missiles and tanks; the stub wings carry a quarter of the weight at speed. The tail rotor holds the nose straight: shoot it off and she spins.
+
 ## 0.3.0.1 — Nuclear Option 0.35 third test pre-release
 
 **Requires Nuclear Option 0.35 "Cold Front" (Unity 6).** The biggest update so far: the Groza is rebuilt from the inside out, and there are a new gunship, a missile submarine, a drone truck, two unfinished maps to try, a remade Fuzzball, autosave, a wider V map and many fixes to aircraft, airfields, the war and multiplayer. Much of it has only had light testing, so expect rough edges.

@@ -54,9 +54,9 @@ internal static class AircraftCapabilityState
     public static Predicate<Aircraft> OrbitalCapableProvider { get; set; }
     public static Predicate<Aircraft> OrbitalBoosterFittedProvider { get; set; }
 
-    // The Palaglider and the VX-77, which no autopilot can fly yet: factories do not build them, factions do not stock them
+    // The Palaglider, the KM-24 and the VX-77, which no autopilot has been seen flying yet: factories do not build them, factions do not stock them
     // (players buy them), wings do not hire them.
-    internal static bool PlayersOnly(UnitDefinition unit) => unit != null && (unit.jsonKey == "BS_Palaglider" || unit.jsonKey == "BS_VX77Stargazer");
+    internal static bool PlayersOnly(UnitDefinition unit) => unit != null && (unit.jsonKey == "BS_Palaglider" || unit.jsonKey == "BS_KM24Kaiman" || unit.jsonKey == "BS_VX77Stargazer");
 
     internal static class Skylark
     {

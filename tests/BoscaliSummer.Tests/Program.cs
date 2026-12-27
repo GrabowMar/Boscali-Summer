@@ -37,6 +37,7 @@ internal static class Program
         (nameof(Sv78DomainTests), Sv78DomainTests.Run),
         (nameof(SkywellDomainTests), SkywellDomainTests.Run),
         (nameof(Rh68DomainTests), Rh68DomainTests.Run),
+        (nameof(Km24DomainTests), Km24DomainTests.Run),
         (nameof(TuningDomainTests), TuningDomainTests.Run),
         (nameof(HangarRosterTests), HangarRosterTests.Run),
         (nameof(AnomalyDomainTests), AnomalyDomainTests.Run),

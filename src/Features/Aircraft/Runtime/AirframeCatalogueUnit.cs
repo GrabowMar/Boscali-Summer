@@ -69,6 +69,7 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
             SkylarkControl.FansHeld = false;
             Sv78Template.Reset();
             Rh68Template.Reset();
+            Km24Template.Reset();
             Kr37Template.Reset();
             Hx42Template.Reset();
             Cb43Template.Reset();
