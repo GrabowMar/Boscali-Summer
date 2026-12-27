@@ -66,7 +66,10 @@ internal sealed class Qv7Flight : MonoBehaviour
     // As the Skylark: the game reads radarAlt right after this event and starts anything high above the ground in the air, legs in.
     private void GroundStart()
     {
-        if (aircraft.NetworkspawningHangar != null && aircraft.radarAlt > aircraft.definition.spawnOffset.y + 1f) aircraft.radarAlt = 0f;
+        if (aircraft.NetworkspawningHangar == null) return;
+        // A hangar that knows nothing of restRotation would lay it on its side: it is stood on its feet before the first step of the physics.
+        if (NoseDeg < 45f) transform.rotation = Quaternion.LookRotation(Flat(transform.forward, heading), Vector3.up) * Quaternion.Euler(aircraft.definition.restRotation);
+        if (aircraft.radarAlt > aircraft.definition.spawnOffset.y + 1f) aircraft.radarAlt = 0f;
     }
 
     /// <summary>The mode button: up on the propellers, or over and away.</summary>
