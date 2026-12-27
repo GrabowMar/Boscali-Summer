@@ -15,6 +15,7 @@ namespace BoscaliSummer.Features.Airframes.Presentation;
 internal static class Jf45Cockpit
 {
     // The Revoker's display page is one picture for three screens: these are the windows of it that each of ours shows, at their own shape.
+    private const string PageSuffix = "_Page";
     private static readonly (string node, Vector2 size, Rect window)[] Screens =
     {
         ("Screen_Main", new Vector2(.500f, .185f), new Rect(0f, .295f, 1f, .705f)),
@@ -103,8 +104,11 @@ internal static class Jf45Cockpit
         };
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
-        at.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-        MeshRenderer pane = at.gameObject.AddComponent<MeshRenderer>();
+        var page = new GameObject(at.name + PageSuffix); // the model's own dark glass stays behind it, for whoever looks in from outside
+        page.transform.SetParent(at, false);
+        page.transform.localPosition = new Vector3(0f, 0f, -.001f);
+        page.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer pane = page.AddComponent<MeshRenderer>();
         pane.shadowCastingMode = ShadowCastingMode.Off;
         pane.receiveShadows = false;
         return pane;
@@ -178,7 +182,7 @@ internal static class Jf45Cockpit
             if (r.GetComponentInParent<Pilot>(true) != null) continue; // the game shows and hides its own pilot
             // The display page cannot be read from outside; the lamps are switched by the game.
             if (r is MeshRenderer && r.TryGetComponent(out MeshFilter shape) && !r.name.StartsWith("Lamp_", StringComparison.Ordinal) &&
-                !r.name.StartsWith("Screen_", StringComparison.Ordinal)) othersSee.Add(Twin(r, shape, body));
+                !r.name.EndsWith(PageSuffix, StringComparison.Ordinal)) othersSee.Add(Twin(r, shape, body));
             pilotSees.Add(r);
         }
         // The main camera cuts off whatever is within 0.2 m of the eye, so the frames and the glass are drawn with the cockpit instead.

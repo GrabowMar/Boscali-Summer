@@ -94,8 +94,8 @@ internal static class Jf45Template
         d.code = Jf45Domain.Code;
         d.bogeyName = "Unknown Contact";
         d.description =
-            "A twin-engine fighter-bomber that reached the hill and coast militias through brokers and has been kept alive with borrowed " +
-            "parts ever since. It is built for short, broken strips: tall legs with thick tyres, foreplanes that stand on edge to brake, and " +
+            "A twin-engine fighter-bomber that militias bought through brokers and kept alive with borrowed parts. BDF and PALA now both " +
+            "fly it. It is built for short, broken strips: tall legs with thick tyres, foreplanes that stand on edge to brake, and " +
             "a brake chute in the tail. Clean, with missiles in the bay, it is hard to see on radar; with its six pylons loaded it carries " +
             "six tonnes and hides nothing. Flat nozzles turn the thrust up and down, a 27 mm gun sits in the port shoulder.";
         d.radarSize = Jf45Domain.RadarClean;

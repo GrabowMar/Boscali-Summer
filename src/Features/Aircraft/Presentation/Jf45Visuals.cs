@@ -13,7 +13,7 @@ internal static class Jf45Visuals
 {
     private const string SkinName = "JF45_Skin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
-    private static readonly string[] LiveryNames = { "Hill Command", "Coastal Splinter" }; // in the order of the paint sheets below
+    private static readonly string[] LiveryNames = { "BDF", "PALA" }; // BDF first, in the order of the paint sheets below
 
     private static bool loaded;
     private static GameObject model;
@@ -107,11 +107,11 @@ internal static class Jf45Visuals
         }
 
         // The bundle lists its materials, not their textures: the paint comes off the two skins the author tool made.
-        Material art = materials[SkinName], splinter = materials[SkinName + "_Splinter"];
+        Material art = materials[SkinName], pala = materials[SkinName + "_PALA"];
         Texture normal = art.GetTexture(ShaderIds.BumpMap), metal = art.GetTexture(ShaderIds.MetallicGlossMap), occlusion = art.GetTexture(ShaderIds.OcclusionMap);
         Texture2D scars = AirframeInternals.Map(Jf45Domain.InternalsBundleName, "Damage");
         Texture2D dents = AirframeInternals.Map(Jf45Domain.InternalsBundleName, "NormalDmg");
-        paintSheets = new[] { (Texture2D)art.GetTexture(ShaderIds.BaseMap), (Texture2D)splinter.GetTexture(ShaderIds.BaseMap) };
+        paintSheets = new[] { (Texture2D)art.GetTexture(ShaderIds.BaseMap), (Texture2D)pala.GetTexture(ShaderIds.BaseMap) };
         var paint = new Material(stock) { name = SkinName, hideFlags = HideFlags.DontUnloadUnusedAsset };
         made.Add(paint);
         AirframeInternals.ResetSkinScalars(paint);
@@ -134,8 +134,8 @@ internal static class Jf45Visuals
         // The hangar needs a stock livery behind each name; the swapper paints over what it loads.
         parameters.liveries = FactionCatalog.BuildLiveries(
             parameters,
-            (LiveryNames[0], null),
-            (LiveryNames[1], null)); // both sides' militias fly both
+            (LiveryNames[0], FactionCatalog.Bdf),
+            (LiveryNames[1], FactionCatalog.Pala));
     }
 
     internal static int ResolveLiveryIndex(string faction, string liveryName)
