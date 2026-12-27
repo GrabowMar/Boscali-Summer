@@ -197,7 +197,10 @@ namespace UnityEngine
         public static Vector3 zero => new Vector3(0f, 0f, 0f);
         public static Vector3 up => new Vector3(0f, 1f, 0f);
         public static Vector3 down => new Vector3(0f, -1f, 0f);
+        public static Vector3 right => new Vector3(1f, 0f, 0f);
         public static Vector3 forward => new Vector3(0f, 0f, 1f);
+        public static Vector3 Min(Vector3 a, Vector3 b) => new Vector3(System.Math.Min(a.x, b.x), System.Math.Min(a.y, b.y), System.Math.Min(a.z, b.z));
+        public static Vector3 Max(Vector3 a, Vector3 b) => new Vector3(System.Math.Max(a.x, b.x), System.Math.Max(a.y, b.y), System.Math.Max(a.z, b.z));
         public float magnitude => (float)System.Math.Sqrt(x * x + y * y + z * z);
         public float sqrMagnitude => x * x + y * y + z * z;
         public Vector3 normalized
@@ -286,6 +289,12 @@ namespace UnityEngine
         public static void Destroy(Object obj) { if (obj != null) obj.Destroyed = true; }
         public static void DestroyImmediate(Object obj) { if (obj != null) obj.Destroyed = true; }
         public static void DontDestroyOnLoad(Object target) { }
+    }
+
+    public class ScriptableObject : Object
+    {
+        public static T CreateInstance<T>() where T : ScriptableObject =>
+            (T)Activator.CreateInstance(typeof(T), nonPublic: true);
     }
 
     public class Component : Object

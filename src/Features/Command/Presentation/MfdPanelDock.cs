@@ -53,6 +53,18 @@ internal static class MfdPanelDock
 
     private static RectTransform dock;
     private static AvFrame glass;
+    internal static RectTransform Root => dock;
+
+    internal static AvConsole ActiveConsole()
+    {
+        for (int i = consoleSizes.Count - 1; i >= 0; i--)
+        {
+            ConsoleSize cs = consoleSizes[i];
+            if (cs.Screen != null && cs.Screen.isActive && cs.Console != null && cs.Console.Root != null && cs.Console.Root.gameObject.activeInHierarchy)
+                return cs.Console;
+        }
+        return null;
+    }
     private static readonly List<Docked> docked = new List<Docked>();
     private static readonly List<RectTransform> slots = new List<RectTransform>();
     private sealed class ConsoleSize

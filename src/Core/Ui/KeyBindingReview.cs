@@ -177,6 +177,7 @@ internal sealed class KeyBindingReview : MonoBehaviour
             if (player == null || player.controllers == null || player.controllers.maps == null) return;
             ReadMaps(player, ControllerType.Keyboard);
             ReadMaps(player, ControllerType.Mouse);
+            ReadMaps(player, ControllerType.Joystick);
             gameReady = true;
         }
         catch (Exception ex)
@@ -202,6 +203,13 @@ internal sealed class KeyBindingReview : MonoBehaviour
                     if (element.elementType != ControllerElementType.Button || button < 0 || button > 6) continue;
                     key = KeyCode.Mouse0 + button;
                 }
+                else if (device == ControllerType.Joystick)
+                {
+                    if (element.elementType != ControllerElementType.Button) continue;
+                    int btn = element.elementIdentifierId;
+                    if (btn < 0 || btn >= 20) continue;
+                    key = KeyCode.JoystickButton0 + btn;
+                }
                 else key = element.keyCode;
                 string action = element.actionDescriptiveName;
                 if (key == KeyCode.None || string.IsNullOrEmpty(action)) continue;
@@ -222,7 +230,7 @@ internal sealed class KeyBindingReview : MonoBehaviour
         public KeyFilterHeader(RectTransform parent, string titleText, Action<int> onPick)
         {
             Rect = AvLay.Child(parent, "KeysHeader");
-            icon = AvIcons.Make(Rect, AvIcon.AdjustmentsHorizontal, 16f, Color.white);
+            icon = AvIcons.Make(Rect, AvIcon.Keyboard, 16f, Color.white);
             title = AvText.Make(Rect, "Title", AvTextRole.Head, titleText, TextAlignmentOptions.MidlineLeft);
             AvText.Fit(title, false);
             rule = AvLay.Solid(Rect, "Rule", Color.clear);

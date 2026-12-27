@@ -6,7 +6,7 @@ namespace BoscaliSummer.Features.Airframes.Domain;
 internal readonly struct HangarTiles
 {
     public const float Gap = 6f;
-    private const float Narrowest = 132f, Widest = 206f;
+    private const float Narrowest = 132f, Widest = 260f;
     private const int MostColumns = 6;
 
     public readonly int Columns, Rows;
@@ -59,4 +59,41 @@ internal static class HangarAccessRules
         HangarAccess.Rank => "Rank " + rankNeeded,
         _ => price,
     };
+}
+
+internal static class HangarCardFormat
+{
+    public static string AircraftSubtitle(string unitName, string code)
+    {
+        if (string.IsNullOrWhiteSpace(unitName)) return "";
+        string name = unitName.Trim();
+        if (string.IsNullOrWhiteSpace(code)) return name;
+        string prefix = code.Trim();
+        if (string.Equals(name, prefix, StringComparison.OrdinalIgnoreCase)) return "";
+        if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && name.Length > prefix.Length && char.IsWhiteSpace(name[prefix.Length]))
+            return name.Substring(prefix.Length).Trim();
+        return name;
+    }
+
+    public static string SeekerBadge(string seeker, bool nuclear, bool jammer, bool gun, bool bomb, bool cargo)
+    {
+        if (nuclear) return "NUKE";
+        if (cargo) return "CGO";
+        if (!string.IsNullOrWhiteSpace(seeker))
+        {
+            string s = seeker.Trim().ToUpperInvariant();
+            if (s.IndexOf("ARH", StringComparison.Ordinal) >= 0 || s.IndexOf("ACTIVE", StringComparison.Ordinal) >= 0) return "ARH";
+            if (s.IndexOf("SARH", StringComparison.Ordinal) >= 0 || s.IndexOf("SEMI", StringComparison.Ordinal) >= 0) return "SARH";
+            if (s.IndexOf("IR", StringComparison.Ordinal) >= 0 || s.IndexOf("HEAT", StringComparison.Ordinal) >= 0 || s.IndexOf("THERM", StringComparison.Ordinal) >= 0) return "IR";
+            if (s.IndexOf("LAS", StringComparison.Ordinal) >= 0) return "LAS";
+            if (s.IndexOf("OPT", StringComparison.Ordinal) >= 0 || s.IndexOf("TV", StringComparison.Ordinal) >= 0) return "OPT";
+            if (s.IndexOf("GPS", StringComparison.Ordinal) >= 0 || s.IndexOf("SAT", StringComparison.Ordinal) >= 0 || s.IndexOf("INERT", StringComparison.Ordinal) >= 0) return "GPS";
+            if (s.IndexOf("ANTI", StringComparison.Ordinal) >= 0 || s.IndexOf("ARM", StringComparison.Ordinal) >= 0 || s.IndexOf("RAD", StringComparison.Ordinal) >= 0) return "ARM";
+            return s.Length <= 4 ? s : s.Substring(0, 4);
+        }
+        if (jammer) return "ECM";
+        if (gun) return "GUN";
+        if (bomb) return "BMB";
+        return "";
+    }
 }

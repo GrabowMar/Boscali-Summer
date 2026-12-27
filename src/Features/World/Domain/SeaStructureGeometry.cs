@@ -278,6 +278,18 @@ internal static class SeaMesh
         return data;
     }
 
+    public static Data CoreOnly(SeaSection section, int[] pieces)
+    {
+        var data = new Data();
+        if (section == null || pieces == null) return data;
+        foreach (int p in Sorted(pieces))
+        {
+            SeaPiece piece = section.Pieces[p];
+            if (piece.Core) Add(data, piece, Vector3.zero);
+        }
+        return data;
+    }
+
     private static int[] Sorted(int[] pieces)
     {
         var copy = (int[])pieces.Clone();

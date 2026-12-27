@@ -460,13 +460,13 @@ internal static partial class VanillaMfdRebuild
 
         private sealed class OpacitySliderPart : AvPart
         {
-            private const float RowH = 26f, TrackH = 8f;
-            private readonly AvFrame track, fill;
+            private const float RowH = 26f, TrackH = 6f, ThumbW = 4f, ThumbH = 14f;
+            private readonly AvFrame track, fill, thumb;
             private readonly TMP_Text label, valText;
             private readonly float min, max;
             private readonly Func<float> getter;
             private readonly Action<float> setter;
-            private bool dragging;
+            private bool dragging, hovered, focused;
 
             public OpacitySliderPart(RectTransform parent, string title, float min, float max, Func<float> getter, Action<float> setter)
             {
@@ -480,13 +480,25 @@ internal static partial class VanillaMfdRebuild
                 valText = AvText.Make(Rect, "Val", AvTextRole.DataSmall, "100%", TextAlignmentOptions.MidlineRight);
                 AvText.Fit(valText, false);
                 track = AvFrame.Add(Rect, "Track", default);
-                track.Radius = 0f; track.Stroke = 1f; track.Bracket = 0f;
+                track.Radius = 0f; track.Stroke = 1f; track.Bracket = 0f; track.Recessed = true;
                 fill = AvFrame.Add(track.rectTransform, "Fill", default);
                 fill.Radius = 0f; fill.Stroke = 0f; fill.Bracket = 0f;
                 fill.raycastTarget = false;
+                thumb = AvFrame.Add(Rect, "Thumb", default);
+                thumb.Radius = 0f; thumb.Stroke = 1f; thumb.Bracket = 0f;
+                thumb.raycastTarget = false;
 
                 AvHit hit = AvHit.On(track);
-                hit.Press = p => { dragging = p; if (p) SetFromPointer(Input.mousePosition); };
+                hit.Hover = h => { hovered = h; Restyle(); };
+                hit.FocusChanged = f => { focused = f; Restyle(); };
+                hit.Adjust = dir =>
+                {
+                    float cur = getter != null ? Mathf.Clamp(getter(), min, max) : max;
+                    float next = Mathf.Clamp(Mathf.Round((cur + (dir > 0f ? 0.05f : -0.05f)) * 20f) / 20f, min, max);
+                    setter?.Invoke(next);
+                    Sync();
+                };
+                hit.Press = p => { dragging = p; if (p) SetFromPointer(Input.mousePosition); Restyle(); };
                 hit.Click = e => { if (e.button == PointerEventData.InputButton.Left) SetFromPointer(e.position); };
                 var drag = track.gameObject.AddComponent<SliderDrag>();
                 drag.OnDragPoint = SetFromPointer;
@@ -515,6 +527,13 @@ internal static partial class VanillaMfdRebuild
                 fr.anchorMin = Vector2.zero;
                 fr.anchorMax = new Vector2(t, 1f);
                 fr.offsetMin = fr.offsetMax = Vector2.zero;
+                Rect tr = track.rectTransform.rect;
+                float tx = track.rectTransform.anchoredPosition.x;
+                float tw = track.rectTransform.sizeDelta.x;
+                if (tw > 1f)
+                    AvLay.Place(thumb.rectTransform, tx + tw * t - ThumbW * 0.5f, (RowH - ThumbH) * 0.5f, ThumbW, ThumbH);
+                else if (tr.width > 1f)
+                    AvLay.Place(thumb.rectTransform, tx + tr.width * t - ThumbW * 0.5f, (RowH - ThumbH) * 0.5f, ThumbW, ThumbH);
             }
 
             public override float Measure(float width) => RowH;
@@ -534,10 +553,12 @@ internal static partial class VanillaMfdRebuild
 
             public override void Restyle()
             {
-                label.color = AvInk.Dim;
-                valText.color = AvInk.Ink;
-                track.Paint(GlassKit.Sunken(), GlassKit.Hairline());
+                bool hot = dragging || hovered || focused;
+                label.color = hot ? AvInk.Ink : AvInk.Dim;
+                valText.color = hot ? AvInk.Select : AvInk.Ink;
+                track.Paint(GlassKit.Sunken(), focused ? GlassKit.Select() : GlassKit.Hairline());
                 fill.Paint(dragging ? GlassKit.Picked() : GlassKit.Select(), Color.clear);
+                thumb.Paint(hot ? GlassKit.Select() : AvInk.Ink, AvInk.Ground.WithAlpha(0.8f));
             }
 
             private sealed class SliderDrag : MonoBehaviour, IDragHandler
@@ -644,7 +665,7 @@ internal static partial class VanillaMfdRebuild
                 float inner = Mathf.Max(1f, s.W - 2f * pad);
                 if (!hasFix)
                 {
-                    AvLay.Place(values[0], 0f, 0f, s.W, 30f);
+                    AvLay.Place(values[0], pad, 0f, inner, 30f);
                     return;
                 }
                 bool narrow = s.W < 300f;

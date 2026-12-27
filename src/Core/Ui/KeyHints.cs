@@ -64,6 +64,7 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
             "Press while the HUD key list shows to turn it off. None disables the key.");
         clientBoard.AddKey(MfdStrings.Shell.HideKeyHintsLabel, MfdStrings.Shell.HideKeyHintsHelp, dismiss, false);
         flown = flownSaved.Value;
+        AvFocusNav.DeviceChanged += OnDeviceChanged;
         clientBoard.Add(new ClientSettingChoice("FLIGHT AIDS", MfdStrings.Shell.KeyHintsChoiceLabel,
             MfdStrings.Shell.KeyHintsChoiceHelp,
             mode, new[] { MfdStrings.Shell.KeyHintsModeAuto, MfdStrings.Shell.KeyHintsModeOn, MfdStrings.Shell.KeyHintsModeOff }, null, tab: SettingsTab.Hud));
@@ -88,8 +89,11 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         Save();
     }
 
+    private void OnDeviceChanged(AvInputDevice _) => nextNames = 0f;
+
     private void OnDestroy()
     {
+        AvFocusNav.DeviceChanged -= OnDeviceChanged;
         Save();
         if (panel != null) Destroy(panel.gameObject);
         if (Live == this) Live = null;
@@ -204,21 +208,25 @@ internal sealed class KeyHints : MonoBehaviour, ISceneService
         return name;
     }
 
-    /// <summary>The game action's binding: keyboard first, then mouse, then a joystick button.</summary>
+    /// <summary>The game action's binding, prioritizing the currently active input device family.</summary>
     private static string Game(string action)
     {
         Player player = GameManager.playerInput;
         if (player == null) return null;
-        for (ControllerType type = ControllerType.Keyboard; ; )
+        bool padActive = AvFocusNav.ActiveDevice != AvInputDevice.KeyboardMouse;
+        ControllerType first = padActive ? ControllerType.Joystick : ControllerType.Keyboard;
+        ControllerType second = padActive ? ControllerType.Keyboard : ControllerType.Mouse;
+        ControllerType third = padActive ? ControllerType.Mouse : ControllerType.Joystick;
+        for (int pass = 0; pass < 3; pass++)
         {
+            ControllerType type = pass == 0 ? first : pass == 1 ? second : third;
             ActionElementMap map = player.controllers.maps.GetFirstElementMapWithAction(type, action, false);
             if (map != null)
                 return (type == ControllerType.Joystick ? MfdStrings.Shell.JoyPrefix(map.elementIdentifierName.ToUpperInvariant())
                     : type == ControllerType.Mouse ? MfdStrings.Shell.MousePrefix(map.elementIdentifierName.ToUpperInvariant())
                     : map.elementIdentifierName.ToUpperInvariant());
-            if (type == ControllerType.Joystick) return null;
-            type = type == ControllerType.Keyboard ? ControllerType.Mouse : ControllerType.Joystick;
         }
+        return null;
     }
 
     // The game's wheel button opens the mod menu only while the cockpit setting says so.

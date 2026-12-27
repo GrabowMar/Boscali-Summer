@@ -97,7 +97,10 @@ internal static class Program
         (nameof(AvionicsLibTests), AvionicsLibTests.Run),
         (nameof(NomodkitBridgeAndRoadTests), NomodkitBridgeAndRoadTests.Run),
         (nameof(ExtensionArchitectureTests), ExtensionArchitectureTests.Run),
+        (nameof(ModularBaseTests), ModularBaseTests.Run),
         (nameof(LocalizationStringsTests), LocalizationStringsTests.Run),
+        (nameof(ControllerNavigationTests), ControllerNavigationTests.Run),
+        (nameof(DlssDomainTests), DlssDomainTests.Run),
     };
 
     internal static bool TryParseArgs(

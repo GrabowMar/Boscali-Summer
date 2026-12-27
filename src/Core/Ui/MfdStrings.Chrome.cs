@@ -332,5 +332,30 @@ internal static partial class MfdStrings
         public const string TgtUnitFallback = "UNIT";
         public const string TgtGroupPrefix = "G";
         public const string TgtStorePrefix = "S";
+
+        // Controller / HOTAS prompt bar & keycap labels
+        public const string NavPromptMove = "NAV";
+        public const string NavPromptSelect = "SELECT";
+        public const string NavPromptBack = "BACK";
+        public const string NavPromptPage = "PAGE";
+        public const string NavPromptTab = "TAB";
+        public const string NavPromptAdjust = "ADJUST";
+        public const string NavPromptScroll = "SCROLL";
+        public const string NavPromptFly = "FLY";
+        public const string NavPromptStation = "STATION";
+        public const string NavPromptFold = "FOLD";
+
+        public const string DeviceGamepad = "GAMEPAD";
+        public const string DeviceHotas = "HOTAS";
+        public const string DeviceKbm = "KB/M";
+
+        public const string KeyLmb = "LMB";
+        public const string KeyRmb = "RMB";
+        public const string KeyMmb = "MMB";
+        public static string KeyMouseN(int number) => "M" + number.ToString(CultureInfo.InvariantCulture);
+        public static string KeyJoyButton(int stick, int button) =>
+            stick <= 0
+                ? "JOY " + button.ToString(CultureInfo.InvariantCulture)
+                : "J" + stick.ToString(CultureInfo.InvariantCulture) + " B" + button.ToString(CultureInfo.InvariantCulture);
     }
 }

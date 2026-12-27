@@ -16,14 +16,15 @@ internal sealed class SetToggleBar : AvPart
     private readonly Image divider;
     private readonly TMP_Text icon, title;
     private readonly Func<bool> get;
-    private bool on, hover, interactable = true, showDivider = true;
+    private readonly KnobMotion knobMotion;
+    private bool on, hover, focused, interactable = true;
 
     private int styledKey = -1, styledGen = -1;
 
     public SetToggleBar(RectTransform parent, string titleText, Func<bool> get, Action<bool> set, bool dividerAtBottom = true, AvIcon glyph = AvIcon.None)
     {
         this.get = get;
-        showDivider = dividerAtBottom;
+        _ = dividerAtBottom;
         Rect = AvLay.Child(parent, "Toggle " + titleText);
 
         hitFrame = AvLay.Framed(Rect, "Frame", default, Color.clear, Color.clear, 1f);
@@ -40,12 +41,16 @@ internal sealed class SetToggleBar : AvPart
 
         knob = AvLay.Framed(pill.rectTransform, "Knob", default, Color.clear, Color.clear, 0f);
         knob.Radius = 0f;
+        knobMotion = knob.gameObject.AddComponent<KnobMotion>();
+        knobMotion.Target = knob.rectTransform;
+        knobMotion.enabled = false;
 
         divider = AvLay.Solid(Rect, "Divider", Color.clear);
-        divider.enabled = showDivider;
+        divider.enabled = false;
 
         AvHit hit = AvHit.On(hitFrame);
         hit.Hover = h => { hover = h; Restyle(); };
+        hit.FocusChanged = f => { focused = f; Restyle(); };
         hit.Click = e =>
         {
             if (e.button != PointerEventData.InputButton.Left || !interactable) return;
@@ -85,12 +90,54 @@ internal sealed class SetToggleBar : AvPart
     private void PlaceKnob()
     {
         float kx = on ? TrackW - KnobPad - KnobSize : KnobPad;
-        AvLay.Place(knob.rectTransform, kx, KnobPad, KnobSize, KnobSize);
+        knobMotion.MoveTo(kx, KnobPad, KnobSize);
+    }
+
+    private sealed class KnobMotion : MonoBehaviour
+    {
+        public RectTransform Target;
+        private float currentX, targetX, y, size;
+        private bool initialized;
+
+        public void MoveTo(float nextX, float topY, float sz)
+        {
+            targetX = nextX;
+            y = topY;
+            size = sz;
+            if (!initialized || !Application.isPlaying || AvMotion.ReducedMotion || !isActiveAndEnabled)
+            {
+                initialized = true;
+                currentX = nextX;
+                enabled = false;
+                AvLay.Place(Target, currentX, y, size, size);
+                return;
+            }
+            enabled = Mathf.Abs(currentX - targetX) > 0.1f;
+        }
+
+        private void OnDisable()
+        {
+            if (initialized && Target != null)
+            {
+                currentX = targetX;
+                AvLay.Place(Target, currentX, y, size, size);
+            }
+            enabled = false;
+        }
+
+        private void Update()
+        {
+            if (Target == null) { enabled = false; return; }
+            float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime * (6f / Mathf.Max(0.01f, AvMotion.HoverSeconds)));
+            currentX = Mathf.Lerp(currentX, targetX, k);
+            if (Mathf.Abs(currentX - targetX) <= 0.1f) { currentX = targetX; enabled = false; }
+            AvLay.Place(Target, currentX, y, size, size);
+        }
     }
 
     public override void Restyle()
     {
-        int key = (on ? 1 : 0) | (interactable ? 2 : 0) | (hover ? 4 : 0);
+        int key = (on ? 1 : 0) | (interactable ? 2 : 0) | (hover ? 4 : 0) | (focused ? 8 : 0);
         int gen = AvStyleHost.FuiGeneration;
         if (key == styledKey && gen == styledGen) return;
         styledKey = key;
@@ -103,21 +150,20 @@ internal sealed class SetToggleBar : AvPart
         Color muted = AvInk.Muted;
         Color hair = AvInk.Hairline;
 
-        bool hot = hover && interactable;
-        hitFrame.Paint(hot ? s3 : Color.clear, hot ? AvInk.Frame.WithAlpha(.75f) : Color.clear);
+        bool hot = (hover || focused) && interactable;
+        hitFrame.Paint(hot ? s3 : AvInk.Surface.WithAlpha(0.45f), focused && interactable ? cy : hot ? AvInk.Frame.WithAlpha(.75f) : hair.WithAlpha(0.35f));
         title.color = !interactable ? muted : on || hot ? ink : AvInk.Dim;
         icon.color = !interactable ? muted : on ? cy : AvInk.Dim;
         Color active = interactable ? cy : muted;
         pill.Paint(on ? Color.Lerp(s0, active, .22f) : s0, hot ? ink : on ? active.WithAlpha(.75f) : AvInk.Frame.WithAlpha(.65f));
         knob.Paint(on ? active : hot ? ink : muted, Color.clear);
-        divider.color = hair.WithAlpha(hair.a * .55f);
-        divider.enabled = showDivider;
+        divider.enabled = false;
     }
 }
 
 internal sealed class SetToggleGrid : AvPart
 {
-    private const float ColGap = 12f;
+    private const float ColGap = 8f, RowGap = 2f;
     private int Columns(float width) => items.Count > 1 && width >= 404f ? 2 : 1;
     private readonly List<SetToggleBar> items = new List<SetToggleBar>(8);
 
@@ -138,7 +184,7 @@ internal sealed class SetToggleGrid : AvPart
         if (count == 0) return 0f;
         int cols = Columns(width);
         int rows = (count + cols - 1) / cols;
-        return rows * items[0].Measure(width);
+        return rows * items[0].Measure(width) + (rows - 1) * RowGap;
     }
 
     public override void Place(AvSlot s)
@@ -153,7 +199,7 @@ internal sealed class SetToggleGrid : AvPart
             int col = idx % cols;
             int row = idx / cols;
             float h = items[i].Measure(colW);
-            items[i].Place(new AvSlot(col * (colW + ColGap), row * h, colW, h));
+            items[i].Place(new AvSlot(col * (colW + ColGap), row * (h + RowGap), colW, h));
             idx++;
         }
     }
@@ -174,7 +220,7 @@ internal sealed class SetSliderRow : AvPart
     private readonly Action<float> setNormalized;
     private readonly Action<int> stepDelta;
     private float level;
-    private bool available = true, hover;
+    private bool available = true, hover, focused;
     private float trackX, trackW, placedH = H;
 
     private int styledGen = -1, drawnGen = -1;
@@ -229,6 +275,14 @@ internal sealed class SetSliderRow : AvPart
                 }
             },
             h => { hover = h; Restyle(); });
+        AvHit sliderHit = AvHit.On(hitFrame);
+        sliderHit.FocusChanged = f => { focused = f; Restyle(); };
+        sliderHit.Adjust = dir =>
+        {
+            if (!available) return;
+            if (stepDelta != null) stepDelta(dir > 0f ? 1 : -1);
+            else setNormalized?.Invoke(Mathf.Clamp01(level + (dir > 0f ? 0.05f : -0.05f)));
+        };
         Restyle();
     }
 
@@ -319,10 +373,10 @@ internal sealed class SetSliderRow : AvPart
     public override void Restyle()
     {
         int gen = AvStyleHost.FuiGeneration;
-        if (gen == styledGen && available == styledAvail && hover == styledHover) return;
+        if (gen == styledGen && available == styledAvail && (hover || focused) == styledHover) return;
         styledGen = gen;
         styledAvail = available;
-        styledHover = hover;
+        styledHover = hover || focused;
 
         Color s1 = AvStyleHost.FuiColor("surface-inert", AvTheme.SurfaceInert);
         Color s4 = AvStyleHost.FuiColor("inert", AvTheme.Frame);
@@ -330,15 +384,16 @@ internal sealed class SetSliderRow : AvPart
         Color ink = AvInk.Ink;
         Color muted = AvInk.Muted;
 
+        bool hot = hover || focused;
         Color offInk = muted.WithAlpha(.62f);
         Color offTrack = muted.WithAlpha(.40f);
-        if (icon != null) icon.color = available ? (hover ? cy : AvInk.Dim) : offInk;
+        if (icon != null) icon.color = available ? (hot ? cy : AvInk.Dim) : offInk;
         title.color = available ? ink : offInk;
-        valueText.color = available ? (hover ? cy : ink) : offInk;
-        trackBack.Paint(available ? s4.WithAlpha(1f) : s4.WithAlpha(.55f), Color.clear);
+        valueText.color = available ? (hot ? cy : ink) : offInk;
+        trackBack.Paint(available ? s4.WithAlpha(1f) : s4.WithAlpha(.55f), focused && available ? cy.WithAlpha(.75f) : Color.clear);
         trackFill.Paint(available ? cy : offTrack, Color.clear);
-        thumbHalo.Paint(available && hover ? Color.Lerp(s1, cy, .27f) : s1.WithAlpha(1f), Color.clear);
-        thumb.Paint(available ? (hover ? cy : ink) : offTrack, available ? s1.WithAlpha(0.8f) : Color.clear);
+        thumbHalo.Paint(available && hot ? Color.Lerp(s1, cy, .27f) : s1.WithAlpha(1f), Color.clear);
+        thumb.Paint(available ? (hot ? cy : ink) : offTrack, available ? s1.WithAlpha(0.8f) : Color.clear);
         DrawTicks();
     }
 
@@ -432,6 +487,14 @@ internal static class SettingsIconLookup
     public static AvIcon For(string label, bool toggle)
     {
         string k = (label ?? "").ToUpperInvariant();
+        if (k.Contains("CONTROLLER") || k.Contains("GAMEPAD") || k.Contains("PAD")) return AvIcon.Gamepad;
+        if (k.Contains("HOTAS") || k.Contains("STICK") || k.Contains("THROTTLE") || k.Contains("JOY")) return AvIcon.Joystick;
+        if (k.Contains("KEY") || k.Contains("BIND")) return AvIcon.Keyboard;
+        if (k.Contains("FUEL")) return AvIcon.Fuel;
+        if (k.Contains("MISSILE") || k.Contains("WEAPON") || k.Contains("ORDNANCE")) return AvIcon.Missile;
+        if (k.Contains("LIVERY") || k.Contains("PAINT") || k.Contains("CAMO")) return AvIcon.Livery;
+        if (k.Contains("TUNING") || k.Contains("MAINT")) return AvIcon.Wrench;
+        if (k.Contains("CODEX") || k.Contains("ENCYC")) return AvIcon.Codex;
         if (k.Contains("GLASS") || k.Contains("VIGNETTE") || k.Contains("VISIB") || k.Contains("BACKDROP") || k.Contains("OPACITY")) return AvIcon.Eye;
         if (k.Contains("SCANLINE") || k.Contains("LIFE") || k.Contains("REACT") || k.Contains("SWAY") || k.Contains("SHAKE")) return AvIcon.Activity;
         if (k.Contains("EFFECT") || k.Contains("PART") || k.Contains("ARC")) return AvIcon.LayersSubtract;

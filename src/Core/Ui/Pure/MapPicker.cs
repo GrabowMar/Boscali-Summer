@@ -77,4 +77,14 @@ public static class MapPicker
             currentPrompt = null;
         }
     }
+
+    public static void DisarmAll()
+    {
+        lock (Sync)
+        {
+            currentOwner = null;
+            currentGesture = 0;
+            currentPrompt = null;
+        }
+    }
 }

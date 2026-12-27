@@ -80,8 +80,8 @@ internal sealed class HangarSetupsPage : HangarPage
             AvLay.Fill(activeText.rectTransform);
             if (replace != null)
             {
-                Replace = AvControl.Make(Rect, new AvControl.Spec("", replace, AvButtonStyle.Quiet, AvIcon.DeviceFloppy));
-                Delete = AvControl.Make(Rect, new AvControl.Spec("", delete, AvButtonStyle.Quiet, AvIcon.Trash));
+                Replace = AvControl.Make(Rect, new AvControl.Spec("", replace, AvButtonStyle.Default, AvIcon.DeviceFloppy));
+                Delete = AvControl.Make(Rect, new AvControl.Spec("", delete, AvButtonStyle.Default, AvIcon.Trash));
             }
             Restyle();
         }
@@ -103,6 +103,7 @@ internal sealed class HangarSetupsPage : HangarPage
             if (Replace == null) return;
             Replace.Armed = replacing;
             Delete.Armed = deleting;
+            Delete.SetStyle(deleting ? AvButtonStyle.Danger : AvButtonStyle.Default);
             AvTip.Set(Replace.Rect, replacing ? MfdStrings.Hangar.ConfirmReplaceTip : MfdStrings.Hangar.ReplaceSetupTip);
             AvTip.Set(Delete.Rect, deleting ? MfdStrings.Hangar.ConfirmDeleteTip : MfdStrings.Hangar.DeleteSetupTip);
             if (replacing) AvText.Set(detail, MfdStrings.Hangar.ConfirmReplaceDetail);
@@ -141,7 +142,7 @@ internal sealed class HangarSetupsPage : HangarPage
         Flow.Section(AvIcon.Plus, MfdStrings.Hangar.KeepCurrentSetup);
         name = new AvField(Flow.Content, "", HangarPresets.NameLimit, _ => SaveNew());
         HangarAircraftPage.SetupTextField(name);
-        save = new AvButtons(Flow.Content, new[] { new AvControl.Spec(MfdStrings.Hangar.Save, SaveNew, AvButtonStyle.Primary, AvIcon.DeviceFloppy) });
+        save = new AvButtons(Flow.Content, new[] { new AvControl.Spec(MfdStrings.Hangar.Save, SaveNew, AvButtonStyle.Default, AvIcon.DeviceFloppy) });
         Flow.Add(new SaveRow(Flow.Content, name, save.Controls[0]));
         AvLay.Show(save.Rect, false);
         savedTitle = Flow.Section(AvIcon.Bookmark, MfdStrings.Hangar.SavedForAircraft);

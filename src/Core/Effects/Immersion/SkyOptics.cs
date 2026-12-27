@@ -30,7 +30,7 @@ internal sealed class SkyOptics
     internal void Tick(Camera cam, bool enabled, bool haveSky, WeatherViewSample sky, float rainAhead, float cameraAltitude, float lightThrough, float dt, LevelInfo level)
     {
         Light sun = level != null && level.sun != null ? level.sun : RenderSettings.sun;
-        if (!enabled || cam == null || sun == null || ForeignMods.SkyYielded) { Fade(0f, dt); return; }
+        if (!enabled || cam == null || sun == null) { Fade(0f, dt); return; }
         if (halo == null && !Build()) return;
         Vector3 eye = cam.cameraToWorldMatrix.MultiplyPoint3x4(Vector3.zero), toSun = -sun.transform.forward;
         float elevation = Mathf.Asin(Mathf.Clamp(toSun.y, -1f, 1f)) * Mathf.Rad2Deg;

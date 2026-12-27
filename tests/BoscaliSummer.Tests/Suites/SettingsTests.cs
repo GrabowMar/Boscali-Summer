@@ -320,6 +320,7 @@ internal static class SettingsTests
                 File.WriteAllText(path,
                     "[Avionics]\nFxTier = Full\nFrostedGlass = true\nPanelOrders = false\nPanelGrid = false\nReducedMotion = true\n\n" +
                     "[Command]\nDisplayLife = 0.9\nDisplayEffects = false\nDisplayAutoLight = false\nDisplayGlass = 0.8\nDisplayScanlines = 0.4\nDisplayVignette = 0.7\nDeckOpacity = 0.65\n\n" +
+                    "[Compatibility]\nNoAtmoFxLink = false\nNoAtmoFxSky = false\nWeatherLink = false\nRain = Boscali\nKellyLink = false\nOverlaps = Boscali\nMoveKeys = false\nExpansion2082Link = false\nShipHaze = false\nShipAaRules = false\nUiPlusLink = false\n\n" +
                     "[Squadron]\nEmblem = KEEP_ME\n");
 
                 var config = new ConfigFile(path, true);
@@ -332,9 +333,14 @@ internal static class SettingsTests
                 TestRunner.AssertEqual(0, savedStripped, "RetireKeys never strips SavedContent");
 
                 string onDisk = File.ReadAllText(path);
-                string[] retired = { "FxTier", "FrostedGlass", "PanelOrders", "PanelGrid", "DisplayLife", "DisplayEffects", "DisplayAutoLight", "DisplayGlass", "DisplayScanlines", "DisplayVignette" };
+                string[] retired =
+                {
+                    "FxTier", "FrostedGlass", "PanelOrders", "PanelGrid", "DisplayLife", "DisplayEffects", "DisplayAutoLight", "DisplayGlass", "DisplayScanlines", "DisplayVignette",
+                    "NoAtmoFxLink", "NoAtmoFxSky", "WeatherLink", "Rain", "KellyLink", "Overlaps", "MoveKeys", "Expansion2082Link", "ShipHaze", "ShipAaRules",
+                };
                 foreach (string key in retired)
                     TestRunner.Assert(!onDisk.Contains(key + " ="), $"retired key '{key}' removed from .cfg on startup");
+                TestRunner.Assert(onDisk.Contains("UiPlusLink = false"), "active UIPlus orphan remains intact on disk");
                 TestRunner.Assert(onDisk.Contains("Emblem = KEEP_ME"), "SavedContent orphan remains intact on disk");
             }
             finally

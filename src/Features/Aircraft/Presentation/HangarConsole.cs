@@ -211,8 +211,13 @@ internal sealed partial class HangarConsole : MonoBehaviour
     }
 
     private RectTransform logBox;
+    private CanvasGroup logGroup;
     private Vector2 originalLogPivot;
     private Vector3 originalLogPosition;
+    private float originalLogAlpha;
+    private bool originalLogRaycasts, addedLogGroup;
+
+    internal void OpenPage(string id) => screen?.Open(id);
 
     private void PositionLog()
     {
@@ -224,11 +229,27 @@ internal sealed partial class HangarConsole : MonoBehaviour
             logBox = box;
             originalLogPivot = box.pivot;
             originalLogPosition = box.anchoredPosition3D;
-            // Let the native content fitter grow the message list up from the stations.
-            box.pivot = Vector2.zero;
+            addedLogGroup = !ui.messageBackground.TryGetComponent(out logGroup);
+            if (addedLogGroup) logGroup = ui.messageBackground.AddComponent<CanvasGroup>();
+            originalLogAlpha = logGroup.alpha;
+            originalLogRaycasts = logGroup.blocksRaycasts;
         }
-        Vector3 at = screen.LogCorner;
-        if (box.position != at) box.position = at;
+        bool chatOpen = ui.chat != null && ui.chat.gameObject.activeSelf;
+        if (chatOpen)
+        {
+            logGroup.alpha = 1f;
+            logGroup.blocksRaycasts = true;
+            box.pivot = Vector2.zero;
+            Vector3 at = screen.LogCorner;
+            if (box.position != at) box.position = at;
+        }
+        else
+        {
+            box.pivot = originalLogPivot;
+            box.anchoredPosition3D = originalLogPosition;
+            logGroup.alpha = 0f;
+            logGroup.blocksRaycasts = false;
+        }
     }
 
     private void RestoreLog()
@@ -236,7 +257,14 @@ internal sealed partial class HangarConsole : MonoBehaviour
         if (logBox == null) return;
         logBox.pivot = originalLogPivot;
         logBox.anchoredPosition3D = originalLogPosition;
+        if (logGroup != null)
+        {
+            logGroup.alpha = addedLogGroup ? 1f : originalLogAlpha;
+            logGroup.blocksRaycasts = addedLogGroup ? true : originalLogRaycasts;
+        }
         logBox = null;
+        logGroup = null;
+        addedLogGroup = false;
     }
 
     internal void Act(Action action)

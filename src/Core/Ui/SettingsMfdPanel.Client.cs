@@ -35,8 +35,8 @@ internal sealed partial class SettingsMfdPanel
         ("TERRAIN", AvIcon.Eye),
         ("FLIGHT AIDS", AvIcon.FlightPath),
         ("COMMS", AvIcon.Message2),
-        ("CONTROLLER", AvIcon.AdjustmentsHorizontal),
-        ("COCKPIT MENU", AvIcon.Target),
+        ("CONTROLLER", AvIcon.Gamepad),
+        ("COCKPIT MENU", AvIcon.Dpad),
         ("COLOUR GRADE", AvIcon.AdjustmentsHorizontal),
         ("IMMERSION", AvIcon.Pilot),
         ("COCKPIT MOTION", AvIcon.Activity),
@@ -59,6 +59,7 @@ internal sealed partial class SettingsMfdPanel
         ("OTHER MODS", AvIcon.Link),
         ("MAP GRID", AvIcon.Map2),
         ("RENDERING", AvIcon.Activity),
+        ("DLSS & UPSCALING", AvIcon.Bolt),
         ("WORLD", AvIcon.World),
     };
 

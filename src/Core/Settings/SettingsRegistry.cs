@@ -78,6 +78,16 @@ internal sealed class SettingsRegistry
         new ConfigDefinition("Command", "DisplayGlass"),
         new ConfigDefinition("Command", "DisplayScanlines"),
         new ConfigDefinition("Command", "DisplayVignette"),
+        new ConfigDefinition("Compatibility", "NoAtmoFxLink"),
+        new ConfigDefinition("Compatibility", "NoAtmoFxSky"),
+        new ConfigDefinition("Compatibility", "WeatherLink"),
+        new ConfigDefinition("Compatibility", "Rain"),
+        new ConfigDefinition("Compatibility", "KellyLink"),
+        new ConfigDefinition("Compatibility", "Overlaps"),
+        new ConfigDefinition("Compatibility", "MoveKeys"),
+        new ConfigDefinition("Compatibility", "Expansion2082Link"),
+        new ConfigDefinition("Compatibility", "ShipHaze"),
+        new ConfigDefinition("Compatibility", "ShipAaRules"),
     };
 
     private readonly List<ConfigEntryBase> hostEntries = new List<ConfigEntryBase>();

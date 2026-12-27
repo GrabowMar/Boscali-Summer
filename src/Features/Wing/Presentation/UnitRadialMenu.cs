@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using BoscaliSummer.Core.Avionics;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
@@ -50,9 +51,22 @@ namespace BoscaliSummer.Features.Wing.Presentation
 
         public void Steer(Rewired.Player pad)
         {
-            pointer = Vector2.ClampMagnitude(pointer + new Vector2(pad.GetAxis("Pan View"), -pad.GetAxis("Tilt View")) * PointerGain, 1f);
-            var stick = new Vector2(pad.GetAxis("Radial Menu Horizontal"), -pad.GetAxis("Radial Menu Vertical"));
-            Aim(stick.sqrMagnitude > DeadZone * DeadZone ? stick : pointer);
+            AvNavMath.ApplyRadialDeadzone(pad.GetAxis("Pan View"), -pad.GetAxis("Tilt View"), 0.16f, 1.35f, out float px, out float py);
+            pointer = Vector2.ClampMagnitude(pointer + new Vector2(px, py) * PointerGain, 1f);
+            AvNavMath.ApplyRadialDeadzone(pad.GetAxis("Radial Menu Horizontal"), -pad.GetAxis("Radial Menu Vertical"), DeadZone, 1.25f, out float sx, out float sy);
+            var stick = new Vector2(sx, sy);
+            if (stick.sqrMagnitude > 0.001f)
+            {
+                Aim(stick);
+                return;
+            }
+            if (AvionicsInputDriver.PollAnyHat(out bool hL, out bool hR, out bool hU, out bool hD))
+            {
+                float hx = (hR ? 1f : 0f) - (hL ? 1f : 0f);
+                float hy = (hD ? 1f : 0f) - (hU ? 1f : 0f);
+                if (hx != 0f || hy != 0f) { Aim(new Vector2(hx, hy)); return; }
+            }
+            Aim(pointer);
         }
 
         public void Aim(Vector2 at)
@@ -91,18 +105,18 @@ namespace BoscaliSummer.Features.Wing.Presentation
         {
             (labels[i], states[i], icons[i]) = items[i] switch
             {
-                UnitMenuItem.View => ("VIEW", s.Camera.StationLabel, AvIcon.Camera),
-                UnitMenuItem.Binoculars => ("BINOCULARS", s.Camera.Mode == SurfaceCameraMode.Binoculars ? "ON" : "OFF", AvIcon.Focus2),
-                UnitMenuItem.NightVision => ("NIGHT VISION", s.Camera.NightVisionActive ? "ON" : "OFF", AvIcon.Eye),
-                UnitMenuItem.Turrets => ("TURRETS", s.UnselectedStance == TurretAiStance.Engage ? "ENGAGE" : s.UnselectedStance == TurretAiStance.Hold ? "HOLD FIRE" : "DEFEND", AvIcon.Shield),
-                UnitMenuItem.NextUnit => ("NEXT UNIT", nextUnit, AvIcon.ArrowRight),
-                UnitMenuItem.Deploy => s.IsDeployed ? ("PACK UP", "DEPLOYED", AvIcon.ArrowUp) : ("DEPLOY", "PACKED", AvIcon.ArrowDown),
-                UnitMenuItem.Cargo => ("UNLOAD", s.CargoDeploying ? "UNLOADING" : "READY", AvIcon.Stack2),
-                UnitMenuItem.Radar => ("RADAR", s.RadarActive ? "ON" : "SILENT", AvIcon.RadarDish),
-                UnitMenuItem.FireMap => ("FIRE MAP", "PICK ON MAP", AvIcon.Map2),
-                UnitMenuItem.Launch => ("LAUNCH", DroneRailState.LaunchWord(UnitControlState.ControlledUnit), AvIcon.Flame),
-                UnitMenuItem.Load => ("LOAD", DroneRailState.LoadWord(UnitControlState.ControlledUnit), AvIcon.Drone),
-                _ => ("LEAVE", s.HomeAircraft == HomeAircraftStatus.Orbiting || s.HomeAircraft == HomeAircraftStatus.Hovering ? "TO AIRCRAFT" : "TO MAP", AvIcon.ArrowBackUp),
+                UnitMenuItem.View => (MfdStrings.UnitRadial.View, s.Camera.StationLabel, AvIcon.Camera),
+                UnitMenuItem.Binoculars => (MfdStrings.UnitRadial.Binoculars, s.Camera.Mode == SurfaceCameraMode.Binoculars ? MfdStrings.UnitRadial.On : MfdStrings.UnitRadial.Off, AvIcon.Focus2),
+                UnitMenuItem.NightVision => (MfdStrings.UnitRadial.NightVision, s.Camera.NightVisionActive ? MfdStrings.UnitRadial.On : MfdStrings.UnitRadial.Off, AvIcon.Eye),
+                UnitMenuItem.Turrets => (MfdStrings.UnitRadial.Turrets, s.UnselectedStance == TurretAiStance.Engage ? MfdStrings.UnitRadial.Engage : s.UnselectedStance == TurretAiStance.Hold ? MfdStrings.UnitRadial.HoldFire : MfdStrings.UnitRadial.Defend, AvIcon.Shield),
+                UnitMenuItem.NextUnit => (MfdStrings.UnitRadial.NextUnit, nextUnit, AvIcon.ArrowRight),
+                UnitMenuItem.Deploy => s.IsDeployed ? (MfdStrings.UnitRadial.PackUp, MfdStrings.UnitRadial.Deployed, AvIcon.ArrowUp) : (MfdStrings.UnitRadial.Deploy, MfdStrings.UnitRadial.Packed, AvIcon.ArrowDown),
+                UnitMenuItem.Cargo => (MfdStrings.UnitRadial.Unload, s.CargoDeploying ? MfdStrings.UnitRadial.Unloading : MfdStrings.UnitRadial.Ready, AvIcon.Stack2),
+                UnitMenuItem.Radar => (MfdStrings.UnitRadial.Radar, s.RadarActive ? MfdStrings.UnitRadial.On : MfdStrings.UnitRadial.Silent, AvIcon.RadarDish),
+                UnitMenuItem.FireMap => (MfdStrings.UnitRadial.FireMap, MfdStrings.UnitRadial.PickOnMap, AvIcon.Map2),
+                UnitMenuItem.Launch => (MfdStrings.UnitRadial.Launch, DroneRailState.LaunchWord(UnitControlState.ControlledUnit), AvIcon.Flame),
+                UnitMenuItem.Load => (MfdStrings.UnitRadial.Load, DroneRailState.LoadWord(UnitControlState.ControlledUnit), AvIcon.Drone),
+                _ => (MfdStrings.UnitRadial.Leave, s.HomeAircraft == HomeAircraftStatus.Orbiting || s.HomeAircraft == HomeAircraftStatus.Hovering ? MfdStrings.UnitRadial.ToAircraft : MfdStrings.UnitRadial.ToMap, AvIcon.ArrowBackUp),
             };
         }
 

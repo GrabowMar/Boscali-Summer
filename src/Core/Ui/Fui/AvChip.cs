@@ -63,15 +63,19 @@ public sealed class AvChip : AvPart
         {
             Color fill = AvStyleHost.Resolve(st.Background, AvTheme.SurfaceRaised);
             Color ink = AvStyleHost.Resolve(st.Color, AvTheme.Dim);
+            pill.Stroke = 1f;
             pill.SetLeftBar(2f, st.Rail.HasValue ? AvStyleHost.Resolve(st.Rail, AvTheme.RailInert) : AvTheme.RailInert);
-            pill.Paint(fill, Color.clear);
+            pill.SetTopSpecular(AvInk.Ink.WithAlpha(0.05f));
+            pill.Paint(fill, AvInk.Hairline.WithAlpha(0.50f));
             text.color = ink;
             return;
         }
         Color stateInk = AvStyleHost.Resolve(st.Color, AvInk.State(state));
         Color stateFill = st.Background.HasValue ? AvStyleHost.Resolve(st.Background, stateInk.WithAlpha(0.12f)) : stateInk.WithAlpha(0.12f);
+        pill.Stroke = 1f;
         pill.SetLeftBar(2f, st.Rail.HasValue ? AvStyleHost.Resolve(st.Rail, stateInk) : stateInk);
-        pill.Paint(stateFill, Color.clear);
+        pill.SetTopSpecular(stateInk.WithAlpha(0.14f));
+        pill.Paint(stateFill, stateInk.WithAlpha(0.35f));
         text.color = stateInk;
     }
 }

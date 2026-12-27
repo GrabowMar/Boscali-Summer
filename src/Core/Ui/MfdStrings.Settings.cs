@@ -29,12 +29,14 @@ internal static partial class MfdStrings
         public const string TabVisuals = "Visuals";
         public const string TabPerf = "Perf";
         public const string TabSaves = "Saves";
+        public const string TabCredits = "Credits";
         public const string TipTabPanels = "Colour scheme, panel effects, hover help and sound.";
         public const string TipTabMap = "Map appearance and overlays.";
         public const string TipTabHud = "Flight display, visor, controls and key bindings.";
         public const string TipTabVisuals = "Customise individual visual effects.";
         public const string TipTabPerf = "Presets, performance and maintenance.";
         public const string TipTabSaves = "Manage single-player battle saves.";
+        public const string TipTabCredits = "Creator, contributors, inspirations, third-party code and licences.";
         public const string TipThisPilot = "Personal settings are saved on this device.";
 
         // Panels & motion
@@ -50,6 +52,19 @@ internal static partial class MfdStrings
         public const string TipClearCache = "Remove cached files and unused render textures.";
         public const string TipFactoryReset = "Restore all defaults. Saves and presets are kept. Restart required.";
         public const string ConfirmClearCachePrompt = "Remove BepInEx/cache/BoscaliSummer files and unused render textures?";
+
+        // DLSS & Upscaling (UnityRHI / UnityDLSSNR by KuanMi, MIT)
+        public const string DlssAttribution = "Powered by UnityRHI / UnityDLSSNR by KuanMi (MIT) & NVIDIA NGX.";
+        public const string TipDlssMode = "NVIDIA DLSS Super Resolution & DLAA on the world camera; cockpit, MFDs and HUD stay native unjittered resolution. " + DlssAttribution;
+        public const string TipDlssModel = "Transformer K (DLSS 4 default) gives sharpest detail and least ghosting. Transformer J is an alternate DLSS 4 preset. " + DlssAttribution;
+        public const string TipDlssSharpness = "RCAS post-upscale sharpening applied cleanly after the cockpit composite. 0% disables the sharpening pass.";
+        public const string TipDlssMipBias = "Applies NVIDIA-recommended negative mipmap LOD bias on world textures so upscaled terrain and aircraft stay crisp.";
+        public const string TipDlssNr = "Optional DLSS 5 Neural Rendering pass before upscaling. Requires user-supplied NVIDIA-signed nvngx_dlssnr.dll. " + DlssAttribution;
+        public const string TipDlssNrStyle = "Neural Rendering style profile.";
+        public const string TipDlssNrIntensity = "Overall strength of Neural Rendering enhancement.";
+        public const string TipDlssNrTone = "Local tone mapping contrast strength inside Neural Rendering.";
+        public const string TipDlssNrStructure = "Fine surface structure preservation inside Neural Rendering.";
+        public const string TipDlssFg = "Optional DLSS-G Frame Generation (RTX 40+). Requires early DXGI swapchain proxy preload. " + DlssAttribution;
 
         // Saves
         public static string AutosaveEveryMinutes(int minutes) =>

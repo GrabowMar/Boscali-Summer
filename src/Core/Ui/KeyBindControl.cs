@@ -56,9 +56,23 @@ internal sealed class KeyBindControl : MonoBehaviour
         return row;
     }
 
-    public static string Name(KeyCode key) => key == KeyCode.None ? MfdStrings.Console.None
-        : key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9 ? ((int)(key - KeyCode.Alpha0)).ToString()
-        : key.ToString().ToUpperInvariant();
+    public static string Name(KeyCode key)
+    {
+        if (key == KeyCode.None) return MfdStrings.Console.None;
+        if (key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9) return ((int)(key - KeyCode.Alpha0)).ToString();
+        if (key == KeyCode.Mouse0) return MfdStrings.Chrome.KeyLmb;
+        if (key == KeyCode.Mouse1) return MfdStrings.Chrome.KeyRmb;
+        if (key == KeyCode.Mouse2) return MfdStrings.Chrome.KeyMmb;
+        if (key >= KeyCode.Mouse3 && key <= KeyCode.Mouse6) return MfdStrings.Chrome.KeyMouseN((int)(key - KeyCode.Mouse0) + 1);
+        if (key >= KeyCode.JoystickButton0 && key <= KeyCode.JoystickButton19)
+            return MfdStrings.Chrome.KeyJoyButton(0, (int)(key - KeyCode.JoystickButton0) + 1);
+        if (key >= KeyCode.Joystick1Button0 && key <= KeyCode.Joystick8Button19)
+        {
+            int offset = (int)(key - KeyCode.Joystick1Button0);
+            return MfdStrings.Chrome.KeyJoyButton(offset / 20 + 1, offset % 20 + 1);
+        }
+        return key.ToString().ToUpperInvariant();
+    }
 
     internal void SetShown(bool shown, bool showShared = false)
     {
@@ -116,7 +130,7 @@ internal sealed class KeyBindControl : MonoBehaviour
     {
         if (!listening || Time.frameCount == listenFrame || !Input.anyKeyDown) return;
         consumedFrame = Time.frameCount;
-        if (Input.GetKeyDown(KeyCode.Escape)) { Cancel(); return; }
+        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) { Cancel(); return; }
         if (Input.GetKeyDown(KeyCode.Delete)) { Offer(KeyCode.None); return; }
         keyboard ??= Keyboard();
         foreach (KeyCode key in keyboard)
@@ -177,8 +191,13 @@ internal sealed class KeyBindControl : MonoBehaviour
     {
         var keys = new System.Collections.Generic.List<KeyCode>();
         foreach (KeyCode key in (KeyCode[])Enum.GetValues(typeof(KeyCode)))
-            if ((key > KeyCode.None && key < KeyCode.Mouse0) || (key >= KeyCode.Mouse0 && key <= KeyCode.Mouse6))
+        {
+            if ((key > KeyCode.None && key < KeyCode.Mouse0) ||
+                (key >= KeyCode.Mouse0 && key <= KeyCode.Mouse6) ||
+                (key >= KeyCode.JoystickButton0 && key <= KeyCode.JoystickButton19) ||
+                (key >= KeyCode.Joystick1Button0 && key <= KeyCode.Joystick8Button19))
                 keys.Add(key);
+        }
         return keys.ToArray();
     }
 }

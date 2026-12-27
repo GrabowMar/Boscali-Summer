@@ -9,9 +9,9 @@ internal sealed class CompatibilityUnit : ExtensionUnit
     {
         var compatSettings = new CompatibilitySettings(ctx);
         CompatService service = ctx.AddSceneService<CompatService>(50);
-        service.Configure(compatSettings, ctx.ClientSettings, ctx.Logger);
+        service.Configure(compatSettings, ctx.Logger);
         ctx.Every(0.5f, service.Poll, subsystem: "compatibility", label: "CompatPoll");
-        ctx.BindState(service.Enable, () =>
+        ctx.BindState(() =>
         {
             if (service != null) service.Teardown();
             ForeignMods.ClearYields();

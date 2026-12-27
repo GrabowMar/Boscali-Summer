@@ -87,6 +87,8 @@ internal sealed class HangarTuningPage : HangarPage
 
     private sealed class Inspector : AvPart
     {
+        private const float Pad = 8f;
+        private readonly AvFrame backdrop;
         private readonly TMP_Text points, left, title, body;
         private readonly Image[] blocks = new Image[TuningCatalog.Budget];
         private int used, next;
@@ -96,6 +98,12 @@ internal sealed class HangarTuningPage : HangarPage
         public Inspector(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "Inspector");
+            backdrop = AvFrame.Add(Rect, "Backdrop", default);
+            backdrop.Radius = 0f;
+            backdrop.Stroke = 1f;
+            backdrop.Shade = 0.05f;
+            backdrop.raycastTarget = false;
+            AvLay.Fill(backdrop.rectTransform);
             points = AvText.Make(Rect, "Points", AvTextRole.Title);
             AvText.Fit(points, false);
             left = AvText.Make(Rect, "Left", AvTextRole.Label, "", TextAlignmentOptions.MidlineRight);
@@ -107,36 +115,39 @@ internal sealed class HangarTuningPage : HangarPage
             Restyle();
         }
 
-        public override float Measure(float width) => 114f;
+        public override float Measure(float width) => 124f;
 
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
             width = slot.W;
+            float inner = Mathf.Max(40f, width - 2f * Pad);
             PlaceHeader();
             PlaceBlocks();
-            AvLay.Place(title, 0f, 46f, slot.W, 22f);
-            AvLay.Place(body, 0f, 69f, slot.W, 42f);
+            AvLay.Place(title, Pad, Pad + 44f, inner, 22f);
+            AvLay.Place(body, Pad, Pad + 67f, inner, 40f);
         }
 
         private void PlaceHeader()
         {
             if (width <= 0f) return;
-            float leftW = Mathf.Min(width * 0.48f, AvText.Width(left) + 8f);
-            AvLay.Place(points, 0f, 0f, Mathf.Max(40f, width - leftW - 8f), 24f);
-            AvLay.Place(left, width - leftW, 0f, leftW, 24f);
+            float inner = Mathf.Max(40f, width - 2f * Pad);
+            float leftW = Mathf.Min(inner * 0.48f, AvText.Width(left) + 8f);
+            AvLay.Place(points, Pad, Pad, Mathf.Max(40f, inner - leftW - 8f), 22f);
+            AvLay.Place(left, Pad + inner - leftW, Pad, leftW, 22f);
         }
 
         private void PlaceBlocks()
         {
             if (width <= 0f) return;
             const float gap = 4f;
-            float pipW = AvFlowMath.ColumnWidth(width, blocks.Length, gap);
+            float inner = Mathf.Max(40f, width - 2f * Pad);
+            float pipW = AvFlowMath.ColumnWidth(inner, blocks.Length, gap);
             for (int i = 0; i < blocks.Length; i++)
             {
                 bool active = i < used || i < next;
-                float pipH = active ? 10f : 6f;
-                AvLay.Place(blocks[i].rectTransform, i * (pipW + gap), 32f - pipH * 0.5f, pipW, pipH);
+                float pipH = active ? 10f : 8f;
+                AvLay.Place(blocks[i].rectTransform, Pad + i * (pipW + gap), Pad + 32f - pipH * 0.5f, pipW, pipH);
             }
         }
 
@@ -158,6 +169,9 @@ internal sealed class HangarTuningPage : HangarPage
 
         public override void Restyle()
         {
+            backdrop.Paint(AvInk.Surface.WithAlpha(0.75f), AvInk.Hairline.WithAlpha(0.65f));
+            backdrop.SetBracket(6f, AvInk.Select.WithAlpha(0.50f));
+            backdrop.SetTopSpecular(AvInk.Ink.WithAlpha(0.08f));
             points.color = title.color = AvInk.Ink;
             body.color = AvInk.Dim;
             left.color = blocked ? AvInk.State(AvState.Caution) : AvInk.Dim;
@@ -178,12 +192,19 @@ internal sealed class HangarTuningPage : HangarPage
         private readonly TMP_Text[] names = new TMP_Text[TuningCatalog.ChannelCount], values = new TMP_Text[TuningCatalog.ChannelCount],
             changes = new TMP_Text[TuningCatalog.ChannelCount];
         private readonly int[] better = new int[TuningCatalog.ChannelCount];
+        private readonly AvFrame frame;
         private readonly Image centerRule;
         private int count;
 
         public Figures(RectTransform parent)
         {
             Rect = AvLay.Child(parent, "Figures");
+            frame = AvFrame.Add(Rect, "Back", default);
+            frame.Radius = 0f;
+            frame.Stroke = 1f;
+            frame.Recessed = true;
+            frame.raycastTarget = false;
+            AvLay.Fill(frame.rectTransform);
             centerRule = AvLay.Solid(Rect, "CenterRule", Color.clear);
             centerRule.raycastTarget = false;
             for (int i = 0; i < names.Length; i++)
@@ -197,20 +218,20 @@ internal sealed class HangarTuningPage : HangarPage
             }
         }
 
-        public override float Measure(float width) => (count + 1) / 2 * Pitch;
+        public override float Measure(float width) => (count + 1) / 2 * Pitch + 16f;
 
         public override void Place(AvSlot slot)
         {
             base.Place(slot);
-            float column = (slot.W - 32f) * .5f;
-            float keyW = Mathf.Clamp(column * 0.42f, 68f, 108f);
-            float chgW = 42f;
-            float valW = Mathf.Max(30f, column - keyW - chgW - 4f);
+            float column = (slot.W - 56f) * .5f;
+            float keyW = Mathf.Clamp(column * 0.42f, 64f, 102f);
+            float chgW = 40f;
+            float valW = Mathf.Max(28f, column - keyW - chgW - 4f);
             AvLay.Show(centerRule, count > 1);
-            if (count > 1) AvLay.Place(centerRule.rectTransform, column + 15.5f, 2f, 1f, ((count + 1) / 2) * Pitch - 4f);
+            if (count > 1) AvLay.Place(centerRule.rectTransform, 14f + column + 13.5f, 8f, 1f, ((count + 1) / 2) * Pitch);
             for (int i = 0; i < count; i++)
             {
-                float x = i % 2 * (column + 32f), y = i / 2 * Pitch;
+                float x = 14f + i % 2 * (column + 28f), y = 8f + i / 2 * Pitch;
                 AvLay.Place(names[i], x, y, keyW, Pitch);
                 AvLay.Place(values[i], x + keyW + 2f, y, valW, Pitch);
                 AvLay.Place(changes[i], x + column - chgW, y, chgW, Pitch);
@@ -256,6 +277,8 @@ internal sealed class HangarTuningPage : HangarPage
 
         public override void Restyle()
         {
+            frame.Paint(AvInk.Ground.WithAlpha(.45f), AvInk.Hairline.WithAlpha(.55f));
+            frame.SetLeftBar(2f, AvInk.Select.WithAlpha(.65f));
             centerRule.color = AvInk.Hairline.WithAlpha(0.55f);
             for (int i = 0; i < count; i++)
             {

@@ -96,6 +96,7 @@ public sealed class AvTicker : MonoBehaviour
         }
         Frame?.Invoke();
         if (generation != AvStyleHost.FuiGeneration) RestyleAll();
+        if (entries.Count == 0) return;
         float now = Time.unscaledTime;
         bool fast = now >= nextFast, slow = now >= nextSlow;
         if (!fast && !slow) return;

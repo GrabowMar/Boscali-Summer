@@ -16,8 +16,7 @@ namespace BoscaliSummer.Features.World.Runtime;
 internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
 {
     private WeatherSettings settings;
-    private bool RainVisualsEnabled => settings != null && settings.RainVisualsEnabled.Value && !ForeignMods.RainYielded;
-    private static bool SkyYielded => ForeignMods.SkyYielded;
+    private bool RainVisualsEnabled => settings != null && settings.RainVisualsEnabled.Value;
     private float nextLocalSample;
     private bool DarkNightsEnabled => settings == null || settings.DarkNightsEnabled.Value;
     private WeatherNet network;

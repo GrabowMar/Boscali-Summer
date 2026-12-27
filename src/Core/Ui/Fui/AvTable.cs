@@ -233,7 +233,7 @@ public sealed class AvTable<TRow> : AvPart
         private int itemIndex = -1;
         private TRow rowData;
         private AvState state = AvState.Inert;
-        private bool hover;
+        private bool hover, focused;
 
         public RowPart(AvTable<TRow> owner, RectTransform parent, int slot)
         {
@@ -262,6 +262,7 @@ public sealed class AvTable<TRow> : AvPart
 
             hit = AvHit.On(frame);
             hit.Hover = h => { hover = h; Restyle(); };
+            hit.FocusChanged = f => { focused = f; Restyle(); };
             hit.Click = e =>
             {
                 if (e.button != PointerEventData.InputButton.Left || itemIndex < 0) return;
@@ -314,11 +315,14 @@ public sealed class AvTable<TRow> : AvPart
         public override void Restyle()
         {
             bool selected = itemIndex >= 0 && itemIndex == owner.selectedIndex;
-            string st = selected ? "armed" : hover ? "hover" : null;
+            string st = selected ? "armed" : (hover || focused) ? "hover" : null;
             AvStyle r = AvStyleHost.FuiStyle("row", state, st);
             Color fill = AvStyleHost.Resolve(r.Background, Color.clear);
-            frame.Stroke = 0f;
-            frame.Paint(fill, Color.clear);
+            if (!selected && !hover && !focused && (itemIndex & 1) == 1)
+                fill = Color.Lerp(fill, AvInk.Ground.WithAlpha(0.28f), 0.65f);
+            Color edge = focused ? AvInk.Select : Color.clear;
+            frame.Stroke = edge.a > 0f ? 1f : 0f;
+            frame.Paint(fill, edge);
             bottomRule.color = AvInk.Hairline.WithAlpha(.34f);
             Color stateColor = AvInk.State(state);
             rail.color = selected

@@ -34,6 +34,8 @@
     <EmbeddedResource Include="src\Core\Ui\ThirdParty\UIEffect\NOTICE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIEffect.NOTICE.txt" />
     <EmbeddedResource Include="src\Core\Ui\ThirdParty\UIToolkitExtensions\LICENSE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIToolkitExtensions.LICENSE.txt" />
     <EmbeddedResource Include="src\Core\Ui\ThirdParty\UIToolkitExtensions\NOTICE.txt" LogicalName="BoscaliSummer.AvionicsUi.ThirdParty.UIToolkitExtensions.NOTICE.txt" />
+    <EmbeddedResource Include="src\Core\Effects\Dlss\ThirdParty\UnityDLSSNR\LICENSE.txt" LogicalName="BoscaliSummer.Dlss.ThirdParty.UnityDLSSNR.LICENSE.txt" />
+    <EmbeddedResource Include="src\Core\Effects\Dlss\ThirdParty\UnityDLSSNR\NOTICE.txt" LogicalName="BoscaliSummer.Dlss.ThirdParty.UnityDLSSNR.NOTICE.txt" />
   </ItemGroup>
 
   <PropertyGroup>
