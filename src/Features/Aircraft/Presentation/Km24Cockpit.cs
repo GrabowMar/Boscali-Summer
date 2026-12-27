@@ -40,9 +40,8 @@ internal static class Km24Cockpit
         int inside = cockpit.tacScreenRender.gameObject.layer;
         Material page = cockpit.tacScreenRender.sharedMaterial;
         MeshRenderer map = LivePane(nodes["Tacscreen"], Vector2.zero, new Vector2(.330f, .160f), MainPage, page, inside, root, tub);
-        // The painted horizon never moves: two live pages cover it.
-        LivePane(nodes["SysDisplay_Flight"], new Vector2(-.045f, 0f), new Vector2(.090f, .160f), LeftPage, page, inside, root, tub);
-        LivePane(nodes["SysDisplay_Flight"], new Vector2(.045f, 0f), new Vector2(.090f, .160f), RightPage, page, inside, root, tub);
+        LivePane(nodes["SysDisplay_Flight"], new Vector2(-.05f, 0f), new Vector2(.100f, .155f), LeftPage, page, inside, root, tub);
+        LivePane(nodes["SysDisplay_Flight"], new Vector2(.05f, 0f), new Vector2(.100f, .155f), RightPage, page, inside, root, tub);
         cockpit.tacScreenRender = map;
         aircraft.GetComponentInChildren<TargetCam>(true).targetScreenRenderer = map;
         nodes["SysDisplay_Systems"].gameObject.AddComponent<Km24MachinePage>().Bind(aircraft, systems,
@@ -172,7 +171,8 @@ internal static class Km24Cockpit
     }
 }
 
-/// <summary>The figures on the pilot's machine page. The form is painted on the model; this writes into it four times a second.</summary>
+/// <summary>The pilot's machine page on the right display, written four times a second.</summary>
+// shortcut: plain text; replace it with the shared display kit of all cockpits once that exists (screen list: PARTS.md of the design).
 internal sealed class Km24MachinePage : MonoBehaviour
 {
     private static readonly Color Ink = new Color(.78f, .90f, .84f), Good = new Color(.36f, .85f, .50f), Look = new Color(.96f, .68f, .22f);
@@ -187,11 +187,23 @@ internal sealed class Km24MachinePage : MonoBehaviour
     {
         aircraft = owner;
         systems = source;
-        // Millimetres on a page of 150 by 118, from its middle: the painted form has a line every 14 mm and three boxes below.
-        rows = new TextMeshPro[5];
-        for (int i = 0; i < rows.Length; i++) rows[i] = Text(glass, "Row" + i, 30f, 59f - (78f + i * 56f + 18f) * .25f, 60f, 10f, TextAlignmentOptions.Right);
-        boxes = new TextMeshPro[3];
-        for (int i = 0; i < boxes.Length; i++) boxes[i] = Text(glass, "Box" + i, -75f + (110f + i * 190f) * .25f, 59f - 429f * .25f, 44f, 10f, TextAlignmentOptions.Center);
+        // Millimetres on a page of 200 by 155, from its middle.
+        string[] names = { "ROTOR %", "TORQUE %", "ENGINE 1 %", "ENGINE 2 %", "FUEL KG" };
+        rows = new TextMeshPro[names.Length];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            float y = 60f - i * 19f;
+            Text(glass, "Name" + i, -36f, y, 116f, 14f, TextAlignmentOptions.Left).text = names[i];
+            rows[i] = Text(glass, "Row" + i, 58f, y, 66f, 14f, TextAlignmentOptions.Right);
+        }
+        string[] below = { "DOORS", "GEAR", "SQUAD" };
+        boxes = new TextMeshPro[below.Length];
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            float x = (i - 1) * 64f;
+            Text(glass, "Head" + i, x, -42f, 60f, 12f, TextAlignmentOptions.Center).text = below[i];
+            boxes[i] = Text(glass, "Box" + i, x, -58f, 60f, 14f, TextAlignmentOptions.Center);
+        }
     }
 
     private static TextMeshPro Text(Transform glass, string name, float x, float y, float width, float height, TextAlignmentOptions align)
@@ -204,7 +216,7 @@ internal sealed class Km24MachinePage : MonoBehaviour
         text.rectTransform.sizeDelta = new Vector2(width, height);
         TMP_FontAsset face = AvType.Face(AvFace.MonoStrong);
         if (face != null) text.font = face;
-        text.fontSize = 9f;
+        text.fontSize = 12f;
         text.enableAutoSizing = false;
         text.color = Ink;
         text.isOrthographic = true;

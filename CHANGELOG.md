@@ -26,7 +26,7 @@
 
 ### New aircraft
 
-- **KM-24 Kaiman** — a heavy assault helicopter in the colours of three militias, for players only for now. The gunner sits low in the nose behind a four-barrel 12.7 mm gun, the pilot above and behind, and eight soldiers ride in the bay and jump from split doors on both sides. Four pylons and four wingtip rails take rockets, missiles and tanks; the stub wings carry a quarter of the weight at speed. The tail rotor holds the nose straight: shoot it off and she spins.
+- **KM-24 Kaiman** — a heavy assault helicopter in BDF and PALA colours, for players only for now. The gunner sits low in the nose behind a four-barrel 12.7 mm gun, the pilot above and behind, and eight soldiers ride in the bay and jump from split doors on both sides. Four pylons and four wingtip rails take rockets, missiles and tanks; the stub wings carry a quarter of the weight at speed. The tail rotor holds the nose straight: shoot it off and she spins.
 
 ## 0.3.0.1 — Nuclear Option 0.35 third test pre-release
 

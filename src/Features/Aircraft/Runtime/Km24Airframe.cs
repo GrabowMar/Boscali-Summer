@@ -100,7 +100,7 @@ internal static class Km24Template
         d.description =
             "An armoured helicopter that brings its own infantry. The gunner sits low in the nose behind a four-barrel 12.7 mm gun, the pilot " +
             "above and behind, and eight soldiers ride in the bay between the engines and the wheels. Stub wings carry rockets, missiles and, " +
-            "at speed, a quarter of the weight. Flown by the hill, coast and forest militias alike: heavy, loud and hard to kill.";
+            "at speed, a quarter of the weight. Heavy, loud and hard to kill.";
         d.radarSize = Km24Domain.RadarSize;
         d.value = Km24Domain.ValueCredits;
         d.armorTier = Km24Domain.ArmorTier;

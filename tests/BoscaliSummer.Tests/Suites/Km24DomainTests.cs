@@ -112,10 +112,11 @@ internal static class Km24DomainTests
             TestRunner.AssertEqual(0f, Km24Domain.NeedleDeg(0f, -30f, 30f), "level flight stands upright on the climb dial");
             TestRunner.Assert(Km24Domain.EngineDoorsOpen(false, 0f, 0f, 0f) && !Km24Domain.EngineDoorsOpen(true, 0f, 0f, 0f)
                 && !Km24Domain.EngineDoorsOpen(false, .5f, 0f, 0f) && !Km24Domain.EngineDoorsOpen(false, 0f, 0f, 30f), "engine doors open only parked and dead");
-            TestRunner.AssertEqual(0, Km24Domain.LiveryIndex(null, null), "nobody: hill sand");
-            TestRunner.AssertEqual(2, Km24Domain.LiveryIndex("Primeva", null), "PALA: Ash Choir");
-            TestRunner.AssertEqual(1, Km24Domain.LiveryIndex("Boscali Defense Force", null), "BDF: coastal");
-            TestRunner.AssertEqual(1, Km24Domain.LiveryIndex("Primeva", "Suhul Coastal"), "a pick wins over the faction");
+            TestRunner.AssertEqual(2, Km24Domain.LiveryNames.Length, "two skins, no more");
+            TestRunner.AssertEqual(0, Km24Domain.LiveryIndex(null, null), "nobody: BDF");
+            TestRunner.AssertEqual(1, Km24Domain.LiveryIndex("Primeva", null), "PALA by faction");
+            TestRunner.AssertEqual(0, Km24Domain.LiveryIndex("Boscali Defense Force", "Tassaran Hill"), "a name from an older version: the faction decides");
+            TestRunner.AssertEqual(1, Km24Domain.LiveryIndex("Boscali Defense Force", "PALA"), "a pick wins over the faction");
         });
     }
 }

@@ -239,16 +239,16 @@ internal static class Km24Domain
 
     // ---- liveries ----
 
-    // The three militias that fly it; the order is that of the paint sheets.
-    public static readonly string[] LiveryNames = { "Tassaran Hill", "Suhul Coastal", "Ash Choir" };
+    // The mod's two skins, in the order of the paint sheets.
+    public static readonly string[] LiveryNames = { "BDF", "PALA" };
 
-    /// <summary>The livery picked by name; without one BDF flies the coastal paint, PALA the Ash Choir's and everybody else the hill sand.</summary>
+    /// <summary>The livery picked by name; without a known one the faction decides, and anything else is BDF.</summary>
     public static int LiveryIndex(string faction, string livery)
     {
         int i = livery == null ? -1 : Array.IndexOf(LiveryNames, livery);
-        if (i >= 0 || string.IsNullOrEmpty(faction)) return Math.Max(i, 0);
-        bool Is(string word) => faction.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0;
-        return Is("PALA") || Is("Primeva") ? 2 : Is("BDF") || Is("Boscali") ? 1 : 0;
+        if (i >= 0) return i;
+        return faction != null && (faction.IndexOf("PALA", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                   faction.IndexOf("Primeva", StringComparison.OrdinalIgnoreCase) >= 0) ? 1 : 0;
     }
 
     public static bool IsHangarHostKey(string jsonKey) => string.Equals(jsonKey, HangarHostKey, StringComparison.Ordinal);

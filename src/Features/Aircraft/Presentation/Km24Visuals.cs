@@ -13,7 +13,7 @@ internal static class Km24Visuals
 {
     private const string SkinName = "KM24_Skin";
     private const int MaxBundleBytes = 256 * 1024 * 1024;
-    private static readonly string[] SkinMaterials = { SkinName, SkinName + "_Suhul", SkinName + "_AshChoir" }; // in the order of Km24Domain.LiveryNames
+    private static readonly string[] SkinMaterials = { SkinName, SkinName + "_PALA" }; // in the order of Km24Domain.LiveryNames
 
     private static bool loaded;
     private static GameObject model;
@@ -107,7 +107,7 @@ internal static class Km24Visuals
             }
         }
 
-        // The bundle lists its materials, not their textures: the paint comes off the three skins the author tool made.
+        // The bundle lists its materials, not their textures: the paint comes off the two skins the author tool made.
         Material art = materials[SkinName];
         paintSheets = Array.ConvertAll(SkinMaterials, name => (Texture2D)materials[name].GetTexture(ShaderIds.BaseMap));
         Texture2D scars = AirframeInternals.Map(Km24Domain.InternalsBundleName, "Damage");
@@ -134,9 +134,8 @@ internal static class Km24Visuals
         // The hangar needs a stock livery behind each name; the swapper paints over what it loads.
         parameters.liveries = FactionCatalog.BuildLiveries(
             parameters,
-            (Km24Domain.LiveryNames[0], null),
-            (Km24Domain.LiveryNames[1], FactionCatalog.Bdf),
-            (Km24Domain.LiveryNames[2], FactionCatalog.Pala));
+            (Km24Domain.LiveryNames[0], FactionCatalog.Bdf),
+            (Km24Domain.LiveryNames[1], FactionCatalog.Pala));
     }
 
     internal static Texture2D SheetAt(int index) =>
