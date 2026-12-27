@@ -41,7 +41,8 @@ internal sealed class Fs76Flight : MonoBehaviour
     /// <summary>0 flat, 1 raised.</summary>
     internal float Fins { get; private set; } = 1f;
     internal float Door => door != null ? door.openAmount : 0f;
-    internal float RadarSize => Fs76Domain.RadarSize(Fins, Door, drives[(int)Fs76Domain.Drive.Reflectors] > .5f);
+    internal bool Reflectors => drives[(int)Fs76Domain.Drive.Reflectors] > .5f;
+    internal float RadarSize => Fs76Domain.RadarSize(Fins, Door, Reflectors);
     internal bool GearDown => aircraft.gearState != LandingGear.GearState.LockedRetracted;
 
     // ---- template time ----
