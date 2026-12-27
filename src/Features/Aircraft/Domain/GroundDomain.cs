@@ -154,7 +154,7 @@ internal static class GroundSpecs
         LengthM = 5.4f, WidthM = 2.02f, HeightM = 2.66f, MassKg = 3550f, Value = 0.85f, ArmorTier = 1f,
         RoadKph = 115f, OffroadKph = 78f, Acceleration = 1.65f, RideHeightM = 0.9f,
         Cockpit = GroundCockpits.Tk79Cab, Gun = GroundGuns.Tk79Hmg,
-        GunStops = new[] { new GroundGunSector(0f, 42f, -5f) }, // the cab
+        GunStops = new[] { new GroundGunSector(0f, 42f, -3.9f) }, // the cab
         ArtPrefix = "BoscaliSummer.Ground.Tk79", Model = "BoscaliSummer.Ground.Tk79.model", PrefabHash = 0x42534741, // 'BSGA'
     };
 

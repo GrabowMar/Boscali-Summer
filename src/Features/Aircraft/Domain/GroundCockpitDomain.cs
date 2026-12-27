@@ -5,8 +5,8 @@ using BoscaliSummer.Core.State;
 namespace BoscaliSummer.Features.Airframes.Domain;
 
 // Which interior a ground vehicle shows under unit control and where its crew member's eyes are (nomodkit
-// mods/boscalisummer/vehicles/COCKPITS.md). One shared model per class, on our own vehicles and on the game's; trucks and
-// cars have a cab of their own.
+// mods/boscalisummer/vehicles/COCKPITS.md). One shared model per class, on our own vehicles and on the game's. The light cars
+// are such a class; each of the game's two truck families has its cab, and so has every truck of ours.
 internal sealed class GroundCockpit
 {
     public readonly string Art;           // its one map is Art + ".body_b": the light is painted in (GroundArt.Room)

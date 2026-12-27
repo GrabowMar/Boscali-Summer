@@ -114,7 +114,7 @@ internal static class GroundDomainTests
                 TestRunner.Assert(cockpit.Scale < 0.5f, key + "'s interior fits into any hull");
             }
 
-            // Trucks and cars have their own, as large as the cab it is.
+            // A family of trucks, the light cars and each of our own trucks have their own; a truck's is as large as the cab it is.
             var cabs = new HashSet<string>(StringComparer.Ordinal);
             foreach (string key in new[] { "HLT-R", "Truck2-R", "BS_LDC8Roj", "BS_DLV2Sokolnik", "BS_TK79Sirocco", "BS_KR375Barge", "LCV45" })
             {
@@ -172,7 +172,7 @@ internal static class GroundDomainTests
             TestRunner.AssertNear(0f, GroundGunSector.Limit(42f, 0f, cab), 1e-3f, "there is no tower in their way on the right");
             GroundGunSector[] pickup = GroundSpecs.Tk79.GunStops;
             for (float traverse = -42f; traverse <= 42f; traverse += 2f)
-                TestRunner.AssertNear(-5f, GroundGunSector.Limit(traverse, -10f, pickup), 1e-3f, $"the machine gun stays above the pickup's cab at {traverse} deg");
+                TestRunner.AssertNear(-3.9f, GroundGunSector.Limit(traverse, -10f, pickup), 1e-3f, $"the machine gun stays above the pickup's cab at {traverse} deg");
             TestRunner.AssertNear(-10f, GroundGunSector.Limit(180f, -10f, pickup), 1e-3f, "and points down over its tail");
             foreach (GroundSpec spec in GroundSpecs.All)
             {
