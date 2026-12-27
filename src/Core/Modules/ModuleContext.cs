@@ -28,6 +28,10 @@ internal sealed class ModuleContext
     public NetHub Net { get; }
     public CoreLoop Loop => coreLoop;
     public GameObject RuntimeRoot => runtimeRoot;
+    public int InstalledUnits { get; private set; }
+    public int BoundPorts { get; private set; }
+
+    internal void RecordUnitInstalled() => InstalledUnits++;
 
     internal ModuleContext(
         string moduleId,
@@ -158,6 +162,27 @@ internal sealed class ModuleContext
     }
 
     public void BindState(Action unbind) => OnTeardown(unbind);
+
+    public TPort BindPort<TPort>(StateSlot<TPort> slot, TPort provider) where TPort : class
+    {
+        if (slot == null) throw new ArgumentNullException(nameof(slot));
+        if (provider == null) throw new ArgumentNullException(nameof(provider));
+        if (slot.Available && !ReferenceEquals(slot.Current, provider))
+            ModLog.WarnOnce("BindPort." + slot.Name,
+                $"Port '{slot.Name}' rebound from '{slot.ProviderName}' to '{ModuleId}' ({provider.GetType().Name}).");
+        Action unbind = slot.Bind(provider, ModuleId);
+        try
+        {
+            OnTeardown(unbind);
+            BoundPorts++;
+        }
+        catch
+        {
+            unbind();
+            throw;
+        }
+        return provider;
+    }
 
     public void BindPeerAuth(Action<INetworkPlayer> handler, bool waitForSceneReady = true)
     {
@@ -361,5 +386,7 @@ internal sealed class ModuleContext
             catch (Exception error) { Logger.LogWarning("Module component destruction failed: " + error); }
         }
         components.Clear();
+        BoundPorts = 0;
+        InstalledUnits = 0;
     }
 }

@@ -1,29 +1,162 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using UnityEngine;
 
 namespace BoscaliSummer.Core.Modules;
 
 /// <summary>
 /// Declarative extension base over <see cref="FeatureModule"/>, dropping manual <see cref="ModuleMetadata"/> ceremony
-/// and adding an idempotent <see cref="ConfigureSettings"/> hook before availability checks and installation.
+/// and adding an idempotent <see cref="ConfigureSettings"/> hook plus optional <see cref="ExtensionUnit"/> composition.
 /// </summary>
 internal abstract class BoscaliExtension : FeatureModule
 {
     private bool settingsConfigured;
+    private ExtensionUnit[] cachedUnits;
+    private SettingsRegistry lastSettings;
+    private Type[] activePatchTypes;
 
     protected virtual void ConfigureSettings(SettingsRegistry settings) { }
 
     protected virtual bool IsEnabled(SettingsRegistry settings) => true;
 
+    protected virtual ExtensionUnit[] CreateUnits() => Array.Empty<ExtensionUnit>();
+
+    protected virtual Type[] OwnPatchTypes => Array.Empty<Type>();
+
+    internal IReadOnlyList<ExtensionUnit> GetUnits()
+    {
+        if (cachedUnits != null) return cachedUnits;
+        ExtensionUnit[] created = CreateUnits();
+        cachedUnits = created ?? Array.Empty<ExtensionUnit>();
+        return cachedUnits;
+    }
+
     internal void EnsureSettings(SettingsRegistry settings)
     {
+        if (settings != null) lastSettings = settings;
         if (settingsConfigured || settings == null) return;
         settingsConfigured = true;
         ConfigureSettings(settings);
+
+        IReadOnlyList<ExtensionUnit> units = GetUnits();
+        for (int i = 0; i < units.Count; i++)
+            units[i]?.EnsureSettings(settings);
     }
 
     public override bool IsAvailable(SettingsRegistry settings)
     {
         EnsureSettings(settings);
         return IsEnabled(settings);
+    }
+
+    public override Type[] PatchTypes
+    {
+        get
+        {
+            IReadOnlyList<ExtensionUnit> units = GetUnits();
+            if (units.Count == 0) return OwnPatchTypes ?? Array.Empty<Type>();
+            return activePatchTypes ?? CollectPatchTypes(lastSettings);
+        }
+    }
+
+    public override void Install(ModuleContext ctx) => InstallUnits(ctx);
+
+    protected void InstallUnits(ModuleContext ctx)
+    {
+        if (ctx == null) throw new ArgumentNullException(nameof(ctx));
+        SettingsRegistry registry = ctx.Registry;
+        if (registry != null) lastSettings = registry;
+
+        IReadOnlyList<ExtensionUnit> units = GetUnits();
+        if (units.Count == 0)
+        {
+            activePatchTypes = null;
+            return;
+        }
+
+        var seen = new HashSet<Type>();
+        var patchList = new List<Type>();
+        var activeFlags = new bool[units.Count];
+
+        AppendPatchTypes(OwnPatchTypes, Id, null, seen, patchList);
+        for (int i = 0; i < units.Count; i++)
+        {
+            ExtensionUnit unit = units[i];
+            if (unit == null) continue;
+            bool active = registry != null
+                ? unit.IsActive(registry)
+                : !(unit.ClientOnly && Application.isBatchMode);
+            activeFlags[i] = active;
+            if (!active) continue;
+            AppendPatchTypes(unit.PatchTypes, Id, unit.UnitId, seen, patchList);
+        }
+        activePatchTypes = patchList.Count == 0 ? Array.Empty<Type>() : patchList.ToArray();
+
+        var clock = new Stopwatch();
+        for (int i = 0; i < units.Count; i++)
+        {
+            ExtensionUnit unit = units[i];
+            if (unit == null) continue;
+            string unitId = string.IsNullOrEmpty(unit.UnitId) ? unit.GetType().Name : unit.UnitId;
+            if (!activeFlags[i])
+            {
+                ExtensionDiagnostics.RecordUnit(Id, unitId, UnitHealthStatus.Disabled, 0L, 0);
+                continue;
+            }
+
+            int patchCount = unit.PatchTypes?.Length ?? 0;
+            clock.Restart();
+            try
+            {
+                unit.Install(ctx);
+                clock.Stop();
+                ctx.RecordUnitInstalled();
+                ExtensionDiagnostics.RecordUnit(Id, unitId, UnitHealthStatus.Loaded, clock.ElapsedMilliseconds, patchCount);
+            }
+            catch
+            {
+                clock.Stop();
+                ExtensionDiagnostics.RecordUnit(Id, unitId, UnitHealthStatus.Failed, clock.ElapsedMilliseconds, patchCount);
+                throw;
+            }
+        }
+    }
+
+    private Type[] CollectPatchTypes(SettingsRegistry settings)
+    {
+        IReadOnlyList<ExtensionUnit> units = GetUnits();
+        if (units.Count == 0) return OwnPatchTypes ?? Array.Empty<Type>();
+
+        var seen = new HashSet<Type>();
+        var result = new List<Type>();
+        AppendPatchTypes(OwnPatchTypes, Id, null, seen, result);
+        for (int i = 0; i < units.Count; i++)
+        {
+            ExtensionUnit unit = units[i];
+            if (unit == null) continue;
+            if (unit.ClientOnly && Application.isBatchMode) continue;
+            if (settings != null && !unit.IsActive(settings)) continue;
+            AppendPatchTypes(unit.PatchTypes, Id, unit.UnitId, seen, result);
+        }
+        return result.Count == 0 ? Array.Empty<Type>() : result.ToArray();
+    }
+
+    private static void AppendPatchTypes(
+        Type[] patchTypes, string extensionId, string unitId, HashSet<Type> seen, List<Type> result)
+    {
+        if (patchTypes == null || patchTypes.Length == 0) return;
+        string owner = unitId == null ? extensionId : extensionId + "/" + unitId;
+        for (int i = 0; i < patchTypes.Length; i++)
+        {
+            Type patchType = patchTypes[i];
+            if (patchType == null)
+                throw new InvalidOperationException(
+                    "Extension '" + owner + "' contains a null patch type.");
+            if (!seen.Add(patchType))
+                throw new InvalidOperationException(
+                    "Extension '" + extensionId + "' registers duplicate patch type: " + patchType.FullName);
+            result.Add(patchType);
+        }
     }
 }

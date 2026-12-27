@@ -76,6 +76,17 @@ internal static class ArchitectureGuardTests
         public string SourcePath;
     }
 
+    private sealed class ExtensionUnitInfo
+    {
+        public string ClassName;
+        public string RelativePath;
+        public string FullPath;
+        public string ModuleOwner;
+        public string FeatureName;
+        public bool IsCore;
+        public string FileNamespace;
+    }
+
     public static void Run()
     {
         TestRunner.BeginSuite("7. Architecture & Code-Health Guards (src/**/*.cs)");
@@ -193,7 +204,47 @@ internal static class ArchitectureGuardTests
             TestRunner.Assert(patchClasses.Count >= 300,
                 $"expected >= 300 [HarmonyPatch] classes, parsed {patchClasses.Count}");
 
-            List<RegistrationEntry> registrations = CollectModulePatchRegistrations(srcRoot, allCsFiles);
+            List<ExtensionUnitInfo> extensionUnits = DiscoverExtensionUnits(srcRoot, allCsFiles);
+            TestRunner.Assert(extensionUnits.Count >= 13,
+                $"expected >= 13 concrete ExtensionUnit subclasses across src, discovered {extensionUnits.Count}");
+
+            var orphanedUnits = new List<string>();
+            foreach (ExtensionUnitInfo unit in extensionUnits)
+            {
+                bool instantiated = false;
+                var ctorRegex = new Regex(@"\bnew\s+" + Regex.Escape(unit.ClassName) + @"\s*\(");
+                if (!unit.IsCore && !string.IsNullOrEmpty(unit.FeatureName))
+                {
+                    string moduleFile = Path.Combine(srcRoot, "Features", unit.FeatureName, unit.FeatureName + "Module.cs");
+                    if (File.Exists(moduleFile) && ctorRegex.IsMatch(Clean(moduleFile)))
+                        instantiated = true;
+                }
+                else
+                {
+                    foreach (string file in allCsFiles)
+                    {
+                        string rel = Rel(srcRoot, file);
+                        if (!rel.StartsWith("Core/", StringComparison.Ordinal) ||
+                            string.Equals(rel, unit.RelativePath, StringComparison.Ordinal))
+                            continue;
+                        if (!(rel.EndsWith("Module.cs", StringComparison.Ordinal) ||
+                              string.Equals(rel, "Core/Effects/CoreEffectsModules.cs", StringComparison.Ordinal) ||
+                              string.Equals(rel, "Core/BoscaliMod.cs", StringComparison.Ordinal)))
+                            continue;
+                        if (ctorRegex.IsMatch(Clean(file)))
+                        {
+                            instantiated = true;
+                            break;
+                        }
+                    }
+                }
+                if (!instantiated)
+                    orphanedUnits.Add($"{unit.ClassName} ({unit.RelativePath})");
+            }
+            TestRunner.AssertEqual(0, orphanedUnits.Count,
+                $"Orphaned ExtensionUnit subclass(es) never instantiated in owning module:\n  {string.Join("\n  ", orphanedUnits)}");
+
+            List<RegistrationEntry> registrations = CollectModulePatchRegistrations(srcRoot, allCsFiles, extensionUnits);
             TestRunner.Assert(registrations.Count >= 300,
                 $"expected >= 300 PatchTypes registrations, parsed {registrations.Count}");
 
@@ -921,6 +972,7 @@ internal static class ArchitectureGuardTests
             // Relative markdown link integrity across all tracked agent docs
             var linkFiles = expectedDocs
                 .Where(p => p.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileName(p), "llms.txt", StringComparison.Ordinal))
+                .Concat(new[] { Path.Combine(repoRoot, "GLOSSARY.md") })
                 .Concat(skillFiles)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
@@ -945,6 +997,120 @@ internal static class ArchitectureGuardTests
 
             TestRunner.AssertEqual(0, docViolations.Count,
                 $"Doc / skill / link violation(s):\n  {string.Join("\n  ", docViolations)}");
+        });
+
+        TestRunner.Run("Invariant 17: Core/Extension depth, declarative shell limits, ExtensionUnit placement, narrow Bind seams, and GLOSSARY.md", () =>
+        {
+            string repoRoot = TestRepo.Root;
+            var violations = new List<string>();
+
+            // Declarative extension shell size limits
+            string[] shellPaths =
+            {
+                Path.Combine(srcRoot, "Features", "Aircraft", "AircraftModule.cs"),
+                Path.Combine(srcRoot, "Features", "Theater", "TheaterModule.cs"),
+            };
+            foreach (string sp in shellPaths)
+            {
+                if (!File.Exists(sp))
+                {
+                    violations.Add($"missing extension shell: {Rel(srcRoot, sp)}");
+                    continue;
+                }
+                int loc = File.ReadAllLines(sp).Length;
+                if (loc > 140)
+                    violations.Add($"{Rel(srcRoot, sp)} has {loc} LOC (must be <= 140)");
+            }
+
+            // GameRefs.cs hub and partial size limits + ValidateStartup()
+            string gameDir = Path.Combine(srcRoot, "Core", "Game");
+            string gameRefsPath = Path.Combine(gameDir, "GameRefs.cs");
+            if (!File.Exists(gameRefsPath))
+            {
+                violations.Add("missing Core/Game/GameRefs.cs");
+            }
+            else
+            {
+                int mainLoc = File.ReadAllLines(gameRefsPath).Length;
+                if (mainLoc > 900)
+                    violations.Add($"Core/Game/GameRefs.cs has {mainLoc} LOC (must be <= 900)");
+                if (!Regex.IsMatch(Clean(gameRefsPath), @"\bvoid\s+ValidateStartup\s*\(\s*\)"))
+                    violations.Add("Core/Game/GameRefs.cs must declare ValidateStartup()");
+            }
+            foreach (string partialPath in Directory.GetFiles(gameDir, "GameRefs.*.cs", SearchOption.TopDirectoryOnly).OrderBy(p => p, StringComparer.Ordinal))
+            {
+                int partialLoc = File.ReadAllLines(partialPath).Length;
+                if (partialLoc > 700)
+                    violations.Add($"{Rel(srcRoot, partialPath)} has {partialLoc} LOC (must be <= 700)");
+            }
+
+            // ExtensionUnit placement and canonical namespace
+            List<ExtensionUnitInfo> extensionUnits = DiscoverExtensionUnits(srcRoot, allCsFiles);
+            TestRunner.Assert(extensionUnits.Count >= 13,
+                $"expected >= 13 concrete ExtensionUnit subclasses, discovered {extensionUnits.Count}");
+            foreach (ExtensionUnitInfo unit in extensionUnits)
+            {
+                string[] parts = unit.RelativePath.Split('/');
+                if (unit.IsCore)
+                {
+                    bool validLocation = parts.Length == 3 &&
+                        string.Equals(parts[0], "Core", StringComparison.Ordinal) &&
+                        string.Equals(parts[1], "Modules", StringComparison.Ordinal);
+                    if (!validLocation)
+                        violations.Add($"{unit.RelativePath}: Core ExtensionUnit '{unit.ClassName}' must reside directly in src/Core/Modules/");
+                    if (!string.Equals(unit.FileNamespace, "BoscaliSummer.Core.Modules", StringComparison.Ordinal))
+                        violations.Add($"{unit.RelativePath}: Core ExtensionUnit '{unit.ClassName}' namespace '{unit.FileNamespace}' must be 'BoscaliSummer.Core.Modules'");
+                }
+                else
+                {
+                    bool validLocation = parts.Length == 4 &&
+                        string.Equals(parts[0], "Features", StringComparison.Ordinal) &&
+                        string.Equals(parts[2], "Runtime", StringComparison.Ordinal);
+                    if (!validLocation)
+                        violations.Add($"{unit.RelativePath}: feature ExtensionUnit '{unit.ClassName}' must reside directly in src/Features/<Mod>/Runtime/");
+                    string seg = string.Equals(unit.FeatureName, "Aircraft", StringComparison.Ordinal) ? "Airframes" : unit.FeatureName;
+                    string expectedNs = $"BoscaliSummer.Features.{seg}.Runtime";
+                    if (!string.Equals(unit.FileNamespace, expectedNs, StringComparison.Ordinal))
+                        violations.Add($"{unit.RelativePath}: feature ExtensionUnit '{unit.ClassName}' namespace '{unit.FileNamespace}' must be '{expectedNs}'");
+                }
+            }
+
+            // Zero wide positional delegate-bag Bind(...) methods (> 6 Func/Action parameters)
+            string[] seamFiles =
+            {
+                Path.Combine(srcRoot, "Core", "State", "AircraftCapabilityState.cs"),
+                Path.Combine(srcRoot, "Core", "State", "TheaterState.cs"),
+            };
+            foreach (string sf in seamFiles)
+            {
+                if (!File.Exists(sf))
+                {
+                    violations.Add($"missing state seam file: {Rel(srcRoot, sf)}");
+                    continue;
+                }
+                violations.AddRange(FindWideDelegateBagBindMethods(Clean(sf), Rel(srcRoot, sf), maxDelegates: 6));
+            }
+
+            // GLOSSARY.md exists at repo root and is linked from AGENTS.md and llms.txt
+            string glossaryPath = Path.Combine(repoRoot, "GLOSSARY.md");
+            if (!File.Exists(glossaryPath))
+                violations.Add("missing GLOSSARY.md at repo root");
+            var glossaryLinkRegex = new Regex(@"\]\((?:\./)?GLOSSARY\.md(?:#[^)]*)?\)", RegexOptions.Compiled);
+            foreach (string indexDoc in new[] { "AGENTS.md", "llms.txt" })
+            {
+                string indexPath = Path.Combine(repoRoot, indexDoc);
+                if (!File.Exists(indexPath))
+                {
+                    violations.Add($"missing {indexDoc} at repo root");
+                    continue;
+                }
+                string indexText = Regex.Replace(File.ReadAllText(indexPath), @"```[\s\S]*?```", string.Empty);
+                if (!glossaryLinkRegex.IsMatch(indexText))
+                    violations.Add($"{indexDoc} must link to GLOSSARY.md");
+            }
+
+            TestRunner.AssertEqual(0, violations.Count,
+                $"Invariant 17 violation(s):\n  {string.Join("\n  ", violations)}");
         });
 
         TestRunner.EndSuite();
@@ -1499,7 +1665,118 @@ internal static class ArchitectureGuardTests
         return list;
     }
 
-    private static List<RegistrationEntry> CollectModulePatchRegistrations(string srcRoot, string[] allCsFiles)
+    private static readonly Regex ExtensionUnitDeclRegex = new(
+        @"\b((?:(?:internal|public|private|protected|sealed|abstract|partial)\s+)*)class\s+([A-Za-z0-9_]+)\s*:\s*(?:[A-Za-z0-9_.]+\.)?ExtensionUnit\b",
+        RegexOptions.Compiled);
+
+    private static readonly Regex BindMethodDeclRegex = new(
+        @"\b(?:public|internal|private|protected)\s+static\s+[A-Za-z0-9_<>.]+\s+(Bind[A-Za-z0-9_]*)\s*\(",
+        RegexOptions.Compiled);
+
+    private static readonly Regex DelegateParamTypeRegex = new(
+        @"\b(?:System\.)?(?:Func|Action)(?:\s*<|\s+[A-Za-z_])",
+        RegexOptions.Compiled);
+
+    private static List<ExtensionUnitInfo> DiscoverExtensionUnits(string srcRoot, string[] allCsFiles)
+    {
+        var units = new List<ExtensionUnitInfo>();
+        foreach (string file in allCsFiles)
+        {
+            string rel = Rel(srcRoot, file);
+            if (string.Equals(rel, "Core/Modules/ExtensionUnit.cs", StringComparison.Ordinal))
+                continue;
+
+            string clean = Clean(file);
+            if (clean.IndexOf("ExtensionUnit", StringComparison.Ordinal) < 0)
+                continue;
+
+            string fileNs = ExtractPrimaryNamespace(clean);
+            foreach (Match m in ExtensionUnitDeclRegex.Matches(clean))
+            {
+                string modifiers = m.Groups[1].Value;
+                if (Regex.IsMatch(modifiers, @"\babstract\b"))
+                    continue;
+
+                string className = m.Groups[2].Value;
+                string[] parts = rel.Split('/');
+                bool isCore = parts.Length >= 2 && string.Equals(parts[0], "Core", StringComparison.Ordinal);
+                string featureName = !isCore && parts.Length >= 2 && string.Equals(parts[0], "Features", StringComparison.Ordinal)
+                    ? parts[1]
+                    : null;
+                string owner = isCore
+                    ? "Core." + className
+                    : (featureName ?? "Unknown");
+
+                units.Add(new ExtensionUnitInfo
+                {
+                    ClassName = className,
+                    RelativePath = rel,
+                    FullPath = file,
+                    ModuleOwner = owner,
+                    FeatureName = featureName,
+                    IsCore = isCore,
+                    FileNamespace = fileNs,
+                });
+            }
+        }
+        return units;
+    }
+
+    private static List<string> FindWideDelegateBagBindMethods(string clean, string rel, int maxDelegates)
+    {
+        var violations = new List<string>();
+        foreach (Match m in BindMethodDeclRegex.Matches(clean))
+        {
+            int openParen = clean.IndexOf('(', m.Index + m.Length - 1);
+            if (openParen < 0) continue;
+            int closeParen = FindMatchingParen(clean, openParen);
+            if (closeParen < 0) continue;
+
+            string paramList = clean.Substring(openParen + 1, closeParen - openParen - 1);
+            List<string> parameters = SplitTopLevelParameters(paramList);
+            int delegateCount = 0;
+            foreach (string p in parameters)
+            {
+                if (DelegateParamTypeRegex.IsMatch(p))
+                    delegateCount++;
+            }
+
+            if (delegateCount > maxDelegates)
+            {
+                int line = CountLinesUpTo(clean, m.Index);
+                violations.Add($"{rel}:{line}: {m.Groups[1].Value}(...) has {delegateCount} Func/Action parameters (> {maxDelegates})");
+            }
+        }
+        return violations;
+    }
+
+    private static List<string> SplitTopLevelParameters(string paramList)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrWhiteSpace(paramList)) return result;
+
+        int angle = 0;
+        int paren = 0;
+        int start = 0;
+        for (int i = 0; i < paramList.Length; i++)
+        {
+            char ch = paramList[i];
+            if (ch == '<') angle++;
+            else if (ch == '>') angle = Math.Max(0, angle - 1);
+            else if (ch == '(') paren++;
+            else if (ch == ')') paren = Math.Max(0, paren - 1);
+            else if (ch == ',' && angle == 0 && paren == 0)
+            {
+                result.Add(paramList.Substring(start, i - start).Trim());
+                start = i + 1;
+            }
+        }
+        result.Add(paramList.Substring(start).Trim());
+        return result;
+    }
+
+    private static List<RegistrationEntry> CollectModulePatchRegistrations(
+        string srcRoot, string[] allCsFiles, List<ExtensionUnitInfo> extensionUnits)
     {
         var results = new List<RegistrationEntry>();
 
@@ -1515,9 +1792,19 @@ internal static class ArchitectureGuardTests
             ["Features/Mission/Patches/PmcPatches.cs"] = "Mission",
             ["Features/Mission/Patches/SpooktoberPatches.cs"] = "Mission",
             ["Features/Mission/Patches/AresPatches.cs"] = "Mission",
-            // AircraftModule adds this facade's PatchTypes (types.AddRange) rather than listing the typeofs itself.
+            // VanguardArsenalUnit spreads this facade's PatchTypes (`.. Vanguard2OrdnanceWiring.PatchTypes`) rather than listing the typeofs itself.
             ["Features/Aircraft/Runtime/Vanguard2OrdnanceWiring.cs"] = "Aircraft",
         };
+
+        var unitOwnerByRelPath = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (ExtensionUnitInfo unit in extensionUnits)
+        {
+            if (unit.IsCore || (!string.IsNullOrEmpty(unit.FeatureName) &&
+                unit.RelativePath.StartsWith($"Features/{unit.FeatureName}/Runtime/", StringComparison.Ordinal)))
+            {
+                unitOwnerByRelPath[unit.RelativePath] = unit.ModuleOwner;
+            }
+        }
 
         foreach (string file in allCsFiles)
         {
@@ -1526,6 +1813,10 @@ internal static class ArchitectureGuardTests
             if (ownerByRelPath.TryGetValue(rel, out string mapped))
             {
                 owner = mapped;
+            }
+            else if (unitOwnerByRelPath.TryGetValue(rel, out string unitOwner))
+            {
+                owner = unitOwner;
             }
             else if (rel.EndsWith("Module.cs", StringComparison.Ordinal) && rel.StartsWith("Features/", StringComparison.Ordinal))
             {

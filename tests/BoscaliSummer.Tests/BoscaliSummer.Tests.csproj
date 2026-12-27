@@ -32,6 +32,8 @@
     <Compile Include="$(RepoSrc)/Core/Game/MissionProfile.cs" Link="Core/Game/MissionProfile.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/FeatureModule.cs" Link="Core/Modules/FeatureModule.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/BoscaliExtension.cs" Link="Core/Modules/BoscaliExtension.cs" />
+    <Compile Include="$(RepoSrc)/Core/Modules/ExtensionUnit.cs" Link="Core/Modules/ExtensionUnit.cs" />
+    <Compile Include="$(RepoSrc)/Core/Modules/CoreShellHost.cs" Link="Core/Modules/CoreShellHost.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleGraph.cs" Link="Core/Modules/ModuleGraph.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleMetadata.cs" Link="Core/Modules/ModuleMetadata.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleContext.cs" Link="Core/Modules/ModuleContext.cs" />
@@ -79,6 +81,7 @@
     <Compile Include="$(RepoSrc)/Core/Ui/ScopeBus.cs" Link="Core/Ui/ScopeBus.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/LogTag.cs" Link="Core/Diagnostics/LogTag.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/Diagnostics.cs" Link="Core/Diagnostics/Diagnostics.cs" />
+    <Compile Include="$(RepoSrc)/Core/Diagnostics/ExtensionDiagnostics.cs" Link="Core/Diagnostics/ExtensionDiagnostics.cs" />
     <Compile Include="$(RepoSrc)/Core/Game/BattleSaveFiles.cs" Link="Core/Game/BattleSaveFiles.cs" />
 
     <Compile Include="$(RepoSrc)/Core/Math/Scalar.cs" Link="Core/Math/Scalar.cs" />
@@ -133,10 +136,15 @@
     <Compile Include="$(RepoSrc)/Core/Ai/Strategic/TacticalSectorGrid.cs" Link="Core/Ai/Strategic/TacticalSectorGrid.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ThreatPictureModels.cs" Link="Core/Ai/Strategic/ThreatPictureModels.cs" />
     <Compile Include="$(RepoSrc)/Core/Ai/Strategic/ThreatPictureIntel.cs" Link="Core/Ai/Strategic/ThreatPictureIntel.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/TheaterPorts.cs" Link="Core/State/TheaterPorts.cs" />
     <Compile Include="$(RepoSrc)/Core/State/TheaterState.cs" Link="Core/State/TheaterState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/SecondaryObjectivesState.cs" Link="Core/State/SecondaryObjectivesState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WarMapRoute.cs" Link="Core/State/WarMapRoute.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/WarPorts.cs" Link="Core/State/WarPorts.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/WarState.Types.cs" Link="Core/State/WarState.Types.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WarState.cs" Link="Core/State/WarState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/WarState.Orders.cs" Link="Core/State/WarState.Orders.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/WarState.Ops.cs" Link="Core/State/WarState.Ops.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WarResources.cs" Link="Core/State/WarResources.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Authorizations.cs" Link="Core/State/Authorizations.cs" />
     <Compile Include="$(RepoSrc)/Core/State/BaseBenefitState.cs" Link="Core/State/BaseBenefitState.cs" />
@@ -307,7 +315,6 @@
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapCatalogDomain.cs" Link="Features/World/Domain/MapCatalogDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/TreeLodDomain.cs" Link="Features/World/Domain/TreeLodDomain.cs" />
     <Compile Include="$(RepoSrc)/Features/World/Domain/MapMotion.cs" Link="Features/World/Domain/MapMotion.cs" />
-    <Compile Include="$(RepoSrc)/Features/World/Domain/MinHeap.cs" Link="Features/World/Domain/MinHeap.cs" />
     <Compile Include="$(RepoSrc)/Features/Command/Domain/TerrainModels.cs" Link="Features/Command/Domain/TerrainModels.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/AudioCullingRules.cs" Link="Features/Cockpit/Domain/AudioCullingRules.cs" />
     <Compile Include="$(RepoSrc)/Features/Cockpit/Domain/CameraViewMath.cs" Link="Features/Cockpit/Domain/CameraViewMath.cs" />

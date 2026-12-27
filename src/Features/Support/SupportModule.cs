@@ -74,74 +74,44 @@ internal sealed class SupportModule : BoscaliExtension
         opsService.RegisterHandler(new SpaceOpsHandler());
 
         ctx.BindState(
+            () => { UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled; Sa74ControlState.BindOrbitalPayload(SpaceBundleCache.BuildPayload); },
             () =>
             {
-                UnitReportKilledPatch.AfterReport += opsService.OnUnitKilled;
-                Sa74ControlState.BindOrbitalPayload(SpaceBundleCache.BuildPayload);
-            },
-            () =>
-            {
-                UnitReportKilledPatch.AfterReport -= opsService.OnUnitKilled;
-                Sa74ControlState.BindOrbitalPayload(null);
-                OpsTruckDrivePatch.Clear();
-                OpsPlacement.ResetFallbackCounter();
-                SpaceBundleCache.ResetCache();
-                opsService.TeardownReset();
+                UnitReportKilledPatch.AfterReport -= opsService.OnUnitKilled; Sa74ControlState.BindOrbitalPayload(null);
+                OpsTruckDrivePatch.Clear(); OpsPlacement.ResetFallbackCounter(); SpaceBundleCache.ResetCache(); opsService.TeardownReset();
             });
         ctx.BindState(BattleSaves.Register("ops", opsService.CaptureSave, opsService.RestoreSave));
+        ctx.BindPort(WarState.OpsSlot, opsService);
 
-        ctx.AddNetMessage<OpsSnapshotMessage>(
-            OpsNet.WriteSnapshot, OpsNet.ReadSnapshot, null, opsNet.ReceiveSnapshot);
-        ctx.AddNetMessage<OpsCallRequestMessage>(
-            OpsNet.WriteCallRequest, OpsNet.ReadCallRequest, opsNet.ReceiveCallRequest, null);
-        ctx.AddNetMessage<OpsCallReplyMessage>(
-            OpsNet.WriteCallReply, OpsNet.ReadCallReply, null, opsNet.ReceiveCallReply);
-        ctx.AddNetMessage<OpsBaseOrderMessage>(
-            OpsNet.WriteBaseOrder, OpsNet.ReadBaseOrder, opsNet.ReceiveBaseOrder, null);
+        ctx.AddNetMessage<OpsSnapshotMessage>(OpsNet.WriteSnapshot, OpsNet.ReadSnapshot, null, opsNet.ReceiveSnapshot);
+        ctx.AddNetMessage<OpsCallRequestMessage>(OpsNet.WriteCallRequest, OpsNet.ReadCallRequest, opsNet.ReceiveCallRequest, null);
+        ctx.AddNetMessage<OpsCallReplyMessage>(OpsNet.WriteCallReply, OpsNet.ReadCallReply, null, opsNet.ReceiveCallReply);
+        ctx.AddNetMessage<OpsBaseOrderMessage>(OpsNet.WriteBaseOrder, OpsNet.ReadBaseOrder, opsNet.ReceiveBaseOrder, null);
 
         ctx.BindPeerAuth(opsNet.OnServerAuthenticated);
         ctx.BindPeerDisconnect(opsNet.OnPeerDisconnected);
         ctx.BindState(
-            () =>
-            {
-                NetHub.ClientStateChanged += opsNet.OnClientState;
-                NetHub.ServerStateChanged += opsNet.OnServerState;
-            },
-            () =>
-            {
-                NetHub.ClientStateChanged -= opsNet.OnClientState;
-                NetHub.ServerStateChanged -= opsNet.OnServerState;
-            });
+            () => { NetHub.ClientStateChanged += opsNet.OnClientState; NetHub.ServerStateChanged += opsNet.OnServerState; },
+            () => { NetHub.ClientStateChanged -= opsNet.OnClientState; NetHub.ServerStateChanged -= opsNet.OnServerState; });
 
-        if (!Application.isBatchMode)
-        {
-            ctx.BindState(
-                () =>
-                {
-                    SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite;
-                    SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot;
-                },
-                () =>
-                {
-                    SupportMapMode.ReadSatellite = null;
-                    SupportMapMode.ReadPlot = null;
-                    SupportFrontState.Perks.Unbind();
-                });
+        if (Application.isBatchMode) return;
+        ctx.BindState(
+            () => { SupportMapMode.ReadSatellite = OpsMapLayer.ReadSatellite; SupportMapMode.ReadPlot = OpsMapLayer.ReadPlot; },
+            () => { SupportMapMode.ReadSatellite = null; SupportMapMode.ReadPlot = null; SupportFrontState.Perks.Unbind(); });
 
-            ConfigEntry<KeyCode> callKey = settings.Key("CallKey", KeyCode.U,
-                "In flight: tap for the best OPS mission on your target, markpoint or contract, tap again for the next one, hold to send it.",
-                MfdStrings.Settings.OpsCallKey, "Tap: best OPS mission for your target, markpoint or contract. Tap again: the next one. Hold: send it.");
-            ctx.AddMfdPage(new OpsSitesPanel(enabledEntry, callKey));
-            ctx.AddSceneService<OpsMapLayer>(59);
-            ctx.AddSceneService<Visuals.SpaceVisuals>(60);
+        ConfigEntry<KeyCode> callKey = settings.Key("CallKey", KeyCode.U,
+            "In flight: tap for the best OPS mission on your target, markpoint or contract, tap again for the next one, hold to send it.",
+            MfdStrings.Settings.OpsCallKey, "Tap: best OPS mission for your target, markpoint or contract. Tap again: the next one. Hold: send it.");
+        ctx.AddMfdPage(new OpsSitesPanel(enabledEntry, callKey));
+        ctx.AddSceneService<OpsMapLayer>(59);
+        ctx.AddSceneService<Visuals.SpaceVisuals>(60);
 
-            OpsBaseVisual baseVisual = ctx.AddSceneService<OpsBaseVisual>(60);
-            ctx.EveryFrame(baseVisual.TickAnimations, subsystem: Id, label: "OpsBaseVisual.Animate");
-            ctx.Every(OpsBaseVisual.PollIntervalS, baseVisual.PollTick, subsystem: Id, label: "OpsBaseVisual.Poll");
+        OpsBaseVisual baseVisual = ctx.AddSceneService<OpsBaseVisual>(60);
+        ctx.EveryFrame(baseVisual.TickAnimations, subsystem: Id, label: "OpsBaseVisual.Animate");
+        ctx.Every(OpsBaseVisual.PollIntervalS, baseVisual.PollTick, subsystem: Id, label: "OpsBaseVisual.Poll");
 
-            OpsCallKey callKeyDriver = ctx.AddSceneService<OpsCallKey>(61);
-            callKeyDriver.Configure(callKey);
-            ctx.EveryFrame(callKeyDriver.TickInput, subsystem: Id, label: nameof(OpsCallKey));
-        }
+        OpsCallKey callKeyDriver = ctx.AddSceneService<OpsCallKey>(61);
+        callKeyDriver.Configure(callKey);
+        ctx.EveryFrame(callKeyDriver.TickInput, subsystem: Id, label: nameof(OpsCallKey));
     }
 }

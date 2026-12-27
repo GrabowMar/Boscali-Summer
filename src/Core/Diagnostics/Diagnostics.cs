@@ -47,6 +47,29 @@ internal sealed class DiagnosticSettings
     }
 }
 
+internal readonly struct IssueSnapshot
+{
+    public readonly int Sites;
+    public readonly long Repeats;
+    public readonly long Overflow;
+    public readonly string MostFrequent;
+    public readonly int Peak;
+
+    public IssueSnapshot(int sites, long repeats, long overflow, string mostFrequent, int peak)
+    {
+        Sites = sites;
+        Repeats = repeats;
+        Overflow = overflow;
+        MostFrequent = mostFrequent;
+        Peak = peak;
+    }
+
+    public bool IsEmpty => Sites == 0 && Repeats == 0 && Overflow == 0;
+
+    public string Format(string category) =>
+        $"[Diagnostics] {category} sites={Sites} repeats={Repeats} overLimit={Overflow} mostFrequent={MostFrequent} count={Peak}";
+}
+
 // Limit memory and log volume even when a patch faults on every rendered frame.
 // Count inside the lock. Never call a BepInEx listener while holding it.
 internal sealed class IssueCounts
@@ -70,6 +93,14 @@ internal sealed class IssueCounts
             counts[site] = ++n;
             if (n > peak) { mostFrequent = site; peak = n; }
             return n;
+        }
+    }
+
+    internal IssueSnapshot Snapshot()
+    {
+        lock (counts)
+        {
+            return new IssueSnapshot(counts.Count, repeated, overflow, mostFrequent, peak);
         }
     }
 
@@ -117,6 +148,8 @@ internal static class ModLog
         return count == 1;
     }
 
+    internal static IssueSnapshot SnapshotWarnings() => warnings.Snapshot();
+
     internal static void EndMission()
     {
         string warningSummary = warnings.Drain("warnings");
@@ -129,6 +162,8 @@ internal static class ModLog
 internal static class PatchGuard
 {
     private static readonly IssueCounts failures = new IssueCounts();
+
+    internal static IssueSnapshot Snapshot() => failures.Snapshot();
 
     internal static string Drain() => failures.Drain("patch failures");
 

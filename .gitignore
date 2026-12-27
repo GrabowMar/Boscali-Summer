@@ -37,6 +37,7 @@ TestResults/
 !/CHANGELOG.md
 !/CONTRIBUTING.md
 !/AGENTS.md
+!/GLOSSARY.md
 !/src/**/AGENTS.md
 !/tests/AvionicsLib/README.md
 !/.agents/skills/**/SKILL.md

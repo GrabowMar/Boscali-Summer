@@ -32,16 +32,6 @@ internal sealed class WarStateAdapters :
 
     public WarStateAdapters(WarSpineService owner) => spine = owner;
 
-    internal void BindCategoryAndFocus()
-    {
-        WarState.BindCategoryAndFocus(
-            spine.ReadCategoryProductionView,
-            spine.AdjustCategoryAllocationLocal,
-            spine.ReadEconomyTelemetryView,
-            spine.ReadFocusTreeView,
-            spine.StartFocusLocal);
-    }
-
     bool TheaterState.IHighCommandHandler.Available => WarState.Available;
     string TheaterState.IHighCommandHandler.Status => WarState.Available ? "Live via War Spine" : "Theater inactive";
     float TheaterState.IHighCommandHandler.AgeSeconds => 0f;

@@ -18,7 +18,7 @@ using BoscaliSummer.Features.Support.Patches;
 namespace BoscaliSummer.Features.Support.Runtime;
 
 [DefaultExecutionOrder(65)]
-internal sealed partial class OpsService : MonoBehaviour, ISceneService
+internal sealed partial class OpsService : MonoBehaviour, ISceneService, IWarOpsPort
 {
     internal static OpsService Active { get; private set; }
 
@@ -241,7 +241,8 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         ResetForScene();
         CyberOpsHandler.ClearStaticRefs();
         SofOpsHandler.ClearStaticRefs();
-        WarState.UnbindOps();
+        if (ReferenceEquals(WarState.OpsSlot.Current, this))
+            WarState.UnbindOps();
         SupportFrontState.BindOpsWithoutFob(null);
         SupportFrontState.AirAsat.Unbind();
         SupportFrontState.CastHandler = null;
@@ -1973,17 +1974,33 @@ internal sealed partial class OpsService : MonoBehaviour, ISceneService
         }
     }
 
+    IReadOnlyList<WarOpsSiteView> IWarOpsPort.OpsSites => viewCache;
+    IReadOnlyList<WarOpsBaseView> IWarOpsPort.OpsBases => BaseViews();
+    int IWarOpsPort.OpsRevision => opsRevision;
+
+    IReadOnlyList<WarOpsActionChoice> IWarOpsPort.GetOpsActionsAt(
+        byte side, int zoneId, int linkId, int unitId, float x, float z) =>
+        GetOpsActionsAt(side, zoneId, linkId, unitId, x, z);
+
+    WarOpsResult IWarOpsPort.CallOpsAction(
+        byte side, WarOpsActionId actionId, int zoneId, int linkId, int unitId, float x, float z) =>
+        CallOpsAction(side, actionId, zoneId, linkId, unitId, x, z);
+
+    void IWarOpsPort.PlanAiOps(byte side, int frontId, int targetZoneId) =>
+        OnAiOpsPlanner(side, frontId, targetZoneId);
+
+    bool IWarOpsPort.TryGetOpsPoints(byte side, ulong playerId, out WarOpsOpView view)
+    {
+        if (side == 0) { view = default; return false; }
+        view = ReadOpsPointsView(side, playerId);
+        return true;
+    }
+
+    void IWarOpsPort.OnContractCompleted(byte side, ulong completerPlayerId, WarContractKind kind) =>
+        OnWarContractCompleted(side, completerPlayerId, kind);
+
     private void BindState()
     {
-        WarState.BindOps(
-            () => viewCache,
-            () => opsRevision,
-            GetOpsActionsAt,
-            CallOpsAction);
-        WarState.BindOpsBases(BaseViews);
-        WarState.BindOpsPoints(ReadOpsPointsView);
-        WarState.BindContractCompleted(OnWarContractCompleted);
-        WarState.RegisterAiOpsPlanner(OnAiOpsPlanner);
         BaseBenefitState.PerkMaskProvider = PerkMaskOf;
         SupportFrontState.AirAsat.Bind(attacker => { if (IsEnabled) SpaceOpsHandler.Active?.AirStrike(attacker); });
         SupportFrontState.BindOpsWithoutFob(OnOpsWithoutFobChanged);

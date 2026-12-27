@@ -231,61 +231,47 @@ internal static class TheaterState
         void RequestExfil();
     }
 
-    public delegate bool CensusMeasureHandler(FactionHQ hq, out TheaterCensus census);
-    public delegate bool CensusLatestHandler(out TheaterCensus census, out float appliedAtUnscaled);
-    public delegate bool MoraleValueHandler(int factionId, out float morale);
-    public delegate bool ShownMoraleHandler(int factionId, out float morale, out float contractMultiplier);
-    public delegate bool MainEffortHandler(string factionName, out string objectiveLabel);
-    public delegate bool FortifyRequesterHandler(Airbase airbase, FactionHQ owner, Player requester, int shells);
-    public delegate bool FortifyAiHandler(Airbase airbase, FactionHQ owner, int shells);
-    public delegate bool FortifyZoneHandler(int zoneId, byte side);
-    public delegate bool QueryZoneUrbanHandler(int zoneId, out int tier, out int intactNests, out int initialNests);
+    internal static readonly StateSlot<ITheaterWarPort> WarSlot = new StateSlot<ITheaterWarPort>("Theater.War");
+    internal static readonly StateSlot<ITheaterUrbanPort> UrbanSlot = new StateSlot<ITheaterUrbanPort>("Theater.Urban");
+    internal static readonly StateSlot<ITheaterZoneUrbanPort> ZoneUrbanSlot = new StateSlot<ITheaterZoneUrbanPort>("Theater.ZoneUrban");
+    internal static readonly StateSlot<ITerritoryHandler> TerritorySlot = new StateSlot<ITerritoryHandler>("Theater.Territory");
+    internal static readonly StateSlot<IAirAssaultHandler> AirAssaultSlot = new StateSlot<IAirAssaultHandler>("Theater.AirAssault");
 
-    private static IHighCommandHandler highCommand;
-    private static IUrbanSiegeHandler urbanSiege;
-    private static IActiveEventsHandler activeEvents;
-    private static ITerritoryHandler territory;
-    private static IAirAssaultHandler airAssault;
-    private static CensusMeasureHandler censusMeasure;
-    private static CensusLatestHandler censusLatest;
-    private static MoraleValueHandler contractMultiplierReader, moraleReader;
-    private static ShownMoraleHandler shownMoraleReader;
-    private static Action<int, float> awardMorale;
-    private static MainEffortHandler mainEffortReader;
-    private static Func<bool> baseUnderAttackReader;
-    private static FortifyRequesterHandler fortifyPlayer;
-    private static FortifyAiHandler fortifyAi;
-    private static FortifyZoneHandler fortifyZone;
-    private static QueryZoneUrbanHandler queryZoneUrban;
+    public static void BindWar(ITheaterWarPort port) => WarSlot.Bind(port);
+    public static void BindUrban(ITheaterUrbanPort port) => UrbanSlot.Bind(port);
+    public static void BindZoneUrbanPort(ITheaterZoneUrbanPort port) => ZoneUrbanSlot.Bind(port);
+    public static void UnbindZoneUrban() => ZoneUrbanSlot.Unbind();
+    public static void BindTerritory(ITerritoryHandler handler) => TerritorySlot.Bind(handler);
 
     public static bool TryMeasureCensus(FactionHQ hq, out TheaterCensus census)
     {
-        if (censusMeasure != null) return censusMeasure(hq, out census);
+        ITheaterWarPort war = WarSlot.Current;
+        if (war != null) return war.TryMeasureCensus(hq, out census);
         census = TheaterCensus.Unmeasured;
         return false;
     }
 
     public static bool TryGetLatestCensus(out TheaterCensus census, out float appliedAtUnscaled)
     {
-        if (censusLatest != null) return censusLatest(out census, out appliedAtUnscaled);
+        ITheaterWarPort war = WarSlot.Current;
+        if (war != null) return war.TryGetLatestCensus(out census, out appliedAtUnscaled);
         census = TheaterCensus.Unmeasured;
         appliedAtUnscaled = 0f;
         return false;
     }
 
-    public static void BindCensus(CensusMeasureHandler measure, CensusLatestHandler latest)
-    { censusMeasure = measure; censusLatest = latest; }
-
     public static bool TryGetContractMultiplier(int factionId, out float multiplier)
     {
-        if (contractMultiplierReader != null) return contractMultiplierReader(factionId, out multiplier);
+        ITheaterWarPort war = WarSlot.Current;
+        if (war != null) return war.TryGetContractMultiplier(factionId, out multiplier);
         multiplier = 1f;
         return false;
     }
 
     public static bool TryGetMorale(int factionId, out float morale)
     {
-        if (moraleReader != null) return moraleReader(factionId, out morale);
+        ITheaterWarPort war = WarSlot.Current;
+        if (war != null) return war.TryGetMorale(factionId, out morale);
         if (WarState.Available && WarState.LocalSide != 0)
         {
             morale = WarState.GetMorale(WarState.LocalSide);
@@ -297,7 +283,8 @@ internal static class TheaterState
 
     public static bool TryGetShownMorale(int factionId, out float morale, out float contractMultiplier)
     {
-        if (shownMoraleReader != null) return shownMoraleReader(factionId, out morale, out contractMultiplier);
+        ITheaterWarPort war = WarSlot.Current;
+        if (war != null) return war.TryGetShownMorale(factionId, out morale, out contractMultiplier);
         if (WarState.Available && WarState.LocalSide != 0)
         {
             morale = WarState.GetMorale(WarState.LocalSide);
@@ -309,18 +296,21 @@ internal static class TheaterState
         return false;
     }
 
-    public static void AwardMorale(int factionId, float delta) => awardMorale?.Invoke(factionId, delta);
+    public static void AwardMorale(int factionId, float delta)
+    {
+        ITheaterWarPort war = WarSlot.Current;
+        if (war != null) war.AwardMorale(factionId, delta);
+    }
 
-    public static void BindMorale(MoraleValueHandler contractMultiplier, MoraleValueHandler morale,
-        ShownMoraleHandler shownMorale, Action<int, float> award)
-    { contractMultiplierReader = contractMultiplier; moraleReader = morale; shownMoraleReader = shownMorale; awardMorale = award; }
-
-    public static void BindMainEffort(MainEffortHandler handler) => mainEffortReader = handler;
-
-    public static TacticalSectorGrid TerritoryRead(FactionHQ hq) => territory?.Read(hq);
+    public static TacticalSectorGrid TerritoryRead(FactionHQ hq)
+    {
+        ITerritoryHandler territory = TerritorySlot.Current;
+        return territory != null ? territory.Read(hq) : null;
+    }
 
     public static bool TryNearestFrontlineEdge(int factionId, float playerX, float playerZ, out float x, out float z)
     {
+        ITerritoryHandler territory = TerritorySlot.Current;
         if (territory != null) return territory.TryNearestEdge(factionId, playerX, playerZ, out x, out z);
         x = z = 0f;
         return false;
@@ -328,86 +318,91 @@ internal static class TheaterState
 
     public static bool TryGetHoldStrength(int factionId, float x, float z, out float hold)
     {
+        ITerritoryHandler territory = TerritorySlot.Current;
         if (territory != null) return territory.TryGetHoldStrength(factionId, x, z, out hold);
         hold = 0f;
         return false;
     }
 
-    public static int CopyFrontlineTraces(int factionId, FrontlineTracePoint[] points, int[] lengths, float[] pressure) =>
-        territory != null ? territory.CopyFrontlineTraces(factionId, points, lengths, pressure) : 0;
+    public static int CopyFrontlineTraces(int factionId, FrontlineTracePoint[] points, int[] lengths, float[] pressure)
+    {
+        ITerritoryHandler territory = TerritorySlot.Current;
+        return territory != null ? territory.CopyFrontlineTraces(factionId, points, lengths, pressure) : 0;
+    }
 
-    public static void BindTerritory(ITerritoryHandler handler) => territory = handler;
+    public static bool TryFortify(Airbase airbase, FactionHQ owner, Player requester, int shells)
+    {
+        ITheaterUrbanPort urban = UrbanSlot.Current;
+        return urban != null && urban.TryFortify(airbase, owner, requester, shells);
+    }
 
-    public static bool TryFortify(Airbase airbase, FactionHQ owner, Player requester, int shells) =>
-        fortifyPlayer != null && fortifyPlayer(airbase, owner, requester, shells);
-
-    public static void BindFortification(FortifyRequesterHandler player, FortifyAiHandler ai)
-    { fortifyPlayer = player; fortifyAi = ai; }
-
-    public static bool TryFortifyZone(int zoneId, byte side) =>
-        fortifyZone != null && zoneId > 0 && side != 0 && fortifyZone(zoneId, side);
+    public static bool TryFortifyZone(int zoneId, byte side)
+    {
+        ITheaterZoneUrbanPort zoneUrban = ZoneUrbanSlot.Current;
+        return zoneUrban != null && zoneId > 0 && side != 0 && zoneUrban.TryFortifyZone(zoneId, side);
+    }
 
     public static bool QueryZoneUrban(int zoneId, out int tier, out int intactNests, out int initialNests)
     {
-        if (queryZoneUrban != null && zoneId > 0)
-            return queryZoneUrban(zoneId, out tier, out intactNests, out initialNests);
+        ITheaterZoneUrbanPort zoneUrban = ZoneUrbanSlot.Current;
+        if (zoneUrban != null && zoneId > 0)
+            return zoneUrban.QueryZoneUrban(zoneId, out tier, out intactNests, out initialNests);
         tier = 0;
         intactNests = 0;
         initialNests = 0;
         return false;
     }
 
-    public static void BindZoneUrban(FortifyZoneHandler fortify, QueryZoneUrbanHandler query)
+    public static bool IsBaseUnderAttack
     {
-        fortifyZone = fortify;
-        queryZoneUrban = query;
+        get
+        {
+            ITheaterUrbanPort urban = UrbanSlot.Current;
+            return urban != null && urban.IsBaseUnderAttack;
+        }
     }
 
-    public static void UnbindZoneUrban()
+    public static IHighCommandHandler HighCommand => WarSlot.Current?.HighCommand;
+
+    public static IUrbanSiegeHandler UrbanSiege => UrbanSlot.Current?.UrbanSiege;
+
+    public static bool TryGetUrbanSiege(out IUrbanSiegeHandler handler)
     {
-        fortifyZone = null;
-        queryZoneUrban = null;
+        ITheaterUrbanPort urban = UrbanSlot.Current;
+        handler = urban != null ? urban.UrbanSiege : null;
+        return handler != null;
     }
 
-    public static bool IsBaseUnderAttack => baseUnderAttackReader != null && baseUnderAttackReader();
-    public static void BindBaseDefenseAlarm(Func<bool> reader) => baseUnderAttackReader = reader;
-
-    public static IHighCommandHandler HighCommand => highCommand;
-    public static void BindHighCommand(IHighCommandHandler handler) => highCommand = handler;
-
-    public static IUrbanSiegeHandler UrbanSiege => urbanSiege;
-    public static bool TryGetUrbanSiege(out IUrbanSiegeHandler handler) { handler = urbanSiege; return handler != null; }
-    public static void BindUrbanSiege(IUrbanSiegeHandler handler) => urbanSiege = handler;
-
-    public static IActiveEventsHandler ActiveEvents => activeEvents;
-    public static void BindActiveEvents(IActiveEventsHandler handler) => activeEvents = handler;
+    public static IActiveEventsHandler ActiveEvents => WarSlot.Current?.ActiveEvents;
 
     internal static class AirAssault
     {
-        public static bool ObservationAvailable => airAssault != null && airAssault.ObservationAvailable;
-        public static bool CanRequestExfil => airAssault != null && airAssault.CanRequestExfil;
-        public static void RequestExfil() => airAssault?.RequestExfil();
+        public static bool ObservationAvailable { get { IAirAssaultHandler h = AirAssaultSlot.Current; return h != null && h.ObservationAvailable; } }
+        public static bool CanRequestExfil { get { IAirAssaultHandler h = AirAssaultSlot.Current; return h != null && h.CanRequestExfil; } }
+        public static void RequestExfil() { IAirAssaultHandler h = AirAssaultSlot.Current; if (h != null) h.RequestExfil(); }
 
         public static bool TryRooftop(float x, float z, out int shellId, out float roofX, out float roofZ)
         {
-            if (airAssault != null) return airAssault.TryRooftop(x, z, out shellId, out roofX, out roofZ);
+            IAirAssaultHandler h = AirAssaultSlot.Current;
+            if (h != null) return h.TryRooftop(x, z, out shellId, out roofX, out roofZ);
             shellId = 0; roofX = roofZ = 0f;
             return false;
         }
 
-        public static bool IsRooftopAvailable(int shellId) => airAssault != null && airAssault.IsRooftopAvailable(shellId);
-        public static IAirAssaultHandler Events => airAssault;
-        public static void Bind(IAirAssaultHandler handler) => airAssault = handler;
+        public static bool IsRooftopAvailable(int shellId) { IAirAssaultHandler h = AirAssaultSlot.Current; return h != null && h.IsRooftopAvailable(shellId); }
+        public static IAirAssaultHandler Events => AirAssaultSlot.Current;
+        public static void Bind(IAirAssaultHandler handler) => AirAssaultSlot.Bind(handler);
     }
 
     public static void ResetForScene() { }
 
     public static void ClearBindings()
     {
-        highCommand = null; urbanSiege = null; activeEvents = null;
-        territory = null; airAssault = null; censusMeasure = null; censusLatest = null;
-        contractMultiplierReader = null; moraleReader = null; shownMoraleReader = null;
-        awardMorale = null; mainEffortReader = null; baseUnderAttackReader = null;
-        fortifyPlayer = null; fortifyAi = null; UnbindZoneUrban(); PoliticsWire.Clear();
+        WarSlot.Unbind();
+        UrbanSlot.Unbind();
+        ZoneUrbanSlot.Unbind();
+        TerritorySlot.Unbind();
+        AirAssaultSlot.Unbind();
+        PoliticsWire.Clear();
     }
 }
