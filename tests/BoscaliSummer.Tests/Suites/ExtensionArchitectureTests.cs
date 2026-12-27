@@ -568,7 +568,17 @@ internal static class ExtensionArchitectureTests
                 TestRunner.AssertEqual("install:rb1 -> install:rb2 -> teardown:rb2 -> teardown:rb1", string.Join(" -> ", events),
                     "LIFO rollback unwinds rb2 then rb1 cleanly");
                 ExtensionReport rbDiag = ExtensionDiagnostics.Capture(h.Loop);
+                TestRunner.AssertEqual(UnitHealthStatus.Failed, FindUnit(rbDiag.Units, "ext-rollback", "rb1").Value.Status, "rb1 marked Failed after rb2 threw");
                 TestRunner.AssertEqual(UnitHealthStatus.Failed, FindUnit(rbDiag.Units, "ext-rollback", "rb2").Value.Status, "rb2 recorded Failed");
+
+                ExtensionDiagnostics.MarkExtensionUnits(null, UnitHealthStatus.Disabled);
+                ExtensionDiagnostics.MarkExtensionUnits("", UnitHealthStatus.Disabled);
+                ExtensionDiagnostics.MarkExtensionUnits("ext-unknown", UnitHealthStatus.Disabled);
+                ExtensionDiagnostics.MarkExtensionUnits("ext-gate", UnitHealthStatus.Disabled);
+                ExtensionReport disabledDiag = ExtensionDiagnostics.Capture(h.Loop);
+                TestRunner.AssertEqual(UnitHealthStatus.Disabled, FindUnit(disabledDiag.Units, "ext-gate", "u1").Value.Status, "MarkExtensionUnits updates u1 to Disabled");
+                TestRunner.AssertEqual(UnitHealthStatus.Disabled, FindUnit(disabledDiag.Units, "ext-gate", "uClient").Value.Status, "MarkExtensionUnits updates uClient to Disabled");
+                TestRunner.AssertEqual(UnitHealthStatus.Failed, FindUnit(disabledDiag.Units, "ext-rollback", "rb1").Value.Status, "MarkExtensionUnits leaves other extensions untouched");
             }
             finally
             {
@@ -632,6 +642,17 @@ internal static class ExtensionArchitectureTests
                 TestRunner.AssertEqual(0, hB.Ctx.BoundPorts, "ctxB BoundPorts reset to 0");
                 TestRunner.AssertEqual(0, hB.Ctx.InstalledUnits, "ctxB InstalledUnits reset to 0");
                 TestRunner.Assert(!FindPort(StateHub.SnapshotPorts(), slotName).Value.Bound, "StateHub reports Bound == false after rollback B");
+
+                // Generation token prevents an older unbind token from clearing a rebind of the same singleton instance.
+                var shared = new FakePortA();
+                Action unbindFirst = slot.Bind(shared, "first");
+                Action unbindSecond = slot.Bind(shared, "second");
+                unbindFirst();
+                TestRunner.Assert(slot.Available && ReferenceEquals(shared, slot.Current), "first unbind token is a no-op after same-singleton rebind");
+                TestRunner.AssertEqual("second", slot.ProviderName, "second provider name preserved after stale unbind");
+                unbindSecond();
+                TestRunner.Assert(!slot.Available && slot.Current == null, "second unbind token clears slot");
+                TestRunner.AssertEqual(string.Empty, slot.ProviderName, "provider name cleared after second unbind");
             }
             finally
             {
@@ -839,6 +860,21 @@ internal static class ExtensionArchitectureTests
                 loop.RegisterEveryFrame("prof-mod", () => throw new InvalidOperationException("cold fault"), TickPhase.Update, label: "Boom");
                 loop.RegisterEveryFrame("prof-mod", () => afterFault++, TickPhase.Update, label: "AfterBoom");
 
+                DiagnosticTimeline.Clear();
+                int CountBoomFaults()
+                {
+                    DiagnosticEvent[] evs = DiagnosticTimeline.Snapshot(DiagnosticTimeline.Capacity);
+                    int hits = 0;
+                    for (int i = 0; i < evs.Length; i++)
+                    {
+                        if (evs[i].Kind == DiagnosticEventKind.JobFault &&
+                            evs[i].Subject != null &&
+                            evs[i].Subject.IndexOf("Boom", StringComparison.Ordinal) >= 0)
+                            hits++;
+                    }
+                    return hits;
+                }
+
                 loop.ProfileTicks = false;
                 loop.StepUpdate(0.016f, 1f, 1f);
                 loop.StepLateUpdate(0.016f);
@@ -848,6 +884,7 @@ internal static class ExtensionArchitectureTests
                 TestRunner.AssertEqual(1, runner.LateCalls, "runner Late ran with ProfileTicks=false");
                 TestRunner.AssertEqual(1, runner.FixedCalls, "runner Fixed ran with ProfileTicks=false");
                 TestRunner.AssertEqual(1, afterFault, "healthy job ran after throwing job");
+                TestRunner.AssertEqual(1, CountBoomFaults(), "first Boom fault recorded on DiagnosticTimeline");
 
                 CoreLoopJobSnapshot[] offSnap = loop.SnapshotJobs(resetStats: false);
                 CoreLoopJobSnapshot runnerOff = FindJob(offSnap, "CountingRunner").Value;
@@ -882,6 +919,9 @@ internal static class ExtensionArchitectureTests
 
                 loop.StepUpdate(0.016f, 3f, 3f);
                 TestRunner.AssertEqual(1L, FindJob(loop.SnapshotJobs(), "CountingRunner").Value.Calls, "calls accumulate again");
+                TestRunner.AssertEqual(1, FindJob(loop.SnapshotJobs(), "Boom").Value.Faults, "Faults accumulate again after SnapshotJobs reset");
+                TestRunner.AssertEqual(1, CountBoomFaults(), "SnapshotJobs(resetStats: true) does NOT re-arm JobFault on DiagnosticTimeline");
+
                 loop.ResetForScene();
                 CoreLoopJobSnapshot sceneZero = FindJob(loop.SnapshotJobs(), "CountingRunner").Value;
                 CoreLoopJobSnapshot sceneBoomZero = FindJob(loop.SnapshotJobs(), "Boom").Value;
@@ -889,10 +929,14 @@ internal static class ExtensionArchitectureTests
                 TestRunner.AssertEqual(0.0, sceneZero.TotalMs, "ResetForScene resets TotalMs");
                 TestRunner.AssertEqual(0.0, sceneZero.MaxMs, "ResetForScene resets MaxMs");
                 TestRunner.AssertEqual(0, sceneBoomZero.Faults, "ResetForScene resets Faults");
+
+                loop.StepUpdate(0.016f, 4f, 4f);
+                TestRunner.AssertEqual(2, CountBoomFaults(), "ResetForScene re-arms JobFault on DiagnosticTimeline");
             }
             finally
             {
                 loop.ClearAll();
+                DiagnosticTimeline.Clear();
             }
         });
 
@@ -1000,6 +1044,295 @@ internal static class ExtensionArchitectureTests
             }
         });
 
+        TestRunner.Run("DiagnosticTimeline wraps chronologically at Capacity, clears sequence to 1, and renders in ExtensionDiagnostics.Format", () =>
+        {
+            using var harness = new CoreTestHarness(createLoop: true);
+            TestRunner.AssertEqual(128, DiagnosticTimeline.Capacity, "ring buffer capacity is 128");
+            TestRunner.AssertEqual(0, DiagnosticTimeline.Count, "timeline starts empty under CoreTestHarness");
+            TestRunner.AssertEqual(0, DiagnosticTimeline.Snapshot(32).Length, "empty snapshot returns empty array");
+            TestRunner.AssertEqual(0, DiagnosticTimeline.Snapshot(0).Length, "zero maxCount returns empty array");
+
+            const int total = 150;
+            for (int i = 1; i <= total; i++)
+                DiagnosticTimeline.Record(DiagnosticEventKind.ModuleLoaded, "ext-" + i, "d-" + i);
+
+            TestRunner.AssertEqual(DiagnosticTimeline.Capacity, DiagnosticTimeline.Count, "Count caps at Capacity after wraparound");
+
+            DiagnosticEvent[] snap32 = DiagnosticTimeline.Snapshot(32);
+            TestRunner.AssertEqual(32, snap32.Length, "Snapshot(32) returns 32 events");
+            for (int i = 0; i < snap32.Length; i++)
+            {
+                long expectedSeq = total - 32 + 1 + i; // 119..150
+                TestRunner.AssertEqual(expectedSeq, snap32[i].Sequence, $"chronological sequence at index {i}");
+                TestRunner.AssertEqual("ext-" + expectedSeq, snap32[i].Subject, $"subject matches sequence {expectedSeq}");
+                TestRunner.AssertEqual("d-" + expectedSeq, snap32[i].Detail, $"detail matches sequence {expectedSeq}");
+                TestRunner.AssertEqual(DiagnosticEventKind.ModuleLoaded, snap32[i].Kind, $"kind matches at index {i}");
+                TestRunner.Assert(snap32[i].UptimeS >= 0f, "uptime is non-negative");
+                if (i > 0)
+                    TestRunner.Assert(snap32[i].UptimeS >= snap32[i - 1].UptimeS, "uptime is monotonic oldest-to-newest");
+            }
+
+            DiagnosticEvent[] snapAll = DiagnosticTimeline.Snapshot(200);
+            TestRunner.AssertEqual(128, snapAll.Length, "Snapshot(>Capacity) returns all 128 retained events");
+            TestRunner.AssertEqual(23L, snapAll[0].Sequence, "oldest retained sequence is 23");
+            TestRunner.AssertEqual(150L, snapAll[127].Sequence, "newest retained sequence is 150");
+
+            // Empty timeline omits Recent Timeline section.
+            DiagnosticTimeline.Clear();
+            TestRunner.AssertEqual(0, DiagnosticTimeline.Count, "Clear resets Count to 0");
+            TestRunner.AssertEqual(0, DiagnosticTimeline.Snapshot(10).Length, "Snapshot empty after Clear");
+            ExtensionReport emptyReport = ExtensionDiagnostics.Capture(harness.Loop);
+            TestRunner.Assert(
+                ExtensionDiagnostics.Format(in emptyReport).IndexOf("Recent Timeline", StringComparison.Ordinal) < 0,
+                "Format omits Recent Timeline section when empty");
+
+            // Sequence resets to 1 after Clear and Format renders Recent Timeline section.
+            DiagnosticTimeline.Record(DiagnosticEventKind.UnitLoaded, "mission/ares", "9 patches");
+            DiagnosticEvent[] afterClear = DiagnosticTimeline.Snapshot(8);
+            TestRunner.AssertEqual(1, afterClear.Length, "one event recorded after Clear");
+            TestRunner.AssertEqual(1L, afterClear[0].Sequence, "Clear resets nextSequence back to 1");
+
+            ExtensionReport populated = ExtensionDiagnostics.Capture(harness.Loop);
+            string formatted = ExtensionDiagnostics.Format(in populated);
+            TestRunner.Assert(formatted.Contains("Recent Timeline (1):"), "Format renders Recent Timeline header");
+            TestRunner.Assert(formatted.Contains("#1 +") && formatted.Contains("UnitLoaded mission/ares (9 patches)"),
+                "Format renders sequence, kind, subject, and detail");
+        });
+
+        TestRunner.Run("ModulePatcher.ValidateOwnership accepts empty or unique patch sets and rejects null or duplicate ownership", () =>
+        {
+            // Empty list and modules with empty/null PatchTypes pass cleanly.
+            ModulePatcher.ValidateOwnership(Array.Empty<FeatureModule>());
+            ModulePatcher.ValidateOwnership(new FeatureModule[]
+            {
+                new ComposedExtension("mp-empty-a", Array.Empty<ExtensionUnit>(), ownPatchTypes: Array.Empty<Type>()),
+                new ComposedExtension("mp-empty-b", Array.Empty<ExtensionUnit>(), ownPatchTypes: null),
+            });
+
+            // Unique patch types across multiple modules pass cleanly.
+            ModulePatcher.ValidateOwnership(new FeatureModule[]
+            {
+                new ComposedExtension("mp-uniq-a", Array.Empty<ExtensionUnit>(), ownPatchTypes: new[] { typeof(PatchStubOne) }),
+                new ComposedExtension("mp-uniq-b", Array.Empty<ExtensionUnit>(), ownPatchTypes: new[] { typeof(PatchStubTwo), typeof(PatchStubThree) }),
+            });
+
+            // Null patch type rejected with InvalidOperationException.
+            string nullMsg = null;
+            try
+            {
+                ModulePatcher.ValidateOwnership(new FeatureModule[]
+                {
+                    new ComposedExtension("mp-null", Array.Empty<ExtensionUnit>(), ownPatchTypes: new Type[] { typeof(PatchStubOne), null }),
+                });
+            }
+            catch (InvalidOperationException ex) { nullMsg = ex.Message; }
+            TestRunner.Assert(nullMsg != null && nullMsg.Contains("null patch type"), "ValidateOwnership rejects null patch type");
+
+            // Duplicate patch ownership across modules rejected with InvalidOperationException.
+            string dupMsg = null;
+            try
+            {
+                ModulePatcher.ValidateOwnership(new FeatureModule[]
+                {
+                    new ComposedExtension("mp-dup-a", Array.Empty<ExtensionUnit>(), ownPatchTypes: new[] { typeof(PatchStubOne), typeof(PatchStubTwo) }),
+                    new ComposedExtension("mp-dup-b", Array.Empty<ExtensionUnit>(), ownPatchTypes: new[] { typeof(PatchStubTwo) }),
+                });
+            }
+            catch (InvalidOperationException ex) { dupMsg = ex.Message; }
+            TestRunner.Assert(dupMsg != null && dupMsg.Contains("more than one module"), "ValidateOwnership rejects duplicate ownership");
+        });
+
+        TestRunner.Run("WeatherState typed StateSlots and Sa74ControlState ISa74ControlPort preserve independent lifetimes", () =>
+        {
+            using var harness = new CoreTestHarness();
+
+            // WeatherState typed slots
+            WeatherState.BindEnvironment((out FlightEnvironmentSnapshot snap) =>
+            {
+                snap = new FlightEnvironmentSnapshot(
+                    frameIndex: 42, sceneGeneration: 1, aircraftInstanceId: 7, cameraInstanceId: 9,
+                    missionTimeSeconds: 120.5, isCockpit: true, validWeather: true,
+                    precipitation01: 0.4f, cloudDensity01: 0.6f, condensation01: 0.1f, exposure01: 0.8f,
+                    temperatureC: 18f, dewpointC: 12f, windWorldMps: new Vector3(3f, 0f, -4f), gustMps: 1.5f,
+                    turbulence01: 0.2f, directLightTransmission01: 0.7f, cloudShade01: 0.3f, snow01: 0.25f);
+                return true;
+            });
+            WeatherState.BindSampler((float x, float z, out WeatherViewSample sample) =>
+            {
+                sample = new WeatherViewSample(0.65f, 1200f, 3400f, 0.5f, night: true);
+                return x > 0f && z >= 0f;
+            });
+            WeatherState.BindCanopyGlass((Transform cockpit, Vector3 eye, int mask, CanopyPane[] output) => 2);
+            WeatherState.CloudVolume.BindActive(() => true);
+            WeatherState.NativeCloudsHeld = true;
+            WeatherState.StormFlash = new Vector4(1f, 2f, 3f, 0.9f);
+
+            TestRunner.Assert(
+                WeatherState.EnvironmentSlot.Available && WeatherState.SamplerSlot.Available &&
+                WeatherState.CanopyGlassSlot.Available && WeatherState.ActiveSlot.Available,
+                "all 4 WeatherState slots report Available");
+            TestRunner.Assert(WeatherState.TryGetEnvironment(out FlightEnvironmentSnapshot env) && env.ValidWeather && env.TemperatureC == 18f && env.Snow01 == 0.25f,
+                "WeatherState.TryGetEnvironment routes typed snapshot");
+            TestRunner.Assert(WeatherState.TrySample(10f, 0f, out WeatherViewSample ws) && ws.Night && ws.Cover == 0.65f,
+                "WeatherState.TrySample routes typed sample");
+            TestRunner.AssertEqual(2, WeatherState.ResolveCanopyGlass(null, Vector3.zero, 0, Array.Empty<CanopyPane>()),
+                "WeatherState.ResolveCanopyGlass routes typed resolver");
+            TestRunner.Assert(WeatherState.CloudVolume.IsActive, "WeatherState.CloudVolume.IsActive true when ActiveSlot bound");
+
+            // ResetForScene clears transient scene flags while preserving all 4 bound slots.
+            WeatherState.ResetForScene();
+            TestRunner.Assert(!WeatherState.NativeCloudsHeld &&
+                WeatherState.StormFlash.x == 0f && WeatherState.StormFlash.y == 0f &&
+                WeatherState.StormFlash.z == 0f && WeatherState.StormFlash.w == 0f,
+                "WeatherState.ResetForScene clears transient weather flags");
+            TestRunner.Assert(
+                WeatherState.EnvironmentSlot.Available && WeatherState.SamplerSlot.Available &&
+                WeatherState.CanopyGlassSlot.Available && WeatherState.ActiveSlot.Available,
+                "WeatherState.ResetForScene preserves all 4 typed slots");
+
+            WeatherState.CloudVolume.UnbindActive();
+            TestRunner.Assert(!WeatherState.ActiveSlot.Available && !WeatherState.CloudVolume.IsActive,
+                "UnbindActive clears ActiveSlot");
+            TestRunner.Assert(WeatherState.EnvironmentSlot.Available && WeatherState.SamplerSlot.Available && WeatherState.CanopyGlassSlot.Available,
+                "UnbindActive preserves remaining 3 WeatherState slots");
+
+            WeatherState.ClearBindings();
+            TestRunner.Assert(
+                !WeatherState.EnvironmentSlot.Available && !WeatherState.SamplerSlot.Available &&
+                !WeatherState.CanopyGlassSlot.Available && !WeatherState.ActiveSlot.Available,
+                "WeatherState.ClearBindings clears all 4 slots");
+            TestRunner.Assert(!WeatherState.TryGetEnvironment(out _) && !WeatherState.TrySample(10f, 0f, out _) &&
+                WeatherState.ResolveCanopyGlass(null, Vector3.zero, 0, Array.Empty<CanopyPane>()) == 0,
+                "WeatherState fallbacks after ClearBindings");
+
+            // Sa74ControlState typed ISa74ControlPort
+            var sa74 = new FakeSa74ControlPort();
+            int sceneryBlastCalls = 0;
+            Sa74ControlState.Bind(sa74);
+            Sa74ControlState.BindOrbitalLaunch((site, downrange, side) => side == 1 ? 42.5f : 0f);
+            var payloadDummy = new GameObject("Sa74Payload");
+            Sa74ControlState.BindOrbitalPayload((side, parent) => payloadDummy);
+            Sa74ControlState.SceneryBlastCleared += (_, __) => sceneryBlastCalls++;
+
+            TestRunner.Assert(Sa74ControlState.Available && Sa74ControlState.Sa74Slot.Available, "Sa74Slot available");
+            TestRunner.AssertEqual(2, Sa74ControlState.ActiveLaunchCount, "ActiveLaunchCount routed");
+            TestRunner.AssertEqual(4, Sa74ControlState.SiteCount, "SiteCount routed");
+            TestRunner.AssertEqual("SA-74N READY", Sa74ControlState.StatusSummary, "StatusSummary routed");
+            TestRunner.AssertEqual("LAUNCH:15000", Sa74ControlState.LaunchAt(default, Sa74LaunchMode.FullArc, Sa74BurstMode.Airburst, 15000f, 1),
+                "LaunchAt routed");
+            TestRunner.AssertEqual(2, Sa74ControlState.AbortActive(), "AbortActive routed");
+            Sa74ControlState.ClearAftermath();
+            TestRunner.AssertEqual(1, sa74.ClearAftermathCalls, "ClearAftermath routed");
+            TestRunner.AssertNear(42.5f, Sa74ControlState.LaunchOrbital(default, default, 1), 1e-4f, "LaunchOrbital routed");
+            TestRunner.Assert(ReferenceEquals(payloadDummy, Sa74ControlState.BuildOrbitalPayload(1, null)), "BuildOrbitalPayload routed");
+            Sa74ControlState.NotifySceneryBlast(Vector3.zero, 500f);
+            TestRunner.AssertEqual(1, sceneryBlastCalls, "SceneryBlastCleared event fired");
+
+            // Unbind() clears Sa74Slot and OrbitalLaunchSlot ONLY (preserves OrbitalPayloadSlot).
+            Sa74ControlState.Unbind();
+            TestRunner.Assert(!Sa74ControlState.Sa74Slot.Available && !Sa74ControlState.OrbitalLaunchSlot.Available,
+                "Sa74ControlState.Unbind clears Sa74Slot and OrbitalLaunchSlot");
+            TestRunner.Assert(!Sa74ControlState.Available && Sa74ControlState.StatusSummary == "SA-74N OFFLINE" &&
+                Sa74ControlState.LaunchOrbital(default, default, 1) == 0f,
+                "Sa74ControlState fallbacks after Unbind");
+            TestRunner.Assert(Sa74ControlState.OrbitalPayloadSlot.Available &&
+                ReferenceEquals(payloadDummy, Sa74ControlState.BuildOrbitalPayload(1, null)),
+                "Sa74ControlState.Unbind preserves OrbitalPayloadSlot");
+
+            Sa74ControlState.ClearBindings();
+            TestRunner.Assert(!Sa74ControlState.Sa74Slot.Available && !Sa74ControlState.OrbitalLaunchSlot.Available &&
+                !Sa74ControlState.OrbitalPayloadSlot.Available,
+                "Sa74ControlState.ClearBindings clears all 3 slots");
+            TestRunner.Assert(Sa74ControlState.BuildOrbitalPayload(1, null) == null, "BuildOrbitalPayload returns null after ClearBindings");
+            Sa74ControlState.NotifySceneryBlast(Vector3.zero, 500f);
+            TestRunner.AssertEqual(1, sceneryBlastCalls, "SceneryBlastCleared cleared by ClearBindings");
+        });
+
+        TestRunner.Run("CoreTestHarness cleans bound state, diagnostics, timeline, MissionProfile, and owned CoreLoop on Dispose without dropping StateHub channels", () =>
+        {
+            const string customSlotName = "Test.ExtArch.HarnessCustom";
+            var customSlot = new StateSlot<IFakePort>(customSlotName);
+            CoreLoop loop = null;
+            int channelsBefore = StateHub.Count;
+            try
+            {
+                CoreTestHarness harnessRef;
+                using (var harness = new CoreTestHarness(createLoop: true))
+                {
+                    harnessRef = harness;
+                    loop = harness.Loop;
+                    WarState.BindCommand(new FakeWarCommandPort());
+                    WarState.BindOpsPort(new FakeWarOpsPort());
+                    WarState.BindOpsHostPort(new FakeWarOpsHostPort());
+                    TheaterState.BindWar(new FakeTheaterWarPort());
+                    TheaterState.BindUrban(new FakeTheaterUrbanPort());
+                    TheaterState.BindZoneUrbanPort(new FakeTheaterZoneUrbanPort());
+                    TheaterState.BindTerritory(new FakeTerritoryHandler());
+                    TheaterState.AirAssault.Bind(new FakeAirAssaultHandler());
+                    WeatherState.BindEnvironment((out FlightEnvironmentSnapshot s) => { s = default; return true; });
+                    WeatherState.CloudVolume.BindActive(() => true);
+                    Sa74ControlState.Bind(new FakeSa74ControlPort());
+                    Sa74ControlState.BindOrbitalPayload((_, __) => null);
+                    customSlot.Bind(new FakePortA(), "harness-test");
+                    ExtensionDiagnostics.RecordExtension("h-ext", "H", ExtensionHealthStatus.Loaded, 1, 0, 0, 0, 0, 1);
+                    ExtensionDiagnostics.RecordUnit("h-ext", "h-u", UnitHealthStatus.Loaded, 1, 0);
+                    DiagnosticTimeline.Record(DiagnosticEventKind.ModuleLoaded, "h-ext", "ok");
+                    MissionProfile.SetRequiredDisabled(new[] { "theater" });
+                    MissionProfile.SetDisabled(new[] { "wing" });
+                    MissionProfile.ApplyRemoteBattlefieldOverrides(new[] { "world" });
+                    loop.RegisterEveryFrame("h-ext", () => { }, label: "HarnessJob");
+
+                    TestRunner.Assert(WarState.CommandSlot.Available && TheaterState.WarSlot.Available &&
+                        WeatherState.EnvironmentSlot.Available && Sa74ControlState.Sa74Slot.Available && customSlot.Available,
+                        "state bound inside harness");
+                    TestRunner.Assert(DiagnosticTimeline.Count >= 1 && loop.JobCount == 1 &&
+                        MissionProfile.HasRemoteBattlefieldOverrides && !MissionProfile.AllowsModule("theater"),
+                        "diagnostics, loop, and profile active inside harness");
+                }
+
+                // Channels preserved, bindings/state/diagnostics/timeline/profile/loop cleared.
+                TestRunner.AssertEqual(channelsBefore, StateHub.Count, "Dispose preserves registered StateHub channels");
+                TestRunner.Assert(!WarState.CommandSlot.Available && !WarState.OpsSlot.Available && !WarState.OpsHostSlot.Available,
+                    "Dispose clears WarState slots");
+                TestRunner.Assert(!TheaterState.WarSlot.Available && !TheaterState.UrbanSlot.Available &&
+                    !TheaterState.ZoneUrbanSlot.Available && !TheaterState.TerritorySlot.Available && !TheaterState.AirAssaultSlot.Available,
+                    "Dispose clears TheaterState slots");
+                TestRunner.Assert(!WeatherState.EnvironmentSlot.Available && !WeatherState.ActiveSlot.Available,
+                    "Dispose clears WeatherState slots");
+                TestRunner.Assert(!Sa74ControlState.Sa74Slot.Available && !Sa74ControlState.OrbitalPayloadSlot.Available,
+                    "Dispose clears Sa74ControlState slots");
+                TestRunner.Assert(!customSlot.Available, "Dispose clears custom StateSlot binding");
+                TestRunner.AssertEqual(0, DiagnosticTimeline.Count, "Dispose clears DiagnosticTimeline");
+                TestRunner.AssertEqual(0, loop.JobCount, "Dispose clears owned CoreLoop jobs");
+                ExtensionReport after = ExtensionDiagnostics.Capture(loop);
+                TestRunner.AssertEqual(0, after.Extensions.Length, "Dispose clears recorded extensions");
+                TestRunner.AssertEqual(0, after.Units.Length, "Dispose clears recorded units");
+                TestRunner.Assert(!MissionProfile.HasRemoteBattlefieldOverrides &&
+                    MissionProfile.AllowsModule("theater") && MissionProfile.AllowsModule("wing") && MissionProfile.AllowsModule("world"),
+                    "Dispose clears MissionProfile overrides and disabled lists");
+
+                // Dispose is idempotent.
+                harnessRef.Dispose();
+            }
+            finally
+            {
+                customSlot.Unregister();
+                if (loop != null) loop.ClearAll();
+            }
+        });
+
         TestRunner.EndSuite();
+    }
+
+    private sealed class FakeSa74ControlPort : ISa74ControlPort
+    {
+        public int ClearAftermathCalls;
+        public int ActiveLaunchCount => 2;
+        public int SiteCount => 4;
+        public string StatusSummary => "SA-74N READY";
+        public string LaunchAt(GlobalPosition target, Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, byte factionSide) =>
+            "LAUNCH:" + (int)yieldKt;
+        public int AbortActive() => ActiveLaunchCount;
+        public void ClearAftermath() => ClearAftermathCalls++;
     }
 }

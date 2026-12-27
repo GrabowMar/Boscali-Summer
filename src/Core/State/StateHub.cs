@@ -220,6 +220,7 @@ internal sealed class StateSlot<T> where T : class
 {
     private T bound;
     private string providerName = string.Empty;
+    private long bindGeneration;
 
     public StateSlot(string name, Action onResetScene = null)
     {
@@ -235,13 +236,14 @@ internal sealed class StateSlot<T> where T : class
 
     public Action Bind(T value, string providerName = null)
     {
+        long token = ++bindGeneration;
         bound = value;
         this.providerName = value == null
             ? string.Empty
             : (string.IsNullOrEmpty(providerName) ? value.GetType().Name : providerName);
         return () =>
         {
-            if (ReferenceEquals(bound, value))
+            if (bindGeneration == token && ReferenceEquals(bound, value))
             {
                 bound = null;
                 this.providerName = string.Empty;
@@ -251,6 +253,7 @@ internal sealed class StateSlot<T> where T : class
 
     public void Unbind()
     {
+        bindGeneration++;
         bound = null;
         providerName = string.Empty;
     }

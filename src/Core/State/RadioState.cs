@@ -6,91 +6,41 @@ namespace BoscaliSummer.Core.State;
 
 internal static class RadioState
 {
-    private static Func<bool> deckAvailable;
-    private static Func<bool> deckPlaying;
-    private static Func<string> deckTitle;
-    private static Action deckTogglePlayback;
-    private static Action deckNext;
-    private static Action deckPrevious;
+    internal static readonly StateSlot<ChatterBus.IHost> RadioSlot = new StateSlot<ChatterBus.IHost>("Radio.Chatter");
+    internal static readonly StateSlot<IRadioRemotePort> RemoteSlot = new StateSlot<IRadioRemotePort>("Radio.Remote");
+    internal static readonly StateSlot<IRadioExtendedPort> ExtendedSlot = new StateSlot<IRadioExtendedPort>("Radio.Extended");
 
-    private static Func<bool> receiverAvailable;
-    private static Func<bool> receiverOn;
-    private static Func<string> receiverStation;
-    private static Action receiverToggle;
-    private static Action<int> receiverSeek;
+    public static bool Available => RemoteSlot.Available || ExtendedSlot.Available;
+    public static bool DeckAvailable { get { IRadioRemotePort p = RemoteSlot.Current; return p != null && p.DeckAvailable; } }
+    public static bool DeckPlaying { get { IRadioRemotePort p = RemoteSlot.Current; return p != null && p.DeckPlaying; } }
+    public static string DeckTitle { get { IRadioRemotePort p = RemoteSlot.Current; return p != null ? p.DeckTitle : string.Empty; } }
+    public static void DeckTogglePlayback() { IRadioRemotePort p = RemoteSlot.Current; if (p != null) p.DeckTogglePlayback(); }
+    public static void DeckNext() { IRadioRemotePort p = RemoteSlot.Current; if (p != null) p.DeckNext(); }
+    public static void DeckPrevious() { IRadioRemotePort p = RemoteSlot.Current; if (p != null) p.DeckPrevious(); }
 
-    private static Func<bool> militaryChatterOn;
-    private static Action toggleMilitaryChatter;
-    private static Func<int> stationCount;
+    public static bool ReceiverAvailable { get { IRadioRemotePort p = RemoteSlot.Current; return p != null && p.ReceiverAvailable; } }
+    public static bool ReceiverOn { get { IRadioRemotePort p = RemoteSlot.Current; return p != null && p.ReceiverOn; } }
+    public static string ReceiverStation { get { IRadioRemotePort p = RemoteSlot.Current; return p != null ? p.ReceiverStation : string.Empty; } }
+    public static void ReceiverToggle() { IRadioRemotePort p = RemoteSlot.Current; if (p != null) p.ReceiverToggle(); }
+    public static void ReceiverSeek(int direction) { IRadioRemotePort p = RemoteSlot.Current; if (p != null) p.ReceiverSeek(direction); }
 
-    public static bool Available => deckAvailable != null || receiverAvailable != null || militaryChatterOn != null || stationCount != null;
-    public static bool DeckAvailable => deckAvailable != null && deckAvailable();
-    public static bool DeckPlaying => deckPlaying != null && deckPlaying();
-    public static string DeckTitle => deckTitle != null ? deckTitle() : string.Empty;
-    public static void DeckTogglePlayback() => deckTogglePlayback?.Invoke();
-    public static void DeckNext() => deckNext?.Invoke();
-    public static void DeckPrevious() => deckPrevious?.Invoke();
+    public static bool MilitaryChatterOn { get { IRadioExtendedPort p = ExtendedSlot.Current; return p != null && p.MilitaryChatterOn; } }
+    public static void ToggleMilitaryChatter() { IRadioExtendedPort p = ExtendedSlot.Current; if (p != null) p.ToggleMilitaryChatter(); }
 
-    public static bool ReceiverAvailable => receiverAvailable != null && receiverAvailable();
-    public static bool ReceiverOn => receiverOn != null && receiverOn();
-    public static string ReceiverStation => receiverStation != null ? receiverStation() : string.Empty;
-    public static void ReceiverToggle() => receiverToggle?.Invoke();
-    public static void ReceiverSeek(int direction) => receiverSeek?.Invoke(direction);
+    public static void Bind(ChatterBus.IHost handler) => RadioSlot.Bind(handler);
+    public static void Unbind() => RadioSlot.Unbind();
 
-    public static bool MilitaryChatterOn => militaryChatterOn != null && militaryChatterOn();
-    public static void ToggleMilitaryChatter() => toggleMilitaryChatter?.Invoke();
-
-    public static void BindRemote(
-        Func<bool> onDeckAvailable,
-        Func<bool> onDeckPlaying,
-        Func<string> onDeckTitle,
-        Action onDeckToggle,
-        Action onDeckNext,
-        Action onDeckPrevious,
-        Func<bool> onReceiverAvailable,
-        Func<bool> onReceiverOn,
-        Func<string> onReceiverStation,
-        Action onReceiverToggle,
-        Action<int> onReceiverSeek)
-    {
-        deckAvailable = onDeckAvailable;
-        deckPlaying = onDeckPlaying;
-        deckTitle = onDeckTitle;
-        deckTogglePlayback = onDeckToggle;
-        deckNext = onDeckNext;
-        deckPrevious = onDeckPrevious;
-        receiverAvailable = onReceiverAvailable;
-        receiverOn = onReceiverOn;
-        receiverStation = onReceiverStation;
-        receiverToggle = onReceiverToggle;
-        receiverSeek = onReceiverSeek;
-    }
+    public static void BindRemote(IRadioRemotePort port) => RemoteSlot.Bind(port);
 
     public static void UnbindRemote()
     {
-        deckAvailable = deckPlaying = receiverAvailable = receiverOn = null;
-        deckTitle = receiverStation = null;
-        deckTogglePlayback = deckNext = deckPrevious = receiverToggle = null;
-        receiverSeek = null;
+        RemoteSlot.Unbind();
         UnbindExtended();
     }
 
-    public static void BindExtended(
-        Func<bool> onMilitaryChatterOn,
-        Action onToggleMilitaryChatter,
-        Func<int> onStationCount)
-    {
-        militaryChatterOn = onMilitaryChatterOn;
-        toggleMilitaryChatter = onToggleMilitaryChatter;
-        stationCount = onStationCount;
-    }
+    public static void BindExtended(IRadioExtendedPort port) => ExtendedSlot.Bind(port);
 
-    public static void UnbindExtended()
-    {
-        militaryChatterOn = null;
-        toggleMilitaryChatter = null;
-        stationCount = null;
-    }
+    public static void UnbindExtended() => ExtendedSlot.Unbind();
 
     public static void ResetForScene()
     {
@@ -119,27 +69,34 @@ internal static class ChatterBus
         float Now { get; }
     }
 
-    private static IHost host;
+    public static bool Active => RadioState.RadioSlot.Available;
+    public static ChatterDirector Director { get { IHost h = RadioState.RadioSlot.Current; return h != null ? h.Director : null; } }
+    public static float Now { get { IHost h = RadioState.RadioSlot.Current; return h != null ? h.Now : 0f; } }
 
-    public static bool Active => host != null;
-    public static ChatterDirector Director => host?.Director;
-    public static float Now => host != null ? host.Now : 0f;
+    public static void Bind(IHost impl) => RadioState.RadioSlot.Bind(impl);
+    public static void Unbind() => RadioState.RadioSlot.Unbind();
 
-    public static void Bind(IHost impl) => host = impl;
-    public static void Unbind() => host = null;
+    public static bool Raise(string evt, ChatterSpeaker speaker, string key = null, params (string Name, string Value)[] facts)
+    {
+        IHost h = RadioState.RadioSlot.Current;
+        return h != null && h.Raise(evt, speaker, key, facts);
+    }
 
-    public static bool Raise(string evt, ChatterSpeaker speaker, string key = null, params (string Name, string Value)[] facts) =>
-        host != null && host.Raise(evt, speaker, key, facts);
+    public static bool Say(ChatterSpeaker speaker, string key, string text, ChatterPriority priority = ChatterPriority.Status)
+    {
+        IHost h = RadioState.RadioSlot.Current;
+        return h != null && h.Say(speaker, key, text, priority);
+    }
 
-    public static bool Say(ChatterSpeaker speaker, string key, string text, ChatterPriority priority = ChatterPriority.Status) =>
-        host != null && host.Say(speaker, key, text, priority);
+    public static bool Ask(ChatterSpeaker speaker, string evt, string key, Action yes, Action no = null, params (string Name, string Value)[] facts)
+    {
+        IHost h = RadioState.RadioSlot.Current;
+        return h != null && h.Ask(speaker, evt, key, yes, no, facts);
+    }
 
-    public static bool Ask(ChatterSpeaker speaker, string evt, string key, Action yes, Action no = null, params (string Name, string Value)[] facts) =>
-        host != null && host.Ask(speaker, evt, key, yes, no, facts);
-
-    public static bool Scripted(in ChatterAired line) => host != null && host.Scripted(in line);
-    public static void EndScripted() => host?.EndScripted();
-    public static ChatterSpeaker Station(ChatterNet net, string callsign) => host?.Station(net, callsign);
-    public static ChatterSpeaker NearTower(Vector3 at) => host?.NearTower(at);
-    public static void Chime() => host?.Chime();
+    public static bool Scripted(in ChatterAired line) { IHost h = RadioState.RadioSlot.Current; return h != null && h.Scripted(in line); }
+    public static void EndScripted() { IHost h = RadioState.RadioSlot.Current; if (h != null) h.EndScripted(); }
+    public static ChatterSpeaker Station(ChatterNet net, string callsign) { IHost h = RadioState.RadioSlot.Current; return h != null ? h.Station(net, callsign) : null; }
+    public static ChatterSpeaker NearTower(Vector3 at) { IHost h = RadioState.RadioSlot.Current; return h != null ? h.NearTower(at) : null; }
+    public static void Chime() { IHost h = RadioState.RadioSlot.Current; if (h != null) h.Chime(); }
 }

@@ -1,9 +1,9 @@
 # `src/Features/Support/` — Support (OPS Board: Fires, Space, Cyber & SOF)
 
-- **Module**: [SupportModule.cs](SupportModule.cs) (`namespace BoscaliSummer.Features.Support`, `id = "support"`, `AffectsBattlefield = true`, 45 files)
+- **Module**: [SupportModule.cs](SupportModule.cs) (`namespace BoscaliSummer.Features.Support`, `id = "support"`, `AffectsBattlefield = true`, 117 LOC single-file manifest, 45 files)
 - **Dependencies**: Core only (zero sibling dependencies; degrades cleanly when `Wing` is absent — `OpsService.ResolveAuthority` returns `OpsAuthority.Cleared` whenever `!ProgressionState.Available`)
-- **Optional synergies**: `Wing` ([Authorizations.cs](../../Core/State/Authorizations.cs), [BaseBenefitState.cs](../../Core/State/BaseBenefitState.cs)), `Theater` (`WarState`), `Aircraft` (`Sa74ControlState` orbital payload binding)
-- **Layout**: flat layer folders — `Domain/`, `Runtime/`, `Presentation/`, `Patches/`, `Visuals/` (canonical `BoscaliSummer.Features.Support[.<Layer>]` namespaces; sync hooks/wire snapshot via `nomodkit/mods/boscalisummer/tools/Sync-CanonicalNamespaces.py`)
+- **Optional synergies**: `Wing` ([Authorizations.cs](../../Core/State/Authorizations.cs), [BaseBenefitState.cs](../../Core/State/BaseBenefitState.cs)), `Theater` (`WarState.OpsSlot` via `IWarOpsPort`), `Aircraft` (`Sa74ControlState` orbital payload binding); [OpsCallKey.cs](Presentation/OpsCallKey.cs) adapts `SupportFrontState.SupportFrontSlot` via `ISupportFrontPort`.
+- **Layout**: flat layer folders (0 `Domain -> Higher` leaks) — `Domain/` (14), `Runtime/` (11), `Presentation/` (7), `Patches/` (7), `Visuals/` (5).
 - **Key files**: [OpsService.cs](Runtime/OpsService.cs) (`.Bases.cs`, `.Saves.cs`), [OpsNet.cs](Runtime/OpsNet.cs), [OpsMapLayer.cs](Presentation/OpsMapLayer.cs), [OpsSitesPanel.cs](Presentation/OpsSitesPanel.cs) (`.Feed.cs`, `.Growth.cs`, `.Orders.cs`), [OpsCallKey.cs](Presentation/OpsCallKey.cs), [OpsBaseVisual.cs](Visuals/OpsBaseVisual.cs).
 
 ## Architecture & Guardrails
@@ -15,4 +15,4 @@
 
 ## Shortcuts
 
-- `python3 .agents/skills/boscali-summer/scripts/bs.py map support` · `bs.py net support` · `bs.py patches support` · `bs.py state WarState`
+- `python3 .agents/skills/boscali-summer/scripts/bs.py map support` · `bs.py deps support` · `bs.py trace IWarOpsPort` · `bs.py net support`

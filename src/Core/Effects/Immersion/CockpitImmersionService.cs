@@ -54,14 +54,23 @@ internal sealed class CockpitImmersionService : ITickRunner, IFixedTickRunner, I
         if (settings != null && KneeboardGallery == null)
         {
             KneeboardGallery = new KneeboardGallery(settings, OnKneeboardChanged);
-            CockpitState.Kneeboard.Bind(
-                () => KneeboardGallery != null ? KneeboardGallery.Count : 0,
-                () => KneeboardGallery != null ? KneeboardGallery.Selected : 0,
-                v => { if (KneeboardGallery != null) KneeboardGallery.Selected = v; },
-                i => KneeboardGallery != null ? KneeboardGallery.Name(i) : null,
-                i => KneeboardGallery != null ? KneeboardGallery.Preview(i) : null);
+            CockpitState.Kneeboard.Bind(new KneeboardPortAdapter());
         }
         if (CockpitPilot.Live != null) CockpitPilot.Live.Configure(settings, KneeboardGallery);
+    }
+
+    private sealed class KneeboardPortAdapter : IKneeboardPort
+    {
+        public int Count => KneeboardGallery != null ? KneeboardGallery.Count : 0;
+
+        public int Selected
+        {
+            get => KneeboardGallery != null ? KneeboardGallery.Selected : 0;
+            set { if (KneeboardGallery != null) KneeboardGallery.Selected = value; }
+        }
+
+        public string Name(int index) => KneeboardGallery != null ? KneeboardGallery.Name(index) : null;
+        public Sprite Preview(int index) => KneeboardGallery != null ? KneeboardGallery.Preview(index) : null;
     }
 
     private void OnEnabledChanged(object sender, EventArgs e) =>

@@ -90,6 +90,7 @@ internal readonly struct ExtensionReport
     public readonly IssueSnapshot PatchFailures;
     public readonly int TotalFaults;
     public readonly int BoundPorts;
+    public readonly DiagnosticEvent[] RecentEvents;
 
     public ExtensionReport(
         ExtensionHealthRecord[] extensions,
@@ -100,7 +101,8 @@ internal readonly struct ExtensionReport
         IssueSnapshot warnings,
         IssueSnapshot patchFailures,
         int totalFaults,
-        int boundPorts)
+        int boundPorts,
+        DiagnosticEvent[] recentEvents = null)
     {
         Extensions = extensions ?? Array.Empty<ExtensionHealthRecord>();
         Units = units ?? Array.Empty<UnitHealthRecord>();
@@ -111,6 +113,7 @@ internal readonly struct ExtensionReport
         PatchFailures = patchFailures;
         TotalFaults = totalFaults;
         BoundPorts = boundPorts;
+        RecentEvents = recentEvents ?? Array.Empty<DiagnosticEvent>();
     }
 }
 
@@ -185,6 +188,21 @@ internal static class ExtensionDiagnostics
         }
     }
 
+    internal static void MarkExtensionUnits(string extensionId, UnitHealthStatus status)
+    {
+        if (string.IsNullOrEmpty(extensionId)) return;
+        lock (sync)
+        {
+            for (int i = 0; i < units.Count; i++)
+            {
+                UnitHealthRecord existing = units[i];
+                if (!string.Equals(existing.ExtensionId, extensionId, StringComparison.Ordinal)) continue;
+                units[i] = new UnitHealthRecord(
+                    existing.ExtensionId, existing.UnitId, status, existing.InstallMs, existing.PatchCount);
+            }
+        }
+    }
+
     public static ExtensionReport Capture(CoreLoop loop = null)
     {
         ExtensionHealthRecord[] extSnapshot;
@@ -212,8 +230,10 @@ internal static class ExtensionDiagnostics
         for (int i = 0; i < ports.Length; i++)
             if (ports[i].Bound) boundPorts++;
 
+        DiagnosticEvent[] recentEvents = DiagnosticTimeline.Snapshot(32) ?? Array.Empty<DiagnosticEvent>();
+
         return new ExtensionReport(
-            extSnapshot, unitSnapshot, channels, ports, jobs, warnings, patchFailures, totalFaults, boundPorts);
+            extSnapshot, unitSnapshot, channels, ports, jobs, warnings, patchFailures, totalFaults, boundPorts, recentEvents);
     }
 
     public static string FormatSummaryLine(in ExtensionReport report)
@@ -309,6 +329,20 @@ internal static class ExtensionDiagnostics
             sb.Append('\n').Append("  ").Append(report.Warnings.Format("warnings"));
         if (!report.PatchFailures.IsEmpty)
             sb.Append('\n').Append("  ").Append(report.PatchFailures.Format("patch failures"));
+
+        if (report.RecentEvents != null && report.RecentEvents.Length > 0)
+        {
+            sb.Append('\n').Append("  Recent Timeline (").Append(report.RecentEvents.Length).Append("):");
+            for (int i = 0; i < report.RecentEvents.Length; i++)
+            {
+                DiagnosticEvent ev = report.RecentEvents[i];
+                sb.Append('\n').Append("    #").Append(ev.Sequence)
+                  .Append(" +").Append(ev.UptimeS.ToString("0.000", CultureInfo.InvariantCulture)).Append("s ")
+                  .Append(ev.Kind).Append(' ').Append(ev.Subject ?? string.Empty);
+                if (!string.IsNullOrEmpty(ev.Detail))
+                    sb.Append(" (").Append(ev.Detail).Append(')');
+            }
+        }
 
         return sb.ToString();
     }

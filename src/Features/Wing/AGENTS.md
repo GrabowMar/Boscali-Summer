@@ -1,9 +1,10 @@
 # `src/Features/Wing/` — Wing (AI Wingmen, Squad Hunts, Progression & Unit Control)
 
-- **Module**: [WingModule.cs](WingModule.cs) (`namespace BoscaliSummer.Features.Wing`, `id = "wing"`, `AffectsBattlefield = true`, 87 files)
+- **Module**: [WingModule.cs](WingModule.cs) (`namespace BoscaliSummer.Features.Wing`, `id = "wing"`, `AffectsBattlefield = true`, 19 LOC manifest, 90 files)
 - **Dependencies**: Core only (zero sibling dependencies; legacy sub-IDs `squad`, `progression`, `unit-control` remain gated via `MissionProfile.AllowsModule(...)`)
-- **Optional synergies**: `Support` base perks ([BaseBenefitState.cs](../../Core/State/BaseBenefitState.cs)) and OPS authorizations ([Authorizations.cs](../../Core/State/Authorizations.cs), [ProgressionState.cs](../../Core/State/ProgressionState.cs))
-- **Layout**: flat layer folders — `Domain/`, `Runtime/`, `Presentation/`, `Patches/`, `Visuals/` (canonical `BoscaliSummer.Features.Wing[.<Layer>]` namespaces; sync hooks/wire snapshot via `nomodkit/mods/boscalisummer/tools/Sync-CanonicalNamespaces.py`)
+- **Optional synergies**: `Support` base perks ([BaseBenefitState.cs](../../Core/State/BaseBenefitState.cs)) and OPS authorizations ([Authorizations.cs](../../Core/State/Authorizations.cs), [ProgressionState.cs](../../Core/State/ProgressionState.cs)); binds `WingRosterState.ExtendedOrdersSlot` via `IWingExtendedOrdersPort` adapter in [WingCommandsAndBridges.cs](Presentation/WingCommandsAndBridges.cs).
+- **Layout**: flat layer folders (0 `Domain -> Higher` leaks; `MemberDuty`/`SnapshotFlags`/`SnapshotMember` live in [WmcDomain.cs](Domain/WmcDomain.cs)) — `Domain/` (22), `Runtime/` (38), `Presentation/` (23), `Patches/` (3), `Visuals/` (1).
+- **`ExtensionUnit` slices (60 patches total)**: [WingSquadAndProgressionUnit.cs](Runtime/WingSquadAndProgressionUnit.cs) (3 patches), [UnitControlUnit.cs](Runtime/UnitControlUnit.cs) (37 patches), and [WingCommandUnit.cs](Runtime/WingCommandUnit.cs) (20 patches).
 - **Key files**: [WingManager.cs](Runtime/WingManager.cs), [SqdMfdPanel.cs](Presentation/SqdMfdPanel.cs) (`.StudioAndSkills.cs`), [WmcPanel.cs](Presentation/WmcPanel.cs), [UnitControlService.cs](Runtime/UnitControlService.cs), [UnitControlMapOverlay.cs](Presentation/UnitControlMapOverlay.cs), [BallisticSolver.cs](Domain/BallisticSolver.cs), [SquadNet.cs](Runtime/SquadNet.cs), [ProgressionNet.cs](Runtime/ProgressionNet.cs), [UnitControlNet.cs](Runtime/UnitControlNet.cs).
 
 ## Architecture & Guardrails
@@ -16,4 +17,4 @@
 
 ## Shortcuts
 
-- `python3 .agents/skills/boscali-summer/scripts/bs.py map wing` · `bs.py net wing` · `bs.py patches wing` · `bs.py state WingRosterState`
+- `python3 .agents/skills/boscali-summer/scripts/bs.py map wing` · `bs.py deps wing` · `bs.py net wing` · `bs.py trace WingRosterState`

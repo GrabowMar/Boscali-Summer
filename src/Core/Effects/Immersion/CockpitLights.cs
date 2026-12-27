@@ -109,7 +109,7 @@ internal sealed class CockpitLights
     {
         if (stateBound) return;
         stateBound = true;
-        CockpitState.Lighting.Bind(() => mode, CycleMode);
+        CockpitState.Lighting.Bind(new LightingPortAdapter(this));
     }
 
     private void UnbindState()
@@ -120,6 +120,16 @@ internal sealed class CockpitLights
     }
 
     private void CycleMode() => mode = (mode + 1) % 3;
+
+    private sealed class LightingPortAdapter : ILightingPort
+    {
+        private readonly CockpitLights owner;
+
+        public LightingPortAdapter(CockpitLights owner) => this.owner = owner;
+
+        public int Mode => owner.mode;
+        public void CycleMode() => owner.CycleMode();
+    }
 
     private void Bind(Aircraft aircraft, Camera camera)
     {

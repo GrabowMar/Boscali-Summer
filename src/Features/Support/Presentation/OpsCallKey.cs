@@ -39,7 +39,20 @@ internal sealed class OpsCallKey : MonoBehaviour, ISceneService
     public void Configure(ConfigEntry<KeyCode> callKey)
     {
         key = callKey;
-        SupportFrontState.Perks.Bind(RadioCount, _ => radioLabel, _ => radioArmed, _ => 0, _ => RadioPress());
+        SupportFrontState.Perks.Bind(new SupportFrontPortAdapter(this));
+    }
+
+    private sealed class SupportFrontPortAdapter : ISupportFrontPort
+    {
+        private readonly OpsCallKey owner;
+
+        public SupportFrontPortAdapter(OpsCallKey owner) => this.owner = owner;
+
+        public int PerkCount => owner != null ? owner.RadioCount() : 0;
+        public string PerkLabel(int index) => owner != null ? owner.radioLabel : null;
+        public bool PerkArmed(int index) => owner != null && owner.radioArmed;
+        public int PerkCooldown(int index) => 0;
+        public bool PerkPress(int index) => owner != null && owner.RadioPress();
     }
 
     public void ResetForScene()

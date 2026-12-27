@@ -19,6 +19,10 @@ Subcommands:
   refs <symbol> [--in area] [--no-nomodkit] [--limit N]  Exact word-bounded refs across src, tests, and nomodkit
   modules [module] [--json]              Extension dashboard (metadata, flat layers, patches, net, synergies)
   scaffold <kind> <Name> [--feature F]   Clean Ponytail C# 12/netstandard2.1 templates to stdout
+  health [--json]                        Static architecture health scorecard and budget check (exit 1 on breach)
+  deps [area] [--json]                   Core sub-namespace graph (+ 2-cycles) or intra-feature layer deps
+  trace <PortOrHub> [--limit N] [--json] End-to-end trace for a Core/State hub, I*Port, or *Slot
+  review [--base main] [--json]          Fast pre-PR static diff reviewer against --base (exit 1 on findings)
   check [--fast | --full | --self-test] [--filter F] [--quiet]  Cleanliness, guards, docs, cross-repo sync, builds/tests
 """
 
@@ -113,6 +117,20 @@ UNQUAL_MATH_RE = re.compile(
 UNITY_NULL_COND_RE = re.compile(
     r"(?:\bGetComponent(?:InChildren|InParent)?\s*<[^>]+>\s*\([^)]*\)\s*\?\.|\.(?:gameObject|transform|rectTransform)\s*\?\.)"
 )
+UNITY_REVIEW_NULL_RE = re.compile(
+    r"(?:\bGetComponent(?:InChildren|InParent)?\s*<[^>]+>\s*\([^)]*\)\s*(?:\?\.|\?\?|is\s+null\b)"
+    r"|\.(?:gameObject|transform|rectTransform)\s*(?:\?\.|\?\?|is\s+null\b))"
+)
+DEBUG_TAG_RE = re.compile(r"\[DEBUG-")
+STATE_SLOT_RE = re.compile(r"\bStateSlot<\s*([^;\n]+?)\s*>\s+(\w+)\s*(?:=|;)")
+WIDE_BIND_RE = re.compile(r"\b(?:public|internal)\s+static\s+void\s+(Bind\w*)\s*\(([^)]*)\)", re.DOTALL)
+DELEGATE_PARAM_RE = re.compile(r"\b(?:Func|Action|Predicate)\b")
+SETTINGS_SEC_PARAM2_RE = re.compile(r"\b\w*Settings\s*\([^)]*,[^)]*\bSettingsSection\b")
+BIND_PORT_CALL_RE = re.compile(r"\bBindPort\s*(?:<[^>]+>)?\s*\(\s*([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*,")
+UNIT_CLASS_RE = re.compile(r"\bclass\s+(\w+)\s*:\s*ExtensionUnit\b")
+HIGHER_LAYERS = ("Runtime", "Presentation", "Patches", "Visuals")
+FEATURE_LAYERS = ("Domain", "Runtime", "Presentation", "Patches", "Visuals")
+WIDE_BIND_EXEMPT_PREFIXES = ("WarState", "HudBus")
 
 _COMMENTS_STRINGS_RE = re.compile(
     r"//[^\n]*|/\*[\s\S]*?\*/|@\"(?:\"\"|[^\"])*\"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'"
@@ -484,14 +502,13 @@ def _parse_patch_target(arg_str: str) -> str:
 
 
 def _discover_unit_files(root: Path) -> list[Path]:
-    unit_re = re.compile(r"\bclass\s+\w+\s*:\s*ExtensionUnit\b")
     found: list[Path] = []
     for base in (root / "src" / "Features", root / "src" / "Core"):
         if not base.is_dir():
             continue
         for f in sorted(base.rglob("*.cs")):
             raw = f.read_text("utf-8", errors="ignore")
-            if "ExtensionUnit" in raw and unit_re.search(strip_comments_and_strings(raw)):
+            if "ExtensionUnit" in raw and UNIT_CLASS_RE.search(strip_comments_and_strings(raw)):
                 found.append(f)
     return found
 
@@ -704,9 +721,6 @@ def cmd_state(args: argparse.Namespace, root: Path) -> int:
         hub_groups[base_hub].append(f)
 
     # Collect ctx.BindPort(...) call sites across src/
-    bind_port_re = re.compile(
-        r"\bBindPort\s*(?:<[^>]+>)?\s*\(\s*([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*,"
-    )
     hub_bind_sites: dict[str, list[dict[str, Any]]] = defaultdict(list)
     feat_txt: dict[str, str] = {}
     for feat_dir in sorted((root / "src" / "Features").iterdir()):
@@ -719,7 +733,7 @@ def cmd_state(args: argparse.Namespace, root: Path) -> int:
             if "BindPort" not in raw_cf:
                 continue
             clean_cf = strip_comments(raw_cf)
-            for bm in bind_port_re.finditer(clean_cf):
+            for bm in BIND_PORT_CALL_RE.finditer(clean_cf):
                 ln = clean_cf.count("\n", 0, bm.start()) + 1
                 hub_bind_sites[bm.group(1)].append({
                     "feature": feat_dir.name,
@@ -730,7 +744,6 @@ def cmd_state(args: argparse.Namespace, root: Path) -> int:
                 })
         feat_txt[feat_dir.name] = "\n".join(parts)
 
-    slot_re = re.compile(r"\bStateSlot<\s*([^>]+?)\s*>\s+(\w+)\s*(?:=|;)")
     rows: list[dict[str, Any]] = []
     for hub in sorted(hub_groups):
         files = sorted(hub_groups[hub], key=lambda p: (0 if p.stem == hub else 1, p.name))
@@ -745,7 +758,7 @@ def cmd_state(args: argparse.Namespace, root: Path) -> int:
         binds = re.findall(r"\b(?:public|internal)\s+static\s+void\s+(Bind\w*|Unbind\w*)\s*\(", combined)
         slots = [
             {"name": sm.group(2), "port_type": sm.group(1).strip()}
-            for sm in slot_re.finditer(strip_comments(combined))
+            for sm in STATE_SLOT_RE.finditer(strip_comments(combined))
         ]
         bind_sites = hub_bind_sites.get(hub, [])
         hub_re = re.compile(r"\b" + re.escape(hub) + r"\b")
@@ -1555,8 +1568,6 @@ def cmd_modules(args: argparse.Namespace, root: Path) -> int:
     feat_ui: dict[str, list[str]] = defaultdict(list)
     layers = ("Domain", "Runtime", "Presentation", "Patches", "Visuals")
     ui_re = re.compile(r"\bAdd(MfdPage|MiscTab|RadialPage|HangarPage)\s*\(")
-    unit_cls_re = re.compile(r"\bclass\s+(\w+)\s*:\s*ExtensionUnit\b")
-    bind_port_re = re.compile(r"\bBindPort\s*(?:<[^>]+>)?\s*\(\s*([A-Za-z_]\w*\.[A-Za-z_]\w*)\s*,")
     patch_class_re = re.compile(r"\[HarmonyPatch\b[^\n]*\](?:\s*\[[^\]]*\])*\s*(?:public|internal|private|protected)?\s*(?:static|sealed)?\s*class\s+\w+")
 
     rows: list[dict[str, Any]] = []
@@ -1581,11 +1592,11 @@ def cmd_modules(args: argparse.Namespace, root: Path) -> int:
                 feat_ui[name].append(um)
             patch_count += len(patch_class_re.findall(txt))
             if "BindPort" in raw_cf:
-                for bm in bind_port_re.findall(strip_comments(raw_cf)):
-                    bound_ports.append(bm)
+                for bhub, bslot in BIND_PORT_CALL_RE.findall(strip_comments(raw_cf)):
+                    bound_ports.append(f"{bhub}.{bslot}")
             if "ExtensionUnit" in raw_cf:
                 cf_clean = strip_comments(raw_cf)
-                um_cls = unit_cls_re.search(cf_clean)
+                um_cls = UNIT_CLASS_RE.search(cf_clean)
                 if um_cls:
                     p_direct, p_spreads = _extract_patch_info(cf_clean)
                     units.append({
@@ -2060,6 +2071,586 @@ internal static class {name}Tests
     return 0
 
 
+def _count_lines(path: Path) -> int:
+    return len(path.read_text("utf-8", errors="ignore").splitlines())
+
+
+def _file_size_budget(rel: str) -> tuple[int, str] | None:
+    if rel == "src/Core/BoscaliMod.cs":
+        return 400, "BoscaliMod.cs"
+    if rel == "src/Core/Game/GameRefs.cs":
+        return 900, "GameRefs.cs"
+    if rel.startswith("src/Core/Game/GameRefs.") and rel.endswith(".cs"):
+        return 700, "GameRefs.*.cs"
+    if rel.startswith("src/Core/Ui/MfdStrings") and rel.endswith(".cs"):
+        return 900, "MfdStrings*.cs"
+    if re.fullmatch(r"src/Features/[^/]+/[^/]+Module\.cs", rel):
+        return 140, "*Module.cs"
+    return None
+
+
+def _find_domain_higher_leaks(root: Path, subset: set[str] | None = None) -> list[dict[str, Any]]:
+    feat_root = root / "src" / "Features"
+    if not feat_root.is_dir():
+        return []
+    leaks: list[dict[str, Any]] = []
+    for feat_dir in sorted(d for d in feat_root.iterdir() if d.is_dir()):
+        dom_dir = feat_dir / "Domain"
+        if not dom_dir.is_dir():
+            continue
+        base_ns = _ns_for_feature(feat_dir.name)
+        leak_re = re.compile(
+            rf"\b{re.escape(base_ns)}\.(?:{'|'.join(HIGHER_LAYERS)})\b"
+        )
+        for cf in sorted(dom_dir.glob("*.cs")):
+            rel = relpath(root, cf)
+            if subset is not None and rel not in subset:
+                continue
+            clean = strip_comments_and_strings(cf.read_text("utf-8", errors="ignore"))
+            for m in leak_re.finditer(clean):
+                ln = clean.count("\n", 0, m.start()) + 1
+                leaks.append({"path": rel, "line": ln, "ref": m.group(0)})
+    return leaks
+
+
+def _find_wide_binds(root: Path) -> list[dict[str, Any]]:
+    state_dir = root / "src" / "Core" / "State"
+    if not state_dir.is_dir():
+        return []
+    wide: list[dict[str, Any]] = []
+    for cf in sorted(state_dir.glob("*.cs")):
+        if cf.stem.startswith(WIDE_BIND_EXEMPT_PREFIXES):
+            continue
+        clean = strip_comments_and_strings(cf.read_text("utf-8", errors="ignore"))
+        for m in WIDE_BIND_RE.finditer(clean):
+            cnt = len(DELEGATE_PARAM_RE.findall(m.group(2)))
+            if cnt > 4:
+                ln = clean.count("\n", 0, m.start()) + 1
+                wide.append({
+                    "path": relpath(root, cf),
+                    "line": ln,
+                    "method": m.group(1),
+                    "delegate_params": cnt,
+                })
+    return wide
+
+
+def _collect_units_and_orphans(root: Path) -> tuple[dict[str, list[str]], list[str]]:
+    by_feat: dict[str, list[str]] = defaultdict(list)
+    orphans: list[str] = []
+    mod_txts: dict[str, str] = {}
+    for mf in (root / "src" / "Features").glob("*/*Module.cs"):
+        mod_txts[mf.parent.name] = strip_comments_and_strings(mf.read_text("utf-8", errors="ignore"))
+    for uf in _discover_unit_files(root):
+        rel = relpath(root, uf)
+        clean = strip_comments_and_strings(uf.read_text("utf-8", errors="ignore"))
+        m = UNIT_CLASS_RE.search(clean)
+        if not m:
+            continue
+        cls_name = m.group(1)
+        if rel.startswith("src/Features/"):
+            feat = rel.split("/")[2]
+            by_feat[feat].append(cls_name)
+            mt = mod_txts.get(feat, "")
+            if not re.search(rf"\bnew\s+{re.escape(cls_name)}\b", mt):
+                orphans.append(f"{rel} ({cls_name})")
+        else:
+            by_feat["Core"].append(cls_name)
+    return dict(sorted(by_feat.items())), orphans
+
+
+def cmd_health(args: argparse.Namespace, root: Path) -> int:
+    breaches: list[str] = []
+    mod_rows: list[dict[str, Any]] = []
+    for mf in sorted((root / "src" / "Features").glob("*/*Module.cs")):
+        loc = _count_lines(mf)
+        ok = loc <= 140
+        mod_rows.append({"module": mf.parent.name, "path": relpath(root, mf), "loc": loc, "budget": 140, "ok": ok})
+        if not ok:
+            breaches.append(f"{relpath(root, mf)}: {loc} LOC > 140")
+
+    core_budgets: list[dict[str, Any]] = []
+    for p in [
+        root / "src/Core/BoscaliMod.cs",
+        *sorted((root / "src/Core/Game").glob("GameRefs*.cs")),
+        *sorted((root / "src/Core/Ui").glob("MfdStrings*.cs")),
+    ]:
+        if not p.is_file():
+            continue
+        rel = relpath(root, p)
+        spec = _file_size_budget(rel)
+        if not spec:
+            continue
+        budget, _ = spec
+        loc = _count_lines(p)
+        ok = loc <= budget
+        core_budgets.append({"path": rel, "loc": loc, "budget": budget, "ok": ok})
+        if not ok:
+            breaches.append(f"{rel}: {loc} LOC > {budget}")
+        if rel == "src/Core/Game/GameRefs.cs" and "ValidateStartup(" not in p.read_text("utf-8", errors="ignore"):
+            breaches.append("src/Core/Game/GameRefs.cs missing ValidateStartup()")
+
+    units_by_feat, orphan_units = _collect_units_and_orphans(root)
+    total_units = sum(len(v) for v in units_by_feat.values())
+    if orphan_units:
+        breaches.append(f"uninstantiated ExtensionUnit(s): {', '.join(orphan_units)}")
+
+    state_slots = 0
+    for sf in sorted((root / "src/Core/State").glob("*.cs")):
+        if sf.name in ("CoreStateRegistry.cs", "StateHub.cs"):
+            continue
+        state_slots += len(STATE_SLOT_RE.findall(strip_comments(sf.read_text("utf-8", errors="ignore"))))
+
+    bind_port_calls = 0
+    debug_tags: list[str] = []
+    for cf in sorted((root / "src").rglob("*.cs")):
+        raw = cf.read_text("utf-8", errors="ignore")
+        rel = relpath(root, cf)
+        if "[DEBUG-" in raw:
+            for ln_no, ln in enumerate(raw.splitlines(), 1):
+                if DEBUG_TAG_RE.search(ln):
+                    debug_tags.append(f"{rel}:{ln_no}")
+        if "BindPort" in raw:
+            bind_port_calls += len(BIND_PORT_CALL_RE.findall(strip_comments(raw)))
+    if debug_tags:
+        breaches.append(f"[DEBUG- tag(s): {', '.join(debug_tags[:5])}")
+
+    leaks = _find_domain_higher_leaks(root)
+    if leaks:
+        breaches.append(f"Domain->Higher leak(s): {len(leaks)}")
+
+    wide_binds = _find_wide_binds(root)
+    if wide_binds:
+        breaches.append(f"wide Bind* method(s) (>4 delegates): {len(wide_binds)}")
+
+    ok = not breaches
+    data = {
+        "ok": ok,
+        "modules": mod_rows,
+        "core_budgets": core_budgets,
+        "extension_units": total_units,
+        "units_by_feature": {k: len(v) for k, v in units_by_feat.items()},
+        "orphan_units": orphan_units,
+        "state_slots": state_slots,
+        "bind_port_calls": bind_port_calls,
+        "domain_higher_leaks": leaks,
+        "debug_tags": debug_tags,
+        "wide_binds": wide_binds,
+        "breaches": breaches,
+    }
+    max_mod = max((m["loc"] for m in mod_rows), default=0)
+    lines = [
+        f"health: {'PASS' if ok else 'FAIL'} ({len(breaches)} breach(es))",
+        f"  Feature *Module.cs:  max {max_mod}/140 LOC  "
+        + "  ".join(f"{m['module']}:{m['loc']}{'!' if not m['ok'] else ''}" for m in mod_rows),
+        "  Core budgets:        "
+        + "  ".join(f"{Path(c['path']).name}:{c['loc']}/{c['budget']}{'!' if not c['ok'] else ''}" for c in core_budgets),
+        f"  ExtensionUnits:      {total_units} ({', '.join(f'{k}={len(v)}' for k, v in units_by_feat.items())}, orphans={len(orphan_units)})",
+        f"  Typed seams:         {state_slots} StateSlots, {bind_port_calls} BindPort call sites",
+        f"  Domain->Higher:      {len(leaks)} leak(s)",
+        f"  [DEBUG- tags:        {len(debug_tags)} hit(s)",
+        f"  Wide Bind* (>4 del): {len(wide_binds)} (excl. WarState*, HudBus)",
+    ]
+    for b in breaches:
+        lines.append(f"  BREACH: {b}")
+    emit(data, "\n".join(lines), args.json)
+    return 0 if ok else 1
+
+
+def cmd_deps(args: argparse.Namespace, root: Path) -> int:
+    area = (args.area or "core").strip().lower()
+    if area == "core":
+        core_dir = root / "src" / "Core"
+        subs = sorted(d.name for d in core_dir.iterdir() if d.is_dir())
+        edges: dict[str, set[str]] = {s: set() for s in subs}
+        ns_re = re.compile(r"\bBoscaliSummer\.Core\.([A-Za-z_]\w*)\b|\b(?<![\w.])Core\.([A-Za-z_]\w*)\b")
+        for s in subs:
+            for cf in (core_dir / s).rglob("*.cs"):
+                clean = strip_comments_and_strings(cf.read_text("utf-8", errors="ignore"))
+                for m in ns_re.finditer(clean):
+                    tgt = m.group(1) or m.group(2)
+                    if tgt in edges and tgt != s:
+                        edges[s].add(tgt)
+        incoming: dict[str, int] = {s: 0 for s in subs}
+        for s, tgts in edges.items():
+            for t in tgts:
+                incoming[t] += 1
+        cycles = sorted({tuple(sorted((a, b))) for a in edges for b in edges[a] if a in edges[b]})
+        out_edges = {s: sorted(v) for s, v in edges.items()}
+        lines = [
+            f"deps [core]: {len(subs)} sub-namespaces, {sum(len(v) for v in edges.values())} edges, {len(cycles)} 2-cycle(s)"
+        ]
+        for s in subs:
+            outs = ", ".join(out_edges[s]) if out_edges[s] else "-"
+            lines.append(f"  {s:<12} in={incoming[s]:<2} out={len(out_edges[s]):<2} -> {outs}")
+        if cycles:
+            lines.append("  2-cycles: " + ", ".join(f"{a}<->{b}" for a, b in cycles))
+        emit({"area": "core", "edges": out_edges, "incoming": incoming, "cycles_2": [list(c) for c in cycles]}, "\n".join(lines), args.json)
+        return 0
+
+    feat_root = root / "src" / "Features"
+    if area == "all":
+        feats = sorted(d for d in feat_root.iterdir() if d.is_dir())
+    else:
+        match = next((d for d in feat_root.iterdir() if d.is_dir() and d.name.lower() == area), None)
+        if not match:
+            raise SystemExit(f"error: unknown deps area '{args.area}' (expected core, all, or a feature name)")
+        feats = [match]
+
+    results: list[dict[str, Any]] = []
+    total_leaks = 0
+    lines: list[str] = []
+    for fd in feats:
+        base_ns = _ns_for_feature(fd.name)
+        layer_re = re.compile(rf"\b{re.escape(base_ns)}\.({'|'.join(FEATURE_LAYERS)})\b")
+        f_edges: dict[str, set[str]] = {}
+        f_leaks: list[str] = []
+        for ly in FEATURE_LAYERS:
+            ld = fd / ly
+            if not ld.is_dir():
+                continue
+            tgts: set[str] = set()
+            for cf in ld.glob("*.cs"):
+                clean = strip_comments_and_strings(cf.read_text("utf-8", errors="ignore"))
+                for m in layer_re.finditer(clean):
+                    tgt = m.group(1)
+                    if tgt != ly:
+                        tgts.add(tgt)
+                        if ly == "Domain" and tgt in HIGHER_LAYERS:
+                            f_leaks.append(f"{relpath(root, cf)}->{tgt}")
+            f_edges[ly] = tgts
+        total_leaks += len(f_leaks)
+        results.append({
+            "feature": fd.name,
+            "edges": {k: sorted(v) for k, v in f_edges.items()},
+            "domain_leaks": sorted(set(f_leaks)),
+        })
+        if len(feats) == 1:
+            lines.append(f"deps [{fd.name}]: {len(set(f_leaks))} Domain->Higher leak(s)")
+            for ly, tgts in f_edges.items():
+                mark = "  [LEAK!]" if ly == "Domain" and any(t in HIGHER_LAYERS for t in tgts) else ""
+                lines.append(f"  {ly:<13} -> {', '.join(sorted(tgts)) or '-'}{mark}")
+        else:
+            dom_tgts = sorted(f_edges.get("Domain", set()))
+            dom_mark = " [LEAK!]" if any(t in HIGHER_LAYERS for t in dom_tgts) else ""
+            edge_cnt = sum(len(v) for v in f_edges.values())
+            lines.append(f"  {fd.name:<12} edges={edge_cnt:<2} Domain->{','.join(dom_tgts) or '-'}{dom_mark}")
+    if len(feats) > 1:
+        lines.insert(0, f"deps [all features]: {len(feats)} features, {total_leaks} Domain->Higher leak(s)")
+    emit({"area": area, "features": results, "domain_leaks": total_leaks}, "\n".join(lines), args.json)
+    return 0
+
+
+def cmd_trace(args: argparse.Namespace, root: Path) -> int:
+    q = args.target.strip()
+    ql = q.lower()
+    state_dir = root / "src" / "Core" / "State"
+    state_files = [
+        f for f in sorted(state_dir.glob("*.cs"))
+        if f.name not in ("CoreStateRegistry.cs", "StateHub.cs")
+    ]
+
+    hub_groups: dict[str, list[Path]] = defaultdict(list)
+    port_ifaces: list[dict[str, Any]] = []
+    all_slots: list[dict[str, Any]] = []
+    iface_re = re.compile(r"\b(?:public|internal)\s+interface\s+(\w+)")
+
+    for sf in state_files:
+        rel = relpath(root, sf)
+        clean = strip_comments(sf.read_text("utf-8", errors="ignore"))
+        if sf.stem.endswith("Ports"):
+            for m in iface_re.finditer(clean):
+                port_ifaces.append({"name": m.group(1), "path": rel, "line": clean.count("\n", 0, m.start()) + 1})
+        else:
+            base = sf.stem.split(".", 1)[0]
+            hub_groups[base].append(sf)
+            for m in iface_re.finditer(clean):
+                port_ifaces.append({"name": m.group(1), "path": rel, "line": clean.count("\n", 0, m.start()) + 1})
+        hub_name = sf.stem.split(".", 1)[0]
+        for sm in STATE_SLOT_RE.finditer(clean):
+            all_slots.append({
+                "hub": hub_name,
+                "name": sm.group(2),
+                "port_type": sm.group(1).strip(),
+                "path": rel,
+                "line": clean.count("\n", 0, sm.start()) + 1,
+            })
+
+    kind = ""
+    sym = q
+    decl_files: list[str] = []
+    slots: list[dict[str, Any]] = []
+    hub_names_for_bind: set[str] = set()
+    slot_names_for_bind: set[str] = set()
+
+    hub_match = next((h for h in sorted(hub_groups) if h.lower() == ql), None)
+    iface_match = next((p for p in port_ifaces if p["name"].lower() == ql), None)
+    qualified_slots: list[dict[str, Any]] = []
+    if "." in q:
+        q_hub, q_slot = (part.strip().lower() for part in q.split(".", 1))
+        qualified_slots = [
+            s for s in all_slots
+            if s["hub"].lower() == q_hub and s["name"].lower() == q_slot
+        ]
+    slot_matches = [s for s in all_slots if s["name"].lower() == ql]
+
+    if hub_match:
+        kind = "hub"
+        sym = hub_match
+        decl_files = [relpath(root, p) for p in hub_groups[hub_match]]
+        slots = [s for s in all_slots if s["hub"] == hub_match]
+        hub_names_for_bind.add(hub_match)
+        slot_names_for_bind.update(s["name"] for s in slots)
+    elif iface_match:
+        kind = "port"
+        sym = iface_match["name"]
+        decl_files = [f"{iface_match['path']}:{iface_match['line']}"]
+        slots = [s for s in all_slots if sym in s["port_type"]]
+        hub_names_for_bind.update(s["hub"] for s in slots)
+        slot_names_for_bind.update(s["name"] for s in slots)
+    elif qualified_slots:
+        kind = "slot"
+        sym = f"{qualified_slots[0]['hub']}.{qualified_slots[0]['name']}"
+        slots = qualified_slots
+        decl_files = [f"{s['path']}:{s['line']}" for s in slots]
+        hub_names_for_bind.update(s["hub"] for s in slots)
+        slot_names_for_bind.update(s["name"] for s in slots)
+    elif slot_matches:
+        kind = "slot"
+        sym = slot_matches[0]["name"]
+        slots = slot_matches
+        decl_files = [f"{s['path']}:{s['line']}" for s in slots]
+        hub_names_for_bind.update(s["hub"] for s in slots)
+        slot_names_for_bind.add(sym)
+    else:
+        emit({"target": q, "error": "not found"}, f"error: no Core/State hub, port interface, or StateSlot matching '{q}'", args.json)
+        return 1
+
+    # Find BindPort and legacy Bind* providers across src/
+    providers: list[dict[str, Any]] = []
+    call_tokens = {sym, *slot_names_for_bind}
+    if kind == "hub":
+        call_tokens.add(f"{sym}.Bind")
+    bind_method_re = re.compile(
+        r"\b(" + "|".join(re.escape(h) for h in sorted(hub_names_for_bind)) + r")\.(?:\w+\.)*(Bind\w*)\s*\("
+    ) if hub_names_for_bind else None
+    decl_set = {d.split(":", 1)[0] for d in decl_files}
+    sym_re = re.compile(r"\b" + re.escape(sym) + r"\b")
+    consumer_tokens = {sym, *(s["name"] for s in slots)} if kind != "hub" else {sym}
+    cons_re = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in sorted(consumer_tokens)) + r")\b")
+    consumers: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+    for cf in iter_src_files(root, "all"):
+        rel = relpath(root, cf)
+        raw = cf.read_text("utf-8", errors="ignore")
+        if not any(t in raw for t in call_tokens) and not any(h in raw for h in hub_names_for_bind):
+            continue
+        clean = strip_comments(raw)
+        raw_lines = raw.splitlines()
+        if "BindPort" in clean:
+            for bm in BIND_PORT_CALL_RE.finditer(clean):
+                bhub, bslot = bm.group(1), bm.group(2)
+                slot_hit = (
+                    (bhub in hub_names_for_bind and bslot in slot_names_for_bind)
+                    if qualified_slots
+                    else (bhub in hub_names_for_bind and (not slot_names_for_bind or bslot in slot_names_for_bind))
+                    or bslot in slot_names_for_bind
+                )
+                if slot_hit:
+                    ln = clean.count("\n", 0, bm.start()) + 1
+                    providers.append({
+                        "kind": "BindPort",
+                        "owner": _owner_for_path(rel),
+                        "path": rel,
+                        "line": ln,
+                        "slot": f"{bhub}.{bslot}",
+                        "text": raw_lines[ln - 1].strip()[:110],
+                    })
+        if bind_method_re and rel not in decl_set:
+            for mm in bind_method_re.finditer(clean):
+                if mm.group(2) == "BindPort":
+                    continue
+                ln = clean.count("\n", 0, mm.start()) + 1
+                providers.append({
+                    "kind": mm.group(2),
+                    "owner": _owner_for_path(rel),
+                    "path": rel,
+                    "line": ln,
+                    "slot": mm.group(1),
+                    "text": raw_lines[ln - 1].strip()[:110],
+                })
+        if rel not in decl_set:
+            for idx, line in enumerate(clean.splitlines(), 1):
+                if cons_re.search(line):
+                    consumers[_refs_bucket(rel)].append({"path": rel, "line": idx, "text": raw_lines[idx - 1].strip()[:100]})
+
+    # Scan tests/ and nomodkit/
+    tests_dir = root / "tests" / "BoscaliSummer.Tests"
+    scan_ext: list[tuple[Path, str, bool]] = []
+    if tests_dir.is_dir():
+        for cf in sorted(tests_dir.rglob("*.cs")):
+            fp = cf.as_posix()
+            if "/obj/" not in fp and "/bin/" not in fp:
+                scan_ext.append((cf, relpath(root, cf), True))
+    nomodkit = find_nomodkit(root)
+    if nomodkit:
+        km = nomodkit / "mods" / "boscalisummer"
+        for sroot, pref, exts in [
+            (km / "BoscaliSummer.SimHooks", "nomodkit/SimHooks", (".cs",)),
+            (km / "tests", "nomodkit/tests", (".cs", ".json", ".csproj")),
+        ]:
+            if sroot.exists():
+                for cf in sorted(sroot.rglob("*")):
+                    if cf.is_file() and cf.suffix.lower() in exts and "/obj/" not in cf.as_posix() and "/bin/" not in cf.as_posix():
+                        scan_ext.append((cf, f"{pref}/{cf.relative_to(sroot).as_posix()}", cf.suffix.lower() == ".cs"))
+    for cf, drel, is_cs in scan_ext:
+        raw = cf.read_text("utf-8", errors="ignore")
+        if not any(t in raw for t in consumer_tokens):
+            continue
+        scanned = strip_comments(raw) if is_cs else raw
+        raw_lines = raw.splitlines()
+        for idx, line in enumerate(scanned.splitlines(), 1):
+            if cons_re.search(line) or sym_re.search(line):
+                consumers[_refs_bucket(drel)].append({"path": drel, "line": idx, "text": raw_lines[idx - 1].strip()[:100]})
+
+    total_cons = sum(len(v) for v in consumers.values())
+    lines = [
+        f"trace '{sym}' [{kind}]: {len(slots)} slot(s), {len(providers)} provider(s), {total_cons} consumer hit(s) across {len(consumers)} bucket(s)",
+        f"  declared: {', '.join(decl_files)}",
+    ]
+    if slots:
+        lines.append("  slots:")
+        for s in slots:
+            lines.append(f"    {s['hub']}.{s['name']} : StateSlot<{s['port_type']}>  ({s['path']}:{s['line']})")
+    if providers:
+        lines.append("  providers:")
+        for pv in providers[:25]:
+            lines.append(f"    [{pv['kind']}] {pv['path']}:{pv['line']}  ({pv['owner']})  {pv['text']}")
+        if len(providers) > 25:
+            lines.append(f"    ... ({len(providers) - 25} more)")
+    else:
+        lines.append("  providers: none found statically")
+    lines.append("  consumers:")
+    shown = 0
+    for bucket in sorted(consumers):
+        items = consumers[bucket]
+        lines.append(f"    [{bucket}] ({len(items)})")
+        for it in items:
+            if shown >= args.limit:
+                break
+            lines.append(f"      {it['path']}:{it['line']}  {it['text']}")
+            shown += 1
+    emit(
+        {
+            "target": q,
+            "symbol": sym,
+            "kind": kind,
+            "declared": decl_files,
+            "slots": slots,
+            "providers": providers,
+            "consumer_total": total_cons,
+            "consumers": {k: v for k, v in sorted(consumers.items())},
+        },
+        "\n".join(lines),
+        args.json,
+    )
+    return 0
+
+
+def cmd_review(args: argparse.Namespace, root: Path) -> int:
+    base = args.base
+    chk = subprocess.run(["git", "rev-parse", "--verify", base], cwd=root, capture_output=True, text=True)
+    if chk.returncode != 0:
+        msg = f"error: git base ref '{base}' not found"
+        emit({"base": base, "ok": False, "error": msg}, msg, args.json)
+        return 1
+
+    changed: set[str] = set()
+    diff_proc = subprocess.run(["git", "diff", "--name-only", f"{base}...HEAD"], cwd=root, capture_output=True, text=True)
+    for ln in diff_proc.stdout.splitlines():
+        s = ln.strip().replace("\\", "/")
+        if s.startswith("src/") and s.endswith(".cs"):
+            changed.add(s)
+    st_proc = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True)
+    for ln in st_proc.stdout.splitlines():
+        if len(ln) < 4:
+            continue
+        entry = ln[3:].strip()
+        if " -> " in entry:
+            entry = entry.split(" -> ", 1)[1].strip()
+        s = entry.strip('"').replace("\\", "/")
+        if s.startswith("src/") and s.endswith(".cs"):
+            changed.add(s)
+
+    live_changed = sorted(rel for rel in changed if (root / rel).is_file())
+    findings: list[dict[str, Any]] = []
+    allowed_layers = set(FEATURE_LAYERS)
+
+    def add(rel: str, rule: str, line: int, detail: str) -> None:
+        findings.append({"path": rel, "rule": rule, "line": line, "detail": detail})
+
+    leak_map = {(lk["path"], lk["line"], lk["ref"]) for lk in _find_domain_higher_leaks(root, set(live_changed))}
+    for path, ln, ref in sorted(leak_map):
+        add(path, "domain-higher-leak", ln, ref)
+
+    for rel in live_changed:
+        fp = root / rel
+        raw = fp.read_text("utf-8", errors="ignore")
+        loc = len(raw.splitlines())
+        budget = _file_size_budget(rel)
+        if budget and loc > budget[0]:
+            add(rel, "size-budget", 1, f"{loc} LOC > {budget[0]} ({budget[1]})")
+        if "[DEBUG-" in raw:
+            for ln_no, line in enumerate(raw.splitlines(), 1):
+                if DEBUG_TAG_RE.search(line):
+                    add(rel, "debug-tag", ln_no, line.strip()[:90])
+        no_cmt = strip_comments(raw)
+        for m in STRING_SHADER_RE.finditer(no_cmt):
+            add(rel, "string-shader", no_cmt.count("\n", 0, m.start()) + 1, m.group(0))
+        clean = strip_comments_and_strings(raw)
+        for rx, rule in (
+            (EMPTY_CATCH_RE, "empty-catch"),
+            (UNITY_REVIEW_NULL_RE, "unity-null-cond"),
+            (ALLOC_PHYSICS_RE, "alloc-physics"),
+            (SETTINGS_SEC_PARAM2_RE, "settings-section-param2"),
+        ):
+            for m in rx.finditer(clean):
+                add(rel, rule, clean.count("\n", 0, m.start()) + 1, m.group(0).strip()[:90])
+
+        # Duplicate / self-referencing plain usings for feature files
+        parts = rel.split("/")
+        expected_ns: str | None = None
+        if len(parts) >= 3 and parts[0] == "src" and parts[1] == "Features":
+            base_ns = _ns_for_feature(parts[2])
+            if len(parts) == 4:
+                expected_ns = base_ns
+            elif len(parts) == 5 and parts[3] in allowed_layers:
+                expected_ns = f"{base_ns}.{parts[3]}"
+        seen_u: set[str] = set()
+        for um in PLAIN_USING_RE.finditer(clean):
+            u = um.group(1)
+            ln = clean.count("\n", 0, um.start()) + 1
+            if expected_ns and u == expected_ns:
+                add(rel, "self-using", ln, u)
+            elif u in seen_u:
+                add(rel, "duplicate-using", ln, u)
+            else:
+                seen_u.add(u)
+
+    findings.sort(key=lambda f: (f["path"], f["line"], f["rule"]))
+    ok = not findings
+    lines = [
+        f"review [base={base}]: {len(live_changed)} changed src/**/*.cs file(s) — "
+        + ("PASS (0 findings)" if ok else f"FAIL ({len(findings)} finding(s))")
+    ]
+    for f in findings[:60]:
+        lines.append(f"  {f['path']}:{f['line']}  [{f['rule']}]  {f['detail']}")
+    if len(findings) > 60:
+        lines.append(f"  ... ({len(findings) - 60} more)")
+    emit({"base": base, "files_checked": len(live_changed), "ok": ok, "findings": findings}, "\n".join(lines), args.json)
+    return 0 if ok else 1
+
+
 def _run_fast_checks(root: Path) -> list[str]:
     issues: list[str] = []
     for entry in FORBIDDEN_ROOT_ENTRIES:
@@ -2115,7 +2706,8 @@ def _run_fast_checks(root: Path) -> list[str]:
     if features_root.is_dir():
         for feat_dir in sorted(d for d in features_root.iterdir() if d.is_dir()):
             feat_name = feat_dir.name
-            own_seg = "Airframes" if feat_name == "Aircraft" else feat_name
+            own_ns = _ns_for_feature(feat_name)
+            own_seg = own_ns.rsplit(".", 1)[1]
             for layer_dir in sorted(d for d in feat_dir.iterdir() if d.is_dir()):
                 if layer_dir.name not in allowed_layers:
                     issues.append(f"unexpected feature folder (allowed: {','.join(sorted(allowed_layers))}): {relpath(root, layer_dir)}")
@@ -2133,9 +2725,9 @@ def _run_fast_checks(root: Path) -> list[str]:
             for cs_file in sorted(feat_dir.rglob("*.cs")):
                 rel_parts = cs_file.relative_to(feat_dir).parts
                 if len(rel_parts) == 1:
-                    expected_ns = f"BoscaliSummer.Features.{own_seg}"
+                    expected_ns = own_ns
                 elif len(rel_parts) == 2 and rel_parts[0] in allowed_layers:
-                    expected_ns = f"BoscaliSummer.Features.{own_seg}.{rel_parts[0]}"
+                    expected_ns = f"{own_ns}.{rel_parts[0]}"
                 else:
                     continue
                 cs_clean = strip_comments_and_strings(cs_file.read_text("utf-8", errors="ignore"))
@@ -2242,6 +2834,13 @@ def _run_self_tests(root: Path) -> list[str]:
         ["scaffold", "unit", "Demo", "--feature", "Wing"],
         ["scaffold", "port", "Demo"],
         ["scaffold", "map-layer", "DemoMapLayer", "--feature", "Support"],
+        ["health"],
+        ["health", "--json"],
+        ["deps", "core"],
+        ["deps", "wing"],
+        ["trace", "WarState"],
+        ["trace", "IWarOpsPort", "--json"],
+        ["review", "--base", "main"],
     ]
     for sc in smoke_cmds:
         proc = subprocess.run([sys.executable, "-B", script, "--root", str(root), *sc], capture_output=True, text=True)
@@ -2405,6 +3004,22 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("name")
     sp.add_argument("--feature", default="Wing")
     sp.set_defaults(fn=cmd_scaffold)
+
+    sp = sub.add_parser("health", parents=[sub_common], help="Static architecture health scorecard and budget check (exit 1 on breach)")
+    sp.set_defaults(fn=cmd_health)
+
+    sp = sub.add_parser("deps", parents=[sub_common], help="Core sub-namespace graph (+ 2-cycles) or intra-feature layer deps")
+    sp.add_argument("area", nargs="?", default="core")
+    sp.set_defaults(fn=cmd_deps)
+
+    sp = sub.add_parser("trace", parents=[sub_common], help="End-to-end trace for a Core/State hub, I*Port, or *Slot")
+    sp.add_argument("target")
+    sp.add_argument("--limit", type=int, default=30)
+    sp.set_defaults(fn=cmd_trace)
+
+    sp = sub.add_parser("review", parents=[sub_common], help="Fast pre-PR static diff reviewer against --base (exit 1 on findings)")
+    sp.add_argument("--base", default="main")
+    sp.set_defaults(fn=cmd_review)
 
     sp = sub.add_parser("check", parents=[sub_common], help="Run fast guards, full builds/tests, or self-tests")
     g = sp.add_mutually_exclusive_group()

@@ -70,12 +70,20 @@ internal sealed class ArMarkpointTracker : ITickRunner, ISceneService
 
     internal void BindMarkpoint()
     {
-        CockpitState.Markpoint.Bind(
-            () => active,
-            () => globalPos,
-            () => MarkpointLabel,
-            DropBoresight,
-            Clear);
+        CockpitState.Markpoint.Bind(new MarkpointPortAdapter(this));
+    }
+
+    private sealed class MarkpointPortAdapter : IMarkpointPort
+    {
+        private readonly ArMarkpointTracker owner;
+
+        public MarkpointPortAdapter(ArMarkpointTracker owner) => this.owner = owner;
+
+        public bool Active => owner.active;
+        public GlobalPosition GlobalPos => owner.globalPos;
+        public string Label => MarkpointLabel;
+        public void DropBoresight() => owner.DropBoresight();
+        public void Clear() => owner.Clear();
     }
 
     private static bool TryGetRay(Aircraft aircraft, out Vector3 origin, out Vector3 direction)

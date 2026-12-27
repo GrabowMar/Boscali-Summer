@@ -472,14 +472,24 @@ internal sealed class Sa74IcbmService : MonoBehaviour, ISceneService
 
     private void BindState()
     {
-        Sa74ControlState.Bind(
-            LaunchAt,
-            () => flights.Count,
-            () => Sa74Fallout.Sites.Count,
-            BuildStatusSummary,
-            AbortAllServer,
-            ClearAllServer);
+        Sa74ControlState.Bind(new Sa74ControlPortAdapter(this));
         Sa74ControlState.BindOrbitalLaunch(LaunchOrbital);
+    }
+
+    private sealed class Sa74ControlPortAdapter : ISa74ControlPort
+    {
+        private readonly Sa74IcbmService owner;
+
+        public Sa74ControlPortAdapter(Sa74IcbmService owner) => this.owner = owner;
+
+        public string LaunchAt(GlobalPosition target, Sa74LaunchMode mode, Sa74BurstMode burst, float yieldKt, byte factionSide) =>
+            owner != null ? owner.LaunchAt(target, mode, burst, yieldKt, factionSide) : "SA-74N ICBM service is offline.";
+
+        public int ActiveLaunchCount => flights.Count;
+        public int SiteCount => Sa74Fallout.Sites.Count;
+        public string StatusSummary => BuildStatusSummary();
+        public int AbortActive() => owner != null ? owner.AbortAllServer() : 0;
+        public void ClearAftermath() { if (owner != null) owner.ClearAllServer(); }
     }
 
     private static float LaunchOrbital(GlobalPosition site, GlobalPosition downrange, byte factionSide)

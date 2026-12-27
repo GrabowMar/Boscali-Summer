@@ -37,6 +37,7 @@
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleGraph.cs" Link="Core/Modules/ModuleGraph.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleMetadata.cs" Link="Core/Modules/ModuleMetadata.cs" />
     <Compile Include="$(RepoSrc)/Core/Modules/ModuleContext.cs" Link="Core/Modules/ModuleContext.cs" />
+    <Compile Include="$(RepoSrc)/Core/Modules/ModulePatcher.cs" Link="Core/Modules/ModulePatcher.cs" />
     <Compile Include="$(RepoSrc)/Core/Contracts/ExtensionRegistry.cs" Link="Core/Contracts/ExtensionRegistry.cs" />
     <Compile Include="$(RepoSrc)/Core/Services/ServiceRegistry.cs" Link="Core/Services/ServiceRegistry.cs" />
     <Compile Include="$(RepoSrc)/Core/Lifecycle/SceneLifecycle.cs" Link="Core/Lifecycle/SceneLifecycle.cs" />
@@ -62,6 +63,9 @@
     <Compile Include="$(RepoSrc)/Core/Settings/ConfigMenu.cs" Link="Core/Settings/ConfigMenu.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/UiSettings.cs" Link="Core/Ui/UiSettings.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.cs" Link="Core/Ui/MfdStrings.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Operations.cs" Link="Core/Ui/MfdStrings.Operations.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Comms.cs" Link="Core/Ui/MfdStrings.Comms.cs" />
+    <Compile Include="$(RepoSrc)/Core/Ui/MfdStrings.Flight.cs" Link="Core/Ui/MfdStrings.Flight.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AirfieldLook.cs" Link="Core/Ui/Pure/AirfieldLook.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvBindMath.cs" Link="Core/Ui/Pure/AvBindMath.cs" />
     <Compile Include="$(RepoSrc)/Core/Ui/Pure/AvGeomMath.cs" Link="Core/Ui/Pure/AvGeomMath.cs" />
@@ -81,6 +85,7 @@
     <Compile Include="$(RepoSrc)/Core/Ui/ScopeBus.cs" Link="Core/Ui/ScopeBus.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/LogTag.cs" Link="Core/Diagnostics/LogTag.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/Diagnostics.cs" Link="Core/Diagnostics/Diagnostics.cs" />
+    <Compile Include="$(RepoSrc)/Core/Diagnostics/DiagnosticTimeline.cs" Link="Core/Diagnostics/DiagnosticTimeline.cs" />
     <Compile Include="$(RepoSrc)/Core/Diagnostics/ExtensionDiagnostics.cs" Link="Core/Diagnostics/ExtensionDiagnostics.cs" />
     <Compile Include="$(RepoSrc)/Core/Game/BattleSaveFiles.cs" Link="Core/Game/BattleSaveFiles.cs" />
 
@@ -148,6 +153,7 @@
     <Compile Include="$(RepoSrc)/Core/State/WarResources.cs" Link="Core/State/WarResources.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Authorizations.cs" Link="Core/State/Authorizations.cs" />
     <Compile Include="$(RepoSrc)/Core/State/BaseBenefitState.cs" Link="Core/State/BaseBenefitState.cs" />
+    <Compile Include="$(RepoSrc)/Core/State/BattlefieldStatePorts.cs" Link="Core/State/BattlefieldStatePorts.cs" />
     <Compile Include="$(RepoSrc)/Core/State/WeatherState.cs" Link="Core/State/WeatherState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/Sa74ControlState.cs" Link="Core/State/Sa74ControlState.cs" />
     <Compile Include="$(RepoSrc)/Core/State/AoaTelemetry.cs" Link="Core/State/AoaTelemetry.cs" />
@@ -336,6 +342,7 @@
 
   <ItemGroup Label="Test Project Sources">
     <Compile Include="CoreRuntimeStubs.cs" />
+    <Compile Include="CoreTestHarness.cs" />
     <Compile Include="TestRunner.cs" />
     <Compile Include="TestRepo.cs" />
     <Compile Include="Suites/*.cs" />

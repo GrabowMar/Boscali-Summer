@@ -35,53 +35,31 @@ internal static class LandingZoneState
 {
     public delegate bool LocalReader(out GlobalPosition point);
 
-    private static Func<bool> hasLocal;
-    private static LocalReader tryGetLocal;
-    private static Action<GlobalPosition> setLocal;
-    private static Action clearLocal;
-    private static Func<bool, float, float> reachM;
+    internal static readonly StateSlot<ILandingZonePort> LandingZoneSlot = new StateSlot<ILandingZonePort>("Theater.LandingZone");
 
-    public static bool Available => tryGetLocal != null;
-    public static bool HasLocal => hasLocal != null && hasLocal();
+    public static bool Available => LandingZoneSlot.Available;
+    public static bool HasLocal { get { ILandingZonePort p = LandingZoneSlot.Current; return p != null && p.HasLocal; } }
 
     public static bool TryGetLocal(out GlobalPosition point)
     {
-        if (tryGetLocal != null) return tryGetLocal(out point);
+        ILandingZonePort p = LandingZoneSlot.Current;
+        if (p != null) return p.TryGetLocal(out point);
         point = default;
         return false;
     }
 
-    public static void SetLocal(GlobalPosition point) => setLocal?.Invoke(point);
-    public static void ClearLocal() => clearLocal?.Invoke();
-    public static float ReachM(bool halo, float heightAboveZone) => reachM != null ? reachM(halo, heightAboveZone) : 0f;
+    public static void SetLocal(GlobalPosition point) { ILandingZonePort p = LandingZoneSlot.Current; if (p != null) p.SetLocal(point); }
+    public static void ClearLocal() { ILandingZonePort p = LandingZoneSlot.Current; if (p != null) p.ClearLocal(); }
+    public static float ReachM(bool halo, float heightAboveZone) { ILandingZonePort p = LandingZoneSlot.Current; return p != null ? p.ReachM(halo, heightAboveZone) : 0f; }
 
-    public static void Bind(
-        Func<bool> onHasLocal,
-        LocalReader onTryGetLocal,
-        Action<GlobalPosition> onSetLocal,
-        Action onClearLocal,
-        Func<bool, float, float> onReachM)
-    {
-        hasLocal = onHasLocal;
-        tryGetLocal = onTryGetLocal;
-        setLocal = onSetLocal;
-        clearLocal = onClearLocal;
-        reachM = onReachM;
-    }
+    public static void Bind(ILandingZonePort port) => LandingZoneSlot.Bind(port);
 
-    public static void Unbind()
-    {
-        hasLocal = null;
-        tryGetLocal = null;
-        setLocal = null;
-        clearLocal = null;
-        reachM = null;
-    }
+    public static void Unbind() => LandingZoneSlot.Unbind();
 
     public static void ResetForScene()
     {
         LandingZones.Clear();
     }
 
-    public static void ClearBindings() => Unbind();
+    public static void ClearBindings() => LandingZoneSlot.Unbind();
 }

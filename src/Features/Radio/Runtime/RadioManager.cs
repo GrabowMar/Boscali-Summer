@@ -211,22 +211,64 @@ internal sealed class RadioManager : MonoBehaviour, ISceneService
 
     private void BindRemote()
     {
-        RadioState.BindRemote(
-            () => IsEngaged ? CanChangeTrack : DeckTrackCount > 0,
-            () => IsEngaged ? IsPlaylistStation && !IsPaused : DeckPlaying,
-            () => IsEngaged ? CurrentTrackTitle : DeckCurrentTitle,
-            () => { if (!IsEngaged) DeckTogglePlayback(); else if (IsPlaylistStation) TogglePlayback(); },
-            () => { if (IsEngaged) ChangeTrack(1); else DeckNext(); },
-            () => { if (IsEngaged) ChangeTrack(-1); else DeckPrevious(); },
-            () => HasChannels,
-            () => IsEngaged,
-            () => CurrentChannelName,
-            () => { if (IsEngaged) Stop(); else TogglePlayback(); },
-            SeekStation);
-        RadioState.BindExtended(
-            () => ReceiveMilitary,
-            ToggleMilitary,
-            () => ChannelCount);
+        RadioState.BindRemote(new RadioRemotePortAdapter(this));
+        RadioState.BindExtended(new RadioExtendedPortAdapter(this));
+    }
+
+    private sealed class RadioRemotePortAdapter : IRadioRemotePort
+    {
+        private readonly RadioManager owner;
+
+        public RadioRemotePortAdapter(RadioManager owner) => this.owner = owner;
+
+        public bool DeckAvailable => owner != null && (owner.IsEngaged ? owner.CanChangeTrack : owner.DeckTrackCount > 0);
+        public bool DeckPlaying => owner != null && (owner.IsEngaged ? owner.IsPlaylistStation && !owner.IsPaused : owner.DeckPlaying);
+        public string DeckTitle => owner != null ? (owner.IsEngaged ? owner.CurrentTrackTitle : owner.DeckCurrentTitle) : string.Empty;
+
+        public void DeckTogglePlayback()
+        {
+            if (owner == null) return;
+            if (!owner.IsEngaged) owner.DeckTogglePlayback();
+            else if (owner.IsPlaylistStation) owner.TogglePlayback();
+        }
+
+        public void DeckNext()
+        {
+            if (owner == null) return;
+            if (owner.IsEngaged) owner.ChangeTrack(1);
+            else owner.DeckNext();
+        }
+
+        public void DeckPrevious()
+        {
+            if (owner == null) return;
+            if (owner.IsEngaged) owner.ChangeTrack(-1);
+            else owner.DeckPrevious();
+        }
+
+        public bool ReceiverAvailable => owner != null && owner.HasChannels;
+        public bool ReceiverOn => owner != null && owner.IsEngaged;
+        public string ReceiverStation => owner != null ? owner.CurrentChannelName : string.Empty;
+
+        public void ReceiverToggle()
+        {
+            if (owner == null) return;
+            if (owner.IsEngaged) owner.Stop();
+            else owner.TogglePlayback();
+        }
+
+        public void ReceiverSeek(int direction) { if (owner != null) owner.SeekStation(direction); }
+    }
+
+    private sealed class RadioExtendedPortAdapter : IRadioExtendedPort
+    {
+        private readonly RadioManager owner;
+
+        public RadioExtendedPortAdapter(RadioManager owner) => this.owner = owner;
+
+        public bool MilitaryChatterOn => owner != null && owner.ReceiveMilitary;
+        public void ToggleMilitaryChatter() { if (owner != null) owner.ToggleMilitary(); }
+        public int StationCount => owner != null ? owner.ChannelCount : 0;
     }
 
     public bool ReadScopeGauge(out GaugeSpec gauge)

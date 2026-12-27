@@ -205,8 +205,8 @@ internal static class ArchitectureGuardTests
                 $"expected >= 300 [HarmonyPatch] classes, parsed {patchClasses.Count}");
 
             List<ExtensionUnitInfo> extensionUnits = DiscoverExtensionUnits(srcRoot, allCsFiles);
-            TestRunner.Assert(extensionUnits.Count >= 13,
-                $"expected >= 13 concrete ExtensionUnit subclasses across src, discovered {extensionUnits.Count}");
+            TestRunner.Assert(extensionUnits.Count >= 30,
+                $"expected >= 30 concrete ExtensionUnit subclasses across src, discovered {extensionUnits.Count}");
 
             var orphanedUnits = new List<string>();
             foreach (ExtensionUnitInfo unit in extensionUnits)
@@ -1004,14 +1004,16 @@ internal static class ArchitectureGuardTests
             string repoRoot = TestRepo.Root;
             var violations = new List<string>();
 
-            // Declarative extension shell size limits
-            string[] shellPaths =
+            // Declarative extension shell size limits across all 10 feature modules
+            string featuresRoot = Path.Combine(srcRoot, "Features");
+            string[] featureDirs = Directory.GetDirectories(featuresRoot)
+                .Select(Path.GetFileName)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
+            TestRunner.AssertEqual(10, featureDirs.Length, "expected 10 feature directories for module LOC check");
+            foreach (string feat in featureDirs)
             {
-                Path.Combine(srcRoot, "Features", "Aircraft", "AircraftModule.cs"),
-                Path.Combine(srcRoot, "Features", "Theater", "TheaterModule.cs"),
-            };
-            foreach (string sp in shellPaths)
-            {
+                string sp = Path.Combine(featuresRoot, feat, feat + "Module.cs");
                 if (!File.Exists(sp))
                 {
                     violations.Add($"missing extension shell: {Rel(srcRoot, sp)}");
@@ -1020,6 +1022,19 @@ internal static class ArchitectureGuardTests
                 int loc = File.ReadAllLines(sp).Length;
                 if (loc > 140)
                     violations.Add($"{Rel(srcRoot, sp)} has {loc} LOC (must be <= 140)");
+            }
+
+            // BoscaliMod.cs kernel size limit
+            string boscaliModPath = Path.Combine(srcRoot, "Core", "BoscaliMod.cs");
+            if (!File.Exists(boscaliModPath))
+            {
+                violations.Add("missing Core/BoscaliMod.cs");
+            }
+            else
+            {
+                int modLoc = File.ReadAllLines(boscaliModPath).Length;
+                if (modLoc > 400)
+                    violations.Add($"Core/BoscaliMod.cs has {modLoc} LOC (must be <= 400)");
             }
 
             // GameRefs.cs hub and partial size limits + ValidateStartup()
@@ -1044,10 +1059,24 @@ internal static class ArchitectureGuardTests
                     violations.Add($"{Rel(srcRoot, partialPath)} has {partialLoc} LOC (must be <= 700)");
             }
 
+            // MfdStrings*.cs partial size limits
+            string uiDir = Path.Combine(srcRoot, "Core", "Ui");
+            string[] mfdStringFiles = Directory.GetFiles(uiDir, "MfdStrings*.cs", SearchOption.TopDirectoryOnly)
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToArray();
+            if (mfdStringFiles.Length == 0)
+                violations.Add("missing Core/Ui/MfdStrings*.cs");
+            foreach (string mf in mfdStringFiles)
+            {
+                int loc = File.ReadAllLines(mf).Length;
+                if (loc > 900)
+                    violations.Add($"{Rel(srcRoot, mf)} has {loc} LOC (must be <= 900)");
+            }
+
             // ExtensionUnit placement and canonical namespace
             List<ExtensionUnitInfo> extensionUnits = DiscoverExtensionUnits(srcRoot, allCsFiles);
-            TestRunner.Assert(extensionUnits.Count >= 13,
-                $"expected >= 13 concrete ExtensionUnit subclasses, discovered {extensionUnits.Count}");
+            TestRunner.Assert(extensionUnits.Count >= 30,
+                $"expected >= 30 concrete ExtensionUnit subclasses, discovered {extensionUnits.Count}");
             foreach (ExtensionUnitInfo unit in extensionUnits)
             {
                 string[] parts = unit.RelativePath.Split('/');
@@ -1075,20 +1104,17 @@ internal static class ArchitectureGuardTests
                 }
             }
 
-            // Zero wide positional delegate-bag Bind(...) methods (> 6 Func/Action parameters)
-            string[] seamFiles =
+            // Zero wide positional delegate-bag Bind* methods (> 4 Func/Action/Predicate parameters)
+            // across all src/Core/State/*.cs except WarState*.cs legacy shims and HudBus.cs (ingame test lock).
+            string stateDir = Path.Combine(srcRoot, "Core", "State");
+            foreach (string sf in Directory.GetFiles(stateDir, "*.cs", SearchOption.TopDirectoryOnly).OrderBy(p => p, StringComparer.Ordinal))
             {
-                Path.Combine(srcRoot, "Core", "State", "AircraftCapabilityState.cs"),
-                Path.Combine(srcRoot, "Core", "State", "TheaterState.cs"),
-            };
-            foreach (string sf in seamFiles)
-            {
-                if (!File.Exists(sf))
-                {
-                    violations.Add($"missing state seam file: {Rel(srcRoot, sf)}");
+                string fileName = Path.GetFileName(sf);
+                if (string.Equals(fileName, "HudBus.cs", StringComparison.Ordinal) ||
+                    string.Equals(fileName, "WarState.cs", StringComparison.Ordinal) ||
+                    fileName.StartsWith("WarState.", StringComparison.Ordinal))
                     continue;
-                }
-                violations.AddRange(FindWideDelegateBagBindMethods(Clean(sf), Rel(srcRoot, sf), maxDelegates: 6));
+                violations.AddRange(FindWideDelegateBagBindMethods(Clean(sf), Rel(srcRoot, sf), maxDelegates: 4));
             }
 
             // GLOSSARY.md exists at repo root and is linked from AGENTS.md and llms.txt
@@ -1111,6 +1137,135 @@ internal static class ArchitectureGuardTests
 
             TestRunner.AssertEqual(0, violations.Count,
                 $"Invariant 17 violation(s):\n  {string.Join("\n  ", violations)}");
+        });
+
+        TestRunner.Run("Invariant 18: Deep-module Domain layering, zero leftover [DEBUG-] tags, and scanner negative self-tests", () =>
+        {
+            // Negative self-tests ("prove the rules bite")
+            TestRunner.AssertEqual(1,
+                FindDomainToHigherLayerViolations(
+                    StripCommentsAndStrings("using BoscaliSummer.Features.Wing.Runtime;\nnamespace BoscaliSummer.Features.Wing.Domain;"),
+                    "probe/Domain/Leak1.cs").Count,
+                "Domain->Higher scanner catches qualified Runtime using");
+            TestRunner.AssertEqual(1,
+                FindDomainToHigherLayerViolations(
+                    StripCommentsAndStrings("using BoscaliSummer.Features.Aircraft.Presentation;"),
+                    "probe/Domain/Leak2.cs").Count,
+                "Domain->Higher scanner catches qualified Presentation using");
+            TestRunner.AssertEqual(1,
+                FindDomainToHigherLayerViolations(
+                    StripCommentsAndStrings("var x = Features.Theater.Patches.Foo;"),
+                    "probe/Domain/Leak3.cs").Count,
+                "Domain->Higher scanner catches relative Patches reference");
+            TestRunner.AssertEqual(0,
+                FindDomainToHigherLayerViolations(
+                    StripCommentsAndStrings("using System.Runtime.CompilerServices;\nusing BoscaliSummer.Features.Wing.Domain;\nusing BoscaliSummer.Core.State;"),
+                    "probe/Domain/Clean.cs").Count,
+                "Domain->Higher scanner ignores System.Runtime.* and own Domain namespace");
+
+            TestRunner.AssertEqual(1,
+                FindDebugTagMarkers("// [DEBUG-a4f2] temporary probe", "probe/Dbg1.cs").Count,
+                "DEBUG-tag scanner catches commented tag");
+            TestRunner.AssertEqual(1,
+                FindDebugTagMarkers("logger.LogInfo(\"[DEBUG-b12c] hit\");", "probe/Dbg2.cs").Count,
+                "DEBUG-tag scanner catches string-literal log tag");
+            TestRunner.AssertEqual(0,
+                FindDebugTagMarkers("// Debug helper\n[Conditional(\"DEBUG\")]\nvoid Log(string msg) {}", "probe/DbgClean.cs").Count,
+                "DEBUG-tag scanner ignores Conditional DEBUG and normal comments");
+
+            TestRunner.AssertEqual(1,
+                FindWideDelegateBagBindMethods(
+                    "internal static void Bind(Func<int> a, Action b, Predicate<int> c, Func<int, int, string> d, Action<bool> e) {}",
+                    "probe/WideBind.cs", maxDelegates: 4).Count,
+                "Wide-Bind scanner catches 5 delegate parameters (> 4)");
+            TestRunner.AssertEqual(0,
+                FindWideDelegateBagBindMethods(
+                    "internal static void Bind(IMyPort p) {}\ninternal static void BindOk(Func<int> a, Action b, Predicate<int> c, Func<int, int, string> d) {}",
+                    "probe/NarrowBind.cs", maxDelegates: 4).Count,
+                "Wide-Bind scanner passes typed port Bind and <= 4 delegate parameters");
+
+            var domainViolations = new List<string>();
+            var debugTagViolations = new List<string>();
+            foreach (string file in allCsFiles)
+            {
+                string rel = Rel(srcRoot, file);
+                string[] parts = rel.Split('/');
+                if (parts.Length == 4 &&
+                    string.Equals(parts[0], "Features", StringComparison.Ordinal) &&
+                    string.Equals(parts[2], "Domain", StringComparison.Ordinal))
+                {
+                    domainViolations.AddRange(FindDomainToHigherLayerViolations(Clean(file), rel));
+                }
+
+                debugTagViolations.AddRange(FindDebugTagMarkers(File.ReadAllText(file), rel));
+            }
+
+            TestRunner.AssertEqual(0, domainViolations.Count,
+                $"Domain -> Higher layer reference(s) found:\n  {string.Join("\n  ", domainViolations)}");
+            TestRunner.AssertEqual(0, debugTagViolations.Count,
+                $"Leftover [DEBUG- marker(s) found in src/:\n  {string.Join("\n  ", debugTagViolations)}");
+        });
+
+        TestRunner.Run("Invariant 19: Doc-to-code integrity — pure GLOSSARY.md with bold cross-references and live backticked src/ paths", () =>
+        {
+            string repoRoot = TestRepo.Root;
+            var violations = new List<string>();
+
+            // GLOSSARY.md must stay pure domain vocabulary with bold cross-references.
+            string glossaryPath = Path.Combine(repoRoot, "GLOSSARY.md");
+            if (!File.Exists(glossaryPath))
+            {
+                violations.Add("missing GLOSSARY.md at repo root");
+            }
+            else
+            {
+                string glossaryRaw = File.ReadAllText(glossaryPath);
+                foreach (Match m in Regex.Matches(glossaryRaw, @"\bsrc/[^\s`)]*"))
+                    violations.Add($"GLOSSARY.md:{CountLinesUpTo(glossaryRaw, m.Index)}: contains src/ path '{m.Value}'");
+                foreach (Match m in Regex.Matches(glossaryRaw, @"\b[A-Za-z0-9_.*-]+\.cs\b"))
+                    violations.Add($"GLOSSARY.md:{CountLinesUpTo(glossaryRaw, m.Index)}: contains .cs filename '{m.Value}'");
+                if (!Regex.IsMatch(glossaryRaw, @"\*\*[^*\r\n]+\*\*"))
+                    violations.Add("GLOSSARY.md must contain bold cross-references (**...**)");
+            }
+
+            // Every non-template backticked src/... path in tracked agent docs must exist on disk.
+            string skillsRoot = Path.Combine(repoRoot, ".agents", "skills");
+            var docFiles = new List<string>
+            {
+                Path.Combine(repoRoot, "AGENTS.md"),
+                Path.Combine(repoRoot, "llms.txt"),
+            };
+            docFiles.AddRange(Directory.GetFiles(srcRoot, "AGENTS.md", SearchOption.AllDirectories)
+                .OrderBy(p => p, StringComparer.Ordinal));
+            if (Directory.Exists(skillsRoot))
+            {
+                docFiles.AddRange(Directory.GetFiles(skillsRoot, "SKILL.md", SearchOption.AllDirectories)
+                    .Where(p => string.Equals(Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(p))), "skills", StringComparison.Ordinal))
+                    .OrderBy(p => p, StringComparer.Ordinal));
+            }
+
+            int checkedPaths = 0;
+            var backtickSrcRegex = new Regex(@"`(src/[^`\s]+)`", RegexOptions.Compiled);
+            foreach (string doc in docFiles.Distinct(StringComparer.Ordinal))
+            {
+                if (!File.Exists(doc)) continue;
+                string stripped = Regex.Replace(File.ReadAllText(doc), @"```[\s\S]*?```", string.Empty);
+                foreach (Match m in backtickSrcRegex.Matches(stripped))
+                {
+                    string rawToken = m.Groups[1].Value;
+                    if (IsTemplateOrGlobPath(rawToken)) continue;
+                    string candidate = rawToken.Split(':')[0].Split('#')[0].TrimEnd('.', ',', ';', ')');
+                    if (!candidate.StartsWith("src/", StringComparison.Ordinal)) continue;
+                    checkedPaths++;
+                    string full = Path.GetFullPath(Path.Combine(repoRoot, candidate));
+                    if (!File.Exists(full) && !Directory.Exists(full))
+                        violations.Add($"{Rel(repoRoot, doc)}: missing backticked path '{rawToken}'");
+                }
+            }
+
+            TestRunner.Assert(checkedPaths >= 10, $"expected >= 10 concrete backticked src/ paths checked, saw {checkedPaths}");
+            TestRunner.AssertEqual(0, violations.Count,
+                $"Invariant 19 doc-to-code violation(s):\n  {string.Join("\n  ", violations)}");
         });
 
         TestRunner.EndSuite();
@@ -1670,12 +1825,40 @@ internal static class ArchitectureGuardTests
         RegexOptions.Compiled);
 
     private static readonly Regex BindMethodDeclRegex = new(
-        @"\b(?:public|internal|private|protected)\s+static\s+[A-Za-z0-9_<>.]+\s+(Bind[A-Za-z0-9_]*)\s*\(",
+        @"\b(?:public|internal|private|protected)\s+static\s+[A-Za-z0-9_<>.]+\s+(Bind[A-Za-z0-9_]*)(?:\s*<[^>]+>)?\s*\(",
         RegexOptions.Compiled);
 
     private static readonly Regex DelegateParamTypeRegex = new(
-        @"\b(?:System\.)?(?:Func|Action)(?:\s*<|\s+[A-Za-z_])",
+        @"\b(?:System\.)?(?:Func|Action|Predicate)(?:\s*<|\s+[A-Za-z_])",
         RegexOptions.Compiled);
+
+    private static readonly Regex DomainToHigherLayerRegex = new(
+        @"(?:\bBoscaliSummer\.Features|(?<![A-Za-z0-9_.])Features)\.[A-Za-z0-9_]+\.(?:Runtime|Presentation|Patches|Visuals)\b",
+        RegexOptions.Compiled);
+
+    private static readonly Regex DebugTagMarkerRegex = new(
+        @"\[DEBUG-[A-Za-z0-9_]*",
+        RegexOptions.Compiled);
+
+    private static List<string> FindDomainToHigherLayerViolations(string clean, string rel)
+    {
+        var violations = new List<string>();
+        foreach (Match m in DomainToHigherLayerRegex.Matches(clean))
+            violations.Add($"{rel}:{CountLinesUpTo(clean, m.Index)}: {m.Value}");
+        return violations;
+    }
+
+    private static List<string> FindDebugTagMarkers(string raw, string rel)
+    {
+        var violations = new List<string>();
+        foreach (Match m in DebugTagMarkerRegex.Matches(raw))
+            violations.Add($"{rel}:{CountLinesUpTo(raw, m.Index)}: {m.Value}");
+        return violations;
+    }
+
+    private static bool IsTemplateOrGlobPath(string token) =>
+        token.IndexOfAny(new[] { '<', '>', '*', '{', '}', '?', '[', ']', '$', '|' }) >= 0 ||
+        token.Contains("...", StringComparison.Ordinal);
 
     private static List<ExtensionUnitInfo> DiscoverExtensionUnits(string srcRoot, string[] allCsFiles)
     {

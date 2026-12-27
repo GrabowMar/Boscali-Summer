@@ -161,9 +161,10 @@ internal static class WeatherState
     public delegate bool SampleReader(float globalX, float globalZ, out WeatherViewSample sample);
     public delegate int CanopyGlassResolver(Transform cockpit, Vector3 eye, int layerMask, CanopyPane[] output);
 
-    private static EnvironmentReader environmentReader;
-    private static SampleReader sampleReader;
-    private static CanopyGlassResolver canopyResolver;
+    internal static readonly StateSlot<EnvironmentReader> EnvironmentSlot = new StateSlot<EnvironmentReader>("Weather.Environment");
+    internal static readonly StateSlot<SampleReader> SamplerSlot = new StateSlot<SampleReader>("Weather.Sampler");
+    internal static readonly StateSlot<CanopyGlassResolver> CanopyGlassSlot = new StateSlot<CanopyGlassResolver>("Weather.CanopyGlass");
+    internal static readonly StateSlot<Func<bool>> ActiveSlot = new StateSlot<Func<bool>>("Weather.CloudVolumeActive");
     private static readonly List<Predicate<Camera>> cameraExclusions = new List<Predicate<Camera>>();
 
     public static Action<LevelInfo> NativeOverride;
@@ -239,26 +240,31 @@ internal static class WeatherState
     public static float NuclearRadiation01(Vector3 eyeGlobal, float now) =>
         NuclearBlastMath.Radiation01(nuclearFlashYield, Vector3.Distance(eyeGlobal, nuclearFlashGlobal), now - nuclearFlashAt);
 
-    public static void BindEnvironment(EnvironmentReader reader) => environmentReader = reader;
-    public static void BindSampler(SampleReader reader) => sampleReader = reader;
-    public static void BindCanopyGlass(CanopyGlassResolver resolver) => canopyResolver = resolver;
+    public static void BindEnvironment(EnvironmentReader reader) => EnvironmentSlot.Bind(reader);
+    public static void BindSampler(SampleReader reader) => SamplerSlot.Bind(reader);
+    public static void BindCanopyGlass(CanopyGlassResolver resolver) => CanopyGlassSlot.Bind(resolver);
 
     public static bool TryGetEnvironment(out FlightEnvironmentSnapshot snapshot)
     {
-        if (environmentReader != null) return environmentReader(out snapshot);
+        EnvironmentReader reader = EnvironmentSlot.Current;
+        if (reader != null) return reader(out snapshot);
         snapshot = default;
         return false;
     }
 
     public static bool TrySample(float globalX, float globalZ, out WeatherViewSample sample)
     {
-        if (sampleReader != null) return sampleReader(globalX, globalZ, out sample);
+        SampleReader reader = SamplerSlot.Current;
+        if (reader != null) return reader(globalX, globalZ, out sample);
         sample = default;
         return false;
     }
 
-    public static int ResolveCanopyGlass(Transform cockpit, Vector3 eye, int layerMask, CanopyPane[] output) =>
-        canopyResolver != null ? canopyResolver(cockpit, eye, layerMask, output) : 0;
+    public static int ResolveCanopyGlass(Transform cockpit, Vector3 eye, int layerMask, CanopyPane[] output)
+    {
+        CanopyGlassResolver resolver = CanopyGlassSlot.Current;
+        return resolver != null ? resolver(cockpit, eye, layerMask, output) : 0;
+    }
 
     public static void AddCameraExclusion(Predicate<Camera> exclusion)
     {
@@ -280,17 +286,13 @@ internal static class WeatherState
 
     internal static class CloudVolume
     {
-        private static Func<bool> activeCheck;
-        public static bool IsActive => activeCheck != null && activeCheck();
+        public static bool IsActive { get { Func<bool> check = ActiveSlot.Current; return check != null && check(); } }
 
-        public static void BindActive(Func<bool> isActive) => activeCheck = isActive;
+        public static void BindActive(Func<bool> isActive) => ActiveSlot.Bind(isActive);
 
-        public static void UnbindActive() => activeCheck = null;
+        public static void UnbindActive() => ActiveSlot.Unbind();
 
-        public static void Unbind()
-        {
-            activeCheck = null;
-        }
+        public static void Unbind() => ActiveSlot.Unbind();
     }
 
     public static void ResetForScene()
@@ -309,13 +311,13 @@ internal static class WeatherState
     public static void ClearBindings()
     {
         ResetForScene();
-        environmentReader = null;
-        sampleReader = null;
-        canopyResolver = null;
+        EnvironmentSlot.Unbind();
+        SamplerSlot.Unbind();
+        CanopyGlassSlot.Unbind();
         cameraExclusions.Clear();
         NativeOverride = null;
         ReducedFlashes = null;
         MapClimate.Current = () => null;
-        CloudVolume.Unbind();
+        ActiveSlot.Unbind();
     }
 }

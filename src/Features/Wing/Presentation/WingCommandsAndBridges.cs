@@ -321,28 +321,34 @@ internal sealed class WingRadialOrders : WingRosterState.IOrdersHandler
         if (index >= 0 && index < Shapes().Count) WingOrders.Run(new WingOrder { Kind = OrderKind.SetShape, Text = shapes[index].Id });
     }
 
-    public void BindExtended()
+    public void BindExtended() =>
+        WingRosterState.ExtendedOrders.Bind(new WingExtendedOrdersAdapter(this));
+
+    private sealed class WingExtendedOrdersAdapter : IWingExtendedOrdersPort
     {
-        WingRosterState.ExtendedOrders.Bind(
-            CanCallWingman,
-            () => WingCommands.Call(1),
-            LaunchFieldName,
-            WingCommands.NextField,
-            HasParkedWing,
-            () => WingCommands.TakeOff(WingScope.Wing),
-            () => WingCommands.AttackTarget(WingScope.Wing),
-            HasSecondElement,
-            WingCommands.BuddyAttack,
-            () => WingCommands.ScoutAhead(WingScope.Wing),
-            () => WingCommands.OrbitHere(WingScope.Wing),
-            SpacingLabel,
-            WingCommands.CycleSpacing,
-            () => WingCommands.Refit(WingScope.Wing),
-            () => Wing != null && Wing.CanRescue(null, out _),
-            () => WingCommands.Rescue(WingScope.Wing),
-            CanRecallToBay,
-            RecallToBayBlock,
-            RecallToBay);
+        private readonly WingRadialOrders owner;
+
+        public WingExtendedOrdersAdapter(WingRadialOrders owner) => this.owner = owner;
+
+        public bool CanCallWingman => owner.CanCallWingman();
+        public void CallWingman() => WingCommands.Call(1);
+        public string LaunchFieldName => owner.LaunchFieldName();
+        public void NextLaunchField() => WingCommands.NextField();
+        public bool HasParkedWing => owner.HasParkedWing();
+        public void LaunchParked() => WingCommands.TakeOff(WingScope.Wing);
+        public void EngageMyTarget() => WingCommands.AttackTarget(WingScope.Wing);
+        public bool HasSecondElement => owner.HasSecondElement();
+        public void BuddyAttack() => WingCommands.BuddyAttack();
+        public void ScoutAhead() => WingCommands.ScoutAhead(WingScope.Wing);
+        public void OrbitHere() => WingCommands.OrbitHere(WingScope.Wing);
+        public string SpacingLabel => owner.SpacingLabel();
+        public void CycleSpacing() => WingCommands.CycleSpacing();
+        public void RefitWing() => WingCommands.Refit(WingScope.Wing);
+        public bool RescueAvailable => owner.Wing != null && owner.Wing.CanRescue(null, out _);
+        public void OrderRescue() => WingCommands.Rescue(WingScope.Wing);
+        public bool CanRecallToBay => owner.CanRecallToBay();
+        public string RecallToBayBlock => owner.RecallToBayBlock();
+        public void RecallToBay() => owner.RecallToBay();
     }
 
     private bool CanRecallToBay() =>

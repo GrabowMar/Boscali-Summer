@@ -167,18 +167,33 @@ internal sealed class ModuleContext
     {
         if (slot == null) throw new ArgumentNullException(nameof(slot));
         if (provider == null) throw new ArgumentNullException(nameof(provider));
-        if (slot.Available && !ReferenceEquals(slot.Current, provider))
+        bool overwritten = slot.Available && !ReferenceEquals(slot.Current, provider);
+        string previousProvider = overwritten ? slot.ProviderName : null;
+        if (overwritten)
             ModLog.WarnOnce("BindPort." + slot.Name,
-                $"Port '{slot.Name}' rebound from '{slot.ProviderName}' to '{ModuleId}' ({provider.GetType().Name}).");
-        Action unbind = slot.Bind(provider, ModuleId);
+                $"Port '{slot.Name}' rebound from '{previousProvider}' to '{ModuleId}' ({provider.GetType().Name}).");
+        Action rawUnbind = slot.Bind(provider, ModuleId);
+        string slotName = slot.Name;
+        string moduleId = ModuleId;
+        Action unbind = () =>
+        {
+            bool wasCurrent = slot.Available && ReferenceEquals(slot.Current, provider);
+            rawUnbind();
+            if (wasCurrent && !slot.Available)
+                DiagnosticTimeline.Record(DiagnosticEventKind.PortUnbound, slotName, moduleId);
+        };
         try
         {
             OnTeardown(unbind);
             BoundPorts++;
+            DiagnosticTimeline.Record(
+                overwritten ? DiagnosticEventKind.PortOverwritten : DiagnosticEventKind.PortBound,
+                slotName,
+                overwritten ? previousProvider + " -> " + moduleId : moduleId);
         }
         catch
         {
-            unbind();
+            rawUnbind();
             throw;
         }
         return provider;

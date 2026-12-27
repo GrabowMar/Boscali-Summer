@@ -76,21 +76,37 @@ internal sealed class UrbanCombatUnit : ExtensionUnit
         ctx.BindPort<ITheaterUrbanPort>(TheaterState.UrbanSlot, new TheaterUrbanPortAdapter(alarm, garrisons));
         ctx.BindPort<ITheaterZoneUrbanPort>(TheaterState.ZoneUrbanSlot, new TheaterZoneUrbanPortAdapter(garrisons));
         ctx.BindPort<TheaterState.IAirAssaultHandler>(TheaterState.AirAssaultSlot, new AirAssaultHandler(assault, assaultNet));
+        ctx.BindPort<ILandingZonePort>(LandingZoneState.LandingZoneSlot, new LandingZonePortAdapter(lzNet));
 
         ctx.BindState(
-            () =>
-            {
-                WorldFireService.IsBuildingOccupied = GarrisonOccupancy.IsOccupied;
-                LandingZoneState.Bind(() => lzNet.HasLocal, lzNet.TryGetLocal, lzNet.SetLocal, lzNet.ClearLocal, lzNet.ReachM);
-            },
+            () => WorldFireService.IsBuildingOccupied = GarrisonOccupancy.IsOccupied,
             () =>
             {
                 if (assault != null) assault.TeardownReset();
                 if (garrisons != null) garrisons.TeardownReset();
                 SiegeFloorPatch.Reset();
-                LandingZoneState.Unbind();
                 WorldFireService.IsBuildingOccupied = null;
             });
+    }
+
+    private sealed class LandingZonePortAdapter : ILandingZonePort
+    {
+        private readonly LandingZoneNet lzNet;
+
+        public LandingZonePortAdapter(LandingZoneNet lzNet) => this.lzNet = lzNet;
+
+        public bool HasLocal => lzNet != null && lzNet.HasLocal;
+
+        public bool TryGetLocal(out GlobalPosition point)
+        {
+            if (lzNet != null) return lzNet.TryGetLocal(out point);
+            point = default;
+            return false;
+        }
+
+        public void SetLocal(GlobalPosition point) { if (lzNet != null) lzNet.SetLocal(point); }
+        public void ClearLocal() { if (lzNet != null) lzNet.ClearLocal(); }
+        public float ReachM(bool halo, float heightAboveZone) => lzNet != null ? lzNet.ReachM(halo, heightAboveZone) : 0f;
     }
 
     private sealed class TheaterUrbanPortAdapter : ITheaterUrbanPort

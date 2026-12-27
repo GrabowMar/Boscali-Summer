@@ -453,21 +453,19 @@ internal static class CommandOverlayState
         }
     }
 
+    internal static readonly StateSlot<IMapProjectionPort> MapProjectionSlot = new StateSlot<IMapProjectionPort>("CommandOverlay.MapProjection");
+    internal static readonly StateSlot<ITacticalLogPort> TacticalLogSlot = new StateSlot<ITacticalLogPort>("CommandOverlay.TacticalLog");
+
     internal static class MapProjection
     {
         public delegate bool ProjectHandler(float worldX, float worldZ, out float mapX, out float mapY);
         public delegate bool LandCheckHandler(out Func<float, float, bool> isLand);
 
-        private static Func<bool> isActive;
-        private static Func<int> revision;
-        private static ProjectHandler project;
-        private static Func<float, float, bool> focus;
-        private static LandCheckHandler landCheck;
         private static UnityEngine.RectTransform theaterVectorHost;
         private static UnityEngine.RectTransform interactiveChromeHost;
 
-        public static bool IsActive => isActive != null && isActive();
-        public static int Revision => revision != null ? revision() : 0;
+        public static bool IsActive { get { IMapProjectionPort p = MapProjectionSlot.Current; return p != null && p.IsActive; } }
+        public static int Revision { get { IMapProjectionPort p = MapProjectionSlot.Current; return p != null ? p.Revision : 0; } }
         public static int HostsRevision { get; private set; }
         /// <summary>Active 3D Relief lens mode (0=Tactical, 1=Logistics, 2=Ops, ...).</summary>
         public static byte ReliefMode { get; set; }
@@ -492,41 +490,31 @@ internal static class CommandOverlayState
 
         public static bool TryProject(float worldX, float worldZ, out float mapX, out float mapY)
         {
-            if (project != null) return project(worldX, worldZ, out mapX, out mapY);
+            IMapProjectionPort p = MapProjectionSlot.Current;
+            if (p != null) return p.TryProject(worldX, worldZ, out mapX, out mapY);
             mapX = mapY = 0f;
             return false;
         }
 
-        public static bool Focus(float worldX, float worldZ) => focus != null && focus(worldX, worldZ);
+        public static bool Focus(float worldX, float worldZ)
+        {
+            IMapProjectionPort p = MapProjectionSlot.Current;
+            return p != null && p.Focus(worldX, worldZ);
+        }
 
         public static bool TryGetIsLand(out Func<float, float, bool> isLand)
         {
-            if (landCheck != null) return landCheck(out isLand);
+            IMapProjectionPort p = MapProjectionSlot.Current;
+            if (p != null) return p.TryGetIsLand(out isLand);
             isLand = null;
             return false;
         }
 
-        public static void Bind(
-            Func<bool> onIsActive,
-            Func<int> onRevision,
-            ProjectHandler onProject,
-            Func<float, float, bool> onFocus,
-            LandCheckHandler onLandCheck)
-        {
-            isActive = onIsActive;
-            revision = onRevision;
-            project = onProject;
-            focus = onFocus;
-            landCheck = onLandCheck;
-        }
+        public static void Bind(IMapProjectionPort port) => MapProjectionSlot.Bind(port);
 
         public static void Unbind()
         {
-            isActive = null;
-            revision = null;
-            project = null;
-            focus = null;
-            landCheck = null;
+            MapProjectionSlot.Unbind();
             ClearHosts();
         }
     }
@@ -534,34 +522,24 @@ internal static class CommandOverlayState
     internal static class TacticalLog
     {
         private static readonly TacticalLogEntry[] Empty = Array.Empty<TacticalLogEntry>();
-        private static Action<string> radioHandler;
-        private static Func<IReadOnlyList<TacticalLogEntry>> entriesReader;
 
         public static event Action<string> GameLine;
 
-        public static IReadOnlyList<TacticalLogEntry> Entries =>
-            entriesReader != null ? entriesReader() ?? Empty : Empty;
+        public static IReadOnlyList<TacticalLogEntry> Entries
+        {
+            get { ITacticalLogPort p = TacticalLogSlot.Current; return p != null ? p.Entries ?? Empty : Empty; }
+        }
 
-        public static void Radio(string text) => radioHandler?.Invoke(text);
+        public static void Radio(string text) { ITacticalLogPort p = TacticalLogSlot.Current; if (p != null) p.Radio(text); }
 
         public static void PublishGameLine(string text)
         {
             if (!string.IsNullOrEmpty(text)) GameLine?.Invoke(text);
         }
 
-        public static void Bind(
-            Action<string> onRadio,
-            Func<IReadOnlyList<TacticalLogEntry>> onEntries)
-        {
-            radioHandler = onRadio;
-            entriesReader = onEntries;
-        }
+        public static void Bind(ITacticalLogPort port) => TacticalLogSlot.Bind(port);
 
-        public static void Unbind()
-        {
-            radioHandler = null;
-            entriesReader = null;
-        }
+        public static void Unbind() => TacticalLogSlot.Unbind();
     }
 
     /// <summary>The front lines exactly as the war map draws them, for whatever has to point at a drawn line.</summary>

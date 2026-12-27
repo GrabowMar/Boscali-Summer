@@ -56,7 +56,7 @@ internal abstract class BoscaliExtension : FeatureModule
         {
             IReadOnlyList<ExtensionUnit> units = GetUnits();
             if (units.Count == 0) return OwnPatchTypes ?? Array.Empty<Type>();
-            return activePatchTypes ?? CollectPatchTypes(lastSettings);
+            return activePatchTypes ?? BuildActivePatchTypes(lastSettings);
         }
     }
 
@@ -75,35 +75,23 @@ internal abstract class BoscaliExtension : FeatureModule
             return;
         }
 
-        var seen = new HashSet<Type>();
-        var patchList = new List<Type>();
-        var activeFlags = new bool[units.Count];
+        var activeUnits = new List<ExtensionUnit>(units.Count);
+        activePatchTypes = BuildActivePatchTypes(registry, activeUnits);
 
-        AppendPatchTypes(OwnPatchTypes, Id, null, seen, patchList);
-        for (int i = 0; i < units.Count; i++)
-        {
-            ExtensionUnit unit = units[i];
-            if (unit == null) continue;
-            bool active = registry != null
-                ? unit.IsActive(registry)
-                : !(unit.ClientOnly && Application.isBatchMode);
-            activeFlags[i] = active;
-            if (!active) continue;
-            AppendPatchTypes(unit.PatchTypes, Id, unit.UnitId, seen, patchList);
-        }
-        activePatchTypes = patchList.Count == 0 ? Array.Empty<Type>() : patchList.ToArray();
-
+        int activeCursor = 0;
         var clock = new Stopwatch();
         for (int i = 0; i < units.Count; i++)
         {
             ExtensionUnit unit = units[i];
             if (unit == null) continue;
             string unitId = string.IsNullOrEmpty(unit.UnitId) ? unit.GetType().Name : unit.UnitId;
-            if (!activeFlags[i])
+            bool isActive = activeCursor < activeUnits.Count && ReferenceEquals(activeUnits[activeCursor], unit);
+            if (!isActive)
             {
                 ExtensionDiagnostics.RecordUnit(Id, unitId, UnitHealthStatus.Disabled, 0L, 0);
                 continue;
             }
+            activeCursor++;
 
             int patchCount = unit.PatchTypes?.Length ?? 0;
             clock.Restart();
@@ -113,17 +101,21 @@ internal abstract class BoscaliExtension : FeatureModule
                 clock.Stop();
                 ctx.RecordUnitInstalled();
                 ExtensionDiagnostics.RecordUnit(Id, unitId, UnitHealthStatus.Loaded, clock.ElapsedMilliseconds, patchCount);
+                DiagnosticTimeline.Record(DiagnosticEventKind.UnitLoaded, Id + "/" + unitId, patchCount + " patches");
             }
             catch
             {
                 clock.Stop();
+                activePatchTypes = null;
+                ExtensionDiagnostics.MarkExtensionUnits(Id, UnitHealthStatus.Failed);
                 ExtensionDiagnostics.RecordUnit(Id, unitId, UnitHealthStatus.Failed, clock.ElapsedMilliseconds, patchCount);
+                DiagnosticTimeline.Record(DiagnosticEventKind.UnitFailed, Id + "/" + unitId, clock.ElapsedMilliseconds + "ms");
                 throw;
             }
         }
     }
 
-    private Type[] CollectPatchTypes(SettingsRegistry settings)
+    private Type[] BuildActivePatchTypes(SettingsRegistry settings, List<ExtensionUnit> activeOut = null)
     {
         IReadOnlyList<ExtensionUnit> units = GetUnits();
         if (units.Count == 0) return OwnPatchTypes ?? Array.Empty<Type>();
@@ -135,9 +127,12 @@ internal abstract class BoscaliExtension : FeatureModule
         {
             ExtensionUnit unit = units[i];
             if (unit == null) continue;
-            if (unit.ClientOnly && Application.isBatchMode) continue;
-            if (settings != null && !unit.IsActive(settings)) continue;
+            bool active = settings != null
+                ? unit.IsActive(settings)
+                : !(unit.ClientOnly && Application.isBatchMode);
+            if (!active) continue;
             AppendPatchTypes(unit.PatchTypes, Id, unit.UnitId, seen, result);
+            activeOut?.Add(unit);
         }
         return result.Count == 0 ? Array.Empty<Type>() : result.ToArray();
     }
