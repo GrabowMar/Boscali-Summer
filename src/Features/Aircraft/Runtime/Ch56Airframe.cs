@@ -2347,7 +2347,7 @@ internal static class Ch56WeaponStores
             // Hang cleanly below the Gunship canoe belly and clamp maxElevation <= -2 deg so rounds clear forward keel;
             // SkycraneGunshipTurretGuard additionally raycasts muzzles against own forward gear/hull colliders.
             turret.transform.localPosition = new Vector3(0f, -1.85f, 2.55f);
-            turret.traverseRange = 160f;
+            turret.traverseRange = 135f; // to either side; further aft the barrel would sweep through the pod's own skids
             turret.minElevation = -65f;
             turret.maxElevation = -2f;
         }

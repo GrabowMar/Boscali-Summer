@@ -2,6 +2,14 @@
 
 ## Unreleased — Core Framework, AvionicsLib & Unity 6.3 Performance Overhaul
 
+### CH-56 Condor, the same crane finished
+
+- **Outside:** the design stays, every part of it is remodelled: open girder with tanks and lines, bolted arms, forged legs with twin wheels, rotor heads with swashplate and dampers, separators and exhausts on the engines, two hoists and a hook under the belly. New paint in all four liveries.
+- **Three stations:** a new flight deck for two and, one step down behind it, the loadmaster's cab: seat facing aft over the load, winch lever, hook and twistlock panel, hover stick, load, sway and height on dials.
+- **Six containers** with frames, corner castings, skids and doors of their own; each now looks like a part of the aircraft.
+- **Kneeling:** every leg has a jack that follows it, and the wheels stay on the ground all the way down.
+- The ventral gun turns 135° to either side instead of 160°, so that its barrel stays clear of the container's skids.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.
