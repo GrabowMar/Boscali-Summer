@@ -23,6 +23,10 @@ internal sealed class RotorAndVtolAirframesUnit : ExtensionUnit
         typeof(Kr37DorsalLaunchPatch),
         typeof(Kr37MissileFixedUpdatePatch),
 
+        // QV-7 Lancehead
+        typeof(Qv7ApronSpawnPatch),
+        typeof(Qv7BayReleasePatch),
+
         // CH-56 Condor & FS-76 Black Kite
         typeof(Ch56RotorPhysicsPatch),
         typeof(Ch56HardpointBlockedPatch),

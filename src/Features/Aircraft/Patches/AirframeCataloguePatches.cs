@@ -336,6 +336,41 @@ internal static class SharedAirframeHooks
 
         AirframeHookRegistry.Register(new AirframeHookSpec
         {
+            JsonKey = Qv7Domain.JsonKey,
+            Subsystem = Qv7Domain.Subsystem,
+            DefinitionProvider = () => Qv7Template.Definition,
+            OnAeroPartInitialize = Cb43Template.PrepareAeroPart,
+            OnApplyLivery = (_, ac) =>
+            {
+                if (ac.TryGetComponent(out Qv7LiverySwapper swapper) && swapper != null)
+                    swapper.SyncFromNetworkKey();
+                return false;
+            },
+            RefreshDamageOnReport = true,
+            OnHangarInclude = (hangar, def) => HangarSupplyHelper.IncludeInHangar(
+                hangar, def, Qv7Domain.Subsystem,
+                available => Array.Exists(available, d => d != null && Qv7Domain.IsHangarHostKey(d.jsonKey))),
+            OnControlsFilter = (ac, raw) =>
+            {
+                if (GameManager.IsLocalAircraft(ac) && ac.TryGetComponent(out Qv7Flight flight) && flight != null)
+                    flight.CaptureCommand(raw);
+            },
+            OnPostControlsFilter = ac =>
+            {
+                if (ac.TryGetComponent(out Qv7Flight flight) && flight != null) flight.WriteInputs();
+            },
+            OnToggleAutoHover = (_, ac) =>
+            {
+                if (!ac.TryGetComponent(out Qv7Flight flight) || flight == null) return true;
+                flight.Toggle();
+                return false;
+            },
+            OnSelectAiLoadout = SelectStandardPresetWithoutCargo,
+            OnStatusInitializePrefix = BuildSilhouetteDamageMarks,
+        });
+
+        AirframeHookRegistry.Register(new AirframeHookSpec
+        {
             JsonKey = Cb43Domain.JsonKey,
             Subsystem = Cb43Domain.Subsystem,
             DefinitionProvider = () => Cb43Template.Definition,
@@ -1091,6 +1126,7 @@ internal static class AirframesEncyclopediaPatch
             Rh68Template.Unlist(__instance);
             Kr37Template.Unlist(__instance);
             Hx42Template.Unlist(__instance);
+            Qv7Template.Unlist(__instance);
             Cb43Template.Unlist(__instance);
             Vx77Template.Unlist(__instance);
             Ch56Template.Unlist(__instance);
@@ -1106,7 +1142,7 @@ internal static class AirframesEncyclopediaPatch
     }
 
     // The order below is the network index order, identical on host and clients: content pack, Skylark, Groza,
-    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77. Hardpoint options come last so
+    // Nightjar, Gigafly, SV-78, RH-68, KR-37, HX-42, CB-43, CH-56, FS-76, Palaglider, Vanguard 2.0 ground units, ground vehicles, drone airframes, VX-77, QV-7. Hardpoint options come last so
     // the templates clone their donors first. A Blueprinter kept for other mods appends its entries after ours.
     [HarmonyPostfix]
     [HarmonyAfter("com.marci.boscalisummer.module.world")]
@@ -1126,6 +1162,7 @@ internal static class AirframesEncyclopediaPatch
                          Ch56Template.Register, Fs76Template.Register, PalagliderTemplate.Register,
                          Vanguard2GroundWiring.Register, GroundTemplates.Register, DroneAirframeTemplate.Register,
                          Vx77Template.Register,
+                         Qv7Template.Register,
                      })
             {
                 // An aircraft that cannot be put together must not take the ones after it along.

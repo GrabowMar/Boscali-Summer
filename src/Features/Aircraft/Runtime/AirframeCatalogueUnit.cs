@@ -71,6 +71,7 @@ internal sealed class AirframeCatalogueUnit : ExtensionUnit
             Rh68Template.Reset();
             Kr37Template.Reset();
             Hx42Template.Reset();
+            Qv7Template.Reset();
             Cb43Template.Reset();
             Vx77Template.Reset();
             Ch56Template.Reset();

@@ -28,6 +28,7 @@ internal static class HangarRoles
         ["Multirole1"] = HangarRole.Fighter | HangarRole.Attack,
         ["BS_Nightjar"] = HangarRole.Fighter,
         ["BS_HX42Lingfeng"] = HangarRole.Fighter,
+        ["BS_QV7Lancehead"] = HangarRole.Fighter,
         ["BS_FS76BlackKite"] = HangarRole.Fighter | HangarRole.Attack,
         ["Darkreach"] = HangarRole.Bomber,
         ["FastBomber1"] = HangarRole.Bomber,
