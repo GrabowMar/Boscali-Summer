@@ -150,8 +150,8 @@ internal static class Cb43Template
         Faction pala = FactionCatalog.Pala;
         parameters.liveries = FactionCatalog.BuildLiveries(
             donor,
-            ("BDF Northern Grey", bdf),
-            ("PALA Steppe Ochre", pala));
+            ("BDF", bdf),
+            ("PALA", pala));
     }
 
     private static Dictionary<string, AeroPart> RefitAirframe(Aircraft aircraft, Dictionary<string, Transform> nodes)
