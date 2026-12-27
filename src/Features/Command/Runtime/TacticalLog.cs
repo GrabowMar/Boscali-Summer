@@ -4,7 +4,7 @@ using UnityEngine;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Util;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 

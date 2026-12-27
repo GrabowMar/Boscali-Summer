@@ -11,7 +11,7 @@ using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Mission.Domain;
 using BoscaliSummer.Features.Multiplayer.Domain;
-using BoscaliSummer.Features.Theater.Domain.UrbanCombat;
+using BoscaliSummer.Features.Theater.Domain;
 using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Tests.Suites;

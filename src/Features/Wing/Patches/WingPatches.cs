@@ -7,10 +7,8 @@ using BoscaliSummer.Core;
 using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Presentation;
-using BoscaliSummer.Features.Wing.Presentation.Wmc;
 using BoscaliSummer.Features.Wing.Runtime;
 
 #pragma warning disable IDE0051

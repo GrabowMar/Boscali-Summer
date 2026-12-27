@@ -1,7 +1,6 @@
 using System;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Cockpit.Domain;
-using BoscaliSummer.Features.Cockpit.Domain.Menu;
 using BoscaliSummer.Features.Cockpit.Presentation;
 
 namespace BoscaliSummer.Features.Cockpit.Runtime;

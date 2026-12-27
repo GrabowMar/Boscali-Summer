@@ -9,9 +9,7 @@ using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Networking;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 

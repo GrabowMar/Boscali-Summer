@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Cockpit.Domain.Menu;
+using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
     internal sealed partial class MenuPainter

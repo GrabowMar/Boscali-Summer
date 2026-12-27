@@ -1,6 +1,5 @@
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Cockpit.Domain.Scope;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 

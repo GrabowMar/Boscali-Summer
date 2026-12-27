@@ -7,9 +7,7 @@ using UnityEngine;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.State;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Networking;
 
 namespace BoscaliSummer.Features.Wing.Runtime;
 

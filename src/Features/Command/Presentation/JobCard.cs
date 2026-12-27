@@ -5,7 +5,6 @@ using UnityEngine.UI;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Features.Command.Domain;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 

@@ -8,11 +8,9 @@ using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Net;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Runtime;
 
-namespace BoscaliSummer.Features.Wing.Networking;
+namespace BoscaliSummer.Features.Wing.Runtime;
 
 [NetworkMessage]
 internal struct ProgressionSubmit

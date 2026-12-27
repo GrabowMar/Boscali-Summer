@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BoscaliSummer.Features.Command.Patches;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
+using BoscaliSummer.Features.Command.Presentation;
 
 namespace BoscaliSummer.Features.Command.Runtime;
 

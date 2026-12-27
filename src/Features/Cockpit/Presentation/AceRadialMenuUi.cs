@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Cockpit.Domain.Menu;
+using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;

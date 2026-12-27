@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Networking;
+using BoscaliSummer.Features.Wing.Runtime;
 
 namespace BoscaliSummer.Features.Wing.Domain;
 

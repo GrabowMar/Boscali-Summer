@@ -9,9 +9,8 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Net;
 using BoscaliSummer.Core.Util;
-using BoscaliSummer.Features.Wing.Runtime;
 
-namespace BoscaliSummer.Features.Wing.Networking;
+namespace BoscaliSummer.Features.Wing.Runtime;
 
 public struct WcToClient
 {

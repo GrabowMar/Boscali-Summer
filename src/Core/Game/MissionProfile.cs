@@ -7,10 +7,58 @@ namespace BoscaliSummer.Core.Game
     {
         public static readonly string[] BattlefieldModules =
         {
-            "fire-and-destruction", "urban-combat", "player-spawn-priority", "squad", "progression", "support",
-            "theater-ops", "air-survival", "trenches", "events",
-            "weather", "vanguard", "strategic-command", "living-war", "combat", "sea", "tuning",
-            "skylark", "gigafly", "kaiju", "spooktober"
+            "aircraft", "fire-and-destruction", "mission", "support", "theater", "wing", "world"
+        };
+
+        private static readonly Dictionary<string, string> LegacyParentById = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["megaplane"] = "aircraft",
+            ["nightjar"] = "aircraft",
+            ["gigafly"] = "aircraft",
+            ["skylark"] = "aircraft",
+            ["sv78"] = "aircraft",
+            ["rh68"] = "aircraft",
+            ["kr37"] = "aircraft",
+            ["hx42"] = "aircraft",
+            ["cb43"] = "aircraft",
+            ["vx77"] = "aircraft",
+            ["ch56"] = "aircraft",
+            ["fs76"] = "aircraft",
+            ["palaglider"] = "aircraft",
+            ["ground"] = "aircraft",
+            ["vanguard"] = "aircraft",
+            ["tuning"] = "aircraft",
+            ["autopilot"] = "cockpit",
+            ["hud"] = "cockpit",
+            ["performance"] = "cockpit",
+            ["qol"] = "cockpit",
+            ["strategic-command"] = "command",
+            ["scenario"] = "mission",
+            ["gamemodes"] = "mission",
+            ["pmc"] = "mission",
+            ["spooktober"] = "mission",
+            ["ares"] = "mission",
+            ["kaiju"] = "mission",
+            ["session"] = "multiplayer",
+            ["comms"] = "multiplayer",
+            ["player-spawn-priority"] = "multiplayer",
+            ["compatibility"] = "multiplayer",
+            ["chatter"] = "radio",
+            ["strategic"] = "theater",
+            ["living-war"] = "theater",
+            ["events"] = "theater",
+            ["trenches"] = "theater",
+            ["theater-ops"] = "theater",
+            ["air-survival"] = "theater",
+            ["combat"] = "theater",
+            ["urban-combat"] = "theater",
+            ["squad"] = "wing",
+            ["progression"] = "wing",
+            ["unit-control"] = "wing",
+            ["maps"] = "world",
+            ["sea-content"] = "world",
+            ["sea"] = "world",
+            ["weather"] = "world",
         };
 
         private static HashSet<string> disabled = new HashSet<string>(StringComparer.Ordinal);
@@ -21,19 +69,24 @@ namespace BoscaliSummer.Core.Game
         public static event Action Changed;
         public static event Action Preparing;
 
-        public static bool IsCore(string id) =>
-            id == "mission-profile" || id == "scenario" || id == "gamemodes" || id == "pmc" || id == "session" || id == "hud" || id == "performance" ||
-            id == "compatibility" || id == "sea-content" || id == "megaplane" || id == "nightjar" || id == "kr37" || id == "sv78" || id == "rh68" || id == "hx42" || id == "cb43" || id == "vx77" || id == "fs76" || id == "palaglider" || id == "effects" || id == "cockpit" || id == "strategic" ||
-            id == "maps";
+        public static bool IsCore(string id) => id == "mission-profile" || id == "effects";
 
-        public static bool IsBattlefield(string id) => Array.IndexOf(BattlefieldModules, id) >= 0;
+        public static string ParentModuleOf(string id) =>
+            id != null && LegacyParentById.TryGetValue(id, out string parent) ? parent : null;
 
-        /// <summary>The battlefield systems an ordinary mission runs by default (vanilla+): STR, OPS, weather, sea structures,
-        /// spawn priority, squads, Vanguard kit and the Skylark. The living war stays off (read-only STR). WarBox runs them all.</summary>
+        public static bool IsBattlefield(string id)
+        {
+            if (id == null) return false;
+            if (Array.IndexOf(BattlefieldModules, id) >= 0) return true;
+            string parent = ParentModuleOf(id);
+            return parent != null && Array.IndexOf(BattlefieldModules, parent) >= 0;
+        }
+
+        /// <summary>The battlefield modules an ordinary mission runs by default (vanilla+). Fire &amp; Destruction and Theater stay off; WarBox runs them all.</summary>
         public static readonly string[] VanillaPlus =
-            { "strategic-command", "support", "weather", "sea", "player-spawn-priority", "squad", "vanguard", "skylark" };
+            { "aircraft", "mission", "support", "wing", "world" };
 
-        /// <summary>The default switched-off list: every battlefield system but <see cref="VanillaPlus"/>.</summary>
+        /// <summary>The default switched-off list: every battlefield module but <see cref="VanillaPlus"/>.</summary>
         public static string VanillaPlusOff
         {
             get
@@ -61,15 +114,22 @@ namespace BoscaliSummer.Core.Game
 
         public static bool HasRemoteBattlefieldOverrides => remoteBattlefieldOverrideActive;
 
-        public static bool AllowsModule(string id)
+        private static bool IsIdBlocked(string key, HashSet<string> remoteSet, bool useRemote) =>
+            requiredDisabled.Contains(key) ||
+            (useRemote && IsBattlefield(key) ? remoteSet.Contains(key) : disabled.Contains(key));
+
+        private static bool WouldAllow(string id, HashSet<string> remoteSet, bool useRemote)
         {
-            if (id == null) return false;
+            if (string.IsNullOrEmpty(id)) return false;
             if (IsCore(id)) return true;
-            if (requiredDisabled.Contains(id)) return false;
-            if (remoteBattlefieldOverrideActive && IsBattlefield(id))
-                return !remoteDisabledBattlefield.Contains(id);
-            return !disabled.Contains(id);
+            if (IsIdBlocked(id, remoteSet, useRemote)) return false;
+            string parent = ParentModuleOf(id);
+            if (parent != null && parent != id && IsIdBlocked(parent, remoteSet, useRemote)) return false;
+            return true;
         }
+
+        public static bool AllowsModule(string id) =>
+            WouldAllow(id, remoteDisabledBattlefield, remoteBattlefieldOverrideActive);
 
         internal static bool RequiredOff(string id) => requiredDisabled.Contains(id) && !IsCore(id);
 
@@ -120,7 +180,7 @@ namespace BoscaliSummer.Core.Game
             return string.Join(",", sorted);
         }
 
-        /// <summary>The systems switched off for this mission, in the form <see cref="Parse"/> reads back.</summary>
+        /// <summary>The modules switched off for this mission, in the form <see cref="Parse"/> reads back.</summary>
         public static string DisabledList => Format(disabled);
 
         public static string[] GetDisabledBattlefieldModules()
@@ -145,6 +205,26 @@ namespace BoscaliSummer.Core.Game
             Changed?.Invoke();
         }
 
+        private static bool HasBattlefieldDelta(HashSet<string> candidateRemote, bool useRemoteAfter, IEnumerable<string> extraIds)
+        {
+            for (int i = 0; i < BattlefieldModules.Length; i++)
+            {
+                string id = BattlefieldModules[i];
+                if (AllowsModule(id) != WouldAllow(id, candidateRemote, useRemoteAfter))
+                    return true;
+            }
+            foreach (string id in remoteDisabledBattlefield)
+                if (AllowsModule(id) != WouldAllow(id, candidateRemote, useRemoteAfter))
+                    return true;
+            if (extraIds != null)
+            {
+                foreach (string id in extraIds)
+                    if (IsBattlefield(id) && AllowsModule(id) != WouldAllow(id, candidateRemote, useRemoteAfter))
+                        return true;
+            }
+            return false;
+        }
+
         public static void ApplyRemoteBattlefieldOverrides(IEnumerable<string> hostDisabledBattlefieldIds)
         {
             var next = new HashSet<string>(StringComparer.Ordinal);
@@ -156,17 +236,7 @@ namespace BoscaliSummer.Core.Game
 
             if (remoteBattlefieldOverrideActive && next.SetEquals(remoteDisabledBattlefield)) return;
 
-            bool changed = false;
-            for (int i = 0; i < BattlefieldModules.Length; i++)
-            {
-                string id = BattlefieldModules[i];
-                if (AllowsModule(id) != (!requiredDisabled.Contains(id) && !next.Contains(id)))
-                {
-                    changed = true;
-                    break;
-                }
-            }
-
+            bool changed = HasBattlefieldDelta(next, useRemoteAfter: true, extraIds: next);
             remoteBattlefieldOverrideActive = true;
             remoteDisabledBattlefield = next;
             if (changed) Changed?.Invoke();
@@ -176,17 +246,7 @@ namespace BoscaliSummer.Core.Game
         {
             if (!remoteBattlefieldOverrideActive) return;
 
-            bool changed = false;
-            for (int i = 0; i < BattlefieldModules.Length; i++)
-            {
-                string id = BattlefieldModules[i];
-                if (AllowsModule(id) != (!requiredDisabled.Contains(id) && !disabled.Contains(id)))
-                {
-                    changed = true;
-                    break;
-                }
-            }
-
+            bool changed = HasBattlefieldDelta(remoteDisabledBattlefield, useRemoteAfter: false, extraIds: disabled);
             remoteBattlefieldOverrideActive = false;
             remoteDisabledBattlefield.Clear();
             if (changed) Changed?.Invoke();

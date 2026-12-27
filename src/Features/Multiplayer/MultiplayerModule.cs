@@ -10,14 +10,6 @@ namespace BoscaliSummer.Features.Multiplayer;
 
 internal sealed class MultiplayerModule : BoscaliExtension
 {
-    private static readonly ModuleMetadata[] Subs =
-    {
-        Subsystem("session", "Multiplayer session handshake and host settings"),
-        Subsystem("comms", "Multiplayer tactical map and team comms"),
-        Subsystem("player-spawn-priority", "Player spawn priority"),
-        Subsystem("compatibility", "Compatibility"),
-    };
-
     private static readonly Type[] Patches =
     {
         typeof(CommsMapControlsPatch),
@@ -29,8 +21,10 @@ internal sealed class MultiplayerModule : BoscaliExtension
     };
 
     public override string Id => "multiplayer";
-    public override string DisplayName => "Multiplayer, Comms & Compatibility";
-    public override ModuleMetadata[] SubSystems => Subs;
+    public override string DisplayName => "Multiplayer";
+    public override string Summary => "Session sync, team comms & map pings";
+    public override string Description => "Host-client version handshake, shared host settings, tactical map pings, polls, quick team comms, and spawn priority.";
+    public override bool AffectsBattlefield => false;
     public override Type[] PatchTypes => Patches;
 
     public override void Install(ModuleContext ctx)

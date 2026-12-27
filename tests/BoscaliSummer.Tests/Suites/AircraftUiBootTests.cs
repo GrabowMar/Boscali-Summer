@@ -1,5 +1,6 @@
 using System;
 using BoscaliSummer.Features.Airframes;
+using BoscaliSummer.Features.Airframes.Domain;
 using BoscaliSummer.Features.Airframes.Presentation;
 
 namespace BoscaliSummer.Tests.Suites;

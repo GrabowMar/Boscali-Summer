@@ -1,6 +1,5 @@
 using RoadPathfinding;
 using UnityEngine;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
 
 namespace BoscaliSummer.Features.Command.Presentation;
 

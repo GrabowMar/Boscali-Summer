@@ -4,19 +4,12 @@ using UnityEngine;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Command.Patches;
 using BoscaliSummer.Features.Command.Presentation;
-using BoscaliSummer.Features.Command.Presentation.MapUi;
 using BoscaliSummer.Features.Command.Runtime;
 
 namespace BoscaliSummer.Features.Command;
 
 internal sealed class CommandModule : BoscaliExtension
 {
-    private static readonly ModuleMetadata[] Subs =
-    {
-        Subsystem("command", "Avionics and tactical map"),
-        Subsystem("strategic-command", "Strategic command", "command"),
-    };
-
     private static readonly Type[] Patches =
     {
         typeof(FactionMfdMergePatch),
@@ -47,9 +40,11 @@ internal sealed class CommandModule : BoscaliExtension
     private ConfigEntry<bool> enabled;
 
     public override string Id => "command";
-    public override string DisplayName => "Avionics and tactical map";
+    public override string DisplayName => "Command";
+    public override string Summary => "Tactical map, MFD dock & STR board";
+    public override string Description => "Expanded tactical map, terrain relief, MFD panel dock, drone control board, and strategic command console. Optional synergies with Theater, Support, and Wing.";
+    public override bool AffectsBattlefield => false;
     public override bool ClientOnly => true;
-    public override ModuleMetadata[] SubSystems => Subs;
     public override Type[] PatchTypes => Patches;
 
     protected override void ConfigureSettings(SettingsRegistry settings)

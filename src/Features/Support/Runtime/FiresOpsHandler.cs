@@ -5,7 +5,7 @@ using BoscaliSummer.Core.Diagnostics;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Support.Domain;
-using BoscaliSummer.Features.Support.Presentation.Visuals;
+using BoscaliSummer.Features.Support.Visuals;
 
 namespace BoscaliSummer.Features.Support.Runtime;
 

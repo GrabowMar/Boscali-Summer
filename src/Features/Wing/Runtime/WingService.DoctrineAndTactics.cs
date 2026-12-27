@@ -6,7 +6,6 @@ using BoscaliSummer.Core.Ai.Flight.Control;
 using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Runtime;

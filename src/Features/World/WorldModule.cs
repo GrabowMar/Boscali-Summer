@@ -17,15 +17,10 @@ internal sealed class WorldModule : BoscaliExtension
     private ConfigEntry<string> terrainMode;
 
     public override string Id => "world";
-    public override string DisplayName => "Maps, Weather & Sea Structures";
-
-    public override ModuleMetadata[] SubSystems => new[]
-    {
-        Subsystem("maps", "Custom maps"),
-        Subsystem("sea-content", "Sea structure templates"),
-        Subsystem("sea", "Sea structures"),
-        Subsystem("weather", "Weather"),
-    };
+    public override string DisplayName => "World";
+    public override string Summary => "Custom maps, dynamic weather & sea forts";
+    public override string Description => "Additional theater maps, dynamic cloud/rain weather systems, and armed sea structures/oil platforms.";
+    public override bool AffectsBattlefield => true;
 
     public override Type[] PatchTypes => new[]
     {

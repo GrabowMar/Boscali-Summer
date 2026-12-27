@@ -5,7 +5,7 @@ using UnityEngine.UI;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Cockpit.Domain.Menu;
+using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Features.Cockpit.Presentation;
 

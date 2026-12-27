@@ -2,7 +2,7 @@ using Mirage;
 using Mirage.Serialization;
 using BoscaliSummer.Core.Net;
 
-namespace BoscaliSummer.Features.Wing.Networking;
+namespace BoscaliSummer.Features.Wing.Runtime;
 
 /// <summary>Which enemy aircraft fly the aces: the hunt marker, scope gauge and tail art need them on a joined player's machine.</summary>
 [NetworkMessage]

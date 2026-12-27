@@ -7,7 +7,6 @@ using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Networking;
 using BoscaliSummer.Features.Wing.Presentation;
 
 namespace BoscaliSummer.Features.Wing.Runtime;

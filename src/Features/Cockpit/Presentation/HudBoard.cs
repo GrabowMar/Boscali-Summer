@@ -3,7 +3,6 @@ using System;
 using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Cockpit.Domain.Scope;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Runtime;

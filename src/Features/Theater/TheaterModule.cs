@@ -8,24 +8,10 @@ using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Lifecycle;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.Net;
-using BoscaliSummer.Features.Theater.Patches.AirSurvival;
-using BoscaliSummer.Features.Theater.Patches.CombatAdjust;
-using BoscaliSummer.Features.Theater.Patches.TheaterOps;
-using BoscaliSummer.Features.Theater.Patches.Trenches;
-using BoscaliSummer.Features.Theater.Patches.UrbanCombat;
-using BoscaliSummer.Features.Theater.Presentation.Events;
-using BoscaliSummer.Features.Theater.Presentation.Trenches;
-using BoscaliSummer.Features.Theater.Presentation.UrbanCombat;
-using BoscaliSummer.Features.Theater.Presentation.War;
-using BoscaliSummer.Features.Theater.Runtime.CombatAdjust;
-using BoscaliSummer.Features.Theater.Runtime.Strategic;
-using BoscaliSummer.Features.Theater.Runtime.TheaterOps;
-using BoscaliSummer.Features.Theater.Runtime.Trenches;
-using BoscaliSummer.Features.Theater.Runtime.UrbanCombat;
-using BoscaliSummer.Features.Theater.Runtime.War;
-using BoscaliSummer.Features.Theater.Visuals.Trenches;
-using BoscaliSummer.Features.Theater.Visuals.UrbanCombat;
-using BoscaliSummer.Features.Theater.Visuals.UrbanCombat.Warzone;
+using BoscaliSummer.Features.Theater.Patches;
+using BoscaliSummer.Features.Theater.Presentation;
+using BoscaliSummer.Features.Theater.Runtime;
+using BoscaliSummer.Features.Theater.Visuals;
 
 namespace BoscaliSummer.Features.Theater;
 
@@ -34,19 +20,10 @@ internal sealed class TheaterModule : BoscaliExtension
     private const string ExternalCombatGuid = "com.cnoevil.nuclearoption.overhaul";
 
     public override string Id => "theater";
-    public override string DisplayName => "Strategic Theater, Living Front, Operations, Combat & Urban Warfare";
-
-    public override ModuleMetadata[] SubSystems => new[]
-    {
-        Subsystem("strategic", "Strategic layer: territory, morale, census"),
-        Subsystem("living-war", "Living war: AI generals, war production, convoys, reinforcements, resource plants, AI OPS"),
-        Subsystem("events", "World events and their modifiers"),
-        Subsystem("trenches", "Dynamic modular trench networks"),
-        Subsystem("theater-ops", "Naval front"),
-        Subsystem("air-survival", "AI combat stationing and countermeasure survival", "theater-ops"),
-        Subsystem("combat", "Link discipline, track fog, missile faults, smoke, decoys, SAM EMCON"),
-        Subsystem("urban-combat", "Zone garrisons, air defense camps, urban siege, air assault, warzone"),
-    };
+    public override string DisplayName => "Theater";
+    public override string Summary => "Living war, frontlines & urban combat";
+    public override string Description => "Territory control, AI generals, production, convoys, trenches, naval fronts, world events, air survival, combat rules, and urban sieges. Optional synergies with Command, Support, and Wing.";
+    public override bool AffectsBattlefield => true;
 
     public override Type[] PatchTypes => new[]
     {

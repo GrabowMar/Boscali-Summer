@@ -19,10 +19,8 @@ using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Storage;
 using BoscaliSummer.Core.Ui;
 using BoscaliSummer.Core.Ui.Pure;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Presentation;
-using BoscaliSummer.Features.Wing.Presentation.Wmc;
 using BoscaliSummer.Core.Effects;
 
 namespace BoscaliSummer.Features.Wing.Runtime;

@@ -1,16 +1,24 @@
-# `src/Features/Radio/` — Radio Station & Combat Chatter
+# `src/Features/Radio/` — Cockpit Radio Stations & Combat Chatter
 
-- **Module**: [RadioModule.cs](RadioModule.cs) (`namespace BoscaliSummer.Features.Radio`, `id = "radio"`, `ClientOnly = true`, 18 files — smallest canonical reference extension)
-- **Subsystems**: `radio`, `chatter`
-- **Key files**: [RadioManager.cs](Runtime/RadioManager.cs), [RadioLibrary.cs](Runtime/RadioLibrary.cs), [RadioProgram.cs](Runtime/RadioProgram.cs), [ChatterService.cs](Runtime/ChatterService.cs), [ChatterVoices.cs](Runtime/ChatterVoices.cs), [RadioMfdPanel.cs](Presentation/RadioMfdPanel.cs), [RadioSettings.cs](Domain/RadioSettings.cs), [RadioPatches.cs](Patches/RadioPatches.cs).
+- **Module**: [RadioModule.cs](RadioModule.cs) (`id = "radio"`, `namespace BoscaliSummer.Features.Radio`, `AffectsBattlefield = false`, `ClientOnly = true`, 18 files)
 
-## Architecture & Guardrails
+## Independence & Synergies
+
+- Depends ONLY on Core (`BoscaliExtension`, no `Dependencies` override).
+- Optional Core/State synergies: `RadioState`, `ChatterBus`, `ScopeBus`, `MissionProfile`, `HudBus`, `WeatherState`, `TheaterState`, `CommandOverlayState`, `SupportFrontState`, `WingRosterState`, and `AircraftCapabilityState`.
+
+## Structure
+
+Flat layer layout (no nested subfolders):
+
+- `Domain/` (3 files) — [RadioSettings.cs](Domain/RadioSettings.cs), radio domain and chatter rules.
+- `Runtime/` (10 files) — [RadioManager.cs](Runtime/RadioManager.cs), [RadioLibrary.cs](Runtime/RadioLibrary.cs), [RadioProgram.cs](Runtime/RadioProgram.cs), [ChatterService.cs](Runtime/ChatterService.cs), [ChatterVoices.cs](Runtime/ChatterVoices.cs).
+- `Presentation/` (3 files) — [RadioMfdPanel.cs](Presentation/RadioMfdPanel.cs), radio parts, chatter strip.
+- `Patches/` (1 file) — [RadioPatches.cs](Patches/RadioPatches.cs) (5 vanilla music hooks + 3 chatter hooks).
+
+## Key Invariants & Notes
 
 - **Client-only**: `ClientOnly = true` causes `BoscaliMod` to drop the entire module in batch mode; do not add server-authoritative gameplay state here.
-- **Canonical extension template**: copy `RadioModule.cs` patterns (`Subsystem(...)`, `ctx.AddSceneService<T>(priority)`, `ctx.BindState(...)`, `ctx.AddMfdPage(...)`, `ScopeBus.RegisterGauge(...)` paired teardown) when creating or refactoring modules.
-- **Audio & `nomodkit` contracts**: keep [RadioLibrary.cs](Runtime/RadioLibrary.cs) at its exact path (`ModuleBoundaryTests` checks `Radio/Runtime/RadioLibrary.cs`), and reuse Core `AudioKit` helpers (`Route`, `UnpackCachedAsset`, `LoadClipFromFileAsync`) instead of ad-hoc clip loaders or raw `AudioSource` routing.
-- **Harmony patches**: 8 patches in `RadioPatches.cs` (5 vanilla music hooks + 3 chatter hooks); every patch class must stay listed in `RadioModule.PatchTypes`.
-
-## Shortcuts
-
-- `python3 .agents/skills/boscali-summer/scripts/bs.py map radio` · `bs.py patches radio` · `bs.py owner RadioLibrary`
+- **Canonical minimal module**: `RadioModule.cs` demonstrates declarative `BoscaliExtension` metadata (`Id`, `DisplayName`, `Summary`, `Description`, `ClientOnly`, `AffectsBattlefield`, `PatchTypes`) plus paired `ctx.AddSceneService<T>(priority)`, `ctx.BindState(...)`, `ctx.AddMfdPage(...)`, and `ScopeBus.RegisterGauge(...)` teardown.
+- **Audio & `nomodkit` contracts**: keep [RadioLibrary.cs](Runtime/RadioLibrary.cs) at its exact path (`ModuleBoundaryTests` checks `Radio/Runtime/RadioLibrary.cs`), and reuse Core `AudioKit` helpers (`Route`, `UnpackCachedAsset`, `LoadClipFromFileAsync`).
+- **Harmony patches**: all 8 patch classes in `RadioPatches.cs` must stay listed 1-to-1 in `RadioModule.PatchTypes`.

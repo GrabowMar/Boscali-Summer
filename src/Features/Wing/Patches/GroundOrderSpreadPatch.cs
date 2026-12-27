@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using BoscaliSummer.Core.Game;
-using BoscaliSummer.Features.Wing.Domain.UnitControl;
+using BoscaliSummer.Features.Wing.Domain;
 
 namespace BoscaliSummer.Features.Wing.Patches;
 

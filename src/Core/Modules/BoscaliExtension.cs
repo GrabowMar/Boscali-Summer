@@ -26,7 +26,4 @@ internal abstract class BoscaliExtension : FeatureModule
         EnsureSettings(settings);
         return IsEnabled(settings);
     }
-
-    protected static ModuleMetadata Subsystem(string id, string displayName, params string[] dependencies) =>
-        new ModuleMetadata(id, displayName, dependencies);
 }

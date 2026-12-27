@@ -5,21 +5,12 @@ using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
 using BoscaliSummer.Features.Cockpit.Presentation;
-using BoscaliSummer.Features.Cockpit.Presentation.Scope;
 using BoscaliSummer.Features.Cockpit.Runtime;
 
 namespace BoscaliSummer.Features.Cockpit;
 
 internal sealed class CockpitModule : BoscaliExtension
 {
-    private static readonly ModuleMetadata[] Subs =
-    {
-        Subsystem("autopilot", "Autopilot"),
-        Subsystem("hud", "Tac Board & HUD"),
-        Subsystem("performance", "Performance & Tuning"),
-        Subsystem("qol", "Quality of life"),
-    };
-
     private static readonly Type[] Patches =
     {
         typeof(AutopilotLandInputPatch),
@@ -60,8 +51,10 @@ internal sealed class CockpitModule : BoscaliExtension
     };
 
     public override string Id => "cockpit";
-    public override string DisplayName => "Cockpit & Flight Systems";
-    public override ModuleMetadata[] SubSystems => Subs;
+    public override string DisplayName => "Cockpit";
+    public override string Summary => "Autopilot, HUD, scopes & radial menu";
+    public override string Description => "Autopilot holds and autoland, tactical HUD board, cockpit scopes, radial action wheel, camera views, and cockpit QoL. Local client experience.";
+    public override bool AffectsBattlefield => false;
 
     // Not client-only: a dedicated server runs the host's half of a joined pilot's chaff and laser switch, and nothing else.
     public override Type[] PatchTypes => Application.isBatchMode ? Type.EmptyTypes : Patches;

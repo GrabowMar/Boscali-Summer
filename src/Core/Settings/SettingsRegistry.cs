@@ -23,8 +23,8 @@ internal sealed class CoreSettings
             "The prompt switches this off when you choose never to be asked.");
         MissionDisabledModules = config.Bind("Mission", "DisabledModules", MissionProfile.VanillaPlusOff,
             "Module ids switched off by the last mission-start answer, comma separated. Empty runs everything. " +
-            "The default is vanilla+: read-only STR, OPS, weather, sea structures, spawn priority, squads, Vanguard and the Skylark run; " +
-            "the living war and the other mission-changing systems stay off. Gamemodes such as WarBox bring their own.");
+            "The default is vanilla+: aircraft, mission, support, wing and world run; " +
+            "fire-and-destruction and theater stay off. Gamemodes such as WarBox bring their own.");
         MissionRemembered = config.Bind("Mission", "RememberedMissions", "{}",
             "Answers remembered per mission name, as JSON mapping mission name to switched-off module ids. " +
             "Set to {} to be asked on those missions again.");
@@ -33,11 +33,11 @@ internal sealed class CoreSettings
             new ConfigurationManagerAttributes { Browsable = false }));
         if (revision.Value < 1)
         {
-            // Files from before the vanilla+ default ran every system; switch the mission-changing ones off once, keep the player's other choices.
+            // Files from before the vanilla+ default ran every module; switch the mission-changing ones off once, keep the player's other choices.
             var off = new HashSet<string>(MissionProfile.Parse(MissionDisabledModules.Value), StringComparer.Ordinal);
             off.UnionWith(MissionProfile.Parse(MissionProfile.VanillaPlusOff));
             MissionDisabledModules.Value = MissionProfile.Format(off);
-            MissionRemembered.Value = WithLivingWarOff(MissionRemembered.Value);
+            MissionRemembered.Value = WithTheaterOff(MissionRemembered.Value);
             revision.Value = 1;
         }
         MiscMenuKey = config.Bind("Keys", "MiscMenuKey", KeyCode.F7,
@@ -47,9 +47,9 @@ internal sealed class CoreSettings
             new AcceptableValueRange<int>(0, 60)));
     }
 
-    // A remembered answer predates the living-war switch and its mission never asks again, so it takes the read-only war.
+    // A remembered answer predates the module-level theater switch and its mission never asks again, so it keeps theater off.
     // Only base-game missions are remembered: the prompt never opens for gamemodes such as WarBox.
-    private static string WithLivingWarOff(string remembered)
+    private static string WithTheaterOff(string remembered)
     {
         try
         {
@@ -57,7 +57,7 @@ internal sealed class CoreSettings
             if (map == null || map.Count == 0) return remembered;
             var next = new Dictionary<string, string>(map.Count);
             foreach (KeyValuePair<string, string> kv in map)
-                next[kv.Key] = MissionProfile.Format(new HashSet<string>(MissionProfile.Parse(kv.Value), StringComparer.Ordinal) { "living-war" });
+                next[kv.Key] = MissionProfile.Format(new HashSet<string>(MissionProfile.Parse(kv.Value), StringComparer.Ordinal) { "theater" });
             return JsonConvert.SerializeObject(next);
         }
         catch (JsonException) { return remembered; }

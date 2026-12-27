@@ -6,7 +6,6 @@ using UnityEngine;
 using BoscaliSummer.Core.Ai.Flight.Game;
 using BoscaliSummer.Core.Ai.Flight.Control;
 using BoscaliSummer.Core.State;
-using BoscaliSummer.Features.Wing.Configuration;
 
 using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Game;

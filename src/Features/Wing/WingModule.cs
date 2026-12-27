@@ -6,29 +6,16 @@ using BoscaliSummer.Core.Effects;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Modules;
 using BoscaliSummer.Core.State;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
-using BoscaliSummer.Features.Wing.Networking;
+using BoscaliSummer.Features.Wing.Runtime;
 using BoscaliSummer.Features.Wing.Patches;
 using BoscaliSummer.Features.Wing.Presentation;
-using BoscaliSummer.Features.Wing.Presentation.UnitControl;
-using BoscaliSummer.Features.Wing.Presentation.Wmc;
-using BoscaliSummer.Features.Wing.Runtime;
-using BoscaliSummer.Features.Wing.Runtime.UnitControl;
 using BoscaliSummer.Features.Wing.Visuals;
 
 namespace BoscaliSummer.Features.Wing;
 
 internal sealed class WingModule : BoscaliExtension
 {
-    private static readonly ModuleMetadata[] Subs =
-    {
-        Subsystem("wing", "Wing Command"),
-        Subsystem("squad", "Squad / ace hunts"),
-        Subsystem("progression", "Progression", "squad"),
-        Subsystem("unit-control", "Direct unit control"),
-    };
-
     private static readonly Type[] Patches =
     {
         typeof(SquadDamagePatch),
@@ -94,8 +81,10 @@ internal sealed class WingModule : BoscaliExtension
     };
 
     public override string Id => "wing";
-    public override string DisplayName => "Wing Command, Squad & Progression";
-    public override ModuleMetadata[] SubSystems => Subs;
+    public override string DisplayName => "Wing";
+    public override string Summary => "AI wingmen, squad hunts & unit control";
+    public override string Description => "Commandable AI wingmen, squadron roster, ace hunts, career progression, and direct ground/naval/on-foot unit control. Optional synergy with Support perks.";
+    public override bool AffectsBattlefield => true;
     public override Type[] PatchTypes => Patches;
 
     public override void Install(ModuleContext ctx)

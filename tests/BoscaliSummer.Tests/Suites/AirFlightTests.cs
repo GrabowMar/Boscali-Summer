@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Theater.Domain.War;
+using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
 

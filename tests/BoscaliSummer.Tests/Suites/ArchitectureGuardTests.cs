@@ -490,7 +490,7 @@ internal static class ArchitectureGuardTests
                 $"AvionicsLib isolation violation(s):\n  {string.Join("\n  ", violations)}");
         });
 
-        TestRunner.Run("Invariant 11: All 10 Feature *Module.cs & Core modules inherit BoscaliExtension, and all State hubs register in CoreStateRegistry", () =>
+        TestRunner.Run("Invariant 11: All 10 Feature *Module.cs & Core modules inherit BoscaliExtension, stay flat/independent/standalone, and all State hubs register in CoreStateRegistry", () =>
         {
             string featuresRoot = Path.Combine(srcRoot, "Features");
             string[] featureDirs = Directory.GetDirectories(featuresRoot)
@@ -499,10 +499,24 @@ internal static class ArchitectureGuardTests
                 .ToArray();
             TestRunner.AssertEqual(10, featureDirs.Length, "10 feature directories");
 
+            var allowedLayers = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "Domain", "Runtime", "Presentation", "Patches", "Visuals"
+            };
             var moduleViolations = new List<string>();
             foreach (string dir in featureDirs)
             {
-                string moduleFile = Path.Combine(featuresRoot, dir, dir + "Module.cs");
+                string featurePath = Path.Combine(featuresRoot, dir);
+                foreach (string layerPath in Directory.GetDirectories(featurePath).OrderBy(p => p, StringComparer.Ordinal))
+                {
+                    string layerName = Path.GetFileName(layerPath);
+                    if (!allowedLayers.Contains(layerName))
+                        moduleViolations.Add($"Features/{dir}/{layerName}: unexpected folder (allowed: Domain, Runtime, Presentation, Patches, Visuals)");
+                    foreach (string nested in Directory.GetDirectories(layerPath, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal))
+                        moduleViolations.Add($"{Rel(srcRoot, nested)}: nested subdirectory inside layer folder is forbidden");
+                }
+
+                string moduleFile = Path.Combine(featurePath, dir + "Module.cs");
                 if (!File.Exists(moduleFile))
                 {
                     moduleViolations.Add($"Missing {dir}/{dir}Module.cs");
@@ -511,6 +525,61 @@ internal static class ArchitectureGuardTests
                 string clean = Clean(moduleFile);
                 if (!Regex.IsMatch(clean, $@"\bclass\s+{Regex.Escape(dir + "Module")}\s*:\s*BoscaliExtension\b"))
                     moduleViolations.Add($"{Rel(srcRoot, moduleFile)} must inherit from BoscaliExtension");
+                if (Regex.IsMatch(clean, @"\boverride\s+string\s*\[\s*\]\s+Dependencies\b"))
+                    moduleViolations.Add($"{Rel(srcRoot, moduleFile)} must not override Dependencies (depend only on Core)");
+                if (Regex.IsMatch(clean, @"\b(?:SubSystems|LegacySubsystems)\b"))
+                    moduleViolations.Add($"{Rel(srcRoot, moduleFile)} must not define or reference SubSystems/LegacySubsystems (modules are standalone units)");
+
+                string ownSeg = string.Equals(dir, "Aircraft", StringComparison.Ordinal) ? "Airframes" : dir;
+                foreach (string file in allCsFiles)
+                {
+                    if (!IsUnderDirectory(file, featurePath)) continue;
+                    string rel = Rel(srcRoot, file);
+                    string[] parts = rel.Split('/');
+                    // Expected: Features/<Mod>/<File>.cs or Features/<Mod>/<Layer>/<File>.cs
+                    string expectedNs;
+                    if (parts.Length == 3)
+                        expectedNs = $"BoscaliSummer.Features.{ownSeg}";
+                    else if (parts.Length == 4 && allowedLayers.Contains(parts[2]))
+                        expectedNs = $"BoscaliSummer.Features.{ownSeg}.{parts[2]}";
+                    else
+                        continue; // layout violation already reported above
+
+                    string fileClean = Clean(file);
+                    var nsDecls = new List<string>();
+                    foreach (Match nm in Regex.Matches(fileClean, @"(?m)^\s*namespace\s+([A-Za-z0-9_.]+)\s*[;{]"))
+                        nsDecls.Add(nm.Groups[1].Value);
+
+                    if (nsDecls.Count == 0)
+                        moduleViolations.Add($"{rel}: missing namespace declaration (expected '{expectedNs}')");
+                    else
+                    {
+                        foreach (string declared in nsDecls)
+                        {
+                            if (!string.Equals(declared, expectedNs, StringComparison.Ordinal))
+                                moduleViolations.Add($"{rel}: namespace '{declared}' must be canonical '{expectedNs}'");
+                        }
+                    }
+
+                    // Plain `using <Ns>;` only — leave `using static`, `using Alias =`, and `using (...)` untouched.
+                    var seenUsings = new Dictionary<string, int>(StringComparer.Ordinal);
+                    string[] lines = fileClean.Split('\n');
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        Match um = Regex.Match(lines[i], @"^\s*using\s+([A-Za-z0-9_.]+)\s*;\s*$");
+                        if (!um.Success) continue;
+                        string usedNs = um.Groups[1].Value;
+                        if (seenUsings.TryGetValue(usedNs, out int firstLine))
+                            moduleViolations.Add($"{rel}:{i + 1}: duplicate plain using '{usedNs};' (first on line {firstLine})");
+                        else
+                            seenUsings[usedNs] = i + 1;
+
+                        if (string.Equals(usedNs, expectedNs, StringComparison.Ordinal) &&
+                            nsDecls.Count == 1 &&
+                            string.Equals(nsDecls[0], expectedNs, StringComparison.Ordinal))
+                            moduleViolations.Add($"{rel}:{i + 1}: redundant self-referencing using '{usedNs};'");
+                    }
+                }
             }
 
             string missionProfileMod = Path.Combine(srcRoot, "Core", "Modules", "MissionProfileModule.cs");
@@ -523,7 +592,7 @@ internal static class ArchitectureGuardTests
                 moduleViolations.Add($"Core/Effects/CoreEffectsModules.cs expected >= 3 BoscaliExtension subclasses, found {coreEffectsExtCount}");
 
             TestRunner.AssertEqual(0, moduleViolations.Count,
-                $"BoscaliExtension inheritance violation(s):\n  {string.Join("\n  ", moduleViolations)}");
+                $"BoscaliExtension / layout / namespace / independence violation(s):\n  {string.Join("\n  ", moduleViolations)}");
 
             string stateDir = Path.Combine(srcRoot, "Core", "State");
             string registryFile = Path.Combine(stateDir, "CoreStateRegistry.cs");

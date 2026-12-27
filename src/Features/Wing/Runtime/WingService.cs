@@ -9,7 +9,6 @@ using BoscaliSummer.Core.Ai.Flight.Limits;
 using BoscaliSummer.Core.Ai.Tactical;
 using BoscaliSummer.Core.Game;
 using BoscaliSummer.Core.Math;
-using BoscaliSummer.Features.Wing.Configuration;
 using BoscaliSummer.Features.Wing.Domain;
 using BoscaliSummer.Features.Wing.Presentation;
 
@@ -610,7 +609,7 @@ internal sealed partial class WingService : IWingService
         Aircraft lost = flyingPlayer;
         flyingPlayer = null;
         if (lost != null && lost.unitState == Unit.UnitState.Returned) return;
-        if (UnitControlState.IsPossessingSurfaceUnit || UnitControl.HomeAircraftHoldController.IsHoldingPlayerLoss) return;
+        if (UnitControlState.IsPossessingSurfaceUnit || HomeAircraftHoldController.IsHoldingPlayerLoss) return;
         if (WingTakeover.Active) return;
         if (WingTakeover.Begin(this, lost, flyingPlayerAt)) WingLog.Logger?.LogInfo("[Wing] player aircraft lost; offering the wing's aircraft");
         else WingTakeover.FinishSuppressedDefeat();

@@ -5,7 +5,7 @@ description: Use when writing or editing Mirage network messages, NetHub/NetChan
 
 # Multiplayer Authority, `Core.Net` & `nomodkit` Tripwire Safety
 
-Check existing messages and disconnect hooks first with `python3 .agents/skills/boscali-summer/scripts/bs.py net [filter]` and `bs.py owner <Type>`.
+Check existing messages and disconnect hooks first with `python3 .agents/skills/boscali-summer/scripts/bs.py net [filter]`, `bs.py refs <Type>`, and `bs.py owner <Type>`. Wire structs live in canonical layer namespaces (`BoscaliSummer.Features.<Seg>.Runtime`); sync `nomodkit` hooks and `NetworkWire.snapshot.txt` via `../nomodkit/mods/boscalisummer/tools/Sync-CanonicalNamespaces.py --check/--sync-wire`.
 
 ## 1. Host-Authority & Net Hygiene Checklist
 

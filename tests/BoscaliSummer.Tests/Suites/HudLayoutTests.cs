@@ -1,5 +1,5 @@
 using System;
-using BoscaliSummer.Features.Cockpit.Domain.Scope;
+using BoscaliSummer.Features.Cockpit.Domain;
 
 namespace BoscaliSummer.Tests.Suites;
 

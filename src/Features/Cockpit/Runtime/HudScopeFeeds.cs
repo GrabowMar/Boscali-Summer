@@ -5,10 +5,8 @@ using BoscaliSummer.Core.Effects.Fx;
 using BoscaliSummer.Core.Math;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Cockpit.Domain.Scope;
 using BoscaliSummer.Features.Cockpit.Domain;
 using BoscaliSummer.Features.Cockpit.Patches;
-using BoscaliSummer.Features.Cockpit.Presentation.Scope;
 using BoscaliSummer.Features.Cockpit.Presentation;
 using UnityEngine;
 
@@ -139,7 +137,7 @@ internal sealed class MissileFeedCamera
         if (rangeM <= 1f) return;
         Vector3 own = riding.rb != null ? riding.rb.linearVelocity : Vector3.zero, theirs = target.rb != null ? target.rb.linearVelocity : Vector3.zero;
         closureMps = -Vector3.Dot(theirs - own, los / rangeM);
-        ttiS = BoscaliSummer.Features.Cockpit.Domain.Scope.ShotMath.TimeToGo(rangeM, closureMps);
+        ttiS = BoscaliSummer.Features.Cockpit.Domain.ShotMath.TimeToGo(rangeM, closureMps);
     }
 
     public void Tick(IReadOnlyList<Missile> live, bool allowed, float now)

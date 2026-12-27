@@ -12,7 +12,7 @@ using BoscaliSummer.Core.Settings;
 using BoscaliSummer.Core.State;
 using BoscaliSummer.Features.Wing.Domain;
 
-namespace BoscaliSummer.Features.Wing.Configuration;
+namespace BoscaliSummer.Features.Wing;
 
 internal enum HighlightMode { Off, Wing, WingAndTargets }
 

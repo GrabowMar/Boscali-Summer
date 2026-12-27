@@ -2,7 +2,7 @@ using BoscaliSummer.Core.Ui;
 using System;
 using System.Globalization;
 using BepInEx.Configuration;
-using BoscaliSummer.Features.Theater.Domain.UrbanCombat;
+using BoscaliSummer.Features.Theater.Domain;
 
 namespace BoscaliSummer.Features.Theater;
 

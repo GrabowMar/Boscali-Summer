@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
 using System;
-using BoscaliSummer.Features.Cockpit.Domain.Scope;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 

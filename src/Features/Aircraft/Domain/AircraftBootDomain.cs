@@ -1,6 +1,6 @@
 using System;
 
-namespace BoscaliSummer.Features.Airframes;
+namespace BoscaliSummer.Features.Airframes.Domain;
 
 /// <summary>
 /// Canonical identifiers for the shipped Boscali Summer aircraft with boot profiles.

@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System;
 using BoscaliSummer.Core.Ui.Pure;
 using BoscaliSummer.Core.Ui;
-using BoscaliSummer.Features.Cockpit.Domain.Scope;
 
 namespace BoscaliSummer.Features.Cockpit.Domain;
 
