@@ -126,10 +126,15 @@ internal static class Km24Template
     // The Chicane's chin gun is built into its hardpoint and would go on firing from an empty nose.
     private static void RemoveDonorGuns(Aircraft aircraft)
     {
-        foreach (Turret turret in aircraft.GetComponentsInChildren<Turret>(true))
-            if (turret != null) Object.DestroyImmediate(turret.gameObject);
-        foreach (Weapon weapon in aircraft.GetComponentsInChildren<Weapon>(true))
-            if (weapon != null) Object.DestroyImmediate(weapon.gameObject);
+        foreach (Turret turret in aircraft.GetComponentsInChildren<Turret>(true)) Remove(turret);
+        foreach (Weapon weapon in aircraft.GetComponentsInChildren<Weapon>(true)) Remove(weapon);
+
+        void Remove(Component gun)
+        {
+            if (gun == null) return;
+            bool shared = gun.GetComponentInChildren<UnitPart>(true) != null; // it sits on or above a part of the airframe: only the gun goes
+            Object.DestroyImmediate(shared ? gun : (Object)gun.gameObject);
+        }
     }
 
     private static Dictionary<string, AeroPart> BuildParts(Aircraft aircraft, Dictionary<string, Transform> nodes)
