@@ -192,6 +192,29 @@ internal static class Ch56Tests
             TestRunner.Assert(taxiAbort.KneelClearedBySafety, "Groundspeed > 5 kt aborts kneel");
         });
 
+        TestRunner.Run("A kneeling leg keeps its wheels on the ground all the way down", () =>
+        {
+            foreach (float leg in new[] { Ch56GearMath.FrontLegM, Ch56GearMath.RearLegM })
+            {
+                float last = -1f;
+                for (int step = 0; step <= 10; step++)
+                {
+                    float kneel = step / 10f;
+                    float swing = Ch56GearMath.KneelSwingDeg(kneel, leg);
+                    float lift = leg * (1f - (float)Math.Cos(swing * Math.PI / 180.0));
+                    TestRunner.AssertNear(kneel * Ch56GearMath.KneelStrokeM, lift, 0.002f, "Axle rises by what the spine comes down, step " + step);
+                    TestRunner.Assert(swing > last, "Swings on without turning back, step " + step);
+                    last = swing;
+                }
+            }
+
+            // The trunnions sit 0.20 m below the spine's datum in front and level with it aft; the wheels stand on the ground.
+            TestRunner.AssertNear(Ch56Domain.SpawnOffsetY, 0.20f + Ch56GearMath.FrontLegM + Ch56Domain.WheelRadiusM, 0.001f, "Front leg reaches the ground");
+            TestRunner.AssertNear(Ch56Domain.SpawnOffsetY, Ch56GearMath.RearLegM + Ch56Domain.WheelRadiusM, 0.001f, "Rear leg reaches the ground");
+            TestRunner.AssertNear(0f, Ch56GearMath.KneelSwingDeg(-0.5f, Ch56GearMath.FrontLegM), 0.0001f, "No swing below zero");
+            TestRunner.Assert(Ch56GearMath.KneelSwingDeg(2f, Ch56GearMath.FrontLegM) < 52f, "Full kneel stays inside the cruise tuck");
+        });
+
         TestRunner.Run("Pedal torque, OEI per-engine rating & rotor blur/blade cross-fade", () =>
         {
             // Pedal torque follows the pedal and the rotors, and nothing else.

@@ -217,8 +217,9 @@ internal static class Ch56Domain
     public const float WidthTurningM = 17.60f;
     public const float WidthFoldedM = 5.76f;
     public const float WidthStubM = 5.20f;
-    public const float HeightOverallM = 7.75f;
+    public const float HeightOverallM = 7.93f;
     public const float SpawnOffsetY = 3.25f;
+    public const float WheelRadiusM = 0.50f;
     public const float WheelbaseM = 10.80f;
     public const float TrackM = 5.20f;
     public const float ClearCorridorM = 4.52f;
@@ -728,6 +729,10 @@ internal static class Ch56GearMath
     public const float KneelDurationSec = 5.0f;
     public const float KneelAutoUnkneelCollective = 0.55f;
 
+    // From the trunnion in the arm down to the axle.
+    public const float FrontLegM = 2.55f;
+    public const float RearLegM = 2.75f;
+
     public const float TuckEngageSpeedMs = 30.867f; // 60.0 kt
     public const float TuckReleaseSpeedMs = 23.150f; // 45.0 kt clean untuck hysteresis
     public const float TuckUpM = 1.45f;
@@ -749,6 +754,13 @@ internal static class Ch56GearMath
         float collective) =>
         CanKneel(weightOnWheels, groundSpeedMs, radarAltM, collective) &&
         Math.Abs(verticalSpeedMs) <= KneelMaxVerticalSpeedMs;
+
+    /// <summary>How far a leg swings aft, in degrees, so that its wheels stay on the ground while the spine comes down.</summary>
+    public static float KneelSwingDeg(float kneelFraction, float legM)
+    {
+        float drop = Clamp01(kneelFraction) * KneelStrokeM;
+        return legM > drop ? (float)(Math.Acos(1d - drop / legM) * (180d / Math.PI)) : 90f;
+    }
 
     public static bool ShouldCruiseTuck(bool weightOnWheels, float airspeedMs, float kneelFraction, bool currentlyTucked)
     {

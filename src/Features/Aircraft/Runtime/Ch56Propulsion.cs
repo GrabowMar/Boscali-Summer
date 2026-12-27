@@ -74,7 +74,6 @@ internal sealed class TandemRotorMixer : MonoBehaviour
     // The levers hang from the roof console, so forward (more power) is the negative turn.
     private const float PowerLeverIdleDeg = 18f;
     private const float PowerLeverMaxDeg = -18f;
-    private const float KneelSwingAftDeg = 47f;
     private const float TuckSwingAftDeg = 52f;
 
     private Vector3[] gearRestLocalPos;
@@ -82,6 +81,8 @@ internal sealed class TandemRotorMixer : MonoBehaviour
     private Vector3[] gearVisualRestLocalPos;
     private Quaternion[] gearVisualRestLocalRot;
     private Vector3[] gearVisualRightAxes;
+    private KneelJack[] kneelJacks;
+    private float[] gearLegLength;
     private Vector3[] gearCastRestLocalPos;
     private FixedJoint[] gearFixedJoints;
     private Vector3[] gearJointRestConnectedAnchor;
@@ -230,6 +231,8 @@ internal sealed class TandemRotorMixer : MonoBehaviour
             gearVisualRestLocalPos = new Vector3[n];
             gearVisualRestLocalRot = new Quaternion[n];
             gearVisualRightAxes = new Vector3[n];
+            kneelJacks = new KneelJack[n];
+            gearLegLength = new float[n];
             gearFixedJoints = new FixedJoint[n];
             gearJointRestConnectedAnchor = new Vector3[n];
             gearJointCaptured = new bool[n];
@@ -251,6 +254,8 @@ internal sealed class TandemRotorMixer : MonoBehaviour
                         ? vis.parent.InverseTransformDirection(rootTf.right)
                         : Vector3.right;
                     gearVisualRightAxes[i] = axis.sqrMagnitude > 1e-6f ? axis.normalized : Vector3.right;
+                    kneelJacks[i] = KneelJack.Find(rootTf, vis);
+                    gearLegLength[i] = vis.name.StartsWith("Gear_F", StringComparison.Ordinal) ? Ch56GearMath.FrontLegM : Ch56GearMath.RearLegM;
                 }
             }
         }
@@ -814,6 +819,53 @@ internal sealed class TandemRotorMixer : MonoBehaviour
         ApplyGearArticulationAndDrag();
     }
 
+    /// <summary>
+    /// The jack that lets one leg down: its cylinder hangs in the arm, its rod on the leg. Whatever the leg does, the two keep looking at
+    /// each other, so the rod slides in the cylinder.
+    /// </summary>
+    private readonly struct KneelJack
+    {
+        private readonly Transform craft;
+        private readonly Transform cylinder;
+        private readonly Transform rod;
+        private readonly Vector3 restAxis;
+        private readonly Quaternion cylinderRest;
+        private readonly Quaternion rodRest;
+
+        private KneelJack(Transform craft, Transform cylinder, Transform rod)
+        {
+            this.craft = craft;
+            this.cylinder = cylinder;
+            this.rod = rod;
+            restAxis = craft.InverseTransformDirection(rod.position - cylinder.position);
+            Quaternion level = Quaternion.Inverse(craft.rotation);
+            cylinderRest = level * cylinder.rotation;
+            rodRest = level * rod.rotation;
+        }
+
+        /// <summary>The pair that belongs to the leg Gear_xx; an empty one for a model without jacks.</summary>
+        internal static KneelJack Find(Transform craft, Transform leg)
+        {
+            string tag = leg.name.StartsWith("Gear_", StringComparison.Ordinal) ? leg.name.Substring(5) : null;
+            Transform rod = tag != null ? leg.Find("GearRod_" + tag) : null;
+            if (rod == null) return default;
+            foreach (Transform t in craft.GetComponentsInChildren<Transform>(true))
+                if (string.Equals(t.name, "GearJack_" + tag, StringComparison.Ordinal))
+                    return new KneelJack(craft, t, rod);
+            return default;
+        }
+
+        internal void Aim()
+        {
+            if (craft == null || cylinder == null || rod == null) return;
+            Vector3 axis = craft.InverseTransformDirection(rod.position - cylinder.position);
+            if (axis.sqrMagnitude < 1e-4f) return;
+            Quaternion turn = craft.rotation * Quaternion.FromToRotation(restAxis, axis);
+            cylinder.rotation = turn * cylinderRest;
+            rod.rotation = turn * rodRest;
+        }
+    }
+
     private static Transform ResolveGearVisualChild(Transform leg)
     {
         if (leg == null) return null;
@@ -857,11 +909,6 @@ internal sealed class TandemRotorMixer : MonoBehaviour
 
         if (gearLegTransforms != null && gearRestLocalPos != null)
         {
-            float swingDeg = Mathf.Clamp(
-                kneelFraction * KneelSwingAftDeg + tuckFraction * TuckSwingAftDeg,
-                0f,
-                TuckSwingAftDeg);
-
             for (int i = 0; i < gearLegTransforms.Length && i < gearRestLocalPos.Length; i++)
             {
                 Transform leg = gearLegTransforms[i];
@@ -872,7 +919,12 @@ internal sealed class TandemRotorMixer : MonoBehaviour
                 if (gearVisualTransforms != null && i < gearVisualTransforms.Length && gearVisualTransforms[i] != null)
                 {
                     // Keep the visual trunnion pinned inside the sponson tip socket while kneeling moves the AeroPart +kneelUp,
-                    // and pivot the trailing-link leg cleanly aft (+X pitch in Unity LH) for both kneel (47 deg) and cruise tuck (52 deg)!
+                    // and pivot the trailing-link leg cleanly aft (+X pitch in Unity LH): kneeling just as far as keeps its wheels on
+                    // the ground (the front legs are shorter and swing further), in the cruise tuck by 52 deg.
+                    float swingDeg = Mathf.Clamp(
+                        Ch56GearMath.KneelSwingDeg(kneelFraction, gearLegLength[i]) + tuckFraction * TuckSwingAftDeg,
+                        0f,
+                        TuckSwingAftDeg);
                     Vector3 visRest = gearVisualRestLocalPos != null && i < gearVisualRestLocalPos.Length
                         ? gearVisualRestLocalPos[i]
                         : Vector3.zero;
@@ -880,6 +932,7 @@ internal sealed class TandemRotorMixer : MonoBehaviour
                     gearVisualTransforms[i].localRotation =
                         Quaternion.AngleAxis(swingDeg, gearVisualRightAxes[i]) *
                         gearVisualRestLocalRot[i];
+                    if (kneelJacks != null && i < kneelJacks.Length) kneelJacks[i].Aim();
                 }
 
                 Vector3 rest = gearRestLocalPos[i];
