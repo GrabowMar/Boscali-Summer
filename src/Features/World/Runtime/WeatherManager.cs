@@ -426,7 +426,7 @@ internal sealed partial class WeatherManager : MonoBehaviour, ISceneService
             byte climate = isManualOverride ? WeatherClimate.None : WeatherClimate.Id(WeatherClimate.Local);
             WeatherKey fresh = NewFieldKey(missionTime,
                 WeatherClimate.RemapClass(climate, (byte)StateTable.FromConditions(baselineConditions), seed), seed, climate);
-            if (climate != WeatherClimate.None) fresh = fresh.WithSets((byte)(fresh.Sets | WeatherClimate.Sets(climate, seed)));
+            if (!isManualOverride) fresh = fresh.WithSets((byte)(fresh.Sets | WeatherClimate.Sets(climate, seed, fresh.MissionClass)));
             if (!isManualOverride) fresh = fresh.WithStory(WeatherClimate.Story(WeatherClimate.Local));
             fieldKey = PlaceOpening(fresh);
             fieldReady = true;

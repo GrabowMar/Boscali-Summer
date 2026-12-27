@@ -86,7 +86,7 @@ internal static class WeatherSyncKey
 
 internal sealed class WeatherNet : ITickRunner
 {
-    public const byte ProtocolVersion = 9;
+    public const byte ProtocolVersion = 10;
 
     private WeatherManager manager;
     private NetHub hub;

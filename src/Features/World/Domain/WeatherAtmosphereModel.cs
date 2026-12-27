@@ -28,8 +28,10 @@ internal static class WeatherClimate
         new[] { 1.5f, 0.6f, 0f, 2.0f, 1.5f },
     };
 
-    private static readonly bool[] LenticularRows = { false, false, true, false }, FogBankRows = { false, false, true, true },
-        StormRows = { true, true, true, false };
+    private static readonly float[] LenticularOdds = { 0.12f, 0f, 0.6f, 0.1f }, FogBankOdds = { 0.18f, 0.08f, 0.35f, 0.35f };
+    private static readonly bool[] StormRows = { true, true, true, false };
+    // Local storms by the mission's own weather class: they liven up a quiet sky and are lost in a wet one.
+    private static readonly float[] LocalStormOdds = { 0.50f, 0.75f, 0.85f, 0.70f, 0.40f, 0f, 0f };
 
     private static readonly float[] Kernel = { 1f, 0.6f, 0.25f, 0.08f };
 
@@ -74,12 +76,14 @@ internal static class WeatherClimate
         return last;
     }
 
-    public static byte Sets(byte id, uint seed)
+    public static byte Sets(byte id, uint seed, byte missionClass)
     {
         id = Clean(id);
         byte sets = 0;
-        if (LenticularRows[id] && WeatherMath.Hash01(seed, 0xC11B) < 0.6f) sets |= Superstructures.LenticularSet;
-        if (FogBankRows[id] && WeatherMath.Hash01(seed, 0xC11C) < 0.35f) sets |= Superstructures.FogBankSet;
+        if (WeatherMath.Hash01(seed, 0xC11B) < LenticularOdds[id]) sets |= Superstructures.LenticularSet;
+        if (WeatherMath.Hash01(seed, 0xC11C) < FogBankOdds[id]) sets |= Superstructures.FogBankSet;
+        float storms = Storms(id) && missionClass < LocalStormOdds.Length ? LocalStormOdds[missionClass] * (id == Tropical ? 1.3f : 1f) : 0f;
+        if (WeatherMath.Hash01(seed, 0xC11D) < storms) sets |= Superstructures.LocalStormSet;
         return sets;
     }
 
@@ -166,14 +170,20 @@ internal static class Superstructures
 {
     public const int MaxCount = 5;
     public const byte SquallLineSet = 1, SupercellSet = 2, DistantCellSet = 4, StormEyeSet = 8,
-        LenticularSet = 16, FogBankSet = 32;
-    public const byte AllSets = SquallLineSet | SupercellSet | DistantCellSet | StormEyeSet | LenticularSet | FogBankSet;
+        LenticularSet = 16, FogBankSet = 32, LocalStormSet = 64;
+    public const byte AllSets = SquallLineSet | SupercellSet | DistantCellSet | StormEyeSet | LenticularSet | FogBankSet | LocalStormSet;
+    // A squall line of up to 70 km either way, and two supercells with their flanking towers.
+    public const int MaxStorms = 2 * MaxLineReach + 1 + 2 * (FlankingTowers + 1);
+    private const int FlankingTowers = 4, MaxLineReach = 12;
+    private const float LineSpacing = 6000f, HighestTop = 15500f;
     private const float Deg = (float)(Math.PI / 180.0);
 
     public static int Fill(Superstructure[] into, uint layout, SkyParams convection,
         float halfX, float halfZ, float prevailingHeading, byte forced = 0,
-        bool hasAnchor = false, float anchorX = 0f, float anchorZ = 0f)
+        bool hasAnchor = false, float anchorX = 0f, float anchorZ = 0f, float tropopause = CloudHeights.ReferenceTropopause)
     {
+        // The tops below are written for the reference air; a deeper or a shallower one carries them up or down with it.
+        float air = tropopause / CloudHeights.ReferenceTropopause;
         float half = Math.Max(halfX, halfZ);
         int count = 0;
         float conv = Scalar.Clamp01(convection.Convective);
@@ -253,7 +263,61 @@ internal static class Superstructures
                 Place(ref into[count], anchorX, anchorZ, prevailingHeading, (forced & (StormEyeSet | SupercellSet | SquallLineSet)) != 0 ? -SetSpacing : 0f, 0f);
             count++;
         }
+        for (int i = 0; i < count; i++) into[i].Top = Math.Min(HighestTop, into[i].Top * air);
         return count;
+    }
+
+    /// <summary>Raises the storms a set piece is made of, after the <paramref name="count"/> already in <paramref name="into"/>; the same layouts as the cloud shader's preview draws.</summary>
+    public static int Storms(in Superstructure s, uint layout, int index, float cloudBase, float tropopause, in TapeFrame frame, StormCell[] into, int count)
+    {
+        float cos = (float)Math.Cos(s.Heading), sin = (float)Math.Sin(s.Heading);
+        // An overshooting dome stands a little over its anvil, never kilometres.
+        float top = Math.Min(s.Top, 1.08f * tropopause);
+        if (s.Kind == SuperstructureKind.Supercell)
+        {
+            count = Raise(s, layout, index, 0, s.X, s.Z, top, 1.25f, 120f, 8f, cloudBase, tropopause, frame, into, count);
+            // The flanking line steps down into the inflow, upwind and to the right.
+            float r = Scalar.Clamp(StormLattice.RadiusPerDepth * top, StormLattice.RadiusMin, StormLattice.RadiusMax);
+            for (int f = 0; f < FlankingTowers; f++)
+            {
+                float back = (1.45f + 0.55f * f) * r, side = (0.55f + 0.42f * f + 0.10f * f * f) * r;
+                count = Raise(s, layout, index, f + 1, s.X - cos * back - sin * side, s.Z - sin * back + cos * side, top * (0.60f - 0.12f * f), 1f,
+                    30f, 0f, cloudBase, tropopause, frame, into, count);
+            }
+        }
+        else if (s.Kind == SuperstructureKind.ShelfLine)
+        {
+            int reach = Math.Min(MaxLineReach, (int)(s.Size / LineSpacing));
+            for (int k = -reach; k <= reach; k++)
+            {
+                int slot = k + reach;
+                float along = (k + WeatherMath.HashRange(layout, 5, slot, index, -0.25f, 0.25f)) * LineSpacing, behind = WeatherMath.HashRange(layout, 5, slot, index + 16, 3400f, 7000f);
+                bool tall = WeatherMath.Hash01(layout, 6, slot, index) < 0.55f;
+                float share = WeatherMath.Hash01(layout, 7, slot, index);
+                count = Raise(s, layout, index, slot, s.X + cos * along - sin * behind, s.Z + sin * along + cos * behind,
+                    top * (tall ? Scalar.Lerp(0.93f, 1f, share) : Scalar.Lerp(0.34f, 0.58f, share)), 1f, tall ? 90f : 45f, tall ? 1.5f : 0f,
+                    cloudBase, tropopause, frame, into, count);
+            }
+        }
+        return count;
+    }
+
+    private static int Raise(in Superstructure s, uint layout, int index, int slot, float x, float z, float top, float wide, float rain, float lightning,
+        float cloudBase, float tropopause, in TapeFrame frame, StormCell[] into, int count)
+    {
+        if (count >= into.Length) return count;
+        frame.ToTape(x, z, out float qx, out float qz);
+        into[count] = new StormCell
+        {
+            Gx = int.MaxValue, Gz = index, K = slot,
+            Seed = LatticeHash.Hash(layout, index, slot, s.Set, 0x5D),
+            X = qx, Z = qz,
+            Radius = Scalar.Clamp(StormLattice.RadiusPerDepth * top, StormLattice.RadiusMin, StormLattice.RadiusMax) * wide,
+            Level = s.Strength, Strength = s.Strength,
+            Base = cloudBase, Depth = Math.Max(StormLattice.DepthMin, top - cloudBase), Tropopause = tropopause,
+            PeakRain = rain, LightningPeak = lightning, Severe = lightning > 2f, Hail = lightning > 2f,
+        };
+        return count + 1;
     }
 
     private static float Forced(byte forced, byte bit, float strength) => (forced & bit) != 0 ? 1f : strength;

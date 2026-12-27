@@ -557,7 +557,7 @@ internal static class WeatherScenarios
     public static WeatherKey Apply(WeatherScenario scenario, WeatherKey basis, bool hasCamera,
         float x, float z, float forwardX, float forwardZ)
     {
-        byte story = WeatherKey.None, pin = WeatherKey.None, sets = 0;
+        byte story = WeatherKey.None, pin = WeatherKey.None, sets = 0, local = (byte)(basis.Sets & Superstructures.LocalStormSet);
         float ahead = -1f;
         switch (scenario)
         {
@@ -568,19 +568,22 @@ internal static class WeatherScenarios
             case WeatherScenario.FrontalPassage: story = (byte)StoryKind.FrontalSystem; break;
             case WeatherScenario.ResetAll: // the map's own story, wave clouds or fog
                 story = WeatherClimate.Story(WeatherClimate.Local);
-                sets = WeatherClimate.Sets(basis.Climate, basis.Seed);
+                sets = WeatherClimate.Sets(basis.Climate, basis.Seed, basis.MissionClass);
+                local = 0;
                 break;
             default: throw new ArgumentOutOfRangeException(nameof(scenario));
         }
-        return AnchorAhead(basis.With(story, pin, sets), ahead, hasCamera, x, z, forwardX, forwardZ).Rebased(basis.Epoch, false);
+        return AnchorAhead(basis.With(story, pin, (byte)(sets | local)), ahead, hasCamera, x, z, forwardX, forwardZ).Rebased(basis.Epoch, false);
     }
 
     // A template pins its sky and raises its own structure ahead of the camera; any other drops a structure the last one raised.
-    // The climate's own sets (an alpine map's wave clouds, a cold sea's fog) stay under every sky.
+    // The climate's own sets (an alpine map's wave clouds, a cold sea's fog) stay under every sky, and local storms stay as the user
+    // or the seed set them.
     public static WeatherKey PinTemplate(byte sky, WeatherKey basis, bool hasCamera, float x, float z, float forwardX, float forwardZ)
     {
         SkyDef def = SkyLibrary.Get(sky);
-        WeatherKey keyed = basis.WithSkyPin(sky).WithSets((byte)(WeatherClimate.Sets(basis.Climate, basis.Seed) | def.Sets));
+        int own = WeatherClimate.Sets(basis.Climate, basis.Seed, basis.MissionClass) & ~Superstructures.LocalStormSet;
+        WeatherKey keyed = basis.WithSkyPin(sky).WithSets((byte)(own | (basis.Sets & Superstructures.LocalStormSet) | def.Sets));
         return AnchorAhead(keyed, def.Sets != 0 ? def.Ahead : -1f, hasCamera, x, z, forwardX, forwardZ);
     }
 

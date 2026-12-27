@@ -30,7 +30,7 @@ internal sealed class MetOfficeAdapter
         m.PinnedSky = key.SkyPin < SkyLibrary.Count ? key.SkyPin : -1;
 
         // The climate's own sets (an alpine map's wave clouds) and the map's own story are mission weather, not something the host forced.
-        m.Forced = (key.Sets & ~WeatherClimate.Sets(key.Climate, key.Seed)) != 0 ||
+        m.Forced = (key.Sets & ~WeatherClimate.Sets(key.Climate, key.Seed, key.MissionClass)) != 0 ||
             key.Story < WeatherStories.Count && key.Story != WeatherClimate.Story(WeatherClimate.Local) || key.HasAnchor ||
             w.ForcedRainIntensity.HasValue;
         m.SkyNumber = skyHere + 1;

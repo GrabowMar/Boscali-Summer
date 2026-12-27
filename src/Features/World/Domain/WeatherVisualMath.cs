@@ -472,10 +472,10 @@ internal static class StormLightning
     internal static bool TryHero(in Superstructure s, uint layoutSeed, int slot, out LightningEvent strike)
     {
         strike = default;
-        if (s.Kind == SuperstructureKind.Lenticulars || s.Strength < 0.3f) return false;
-        float radius = s.Kind == SuperstructureKind.ShelfLine ? s.Size * 0.6f : s.Size;
+        // The other set pieces are made of storm cells and strike as those.
+        if (s.Kind != SuperstructureKind.StormEye || s.Strength < 0.3f) return false;
         uint seed = layoutSeed ^ unchecked((uint)(11939 * ((int)s.Set + 1)));
-        return TryEvent(s.X, s.Z, radius, s.Top, 1300f, 2f + 6f * s.Strength, seed, slot, out strike);
+        return TryEvent(s.X, s.Z, s.Size, s.Top, 1300f, 2f + 6f * s.Strength, seed, slot, out strike);
     }
 
     private static bool TryEvent(float x, float z, float radius, float top, float bottom, float rate, uint seed, int slot, out LightningEvent strike)

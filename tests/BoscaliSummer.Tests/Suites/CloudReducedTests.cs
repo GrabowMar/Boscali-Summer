@@ -700,8 +700,8 @@ internal static class CloudReducedTests
         TestRunner.Run("A storm template raises its structure ahead of the camera; a plain one drops it; the map's own sets stay", () =>
         {
             uint seed = 1;
-            while (WeatherClimate.Sets(WeatherClimate.Alpine, seed) == 0) seed++;
-            byte mapSets = WeatherClimate.Sets(WeatherClimate.Alpine, seed);
+            while (WeatherClimate.Sets(WeatherClimate.Alpine, seed, WeatherKey.None) == 0) seed++;
+            byte mapSets = WeatherClimate.Sets(WeatherClimate.Alpine, seed, WeatherKey.None);
             var basis = new WeatherKey(seed, 0f, false, climate: WeatherClimate.Alpine);
             const byte supercellDay = 43, mediocris = 14, eye = 47;
             TestRunner.Assert(SkyLibrary.Get(supercellDay).Sets == Superstructures.SupercellSet && SkyLibrary.Get(eye).Sets == Superstructures.StormEyeSet &&
@@ -720,6 +720,91 @@ internal static class CloudReducedTests
             TestRunner.Assert(!WeatherScenarios.PinTemplate(supercellDay, basis, false, 0f, 0f, 0f, 1f).HasAnchor, "without a camera there is no anchor");
             TestRunner.AssertEqual((int)mapSets, (int)WeatherScenarios.Apply(WeatherScenario.ResetAll, around, true, 0f, 0f, 0f, 1f).Sets,
                 "AUTO brings the map's own sets back");
+        });
+
+        TestRunner.Run("Storms are towering cumulus or reach the tropopause, and only those carry an anvil", () =>
+        {
+            foreach (byte climate in new[] { WeatherClimate.None, WeatherClimate.Tropical, WeatherClimate.Alpine })
+            {
+                float air = CloudHeights.Tropopause(climate);
+                int cumulus = 0, storms = 0, between = 0;
+                var cells = new StormCell[StormLattice.MaxCandidates];
+                for (uint seed = 1; seed <= 40; seed++)
+                {
+                    var field = new WeatherField();
+                    field.Build(new WeatherKey(seed, 0f, false, climate: climate).WithSkyPin(43), 0f, 40000f, 40000f);
+                    for (int gz = -4; gz <= 4; gz++)
+                    for (int gx = -4; gx <= 4; gx++)
+                    {
+                        int n = StormLattice.ResolveCell(field.Lattice, gx, gz, cells);
+                        for (int i = 0; i < n; i++)
+                        {
+                            float share = (cells[i].Base + cells[i].Depth) / air;
+                            if (share > 0.92f) storms++; else if (share < 0.75f) cumulus++; else between++;
+                            TestRunner.Assert(share <= 1.001f, "no storm outgrows the tropopause");
+                            if (cells[i].Top < 0.75f * air) TestRunner.AssertNear(0f, cells[i].Anvil, 0f, "a tower below the tropopause has no anvil");
+                        }
+                    }
+                }
+                TestRunner.Assert(cumulus > 50 && storms > 50 && between < 0.2f * (cumulus + storms), $"climate {climate}: {cumulus} cumulus, {between} between, {storms} storms");
+            }
+        });
+
+        TestRunner.Run("A pinned supercell stands in the field: tower, rain and an anvil downwind that raises nothing under it", () =>
+        {
+            var key = new WeatherKey(9u, 0f, false).WithSkyPin(43).WithSets(Superstructures.SupercellSet).WithAnchor(0f, 0f);
+            var field = new WeatherField();
+            field.Build(key, 0f, 40000f, 40000f);
+            float air = CloudHeights.Tropopause(key.Climate);
+            StormCell main = default; bool found = false;
+            for (int i = 0; i < field.SetStormCount && !found; i++) { main = field.SetStormAt(i); found = Math.Abs(main.X - 0f) < 1f && main.K == 0; }
+            TestRunner.Assert(found, "the main tower stands on the anchor");
+            WeatherPoint core = field.Sample(0f, 0f);
+            TestRunner.Assert(core.StormField > 0.95f && core.RainRate > 60f && core.StormTop > 0.9f * air && core.AnvilField > 0.4f, "the tower is in the map");
+
+            WeatherMath.HeadingToVector(field.PrevailingHeading, out float dx, out float dz);
+            float reach = 3.6f * main.Radius;
+            TestRunner.Assert(main.AnvilAt(dx * reach, dz * reach, dx, dz) > 0f && main.FootprintAt(reach) == 0f, "the anvil runs past the tower downwind");
+            TestRunner.AssertNear(0f, main.AnvilAt(-dx * reach, -dz * reach, dx, dz), 0f, "and not upwind");
+        });
+
+        TestRunner.Run("A squall line is a wall of towers of uneven height behind its front", () =>
+        {
+            var into = new Superstructure[Superstructures.MaxCount];
+            var cells = new StormCell[Superstructures.MaxStorms];
+            int n = Superstructures.Fill(into, 5u, SkyLibrary.Instance(46, 1u), 40000f, 40000f, 90f, Superstructures.SquallLineSet, true, 0f, 0f);
+            int count = 0, line = 0, tall = 0;
+            for (int i = 0; i < n; i++) count = Superstructures.Storms(into[i], 5u, i, 1200f, 11800f, new TapeFrame(0f, 0f, 0f, 1f, 0f), cells, count);
+            for (int i = 0; i < count; i++)
+            {
+                if (into[cells[i].Gz].Kind != SuperstructureKind.ShelfLine) continue;
+                Superstructure s = into[cells[i].Gz];
+                float ahead = (cells[i].X - s.X) * (float)Math.Sin(s.Heading) - (cells[i].Z - s.Z) * (float)Math.Cos(s.Heading);
+                TestRunner.Assert(ahead <= -3399f && ahead >= -7001f, "a tower stands behind the front");
+                line++;
+                if (cells[i].Anvil > 0.5f) tall++;
+            }
+            TestRunner.Assert(line >= 15 && tall >= 4 && tall <= line - 3, $"{tall} of {line} towers are tall");
+        });
+
+        TestRunner.Run("Local storms put a few cells on an ordinary map and none without their switch", () =>
+        {
+            int total = 0, empty = 0;
+            const int seeds = 60;
+            for (uint seed = 1; seed <= seeds; seed++)
+            {
+                WeatherKey quiet = new WeatherKey(seed, 0f, false).WithSkyPin(7);
+                var field = new WeatherField();
+                field.Build(quiet, 0f, 50000f, 40000f);
+                TestRunner.AssertEqual(0, field.ActiveCellCount(0f, 0f, 50000f), "a fair sky has no storms of its own");
+                field.Build(quiet.WithSets(Superstructures.LocalStormSet), 0f, 50000f, 40000f);
+                int cells = field.ActiveCellCount(0f, 0f, 50000f);
+                total += cells;
+                if (cells == 0) empty++;
+            }
+            float mean = total / (float)seeds;
+            TestRunner.Assert(mean >= 2f && mean <= 6f && empty < seeds / 3, $"mean {mean:F1} active cells, {empty} of {seeds} maps empty");
+            TestRunner.AssertEqual(0, WeatherClimate.Sets(WeatherClimate.Arctic, 3u, 1) & Superstructures.LocalStormSet, "never in the arctic");
         });
 
         TestRunner.EndSuite();
