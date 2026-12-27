@@ -85,6 +85,9 @@ internal sealed class CockpitGlassScreen
     /// <summary>Share of the glass that stays dark at the top, where the game's own captions lie over it.</summary>
     public float Clear;
 
+    /// <summary>Read from a chair of its own, DistanceCm away: the desk of a crew that sits with its back to the pilot, the second pilot's half.</summary>
+    public bool Chair;
+
     public bool Tactical => Pages.Length == 0;
 
     public CockpitGlassScreen(string node, float widthCm, float heightCm, float distanceCm, params string[] pages)
