@@ -526,6 +526,8 @@ internal abstract class XvsDomeBootDriver : MonoBehaviour
     [SerializeField] protected Renderer gaugesRenderer;
     [SerializeField] protected Transform gearLever;
     [SerializeField] protected int cockpitLayer;
+    /// <summary>Set where the displays stand on <see cref="CockpitGlass"/>: the dome then opens on their clock and has no canvas of its own.</summary>
+    [SerializeField] protected CockpitGlass glass;
 
     private Quaternion gearRest;
     private float gearTravel;
@@ -688,6 +690,7 @@ internal abstract class XvsDomeBootDriver : MonoBehaviour
             faultClearTimer = Mathf.Max(faultClearTimer, Mathf.Max(0.05f, duration));
             settled = false;
         }
+        if (glass != null) glass.Disturb(duration);
         if (bootGlitch != null) bootGlitch.TriggerGlitch(intensity, duration, (uint)(Time.frameCount * 2654435761u));
     }
 
@@ -803,7 +806,8 @@ internal abstract class XvsDomeBootDriver : MonoBehaviour
         float health01 = cockpitPart != null ? Mathf.Clamp01(cockpitPart.hitPoints / 100f) : 1f;
         var telemetry = new BootTelemetry(powered: powered, damaged: detached, health01: health01, reducedMotion: AvMotion.ReducedMotion);
         BootFrameState frame;
-        if (bootEngine != null)
+        if (glass != null) frame = glass.Boot;
+        else if (bootEngine != null)
         {
             bootEngine.Tick(dt, in telemetry);
             frame = bootEngine.CurrentState;
