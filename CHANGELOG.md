@@ -6,6 +6,14 @@
 
 - **Santa anomaly:** the sleigh chase and the North Pole battle are gone from the <kbd>F7</kbd> page. The other four anomalies are unchanged.
 
+### Weather
+
+- **New clouds:** cumulus are crowds of round turrets with crisp sunlit heads and grey shaded sides. Thunderheads carry ragged anvils with pouches hanging underneath. Cloud base and top follow the climate, the hour and the place.
+- **Local storms:** single storms and showers now build up under otherwise fair skies, with their own rain, wind and lightning. A switch in the weather window turns them off.
+- **Weather window (<kbd>Ctrl+O</kbd>):** every sky card shows a picture of its sky. New are the profile along the wind, a wind rose and a list of the nearest storms.
+- **Rain and wet ground:** rain falls in visible streaks around the aircraft, the ground darkens as it soaks, puddles form on level ground, and drops splash near the camera. **WET GROUND** is on by default and replaces the old terrain rain option.
+- **Sound:** the wind and sea loops are longer and less regular.
+
 ### Core framework & extension lifecycle
 
 - **Declarative `BoscaliExtension` & unified LIFO `ModuleContext`:** migrated all 10 feature modules (`Aircraft`, `Cockpit`, `Command`, `Mission`, `Multiplayer`, `Radio`, `Support`, `Theater`, `Wing`, `World`) and `CoreEffectsModules` onto `BoscaliExtension` with paired `BindState`, `BindPeerAuth`, `BindPeerDisconnect`, `AddRunner`, `EveryFrame`, `Every`, `AddNetMessage`, `AddHostCommand`, and `AddServerBroadcast` primitives backed by a single fault-isolated LIFO teardown stack.

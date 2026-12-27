@@ -44,7 +44,7 @@ internal static class HeapMath
     {
         if (field <= 0f || y > roof) return 0f;
         float core = WeatherMath.Smoothstep(0.25f, 0.95f, field);
-        return y < roof - Scalar.Lerp(260f, 3000f, core) ? 0f : 0.55f * WeatherMath.Smoothstep(0.08f, 0.72f, field);
+        return y < roof - Scalar.Lerp(420f, 3400f, core) ? 0f : 0.55f * WeatherMath.Smoothstep(0.15f, 0.80f, field);
     }
 
     private static float Cover(in WeatherPoint p) =>
