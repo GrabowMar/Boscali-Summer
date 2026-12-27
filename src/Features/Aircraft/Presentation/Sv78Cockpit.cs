@@ -68,8 +68,8 @@ internal static class Sv78Cockpit
 
         BindCanopy(aircraft, cockpitPart, nodes);
         BindLighting(aircraft, cockpit, cockpitPart, nodes, cockpitLayer);
-        Sv78XvsBootSequence.Install(aircraft, cockpitPart, nodes, cockpitLayer);
         CockpitGlass.Install(aircraft, cockpitPart, nodes, Sv78Glass.Spec.Key);
+        Sv78XvsBootSequence.Install(aircraft, cockpitPart, nodes, cockpitLayer);
         aircraft.gameObject.AddComponent<Sv78GlassFeed>().Configure(aircraft);
 
         ConfigureWindowlessXvsVisibility(aircraft, cockpitPart, nodes, cockpitLayer);
@@ -334,7 +334,6 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
     private Sv78Damage damage;
     private float lastCockpitHp = -1f;
     private float lastNacelleHealth = -1f;
-    private CockpitGlass glass;
 
     protected override AircraftId BootAircraftId => AircraftId.Sv78;
     protected override string BootObjectPrefix => "Sv78";
@@ -352,6 +351,7 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
         Sv78XvsBootSequence seq = aircraft.gameObject.AddComponent<Sv78XvsBootSequence>();
         seq.aircraft = aircraft;
         seq.cockpitPart = cockpitPart;
+        seq.glass = aircraft.GetComponent<CockpitGlass>(); // the dome opens on the clock of the displays
         seq.canopyIntRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Canopy_Int");
         seq.gaugesRenderer = AircraftCockpitUiKit.FindRenderer(nodes, "Cockpit_Emit_Gauges");
         nodes.TryGetValue("Sv78DeckProbe", out seq.deckProbe);
@@ -379,7 +379,6 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
         doors = aircraft.GetComponent<Sv78DoorAndHoistOps>();
         damage = aircraft.GetComponent<Sv78Damage>();
         warning = aircraft.GetComponent<MissileWarning>();
-        glass = aircraft.GetComponent<CockpitGlass>();
         if (foldSelector != null) foldRest = foldSelector.localRotation;
         if (cockpitPart != null)
         {
@@ -402,13 +401,10 @@ internal sealed class Sv78XvsBootSequence : XvsDomeBootDriver
 
     protected override void PollFaultsAndLasing(bool inside, bool powered)
     {
-        // The displays see hits on the cockpit themselves; a nacelle shakes them as well.
         float cockpitHp = cockpitPart != null ? cockpitPart.hitPoints : 100f;
         float nacelleHealth = damage != null ? damage.NacelleHealth(0) + damage.NacelleHealth(1) : 2f;
-        bool nacelleHit = nacelleHealth < lastNacelleHealth - 0.05f;
-        if (lastCockpitHp >= 0f && (cockpitHp < lastCockpitHp - 1.5f || nacelleHit))
+        if (lastCockpitHp >= 0f && (cockpitHp < lastCockpitHp - 1.5f || nacelleHealth < lastNacelleHealth - 0.05f))
             TriggerHitGlitch(0.70f, 0.36f);
-        if (nacelleHit && glass != null) glass.Disturb(0.36f);
         lastCockpitHp = cockpitHp;
         lastNacelleHealth = nacelleHealth;
     }
