@@ -55,6 +55,11 @@ internal static class Qv7Domain
     /// <summary>Full thrust of the four propellers: static thrust, then what the shaft power gives at this speed.</summary>
     public static float PropThrust(float speedMs) => Math.Min(PropStaticN, PropEfficiency * ShaftW / Math.Max(1f, speedMs));
 
+    public const float PropBrakeN = 22000f;
+
+    /// <summary>Drag of the four propellers when they windmill and feed the batteries: the way down from cruise to standing-up speed.</summary>
+    public static float PropBrake(float speedMs) => PropBrakeN * Clamp(speedMs * speedMs / (PitchUpMs * PitchUpMs), 0f, 1f);
+
     /// <summary>Shares <paramref name="total"/> among the propellers (upper right, upper left, lower right, lower left) so that they also give
     /// the wanted moments about the aircraft's right (nose down) and up (nose right) axes. A lost propeller takes its opposite along: the
     /// other pair then carries what it can without tumbling. Returns what is left of the moments for the exhaust.</summary>
@@ -97,9 +102,12 @@ internal static class Qv7Domain
 
     // How high the nose points while it changes from one way of flying to the other, by speed. Both ways use the same table.
     private static readonly (float Ms, float Deg)[] NoseAtSpeed = { (0f, 90f), (15f, 78f), (30f, 62f), (50f, 46f), (70f, 36f), (CruiseMs, 20f) };
-    public const float BrakeNoseDeg = 12f; // held higher on the way back: that is the brake
+    // On the way back the nose is held higher and keeps rising with time: by speed alone it would settle at 42 degrees and glide into the ground.
+    public const float BrakeNoseDeg = 12f, StandUpFromDeg = 20f, StandUpRate = 8f;
+    public const float StandUpHeightM = 150f; // standing up costs about 110 m
+    public const float PowerAgainMs = 75f; // slower than this the propellers push again instead of braking
 
-    public static float NoseFor(Qv7Phase phase, float speedMs)
+    public static float NoseFor(Qv7Phase phase, float speedMs, float seconds = 0f)
     {
         float deg = NoseAtSpeed[NoseAtSpeed.Length - 1].Deg;
         for (int i = 1; i < NoseAtSpeed.Length; i++)
@@ -110,10 +118,15 @@ internal static class Qv7Domain
             deg = from + (to - from) * Clamp((speedMs - a) / (b - a), 0f, 1f);
             break;
         }
-        return phase == Qv7Phase.TipOver ? deg : phase == Qv7Phase.PitchUp ? Math.Min(90f, deg + BrakeNoseDeg) : 90f;
+        return phase == Qv7Phase.TipOver ? deg : phase == Qv7Phase.PitchUp
+            ? Math.Min(90f, Math.Max(deg + BrakeNoseDeg, StandUpFromDeg + StandUpRate * seconds)) : 90f;
     }
 
-    /// <summary>The next phase. Nothing tips over near the ground, and above <see cref="PitchUpMs"/> a wish to hover waits.</summary>
+    /// <summary>Whether the propellers windmill as a brake instead of pushing.</summary>
+    public static bool Brakes(Qv7Phase phase, bool wantsCruise, float speedMs) =>
+        phase == Qv7Phase.Cruise ? !wantsCruise : phase == Qv7Phase.PitchUp && speedMs > PowerAgainMs;
+
+    /// <summary>The next phase. Nothing tips over near the ground, and too fast or too low a wish to hover waits.</summary>
     public static Qv7Phase Next(Qv7Phase phase, bool wantsCruise, bool landed, float heightM, float climbMs, float speedMs, float noseDeg)
     {
         if (landed && phase != Qv7Phase.Cruise) return Qv7Phase.Stand;
@@ -128,7 +141,7 @@ internal static class Qv7Domain
                 if (!wantsCruise || heightM < SafeTipHeightM * .5f) return Qv7Phase.PitchUp;
                 return speedMs >= CruiseMs && noseDeg <= 25f ? Qv7Phase.Cruise : phase;
             case Qv7Phase.Cruise:
-                return !wantsCruise && speedMs <= PitchUpMs ? Qv7Phase.PitchUp : phase;
+                return !wantsCruise && speedMs <= PitchUpMs && heightM >= StandUpHeightM ? Qv7Phase.PitchUp : phase;
             default:
                 if (wantsCruise && heightM >= SafeTipHeightM) return Qv7Phase.TipOver;
                 return noseDeg >= 72f && speedMs <= 25f ? Qv7Phase.Descend : phase;

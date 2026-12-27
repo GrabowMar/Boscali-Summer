@@ -46,6 +46,9 @@ internal static class Qv7DomainTests
                 double up = Math.Sin(nose) * (Qv7Domain.PropThrust(v) + Qv7Domain.ExhaustN) + wings;
                 TestRunner.Assert(up > mission, $"{v} m/s: {up / mission:0.00} of the weight");
             }
+            float seconds = 0f;
+            for (float v = Qv7Domain.MaxSpeedMs; v > Qv7Domain.PitchUpMs; v -= Qv7Domain.PropBrake(v) * 1.8519e-4f * .1f) seconds += .1f;
+            TestRunner.Assert(seconds < 60f, $"slows from top speed to standing up within a minute: {seconds:0} s");
             TestRunner.Assert(Qv7Domain.PropThrust(250f) < Qv7Domain.PropThrust(100f), "the shaft power limits it at speed");
         });
 
@@ -61,7 +64,11 @@ internal static class Qv7DomainTests
             TestRunner.AssertEqual(Qv7Phase.Cruise, Step(Qv7Phase.TipOver, true, false, 40f, 100f, 9f), "the wings carry it");
             TestRunner.AssertEqual(Qv7Phase.PitchUp, Step(Qv7Phase.TipOver, true, false, 10f, 60f, 30f), "sinks: breaks off");
             TestRunner.AssertEqual(Qv7Phase.Cruise, Step(Qv7Phase.Cruise, false, false, 300f, 180f, 2f), "too fast to stand up: waits");
+            TestRunner.AssertEqual(Qv7Phase.Cruise, Step(Qv7Phase.Cruise, false, false, 90f, 100f, 5f), "too low to stand up: waits");
             TestRunner.AssertEqual(Qv7Phase.PitchUp, Step(Qv7Phase.Cruise, false, false, 300f, 100f, 5f), "stands up");
+            TestRunner.AssertEqual(90f, Qv7Domain.NoseFor(Qv7Phase.PitchUp, 75f, 10f), "the nose reaches the vertical whatever the speed");
+            TestRunner.Assert(Qv7Domain.Brakes(Qv7Phase.Cruise, false, 200f) && !Qv7Domain.Brakes(Qv7Phase.Cruise, true, 200f) &&
+                Qv7Domain.Brakes(Qv7Phase.PitchUp, false, 100f) && !Qv7Domain.Brakes(Qv7Phase.PitchUp, false, 50f), "brakes only on the way down to the hover");
             TestRunner.AssertEqual(Qv7Phase.PitchUp, Step(Qv7Phase.PitchUp, false, false, 300f, 60f, 45f), "still braking");
             TestRunner.AssertEqual(Qv7Phase.Descend, Step(Qv7Phase.PitchUp, false, false, 300f, 15f, 88f), "comes down");
             TestRunner.AssertEqual(Qv7Phase.Stand, Step(Qv7Phase.Descend, false, true, 0f, 0f, 90f), "stands");

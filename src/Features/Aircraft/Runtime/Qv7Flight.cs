@@ -30,11 +30,12 @@ internal sealed class Qv7Flight : MonoBehaviour
     private readonly bool[] alive = new bool[4];
     private ControlInputs inputs;
     private Vector3 stick, heading = Vector3.forward, holdPoint, demand;
-    private float pilotThrottle, share, trim, groundRadarAlt = Qv7Domain.SoleM;
+    private float pilotThrottle, share, trim, since, groundRadarAlt = Qv7Domain.SoleM;
     private bool wantsCruise, started, holding, holdingHeight, legsWanted = true, upright;
 
     internal Qv7Phase Phase { get; private set; } = Qv7Phase.Stand;
     internal bool Landed { get; private set; }
+    internal bool WantsCruise => wantsCruise;
     /// <summary>How high the nose points, in degrees.</summary>
     internal float NoseDeg => Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
     internal float BankDeg => Vector3.Angle(Vector3.ProjectOnPlane(transform.up, transform.forward), Vector3.ProjectOnPlane(Vector3.up, transform.forward));
@@ -76,8 +77,9 @@ internal sealed class Qv7Flight : MonoBehaviour
             Say(Phase == Qv7Phase.Stand || Height < Qv7Domain.SafeTipHeightM
                 ? "TIP-OVER ARMED: CLIMB ABOVE " + Mathf.RoundToInt(Qv7Domain.SafeTipHeightM) + " M" : "MODE: FLIGHT");
         else
-            Say(Phase == Qv7Phase.Cruise && aircraft.speed > Qv7Domain.PitchUpMs
-                ? "HOVER ARMED: SLOW BELOW " + Mathf.RoundToInt(Qv7Domain.PitchUpMs * 3.6f) + " KM/H" : "MODE: HOVER");
+            Say(Phase != Qv7Phase.Cruise ? "MODE: HOVER"
+                : Height < Qv7Domain.StandUpHeightM ? "HOVER ARMED: CLIMB ABOVE " + Mathf.RoundToInt(Qv7Domain.StandUpHeightM) + " M"
+                : "HOVER ARMED: BRAKING TO " + Mathf.RoundToInt(Qv7Domain.PitchUpMs * 3.6f) + " KM/H");
     }
 
     private static void Say(string text) => SceneSingleton<AircraftActionsReport>.i.ReportText(text, 3f);
@@ -142,9 +144,12 @@ internal sealed class Qv7Flight : MonoBehaviour
         else
         {
             demand = Vector3.zero;
-            share = Mathf.MoveTowards(share, inputs.throttle, ThrustSlew * dt);
+            share = Mathf.MoveTowards(share, wantsCruise ? inputs.throttle : 0f, ThrustSlew * dt);
             Push(most * share, 0f, 0f, power, body);
         }
+        if (share <= 0f && Qv7Domain.Brakes(Phase, wantsCruise, speed))
+            for (int i = 0; i < 4; i++)
+                if (alive[i]) pods[i].rb.AddForceAtPosition(transform.forward * (Qv7Domain.PropBrake(speed) * -.25f), thrustAt[i].position);
         exhaust.Thrust(Qv7Domain.ExhaustN * power * inputs.throttle, turbine != null ? turbine.GetRPMRatio() : 0f, turbine != null ? turbine.spoolRatio : 0f,
             inputs.throttle, false);
     }
@@ -153,6 +158,7 @@ internal sealed class Qv7Flight : MonoBehaviour
     {
         holding = holdingHeight = false;
         trim = 0f;
+        since = Time.fixedTime;
         if (Phase == Qv7Phase.PitchUp) heading = Flat(transform.forward, heading);
         if (!GameManager.IsLocalAircraft(aircraft)) return;
         if (Phase == Qv7Phase.TipOver) Say("TIPPING OVER");
@@ -204,7 +210,7 @@ internal sealed class Qv7Flight : MonoBehaviour
         }
         else
         {
-            float raise = Qv7Domain.NoseFor(Phase, aircraft.speed) * Mathf.Deg2Rad;
+            float raise = Qv7Domain.NoseFor(Phase, aircraft.speed, Time.fixedTime - since) * Mathf.Deg2Rad;
             point = heading * Mathf.Cos(raise) + Vector3.up * Mathf.Sin(raise);
         }
         Vector3 back = Vector3.ProjectOnPlane(Vector3.up - heading, point); // up when level, away from the heading when upright
@@ -229,7 +235,8 @@ internal sealed class Qv7Flight : MonoBehaviour
         if (airborne) trim = Mathf.Clamp(trim + error * TrimGain * dt * .1f, -MostTrim, MostTrim);
         else trim = 0f;
         float goal = most > 1f ? Mathf.Clamp01(wanted / most + trim) : 0f;
-        if (Phase == Qv7Phase.TipOver) goal = Mathf.Max(goal, 1f); // over the hump on all it has
+        if (Phase == Qv7Phase.TipOver) goal = 1f; // over the hump on all it has
+        else if (Qv7Domain.Brakes(Phase, wantsCruise, aircraft.speed)) goal = 0f;
         if (!airborne && pilotThrottle < .5f + ThrottleDead * .5f) goal = Mathf.Min(goal, pilotThrottle * .5f); // rests on its feet until told to climb
         share = Mathf.MoveTowards(share, goal, ThrustSlew * dt);
 
@@ -239,7 +246,7 @@ internal sealed class Qv7Flight : MonoBehaviour
         if (degrees > 180f) degrees -= 360f;
         Vector3 angle = float.IsInfinity(axis.x) ? Vector3.zero : axis * (degrees * Mathf.Deg2Rad);
         Vector3 accel = transform.InverseTransformDirection(angle * AngleGain - body.angularVelocity * RateGain);
-        float hold = Mathf.InverseLerp(.35f, .8f, most * share / (mass * g)); // on the feet the ground holds it, not the thrust
+        float hold = airborne ? 1f : Mathf.InverseLerp(.35f, .8f, most * share / (mass * g)); // on its feet the ground holds it, not the thrust
         demand = Vector3.ClampMagnitude(accel, MostTurnAccel) * hold;
         Push(most * share, demand.x * Qv7Domain.InertiaTilt, demand.y * Qv7Domain.InertiaTilt, most > 1f ? 1f : 0f, body);
         float twist = Mathf.Clamp(demand.z * Qv7Domain.InertiaHeading, -Qv7Domain.HeadingNm, Qv7Domain.HeadingNm) * Mathf.Clamp01(share * 1.5f);
