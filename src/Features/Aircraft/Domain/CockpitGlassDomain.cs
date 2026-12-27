@@ -160,14 +160,22 @@ internal struct GlassRow
 }
 
 /// <summary>A missile on its way here: degrees to the right of the nose, metres.</summary>
-internal struct GlassThreat { public float Bearing, Range; }
+internal struct GlassThreat
+{
+    public float Bearing, Range;
+    /// <summary>Seconds until it is here at its present closing speed; none while it does not close in.</summary>
+    public float Seconds;
+}
+
+/// <summary>One weapon in the top view, as <see cref="GlassPart"/>, and the store it belongs to.</summary>
+internal struct GlassStorePlace { public float X, Y; public int Store; }
 
 internal struct GlassAlert { public string Text; public GlassLevel Level; }
 
 /// <summary>What a cockpit knows about its aircraft. The kit fills the common part, the aircraft its own rows, alerts and pages.</summary>
 internal sealed class GlassData
 {
-    public const int MaxEngines = 8, MaxStores = 14, MaxParts = 48, MaxRows = 9, MaxAlerts = 8, MaxThreats = 4;
+    public const int MaxEngines = 8, MaxStores = 14, MaxParts = 48, MaxRows = 9, MaxAlerts = 8, MaxThreats = 4, MaxMarks = 40;
 
     public CockpitGlassSpec Spec;
     public GlassPage[] Pages;
@@ -186,6 +194,8 @@ internal sealed class GlassData
     public int EngineCount;
     public readonly GlassStore[] Stores = new GlassStore[MaxStores];
     public int StoreCount;
+    public readonly GlassStorePlace[] Marks = new GlassStorePlace[MaxMarks];
+    public int MarkCount;
     public string Countermeasure;
     public int CountermeasureCount = -1;
     public readonly GlassPart[] Parts = new GlassPart[MaxParts];
@@ -223,12 +233,12 @@ internal sealed class GlassData
 
     public void BeginSample() => RowCount = AlertCount = ThreatCount = 0;
 
-    public void Threat(float bearing, float range)
+    public void Threat(float bearing, float range, float seconds = float.NaN)
     {
         int at = ThreatCount < MaxThreats ? ThreatCount++ : MaxThreats - 1;
         if (at == MaxThreats - 1 && ThreatCount == MaxThreats && Threats[at].Range > 0f && Threats[at].Range < range) return;
         while (at > 0 && Threats[at - 1].Range > range) { Threats[at] = Threats[at - 1]; at--; }
-        Threats[at] = new GlassThreat { Bearing = bearing, Range = range };
+        Threats[at] = new GlassThreat { Bearing = bearing, Range = range, Seconds = seconds };
     }
 
     /// <summary>A system and its state in a word: "WING", "FOLDED".</summary>
@@ -396,9 +406,11 @@ internal static class GlassFrame
         {
             GlassRect t = r.Column(i, codes.Length, 1.6f);
             bool on = codes[i] == current;
-            g.Fill(t, on ? GlassInk.Accent : GlassInk.Card);
-            if (!on) g.Fill(t.X, t.Bottom - 0.9f, t.W, 0.9f, GlassInk.Line);
-            g.Text(t.MidX, t.MidY, codes[i], GlassRules.Text, on ? GlassInk.Dark : GlassInk.Label, GlassAlign.Centre, t.W - 2f);
+            // Quiet, so that nothing outshines an alert.
+            g.Fill(t, GlassInk.Card);
+            if (on) g.Fill(t, GlassInk.Accent, 0.16f);
+            g.Fill(t.X, t.Bottom - (on ? 1.6f : 0.6f), t.W, on ? 1.6f : 0.6f, on ? GlassInk.Accent : GlassInk.Line);
+            g.Text(t.MidX, t.MidY - 0.3f, codes[i], GlassRules.Text, on ? GlassInk.Data : GlassInk.Label, GlassAlign.Centre, t.W - 2f);
         }
     }
 }
@@ -430,6 +442,15 @@ internal static class GlassParts
         float right = inLine ? r.Right - GlassRules.Pad - (unit == null ? 0f : unitW + 2f) : r.Right - GlassRules.Pad;
         float room = inLine ? right - r.X - GlassRules.Pad - g.Measure(label, GlassRules.Small) - 2f : r.W - 2f * GlassRules.Pad;
         g.Number(right, y, value, decimals, cap, ink, GlassAlign.Right, sign, pad, null, room);
+    }
+
+    /// <summary>A name and a number on one line without a field of its own; share from 0 to 1 draws a bar under it.</summary>
+    public static void Line(GlassPainter g, GlassRect r, string label, double value, int decimals, GlassInk ink, float share = -1f, bool sign = false)
+    {
+        float y = share >= 0f ? r.MidY - 1f : r.MidY;
+        g.Text(r.X, y, label, GlassRules.Small, GlassInk.Label);
+        g.Number(r.Right, y, value, decimals, GlassRules.Value, ink, GlassAlign.Right, sign, 0, null, r.W - g.Measure(label, GlassRules.Small) - 3f);
+        if (share >= 0f) Bar(g, new GlassRect(r.X, r.Bottom - 2.2f, r.W, 1.6f), share, ink);
     }
 
     /// <summary>A named state in a word.</summary>

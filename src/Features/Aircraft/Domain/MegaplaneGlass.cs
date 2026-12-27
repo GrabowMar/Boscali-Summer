@@ -91,6 +91,14 @@ internal sealed class GrozaPlantPage : GlassPage
             Core(g, rest.AfterLeft(bars), true);
             return;
         }
+        if (a.W > a.H * 1.5f)
+        {
+            Ship(g, d, a.Left(a.W * 0.45f));
+            GlassRect side = a.AfterLeft(a.W * 0.45f);
+            Core(g, side.Top(side.H * 0.48f), false);
+            Bars(g, d, side.AfterTop(side.H * 0.48f));
+            return;
+        }
         float top = a.H * 0.52f;
         GlassRect upper = a.Top(top), lower = a.AfterTop(top);
         Ship(g, d, upper.Left(a.W * 0.55f));
@@ -101,18 +109,20 @@ internal sealed class GrozaPlantPage : GlassPage
     private void Ship(GlassPainter g, GlassData d, GlassRect r)
     {
         g.Fill(r, GlassInk.Card);
-        float half = System.Math.Min(r.W * 0.5f - 3f, r.H * 0.55f), cy = r.MidY + half * 0.02f;
+        float half = System.Math.Min(r.W * 0.5f - 3f, (r.H - 6f) / 1.63f), cy = r.MidY;
         CockpitOutline.Draw(g, d.Spec.Outline.Top, r.MidX, cy, half, GlassInk.Label, GlassRules.Hair);
         for (int i = 0; i < Pods; i++)
         {
-            float x = r.MidX + X[i] * half, y = cy - Y[i] * half, big = i % 4 < 2 ? 2.6f : 2f;
+            float x = r.MidX + X[i] * half, y = cy - Y[i] * half, big = System.Math.Max(1.6f, half * (i % 4 < 2 ? 0.055f : 0.046f));
             g.Fill(x - big * 0.6f, y - big * 1.5f, big * 1.2f, big * 3f, PodInk(Pod[i]));
+            if (half > 36f) g.Number(x, y - big * 1.5f - 4f, i % 4 + 1, 0, GlassRules.Small, PodInk(Pod[i]) == GlassInk.Accent ? GlassInk.Label : PodInk(Pod[i]), GlassAlign.Centre);
         }
         // The core and its two coolant packs
         float ry = cy + 0.094f * half;
-        g.Fill(r.MidX - 0.042f * half - 1.6f, ry - 1.4f, 1.6f, 3.6f, LoopInk(CoolLeft));
-        g.Fill(r.MidX + 0.042f * half, ry - 1.4f, 1.6f, 3.6f, LoopInk(CoolRight));
-        g.Dot(r.MidX, ry, 1.8f, HeatInk());
+        float core = System.Math.Max(2f, half * 0.055f);
+        g.Dot(r.MidX, ry, core, HeatInk());
+        g.Arc(r.MidX, ry, core + 1.8f, 190f, 350f, LoopInk(CoolLeft), GlassRules.Bold);
+        g.Arc(r.MidX, ry, core + 1.8f, 10f, 170f, LoopInk(CoolRight), GlassRules.Bold);
     }
 
     private static GlassInk LoopInk(float v) => v < 0.5f ? GlassInk.Warning : v < 0.99f ? GlassInk.Caution : GlassInk.Info;
@@ -122,7 +132,7 @@ internal sealed class GrozaPlantPage : GlassPage
     private void Bars(GlassPainter g, GlassData d, GlassRect r)
     {
         // What a pod gives: its health times the reactor's power times the lever.
-        GlassRect body = GlassParts.Card(g, r, r.W > 90f ? "PODS   OUTPUT / CONDITION %" : "PODS");
+        GlassRect body = GlassParts.Card(g, r, r.W > 125f ? "PODS   BAR OUTPUT, TICK LEVER, % HEALTH" : r.W > 60f ? "PODS   HEALTH %" : "PODS");
         for (int i = 0; i < Pods; i++)
         {
             GlassRect row = body.Column(i / 4, 2, 6f).Row(i % 4, 4, 1f);
@@ -148,15 +158,15 @@ internal sealed class GrozaPlantPage : GlassPage
         g.Fill(r, GlassInk.Card);
         GlassRect list = r.Inset(GlassRules.Pad);
         int n = wide ? 4 : 5, at = 0;
-        if (!wide) GlassParts.Row(g, list.Row(at++, n, 0f), new GlassRow { Label = "CORE", Value = Power * 100f, Unit = "%", Level = Power < 0.3f ? GlassLevel.Warning : Power < 0.99f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
-        GlassParts.Row(g, list.Row(at++, n, 0f), new GlassRow { Label = "HEAT", Value = Heat * 100f, Unit = "%", Level = Heat > 0.6f ? GlassLevel.Warning : Heat > 0.1f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
-        GlassParts.Row(g, list.Row(at++, n, 0f), Loop("LOOP L", CoolLeft));
-        GlassParts.Row(g, list.Row(at++, n, 0f), Loop("LOOP R", CoolRight));
-        GlassParts.Row(g, list.Row(at, n, 0f), new GlassRow { Label = "THRUST", Value = Thrust * 100f, Unit = "%", Level = Thrust < 0.5f ? GlassLevel.Warning : Thrust < 0.99f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
+        if (!wide) GlassParts.Row(g, list.Row(at++, n, 0f), new GlassRow { Label = "CORE", Value = Power * 100f, Unit = "%", Level = Power < 0.3f ? GlassLevel.Warning : Power < 0.99f ? GlassLevel.Caution : GlassLevel.None, Bar = Power });
+        GlassParts.Row(g, list.Row(at++, n, 0f), new GlassRow { Label = "HEAT", Value = Heat * 100f, Unit = "%", Level = Heat > 0.6f ? GlassLevel.Warning : Heat > 0.1f ? GlassLevel.Caution : GlassLevel.None, Bar = Heat });
+        GlassParts.Row(g, list.Row(at++, n, 0f), Loop("COOLANT L", CoolLeft));
+        GlassParts.Row(g, list.Row(at++, n, 0f), Loop("COOLANT R", CoolRight));
+        GlassParts.Row(g, list.Row(at, n, 0f), new GlassRow { Label = "THRUST", Value = Thrust * 100f, Unit = "%", Level = Thrust < 0.5f ? GlassLevel.Warning : Thrust < 0.99f ? GlassLevel.Caution : GlassLevel.None, Bar = Thrust });
     }
 
     private static GlassRow Loop(string name, float v) =>
-        new GlassRow { Label = name, Value = v * 100f, Unit = "%", Level = v < 0.5f ? GlassLevel.Warning : v < 0.99f ? GlassLevel.Caution : GlassLevel.None, Bar = -1f };
+        new GlassRow { Label = name, Value = v * 100f, Unit = "%", Level = v < 0.5f ? GlassLevel.Warning : v < 0.99f ? GlassLevel.Caution : GlassLevel.None, Bar = v };
 }
 
 /// <summary>What holds the ship up when it is slow: lift banks in the wing, fans in the nose, and the gear under it.</summary>
@@ -484,27 +494,48 @@ internal sealed class GrozaDefencePage : GlassPage
             g.Line(cx + x * r, cy + y * r, cx + x * (r - 3f), cy + y * (r - 3f), GlassInk.Label, GlassRules.Thin);
         }
         CockpitOutline.Draw(g, d.Spec.Outline.Top, cx, cy, r * 0.24f, GlassInk.Accent, GlassRules.Hair);
-        g.Number(cx + r * 0.7f, cy + r * 0.88f, d.RangeShown(Reach), 0, GlassRules.Small, GlassInk.Label, GlassAlign.Left);
+        g.Number(cx + r * 0.62f, cy + r * 0.95f, d.RangeShown(Reach), 0, GlassRules.Small, GlassInk.Label, GlassAlign.Left, false, 0, d.Imperial ? " NM" : " KM");
         for (int i = d.ThreatCount - 1; i >= 0; i--)
         {
             double t = d.Threats[i].Bearing * System.Math.PI / 180.0;
-            float at = r * (0.26f + 0.74f * GlassParts.Clamp01(d.Threats[i].Range / Reach)), x = cx + (float)System.Math.Sin(t) * at, y = cy - (float)System.Math.Cos(t) * at;
+            float at = r * GlassParts.Clamp01(d.Threats[i].Range / Reach), x = cx + (float)System.Math.Sin(t) * at, y = cy - (float)System.Math.Cos(t) * at;
             g.Line(cx, cy, x, y, GlassInk.Warning, GlassRules.Hair, 0.6f);
             g.Diamond(x, y, i == 0 ? 3.4f : 2.4f, GlassInk.Warning);
         }
 
         int n = wide ? 4 : 3;
+        if (wide && a.H > 70f)
+        {
+            // The nearest one, large: how long, how far, from where.
+            GlassRect first = rest.Top(rest.H * 0.42f);
+            rest = rest.AfterTop(rest.H * 0.42f);
+            bool coming = d.ThreatCount > 0;
+            g.Fill(first, coming ? GlassInk.Warning : GlassInk.Card);
+            GlassInk on = coming ? GlassInk.Dark : GlassInk.Normal;
+            if (!coming) g.Text(first.MidX, first.MidY, "NOTHING INBOUND", GlassRules.Text, on, GlassAlign.Centre, first.W - 4f);
+            else
+            {
+                GlassThreat t = d.Threats[0];
+                bool known = !float.IsNaN(t.Seconds);
+                g.Text(first.X + GlassRules.Pad, first.Y + 5.5f, known ? "IMPACT IN" : "INBOUND", GlassRules.Small, on);
+                g.Number(first.X + GlassRules.Pad, first.Y + 11f + (first.H - 14f) * 0.5f, known ? t.Seconds : d.RangeShown(t.Range), known && t.Seconds >= 10f ? 0 : 1, System.Math.Min(GlassRules.Huge, first.H - 14f), on, GlassAlign.Left, false, 0, known ? " S" : null, first.W * 0.55f);
+                if (known) g.Number(first.Right - GlassRules.Pad, first.Y + 5.5f, d.RangeShown(t.Range), 1, GlassRules.Text, on, GlassAlign.Right, false, 0, d.Imperial ? " NM" : " KM");
+                g.Number(first.Right - GlassRules.Pad, first.Bottom - 6.5f, System.Math.Abs(t.Bearing), 0, GlassRules.Value, on, GlassAlign.Right, false, 0, t.Bearing < 0f ? "\u00B0 L" : "\u00B0 R");
+            }
+            n = 3;
+        }
         g.Fill(rest, GlassInk.Card);
         GlassRect list = rest.Inset(wide ? GlassRules.Pad : 1.5f);
-        GlassRect Cell(int i) => wide ? list.Row(i, n, 0f) : list.Row(i, n, 0f);
+        GlassRect Cell(int i) => list.Row(i, n, 0f);
         bool any = d.ThreatCount > 0;
-        GlassParts.Row(g, Cell(0), any ? new GlassRow { Label = "NEAREST", Value = d.RangeShown(d.Threats[0].Range), Unit = d.RangeUnit, Decimals = 1, Level = GlassLevel.Warning, Bar = -1f }
+        int row = 0;
+        if (n == 4 || !wide) GlassParts.Row(g, Cell(row++), any ? new GlassRow { Label = "NEAREST", Value = d.RangeShown(d.Threats[0].Range), Unit = d.RangeUnit, Decimals = 1, Level = GlassLevel.Warning, Bar = -1f }
             : new GlassRow { Label = "INBOUND", Text = "NONE", Level = GlassLevel.Normal, Bar = -1f });
-        if (Tracked >= 0) GlassParts.Row(g, Cell(1), new GlassRow { Label = "TRACKED", Value = Tracked, Level = Tracked > 0 ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
-        else GlassParts.Row(g, Cell(1), new GlassRow { Label = "TRACKED", Text = "---", Bar = -1f });
-        GlassParts.Row(g, Cell(2), new GlassRow { Label = "TURRETS", Text = Fire ?? "---", Bar = -1f });
-        if (n < 4) return;
-        if (d.Countermeasure == null) GlassParts.Row(g, Cell(3), new GlassRow { Label = "DECOYS", Text = "NONE", Bar = -1f });
-        else GlassParts.Row(g, Cell(3), new GlassRow { Label = d.Countermeasure, Value = d.CountermeasureCount, Level = d.CountermeasureCount == 0 ? GlassLevel.Warning : GlassLevel.None, Bar = -1f });
+        if (Tracked >= 0) GlassParts.Row(g, Cell(row++), new GlassRow { Label = "AT FORMATION", Value = Tracked, Level = Tracked > 0 ? GlassLevel.Caution : GlassLevel.None, Bar = -1f });
+        else GlassParts.Row(g, Cell(row++), new GlassRow { Label = "AT FORMATION", Text = "---", Bar = -1f });
+        GlassParts.Row(g, Cell(row++), new GlassRow { Label = "TURRETS", Text = Fire ?? "---", Bar = -1f });
+        if (!wide) return;
+        if (d.Countermeasure == null) GlassParts.Row(g, Cell(row), new GlassRow { Label = "DECOYS", Text = "NONE", Bar = -1f });
+        else GlassParts.Row(g, Cell(row), new GlassRow { Label = d.Countermeasure, Value = d.CountermeasureCount, Level = d.CountermeasureCount == 0 ? GlassLevel.Warning : GlassLevel.None, Bar = -1f });
     }
 }
