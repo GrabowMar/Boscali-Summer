@@ -99,7 +99,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         data = new GlassData { Spec = spec, Pages = spec.MakePages() };
         dark = new MaterialPropertyBlock();
         // Whoever appears in the air flies at once.
-        if (aircraft.Ignition && aircraft.speed > 20f) { clock.SkipToOperational(); seen = true; }
+        if ((spec.Battery || aircraft.Ignition) && aircraft.speed > 20f) { clock.SkipToOperational(); seen = true; }
         // The painted preview on the model's screens never shows in the game.
         dark.SetColor(ShaderIds.BaseColor, new Color(0.012f, 0.016f, 0.018f));
         dark.SetColor(ShaderIds.EmissionColor, Color.black);
@@ -126,7 +126,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (!own && !seen) clock.SkipToOperational();
         CameraStateManager cam = SceneSingleton<CameraStateManager>.i;
         bool inside = cam != null && (Watched || (CameraStateManager.cameraMode == CameraMode.cockpit && cam.followingUnit == aircraft));
-        bool powered = !Cut && !aircraft.disabled && aircraft.Ignition && (cockpitPart == null || !cockpitPart.IsDetached());
+        bool powered = !Cut && !aircraft.disabled && (spec.Battery || aircraft.Ignition) && (cockpitPart == null || !cockpitPart.IsDetached());
 
         // On the ground the boot waits for the pilot, so that it is there to be seen.
         if (inside) seen = true;
@@ -439,7 +439,7 @@ internal sealed class CockpitGlass : MonoBehaviour
         if (d.Fuel < 0.07f) d.Alert(GlassLevel.Warning, "FUEL");
         else if (d.Fuel < 0.15f) d.Alert(GlassLevel.Caution, "FUEL LOW");
         if (d.Load > d.LoadLimit) d.Alert(GlassLevel.Warning, "OVER G");
-        if (d.Gear == GlassGear.Up && d.Height < 60f && d.Climb < -1.5f && d.Speed < 90f && d.Speed > 5f) d.Alert(GlassLevel.Caution, "GEAR UP");
+        if (!spec.Battery && d.Gear == GlassGear.Up && d.Height < 60f && d.Climb < -1.5f && d.Speed < 90f && d.Speed > 5f) d.Alert(GlassLevel.Caution, "GEAR UP");
         for (int i = 0; i < feeds.Length; i++) feeds[i].Feed(d);
     }
 
@@ -463,7 +463,7 @@ internal sealed class CockpitGlass : MonoBehaviour
     private void Engines(GlassData d)
     {
         List<IEngine> all = aircraft.engineStates;
-        if (all == null) { d.EngineCount = 0; return; }
+        if (all == null || spec.Battery) { d.EngineCount = 0; return; }
         if (all.Count != enginesSeen)
         {
             enginesSeen = all.Count;
