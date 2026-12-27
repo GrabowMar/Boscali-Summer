@@ -317,7 +317,7 @@ internal sealed class GlassEnginePage : GlassPage
                 float radius = Math.Min((r.W - 12f) * 0.5f, (r.H - 38f) * 0.5f);
                 float cy = r.Y + 13f + radius + Math.Max(0f, (r.H - 30f - 2f * radius) * 0.4f);
                 GlassParts.Dial(g, r.MidX, cy, radius, e.Thrust, e.Thrust * 100f, 0, ink);
-                g.Text(r.MidX, cy + Math.Max(8f, radius * 0.58f), radius > 17f ? "THRUST %" : "%", GlassRules.Small, GlassInk.Label, GlassAlign.Centre, radius * 1.7f);
+                g.Text(r.MidX, cy + Math.Max(8f, radius * 0.58f), radius > 17f ? "OUTPUT %" : "%", GlassRules.Small, GlassInk.Label, GlassAlign.Centre, radius * 1.7f);
                 float y = r.Bottom - 9.5f;
                 g.Text(r.X + GlassRules.Pad, y, "RPM", GlassRules.Small, GlassInk.Label);
                 g.Number(r.Right - GlassRules.Pad, y, e.Rpm * 100f, 0, GlassRules.Value, e.Failed ? GlassInk.Warning : GlassInk.Data, GlassAlign.Right, false, 0, "%", r.W - 8f - g.Measure("RPM", GlassRules.Small));
