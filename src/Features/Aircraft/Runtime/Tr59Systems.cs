@@ -5,7 +5,7 @@ using UnityEngine;
 namespace BoscaliSummer.Features.Airframes.Runtime;
 
 /// <summary>Everything on the TR-59 that one sees move: pods with their outer wings, rotors and pushers, the drooping flaperons and
-/// tail surfaces, the gun, both eyes, the lid of the nose cells and the doors of the side cells.</summary>
+/// tail surfaces, the gun, the eye under the chin, the lid of the nose cells and the doors of the side cells.</summary>
 internal sealed class Tr59Systems : MonoBehaviour
 {
     private const float BlurFrom = .35f;       // of full speed: from here on the disc shows instead of the blades
@@ -20,7 +20,7 @@ internal sealed class Tr59Systems : MonoBehaviour
     [SerializeField] private Quaternion[] flaperonRest;
     [SerializeField] private Vector3 barrelRest;
     [SerializeField] private Vector3[] aileronAxes, lowTailAxes, rudderAxes;
-    [SerializeField] private Transform gunYoke, gunPitch, gunBarrels, eyeYaw, eyePitch, noseEye, noseLid;
+    [SerializeField] private Transform gunYoke, gunPitch, gunBarrels, eyeYaw, eyePitch, noseLid;
     [SerializeField] private Transform[] cellDoors;
     [SerializeField] private UnitPart nose, hull;
 
@@ -84,7 +84,6 @@ internal sealed class Tr59Systems : MonoBehaviour
         barrelRest = gunBarrels.localPosition;
         eyeYaw = nodes["EoIrGimbal"];
         eyePitch = nodes["EoIrPitch"];
-        noseEye = nodes["NoseTurret"];
         noseLid = nodes[Tr59Domain.NoseLid.Node];
         cellDoors = new[] { nodes[Tr59Domain.CellDoorL.Node], nodes[Tr59Domain.CellDoorR.Node] };
     }
@@ -166,7 +165,7 @@ internal sealed class Tr59Systems : MonoBehaviour
         float dt = Time.deltaTime;
         TurnRotors(dt);
         MoveSurfaces();
-        MoveEyes(dt);
+        MoveEye(dt);
         MoveGun(dt);
         Open(noseLid, Tr59Domain.NoseLid, bays.Nose01);
         Open(cellDoors[0], Tr59Domain.CellDoorL, bays.Cells01);
@@ -231,7 +230,7 @@ internal sealed class Tr59Systems : MonoBehaviour
         if (part != null) part.localRotation = Quaternion.AngleAxis(degrees, axis);
     }
 
-    private void MoveEyes(float dt)
+    private void MoveEye(float dt)
     {
         if (NoseLost) return;
         Vector3 look = Vector3.forward;
@@ -245,8 +244,6 @@ internal sealed class Tr59Systems : MonoBehaviour
         float step = 120f * dt;
         eyeYaw.localRotation = Quaternion.RotateTowards(eyeYaw.localRotation, Quaternion.Euler(0f, Mathf.Clamp(yaw, -120f, 120f), 0f), step);
         eyePitch.localRotation = Quaternion.RotateTowards(eyePitch.localRotation, Quaternion.Euler(Mathf.Clamp(down, -15f, 80f), 0f, 0f), step);
-        noseEye.localRotation = Quaternion.RotateTowards(noseEye.localRotation,
-            Quaternion.Euler(Mathf.Clamp(down, -15f, 20f), Mathf.Clamp(yaw, -20f, 20f), 0f), step);
     }
 
     private void MoveGun(float dt)
